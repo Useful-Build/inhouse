@@ -96,7 +96,11 @@ describe('the ledger under generated histories', () => {
           if (need > 0) {
             const rounded = Math.ceil(need / UNIT) * UNIT
             const free = cap - model.spent - reservedNow()
+            // headroom (what the egress asks for its clamp) is a whole number of extend units and says exactly what extend grants.
+            const room = await ledger.headroom(d.id)
+            expect(room % UNIT).toBe(0)
             const answer = await send(() => ledger.extend(d.id, callId, need))
+            expect('ok' in answer).toBe(rounded <= room)
             const expected = free >= rounded && d.hold + rounded <= CEILING[d.plan.model]
               ? { ok: true, ledgerHold: d.hold + rounded }
               : { refused: cap - model.spent - d.hold < rounded ? 'cap_reached' : d.hold + rounded > CEILING[d.plan.model] ? 'turn_budget' : 'held', ledgerHold: d.hold }
@@ -257,7 +261,11 @@ describe('the ledger under generated histories', () => {
           const callId = `c${t.n++}`
           const monthFree = cap - spent - reserved()
           const jobOk = !job || (job.state === 'open' && job.budget - job.spent - reserved(o.job) >= need)
+          // headroom is the same pools extend checks, job included: a whole number of units, and extend grants exactly what fits it.
+          const room = await ledger.headroom(t.id)
+          expect(room % UNIT).toBe(0)
           const answer = await send(o, () => ledger.extend(t.id, callId, need))
+          expect('ok' in answer).toBe(need <= room)
           if (monthFree >= need && t.hold + need <= SONNET_CEILING && jobOk) {
             expect(answer).toEqual({ ok: true, ledgerHold: t.hold + need })
             t.hold += need

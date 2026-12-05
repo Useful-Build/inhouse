@@ -429,7 +429,9 @@ export class ChatEngine {
       const promoted = scriptedLimit && canPromote
       const autoLong = isLongTask && canPromote
       // A routine or skill the answer makes is saved as its card appears, so its id comes from what is saved at that moment.
-      const chosen = (promoted || isLongTask) ? s.parts.slice(0, 1) : s.parts
+      // `refuse` and `after` must stay in one tick (no await between them): another chat's save then counts, so the cap holds.
+      const refused = s.refuse?.(replaces) ?? null
+      const chosen = refused ? [refused] : (promoted || isLongTask) ? s.parts.slice(0, 1) : s.parts
       for (const part of chosen) emitPart(part.type === 'routine' && part.routine.id === '' ? this.h.saveRoutine(part, replaces, info) : part)
       // U-02: a turn that said progress notes ends a moment after its answer, as the server's does (the SDK's result comes
       // after the last text), so the answer shows as the newest bubble before the notes fold.
@@ -437,7 +439,7 @@ export class ChatEngine {
         await this.pause_(ANSWER_END_MS, turn)
         if (this.epoch !== myEpoch) return false
       }
-      if (!promoted && !isLongTask) s.after?.(info, replaces)
+      if (!promoted && !isLongTask && !refused) s.after?.(info, replaces)
       const failed = s.parts.some(x => x.type === 'error')
       // An answer that failed replaces nothing: what the earlier run made stays, and this run carries it on, so the next
       // answer in the chain (Try again, or Regenerate of the error) updates it instead of making a second.

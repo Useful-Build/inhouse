@@ -135,3 +135,48 @@ test('something opened at rest (holdView) holds the view: following stops until 
   toEnd()
   expect(following()).toBe(true)
 })
+
+test('a wheel down at the very end at rest moves nothing, so following comes back after the frame; a wheel up does not bring it back', () => {
+  const frames: FrameRequestCallback[] = []
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation(cb => frames.push(cb))
+  const flush = () => act(() => { frames.splice(0).forEach(cb => cb(0)) })
+  height = 1400
+  mount(false)
+  toEnd()
+  act(() => { vp.dispatchEvent(new WheelEvent('wheel', { deltaY: 120 })) })
+  expect(following(), 'off while the wheel is heard').toBe(false)
+  flush()
+  expect(following(), 'back on: nothing moved, the view is still at the end').toBe(true)
+  // A sideways wheel (shift+wheel, a trackpad swipe: no deltaY) moves nothing vertically: the same.
+  act(() => { vp.dispatchEvent(new WheelEvent('wheel', { deltaX: 80, deltaY: 0 })) })
+  flush()
+  expect(following(), 'a sideways wheel at the end leaves following on').toBe(true)
+  // A wheel up: the view is still at the end when the frame is checked (it moves after), and the reader is leaving.
+  act(() => { vp.dispatchEvent(new WheelEvent('wheel', { deltaY: -120 })) })
+  flush()
+  expect(following()).toBe(false)
+  // A wheel down that did move (the view was above the end): not back on.
+  scrollTo(100)
+  act(() => { vp.dispatchEvent(new WheelEvent('wheel', { deltaY: 120 })) })
+  flush()
+  expect(following()).toBe(false)
+  vi.restoreAllMocks()
+})
+
+test('anchoring is off while live and after the turn until the reader acts (wheel, touch, key, pointer), then on', () => {
+  const f = mount(false)
+  expect(vp.style.overflowAnchor, 'at rest').toBe('')
+  for (const act1 of [
+    () => vp.dispatchEvent(new WheelEvent('wheel', { deltaY: -40 })),
+    () => vp.dispatchEvent(new Event('touchmove')),
+    () => vp.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageUp' })),
+    () => vp.dispatchEvent(new Event('pointerdown')),
+  ]) {
+    f.set(true); expect(vp.style.overflowAnchor, 'live').toBe('none')
+    act(() => { act1() })
+    expect(vp.style.overflowAnchor, 'the reader acts while the answer is live: still off').toBe('none')
+    f.set(false); expect(vp.style.overflowAnchor, 'the turn just ended').toBe('none')
+    act(() => { act1() })
+    expect(vp.style.overflowAnchor, 'the reader acted').toBe('')
+  }
+})

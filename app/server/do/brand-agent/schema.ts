@@ -83,7 +83,7 @@ export function createAgentTables(sql: SqlStorage): void {
     outcome TEXT, failure TEXT, cancel_why TEXT, output_format_json TEXT, on_end_json TEXT, structured_output_json TEXT,
     resume_json TEXT, abandoned TEXT, held_json TEXT, web_search TEXT, prompt_version INTEGER, prompt_apps TEXT,
     job_id TEXT, job_n INTEGER, cut_cause TEXT, person_stop INTEGER NOT NULL DEFAULT 0, recovered INTEGER NOT NULL DEFAULT 0, source TEXT,
-    subagent_model TEXT, web_fetch_on TEXT, refused_more INTEGER NOT NULL DEFAULT 0, web_fetch_typed_json TEXT, cap_cut INTEGER NOT NULL DEFAULT 0,
+    subagent_model TEXT, web_fetch_on TEXT, refused_more INTEGER NOT NULL DEFAULT 0, web_fetch_typed_json TEXT, cap_cut INTEGER NOT NULL DEFAULT 0, cheaper_on INTEGER NOT NULL DEFAULT 1,
     pos_from INTEGER, pos_to INTEGER, d1_flushed INTEGER NOT NULL DEFAULT 0,
     created_at_ms INTEGER NOT NULL, claimed_at_ms INTEGER, started_at_ms INTEGER, ended_at_ms INTEGER,
     UNIQUE (chat_id, client_key))`)
@@ -107,6 +107,8 @@ export function createAgentTables(sql: SqlStorage): void {
   if (!have.has('web_fetch_typed_json')) sql.exec('ALTER TABLE turns ADD COLUMN web_fetch_typed_json TEXT')
   // S-45 round 1's column, the same way (0 on an older turn: no clamped call was cut at the cap).
   if (!have.has('cap_cut')) sql.exec('ALTER TABLE turns ADD COLUMN cap_cut INTEGER NOT NULL DEFAULT 0')
+  // Whether the cheapest mode was on when the turn started (1 on an older turn: as before), so a cap failure never names a mode the brand switched off.
+  if (!have.has('cheaper_on')) sql.exec('ALTER TABLE turns ADD COLUMN cheaper_on INTEGER NOT NULL DEFAULT 1')
   sql.exec('CREATE INDEX IF NOT EXISTS turns_run ON turns(run_id, state)')
   sql.exec('CREATE INDEX IF NOT EXISTS turns_state ON turns(state)')
   sql.exec('CREATE INDEX IF NOT EXISTS turns_owner ON turns(owner_id, state)')

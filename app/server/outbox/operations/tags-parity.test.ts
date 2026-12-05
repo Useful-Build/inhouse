@@ -19,7 +19,7 @@ beforeAll(async () => {
 
 const tagChars = fc.oneof(
   { weight: 6, arbitrary: fc.constantFrom('a', 'B', 'v', 'I', 'P', '1', '-', '_', ' ', 'é') },
-  { weight: 1, arbitrary: fc.constantFrom(',', '​', '‮', '­', '\t', '\n', '\u0085', '\u007f', '﻿', '😀') },
+  { weight: 1, arbitrary: fc.constantFrom(',', '​', '‮', '­', '\t', '\n', '\u0085', '\u007f', '﻿', '😀', '“', '”') },
 )
 const tag = fc.array(tagChars, { minLength: 0, maxLength: 42 }).map(cs => cs.join(''))
 

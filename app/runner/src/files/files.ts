@@ -210,7 +210,7 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
    * runner is never trusted: its capture may have expired, so it's read again (review of #916, H1).
    */
   const fresh = new Set<string>()
-  /** Paths the files route refused for the leak check (too many tokens, too big to check): not asked for again this run. */
+  /** Paths the files route refused for the leak check (too many tokens, or a file it can't read: too big, or an image it can't read): not asked for again this run. */
   const gaveUp = new Map<string, 'too_many_tokens' | 'too_big_to_check'>()
   /** Restores run one at a time, so two (a run's first and a `library_get` hook's, or two hooks') can't both pass the budget. */
   let queue: Promise<unknown> = Promise.resolve()
@@ -326,7 +326,7 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
         if (refusal === FILE_TOO_MANY_TOKENS.error || refusal === FILE_TOO_BIG_TO_CHECK.error) {
           const kind = refusal === FILE_TOO_BIG_TO_CHECK.error ? 'too_big_to_check' : 'too_many_tokens'
           gaveUp.set(f.path, kind)
-          log({ type: 'file_restore_skipped', reason: kind === 'too_big_to_check' ? 'too big to check' : 'too many tokens', bytes: f.bytes })
+          log({ type: 'file_restore_skipped', reason: kind === 'too_big_to_check' ? "can't be checked" : 'too many tokens', bytes: f.bytes })
           await dropStale(dir, name)
           return { kind }
         }

@@ -28,7 +28,7 @@ export type McpArgsRefusal =
   | 'format_chars'
   /** Half of a character (a lone UTF-16 surrogate): no card can show it as the bytes the tool would get. */
   | 'broken_text'
-  /** A control character other than a line break or a tab, or a line or paragraph separator (U+2028, U+2029). */
+  /** A control character other than a line break, a tab or a CRLF pair (a lone carriage return is refused), or a line or paragraph separator (U+2028, U+2029). */
   | 'control_chars'
   /** A run of 8 or more combining marks on one letter: they pile up over the text around them. */
   | 'stacked_marks'
@@ -59,8 +59,8 @@ const TAG = /[\u{E0000}-\u{E007F}]/u
 const INVISIBLE = /[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu
 /** A lone surrogate: in a `u` regex each one reads as its own code point, of category Cs (a pair reads as one character). */
 const LONE_SURROGATE = /\p{Cs}/u
-/** Control characters but the line break and the tab, and the line and paragraph separators. */
-const CONTROL = /[\0-\x08\x0B-\x1F\x7F-\x9F\u2028\u2029]/u
+/** Control characters but the line break, the tab and a carriage return that starts a CRLF (a lone one is refused), and the line and paragraph separators. */
+const CONTROL = /[\0-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F\u2028\u2029]|\r(?!\n)/u
 /** 8 or more combining marks in a row. */
 const STACKED_MARKS = /[\p{Mn}\p{Me}]{8,}/u
 
@@ -168,7 +168,7 @@ const CHAR_ORDER: readonly McpArgsCharProblem[] = ['direction_chars', 'tag_chars
 
 /**
  * The character rule, or null when it passes. Allowed: every character but the invisible ones (`\p{Cf}` and the
- * default-ignorable ones), the controls but a line break and a tab, U+2028 and U+2029, a lone surrogate and a run of 8 or
+ * default-ignorable ones), the controls but a line break, a tab and a CRLF pair, U+2028 and U+2029, a lone surrogate and a run of 8 or
  * more combining marks; and the two joiners and two emoji style selectors in values (never in names). Refused, in this
  * order when several are there: a direction control, a tag character, a lone surrogate, a control character, any other
  * invisible character, stacked marks, an allowed invisible character in a field name. Nothing is ever stripped: what

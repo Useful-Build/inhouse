@@ -70,11 +70,11 @@ for (const theme of ['light', 'dark'] as const) {
   test(`Always allowed lists the permissions, each with Remove (${theme})`, async ({ page }) => {
     await start(page, '#/settings/you-permissions', theme)
     await expect(page.getByRole('heading', { name: 'Done without asking' })).toBeVisible()
-    await expect(permission(page, 'Add stock')).toContainText('Shopify · northline-outdoor · Up to 200 stock units a day, 50 at a time')
+    await expect(permission(page, 'Add stock')).toContainText('Shopify · northline-outdoor · Up to 200 stock units a day, 50 at a time, within the team\'s daily limit')
     await expect(permission(page, 'For Dana Kim')).toContainText('Post messages to a channel')
-    await expect(permission(page, 'For Dana Kim')).toContainText('Slack · #ops-alerts · Up to 50 posts a day, 1 at a time · For Dana Kim')
+    await expect(permission(page, 'For Dana Kim')).toContainText('Slack · #ops-alerts · Up to 50 posts a day, 1 at a time, within the team\'s daily limit · For Dana Kim')
     // Stage 2 S-41: a routine grant names its routine.
-    await expect(permission(page, 'Monday reorder list')).toContainText('Slack · #ops-alerts · Up to 50 posts a day, 1 at a time · Only in the routine “Monday reorder list”')
+    await expect(permission(page, 'Monday reorder list')).toContainText('Slack · #ops-alerts · Up to 50 posts a day, 1 at a time, within the team\'s daily limit · Only in the routine “Monday reorder list”')
     await expect(page.locator('main [data-permission]').getByRole('button', { name: /^Remove: / })).toHaveCount(3)
     await shot(page, `demo-always-allowed-${theme}`, true)
     await axeClean(page, `demo always allowed ${theme}`)
@@ -124,7 +124,7 @@ test('Always allow makes the permission; Always allowed shows it, and Remove tak
   await go(page, '#/settings/you-permissions')
   const made = permission(page, 'Add tags to orders')
   // Stage 2 A4: the permission covers the card's exact tags, and its row names them.
-  await expect(made).toContainText('Shopify · northline-outdoor, tag “Wholesale” · Up to 50 orders a day, 5 at a time')
+  await expect(made).toContainText('Shopify · northline-outdoor, tag “Wholesale” · Up to 50 orders a day, 5 at a time, within the team\'s daily limit')
   await made.getByRole('button', { name: 'Remove: Add tags to orders' }).click()
   const ask = page.getByRole('dialog', { name: 'Stop allowing this?' })
   await expect(ask).toContainText('Add tags to orders. Your Inhouse agent will ask before it does this again.')

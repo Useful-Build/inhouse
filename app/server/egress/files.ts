@@ -8,7 +8,8 @@
 // `<path>` arrives with each segment `encodeURIComponent`-encoded. A text-like GET is captured for the fetch leak check
 // (taint.ts) before its bytes go back: past 5,000 tokens into the file's own filter (S-18); more than a file may hold
 // (200,000), or more than the live filters have room for, refuse it (`FILE_TOO_MANY_TOKENS`), and any other capture
-// failure refuses it too (fail closed).
+// failure refuses it too (fail closed). A PNG, JPEG, GIF or WebP GET is captured the same way for the text it
+// carries (files-io/image-text.ts, #913): one past its bounds, or not well formed, is refused as a file it can't read.
 import { PROBE_HEADER } from '../../shared/files/probe.ts'
 import { badFileName } from '../../shared/files/names.ts'
 import { FILE_TOO_BIG_TO_CHECK, FILE_TOO_MANY_TOKENS } from '../../shared/protocol/file-refusals.ts'
@@ -17,6 +18,7 @@ import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { declaredLength, streamFile } from '../files-io/bytes.ts'
 import type { FileRefusal } from '../files-io/bytes.ts'
 import { FILE_CAPS, TEXT_READ_MAX_BYTES } from '../files-io/caps.ts'
+import { imageText, ImageUnreadable, isImageTextType } from '../files-io/image-text.ts'
 import type { EgressDeps } from './deps.ts'
 import { jsonAnswer } from './http.ts'
 import { isTextLikeContentType, TaintOverflowError, type CaptureTaint } from './taint.ts'
@@ -55,11 +57,49 @@ export async function filesRoute(
   if (request.method === 'GET') {
     const f = await d.files.currentAt(chatId, path)
     if (!f) return jsonAnswer({ error: 'not_found' }, 404)
+    const held = request.headers.get('x-inhouse-sha256')
+    /** Captures what's read for the leak check; a refusal to answer when it can't (fail closed). */
+    const captured = async (text: string): Promise<Response | null> => {
+      try {
+        await captureTaint(text, { route: 'files', contentType: f.contentType })
+        return null
+      } catch (err) {
+        // Too many tokens to track for this file: refused with a plain reason, never served (fail closed).
+        if (err instanceof TaintOverflowError) {
+          d.log({ event: 'egress_taint_capture_refused', route: 'files', reason: 'too_many_tokens', runner: d.runner })
+          return jsonAnswer({ error: FILE_TOO_MANY_TOKENS.error }, FILE_TOO_MANY_TOKENS.status)
+        }
+        d.log({ event: 'egress_taint_capture_failed', route: 'files', error: safeError(err), runner: d.runner })
+        return jsonAnswer({ error: 'internal' }, 500)
+      }
+    }
+    if (isImageTextType(f.contentType)) {
+      // An image's text is captured too (#913): walked before any answer about it, 304 for the runner's own
+      // copy included (that copy is read in this run). A probe for a copy that isn't this file's reads nothing (204).
+      if (request.headers.get(PROBE_HEADER) === '1' && held !== f.sha256) return new Response(null, { status: 204 })
+      const scanned = await d.files.readBytes(f)
+      if (!scanned) return jsonAnswer({ error: 'not_found' }, 404)
+      let text: string
+      try {
+        text = await imageText(scanned, f.contentType)
+      } catch (err) {
+        if (!(err instanceof ImageUnreadable)) throw err
+        // Past the bounds or not well formed: its text can't be checked, so it's refused with the same answer as a text
+        // file too big to check (fail closed).
+        d.log({ event: 'egress_taint_capture_refused', route: 'files', reason: 'too_big_to_check', image: err.code, runner: d.runner })
+        return jsonAnswer({ error: FILE_TOO_BIG_TO_CHECK.error }, FILE_TOO_BIG_TO_CHECK.status)
+      }
+      const refused = await captured(text)
+      if (refused) return refused
+      if (held === f.sha256) return new Response(null, { status: 304 })
+      const body = await d.files.readBytes(f)
+      if (!body) return jsonAnswer({ error: 'not_found' }, 404)
+      return new Response(body, { headers: { 'content-type': f.contentType, 'content-length': String(f.bytes) } })
+    }
     // A runner that already holds this file (a warm one's copy from an earlier run) names its bytes' hash in
     // `x-inhouse-sha256`: when the stored file is binary (nothing in it is captured) and the hash is its own, nothing is
     // sent (304). This file's stored type decides, never the runner's look at its copy, and a text file is always served,
     // so each run's read of it is captured for the leak check (review of #916).
-    const held = request.headers.get('x-inhouse-sha256')
     if (held !== null && held === f.sha256 && !isTextLikeContentType(f.contentType)) return new Response(null, { status: 304 })
     // A warm runner over its budget only asks whether it may keep its copy: nothing else is read or captured for it (#916).
     if (request.headers.get(PROBE_HEADER) === '1') return new Response(null, { status: 204 })
@@ -73,17 +113,8 @@ export async function filesRoute(
         return jsonAnswer({ error: FILE_TOO_BIG_TO_CHECK.error }, FILE_TOO_BIG_TO_CHECK.status)
       }
       const bytes = new Uint8Array(await new Response(body).arrayBuffer())
-      try {
-        await captureTaint(new TextDecoder('utf-8', { fatal: false }).decode(bytes), { route: 'files', contentType: f.contentType })
-      } catch (err) {
-        // Too many tokens to track for this file: refused with a plain reason, never served (fail closed).
-        if (err instanceof TaintOverflowError) {
-          d.log({ event: 'egress_taint_capture_refused', route: 'files', reason: 'too_many_tokens', runner: d.runner })
-          return jsonAnswer({ error: FILE_TOO_MANY_TOKENS.error }, FILE_TOO_MANY_TOKENS.status)
-        }
-        d.log({ event: 'egress_taint_capture_failed', route: 'files', error: safeError(err), runner: d.runner })
-        return jsonAnswer({ error: 'internal' }, 500)
-      }
+      const refused = await captured(new TextDecoder('utf-8', { fatal: false }).decode(bytes))
+      if (refused) return refused
       return new Response(bytes, { headers: { 'content-type': f.contentType, 'content-length': String(f.bytes) } })
     }
     return new Response(body, { headers: { 'content-type': f.contentType, 'content-length': String(f.bytes) } })

@@ -91,29 +91,29 @@ export const tagsWhere = (shop: string, a: OrderTagsArgs): string => `${shop}, $
 /** One item per order, each the operation's own arguments (N21, N22). */
 export const itemsPerOrder = (a: OrderTagsArgs): OrderTagsArgs[] => a.orderIds.map(id => ({ orderIds: [id], tags: a.tags }))
 
-/** "Order 1042 (store-a): add VIP, rush", or "Orders 1042, 1043 (store-a): ..." naming every order in the call. */
+/** "Order 1042 (store-a): add “VIP” and “rush”", or "Orders 1042, 1043 (store-a): ..." naming every order in the call. */
 export function tagsItemLine(verb: 'add' | 'remove', a: OrderTagsArgs, f: ResolveFacts): string {
   const shop = f.accounts.shopify?.shop
   const orders = a.orderIds.map(orderNumber).join(', ')
-  return `${a.orderIds.length === 1 ? 'Order' : 'Orders'} ${orders}${shop ? ` (${shop})` : ''}: ${verb} ${a.tags.join(', ')}`
+  return `${a.orderIds.length === 1 ? 'Order' : 'Orders'} ${orders}${shop ? ` (${shop})` : ''}: ${verb} ${quotedTags(a.tags)}`
 }
 
 /**
- * Stage 1 M3-U (N33): an item as a row: its orders ("Order 1042", "Orders 1042, 1043") and the change ("add VIP, rush").
+ * Stage 1 M3-U (N33): an item as a row: its orders ("Order 1042", "Orders 1042, 1043") and the change ("add “VIP” and “rush”").
  * The number is the order's id, not its name, so it never wears the shop's `#` (#578); the screen shows the order's own
  * name ("#3901") from the item's detail when the store gave it.
  */
 export const tagsItemRow = (verb: 'add' | 'remove', a: OrderTagsArgs) =>
-  ({ ref: `${a.orderIds.length === 1 ? 'Order' : 'Orders'} ${a.orderIds.map(orderNumber).join(', ')}`, change: `${verb} ${a.tags.join(', ')}` })
+  ({ ref: `${a.orderIds.length === 1 ? 'Order' : 'Orders'} ${a.orderIds.map(orderNumber).join(', ')}`, change: `${verb} ${quotedTags(a.tags)}` })
 
 /**
- * Stage 1 M3-U (N33): a batch's title. Every item with the same tags: "Tag 450 orders as VIP" ("Remove VIP from 450
+ * Stage 1 M3-U (N33): a batch's title. Every item with the same tags: "Tag 450 orders as “VIP”" ("Remove “VIP” from 450
  * orders"); else "Add tags to 450 orders" ("Remove tags from 450 orders").
  */
 export function tagsBatchTitle(verb: 'add' | 'remove', records: number, same: OrderTagsArgs | null): string {
   const orders = countOf(records, 'order', 'orders')
-  if (verb === 'add') return same ? `Tag ${orders} as ${andList(same.tags)}` : `Add tags to ${orders}`
-  return same ? `Remove ${andList(same.tags)} from ${orders}` : `Remove tags from ${orders}`
+  if (verb === 'add') return same ? `Tag ${orders} as ${quotedTags(same.tags)}` : `Add tags to ${orders}`
+  return same ? `Remove ${quotedTags(same.tags)} from ${orders}` : `Remove tags from ${orders}`
 }
 
 /** The card: one order in the title as M2's; several orders named in a line of their own. */

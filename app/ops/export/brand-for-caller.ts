@@ -93,6 +93,8 @@ export const BRAND_FOR_CALLER: Readonly<Record<string, CallerPolicy>> = {
   'library/': { kind: 'whole', why: 'route 64: brand data' },
   today_items: { kind: 'whole', why: 'route 57: brand data' },
   today_aside: { kind: 'whole', why: 'route 57: brand data' },
+  today_figure_days: { kind: 'whole', why: 'route 57\'s summary: brand data' },
+  today_summaries: { kind: 'whole', why: 'route 57: brand data' },
   'deletion-log/': { kind: 'whole', why: 'member ids, keys and counts only, like the audit log' },
   // Route 80: everyone reads requests; the Inhouse team gets no requester id.
   team_requests: {

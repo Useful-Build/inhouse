@@ -65,11 +65,12 @@ function factsOf(args: Record<string, unknown>): Facts {
   }
   const text = (s: string, name: boolean) => {
     let run = 0
-    for (const n of points(s)) {
+    const pts = points(s)
+    for (const [i, n] of pts.entries()) {
       run = isMark(n) ? run + 1 : 0
       if (run >= 8) f.marks = true
       if (n >= 0xd800 && n <= 0xdfff) f.broken = true
-      else if ((n < 0x20 && n !== 0x0a && n !== 0x09) || (n >= 0x7f && n <= 0x9f) || n === 0x2028 || n === 0x2029) f.control = true
+      else if ((n === 0x0d && pts[i + 1] !== 0x0a) || (n < 0x20 && n !== 0x0a && n !== 0x09 && n !== 0x0d) || (n >= 0x7f && n <= 0x9f) || n === 0x2028 || n === 0x2029) f.control = true
       else if (DIRECTION.includes(n)) f.direction = true
       else if (n >= 0xe0000 && n <= 0xe007f) f.tag = true
       else if (ALLOWED.includes(n)) { if (name) f.joinerName = true; else if (n === 0x200c || n === 0x200d) f.joinerValue = true }
@@ -145,7 +146,7 @@ function fromLines(lines: readonly string[]): Record<string, unknown> {
 }
 
 // ---- the inputs, built as JSON text and parsed, as a request body is (so `__proto__` is an own key) ----
-const plainChar = fc.constantFrom('a', 'Z', ' ', '7', 'é', 'ش', 'ی', 'म', '日', '🚀', '❤️', '\n', '\t', '"', '\\', ':', '[', '.', `x${MARK.repeat(7)}`)
+const plainChar = fc.constantFrom('a', 'Z', ' ', '7', 'é', 'ش', 'ی', 'म', '日', '🚀', '❤️', '\n', '\r\n', '\t', '"', '\\', ':', '[', '.', `x${MARK.repeat(7)}`)
 const specialChar = fc.constantFrom(ZWNJ, ZWJ, cp(0xfe0e), cp(0xfe0f), ...DIRECTION.map(cp), ...TAGS.map(cp), ...OTHER_FORMAT.map(cp), ...IGNORABLE.map(cp), ...CONTROLS.map(cp), ...LONE, MARK.repeat(8))
 /** Text that mostly has no special character, sometimes one or two, sometimes a long run (up to past the byte cap). */
 const text = fc.oneof(
@@ -301,6 +302,12 @@ describe('PR 911 review round 1: what hid on the card, or blew it up, is refused
   it('controls but a line break and a tab are refused, and U+2028 and U+2029; a line break and a tab pass', () => {
     expect(mcpArgsRefusal({ t: 'a\nb\tc' })).toBeNull()
     for (const n of [0x00, 0x08, 0x0b, 0x0c, 0x0d, 0x1f, 0x7f, 0x80, 0x85, 0x9f, 0x2028, 0x2029]) expect(mcpArgsRefusal({ t: `x${cp(n)}y` }), n.toString(16)).toBe('control_chars')
+  })
+
+  it('a carriage return passes only as part of a CRLF; a lone one is refused, in a value or a name', () => {
+    expect(mcpArgsRefusal({ t: 'a\r\nb\r\n\r\nc' })).toBeNull()
+    for (const t of ['a\rb', 'a\r', '\r', 'a\r\r\nb', 'a\n\rb']) expect(mcpArgsRefusal({ t }), JSON.stringify(t)).toBe('control_chars')
+    expect(mcpArgsRefusal({ ['a\rb']: 1 })).toBe('control_chars')
   })
 
   it('7 combining marks in a row pass; 8 are refused, in a value or a name', () => {

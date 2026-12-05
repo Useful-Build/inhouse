@@ -24,7 +24,7 @@ export const NOT_BROUGHT_IN: Record<Exclude<BringInOutcome, 'here'>, (path: stri
   too_many_tokens: (path) =>
     `Not brought into inputs/ after all: ${JSON.stringify(path)} holds more ids, emails or order numbers than the leak check can track. Don't look for it there or ask for it again; tell the person. ${LIBRARY_DATA_TEXT}`,
   too_big_to_check: (path) =>
-    `Not brought into inputs/ after all: ${JSON.stringify(path)} is a text file too big for the leak check to read. Don't look for it there or ask for it again; tell the person. ${LIBRARY_DATA_TEXT}`,
+    `Not brought into inputs/ after all: ${JSON.stringify(path)} is a file the leak check can't read in full (a text file too big for it, or an image whose details it can't read). Don't look for it there or ask for it again; tell the person. ${LIBRARY_DATA_TEXT}`,
   missing: (path) =>
     `Not brought into inputs/ after all: ${JSON.stringify(path)} isn't among this chat's files any more. Don't look for it there; find it again with library_search, and if it's gone, tell the person. ${LIBRARY_DATA_TEXT}`,
 }

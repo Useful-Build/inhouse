@@ -6,7 +6,7 @@ import type { Locator, Page } from '@playwright/test'
 import { expect, fxFor, test, type Theme } from './support/fx.js'
 import { settleAnimations } from './support/settle-animations.js'
 
-const BATCH = 'Tag 450 orders as VIP'
+const BATCH = 'Tag 450 orders as “VIP”'
 const APPROVE = 'Approve all 450'
 
 async function start(page: Page, hash: string, theme: Theme) {

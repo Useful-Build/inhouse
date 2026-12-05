@@ -89,7 +89,7 @@ export interface OperationBase<A> {
   items?(a: A): A[]
   /**
    * Stage 1 M3 (N21): one item's line on a batch card and in the full list: its destination and every material argument,
-   * in server words ("Order 1042 (store-a): add VIP, rush"). Nothing a person approves may be cut from it.
+   * in server words ("Order 1042 (store-a): add “VIP” and “rush”"). Nothing a person approves may be cut from it.
    */
   itemLine(item: A, f: ResolveFacts): string
   /**
@@ -119,7 +119,7 @@ export interface OperationBase<A> {
    */
   rowHeads?: { ref: string; change: string; amount: string }
   /**
-   * Stage 1 M3-U (N33): a batch card's title, what happens with its count ("Tag 450 orders as VIP"). `same` is an item's
+   * Stage 1 M3-U (N33): a batch card's title, what happens with its count ("Tag 450 orders as “VIP”"). `same` is an item's
    * arguments when every item of the batch has the same value at `titleKey` (a JSON path, such as the tags), else null.
    */
   batchTitle?(c: { records: number; units: number }, same: A | null): string

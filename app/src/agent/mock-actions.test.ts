@@ -27,6 +27,7 @@ function world(o: { marked?: string | null } = {}) {
   let role: 'admin' | 'member' = 'admin'
   const changed: { actionId: string; rev: number }[] = []
   const sentBack: { actionId: string; rev: number; atMs: number }[] = []
+  const handedOver: { actionId: string; rev: number; atMs: number }[] = []
   let slack = true
   let listed: string[] = ['ops-alerts']
   // The demo starts with Larkdesk marked "members can approve" (mock.ts `DEMO_SETTINGS`).
@@ -34,9 +35,9 @@ function world(o: { marked?: string | null } = {}) {
   const a = new MockActions({
     now: () => now, shown: () => shown, hasTool: t => t !== 'slack' || slack, listedChannels: () => listed, meId: 'm_sam', memberId: id => `m_${id}`, role: () => role, session: 'testsession0', paused: () => paused,
     membersApprove: () => marked,
-    changed: u => { changed.push(u) }, sentBack: u => { sentBack.push(u) },
+    changed: u => { changed.push(u) }, sentBack: u => { sentBack.push(u) }, handedOver: u => { handedOver.push(u) },
   })
-  return { a, tick: (ms: number) => { now += ms }, hide: (h: boolean) => { shown = !h }, pause: (p: boolean) => { paused = p }, as: (r: 'admin' | 'member') => { role = r }, noSlack: () => { slack = false }, list: (names: string[]) => { listed = names }, mark: (id: string | null) => { marked = id }, changed, sentBack, now: () => now }
+  return { a, tick: (ms: number) => { now += ms }, hide: (h: boolean) => { shown = !h }, pause: (p: boolean) => { paused = p }, as: (r: 'admin' | 'member') => { role = r }, noSlack: () => { slack = false }, list: (names: string[]) => { listed = names }, mark: (id: string | null) => { marked = id }, changed, sentBack, handedOver, now: () => now }
 }
 const byTitle = (a: MockActions, title: string) => {
   const c = a.list().find(x => x.title === title)
@@ -67,8 +68,8 @@ describe('the demo actions', () => {
   test('three batches (a list, a table and one that partly went out), an admins card and the single cards, newest first; none where the scenario hides them', () => {
     const { a, hide } = world()
     expect(a.list().map(c => [c.title, c.approverKind, c.batch?.itemCount ?? null, c.state])).toEqual([
-      ['Tag 450 orders as VIP', 'person', 450, 'waiting'], ['Restock 12 items', 'person', 12, 'waiting'], [PRIYA, 'person', null, 'waiting'],
-      ['Refund $238.00 (USD) on order 4838', 'admins', null, 'waiting'], [SENT, 'person', null, 'sent'], ['Tag 450 orders as Loyalty', 'person', 450, 'sent'],
+      ['Tag 450 orders as “VIP”', 'person', 450, 'waiting'], ['Restock 12 items', 'person', 12, 'waiting'], [PRIYA, 'person', null, 'waiting'],
+      ['Refund $238.00 (USD) on order 4838', 'admins', null, 'waiting'], [SENT, 'person', null, 'sent'], ['Tag 450 orders as “Loyalty”', 'person', 450, 'sent'],
       [DRAFT, 'person', null, 'sent'], [REDUCED, 'person', null, 'sent'], [CLOSE, 'admins', null, 'waiting'],
       [POST, 'person', null, 'waiting'], [WHOLESALE, 'person', null, 'waiting'], [GIFT, 'person', null, 'needs_check'],
     ])

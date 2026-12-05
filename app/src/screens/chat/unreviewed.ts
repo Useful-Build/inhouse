@@ -83,11 +83,12 @@ export const folds = (value: string): boolean => value.length > FOLD.chars || va
 
 /**
  * Text from the tool's side, safe to read in an approval: a control character, a zero-width one or one that turns text around (a
- * right-to-left override) is shown as its \uXXXX escape, so a value can't hide or reorder what it says. Line breaks and tabs stay,
+ * right-to-left override) is shown as its \uXXXX escape, so a value can't hide or reorder what it says. Line breaks, CRLF pairs and tabs stay,
  * and so do the two joiners (S-39): they join letters, can't reorder anything, and the card notes them (`hasJoiners`).
  */
 export function visible(s: string): string {
-  return s.replace(/[\p{Cc}\u061C\u200B\u200E\u200F\u2028\u2029\u202A-\u202E\u2060-\u2069\uFEFF]/gu, c => (c === '\n' || c === '\t' ? c : `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`))
+  return s.replace(/[\p{Cc}\u061C\u200B\u200E\u200F\u2028\u2029\u202A-\u202E\u2060-\u2069\uFEFF]/gu, (c, i: number, all: string) =>
+    c === '\n' || c === '\t' || (c === '\r' && all[i + 1] === '\n') ? c : `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)
 }
 
 /** A name with underscores or capitals as words: ticket_id reads "Ticket id", notifyCustomer reads "Notify customer". */

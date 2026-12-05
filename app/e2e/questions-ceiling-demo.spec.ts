@@ -23,7 +23,7 @@ import { settleAnimations } from './support/settle-animations.js'
 const WHOLESALE = 'Add a tag to order 4512'
 const REFUND = 'Refund $238.00 (USD) on order 4838'
 const PRIYA = 'Remove a tag from order 4470'
-const LOYALTY = 'Tag 450 orders as Loyalty'
+const LOYALTY = 'Tag 450 orders as “Loyalty”'
 const CHAT_Q = 'Should I post the Wholesale heads-up in #ops-alerts for every wholesale order, or only for orders over $1,000?'
 const ROUTINE_Q = 'Your morning stuck orders routine found 2 orders that have waited on a customer reply for over 10 days. Should it flag those as stuck too?'
 
@@ -194,7 +194,7 @@ test('the Slack page says what a mark gives before it is saved; the mark gives t
   await expect(page.getByRole('heading', { level: 1, name: 'Always allowed', exact: true })).toBeVisible()
   // Dana's own, the two seeded for Sam (Add stock, and the Monday reorder list's posts, S-41), and now the whole team's.
   await expect(page.locator('main [data-permission]')).toHaveCount(4)
-  await expect(permission(page, 'Post messages to a channel').filter({ hasText: 'For the whole team' })).toContainText('Slack · #ops-alerts · Up to 50 posts a day, 1 at a time')
+  await expect(permission(page, 'Post messages to a channel').filter({ hasText: 'For the whole team' })).toContainText('Slack · #ops-alerts · Up to 50 posts a day, 1 at a time, within the team\'s daily limit')
   await shot(page, 'demo-always-allowed-brand', true)
   // Removing it there takes the standing permission off the channel's row.
   await permission(page, 'For the whole team').getByRole('button', { name: /^Remove: / }).click()

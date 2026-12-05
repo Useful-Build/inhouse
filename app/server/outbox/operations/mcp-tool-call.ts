@@ -1,6 +1,6 @@
 // `mcp.tool.call` (Stage 1 M4-W2, N46): one confirmed `write` tool of a tool connected by address (`mcp:<slug>`). The
 // one operation for every such tool: its only effect flag is `unreviewed` (no one at Inhouse reviewed what the tool
-// does), so every call is an exact card for the admins (`memberMay: false`), no grant ever covers it, it never collects
+// does), so every call is an exact card for the admins (`memberMay: false`; a member's call on the tool marked "members can approve" is theirs, members-approve.ts), no grant ever covers it, it never collects
 // into a batch, and the 6th waiting card in a chat (across all connected tools: one operation, one bucket) is refused.
 //
 // - The model supplies only `arguments`. The egress (egress/actions.ts) sets `connection` and `tool` from the name it
@@ -92,7 +92,7 @@ export const mcpToolCall: OperationEntry<McpCallArgs> & { key: 'mcp.tool.call' }
   // Never named by its own tool (the `actions` server lists each connected write tool under its own name); the acting
   // line names it with the connections whose write tools are listed (prompt/actions.ts `connectedChange`).
   promptWords: 'make a change through a write tool of a tool connected by address',
-  pageLine: "Runs a write tool of a tool connected by address, one the Inhouse team confirmed. Inhouse hasn't reviewed what it does, so only an admin approves each call.",
+  pageLine: "Runs a write tool of a tool connected by address, one the Inhouse team confirmed. Inhouse hasn't reviewed what it does, so an admin approves each call, or, on a tool an admin marked \"members can approve\", the member who asked.",
   args: McpCallArgsSchema,
   connector: 'mcp',
   scope(a, f): Record<string, string> | { refuse: 'account_unavailable' } {

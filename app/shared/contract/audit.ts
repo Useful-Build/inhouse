@@ -550,7 +550,7 @@ export function parseStoredAuditArgs(action: string, argsJson: string): { args: 
     raw = null
   }
   if (raw !== null && typeof raw === 'object' && !Array.isArray(raw)) {
-    const parsed = StoredAuditArgsSchema.safeParse({ action, ...raw })
+    const parsed = StoredAuditArgsSchema.safeParse({ ...raw, action })
     if (parsed.success) return { args: parsed.data, unreadable: false }
   }
   const storedAction = ACTION_WORD.test(action) ? action : 'unknown'

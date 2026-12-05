@@ -82,6 +82,9 @@ export const deletionRules: Readonly<Record<string, DeletionRule>> = {
   routine_alerts: { action: 'keep', why: 'no person data: two invariant codes and a count' },
   today_items: { action: 'keep', why: 'store data with no person key; item_json is an accepted keep' },
   today_aside: { action: 'keep', why: 'the team\'s Today state: by is pseudonymous', kept: ['by'] },
+  // Today build 2, PR 3 (0901): sums and counts of the store, no person data.
+  today_figure_days: { action: 'keep', why: 'store figures by day: sums and counts, no person data' },
+  today_summaries: { action: 'keep', why: 'store figures as Today shows them: sums and counts, no person data' },
   // P4 W4: ids render as "A former member" once the member row is pseudonymised.
   activity_lines: { action: 'keep', why: 'ids only, rendered as A former member once the member row is pseudonymised; no UPDATE needed', kept: ['actor_id', 'subject_id'] },
   notices: {

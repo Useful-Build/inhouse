@@ -12,6 +12,7 @@ import { createRunTokens } from '../do/brand-agent/tokens.ts'
 import { HTML_STAMP } from '../../shared/files/safe-markup.ts'
 import { FILE_CAPS } from '../files-io/caps.ts'
 import { fileStore } from '../files-io/store.ts'
+import { gif, gifComment, png, tEXt, zTXt, bytes as utf8Bytes } from '../files-io/testing/images.ts'
 import { handleEgress } from './index.ts'
 import { egressRequest, FakeEgressRpc, GRANT, harness, NO_CAPTURE } from './testing/harness.ts'
 
@@ -459,6 +460,87 @@ describe('a probe GET (a warm runner over its budget, #916)', () => {
     expect((await get({ 'x-inhouse-sha256': hash, 'x-inhouse-probe': '1' })).status).toBe(304)
     expect((await get({ 'x-inhouse-sha256': 'f'.repeat(64), 'x-inhouse-probe': '1' })).status).toBe(204)
     expect((await get({ 'x-inhouse-sha256': 'f'.repeat(64) })).status).toBe(200)
+  })
+})
+
+// #913 round 3: an image is kept by its signature, so text in its metadata is captured as a text file's body is.
+describe("an image's metadata (#913)", () => {
+  const SECRET = 'orders@kestrel-supply-example.net'
+  const hex = async (b: Uint8Array<ArrayBuffer>) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map(x => x.toString(16).padStart(2, '0')).join('')
+  const stored = async (grant: { chatId: string; turnId: string }, path: string, type: string, body: Uint8Array<ArrayBuffer>) => {
+    const id = `f_i_${uniq()}`
+    const key = `files/${grant.chatId}/${id}`
+    await env.FILES.put(key, body, { httpMetadata: { contentType: type } })
+    await db.prepare("INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_at_ms) VALUES (?, ?, 'output', ?, ?, ?, ?, ?, ?, 'saved', ?, 1)")
+      .bind(id, grant.chatId, path, path.slice(8), type, body.length, await hex(body), key, grant.turnId).run()
+    return hex(body)
+  }
+  const reading = async () => {
+    const { grant, h } = await setup()
+    const captured: { text: string; contentType: string }[] = []
+    let reads = 0
+    h.deps.files = { ...files, readBytes: async f => (reads++, files.readBytes(f)) }
+    const get = (path: string, headers: Record<string, string> = {}) =>
+      handleEgress(egressRequest(`/files/${path}`, { method: 'GET', headers }), h.deps, {
+        captureTaint: async (text: string, source) => void captured.push({ text, contentType: source.route === 'files' ? source.contentType : '' }),
+      })
+    return { grant, h, get, captured, reads: () => reads }
+  }
+
+  it('a PNG text chunk and a GIF comment are captured before the image is served, as the file\'s own type', async () => {
+    const r = await reading()
+    const p = await png([tEXt('Comment', SECRET)])
+    const g = gif([gifComment(SECRET)])
+    await stored(r.grant, 'outputs/a.png', 'image/png', p)
+    await stored(r.grant, 'outputs/a.gif', 'image/gif', g)
+    for (const [path, type, body] of [['outputs/a.png', 'image/png', p], ['outputs/a.gif', 'image/gif', g]] as const) {
+      const res = await r.get(path)
+      expect(res.status).toBe(200)
+      expect(new Uint8Array(await res.arrayBuffer())).toEqual(body)
+      expect(r.captured.at(-1)?.contentType).toBe(type)
+      expect(r.captured.at(-1)?.text).toContain(SECRET)
+    }
+  })
+
+  it('text in a region that is only scanned (a JPEG scan behind a 6-byte wrapper) is captured too, then served', async () => {
+    const r = await reading()
+    const body = new Uint8Array([0xff, 0xd8, 0xff, 0xda, 0, 2, ...utf8Bytes(` ${SECRET} `), 0xff, 0xd9])
+    await stored(r.grant, 'outputs/wrapped.jpg', 'image/jpeg', body)
+    const res = await r.get('outputs/wrapped.jpg')
+    expect(res.status).toBe(200)
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(body)
+    expect(r.captured.at(-1)?.text).toContain(SECRET)
+  })
+
+  it("the runner's own copy is captured, then answered 304; a probe for another copy reads nothing (204)", async () => {
+    const r = await reading()
+    const hash = await stored(r.grant, 'outputs/held.png', 'image/png', await png([await zTXt('Comment', utf8Bytes(SECRET))]))
+    const same = await r.get('outputs/held.png', { 'x-inhouse-sha256': hash, 'x-inhouse-probe': '1' })
+    expect([same.status, await same.text()]).toEqual([304, ''])
+    expect(r.captured.map(c => c.text.includes(SECRET))).toEqual([true])
+    const other = await r.get('outputs/held.png', { 'x-inhouse-sha256': 'f'.repeat(64), 'x-inhouse-probe': '1' })
+    expect([other.status, await other.text()]).toEqual([204, ''])
+    expect([r.captured.length, r.reads()]).toEqual([1, 1])
+  })
+
+  it('an image whose metadata is over the cap, or that is not well formed, is not served: 422 too_big_to_check, nothing captured', async () => {
+    const r = await reading()
+    await stored(r.grant, 'outputs/bomb.png', 'image/png', await png([await zTXt('Comment', new Uint8Array(8 * 1_048_576))]))
+    await stored(r.grant, 'outputs/cut.png', 'image/png', (await png([tEXt('Comment', SECRET)])).slice(0, -12))
+    await stored(r.grant, 'outputs/fake.jpg', 'image/jpeg', new Uint8Array([0xff, 0xd8, 0xff, ...utf8Bytes(` ${SECRET}`)]))
+    for (const path of ['outputs/bomb.png', 'outputs/cut.png', 'outputs/fake.jpg']) {
+      const res = await r.get(path)
+      expect([res.status, await res.json()], path).toEqual([422, { error: 'too_big_to_check' }])
+    }
+    expect(r.captured).toEqual([])
+    expect(r.h.logs.filter(l => l.event === 'egress_taint_capture_refused').map(l => l.image)).toEqual(['cap', 'malformed', 'malformed'])
+  })
+
+  it('a capture that fails refuses the image (fail closed)', async () => {
+    const { grant, h } = await setup()
+    await stored(grant, 'outputs/a.png', 'image/png', await png([tEXt('Comment', SECRET)]))
+    const res = await handleEgress(egressRequest('/files/outputs/a.png', { method: 'GET' }), h.deps, { captureTaint: async () => { throw new Error('d1 down') } })
+    expect([res.status, await res.json()]).toEqual([500, { error: 'internal' }])
   })
 })
 

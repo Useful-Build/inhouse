@@ -79,22 +79,11 @@ export const TodayAsideSchema = z.strictObject({
 })
 export type TodayAside = z.infer<typeof TodayAsideSchema>
 
-/** Route 57 `GET /api/today`: the cards to show (set aside ones left out), the records for every card of the shown run, the later finds and the check's times. */
-export const TodayAnswerSchema = z.strictObject({
-  items: z.array(ProblemSchema),
-  aside: z.record(z.string(), TodayAsideSchema),
-  /** Today build 2: the shown items a later check of today found first (not the day's first valid check), and when. */
-  newAt: z.record(z.string(), InstantSchema),
-  /** Today build 2: the shown run's end (null: none shown) and the check's next scheduled time (null: the check is off). */
-  check: z.strictObject({ lastAt: InstantSchema.nullable(), nextAt: InstantSchema.nullable() }),
-})
-export type TodayAnswer = z.infer<typeof TodayAnswerSchema>
-
 /**
  * Today's numbers on a quiet day (Today redesign, build 1): what the store looked like at the last full check. The demo
- * fills it from its sample data; the product has no source yet, so its client sends null and Today shows no figures
- * (build 2 adds the snapshot the server computes at check time, not the model). Never zeros for a missing number: a
- * figure the check couldn't read is left out.
+ * fills it from its sample data; the product's comes from the server, which reads the store's figures after each check
+ * (Today build 2, PR 3: server/today/figures-task.ts), never from the model, and serves it on `GET /api/today`. Never
+ * zeros for a missing number: a figure the check couldn't read is null.
  */
 export const TodaySummarySchema = z.strictObject({
   /** The tool the figures come from: Shopify only, until another tool's reads are verified. */
@@ -109,6 +98,19 @@ export const TodaySummarySchema = z.strictObject({
   refunds: z.strictObject({ total: MoneySchema, shareOfSales: z.number().nonnegative().nullable() }).nullable(),
 })
 export type TodaySummary = z.infer<typeof TodaySummarySchema>
+
+/** Route 57 `GET /api/today`: the cards to show (set aside ones left out), the records for every card of the shown run, the later finds and the check's times. */
+export const TodayAnswerSchema = z.strictObject({
+  items: z.array(ProblemSchema),
+  aside: z.record(z.string(), TodayAsideSchema),
+  /** Today build 2: the shown items a later check of today found first (not the day's first valid check), and when. */
+  newAt: z.record(z.string(), InstantSchema),
+  /** Today build 2: the shown run's end (null: none shown) and the check's next scheduled time (null: the check is off). */
+  check: z.strictObject({ lastAt: InstantSchema.nullable(), nextAt: InstantSchema.nullable() }),
+  /** Today build 2, PR 3: the store's figures from the newest check that read them, up to 7 days old; null when there are none. */
+  summary: TodaySummarySchema.nullable(),
+})
+export type TodayAnswer = z.infer<typeof TodayAnswerSchema>
 
 /** Route 58 `PUT /api/today/:id/aside`: `declined` is P6's, so Today takes only a snooze, a dismissal or an Undo (null). */
 export const SetAsideBodySchema = z.strictObject({

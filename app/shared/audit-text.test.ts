@@ -4,7 +4,7 @@
 //  3. a member named by id shows the id, or nothing, when the name is unknown (it must read "Former member");
 //  4. an approver's member id shows as the id instead of the member's name.
 import { describe, expect, it } from 'vitest'
-import { AuditActionSchema } from './contract/audit.ts'
+import { AuditActionSchema, parseStoredAuditArgs } from './contract/audit.ts'
 import type { AuditArgs } from './contract/audit.ts'
 import { auditText } from './audit-text.ts'
 
@@ -372,5 +372,13 @@ describe('Stage 1 M4 (M4-A): connection lines', () => {
     expect(auditText({ action: 'tools.connect', accountId: 'mcp:helpdesk', outcome: 'ok' }, names)).toEqual({ what: 'connected a tool', detail: 'Connected tool helpdesk' })
     expect(auditText({ action: 'tools.connect', accountId: 'mcp:helpdesk', outcome: 'client_fault' }, names))
       .toEqual({ what: 'couldn’t connect a tool', detail: 'Connected tool helpdesk: the login server refused Inhouse’s app' })
+  })
+})
+
+describe('parseStoredAuditArgs (#863): the row\'s kind wins over an args_json action key', () => {
+  it('a hand-edited args_json that names another action still reads as the stored action', () => {
+    const r = parseStoredAuditArgs('memory.forgotten', JSON.stringify({ action: 'memory.restored', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA' }))
+    expect(r.unreadable).toBe(false)
+    expect(r.args.action).toBe('memory.forgotten')
   })
 })

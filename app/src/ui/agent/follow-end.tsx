@@ -36,6 +36,10 @@ export function FollowGate({ hold, viewport, setFollow }: { hold: boolean; viewp
     was.current = hold
     const vp = viewport.current
     if (!vp) throw new Error('FollowGate: the thread has no scroll box.')
+    // While an answer is live the browser must not move the view: its scroll anchoring kept the live row's status line in
+    // place and scrolled down with a Retry's notes and table (and with the layout at the turn's end). After the turn it
+    // stays off until the reader acts (below): the fold and late figures are the app's to place, not the browser's.
+    if (hold) vp.style.overflowAnchor = 'none'
     if (rose) {
       setFollow(false)
       // Following left on from before the answer (the reader was at the end) is Message Scroller's mode, not its prop:
@@ -47,15 +51,33 @@ export function FollowGate({ hold, viewport, setFollow }: { hold: boolean; viewp
   useLayoutEffect(() => {
     const vp = viewport.current
     if (!vp) throw new Error('FollowGate: the thread has no scroll box.')
-    const tookOver = () => { if (!holding.current) setFollow(false) }
+    // At rest the browser's anchoring keeps the reader's place when rows above grow (diagrams drawing, lazy images,
+    // earlier messages rendering after Message Scroller's one-shot restore). Back on with the reader's own input (wheel,
+    // touch, key, pointer); FollowGate's own wheel on rise comes while `holding` and does nothing here.
+    const resume = () => { if (!holding.current) vp.style.overflowAnchor = '' }
+    const tookOver = () => { if (!holding.current) setFollow(false); resume() }
+    // A wheel down while already at the very end moves nothing, so no scroll event comes to turn following back on: look
+    // again once the frame has painted. A wheel up that has not moved the view yet is left off (it is the reader leaving); a sideways one (no deltaY) moves
+    // nothing vertically, so it counts like a wheel down.
+    const wheel = (e: Event) => {
+      tookOver()
+      if (!(e instanceof WheelEvent) || e.deltaY < 0 || holding.current) return
+      frame = requestAnimationFrame(() => { frame = 0; if (!holding.current && atEndOf(vp)) setFollow(true) })
+    }
     const onScroll = () => { if (!holding.current && atEndOf(vp)) setFollow(true) }
-    vp.addEventListener('wheel', tookOver, { passive: true })
+    let frame = 0
+    vp.addEventListener('wheel', wheel, { passive: true })
     vp.addEventListener('touchmove', tookOver, { passive: true })
     vp.addEventListener('scroll', onScroll, { passive: true })
+    vp.addEventListener('keydown', resume)
+    vp.addEventListener('pointerdown', resume)
     return () => {
-      vp.removeEventListener('wheel', tookOver)
+      vp.removeEventListener('wheel', wheel)
+      if (frame) cancelAnimationFrame(frame)
       vp.removeEventListener('touchmove', tookOver)
       vp.removeEventListener('scroll', onScroll)
+      vp.removeEventListener('keydown', resume)
+      vp.removeEventListener('pointerdown', resume)
     }
   }, [viewport, setFollow])
   return null

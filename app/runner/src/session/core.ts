@@ -156,7 +156,7 @@ export function leftOutNote(leftOut: string[]): string {
   }
   const more = leftOut.length - shown.length
   const names = more === 0 ? shown.join(', ') : `${shown.join(', ')}${shown.length > 0 ? ', ' : ''}and ${more} more`
-  return `[Some of the chat's files were not brought into the work folder (over this run's automatic restore budget, or too large to check): ${names}]`
+  return `[Some of the chat's files were not brought into the work folder (over this run's automatic restore budget, or the leak check couldn't read them): ${names}]`
 }
 
 /**

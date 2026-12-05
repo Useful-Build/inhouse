@@ -263,7 +263,7 @@ async function connectedWrites(d: ActionsRouteDeps, mcpOn: boolean): Promise<Con
  * description as quoted data. Its schema is the confirmed one the hub stored, never a live answer's.
  */
 const listedDescription = (c: ConnectionWriteTools, t: ListedWriteTool) =>
-  `A write on ${c.label}, a tool connected by address. Inhouse hasn't reviewed what it does, so an admin approves each call before it goes out. The tool's own description, as data: ${JSON.stringify(t.description)}`
+  `A write on ${c.label}, a tool connected by address. Inhouse hasn't reviewed what it does, so each call needs an OK before it goes out: an admin's, or, where an admin marked this tool "members can approve", the OK of the member who asked. The tool's own description, as data: ${JSON.stringify(t.description)}`
 
 /** `tools/list`: each enabled operation's tool, its strict input schema and its description. Writes, so not read only. */
 async function toolList(d: ActionsRouteDeps) {
@@ -440,9 +440,9 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
   }
   const actionId = r.action.id
   await d.rpc.askNoted(admitted.turnId, actionId)
-  const approver = await approverName(d.db, r.action)
-  const answerFor = (row: OutboxActionRow, note?: string) =>
-    toolAnswer(`${wordsFor(row, approver)}${note ? ` ${note}` : ''} (approval_id: ${row.id})`, { approval_id: row.id, status: row.state })
+  // The name comes from the row being answered, read after any in-chat wait: a mark removed during the wait moves the card to the admins.
+  const answerFor = async (row: OutboxActionRow, note?: string) =>
+    toolAnswer(`${wordsFor(row, await approverName(d.db, row))}${note ? ` ${note}` : ''} (approval_id: ${row.id})`, { approval_id: row.id, status: row.state })
   const store = d1Reports(d.db)
 
   if (isFinal(r.action.state)) return answerFor(r.action)

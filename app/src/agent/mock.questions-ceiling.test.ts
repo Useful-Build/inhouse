@@ -420,7 +420,7 @@ describe('a reload keeps what was answered, as the rest of the demo\'s state (a 
 
   it('a batch said no to or sent keeps its items\' states; the one that partly went out keeps its failed ones', async () => {
     const a = fresh()
-    const vip = (await a.actions()).find(c => c.title === 'Tag 450 orders as VIP')!
+    const vip = (await a.actions()).find(c => c.title === 'Tag 450 orders as “VIP”')!
     await a.answerAction(vip.id, vip.rev, 'deny', { upTo: 450, totals: { records: 450, units: 450 } })
     const b = reload()
     expect(await b.action(vip.id)).toMatchObject({ state: 'denied' })

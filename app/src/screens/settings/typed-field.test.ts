@@ -146,6 +146,35 @@ describe('other outcomes', () => {
     expect(savedToasts()).toBe(0)
   })
 
+  // Typed over a write on its way: the agent's put-in and take-back of its own value must not wipe what was typed since.
+  const typedOverFailingWrite = async (land: (fail: () => void, rollback: () => void) => Promise<void>) => {
+    let fail!: () => void
+    fake.setSetting.mockImplementation((_key: string, value: string) => {
+      store(value)
+      return new Promise<void>((_, reject) => { fail = () => reject(new AgentError('unknown', 'Something went wrong.')) })
+    })
+    await type('$450')
+    await act(async () => { enter() })
+    await type('$4505')
+    await land(() => fail(), () => store(CAP.value))
+    expect(input().value).toBe('$4505')
+    expect(savedToasts()).toBe(0)
+  }
+
+  test('typing over a write that then fails: the rollback and the end of the write in one render keep the typed text', async () => {
+    await typedOverFailingWrite(async (fail, rollback) => { await act(async () => { rollback(); fail(); await Promise.resolve(); await Promise.resolve() }) })
+  })
+
+  test('typing over a write that then fails: the rollback in its own render, then the failure, keep the typed text', async () => {
+    await typedOverFailingWrite(async (fail, rollback) => {
+      await act(async () => rollback())
+      await act(async () => { fail(); await Promise.resolve(); await Promise.resolve() })
+    })
+    // The take-back is spent: a change from outside (Reset demo, another tab) to the written or the old value shows.
+    await act(async () => store('$450'))
+    expect(input().value, 'a later outside change to the written value shows').toBe('$450')
+  })
+
   test('a change made somewhere else shows in the field', async () => {
     await act(async () => store('$275'))
     expect(input().value).toBe('$275')
