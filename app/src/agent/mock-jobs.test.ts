@@ -347,8 +347,11 @@ describe('helper traces and web switches (J6, J7, J8)', () => {
       off()
       const tr = await l.mock.getTrace(s.turnId)
       const labels = tr?.steps.map(st => st.label) ?? []
+      const texts = evs.flatMap(e => (e.type === 'part' && e.part.type === 'text' ? [e.part] : []))
       return {
-        text: evs.filter(e => e.type === 'part').map(e => (e.type === 'part' && e.part.type === 'text' ? e.part.text : '')).join('\n'),
+        text: texts.map(p => p.text).join('\n'),
+        // S-26 demo parity: an answer that gives a source is marked checked, as the server marks every answer it stores.
+        checked: texts.filter(p => /https:\/\//.test(p.text)).every(p => p.linksChecked === true),
         labels,
       }
     }
@@ -356,6 +359,8 @@ describe('helper traces and web switches (J6, J7, J8)', () => {
     // Search the web defaults to on (S-42), and the demo seeds its list of websites (A2): it searches and reads a listed site.
     const defaultSearch = await ask('web-key-00', 'Search the web for competitor prices on insulated bottles')
     expect(defaultSearch.text).toContain('Checked the allowed websites')
+    // S-26: a search result on a site the list doesn't hold is given as a source (the chat shows its address as text).
+    expect(defaultSearch.text).toContain('Also in the search results (not opened): [Trailgear insulated bottles](https://trailgear.example.test/bottles/insulated-750)')
     expect(defaultSearch.labels).toContain('Searching the web')
     expect(defaultSearch.labels).toContain('Reading a web page')
 
@@ -378,13 +383,20 @@ describe('helper traces and web switches (J6, J7, J8)', () => {
     await l.mock.setToggle('t:websearch', true)
     const emptyHosts = await ask('web-key-02', 'Search the web for competitor prices on insulated bottles')
     expect(emptyHosts.text).toContain('Websites it may read is empty')
+    // S-26: the search's own results are the sources.
+    expect(emptyHosts.text).toContain('Sources: [Trailgear insulated bottles](https://trailgear.example.test/bottles/insulated-750), [Peak Supply 750ml bottles](https://peaksupply.example.test/insulated)')
     expect(emptyHosts.labels).toContain('Searching the web')
     expect(emptyHosts.labels).not.toContain('Reading a web page')
+    expect(emptyHosts.checked).toBe(true)
 
     // Add allowed host with Read web pages ON -> both Searching and Reading steps.
     await l.mock.setSetting('t:webfetch', 'trailgear.example.test')
     const ok = await ask('web-key-03', 'Search the web for competitor prices on insulated bottles')
     expect(ok.text).toContain('[trailgear.example.test](https://trailgear.example.test/)')
+    // Listed, Trailgear is opened, not a search-only source; the unlisted Peak Supply result is.
+    expect(ok.text).toContain('Also in the search results (not opened): [Peak Supply 750ml bottles](https://peaksupply.example.test/insulated)')
+    expect(ok.checked).toBe(true)
+    expect(urlFetch.checked).toBe(true)
     expect(ok.labels).toContain('Searching the web')
     expect(ok.labels).toContain('Reading a web page')
 

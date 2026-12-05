@@ -105,7 +105,7 @@
 //    overflow at about half `main`'s size because each embedded URL is tried across the delimited and peeled passes.
 import { AuditKeyMissingError } from '../db/audit.ts'
 import {
-  extractUrlTokens, FILE_TAINT_MAX_TOKENS, MAX_ARG_CANDIDATES, resultTokens, TAINT_MAX_TOKENS_PER_RESULT, TaintOverflowError, type TaintSource,
+  addressTokens, FILE_TAINT_MAX_TOKENS, MAX_ARG_CANDIDATES, resultTokens, TAINT_MAX_TOKENS_PER_RESULT, TaintOverflowError, type TaintSource,
 } from '../../shared/taint/index.ts'
 
 export {
@@ -213,8 +213,10 @@ export interface TaintStore {
   /**
    * Returns true if any candidate token in `url` matches a non-expired digest in `egress_taint` or a live file filter, if
    * `url` has too many, or if it has any while the table is full and its oldest row is under `TAINT_FULL_GUARD_MS` old.
+   * `written` (the answer link check, S-26): the spelling an answer used for `url`. Its tokens are checked in the same
+   * read, taken from the spelling as written (`addressTokens`).
    */
-  checkUrl(url: URL): Promise<boolean>
+  checkUrl(url: URL, written?: string): Promise<boolean>
   /**
    * Returns the subset of `tokens` that `accountId` previously returned within the retention window (`connection_tokens`).
    */
@@ -436,10 +438,10 @@ export function taintStore(
       return digests.length
     },
 
-    checkUrl(url: URL): Promise<boolean> {
+    checkUrl(url: URL, written?: string): Promise<boolean> {
       let tokens: string[]
       try {
-        tokens = extractUrlTokens(url)
+        tokens = addressTokens(url, written)
       } catch (err) {
         if (err instanceof TaintOverflowError) {
           log({ event: 'egress_taint_url_overflow', code: 'overflow' })

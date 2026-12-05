@@ -8,6 +8,7 @@ import { describe, expect, test } from 'vitest'
 import { HttpAgent } from '../agent/http/client'
 import type { AgentData, Instant, StageIndex, ToolDetail, ToolsData } from '../agent/types'
 import { toolState, toolView } from './derive'
+import { setNow } from './display'
 import type { Ctx } from './derive'
 
 const stub = new HttpAgent()
@@ -69,5 +70,23 @@ describe('a tool with a history here', () => {
       details: { slack: detail({ since: at('2026-11-01T09:00:00.000Z') }) },
     })
     expect(toolView(lost, 'slack')).toMatchObject({ state: 'disconnected', listLine: 'Needs reconnecting', lastRead: 'Not yet' })
+  })
+
+  test('a read two days ago never says "Today" (U-16): the real day word', () => {
+    const now = Date.UTC(2026, 11, 3, 15, 0)
+    setNow(() => now)
+    const twoDaysAgo = new Date(now - 2 * 24 * 3_600_000).toISOString()
+    const ctx = ctxOf({
+      connected: ['shopify'],
+      lastRead: { default: at(twoDaysAgo), shopify: at(twoDaysAgo) },
+      details: { shopify: detail({ name: 'Shopify', since: at('2026-11-01T09:00:00.000Z') }) },
+    })
+    expect(toolView(ctx, 'shopify').lastRead).not.toMatch(/^Today,/)
+    const today = ctxOf({
+      connected: ['shopify'],
+      lastRead: { default: at(new Date(now).toISOString()), shopify: at(new Date(now).toISOString()) },
+      details: { shopify: detail({ name: 'Shopify', since: at('2026-11-01T09:00:00.000Z') }) },
+    })
+    expect(toolView(today, 'shopify').lastRead).toMatch(/^Today, /)
   })
 })

@@ -3,7 +3,8 @@
 // when the palette first opens, or on idle) and the base Code Block (only the trace window's drawer and the markdown
 // renderer use it, both lazy). Ways they come back, written first: App.tsx or another file imports CommandPalette at run
 // time instead of the lazy route; a file in the entry imports `cmdk` or `components/ui/command`; trace.tsx (in the entry
-// through the steps line) or the `src/ui/agent` barrel names the Code Block again. A dynamic `import()` is not an edge.
+// through the steps line) or the `src/ui/agent` barrel names the Code Block again; Parts.tsx imports the action card
+// (AskCard.tsx) instead of its stand-in (ask-part.tsx). A dynamic `import()` is not an edge.
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -60,12 +61,21 @@ describe("what stays out of Today's first load", () => {
     expect([...packages]).not.toContain('cmdk')
     // ...and it is still a lazy route, and in the idle prefetch list.
     const app = readFileSync(join(APP, 'src/App.tsx'), 'utf8')
-    expect(app).toMatch(/lazyRoute\(\(\) => import\(['"]\.\/overlays\/CommandPalette['"]\)/)
-    expect(/const PREFETCH\b[^\n]*\n([\s\S]*?)\n\]/.exec(app)?.[1]).toMatch(/import\(['"]\.\/overlays\/CommandPalette['"]\)/)
+    // U-10: one named chunk (lib/lazy-route.tsx) for the file, loaded by the route and by the prefetch list.
+    const chunkVar = /const (\w+) = chunk\(\(\) => import\(['"]\.\/overlays\/CommandPalette['"]\)\)/.exec(app)?.[1]
+    expect(chunkVar).toBeDefined()
+    expect(app).toMatch(new RegExp(`lazyRoute\\(${chunkVar}, `))
+    expect(/const PREFETCH\b[^\n]*\n([\s\S]*?)\n\]/.exec(app)?.[1]).toContain(`${chunkVar}.load`)
   })
 
   it('the base Code Block loads with the trace window or the markdown renderer, not with the entry', () => {
     expect(files).not.toContain('src/components/ui/code-block.tsx')
     expect(files).not.toContain('src/ui/agent/code.tsx')
+  })
+
+  it("the chat's action card and the fold's hold load with the first chat that needs them, not with the entry", () => {
+    // The card's stand-in is in the entry; the card, its rows and its words are not (ask-part.tsx).
+    expect(files).toContain('src/screens/chat/ask-part.tsx')
+    for (const f of ['src/screens/chat/AskCard.tsx', 'src/screens/chat/ask-card.ts', 'src/screens/chat/unreviewed.ts', 'src/screens/chat/ItemRow.tsx', 'src/ui/agent/fold-hold.tsx']) expect(files).not.toContain(f)
   })
 })

@@ -53,7 +53,7 @@ describe('the screens Today does not need load on first visit, not with the entr
   for (const name of LAZY_SCREENS) {
     it(`${name} is a dynamic import in App.tsx and imported at run time nowhere else`, () => {
       const app = read('src/App.tsx')
-      expect(app, `${name} is not lazy in App.tsx`).toMatch(new RegExp(`lazyRoute\\(\\(\\) => import\\('\\./screens/${name}'\\)`))
+      expect(app, `${name} is not lazy in App.tsx`).toMatch(new RegExp(`chunk\\(\\(\\) => import\\('\\./screens/${name}'\\)\\)`))
       const re = new RegExp(`(^|/)screens/${name}(\\.tsx?)?$|^\\./${name}$`)
       for (const file of files('src')) {
         const hit = runtimeImports(read(file)).filter(i => re.test(i))
@@ -63,16 +63,24 @@ describe('the screens Today does not need load on first visit, not with the entr
   }
 })
 
+/** App.tsx's idle prefetch list (`PREFETCH`), and the name of the chunk (lib/lazy-route.tsx) a file is loaded through. */
+const prefetchList = () => { const app = read('src/App.tsx'); return app.slice(app.indexOf('const PREFETCH'), app.indexOf('\n]', app.indexOf('const PREFETCH'))) }
+const chunkName = (path: string) => new RegExp(`const (\\w+) = chunk\\(\\(\\) => import\\('${path.replaceAll('.', '\\.')}'\\)\\)`).exec(read('src/App.tsx'))?.[1]
+
 describe('the five screens moved out of the entry are prefetched when the shell is idle', () => {
-  // So a first visit finds its chunk already loaded; the skeleton shows only on a slow link. Library, Usage and Settings are not prefetched.
+  // So a first visit finds its chunk already loaded, and (U-10) the page renders at once. Library, Usage and Settings are not prefetched.
   for (const name of ['Approvals', 'Routines', 'Activity', 'Tools', 'Skills']) {
-    it(`${name}'s chunk is imported by the lazy route and by the prefetch list`, () => {
-      expect(read('src/App.tsx').split(`import('./screens/${name}')`).length - 1).toBeGreaterThanOrEqual(2)
+    it(`${name}'s chunk is one named chunk, loaded by its routes and by the prefetch list`, () => {
+      const c = chunkName(`./screens/${name}`)
+      expect(c, `${name} has a named chunk in App.tsx`).toBeDefined()
+      expect(prefetchList()).toContain(`${c}.load`)
+      expect(read('src/App.tsx').split(`import('./screens/${name}')`).length - 1, 'one import per file (U-10)').toBe(1)
     })
   }
   for (const name of ['Library', 'Usage', 'Settings']) {
     it(`${name} is not prefetched`, () => {
       expect(read('src/App.tsx').split(`import('./screens/${name}')`).length - 1).toBe(1)
+      expect(prefetchList()).not.toContain(name)
     })
   }
 })
@@ -97,8 +105,11 @@ describe('what opens only on a click loads then, not with Today', () => {
   for (const name of ['ProblemPanel', 'TeamWindow']) {
     it(`${name} is a lazy route in App.tsx and prefetched, and imported at run time nowhere else`, () => {
       const app = read('src/App.tsx')
-      expect(app).toMatch(new RegExp(`lazyRoute\\(\\(\\) => import\\('\\./overlays/${name}'\\)`))
-      expect(app.split(`import('./overlays/${name}')`).length - 1).toBe(2)
+      const c = chunkName(`./overlays/${name}`)
+      expect(c, `${name} has a named chunk in App.tsx`).toBeDefined()
+      expect(app).toMatch(new RegExp(`lazyRoute\\(${c}, `))
+      expect(prefetchList()).toContain(`${c}.load`)
+      expect(app.split(`import('./overlays/${name}')`).length - 1).toBe(1)
       for (const file of files('src')) expect(runtimeImports(read(file)).filter(i => new RegExp(`overlays/${name}$`).test(i)), `${file} imports ${name} up front`).toEqual([])
     })
   }

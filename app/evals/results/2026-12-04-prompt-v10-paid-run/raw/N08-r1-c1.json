@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "N08",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "noMcp": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "I can't check the weather for you. Web search is off for this brand, and no weat",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 5135,
+   "cacheReadTokens": 12158,
+   "outputTokens": 138,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_WjvG5QI_wohPboQ7DUD0FQ",
+  "askedAs": "eval-47333669872-1-n08-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 5135,
+   "cacheReadTokens": 12158,
+   "outputTokens": 138,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "I can't check the weather for you. Web search is off for this brand, and no weat",
+  "toolCalls": []
+ }
+}

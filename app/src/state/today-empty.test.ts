@@ -16,6 +16,8 @@ setNow(() => Date.UTC(2031, 2, 3, 15))
 
 const stub = new HttpAgent()
 const EMPTY = stub.read()
+/** Every list read: the data has arrived (U-03 judges Today on its own lists, not on `status` alone). */
+const ALL_READ = Object.fromEntries(Object.keys(EMPTY.resources).map(k => [k, { status: 'ready' }])) as AgentData['resources']
 const NO_STATE = stub.getSnapshot()
 const at = (iso: string): Instant => ({ iso, ms: Date.parse(iso) })
 const tool = (name: string): ToolDetail => ({ name, desc: '', ex: [], read: '', draft: '', run: '', conn: '', site: '', since: at('2031-03-03T15:00:00.000Z') })
@@ -32,6 +34,7 @@ const makeProblem = (over: Partial<Problem> = {}): Problem => ({
 const clearDay = (over: Partial<AgentData> = {}): AgentData => ({
   ...EMPTY,
   status: 'ready',
+  resources: ALL_READ,
   meta: { ...EMPTY.meta, currentUser: { ...EMPTY.meta.currentUser, name: 'Ada Example' } },
   usage: { ...EMPTY.usage, cap: { minor: 40_000, currency: 'USD' } },
   tools: {

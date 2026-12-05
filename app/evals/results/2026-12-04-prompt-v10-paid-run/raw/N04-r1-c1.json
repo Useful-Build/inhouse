@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "N04",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Hello! Sounds like a long morning, and it's only 9:21 on a Friday. Long supplier",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 5102,
+   "cacheReadTokens": 12158,
+   "outputTokens": 159,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_Jx7uft33woYTfa0zX0WjZA",
+  "askedAs": "eval-47333669872-1-n04-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 5102,
+   "cacheReadTokens": 12158,
+   "outputTokens": 159,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "Hello! Sounds like a long morning, and it's only 9:21 on a Friday. Long supplier",
+  "toolCalls": []
+ }
+}

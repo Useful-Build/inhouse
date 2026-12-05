@@ -89,15 +89,17 @@ async function nameIt(page: Page): Promise<string> {
 const detailOf = async (request: APIRequestContext, id: string) => (await call(request, inhouse, 'GET', `/api/tools/connections/${id}`)).json as { state: string; adminMaySignIn: boolean; name: string }
 
 test.describe('who sees it', () => {
-  test('the Inhouse team gets "Connect by address" beside Request a tool, and it opens the page; an Admin and a Member get neither the button nor a field', async ({ page, context }) => {
+  test('the Inhouse team gets "Connect by address" (and no Request a tool, U-12), and it opens the page; an Admin and a Member get neither the button nor a field', async ({ page, context }) => {
     await signedIn(page, context, 'inhouse', '#/tools')
-    await expect(main(page).getByRole('button', { name: 'Request a tool' })).toBeVisible()
+    // A request to the Inhouse team is a brand person's (U-12, row 81): the team's own Tools page has none.
+    await expect(main(page).getByRole('button', { name: 'Connect by address' })).toBeVisible()
+    await expect(main(page).getByRole('button', { name: 'Request a tool' })).toHaveCount(0)
     await main(page).getByRole('button', { name: 'Connect by address' }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'Connect a tool' })).toBeVisible()
     expect(new URL(page.url()).hash).toBe('#/tools/connect')
     await expect(page.getByLabel('Address', { exact: true })).toBeVisible()
     await main(page).getByRole('button', { name: 'Tools' }).first().click()
-    await expect(main(page).getByRole('button', { name: 'Request a tool' })).toBeVisible()
+    await expect(main(page).getByRole('button', { name: 'Connect by address' })).toBeVisible()
 
     for (const who of ['admin', 'dana'] as const) {
       await signedIn(page, context, who, '#/tools')

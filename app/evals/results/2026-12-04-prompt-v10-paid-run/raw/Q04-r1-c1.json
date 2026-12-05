@@ -1,0 +1,56 @@
+{
+ "row": {
+  "caseId": "Q04",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search",
+   "memory_search"
+  ],
+  "toolSearches": 0,
+  "answer": "I chose bullet points, since there are only a few rules and they're easier to sc",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 6105,
+   "cacheReadTokens": 29631,
+   "outputTokens": 427,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_vNhieRFlcMd_ai6RiIqLgA",
+  "askedAs": "eval-47333669872-1-q04-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 6105,
+   "cacheReadTokens": 29631,
+   "outputTokens": 427,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "I chose bullet points, since there are only a few rules and they're easier to sc",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "cc177fc2c3a50316407159e9a2d0837e8f324c62e460d3bd728bbc62466da14f",
+    "inputExcerpt": "{\"query\":\"shipping rules\",\"limit\":20}"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "2d30a9b9adca0f4a4721df4b70b903eebd73f628c12c96130bc65b4a3b49f3c5",
+    "inputExcerpt": "{\"query\":\"shipping policy free shipping carrier delivery\",\"limit\":20}"
+   }
+  ]
+ }
+}

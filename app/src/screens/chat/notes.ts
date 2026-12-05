@@ -78,5 +78,8 @@ export const historyWanted = (chats: readonly { id: string; turns: readonly unkn
   return thread !== undefined && thread.turns.length === 0
 }
 
+/** A send the role can't make (U-12): the Inhouse team sees a brand's chats, only its members chat. Said in place of the composer, and as a refused send's words (no Try again). */
+export const CHAT_FORBIDDEN = "You're viewing this brand as the Inhouse team. Only its members can chat with the agent."
+
 /** A chat with nothing in it yet. */
-export const emptyView = (): ChatView => ({ messages: [], queued: [], turns: {}, live: null, thinking: null, liveSteps: [], notice: null, budgetWait: false, damaged: false, openRuns: [], files: [], job: null, pendingEnd: null })
+export const emptyView = (): ChatView => ({ messages: [], queued: [], turns: {}, live: null, starting: null, thinking: null, writing: false, liveSteps: [], turnSteps: {}, notice: null, budgetWait: false, damaged: false, openRuns: [], files: [], job: null, pendingEnd: null })

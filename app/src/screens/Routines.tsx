@@ -10,6 +10,7 @@ import { fmtNextRun, fmtWeekdayAt } from '../lib/format'
 import { display, nowOf } from '../state/display'
 import { useCtx, useUi } from '../state/store'
 import { Badge } from '@/components/ui/badge'
+import { Skeleton } from '@/components/ui/skeleton'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
@@ -18,6 +19,9 @@ import { Confirm, TAP } from '../ui/fields'
 import { NO_MOTION } from '../ui/motion'
 import { claimTrigger, rememberTrigger, restoreFocus, keepForToast } from '../ui/dialogs'
 import { routineSwitch } from './routine-switch'
+import { ListGate } from '../ui/list-state'
+import { gateOf } from './list-gate'
+import { canNow } from '../state/can'
 
 /** A routine as the page lists it: its id (the agent's), whether the demo's stage has it, and whether it is switched on. */
 interface Item { r: RoutineDef; id: string; locked: boolean; on: boolean; key: string }
@@ -48,8 +52,9 @@ export function Routines() {
       agent.runRoutine(it.id).then(() => showToast(`${it.r.name} is running now`, { icon: 'play_arrow', ms: 4000 }), () => {})
     },
     pause: (it: Item) => {
+      // U-17: the toast once the switch is saved; a refusal has the agent's own notice instead.
       agent.setToggle(it.key, routineSwitch(it, paused).turnsTo)
-      showToast(it.on ? `Paused ${it.r.name}` : `${it.r.name} is back on its schedule`, { icon: it.on ? 'pause' : 'play_arrow', ms: 4000 })
+        .then(() => showToast(it.on ? `Paused ${it.r.name}` : `${it.r.name} is back on its schedule`, { icon: it.on ? 'pause' : 'play_arrow', ms: 4000 }), (e: unknown) => console.warn('Inhouse: the change was not saved.', e))
     },
     edit: (it: Item) => { setOpenId(null); newChat(`Change the "${it.r.name}" routine: `) },
     remove: (it: Item) => {
@@ -62,22 +67,21 @@ export function Routines() {
   const confirmDelete = () => {
     if (!deleting) return
     const { id, r } = deleting
-    agent.deleteRoutine(id)
     setDeleting(null)
-    showToast(`Deleted ${r.name}`, { icon: 'delete', undo: () => { agent.restoreRoutine(id); clearToast() } })
+    agent.deleteRoutine(id).then(() => showToast(`Deleted ${r.name}`, { icon: 'delete', undo: () => { agent.restoreRoutine(id); clearToast() } }), (e: unknown) => console.warn('Inhouse: the change was not saved.', e))
   }
 
   return (
     <Page>
       <PageHeader title="Routines" description="Jobs your Inhouse agent runs on a schedule. Ask for a new one in a chat."
-        actions={(
+        actions={canNow('chat') && (
           <Button size="lg" onClick={() => newChat('Every Monday at 7, ')}>
             <Icon name="add" size={18} />New routine
           </Button>
         )} />
-      {list.length === 0 && (
-        <EmptyState className="mt-6">{data.status === 'loading' ? 'Still reading your tools. Your routines show here in a moment.' : 'No routines yet. Ask for one in a chat.'}</EmptyState>
-      )}
+      <ListGate {...gateOf(data, 'routines')} what="your routines">
+        {list.length === 0 && <EmptyState className="mt-6">No routines yet. Ask for one in a chat.</EmptyState>}
+      </ListGate>
       <ul className="mt-6 flex list-none flex-col gap-2.5 p-0">
         {list.map(it => {
           const { r, locked } = it
@@ -148,7 +152,7 @@ function RoutineMenu({ item, phone, paused, actions }: { item: Item; phone: bool
   const items: [string, string, () => void, boolean?][] = [
     ['play_arrow', 'Run now', () => actions.run(item), paused],
     [item.on ? 'pause' : 'play_circle', item.on ? 'Pause' : 'Resume', () => actions.pause(item), !manages(item)],
-    ['edit', 'Edit in a chat', () => actions.edit(item)],
+    ...(canNow('chat') ? [['edit', 'Edit in a chat', () => actions.edit(item)] as [string, string, () => void]] : []),
   ]
   return (
     <DropdownMenu modal={false}>
@@ -293,7 +297,7 @@ function RoutineSheet({ item, phone, paused, actions, onClose }: { item: Item; p
           {!locked && (
             <div className="mt-3.5 flex flex-wrap gap-2">
               <Button size="lg" disabled={paused} onClick={() => actions.run(item)}><Icon name="play_arrow" size={18} />Run now</Button>
-              <Button variant="outline" size="lg" onClick={() => actions.edit(item)}><Icon name="edit" size={17} />Edit in a chat</Button>
+              {canNow('chat') && <Button variant="outline" size="lg" onClick={() => actions.edit(item)}><Icon name="edit" size={17} />Edit in a chat</Button>}
             </div>
           )}
 
@@ -303,7 +307,14 @@ function RoutineSheet({ item, phone, paused, actions, onClose }: { item: Item; p
               {"Couldn't load the last runs."}
               <Button variant="ghost" size="sm" onClick={() => setAttempt(n => n + 1)}>Try again</Button>
             </div>
-          ) : history === undefined ? null : history.length === 0 ? <p className="mt-2 text-sm text-foreground-3">Not run yet.</p> : (
+          ) : history === undefined ? (
+            // A small skeleton while the last runs are read (U-04), so "Made by" below doesn't move when they land.
+            <div role="status" data-runs-loading className="mt-2 flex flex-col gap-2">
+              <span className="sr-only">Loading the last runs</span>
+              <Skeleton aria-hidden="true" className="h-3.5 w-3/5 animate-none rounded-sm" />
+              <Skeleton aria-hidden="true" className="h-3.5 w-2/5 animate-none rounded-sm" />
+            </div>
+          ) : history.length === 0 ? <p className="mt-2 text-sm text-foreground-3">Not run yet.</p> : (
             <ul aria-label="Last runs" className="m-0 list-none p-0">
               {routineRunLines(history, nowOf()).map((l, i) => {
                 const trace = l.trace && traceOf(l.trace) ? l.trace : undefined

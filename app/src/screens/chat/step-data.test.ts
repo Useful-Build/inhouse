@@ -4,7 +4,7 @@ import fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
 import type { AgentData, MessagePart, Trace, TraceStep, TraceStepKind } from '../../agent/types'
 import { ICON_NAMES } from '../../ui/icon-manifest'
-import { KIND_ICON, isScriptStep, mapLiveStepsToTraceRows, mapTraceToTraceRows, SCRIPT_STEP, sourcesOf, stepRows, toolInText, toolKeyOf, type TraceLiveOutcome, type TraceRow } from './step-data'
+import { KIND_ICON, isScriptStep, mapLiveStepsToTraceRows, mapTraceToTraceRows, SCRIPT_STEP, sourcesOf, stepRows, stepsShown, toolInText, toolKeyOf, type TraceLiveOutcome, type TraceRow } from './step-data'
 
 const data = { tools: { details: { klaviyo: { name: 'Klaviyo' }, gmail: { name: 'Gmail' }, library: { name: 'Library' }, shopify: { name: 'Shopify' }, shipbob: { name: 'ShipBob' } } } } as unknown as AgentData
 const step = (label: string, startMs = 0, endMs = 100, kind: TraceStepKind = 'tool', depth = 1, detail = ''): TraceStep => ({ label, kind, startMs, endMs, depth, detail })
@@ -57,6 +57,13 @@ describe('mapLiveStepsToTraceRows', () => {
       ['running', null, 'progress_activity'],
     ])
   })
+  test("a step the server keyed to a connector gets that connector's logo, even when its words name none (U-13)", () => {
+    const rows = mapLiveStepsToTraceRows(data, [{ id: 's', label: 'Asking to change Shopify', tool: 'mcp__actions__shopify_order_tag_add', app: 'shopify' }])
+    expect(rows[0]).toMatchObject({ tool: 'shopify', title: 'Asking to change Shopify' })
+    // A key the brand doesn't have, or one with no logo (a connection by address), draws no logo.
+    expect(mapLiveStepsToTraceRows(data, [{ label: 'Using a tool', app: 'stripe' }])[0]).toMatchObject({ tool: null })
+    expect(mapLiveStepsToTraceRows(data, [{ label: 'Using a tool', app: 'mcp:kestrel' }])[0]).toMatchObject({ tool: null })
+  })
   test('marks the last row error when failed, and clears running on stopped/interrupted/cancelled', () => {
     const failed = mapLiveStepsToTraceRows(data, live, { outcome: 'failed' })
     expect(failed.map(r => r.status)).toEqual(['done', 'done', 'error'])
@@ -65,6 +72,24 @@ describe('mapLiveStepsToTraceRows', () => {
       const rows = mapLiveStepsToTraceRows(data, live, { outcome })
       expect(rows.every(r => r.status === 'done'), outcome).toBe(true)
     }
+  })
+})
+
+describe('stepsShown', () => {
+  test('the count is the rows shown: live steps while the view has them, even once the trace (with more steps) is read', () => {
+    const live = [{ id: '1', label: 'Reading Shopify orders…', tool: 'Shopify' }, { id: '2', label: 'Writing the answer…' }]
+    const full: Trace = { ...trace('Shopify · orders', 'ShipBob · shipments', 'Gmail · inbox', 'Klaviyo · flows'), id: 't' }
+    const s = stepsShown(data, full, live)
+    expect(s.n).toBe(2)
+    expect(flatten(s.tree).map(r => r.id)).toEqual(['1', '2'])
+    // From history (no live steps): the trace's rows, its root line left out, nested rows counted.
+    const nested: Trace = { ...full, steps: [step('Inhouse agent', 0, 1, 'root', 0), step('Shopify · orders'), step('Waiting', 0, 1, 'wait', 2)] }
+    const h = stepsShown(data, nested, undefined)
+    expect(h.n).toBe(2)
+    expect(flatten(h.tree)).toHaveLength(2)
+    expect(stepsShown(data, null, undefined).n).toBe(0)
+    // No step shown live (an answer that read nothing): the trace's rows, so the row and its Details are still there.
+    expect(stepsShown(data, nested, []).n).toBe(2)
   })
 })
 

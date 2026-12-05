@@ -71,13 +71,16 @@ export const ChatEventSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('turn.started'), turnId: TurnIdSchema, model: z.string() }),
   z.object({ type: z.literal('part'), turnId: TurnIdSchema, messageId: MessageIdSchema, part: MessagePartSchema, model: z.string(), at: InstantSchema }),
-  z.object({ type: z.literal('step'), turnId: TurnIdSchema, stepId: StepIdSchema, label: z.string(), tool: z.string().optional() }),
+  // `app`: a built-in connector's key when the step called its tool (U-13, shared/step-label.ts), for the live row's logo.
+  z.object({ type: z.literal('step'), turnId: TurnIdSchema, stepId: StepIdSchema, label: z.string(), tool: z.string().optional(), app: z.string().optional() }),
   z.object({ type: z.literal('file'), turnId: TurnIdSchema, fileId: FileIdSchema, name: z.string(), bytes: z.number().int().min(0), contentType: z.string() }),
   z.object({ type: z.literal('file.refused'), turnId: TurnIdSchema, name: z.string(), reason: FileRefusalReasonSchema }),
   z.object({ type: z.literal('files.restored'), turnId: TurnIdSchema, restored: z.number().int(), leftOut: z.array(z.string()) }),
   z.object({
     type: z.literal('turn.finished'), turnId: TurnIdSchema, outcome: z.enum(['done', 'interrupted', 'stopped', 'failed']),
     reason: TurnFailureSchema.optional(),
+    /** `cap_reached` only (S-45): the picker label of a cheaper mode the person can switch to; absent when there's none. */
+    cheaper: z.string().optional(),
   }),
   z.object({
     type: z.literal('turn.cancelled'), turnId: TurnIdSchema, why: CancelWhySchema,

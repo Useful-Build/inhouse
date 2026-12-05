@@ -658,3 +658,20 @@ export function isTextLikeContentType(contentType: string): boolean {
   const mime = contentType.split(';', 1)[0]!.trim().toLowerCase()
   return mime.startsWith('text/') || mime === 'application/json' || mime.endsWith('+json') || mime === 'application/xml' || mime.endsWith('+xml')
 }
+
+/**
+ * Every candidate token of a web address an answer gives (Stage 2 S-26): the URL's own (`extractUrlTokens`) and, with
+ * `written` (the spelling the answer used), the spelling's too, read as an argument string (`extractArgCandidates`: as it
+ * is, after 1 and 2 rounds of percent-decoding, and its base64 and hex runs). The URL parser can drop part of a spelling
+ * (a `..` segment), rewrite it (a number host read as an IPv4 address) or split it (a user name from its host, so an
+ * email written as `name@host` is two parts); the spelling goes to the tokenizer as written, with nothing put around it
+ * and nothing encoded again, so a token is found at the same depth of encoding as in a URL. Throws `TaintOverflowError`
+ * past the scan or candidate ceilings.
+ */
+export function addressTokens(url: URL, written?: string): string[] {
+  const tokens = extractUrlTokens(url)
+  if (written === undefined) return tokens
+  const spelled = extractArgCandidates(written)
+  if (spelled.overflow) throw new TaintOverflowError(MAX_ARG_CANDIDATES)
+  return [...tokens, ...spelled.tokens]
+}

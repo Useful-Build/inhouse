@@ -15,7 +15,7 @@ import { describe, expect, vi } from 'vitest'
 import { HttpAgent } from '../agent/http/client'
 import { SCENARIOS } from '../agent/types'
 import type { AgentData, Instant, Scenario, StageIndex, ToolDetail, ToolsData } from '../agent/types'
-import { flags, goingLive, isFirstDay, noToolsYet, pendingIds, setupRows, todayCopy, toolState, toolView } from './derive'
+import { emptyToolsNote, flags, goingLive, isFirstDay, listState, modelsReady, noToolsYet, pendingIds, setupRows, todayCopy, toolState, toolView } from './derive'
 import type { Ctx } from './derive'
 import { fmtWeekday } from '../lib/format'
 import { display, setNow } from './display'
@@ -37,9 +37,12 @@ const LIVE_BY = at('2031-03-07T15:00:00.000Z')
  * What a server serves on a brand's first day: the data has arrived, no tool is connected, three are being set up.
  * `setup` is written in another order than `beingConnected`, and `ads` has a going-live date.
  */
+/** Every list read (U-03: day one is judged once the tools, the cards and the routines are in). */
+const ALL_READ = Object.fromEntries(Object.keys(EMPTY.resources).map(k => [k, { status: 'ready' }])) as AgentData['resources']
 const firstDay = (over: Partial<ToolsData> = {}): AgentData => ({
   ...EMPTY,
   status: 'ready',
+  resources: ALL_READ,
   meta: { ...EMPTY.meta, currentUser: { ...EMPTY.meta.currentUser, name: 'Ada Example' } },
   usage: { ...EMPTY.usage, cap: { minor: 40_000, currency: 'USD' } },
   tools: {
@@ -164,7 +167,8 @@ describe('day one with nothing connected: only a brand the server holds nothing 
   test('with cards but no connected list the stage-0 line names no tools and has no empty list or double space', () => {
     const ctx = ctxOf(withData({ problems: [card('p1')], routines: [routine({ result: 'found 1 thing' })] }), 0)
     const { headSub } = todayCopy(ctx)
-    expect(headSub).toBe('Your Inhouse agent checked this morning and changed nothing.')
+    // U-16: nothing it can say for sure (no "this morning", no "changed nothing").
+    expect(headSub).toBe('')
     expect(headSub).not.toMatch(/ {2}|read\s+and/)
   })
 
@@ -275,4 +279,43 @@ describe('the demo shows what the scenario name used to decide', () => {
     expect(rows.map(r => r.key)).toEqual(SETUP_BEFORE.map(([name]) => keyBefore(name)))
     for (const r of rows) expect(toolView(ctx, r.key).listLine).toBe(r.when)
   })
+})
+
+// U-03: a list being read, or one whose read failed, is never "nothing here", and day one is never lit before the lists
+// it is judged on are in. Ways it fails: Today flashes "We're setting up" on every load; the composer flashes "No model yet".
+describe('lists being read are not empty lists (U-03)', () => {
+  const withRes = (over: Partial<AgentData['resources']>): AgentData => ({ ...firstDay(), resources: { ...ALL_READ, ...over } })
+  test('tools, cards or routines still loading: not day one, and Today is loading', () => {
+    for (const k of ['tools', 'problems', 'routines'] as const) {
+      const data = withRes({ [k]: { status: 'loading' } })
+      expect(isFirstDay(data), k).toBe(false)
+      expect(flags(ctxOf(data)).isLoading, k).toBe(true)
+      expect(todayCopy(ctxOf(data)).headline, k).not.toMatch(/setting up/)
+    }
+  })
+  test('a failed read is not day one and not loading: the page shows its error', () => {
+    const data = withRes({ problems: { status: 'error', error: 'offline' } })
+    expect(isFirstDay(data)).toBe(false)
+    expect(flags(ctxOf(data)).isLoading).toBe(false)
+    expect(listState(data, 'problems')).toBe('error')
+  })
+  test('the blank chat claims no "No tools are connected yet" while the tools are read', () => {
+    expect(emptyToolsNote(withRes({ tools: { status: 'loading' } }))).toBeNull()
+    expect(emptyToolsNote(withRes({}))?.kind).toBe('none')
+  })
+  test('models loading: Send waits and no "No model yet"; read and none on: "No model yet"', () => {
+    expect(modelsReady(withRes({ models: { status: 'loading' } }), {})).toEqual({ loading: true, noModel: false })
+    expect(modelsReady(withRes({}), {})).toEqual({ loading: false, noModel: true })
+    // The models already known while the rest is read (the demo's Loading scenario): Send works.
+    const known = { ...withRes({ models: { status: 'loading' } }), status: 'loading', models: [{ id: 'sonnet', label: 'Smart', effort: 'medium' }] } as unknown as AgentData
+    expect(modelsReady(known, {})).toEqual({ loading: false, noModel: false })
+  })
+  test.prop([fc.constantFrom('loading', 'ready', 'error'), fc.boolean(), fc.constantFrom('loading', 'ready')])(
+    'property: a list is ready only when its own read is in, the whole client is ready and it was read', (status, notRead, whole) => {
+      const data = { ...withRes({ skills: { status, ...(notRead && status === 'ready' ? { notRead: true as const } : {}) } }), status: whole } as AgentData
+      const state = listState(data, 'skills')
+      expect(state === 'ready').toBe(whole === 'ready' && status === 'ready' && !notRead)
+      if (whole === 'loading') expect(state).toBe('loading')
+      if (state === 'not-read') expect(notRead && status === 'ready').toBe(true)
+    })
 })

@@ -79,7 +79,9 @@ export const ResourceKeySchema = z.enum(RESOURCE_KEYS)
 export type ResourceKey = z.infer<typeof ResourceKeySchema>
 
 /** Where one resource stands: loading, ready, or failed with the error's code (and its reason: `not_invited` and `removed` show "You're not on this team"). */
-export const ResourceStatusSchema = z.object({ status: z.enum(['loading', 'ready', 'error']), error: AgentErrorCodeSchema.optional(), reason: ErrorReasonSchema.optional() })
+// `notRead` (U-06): ready with nothing read on purpose. The Inhouse team's client doesn't read a brand's lists on start (each
+// read under a grant writes a `support.access` line), so the list is not empty: it was never read.
+export const ResourceStatusSchema = z.object({ status: z.enum(['loading', 'ready', 'error']), error: AgentErrorCodeSchema.optional(), reason: ErrorReasonSchema.optional(), notRead: z.literal(true).optional() })
 export type ResourceStatus = z.infer<typeof ResourceStatusSchema>
 
 /** Two strings shown side by side: a label and its value, or a text and its source number. */

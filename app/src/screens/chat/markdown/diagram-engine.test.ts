@@ -1,12 +1,16 @@
 // @vitest-environment jsdom
-// The weight guard at run time: importing the engine (or a whole renderer) loads no Mermaid; the first diagram loads it
-// once; a failed draw throws what Mermaid threw (the card shows the source and logs it). In jsdom: the source check decodes
-// character references with the page's own HTML parser (diagram-svg.ts decodeReferences).
+// The engine (S-02b): the source goes to the sandboxed diagram frame, never to a Mermaid in the app's own page, and the
+// figure that comes back is tidied before anyone sees it. Ways it could break, written first: importing the engine (or a
+// whole renderer) opens the frame; a figure skips tidySvg; two draws overlap in the frame and swap themes; a failed draw
+// stops the next; a source the frame can't handle safely (a very long style line) reaches it; the error that reaches the
+// card loses its type.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DiagramTheme } from './diagram-theme'
+import { DiagramError } from './diagram-error'
 
-const mermaid = vi.hoisted(() => ({ loaded: 0, initialize: vi.fn(), render: vi.fn() }))
-vi.mock('mermaid', () => { mermaid.loaded++; return { default: { initialize: mermaid.initialize, render: mermaid.render } } })
+const frame = vi.hoisted(() => ({ draw: vi.fn<(id: string, source: string, theme: DiagramTheme) => Promise<string>>() }))
+vi.mock('./diagram-frame', () => ({ drawInFrame: frame.draw }))
+vi.mock('mermaid', () => { throw new Error('the app never loads Mermaid itself (S-02b)') })
 vi.mock('../../../ui', () => ({ IconButton: () => null }))
 vi.mock('../copy', () => ({ copyText: () => undefined }))
 vi.mock('./diagram-svg', async orig => ({ ...(await orig<typeof import('./diagram-svg')>()), tidySvg: (svg: string, label: string) => `${label}|${svg}` }))
@@ -14,60 +18,48 @@ vi.mock('./diagram-svg', async orig => ({ ...(await orig<typeof import('./diagra
 const theme: DiagramTheme = { dark: false, fontFamily: 'Geist', themeVariables: { primaryColor: 'fill-value' } }
 
 describe('the diagram engine', () => {
-  beforeEach(() => { mermaid.initialize.mockReset(); mermaid.render.mockReset() })
+  beforeEach(() => { frame.draw.mockReset() })
 
-  it('loads Mermaid on the first draw, not on import, and only once', async () => {
+  it('opens nothing on import or for a text with no diagram, and sends each diagram to the frame', async () => {
     const { drawDiagram } = await import('./diagram-engine')
-    // Rendering a whole text with no diagram does not load it either.
     const { renderToStaticMarkup } = await import('react-dom/server')
     const { createElement } = await import('react')
     renderToStaticMarkup(createElement((await import('./renderer')).Markdown, { text: '# Hi\n\n```sql\nselect 1\n```' }))
-    expect(mermaid.loaded).toBe(0)
-    mermaid.render.mockResolvedValue({ svg: '<svg/>' })
-    await drawDiagram('flowchart LR\n A-->B', 'ih-diagram-x', 'Diagram 1', theme)
-    await drawDiagram('flowchart LR\n A-->B', 'ih-diagram-y', 'Diagram 2', theme)
-    expect(mermaid.loaded).toBe(1)
+    expect(frame.draw).not.toHaveBeenCalled()
+    frame.draw.mockResolvedValue('<svg/>')
+    await expect(drawDiagram('flowchart LR\n  A[a<b] --> B', 'ih-diagram-x', 'Diagram 1', theme)).resolves.toBe('Diagram 1|<svg/>')
+    expect(frame.draw).toHaveBeenCalledWith('ih-diagram-x', 'flowchart LR\n  A[a<b] --> B', theme)
   })
 
+  // Before S-02b these were refused here (Mermaid then laid figures out in the app's page); the frame can't fetch them.
   it.each([
-    ['an address in its style', 'stateDiagram-v2\n  classDef x background-image:url(/logout)\n  class A x', /url\(/],
-    ['an image shape', 'flowchart LR\n  A@{ img: "/cdn-cgi/access/logout", label: "x" }', /image \(img\)/],
-  ])('never hands Mermaid a diagram with %s (Mermaid lays it out in the live page first)', async (_, source, reason) => {
+    ['an address in its style', 'stateDiagram-v2\n  classDef x background-image:url(/logout)\n  class A x'],
+    ['an image shape', 'flowchart LR\n  A@{ img: "/cdn-cgi/access/logout", label: "x" }'],
+    ['an HTML label', 'flowchart LR\n  A[<b>x</b>] --> B'],
+  ])('hands the frame a diagram with %s', async (_, source) => {
     const { drawDiagram } = await import('./diagram-engine')
-    mermaid.render.mockResolvedValue({ svg: '<svg/>' })
-    await expect(drawDiagram(source, 'ih-diagram-h', 'Diagram 1', theme)).rejects.toThrow(reason)
-    expect(mermaid.render).not.toHaveBeenCalled()
-    expect(mermaid.initialize).not.toHaveBeenCalled()
+    frame.draw.mockResolvedValue('<svg/>')
+    await expect(drawDiagram(source, 'ih-diagram-h', 'Diagram 1', theme)).resolves.toBe('Diagram 1|<svg/>')
+    expect(frame.draw).toHaveBeenCalledTimes(1)
   })
 
-  it('draws with the strict config and the theme of the moment, and returns the tidied figure', async () => {
+  it('never sends a very long style line to the frame, and says why with a typed error', async () => {
     const { drawDiagram } = await import('./diagram-engine')
-    mermaid.render.mockResolvedValue({ svg: '<svg/>' })
-    const out = await drawDiagram('flowchart LR\n A-->B', 'ih-diagram-x', 'Diagram 1', theme)
-    expect(mermaid.initialize).toHaveBeenCalledWith(expect.objectContaining({
-      securityLevel: 'strict', htmlLabels: false, theme: 'base', fontFamily: 'Geist', themeVariables: { primaryColor: 'fill-value' },
-      // `-->` shows as typed, not as a ligature arrow.
-      themeCSS: expect.stringContaining('font-variant-ligatures: none'),
-    }))
-    // A diagram's own init or frontmatter can't change how labels are drawn, the theme or its CSS (Mermaid's defaults kept, and our themeCSS).
-    const { secure } = mermaid.initialize.mock.calls[0][0] as { secure: string[] }
-    for (const key of ['secure', 'securityLevel', 'startOnLoad', 'maxTextSize', 'suppressErrorRendering', 'maxEdges',
-      'htmlLabels', 'flowchart', 'theme', 'themeCSS', 'themeVariables', 'fontFamily', 'altFontFamily', 'look', 'layout', 'arrowMarkerAbsolute', 'dompurifyConfig']) {
-      expect(secure, key).toContain(key)
-    }
-    expect(mermaid.render).toHaveBeenCalledWith('ih-diagram-x', 'flowchart LR\n A-->B')
-    expect(out).toBe('Diagram 1|<svg/>')
+    const err = await drawDiagram(`flowchart LR\n${'style:#'.repeat(715)}`, 'ih-diagram-l', 'Diagram 1', theme).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(DiagramError)
+    expect((err as DiagramError).why).toBe('long')
+    expect(frame.draw).not.toHaveBeenCalled()
   })
 
-  it('draws one at a time, so two draws in different themes never swap configs', async () => {
+  it('draws one at a time, so two draws in different themes never overlap in the frame', async () => {
     const { drawDiagram } = await import('./diagram-engine')
-    // Mermaid's config is global: `initialize` sets it at once, `render` reads it while it runs (across awaits).
-    let config: unknown
-    mermaid.initialize.mockImplementation(c => { config = c })
-    mermaid.render.mockImplementation(async (id: string) => {
-      const before = config
+    let inFlight = 0
+    let most = 0
+    frame.draw.mockImplementation(async (id, _source, t) => {
+      most = Math.max(most, ++inFlight)
       await new Promise(r => setTimeout(r, 5))
-      return { svg: `<svg data-id="${id}" data-same="${before === config}" data-dark="${(config as { themeVariables: { darkMode: boolean } }).themeVariables.darkMode}"/>` }
+      inFlight--
+      return `<svg data-id="${id}" data-dark="${t.dark}"/>`
     })
     const light: DiagramTheme = { dark: false, fontFamily: 'Geist', themeVariables: { darkMode: false } }
     const dark: DiagramTheme = { dark: true, fontFamily: 'Geist', themeVariables: { darkMode: true } }
@@ -75,24 +67,20 @@ describe('the diagram engine', () => {
       drawDiagram('flowchart LR\n A-->B', 'ih-diagram-a', 'Diagram 1', light),
       drawDiagram('flowchart LR\n A-->B', 'ih-diagram-b', 'Diagram 2', dark),
     ])
-    expect(a).toBe('Diagram 1|<svg data-id="ih-diagram-a" data-same="true" data-dark="false"/>')
-    expect(b).toBe('Diagram 2|<svg data-id="ih-diagram-b" data-same="true" data-dark="true"/>')
+    expect(most).toBe(1)
+    expect(a).toBe('Diagram 1|<svg data-id="ih-diagram-a" data-dark="false"/>')
+    expect(b).toBe('Diagram 2|<svg data-id="ih-diagram-b" data-dark="true"/>')
   })
 
-  it('a failed draw does not stop the next one', async () => {
+  it('a failed draw does not stop the next one, and its typed error reaches the card as it is', async () => {
     const { drawDiagram } = await import('./diagram-engine')
-    mermaid.render.mockRejectedValueOnce(new Error('Parse error')).mockResolvedValueOnce({ svg: '<svg/>' })
+    const syntax = new DiagramError('syntax', 'Parse error on line 2')
+    frame.draw.mockRejectedValueOnce(syntax).mockResolvedValueOnce('<svg/>')
     const [bad, good] = await Promise.allSettled([
       drawDiagram('nope', 'ih-diagram-c', 'Diagram 1', theme),
       drawDiagram('flowchart LR\n A-->B', 'ih-diagram-d', 'Diagram 2', theme),
     ])
-    expect(bad.status).toBe('rejected')
+    expect(bad).toEqual({ status: 'rejected', reason: syntax })
     expect(good).toEqual({ status: 'fulfilled', value: 'Diagram 2|<svg/>' })
-  })
-
-  it('throws what Mermaid throws for a diagram it cannot parse', async () => {
-    const { drawDiagram } = await import('./diagram-engine')
-    mermaid.render.mockRejectedValue(new Error('Parse error on line 2'))
-    await expect(drawDiagram('not a diagram', 'ih-diagram-x', 'Diagram 1', theme)).rejects.toThrow('Parse error on line 2')
   })
 })

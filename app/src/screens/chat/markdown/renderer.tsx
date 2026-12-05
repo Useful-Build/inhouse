@@ -9,7 +9,7 @@ import remarkBreaks from 'remark-breaks'
 import { cn } from '@/lib/utils'
 import { LinkHostsContext, componentsFor } from './components'
 import { OpenFenceContext } from './open-fence'
-import { rehypeLowercaseSchemes, rehypeNumberBlocks, remarkHtmlAsText, remarkTableWidth } from './plugins'
+import { rehypeBlockedLinkAddress, rehypeLowercaseSchemes, rehypeNumberBlocks, remarkHtmlAsText, remarkTableWidth } from './plugins'
 import { endsInOpenFence, hostPrefixes, keepBareGreaterThan, stripFrontmatter } from './policy'
 import type { Look } from './policy'
 
@@ -31,21 +31,27 @@ const ORIGIN = 'https://app.invalid'
 const NO_HOSTS: readonly string[] = []
 const single = (markdown: string) => [markdown]
 
-export interface MarkdownProps { text: string; look?: Look; linkHosts?: readonly string[]; live?: boolean }
+export interface MarkdownProps { text: string; look?: Look; linkHosts?: readonly string[]; live?: boolean; linksChecked?: boolean }
 
 /**
  * `look`: `chat` for an answer, `page` for a document on its own page (frontmatter stripped, larger type, its headings from h2).
  * `linkHosts`: the exact hosts an https link, image or bare address may go to (none by default).
  * `live`: the text is still being written or revealed, so half-written markdown is closed for the moment (a code fence, a bold).
+ * `linksChecked`: the server checked this answer's addresses before it was stored (S-26), so a blocked link may show its
+ * address as text; an answer stored before the check shows only the label.
  */
-export function Markdown({ text, look = 'chat', linkHosts = NO_HOSTS, live = false }: MarkdownProps) {
+export function Markdown({ text, look = 'chat', linkHosts = NO_HOSTS, live = false, linksChecked = false }: MarkdownProps) {
   const page = look === 'page'
   const hosts = linkHosts.join(',')
+  // One list per set of hosts (a host name holds no comma), so a new array with the same hosts keeps the steps below.
+  const hostList = useMemo<readonly string[]>(() => (hosts === '' ? NO_HOSTS : hosts.split(',')), [hosts])
   const rehype = useMemo(() => {
     // A page is written by the team: any https address may pass here (the components still allow no image on it). In chat only the listed hosts do.
-    const prefixes = page ? ['*'] : hostPrefixes(linkHosts)
+    const prefixes = page ? ['*'] : hostPrefixes(hostList)
     return [
       rehypeLowercaseSchemes,
+      // S-26: in chat a blocked web link of a checked answer keeps its address as text (the sanitizer below would drop it).
+      ...(page || !linksChecked ? [] : [[rehypeBlockedLinkAddress, { linkHosts: hostList }]]),
       ...Object.values(keptRehype),
       [hardenPlugin, {
         defaultOrigin: ORIGIN, allowedLinkPrefixes: prefixes, allowedImagePrefixes: prefixes, allowedProtocols: [], allowDataImages: false,
@@ -53,10 +59,9 @@ export function Markdown({ text, look = 'chat', linkHosts = NO_HOSTS, live = fal
       }],
       ...NUMBER,
     ]
-  }, [page, hosts]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [page, hostList, linksChecked])
   // The same component set for the life of the page: hosts reach the link and image overrides through a context (components.tsx).
   const components = componentsFor(look)
-  const hostList = useMemo(() => linkHosts, [hosts]) // eslint-disable-line react-hooks/exhaustive-deps
   // A diagram waits for its closing fence: while the text streams and ends inside an open one, its last code block is unfinished.
   const openFence = live && endsInOpenFence(text)
   return (
@@ -70,8 +75,9 @@ export function Markdown({ text, look = 'chat', linkHosts = NO_HOSTS, live = fal
           skipHtml controls={false} lineNumbers={false} linkSafety={{ enabled: false }} disableAutolinkProtocols={['mailto']}
           remarkPlugins={REMARK} rehypePlugins={rehype as never} components={components}
           // Streamdown's memo compares the text, the components and `data-*` props, not the rehype plugins: the host list
-          // as a `data-*` prop makes a new list (and so a new `harden` step) render.
+          // (and the checked mark) as a `data-*` prop makes a new list (and so a new `harden` step) render.
           data-link-hosts={hosts}
+          data-links-checked={linksChecked ? 'true' : undefined}
           // The default root is `space-y-4`: ours is a column with its own gap.
           className={cn('flex min-w-0 flex-col space-y-0', page ? 'gap-4 text-lg leading-reading' : 'gap-6')}
         >

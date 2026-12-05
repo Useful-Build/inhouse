@@ -1,0 +1,330 @@
+// Where the answer check finds a web address (Stage 2 S-26). Ways it can fail, written first:
+//  1. a place the chat's renderer opens is missed, or read differently (an escape, a character reference, a space inside
+//     `<...>`, a reference definition, a scheme without both slashes, no scheme), so the check reads one address and the
+//     browser opens another;
+//  2. an address is cut short (a balanced parenthesis, a bracketed IPv6 host), so part of it goes unchecked, or Markdown
+//     punctuation is taken into it;
+//  3. a form that can't be read (an address that doesn't parse) counts as clean;
+//  4. a relative path, an in-app route or another scheme is checked as a web address;
+//  5. (round 4) the scan and the renderer read the Markdown differently (a CRLF, a quote mark on a continued line, a
+//     non-breaking space inside a bare address), or the scan's own work runs past its budget.
+// The route tests (server/egress/answer-links.test.ts) and the render test (src/screens/chat/answer-links.render.test.ts)
+// check what's stored and rendered on their own terms.
+import { describe, expect, it } from 'vitest'
+import { fc, test as fcTest } from '@fast-check/vitest'
+import { keepBareGreaterThan } from './markdown-quote.ts'
+import { addressCandidates, LINK_REMOVED, mayHoldAddress, mergeCandidates, PARSE_BUDGET, parseBudget, parseCost, replaceCandidates, scanAddresses, workBudget, type AddressCandidate } from './answer-links.ts'
+
+/** Each place as its span's text and its forms' addresses (null: unreadable). */
+const found = (text: string) => addressCandidates(text).map(c => ({ at: text.slice(c.start, c.end), urls: c.forms.map(f => f.url?.href ?? null) }))
+
+describe('addressCandidates: bare addresses', () => {
+  it('each to its end, with trailing punctuation and Markdown left outside', () => {
+    expect(found('See https://a.example.test/x?y=1. Or **www.d.example.test/q** too! And `https://c.example.test/code`.')).toEqual([
+      { at: 'https://a.example.test/x?y=1', urls: ['https://a.example.test/x?y=1'] },
+      { at: 'www.d.example.test/q', urls: ['https://www.d.example.test/q'] },
+      { at: 'https://c.example.test/code', urls: ['https://c.example.test/code'] },
+    ])
+  })
+  it('a balanced parenthesis and a bracketed IPv6 host stay inside; an unbalanced one is left out', () => {
+    expect(found('(see https://en.wikipedia.org/wiki/Foo_(bar)) and https://[2001:db8::1] or https://[::1]/docs.').map(c => c.at))
+      .toEqual(['https://en.wikipedia.org/wiki/Foo_(bar)', 'https://[2001:db8::1]', 'https://[::1]/docs'])
+  })
+  it('keeps a quote or bracket inside the address, so no part of it goes unchecked', () => {
+    expect(found("https://e.example.test/a)b?e='buyer@shop-example.net'").map(c => c.at)).toEqual(["https://e.example.test/a)b?e='buyer@shop-example.net"])
+  })
+  it('reads any case, a scheme without both slashes, and `www.` after any character (round 3: the renderer may show it)', () => {
+    const text = 'HTTPS://B.example.test/x, https:/c.example.test/y, https:d.example.test/z, foo.www.example.test'
+    expect(found(text).map(c => c.urls)).toEqual([
+      ['https://b.example.test/x'],
+      // Read on its own and as a browser on the app's https page reads it (a path under the page): both are checked.
+      ['https://c.example.test/y', 'https://app.invalid/c.example.test/y'],
+      ['https://d.example.test/z', 'https://app.invalid/d.example.test/z'],
+      ['https://www.example.test/'],
+    ])
+    // Round 4: each form carries its spelling, which the leak check reads beside the address (no stand-in address around
+    // it, as rounds 2 and 3 had: that one encoded the spelling once more than the leak check decodes).
+    expect(addressCandidates(text).map(c => [...new Set(c.forms.map(f => f.text))])).toEqual([['HTTPS://B.example.test/x'], ['https:/c.example.test/y'], ['https:d.example.test/z'], ['www.example.test']])
+  })
+  it('a scheme alone is no address; one that does not parse is unreadable', () => {
+    expect(found('only https:// as a word, or https: alone')).toEqual([])
+    expect(found('Go to https://[bad.example.test/x now.')).toEqual([{ at: 'https://[bad.example.test/x', urls: [null] }])
+  })
+})
+
+describe('addressCandidates: link and image destinations', () => {
+  it('a destination is checked as written and as CommonMark resolves it', () => {
+    expect(found('[x](https://h.example.test/p?e=a\\@b.test)')).toEqual([{ at: 'https://h.example.test/p?e=a\\@b.test', urls: ['https://h.example.test/p?e=a\\@b.test', 'https://h.example.test/p?e=a@b.test'] }])
+    expect(found('![x](https://h.example.test/p?e=a&#64;b.test)')[0]!.urls).toEqual(['https://h.example.test/p?e=a&#64;b.test', 'https://h.example.test/p?e=a@b.test'])
+    expect(found('[x](https://h.example.test/p?e=a&commat;b.test "Title")')[0]!.urls[1]).toBe('https://h.example.test/p?e=a@b.test')
+  })
+  it('an angle destination is taken whole, a space and parentheses included', () => {
+    expect(found('[x](<https://h.example.test/p x?e=a@b.test> "t") [w](<https://en.wikipedia.org/wiki/Foo_(bar)>)').map(c => c.at))
+      .toEqual(['https://h.example.test/p x?e=a@b.test', 'https://en.wikipedia.org/wiki/Foo_(bar)'])
+  })
+  it('a destination with no scheme or half a scheme resolves to the host it opens', () => {
+    expect(found('[a](//h.example.test/p) [b](https:h.example.test/q) ![c](https:/h.example.test/r)').map(c => c.urls[0]))
+      .toEqual(['https://h.example.test/p', 'https://h.example.test/q', 'https://h.example.test/r'])
+  })
+  it('a reference definition is a destination too, with or without angle brackets and a title', () => {
+    const text = 'See [x][r] and [y][s].\n\n[r]: https://h.example.test/p?e=a\\@b.test\n  [s]: <https://h.example.test/q x> "T"'
+    expect(found(text).map(c => c.at)).toEqual(['https://h.example.test/p?e=a\\@b.test', 'https://h.example.test/q x'])
+  })
+  it('a label is read as its own text, and two addresses written together are two', () => {
+    expect(found('[https://a.example.test/](HTTPS://B.example.test/x)').map(c => c.urls[0])).toEqual(['https://a.example.test/', 'https://b.example.test/x'])
+  })
+  it('an in-app route, a relative path, a fragment and another scheme are not web addresses', () => {
+    expect(found('[a](#/tools/shopify) [b](notes/x.md) [c](#note) [d](mailto:a@b.test) <mailto:a@b.test>')).toEqual([])
+  })
+  it('a named character reference is read from the parser\'s own list: any name it knows is decoded, one it doesn\'t is the text it is', () => {
+    // `&fjlig;` is "fj": a name the scan's own short list (rounds 1 to 3) didn't hold.
+    expect(found('[x](https://h.example.test/p?e=&fjlig;ord@b.test)')[0]!.urls).toEqual(['https://h.example.test/p?e=&fjlig;ord@b.test', 'https://h.example.test/p?e=fjord@b.test'])
+    // No such name: the renderer links it as written, so that is the one address there is.
+    expect(found('[x](https://h.example.test/p?e=a&zzunknown;b.test)')[0]!.urls).toEqual(['https://h.example.test/p?e=a&zzunknown;b.test'])
+  })
+})
+
+describe('replaceCandidates', () => {
+  it('replaces the named places and tidies the Markdown around them', () => {
+    const text = 'A [more](https://x.test/1 "T"), ![img](<https://x.test/2>), <https://x.test/3>, https://x.test/4 and [keep](https://x.test/5).'
+    const cs = addressCandidates(text)
+    expect(replaceCandidates(text, cs, new Set([0, 1, 2, 3]))).toBe(`A more ${LINK_REMOVED}, img ${LINK_REMOVED}, ${LINK_REMOVED}, ${LINK_REMOVED} and [keep](https://x.test/5).`)
+    expect(replaceCandidates(text, cs, new Set())).toBe(text)
+  })
+})
+
+describe('round 3: discovery has a hard work budget', () => {
+  it('a long hostile text stops at the budget (linear in its length) and says so', () => {
+    for (const hostile of ['https:'.repeat(40_000), `${'[x]('.repeat(30_000)}https://e.test/`, `https://e.test/${')'.repeat(60_000)}`, '&#104;ttps:'.repeat(20_000), `${'](<'.repeat(30_000)}x`]) {
+      const started = performance.now()
+      const scan = scanAddresses(hostile)
+      expect(performance.now() - started).toBeLessThan(1000)
+      expect(scan.steps).toBeLessThanOrEqual(workBudget(hostile.length) + 4 * hostile.length)
+    }
+    expect(scanAddresses('https:'.repeat(40_000)).overflow).toBe(true)
+  })
+  it('an ordinary answer is far inside the budget', () => {
+    const text = Array.from({ length: 40 }, (_, i) => `See [source ${i}](https://s${i}.example.test/p?q=${i}) and https://b${i}.example.test/x.`).join('\n')
+    const scan = scanAddresses(text)
+    expect(scan.overflow).toBe(false)
+    expect(scan.candidates).toHaveLength(80)
+  })
+})
+
+// Round 4 of PR #921's review. Rounds 1 to 3 found a link's address with a hand-written scan, and each round it read some
+// Markdown differently from the renderer. Each test here failed on 3b9a1515 (the head the review read).
+describe('round 4: a destination is where the renderer\'s own parser puts it', () => {
+  const WHOLE = 'https://h.example.test/p x?e=a@b.test'
+  it.each([
+    ['a CRLF after the opening parenthesis', `[x](\r\n<${WHOLE}> "t")`],
+    ['a CRLF after a definition\'s colon', `See [x].\r\n\r\n[x]:\r\n<${WHOLE}>`],
+    ['a definition continued on a quoted line', `> [x]:\n> <${WHOLE}>\n\nSee [x]`],
+    ['a link continued on a quoted line', `> see [x](\n> <${WHOLE}> "t")`],
+    ['a link continued on a list item\'s line', `- see [x](\n  <${WHOLE}>)`],
+  ])('%s: the whole angle destination is one place, the part after its space included', (_, text) => {
+    const places = found(text)
+    expect(places.map(c => c.at)).toEqual([WHOLE])
+    expect(places[0]!.urls[0]).toBe('https://h.example.test/p%20x?e=a@b.test')
+  })
+  it('a bare address the renderer links through a non-breaking space is read to where the link ends', () => {
+    // remark-gfm's second pass links `www.` after a slash, up to the next space, tab or line break: not a no-break space.
+    const [place] = found('a/www.d.example.test/x\u00a0tail-48151623 end')
+    expect(place!.at).toBe('www.d.example.test/x\u00a0tail-48151623')
+    expect(place!.urls.some(u => u?.includes('48151623'))).toBe(true)
+  })
+  it('backslashes for the two slashes of an address with no scheme name its host, as the browser reads them', () => {
+    // Written with each backslash escaped, and as the parser decodes it: both spell the one address.
+    expect(found('[x](\\\\\\\\h.example.test/p?e=a@b.test)').map(c => [...new Set(c.urls)])).toEqual([['https://h.example.test/p?e=a@b.test']])
+    expect(found('[x](/\\\\h.example.test/p)').map(c => [...new Set(c.urls)])).toEqual([['https://h.example.test/p']])
+  })
+  it('a tab a character reference puts inside a scheme is dropped, as the browser drops it', () => {
+    expect(found('[x](ht&Tab;tps://h.example.test/p)')[0]!.urls).toContain('https://h.example.test/p')
+  })
+})
+
+// Round 3's second review (Sonnet, on 3b9a1515).
+describe('an address ends where the renderer ends it: at a space, a tab or a line break, and at nothing else', () => {
+  it.each([
+    ['a no-break space', '\u00a0'], ['a byte order mark', '\ufeff'], ['a form feed', '\f'], ['a vertical tab', '\v'], ['a line separator', '\u2028'],
+    ['a paragraph separator', '\u2029'], ['an ideographic space', '\u3000'], ['an em space', '\u2003'], ['a narrow no-break space', '\u202f'],
+  ])('%s is part of the address, where the renderer links it and where it only shows it', (_, c) => {
+    const address = `https://a.example.test/p${c}tail`
+    // In a code span and after a letter the renderer makes no link: the text scan alone reads these.
+    for (const text of [`Open \`${address}\` now.`, `x${address} now`, `a/www.a.example.test/p${c}tail now`]) {
+      const places = found(text)
+      expect(places).toHaveLength(1)
+      expect(places[0]!.at.endsWith(`/p${c}tail`)).toBe(true)
+    }
+  })
+
+  it.each([['a space', ' '], ['a tab', '\t'], ['a line feed', '\n'], ['a carriage return', '\r']])('%s still ends it', (_, c) => {
+    expect(found(`x https://a.example.test/p${c}tail now`).map(p => p.at)).toEqual(['https://a.example.test/p'])
+  })
+})
+
+describe('an address in any script is an address', () => {
+  const HOST = '日本.日本'
+  const PATH = '山田'
+  const puny = new URL(`https://${HOST}/`).host
+  it.each([
+    ['a www. address', `See www.${HOST}/${PATH} now`, `www.${HOST}/${PATH}`, `https://www.${puny}/${encodeURI(PATH)}`],
+    ['an https address', `Open https://${HOST}/${PATH}`, `https://${HOST}/${PATH}`, `https://${puny}/${encodeURI(PATH)}`],
+    ['an address in a code span', `Open \`https://${HOST}/${PATH}\` now.`, `https://${HOST}/${PATH}`, `https://${puny}/${encodeURI(PATH)}`],
+    ['an address after a letter', `Open xhttps://${HOST}/${PATH} now.`, `https://${HOST}/${PATH}`, `https://${puny}/${encodeURI(PATH)}`],
+  ])('%s with no ASCII letter or digit after its scheme is read', (_, text, at, url) => {
+    const places = found(text)
+    expect(places.map(p => p.at)).toEqual([at])
+    expect(places[0]!.urls).toContain(url)
+  })
+
+  it('a scheme with only punctuation after it still names no address', () => {
+    expect(found('Use https: here, then https://... and (http://), or HTTPS:!')).toEqual([])
+  })
+})
+
+describe('round 4: the parse and the merge are inside the budget', () => {
+  const place = (start: number, end: number, text: string): AddressCandidate => ({ start, end, forms: [{ text, url: new URL(`https://e.test/${text}`) }] })
+  it('merging places that overlap is charged step by step and linear: 50,000 places over one span take under 40 steps each', () => {
+    const n = 50_000
+    const places = [place(0, n + 10, 'whole'), ...Array.from({ length: n }, (_, i) => place(i, i + 5, `p${i}`)), ...Array.from({ length: n }, (_, i) => place(i, i + 5, `p${i}`))]
+    let steps = 0
+    const merged = mergeCandidates(places, k => { steps += k })
+    expect(merged).toHaveLength(1)
+    // Each form once, however many places held it.
+    expect(merged[0]!.forms).toHaveLength(n + 1)
+    expect(steps).toBeGreaterThanOrEqual(places.length)
+    expect(steps).toBeLessThanOrEqual(40 * places.length)
+  })
+  it('the merge stops when the budget runs out', () => {
+    class Stop extends Error {}
+    let steps = 0
+    const places = Array.from({ length: 1000 }, (_, i) => place(0, 10 + i, `p${i}`))
+    expect(() => mergeCandidates(places, k => { steps += k; if (steps > 500) throw new Stop() })).toThrow(Stop)
+  })
+  it('a scan given too few steps for its merge reports overflow: the budget covers the scan to its last step', () => {
+    // One angle destination over 300 bare addresses: 301 places that all overlap.
+    const text = `[x](<${Array.from({ length: 300 }, (_, i) => `https://s${i}.example.test/p`).join(' ')}>)`
+    const whole = scanAddresses(text)
+    expect(whole.overflow).toBe(false)
+    expect(whole.candidates).toHaveLength(1)
+    expect(whole.candidates[0]!.forms.length).toBeGreaterThanOrEqual(301)
+    expect(scanAddresses(text, { budget: whole.steps }).overflow).toBe(false)
+    // The merge is the scan's last work: the steps it charges are the last 600 and more (two per place).
+    expect(scanAddresses(text, { budget: whole.steps - 600 }).overflow).toBe(true)
+  })
+  it('text the parser would take too long on is past the parse budget, whatever it holds: reported, never parsed', () => {
+    for (const hostile of [`https://e.test/ ${'*'.repeat(6000)}a${'*'.repeat(6000)}`, `https://e.test/\n${'> '.repeat(8000)}x`, `https://e.test/\n\n${'a\n=\n\n'.repeat(12_000)}`, `www.e.test ${'[x]('.repeat(4000)}`]) {
+      expect(parseCost(hostile)).toBeGreaterThan(PARSE_BUDGET)
+      const started = performance.now()
+      const scan = scanAddresses(hostile)
+      expect(performance.now() - started).toBeLessThan(1000)
+      expect(scan).toMatchObject({ candidates: [], overflow: true })
+    }
+  })
+  it('a batch shares one parse budget: a text is parsed only while the budget lasts', () => {
+    const text = `See https://a.example.test/x.\n\n${'Plain words, a comma, and a full stop.\n'.repeat(60)}`
+    const cost = parseCost(text)
+    const budget = { left: cost * 2 + 1 }
+    expect(scanAddresses(text, { parse: budget }).overflow).toBe(false)
+    expect(scanAddresses(text, { parse: budget }).overflow).toBe(false)
+    expect(budget.left).toBe(1)
+    expect(scanAddresses(text, { parse: budget })).toMatchObject({ candidates: [], overflow: true })
+    // A text with no address isn't parsed, so it costs nothing.
+    expect(scanAddresses('No address here.', { parse: budget })).toMatchObject({ candidates: [], overflow: false })
+    expect(parseBudget().left).toBe(PARSE_BUDGET)
+  })
+  it('an ordinary long answer is inside the parse budget three times over (the check scans a cleaned answer up to three times)', () => {
+    const table = `| Product | Price | Source |\n|---|---|---|\n${Array.from({ length: 80 }, (_, i) => `| Trail bottle ${i} insulated steel | $${20 + i}.00 | [Trailgear](https://trailgear.example.test/products/bottle-${i}?variant=${1000 + i}) |`).join('\n')}`
+    const prose = Array.from({ length: 60 }, (_, i) => `Paragraph ${i}: the supplier's page (https://supplier.example.test/linen/${i}) lists the weave, the weight and the price, and says when it ships.`).join('\n\n')
+    for (const text of [table, prose, `${prose}\n\n${table}`]) {
+      expect(parseCost(text) * 3).toBeLessThan(PARSE_BUDGET)
+      expect(scanAddresses(text).overflow).toBe(false)
+    }
+    expect(scanAddresses(table).candidates).toHaveLength(80)
+  })
+})
+
+// The quick check before the parse says no only when the parser would find nothing: any text it turns away has no place.
+const PARTS = ['https:', 'http:', 'HTTPS:', '//', '\\\\', '/', 'www.', 'WWW.', 'e.test', '[x](', ')', '[x]: ', '<', '>', '&#104;', '&#x74;', '&colon;', '&Tab;', '&NewLine;', '&sol;', '&bsol;', '&period;', '\\', 'h', 't', 'p', 's', 'w', ':', '.', ' ', '\n', '\t', '`', '*', 'x', '![', '](']
+fcTest.prop([fc.array(fc.constantFrom(...PARTS), { minLength: 1, maxLength: 30 }).map(a => a.join(''))], { numRuns: Math.max(Number(import.meta.env.VITE_PROP_RUNS) || 0, 2000) })(
+  'round 4: a text the quick check turns away holds no place when it is parsed anyway', text => {
+    if (!mayHoldAddress(text)) expect(scanAddresses(text, { always: true }).candidates).toEqual([])
+  })
+
+// GPT's review of 126adabf: micromark drops a byte order mark that starts the text and counts its offsets from after
+// it, so every span the parser gave was one character short of the text the check holds: a destination was read from
+// its `(`, its spelling as written was lost (only the decoded one was checked), and the wrong span was masked.
+const BOM = '\ufeff'
+const readable = (places: readonly AddressCandidate[], by = 0) => places.map(c => ({ start: c.start + by, end: c.end + by, forms: c.forms.map(f => [f.text, f.url?.href ?? null]) }))
+
+describe('a byte order mark at the start of the text: the parser drops it, and its spans are counted from after it', () => {
+  const WRITTEN = 'https://a.example.test/p\\(1\\)?q=1'
+  const READ = 'https://a.example.test/p(1)?q=1'
+  it.each([
+    ['no byte order mark', ''],
+    ['a leading byte order mark', BOM],
+    ['two leading (the parser drops one)', BOM + BOM],
+    ['one that starts a later paragraph', `Intro.\n\n${BOM}`],
+    ['one mid-text', `See ${BOM}`],
+  ])('%s: a link\'s place is its destination as written, with the spelling as written and as the parser read it', (_, before) => {
+    const text = `${before}[x](${WRITTEN}) end`
+    const scan = scanAddresses(text)
+    expect(scan.overflow).toBe(false)
+    expect(scan.error).toBeUndefined()
+    expect(scan.candidates.map(c => text.slice(c.start, c.end))).toEqual([WRITTEN])
+    expect(new Set(scan.candidates[0]!.forms.map(f => f.text))).toEqual(new Set([WRITTEN, READ]))
+  })
+
+  // Every kind of place the parser gives a span for.
+  it.each([
+    ['an angle destination', '[x](<https://a.example.test/p x\\>y>) end'],
+    ['an image', '![x](https://a.example.test/i\\)mg.png "t") end'],
+    ['a definition', '[x]: https://a.example.test/d\\*ef\n\nSee [x].'],
+    ['an autolink', '<https://a.example.test/auto> end'],
+    ['bare addresses', 'www.a.example.test/bare and https://b.example.test/x.'],
+    ['a bare address GFM\'s second pass links', 'a/www.a.example.test/second end'],
+    ['a code span', '`https://a.example.test/code` end'],
+    ['a quoted link over two lines', '> see [x](\n> <https://a.example.test/q x>)'],
+    ['a table', '| a |\n| - |\n| [x](https://a.example.test/t\\|1) |'],
+    ['a link with a title over two lines', '[x](https://a.example.test/t\n"https://b.example.test/title") end'],
+  ])('%s: the same places with the same spellings, one character on', (_, text) => {
+    const plain = scanAddresses(text)
+    const marked = scanAddresses(BOM + text)
+    expect([plain.error, plain.overflow, marked.error, marked.overflow]).toEqual([undefined, false, undefined, false])
+    expect(plain.candidates.length).toBeGreaterThan(0)
+    expect(readable(marked.candidates)).toEqual(readable(plain.candidates, 1))
+  })
+})
+
+describe('a span the parser gave that doesn\'t map back to the text is reported, never read (fail closed)', () => {
+  const UNMAPPED = { candidates: [], overflow: true, error: 'AnswerScanUnmapped' }
+  const KINDS: [string, string][] = [
+    ['a link', 'See [x](https://a.example.test/p\\(1\\)?q=1) end'],
+    ['an angle destination', 'See [x](<https://a.example.test/p x>) end'],
+    ['an image', 'See ![x](https://a.example.test/i.png) end'],
+    ['a definition', '[x]: https://a.example.test/def\n\nSee [x].'],
+    ['an autolink', 'See <https://a.example.test/auto> end'],
+    ['a bare address the parser links', 'See www.a.example.test/bare end'],
+  ]
+  // The parser's offsets read one character on from where they are: what f95156f3 did after a byte order mark.
+  it.each(KINDS)('%s, with the parser\'s offsets taken one character on', (_, text) => {
+    expect(scanAddresses(text).error).toBeUndefined()
+    expect(scanAddresses(text, { skipped: 1 })).toMatchObject(UNMAPPED)
+  })
+  it.each(KINDS)('%s after a byte order mark, with the mark not counted', (_, text) => {
+    expect(scanAddresses(BOM + text).error).toBeUndefined()
+    expect(scanAddresses(BOM + text, { skipped: 0 })).toMatchObject(UNMAPPED)
+  })
+})
+
+const BOM_PARTS = [...PARTS, '[x](<', '>)', '\\(', '\\)', '&amp;', ' "t"', '> ', '- ', '\r\n', '&#x41;', '%20', '?q=', 'a.example.test', '| ', '\n\n', '&#0;', '\\>']
+fcTest.prop([fc.array(fc.constantFrom(...BOM_PARTS), { minLength: 1, maxLength: 30 }).map(a => a.join(''))], { numRuns: Math.max(Number(import.meta.env.VITE_PROP_RUNS) || 0, 2000) })(
+  'a leading byte order mark moves every place one character on and changes nothing else, and no text is reported unmapped', text => {
+    // The chat's one rewrite before parsing reads a line's start by its spaces: keep to texts it rewrites the same way.
+    fc.pre(keepBareGreaterThan(BOM + text) === BOM + keepBareGreaterThan(text))
+    const plain = scanAddresses(text, { always: true })
+    const marked = scanAddresses(BOM + text, { always: true })
+    expect([plain.error, marked.error]).toEqual([undefined, undefined])
+    expect(marked.overflow).toBe(plain.overflow)
+    expect(readable(marked.candidates)).toEqual(readable(plain.candidates, 1))
+  })

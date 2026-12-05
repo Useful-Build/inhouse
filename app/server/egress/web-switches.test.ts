@@ -266,3 +266,59 @@ describe('a value stored before the move (failure 7)', () => {
     expect((await stores.settings.list('brand', 'brand')).find(r => r.key === 't:websearch')).toMatchObject({ value: false, rev: 4 })
   })
 })
+
+describe('a link the person typed (S-29) at the network seam', () => {
+  it('a host list reset to null reads as never set (round 2): list mode with no host, so the typed link is claimed, not refused as settings', async () => {
+    await db.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 't:webfetch', 'null', 1, 1, 'x', 'r') ON CONFLICT (owner, key) DO UPDATE SET value_json = excluded.value_json").run()
+    const net = countingNet()
+    const claims: string[] = []
+    const w = webDeps(net.f, { claimTyped: async (l) => { claims.push(l); return false } })
+    const res = await handleWebFetch(new Request('https://typed.example.net/a'), w.d)
+    await w.settle()
+    expect(await res.text()).toBe(webRefusalBody('not_listed'))
+    expect(claims).toEqual(['https://typed.example.net/a'])
+    expect(net.calls).toEqual([])
+    expect(await submitSettings(db)).toMatchObject({ webFetchDomains: [], webFetchTyped: true })
+  })
+
+  it.each(['7', 'true', '["example.com"]'])('a routine turn with a host list stored as %s beside a valid open mode reads no website (round 2), as the egress refuses it', async (json) => {
+    await db.prepare("DELETE FROM settings WHERE owner = 'brand' AND key IN ('t:webfetch', 't:webfetch_mode')").run()
+    await db.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 't:webfetch_mode', '\"open\"', 1, 1, 'x', 'r')").run()
+    await db.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 't:webfetch', ?, 1, 1, 'x', 'r')").bind(json).run()
+    expect(await submitSettings(db)).toMatchObject({ webFetchDomains: [], webFetchTyped: false })
+    const net = countingNet()
+    const res = await handleWebFetch(new Request('https://example.com/'), webDeps(net.f).d)
+    expect(await res.text()).toBe(webRefusalBody('settings'))
+    expect(net.calls).toEqual([])
+  })
+
+  // Review round 1 (#919): a host list stored as valid JSON of another type refuses before any claim, DNS or page.
+  it.each(['true', 'false', '0', '["typed.example.net"]', '{"hosts":"typed.example.net"}'])('a host list stored as %s refuses (settings): no claim, zero network calls', async (json) => {
+    await db.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 't:webfetch', ?, 1, 1, 'x', 'r') ON CONFLICT (owner, key) DO UPDATE SET value_json = excluded.value_json").bind(json).run()
+    const net = countingNet()
+    const claims: string[] = []
+    const w = webDeps(net.f, { claimTyped: async (l) => { claims.push(l); return true } })
+    const res = await handleWebFetch(new Request('https://typed.example.net/a'), w.d)
+    await w.settle()
+    expect(await res.text()).toBe(webRefusalBody('settings'))
+    expect(claims).toEqual([])
+    expect(net.calls).toEqual([])
+    // Beside a valid `open` mode too: the list is read and refused, never read as open.
+    await db.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 't:webfetch_mode', '\"open\"', 1, 1, 'x', 'r') ON CONFLICT (owner, key) DO UPDATE SET value_json = excluded.value_json").run()
+    const open = await handleWebFetch(new Request('https://typed.example.net/a'), w.d)
+    await w.settle()
+    expect(await open.text()).toBe(webRefusalBody('settings'))
+    expect(net.calls).toEqual([])
+  })
+
+  it('the production claim asks the BrandAgent: no live turn on this runner typed it, so it is refused before DNS, zero network calls', async () => {
+    await listHosts('docs.example.com')
+    const net = countingNet()
+    const w = webDeps(net.f)
+    expect(await w.d.claimTyped('https://typed.example.net/a')).toBe(false)
+    const res = await handleWebFetch(new Request('https://typed.example.net/a'), w.d)
+    await w.settle()
+    expect(await res.text()).toBe(webRefusalBody('not_listed'))
+    expect(net.calls).toEqual([])
+  })
+})
