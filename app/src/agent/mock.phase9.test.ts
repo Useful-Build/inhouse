@@ -199,6 +199,8 @@ describe('issue 917: through the chat engine, two chats at 9 of 10 private skill
       const owned = probe.read().skills.filter(x => x.mine && (x.visibility ?? 'team') === 'private' && x.by.startsWith('Sam Mercer')).length
       const a = fresh({ skillsExtra: Array.from({ length: BRAND_PRIVATE_SKILLS_MAX - 1 - owned }, (_, i) => extra(`Private ${i}`)) })
       const ask = 'Create a skill that summarizes wholesale orders every week'
+      // Both chats' history is read first, so each send starts its turn at once under fake timers.
+      await a.getChat('order-tags'); await a.getChat('draft-orders')
       await a.send('order-tags', { clientTurnKey: 'cap-race-key-1', text: ask, model: 'sonnet' })
       await a.send('draft-orders', { clientTurnKey: 'cap-race-key-2', text: ask, model: 'sonnet' })
       await vi.advanceTimersByTimeAsync(60_000)
