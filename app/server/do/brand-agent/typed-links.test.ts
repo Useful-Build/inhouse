@@ -379,10 +379,12 @@ describe('#934 round 4: an agent\'s links are drawn once, when the event is stor
     }
     expect(best.cold, 'cold').toBeLessThan(K)
     expect(best.warm, 'warm').toBeLessThan(K)
-    // A cap for a hang: 20 times the laptop's 50 ms.
-    expect(best.coldMs, 'cold').toBeLessThan(1000)
-    expect(best.warmMs, 'warm').toBeLessThan(1000)
-  })
+    // A cap for a hang: 100 times the laptop's 50 ms.
+    expect(best.coldMs, 'cold').toBeLessThan(5000)
+    expect(best.warmMs, 'warm').toBeLessThan(5000)
+  // Up to three fresh objects, each drawing and storing 2,000 events: about 3 seconds each on a laptop, and 9 on a
+  // busy one.
+  }, 90_000)
 })
 
 /**
@@ -398,11 +400,18 @@ async function sendsIn2000(): Promise<{ cold: number; warm: number; drawing: num
     await settle()
     const { run_id: run, last_seq: last } = h.sql.exec<{ run_id: string; last_seq: number }>('SELECT run_id, last_seq FROM runs').one()
     const texts = Array.from({ length: 2000 }, (_, k) => `Item ${k + 1}: the **quarterly** report at [Acme docs](https://docs.example.com/reports/q${k + 1}?ref=chat&id=${(k + 1) * 7919}) says revenue grew; see https://news.example.org/a/${k + 1}. `.repeat(4))
-    await settle()
-    const drawStarted = performance.now()
-    const drawnTexts = texts.map(text => drawEvent([text]))
-    await settle()
-    const drawing = performance.now() - drawStarted
+    // Timed in two halves (the events are alike), and twice the faster half is the calibration: a pause during the
+    // drawing would make the ratio smaller and let a slow send through.
+    const drawnTexts: ReturnType<typeof drawEvent>[] = []
+    let half = Infinity
+    for (const from of [0, 1000]) {
+      await settle()
+      const drawStarted = performance.now()
+      for (let i = from; i < from + 1000; i++) drawnTexts.push(drawEvent([texts[i]!]))
+      await settle()
+      half = Math.min(half, performance.now() - drawStarted)
+    }
+    const drawing = 2 * half
     let chars = 0
     for (let i = 1; i <= 2000; i++) {
       const text = texts[i - 1]!

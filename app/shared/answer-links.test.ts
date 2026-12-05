@@ -296,12 +296,17 @@ function timed(run: () => void): number {
   run()
   return performance.now() - started
 }
-/** The fastest of three rounds of each task, taken turn about, so a pause on the machine falls on both or is dropped. */
-function fastestOf3(guarded: () => void, calibration: () => void): { guarded: number; calibration: number } {
+/**
+ * The fastest of up to three rounds of each task, taken turn about, so a pause on the machine falls on both or is
+ * dropped. The calibration is timed twice a round and the faster kept: a pause during it would make the ratio smaller
+ * and let slow work through. The rounds stop once the ratio is under `k`: work that is fast is done in one round, and
+ * work that is slow runs all three and fails.
+ */
+function fastestOf3(guarded: () => void, calibration: () => void, k: number): { guarded: number; calibration: number } {
   let g = Infinity
   let c = Infinity
-  for (let i = 0; i < 3; i++) {
-    c = Math.min(c, timed(calibration))
+  for (let i = 0; i < 3 && !(g / c < k); i++) {
+    c = Math.min(c, timed(calibration), timed(calibration))
     g = Math.min(g, timed(guarded))
   }
   return { guarded: g, calibration: c }
@@ -386,9 +391,9 @@ describe('P1b: many references to one definition', () => {
       const scan = scanAddresses(text)
       expect(scan.overflow).toBe(true)
       expect(scan.candidates).toEqual([])
-    }, () => { expect(scanAddresses(few).overflow).toBe(false) })
+    }, () => { expect(scanAddresses(few).overflow).toBe(false) }, 2)
     expect(took.guarded / took.calibration).toBeLessThan(2)
-    expect(took.guarded, 'a cap for a hang: 25 times the laptop\'s 77 ms').toBeLessThan(2000)
+    expect(took.guarded, 'a cap for a hang: 65 times the laptop\'s 77 ms').toBeLessThan(5000)
   })
 })
 
@@ -436,15 +441,18 @@ describe('P1b: stacked list and quote markers are held to a depth the parse boun
   it('at the cap an address is still found', () => {
     expect(found(`${'- '.repeat(PARSE_MAX_DEPTH)}https://e.test/x`).map(p => p.at)).toEqual(['https://e.test/x'])
   })
-  // The parser counts nothing, so its time is what is held: against its own time on the same number of characters of
-  // plain prose, which it reads in linear time. On a laptop a text of 100 stacked markers a line takes 2 to 26 times
-  // the prose (`- ` and `* ` 22 to 31 over ten runs, two at a time; `1. ` 8 to 11; `> ` 2 to 6); K is 50, and the old
-  // 750 ms was 60 to 120 times there. Past the cap the ratio grows with the
-  // depth: 65 to 80 times at 400 markers, 280 to 345 times at 2,000 (the depth the bound missed), so this fails if the
-  // cap goes. In milliseconds the slowest of these takes 330 on a laptop.
+  // The parser counts nothing, so its time is what is held: against its own time on plain prose, which it reads in
+  // linear time. On a laptop a text of 100 stacked markers a line takes 2 to 31 times as long as the same number of
+  // characters of prose (`- ` and `* ` 22 to 31, `1. ` 8 to 11, `> ` 2 to 6); K is 50, and the old 750 ms was 60 to
+  // 120 times there. Past the cap the ratio grows with the depth: 65 to 80 times at 400 markers, 280 to 345 times at
+  // 2,000 (the depth the bound missed), so this fails if the cap goes. The prose is 10 times as long as the text, so
+  // the two parses take about as long as each other: a short one beside a long one is held up less on a machine with
+  // more work than cores, and the ratio came out at 77 there. In milliseconds the slowest of these takes 330 on a
+  // laptop.
   it('at the cap the parser stays inside the bound: texts of stacked markers that fill the budget parse in at most 50 times the time of as much plain prose', () => {
     const parse = (text: string) => () => { fromMarkdown(text, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] }) }
     const SENTENCE = 'The bottle keeps drinks cold for a day and is sold in three sizes. '
+    const PROSE_TIMES = 10
     const prose = (length: number) => Array.from({ length: Math.ceil(length / SENTENCE.length) }, (_, i) => (i % 6 === 5 ? `${SENTENCE}\n\n` : SENTENCE)).join('').slice(0, length)
     for (const marker of ['- ', '* ', '1. ', '> ']) {
       const line = `${marker.repeat(PARSE_MAX_DEPTH)}x`
@@ -454,12 +462,14 @@ describe('P1b: stacked list and quote markers are held to a depth the parse boun
         while (parseCost(Array.from({ length: lines * 2 }, () => line).join(join)) <= PARSE_BUDGET) lines *= 2
         const text = Array.from({ length: lines }, () => line).join(join)
         expect(parseCost(text)).toBeGreaterThan(PARSE_BUDGET / 5)
-        const took = fastestOf3(parse(text), parse(prose(text.length)))
-        expect(took.guarded / took.calibration, `${marker}x${lines}`).toBeLessThan(50)
-        expect(took.guarded, 'a cap for a hang: 15 times the laptop\'s slowest').toBeLessThan(5000)
+        const took = fastestOf3(parse(text), parse(prose(PROSE_TIMES * text.length)), 50 / PROSE_TIMES)
+        expect(took.guarded / (took.calibration / PROSE_TIMES), `${marker}x${lines}`).toBeLessThan(50)
+        expect(took.guarded, 'a cap for a hang: 60 times the laptop\'s slowest').toBeLessThan(20_000)
       }
     }
-  })
+  // Eight texts, each parsed up to three times beside its prose: about 7 seconds on a laptop when each passes in one
+  // round, and three times that on a slow path, on a machine that may be half as fast.
+  }, 90_000)
 })
 
 // The reviews of 3ae110e3: every cut-scheme case ran beside a source link, whose `https:` got the text parsed whatever

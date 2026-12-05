@@ -319,9 +319,16 @@ describe('#934 round 4: drawn once, robust by construction', () => {
   // loop over every pair of characters in an event 0.92.
   it('comparing 2,000 stored events of linked answers takes well under a sixth of the time it takes to draw them', () => {
     const events = Array.from({ length: 2000 }, (_, i) => `Item ${i}: the **quarterly** report at [Acme docs](https://docs.example.com/reports/q${i}?ref=chat&id=${i * 7919}) says revenue grew; see https://news.example.org/a/${i}. `.repeat(4))
-    const drawStarted = performance.now()
-    const stored = events.map(e => drawEvent([e]))
-    const drawing = performance.now() - drawStarted
+    // Timed in two halves (the events are alike), and twice the faster half is the calibration: a pause during the
+    // drawing would make the ratio smaller and let a slow compare through.
+    const stored: ReturnType<typeof drawEvent>[] = []
+    let half = Infinity
+    for (const from of [0, 1000]) {
+      const drawStarted = performance.now()
+      for (let i = from; i < from + 1000; i++) stored.push(drawEvent([events[i]!]))
+      half = Math.min(half, performance.now() - drawStarted)
+    }
+    const drawing = 2 * half
     const typed = ['https://evil.example.com/?d=SECRET', SUB, 'https://docs.example.com/reports/q1999?ref=chat&id=15830081']
     // The fastest of three, so a pause on the machine during one is dropped.
     let comparing = Infinity
@@ -332,6 +339,6 @@ describe('#934 round 4: drawn once, robust by construction', () => {
       expect([...found]).toEqual([typed[2]])
     }
     expect(comparing / drawing).toBeLessThan(0.15)
-    expect(comparing, 'a cap for a hang: 25 times the laptop\'s 39 ms').toBeLessThan(1000)
+    expect(comparing, 'a cap for a hang: 125 times the laptop\'s 39 ms').toBeLessThan(5000)
   })
 })
