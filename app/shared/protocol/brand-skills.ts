@@ -18,7 +18,7 @@ export const BRAND_SKILL_DESCRIPTION_MAX = 1024
 /** The engine's plugin name for brand skills: the agent sees each as `brand:<name>`. */
 export const BRAND_PLUGIN_NAME = 'brand'
 
-/** Names a brand skill can never take: ours (and the engine's dataviz), so a page or a chat never shows two of one name. */
+/** Names a brand skill can never take: ours (and the engine's dataviz, which is off but still bundled), so a page or a chat never shows two of one name. */
 export const RESERVED_SKILL_NAMES: readonly string[] = ['dataviz', 'pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse']
 
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/

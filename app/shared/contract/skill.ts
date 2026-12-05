@@ -19,7 +19,7 @@ export const SkillDefSchema = z.object({
   // The skill's page. Each is optional: without them the page shows its header and side rail only.
   /**
    * The skill's instructions as markdown (a SKILL.md; any frontmatter is stripped when it's shown). Missing: not read yet.
-   * Null: read, and it has none to show (the engine's dataviz).
+   * Null: read, and it has none to show (none today: kept so a page from an older server still parses).
    */
   body: z.string().nullable().optional(),
   /** Its reference files (route 84), once read: collapsed sections under the instructions. */
@@ -62,7 +62,7 @@ export type SkillDef = z.infer<typeof SkillDefSchema>
  * sends this rev to route 87, so it shares exactly the version the person read here.
  */
 export const SkillPageSchema = z.strictObject({
-  /** The instructions, or null when the skill has none to show (the engine's dataviz: its text isn't ours to print). */
+  /** The instructions, or null when the skill has none to show (none today: the engine's dataviz is off; kept for an older server's answer). */
   body: z.string().nullable(), tools: z.array(z.string()), updatedAt: InstantSchema,
   /** One of ours: the content version route 79 lists for it (see `SkillDefSchema.version`). */
   version: z.string().optional(),

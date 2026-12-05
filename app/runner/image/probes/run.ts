@@ -891,7 +891,7 @@ async function probeLongTmpdir() {
  * itself). So the detector is "the typed command reached the model", and each run says what it saw.
  */
 /**
- * The CLI's marker for a skill it expanded inline (`/dataviz`), or, for a bundled skill it hands over as its own first
+ * The CLI's marker for a skill it expanded inline (`/inhouse:pdf`), or, for a bundled skill it hands over as its own first
  * user text (`/code-review` on 0.3.328, seen in CI), a phrase from that skill's body.
  */
 const SKILL_BODY: Record<string, string> = { 'code-review': 'diff pass (bugs)', [HOME_SKILL]: 'Say hello.' }
@@ -919,8 +919,8 @@ async function probeCodeReview() {
   fact('code-review.typed', `${seen(r.state.requests, 'code-review')}, end ${JSON.stringify(terminalOf(r))?.slice(0, 200)}, result ${resultTextOf(r)}`)
   // Controls. The nearest: a skill we keep, typed the same way through the same guards, must reach the model. The
   // real one: /code-review with nothing of ours in the way (overrides removed; then the allowlist too).
-  const dv = await startRun({ chatId: 'p-dv', prompt: '/dataviz', script: { steps: [] } }).done
-  fact('code-review.control-dataviz-typed', `${seen(dv.state.requests, 'dataviz')}, result ${resultTextOf(dv)}`)
+  const dv = await startRun({ chatId: 'p-dv', prompt: '/inhouse:pdf', script: { steps: [] } }).done
+  fact('code-review.control-ours-typed', `${seen(dv.state.requests, 'inhouse:pdf')}, result ${resultTextOf(dv)}`)
   const offs: { variant: string; reached: boolean; expanded: boolean; denied: boolean; commands: string[] }[] = []
   for (const variant of ['skills-not-off', 'skills-open'] as const) {
     const off = await direct(variant, { prompt: '/code-review', webFetchDomains: [] }, { steps: [] })
@@ -940,7 +940,7 @@ async function probeCodeReview() {
     record('code-review.refused', guardedOk && control !== undefined, `${guardedDetail} | guard off: ${control ? `${control.variant} expanded it and reached the model` : 'no run expanded it'}`)
   } else {
     // The guard-off runs reach the model, but with no expansion marker: on this CLI /code-review isn't expanded inline
-    // the way /dataviz is, so its run can't be told from the raw text passed on. The guarded run's denial is the CLI's
+    // the way /inhouse:pdf is, so its run can't be told from the raw text passed on. The guarded run's denial is the CLI's
     // own word that the override refused it; that is not a control, so it stays unproven.
     markUnproven('code-review.refused', `${guardedDetail}; guard off: ${offs.map((o) => `${o.variant} reached the model ${o.reached}, expansion marker ${o.expanded}`).join(', ')} (the first user text is printed in code-review.guard-off.*)`)
   }

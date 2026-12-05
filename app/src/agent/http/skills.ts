@@ -5,7 +5,7 @@ import type { BrandSkillVisibility, SkillDef, SkillPage } from '../../../shared/
 import { SKILL_PAGE_HEADER, SKILL_PAGE_SHAPE } from '../../../shared/protocol/skill-page'
 import type { Contract, Transport } from './transport'
 
-/** Route 79: dataviz and ours, then the brand's own. */
+/** Route 79: ours, then the brand's own. */
 export const readSkills = (http: Transport): Promise<SkillDef[]> => http.call({ method: 'GET', path: '/api/skills', schema: 'skills' })
 
 /** Route 84: a skill's instructions (no frontmatter), the tools it reads and when it last changed. */

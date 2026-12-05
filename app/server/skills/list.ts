@@ -1,5 +1,5 @@
-// The skills the agent has (P6a W3, and Skill Creator from P6a's brand skills): `dataviz`, the one bundled skill we keep,
-// and our own. The Skills page reads this list (route 79) with the brand's own skills after it. Each entry is built from
+// The skills the agent has (P6a W3, and Skill Creator from P6a's brand skills): our own skills (the engine's bundled `dataviz` is
+// off, 2026-12-05). The Skills page reads this list (route 79) with the brand's own skills after it. Each entry is built from
 // the skill's own file (built-in.ts): its name, and the file's `description` as the line under it. A test in
 // build-support/ fails if the list and the runner's `ALLOWED_SKILLS` ever differ.
 import type { SkillDef } from '../../shared/contract/skill.ts'
@@ -7,17 +7,15 @@ import { BUILT_IN_SKILLS } from './built-in.ts'
 
 /** The icon a skill's file can't say. A skill not named here (a new folder in the plugin) takes the default. */
 const ICONS: Readonly<Record<string, string>> = {
-  dataviz: 'monitoring', pdf: 'picture_as_pdf', word: 'description', spreadsheet: 'grid_view', slides: 'view_quilt', 'skill-creator': 'auto_awesome', 'about-inhouse': 'info',
+  pdf: 'picture_as_pdf', word: 'description', spreadsheet: 'grid_view', slides: 'view_quilt', 'skill-creator': 'auto_awesome', 'about-inhouse': 'info',
 }
 const DEFAULT_ICON = 'auto_awesome'
 
 /**
- * When each of our skills last changed (`updatedAt` on routes 79 and 84), and the SHA-256 of the SKILL.md it ships (dataviz
- * has no file of ours: null). build-support/skills.test.ts fails when a SKILL.md changes without both here, or a skill
+ * When each of our skills last changed (`updatedAt` on routes 79 and 84), and the SHA-256 of the SKILL.md it ships. build-support/skills.test.ts fails when a SKILL.md changes without both here, or a skill
  * has no entry.
  */
-export const OUR_SKILL_CHANGES: Readonly<Record<string, { changedOn: string; sha256: string | null }>> = {
-  dataviz: { changedOn: '2026-11-23', sha256: null },
+export const OUR_SKILL_CHANGES: Readonly<Record<string, { changedOn: string; sha256: string }>> = {
   pdf: { changedOn: '2026-12-04', sha256: '25b00ee28af6dcd9a2de257b07cdd1a11e4ef991c7ad177c3e915c4ee062fc34' },
   word: { changedOn: '2026-12-04', sha256: 'db6e3860e23aa432bb6514a50c1176204948d0c845b2bdfc2ef7edf1e18771f2' },
   spreadsheet: { changedOn: '2026-12-04', sha256: '9890f2ca8c82c24c5849f032af5e06c797e1d606b1806b95e3d7197d922530d9' },

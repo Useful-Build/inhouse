@@ -5,7 +5,6 @@
 //  2. the page lays out twice: the side rail moves sideways when the instructions arrive, or the instructions' card isn't there
 //     until they do;
 //  3. a word on the page isn't the skill's: a hand-written description, a made-up summary, a second "Made by";
-//  4. dataviz (no file of ours) shows text we wrote as its instructions.
 import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
 import { expect, test } from '../support/test-build/index.js'
@@ -105,17 +104,4 @@ test("A skill's page says only the skill's own words and the page's fixed labels
   expect(words).toContain(descriptionOf('pdf'))
   // "Made by" is said once: in the side rail, not again under the title.
   expect(words.filter(w => /made by|by the inhouse team/i.test(w))).toEqual(['Made by'])
-})
-
-test('dataviz, which has no instructions of ours, says so in one line and shows no article', async ({ page, context }) => {
-  await signInAs(context, 'admin')
-  await open(page, 'admin', '#/skills/dataviz')
-  const line = "This skill is built into the engine your Inhouse agent runs on, so its instructions aren't shown here."
-  await expect(page.getByRole('main').getByText(line, { exact: true })).toBeVisible()
-  await expect(page.locator(ARTICLE)).toHaveCount(0)
-  await expect(page.getByRole('main').getByText('Charts and tables', { exact: true })).toHaveCount(0)
-  const stray = (await ownWords(page)).filter(w => ![
-    'Skills', 'dataviz', 'Turns numbers into clear charts and tables.', 'Try in a chat', 'Instructions', 'Made by', 'Inhouse team', 'Who can change it', line,
-  ].includes(w) && !/^Changed on /.test(w))
-  expect(stray).toEqual([])
 })

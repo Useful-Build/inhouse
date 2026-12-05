@@ -402,7 +402,7 @@ describe('routes 79, 84 and 85', () => {
   it("lists ours, then the brand's the reader sees with its maker's name and sharing; canChange is the maker's and an admin's, never the Inhouse team's", async () => {
     const s = await made(DANA, skill('weekly-report'))
     const list = async (p: Parameters<typeof ctx>[1]) => (await route(listSkills, p, { path: '/api/skills' })).body as Record<string, unknown>[] & { n: string }[]
-    const OURS = ['dataviz', 'pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse']
+    const OURS = ['pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse']
     // Private: its maker and an admin see it (the admin with its owner and state); another member and the Inhouse team don't.
     const asLeo = await route(listSkills, personPrincipal(LEO, 'member'), { path: '/api/skills' })
     expect(asLeo.status).toBe(200)
@@ -438,10 +438,9 @@ describe('routes 79, 84 and 85', () => {
     expect(pdf.body.tools).toEqual([])
     const creator = await route(readSkill, personPrincipal(LEO, 'member'), { path: '/api/skills/skill-creator', params: { name: 'skill-creator' } })
     expect(creator.body.body).toMatch(/^# Skill Creator/)
+    // The engine's dataviz is off: no page (a brand can't take the name either, RESERVED_SKILL_NAMES).
     const dataviz = await route(readSkill, personPrincipal(LEO, 'member'), { path: '/api/skills/dataviz', params: { name: 'dataviz' }, headers: { [SKILL_PAGE_HEADER]: SKILL_PAGE_SHAPE } })
-    // The engine's own skill has no file of ours: no instructions on its page (U-08), never a summary we wrote.
-    expect(dataviz.body.body).toBeNull()
-    expect(dataviz.body.references).toEqual([])
+    expect(dataviz.status).toBe(404)
     const read = (p: Parameters<typeof ctx>[1]) => route(readSkill, p, { path: '/api/skills/weekly-report', params: { name: 'weekly-report' } })
     const page = { status: 200, body: { body: `Read the orders.\n\n${SECRET}`, updatedAt: { ms: NOW }, id: s.id, rev: 1, description: 'Writes the weekly-report.', visibility: 'private' } }
     // Private: its maker and an admin read it; another member and the Inhouse team (even under a grant) get 404.
