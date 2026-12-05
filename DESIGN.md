@@ -2,7 +2,7 @@
 
 ## 1. The design bar
 
-Every screen must be effortless to use without instructions (one clear primary action, minimal steps, must-haves only) and finished to a high craft. Fewer elements, each one sharp; fewer words, never sloppy. Design real interactive states (default, hover, focus, active, disabled, loading, empty/error) using realistic content, with full keyboard navigation, visible focus rings, reduced-motion support, and zero clipped text or sideways scroll at 390px and 1440px.
+Every screen must be effortless to use without instructions (one clear primary action, minimal steps, must-haves only) and finished to a high craft. Fewer elements, each one sharp; fewer words, never sloppy. Design real interactive states (default, hover, focus, active, disabled, loading, empty/error) using realistic content, with full keyboard navigation, visible focus rings, reduced-motion support, and zero clipped text or sideways scroll at 1440px, and narrow desktop windows down to about 1024px must not clip. Desktop web is the product; phone is frozen (see [decision 0031](docs/decisions/0031-desktop-first-phone-frozen.md)): design and review no phone layout.
 
 **Who it's for:** members and admins run a brand. They're non-technical to semi-technical, never developers, and they want outcomes. Show what happened, what it means for the business and what to decide, in plain words. Leave out mechanics (run ids, step timings, costs per run, model or tool-call detail); if anything technical must exist, it lives behind one deliberate "full trace" link. When in doubt, cut the element.
 

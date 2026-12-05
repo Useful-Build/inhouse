@@ -23,7 +23,7 @@ The repo keeps 5 core markdown files in the root so any model or cloud runner lo
 2. **Each commit says how it was verified.** The last paragraph of the commit message holds only trailers, and one of
    them is `Verified:`, for example `Verified: tsc, lint, unit locally; e2e and visual in CI`. The `pr-gates` check fails a
    commit without it.
-3. **CI runs everything.** Type check, lint, property tests, build and every Playwright project, on every PR into `main`. A PR that
+3. **CI runs everything.** Type check, lint, property tests, build and every default Playwright project (the frozen phone projects run only with `PHONE=1`, decision 0031), on every PR into `main`. A PR that
    changes an existing check (a spec, a baseline, a lint rule, a workflow) is flagged, and its description has to say
    why. A check is never loosened to make a change pass.
 4. **Targeted live QA and reviews by lane.** Every user-facing or agent-behavior PR gets targeted live QA on the PR before merge (`VERIFY.md`). Reviews scale by lane (`REVIEW.md`, always read from `main`): Low-risk PRs need CI + self-check only; Normal PRs get 1 fresh-context Opus 5.5 (high) review; High (Lane 3) PRs get Fable 5.2 (high) + Gemini 4 Neon (high); only Lane 4 items (the referee, the rules, secrets and trust boundaries, money and irreversible steps, the plan) need Wasim's OK ([0028](decisions/0028-merge-lanes-and-merge-queue.md)).
@@ -41,7 +41,7 @@ The final PR from `fleet/<topic>` into `main` goes through the ship gate
 
 1. Full CI (through the merge queue), and a final review of the whole branch by lane (`REVIEW.md`).
 2. Targeted live QA on the preview or sandbox build for that exact commit ([0011](decisions/0011-workers-previews-from-trusted-workflow.md)).
-3. `ship.yml` records the milestone's browser scenarios on desktop and phone into one `reel.mp4`, with the SHA on every title card.
+3. `ship.yml` records the milestone's browser scenarios on desktop (phone is frozen, decision 0031) into one `reel.mp4`, with the SHA on every title card.
 4. The owner watches the reel and approves its content in chat; the approval is recorded as the `wasim-approved`
    label and survives later pushes that touch no Lane 4 item ([0028](decisions/0028-merge-lanes-and-merge-queue.md)).
 5. Auto-merge is armed with `--match-head-commit <sha>` and the queue squash-merges it. The squash message ends in a

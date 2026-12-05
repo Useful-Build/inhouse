@@ -30,6 +30,11 @@ on:
         type: choice
         options: [demo, test]
         default: demo
+      phone:
+        description: Also record on the 390px phone (ship-phone; phone is frozen, docs/decisions/0031; leave off unless asked)
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -142,6 +147,9 @@ jobs:
         if: inputs.build == 'demo'
         env:
           SHIP: "1"
+          # The phone input (off by default; phone is frozen, docs/decisions/0031): PHONE=1 makes ship-phone run tests.
+          PHONE: ${{ inputs.phone && '1' || '' }}
+          PHONE_PROJECT: ${{ inputs.phone && '--project=ship-phone' || '' }}
           BASE_URL: ${{ needs.resolve.outputs.url }}
           SPEC: ${{ inputs.spec }}
           VERIFY_DIR: e2e-artifacts/ship
@@ -150,7 +158,8 @@ jobs:
           PLAYWRIGHT_HTML_OPEN: never
         run: |
           [ -f "e2e/ship/$SPEC" ] || { echo "::error::e2e/ship/$SPEC doesn't exist at this commit"; exit 1; }
-          npx playwright test "e2e/ship/$SPEC" --project=ship-desktop --project=ship-phone --forbid-only --reporter=list,html,json
+          # shellcheck disable=SC2086 # PHONE_PROJECT is one option or empty, from a boolean input
+          npx playwright test "e2e/ship/$SPEC" --project=ship-desktop $PHONE_PROJECT --forbid-only --reporter=list,html,json
       # Test build (P2 on). The scripts land in P2's PR0; a PR without them fails here, before anything is built.
       - name: Check the test build scripts
         if: inputs.build == 'test'
@@ -179,6 +188,9 @@ jobs:
         if: inputs.build == 'test'
         env:
           SHIP: "1"
+          # The phone input (off by default; phone is frozen, docs/decisions/0031): PHONE=1 makes ship-phone run tests.
+          PHONE: ${{ inputs.phone && '1' || '' }}
+          PHONE_PROJECT: ${{ inputs.phone && '--project=ship-phone' || '' }}
           SPEC: ${{ inputs.spec }}
           TEST_BUILD_PORT: "8787"
           WRANGLER_SEND_METRICS: "false"
@@ -242,10 +254,11 @@ jobs:
             run()' "$server" "$TEST_BUILD_PORT"; then
             echo "--- wrangler dev log (last 200 lines) ---"; tail -n 200 "$log"; exit 1
           fi
+          # shellcheck disable=SC2086 # PHONE_PROJECT is one option or empty, from a boolean input
           BASE_URL="http://brand.localhost:$TEST_BUILD_PORT" \
           TEST_BUILD_INHOUSE_URL="http://inhouse.localhost:$TEST_BUILD_PORT" \
           TEST_ISSUER_PRIVATE_JWK_FILE="$keys/private.jwk.json" \
-            npx playwright test "e2e/ship/$SPEC" --project=ship-desktop --project=ship-phone --forbid-only --reporter=list,html,json \
+            npx playwright test "e2e/ship/$SPEC" --project=ship-desktop $PHONE_PROJECT --forbid-only --reporter=list,html,json \
             || { rc=$?; echo "--- wrangler dev log (last 200 lines) ---"; tail -n 200 "$log"; exit "$rc"; }
       - name: Every test has a video, and at least one ran
         if: ${{ !cancelled() }}

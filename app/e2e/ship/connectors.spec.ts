@@ -24,7 +24,7 @@
 //
 // Run (the ship workflow or the sandbox recording, with the test issuer key it holds):
 //   E2E_TEST_BUILD_REMOTE=1 SHIP=1 BASE_URL=... TEST_BUILD_INHOUSE_URL=... TEST_ISSUER_PRIVATE_JWK_FILE=...
-//   npx playwright test e2e/ship/connectors.spec.ts --project=ship-desktop --project=ship-phone
+//   PHONE=1 npx playwright test e2e/ship/connectors.spec.ts --project=ship-desktop --project=ship-phone
 import type { APIRequestContext, Page } from '@playwright/test'
 import { mintTestCode } from '../../test/upstreams/mcp/server.ts'
 import { needsContainer } from '../api/chat-kit.ts'
