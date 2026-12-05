@@ -3,18 +3,21 @@
 # The app's whole suite runs in app/: type check, lint, build and every Playwright project, in the official
 # Playwright image so screenshots render the same on every run. Four e2e jobs, one quarter of the suite each, so the
 # longest job is about half what two jobs of two quarters took (test merge policy, Wasim, 2026-11-26). A PR into main
-# runs at most 9 jobs at once (changes first, then 4 e2e, test-build, runner, hub and ignore-scripts, with pr-gates
+# runs at most 11 jobs at once (changes first, then 4 e2e, unit, the 2 test-build legs, runner, hub and ignore-scripts, with pr-gates
 # beside them; ci after), under GitHub Free's 20 concurrent jobs.
 # Docs-only fast path (same policy): when every changed file is documentation (the changes job below says exactly
-# what counts), e2e, test-build, runner, hub, fast and ignore-scripts skip, and ci passes on that skip alone. pr-gates
+# what counts), e2e, unit, test-build, runner, hub, fast and ignore-scripts skip, and ci passes on that skip alone. pr-gates
 # runs as always.
 # Phase batching (Wasim, 2026-11-21): a PR into a fleet/** branch runs only the fast checks (the fast job: type check,
-# lint, unit, the builds and their guards, the fresh-install migrations; the runner job without its image and container
-# probes). ci doesn't listen to a base change (pull_request: edited), so a PR retargeted from fleet/** to main keeps its
+# lint, the builds and their guards, the fresh-install migrations; the unit job; the runner job without its image and
+# container probes). ci doesn't listen to a base change (pull_request: edited), so a PR retargeted from fleet/** to main keeps its
 # fast-path ci: never retarget one (AGENTS.md, "How changes land here"). The whole suite
 # runs on every push to fleet/** (each merge into the phase branch; a newer merge cancels the run in progress, so a
-# burst of merges costs one run), on every PR into main and on dispatch. "Fleet PR" below means exactly:
-#   github.event_name == 'pull_request' && startsWith(github.base_ref, 'fleet/')
+# burst of merges costs one run), on every ready PR into main, in the merge queue and on dispatch.
+# Draft PRs (D7 = B, codebase health round CH-10, Wasim 2026-12-05): a draft PR into main runs the same fast set as a
+# fleet PR. Marking it ready for review (pull_request: ready_for_review, which cancels the draft's run in progress) and
+# every later push run the whole suite, and the merge queue always does. "Fast set" below means exactly:
+#   github.event_name == 'pull_request' && (startsWith(github.base_ref, 'fleet/') || github.event.pull_request.draft)
 name: ci
 
 on:
@@ -34,8 +37,9 @@ concurrency:
   # A push to fleet/** has its own group per branch, and the newest merge cancels the run in progress. A PR's group
   # (refs/pull/<n>/merge) is as before.
   group: ${{ github.event_name == 'push' && format('ci-push-{0}', github.ref) || format('ci-{0}', github.ref) }}
-  # On a PR only a new commit cancels a running run. A reopen or ready_for_review on the same commit queues behind it.
-  cancel-in-progress: ${{ github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action == 'synchronize') }}
+  # On a PR a new commit cancels a running run, and so does ready_for_review (a draft's fast-set run gives way to the
+  # whole suite on the same commit). A reopen on the same commit queues behind it.
+  cancel-in-progress: ${{ github.event_name == 'push' || (github.event_name == 'pull_request' && (github.event.action == 'synchronize' || github.event.action == 'ready_for_review')) }}
 
 jobs:
   # Is this run docs-only? Every job but pr-gates waits on this answer (about 15 seconds). "Docs-only" means every changed
@@ -97,13 +101,12 @@ jobs:
   e2e:
     name: e2e (${{ matrix.shard }}/4)
     needs: changes
-    # Not on a docs-only run, and not on a fleet PR (the fast job stands in; its branch's push runs e2e instead).
-    if: ${{ needs.changes.outputs.docs_only == 'false' && !(github.event_name == 'pull_request' && startsWith(github.base_ref, 'fleet/')) }}
+    # Not on a docs-only run, and not in the fast set (a fleet or draft PR: the fast job stands in; the push or the ready PR runs e2e).
+    if: ${{ needs.changes.outputs.docs_only == 'false' && !(github.event_name == 'pull_request' && (startsWith(github.base_ref, 'fleet/') || github.event.pull_request.draft)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    # The image's version must match @playwright/test in app/package.json (also in .github/workflows/baselines.yml,
-    # .github/workflows/targeted.yml and app/package.json's test:visual:linux scripts). Bump the tag and digest
-    # together, everywhere.
+    # The image's version must match @playwright/test in app/package.json. Bump the tag and digest together on every
+    # `playwright:v…-noble` line in .github/workflows/ (grep for it) and in app/package.json's test:visual:linux scripts.
     container:
       image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
       options: --user 1001 --ipc=host
@@ -112,7 +115,8 @@ jobs:
     # the phone, visual-phone and real-phone projects don't run (PHONE=1 brings them back); the phone-smoke project does.
     # Quarter times on 2026-11-27 (#451's run), BEFORE the freeze: 1/4 8.6 min, 2/4 10.0, 3/4 8.6, 4/4 3.2. After it they
     # are estimates pending the next run (about 40 percent fewer tests, so roughly 5 to 6 min for the test part of 1 to 3).
-    # The other work goes where it keeps the longest job shortest: the unit suite (6 to 8 min) on the fast quarter 4, the
+    # The other work goes where it keeps the longest job shortest: the unit suite has its own job (unit, below; beside
+    # quarter 4 it took that job to 19 to 22 of its 25 minutes and it hit the limit in the merge queue), the
     # product builds and project on 3, type check, lint, the bundle check and the preview build on 1, and 2 runs its
     # quarter alone. Each job builds the demo once and its quarter serves that build.
     strategy:
@@ -131,9 +135,6 @@ jobs:
         run: npm run typecheck
       - if: matrix.shard == 1
         run: npm run lint
-      # The unit suite runs beside the shortest quarter.
-      - if: matrix.shard == 4
-        run: node --version && npm run test:unit
       - run: npm run build
         env:
           # The commit the client reports its errors from: a preview reports its PR head, not the merge commit.
@@ -207,12 +208,49 @@ jobs:
           include-hidden-files: true
           retention-days: 7
 
+  # The unit suite (npm run test:unit) on its own: it ran beside e2e quarter 4 until that job neared its 25-minute limit
+  # (#948). Same image and install as e2e. Every run but a docs-only one, the fast set included: the suite (about 14
+  # minutes in CI) outgrew the fast job's 15-minute limit (CH-10's first draft run). ci needs it, so a failing unit test
+  # still fails ci.
+  unit:
+    needs: changes
+    if: ${{ needs.changes.outputs.docs_only == 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    # The same image as e2e (keep the tag and digest in step with it).
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+      options: --user 1001 --ipc=host
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: npm ci
+      # Beside the default reporter, the run's test inventory (scripts/test-inventory.mjs), kept as the unit-inventory
+      # artifact for a layout diff; the check after it fails a run in which either project ran nothing.
+      - env:
+          TEST_INVENTORY_OUT: unit-inventory.json
+        run: node --version && npm run test:unit -- --reporter=default --reporter=./scripts/test-inventory-vitest-reporter.mjs
+      - name: The unit suite's test inventory
+        if: ${{ !cancelled() }}
+        run: node scripts/test-inventory.mjs check unit-inventory.json --require node --require server
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-inventory
+          path: app/unit-inventory.json
+          if-no-files-found: error
+          retention-days: 7
+
   # The connector hub (P4): its own package in app/hub/, installed alone (app/ isn't), so code bundled into the hub
   # from outside app/hub/ can't lean on app/'s packages. No secret, no environment. Type check, both test projects
   # (Node and workerd), the deployable and test dry-run bundles, then the bundle scan (the deployable bundle has no
   # test seam; the test bundle must be caught) and the config check (the template passes; the test config must fail).
   hub:
-    # Light (about a minute), so it also runs on a fleet PR: the fast job doesn't cover app/hub. Not on a docs-only run.
+    # Light (about a minute), so it also runs in the fast set: the fast job doesn't cover app/hub. Not on a docs-only run.
     needs: changes
     if: ${{ needs.changes.outputs.docs_only == 'false' }}
     runs-on: ubuntu-latest
@@ -326,13 +364,24 @@ jobs:
   # P4 wave 4: the connector hub runs beside it in the same multi-config `wrangler dev` (the product's config first, then
   # wrangler.hub.test.jsonc, one --persist-to; e2e/support/test-build/issuer.ts), answering from the recorded Shopify
   # fixture with its test-only keys. No store credential.
+  # Two legs on separate runners (codebase health round, CH-09; one job ran both halves one after the other in 25 to
+  # 30 min): `api` runs the fresh-install migrations, the two config refusals, the api project and the release smoke;
+  # `real` runs the real-desktop project and the contract suite on the real client. Each leg boots its own test build
+  # (Worker, hub, D1, Durable Objects, R2, fake upstream log, issuer key) on its own VM, so the legs share no file, port
+  # or process. Every Playwright and contract step checks its own inventory (scripts/test-inventory.mjs): a step that
+  # ran none of its tests fails, and the inventories ride in the leg's artifact (inventory/) for a layout diff.
   test-build:
-    # Not on a docs-only run, and not on a fleet PR (on its branch's push instead).
+    name: test-build (${{ matrix.leg }})
+    # Not on a docs-only run, and not in the fast set (on the push or the ready PR instead).
     needs: changes
-    if: ${{ needs.changes.outputs.docs_only == 'false' && !(github.event_name == 'pull_request' && startsWith(github.base_ref, 'fleet/')) }}
+    if: ${{ needs.changes.outputs.docs_only == 'false' && !(github.event_name == 'pull_request' && (startsWith(github.base_ref, 'fleet/') || github.event.pull_request.draft)) }}
     runs-on: ubuntu-latest
-    # Suite measures 24-25 min and was cancelled at 25 min with 0 failures; sharding test-build is the longer-term fix (#800).
+    # The single job took 24-25 min and was cancelled once at 25 (#800). Unchanged until the legs have measured runs.
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [api, real]
     # The same image as e2e (keep the tag and digest in step with it).
     container:
       image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
@@ -351,16 +400,18 @@ jobs:
       - run: npm ci
         working-directory: app/hub
       - run: npm run build:product-test
+      - run: mkdir -p e2e-artifacts/inventory
       # The migration job, fresh install: every migration in server/migrations/ on an empty local D1. From P3 it also
       # upgrades from the last release tag and runs that tag's API specs on the new schema.
       - name: Migrations, fresh install
+        if: matrix.leg == 'api'
         run: rm -rf .wrangler/test-build && npm run test-build:migrate
       # The deployable-config check must refuse the test build's config (it sets the test flag and test origins).
-      # The script's fixture tests run with test:unit (e2e shard 4). The fast job runs this same step on a fleet PR.
+      # The script's fixture tests run with test:unit (the unit job). The fast job runs this same step on a fleet PR.
       # Its exit codes (AGENTS.md): 0 deployable, 1 refused, 2 usage or a crash. Only 1 counts as refusing here: a crash
       # (2) or any other code fails this step too.
       - name: The config check refuses wrangler.test.jsonc
-        if: ${{ !cancelled() }}
+        if: ${{ matrix.leg == 'api' && !cancelled() }}
         run: |
           rc=0
           node scripts/check-product-config.mjs wrangler.test.jsonc || rc=$?
@@ -373,7 +424,7 @@ jobs:
       # product config it must be refused on that rule (the template also fails on its empty INHOUSE_ACCESS, which
       # alone would keep exit 1 if the test-issuer rule went).
       - name: The config check refuses wrangler.eval.jsonc
-        if: ${{ !cancelled() }}
+        if: ${{ matrix.leg == 'api' && !cancelled() }}
         run: |
           rc=0
           out=$(node scripts/check-product-config.mjs wrangler.eval.jsonc 2>&1) || rc=$?
@@ -388,32 +439,67 @@ jobs:
             exit 1
           fi
           echo "check-product-config.mjs refused wrangler.eval.jsonc on the test-issuer rule (exit 1), as it must."
-      # The api and real projects. Their web server migrates and seeds a fresh local D1 first (prepare.mjs).
-      - name: Playwright, api and real
-        if: ${{ !cancelled() }}
+      # The api project. Its web server migrates and seeds a fresh local D1 first (prepare.mjs).
+      - name: Playwright, api
+        if: ${{ matrix.leg == 'api' && !cancelled() }}
         env:
           E2E_TEST_BUILD: "1"
           VERIFY_DIR: e2e-artifacts/test-build
-        run: npx playwright test --project=api --project=real-desktop --forbid-only
+        run: npx playwright test --project=api --forbid-only
       # The release smoke on the test build (e2e/smoke/, read only, request only): the same checks a release runs with
       # Access service-token headers instead of the test issuer. After the api project, which proves the routes it reads.
       - name: Playwright, release smoke
-        if: ${{ !cancelled() }}
+        if: ${{ matrix.leg == 'api' && !cancelled() }}
         env:
           E2E_TEST_BUILD: "1"
-          # Its own folder: Playwright empties its output folder at the start of a run, which would wipe the api and real
+          # Its own folder: Playwright empties its output folder at the start of a run, which would wipe the api
           # failure artifacts before the upload below (its path, app/e2e-artifacts, covers both folders).
           VERIFY_DIR: e2e-artifacts/test-build-smoke
         run: npx playwright test --project=smoke --forbid-only
-      # The contract suite with the real client's target added (CONTRACT_REAL_ORIGIN), against a fresh test build.
+      # The real project in a browser, on its own fresh D1 (prepare.mjs): no api spec ran before it on this database.
+      - name: Playwright, real-desktop
+        if: ${{ matrix.leg == 'real' && !cancelled() }}
+        env:
+          E2E_TEST_BUILD: "1"
+          VERIFY_DIR: e2e-artifacts/test-build
+        run: npx playwright test --project=real-desktop --forbid-only
+      # The contract suite with the real client's target added (CONTRACT_REAL_ORIGIN), against a fresh test build. Its
+      # inventory reporter names the suite, so its ids stay apart from the unit job's run of the same files (mock only).
       - name: Contract suite on the real client
+        if: ${{ matrix.leg == 'real' && !cancelled() }}
+        env:
+          TEST_INVENTORY_OUT: e2e-artifacts/inventory/contract-real.json
+          TEST_INVENTORY_SUITE: contract-real
+        run: node e2e/support/test-build/serve.ts -- npx vitest run src/agent/contract --reporter=default --reporter=./scripts/test-inventory-vitest-reporter.mjs
+      # Each step's inventory: the project a step must run ran tests (a leg that runs nothing fails here), and the real
+      # contract targets ran. Runs even when a step above failed, so a missing report fails loudly beside it.
+      - name: This leg's test inventory
         if: ${{ !cancelled() }}
-        run: node e2e/support/test-build/serve.ts -- npx vitest run src/agent/contract
-      # include-hidden-files: the .last-run.json files for targeted.yml's failed_run, as in e2e's upload.
+        env:
+          LEG: ${{ matrix.leg }}
+        run: |
+          set -e
+          inv() { node scripts/test-inventory.mjs "$@"; }
+          if [ "$LEG" = api ]; then
+            inv normalize e2e-artifacts/test-build/report.json --out e2e-artifacts/inventory/api.json
+            inv normalize e2e-artifacts/test-build-smoke/report.json --out e2e-artifacts/inventory/smoke.json
+            inv check e2e-artifacts/inventory/api.json --require api
+            inv check e2e-artifacts/inventory/smoke.json --require smoke
+          else
+            inv normalize e2e-artifacts/test-build/report.json --out e2e-artifacts/inventory/real-desktop.json
+            inv check e2e-artifacts/inventory/real-desktop.json --require real-desktop
+            inv check e2e-artifacts/inventory/contract-real.json \
+              --require 'contract-real/node|src/agent/contract/agent.contract.test.ts|contract: mock' \
+              --require 'contract-real/node|src/agent/contract/agent.contract.test.ts|contract: real' \
+              --require 'contract-real/node|src/agent/contract/targets/real/watch.live.test.ts'
+          fi
+      # One artifact per leg, playwright-test-build-api and playwright-test-build-real. targeted.yml's failed_run reads
+      # both, and the single playwright-test-build of runs from before the split. include-hidden-files: the
+      # .last-run.json files for targeted.yml's failed_run, as in e2e's upload.
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-test-build
+          name: playwright-test-build-${{ matrix.leg }}
           path: app/e2e-artifacts
           include-hidden-files: true
           retention-days: 7
@@ -446,15 +532,15 @@ jobs:
         working-directory: app/runner/harness
         run: npm ci && npm run typecheck
       # Build context is app/, so the protocol schemas in app/shared/ can be bundled; Dockerfile.dockerignore keeps the
-      # rest of app/ out. The image, its start check and the container probes don't run on a fleet PR (its branch's push
+      # rest of app/ out. The image, its start check and the container probes don't run in the fast set (the push or the ready PR
       # runs them).
-      - if: ${{ !(github.event_name == 'pull_request' && startsWith(github.base_ref, 'fleet/')) }}
+      - if: ${{ !(github.event_name == 'pull_request' && (startsWith(github.base_ref, 'fleet/') || github.event.pull_request.draft)) }}
         run: docker build -f Dockerfile -t inhouse-runner:ci ..
       # The image starts with the guards installed and answers its health route. Until Node listens, Docker's port
       # proxy may refuse the connection or accept and close it, so the check polls on that condition, at most 30 times
       # about a second apart, and stops at once if the container has exited. A failure prints the container's log.
       - name: The image starts
-        if: ${{ !(github.event_name == 'pull_request' && startsWith(github.base_ref, 'fleet/')) }}
+        if: ${{ !(github.event_name == 'pull_request' && (startsWith(github.base_ref, 'fleet/') || github.event.pull_request.draft)) }}
         run: |
           docker run -d --name runner -p 8080:8080 -e EGRESS_URL=http://127.0.0.1:9 inhouse-runner:ci
           for _ in $(seq 30); do
@@ -484,7 +570,7 @@ jobs:
       #   AppArmor profile refuses bwrap's mounts, and its masked /proc paths make the kernel refuse a fresh /proc.
       # The host serves probe.txt on the bridge gateway: a private address outside the container for the egress probes.
       - name: Probe setup
-        if: ${{ !(github.event_name == 'pull_request' && startsWith(github.base_ref, 'fleet/')) }}
+        if: ${{ !(github.event_name == 'pull_request' && (startsWith(github.base_ref, 'fleet/') || github.event.pull_request.draft)) }}
         run: |
           if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; fi
           if [ -e /etc/apparmor.d/bwrap-userns-restrict ]; then sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict; fi
@@ -492,19 +578,20 @@ jobs:
           mkdir -p "$RUNNER_TEMP/gw" && echo GW_OK > "$RUNNER_TEMP/gw/probe.txt"
           nohup python3 -m http.server 18080 --bind 0.0.0.0 --directory "$RUNNER_TEMP/gw" > /dev/null 2>&1 &
       - name: The guards in the container
-        if: ${{ !(github.event_name == 'pull_request' && startsWith(github.base_ref, 'fleet/')) }}
+        if: ${{ !(github.event_name == 'pull_request' && (startsWith(github.base_ref, 'fleet/') || github.event.pull_request.draft)) }}
         run: |
           docker run --rm --security-opt seccomp=unconfined --security-opt apparmor=unconfined --security-opt systempaths=unconfined \
             -v "$RUNNER_TEMP/probes:/opt/runner/probes:ro" -e PROBE_GW_PORT=18080 inhouse-runner:ci node /opt/runner/probes/run.mjs
 
-  # A fleet PR's fast checks (phase batching): the e2e shards' checks and builds without Playwright, and the test-build
-  # job's fresh-install migrations and config check, in the same image. Left to the push run: every Playwright project
-  # (the product project and the test build's api, real and smoke included), the contract suite on the real client and
-  # the runner image steps. Its build is the PR's preview build (preview.yml), as e2e's is on a PR into
-  # main. Target: 3 to 5 minutes.
+  # The fast set's checks (a fleet PR, phase batching, or a draft PR): the e2e shards' checks and builds without
+  # Playwright, and the test-build job's fresh-install migrations and config check, in the same image. The unit suite is
+  # the unit job's, beside this one. Left to the push
+  # run (a fleet PR) or the ready PR's run (a draft): every Playwright project (the product project and the test build's
+  # api, real and smoke included), the contract suite on the real client and the runner image steps. Its build is the
+  # PR's preview build (preview.yml), as e2e's is on a ready PR into main. Target: 3 to 5 minutes.
   fast:
     needs: changes
-    if: ${{ needs.changes.outputs.docs_only == 'false' && github.event_name == 'pull_request' && startsWith(github.base_ref, 'fleet/') }}
+    if: ${{ needs.changes.outputs.docs_only == 'false' && github.event_name == 'pull_request' && (startsWith(github.base_ref, 'fleet/') || github.event.pull_request.draft) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # The same image as e2e (keep the tag and digest in step with it).
@@ -521,7 +608,6 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
-      - run: node --version && npm run test:unit
       - run: npm run build
         env:
           RELEASE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -567,22 +653,23 @@ jobs:
           echo "check-product-config.mjs refused wrangler.test.jsonc (exit 1), as it must."
 
   ci:
-    needs: [changes, e2e, test-build, runner, hub, fast, ignore-scripts]
+    needs: [changes, e2e, unit, test-build, runner, hub, fast, ignore-scripts]
     # always(): a cancelled or skipped job makes ci red, never skipped (a skipped check counts as passing). The one
-    # exception is a job skipped by design: e2e and test-build on a fleet PR, fast on every other event, and e2e,
-    # test-build, runner, hub, fast and ignore-scripts on a docs-only run. Each of those must be exactly skipped, and
+    # exception is a job skipped by design: e2e and test-build on a fleet or draft PR, fast on every other event, and e2e,
+    # unit, test-build, runner, hub, fast and ignore-scripts on a docs-only run. Each of those must be exactly skipped, and
     # every other job exactly success. changes must succeed and say exactly true or false: a docs-only pass rests on
     # its answer alone.
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Every job this event runs passed (docs-only - none; a fleet PR - fast, runner, hub and ignore-scripts; otherwise every shard, the test build, the runner job, the hub job and ignore-scripts)
+      - name: Every job this event runs passed (docs-only - none; a fleet or draft PR - fast, the unit suite, runner, hub and ignore-scripts; otherwise every shard, the unit suite, both test-build legs, the runner job, the hub job and ignore-scripts)
         env:
           CHANGES: ${{ needs.changes.result }}
           DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
-          FLEET_PR: ${{ github.event_name == 'pull_request' && startsWith(github.base_ref, 'fleet/') }}
+          FAST_SET: ${{ github.event_name == 'pull_request' && (startsWith(github.base_ref, 'fleet/') || github.event.pull_request.draft) }}
           RESULT: ${{ needs.e2e.result }}
+          UNIT: ${{ needs.unit.result }}
           TEST_BUILD: ${{ needs.test-build.result }}
           RUNNER: ${{ needs.runner.result }}
           HUB: ${{ needs.hub.result }}
@@ -590,27 +677,28 @@ jobs:
           IGNORE_SCRIPTS: ${{ needs.ignore-scripts.result }}
         run: |
           echo "changes: $CHANGES (docs-only: $DOCS_ONLY)"
-          echo "fleet PR (fast checks only): $FLEET_PR"
+          echo "fast set (a fleet or draft PR): $FAST_SET"
           echo "e2e: $RESULT"
+          echo "unit: $UNIT"
           echo "test-build: $TEST_BUILD"
           echo "runner: $RUNNER"
           echo "hub: $HUB"
           echo "fast: $FAST"
           echo "ignore-scripts: $IGNORE_SCRIPTS"
-          if [ "$CHANGES" = cancelled ] || [ "$RESULT" = cancelled ] || [ "$TEST_BUILD" = cancelled ] || [ "$RUNNER" = cancelled ] || [ "$HUB" = cancelled ] || [ "$FAST" = cancelled ] || [ "$IGNORE_SCRIPTS" = cancelled ]; then
+          if [ "$CHANGES" = cancelled ] || [ "$RESULT" = cancelled ] || [ "$UNIT" = cancelled ] || [ "$TEST_BUILD" = cancelled ] || [ "$RUNNER" = cancelled ] || [ "$HUB" = cancelled ] || [ "$FAST" = cancelled ] || [ "$IGNORE_SCRIPTS" = cancelled ]; then
             echo "::error::A job was cancelled or superseded by a newer run. This is not a test failure: see the newest run for this branch."
           fi
           test "$CHANGES" = success || { echo "::error::The changes job didn't succeed, so nothing says what this run must cover."; exit 1; }
           if [ "$DOCS_ONLY" = true ]; then
             echo "Docs-only: every changed file is documentation, so the app's jobs skipped by design."
-            test "$RESULT" = skipped && test "$TEST_BUILD" = skipped && test "$RUNNER" = skipped && test "$HUB" = skipped && test "$FAST" = skipped && test "$IGNORE_SCRIPTS" = skipped
+            test "$RESULT" = skipped && test "$UNIT" = skipped && test "$TEST_BUILD" = skipped && test "$RUNNER" = skipped && test "$HUB" = skipped && test "$FAST" = skipped && test "$IGNORE_SCRIPTS" = skipped
           elif [ "$DOCS_ONLY" != false ]; then
             echo "::error::The changes job's docs_only is '$DOCS_ONLY', not true or false."
             exit 1
-          elif [ "$FLEET_PR" = true ]; then
-            test "$FAST" = success && test "$RUNNER" = success && test "$RESULT" = skipped && test "$TEST_BUILD" = skipped && test "$HUB" = success && test "$IGNORE_SCRIPTS" = success
+          elif [ "$FAST_SET" = true ]; then
+            test "$FAST" = success && test "$UNIT" = success && test "$RUNNER" = success && test "$RESULT" = skipped && test "$TEST_BUILD" = skipped && test "$HUB" = success && test "$IGNORE_SCRIPTS" = success
           else
-            test "$RESULT" = success && test "$TEST_BUILD" = success && test "$RUNNER" = success && test "$HUB" = success && test "$FAST" = skipped && test "$IGNORE_SCRIPTS" = success
+            test "$RESULT" = success && test "$UNIT" = success && test "$TEST_BUILD" = success && test "$RUNNER" = success && test "$HUB" = success && test "$FAST" = skipped && test "$IGNORE_SCRIPTS" = success
           fi
 
   pr-gates:

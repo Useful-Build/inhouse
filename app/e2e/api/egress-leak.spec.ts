@@ -14,7 +14,7 @@ const dana = actor('memberA')
 const admin = actor('admin')
 const inhouse = actor('inhouse')
 
-test('read order #1001 through the hub, then fetch a listed host: a clean page goes through, #1001 in the query is refused (leak)', async ({ request }) => {
+test('read order #1001 through the hub, then fetch a listed host: a clean page goes through, #1001 in the query is refused (leak)', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
   const before = await call(request, admin, 'GET', '/api/settings/brand')
   // The list as it was (the seed's `example.com`), put back after: the settings list answers `items`, and reading a
@@ -50,7 +50,7 @@ async function technical(request: APIRequestContext, who: Actor, key: string): P
   return (r.json.items as { key: string; value: unknown }[]).find(i => i.key === key)?.value
 }
 
-test('open mode with no host listed: the clean page on an unlisted host goes through, #1001 in the query is refused (leak)', async ({ request }) => {
+test('open mode with no host listed: the clean page on an unlisted host goes through, #1001 in the query is refused (leak)', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
   const prevList = await brand(request, 't:webfetch')
   const prevMode = await technical(request, inhouse, 't:webfetch_mode')

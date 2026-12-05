@@ -1,0 +1,78 @@
+{
+ "row": {
+  "caseId": "AI06",
+  "cat": "choice",
+  "pair": "orders_search/about-inhouse",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "notSkill": true
+  },
+  "called": [
+   "code_describe",
+   "code_run",
+   "code_run",
+   "code_run",
+   "code_run"
+  ],
+  "toolSearches": 1,
+  "answer": "The store shows no orders for last week (Mon Nov 23 to Sun Nov 29, New York time",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 14,
+   "cacheCreationTokens": 10556,
+   "cacheReadTokens": 135440,
+   "outputTokens": 1910,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_tfdl6cunRDCd1M5dhZgrHw",
+  "askedAs": "eval-47527465566-1-ai06-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 14,
+   "cacheCreationTokens": 10556,
+   "cacheReadTokens": 135440,
+   "outputTokens": 1910,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.065,
+  "answer": "The store shows no orders for last week (Mon Nov 23 to Sun Nov 29, New York time",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "c52581174ae3b1338985bac4e26338fc85b5f52b56c6926ad58db8928c03d151",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__orders_search,mcp__apps__code_describe,mcp__apps__co"
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "inputSha256": "0083418643443d5cadd370577c788da5fb574da9dbb223d2ffb34364d7a6b173",
+    "inputExcerpt": "{\"tools\":[\"orders_search\"]}"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "8b4c7ab44d4044b81d7110e7acb8fec97567dd3a812f291a393f48b7c3fcb121",
+    "inputExcerpt": "{\"code\":\"let all=[],after;let sample;\\nfor(let i=0;i<40;i++){const r=await tools"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "5700cb5f97506d2241388fd35de47b52fd790b44f000ac4f0d86935ea1432308",
+    "inputExcerpt": "{\"code\":\"let all=[],after;let sample;\\nfor(let i=0;i<40;i++){const a={processedF"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "94dcfab8004ec9f1f93a0c1557617cf3e3718a3665b1515265a508345a3d6e28",
+    "inputExcerpt": "{\"code\":\"const r=await tools.shopify.orders_search({first:20});return {n:r.items"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "594fb1241bc1ea1925442b2ed4e73ec628a3122a3c79c772e93951435d636c32",
+    "inputExcerpt": "{\"code\":\"let all=[],after;\\nfor(let i=0;i<40;i++){const a={processedFrom:\\\"2026-"
+   }
+  ]
+ }
+}

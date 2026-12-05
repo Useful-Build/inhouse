@@ -25,7 +25,7 @@ const ALLOWED_TOOLS = ['Bash', 'Read', 'Write', 'Edit']
 describe('the skills list', () => {
   it("the page's list is exactly the runner's allowed skills (plugin prefix dropped)", () => {
     expect(SKILLS.map(s => s.n).sort()).toEqual(ALLOWED_SKILLS.map(s => s.replace(`${PLUGIN_NAME}:`, '')).sort())
-    expect(SKILLS.map(s => s.n).sort()).toEqual(['about-inhouse', 'dataviz', 'pdf', 'skill-creator', 'slides', 'spreadsheet', 'word'])
+    expect(SKILLS.map(s => s.n).sort()).toEqual(['about-inhouse', 'pdf', 'skill-creator', 'slides', 'spreadsheet', 'word'])
   })
   it('every entry shows on the product with no stage tag', () => {
     for (const s of SKILLS) expect(s.need).toBe(0)
@@ -63,9 +63,9 @@ describe("the Skills page shows each skill's own file (U-08, U-09)", () => {
       expect(ourSkillPage(name)!.references.map(r => r.path), name).toEqual(onDisk)
     }
   })
-  it('dataviz has no file of ours, so its page has no instructions', () => {
-    expect(ourSkillPage('dataviz')).toMatchObject({ body: null, references: [] })
-    expect(SKILLS.find(s => s.n === 'dataviz')!.d.length).toBeGreaterThan(0)
+  it('dataviz (the engine\'s, turned off) is not listed and has no page', () => {
+    expect(SKILLS.map(s => s.n)).not.toContain('dataviz')
+    expect(ourSkillPage('dataviz')).toBeNull()
   })
 })
 

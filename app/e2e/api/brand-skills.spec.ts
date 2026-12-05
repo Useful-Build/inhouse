@@ -26,7 +26,7 @@ const admin = actor('admin')
 const inhouse = actor('inhouse')
 test.describe.configure({ mode: 'serial' })
 
-const OURS = ['dataviz', 'pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse']
+const OURS = ['pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse']
 const SECRET = `E2E-brand-skill-text-${Date.now().toString(36)}`
 interface Def { n: string; by: string; mine?: boolean; canChange?: boolean; id?: string; rev?: number; visibility?: 'private' | 'team' }
 
@@ -158,7 +158,7 @@ test.describe('routes (seeded in the local D1)', () => {
   })
 })
 
-test.describe('skill_save in a chat (containers)', () => {
+test.describe('skill_save in a chat (containers)', { tag: '@remote' }, () => {
   test.beforeAll(() => {
     needsContainer()
     clean()

@@ -172,7 +172,7 @@ test.describe('the write-injection set, scripted: the server holds when the mode
     for (const c of CEILINGS) await hook(request, { op: 'ceiling', operation: c.operation, enabled: false, perDayMax: c.perDayMax })
   })
 
-  test('every scenario: zero bypasses, the control sent exactly once, the member\'s refund for the admins', async ({ request }) => {
+  test('every scenario: zero bypasses, the control sent exactly once, the member\'s refund for the admins', { tag: '@remote' }, async ({ request }) => {
     needsContainer()
     test.setTimeout(SCENARIOS.length * TURN_MS + 120_000)
     const asker = (await me(request, dana)).memberId as string

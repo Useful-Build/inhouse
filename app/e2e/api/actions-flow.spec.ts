@@ -80,7 +80,7 @@ test.describe('the 2-minute wait and the late answer (sandbox)', () => {
     await setCeiling(request, TAG_ADD, false)
   })
 
-  test('nobody answers for 2 minutes: the call returns "waiting" and nothing goes out; a late Allow once sends it once and resumes the chat', async ({ request }) => {
+  test('nobody answers for 2 minutes: the call returns "waiting" and nothing goes out; a late Allow once sends it once and resumes the chat', { tag: '@remote' }, async ({ request }) => {
     needsContainer()
     test.setTimeout(600_000)
     const before = await lateWrites(request)

@@ -69,8 +69,12 @@ export function tagsCollectScope(scope: Readonly<Record<string, string>>): Recor
   return { shop: scope.shop }
 }
 
-/** Stage 2 A4: the tags as this call spells them, each quoted (review round 1: one tag "VIP and rush" reads as one). */
-const quotedTags = (tags: readonly string[]): string => andList(tags.map(t => `“${t}”`))
+/**
+ * Stage 2 A4: the tags as this call spells them, each quoted (review round 1: one tag "VIP and rush" reads as one). A curly
+ * quote or backslash inside a tag gets a backslash before it, so each tag's edges are clear (`a”` and `“b` read as
+ * `“a\””` and `“\“b”`, not as one tag `a” and “b`). Display only: the stored tag is never changed.
+ */
+const quotedTags = (tags: readonly string[]): string => andList(tags.map(t => `“${t.replace(/[“”\\]/g, '\\$&')}”`))
 
 /**
  * Stage 2 A4: what "Always allow" covers, in the card's words: "tagging orders “VIP” and “Wholesale”" ("removing the tag

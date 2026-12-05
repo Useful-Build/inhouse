@@ -4,7 +4,7 @@
 //  2. the list's line under a name is not the file's `description` (a hand-written line crept back);
 //  3. a new folder in the plugin needs a code change to show up, or a file's name and its folder's can differ unseen;
 //  4. a reference file comes out of order, keeps its frontmatter, or a licence or notice file shows as one;
-//  5. dataviz (no file of ours) gets a body we wrote.
+//  5. dataviz (the engine's, turned off) is not listed.
 // The files on disk against the real list, byte for byte: build-support/skills.test.ts (it reads the files, which a Worker can't).
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
@@ -38,18 +38,17 @@ describe('a SKILL.md as the page shows it', () => {
 })
 
 describe('the built-in list', () => {
-  it('has the seven skills in the order the page has always listed them, each from its file (dataviz from none)', () => {
-    expect(BUILT_IN_SKILLS.map(s => s.name)).toEqual(['dataviz', 'pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse'])
+  it('has our six skills in the order the page has always listed them, each from its file, and not the engine\'s dataviz', () => {
+    expect(BUILT_IN_SKILLS.map(s => s.name)).toEqual(['pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse'])
     expect(SKILLS.map(s => s.n)).toEqual(BUILT_IN_SKILLS.map(s => s.name))
     for (const s of SKILLS) expect(s.d, s.n).toBe(BUILT_IN_SKILLS.find(x => x.name === s.n)!.description)
   })
   it('sends a date for each, the one the page reads again, so a list refresh never looks like a change', () => {
     for (const s of SKILLS) expect(s.updatedAt?.ms, s.n).toBe(ourSkillPage(s.n)!.changedAtMs)
   })
-  it('dataviz has no instructions: its page says so (body null), and no reference', () => {
-    const p = ourSkillPage('dataviz')!
-    expect(p.body).toBeNull()
-    expect(p.references).toEqual([])
+  it('dataviz is off: it is not listed and has no page', () => {
+    expect(BUILT_IN_SKILLS.map(s => s.name)).not.toContain('dataviz')
+    expect(ourSkillPage('dataviz')).toBeNull()
   })
   it('a folder added to the plugin shows up with no code change: listed, with its description and a page', () => {
     const files = {
@@ -57,7 +56,7 @@ describe('the built-in list', () => {
       'weekly-stock/SKILL.md': file('weekly-stock', 'Counts the stock each week.', '# Weekly stock\n\nCount it.'),
     }
     const skills = builtInSkills(files)
-    expect(skills.map(s => s.name)).toEqual(['dataviz', 'pdf', 'weekly-stock'])
+    expect(skills.map(s => s.name)).toEqual(['pdf', 'weekly-stock'])
     const added = skills.find(s => s.name === 'weekly-stock')!
     expect(added).toEqual({ name: 'weekly-stock', description: 'Counts the stock each week.', body: '# Weekly stock\n\nCount it.', references: [] })
     const changes = { ...OUR_SKILL_CHANGES, 'weekly-stock': { changedOn: '2026-12-05', sha256: 'x' } }

@@ -8,7 +8,7 @@ import type { Who } from './kit.ts'
 
 /** What the page's own client sends on route 84 to read the current shape (see shared/protocol/skill-page.ts). */
 const CURRENT = { 'X-Inhouse-Skill-Page': '2' }
-const BUILT_INS = ['dataviz', 'pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse']
+const BUILT_INS = ['pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse']
 
 for (const who of ['admin', 'memberA', 'memberB', 'inhouse'] as Who[]) {
   test(`${who} gets all seven built-in skills first, none with a stage`, async ({ request }) => {
@@ -30,7 +30,7 @@ for (const who of ['admin', 'memberA', 'memberB', 'inhouse'] as Who[]) {
 
 const file = (name: string) => readFileSync(new URL(`../../runner/image/plugin/skills/${name}/SKILL.md`, import.meta.url), 'utf8')
 
-test("each built-in is listed with the file's own description and the date its page carries; its page is the file's own text; dataviz has none (U-07, U-08)", async ({ request }) => {
+test("each built-in is listed with the file's own description and the date its page carries; its page is the file's own text; dataviz (turned off) has no page (U-07, U-08)", async ({ request }) => {
   const list = (await call(request, actor('admin'), 'GET', '/api/skills')).json as { n: string; d: string; updatedAt?: { ms: number } }[]
   for (const name of ['pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse']) {
     const entry = list.find(s => s.n === name)!
@@ -45,8 +45,8 @@ test("each built-in is listed with the file's own description and the date its p
     expect(page.updatedAt, name).toEqual(entry.updatedAt)
   }
   const dataviz = await call(request, actor('admin'), 'GET', '/api/skills/dataviz', { headers: CURRENT })
-  expect(dataviz.status, dataviz.text).toBe(200)
-  expect(dataviz.json).toMatchObject({ body: null, references: [], tools: [] })
+  expect(dataviz.status, dataviz.text).toBe(404)
+  expect((list.map(s => s.n))).not.toContain('dataviz')
 })
 
 test('a tab opened before reference files came in (no shape header) still gets the page it can parse: a string body, no references', async ({ request }) => {

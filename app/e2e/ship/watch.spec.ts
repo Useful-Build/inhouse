@@ -231,7 +231,7 @@ const plain = (s: string) => s.replace(/[\u00a0\u202f]/g, ' ')
 
 // ---------- S1 to S2: the morning check fills Today ----------
 
-test('S1: Run the morning check from Routines and Today fills with the store\'s items and the right count', async ({ context, page, request }) => {
+test('S1: Run the morning check from Routines and Today fills with the store\'s items and the right count', { tag: '@remote' }, async ({ context, page, request }) => {
   needsContainer()
   test.setTimeout(360_000)
   await openAs(context, page, 'dana', '#/today')
@@ -244,7 +244,7 @@ test('S1: Run the morning check from Routines and Today fills with the store\'s 
   await shot(page, 'S1-today-filled')
 })
 
-test('S2: Open an item and the problem panel shows the orders behind it from the store', async ({ context, page, request }) => {
+test('S2: Open an item and the problem panel shows the orders behind it from the store', { tag: '@remote' }, async ({ context, page, request }) => {
   needsContainer()
   test.setTimeout(360_000)
   await openAs(context, page, 'dana', '#/today')
@@ -263,7 +263,7 @@ test('S2: Open an item and the problem panel shows the orders behind it from the
 
 // ---------- S3: a chat answer with a bounded table and its sources ----------
 
-test('S3: Ask which orders are late and the answer shows with a bounded table and its sources', async ({ context, page }) => {
+test('S3: Ask which orders are late and the answer shows with a bounded table and its sources', { tag: '@remote' }, async ({ context, page }) => {
   needsContainer()
   test.setTimeout(240_000)
   await openAs(context, page, 'dana', '#/today')
@@ -286,7 +286,7 @@ test('S3: Ask which orders are late and the answer shows with a bounded table an
 
 // ---------- S4 and S5: Activity and the bell ----------
 
-test('S4: Activity shows the morning check\'s run with its time', async ({ context, page, request }) => {
+test('S4: Activity shows the morning check\'s run with its time', { tag: '@remote' }, async ({ context, page, request }) => {
   needsContainer()
   test.setTimeout(360_000)
   await openAs(context, page, 'dana', '#/today')
@@ -299,7 +299,7 @@ test('S4: Activity shows the morning check\'s run with its time', async ({ conte
   await shot(page, 'S4-activity-run')
 })
 
-test('S5: The bell shows the new notice and marking it read clears the dot after a reload', async ({ context, page, request }) => {
+test('S5: The bell shows the new notice and marking it read clears the dot after a reload', { tag: '@remote' }, async ({ context, page, request }) => {
   needsContainer()
   test.setTimeout(360_000)
   await openAs(context, page, 'dana', '#/today')
@@ -324,7 +324,7 @@ test('S5: The bell shows the new notice and marking it read clears the dot after
 
 // ---------- S6 and S8: the Library ----------
 
-test('S6: Library shows a file the agent made, it downloads, and deleting and restoring it works', async ({ context, page }) => {
+test('S6: Library shows a file the agent made, it downloads, and deleting and restoring it works', { tag: '@remote' }, async ({ context, page }) => {
   needsContainer()
   test.setTimeout(360_000)
   await openAs(context, page, 'dana', '#/today')
@@ -399,7 +399,7 @@ test('S7: Routines shows the morning check\'s next run on the brand\'s time zone
   await shot(other, 'S7-next-run')
 })
 
-test('S8: A second Member sees that file in the Library but can\'t open the chat it came from', async ({ browser, context, page }) => {
+test('S8: A second Member sees that file in the Library but can\'t open the chat it came from', { tag: '@remote' }, async ({ browser, context, page }) => {
   needsContainer()
   test.setTimeout(360_000)
   await openAs(context, page, 'dana', '#/today')

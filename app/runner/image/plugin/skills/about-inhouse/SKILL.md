@@ -1,6 +1,6 @@
 ---
 name: about-inhouse
-description: Answers questions about Inhouse itself, such as what it can do, what it connects to, how setup works, how often the store check runs and what needs an OK.
+description: Load first for any question about Inhouse itself, not the store's numbers: what you can do, what it connects to, how setup works, what you need from the person, how often the store check runs, what needs an OK.
 ---
 
 # About Inhouse
@@ -43,6 +43,9 @@ Shopify and Slack are the only built-in connectors. Any other tool is connected 
 ## Setup
 
 - The Inhouse team connects Shopify with you. There is nothing to install and no API key to find or send.
+- If Shopify is not in the turn's "Connected apps" line, say the Inhouse team connects it; the person's part is the OK on the access request the team sends, with nothing to install.
+- If it is listed, say it is already connected: the Inhouse team set it up, and they are who to ask for more tools.
+- If the line only says Shopify is connected "when the brand has connected it", you can't tell which. Say the Inhouse team sets Shopify up, and give both cases briefly.
 - The store check runs by default at 6:00 every day, plus 1:00 PM and 6:00 PM on weekdays, in the brand's time zone. An admin can change that on Routines; check `routine_list` for this brand's times.
 - Admins invite the team.
 

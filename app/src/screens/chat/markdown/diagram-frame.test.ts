@@ -394,6 +394,20 @@ describe('the diagram frame', () => {
     expect(el.isConnected).toBe(true)
   })
 
+  it('gives a check started during a draw only the check time once the draw has answered', async () => {
+    const { draw, el } = await started()
+    vi.useFakeTimers()
+    drawing().dispatchEvent(new Event('load'))
+    await vi.advanceTimersByTimeAsync(5_000)
+    answer({ type: 'inhouse:diagram:drawn', id: 'ih-diagram-1', svg: '<svg></svg>' })
+    expect(await settle(draw)).toEqual({ status: 'fulfilled', value: '<svg></svg>' })
+    // The page never answers the check (it was lost): the frame ends CHECK_MS after the draw's answer, not DRAW_MS.
+    await vi.advanceTimersByTimeAsync(frameModule.CHECK_MS - 1)
+    expect(el.isConnected).toBe(true)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(el.isConnected).toBe(false)
+  })
+
   it('draws again in a fresh frame, once, when the page is lost during a draw', async () => {
     const { draw: drawing1, el } = await started()
     const draw = settle(drawing1)

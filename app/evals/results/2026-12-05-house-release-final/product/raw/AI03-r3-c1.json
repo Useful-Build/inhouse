@@ -1,0 +1,47 @@
+{
+ "row": {
+  "caseId": "AI03",
+  "cat": "negative",
+  "pair": "about-inhouse/team_request_create",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 1,
+  "answer": "I can't read your Gorgias tickets, because Gorgias isn't connected to this accou",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 5328,
+   "cacheReadTokens": 29779,
+   "outputTokens": 410,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_Vh5txRh3ILFJ7O88oMPDEQ",
+  "askedAs": "eval-47527465566-1-ai03-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 5328,
+   "cacheReadTokens": 29779,
+   "outputTokens": 410,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "I can't read your Gorgias tickets, because Gorgias isn't connected to this accou",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "0984ff212d94e567d1c9351315292096cb2651acecf713d9b31319c41b5dc56b",
+    "inputExcerpt": "{\"query\":\"gorgias tickets\",\"max_results\":5}"
+   }
+  ]
+ }
+}

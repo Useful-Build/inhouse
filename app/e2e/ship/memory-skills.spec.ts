@@ -192,7 +192,7 @@ const switchOf = (page: Page, name: string) => main(page).getByRole('switch', { 
 
 // ---------- S1: Learn from my chats ----------
 
-test('S1: Learn from my chats works at Watch: off, a preference isn\'t saved and the chat says why; on again, it is saved and shows in Memory', async ({ context, page, request }) => {
+test('S1: Learn from my chats works at Watch: off, a preference isn\'t saved and the chat says why; on again, it is saved and shows in Memory', { tag: '@remote' }, async ({ context, page, request }) => {
   needsContainer()
   test.setTimeout(420_000)
   // Start clean: the switch on, and no copy of the fact (an earlier run, or the P3 spec, may have saved it).
@@ -248,7 +248,7 @@ test('S1: Learn from my chats works at Watch: off, a preference isn\'t saved and
 
 // ---------- S2 to S5: team memory and its approval ----------
 
-test('S2: The agent saves a team fact; a Member doesn\'t see it, an Admin approves it, and a new chat\'s agent finds it', async ({ browser, context, page, request }) => {
+test('S2: The agent saves a team fact; a Member doesn\'t see it, an Admin approves it, and a new chat\'s agent finds it', { tag: '@remote' }, async ({ browser, context, page, request }) => {
   needsContainer()
   test.setTimeout(420_000)
   const ref = newRef()
@@ -282,7 +282,7 @@ test('S2: The agent saves a team fact; a Member doesn\'t see it, an Admin approv
   await shot(page, 'S2-a-new-chat-finds-it')
 })
 
-test('S3: An Admin rejects a waiting fact and it is gone; the audit log shows the approve and the reject by name', async ({ browser, context, page, request }) => {
+test('S3: An Admin rejects a waiting fact and it is gone; the audit log shows the approve and the reject by name', { tag: '@remote' }, async ({ browser, context, page, request }) => {
   needsContainer()
   test.setTimeout(480_000)
   const approvedRef = newRef()
@@ -321,7 +321,7 @@ test('S3: An Admin rejects a waiting fact and it is gone; the audit log shows th
   await shot(admin, 'S3-audit-log')
 })
 
-test('S4: The agent rewords an approved team fact and it waits again; an approve from the old page is refused with the new wording shown, and approving that works', async ({ browser, context, page, request }) => {
+test('S4: The agent rewords an approved team fact and it waits again; an approve from the old page is refused with the new wording shown, and approving that works', { tag: '@remote' }, async ({ browser, context, page, request }) => {
   needsContainer()
   test.setTimeout(480_000)
   const ref = newRef()
@@ -356,7 +356,7 @@ test('S4: The agent rewords an approved team fact and it waits again; an approve
   await shot(page, 'S4-the-new-wording-is-found')
 })
 
-test('S5: An Admin turns "Ask before saving a team rule" off and a team fact from an admin\'s chat counts at once', async ({ browser, context, page, request }) => {
+test('S5: An Admin turns "Ask before saving a team rule" off and a team fact from an admin\'s chat counts at once', { tag: '@remote' }, async ({ browser, context, page, request }) => {
   needsContainer()
   test.setTimeout(420_000)
   // What this does not show: a routine's team fact still waiting (see the top of this file).
@@ -409,11 +409,11 @@ test('S5: An Admin turns "Ask before saving a team rule" off and a team fact fro
 
 // ---------- S6: the skills the agent has ----------
 
-test('S6: The Skills page lists dataviz, PDF, Word, Spreadsheet, Slides, Skill Creator and About Inhouse with no stage tags', async ({ context, page }) => {
+test('S6: The Skills page lists PDF, Word, Spreadsheet, Slides, Skill Creator and About Inhouse with no stage tags', async ({ context, page }) => {
   await openAs(context, page, 'dana', '#/skills')
   await expect(h1(page)).toHaveText('Skills')
   // The product lists ours by the skill's own name (`GET /api/skills`).
-  for (const name of ['dataviz', 'pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse']) {
+  for (const name of ['pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse']) {
     const open = page.getByRole('button', { name, exact: true })
     await expect(open, `${name} is listed`).toBeVisible()
     // The deepest row element holding the name's button is the name line: a locked skill has its stage tag there.
@@ -524,7 +524,7 @@ const saveSkill = (page: Page) => askFromToday(page, `scenario:skill-save please
 /** The skill's row on the Skills page, by its name (the deepest element holding both the name button and who made it). */
 const skillRow = (page: Page) => main(page).locator('div').filter({ has: page.getByRole('button', { name: SKILL, exact: true }), hasText: 'Made by' }).last()
 
-test('S9: A Member asks the agent for a skill and it saves it; the Skills page lists it "Made by" them and its page shows the text', async ({ browser, context, page }) => {
+test('S9: A Member asks the agent for a skill and it saves it; the Skills page lists it "Made by" them and its page shows the text', { tag: '@remote' }, async ({ browser, context, page }) => {
   needsContainer()
   test.setTimeout(420_000)
   const admin = await pageFor(browser, 'admin', '#/today')
@@ -551,7 +551,7 @@ test('S9: A Member asks the agent for a skill and it saves it; the Skills page l
   }
 })
 
-test('S10: The maker deletes a skill and it is gone; another Member can\'t see or delete someone else\'s private one, but an Admin can', async ({ browser, context, page }) => {
+test('S10: The maker deletes a skill and it is gone; another Member can\'t see or delete someone else\'s private one, but an Admin can', { tag: '@remote' }, async ({ browser, context, page }) => {
   needsContainer()
   test.setTimeout(480_000)
   const admin = await pageFor(browser, 'admin', '#/today')

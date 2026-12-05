@@ -1,0 +1,231 @@
+// The test inventory script's own fixtures (CH-05): a removed id, a duplicate, a new skip and an empty project each
+// fail; the same tests in a new layout pass. Inputs are built in memory in each reader's real shape.
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, test } from 'vitest'
+import { check, compare, FORMAT, main, markdown, toInventory } from './test-inventory.mjs'
+import Reporter from './test-inventory-vitest-reporter.mjs'
+
+const SCRIPT = fileURLToPath(new URL('./test-inventory.mjs', import.meta.url))
+
+// A Playwright JSON report: files hold describes hold specs, each spec one test per project (and per repeat).
+// `t` is [project, status] with status a result status, or 'listed' for a --list report.
+const pwTest = ([projectName, status, skip]) => ({
+  projectName,
+  expectedStatus: status === 'skip-declared' ? 'skipped' : 'passed',
+  annotations: skip ? [{ type: 'skip', description: skip }] : [],
+  results: status === 'listed' || status === 'skip-declared' ? [] : [{ status, annotations: [] }],
+})
+const pwSpec = (file, title, ...tests) => ({ title, file, tests: tests.map(pwTest) })
+const pwReport = (files, errors = []) => ({
+  config: { rootDir: '/x/e2e' },
+  suites: Object.entries(files).map(([file, specs]) => ({ title: file, file, specs: specs.filter(s => !s.describe), suites: specs.filter(s => s.describe).map(d => ({ title: d.describe, file, specs: d.specs, suites: [] })) })),
+  errors,
+})
+const inv = tests => ({ format: FORMAT, errors: [], tests: tests.map(([project, file, title, status = 'passed', skip]) => ({ project, file, title, status, ...(skip ? { skip } : {}) })) })
+
+// The old test-build job and its two legs, as reports.
+const oldJob = pwReport({
+  'api/a.spec.ts': [pwSpec('api/a.spec.ts', 'reads', ['api', 'passed']), pwSpec('api/a.spec.ts', 'writes', ['api', 'skipped', 'remote only'])],
+  'real/b.spec.ts': [{ describe: 'menu', specs: [pwSpec('real/b.spec.ts', 'opens', ['real-desktop', 'passed'])] }],
+  'smoke/c.spec.ts': [pwSpec('smoke/c.spec.ts', 'health', ['smoke', 'passed'])],
+})
+const legA = pwReport({
+  'api/a.spec.ts': [pwSpec('api/a.spec.ts', 'reads', ['api', 'passed']), pwSpec('api/a.spec.ts', 'writes', ['api', 'skipped', 'remote only'])],
+  'smoke/c.spec.ts': [pwSpec('smoke/c.spec.ts', 'health', ['smoke', 'passed'])],
+})
+const legB = pwReport({ 'real/b.spec.ts': [{ describe: 'menu', specs: [pwSpec('real/b.spec.ts', 'opens', ['real-desktop', 'passed'])] }] })
+const both = (...reports) => {
+  const invs = reports.map(r => toInventory(r))
+  return { format: FORMAT, errors: invs.flatMap(i => i.errors), tests: invs.flatMap(i => i.tests) }
+}
+
+describe('reading the inputs', () => {
+  test('a Playwright report: the describe joins the title, the skip keeps its reason', () => {
+    expect(toInventory(oldJob).tests).toEqual([
+      { project: 'api', file: 'api/a.spec.ts', title: 'reads', status: 'passed' },
+      { project: 'api', file: 'api/a.spec.ts', title: 'writes', status: 'skipped', skip: 'remote only' },
+      { project: 'real-desktop', file: 'real/b.spec.ts', title: 'menu › opens', status: 'passed' },
+      { project: 'smoke', file: 'smoke/c.spec.ts', title: 'health', status: 'passed' },
+    ])
+  })
+  test('a --list report is collected; a test skipped in its declaration is skipped even listed', () => {
+    const r = toInventory(pwReport({ 'a.spec.ts': [pwSpec('a.spec.ts', 'x', ['desktop', 'listed']), pwSpec('a.spec.ts', 'y', ['desktop', 'skip-declared'])] }))
+    expect(r.tests.map(t => t.status)).toEqual(['listed', 'skipped'])
+  })
+  test('a timed out or interrupted Playwright test counts as failed', () => {
+    const r = toInventory(pwReport({ 'a.spec.ts': [pwSpec('a.spec.ts', 'x', ['desktop', 'timedOut']), pwSpec('a.spec.ts', 'y', ['desktop', 'interrupted'])] }))
+    expect(r.tests.map(t => t.status)).toEqual(['failed', 'failed'])
+  })
+  test('a vitest list: paths relative to the root, the property seed dropped', () => {
+    const r = toInventory([{ name: 'p > holds (with seed=-12345)', file: '/repo/app/server/p.test.ts', projectName: 'server' }], { root: '/repo/app' })
+    expect(r.tests).toEqual([{ project: 'server', file: 'server/p.test.ts', title: 'p > holds', status: 'listed' }])
+  })
+  test('a vitest list path outside the root is refused, not guessed', () => {
+    expect(() => toInventory([{ name: 'x', file: '/elsewhere/p.test.ts', projectName: 'node' }], { root: '/repo/app' })).toThrow(/outside \/repo\/app/)
+  })
+  test('--suite prefixes every project', () => {
+    expect(toInventory(inv([['node', 'a.test.ts', 'x']]), { suite: 'contract-real' }).tests[0].project).toBe('contract-real/node')
+  })
+  test('anything else is refused', () => {
+    expect(() => toInventory({ hello: 1 })).toThrow(/not a Playwright JSON report/)
+    expect(() => toInventory(inv([['node', 'a.test.ts', 'x', 'maybe']]))).toThrow(/status "maybe"/)
+  })
+})
+
+describe('compare', () => {
+  test('the old job against its two legs: identical', () => {
+    const r = compare(toInventory(oldJob), both(legA, legB), { require: ['api', 'real-desktop', 'smoke'] })
+    expect(r).toMatchObject({ ok: true, before: 4, after: 4, removed: [], added: [], duplicated: [], newSkips: [], empty: [] })
+  })
+  test('a removed id fails', () => {
+    const r = compare(toInventory(oldJob), toInventory(legA))
+    expect(r.ok).toBe(false)
+    expect(r.removed).toEqual(['[real-desktop] real/b.spec.ts › menu › opens'])
+  })
+  test('a duplicate (an id run in both legs) fails', () => {
+    const r = compare(toInventory(oldJob), both(legA, legB, legB))
+    expect(r.ok).toBe(false)
+    expect(r.duplicated).toEqual(['[real-desktop] real/b.spec.ts › menu › opens (1 before, 2 after)'])
+  })
+  test('a new skip fails, with its reason', () => {
+    const skipped = pwReport({ 'real/b.spec.ts': [{ describe: 'menu', specs: [pwSpec('real/b.spec.ts', 'opens', ['real-desktop', 'skipped', 'no api rows'])] }] })
+    const r = compare(toInventory(oldJob), both(legA, skipped))
+    expect(r.ok).toBe(false)
+    expect(r.newSkips).toEqual(['[real-desktop] real/b.spec.ts › menu › opens (skip: no api rows)'])
+  })
+  test('a required project that is empty after fails', () => {
+    const r = compare(toInventory(oldJob), both(legA, legB), { require: ['api', 'real-phone'] })
+    expect(r.ok).toBe(false)
+    expect(r.empty).toEqual(['real-phone'])
+  })
+  test('a project, file and title prefix selector', () => {
+    const before = inv([['contract-real/node', 'src/c.test.ts', 'contract: mock > a'], ['contract-real/node', 'src/c.test.ts', 'contract: real > a']])
+    expect(compare(before, before, { require: ['contract-real/node|src/c.test.ts|contract: real'] }).ok).toBe(true)
+    const mockOnly = inv([['contract-real/node', 'src/c.test.ts', 'contract: mock > a']])
+    expect(compare(mockOnly, mockOnly, { require: ['contract-real/node|src/c.test.ts|contract: real'] }).empty).toEqual(['contract-real/node|src/c.test.ts|contract: real'])
+  })
+  test('an added id fails', () => {
+    const r = compare(toInventory(legA), both(legA, legB))
+    expect(r.ok).toBe(false)
+    expect(r.added).toEqual(['[real-desktop] real/b.spec.ts › menu › opens'])
+  })
+  test('repeats count: a test repeated twice before and once after is removed once', () => {
+    const r = compare(inv([['api', 'a', 'x'], ['api', 'a', 'x']]), inv([['api', 'a', 'x']]))
+    expect(r.removed).toEqual(['[api] a › x (2 before, 1 after)'])
+  })
+  test('a run error on either side fails', () => {
+    const r = compare(toInventory(oldJob), both(legA, pwReport({}, [{ message: 'webServer exited early\nstack' }])))
+    expect(r.ok).toBe(false)
+    expect(r.errors).toEqual(['after: webServer exited early'])
+  })
+  test('two property runs with different seeds share their ids', () => {
+    const run = seed => toInventory(inv([['server', 'p.test.ts', `p > holds (with seed=${seed})`]]))
+    expect(compare(run(1), run(-99)).ok).toBe(true)
+  })
+  test('skips are not compared against a collected list, and the report says so', () => {
+    const listed = pwReport({ 'api/a.spec.ts': [pwSpec('api/a.spec.ts', 'reads', ['api', 'listed']), pwSpec('api/a.spec.ts', 'writes', ['api', 'listed'])] })
+    const r = compare(toInventory(listed), toInventory(pwReport({ 'api/a.spec.ts': [pwSpec('api/a.spec.ts', 'reads', ['api', 'passed']), pwSpec('api/a.spec.ts', 'writes', ['api', 'skipped', 'remote only'])] })))
+    expect(r).toMatchObject({ ok: true, skipsCompared: false })
+    expect(markdown(r)).toContain('New skips: not compared')
+  })
+})
+
+describe('check', () => {
+  const collected = inv([['api', 'a', 'x', 'listed'], ['api', 'a', 'y', 'listed']])
+  test('a run of exactly the collected ids passes', () => {
+    expect(check(inv([['api', 'a', 'x'], ['api', 'a', 'y', 'skipped', 'r']]), { collected, require: ['api'] }).ok).toBe(true)
+  })
+  test('a collected id that never ran fails', () => {
+    expect(check(inv([['api', 'a', 'x']]), { collected }).missing).toEqual(['[api] a › y'])
+  })
+  test('a skipped test the collected list left out is allowed; a ran one is extra', () => {
+    expect(check(inv([['api', 'a', 'x'], ['api', 'a', 'y'], ['api', 'a', 'z', 'skipped', 'r']]), { collected }).ok).toBe(true)
+    expect(check(inv([['api', 'a', 'x'], ['api', 'a', 'y'], ['api', 'a', 'z']]), { collected }).extra).toEqual(['[api] a › z'])
+  })
+  test('a required project whose tests all skipped ran nothing', () => {
+    expect(check(inv([['smoke', 'c', 'x', 'skipped', 'r']]), { require: ['smoke'] }).empty).toEqual(['smoke'])
+  })
+  test('a listed test in a run never ran', () => {
+    expect(check(inv([['api', 'a', 'x', 'listed']])).notRun).toEqual(['[api] a › x'])
+  })
+})
+
+describe('the command line', () => {
+  // realpath: the child's cwd is the resolved path (macOS's /var is /private/var), and the list's paths must sit under it.
+  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'test-inventory-')))
+  const put = (name, data) => { const f = path.join(dir, name); writeFileSync(f, JSON.stringify(data)); return f }
+  const run = (...args) => {
+    try { return { code: 0, out: execFileSync(process.execPath, [SCRIPT, ...args], { cwd: dir, encoding: 'utf8', stdio: 'pipe' }) } }
+    catch (e) { return { code: e.status, out: `${e.stdout}${e.stderr}` } }
+  }
+  test('compare exits 0 on the same tests and writes the markdown', () => {
+    const md = path.join(dir, 'diff.md')
+    const r = run('compare', '--before', put('old.json', oldJob), '--after', put('a.json', legA), '--after', put('b.json', legB), '--require', 'real-desktop', '--markdown', md)
+    expect(r.code).toBe(0)
+    expect(readFileSync(md, 'utf8')).toContain('Test inventory: 4 before, 4 after. Identical.')
+  })
+  test('compare exits 1 on a finding and names it', () => {
+    const r = run('compare', '--before', put('old.json', oldJob), '--after', put('a.json', legA))
+    expect(r.code).toBe(1)
+    expect(r.out).toContain('`[real-desktop] real/b.spec.ts › menu › opens`')
+  })
+  test('normalize writes an inventory; check reads it', () => {
+    const out = path.join(dir, 'n.json')
+    expect(run('normalize', put('list.json', [{ name: 'x', file: path.join(dir, 'a.test.ts'), projectName: 'node' }]), '--out', out).code).toBe(0)
+    expect(JSON.parse(readFileSync(out, 'utf8')).tests).toEqual([{ project: 'node', file: 'a.test.ts', title: 'x', status: 'listed' }])
+    expect(run('check', put('r.json', inv([['node', 'a.test.ts', 'x']])), '--collected', out, '--require', 'node').code).toBe(0)
+  })
+  test('usage errors and unreadable inputs exit 2', () => {
+    expect(run('compare', '--before', 'missing.json', '--after', 'missing.json').code).toBe(2)
+    expect(run('frobnicate').code).toBe(2)
+    expect(() => main(['compare', '--before'])).toThrow(/needs a value/)
+  })
+})
+
+describe('the Vitest reporter', () => {
+  const restore = ({ out, suite }) => {
+    if (out === undefined) delete process.env.TEST_INVENTORY_OUT
+    else process.env.TEST_INVENTORY_OUT = out
+    if (suite === undefined) delete process.env.TEST_INVENTORY_SUITE
+    else process.env.TEST_INVENTORY_SUITE = suite
+  }
+  const testCase = (projectName, fullName, state, extra = {}) => ({
+    project: { name: projectName }, fullName, options: { mode: extra.mode ?? 'run' }, result: () => ({ state, note: extra.note }),
+  })
+  const mod = (relativeModuleId, cases, state = 'passed') => ({
+    relativeModuleId, project: { name: 'node' }, state: () => state, children: { allTests: () => cases.values() },
+  })
+  test('writes each test with its project, the seed dropped, a skip with its note, and a file that failed to load', () => {
+    const out = path.join(mkdtempSync(path.join(tmpdir(), 'test-inventory-reporter-')), 'inv.json')
+    // CI's unit job runs this reporter too, with its own TEST_INVENTORY_OUT: this worker's copy is put back after.
+    const saved = { out: process.env.TEST_INVENTORY_OUT, suite: process.env.TEST_INVENTORY_SUITE }
+    process.env.TEST_INVENTORY_OUT = out
+    process.env.TEST_INVENTORY_SUITE = 'contract-real'
+    try {
+      new Reporter().onTestRunEnd([
+        mod('src/a.test.ts', [testCase('node', 'a > holds (with seed=7)', 'passed'), testCase('node', 'a > later', 'skipped', { note: 'not yet', mode: 'skip' })]),
+        mod('src/broken.test.ts', [], 'failed'),
+      ], [{ message: 'unhandled rejection\nat x' }])
+    } finally {
+      restore(saved)
+    }
+    expect(JSON.parse(readFileSync(out, 'utf8'))).toEqual({
+      format: FORMAT,
+      errors: ['unhandled rejection'],
+      tests: [
+        { project: 'contract-real/node', file: 'src/a.test.ts', title: 'a > holds', status: 'passed' },
+        { project: 'contract-real/node', file: 'src/a.test.ts', title: 'a > later', status: 'skipped', skip: 'not yet' },
+        { project: 'contract-real/node', file: 'src/broken.test.ts', title: '(the file failed to load)', status: 'failed' },
+      ],
+    })
+  })
+  test('refuses to start without TEST_INVENTORY_OUT', () => {
+    const saved = { out: process.env.TEST_INVENTORY_OUT, suite: process.env.TEST_INVENTORY_SUITE }
+    delete process.env.TEST_INVENTORY_OUT
+    try { expect(() => new Reporter()).toThrow(/TEST_INVENTORY_OUT/) } finally { restore(saved) }
+  })
+})
