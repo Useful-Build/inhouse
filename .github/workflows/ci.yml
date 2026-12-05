@@ -33,6 +33,15 @@ on:
 permissions:
   contents: read
 
+# The property seed (codebase health round, CH-33; D4 = B, Wasim 2026-12-05). Every Vitest run prints its seed
+# (app/vitest.config.ts): a PR run draws its own, at random. In the merge queue the unit job and the contract suite run
+# QUEUE_PROP_SEED when it's set, so a rare counterexample from someone else's change can't eject an unrelated group:
+# every group runs the pin, so main has passed it at every merge, and deep.yml (a fresh seed per share, each night) finds
+# what the pin can't. Empty (off) until deep.yml has been green 3 nights running (D4). To switch it on or move it, set it
+# by PR to the seed a green deep.yml share on main printed: its draws at the deep counts start with the PR counts' draws.
+env:
+  QUEUE_PROP_SEED: ""
+
 concurrency:
   # A push to fleet/** has its own group per branch, and the newest merge cancels the run in progress. A PR's group
   # (refs/pull/<n>/merge) is as before.
@@ -231,8 +240,10 @@ jobs:
       - run: npm ci
       # Beside the default reporter, the run's test inventory (scripts/test-inventory.mjs), kept as the unit-inventory
       # artifact for a layout diff; the check after it fails a run in which either project ran nothing.
+      # PROP_SEED: the queue's pin when it's on (QUEUE_PROP_SEED above), else empty and the run draws its own; printed first.
       - env:
           TEST_INVENTORY_OUT: unit-inventory.json
+          PROP_SEED: ${{ github.event_name == 'merge_group' && env.QUEUE_PROP_SEED || '' }}
         run: node --version && npm run test:unit -- --reporter=default --reporter=./scripts/test-inventory-vitest-reporter.mjs
       - name: The unit suite's test inventory
         if: ${{ !cancelled() }}
@@ -470,6 +481,8 @@ jobs:
         env:
           TEST_INVENTORY_OUT: e2e-artifacts/inventory/contract-real.json
           TEST_INVENTORY_SUITE: contract-real
+          # As the unit job's: the queue's pin when it's on, else a seed of its own, printed.
+          PROP_SEED: ${{ github.event_name == 'merge_group' && env.QUEUE_PROP_SEED || '' }}
         run: node e2e/support/test-build/serve.ts -- npx vitest run src/agent/contract --reporter=default --reporter=./scripts/test-inventory-vitest-reporter.mjs
       # Each step's inventory: the project a step must run ran tests (a leg that runs nothing fails here), and the real
       # contract targets ran. Runs even when a step above failed, so a missing report fails loudly beside it.

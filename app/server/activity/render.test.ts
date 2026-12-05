@@ -18,8 +18,9 @@ import { slotsOf } from './fields.ts'
 import { renderNotice } from '../notices/render.ts'
 import type { NoticeRow } from '../notices/read.ts'
 import { NOTICE_TEMPLATES } from '../notices/templates.ts'
+import { runs } from '../../shared/testing/prop-runs.ts'
 
-const numRuns = Number(import.meta.env.VITE_PROP_RUNS) || 100
+const numRuns = runs('default')
 const row = (o: Partial<LineRow> = {}): LineRow => ({
   n: 1, id: 'a_1', at_ms: 1_800_000_000_000, kind: 'change', min_stage: null, template: 'routine_made', fields_json: '{}', actor_id: 'm_ada', subject_id: null, trace: null, ...o,
 })

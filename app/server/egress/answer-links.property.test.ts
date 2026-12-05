@@ -18,11 +18,12 @@ import { LINK_REMOVED } from './answer-links.ts'
 import { handleEgress } from './index.ts'
 import { taintStore, type TaintSource, type TaintStore } from './taint.ts'
 import { egressRequest, GRANT, harness, NO_CAPTURE } from './testing/harness.ts'
+import { runs } from '../../shared/testing/prop-runs.ts'
 
 const db = env.DB
 const HASH_KEY = 'answer-links-property-test-hash-key-01'
 const NOW = 1_800_000_000_000
-const RUNS = Math.max(Number(import.meta.env.VITE_PROP_RUNS) || 2, 40)
+const RUNS = runs('answer-links.route')
 
 beforeEach(async () => {
   await db.batch([db.prepare('DELETE FROM egress_taint'), db.prepare('DELETE FROM egress_taint_files'), db.prepare('DELETE FROM connection_tokens')])

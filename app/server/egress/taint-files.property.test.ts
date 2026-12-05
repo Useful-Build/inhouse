@@ -18,11 +18,12 @@ import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { argGuard } from './arg-guard.ts'
 import { digestToken, TAINT_TTL_MS, TaintOverflowError, taintStore, type TaintStore, type TaintStoreOptions } from './taint.ts'
+import { runs } from '../../shared/testing/prop-runs.ts'
 
 const db = env.DB
 const HASH_KEY = 'taint-files-property-test-hash-key-0123'
 const NOW = 1_800_000_000_000
-const RUNS = Number(import.meta.env.VITE_PROP_RUNS) || 2
+const RUNS = runs('grid')
 const HOUR = 60 * 60 * 1000
 /** Small caps, so a run stays fast: past 3 tokens a file is filtered, 60 per file, 150 in all. */
 const SMALL: TaintStoreOptions = { perReadTokens: 3, fileMaxTokens: 60, filterMaxTokens: 150 }

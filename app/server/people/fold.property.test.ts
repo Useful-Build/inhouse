@@ -14,8 +14,9 @@
 import { fc } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { INSTRUCTION_MULTI_WORDS, INSTRUCTION_WORDS, fold, nameFlags, nameShown } from './fold.ts'
+import { runs } from '../../shared/testing/prop-runs.ts'
 
-const RUNS = Number(import.meta.env.VITE_PROP_RUNS) || 1000
+const RUNS = runs('fold')
 
 /** Every code point (lone surrogates skipped) matching a pattern, built once. */
 function codePoints(re: RegExp): string[] {

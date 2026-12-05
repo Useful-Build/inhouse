@@ -21,6 +21,7 @@ import { GRACE_MS } from '../core.ts'
 import { MEMBER, MIN, SEC, d1Chat, ev, inAgent, settle } from '../../../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../../../testing/brand-agent/core-harness.ts'
 import { allEvents, jobsOf, wireJobs } from '../../../testing/brand-agent/job-kit.ts'
+import { runs as tierRuns } from '../../../../shared/testing/prop-runs.ts'
 
 type End = 'done' | 'max_turns' | 'turn_budget' | 'idle_max' | 'crash' | 'crash_ckpt' | 'sdk_error' | 'deferred'
 type Op =
@@ -156,7 +157,7 @@ function check(h: Harness, mem: Memory, deps: ReturnType<typeof wireJobs>) {
 // leave it to the ops (a cut, a race with a stop, any other end).
 const START: Op[] = [{ op: 'send', prio: 'next' }]
 
-test.prop([fc.boolean(), fc.array(opArb, { minLength: 1, maxLength: 40 })], { numRuns: 150 })('the job engine keeps N3\'s invariants', (limit, rest) => inAgent(async h0 => {
+test.prop([fc.boolean(), fc.array(opArb, { minLength: 1, maxLength: 40 })], { numRuns: tierRuns('jobs') })('the job engine keeps N3\'s invariants', (limit, rest) => inAgent(async h0 => {
   const ops = [...START, ...(limit ? [{ op: 'end', how: 'max_turns' } as const] : []), ...rest]
   // A 2-hour cap, so the clock jumps cross it with turns queued, live and between steps.
   setTimings({ JOB_CUT_MS: CUT_MS, JOB_DEADLINE_MS: 2 * 60 * MIN })

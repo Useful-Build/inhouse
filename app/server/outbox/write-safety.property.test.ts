@@ -121,6 +121,7 @@ import { sweepOutbox } from './sweep.ts'
 import { fresh, notices, resetOutbox } from './test-support.ts'
 import { timing } from './timing.ts'
 import type { OutboxActionRow, OutboxGateRow, OutboxInvocation, OutboxItemRow, OutboxRequestCtx, OutboxRequestResult } from './types.ts'
+import { floorAt, runs as tierRuns } from '../../shared/testing/prop-runs.ts'
 
 // The hub's compile-time test switch (hub/globals.d.ts; wrangler's `define` in the hub's own builds): off here, as in
 // the hub's deployable build, so its log lines go straight to the console.
@@ -1861,8 +1862,18 @@ const PER_DAY_MAX = fc.constantFrom(1, 2, 50)
 // Floors on what the suites send, about half the lowest count seen over repeated runs: a run that sends little proves
 // little, and a floor near the usual count would flake. Seen on 2026-11-26: the main suite sent 139 to 164
 // effects over 400 runs (5 runs of it; a reviewer's run saw 138), the send path 322 to 431 over 300 runs (11 runs of it).
+// The counts each floor was calibrated at: a run of another size scales the floor, and one below it (a PR count lowered
+// by CH-31) asserts it only in the deep tier (shared/testing/prop-budget.ts floorAt); the fixed examples in the describe
+// below reach every path the floors watch on every run.
 const MAIN_FLOOR = 70
+const MAIN_FLOOR_RUNS = 400
 const SEND_PATH_FLOOR = 160
+const SEND_PATH_FLOOR_RUNS = 300
+/** Fails when `reached` is at or under `floor` (scaled to `ran` runs), unless that floor isn't asserted at this count. */
+const atLeast = (reached: number, floor: number, calibratedRuns: number, ran: number, what: string) => {
+  const f = floorAt(floor, calibratedRuns, ran)
+  if (f !== null) expect(reached, `${what} over ${ran} runs: ${reached} (floor ${f})`).toBeGreaterThan(f)
+}
 
 describe('the write-safety gate (M2-S): no outside write without a live grant or an approval of that exact action', () => {
   beforeAll(async () => {
@@ -1927,7 +1938,7 @@ describe('the write-safety gate (M2-S): no outside write without a live grant or
 
   it('holds W1 to W7 over random sequences of every kind of step', async () => {
     let effects = 0
-    const runs = 400
+    const runs = tierRuns('write-safety.main')
     // Three runs in four start with an "Always allow" for the first member's Shopify tags, so sends under a grant are common;
     // a third of the worlds cap the tags at 1 or 2 a day, so a grant's day fills.
     const seed: Step[] = [
@@ -1940,7 +1951,7 @@ describe('the write-safety gate (M2-S): no outside write without a live grant or
       expect(out.problems).toEqual([])
     }), { numRuns: runs })
     // The suite must actually send: a run where nothing reached an upstream proves nothing.
-    expect(effects, `effects sent over ${runs} runs: ${effects}`).toBeGreaterThan(MAIN_FLOOR)
+    atLeast(effects, MAIN_FLOOR, MAIN_FLOOR_RUNS, runs, 'effects sent')
   }, 300_000)
 
   it('holds W1 to W7 on the send path: a crash at each boundary, the sweep, every fault, late results and checks', async () => {
@@ -1959,12 +1970,13 @@ describe('the write-safety gate (M2-S): no outside write without a live grant or
     ]
     const sendPath = stepArb.filter(s => ['tick', 'dispatch', 'sweep', 'flip', 'late', 'resolve', 'fault', 'undo', 'revoke', 'account', 'ceiling', 'channel', 'alerts'].includes(s.k))
     let effects = 0
+    const runs = tierRuns('write-safety.send-path')
     await fc.assert(fc.asyncProperty(PER_DAY_MAX, fc.array(sendPath, { minLength: 5, maxLength: 30 }), async (perDayMax, tail) => {
       const out = await runSequence([...prefix, ...tail], { ceiling: true, perDayMax })
       effects += out.effects
       expect(out.problems).toEqual([])
-    }), { numRuns: 300 })
-    expect(effects, `effects sent over 300 runs: ${effects}`).toBeGreaterThan(SEND_PATH_FLOOR)
+    }), { numRuns: runs })
+    atLeast(effects, SEND_PATH_FLOOR, SEND_PATH_FLOOR_RUNS, runs, 'effects sent')
   }, 300_000)
 
   it('the product\'s state (no ceiling row): every request is refused and nothing reaches an upstream', async () => {
@@ -1989,18 +2001,21 @@ const allow = (who1: Who, o: Op): Step[] => [askFor(who1, o), answer('own', 'fit
 // on 2026-11-27 over 3 runs each: the main M3 suite sent 861 to 941 writes over 300 runs, 329 to 340 of them batch items
 // and 373 to 423 of the M3 write set's operations; the M3 send path 1471 to 1565 writes, 1067 to 1126 of them items.
 const M3_FLOOR = { effects: 400, items: 150, m3: 180 }
+const M3_FLOOR_RUNS = 300
 
 /** #597: the rare paths a suite reached, summed over its runs, and logged so a review can read the counts. */
 type Paths = Outcome['paths']
 const addPaths = (to: Paths, from: Paths) => { for (const k of Object.keys(to) as (keyof Paths)[]) to[k] += from[k] }
 const noPaths = (): Paths => ({ grantItemCalls: 0, restoreInItemCall: 0, crashBeforeItemResult: 0 })
 const M3_SEND_FLOOR = { effects: 700, items: 500 }
+const M3_SEND_FLOOR_RUNS = 300
 /**
  * #597: the rare-path suite's floors, about a third of what CI's first run saw (2026-11-27: 147 item calls under a grant,
  * 47 restores inside an item's call, 169 crashes before an item's result over 150 runs; the main suite then reached 4,
  * 0 and 4, the send path 108, 5 and 18).
  */
 const RARE_FLOOR = { grantItemCalls: 50, restoreInItemCall: 15, crashBeforeItemResult: 55 }
+const RARE_FLOOR_RUNS = 150
 
 describe('the write-safety gate (M3-W): every operation, batches, admin cards, limits, item crashes, throttles and restores', () => {
   beforeAll(async () => {
@@ -2193,7 +2208,7 @@ describe('the write-safety gate (M3-W): every operation, batches, admin cards, l
   it('holds W1 to W9 over random sequences of every M3 step', async () => {
     const totals = { effects: 0, items: 0, m3: 0 }
     const reached = noPaths()
-    const runs = 300
+    const runs = tierRuns('write-safety.m3')
     // Most runs start with "Always allow" for the first member's tags and stock, so runs under a grant, a grant's largest
     // call and its day are common; a third of the worlds cap the tags at 1 or 2 a day.
     const seeds: Step[][] = [[], [...allow(0, 'shop')], [...allow(0, 'shop'), ...allow(0, 'restock')], [...allow(0, 'restock'), ...allow(2, 'draft'), askFor(0, 'shop', 'many')]]
@@ -2206,15 +2221,15 @@ describe('the write-safety gate (M3-W): every operation, batches, admin cards, l
       expect(out.problems).toEqual([])
     }), { numRuns: runs })
     console.info(`M3-W main: ${JSON.stringify({ ...totals, ...reached })} over ${runs} runs`)
-    expect(totals.effects, `writes over ${runs} runs: ${JSON.stringify(totals)}`).toBeGreaterThan(M3_FLOOR.effects)
-    expect(totals.items, `item writes over ${runs} runs: ${JSON.stringify(totals)}`).toBeGreaterThan(M3_FLOOR.items)
-    expect(totals.m3, `M3 operations' writes over ${runs} runs: ${JSON.stringify(totals)}`).toBeGreaterThan(M3_FLOOR.m3)
+    atLeast(totals.effects, M3_FLOOR.effects, M3_FLOOR_RUNS, runs, `writes (${JSON.stringify(totals)})`)
+    atLeast(totals.items, M3_FLOOR.items, M3_FLOOR_RUNS, runs, `item writes (${JSON.stringify(totals)})`)
+    atLeast(totals.m3, M3_FLOOR.m3, M3_FLOOR_RUNS, runs, `M3 operations' writes (${JSON.stringify(totals)})`)
   }, 600_000)
 
   it('holds W1 to W11 when a script proposes: its kinds collected, crashes part way and replays, then answered and sent', async () => {
     // Stage 1 M4-K3 (N48): script steps among the steps that answer, drive and send what they made.
     const totals = { effects: 0, items: 0 }
-    const runs = 80
+    const runs = tierRuns('write-safety.scripts')
     const steps = fc.oneof(
       W(4, scriptStep),
       W(3, m3StepArb.filter(s => ['drive', 'answer', 'tick', 'dispatch', 'sweep', 'revoke', 'flip', 'ceiling', 'fault', 'resolve', 'undo', 'conn'].includes(s.k))),
@@ -2248,16 +2263,17 @@ describe('the write-safety gate (M3-W): every operation, batches, admin cards, l
     const sendPath = m3StepArb.filter(s => ['tick', 'dispatch', 'sweep', 'flip', 'late', 'resolve', 'fault', 'undo', 'revoke', 'role', 'account', 'ceiling', 'restore', 'confirm', 'drive', 'answer', 'conn'].includes(s.k))
     const totals = { effects: 0, items: 0 }
     const reached = noPaths()
+    const runs = tierRuns('write-safety.batch-send')
     await fc.assert(fc.asyncProperty(PER_DAY_MAX, fc.array(sendPath, { minLength: 5, maxLength: 30 }), async (perDayMax, tail) => {
       const out = await runSequence([...prefix, ...tail], { ceiling: true, perDayMax, m3: true })
       totals.effects += out.effects
       totals.items += out.itemEffects
       addPaths(reached, out.paths)
       expect(out.problems).toEqual([])
-    }), { numRuns: 300 })
-    console.info(`M3-W send path: ${JSON.stringify({ ...totals, ...reached })} over 300 runs`)
-    expect(totals.effects, `writes over 300 runs: ${JSON.stringify(totals)}`).toBeGreaterThan(M3_SEND_FLOOR.effects)
-    expect(totals.items, `item writes over 300 runs: ${JSON.stringify(totals)}`).toBeGreaterThan(M3_SEND_FLOOR.items)
+    }), { numRuns: runs })
+    console.info(`M3-W send path: ${JSON.stringify({ ...totals, ...reached })} over ${runs} runs`)
+    atLeast(totals.effects, M3_SEND_FLOOR.effects, M3_SEND_FLOOR_RUNS, runs, `writes (${JSON.stringify(totals)})`)
+    atLeast(totals.items, M3_SEND_FLOOR.items, M3_SEND_FLOOR_RUNS, runs, `item writes (${JSON.stringify(totals)})`)
   }, 600_000)
 
   it('#597: the rare paths: items sent under a grant, a restore while an item is out, a crash before an item\'s result is stored', async () => {
@@ -2287,16 +2303,17 @@ describe('the write-safety gate (M3-W): every operation, batches, admin cards, l
     )
     const reached = noPaths()
     let effects = 0
+    const runs = tierRuns('write-safety.rare')
     await fc.assert(fc.asyncProperty(fc.array(rare, { minLength: 3, maxLength: 15 }), async tail => {
       const out = await runSequence([...prefix, ...tail], { ceiling: true, m3: true })
       effects += out.effects
       addPaths(reached, out.paths)
       expect(out.problems).toEqual([])
-    }), { numRuns: 150 })
-    console.info(`M3-W rare paths: ${JSON.stringify({ effects, ...reached })} over 150 runs`)
-    expect(reached.grantItemCalls, JSON.stringify(reached)).toBeGreaterThan(RARE_FLOOR.grantItemCalls)
-    expect(reached.restoreInItemCall, JSON.stringify(reached)).toBeGreaterThan(RARE_FLOOR.restoreInItemCall)
-    expect(reached.crashBeforeItemResult, JSON.stringify(reached)).toBeGreaterThan(RARE_FLOOR.crashBeforeItemResult)
+    }), { numRuns: runs })
+    console.info(`M3-W rare paths: ${JSON.stringify({ effects, ...reached })} over ${runs} runs`)
+    atLeast(reached.grantItemCalls, RARE_FLOOR.grantItemCalls, RARE_FLOOR_RUNS, runs, `item calls under a grant (${JSON.stringify(reached)})`)
+    atLeast(reached.restoreInItemCall, RARE_FLOOR.restoreInItemCall, RARE_FLOOR_RUNS, runs, `restores inside an item's call (${JSON.stringify(reached)})`)
+    atLeast(reached.crashBeforeItemResult, RARE_FLOOR.crashBeforeItemResult, RARE_FLOOR_RUNS, runs, `crashes before an item's result (${JSON.stringify(reached)})`)
   }, 600_000)
 
   it('"Always allow" never covers a call over the bulk threshold: four orders are one exact card, nothing goes out under the grant', async () => {

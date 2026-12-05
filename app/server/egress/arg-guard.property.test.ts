@@ -17,11 +17,12 @@ import { ARG_GUARD_REFUSAL_TEXT, argGuard, decideArgGuard } from './arg-guard.ts
 import {
   CONNECTION_TOKENS_MAX_ROWS, digestToken, extractArgCandidates, MAX_ARG_CANDIDATES, TAINT_TTL_MS, taintStore, type TaintStore,
 } from './taint.ts'
+import { runs } from '../../shared/testing/prop-runs.ts'
 
 const db = env.DB
 const HASH_KEY = 'arg-guard-property-test-hash-key-01234'
 const BASE_NOW = 1_800_000_000_000
-const RUNS = Number(import.meta.env.VITE_PROP_RUNS) || 2
+const RUNS = runs('grid')
 
 const hubBody = (data: unknown) => JSON.stringify({ jsonrpc: '2.0', id: 1, result: { content: [{ type: 'text', text: JSON.stringify(data) }] } })
 const toBase64 = (s: string): string => {

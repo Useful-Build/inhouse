@@ -27,13 +27,14 @@ import { dataOf } from '../../server/test-support.ts'
 import type { ToolDeps, ToolResult, ToolScope } from '../../server/tool.ts'
 import { TOOL_HANDLERS } from '../index.ts'
 import { LIBRARY_DATA_TEXT, LIBRARY_SEARCH_MAX } from './index.ts'
+import { runs } from '../../../../shared/testing/prop-runs.ts'
 
 const db = env.DB
 const bucket = env.FILES
 const stores = openStores(env)
 const files = fileStore({ db, bucket })
 const enc = new TextEncoder()
-const RUNS = Number(import.meta.env.VITE_PROP_RUNS) || 40
+const RUNS = runs('tool-search')
 const MEMBER = 'm_libt_member'
 const ADMIN = 'm_libt_admin'
 const OTHER = 'm_libt_other'

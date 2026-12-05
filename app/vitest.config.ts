@@ -1,7 +1,9 @@
 import { cloudflareTest, readD1Migrations } from '@cloudflare/vitest-plugin'
 import { defineConfig } from 'vitest/config'
+import { randomInt } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { budgetLines, describeMode, readPropMode } from './shared/testing/prop-budget.ts'
 
 // Property tests live in src/**/*.property.test.ts, the other unit tests (the contract suite, the formatter tests) in
 // src/**/*.test.ts, the build helpers' tests (the demo deploy redirect) in build-support/. The Playwright specs in e2e/ are never picked up here
@@ -27,10 +29,23 @@ if (testConfigDate !== PIN_CHECKED_AGAINST) {
 // P8's backup, retention, export and deletion jobs (ops/{backup,retention,export,delete}) and C1's coverage of P3 to P5's
 // stores (ops/coverage) run in the Workers runtime.
 const OPS_JOB_TESTS = ['ops/{backup,retention,export,delete,coverage}/**/*.test.ts']
-// Both projects' first setup file: PROP_SEED=<integer> sets fast-check's global seed (build-support/prop-seed.ts), handed
+// Both projects' first setup file: sets fast-check's global seed to this run's seed (build-support/prop-seed.ts), handed
 // over with `provide` below (each project's), so a run reads this run's value.
 const PROP_SEED = 'build-support/prop-seed.ts'
-const propSeed = process.env.PROP_SEED ?? ''
+// Every run has one property seed and prints it (CH-33): PROP_SEED (VITE_PROP_SEED, its old name, is the same thing), or
+// one drawn here. Written back to the environment so a second read of this config in the same run keeps it.
+const propSeed = process.env.PROP_SEED || process.env.VITE_PROP_SEED || String(randomInt(-(2 ** 31), 2 ** 31))
+process.env.PROP_SEED = propSeed
+// The property budget (CH-27, shared/testing/prop-budget.ts): the mode is read once, checked, printed with every tier's
+// count, and handed to both projects (shared/testing/prop-runs.ts reads it).
+// Printed once a run (Vitest reads this config twice).
+const propMode = readPropMode(process.env)
+if (!process.env.PROP_BUDGET_PRINTED) console.log([
+  `Property seed ${propSeed} (replay: PROP_SEED=${propSeed}). Property budget: ${describeMode(propMode)}.`,
+  ...budgetLines(propMode),
+].join('\n'))
+process.env.PROP_BUDGET_PRINTED = '1'
+const propProvide = { propSeed, propMode: JSON.stringify(propMode) }
 const alias = {
   // The demo client entry, as in tsconfig.app.json; vite.config.ts picks it by mode.
   '@client': fileURLToPath(new URL('./src/agent/client.demo.ts', import.meta.url)),
@@ -80,11 +95,11 @@ export default defineConfig({
           // (P4, fleet/watch); vitest finds no suite in them.
           exclude: ['**/node_modules/**', ...OPS_JOB_TESTS, 'scripts/check-hub-build.test.mjs', 'scripts/check-hub-config.test.mjs'],
           environment: 'node',
-          // PROP_SEED replays the properties with one seed (targeted.yml's unit mode); a no-op when unset.
+          // This run's property seed (PROP_SEED, printed above).
           setupFiles: [PROP_SEED],
           // The contract suite's real target (src/agent/contract/targets.ts reads it with `inject`): the test build's
           // origin, set by e2e/support/test-build/serve.ts. Read here from the environment, so it can't be dropped on the way.
-          provide: { contractRealOrigin: process.env.CONTRACT_REAL_ORIGIN ?? '', propSeed },
+          provide: { contractRealOrigin: process.env.CONTRACT_REAL_ORIGIN ?? '', ...propProvide },
           // Node 24.11.1 has a V8 garbage-collector bug: a mark-compact pass crashes with SIGSEGV
           // (ClearStaleLeftTrimmedPointerVisitor) when it meets a baseline (Sparkplug) frame. The property tests hit it on long
           // strings (6 of 10 runs of 1000 cases). Turning Sparkplug off passed 8 of 8. CI runs Node 26; the flag is for local
@@ -122,7 +137,7 @@ export default defineConfig({
           name: 'server',
           include: ['server/**/*.test.ts', ...OPS_JOB_TESTS],
           setupFiles: [PROP_SEED, 'server/testing/apply-migrations.ts'],
-          provide: { propSeed },
+          provide: propProvide,
         },
       },
     ],

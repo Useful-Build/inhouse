@@ -28,6 +28,7 @@ import { sweepOutbox } from './sweep.ts'
 import { ADMIN, ASKER, OTHER, SHOP_GEN, fakeHub, fresh, notices, outbox, requestCtx, rowOf, tagArgs, tagKey, world } from './test-support.ts'
 import type { HubMode } from './test-support.ts'
 import type { OutboxActionRow } from './types.ts'
+import { floorAt, runs } from '../../shared/testing/prop-runs.ts'
 
 const db = env.DB
 const T0 = 1_800_000_000_000
@@ -363,13 +364,16 @@ const EXPIRED_COLLECTOR: Step[] = [
 
 describe('the outbox under random sequences (P1 to P7)', () => {
   it('holds every invariant over every kind of step', async () => {
-    await fc.assert(fc.asyncProperty(fc.array(stepArb, { minLength: 15, maxLength: 40 }), async steps => { await runSequence(steps) }), { numRuns: 300, examples: [[EXPIRED_COLLECTOR]] })
+    await fc.assert(fc.asyncProperty(fc.array(stepArb, { minLength: 15, maxLength: 40 }), async steps => { await runSequence(steps) }), { numRuns: runs('outbox'), examples: [[EXPIRED_COLLECTOR]] })
   }, 120_000)
 
   it('holds every invariant on the send path: claims, crashes, the sweep, Pause and late results', async () => {
     let calls = 0
-    await fc.assert(fc.asyncProperty(fc.array(sendStepArb, { minLength: 5, maxLength: 25 }), async tail => { calls += await runSequence([...PREFIX, ...tail]) }), { numRuns: 300 })
-    // The suite must actually send: a run where the hub was never called proves nothing about P1 and P2.
-    expect(calls, `the send path called the hub ${calls} times`).toBeGreaterThan(100)
+    const ran = runs('outbox.send-path')
+    await fc.assert(fc.asyncProperty(fc.array(sendStepArb, { minLength: 5, maxLength: 25 }), async tail => { calls += await runSequence([...PREFIX, ...tail]) }), { numRuns: ran })
+    // The suite must actually send: a run where the hub was never called proves nothing about P1 and P2. The floor was set
+    // at 300 runs; below that (CH-31) it holds in the deep tier only, and the fixed sends above hold P1 and P2 on every run.
+    const floor = floorAt(100, 300, ran)
+    if (floor !== null) expect(calls, `the send path called the hub ${calls} times over ${ran} runs (floor ${floor})`).toBeGreaterThan(floor)
   }, 120_000)
 })

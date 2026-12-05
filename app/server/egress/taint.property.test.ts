@@ -20,11 +20,12 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { dataset as FIXTURE_DATASET } from '../../test/upstreams/shopify/recordings/fixture/dataset.ts'
 import { resultTokens, TAINT_FULL_GUARD_MS, TAINT_MAX_TOKENS_PER_RESULT, taintStore, type TaintSource } from './taint.ts'
 import { handleWebFetch, webRefusalBody, type FetchRecord } from './webfetch.ts'
+import { runs } from '../../shared/testing/prop-runs.ts'
 
 const db = env.DB
 const HASH_KEY = 'taint-property-test-hash-key-0123456789'
 const NOW = 1_800_000_000_000
-const RUNS = Number(import.meta.env.VITE_PROP_RUNS) || 2
+const RUNS = runs('grid')
 const BASE_HOST = 'docs.example.com'
 /** Open mode's host: on no list (the brand's list is empty there, and open mode never reads it). */
 const OPEN_HOST = 'any-site.example.net'

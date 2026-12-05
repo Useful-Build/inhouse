@@ -19,7 +19,7 @@
 // The properties at the end cover the first and third at once (any sequence of writes and runs keeps everything parseable)
 // and the failure case at once (a write that fails never changes the snapshot).
 //
-// To replay a failing property: VITE_PROP_SEED=<seed> npm run test:unit. Longer run: VITE_PROP_RUNS=1000.
+// To replay a failing property: PROP_SEED=<seed> npm run test:unit (the run's seed, printed). Longer run: VITE_PROP_RUNS=1000.
 import { fc } from '@fast-check/vitest'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { z } from 'zod'
@@ -33,6 +33,7 @@ import { AgentError, SCENARIOS } from '../types'
 import type { ContractTarget, WriteMethod } from './targets'
 import { targets } from './targets'
 import { NO_TOOLS, SHOPIFY_POOL, SLACK_QUESTION } from '../../state/sample-questions'
+import { runs } from '../../../shared/testing/prop-runs.ts'
 
 /** The server's access rows, as far as the Admin's `can` check reads them. */
 interface AccessRows {
@@ -41,9 +42,8 @@ interface AccessRows {
 }
 const ACCESS_ROWS = '../../../server/access-matrix.ts'
 
-const numRuns = Number(import.meta.env.VITE_PROP_RUNS) || 100
-const seedText = import.meta.env.VITE_PROP_SEED
-const params: fc.Parameters<unknown> = { numRuns, ...(seedText ? { seed: Number(seedText) } : {}) }
+const numRuns = runs('default')
+const params: fc.Parameters<unknown> = { numRuns }
 
 const parse = <S extends z.ZodType>(schema: S, value: unknown, where: string): z.infer<S> => {
   const r = schema.safeParse(value)

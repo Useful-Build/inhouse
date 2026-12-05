@@ -40,6 +40,7 @@ import type { OutboxActionRow, OutboxItemRow } from '../types.ts'
 import { itemClaimStmt, itemRequest } from './send.ts'
 import { afterNthCall, itemHub, itemsOf, pass, wideArgs } from './test-support.ts'
 import type { ItemMode } from './test-support.ts'
+import { runs } from '../../../shared/testing/prop-runs.ts'
 
 const db = env.DB
 const T0 = 1_800_000_000_000
@@ -426,6 +427,6 @@ async function runSequence(withGrant: boolean, steps: Step[]): Promise<void> {
 
 describe('batches (property)', () => {
   it('holds B1 to B11 over random sequences', async () => {
-    await fc.assert(fc.asyncProperty(fc.constantFrom(true, true, false), fc.array(stepArb, { minLength: 6, maxLength: 36 }), runSequence), { numRuns: 200 })
+    await fc.assert(fc.asyncProperty(fc.constantFrom(true, true, false), fc.array(stepArb, { minLength: 6, maxLength: 36 }), runSequence), { numRuns: runs('batch') })
   }, 600_000)
 })
