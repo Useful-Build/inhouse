@@ -60,6 +60,27 @@ describe('quietStyleAddresses', () => {
     expect(loads(out.slice(label.length))).toBe(false)
   })
 
+  // P6 (CodeQL on #935): the statement search was a regular expression that could backtrack without end on repeated
+  // directives or comments. Now one pass: long hostile lines come back at once.
+  it.each([
+    ['repeated directives', `classDef x background:url(/x) ${'%%{}}%%'.repeat(20_000)}`],
+    ['repeated comments', `/*${'*//*'.repeat(20_000)}`],
+    ['statement starts in unclosed comments', `A${';/*'.repeat(30_000)}`],
+    ['statement starts in unclosed directives', `A${';%%{'.repeat(30_000)}`],
+    ['unclosed directives in a statement', `classDef x background:url(/x) ${'%%{'.repeat(60_000)}`],
+    ['unclosed comments in a statement', `classDef x background:url(/x) ${'/*'.repeat(90_000)}`],
+  ])('reads a line of %s in linear time', (_, line) => {
+    const started = performance.now()
+    quietStyleAddresses(line)
+    expect(performance.now() - started).toBeLessThan(1_000)
+  })
+
+  it('finds a statement after an unclosed comment or directive in an earlier statement', () => {
+    for (const line of ['A /* x; classDef x background:url(/x)', 'A %%{ x; style A background:url(/x)']) {
+      expect(loads(quietStyleAddresses(line).slice(line.indexOf(';'))), line).toBe(false)
+    }
+  })
+
   it('changes no other line, nor a style line with no address', () => {
     const source = 'flowchart LR\n  A["see url(x) and image(y)"] --> B\n  classDef ok fill:none,stroke-width:2px\n  class A ok'
     expect(quietStyleAddresses(source)).toBe(source)
