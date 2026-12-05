@@ -163,7 +163,8 @@ test('Diagram frame (every engine): a window, a srcdoc page or an about:blank pa
   const reportsOf = (f: Frame) => f.evaluate(() => (window as unknown as { probeReports: Report[] }).probeReports)
 
   const made = await frame.evaluate(async probe => {
-    // No window either way: Chromium and WebKit return null, Firefox throws (a sandboxed frame without allow-popups).
+    // No window either way: Chromium and WebKit return null, Firefox throws (a sandboxed frame without allow-popups; CI
+    // has seen NotSupportedError and InvalidAccessError, so the error's name isn't checked).
     let opened: string
     try { opened = window.open(`${probe}window`) === null ? 'null' : 'a window' } catch (err) { opened = `threw ${(err as Error).name}` }
     // A srcdoc page, settled.
@@ -173,7 +174,7 @@ test('Diagram frame (every engine): a window, a srcdoc page or an about:blank pa
     document.body.append(Object.assign(document.createElement('iframe'), { name: 'blank-child' }))
     return opened
   }, base)
-  expect(['null', 'threw NotSupportedError']).toContain(made)
+  expect(made, 'window.open gave the frame no window').toMatch(/^(null|threw \w+)$/)
   const child = (name: string) => {
     const found = frame.childFrames().find(f => f.name() === name)
     expect(found, `the frame's ${name} page`).toBeTruthy()
