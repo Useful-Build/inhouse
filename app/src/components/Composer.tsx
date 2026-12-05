@@ -120,7 +120,7 @@ export function Composer({ variant, showToolsLabel }: { variant: 'today' | 'chat
   const below = variant === 'today'
 
   const setDraft = (v: string) => patch(variant === 'today' ? { todayDraft: v } : { chatDraft: v })
-  const dictation = useDictation({ value: () => (variant === 'today' ? useUi.getState().todayDraft : useUi.getState().chatDraft), set: setDraft, input: inputRef })
+  const dictation = useDictation({ value: () => (variant === 'today' ? useUi.getState().todayDraft : useUi.getState().chatDraft), set: setDraft, input: inputRef, scope: () => (variant === 'today' ? 'today' : openChatKey(useUi.getState(), ctx.data)) })
   const addAtts = (list: Attachment[]) => { patch({ atts: [...useUi.getState().atts, ...list] }); setPop(null) }
   /** Files from the picker, a paste or a drop: the ones within the limits are added, the rest say why. */
   const takeFiles = (files: File[]) => {
@@ -198,7 +198,7 @@ export function Composer({ variant, showToolsLabel }: { variant: 'today' | 'chat
   const { loading: modelsLoading, noModel } = modelsReady(data, ctx.agent.settings)
   const canSend = !!draft.trim() && !noModel && !modelsLoading
   const send = () => {
-    if (!canSend) return
+    if (!canSend || dictation.phase === 'transcribing') return
     setRejected([])
     // Editing goes first: it replaces the old question (and stops an answer to it). Over a running answer a message
     // waits above the box for its turn.
@@ -319,13 +319,14 @@ export function Composer({ variant, showToolsLabel }: { variant: 'today' | 'chat
               <span role="alert" className="ellipsis min-w-0 flex-1">{dictation.error}</span>
               <IconButton icon="close" label="Dismiss" size={16} box="icon-sm" onClick={dictation.dismiss} className="-my-1.5 flex-none" />
             </>
-          ) : dictation.phase === 'recording' ? (
-            <>
-              <b className="font-semibold whitespace-nowrap text-foreground" role="timer" aria-label="Recording time">{clock(dictation.seconds)}</b>
-              <span role="status" className="ellipsis min-w-0 flex-1">Recording. Press Enter or the mic to finish, Escape to cancel.</span>
-            </>
           ) : (
-            <span role="status" className="min-w-0 flex-1">Transcribing…</span>
+            <>
+              {dictation.phase === 'recording' && <b className="font-semibold whitespace-nowrap text-foreground" role="timer" aria-label="Recording time">{clock(dictation.seconds)}</b>}
+              {/* One live region through both phases, so a screen reader hears each change. */}
+              <span role="status" className="ellipsis min-w-0 flex-1">
+                {dictation.phase === 'recording' ? 'Recording. Press Enter or the mic to finish, Escape to cancel.' : `${dictation.capped ? 'Stopped at one minute. ' : ''}Transcribing…`}
+              </span>
+            </>
           )}
         </InputGroupAddon>
       )}
@@ -455,7 +456,7 @@ export function Composer({ variant, showToolsLabel }: { variant: 'today' | 'chat
           </Tip>
         ) : (
           <Tip label={noModel ? NO_MODEL_YET : 'Send'}>
-            <InputGroupButton variant="default" size="icon-sm" data-composer-send aria-label={noModel ? `Send, ${NO_MODEL_YET}` : 'Send'} onClick={send} disabled={!canSend} className={SEND}>
+            <InputGroupButton variant="default" size="icon-sm" data-composer-send aria-label={noModel ? `Send, ${NO_MODEL_YET}` : 'Send'} onClick={send} disabled={!canSend || dictation.phase === 'transcribing'} className={SEND}>
               <Icon name="arrow_upward" size={19} weight={400} />
             </InputGroupButton>
           </Tip>

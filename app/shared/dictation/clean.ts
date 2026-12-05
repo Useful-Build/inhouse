@@ -1,16 +1,19 @@
-// Dictation clean-up: spoken digits, in order and SKU contexts, become digits. A pure function, kept conservative: it
-// only ever replaces a run of digit words (or "hash" before one), and every other word comes back exactly as it was.
+// Dictation clean-up: spoken digits after an id word become digits. A pure function, kept conservative: it only ever
+// replaces a run of digit words that comes right after an id word ("order", "number", "SKU", "invoice", "ticket", "id")
+// with three or more of them, or right after "hash" with one or more. Every other word comes back exactly as it was.
 //   "order four eight two one three"  ->  "order 48213"
 //   "hash four eight two"             ->  "#482"
-//   "I need one box"                  ->  "I need one box"   (one digit word alone is a normal word)
+//   "one two three go"                ->  "one two three go"      (no id word: counting, not an id)
+//   "ticket one two people"           ->  "ticket one two people" (two words: a quantity)
+// A run that another number word follows ("order one two three twenty", "... hundred", "... oh", "double") might be part
+// of a longer number said in words, so the whole run is left alone rather than half converted.
 
 const DIGITS: Readonly<Record<string, string>> = { zero: '0', one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9' }
-/** Words that say the digits after them are an id: two digit words are enough there (three elsewhere). */
-const ID_CONTEXT = new Set(['order', 'orders', 'number', 'sku', 'skus', 'invoice', 'ticket', 'id'])
-/** "hash" before digit words: one is enough, and the run becomes `#` plus digits. */
+const ID_WORDS = new Set(['order', 'number', 'sku', 'invoice', 'ticket', 'id'])
 const HASH = 'hash'
-const MIN_RUN = 3
-const MIN_RUN_IN_CONTEXT = 2
+const MIN_RUN_AFTER_ID = 3
+/** A word that says the digits before it may be part of a bigger number: teens and tens, hundreds, "oh", "double", "point"... or a hyphenated one ("four-teen"). */
+const NUMBERISH = /^(?:[a-z]*teen|[a-z]*ty|eleven|twelve|hundred|thousand|million|billion|oh|o|double|triple|point|dot|dash|(?:zero|one|two|three|four|five|six|seven|eight|nine)-[a-z]+)$/
 
 /** A word token split into its letters and the sentence punctuation after them (null when it has other characters). */
 function word(token: string): { core: string; trail: string } | null {
@@ -18,37 +21,36 @@ function word(token: string): { core: string; trail: string } | null {
   return m ? { core: m[1]!.toLowerCase(), trail: m[2]! } : null
 }
 
-/**
- * Turns runs of spoken digits into digits. A run is digit words (zero to nine) one space apart; punctuation may follow
- * only its last word (and is kept). A run needs three words, two right after an id word (order, number, SKU, invoice,
- * ticket, id), one right after "hash" (which becomes `#`). Nothing else changes, including whitespace.
- */
+/** Whether `token` could carry on a number said in words. */
+const continuesNumber = (token: string): boolean => NUMBERISH.test(token.toLowerCase().replace(/[.,;:!?)]+$/, ''))
+
 export function cleanDictation(text: string): string {
   // Odd entries are the whitespace between words (kept as it was); even entries are the words.
   const parts = text.split(/(\s+)/)
   const out: string[] = []
   let i = 0
   while (i < parts.length) {
-    const first = word(parts[i]!)
-    // A digit run starts here when its words are one single space apart.
-    if (first && first.core in DIGITS) {
-      let end = i
+    const lead = word(parts[i]!)
+    if (lead && lead.trail === '' && (lead.core === HASH || ID_WORDS.has(lead.core)) && parts[i + 1] === ' ') {
+      let end = -1
       let digits = ''
-      for (let j = i; j < parts.length; j += 2) {
+      let trail = ''
+      for (let j = i + 2; j < parts.length; j += 2) {
         const w = word(parts[j]!)
         if (!w || !(w.core in DIGITS)) break
         digits += DIGITS[w.core]
         end = j
-        if (w.trail !== '' || parts[j + 1] !== ' ') break
+        trail = w.trail
+        if (trail !== '' || parts[j + 1] !== ' ') break
       }
-      const prev = out.length >= 2 ? word(out[out.length - 2]!) : null
-      const spaced = out.length >= 2 && out[out.length - 1] === ' '
-      const prevCore = spaced && prev && prev.trail === '' ? prev.core : null
-      const count = (end - i) / 2 + 1
-      const need = prevCore === HASH ? 1 : prevCore !== null && ID_CONTEXT.has(prevCore) ? MIN_RUN_IN_CONTEXT : MIN_RUN
-      if (count >= need) {
-        const last = word(parts[end]!)!
-        if (prevCore === HASH) { out.length -= 2; out.push(`#${digits}${last.trail}`) } else out.push(`${digits}${last.trail}`)
+      const hash = lead.core === HASH
+      const count = end === -1 ? 0 : (end - (i + 2)) / 2 + 1
+      // After the run only a plain single space then a word can be a number word (a punctuation mark ends the run).
+      const next = trail === '' && parts[end + 1] === ' ' ? parts[end + 2] : undefined
+      // A comma and then another digit word is a list ("one, two, three"), not one id.
+      const listed = trail.startsWith(',') && parts[end + 1] === ' ' && (word(parts[end + 2] ?? '')?.core ?? '') in DIGITS
+      if (count >= (hash ? 1 : MIN_RUN_AFTER_ID) && !listed && !(next !== undefined && continuesNumber(next))) {
+        out.push(hash ? `#${digits}${trail}` : `${parts[i]} ${digits}${trail}`)
         i = end + 1
         continue
       }

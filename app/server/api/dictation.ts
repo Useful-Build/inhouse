@@ -10,6 +10,8 @@ import type { Handler } from '../routes.ts'
 
 /** What a rate-limited member is told to wait (the window is a minute; a slot frees sooner). */
 const RETRY_AFTER_SECONDS = '10'
+/** The model call gives up after this (or when the caller leaves): a 503, not a hung request. */
+const MODEL_TIMEOUT_MS = 30_000
 
 export const transcribeDictation: Handler = async c => {
   const at = writer(c)
@@ -20,17 +22,17 @@ export const transcribeDictation: Handler = async c => {
   const clip = readWav(bytes)
   if (!clip.ok) return apiError('invalid', { reason: clip.reason })
   const stores = storesOf(c)
-  const use = await stores.dictation.claim(at.actorId, at.nowMs)
-  if (use === null) return apiError('rate_limited', { headers: { 'Retry-After': RETRY_AFTER_SECONDS } })
+  const claim = await stores.dictation.claim(at.actorId, at.nowMs)
+  if ('refused' in claim) return apiError('rate_limited', claim.refused === 'daily' ? { reason: 'daily_limit' } : { headers: { 'Retry-After': RETRY_AFTER_SECONDS } })
   let done: { text: string; seconds: number | null }
   try {
     // Called without the AI Gateway, so no gateway log can hold the audio.
-    done = await transcribeClip(c.env.AI, bytes)
+    done = await transcribeClip(c.env.AI, bytes, { signal: AbortSignal.any([c.request.signal, AbortSignal.timeout(MODEL_TIMEOUT_MS)]) })
   } catch (err) {
     // The error's name only: its message can echo the request.
     console.error({ event: 'dictation_failed', requestId: c.requestId, error: err instanceof Error ? err.name : 'unknown' })
     return apiError('unavailable')
   }
-  await stores.dictation.settle(use, done.seconds ?? clip.seconds)
+  await stores.dictation.settle(claim.id, done.seconds ?? clip.seconds)
   return apiJson({ text: done.text })
 }

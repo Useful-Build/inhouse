@@ -4,9 +4,9 @@
 /** Lower case, with the punctuation a reader ignores gone, but `$`, `#`, `-`, `.` and `,` kept where they are part of a number, id or price. */
 export function words(text: string): string[] {
   return text.toLowerCase()
-    .replace(/[^a-z0-9$#.,\-\s]/g, ' ')
+    .replace(/[^a-z0-9$#.,\s-]/g, ' ')
     .split(/\s+/)
-    .map(w => w.replace(/^[.,\-]+|[.,\-]+$/g, ''))
+    .map(w => w.replace(/^[.,-]+|[.,-]+$/g, ''))
     .filter(w => w !== '')
 }
 

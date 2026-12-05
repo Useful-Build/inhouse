@@ -4,6 +4,14 @@ import { DICTATION_MAX_BYTES, DICTATION_MAX_SECONDS, DICTATION_SAMPLE_RATE, enco
 
 const secs = (s: number) => encodeWav(new Float32Array(Math.round(s * DICTATION_SAMPLE_RATE)))
 
+describe('encodeWav', () => {
+  it('clips to the 16-bit range', () => {
+    const wav = encodeWav(Float32Array.of(0, 1, -1, 2, -2))
+    const v = new DataView(wav.buffer)
+    expect([0, 1, 2, 3, 4].map(i => v.getInt16(44 + i * 2, true))).toEqual([0, 32767, -32768, 32767, -32768])
+  })
+})
+
 describe('readWav', () => {
   it('reads the length from the header', () => {
     const r = readWav(secs(2))

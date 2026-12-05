@@ -12,17 +12,29 @@ describe('examples', () => {
     ['Order four eight two one three.', 'Order 48213.'],
     ['hash four eight two', '#482'],
     ['Hash four', '#4'],
-    ['send order four eight to Sam', 'send order 48 to Sam'],
     ['SKU two two seven', 'SKU 227'],
-    ['call nine one one now', 'call 911 now'],
-    ['check ticket one two, please', 'check ticket 12, please'],
+    ['please refund order nine one one now', 'please refund order 911 now'],
+    ['check ticket one two three, please', 'check ticket 123, please'],
     ['a  b', 'a  b'],
   ])('%s -> %s', (from, to) => expect(cleanDictation(from)).toBe(to))
 
   it.each([
     'I need one box',
     'one two',
-    'one, two, three apples',
+    'one two three go',
+    'Three two one, go!',
+    'give me five six seven minutes',
+    'the orders one two and three',
+    'I gave ticket one two people',
+    'send order four eight to Sam',
+    'order four eight two)',
+    'order one two three twenty',
+    'order four eight two one hundred',
+    'order one two three oh four',
+    'order one two three double four',
+    'order one two three four-teen',
+    'order one two three, four',
+    'hash four twenty',
     'order one',
     'hash browns for two',
     'someone phoned at nine',
@@ -30,14 +42,20 @@ describe('examples', () => {
     'Order 48213 shipped',
     '',
   ])('leaves "%s" alone', text => expect(cleanDictation(text)).toBe(text))
+
+  it('converts a run followed by an ordinary word or by punctuation', () => {
+    expect(cleanDictation('order one two three go')).toBe('order 123 go')
+    expect(cleanDictation('order one two three, four')).toBe('order one two three, four')
+    expect(cleanDictation('order one two three? yes')).toBe('order 123? yes')
+  })
 })
 
 const DIGIT_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'] as const
 const PROSE = ['the', 'a', 'order', 'shipped', 'someone', 'phone', 'onerous', 'tone', 'hash', 'browns', 'to', 'Sam', 'refund', 'ten', 'twelve', 'dozen', 'ones', 'weight', 'nine-lives']
-const prose = fc.array(fc.constantFrom(...PROSE), { maxLength: 8 }).map(w => w.join(' '))
 
 describe('properties', () => {
-  test.prop([fc.array(fc.constantFrom(...PROSE.filter(w => w !== 'hash' && w !== 'order')), { maxLength: 12 })])('prose with no digit word comes back exactly', words => {
+  const FILLER = PROSE.filter(w => w !== 'hash' && w !== 'order')
+  test.prop([fc.array(fc.constantFrom(...FILLER), { maxLength: 12 })])('prose with no digit word comes back exactly', words => {
     const text = words.join(' ')
     expect(cleanDictation(text)).toBe(text)
   })
@@ -45,13 +63,23 @@ describe('properties', () => {
     const text = raw.replace(/\b(zero|one|two|three|four|five|six|seven|eight|nine)\b/gi, 'x')
     expect(cleanDictation(text)).toBe(text)
   })
-  test.prop([prose, fc.array(fc.integer({ min: 0, max: 9 }), { minLength: 3, maxLength: 10 })])('a run of three or more spoken digits becomes those digits, around it unchanged', (around, digits) => {
-    const run = digits.map(d => DIGIT_WORDS[d]).join(' ')
-    // A neutral word before and after, so the run is bounded by prose.
-    expect(cleanDictation(`go ${run} ${around}`.trimEnd())).toBe(`go ${digits.join('')} ${around}`.trimEnd())
+  test.prop([fc.array(fc.constantFrom(...FILLER), { maxLength: 5 }), fc.array(fc.integer({ min: 0, max: 9 }), { minLength: 1, maxLength: 10 }), fc.array(fc.constantFrom(...FILLER), { maxLength: 5 })])('a digit run that does not follow an id word comes back byte for byte', (before, digits, after) => {
+    const text = [...before, ...digits.map(d => DIGIT_WORDS[d]), ...after].join(' ')
+    expect(cleanDictation(text)).toBe(text)
+  })
+  test.prop([fc.constantFrom('order', 'Order', 'number', 'SKU', 'invoice', 'ticket', 'id'), fc.array(fc.integer({ min: 0, max: 9 }), { minLength: 3, maxLength: 10 })])('three or more spoken digits right after an id word become those digits', (id, digits) => {
+    expect(cleanDictation(`${id} ${digits.map(d => DIGIT_WORDS[d]).join(' ')} go`)).toBe(`${id} ${digits.join('')} go`)
+  })
+  test.prop([fc.constantFrom('order', 'ticket', 'SKU'), fc.array(fc.integer({ min: 0, max: 9 }), { minLength: 1, maxLength: 2 })])('one or two spoken digits after an id word stay words', (id, digits) => {
+    const text = `${id} ${digits.map(d => DIGIT_WORDS[d]).join(' ')} go`
+    expect(cleanDictation(text)).toBe(text)
   })
   test.prop([fc.array(fc.integer({ min: 0, max: 9 }), { minLength: 1, maxLength: 8 })])('"hash" before spoken digits becomes #digits', digits => {
     expect(cleanDictation(`hash ${digits.map(d => DIGIT_WORDS[d]).join(' ')}`)).toBe(`#${digits.join('')}`)
+  })
+  test.prop([fc.constantFrom('order', 'hash'), fc.array(fc.integer({ min: 0, max: 9 }), { minLength: 3, maxLength: 6 }), fc.constantFrom('twenty', 'hundred', 'oh', 'double', 'fourteen', 'sixty')])('a run another number word follows is left whole', (id, digits, more) => {
+    const text = `${id} ${digits.map(d => DIGIT_WORDS[d]).join(' ')} ${more}`
+    expect(cleanDictation(text)).toBe(text)
   })
   test.prop([fc.array(fc.oneof(fc.constantFrom(...PROSE), fc.constantFrom(...DIGIT_WORDS)), { maxLength: 14 }).map(w => w.join(' '))])('cleaning twice is cleaning once, and it never grows the text', text => {
     const once = cleanDictation(text)

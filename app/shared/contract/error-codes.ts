@@ -23,7 +23,7 @@ export const REASON = {
   // #312 review: routine_create past the cap; an empty Library upload (row 63).
   routineLimit: 'routine_limit', empty: 'empty',
   // Dictation (row 173): a clip past 60 seconds.
-  tooLong: 'too_long',
+  tooLong: 'too_long', dailyLimit: 'daily_limit',
   // P8a P-auth: an Inhouse team sign-in on the brand app.
   wrongKind: 'wrong_kind',
   // P5 (p5-w3): the Tools routes' refusals.

@@ -95,9 +95,9 @@ export const retentionRules: Readonly<Record<string, RetentionRule>> = {
   egress_taint: { kind: 'd1', ageColumn: 'seen_at_ms', idColumn: 'digest' },
   // Stage 2 S-18: a big file's filter rows, expired 7 days after the file was last read (every row of a file shares it).
   egress_taint_files: { kind: 'd1', ageColumn: 'seen_at_ms', idColumn: 'n' },
-  // Stage 1 M2-A: a grant's uses count only toward their own day; a year on they count toward nothing.
   // Dictation: a use counts only toward the minute's rate limit and the usage figure; a year on it counts toward nothing.
   dictation_uses: { kind: 'd1', ageColumn: 'at_ms', idColumn: 'id' },
+  // Stage 1 M2-A: a grant's uses count only toward their own day; a year on they count toward nothing.
   permission_uses: { kind: 'd1', ageColumn: 'at_ms', idColumn: 'id' },
   // Stage 1 M3-L: an item's release counts only toward its use's day, so it ages as the uses do.
   permission_item_releases: { kind: 'd1', ageColumn: 'at_ms', idColumn: 'id' },

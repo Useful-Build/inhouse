@@ -9,7 +9,7 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DICTATION_READ_CAP_BYTES, DICTATION_SAMPLE_RATE, encodeWav } from '../../shared/dictation/wav.ts'
-import { RATE_LIMIT, RATE_WINDOW_MS } from '../dictation/store.ts'
+import { DAILY_AUDIO_MS, DAY_MS, RATE_LIMIT, RATE_WINDOW_MS } from '../dictation/store.ts'
 import { openStores } from '../db/stores.ts'
 import { person, personPrincipal, reset } from '../db/test-support.ts'
 import type { HandlerContext } from '../routes.ts'
@@ -31,7 +31,7 @@ beforeEach(async () => {
 })
 
 const clip = (seconds: number) => encodeWav(new Float32Array(Math.round(seconds * DICTATION_SAMPLE_RATE)).fill(0.1))
-type Run = (model: string, input: Record<string, unknown>) => Promise<unknown>
+type Run = (model: string, input: Record<string, unknown>, options?: unknown) => Promise<unknown>
 
 function ctx(body: BodyInit | null, o: { type?: string; who?: string; nowMs?: number; run?: Run; seen?: unknown[]; headers?: Record<string, string> } = {}): HandlerContext {
   const run: Run = o.run ?? (async () => ({ text: 'order four eight two one three', transcription_info: { duration: 2 } }))
@@ -135,6 +135,38 @@ describe('the rate limit (failure 3)', () => {
   })
 })
 
+describe('the daily audio cap', () => {
+  const seed = async (n: number, audioMs: number | null, at: number) => {
+    for (let i = 0; i < n; i++) await db.prepare('INSERT INTO dictation_uses (member_id, at_ms, audio_ms) VALUES (?, ?, ?)').bind(me, at - i * 120_000, audioMs).run()
+  }
+  const hour = DAILY_AUDIO_MS / 60_000
+  it('refuses with its own reason once a day holds an hour of audio, and does not call the model', async () => {
+    await seed(hour, 60_000, NOW - 120_000)
+    const run = vi.fn<Run>()
+    const res = await transcribeDictation(ctx(clip(1), { run }))
+    expect(res.status).toBe(429)
+    expect(await errorOf(res)).toEqual({ code: 'rate_limited', reason: 'daily_limit' })
+    expect(run).not.toHaveBeenCalled()
+  })
+  it('lets in a member just under the hour, counts a pending use as a full minute, and ignores a day-old one', async () => {
+    // 58 minutes settled and one pending (counted as a minute) is 59: in. Another pending makes 60: out.
+    await seed(hour - 2, 60_000, NOW - 120_000)
+    await db.prepare('INSERT INTO dictation_uses (member_id, at_ms) VALUES (?, ?)').bind(me, NOW - 130_000).run()
+    expect((await transcribeDictation(ctx(clip(1), { run: async () => ({ text: 'x', transcription_info: { duration: 0.5 } }) }))).status).toBe(200)
+    // Two more pending uses take it past the hour.
+    await db.prepare('INSERT INTO dictation_uses (member_id, at_ms) VALUES (?, ?)').bind(me, NOW - 140_000).run()
+    await db.prepare('INSERT INTO dictation_uses (member_id, at_ms) VALUES (?, ?)').bind(me, NOW - 150_000).run()
+    expect((await transcribeDictation(ctx(clip(1), { nowMs: NOW + 1_000 }))).status).toBe(429)
+    await db.exec('DELETE FROM dictation_uses')
+    await seed(hour, 60_000, NOW - DAY_MS - 1_000)
+    expect((await transcribeDictation(ctx(clip(1)))).status).toBe(200)
+  })
+  it('is per member', async () => {
+    await seed(hour, 60_000, NOW - 120_000)
+    expect((await transcribeDictation(ctx(clip(1), { who: other }))).status).toBe(200)
+  })
+})
+
 describe('failures (failure 5)', () => {
   it('answers 503 when the model fails, with no words of the failure, and books no audio', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
@@ -143,6 +175,12 @@ describe('failures (failure 5)', () => {
     expect(res.status).toBe(503)
     expect(JSON.stringify(await res.json())).not.toContain('secret')
     expect((await rows())[0]!.audio_ms).toBeNull()
+  })
+  it('gives the model call a signal that ends it', async () => {
+    let signal: AbortSignal | undefined
+    await transcribeDictation(ctx(clip(1), { run: async (_m, _i, o?: unknown) => { signal = (o as { signal?: AbortSignal } | undefined)?.signal; return { text: 'x' } } }))
+    expect(signal).toBeInstanceOf(AbortSignal)
+    expect(signal!.aborted).toBe(false)
   })
   it('does the owner check before reading anything', async () => {
     const run = vi.fn<Run>()
