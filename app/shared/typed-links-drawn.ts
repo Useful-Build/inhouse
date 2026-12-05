@@ -55,7 +55,7 @@ import { containerDepth, TYPED_MAX_DEPTH } from './typed-links-text.ts'
 export const GROUPS_MAX = 6
 /** The most characters the other ways to draw a string's runs may take (`variants`): choices, and shown addresses. */
 const VARIANTS_MAX = 131_072
-/** Past this an event is undrawable: its row must stay well inside a Durable Object's 2 MB row limit. */
+/** Past this an event is undrawable: its row must stay well inside a Durable Object's 2 MB row limit. Shared by its strings. */
 export const DRAWN_MAX = 600_000
 /** What Markdown can start a construct with that changes the characters drawn; a string with none is never parsed. */
 const NEEDS_DRAWING = /[[<&\\`]/
@@ -271,8 +271,11 @@ function toDraw(text: string): string | null {
   return NEEDS_DRAWING.test(kept) || (ADDRESS.test(kept) && ENCODED.test(kept)) ? kept : null
 }
 
-/** A string's drawn text; `plain` when it needs no drawing (then `''`); null with `why` when it can't be drawn. */
-function draw(text: string, budget: ParseBudget): { drawn: string | null; plain?: true; why?: string } {
+/**
+ * A string's drawn text; `plain` when it needs no drawing (then `''`); null with `why` when it can't be drawn. `room`:
+ * the characters its other ways to draw (`variants`) may take, when the event has less left than a string's own share.
+ */
+function draw(text: string, budget: ParseBudget, room = VARIANTS_MAX): { drawn: string | null; plain?: true; why?: string } {
   const kept = toDraw(text)
   if (kept === null) return { drawn: '', plain: true }
   const cost = parseCost(kept)
@@ -281,7 +284,7 @@ function draw(text: string, budget: ParseBudget): { drawn: string | null; plain?
   budget.left -= cost
   try {
     const { pieces, addresses } = piecesOf(fromMarkdown(kept, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] }) as unknown as Node)
-    const lines = [pieces.filter(p => !p.shown).map(p => p.text).join(''), ...variants(pieces, VARIANTS_MAX), ...addresses]
+    const lines = [pieces.filter(p => !p.shown).map(p => p.text).join(''), ...variants(pieces, Math.min(VARIANTS_MAX, room)), ...addresses]
     return { drawn: lines.join('\n') }
   } catch (e) {
     // The parser out of stack on a shape the bounds missed, a run with too many choices, or (never seen) an error of
@@ -324,23 +327,38 @@ export type DrawnNow = DrawnEvent & { why?: string }
  * each string's `drawnText` (and that with its character references decoded, where it differs), and the key of every
  * address written out in full in either, in the string as written or without `MARKS` (as written, and without its
  * closing punctuation; `www.` read as https). Compared as `norm` writes it. Past `DRAWN_MAX` characters: undrawable.
- * One `budget` (a fresh `PARSE_BUDGET`) covers the event. Nothing is logged here: the caller logs `why`.
+ * One `budget` (a fresh `PARSE_BUDGET`) covers the event, and so does `DRAWN_MAX`: the strings share it, each is drawn
+ * into what the ones before it left, and drawing stops at the string that passes it (an event of a thousand short
+ * strings, each with many ways to draw it, would otherwise build hundreds of megabytes before the size is checked).
+ * Nothing is logged here: the caller logs `why`.
  */
 export function drawEvent(strings: readonly string[], budget: ParseBudget = parseBudget()): DrawnNow {
   const lines: string[] = []
   const keys = new Set<string>()
   const failed = new Set<string>()
+  const tooLong = (): DrawnNow => ({ drawn: '', undrawable: true, why: [...failed, 'size'].join(',') })
+  let size = 0
   for (const text of strings) {
     const views = [text]
-    const d = draw(text, budget)
-    if (d.drawn === null) { failed.add(d.why ?? ''); continue }
+    const room = DRAWN_MAX - size
+    const d = draw(text, budget, room)
+    if (d.drawn === null) {
+      // Out of the event's room, not the string's own: the event is too long, and nothing more is drawn.
+      if (d.why === 'variants' && room < VARIANTS_MAX) return tooLong()
+      failed.add(d.why ?? '')
+      continue
+    }
     if (d.plain) {
       if (unmarked(text) !== text) views.push(unmarked(text))
     } else {
       views.push(d.drawn)
       // References the renderer left as written (inside a literal link, or code).
       if (d.drawn.includes('&') && dereferenced(d.drawn) !== d.drawn) views.push(dereferenced(d.drawn))
-      lines.push(...views.slice(1))
+      for (const view of views.slice(1)) {
+        size += view.length + 1
+        lines.push(view)
+      }
+      if (size > DRAWN_MAX) return tooLong()
     }
     for (const view of views) {
       for (const m of view.matchAll(WRITTEN)) {
@@ -353,7 +371,7 @@ export function drawEvent(strings: readonly string[], budget: ParseBudget = pars
     }
   }
   const drawn = norm([...lines, ...keys].join('\n'))
-  if (drawn.length > DRAWN_MAX) return { drawn: '', undrawable: true, why: [...failed, 'size'].join(',') }
+  if (drawn.length > DRAWN_MAX) return tooLong()
   return failed.size === 0 ? { drawn, undrawable: false } : { drawn, undrawable: true, why: [...failed].join(',') }
 }
 

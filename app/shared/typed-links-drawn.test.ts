@@ -250,6 +250,28 @@ describe('#934 round 4: drawn once, robust by construction', () => {
     expect(drawEvent([cited(2000)], { left: Infinity }).why).toBe('variants')
   })
 
+  // Review of round 5 (Opus): each string had its own room for its other ways to draw, and the event's size was checked
+  // only once all were drawn. 1,082 of these strings (363 KB of JSON, the left-out names of a files-restored event) built
+  // 421 MB. The strings share the event's room now, and drawing stops at the one that passes it.
+  it('the strings of one event share its room: a thousand short strings with many ways to draw stop after a handful', () => {
+    const s36 = `${Array.from({ length: 6 }, (_, i) => `![a](https://h${i}.example/i)`).join('')}${'[b]x'.repeat(36)}\n\n[b]: http://x.y/`
+    const one = drawEvent([s36])
+    expect(one.undrawable).toBe(false)
+    expect(one.drawn.length).toBeGreaterThan(100_000)
+    // Counted in parser work, not time: each string costs the same, so what is left says how many were drawn.
+    const each = { left: PARSE_BUDGET }
+    drawEvent([s36], each)
+    const cost = PARSE_BUDGET - each.left
+    const budget = { left: PARSE_BUDGET }
+    expect(drawEvent(Array.from({ length: 1100 }, () => s36), budget)).toEqual({ drawn: '', undrawable: true, why: 'size' })
+    const drawn = Math.round((PARSE_BUDGET - budget.left) / cost)
+    expect(drawn).toBeLessThanOrEqual(Math.ceil(DRAWN_MAX / one.drawn.length) + 1)
+    expect(budget.left).toBeGreaterThan(PARSE_BUDGET * 0.9)
+    // What fits is still drawn whole, and a reason found before the room ran out is kept.
+    expect(drawEvent([s36, s36, s36]).undrawable).toBe(false)
+    expect(drawEvent([`${'- '.repeat(150)}x [a](y)`, ...Array.from({ length: 20 }, () => s36)]).why).toBe('depth,size')
+  })
+
   // Review of round 4: an event's JSON and its drawn text share one row of the store, which has a size limit.
   it('a drawn text that would take its row past the limit is not kept, counted in UTF-8 bytes', () => {
     const d = { drawn: 'x'.repeat(1000), undrawable: false }

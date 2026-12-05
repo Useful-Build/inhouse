@@ -9,7 +9,7 @@
 //    (once per source): it qualifies once, by the message;
 //  - the start doesn't carry the links (the runner would refuse the read) or doesn't parse as the protocol's.
 import { fc, it as prop } from '@fast-check/vitest'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { RunStart } from '../../../shared/protocol/index.ts'
 import type { RunStart as Start } from '../../../shared/protocol/index.ts'
 import { PARSE_BUDGET, parseCost } from '../../../shared/answer-links.ts'
@@ -315,6 +315,43 @@ describe('#934 round 4: an agent\'s links are drawn once, when the event is stor
     expect(row).toEqual({ drawn: '', undrawable: 1 })
     const second = turnId(await send(h, 'k2', `Here: ${B} and ${A}`))
     expect(JSON.parse(h.turn(second).web_fetch_typed_json!)).toEqual([A])
+  }))
+
+  // Review of round 5 (Opus): texts drawn on a send are held until its cursor is done, so they share one allowance.
+  it('a send holds a bounded amount of late-drawn text: the rest waits for the next send, and one undrawable for good is logged once', () => inAgent(async h => {
+    const first = turnId(await send(h, 'k1', 'Hello'))
+    await settle()
+    await h.push(first, ...fullAnswer('Done.', 1))
+    await settle()
+    const { run_id: run, last_seq: last } = h.sql.exec<{ run_id: string; last_seq: number }>('SELECT run_id, last_seq FROM runs').one()
+    // An event of 4 short names draws to about 490,000 characters: 18 of them pass what one send holds (8,000,000).
+    const s36 = `${Array.from({ length: 6 }, (_, i) => `![a](https://h${i}.example/i)`).join('')}${'[b]x'.repeat(36)}\n\n[b]: http://x.y/`
+    const names = (n: number) => Array.from({ length: n }, () => s36)
+    const part = (i: number, leftOut: string[]) => JSON.stringify({ type: 'files.restored', turnId: first, restored: i, leftOut })
+    expect(drawEvent(names(4))).toMatchObject({ undrawable: false })
+    for (let i = 1; i <= 18; i++) h.sql.exec('INSERT INTO events (run_id, seq, turn_id, at_ms, json, drawn, undrawable) VALUES (?, ?, ?, 0, ?, NULL, 0)', run, last + i, first, part(i, names(4)))
+    h.sql.exec('UPDATE runs SET last_seq = ? WHERE run_id = ?', last + 18, run)
+    const undrawn = () => h.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM events WHERE drawn IS NULL').one().n
+    const second = turnId(await send(h, 'k2', `Read ${A}`))
+    expect(h.turn(second).web_fetch_typed_json).toBeNull()
+    expect(undrawn()).toBeGreaterThan(0)
+    expect(undrawn()).toBeLessThan(5)
+    const third = turnId(await send(h, 'k3', `Read ${B}`))
+    expect(JSON.parse(h.turn(third).web_fetch_typed_json!)).toEqual([B])
+    expect(undrawn()).toBe(0)
+    expect(h.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM events WHERE undrawable = 1').one().n).toBe(0)
+
+    // One that can't be drawn at all (its drawn text is past an event's room): kept as undrawable, and said once.
+    h.sql.exec('INSERT INTO events (run_id, seq, turn_id, at_ms, json, drawn, undrawable) VALUES (?, ?, ?, 0, ?, NULL, 0)', run, last + 19, first, part(19, names(8)))
+    h.sql.exec('UPDATE runs SET last_seq = ? WHERE run_id = ?', last + 19, run)
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined)
+    try {
+      for (const k of ['k4', 'k5']) expect(h.turn(turnId(await send(h, k, `Read https://notes.example.net/${k}`))).web_fetch_typed_json).toBeNull()
+      const said = log.mock.calls.map(c => c[0] as { event?: string }).filter(c => c.event === 'typed_links_undrawable')
+      expect(said).toEqual([{ event: 'typed_links_undrawable', runId: run, seq: last + 19, why: 'size', late: true }])
+    } finally {
+      log.mockRestore()
+    }
   }))
 
   it('a 200-row linked table costs no later typed link (round 3: it took every one)', () => inAgent(async h => {

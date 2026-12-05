@@ -1740,6 +1740,13 @@ export class AgentCore {
   }
 
   /**
+   * The most characters of drawn text one send holds for events it draws late (`typedToGrant`), each at most
+   * `DRAWN_MAX`: they are written back only once the cursor over the events is done. Past it the rest wait for the next
+   * send, as they do past the send's parse budget.
+   */
+  private static readonly LATE_DRAWN_MAX = 8_000_000
+
+  /**
    * The links a person's send may read once (S-29): those they typed in it (`typedLinksOf`), less (#919 round 1)
    * - every link an agent wrote in this chat before any person typed it (`linksWrittenIn`: as written and as the chat
    *   draws it), in the order the chat's events were stored: in its answers and every other event the chat shows
@@ -1778,9 +1785,11 @@ export class AgentCore {
       if (stored.undrawable) undrawable++
       if (strings.length > 0) first(byAgent, linksWrittenIn(typed, strings.join('\n'), stored), n)
     }
+    // Texts drawn on this send are held until the cursor is done, so they share one allowance too (`LATE_DRAWN_MAX`).
     const drawnLate: { n: number; stored: DrawnEvent }[] = []
-    const events = this.sql.exec<{ n: number; turn_id: string | null; json: string; source: string | null; drawn: string | null; undrawable: number }>(
-      `SELECT e.rowid AS n, e.turn_id, e.json, t.source, e.drawn, e.undrawable FROM events e JOIN runs r ON r.run_id = e.run_id LEFT JOIN turns t ON t.turn_id = e.turn_id
+    let heldLate = 0
+    const events = this.sql.exec<{ n: number; run_id: string; seq: number; turn_id: string | null; json: string; source: string | null; drawn: string | null; undrawable: number }>(
+      `SELECT e.rowid AS n, e.run_id, e.seq, e.turn_id, e.json, t.source, e.drawn, e.undrawable FROM events e JOIN runs r ON r.run_id = e.run_id LEFT JOIN turns t ON t.turn_id = e.turn_id
         WHERE r.chat_id = ? ORDER BY e.rowid`, t.chatId)
     for (const e of events) {
       // Once an agent event holds every typed link, no later event changes who wrote one first.
@@ -1791,12 +1800,19 @@ export class AgentCore {
       const strings = agentStrings(ev, own)
       let stored: DrawnEvent
       if (e.drawn !== null) stored = { drawn: e.drawn, undrawable: e.undrawable === 1 }
+      else if (heldLate > AgentCore.LATE_DRAWN_MAX) stored = { drawn: '', undrawable: true }
       else {
         // Stored before the column, or in a step whose budget had no room left for it: drawn now and kept. One this
-        // send's budget had no room left for is tried again on the next send (it counts as undrawable on this one).
+        // send's budget or its allowance of held text had no room left for is tried again on the next send (it counts
+        // as undrawable on this one).
         const fresh = late.left === PARSE_BUDGET
         const now = fitRow(e.json, drawEvent(strings, late))
-        if (!now.undrawable || fresh || now.why !== 'budget') drawnLate.push({ n: e.n, stored: now })
+        if (!now.undrawable || fresh || now.why !== 'budget') {
+          drawnLate.push({ n: e.n, stored: now })
+          heldLate += now.drawn.length
+          // Undrawable for good, found only now: said once, as `emit` says it for an event it stores (no text of it).
+          if (now.undrawable) console.log({ event: 'typed_links_undrawable', runId: e.run_id, seq: e.seq, why: now.why, late: true })
+        }
         stored = now
       }
       written(strings, stored, e.n)
