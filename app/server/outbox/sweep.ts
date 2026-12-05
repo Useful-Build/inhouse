@@ -13,11 +13,11 @@ import { all, runBatch, stmt } from '../db/sql.ts'
 import type { DueTask, Scheduler, TaskContext, TaskHandler, TaskResult } from '../do/brand-agent/scheduler.ts'
 import { withSeed } from '../do/brand-agent/scheduler.ts'
 import { SEND_KIND, sendTaskId } from './send-task.ts'
-import { approversOf, clearLag, noteLag, outOfStep, readGate, syncGate } from './gate.ts'
+import { approverBefore, approversOf, clearLag, noteLag, outOfStep, readGate, resultOf, syncGate } from './gate.ts'
 import type { PauseState } from './gate.ts'
 import { notifyAll, outboxNotifier } from './notify.ts'
 import type { OutboxNotifier } from './notify.ts'
-import { REROUTE_TO_ADMINS_SET } from '../permissions/members-approve.ts'
+import { handedOverLines, REROUTE_TO_ADMINS_SET } from '../permissions/members-approve.ts'
 import { linesForStamped, UNRELEASED_USE } from './sql.ts'
 import { timing } from './timing.ts'
 import { LAPSE_TEXT, NEEDS_CHECK_TEXT } from './words.ts'
@@ -53,9 +53,10 @@ export async function sweepOutbox(d: SweepDeps): Promise<SweepResult> {
 
   // The approval age cap: an approval not claimed within `approvalMaxAgeMs` lapses back to waiting, its use released.
   const oldStamp = writeStamp(d.requestId)
-  const aged = await runBatch(d.db, [
-    // Each row's approver before any hand-over below: the lapse notice still goes to the person who approved it.
-    stmt("UPDATE outbox_actions SET stamp = ? WHERE state = 'approved' AND approved_at_ms <= ? RETURNING id, approver", oldStamp, d.nowMs - t.approvalMaxAgeMs),
+  // Each row's approver before any hand-over below: the lapse notice still goes to the person who approved it.
+  const returning = stmt("UPDATE outbox_actions SET stamp = ? WHERE state = 'approved' AND approved_at_ms <= ? RETURNING id, approver", oldStamp, d.nowMs - t.approvalMaxAgeMs)
+  const agedStmts = [
+    returning,
     linesForStamped(
       'action.lapsed',
       `json_object('actionId', a.id, 'reason', 'stale_approval', 'released', json(CASE WHEN ${UNRELEASED_USE} THEN 'true' ELSE 'false' END))`,
@@ -66,17 +67,19 @@ export async function sweepOutbox(d: SweepDeps): Promise<SweepResult> {
        WHERE released_at_ms IS NULL AND id IN (SELECT id || '#' || rev FROM outbox_actions WHERE state = 'approved' AND stamp = ?)`,
       d.nowMs, oldStamp,
     ),
-    // Stage 2 S-40 (PR #915 round 2): a member's card the mark no longer covers goes back to waiting as the admins'.
+    // Stage 2 S-40 (PR #915 round 2): a member's card the mark no longer covers goes back to waiting as the admins', each
+    // with its `action.handed_over` line.
+    handedOverLines("state = 'approved' AND stamp = ?", [oldStamp], who),
     stmt(
       `UPDATE outbox_actions SET ${REROUTE_TO_ADMINS_SET}state = 'waiting', rev = rev + 1, approved_by = NULL, approved_rev = NULL, approved_at_ms = NULL,
          approved_epoch = NULL, send_at_ms = NULL, grant_id = NULL, lapsed_reason = 'stale_approval', updated_at_ms = ?
        WHERE state = 'approved' AND stamp = ?`,
       d.nowMs, oldStamp,
     ),
-  ])
-  const agedApprover = approversOf(aged[0])
-  const tooOld = (await all<{ id: string; rev: number; approver: string }>(d.db, stmt("SELECT id, rev, approver FROM outbox_actions WHERE stamp = ? AND state = 'waiting'", oldStamp)))
-    .map(r => ({ ...r, approver: agedApprover.get(r.id) ?? r.approver }))
+  ]
+  const agedApprover = approversOf(resultOf(agedStmts, await runBatch(d.db, agedStmts), returning))
+  const tooOld = (await all<{ id: string; rev: number }>(d.db, stmt("SELECT id, rev FROM outbox_actions WHERE stamp = ? AND state = 'waiting'", oldStamp)))
+    .map(r => ({ ...r, approver: approverBefore(agedApprover, r.id) }))
 
   const staleStamp = writeStamp(d.requestId)
   await runBatch(d.db, [

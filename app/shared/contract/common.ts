@@ -53,7 +53,8 @@ export const ErrorReasonSchema = z.enum([
   'team_skill_limit', 'private_skill_limit', 'skills_run_limit', 'skills_too_large',
   // Stage 1 M3 (N26, N23, N22): a ceiling change while editing is off in a deployable build (403); an answer past the
   // largest call the Inhouse team allows now (a ceiling lowered since the card was made); a batch answer whose totals
-  // aren't those of its items 1 to `upTo` (409, with the card as `current`).
+  // aren't those of its items 1 to `upTo` (409, with the card as `current`). Stage 2 A6 (PR #901 review): `writes_off` is
+  // also an Approve of a connected tool's write while the Inhouse team has those writes switched off (409, route 122).
   'writes_off', 'over_limit', 'totals_changed',
   // Stage 1 M4 (N51, section 1): connecting a tool by address is off in this build (route 161, 403); a route M4 landed
   // before the package that fills it (503).

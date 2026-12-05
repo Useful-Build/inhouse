@@ -13,7 +13,7 @@ import { all, first, stmt } from '../db/sql.ts'
 import type { SqlValue, Stmt } from '../db/sql.ts'
 import { claimGuardSql } from '../permissions/claim-guard.ts'
 import { mcpWritesOn } from '../permissions/mcp-writes.ts'
-import { membersApproveTool, membersMayApprove, REROUTE_TO_ADMINS_SET } from '../permissions/members-approve.ts'
+import { handedOverLines, markCovers, membersApproveMark, REROUTE_TO_ADMINS_SET } from '../permissions/members-approve.ts'
 import { POLICY_REV } from '../permissions/policy.ts'
 import { operationEntry } from './operations/index.ts'
 import { actionLine, both, butNot, releaseUseWhere, stamped, unreleasedUse } from './sql.ts'
@@ -84,8 +84,10 @@ export async function whyRefused(db: D1Database, row: OutboxActionRow, nowMs: nu
   const people = await all<{ id: string; role: string; kind: string; status: string }>(db, stmt(
     'SELECT id, role, kind, status FROM members WHERE id IN (?, ?)', row.asked_by, row.approved_by ?? row.asked_by,
   ))
-  // Stage 2 S-40: for a connected tool's write, a member may also while the mark names its tool (claim-guard.ts reads it too).
-  const marked = mcp && membersMayApprove(await membersApproveTool(db), row.account_id, row.operation)
+  // Stage 2 S-40: for a connected tool's write, a member may also while the mark covers the row: it names the row's tool
+  // at the revision the row was made under (claim-guard.ts reads it too). A mark removed at the claim and put back before
+  // this read is a new revision, so it still names `approver_not_allowed` below (PR #915 round 2).
+  const marked = mcp && markCovers(await membersApproveMark(db), row)
   const may = (id: string | null) => {
     const m = people.find(p => p.id === id)
     return m !== undefined && m.kind === 'person' && m.status === 'active' && (m.role === 'admin' || entry.memberMay || marked)
@@ -128,8 +130,9 @@ export async function whyRefused(db: D1Database, row: OutboxActionRow, nowMs: nu
  * An approval that lapsed: the row from `fromState` at `rev` back to `waiting` (or `withdrawn`), the approval and the
  * grant cleared, this revision's use released, and its `action.lapsed` line. Stage 2 S-40 (PR #915 review rounds 1 and
  * 2): any lapse back to waiting of a member's card the mark no longer covers goes to the admins (`REROUTE_TO_ADMINS_SQL`,
- * read on the row before this update), so it isn't left with an Approve nobody may give. `useRev` is the revision its use was
- * reserved at (the approved one). Every statement acts only under this change's stamp.
+ * read on the row before this update, with its `action.handed_over` line), so it isn't left with an Approve nobody may
+ * give. `useRev` is the revision its use was reserved at (the approved one). Every statement after the update acts only
+ * under this change's stamp; the line before it takes the update's own conditions.
  */
 export function lapseStmts(p: {
   row: Pick<OutboxActionRow, 'id' | 'rev' | 'approved_rev' | 'asked_by'>; fromState: 'approved' | 'sending'; attempt?: number
@@ -142,16 +145,19 @@ export function lapseStmts(p: {
     atMs: p.nowMs, actorId: p.actorId, requestId: p.requestId,
     args: { action: 'action.lapsed' as const, actionId: row.id, reason: p.reason, released },
   })
-  // PR #915 round 2: on every lapse back to waiting (a pause, a stale approval, a restore hold, a lowered limit or ceiling,
-  // the permit's `late`), not only `approver_not_allowed`: the condition itself matches only a card nobody could answer.
+  // PR #915 round 2: on every lapse back to waiting (a pause, a stale approval, a lowered limit or ceiling, the permit's
+  // `late`), not only `approver_not_allowed`: the condition itself matches only a card nobody could answer. Each card
+  // handed over gets its `action.handed_over` line, written before the update with the update's own conditions.
   const reroute = p.to === 'waiting' ? REROUTE_TO_ADMINS_SET : ''
+  const which = `id = ? AND state = ? AND rev = ?${p.fromState === 'sending' ? ' AND attempt = ?' : ''}`
+  const whichParams = [row.id, p.fromState, row.rev, ...(p.fromState === 'sending' ? [p.attempt ?? -1] : [])]
   return [
+    ...(p.to === 'waiting' ? [handedOverLines(which, whichParams, { atMs: p.nowMs, actorId: p.actorId, requestId: p.requestId })] : []),
     stmt(
       `UPDATE outbox_actions SET ${reroute}state = ?, rev = rev + 1, approved_by = NULL, approved_rev = NULL, approved_at_ms = NULL,
          approved_epoch = NULL, send_at_ms = NULL, grant_id = NULL, lapsed_reason = ?, final_at_ms = ?, updated_at_ms = ?, stamp = ?
-       WHERE id = ? AND state = ? AND rev = ?${p.fromState === 'sending' ? ' AND attempt = ?' : ''}`,
-      p.to, p.reason, p.to === 'withdrawn' ? p.nowMs : null, p.nowMs, p.stamp, row.id, p.fromState, row.rev,
-      ...(p.fromState === 'sending' ? [p.attempt ?? -1] : []),
+       WHERE ${which}`,
+      p.to, p.reason, p.to === 'withdrawn' ? p.nowMs : null, p.nowMs, p.stamp, ...whichParams,
     ),
     actionLine(line(true), both(mine, unreleasedUse(row.id, useRev))),
     actionLine(line(false), butNot(mine, unreleasedUse(row.id, useRev))),

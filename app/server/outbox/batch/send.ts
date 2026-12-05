@@ -59,7 +59,7 @@ const itemOf = (db: D1Database, itemId: string) => first<OutboxItemRow>(db, stmt
 /** The guard's columns over a batch row, with `units` and `records` given by `counts` (SQL over `b`). */
 const guardFrom = (counts: string, where: string) =>
   `SELECT b.id, b.approved_rev AS rev, b.operation, b.policy_rev, b.account_id, b.account_gen, b.asked_by, b.scope_json, b.grant_id,
-     b.origin, b.scope_key, b.approved_by, b.approver_kind, b.routine_id, b.instruction_sha, ${counts} FROM outbox_actions b ${where}`
+     b.origin, b.scope_key, b.approved_by, b.approver_kind, b.routine_id, b.instruction_sha, b.mark_rev, ${counts} FROM outbox_actions b ${where}`
 
 /** The gate open at the approval's epoch and the dispatcher's own pause generation (one `?`), SQL on `outbox_actions`. */
 const GATE_AT_EPOCH = `EXISTS (SELECT 1 FROM outbox_gate gt WHERE gt.id = 1 AND gt.paused = 0 AND gt.restore_hold = 0
@@ -239,6 +239,9 @@ export async function stopBatch(d: Pick<DispatchDeps, 'db' | 'requestId' | 'noti
   ]
   if (how === 'lapse') {
     stmts.push(
+      // The remainder names no `mark_rev`, so 0898's trigger pins it to the mark now. A batch for a connected tool's write
+      // (`mcp.tool.call`) must copy the parent's `mark_rev` instead, or the remainder could be covered by a
+      // mark written after its parent was made; the trigger keeps a value the insert gives.
       stmt(
         `INSERT INTO outbox_actions (id, rev, state, verdict, guardrail, origin, via, asked_by, approver, chat_id, run_id, turn_id, tool_use_id, job_id,
            account_id, account_gen, operation, policy_rev, scope_json, scope_key, args_json, payload_hash, records, units, card_json, lapsed_reason,

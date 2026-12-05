@@ -9,7 +9,7 @@ import { all, first, runBatch, stmt } from '../db/sql.ts'
 import type { SqlValue, Stmt } from '../db/sql.ts'
 import { decideCore, memberHolder } from '../permissions/decide.ts'
 import { alwaysAllowStmts, instructionShaOf } from '../permissions/grants.ts'
-import { mcpWritesOn } from '../permissions/mcp-writes.ts'
+import { MCP_WRITES_ON_SQL, mcpWritesOn } from '../permissions/mcp-writes.ts'
 import { membersApproveSql, REROUTE_TO_ADMINS_SQL } from '../permissions/members-approve.ts'
 import { NUDGE_AFTER } from '../permissions/policy.ts'
 import { resolve } from '../permissions/resolve.ts'
@@ -261,6 +261,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       return refusal('conflict', 'totals_changed')
     }
     if (input.choice === 'approve' && !(await gateOpen())) return refusal('conflict', 'paused')
+    if (input.choice === 'approve' && entry.connector === 'mcp' && !(await mcpWritesOn(db))) return refusal('conflict', 'writes_off')
     if (input.choice === 'approve' && (await first<{ one: number }>(db, stmt(`SELECT 1 AS one FROM outbox_actions WHERE id = ? AND NOT ${ITEMS_WITHIN_UNITS_MAX}`, after.id, input.upTo))) !== null) {
       return refusal('conflict', 'over_limit')
     }
@@ -516,9 +517,13 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       const stamp = writeStamp(d.requestId)
       const mine = stamped(actionId, stamp)
       const approving = input.choice !== 'deny'
+      const mcp = entry.connector === 'mcp'
       const sendAt = nowMs + timing().holdMs
-      // Stage 2 S-40: a member's Approve on a connected tool's write passes only while that tool is still the one marked
-      // "members can approve" (members-approve.ts), read in the update itself: a mark removed while the card waited stops it.
+      // Stage 2 S-40: a member's Approve on a connected tool's write passes only while the mark "members can approve" still
+      // covers the card (members-approve.ts: its tool, at the revision the card was made under), read in the update itself:
+      // a mark changed while the card waited stops it. Stage 2 A6 (PR #901 review): anyone's Approve of a connected tool's
+      // write passes only while `t:mcp_writes` is on, read in the update too, so an approval is never given that the claim
+      // could only withdraw.
       // The card's kind, in SQL: an `ask` card takes Allow once and Always allow, an exact one Approve (card.ts `kindOf`;
       // Stage 2 S-41: a routine's card is an ask card only when it carries its routine).
       // Only a single action is answered here (a batch's answer is `answerBatch`'s).
@@ -530,7 +535,8 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
              approved_epoch = (SELECT epoch FROM outbox_gate WHERE id = 1), send_at_ms = ?, grant_id = NULL, lapsed_reason = NULL,
              updated_at_ms = ?, stamp = ?
            WHERE id = ? AND rev = ? AND state = 'waiting' AND ${ANSWERER} AND expires_at_ms > ? AND ${kindSql}
-             AND ${mayDo('?', entry.memberMay, entry.connector === 'mcp' ? membersApproveSql('outbox_actions') : undefined)} AND EXISTS (${GATE_OPEN}) AND ${CHAT_NOT_DELETED} AND ${WITHIN_UNITS_MAX}`,
+             AND ${mayDo('?', entry.memberMay, mcp ? membersApproveSql('outbox_actions') : undefined)}${mcp ? ` AND ${MCP_WRITES_ON_SQL}` : ''}
+             AND EXISTS (${GATE_OPEN}) AND ${CHAT_NOT_DELETED} AND ${WITHIN_UNITS_MAX}`,
           actor.memberId, nowMs, sendAt, nowMs, stamp, actionId, input.ifRev, actor.memberId, actor.memberId, nowMs, actor.memberId,
         )
         : stmt(
@@ -606,6 +612,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       if (after.expires_at_ms <= nowMs) return refusal('conflict')
       if (await chatDeleted(after.chat_id)) return refusal('conflict')
       if (approving && !(await gateOpen())) return refusal('conflict', 'paused')
+      if (approving && mcp && !(await mcpWritesOn(db))) return refusal('conflict', 'writes_off')
       if (approving && (await first<{ one: number }>(db, stmt(`SELECT 1 AS one FROM outbox_actions WHERE id = ? AND NOT ${WITHIN_UNITS_MAX}`, actionId))) !== null) {
         return refusal('conflict', 'over_limit')
       }
