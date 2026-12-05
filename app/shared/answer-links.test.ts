@@ -733,6 +733,12 @@ describe('a Mermaid diagram is read as Mermaid draws its labels', () => {
     expect(mayHoldAddress(`See <!-- note\n\n\`\`\`mermaid\nflowchart LR\n  A["htt<a>ps://${OUT_HOST}/?d=${NUMBER}"]\n\`\`\``)).toBe(true)
     expect(mayHoldAddress('```mer&#109;aid\nA\n```')).toBe(true)
   })
+  it('rows of blanks in a diagram are read once (the comment-line pattern doesn\'t read on from every row)', () => {
+    const rows = (row: string) => `\`\`\`mermaid\n${row.repeat(20_000)}x\n\`\`\``
+    const took = fastestOf3(() => scanAddresses(rows(`${' '.repeat(9)}\n`)), () => scanAddresses(rows(`${'a'.repeat(9)}\n`)), 4)
+    expect(took.guarded / took.calibration).toBeLessThan(4)
+  })
+
   it('the reading of a diagram is linear: 400,000 characters of any mark take about twice the time of 200,000', () => {
     // One `h` before a long run of marks too: a pattern that could read a run in more than one way backtracks there.
     const fills = [['', '#'], ['', '&'], ['', '`'], ['', '%_'], ['', 'h`'], ['', 'h%_'], ['', '%%{a '], ['', '<!--'], ['', '\\'], ['', '\uFB02\u00B0'], ['h', '%_'], ['h', '`'], ['h', ' `'], ['w', '%0'],

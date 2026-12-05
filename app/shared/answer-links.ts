@@ -311,8 +311,13 @@ const NO_HOST = new Set([...'<>|^[]'])
  * spaces beside a break go with it, and it draws a label's rows as one text.
  */
 const throughBreaks = (view: string) => view.replace(LABEL_BREAK, '\n').split(/\r\n?|\n/).map(row => row.trim()).join('')
-/** A comment line, which Mermaid takes out of the source before it reads anything in it (its own `cleanupComments`, mermaid 12.3.0). */
-const DIAGRAM_COMMENT = /^\s*%%(?!\{)[^\n]+\n?/gm
+/**
+ * A line's leading blanks, then a comment line if one starts there: Mermaid takes comment lines out of the source before
+ * it reads anything in it (its own `cleanupComments`, mermaid 12.3.0: `/^\s*%%(?!\{)[^\n]+\n?/gm`). Its `\s*` crosses
+ * lines, so on rows of blanks that pattern reads the rest of them from every row (quadratic); this one takes the blanks
+ * whether a comment follows or not, so each is read once, and matches a comment where Mermaid's does.
+ */
+const DIAGRAM_COMMENT = /^\s*(%%(?!\{)[^\n]+\n?)?/gm
 /** The most places a run is read to where its label can end (`labelEnds`); a run with more can't be read. */
 const LABEL_ENDS_MAX = 8
 /**
@@ -371,7 +376,7 @@ function diagramViews(text: string): { plain: string[]; views: string[]; broken:
   // A comment line between a label's rows is gone before Mermaid reads the label: the rows around it are read as one too.
   // It is a comment in the source as written only (`#37;#37;` spells none), so it is taken out before anything is decoded.
   const lines = text.replace(/\r\n?/g, '\n')
-  const bare = lines.replace(DIAGRAM_COMMENT, '')
+  const bare = lines.replace(DIAGRAM_COMMENT, (blanks: string, comment?: string) => (comment === undefined ? blanks : ''))
   const commented = bare !== lines
   if (commented) {
     const without = readings(bare)
@@ -908,7 +913,8 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
               charge(piece.length)
               const { ends, over } = labelEnds(piece)
               const parsed: AddressForm[] = []
-              for (const end of ends) {
+              // A run over the cap fails closed whatever its reads say, so they are skipped (no scan budget spent on them).
+              for (const end of over ? [] : ends) {
                 const toEnd = formsFor(piece.slice(0, end))
                 if (toEnd.every(f => f.url !== null)) parsed.push(...toEnd)
               }
