@@ -194,6 +194,9 @@ describe("day one's checklist", () => {
     expect(setupSteps(firstDay(), opts({ requested: true }))[0]!.state).toBe('requested')
     const connecting = setupSteps(firstDay({ tools: { ...EMPTY.tools, connected: [], beingConnected: ['shopify'], details: { shopify: tool('Shopify') } } }), opts())
     expect([connecting[0]!.state, connecting[0]!.note]).toEqual(['connecting', 'Being connected'])
+    // With a setup date, the same words as its row on Tools.
+    const dated = setupSteps(firstDay({ tools: { ...EMPTY.tools, connected: [], beingConnected: ['shopify'], setup: { shopify: { due: 'today' } }, details: { shopify: tool('Shopify') } } }), opts())
+    expect(dated[0]!.note).toBe('Connecting today')
     const due = setupSteps(ctxOf({ routines: [morning()] }), opts())
     expect(due.map(s => [s.state, s.note])).toEqual([['done', null], ['waiting', t('Due at 6:00~AM')]])
     expect(setupOpen(due)).toBe(true)

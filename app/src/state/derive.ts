@@ -203,6 +203,8 @@ export const teamRequestLine = (q: Omit<TeamRequest, 'icon'>, now: number, sentH
 }
 /** When a tool being set up should connect, as Today's setup list and its row on Tools say it. */
 const SETUP_DUE: Record<ToolSetup['due'], string> = { today: 'Connecting today', tomorrow: 'Tomorrow', 'this-week': 'This week' }
+/** When a tool being set up should connect ("Connecting today"), or null when it has no setup entry. */
+export const setupDue = (data: AgentData, key: string): string | null => Object.hasOwn(data.tools.setup, key) ? SETUP_DUE[data.tools.setup[key].due] : null
 export interface SetupRow { key: string; name: string; when: string }
 /** Day one's setup list: the tools being connected that have a setup entry, in that order, each with when it should connect. */
 export const setupRows = (data: AgentData): SetupRow[] =>

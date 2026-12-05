@@ -7,7 +7,7 @@ import type { Instant, Problem, RoutineDef } from '../agent/types'
 import { calendarOf, daysBefore, fmtNearDay, fmtTime, type Display } from '../lib/format'
 import { isUrgent } from '../ui/severity'
 import type { Ctx } from './derive'
-import { firstName, hasDraft, listState, readingTools, userName, visibleProblems } from './derive'
+import { firstName, hasDraft, listState, readingTools, setupDue, userName, visibleProblems } from './derive'
 import { dayIndexOf, sampleQuestions, type FindingArea, type SampleSet } from './sample-questions'
 
 /** The morning check's id, in the demo and the product (server/routines: the system routine). */
@@ -143,7 +143,8 @@ export function setupSteps(ctx: Ctx, opts: { now: number; d: Display; admin: boo
     {
       key: 'store', title: 'Connect your store', text: `Your Inhouse team connects ${storeName} with you. There is nothing to install.`,
       state: connected ? 'done' : connecting ? 'connecting' : opts.requested ? 'requested' : 'todo',
-      note: connecting ? 'Being connected' : null, optional: false,
+      // When it connects, as its row on Tools says ("Connecting today"); without a date, that it's under way.
+      note: connecting ? setupDue(ctx.data, STORE) ?? 'Being connected' : null, optional: false,
     },
     {
       key: 'check', title: 'First check of your store', text: 'Your agent reads orders, stock and refunds, then lists what needs you.',
