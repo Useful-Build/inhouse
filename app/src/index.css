@@ -543,6 +543,11 @@
  * which also clips their paint to the row. Ours hang hover fills, focus outlines and the steps line a few px past the row's
  * edge, so they paint in full. */
 [data-slot='message-scroller-item'][data-thread-row] { content-visibility: visible; contain-intrinsic-size: none; }
+/* The chat's scroll box is moved by Message Scroller alone (it pins a question, keeps place for earlier messages and holds
+ * the view while an answer is live), never by the browser's scroll anchoring: with the view at the end, the anchoring kept
+ * the live row's status line in place as its notes and table rendered above it, which scrolled the view down with the
+ * answer (a Retry from the bottom: +95 then +105 px, no script writing the position). */
+[data-slot='message-scroller-viewport'] { overflow-anchor: none; }
 /* Geist Mono draws `-->`, `=>` and `!=` as ligature glyphs: code and other monospaced text show the characters as typed.
  * SVG text too: Mermaid measures some labels (a sequence diagram's) in its own throwaway <svg> on <body>, outside the
  * figure's own style (MERMAID_CONFIG.themeCSS in screens/chat/markdown/diagram-theme.ts), so both must agree. */

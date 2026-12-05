@@ -6,7 +6,8 @@
 //  - Jump to latest, tapped while the answer is still live, didn't reach the end, or the answer's growth after it moved the
 //    view (it goes to the end once and doesn't follow);
 //  - a Retry from the bottom of the chat, after a stopped partial answer (it adds no new question to pin), followed the new
-//    answer or snapped to the end when it ended (following left on from before the turn): a known bug, marked below;
+//    answer (the browser's own scroll anchoring did, keeping the live row's status line in place while its notes and table
+//    rendered above it) or snapped to the end when it ended (following left on from before the turn);
 //  - the first message of a new chat (its scroll frame mounts with the answer live) moved the view after its turn ended.
 import { expect, fxFor, test } from './support/fx.js'
 import type { Page } from '@playwright/test'
@@ -95,9 +96,12 @@ const state = (page: Page) => page.evaluate(() => {
     stop: !!document.querySelector('[data-composer] [data-composer-send][aria-label="Stop"]'),
     busy: logEl.getAttribute('aria-busy') === 'true',
     jump: !!document.querySelector('button[aria-label="Jump to latest"]'),
+    spacer: (document.querySelector('[data-message-scroller-spacer]') as HTMLElement | null)?.offsetHeight ?? 0,
   }
 })
 type State = Awaited<ReturnType<typeof state>>
+/** Samples where the view went down from the sample before (a move up, as the fold's, is not following). */
+const wentDown = (seen: State[]) => seen.filter((s, i) => i > 0 && s.scroll > seen[i - 1].scroll + 0.5)
 /** App time in steps of 50 ms (the demo's notes, steps and words all run on it), until `done` or `max` steps. */
 async function stepUntil(page: Page, done: (s: State) => boolean, max = 400): Promise<State[]> {
   const seen: State[] = []
@@ -149,19 +153,17 @@ test('Jump to latest while the answer is live goes to the end once; the answer t
   expect(landed.stop, 'still live when tapped').toBe(true)
   expect(landed.below).toBeLessThanOrEqual(1)
   // The rest of the turn: the answer runs on below, and the view never goes down after it.
+  // Each sample against the one before: a drop at the fold and then a snap back to where it was is still a move down.
   const after = await toRest(page)
-  const down = after.filter(s => s.scroll > landed.scroll + 0.5)
-  expect(down.slice(0, 3), `the view followed from scrollTop ${landed.scroll}`).toEqual([])
+  expect(wentDown([landed, ...after]).slice(0, 3), `the view went down after landing at scrollTop ${landed.scroll}`).toEqual([])
   expect(after.some(s => s.stop && s.below > 1), 'the answer grew on below the view while live').toBe(true)
 })
 
 test('Retry from the bottom after a stopped answer: the new answer is not followed, and its end does not snap the view', async ({ page }) => {
-  // Known bug, an expected failure until it's fixed (phase 9): the checks are unchanged, and this goes red the day it
-  // passes. After the Retry the view sits at the end (1191, the stopped rows gone), then moves down with the retried
-  // answer, to 1286 at its first note and to 1391, where it was before the Retry, when its table arrives; from there the
-  // answer grows below it. Nothing is pinned (Message Scroller's spacer stays 0) and no app code scrolls; the cause,
-  // Message Scroller or the browser, isn't confirmed.
-  test.fail()
+  // After the Retry the view sits at the end (the stopped rows gone). It used to move down with the retried answer (+95 at
+  // its first note, +105 when its table arrived) with no script writing the scroll position: the browser's scroll
+  // anchoring, keeping the live row's status line where it was while the notes and table rendered above it. The thread's
+  // viewport now turns it off (`overflow-anchor: none`, index.css), as Message Scroller owns every scroll.
   await openShort(page)
   await send(page, PO_Q)
   // Stopped after its first note: a partial answer and the stopped note with Retry.
@@ -173,6 +175,8 @@ test('Retry from the bottom after a stopped answer: the new answer is not follow
   // To the bottom of the chat.
   await log(page).evaluate(el => { const v = el.closest('[data-slot=message-scroller-viewport]')!; v.scrollTop = v.scrollHeight })
   await expect.poll(async () => (await state(page)).below).toBeLessThanOrEqual(1)
+  // The real end: no room held under a pinned question (it would count as the bottom, and a view in it isn't at the end).
+  expect((await state(page)).spacer, 'no room is held under a question').toBe(0)
   await retry.click()
   // Its rows settle (the stopped rows go, the new question and answer come), then the view must hold to the end.
   const start = await stepUntil(page, s => s.stop)
@@ -180,8 +184,8 @@ test('Retry from the bottom after a stopped answer: the new answer is not follow
   const settled = await state(page)
   expect(settled.stop, 'the retried answer is live').toBe(true)
   const after = await toRest(page)
-  const down = after.filter(s => s.scroll > settled.scroll + 0.5)
-  expect(down.slice(0, 3), `the view followed from scrollTop ${settled.scroll} (${start.length} steps to Stop)`).toEqual([])
+  expect(wentDown([settled, ...after]).slice(0, 3), `the view went down from scrollTop ${settled.scroll} (${start.length} steps to Stop)`).toEqual([])
+  expect(after.every(s => s.scroll <= settled.scroll + 0.5), `the view stayed at or above scrollTop ${settled.scroll}`).toBe(true)
   expect(after.some(s => s.below > 1 && s.jump), 'the answer ran on below the view, with Jump to latest').toBe(true)
 })
 
