@@ -12,15 +12,23 @@ test('Phone smoke: opens on Today with no sideways scroll, the drawer opens and 
     { message: 'horizontal overflow in px (page or main)' }).toBeLessThanOrEqual(1)
 
   const menu = page.getByRole('button', { name: 'Menu' })
+  const drawer = page.getByRole('complementary', { name: 'Sidebar' })
   const nav = page.getByRole('navigation', { name: 'Main' })
-  await expect(nav).toHaveCount(0)
+  await expect(drawer).toHaveCount(0)
+
+  // Open, on screen, then close by tapping the backdrop on the strip the drawer doesn't cover (not Escape).
   await menu.click()
+  await expect(drawer).toBeInViewport()
   await expect(nav).toBeVisible()
-  await page.keyboard.press('Escape')
+  await page.locator('[data-slot="sheet-overlay"]').click({ position: { x: 380, y: 400 } })
+  await expect(drawer).toHaveCount(0)
   await expect(nav).toHaveCount(0)
 
+  // Reopen, tap New chat: the drawer closes and the new chat's composer shows.
   await menu.click()
-  await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: 'New chat' }).click()
+  await drawer.getByRole('button', { name: 'New chat' }).click()
   await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/chats/new')
-  await expect(page.getByRole('textbox', { name: /^(Ask|Message) Inhouse$/ })).toBeVisible()
+  await expect(drawer).toHaveCount(0)
+  await expect(nav).toHaveCount(0)
+  await expect(page.getByRole('textbox', { name: 'Message Inhouse', exact: true })).toBeVisible()
 })

@@ -17,28 +17,33 @@ No customer has asked for a phone.
    1024px must not clip.
 2. **The phone layout stays, untouched.** No `phone` branch is removed or refactored. It is kept working only to the
    level of one smoke spec, `e2e/phone-smoke.spec.ts` (the `phone-smoke` project, 390x844, no screenshots, runs in
-   every `ci` run): the app opens on Today with no sideways scroll, the sidebar drawer opens and closes, and New chat
+   every full browser CI run, the `e2e` jobs): the app opens on Today with no sideways scroll, the sidebar drawer opens and closes, and New chat
    opens.
 3. **No new phone work.** No new phone screens, mockups, tests, baselines or reviews. A change that touches shared
    code keeps the phone branches compiling and the smoke green, and nothing more.
 4. **Why the layout isn't removed.** `phone` is set by `(max-width: 760px)`, so a narrow desktop window gets the
    phone layout. Removing it would break those windows.
-5. **What stops running by default.** The `phone`, `visual-phone`, `real-phone` and `ship-phone` projects and the
-   motion check's phone loop exist only when `PHONE=1` (`app/playwright.config.ts`). The specs and the 124 phone
-   baselines stay in the repo, so the freeze is cheap to undo. `targeted.yml` sets `PHONE=1`, so any phone project
-   can be run on demand, and `baselines.yml` regenerates both desktop and phone baselines.
+5. **What stops running by default.** The `phone`, `visual-phone`, `real-phone` and `ship-phone` projects stay
+   registered, so a command that names one still works, but unless `PHONE=1` they match no test
+   (`app/playwright.config.ts`); the motion check's phone loop is the same. The specs and the phone baselines stay in
+   the repo, so the freeze is cheap to undo. On demand: `targeted.yml` sets `PHONE=1` (choose `phone`, `visual-phone`
+   or `real-phone`); `baselines.yml`, `motion.yml` and `ship.yml` each take a default-off `phone` input
+   (`-f phone=true`). By default `baselines.yml` uploads only desktop PNGs.
 6. **Desktop specs that also check 390 are left alone** (about 20: menus, no-persona, library-polish,
    conversation-polish, photo, toasts and others). They run in the `desktop` project and are stripped of their 390px
    checks as they are next touched.
 
 ## How to unfreeze
 
-1. Set `PHONE: "1"` in the `e2e` job's Playwright step and in the `test-build` job of `ci.yml`, and in
-   `sandbox-test-deploy.yml`'s Playwright step; add `--project=phone --project=visual-phone` (and `real-phone`,
-   `ship-phone`) back to the commands that name projects (`ci.yml`, `ship.yml`, `package.json`'s `test:visual*`).
-2. Run the `baselines` workflow and review the phone PNGs: they have drifted while frozen.
-3. Restore the 390px rules in `DESIGN.md` §1 and `VERIFY.md`, and drop the "Frozen" lines from 0003, 0004 and 0016.
-4. Fix what the frozen months broke, starting with the failures the phone projects report.
+1. `ci.yml`: set `PHONE: "1"` on the `e2e` jobs' Playwright step and on the `test-build` job's Playwright step, and add
+   `--project=real-phone` back to the test-build command. Do the same `--project=real-phone` in
+   `sandbox-test-deploy.yml`, with `PHONE: "1"` in its env.
+2. `ship.yml`: pass `--project=ship-phone` again and set `PHONE: "1"` in the record steps (or dispatch with
+   `-f phone=true`).
+3. `package.json`: put `--project=visual-phone` back in the `test:visual*` scripts, and set `PHONE=1` for them.
+4. Run `baselines` with `-f phone=true` and review the phone PNGs: they have drifted while frozen.
+5. Restore the 390px rules in `DESIGN.md` §1 and `VERIFY.md`, and drop the "Frozen" lines from 0003, 0004 and 0016.
+6. Fix what the frozen months broke, starting with the failures the phone projects report.
 
 ## Consequences
 

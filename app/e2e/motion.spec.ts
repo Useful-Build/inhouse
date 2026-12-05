@@ -79,7 +79,7 @@ function problemsIn(frames: Frame[]): string[] {
 }
 
 // The phone loop runs only with PHONE=1: phone support is frozen (docs/decisions/0031-desktop-first-phone-frozen.md).
-const viewports = [['desktop', { width: 1440, height: 900 }], ...(process.env.PHONE ? [['phone', { width: 390, height: 844 }] as const] : [])] as const
+const viewports = [['desktop', { width: 1440, height: 900 }], ...(process.env.PHONE === '1' ? [['phone', { width: 390, height: 844 }] as const] : [])] as const
 for (const [name, viewport] of viewports) {
   test.describe(name, () => {
     // Video is on for the whole motion project (playwright.config.ts); a describe can only change the viewport.

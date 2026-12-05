@@ -75,7 +75,7 @@ Two rulesets, kept as JSON in `.github/rulesets/`, guard `main` and `fleet/**`
 - **`gate`** (`.github/workflows/gate.yml`, run from `main`'s code): reports the PR's merge lane, fails a Lane 4
   item until Wasim's yes is recorded, and fails ledger items until both reviewers confirm them (`REVIEW.md`).
 
-The visual suite compares 124 desktop Linux baselines in light and dark (another 124 phone baselines are kept but frozen, decision 0031). A change meant to
+The visual suite compares Linux baselines in light and dark: about half desktop, half phone, and the phone half is frozen (decision 0031). A change meant to
 show commits new baselines, so the image diff is part of the PR.
 
 ## Previews

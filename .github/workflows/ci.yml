@@ -111,9 +111,10 @@ jobs:
     # each job runs one quarter, one test at a time. Phone is frozen (docs/decisions/0031-desktop-first-phone-frozen.md):
     # the phone, visual-phone and real-phone projects don't run (PHONE=1 brings them back); the phone-smoke project does.
     # Quarter times on 2026-11-27 (#451's run), BEFORE the freeze: 1/4 8.6 min, 2/4 10.0, 3/4 8.6, 4/4 3.2. After it they
-    # are estimates pending the next run (about 40 percent fewer tests, so roughly 5 to 6 min for the test part of 1 to 3). The other work goes where it keeps the longest job shortest: the unit suite (6 to 8 min) on the
-    # fast quarter 4, the product builds and project on 3, type check, lint, the bundle check and the preview build on 1,
-    # and 2 runs its quarter alone. Each job builds the demo once and its quarter serves that build.
+    # are estimates pending the next run (about 40 percent fewer tests, so roughly 5 to 6 min for the test part of 1 to 3).
+    # The other work goes where it keeps the longest job shortest: the unit suite (6 to 8 min) on the fast quarter 4, the
+    # product builds and project on 3, type check, lint, the bundle check and the preview build on 1, and 2 runs its
+    # quarter alone. Each job builds the demo once and its quarter serves that build.
     strategy:
       fail-fast: false
       matrix:
