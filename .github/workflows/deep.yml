@@ -1,20 +1,25 @@
-# The deep property tier (codebase health round, CH-28; plan §2.6, audit F-S12): every property at 1,000 draws or more,
-# every night on main, split by seed so no job needs a raised timeout. No secret, no environment: it checks out the
-# code, installs it and runs the unit tests. github.token opens or updates the one issue and reads this workflow's
-# last green run; nothing else.
+# The deep property tier (codebase health round, CH-28; plan §2.6, audit F-S12): the property tests at 10 times their
+# usual draws or more, every night on main, split by seed. No secret, no environment: it checks out the code, installs it and runs the unit
+# tests. github.token opens or updates the one issue and reads this workflow's last green run; nothing else.
 #   shares: the whole unit suite, 10 times, each a share of the deep tier (PROP_TIER=deep, PROP_SHARE=k/10) on its own
 #     seed. shared/testing/prop-budget.ts gives each named tier max(its PR count, 1,000 / 10) per share and
 #     build-support/prop-seed.ts gives a property with no count of its own 100 per share, so 10 shares draw 1,000 or
-#     more of each (a property with a fixed count of its own under 100 draws 10 times it: CH-27's PR names them).
+#     more of each of those. Not every property: one with a fixed count of its own keeps it per share, so one under 100
+#     draws 10 times it, under 1,000 (scripts/prop-fixed-runs.test.mjs pins those sites; moving them to a tier is
+#     CH-31's). Each share fails unless its log shows it ran as that share of the deep tier. Share 1 also runs the
+#     deep-only tests whose draws are the same in every share (DEEP_SHARE_ONE: CH-32's seed -203137931 rerun) and fails
+#     unless each ran and passed (scripts/deep-checks.mjs).
 #   timed: the deep-only timed checks (`it.runIf(DEEP)` in the link files, shared/testing/wall-clock.ts's DEEP, on
 #     when VITE_PROP_RUNS >= 1000, PR-2 #957). scripts/deep-checks.mjs reads them from the source, lists each with its
 #     status, and fails the run when any was skipped, missing or failed.
-#   planted-faults: the planted-fault check (CH-30, scripts/planted-faults.mjs): its faults split over 3 jobs, 2 seeds each.
+#   planted-faults: the planted-fault check (CH-30, scripts/planted-faults.mjs) on its 2 fixed seeds, each shown to
+#     catch every fault: its faults split over 3 jobs, each seed's baseline (no fault) first.
 #   report: when deep.yml last passed on main, in every run's summary. notify: one issue on a failure on main.
 # Every job prints its seeds (replay a failure with its PROP_SEED and PROP_SHARE, or PLANTED_FAULT, from the summary)
 # and keeps its log, inventory and seeds as an artifact. A share or the timed job that ran nothing fails.
-# Its own test timeout: 90 s, against the 25 s of a PR run (vitest.config.ts). The deep-only diagram test took 14.8 s on
-# a laptop; a slower runner must not turn that red, and a hang still fails at 90 s. A test with its own timeout keeps it.
+# The deep jobs' own test timeout: 90 s, against the 25 s of a PR run (vitest.config.ts). The deep-only diagram test took
+# 14.8 s on a laptop; a slower runner must not turn that red, and a hang still fails at 90 s. A test with its own timeout
+# keeps it. The heavy tiers keep their PR count per share, so their own timeouts stay as they are.
 # The merge queue's seed pin (ci.yml QUEUE_PROP_SEED, decision D4) is switched on after this is green 3 nights running:
 # a green share's seed is a candidate.
 # Run by hand: gh workflow run deep.yml (any branch; only main's runs open an issue). GitHub runs a dispatch only once
@@ -81,9 +86,20 @@ jobs:
         run: |
           grep -E -A1 'Property failed after [0-9]+ tests' deep.log > deep-failures.txt || echo 'No property failure in the log (a fixed test or the run itself failed).' > deep-failures.txt
           { echo '```'; head -n 40 deep-failures.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      # The budget line vitest.config.ts prints first: a share that didn't run as the deep tier proves nothing.
+      - name: The share ran as its share of the deep tier
+        if: ${{ !cancelled() }}
+        env:
+          SHARE: ${{ matrix.share }}
+        run: |
+          grep -F "Property budget: deep tier, share $SHARE of 10." deep.log || {
+            echo "::error title=Not the deep tier::deep.log has no 'Property budget: deep tier, share $SHARE of 10.' line"; exit 1; }
       - name: The share ran tests in both projects
         if: ${{ !cancelled() }}
         run: node scripts/test-inventory.mjs check deep-inventory.json --require node --require server
+      - name: Share 1's deep-only tests ran and passed
+        if: ${{ !cancelled() && matrix.share == 1 }}
+        run: node scripts/deep-checks.mjs check deep-inventory.json DEEP_SHARE_ONE
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -170,10 +186,12 @@ jobs:
         with:
           persist-credentials: false
       - run: npm ci
-      - name: Every fault in this group caught, on 2 seeds
+      # 2 fixed seeds, each shown to catch all 11 faults (#968's body has each seed's runs to catch): a nightly gate on
+      # new random seeds could go red on a seed that's merely slow to catch, and say nothing about the code.
+      - name: Every fault in this group caught, on the 2 fixed seeds
         env:
           FAULT_GROUP: ${{ matrix.group }}/3
-          SEEDS: "2"
+          SEED_LIST: "1 2"
           OUT_DIR: planted-faults
         run: node scripts/planted-faults.mjs
       - if: ${{ !cancelled() }}

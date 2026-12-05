@@ -1,13 +1,22 @@
-// deep.yml's check on the deep-only timed tests (CH-28): it reads them from the source, lists each with its status and
-// fails a deep run in which any was skipped, missing or failed.
+// deep.yml's check on the deep-only tests (CH-28, #968's review): it reads them from every test file's source, refuses
+// any other use of a gate, pins each gate's count, lists each test with its status and fails a deep run in which any
+// was skipped, missing or failed.
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { checkLines, LINK_FILES, scan, scanSource, statuses } from './deep-checks.mjs'
+import { checkLines, EXPECTED, LINK_FILES, ROOTS, scan, scanSource, statuses } from './deep-checks.mjs'
+
+const APP = fileURLToPath(new URL('..', import.meta.url))
 
 const SOURCE = `
 import { DEEP } from './testing/wall-clock.ts'
+import {
+  DEEP_SHARE_ONE,
+  runs,
+} from './testing/prop-runs.ts'
+// a comment naming DEEP is not a use, nor /* DEEP_TIER */ this
 describe('the parser', () => {
   it('a PR test', () => {})
   it.runIf(DEEP)('refusing text past the parse budget takes time linear in its length', () => {})
@@ -16,13 +25,15 @@ describe('the parser', () => {
     'the reading of a diagram is linear: 400,000 characters of any mark take about twice the time of 200,000',
     () => {},
   )
-  it.runIf(DEEP)('it\\'s escaped', () => {})
+  it.runIf(DEEP)('it\\'s escaped, see https://example.com/a', () => {})
 })
+describe.runIf(DEEP_SHARE_ONE)('round 4 at one seed', () => {})
 `
 
-/** A folder holding the link files, each with the given source. */
+/** A folder holding test files, each with the given source. */
 function tree(sources) {
   const root = mkdtempSync(path.join(tmpdir(), 'deep-checks-'))
+  for (const top of ROOTS) mkdirSync(path.join(root, top), { recursive: true })
   for (const [file, text] of Object.entries(sources)) {
     mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
     writeFileSync(path.join(root, file), text)
@@ -30,39 +41,66 @@ function tree(sources) {
   return root
 }
 const one = title => `it.runIf(DEEP)('${title}', () => {})\n`
+const linkSources = Object.fromEntries(LINK_FILES.map(f => [f, one(`${f} deep`)]))
+const pin = n => ({ ...EXPECTED, DEEP: n })
 
-describe('the deep-only timed tests check (CH-28)', () => {
-  it('reads every runIf(DEEP) title, on one line or the next, either quote, escapes undone', () => {
+describe('the deep-only tests check (CH-28)', () => {
+  it('reads every gate\'s tests: on one line or the next, either quote, escapes undone; imports and comments aren\'t uses', () => {
     expect(scanSource(SOURCE, 'f')).toEqual([
-      'refusing text past the parse budget takes time linear in its length',
-      'a send in a chat of 2,000 events, on a fresh object and again',
-      'the reading of a diagram is linear: 400,000 characters of any mark take about twice the time of 200,000',
-      'it\'s escaped',
+      { gate: 'DEEP', kind: 'it', title: 'refusing text past the parse budget takes time linear in its length' },
+      { gate: 'DEEP', kind: 'test', title: 'a send in a chat of 2,000 events, on a fresh object and again' },
+      { gate: 'DEEP', kind: 'it', title: 'the reading of a diagram is linear: 400,000 characters of any mark take about twice the time of 200,000' },
+      { gate: 'DEEP', kind: 'it', title: 'it\'s escaped, see https://example.com/a' },
+      { gate: 'DEEP_SHARE_ONE', kind: 'describe', title: 'round 4 at one seed' },
     ])
   })
 
-  it('refuses a runIf(DEEP) whose title it can\'t read, so none goes unchecked', () => {
-    expect(() => scanSource('const t = "x"\nit.runIf(DEEP)(t, () => {})', 'f')).toThrow(/1 runIf\(DEEP\) calls, 0/)
-    expect(() => scanSource('it.runIf(DEEP)(`at ${n}`, () => {})', 'f')).toThrow(/built at run time/)
+  it.each([
+    ['a title on a variable', 'const t = "x"\nit.runIf(DEEP)(t, () => {})', /1 uses .* 0 of them/],
+    ['a title built at run time', 'it.runIf(DEEP)(`at ${n}`, () => {})', /built at run time/],
+    ['a gate in an if', 'if (DEEP) { it("x", () => {}) }', /lines 1\)/],
+    ['skipIf', 'it.skipIf(!DEEP)("x", () => {})', /1 uses/],
+    ['the old name', 'if (DEEP_TIER) test("x", () => {})', /1 uses/],
+    ['a gate on a constant', 'const long = DEEP_SHARE_ONE ? 3000 : 3', /1 uses/],
+  ])('refuses any other use of a gate (%s), so no deep-only test hides from the list', (_what, text, message) => {
+    expect(() => scanSource(text, 'f')).toThrow(message)
   })
 
-  it('scans the link files\' families and fails when a link file holds none', () => {
-    const sources = Object.fromEntries(LINK_FILES.map(f => [f, one(`${f} deep`)]))
-    const root = tree({ ...sources, 'shared/answer-links-extra.test.ts': one('extra deep'), 'shared/other.test.ts': one('not scanned') })
-    const tests = scan(root)
-    expect(tests).toHaveLength(LINK_FILES.length + 1)
-    expect(tests).toContainEqual({ file: 'shared/answer-links-extra.test.ts', title: 'extra deep' })
-    expect(tests.some(t => t.file === 'shared/other.test.ts')).toBe(false)
-    const without = tree({ ...sources, [LINK_FILES[3]]: 'it("a PR test", () => {})\n' })
-    expect(() => scan(without)).toThrow(new RegExp(`no runIf\\(DEEP\\) test in ${LINK_FILES[3]}`))
+  it('allows the named helper its uses of DEEP, by count, and no more', () => {
+    const helper = "it.runIf(DEEP)('timed', () => {})\nif (DEEP) half = 1\nreturn DEEP ? 2 : 0\n"
+    expect(scanSource(helper, 'server/do/brand-agent/typed-links.test.ts')).toHaveLength(1)
+    expect(() => scanSource(helper + 'if (DEEP) x()\n', 'server/do/brand-agent/typed-links.test.ts')).toThrow(/4 uses/)
+    expect(() => scanSource(helper, 'shared/answer-links.test.ts')).toThrow(/3 uses/)
   })
 
-  it('lists each test as passed, failed, skipped or missing, and only an all-passed run is ok', () => {
+  it('scans every test file under shared/, server/, src/ and build-support/, and fails on a stray use anywhere there', () => {
+    const root = tree({ ...linkSources, 'shared/answer-links-extra.test.ts': one('extra deep'), 'server/x/y.test.ts': one('server deep'), 'scripts/z.test.mjs': one('not scanned') })
+    const tests = scan(root, 'DEEP', pin(LINK_FILES.length + 2))
+    expect(tests).toContainEqual({ gate: 'DEEP', kind: 'it', file: 'server/x/y.test.ts', title: 'server deep' })
+    expect(tests.some(t => t.file.startsWith('scripts/'))).toBe(false)
+    const stray = tree({ ...linkSources, 'build-support/b.test.ts': 'if (DEEP) {}\n' })
+    expect(() => scan(stray, 'DEEP', pin(LINK_FILES.length))).toThrow(/build-support\/b\.test\.ts: 1 uses/)
+  })
+
+  it('fails when a gate\'s count isn\'t the pinned one, a link file holds none, or one file has a title twice', () => {
+    const root = tree(linkSources)
+    expect(scan(root, 'DEEP', pin(LINK_FILES.length))).toHaveLength(LINK_FILES.length)
+    expect(() => scan(root, 'DEEP', pin(LINK_FILES.length + 1))).toThrow(/5 DEEP tests, 6 expected/)
+    const without = tree({ ...linkSources, [LINK_FILES[3]]: 'it("a PR test", () => {})\n', 'shared/other.test.ts': one('moved') })
+    expect(() => scan(without, 'DEEP', pin(LINK_FILES.length))).toThrow(new RegExp(`no runIf\\(DEEP\\) test in ${LINK_FILES[3]}`))
+    const twice = tree({ ...linkSources, [LINK_FILES[0]]: one('same') + one('same') })
+    expect(() => scan(twice, 'DEEP', pin(LINK_FILES.length + 1))).toThrow(/two DEEP tests with one title/)
+    expect(() => scan(root, 'NIGHTLY')).toThrow(/no gate/)
+  })
+
+  it('lists each test as passed, failed, skipped or missing (a describe by the tests under it); only all passed is ok', () => {
     const tests = [
-      { file: 'a.test.ts', title: 'ran' },
-      { file: 'a.test.ts', title: 'broke' },
-      { file: 'b.test.ts', title: 'skipped' },
-      { file: 'b.test.ts', title: 'gone' },
+      { kind: 'it', file: 'a.test.ts', title: 'ran' },
+      { kind: 'it', file: 'a.test.ts', title: 'broke' },
+      { kind: 'it', file: 'b.test.ts', title: 'skipped' },
+      { kind: 'it', file: 'b.test.ts', title: 'gone' },
+      { kind: 'describe', file: 'c.test.ts', title: 'round 4' },
+      { kind: 'describe', file: 'c.test.ts', title: 'empty' },
     ]
     const inventory = {
       tests: [
@@ -70,16 +108,23 @@ describe('the deep-only timed tests check (CH-28)', () => {
         { project: 'node', file: 'a.test.ts', title: 'broke', status: 'failed' },
         { project: 'node', file: 'b.test.ts', title: 'outer > skipped', status: 'skipped' },
         { project: 'node', file: 'b.test.ts', title: 'outer > gone too', status: 'passed' },
+        { project: 'node', file: 'c.test.ts', title: 'round 4 > no fragment leaves an address', status: 'passed' },
       ],
     }
     const rows = statuses(tests, inventory)
-    expect(rows.map(r => r.status)).toEqual(['passed', 'failed', 'skipped', 'missing'])
+    expect(rows.map(r => r.status)).toEqual(['passed', 'failed', 'skipped', 'missing', 'passed', 'missing'])
     const { ok, lines } = checkLines(rows)
     expect(ok).toBe(false)
-    expect(lines[0]).toBe('### Deep-only timed tests: 3 of 4 not passed')
+    expect(lines[0]).toBe('### Deep-only tests (DEEP): 4 of 6 not passed')
     expect(lines).toContain('| `b.test.ts` | skipped | **skipped** |')
     expect(lines).toContain('| `a.test.ts` | ran | executed, passed |')
-    expect(checkLines(statuses([tests[0]], inventory)).ok).toBe(true)
+    expect(checkLines(statuses([tests[0], tests[4]], inventory)).ok).toBe(true)
     expect(checkLines([]).ok).toBe(false)
+  })
+
+  it('the real tree: no stray gate in any test file, and share 1\'s deep-only test is the CH-32 rerun', () => {
+    expect(scan(APP, 'DEEP_SHARE_ONE')).toEqual([
+      { gate: 'DEEP_SHARE_ONE', kind: 'describe', file: 'src/screens/chat/answer-links.render.test.ts', title: 'round 4 at the seed that failed on main, -203137931' },
+    ])
   })
 })
