@@ -1,7 +1,7 @@
 // The Shopify connector's GraphQL documents and their nested limits (P4 W1). The tools, the recorded upstream
 // (app/test/upstreams/shopify/) and the recorder read these same constants, so this file imports nothing at runtime:
 // the recorded upstream is bundled into the hub's test build and may not pull in an npm package.
-// Docs read 2026-11-20 (Admin GraphQL 2026-10): queries orders, products, productVariants, currentAppInstallation;
+// Docs read 2026-11-20 and, for the figure reads, 2026-12-05 (Admin GraphQL 2026-10): queries orders, products, productVariants, currentAppInstallation;
 // objects Order, LineItem, Refund, RefundLineItem, Return, ReturnLineItem, ReturnReasonDefinition, FulfillmentLineItem,
 // Product, ProductVariant, InventoryItem, InventoryLevel; enums OrderSortKeys, ProductSortKeys.
 
@@ -24,6 +24,10 @@ export const LIMITS = {
   returnsSearch: { maxFirst: 5, defaultFirst: 5, returns: 3, returnLines: 5, maxItems: 15 },
   productsSearch: { maxFirst: 20, defaultFirst: 10, variants: 3 },
   inventoryLevelsGet: { first: 3, levels: 10 },
+  // The server-only figure reads (Today build 2): sums only, so no string and no nested list reaches a result. `first`
+  // is the page size; refunds is the most refunds read per order (one more is asked for, to tell "more" from "exactly
+  // full"). Each page's calculated cost stays under Shopify's single-query limit of 1,000 (figures.test.ts).
+  figures: { salesFirst: 250, refundsFirst: 25, waitingFirst: 250, refunds: 10 },
 } as const
 
 /** String caps, in bytes of the string's JSON encoding (escapes and multibyte characters counted), cut at a code point. */
@@ -127,6 +131,34 @@ export const RETURNS_SEARCH = `query ReturnsSearch($first: Int!, $after: String,
         pageInfo { hasNextPage }
       }
     }
+    pageInfo { hasNextPage endCursor }
+  }
+}`
+
+// Server-only figure reads (Today build 2, PR 2). Sums only, so no id, name, sku or note is selected: a day's total needs
+// each order's instants and money, never which order it was. totalPriceSet (not currentTotalPriceSet) is the order's
+// price before returns, so a later refund doesn't move the day it was sold on. Oldest first, so a page's cursor stays
+// valid while new orders arrive.
+export const FIGURES_SALES_PAGE = `query FiguresSalesPage($first: Int!, $after: String, $query: String) {
+  orders(first: $first, after: $after, query: $query, sortKey: PROCESSED_AT) {
+    nodes { processedAt cancelledAt test totalPriceSet ${MONEY} }
+    pageInfo { hasNextPage endCursor }
+  }
+}`
+
+export const FIGURES_REFUNDS_PAGE = `query FiguresRefundsPage($first: Int!, $after: String, $query: String!) {
+  orders(first: $first, after: $after, query: $query, sortKey: UPDATED_AT, reverse: true) {
+    nodes {
+      processedAt test
+      refunds(first: ${L.figures.refunds + 1}) { createdAt totalRefundedSet ${MONEY} }
+    }
+    pageInfo { hasNextPage endCursor }
+  }
+}`
+
+export const FIGURES_WAITING_PAGE = `query FiguresWaitingPage($first: Int!, $after: String, $query: String!) {
+  orders(first: $first, after: $after, query: $query, sortKey: PROCESSED_AT) {
+    nodes { processedAt cancelledAt test }
     pageInfo { hasNextPage endCursor }
   }
 }`
@@ -235,6 +267,9 @@ export const TOOL_OPERATIONS = {
   ReturnsSearch: RETURNS_SEARCH,
   ProductsSearch: PRODUCTS_SEARCH,
   InventoryLevelsGet: INVENTORY_LEVELS_GET,
+  FiguresSalesPage: FIGURES_SALES_PAGE,
+  FiguresRefundsPage: FIGURES_REFUNDS_PAGE,
+  FiguresWaitingPage: FIGURES_WAITING_PAGE,
 } as const
 
 export const RECORDER_OPERATIONS = {

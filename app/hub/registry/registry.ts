@@ -80,6 +80,12 @@ export type ToolDef<I> = {
   name: string
   description: string
   mode: 'read'
+  /**
+   * Today build 2: `'server'` marks a tool for product server code only (it reads sums, never records). It is never
+   * listed to a run or to code mode, and a call from a `run` scope or from code mode is refused as an unknown tool.
+   * Left out, any caller may use it.
+   */
+  audience?: 'server'
   input: z.ZodType<I>
   run(ctx: ToolContext, input: I): Promise<HubResult<unknown>>
 }
@@ -192,6 +198,8 @@ export type RegisteredTool = {
   description: string
   /** Read from the module at runtime. buildRegistry admits only 'read'; the gateway checks again (P6 adds modes). */
   mode: string
+  /** `'server'`: product server code only (ToolDef.audience). */
+  audience?: 'server'
   input: z.ZodType<unknown>
   inputSchema: Record<string, unknown>
   run(ctx: ToolContext, input: unknown): Promise<HubResult<unknown>>
@@ -255,6 +263,7 @@ export function buildRegistry(modules: readonly HubConnector[]): Registry {
         throw new Error(`hub registry: tool "${t.name}" description must be 1 to ${MAX_DESCRIPTION} characters`)
       }
       if (!isStrictObject(t.input)) throw new Error(`hub registry: tool "${t.name}" input isn't a strict z.object`)
+      if (t.audience !== undefined && t.audience !== 'server') throw new Error(`hub registry: tool "${t.name}" audience must be server or left out`)
       let inputSchema: Record<string, unknown>
       try {
         inputSchema = z.toJSONSchema(t.input) as Record<string, unknown>
@@ -265,6 +274,7 @@ export function buildRegistry(modules: readonly HubConnector[]): Registry {
         name: t.name,
         description: t.description,
         mode: t.mode,
+        ...(t.audience === undefined ? {} : { audience: t.audience }),
         input: t.input,
         inputSchema,
         run: t.run,
@@ -413,11 +423,17 @@ export type ReadyGatewayDeps = GatewayDeps & {
 /** The tool name a log line may carry: a registered name, else a fixed `unknown` (never caller text). */
 export const toolNameForLog = (registry: Registry, name: string): string => (registry.tools.has(name) ? name : 'unknown')
 
-/** Read tools whose connector account is configured. */
-export function listReadTools(deps: GatewayDeps): ToolInfo[] {
+/**
+ * Whether `scope` may see and call the tool. A server-audience tool is for product server code only: a `run` scope, and
+ * code mode (which passes no scope to a listing and refuses by name in tools-binding.ts), never reach it.
+ */
+export const visibleTo = (t: RegisteredTool, scope: CallerScope | undefined): boolean => t.audience !== 'server' || scope?.kind === 'server'
+
+/** Read tools whose connector account is configured. Server-audience tools only for a `server` scope. */
+export function listReadTools(deps: GatewayDeps, scope?: CallerScope): ToolInfo[] {
   const out: ToolInfo[] = []
   for (const t of deps.registry.tools.values()) {
-    if (t.mode !== 'read' || !deps.isConfigured(t.connector)) continue
+    if (t.mode !== 'read' || !deps.isConfigured(t.connector) || !visibleTo(t, scope)) continue
     // oauth_mcp tools need the account's readiness, which only listReadyTools asks for: never listed here.
     if (isMcpConnector(t.connector)) continue
     out.push(compiledInfo(t))
@@ -434,7 +450,8 @@ const connectionInfo = (t: ConnectionReadTool): ToolInfo => ({ name: t.name, con
 /** Runs a read tool. Unknown, not read, unconfigured, bad args and oversize results are results, never throws. */
 export async function callReadTool(deps: GatewayDeps, scope: CallerScope, name: string, args: unknown): Promise<HubResult<{ data: unknown }>> {
   const t = deps.registry.tools.get(name)
-  if (!t) return err('unknown_tool', TOOL_NAME.test(name) ? name : undefined)
+  // A tool this scope may not see answers as an unknown one: its existence isn't told.
+  if (!t || !visibleTo(t, scope)) return err('unknown_tool', TOOL_NAME.test(name) ? name : undefined)
   if (t.mode !== 'read') return err('write_refused', name)
   if (!deps.isConfigured(t.connector)) return err('not_configured', t.connector.id)
   // oauth_mcp tools run only through callReadyTool (readiness first): fail closed here.
@@ -490,9 +507,10 @@ async function readinessByAccount(deps: ReadyGatewayDeps, accounts: Iterable<str
  * the one connection its slug names. A connection's tool whose name a compiled tool holds is never listed (the compiled
  * one keeps the name; such a call runs the compiled tool), so a name names one tool.
  */
-export async function listReadyTools(deps: ReadyGatewayDeps, options: { name?: string } = {}): Promise<ToolInfo[]> {
+export async function listReadyTools(deps: ReadyGatewayDeps, options: { name?: string; scope?: CallerScope } = {}): Promise<ToolInfo[]> {
   const name = options.name
-  const candidates = [...deps.registry.tools.values()].filter(t => t.mode === 'read' && (name === undefined || t.name === name))
+  // Today build 2: a server-audience tool is listed only to a `server` scope; code mode passes none, so never sees one.
+  const candidates = [...deps.registry.tools.values()].filter(t => t.mode === 'read' && visibleTo(t, options.scope) && (name === undefined || t.name === name))
   const configured = candidates.filter(t => deps.isConfigured(t.connector))
   const ready = await readinessByAccount(deps, configured.map(t => t.connector.accountId))
   // The connections' list, read at most once here (S-25's check and the listing below share it).
@@ -526,8 +544,11 @@ export async function listReadyTools(deps: ReadyGatewayDeps, options: { name?: s
 export async function callReadyTool(deps: ReadyGatewayDeps, scope: CallerScope, name: string, args: unknown, opts: { propose?: boolean } = {}): Promise<HubResult<CallToolValue>> {
   // Stage 1 M4-K3 (N48): `propose` is for a script tool only; on any other name it's refused before anything runs.
   if (opts.propose === true && !PROPOSING_TOOLS.has(name)) return err('invalid_args', 'options')
-  const t = deps.registry.tools.get(name)
+  const asked = deps.registry.tools.get(name)
+  // A server-audience tool answers a `run` scope as an unknown tool (listReadyTools never listed it): its existence isn't told.
+  const t = asked !== undefined && visibleTo(asked, scope) ? asked : undefined
   if (!t) {
+    if (asked !== undefined) return err('unknown_tool', TOOL_NAME.test(name) ? name : undefined)
     if (deps.registry.knownWrites?.has(name)) return err('write_refused', TOOL_NAME.test(name) ? name : undefined)
     // Stage 1 M4-T: a connection's read tool, run inside its own object (connections/read.ts); anything it doesn't list
     // as a confirmed read now answers unknown_tool there, before any request leaves.

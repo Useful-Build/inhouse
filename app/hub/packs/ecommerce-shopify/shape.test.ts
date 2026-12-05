@@ -1,6 +1,7 @@
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { LIMITS } from './documents'
+import { MAX_RANGE_DAYS } from './figures'
 import { cap, currencyExponent, instant, MapError, money, RESULT_BUDGET_BYTES } from './shape'
 import { bytes, call, dataClient, MAXIMAL, TOOLS } from './test-kit'
 
@@ -20,6 +21,10 @@ const ARRAY_CAPS: Record<string, Record<string, number>> = {
   returns_search: { items: LIMITS.returnsSearch.maxItems, 'items.lines': LIMITS.returnsSearch.returnLines },
   products_search: { items: LIMITS.productsSearch.maxFirst, 'items.variants': LIMITS.productsSearch.variants },
   inventory_levels_get: { matches: LIMITS.inventoryLevelsGet.first, 'matches.levels': LIMITS.inventoryLevelsGet.levels },
+  // A figure read's lists are its days, at most the longest range.
+  figures_sales_page: { days: MAX_RANGE_DAYS },
+  figures_refunds_page: { days: MAX_RANGE_DAYS },
+  figures_waiting_page: {},
 }
 
 function arrays(v: unknown, path: string, out: { path: string; length: number }[]) {

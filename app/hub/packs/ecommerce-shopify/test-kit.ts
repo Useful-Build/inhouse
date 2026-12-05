@@ -14,6 +14,9 @@ import { dataset as handDataset } from '../../../test/upstreams/shopify/recordin
 import * as D from './documents'
 import { shopifyReadProvider } from './read-provider'
 import { shopifyConnector } from './route'
+import { figuresRefundsPage, figuresRefundsPageParser } from './tools/figures-refunds-page'
+import { figuresSalesPage, figuresSalesPageParser } from './tools/figures-sales-page'
+import { figuresWaitingPage, figuresWaitingPageParser } from './tools/figures-waiting-page'
 import { inventoryLevelsGet, inventoryLevelsGetParser } from './tools/inventory-levels-get'
 import { orderGet, orderGetParser } from './tools/order-get'
 import { ordersSearch, ordersSearchParser } from './tools/orders-search'
@@ -34,6 +37,9 @@ export const TOOLS: Record<string, ToolSpec> = {
   returns_search: { tool: returnsSearch, operation: 'ReturnsSearch', document: D.RETURNS_SEARCH, parser: returnsSearchParser },
   products_search: { tool: productsSearch, operation: 'ProductsSearch', document: D.PRODUCTS_SEARCH, parser: productsSearchParser },
   inventory_levels_get: { tool: inventoryLevelsGet, operation: 'InventoryLevelsGet', document: D.INVENTORY_LEVELS_GET, parser: inventoryLevelsGetParser },
+  figures_sales_page: { tool: figuresSalesPage, operation: 'FiguresSalesPage', document: D.FIGURES_SALES_PAGE, parser: figuresSalesPageParser },
+  figures_refunds_page: { tool: figuresRefundsPage, operation: 'FiguresRefundsPage', document: D.FIGURES_REFUNDS_PAGE, parser: figuresRefundsPageParser },
+  figures_waiting_page: { tool: figuresWaitingPage, operation: 'FiguresWaitingPage', document: D.FIGURES_WAITING_PAGE, parser: figuresWaitingPageParser },
 }
 
 /** A read client over a fresh SignIn core and `upstream`. */
@@ -216,6 +222,46 @@ export const MAXIMAL: Record<string, { input: unknown; data: unknown }> = {
             pageInfo: more,
           },
         })),
+        pageInfo: page,
+      },
+    },
+  },
+  // The figure reads' worst case: a full page spread over the longest range (31 days), every refund list one past its cap.
+  figures_sales_page: {
+    input: { tz: 'Europe/Berlin', from: '2026-10-01', to: '2026-11-01' },
+    data: {
+      orders: {
+        nodes: rep(L.figures.salesFirst, i => ({
+          processedAt: `2026-10-${String((i % 31) + 1).padStart(2, '0')}T12:00:00Z`,
+          cancelledAt: null,
+          test: false,
+          totalPriceSet: { shopMoney: { amount: '1000000.00', currencyCode: 'USD' } },
+        })),
+        pageInfo: page,
+      },
+    },
+  },
+  figures_refunds_page: {
+    input: { tz: 'Europe/Berlin', from: '2026-10-01', to: '2026-11-01' },
+    data: {
+      orders: {
+        nodes: rep(L.figures.refundsFirst, o => ({
+          processedAt: '2026-09-01T00:00:00Z',
+          test: false,
+          refunds: rep(L.figures.refunds + 1, i => ({
+            createdAt: `2026-10-${String(((o * L.figures.refunds + i) % 31) + 1).padStart(2, '0')}T12:00:00Z`,
+            totalRefundedSet: { shopMoney: { amount: '1000000.00', currencyCode: 'USD' } },
+          })),
+        })),
+        pageInfo: page,
+      },
+    },
+  },
+  figures_waiting_page: {
+    input: {},
+    data: {
+      orders: {
+        nodes: rep(L.figures.waitingFirst, i => ({ processedAt: `2026-11-${String((i % 28) + 1).padStart(2, '0')}T12:00:00Z`, cancelledAt: null, test: false })),
         pageInfo: page,
       },
     },
