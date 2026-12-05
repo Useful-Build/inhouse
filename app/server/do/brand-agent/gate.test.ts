@@ -18,6 +18,7 @@ import { fc, test } from '@fast-check/vitest'
 import type { SendTurnResult } from '../../../shared/contract/runs.ts'
 import type { AdmitAnswer, ModelCallUsage, ModelCallWorst, Refusal, UsageLedgerPort } from './ports.ts'
 import { turnCalls } from './turn-calls.ts'
+import { storedProjection } from './projection.ts'
 import { StoreUnavailableError } from '../../db/sql.ts'
 import { MEMBER, SEC, deferred, ev, fullAnswer, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../../testing/brand-agent/core-harness.ts'
@@ -870,5 +871,118 @@ describe('#159 round 1 lows', () => {
     await settle()
     expect(h.turn(q.turnId).state).toBe('cancelled')
     expect(turnCalls(h.sql, q.turnId)).toEqual({ micro: 0 })
+  }))
+})
+
+// S-45: the hold at a tight cap. The fake in cap mode keeps the money as the real ledger does (W4's rules, $0.05 extend
+// unit). Sonnet 5.5 at 20,000 input tokens (5-minute writes, $2.50 per MTok) and 32,000 output ($10 per MTok): worst
+// $0.05 + $0.32 = $0.37. Fails if the room lets a call's worst case pass what the ledger can grant (refused after the
+// clamp), counts a sibling's money as free, or asks the ledger when the call already fits the turn's hold.
+describe('the room a lone call may hold at a tight cap (S-45)', () => {
+  const tightCap = (h: Harness, spent: number) => {
+    h.usage.capMicro = 10_000_000
+    h.usage.spent = spent
+    h.usage.ceilings = { 'claude-sonnet-5-5': 14_680_000 }
+    h.usage.unitMicro = 50_000
+  }
+
+  it("house's $10 cap, $9.70 spent: the $0.37 call is refused as it is, and fits clamped to the $0.30 room", () => inAgent(async h => {
+    tightCap(h, 9_700_000)
+    const t = (await liveTurn(h)).turnId
+    // $10 − $9.70 − the $0.25 start hold = $0.05 of headroom; the room is $0.05 + $0.25 hold − $0 tally = $0.30.
+    expect(await h.core.modelRoom(t, 370_000)).toBe(300_000)
+    // Clamped to 25,000 output tokens: $0.05 + $0.25 = $0.30, the room exactly. Its extend is $0.05, at the cap.
+    const c1 = ask(h, t, 'c1', 300_000)
+    await settle()
+    expect(c1.v).toEqual(GRANTED)
+    expect(ledger(h)).toEqual([['headroom'], ['extend', 'c1', 50_000]])
+    expect(h.usage.holds.get(t)).toBe(300_000)
+    expect(h.usage.spent + h.usage.monthReserved).toBe(10_000_000)
+    // With c1 holding money, a sibling gets no room: it waits for c1 at admission instead.
+    expect(await h.core.modelRoom(t, 370_000)).toBeNull()
+    expect(h.turn(t)).toMatchObject({ state: 'live', fenced: 0 })
+  }))
+
+  it('the same $0.37 call unclamped, past its $0.30 room, is refused cap_reached and fences the turn', () => inAgent(async h => {
+    tightCap(h, 9_700_000)
+    const a = await liveTurn(h)
+    expect(await h.core.modelRoom(a.turnId, 370_000)).toBe(300_000)
+    const c1 = ask(h, a.turnId, 'c1', 370_000)
+    await settle()
+    expect(c1.v).toEqual({ refused: 'cap_reached' })
+    expect(h.turn(a.turnId)).toMatchObject({ fenced: 1, failure: 'cap_reached' })
+    // A person's turn on Fast: its end names the cheaper mode there is (round 1: only when there is one).
+    expect(h.events(a.runId).find(e => e.type === 'turn.finished')).toMatchObject({ outcome: 'failed', reason: 'cap_reached', cheaper: 'Instant' })
+    // Its stored end row says the same, so a reload shows the same words.
+    h.push(a.turnId, ev.started(), ev.finished('error_during_execution'), ev.released(null))
+    await settle()
+    const end = storedProjection(h.sql, a.turnId)!.rows.find(r => r.id === `${a.turnId}.f`)!
+    expect(JSON.parse(end.extra_json!)).toEqual({ failure: 'cap_reached', retryQuestion: 'question key-gate1', cheaper: 'Instant' })
+  }))
+
+  it('a failed room read (D1 down) is logged and gives no clamp: the call is admitted as asked on a later extend', () => inAgent(async h => {
+    tightCap(h, 9_000_000)
+    const t = (await liveTurn(h)).turnId
+    const real = h.usage.headroom.bind(h.usage)
+    let fail = true
+    h.usage.headroom = async (...a) => {
+      if (fail) { fail = false; h.usage.calls.push({ method: 'headroom', args: a }); throw new StoreUnavailableError('usage ledger', new Error('D1 down')) }
+      return real(...a)
+    }
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    try {
+      expect(await h.core.modelRoom(t, 370_000)).toBeNull()
+      expect(logged.mock.calls.map(c => (c[0] as { event: string }).event)).toEqual(['model_room_failed'])
+    } finally {
+      logged.mockRestore()
+    }
+    // As asked: $0.37 over the $0.25 hold asks an extend of $0.12, which the ledger rounds up to $0.15 and grants.
+    const c1 = ask(h, t, 'c1', 370_000)
+    await settle()
+    expect(c1.v).toEqual(GRANTED)
+    expect(ledger(h)).toEqual([['headroom'], ['extend', 'c1', 120_000]])
+    expect(h.usage.holds.get(t)).toBe(400_000)
+  }))
+
+  // Round 1, with the pinned CLI's own handling (runner/test/run/max-tokens.test.ts): an answer cut at max_tokens is
+  // continued; when every continuation is cut too, the result is subtype success with is_error. A clamped call that
+  // was cut (capCut) makes that end the cap's, in its words; without one it stays sdk_error; a whole answer stays done.
+  it('a clamped call cut at max_tokens: the turn records it, and its error end reads cap_reached, not sdk_error', () => inAgent(async h => {
+    tightCap(h, 9_700_000)
+    const a = await liveTurn(h)
+    const c1 = ask(h, a.turnId, 'c1', 300_000)
+    await settle()
+    expect(c1.v).toEqual(GRANTED)
+    expect(await h.core.renewModelCall(a.turnId, 'c1', U(0))).toEqual({ ok: true })
+    expect(await h.core.releaseModelCall(a.turnId, 'c1', { usage: U(290_000), cut: false, capCut: true })).toEqual({ ok: true })
+    expect(h.turn(a.turnId)).toMatchObject({ cap_cut: 1 })
+    h.push(a.turnId, ev.started(), ev.finished('success', true))
+    await settle()
+    expect(h.events(a.runId).find(e => e.type === 'turn.finished')).toEqual({ type: 'turn.finished', turnId: a.turnId, outcome: 'failed', reason: 'cap_reached', cheaper: 'Instant', seq: expect.any(Number) })
+  }))
+
+  it('without a cap cut the same error end stays sdk_error, and a cut answer the CLI finished stays done', () => inAgent(async h => {
+    const a = await liveTurn(h, 'c1', 'key-cap-a')
+    h.push(a.turnId, ev.started(), ev.finished('success', true))
+    await settle()
+    expect(h.events(a.runId).find(e => e.type === 'turn.finished')).toMatchObject({ outcome: 'failed', reason: 'sdk_error' })
+    const b = await liveTurn(h, 'c2', 'key-cap-b')
+    ask(h, b.turnId, 'c1', 100_000)
+    await settle()
+    await h.core.renewModelCall(b.turnId, 'c1', U(0))
+    await h.core.releaseModelCall(b.turnId, 'c1', { usage: U(90_000), cut: false, capCut: true })
+    h.push(b.turnId, ev.started(), ev.success())
+    await settle()
+    expect(h.events(b.runId).find(e => e.type === 'turn.finished')).toEqual({ type: 'turn.finished', turnId: b.turnId, outcome: 'done', seq: expect.any(Number) })
+  }))
+
+  it('no room (no clamp) for a call that fits: under the hold without a ledger read, or under the room', () => inAgent(async h => {
+    tightCap(h, 9_000_000)
+    const t = (await liveTurn(h)).turnId
+    expect(await h.core.modelRoom(t, 250_000)).toBeNull()
+    expect(ledger(h)).toEqual([])
+    // $10 − $9 − $0.25 = $0.75 of headroom: room $1.00, over the $0.37.
+    expect(await h.core.modelRoom(t, 370_000)).toBeNull()
+    expect(ledger(h)).toEqual([['headroom']])
   }))
 })

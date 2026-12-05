@@ -4,11 +4,12 @@
 // each record's last `rev` and sends it as `ifRev`; a `conflict` puts `current` into the snapshot.
 // It imports nothing from the mock or the sample data.
 import { deviceTimeZone, instantOf, isSupportedTimeZone } from '../../lib/format'
-import { MAX_TEAM_ROUTINES, RESOURCE_KEYS } from '../../../shared/contract/keys'
+import { BRAND_PERSON_ROLES, MAX_TEAM_ROUTINES, RESOURCE_KEYS } from '../../../shared/contract/keys'
 import { BRAND_SKILL_NO_OWNER_TEXT, NOT_FOUND, REASON, overCeilingText } from '../../../shared/contract/error-codes'
 import { MAKER_PRIVATE_SKILLS_FULL_TEXT, PRIVATE_SKILLS_FULL_TEXT, SHARE_RUN_FULL_TEXT, SHARE_TOO_LARGE_TEXT, TEAM_SKILLS_FULL_TEXT } from '../../../shared/protocol/skill-caps'
 import { capOk, meetsRule, settingRow } from '../../../shared/contract/settings-table'
 import { AgentError, CHAT_TITLE_MAX } from '../types'
+import type { RunFrame } from '../types'
 import type {
   ActivityLine, AgentClient, AgentData, ConnectionsClient, BatchCovers, AgentErrorCode, AgentNotice, AgentNotification, AgentState, AuditLine, LinkState, ErrorReason, Instant, LibraryFile, Me,
   MemberRecord, MemoryData, MemoryLine, ModelMode, WaitingMemory, PauseState, RefreshList, ResourceKey, ResourceStatus, RoutineDef, RoutineRun, BrandSkillVisibility, SkillDef, SupportGrant, ToolsData, Trace, UsageData,
@@ -54,6 +55,30 @@ const LOADED: readonly ResourceKey[] = ['meta', 'members', 'grants', 'audit', 'm
 /** The lists the agent's work fills: read again when their page opens and when a run ends. */
 // `skills`: a chat's run may have saved a brand skill (skill_save).
 const REFRESH_LISTS: readonly RefreshList[] = ['library', 'problems', 'activity', 'notifications', 'skills']
+
+/**
+ * The lists one run event may have changed (U-15): a saved file the Library; a draft or a card, an action and its update
+ * Today, Approvals and Activity; a skill card, or a call to a skill tool, the skills. Everything else changes none.
+ */
+export function touchedBy(ev: RunFrame['event']): RefreshList[] {
+  switch (ev.type) {
+    // A saved file is a Library file and an Activity line; a routine the answer made, an Activity line.
+    case 'file': return ['library', 'activity']
+    case 'action.updated': return ['problems', 'activity']
+    case 'part':
+      if (ev.part.type === 'approval' || ev.part.type === 'ask') return ['problems', 'activity']
+      if (ev.part.type === 'skill') return ['skills']
+      if (ev.part.type === 'routine') return ['activity']
+      return []
+    case 'step': {
+      const tool = ev.tool ?? ''
+      if (tool.startsWith('mcp__actions__') || tool === 'mcp__inhouse__approval_request' || tool === 'mcp__apps__code_run') return ['problems', 'activity']
+      if (/^mcp__inhouse__skill_/.test(tool)) return ['skills']
+      return []
+    }
+    default: return []
+  }
+}
 
 export interface HttpAgentOptions extends TransportOptions {
   /** Epoch ms. The real clock by default; the contract target moves it on (`advance`). */
@@ -140,6 +165,9 @@ function sameChatState(derived: AgentState, state: AgentState): boolean {
 const replaceChat = (list: ChatSummary[], c: ChatSummary): ChatSummary[] => (list.some(x => x.id === c.id) ? list.map(x => (x.id === c.id ? c : x)) : [c, ...list])
 /** A chat's place in the list: newest activity first, ties by id (the server's order). */
 const byRecent = (a: ChatSummary, b: ChatSummary) => b.at.ms - a.at.ms || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
+
+/** A list the Inhouse team's client didn't read (U-06): it shows "not shown", never the brand's empty words. */
+const NOT_READ: ResourceStatus = { status: 'ready', notRead: true }
 
 /** The resources with no read until their phase. */
 const NOTHING_TO_READ = Object.fromEntries(RESOURCE_KEYS.filter(k => !LOADED.includes(k)).map(k => [k, { status: 'ready' }])) as Record<ResourceKey, ResourceStatus>
@@ -470,7 +498,10 @@ export class HttpAgent implements AgentClient {
   refresh = (list: RefreshList): Promise<void> => this.refreshList(list, false)
   /** `again`: something changed after a running read left (a run ended), so one more read follows it. */
   private refreshList(list: RefreshList, again: boolean): Promise<void> {
+    // A list the Inhouse team's client didn't read is read when its page opens only under a live grant (U-06, U-12):
+    // without one the read could only be refused (403), so the page shows its not-read line instead.
     if (this.s.res[list].status !== 'ready') return Promise.resolve()
+    if (this.s.res[list].notRead && !(this.s.grant && isLive(this.s.grant, this.now()))) return Promise.resolve()
     const running = this.refreshingList.get(list)
     if (running) { if (again) this.refreshAgain.add(list); return running }
     const p = (async () => {
@@ -483,19 +514,23 @@ export class HttpAgent implements AgentClient {
     return { library: () => this.loadLibrary(true, true), problems: () => this.loadProblems(true, true), activity: () => this.loadActivity(true, true), notifications: () => this.loadNotifications(true), requests: () => this.loadTeamRequests(true), skills: () => this.loadSkills(true, true) }[list]()
   }
   /** A run ended: what its work fills may have changed. The Inhouse team isn't read for it (it didn't ask, and a read under a grant is logged). */
-  private afterRun() {
+  /**
+   * After a run (U-15): usage and the bell always; any other list only when the run's events touched it (`touchedBy`). A
+   * plain answer reads two things, not seven; a list the run didn't touch is read again when its page opens (App.tsx).
+   */
+  private afterRun(touched: ReadonlySet<RefreshList>) {
     void this.refreshUsage()
     if (this.s.me?.role === 'inhouse') return
-    for (const list of REFRESH_LISTS) void this.refreshList(list, true)
+    for (const list of REFRESH_LISTS) if (list === 'notifications' || touched.has(list)) void this.refreshList(list, true)
   }
 
   private async loadMemory(asked = false) {
-    if (this.s.me?.role === 'inhouse' && !asked) return this.setStatus('memory', { status: 'ready' })
+    if (this.s.me?.role === 'inhouse' && !asked) return this.setStatus('memory', NOT_READ)
     try {
       const memory = await readMemory(this.http)
       this.patch({ memory, res: { ...this.s.res, memory: { status: 'ready' } } })
     } catch (e) {
-      if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('memory', { status: 'ready' })
+      if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('memory', this.s.me?.role === 'inhouse' ? NOT_READ : { status: 'ready' })
       this.failStatus('memory', e)
     }
   }
@@ -505,12 +540,12 @@ export class HttpAgent implements AgentClient {
    * `support.access` line, so it reads chats only when asked. Without a live grant it's refused: nothing to show.
    */
   private async loadChats(asked = false) {
-    if (this.s.me?.role === 'inhouse' && !asked) return this.setStatus('chat', { status: 'ready' })
+    if (this.s.me?.role === 'inhouse' && !asked) return this.setStatus('chat', NOT_READ)
     try {
       const page = await readChats(this.http, { limit: CHAT_PAGE })
       this.patch({ chats: this.mergeChats(page.items), chatsNext: page.nextCursor, res: { ...this.s.res, chat: { status: 'ready' } } })
     } catch (e) {
-      if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('chat', { status: 'ready' })
+      if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('chat', this.s.me?.role === 'inhouse' ? NOT_READ : { status: 'ready' })
       this.failStatus('chat', e)
     }
   }
@@ -532,20 +567,20 @@ export class HttpAgent implements AgentClient {
    * a `support.access` line, so it reads Activity only when asked. Without a live grant it's refused: nothing to show.
    */
   private async loadActivity(asked = false, refresh = false) {
-    if (this.s.me?.role === 'inhouse' && !asked) return this.setStatus('activity', { status: 'ready' })
+    if (this.s.me?.role === 'inhouse' && !asked) return this.setStatus('activity', NOT_READ)
     try {
       const page = await readActivityPage(this.http, { limit: ACTIVITY_PAGE })
       this.patch({ activity: page.items, res: { ...this.s.res, activity: { status: 'ready' } } })
     } catch (e) {
       if (refresh) return this.afterRefreshFailed(e, 'Activity')
-      if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('activity', { status: 'ready' })
+      if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('activity', this.s.me?.role === 'inhouse' ? NOT_READ : { status: 'ready' })
       this.failStatus('activity', e)
     }
   }
 
   /** Route 62, every page. As Activity: the Inhouse team reads it only when asked (each read writes a `support.access` line). */
   private async loadLibrary(asked = false, refresh = false) {
-    if (this.s.me?.role === 'inhouse' && !asked) return this.setStatus('library', { status: 'ready' })
+    if (this.s.me?.role === 'inhouse' && !asked) return this.setStatus('library', NOT_READ)
     try {
       let files: LibraryFile[] | null = null
       // A read a Library write overtook (it finished, or is still on its way, after the read began) may predate it: its
@@ -563,7 +598,7 @@ export class HttpAgent implements AgentClient {
       this.patch({ files, gone, res: { ...this.s.res, library: { status: 'ready' } } })
     } catch (e) {
       if (refresh) return this.afterRefreshFailed(e, 'the Library')
-      if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('library', { status: 'ready' })
+      if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('library', this.s.me?.role === 'inhouse' ? NOT_READ : { status: 'ready' })
       this.failStatus('library', e)
     }
   }
@@ -573,13 +608,13 @@ export class HttpAgent implements AgentClient {
    * line); without a live grant it's refused: nothing to show.
    */
   private async loadRoutines(asked = false) {
-    if (this.s.me?.role === 'inhouse' && !asked) return this.setStatus('routines', { status: 'ready' })
+    if (this.s.me?.role === 'inhouse' && !asked) return this.setStatus('routines', NOT_READ)
     try {
       const list = await readRoutines(this.http)
       this.commit(this.withRoutines(this.s, list.routines, list.deleted, list.enabled))
       this.setStatus('routines', { status: 'ready' })
     } catch (e) {
-      if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('routines', { status: 'ready' })
+      if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('routines', this.s.me?.role === 'inhouse' ? NOT_READ : { status: 'ready' })
       this.failStatus('routines', e)
     }
   }
@@ -629,9 +664,20 @@ export class HttpAgent implements AgentClient {
     return e
   }
   /**
+   * Whether the instructions held for a skill are still the list's version of it. A brand skill is its `id` at its `rev`: a
+   * body is held only for exactly that version (an edit that leaves the date equal or earlier still moves the rev, and a
+   * deleted skill's name made again is another id). One of ours has no rev: its body stays unless its `updatedAt` moved
+   * forward (a list entry with no `updatedAt` says nothing changed).
+   */
+  private static keepsBody(old: SkillDef | undefined, now: SkillDef): boolean {
+    if (old?.body === undefined) return false
+    if (old.id !== undefined || now.id !== undefined) return old.id === now.id && old.rev === now.rev
+    return !(old.updatedAt !== undefined && now.updatedAt !== undefined && now.updatedAt.ms > old.updatedAt.ms)
+  }
+  /**
    * Route 79: the skills the agent has, ours then the brand's own (technical: everyone reads without a grant; route 84's
-   * full text is brand data). A skill's instructions already read stay while it hasn't changed. `quiet` (a refresh): a
-   * failure leaves what is shown.
+   * full text is brand data). A skill's instructions already read stay while the list still names the same version. `quiet` (a
+   * refresh): a failure leaves what is shown.
    */
   private async loadSkills(_asked = false, quiet = false) {
     try {
@@ -639,7 +685,7 @@ export class HttpAgent implements AgentClient {
       const before = new Map(this.s.skills.map(s => [s.n, s]))
       const skills = list.map(s => {
         const old = before.get(s.n)
-        return old?.body !== undefined && old.updatedAt?.ms === s.updatedAt?.ms ? { ...s, body: old.body, tools: old.tools, updatedAt: old.updatedAt } : s
+        return HttpAgent.keepsBody(old, s) ? { ...s, body: old!.body, references: old!.references, tools: old!.tools, updatedAt: old!.updatedAt } : s
       })
       this.patch({ skills })
       this.setStatus('skills', { status: 'ready' })
@@ -655,7 +701,7 @@ export class HttpAgent implements AgentClient {
    * The cards come as the server lists them (set aside ones left out); `state.setAside` holds the records of the hidden ones.
    */
   private async loadProblems(asked = false, refresh = false) {
-    if (this.s.me?.role === 'inhouse' && !asked) return this.setStatus('problems', { status: 'ready' })
+    if (this.s.me?.role === 'inhouse' && !asked) return this.setStatus('problems', NOT_READ)
     try {
       // A read a card's write overlapped may predate it (the card back, its Undo lost): read again once the writes are done.
       // Every try overlapped: a refresh keeps what is shown; a first read or a Retry takes one more read as it comes, so
@@ -666,7 +712,7 @@ export class HttpAgent implements AgentClient {
       this.setStatus('problems', { status: 'ready' })
     } catch (e) {
       if (refresh) return this.afterRefreshFailed(e, 'Today')
-      if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('problems', { status: 'ready' })
+      if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('problems', this.s.me?.role === 'inhouse' ? NOT_READ : { status: 'ready' })
       this.failStatus('problems', e)
     }
   }
@@ -1503,16 +1549,22 @@ export class HttpAgent implements AgentClient {
     // The first read was refused (signed out, not on the team, an Inhouse team account): `whenLoaded` resolves then too,
     // and the start screen is up, so nothing more is asked.
     if (this.s.res.meta.status !== 'ready') return []
+    // Only a brand's people chat (U-12): the Inhouse team has no answer of its own to follow, and route 32 refuses it
+    // without a support grant.
+    if (!(BRAND_PERSON_ROLES as readonly string[]).includes(this.s.me?.role ?? '')) return []
     // A run of a chat the first page didn't hold is followed when that chat opens (route 24 names it in `runs`).
     return readActiveRuns(this.http)
   }
 
-  attach = (runId: string, onFrame: Parameters<AgentClient['attach']>[1], fromSeq = 0, onRefused?: Parameters<AgentClient['attach']>[3]): (() => void) =>
-    this.socket.attach(runId, f => {
+  attach = (runId: string, onFrame: Parameters<AgentClient['attach']>[1], fromSeq = 0, onRefused?: Parameters<AgentClient['attach']>[3]): (() => void) => {
+    const touched = new Set<RefreshList>()
+    return this.socket.attach(runId, f => {
       onFrame(f)
-      if (f.event.type === 'run.finished') this.afterRun()
+      for (const list of touchedBy(f.event)) touched.add(list)
+      if (f.event.type === 'run.finished') this.afterRun(touched)
       else if (f.event.type === 'action.updated') { const u = { actionId: f.event.actionId, rev: f.event.rev }; this.actionListeners.forEach(l => l(u)) }
     }, fromSeq, onRefused)
+  }
   link = (): LinkState => this.socket.link()
   onLink = (l: (s: LinkState) => void): (() => void) => this.socket.onLink(l)
   /** Sign out: the socket closes first. */
@@ -1536,7 +1588,9 @@ export class HttpAgent implements AgentClient {
   /** 4403: the support grant ended. What it showed is dropped: the chats and the memory this client holds. */
   private dropPrivileged() {
     clearTimeout(this.expiry)
-    this.patch({ chats: [], chatsNext: null, memory: EMPTY_DATA.memory, grant: this.s.grant && { ...this.s.grant, live: false } })
+    // What it dropped is not read any more (U-06): those lists say so, never a brand's "No chats yet".
+    const unread = this.s.me?.role === 'inhouse' ? { res: { ...this.s.res, chat: NOT_READ, memory: NOT_READ } } : {}
+    this.patch({ chats: [], chatsNext: null, memory: EMPTY_DATA.memory, grant: this.s.grant && { ...this.s.grant, live: false }, ...unread })
   }
 
   // ----- pause and resume (routes 36 and 37) -----
@@ -1563,14 +1617,54 @@ export class HttpAgent implements AgentClient {
     on ? this.fileRequest('tool', key, `Connect ${this.read().tools.catalog.find(c => c.k === key)?.name ?? key}`) : this.takeBack('tool', key)
   /** Route 81: a skill the team should add (a `job` about that skill). */
   requestSkill = (name: string): Promise<void> => this.fileRequest('job', name, `Add the skill "${name}"`)
-  /** Route 84: a skill's instructions, the tools it reads and when it changed, onto its entry in the list. */
-  loadSkill = async (name: string): Promise<void> => {
-    const s = this.s.skills.find(x => x.n === name)
-    if (!s || s.body !== undefined) return
-    const page = await readSkillPage(this.http, name)
-    // A brand skill's page also carries the rev and sharing of the version it read: the sharing click sends that rev (route 87).
-    const read = page.id !== undefined && page.id === s.id && page.rev !== undefined && page.visibility !== undefined ? { rev: page.rev, visibility: page.visibility } : {}
-    this.patch({ skills: this.s.skills.map(x => (x.n === name ? { ...x, ...read, body: page.body, tools: page.tools, updatedAt: page.updatedAt } : x)) })
+  /** The skill pages being read (route 84), by the version asked for (name, id, rev): a second ask for one in flight shares the first's read (U-07). */
+  private readonly skillReads = new Map<string, Promise<void>>()
+  private static readonly SKILL_READS_MAX = 5
+  private static readKey = (s: SkillDef) => JSON.stringify([s.n, s.id ?? null, s.rev ?? null])
+  /**
+   * Route 84: a skill's instructions and reference files, the tools it reads and when it changed, onto its entry in the list.
+   * One read loop per ask: it never calls back into `loadSkill`, so it can't wait on itself. Each pass reads the page of the
+   * version the list names now; an answer for any other version (the list moved while it was out, or the list is behind
+   * the server) is dropped and the loop goes round again, up to `SKILL_READS_MAX` times, then it fails plainly. While it runs
+   * it answers for every version it has asked for, so an ask for the newer one joins it.
+   */
+  loadSkill = (name: string): Promise<void> => {
+    const first = this.s.skills.find(x => x.n === name)
+    if (!first || first.body !== undefined) return Promise.resolve()
+    const open = this.skillReads.get(HttpAgent.readKey(first))
+    if (open) return open
+    const read: Promise<void> = this.readSkillLoop(name, first, () => read).finally(() => {
+      for (const [k, v] of this.skillReads) if (v === read) this.skillReads.delete(k)
+    })
+    this.skillReads.set(HttpAgent.readKey(first), read)
+    return read
+  }
+  private async readSkillLoop(name: string, first: SkillDef, self: () => Promise<void>): Promise<void> {
+    let asked: SkillDef | undefined = first
+    for (let pass = 0; pass < HttpAgent.SKILL_READS_MAX; pass++) {
+      if (!asked || asked.body !== undefined) return
+      // Joined by an ask for the version this pass reads (it is not the one the loop started on).
+      if (pass > 0) this.skillReads.set(HttpAgent.readKey(asked), self())
+      const page = await readSkillPage(this.http, name)
+      const now = this.s.skills.find(x => x.n === name)
+      // Deleted while this was out: nothing for the answer to go onto.
+      if (!now) return
+      if (now.id === asked.id && now.rev === asked.rev) {
+        // The answer is for another skill than the one listed (the list is behind a delete and make-again) or an older
+        // version of it: not this entry's. Read the list again, then go round.
+        if (page.id !== now.id || (page.rev !== undefined && now.rev !== undefined && page.rev < now.rev)) await this.loadSkills(false, true)
+        else {
+          // A brand skill's page also carries the rev and sharing of the version it read: the sharing click sends that rev (route 87).
+          const read = page.id !== undefined && page.rev !== undefined && page.visibility !== undefined ? { rev: page.rev, visibility: page.visibility } : {}
+          this.patch({ skills: this.s.skills.map(x => (x.n === name ? { ...x, ...read, body: page.body, references: page.references, tools: page.tools, updatedAt: page.updatedAt } : x)) })
+          return
+        }
+      }
+      // The entry moved on while this was out (a list refresh named another id or a newer rev, the skill was deleted and made
+      // again under the name) or the list was re-read: ask for the version that is listed now.
+      asked = this.s.skills.find(x => x.n === name)
+    }
+    throw new AgentError('conflict', 'That skill changed while it was opening. Open it again.')
   }
   /** Route 85: a brand skill, at its rev. Off the list at once; back (as the server has it) on a refusal. */
   deleteSkill = this.needs((k, name: string): Promise<void> => {
@@ -1602,11 +1696,29 @@ export class HttpAgent implements AgentClient {
    * Route 87 (Stage 2 A1): a brand skill shared with the team or taken back, at the rev of the version read. Shown at once;
    * back as the server has it on a refusal. The answer is the skill as it is now (a new rev).
    */
-  setSkillSharing = this.needs((k, name: string, visibility: BrandSkillVisibility): Promise<void> => {
+  setSkillSharing = this.needs((k, name: string, visibility: BrandSkillVisibility, reviewed?: { id: string; rev: number }): Promise<void> => {
     const s = this.s.skills.find(x => x.n === name)
     if (!s || !s.mine || s.id === undefined || s.rev === undefined) return this.refuseLocal('forbidden', "Only your team's own skills can be shared.")
+    // `reviewed` is the version the person looked at when they chose (the dialog's): if the skill has moved since, it is not
+    // the one they agreed to share.
+    if (reviewed && (reviewed.id !== s.id || reviewed.rev !== s.rev)) return this.refuseLocal('conflict', 'This skill changed while you were deciding. Check it, then share it again.')
+    // Sharing gives the team the instructions of the version the person has read: with none on screen (a refresh named a newer
+    // version, and its page isn't read yet) there is no version to share. Taking it back shares nothing, so it needs no page.
+    if (visibility === 'team' && s.body === undefined) return this.refuseLocal('conflict', 'This skill changed. Wait for it to open again, then share it.')
     const { id, rev } = s
-    const change = (st: Slices, now: SkillDef): Slices => ({ ...st, skills: st.skills.map(x => (x.id === id ? { ...x, ...now, body: x.body, tools: x.tools, updatedAt: x.updatedAt } : x)) })
+    // The answer is the skill as it is now, one rev on. A write's answer that arrives late (the entry is already at a newer
+    // rev: a refresh or a page read came first) says nothing new and is ignored. Otherwise the instructions held go with it
+    // only when they are this version's: the rev the write was sent at, or the answer's own. Any other (an in-between rev) is
+    // dropped, and its page read again.
+    const change = (st: Slices, now: SkillDef): Slices => ({
+      ...st,
+      skills: st.skills.map(x => {
+        if (x.id !== id) return x
+        if (x.rev !== undefined && now.rev !== undefined && x.rev > now.rev) return x
+        const mine = x.rev === rev || x.rev === now.rev
+        return mine ? { ...x, ...now, body: x.body, references: x.references, tools: x.tools, updatedAt: x.updatedAt } : { ...x, ...now, body: undefined, references: undefined, tools: undefined, updatedAt: now.updatedAt }
+      }),
+    })
     return this.write<SkillDef>({
       lane: 'skills',
       apply: st => ({ ...st, skills: st.skills.map(x => (x.id === id ? { ...x, visibility } : x)) }),

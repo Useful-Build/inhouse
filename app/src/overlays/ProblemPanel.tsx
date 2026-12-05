@@ -205,7 +205,7 @@ export function ProblemPanel() {
         Your Inhouse agent suggests
       </div>
       <p className="m-0 mt-3.5 text-xl leading-normal font-medium tracking-section">{sentence(dv.suggestedNext)}</p>
-      <p className="m-0 mt-3.5 text-sm text-muted-foreground">For now your agent only suggests. It doesn't send anything.</p>
+      <p className="m-0 mt-3.5 text-sm text-muted-foreground">This is a suggestion only. Nothing has been drafted or sent.</p>
     </div>
   )
 

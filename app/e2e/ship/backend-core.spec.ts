@@ -16,7 +16,7 @@
 //   gh workflow run ship.yml -f pr=<number> -f spec=backend-core.spec.ts -f build=test
 // Locally, after `npm run build:product-test` (heavy lock), with the test build served as ship.yml serves it:
 //   SHIP=1 BASE_URL=http://brand.localhost:8787 TEST_BUILD_INHOUSE_URL=http://inhouse.localhost:8787 TEST_ISSUER_PRIVATE_JWK_FILE=<key file>
-//   npx playwright test e2e/ship/backend-core.spec.ts --project=ship-desktop --project=ship-phone
+//   PHONE=1 npx playwright test e2e/ship/backend-core.spec.ts --project=ship-desktop --project=ship-phone
 //
 // The desktop and the phone project share one local database, so every scenario starts from whatever the last one left:
 // a name or time zone is picked as "not the current one", and each invited person is new.

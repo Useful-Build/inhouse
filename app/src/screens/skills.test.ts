@@ -116,13 +116,15 @@ describe('a brand skill whose maker had their personal data deleted', () => {
     const former = { ...active, by: 'a former member', canChange: false }
     expect(SkillsScreen.madeBy(active)).toBe('Made by Dana Example')
     expect(SkillsScreen.madeBy(former)).toBe('Made by a former member')
-    expect(SkillsScreen.byline(former)).toBe('Made by a former member in a chat.')
+    // Who made it is the side rail's "Made by", so the line under the title says only when it changed (U-08).
+    expect(SkillsScreen.byline(former)).toBe('')
+    expect(SkillsScreen.byline({ ...former, updatedAt: { iso: '2026-11-20T10:42:00.000Z', ms: Date.UTC(2026, 10, 20, 10, 42) } })).toMatch(/^Changed on Nov 20\.$/)
     expect(SkillsScreen.skillFacts(active)).toEqual([['Made by', 'Dana Example'], ['Who can change it', 'Dana Example and admins']])
     expect(SkillsScreen.skillFacts(former)).toEqual([['Made by', 'a former member'], ['Who can change it', 'Admins']])
     // Demo mock skill with the same "a former member" attribution behaves identically.
     const mockFormer = { ...former, by: 'a former member, in a chat', canChange: true }
     expect(SkillsScreen.madeBy(mockFormer)).toBe('Made by a former member')
-    expect(SkillsScreen.byline(mockFormer)).toBe('Made by a former member in a chat.')
+    expect(SkillsScreen.byline(mockFormer)).toBe('')
     expect(SkillsScreen.skillFacts(mockFormer)).toEqual([['Made by', 'a former member'], ['Who can change it', 'Admins']])
   })
 })

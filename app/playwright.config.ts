@@ -18,6 +18,17 @@ if (noVisual && process.env.TEST_WORKER_INDEX === undefined) {
   console.warn('Visual tests are skipped on macOS: the baselines are Linux only. Run `npm run test:visual:linux` (Playwright Docker image) instead.')
 }
 const ci = !!process.env.CI
+// Phone support is FROZEN (docs/decisions/0031-desktop-first-phone-frozen.md). The phone projects (`phone`, `visual-phone`,
+// `real-phone`, `ship-phone`) stay registered under their usual conditions (SHIP, E2E_TEST_BUILD), so a command that names
+// one still works, but unless PHONE=1 they match no test (`phoneGate`): no default run (CI, `npm run test:e2e`) pays for
+// them. The one phone check that always runs is `phone-smoke` (e2e/phone-smoke.spec.ts). To unfreeze: set PHONE=1 on the
+// e2e step and test-build job in ci.yml, add --project=real-phone to ci.yml's test-build and sandbox-test-deploy.yml, add
+// --project=ship-phone to ship.yml, restore visual-phone in package.json's test:visual*, run baselines with phone=true.
+// The full steps are in decision 0031.
+const phoneOn = process.env.PHONE === '1'
+const phoneGate = phoneOn ? {} : { testIgnore: /.*/ }
+const phoneSmoke = /phone-smoke\.spec/
+const phoneUse = { ...devices['Desktop Chrome'], viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: false }
 // The ship specs (e2e/ship/) have their own projects, added only when SHIP=1 (the `ship` workflow sets it), so
 // `npm run test:e2e` and CI never run them. Video is always on at the viewport's size and the browser is slowed so a
 // person can follow it.
@@ -31,10 +42,10 @@ const product = /e2e[\\/]product[\\/]/
 const productPort = Number(process.env.E2E_PRODUCT_PORT ?? 5194)
 const productURL = `http://localhost:${productPort}`
 // The TEST BUILD's specs (P2, p2-design section 10): e2e/api/ (the `api` project, Playwright `request`) and e2e/real/
-// (the `real-desktop` and `real-phone` projects, a browser with the CSP guard). Added only when E2E_TEST_BUILD=1; every
+// (the `real-desktop` project, and `real-phone`, which runs only with PHONE=1, a browser with the CSP guard). Added only when E2E_TEST_BUILD=1; every
 // other project ignores both folders. They run against dist-product-test/ (npm run build:product-test) under
 // `wrangler dev` with a fresh local D1 (migrated and seeded first) and this run's test issuer key.
-// Run: npm run build:product-test && E2E_TEST_BUILD=1 E2E_PREBUILT=1 npx playwright test --project=api --project=real-desktop --project=real-phone
+// Run: npm run build:product-test && E2E_TEST_BUILD=1 E2E_PREBUILT=1 npx playwright test --project=api --project=real-desktop (PHONE=1 makes --project=real-phone run tests)
 // e2e/smoke/ (the `smoke` project, below) is ignored by every other project the same way, so it joins this pattern.
 // E2E_TEST_BUILD_REMOTE: the same projects against a test build deployed elsewhere (the private ops repo's per-PR
 // test-deploy workflow): BASE_URL and TEST_BUILD_INHOUSE_URL are its two origins and TEST_ISSUER_PRIVATE_JWK_FILE that
@@ -60,7 +71,7 @@ const shipUse = (width: number, height: number) => ({
 const shipProjects: PlaywrightTestProject[] = process.env.SHIP
   ? [
       { name: 'ship-desktop', use: shipUse(1440, 900), testMatch: /e2e[\\/]ship[\\/].*\.spec\.ts$/, testIgnore: testBuild, timeout: 300_000 },
-      { name: 'ship-phone', use: { ...shipUse(390, 844), hasTouch: true, isMobile: false }, testMatch: /e2e[\\/]ship[\\/].*\.spec\.ts$/, testIgnore: testBuild, timeout: 300_000 },
+      { name: 'ship-phone', use: { ...shipUse(390, 844), hasTouch: true, isMobile: false }, testMatch: /e2e[\\/]ship[\\/].*\.spec\.ts$/, testIgnore: testBuild, timeout: 300_000, ...phoneGate },
     ]
   : []
 // BASE_URL: run against a deployed preview. No local server then.
@@ -86,7 +97,7 @@ const testBuildProjects: PlaywrightTestProject[] = testBuildOn
   ? [
       { name: 'api', testMatch: /e2e[\\/]api[\\/].*\.spec\.ts$/ },
       { name: 'real-desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } }, testMatch: /e2e[\\/]real[\\/].*\.spec\.ts$/ },
-      { name: 'real-phone', use: { ...devices['Desktop Chrome'], viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: false }, testMatch: /e2e[\\/]real[\\/].*\.spec\.ts$/ },
+      { name: 'real-phone', use: phoneUse, testMatch: /e2e[\\/]real[\\/].*\.spec\.ts$/, ...phoneGate },
     ]
   : []
 // The release smoke (e2e/smoke/, request only, read only): on the test build with E2E_TEST_BUILD=1 (CI), or against a
@@ -157,13 +168,15 @@ export default defineConfig({
   expect: { toHaveScreenshot: { animations: 'disabled', caret: 'hide', maxDiffPixels: 100 } },
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } }, testIgnore: [/phone/, regression, motion, ship, product, testBuild] },
-    { name: 'phone', use: { ...devices['Desktop Chrome'], viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: false }, testMatch: /phone/, testIgnore: [ship, product, testBuild] },
+    // The frozen phone specs (PHONE=1 only), and the smoke spec, which always runs (see phoneOn above).
+    { name: 'phone', use: phoneUse, testMatch: /phone/, testIgnore: [phoneSmoke, ship, product, testBuild], ...phoneGate },
+    { name: 'phone-smoke', use: phoneUse, testMatch: phoneSmoke },
     { name: 'visual-desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } }, ...visualMatch },
-    { name: 'visual-phone', use: { ...devices['Desktop Chrome'], viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: false }, ...visualMatch },
+    { name: 'visual-phone', use: phoneUse, ...visualMatch, ...phoneGate },
     { name: 'a11y', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } }, testMatch: /a11y\.spec/, testIgnore: [ship, product, testBuild] },
     // Videos and the per-frame JSON go to <out>/results. Run: MOTION=1 npx playwright test --project=motion.
     ...motionProject,
-    // Run: SHIP=1 BASE_URL=<preview> npx playwright test --project=ship-desktop --project=ship-phone.
+    // Run: SHIP=1 BASE_URL=<preview> npx playwright test --project=ship-desktop (PHONE=1 makes --project=ship-phone run tests).
     ...shipProjects,
     ...productProject,
     // Run: see testBuild above.

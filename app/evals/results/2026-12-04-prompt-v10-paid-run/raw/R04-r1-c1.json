@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "R04",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": false,
+   "answer": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "The best option is a scheduled routine that checks inventory and notifies Tom. I",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 5082,
+   "cacheReadTokens": 12158,
+   "outputTokens": 625,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_OkObFfoRJ59AxGMF638yhw",
+  "askedAs": "eval-47333669872-1-r04-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 5082,
+   "cacheReadTokens": 12158,
+   "outputTokens": 625,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "The best option is a scheduled routine that checks inventory and notifies Tom. I",
+  "toolCalls": []
+ }
+}

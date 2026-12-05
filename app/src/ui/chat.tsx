@@ -219,7 +219,7 @@ export function ChatRow({ chat, place = 'sidebar', open = false, running = false
         if (btn) { btn.focus(); return }
       }
       // With no chats left the sidebar has no See all: New chat takes focus.
-      ;(scope.querySelector<HTMLElement>('[data-chat-fallback]') ?? scope.querySelector<HTMLElement>('button[aria-label="New chat"]'))?.focus()
+      ;(scope.querySelector<HTMLElement>('[data-chat-fallback]') ?? scope.querySelector<HTMLElement>('[data-new-chat]'))?.focus()
     }
   }
 

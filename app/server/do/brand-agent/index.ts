@@ -24,7 +24,7 @@ import type { CardFactsRequest, ConnectGateway } from '../../../hub/index/contra
 import { questionWaits } from '../../questions/agent.ts'
 import { AgentCore } from './core.ts'
 import type {
-  Actor, AdmitActionAnswer, AdmitAnswer, AskWaitAnswer, BrandAgentParts, BrandAgentPorts, BrandAgentRpc, DeferDecision, DrainState, LeaseAnswer, ModelCallUsage, ModelCallWorst, PersonDataAnswer,
+  Actor, AdmitActionAnswer, AdmitAnswer, AskWaitAnswer, BrandAgentParts, BrandAgentPorts, BrandAgentRpc, DeferDecision, DrainState, LeaseAnswer, ModelCallEnd, ModelCallUsage, ModelCallWorst, PersonDataAnswer,
   PoolHealth, Refusal, RunScope, RunsHealth, SubmitTurn,
 } from './ports.ts'
 import { createAgentTables } from './schema.ts'
@@ -218,10 +218,14 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   async admitModelCall(turnId: string, callId: string, worst: ModelCallWorst): Promise<AdmitAnswer> {
     return this.core.admitModelCall(turnId, callId, worst)
   }
+  /** The most a lone call may hold now, asked before admission (S-45, gate.ts `room`); null: no clamp. */
+  async modelRoom(turnId: string, worstMicro: number): Promise<number | null> {
+    return this.core.modelRoom(turnId, worstMicro)
+  }
   async renewModelCall(turnId: string, callId: string, usage: ModelCallUsage): Promise<LeaseAnswer> {
     return this.core.renewModelCall(turnId, callId, usage)
   }
-  async releaseModelCall(turnId: string, callId: string, end: { usage: ModelCallUsage; cut: boolean }): Promise<LeaseAnswer> {
+  async releaseModelCall(turnId: string, callId: string, end: ModelCallEnd): Promise<LeaseAnswer> {
     return this.core.releaseModelCall(turnId, callId, end)
   }
   async writeToolCall(turnId: string, n: number, entry: AuditEntry): Promise<void> {
@@ -292,9 +296,9 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   // ---------- the API (routes 24, 27, 29-31, 35-37, 49) ----------
   /** Route 29's turn only: a structured-output format or an end task sent over RPC is dropped (`TaskContext.runs.submit` adds them). */
   async submitTurn(turn: SubmitTurn): Promise<SendTurnResult | Refusal> {
-    const { chatId, input, by, model, pickerId, effort, sideModel, maxTurns, webFetchDomains, webFetchOn, webSearch, subagentModel } = turn
+    const { chatId, input, by, model, pickerId, effort, sideModel, maxTurns, webFetchDomains, webFetchOn, webFetchTyped, webSearch, subagentModel } = turn
     return this.core.submitTurn({
-      chatId, input, by, model, pickerId, effort, sideModel, maxTurns, webFetchDomains, webSearch,
+      chatId, input, by, model, pickerId, effort, sideModel, maxTurns, webFetchDomains, webFetchTyped: webFetchTyped === true, webSearch,
       ...(webFetchOn === undefined ? {} : { webFetchOn }), ...(subagentModel === undefined ? {} : { subagentModel }),
     })
   }
@@ -377,6 +381,14 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   /** The runs signal (ops/signals/runs.ts): failures, stuck turns, damaged sessions, quarantined tasks. */
   async runsHealth(): Promise<RunsHealth> {
     return this.core.runsHealth(this.sched.quarantinedCount())
+  }
+  /** The web egress's claim on a link a person typed (S-29, core.ts `claimTypedLink`): true once, for a live turn on `runner`. */
+  async claimTypedLink(runner: string, link: string): Promise<boolean> {
+    return this.core.claimTypedLink(runner, link)
+  }
+  /** S-26: the links a person typed in the turn's chat (core.ts `chatTypedLinks`), which the answer check keeps. */
+  async chatTypedLinks(turnId: string): Promise<string[]> {
+    return this.core.chatTypedLinks(turnId)
   }
   /** Keep the last failure in this object's flags so a D1 write failure is observable after D1 recovers. */
   async noteEgressRecordFailure(): Promise<void> {

@@ -203,6 +203,38 @@ describe('extend refusals (failure 2) and a close freeing room (failure 3)', () 
   })
 })
 
+// S-45: the room the egress clamps `max_tokens` to. Fails if it counts only this turn's hold (the clamped call is then
+// refused `held`), skips the extend unit's rounding (refused by a few cents), or misses a cap lowered since.
+describe('headroom: what extend would grant now (S-45)', () => {
+  it("house's $10 cap, $6.00 spent, two other turns holding $1.00 each: $1.75 is left for t1, and exactly that is granted", async () => {
+    await resetUsage('$10')
+    await otherHolds(2, 1_000_000, 6_000_000)
+    await ledger.reserve(turnIn('t1'))
+    // $10 − $6 − ($2 + $0.25) = $1.75.
+    expect(await ledger.headroom('t1')).toBe(1_750_000)
+    expect(await ledger.extend('t1', 'c0', 1_750_001)).toEqual({ refused: 'held', ledgerHold: 250_000 })
+    expect(await ledger.extend('t1', 'c1', 1_750_000)).toEqual({ ok: true, ledgerHold: 2_000_000 })
+    expect(await ledger.headroom('t1')).toBe(0)
+  })
+
+  it('rounds down to the $0.05 extend unit, follows a lowered cap at once, and is 0 for a final turn', async () => {
+    await resetUsage('$10')
+    await otherHolds(0, 0, 9_000_000)
+    await ledger.reserve(turnIn('t1'))
+    expect(await ledger.extend('t1', 'c1', 600_000)).toEqual({ ok: true, ledgerHold: 850_000 })
+    await ledger.close('t1', 'c1', 30_000, 280_000)
+    // $10 − $9 − $0.28 = $0.72, rounded down to $0.70.
+    expect(await ledger.headroom('t1')).toBe(700_000)
+    expect(await ledger.extend('t1', 'c2', 700_001)).toEqual({ refused: 'cap_reached', ledgerHold: 280_000 })
+    await setSetting('s:cap', '$9.50')
+    // $9.50 − $9 − $0.28 = $0.22, rounded down to $0.20.
+    expect(await ledger.headroom('t1')).toBe(200_000)
+    await ledger.settle('t1', 30_000, NOV)
+    expect(await ledger.headroom('t1')).toBe(0)
+    await expect(ledger.headroom('nobody')).rejects.toThrow(/holds nothing/)
+  })
+})
+
 describe('a lost reply, retried, counts once (failure 4)', () => {
   it('reserve, extend, close and settle each commit once when their reply is lost', async () => {
     await resetUsage('$20')

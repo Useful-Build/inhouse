@@ -11,7 +11,7 @@ const files = (dir: string): string[] => readdirSync(new URL(`../${dir}`, import
 
 describe('the connect page loads on first use', () => {
   it('App.tsx imports it dynamically, and nothing else in src imports it at run time', () => {
-    expect(read('src/App.tsx')).toMatch(/lazyRoute\(\(\) => import\('\.\/screens\/tools\/connect'\)/)
+    expect(read('src/App.tsx')).toMatch(/lazyRoute\(chunk\(\(\) => import\('\.\/screens\/tools\/connect'\)\)/)
     const page = /(^|\/)screens\/tools\/connect(\/index)?$|^\.\/connect$|^\.\/tools\/connect$/
     for (const file of files('src').filter(f => !f.startsWith('src/screens/tools/connect/'))) {
       expect(runtimeImports(read(file)).filter(i => page.test(i)), `${file} imports the connect page up front`).toEqual([])

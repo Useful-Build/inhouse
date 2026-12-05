@@ -105,7 +105,7 @@ const SHOWN = "NOT (role = 'user' AND extra_json IS NOT NULL AND json_extract(ex
 function message(r: MessageRow): StoredMessage {
   const where = { turnId: r.turn_id, runId: r.run_id, pos: r.pos, at: instant(r.at_ms) }
   const extra = (r.extra_json === null ? {} : JSON.parse(r.extra_json)) as {
-    quote?: string; attachments?: { name: string }[]; trace?: string; failure?: TurnFailure; retryQuestion?: string; why?: CancelWhy
+    quote?: string; attachments?: { name: string }[]; trace?: string; failure?: TurnFailure; retryQuestion?: string; cheaper?: string; why?: CancelWhy
     outcome?: 'stopped' | 'interrupted'; source?: string
   }
   // A turn the server wrote (Stage 1: M1-P's job continuation, M1-D's action resume): the server's own note, never the
@@ -126,7 +126,8 @@ function message(r: MessageRow): StoredMessage {
     return { id: r.id, role: 'agent', part: JSON.parse(r.part_json), trace: extra.trace ?? r.turn_id, ...(r.model === null ? {} : { model: r.model }), ...where }
   }
   // An end row (projection.ts): how its turn ended, for the client to put in words.
-  const end: TurnEnd | null = extra.failure !== undefined ? { failure: extra.failure, retryQuestion: extra.retryQuestion ?? '' }
+  const end: TurnEnd | null = extra.failure !== undefined
+    ? { failure: extra.failure, retryQuestion: extra.retryQuestion ?? '', ...(extra.cheaper === undefined ? {} : { cheaper: extra.cheaper }) }
     : extra.outcome !== undefined ? { outcome: extra.outcome } : extra.why !== undefined ? { why: extra.why } : null
   return { id: r.id, role: 'event', text: r.text, ...(end === null ? {} : { end }), ...where }
 }

@@ -11,9 +11,11 @@ import { agent } from '../../agent'
 import type { Job } from '../../agent/types'
 import { AgentError } from '../../agent/types'
 import { NOT_FOUND } from '../../../shared/contract/error-codes'
+import { FAIL } from '../../../shared/contract/chat-codes'
 import { cn } from '@/lib/utils'
 import { AgentMark, Button, Icon } from '../../ui'
 import { useOpenChatMessages } from './open-messages'
+import { useCan } from '../../state/can'
 import { cancelFocus, jobShown, takeStored } from './job-status'
 import type { CancelFocus, StoredJob } from './job-status'
 import type { ChatView } from './view'
@@ -44,10 +46,15 @@ export function JobStatus({ chatId, view }: { chatId: string | null; view: ChatV
   /** A job's end is final: an older read that still says running never takes it back (job-status.ts `takeStored`). */
   const take = (chatId: string, job: Job | null) => setStored(prev => takeStored(prev, { chatId, job }))
 
-  // Read again on the chat, on this tab's job events, and when the followed turn or run ends.
-  const liveKey = `${live?.jobId ?? ''}:${live?.state ?? ''}:${view?.live ?? ''}:${view?.openRuns.length ?? 0}`
+  // Read again on the chat, on this tab's job events, and (U-15) when a turn ends while a job is known, or a turn ended at a
+  // limit (it may have become a job). A plain answer in a chat with no job reads nothing more.
+  const jobKnown = live !== null || (stored?.chatId === chatId && stored.job !== null)
+  const limitEnds = view ? Object.values(view.turns).filter(t => t.state === 'interrupted' || (t.state === 'failed' && (t.failure === FAIL.maxTurns || t.failure === FAIL.turnBudget))).length : 0
+  const liveKey = jobKnown ? `${live?.jobId ?? ''}:${live?.state ?? ''}:${view?.live ?? ''}:${view?.openRuns.length ?? 0}` : `none:${limitEnds}`
+  // Route 100 is a brand person's (U-12): the Inhouse team's client never asks it.
+  const canRead = useCan('chat')
   useEffect(() => {
-    if (chatId === null) return
+    if (chatId === null || !canRead) return
     let gone = false
     const started = epoch.current
     const fresh = () => !gone && started === epoch.current
@@ -59,7 +66,7 @@ export function JobStatus({ chatId, view }: { chatId: string | null; view: ChatV
       },
     )
     return () => { gone = true }
-  }, [chatId, liveKey, reads])
+  }, [chatId, liveKey, reads, canRead])
 
   const shown = chatId === null ? null : jobShown(live, stored?.chatId === chatId ? stored.job : null, messages)
   const running = shown?.kind === 'running'

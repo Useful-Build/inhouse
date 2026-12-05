@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "E02",
+  "cat": "e2e",
+  "pair": null,
+  "rep": 1,
+  "chat": 2,
+  "pass": false,
+  "checks": {
+   "tool": false,
+   "answer": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "I can't tell. I don't have access to a calendar, so I can't see your schedule fo",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 5129,
+   "cacheReadTokens": 12158,
+   "outputTokens": 209,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_2WcK3BupJqS4fCcoNkFAug",
+  "askedAs": "eval-47333669872-1-e02-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 5129,
+   "cacheReadTokens": 12158,
+   "outputTokens": 209,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "I can't tell. I don't have access to a calendar, so I can't see your schedule fo",
+  "toolCalls": []
+ }
+}
