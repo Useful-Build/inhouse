@@ -10,7 +10,7 @@
 //     non-breaking space inside a bare address), or the scan's own work runs past its budget.
 // The route tests (server/egress/answer-links.test.ts) and the render test (src/screens/chat/answer-links.render.test.ts)
 // check what's stored and rendered on their own terms.
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { fc, test as fcTest } from '@fast-check/vitest'
 import { keepBareGreaterThan } from './markdown-quote.ts'
 import { CUT_JOINTS, CUT_SCHEME_CASES, CUT_TARGETS, CUT_WRAPS, cutScheme } from '../server/egress/testing/answer-link-cases.ts'
@@ -18,6 +18,26 @@ import { fromMarkdown } from 'mdast-util-from-markdown'
 import { gfmFromMarkdown } from 'mdast-util-gfm'
 import { gfm } from 'micromark-extension-gfm'
 import { addressCandidates, containerDepth, JAMMED_MAX, LINK_REMOVED, mayHoldAddress, mergeCandidates, PARSE_BUDGET, PARSE_MAX_DEPTH, parseBudget, parseCost, replaceCandidates, scanAddresses, workBudget, type AddressCandidate } from './answer-links.ts'
+import { DEEP, fastestOf3 } from './testing/wall-clock.ts'
+
+/** The parser's calls and the characters it read: the work held as a count, not in milliseconds (CH-14). */
+const parsed = vi.hoisted(() => ({ calls: 0, chars: 0 }))
+vi.mock('mdast-util-from-markdown', async real => {
+  const m = await real<typeof import('mdast-util-from-markdown')>()
+  const counted = (value: string, ...rest: unknown[]) => {
+    parsed.calls++
+    parsed.chars += value.length
+    return (m.fromMarkdown as (...a: unknown[]) => unknown)(value, ...rest)
+  }
+  return { ...m, fromMarkdown: counted as unknown as typeof m.fromMarkdown }
+})
+/** Counts the parser's work in `run` alone. */
+const parserWork = <T>(run: () => T): { out: T; calls: number; chars: number } => {
+  parsed.calls = 0
+  parsed.chars = 0
+  const out = run()
+  return { out, calls: parsed.calls, chars: parsed.chars }
+}
 
 /** Each place as its span's text and its forms' addresses (null: unreadable). */
 const found = (text: string) => addressCandidates(text).map(c => ({ at: text.slice(c.start, c.end), urls: c.forms.map(f => f.url?.href ?? null) }))
@@ -100,10 +120,11 @@ describe('replaceCandidates', () => {
 describe('round 3: discovery has a hard work budget', () => {
   it('a long hostile text stops at the budget (linear in its length) and says so', () => {
     for (const hostile of ['https:'.repeat(40_000), `${'[x]('.repeat(30_000)}https://e.test/`, `https://e.test/${')'.repeat(60_000)}`, '&#104;ttps:'.repeat(20_000), `${'](<'.repeat(30_000)}x`]) {
-      const started = performance.now()
-      const scan = scanAddresses(hostile)
-      expect(performance.now() - started).toBeLessThan(1000)
+      const { out: scan, calls, chars } = parserWork(() => scanAddresses(hostile))
       expect(scan.steps).toBeLessThanOrEqual(workBudget(hostile.length) + 4 * hostile.length)
+      // The parser reads the text once at most (its rewrite adds a `\` before a `>`).
+      expect(calls).toBeLessThanOrEqual(1)
+      expect(chars).toBeLessThanOrEqual(2 * hostile.length)
     }
     expect(scanAddresses('https:'.repeat(40_000)).overflow).toBe(true)
   })
@@ -219,9 +240,8 @@ describe('round 4: the parse and the merge are inside the budget', () => {
   it('text the parser would take too long on is past the parse budget, whatever it holds: reported, never parsed', () => {
     for (const hostile of [`https://e.test/ ${'*'.repeat(6000)}a${'*'.repeat(6000)}`, `https://e.test/\n${'> '.repeat(8000)}x`, `https://e.test/\n\n${'a\n=\n\n'.repeat(12_000)}`, `www.e.test ${'[x]('.repeat(4000)}`]) {
       expect(parseCost(hostile)).toBeGreaterThan(PARSE_BUDGET)
-      const started = performance.now()
-      const scan = scanAddresses(hostile)
-      expect(performance.now() - started).toBeLessThan(1000)
+      const { out: scan, calls } = parserWork(() => scanAddresses(hostile))
+      expect(calls).toBe(0)
       expect(scan).toMatchObject({ candidates: [], overflow: true })
     }
   })
@@ -286,31 +306,10 @@ describe('P1b: an address that runs from one node into the next is a place', () 
   })
 })
 
-// Wall-clock guards here are held as a ratio. A CI runner is 1.3 to 2 times slower than a laptop and busier, so a limit
-// in milliseconds failed there on code that had not changed. Each guard times a calibration task in the same run (the
-// same input, with the work that could go wrong left out) and holds the guarded work to K times it; both slow down
-// together on a slow machine. The milliseconds that stay are a cap for a hang, 10 times the laptop's time or more.
-/** How long `run` takes, in milliseconds. */
-function timed(run: () => void): number {
-  const started = performance.now()
-  run()
-  return performance.now() - started
-}
-/**
- * The fastest of up to three rounds of each task, taken turn about, so a pause on the machine falls on both or is
- * dropped. The calibration is timed twice a round and the faster kept: a pause during it would make the ratio smaller
- * and let slow work through. The rounds stop once the ratio is under `k`: work that is fast is done in one round, and
- * work that is slow runs all three and fails.
- */
-function fastestOf3(guarded: () => void, calibration: () => void, k: number): { guarded: number; calibration: number } {
-  let g = Infinity
-  let c = Infinity
-  for (let i = 0; i < 3 && !(g / c < k); i++) {
-    c = Math.min(c, timed(calibration), timed(calibration))
-    g = Math.min(g, timed(guarded))
-  }
-  return { guarded: g, calibration: c }
-}
+// Wall-clock guards here are held as a ratio, and run in the deep tier only (shared/testing/wall-clock.ts). Each
+// guard times a calibration task in the same run (the same input, with the work that could go wrong left out) and
+// holds the guarded work to K times it; both slow down together on a slow machine. The milliseconds that stay are a
+// cap for a hang, 10 times the laptop's time or more. The PR run holds the same work as a count.
 
 describe('P1b: many addresses in one run of characters', () => {
   const bare = (n: number) => Array.from({ length: n }, (_, i) => `https://s${i}.example.test/p`).join(',')
@@ -380,7 +379,14 @@ describe('P1b: many references to one definition', () => {
     expect(scan.candidates).toHaveLength(30)
     expect(scan.candidates.every(c => c.forms.every(f => f.url !== null))).toBe(true)
   })
-  it('700 references to a 100,000-character address overflow before the drawn text (70 million characters) is built', () => {
+  it('700 references to a 100,000-character address overflow, with the text parsed once', () => {
+    const text = `${'[a][x]'.repeat(700)}\n\n[x]: ${definition(100_000)}`
+    const { out: scan, calls, chars } = parserWork(() => scanAddresses(text))
+    expect(scan).toMatchObject({ candidates: [], overflow: true })
+    expect(calls).toBe(1)
+    expect(chars).toBeLessThanOrEqual(2 * text.length)
+  })
+  it.runIf(DEEP)('700 references to a 100,000-character address overflow before the drawn text (70 million characters) is built', () => {
     const text = `${'[a][x]'.repeat(700)}\n\n[x]: ${definition(100_000)}`
     // That writing has no count to read (it is the parser's tree being read), so the clock is held, against the same
     // scan of 7 references to the same address: the parse of the definition is most of both. On a laptop the 700 take
@@ -449,7 +455,7 @@ describe('P1b: stacked list and quote markers are held to a depth the parse boun
   // the two parses take about as long as each other: a short one beside a long one is held up less on a machine with
   // more work than cores, and the ratio came out at 77 there. In milliseconds the slowest of these takes 330 on a
   // laptop.
-  it('at the cap the parser stays inside the bound: texts of stacked markers that fill the budget parse in at most 50 times the time of as much plain prose', () => {
+  it.runIf(DEEP)('at the cap the parser stays inside the bound: texts of stacked markers that fill the budget parse in at most 50 times the time of as much plain prose', () => {
     const parse = (text: string) => () => { fromMarkdown(text, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] }) }
     const SENTENCE = 'The bottle keeps drinks cold for a day and is sold in three sizes. '
     const PROSE_TIMES = 10

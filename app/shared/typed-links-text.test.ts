@@ -26,10 +26,30 @@
 //    inside it is granted;
 //  - a triple-backtick span with a single backtick inside closes early and exposes the URL in the code.
 import { fc, it } from '@fast-check/vitest'
-import { describe, expect } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { TYPED_LINK_MAX_CHARS, TYPED_LINKS_MAX, typedLinkKey } from './protocol/typed-links.ts'
 import { parseCost } from './answer-links.ts'
 import { maskedSpans, trimTail, typedBudget, TYPED_MAX_DEPTH, TYPED_PARSE_BUDGET, typedLinkSpans, typedLinksOf } from './typed-links-text.ts'
+import { DEEP, doublingRatio } from './testing/wall-clock.ts'
+
+/** The parser's calls and the characters it read: the work held as a count, not in milliseconds (CH-14). */
+const parsed = vi.hoisted(() => ({ calls: 0, chars: 0 }))
+vi.mock('mdast-util-from-markdown', async real => {
+  const m = await real<typeof import('mdast-util-from-markdown')>()
+  const counted = (value: string, ...rest: unknown[]) => {
+    parsed.calls++
+    parsed.chars += value.length
+    return (m.fromMarkdown as (...a: unknown[]) => unknown)(value, ...rest)
+  }
+  return { ...m, fromMarkdown: counted as unknown as typeof m.fromMarkdown }
+})
+/** Counts the parser's work in `run` alone. */
+const parserWork = <T>(run: () => T): { out: T; calls: number; chars: number } => {
+  parsed.calls = 0
+  parsed.chars = 0
+  const out = run()
+  return { out, calls: parsed.calls, chars: parsed.chars }
+}
 
 describe('typedLinksOf', () => {
   it.each([
@@ -372,6 +392,8 @@ describe('P1a: the parsed-Markdown extractor', () => {
     expect(left).toEqual({ left: TYPED_PARSE_BUDGET, skipped: 0 })
   })
 
+  const HOSTILE_UNITS = ['<https://x.example.com/a\n', '<https://x.example.com/a ', 'https://x.example.com/a` ', '> ', '- ', '[', '*a ']
+  const hostile = (unit: string, length: number) => unit.repeat(Math.ceil(length / unit.length)).slice(0, length) + ' https://own.example.com/x'
   it.each([
     ['unclosed angle destinations, one per line', '<https://x.example.com/a\n'],
     ['unclosed angle destinations, one line', '<https://x.example.com/a '],
@@ -380,27 +402,36 @@ describe('P1a: the parsed-Markdown extractor', () => {
     ['nested lists past the stack', '- '],
     ['open brackets', '['],
     ['emphasis runs', '*a '],
-  ])('200,000 characters of %s take well under a second', (_n, unit) => {
-    const text = unit.repeat(Math.ceil(200_000 / unit.length)).slice(0, 200_000) + ' https://own.example.com/x'
-    const t0 = performance.now()
-    typedLinksOf(text)
-    expect(performance.now() - t0).toBeLessThan(1000)
+  ])('200,000 characters of %s are parsed once at most', (_n, unit) => {
+    const text = hostile(unit, 200_000)
+    const { calls, chars } = parserWork(() => typedLinksOf(text))
+    expect(calls).toBeLessThanOrEqual(1)
+    expect(chars).toBeLessThanOrEqual(text.length)
   })
 
-  it('200,000 closing brackets after a link take well under a second (review: the old trim was quadratic)', () => {
-    const t0 = performance.now()
-    expect(typedLinksOf(`https://a.example.com/${')'.repeat(200_000)}`)).toEqual([])
-    expect(performance.now() - t0).toBeLessThan(1000)
+  test.runIf(DEEP)('hostile texts are read in linear time: twice the text takes about twice as long', () => {
+    for (const unit of HOSTILE_UNITS) {
+      const texts = new Map([100_000, 200_000].map(n => [n, hostile(unit, n)]))
+      expect(doublingRatio(n => typedLinksOf(texts.get(n)!), 100_000), unit).toBeLessThan(3)
+    }
+    const brackets = new Map([100_000, 200_000].map(n => [n, `https://a.example.com/${')'.repeat(n)}`]))
+    expect(doublingRatio(n => typedLinksOf(brackets.get(n)!), 100_000), 'closing brackets').toBeLessThan(3)
   })
 
-  it('the parser at the edge of the budget still takes under 2 seconds', () => {
+  it('200,000 closing brackets after a link are refused before the parser (review: the old trim was quadratic; the deep run times it)', () => {
+    const { out, calls } = parserWork(() => typedLinksOf(`https://a.example.com/${')'.repeat(200_000)}`))
+    expect(out).toEqual([])
+    expect(calls).toBe(0)
+  })
+
+  it('the parser at the edge of the budget reads the text once', () => {
     let n = 1
     while (parseCost(`${'](' .repeat(n * 2)} https://own.example.com/x`) <= TYPED_PARSE_BUDGET) n *= 2
     const text = `${'](' .repeat(n)} https://own.example.com/x`
     expect(parseCost(text)).toBeLessThanOrEqual(TYPED_PARSE_BUDGET)
-    const t0 = performance.now()
-    typedLinksOf(text)
-    expect(performance.now() - t0).toBeLessThan(2000)
+    const { calls, chars } = parserWork(() => typedLinksOf(text))
+    expect(calls).toBe(1)
+    expect(chars).toBe(text.length)
   })
 })
 

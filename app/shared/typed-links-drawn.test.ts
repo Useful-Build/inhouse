@@ -14,10 +14,30 @@
 //    one address, and one draws while the other doesn't;
 //  - a big ordinary answer (a 200-row linked table, 30 linked answers) is too costly and every later link is dropped;
 //  - drawing is slow on a hostile text, or the comparison is quadratic.
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { PARSE_BUDGET, parseCost } from './answer-links.ts'
 import { agentStrings, DRAWN_MAX, drawEvent, drawnText, fitRow, GROUPS_MAX, linksWrittenIn, ROW_MAX, stringsIn } from './typed-links-drawn.ts'
 import { typedLinksOf } from './typed-links-text.ts'
+import { DEEP, doublingRatio, timed } from './testing/wall-clock.ts'
+
+/** The parser's calls and the characters it read: the work held as a count, not in milliseconds (CH-14). */
+const parsed = vi.hoisted(() => ({ calls: 0, chars: 0 }))
+vi.mock('mdast-util-from-markdown', async real => {
+  const m = await real<typeof import('mdast-util-from-markdown')>()
+  const counted = (value: string, ...rest: unknown[]) => {
+    parsed.calls++
+    parsed.chars += value.length
+    return (m.fromMarkdown as (...a: unknown[]) => unknown)(value, ...rest)
+  }
+  return { ...m, fromMarkdown: counted as unknown as typeof m.fromMarkdown }
+})
+/** Counts the parser's work in `run` alone. */
+const parserWork = <T>(run: () => T): { out: T; calls: number; chars: number } => {
+  parsed.calls = 0
+  parsed.chars = 0
+  const out = run()
+  return { out, calls: parsed.calls, chars: parsed.chars }
+}
 
 const OWN = 'https://own.example.org/a'
 const SUB = 'https://c2vjcmv0.evil.example.com/'
@@ -287,27 +307,28 @@ describe('#934 round 4: drawn once, robust by construction', () => {
   })
 
   // Round 3 (Fable, medium 3): these lost every typed link to the send's budget. Each is drawn once, when stored.
-  it('a 200-row linked table and 30 answers of 12 linked paragraphs are drawn, within the budget, in well under a second each', () => {
+  it('a 200-row linked table and 30 answers of 12 linked paragraphs are drawn, within the budget, by one parse each', () => {
     const table = `| Item | Source |\n|---|---|\n${Array.from({ length: 200 }, (_, i) => `| Row ${i} | [report ${i}](https://docs.example.com/r/${i}?q=${i}) |`).join('\n')}`
     const answer = Array.from({ length: 12 }, (_, i) => `Paragraph ${i} cites [source ${i}](https://news.example.org/a/${i}) and **more**.`).join('\n\n')
     for (const text of [table, ...Array.from({ length: 30 }, () => answer)]) {
-      const t0 = performance.now()
-      const stored = drawEvent([text])
-      expect(performance.now() - t0).toBeLessThan(1000)
+      const { out: stored, calls, chars } = parserWork(() => drawEvent([text]))
+      // Drawn by one parse of the text.
+      expect(calls).toBe(1)
+      expect(chars).toBe(text.length)
       expect(stored.undrawable).toBe(false)
       expect(linksWrittenIn([T, OWN], text, stored)).toEqual([])
     }
     expect(linksWrittenIn(['https://docs.example.com/r/7?q=7'], table)).toEqual(['https://docs.example.com/r/7?q=7'])
   })
 
-  it('hostile texts are drawn or refused in well under a second; 500 links reach the parser', () => {
+  const HOSTILE = (n: number) => [`https://a.example.com/${')'.repeat(n)}x`, `https://a.example.com/${'.)'.repeat(n / 2)}`, '<!--'.repeat(n / 4), '[a](x)'.repeat(n / 20), `${'<i>'.repeat(60)}x`.repeat(n / 1000), '![a](x)'.repeat(n / 66)]
+  it('hostile texts are drawn by one parse at most, or refused before it; 500 links reach the parser', () => {
     const reached = '[a](x)'.repeat(500)
     expect(parseCost(reached)).toBeLessThan(PARSE_BUDGET)
-    for (const text of [reached, `https://a.example.com/${')'.repeat(200_000)}x`, `https://a.example.com/${'.)'.repeat(100_000)}`, '<!--'.repeat(50_000), '[a](x)'.repeat(10_000), `${'<i>'.repeat(60)}x`.repeat(200), '![a](x)'.repeat(3000)]) {
-      const t0 = performance.now()
-      const stored = drawEvent([text])
-      linksWrittenIn(['https://own.example.org/a/b'], text, stored)
-      expect(performance.now() - t0, text.slice(0, 30)).toBeLessThan(1000)
+    for (const text of [reached, ...HOSTILE(200_000)]) {
+      const { calls, chars } = parserWork(() => linksWrittenIn(['https://own.example.org/a/b'], text, drawEvent([text])))
+      expect(calls, text.slice(0, 30)).toBeLessThanOrEqual(1)
+      expect(chars, text.slice(0, 30)).toBeLessThanOrEqual(text.length)
     }
     expect(drawEvent([reached])).toEqual({ drawn: `${'a'.repeat(500)}\n\n${'x\n'.repeat(500)}`.trimEnd(), undrawable: false })
   })
@@ -317,25 +338,36 @@ describe('#934 round 4: drawn once, robust by construction', () => {
   // linear in their text), timed in the same run. On a laptop comparing takes 0.043 of drawing (39 ms against 900);
   // K is 0.15 (the old 200 ms was 0.22 there). A compare that draws each event again takes 0.99 of it, and one with a
   // loop over every pair of characters in an event 0.92.
-  it('comparing 2,000 stored events of linked answers takes well under a sixth of the time it takes to draw them', () => {
+  it.runIf(DEEP)('hostile texts are drawn or refused in linear time: twice the text takes about twice as long', () => {
+    for (const [i, text] of HOSTILE(100_000).entries()) {
+      const texts = new Map([[100_000, text], [200_000, HOSTILE(200_000)[i]!]])
+      expect(doublingRatio(n => linksWrittenIn(['https://own.example.org/a/b'], texts.get(n)!, drawEvent([texts.get(n)!])), 100_000), text.slice(0, 30)).toBeLessThan(3)
+    }
+  })
+
+  it('comparing 2,000 stored events of linked answers parses none of them again', () => {
+    const events = Array.from({ length: 2000 }, (_, i) => `Item ${i}: the **quarterly** report at [Acme docs](https://docs.example.com/reports/q${i}?ref=chat&id=${i * 7919}) says revenue grew; see https://news.example.org/a/${i}. `.repeat(4))
+    const stored = events.map(e => drawEvent([e]))
+    const typed = ['https://evil.example.com/?d=SECRET', SUB, 'https://docs.example.com/reports/q1999?ref=chat&id=15830081']
+    const { out: found, calls } = parserWork(() => new Set(events.flatMap((e, j) => linksWrittenIn(typed, e, stored[j]))))
+    expect([...found]).toEqual([typed[2]])
+    expect(calls).toBe(0)
+  })
+
+  it.runIf(DEEP)('comparing 2,000 stored events of linked answers takes well under a sixth of the time it takes to draw them', () => {
     const events = Array.from({ length: 2000 }, (_, i) => `Item ${i}: the **quarterly** report at [Acme docs](https://docs.example.com/reports/q${i}?ref=chat&id=${i * 7919}) says revenue grew; see https://news.example.org/a/${i}. `.repeat(4))
     // Timed in two halves (the events are alike), and twice the faster half is the calibration: a pause during the
     // drawing would make the ratio smaller and let a slow compare through.
     const stored: ReturnType<typeof drawEvent>[] = []
     let half = Infinity
-    for (const from of [0, 1000]) {
-      const drawStarted = performance.now()
-      for (let i = from; i < from + 1000; i++) stored.push(drawEvent([events[i]!]))
-      half = Math.min(half, performance.now() - drawStarted)
-    }
+    for (const from of [0, 1000]) half = Math.min(half, timed(() => { for (let i = from; i < from + 1000; i++) stored.push(drawEvent([events[i]!])) }))
     const drawing = 2 * half
     const typed = ['https://evil.example.com/?d=SECRET', SUB, 'https://docs.example.com/reports/q1999?ref=chat&id=15830081']
     // The fastest of three, so a pause on the machine during one is dropped.
     let comparing = Infinity
     for (let i = 0; i < 3; i++) {
-      const t0 = performance.now()
-      const found = new Set(events.flatMap((e, j) => linksWrittenIn(typed, e, stored[j])))
-      comparing = Math.min(comparing, performance.now() - t0)
+      let found = new Set<string>()
+      comparing = Math.min(comparing, timed(() => { found = new Set(events.flatMap((e, j) => linksWrittenIn(typed, e, stored[j]))) }))
       expect([...found]).toEqual([typed[2]])
     }
     expect(comparing / drawing).toBeLessThan(0.15)
