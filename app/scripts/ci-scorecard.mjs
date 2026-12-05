@@ -17,7 +17,8 @@
 //       every ci.yml run created in the window (UTC days, both included)
 //   ledger --since <YYYY-MM-DD> --until <YYYY-MM-DD> [--markdown <file>] [--json <file>] [--cache <dir>] [--write-issues]
 //       every failed merge-queue group in the window: its first failed job and step, the tests that failed (from the
-//       failed jobs' logs) with any property seed and path, and what happened next to its PR: requeued unchanged and
+//       failed jobs' logs) with the job's run seed (`Property seed <n> (replay: PROP_SEED=<n>)`, the one to replay with,
+//       targeted.yml's prop_seed) and any property's own seed and path, and what happened next to its PR: requeued unchanged and
 //       passed (a flake or infra, unless a person finds otherwise), changed before it passed (a real catch or a fix),
 //       not passed yet, or unknown PR head (no run of the PR before the group). With --write-issues (the scheduled job
 //       only), one open issue per test that failed in a group requeued unchanged, labelled `flake`; a second hit within
@@ -137,13 +138,20 @@ const dropSeed = title => title.replace(/ \(with seed=-?\d+\)/g, '').trim()
 /**
  * The failed tests in a failed job's log, in order, each once: Playwright's numbered failure list (`1) [api] ›
  * e2e/api/x.spec.ts:10:5 › title`), Vitest's FAIL lines (`FAIL |server| server/x.test.ts > d > title`) and the file
- * an unhandled error came from, with the fast-check seed and path the failure printed (`seed: -1, path: "1:2"`), if any.
+ * an unhandled error came from, with the fast-check seed and path the failure printed (`seed: -1, path: "1:2"`), if any,
+ * and its job's run seed (`runSeed`, from the `Property seed <n> (replay: PROP_SEED=<n>)` line Vitest's config prints
+ * first). The run seed replays the run (targeted.yml's prop_seed); the property's seed is the one build-support/prop-seed.ts
+ * derived from it for that property, and replays nothing given as prop_seed.
  */
 export function parseFailures(log) {
   const out = new Map()
+  const runSeeds = new Map()
   let current
   for (const raw of log.split('\n')) {
     const line = logText(raw)
+    const job = raw.includes('\t') ? raw.split('\t')[0] : ''
+    const run = /Property seed (-?\d+) \(replay: PROP_SEED=/.exec(line)
+    if (run) { runSeeds.set(job, Number(run[1])); continue }
     const pw = /^\s*\d+\) \[([^\]]+)\] › (\S+?):\d+:\d+ › (.+?)\s*─*\s*$/.exec(line)
     // Vitest names the project `|server|` without colour and as a coloured badge (` server `, plain once stripped) with it.
     const vt = /^\s*(?:FAIL|×|✗)\s+(?:\|([^|]+)\|\s+|([\w-]+)\s+(?=\S+\.test\.))?(\S+\.test\.[cm]?[jt]sx?) > (.+?)(?:\s+\d+ms)?\s*$/.exec(line)
@@ -152,7 +160,8 @@ export function parseFailures(log) {
     if (pw || vt || un) {
       const [project, file, title] = pw ? [pw[1], pw[2].replace(/^app\//, ''), pw[3]] : vt ? [vt[1] ?? vt[2] ?? '', vt[3], vt[4]] : ['', un[1], '(an unhandled error)']
       const id = `[${project}] ${file} › ${dropSeed(title)}`
-      current = out.get(id) ?? { id, project, file, title: dropSeed(title), seed: undefined, path: undefined }
+      current = out.get(id) ?? { id, project, file, title: dropSeed(title), runSeed: undefined, seed: undefined, path: undefined }
+      if (current.runSeed === undefined) current.runSeed = runSeeds.get(job)
       out.set(id, current)
       continue
     }
@@ -212,10 +221,16 @@ export function scorecardMarkdown(card, { since, until }) {
   ].join('\n')
 }
 
+/** A failed test's seeds, labelled: the run seed replays it (prop_seed); the property's own seed doesn't. */
+export function seedText(t) {
+  return (t.runSeed !== undefined ? ` Run seed ${t.runSeed} (replay: prop_seed=${t.runSeed}).` : '')
+    + (t.seed !== undefined ? ` Property seed ${t.seed}, path "${t.path}" (derived from the run seed; not a prop_seed).` : '')
+}
+
 export function ledgerMarkdown(groups, { since, until }) {
   const lines = [`### Failed merge-queue groups, ${since} to ${until}: ${groups.length}`, '', '| Run | PR | First failed job (step) | Failed tests | Next |', '|---|---|---|---|---|']
   for (const g of groups) {
-    const tests = g.tests.length ? g.tests.map(t => `\`${t.id}\`${t.seed !== undefined ? ` seed ${t.seed} path ${t.path}` : ''}`).join('<br>') : '(no test named in the log)'
+    const tests = g.tests.length ? g.tests.map(t => `\`${t.id}\`${seedText(t)}`).join('<br>') : '(no test named in the log)'
     lines.push(`| [${g.id}](${g.url}) | ${g.pr ? `#${g.pr}` : 'n/a'} | ${g.failedJob ? `${g.failedJob.name} (${g.failedJob.step ?? 'n/a'})` : 'n/a'} | ${tests} | ${g.outcome} |`)
   }
   const by = o => groups.filter(g => g.outcome === o).length
@@ -299,7 +314,7 @@ function writeIssues(repo, groups, log) {
   for (const { t, g } of hits) {
     const mark = MARK(t.id)
     let issue = open.find(i => i.body?.includes(mark))
-    const hitLine = `${HIT(g.id)}\nFailed merge-queue group [${g.id}](${g.url}) on ${g.created.slice(0, 10)} (PR #${g.pr}), passed unchanged in run ${g.passedRun}.${t.seed !== undefined ? ` Seed ${t.seed}, path "${t.path}".` : ''}`
+    const hitLine = `${HIT(g.id)}\nFailed merge-queue group [${g.id}](${g.url}) on ${g.created.slice(0, 10)} (PR #${g.pr}), passed unchanged in run ${g.passedRun}.${seedText(t)}`
     if (!issue) {
       const body = `${mark}\nFlaky test: \`${issueText(t.id)}\`\nArea (owner): ${areaOf(t.file)}\n\n${hitLine}\n\nOpened by the CI scorecard's flake ledger (app/scripts/ci-scorecard.mjs). A second hit within 7 days makes it due that day.`
       const url = gh(['issue', 'create', '--repo', repo, '--title', `Flaky: ${issueText(t.id)}`.slice(0, 250), '--label', 'flake', '--body', body]).trim()
