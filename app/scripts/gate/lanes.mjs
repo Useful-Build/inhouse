@@ -47,6 +47,7 @@ const LANE4_PATHS = [
   [/^\.github\//, 'the referee: CI workflows and repo settings'],
   [/^app\/(?:hub\/|runner\/)?(?:playwright|vitest)\.config\.[cm]?[jt]s$/, 'the referee: a test config'],
   [LINT_CONFIG, 'the referee: a lint config'],
+  [/^\.gitattributes$/, 'the referee: what the size gate counts (linguist-generated files)'],
   [TS_CONFIG, 'the referee: a TypeScript config'],
   [/^app\/scripts\/sandbox\//, 'secrets: the sandbox deploy scripts'],
   [/^(?:AGENTS|REVIEW|VERIFY)\.md$/, 'the rules'],
