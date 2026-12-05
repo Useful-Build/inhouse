@@ -13,8 +13,11 @@
 # probes). ci doesn't listen to a base change (pull_request: edited), so a PR retargeted from fleet/** to main keeps its
 # fast-path ci: never retarget one (AGENTS.md, "How changes land here"). The whole suite
 # runs on every push to fleet/** (each merge into the phase branch; a newer merge cancels the run in progress, so a
-# burst of merges costs one run), on every PR into main and on dispatch. "Fleet PR" below means exactly:
-#   github.event_name == 'pull_request' && startsWith(github.base_ref, 'fleet/')
+# burst of merges costs one run), on every ready PR into main, in the merge queue and on dispatch.
+# Draft PRs (D7 = B, codebase health round CH-10, Wasim 2026-12-05): a draft PR into main runs the same fast set as a
+# fleet PR. Marking it ready for review (pull_request: ready_for_review, which cancels the draft's run in progress) and
+# every later push run the whole suite, and the merge queue always does. "Fast set" below means exactly:
+#   github.event_name == 'pull_request' && (startsWith(github.base_ref, 'fleet/') || github.event.pull_request.draft)
 name: ci
 
 on:
@@ -34,8 +37,9 @@ concurrency:
   # A push to fleet/** has its own group per branch, and the newest merge cancels the run in progress. A PR's group
   # (refs/pull/<n>/merge) is as before.
   group: ${{ github.event_name == 'push' && format('ci-push-{0}', github.ref) || format('ci-{0}', github.ref) }}
-  # On a PR only a new commit cancels a running run. A reopen or ready_for_review on the same commit queues behind it.
-  cancel-in-progress: ${{ github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action == 'synchronize') }}
+  # On a PR a new commit cancels a running run, and so does ready_for_review (a draft's fast-set run gives way to the
+  # whole suite on the same commit). A reopen on the same commit queues behind it.
+  cancel-in-progress: ${{ github.event_name == 'push' || (github.event_name == 'pull_request' && (github.event.action == 'synchronize' || github.event.action == 'ready_for_review')) }}
 
 jobs:
   # Is this run docs-only? Every job but pr-gates waits on this answer (about 15 seconds). "Docs-only" means every changed
@@ -97,8 +101,8 @@ jobs:
   e2e:
     name: e2e (${{ matrix.shard }}/4)
     needs: changes
-    # Not on a docs-only run, and not on a fleet PR (the fast job stands in; its branch's push runs e2e instead).
-    if: ${{ needs.changes.outputs.docs_only == 'false' && !(github.event_name == 'pull_request' && startsWith(github.base_ref, 'fleet/')) }}
+    # Not on a docs-only run, and not in the fast set (a fleet or draft PR: the fast job stands in; the push or the ready PR runs e2e).
+    if: ${{ needs.changes.outputs.docs_only == 'false' && !(github.event_name == 'pull_request' && (startsWith(github.base_ref, 'fleet/') || github.event.pull_request.draft)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     # The image's version must match @playwright/test in app/package.json. Bump the tag and digest together on every
@@ -205,11 +209,11 @@ jobs:
           retention-days: 7
 
   # The unit suite (npm run test:unit) on its own: it ran beside e2e quarter 4 until that job neared its 25-minute limit
-  # (#948). Same image and install as e2e, same conditions (not on a docs-only run, not on a fleet PR, where the fast job
+  # (#948). Same image and install as e2e, same conditions (not on a docs-only run, not in the fast set, where the fast job
   # runs it). ci needs it, so a failing unit test still fails ci.
   unit:
     needs: changes
-    if: ${{ needs.changes.outputs.docs_only == 'false' && !(github.event_name == 'pull_request' && startsWith(github.base_ref, 'fleet/')) }}
+    if: ${{ needs.changes.outputs.docs_only == 'false' && !(github.event_name == 'pull_request' && (startsWith(github.base_ref, 'fleet/') || github.event.pull_request.draft)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     # The same image as e2e (keep the tag and digest in step with it).
@@ -245,7 +249,7 @@ jobs:
   # (Node and workerd), the deployable and test dry-run bundles, then the bundle scan (the deployable bundle has no
   # test seam; the test bundle must be caught) and the config check (the template passes; the test config must fail).
   hub:
-    # Light (about a minute), so it also runs on a fleet PR: the fast job doesn't cover app/hub. Not on a docs-only run.
+    # Light (about a minute), so it also runs in the fast set: the fast job doesn't cover app/hub. Not on a docs-only run.
     needs: changes
     if: ${{ needs.changes.outputs.docs_only == 'false' }}
     runs-on: ubuntu-latest
@@ -367,9 +371,9 @@ jobs:
   # ran none of its tests fails, and the inventories ride in the leg's artifact (inventory/) for a layout diff.
   test-build:
     name: test-build (${{ matrix.leg }})
-    # Not on a docs-only run, and not on a fleet PR (on its branch's push instead).
+    # Not on a docs-only run, and not in the fast set (on the push or the ready PR instead).
     needs: changes
-    if: ${{ needs.changes.outputs.docs_only == 'false' && !(github.event_name == 'pull_request' && startsWith(github.base_ref, 'fleet/')) }}
+    if: ${{ needs.changes.outputs.docs_only == 'false' && !(github.event_name == 'pull_request' && (startsWith(github.base_ref, 'fleet/') || github.event.pull_request.draft)) }}
     runs-on: ubuntu-latest
     # The single job took 24-25 min and was cancelled once at 25 (#800). Unchanged until the legs have measured runs.
     timeout-minutes: 40
@@ -527,15 +531,15 @@ jobs:
         working-directory: app/runner/harness
         run: npm ci && npm run typecheck
       # Build context is app/, so the protocol schemas in app/shared/ can be bundled; Dockerfile.dockerignore keeps the
-      # rest of app/ out. The image, its start check and the container probes don't run on a fleet PR (its branch's push
+      # rest of app/ out. The image, its start check and the container probes don't run in the fast set (the push or the ready PR
       # runs them).
-      - if: ${{ !(github.event_name == 'pull_request' && startsWith(github.base_ref, 'fleet/')) }}
+      - if: ${{ !(github.event_name == 'pull_request' && (startsWith(github.base_ref, 'fleet/') || github.event.pull_request.draft)) }}
         run: docker build -f Dockerfile -t inhouse-runner:ci ..
       # The image starts with the guards installed and answers its health route. Until Node listens, Docker's port
       # proxy may refuse the connection or accept and close it, so the check polls on that condition, at most 30 times
       # about a second apart, and stops at once if the container has exited. A failure prints the container's log.
       - name: The image starts
-        if: ${{ !(github.event_name == 'pull_request' && startsWith(github.base_ref, 'fleet/')) }}
+        if: ${{ !(github.event_name == 'pull_request' && (startsWith(github.base_ref, 'fleet/') || github.event.pull_request.draft)) }}
         run: |
           docker run -d --name runner -p 8080:8080 -e EGRESS_URL=http://127.0.0.1:9 inhouse-runner:ci
           for _ in $(seq 30); do
@@ -565,7 +569,7 @@ jobs:
       #   AppArmor profile refuses bwrap's mounts, and its masked /proc paths make the kernel refuse a fresh /proc.
       # The host serves probe.txt on the bridge gateway: a private address outside the container for the egress probes.
       - name: Probe setup
-        if: ${{ !(github.event_name == 'pull_request' && startsWith(github.base_ref, 'fleet/')) }}
+        if: ${{ !(github.event_name == 'pull_request' && (startsWith(github.base_ref, 'fleet/') || github.event.pull_request.draft)) }}
         run: |
           if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; fi
           if [ -e /etc/apparmor.d/bwrap-userns-restrict ]; then sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict; fi
@@ -573,19 +577,19 @@ jobs:
           mkdir -p "$RUNNER_TEMP/gw" && echo GW_OK > "$RUNNER_TEMP/gw/probe.txt"
           nohup python3 -m http.server 18080 --bind 0.0.0.0 --directory "$RUNNER_TEMP/gw" > /dev/null 2>&1 &
       - name: The guards in the container
-        if: ${{ !(github.event_name == 'pull_request' && startsWith(github.base_ref, 'fleet/')) }}
+        if: ${{ !(github.event_name == 'pull_request' && (startsWith(github.base_ref, 'fleet/') || github.event.pull_request.draft)) }}
         run: |
           docker run --rm --security-opt seccomp=unconfined --security-opt apparmor=unconfined --security-opt systempaths=unconfined \
             -v "$RUNNER_TEMP/probes:/opt/runner/probes:ro" -e PROBE_GW_PORT=18080 inhouse-runner:ci node /opt/runner/probes/run.mjs
 
-  # A fleet PR's fast checks (phase batching): the e2e shards' checks and builds without Playwright, and the test-build
-  # job's fresh-install migrations and config check, in the same image. Left to the push run: every Playwright project
-  # (the product project and the test build's api, real and smoke included), the contract suite on the real client and
-  # the runner image steps. Its build is the PR's preview build (preview.yml), as e2e's is on a PR into
-  # main. Target: 3 to 5 minutes.
+  # The fast set's checks (a fleet PR, phase batching, or a draft PR): the e2e shards' checks and builds without
+  # Playwright, and the test-build job's fresh-install migrations and config check, in the same image. Left to the push
+  # run (a fleet PR) or the ready PR's run (a draft): every Playwright project (the product project and the test build's
+  # api, real and smoke included), the contract suite on the real client and the runner image steps. Its build is the
+  # PR's preview build (preview.yml), as e2e's is on a ready PR into main. Target: 3 to 5 minutes.
   fast:
     needs: changes
-    if: ${{ needs.changes.outputs.docs_only == 'false' && github.event_name == 'pull_request' && startsWith(github.base_ref, 'fleet/') }}
+    if: ${{ needs.changes.outputs.docs_only == 'false' && github.event_name == 'pull_request' && (startsWith(github.base_ref, 'fleet/') || github.event.pull_request.draft) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # The same image as e2e (keep the tag and digest in step with it).
@@ -650,7 +654,7 @@ jobs:
   ci:
     needs: [changes, e2e, unit, test-build, runner, hub, fast, ignore-scripts]
     # always(): a cancelled or skipped job makes ci red, never skipped (a skipped check counts as passing). The one
-    # exception is a job skipped by design: e2e, unit and test-build on a fleet PR, fast on every other event, and e2e,
+    # exception is a job skipped by design: e2e, unit and test-build on a fleet or draft PR, fast on every other event, and e2e,
     # unit, test-build, runner, hub, fast and ignore-scripts on a docs-only run. Each of those must be exactly skipped, and
     # every other job exactly success. changes must succeed and say exactly true or false: a docs-only pass rests on
     # its answer alone.
@@ -658,11 +662,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Every job this event runs passed (docs-only - none; a fleet PR - fast, runner, hub and ignore-scripts; otherwise every shard, the unit suite, both test-build legs, the runner job, the hub job and ignore-scripts)
+      - name: Every job this event runs passed (docs-only - none; a fleet or draft PR - fast, runner, hub and ignore-scripts; otherwise every shard, the unit suite, both test-build legs, the runner job, the hub job and ignore-scripts)
         env:
           CHANGES: ${{ needs.changes.result }}
           DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
-          FLEET_PR: ${{ github.event_name == 'pull_request' && startsWith(github.base_ref, 'fleet/') }}
+          FAST_SET: ${{ github.event_name == 'pull_request' && (startsWith(github.base_ref, 'fleet/') || github.event.pull_request.draft) }}
           RESULT: ${{ needs.e2e.result }}
           UNIT: ${{ needs.unit.result }}
           TEST_BUILD: ${{ needs.test-build.result }}
@@ -672,7 +676,7 @@ jobs:
           IGNORE_SCRIPTS: ${{ needs.ignore-scripts.result }}
         run: |
           echo "changes: $CHANGES (docs-only: $DOCS_ONLY)"
-          echo "fleet PR (fast checks only): $FLEET_PR"
+          echo "fast set (a fleet or draft PR): $FAST_SET"
           echo "e2e: $RESULT"
           echo "unit: $UNIT"
           echo "test-build: $TEST_BUILD"
@@ -690,7 +694,7 @@ jobs:
           elif [ "$DOCS_ONLY" != false ]; then
             echo "::error::The changes job's docs_only is '$DOCS_ONLY', not true or false."
             exit 1
-          elif [ "$FLEET_PR" = true ]; then
+          elif [ "$FAST_SET" = true ]; then
             test "$FAST" = success && test "$RUNNER" = success && test "$RESULT" = skipped && test "$UNIT" = skipped && test "$TEST_BUILD" = skipped && test "$HUB" = success && test "$IGNORE_SCRIPTS" = success
           else
             test "$RESULT" = success && test "$UNIT" = success && test "$TEST_BUILD" = success && test "$RUNNER" = success && test "$HUB" = success && test "$FAST" = skipped && test "$IGNORE_SCRIPTS" = success
