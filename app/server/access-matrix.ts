@@ -78,6 +78,8 @@ export const accessMatrix: readonly AccessRow[] = [
   /* 66 */ { method: 'POST', pattern: '/api/library/restore', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   // S-20: an HTML or SVG file's preview, the same people as the download (row 64).
   /* 172 */ { method: 'GET', pattern: '/api/library/:id/preview', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
+  // Dictation: a person's own clip to text. Personal (their own use), people only; the Inhouse team and services have none.
+  /* 173 */ { method: 'POST', pattern: '/api/dictation', class: 'personal', allow: ['member', 'admin'] },
   // P4 W2 (p4-w2.md section 9, OC 5): the Routines page is brand data; the Inhouse team writes under a live grant
   // (support.access pairs these with audit.ts's PUT and POST lists). Who may switch, delete or restore is the handler's.
   /* 52 */ { method: 'GET', pattern: '/api/routines', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },

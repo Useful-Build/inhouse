@@ -17,6 +17,7 @@ import type {
 import { AgentError, CHAT_TITLE_MAX, STAGES } from './types'
 import type { BatchCovers, ConnectionDetail, ConnectionsClient, ConnectionToolsAnswer } from './types'
 import type { ChatEngine, Host } from './mock-chat'
+import { DEMO_DICTATION, DEMO_DICTATION_MS } from './demo-dictation'
 import { shownClock, shownDateTimeIn, shownTimeOn } from './upgrade-times'
 import { DEMO_START, demoDayAt, demoNow } from './demo-clock'
 import { instantOf } from '../lib/format'
@@ -1668,6 +1669,11 @@ export class MockAgent implements AgentClient {
   uploadFile = (): Promise<{ fileId: string; name: string }> => this.rejected('unknown', 'Files are not kept in the demo.', false)
   /** The demo has no stored files: every id answers a small sample, named by the chip that asked. */
   downloadFile = (): Promise<{ blob: Blob; name: string | null }> => Promise.resolve({ blob: new Blob(['A sample file from the demo.\n'], { type: 'text/plain' }), name: null })
+  /** The demo has no model for speech: after a short pause it answers one sample sentence (src/lib/dictation.ts). */
+  dictate = (_wav: Blob, signal?: AbortSignal): Promise<string> => new Promise((resolve, reject) => {
+    const t = setTimeout(() => resolve(DEMO_DICTATION), DEMO_DICTATION_MS)
+    signal?.addEventListener('abort', () => { clearTimeout(t); reject(new DOMException('Aborted', 'AbortError')) }, { once: true })
+  })
   signOutUrl = (): string | null => null
 
   // ---------- P5 (p5-w4): the Slack channels listed for notices ----------

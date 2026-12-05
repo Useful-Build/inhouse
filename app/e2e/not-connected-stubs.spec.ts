@@ -1,9 +1,6 @@
 // Buttons that nothing sits behind yet each say so in a toast, in the same sentence: "<What> isn't connected in this
-// demo." Google Drive (composer's Attach menu), Slack (an answer's "Send to Slack") and Dictation (composer's Dictate).
-// The approver's "Ask Leo" button is checked in `sample-data.spec.ts`.
-//
-// Dictation: the model for it is connected later. When it lands this check changes: the button then records, and the
-// "isn't connected" test is replaced by one that drives the real thing.
+// demo." Google Drive (composer's Attach menu) and Slack (an answer's "Send to Slack").
+// The approver's "Ask Leo" button is checked in `sample-data.spec.ts`. Dictation is wired now: e2e/dictation.spec.ts.
 import { expect, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
 
@@ -30,15 +27,6 @@ test('Composer: "From Google Drive" says Google Drive isn\'t connected and attac
   // Nothing was attached: Send stays off while the field is empty.
   await expect(field).toHaveValue('')
   await expect(composer(page).getByRole('button', { name: 'Send', exact: true })).toBeDisabled()
-})
-
-test('Composer: Dictate says Dictation isn\'t connected and leaves the field alone', async ({ fx, page }) => {
-  await start(page, fx, '#/today', titled)
-  const field = page.getByRole('textbox', { name: 'Ask Inhouse' })
-  await field.fill('Draft I keep')
-  await composer(page).getByRole('button', { name: 'Dictate' }).click()
-  await expect(toast(page, "Dictation isn't connected in this demo.")).toBeVisible()
-  await expect(field).toHaveValue('Draft I keep')
 })
 
 test('Answer menu: "Send to Slack" says Slack isn\'t connected', async ({ fx, page }) => {

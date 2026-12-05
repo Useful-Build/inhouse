@@ -95,6 +95,8 @@ export const TABLE_RULES: readonly TableRule[] = [
   // references members. The uses are updated too (a release) and grow with every grant-backed send: paged.
   { name: 'permission_ceiling', orderBy: ['operation'], mode: 'snapshot' },
   { name: 'permission_grants', orderBy: ['id'], mode: 'snapshot', after: ['members'] },
+  // Dictation: insert-only (a use's seconds are set once, right after), growing with every clip: paged.
+  { name: 'dictation_uses', orderBy: ['id'], mode: 'paged', createdColumn: 'at_ms' },
   { name: 'permission_uses', orderBy: ['id'], mode: 'paged', createdColumn: 'at_ms' },
   // Stage 1 M3-L: insert-only, growing with every batch item given back: paged.
   { name: 'permission_item_releases', orderBy: ['id'], mode: 'paged', createdColumn: 'at_ms' },
