@@ -39,6 +39,8 @@ export const ErrorReasonSchema = z.enum([
   'run_open', 'stage',
   // #312 review: a team routine past the brand's cap (the routine_create tool); an empty Library upload (row 63).
   'routine_limit', 'empty',
+  // Dictation (row 173): a clip past 60 seconds.
+  'too_long', 'daily_limit',
   // P8a P-auth: a brand-app sign-in whose subject is an Inhouse team (or service) member.
   'wrong_kind',
   // P5 (p5-w3): the Tools routes' refusals.
