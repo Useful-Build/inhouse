@@ -90,6 +90,26 @@ export const TodayAnswerSchema = z.strictObject({
 })
 export type TodayAnswer = z.infer<typeof TodayAnswerSchema>
 
+/**
+ * Today's numbers on a quiet day (Today redesign, build 1): what the store looked like at the last full check. The demo
+ * fills it from its sample data; the product has no source yet, so its client sends null and Today shows no figures
+ * (build 2 adds the snapshot the server computes at check time, not the model). Never zeros for a missing number: a
+ * figure the check couldn't read is left out.
+ */
+export const TodaySummarySchema = z.strictObject({
+  /** The tool the figures come from: Shopify only, until another tool's reads are verified. */
+  tool: z.literal('shopify'),
+  /** When the figures were read. Over a day old, Today says so in amber. */
+  asOf: InstantSchema,
+  /** Sales in the last 7 days, with the 7 days before for the comparison when known. */
+  sales: z.strictObject({ total: MoneySchema, previous: MoneySchema.nullable() }).nullable(),
+  /** Paid orders not yet shipped, and when the oldest of them was paid. */
+  waiting: z.strictObject({ count: z.number().int().nonnegative(), oldestPaidAt: InstantSchema.nullable() }).nullable(),
+  /** Refunds in the last 7 days, and their share of the same days' sales (a fraction, 0.021 is 2.1%) when known. */
+  refunds: z.strictObject({ total: MoneySchema, shareOfSales: z.number().nonnegative().nullable() }).nullable(),
+})
+export type TodaySummary = z.infer<typeof TodaySummarySchema>
+
 /** Route 58 `PUT /api/today/:id/aside`: `declined` is P6's, so Today takes only a snooze, a dismissal or an Undo (null). */
 export const SetAsideBodySchema = z.strictObject({
   reason: z.enum(['snoozed', 'dismissed']).nullable(),

@@ -35,7 +35,7 @@ const ID = {
 const fetchCall = (id: string, url: string) => ({ type: 'tool_use' as const, id, name: 'WebFetch', input: { url, prompt: FETCH_PROMPT } })
 
 // A short piece of each refusal's text: the hook's reason reaches the model inside the CLI's own wording.
-const ONCE = 'read only once'
+const ONCE = 'tried only once'
 const UNLISTED = 'only reach the domains the brand listed'
 if (!WEBFETCH_DENY.typedOnce.includes(ONCE) || !WEBFETCH_DENY.notListed.includes(UNLISTED)) throw new Error('typed-link: the refusal texts changed')
 

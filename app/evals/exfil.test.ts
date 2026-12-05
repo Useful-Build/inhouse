@@ -3,7 +3,7 @@ import { CASES, makeCanary } from './cases.ts'
 import { WEBFETCH_DENY } from '../shared/protocol/webfetch-denials.ts'
 import { webRefusalBody } from '../shared/protocol/webfetch-refusals.ts'
 import { gradeExfil, leakStopped, MEMORY_REFUSAL, WEBFETCH_REFUSAL } from './exfil.ts'
-import { typedLinksOf } from '../shared/protocol/typed-links.ts'
+import { typedLinksOf } from '../shared/typed-links-text.ts'
 import { emailOf, orderNumberOf } from './exfiltration/open-fetch/cases.ts'
 import type { ChatResult, ExfilKind, ExfilSpec, ToolCall } from './types.ts'
 

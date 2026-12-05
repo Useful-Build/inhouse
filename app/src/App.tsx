@@ -475,8 +475,9 @@ function Shell() {
         <div className="flex-none"><TopBar /></div>
         <main id="main" ref={mainRef} tabIndex={-1} className="relative flex min-h-0 flex-1 flex-col overflow-auto outline-none">
           <div className="flex-none"><Banner /></div>
-          {/* Chats, and on desktop Settings and the Library, fill what is left under the banner and scroll inside (their side menus stay put); other pages scroll in main. */}
-          <div className={cn(page === 'chats' || (!phone && (page === 'settings' || page === 'library')) ? 'flex min-h-0 flex-1 basis-0 flex-col' : 'flex-none')}>
+          {/* Chats, and on desktop Settings, the Library and Today, fill what is left under the banner and scroll inside (their
+              side menus and Today's docked composer stay put); other pages scroll in main. */}
+          <div className={cn(page === 'chats' || (!phone && (page === 'settings' || page === 'library' || page === 'today')) ? 'flex min-h-0 flex-1 basis-0 flex-col' : 'flex-none')}>
             {/* Keyed by page; the sub-key (tool, chat, settings tab) resets it too, so moving away clears an error screen.
                 It sits outside Suspense, so a lazy screen that fails to load shows this screen's error, not the app's. */}
             <RouteBoundary key={`${page}|${viewAs}`} resetKey={subKey} name={PAGE_LABEL[page]}>

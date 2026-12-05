@@ -15,6 +15,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { Icon, IconButton, MenuItem } from './index'
 import { NO_CLOSE_MOTION } from './motion'
 import { PromptBento } from './PromptBento'
+import type { SampleQuestion } from '../state/sample-questions'
 
 /** Set by Pin and Delete for the menu's close, which may come after the row (and its menu) was replaced. One menu is open at a time. */
 let restoreFocusAfterMenu: (() => void) | null = null
@@ -272,8 +273,8 @@ export function SuggestionChip({ question, onAsk }: { question: string; onAsk: (
  * cards, so cards that arrived a moment after the first paint made the composer drop and then jump up on every load.
  */
 export function PromptBentoSlot(props: {
-  suggestions: string[]; tools: string[]; onAsk: (q: string) => void; showRoutine?: boolean; className?: string
+  questions: readonly SampleQuestion[]; routine: string | null; onAsk: (q: string) => void; onRoutine: (text: string) => void; className?: string
 }) {
-  if (!props.suggestions.length) return null
+  if (!props.questions.length && !props.routine) return null
   return <PromptBento {...props} />
 }

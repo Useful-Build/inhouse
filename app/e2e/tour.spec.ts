@@ -16,7 +16,7 @@ async function open(page: Page, fx: Fx, scenario: string, hash: string) {
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: true })
 
 const PAGES: [string, string, string][] = [
-  ['Normal', '#/today', '3 left to approve today.'],
+  ['Normal', '#/today', '3 things need you today.'],
   ['Normal', '#/approvals', 'Waiting on your team'],
   ['Normal', '#/chats/order-tags', 'Post to #ops-alerts in Slack'],
   ['Normal', '#/activity', 'Activity'],
@@ -32,7 +32,10 @@ const PAGES: [string, string, string][] = [
   ['Normal', '#/settings/team-memory', 'Suppliers'],
   ['Normal', '#/settings/team-audit', 'Audit log'],
   ['Normal', '#/settings/team-data', 'Where your data stays'],
-  ['First day', '#/today', 'Getting your Inhouse agent ready'],
+  ['First day', '#/today', "Let's get your agent ready."],
+  ['Setup hidden', '#/today', 'Finish setup'],
+  ['Quiet day', '#/today', "You're all caught up."],
+  ['Check failed', '#/today', "Your store wasn't checked today."],
   ['Loading', '#/today', 'Reading your tools'],
   ['Cap reached', '#/today', 'Spending cap reached.'],
 ]

@@ -22,6 +22,7 @@ export const HubErrorCodeSchema = z.enum([
   'key_unavailable',
   'upstream_unavailable',
   'upstream_rejected',
+  'upstream_malformed',
   'upstream_version_mismatch',
   'rate_limited',
   'result_too_large',

@@ -3,7 +3,7 @@
 // module for a real agent client behind the same AgentClient interface.
 import {
   activityFixed, auditLog, chatList, chatScript, helpGuides, defaultModel, library, memory, meta as sampleMeta, models, notifications, people, problemById,
-  problems, routines, scenarios, seedRoutine, seedTable, skillSuggestions, skillSuggestionsTitle, skills, traceDisconnectedVariant,
+  checkFailedSummary, problems, quietDaySummary, routines, scenarios, seedRoutine, seedTable, skillSuggestions, skillSuggestionsTitle, skills, traceDisconnectedVariant,
   traces, tools as sampleTools, usage, usageAtCap, usageHistory,
 } from './data'
 import { madeSkillBody } from './made-skill'
@@ -15,13 +15,13 @@ import type {
   Instant, LibraryFile, MessagePart, NoticePage, RoutineCard, RoutineDef, RoutineRun, Scenario, SeedTurn, SetAsideReason, SetAsideRecord,
   BrandSkillVisibility, Problem, SkillDef, StageIndex, StampRecord, TablePart, TeamRequest, ToolSetup, ToolsData, Trace, UsageData, MemoryLine, WaitingMemory,
 } from './types'
-import { AgentError, CHAT_TITLE_MAX, STAGES } from './types'
+import { AgentError, CHAT_TITLE_MAX, STAGES, isFirstDayScenario } from './types'
 import type { BatchCovers, ConnectionDetail, ConnectionsClient, ConnectionToolsAnswer } from './types'
 import type { ChatEngine, Host } from './mock-chat'
 import { readWav } from '../../shared/dictation/wav'
 import { DEMO_DICTATION, DEMO_DICTATION_MS } from './demo-dictation'
 import { shownClock, shownDateTimeIn, shownTimeOn } from './upgrade-times'
-import { DEMO_START, demoDayAt, demoNow } from './demo-clock'
+import { DEMO_START, demoDateOf, demoDayAt, demoNow } from './demo-clock'
 import { instantOf } from '../lib/format'
 import { INVALID, NOT_FOUND, REASON } from '../../shared/contract/error-codes'
 import type { ErrorReason } from '../../shared/contract/common'
@@ -237,6 +237,7 @@ const DATA: AgentData = {
   status: 'ready',
   meta,
   problems: problems.map(p => ({ ...withoutSlackPost(p), trace: `${DRAFT_TRACE}${p.id}`, draftedAt: draftTimes[p.id] })),
+  todaySummary: null,
   tools,
   routines: routineDefs(),
   skills,
@@ -253,7 +254,7 @@ const DATA: AgentData = {
   defaultModel,
   library: { places: library.places },
   help: helpGuides,
-  chat: { chats, recentCount: chatList.recent, suggestions: chatScript.suggestions },
+  chat: { chats, recentCount: chatList.recent },
   more: { audit: false, members: false },
   resources: Object.fromEntries(RESOURCE_KEYS.map(k => [k, { status: 'ready' }])) as Record<ResourceKey, ResourceStatus>,
 }
@@ -313,9 +314,46 @@ const TOOL_DISCONNECTED: AgentData = {
 /** At the cap: this month's own usage with spend at the cap (usage.json `capReached`), so the chart, the cost per
  *  conversation and the breakdowns agree with it. Earlier months don't change. */
 const CAP_REACHED: AgentData = { ...DATA, usage: usageAtCap, usageMonths: [usageAtCap, ...usageHistory] }
-const DATA_FOR: Record<Scenario, AgentData> = { Normal: DATA, 'Tool disconnected': TOOL_DISCONNECTED, 'Cap reached': CAP_REACHED, 'First day': FIRST_DAY, Loading: LOADING }
+/** The morning check's id: the Quiet day and Check failed scenarios change its last run. */
+const MORNING_CHECK = routineIdOf('Morning check')
+/** The routines with the morning check's last run as a scenario has it. */
+const withMorningLast = (last: RoutineDef['last']): RoutineDef[] => DATA.routines.map(r => (r.id === MORNING_CHECK ? { ...r, last } : r))
+/**
+ * A quiet day (Today redesign, build 1): this morning's check found nothing, so nothing is drafted or waiting, and Today
+ * shows the store's figures (scenarios.json) beside the questions that explain them.
+ */
+const QUIET_DAY: AgentData = {
+  ...DATA,
+  problems: [],
+  todaySummary: quietDaySummary,
+  routines: withMorningLast({ at: sampleAt('the Quiet day scenario', '0d 06:00'), result: scenarios['Quiet day'].checkResult }),
+}
+/** The status card's id, as the server makes it (server/today/ids.ts `cardId`): Today reads the cause from it. */
+const failedCardId = (at: Instant) => `p_check_${demoDateOf(at)}_failed_demo0000000000000000000`
+const FAILED_AT = sampleAt('the Check failed scenario', scenarios['Check failed'].failedAt)
+const FAILED_CARD = scenarios['Check failed'].card
+/**
+ * This morning's check didn't finish (Today redesign, build 1): the server's status card (server/today/problem.ts
+ * `cardProblem`, the same words), nothing else found today, and the last full check's figures.
+ */
+const CHECK_FAILED: AgentData = {
+  ...DATA,
+  problems: [{
+    id: failedCardId(FAILED_AT), sev: FAILED_CARD.sev, area: 'Orders', title: FAILED_CARD.title, sub: FAILED_CARD.sub, logos: ['shopify'],
+    cost: { minor: 0, currency: 'USD' }, costNote: '', next: FAILED_CARD.next, doneText: 'Nothing done yet', found: [], sources: [],
+    draft: { title: FAILED_CARD.next, lines: [], cta: 'Approve' }, draftedAt: FAILED_AT,
+  }],
+  todaySummary: checkFailedSummary,
+  routines: withMorningLast({ at: FAILED_AT, result: "It didn't finish" }),
+}
+/** A problem by id: the sample problems, and the Check failed scenario's status card (not a sample problem: it's the server's). */
+const problemOf = (id: string): ProblemSeed => CHECK_FAILED.problems.find(p => p.id === id) ?? problemById(id)
+const DATA_FOR: Record<Scenario, AgentData> = {
+  Normal: DATA, 'Tool disconnected': TOOL_DISCONNECTED, 'Cap reached': CAP_REACHED, 'First day': FIRST_DAY, 'Setup hidden': FIRST_DAY,
+  'Quiet day': QUIET_DAY, 'Check failed': CHECK_FAILED, Loading: LOADING,
+}
 /** The scenarios where the agent has read nothing yet. */
-const isNoData = (sc: Scenario) => sc === 'First day' || sc === 'Loading'
+const isNoData = (sc: Scenario) => isFirstDayScenario(sc) || sc === 'Loading'
 
 /** A seeded chat's first question, so a notification can open the chat that holds its answer. */
 const chatAsking = (q: string): string => {
@@ -1048,7 +1086,7 @@ export class MockAgent implements AgentClient {
   }
 
   approve(id: string): Promise<ApproveResult> {
-    const p = problemById(id)
+    const p = problemOf(id)
     const held = !p.draft.rev
     const existing = this.state.approved[id]
     if (existing) return Promise.resolve({ record: existing, held, doneText: existing.doneText })
@@ -1069,25 +1107,25 @@ export class MockAgent implements AgentClient {
   }
 
   undo(id: string) {
-    if (this.state.sent[id] && !problemById(id).draft.rev) return this.rejected('conflict', TOO_LATE, true)
+    if (this.state.sent[id] && !problemOf(id).draft.rev) return this.rejected('conflict', TOO_LATE, true)
     clearTimeout(this.holdTimers[id])
     delete this.holdTimers[id]
     const approved = { ...this.state.approved }; delete approved[id]
     const sent = { ...this.state.sent }; delete sent[id]
     const ok = this.write({ approved, sent })
     // A hold whose undo couldn't be saved is still approved: let it go out as the person last saw it.
-    if (this.state.approved[id] && !this.state.sent[id] && !problemById(id).draft.rev) this.resumeHolds()
+    if (this.state.approved[id] && !this.state.sent[id] && !problemOf(id).draft.rev) this.resumeHolds()
     return ok
   }
 
   editDraft(id: string, body: string) {
     // The product's Slack post card has no edit: it goes out as the agent wrote it.
-    if (isSlackPost(problemById(id))) return this.rejected('invalid', "A Slack post can't be edited.", true)
+    if (isSlackPost(problemOf(id))) return this.rejected('invalid', "A Slack post can't be edited.", true)
     return this.write({ edits: { ...this.state.edits, [id]: body } })
   }
 
   undoHandled(id: string): Promise<string> {
-    const p = problemById(id)
+    const p = problemOf(id)
     const text = p.partial ? 'Undone: the variant is live again' : `Undone: ${p.doneText.toLowerCase()}`
     return this.writeThen({ undone: { ...this.state.undone, [id]: this.stamp() } }, text)
   }
@@ -1533,7 +1571,7 @@ export class MockAgent implements AgentClient {
   fileDownloadUrl = (_id: string): string | null => null
 
   setAside(id: string, reason: SetAsideReason | null) {
-    problemById(id)
+    problemOf(id)
     const setAside = { ...this.state.setAside }
     if (reason) setAside[id] = { reason, ...this.stamp(), loggedAt: instantOf(Date.now()) }; else delete setAside[id]
     return this.write({ setAside })

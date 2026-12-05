@@ -73,6 +73,9 @@ const EXPECTED = {
   'fail-do-bindings-extra.jsonc': ['do-bindings'],
   'fail-do-bindings-extra-key.jsonc': ['do-bindings'],
   'fail-do-bindings-twice.jsonc': ['do-bindings'],
+  // #883: every hub config fetches strictly public.
+  'fail-strict-fetch-missing.jsonc': ['strict-fetch'],
+  'fail-strict-fetch-private-origin.jsonc': ['strict-fetch'],
   // Stage 1 M3 (#589): no database on the deployable hub, not even the eval one.
   'fail-d1-databases.jsonc': ['database'],
   'fail-d1-databases-empty.jsonc': ['database'],

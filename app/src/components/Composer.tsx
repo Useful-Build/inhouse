@@ -72,7 +72,8 @@ function useTouchOnly() {
 const AUTO_SIZE = typeof CSS !== 'undefined' && CSS.supports('field-sizing', 'content')
 
 
-export function Composer({ variant, showToolsLabel }: { variant: 'today' | 'chat'; showToolsLabel: boolean }) {
+/** `docked`: Today's composer at the foot of the page (cards above it), so its menus open upward as a chat's do. */
+export function Composer({ variant, showToolsLabel, docked = false }: { variant: 'today' | 'chat'; showToolsLabel: boolean; docked?: boolean }) {
   const ctx = useCtx()
   const { data } = ctx
   // The tools the agent can read now: the tools menu lists these, each with its switch for this chat.
@@ -117,7 +118,7 @@ export function Composer({ variant, showToolsLabel }: { variant: 'today' | 'chat
   const endDrag = () => { dragDepth.current = 0; setDragging(false) }
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
-  const below = variant === 'today'
+  const below = variant === 'today' && !docked
 
   const setDraft = (v: string) => patch(variant === 'today' ? { todayDraft: v } : { chatDraft: v })
   const dictation = useDictation({ value: () => (variant === 'today' ? useUi.getState().todayDraft : useUi.getState().chatDraft), set: setDraft, input: inputRef, scope: () => (variant === 'today' ? 'today' : openChatKey(useUi.getState(), ctx.data)) })
@@ -340,7 +341,7 @@ export function Composer({ variant, showToolsLabel }: { variant: 'today' | 'chat
           if (e.key !== 'Enter' || e.shiftKey || touch || e.nativeEvent.isComposing || e.keyCode === 229) return
           e.preventDefault(); send()
         }}
-        placeholder={variant === 'today' && !claimNone ? (phone ? 'Ask about orders, stock or numbers' : 'Ask about orders, stock, customers or numbers') : 'Message Inhouse'} aria-label={variant === 'today' ? 'Ask Inhouse' : 'Message Inhouse'}
+        placeholder={variant === 'today' && TOOL_KEYS.includes('shopify') ? (phone ? 'Ask about orders, stock or numbers' : 'Ask about orders, stock, refunds or sales') : 'Message Inhouse'} aria-label={variant === 'today' ? 'Ask Inhouse' : 'Message Inhouse'}
         className="block max-h-composer-input min-h-8.5 flex-none resize-none overflow-y-auto rounded-none border-0 bg-transparent p-0 py-(--app-composer-input-pad-y) text-md text-foreground shadow-none outline-0 focus:shadow-none data-scrolled:mask-(--app-composer-fade)" />
 
       <InputGroupAddon align="block-end" className="relative mt-2.5 cursor-default gap-2 p-0 font-normal text-foreground" {...ADDON}>
