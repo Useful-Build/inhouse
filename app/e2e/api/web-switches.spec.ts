@@ -17,6 +17,9 @@ const brandValue = async (request: APIRequestContext, key: string): Promise<{ va
   (await call(request, admin, 'GET', '/api/settings/brand')).json.items.find((i: { key: string }) => i.key === key)
 
 test('an Admin flips web search and reading web pages; a Member gets 403 and changes nothing', async ({ request }) => {
+  // What each switch held before (the seed stores search on): put back as found, so a spec run after this one on the same
+  // database reads the seeded brand, not one with the rows removed.
+  const prior = { 't:websearch': await brandValue(request, 't:websearch'), 't:webfetch_on': await brandValue(request, 't:webfetch_on') }
   try {
     for (const key of ['t:websearch', 't:webfetch_on']) {
       for (const value of [true, false, true]) {
@@ -33,7 +36,7 @@ test('an Admin flips web search and reading web pages; a Member gets 403 and cha
       expect((await putSetting(request, inhouse, 'brand', key, false)).status).toBe(200)
     }
   } finally {
-    for (const key of ['t:websearch', 't:webfetch_on']) expect((await putSetting(request, admin, 'brand', key, null)).status).toBe(200)
+    for (const key of ['t:websearch', 't:webfetch_on'] as const) expect((await putSetting(request, admin, 'brand', key, prior[key]?.value ?? null)).status).toBe(200)
   }
 })
 
