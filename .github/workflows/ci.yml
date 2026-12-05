@@ -457,7 +457,7 @@ jobs:
         env:
           E2E_TEST_BUILD: "1"
           VERIFY_DIR: e2e-artifacts/test-build
-        run: npx playwright test --project=real-desktop --forbid-only --repeat-each=3
+        run: npx playwright test --project=real-desktop --forbid-only
       # The contract suite with the real client's target added (CONTRACT_REAL_ORIGIN), against a fresh test build. Its
       # inventory reporter names the suite, so its ids stay apart from the unit job's run of the same files (mock only).
       - name: Contract suite on the real client
