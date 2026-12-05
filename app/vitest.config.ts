@@ -118,8 +118,9 @@ export default defineConfig({
         ],
         test: {
           name: 'server',
-          include: ['server/**/*.test.ts', ...OPS_JOB_TESTS],
-          setupFiles: ['server/testing/apply-migrations.ts'],
+          // The Workers-pool leak probe (build-support/unhandled-errors.test.ts), collected only with INHOUSE_LEAK_PROBE=1.
+          include: ['server/**/*.test.ts', ...OPS_JOB_TESTS, ...(process.env.INHOUSE_LEAK_PROBE === '1' ? ['build-support/leak-probe/*.workers-probe.ts'] : [])],
+          setupFiles: ['server/testing/apply-migrations.ts', 'server/testing/timer-throws.ts'],
         },
       },
     ],
