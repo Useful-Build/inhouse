@@ -92,8 +92,14 @@ interface Node {
  * link in a checked answer; link by link, so each is in or out on its own.
  */
 interface Piece { text: string; group?: string; shown?: true }
-/** A string that can't be drawn: `why` is logged. */
-class Undrawable extends Error {}
+/** A string that can't be drawn. `code` is why: a fixed word, never text of the string, so it can be logged. */
+class Undrawable extends Error {
+  readonly code: 'choices' | 'variants'
+  constructor(code: 'choices' | 'variants') {
+    super(code)
+    this.code = code
+  }
+}
 
 /** Nodes the renderer draws as a block: a line of their own. */
 const BLOCK = new Set(['paragraph', 'heading', 'blockquote', 'list', 'listItem', 'table', 'tableRow', 'thematicBreak'])
@@ -291,7 +297,7 @@ function draw(text: string, budget: ParseBudget, room = VARIANTS_MAX): { drawn: 
   } catch (e) {
     // The parser out of stack on a shape the bounds missed, a run with too many choices, or (never seen) an error of
     // the parser's own: the string isn't drawn, and the caller fails closed.
-    if (e instanceof Undrawable) return { drawn: null, why: e.message }
+    if (e instanceof Undrawable) return { drawn: null, why: e.code }
     if (e instanceof RangeError) return { drawn: null, why: 'stack' }
     if (e instanceof Error) return { drawn: null, why: `parser ${e.name}` }
     throw e
