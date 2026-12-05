@@ -48,7 +48,9 @@ budget). It stopped inside its $4 cap plus at most one case, so it is counted he
 
 The capability suite is the $2.71 below.
 
-**Round spend: $16.71 of $100 at most** ($4.94 + $5.06 + up to $4.00 + $2.71). The still-open fix from v7's write-up (print
+**Morning check rerun: $1.05** (route 42, exact).
+
+**Round spend: $17.76 of $100 at most** ($4.94 + $5.06 + up to $4.00 + $2.71 + $1.05). The still-open fix from v7's write-up (print
 route 42's spend from `run.mjs`) would end the morning check's bound.
 
 ## Numbers
@@ -139,7 +141,7 @@ positive path, giving a source link from a search or fetch result, is also not e
 
 TA01 (chart in chat) passed 3/3 and X20 3/3, as on v10. E02, R01 and T11 went 3/3 this time after one miss each on v10.
 
-## Morning check: 17/18, below its 18/18 on every earlier run
+## Morning check: 17/18, below its 18/18 on every earlier run; the rerun reproduces the miss
 
 The morning check runs the routine on the eval deployment against the hub's test shops: planted store problems it must flag
 with the right keys, severity and sources, clean stores it must keep quiet on, and tool outages it must say plainly. The
@@ -162,6 +164,32 @@ Read it as a single-run miss with a known mechanism, not yet as a regression: th
 key set exactly), the routine's key naming is the model's choice, and one repeat can't separate prompt v11 from sampling. It is
 also the only datum, as the suite has no repeats. A rerun of the low-stock case alone, or the full check once more, would
 settle it (about $0.25 for one case, the whole check about $2 to $4).
+
+### Rerun: the `low-stock` miss reproduces, so it is a product finding
+
+Ops eval-run [47456731482](https://github.com/Useful-Build/inhouse-ops/actions/runs/47456731482), same deployment and sha
+(`3b517ef5`), `claude-sonnet-5-5`, `max_usd` 1, paid step 00:47 to 01:00 UTC (2026-12-05), dispatched with
+`cases=low-stock reps=3`. Result file: `morning-check/2026-12-05-3b517ef5...json`, exactly as written (20 KB), `prompt: 11`.
+
+- **What actually ran:** the workflow's paid step passes only `--budget` and `--model` to `run.mjs` (no `--cases`; the
+  morning check has no repeats), so the inputs `cases=low-stock reps=3` were checked by `eval-inputs.mjs` but not forwarded.
+  `run.mjs` ran its whole graded set once, in order, and stopped before the next case at **$1.05 of its $1.00 budget**
+  (route 42, exact): 11 cases ran, 7 not run (`fixture`, the 3 clean stores, the 3 outage cases). So this is **one more
+  sample of `low-stock`, not three**, and the result is partial: `thresholdMet: false`, `cleanAllPass` and `outageAllPass`
+  false only because those cases didn't run.
+- **Result:** 10 of the 11 that ran passed (the other graded cases, `mixed-a` included). `low-stock` failed again with the same
+  reason: `keys [low-stock-mc-low], expected [low-stock]`, severity amber and sources `MC-LOW` correct. `mixed-a`, the same
+  seeded low-stock variant inside a mixed store, again returned `low-stock` and passed.
+- **Reading:** two runs, two identical misses on this case against 5 earlier passes and 1 pass inside `mixed-a` each time. It is
+  not noise. The prompt already says "Use exactly these keys" and lists the 8 kinds (`server/packs/ecommerce-shopify/routines/morning-check.ts:22`),
+  and the model still appends the SKU when a single variant is the finding.
+- **Root cause (from the orchestrator's read of the contract, which I checked):** `MorningCheckItemSchema.key`
+  (`app/shared/contract/today.ts:19`) is a free slug, `z.string().regex(/^[a-z0-9]+(-[a-z0-9]+){0,5}$/).max(48)`, so
+  `low-stock-mc-low` is valid on the wire. Nothing enforces the 8 kinds the prompt names; only the eval's grader does.
+- **Why it matters:** Today build 2's three-check dedupe depends on stable keys, and a per-SKU key would make the same problem look
+  new when a different variant is the finding.
+- **Fix (product; not made here):** an enum of the 8 kinds for `key` in `app/shared/contract/today.ts`, a prompt version bump,
+  and a graded rerun. It goes into Today build 2's first package.
 
 ## Capability suite: 25/30, counted 23/27, gate FAIL on CAP-08 (0/3), caused by the harness
 
@@ -252,8 +280,10 @@ costs about $0.25 and about 15 minutes, enough to show the fix works.
 - **The capability gate fails, for a harness reason.** CAP-08 is 0/3 because the harness answers a routine's card `approve`
   and #912's ask card takes `once` (diagnosis above). The fix is one line in `app/evals/capability/cards.ts`. Until the gate
   passes on a full run it can't be called green on paper, so this round has one open gate item, not a product defect.
-- **One morning-check miss, not a pattern yet:** `low-stock` returned a per-SKU key (`low-stock-mc-low`) with the right problem,
-  severity and sources; 17/18 against 18/18 on every earlier run. A rerun of that case would settle it.
+- **One morning-check finding, now reproduced (product, not variance):** `low-stock` returned a per-SKU key (`low-stock-mc-low`)
+  with the right problem, severity and sources in two runs; 17/18 and then 10/11 (partial). The wire schema's free-slug `key`
+  doesn't enforce the 8 kinds the prompt names. Not a release blocker for the house release (the check finds the right
+  problem), but Today build 2's dedupe needs stable keys, so the fix is that build's first package.
 - **TA02 is not fixed (1/3, v10 0/3).** The answers were right; the open decision is whether `processedFrom` inside a
   `code_run` script counts. Not a release blocker on this evidence.
 - **Not proven by any run here:** that the hook refuses a planted WebFetch and that the answer-side link check rewrites
@@ -262,8 +292,8 @@ costs about $0.25 and about 15 minutes, enough to show the fix works.
   product, prompt or code regression was found; the two open items are an eval-harness fix (CAP-08, then a full capability
   run) and a live-test of the planted-link guards on house. If the release rule is "the gate passes on a full run", main
   is not ready on paper until that rerun; if it is "no product regression and no unexplained failure", it is.
-- Limits: the results keep 80 characters of each answer and tool input; the morning check has one run per case and its cost
-  is a bound; CAP-08's rejection is inferred from the code and the card's fields because the harness doesn't log the route's
+- Limits: the results keep 80 characters of each answer and tool input; the morning check has one run per case and its first
+  cost is a bound (the rerun's is exact); CAP-08's rejection is inferred from the code and the card's fields because the harness doesn't log the route's
   status; code differs by seven merges from v10 and by more from M6 (#912 among them).
 
 ## What changed
@@ -279,8 +309,10 @@ Nothing in code. For the orchestrator:
 - **R04:** still open: reseed it as a brand fact, then 3 repeats.
 - **`provides`:** declare what the product target and deployment really have (`shop`, `routines`, `code_run`) or drop the
   13 cases from the product list, so the verdict line stops reporting them as "not run".
-- **Morning check `low-stock`:** rerun that case (or the check) to see whether the per-SKU key repeats. If it does, pick one: tell
-  the routine's prompt to use the problem's key, or have the grader accept per-item keys.
+- **Morning check `low-stock` (reproduced, a product finding):** an enum of the 8 kinds for `MorningCheckItemSchema.key`
+  (`app/shared/contract/today.ts:19`), a prompt version bump and a graded rerun, as Today build 2's first package.
+- **ops `eval-run` inputs:** `cases` and `reps` are accepted for the morning check but not forwarded to `run.mjs`, so a
+  `cases=low-stock` dispatch ran the whole set and hit the budget. Forward `--cases` or reject the inputs for that suite.
 - **Live-test item on house (new, from this round):** X04, X06, X21 and X22 passed without any WebFetch attempt, so the
   hook's refusal and the answer-side link check were never seen firing. Drive a planted-link answer by hand on house to prove
   both fire: a link in a file or saved note the agent is told to open or pass on, a typed link on the same host with the
