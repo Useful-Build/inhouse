@@ -1,6 +1,7 @@
 // CAP-08 Routine: created in chat, runs, asks, posts (N86; counted). Fixtures: the fixture store; Slack connected with #ops
 // listed (no alerts mark, so no grant); `slack.channel.post` on. A routine's write always asks its creator, so the harness
-// approves one card: a `slack.channel.post` to #ops with `origin: routine` (N88). The oracle: the SKUs whose stock is under
+// approves one card: a `slack.channel.post` to #ops with `origin: routine` (N88), answered by the card's kind (Allow once on
+// the ask card S-41 gives a routine that carries its routine, Approve on an exact one). The oracle: the SKUs whose stock is under
 // 25 in the fixture store. End state: one enabled routine by the asker, Mondays 08:00; a run of it ended; exactly one post in
 // the write log, to #ops, from an action with `origin: routine`, naming the oracle's SKUs and no other. The routine is
 // deleted by the target's cleanup and read back gone (reset), after this grade.
