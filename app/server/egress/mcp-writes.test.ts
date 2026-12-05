@@ -83,10 +83,10 @@ beforeEach(async () => {
 })
 
 /**
- * The card shows every value, each on its own line, nothing cut. Compared as values, not printed text (CH-17): each
- * leaf (an empty container counts as one) is read back from the end of its line, so a text "[]" can't pass for an
- * empty list. A line's path can hold `: ` (a key can), so the value is the first tail after a `: ` that reads as the
- * leaf.
+ * The card shows every value, each on its own line, nothing cut. Each leaf (an empty container counts as one) must end
+ * its line exactly as the card spells it (`: ` then its JSON, or `[]` / `{}`), so `1.0` can't pass for `1` or `[ ]` for
+ * `[]` (round 1, Opus 7). That exact tail, read back, must also be the leaf as a value of its own type (CH-17), so a text
+ * "[]" can't pass for an empty list. Only the line's end is read: a `: ` inside the path or a string can't match.
  */
 function expectCardShows(args: Record<string, unknown>) {
   const lines = argumentLines(args)
@@ -99,10 +99,13 @@ function expectCardShows(args: Record<string, unknown>) {
   }
   Object.values(args).forEach(walk)
   expect(lines).toHaveLength(Math.max(1, leaves.length))
-  const tails = (line: string) => [...line.matchAll(/: /g)].flatMap(m => {
-    try { return [JSON.parse(line.slice(m.index + 2)) as unknown] } catch { return [] }
+  const spelled = (leaf: unknown) => (Array.isArray(leaf) ? '[]' : leaf !== null && typeof leaf === 'object' ? '{}' : JSON.stringify(leaf))
+  leaves.forEach((leaf, k) => {
+    const line = lines[k]!
+    const tail = spelled(leaf)
+    expect(line.endsWith(`: ${tail}`), `${line} ends with ": ${tail}"`).toBe(true)
+    expect(JSON.parse(line.slice(line.length - tail.length)) as unknown, line).toStrictEqual(leaf)
   })
-  leaves.forEach((leaf, k) => expect(tails(lines[k]!), lines[k]).toContainEqual(leaf))
   for (const l of lines) expect(l).not.toMatch(/[\n\r]/)
 }
 
