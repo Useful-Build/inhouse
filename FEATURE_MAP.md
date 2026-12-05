@@ -8,7 +8,7 @@ No entry is `Covered: gap`. Not checked by any spec, or only in part:
 
 - UI polish round 2026-12-03 (PR-1), not yet built: the skill page's own words, one layout and collapsible references (U-07 to U-09, wait for the Stage 2 screens PR). The status line's motion check (composer top still from Send to the first part) and a render counter for typing in a long chat are not specs: a source guard (`build-support/store-selectors.test.ts`) keeps whole-store subscriptions out instead. Carrying the runner's exact reason for a left-out file (size cap or too many ids) needs a protocol change; the note names both causes.
 - Motion: `e2e/motion.spec.ts` is manual only (`MOTION=1`, the `motion` workflow), never in CI's normal run.
-- Ship specs: `e2e/ship/agent-seam.spec.ts`, `e2e/ship/example.spec.ts`, `e2e/ship/setup-gaps.spec.ts`, `e2e/ship/hardening.spec.ts` and `e2e/ship/backend-core.spec.ts`, `e2e/ship/agent-chat.spec.ts`, `e2e/ship/memory-skills.spec.ts` (projects `ship-desktop` and `ship-phone`) are manual only, run by `ship.yml` against a PR's preview (`backend-core.spec.ts`, `agent-chat.spec.ts` and `memory-skills.spec.ts`: on the test build, `build=test`), never in CI's normal run.
+- Ship specs: `e2e/ship/agent-seam.spec.ts`, `e2e/ship/example.spec.ts`, `e2e/ship/setup-gaps.spec.ts`, `e2e/ship/hardening.spec.ts` and `e2e/ship/backend-core.spec.ts`, `e2e/ship/agent-chat.spec.ts`, `e2e/ship/memory-skills.spec.ts` (projects `ship-desktop`, and `ship-phone` with `PHONE=1`) are manual only, run by `ship.yml` against a PR's preview (`backend-core.spec.ts`, `agent-chat.spec.ts` and `memory-skills.spec.ts`: on the test build, `build=test`), never in CI's normal run.
 - Trace window: the Technical `CodeBlock` badges (`cut`, `denied`) aren't shown by any spec: they come from a product step's `io`, which the demo's recorded traces don't carry and the test build can't make without a container turn.
 - Command palette: no spec opens it before the idle prefetch has loaded its chunk; in that moment (up to about 4 s after a load) keys typed straight after Cmd+K land in what had focus, and Escape reaches the page under it.
 - Settings > General: Language and Text size are opened and closed by `menus.spec.ts`, but no spec picks one and checks it saves.
@@ -557,7 +557,7 @@ Product build: startup and initial loading screen
 
 Test build: the product Worker's API and app (P2)
   Path:     `npm run build:product-test`, then `/api/*` with no Access JWT, and `/` in a browser
-  Selector: the `api` project (status and body), the `real-desktop` and `real-phone` projects (heading "Your sign-in ended", wrong-account heading and load-error alert)
+  Selector: the `api` project (status and body), the `real-desktop` project, and `real-phone` with `PHONE=1` (heading "Your sign-in ended", wrong-account heading and load-error alert)
   Expected: every `/api/*` path (an unknown one too) answers 401 `{"error":{"code":"unauthorized"}}` with the security headers and `no-store`; the app loads under the enforced CSP. The first account read shows "Your sign-in ended" on 401 and "This is an Inhouse team account" on 403 wrong_kind. On 503, "Couldn't load Inhouse." stays visible during Retry. A successful retry opens the requested page without a reload.
   Covered:  e2e/api/skeleton.spec.ts, e2e/real/skeleton.spec.ts, e2e/real/start-errors.spec.ts
 
@@ -618,7 +618,7 @@ Backend core: "This is an Inhouse team account" (P8a, test build)
 
 Test build and release smoke (P2)
   Path:     `npm run build:product-test` -> `wrangler dev`; `e2e/smoke/` against the test build (CI) or a release (`SMOKE_BASE_URL`)
-  Selector: the `api`, `real-desktop`, `real-phone` and `smoke` projects; `ship.yml` with `build=test`
+  Selector: the `api`, `real-desktop` and `smoke` projects (and `real-phone` with `PHONE=1`); `ship.yml` with `build=test`
   Expected: the API specs, the CSP-guarded browser specs and the read-only smoke pass; the ship recording of S1 to S9 runs on the test build (S10, the demo, is `agent-seam.spec.ts` with `build=demo`) and never against a release
   Covered:  e2e/api/*.spec.ts, e2e/real/skeleton.spec.ts, e2e/smoke/product.spec.ts, e2e/ship/backend-core.spec.ts
 
@@ -737,7 +737,7 @@ Memory across reloads
   Expected: drafts, started chats, model pick and Library view survive a reload; Reset demo puts Normal back; old saved values load cleanly
   Covered:  e2e/memory.spec.ts, e2e/state.spec.ts
 
-Phone layout (390)
+Phone layout (390) - FROZEN 2026-12-05 (docs/decisions/0031-desktop-first-phone-frozen.md): kept working only to e2e/phone-smoke.spec.ts (opens on Today with no sideways scroll, the drawer, New chat); the specs below run only with PHONE=1
   Path:     every page at 390x844
   Selector: sidebar, composer, menus, toasts
   Expected: nothing cut or covered; tap targets are tap-size; toasts sit above the composer

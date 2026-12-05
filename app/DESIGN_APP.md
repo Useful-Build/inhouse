@@ -2,6 +2,8 @@
 
 The app runs on ui-base v1.1.0, the shared shadcn/ui (Radix) and Tailwind v4 base. ui-base is the base registry, so it isn't linked here. `DESIGN_SYSTEM.md` is the base's guide: it's base-owned, so every `update` rewrites it. Read it first for the role tokens, the scales and the base components. This file is Inhouse's own layer on top, and it's app-owned: an update never touches it.
 
+**Phone is frozen (2026-12-05, [decision 0031](../docs/decisions/0031-desktop-first-phone-frozen.md)).** Desktop is the design target. The phone entries below (`menu-mode-phone`, the drawer, `mb-safe-bottom`, phone-only tokens and component branches) describe the layout kept as it is; don't extend or redesign them. Narrow desktop windows (760px and below) still get it.
+
 ## Layers
 
 | Layer | Where | Rule |

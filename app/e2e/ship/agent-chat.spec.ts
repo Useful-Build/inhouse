@@ -18,7 +18,7 @@
 //
 // Run (the Q2 specs job, with the test issuer key it holds):
 //   E2E_TEST_BUILD_REMOTE=1 SHIP=1 BASE_URL=... TEST_BUILD_INHOUSE_URL=... TEST_ISSUER_PRIVATE_JWK_FILE=...
-//   npx playwright test e2e/ship/agent-chat.spec.ts --project=ship-desktop --project=ship-phone
+//   PHONE=1 npx playwright test e2e/ship/agent-chat.spec.ts --project=ship-desktop --project=ship-phone
 // Container-free only (any test build, as ship.yml serves it): the same without E2E_TEST_BUILD_REMOTE; the container tests skip.
 import { readFile } from 'node:fs/promises'
 import type { Browser, BrowserContext, Page } from '@playwright/test'
