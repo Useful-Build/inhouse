@@ -31,6 +31,8 @@ export const transcribeDictation: Handler = async c => {
   } catch (err) {
     // The error's name only: its message can echo the request.
     console.error({ event: 'dictation_failed', requestId: c.requestId, error: err instanceof Error ? err.name : 'unknown' })
+    // The call may still be billed, and a caller must not dodge the daily cap by hanging up: book the clip's real length.
+    await stores.dictation.settle(claim.id, clip.seconds)
     return apiError('unavailable')
   }
   await stores.dictation.settle(claim.id, done.seconds ?? clip.seconds)

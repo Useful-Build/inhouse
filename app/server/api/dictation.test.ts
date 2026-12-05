@@ -168,13 +168,20 @@ describe('the daily audio cap', () => {
 })
 
 describe('failures (failure 5)', () => {
-  it('answers 503 when the model fails, with no words of the failure, and books no audio', async () => {
+  it('answers 503 when the model fails, with no words of the failure, and books the real length of the clip', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const res = await transcribeDictation(ctx(clip(1), { run: async () => { throw new Error('model said: secret') } }))
     vi.restoreAllMocks()
     expect(res.status).toBe(503)
     expect(JSON.stringify(await res.json())).not.toContain('secret')
-    expect((await rows())[0]!.audio_ms).toBeNull()
+    expect((await rows())[0]!.audio_ms).toBe(1000)
+  })
+  it('answers 503 for a model call that timed out, with the clip booked', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const res = await transcribeDictation(ctx(clip(2), { run: async () => { throw new DOMException('timed out', 'TimeoutError') } }))
+    vi.restoreAllMocks()
+    expect(res.status).toBe(503)
+    expect((await rows())[0]!.audio_ms).toBe(2000)
   })
   it('gives the model call a signal that ends it', async () => {
     let signal: AbortSignal | undefined

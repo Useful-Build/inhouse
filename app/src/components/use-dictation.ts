@@ -11,6 +11,8 @@ export type DictationPhase = 'idle' | 'recording' | 'transcribing'
 
 /** Said when even the recorder's own words couldn't load. */
 const GENERIC = "Couldn't turn that into text. Try again."
+/** Said when the recorder's own code couldn't load. */
+const NO_RECORDER = "Couldn't start recording. Check your connection and try again."
 
 interface Field {
   /** The field's text now. */
@@ -20,6 +22,9 @@ interface Field {
   /** Which conversation the field is in now (Today, or a chat's id): the text is dropped when it has changed by the time it arrives. */
   scope(): string | null
 }
+
+/** The recorder's chunk didn't load (not the microphone's fault). */
+class LoadFailed extends Error {}
 
 type Words = typeof import('../lib/dictation-recorder')['dictationErrorText']
 
@@ -73,7 +78,7 @@ export function useDictation(field: Field) {
     setError(null)
     try {
       starter.current ??= makeStarter(async () => {
-        const m = await import('../lib/dictation-recorder')
+        const m = await import('../lib/dictation-recorder').catch(() => { throw new LoadFailed() })
         words.current = m.dictationErrorText
         return m.startRecording()
       }, () => alive.current)
@@ -83,7 +88,7 @@ export function useDictation(field: Field) {
       setSeconds(0)
       setPhase('recording')
     } catch (e) {
-      if (alive.current) fail(e)
+      if (alive.current) { if (e instanceof LoadFailed) setError(NO_RECORDER); else fail(e) }
     }
   }
 

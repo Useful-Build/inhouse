@@ -33,6 +33,10 @@ describe('examples', () => {
     'order one two three oh four',
     'order one two three double four',
     'order one two three four-teen',
+    'order one two three twenty-one',
+    'order one two three nineteen-ninety',
+    'order four eight two ten',
+    'order one two three 4',
     'order one two three, four',
     'hash four twenty',
     'order one',
@@ -45,6 +49,7 @@ describe('examples', () => {
 
   it('converts a run followed by an ordinary word or by punctuation', () => {
     expect(cleanDictation('order one two three go')).toBe('order 123 go')
+    expect(cleanDictation('SKU two two seven quantity five')).toBe('SKU 227 quantity five')
     expect(cleanDictation('order one two three, four')).toBe('order one two three, four')
     expect(cleanDictation('order one two three? yes')).toBe('order 123? yes')
   })
@@ -77,7 +82,7 @@ describe('properties', () => {
   test.prop([fc.array(fc.integer({ min: 0, max: 9 }), { minLength: 1, maxLength: 8 })])('"hash" before spoken digits becomes #digits', digits => {
     expect(cleanDictation(`hash ${digits.map(d => DIGIT_WORDS[d]).join(' ')}`)).toBe(`#${digits.join('')}`)
   })
-  test.prop([fc.constantFrom('order', 'hash'), fc.array(fc.integer({ min: 0, max: 9 }), { minLength: 3, maxLength: 6 }), fc.constantFrom('twenty', 'hundred', 'oh', 'double', 'fourteen', 'sixty')])('a run another number word follows is left whole', (id, digits, more) => {
+  test.prop([fc.constantFrom('order', 'hash'), fc.array(fc.integer({ min: 0, max: 9 }), { minLength: 3, maxLength: 6 }), fc.constantFrom('twenty', 'hundred', 'oh', 'double', 'fourteen', 'sixty', 'ten', 'twenty-one')])('a run another number word follows is left whole', (id, digits, more) => {
     const text = `${id} ${digits.map(d => DIGIT_WORDS[d]).join(' ')} ${more}`
     expect(cleanDictation(text)).toBe(text)
   })

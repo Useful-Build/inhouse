@@ -12,8 +12,8 @@ const DIGITS: Readonly<Record<string, string>> = { zero: '0', one: '1', two: '2'
 const ID_WORDS = new Set(['order', 'number', 'sku', 'invoice', 'ticket', 'id'])
 const HASH = 'hash'
 const MIN_RUN_AFTER_ID = 3
-/** A word that says the digits before it may be part of a bigger number: teens and tens, hundreds, "oh", "double", "point"... or a hyphenated one ("four-teen"). */
-const NUMBERISH = /^(?:[a-z]*teen|[a-z]*ty|eleven|twelve|hundred|thousand|million|billion|oh|o|double|triple|point|dot|dash|(?:zero|one|two|three|four|five|six|seven|eight|nine)-[a-z]+)$/
+/** A word that says the digits before it may be part of a bigger number: ten to nineteen, the tens, hundreds, "oh", "double", "point", or a digit. */
+const NUMBERISH = /^(?:ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|hundred|thousand|million|billion|oh|o|double|triple|point|dot|dash|\d.*)$/
 
 /** A word token split into its letters and the sentence punctuation after them (null when it has other characters). */
 function word(token: string): { core: string; trail: string } | null {
@@ -21,8 +21,11 @@ function word(token: string): { core: string; trail: string } | null {
   return m ? { core: m[1]!.toLowerCase(), trail: m[2]! } : null
 }
 
-/** Whether `token` could carry on a number said in words. */
-const continuesNumber = (token: string): boolean => NUMBERISH.test(token.toLowerCase().replace(/[.,;:!?)]+$/, ''))
+/** Whether `token` could carry on a number said in words (also its hyphenated forms: "twenty-one", "nineteen-ninety", "four-teen"). */
+const continuesNumber = (token: string): boolean => {
+  const [head, ...rest] = token.toLowerCase().replace(/[.,;:!?)]+$/, '').split('-')
+  return NUMBERISH.test(head!) || (rest.length > 0 && head! in DIGITS)
+}
 
 export function cleanDictation(text: string): string {
   // Odd entries are the whitespace between words (kept as it was); even entries are the words.
