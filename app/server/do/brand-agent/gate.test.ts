@@ -920,6 +920,50 @@ describe('the room a lone call may hold at a tight cap (S-45)', () => {
     expect(JSON.parse(end.extra_json!)).toEqual({ failure: 'cap_reached', retryQuestion: 'question key-gate1', cheaper: 'Instant' })
   }))
 
+  it('a hold or tally that moves while the headroom is read makes the quote stale: no clamp, admission decides (P5, #922)', () => inAgent(async h => {
+    tightCap(h, 9_700_000)
+    const t = (await liveTurn(h)).turnId
+    const real = h.usage.headroom.bind(h.usage)
+    h.usage.headroom = async (...a) => {
+      const r = await real(...a)
+      h.sql.exec('UPDATE turns SET ledger_hold_micro = ledger_hold_micro + 50000 WHERE turn_id = ?', t)
+      return r
+    }
+    expect(await h.core.modelRoom(t, 370_000)).toBeNull()
+    h.usage.headroom = real
+    h.sql.exec('UPDATE turns SET ledger_hold_micro = ledger_hold_micro - 50000 WHERE turn_id = ?', t)
+    expect(await h.core.modelRoom(t, 370_000)).toBe(300_000)
+  }))
+
+  it('Instant switched off: a cap_reached end names no cheaper mode (P5, #922)', () => inAgent(async h => {
+    tightCap(h, 9_700_000)
+    h.modelsOff.add('haiku')
+    const a = await liveTurn(h)
+    const c1 = ask(h, a.turnId, 'c1', 370_000)
+    await settle()
+    expect(c1.v).toEqual({ refused: 'cap_reached' })
+    const end = h.events(a.runId).find(e => e.type === 'turn.finished')!
+    expect(end).toMatchObject({ outcome: 'failed', reason: 'cap_reached' })
+    expect(end).not.toHaveProperty('cheaper')
+  }))
+
+  it('a clean call after a cap-cut one clears the mark: a later sdk_error stays sdk_error (P5, #922)', () => inAgent(async h => {
+    tightCap(h, 9_700_000)
+    const a = await liveTurn(h)
+    const c1 = ask(h, a.turnId, 'c1', 300_000)
+    await settle()
+    expect(c1.v).toEqual(GRANTED)
+    expect(await h.core.renewModelCall(a.turnId, 'c1', U(0))).toEqual({ ok: true })
+    expect(await h.core.releaseModelCall(a.turnId, 'c1', { usage: U(100_000), cut: false, capCut: true })).toEqual({ ok: true })
+    expect(h.turn(a.turnId)).toMatchObject({ cap_cut: 1 })
+    const c2 = ask(h, a.turnId, 'c2', 100_000)
+    await settle()
+    expect(c2.v).toEqual(GRANTED)
+    expect(await h.core.renewModelCall(a.turnId, 'c2', U(0))).toEqual({ ok: true })
+    expect(await h.core.releaseModelCall(a.turnId, 'c2', { usage: U(50_000), cut: false })).toEqual({ ok: true })
+    expect(h.turn(a.turnId)).toMatchObject({ cap_cut: 0 })
+  }))
+
   it('a failed room read (D1 down) is logged and gives no clamp: the call is admitted as asked on a later extend', () => inAgent(async h => {
     tightCap(h, 9_000_000)
     const t = (await liveTurn(h)).turnId

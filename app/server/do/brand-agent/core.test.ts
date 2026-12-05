@@ -368,6 +368,18 @@ describe('placement answers (obligations 6, 7, 9)', () => {
     expect(h.turn(a.turnId)).toMatchObject({ state: 'starting', runner: 'runner-1' })
   }))
 
+  it('a requeue clears cap_cut: the next attempt starts without the last one\'s cap mark (P5, #922)', () => inAgent(async h => {
+    h.pool.placeAnswer = () => new Promise(() => {})
+    const a = ok(await h.submit('c1', 'key-h1cap'))
+    await settle()
+    h.pool.runnerTurns.set('runner-0', [a.turnId])
+    h.sql.exec('UPDATE turns SET cap_cut = 1 WHERE turn_id = ?', a.turnId)
+    h.nextRunner.name = 'runner-1'
+    h.core.containerExited('runner-0', 1, true)
+    await settle()
+    expect(h.turn(a.turnId)).toMatchObject({ requeues: 1, cap_cut: 0 })
+  }))
+
   it('ambiguous, then unknown twice 30 s apart: stopped there and requeued, then placed again', () => inAgent(async h => {
     h.pool.placeAnswer = { ambiguous: 'runner-0' }
     h.pool.statusAnswer = { state: 'unknown', containerGone: false }

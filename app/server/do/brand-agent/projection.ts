@@ -50,7 +50,7 @@ interface TurnForRows {
   attachments_json: string; created_at_ms: number; pos_from: number | null
   outcome: string | null; failure: string | null; cancel_why: string | null; started_at_ms: number | null; ended_at_ms: number | null
   source: string | null; job_id: string | null; job_n: number | null; cut_cause: string | null; person_stop: number
-  picker_id: string
+  picker_id: string; cheaper_on: number
 }
 
 /**
@@ -97,7 +97,7 @@ function endRow(t: TurnForRows, retryQuestion: string): { id: string; extra: Rec
 export function fixTurnRows(sql: SqlStorage, turnId: string, atMs: number): Projection {
   const t = sql.exec<TurnForRows>(
     `SELECT turn_id, run_id, chat_id, owner_id, text, quote, attachments_json, created_at_ms, pos_from, outcome, failure,
-      cancel_why, started_at_ms, ended_at_ms, source, job_id, job_n, cut_cause, person_stop, picker_id FROM turns WHERE turn_id = ?`, turnId).one()
+      cancel_why, started_at_ms, ended_at_ms, source, job_id, job_n, cut_cause, person_stop, picker_id, cheaper_on FROM turns WHERE turn_id = ?`, turnId).one()
   if (t.pos_from !== null) return storedProjection(sql, turnId)!
   const from = sql.exec<{ p: number }>('SELECT next_pos AS p FROM chat_state WHERE chat_id = ?', t.chat_id).one().p
   const atts = JSON.parse(t.attachments_json) as StoredAttachment[]

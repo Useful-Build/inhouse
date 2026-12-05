@@ -31,6 +31,7 @@ import type { EgressRoute, RunGrant, RunTokens, TokenRefusal } from './tokens.ts
 import { hashRunToken } from './tokens.ts'
 import { mapSdkMessage, outcomeOf } from './map-events.ts'
 import { cheaperMode } from './cheaper-mode.ts'
+import { CATALOG } from '../../model/catalog.ts'
 import type { TurnOutcome } from './map-events.ts'
 import { buildStart, newId, submitPayloadHash, webFetchOf, webFetchTypedOf } from './run-start.ts'
 import { PARSE_BUDGET, parseBudget, type ParseBudget } from '../../../shared/answer-links.ts'
@@ -109,7 +110,7 @@ export interface TurnRow {
   turn_id: string; run_id: string; chat_id: string; owner_id: string; ord: number; client_key: string; payload_hash: string
   gen: number; state: TurnState; priority: 'now' | 'next' | 'later'; text: string; quote: string | null
   attachments_json: string; model: string; picker_id: string; side_model: string; effort: string; max_turns: number
-  web_fetch_json: string | null; web_fetch_on: string | null; refused_more: number; cap_cut: number; web_search: string | null; answer_position: 'starting' | 'queued'; runner: string | null; runner_last_seq: number
+  web_fetch_json: string | null; web_fetch_on: string | null; refused_more: number; cap_cut: number; cheaper_on: number; web_search: string | null; answer_position: 'starting' | 'queued'; runner: string | null; runner_last_seq: number
   session_id: string | null; last_push_ms: number | null; last_progress_ms: number | null
   starting_deadline_ms: number | null; placed: number; pool_queued: number; query_ran: number; reserved: number
   interrupt_asked: number; budget_wait_since_ms: number | null; requeues: number; fenced: number
@@ -683,8 +684,10 @@ export class AgentCore {
     // turn `starting`: the watchdog requeues it at the deadline (counted, so it can't loop).
     await this.beforeStep?.('model', turnId)
     let usable: boolean
+    let cheaperOn: boolean
     try {
       usable = await this.d.modelUsable(t.picker_id)
+      cheaperOn = await this.d.modelUsable(CATALOG.at(-1)!.id)
     } catch (err) {
       console.error({ event: 'turn_model_check_failed', error: safeError(err) })
       return
@@ -692,6 +695,7 @@ export class AgentCore {
     t = this.current(turnId, gen, 'starting')
     if (!t) return
     if (!usable) return this.failUnstarted(t, { outcome: 'failed', reason: 'model_off' })
+    this.sql.exec('UPDATE turns SET cheaper_on = ? WHERE turn_id = ?', cheaperOn ? 1 : 0, turnId)
     // The turn's system prompt (P5: built per turn, v3). A builder that rejects falls back to the static v2 prompt, so the
     // turn is never stranded in `starting`.
     await this.beforeStep?.('prompt', turnId)
@@ -984,7 +988,7 @@ export class AgentCore {
     this.sql.exec(
       `UPDATE turns SET state = 'queued', gen = gen + 1, placed = 0, pool_queued = 0, runner = NULL, runner_last_seq = -1,
         watch_json = NULL, starting_deadline_ms = NULL, started_at_ms = NULL, last_push_ms = NULL, last_progress_ms = NULL,
-        ending_since_ms = NULL, held_json = NULL, saw_checkpoint = 0, requeues = requeues + ? WHERE turn_id = ?`, counts ? 1 : 0, t.turn_id)
+        ending_since_ms = NULL, held_json = NULL, saw_checkpoint = 0, cap_cut = 0, requeues = requeues + ? WHERE turn_id = ?`, counts ? 1 : 0, t.turn_id)
     this.d.scheduler.cancel(`turn-watch:${t.turn_id}`)
     if (advanceNow) this.advance(t.run_id)
     else this.d.scheduler.schedule({ id: `run-advance:${t.run_id}`, kind: 'run-advance', dueAtMs: this.d.now() + BUDGET_RETRY_MS })
