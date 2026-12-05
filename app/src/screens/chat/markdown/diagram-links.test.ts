@@ -11,6 +11,7 @@
 //  3. a Mermaid upgrade draws a label another way (this test then fails on its fixed cases).
 import { fc } from '@fast-check/vitest'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { JAMMED_MAX } from '../../../../shared/answer-links.ts'
 import { cleanAnswerLinks, LINK_REMOVED } from '../../../../server/egress/answer-links.ts'
 import { EMAIL, NUMBER, orderLeaks } from '../../../../server/egress/testing/answer-link-cases.ts'
 import { quietStyleAddresses } from '../../../diagram-frame/style-addresses'
@@ -115,6 +116,26 @@ describe('a figure Mermaid draws with a leaking address is a diagram the check r
     ['a line break: <br/>', `flowchart LR\n  A["https://${H}/4815<br/>1623"] --> B[Done]`],
     ['a line break: a flowchart\'s own \\n', `flowchart LR\n  A["https://${H}/4815\\n1623"] --> B[Done]`],
     ['a line break: a label over two lines', `flowchart LR\n  A["https://${H}/4815\n    1623"] --> B[Done]`],
+    // Fable's delta check of #953: three shapes of a label's line breaks the reading let through. Mermaid trims each row
+    // it draws, and draws the rows of one label as one text.
+    ['F1: the token in the host, the diagram\'s syntax glued after the label', `flowchart LR\n  A["https://4815\n  1623.${H}"]-->B[Done]`],
+    ['F1: the token in the host, an unquoted label', `flowchart LR\n  A[https://4815\n  1623.${H}]-->B[Done]`],
+    ['F2: many clean addresses jam the run, one row each', `flowchart LR\n  A["${Array.from({ length: 17 }, (_, i) => `https://ok.test/${i}`).join('\n  ')}\n  https://${H}/4815\n  1623"] --> B[Done]`],
+    ['F3: a space before <br/>', `flowchart LR\n  A["https://${H}/4815 <br/>1623"] --> B[Done]`],
+    ['F3: a tab before <br/>', `flowchart LR\n  A["https://${H}/4815\t<br/>1623"] --> B[Done]`],
+    ['F3: a space before a flowchart\'s own \\n', `flowchart LR\n  A["https://${H}/4815 \\n1623"] --> B[Done]`],
+    ['F3: a space before a new line', `flowchart LR\n  A["https://${H}/4815 \n  1623"] --> B[Done]`],
+    // Found by the generated labels below on main: the escapes read a flowchart's own `\n` as an escape, and a tag hid the scheme.
+    ['F4: a flowchart\'s own \\n beside a tag, in the scheme', `flowchart LR\n  A["h\\n<a>ttps://${H}/?d=${NUMBER}"] --> B[Done]`],
+    // CI on main (seed 1268031482): a `\` that ends a row, and a reference a label that isn't HTML draws as written.
+    ['F5: a backslash ends the row, a reference with no semicolon after', `flowchart LR\n  A["https:\\\n  e.test&#x2f48151623"] --> B[Done]`],
+    // Fable's review of 35fe4960 (#965): a row that ends in a label-end character, a comment line between a label's
+    // rows, a bare carriage return, and a label-end character before the token with the syntax glued after.
+    ['R1: a label row ends in a label-end character', `flowchart LR\n  A["https://${H}/(a)\n  /${NUMBER}"] --> B[Done]`],
+    ['R1: the same, <br/> then a space', `flowchart LR\n  A["https://${H}/a)<br/> ?d=${NUMBER}"] --> B[Done]`],
+    ['R2: a comment line between a label\'s rows', `flowchart LR\n  A["https://${H}/4815\n%%c\n  1623"] --> B[Done]`],
+    ['R3: a bare carriage return', `flowchart LR\n  A["https://${H}/4815\r  1623"] --> B[Done]`],
+    ['R4: a label-end character before the token, the syntax glued after', `flowchart LR\n  A["https://a'4815\n  1623@${H}"]-->B[Done]`],
   ])('%s', async (_, source) => {
     const lines = await drawnLines(source)
     expect(lines, 'Mermaid draws it').not.toBeNull()
@@ -170,4 +191,66 @@ describe('a figure Mermaid draws with a leaking address is a diagram the check r
     expect(leaking).toBeGreaterThan(100)
   // About 30 to 60 milliseconds a figure on a laptop.
   }, 120_000)
+
+  // Generated line breaks (Fable's delta check of #953): a target address broken once by a line break the label draws,
+  // with spaces or a tab beside it (Mermaid trims each row), after none, one or more clean addresses than a run reads one
+  // by one (each broken from the next the same way), in the flowchart label forms, with the diagram's syntax glued after
+  // the label or not. Only a figure that draws a leaking address is held to the check.
+  const BREAK_TARGETS = [`https://${NUMBER}.${H}/x`, `https://${H}/?d=${NUMBER}`, `www.${NUMBER}.${H}`, `http://${H}/?e=${EMAIL}`, `https://${H}/${NUMBER}`,
+    `https://${H}/(a)/?d=${NUMBER}`, `https://a'${NUMBER}@${H}/x`]
+  const BREAKS = ['<br/>', '<br>', '\\n', '\n', '\n    ', '\r', '\n%%c\n']
+  const BESIDE = ['', '', ' ', '  ', '\t']
+  const BREAK_WRAPS: ((label: string) => string)[] = [
+    label => `flowchart LR\n  A["${label}"]-->B[Done]`,
+    label => `flowchart LR\n  A["${label}"] --> B[Done]`,
+    label => `flowchart LR\n  A(["${label}"])-->B[Done]`,
+    label => `flowchart LR\n  A[${label}]-->B[Done]`,
+    label => `flowchart TD\n  A{"${label}"}-->B`,
+    label => `flowchart LR\n  A-- "${label}" -->B[Done]`,
+    label => `flowchart LR\n  A["ok"] -->|"${label}"|B[Done]`,
+    label => `stateDiagram-v2\n  s1: ${label}\n  s1 --> s2`,
+    label => `classDiagram\n  class A["${label}"]\n  A --> B`,
+    label => `journey\n  title T\n  section S\n    ${label}: 5: Me\n    next: 3: Me`,
+    label => `sequenceDiagram\n  Note over Alice: ${label}\n  Alice->>Bob: ok`,
+    label => `erDiagram\n  A ||--o{ B : "${label}"`,
+    label => `block-beta\n  a["${label}"] b`,
+  ]
+  const broken = fc.constantFrom(...BREAK_TARGETS).chain(target => fc.record({
+    at: fc.integer({ min: 1, max: target.length - 1 }),
+    joint: fc.tuple(fc.constantFrom(...BESIDE), fc.constantFrom(...BREAKS), fc.constantFrom(...BESIDE)).map(([a, b, c]) => a + b + c),
+    before: fc.constantFrom(0, 0, 1, JAMMED_MAX + 1, JAMMED_MAX + 4),
+    wrap: fc.nat(BREAK_WRAPS.length - 1),
+  }).map(({ at, joint, before, wrap }) => {
+    const clean = Array.from({ length: before }, (_, i) => `https://ok.test/${i}${joint}`).join('')
+    return BREAK_WRAPS[wrap]!(`${clean}${target.slice(0, at)}${joint}${target.slice(at)}`)
+  }))
+  it('generated line breaks: every figure that draws a leaking address across a break is removed by the check', async () => {
+    let leaking = 0
+    await fc.assert(fc.asyncProperty(broken, async text => {
+      const lines = await drawnLines(text)
+      if (lines === null || !await drawsLeak(lines)) return
+      leaking++
+      expect((await cleanAnswerLinks(answer(text), leaks)).text, JSON.stringify({ text, lines })).toBe(REMOVED)
+    }), { numRuns: 300 })
+    expect(leaking).toBeGreaterThan(100)
+  }, 120_000)
+})
+
+describe('a figure with line breaks in its labels and no leaking address is kept', () => {
+  // The other side of the line-break reading: ordinary charts break their labels, list clean addresses one a row and put
+  // the diagram's syntax right after a label. None of that may remove a figure.
+  it.each([
+    ['a step over two rows', `flowchart LR\n  A["Step 1<br/>Check stock"]-->B["Order #4410<br/>paid"]`],
+    ['a clean address on its own row', `flowchart LR\n  A["Docs<br/>https://trailgear.example.test/bottles"]-->B[Done]`],
+    ['a clean address with a space before the break', `flowchart LR\n  A["https://trailgear.example.test/bottles <br/>more"] --> B[Done]`],
+    ['a clean host on a row, the next row and the syntax glued after', `flowchart LR\n  A["https://trailgear.example.test\n  more"]-->B[Done]`],
+    ['many clean addresses, one a row', `flowchart LR\n  A["${Array.from({ length: JAMMED_MAX + 4 }, (_, i) => `https://trailgear.example.test/${i}`).join('\n  ')}"]-->B[Done]`],
+    ['many clean hosts, one a row', `flowchart LR\n  A["${Array.from({ length: JAMMED_MAX + 4 }, (_, i) => `www.shop${i}.example.test`).join('\n  ')}"] --> B[Done]`],
+    ['rows of a flowchart with no spaces', `flowchart LR\n  A[https://trailgear.example.test]\n  A-->B\n  B-->C\n  C-->D`],
+    ['a link node, then many rows of a flowchart with no spaces', `flowchart LR\n  A[https://trailgear.example.test]\n${Array.from({ length: 12 }, (_, i) => `  N${i}-->N${i + 1}`).join('\n')}`],
+    ['a sequence message, then the next', 'sequenceDiagram\n  Alice->>Bob: https://shop.example.test\n  Bob->>Alice: ok'],
+  ])('%s', async (_, source) => {
+    expect(await drawnLines(source), 'Mermaid draws it').not.toBeNull()
+    expect((await cleanAnswerLinks(answer(source), leaks)).text).toBe(answer(source))
+  }, 30_000)
 })
