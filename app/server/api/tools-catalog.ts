@@ -28,7 +28,7 @@ export const TOOL_CATALOG: readonly CatalogEntry[] = [
     key: 'shopify', accountId: 'shopify:store', name: 'Shopify', desc: 'Orders, products, inventory, refunds and returns', site: 'shopify.com', need: 0, oauth: false,
     ex: ['Which products will run out before Black Friday?', 'Show me orders stuck over 3 days.', "What were last week's best sellers?"],
     read: 'Orders, products, inventory, refunds and returns',
-    draft: 'Tag orders, create draft orders, adjust stock and refund orders, each with your OK',
+    draft: 'Tag orders, create draft orders, adjust stock and refund orders, each with an OK',
     run: 'Tag orders, create draft orders and add stock with Always allow, within the limits the Inhouse team set',
     conn: 'Custom app on your Shopify store, built by the Inhouse team',
   },
@@ -37,7 +37,7 @@ export const TOOL_CATALOG: readonly CatalogEntry[] = [
     ex: ['What did the team say about the supplier delay this week?', 'Find the thread where we picked the new courier.', 'Who has talked about the returns backlog?'],
     read: 'Messages in public channels, channel names and the people in them',
     draft: 'Notices to the channels your admin lists, each with an OK',
-    run: 'Nothing. Notices reach the team through the channels your admin lists.',
+    run: 'Notices to the channels your admin lists, with Always allow, within the limits the Inhouse team set',
     conn: 'An app in your Slack workspace, signed in by the Inhouse team',
   },
 ]

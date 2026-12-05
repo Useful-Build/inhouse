@@ -61,6 +61,8 @@ describe('about-inhouse: connectors', () => {
   it('the catalog copy never says Shopify reads customers or discounts, and neither does the skill', () => {
     const shopify = TOOL_CATALOG.find(e => e.key === 'shopify')!
     for (const copy of [shopify.desc, shopify.read, shopify.draft, shopify.run, ...shopify.ex]) expect(copy).not.toMatch(/customers?\b|discounts?\b|pause|variant/i)
+    // Always allow applies to Slack posts (slack.channel.post has a grant default), and the skill says so.
+    expect(TOOL_CATALOG.find(e => e.key === 'slack')!.run).toContain('Always allow')
     const reads = section('Shopify').split('\n').find(l => l.startsWith('- **Reads:**'))!
     expect(reads).not.toMatch(/customers?\b|discounts?\b/i)
   })
