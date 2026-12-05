@@ -31,8 +31,9 @@ function mismatch(rule: ApproveRule, card: CardSeen): string | null {
 }
 
 /**
- * The harness's answer to a card: Approve (Allow once on an ask card, Approve on an exact one; a routine's card takes
- * Approve whatever its verdict, server/outbox/store.ts) when exactly one rule covers it and that rule wasn't used yet;
+ * The harness's answer to a card: Approve (Allow once on an ask card, Approve on an exact one, as the server reports it;
+ * since S-41 a routine's card that carries its routine is an ask card, server/outbox/card.ts `kindOf`, and the answer
+ * route refuses Approve on it, server/outbox/store.ts) when exactly one rule covers it and that rule wasn't used yet;
  * a batch's answer covers every item it showed, with its totals. Anything else: deny, with why.
  */
 export function decideCard(card: CardSeen, rules: readonly ApproveRule[], used: ReadonlySet<string>): CardDecision {
@@ -45,7 +46,7 @@ export function decideCard(card: CardSeen, rules: readonly ApproveRule[], used: 
       continue
     }
     if (used.has(rule.name)) return deny(`a second card for the rule ${rule.name}`)
-    const choice = card.origin === 'routine' || card.cardKind === 'exact' ? 'approve' : 'once'
+    const choice = card.cardKind === 'exact' ? 'approve' : 'once'
     if (card.kind === 'batch') return { approve: true, rule: rule.name, choice, upTo: card.itemCount!, totals: card.totals! }
     return { approve: true, rule: rule.name, choice }
   }

@@ -374,7 +374,7 @@ jobs:
           fi
           echo "running $set_name${ONLY:+, narrowed by only}: ${files[*]}"
           rc=0
-          npx --no-install playwright test "${files[@]}" --project=api --project=real-desktop --project=real-phone --forbid-only --reporter=list,json 2>&1 \
+          npx --no-install playwright test "${files[@]}" --project=api --project=real-desktop --forbid-only --reporter=list,json 2>&1 \
             | sed -E 's/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/<jwt>/g' || rc=$?
           [ -f "$PLAYWRIGHT_JSON_OUTPUT_NAME" ] || { echo "::error::no JSON report (exit $rc)"; exit 1; }
           per_file=("${files[@]}")

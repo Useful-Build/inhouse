@@ -76,8 +76,9 @@ export async function copyIntoChat(d: CopyDeps, c: { chatId: string; name: strin
     if (!(await holds(CHAT_LIVE, c.chatId))) return { refused: 'chat_gone' }
     const won = await savedCopy()
     if (won) return won
-    if (await holds(`EXISTS (${SAME_FILE} AND state = 'pending' AND id <> ? AND created_at_ms > ?)`, ...same, id, fresh)) return { refused: 'in_progress' }
     if (!(await holds(STILL_LIVE_SQL, ...still))) return { refused: 'not_found' }
+    // A fresh copy of this file will land and a retry reuses it, whatever the room.
+    if (await holds(`EXISTS (${SAME_FILE} AND state = 'pending' AND id <> ? AND created_at_ms > ?)`, ...same, id, fresh)) return { refused: 'in_progress' }
     return { refused: 'chat_full' }
   }
   const [r] = await runBatch(db, [stmt(

@@ -5,6 +5,7 @@
 // time). The hook runs before the result goes back to the model, so "read it in inputs/" is true when the agent reads
 // it; when it isn't, the hook says so and what to do instead.
 import type { HookCallbackMatcher, HookInput, HookJSONOutput } from '@anthropic-ai/claude-agent-sdk'
+import { LIBRARY_DATA_TEXT } from '../../../shared/files/names.ts'
 import { errnoOf } from '../files/files.ts'
 import { INHOUSE_MCP_SERVER } from '../guards/lists.ts'
 
@@ -14,15 +15,18 @@ export const LIBRARY_GET_HOOK_TIMEOUT_S = 120
 
 export type BringInOutcome = 'here' | 'over_budget' | 'too_many_tokens' | 'too_big_to_check' | 'missing'
 
-/** What the agent is told when the copy isn't in `inputs/` after all (the tool's own answer says it's there). */
+/**
+ * What the agent is told when the copy isn't in `inputs/` after all (the tool's own answer says it's there). Each notice
+ * names the path, which holds the file's name, so each ends with the names-are-data line as the tool's answers do.
+ */
 export const NOT_BROUGHT_IN: Record<Exclude<BringInOutcome, 'here'>, (path: string) => string> = {
-  over_budget: (path) => `Not brought into inputs/ after all: ${JSON.stringify(path)} is over this run's file size budget. Don't look for it there; tell the person.`,
+  over_budget: (path) => `Not brought into inputs/ after all: ${JSON.stringify(path)} is over this run's file size budget. Don't look for it there; tell the person. ${LIBRARY_DATA_TEXT}`,
   too_many_tokens: (path) =>
-    `Not brought into inputs/ after all: ${JSON.stringify(path)} holds more ids, emails or order numbers than the leak check can track. Don't look for it there or ask for it again; tell the person.`,
+    `Not brought into inputs/ after all: ${JSON.stringify(path)} holds more ids, emails or order numbers than the leak check can track. Don't look for it there or ask for it again; tell the person. ${LIBRARY_DATA_TEXT}`,
   too_big_to_check: (path) =>
-    `Not brought into inputs/ after all: ${JSON.stringify(path)} is a text file too big for the leak check to read. Don't look for it there or ask for it again; tell the person.`,
+    `Not brought into inputs/ after all: ${JSON.stringify(path)} is a text file too big for the leak check to read. Don't look for it there or ask for it again; tell the person. ${LIBRARY_DATA_TEXT}`,
   missing: (path) =>
-    `Not brought into inputs/ after all: ${JSON.stringify(path)} isn't among this chat's files any more. Don't look for it there; find it again with library_search, and if it's gone, tell the person.`,
+    `Not brought into inputs/ after all: ${JSON.stringify(path)} isn't among this chat's files any more. Don't look for it there; find it again with library_search, and if it's gone, tell the person. ${LIBRARY_DATA_TEXT}`,
 }
 export const BRING_IN_FAILED =
   "The Library file couldn't be brought into inputs/ (the chat's files couldn't be read). Don't look for it there; try library_get once more, and if it fails again, tell the person."

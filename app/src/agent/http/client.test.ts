@@ -76,7 +76,7 @@ const reads = (o: { me?: unknown; members?: unknown[]; settings?: Record<string,
   'GET /api/skills': { body: [{ n: 'pdf', d: 'Makes a PDF.', icon: 'picture_as_pdf', need: 0, by: 'Inhouse team', used: '' }] },
   'GET /api/team-requests?view=window': { body: { items: [] } },
   // P4 W3: route 57.
-  'GET /api/today': { body: { items: [], aside: {} } },
+  'GET /api/today': { body: { items: [], aside: {}, newAt: {}, check: { lastAt: null, nextAt: null } } },
   // P5 (W3): the Tools page.
   'GET /api/tools': { body: TOOLS },
 })

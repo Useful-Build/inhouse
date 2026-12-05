@@ -20,7 +20,7 @@
 //     held turn whose `released` never comes, shows a stop nobody pressed, or books the hold twice across the re-run.
 import { env } from 'cloudflare:workers'
 import { fc, test } from '@fast-check/vitest'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { GRACE_MS, INACTIVITY_MS, PUSH_SILENT_MS, RELEASE_WAIT_MS } from './core.ts'
 import type { Refusal } from './ports.ts'
 import { hashRunToken } from './tokens.ts'
@@ -28,6 +28,11 @@ import { SYSTEM_PROMPT_V2 } from '../../prompt/system.ts'
 import { utcTimeLine } from '../../prompt/turn-context.ts'
 import { StoreUnavailableError } from '../../db/sql.ts'
 import { MEMBER, MIN, OTHER, SEC, deferred, ev, fullAnswer, inAgent, settle, typesOf } from '../../testing/brand-agent/core-harness.ts'
+
+// The harness's clock (core-harness.ts T0) is Friday 2100-01-01 00:00 UTC: an hour after the seeded store check's Thursday
+// 18:00 in New York, inside its 4-hour catch-up (migration 0900), so a restart's routine tick would start that check's
+// turn beside the test's own. These tests are about chat turns: the system check is switched off for this file.
+beforeAll(async () => { await env.DB.prepare("UPDATE routines SET enabled = 0 WHERE id = 'routine-morning-check'").run() })
 import type { Harness } from '../../testing/brand-agent/core-harness.ts'
 import type { SendTurnResult } from '../../../shared/contract/runs.ts'
 

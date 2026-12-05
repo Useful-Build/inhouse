@@ -28,6 +28,11 @@ export const SkillDefSchema = z.object({
   tools: z.array(z.string()).optional(),
   /** When it last changed. */
   updatedAt: InstantSchema.optional(),
+  /**
+   * One of ours: what its page serves, as a hash (`ourSkillVersion`), apart from the date shown. A tab holding instructions
+   * reads them again when it changes, so a same-day edit or a reference-only edit reaches it. A brand skill has none (its rev is its version).
+   */
+  version: z.string().optional(),
   /** An ask that uses it, for the page's try-it composer. */
   example: z.string().optional(),
   /** The routines that use it, by routine id. */
@@ -59,6 +64,8 @@ export type SkillDef = z.infer<typeof SkillDefSchema>
 export const SkillPageSchema = z.strictObject({
   /** The instructions, or null when the skill has none to show (the engine's dataviz: its text isn't ours to print). */
   body: z.string().nullable(), tools: z.array(z.string()), updatedAt: InstantSchema,
+  /** One of ours: the content version route 79 lists for it (see `SkillDefSchema.version`). */
+  version: z.string().optional(),
   /** Its reference files, by path (U-09). None for a brand skill until the store keeps them (U-09b). */
   references: z.array(SkillReferenceSchema).default([]),
   id: z.string().optional(), rev: z.number().int().min(1).optional(), description: z.string().optional(), visibility: BrandSkillVisibilitySchema.optional(),
@@ -68,6 +75,7 @@ export type SkillPage = z.infer<typeof SkillPageSchema>
 /**
  * Route 84 as it was before reference files: the shape a tab opened before that deploy parses (strictly: a string body, no
  * `references`). The server answers a client that doesn't send `SKILL_PAGE_HEADER` in this shape; it goes when no such tab can be open.
+ * TODO (2026-12-05): remove this schema, its use in server/api/skills.ts and `SKILL_PAGE_HEADER` after one release (target: the release after 2026-12-05). See FEATURE_MAP.md.
  */
 export const SkillPageV1Schema = z.strictObject({
   body: z.string(), tools: z.array(z.string()), updatedAt: InstantSchema,
