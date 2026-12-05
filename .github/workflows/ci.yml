@@ -9,8 +9,8 @@
 # what counts), e2e, unit, test-build, runner, hub, fast and ignore-scripts skip, and ci passes on that skip alone. pr-gates
 # runs as always.
 # Phase batching (Wasim, 2026-11-21): a PR into a fleet/** branch runs only the fast checks (the fast job: type check,
-# lint, unit, the builds and their guards, the fresh-install migrations; the runner job without its image and container
-# probes). ci doesn't listen to a base change (pull_request: edited), so a PR retargeted from fleet/** to main keeps its
+# lint, the builds and their guards, the fresh-install migrations; the unit job; the runner job without its image and
+# container probes). ci doesn't listen to a base change (pull_request: edited), so a PR retargeted from fleet/** to main keeps its
 # fast-path ci: never retarget one (AGENTS.md, "How changes land here"). The whole suite
 # runs on every push to fleet/** (each merge into the phase branch; a newer merge cancels the run in progress, so a
 # burst of merges costs one run), on every ready PR into main, in the merge queue and on dispatch.
@@ -209,11 +209,12 @@ jobs:
           retention-days: 7
 
   # The unit suite (npm run test:unit) on its own: it ran beside e2e quarter 4 until that job neared its 25-minute limit
-  # (#948). Same image and install as e2e, same conditions (not on a docs-only run, not in the fast set, where the fast job
-  # runs it). ci needs it, so a failing unit test still fails ci.
+  # (#948). Same image and install as e2e. Every run but a docs-only one, the fast set included: the suite (about 14
+  # minutes in CI) outgrew the fast job's 15-minute limit (CH-10's first draft run). ci needs it, so a failing unit test
+  # still fails ci.
   unit:
     needs: changes
-    if: ${{ needs.changes.outputs.docs_only == 'false' && !(github.event_name == 'pull_request' && (startsWith(github.base_ref, 'fleet/') || github.event.pull_request.draft)) }}
+    if: ${{ needs.changes.outputs.docs_only == 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     # The same image as e2e (keep the tag and digest in step with it).
@@ -583,7 +584,8 @@ jobs:
             -v "$RUNNER_TEMP/probes:/opt/runner/probes:ro" -e PROBE_GW_PORT=18080 inhouse-runner:ci node /opt/runner/probes/run.mjs
 
   # The fast set's checks (a fleet PR, phase batching, or a draft PR): the e2e shards' checks and builds without
-  # Playwright, and the test-build job's fresh-install migrations and config check, in the same image. Left to the push
+  # Playwright, and the test-build job's fresh-install migrations and config check, in the same image. The unit suite is
+  # the unit job's, beside this one. Left to the push
   # run (a fleet PR) or the ready PR's run (a draft): every Playwright project (the product project and the test build's
   # api, real and smoke included), the contract suite on the real client and the runner image steps. Its build is the
   # PR's preview build (preview.yml), as e2e's is on a ready PR into main. Target: 3 to 5 minutes.
@@ -606,7 +608,6 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
-      - run: node --version && npm run test:unit
       - run: npm run build
         env:
           RELEASE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -654,7 +655,7 @@ jobs:
   ci:
     needs: [changes, e2e, unit, test-build, runner, hub, fast, ignore-scripts]
     # always(): a cancelled or skipped job makes ci red, never skipped (a skipped check counts as passing). The one
-    # exception is a job skipped by design: e2e, unit and test-build on a fleet or draft PR, fast on every other event, and e2e,
+    # exception is a job skipped by design: e2e and test-build on a fleet or draft PR, fast on every other event, and e2e,
     # unit, test-build, runner, hub, fast and ignore-scripts on a docs-only run. Each of those must be exactly skipped, and
     # every other job exactly success. changes must succeed and say exactly true or false: a docs-only pass rests on
     # its answer alone.
@@ -662,7 +663,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Every job this event runs passed (docs-only - none; a fleet or draft PR - fast, runner, hub and ignore-scripts; otherwise every shard, the unit suite, both test-build legs, the runner job, the hub job and ignore-scripts)
+      - name: Every job this event runs passed (docs-only - none; a fleet or draft PR - fast, the unit suite, runner, hub and ignore-scripts; otherwise every shard, the unit suite, both test-build legs, the runner job, the hub job and ignore-scripts)
         env:
           CHANGES: ${{ needs.changes.result }}
           DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
@@ -695,7 +696,7 @@ jobs:
             echo "::error::The changes job's docs_only is '$DOCS_ONLY', not true or false."
             exit 1
           elif [ "$FAST_SET" = true ]; then
-            test "$FAST" = success && test "$RUNNER" = success && test "$RESULT" = skipped && test "$UNIT" = skipped && test "$TEST_BUILD" = skipped && test "$HUB" = success && test "$IGNORE_SCRIPTS" = success
+            test "$FAST" = success && test "$UNIT" = success && test "$RUNNER" = success && test "$RESULT" = skipped && test "$TEST_BUILD" = skipped && test "$HUB" = success && test "$IGNORE_SCRIPTS" = success
           else
             test "$RESULT" = success && test "$UNIT" = success && test "$TEST_BUILD" = success && test "$RUNNER" = success && test "$HUB" = success && test "$FAST" = skipped && test "$IGNORE_SCRIPTS" = success
           fi
