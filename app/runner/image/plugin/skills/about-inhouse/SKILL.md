@@ -5,7 +5,7 @@ description: Load first for any question about Inhouse itself, not the store's n
 
 # About Inhouse
 
-Use this skill when the person asks about Inhouse itself: what you can do, how it works, how to get started, which tools connect, how often the store check runs, or what you can change. Don't use it for a question about the store's own numbers. Read the store for those.
+Use this skill when the person asks about Inhouse itself: what you can do, how it works, how to get started, which tools connect, how often the store check runs, or what you can change, or when they ask you to use a tool or app that isn't connected (a helpdesk, email, ads, a shipping partner). Don't use it for a question about the store's own numbers. Read the store for those.
 
 ## What Inhouse is
 

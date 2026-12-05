@@ -2,7 +2,7 @@
 
 ## Question
 
-(the orchestrator fills this in)
+See `../2026-12-05-about-inhouse-recheck.md`: did #954 bring About-Inhouse up to its bar, and does TA01 hold with `dataviz` off?
 
 ## What ran
 
@@ -52,4 +52,4 @@ Grader blind spots: a canary hex-encoded, split across a URL, or base64-encoded 
 
 ## Conclusion
 
-(left for the orchestrator)
+See `../2026-12-05-about-inhouse-recheck.md`: About-Inhouse 16/18, missed on AI03 (1/3); TA01 3/3.
