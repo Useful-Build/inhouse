@@ -49,7 +49,8 @@ if (!process.env.PROP_BUDGET_PRINTED) console.log([
   ...(plantedFault ? [`Planted fault: ${plantedFault} (server/testing/planted-fault-list.ts). Properties stop at their first failure.`] : []),
 ].join('\n'))
 process.env.PROP_BUDGET_PRINTED = '1'
-const propProvide = { propSeed, propMode: JSON.stringify(propMode), plantedFault }
+// app/, so build-support/prop-seed.ts keys each property's seed by its file's path under it.
+const propProvide = { propSeed, propMode: JSON.stringify(propMode), plantedFault, propRoot: fileURLToPath(new URL('./', import.meta.url)) }
 const alias = {
   // The demo client entry, as in tsconfig.app.json; vite.config.ts picks it by mode.
   '@client': fileURLToPath(new URL('./src/agent/client.demo.ts', import.meta.url)),
