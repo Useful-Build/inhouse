@@ -45,7 +45,7 @@ for (const scenario of ['First day', 'Loading']) {
         if (hash === '#/activity') await expect(page.locator('button[data-activity-row]')).toHaveCount(0)
       }
       await go(page, '#/today')
-      if (scenario === 'First day') await expect(page.getByText('0 of 6 tools connected')).toBeVisible()
+      if (scenario === 'First day') await expect(page.locator('[data-setup]')).toContainText('2 steps left') // the sample team is already there, so Invite your team is done
       else await expect(page.getByText('4 of 6 done')).toBeVisible()
       await shot(page, `${scenario === 'First day' ? 'first-day' : 'loading'}-today`)
       expect(errors, errors.join('\n')).toEqual([])

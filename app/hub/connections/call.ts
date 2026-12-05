@@ -156,9 +156,11 @@ export function codeOf(reason: McpFailure, path: ConnectionRecord['binding']['pa
       return 'internal'
     case 'unavailable':
     case 'lost':
-    case 'malformed':
     case 'over_budget':
       return 'upstream_unavailable'
+    // An answer the hub can't read (#695: strict on purpose). The server did answer, so it isn't unavailable.
+    case 'malformed':
+      return 'upstream_malformed'
   }
 }
 

@@ -25,19 +25,19 @@ export interface CatalogEntry {
 /** In display order. */
 export const TOOL_CATALOG: readonly CatalogEntry[] = [
   {
-    key: 'shopify', accountId: 'shopify:store', name: 'Shopify', desc: 'Orders, products, inventory and customers', site: 'shopify.com', need: 0, oauth: false,
+    key: 'shopify', accountId: 'shopify:store', name: 'Shopify', desc: 'Orders, products, inventory, refunds and returns', site: 'shopify.com', need: 0, oauth: false,
     ex: ['Which products will run out before Black Friday?', 'Show me orders stuck over 3 days.', "What were last week's best sellers?"],
-    read: 'Orders, products, inventory, customers and discounts',
-    draft: 'Pause a variant, restock returns, update stock counts',
-    run: 'Restock returns and pause oversold variants, within your limits',
+    read: 'Orders, products, inventory, refunds and returns',
+    draft: 'Tag orders, create draft orders, adjust stock and refund orders, each with an OK',
+    run: 'Tag orders, create draft orders and add stock with Always allow, within the limits the Inhouse team set',
     conn: 'Custom app on your Shopify store, built by the Inhouse team',
   },
   {
     key: 'slack', accountId: 'slack:workspace', name: 'Slack', desc: 'Team conversations in the channels your agent can see', site: 'slack.com', need: 0, oauth: true,
     ex: ['What did the team say about the supplier delay this week?', 'Find the thread where we picked the new courier.', 'Who has talked about the returns backlog?'],
     read: 'Messages in public channels, channel names and the people in them',
-    draft: 'Nothing. Slack is read only for the agent.',
-    run: 'Nothing. Notices reach the team through the channels your admin lists.',
+    draft: 'Notices to the channels your admin lists, each with an OK',
+    run: 'Notices to the channels your admin lists, with Always allow, within the limits the Inhouse team set',
     conn: 'An app in your Slack workspace, signed in by the Inhouse team',
   },
 ]

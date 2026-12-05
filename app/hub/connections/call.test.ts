@@ -12,7 +12,7 @@ import { parseKeyRing } from '../crypto/keyring'
 import { EraCache } from '../connectors/mcp/sdk'
 import { createRenewalTracker } from '../oauth/flow'
 import type { Upstream } from '../oauth/http'
-import { connectionCall, type CallHost, type ConnectionCallRequest } from './call'
+import { codeOf, connectionCall, type CallHost, type ConnectionCallRequest } from './call'
 import { connectionHooks, type ConnectionHooks } from './hooks'
 import { prepareConnection } from './gateway'
 import { checkRecord, withCredential, withPolicy, type ConnectionRecord } from './record'
@@ -87,6 +87,23 @@ describe('the control: a call goes through', () => {
     w.hooks.credentialFor = connectionHooks.credentialFor
     expect(await w.core(ID).connectionCall(ID, LIST)).toMatchObject({ ok: false, error: { code: 'needs_key' }, sent: 'no' })
     expect(fx.log.entries).toEqual([])
+  })
+})
+
+describe('an answer the hub can\'t read (#695)', () => {
+  it('a server people add that answers a list with a page that isn\'t MCP is upstream_malformed, never upstream_unavailable', async () => {
+    w = new ConnWorld(async req => {
+      const body = await req.clone().text()
+      if (body.includes('tools/list')) return new Response('<html>not mcp</html>', { status: 200, headers: { 'Content-Type': 'text/html' } })
+      return fx.fetch(req)
+    })
+    await prepare()
+    expect(await w.core(ID).connectionCall(ID, LIST)).toMatchObject({ ok: false, error: { code: 'upstream_malformed' } })
+  })
+
+  it('codeOf: only a malformed answer is upstream_malformed; the reasons around it keep their codes', () => {
+    expect(codeOf('malformed', 'none')).toBe('upstream_malformed')
+    for (const reason of ['unavailable', 'lost', 'over_budget'] as const) expect(codeOf(reason, 'none')).toBe('upstream_unavailable')
   })
 })
 

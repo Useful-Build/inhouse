@@ -11,6 +11,9 @@
 	"main": "hub/testing/entry/index.ts",
 	// The newest date the pinned wrangler 4.158.0's workerd supports (app/wrangler.jsonc is on 2026-11-13).
 	"compatibility_date": "2026-11-11",
+	// Same flag as the deployable hub (wrangler.hub.jsonc has the why): the tests run the hub as it ships, and
+	// check-hub-config.mjs requires it in every hub config.
+	"compatibility_flags": ["global_fetch_strictly_public"],
 	"workers_dev": false,
 	"preview_urls": false,
 	"observability": {

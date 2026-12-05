@@ -10,7 +10,7 @@ export type Stage = z.infer<typeof StageSchema>
 export const StageIndexSchema = z.union([z.literal(0), z.literal(1), z.literal(2)])
 export type StageIndex = z.infer<typeof StageIndexSchema>
 
-export const ScenarioSchema = z.enum(['Normal', 'First day', 'Loading', 'Tool disconnected', 'Cap reached'])
+export const ScenarioSchema = z.enum(['Normal', 'First day', 'Setup hidden', 'Quiet day', 'Check failed', 'Loading', 'Tool disconnected', 'Cap reached'])
 export type Scenario = z.infer<typeof ScenarioSchema>
 
 /** How hard a model thinks, as the engine names it. */
@@ -21,6 +21,8 @@ export const AgentErrorCodeSchema = z.enum([
   'offline', 'forbidden', 'conflict', 'not_found', 'unavailable', 'unknown',
   // P2: a missing or bad sign-in, too many requests, a spending cap hit (P3 chooses it) and a body or value that fails its schema.
   'unauthorized', 'rate_limited', 'cap_reached', 'invalid',
+  // A connected tool's server answered, but in a form the hub can't read (hub code upstream_malformed; #695). A 502.
+  'bad_answer',
 ])
 export type AgentErrorCode = z.infer<typeof AgentErrorCodeSchema>
 
@@ -39,6 +41,8 @@ export const ErrorReasonSchema = z.enum([
   'run_open', 'stage',
   // #312 review: a team routine past the brand's cap (the routine_create tool); an empty Library upload (row 63).
   'routine_limit', 'empty',
+  // Dictation (row 173): a clip past 60 seconds.
+  'too_long', 'daily_limit',
   // P8a P-auth: a brand-app sign-in whose subject is an Inhouse team (or service) member.
   'wrong_kind',
   // P5 (p5-w3): the Tools routes' refusals.
@@ -53,7 +57,8 @@ export const ErrorReasonSchema = z.enum([
   'team_skill_limit', 'private_skill_limit', 'skills_run_limit', 'skills_too_large',
   // Stage 1 M3 (N26, N23, N22): a ceiling change while editing is off in a deployable build (403); an answer past the
   // largest call the Inhouse team allows now (a ceiling lowered since the card was made); a batch answer whose totals
-  // aren't those of its items 1 to `upTo` (409, with the card as `current`).
+  // aren't those of its items 1 to `upTo` (409, with the card as `current`). Stage 2 A6 (PR #901 review): `writes_off` is
+  // also an Approve of a connected tool's write while the Inhouse team has those writes switched off (409, route 122).
   'writes_off', 'over_limit', 'totals_changed',
   // Stage 1 M4 (N51, section 1): connecting a tool by address is off in this build (route 161, 403); a route M4 landed
   // before the package that fills it (503).

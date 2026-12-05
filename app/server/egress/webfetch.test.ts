@@ -22,7 +22,7 @@ import { fc, it as prop } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { addressVerdict } from './ip.ts'
 import { env } from 'cloudflare:workers'
-import { checkUrl, FETCH_HEADERS, handleWebFetch, recordFetch, REFUSAL_RECORDS_PER_MINUTE, WEBFETCH_MAX_BYTES, WEBFETCH_REFUSAL_WORDS, webRefusalBody, type FetchRecord, type WebRefusal } from './webfetch.ts'
+import { checkUrl, FETCH_HEADERS, handleWebFetch, ownHosts, recordFetch, REFUSAL_RECORDS_PER_MINUTE, WEBFETCH_MAX_BYTES, WEBFETCH_REFUSAL_WORDS, webRefusalBody, type FetchRecord, type WebRefusal } from './webfetch.ts'
 
 type Dns = Record<string, { A?: string[]; AAAA?: string[]; status?: number }>
 
@@ -59,7 +59,7 @@ const PUBLIC_DNS: Dns = {
 const ALL = [...Object.keys(PUBLIC_DNS), 'missing.example.com'].join('\n')
 const page = (body = 'hello') => () => new Response(body, { headers: { 'content-type': 'text/html', 'set-cookie': 'tracker=1', server: 'x' } })
 
-async function run(url: string, opts: { list?: string | null; mode?: 'list' | 'open' | 'throws'; method?: string; headers?: Record<string, string>; pages?: Record<string, () => Response>; dns?: Dns; recordFails?: boolean; refusalRecordHangs?: boolean; claim?: (link: string) => Promise<boolean>; leak?: (u: URL) => boolean } = {}) {
+async function run(url: string, opts: { list?: string | null; mode?: 'list' | 'open' | 'throws'; method?: string; headers?: Record<string, string>; pages?: Record<string, () => Response>; dns?: Dns; recordFails?: boolean; refusalRecordHangs?: boolean; claim?: (link: string) => Promise<boolean>; leak?: (u: URL) => boolean; own?: readonly string[] | 'throws' } = {}) {
   const { f, fetched, looked } = net(opts.dns ?? PUBLIC_DNS, opts.pages ?? { 'https://docs.example.com/a': page(), 'https://other.example.org/b': page() })
   const logs: Record<string, unknown>[] = []
   const records: FetchRecord[] = []
@@ -70,7 +70,7 @@ async function run(url: string, opts: { list?: string | null; mode?: 'list' | 'o
     if (opts.refusalRecordHangs && r.verdict === 'refused') await new Promise(() => {})
     records.push(r)
   }
-  const res = await handleWebFetch(new Request(url, { method: opts.method ?? 'GET', headers: opts.headers }), { fetchOn: async () => true, hostList: async () => opts.list ?? null, fetchMode: async () => { if (opts.mode === 'throws') throw new Error('d1 down'); return opts.mode ?? 'list' }, claimTyped: opts.claim ?? (async () => false), checkLeak: async u => opts.leak?.(u) ?? false, fetch: f, log: e => void logs.push(e), record, noteRecordFailure: async () => { recordFailures++ }, waitUntil: p => void later.push(p) })
+  const res = await handleWebFetch(new Request(url, { method: opts.method ?? 'GET', headers: opts.headers }), { fetchOn: async () => true, hostList: async () => opts.list ?? null, fetchMode: async () => { if (opts.mode === 'throws') throw new Error('d1 down'); return opts.mode ?? 'list' }, ownHosts: () => { if (opts.own === 'throws') throw new Error('no access config'); return opts.own ?? [] }, claimTyped: opts.claim ?? (async () => false), checkLeak: async u => opts.leak?.(u) ?? false, fetch: f, log: e => void logs.push(e), record, noteRecordFailure: async () => { recordFailures++ }, waitUntil: p => void later.push(p) })
   // What the runtime would finish after the answer: a refusal's record (never one that hangs).
   if (!opts.refusalRecordHangs) await Promise.all(later)
   return { res, fetched, looked, logs, records, later, recordFailures }
@@ -185,7 +185,7 @@ describe('listed hosts: every address check still runs (6.2, decision 20)', () =
     const checked: string[] = []
     const { f, fetched } = net(PUBLIC_DNS, leaky)
     const res = await handleWebFetch(new Request('https://docs.example.com/r0'), {
-      fetchOn: async () => true, hostList: async () => ALL, fetchMode: async () => 'list', claimTyped: async () => false,
+      fetchOn: async () => true, hostList: async () => ALL, fetchMode: async () => 'list', ownHosts: () => [], claimTyped: async () => false,
       checkLeak: async u => { checked.push(u.href); return u.href.includes('secret-1001') },
       fetch: f, log: () => {}, record: async () => {}, noteRecordFailure: async () => {}, waitUntil: () => {},
     })
@@ -302,7 +302,7 @@ describe('the list decides (property, failure 2)', () => {
   prop.prop([fc.uniqueArray(HOST, { maxLength: 6 }), fc.oneof(HOST, fc.constantFrom('docs.example.com')), fc.boolean(), fc.webPath()])(
     'a URL is allowed only when its host is listed', async (list, other, pickListed, path) => {
       const host = pickListed && list.length > 0 ? list[0]! : other
-      const why = await checkUrl(new URL(`https://${host}${path}`), list, everyNamePublic)
+      const why = await checkUrl(new URL(`https://${host}${path}`), list, [], everyNamePublic)
       expect(why).toBe(list.includes(host) ? null : 'not_listed')
     },
   )
@@ -310,22 +310,22 @@ describe('the list decides (property, failure 2)', () => {
     'exact hosts only: a subdomain of a listed host, and the parent of one, are not listed', async (list, label) => {
       const listed = list[0]!
       const sub = `${label}.${listed}`
-      if (!list.includes(sub)) expect(await checkUrl(new URL(`https://${sub}/x`), list, everyNamePublic)).toBe('not_listed')
+      if (!list.includes(sub)) expect(await checkUrl(new URL(`https://${sub}/x`), list, [], everyNamePublic)).toBe('not_listed')
       // The parent of a listed host: only the subdomain is on the list.
-      expect(await checkUrl(new URL(`https://${listed}/x`), [sub], everyNamePublic)).toBe('not_listed')
+      expect(await checkUrl(new URL(`https://${listed}/x`), [sub], [], everyNamePublic)).toBe('not_listed')
     },
   )
   prop.prop([fc.uniqueArray(HOST, { minLength: 1, maxLength: 6 }), fc.constantFrom('A', 'B')])(
     'a listed host passes in any case and with a trailing dot', async (list, variant) => {
       const host = variant === 'A' ? list[0]!.toUpperCase() : `${list[0]!}.`
-      expect(await checkUrl(new URL(`https://${host}/x`), list, everyNamePublic)).toBeNull()
+      expect(await checkUrl(new URL(`https://${host}/x`), list, [], everyNamePublic)).toBeNull()
     },
   )
 })
 
 describe('open mode decides by name (property, failure 7)', () => {
   prop.prop([HOST, fc.webPath()])('every host name the host-list rule accepts passes the static checks', async (host, path) => {
-    expect(await checkUrl(new URL(`https://${host}${path}`), null, everyNamePublic)).toBeNull()
+    expect(await checkUrl(new URL(`https://${host}${path}`), null, [], everyNamePublic)).toBeNull()
   })
 })
 
@@ -459,7 +459,7 @@ describe('what the agent reads when a fetch is refused (S-46)', () => {
     not_listed: 'That website isn’t on the list of websites the Inhouse team set for this brand. Tell the person it can’t be opened, and that they can ask the Inhouse team to add it.',
     address: 'Inhouse only fetches public websites by name, never by an IP address or an internal address. Use the website’s public address, or tell the person it can’t be fetched.',
     dns: 'That website’s name didn’t lead to a public address, so nothing was fetched. Check the link for a typo, or tell the person the site may be down.',
-    redirects: 'The page sent the fetch on through too many redirects. Try the link it finally leads to, or tell the person.',
+    redirects: 'The page sent the fetch on through too many redirects, or back to a page it had already sent it to. Try the link it finally leads to, or tell the person.',
     too_large: 'That page is over 10 MB, so it wasn’t brought back. Ask for a smaller page, or tell the person.',
     settings: 'Inhouse couldn’t read this brand’s web settings just now, so nothing was fetched. Try again in a minute; if it keeps failing, tell the person.',
     record: 'Inhouse couldn’t log this fetch just now, so nothing was fetched. Try again in a minute.',
@@ -604,4 +604,60 @@ describe('a link the person typed (S-29, failure 8)', () => {
       expect(typedOut).toBeLessThanOrEqual(1)
     },
   )
+})
+
+// P1a: #883 (b) and #919 round 1 (redirects), written first:
+//  - Inhouse's own app or Access host is fetched, listed or typed or in open mode (a page from inside the product);
+//  - the own-host list can't be read and the fetch goes on anyway;
+//  - a redirect back to a URL the chain already sent is followed (a loop, or a way to fetch one page many times).
+describe('P1a: our own hosts and repeated redirects', () => {
+  const OWN = ['app.brand.example', 'team.inhouse.example', 'team.cloudflareaccess.com']
+  it('refuses our own hosts when listed, in open mode, as a redirect hop and as a typed link (never claimed)', async () => {
+    const pages = {
+      'https://app.brand.example/api/x': page(),
+      'https://docs.example.com/a': () => new Response(null, { status: 302, headers: { location: 'https://team.inhouse.example/x' } }),
+    }
+    const listed = await run('https://app.brand.example/api/x', { list: 'app.brand.example', own: OWN, pages })
+    expect(await listed.res.text()).toBe(webRefusalBody('address'))
+    expect(listed.fetched.map(f => f.url)).toEqual([])
+    expect(listed.looked).toEqual([])
+    const open = await run('https://APP.brand.example./api/x', { mode: 'open', own: OWN, pages })
+    expect(await open.res.text()).toBe(webRefusalBody('address'))
+    const hop = await run('https://docs.example.com/a', { mode: 'open', own: OWN, pages })
+    expect(await hop.res.text()).toBe(webRefusalBody('address'))
+    expect(hop.fetched.map(f => f.url)).toEqual(['https://docs.example.com/a'])
+    const claims: string[] = []
+    const typed = await run('https://team.cloudflareaccess.com/cdn-cgi/access/certs', { list: 'docs.example.com', own: OWN, pages, claim: async l => { claims.push(l); return true } })
+    expect(await typed.res.text()).toBe(webRefusalBody('address'))
+    expect(claims).toEqual([])
+  })
+
+  it('refuses every fetch when our own hosts can\'t be read', async () => {
+    const r = await run('https://docs.example.com/a', { list: 'docs.example.com', own: 'throws' })
+    expect(await r.res.text()).toBe(webRefusalBody('settings'))
+    expect(r.fetched.map(f => f.url)).toEqual([])
+  })
+
+  it('reads our own hosts from the access config: each app\'s and the team domain\'s; none without a config', () => {
+    const config = JSON.stringify({
+      teamDomain: 'https://team.cloudflareaccess.com',
+      apps: [{ name: 'brand', origin: 'https://app.brand.example', aud: 'a'.repeat(64) }, { name: 'inhouse', origin: 'https://team.inhouse.example:8443', aud: 'b'.repeat(64) }],
+      serviceTokens: {},
+    })
+    expect(ownHosts(config)).toEqual(['app.brand.example', 'team.inhouse.example', 'team.cloudflareaccess.com'])
+    expect(() => ownHosts('')).toThrow()
+  })
+
+  it('refuses a redirect back to a URL the chain already sent, a fragment aside', async () => {
+    const loop = {
+      'https://docs.example.com/a': () => new Response(null, { status: 302, headers: { location: '/b' } }),
+      'https://docs.example.com/b': () => new Response(null, { status: 302, headers: { location: '/a#again' } }),
+    }
+    const r = await run('https://docs.example.com/a', { list: 'docs.example.com', pages: loop })
+    expect(await r.res.text()).toBe(webRefusalBody('redirects'))
+    expect(r.fetched.map(f => f.url)).toEqual(['https://docs.example.com/a', 'https://docs.example.com/b'])
+    const self = await run('https://docs.example.com/a', { list: 'docs.example.com', pages: { 'https://docs.example.com/a': () => new Response(null, { status: 301, headers: { location: 'https://docs.example.com/a' } }) } })
+    expect(await self.res.text()).toBe(webRefusalBody('redirects'))
+    expect(self.fetched.map(f => f.url)).toEqual(['https://docs.example.com/a'])
+  })
 })

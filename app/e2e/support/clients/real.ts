@@ -34,3 +34,14 @@ export const originFor = (who: Who): string => appOrigin(appOf(who))
 export function open(page: Page, who: Who, hash = ''): Promise<Response | null> {
   return page.goto(`${originFor(who)}/${hash}`)
 }
+
+/**
+ * Today's stored layout (src/state/today-layout.ts) as if Today last settled in it in this browser, set before the app
+ * starts on each load.
+ */
+/** What Today stored for the next open (read in the page, after the app has run). */
+export const storedTodayLayout = (page: Page): Promise<string | null> => page.evaluate(() => localStorage.getItem('inhouse.ui.todayLayout.v1'))
+
+export async function storeTodayLayout(page: Page, layout: 'docked' | 'centred'): Promise<void> {
+  await page.addInitScript(l => { localStorage.setItem('inhouse.ui.todayLayout.v1', l) }, layout)
+}

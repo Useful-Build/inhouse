@@ -1,11 +1,11 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
-import { pendingIds, STAGE_TAGS, stageLocked, userName } from '../state/derive'
+import { STAGE_TAGS, stageLocked, userName } from '../state/derive'
 import { chatAnswering, chatEntries, openChatKey, useCtx, useUi } from '../state/store'
 import { cn } from '@/lib/utils'
 import { Avatar, Button, Icon, IconButton, InhouseMark, NavItem } from '../ui'
 import { keepForToast } from '../ui/dialogs'
 import { AccountMenu } from '../overlays/Menus'
-import { useAsksCount } from './asks-count'
+import { useAsksCount, useWaiting } from './asks-count'
 import { ChatRow } from '../ui/chat'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { AGENT, DAILY, mac, SHORTCUTS } from './nav'
@@ -118,8 +118,7 @@ export function Sidebar() {
   const activeKey = page === 'app' || page === 'connect' ? 'apps' : page === 'skill' ? 'skills' : page
   // Stage 1 M2-H: the agent's actions and questions waiting on this person count too, so a card never waits unseen.
   const asks = useAsksCount()
-  const drafts = ctx.S >= 1 ? pendingIds(ctx).length : 0
-  const count = drafts + asks
+  const { count } = useWaiting(ctx)
 
   // The account row is selected on Settings and on Usage, which its menu opens.
   const meActive = page === 'settings' || page === 'usage'
@@ -152,7 +151,7 @@ export function Sidebar() {
       </span>
       {/* U-11: New chat first, as in the full sidebar; Search under it. */}
       {canChat && <IconButton data-new-chat icon="edit_square" label="New chat" shortcut={SHORTCUTS.newChat} size={18} onClick={() => newChat()} variant="chrome" aria-current={newChatOpen ? 'page' : undefined} className="mt-1.75 ml-1" />}
-      <IconButton icon="search" label="Search" shortcut={SHORTCUTS.palette} size={18} onClick={() => patch({ palette: true })} variant="chrome" className={canChat ? 'mt-1 ml-1' : 'mt-1.75 ml-1'} />
+      <IconButton icon="search" label="Search" shortcut={SHORTCUTS.palette} size={20} onClick={() => patch({ palette: true })} variant="chrome" className={canChat ? 'mt-1 ml-1' : 'mt-1.75 ml-1'} />
       <nav aria-label="Main" className="mt-4.5 flex flex-col items-center gap-px">
         {DAILY.map(n => navItem(n, true))}
         <div role="group" aria-label="Your agent" className="mt-1.5 flex flex-col items-center gap-px border-t border-divider pt-1.5">
@@ -190,18 +189,19 @@ export function Sidebar() {
             <div className="truncate text-base font-semibold tracking-card">Inhouse</div>
             <div className="truncate text-xs text-muted-foreground">{ctx.data.meta.brand.name}</div>
           </div>
-          {/* U-11 (W5): Search sits where New chat was; New chat is the first row, above Today. */}
-          <IconButton icon="search" label="Search" shortcut={SHORTCUTS.palette} size={18} onClick={() => patch(phone ? { sideOpen: false, palette: true } : { palette: true })} variant="chrome" className={cn(phone && TAP)} />
+          {/* U-11 (W5): Search sits where New chat was; New chat is the first row, above Today. Its glyph is the nav icons' 20px. */}
+          <IconButton icon="search" label="Search" shortcut={SHORTCUTS.palette} size={20} onClick={() => patch(phone ? { sideOpen: false, palette: true } : { palette: true })} variant="chrome" className={cn(phone && TAP)} />
         </div>
 
         <div className="mt-1.5 flex flex-col gap-px">
           {canChat && (
-            <NavItem data-new-chat marked hush={!phone} className={cn(phone && TAP)} icon="edit_square" label="New chat" active={newChatOpen} aria-keyshortcuts={SHORTCUTS.newChat.aria}
+            // The keys show only while the pointer is on the row or a keyboard focus ring is (`group/new`): the row is clean at rest.
+            <NavItem data-new-chat marked hush={!phone} className={cn('group/new', phone && TAP)} icon="edit_square" label="New chat" active={newChatOpen} aria-keyshortcuts={SHORTCUTS.newChat.aria}
               onClick={() => newChat()}
               trailing={!phone && (
-                mac
-                  ? <span aria-hidden="true" className="inline-flex items-center gap-0.75 text-xs text-muted-foreground"><span>⌘</span><span>⇧</span><span>O</span></span>
-                  : <span aria-hidden="true" className="text-xs text-muted-foreground">{SHORTCUTS.newChat.label}</span>
+                <span aria-hidden="true" data-new-chat-keys className={cn('invisible text-xs text-muted-foreground group-hover/new:visible group-focus-visible/new:visible', mac && 'inline-flex items-center gap-0.75')}>
+                  {mac ? <><span>⌘</span><span>⇧</span><span>O</span></> : SHORTCUTS.newChat.label}
+                </span>
               )} />
           )}
           <nav aria-label="Main" className="flex flex-col gap-px">

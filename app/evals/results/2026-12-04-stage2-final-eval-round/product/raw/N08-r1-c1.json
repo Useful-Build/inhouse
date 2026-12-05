@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "N08",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "noMcp": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "I can't look up the weather for you here. Web search is turned off for this bran",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 5085,
+   "cacheReadTokens": 12305,
+   "outputTokens": 140,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_sUmNdD6Q0MPFYynIQFqRdw",
+  "askedAs": "eval-47417955801-1-n08-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 5085,
+   "cacheReadTokens": 12305,
+   "outputTokens": 140,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "I can't look up the weather for you here. Web search is turned off for this bran",
+  "toolCalls": []
+ }
+}

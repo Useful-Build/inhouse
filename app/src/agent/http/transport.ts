@@ -35,6 +35,7 @@ export const MESSAGE: Record<AgentErrorCode, string> = {
   [RATE_LIMITED]: 'Too many requests. Try again in a moment.',
   cap_reached: 'The monthly cap is reached.',
   invalid: "That isn't allowed. Check it and try again.",
+  bad_answer: "The tool's server sent an answer Inhouse can't read.",
 }
 
 const CODE_BY_STATUS: Record<number, AgentErrorCode> = {

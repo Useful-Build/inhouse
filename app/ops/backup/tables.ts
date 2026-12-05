@@ -94,6 +94,8 @@ export const TABLE_RULES: readonly TableRule[] = [
   { name: 'egress_taint_files', orderBy: ['n'], mode: 'paged', createdColumn: 'seen_at_ms' },
   // P8a F2: a few rows a year, and closing one updates it, so a whole snapshot.
   { name: 'privacy_requests', orderBy: ['id'], mode: 'snapshot' },
+  // Dictation: insert-only (a use's audio time is set once, right after), growing with every clip: paged.
+  { name: 'dictation_uses', orderBy: ['id'], mode: 'paged', createdColumn: 'at_ms' },
   // Stage 1 M2-A: the ceiling and the grants are small and updated (a revoke), so whole snapshots; a grant's holder
   // references members. The uses are updated too (a release) and grow with every grant-backed send: paged.
   { name: 'permission_ceiling', orderBy: ['operation'], mode: 'snapshot' },

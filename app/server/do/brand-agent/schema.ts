@@ -123,7 +123,14 @@ export function createAgentTables(sql: SqlStorage): void {
   sql.exec("CREATE UNIQUE INDEX IF NOT EXISTS jobs_one_live ON jobs(chat_id) WHERE state != 'ended'")
   sql.exec('CREATE INDEX IF NOT EXISTS jobs_owner ON jobs(owner_id, state)')
   sql.exec(`CREATE TABLE IF NOT EXISTS events (run_id TEXT NOT NULL, seq INTEGER NOT NULL, turn_id TEXT,
-    at_ms INTEGER NOT NULL, json TEXT NOT NULL, PRIMARY KEY (run_id, seq))`)
+    at_ms INTEGER NOT NULL, json TEXT NOT NULL, drawn TEXT, undrawable INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (run_id, seq))`)
+  // S-29 (#934 round 4): what the chat draws of the strings an agent wrote in the event, made once when it is stored
+  // (shared/typed-links-drawn.ts `drawEvent`); `undrawable` 1 when a string couldn't be drawn. `drawn` NULL is an event
+  // stored before the column, or in a step whose draw budget an earlier event had used up: the first send that types a
+  // link draws it then, and keeps it.
+  const eventCols = new Set(sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('events')").toArray().map(r => r.name))
+  if (!eventCols.has('drawn')) sql.exec('ALTER TABLE events ADD COLUMN drawn TEXT')
+  if (!eventCols.has('undrawable')) sql.exec('ALTER TABLE events ADD COLUMN undrawable INTEGER NOT NULL DEFAULT 0')
   sql.exec(`CREATE TABLE IF NOT EXISTS chat_state (chat_id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, live_run_id TEXT,
     session_id TEXT, provider TEXT,
     session TEXT NOT NULL DEFAULT 'none' CHECK (session IN ('none', 'resumable', 'waiting', 'damaged')),

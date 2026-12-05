@@ -53,6 +53,17 @@ describe('reading Today', () => {
     expect(agent.read().problems[0]).not.toHaveProperty('later')
     expect(agent.getSnapshot().setAside[ID('gone')]).not.toHaveProperty('later')
   })
+  test('route 57\'s summary is Today\'s figures (Today build 2, PR 3); none from the server is none on screen', async () => {
+    const summary = {
+      tool: 'shopify' as const, asOf: iso(5000), sales: { total: { minor: 12_345, currency: 'USD' }, previous: { minor: 10_000, currency: 'USD' } },
+      waiting: { count: 2, oldestPaidAt: iso(4000) }, refunds: null,
+    }
+    let n = 0
+    const { agent } = await loaded({ ...reads(), 'GET /api/today': () => ({ body: { items: [], aside: {}, newAt: {}, check: { lastAt: null, nextAt: null }, summary: ++n === 1 ? summary : null } }) })
+    expect(agent.read().todaySummary).toEqual(summary)
+    await agent.retry('problems')
+    expect(agent.read().todaySummary).toBeNull()
+  })
   test('a failed read is told by its resource, and retry reads again', async () => {
     let n = 0
     const { agent } = await loaded({ ...reads(), 'GET /api/today': () => (++n === 1 ? refusal(503, 'unavailable') : { body: { items: [card('a')], aside: {}, newAt: {}, check: { lastAt: null, nextAt: null }, summary: null } }) })

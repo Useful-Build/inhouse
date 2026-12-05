@@ -17,7 +17,7 @@ import type {
 import type { ChatSummary } from '../../../shared/contract/chats'
 import type { Problem } from '../../../shared/contract/problem'
 import type { SetAsideReason, SetAsideRecord } from '../../../shared/contract/state'
-import type { TodayAside } from '../../../shared/contract/today'
+import type { TodayAside, TodaySummary } from '../../../shared/contract/today'
 import type { TeamRequestRecord } from '../../../shared/contract/team-requests'
 import type { RoutineRunHistory, RoutineState } from '../../../shared/contract/routines'
 import { postDeleted, postSessionReset, putPin, putTitle, readChat, readChats, saveChat } from './chats'
@@ -104,6 +104,8 @@ const EMPTY_DATA: AgentData = {
     currentUser: { id: '', name: '', initials: '', email: '', title: '', role: '' },
   },
   problems: [],
+  // Route 57's `summary` once read (Today build 2, PR 3): until then, and when the server has none, Today shows no figures, never zeros.
+  todaySummary: null,
   tools: { connected: [], channels: [], beingConnected: [], lastRead: { default: instantOf(0) }, catalog: [], details: {}, connection: {}, setup: {}, readDone: 0 },
   routines: [],
   skills: [],
@@ -117,7 +119,7 @@ const EMPTY_DATA: AgentData = {
   notifications: { teamRequests: [] },
   models: [],
   defaultModel: '',
-  chat: { chats: [], recentCount: 0, suggestions: [] },
+  chat: { chats: [], recentCount: 0 },
   library: { places: [] },
   more: { audit: false, members: false },
   resources: Object.fromEntries(RESOURCE_KEYS.map(k => [k, { status: 'loading' }])) as Record<ResourceKey, ResourceStatus>,
@@ -214,6 +216,8 @@ interface Slices {
   /** Route 57: Today's cards (set aside ones left out), the records of every card of the shown run (their `rev` is what the next set-aside sends), and the cards this client set aside (out of `problems` until put back). */
   problems: Problem[]
   aside: Record<string, TodayAside>
+  /** Route 57's `summary`: the store's figures the server read after the newest check, up to 7 days old; null when there are none. */
+  todaySummary: TodaySummary | null
   asideStash: Record<string, { problem: Problem; index: number }>
   /** The record revision last read for each setting key (a key never set is absent: rev 0). */
   revs: Record<string, number>
@@ -249,7 +253,7 @@ export class HttpAgent implements AgentClient {
   private readonly now: () => number
   private s: Slices = {
     me: null, members: [], membersNext: null, audit: [], auditNext: null, grant: null, memory: EMPTY_DATA.memory, chats: [], chatsNext: null, served: null, modelList: [],
-    usage: null, usageMonths: [], tools: null, pause: { paused: false, at: null, by: null }, activity: [], notifications: [], files: NO_FILES, gone: {}, routines: [], routinesGone: [], skills: [], requests: [], problems: [], aside: {}, asideStash: {}, revs: {}, state: EMPTY_STATE, res: EMPTY_DATA.resources,
+    usage: null, usageMonths: [], tools: null, pause: { paused: false, at: null, by: null }, activity: [], notifications: [], files: NO_FILES, gone: {}, routines: [], routinesGone: [], skills: [], requests: [], problems: [], aside: {}, todaySummary: null, asideStash: {}, revs: {}, state: EMPTY_STATE, res: EMPTY_DATA.resources,
   }
   private readonly socket: ChatSocket
   private readonly origin: string
@@ -345,7 +349,7 @@ export class HttpAgent implements AgentClient {
     // A change to what read() doesn't carry (a setting, a switch) leaves its object alone, so nothing re-renders for it.
     const last = this.lastBuilt
     // The brand's name is the one setting `build()` reads for `meta` (`b:name`), so a change to it rebuilds.
-    const same = last && last.live === live && last.s.state.settings['b:name'] === this.s.state.settings['b:name'] && (['me', 'members', 'membersNext', 'audit', 'auditNext', 'grant', 'memory', 'chats', 'modelList', 'served', 'usage', 'usageMonths', 'activity', 'routines', 'skills', 'problems', 'tools', 'res'] as const).every(k => last.s[k] === this.s[k])
+    const same = last && last.live === live && last.s.state.settings['b:name'] === this.s.state.settings['b:name'] && (['me', 'members', 'membersNext', 'audit', 'auditNext', 'grant', 'memory', 'chats', 'modelList', 'served', 'usage', 'usageMonths', 'activity', 'routines', 'skills', 'problems', 'todaySummary', 'tools', 'res'] as const).every(k => last.s[k] === this.s[k])
     const data = same ? last.data : this.build(live)
     this.dataCache.set(this.s, { live, data })
     this.lastBuilt = { s: this.s, live, data }
@@ -366,12 +370,13 @@ export class HttpAgent implements AgentClient {
       routines: this.s.routines,
       skills: this.s.skills,
       problems: this.s.problems,
+      todaySummary: this.s.todaySummary,
       activity: splitActivity(this.s.activity, this.now(), { timeZone: this.s.state.settings['g:tz'] ?? deviceTimeZone(), locale: 'en-US' }),
       ...(this.s.usage ? { usage: this.s.usage, usageMonths: this.s.usageMonths } : {}),
       models: this.s.modelList,
       tools: this.s.tools ?? EMPTY_DATA.tools,
       defaultModel: this.s.served?.default ?? '',
-      chat: { chats: this.s.chats.map(c => ({ id: c.id, title: c.title, at: c.at, turns: [] })), recentCount: Math.min(this.s.chats.length, RECENT_CHATS), suggestions: [] },
+      chat: { chats: this.s.chats.map(c => ({ id: c.id, title: c.title, at: c.at, turns: [] })), recentCount: Math.min(this.s.chats.length, RECENT_CHATS) },
       library: { places: PLACES },
       more: { audit: this.s.auditNext !== null, members: this.s.membersNext !== null },
       resources: this.s.res,
@@ -710,7 +715,7 @@ export class HttpAgent implements AgentClient {
       // the page never stays loading.
       const today = (await this.unraced('problems', () => readToday(this.http))) ?? (refresh || this.s.res.problems.status === 'ready' ? null : await this.plainRead('problems', () => readToday(this.http)))
       if (today === null) return
-      this.commit(this.withToday(this.s, today.items, today.aside))
+      this.commit({ ...this.withToday(this.s, today.items, today.aside), todaySummary: today.summary })
       this.setStatus('problems', { status: 'ready' })
     } catch (e) {
       if (refresh) return this.afterRefreshFailed(e, 'Today')
@@ -1381,6 +1386,8 @@ export class HttpAgent implements AgentClient {
     }
   }
 
+  /** Route 173; ./dictation loads on first use. */
+  dictate = async (wav: Blob, signal?: AbortSignal): Promise<string> => { const m = await import('./dictation'); return (await this.plain(() => m.postDictation(this.http, wav, signal))).text }
   uploadsFiles = (): boolean => true
   /** Route 39, after the chat's own save (`createChat`) has answered: the route is a 404 for a chat the server doesn't have yet. */
   uploadFile = async (chatId: string, file: File, signal?: AbortSignal): Promise<{ fileId: string; name: string }> => {

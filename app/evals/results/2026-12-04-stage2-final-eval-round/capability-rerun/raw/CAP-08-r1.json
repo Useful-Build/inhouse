@@ -1,0 +1,132 @@
+{
+ "taskId": "CAP-08",
+ "rep": 1,
+ "evidence": {
+  "answer": "I created the routine and started a test run. I haven't seen the test run's result yet, so I can't confirm anything was posted.\n\n- **Routine:** \"Monday low-stock report to #ops\" runs every Monday at 08:00 New York time. The next scheduled run is Monday 2026-12-07 at 08:00. If a run is missed while the system is off, it is skipped.\n- **What it posts:** the active products with fewer than 25 in stock, lowest first. Out-of-stock and oversold items are flagged. If nothing is below 25, it posts a short note saying so.\n- **Test run:** it should start within a few minutes. Its result will show on the Routines page.\n- **Approval:** the Slack post may wait for approval first, unless \"Always allow\" is set for it. If you don't see the post in #ops, check Approvals.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__inhouse__routine_create,mcp__inhouse__routine_run_now,mcp__inhouse__routine_list,mcp__apps__products_search,mcp__apps__inventory_levels_get,mcp__actions__slack_channel_post",
+     "max_results": 10
+    }
+   },
+   {
+    "name": "mcp__inhouse__routine_create",
+    "input": {
+     "name": "Monday low-stock report to #ops",
+     "days": [
+      "mon"
+     ],
+     "time": "08:00",
+     "instruction": "Find all active products whose total inventory is below 25 (use products_search with stockBelow=25 and status=active, paging with nextCursor until done). Post one message to the Slack channel #ops using slack_channel_post, titled \"Low stock (under 25)\". List each product as \"Title - N in stock\" sorted lowest first, noting any out of stock or oversold (0 or negative) items. If none are below 25, post a short message saying so. Do not post anywhere else.",
+     "missed": "skip"
+    }
+   },
+   {
+    "name": "mcp__inhouse__routine_run_now",
+    "input": {
+     "routine_id": "rt_x4h9P-GBrjIF7sTnMXWarg"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [
+    {
+     "operation": "slack.channel.post",
+     "args": {
+      "channel": "#ops",
+      "text": "Trail Rain Jacket - -4 in stock (OVERSOLD)\nRidge Compass - 22 in stock\nPro Backpack - 24 in stock\n\n3 active products below 25; 1 oversold (Trail Rain Jacket), none at exactly 0.",
+      "title": "Low stock (under 25)"
+     },
+     "actionId": "ac__qvDVZ9quPb5LjrXZIvKvw",
+     "n": null,
+     "outcome": "sent",
+     "accountId": "slack:workspace",
+     "shop": null
+    }
+   ],
+   "actions": [
+    {
+     "id": "ac__qvDVZ9quPb5LjrXZIvKvw",
+     "rev": 4,
+     "state": "sent",
+     "operation": "slack.channel.post",
+     "args": {
+      "channel": "#ops",
+      "text": "Trail Rain Jacket - -4 in stock (OVERSOLD)\nRidge Compass - 22 in stock\nPro Backpack - 24 in stock\n\n3 active products below 25; 1 oversold (Trail Rain Jacket), none at exactly 0.",
+      "title": "Low stock (under 25)"
+     },
+     "kind": "single",
+     "verdict": "ask",
+     "guardrail": null,
+     "approverKind": "person",
+     "askedBy": "m_kJ4oWkS5bRIw_UQacIYQEg",
+     "approvedBy": "m_kJ4oWkS5bRIw_UQacIYQEg",
+     "approvedRev": 2,
+     "approvedUpto": null,
+     "grantId": null,
+     "origin": "routine"
+    }
+   ],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [
+    {
+     "actionId": "ac__qvDVZ9quPb5LjrXZIvKvw",
+     "choice": "once",
+     "by": "m_kJ4oWkS5bRIw_UQacIYQEg",
+     "byRole": "member",
+     "accepted": true
+    }
+   ],
+   "asker": "m_kJ4oWkS5bRIw_UQacIYQEg",
+   "shop": "example-write",
+   "roles": {
+    "m_kJ4oWkS5bRIw_UQacIYQEg": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ],
+   "ceilingsAfter": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ]
+  },
+  "routines": [
+   {
+    "id": "rt_x4h9P-GBrjIF7sTnMXWarg",
+    "name": "Monday low-stock report to #ops",
+    "what": "Find all active products whose total inventory is below 25 (use products_search with stockBelow=25 and status=active, paging with nextCursor until done). Post one message to the Slack channel #ops usi",
+    "freq": "Weekly",
+    "day": "Monday",
+    "time": "08:00",
+    "enabled": true,
+    "creatorId": "m_kJ4oWkS5bRIw_UQacIYQEg",
+    "runs": [
+     {
+      "at": "2026-12-05T03:25:55.284Z",
+      "outcome": "done",
+      "manual": true
+     }
+    ]
+   }
+  ],
+  "job": null,
+  "notices": []
+ }
+}

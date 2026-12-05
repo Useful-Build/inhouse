@@ -220,8 +220,8 @@ describe.each([
   it('input_required (state-only and with question): 1 POST each, sent: unknown', async () => {
     await prepareAndConfirm(url)
     // On 2026-07-28 modern, MRTR answers `needs_input` (never retried on a write); on 2025-11-25 legacy, MRTR is not in
-    // the protocol so the SDK rejects the shape as malformed (`upstream_unavailable`), still 1 POST and `sent: 'unknown'`.
-    const expectedCode = era === 'modern' ? 'needs_input' : 'upstream_unavailable'
+    // the protocol so the SDK rejects the shape as malformed (`upstream_malformed`, #695), still 1 POST and `sent: 'unknown'`.
+    const expectedCode = era === 'modern' ? 'needs_input' : 'upstream_malformed'
     // State-only: a read would retry once, a write NEVER retries.
     onToolCall(async (body, req, next) => {
       await next(req)
@@ -296,14 +296,14 @@ describe.each([
     expect(toolCalls(url)).toBe(1)
   })
 
-  it('malformed answer: 1 POST, upstream_unavailable, sent: unknown', async () => {
+  it('malformed answer: 1 POST, upstream_malformed, sent: unknown', async () => {
     await prepareAndConfirm(url)
     onToolCall(async (_body, req, next) => {
       await next(req)
       return new Response('not json at all', { status: 200, headers: { 'Content-Type': 'application/json' } })
     })
     const res = await w.core(ID).connectionCall(ID, writeReq())
-    expect(res).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'unknown' })
+    expect(res).toMatchObject({ ok: false, error: { code: 'upstream_malformed' }, sent: 'unknown' })
     expect(toolCalls(url)).toBe(1)
   })
 

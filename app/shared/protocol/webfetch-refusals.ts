@@ -16,7 +16,7 @@ export const WEBFETCH_REFUSAL_WORDS: Readonly<Record<WebRefusal, string>> = {
   not_listed: 'That website isn’t on the list of websites the Inhouse team set for this brand. Tell the person it can’t be opened, and that they can ask the Inhouse team to add it.',
   address: 'Inhouse only fetches public websites by name, never by an IP address or an internal address. Use the website’s public address, or tell the person it can’t be fetched.',
   dns: 'That website’s name didn’t lead to a public address, so nothing was fetched. Check the link for a typo, or tell the person the site may be down.',
-  redirects: 'The page sent the fetch on through too many redirects. Try the link it finally leads to, or tell the person.',
+  redirects: 'The page sent the fetch on through too many redirects, or back to a page it had already sent it to. Try the link it finally leads to, or tell the person.',
   too_large: 'That page is over 10 MB, so it wasn’t brought back. Ask for a smaller page, or tell the person.',
   settings: 'Inhouse couldn’t read this brand’s web settings just now, so nothing was fetched. Try again in a minute; if it keeps failing, tell the person.',
   record: 'Inhouse couldn’t log this fetch just now, so nothing was fetched. Try again in a minute.',

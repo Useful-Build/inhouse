@@ -13,7 +13,7 @@
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, vi } from 'vitest'
 import { HttpAgent } from '../agent/http/client'
-import { SCENARIOS } from '../agent/types'
+import { isFirstDayScenario, SCENARIOS } from '../agent/types'
 import type { AgentData, Instant, Scenario, StageIndex, ToolDetail, ToolsData } from '../agent/types'
 import { emptyToolsNote, flags, goingLive, isFirstDay, listState, modelsReady, noToolsYet, pendingIds, setupRows, todayCopy, toolState, toolView } from './derive'
 import type { Ctx } from './derive'
@@ -257,9 +257,9 @@ describe('the demo shows what the scenario name used to decide', () => {
   test.each(everyDemo)('the flags in %s', scenario => {
     const ctx = demoCtx(scenario)
     const f = flags(ctx)
-    expect(f.isFirst).toBe(scenario === 'First day')
+    expect(f.isFirst).toBe(isFirstDayScenario(scenario))
     expect(f.isLoading).toBe(scenario === 'Loading')
-    expect(f.noData).toBe(scenario === 'First day' || scenario === 'Loading')
+    expect(f.noData).toBe(isFirstDayScenario(scenario) || scenario === 'Loading')
     expect(f.disc).toBe(scenario === 'Tool disconnected')
     expect(f.cap).toBe(scenario === 'Cap reached')
   })
@@ -268,13 +268,13 @@ describe('the demo shows what the scenario name used to decide', () => {
     const ctx = demoCtx(scenario)
     // The sample data has a tool with a going-live date in every scenario, so only day one's rule hides the line.
     expect(firstWithLiveBy(ctx)).not.toBeNull()
-    expect(goingLive(ctx)).toEqual(scenario === 'First day' ? null : firstWithLiveBy(ctx))
+    expect(goingLive(ctx)).toEqual(isFirstDayScenario(scenario) ? null : firstWithLiveBy(ctx))
   })
 
   test.each(everyDemo)('the setup list in %s', scenario => {
     const ctx = demoCtx(scenario)
     const rows = setupRows(ctx.data)
-    if (scenario !== 'First day') { expect(rows).toEqual([]); return }
+    if (!isFirstDayScenario(scenario)) { expect(rows).toEqual([]); return }
     expect(rows.map(r => [r.name, r.when])).toEqual(SETUP_BEFORE)
     expect(rows.map(r => r.key)).toEqual(SETUP_BEFORE.map(([name]) => keyBefore(name)))
     for (const r of rows) expect(toolView(ctx, r.key).listLine).toBe(r.when)

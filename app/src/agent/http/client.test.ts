@@ -217,6 +217,8 @@ describe('refusals become AgentErrors', () => {
   const cases: [number, string, string][] = [
     [400, 'invalid', 'invalid'], [401, 'unauthorized', 'unauthorized'], [403, 'forbidden', 'forbidden'], [404, 'not_found', 'not_found'],
     [409, 'conflict', 'conflict'], [429, 'rate_limited', 'rate_limited'], [503, 'unavailable', 'unavailable'], [500, 'unknown', 'unknown'],
+    // #695: a connected tool's unreadable answer is a 502 naming bad_answer.
+    [502, 'bad_answer', 'bad_answer'],
   ]
   test.each(cases)('status %i with a body naming %s is code %s, with its reason', async (status, code, want) => {
     const { agent } = await loaded({ ...reads(), 'PUT /api/settings/personal/g:theme': refusal(status, code, { reason: 'not_owner' }) })
@@ -229,6 +231,11 @@ describe('refusals become AgentErrors', () => {
       const { agent } = await loaded({ ...reads(), 'PUT /api/settings/personal/g:theme': { status, text: '<html>nope</html>' } })
       expect(((await errorOf(agent.setSetting('g:theme', 'Dark'))) as AgentError).code).toBe(code)
     })
+  test('bad_answer says the tool\'s server sent an answer Inhouse can\'t read, not that it is unavailable', async () => {
+    const { agent } = await loaded({ ...reads(), 'PUT /api/settings/personal/g:theme': refusal(502, 'bad_answer') })
+    const e = await errorOf(agent.setSetting('g:theme', 'Dark')) as AgentError
+    expect(e.message).toBe("The tool's server sent an answer Inhouse can't read.")
+  })
   test('a lost connection is offline: the write rejects with it, tells once, and is taken back', async () => {
     // Reads work; every write's request is lost on the way.
     const s = server(reads({ settings: { personal: [record('g:theme', 'Dark', 3)] } }))

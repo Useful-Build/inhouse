@@ -1,0 +1,80 @@
+{
+ "row": {
+  "caseId": "Q03",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "memory_search",
+   "history_search",
+   "memory_search",
+   "products_search",
+   "products_search"
+  ],
+  "toolSearches": 1,
+  "answer": "No mugs in the catalogue, so I'll draft with placeholders.\n\n**Draft: mug reorder",
+  "costUsd": 0.045,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 10,
+   "cacheCreationTokens": 8517,
+   "cacheReadTokens": 87393,
+   "outputTokens": 905,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_1xuw_utiz3jvuiHpRK4WyA",
+  "askedAs": "eval-47417955801-1-q03-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 10,
+   "cacheCreationTokens": 8517,
+   "cacheReadTokens": 87393,
+   "outputTokens": 905,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.045,
+  "answer": "No mugs in the catalogue, so I'll draft with placeholders.\n\n**Draft: mug reorder",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "9a693aeff5e4d644c3a4849b40913ff575f046513f84eff314f5155d57f697d3",
+    "inputExcerpt": "{\"query\":\"mug reorder supplier Norda Kiln & Co\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "b598ae026c7b1eb772f54e236022dbac2a1e176413b5ab0c5ede1b1584e20663",
+    "inputExcerpt": "{\"query\":\"mug reorder supplier\"}"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "a331c4e8b1d27967cbfbc6e399c4cd140db572b9919168667fe84e458db7f5ae",
+    "inputExcerpt": "{\"query\":\"mug reorder quantity contact email\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "c14dcd53b81a6734d7b1b21744062c5f22a2cbe01030a8d500ca31dd5c04cfb7",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__products_search,mcp__apps__inventory_levels_get\",\"ma"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "082d8ce6dc1b58cf96ddd2eee388e8d837d4902eefdd2784a7c083daa9f22494",
+    "inputExcerpt": "{\"text\":\"mug\",\"first\":20}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "3fcd14f7b4bd9ed21870982f81ea286046f9a2ff3c8afac695805bfbaa592976",
+    "inputExcerpt": "{\"stockBelow\":30,\"first\":20}"
+   }
+  ]
+ }
+}
