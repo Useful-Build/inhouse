@@ -166,7 +166,8 @@ export default defineConfig({
   workers: 1,
   forbidOnly: ci,
   outputDir: `${out}/results`,
-  reporter: [['list'], ['html', { outputFolder: `${out}/report`, open: 'never' }]],
+  // The quarantine reporter acts only where CI sets INHOUSE_QUARANTINE=1 (scripts/quarantine.mjs has the lane's terms).
+  reporter: [['list'], ['html', { outputFolder: `${out}/report`, open: 'never' }], ['./e2e/support/quarantine-reporter.mjs']],
   use: {
     baseURL,
     // In CI, keep traces, videos and screenshots of failed tests only.
