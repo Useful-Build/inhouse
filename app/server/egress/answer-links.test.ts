@@ -406,6 +406,12 @@ describe('round 4: the renderer\'s own parser finds the address, and the leak ch
 describe('P1b: links written back to back keep the answer', () => {
   const citations = (n: number, address = (i: number) => `https://s${i}.example.test/p`) => Array.from({ length: n }, (_, i) => `[${i + 1}](${address(i)})`).join('')
 
+  it('30 references back to back to one long definition keep the answer (the chat draws the address after each one)', async () => {
+    const { leaks } = refusing('never-there')
+    const text = `The policy is in the guide ${'[a][x]'.repeat(30)} and applies to every order.\n\n[x]: https://docs.example.test/${'a'.repeat(274)}`
+    expect(await cleanAnswerLinks(text, leaks)).toEqual({ text, removed: 0 })
+  })
+
   it.each([50, 64])('%i citations with no space between them are each checked and all kept', async n => {
     const { leaks, asked } = refusing('never-there')
     const text = `The bottle keeps drinks cold for a day ${citations(n)} and is sold in three sizes.`

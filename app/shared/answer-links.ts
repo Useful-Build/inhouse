@@ -49,9 +49,8 @@
 //   is parsed only when `parseCost`, a bound on the parser's time computed from the text in one pass, fits what is left
 //   of the batch's `PARSE_BUDGET`, and no line of it opens more than `PARSE_MAX_DEPTH` quotes and list items (past
 //   that the parser takes up to four times `parseCost`, then runs out of stack). A text with no `http:`, `https:` or
-//   `www.` in it (written or decoded), and no `//` in a text that could hold a link, is never parsed
-//   (`mayHoldAddress`): it has no link, no image and no address written whole. An address whose scheme is itself cut
-//   by markup (`htt**p**s://host`) is text the chat never links or loads, and such a text is not read;
+//   `www.` in it (written or decoded, read through the inline markup the chat draws nothing for: `htt**p**s:` draws
+//   `https:`), and no link, image or definition (`](` or `]:`), has no address and is never parsed (`mayHoldAddress`);
 // - everything else is linear and charged step by step against `workBudget`, the merge included.
 import { decodeNamedCharacterReference } from 'decode-named-character-reference'
 import { fromMarkdown, type CompileContext, type Extension, type Token } from 'mdast-util-from-markdown'
@@ -197,25 +196,27 @@ function decodedView(text: string): View {
 }
 
 const WEB = /https?:|www\./i
-const SLASHES = /[/\\]{2}/
+/** Inline markup the chat draws nothing for (emphasis, strikethrough, a code span's ticks): `htt**p**s:` draws `https:`. */
+const MARKUP = /[*_~`]/g
 const DESTINATION = /\](?:\(|:)/
 /** A text as the URL parser reads through it: tabs and line breaks dropped. */
 const squeeze = (text: string) => text.replace(/[\t\n\r]/g, '')
 
 /**
  * Whether `text` can hold a web address at all, read in one pass with no parser: `http:`, `https:` or `www.` (any case)
- * in the text as written or as CommonMark decodes it, or two slashes (or backslashes) in a text that could hold a link
- * destination (`](` or `]:`), which is how an address with no scheme names a host. Tabs and line breaks are dropped
- * first, as the URL parser drops them. A text this turns away has no link, no image and no address written whole, so
- * it is never parsed. (What it can hold is an address whose scheme is cut by markup, `htt**p**s://host`: the chat shows
- * that as text and never links or loads it, and it is not read.)
+ * in the text as written or as CommonMark decodes it, each also read with its inline markup taken out (the chat draws
+ * `htt**p**s:` as `https:`), or a text that could hold a link, an image or a definition (`](` or `]:`). Such a text is
+ * parsed whatever else it holds: its address may have no scheme (`[x](//host)`), and a label, an image's text or an
+ * image's address can be a part of an address the chat draws as one (`ht[tp](x)s:host`, `![](htt)ps:host`). Tabs and
+ * line breaks are dropped first, as the URL parser drops them. A text this turns away has no place a scan would find,
+ * so it is never parsed.
  */
 export function mayHoldAddress(text: string): boolean {
   const written = squeeze(text)
-  if (WEB.test(written)) return true
+  if (WEB.test(written) || WEB.test(written.replace(MARKUP, ''))) return true
   const decoded = squeeze(decodedView(text).text)
-  if (WEB.test(decoded)) return true
-  return DESTINATION.test(text) && (SLASHES.test(written) || SLASHES.test(decoded))
+  if (WEB.test(decoded) || WEB.test(decoded.replace(MARKUP, ''))) return true
+  return DESTINATION.test(text)
 }
 
 /**
@@ -479,13 +480,23 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
   }
   const found: AddressCandidate[] = []
   const place = (start: number, end: number, forms: AddressForm[]) => { if (forms.length > 0) found.push({ start, end, forms }) }
+  // One spelling is asked for many times (the text as written, as decoded and each way it is drawn): read once.
+  const formsRead = new Map<string, AddressForm[]>()
   const formsFor = (spelling: string) => {
+    const known = formsRead.get(spelling)
+    if (known !== undefined) {
+      charge(1)
+      return known
+    }
     charge(4 * spelling.length)
-    return formsOf(spelling)
+    const forms = formsOf(spelling)
+    formsRead.set(spelling, forms)
+    return forms
   }
   /** A bare address's forms: its spelling's, or one that can't be read for a jammed run (fail closed). */
   const formsAt = (l: BareSpan, spelling: string): AddressForm[] => (l.jammed ? [{ text: spelling, url: null }] : formsFor(spelling))
   try {
+    // The quick check reads the text twice (as written and decoded).
     charge(2 * text.length)
     if (options.always !== true && !mayHoldAddress(text)) return { candidates: [], steps, overflow: false }
 
@@ -501,6 +512,7 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
     back[source.length] = at
     if (at !== text.length) throw new Unmapped()
 
+    // `parseCost` and `containerDepth` each read the text once, paid for before either does.
     charge(2 * text.length)
     const cost = parseCost(source)
     if (cost > parseLeft.left || containerDepth(source) > PARSE_MAX_DEPTH) throw new Overflow()
@@ -662,14 +674,12 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
       charge(resources.length + text.length)
       const parts: string[] = []
       let done = 0
-      let before = 0
-      // In the order the parser gave them, which is the text's own (no sort to meter): one out of order isn't a span
-      // the parser read here.
+      // In the order the parser gave them, which is the text's own (no sort to meter). The loop only ever blanks
+      // characters inside a span it has just checked, so one out of order would be left as text and read, not hidden.
       for (const [s, e] of resources) {
         // What is blanked is a link's `(` to its `)`, where the parser read them: anything else would hide text from this scan.
         inSource(s, e)
-        if (s < before || source[s] !== '(' || source[e - 1] !== ')') throw new Unmapped()
-        before = s
+        if (source[s] !== '(' || source[e - 1] !== ')') throw new Unmapped()
         const start = Math.max(back[s]!, done)
         const end = back[e]!
         if (end <= start) continue

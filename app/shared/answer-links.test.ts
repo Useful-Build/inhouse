@@ -322,6 +322,64 @@ describe('P1b: many addresses in one run of characters', () => {
     expect(scan.candidates).toHaveLength(1000)
     expect(scan.steps).toBeLessThan(workBudget(text.length) / 2)
   })
+  // Opus's review of db3a449f: a link the chat won't open, an image with text and one without make eight drawings, and
+  // each one asked for the same spellings again at full price. These two were past the budget (1.06 and 1.02 of it), so
+  // the whole answer was removed; a spelling is now read once in a scan.
+  const CHOICES = '[x](https://out.example.test/a) ![alt](https://img.example.test/a.png) ![](https://img.example.test/b.png)'
+  it(`20 runs of ${JAMMED_MAX} addresses beside all three of the renderer's choices stay inside the budget`, () => {
+    const run = (k: number) => Array.from({ length: JAMMED_MAX }, (_, i) => `https://s${k}x${i}.example.test/p`).join(',')
+    const text = `${Array.from({ length: 20 }, (_, k) => run(k)).join(' ')} ${CHOICES}`
+    const scan = scanAddresses(text)
+    expect(scan.overflow).toBe(false)
+    expect(scan.candidates).toHaveLength(23)
+    expect(scan.candidates.every(c => c.forms.every(f => f.url !== null))).toBe(true)
+  })
+  it('5 long runs that each start 16 addresses stay inside the budget beside the same three choices', () => {
+    const text = `${Array.from({ length: 5 }, () => 'http:a'.repeat(16) + 'x'.repeat(2000)).join(' ')} ${CHOICES}`
+    const scan = scanAddresses(text)
+    expect(scan.overflow).toBe(false)
+    expect(scan.candidates).toHaveLength(4)
+  })
+})
+
+// Sonnet's review of db3a449f: the chat draws a definition's address after every reference to it, so the drawn text
+// can be far longer than the text as written, and it was built before any of it was paid for.
+describe('P1b: many references to one definition', () => {
+  const definition = (length: number) => `https://docs.example.test/${'a'.repeat(length - 26)}`
+  it('30 references back to back to a 300-character address are each a place, inside the budget', () => {
+    const text = `${'[a][x]'.repeat(30)}\n\n[x]: ${definition(300)}`
+    const scan = scanAddresses(text)
+    expect(scan.overflow).toBe(false)
+    expect(scan.candidates).toHaveLength(30)
+    expect(scan.candidates.every(c => c.forms.every(f => f.url !== null))).toBe(true)
+  })
+  it('700 references to a 100,000-character address overflow before the drawn text (70 million characters) is built', () => {
+    const text = `${'[a][x]'.repeat(700)}\n\n[x]: ${definition(100_000)}`
+    const started = performance.now()
+    const scan = scanAddresses(text)
+    expect(scan.overflow).toBe(true)
+    expect(scan.candidates).toEqual([])
+    // It took about a second when each reference wrote the address out again; it is about 70 ms on a laptop now.
+    expect(performance.now() - started).toBeLessThan(500)
+  })
+})
+
+describe('P1b: each pass over the text is paid for before it is made', () => {
+  it('a text the quick check turns away costs the two readings of that check and nothing else', () => {
+    const text = 'The bottle keeps drinks cold for a day.'
+    expect(scanAddresses(text)).toEqual({ candidates: [], steps: 2 * text.length, overflow: false })
+  })
+  it('the parser\'s budget is spent only when the quick check, the offsets and the cost readings are all paid: one step short and the scan stops first', () => {
+    const text = 'See [the guide](https://docs.example.test/returns) for returns.'
+    // Two readings by the quick check, one for the offsets, two for `parseCost` and the depth of its markers.
+    const paid = 2 * text.length + text.length + 2 * text.length
+    const short = parseBudget()
+    expect(scanAddresses(text, { budget: paid - 1, parse: short })).toMatchObject({ candidates: [], overflow: true })
+    expect(short.left).toBe(PARSE_BUDGET)
+    const enough = parseBudget()
+    scanAddresses(text, { budget: paid, parse: enough })
+    expect(enough.left).toBe(PARSE_BUDGET - parseCost(text))
+  })
 })
 
 describe('P1b: stacked list and quote markers are held to a depth the parse bound covers', () => {
@@ -370,7 +428,9 @@ describe('P1b: stacked list and quote markers are held to a depth the parse boun
 })
 
 // The quick check before the parse says no only when the parser would find nothing: any text it turns away has no place.
-const PARTS = ['https:', 'http:', 'HTTPS:', '//', '\\\\', '/', 'www.', 'WWW.', 'e.test', '[x](', ')', '[x]: ', '<', '>', '&#104;', '&#x74;', '&colon;', '&Tab;', '&NewLine;', '&sol;', '&bsol;', '&period;', '\\', 'h', 't', 'p', 's', 'w', ':', '.', ' ', '\n', '\t', '`', '*', 'x', '![', '](']
+const PARTS = ['https:', 'http:', 'HTTPS:', '//', '\\\\', '/', 'www.', 'WWW.', 'e.test', '[x](', ')', '[x]: ', '<', '>', '&#104;', '&#x74;', '&colon;', '&Tab;', '&NewLine;', '&sol;', '&bsol;', '&period;', '\\', 'h', 't', 'p', 's', 'w', ':', '.', ' ', '\n', '\t', '`', '*', 'x', '![', '](',
+  // A scheme or `www.` cut by markup (P1b): the page draws it whole.
+  'htt', 'ww', '**', '~~', '_', 'ps:e.test/1', 'w.e.test/1', '[tp]', '](x)', '](htt)']
 fcTest.prop([fc.array(fc.constantFrom(...PARTS), { minLength: 1, maxLength: 30 }).map(a => a.join(''))], { numRuns: Math.max(Number(import.meta.env.VITE_PROP_RUNS) || 0, 2000) })(
   'round 4: a text the quick check turns away holds no place when it is parsed anyway', text => {
     if (!mayHoldAddress(text)) expect(scanAddresses(text, { always: true }).candidates).toEqual([])

@@ -91,6 +91,21 @@ export function piecesOf(tree: Node): { pieces: Piece[]; addresses: string[] } {
     if (n.alt) say(n.alt, n, imageGroup(to?.url))
     else say(to?.url ?? '', n, 'src')
   }
+  // A definition's address is drawn once for each reference to it: written out once, so the work here stays linear in
+  // the tree however many references name one long definition.
+  const hrefs = new Map<Node, string>()
+  const shownTexts = new Map<string, string>()
+  const shownOf = (href: string): string => {
+    let text = shownTexts.get(href)
+    if (text === undefined) shownTexts.set(href, text = `(${href})`)
+    return text
+  }
+  const hrefOf = (to: Node | undefined): string => {
+    if (!to?.url) return ''
+    let href = hrefs.get(to)
+    if (href === undefined) hrefs.set(to, href = shownHref(to.url))
+    return href
+  }
   const walk = (n: Node, parent: Node) => {
     switch (n.type) {
       case 'text': case 'inlineCode': say(n.value ?? '', n); return
@@ -118,8 +133,8 @@ export function piecesOf(tree: Node): { pieces: Piece[]; addresses: string[] } {
         else for (const c of n.children) walk(c, n)
         // After a web link, its address in brackets when the renderer blocks it in a checked answer. Written for every
         // one: the renderer leaves it out for a label that reads as the address, or an address with a user name.
-        const href = to?.url ? shownHref(to.url) : ''
-        if (/^https?:\/\//i.test(href)) pieces.push({ text: `(${href})`, shown: true, node: n })
+        const href = hrefOf(to)
+        if (/^https?:\/\//i.test(href)) pieces.push({ text: shownOf(href), shown: true, node: n })
         if (n.type === 'tableCell') say('\t', n)
         if (BLOCK.has(n.type)) say('\n', n)
       }
