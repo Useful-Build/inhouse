@@ -52,3 +52,30 @@ describe('check-app-rules rule 4 passes a clean input', () => {
     })
   }
 })
+
+// Rule 5 (CH-24, no wall-clock reads in unit tests): each probe folder is read as part of the app (its own shared/,
+// server/, hub/ or src/), beside the real app, which lint keeps clean.
+const runUnit = (probe: string) => spawnSync(process.execPath, [SCRIPT, SRC, join(PROBES, 'clean'), join(PROBES, probe)], { encoding: 'utf8' })
+
+describe('check-app-rules rule 5 fails on each probe', () => {
+  const FAILS: [probe: string, mentions: string][] = [
+    ['clock-perf', 'server/probe.test.ts:2  const t0 = performance.now()'],
+    ['clock-date-elapsed', 'src/probe.test.ts:4  return Date.now() - started < 1000'],
+    ['clock-testing-helper', 'shared/testing/timer.ts:1  export const now = () => performance.now()'],
+  ]
+  for (const [probe, mentions] of FAILS) {
+    it(probe, () => {
+      const r = runUnit(probe)
+      expect(r.status).toBe(1)
+      expect(r.stderr).toContain(mentions)
+    })
+  }
+})
+
+describe('check-app-rules rule 5 passes a clean input', () => {
+  it('clock-clean: a timestamp, a time in the past, and the names in a comment or a string', () => {
+    const r = runUnit('clock-clean')
+    expect(r.stderr).toBe('')
+    expect(r.status).toBe(0)
+  })
+})

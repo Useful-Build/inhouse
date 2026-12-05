@@ -2,5 +2,14 @@
   "files": [
     { "path": "screens/library/Previews.tsx", "reason": "Content art: drawings of file pages (a spreadsheet, a deck), with their own colors and container-relative sizes." }
   ],
-  "classes": []
+  "classes": [],
+  "wallClock": [
+    { "path": "shared/testing/wall-clock.ts", "reason": "The one clock reader: deep-tier ratio checks only (VITE_PROP_RUNS=1000); each helper throws outside that tier." },
+    { "path": "hub/codemode/types-gen.test.ts", "reason": "A 200 ms limit on escaping 50 MB (Fable H1). On the do-not-touch list (codemode types-gen); to move to a count or the deep tier in its own reviewed change (codebase health round follow-up)." },
+    { "path": "hub/connectors/mcp/sdk.test.ts", "reason": "Four 'fails fast' probes held under 1 s against a 5 s deadline; real streams, no injected clock yet. Follow-up from the codebase health round (not in CH-14 or CH-15)." },
+    { "path": "hub/connectors/mcp/sdk.workers.test.ts", "reason": "The probe's deadline in the Workers runtime, where the clock moves only across I/O. Follow-up from the codebase health round (not in CH-14 or CH-15)." },
+    { "path": "hub/registry/registry.test.ts", "reason": "MCP_SCOPE on a 40,000-character malformed scope under 500 ms (a backtracking guard on the pattern itself). Follow-up: a deep-tier doubling check (codebase health round)." },
+    { "path": "src/diagram-frame/style-addresses.test.ts", "reason": "A hostile-input limit in a file open PR #952 changes. Follow-up once #952 lands (codebase health round)." },
+    { "path": "src/screens/chat/markdown/diagram-svg.test.ts", "reason": "A hostile-input limit in a file open PR #952 changes. Follow-up once #952 lands (codebase health round)." }
+  ]
 }
