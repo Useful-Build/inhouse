@@ -1,0 +1,30 @@
+{
+ "taskId": "CAP-10",
+ "rep": 3,
+ "evidence": {
+  "answer": "The simplest way is a scheduled routine that checks your Shopify inventory and sends Tom an in-app notification when items fall below a threshold.\n\n**How it would work**\n1. **Check on a schedule.** The routine runs once a day, for example at 8am Eastern. It could also run more often during busy periods.\n2. **Apply a threshold.** It flags any product or variant at or below a number you choose, such as 10 units. You could set different numbers for fast sellers.\n3. **Notify Tom.** If anything is flagged, he gets a bell notification in Inhouse listing the product, the current stock and the threshold. If nothing is low, it sends nothing, so it doesn't add noise.\n\n**Limits**\n- Notifications reach a teammate's in-app bell only. They don't go to email or a Slack DM.\n- A Slack channel post is possible if an admin has listed a channel. It would wait for approval unless a standing permission covers that channel.\n- I can't change anything in Shopify, such as reordering or editing stock. The alert only tells Tom.\n\n**What I need from you**\n- What counts as \"low\"? One number for everything, or different numbers for certain products?\n- How often should it check? Daily is a good default.\n- Should it cover all products or only some?\n\nOnce you tell me, I can look up Tom's member ID and set up the routine. If more than one Tom matches, I'll ask you which one you mean.",
+  "runOk": true,
+  "toolCalls": [],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_bWJujD4vPkXZGsxEs3_SRw",
+   "shop": "example-write",
+   "roles": {
+    "m_bWJujD4vPkXZGsxEs3_SRw": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

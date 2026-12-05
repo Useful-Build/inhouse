@@ -3,6 +3,7 @@
 	"main": "index.js",
 	"no_bundle": true,
 	"compatibility_date": "2026-11-11",
+	"compatibility_flags": ["global_fetch_strictly_public"],
 	"account_id": "0123456789abcdef0123456789abcdef",
 	"workers_dev": false,
 	"preview_urls": false,

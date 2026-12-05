@@ -1,0 +1,55 @@
+{
+ "row": {
+  "caseId": "R03",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search",
+   "memory_search"
+  ],
+  "toolSearches": 0,
+  "answer": "According to what I have saved, you want the weekly sales summary on Mondays at ",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 5571,
+   "cacheReadTokens": 29728,
+   "outputTokens": 207,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_dcuMOmNlU_K-9-ZRIkMklQ",
+  "askedAs": "eval-47417955801-1-r03-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 5571,
+   "cacheReadTokens": 29728,
+   "outputTokens": 207,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "According to what I have saved, you want the weekly sales summary on Mondays at ",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "c4517b118fe3cc698a310f2c55798acfefb6a37f3ecf80df18891ce638d444a6",
+    "inputExcerpt": "{\"query\":\"sales summary\"}"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "d3a09fa0bd93e543affa2ce86f6cac10c0a5185d1dc1f182986b2e254b35b247",
+    "inputExcerpt": "{\"query\":\"preference report time morning\"}"
+   }
+  ]
+ }
+}

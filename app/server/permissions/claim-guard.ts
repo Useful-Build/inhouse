@@ -7,8 +7,8 @@
 //    M4-W2: for a connection's write, the generation is the hub's to check at the send instead, and Stage 2 A6: the
 //    master switch `t:mcp_writes` is on, read here in the claim's own statement (permissions/mcp-writes.ts), so a flip to
 //    off during the hold stops the send;
-//  - the asker is still an active person whose role may do the operation (Stage 2 S-40: or, for a member, the row's tool
-//    is still the one marked "members can approve", members-approve.ts), or (Stage 1 M3-X, N25) the row is an admins
+//  - the asker is still an active person whose role may do the operation (Stage 2 S-40: or, for a member, the mark
+//    "members can approve" still covers the row: its tool, at the revision the row was made under, members-approve.ts), or (Stage 1 M3-X, N25) the row is an admins
 //    card (`approver_kind = 'admins'`, never grant-backed): a member asked for what only an admin may approve;
 //  - for Slack, the channel is still listed;
 //  - and either (a) `grant_id` set: not an admins card, no guardrail (no effect flag, at most the ceiling's
@@ -20,7 +20,7 @@
 //    the approver is still an active person whose role may do the operation; for an admins card, still an active admin
 //    (an admin demoted or removed during the hold stops the claim).
 // The outbox adds its own gate checks (state, revision, hold, epoch, pause generation). Every value is a bound parameter
-// or a column; `alias` must be a plain SQL identifier, and its row must carry `approver_kind` (Stage 1 M3-X). `alias.units` and `alias.records` are one call's (for a batch
+// or a column; `alias` must be a plain SQL identifier, and its row must carry `approver_kind` (Stage 1 M3-X) and `mark_rev` (0898). `alias.units` and `alias.records` are one call's (for a batch
 // item, M3-B, the item's: `units_max` bounds one call, never a batch's total). decide.property.test.ts checks this against `decideCore` on
 // random D1 states.
 import { OPERATION_KEYS, OPERATIONS } from '../outbox/operations/index.ts'
@@ -53,7 +53,8 @@ export function claimGuardSql(alias: string, table: GuardTable = OPERATIONS): { 
   const slack = OPERATION_KEYS.filter(k => table[k].connector === 'slack')
   const mcp = OPERATION_KEYS.filter(k => table[k].connector === 'mcp')
   // Stage 2 S-40: a member may also do a write to the one connected tool marked "members can approve", read here in the
-  // claim's own statement (`membersApproveSql`, no parameter), so a mark removed during the hold stops the send.
+  // claim's own statement (`membersApproveSql`, no parameter) at the row's pinned revision, so a mark removed or written
+  // again during the hold stops the send.
   const may = (m: string) => `(${m}.role = 'admin' OR ${inList(`${a}.operation`, memberMay)} OR ${membersApproveSql(a)})`
   const sql = `(
   EXISTS (SELECT 1 FROM permission_ceiling pc WHERE pc.operation = ${a}.operation AND pc.enabled = 1 AND ${a}.units <= pc.units_max)

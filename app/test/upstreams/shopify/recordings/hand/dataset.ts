@@ -61,7 +61,7 @@ const product = (n: number) => `gid://shopify/Product/777000000${1000 + n}`
 
 export const LONG_TITLE = 'Çhâise de camp pliante ünïcode 折りたたみ椅子 🏕️ '.repeat(6).trim()
 
-export const dataset: unknown = {
+const recorded = {
   v: 1,
   apiVersion: '2026-10',
   recordedOn: '2026-11-20',
@@ -244,4 +244,18 @@ export const dataset: unknown = {
       },
     },
   ],
+}
+
+/** Decimal USD amounts as cents, for the gross below. */
+const cents = (amount: string) => Math.round(Number(amount) * 100)
+
+// The figure reads' fields (Today build 2): an order's price before returns is what it still costs plus what was refunded
+// (nothing was returned without a refund here), and none of these orders is a test order.
+export const dataset: unknown = {
+  ...recorded,
+  orders: recorded.orders.map(o => ({
+    ...o,
+    totalPriceSet: usd(((cents(o.currentTotalPriceSet.shopMoney.amount) + cents(o.totalRefundedSet.shopMoney.amount)) / 100).toFixed(2)),
+    test: false,
+  })),
 }

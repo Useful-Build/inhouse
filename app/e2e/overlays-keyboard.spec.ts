@@ -270,7 +270,7 @@ test('Dark, by keyboard: F6 reaches the newest toast and goes back, traps nothin
     await expect(toasts).toHaveCount(0)
 
     // F6 again goes back too. No trap: after F6 a click elsewhere just works, and the toast times out after it.
-    await snooze('Order #4821 is stuck for 4 days')
+    await snooze('Trail Shell Jacket (M, Olive) is oversold by 5')
     await composer.focus()
     await page.keyboard.press('F6')
     await expect(newestUndo()).toBeFocused()
@@ -319,7 +319,7 @@ test('Skip to content works with the sidebar collapsed, and its link opened on i
   const tab = await page.context().newPage()
   await tab.clock.install()
   await tab.goto('/?demo#main')
-  await expect(tab.getByRole('heading', { level: 1 })).toContainText('3 left to approve today.')
+  await expect(tab.getByRole('heading', { level: 1 })).toContainText('3 things need you today.')
   // A route notice would show just after the page draws: give it the time before checking there is none.
   await tab.clock.runFor(1000)
   await expect(tab.locator('[data-toast]')).toHaveCount(0)

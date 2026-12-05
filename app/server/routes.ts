@@ -20,6 +20,7 @@ import { openSocket } from './api/socket.ts'
 import { getPause, pauseAgent, resumeAgent } from './api/pause.ts'
 import { listModels } from './api/models.ts'
 import { getFile, listChatFiles, uploadAttachment } from './api/attachments.ts'
+import { transcribeDictation } from './api/dictation.ts'
 import { getUsage } from './usage/api.ts'
 import { forgetBrandMemory, forgetPersonalMemory, listMemory } from './api/memory.ts'
 import { approveBrandMemory, listWaitingMemory } from './api/memory-approvals.ts'
@@ -218,6 +219,8 @@ export const routes: readonly Route[] = [
   /* 66 */ { method: 'POST', pattern: '/api/library/restore', handler: restoreLibraryFiles },
   // S-20: an HTML or SVG file's preview (a sandboxed page, a picture).
   /* 172 */ { method: 'GET', pattern: '/api/library/:id/preview', handler: previewLibraryFile },
+  // Dictation: a clip of the member's voice to text.
+  /* 173 */ { method: 'POST', pattern: '/api/dictation', handler: transcribeDictation },
   // P4 W2 (p4-w2.md section 9): the Routines page.
   /* 52 */ { method: 'GET', pattern: '/api/routines', handler: listRoutines },
   /* 53 */ { method: 'PUT', pattern: '/api/routines/:id/enabled', handler: setRoutineEnabled },

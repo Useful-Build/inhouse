@@ -61,11 +61,11 @@ test('Review window: Previous and Next step through the cards that need you, in 
 
 test('At 800 wide with the sidebar open, the review window stacks its brief over the draft and the team window keeps clear of the sidebar', async ({ fx, page }) => {
   await page.setViewportSize({ width: 800, height: 900 })
-  await start(page, fx, '#/today')
+  await start(page, fx, '#/approvals')
   const sidebarRight = async () => { const b = (await page.locator('#sidebar').boundingBox())!; return b.x + b.width }
-  // The payout's post: a card with a draft (the first card is a finding since #726).
+  // The payout's post: a draft, on Approvals since the Today redesign (its About row opens the review window).
   const payout = 'Amazon paid out $1,240 less than expected'
-  await page.getByRole('main').getByRole('article', { name: payout, exact: true }).getByRole('button', { name: payout, exact: true }).click()
+  await page.locator('main [data-about]').filter({ hasText: payout }).click()
   const win = page.getByRole('dialog')
   const draft = win.getByRole('article', { name: /draft$/ })
   await expect(draft).toBeVisible()

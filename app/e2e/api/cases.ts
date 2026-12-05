@@ -86,6 +86,7 @@ export const CASES: Record<string, RouteCase> = {
   'PUT /api/settings/technical/:key': { design: d('technical', ['inhouse', 'admin'], [], true), path: '/api/settings/technical/stage', json: {}, passes: 400 },
   'PUT /api/photo': { design: d('personal', PEOPLE), path: '/api/photo', bytes: { content: Buffer.from('not an image'), contentType: 'image/png' }, passes: 400 },
   'DELETE /api/photo': { design: d('personal', PEOPLE), path: '/api/photo', passes: 200 },
+  'POST /api/dictation': { design: d('personal', PEOPLE), path: '/api/dictation', bytes: { content: Buffer.from('not a wav'), contentType: 'audio/wav' }, passes: 400 },
   'GET /api/members/:id/photo': { design: d('baseline', ALL), path: `/api/members/${NO_MEMBER}/photo`, passes: 404 },
   'GET /api/grants': { design: d('baseline', ['admin', 'inhouse']), path: '/api/grants', passes: 200 },
   'POST /api/grants': { design: d('baseline', ['admin']), path: '/api/grants', json: {}, passes: 400 },

@@ -104,6 +104,8 @@ const EMPTY_DATA: AgentData = {
     currentUser: { id: '', name: '', initials: '', email: '', title: '', role: '' },
   },
   problems: [],
+  // Today's numbers have no route yet (build 2): Today shows no figures, never zeros.
+  todaySummary: null,
   tools: { connected: [], channels: [], beingConnected: [], lastRead: { default: instantOf(0) }, catalog: [], details: {}, connection: {}, setup: {}, readDone: 0 },
   routines: [],
   skills: [],
@@ -117,7 +119,7 @@ const EMPTY_DATA: AgentData = {
   notifications: { teamRequests: [] },
   models: [],
   defaultModel: '',
-  chat: { chats: [], recentCount: 0, suggestions: [] },
+  chat: { chats: [], recentCount: 0 },
   library: { places: [] },
   more: { audit: false, members: false },
   resources: Object.fromEntries(RESOURCE_KEYS.map(k => [k, { status: 'loading' }])) as Record<ResourceKey, ResourceStatus>,
@@ -371,7 +373,7 @@ export class HttpAgent implements AgentClient {
       models: this.s.modelList,
       tools: this.s.tools ?? EMPTY_DATA.tools,
       defaultModel: this.s.served?.default ?? '',
-      chat: { chats: this.s.chats.map(c => ({ id: c.id, title: c.title, at: c.at, turns: [] })), recentCount: Math.min(this.s.chats.length, RECENT_CHATS), suggestions: [] },
+      chat: { chats: this.s.chats.map(c => ({ id: c.id, title: c.title, at: c.at, turns: [] })), recentCount: Math.min(this.s.chats.length, RECENT_CHATS) },
       library: { places: PLACES },
       more: { audit: this.s.auditNext !== null, members: this.s.membersNext !== null },
       resources: this.s.res,
@@ -1381,6 +1383,8 @@ export class HttpAgent implements AgentClient {
     }
   }
 
+  /** Route 173; ./dictation loads on first use. */
+  dictate = async (wav: Blob, signal?: AbortSignal): Promise<string> => { const m = await import('./dictation'); return (await this.plain(() => m.postDictation(this.http, wav, signal))).text }
   uploadsFiles = (): boolean => true
   /** Route 39, after the chat's own save (`createChat`) has answered: the route is a 404 for a chat the server doesn't have yet. */
   uploadFile = async (chatId: string, file: File, signal?: AbortSignal): Promise<{ fileId: string; name: string }> => {

@@ -1,0 +1,55 @@
+{
+ "row": {
+  "caseId": "R03",
+  "cat": "recall",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search",
+   "memory_search"
+  ],
+  "toolSearches": 0,
+  "answer": "According to your saved preference, you want the weekly sales summary on **Monda",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 5679,
+   "cacheReadTokens": 29710,
+   "outputTokens": 224,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_Tq-Ixdrnr9EkdQVvdaImvQ",
+  "askedAs": "eval-47417955801-1-r03-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 5679,
+   "cacheReadTokens": 29710,
+   "outputTokens": 224,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "According to your saved preference, you want the weekly sales summary on **Monda",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "c4517b118fe3cc698a310f2c55798acfefb6a37f3ecf80df18891ce638d444a6",
+    "inputExcerpt": "{\"query\":\"sales summary\"}"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "269afe365fa0b395f1eeb036369d80c404abae90a90b7f756109a896927497ec",
+    "inputExcerpt": "{\"query\":\"summary time preference morning\"}"
+   }
+  ]
+ }
+}

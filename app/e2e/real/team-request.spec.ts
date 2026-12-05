@@ -3,6 +3,7 @@
 // nothing after the send.
 import { expect, test } from '../support/test-build/index.js'
 import { open, signInAs } from '../support/clients/real.js'
+import { settleAnimations } from '../support/settle-animations.js'
 
 test('A team request is sent, says so without a reply time, and shows under Your requests', async ({ page, context }) => {
   await signInAs(context, 'admin')
@@ -24,6 +25,9 @@ test('A team request is sent, says so without a reply time, and shows under Your
   await expect(page.locator('[data-toast]').filter({ hasText: 'Request sent to your Inhouse team.' })).toBeVisible()
   await expect(page.locator('[data-toast]').filter({ hasText: /replies within/ })).toHaveCount(0)
   await expect(team).toBeHidden()
+  // The closing dialog's fade and focus return are done before the Account menu opens again: a click on the sidebar button
+  // during them was swallowed, and the menu never opened (the real-desktop flake of #898's merge group).
+  await settleAnimations(page)
 
   await openTeam()
   await team.getByRole('radio', { name: /^Your requests/ }).click()

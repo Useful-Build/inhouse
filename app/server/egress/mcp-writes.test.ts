@@ -495,7 +495,7 @@ describe('the mark "members can approve" (Stage 2 S-40, failure 7)', () => {
     }
   })
 
-  it('the mark removed during the hold: the claim refuses it; marked again before the send, the real send goes out once (PR #915 round 1)', async () => {
+  it('the mark removed during the hold: the claim refuses it; marked again before the send (a new revision, PR #915 GPT H2), nothing goes out and the card waits as the admins\'', async () => {
     const w = setup()
     const id = idOf(await w.call('notes_notes_write', ARGS))
     expect(await port().answer(MEMBER, id, { choice: 'approve', ifRev: 1 })).toMatchObject({ action: { state: 'approved' } })
@@ -503,12 +503,12 @@ describe('the mark "members can approve" (Stage 2 S-40, failure 7)', () => {
     const held = await claimAt(id, 'st_s40_off')
     expect(held.state).toBe('approved')
     expect(await whyRefused(db, held, T0 + 20_000, 0)).toEqual({ kind: 'lapse', reason: 'approver_not_allowed' })
-    // Marked again by the Admin: the approval was given under the mark, so the dispatcher's real send goes out, once.
+    // Marked again by the Admin: a new revision of the mark, not the one the card was made under, so the dispatcher's
+    // real send is refused and the card waits again as the admins'.
     await membersApproveSetting(db, '"mcp:notes"')
     const hub = await sendNow(db, id, T0 + 20_000)
-    expect(hub.calls.map(c => c.req.actionId)).toEqual([id])
-    expect(hub.calls[0]!.violation).toBeNull()
-    expect(await rowOf(db, id)).toMatchObject({ state: 'sent', approved_by: ASKER })
+    expect(hub.calls).toEqual([])
+    expect(await rowOf(db, id)).toMatchObject({ state: 'waiting', lapsed_reason: 'approver_not_allowed', approver_kind: 'admins', approver: 'role:admin' })
   })
 
   it("an admin is unaffected: their own write is a card to themselves whatever the mark, and they answer an admins card", async () => {

@@ -82,6 +82,7 @@ for (const theme of THEMES) {
     await page.clock.resume()
     await expect(log.locator('[data-steps][data-folded] [data-steps-label]')).toHaveText('3 updates · 3 steps')
     await expect(log.locator('[data-note]')).toHaveCount(0)
+    await pointerAway(page)
     await atRest(page)
     await expect(page).toHaveScreenshot(`${theme}-chat-bubbles-folded.png`)
 
@@ -125,6 +126,7 @@ for (const theme of THEMES) {
     await expect(log.locator('[data-steps][data-folded] [data-steps-label]')).toHaveText('2 updates · 3 steps')
     await expect(log.locator('[data-note]')).toHaveCount(0)
     await expect(table).toBeVisible()
+    await pointerAway(page)
     await atRest(page)
     await expect(page).toHaveScreenshot(`${theme}-chat-bubbles-table-folded.png`)
   })

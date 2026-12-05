@@ -1,8 +1,8 @@
 // The finishing pass over the figure the diagram frame returns, in the app's page (it needs a DOM). The figure is
 // untrusted markup: Mermaid made it in a sandboxed frame (diagram-frame.ts), and a diagram that found a way to run script
 // there could send anything. So the figure shown and saved is rebuilt from it, never the markup as sent (S-02b round 1):
-// - Only listed SVG elements (FIGURE_ELEMENTS) and plain attributes are written: no image, embedded page, script or
-//   animation, no event handler, no namespace but SVG's (written once, on the root: no `xmlns` or `xml:*` below it, so no
+// - Only listed SVG elements (FIGURE_ELEMENTS) and listed attributes (FIGURE_ATTRIBUTES) are written: no image, embedded
+//   page, script or animation, no event handler, no focus, role or live-region attribute, no namespace but SVG's (written once, on the root: no `xmlns` or `xml:*` below it, so no
 //   prefix can make a script or an XLink reference once the figure is a standalone .svg), no `href` but a #fragment, and
 //   no address in any attribute or style. A link is unwrapped (its node stays drawn). A figure that needs HTML (a
 //   `foreignObject`) or holds a non-SVG element is refused, and the card shows the source.
@@ -35,8 +35,41 @@ const FIGURE_ELEMENTS = new Set([
   'feDisplacementMap', 'feDistantLight', 'feDropShadow', 'feFlood', 'feFuncA', 'feFuncB', 'feFuncG', 'feFuncR', 'feGaussianBlur',
   'feMerge', 'feMergeNode', 'feMorphology', 'feOffset', 'fePointLight', 'feSpecularLighting', 'feSpotLight', 'feTile', 'feTurbulence',
 ])
-/** An attribute name written as is: letters, digits and hyphens, no prefix (so no namespace). */
-const PLAIN_NAME = /^[A-Za-z][A-Za-z0-9-]*$/
+/**
+ * The attributes an element inside the figure keeps (round 3, Sonnet: a list of what to drop let `tabindex`, `autofocus`,
+ * `role`, `aria-live` and any `data-*` reach the app's page). Geometry, paint and text attributes, the ones markers,
+ * gradients, patterns, clips, masks and filters take, and the five `data-*` Mermaid's own CSS selects on. Names as the HTML
+ * parser gives them (it writes SVG's camel-case ones in their case), and as XML reads them back. `href` is apart: kept only
+ * as a reference to the figure's own element (keptAttributes). The root is rebuilt on its own (tidySvg).
+ */
+export const FIGURE_ATTRIBUTES: ReadonlySet<string> = new Set([
+  'id', 'class', 'style',
+  // Geometry and place.
+  'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'fx', 'fy', 'fr', 'width', 'height', 'd', 'points', 'dx', 'dy',
+  'rotate', 'pathLength', 'textLength', 'lengthAdjust', 'startOffset', 'method', 'spacing', 'side', 'transform', 'transform-origin',
+  'viewBox', 'preserveAspectRatio',
+  // Paint and text.
+  'fill', 'fill-opacity', 'fill-rule', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap',
+  'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'opacity', 'color', 'display', 'visibility', 'overflow', 'clip-path',
+  'clip-rule', 'mask', 'filter', 'marker-start', 'marker-mid', 'marker-end', 'font-family', 'font-size', 'font-style',
+  'font-weight', 'font-variant', 'font-stretch', 'text-anchor', 'dominant-baseline', 'alignment-baseline', 'baseline-shift',
+  'letter-spacing', 'word-spacing', 'text-decoration', 'writing-mode', 'shape-rendering', 'text-rendering', 'paint-order',
+  'vector-effect', 'pointer-events', 'cursor', 'stop-color', 'stop-opacity', 'flood-color', 'flood-opacity', 'lighting-color',
+  'color-interpolation', 'color-interpolation-filters',
+  // Markers, gradients, patterns, clips and masks.
+  'markerWidth', 'markerHeight', 'markerUnits', 'refX', 'refY', 'orient', 'offset', 'gradientUnits', 'gradientTransform',
+  'spreadMethod', 'patternUnits', 'patternContentUnits', 'patternTransform', 'clipPathUnits', 'maskUnits', 'maskContentUnits',
+  // Filters.
+  'filterUnits', 'primitiveUnits', 'in', 'in2', 'result', 'stdDeviation', 'mode', 'operator', 'k1', 'k2', 'k3', 'k4', 'values',
+  'type', 'tableValues', 'slope', 'intercept', 'amplitude', 'exponent', 'radius', 'order', 'kernelMatrix', 'divisor', 'bias',
+  'targetX', 'targetY', 'edgeMode', 'preserveAlpha', 'surfaceScale', 'diffuseConstant', 'specularConstant', 'specularExponent',
+  'azimuth', 'elevation', 'z', 'pointsAtX', 'pointsAtY', 'pointsAtZ', 'limitingConeAngle', 'scale', 'xChannelSelector',
+  'yChannelSelector', 'baseFrequency', 'numOctaves', 'seed', 'stitchTiles',
+  // Mermaid's own CSS selects on these (`[data-look="neo"]`, `[data-color-id=...]`, `[data-et="edge"]`).
+  'data-look', 'data-color-id', 'data-et', 'data-edge', 'data-id',
+])
+/** What the root carries besides: tidySvg writes these on it, and nothing inside the figure may. */
+const ROOT_ONLY = new Set(['role', 'aria-label'])
 /** A reference that stays inside the page: `#` and an id. */
 const FRAGMENT = /^#[^\s"'()<>\\]*$/
 /**
@@ -94,20 +127,36 @@ export function prefixSelectorClasses(selector: string, ids: ReadonlyMap<string,
  * figure's id and `-` or `_` (as Mermaid writes its own), or is renamed to; a `#fragment` (`href`, `url(#...)`) is kept
  * only when it points at the figure's root or one of those ids. So a figure can't take an id of the app's (`root`), of
  * another figure's (`ih-diagram-2`), or draw one of the page's elements (`<use href="#app-id">`) into itself.
+ * Round 3 (GPT, Medium): every id written is unique (an id renamed to one the figure already holds takes a number, and an
+ * id written twice stays only on the first element, as the browser finds it), and a reference resolves only against
+ * an id the figure actually has, never by its prefix. So a raw `a` and a raw `ih-diagram-1-a` can't both be written as
+ * `ih-diagram-1-a`, and `<use>` or a marker can't land on the wrong one.
  */
 const ID_VALUE = /^[A-Za-z0-9_.:-]{1,200}$/
 const ownedBy = (value: string, figure: string) => value.startsWith(`${figure}-`) || value.startsWith(`${figure}_`)
-/** Attributes that name other elements by id (for a screen reader): none of them is kept. */
-const ID_REFS = new Set(['aria-labelledby', 'aria-describedby', 'aria-details', 'aria-errormessage', 'aria-owns', 'aria-controls', 'aria-flowto', 'aria-activedescendant', 'for'])
 
-/** Each id inside the figure, and the id it is written with. */
-function figureIds(svg: Element, figure: string): Map<string, string> {
-  const ids = new Map<string, string>()
-  for (const el of svg.querySelectorAll('[id]')) {
-    const value = el.getAttribute('id')!
-    if (ID_VALUE.test(value) && !ids.has(value)) ids.set(value, ownedBy(value, figure) ? value : `${figure}-${value}`)
+/** The figure's ids: what each element's id is written as, and where a reference to an id as Mermaid wrote it points. */
+interface Ids { byElement: ReadonlyMap<Element, string>; byName: ReadonlyMap<string, string> }
+
+/** Each id inside the figure, and the unique id it is written with (see above). */
+function figureIds(svg: Element, figure: string): Ids {
+  const byElement = new Map<Element, string>()
+  const byName = new Map<string, string>()
+  const taken = new Set([figure])
+  const els = [...svg.querySelectorAll('[id]')].filter(el => ID_VALUE.test(el.getAttribute('id')!))
+  // The figure's own ids first, as they are; then the rest, renamed to a value none of those took.
+  for (const own of [true, false]) {
+    for (const el of els) {
+      const value = el.getAttribute('id')!
+      if (ownedBy(value, figure) !== own || byName.has(value)) continue
+      let out = own ? value : `${figure}-${value}`
+      for (let n = 2; taken.has(out); n++) out = `${figure}-${value}-${n}`
+      taken.add(out)
+      byName.set(value, out)
+      byElement.set(el, out)
+    }
   }
-  return ids
+  return { byElement, byName }
 }
 
 /** A `#fragment` as written in the figure, or null when it points at anything but the figure's own elements. */
@@ -117,10 +166,16 @@ const ownRefs = (figure: string): Refs => fragment => {
   const name = fragment.slice(1)
   return name === figure || ownedBy(name, figure) ? fragment : null
 }
-/** `value` with every `url(#...)` pointing at the figure's own element; null when one points anywhere else. */
-function localUrls(value: string, refs: Refs): string | null {
+/** A `url()` holding a `#fragment` and nothing else. */
+const FRAGMENT_URL = /url\(\s*(['"]?)(#[^'"()\s]*)\1\s*\)/gi
+/**
+ * `value` with every `url(#...)` pointing at the figure's own element; null when one points anywhere else, or when any
+ * `url(` is left that isn't a lone `#fragment` (round 3, Sonnet: `url("#app-id" x)` slipped past the pattern and stayed).
+ */
+export function localUrls(value: string, refs: Refs): string | null {
+  if (/url\(/i.test(value.replace(FRAGMENT_URL, ''))) return null
   let foreign = false
-  const out = value.replace(/url\(\s*(['"]?)(#[^'"()\s]*)\1\s*\)/gi, (_m, _q: string, fragment: string) => {
+  const out = value.replace(FRAGMENT_URL, (_m, _q: string, fragment: string) => {
     const local = refs(fragment)
     if (local === null) foreign = true
     return `url(${local ?? ''})`
@@ -213,11 +268,11 @@ export function scopeCss(css: string, id: string, refs: Refs = ownRefs(id), ids:
 }
 
 /** What rebuilding one figure needs: its id, its ids as written, and where its references may point. */
-interface Figure { id: string; ids: ReadonlyMap<string, string>; refs: Refs }
+interface Figure { id: string; ids: Ids; refs: Refs }
 
 /**
- * An element's attributes, rebuilt: plain names, no handler, no address, `href` (or `xlink:href`) only as a #fragment,
- * ids and references kept to the figure's own, classes prefixed.
+ * An element's attributes, rebuilt: listed names alone (FIGURE_ATTRIBUTES), no address, `href` (or `xlink:href`) only as
+ * a #fragment, ids and references kept to the figure's own, classes prefixed.
  */
 function keptAttributes(el: Element, figure: Figure): [string, string][] {
   const out: [string, string][] = []
@@ -234,21 +289,19 @@ function keptAttributes(el: Element, figure: Figure): [string, string][] {
       if (local !== null) add('href', local)
       continue
     }
-    if (attr.namespaceURI !== null || !PLAIN_NAME.test(attr.name)) continue
-    const lower = attr.name.toLowerCase()
-    if (lower.startsWith('on') || lower === 'xmlns' || ID_REFS.has(lower)) continue
-    if (lower === 'id') {
-      const own = figure.ids.get(attr.value)
+    if (attr.namespaceURI !== null || !FIGURE_ATTRIBUTES.has(attr.name)) continue
+    if (attr.name === 'id') {
+      const own = figure.ids.byElement.get(el)
       if (own !== undefined) add('id', own)
       continue
     }
-    if (lower === 'style') {
+    if (attr.name === 'style') {
       const style = keptInline(attr.value, innerProp, figure.refs)
       if (style) add('style', style)
       continue
     }
     if (UNSAFE_CSS.test(attr.value)) continue
-    if (lower === 'class') {
+    if (attr.name === 'class') {
       const cls = prefixClasses(attr.value)
       if (cls) add('class', cls)
       continue
@@ -278,7 +331,7 @@ function rebuildChildren(el: Element, figure: Figure): string {
     // classes on the link itself, so those stay; the address goes (keptAttributes keeps no outside href).
     const written = name === 'a' ? 'g' : name
     if (!FIGURE_ELEMENTS.has(written)) continue
-    const inner = name === 'style' ? escText(scopeCss(node.textContent ?? '', figure.id, figure.refs, figure.ids)) : rebuildChildren(node, figure)
+    const inner = name === 'style' ? escText(scopeCss(node.textContent ?? '', figure.id, figure.refs, figure.ids.byName)) : rebuildChildren(node, figure)
     out += `${tag(written, keptAttributes(node, figure).filter(([n]) => !(name === 'a' && n === 'target')))}${inner}</${written}>`
   }
   return out
@@ -307,11 +360,12 @@ export function tidySvg(markup: string, label: string, id: string): string {
   if (width > 0 && height > 0) root.push(['width', String(Math.ceil(width))], ['height', String(Math.ceil(height))])
   // The root's own style: only what its contents inherit; it never shows outside its box.
   const ids = figureIds(svg, id)
+  // Only to an element the figure holds (its root, or an id it writes), never to one its prefix merely names.
   const refs: Refs = fragment => {
     const name = fragment.slice(1)
-    const own = ids.get(name)
+    const own = ids.byName.get(name)
     if (own !== undefined) return `#${own}`
-    return name === id || ownedBy(name, id) ? fragment : null
+    return name === id ? fragment : null
   }
   const own = keptInline(svg.getAttribute('style') ?? '', rootProp, refs)
   root.push(['style', `${own ? `${own};` : ''}max-width:none;overflow:hidden`])
@@ -320,21 +374,45 @@ export function tidySvg(markup: string, label: string, id: string): string {
   return out
 }
 
-/** Whether `node` (and all it holds) is what tidySvg writes for figure `figure`: listed SVG elements, plain safe attributes, its own ids and references, text. */
+/** Whether `node` (and all it holds) is what tidySvg writes for figure `figure`: listed SVG elements, listed safe attributes, its own ids and references, text. */
 function isClean(node: Node, root: boolean, figure: string): boolean {
   if (node.nodeType === Node.TEXT_NODE) return true
   if (!(node instanceof Element) || node.namespaceURI !== SVG_NS || !FIGURE_ELEMENTS.has(node.localName)) return false
   for (const attr of node.attributes) {
     if (root && attr.name === 'xmlns' && attr.namespaceURI === XMLNS_NS && attr.value === SVG_NS) continue
-    if (attr.namespaceURI !== null || !PLAIN_NAME.test(attr.name) || /^on/i.test(attr.name) || attr.name.toLowerCase() === 'xmlns') return false
-    if (attr.name.toLowerCase() === 'href' ? !FRAGMENT.test(attr.value) : UNSAFE_CSS.test(attr.value)) return false
+    if (attr.namespaceURI !== null || !(FIGURE_ATTRIBUTES.has(attr.name) || attr.name === 'href' || (root && ROOT_ONLY.has(attr.name)))) return false
+    if (attr.name === 'href' ? !FRAGMENT.test(attr.value) : UNSAFE_CSS.test(attr.value)) return false
     if (attr.name === 'class' && (root || attr.value.split(/\s+/).some(c => c && !c.startsWith(FIGURE_CLASS_PREFIX)))) return false
     if (attr.name === 'id' && (root ? attr.value !== figure : !ownedBy(attr.value, figure))) return false
-    if (ID_REFS.has(attr.name.toLowerCase())) return false
     const own = ownRefs(figure)
-    if (attr.name.toLowerCase() === 'href' ? own(attr.value) === null : localUrls(attr.value, own) === null) return false
+    if (attr.name === 'href' ? own(attr.value) === null : localUrls(attr.value, own) === null) return false
   }
   return [...node.childNodes].every(child => isClean(child, false, figure))
+}
+
+/**
+ * Whether every id in the tree is written once, and every reference in it (`href`, a `url(#...)` in an attribute or a
+ * `<style>`) names one of them: what the browser draws is then the element the figure meant.
+ */
+function refsResolve(root: Element): boolean {
+  const els = [root, ...root.querySelectorAll('*')]
+  const ids = new Set<string>()
+  for (const el of els) {
+    const id = el.getAttribute('id')
+    if (id === null) continue
+    if (ids.has(id)) return false
+    ids.add(id)
+  }
+  const named: string[] = []
+  const urls = (text: string) => { for (const m of text.matchAll(FRAGMENT_URL)) named.push(m[2]!.slice(1)) }
+  for (const el of els) {
+    for (const attr of el.attributes) {
+      if (attr.name === 'href') named.push(attr.value.slice(1))
+      else urls(attr.value)
+    }
+    if (el.localName === 'style') urls(el.textContent ?? '')
+  }
+  return named.every(name => ids.has(name))
 }
 
 /** Whether two parsed trees are the same: the same elements in the same namespaces, attributes and text. */
@@ -360,5 +438,6 @@ export function readsTheSame(markup: string): boolean {
   const root = html.content.firstChild
   if (html.content.childNodes.length !== 1 || !(root instanceof Element)) return false
   const figure = root.getAttribute('id') ?? ''
-  return FIGURE_ID.test(figure) && isClean(root, true, figure) && isClean(xml.documentElement, true, figure) && sameTree(root, xml.documentElement)
+  return FIGURE_ID.test(figure) && isClean(root, true, figure) && isClean(xml.documentElement, true, figure) && refsResolve(root) &&
+    sameTree(root, xml.documentElement)
 }

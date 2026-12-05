@@ -17,7 +17,7 @@ import type { Stmt } from '../db/sql.ts'
 import type { PauseHook } from '../do/brand-agent/ports.ts'
 import { notifyAll } from './notify.ts'
 import type { OutboxNotifier } from './notify.ts'
-import { REROUTE_TO_ADMINS_SET } from '../permissions/members-approve.ts'
+import { handedOverLines, REROUTE_TO_ADMINS_SET } from '../permissions/members-approve.ts'
 import { linesForStamped, UNRELEASED_USE } from './sql.ts'
 import type { OutboxGateRow } from './types.ts'
 import { LAPSE_TEXT } from './words.ts'
@@ -48,20 +48,22 @@ export const outOfStep = (g: OutboxGateRow, s: PauseState): boolean => (g.paused
  * The sync's batch. The gate moves first, and only forward: to a later `do_gen`, or to the same one with another
  * `paused` (N12). A sync built from a state read before a newer Pause or Resume was synced matches nothing, so it can
  * never reopen a paused gate or lapse approvals given after the Resume. Every later statement acts only where the gate
- * took this sync's stamp: the lines (they read the approved rows), then the uses, then the rows.
+ * took this sync's stamp: the lines (they read the approved rows), then the uses, then the rows. `returning` is the
+ * statement that stamps the approved rows and returns each one's approver before the lapse (`approversOf`).
  */
-export function gateSyncStmts(s: PauseState, at: { nowMs: number; requestId: string }, stamp: string): Stmt[] {
+export function gateSyncStmts(s: PauseState, at: { nowMs: number; requestId: string }, stamp: string): { stmts: Stmt[]; returning: Stmt } {
   const who = { atMs: at.nowMs, actorId: SYSTEM_MEMBER_ID, requestId: at.requestId }
   const paused = s.paused ? 1 : 0
   const moved = 'EXISTS (SELECT 1 FROM outbox_gate WHERE id = 1 AND stamp = ?)'
-  return [
+  // Each row's approver before any hand-over below: the lapse notice still goes to the person who approved it.
+  const returning = stmt(`UPDATE outbox_actions SET stamp = ? WHERE state = 'approved' AND ${moved} RETURNING id, approver`, stamp, stamp)
+  const stmts = [
     stmt(
       `UPDATE outbox_gate SET paused = ?, do_gen = ?, epoch = epoch + 1, updated_at_ms = ?, stamp = ?
        WHERE id = 1 AND (do_gen < ? OR (do_gen = ? AND paused <> ?))`,
       paused, s.pauseGen, at.nowMs, stamp, s.pauseGen, s.pauseGen, paused,
     ),
-    // Each row's approver before any hand-over below: the lapse notice still goes to the person who approved it.
-    stmt(`UPDATE outbox_actions SET stamp = ? WHERE state = 'approved' AND ${moved} RETURNING id, approver`, stamp, stamp),
+    returning,
     linesForStamped(
       'action.lapsed',
       `json_object('actionId', a.id, 'reason', 'paused', 'released', json(CASE WHEN ${UNRELEASED_USE} THEN 'true' ELSE 'false' END))`,
@@ -72,7 +74,9 @@ export function gateSyncStmts(s: PauseState, at: { nowMs: number; requestId: str
        WHERE released_at_ms IS NULL AND id IN (SELECT id || '#' || rev FROM outbox_actions WHERE state = 'approved' AND stamp = ?)`,
       at.nowMs, stamp,
     ),
-    // Stage 2 S-40 (PR #915 round 2): a member's card the mark no longer covers goes back to waiting as the admins'.
+    // Stage 2 S-40 (PR #915 round 2): a member's card the mark no longer covers goes back to waiting as the admins', each
+    // with its `action.handed_over` line.
+    handedOverLines("state = 'approved' AND stamp = ?", [stamp], who),
     stmt(
       `UPDATE outbox_actions SET ${REROUTE_TO_ADMINS_SET}state = 'waiting', rev = rev + 1, approved_by = NULL, approved_rev = NULL, approved_at_ms = NULL,
          approved_epoch = NULL, send_at_ms = NULL, grant_id = NULL, lapsed_reason = 'paused', updated_at_ms = ?
@@ -80,15 +84,28 @@ export function gateSyncStmts(s: PauseState, at: { nowMs: number; requestId: str
       at.nowMs, stamp,
     ),
   ]
+  return { stmts, returning }
 }
 
-/** `gateSyncStmts`' statement that stamps the approved rows and returns each one's approver before the lapse. */
-const STAMP_STMT = 1
-
 /** The approver each stamped row had before its lapse (a `RETURNING id, approver`), by id. */
-export function approversOf(r: D1Result | undefined): Map<string, string> {
-  const rows = (r?.results ?? []) as { id: string; approver: string }[]
+export function approversOf(r: D1Result): Map<string, string> {
+  const rows = r.results as { id: string; approver: string }[]
   return new Map(rows.map(x => [x.id, x.approver]))
+}
+
+/** `returning`'s result in a batch's results, by the statement itself (never by a position kept by hand). */
+export function resultOf(stmts: readonly Stmt[], results: readonly D1Result[], returning: Stmt): D1Result {
+  const at = stmts.indexOf(returning)
+  const r = results[at]
+  if (at < 0 || r === undefined) throw new Error('outbox: the RETURNING statement is not in its batch')
+  return r
+}
+
+/** The approver a lapsed row had before its lapse (PR #915 round 3): a lapsed row its RETURNING didn't name is a bug. */
+export function approverBefore(approvers: Map<string, string>, id: string): string {
+  const a = approvers.get(id)
+  if (a === undefined) throw new Error(`outbox: ${id} lapsed without its approver from before the lapse`)
+  return a
 }
 
 /**
@@ -98,13 +115,13 @@ export function approversOf(r: D1Result | undefined): Map<string, string> {
 export async function syncGate(d: { db: D1Database; state: () => PauseState; nowMs: number; requestId: string; notify: OutboxNotifier }): Promise<{ moved: boolean; lapsed: number; state: PauseState }> {
   const stamp = writeStamp(d.requestId)
   const state = d.state()
-  const results = await runBatch(d.db, gateSyncStmts(state, d, stamp))
-  const approverBefore = approversOf(results[STAMP_STMT])
+  const { stmts, returning } = gateSyncStmts(state, d, stamp)
+  const approvers = approversOf(resultOf(stmts, await runBatch(d.db, stmts), returning))
   const gate = await readGate(d.db)
   const lapsed = await all<{ id: string; rev: number; approver: string }>(d.db, stmt(
     "SELECT id, rev, approver FROM outbox_actions WHERE stamp = ? AND state = 'waiting' AND lapsed_reason = 'paused'", stamp,
   ))
-  await notifyAll(d.notify, lapsed.map(r => ({ kind: 'approval_lapsed' as const, to: approverBefore.get(r.id) ?? r.approver, actionId: r.id, key: `lapsed:${r.id}:${r.rev}`, body: LAPSE_TEXT.paused })))
+  await notifyAll(d.notify, lapsed.map(r => ({ kind: 'approval_lapsed' as const, to: approverBefore(approvers, r.id), actionId: r.id, key: `lapsed:${r.id}:${r.rev}`, body: LAPSE_TEXT.paused })))
   const moved = gate.stamp === stamp
   console.log({ event: 'outbox_gate_sync', paused: state.paused, pauseGen: state.pauseGen, moved, lapsed: lapsed.length })
   return { moved, lapsed: lapsed.length, state }

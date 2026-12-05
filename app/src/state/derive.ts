@@ -77,7 +77,8 @@ export const lostTool = (ctx: Ctx): { key: string; since: Instant } | null => {
 export const isFirstDay = (data: AgentData): boolean =>
   data.status === 'ready' && FIRST_DAY_LISTS.every(k => listState(data, k) === 'ready') && noToolsYet(data)
 /** What day one is judged on (U-03): until all three are read, it is loading, not day one. */
-const FIRST_DAY_LISTS = ['tools', 'problems', 'routines'] as const satisfies readonly ResourceKey[]
+/** The lists Today stands on: the tools, what the check found and the routines. */
+export const FIRST_DAY_LISTS = ['tools', 'problems', 'routines'] as const satisfies readonly ResourceKey[]
 
 /**
  * Where one list a page shows stands (U-03): `loading` while its read is under way (or the whole client loads, as in the
@@ -94,6 +95,8 @@ export function listState(data: AgentData, key: ResourceKey): ListState {
 }
 /** Whether any of Today's lists is still being read: Today shows its skeleton, never the day-one screen. */
 export const todayLoading = (data: AgentData): boolean => FIRST_DAY_LISTS.some(k => listState(data, k) === 'loading')
+/** Whether all of Today's lists are read: only then may a screen say setup is done, or still open. */
+export const todayListsRead = (data: AgentData): boolean => FIRST_DAY_LISTS.every(k => listState(data, k) === 'ready')
 /**
  * Whether a screen may say "no tools are connected yet": none is connected and the server holds nothing for Today (no cards,
  * no routine run). With `connected` empty but cards or a run present (the real client's tools read not landed or failed),
@@ -200,6 +203,8 @@ export const teamRequestLine = (q: Omit<TeamRequest, 'icon'>, now: number, sentH
 }
 /** When a tool being set up should connect, as Today's setup list and its row on Tools say it. */
 const SETUP_DUE: Record<ToolSetup['due'], string> = { today: 'Connecting today', tomorrow: 'Tomorrow', 'this-week': 'This week' }
+/** When a tool being set up should connect ("Connecting today"), or null when it has no setup entry. */
+export const setupDue = (data: AgentData, key: string): string | null => Object.hasOwn(data.tools.setup, key) ? SETUP_DUE[data.tools.setup[key].due] : null
 export interface SetupRow { key: string; name: string; when: string }
 /** Day one's setup list: the tools being connected that have a setup entry, in that order, each with when it should connect. */
 export const setupRows = (data: AgentData): SetupRow[] =>

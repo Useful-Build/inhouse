@@ -167,7 +167,7 @@ describe('mainParts (what main() runs with)', () => {
 //     none, or the product binds another hub than the folder's;
 //  6. the teardown deletes the hub before the product that binds it, or another PR's hub.
 const HUB_TEST_SOURCE = JSON.stringify({
-  name: 'inhouse-hub', main: 'hub/index/index.ts', compatibility_date: '2026-11-11', workers_dev: false, preview_urls: false,
+  name: 'inhouse-hub', main: 'hub/index/index.ts', compatibility_date: '2026-11-11', compatibility_flags: ['global_fetch_strictly_public'], workers_dev: false, preview_urls: false,
   durable_objects: { bindings: [{ name: 'SIGNIN', class_name: 'SignIn' }] }, migrations: [{ tag: 'v1', new_sqlite_classes: ['SignIn'] }],
   define: { __INHOUSE_HUB_TEST__: 'true' }, vars: { INHOUSE_TEST_BUILD: '1', SHOPIFY_SHOP: 'example-fixture', SHOPIFY_CLIENT_ID: 'test-client' },
 })

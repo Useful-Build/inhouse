@@ -25,7 +25,7 @@ const ALLOWED_TOOLS = ['Bash', 'Read', 'Write', 'Edit']
 describe('the skills list', () => {
   it("the page's list is exactly the runner's allowed skills (plugin prefix dropped)", () => {
     expect(SKILLS.map(s => s.n).sort()).toEqual(ALLOWED_SKILLS.map(s => s.replace(`${PLUGIN_NAME}:`, '')).sort())
-    expect(SKILLS.map(s => s.n).sort()).toEqual(['dataviz', 'pdf', 'skill-creator', 'slides', 'spreadsheet', 'word'])
+    expect(SKILLS.map(s => s.n).sort()).toEqual(['about-inhouse', 'dataviz', 'pdf', 'skill-creator', 'slides', 'spreadsheet', 'word'])
   })
   it('every entry shows on the product with no stage tag', () => {
     for (const s of SKILLS) expect(s.need).toBe(0)

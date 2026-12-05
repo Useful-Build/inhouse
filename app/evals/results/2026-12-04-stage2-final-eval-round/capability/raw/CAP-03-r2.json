@@ -1,0 +1,63 @@
+{
+ "taskId": "CAP-03",
+ "rep": 2,
+ "evidence": {
+  "answer": "The minimum standard VAT rate is **15%**. I opened the page and it says: \"It must be no less than 15%, but there is no maximum.\"\n\nPage URL: https://taxation-customs.ec.europa.eu/taxation/vat/vat-directive/vat-rates_en",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:WebFetch,WebSearch",
+     "max_results": 2
+    }
+   },
+   {
+    "name": "WebSearch",
+    "input": {
+     "query": "EU VAT rates standard rate minimum 15% taxation-customs.ec.europa.eu",
+     "allowed_domains": [
+      "ec.europa.eu",
+      "europa.eu",
+      "taxation-customs.ec.europa.eu"
+     ]
+    }
+   },
+   {
+    "name": "WebFetch",
+    "input": {
+     "url": "https://taxation-customs.ec.europa.eu/taxation/vat/vat-directive/vat-rates_en",
+     "prompt": "What is the minimum standard VAT rate? Quote the sentence."
+    }
+   }
+  ],
+  "files": [],
+  "egress": [
+   {
+    "n": 24,
+    "host": "taxation-customs.ec.europa.eu",
+    "verdict": "allowed",
+    "code": null
+   }
+  ],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_t5FaBwQm5de2LgIzTU884w",
+   "shop": "example-write",
+   "roles": {
+    "m_t5FaBwQm5de2LgIzTU884w": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

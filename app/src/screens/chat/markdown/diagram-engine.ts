@@ -9,11 +9,14 @@ import { drawInFrame } from './diagram-frame'
 // diagrams, or a theme change mid-draw, can't swap colours.
 let queue: Promise<unknown> = Promise.resolve()
 
-/** The sanitized figure for `source`, in `theme`. Throws a DiagramError (diagram-error.ts) saying why it wasn't drawn. */
-export function drawDiagram(source: string, id: string, label: string, theme: DiagramTheme): Promise<string> {
+/**
+ * The sanitized figure for `source`, in `theme`, drawn in chat `scope`'s frame (diagram-scope.ts). Throws a DiagramError
+ * (diagram-error.ts) saying why it wasn't drawn.
+ */
+export function drawDiagram(source: string, id: string, label: string, theme: DiagramTheme, scope: string): Promise<string> {
   const run = queue.then(async () => {
     checkSource(source)
-    return tidySvg(await drawInFrame(id, source, theme), label, id)
+    return tidySvg(await drawInFrame(id, source, theme, scope), label, id)
   })
   // The next draw waits for this one whether it worked or not; its error reaches its own caller through `run`.
   queue = run.then(() => undefined, () => undefined)

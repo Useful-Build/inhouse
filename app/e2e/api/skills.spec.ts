@@ -1,4 +1,4 @@
-// Skills (P6a acceptance 7, route 79). Every role sees the six built-in skills, each with no stage tag at Watch.
+// Skills (P6a acceptance 7, route 79). Every role sees the seven built-in skills, each with no stage tag at Watch.
 // The built-ins precede any brand skills, whose access and metadata are covered in brand-skills.spec.ts.
 // This spec uses the API and runs on deployed test builds too.
 import { readFileSync } from 'node:fs'
@@ -8,10 +8,10 @@ import type { Who } from './kit.ts'
 
 /** What the page's own client sends on route 84 to read the current shape (see shared/protocol/skill-page.ts). */
 const CURRENT = { 'X-Inhouse-Skill-Page': '2' }
-const BUILT_INS = ['dataviz', 'pdf', 'word', 'spreadsheet', 'slides', 'skill-creator']
+const BUILT_INS = ['dataviz', 'pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse']
 
 for (const who of ['admin', 'memberA', 'memberB', 'inhouse'] as Who[]) {
-  test(`${who} gets all six built-in skills first, none with a stage`, async ({ request }) => {
+  test(`${who} gets all seven built-in skills first, none with a stage`, async ({ request }) => {
     const r = await call(request, actor(who), 'GET', '/api/skills')
     expect(r.status, r.text).toBe(200)
     const skills = r.json as { n: string; d: string; icon: string; need: number; by: string; mine?: boolean }[]
@@ -32,7 +32,7 @@ const file = (name: string) => readFileSync(new URL(`../../runner/image/plugin/s
 
 test("each built-in is listed with the file's own description and the date its page carries; its page is the file's own text; dataviz has none (U-07, U-08)", async ({ request }) => {
   const list = (await call(request, actor('admin'), 'GET', '/api/skills')).json as { n: string; d: string; updatedAt?: { ms: number } }[]
-  for (const name of ['pdf', 'word', 'spreadsheet', 'slides', 'skill-creator']) {
+  for (const name of ['pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse']) {
     const entry = list.find(s => s.n === name)!
     expect(entry.d, name).toBe(/^description: (.*)$/m.exec(file(name))![1])
     const r = await call(request, actor('admin'), 'GET', `/api/skills/${name}`, { headers: CURRENT })

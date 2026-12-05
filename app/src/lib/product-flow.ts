@@ -27,7 +27,7 @@ export function askForTool(o: { product: boolean; request: () => Promise<void>; 
 
 /** Chat export in the top-bar menu: demo only while product has no export endpoint. */
 export const showChatExport = (demo: boolean): boolean => demo
-/** Unwired composer stubs (Google Drive, page screenshot, Dictate): demo only. */
+/** Unwired composer stubs (Google Drive, page screenshot): demo only. Dictate is wired in both builds (route 173; the demo answers a sample sentence). */
 export const showComposerDemoStubs = (demo: boolean): boolean => demo
 /** Account menu's Help and guides entry: demo only (guide entries are empty in product). */
 export const showHelpAndGuides = (demo: boolean): boolean => demo

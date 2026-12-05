@@ -7,7 +7,10 @@
 //      null, and the hub's variable is exactly "on";
 //  H2. the product's half off during the hold lets the claim through (the hub is asked at all), or leaves the card
 //      anything but withdrawn `policy_changed`;
-//  H3. the product's half off at the request makes a card.
+//  H3. the product's half off at the request makes a card;
+//  H4. (PR #901 review) the product's half off while a card waits lets anyone approve it (to be withdrawn at the
+//      claim), or the refusal doesn't say why.
+// The oracle names the stored texts that are on as literals (missing, `true`, `null`), never the code under test.
 // The two halves are drawn independently, each over the values that turn it on and a spread of near misses.
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
@@ -15,7 +18,6 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { WriteGateway, WriteRequest, WriteResult } from '../../hub/index/contract.ts'
 import type { ConnectionWriteTools } from '../do/brand-agent/write-tools.ts'
 import { ceiling, mcpWritesSetting } from '../permissions/test-support.ts'
-import { mcpWritesOnStored } from '../permissions/mcp-writes.ts'
 import { sendAction } from './dispatch.ts'
 import { outboxFacts } from './facts.ts'
 import { openOutbox } from './store.ts'
@@ -69,6 +71,10 @@ const hubArb = fc.oneof(
   fc.string({ maxLength: 4 }),
 )
 
+/** The oracle: the product's half is on for exactly these stored texts (no row, `true`, `null`). */
+const ON_TEXTS: readonly (string | null)[] = [null, 'true', 'null']
+const productIsOn = (product: string | null): boolean => ON_TEXTS.includes(product)
+
 const port = (now: number) => openOutbox({
   db, requestId: fresh('h'), now: () => now, schedule: async () => {},
   facts: outboxFacts({ db, hubAccounts: async () => HUB_FACTS, connections: async () => [NOTES] }),
@@ -111,7 +117,7 @@ describe('both halves on, or no connected tool write goes out (Stage 2 A6)', () 
     }
     await sendAction(id, { db, nowMs: T0 + 20_000, hub: gateway, notify: notices().notify, requestId: fresh('send'), again: () => {}, gate: { paused: false, pauseGen: 0 }, timeoutMs: 1_000 })
 
-    const productOn = mcpWritesOnStored(product)
+    const productOn = productIsOn(product)
     const hubOn = hubVar === 'on'
     reached.add(`${productOn}|${hubOn}`)
     // H1: out exactly once when both are on, never otherwise.
@@ -135,7 +141,21 @@ describe('both halves on, or no connected tool write goes out (Stage 2 A6)', () 
     await freshWorld()
     await mcpWritesSetting(db, product)
     const asked = await port(T0).request(requestCtx({ nowMs: T0 }), PROPOSAL, { mode: 'tool' })
-    if (mcpWritesOnStored(product)) expect(asked.outcome).toBe('waiting')
+    if (productIsOn(product)) expect(asked.outcome).toBe('waiting')
     else expect(asked).toMatchObject({ outcome: 'refused', reason: 'over_ceiling' })
+  })
+
+  test.prop([productArb], { numRuns: 30 })('H4: with the product\'s half drawn while the card waits, an Approve lands exactly when it is on, else it is refused `writes_off` and the card waits', async product => {
+    await freshWorld()
+    const asked = await port(T0).request(requestCtx({ nowMs: T0 }), PROPOSAL, { mode: 'tool' })
+    if (asked.outcome !== 'waiting') throw new Error(`no card: ${JSON.stringify(asked)}`)
+    await mcpWritesSetting(db, product)
+    const got = await port(T0 + 1).answer({ memberId: ADMIN, role: 'admin' }, asked.action.id, { choice: 'approve', ifRev: asked.action.rev })
+    if (productIsOn(product)) {
+      expect(got).toMatchObject({ action: { state: 'approved' } })
+    } else {
+      expect(got).toEqual({ refused: { code: 'conflict', reason: 'writes_off' } })
+      expect(await rowOf(db, asked.action.id)).toMatchObject({ state: 'waiting', rev: asked.action.rev })
+    }
   })
 })

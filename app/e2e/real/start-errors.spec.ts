@@ -49,7 +49,8 @@ test('a link followed while the loading screen shows opens that page, not the fi
   expect(new URL(page.url()).hash).toBe('#/approvals')
   // Back goes to the first link's page: the late read added no entry of its own.
   await page.goBack()
-  await expect(page.getByRole('heading', { level: 1, name: /^Good \w+, / })).toBeVisible()
+  // Today's greeting: "Good morning, ..." or, while the test brand's first check hasn't run, "Welcome, ...".
+  await expect(page.getByRole('heading', { level: 1, name: /^(Good \w+|Welcome), / })).toBeVisible()
   expect(new URL(page.url()).hash).toBe('#/today')
 })
 

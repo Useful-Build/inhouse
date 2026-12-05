@@ -68,6 +68,22 @@ export const DOCUMENT_FIELDS: Readonly<Record<string, readonly string[]>> = {
     'productVariants.nodes.inventoryItem.inventoryLevels.pageInfo.hasNextPage',
     'productVariants.pageInfo.hasNextPage',
   ],
+  // Server-only figure reads: the two new leaves are totalPriceSet (money) and test; the rest are fields other documents select.
+  FiguresSalesPage: [
+    'orders.nodes.processedAt', 'orders.nodes.cancelledAt', 'orders.nodes.test',
+    'orders.nodes.totalPriceSet.shopMoney.amount', 'orders.nodes.totalPriceSet.shopMoney.currencyCode',
+    'orders.pageInfo.hasNextPage', 'orders.pageInfo.endCursor',
+  ],
+  FiguresRefundsPage: [
+    'orders.nodes.processedAt', 'orders.nodes.cancelledAt', 'orders.nodes.test', 'orders.nodes.refunds.createdAt',
+    'orders.nodes.refunds.totalRefundedSet.shopMoney.amount',
+    'orders.nodes.refunds.totalRefundedSet.shopMoney.currencyCode',
+    'orders.pageInfo.hasNextPage', 'orders.pageInfo.endCursor',
+  ],
+  FiguresWaitingPage: [
+    'orders.nodes.processedAt', 'orders.nodes.cancelledAt', 'orders.nodes.test',
+    'orders.pageInfo.hasNextPage', 'orders.pageInfo.endCursor',
+  ],
   RecordScopes: [
     'currentAppInstallation.accessScopes.handle', 'shop.currencyCode',
   ],
@@ -148,6 +164,12 @@ export const RESULT_FIELDS: Readonly<Record<string, readonly string[]>> = {
     'items.variants.sku', 'items.variants.title', 'items.variants.price.minor', 'items.variants.price.currency',
     'items.moreVariants', 'items.truncated', 'nextCursor',
   ],
+  figures_sales_page: ['days.date', 'days.minor', 'days.orders', 'currency', 'mixedCurrency', 'nextCursor'],
+  figures_refunds_page: [
+    'days.date', 'days.minor', 'days.refunds', 'currency', 'mixedCurrency', 'ordersOverRefundCap', 'overCapFrom.iso', 'overCapFrom.ms',
+    'undatedRefunds', 'nextCursor',
+  ],
+  figures_waiting_page: ['count', 'oldest.iso', 'oldest.ms', 'nextCursor'],
   inventory_levels_get: [
     'sku', 'matches.variantId', 'matches.productTitle', 'matches.variantTitle', 'matches.tracked',
     'matches.levels.location', 'matches.levels.available', 'matches.levels.onHand', 'matches.levels.committed',
