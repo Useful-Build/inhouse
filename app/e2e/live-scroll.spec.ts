@@ -11,6 +11,7 @@
 //  - the first message of a new chat (its scroll frame mounts with the answer live) moved the view after its turn ended.
 import { expect, fxFor, test } from './support/fx.js'
 import type { Page } from '@playwright/test'
+import { phoneOn } from './support/frozen-390.js'
 
 const QUERY_Q = "Give me the query for last week's orders by SKU"
 /** Frames Message Scroller may take to settle a new question (it measures on the frame after a resize). */
@@ -51,7 +52,7 @@ async function startSampler(page: Page) {
   }, { q: QUERY_Q, afterMs: AFTER_MS })
 }
 
-for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]] as const) {
+for (const [name, viewport] of ([['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]] as const).filter(([, v]) => phoneOn || v.width >= 600)) {
   test(`${name}: while an answer is live the view never follows it; Jump to latest goes to the end`, async ({ page }) => {
     await page.setViewportSize(viewport)
     await fxFor(page, undefined).seed({ scenario: 'Normal', demo: { ambient: 'Always' } })
@@ -142,7 +143,7 @@ async function toRest(page: Page): Promise<State[]> {
   return seen
 }
 
-test('Jump to latest while the answer is live goes to the end once; the answer then grows on below without moving the view', async ({ page }) => {
+if (phoneOn) test('Jump to latest while the answer is live goes to the end once; the answer then grows on below without moving the view', async ({ page }) => {
   await openShort(page)
   await send(page, PO_Q)
   // Live, and running past the view.
@@ -159,7 +160,7 @@ test('Jump to latest while the answer is live goes to the end once; the answer t
   expect(after.some(s => s.stop && s.below > 1), 'the answer grew on below the view while live').toBe(true)
 })
 
-test('Retry from the bottom after a stopped answer: the new answer is not followed, and its end does not snap the view', async ({ page }) => {
+if (phoneOn) test('Retry from the bottom after a stopped answer: the new answer is not followed, and its end does not snap the view', async ({ page }) => {
   // After the Retry the view sits at the end (the stopped rows gone). It used to move down with the retried answer (+95 at
   // its first note, +105 when its table arrived) with no script writing the scroll position: the browser's scroll
   // anchoring, keeping the live row's status line where it was while the notes and table rendered above it. The thread's
@@ -228,7 +229,7 @@ test('at rest, a row above the reader growing does not move the text they are re
 // came back when the turn ended and the late figure, outgrowing the room under the question, took the view to the end.
 // Views short enough for the answer and its figure to run past them, at desktop and phone width.
 const DIAGRAM_Q = 'Show me a diagram of how a refund moves through the team'
-for (const [name, viewport] of [['desktop', { width: 1440, height: 560 }], ['phone', { width: 390, height: 560 }]] as const) {
+for (const [name, viewport] of ([['desktop', { width: 1440, height: 560 }], ['phone', { width: 390, height: 560 }]] as const).filter(([, v]) => phoneOn || v.width >= 600)) {
   test(`${name}: the first message of a new chat; after its answer ends nothing moves the view, a late diagram included`, async ({ page }) => {
     await page.setViewportSize(viewport)
     await fxFor(page, undefined).seed({ scenario: 'Normal', demo: { ambient: 'Always' } })

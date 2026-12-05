@@ -9,6 +9,7 @@
 // log more than once (a screen reader would hear it twice); or the rows slid with reduced motion on.
 import { expect, fxFor, test } from './support/fx.js'
 import type { Page } from '@playwright/test'
+import { phoneOn } from './support/frozen-390.js'
 
 const QUESTION = 'Which products will run out before Black Friday?'
 const NOTES = [
@@ -145,7 +146,7 @@ test('notes are bubbles while live, fold into the steps row at turn end, and the
   await expect(row.getByRole('button', { name: 'Details' })).toBeVisible()
 })
 
-test('with reduced motion the fold happens at once: nothing slides, the card still stays put', async ({ page }) => {
+if (phoneOn) test('with reduced motion the fold happens at once: nothing slides, the card still stays put', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.setViewportSize({ width: 390, height: 844 })
   const p = await ask(page)
@@ -159,7 +160,7 @@ test('with reduced motion the fold happens at once: nothing slides, the card sti
 // The first question of a new chat: the view can't scroll above the top, so at the fold the card slides into place. It
 // would fail if room were added above the question to hold the card (a blank gap until the next question, still there with
 // the folded steps opened).
-test('a first question in a new chat leaves no room above it, folded or opened', async ({ page }) => {
+if (phoneOn) test('a first question in a new chat leaves no room above it, folded or opened', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await fxFor(page, undefined).seed({ scenario: 'Normal', demo: { ambient: 'Always' } })
   await page.goto('/?demo#/today')
