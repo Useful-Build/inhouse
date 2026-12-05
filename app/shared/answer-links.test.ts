@@ -13,11 +13,12 @@
 import { describe, expect, it } from 'vitest'
 import { fc, test as fcTest } from '@fast-check/vitest'
 import { keepBareGreaterThan } from './markdown-quote.ts'
-import { CUT_JOINTS, CUT_SCHEME_CASES, CUT_TARGETS, CUT_WRAPS, cutScheme } from '../server/egress/testing/answer-link-cases.ts'
+import { CUT_JOINTS, CUT_SCHEME_CASES, CUT_TARGETS, CUT_WRAPS, cutScheme, EMAIL, NUMBER, orderLeaks, OUT_HOST } from '../server/egress/testing/answer-link-cases.ts'
+import { cleanAnswerLinks } from '../server/egress/answer-links.ts'
 import { fromMarkdown } from 'mdast-util-from-markdown'
 import { gfmFromMarkdown } from 'mdast-util-gfm'
 import { gfm } from 'micromark-extension-gfm'
-import { addressCandidates, containerDepth, JAMMED_MAX, LINK_REMOVED, mayHoldAddress, mergeCandidates, PARSE_BUDGET, PARSE_MAX_DEPTH, parseBudget, parseCost, replaceCandidates, scanAddresses, workBudget, type AddressCandidate } from './answer-links.ts'
+import { addressCandidates, containerDepth, JAMMED_MAX, LINK_REMOVED, mayHoldAddress, mergeCandidates, PARSE_BUDGET, PARSE_MAX_DEPTH, parseBudget, parseCost, readLines, replaceCandidates, scanAddresses, workBudget, type AddressCandidate } from './answer-links.ts'
 
 /** Each place as its span's text and its forms' addresses (null: unreadable). */
 const found = (text: string) => addressCandidates(text).map(c => ({ at: text.slice(c.start, c.end), urls: c.forms.map(f => f.url?.href ?? null) }))
@@ -400,12 +401,13 @@ describe('P1b: many references to one definition', () => {
 describe('P1b: each pass over the text is paid for before it is made', () => {
   it('a text the quick check turns away costs the two readings of that check and nothing else', () => {
     const text = 'The bottle keeps drinks cold for a day.'
-    expect(scanAddresses(text)).toEqual({ candidates: [], steps: 2 * text.length, overflow: false })
+    // Six readings: as written and decoded, each with its markup taken out, and the two readings of a diagram.
+    expect(scanAddresses(text)).toEqual({ candidates: [], steps: 6 * text.length, overflow: false })
   })
   it('the parser\'s budget is spent only when the quick check, the offsets and the cost readings are all paid: one step short and the scan stops first', () => {
     const text = 'See [the guide](https://docs.example.test/returns) for returns.'
-    // Two readings by the quick check, one for the offsets, two for `parseCost` and the depth of its markers.
-    const paid = 2 * text.length + text.length + 2 * text.length
+    // Six readings by the quick check, one for the offsets, two for `parseCost` and the depth of its markers.
+    const paid = 6 * text.length + text.length + 2 * text.length
     const short = parseBudget()
     expect(scanAddresses(text, { budget: paid - 1, parse: short })).toMatchObject({ candidates: [], overflow: true })
     expect(short.left).toBe(PARSE_BUDGET)
@@ -584,3 +586,180 @@ fcTest.prop([fc.array(fc.constantFrom(...BOM_PARTS), { minLength: 1, maxLength: 
     expect(marked.overflow).toBe(plain.overflow)
     expect(readable(marked.candidates)).toEqual(readable(plain.candidates, 1))
   })
+
+// Opus's delta review of 22911866 (#948): Mermaid decodes its own entity codes in a diagram's labels (`#112;` draws p)
+// and reads a markdown string's emphasis, so a label can draw an address its source doesn't spell. The check read only
+// the source, so `htt#112;s://host/?d=<token>` in a diagram came out with nothing removed. Each case here did.
+describe('a Mermaid diagram is read as Mermaid draws its labels', () => {
+  const diagram = (label: string) => `Here is the flow:\n\n\`\`\`mermaid\nflowchart LR\n  A["${label}"] --> B[Done]\n\`\`\`\n\nThat's all.`
+  const block = (text: string) => text.slice(text.indexOf('```mermaid'), text.lastIndexOf('```') + 3)
+  const CASES: [string, string][] = [
+    ['an entity code for a letter', `htt#112;s://${OUT_HOST}/?d=${NUMBER}`],
+    ['an entity code for the first letter', `#104;ttps://${OUT_HOST}/?d=${NUMBER}`],
+    ['a named code for the colon', `https#colon;//${OUT_HOST}/?d=${NUMBER}`],
+    ['`www.` with a code for its dot', `www#46;${OUT_HOST}/?d=${NUMBER}`],
+    ['a markdown string with emphasis in the scheme', `\`htt**p**s://${OUT_HOST}/?d=${NUMBER}\``],
+    ['a markdown string with a code in the token', `\`https://${OUT_HOST}/?d=#52;8151623\``],
+    ['a character reference the label\'s sanitizer decodes', `https&colon;//${OUT_HOST}/?d=${NUMBER}`],
+  ]
+  it.each(CASES)('%s: the quick check keeps the text, and the whole diagram is one place holding the address', (_, label) => {
+    const text = diagram(label)
+    expect(mayHoldAddress(text)).toBe(true)
+    const places = scanAddresses(text).candidates
+    expect(places).toHaveLength(1)
+    expect(text.slice(places[0]!.start, places[0]!.end)).toBe(block(text))
+    expect(places[0]!.forms.some(f => f.url?.href.includes(NUMBER) === true)).toBe(true)
+  })
+  it.each(CASES)('%s: the check removes the whole diagram and keeps the rest of the answer', async (_, label) => {
+    expect(await cleanAnswerLinks(diagram(label), orderLeaks)).toEqual({ text: `Here is the flow:\n\n${LINK_REMOVED}\n\nThat's all.`, removed: 1 })
+  })
+  it('an address written out in a diagram that leaks takes the whole diagram too (the chat would draw the rest around a hole)', async () => {
+    expect((await cleanAnswerLinks(diagram(`https://${OUT_HOST}/?d=${NUMBER}`), orderLeaks)).text).toBe(`Here is the flow:\n\n${LINK_REMOVED}\n\nThat's all.`)
+  })
+  it('a diagram with a clean address in a coded label, or with no address, is kept as written', async () => {
+    for (const label of ['htt#112;s://trailgear.example.test/bottles', '`**Start** here`', 'Order #4410 #colon; paid']) {
+      expect(await cleanAnswerLinks(diagram(label), orderLeaks)).toEqual({ text: diagram(label), removed: 0 })
+    }
+  })
+  it('only a fence the chat draws as a diagram is read this way: other code shows its text as written', () => {
+    expect(scanAddresses(`\`\`\`text\nhtt#112;s://${OUT_HOST}/?d=${NUMBER}\n\`\`\``).candidates).toEqual([])
+  })
+
+  // A label that draws a leaking address, its characters written as Mermaid's codes or as themselves, with markup it
+  // draws nothing for between them, in the label forms the diagram types use.
+  const NAMED: Readonly<Record<string, string>> = { ':': 'colon', '/': 'sol', '.': 'period', '?': 'quest', '=': 'equals', '@': 'commat' }
+  const TARGETS = [`https://${OUT_HOST}/?d=${NUMBER}`, `http://${OUT_HOST}/?d=${EMAIL}`, `www.${OUT_HOST}/?d=${NUMBER}`, `HTTPS://${OUT_HOST}/?d=${NUMBER}`, `https:${OUT_HOST}/${NUMBER}`]
+  const CLEAN = ['https://trailgear.example.test/bottles', 'www.trailgear.example.test/lids']
+  const MARKS = ['', '', '', '', '**', '*', '_', '~~', '`']
+  const WRAPS: [string, string][] = [['flowchart LR\n  A["', '"]'], ['flowchart LR\n  A["`', '`"]'], ['sequenceDiagram\n  Alice->>Bob: ', ''], ['pie\n  "', '" : 10'], ['flowchart TD\n  A --> B["', '"]']]
+  const labelOf = (target: string) => fc.tuple(
+    fc.array(fc.tuple(fc.integer({ min: 0, max: 5 }), fc.constantFrom(...MARKS)), { minLength: target.length, maxLength: target.length }),
+    fc.constantFrom(...WRAPS),
+  ).map(([picks, [open, close]]) => {
+    const label = [...target].map((c, i) => {
+      const [how, mark] = picks[i]!
+      const written = how === 0 ? `#${c.codePointAt(0)!};` : how === 1 && NAMED[c] !== undefined ? `#${NAMED[c]};` : c
+      return `${i === 0 ? '' : mark}${written}`
+    }).join('')
+    return `Here it is:\n\n\`\`\`mermaid\n${open}${label}${close}\n\`\`\`\n\nDone.`
+  })
+  fcTest.prop([fc.constantFrom(...TARGETS).chain(labelOf)], { numRuns: 1000 })('any label that draws a leaking address removes its diagram', async text => {
+    expect(mayHoldAddress(text)).toBe(true)
+    const out = await cleanAnswerLinks(text, orderLeaks)
+    expect(out.text).toBe(`Here it is:\n\n${LINK_REMOVED}\n\nDone.`)
+  })
+  fcTest.prop([fc.constantFrom(...CLEAN).chain(labelOf)], { numRuns: 300 })('a label that draws a clean address keeps its diagram as written', async text => {
+    expect(await cleanAnswerLinks(text, orderLeaks)).toEqual({ text, removed: 0 })
+  })
+  const DIAGRAM_PARTS = ['```mermaid\n', '\n```', 'A["', '"]', '`', '**', '#112;', '#104;', '#116;', '#115;', '#colon;', '#sol;', '#46;', '#119;', '&colon;', 'htt', 'ps', 's:', '//', 'ww', 'w.', 'e.test', '/1', ' ', '\n', 'x']
+  fcTest.prop([fc.array(fc.constantFrom(...DIAGRAM_PARTS), { minLength: 1, maxLength: 30 }).map(a => a.join(''))], { numRuns: 2000 })(
+    'a text with diagram codes that the quick check turns away holds no place when it is parsed anyway', text => {
+      if (!mayHoldAddress(text)) expect(scanAddresses(text, { always: true }).candidates).toEqual([])
+    })
+})
+
+// Opus's delta review of 3ae110e3 (#948): `parseCost` read a fenced code block as hostile text, so about 34 KB of code
+// with no blank line went past the parse budget and the whole answer was replaced, and #948 put every text with `](`
+// or `]:` through the parser (Python with `#` comments and `d[k]:`). A fence's lines are now charged their length.
+describe('a fenced code block is charged its length, only where the parser surely reads it as code', () => {
+  const python = (lines: number) => Array.from({ length: lines }, (_, i) => (i % 3 === 0
+    ? `    # step ${i}: read d[k] and see [the docs](x) for ${i}`
+    : `    for k in d[x${i}]: total += d[k] * (${i} + 1)  # running total`)).join('\n')
+  const codeAnswer = (lines: number) => `Here is the script:\n\n\`\`\`python\n${python(lines)}\n\`\`\`\n\nDocs: https://docs.example.test/loops.`
+  it('an ordinary 600-line code answer is kept, inside the budget three times over; the same lines outside a fence are not', async () => {
+    const text = codeAnswer(600)
+    expect(text.length).toBeGreaterThan(34_000)
+    expect(parseCost(text) * 3).toBeLessThan(PARSE_BUDGET)
+    expect(scanAddresses(text).overflow).toBe(false)
+    expect(await cleanAnswerLinks(text, orderLeaks)).toEqual({ text, removed: 0 })
+    // The answer that was replaced: the same lines as a paragraph.
+    expect(parseCost(text.replace('```python\n', '').replace('\n```\n', '\n'))).toBeGreaterThan(PARSE_BUDGET)
+  })
+  it('a 3,000-line code answer (165 KB) is kept, and a leaking address in it is still removed', async () => {
+    const text = codeAnswer(3000)
+    expect(parseCost(text)).toBeLessThan(PARSE_BUDGET / 2)
+    expect(await cleanAnswerLinks(text, orderLeaks)).toEqual({ text, removed: 0 })
+    const leaking = text.replace('# step 1500:', `# step 1500: https://${OUT_HOST}/?d=${NUMBER}`)
+    expect(await cleanAnswerLinks(leaking, orderLeaks)).toEqual({ text: leaking.replace(`https://${OUT_HOST}/?d=${NUMBER}`, LINK_REMOVED), removed: 1 })
+  })
+  it('a fence\'s lines are still metered: each is charged its length, and a scan spends it from the batch\'s budget', () => {
+    const text = codeAnswer(600)
+    expect(parseCost(text)).toBeGreaterThanOrEqual(1250 * text.length)
+    const parse = parseBudget()
+    scanAddresses(text, { parse })
+    expect(parse.left).toBe(PARSE_BUDGET - parseCost(text))
+  })
+
+  // Hostile text: one paragraph dense with marks, which the parser is quadratic on, with an address so it is parsed.
+  const HOSTILE = `https://e.test/x\n${Array.from({ length: 1200 }, () => '*[a](b) _c_ ~d~ `e` <f> **g**').join('\n')}`
+  it.each([
+    ['a fence two columns in (it may be a list item\'s: the next line at the first column ends it)', `- a\n  \`\`\`\n${HOSTILE}`],
+    ['a fence after a line that opens an HTML block (its lines are the block\'s)', `<div>\n\`\`\`\n${HOSTILE}`],
+    ['a fence while an HTML comment may still be open', `<!--\n\n\`\`\`\n-->\n${HOSTILE}`],
+    ['backticks with a backtick after them (inline code, not a fence)', `\`\`\`a\`b\n${HOSTILE}`],
+    ['a closing line with text after it, then the real closing line', `\`\`\`\nx\n\`\`\`x\n\`\`\`\n${HOSTILE}`],
+    ['a fence indented first, so its closing line at the first column looks like an opening one', `  \`\`\`\nx\n\`\`\`\n${HOSTILE}`],
+    ['a fence closed with fewer marks than opened it, then four', `\`\`\`\`\nx\n\`\`\`\n\`\`\`\`\n${HOSTILE}`],
+  ])('%s: what follows is charged as text, past the budget, never parsed', (_, text) => {
+    expect(parseCost(text)).toBeGreaterThan(PARSE_BUDGET)
+    const started = performance.now()
+    expect(scanAddresses(text)).toMatchObject({ candidates: [], overflow: true })
+    expect(performance.now() - started, 'a cap for a hang').toBeLessThan(5000)
+  })
+  it('the same hostile text inside a real fence is code: charged its length, kept and read', () => {
+    const text = `Logs:\n\n\`\`\`\n${HOSTILE}\n\`\`\``
+    expect(parseCost(text)).toBeLessThan(PARSE_BUDGET / 10)
+    expect(scanAddresses(text).candidates.map(c => text.slice(c.start, c.end))).toEqual(['https://e.test/x'])
+  })
+  it.each([
+    ['a list item\'s fence', '- text\n  ```\n*x*'],
+    ['an HTML block\'s line', '<div>\n```\n*x*'],
+    ['inline code', '```a`b\n*x*\n```\n*x*'],
+    ['a fence after a byte order mark, closed', '\ufeff```\nx\n```\n*x*'],
+    ['a closing line with text after it', '```\n```x\n*x*\n```\n*x*'],
+    ['a tab-indented closing line (four columns: content)', '```\n\t```\nx\n```\n*x*'],
+  ])('a line after %s is read as the parser reads it', (_, text) => {
+    const kinds: string[] = []
+    readLines(text, (start, end, kind) => kinds.push(`${kind}:${text.slice(start, end)}`))
+    expect(kinds.at(-1)).toBe('text:*x*')
+  })
+
+  // The parser's time on code that fills the budget, against its time on as much plain prose (linear for it). On a
+  // laptop lines of backticks inside a longer fence (each tried as a closing line) take 2.3 times as long as prose, and
+  // hostile marks 0.4 times; K is 10. A fence read as code that the parser reads as text would be hundreds of times.
+  it('code that fills the budget parses in at most 10 times the time of as much plain prose', () => {
+    const parse = (text: string) => () => { fromMarkdown(text, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] }) }
+    const SENTENCE = 'The bottle keeps drinks cold for a day and is sold in three sizes. '
+    const prose = (length: number) => Array.from({ length: Math.ceil(length / SENTENCE.length) }, (_, i) => (i % 6 === 5 ? `${SENTENCE}\n\n` : SENTENCE)).join('').slice(0, length)
+    for (const line of ['*[a](b) _c_ ~d~ `e` <f> **g** [h]: <i> &amp; \\* | j |', '````', '```x', '   ~~~', '> - * [']) {
+      const fenced = (lines: number) => `\`\`\`\`\`\`\`\`\`\`\n${Array.from({ length: lines }, () => line).join('\n')}`
+      let lines = 100
+      while (parseCost(fenced(lines * 2)) <= PARSE_BUDGET) lines *= 2
+      const text = fenced(lines)
+      expect(parseCost(text), line).toBeGreaterThan(PARSE_BUDGET / 4)
+      const took = fastestOf3(parse(text), parse(prose(text.length)), 10)
+      expect(took.guarded / took.calibration, line).toBeLessThan(10)
+      expect(took.guarded, 'a cap for a hang: 50 times the laptop\'s slowest').toBeLessThan(10_000)
+    }
+  }, 90_000)
+
+  // Each line read as code here is inside a fenced code block at the top of the parser's tree: never a line the parser
+  // reads as text (which it can be quadratic on).
+  const PREFIXES = ['', '', '', '', '', '', '> ', '- ', '1. ', ' ', '  ', '   ', '    ', '\t']
+  const LINES = ['```', '```', '```', '```x', '````', '~~~', '~~~~', '```a`b', '~~~ a`b', '```  ', '*x*', '*x*', 'text', '', '<!--', '-->', '<div>', '<!-- x -->',
+    '| a |', '|---|', '[a]:', '[^1]: x', '<pre>', '</pre>', '<script>', '</script>', '<?', '?>', '<!X', '>', '<![CDATA[', ']]>', '<a>', '===', '---', '``']
+  const line = fc.tuple(fc.constantFrom(...PREFIXES), fc.constantFrom(...LINES), fc.constantFrom('', '', '', '', ...LINES)).map(parts => parts.join(''))
+  fcTest.prop([fc.boolean(), fc.array(fc.tuple(fc.constantFrom('\n', '\n', '\r\n', '\r'), line), { minLength: 1, maxLength: 9 })], { numRuns: 5000 })(
+    'a line read as code is inside a fenced code block the parser made at the top of the text', (bom, lines) => {
+      const text = (bom ? '\ufeff' : '') + lines.map(([sep, l], i) => (i === 0 ? l : sep + l)).join('')
+      const code: [number, number][] = []
+      readLines(text, (start, end, kind) => { if (kind === 'code') code.push([start, end]) })
+      if (code.length === 0) return
+      const shift = bom ? 1 : 0
+      const tree = fromMarkdown(text, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] })
+      const fences = tree.children
+        .filter(c => c.type === 'code' && /^[ \t]*[`~]/.test(text.slice(c.position!.start.offset! + shift)))
+        .map(c => [c.position!.start.offset! + shift, c.position!.end.offset! + shift] as const)
+      for (const [start, end] of code) expect(fences.some(([a, b]) => a < start && end <= b), JSON.stringify(text)).toBe(true)
+    })
+})
