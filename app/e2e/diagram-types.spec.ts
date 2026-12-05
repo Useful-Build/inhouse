@@ -5,7 +5,7 @@
 // the layout needs a browser, so drawing is here.
 import { expect, fxFor, test } from './support/fx.js'
 import type { Frame, Locator, Page, Request } from '@playwright/test'
-import { DIAGRAM_FRAME_SCRIPT, FETCH_ATTACK_SAMPLES, PROMPT_DIAGRAM_TYPES } from '../shared/diagram-types.ts'
+import { DIAGRAM_FRAME_SCRIPT, DIAGRAM_WRAPPER_PAGE, FETCH_ATTACK_SAMPLES, PROMPT_DIAGRAM_TYPES } from '../shared/diagram-types.ts'
 import { FETCH_PROBE_PATH, NAV_PROBE_HOST, NAV_PROBE_PATH, SCRIPT_PROBE_PARAM } from './support/csp-probes.js'
 import { strayRequests } from './support/frame-requests.js'
 
@@ -26,14 +26,17 @@ function requests(page: Page): Request[] {
 const blockedInBrowser = (r: Request) => ['csp', 'origin'].includes(r.failure()?.errorText ?? '')
 /** The diagram frame's script, as the address the drawing page asks for. */
 const frameScript = (page: Page) => new URL(DIAGRAM_FRAME_SCRIPT, page.url()).href
+/** The diagram frame's wrapper page, by its address (P6: a page of the app's own, holding the drawing frame). */
+const wrapperPage = (page: Page) => new URL(DIAGRAM_WRAPPER_PAGE, page.url()).href
 /**
  * The requests that left the browser and are not the app's own (support/frame-requests.ts): a script, stylesheet or font
- * under the build's `/assets/`, or the diagram frame's script, once, at its exact address (round 4: with a query, or a
- * second time, it is a fetch from inside the frame). Anything else while diagrams render is a fetch a diagram caused.
+ * under the build's `/assets/`, or the diagram frame's script and its wrapper page, each once, at its exact address
+ * (round 4: with a query, or a second time, it is a request from inside the frame). Anything else while diagrams render
+ * is a fetch a diagram caused.
  */
 const stray = (page: Page, all: Request[]) =>
-  strayRequests(all.map(r => ({ url: r.url(), type: r.resourceType(), blocked: blockedInBrowser(r) })), frameScript(page))
-/** The policy both of the frame's pages are written with (src/screens/chat/markdown/diagram-policy.ts), written out. */
+  strayRequests(all.map(r => ({ url: r.url(), type: r.resourceType(), blocked: blockedInBrowser(r) })), frameScript(page), wrapperPage(page))
+/** The policy the frame's drawing page is written with (src/screens/chat/markdown/diagram-policy.ts), written out. */
 const bootPolicy = (script: string) => `default-src 'none'; script-src ${script}; style-src 'unsafe-inline'; img-src data:; font-src 'none'; media-src 'none'; ` +
   "connect-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'"
 /** The policy the frame's script locks the drawing page with before anything else of its runs (round 4): no script source at all. */
@@ -78,13 +81,14 @@ test('Diagram types: one of each type the prompt names draws as a figure through
   }
   expect(logged.filter(t => t.includes('could not draw diagram')), 'no diagram failed to draw').toEqual([])
   // S-02b: they were drawn in one frame, sandboxed to its own scripts (no allow-same-origin: an opaque origin with no
-  // access to the app's page, cookies or storage). Round 3: both its pages are srcdoc (no address), the wrapper runs
+  // access to the app's page, cookies or storage). Round 3: the drawing page is srcdoc (no address), the wrapper runs
   // nothing and refuses any frame navigation, and the drawing page's only script is the frame's, by its exact address.
+  // P6: the wrapper is the app's own page at its fixed address, its policy in its header (no meta).
   // Round 4: that script locked the drawing page as it started (a second policy, with no script source), so the page
   // holds both policies, and the script was asked for exactly once.
   const wrapper = page.locator('iframe[data-diagram-frame]')
   await expect(wrapper).toHaveCount(1)
-  await expect(wrapper).not.toHaveAttribute('src')
+  await expect(wrapper).toHaveAttribute('src', wrapperPage(page))
   await expect(wrapper).not.toHaveAttribute('sandbox')
   const inner = page.frameLocator('iframe[data-diagram-frame]').locator('iframe')
   await expect(inner).toHaveCount(1)
@@ -94,7 +98,8 @@ test('Diagram types: one of each type the prompt names draws as a figure through
   const policy = bootPolicy(script)
   const policies = (f: Frame) => f.evaluate(() => [...document.querySelectorAll('meta[http-equiv="Content-Security-Policy"]')].map(m => m.getAttribute('content')))
   const drawing = await drawingFrame(page)
-  expect(await policies(drawing.parentFrame()!)).toEqual([policy])
+  expect(await drawing.parentFrame()!.evaluate(() => location.href)).toBe(wrapperPage(page))
+  expect(await policies(drawing.parentFrame()!)).toEqual([])
   expect(await policies(drawing)).toEqual([policy, LOCKED_POLICY])
   expect(await drawing.evaluate(() => [...document.scripts].map(s => s.src))).toEqual([script])
   expect(all.filter(r => r.url().startsWith(script)).map(r => r.url()), "the frame's script was asked for once, at its exact address").toEqual([script])

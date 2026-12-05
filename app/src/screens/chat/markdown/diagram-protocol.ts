@@ -10,7 +10,7 @@
 // exactly the shapes below and nothing else (no extra keys, every value its type, within its size).
 import type { DiagramTheme } from './diagram-theme'
 
-export { DIAGRAM_FRAME_SCRIPT } from '../../../../shared/diagram-types'
+export { DIAGRAM_FRAME_SCRIPT, DIAGRAM_WRAPPER_PAGE } from '../../../../shared/diagram-types'
 
 /** A figure's id as diagram.tsx makes it: Mermaid's root id, and what ties an answer to its request. */
 const ID = /^ih-diagram-\d{1,9}$/

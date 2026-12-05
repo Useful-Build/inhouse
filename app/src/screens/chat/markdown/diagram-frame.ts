@@ -1,12 +1,17 @@
 // The app's side of the diagram frame (S-02b): Mermaid draws inside a sandboxed iframe, never in the app's own page.
-// - The frame is two pages the app writes itself, as `srcdoc`, so neither is an address (round 3):
-//   - the wrapper: an unsandboxed page that runs nothing and holds only the frame policy (framePolicy), whose
-//     `frame-src 'none'` refuses every navigation of the frame inside it before it reaches the network. The app's own
-//     policy can't say that: it frames the Library's same-origin previews, so its `frame-src` allows `'self'`;
+// - The frame is two pages:
+//   - the wrapper (P6): an empty unsandboxed page at the app's own address, DIAGRAM_WRAPPER_PAGE, served under the
+//     wrapper's policy alone (diagram-policy.ts WRAPPER_POLICY, as its header). It runs nothing, and its `frame-src
+//     'none'` refuses every navigation of the frame inside it before it reaches the network. The app's own policy can't
+//     say that: it frames the Library's same-origin previews, so its `frame-src` allows `'self'`. It was a `srcdoc` (round
+//     3), but Firefox reads `'self'` in a policy the drawing page inherits against the address of the page it came from
+//     (Gecko bug 1721296), and a srcdoc's is `about:srcdoc`, so in Firefox the drawing page could load no script. It is
+//     the app's to load and holds no data; the drawing frame can't navigate it (a sandboxed frame navigates only itself);
 //   - inside it, the drawing frame: `sandbox="allow-scripts"` with no `allow-same-origin`, so its origin is opaque and it
 //     can't read the app's page, cookies or storage, can't open a window and can't navigate the app or the wrapper. Its
-//     page loads one script (DIAGRAM_FRAME_SCRIPT, by its exact address) and nothing else: it inherits the app's policy
-//     and the wrapper's, and carries the frame policy itself too. That script's first act is to lock the page
+//     page is a `srcdoc` the app writes (round 3: no address), and loads one script (DIAGRAM_FRAME_SCRIPT, by its exact
+//     address) and nothing else: it inherits the wrapper's policy and carries the frame policy (framePolicy) itself too.
+//     That script's first act is to lock the page
 //     (src/diagram-frame/lock.ts adds diagram-policy.ts's LOCKED_POLICY), so once it has started nothing loads, its own
 //     address with a query included (round 4).
 // - Its window sends one message: `ready`, from the drawing frame's window, with the opaque origin (`"null"`), carrying
@@ -18,7 +23,8 @@
 // - P6 (#923, every engine): the frame is ready on its page's `ready`, never by counting loads. An engine may report a
 //   load for the empty page a frame starts on (Firefox), and the drawing page's own load can come before or after its
 //   `ready`. So the wrapper's loads are told apart by its document (it is the app's own origin): its first empty page is
-//   skipped, its own page builds the drawing frame, and any load after that ends it. The drawing frame's are opaque to
+//   skipped, its own page (by its address and its marker) builds the drawing frame, and anything else, or any load after
+//   that, ends it. The drawing frame's are opaque to
 //   the app: after `ready`, each load asks the page over its port whether it is still there (`check`). Only the page that
 //   said ready holds that port, so a page the frame was navigated to can't answer, and the frame ends after CHECK_MS.
 // - Sizes are checked before anything is sent: a source over MAX_SOURCE fails at once (it is never posted), and the
@@ -29,7 +35,7 @@
 // a way to run script there can't read the next chat's diagrams.
 // - After a frame fails to load in time, draws fail at once for READY_RETRY_MS instead of each waiting READY_MS again
 //   (P6, #923 round 1): an answer with ten diagrams would otherwise wait ten minutes.
-import { DIAGRAM_FRAME_SCRIPT, MAX_SOURCE, readDrawRequest, readFrameMessage } from './diagram-protocol'
+import { DIAGRAM_FRAME_SCRIPT, DIAGRAM_WRAPPER_PAGE, MAX_SOURCE, readDrawRequest, readFrameMessage } from './diagram-protocol'
 import type { AppMessage, DrawRequest } from './diagram-protocol'
 import { DiagramError } from './diagram-error'
 import { framePolicy } from './diagram-policy'
@@ -47,12 +53,10 @@ export const CHECK_MS = 10_000
 export const READY_RETRY_MS = 120_000
 
 const attr = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
-const head = (policy: string) => `<!DOCTYPE html><meta http-equiv="Content-Security-Policy" content="${attr(policy)}"><meta http-equiv="x-dns-prefetch-control" content="off">`
-/** The wrapper's page: the policy, and nothing that runs. */
-export const wrapperPage = (policy: string) => `${head(policy)}<title>Diagram drawing</title><style>html,body{margin:0;height:100%}</style>`
 /** The drawing frame's page: the policy, then its one script. Mermaid measures text in the font the script loads. */
 export const drawingPage = (policy: string, scriptUrl: string) =>
-  `${head(policy)}<title>Diagram</title><style>html,body{margin:0}svg text{font-variant-ligatures:none}</style><script src="${attr(scriptUrl)}"></script>`
+  `<!DOCTYPE html><meta http-equiv="Content-Security-Policy" content="${attr(policy)}"><meta http-equiv="x-dns-prefetch-control" content="off">` +
+  `<title>Diagram</title><style>html,body{margin:0}svg text{font-variant-ligatures:none}</style><script src="${attr(scriptUrl)}"></script>`
 
 interface Pending { id: string; resolve: (svg: string) => void; reject: (err: Error) => void; timer: ReturnType<typeof setTimeout> }
 interface Frame {
@@ -81,6 +85,7 @@ const HIDDEN = { position: 'fixed', top: '0', left: '0', width: '100vw', height:
 function open(scope: string): Frame {
   const scriptUrl = new URL(DIAGRAM_FRAME_SCRIPT, location.origin).href
   const policy = framePolicy(scriptUrl)
+  const wrapperUrl = new URL(DIAGRAM_WRAPPER_PAGE, location.origin).href
   const wrapper = document.createElement('iframe')
   wrapper.title = 'Diagram drawing'
   wrapper.tabIndex = -1
@@ -90,7 +95,7 @@ function open(scope: string): Frame {
   // Laid out (Mermaid measures text in it) at the width of the page, as when it drew in the page itself, but never seen
   // and never in the way. In the viewport, so the browser doesn't hold back an off-screen frame's work.
   Object.assign(wrapper.style, HIDDEN)
-  wrapper.srcdoc = wrapperPage(policy)
+  wrapper.src = wrapperUrl
 
   let markReady!: () => void
   let failReady!: (err: Error) => void
@@ -155,7 +160,7 @@ function open(scope: string): Frame {
     const doc = wrapper.contentDocument
     // The empty page an iframe starts on, which an engine may report a load for before the wrapper's own page.
     if (doc?.URL === 'about:blank') return
-    if (doc?.URL !== 'about:srcdoc' || !doc.body) return frame.end(new DiagramError('sandbox', 'The diagram frame did not open'))
+    if (doc?.URL !== wrapperUrl || !doc.documentElement.hasAttribute('data-diagram-wrapper') || !doc.body) return frame.end(new DiagramError('sandbox', 'The diagram frame did not open'))
     const inner = doc.createElement('iframe')
     inner.setAttribute('sandbox', 'allow-scripts')
     inner.referrerPolicy = 'no-referrer'

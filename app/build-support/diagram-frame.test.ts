@@ -2,12 +2,15 @@
 // they could end the script or change what it does; the script is served somewhere other than where the frame's srcdoc
 // page loads it; public/_headers serves it without revalidation (a release's new Mermaid never arrives) or with a
 // Cross-Origin-Resource-Policy that stops the frame's opaque origin loading it; the old frame page's route is still
-// served (round 3: the frame's pages are srcdoc, never an address).
+// served (round 3: the drawing page is srcdoc, never an address). P6: the wrapper page is not emitted, is served where
+// the app loads it from, runs or loads something, or is served under the app's policy (whose `frame-ancestors 'none'`
+// refuses it its frame) or a wrapper policy other than WRAPPER_POLICY.
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import { describe, expect, it } from 'vitest'
-import { DIAGRAM_FRAME_FILE, DIAGRAM_FRAME_SCRIPT_HEADERS, FONT_GLOBAL, fontBanner } from './diagram-frame.ts'
-import { DIAGRAM_FRAME_SCRIPT } from '../shared/diagram-types.ts'
+import { DIAGRAM_FRAME_FILE, DIAGRAM_FRAME_SCRIPT_HEADERS, DIAGRAM_WRAPPER_FILE, DIAGRAM_WRAPPER_HEADERS, FONT_GLOBAL, WRAPPER_HTML, fontBanner } from './diagram-frame.ts'
+import { DIAGRAM_FRAME_SCRIPT, DIAGRAM_WRAPPER_PAGE } from '../shared/diagram-types.ts'
+import { WRAPPER_POLICY } from '../src/screens/chat/markdown/diagram-policy.ts'
 
 const headers = () => readFileSync(new URL('../public/_headers', import.meta.url), 'utf8').split('\n')
 
@@ -45,8 +48,25 @@ describe("the frame script's headers", () => {
     expect(Object.keys(DIAGRAM_FRAME_SCRIPT_HEADERS).map(k => k.toLowerCase())).not.toContain('cross-origin-resource-policy')
   })
 
+  it("public/_headers sends the wrapper page DIAGRAM_WRAPPER_HEADERS: the wrapper's policy in place of the app's, revalidated", () => {
+    expect(block(DIAGRAM_WRAPPER_PAGE)).toEqual(['! Content-Security-Policy', ...Object.entries(DIAGRAM_WRAPPER_HEADERS).map(([name, value]) => `${name}: ${value}`)])
+    expect(DIAGRAM_WRAPPER_HEADERS['Content-Security-Policy']).toBe(WRAPPER_POLICY)
+    expect(DIAGRAM_WRAPPER_HEADERS['Cache-Control']).toBe('public, max-age=0, must-revalidate')
+  })
+
   it('serves no frame page: the old /diagram-frame route is gone (round 3)', () => {
     expect(block('/diagram-frame')).toBeNull()
     expect(headers().join('\n')).not.toMatch(/diagram-frame\.html/)
+  })
+})
+
+describe('the wrapper page', () => {
+  it('is served from /diagram-wrapper (the static file diagram-wrapper.html, which static assets serve there)', () => {
+    expect([DIAGRAM_WRAPPER_PAGE, DIAGRAM_WRAPPER_FILE]).toEqual(['/diagram-wrapper', 'diagram-wrapper.html'])
+  })
+
+  it('runs and loads nothing, and carries the marker the app checks before it puts the drawing frame in it', () => {
+    expect(WRAPPER_HTML.startsWith('<!DOCTYPE html><html data-diagram-wrapper>')).toBe(true)
+    expect(WRAPPER_HTML).not.toMatch(/<script|<link|<img|<iframe|<object|<embed|src=|href=|url\(|@import/i)
   })
 })

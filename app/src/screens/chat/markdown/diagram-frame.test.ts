@@ -14,8 +14,11 @@
 // frame is ended when an engine reports a load for the empty page an iframe starts on (Firefox can) or the drawing page's
 // own load comes after its `ready`, instead of only for a page it was navigated to; after one frame fails to load, each
 // later draw waits out the whole load time again; a draw for another chat is drawn in the frame that drew this one's.
+// P6 (Firefox): the wrapper is a srcdoc, so the drawing page inherits a `'self'` Firefox reads as `about:srcdoc` and can
+// load no script; or, as a page at an address, another page served there (no marker) is taken for it.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DiagramError as DiagramErrorType } from './diagram-error'
+import { WRAPPER_POLICY } from './diagram-policy'
 import type { DiagramTheme } from './diagram-theme'
 
 const theme: DiagramTheme = { dark: false, fontFamily: 'Geist', themeVariables: { darkMode: false } }
@@ -29,8 +32,14 @@ let sent: unknown[]
 /** The app's end of the port the frame page handed over with `ready`. */
 let appPort: MessagePort | undefined
 let framePort: MessagePort | undefined
-/** What the wrapper's document reads as: jsdom loads no srcdoc, so a test says which page a browser would be on. */
-let wrapperPage: 'about:blank' | 'about:srcdoc'
+/** The wrapper page's address (DIAGRAM_WRAPPER_PAGE on the app's origin). */
+const WRAPPER_URL = `${location.origin}/diagram-wrapper`
+/**
+ * What the wrapper's document reads as: jsdom loads no page into a frame, so a test says which page a browser would be
+ * on. The wrapper page carries its marker (build-support/diagram-frame.ts WRAPPER_HTML) unless `marked` says otherwise.
+ */
+let wrapperPage: string
+let marked: boolean
 
 const frames = () => [...document.querySelectorAll<HTMLIFrameElement>('iframe[data-diagram-frame]')]
 const frame = () => {
@@ -83,7 +92,8 @@ async function started(id = 'ih-diagram-1', source = 'flowchart LR\n  A[a<b] -->
 
 beforeEach(async () => {
   vi.resetModules()
-  wrapperPage = 'about:srcdoc'
+  wrapperPage = WRAPPER_URL
+  marked = true
   vi.spyOn(console, 'error').mockImplementation(() => undefined)
   sent = []
   appPort = undefined
@@ -95,11 +105,26 @@ beforeEach(async () => {
 const asBrowser = (event: Event) => {
   const el = event.target
   if (el instanceof HTMLIFrameElement && el.hasAttribute('data-diagram-frame') && el.contentDocument) {
-    Object.defineProperty(el.contentDocument, 'URL', { configurable: true, get: () => wrapperPage })
+    const doc = el.contentDocument
+    Object.defineProperty(doc, 'URL', { configurable: true, get: () => wrapperPage })
+    // jsdom's page for a frame with an address is empty: an html and a body, as any page the browser loads has.
+    if (!doc.documentElement) doc.append(doc.createElement('html'))
+    if (!doc.body) doc.documentElement!.append(doc.createElement('body'))
+    doc.documentElement!.toggleAttribute('data-diagram-wrapper', wrapperPage === WRAPPER_URL && marked)
   }
 }
-beforeEach(() => document.addEventListener('load', asBrowser, true))
+/** jsdom loads no page at an address and reports no load for one: like a browser, the wrapper reports its page's load. */
+const loads = new MutationObserver(records => {
+  for (const node of records.flatMap(r => [...r.addedNodes])) {
+    if (node instanceof HTMLIFrameElement && node.hasAttribute('data-diagram-frame')) node.dispatchEvent(new Event('load'))
+  }
+})
+beforeEach(() => {
+  document.addEventListener('load', asBrowser, true)
+  loads.observe(document.body, { childList: true })
+})
 afterEach(() => {
+  loads.disconnect()
   document.removeEventListener('load', asBrowser, true)
   frameModule.closeDiagramFrame()
   appPort?.close()
@@ -112,17 +137,17 @@ afterEach(() => {
 const parsed = (page: string) => new DOMParser().parseFromString(page, 'text/html')
 
 describe('the diagram frame', () => {
-  it('is made on the first draw: a script-free wrapper page holding the frame policy, and in it the drawing frame, sandboxed to scripts only, both srcdoc', async () => {
+  it("is made on the first draw: the wrapper page at its address, and in it the drawing frame, sandboxed to scripts only, a srcdoc page", async () => {
     expect(frames()).toHaveLength(0)
     void frameModule.drawInFrame('ih-diagram-1', 'flowchart LR\n  A --> B', theme, 'chat-1').catch(() => undefined)
     const el = frame()
     await flush()
     const policy = frameModule.framePolicy(`${location.origin}/diagram-frame.js`)
-    // Neither is an address: no navigation of either can be to a page the app's frame policy allows (round 3).
-    expect(el.hasAttribute('src')).toBe(false)
+    // P6: the wrapper is the app's own page at its fixed address (in Firefox, a srcdoc wrapper left the drawing page no
+    // script); the drawing page is no address, so no navigation of it can be to a page the app's frame policy allows (round 3).
+    expect(el.getAttribute('src')).toBe(WRAPPER_URL)
+    expect(el.hasAttribute('srcdoc')).toBe(false)
     expect(el.hasAttribute('sandbox')).toBe(false)
-    expect(el.srcdoc).toBe(frameModule.wrapperPage(policy))
-    expect(parsed(el.srcdoc).querySelectorAll('script')).toHaveLength(0)
     expect(el.getAttribute('aria-hidden')).toBe('true')
     expect(el.inert).toBe(true)
     expect(el.tabIndex).toBe(-1)
@@ -142,12 +167,11 @@ describe('the diagram frame', () => {
       'font-src': "'none'", 'media-src': "'none'", 'connect-src': "'none'", 'frame-src': "'none'", 'child-src': "'none'", 'worker-src': "'none'",
       'object-src': "'none'", 'form-action': "'none'", 'base-uri': "'none'",
     })
-    for (const page of [frameModule.wrapperPage(csp), frameModule.drawingPage(csp, 'https://app.example.test/diagram-frame.js')]) {
-      // The policy is the page's first element, so it holds before anything the page loads.
-      expect(page.startsWith('<!DOCTYPE html>')).toBe(true)
-      const first = parsed(page).head.firstElementChild!
-      expect([first.localName, first.getAttribute('http-equiv'), first.getAttribute('content')]).toEqual(['meta', 'Content-Security-Policy', csp])
-    }
+    // The policy is the drawing page's first element, so it holds before anything the page loads.
+    const page = frameModule.drawingPage(csp, 'https://app.example.test/diagram-frame.js')
+    expect(page.startsWith('<!DOCTYPE html>')).toBe(true)
+    const first = parsed(page).head.firstElementChild!
+    expect([first.localName, first.getAttribute('http-equiv'), first.getAttribute('content')]).toEqual(['meta', 'Content-Security-Policy', csp])
     for (const bad of ["https://a.test/x.js; script-src 'unsafe-inline'", 'https://a.test/x.js *', "'self'", 'javascript:x']) {
       expect(() => frameModule.framePolicy(bad), bad).toThrow()
     }
@@ -160,6 +184,14 @@ describe('the diagram frame', () => {
       'font-src': "'none'", 'media-src': "'none'", 'connect-src': "'none'", 'frame-src': "'none'", 'child-src': "'none'", 'worker-src': "'none'",
       'object-src': "'none'", 'form-action': "'none'", 'base-uri': "'none'",
     })
+  })
+
+  // P6: the wrapper page's policy, its header (public/_headers, pinned in build-support/diagram-frame.test.ts). Firefox
+  // reads an inherited `'self'` against the address of the page it came from, so the wrapper is a page at the app's
+  // address and its `'self'` is the app's origin in every engine. Nothing else over the locked policy: no address, no
+  // navigation of the drawing frame, framed only by the app.
+  it("has a wrapper policy that opens only the app's own scripts over the locked one, framed only by the app", () => {
+    expect(WRAPPER_POLICY).toBe(`${frameModule.LOCKED_POLICY.replace("script-src 'none'", "script-src 'self'")}; frame-ancestors 'self'`)
   })
 
   it("the pages' first policy opens one thing over the locked one: the frame's script, by its exact address", () => {
@@ -286,7 +318,7 @@ describe('the diagram frame', () => {
     // The empty page's load: no drawing frame in it (that page is about to be replaced), and the frame stays.
     expect(el.isConnected).toBe(true)
     expect(el.contentDocument?.querySelector('iframe')).toBeNull()
-    wrapperPage = 'about:srcdoc'
+    wrapperPage = WRAPPER_URL
     el.dispatchEvent(new Event('load'))
     drawing().dispatchEvent(new Event('load'))
     ready()
@@ -301,6 +333,21 @@ describe('the diagram frame', () => {
     answer({ type: 'inhouse:diagram:drawn', id: 'ih-diagram-1', svg: '<svg></svg>' })
     expect(await draw).toEqual({ status: 'fulfilled', value: '<svg></svg>' })
     expect(frames()).toEqual([el])
+  })
+
+  // P6: the wrapper is an address, so another page could be served there (the app's own, by a fallback). Only the
+  // wrapper page, by its address and its marker, gets the drawing frame.
+  it.each([
+    ['another address', () => { wrapperPage = `${location.origin}/` }],
+    ["the wrapper's address without the wrapper page's marker", () => { marked = false }],
+  ])('ends the frame when the wrapper holds %s, putting no drawing frame in it', async (_, serve) => {
+    serve()
+    const draw = settle(frameModule.drawInFrame('ih-diagram-1', 'flowchart LR\n  A --> B', theme, 'chat-1'))
+    const el = frame()
+    const out = reason(await draw)
+    expect([out?.why, out?.message]).toEqual(['sandbox', 'The diagram frame did not open'])
+    expect(el.isConnected).toBe(false)
+    expect(el.contentDocument?.querySelector('iframe') ?? null).toBeNull()
   })
 
   it('sends no draw while a load is being checked, and draws in a fresh frame when the page that loaded no longer answers', async () => {
