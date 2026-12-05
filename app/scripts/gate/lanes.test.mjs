@@ -24,6 +24,7 @@ describe('Lane 4 paths', () => {
     ['app/vitest.config.ts', 'test config'],
     ['app/hub/vitest.config.ts', 'test config'],
     ['app/runner/vitest.config.ts', 'test config'],
+    ['app/quarantine.json', 'quarantine list'],
     ['AGENTS.md', 'the rules'],
     ['REVIEW.md', 'the rules'],
     ['VERIFY.md', 'the rules'],
@@ -79,7 +80,7 @@ describe('Lane 4 paths', () => {
     'docs/decisions-old/a.md', 'app/AGENTS.md', 'agents.md', 'docs/REVIEW.md', 'app/wrangler.json', 'app/wrangler/x.jsonc',
     'app/sub/wrangler.jsonc', 'app/worker.ts', 'app/workers/a.ts', 'app/vite.config.tsx', 'app/src/vite.config.ts',
     'app/shared/security-headers.test-data.json', 'app/public/_headersx', 'app/src/playwright.config.ts',
-    'app/scriptsx/a.mjs', 'scripts/a.mjs', 'app/src/package-lock.json.md',
+    'app/scriptsx/a.mjs', 'scripts/a.mjs', 'app/src/package-lock.json.md', 'app/e2e/quarantine.json', 'app/quarantine.json.md',
   ]
   test.each(nearMisses)('%s is not Lane 4', path => {
     expect(classify({ files: [file(path)] }).lane4).toEqual([])

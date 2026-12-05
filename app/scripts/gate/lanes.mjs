@@ -46,6 +46,7 @@ export const isCheckFile = path => isTestFile(path) || TEST_CONFIG.test(path) ||
 const LANE4_PATHS = [
   [/^\.github\//, 'the referee: CI workflows and repo settings'],
   [/^app\/(?:hub\/|runner\/)?(?:playwright|vitest)\.config\.[cm]?[jt]s$/, 'the referee: a test config'],
+  [/^app\/quarantine\.json$/, 'the referee: the quarantine list (a test that stops blocking)'],
   [LINT_CONFIG, 'the referee: a lint config'],
   [TS_CONFIG, 'the referee: a TypeScript config'],
   [/^app\/scripts\/sandbox\//, 'secrets: the sandbox deploy scripts'],
