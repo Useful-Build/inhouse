@@ -1,0 +1,12 @@
+# Generated and recorded files. `linguist-generated` hides them from GitHub's diffs and language stats, and
+# app/scripts/size/ reads this same list: the count script reports these files apart, and the PR size gate (pr-gates)
+# doesn't count their lines. Paths are exact, from the repo root; `*` matches within a folder, `**` across folders.
+# One list, so a file is never "generated" for the reviewers and "hand-written" for the counts.
+#
+# The recorded Shopify read-fixture dataset: scrubbed responses from the fixture store (record.live.ts). Never edited by hand.
+app/test/upstreams/shopify/recordings/fixture/dataset.ts linguist-generated=true
+# `wrangler types` output, one per Worker package.
+app/worker-configuration.d.ts linguist-generated=true
+app/hub/worker-configuration.d.ts linguist-generated=true
+app/runner/harness/worker-configuration.d.ts linguist-generated=true
+app/server/worker-configuration.d.ts linguist-generated=true
