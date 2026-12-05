@@ -20,6 +20,7 @@ import { FILE_CAPS } from './caps.ts'
 const MAX = 20_971_520
 const MiB = 1_048_576
 const CHUNK = 65_536
+const enc = new TextEncoder()
 /** Letters by position (`0x61 + (i * 7 % 26)`), so a reordered or repeated chunk changes the hash. */
 const letters = (i: number) => 0x61 + ((i * 7) % 26)
 const SHA_20MIB_LETTERS = '9be77affb0891938fa8364033438bd7f0afe6f632cd4eae0ea974de5f1eea384'
@@ -459,6 +460,39 @@ describe('HTML and SVG are kept as made safe (failure 6, S-20)', () => {
     const svg = key()
     expect(await streamFile(request('<svg onload="x"/>', 17), 'a.svg', { max: MAX, textMax: MAX, exact: true, put: r2Put(svg) })).toEqual({ refused: 'type_not_allowed' })
     expect(await env.FILES.head(svg)).toBeNull()
+  })
+
+  // #914 merge review: `exact` compared decoded strings, and the decoder drops a UTF-8 BOM, so a BOM page passed and reached
+  // `put` three bytes short of the length and hash it was sent under (R2 then refused the save with a 502).
+  it('exact: a stamped HTML body with a UTF-8 BOM is refused and never reaches put', async () => {
+    const body = enc.encode(`\uFEFF${HTML_STAMP}<p>hi</p>`)
+    expect(body.length).toBe(enc.encode(`${HTML_STAMP}<p>hi</p>`).length + 3)
+    const { c, put } = countingPut({ pulled: 0 })
+    expect(await streamFile(request(body, body.length), 'page.html', { max: MAX, textMax: MAX, exact: true, put })).toEqual({ refused: 'type_not_allowed' })
+    expect(c.calls).toBe(0)
+  })
+
+  it('exact, a body past the sniff prefix: stamped is kept over 1 MiB, unstamped is refused, nothing written', async () => {
+    const fill = 'x'.repeat(MiB + 200_000)
+    const stamped = enc.encode(`${HTML_STAMP}<p>${fill}`)
+    expect(stamped.length).toBeGreaterThan(SNIFF_PREFIX_BYTES)
+    const k = key()
+    expect(await streamFile(request(stamped, stamped.length), 'long.html', { max: MAX, textMax: MAX, exact: true, put: r2Put(k) }))
+      .toMatchObject({ contentType: 'text/html', bytes: stamped.length })
+    expect((await env.FILES.head(k))?.size).toBe(stamped.length)
+    const bare = enc.encode(`<p>${fill}`)
+    const { c, put } = countingPut({ pulled: 0 })
+    expect(await streamFile(request(bare, bare.length), 'long.html', { max: MAX, textMax: MAX, exact: true, put })).toEqual({ refused: 'type_not_allowed' })
+    expect(c.calls).toBe(0)
+  })
+
+  it('the cap after making it safe is the smallest of the caps: a stamp that takes a body past textMax or max is refused', async () => {
+    const body = enc.encode(`<p>${'x'.repeat(2000)}`)
+    for (const caps of [{ max: MAX, textMax: body.length + 10 }, { max: body.length + 10, textMax: MAX }]) {
+      const { c, put } = countingPut({ pulled: 0 })
+      expect(await streamFile(request(body, body.length), 'p.html', { ...caps, put })).toEqual({ refused: 'too_large' })
+      expect(c.calls).toBe(0)
+    }
   })
 
   it('a wrong claimed hash, an SVG whose root is not svg, and a short body: refused, nothing in R2', async () => {
