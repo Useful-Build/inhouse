@@ -53,7 +53,7 @@ A brand skill has three parts, and these are all `skill_save` takes:
 1. **Name and description**: always in the agent's context (about 100 words).
 2. **Instructions**: read only when the skill is used. Keep them short and to the point (`skill_save` says the length limit when a skill is over it). If they grow long, cut what isn't pulling its weight.
 
-A brand skill is one set of instructions: it has no scripts, reference files or templates of its own. It can tell the agent to use the tools and skills the agent already has, such as the Inhouse team's `pdf`, `word`, `spreadsheet` and `dataviz` skills, or the brand's connected tools.
+A brand skill is one set of instructions: it has no scripts, reference files or templates of its own. It can tell the agent to use the tools and skills the agent already has, such as the Inhouse team's `pdf`, `word`, `spreadsheet` and `slides` skills, or the brand's connected tools.
 
 ### What a skill can't do
 
@@ -130,7 +130,7 @@ The person might want to change one of the brand's skills rather than make a new
 - **Start from what it says now.** If the skill is in your list, use it to read its current instructions. If it isn't, ask the person to paste them, or open the skill's page and choose "Edit in a chat".
 - Show the person what you'll change, try it as above if it helps, then save.
 
-The Inhouse team's own skills (`dataviz`, `pdf`, `word`, `spreadsheet` and this one) can't be changed from a chat. If the person wants one of them changed, offer to send the Inhouse team a request.
+The Inhouse team's own skills (`pdf`, `word`, `spreadsheet`, `slides` and this one) can't be changed from a chat. If the person wants one of them changed, offer to send the Inhouse team a request.
 
 ---
 
