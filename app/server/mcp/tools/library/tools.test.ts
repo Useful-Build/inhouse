@@ -20,7 +20,7 @@ import { TaintOverflowError } from '../../../egress/taint.ts'
 import { egressRequest, GRANT, harness } from '../../../egress/testing/harness.ts'
 import { newFileId } from '../../../files-io/bytes.ts'
 import { FILE_CAPS } from '../../../files-io/caps.ts'
-import { COPY_MAX_INPUTS } from '../../../files-io/library-copy.ts'
+import { COPY_MAX_INPUTS, COPY_STALE_MS } from '../../../files-io/library-copy.ts'
 import { fileStore } from '../../../files-io/store.ts'
 import { INHOUSE_TOOLS } from '../../registry.ts'
 import { dataOf } from '../../server/test-support.ts'
@@ -336,6 +336,85 @@ describe('caps, races and deletes (review of #916: H2, H3)', () => {
     expect(await rowsOf(chat)).toEqual([{ state: 'saved' }])
   })
 
+  it('a cap refusal beside another fresh copy of the file says chat_full, not in_progress (#916)', async () => {
+    const id = await upload(MEMBER, 'last place.csv', 'p,1\n')
+    const chat = await newChat(MEMBER)
+    await holding(chat, COPY_MAX_INPUTS - 1)
+    const g = gatedBucket()
+    const first = call('library_get', { file_id: id }, scope(MEMBER, chat), g.deps)
+    await g.entered
+    // The first call holds the chat's last place as a pending row: the second finds both the copy and the cap in its way.
+    expect(errorOf(await call('library_get', { file_id: id }, scope(MEMBER, chat), g.deps))).toBe('chat_full')
+    g.release()
+    expect(dataOf(await first).path).toMatch(/last place\.csv$/)
+  })
+
+  // COPY_STALE_MS: a pending copy holds its file's place only while it is fresh (`created_at_ms > now - COPY_STALE_MS`).
+  it('a pending copy holds the place until COPY_STALE_MS has passed, and not a millisecond longer (#916)', async () => {
+    const id = await upload(MEMBER, 'stale edge.csv', 's,1\n')
+    const hash = await sha(enc.encode('s,1\n') as Uint8Array<ArrayBuffer>)
+    const nowMs = scope(MEMBER, 'c').nowMs
+    for (const [age, lands] of [[COPY_STALE_MS - 1, false], [COPY_STALE_MS, true], [COPY_STALE_MS + 1, true]] as const) {
+      const chat = await newChat(MEMBER)
+      const old = newFileId()
+      await db.prepare("INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, created_by, created_at_ms) VALUES (?, ?, 'input', ?, 'stale edge.csv', 'text/csv', 4, ?, ?, 'pending', ?, ?)")
+        .bind(old, chat, `inputs/${old}-stale edge.csv`, hash, `files/${chat}/${old}`, MEMBER, nowMs - age).run()
+      const r = await call('library_get', { file_id: id }, scope(MEMBER, chat))
+      if (lands) expect(dataOf(r).path, `age ${age}`).toMatch(/^inputs\/f_[A-Za-z0-9_-]{22}-stale edge\.csv$/)
+      else expect(errorOf(r), `age ${age}`).toBe('in_progress')
+    }
+  })
+
+  it("a publish applied but unreadable (its read-back throws too) keeps the saved row's object: the delete guard waits for no row to name it (#916)", async () => {
+    const id = await upload(MEMBER, 'guard.csv', 'g,1\n')
+    const chat = await newChat(MEMBER)
+    const sqlOf = new WeakMap<object, string>()
+    let applied = false
+    let readFails = 0
+    const lossy = new Proxy(db, {
+      get: (t, p) => {
+        if (p === 'prepare') {
+          return (sql: string) => {
+            const st = t.prepare(sql)
+            const bind = st.bind.bind(st)
+            return Object.assign(st, {
+              bind: (...a: unknown[]) => {
+                const b = bind(...a)
+                sqlOf.set(b, sql)
+                // The one read-back of the row's state right after the lost reply fails as well.
+                if (sql.startsWith('SELECT state FROM chat_files WHERE id') && applied && readFails === 0) {
+                  readFails++
+                  return Object.assign(b, { first: async () => { throw new Error('d1 read failed') } })
+                }
+                return b
+              },
+            })
+          }
+        }
+        if (p === 'batch') {
+          return async (stmts: D1PreparedStatement[]) => {
+            const out = await t.batch(stmts)
+            if (stmts.some(x => sqlOf.get(x)?.includes("SET state = 'saved'"))) {
+              applied = true
+              throw new Error('network: the reply was lost')
+            }
+            return out
+          }
+        }
+        const v = Reflect.get(t, p)
+        return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(t) : v
+      },
+    })
+    const keys: string[] = []
+    let deleted = 0
+    const watched = new Proxy(bucket, { get: (t, p) => (p === 'put' ? (k: string, ...a: unknown[]) => (keys.push(k), (t.put as (...x: unknown[]) => Promise<unknown>)(k, ...a)) : p === 'delete' ? async () => { deleted++ } : typeof Reflect.get(t, p) === 'function' ? (Reflect.get(t, p) as (...a: unknown[]) => unknown).bind(t) : Reflect.get(t, p)) })
+    await expect(call('library_get', { file_id: id }, scope(MEMBER, chat), { db: lossy, bucket: watched })).rejects.toThrow('D1 failed')
+    expect(readFails).toBe(1)
+    expect(await rowsOf(chat)).toEqual([{ state: 'saved' }])
+    expect(deleted).toBe(0)
+    expect(await bucket.head(keys[0]!)).not.toBeNull()
+  })
+
   it('a copy that loses to a copy saved first answers that one, and leaves neither its row nor its object', async () => {
     const id = await upload(MEMBER, 'loser.csv', 'l,1\n')
     const chat = await newChat(MEMBER)
@@ -563,18 +642,24 @@ describe('search words (failure 4)', () => {
     expect(TOOL_HANDLERS.get('library_search')!.input.safeParse({ limit: LIBRARY_SEARCH_MAX + 1 }).success).toBe(false)
   })
 
-  // The oracle: a file is found exactly when its name, lowercased, holds every query word lowercased (ASCII words here).
-  // Letters past A to Z too (review of #916): D1 folds case for A to Z only, so the search must fold only those as well.
+  // The oracle: a file is found exactly when its name, lowercased, holds every query word lowercased. The fold is JS's, as
+  // the Library page's is: D1's lower() folds A to Z only, so "übersicht" would miss "Übersicht.csv" without it (#916).
   const word = fc.stringMatching(/^[A-Za-z0-9ÄÖÜäöüÉéßçÅå]{1,6}$/)
-  const foldAZ = (t: string) => t.replace(/[A-Z]/g, c => c.toLowerCase())
-  it('finds a name with a capital letter past A to Z by that word as written (review of #916)', async () => {
-    const id = await upload(MEMBER, 'Überblick Q3.pdf', '%PDF-1.7\n%uber\n')
-    expect((await found(MEMBER, { query: 'Überblick' })).map(f => f.file_id)).toContain(id)
-    expect((await found(MEMBER, { query: 'q3 ÜBERBLICK' })).map(f => f.file_id)).toContain(id)
+  const fold = (t: string) => t.toLowerCase()
+  it('finds a name with a capital letter past A to Z in any case (#916)', async () => {
+    const id = await upload(MEMBER, 'Übersicht Q3.pdf', '%PDF-1.7\n%uber\n')
+    for (const query of ['Übersicht', 'übersicht', 'q3 ÜBERSICHT']) expect((await found(MEMBER, { query })).map(f => f.file_id)).toContain(id)
+  })
+
+  it('keeps reading past a batch of non-matching files until the limit is met (#916)', async () => {
+    const tag = `deep${uniq()}`
+    const old = await upload(MEMBER, `${tag} Älter.csv`, '1,1\n', 10)
+    for (let i = 0; i < 210; i++) await upload(MEMBER, `${tag} x${i}.csv`, `${i},2\n`, 100 + i)
+    expect((await found(MEMBER, { query: `${tag} älter` })).map(f => f.file_id)).toEqual([old])
   })
 
   test.prop([fc.array(fc.array(word, { minLength: 1, maxLength: 3 }), { minLength: 1, maxLength: 4 }), fc.array(word, { maxLength: 3 }), fc.nat()], { numRuns: RUNS })(
-    'finds exactly the files whose names hold every query word, A to Z in any case, other letters as written, and a %_ in a word is plain text',
+    'finds exactly the files whose names hold every query word, any case, and a %_ in a word is plain text',
     async (names, extra, pick) => {
       const tag = `p${uniq()}`
       const made: { id: string; name: string }[] = []
@@ -585,7 +670,7 @@ describe('search words (failure 4)', () => {
       const target = made[pick % made.length]!
       const own = target.name.slice(tag.length + 1, -5).split(/[^\p{L}\p{N}]+/u).filter(Boolean)
       const words = [tag, ...own.filter((_, i) => (pick >> i) & 1), ...extra].map((w, i) => (i % 2 ? w.replace(/[a-z]/g, c => c.toUpperCase()) : w))
-      const want = made.filter(m => words.every(w => foldAZ(m.name).includes(foldAZ(w)))).map(m => m.id)
+      const want = made.filter(m => words.every(w => fold(m.name).includes(fold(w)))).map(m => m.id)
       const got = (await found(MEMBER, { query: words.join(' '), limit: LIBRARY_SEARCH_MAX })).map(f => f.file_id)
       expect(new Set(got)).toEqual(new Set(want))
       if (extra.length === 0) expect(got).toContain(target.id)

@@ -54,6 +54,9 @@ export interface LibraryRow {
   deleted_at_ms: number | null
 }
 
+/** Rows `find` reads per batch. */
+const FIND_BATCH = 200
+
 /** Who acts: the member, the request (for the write's stamp) and the request's one clock. */
 export interface At {
   actorId: string
@@ -199,21 +202,34 @@ export function libraryStore({ db, bucket }: { db: D1Database; bucket: Pick<Keye
     },
 
     /**
-     * The live (not deleted) listed files whose name holds every one of `words` (ASCII letters in any case; no words: every file), of these
-     * types when `types` is given, newest first (ties by id), at most `limit`: the Library's own list, searched by name
-     * (S-38's `library_search`).
+     * The live (not deleted) listed files whose name holds every one of `words` (any case, any script, folded in JS the way
+     * the Library page folds it, since D1's `lower()` and LIKE fold A to Z only; no words: every file), of these types when
+     * `types` is given, newest first (ties by id), at most `limit`: the Library's own list, searched by name (S-38's
+     * `library_search`). Rows are read in newest-first batches until `limit` match or the list ends.
      */
     async find(q: { words: readonly string[]; types: readonly string[] | null; limit: number }): Promise<LibraryRow[]> {
-      // D1's `lower()` and LIKE fold case for A to Z only, so the words fold only those too (JS would fold `É` to `é`, which
-      // then misses a name with `É`); other letters match as written. `\` escapes a word's own `%` and `_`.
-      const like = q.words.map(w => `%${w.replace(/[A-Z]/g, c => c.toLowerCase()).replace(/[\\%_]/g, c => `\\${c}`)}%`)
-      return all<LibraryRow>(db, stmt(
-        `SELECT * FROM (${LISTED}) WHERE deleted_at_ms IS NULL
-          AND (SELECT COUNT(*) FROM json_each(?) w WHERE lower(name) LIKE w.value ESCAPE '\\') = ?
-          AND (? IS NULL OR content_type IN (SELECT value FROM json_each(?)))
-          ORDER BY at_ms DESC, id DESC LIMIT ?`,
-        JSON.stringify(like), like.length, q.types === null ? null : 1, JSON.stringify(q.types ?? []), q.limit,
-      ))
+      const needles = q.words.map(w => w.toLowerCase())
+      const hits: LibraryRow[] = []
+      let before: { atMs: number; id: string } | null = null
+      while (hits.length < q.limit) {
+        // Without words every row matches, so the batch is exactly what's still wanted.
+        const size = needles.length === 0 ? q.limit - hits.length : FIND_BATCH
+        const batch: LibraryRow[] = await all<LibraryRow>(db, stmt(
+          `SELECT * FROM (${LISTED}) WHERE deleted_at_ms IS NULL
+            AND (? IS NULL OR content_type IN (SELECT value FROM json_each(?)))
+            AND (? IS NULL OR at_ms < ? OR (at_ms = ? AND id < ?))
+            ORDER BY at_ms DESC, id DESC LIMIT ?`,
+          q.types === null ? null : 1, JSON.stringify(q.types ?? []), before?.atMs ?? null, before?.atMs ?? null, before?.atMs ?? null, before?.id ?? null, size,
+        ))
+        for (const row of batch) {
+          const name = row.name.toLowerCase()
+          if (hits.length < q.limit && needles.every(n => name.includes(n))) hits.push(row)
+        }
+        const last = batch[batch.length - 1]
+        if (batch.length < size || !last) break
+        before = { atMs: last.at_ms, id: last.id }
+      }
+      return hits
     },
 
     /** A file's bytes with their stored size, or null when R2 has none. */
