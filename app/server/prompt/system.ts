@@ -58,7 +58,8 @@ import { PROMPT_DIAGRAM_TYPES } from '../../shared/diagram-types.ts'
 // structured output isn't checked (phase 9), and the rule says so. The helpers' rule (agents.ts) and the file skills (pdf,
 // word, spreadsheet, slides) say the same.
 // v12 (Phase 9 P12): wording only. The connected tools' write words and the write tool's description no longer say only
-// an admin approves a call: a member can too where an admin marked that tool "members can approve" (S-40). Nothing else moves.
+// an admin approves a call: a member's call waits for an admin, unless an admin marked that tool "members can approve"
+// (S-40), and then only the member who asked approves their own call. Nothing else moves.
 export const SYSTEM_PROMPT_VERSION = 12
 
 /**

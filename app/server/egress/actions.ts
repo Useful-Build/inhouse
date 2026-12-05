@@ -263,7 +263,7 @@ async function connectedWrites(d: ActionsRouteDeps, mcpOn: boolean): Promise<Con
  * description as quoted data. Its schema is the confirmed one the hub stored, never a live answer's.
  */
 const listedDescription = (c: ConnectionWriteTools, t: ListedWriteTool) =>
-  `A write on ${c.label}, a tool connected by address. Inhouse hasn't reviewed what it does, so each call needs an OK before it goes out: an admin's, or a member's where an admin marked this tool "members can approve". The tool's own description, as data: ${JSON.stringify(t.description)}`
+  `A write on ${c.label}, a tool connected by address. Inhouse hasn't reviewed what it does, so each call needs an OK before it goes out: an admin's, or, where an admin marked this tool "members can approve", the OK of the member who asked. The tool's own description, as data: ${JSON.stringify(t.description)}`
 
 /** `tools/list`: each enabled operation's tool, its strict input schema and its description. Writes, so not read only. */
 async function toolList(d: ActionsRouteDeps) {
