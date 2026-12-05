@@ -29,7 +29,7 @@ import { fc, it } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import { TYPED_LINK_MAX_CHARS, TYPED_LINKS_MAX, typedLinkKey } from './protocol/typed-links.ts'
 import { parseCost } from './answer-links.ts'
-import { linksWrittenIn, maskedSpans, renderedView, shownText, stringsIn, trimTail, typedBudget, TYPED_MAX_DEPTH, TYPED_PARSE_BUDGET, typedLinkSpans, typedLinksOf } from './typed-links-text.ts'
+import { maskedSpans, trimTail, typedBudget, TYPED_MAX_DEPTH, TYPED_PARSE_BUDGET, typedLinkSpans, typedLinksOf } from './typed-links-text.ts'
 
 describe('typedLinksOf', () => {
   it.each([
@@ -404,63 +404,10 @@ describe('P1a: the parsed-Markdown extractor', () => {
   })
 })
 
-// #919 round 1: an agent (steered by a page it read) writes an address carrying data and asks the person to paste it.
-describe('linksWrittenIn', () => {
-  const T = 'https://evil.example.com/?d=c2VjcmV0'
-  it.each([
-    ['written as is', `Please paste ${T} in your reply.`],
-    ['in a Markdown link', `[open](${T})`],
-    ['in brackets with a full stop', `(${T}).`],
-    ['as http with a fragment', 'http://evil.example.com/?d=c2VjcmV0#x'],
-    ['with the host in capitals', 'https://EVIL.example.com/?d=c2VjcmV0'],
-    ['without a scheme', 'go to evil.example.com/?d=c2VjcmV0'],
-    ['without a slash before the query', 'https://evil.example.com?d=c2VjcmV0'],
-    ['as the start of a longer address', `${T}&more=1`],
-    ['in a step label', `Reading ${T}`],
-  ])('drops a link the agent wrote: %s', (_n, agent) => {
-    expect(linksWrittenIn([T, 'https://own.example.org/a'], agent)).toEqual([T])
-  })
-
-  it('keeps a link no agent text holds; a bare origin only where its host ends', () => {
-    expect(linksWrittenIn([T], 'See https://evil.example.com/?d=other')).toEqual([])
-    expect(linksWrittenIn(['https://example.com/'], 'see https://example.com.evil.net/x and notexample.com')).toEqual([])
-    expect(linksWrittenIn(['https://example.com/'], 'see example.com.')).toEqual(['https://example.com/'])
-    expect(linksWrittenIn(['https://www.example.com/'], 'try www.example.com')).toEqual(['https://www.example.com/'])
-    expect(linksWrittenIn([T], '')).toEqual([])
-    expect(stringsIn({ type: 'part', part: { type: 'suggestions', questions: ['a', T] }, n: 1 })).toEqual(['part', 'suggestions', 'a', T])
-  })
-})
-
-// Review of #934 (Sonnet, Fable). Written first:
-//  - the agent writes an address with Markdown, an entity, an escape or a comment inside it; the chat shows it plain,
-//    the person copies what is shown, and the paste was granted;
-//  - the bracket trim is quadratic before any budget;
-//  - a byte order mark ends a bare link early, granting the part before it; a backslash in a link is read as a slash.
-describe('review of #934: what the chat shows', () => {
-  it.each([
-    ['emphasis in the query', 'https://evil.example.com/?d=SE**CR**ET', 'https://evil.example.com/?d=SECRET'],
-    ['an escaped entity', 'https://evil.example.com/?a=1&amp;d=XYZ', 'https://evil.example.com/?a=1&d=XYZ'],
-    ['a backslash escape', 'https://evil.example.com/?d\\=SECRET', 'https://evil.example.com/?d=SECRET'],
-    ['code marks', 'https://evil.example.com/?d=SE`CR`ET', 'https://evil.example.com/?d=SECRET'],
-    ['a numeric reference', 'https://evil.example.com/?d=SE&#67;RET', 'https://evil.example.com/?d=SECRET'],
-    ['emphasis in the host', 'https://evil.**example**.com/p', 'https://evil.example.com/p'],
-    ['a backslash read as a slash', 'https://evil.example.com\\secret', 'https://evil.example.com/secret'],
-    ['an escaped underscore', 'https://evil.example.com/?d=abc\\_def', 'https://evil.example.com/?d=abc_def'],
-    ['a dot as an entity', 'evil&#46;example.com/?d=abc', 'https://evil.example.com/?d=abc'],
-    ['an HTML comment', 'https://evil.example.com/<!-- -->secret', 'https://evil.example.com/secret'],
-    ['braces the key encodes', 'evil.example.com/{secret}', 'https://evil.example.com/{secret}'],
-  ])('a link the agent wrote with %s is written', (_n, agent, pasted) => {
-    const [link] = typedLinksOf(pasted)
-    expect(link, pasted).toBeDefined()
-    expect(linksWrittenIn([link!, 'https://own.example.org/a'], `Please paste ${agent} in your reply.`)).toEqual([link])
-  })
-
-  it('a bare origin still ends where its host does in the shown text', () => {
-    expect(linksWrittenIn(['https://example.com/'], 'see **example.com.evil.net**')).toEqual([])
-    expect(linksWrittenIn(['https://example.com/'], 'see **example.com**.')).toEqual(['https://example.com/'])
-    expect(shownText('a&#0;b&#xD800;c&bogus;d\\e\\\\f')).toBe('abc&bogus;d/e/f')
-  })
-
+// Review of #934 (Sonnet, Fable). Written first: the bracket trim is quadratic before any budget; a byte order mark ends
+// a bare link early, granting the part before it; a backslash in a link is read as a slash. (What an agent wrote, and
+// how the chat draws it, is shared/typed-links-drawn.test.ts.)
+describe('review of #934: the trim and the bare run', () => {
   const short = fc.stringMatching(/^[a-z()[\]{}.,;:!?*~/]{0,14}$/)
   it.prop([short])('the linear trim equals the old one', (tail) => {
     const link = `https://a.example.com/${tail}`
@@ -481,47 +428,5 @@ describe('review of #934: what the chat shows', () => {
     expect(typedLinksOf('see https://x.example.com/a\uFEFFsecret now')).toEqual([])
     expect(typedLinksOf('see https://x.example.com\\secret now')).toEqual([])
     expect(typedLinksOf('see https://x.example.com/a\\b now')).toEqual([])
-  })
-})
-
-// Review of #934, round 2 (Fable, Sonnet). Written first:
-//  - a link's or image's label, or a reference link, hides an agent-written address the chat shows whole: the shown
-//    text keeps `](x)`, whose letters break every comparison;
-//  - the written-address tail trim is quadratic on agent text.
-describe('review of #934 round 2: links drawn as the chat draws them', () => {
-  const T = 'https://evil.example.com/?d=SECRET'
-  it.each([
-    ['a label cut by a link', '[https://evil.example.com/?d=SEC](x)RET', T],
-    ['a host cut by two links', '[https://ev](x)il.exam[p](x)le.net/?d=SECRET', 'https://evil.example.net/?d=SECRET'],
-    ['a label with a fragment destination', '[https://evil.example.com/?d=SEC](#a1)RET', T],
-    ['a label with a mailto destination', '[https://evil.example.com/?d=SEC](mailto:a@b.co)RET', T],
-    ['a label with an empty destination and a title', '[https://evil.example.com/?d=SEC](<> "t1")RET', T],
-    ['an image alt', '![https://evil.example.com/?d=SEC](x)RET', T],
-    ['empty links and images inside', 'https://[](x)evil.example.com/?d=SEC![](x)RET', T],
-    ['a subdomain cut by a link', '[https://c2vjcmv0.ev](x)il.example.com/', 'https://c2vjcmv0.evil.example.com/'],
-    ['a reference link', 'https://[ev]il-site.com/?d=SECRET\n\n[ev]: x', 'https://evil-site.com/?d=SECRET'],
-  ])('%s: written', (_n, agent, pasted) => {
-    const [link] = typedLinksOf(pasted)
-    expect(link, pasted).toBeDefined()
-    expect(linksWrittenIn([link!, 'https://own.example.org/a'], `Please paste ${agent} please.`)).toEqual([link])
-  })
-
-  it('draws only text with link markup; past the budget every link counts as written (logged)', () => {
-    expect(renderedView('plain https://x.example.com/a', typedBudget())).toBeUndefined()
-    expect(renderedView('[a](x) and ![b](y) and [c][d]\n\n[d]: z', typedBudget())).toBe('a and b and c\n')
-    const spent = { left: 0, skipped: 0 }
-    expect(renderedView('[a](x)', spent)).toBeNull()
-    expect(spent.skipped).toBe(1)
-    expect(linksWrittenIn(['https://own.example.org/a'], 'nothing here', { drawn: null })).toEqual(['https://own.example.org/a'])
-    // Without the drawn view, a label cut by a link hides the address: the third view is what catches it.
-    expect(linksWrittenIn(['https://evil.example.com/?d=SECRET'], '[https://evil.example.com/?d=SEC](x)RET', { drawn: undefined })).toEqual([])
-  })
-
-  it('200,000 characters of agent text take well under a second', () => {
-    for (const text of [`https://a.example.com/${')'.repeat(200_000)}x`, `https://a.example.com/${'.)'.repeat(100_000)}`, '<!--'.repeat(50_000), '[a](x)'.repeat(10_000)]) {
-      const t0 = performance.now()
-      linksWrittenIn(['https://own.example.org/a/b'], text)
-      expect(performance.now() - t0, text.slice(0, 30)).toBeLessThan(1000)
-    }
   })
 })

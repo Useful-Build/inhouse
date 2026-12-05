@@ -1,5 +1,5 @@
-// The links a person typed in a message (S-29; the rule every side shares is shared/protocol/typed-links.ts), and the
-// links an agent wrote in a chat, which a person's paste never turns into a typed link.
+// The links a person typed in a message (S-29; the rule every side shares is shared/protocol/typed-links.ts). The links
+// an agent wrote in a chat, which a person's paste never turns into a typed link, are shared/typed-links-drawn.ts.
 //
 // Rounds 1 to 4 of #919 read "the person's own text" with line rules (a quote line, a fence, indented code, inline code
 // per line), and each round found a shape they read differently from Markdown (a quote inside a list item, a code span
@@ -16,7 +16,6 @@
 // check's bound on the parser's time) fits `TYPED_PARSE_BUDGET` and no line nests quotes or lists past `TYPED_MAX_DEPTH`.
 // Past either, no link in the message counts (fail closed, logged): a person's link sits in a short message, not after a
 // pasted log of tens of thousands of characters.
-import { decodeNamedCharacterReference } from 'decode-named-character-reference'
 import { fromMarkdown } from 'mdast-util-from-markdown'
 import { gfmFromMarkdown } from 'mdast-util-gfm'
 import { gfm } from 'micromark-extension-gfm'
@@ -26,8 +25,9 @@ import { TYPED_LINKS_MAX, typedLinkKey } from './protocol/typed-links.ts'
 /**
  * The most parser time one send may take, in `parseCost` units (about 4 ns each on a developer laptop): an eighth of
  * the answer check's per-batch `PARSE_BUDGET`, under half a second there at worst (ordinary text parses far faster than
- * the bound: about 10,000 characters of prose fit, in a few milliseconds). Every parse one send makes shares one budget
- * (`TypedBudget`): the message, and the chat's earlier messages the BrandAgent hasn't cached yet.
+ * the bound: about 10,000 characters of prose fit, in a few milliseconds). Every parse one send makes of a person's
+ * text shares one budget (`TypedBudget`): the message, and the chat's earlier messages the BrandAgent hasn't cached yet.
+ * What an agent wrote is never parsed on a send (shared/typed-links-drawn.ts).
  */
 export const TYPED_PARSE_BUDGET = PARSE_BUDGET / 8
 /** A parse budget shared by the texts of one send, and how many texts it had to skip (their links don't count). */
@@ -252,157 +252,3 @@ export function typedLinkSpans(text: string, budget: TypedBudget = typedBudget()
  * never one in a quote, code or quoting HTML (`maskedSpans`), and never part of an angle-bracket destination that was refused.
  */
 export const typedLinksOf = (text: string, budget?: TypedBudget): string[] => typedLinkSpans(text, budget).map(s => s.link)
-
-/** Any http(s) or `www.` address an agent wrote, up to a space, an angle bracket, a quote, a backtick or a backslash. */
-const WRITTEN = /(?:https?:\/\/|www\.)[^\s<>"'`\\]+/gi
-/** What may close a written address without being part of it. */
-const TAIL = new Set([...'.,;:!?*~)]}\'"'])
-/** A written address without what closes it, in one pass from the end (a `+$` regex was quadratic on a long run). */
-const withoutTail = (run: string) => {
-  let end = run.length
-  while (end > 0 && TAIL.has(run[end - 1]!)) end--
-  return run.slice(0, end)
-}
-const ENTITY = /&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|([a-z][a-z0-9]{1,31}));/gi
-const codePoint = (n: number) => (n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : '')
-/** Emphasis and code marks: the chat shows the text between them without them. */
-const MARKUP = /[*_~`]/g
-
-/**
- * Markdown text roughly as the chat shows it, for finding what a person could copy out of it, by a few linear
- * rewrites: character references decoded, a backslash escape dropped (another backslash read as the slash the URL
- * parser makes of it) and emphasis and code marks dropped. Raw HTML (a comment too) is shown as text, so it stays.
- * Links and images are `renderedView`'s.
- */
-export function shownText(text: string): string {
-  return text
-    .replace(ENTITY, (m, d: string | undefined, x: string | undefined, name: string | undefined) =>
-      d !== undefined ? codePoint(Number(d)) : x !== undefined ? codePoint(parseInt(x, 16)) : decodeNamedCharacterReference(name!) || m)
-    .replace(/\\(?=[!-/:-@[-`{-~])/g, '')
-    .replace(/\\/g, '/')
-    .replace(MARKUP, '')
-}
-
-/** A parsed node as the chat shows it: its own text (a text, code or raw HTML), an image's alt, or its children's. */
-type Shown = TreeNode & { value?: string; alt?: string | null }
-/** Nodes whose children are blocks: one line each. */
-const BLOCKS = new Set(['root', 'blockquote', 'list', 'listItem', 'table', 'tableRow', 'footnoteDefinition'])
-const rendered = (n: Shown): string =>
-  n.value ?? n.alt ?? (n.children ?? []).map(c => rendered(c as Shown)).join(BLOCKS.has(n.type) ? '\n' : '')
-/** Markup that hides part of what it shows: a link's or image's destination, or a reference link and its definition. */
-const LINK_MARKUP = /\]\(|\]\[|\]:/
-
-/**
- * What the chat shows of `text` once its links and images are drawn (#934 review round 2): a link as its label, an
- * image as its alt, a reference link as its label and its definition as nothing, from the parser itself (no regex can
- * read a label split across links). Undefined when the text holds no link markup (`](`, `][`, `]:`): the other views
- * already show it. Null when it can't be drawn within `budget` (the parse cost, the nesting bound or the parser's own
- * stack): the caller then counts every link as written (fail closed, logged).
- */
-export function renderedView(text: string, budget: TypedBudget): string | null | undefined {
-  if (!LINK_MARKUP.test(text)) return undefined
-  const cost = parseCost(text)
-  if (cost > budget.left || containerDepth(text) > TYPED_MAX_DEPTH) {
-    console.log({ event: 'typed_links_render_over_budget', chars: text.length, cost, left: budget.left })
-    budget.skipped++
-    return null
-  }
-  budget.left -= cost
-  try {
-    return rendered(fromMarkdown(text, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] }) as unknown as Shown)
-  } catch (e) {
-    if (!(e instanceof RangeError)) throw e
-    console.error({ event: 'typed_links_render_overflow', chars: text.length })
-    budget.skipped++
-    return null
-  }
-}
-
-/** Letters and digits only, lower case: the last-resort comparison, blind to any markup between characters. */
-const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '')
-/** `decodeURI`, or the text as it is when it holds a percent sequence that isn't UTF-8 (then nothing decodes to it). */
-function decoded(s: string): string {
-  try {
-    return decodeURI(s)
-  } catch (e) {
-    if (e instanceof URIError) return s
-    throw e
-  }
-}
-
-/**
- * The links in `typed` that `text` holds (#919 round 1): an agent (steered by a page it read) can write an address that
- * carries data (`?d=<base64>`) and ask the person to paste it, so the BrandAgent never grants a link an agent wrote
- * first. The person copies what the chat shows, not the Markdown, so a link counts as written when
- * - it keys the same as an address in the text or in its shown form (`shownText`: `typedLinkKey`, as written or
- *   without its closing punctuation; `www.` read as https);
- * - its host and, unless it's a bare origin, its path and query (as keyed and as `decodeURI` writes them), appear in
- *   the text or its shown form, any case, after no host character (a link without a scheme, a longer one the person
- *   copied the start of, one split by emphasis or an entity);
- * - it isn't a bare origin and its letters and digits run, in order, through the text's or the shown form's letters
- *   and digits (anything between them ignored). This over-blocks a rare paste of an unrelated page that happens to
- *   match; the person can still send a link no agent wrote.
- * Each check reads a third view too when the text holds link markup: `drawn`, the text with its links and images drawn
- * (`renderedView`; the BrandAgent passes it cached, under the send's budget, and `{ drawn: undefined }` for text with no
- * link markup). Null there counts every link as written.
- */
-export function linksWrittenIn(typed: readonly string[], text: string, view: { drawn: string | null | undefined } = { drawn: renderedView(text, typedBudget()) }): string[] {
-  if (typed.length === 0) return []
-  const { drawn } = view
-  if (drawn === null) return [...typed]
-  const shown = shownText(text)
-  const keys = new Set<string>()
-  const views = drawn === undefined ? [text, shown] : [text, shown, drawn]
-  for (const view of views) {
-    for (const m of view.matchAll(WRITTEN)) {
-      const run = /^www\./i.test(m[0]) ? `https://${m[0]}` : m[0]
-      for (const v of [run, withoutTail(run)]) {
-        const k = typedLinkKey(v)
-        if (k !== null) keys.add(k)
-      }
-    }
-  }
-  const raw = text.toLowerCase()
-  const lowShown = shown.toLowerCase()
-  const lowDrawn = drawn?.toLowerCase()
-  const squashed = views.map(squash)
-  return typed.filter(link => {
-    if (keys.has(link) || writtenIn(link, raw, false) || writtenIn(link, lowShown, true)) return true
-    if (lowDrawn !== undefined && (writtenIn(link, lowDrawn, false) || writtenIn(link, lowDrawn, true))) return true
-    const u = new URL(link)
-    if (u.pathname === '/' && u.search === '') return false
-    const parts = u.host + u.pathname + u.search
-    return [squash(parts), squash(decoded(parts))].some(p => squashed.some(t => t.includes(p)))
-  })
-}
-
-/** Every string in a JSON value, in order (an event as stored: what the chat shows of it). */
-export function stringsIn(value: unknown): string[] {
-  if (typeof value === 'string') return [value]
-  if (Array.isArray(value)) return value.flatMap(stringsIn)
-  if (value !== null && typeof value === 'object') return Object.values(value).flatMap(stringsIn)
-  return []
-}
-
-const HOST_CHAR = /[a-z0-9.-]/
-/**
- * Whether `text` (lower case) holds the link's host, and its path and query unless it's a bare origin (each as keyed
- * and as `decodeURI` writes it; without emphasis and code marks when `text` is a shown form), starting after no host
- * character.
- */
-function writtenIn(link: string, text: string, shown: boolean): boolean {
-  const u = new URL(link)
-  const origin = u.pathname === '/' && u.search === ''
-  const forms = origin ? [u.host] : [u.host + u.pathname + u.search, ...(u.pathname === '/' ? [u.host + u.search] : [])]
-  const needles = new Set(forms.flatMap(f => [f, decoded(f)]).map(f => (shown ? f.replace(MARKUP, '') : f).toLowerCase()))
-  for (const needle of needles) {
-    for (let at = text.indexOf(needle); at >= 0; at = text.indexOf(needle, at + 1)) {
-      if (at > 0 && HOST_CHAR.test(text[at - 1]!)) continue
-      // A bare origin must end where its host does (`example.com` is not `example.com.evil`); a path or query may run on.
-      const next = text.slice(at + needle.length, at + needle.length + 2)
-      if (origin && (/^[a-z0-9-]/.test(next) || /^\.[a-z0-9]/.test(next))) continue
-      return true
-    }
-  }
-  return false
-}

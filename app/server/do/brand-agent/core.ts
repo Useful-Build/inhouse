@@ -33,7 +33,9 @@ import { mapSdkMessage, outcomeOf } from './map-events.ts'
 import { cheaperMode } from './cheaper-mode.ts'
 import type { TurnOutcome } from './map-events.ts'
 import { buildStart, newId, submitPayloadHash, webFetchOf, webFetchTypedOf } from './run-start.ts'
-import { linksWrittenIn, renderedView, stringsIn, TYPED_CACHE_MAX, typedBudget, typedLinksOf, type TypedBudget } from '../../../shared/typed-links-text.ts'
+import { PARSE_BUDGET, parseBudget, type ParseBudget } from '../../../shared/answer-links.ts'
+import { agentStrings, drawEvent, linksWrittenIn, stringsIn, type DrawnEvent } from '../../../shared/typed-links-drawn.ts'
+import { TYPED_CACHE_MAX, typedBudget, typedLinksOf, type TypedBudget } from '../../../shared/typed-links-text.ts'
 import { backoffMs } from './scheduler.ts'
 import type { StartWithoutToken, StoredAttachment } from './run-start.ts'
 import { noteCountTokens } from './count-tokens.ts'
@@ -401,12 +403,34 @@ export class AgentCore {
     return true
   }
 
-  /** Stores one chat event under the run's next seq (one synchronous step, 4.2.4). */
+  /**
+   * The parser time left for drawing the events of this synchronous step (S-29): one `PARSE_BUDGET` for everything a
+   * step stores (a pushed batch is one step, `ingest`), as the answer check allows one per batch, so a batch of costly
+   * texts can't hold the object for longer. Fresh again once the step is over.
+   */
+  private drawing: ParseBudget | null = null
+  private drawBudget(): ParseBudget {
+    if (this.drawing === null) {
+      this.drawing = parseBudget()
+      queueMicrotask(() => { this.drawing = null })
+    }
+    return this.drawing
+  }
+
+  /**
+   * Stores one chat event under the run's next seq (one synchronous step, 4.2.4), with what the chat draws of the
+   * strings an agent wrote in it (S-29, `drawEvent`: parsed here, once, so no send has to).
+   */
   private emit(runId: string, turnId: string | null, event: ChatEvent): number {
     const now = this.d.now()
     const run = this.sql.exec<{ last_seq: number; chat_id: string }>(
       'UPDATE runs SET last_seq = last_seq + 1 WHERE run_id = ? RETURNING last_seq, chat_id', runId).one()
-    this.sql.exec('INSERT INTO events (run_id, seq, turn_id, at_ms, json) VALUES (?, ?, ?, ?, ?)', runId, run.last_seq, turnId, now, JSON.stringify(event))
+    const own = event.type === 'turn.queued' && turnId !== null && this.turn(turnId)?.source === 'person'
+    const { drawn, undrawable, why } = drawEvent(agentStrings(event, own), this.drawBudget())
+    // Every typed link after this event counts as the agent's (`typedToGrant`): a hostile or broken text, never a long one.
+    if (undrawable) console.log({ event: 'typed_links_undrawable', runId, seq: run.last_seq, why })
+    this.sql.exec('INSERT INTO events (run_id, seq, turn_id, at_ms, json, drawn, undrawable) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      runId, run.last_seq, turnId, now, JSON.stringify(event), drawn, undrawable ? 1 : 0)
     this.d.onEvent?.({ runId, seq: run.last_seq, atMs: now, chatId: run.chat_id, event })
     return run.last_seq
   }
@@ -1685,8 +1709,6 @@ export class AgentCore {
    * never cached (it counts none now, and is tried again later). Cleared past `TYPED_CACHE_MAX` turns.
    */
   private typedCache = new Map<string, string[]>()
-  /** Each agent event string's drawn view (`renderedView`) by `<run id>:<seq>:<place>` (the event's key), kept as `typedCache` is. */
-  private drawnCache = new Map<string, string>()
   private typedOf(turnId: string, text: string, budget: TypedBudget): string[] {
     const hit = this.typedCache.get(turnId)
     if (hit !== undefined) return hit
@@ -1705,27 +1727,28 @@ export class AgentCore {
    */
   private typedInChat(chatId: string, budget: TypedBudget): Set<string> {
     const out = new Set<string>()
-    const rows = this.sql.exec<{ turn_id: string; text: string }>("SELECT turn_id, text FROM turns WHERE chat_id = ? AND source = 'person' ORDER BY created_at_ms", chatId).toArray()
-    for (const r of rows) for (const l of this.typedOf(r.turn_id, r.text, budget)) out.add(l)
+    for (const r of this.sql.exec<{ turn_id: string; text: string }>("SELECT turn_id, text FROM turns WHERE chat_id = ? AND source = 'person' ORDER BY created_at_ms", chatId)) {
+      for (const l of this.typedOf(r.turn_id, r.text, budget)) out.add(l)
+    }
     return out
   }
 
   /**
    * The links a person's send may read once (S-29): those they typed in it (`typedLinksOf`), less (#919 round 1)
-   * - every link an agent wrote in this chat before any person typed it (`linksWrittenIn`, which reads the text as the
-   *   chat shows it too), in the order the chat's events were stored: in its answers and every other event the chat
-   *   shows (steps, questions, suggestions), a question still waiting (`deferred_json`), a quote (this send's too),
-   *   and every turn text no person typed; only a person's own message (their turn's `turn.queued`) is theirs. A page
-   *   the agent read can make it write an address carrying data and ask the person to paste it; a link the person
-   *   typed first and the agent then repeated stays theirs. Known gap: an action card's text and a file's contents
-   *   aren't read here;
+   * - every link an agent wrote in this chat before any person typed it (`linksWrittenIn`: as written and as the chat
+   *   draws it), in the order the chat's events were stored: in its answers and every other event the chat shows
+   *   (steps, questions, suggestions), a question still waiting (`deferred_json`), a quote (this send's too), and
+   *   every turn text no person typed; only a person's own message (their turn's `turn.queued`) is theirs. A page the
+   *   agent read can make it write an address carrying data and ask the person to paste it; a link the person typed
+   *   first and the agent then repeated stays theirs. Known gap: an action card's text and a file's contents aren't
+   *   read here;
    * - on a resend that replaces an answer (Regenerate, an edited question: `replacesRun`), every link a person already
    *   typed in this chat, and every link at all when one of the chat's messages was past the budget (its links unknown):
    *   a click re-sends the text, and a link read (or tried) once comes back only when the person sends it again.
-   * One parse budget covers the whole send. Every event of the chat is read (a prefilter on host names missed hosts
-   * split by an escape or a reference link, #934 review round 2); the cost stays bounded by the caches: each person
-   * message's links by turn id, and each event string's drawn view (`renderedView`, parsed only for link markup) by
-   * event key. A string that can't be drawn within the budget counts every link as written (fail closed).
+   * Nothing an agent wrote is parsed here: each event's drawn text was stored with it (`emit`), so a send reads the
+   * chat's events once, in order, and compares strings. Three things are drawn on the send, under one `PARSE_BUDGET`:
+   * an event stored before the column (drawn once and kept), a waiting question and this send's quote. An event that
+   * couldn't be drawn, when stored or now, counts as writing every link (fail closed; one log line per send).
    */
   private typedToGrant(t: SubmitTurn): string[] {
     const budget = typedBudget()
@@ -1734,7 +1757,7 @@ export class AgentCore {
     const resend = t.input.replacesRun !== undefined
     const earlier = resend ? this.typedInChat(t.chatId, budget) : new Set<string>()
     if (resend && budget.skipped > 0) {
-      console.log({ event: 'typed_links_dropped', typed: typed.length, kept: 0, resend, skipped: budget.skipped })
+      console.log({ event: 'typed_links_dropped', typed: typed.length, kept: 0, resend, skipped: budget.skipped, undrawable: 0 })
       return []
     }
     // Who wrote each link first, in the order the chat's events were stored (their rowid): a person's own message is its
@@ -1742,42 +1765,47 @@ export class AgentCore {
     const byPerson = new Map<string, number>()
     const byAgent = new Map<string, number>()
     const first = (m: Map<string, number>, links: readonly string[], n: number) => { for (const l of links) if (!m.has(l)) m.set(l, n) }
-    // An agent string's links, its drawn view cached under `key` (the event's key and the string's place in it).
-    const written = (text: string, key: string | null) => {
-      let drawn: string | null | undefined = key === null ? undefined : this.drawnCache.get(key)
-      if (drawn === undefined) {
-        drawn = renderedView(text, budget)
-        if (key !== null && typeof drawn === 'string') {
-          if (this.drawnCache.size >= TYPED_CACHE_MAX) this.drawnCache.clear()
-          this.drawnCache.set(key, drawn)
-        }
-      }
-      return linksWrittenIn(typed, text, { drawn })
+    const late = parseBudget()
+    let undrawable = 0
+    const written = (strings: readonly string[], stored: DrawnEvent, n: number) => {
+      if (stored.undrawable) undrawable++
+      if (strings.length > 0) first(byAgent, linksWrittenIn(typed, strings.join('\n'), stored), n)
     }
-    const events = this.sql.exec<{ n: number; run_id: string; seq: number; turn_id: string | null; json: string; source: string | null }>(
-      `SELECT e.rowid AS n, e.run_id, e.seq, e.turn_id, e.json, t.source FROM events e JOIN runs r ON r.run_id = e.run_id LEFT JOIN turns t ON t.turn_id = e.turn_id
-        WHERE r.chat_id = ? ORDER BY e.rowid`, t.chatId,
-    ).toArray()
+    const drawnLate: { n: number; stored: DrawnEvent }[] = []
+    const events = this.sql.exec<{ n: number; turn_id: string | null; json: string; source: string | null; drawn: string | null; undrawable: number }>(
+      `SELECT e.rowid AS n, e.turn_id, e.json, t.source, e.drawn, e.undrawable FROM events e JOIN runs r ON r.run_id = e.run_id LEFT JOIN turns t ON t.turn_id = e.turn_id
+        WHERE r.chat_id = ? ORDER BY e.rowid`, t.chatId)
     for (const e of events) {
-      const ev = JSON.parse(e.json) as { type?: unknown; text?: unknown; quote?: unknown }
-      if (ev.type === 'turn.queued' && e.source === 'person' && e.turn_id !== null) {
-        if (typeof ev.text === 'string') first(byPerson, this.typedOf(e.turn_id, ev.text, budget), e.n)
-        if (typeof ev.quote === 'string') first(byAgent, written(ev.quote, `${e.run_id}:${e.seq}:q`), e.n)
-      } else {
-        stringsIn(ev).forEach((text, i) => first(byAgent, written(text, `${e.run_id}:${e.seq}:${i}`), e.n))
+      // Once an agent event holds every typed link, no later event changes who wrote one first.
+      if (byAgent.size === typed.length) break
+      const ev = JSON.parse(e.json) as { type?: unknown; text?: unknown }
+      const own = ev.type === 'turn.queued' && e.source === 'person' && e.turn_id !== null
+      if (own && typeof ev.text === 'string') first(byPerson, this.typedOf(e.turn_id!, ev.text, budget), e.n)
+      const strings = agentStrings(ev, own)
+      let stored: DrawnEvent
+      if (e.drawn !== null) stored = { drawn: e.drawn, undrawable: e.undrawable === 1 }
+      else {
+        // Stored before the column: drawn now and kept. One this send's budget had no room left for is tried again on
+        // the next send (it counts as undrawable on this one).
+        const fresh = late.left === PARSE_BUDGET
+        stored = drawEvent(strings, late)
+        if (!stored.undrawable || fresh) drawnLate.push({ n: e.n, stored })
       }
+      written(strings, stored, e.n)
     }
+    for (const d of drawnLate) this.sql.exec('UPDATE events SET drawn = ?, undrawable = ? WHERE rowid = ?', d.stored.drawn, d.stored.undrawable ? 1 : 0, d.n)
     // A question the agent asked that still waits: shown to the person, after every stored event.
-    for (const r of this.sql.exec<{ deferred_json: string }>('SELECT deferred_json FROM turns WHERE chat_id = ? AND deferred_json IS NOT NULL', t.chatId).toArray()) {
-      for (const text of stringsIn(JSON.parse(r.deferred_json) as unknown)) first(byAgent, written(text, null), Number.MAX_SAFE_INTEGER - 1)
+    for (const r of this.sql.exec<{ deferred_json: string }>('SELECT deferred_json FROM turns WHERE chat_id = ? AND deferred_json IS NOT NULL', t.chatId)) {
+      const strings = stringsIn(JSON.parse(r.deferred_json) as unknown)
+      written(strings, drawEvent(strings, late), Number.MAX_SAFE_INTEGER - 1)
     }
-    if (t.input.quote !== undefined) first(byAgent, written(t.input.quote, null), Number.MAX_SAFE_INTEGER)
+    if (t.input.quote !== undefined) written([t.input.quote], drawEvent([t.input.quote], late), Number.MAX_SAFE_INTEGER)
     const out = typed.filter(l => {
       const agentAt = byAgent.get(l)
       const personAt = byPerson.get(l)
       return (agentAt === undefined || (personAt !== undefined && personAt < agentAt)) && !earlier.has(l)
     })
-    if (out.length < typed.length) console.log({ event: 'typed_links_dropped', typed: typed.length, kept: out.length, resend, skipped: budget.skipped })
+    if (out.length < typed.length) console.log({ event: 'typed_links_dropped', typed: typed.length, kept: out.length, resend, skipped: budget.skipped, undrawable })
     return out
   }
 

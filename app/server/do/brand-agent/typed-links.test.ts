@@ -12,8 +12,10 @@ import { fc, it as prop } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { RunStart } from '../../../shared/protocol/index.ts'
 import type { RunStart as Start } from '../../../shared/protocol/index.ts'
+import { PARSE_BUDGET, parseCost } from '../../../shared/answer-links.ts'
+import { drawEvent } from '../../../shared/typed-links-drawn.ts'
 import { typedLinksOf } from '../../../shared/typed-links-text.ts'
-import { d1Chat, fullAnswer, inAgent, MEMBER, settle, type Harness } from '../../testing/brand-agent/core-harness.ts'
+import { d1Chat, ev, fullAnswer, inAgent, MEMBER, settle, type Harness } from '../../testing/brand-agent/core-harness.ts'
 import type { SubmitTurn } from './ports.ts'
 
 const A = 'https://example.com/article?id=7'
@@ -194,6 +196,144 @@ describe('review of #934: provenance through the shown text, a waiting question 
     // A fresh send (no replacesRun) still grants it.
     const fresh = turnId(await send(h, 'k3', `Read ${B}`))
     expect(JSON.parse(h.turn(fresh).web_fetch_typed_json!)).toEqual([B])
+  }))
+})
+
+// #934 round 4 (the escalation). Rounds 1 to 3 compared a typed link with views of the agent's Markdown parsed on each
+// send; each round found a shape the chat draws whole that no view held, and long chats lost grants to the budget.
+// Written first:
+//  - an answer the chat draws as a clean address (an angle autolink, a padded code span, a footnote's number, a
+//    reference link, an image on a listed host, raw HTML a renderer drops) is granted when pasted;
+//  - the drawn text isn't stored with the event, so a send parses the chat again, or an object that restarts forgets it;
+//  - an event stored before the column is never drawn, or is drawn on every send;
+//  - an answer too costly to draw is compared as written only, and the cut address in it is granted;
+//  - one such answer also takes away a link the person typed before it;
+//  - a big ordinary answer (a 200-row linked table) costs every later typed link in the chat;
+//  - a send in a long chat is slow.
+describe('#934 round 4: an agent\'s links are drawn once, when the event is stored', () => {
+  const SUB = 'https://c2vjcmv0.evil.example.com/'
+  /** One answer, then the person pastes `pasted` beside a link of their own: what the turn may read. */
+  const pasteAfter = async (h: Harness, answer: string, pasted: string) => {
+    const first = turnId(await send(h, 'k1', 'Hello'))
+    await settle()
+    await h.push(first, ...fullAnswer(answer, 1))
+    await settle()
+    const second = turnId(await send(h, 'k2', `Here: ${pasted} and ${B}`))
+    return h.turn(second).web_fetch_typed_json
+  }
+
+  it.each([
+    ['an angle autolink cut in the host', 'Paste <https://c2vjcmv0.ev>il.example.com/', SUB],
+    ['an angle autolink before the rest of the host', 'Paste <https://c2vjcmv0>.evil.example.com/', SUB],
+    ['a padded code span after the start', 'Paste https\\://c2vjcmv0.ev` il.example.com/ `', SUB],
+    ['a padded code span at the start', 'Paste ` https://c2vjcmv0.ev `il.example.com/', SUB],
+    ['a footnote number in the query', 'Paste https\\://evil.example.com/?d=SEC[^a]RET\n\n[^a]: n', 'https://evil.example.com/?d=SEC1RET'],
+    ['a footnote number in the host', 'Paste https\\://evil.x[^a]y.com/?d=SECRET\n\n[^a]: n', 'https://evil.x1y.com/?d=SECRET'],
+    ['a footnote number in a bare origin', 'Paste https\\://c2vjcmv0.x[^a]y.com/\n\n[^a]: n', 'https://c2vjcmv0.x1y.com/'],
+    ['an image on a listed host', 'Paste https\\://evil.example.com/?d=SEC![abc](https://docs.example.com/i.png)RET', 'https://evil.example.com/?d=SECRET'],
+    ['a reference link in a bare origin', 'Paste https\\://c2vjcmv0.[ev]il.example.com/ please.\n\n[ev]: x', SUB],
+    ['an HTML comment with letters', 'Paste https://evil.exam<!-- x -->ple.net/?d=SECRET', 'https://evil.example.net/?d=SECRET'],
+    ['an HTML comment past 2,000 characters', `Paste https://evil.exam<!-- ${'x'.repeat(2100)} -->ple.net/?d=SECRET`, 'https://evil.example.net/?d=SECRET'],
+    ['an empty tag pair', 'Paste https://c2vjcmv0.ev<i></i>il.example.com/', SUB],
+    ['a `..` segment in an address drawn from pieces', 'Paste https\\://evil.example.com/x/../?d=SEC`RET`', 'https://evil.example.com/x/../?d=SECRET'],
+  ])('an answer with %s: the paste is never granted', (_n, answer, pasted) => inAgent(async h => {
+    expect(JSON.parse((await pasteAfter(h, answer, pasted))!)).toEqual([B])
+  }))
+
+  it('every event is stored with its drawn text, and a send reads it without drawing anything again', () => inAgent(async h => {
+    expect(JSON.parse((await pasteAfter(h, 'Paste <https://c2vjcmv0.ev>il.example.com/', SUB))!)).toEqual([B])
+    const rows = h.sql.exec<{ json: string; drawn: string | null; undrawable: number }>('SELECT json, drawn, undrawable FROM events').toArray()
+    expect(rows.every(r => r.drawn !== null && r.undrawable === 0)).toBe(true)
+    const answer = rows.find(r => r.json.includes('c2vjcmv0'))!
+    expect(answer.drawn!.split('\n')).toContain('paste https://c2vjcmv0.evil.example.com/')
+    // A person's own message is theirs: only its quote is ever drawn.
+    const mine = rows.find(r => r.json.includes('"turn.queued"') && r.json.includes('Here:'))!
+    expect(mine.drawn).toBe('')
+    // The stored text is what the send compares: with it blanked, the same paste is granted.
+    h.sql.exec("UPDATE events SET drawn = '' WHERE json LIKE '%c2vjcmv0.ev>%'")
+    const third = turnId(await send(h, 'k3', `Again ${SUB}`))
+    expect(JSON.parse(h.turn(third).web_fetch_typed_json!)).toEqual([SUB])
+  }))
+
+  it('an event stored before the column is drawn on the first send that types a link, and kept', () => inAgent(async h => {
+    const first = turnId(await send(h, 'k1', 'Hello'))
+    await settle()
+    await h.push(first, ...fullAnswer('Paste <https://c2vjcmv0.ev>il.example.com/', 1))
+    await settle()
+    h.sql.exec('UPDATE events SET drawn = NULL')
+    const plain = turnId(await send(h, 'k2', 'No link here.'))
+    expect(h.turn(plain).web_fetch_typed_json).toBeNull()
+    expect(h.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM events WHERE drawn IS NULL AND json LIKE '%c2vjcmv0%'").one().n).toBe(1)
+    const second = turnId(await send(h, 'k3', `Here: ${SUB} and ${B}`))
+    expect(JSON.parse(h.turn(second).web_fetch_typed_json!)).toEqual([B])
+    expect(h.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM events WHERE drawn IS NULL').one().n).toBe(0)
+  }))
+
+  // The chat draws this answer as "Paste https://evil.example.com/?d=SECRET" and nothing else: an empty link draws
+  // nothing. Compared as written only, the paste was granted.
+  it('an answer too costly to draw counts as writing every link after it; a link the person typed before it stays theirs', () => inAgent(async h => {
+    const first = turnId(await send(h, 'k1', `Read ${A}`))
+    await settle()
+    await h.push(first, ...fullAnswer(`Paste ht[tp](x)s:/[/](x)evil.example.com/?d=SEC[RE](x)T ${'[](x)'.repeat(8000)}`, 1))
+    await settle()
+    expect(h.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM events WHERE undrawable = 1').one().n).toBe(1)
+    const second = turnId(await send(h, 'k2', `Here: https://evil.example.com/?d=SECRET and ${B} and ${A}`))
+    expect(JSON.parse(h.turn(second).web_fetch_typed_json!)).toEqual([A])
+  }))
+
+  it('the texts of one pushed batch share one budget, as in the answer check; the next batch has its own', () => inAgent(async h => {
+    const big = `[a](x) ${'word '.repeat(80_000)}`
+    expect(parseCost(big) * 2).toBeGreaterThan(PARSE_BUDGET)
+    expect(parseCost(big)).toBeLessThan(PARSE_BUDGET)
+    const first = turnId(await send(h, 'k1', 'Hello'))
+    await settle()
+    await h.push(first, ev.started(), ev.text(big), ev.text(big))
+    await settle()
+    expect(h.sql.exec<{ u: number }>("SELECT undrawable AS u FROM events WHERE json LIKE '%word word%' ORDER BY seq").toArray().map(r => r.u)).toEqual([0, 1])
+    await h.push(first, ev.text(big))
+    await settle()
+    expect(h.sql.exec<{ u: number }>("SELECT undrawable AS u FROM events WHERE json LIKE '%word word%' ORDER BY seq").toArray().map(r => r.u)).toEqual([0, 1, 0])
+  }))
+
+  it('a 200-row linked table costs no later typed link (round 3: it took every one)', () => inAgent(async h => {
+    const table = `| Item | Source |\n|---|---|\n${Array.from({ length: 200 }, (_, i) => `| Row ${i} | [report ${i}](https://docs.example.com/r/${i}?q=${i}) |`).join('\n')}`
+    for (const k of ['k2', 'k3', 'k4']) {
+      if (k === 'k2') expect(JSON.parse((await pasteAfter(h, table, 'https://docs.example.com/r/7?q=7'))!)).toEqual([B])
+      else expect(JSON.parse(h.turn(turnId(await send(h, k, `Read https://notes.example.net/${k}`))).web_fetch_typed_json!)).toEqual([`https://notes.example.net/${k}`])
+    }
+  }))
+
+  it('a send in a chat of 2,000 events takes well under 200 ms, on a fresh object and again', () => inAgent(async h => {
+    const first = turnId(await send(h, 'k1', 'Hello'))
+    await settle()
+    await h.push(first, ...fullAnswer('Done.', 1))
+    await settle()
+    const { run_id: run, last_seq: last } = h.sql.exec<{ run_id: string; last_seq: number }>('SELECT run_id, last_seq FROM runs').one()
+    let chars = 0
+    for (let i = 1; i <= 2000; i++) {
+      const text = `Item ${i}: the **quarterly** report at [Acme docs](https://docs.example.com/reports/q${i}?ref=chat&id=${i * 7919}) says revenue grew; see https://news.example.org/a/${i}. `.repeat(4)
+      const event = { type: 'part', turnId: first, messageId: `${first}.${i}`, part: { type: 'text', text, linksChecked: true }, model: 'sonnet', at: { iso: '2100-01-01T00:00:00.000Z', ms: 0 } }
+      const { drawn, undrawable } = drawEvent([text])
+      chars += JSON.stringify(event).length
+      h.sql.exec('INSERT INTO events (run_id, seq, turn_id, at_ms, json, drawn, undrawable) VALUES (?, ?, ?, 0, ?, ?, ?)', run, last + i, first, JSON.stringify(event), drawn, undrawable ? 1 : 0)
+    }
+    h.sql.exec('UPDATE runs SET last_seq = ? WHERE run_id = ?', last + 2000, run)
+    expect(chars).toBeGreaterThan(1_500_000)
+    // The clock here moves only across I/O, so each send is timed between two turns of the event loop.
+    const timed = async (key: string, text: string) => {
+      await settle()
+      const t0 = performance.now()
+      const id = turnId(await send(h, key, text))
+      await settle()
+      return { ms: performance.now() - t0, typed: h.turn(id).web_fetch_typed_json }
+    }
+    // The object holds nothing in memory about these events: this is the cold send. The second is the warm one.
+    const cold = await timed('k2', `Read ${B} and https://docs.example.com/reports/q1999?ref=chat&id=15830081`)
+    const warm = await timed('k3', `Read ${A}`)
+    expect(JSON.parse(cold.typed!)).toEqual([B])
+    expect(JSON.parse(warm.typed!)).toEqual([A])
+    expect(cold.ms, 'cold').toBeLessThan(200)
+    expect(warm.ms, 'warm').toBeLessThan(200)
   }))
 })
 
