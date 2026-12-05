@@ -1,6 +1,6 @@
 // Stage 1 M4-U2b in the demo, on a phone (390px), in both themes: the tools connected by address (the list, a changed tool's page, the Admin's
 // step), the card for an unreviewed write (the one that must hold up narrow: admins approve on the go) and a script's step in its chat. The
-// desktop's, with the behavior: any-tool-cards-ui.spec.ts. It would fail if:
+// behavior is src/agent/mock-actions.test.ts and mock.connections.test.ts, with e2e/real/connect-ui.spec.ts and tool-page-ui.spec.ts. It would fail if:
 //  - any of them scrolled sideways, clipped a word, or ran a control or a long label past the screen (the host in "Sign in at <host>"
 //    wraps; the long note on the card wraps and is on screen whole);
 //  - the card's names didn't stack over their values on a phone, or its two answers didn't both fit (an admin's, and a Member's on the

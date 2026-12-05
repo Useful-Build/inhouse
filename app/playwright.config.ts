@@ -156,6 +156,16 @@ const webServers = [
   ...(testBuildOn && !testBuildRemote ? [testBuildServer()] : []),
 ]
 
+// Playwright workers per run, 1 unless E2E_WORKERS says more (1 to 4; any other value stops the run, so a typo can't pass as 1).
+// The default is what every run has used; a targeted run (.github/workflows/targeted.yml `workers`) trials more. One count
+// covers every project in the run, so a run of the demo's quarters can't give the visual project fewer than the rest.
+const workers = (() => {
+  const v = process.env.E2E_WORKERS
+  if (v === undefined || v === '') return 1
+  if (!/^[1-4]$/.test(v)) throw new Error(`E2E_WORKERS must be 1 to 4, got "${v}"`)
+  return Number(v)
+})()
+
 export default defineConfig({
   testDir: './e2e',
   // Playwright specs only: e2e/support/**/*.test.ts are Vitest unit tests (vitest.config.ts runs them).
@@ -163,7 +173,7 @@ export default defineConfig({
   timeout: 60_000,
   fullyParallel: false,
   retries: 0,
-  workers: 1,
+  workers,
   forbidOnly: ci,
   outputDir: `${out}/results`,
   // On CI also a JSON report, the run's test inventory (scripts/test-inventory.mjs): ci.yml checks each run's with it and

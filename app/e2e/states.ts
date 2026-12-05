@@ -1,5 +1,5 @@
 // The UI states the regression suite captures (visual.spec.ts) and scans (a11y.spec.ts).
-// Pages and pop-ups follow tour.spec.ts, plus the problem panel, the trace window, a Settings dropdown, the Library and See all,
+// Every page, scenario and pop-up, plus the problem panel, the trace window, a Settings dropdown, the Library and See all,
 // and the states only a click reaches: Today handled and all approved, Models' switches, a delete question, Select mode
 // in the Library and All chats, the Library's file viewer and an open Help guide.
 import { expect } from '@playwright/test'
@@ -290,7 +290,7 @@ export const STATES: UiState[] = [
   page_('act-settings-permissions', 'Normal', '#/settings/you-permissions', 'Done without asking', true),
   // The demo catch-up's PR 3: What the agent can do, the Slack page with its disclosure, the chats for the other write
   // cards (a batch that partly went out, a draft order, a refused stock call with its reduction, an order note).
-  // Approvals above now carries the two questions; the member's view is checked in questions-ceiling-demo.spec.ts.
+  // Approvals above now carries the two questions; the member's view is checked in src/agent/mock.questions-ceiling.test.ts.
   page_('act-settings-ceiling', 'Normal', '#/settings/team-ceiling', 'Actions in your tools', true),
   page_('act-settings-slack', 'Normal', '#/settings/team-slack', 'Alerts channel', true),
   // Stage 2 (A1, A2, A3; mockups 1B, 2B, 3A + 3C). A skill's page with the sharing switch (an admin reading Priya's private

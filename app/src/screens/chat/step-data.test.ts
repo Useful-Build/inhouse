@@ -2,9 +2,10 @@
 // write ("saved the report") counts as a read, or two sources get the same read.
 import fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
+import tracesJson from '@sample/traces.json'
 import type { AgentData, MessagePart, Trace, TraceStep, TraceStepKind } from '../../agent/types'
 import { ICON_NAMES } from '../../ui/icon-manifest'
-import { KIND_ICON, isScriptStep, mapLiveStepsToTraceRows, mapTraceToTraceRows, SCRIPT_STEP, sourcesOf, stepRows, stepsShown, toolInText, toolKeyOf, type TraceLiveOutcome, type TraceRow } from './step-data'
+import { KIND_ICON, isScriptStep, mapLiveStepsToTraceRows, mapTraceToTraceRows, plainStepDetail, SCRIPT_STEP, sourcesOf, stepRows, stepsShown, toolInText, toolKeyOf, type TraceLiveOutcome, type TraceRow } from './step-data'
 
 const data = { tools: { details: { klaviyo: { name: 'Klaviyo' }, gmail: { name: 'Gmail' }, library: { name: 'Library' }, shopify: { name: 'Shopify' }, shipbob: { name: 'ShipBob' } } } } as unknown as AgentData
 const step = (label: string, startMs = 0, endMs = 100, kind: TraceStepKind = 'tool', depth = 1, detail = ''): TraceStep => ({ label, kind, startMs, endMs, depth, detail })
@@ -142,6 +143,17 @@ describe('a script step and the tools connected by address', () => {
     expect(rows[0]).toMatchObject({ icon: 'code', title: SCRIPT_STEP, tool: null })
     expect(rows[1]).toMatchObject({ icon: KIND_ICON.tool, tool: 'shopify' })
     expect(ICON_NAMES as readonly string[]).toContain('code')
+  })
+  test("the ticket chat's script step is listed as a script and its window says what it asked for and got back (CH-37: the demo's browser check)", () => {
+    const sample = (tracesJson as unknown as { traces: Record<string, { steps: { label: string; kind: TraceStepKind; detail: string }[] }> }).traces
+    const found = Object.values(sample).flatMap(t => t.steps).filter(x => x.label === SCRIPT_STEP && x.detail.includes("Maya Lin's open ticket"))
+    expect(found).toHaveLength(1)
+    expect(isScriptStep({ ...step(found[0]!.label), kind: found[0]!.kind })).toBe(true)
+    const plain = plainStepDetail(found[0]!)
+    expect(plain).toContain("Asked for: Maya Lin's open ticket in Larkdesk, the refund on order 4807 in Shopify")
+    expect(plain).toContain('Got back: ticket 5102')
+    expect(plain).toContain('1 change waits for an admin')
+    expect(plain).not.toMatch(/Input:|Output:/)
   })
   test('only a tool step with that label is a script step', () => {
     expect(isScriptStep(step(SCRIPT_STEP))).toBe(true)

@@ -1,7 +1,7 @@
-// Stage 2 UI in the demo (desktop; the phone is stage2-ui-demo-phone.spec.ts): skill sharing (A1, mockup 1B), the websites
-// list (A2, mockup 2B) and the spend bar with the ceiling refusal (A3, mockup 3A + 3C). It would fail if a skill read
-// "Just me" on someone else's, if sharing didn't ask first and name the saved version, if a team skill still offered
-// "Edit in a chat", if a pasted link added its path, or if a cap over the ceiling saved or only said so in a toast.
+// Stage 2 UI in the demo (desktop; the phone is stage2-ui-demo-phone.spec.ts): skill sharing (A1, mockup 1B) and the spend bar with the
+// ceiling refusal (A3, mockup 3A + 3C). It would fail if a skill read "Just me" on someone else's, if sharing didn't ask first
+// and name the saved version, if a team skill still offered "Edit in a chat", or if a cap over the ceiling saved or only said
+// so in a toast. The websites list (A2) is src/screens/settings/website-list.test.ts and website-list-undo.test.ts.
 import { expect, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
 
@@ -74,50 +74,6 @@ test('Skills: your own private skill reads "Only you", keeps "Edit in a chat", a
   await ask.getByRole('button', { name: 'Share with team', exact: true }).click()
   await expect(main(page).locator('[data-sharing-label]')).toHaveText('Whole team')
   await expect(main(page).getByRole('button', { name: 'Edit in a chat' })).toHaveCount(0)
-})
-
-test('Websites: a list with Remove, a pasted link shows the site it adds, a bad name is refused under the field, and it survives a reload', async ({ fx, page }) => {
-  await start(page, fx, '#/settings/team-agent')
-  const sites = main(page).getByRole('region', { name: 'Websites it may read', exact: true })
-  const field = sites.getByRole('textbox', { name: 'Add a website', exact: true })
-  const add = sites.getByRole('button', { name: 'Add website', exact: true })
-  await expect(sites).toContainText('northlineoutdoor.com')
-  await expect(add).toBeDisabled()
-
-  await field.fill('https://www.kestrelsupply.com/wholesale/catalog')
-  // The host as pasted (www kept): the server and the runner match hosts exactly. Its bare name comes as a second row (S-27).
-  await expect(sites).toContainText('Adds www.kestrelsupply.com and kestrelsupply.com')
-  await add.click()
-  await expect(sites.getByRole('button', { name: 'Remove www.kestrelsupply.com', exact: true })).toBeVisible()
-  await expect(sites.getByRole('button', { name: 'Remove kestrelsupply.com', exact: true })).toBeVisible()
-  await expect(field).toHaveValue('')
-
-  await field.fill('https://WWW.kestrelsupply.com/other')
-  await expect(sites).toContainText('www.kestrelsupply.com is already on the list.')
-  await expect(add).toBeDisabled()
-  await field.fill('http://10.0.0.1/admin')
-  await expect(sites).toContainText('Use a website name like example.com, not an address.')
-  await field.fill('https://erp.local/login')
-  await expect(sites).toContainText('erp.local is a name inside a network')
-  await expect(add).toBeDisabled()
-
-  await page.reload()
-  await expect(sites).toContainText('www.kestrelsupply.com')
-  // Each half of the pair comes off on its own.
-  await sites.getByRole('button', { name: 'Remove kestrelsupply.com', exact: true }).click()
-  await expect(sites.getByRole('button', { name: 'Remove kestrelsupply.com', exact: true })).toHaveCount(0)
-  await expect(sites.getByRole('button', { name: 'Remove www.kestrelsupply.com', exact: true })).toBeVisible()
-  await sites.getByRole('button', { name: 'Remove ups.com', exact: true }).click()
-  await expect(sites.getByRole('button', { name: 'Remove ups.com', exact: true })).toHaveCount(0)
-  await expect(toast(page, 'Removed ups.com')).toBeVisible()
-  // Undo puts back only ups.com, onto the list as it is now: a site added since stays.
-  // dhl.com isn't in the demo's sample list (fedex.com already is).
-  await field.fill('dhl.com')
-  await add.click()
-  await expect(sites.getByRole('button', { name: 'Remove dhl.com', exact: true })).toBeVisible()
-  await toast(page, 'Removed ups.com').getByRole('button', { name: 'Undo', exact: true }).click()
-  await expect(sites.getByRole('button', { name: 'Remove ups.com', exact: true })).toBeVisible()
-  await expect(sites.getByRole('button', { name: 'Remove dhl.com', exact: true })).toBeVisible()
 })
 
 test('Spending cap: the bar shows this month against the cap and the plan limit, and a cap over the limit is refused under the field', async ({ fx, page }) => {
