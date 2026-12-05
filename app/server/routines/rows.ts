@@ -21,6 +21,8 @@ export interface RoutineRow {
   more_times: string | null
   /** The day of the month, 1 to 28 or -1 for the last (0885); null: the weekday mask rules. */
   month_day: number | null
+  /** The weekdays the later times run on (0900); null: every day the routine runs. Cleared by any schedule edit. */
+  more_days_mask: number | null
   missed: 'skip' | 'catch_up'
   catch_up_within_min: number
   need: number

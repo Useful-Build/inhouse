@@ -39,7 +39,7 @@ function world() {
   const routes: Routes = {
     ...reads({ chats: [chatRow('c1')], routines: { routines: [routine], deleted: [], enabled: { rt_a: true } } }),
     'GET /api/library?limit=100': () => ({ body: { items: w.library, nextCursor: null } }),
-    'GET /api/today': () => ({ body: { items: w.today, aside: {} } }),
+    'GET /api/today': () => ({ body: { items: w.today, aside: {}, newAt: {}, check: { lastAt: null, nextAt: null } } }),
     'GET /api/activity?limit=100': () => ({ body: { items: w.activity, nextCursor: null } }),
     'GET /api/notifications': () => ({ body: { items: w.notifications } }),
     'POST /api/routines/rt_a/run': { body: { routine: 'rt_a', at: iso(NOW) } },
@@ -147,7 +147,7 @@ describe('a refresh never undoes a write, never turns a list into an error, neve
     const ID = card('a').id
     const h = held({
       ...routes,
-      'GET /api/today': () => ({ body: { items: w.today, aside } }),
+      'GET /api/today': () => ({ body: { items: w.today, aside, newAt: {}, check: { lastAt: null, nextAt: null } } }),
       [`PUT /api/today/${ID}/aside`]: r => {
         const reason = JSON.parse(r.body ?? '{}').reason as string | null
         const record = { reason, at: iso(2000), by: 'm_Sam', loggedAt: iso(2000), rev: (JSON.parse(r.body ?? '{}').ifRev as number) + 1 }
@@ -176,7 +176,7 @@ describe('a refresh never undoes a write, never turns a list into an error, neve
     let aside: Record<string, unknown> = { [ID]: { reason: 'dismissed', at: iso(2000), by: 'm_Sam', loggedAt: iso(2000), rev: 1 } }
     const { agent } = await loaded({
       ...routes,
-      'GET /api/today': () => ({ body: { items: w.today, aside } }),
+      'GET /api/today': () => ({ body: { items: w.today, aside, newAt: {}, check: { lastAt: null, nextAt: null } } }),
       [`PUT /api/today/${ID}/aside`]: r => {
         const record = { reason: null, at: iso(2000), by: 'm_Sam', loggedAt: iso(2000), rev: (JSON.parse(r.body ?? '{}').ifRev as number) + 1 }
         aside = { [ID]: record }
@@ -226,7 +226,7 @@ describe('a refresh never undoes a write, never turns a list into an error, neve
     let agent: HttpAgent | null = null
     const s = server({
       ...routes,
-      'GET /api/today': () => ({ body: { items: all.filter(k => !hide.has(k) && !absent.has(k)).map(card), aside: recs } }),
+      'GET /api/today': () => ({ body: { items: all.filter(k => !hide.has(k) && !absent.has(k)).map(card), aside: recs, newAt: {}, check: { lastAt: null, nextAt: null } } }),
       ...Object.fromEntries(all.map(k => [`PUT /api/today/${card(k).id}/aside`, (r: { body?: string }) => {
         const b = JSON.parse(r.body ?? '{}') as { reason: string | null; ifRev: number }
         if (b.reason === null) hide.delete(k); else hide.add(k)

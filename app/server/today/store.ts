@@ -3,7 +3,8 @@
 // (`TodayItemSchema`) and fail loud on a row that doesn't parse.
 import type { Problem } from '../../shared/contract/problem.ts'
 import { TodayItemSchema } from '../../shared/contract/today.ts'
-import type { TodayAside, TodayItem } from '../../shared/contract/today.ts'
+import type { Instant } from '../../shared/contract/common.ts'
+import type { TodayAnswer, TodayAside } from '../../shared/contract/today.ts'
 import { recordActivity } from '../activity/store.ts'
 import { auditInsert } from '../db/audit.ts'
 import type { AuditHook } from '../db/audit.ts'
@@ -16,7 +17,7 @@ import { intlZone } from '../routines/slots.ts'
 import { brandCurrency } from './result.ts'
 import { cardId } from './ids.ts'
 import { cardProblem, toProblem } from './problem.ts'
-import { todayView } from './view.ts'
+import { nextCheckMs, todayView } from './view.ts'
 import type { RoutineFacts, SlotFacts } from './view.ts'
 
 export const MORNING_CHECK_ROUTINE = 'routine-morning-check'
@@ -39,6 +40,11 @@ interface AsideRow {
 }
 
 const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
+/** An ended slot's end: a shown run without one is a broken row, so it throws. */
+const endedAt = (s: SlotFacts): number => {
+  if (s.ended_at_ms === null) throw new Error(`today: the shown run ${s.slot_key} has no end time`)
+  return s.ended_at_ms
+}
 const record = (r: AsideRow): TodayAside => ({ reason: r.reason, at: instant(r.at_ms), by: r.by, loggedAt: instant(r.at_ms), rev: r.rev })
 const DAY = 86_400_000
 const dayBefore = (date: string): string => new Date(Date.parse(`${date}T00:00:00Z`) - DAY).toISOString().slice(0, 10)
@@ -56,7 +62,13 @@ interface Shown {
   /** Which of them are items of the shown run or cards: every id the aside rows may name. */
   ids: string[]
   zone: (ms: number) => { date: string }
+  /** The shown items a later check of today found first, and when their rows were stored. */
+  newAt: Record<string, Instant>
+  check: { lastAt: Instant | null; nextAt: Instant | null }
 }
+
+type RoutineSelect = { id: string; enabled: number; deleted_at_ms: number | null; days_mask: number; hour: number; minute: number; month_day: number | null; more_times: string | null; more_days_mask: number | null; updated_at_ms: number }
+interface ItemRow { item_json: string; created_at_ms: number; first_slot_key: string | null }
 
 export function todayStore({ db, hook = s => s }: { db: D1Database; hook?: AuditHook }) {
   const prep = (s: Stmt): D1PreparedStatement => db.prepare(s.sql).bind(...s.params)
@@ -65,12 +77,13 @@ export function todayStore({ db, hook = s => s }: { db: D1Database; hook?: Audit
     const tz = await brandZone(db)
     const zone = intlZone(tz)
     const today = zone(nowMs).date
-    const routineRow = await first<{ id: string; enabled: number; deleted_at_ms: number | null; days_mask: number; hour: number; minute: number; month_day: number | null }>(
-      db, stmt('SELECT id, enabled, deleted_at_ms, days_mask, hour, minute, month_day FROM routines WHERE id = ?', MORNING_CHECK_ROUTINE),
+    const routineRow = await first<RoutineSelect>(
+      db, stmt('SELECT id, enabled, deleted_at_ms, days_mask, hour, minute, month_day, more_times, more_days_mask, updated_at_ms FROM routines WHERE id = ?', MORNING_CHECK_ROUTINE),
     )
     const routine: RoutineFacts | null = routineRow && {
       id: routineRow.id, enabled: routineRow.enabled === 1, deleted: routineRow.deleted_at_ms !== null,
       days_mask: routineRow.days_mask, hour: routineRow.hour, minute: routineRow.minute, month_day: routineRow.month_day,
+      more_times: routineRow.more_times, more_days_mask: routineRow.more_days_mask, updatedAtMs: routineRow.updated_at_ms,
     }
     const slots = await all<SlotFacts>(db, stmt(
       `SELECT slot_key, local_date, local_time, state, reason, failure, result_text, claimed_at_ms, ended_at_ms FROM routine_slots
@@ -78,12 +91,23 @@ export function todayStore({ db, hook = s => s }: { db: D1Database; hook?: Audit
     ))
     const view = todayView({ nowMs, tz, routine, slots })
     const currency = await brandCurrency(db)
-    const items: TodayItem[] = view.shown === null ? [] : (await all<{ item_json: string }>(
-      db, stmt('SELECT item_json FROM today_items WHERE slot_key = ? ORDER BY rowid', view.shown.slot_key),
-    )).map(r => TodayItemSchema.parse(JSON.parse(r.item_json)))
+    const rows = view.shown === null ? [] : await all<ItemRow>(
+      db, stmt('SELECT item_json, created_at_ms, first_slot_key FROM today_items WHERE slot_key = ? ORDER BY rowid', view.shown.slot_key),
+    )
+    const items = rows.map(r => ({ item: TodayItemSchema.parse(JSON.parse(r.item_json)), row: r }))
     const cards = await Promise.all(view.cards.map(async c => cardProblem(c, await cardId(c.localDate, c.cause, c.hashed), currency)))
-    const problems = [...items.map(i => toProblem(i, currency)), ...cards]
-    return { problems, ids: problems.map(p => p.id), zone }
+    const problems = [...items.map(i => toProblem(i.item, currency, i.row.created_at_ms)), ...cards]
+    // A later find: first stored by a run of today that isn't the day's first valid one (a row from before 0900 has no
+    // first slot and carries no mark; neither does yesterday's run).
+    const newAt = Object.fromEntries(items
+      .filter(i => view.firstOfDay !== null && i.row.first_slot_key !== null && i.row.first_slot_key !== view.firstOfDay)
+      .map(i => [i.item.id, instant(i.row.created_at_ms)]))
+    const nextMs = nextCheckMs(routine, tz, nowMs)
+    const check = {
+      lastAt: view.shown === null ? null : instant(endedAt(view.shown)),
+      nextAt: nextMs === null ? null : instant(nextMs),
+    }
+    return { problems, ids: problems.map(p => p.id), zone, newAt, check }
   }
 
   const asideRows = async (ids: readonly string[]): Promise<AsideRow[]> => {
@@ -98,13 +122,17 @@ export function todayStore({ db, hook = s => s }: { db: D1Database; hook?: Audit
 
   return {
     /** Route 57: the cards to show (set aside ones left out) and the records of every card of the shown run. */
-    async read(nowMs: number): Promise<{ items: Problem[]; aside: Record<string, TodayAside> }> {
+    async read(nowMs: number): Promise<TodayAnswer> {
       const s = await shown(nowMs)
       const rows = await asideRows(s.ids)
       const byId = new Map(rows.map(r => [r.item_id, r]))
+      const items = s.problems.filter(p => { const r = byId.get(p.id); return r === undefined || !hides(r, nowMs, s.zone) })
+      const listed = new Set(items.map(p => p.id))
       return {
-        items: s.problems.filter(p => { const r = byId.get(p.id); return r === undefined || !hides(r, nowMs, s.zone) }),
+        items,
         aside: Object.fromEntries(rows.map(r => [r.item_id, record(r)])),
+        newAt: Object.fromEntries(Object.entries(s.newAt).filter(([id]) => listed.has(id))),
+        check: s.check,
       }
     },
 

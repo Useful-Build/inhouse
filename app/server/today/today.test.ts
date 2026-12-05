@@ -27,6 +27,8 @@ import { intlZone } from '../routines/slots.ts'
 import { wrapD1 } from '../routines/test-kit.ts'
 import { todayStore } from './store.ts'
 import { SYSTEM_ROUTINE_PROMPTS } from '../routines/prompts.ts'
+import { PROBLEM_KINDS } from '../../shared/contract/today.ts'
+import type { ProblemKey } from '../../shared/contract/today.ts'
 
 const db = env.DB
 const ROUTINE = 'routine-morning-check'
@@ -42,10 +44,17 @@ const tool = (connector: string): ToolInfo => ({ name: 'orders_list', connector,
 const hubWith = (tools: ToolInfo[]) => ({ listTools: async () => ({ ok: true as const, value: tools }) })
 const SHOPIFY = hubWith([tool('shopify')])
 
-const item = (key: string, over: Record<string, unknown> = {}) => ({
-  key, sev: '#b23c22', area: 'Orders', title: `Title of ${key}`, sub: 'sub', cost: { minor: 100, currency: 'USD' }, costNote: 'at risk', next: 'Do the next thing',
-  found: [['Late orders', '4']], sources: [{ n: '#1042', text: 'Placed 9 days ago' }], since: '2026-05-30T09:00:00-04:00', ...over,
-})
+/** The tests' short names for the problem kinds (the key is the kind): `a` and `b` are two kinds read from different areas. */
+const KIND: Record<string, ProblemKey> = { a: 'late-orders', b: 'oversold', c: 'refund-spike', d: 'low-stock' }
+const keyOf = (name: string): string => KIND[name] ?? name
+const item = (name: string, over: Record<string, unknown> = {}) => {
+  const key = keyOf(name)
+  const kind = PROBLEM_KINDS[key as ProblemKey] ?? { area: 'Orders', sevs: ['#b23c22'] }
+  return {
+    key, sev: kind.sevs.at(-1), area: kind.area, title: `Title of ${name}`, sub: 'sub', cost: { minor: 100, currency: 'USD' }, costNote: 'at risk', next: 'Do the next thing',
+    found: [['Late orders', '4']], sources: [{ n: '#1042', text: 'Placed 9 days ago' }], since: '2026-05-30T09:00:00-04:00', ...over,
+  }
+}
 const result = (keys: string[], over: Record<string, unknown> = {}) => ({ coverage: 'complete', gaps: [], items: keys.map(k => item(k)), ...over })
 
 let n = 0
@@ -90,11 +99,11 @@ beforeEach(async () => {
 })
 
 describe('the migration', () => {
-  it("makes the system routine row: every day at 06:00, every stage, catch up for six hours, with a prompt ref that has a prompt", async () => {
+  it("makes the system routine row (0221), moved by 0900: every day at 06:00, weekdays also 13:00 and 18:00, every stage, catch up for four hours, with a prompt ref that has a prompt", async () => {
     const r = await db.prepare('SELECT * FROM routines WHERE id = ?').bind(ROUTINE).first<Record<string, unknown>>()
     expect(r).toMatchObject({
-      origin: 'system', kind: 'morning_check', name: 'Morning check', prompt_ref: 'morning-check', days_mask: 127, hour: 6, minute: 0, missed: 'catch_up',
-      catch_up_within_min: 360, need: 0, enabled: 1, creator_id: 'm_system', rev: 1,
+      origin: 'system', kind: 'morning_check', name: 'Store check', prompt_ref: 'morning-check', days_mask: 127, hour: 6, minute: 0, missed: 'catch_up',
+      more_times: '13:00,18:00', more_days_mask: 31, month_day: null, catch_up_within_min: 240, need: 0, enabled: 1, creator_id: 'm_system', rev: 1,
     })
     expect(r!.checked_until_ms).toBeGreaterThan(1_700_000_000_000)
     expect(Object.hasOwn(SYSTEM_ROUTINE_PROMPTS, r!.prompt_ref as string)).toBe(true)
@@ -108,11 +117,11 @@ describe('a morning check moved to a day of the month (S-44)', () => {
       // Monday 2026-06-08 at 12:00 EDT, past 06:10 with no slot: a daily check owes the card; one monthly on the 1st doesn't.
       const monday = at('2026-06-08T16:00:00Z')
       await set(127, null)
-      expect(await titles(monday)).toEqual(["The morning check hasn't run today"])
+      expect(await titles(monday)).toEqual(["The store check hasn't run today"])
       await set(1, 1)
       expect(await titles(monday)).toEqual([])
       // The 1st itself (a Monday this month), past the deadline: the card.
-      expect(await titles(at('2026-06-01T16:00:00Z'))).toEqual(["The morning check hasn't run today"])
+      expect(await titles(at('2026-06-01T16:00:00Z'))).toEqual(["The store check hasn't run today"])
     } finally {
       await set(127, null)
     }
@@ -137,7 +146,7 @@ describe('order, not delivery', () => {
       expect(await titles()).toEqual(['Title of a'])
       // `a` is one row, reported by the newer slot; `b` stays stored under the older slot and is never listed.
       expect(await rowCount()).toBe(2)
-      expect((await db.prepare('SELECT slot_key FROM today_items WHERE key = ?').bind('a').first<string>('slot_key'))).toBe(manual.key)
+      expect((await db.prepare('SELECT slot_key FROM today_items WHERE key = ?').bind(keyOf('a')).first<string>('slot_key'))).toBe(manual.key)
     })
   }
 
@@ -151,7 +160,7 @@ describe('order, not delivery', () => {
     const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
     await deliver(s, { coverage: 'complete', gaps: [], items: [item('a'), item('b', { since: 'last Tuesday' })] }, at('2026-06-01T10:03:00Z'))
     const rows = (await db.prepare('SELECT id, key, local_date, run_id, item_json FROM today_items ORDER BY rowid').all<{ id: string; key: string; local_date: string; run_id: string; item_json: string }>()).results
-    expect(rows.map(r => [r.key, r.local_date, r.run_id])).toEqual([['a', DAY, s.runId], ['b', DAY, s.runId]])
+    expect(rows.map(r => [r.key, r.local_date, r.run_id])).toEqual([[keyOf('a'), DAY, s.runId], [keyOf('b'), DAY, s.runId]])
     const [a, b] = rows.map(r => JSON.parse(r.item_json))
     expect(a).toMatchObject({ id: rows[0].id, routineRun: s.runId, since: { iso: '2026-05-30T13:00:00.000Z', ms: at('2026-05-30T13:00:00Z') }, foundAt: { ms: at('2026-06-01T10:03:00Z') } })
     expect(b.since).toBeNull()
@@ -297,13 +306,12 @@ describe('the coverage backstop and incomplete runs', () => {
     expect(adminNotice).toBeGreaterThanOrEqual(1)
   })
 
-  it('11 items: 10 shown, a card says so', async () => {
+  it('10 items of 4 kinds (suffixed keys among them): one card per kind, the repeats dropped and counted, no cap reached', async () => {
     const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
-    await deliver(s, result(Array.from({ length: 11 }, (_, i) => `k-${i}`)), at('2026-06-01T10:03:00Z'))
-    const shown = await titles()
-    expect(shown).toHaveLength(11)
-    expect(shown.at(-1)).toBe('The 6:00 AM check found more than 10 things; showing 10')
-    expect((await slotRow(s.key))?.result_text).toBe('found more than 10 things; showing 10 (fixed: 1 over the cap)')
+    const names = ['a', 'b', 'c', 'd', 'a', 'b', 'c', 'd', 'a', 'b']
+    await deliver(s, result([], { items: names.map((x, i) => item(x, { key: i < 4 ? keyOf(x) : `${keyOf(x)}-sku-${i}` })) }), at('2026-06-01T10:03:00Z'))
+    expect(await titles()).toEqual(['Title of a', 'Title of b', 'Title of c', 'Title of d'])
+    expect((await slotRow(s.key))?.result_text).toBe('found 4 things (fixed: 6 repeated, 6 rekeyed)')
   })
 
   it('dismissing an incomplete card leaves a later failed card of the same day visible', async () => {
@@ -331,6 +339,11 @@ describe('set aside', () => {
 
   it('a snooze at 23:50 comes back after local midnight; a dismissal stays through a second run that day; a new date shows the problem again', async () => {
     const [a, b] = await seed()
+    // The weekday's 13:00 and 18:00 checks find the same two: the same ids, so one card each.
+    for (const [time, iso] of [['13:00', '2026-06-01T17:00:00Z'], ['18:00', '2026-06-01T22:00:00Z']] as const) {
+      await deliver(await addSlot({ claimed: at(iso), time }), result(['a', 'b']), at(iso) + 180_000)
+    }
+    expect(await rowCount()).toBe(2)
     const snoozedAt = at('2026-06-02T03:50:00Z') // 23:50 June 1 in New York
     expect('ok' in await w(a.id, 'snoozed', 0, snoozedAt)).toBe(true)
     expect('ok' in await w(b.id, 'dismissed', 0, snoozedAt)).toBe(true)
@@ -414,7 +427,7 @@ describe('the routes (rows 57 and 58), every role', () => {
     for (const p of [person(MEMBER, 'member'), person(ADMIN, 'admin'), inhouse(true)]) {
       const r = await send(p, 'GET', '/api/today')
       expect(r.status).toBe(200)
-      expect(Object.keys(r.body).sort()).toEqual(['aside', 'items'])
+      expect(Object.keys(r.body).sort()).toEqual(['aside', 'check', 'items', 'newAt'])
     }
     expect(await send(inhouse(false), 'GET', '/api/today')).toEqual({ status: 403, body: { error: { code: 'forbidden', reason: 'grant_required' } } })
   })

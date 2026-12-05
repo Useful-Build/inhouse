@@ -60,7 +60,16 @@ Checks the store each morning for orders, stock and money that need a person.
           "properties": {
             "key": {
               "type": "string",
-              "description": "at most 48 characters; matches ^[a-z0-9]+(-[a-z0-9]+){0,5}$"
+              "enum": [
+                "late-orders",
+                "unpaid-orders",
+                "open-returns",
+                "returns-not-restocked",
+                "refund-spike",
+                "low-stock",
+                "out-of-stock",
+                "oversold"
+              ]
             },
             "sev": {
               "type": "string",
