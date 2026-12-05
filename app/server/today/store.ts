@@ -67,7 +67,7 @@ interface Shown {
   check: { lastAt: Instant | null; nextAt: Instant | null }
 }
 
-type RoutineSelect = { id: string; enabled: number; deleted_at_ms: number | null; days_mask: number; hour: number; minute: number; month_day: number | null; more_times: string | null; more_days_mask: number | null }
+type RoutineSelect = { id: string; enabled: number; deleted_at_ms: number | null; days_mask: number; hour: number; minute: number; month_day: number | null; more_times: string | null; more_days_mask: number | null; updated_at_ms: number }
 interface ItemRow { item_json: string; created_at_ms: number; first_slot_key: string | null }
 
 export function todayStore({ db, hook = s => s }: { db: D1Database; hook?: AuditHook }) {
@@ -78,12 +78,12 @@ export function todayStore({ db, hook = s => s }: { db: D1Database; hook?: Audit
     const zone = intlZone(tz)
     const today = zone(nowMs).date
     const routineRow = await first<RoutineSelect>(
-      db, stmt('SELECT id, enabled, deleted_at_ms, days_mask, hour, minute, month_day, more_times, more_days_mask FROM routines WHERE id = ?', MORNING_CHECK_ROUTINE),
+      db, stmt('SELECT id, enabled, deleted_at_ms, days_mask, hour, minute, month_day, more_times, more_days_mask, updated_at_ms FROM routines WHERE id = ?', MORNING_CHECK_ROUTINE),
     )
     const routine: RoutineFacts | null = routineRow && {
       id: routineRow.id, enabled: routineRow.enabled === 1, deleted: routineRow.deleted_at_ms !== null,
       days_mask: routineRow.days_mask, hour: routineRow.hour, minute: routineRow.minute, month_day: routineRow.month_day,
-      more_times: routineRow.more_times, more_days_mask: routineRow.more_days_mask,
+      more_times: routineRow.more_times, more_days_mask: routineRow.more_days_mask, updatedAtMs: routineRow.updated_at_ms,
     }
     const slots = await all<SlotFacts>(db, stmt(
       `SELECT slot_key, local_date, local_time, state, reason, failure, result_text, claimed_at_ms, ended_at_ms FROM routine_slots

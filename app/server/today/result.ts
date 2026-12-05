@@ -36,6 +36,9 @@ export const kindsReadFrom = (areas: readonly string[]): ProblemKey[] =>
  * date (the newest valid slot claimed before this one) hands its items of the kinds read from `gaps` to this slot, so
  * Today, which shows one run's items, still lists them. Runs after the item upserts in the same batch: a card this run
  * found itself is already this slot's and isn't touched. The rows keep their run and text (what found them).
+ * Accepted: when runs overlap (a Run now beside a scheduled check), a run claimed earlier that ends later never moves a
+ * newer run's cards, so a card carried onto the newer run stays until the next check, even if the late run read that
+ * area and didn't find it.
  */
 export function carryForward(db: D1Database, slot: Pick<EndSlot, 'slot_key' | 'routine_id' | 'local_date' | 'claimed_at_ms'>, gaps: readonly string[]): D1PreparedStatement | null {
   const kinds = kindsReadFrom(gaps)
@@ -49,17 +52,21 @@ export function carryForward(db: D1Database, slot: Pick<EndSlot, 'slot_key' | 'r
 }
 
 /**
- * Dedupe rule 7's reads, before the batch: which of these ids are already stored for the date, and whether a valid run
- * of the same routine and date ended before this slot (then a find is a later check's).
+ * Dedupe rule 7's reads, before the batch: which of these ids are already stored for the date, whether a valid run of the
+ * same routine and date was claimed before this slot (then a find is a later check's), and whether one claimed after it
+ * has already ended (this run then ends behind a newer one: Today shows the newer run, so this one rings nothing).
  */
-export async function earlierFinds(db: D1Database, slot: Pick<EndSlot, 'routine_id' | 'local_date' | 'claimed_at_ms'>, ids: readonly string[]): Promise<{ stored: Set<string>; laterCheck: boolean }> {
+export async function earlierFinds(db: D1Database, slot: Pick<EndSlot, 'routine_id' | 'local_date' | 'claimed_at_ms'>, ids: readonly string[]): Promise<{ stored: Set<string>; laterCheck: boolean; overtaken: boolean }> {
   const stored = new Set<string>()
   // D1 binds at most 100 parameters per statement; a result has at most 10 items.
   if (ids.length > 0) {
     const rows = await db.prepare(`SELECT id FROM today_items WHERE local_date = ? AND id IN (${ids.map(() => '?').join(', ')})`).bind(slot.local_date, ...ids).all<{ id: string }>()
     for (const r of rows.results) stored.add(r.id)
   }
-  const earlier = await db.prepare(`SELECT 1 AS one FROM routine_slots WHERE routine_id = ? AND local_date = ? AND ${VALID_SLOT} AND claimed_at_ms < ? LIMIT 1`)
-    .bind(slot.routine_id, slot.local_date, slot.claimed_at_ms).first<{ one: number }>()
-  return { stored, laterCheck: earlier !== null }
+  const around = await db.prepare(
+    `SELECT EXISTS (SELECT 1 FROM routine_slots WHERE routine_id = ?1 AND local_date = ?2 AND ${VALID_SLOT} AND claimed_at_ms < ?3) AS earlier,
+            EXISTS (SELECT 1 FROM routine_slots WHERE routine_id = ?1 AND local_date = ?2 AND ${VALID_SLOT} AND claimed_at_ms > ?3) AS newer`,
+  ).bind(slot.routine_id, slot.local_date, slot.claimed_at_ms).first<{ earlier: number; newer: number }>()
+  if (around === null) throw new Error('earlierFinds: the slot read returned no row')
+  return { stored, laterCheck: around.earlier === 1, overtaken: around.newer === 1 }
 }

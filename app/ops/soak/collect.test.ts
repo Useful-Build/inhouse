@@ -26,13 +26,13 @@ const db: SoakDb = async (sql, params = []) => {
 const run = (sql: string, ...p: (string | number | null)[]) => sqlite.prepare(sql).run(...p)
 
 let seq = 0
-function slot(o: { routine?: string; state?: string; kind?: string; failure?: string | null; outcome?: string | null; creator?: string; due?: number; ended?: number | null; deadline?: number; reason?: string | null; started?: number | null }) {
+function slot(o: { routine?: string; state?: string; kind?: string; failure?: string | null; outcome?: string | null; creator?: string; due?: number; ended?: number | null; deadline?: number; reason?: string | null; started?: number | null; claimed?: number }) {
   const key = `slot-${++seq}`
   run(
     `INSERT INTO routine_slots (slot_key, routine_id, kind, local_date, tz, due_at_ms, deadline_ms, state, reason, chat_id, client_key, prompt_text, submit_json, routine_rev, creator_id, outcome, failure, claimed_at_ms, started_at_ms, ended_at_ms)
      VALUES (?, ?, ?, ?, 'UTC', ?, ?, ?, ?, 'c', 'k', 'p', '{}', 1, ?, ?, ?, ?, ?, ?)`,
     key, o.routine ?? MORNING_ROUTINE_ID, o.kind ?? 'scheduled', DAY, o.due ?? T + 6 * HOUR, o.deadline ?? T + 7 * HOUR, o.state ?? 'ended', o.reason ?? null,
-    o.creator ?? 'm_system', o.outcome === undefined ? 'done' : o.outcome, o.failure ?? null, T + 6 * HOUR, o.started ?? null, o.ended === undefined ? T + 6 * HOUR + 60_000 : o.ended,
+    o.creator ?? 'm_system', o.outcome === undefined ? 'done' : o.outcome, o.failure ?? null, o.claimed ?? T + 6 * HOUR, o.started ?? null, o.ended === undefined ? T + 6 * HOUR + 60_000 : o.ended,
   )
   return key
 }
@@ -132,6 +132,13 @@ describe('bell notices', () => {
       await mc(b, 1, T + 8 * HOUR, 'check_found_later')
       expect((await collectDay(db, DAY, NOW)).bell?.morning).toEqual([{ items: 2, notices: 1 }, { items: 1, notices: 1 }])
       expect(runChecks(await collectDay(db, DAY, NOW)).bell_notices.status).toBe('clean')
+    })
+    it('a run that ends behind a newer-claimed one (a Run now beside the 06:00) owes no notice, even for an item it stored first', async () => {
+      const a = slot({ ended: T + 6 * HOUR + 5 * 60_000 }), b = slot({ claimed: T + 6 * HOUR + 60_000, ended: T + 6 * HOUR + 3 * 60_000 })
+      items(b, 1); items(a, 1); await mc(b, 1)
+      const e = await collectDay(db, DAY, NOW)
+      expect([...(e.bell?.morning ?? [])].sort((x, y) => x.items - y.items)).toEqual([{ items: 0, notices: 0 }, { items: 1, notices: 1 }])
+      expect(runChecks(e).bell_notices.status).toBe('clean')
     })
     it('a slot with no items needs no notice', async () => {
       slot({})

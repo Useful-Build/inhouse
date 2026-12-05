@@ -21,10 +21,13 @@ export interface Normalised {
 }
 
 const isKind = (key: string): key is ProblemKey => (PROBLEM_KEYS as readonly string[]).includes(key)
-/** The kind a key names: itself, or the longest kind it starts with followed by `-`. Null when it names none. */
+/** The kind a key names: itself, or (when it starts with a kind and `-`) the longest kind in it as whole words. Null when it names none. */
 export function kindOf(key: string): ProblemKey | null {
   if (isKind(key)) return key
-  const matches = PROBLEM_KEYS.filter(k => key.startsWith(`${k}-`))
+  // A key must start with a kind and `-`; then the longest kind in it as whole hyphen-joined words wins, so
+  // `open-returns-not-restocked` is `returns-not-restocked`, not `open-returns`. `mc-low-stock` names none.
+  if (!PROBLEM_KEYS.some(k => key.startsWith(`${k}-`))) return null
+  const matches = PROBLEM_KEYS.filter(k => `-${key}-`.includes(`-${k}-`))
   return matches.length === 0 ? null : matches.reduce((a, b) => (b.length > a.length ? b : a))
 }
 
@@ -50,7 +53,12 @@ export function cut(s: string, max: number): string {
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
-export function normaliseResult(raw: unknown, brandCurrency: string): Checked {
+/**
+ * `itemsMax` is the cap past which a result is cut and marked `too_many`. Since build 2 a valid result holds at most one
+ * item per kind (8), so the cap no longer fires at ITEMS_MAX; it stays as the guard, and words and the eval grader still
+ * read `too_many` on results stored before. Tests pass a smaller cap to reach it.
+ */
+export function normaliseResult(raw: unknown, brandCurrency: string, itemsMax: number = ITEMS_MAX): Checked {
   if (!isObject(raw)) return { invalid: true }
   const counts: Normalised = { truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0, rekeyed: 0, corrected: 0 }
   const fit = (v: unknown, max: number): unknown => {
@@ -109,9 +117,9 @@ export function normaliseResult(raw: unknown, brandCurrency: string): Checked {
       }
       kept.push(next)
     }
-    if (kept.length > ITEMS_MAX) {
-      counts.overflow = kept.length - ITEMS_MAX
-      kept.length = ITEMS_MAX
+    if (kept.length > itemsMax) {
+      counts.overflow = kept.length - itemsMax
+      kept.length = itemsMax
     }
     items = kept
   }

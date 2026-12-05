@@ -2,7 +2,7 @@
 //  1. it does more than add the two nullable columns and move the seeded check: another table, statement or row;
 //  2. the seeded check isn't moved (13:00 and 18:00 on weekdays, a 4-hour catch-up, "Store check"), or its `rev` moves
 //     (a restore treats rev 1 as the migration's own row);
-//  3. a check an admin changed (more times, a day of the month, an afternoon time) is moved anyway;
+//  3. a check an admin changed (another time, other days, more times, a day of the month) is moved anyway;
 //  4. a team routine changes, or its slots read differently (its `more_days_mask` must be NULL);
 //  5. the column takes a mask the code never writes (0, 128), or an item's `first_slot_key` isn't NULL on old rows.
 import { applyD1Migrations } from 'cloudflare:test'
@@ -53,7 +53,7 @@ describe('0900_store_check_times', () => {
     expect(m0900?.name).toBe('0900_store_check_times.sql')
     expect(statements.map(q => q.replace(/;$/, ''))).toEqual([
       'ALTER TABLE routines ADD COLUMN more_days_mask INTEGER CHECK (more_days_mask IS NULL OR more_days_mask BETWEEN 1 AND 127)',
-      "UPDATE routines SET more_times = '13:00,18:00', more_days_mask = 31, catch_up_within_min = 240, name = 'Store check', updated_at_ms = CAST(unixepoch('subsec') * 1000 AS INTEGER) WHERE id = 'routine-morning-check' AND more_times IS NULL AND month_day IS NULL AND hour <= 11",
+      "UPDATE routines SET more_times = '13:00,18:00', more_days_mask = 31, catch_up_within_min = 240, name = 'Store check', updated_at_ms = CAST(unixepoch('subsec') * 1000 AS INTEGER) WHERE id = 'routine-morning-check' AND more_times IS NULL AND month_day IS NULL AND hour = 6 AND minute = 0 AND days_mask = 127",
       'ALTER TABLE today_items ADD COLUMN first_slot_key TEXT',
     ])
     expect(await schema()).toEqual(schemaBefore)
@@ -73,22 +73,30 @@ describe('0900_store_check_times', () => {
 
   it('leaves a check an admin changed as it is (failure 3)', async () => {
     const move = statements[1]
+    const seeded = { hour: 6, minute: 0, days_mask: 127, more_times: null, month_day: null }
     const variants: [string, Row][] = [
-      ['more times already', { hour: 6, more_times: '20:00', month_day: null }],
-      ['a day of the month', { hour: 6, more_times: null, month_day: 1 }],
-      ['an afternoon time', { hour: 12, more_times: null, month_day: null }],
+      ['more times already', { ...seeded, more_times: '20:00' }],
+      ['a day of the month', { ...seeded, month_day: 1 }],
+      ['an afternoon time', { ...seeded, hour: 12 }],
+      ['moved to 07:30', { ...seeded, hour: 7, minute: 30 }],
+      ['06:15', { ...seeded, minute: 15 }],
+      ['weekdays only', { ...seeded, days_mask: 31 }],
     ]
+    const set = (v: Row) => db.prepare('UPDATE routines SET hour = ?, minute = ?, days_mask = ?, more_times = ?, month_day = ?, more_days_mask = NULL, name = ?, catch_up_within_min = 360 WHERE id = ?')
+      .bind(v.hour, v.minute, v.days_mask, v.more_times, v.month_day, 'Morning check', CHECK).run()
     for (const [name, v] of variants) {
-      await db.prepare('UPDATE routines SET hour = ?, more_times = ?, month_day = ?, more_days_mask = NULL, name = ?, catch_up_within_min = 360 WHERE id = ?')
-        .bind(v.hour, v.more_times, v.month_day, 'Morning check', CHECK).run()
+      await set(v)
       const was = await db.prepare('SELECT * FROM routines WHERE id = ?').bind(CHECK).first<Row>()
       await db.prepare(move).run()
       expect(await db.prepare('SELECT * FROM routines WHERE id = ?').bind(CHECK).first<Row>(), name).toEqual(was)
     }
-    // The last morning hour still moves.
-    await db.prepare("UPDATE routines SET hour = 11, more_times = NULL, month_day = NULL WHERE id = ?").bind(CHECK).run()
+    // The seeded schedule itself still moves, and its change time moves with it.
+    await set(seeded)
+    await db.prepare('UPDATE routines SET updated_at_ms = 1 WHERE id = ?').bind(CHECK).run()
     await db.prepare(move).run()
-    expect(await db.prepare('SELECT more_times, more_days_mask FROM routines WHERE id = ?').bind(CHECK).first()).toEqual({ more_times: '13:00,18:00', more_days_mask: 31 })
+    const moved = await db.prepare('SELECT more_times, more_days_mask, updated_at_ms FROM routines WHERE id = ?').bind(CHECK).first<Row>()
+    expect(moved).toMatchObject({ more_times: '13:00,18:00', more_days_mask: 31 })
+    expect(moved!.updated_at_ms as number).toBeGreaterThan(1_700_000_000_000)
   })
 
   it('keeps a team routine as it was, its later times on every day (failure 4)', async () => {

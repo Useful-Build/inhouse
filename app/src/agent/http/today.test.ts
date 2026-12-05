@@ -41,6 +41,14 @@ describe('reading Today', () => {
     await staff.agent.retry('problems')
     expect(ids(staff.agent)).toEqual([ID('a')])
   })
+  test('a newer server\'s extra keys (answer, card, record, check) are dropped, not refused: a tab open across a deploy still reads Today', async () => {
+    const extra = { later: 1 }
+    const { agent } = await loaded(reads({ today: { items: [{ ...card('a'), ...extra }], aside: { [ID('gone')]: { ...rec('dismissed', 2), ...extra } }, newAt: {}, check: { lastAt: null, nextAt: null, ...extra }, ...extra } }))
+    expect(agent.read().resources.problems).toEqual({ status: 'ready' })
+    expect(ids(agent)).toEqual([ID('a')])
+    expect(agent.read().problems[0]).not.toHaveProperty('later')
+    expect(agent.getSnapshot().setAside[ID('gone')]).not.toHaveProperty('later')
+  })
   test('a failed read is told by its resource, and retry reads again', async () => {
     let n = 0
     const { agent } = await loaded({ ...reads(), 'GET /api/today': () => (++n === 1 ? refusal(503, 'unavailable') : { body: { items: [card('a')], aside: {}, newAt: {}, check: { lastAt: null, nextAt: null } } }) })

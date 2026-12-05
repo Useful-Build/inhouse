@@ -19,7 +19,7 @@ import type { RoutineFacts, SlotFacts } from './view.ts'
 
 const TZ = 'America/New_York'
 const at = (iso: string) => Date.parse(iso)
-const ROUTINE: RoutineFacts = { id: 'routine-morning-check', enabled: true, deleted: false, days_mask: 127, hour: 6, minute: 0 }
+const ROUTINE: RoutineFacts = { id: 'routine-morning-check', enabled: true, deleted: false, days_mask: 127, hour: 6, minute: 0, updatedAtMs: 0 }
 const DAY = '2026-06-01'
 const slot = (over: Partial<SlotFacts> & Pick<SlotFacts, 'slot_key'>): SlotFacts => ({
   local_date: DAY, local_time: '06:00', state: 'ended', reason: null, failure: null, result_text: 'found 2 things', claimed_at_ms: at('2026-06-01T10:00:00Z'), ended_at_ms: at('2026-06-01T10:03:00Z'), ...over,
@@ -316,8 +316,25 @@ describe('three checks a day (Today build 2)', () => {
     expect(view('2026-06-06T17:11:00Z', [sat6], STORE).cards).toEqual([])
     expect(view('2026-06-06T22:11:00Z', [sat6], STORE).cards).toEqual([])
   })
-  it('a switched-off check owes an off card at its latest due time', () => {
-    expect(view('2026-06-01T17:11:00Z', [at6], { ...STORE, enabled: false }).cards).toMatchObject([{ cause: 'off', clock: '1:00 PM' }])
+  it('a switched-off check owes one off card a day: the same id at 06:11, 13:11 and 18:11, so one dismissal holds', () => {
+    const off = { ...STORE, enabled: false }
+    const cards = ['2026-06-01T10:11:00Z', '2026-06-01T17:11:00Z', '2026-06-01T22:11:00Z'].map(t => view(t, [], off).cards)
+    for (const c of cards) expect(c).toMatchObject([{ cause: 'off', clock: null, hashed: 'routine-morning-check|2026-06-01' }])
+  })
+  it('a later time owed only once it fell due after the routine last changed (a deploy or an edit at 15:00)', () => {
+    const changed = { ...STORE, updatedAtMs: at('2026-06-01T19:00:00Z') } // 15:00 in New York
+    expect(view('2026-06-01T19:05:00Z', [at6], changed).cards).toEqual([])
+    expect(view('2026-06-01T22:11:00Z', [at6], changed).cards).toMatchObject([{ cause: 'not_run', clock: '6:00 PM' }])
+    // The day's first time is owed as before, whenever the row changed.
+    expect(causes(view('2026-06-01T10:11:00Z', [], { ...STORE, updatedAtMs: at('2026-06-01T10:30:00Z') }))).toEqual(['not_run'])
+  })
+  it('firstOfDay is the valid run that ended first when a Run now overlaps a scheduled check', () => {
+    // The 13:00 check is claimed at 13:00 and ends 13:09; a Run now claimed at 13:01 ends 13:04, first.
+    const scheduled = slot({ slot_key: 'k13', local_time: '13:00', claimed_at_ms: at('2026-06-01T17:00:00Z'), ended_at_ms: at('2026-06-01T17:09:00Z') })
+    const manual = slot({ slot_key: 'm', local_time: null, claimed_at_ms: at('2026-06-01T17:01:00Z'), ended_at_ms: at('2026-06-01T17:04:00Z') })
+    const v = view('2026-06-01T17:30:00Z', [scheduled, manual], STORE)
+    expect(v.shown?.slot_key).toBe('m')
+    expect(v.firstOfDay).toBe('m')
   })
   it("firstOfDay is today's first valid run while today's run is shown, null on yesterday's", () => {
     const failed6 = slot({ slot_key: 'f6', failure: 'run_failed' })

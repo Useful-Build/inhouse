@@ -7,7 +7,7 @@
 //  5. the bell rings for a card already stored that day, or names a later check's finds as the day's first (rule 7);
 //  6. `newAt` marks the day's first finds, misses a later one, or marks yesterday's cards;
 //  7. `check` names the wrong run's end, or a next time that isn't the schedule's.
-// The model test (6 kinds of run order) checks a random day of 1 to 3 runs against an oracle written here from the plan's
+// The model test checks a random day of 1 to 3 runs (all 8 kinds, any end order) against an oracle written here from the plan's
 // rules, sharing no code with the handler.
 import fc from 'fast-check'
 import { env } from 'cloudflare:workers'
@@ -28,13 +28,19 @@ const MEMBER = 'm_checks_member'
 const SHOPIFY = { listTools: async () => ({ ok: true as const, value: [{ name: 'orders_list', connector: 'shopify', description: 'x', inputSchema: {} } satisfies ToolInfo] }) }
 
 /** The tests' names for five kinds, and the store areas each is read from (the plan's rule 4 list, written again here). */
-const KIND = { a: ['late-orders', 'Orders', ['orders']], b: ['oversold', 'Stock', ['products', 'inventory']], c: ['refund-spike', 'Money', ['refunds']], d: ['low-stock', 'Stock', ['orders', 'products', 'inventory']], e: ['open-returns', 'Orders', ['returns', 'orders']] } as const
+const KIND = {
+  a: ['late-orders', 'Orders', ['orders']], b: ['oversold', 'Stock', ['products', 'inventory']], c: ['refund-spike', 'Money', ['refunds']],
+  d: ['low-stock', 'Stock', ['orders', 'products', 'inventory']], e: ['open-returns', 'Orders', ['returns', 'orders']], f: ['unpaid-orders', 'Money', ['orders']],
+  g: ['returns-not-restocked', 'Stock', ['returns', 'inventory']], h: ['out-of-stock', 'Stock', ['orders', 'products', 'inventory']],
+} as const
 type Name = keyof typeof KIND
 const NAMES = Object.keys(KIND) as Name[]
 const AREAS = ['orders', 'products', 'inventory', 'refunds', 'returns'] as const
-const SEV = { a: '#b23c22', b: '#b23c22', c: '#b23c22', d: '#b97a14', e: '#b97a14' } as const
-const item = (name: Name, run: number) => ({
-  key: KIND[name][0], sev: SEV[name], area: KIND[name][1], title: `Title of ${name}`, sub: `seen by run ${run}`, cost: null, costNote: '', next: 'Look at it',
+const RED = '#b23c22'
+const AMBER = '#b97a14'
+const SEV = { a: RED, b: RED, c: RED, d: AMBER, e: AMBER, f: AMBER, g: AMBER, h: RED } as const
+const item = (name: Name, run: number, sev: string = SEV[name]) => ({
+  key: KIND[name][0], sev, area: KIND[name][1], title: `Title of ${name}`, sub: `seen by run ${run}`, cost: null, costNote: '', next: 'Look at it',
   found: [], sources: [{ n: '#1001', text: 'x' }], since: null,
 })
 const nameOfTitle = (t: string) => t.replace('Title of ', '') as Name
@@ -153,53 +159,90 @@ describe('rules 5 and 6: a failed later run changes nothing; set-asides hold for
   })
 })
 
+describe('overlapping runs: the one claimed later wins', () => {
+  it('a Run now claimed after the 06:00 ends first: it is the first find; the 06:00 ending behind it rings nothing and shows nothing', async () => {
+    const early = await addSlot('06:00', '2026-06-01T10:00:00Z')
+    const runNow = await addSlot('06:01', '2026-06-01T10:01:00Z')
+    await deliver(runNow, { coverage: 'complete', gaps: [], items: [item('a', 1)] }, at('2026-06-01T10:03:00Z'))
+    await deliver(early, { coverage: 'complete', gaps: [], items: [item('a', 0), item('b', 0)] }, at('2026-06-01T10:05:00Z'))
+    expect(await notices()).toEqual([['morning_check_found', 1]])
+    const t = await read('2026-06-01T10:30:00Z')
+    expect(t.items.filter(p => !p.id.startsWith('p_check_')).map(p => nameOfTitle(p.title))).toEqual(['a'])
+    expect(t.newAt).toEqual({})
+  })
+})
+
 describe('the model: a random day of 1 to 3 runs against the oracle', () => {
-  const runArb: fc.Arbitrary<Run> = fc.record({
+  const runArb: fc.Arbitrary<Run & { lateSev: string }> = fc.record({
     kind: fc.constantFrom('complete', 'incomplete', 'failed', 'invalid'),
     found: fc.subarray(NAMES),
     gaps: fc.subarray([...AREAS], { minLength: 1 }),
+    lateSev: fc.constantFrom(AMBER, RED), // late orders may be either
   })
-  const dayArb = fc.record({
-    runs: fc.array(runArb, { minLength: 1, maxLength: 3 }),
-    aside: fc.option(fc.record({ name: fc.constantFrom(...NAMES), reason: fc.constantFrom('snoozed' as const, 'dismissed' as const), afterRun: fc.nat(2) }), { nil: null }),
-  })
+  // Runs are claimed at 06:00, 13:00 and 18:00; `ends` is the order they end in (a run claimed earlier may end after a
+  // later one, as a Run now beside a scheduled check can).
+  const dayArb = fc.array(runArb, { minLength: 1, maxLength: 3 }).chain(runs => fc.record({
+    runs: fc.constant(runs),
+    ends: fc.shuffledSubarray([...runs.keys()], { minLength: runs.length, maxLength: runs.length }),
+    aside: fc.option(fc.record({ name: fc.constantFrom(...NAMES), reason: fc.constantFrom('snoozed' as const, 'dismissed' as const), afterEnd: fc.nat(runs.length - 1) }), { nil: null }),
+  }))
 
   it('never two cards of one kind, carry-forward only for unread areas, set-asides hold, ids stable, newAt and the bell only on later finds', async () => {
     await fc.assert(fc.asyncProperty(dayArb, async day => {
       await db.batch(['today_aside', 'today_items', 'tool_calls', 'routine_slots', 'notice_reads', 'notices', 'activity_lines'].map(t => db.prepare(`DELETE FROM ${t}`)))
-      // The oracle, from the rules in words.
-      const firstRun = new Map<Name, number>()
-      let shown: Set<Name> | null = null
-      let firstValid: number | null = null
+      // The oracle, from the rules in words: one stored row per kind and day, which a run claimed later takes over; an
+      // incomplete run takes the unread kinds' rows from the newest valid run claimed before it; Today lists the rows of
+      // the newest-claimed valid run; the bell rings for ids not stored yet unless a newer-claimed valid run already ended.
+      const rows = new Map<Name, { slot: number; first: number; sev: string }>()
+      const ended: number[] = [] // valid runs, in the order they ended
       const bell: (readonly [string, number])[] = []
       const hidden = new Set<Name>()
-      for (const [i, r] of day.runs.entries()) {
-        await runAt(i, r)
+      const slots = await Promise.all(day.runs.map((_, i) => addSlot(TIMES[i][0], TIMES[i][1])))
+      let endMs = 0
+      for (const [j, i] of day.ends.entries()) {
+        const r = day.runs[i]
+        endMs = Math.max(endMs + 60_000, slots[i].claimed + 3 * 60_000)
+        const items = r.found.map(x => item(x, i, x === 'a' ? r.lateSev : SEV[x]))
+        if (r.kind === 'failed') await deliver(slots[i], null, endMs, { outcome: 'failed', failure: 'session_crashed' })
+        else if (r.kind === 'invalid') await deliver(slots[i], { coverage: 'complete', gaps: [], items: [{ ...item('a', i), key: 'stuck-carts' }] }, endMs)
+        else await deliver(slots[i], { coverage: r.kind, gaps: r.kind === 'incomplete' ? r.gaps : [], items }, endMs)
         if (r.kind === 'complete' || r.kind === 'incomplete') {
-          const fresh = r.found.filter(x => !firstRun.has(x))
-          if (fresh.length > 0) bell.push([firstValid === null ? 'morning_check_found' : 'check_found_later', fresh.length])
-          for (const x of fresh) firstRun.set(x, i)
-          const carried: Name[] = r.kind === 'incomplete' && shown !== null ? [...shown].filter(x => !r.found.includes(x) && KIND[x][2].some(a => (r.gaps as string[]).includes(a))) : []
-          shown = new Set([...r.found, ...carried])
-          firstValid ??= i
+          const fresh = r.found.filter(x => !rows.has(x))
+          if (fresh.length > 0 && !ended.some(k => k > i)) bell.push([ended.some(k => k < i) ? 'check_found_later' : 'morning_check_found', fresh.length])
+          for (const [x, it] of r.found.map((x, n) => [x, items[n]] as const)) {
+            const row = rows.get(x)
+            if (row === undefined) rows.set(x, { slot: i, first: i, sev: it.sev })
+            else if (i > row.slot) rows.set(x, { ...row, slot: i, sev: it.sev })
+          }
+          const before = Math.max(-1, ...ended.filter(k => k < i))
+          if (r.kind === 'incomplete' && before >= 0) {
+            for (const [x, row] of rows) if (row.slot === before && KIND[x][2].some(a => (r.gaps as string[]).includes(a))) rows.set(x, { ...row, slot: i })
+          }
+          ended.push(i)
         }
+        const shownSlot = Math.max(-1, ...ended)
         const aside = day.aside
-        if (aside !== null && aside.afterRun === i && shown?.has(aside.name) && !hidden.has(aside.name)) {
-          const res = await todayStore({ db }).setAside({ id: await idOf(aside.name), reason: aside.reason, ifRev: 0 }, { actorId: MEMBER, requestId: `req-${i}`, nowMs: at(TIMES[i][1]) + 4 * 60_000 })
+        if (aside !== null && aside.afterEnd === j && rows.get(aside.name)?.slot === shownSlot && !hidden.has(aside.name)) {
+          const res = await todayStore({ db }).setAside({ id: await idOf(aside.name), reason: aside.reason, ifRev: 0 }, { actorId: MEMBER, requestId: `req-${j}`, nowMs: endMs + 30_000 })
           expect('ok' in res).toBe(true)
           hidden.add(aside.name)
         }
       }
+      const shownSlot = Math.max(-1, ...ended)
+      const firstOfDay = ended[0]
       const t = await read('2026-06-01T23:30:00Z')
       const items = t.items.filter(p => !p.id.startsWith('p_check_'))
       const names = items.map(p => nameOfTitle(p.title))
-      const want = NAMES.filter(x => shown?.has(x) && !hidden.has(x))
+      const want = NAMES.filter(x => rows.get(x)?.slot === shownSlot && !hidden.has(x))
       expect(new Set(names).size).toBe(names.length)
       expect([...names].sort()).toEqual(want)
-      for (const p of items) expect(p.id).toBe(await idOf(nameOfTitle(p.title)))
-      const wantNew = want.filter(x => firstRun.get(x) !== firstValid)
+      for (const p of items) {
+        expect(p.id).toBe(await idOf(nameOfTitle(p.title)))
+        expect(p.sev).toBe(rows.get(nameOfTitle(p.title))!.sev)
+      }
+      const wantNew = want.filter(x => rows.get(x)!.first !== firstOfDay)
       expect(Object.keys(t.newAt).sort()).toEqual((await Promise.all(wantNew.map(idOf))).sort())
       expect(await notices()).toEqual(bell)
-    }), { numRuns: 25 })
+    }), { numRuns: 100 })
   })
 })

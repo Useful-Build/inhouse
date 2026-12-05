@@ -69,11 +69,12 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   const carry = coverage === 'incomplete' ? carryForward(ctx.db, slot, gaps) : null
   if (carry !== null) statements.push(carry)
   // 5. A bell notice for the team only when the run adds an id not yet stored for the date (dedupe rule 7): the day's
-  // first find says what it found, a later check names only its new ones. A hashed id: the notice id may not hold the
-  // slot key's `|`.
-  const { stored, laterCheck } = await earlierFinds(ctx.db, slot, items.map(i => i.id))
+  // first find says what it found, a later check names only its new ones. A run that ends behind a newer-claimed valid
+  // run of the day rings nothing (Today shows the newer run's cards). A hashed id: the notice id may not hold the slot
+  // key's `|`.
+  const { stored, laterCheck, overtaken } = await earlierFinds(ctx.db, slot, items.map(i => i.id))
   const fresh = items.filter(i => !stored.has(i.id)).length
-  if (fresh > 0) {
+  if (fresh > 0 && !overtaken) {
     statements.push(addNotice(ctx.db, {
       id: await hashId('mc_', `${slot.slot_key}|${fresh}`), audience: 'team', template: laterCheck ? 'check_found_later' : 'morning_check_found',
       fields: { items: fresh }, icon: 'alert', link: { to: 'page', page: 'today' }, atMs: ctx.nowMs, waiting: true,

@@ -107,6 +107,16 @@ describe('cosmetic overruns are fixed and counted', () => {
     expect(r.result).toMatchObject({ coverage: 'complete', gaps: ['refunds'] })
     expect(r.counts).toEqual({ truncated: 0, dropped: 0, deduped: 3, overflow: 0, costsRemoved: 0, rekeyed: 0, corrected: 0 })
   })
+  it('the cap itself (unreachable at 10 since build 2, reached here at 3): past it the items are cut, counted and the result is incomplete with too_many', () => {
+    const raw = result({ gaps: ['refunds'], items: ['late-orders', 'oversold', 'refund-spike', 'low-stock', 'out-of-stock'].map(k => item(k, { area: PROBLEM_KINDS[k as ProblemKey].area, sev: PROBLEM_KINDS[k as ProblemKey].sevs[0] })) })
+    const r = normaliseResult(raw, 'USD', 3)
+    if ('invalid' in r) throw new Error('expected a valid result')
+    expect(r.ok.counts.overflow).toBe(2)
+    expect(r.ok.result.items.map(i => i.key)).toEqual(['late-orders', 'oversold', 'refund-spike'])
+    expect(r.ok.result).toMatchObject({ coverage: 'incomplete', gaps: ['refunds', 'too_many'] })
+    expect(ok(raw).counts.overflow).toBe(0)
+  })
+
   it('puts a suffixed key back to its kind and counts it; the longest kind wins; the kind then dedupes', () => {
     const r = ok(result({ items: [item('low-stock-mc-low', { area: 'Stock', sev: '#b97a14' }), item('late-orders-red'), item('low-stock-mc-2', { area: 'Stock', sev: '#b97a14' })] }))
     expect(r.result.items.map(i => i.key)).toEqual(['low-stock', 'late-orders'])
@@ -114,6 +124,10 @@ describe('cosmetic overruns are fixed and counted', () => {
     expect(kindOf('out-of-stock-x')).toBe('out-of-stock')
     expect(kindOf('returns-not-restocked-1')).toBe('returns-not-restocked')
     expect(kindOf('stock')).toBeNull()
+    expect(kindOf('open-returns-not-restocked')).toBe('returns-not-restocked')
+    expect(kindOf('open-returns-2')).toBe('open-returns')
+    expect(kindOf('mc-low-stock')).toBeNull()
+    expect(kindOf('slow-stock')).toBeNull()
   })
   it("sets a kind's area and a severity it doesn't take to the kind's, counted once each", () => {
     const r = ok(result({ items: [item('oversold', { area: 'Orders', sev: '#b97a14' }), item('late-orders', { area: 'Money', sev: '#b97a14' }), item('unpaid-orders', { area: 'Money', sev: 'red' })] }))
