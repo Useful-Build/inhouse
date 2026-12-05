@@ -50,7 +50,8 @@ async function ask(page: Page, question: string, count: number) {
   await page.getByRole('textbox', { name: /^(Ask|Message) Inhouse$/ }).fill(question)
   await page.keyboard.press('Enter')
   await expect(log(page)).not.toHaveAttribute('aria-busy', 'true', { timeout: 30_000 })
-  await expect(cards(page)).toHaveCount(before + count)
+  // The log can read as not busy before the answer has started, so the cards get the answer's whole time to come.
+  await expect(cards(page)).toHaveCount(before + count, { timeout: 30_000 })
   for (let i = before; i < before + count; i++) await expect(cards(page).nth(i)).toHaveAttribute('data-state', 'ready', { timeout: 30_000 })
 }
 
@@ -119,12 +120,15 @@ for (const [where, target] of [['another site', `https://${NAV_PROBE_HOST}${NAV_
 }
 
 /**
- * A page's CSP reports as [directive, probe], sorted: `script-src-elem` read as `script-src`, and the probe named by the
- * address reported (an engine may report only the address's origin for a page whose own origin is opaque; then `origin`).
+ * A page's CSP refusals as [directive, probe], each once, sorted: `script-src-elem` read as `script-src`, and the probe
+ * named by the address reported (an engine may report only the address's origin for a page whose own origin is opaque;
+ * then `origin`). Each once: an engine reports a refusal once for each policy that refused it, and the pages here hold
+ * two or three (Chromium sent two of each, WebKit three).
  */
-const reported = (reports: { directive: string; blocked: string }[], base: string) => reports
-  .map(r => [r.directive.replace(/-elem$/, ''), r.blocked.startsWith(base) ? r.blocked.slice(base.length) : r.blocked === new URL(base).origin ? 'origin' : r.blocked])
-  .sort((a, b) => a.join(' ').localeCompare(b.join(' ')))
+const reported = (reports: { directive: string; blocked: string }[], base: string) => [...new Set(reports
+  .map(r => `${r.directive.replace(/-elem$/, '')} ${r.blocked.startsWith(base) ? r.blocked.slice(base.length) : r.blocked === new URL(base).origin ? 'origin' : r.blocked}`))]
+  .sort()
+  .map(r => r.split(' '))
 
 // Round 1 (Sonnet, Low): the leak channels a compromised frame has besides its own requests, probed in every engine. A
 // window it opens; a page it makes inside itself, srcdoc or the empty about:blank one; and WebRTC, which no CSP covers.
@@ -159,15 +163,17 @@ test('Diagram frame (every engine): a window, a srcdoc page or an about:blank pa
   const reportsOf = (f: Frame) => f.evaluate(() => (window as unknown as { probeReports: Report[] }).probeReports)
 
   const made = await frame.evaluate(async probe => {
-    const opened = window.open(`${probe}window`)
+    // No window either way: Chromium and WebKit return null, Firefox throws (a sandboxed frame without allow-popups).
+    let opened: string
+    try { opened = window.open(`${probe}window`) === null ? 'null' : 'a window' } catch (err) { opened = `threw ${(err as Error).name}` }
     // A srcdoc page, settled.
     const srcdoc = Object.assign(document.createElement('iframe'), { name: 'srcdoc-child', srcdoc: '<!DOCTYPE html><title>child</title><p>child</p>' })
     await new Promise(resolve => { srcdoc.addEventListener('load', resolve); document.body.append(srcdoc) })
     // The empty page a frame with no address holds.
     document.body.append(Object.assign(document.createElement('iframe'), { name: 'blank-child' }))
-    return opened === null ? 'null' : 'a window'
+    return opened
   }, base)
-  expect(made).toBe('null')
+  expect(['null', 'threw NotSupportedError']).toContain(made)
   const child = (name: string) => {
     const found = frame.childFrames().find(f => f.name() === name)
     expect(found, `the frame's ${name} page`).toBeTruthy()
