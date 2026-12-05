@@ -209,8 +209,11 @@ test.describe('what the rows alone do not say', () => {
   test('`monitor` reaches only health, and health refuses everyone else', async ({ request }) => {
     const monitor = actor('monitor')
     const health = await call(request, monitor, 'GET', '/api/health')
-    expect(health.status, health.text).toBe(200)
-    expect(health.json.ok).toBe(true)
+    // Reached: health answers its signals. 200 or 503 is the signals' verdict, and the specs running beside this one turn some red on
+    // purpose (routines.spec.ts seeds a failed routine run), so the status is held to the signals, not to 200 (CH-20).
+    const red = (health.json.signals as { name: string; ok: boolean }[]).filter(s => !s.ok).map(s => s.name)
+    expect(health.status, `red: ${red.join(', ') || 'none'}`).toBe(red.length > 0 ? 503 : 200)
+    expect(health.json.ok).toBe(red.length === 0)
     expect(health.json.signals.map((s: { name: string }) => s.name)).toEqual(expect.arrayContaining(['d1', 'migrations']))
     for (const who of ['admin', 'memberA', 'memberB', 'inhouse', 'smoke', 'release'] as const) {
       expectError(await call(request, actor(who), 'GET', '/api/health'), 403, 'forbidden')
