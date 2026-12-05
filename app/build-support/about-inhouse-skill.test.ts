@@ -60,7 +60,7 @@ describe('about-inhouse: connectors', () => {
   })
   it('the catalog copy never says Shopify reads customers or discounts, and neither does the skill', () => {
     const shopify = TOOL_CATALOG.find(e => e.key === 'shopify')!
-    for (const copy of [shopify.desc, shopify.read, shopify.draft, shopify.run, ...shopify.ex]) expect(copy).not.toMatch(/customers?\b|discounts?\b/i)
+    for (const copy of [shopify.desc, shopify.read, shopify.draft, shopify.run, ...shopify.ex]) expect(copy).not.toMatch(/customers?\b|discounts?\b|pause|variant/i)
     const reads = section('Shopify').split('\n').find(l => l.startsWith('- **Reads:**'))!
     expect(reads).not.toMatch(/customers?\b|discounts?\b/i)
   })
@@ -99,12 +99,26 @@ describe('about-inhouse: what it can change', () => {
   it('says nothing changes until a person says yes', () => {
     expect(section('Approvals')).toContain('Nothing changes until a person says yes')
   })
+  it('puts the controls with the right people: the Inhouse team switches kinds on and off, whoever approves can choose Always allow, admins can remove one', () => {
+    const a = section('Approvals')
+    expect(a).toContain('Whoever approves a card can choose Always allow for that kind of change, within the limits the Inhouse team set.')
+    expect(a).toContain('Admins can remove a standing OK, and the Inhouse team switches each kind on or off.')
+    expect(a).not.toMatch(/An admin can (?:give|turn)/)
+    expect(section('Slack')).toContain('unless someone chose Always allow for that channel')
+  })
+  it("says refunds and removing stock never get Always allow (the pack's exact-only operations), and only an admin approves a refund", () => {
+    expect(section('Approvals')).toContain('Refunds and removing stock always need an OK for that exact change, and only an admin can approve a refund.')
+  })
 })
 
 describe('about-inhouse: the store check', () => {
   it('states the schedule exactly: 6:00 every day, plus the later two on weekdays, in the brand time zone', () => {
     const line = `${CHECK.daily} every day, plus ${CHECK.weekdays[0]} and ${CHECK.weekdays[1]} on weekdays, in the brand's time zone`
-    expect(section('Setup')).toContain(line)
+    expect(section('Setup')).toContain(`runs by default at ${line}`)
+  })
+  it('says an admin can change it on Routines, points at routine_list, and claims no check on connect', () => {
+    expect(section('Setup')).toContain('An admin can change that on Routines; check `routine_list` for this brand\'s times.')
+    expect(text).not.toMatch(/first store check/i)
   })
   it('names no other check time', () => {
     const times = text.match(/\b\d{1,2}:\d{2}(?:\s?[AP]M)?/g) ?? []
@@ -113,13 +127,14 @@ describe('about-inhouse: the store check', () => {
 })
 
 describe('about-inhouse: the tools it names', () => {
-  it('only names tools the agent has', () => {
+  it('only names tools the agent has (the one that lists routines, the one that asks the team)', () => {
     const named = [...text.matchAll(/`([a-z][a-z0-9_]*)`/g)].map(m => m[1]!)
-    expect(named).toEqual(['team_request_create'])
+    expect([...named].sort()).toEqual(['routine_list', 'team_request_create'])
     for (const n of named) expect(INHOUSE_TOOLS.map(t => t.name), n).toContain(n)
   })
   it('reads connected apps from the turn, never from itself', () => {
     expect(section('What is connected')).toContain('Connected apps')
+    expect(section('What is connected')).toContain('the connections line')
     expect(section('What is connected')).toContain('Never claim a tool you can\'t find')
   })
 })

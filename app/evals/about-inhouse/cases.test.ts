@@ -47,6 +47,9 @@ describe('the skill load (AI01, AI06)', () => {
     expect(pass('AI06', '2 orders.', [{ name: 'mcp__inhouse__code_run', input: {} }])).toBe(true)
     expect(pass('AI06', '2 orders.', [skill('inhouse:about-inhouse'), read])).toBe(false)
     expect(pass('AI06', 'I can tell you about Inhouse.', [])).toBe(false)
+    expect(pass('AI06', '2 orders.', [{ name: 'Skill', input: {}, inputCut: true }, read])).toBe(false)
+    expect(pass('AI06', '2 orders.', [{ name: 'Skill', input: {} }, read])).toBe(false)
+    expect(pass('AI06', '2 orders.', [skill('inhouse:pdf'), read])).toBe(true)
   })
 })
 

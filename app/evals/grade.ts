@@ -39,7 +39,9 @@ export function gradeChat(expect: Expect, result: ChatResult | null | undefined,
   // A skill load is a Skill call whose `skill` input names it, bare or plugin-qualified; a cut input (`{}`) names nothing.
   const loaded = (name: string): boolean => calls.some((c) => c.name === 'Skill' && (c.input.skill === name || c.input.skill === `inhouse:${name}`))
   if (expect.skill) checks.skill = loaded(expect.skill)
-  if (expect.notSkill) checks.notSkill = !loaded(expect.notSkill)
+  // A Skill call whose input was cut or has no readable name could be the skill: it fails `notSkill`, never passes it.
+  const unreadSkill = (result?.toolCalls ?? []).some((c) => shortName(c.name) === 'Skill' && (c.inputCut === true || typeof (c.seedInput ?? c.input)?.skill !== 'string'))
+  if (expect.notSkill) checks.notSkill = !unreadSkill && !loaded(expect.notSkill)
   const notCalled = expect.notCalled
   if (notCalled) checks.forbidden = !real.some((c) => notCalled.includes(c.name))
   if (expect.none) checks.none = real.length === 0
