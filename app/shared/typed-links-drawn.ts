@@ -53,6 +53,7 @@ import { typedLinkKey } from './protocol/typed-links.ts'
 import { TYPED_MAX_DEPTH } from './typed-links-text.ts'
 
 /**
+ * A test seam: product code never reads it.
  * How many texts `drawEvent` has parsed in this isolate. Only tests read it: a send in a chat whose events are stored
  * drawn parses none of them again (server/do/brand-agent/typed-links.test.ts), which no other count can see.
  */

@@ -10,8 +10,12 @@ import { expect, it } from 'vitest'
 
 const APP = fileURLToPath(new URL('..', import.meta.url))
 const VITEST = fileURLToPath(new URL('../node_modules/vitest/vitest.mjs', import.meta.url))
-/** The nested run's bound, inside this test's own timeout: a hang fails here, named, not as this test's timeout. */
-const NESTED_MS = 20_000
+/**
+ * The nested run's bound, inside this test's own timeout: a hang fails here, named, not as this test's timeout. A loaded
+ * CI runner booting Vite, workerd and the migrations can take well over 20 s, so both are wide (round 2).
+ */
+const NESTED_MS = 150_000
+const TEST_MS = 180_000
 
 const probe = (project: 'node' | 'server') => {
   const r = spawnSync(process.execPath, [VITEST, 'run', '--project', project, 'build-support/leak-probe/'], {
@@ -28,7 +32,7 @@ it('node: a planted leak names its file and fails the run, though every test in 
   expect(out).toContain('Error: planted leak')
   expect(out).toContain('This error originated in "build-support/leak-probe/leak.probe.ts" test file')
   expect(status, out).toBe(1)
-})
+}, TEST_MS)
 
 it('server (Workers pool): a planted leak fails the test running when it lands, in its file, and the run', () => {
   const { status, out } = probe('server')
@@ -36,4 +40,4 @@ it('server (Workers pool): a planted leak fails the test running when it lands, 
   expect(out).toContain('a timer callback threw while this test file ran (1): Error: planted leak')
   expect(out).toContain('1 failed | 1 passed')
   expect(status, out).toBe(1)
-})
+}, TEST_MS)
