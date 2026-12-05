@@ -108,8 +108,10 @@ jobs:
       image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
       options: --user 1001 --ipc=host
     # Playwright balances shards by test count, not time, so the suite is cut in four by test (--fully-parallel) and
-    # each job runs one quarter, one test at a time. Quarter times on 2026-11-27 (#451's run): 1/4 8.6 min, 2/4 10.0,
-    # 3/4 8.6, 4/4 3.2. The other work goes where it keeps the longest job shortest: the unit suite (6 to 8 min) on the
+    # each job runs one quarter, one test at a time. Phone is frozen (docs/decisions/0031-desktop-first-phone-frozen.md):
+    # the phone, visual-phone and real-phone projects don't run (PHONE=1 brings them back); the phone-smoke project does.
+    # Quarter times on 2026-11-27 (#451's run), BEFORE the freeze: 1/4 8.6 min, 2/4 10.0, 3/4 8.6, 4/4 3.2. After it they
+    # are estimates pending the next run (about 40 percent fewer tests, so roughly 5 to 6 min for the test part of 1 to 3). The other work goes where it keeps the longest job shortest: the unit suite (6 to 8 min) on the
     # fast quarter 4, the product builds and project on 3, type check, lint, the bundle check and the preview build on 1,
     # and 2 runs its quarter alone. Each job builds the demo once and its quarter serves that build.
     strategy:
@@ -388,7 +390,7 @@ jobs:
         env:
           E2E_TEST_BUILD: "1"
           VERIFY_DIR: e2e-artifacts/test-build
-        run: npx playwright test --project=api --project=real-desktop --project=real-phone --forbid-only
+        run: npx playwright test --project=api --project=real-desktop --forbid-only
       # The release smoke on the test build (e2e/smoke/, read only, request only): the same checks a release runs with
       # Access service-token headers instead of the test issuer. After the api project, which proves the routes it reads.
       - name: Playwright, release smoke

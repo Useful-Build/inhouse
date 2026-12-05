@@ -41,7 +41,7 @@ The final PR from `fleet/<topic>` into `main` goes through the ship gate
 
 1. Full CI (through the merge queue), and a final review of the whole branch by lane (`REVIEW.md`).
 2. Targeted live QA on the preview or sandbox build for that exact commit ([0011](decisions/0011-workers-previews-from-trusted-workflow.md)).
-3. `ship.yml` records the milestone's browser scenarios on desktop and phone into one `reel.mp4`, with the SHA on every title card.
+3. `ship.yml` records the milestone's browser scenarios on desktop (phone is frozen, decision 0031) into one `reel.mp4`, with the SHA on every title card.
 4. The owner watches the reel and approves its content in chat; the approval is recorded as the `wasim-approved`
    label and survives later pushes that touch no Lane 4 item ([0028](decisions/0028-merge-lanes-and-merge-queue.md)).
 5. Auto-merge is armed with `--match-head-commit <sha>` and the queue squash-merges it. The squash message ends in a

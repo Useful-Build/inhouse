@@ -150,7 +150,7 @@ jobs:
           PLAYWRIGHT_HTML_OPEN: never
         run: |
           [ -f "e2e/ship/$SPEC" ] || { echo "::error::e2e/ship/$SPEC doesn't exist at this commit"; exit 1; }
-          npx playwright test "e2e/ship/$SPEC" --project=ship-desktop --project=ship-phone --forbid-only --reporter=list,html,json
+          npx playwright test "e2e/ship/$SPEC" --project=ship-desktop --forbid-only --reporter=list,html,json
       # Test build (P2 on). The scripts land in P2's PR0; a PR without them fails here, before anything is built.
       - name: Check the test build scripts
         if: inputs.build == 'test'
@@ -245,7 +245,7 @@ jobs:
           BASE_URL="http://brand.localhost:$TEST_BUILD_PORT" \
           TEST_BUILD_INHOUSE_URL="http://inhouse.localhost:$TEST_BUILD_PORT" \
           TEST_ISSUER_PRIVATE_JWK_FILE="$keys/private.jwk.json" \
-            npx playwright test "e2e/ship/$SPEC" --project=ship-desktop --project=ship-phone --forbid-only --reporter=list,html,json \
+            npx playwright test "e2e/ship/$SPEC" --project=ship-desktop --forbid-only --reporter=list,html,json \
             || { rc=$?; echo "--- wrangler dev log (last 200 lines) ---"; tail -n 200 "$log"; exit "$rc"; }
       - name: Every test has a video, and at least one ran
         if: ${{ !cancelled() }}

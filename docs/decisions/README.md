@@ -12,8 +12,8 @@ tracker's.
 |---|---|---|
 | [0001](0001-base-variants-upstream-or-wrapper.md) | Base variants: upstream what any app needs, wrap the rest | UI plan 2 D1 |
 | [0002](0002-one-card-per-answer.md) | One card per answer | UI plan 2 D2 |
-| [0003](0003-phone-answer-actions.md) | Phone answer actions: Copy, steps and a menu | UI plan 2 D3 |
-| [0004](0004-phone-team-settings-read-only.md) | Team settings are read-only on a phone | UI plan 2 D4 |
+| [0003](0003-phone-answer-actions.md) | Phone answer actions: Copy, steps and a menu (frozen by 0031) | UI plan 2 D3 |
+| [0004](0004-phone-team-settings-read-only.md) | Team settings are read-only on a phone (frozen by 0031) | UI plan 2 D4 |
 | [0005](0005-us-formats-one-demo-clock.md) | US formats and one demo clock | UI plan 2 D5 |
 | [0006](0006-slack-is-a-connected-channel.md) | Slack is connected in the demo, as a channel (superseded by 0025) | UI plan 2 D6 |
 | [0007](0007-phase-1-memory-in-local-storage.md) | Phase 1 memory in local storage | UI plan 2 D7 |
@@ -25,7 +25,7 @@ tracker's.
 | [0013](0013-rulesets-as-committed-json.md) | Branch rulesets as committed JSON, with no bypass | Setup D4 |
 | [0014](0014-global-skills-follow-the-repo.md) | Global skills follow once the flow has shipped | Setup D5 |
 | [0015](0015-one-cloudflare-token-in-environments.md) | One Cloudflare token, held in GitHub environments | Setup D6, PD5 |
-| [0016](0016-ship-recording-and-exact-sha-approval.md) | Ship recording, and approval of the exact SHA | Setup landing flow |
+| [0016](0016-ship-recording-and-exact-sha-approval.md) | Ship recording, and approval of the exact SHA (phone half frozen by 0031) | Setup landing flow |
 | [0017](0017-hardening-before-the-backend.md) | Harden the demo first, plan the backend separately | PD1 |
 | [0018](0018-custom-domain-indexable-demo.md) | A custom domain, and the demo is indexable | PD2, PD3 |
 | [0019](0019-deploy-on-merge-with-rollback.md) | Deploy on merge, with rollback by version id | PD4 |
@@ -40,6 +40,7 @@ tracker's.
 | [0028](0028-merge-lanes-and-merge-queue.md) | Merge lanes, a merge queue, and narrow re-runs | Merge policy walk-through 2026-11-27 |
 | [0029](0029-reviewers-by-builder-model.md) | Reviewers by the builder's model, Fable for escalation and milestones | Stage 1 build 2026-11-30 and 2026-12-01 |
 | [0030](0030-m6-lab-then-house-and-drop-proactive-mode.md) | M6 "lab, then house", and proactive mode (M5) dropped | Stage 1 build 2026-12-01 and 2026-12-02 |
+| [0031](0031-desktop-first-phone-frozen.md) | Desktop web first, phone frozen | Wasim, 2026-12-05 |
 
 `PD` ids are the [production plan](../plans/2026-11-19-production.md#decisions)'s. The
 [backend plan](../plans/2026-11-19-backend.md#decisions)'s `BD1` to `BD13` don't collide and stay in that plan until

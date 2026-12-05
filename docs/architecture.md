@@ -65,7 +65,7 @@ Two rulesets, kept as JSON in `.github/rulesets/`, guard `main` and `fleet/**`
 ([0013](decisions/0013-rulesets-as-committed-json.md)), with no bypass. `main` requires a PR and three checks, `ci`, `pr-gates` and `gate`, and merges through a merge queue that tests each PR on top of `main` and the PRs ahead of it ([0028](decisions/0028-merge-lanes-and-merge-queue.md)); `fleet/**` requires `ci` and `pr-gates`:
 
 - **`ci`** (`.github/workflows/ci.yml`): type check, lint (oxlint plus the design token rules), the Vitest and
-  fast-check property tests, a production build and every Playwright project (desktop, phone, visual, accessibility),
+  fast-check property tests, a production build and every default Playwright project (desktop, phone-smoke, visual, accessibility; the phone projects are frozen, see decision 0031),
   in a digest-pinned Playwright image so screenshots render the same every run. The browser suite is split across four `e2e` jobs, a
   docs-only PR skips the suites, and a final job named `ci` passes only if every job that event runs did. That full suite runs on PRs into `main`
   and on each push to `fleet/**`; a PR into `fleet/**` runs only the fast checks (type check, lint, unit, the builds
@@ -75,7 +75,7 @@ Two rulesets, kept as JSON in `.github/rulesets/`, guard `main` and `fleet/**`
 - **`gate`** (`.github/workflows/gate.yml`, run from `main`'s code): reports the PR's merge lane, fails a Lane 4
   item until Wasim's yes is recorded, and fails ledger items until both reviewers confirm them (`REVIEW.md`).
 
-The visual suite compares 188 Linux baselines in light and dark, at desktop and phone size. A change meant to
+The visual suite compares 124 desktop Linux baselines in light and dark (another 124 phone baselines are kept but frozen, decision 0031). A change meant to
 show commits new baselines, so the image diff is part of the PR.
 
 ## Previews
@@ -90,7 +90,7 @@ deployment URL fixed to one commit and the head SHA. Previews are public and sen
 ## The ship recording
 
 `ship.yml` is run by hand on a milestone's last PR, while it's still open. It reads the fixed deployment URL from the preview comment, runs the
-project's ship specs (`app/e2e/ship/<topic>.spec.ts`) against it with video on and slowed down, on desktop and phone,
+project's ship specs (`app/e2e/ship/<topic>.spec.ts`) against it with video on and slowed down, on desktop (`ship-phone` is frozen, decision 0031),
 and stitches one `reel.mp4` with a title card per scenario carrying the SHA. The PR's code runs only in the recording
 job, with read access and no secrets. The owner watches the reel as the milestone review; for an all-at-once `fleet/<topic>` PR his yes on its
 content is the merge approval ([0016](decisions/0016-ship-recording-and-exact-sha-approval.md),

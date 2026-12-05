@@ -699,7 +699,7 @@ Memory across reloads
   Expected: drafts, started chats, model pick and Library view survive a reload; Reset demo puts Normal back; old saved values load cleanly
   Covered:  e2e/memory.spec.ts, e2e/state.spec.ts
 
-Phone layout (390)
+Phone layout (390) - FROZEN 2026-12-05 (docs/decisions/0031-desktop-first-phone-frozen.md): kept working only to e2e/phone-smoke.spec.ts (opens on Today with no sideways scroll, the drawer, New chat); the specs below run only with PHONE=1
   Path:     every page at 390x844
   Selector: sidebar, composer, menus, toasts
   Expected: nothing cut or covered; tap targets are tap-size; toasts sit above the composer
