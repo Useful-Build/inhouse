@@ -65,11 +65,12 @@ function factsOf(args: Record<string, unknown>): Facts {
   }
   const text = (s: string, name: boolean) => {
     let run = 0
-    for (const n of points(s)) {
+    const pts = points(s)
+    for (const [i, n] of pts.entries()) {
       run = isMark(n) ? run + 1 : 0
       if (run >= 8) f.marks = true
       if (n >= 0xd800 && n <= 0xdfff) f.broken = true
-      else if ((n < 0x20 && n !== 0x0a && n !== 0x09) || (n >= 0x7f && n <= 0x9f) || n === 0x2028 || n === 0x2029) f.control = true
+      else if ((n === 0x0d && pts[i + 1] !== 0x0a) || (n < 0x20 && n !== 0x0a && n !== 0x09 && n !== 0x0d) || (n >= 0x7f && n <= 0x9f) || n === 0x2028 || n === 0x2029) f.control = true
       else if (DIRECTION.includes(n)) f.direction = true
       else if (n >= 0xe0000 && n <= 0xe007f) f.tag = true
       else if (ALLOWED.includes(n)) { if (name) f.joinerName = true; else if (n === 0x200c || n === 0x200d) f.joinerValue = true }
@@ -145,7 +146,7 @@ function fromLines(lines: readonly string[]): Record<string, unknown> {
 }
 
 // ---- the inputs, built as JSON text and parsed, as a request body is (so `__proto__` is an own key) ----
-const plainChar = fc.constantFrom('a', 'Z', ' ', '7', 'é', 'ش', 'ی', 'म', '日', '🚀', '❤️', '\n', '\t', '"', '\\', ':', '[', '.', `x${MARK.repeat(7)}`)
+const plainChar = fc.constantFrom('a', 'Z', ' ', '7', 'é', 'ش', 'ی', 'म', '日', '🚀', '❤️', '\n', '\r\n', '\t', '"', '\\', ':', '[', '.', `x${MARK.repeat(7)}`)
 const specialChar = fc.constantFrom(ZWNJ, ZWJ, cp(0xfe0e), cp(0xfe0f), ...DIRECTION.map(cp), ...TAGS.map(cp), ...OTHER_FORMAT.map(cp), ...IGNORABLE.map(cp), ...CONTROLS.map(cp), ...LONE, MARK.repeat(8))
 /** Text that mostly has no special character, sometimes one or two, sometimes a long run (up to past the byte cap). */
 const text = fc.oneof(

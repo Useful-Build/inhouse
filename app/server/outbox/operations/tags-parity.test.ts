@@ -19,7 +19,7 @@ beforeAll(async () => {
 
 const tagChars = fc.oneof(
   { weight: 6, arbitrary: fc.constantFrom('a', 'B', 'v', 'I', 'P', '1', '-', '_', ' ', 'é') },
-  { weight: 1, arbitrary: fc.constantFrom(',', '​', '‮', '­', '\t', '\n', '\u0085', '\u007f', '﻿', '😀') },
+  { weight: 1, arbitrary: fc.constantFrom(',', '​', '‮', '­', '\t', '\n', '\u0085', '\u007f', '﻿', '😀', '“', '”') },
 )
 const tag = fc.array(tagChars, { minLength: 0, maxLength: 42 }).map(cs => cs.join(''))
 
@@ -30,6 +30,13 @@ describe('the hub and the server take the same tags (#491)', () => {
     expect(hub.success, JSON.stringify(tags)).toBe(server.success)
     // Whatever passes is passed on as it is: nothing trimmed or changed.
     if (hub.success) expect(hub.data).toEqual(tags)
+  })
+
+  it('refuses a curly quote in a tag at both ends (a tag a” and “b would read as two on the card)', () => {
+    for (const tags of [['a” and “b'], ['“VIP'], ['VIP”']]) {
+      expect(TagsSchema.safeParse(tags).success, JSON.stringify(tags)).toBe(false)
+      expect(ShopifyTagsSchema.safeParse(tags).success, JSON.stringify(tags)).toBe(false)
+    }
   })
 
   it('refuses the three old differences at both ends', () => {

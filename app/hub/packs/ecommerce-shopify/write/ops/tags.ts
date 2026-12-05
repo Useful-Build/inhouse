@@ -19,8 +19,8 @@ export const ORDERS_PER_CALL_MAX = 5
 const ORDER_GID = /^gid:\/\/shopify\/Order\/([1-9]\d{0,19})$/
 // Tags (#491: exactly the server's rule, server/packs/ecommerce-shopify/operations/shopify-order-tags.ts `TagSchema`): 1..40 chars, no
 // comma (Shopify splits on commas), no control or format character (C0, DEL, C1, bidi, zero-width), no surrounding space
-// (refused, never trimmed: what the person approved is what goes out).
-const TAG_RE = /^[^,\p{Cc}\p{Cf}]+$/u
+// (refused, never trimmed: what the person approved is what goes out), and no curly double quote (the card quotes each tag with them).
+const TAG_RE = /^[^,“”\p{Cc}\p{Cf}]+$/u
 
 /** One tag, exactly as the server checked it (40 UTF-16 units at most, as zod counts). */
 export const ShopifyTagSchema = z.string().min(1).max(40).regex(TAG_RE).refine(t => t === t.trim(), 'No surrounding space')

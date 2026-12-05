@@ -59,6 +59,12 @@ describe('the rows of a card', () => {
     expect(rows[0]!.value).toBe('a\\u202eb\\u200bc\nd\\u0007')
     expect(visible('a‍b')).toBe('a‍b')
   })
+  test('a CRLF pair is shown as sent; a lone carriage return is still escaped', () => {
+    expect(visible('a\r\nb')).toBe('a\r\nb')
+    expect(visible('a\rb')).toBe('a\\u000db')
+    expect(visible('a\r')).toBe('a\\u000d')
+    expect(visible('a\n\rb')).toBe('a\n\\u000db')
+  })
   test('S-39: the two joiners are shown as sent, never escaped; the other zero-width marks still are', () => {
     const zwj = String.fromCodePoint(0x200d)
     const zwnj = String.fromCodePoint(0x200c)
