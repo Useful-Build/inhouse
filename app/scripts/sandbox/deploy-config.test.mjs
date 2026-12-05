@@ -256,6 +256,7 @@ const HUB_SOURCE = `/** The connector hub. */
 	"main": "hub/index/index.ts",
 	// The newest date the pinned wrangler supports.
 	"compatibility_date": "2026-11-11",
+	"compatibility_flags": ["global_fetch_strictly_public"],
 	"workers_dev": false,
 	"preview_urls": false,
 	"observability": { "enabled": true },
@@ -280,6 +281,7 @@ const hubConfig = (name, vars) => ({
   main: 'index.js',
   no_bundle: true,
   compatibility_date: '2026-11-11',
+  compatibility_flags: ['global_fetch_strictly_public'],
   workers_dev: false,
   preview_urls: false,
   observability: { enabled: true },
@@ -403,7 +405,7 @@ describe('(P5) the three hub bindings: exact sets, not any subset (failure 6)', 
 //  13. a loader other than exactly that one goes through: a second entry, another binding name, an extra key;
 //  14. a hub config without it (app main today) is written any differently from before.
 describe('(P5) the hub\'s Worker Loader (failures 12 to 14)', () => {
-  const source = { name: 'inhouse-hub', main: 'hub/index/index.ts', compatibility_date: '2026-11-11', workers_dev: false, preview_urls: false, vars: { SHOPIFY_SHOP: '' } }
+  const source = { name: 'inhouse-hub', main: 'hub/index/index.ts', compatibility_date: '2026-11-11', compatibility_flags: ['global_fetch_strictly_public'], workers_dev: false, preview_urls: false, vars: { SHOPIFY_SHOP: '' } }
   const opts = { name: 'inhouse-sbx-pr12-hub', accountId: ACCOUNT, bundle: ['index.js'] }
   test('carried exactly when declared; a hub without it is written as before (failures 12, 14)', () => {
     assert.deepEqual(HUB_WORKER_LOADERS, [{ binding: 'LOADER' }])
