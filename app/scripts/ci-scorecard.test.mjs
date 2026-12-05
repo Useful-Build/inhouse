@@ -1,6 +1,6 @@
 // The CI scorecard's and flake ledger's pure parts (CH-07, CH-80), on runs, jobs and logs in GitHub's own shapes.
 import { describe, expect, test } from 'vitest'
-import { areaOf, ledgerMarkdown, nextForPr, parseFailures, percentile, scorecard, scorecardMarkdown, summarizeRun } from './ci-scorecard.mjs'
+import { areaOf, issueText, ledgerMarkdown, nextForPr, parseFailures, percentile, scorecard, scorecardMarkdown, summarizeRun } from './ci-scorecard.mjs'
 
 const T0 = Date.parse('2026-12-04T10:00:00Z')
 const at = min => new Date(T0 + min * 60_000).toISOString()
@@ -107,6 +107,14 @@ describe('parseFailures', () => {
   test('a log with no test named gives none', () => {
     expect(parseFailures(prefix('unit', 'npm ERR! code ECONNRESET'))).toEqual([])
   })
+})
+
+test('issueText: a test title never mentions anyone or breaks its code span', () => {
+  const t = issueText('[api] e2e/api/x.spec.ts › @octocat and @org/team see `rows`')
+  expect(t).toBe("[api] e2e/api/x.spec.ts › @\u200doctocat and @\u200dorg/team see 'rows'")
+  expect(t).not.toMatch(/@[\w-]/)
+  expect(t).not.toContain('`')
+  expect(issueText('[node] a.test.ts › plain')).toBe('[node] a.test.ts › plain')
 })
 
 test('areaOf names the subsystem', () => {

@@ -43,8 +43,9 @@ export function percentile(values, p) {
   return sorted[Math.max(0, Math.ceil((p / 100) * sorted.length) - 1)]
 }
 
-// The suite jobs by name (a matrix job's name carries its leg or shard): every one runs on a full run and none on a
-// fleet or draft PR's fast run, except hub, runner and ignore-scripts, which run on both.
+// The suite jobs by name (a matrix job's name carries its leg or shard): every one runs on a full run. A fleet or draft
+// PR's fast run skips e2e and test-build and runs unit beside the fast job, so a run with the fast job is a fast run
+// whatever the suite jobs did (summarizeRun checks it first). hub, runner and ignore-scripts run on both.
 const SUITE = [/^e2e \(\d\/\d\)$/, /^unit$/, /^test-build( \(.+\))?$/]
 const isSuite = name => SUITE.some(re => re.test(name))
 const ran = job => job.conclusion !== 'skipped' && job.started_at && job.completed_at
@@ -282,6 +283,12 @@ function failedLog(repo, run, cache) {
 const MARK = id => `<!-- flake-id: ${Buffer.from(id).toString('base64url')} -->`
 const HIT = runId => `<!-- flake-hit: ${runId} -->`
 
+/**
+ * A test id as issue text: test titles come from PR-authored code, so `@` gets a zero-width joiner after it (no mention,
+ * no notification) and a backtick becomes a plain quote (the id sits in a code span).
+ */
+export const issueText = id => id.replace(/@/g, '@\u200d').replace(/`/g, "'")
+
 /** One open `flake` issue per test; a comment per new hit; `flake-due` on a second hit within 7 days. */
 function writeIssues(repo, groups, log) {
   for (const label of [['flake', 'A test failed a merge-queue group that later passed unchanged (CI scorecard)'], ['flake-due', 'A second flake within 7 days: fix it today (VERIFY.md §4)']]) {
@@ -294,8 +301,8 @@ function writeIssues(repo, groups, log) {
     let issue = open.find(i => i.body?.includes(mark))
     const hitLine = `${HIT(g.id)}\nFailed merge-queue group [${g.id}](${g.url}) on ${g.created.slice(0, 10)} (PR #${g.pr}), passed unchanged in run ${g.passedRun}.${t.seed !== undefined ? ` Seed ${t.seed}, path "${t.path}".` : ''}`
     if (!issue) {
-      const body = `${mark}\nFlaky test: \`${t.id}\`\nArea (owner): ${areaOf(t.file)}\n\n${hitLine}\n\nOpened by the CI scorecard's flake ledger (app/scripts/ci-scorecard.mjs). A second hit within 7 days makes it due that day.`
-      const url = gh(['issue', 'create', '--repo', repo, '--title', `Flaky: ${t.id}`.slice(0, 250), '--label', 'flake', '--body', body]).trim()
+      const body = `${mark}\nFlaky test: \`${issueText(t.id)}\`\nArea (owner): ${areaOf(t.file)}\n\n${hitLine}\n\nOpened by the CI scorecard's flake ledger (app/scripts/ci-scorecard.mjs). A second hit within 7 days makes it due that day.`
+      const url = gh(['issue', 'create', '--repo', repo, '--title', `Flaky: ${issueText(t.id)}`.slice(0, 250), '--label', 'flake', '--body', body]).trim()
       log(`opened ${url} for ${t.id}`)
       open.push({ number: Number(url.split('/').at(-1)), title: t.id, body })
       continue

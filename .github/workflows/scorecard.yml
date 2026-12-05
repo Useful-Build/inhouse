@@ -9,13 +9,16 @@
 #   (the test's area) and the due date. Its only write is those issues and labels.
 # Dispatch with since and until (YYYY-MM-DD, UTC, both included) to measure another window, for example a phase's week
 # (CH-81). A dispatched ledger writes issues only with write_issues=true.
-# GITHUB_TOKEN allows 1,000 API requests an hour: a week of ci runs is about 1,150 runs and 650 job lists.
+# GITHUB_TOKEN allows 1,000 API requests an hour per repository, shared with every other workflow (gate, pr-gates, the
+# queue's runs). The scorecard (about 700 calls) and the ledger (about 200) run at different hours, 2 hours apart, each
+# in a quiet hour: in the baseline week (2026-11-29 to 12-05) 11:00 UTC saw 4 merge-queue and 9 PR runs and 13:00 UTC 3
+# and 3, against 14 and 23 at 05:00.
 name: scorecard
 
 on:
   schedule:
-    - cron: "17 5 * * 1" # scorecard and ledger, Mondays 05:17 UTC
-    - cron: "17 5 * * 0,2-6" # the ledger alone, every other day
+    - cron: "17 11 * * 1" # the scorecard, Mondays 11:17 UTC
+    - cron: "17 13 * * *" # the ledger, daily 13:17 UTC
   workflow_dispatch:
     inputs:
       since:
@@ -42,7 +45,7 @@ concurrency:
 
 jobs:
   scorecard:
-    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '17 5 * * 1'
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '17 11 * * 1'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -77,6 +80,7 @@ jobs:
           retention-days: 90
 
   ledger:
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '17 13 * * *'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
