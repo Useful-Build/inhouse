@@ -1,5 +1,7 @@
 import { fc, test } from '@fast-check/vitest'
 import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BACKOFF_MS, describeMcpScopes, EXPIRY_MARGIN_MS, MAX_PENDING_TTL_MS, REJECTED_COOLDOWN_MS, SignInCore } from './core'
 import { ACCOUNT, API, harness, LIFETIME_S, MemStore, readQuery, ringJson, SCOPES, START_MS, type Harness } from './testing/kit'
@@ -694,16 +696,17 @@ describe('the grant and re-seal log lines', () => {
 
 describe('the core stays inside SignIn', () => {
   // The core's shared members are TypeScript-protected, not engine-private, so this pins that nothing outside SignIn holds one.
-  const root = new URL('../', import.meta.url)
+  const root = fileURLToPath(new URL('../', import.meta.url).href)
+  const read = (f: string) => readFileSync(join(root, f), 'utf8')
   const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
   it('signin.ts keeps it in #core and only calls its methods: never returns, passes or stores it', () => {
-    const src = strip(readFileSync(new URL('signin/signin.ts', root), 'utf8'))
+    const src = strip(read('signin/signin.ts'))
     expect(src.match(/#core\b/g)?.length, 'the core was read').toBeGreaterThan(2)
     expect(src.match(/#core\b(?!\.\w+\(|: SignInCore\b| = new SignInCore\()/g)).toBeNull()
   })
-  it('no deployable hub file but signin.ts constructs a SignInCore', () => {
-    const files = (readdirSync(root, { recursive: true }) as string[]).filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts') && !f.includes('node_modules') && !f.includes('testing/') && !f.endsWith('kit.ts'))
-    const makers = files.filter(f => /new SignInCore\(/.test(strip(readFileSync(new URL(f, root), 'utf8'))))
+  it('no deployable hub file but signin.ts constructs or extends a SignInCore', () => {
+    const files = (readdirSync(root, { recursive: true }) as string[]).filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts') && !f.includes('node_modules') && !/(^|\/)testing\//.test(f) && !/^packs\/[^/]+\/test-kit\.ts$/.test(f))
+    const makers = files.filter(f => /new SignInCore\(|extends SignInCore\b/.test(strip(read(f))))
     expect(makers).toEqual(['signin/signin.ts'])
   })
 })
