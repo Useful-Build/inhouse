@@ -1,7 +1,8 @@
 // A ```mermaid fence in an answer, drawn as a diagram. Mermaid itself loads the first time one is drawn (diagram-engine.ts).
 // States: while the fence is still open (the answer is streaming) or Mermaid is drawing, a quiet line; once drawn, a
-// bordered card with the figure (scaled down to the card when wider, down to MIN_FIGURE_SCALE of its size, then it scrolls sideways), Copy and Show source; if the diagram can't be drawn, a note
-// above its source as a plain code block, and the error is logged.
+// bordered card with the figure (a wide one shrinks to the card, down to MIN_FIGURE_SCALE of its size, then scrolls
+// sideways), Copy and Show source; if the diagram can't be drawn, a note above its source as a plain code block, and the
+// error is logged.
 import { useContext, useEffect, useState, useSyncExternalStore } from 'react'
 import { IconButton, Window, WindowHeader } from '../../../ui'
 import { saveBlob } from '@/lib/save-file'
