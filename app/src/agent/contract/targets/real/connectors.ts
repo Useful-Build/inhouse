@@ -85,7 +85,7 @@ export function connectorWorld(brandOrigin: string): ConnectorWorld {
   })
 
   /** One request as the Inhouse member, outside the client. */
-  const inhouse = async (method: string, path: string, body?: unknown): Promise<{ status: number; json: any; location: string | null }> => {
+  const inhouse = async (method: string, path: string, body?: unknown): Promise<{ status: number; json: unknown; location: string | null }> => {
     const headers = { Accept: 'application/json', ...(await inhouseHeaders()), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) }
     const res = await fetch(inhouseOrigin + path, { method, headers, redirect: 'manual', ...(body !== undefined ? { body: JSON.stringify(body) } : {}) })
     const text = await res.text()
@@ -104,13 +104,14 @@ export function connectorWorld(brandOrigin: string): ConnectorWorld {
   const slackState = async (): Promise<'connected' | 'disconnected' | 'never'> => {
     const r = await inhouse('GET', '/api/tools')
     if (r.status !== 200) throw new Error(`The real contract target couldn't read the tools as the Inhouse member: ${r.status}`)
-    if ((r.json.connected as string[]).includes(CONNECTOR_TOOL_KEY)) return 'connected'
-    return r.json.details?.[CONNECTOR_TOOL_KEY] ? 'disconnected' : 'never'
+    const tools = r.json as { connected: string[]; details?: Record<string, unknown> }
+    if (tools.connected.includes(CONNECTOR_TOOL_KEY)) return 'connected'
+    return tools.details?.[CONNECTOR_TOOL_KEY] ? 'disconnected' : 'never'
   }
   const connect = async (): Promise<void> => {
     const start = await inhouse('POST', `/api/connect/${encodeURIComponent(ACCOUNT)}/start`, {})
     if (start.status !== 200) throw new Error(`Connecting Slack in the real contract target failed at the start: ${start.status}`)
-    const minted = await mintTestCode(start.json.authorizeUrl)
+    const minted = await mintTestCode((start.json as { authorizeUrl: string }).authorizeUrl)
     const u = new URL(minted.callbackUrl)
     const done = await inhouse('GET', `${u.pathname}${u.search}`)
     if (done.location !== `/tools/${CONNECTOR_TOOL_KEY}?connected=1`) throw new Error(`Connecting Slack in the real contract target ended at ${String(done.location)}`)
@@ -145,8 +146,9 @@ export function connectorWorld(brandOrigin: string): ConnectorWorld {
       // No channels listed: each case lists its own.
       const cur = await inhouse('GET', '/api/notify/channels')
       if (cur.status !== 200) throw new Error(`The real contract target couldn't read the listed channels: ${cur.status}`)
-      if ((cur.json.channels as unknown[]).length > 0) {
-        const cleared = await inhouse('PUT', '/api/notify/channels', { channelIds: [], ifRev: cur.json.rev })
+      const listed = cur.json as { channels: unknown[]; rev: unknown }
+      if (listed.channels.length > 0) {
+        const cleared = await inhouse('PUT', '/api/notify/channels', { channelIds: [], ifRev: listed.rev })
         if (cleared.status !== 200) throw new Error(`The real contract target couldn't clear the listed channels: ${cleared.status}`)
       }
       await ensure('disconnected')

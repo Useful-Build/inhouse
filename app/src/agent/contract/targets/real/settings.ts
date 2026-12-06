@@ -49,7 +49,7 @@ export async function resetSettings(s: Signer): Promise<void> {
 async function listSettings(s: Signer, scope: string): Promise<{ key: string; value: unknown; rev: number }[]> {
   const r = await s.api('admin', 'GET', `/api/settings/${scope}`)
   if (r.status !== 200) throw new Error(`The real contract target couldn't read the ${scope} settings: ${r.status}`)
-  return r.json.items as { key: string; value: unknown; rev: number }[]
+  return (r.json as { items: unknown }).items as { key: string; value: unknown; rev: number }[]
 }
 
 /**

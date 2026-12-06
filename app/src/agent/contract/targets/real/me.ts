@@ -36,7 +36,7 @@ export function signer(origin: string) {
     /** What the client adds to every request as `who`. */
     headers: (who: Seeded) => async (): Promise<Record<string, string>> => ({ 'Cf-Access-Jwt-Assertion': await jwt(SEED_PEOPLE[who].subject), Origin: origin }),
     /** One request as `who`, outside the client: the status and the JSON body (undefined when there is none). */
-    async api(who: Seeded, method: string, path: string, body?: unknown): Promise<{ status: number; json: any }> {
+    async api(who: Seeded, method: string, path: string, body?: unknown): Promise<{ status: number; json: unknown }> {
       const headers: Record<string, string> = { Accept: 'application/json', 'Cf-Access-Jwt-Assertion': await jwt(SEED_PEOPLE[who].subject), Origin: origin }
       if (body !== undefined) headers['Content-Type'] = 'application/json'
       const res = await fetch(origin + path, { method, headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) })
@@ -53,9 +53,10 @@ export async function allMembers(s: Signer, who: Seeded): Promise<MemberRecord[]
   for (let cursor = ''; ;) {
     const r = await s.api(who, 'GET', `/api/members${cursor}`)
     if (r.status !== 200) throw new Error(`The real contract target couldn't list the team as ${who}: ${r.status}`)
-    out.push(...r.json.items)
-    if (!r.json.nextCursor) return out
-    cursor = `?cursor=${encodeURIComponent(r.json.nextCursor)}`
+    const page = r.json as { items: MemberRecord[]; nextCursor?: string }
+    out.push(...page.items)
+    if (!page.nextCursor) return out
+    cursor = `?cursor=${encodeURIComponent(page.nextCursor)}`
   }
 }
 
@@ -73,5 +74,5 @@ export async function discover(s: Signer): Promise<Record<Seeded | 'invite', str
 /** Who is signed in as `who`, or null when the brand refuses them (removed). */
 export async function whoAmI(s: Signer, who: Seeded): Promise<Me | null> {
   const r = await s.api(who, 'GET', '/api/me')
-  return r.status === 200 ? r.json : null
+  return r.status === 200 ? (r.json as Me) : null
 }
