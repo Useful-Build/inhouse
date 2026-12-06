@@ -1153,7 +1153,23 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
         const a = owner[l.start]!
         if (a === owner[l.end - 1]!) continue
         const [start, end] = tailOf(kept[a]!, l.start - starts[a]!)
-        placeAt(start, end, formsAt(l, page.slice(l.start, l.end)))
+        const spelling = page.slice(l.start, l.end)
+        let forms = formsAt(l, spelling)
+        // A footnote call's number is drawn raised, in an element of its own: on the page the address's text ends where
+        // the number starts, and a person reads the address without it (seed 594292761: `…shop-example.net` and a raised
+        // `1`, read together as `…shop-example.net1`, hid the email). So the address is also read cut there, and with
+        // every call's number left out.
+        if (!l.jammed) {
+          charge(spelling.length)
+          let cut = -1
+          let without = ''
+          for (let j = l.start; j < l.end; j++) {
+            if (kept[owner[j]!]!.node.type === 'footnoteReference') { if (cut < 0) cut = j }
+            else without += page[j]
+          }
+          if (cut > l.start) forms = [...forms, ...formsFor(page.slice(l.start, cut)), ...formsFor(without)]
+        }
+        placeAt(start, end, forms)
       }
     }
     return { candidates: mergeCandidates(found, charge), steps, overflow: false }
