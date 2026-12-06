@@ -1,6 +1,6 @@
 // Deterministic mock agent. Reads only from sample-data, uses no randomness and
-// makes no model calls: same input, same output, same timings. A real agent client replaces
-// this module behind the same AgentClient interface.
+// makes no model calls: same input, same output, same timings. The real client (http/) implements
+// the same AgentClient interface.
 import {
   activityFixed, auditLog, chatList, chatScript, helpGuides, defaultModel, library, memory, meta as sampleMeta, models, notifications, people, problemById,
   checkFailedSummary, problems, quietDaySummary, routines, scenarios, seedRoutine, seedTable, skillSuggestions, skillSuggestionsTitle, skills, traceDisconnectedVariant,

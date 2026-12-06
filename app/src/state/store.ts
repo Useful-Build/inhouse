@@ -165,7 +165,7 @@ export interface UiState {
   queue: string[]
   pop: Pop
   team: { type: RequestType; title: string; text: string; shot: boolean }
-  /** Team requests the person withdrew this session (`teamRequestKey`): there's no withdraw route yet, so it lives here. */
+  /** Team requests the person withdrew this session (`teamRequestKey`): kept here so the lists hide them. */
   teamWithdrawn: string[]
   traceId: string | null
   /** The toast stack, oldest first. */
@@ -518,7 +518,7 @@ const PART_OK: Record<MessagePart['type'], (p: Rec) => boolean> = {
   notInThisStage: p => isStr(p.text),
   error: p => isStr(p.text) && isStr(p.retryQuestion),
   suggestions: p => Array.isArray(p.questions) && p.questions.every(isStr),
-  // No build makes this part yet.
+  // No screen draws this part yet.
   ask: p => isStr(p.actionId),
 }
 const isPart = (v: unknown): v is MessagePart => isRec(v) && Object.hasOwn(PART_OK, v.type as string) && PART_OK[v.type as MessagePart['type']](v)
