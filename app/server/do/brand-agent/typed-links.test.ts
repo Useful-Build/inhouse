@@ -13,7 +13,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { RunStart } from '../../../shared/protocol/index.ts'
 import type { RunStart as Start } from '../../../shared/protocol/index.ts'
 import { PARSE_BUDGET, parseCost } from '../../../shared/answer-links.ts'
-import { drawEvent, drawnParses } from '../../../shared/typed-links-drawn.ts'
+import { drawEvent, drawnParses, linksWrittenIn } from '../../../shared/typed-links-drawn.ts'
 import { typedLinksOf } from '../../../shared/typed-links-text.ts'
 import { d1Chat, ev, fullAnswer, inAgent, MEMBER, settle, type Harness } from '../../testing/brand-agent/core-harness.ts'
 import { DEEP, timedAsync } from '../../../shared/testing/wall-clock.ts'
@@ -435,14 +435,23 @@ async function sendsIn2000(): Promise<{ cold: number; warm: number; drawing: num
 }
 
 describe('the links stored are exactly the message\'s', () => {
+  it('a typed link the quote holds, whole or by its letters and digits, is not the person\'s (#919)', () => inAgent(async h => {
+    const id = turnId(await send(h, 'k1', 'read https://v.org// and https://docs.example.com/q', {}, 'https://av.org/'))
+    expect(JSON.parse(h.turn(id).web_fetch_typed_json!)).toEqual(['https://docs.example.com/q'])
+  }))
   const LABEL = fc.stringMatching(/^[a-z][a-z0-9]{0,6}$/)
   const LINK = fc.tuple(LABEL, fc.constantFrom('com', 'org', 'net'), fc.stringMatching(/^[a-z0-9/]{0,10}$/)).map(([a, b, p]) => `https://${a}.${b}/${p}`)
   prop.prop([fc.array(fc.oneof(LINK, fc.constantFrom('read', 'this', 'and', '(see', 'please.')), { maxLength: 10 }), fc.array(LINK, { maxLength: 3 })], { numRuns: 25 })(
     'whatever the quote holds, the turn keeps typedLinksOf(text) and nothing else', (words, quoted) => inAgent(async h => {
       const text = words.join(' ') || 'hello'
-      const id = turnId(await send(h, 'k1', text, {}, quoted.join(' ') || undefined))
+      const quote = quoted.join(' ') || undefined
+      const id = turnId(await send(h, 'k1', text, {}, quote))
       const stored = h.turn(id).web_fetch_typed_json
-      expect(stored === null ? [] : JSON.parse(stored)).toEqual(typedLinksOf(text))
+      // Nothing else, but not all of it: a quote is the agent's text (#919), so a typed link it writes isn't the person's, by `linksWrittenIn`'s rules, which
+      // over-block on purpose (deep tier, seed -2107257592: `https://v.org//` typed, `https://av.org/` quoted).
+      const typed = typedLinksOf(text)
+      const written = quote === undefined ? [] : linksWrittenIn(typed, quote)
+      expect(stored === null ? [] : JSON.parse(stored)).toEqual(typed.filter(l => !written.includes(l)))
     }))
 })
 
