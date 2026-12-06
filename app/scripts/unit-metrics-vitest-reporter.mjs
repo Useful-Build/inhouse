@@ -2,13 +2,16 @@
 // run records what the unit-internals A/Bs (CH-46) compare: per project, how many files ran their setup and how long it
 // took (p50, p90, max, sum), the time to set up the environment, prepare, collect and run the tests, and the project's
 // wall time (its first file queued to its last file's end; the two projects run side by side, so these overlap); the workers Vitest resolved and the most it used at once;
-// the migration SQL each server file applied (counted from server/migrations/, the setup's input); and the machine's peak
+// the migration SQL each server file applies (derived from the files in server/migrations/, the setup's input: counted
+// from the files and the setup's code, not measured from D1); and the machine's peak
 // memory in use while the run lasted (total minus available, sampled once a second; meaningful on Linux, where Node
 // reads MemAvailable), with this process's own peak RSS. Setup times overlap: files set up side by side on one runtime.
 // Use it beside the default reporter:
 //   UNIT_METRICS_OUT=<file> npx vitest run --reporter=default --reporter=./scripts/unit-metrics-vitest-reporter.mjs
 // It writes the JSON to UNIT_METRICS_OUT and appends a table to GITHUB_STEP_SUMMARY when that is set (the unit job's
-// summary). It reads and reports only: it never fails a run.
+// summary). It reads and reports only: once constructed it never fails a run. An error while measuring writes
+// { "error": <message> } to UNIT_METRICS_OUT, a `::warning::` line and a one-line summary note instead (the run's own result
+// stands). Unset UNIT_METRICS_OUT is a setup mistake and does throw.
 import { readD1Migrations } from '@cloudflare/vitest-plugin'
 import { appendFileSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
@@ -90,7 +93,7 @@ export function metricsMarkdown(m) {
     `| Measure | ${names.join(' | ')} |`, `|---|${names.map(() => '---:').join('|')}|`,
     ...rows.map(([label, f]) => `| ${label} | ${names.map(n => f(m.projects[n])).join(' | ')} |`), '',
   ]
-  if (m.sql) lines.push(`Migrations: ${m.sql.migrations}. SQL per server file: ${m.sql.statementsPerFile} statements in ${m.sql.roundTripsPerFile.oneBatch} round trips (${m.sql.roundTripsPerFile.perMigration} one migration at a time), ${m.sql.statementsTotal} in all.`, '')
+  if (m.sql) lines.push(`Migrations: ${m.sql.migrations}. SQL per server file, derived from the migration files (not measured): ${m.sql.statementsPerFile} statements in ${m.sql.roundTripsPerFile.oneBatch} round trips (${m.sql.roundTripsPerFile.perMigration} one migration at a time), ${m.sql.statementsTotal} in all.`, '')
   if (m.memory) lines.push(`Memory in use: peak ${m.memory.peakInUseMb} MB of ${m.memory.totalMb} MB (${m.memory.baselineInUseMb} MB at the start, ${m.memory.samples} samples). This reporter's process: peak RSS ${m.memory.reporterPeakRssMb} MB.`, '')
   return lines.join('\n')
 }
@@ -121,6 +124,17 @@ export default class UnitMetricsReporter {
 
   async onTestRunEnd(testModules) {
     clearInterval(this.timer)
+    try {
+      await this.measure(testModules)
+    } catch (e) {
+      const message = `unit metrics not measured: ${e instanceof Error ? e.message : String(e)}`.replace(/\s+/g, ' ')
+      writeFileSync(this.out, JSON.stringify({ error: message }) + '\n')
+      if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Unit suite metrics (CH-44)\n\n${message}\n`)
+      process.stdout.write(`\n::warning::${message}\n`)
+    }
+  }
+
+  async measure(testModules) {
     this.memory.ownPeakRss = process.resourceUsage().maxRSS * 1024
     const files = testModules.map(mod => {
       const d = mod.diagnostic()

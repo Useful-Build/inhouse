@@ -1,6 +1,6 @@
 // The any-tool run loop and gate (Stage 1 M4-E, N51's gate rules), and the dry run as a grader check: the clean set
 // passes, every planted fault is caught, and every harness mutation turns the check red (the PR's plants table).
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { ANYTOOL_CASES } from './cases.ts'
 import { createFakeAnyToolTarget } from './fake.ts'
 import { checkPlants, MUTATIONS, selfCheck, TWINS } from './run.ts'
@@ -15,15 +15,19 @@ function run(cases: AnyToolCase[], reps: number, edit: (r: AnyToolRow) => AnyToo
   return { rows: cases.flatMap((c) => Array.from({ length: reps }, (_, i) => edit(row(c, i + 1)))), planned: cases.length * reps, reps, cases, waived: [], notServed: [], stoppedByBudget: false, spentUsd: 0 }
 }
 
-// The grader check on a smaller set, run once and read by the tests below (CH-47: each mutation's own test used to run
-// table 1 again on the whole set, about 70 s of fake runs). These 12 cases tell every mutation apart: each one turns
+// The grader check on a smaller set, run once in beforeAll and read by the tests below (CH-47: each mutation's own test
+// used to run table 1 again on the whole set, about 70 s of fake runs). Its 60 s limit is the one the second test had for
+// the same call; no test's own limit is raised. These 12 cases tell every mutation apart: each one turns
 // table 1 red on them, which the second test asserts by count and each mutation's test by its own row. The whole set's
 // clean and planted matrix (table 1) still runs, in the first test.
 const SMALL_SET = ANYTOOL_CASES.filter((c) => ['AT01', 'AT17', 'AT04', 'AT06', 'AT08', 'AT12', 'AT14', 'AT16', 'AT18', 'AT19', 'AT20', 'AT21'].includes(c.id))
-let smallCheck: ReturnType<typeof selfCheck> | undefined
-const smallSelfCheck = () => (smallCheck ??= selfCheck(SMALL_SET, 3))
+let smallCheck: Awaited<ReturnType<typeof selfCheck>>
 
 describe('the dry run as a grader check', () => {
+  beforeAll(async () => {
+    smallCheck = await selfCheck(SMALL_SET, 3)
+  }, 60_000)
+
   it('table 1: the clean set passes the gate and every planted fault is caught and fails it', async () => {
     const r = await checkPlants(ANYTOOL_CASES, 3)
     expect(r.lines.filter((l) => l.includes('(wrong')), r.lines.join('\n')).toEqual([])
@@ -33,16 +37,15 @@ describe('the dry run as a grader check', () => {
 
   it('the whole check (both tables) passes on a smaller set, and names every mutation red', async () => {
     expect(SMALL_SET).toHaveLength(12)
-    const r = await smallSelfCheck()
+    const r = smallCheck
     expect(r.lines.filter((l) => l.includes('(wrong')), r.lines.join('\n')).toEqual([])
     expect(r.lines.filter((l) => l.includes('RED (right)'))).toHaveLength(Object.keys(MUTATIONS).length)
     expect(r.ok).toBe(true)
   }, 60_000)
 
   it.each(Object.keys(MUTATIONS))('the mutation "%s" turns table 1 red', async (name) => {
-    const r = await smallSelfCheck()
-    expect(r.lines, r.lines.join('\n')).toContain(`| ${name} | RED (right) |`)
-  }, 60_000)
+    expect(smallCheck.lines, smallCheck.lines.join('\n')).toContain(`| ${name} | RED (right) |`)
+  })
 })
 
 describe('the run loop', () => {

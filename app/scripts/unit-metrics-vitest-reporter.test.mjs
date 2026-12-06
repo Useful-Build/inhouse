@@ -1,7 +1,10 @@
 // The unit metrics reporter's arithmetic (CH-44): per project sums and percentiles, wall time, workers used, the
 // migration SQL count, memory in MB, and the table it prints.
-import { describe, expect, test } from 'vitest'
-import { metricsMarkdown, percentile, summarize } from './unit-metrics-vitest-reporter.mjs'
+import { mkdtempSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { describe, expect, test, vi } from 'vitest'
+import UnitMetricsReporter, { metricsMarkdown, percentile, summarize } from './unit-metrics-vitest-reporter.mjs'
 
 const file = (project, setup, o = {}) => ({ project, setup, environment: 1, prepare: 2, collect: 3, tests: 4, start: 1_000, end: 2_000, worker: 1, ...o })
 
@@ -31,8 +34,26 @@ describe('unit metrics', () => {
     expect(md).toContain('| Measure | node | server |')
     expect(md).toContain('| Setup, sum / p50 / p90 / max (s) | 0 / 0 / 0 / 0 | 4 / 1 / 3 / 3 |')
     expect(md).toContain('Workers: 3 resolved, 4 CPUs available.')
-    expect(md).toContain('298 statements in 3 round trips (57 one migration at a time), 596 in all')
+    expect(md).toContain('SQL per server file, derived from the migration files (not measured): 298 statements in 3 round trips (57 one migration at a time), 596 in all')
     expect(md).toContain('peak 5120 MB of 16384 MB')
+  })
+
+  test('an error while measuring leaves the run alone: an error marker and a ::warning::, no throw (round 1)', async () => {
+    const out = path.join(mkdtempSync(path.join(tmpdir(), 'unit-metrics-')), 'metrics.json')
+    vi.stubEnv('UNIT_METRICS_OUT', out)
+    vi.stubEnv('GITHUB_STEP_SUMMARY', '')
+    const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
+    try {
+      const r = new UnitMetricsReporter()
+      r.onInit({ config: { maxWorkers: 2 } })
+      const broken = { moduleId: '/x.test.ts', project: { name: 'node' }, diagnostic: () => { throw new Error('no diagnostic\nsecond line') } }
+      await expect(r.onTestRunEnd([broken])).resolves.toBeUndefined()
+      expect(JSON.parse(readFileSync(out, 'utf8'))).toEqual({ error: 'unit metrics not measured: no diagnostic second line' })
+      expect(write.mock.calls.map(c => String(c[0])).join('')).toContain('::warning::unit metrics not measured: no diagnostic second line')
+    } finally {
+      write.mockRestore()
+      vi.unstubAllEnvs()
+    }
   })
 
   test('a project with no timing reads n/a, not a number', () => {

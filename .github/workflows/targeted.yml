@@ -364,8 +364,9 @@ jobs:
     needs: check
     if: needs.check.outputs.kind == 'unit'
     runs-on: ubuntu-latest
-    # 20 runs of a property file of about a minute fit; the timeout stops a hang, not a slow file.
-    timeout-minutes: 60
+    # 20 runs of a property file of about a minute fit; the timeout stops a hang, not a slow file. project=all runs the
+    # whole suite up to 3 times (about 16 min each at ci.yml's workers, longer with workers=2): 120 min.
+    timeout-minutes: ${{ needs.check.outputs.project == 'all' && 120 || 60 }}
     # The same image as ci.yml's unit job (keep the tag and digest in step with it).
     container:
       image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579

@@ -26,8 +26,8 @@ interface Snapshot { schema: unknown[]; ledger: unknown[]; rows: Record<string, 
 
 /** Everything the migrations made: every schema object's SQL, the ledger (without its clock), every table's rows. */
 async function snapshot(db: D1Database): Promise<Snapshot> {
-  // D1's own tables (_cf_*) are the runtime's, not the migrations'.
-  const schema = (await db.prepare(`SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE '_cf_%' ORDER BY type, name`).all()).results
+  // D1's own tables (_cf_*) are the runtime's, not the migrations'. substr, not LIKE: in LIKE `_` matches any character.
+  const schema = (await db.prepare(`SELECT type, name, tbl_name, sql FROM sqlite_master WHERE substr(name, 1, 4) != '_cf_' ORDER BY type, name`).all()).results
   const ledger = (await db.prepare('SELECT id, name FROM d1_migrations ORDER BY id').all()).results
   const rows: Record<string, unknown[]> = {}
   for (const t of schema.filter(s => s.type === 'table' && s.name !== 'd1_migrations')) {
@@ -42,7 +42,7 @@ async function snapshot(db: D1Database): Promise<Snapshot> {
 describe('the server tests\' migrations in one batch', () => {
   it('one batch (the setup file, on DB) equals the plugin\'s replay (on RESTORE_DB)', async () => {
     expect(e.TEST_MIGRATIONS.length).toBeGreaterThan(50)
-    const empty = await e.RESTORE_DB.prepare(`SELECT name FROM sqlite_master WHERE name NOT LIKE '_cf_%'`).all()
+    const empty = await e.RESTORE_DB.prepare(`SELECT name FROM sqlite_master WHERE substr(name, 1, 4) != '_cf_'`).all()
     expect(empty.results).toEqual([])
     await applyD1Migrations(e.RESTORE_DB, e.TEST_MIGRATIONS)
     const batched = await snapshot(e.DB)
@@ -76,7 +76,8 @@ describe('the server tests\' migrations in one batch', () => {
       { name: '9998_ok.sql', queries: ['CREATE TABLE batch_ok (k TEXT)'] },
       { name: '9999_broken.sql', queries: ['CREATE TABLE batch_broken (k TEXT', 'SELECT 1'] },
     ]
-    await expect(applyMigrationsInOneBatch(e.DB, [...e.TEST_MIGRATIONS, ...broken])).rejects.toThrow()
+    // The error names the range that was pending (none of it applied), and keeps D1's own error as its cause.
+    await expect(applyMigrationsInOneBatch(e.DB, [...e.TEST_MIGRATIONS, ...broken])).rejects.toThrow(/^applying 2 migration\(s\) in one batch \(9998_ok\.sql to 9999_broken\.sql\) failed, none applied: /)
     expect(await snapshot(e.DB)).toEqual(before)
   })
 })

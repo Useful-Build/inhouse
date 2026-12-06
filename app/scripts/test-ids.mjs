@@ -2,20 +2,24 @@
 // Every test id a checkout collects, without running a test (codebase health round, PR-7: ci.yml's inventory job runs
 // it on the base and on the head, then `test-inventory.mjs removed` compares the two). Writes test-inventory/1 files
 // into <out>:
-//   - vitest.json: app/'s Vitest projects (node, server), from `vitest list` (its static parse: it reads the files and
-//     runs none, so describe.each titles stay unexpanded; both sides are read the same way);
+//   - vitest.json: app/'s Vitest projects (node, server), from scripts/vitest-collect.mjs: every file loaded in its
+//     project's pool as a run loads it, no test run, so `.each`/`.for` rows, tests made in a loop and skipIf/runIf
+//     tests are each their own id (the ids the unit job's run reports);
 //   - playwright.json: every Playwright project ci.yml runs (the demo, visual, a11y and engine projects, product, api,
 //     real-desktop, smoke), from `playwright test --list` with the env ci.yml's jobs set. The product and test-build
 //     projects refuse to load without their builds, which --list never serves, so an empty placeholder stands in for
 //     each build's Worker config while it lists (removed after; an existing file is left alone);
-//   - hub.json and runner.json: the hub's and the runner's own Vitest projects (their own packages, installed apart).
+//   - hub.json and runner.json: the hub's and the runner's own Vitest projects, the same way, with their own installs
+//     (app/hub and app/runner each need `npm ci` first).
 // Paths are relative to app/. Fails loud: a command that fails, or a list that names no test, stops it (exit 1).
 // Usage, from anywhere: node scripts/test-ids.mjs <app dir> <out dir>
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { toInventory } from './test-inventory.mjs'
+
+const COLLECT = fileURLToPath(new URL('./vitest-collect.mjs', import.meta.url))
 
 // The two Worker configs playwright.config.ts checks for before it adds the product and test-build projects.
 export const BUILD_PLACEHOLDERS = ['dist-product/inhouse_product/wrangler.json', 'dist-product-test/inhouse_product/wrangler.json']
@@ -35,12 +39,12 @@ function save(out, name, inv) {
   console.log(`${name}: ${inv.tests.length} tests`)
 }
 
-/** `vitest list --json` in `dir`, ids relative to `root`, every project prefixed with `suite` when given. */
+/** scripts/vitest-collect.mjs on `dir`, ids relative to `root`, every project prefixed with `suite` when given. */
 function vitestIds(dir, root, out, name, suite) {
-  const raw = path.join(out, `${name}.raw.json`)
-  sh('npx', ['--no-install', 'vitest', 'list', `--json=${raw}`], dir)
-  save(out, name, toInventory(JSON.parse(readFileSync(raw, 'utf8')), { root, suite }))
-  rmSync(raw)
+  const file = path.join(out, name)
+  const args = [COLLECT, dir, file, '--root', root, ...(suite ? ['--suite', suite] : [])]
+  process.stdout.write(sh(process.execPath, args, dir))
+  save(out, name, toInventory(JSON.parse(readFileSync(file, 'utf8'))))
 }
 
 function playwrightIds(app, out) {

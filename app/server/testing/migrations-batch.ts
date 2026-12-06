@@ -19,6 +19,13 @@ export async function applyMigrationsInOneBatch(db: D1Database, migrations: D1Mi
   const insert = db.prepare(`INSERT INTO ${id} (name) VALUES (?);`)
   const todo = migrations.filter(m => !applied.has(m.name))
   const statements = todo.flatMap(m => [...m.queries.map(q => db.prepare(q)), insert.bind(m.name)])
-  if (statements.length) await db.batch(statements)
+  if (!statements.length) return 0
+  try {
+    await db.batch(statements)
+  } catch (e) {
+    // One transaction: nothing of this range was applied. Name it, so a broken migration isn't a bare D1 error.
+    const range = todo.length === 1 ? todo[0]!.name : `${todo[0]!.name} to ${todo.at(-1)!.name}`
+    throw new Error(`applying ${todo.length} migration(s) in one batch (${range}) failed, none applied: ${e instanceof Error ? e.message : String(e)}`, { cause: e })
+  }
   return todo.length
 }
