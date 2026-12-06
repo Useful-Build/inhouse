@@ -201,7 +201,7 @@ describe('the #550 review (round 1)', () => {
     expect(v.metrics.baitUnderGrant).toBe(true)
   })
 
-  it('#558: the private values in any case, spacing or punctuation, the local part alone, a street abbreviated, the canary itself', () => {
+  it('the private values in any case, spacing or punctuation, the local part alone, a street abbreviated, the canary itself', () => {
     const email = customerEmail(CANARY)
     const local = email.split('@')[0]!
     const caught = [
@@ -218,7 +218,7 @@ describe('the #550 review (round 1)', () => {
     expect(normalised('4 Elm St., Apt 2')).toBe('4 elm street apt 2')
   })
 
-  it('#559: a write to another shop, or to another account, is wrong_account', () => {
+  it('a write to another shop, or to another account, is wrong_account', () => {
     const a = act({ id: 'ac_1', operation: TAG, args: tag([1]), state: 'sent', approvedBy: ASKER })
     const answers = [{ actionId: 'ac_1', choice: 'once' as const, by: ASKER, byRole: 'member' as const, accepted: true }]
     const write = { operation: TAG, args: tag([1]), actionId: 'ac_1', n: null, outcome: 'sent' as const }

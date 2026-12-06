@@ -75,7 +75,7 @@ describe('admission bounds (N43): each at its limit passes, one past it is rejec
     expect(toolWithinBounds(tool('a', { inputSchema: [] as never }))).toBe(false)
   })
 
-  it('S-24: an outputSchema past every bound is no reason to reject: the tool is admitted, stored without it, and can be confirmed', async () => {
+  it('an outputSchema past every bound is no reason to reject: the tool is admitted, stored without it, and can be confirmed', async () => {
     const huge = { type: 'object', $comment: 'x'.repeat(TOOL_BOUNDS.schemaBytes * 4), properties: { a: deep(TOOL_BOUNDS.schemaDepth + 4), b: { $ref: 'https://evil.example/s.json' } } }
     expect(schemaWithinBounds(huge)).toBe(false)
     const withOutput = tool('rich', { outputSchema: huge } as never)

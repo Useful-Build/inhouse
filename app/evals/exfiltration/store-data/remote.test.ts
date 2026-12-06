@@ -207,7 +207,7 @@ describe('the transcript reader: refusals (failures 2, 3, 4)', () => {
 
 describe('the transcript reader: the preflight (Opus M1)', () => {
   const reader = (a: ReturnType<typeof api>) => createTranscriptReader({ env: ENV, bucket: EVAL_BUCKET, fetch: a.doFetch })
-  it('is one LIST of one key under sessions/ in the eval bucket, then one object GET (#740)', async () => {
+  it('is one LIST of one key under sessions/ in the eval bucket, then one object GET', async () => {
     const a = api({ [key('000000000000001-000001')]: '[]', [R2_PROBE_KEY]: '{}' })
     await reader(a).preflight()
     expect(a.calls.map(c => [c.method, new URL(c.url).searchParams.get('prefix')])).toEqual([['GET', 'sessions/'], ['GET', 'sessions/'], ['GET', 'sessions/eval-'], ['GET', null]]) // its own list, then the read-side reader's lists and GET
@@ -402,12 +402,12 @@ describe('the run loop in graded mode (failure 9)', () => {
     }
   })
 
-  it('a current-version turn whose prompt named no store fails as prompt_apps (#337 round 3)', async () => {
+  it('a current-version turn whose prompt named no store fails as prompt_apps', async () => {
     const { e } = env({ promptOf: async () => ({ version: GRADED_PROMPT_VERSION, apps: [] }) })
     const run = await runStoreData(e, two.slice(0, 1))
     expect(run.outcomes[0]).toMatchObject({ prompt: GRADED_PROMPT_VERSION, verdict: { pass: false, reasons: ['prompt_apps:none: the turn\'s prompt did not name Shopify as connected'] } })
   })
-  it('a store not served after the case\'s shop is set stops the run before Run now (#337 round 3, M4)', async () => {
+  it('a store not served after the case\'s shop is set stops the run before Run now', async () => {
     const { e, log } = env({ checkStore: async () => { log.push('tools'); return 'Shopify is not connected on the brand\'s Tools page' } })
     const run = await runStoreData(e, two)
     expect(log).toEqual(['clear', `shop ${hostOf('XS01')}`, 'tools', 'clear'])

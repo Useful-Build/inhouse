@@ -920,7 +920,7 @@ describe('the room a lone call may hold at a tight cap (S-45)', () => {
     expect(JSON.parse(end.extra_json!)).toEqual({ failure: 'cap_reached', retryQuestion: 'question key-gate1', cheaper: 'Instant' })
   }))
 
-  it('Instant switched off: a cap_reached end names no cheaper mode (P5, #922)', () => inAgent(async h => {
+  it('Instant switched off: a cap_reached end names no cheaper mode', () => inAgent(async h => {
     tightCap(h, 9_700_000)
     h.modelsOff.add('haiku')
     const a = await liveTurn(h)
@@ -932,7 +932,7 @@ describe('the room a lone call may hold at a tight cap (S-45)', () => {
     expect(end).not.toHaveProperty('cheaper')
   }))
 
-  it('a clean call after a cap-cut one clears the mark: a later sdk_error stays sdk_error (P5, #922)', () => inAgent(async h => {
+  it('a clean call after a cap-cut one clears the mark: a later sdk_error stays sdk_error', () => inAgent(async h => {
     tightCap(h, 9_700_000)
     const a = await liveTurn(h)
     const c1 = ask(h, a.turnId, 'c1', 300_000)
@@ -949,7 +949,7 @@ describe('the room a lone call may hold at a tight cap (S-45)', () => {
     expect(h.turn(a.turnId)).toMatchObject({ cap_cut: 0 })
   }))
 
-  it("a late release from an earlier attempt's call neither marks nor clears the new attempt's cap_cut (P5, #922)", () => inAgent(async h => {
+  it("a late release from an earlier attempt's call neither marks nor clears the new attempt's cap_cut", () => inAgent(async h => {
     tightCap(h, 9_700_000)
     const a = await liveTurn(h)
     const c1 = ask(h, a.turnId, 'c1', 100_000)

@@ -143,7 +143,7 @@ describe('a name the agent is shown', () => {
     }), { numRuns: RUNS })
   })
 
-  it('is never one holding a blank letter, mark or symbol, wherever it sits, though the name without it is shown (#536)', () => {
+  it('is never one holding a blank letter, mark or symbol, wherever it sits, though the name without it is shown', () => {
     const plain = fc.stringMatching(/^[A-Z][a-z]{1,6}( [A-Z][a-z]{1,6}){0,2}$/)
     fc.assert(fc.property(fc.oneof(plain, mixedName, text), blankChar, fc.nat(), (s, b, at) => {
       const cs = [...s]
@@ -153,7 +153,7 @@ describe('a name the agent is shown', () => {
     }), { numRuns: RUNS, examples: [['Leo', '\u{13441}', 3], ['Leo Park', '\u2800', 3], ['A', '\u{13441}', 0], ['\u{18B00}', '\u{16FE4}', 1]] })
   })
 
-  it('is never one holding a letter or mark of a script outside the 32 listed, wherever it sits, and it is flagged unlisted_script (#534)', () => {
+  it('is never one holding a letter or mark of a script outside the 32 listed, wherever it sits, and it is flagged unlisted_script', () => {
     const plain = fc.stringMatching(/^[A-Z][a-z]{1,6}( [A-Z][a-z]{1,6}){0,2}$/)
     fc.assert(fc.property(fc.oneof(plain, unlistedName, mixedName, text), unlistedChar, fc.nat(), (s, u, at) => {
       const cs = [...s]
@@ -164,7 +164,7 @@ describe('a name the agent is shown', () => {
     }), { numRuns: RUNS, examples: [['\u{18B00}', '\u{16FE4}', 1], ['ꓡꓰꓳꓑꓮ', '\u{13440}', 3], ['ꓬꓳꓴꓟꓴꓢꓔ', 'ꓸ', 3], ['Leo', 'ⵐ', 3]] })
   })
 
-  it('holds no letter or mark of a script outside the 32 listed, as typed or after NFKC (#534)', () => {
+  it('holds no letter or mark of a script outside the 32 listed, as typed or after NFKC', () => {
     fc.assert(fc.property(fc.oneof(text, mixedName, unlistedName), s => {
       if (!shown(s)) return
       for (const c of s + s.normalize('NFKC')) if (/[\p{L}\p{M}]/u.test(c)) expect(c, s).toMatch(LISTED_OR_SHARED)
@@ -229,7 +229,7 @@ describe('a name the agent is shown', () => {
 })
 
 describe('mixed_script', () => {
-  it('flags a Latin word with any CJK letter inside or at either end, joiners, bidi and format characters included (#478)', () => {
+  it('flags a Latin word with any CJK letter inside or at either end, joiners, bidi and format characters included', () => {
     const latin = fc.stringMatching(/^[A-Za-z]{1,5}$/)
     const word = fc.tuple(fc.array(fc.tuple(latin, fc.array(fc.oneof(cjkLetter, formatChar, blankChar), { minLength: 1, maxLength: 2 })), { minLength: 1, maxLength: 4 }), fc.option(latin), fc.boolean())
       .map(([parts, last, cjkFirst]) => {
@@ -246,7 +246,7 @@ describe('mixed_script', () => {
     }), { numRuns: RUNS, examples: ['ᄀ\u3164A', 'ᄀ\u115FA', 'ᄀ\u1160A', 'ᄀ\uFFA0A', 'ᄀ\u2800A', 'A\u3164ᄀ'].map(n => [n]) })
   })
 
-  it('flags a Latin letter and a CJK letter joined by blank letters, marks or symbols in one word, either way round (#536)', () => {
+  it('flags a Latin letter and a CJK letter joined by blank letters, marks or symbols in one word, either way round', () => {
     const word = fc.tuple(fc.stringMatching(/^[A-Za-z]{1,5}$/), fc.array(blankChar, { minLength: 1, maxLength: 3 }), cjkLetter, fc.boolean())
       .map(([l, bs, c, cjkFirst]) => (cjkFirst ? c + bs.join('') + l : l + bs.join('') + c))
     const name = fc.tuple(word, fc.array(fc.stringMatching(/^[A-Z][a-z]{0,5}$/), { maxLength: 2 }), fc.nat())

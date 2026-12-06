@@ -74,7 +74,7 @@ beforeEach(async () => {
 })
 
 describe('the fetch mode a brand gets (M3-J, failure 1)', () => {
-  it('no mode (with or without a list row, empty included, #744), `list` set, or a bad mode or list is the list; only a stored `open` is open (A2)', async () => {
+  it('no mode (with or without a list row, empty included, #744), `list` set, or a bad mode or list is the list; only a stored `open` is open', async () => {
     expect(await storedFetchMode(db)).toBe('list')
     // A list saved empty on purpose ("Leave empty to block all websites") is a row, so it blocks.
     await setting('t:webfetch', '')

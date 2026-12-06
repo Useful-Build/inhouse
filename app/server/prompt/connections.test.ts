@@ -109,7 +109,7 @@ describe('no connection: no line about connections on any path', () => {
     expect((await turnSystemPrompt(prod(['shopify:store']), 't_unusable')).text).not.toMatch(ABOUT_CONNECTIONS)
   })
 
-  it('a live connection, but the build\'s switch off (N51): no line, nothing read', async () => {
+  it('a live connection, but the build\'s switch off: no line, nothing read', async () => {
     await connection({ slug: 'desk', name: 'Help desk' })
     await tool({ slug: 'desk', name: 'search', tool: 'search', mode: 'read' })
     // Control: the same rows with the switch on are named.
@@ -230,7 +230,7 @@ describe('trust, leak and scripts', () => {
     }
   })
 
-  it('S-25: without Shopify, a trusted connection with a read tool lists `code_run`: the Scripts line and its script words', async () => {
+  it('without Shopify, a trusted connection with a read tool lists `code_run`: the Scripts line and its script words', async () => {
     await connection({ slug: 'notes', name: 'Team notes', trusted: true })
     await tool({ slug: 'notes', name: 'search', tool: 'search', mode: 'read' })
     await connection({ slug: 'desk', name: 'Help desk' })
@@ -244,7 +244,7 @@ describe('trust, leak and scripts', () => {
     }
   })
 
-  it('S-25: a trusted connection whose only tools are writes doesn\'t list `code_run` (no read for a script)', async () => {
+  it('a trusted connection whose only tools are writes doesn\'t list `code_run` (no read for a script)', async () => {
     await ceiling(env.DB, 'mcp.tool.call', { enabled: true, perDayMax: 50, loweredRev: 1 })
     await connection({ slug: 'notes', name: 'Team notes', trusted: true })
     await tool({ slug: 'notes', name: 'post', tool: 'post', mode: 'write' })
@@ -318,7 +318,7 @@ describe('connected writes and script writes in the Actions line', () => {
     expect(acting).toBe(actingLine([], [{ name: 'Help desk', slug: 'desk' }], true))
   })
 
-  it('`t:mcp_writes` off (Stage 2 A6), or mcp.tool.call off for the brand: no connected write is named and actions stays false', async () => {
+  it('`t:mcp_writes` off, or mcp.tool.call off for the brand: no connected write is named and actions stays false', async () => {
     await writesRows()
     const offBrand = await turnSystemPrompt(prod(['shopify:store']), 't_w_brand')
     await ceiling(env.DB, 'mcp.tool.call', { enabled: true, perDayMax: 50, loweredRev: 1 })

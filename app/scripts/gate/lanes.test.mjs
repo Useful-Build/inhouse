@@ -334,7 +334,7 @@ describe('loosened numeric settings, in check files only', () => {
     }
   })
   const KEPT = ' (kept: the hunk also removes a test, so this one may be that test rewritten)'
-  test('an existing test loosened through purely added lines is Lane 4 (round 2)', () => {
+  test('an existing test loosened through purely added lines is Lane 4', () => {
     const weakened = lines => reasons([file(spec, { patch: diff(lines) })])
     // A suite-wide setting dropped into an existing spec.
     expect(weakened(['+test.describe.configure({ retries: 2 })', ' ', " test('existing', async ({ page }) => {"])).toEqual(['check-weakening: retries raised from 0 to 2 (line 1)'])

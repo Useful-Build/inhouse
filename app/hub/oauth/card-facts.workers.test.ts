@@ -54,7 +54,7 @@ describe('ConnectGateway.cardFacts through Worker exports (workerd)', () => {
     return off as unknown as Env
   }
 
-  it('A0: deployable mode with the write app configured reads card facts and the store currency', async () => {
+  it('deployable mode with the write app configured reads card facts and the store currency', async () => {
     expect((await gw.ReadGateway.callTool(runScope, 'orders_search', { first: 1 })).ok).toBe(true)
     const st = (await env.SIGNIN.get(env.SIGNIN.idFromName('shopify:store')).status('shopify:store')) as HubResult<AccountStatus>
     if (!st.ok || !st.value.connectedAt) throw new Error('expected shopify:store connectedAt')
@@ -70,7 +70,7 @@ describe('ConnectGateway.cardFacts through Worker exports (workerd)', () => {
     expect(listed.value.find(a => a.connector === 'shopify')).toMatchObject({ shop: 'example-write', currency: 'USD' })
   })
 
-  it('#574, A0: deployable mode with any write app value missing answers not_configured at the gateway and the write SignIn, and reads nothing', async () => {
+  it('deployable mode with any write app value missing answers not_configured at the gateway and the write SignIn, and reads nothing', async () => {
     const req = {
       accountId: 'shopify:store' as const, expect: { connectedAtMs: 1, shop: 'example-write' },
       orderIds: ['gid://shopify/Order/9001'], variantIds: ['gid://shopify/ProductVariant/7001'],

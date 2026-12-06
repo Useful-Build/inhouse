@@ -56,7 +56,7 @@ describe("the frame script's headers", () => {
     expect(DIAGRAM_WRAPPER_HEADERS['X-Robots-Tag']).toBe('noindex, nofollow')
   })
 
-  it('serves no frame page: the old /diagram-frame route is gone (round 3)', () => {
+  it('serves no frame page: the old /diagram-frame route is gone', () => {
     expect(block('/diagram-frame')).toBeNull()
     expect(headers().join('\n')).not.toMatch(/diagram-frame\.html/)
   })

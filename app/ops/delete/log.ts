@@ -32,7 +32,7 @@ export const deletionLogEntrySchema = z.strictObject({
   cutoffs: z.array(z.strictObject({
     store,
     cutoffMs: z.number().int(),
-    /** C1: which fixed period a store's second cutoff is (a chat's trash, a pending upload); absent for its own period. */
+    /** Which fixed period a store's second cutoff is (a chat's trash, a pending upload); absent for its own period. */
     age: z.enum(['trash', 'pending', 'forgotten']).optional(),
   })).optional(),
   removed: z.array(z.strictObject({ store, ids: z.array(z.string()).optional(), keys: z.array(z.string()).optional(), count: z.number().int().nonnegative() })).optional(),

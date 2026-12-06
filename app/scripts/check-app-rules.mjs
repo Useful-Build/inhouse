@@ -14,7 +14,7 @@
 //      `sample-data` or `@sample` reference, and the mock module (`agent/mock`), in e2e/ outside e2e/support/. Specs read
 //      names and seed or read back state through `fx` (e2e/support/fx.ts). A literal guard, not a wall (see the rule's
 //      code); build-support/check-app-rules.test.ts runs it on the probes in scripts/check-app-rules-probes/.
-//   5. wall-clock reads in unit tests (CH-24): `performance.now()`, or an elapsed time taken from `Date.now()`
+//   5. wall-clock reads in unit tests: `performance.now()`, or an elapsed time taken from `Date.now()`
 //      (`Date.now() - started`, where `started` was set from `Date.now()`), in a test file or a `testing/` folder under
 //      shared/, server/, hub/ or src/. A CI runner is slower and busier than a laptop, so a limit in milliseconds fails
 //      there on code that hasn't changed: hold the work as a count, or time it in the deep tier through
@@ -241,7 +241,7 @@ if (existsSync(e2eDir)) for (const file of walk(e2eDir)) {
   seam.push(...found)
 }
 // The sample-data read helper is for the sample data's own spec only: any other spec must get names through `fx`, so
-// it still works against a real client (P2) that has no sample data.
+// it still works against a real client that has no sample data.
 if (existsSync(e2eDir)) for (const file of walk(e2eDir)) {
   const rel = `e2e/${relative(e2eDir, file)}`
   if (rel === 'e2e/sample-data.spec.ts' || rel.startsWith('e2e/support/')) continue

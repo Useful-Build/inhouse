@@ -42,7 +42,7 @@ describe('the fixtures in the test-fakes hook', () => {
     expect((await me()).status).toBe(200)
   })
 
-  it('toolsVersion switches one connection by address; state lists it; reset switches it back (#624)', async () => {
+  it('toolsVersion switches one connection by address; state lists it; reset switches it back', async () => {
     const list = async (url: string) => {
       const res = await fetchUpstream(modernRequest(url, 1, 'tools/list'))
       return ((await res.json()) as { result: { tools: { name: string; description: string }[] } }).result.tools

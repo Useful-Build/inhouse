@@ -14,7 +14,7 @@ import type { Seeded } from '../../seed/seed.ts'
 import { tables } from '../../../ops/tables/index.ts'
 import { retentionPass } from '../retention-handlers.ts'
 import { signals } from './index.ts'
-import { FRESH_MS, OVERDUE_SLACK_MS, backupFresh, retentionFresh, retentionOverdue } from './data.ts'
+import { FRESH_MS, OVERDUE_SLACK_MS, backupFresh, firstMigrations, retentionFresh, retentionOverdue } from './data.ts'
 
 const DAY = 86_400_000
 const NOW = Date.UTC(2041, 5, 1, 4, 0)
@@ -50,6 +50,32 @@ describe('the data signals', () => {
     const wall = Date.now()
     expect(await retentionFresh(env.DB, bucket, wall, stores)).toEqual({ ok: true, detail: '2 stores' })
     expect((await retentionFresh(env.DB, bucket, wall + 27 * 3_600_000, stores)).ok).toBe(false)
+  })
+
+  it('names each table\'s first migration: a rebuilt table keeps its first, a comment makes none', () => {
+    expect(firstMigrations().get('today_figure_days')).toBe('0901_today_figures')
+    expect(firstMigrations({
+      'm/0001_a.sql': 'CREATE TABLE t (a INTEGER);',
+      'm/0002_b.sql': '-- CREATE TABLE z (a)\nCREATE TABLE IF NOT EXISTS "t_new" (a INTEGER); DROP TABLE t; ALTER TABLE t_new RENAME TO t;',
+    })).toEqual(new Map([['t', '0001_a'], ['t_new', '0002_b']]))
+  })
+
+  // The house release of 2026-12-05: a release that adds a store read red until the next 03:30 UTC run.
+  it('retention_fresh graces a store whose table a migration applied within 26 hours first made, and only for 26 hours', async () => {
+    const stores = ['activity_lines', 'today_aside']
+    const made = firstMigrations().get('today_aside')!
+    const rows = (await env.DB.prepare('SELECT name, applied_at FROM d1_migrations').all<{ name: string; applied_at: string }>()).results
+    const at = (ms: number) => new Date(ms).toISOString().slice(0, 19).replace('T', ' ')
+    try {
+      await env.DB.prepare('UPDATE d1_migrations SET applied_at = ?').bind(at(NOW - 30 * DAY)).run()
+      await env.DB.prepare('UPDATE d1_migrations SET applied_at = ? WHERE name IN (?, ?)').bind(at(NOW - 3_600_000), made, `${made}.sql`).run()
+      // Its table was made an hour ago: graced. The other store's table is a month old: red.
+      expect(await retentionFresh(env.DB, bucket, NOW, stores)).toEqual({ ok: false, detail: 'no run in 26h: activity_lines' })
+      // 26 hours after that migration, a store with no run is red again.
+      expect(await retentionFresh(env.DB, bucket, NOW - 3_600_000 + FRESH_MS, stores)).toEqual({ ok: false, detail: 'no run in 26h: activity_lines, today_aside' })
+    } finally {
+      for (const r of rows) await env.DB.prepare('UPDATE d1_migrations SET applied_at = ? WHERE name = ?').bind(r.applied_at, r.name).run()
+    }
   })
 
   it('retention_overdue reds a row past its cutoff plus two days, names the store, and leaves a row inside the slack', async () => {

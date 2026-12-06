@@ -271,7 +271,7 @@ describe('one call, one stored set (failure 3)', () => {
     expect(s.calls).toHaveLength(1)
   })
 
-  it('the same write proposed twice is asked once: a replay after the first is decided adds nothing (#816 round 1)', async () => {
+  it('the same write proposed twice is asked once: a replay after the first is decided adds nothing', async () => {
     const s = setup([{ data: 1, proposals: [tagOne(1), tagOne(1)] }])
     const out = await s.run()
     expect(out.proposals!.proposals.map(p => [p.n, p.status])).toEqual([[1, 'waiting'], [2, 'waiting']])

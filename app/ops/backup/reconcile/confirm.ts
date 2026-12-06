@@ -1,7 +1,7 @@
 // The confirm (P8a R; plan "A restore, step by step", end of step 5): the only way a restore becomes `restored`. It
 // refuses unless every reconcile step is done with no refusal (the outbox hold included: a record from before the hold
 // existed says `p8b_pending` and is refused) and nothing was logged in the deletion log since the replay read it. It is
-// also the only thing that clears the outbox's restore hold (M2-R, N12), in the batch of its audit line. Who (review M3, A10's option i): the actor is the
+// also the only thing that clears the outbox's restore hold, in the batch of its audit line. Who (review M3, A10's option i): the actor is the
 // Inhouse operator running it (an active `inhouse` row in the restored database); `approvedBy` is the brand's Admin
 // whose approval the runbook has in writing before the confirm runs, checked as an active Admin person there. Only when
 // the restored database has no active Admin at all (the restore removed or demoted the last one: the deadlock the

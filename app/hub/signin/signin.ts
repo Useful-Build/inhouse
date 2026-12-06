@@ -95,7 +95,7 @@ export async function upstreamFor(env: HubEnv): Promise<Upstream> {
  * A promise kept at module level and chained on (as this once did) is shared by every request and every SignIn object in
  * the isolate, and workerd runs a `.then` callback in the context that resolves its predecessor, so the callback's stub call
  * was made on behalf of a different Durable Object or request ("Cannot perform I/O on behalf of a different ...") and the
- * error left the `finally` of an alarm or a hub call (#530). Every caller awaits its own flush before it answers, so a line
+ * error left the `finally` of an alarm or a hub call. Every caller awaits its own flush before it answers, so a line
  * has landed by the time the call that made it returns; only a line of a call still running elsewhere can be missing from a
  * read of `logs`. Runs in `finally` blocks, so it never throws; a failed append is logged loudly (error name and line count,
  * never content).
@@ -129,7 +129,7 @@ export async function envRecord(env: HubEnv): Promise<Readonly<Record<string, un
 }
 
 /**
- * Stage 1 M7-H1 (N79): the one read provider this deployment's client credentials accounts grant and read through
+ * The one read provider this deployment's client credentials accounts grant and read through
  * (SignInDeps.readProvider). None, or more than one, is a broken connector list, so it throws (never a guess).
  */
 export function readProviderOf(modules: readonly HubConnector[]): ReadProvider {
@@ -141,7 +141,7 @@ export function readProviderOf(modules: readonly HubConnector[]): ReadProvider {
 /** Checked when this module loads (connectors/index.ts never imports it back, so no cycle can leave the list empty here). */
 const READ_PROVIDER = readProviderOf(connectors as readonly HubConnector[])
 
-/** Env only, synchronous over a pre-loaded env record. Client credentials: its own read provider's settings (H0's three, for Shopify; none: unconfigured). An oauth_mcp connector: its own `configure(env)` (P5 W1). */
+/** Env only, synchronous over a pre-loaded env record. Client credentials: its own read provider's settings (H0's three, for Shopify; none: unconfigured). An oauth_mcp connector: its own `configure(env)`. */
 export const isConfiguredFrom = (env: HubEnv, record: Readonly<Record<string, unknown>>, connector: HubConnector): boolean =>
   isMcpConnector(connector) ? connector.configure(record) !== null : (connector.provider?.readConfig(env) ?? null) !== null
 
@@ -155,7 +155,7 @@ export async function providerFor(env: HubEnv, accountId: string): Promise<McpPr
 
 export const signInFor = (env: Env, accountId: string) => env.SIGNIN.get(env.SIGNIN.idFromName(accountId))
 
-/** Stage 1 M4-R1 (N35): the `__connections__` index object. */
+/** The `__connections__` index object. */
 export const connectionsIndexFor = (env: Env) => env.SIGNIN.get(env.SIGNIN.idFromName(INDEX_OBJECT))
 
 /**
@@ -176,7 +176,7 @@ export function resolverFor(env: HubEnv): ResolvePublic {
 }
 
 /**
- * The ReadGateway's deps with readiness and the MCP proxy (P5 W1). index.ts's ReadGateway uses these through the
+ * The ReadGateway's deps with readiness and the MCP proxy. index.ts's ReadGateway uses these through the
  * orchestrator's wiring line: `listReadyTools(await readyGatewayDeps(this.env))`, `callReadyTool(...)`. Every SignIn
  * answer is read as plain data and released (`settledAnswer`), so a tool's answer never passes one on as is.
  */
@@ -185,7 +185,7 @@ export async function readyGatewayDeps(env: Env, testShop: string | null = null)
   return {
     registry,
     isConfigured: c => isConfiguredFrom(env, record, c),
-    // `testShop` (P4): a test build's override handle (index.ts shopFor), read by its own SignIn object (signInName).
+    // `testShop`: a test build's override handle (index.ts shopFor), read by its own SignIn object (signInName).
     // Every Shopify read (the read tools and code mode's shop.graphql) comes through here, so none reaches SHOPIFY_SHOP.
     shopifyFor: (c: HubConnector): ShopifyReadClient => ({
       graphql: async (document, variables, apiVersion) => {
@@ -271,18 +271,18 @@ export class SignIn extends DurableObject<Env> {
       kindFor: async accountId => kindFor(await loadRegistry(env), accountId),
       // P5 (p5-w4)
       appOrigin: () => (env as HubEnv & { APP_ORIGIN?: unknown }).APP_ORIGIN,
-      // Stage 1 M4-R1 (N35): the call's hooks, the object's operations and the address check's DNS half.
+      // The call's hooks, the object's operations and the address check's DNS half.
       connectionHooks,
       objectOps,
       resolvePublic: resolverFor(hubEnv),
-      // Stage 1 M4-B (N50): the built connectors, run in Dynamic Workers over the hub's own loader.
+      // The built connectors, run in Dynamic Workers over the hub's own loader.
       connectors: { find: id => builtConnector(id, [...BUILT_CONNECTORS, ...this.#testConnectors]), call: (host, req) => connectorCall({ ...host, loader: env.LOADER }, req) },
-      // Stage 1 M4-O1a (N40): the two return addresses a connection's sign-in may use, from hub config only.
+      // The two return addresses a connection's sign-in may use, from hub config only.
       connectReturn: () => ({ inhouse: (env as HubEnv & { CONNECT_REDIRECT_URI?: unknown }).CONNECT_REDIRECT_URI, brand: (env as HubEnv & { CONNECT_REDIRECT_URI_BRAND?: unknown }).CONNECT_REDIRECT_URI_BRAND }),
     })
   }
 
-  /** Stage 1 M4-R1: only the `__connections__` object answers the index methods. */
+  /** Only the `__connections__` object answers the index methods. */
   #isIndex(): boolean {
     return this.ctx.id.equals(this.env.SIGNIN.idFromName(INDEX_OBJECT))
   }
@@ -317,7 +317,7 @@ export class SignIn extends DurableObject<Env> {
     })
   }
   /**
-   * P5 #337: a test shop's object, granted before ConnectGateway.listAccounts reads its status (oauth/entry.ts). The same
+   * A test shop's object, granted before ConnectGateway.listAccounts reads its status (oauth/entry.ts). The same
    * guard and held-shop rule as `query`'s `testShop`: refused in the deployable build and when the object holds another shop.
    */
   warmTestShop(req: { accountId: string; testShop: string }) {
@@ -379,8 +379,8 @@ export class SignIn extends DurableObject<Env> {
   slackPost(accountId: string, req: SlackPostRequest, expect?: SlackPostExpect) {
     return this.#guard(() => this.#core.slackPost(accountId, req, expect))
   }
-  // ---- Stage 1 M4-R1 (N35): connections. Each delegates to the core; the entry methods (oauth/entry.ts) parse first. ----
-  // Each answers only for this object's own account (#734): `idFromName(accountId)` must be this object.
+  // ---- Stage 1 M4-R1: connections. Each delegates to the core; the entry methods (oauth/entry.ts) parse first. ----
+  // Each answers only for this object's own account: `idFromName(accountId)` must be this object.
 
   /** Whether this object is `accountId`'s. */
   #isObjectFor(accountId: unknown): boolean {
@@ -410,7 +410,7 @@ export class SignIn extends DurableObject<Env> {
   removeConnection(accountId: string) {
     return this.#forAccount(accountId, () => this.#core.removeConnection(accountId))
   }
-  /** connectionCall (N35). Its answer carries `sent` beside a failure, so it isn't a plain HubResult: never through `#guard`'s internal. */
+  /** connectionCall. Its answer carries `sent` beside a failure, so it isn't a plain HubResult: never through `#guard`'s internal. */
   async connectionCall(accountId: string, req: ConnectionCallRequest) {
     if (!this.#isObjectFor(accountId)) return { ok: false as const, error: { code: 'invalid_args' as const, message: 'invalid arguments: accountId' }, sent: 'no' as const }
     try {
@@ -451,7 +451,7 @@ export class SignIn extends DurableObject<Env> {
     if (__INHOUSE_HUB_TEST__ && (this.env as HubEnv).INHOUSE_TEST_BUILD === '1') {
       if (!this.ctx.id.equals(this.env.SIGNIN.idFromName(TEST_FAKES_DO_NAME))) return new Response('not found', { status: 404 })
       const { attachFakeStorage, testUpstreamFetch } = await import('../testing/index')
-      // #619: the fake write store's state lives in this DO's storage, so a restart of this isolate keeps its tokens.
+      // The fake write store's state lives in this DO's storage, so a restart of this isolate keeps its tokens.
       attachFakeStorage(this.ctx.storage)
       try {
         // The hub's env: on the eval hub it binds the eval D1, whose workspace the Slack fake serves (testing/eval-slack.ts).

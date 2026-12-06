@@ -197,7 +197,7 @@ test.describe('uploads, listing and the byte path', () => {
     expect(await ids(request, dana), 'a refusal leaves no row').toEqual(before)
   })
 
-  test('S-20: an HTML upload is kept with the no-network CSP stamped first and listed with its sandboxed frame; it downloads as an attachment carrying the CSP', async ({ request }) => {
+  test('an HTML upload is kept with the no-network CSP stamped first and listed with its sandboxed frame; it downloads as an attachment carrying the CSP', async ({ request }) => {
     const r = await upload(request, dana, `E2E dashboard ${run}.html`, '<!DOCTYPE html><html><body><script>document.body.textContent = "ran"</script></body></html>', { 'Content-Type': 'text/plain' })
     expect(r.status, r.text).toBe(201)
     expect(r.json).toMatchObject({ type: 'HTML', kind: 'documents', frame: `/api/library/${r.json.id}/preview` })
@@ -209,7 +209,7 @@ test.describe('uploads, listing and the byte path', () => {
     expect(got.headers['x-content-type-options']).toBe('nosniff')
   })
 
-  test('S-20: the HTML preview is the stamped page with its own sandboxing no-network CSP, framed only by the app; another type is 404 there', async ({ request }) => {
+  test('the HTML preview is the stamped page with its own sandboxing no-network CSP, framed only by the app; another type is 404 there', async ({ request }) => {
     const r = await upload(request, dana, `E2E preview ${run}.html`, '<p>hi</p>')
     expect(r.status, r.text).toBe(201)
     for (const who of [dana, leo, admin]) {
@@ -233,7 +233,7 @@ test.describe('uploads, listing and the byte path', () => {
 
   // Review round 1: a page opened as its own tab has no frame or sandbox attribute around it, so the route answers only
   // the loads the viewer makes (Sec-Fetch-Dest); and nobody outside the brand reaches a preview at all.
-  test('S-20: the preview answers a frame (HTML), a picture (SVG) or a fetch; a tab is 404; no outsider reaches it', async ({ request }) => {
+  test('the preview answers a frame (HTML), a picture (SVG) or a fetch; a tab is 404; no outsider reaches it', async ({ request }) => {
     const page = await upload(request, dana, `E2E tab ${run}.html`, '<p>hi</p>')
     const pic = await upload(request, dana, `E2E tab ${run}.svg`, '<svg><circle r="1"/></svg>')
     expect(page.status, page.text).toBe(201)
@@ -257,7 +257,7 @@ test.describe('uploads, listing and the byte path', () => {
     expectError(await call(request, dana, 'GET', `/api/library/${NO_FILE}/preview`), 404, 'not_found')
   })
 
-  test('S-20: an SVG upload is kept cleaned (no script, handler, foreignObject or outside address) and its picture comes from the preview', async ({ request }) => {
+  test('an SVG upload is kept cleaned (no script, handler, foreignObject or outside address) and its picture comes from the preview', async ({ request }) => {
     const sent = '<svg onload="alert(1)"><script>alert(2)</script><foreignObject><div>x</div></foreignObject>' +
       '<a href="javascript:alert(3)"><rect fill="url(https://x.test/f)" width="4" height="4"/></a><image href="https://x.test/p.png"/><use href="#r"/></svg>'
     const r = await upload(request, dana, `E2E logo ${run}.svg`, sent)
@@ -271,7 +271,7 @@ test.describe('uploads, listing and the byte path', () => {
     expect(shown.headers['content-security-policy']).toBe("default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; frame-ancestors 'self'; sandbox")
   })
 
-  test('S-20: a CSV whose first cell opens with a tag stays a CSV, kept as sent', async ({ request }) => {
+  test('a CSV whose first cell opens with a tag stays a CSV, kept as sent', async ({ request }) => {
     const body = '<p>Soft linen shirt</p>,12\n<b>Mug</b>,3\n'
     const r = await upload(request, dana, `E2E products ${run}.csv`, body)
     expect(r.status, r.text).toBe(201)

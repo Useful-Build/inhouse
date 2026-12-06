@@ -10,7 +10,7 @@ import { defineConfig } from 'vitest/config'
 // (the product's migrations applied), for `*.eval.workers.test.ts` only: that binding switches the Slack fake to the
 // eval workspace, so the other workers tests keep the fixture. CI runs it with the other two (`npm test`). Globals, because
 // its files live in app/test/, where CI has no node_modules to resolve `vitest` from (they type the two globals they use).
-// Stage 1 M4-P2: the connector kit's tests (app/connector-kit/tests/) run in the node and workers projects, so they use the
+// The connector kit's tests (app/connector-kit/tests/) run in the node and workers projects, so they use the
 // globals too (`vitest/globals` is in tsconfig.json's types): the kit is a package with no install of its own.
 export default defineConfig({
   test: {
@@ -21,7 +21,7 @@ export default defineConfig({
         test: {
           name: 'node',
           environment: 'node',
-          // P5 W5: the nightly connector cases' own test (test/connectors/mcp/run.test.ts) runs here too.
+          // The nightly connector cases' own test (test/connectors/mcp/run.test.ts) runs here too.
           include: ['**/*.test.ts', '../test/connectors/mcp/**/*.test.ts', '../connector-kit/**/*.test.ts'],
           exclude: ['**/*.workers.test.ts', '../connector-kit/**/*.workers.test.ts', '**/node_modules/**'],
           globals: true,
@@ -63,7 +63,7 @@ export default defineConfig({
           name: 'live',
           environment: 'node',
           globals: true,
-          // P5 W5: the Slack nightly (test/connectors/mcp/slack.live.ts).
+          // The Slack nightly (test/connectors/mcp/slack.live.ts).
           include: ['../test/connectors/shopify/**/*.live.ts', '../test/upstreams/shopify/**/*.live.ts', '../test/connectors/mcp/**/*.live.ts'],
         },
       },

@@ -1,4 +1,4 @@
-// Stage 1 M3-R (N30): EvalWriteGateway through the test build's exports on workerd. The test config binds no
+// EvalWriteGateway through the test build's exports on workerd. The test config binds no
 // EVAL_WRITE_LOG (only the eval hub's config does), so here it must answer `not_configured`, sure nothing went out: a hub
 // without the log never pretends a write happened. Its log on a real D1 is server/outbox/eval-write-log.test.ts's.
 import { exports } from 'cloudflare:workers'

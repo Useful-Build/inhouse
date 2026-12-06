@@ -56,7 +56,7 @@ const McpSwitchesSchema = z.strictObject({
   exportAfterLists: z.number().int().min(0).max(1000).optional(),
   /** A rotation token's lifetime in seconds (the hub refreshes proactively at half of it). */
   expiresInS: z.number().int().min(1).max(86_400).optional(),
-  /** Holds each successful refresh answer until set back to false, which lets every held one go (CH-19). */
+  /** Holds each successful refresh answer until set back to false, which lets every held one go. */
   holdRefresh: z.boolean().optional(),
   /** Not a switch: calls the fake's `staleSessions()` once (every current session's next request gets a 401). */
   staleSessions: z.literal(true).optional(),
@@ -90,9 +90,9 @@ const ShopifyWriteSwitchesSchema = z.strictObject({
 })
 
 /**
- * Stage 1 M4-F: M4's fixtures. `revokeKey` revokes one fixture key (the modern server's two, the helpdesk's or Path C's
+ * M4's fixtures. `revokeKey` revokes one fixture key (the modern server's two, the helpdesk's or Path C's
  * REST API's). `toolsVersion` switches one connection's plant (`/changing/mcp`, `/list-fails/mcp`, by its address with
- * any query) to its second state or back: a test, not a list count, decides when a tool changes (#624). `revokeLogins`
+ * any query) to its second state or back: a test, not a list count, decides when a tool changes. `revokeLogins`
  * ends every login at the fixture login server. `clockMs` moves the fixtures' clock (codes, tokens, requestState).
  */
 const FixturesSwitchesSchema = z.strictObject({
@@ -114,7 +114,7 @@ export const HubFakesOpSchema = z.discriminatedUnion('op', [
     fixtures: FixturesSwitchesSchema.optional(),
   }),
   z.strictObject({ op: z.literal('alarm'), accountId: AccountIdSchema }),
-  // Stage 1 M4-X: the fixture login server's "person" approves one authorize address (a GET there approves at once and
+  // The fixture login server's "person" approves one authorize address (a GET there approves at once and
   // answers the redirect, as.ts), so an API spec can finish a connection's sign-in with no browser. Login hosts only.
   z.strictObject({ op: z.literal('authorize'), url: z.string().url().max(4000) }),
   z.strictObject({ op: z.literal('var'), name: z.literal('SLACK_PRIVATE_SEARCH'), value: z.enum(['on', 'off']) }),
@@ -194,7 +194,7 @@ function fakesStateLocal() {
       faults: shopifyWrite.faults,
     }),
     connect: { bodies: [...connectBodies] },
-    // Stage 1 M4-F: M4's fixtures (their request log, calls, writes, the login server's logs), a JSON copy.
+    // M4's fixtures (their request log, calls, writes, the login server's logs), a JSON copy.
     fixtures: mcpFixtures.state(),
   }
 }
@@ -347,7 +347,7 @@ export function runHubFakesInDo(storage: FakeStorage, input: unknown): HubResult
 }
 
 /**
- * Stage 1 M4-X: GET one authorize address at the fixture login server (only its login hosts, https), as the person's
+ * GET one authorize address at the fixture login server (only its login hosts, https), as the person's
  * browser would, and answer the redirect it gives: `{ status, location }` (the return address with `code`, `state` and
  * `iss`, or an error reply). Sent through the singleton test-fakes object (`fakes`), which serves every upstream fetch of
  * the test hub (signin.ts `upstreamFor`), so the login server that registered the client is the one asked (#813: on a

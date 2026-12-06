@@ -80,7 +80,7 @@ describe('the probe detail against the fake (Part of #697)', () => {
     return { up, seen }
   }
 
-  it('a server/discover answered 401 alone is reported, and the pinned list and call still run (#700)', async () => {
+  it('a server/discover answered 401 alone is reported, and the pinned list and call still run', async () => {
     const token = 'xoxp-test-discover-401'
     const { up, seen } = recording(token, m => m === 'server/discover')
     const r = await probeDetail(up, token)
@@ -91,7 +91,7 @@ describe('the probe detail against the fake (Part of #697)', () => {
     expect(seen.filter(m => m === 'server/discover')).toHaveLength(1)
   })
 
-  it("the probe's call is pinned even when the list failed and cached nothing (#701)", async () => {
+  it("the probe's call is pinned even when the list failed and cached nothing", async () => {
     const token = 'xoxp-test-list-fails'
     let inits = 0
     const { up, seen } = recording(token, m => m === 'server/discover' || (m === 'initialize' && inits++ === 0))

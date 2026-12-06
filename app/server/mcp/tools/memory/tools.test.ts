@@ -90,7 +90,7 @@ describe('updating and forgetting (failures 2 and 3)', () => {
     expect(dataOf((await call(A, 'memory_update', { memory_id: team, text: 'Again' })))).toEqual({ error: 'not_found' })   // waiting: not visible
     expect(await status(mine)).toMatchObject({ text: 'Ann prefers very short replies' })
   })
-  it('forget takes only the member\'s own person fact; refusal wording depends on role (S-32)', async () => {
+  it('forget takes only the member\'s own person fact; refusal wording depends on role', async () => {
     const team = await saved(A, 'brand', 'Returns within thirty days')
     await db.prepare("UPDATE memories SET status = 'active' WHERE id = ?").bind(team).run()
     const memberRef = await call(A, 'memory_forget', { memory_id: team })

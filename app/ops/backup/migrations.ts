@@ -1,4 +1,4 @@
-// The migration check between a backup and a restore target (#585). PRs merge out of number order (0790 landed before
+// The migration check between a backup and a restore target. PRs merge out of number order (0790 landed before
 // 0780), and wrangler applies every file `d1_migrations` doesn't name yet in name order
 // (https://developers.cloudflare.com/d1/reference/migrations/ read 2026-11-27), so two databases holding the same
 // migrations can record them in a different apply order. The last row by id isn't a migration level: the check compares

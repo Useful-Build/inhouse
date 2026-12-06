@@ -314,7 +314,7 @@ describe('the request: the server picks the connection, tool and hash (N46)', ()
     expect(JSON.parse(row.args_json)).toEqual({ connection: 'mcp:notes', tool: 'notes_write', arguments: forged })
   })
 
-  it('S-39: the egress words say the true reason and its limit', () => {
+  it('the egress words say the true reason and its limit', () => {
     expect(ACTION_WORDS.mcpTooLarge.bytes).toContain('over 32 KB')
     expect(ACTION_WORDS.mcpTooLarge.levels).toContain('more than 8 levels deep')
     expect(ACTION_WORDS.mcpTooLarge.values).toContain('more than 200 values')
@@ -347,7 +347,7 @@ describe('the request: the server picks the connection, tool and hash (N46)', ()
     expect(await count()).toBe(1)
   })
 
-  it('S-39: a long draft with Persian and emoji joiners makes its card, the card and the stored call holding every byte as sent', async () => {
+  it('a long draft with Persian and emoji joiners makes its card, the card and the stored call holding every byte as sent', async () => {
     const w = setup()
     const zwnj = String.fromCodePoint(0x200c)
     const zwj = String.fromCodePoint(0x200d)
@@ -665,7 +665,7 @@ describe('the leak rule toward an untrusted connection (N49)', () => {
     expect((await own.call('notes_notes_write', { folder: 'ops', text: 'bo.fixture@example.com' })).isError).toBeUndefined()
   })
 
-  it('PR 911 review round 1: a joiner inside another tool\'s email (allowed in values, S-39) still meets the leak rule', async () => {
+  it('a joiner inside another tool\'s email (allowed in values, S-39) still meets the leak rule', async () => {
     await capture({ email: 'ada.fixture@example.com' })
     const w = setup()
     for (const h of ['\u200c', '\u200d', '\ufe0e', '\ufe0f']) {

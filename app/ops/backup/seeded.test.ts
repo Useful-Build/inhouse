@@ -1,4 +1,4 @@
-// Migration-seeded rows on the restore target (P8 C1). A freshly migrated target already holds the rows migrations
+// Migration-seeded rows on the restore target. A freshly migrated target already holds the rows migrations
 // insert, and once a brand has used them they differ from the backup's (0221's morning-check routine carries the
 // migration's own times), so G1's match would refuse every real restore. Ways it can fail, written down first:
 //  1. a named seeded row that differs refuses the restore, or is left with the target's values instead of the backup's;

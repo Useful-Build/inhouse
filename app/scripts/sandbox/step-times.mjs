@@ -1,4 +1,4 @@
-// Where a sandbox run's time went (CH-49), for its job summary: sandbox-test-deploy.yml's last pr-code step runs
+// Where a sandbox run's time went, for its job summary: sandbox-test-deploy.yml's last pr-code step runs
 //   node <main checkout>/app/scripts/sandbox/step-times.mjs <this run's jobs, JSON lines> [<the deploy job's log>]
 // and appends the Markdown it prints to $GITHUB_STEP_SUMMARY. The jobs come from the Actions API (each step's start and
 // end); the deploy's own phases (teardown, create, migrate, seed, deploys) from deploy.mjs's `phase <name>: <s> s` lines.

@@ -17,7 +17,7 @@ const base: NoticeInput = { id: 'n-base', audience: 'admins', template: 'routine
 const n = async (id: string) => (await db.prepare('SELECT COUNT(*) AS c FROM notices WHERE id = ?').bind(id).first<number>('c')) ?? -1
 
 describe('notices', () => {
-  it("a link to a tool connected by address (`mcp:<slug>`) is taken, and no other id with a colon is (M4-U2a)", () => {
+  it("a link to a tool connected by address (`mcp:<slug>`) is taken, and no other id with a colon is", () => {
     const to = (key: string) => () => checkNotice(NOTICE_TEMPLATES, { ...base, link: { to: 'tool', key } })
     expect(to('mcp:kestreldesk')()).toMatchObject({ link: { to: 'tool', key: 'mcp:kestreldesk' } })
     expect(to('shopify')()).toMatchObject({ link: { to: 'tool', key: 'shopify' } })

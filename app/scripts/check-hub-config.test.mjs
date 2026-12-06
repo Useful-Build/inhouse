@@ -14,7 +14,7 @@ const FIXTURES = 'scripts/check-hub-config-fixtures'
 
 const EXPECTED = {
   'pass.jsonc': [],
-  // Stage 2 A6: MCP_WRITES is "" (off) or exactly "on"; a typo fails loud instead of quietly staying off.
+  // MCP_WRITES is "" (off) or exactly "on"; a typo fails loud instead of quietly staying off.
   'pass-mcp-writes-on.jsonc': [],
   'fail-mcp-writes-typo.jsonc': ['mcp-writes-value'],
   'fail-routes.jsonc': ['routes'],
@@ -49,34 +49,34 @@ const EXPECTED = {
   'fail-signin-binding-script.jsonc': ['signin-binding', 'do-bindings'],
   'fail-signin-migration.jsonc': ['signin-migration'],
   'fail-main.jsonc': ['main'],
-  // Stage 1 M2-C: the write-scoped Shopify SignIn's binding and its v2 migration, together.
+  // The write-scoped Shopify SignIn's binding and its v2 migration, together.
   'fail-write-signin-binding.jsonc': ['write-signin-binding'],
   'fail-write-signin-binding-script.jsonc': ['write-signin-binding', 'do-bindings'],
   'fail-write-signin-migration.jsonc': ['write-signin-migration'],
   'fail-write-signin-migration-kv.jsonc': ['write-signin-migration'],
   'fail-write-signin-migration-tag.jsonc': ['write-signin-migration'],
-  // P5 W2: code mode's loader.
+  // Code mode's loader.
   'fail-worker-loaders-two.jsonc': ['worker-loaders'],
   'fail-worker-loaders-name.jsonc': ['worker-loaders'],
   'fail-worker-loaders-extra-key.jsonc': ['worker-loaders'],
   'fail-worker-loaders-not-array.jsonc': ['worker-loaders'],
   'fail-worker-loaders-empty.jsonc': ['worker-loaders'],
-  // Stage 1 M4-P1 (N50): no other Worker bound (a connector Worker over a service binding has open egress).
+  // No other Worker bound (a connector Worker over a service binding has open egress).
   'fail-services.jsonc': ['other-worker'],
   'fail-services-empty.jsonc': ['other-worker'],
   'fail-dispatch-namespaces.jsonc': ['other-worker'],
   'fail-unsafe.jsonc': ['other-worker'],
-  // Stage 1 M4-P1 round 1: an allowlist of top-level keys, and exactly the two SignIn bindings.
+  // An allowlist of top-level keys, and exactly the two SignIn bindings.
   'fail-workflows.jsonc': ['unknown-key'],
   'fail-tail-consumers.jsonc': ['unknown-key'],
   'fail-containers.jsonc': ['unknown-key'],
   'fail-do-bindings-extra.jsonc': ['do-bindings'],
   'fail-do-bindings-extra-key.jsonc': ['do-bindings'],
   'fail-do-bindings-twice.jsonc': ['do-bindings'],
-  // #883: every hub config fetches strictly public.
+  // Every hub config fetches strictly public.
   'fail-strict-fetch-missing.jsonc': ['strict-fetch'],
   'fail-strict-fetch-private-origin.jsonc': ['strict-fetch'],
-  // Stage 1 M3 (#589): no database on the deployable hub, not even the eval one.
+  // No database on the deployable hub, not even the eval one.
   'fail-d1-databases.jsonc': ['database'],
   'fail-d1-databases-empty.jsonc': ['database'],
 }

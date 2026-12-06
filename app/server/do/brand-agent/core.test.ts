@@ -369,7 +369,7 @@ describe('placement answers (obligations 6, 7, 9)', () => {
     expect(h.turn(a.turnId)).toMatchObject({ state: 'starting', runner: 'runner-1' })
   }))
 
-  it('a requeue clears cap_cut: the next attempt starts without the last one\'s cap mark (P5, #922)', () => inAgent(async h => {
+  it('a requeue clears cap_cut: the next attempt starts without the last one\'s cap mark', () => inAgent(async h => {
     h.pool.placeAnswer = () => new Promise(() => {})
     const a = ok(await h.submit('c1', 'key-h1cap'))
     await settle()

@@ -60,12 +60,12 @@ const RULE_TEXT = {
   // P5 W4 (B2, 2026-11-21): HUB_DELIVERY → DeliveryGateway joins the exact list.
   'hub-delivery-missing': 'services must bind HUB_DELIVERY exactly once (found 0)',
   'hub-delivery-entrypoint': 'services[2].entrypoint must be DeliveryGateway for HUB_DELIVERY, not "ConnectGateway"',
-  // Stage 1 M2-C (N13): HUB_WRITE → WriteGateway joins the exact list.
+  // HUB_WRITE → WriteGateway joins the exact list.
   'hub-write-missing': 'services must bind HUB_WRITE exactly once (found 0)',
   'hub-write-entrypoint': 'services[3].entrypoint must be WriteGateway for HUB_WRITE, not "ReadGateway"',
   // Stage 2 trust audit M3: WebFetch's global fetch() routes as on the public internet, never straight to a same-zone origin.
   'fetch-not-strict': 'compatibility_flags must hold global_fetch_strictly_public and not global_fetch_private_origin',
-  // PR 883 round 1: unsafe.metadata would override compatibility_flags at upload; a product config without main skipped the fetch rule.
+  // unsafe.metadata would override compatibility_flags at upload; a product config without main skipped the fetch rule.
   'unsafe': 'unsafe is set: a deployable config has no unsafe block',
   'no-main': 'main must be set: the product is a Worker script',
   'sbx-name': 'config.name carries inhouse-sbx-',
@@ -111,7 +111,7 @@ describe('check-product-config', () => {
     config.vars.INHOUSE_ACCESS = accessOf(`${fixtures}pass.jsonc`)
     // The template gets this binding in #125; the test passes on a base with or without it.
     config.version_metadata ??= { binding: 'CF_VERSION_METADATA' }
-    // P3 W3: the template binds AI and ships AI_GATEWAY_ID empty; the release fills it like INHOUSE_ACCESS.
+    // The template binds AI and ships AI_GATEWAY_ID empty; the release fills it like INHOUSE_ACCESS.
     config.vars.AI_GATEWAY_ID = 'house-gateway'
     const file = join(mkdtempSync(join(tmpdir(), 'product-config-')), 'filled.json')
     writeFileSync(file, JSON.stringify(config))
@@ -216,7 +216,7 @@ describe('check-product-config', () => {
     }
   })
 
-  // P4 (p4-h1.md OC 4), widened by P5 W1, P5 W4, and Stage 1 M2-C (N13): HUB, HUB_CONNECT, HUB_DELIVERY, HUB_WRITE.
+  // P4 (p4-h1.md OC 4), widened by P5 W1, P5 W4, and Stage 1 M2-C: HUB, HUB_CONNECT, HUB_DELIVERY, HUB_WRITE.
   const HUB = [
     { binding: 'HUB', service: 'inhouse-hub', entrypoint: 'ReadGateway' },
     { binding: 'HUB_CONNECT', service: 'inhouse-hub', entrypoint: 'ConnectGateway' },
@@ -271,7 +271,7 @@ describe('check-product-config', () => {
       'services[3].entrypoint must be WriteGateway for HUB_WRITE, not "ReadGateway"',
     ])
   })
-  // Stage 1 M3-R (N30): EvalWriteGateway, the hub test build's write log, is the eval config's alone (check-product-config
+  // EvalWriteGateway, the hub test build's write log, is the eval config's alone (check-product-config
   // --sandbox --eval); a product config binding it is refused like any other entrypoint for HUB_WRITE.
   test('M3-R: the product config never binds HUB_WRITE to EvalWriteGateway', () => {
     expect(checkHub({ services: [HUB[0], HUB[1], HUB[2], { ...HUB[3], entrypoint: 'EvalWriteGateway' }] })).toEqual([

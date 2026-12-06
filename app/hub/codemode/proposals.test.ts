@@ -361,7 +361,7 @@ describe('a proposing script\'s backend calls are bounded (#816 round 1)', () =>
     expect(lookups()).toBe(0)
   })
 
-  it('Stage 2 A6: with the hub\'s MCP_WRITES off, a trusted connection\'s confirmed write is no write tool (null, nothing read); on, it is', async () => {
+  it('with the hub\'s MCP_WRITES off, a trusted connection\'s confirmed write is no write tool (null, nothing read); on, it is', async () => {
     await connect('opw', `${MODERN}/open/mcp`, { writes: ['notes_write'], trusted: true })
     let ops = 0
     const deps = w.deps()

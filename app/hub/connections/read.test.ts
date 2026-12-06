@@ -301,7 +301,7 @@ describe('callFresh as the read path uses it (#791)', () => {
   })
 })
 
-it('S-23: a call\'s grace outlasts a read\'s longest path, so a slow answer that lands is kept', () => {
+it('a call\'s grace outlasts a read\'s longest path, so a slow answer that lands is kept', () => {
   // A handshake and a call, then a new handshake and the call again on a session the server lost.
   expect(LIST_TTL.callGraceMs).toBeGreaterThan(2 * (MCP_TIMEOUT_MS + MCP_READ_TIMEOUT_MS))
   // A list with no cache hint (`ttlMs: 0`) refreshed for this call; the read's answer lands 44 s later.

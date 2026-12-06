@@ -21,11 +21,11 @@
 //   - has a `main` other than hub/index/index.ts;
 //   - sets `worker_loaders` as anything but exactly one entry `{ "binding": "LOADER" }` (P5 W2's code mode and M4-P1's
 //     built connectors; absent is allowed: neither then runs);
-//   - sets `services`, `dispatch_namespaces` or `unsafe` at all (Stage 1 M4-P1, N50): a built connector runs only as
+//   - sets `services`, `dispatch_namespaces` or `unsafe` at all: a built connector runs only as
 //     code the hub loads through LOADER with no network (connections/connector.ts). A connector Worker behind a service
 //     binding, or a Workers for Platforms namespace, would hold its own open outbound `fetch` (M4-P0's shape 2), and an
 //     `unsafe` binding skips every rule here;
-//   - sets `d1_databases` at all (Stage 1 M3, #589): the deployable hub holds no database. Only the eval hub, the hub's
+//   - sets `d1_databases` at all: the deployable hub holds no database. Only the eval hub, the hub's
 //     test build, binds one (EVAL_WRITE_LOG, the eval write log and fake Slack workspace; check-product-config.mjs
 //     `--sandbox --eval --hub` locks that config).
 //   - (Stage 1 M4-P1, round 1) sets any top-level key outside TOP_LEVEL_KEYS, the hub template's own keys plus the few
@@ -104,13 +104,13 @@ const SECRET_NAMES = ['HUB_TOKEN_KEYS', 'SHOPIFY_CLIENT_SECRET']
 const OPTIONAL_SECRET_NAMES = ['SLACK_CLIENT_SECRET', 'SHOPIFY_WRITE_CLIENT_SECRET']
 /** The only `vars` a deployable config may set (the ops repo fills them per deployment). */
 const KNOWN_VARS = ['SHOPIFY_SHOP', 'SHOPIFY_CLIENT_ID', 'SLACK_CLIENT_ID', 'SLACK_TEAM_ID', 'SLACK_PRIVATE_SEARCH', 'CONNECT_REDIRECT_URI',
-  // P5 W4: the product origin Slack notices link to.
+  // The product origin Slack notices link to.
   'APP_ORIGIN',
-  // Stage 1 M2-C: the separate write-scoped Shopify app (empty in Stage 1).
+  // The separate write-scoped Shopify app (empty in Stage 1).
   'SHOPIFY_WRITE_SHOP', 'SHOPIFY_WRITE_CLIENT_ID',
-  // Stage 2 A6: the hub's half of the master switch for writes in connected tools (on only when exactly "on").
+  // The hub's half of the master switch for writes in connected tools (on only when exactly "on").
   'MCP_WRITES',
-  // Stage 1 M4-O1a (N40): a connection's sign-in return address on the brand's host (an Admin's sign-in, our ID page).
+  // A connection's sign-in return address on the brand's host (an Admin's sign-in, our ID page).
   'CONNECT_REDIRECT_URI_BRAND']
 const PUBLIC_SURFACES = ['assets', 'site']
 /**
@@ -168,7 +168,7 @@ export function checkHubConfig(config) {
   for (const key of Object.keys(define).filter(k => [...SECRET_NAMES, ...OPTIONAL_SECRET_NAMES].some(name => k.includes(name)))) {
     fail('secret-in-define', `\`define["${key}"]\` is set; it names a Worker secret, set through a secret card`)
   }
-  // Stage 2 A6: the hub's half of the master switch is off unless exactly "on"; anything but "" or "on" is a typo that
+  // The hub's half of the master switch is off unless exactly "on"; anything but "" or "on" is a typo that
   // would quietly keep it off ("On", "true"), so it fails loud here.
   if (has(vars, 'MCP_WRITES') && vars.MCP_WRITES !== '' && vars.MCP_WRITES !== 'on') {
     fail('mcp-writes-value', `\`vars.MCP_WRITES\` is ${JSON.stringify(vars.MCP_WRITES)}; it must be "" (off) or exactly "on"`)
@@ -190,7 +190,7 @@ export function checkHubConfig(config) {
   if (!migrations.some(m => Array.isArray(m?.new_sqlite_classes) && m.new_sqlite_classes.includes('SignIn'))) {
     fail('signin-migration', 'no migration with `new_sqlite_classes` containing "SignIn"')
   }
-  // Stage 1 M2-C: the write-scoped Shopify app's SignIn. The hub exports the class, so the binding and the migration that
+  // The write-scoped Shopify app's SignIn. The hub exports the class, so the binding and the migration that
   // creates it ship together: a binding with no migration fails the deploy, a migration with no binding leaves the
   // class unreachable.
   if (!bindings.some(b => b?.name === 'SHOPIFY_WRITE_SIGNIN' && b?.class_name === 'ShopifyWriteSignIn' && !has(b, 'script_name'))) {
@@ -200,7 +200,7 @@ export function checkHubConfig(config) {
     fail('write-signin-migration', 'no migration { tag: "v2" } with `new_sqlite_classes` containing "ShopifyWriteSignIn"')
   }
   if (config.main !== 'hub/index/index.ts') fail('main', '`main` must be "hub/index/index.ts"')
-  // Stage 1 M4-P1 (N50): connector code reaches out only through the hub's capability, so no other Worker is bound.
+  // Connector code reaches out only through the hub's capability, so no other Worker is bound.
   for (const key of ['services', 'dispatch_namespaces', 'unsafe']) {
     if (has(config, key)) fail('other-worker', `\`${key}\` is set; a built connector runs only through LOADER with no network (no service binding, namespace or unsafe binding)`)
   }

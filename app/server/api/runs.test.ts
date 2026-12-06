@@ -120,7 +120,7 @@ describe('route 29: send a turn', () => {
     })
   })
 
-  it('no t:webfetch row and no mode is no host (A2: the list, empty), web search is off without a row, and the default maxTurns is 50 (S-35)', async () => {
+  it('no t:webfetch row and no mode is no host (A2: the list, empty), web search is off without a row, and the default maxTurns is 50', async () => {
     const id = `c-${uniq()}`
     await chat(id, alice)
     const r = await send(sendPriced, alice, id, { clientTurnKey: key(), text: 'hi', model: 'haiku' })
@@ -144,7 +144,7 @@ describe('route 29: send a turn', () => {
     expect(await turnRow(r.body.turnId as string)).toMatchObject({ web_fetch_json: '[]' })
   })
 
-  it('open fetch mode (M3-F) is stored on the turn as the JSON text null (any public host), never as SQL NULL (no host)', async () => {
+  it('open fetch mode is stored on the turn as the JSON text null (any public host), never as SQL NULL (no host)', async () => {
     await setting('t:webfetch_mode', 'open')
     const id = `c-${uniq()}`
     await chat(id, alice)

@@ -609,7 +609,7 @@ describe('a connection\'s write at the claim (Stage 1 M4-W2, N46)', () => {
     expect(await passes(row)).toBe(true)
   })
 
-  it('Stage 2 A6: with `t:mcp_writes` off (false, or any stored text but true and null) it never passes, its ceiling row on', async () => {
+  it('with `t:mcp_writes` off (false, or any stored text but true and null) it never passes, its ceiling row on', async () => {
     // The switch is read in the statement: no parameter carries it.
     expect(claimGuardSql('a').params).not.toContain(0)
     for (const text of ['false', '0', '"true"', 'TRUE', ' true', '{}', '']) {

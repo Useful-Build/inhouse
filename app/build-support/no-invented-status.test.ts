@@ -23,7 +23,7 @@ function files(dir: string): string[] {
 const hits = (roots: string[], re: RegExp) => roots.flatMap(r => files(join(APP, r))).filter(f => re.test(readFileSync(f, 'utf8'))).map(f => relative(APP, f))
 
 describe('words the app never makes up', () => {
-  it('no "Reading your question" placeholder in the app, the server, the shared code or the fixtures (W6)', () => {
+  it('no "Reading your question" placeholder in the app, the server, the shared code or the fixtures', () => {
     expect(hits(['src', 'server', 'shared'], /Reading your question/)).toEqual([])
   })
   it('no refusal blames a team setting for a product rule (U-20, W10)', () => {

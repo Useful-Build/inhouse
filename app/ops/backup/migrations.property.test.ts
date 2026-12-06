@@ -1,4 +1,4 @@
-// The migration check between a backup and a restore target (#585), over random apply orders. Ways it can fail,
+// The migration check between a backup and a restore target, over random apply orders. Ways it can fail,
 // written down first:
 //  1. two databases holding the same migrations, applied in different orders, read as different (a good restore refused);
 //  2. a migration missing on the target, or extra on it, reads as equal (a restore onto another schema accepted);

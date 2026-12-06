@@ -35,7 +35,7 @@ describe('each route', () => {
     expect(await detectAddress(s.transport, 'https://mcp.ledgerline.io/mcp')).toEqual(DETECT)
     expect(s.calls).toEqual([{ method: 'POST', path: '/api/tools/connections/detect', body: { url: 'https://mcp.ledgerline.io/mcp' } }])
   })
-  test('160 carries the built connector the hub named, and refuses an answer with none said (A13)', async () => {
+  test('160 carries the built connector the hub named, and refuses an answer with none said', async () => {
     const named = { ...DETECT, outcome: 'not_mcp', reason: 'not_mcp', connector: 'fixture-rest' }
     expect(await detectAddress(server(200, named).transport, 'https://rest.example.com/api/v1')).toEqual(named)
     const { connector: _none, ...bare } = named

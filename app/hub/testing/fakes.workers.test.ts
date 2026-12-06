@@ -108,13 +108,13 @@ describe('state (failure 2)', () => {
           { id: 'gid://shopify/Order/9001', name: '#9001', tags: ['existing'] },
           { id: 'gid://shopify/Order/9002', name: '#9002', tags: [] },
           { id: 'gid://shopify/Order/9003', name: '#9003', tags: ['vip'] },
-          // The loop specs' own orders (Stage 2 A4), 9201 to 9700, untagged.
+          // The loop specs' own orders, 9201 to 9700, untagged.
           ...Array.from({ length: 500 }, (_, i) => ({ id: `gid://shopify/Order/${9201 + i}`, name: `#${9201 + i}`, tags: [] })),
         ],
         faults: { 'shopify.order.tag_add': 'succeed' },
       },
       connect: { bodies: [] },
-      // Stage 1 M4-F: the M4 fixtures, untouched by this test (a fresh fixture's state after the reset).
+      // The M4 fixtures, untouched by this test (a fresh fixture's state after the reset).
       fixtures: {
         clockMs: Date.UTC(2026, 10, 28, 9, 0, 0),
         switched: [],
@@ -239,7 +239,7 @@ describe('alarm (failure 6)', () => {
     expect((await value<{ notes: { refreshSends: unknown[] } }>({ op: 'state' })).notes.refreshSends).toHaveLength(1)
   })
 
-  // CH-19: `holdRefresh` holds the refresh answer at the fake; `set` back to false (or `reset`) lets it go.
+  // `holdRefresh` holds the refresh answer at the fake; `set` back to false (or `reset`) lets it go.
   for (const letGo of [{ op: 'set', mcp: { profile: 'notes', holdRefresh: false } }, { op: 'reset' }] as const) {
     it(`a held refresh answers the alarm only after ${letGo.op === 'set' ? 'holdRefresh: false' : 'reset'}`, async () => {
       await value({ op: 'set', mcp: { profile: 'notes', rotation: true } })

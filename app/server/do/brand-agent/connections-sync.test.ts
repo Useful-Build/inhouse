@@ -60,7 +60,7 @@ describe('syncToolConnections', () => {
 })
 
 describe('sweepToolConnections', () => {
-  it('off in this build: writes nothing to the object and asks nothing (#788)', async () => {
+  it('off in this build: writes nothing to the object and asks nothing', async () => {
     const { sql, flags } = fakeSql()
     const h = hubWith(async () => ({ ok: true, value: [] }))
     expect(await sweepToolConnections(sql, { DB: env.DB, HUB_CONNECT: h.hub, INHOUSE_TEST_BUILD: '1' }, T, OFF)).toBe('off')

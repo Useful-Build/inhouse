@@ -44,7 +44,7 @@ describe('the P5 import boundary', () => {
       // Review round 1: deliveryOf from deps.ts, and the folder itself (its index).
       'server/egress/i.ts': "import { deliveryOf } from '../mcp/tools/notifications/deps.ts'\nexport const i = deliveryOf\n",
       'server/egress/j.ts': "import { handlers } from '../mcp/tools/notifications'\nexport const j = handlers\n",
-      // M7: the pack rule's negations can't live in this override (oxlint treats a negated match as allowed for the whole
+      // The pack rule's negations can't live in this override (oxlint treats a negated match as allowed for the whole
       // rule), so a folder named packs under another core folder must still trip the existing rules and the pack rule.
       'server/egress/k.ts': "import { post } from '../notify-slack/packs/post.ts'\nexport const k = post\n",
       'server/egress/k2.ts': "import { post } from '../notify-slack/packs/installed'\nexport const k2 = post\n",
@@ -57,7 +57,7 @@ describe('the P5 import boundary', () => {
   test("the egress may use the hub's ReadGateway types, and other folders aren't bound by the rule", () => {
     const r = lint({
       'server/egress/fine.ts': "import type { ReadGateway } from '../../hub/index/contract.ts'\nexport const f: ReadGateway | null = null\n",
-      // P5 W4: the one allowed import from the notifications tool, its opaque deps factory.
+      // The one allowed import from the notifications tool, its opaque deps factory.
       'server/egress/deps-ok.ts': "import { notifyDeps } from '../mcp/tools/notifications/deps.ts'\nexport const n = notifyDeps\n",
       'server/api/other.ts': "import { startConnect } from './connect.ts'\nimport type { ConnectGateway } from '../../hub/index/contract.ts'\nexport const o: [unknown, ConnectGateway | null] = [startConnect, null]\n",
     })
@@ -66,7 +66,7 @@ describe('the P5 import boundary', () => {
   })
 })
 
-// Stage 1 M2-B (N11, N13): the egress may never import the outbox's dispatcher, the only holder of the hub's write
+// The egress may never import the outbox's dispatcher, the only holder of the hub's write
 // binding, nor the write entrypoint's types. Its request path (outbox/store.ts) stays open to it (M2-D wires it).
 describe('the outbox dispatcher boundary', () => {
   test('the egress importing the dispatcher or the write types is an error', () => {
@@ -90,10 +90,10 @@ describe('the outbox dispatcher boundary', () => {
   })
 })
 
-// Stage 1 M7 (N74, N82): core code reaches a pack only through a registry file, and a pack never imports a registry.
+// Core code reaches a pack only through a registry file, and a pack never imports a registry.
 // A pack is app/{shared,server,hub}/packs/<id>/; a registry is a file directly in app/{shared,server,hub}/packs/. The
 // rule is stated per file by `no-restricted-imports` overrides; tests and testing/ folders are neither core nor pack.
-// Core is server, hub, shared, src, worker and runner (N74); only the first three have a packs/ folder. The cases run
+// Core is server, hub, shared, src, worker and runner; only the first three have a packs/ folder. The cases run
 // over a scratch tree for each root. A new registry file needs a negation line in the core group of .oxlintrc.json.
 const ROOTS = ['server', 'hub', 'shared', 'src', 'worker', 'runner']
 const PACK_ROOTS = ['server', 'hub', 'shared']
@@ -133,7 +133,7 @@ describe('the M7 pack import rule: forbidden', () => {
       [`${root}/packs/p/g.ts`]: imp('../../../shared/packs/installed.ts'),
       [`${root}/packs/p/h.ts`]: imp('../../../hub/packs/writes.ts'),
       [`${root}/packs/p/i.ts`]: imp('../../../server/packs/stores.ts'),
-      // Any file directly in packs/ is a registry, listed by name or not (N74, N75), in any spelling.
+      // Any file directly in packs/ is a registry, listed by name or not, in any spelling.
       [`${root}/packs/p/j.ts`]: imp('../notices.ts'),
       [`${root}/packs/p/k.ts`]: imp('./../installed.ts'),
       [`${root}/packs/p/l.ts`]: imp('../installed.js'),

@@ -74,7 +74,7 @@ describe('usage-sweep', () => {
     expect(await usageStranded(() => T).check({ env, stores: openStores(env) })).toEqual({ ok: false, detail: '3 turns hold budget past the sweep window' })
   })
 
-  it('a candidate whose settle throws is counted and logged; the turns either side still settle (review round 1)', async () => {
+  it('a candidate whose settle throws is counted and logged; the turns either side still settle', async () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     // Without tokens, tA, tB, tC are all due (reserved 3 h ago).
     const flaky = { ...ledger, settle: async (t: string, micro: number, nowMs: number) => {
@@ -90,7 +90,7 @@ describe('usage-sweep', () => {
     expect(await turnRow('tC')).toMatchObject({ final: 1 })
   })
 
-  it('101 older turns the reader answers null for don\'t hide a newer stranded turn (review round 1)', async () => {
+  it('101 older turns the reader answers null for don\'t hide a newer stranded turn', async () => {
     const old = Array.from({ length: 101 }, (_, i) => db.prepare(`INSERT INTO usage_turns (turn_id, run_id, chat_id, member_id, model, month, reserved_micro, created_at_ms)
       VALUES (?, 'r', 'c', 'm', 'claude-sonnet-5-5', '2026-11', 0, ?)`).bind(`t_old_${String(i).padStart(3, '0')}`, T - 300 * MIN))
     await db.batch(old)

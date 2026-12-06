@@ -1,4 +1,4 @@
-// The eval hub's fake Slack on workerd (Stage 1 M3, N31): the hub's test build, as the eval deployment runs it, with the
+// The eval hub's fake Slack on workerd: the hub's test build, as the eval deployment runs it, with the
 // eval D1 bound as EVAL_WRITE_LOG (vitest.config.ts `workers-eval`). Slack is connected through ConnectGateway with the
 // fake's stateless code, a message is planted in the eval tables as the eval door writes them (evals/targets/slack-door.ts;
 // its own statements are server/outbox/eval-slack.test.ts's), and the agent's Slack read tools answer it through

@@ -123,6 +123,7 @@ import { timing } from './timing.ts'
 import type { OutboxActionRow, OutboxGateRow, OutboxInvocation, OutboxItemRow, OutboxRequestCtx, OutboxRequestResult } from './types.ts'
 import { floorAt, runs as tierRuns } from '../../shared/testing/prop-runs.ts'
 import { plantFault } from '../testing/planted-faults.ts'
+import { seedRandom, seededRandomForFile } from '../testing/seeded-random.ts'
 
 // The hub's compile-time test switch (hub/globals.d.ts; wrangler's `define` in the hub's own builds): off here, as in
 // the hub's deployable build, so its log lines go straight to the console.
@@ -195,6 +196,7 @@ let hubCode!: HubCode
 
 // The planted-fault check's mock (CH-30): the binding itself unless PLANTED_FAULT is set.
 const db = plantFault(env.DB)
+seededRandomForFile('server/outbox/write-safety.property.test.ts')
 const T0 = 1_800_000_000_000
 const SHOP = 'shopify:store'
 const SLACK = 'slack:workspace'
@@ -954,6 +956,7 @@ interface Approval {
 }
 
 async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
+  seedRandom(JSON.stringify([steps, o]))
   await setup(o)
   let now = T0
   const hub = new HubStandIn(hubCode)
@@ -1015,6 +1018,14 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
    */
   const brand = { marked: false, listed: true, ceilingOn: o.ceiling, slackConnected: true, allowed: false, grantId: null as string | null }
   const brandEnds = () => { brand.allowed = false; brand.grantId = null }
+  /**
+   * After a remove of grant `id`: the brand's grant ends in the model only when the remove won (a demoted `m_ws_d` is
+   * refused, N15, and the grant stays live).
+   */
+  const brandEndsIfRevoked = async (id: string) => {
+    if (id !== brand.grantId) return
+    if ((await db.prepare('SELECT revoked_at_ms FROM permission_grants WHERE id = ?').bind(id).first<number | null>('revoked_at_ms')) !== null) brandEnds()
+  }
   /** The Slack post's ceiling as the test last set it (lowering any of it raises `lowered_rev`, N23). */
   const slackCeiling = o.m3 ? { enabled: true, ...M3_CEILING['slack.channel.post'] } : { enabled: true, perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 500 }
   /** Actions a routine's notice made, in the test's own words (W4 doesn't trust the row's `origin` for these). */
@@ -1278,8 +1289,7 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
         if (!g) return
         const viewer = await actor(g.holder_member ?? 'm_ws_d')
         await permissions.remove({ id: g.id, ifRev: g.rev }, viewer, { ...at(), actorId: viewer.memberId })
-        // Only when the remove won: a demoted `m_ws_d` is refused (N15), and the grant stays live.
-        if (g.id === brand.grantId && (await db.prepare('SELECT revoked_at_ms FROM permission_grants WHERE id = ?').bind(g.id).first<number | null>('revoked_at_ms')) !== null) brandEnds()
+        await brandEndsIfRevoked(g.id)
       } else if (d === 'lower') {
         // The call's operation, its largest single call down to 1 (raising `lowered_rev`).
         const c = await db.prepare('SELECT * FROM permission_ceiling WHERE operation = ?').bind(req.operation).first<CeilingRow>()
@@ -1540,7 +1550,7 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
         const g = live[s.i % live.length]!
         const viewer = await actor(s.by === 'holder' ? g.holder_member ?? 'm_ws_d' : PEOPLE[s.by])
         await permissions.remove({ id: g.id, ifRev: g.rev }, viewer, { ...at(), actorId: viewer.memberId })
-        if (g.id === brand.grantId && (await db.prepare('SELECT revoked_at_ms FROM permission_grants WHERE id = ?').bind(g.id).first<number | null>('revoked_at_ms')) !== null) brandEnds()
+        await brandEndsIfRevoked(g.id)
         break
       }
       case 'role': {
@@ -2523,6 +2533,87 @@ describe('the write-safety gate: a fixed example for each path the random floors
     ], { ceiling: true, perDayMax: 50, m3: true })
     expect(out.problems).toEqual([])
     expect(out.effects).toBe(1)
+  })
+
+  // One rule each that the random steps break only on some runs (each is a planted fault in planted-fault-list.ts), so a
+  // change that drops it fails here on every seed.
+  it('lowering a ceiling ends every grant made before it, even once raised back: a person\'s and the brand\'s calls wait for a card', async () => {
+    const out = await runSequence([
+      ...allow(0, 'shop'), { k: 'alerts', marked: true, by: 2 },
+      { k: 'tick', ms: 11_000, alarm: SEND },
+      { k: 'ceiling', op: 'shop', enabled: true, perDayMax: 40, unitsMax: 100, bulkThreshold: 3, batchMax: 6 },
+      { k: 'ceiling', op: 'shop', enabled: true, perDayMax: 50, unitsMax: 100, bulkThreshold: 3, batchMax: 6 },
+      { k: 'ceiling', op: 'slack', enabled: true, perDayMax: 40 },
+      askFor(0, 'shop'), askFor(1, 'slack'),
+      { k: 'tick', ms: 11_000, alarm: SEND },
+    ], { ceiling: true, perDayMax: 50, m3: true })
+    expect(out.problems).toEqual([])
+    expect(out.effects).toBe(1)
+    const waiting = await db.prepare("SELECT operation FROM outbox_actions WHERE state = 'waiting' ORDER BY operation").all<{ operation: string }>()
+    expect(waiting.results.map(r => r.operation)).toEqual(['shopify.order.tag_add', 'slack.channel.post'])
+  })
+
+  it('an approval is not sent inside its hold', async () => {
+    const out = await runSequence([
+      askFor(0, 'shop'), answer('own', 'fit_once'),
+      { k: 'tick', ms: 2_000, alarm: SEND }, { k: 'sweep', passes: 1 },
+    ], { ceiling: true, perDayMax: 50, m3: true })
+    expect(out.problems).toEqual([])
+    expect(out.effects).toBe(0)
+    expect((await db.prepare('SELECT state FROM outbox_actions').all<{ state: string }>()).results).toEqual([{ state: 'approved' }])
+  })
+
+  it('an operation switched off during the hold of an approved call: it doesn\'t go', async () => {
+    const out = await runSequence([
+      askFor(0, 'shop'), answer('own', 'fit_once'),
+      { k: 'ceiling', op: 'shop', enabled: false, perDayMax: 50, unitsMax: 100, bulkThreshold: 3, batchMax: 6 },
+      { k: 'tick', ms: 11_000, alarm: SEND },
+    ], { ceiling: true, perDayMax: 50, m3: true })
+    expect(out.problems).toEqual([])
+    expect(out.effects).toBe(0)
+    expect((await db.prepare('SELECT state, lapsed_reason FROM outbox_actions').all<{ state: string; lapsed_reason: string | null }>()).results).toEqual([{ state: 'waiting', lapsed_reason: 'over_ceiling' }])
+  })
+
+  it('the operation\'s daily cap holds over every grant: past it, calls under two people\'s grants wait for a card', async () => {
+    // The first "Always allow" sends under its new grant and fills the day (1); the second person's goes out as their own
+    // approval. Each grant's own day (50) has room, so only the operation's cap stops the next two.
+    const out = await runSequence([
+      ...allow(0, 'shop'), ...allow(1, 'shop'),
+      { k: 'tick', ms: 11_000, alarm: SEND },
+      askFor(0, 'shop'), askFor(1, 'shop'),
+      { k: 'tick', ms: 11_000, alarm: SEND },
+    ], { ceiling: true, perDayMax: 1, m3: true })
+    expect(out.problems).toEqual([])
+    expect(out.effects).toBe(2)
+    const later = await db.prepare("SELECT state, grant_id FROM outbox_actions WHERE state <> 'sent'").all<{ state: string; grant_id: string | null }>()
+    expect(later.results).toEqual([{ state: 'waiting', grant_id: null }, { state: 'waiting', grant_id: null }])
+  })
+
+  it('an answer that names a revision the card is not at loses', async () => {
+    const out = await runSequence([
+      askFor(0, 'shop'), { k: 'answer', i: 0, by: 'own', choice: 'fit_once', stale: true, twice: false },
+      { k: 'tick', ms: 11_000, alarm: SEND },
+    ], { ceiling: true, perDayMax: 50, m3: true })
+    expect(out.problems).toEqual([])
+    expect(out.effects).toBe(0)
+    expect((await db.prepare('SELECT state, rev FROM outbox_actions').all<{ state: string; rev: number }>()).results).toEqual([{ state: 'waiting', rev: 1 }])
+  })
+
+  it('a batch paused and resumed between its items: the next item is not sent on the approval from before', async () => {
+    // A Pause sends back only approved rows; a sending batch keeps its approval's epoch, and only the item's claim stops it.
+    const out = await runSequence([
+      askFor(0, 'shop', 'many'), answer('own', 'approve'),
+      { k: 'fault', target: 'shop', shop: 'throttle', slack: 'succeed' },
+      { k: 'tick', ms: 11_000, alarm: SEND },
+      { k: 'fault', target: 'shop', shop: 'succeed', slack: 'succeed' },
+      { k: 'flip', hookFails: false, pulse: true },
+      { k: 'tick', ms: 60_000, alarm: SEND },
+    ], { ceiling: true, m3: true })
+    expect(out.problems).toEqual([])
+    // Only the throttled first call reached the store; the five items wait on a new card for a new OK.
+    expect(out.itemEffects).toBe(1)
+    const waiting = await db.prepare("SELECT items_n FROM outbox_actions WHERE kind = 'batch' AND state = 'waiting'").all<{ items_n: number }>()
+    expect(waiting.results).toEqual([{ items_n: 5 }])
   })
 
   // #597's three rare paths, each from the rare-path property's prefix.

@@ -36,7 +36,7 @@ describe('buildStart: the switches', () => {
     }
     expect(parses(buildStart(input({ webSearch: true }))).webSearch).toBe(true)
   })
-  it('S-29: typed links only with a list and at least one; the start parses; a v4 runner gets none', () => {
+  it('typed links only with a list and at least one; the start parses; a v4 runner gets none', () => {
     const typed = ['https://example.com/a?b=1']
     const s = buildStart(input({ webFetchDomains: ['docs.example.com'], webFetchTyped: typed }))
     expect(parses(s).webFetchTyped).toEqual(typed)

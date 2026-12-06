@@ -123,7 +123,7 @@ test('the largest single call: past the ceiling\'s is refused, past the permissi
   await ceiling(request, RESTOCK, false)
 })
 
-test('N32: a batch run under a permission, removed during its 10 s hold, sends nothing and gives its units back', async ({ request }) => {
+test('a batch run under a permission, removed during its 10 s hold, sends nothing and gives its units back', async ({ request }) => {
   test.setTimeout(90_000)
   await ceiling(request, TAG_ADD, true, { perDayMax: 200, unitsMax: 100, bulkThreshold: 5 })
   const chatId = await createChat(request, dana)

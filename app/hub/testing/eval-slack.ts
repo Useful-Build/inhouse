@@ -36,7 +36,7 @@ type ChannelRow = { channel_id: unknown; name: unknown; is_private: unknown }
 type MessageRow = { ts: unknown; channel_id: unknown; user_id: unknown; text: unknown; thread_ts: unknown }
 
 /**
- * A row the schema should have refused. The canary is in the text on purpose (#588): runtime code that names it keeps it
+ * A row the schema should have refused. The canary is in the text on purpose: runtime code that names it keeps it
  * in the bundle's script, so a leak of this module into a bundle shows in the JS, not only in its source map.
  */
 const malformed = (what: string): Error => new Error(`eval slack (${EVAL_SLACK_CANARY}): ${what}`)

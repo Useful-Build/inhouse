@@ -159,7 +159,7 @@ describe('listed hosts: every address check still runs (6.2, decision 20)', () =
     pages[`https://docs.example.com/r${n}`] = page('arrived')
     return pages
   }
-  it('follows 5 redirects (S-28), each hop recorded', async () => {
+  it('follows 5 redirects, each hop recorded', async () => {
     const { res, fetched, records } = await run('https://docs.example.com/r0', { list: ALL, pages: chain(5) })
     expect(res.status).toBe(200)
     expect(await res.text()).toBe('arrived')

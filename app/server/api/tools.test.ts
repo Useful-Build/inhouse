@@ -430,7 +430,7 @@ describe('route C handler', () => {
     expect((await bad.handlers.listTools(ctx(member, 'GET', '/api/tools', {}))).status).toBe(500)
   })
   // The product's tool page offers drafting only for a tool the agent may act on.
-  it('a tool acts only while one of its write operations is enabled; none is the default (N2)', async () => {
+  it('a tool acts only while one of its write operations is enabled; none is the default', async () => {
     const acts = async (enabled?: string[]) => {
       const body = (await (await fake({ enabled }).handlers.listTools(ctx(member, 'GET', '/api/tools', {}))).json()) as { details: Record<string, { acts?: boolean }> }
       return { shopify: body.details.shopify?.acts, slack: body.details.slack?.acts }

@@ -122,7 +122,7 @@ describe('pause hooks (P6 ask 3, failure 2)', () => {
     expect(h.core.pauseState()).toEqual({ paused: false, at: null, by: null })
   }))
 
-  it("P6's anchor: the outbox's one pause hook (Stage 1 M2-B) and M2-Q's onDeferred (questions on in this build since M2-H); an anchor returning one throwing hook makes pause() throw with the flag kept", () => inAgent(async h => {
+  it("P6's anchor: the outbox's one pause hook and M2-Q's onDeferred (questions on in this build since M2-H); an anchor returning one throwing hook makes pause() throw with the flag kept", () => inAgent(async h => {
     expect(p6Hooks(env, { sql: h.sql, scheduler: h.sched, now: () => h.clock.now, hooks: { retryPlacement: () => {}, placementExpired: () => {} } }))
       .toEqual({ pause: [{ onPause: expect.any(Function), onResume: expect.any(Function) }], onDeferred: questionOnDeferred })
     wireP6(h.core, { pause: [{ onPause: async () => { throw new Error('T10 failed') }, onResume: async () => {} }], onDeferred: null })
@@ -482,7 +482,7 @@ describe('personData (P8 C1; failure 7)', () => {
     expect(h.sql.exec<{ owner_id: string }>('SELECT DISTINCT owner_id FROM turns').toArray().map(r => r.owner_id)).toEqual([OTHER])
   }))
 
-  it('Stage 1 M4-K3 (#816): a script\'s stored set on the person\'s turns is counted and deleted; another\'s kept', () => inAgent(async h => {
+  it('a script\'s stored set on the person\'s turns is counted and deleted; another\'s kept', () => inAgent(async h => {
     const { mine, theirs } = await twoMembers(h, 'k3')
     for (const t of [mine.turnId, theirs.turnId]) {
       h.sql.exec("INSERT INTO script_runs (turn_id, tool_use_id, data_json, proposals_json, at_ms) VALUES (?, 'toolu_k3', '{\"result\":\"what the script read\"}', '[]', ?)", t, h.clock.now)

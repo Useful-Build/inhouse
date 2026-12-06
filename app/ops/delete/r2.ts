@@ -20,7 +20,7 @@ export interface JobDeps {
   at: At
   clock?: () => number
   registry?: readonly TableEntry[]
-  /** C1: the BrandAgent's `personData` (its stub, or a double in tests), for the person deletion's BrandAgent part. */
+  /** The BrandAgent's `personData` (its stub, or a double in tests), for the person deletion's BrandAgent part. */
   brandAgent?: { personData(p: { personId: string; mode: 'count' | 'delete' }): Promise<PersonDataAnswer> }
 }
 

@@ -49,7 +49,7 @@ describe('the web switches (failures 1 and 2)', () => {
       }
     })
   }
-  it('an Admin and the Inhouse team flip both and edit the website list, a Member none (A2)', () => {
+  it('an Admin and the Inhouse team flip both and edit the website list, a Member none', () => {
     const r = rows('team-agent', true)
     const control = (title: string, can: Can) => allowance(r.find(x => x.title === title)!, can, true).control
     for (const title of ['Search the web', 'Read web pages']) {
@@ -63,7 +63,7 @@ describe('the web switches (failures 1 and 2)', () => {
     expect(mayEditWebsites(INHOUSE, true)).toBe(true)
     expect(mayEditWebsites(undefined, true), 'no `me()` yet: fail closed').toBe(false)
   })
-  it('the Inhouse agent page draws the website list as a section after the web switches, with the saved list and whether any site is open (A2)', () => {
+  it('the Inhouse agent page draws the website list as a section after the web switches, with the saved list and whether any site is open', () => {
     for (const product of [true, false]) {
       const sections = settingsPage('team-agent', env(product)).sections
       const at = sections.findIndex(x => x.websites)
@@ -95,7 +95,7 @@ describe('the spend fields (failures 3 to 5)', () => {
       expect(allowance(row, MEMBER, true).control, key).toBe(false)
     }
   })
-  it('the cap row says the Inhouse ceiling only when one is set (A3), in its own description and no new row', () => {
+  it('the cap row says the Inhouse ceiling only when one is set, in its own description and no new row', () => {
     const withCeiling = (ceiling: string | undefined) => {
       const e = env(true)
       const settings = { ...e.agent.settings, ...(ceiling === undefined ? {} : { 's:cap_ceiling': ceiling }) }
@@ -110,7 +110,7 @@ describe('the spend fields (failures 3 to 5)', () => {
     expect(capped.find(x => x.key === 's:cap')!.desc).toBe('Chats, routines and jobs pause when the cap is reached. Your plan allows up to $50 a month.')
     expect(capped.find(x => x.key === 's:cap_ceiling')).toBeUndefined()
   })
-  it('a monthly cap over the Inhouse ceiling is refused under the field, in the server\'s words; at or under it saves; no ceiling no limit (A3)', () => {
+  it('a monthly cap over the Inhouse ceiling is refused under the field, in the server\'s words; at or under it saves; no ceiling no limit', () => {
     expect(checkField('money', '$800', '$500')).toEqual({ error: "That's over your plan's $500, so it isn't saved." })
     expect(checkField('money', '500', '$500')).toEqual({ value: '$500' })
     expect(checkField('money', '$499.99', '$500')).toEqual({ value: '$499.99' })
@@ -126,7 +126,7 @@ describe('the spend fields (failures 3 to 5)', () => {
     expect(cap('$500')).toBe('$500')
     expect(cap('lots')).toBeUndefined()
   })
-  it('the spend bar is the first thing on the Spending cap page: this month\'s spend, the cap, and the ceiling only when set (A3)', () => {
+  it('the spend bar is the first thing on the Spending cap page: this month\'s spend, the cap, and the ceiling only when set', () => {
     const page = (ceiling?: string) => {
       const e = env(true)
       const settings = { ...e.agent.settings, ...(ceiling ? { 's:cap_ceiling': ceiling } : {}) }

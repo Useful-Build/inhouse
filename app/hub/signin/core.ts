@@ -14,16 +14,16 @@
 // Shopify path, its records and `#stillCurrent` are unchanged. OAuth records are v2 (every field written); a v1 record
 // reads with the v2 defaults (`normalize`). `connectEpoch` guards only the connect callback's write (`#connectCurrent`).
 //
-// Stage 1 M4-R1 (N35) adds a connection's record, version 3 (`kind: 'mcp_runtime'`, connections/record.ts), in an
+// Stage 1 M4-R1 adds a connection's record, version 3 (`kind: 'mcp_runtime'`, connections/record.ts), in an
 // `mcp:<slug>` object's same `record` key, and `connectionCall` (connections/call.ts). The two never mix: every v1 and
 // v2 path refuses a connection account up front, `#read` throws on a v3 record (so a path that slipped past fails loud,
 // as `internal`, and writes nothing), `#write` never puts a v1 or v2 record for a connection account, and a v3 record is
 // written only through `#putConnection`, whole and checked. Later packages fill connections/hooks.ts, never this file.
 //
-// Stage 1 M4-O1a (N40) adds a connection's sign-in return leg here (oauth/flow.ts holds the rules): completeConnect and
+// Stage 1 M4-O1a adds a connection's sign-in return leg here (oauth/flow.ts holds the rules): completeConnect and
 // failConnect on a state whose prefix is a connection account take the pending item (one use, the member and the actor
 // kind it was started by), then flow.ts checks `iss`, exchanges the code, runs the check with the staged tokens and
-// saves them in one synchronous step. The return's `actorKind` and `iss` are required there (#674): a missing or
+// saves them in one synchronous step. The return's `actorKind` and `iss` are required there: a missing or
 // malformed one is `invalid_args` before the take. Every refusal before the take is `invalid_args` or `state_invalid`
 // (#686). The start is the `signinStart` operation (connectionOp), which gets the pending store, randomness and the
 // hub's two return addresses here.
@@ -152,7 +152,7 @@ export type AlarmControl = {
   get?(): Promise<number | null>
 }
 
-/** An OAuth account's provider (P5 W1): its connector module and this deployment's client settings. */
+/** An OAuth account's provider: its connector module and this deployment's client settings. */
 export type McpProvider = { kind: 'oauth_mcp'; connector: McpConnectorModule; clientConfig: McpClientConfig }
 
 export type ConnectorScopes = { read: readonly string[]; required: readonly string[] }
@@ -164,7 +164,7 @@ export type SignInDeps = {
   upstream: () => Promise<Upstream>
   keyring: () => Promise<KeyRingResult>
   shopify: () => ClientCredentialsConfig | null
-  /** Stage 1 M7-H1 (N79): the read provider the client credentials paths grant and read through (signin/provider.ts). */
+  /** The read provider the client credentials paths grant and read through (signin/provider.ts). */
   readProvider: ReadProvider
   /** The connector's scope lists for an account, from the registry. Null: no connector names this account. */
   scopesFor: (accountId: string) => Promise<ConnectorScopes | null>
@@ -177,7 +177,7 @@ export type SignInDeps = {
   // ---- P5 (p5-w4) ----
   /** The hub var `APP_ORIGIN` (the brand's product origin, from the ops repo); never from a request. */
   appOrigin?: () => unknown
-  // ---- Stage 1 M4-R1 (N35): connections ----
+  // ---- Stage 1 M4-R1: connections ----
   /** The call's hooks (connections/hooks.ts); tests pass their own. */
   connectionHooks?: ConnectionHooks
   /** Operations inside a connection's object (connections/hooks.ts `objectOps`). */
@@ -186,13 +186,13 @@ export type SignInDeps = {
   resolvePublic?: ResolvePublic
   /** A connection call's per-request deadline (the SDK's default when absent). */
   callTimeoutMs?: number
-  // ---- Stage 1 M4-O1a (N40) ----
+  // ---- Stage 1 M4-O1a ----
   /** The hub vars `CONNECT_REDIRECT_URI` and `CONNECT_REDIRECT_URI_BRAND`, raw (oauth/flow.ts validates). Absent: neither. */
   connectReturn?: () => ReturnConfig
-  // ---- Stage 1 M4-O3 (N41) ----
+  // ---- Stage 1 M4-O3 ----
   /** The named provider profiles (oauth/providers/). Absent: the shipped list; only tests pass their own. */
   providerProfiles?: readonly ProviderProfile[]
-  // ---- Stage 1 M4-B (N50) ----
+  // ---- Stage 1 M4-B ----
   /** The built connectors this deployment carries and how to run one over the hub's loader (signin/signin.ts). Absent: none. */
   connectors?: ConnectorTransport
 }
@@ -259,7 +259,7 @@ async function sha256Hex(text: string): Promise<string> {
   return [...digest].map(b => b.toString(16).padStart(2, '0')).join('')
 }
 
-/** Slack keeps its exact-set rule (N40); generic OAuth only requires that granted scopes cover what was requested (N41, F4). */
+/** Slack keeps its exact-set rule; generic OAuth only requires that granted scopes cover what was requested (N41, F4). */
 const scopesCovered = (profile: McpConnectorModule['profile'], granted: readonly string[], requested: readonly string[]): boolean =>
   profile === 'slack' ? sameScopeSet(granted, requested) : requested.every(s => granted.includes(s))
 
@@ -277,11 +277,11 @@ type Acquired = { ok: true; token: string; generation: number } | { ok: false; c
 export class SignInCore {
   readonly #d: SignInDeps
   #inflight: Promise<GrantOutcome> | null = null
-  /** The MCP session, in object memory only, keyed by the generation it started under (P5 W1). */
+  /** The MCP session, in object memory only, keyed by the generation it started under. */
   #session: LegacySession | null = null
-  /** Each endpoint's MCP era, in object memory only, by credential generation (N36). */
+  /** Each endpoint's MCP era, in object memory only, by credential generation. */
   readonly #eras = new EraCache()
-  /** Per-object OAuth renewal single-flight and backoff state (M4-O2, #798). */
+  /** Per-object OAuth renewal single-flight and backoff state. */
   readonly #renewal = createRenewalTracker()
 
   constructor(deps: SignInDeps) {
@@ -297,7 +297,7 @@ export class SignInCore {
     return raw
   }
 
-  /** A v1 or v2 record, whole. Never for a connection account (N35): that object holds only a v3 record. */
+  /** A v1 or v2 record, whole. Never for a connection account: that object holds only a v3 record. */
   #write(r: SignInRecord): void {
     if (isConnectionAccount(r.accountId)) throw new Error('a v1 or v2 record for a connection account')
     this.#d.store.put(RECORD, r)
@@ -386,7 +386,7 @@ export class SignInCore {
   async #doGrant(accountId: string): Promise<GrantOutcome> {
     const r0 = this.#recordFor(accountId)
     if (!r0) return { ok: false, code: 'internal' }
-    // P5: an OAuth account refreshes; it can never reach the client-credentials grant.
+    // An OAuth account refreshes; it can never reach the client-credentials grant.
     if (r0.kind === 'oauth_mcp') return this.#doRefresh(accountId)
     if (this.#d.kindFor && (await this.#d.kindFor(accountId)) === 'oauth_mcp') return { ok: false, code: 'not_configured' }
     if (r0.state === 'disconnected') return { ok: false, code: 'not_configured', detail: 'disconnected' }
@@ -543,7 +543,7 @@ export class SignInCore {
     if (isConnectionAccount(accountId)) return err('not_configured')
     const r = this.#recordFor(accountId)
     if (!r) return err('internal')
-    // P5: a Shopify read never runs on an OAuth account.
+    // A Shopify read never runs on an OAuth account.
     if (r.kind === 'oauth_mcp' || (this.#d.kindFor && (await this.#d.kindFor(accountId)) === 'oauth_mcp')) return err('not_configured')
     const config = this.#d.shopify()
     if (!config) return err('not_configured')
@@ -612,7 +612,7 @@ export class SignInCore {
     const ring = await this.#d.keyring()
     if (!ring.ok) return err('key_unavailable')
     let changed = false
-    // P5: `client` (a dynamic client's registration) too. Pending `pkce` items live 10 minutes and aren't re-sealed.
+    // `client` (a dynamic client's registration) too. Pending `pkce` items live 10 minutes and aren't re-sealed.
     for (const field of ['token', 'refresh', 'client'] as const) {
       const current = this.#recordFor(accountId)
       if (!current) return err('internal')
@@ -623,7 +623,7 @@ export class SignInCore {
         log(opened.reason === 'key_missing' ? 'signin_key_missing' : 'hub_internal', { accountId, kid: envelope.kid, code: 'key_unavailable' })
         return err('key_unavailable')
       }
-      // P5: a client registration isn't a token, so a disconnected account's is re-sealed too (envelope check alone).
+      // A client registration isn't a token, so a disconnected account's is re-sealed too (envelope check alone).
       const done = field === 'client' ? await this.#resealClient(accountId, ring.ring, envelope, opened.plaintext) : await this.#lazyReseal(accountId, ring.ring, current, field, opened.plaintext)
       if (done) changed = true
     }
@@ -741,7 +741,7 @@ export class SignInCore {
   async alarm(): Promise<void> {
     try {
       this.#sweepPending()
-      // A connection's object (N35) and the index object: only the one-time items are swept.
+      // A connection's object and the index object: only the one-time items are swept.
       const raw = this.#d.store.get<unknown>(RECORD)
       if (isStoredConnection(raw)) {
         await this.#ensureSweepAlarm(raw.accountId)
@@ -750,7 +750,7 @@ export class SignInCore {
       const r = this.#read()
       if (r?.kind === 'oauth_mcp') return await this.#mcpAlarm(r)
       if (!r || r.state === 'disconnected') {
-        // P5: nothing else sets an alarm here, so live one-time items (W2's counters) would never be swept.
+        // Nothing else sets an alarm here, so live one-time items (W2's counters) would never be swept.
         await this.#ensureSweepAlarm(r?.accountId ?? '')
         return
       }
@@ -998,11 +998,11 @@ export class SignInCore {
     return item
   }
 
-  /** The callback (section 5, steps 2 to 10). A connection's state goes to its own leg (Stage 1 M4-O1a). */
+  /** The callback (section 5, steps 2 to 10). A connection's state goes to its own leg. */
   async completeConnect(req: { state: string; code: string; memberId: string; actorKind?: unknown; iss?: unknown }): Promise<HubResult<{ accountId: string }>> {
     if (typeof req !== 'object' || req === null || typeof req.code !== 'string' || req.code.length === 0) return err('invalid_args')
     if (typeof req.state === 'string' && isConnectionAccount(stateAccount(req.state))) return this.#completeConnection(req)
-    // Stage 1 M4-X (#813): an Admin's return is only ever a connection's; never take a connector's state for one.
+    // An Admin's return is only ever a connection's; never take a connector's state for one.
     if (req.actorKind === 'admin') return err('invalid_args', 'actor')
     const item = await this.#takeConnect(req.state, req.memberId)
     if (!item) {
@@ -1146,10 +1146,10 @@ export class SignInCore {
     return ok({ accountId: item.accountId })
   }
 
-  // ---------- Stage 1 M4-O1a (N40): a connection's sign-in, the return leg ----------
+  // ---------- Stage 1 M4-O1a: a connection's sign-in, the return leg ----------
 
   /**
-   * The return's two fields, parsed (#674): required, never read as "none" when missing. Null when either is absent or
+   * The return's two fields, parsed: required, never read as "none" when missing. Null when either is absent or
    * malformed (the caller answers `invalid_args` before the state is taken, #686).
    */
   #connectReturn(req: { actorKind?: unknown; iss?: unknown }): { actorKind: 'inhouse' | 'admin'; iss: string[] | null } | null {
@@ -1563,7 +1563,7 @@ export class SignInCore {
     return result
   }
 
-  /** Synchronous: the stored record against the outbox's expectation (N13). Null when the post may go. */
+  /** Synchronous: the stored record against the outbox's expectation. Null when the post may go. */
   #postExpectRefusal(accountId: string, p: McpProvider | null, expect: SlackPostExpect): HubResult<never> | null {
     const raw = this.#read()
     if (!p || p.connector.id !== 'slack' || !raw || raw.accountId !== accountId || raw.kind !== 'oauth_mcp') return err('not_configured')
@@ -1608,7 +1608,7 @@ export class SignInCore {
     const refused = refusalFor(info.value)
     if (refused) return err('connect_refused', refused)
     if (expect !== undefined) {
-      // Stage 1 M2-C (N13): the outbox's post. The provider read is the last await; the record check below and the
+      // The outbox's post. The provider read is the last await; the record check below and the
       // `chat.postMessage` send start with none in between, so a pause, disconnect or reconnect that landed during the
       // token gate or `conversations.info` is seen here.
       const p = await this.#provider(accountId)
@@ -1623,14 +1623,14 @@ export class SignInCore {
   }
 
   // ======================================================================================================
-  // Stage 1 M4-R1 (N35): a connection's record (v3) and connectionCall. The record's rules are connections/record.ts's;
+  // Stage 1 M4-R1: a connection's record (v3) and connectionCall. The record's rules are connections/record.ts's;
   // each method below reads and writes it with no await between the read and the put.
   // ======================================================================================================
 
   /** The stored v3 record or tombstone for this account, or null (none, or a v1 or v2 record: refused by the callers). */
   /**
    * The stored v3 record or tombstone for this account, or null (none, or a v1 or v2 record: refused by the callers).
-   * Throws when this object holds another account's connection (#734): a request for one account never reads, let alone
+   * Throws when this object holds another account's connection: a request for one account never reads, let alone
    * replaces, another's record (the handler answers `internal`).
    */
   #stored(accountId: string): StoredConnection | null {
@@ -1845,7 +1845,7 @@ export class SignInCore {
     return ok({ kid: stale?.kid ?? ring.ring.current, changed })
   }
 
-  /** A connection's AccountStatus (N35): its state in H0's four words, and `kind: 'mcp_runtime'`. */
+  /** A connection's AccountStatus: its state in H0's four words, and `kind: 'mcp_runtime'`. */
   #connectionStatus(accountId: string): HubResult<AccountStatus> {
     if (this.#holdsOtherRecord()) return err('internal')
     const s = this.#stored(accountId)
@@ -1908,7 +1908,7 @@ export class SignInCore {
     }
   }
 
-  /** The one call into a connection (N35): connections/call.ts over this object's record. */
+  /** The one call into a connection: connections/call.ts over this object's record. */
   async connectionCall(accountId: string, req: ConnectionCallRequest): Promise<CallResult> {
     if (!isConnectionAccount(accountId)) return { ok: false, error: { code: 'invalid_args', message: 'invalid arguments: accountId' }, sent: 'no' }
     if (typeof req !== 'object' || req === null || !['list', 'read', 'write'].includes((req as { kind?: unknown }).kind as string)) {
@@ -1937,7 +1937,7 @@ export class SignInCore {
       // The record's destinations as they are at each send (a rebind between two sends narrows the next one).
       send: guardedSender({ destinations: () => this.#connection(accountId)?.binding.destinations ?? null, upstream: host.upstream, resolvePublic: host.resolvePublic, bound: true }),
       resolvePublic: host.resolvePublic,
-      // Stage 1 M4-B: a bound sender whose one `mcp` address is the endpoint a call asks, with a known server's `plain_tools`
+      // A bound sender whose one `mcp` address is the endpoint a call asks, with a known server's `plain_tools`
       // query (settings.ts, call.ts: the check, a list and a call ask the same URL, #790). Every other rule is the bound one's.
       endpointSend: guardedSender({
         destinations: () => {
@@ -1952,7 +1952,7 @@ export class SignInCore {
         bound: true,
       }),
       call: req2 => runConnectionCall(host, req2),
-      // Stage 1 M4-B: a built connector's own check with a candidate key, over this deployment's loader (never a caller's).
+      // A built connector's own check with a candidate key, over this deployment's loader (never a caller's).
       connectorCheck: async (key, lastCheck) => {
         const r = this.#connection(accountId)
         const transport = this.#d.connectors
@@ -1960,7 +1960,7 @@ export class SignInCore {
         if (r === null || !transport || connector === null) return null
         return transport.call({ connector, accountId, generation: r.generation, key, upstream: await this.#d.upstream(), resolvePublic: this.#resolvePublic(), lastCheck }, { kind: 'check' })
       },
-      // Stage 1 M4-O1a: a sign-in's pending item (swept by this object's alarm), its randomness, the return addresses.
+      // A sign-in's pending item (swept by this object's alarm), its randomness, the return addresses.
       pending: {
         put: async (key, data, ttlMs) => {
           const put = await this.putPending(key, data, ttlMs)

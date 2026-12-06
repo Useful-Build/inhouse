@@ -1,4 +1,4 @@
-// The backup's format (P8 G1), shared by the backup, the restore's snapshot and its proof: each table as parts of NDJSON,
+// The backup's format, shared by the backup, the restore's snapshot and its proof: each table as parts of NDJSON,
 // one line per row, a JSON array of the column values in the manifest's column order. A part closes at 1,000 rows or
 // 1,000,000 bytes, whichever comes first: the restore binds a whole part as one string, and D1 caps a string at
 // 2,000,000 bytes (https://developers.cloudflare.com/d1/platform/limits/, read 2026-11-20).
@@ -114,7 +114,7 @@ export const maxIdSelect = (db: D1Database, rule: TableRule): D1PreparedStatemen
 
 /**
  * The rows of an `append_only` table with an id at or below `maxId`, a page of `pageRows` (default `READ_PAGE_ROWS`) at a time, in id order.
- * With `createdAtMost` (C1), only rows created at or before it: SQLite reuses the largest rowid of an INTEGER PRIMARY
+ * With `createdAtMost`, only rows created at or before it: SQLite reuses the largest rowid of an INTEGER PRIMARY
  * KEY without AUTOINCREMENT, so a row inserted after the point batch can take a deleted row's id at or below `maxId`.
  */
 export async function* appendRows(db: D1Database, rule: TableRule, columns: readonly string[], maxId: number, createdAtMost?: number): AsyncGenerator<Record<string, unknown>> {
@@ -133,7 +133,7 @@ export async function* appendRows(db: D1Database, rule: TableRule, columns: read
 
 const keyList = (rule: TableRule) => `(${orderList(rule)})`
 
-/** C1: the creation column of a table read after the point batch (`insert_only`, `paged`, a bounded `append_only`). */
+/** The creation column of a table read after the point batch (`insert_only`, `paged`, a bounded `append_only`). */
 export function createdKey(rule: TableRule): string {
   if (rule.mode === 'snapshot' || rule.createdColumn === undefined) throw new BackupError('mode_rule', `${rule.name}: no createdColumn to bound by`)
   return rule.createdColumn
@@ -144,7 +144,7 @@ export const pointSelect = (db: D1Database, rule: TableRule): D1PreparedStatemen
   db.prepare(`SELECT COALESCE(MAX(${ident(createdKey(rule))}), 0) AS point, COUNT(*) AS n FROM ${ident(rule.name)}`)
 
 /**
- * C1: every row of a table by primary key (one or more columns, compared as a row value), a page of `pageRows` (default `READ_PAGE_ROWS`) at
+ * Every row of a table by primary key (one or more columns, compared as a row value), a page of `pageRows` (default `READ_PAGE_ROWS`) at
  * a time; with `createdAtMost`, only the rows created at or before it. The `paged` and `insert_only`
  * backups read with it, and the restore's proof re-reads a target with it.
  * Row values: https://sqlite.org/rowvalue.html (read 2026-11-22).

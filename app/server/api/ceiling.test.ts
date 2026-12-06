@@ -256,7 +256,7 @@ describe('the list (failure 6)', () => {
     expect(OPERATION_KEYS).toEqual(expect.arrayContaining(['shopify.inventory.restock', 'shopify.inventory.reduce', 'shopify.refund.create']))
   })
 
-  it("says a money operation's limits in the connected shop's currency, and in none while no store names one (#515)", async () => {
+  it("says a money operation's limits in the connected shop's currency, and in none while no store names one", async () => {
     const refund = async () => CeilingListSchema.parse((await json(await call(admin, {}))).body).items.find(i => i.operation === 'shopify.refund.create')!
     expect(await refund()).toMatchObject({ measure: { kind: 'money', currency: null }, guardrails: ['money', 'customer'], approverKind: 'admins', applies: { perDay: false, batch: false } })
     await account(db, 'shopify:store', 7_000)

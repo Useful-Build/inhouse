@@ -105,7 +105,7 @@ describe('JSON-aware capture (escapes never glue characters onto a token)', () =
     expect(resultTokens('email,order\nprivate@example.com,#4099\n', { route: 'files', contentType: 'text/csv' })).toEqual(['private@example.com', '#4099'])
   })
 
-  it('#902 round 1: JSON cut short (it no longer parses) is read with its escapes decoded too, so the clean tokens are captured', () => {
+  it('JSON cut short (it no longer parses) is read with its escapes decoded too, so the clean tokens are captured', () => {
     const doc = JSON.stringify({ body: `Contacts:\njohn.smith@example.com\n4f9c2d7e-1b3a-4c5d-8e9f-0a1b2c3d4e5f\tjane.doe@example.org\r\nref "ord_AbC123def456"\u2028 and the rest of the page` })
     const cut = doc.slice(0, -10)
     expect(() => JSON.parse(cut)).toThrow()
@@ -329,7 +329,7 @@ describe('URL decoding', () => {
     }
   })
 
-  it('charges scan budget on repeated URL segments while keeping result capture unbudgeted (#789)', () => {
+  it('charges scan budget on repeated URL segments while keeping result capture unbudgeted', () => {
     const repeatedSeg = encodeURIComponent('ab12 '.repeat(200))
     const repeatedUrl = `https://a.example.com/?${Array.from({ length: 1200 }, () => `p=${repeatedSeg}`).join('&')}`
     expect(() => extractUrlTokens(new URL(repeatedUrl))).toThrow(TaintOverflowError)
@@ -340,7 +340,7 @@ describe('URL decoding', () => {
     expect(resultTokens(largeBenign, { route: 'files', contentType: 'text/plain' })).toEqual(['alice@example.com'])
   })
 
-  it('checkUrl logs overflow refusals separately from leaks with one fixed-code line and no URL text (#789)', async () => {
+  it('checkUrl logs overflow refusals separately from leaks with one fixed-code line and no URL text', async () => {
     const logs: Record<string, unknown>[] = []
     const store = taintStore(db, HASH_KEY, () => BASE_NOW, { log: e => logs.push(e) })
     await store.capture('alice@example.com', { route: 'mcp' })

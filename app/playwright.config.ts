@@ -29,7 +29,7 @@ const phoneOn = process.env.PHONE === '1'
 const phoneGate = phoneOn ? {} : { testIgnore: /.*/ }
 const phoneSmoke = /phone-smoke\.spec/
 const phoneUse = { ...devices['Desktop Chrome'], viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: false }
-// P6 (#923): the diagram frame in Firefox and WebKit as well as Chromium. Diagrams used to be drawn in Chromium alone,
+// The diagram frame in Firefox and WebKit as well as Chromium. Diagrams used to be drawn in Chromium alone,
 // and the frame leans on how an engine loads srcdoc pages and reports their loads. These two projects run the diagram
 // specs only (`diagramEngines`), and only with E2E_ENGINES=1, which CI's e2e step sets (its Playwright image has every
 // engine), so a local run needs no extra browsers. Run: E2E_ENGINES=1 npx playwright test --project=diagram-firefox --project=diagram-webkit.

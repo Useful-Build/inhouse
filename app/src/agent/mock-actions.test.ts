@@ -215,7 +215,7 @@ describe('the write on an unreviewed tool (M4-U2b)', () => {
     mark('mcp:larkdesk')
     expect(byTitle(a, CLOSE)).toMatchObject({ approverKind: 'admins', rev: 2, can: { approve: false, withdraw: true } })
   })
-  test('moved or removed while it waits, it goes to the admins (a new rev) and stays theirs when the mark comes back (PR #915 round 1)', () => {
+  test('moved or removed while it waits, it goes to the admins (a new rev) and stays theirs when the mark comes back', () => {
     for (const after of [null, 'mcp:ledgerline']) {
       const { a, as, mark, changed } = world({ marked: 'mcp:larkdesk' })
       as('member')

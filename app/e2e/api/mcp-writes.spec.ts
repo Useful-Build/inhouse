@@ -148,7 +148,7 @@ const HELPDESK = `https://${HOSTS.helpdesk}/mcp`
 /** The helpdesk fixture's invented key, written out here (test/upstreams/mcp/helpdesk.ts): the spec doesn't import the code it checks. */
 const HELPDESK_KEY = 'test-only-helpdesk-key-8a2c'
 
-test('the same on a tool connected with an API key (M4-B): the key is given, `ticket_reply` is confirmed as a write, the admin\'s answer sends it once, with the key', async ({ request }) => {
+test('the same on a tool connected with an API key: the key is given, `ticket_reply` is confirmed as a write, the admin\'s answer sends it once, with the key', async ({ request }) => {
   const slug = unique()
   const id = `mcp:${slug}`
   const text = `reply ${slug}`
@@ -197,7 +197,7 @@ test('the same on a tool connected with an API key (M4-B): the key is given, `ti
 
 const CONNECTOR_KEY = 'test-only-rest-key-5c9d'
 
-test('the same on a built connector (M4-P2): `order_note_add` is marked write in code and confirmed as a write; the member\'s write asks an admin with no request to the service, and the admin\'s answer sends it once', async ({ request }) => {
+test('the same on a built connector: `order_note_add` is marked write in code and confirmed as a write; the member\'s write asks an admin with no request to the service, and the admin\'s answer sends it once', async ({ request }) => {
   const slug = unique()
   const id = `mcp:${slug}`
   const text = `note ${slug}`
