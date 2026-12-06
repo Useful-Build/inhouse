@@ -59,6 +59,8 @@ const FIXED_UNDER_100 = {
   'server/routines/slots.more-days.test.ts': 3,
   'server/routines/slots.times.test.ts': 2,
   'server/seed/seed.test.ts': 1,
+  // checkTimeBoxed's own tests (#957): the helper's counts, set small to test the box, not the system.
+  'server/testing/time-boxed.test.ts': 3,
   'server/usage/ledger.property.test.ts': 2,
   'src/agent/contract/targets/real/watch.live.test.ts': 1,
   'src/agent/http/client.test.ts': 1,
