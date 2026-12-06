@@ -26,12 +26,13 @@ import { withSecurityHeaders } from '../../shared/security-headers.ts'
 import type { LibraryFile } from '../../shared/contract/library.ts'
 import { HTML_STAMP } from '../../shared/files/safe-markup.ts'
 import { deleteLibraryFiles, downloadLibraryFile, listLibrary, previewLibraryFile, restoreLibraryFiles, uploadLibraryFile } from './library.ts'
+import { runs } from '../../shared/testing/prop-runs.ts'
 
 const db = env.DB
 const stores = openStores(env)
 const files = fileStore({ db, bucket: env.FILES })
 const enc = new TextEncoder()
-const numRuns = Number(import.meta.env.VITE_PROP_RUNS) || 100
+const numRuns = runs('default')
 let n = 0
 const uniq = () => `${++n}-${Math.random().toString(36).slice(2, 8)}`
 const A = 'm_lib_a'

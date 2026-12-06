@@ -16,9 +16,9 @@
 //
 // Why `fc.assert(fc.asyncProperty(...))` and not `test.prop`: the arbitraries are built with `await` (they need the
 // agent's real chat ids), and `test.prop` takes ready-made arbitraries. fast-check prints the seed and the shrunk
-// counterexample when a property fails. To replay: VITE_PROP_SEED=<seed> npm run test:unit
+// counterexample when a property fails. To replay: PROP_SEED=<seed> npm run test:unit
 //
-// Run count: 100 by default. For a long run: VITE_PROP_RUNS=1000 npm run test:unit
+// Run count: the `default` tier (shared/testing/prop-budget.ts), 100. For a long run: VITE_PROP_RUNS=1000 npm run test:unit
 import { fc } from '@fast-check/vitest'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Attachment, ChatMessage, Instant, MessagePart } from '../agent/types'
@@ -26,10 +26,10 @@ import { CHAT_TITLE_MAX } from '../agent/types'
 import { instantOf } from '../lib/format'
 import { STARTED_CHAT_PREFIX } from './chatIds'
 import type { ChatEntry, ComposerDraft, LibraryView, QueuedMsg } from './store'
+import { runs } from '../../shared/testing/prop-runs.ts'
 
-const numRuns = Number(import.meta.env.VITE_PROP_RUNS) || 100
-const seedText = import.meta.env.VITE_PROP_SEED
-const params: fc.Parameters<unknown> = { numRuns, ...(seedText ? { seed: Number(seedText) } : {}) }
+const numRuns = runs('default')
+const params: fc.Parameters<unknown> = { numRuns }
 
 // ---------- a fake browser: just what the store touches when it is made ----------
 let storage: Map<string, string>

@@ -13,9 +13,10 @@ import type { ToolDeps, ToolResult, ToolScope } from '../../server/tool.ts'
 import { TOOL_HANDLERS } from '../index.ts'
 import { DATA_TEXT, FLAGGED_TEXT, HIDDEN_TEXT, MEMBER_FIND_MAX, NO_MATCH_TEXT } from './member-find.ts'
 import type { FoundPerson } from './member-find.ts'
+import { runs } from '../../../../shared/testing/prop-runs.ts'
 
 const db: D1Database = env.DB
-const RUNS = Number(import.meta.env.VITE_PROP_RUNS) || 40
+const RUNS = runs('tool-search')
 const ASKER = 'm_m3t_asker'
 const scope = (memberId = ASKER): ToolScope => ({
   memberId, chatId: 'c_m3t', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', turnId: 't_AAAAAAAAAAAAAAAAAAAAAA', nowMs: 1_800_000_000_000, requestId: 'req-m3t',

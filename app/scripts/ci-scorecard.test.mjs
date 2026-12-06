@@ -78,10 +78,12 @@ describe('parseFailures', () => {
       prefix('test-build (real)', '  1) [real-desktop] › e2e/real/team-request.spec.ts:8:1 › the second open ───────'),
       prefix('test-build (real)', '  2) [real-desktop] › e2e/real/team-request.spec.ts:8:1 › the second open ───────'),
     ].join('\n')
-    expect(parseFailures(log)).toEqual([{ id: '[real-desktop] e2e/real/team-request.spec.ts › the second open', project: 'real-desktop', file: 'e2e/real/team-request.spec.ts', title: 'the second open', seed: undefined, path: undefined }])
+    expect(parseFailures(log)).toEqual([{ id: '[real-desktop] e2e/real/team-request.spec.ts › the second open', project: 'real-desktop', file: 'e2e/real/team-request.spec.ts', title: 'the second open', runSeed: undefined, seed: undefined, path: undefined }])
   })
   test('Vitest FAIL lines with ANSI colours, the seed dropped from the id and taken from the failure', () => {
     const log = [
+      prefix('unit', 'Property seed 424242 (replay: PROP_SEED=424242). Property budget: PR and merge-queue counts.'),
+      prefix('contract', 'Property seed 7 (replay: PROP_SEED=7). Property budget: PR and merge-queue counts.'),
       prefix('unit', '\u001b[31m FAIL \u001b[39m |server| server/egress/mcp-writes.test.ts > writes > a clean value is allowed (with seed=-1783233599)'),
       prefix('unit', 'Error: Property failed after 90 tests'),
       prefix('unit', '{ seed: -1783233599, path: "89:0:0:0:84:84", endOnFailure: true }'),
@@ -89,8 +91,8 @@ describe('parseFailures', () => {
       prefix('unit', ' FAIL  |server| server/egress/mcp-writes.test.ts > writes > a clean value is allowed (with seed=-1783233599)'),
     ].join('\n')
     expect(parseFailures(log)).toEqual([
-      { id: '[server] server/egress/mcp-writes.test.ts › writes > a clean value is allowed', project: 'server', file: 'server/egress/mcp-writes.test.ts', title: 'writes > a clean value is allowed', seed: -1783233599, path: '89:0:0:0:84:84' },
-      { id: '[node] src/ui/agent/follow-end.test.ts › follow-end > ends', project: 'node', file: 'src/ui/agent/follow-end.test.ts', title: 'follow-end > ends', seed: undefined, path: undefined },
+      { id: '[server] server/egress/mcp-writes.test.ts › writes > a clean value is allowed', project: 'server', file: 'server/egress/mcp-writes.test.ts', title: 'writes > a clean value is allowed', runSeed: 424242, seed: -1783233599, path: '89:0:0:0:84:84' },
+      { id: '[node] src/ui/agent/follow-end.test.ts › follow-end > ends', project: 'node', file: 'src/ui/agent/follow-end.test.ts', title: 'follow-end > ends', runSeed: 424242, seed: undefined, path: undefined },
     ])
   })
   test('Vitest\'s coloured project badge, as CI prints it, and an unhandled error\'s file', () => {
@@ -147,7 +149,7 @@ describe('nextForPr', () => {
 })
 
 test('the ledger markdown lists each group and the outcome counts', () => {
-  const md = ledgerMarkdown([{ id: 9, url: 'https://x/9', pr: 7, failedJob: { name: 'unit', step: 'Run npm run test:unit' }, tests: [{ id: '[server] a.test.ts › p', seed: 3, path: '1:2' }], outcome: 'requeued unchanged and passed' }], { since: '2026-11-20', until: '2026-12-05' })
-  expect(md).toContain('| [9](https://x/9) | #7 | unit (Run npm run test:unit) | `[server] a.test.ts › p` seed 3 path 1:2 | requeued unchanged and passed |')
+  const md = ledgerMarkdown([{ id: 9, url: 'https://x/9', pr: 7, failedJob: { name: 'unit', step: 'Run npm run test:unit' }, tests: [{ id: '[server] a.test.ts › p', runSeed: 5, seed: 3, path: '1:2' }], outcome: 'requeued unchanged and passed' }], { since: '2026-11-20', until: '2026-12-05' })
+  expect(md).toContain('| [9](https://x/9) | #7 | unit (Run npm run test:unit) | `[server] a.test.ts › p` Run seed 5 (replay: prop_seed=5). Property seed 3, path "1:2" (derived from the run seed; not a prop_seed). | requeued unchanged and passed |')
   expect(md).toContain('Requeued unchanged and passed: 1. Changed before it passed: 0. Not passed yet: 0. Unknown PR head: 0.')
 })

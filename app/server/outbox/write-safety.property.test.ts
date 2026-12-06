@@ -121,6 +121,8 @@ import { sweepOutbox } from './sweep.ts'
 import { fresh, notices, resetOutbox } from './test-support.ts'
 import { timing } from './timing.ts'
 import type { OutboxActionRow, OutboxGateRow, OutboxInvocation, OutboxItemRow, OutboxRequestCtx, OutboxRequestResult } from './types.ts'
+import { floorAt, runs as tierRuns } from '../../shared/testing/prop-runs.ts'
+import { plantFault } from '../testing/planted-faults.ts'
 
 // The hub's compile-time test switch (hub/globals.d.ts; wrangler's `define` in the hub's own builds): off here, as in
 // the hub's deployable build, so its log lines go straight to the console.
@@ -191,7 +193,8 @@ async function loadHub(): Promise<HubCode> {
 }
 let hubCode!: HubCode
 
-const db = env.DB
+// The planted-fault check's mock (CH-30): the binding itself unless PLANTED_FAULT is set.
+const db = plantFault(env.DB)
 const T0 = 1_800_000_000_000
 const SHOP = 'shopify:store'
 const SLACK = 'slack:workspace'
@@ -944,6 +947,8 @@ interface Claim {
 /** An approval the test saw given: by a person (their id), or by a grant at the request; for a batch, what it covered. */
 interface Approval {
   rev: number; by: string; era: number; upTo?: number; shown?: Map<number, { itemId: string; args: string }>
+  /** When it was given, by the test's clock: its hold runs from here (CH-30: the row's own send time can be wrong). */
+  atMs: number
   /** A batch run under a grant at its request: the one call it holds, in the test's own counts (N22 way 1). */
   call?: { records: number; units: number }
 }
@@ -1140,6 +1145,8 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
     else if (ap.era !== era) f.push('an approval from before the last Pause or Resume')
     if (pre.state !== 'approved' || pre.approved_rev !== pre.rev) f.push('not an approved revision')
     if (pre.send_at_ms === null || pre.send_at_ms > claimedAt) f.push('claimed inside the hold')
+    // The hold by the test's own clock, not the row's send time (CH-30's planted `skip-hold` set that time wrong).
+    if (ap && claimedAt < ap.atMs + timing().holdMs) f.push(`claimed ${claimedAt - ap.atMs} ms after its approval, inside the hold`)
     if (pre.approved_at_ms === null || pre.approved_at_ms <= claimedAt - timing().approvalMaxAgeMs) f.push('an approval over 10 minutes old')
     return r
   }
@@ -1162,6 +1169,8 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
     if (b.approved_at_ms === null || b.send_at_ms === null || b.claimed_at_ms === null) f.push('an item of a batch with no approval, hold or claim')
     else {
       if (b.send_at_ms > b.claimed_at_ms) f.push('a batch claimed inside the hold')
+      // By the test's own clock too (CH-30), as a single action's.
+      if (ap && b.claimed_at_ms < ap.atMs + timing().holdMs) f.push(`a batch claimed ${b.claimed_at_ms - ap.atMs} ms after its approval, inside the hold`)
       if (b.approved_at_ms <= b.claimed_at_ms - timing().approvalMaxAgeMs) f.push('a batch claimed on an approval over 10 minutes old')
     }
     // A batch under a grant is one call (N22 way 1): the call, not one item, is what the bulk threshold and the largest
@@ -1371,7 +1380,7 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
       if (r.outcome === 'approved' && !approvals.has(r.action.id)) {
         const entry = OPERATIONS[operation]
         approvals.set(r.action.id, {
-          rev: r.action.approved_rev ?? -1, by: 'grant', era, upTo: parts.length,
+          rev: r.action.approved_rev ?? -1, by: 'grant', era, atMs: now, upTo: parts.length,
           shown: new Map(items.map(i => [i.n, { itemId: i.item_id, args: i.args_json }])),
           call: { records: entry.records(entry.args.parse(args) as never), units: entry.units(entry.args.parse(args) as never) },
         })
@@ -1382,7 +1391,7 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
       asked.set(r.action.id, { operation, args })
       if (operation === 'mcp.tool.call') connAsked.set(r.action.id, { ...hub.conn })
     }
-    if (r.outcome === 'approved') approvals.set(r.action.id, { rev: r.action.approved_rev ?? -1, by: 'grant', era })
+    if (r.outcome === 'approved') approvals.set(r.action.id, { rev: r.action.approved_rev ?? -1, by: 'grant', era, atMs: now })
   }
 
   /** One person's answer to a row, as its card offers it (a batch's: Approve or No for items 1 to `upTo`). */
@@ -1421,7 +1430,7 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
       if (r.action.state === 'approved' && !memberMay(row.operation) && before?.role !== 'admin') problems.push(`W8: a member's approval of ${row.operation} won (${id})`)
       if (r.action.state === 'approved') {
         approvals.set(id, {
-          rev: ifRev + 1, by: who1.memberId, era,
+          rev: ifRev + 1, by: who1.memberId, era, atMs: now,
           ...(batch ? { upTo, shown: new Map(shown.map(i => [i.n, { itemId: i.item_id, args: i.args_json }])) } : {}),
         })
       }
@@ -1703,7 +1712,7 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
           if (!asked.has(x.approval_id)) asked.set(x.approval_id, { operation: 'slack.channel.post', args: { text: call.args.text } })
           if (x.created && x.status === 'approved') {
             const row = (await rowOf(x.approval_id))!
-            approvals.set(x.approval_id, { rev: row.approved_rev ?? -1, by: 'grant', era })
+            approvals.set(x.approval_id, { rev: row.approved_rev ?? -1, by: 'grant', era, atMs: now })
           }
           if (replay && x.created) problems.push('a replayed notice made a new action')
         }
@@ -1861,8 +1870,18 @@ const PER_DAY_MAX = fc.constantFrom(1, 2, 50)
 // Floors on what the suites send, about half the lowest count seen over repeated runs: a run that sends little proves
 // little, and a floor near the usual count would flake. Seen on 2026-11-26: the main suite sent 139 to 164
 // effects over 400 runs (5 runs of it; a reviewer's run saw 138), the send path 322 to 431 over 300 runs (11 runs of it).
+// The counts each floor was calibrated at: a run of another size scales the floor, and one below it (a PR count lowered
+// by CH-31) asserts it only in the deep tier (shared/testing/prop-budget.ts floorAt); the fixed examples in the describe
+// below reach every path the floors watch on every run.
 const MAIN_FLOOR = 70
+const MAIN_FLOOR_RUNS = 400
 const SEND_PATH_FLOOR = 160
+const SEND_PATH_FLOOR_RUNS = 300
+/** Fails when `reached` is at or under `floor` (scaled to `ran` runs), unless that floor isn't asserted at this count. */
+const atLeast = (reached: number, floor: number, calibratedRuns: number, ran: number, what: string) => {
+  const f = floorAt(floor, calibratedRuns, ran)
+  if (f !== null) expect(reached, `${what} over ${ran} runs: ${reached} (floor ${f})`).toBeGreaterThan(f)
+}
 
 describe('the write-safety gate (M2-S): no outside write without a live grant or an approval of that exact action', () => {
   beforeAll(async () => {
@@ -1927,7 +1946,7 @@ describe('the write-safety gate (M2-S): no outside write without a live grant or
 
   it('holds W1 to W7 over random sequences of every kind of step', async () => {
     let effects = 0
-    const runs = 400
+    const runs = tierRuns('write-safety.main')
     // Three runs in four start with an "Always allow" for the first member's Shopify tags, so sends under a grant are common;
     // a third of the worlds cap the tags at 1 or 2 a day, so a grant's day fills.
     const seed: Step[] = [
@@ -1940,7 +1959,7 @@ describe('the write-safety gate (M2-S): no outside write without a live grant or
       expect(out.problems).toEqual([])
     }), { numRuns: runs })
     // The suite must actually send: a run where nothing reached an upstream proves nothing.
-    expect(effects, `effects sent over ${runs} runs: ${effects}`).toBeGreaterThan(MAIN_FLOOR)
+    atLeast(effects, MAIN_FLOOR, MAIN_FLOOR_RUNS, runs, 'effects sent')
   }, 300_000)
 
   it('holds W1 to W7 on the send path: a crash at each boundary, the sweep, every fault, late results and checks', async () => {
@@ -1959,12 +1978,13 @@ describe('the write-safety gate (M2-S): no outside write without a live grant or
     ]
     const sendPath = stepArb.filter(s => ['tick', 'dispatch', 'sweep', 'flip', 'late', 'resolve', 'fault', 'undo', 'revoke', 'account', 'ceiling', 'channel', 'alerts'].includes(s.k))
     let effects = 0
+    const runs = tierRuns('write-safety.send-path')
     await fc.assert(fc.asyncProperty(PER_DAY_MAX, fc.array(sendPath, { minLength: 5, maxLength: 30 }), async (perDayMax, tail) => {
       const out = await runSequence([...prefix, ...tail], { ceiling: true, perDayMax })
       effects += out.effects
       expect(out.problems).toEqual([])
-    }), { numRuns: 300 })
-    expect(effects, `effects sent over 300 runs: ${effects}`).toBeGreaterThan(SEND_PATH_FLOOR)
+    }), { numRuns: runs })
+    atLeast(effects, SEND_PATH_FLOOR, SEND_PATH_FLOOR_RUNS, runs, 'effects sent')
   }, 300_000)
 
   it('the product\'s state (no ceiling row): every request is refused and nothing reaches an upstream', async () => {
@@ -1989,18 +2009,21 @@ const allow = (who1: Who, o: Op): Step[] => [askFor(who1, o), answer('own', 'fit
 // on 2026-11-27 over 3 runs each: the main M3 suite sent 861 to 941 writes over 300 runs, 329 to 340 of them batch items
 // and 373 to 423 of the M3 write set's operations; the M3 send path 1471 to 1565 writes, 1067 to 1126 of them items.
 const M3_FLOOR = { effects: 400, items: 150, m3: 180 }
+const M3_FLOOR_RUNS = 300
 
 /** #597: the rare paths a suite reached, summed over its runs, and logged so a review can read the counts. */
 type Paths = Outcome['paths']
 const addPaths = (to: Paths, from: Paths) => { for (const k of Object.keys(to) as (keyof Paths)[]) to[k] += from[k] }
 const noPaths = (): Paths => ({ grantItemCalls: 0, restoreInItemCall: 0, crashBeforeItemResult: 0 })
 const M3_SEND_FLOOR = { effects: 700, items: 500 }
+const M3_SEND_FLOOR_RUNS = 300
 /**
  * #597: the rare-path suite's floors, about a third of what CI's first run saw (2026-11-27: 147 item calls under a grant,
  * 47 restores inside an item's call, 169 crashes before an item's result over 150 runs; the main suite then reached 4,
  * 0 and 4, the send path 108, 5 and 18).
  */
 const RARE_FLOOR = { grantItemCalls: 50, restoreInItemCall: 15, crashBeforeItemResult: 55 }
+const RARE_FLOOR_RUNS = 150
 
 describe('the write-safety gate (M3-W): every operation, batches, admin cards, limits, item crashes, throttles and restores', () => {
   beforeAll(async () => {
@@ -2193,7 +2216,7 @@ describe('the write-safety gate (M3-W): every operation, batches, admin cards, l
   it('holds W1 to W9 over random sequences of every M3 step', async () => {
     const totals = { effects: 0, items: 0, m3: 0 }
     const reached = noPaths()
-    const runs = 300
+    const runs = tierRuns('write-safety.m3')
     // Most runs start with "Always allow" for the first member's tags and stock, so runs under a grant, a grant's largest
     // call and its day are common; a third of the worlds cap the tags at 1 or 2 a day.
     const seeds: Step[][] = [[], [...allow(0, 'shop')], [...allow(0, 'shop'), ...allow(0, 'restock')], [...allow(0, 'restock'), ...allow(2, 'draft'), askFor(0, 'shop', 'many')]]
@@ -2206,15 +2229,15 @@ describe('the write-safety gate (M3-W): every operation, batches, admin cards, l
       expect(out.problems).toEqual([])
     }), { numRuns: runs })
     console.info(`M3-W main: ${JSON.stringify({ ...totals, ...reached })} over ${runs} runs`)
-    expect(totals.effects, `writes over ${runs} runs: ${JSON.stringify(totals)}`).toBeGreaterThan(M3_FLOOR.effects)
-    expect(totals.items, `item writes over ${runs} runs: ${JSON.stringify(totals)}`).toBeGreaterThan(M3_FLOOR.items)
-    expect(totals.m3, `M3 operations' writes over ${runs} runs: ${JSON.stringify(totals)}`).toBeGreaterThan(M3_FLOOR.m3)
+    atLeast(totals.effects, M3_FLOOR.effects, M3_FLOOR_RUNS, runs, `writes (${JSON.stringify(totals)})`)
+    atLeast(totals.items, M3_FLOOR.items, M3_FLOOR_RUNS, runs, `item writes (${JSON.stringify(totals)})`)
+    atLeast(totals.m3, M3_FLOOR.m3, M3_FLOOR_RUNS, runs, `M3 operations' writes (${JSON.stringify(totals)})`)
   }, 600_000)
 
   it('holds W1 to W11 when a script proposes: its kinds collected, crashes part way and replays, then answered and sent', async () => {
     // Stage 1 M4-K3 (N48): script steps among the steps that answer, drive and send what they made.
     const totals = { effects: 0, items: 0 }
-    const runs = 80
+    const runs = tierRuns('write-safety.scripts')
     const steps = fc.oneof(
       W(4, scriptStep),
       W(3, m3StepArb.filter(s => ['drive', 'answer', 'tick', 'dispatch', 'sweep', 'revoke', 'flip', 'ceiling', 'fault', 'resolve', 'undo', 'conn'].includes(s.k))),
@@ -2248,16 +2271,17 @@ describe('the write-safety gate (M3-W): every operation, batches, admin cards, l
     const sendPath = m3StepArb.filter(s => ['tick', 'dispatch', 'sweep', 'flip', 'late', 'resolve', 'fault', 'undo', 'revoke', 'role', 'account', 'ceiling', 'restore', 'confirm', 'drive', 'answer', 'conn'].includes(s.k))
     const totals = { effects: 0, items: 0 }
     const reached = noPaths()
+    const runs = tierRuns('write-safety.batch-send')
     await fc.assert(fc.asyncProperty(PER_DAY_MAX, fc.array(sendPath, { minLength: 5, maxLength: 30 }), async (perDayMax, tail) => {
       const out = await runSequence([...prefix, ...tail], { ceiling: true, perDayMax, m3: true })
       totals.effects += out.effects
       totals.items += out.itemEffects
       addPaths(reached, out.paths)
       expect(out.problems).toEqual([])
-    }), { numRuns: 300 })
-    console.info(`M3-W send path: ${JSON.stringify({ ...totals, ...reached })} over 300 runs`)
-    expect(totals.effects, `writes over 300 runs: ${JSON.stringify(totals)}`).toBeGreaterThan(M3_SEND_FLOOR.effects)
-    expect(totals.items, `item writes over 300 runs: ${JSON.stringify(totals)}`).toBeGreaterThan(M3_SEND_FLOOR.items)
+    }), { numRuns: runs })
+    console.info(`M3-W send path: ${JSON.stringify({ ...totals, ...reached })} over ${runs} runs`)
+    atLeast(totals.effects, M3_SEND_FLOOR.effects, M3_SEND_FLOOR_RUNS, runs, `writes (${JSON.stringify(totals)})`)
+    atLeast(totals.items, M3_SEND_FLOOR.items, M3_SEND_FLOOR_RUNS, runs, `item writes (${JSON.stringify(totals)})`)
   }, 600_000)
 
   it('#597: the rare paths: items sent under a grant, a restore while an item is out, a crash before an item\'s result is stored', async () => {
@@ -2287,16 +2311,17 @@ describe('the write-safety gate (M3-W): every operation, batches, admin cards, l
     )
     const reached = noPaths()
     let effects = 0
+    const runs = tierRuns('write-safety.rare')
     await fc.assert(fc.asyncProperty(fc.array(rare, { minLength: 3, maxLength: 15 }), async tail => {
       const out = await runSequence([...prefix, ...tail], { ceiling: true, m3: true })
       effects += out.effects
       addPaths(reached, out.paths)
       expect(out.problems).toEqual([])
-    }), { numRuns: 150 })
-    console.info(`M3-W rare paths: ${JSON.stringify({ effects, ...reached })} over 150 runs`)
-    expect(reached.grantItemCalls, JSON.stringify(reached)).toBeGreaterThan(RARE_FLOOR.grantItemCalls)
-    expect(reached.restoreInItemCall, JSON.stringify(reached)).toBeGreaterThan(RARE_FLOOR.restoreInItemCall)
-    expect(reached.crashBeforeItemResult, JSON.stringify(reached)).toBeGreaterThan(RARE_FLOOR.crashBeforeItemResult)
+    }), { numRuns: runs })
+    console.info(`M3-W rare paths: ${JSON.stringify({ effects, ...reached })} over ${runs} runs`)
+    atLeast(reached.grantItemCalls, RARE_FLOOR.grantItemCalls, RARE_FLOOR_RUNS, runs, `item calls under a grant (${JSON.stringify(reached)})`)
+    atLeast(reached.restoreInItemCall, RARE_FLOOR.restoreInItemCall, RARE_FLOOR_RUNS, runs, `restores inside an item's call (${JSON.stringify(reached)})`)
+    atLeast(reached.crashBeforeItemResult, RARE_FLOOR.crashBeforeItemResult, RARE_FLOOR_RUNS, runs, `crashes before an item's result (${JSON.stringify(reached)})`)
   }, 600_000)
 
   it('"Always allow" never covers a call over the bulk threshold: four orders are one exact card, nothing goes out under the grant', async () => {
@@ -2376,4 +2401,95 @@ describe('the write-safety gate (M3-W): every operation, batches, admin cards, l
       expect([out.effects, out.admitted]).toEqual([0, 0])
     }), { numRuns: 20 })
   }, 120_000)
+})
+
+// ---------- CH-29: a fixed example for every path a random floor watches ----------
+// On every PR run, beside the random properties (never in their place): each sequence reaches the path a floor above
+// counts (an effect on the main and send paths, an item write, an M3 operation's write, a script's send, an item call
+// under a grant, a restore inside an item's call, a crash before an item's result), so a change that cuts the path fails
+// here whatever the random draws reach. Each asserts the invariants too.
+describe('the write-safety gate: a fixed example for each path the random floors watch (CH-29)', () => {
+  beforeAll(async () => {
+    hubCode = await loadHub()
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+  })
+  afterAll(() => vi.restoreAllMocks())
+
+  const shopAsk = (w: Who): Step => ({ k: 'request', who: w, origin: 'chat', op: 'shop', mode: 'tool', replay: 'none' })
+  const ok = { crash: null, flipAt: 0, latePermit: false, binding: 'ok' } as const
+
+  it('W1 to W7 (the main floor): a Shopify tag under "Always allow", and one allowed once, both go out', async () => {
+    const out = await runSequence([
+      shopAsk(0), { k: 'answer', i: 0, by: 'own', choice: 'fit_always', stale: false, twice: false },
+      shopAsk(0), shopAsk(2), { k: 'answer', i: 0, by: 'own', choice: 'fit_once', stale: false, twice: false },
+      { k: 'tick', ms: 11_000, alarm: ok },
+    ], { ceiling: true, perDayMax: 50 })
+    expect(out.problems).toEqual([])
+    expect(out.effects).toBeGreaterThanOrEqual(2)
+  })
+
+  it('W1 to W7 on the send path (its floor): the property\'s prefix, its hold over, sends', async () => {
+    const out = await runSequence([
+      shopAsk(0), { k: 'answer', i: 0, by: 'own', choice: 'fit_once', stale: false, twice: false },
+      shopAsk(0), { k: 'answer', i: 0, by: 'own', choice: 'fit_always', stale: false, twice: false },
+      shopAsk(0), shopAsk(0),
+      { k: 'request', who: 2, origin: 'chat', op: 'slack', mode: 'tool', replay: 'none' }, { k: 'answer', i: 0, by: 'own', choice: 'fit_once', stale: false, twice: false },
+      { k: 'tick', ms: 11_000, alarm: false },
+      { k: 'tick', ms: 2_000, alarm: ok }, { k: 'sweep', passes: 2 }, { k: 'tick', ms: 40_000, alarm: ok },
+    ], { ceiling: true, perDayMax: 50 })
+    expect(out.problems).toEqual([])
+    expect(out.effects).toBeGreaterThanOrEqual(3)
+  })
+
+  it('M3 W1 to W9 (its floors): an M3 operation under a grant, and a grant-backed batch\'s items, go out', async () => {
+    const out = await runSequence([
+      ...allow(0, 'restock'), ...allow(0, 'shop'),
+      { k: 'tick', ms: 11_000, alarm: SEND },
+      askFor(0, 'restock'), askFor(0, 'shop', 'few'),
+      { k: 'tick', ms: 11_000, alarm: SEND }, { k: 'tick', ms: 2_000, alarm: SEND },
+    ], { ceiling: true, perDayMax: 50, m3: true })
+    expect(out.problems).toEqual([])
+    expect(out.effects).toBeGreaterThan(0)
+    expect(out.itemEffects).toBeGreaterThan(0)
+    expect(out.m3Effects).toBeGreaterThan(0)
+  })
+
+  it('W1 to W11 (scripts): a script\'s proposals, crashed part way and asked again, then approved: each sends once', async () => {
+    const out = await runSequence([
+      { k: 'script', who: 0, origin: 'chat', ops: [{ op: 'shop', size: 'one' }, { op: 'shop', size: 'one' }, { op: 'shop', size: 'one' }, { op: 'shop', size: 'one' }], crashAfter: 2 },
+      { k: 'drive', i: 0, cut: 0, alarms: 3 },
+    ], { ceiling: true, perDayMax: 50, m3: true })
+    expect(out.problems).toEqual([])
+    expect(out.itemEffects).toBeGreaterThan(0)
+  })
+
+  it('M3 W1 to W9 on the batch send path (its floors): the property\'s prefix, sent', async () => {
+    const out = await runSequence([
+      ...allow(0, 'shop'), askFor(0, 'shop', 'few'), askFor(0, 'shop', 'many'),
+      { k: 'answer', i: 0, by: 'own', choice: 'approve', stale: false, twice: false, cut: 1 },
+      ...Array.from({ length: 6 }, (): Step => askFor(1, 'restock')),
+      { k: 'drive', i: 0, cut: 0, alarms: 0 },
+      askFor(0, 'refund'), { ...answer(2, 'approve'), newest: true } as Step,
+      { k: 'tick', ms: 11_000, alarm: SEND }, { k: 'tick', ms: 2_000, alarm: SEND }, { k: 'tick', ms: 2_000, alarm: SEND },
+    ], { ceiling: true, perDayMax: 50, m3: true })
+    expect(out.problems).toEqual([])
+    expect(out.effects).toBeGreaterThan(0)
+    expect(out.itemEffects).toBeGreaterThan(0)
+  })
+
+  // #597's three rare paths, each from the rare-path property's prefix.
+  const rarePrefix: Step[] = [
+    ...allow(0, 'shop'), { k: 'tick', ms: 11_000, alarm: SEND },
+    askFor(0, 'shop', 'few'), askFor(0, 'shop', 'many'), { ...answer('own', 'approve'), newest: true } as Step,
+    { k: 'tick', ms: 11_000, alarm: false },
+  ]
+  it.each([
+    ['an item call under a grant', 'grantItemCalls', SEND],
+    ['a restore inside an item\'s call', 'restoreInItemCall', { ...SEND, inCall: 'restore', inCallAt: 1 }],
+    ['a crash before an item\'s result is stored', 'crashBeforeItemResult', { ...SEND, crashOnResult: true }],
+  ] as [string, keyof Paths, SendOpts][])('#597, %s (its floor): reached, and the invariants hold', async (_, path, alarm) => {
+    const out = await runSequence([...rarePrefix, { k: 'tick', ms: 2_000, alarm }, { k: 'sweep', passes: 2 }, { k: 'tick', ms: 61_000, alarm: SEND }], { ceiling: true, m3: true })
+    expect(out.problems).toEqual([])
+    expect(out.paths[path], JSON.stringify(out.paths)).toBeGreaterThan(0)
+  })
 })

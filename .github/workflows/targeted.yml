@@ -25,8 +25,10 @@
 # - workers: 1 to 4 Playwright workers (E2E_WORKERS, read by app/playwright.config.ts), 1 by default as in ci.yml; above 1 for the demo projects only (the product and test-build projects share one database).
 # - files (kind=unit only): space-separated Vitest test files under app/ (server/x.test.ts). Each must run a test.
 # - prop_runs (kind=unit only): VITE_PROP_RUNS, the property run count for the tests that read it (1 to 99999).
-# - prop_seed (kind=unit only): PROP_SEED, one fast-check seed for every property (build-support/prop-seed.ts), as a
-#   failed run printed it (`with seed=-1779700337`).
+# - prop_seed (kind=unit only): PROP_SEED, the run's seed, as a failed run printed it first (`Property seed <n>
+#   (replay: PROP_SEED=<n>)`). build-support/prop-seed.ts derives each property's own seed from it, by file, test and
+#   order, so the same run seed replays every property. Not the seed a failing property prints (`with seed=...`,
+#   `seed: ...`): that's the derived one, and as prop_seed it draws other inputs and can pass.
 # - grep (kind=unit): Vitest's -t.
 # Every input is checked against a strict pattern in the check job and reaches a script only through env. Read-only
 # token (contents, and actions to read the failed run and its artifacts), no secrets, no environment. Always
@@ -83,7 +85,7 @@ on:
         type: string
         default: ""
       prop_seed:
-        description: kind=unit only. One fast-check seed for every property (PROP_SEED)
+        description: "kind=unit only. The run seed a failed run printed first (Property seed <n>), not a property's own seed (PROP_SEED)"
         required: false
         type: string
         default: ""
