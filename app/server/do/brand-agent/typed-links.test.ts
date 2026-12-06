@@ -442,12 +442,12 @@ describe('the links stored are exactly the message\'s', () => {
   const LABEL = fc.stringMatching(/^[a-z][a-z0-9]{0,6}$/)
   const LINK = fc.tuple(LABEL, fc.constantFrom('com', 'org', 'net'), fc.stringMatching(/^[a-z0-9/]{0,10}$/)).map(([a, b, p]) => `https://${a}.${b}/${p}`)
   prop.prop([fc.array(fc.oneof(LINK, fc.constantFrom('read', 'this', 'and', '(see', 'please.')), { maxLength: 10 }), fc.array(LINK, { maxLength: 3 })], { numRuns: 25 })(
-    'whatever the quote holds, the turn keeps typedLinksOf(text) less what the quote writes, and nothing else', (words, quoted) => inAgent(async h => {
+    'whatever the quote holds, the turn keeps typedLinksOf(text) and nothing else', (words, quoted) => inAgent(async h => {
       const text = words.join(' ') || 'hello'
       const quote = quoted.join(' ') || undefined
       const id = turnId(await send(h, 'k1', text, {}, quote))
       const stored = h.turn(id).web_fetch_typed_json
-      // A quote is the agent's text (#919): a typed link it writes isn't the person's, by `linksWrittenIn`'s rules, which
+      // Nothing else, but not all of it: a quote is the agent's text (#919), so a typed link it writes isn't the person's, by `linksWrittenIn`'s rules, which
       // over-block on purpose (deep tier, seed -2107257592: `https://v.org//` typed, `https://av.org/` quoted).
       const typed = typedLinksOf(text)
       const written = quote === undefined ? [] : linksWrittenIn(typed, quote)
