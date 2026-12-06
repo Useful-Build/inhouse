@@ -5,7 +5,7 @@ import type { Signer } from './me'
 export async function endLiveGrant(s: Signer, as: 'admin' | 'dana' | 'leo' = 'admin'): Promise<void> {
   const r = await s.api(as, 'GET', '/api/grants')
   if (r.status !== 200) throw new Error(`The real contract target couldn't read the grants: ${r.status}`)
-  for (const g of r.json.items as { id: string; live: boolean; rev: number }[]) {
+  for (const g of (r.json as { items: unknown }).items as { id: string; live: boolean; rev: number }[]) {
     if (!g.live) continue
     const done = await s.api(as, 'POST', `/api/grants/${g.id}/end`, { ifRev: g.rev })
     if (done.status >= 300 && done.status !== 404) throw new Error(`The real contract target couldn't end a grant: ${done.status}`)

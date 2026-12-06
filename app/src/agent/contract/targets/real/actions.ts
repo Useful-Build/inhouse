@@ -97,7 +97,7 @@ export function actionWorld(brandOrigin: string): ActionWorld {
       await fault('succeed')
       const r = await s.api('admin', 'GET', '/api/permissions')
       if (r.status !== 200) throw new Error(`The real contract target couldn't read the Admin's permissions: ${r.status}`)
-      for (const p of r.json.items as { id: string; rev: number; holder: { kind: string; memberId?: string }; can: { remove: boolean } }[]) {
+      for (const p of (r.json as { items: unknown }).items as { id: string; rev: number; holder: { kind: string; memberId?: string }; can: { remove: boolean } }[]) {
         if (!p.can.remove) continue
         const gone = await s.api('admin', 'POST', `/api/permissions/${encodeURIComponent(p.id)}/remove`, { ifRev: p.rev })
         if (gone.status !== 200 && gone.status !== 404) throw new Error(`The real contract target couldn't remove permission ${p.id}: ${gone.status}`)
