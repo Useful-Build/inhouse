@@ -1015,11 +1015,6 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
    */
   const brand = { marked: false, listed: true, ceilingOn: o.ceiling, slackConnected: true, allowed: false, grantId: null as string | null }
   const brandEnds = () => { brand.allowed = false; brand.grantId = null }
-  /** The brand grant ends only when the remove won (a demoted viewer's remove is refused and the grant stays live). */
-  const brandEndsIfRevoked = async (id: string) => {
-    if (id !== brand.grantId) return
-    if ((await db.prepare('SELECT revoked_at_ms FROM permission_grants WHERE id = ?').bind(id).first<number | null>('revoked_at_ms')) !== null) brandEnds()
-  }
   /** The Slack post's ceiling as the test last set it (lowering any of it raises `lowered_rev`, N23). */
   const slackCeiling = o.m3 ? { enabled: true, ...M3_CEILING['slack.channel.post'] } : { enabled: true, perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 500 }
   /** Actions a routine's notice made, in the test's own words (W4 doesn't trust the row's `origin` for these). */
@@ -1284,7 +1279,7 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
         const viewer = await actor(g.holder_member ?? 'm_ws_d')
         await permissions.remove({ id: g.id, ifRev: g.rev }, viewer, { ...at(), actorId: viewer.memberId })
         // Only when the remove won: a demoted `m_ws_d` is refused (N15), and the grant stays live.
-        await brandEndsIfRevoked(g.id)
+        if (g.id === brand.grantId && (await db.prepare('SELECT revoked_at_ms FROM permission_grants WHERE id = ?').bind(g.id).first<number | null>('revoked_at_ms')) !== null) brandEnds()
       } else if (d === 'lower') {
         // The call's operation, its largest single call down to 1 (raising `lowered_rev`).
         const c = await db.prepare('SELECT * FROM permission_ceiling WHERE operation = ?').bind(req.operation).first<CeilingRow>()
@@ -1545,7 +1540,7 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
         const g = live[s.i % live.length]!
         const viewer = await actor(s.by === 'holder' ? g.holder_member ?? 'm_ws_d' : PEOPLE[s.by])
         await permissions.remove({ id: g.id, ifRev: g.rev }, viewer, { ...at(), actorId: viewer.memberId })
-        await brandEndsIfRevoked(g.id)
+        if (g.id === brand.grantId && (await db.prepare('SELECT revoked_at_ms FROM permission_grants WHERE id = ?').bind(g.id).first<number | null>('revoked_at_ms')) !== null) brandEnds()
         break
       }
       case 'role': {
