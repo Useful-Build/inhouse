@@ -1,4 +1,4 @@
-// Stage 1 M4-O1b (N40), the done-when: the fixture login server fetches the product's public Client ID Metadata Document
+// Stage 1 M4-O1b, the done-when: the fixture login server fetches the product's public Client ID Metadata Document
 // and accepts it. The document is built by the product's own (import-free) builder, `clientIdDocument`, from the
 // fixtures' two origins, and served at the page's address through the seam; the login server then checks it the way the
 // draft says (its `client_id` equals the address, the return address is listed). Ways it fails, written first:

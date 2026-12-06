@@ -1,4 +1,4 @@
-// warm.mjs (CH-49): the warm-up polls the first drain until 200, with a deadline that fails with its reason. Ways it can
+// warm.mjs: the warm-up polls the first drain until 200, with a deadline that fails with its reason. Ways it can
 // fail, written down first: a deployment whose drain never answers passes or hangs; a 4xx (a wrong call) is polled
 // instead of failing at once; a network error ends the step before the deadline, or is swallowed without a line;
 // the later phases stop failing on what they failed on before; a hung call carries a phase past its deadline and the

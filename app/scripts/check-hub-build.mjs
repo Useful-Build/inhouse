@@ -7,20 +7,20 @@
 //   1. The canaries: HUB_TEST_CANARY's value (read from app/hub/testing/index.ts), the recorded Shopify upstream's
 //      SHOPIFY_UPSTREAM_CANARY (read from app/test/upstreams/shopify/server.ts), each in any output file but the
 //      metafile, and the recorded MCP upstream's MCP_UPSTREAM_CANARY (P5, read from app/test/upstreams/mcp/server.ts).
-//      Stage 1 M4-F (N52): MCP_FIXTURES_CANARY (read from app/test/upstreams/mcp/index.ts), M4's fixture servers, login
+//      MCP_FIXTURES_CANARY (read from app/test/upstreams/mcp/index.ts), M4's fixture servers, login
 //      server and REST API, which only the test bundle's seam registers. Its runtime code names it (the unknown-host
 //      answer), so the test bundle must hold it in a script, not only in a source map.
 //      Each is read from its source, so the scan and the code can't drift.
-//      Stage 1 M3-R (N30): the name EvalWriteGateway (EVAL_WRITE_GATEWAY, read from app/hub/testing/eval-write.ts's class),
+//      The name EvalWriteGateway (EVAL_WRITE_GATEWAY, read from app/hub/testing/eval-write.ts's class),
 //      the eval deployment's credential-free write log, which only the test bundle's main module exports.
-//      Stage 1 M3 (N31): EVAL_SLACK_CANARY (read from app/hub/testing/eval-slack.ts), the eval deployment's fake Slack
+//      EVAL_SLACK_CANARY (read from app/hub/testing/eval-slack.ts), the eval deployment's fake Slack
 //      workspace, which only the test bundle's seam reads from the eval D1. The module names it in runtime code, so the
-//      test bundle must hold it in a script (.js), not only in a source map (#588): otherwise a leak of the module into
+//      test bundle must hold it in a script (.js), not only in a source map: otherwise a leak of the module into
 //      a bundle would show only in its map.
 //      Stage 1 M4-E (N51's run B): EVAL_FIXTURES_CANARY (read from app/hub/testing/eval-fixtures.ts), the eval
 //      deployment's fixture log and switches, which only the test bundle's seam reads and writes in the eval D1. Its
 //      runtime code names it, so the test bundle must hold it in a script, not only in a source map.
-//      The test-fakes hook (W5): HUB_FAKES_CANARY (read from app/hub/testing/fakes.ts), and the hook's three in-isolate
+//      The test-fakes hook: HUB_FAKES_CANARY (read from app/hub/testing/fakes.ts), and the hook's three in-isolate
 //      globals (`__inhouseHubTestVars`, `__inhouseHubTestLogs`, `__inhouseHubTestConnectBodies`), which must sit only
 //      inside `if (false)` blocks of the deployable script (the define's dead branches: wrangler doesn't minify, so their
 //      text stays). So the deployable hub's ConnectGateway.testFakes and SignIn.testFireAlarm can only refuse.
@@ -28,7 +28,7 @@
 //      Fails when any input sits in a `testing/` folder anywhere under app/hub/ (app/hub/testing/, and later ones such
 //      as app/hub/registry/testing/), under app/test/upstreams/, or is a test module (`*.test.ts`). A string scan alone
 //      can't prove a renamed or tree-shaken import is gone.
-//   3. Stage 1 M4-C1 (N36): the official MCP client's modules the hub must never carry, in either bundle: its stdio entry
+//   3. Stage 1 M4-C1: the official MCP client's modules the hub must never carry, in either bundle: its stdio entry
 //      and `cross-spawn` (a child process), its Node shim and the AJV validator it loads (the hub runs on workerd, whose
 //      export condition picks `shimsWorkerd`), the `validators/*` entries, `ajv` itself, and the official server (a dev
 //      dependency for tests). Unlike parts 1 and 2 this one must be clean in BOTH bundles (the test bundle is built from
@@ -313,7 +313,7 @@ function main() {
     ['shopify write upstream canary', canary(SHOPIFY_WRITE_CANARY)],
     ['mcp upstream canary', canary(MCP_CANARY)],
     ['mcp fixtures canary', canary(MCP_FIXTURES_CANARY)],
-    // Stage 1 M4-P2: the fixture domain the kit's example names as its one host. A real connector's host is never this one.
+    // The fixture domain the kit's example names as its one host. A real connector's host is never this one.
     ['connector fixture host', canary(FIXTURE_HOST_CANARY)],
     ['test-fakes canary', canary(FAKES_CANARY)],
     ['test-fakes globals', fakesGlobals],
@@ -341,7 +341,7 @@ function main() {
     } else console.log(`ok    ${name}: caught the test bundle (${inTest.length} hit${inTest.length === 1 ? '' : 's'}).`)
   }
 
-  // Part 3 (M4-C1): clean in both bundles.
+  // Part 3: clean in both bundles.
   for (const [label, bundle, dir] of [['deployable', deploy, deployDir], ['test', testBundle, testDir]]) {
     const found = sdkModules(bundle)
     if (found.length) {

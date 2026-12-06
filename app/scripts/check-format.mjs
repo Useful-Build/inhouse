@@ -1,4 +1,4 @@
-// One formatting place (P1, C1). Run in app/: node scripts/check-format.mjs
+// One formatting place. Run in app/: node scripts/check-format.mjs
 // Fails when code in src/ or shared/ outside src/lib/format.ts reaches a locale formatter or builds a time by hand:
 // - `Intl` in any form (`Intl.DateTimeFormat`, `Intl.RelativeTimeFormat`, `const { NumberFormat } = Intl`,
 //   `globalThis['Intl']`);

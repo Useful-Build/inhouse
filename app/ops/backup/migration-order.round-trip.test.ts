@@ -1,4 +1,4 @@
-// A round trip across migrations applied out of number order (#585): 0790 merged on main before 0780, so a database
+// A round trip across migrations applied out of number order: 0790 merged on main before 0780, so a database
 // migrated between the two merges applied 0790 first. One per file, as round-trip.test.ts (the audit log can't be
 // emptied). The source is migrated in name order; the target really applies 0790 before 0780, as wrangler does when
 // 0780 lands later (it applies every file d1_migrations doesn't name yet). Ways it can fail, written down first:

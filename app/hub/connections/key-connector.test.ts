@@ -127,7 +127,7 @@ describe('a built connector through connectionCall', () => {
     expect(record().state).toBe('live')
   })
 
-  it('a key too short for the connector transport\'s echo check (#782) is refused `credential_rejected` before the connector is asked', async () => {
+  it('a key too short for the connector transport\'s echo check is refused `credential_rejected` before the connector is asked', async () => {
     const calls: Call[] = []
     const { w } = await setup(transport(calls))
     const short = await G.setConnectionCredential(w.deps(), server, { actor: inhouse, accountId: ID, credential: { kind: 'key', key: 'k'.repeat(MIN_CONNECTOR_KEY - 1) } })

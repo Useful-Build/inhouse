@@ -66,7 +66,7 @@ export function capInput(input: unknown): unknown {
 
 /**
  * The entry for one PreToolUse call, in the shared shape the root checks. With `agentId` (the hook input's `agent_id`:
- * the helper that made the call, or null for the main agent) and `inputSha256` (N14), the hash of the hook's raw
+ * the helper that made the call, or null for the main agent) and `inputSha256`, the hash of the hook's raw
  * `tool_input`, never of the wrapped or cut `input` beside it: the egress hashes the raw call when it admits a write.
  * A call with no input hashes as `{}`. The root drops both for a Worker below v4 (`auditEntryForPeer`).
  */

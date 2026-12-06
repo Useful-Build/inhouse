@@ -9,7 +9,7 @@ import { ROOTS } from './deep-checks.mjs'
  * Every property site that fixes its own count under 100 (`numRuns: <n>`, a literal), by file and count, in the unit
  * run's test files (vitest.config.ts's two projects: the folders deep-checks.mjs scans). The budget's tiers don't
  * reach them, so the deep tier runs each at its own count in each of its 10 shares, under 1,000 in all (deep.yml's
- * header, VERIFY.md). Moving them onto a tier is PR-5 (CH-31); until then the list is pinned, so a new one is seen,
+ * header, VERIFY.md). Moving them onto a tier is PR-5; until then the list is pinned, so a new one is seen,
  * and one moved off the list moves its pin. scripts/gate/ is left out: its `numRuns:` are text in the lanes check's
  * sample diffs, not counts.
  */
@@ -59,7 +59,7 @@ const FIXED_UNDER_100 = {
   'server/routines/slots.more-days.test.ts': 3,
   'server/routines/slots.times.test.ts': 2,
   'server/seed/seed.test.ts': 1,
-  // checkTimeBoxed's own tests (#957): the helper's counts, set small to test the box, not the system.
+  // checkTimeBoxed's own tests: the helper's counts, set small to test the box, not the system.
   'server/testing/time-boxed.test.ts': 3,
   'server/usage/ledger.property.test.ts': 2,
   'src/agent/contract/targets/real/watch.live.test.ts': 1,

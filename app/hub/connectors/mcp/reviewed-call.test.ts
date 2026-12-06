@@ -36,7 +36,7 @@ describe("Slack's pinned era", () => {
     expect(r.token).not.toBeNull()
   })
 
-  it('the re-send after one 401 is pinned too: no server/discover, and the token stays (#701)', async () => {
+  it('the re-send after one 401 is pinned too: no server/discover, and the token stays', async () => {
     const w = world()
     await connect(w)
     const real = w.slack.fetch

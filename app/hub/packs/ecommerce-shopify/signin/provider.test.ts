@@ -119,7 +119,7 @@ describe('the read call', () => {
     expect((await codeOf(new Response('', { status: 503 })))?.code).toBe('upstream_unavailable')
     expect((await codeOf(new Response(null, { status: 301, headers: { Location: 'https://x.example' } })))?.code).toBe('upstream_unavailable')
     expect((await codeOf(new Response('', { status: 404 })))?.code).toBe('upstream_rejected')
-    // Round 1 (#902): a 429 is Shopify's throttle: rate_limited with its Retry-After (1 s when it sends none).
+    // Round 1: a 429 is Shopify's throttle: rate_limited with its Retry-After (1 s when it sends none).
     expect(await codeOf(new Response('', { status: 429, headers: { 'Retry-After': '3' } }))).toEqual({ code: 'rate_limited', message: 'rate limited by the upstream', retryAfterMs: 3000 })
     expect(await codeOf(new Response('', { status: 429 }))).toEqual({ code: 'rate_limited', message: 'rate limited by the upstream', retryAfterMs: 1000 })
   })

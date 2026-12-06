@@ -201,7 +201,7 @@ const PER_PR_CASES = [
   // Stage 2 trust audit M3: WebFetch's global fetch() must never reach a sandbox-zone origin directly.
   ['no strictly public fetch', c => { c.compatibility_flags = [] }, 'compatibility_flags must hold global_fetch_strictly_public and not global_fetch_private_origin'],
   ['the private origin fetch beside it', c => { c.compatibility_flags.push('global_fetch_private_origin') }, 'compatibility_flags must hold global_fetch_strictly_public and not global_fetch_private_origin'],
-  // PR 883 round 1: unsafe.metadata overrides compatibility_flags at upload, and isEmpty would pass this one as empty.
+  // unsafe.metadata overrides compatibility_flags at upload, and isEmpty would pass this one as empty.
   ['unsafe metadata turning the flag off', c => { c.unsafe = { metadata: { compatibility_flags: [] } } }, 'unsafe is set: a deployable config has no unsafe block'],
   ['an empty unsafe block', c => { c.unsafe = {} }, 'unsafe is set: a deployable config has no unsafe block'],
   // A Worker config with no main (only a migrations-only config may leave it out: see the describe at the end).
@@ -652,7 +652,7 @@ describe('(P4) --hub: the connector hub\'s sandbox config (failure 13)', () => {
     ['assets', PR12_HUB, 'pass-per-pr-hub.json', c => { c.assets = { directory: '../client' } }, 'assets is set: a sandbox hub config may not use it'],
     ['a D1 binding', PR12_HUB, 'pass-per-pr-hub.json', c => { c.d1_databases = [{ binding: 'DB', database_name: 'inhouse-sbx-pr12-db' }] }, 'd1_databases is set: a sandbox hub config may not use it'],
     ['an R2 binding', CANDIDATE_HUB, 'pass-candidate-hub.json', c => { c.r2_buckets = [{ binding: 'FILES', bucket_name: 'inhouse-sbx-files' }] }, 'r2_buckets is set: a sandbox hub config may not use it'],
-    // #883: the hub fetches hostnames a person typed, so every sandbox hub config (per-PR, candidate, eval) fetches strictly public.
+    // The hub fetches hostnames a person typed, so every sandbox hub config (per-PR, candidate, eval) fetches strictly public.
     ['no strictly public fetch (per-PR hub)', PR12_HUB, 'pass-per-pr-hub.json', c => { delete c.compatibility_flags }, 'compatibility_flags must hold global_fetch_strictly_public and not global_fetch_private_origin'],
     ['the private origin fetch beside it (candidate hub)', CANDIDATE_HUB, 'pass-candidate-hub.json', c => { c.compatibility_flags.push('global_fetch_private_origin') }, 'compatibility_flags must hold global_fetch_strictly_public and not global_fetch_private_origin'],
     ['no strictly public fetch (eval hub)', [...EVAL, '--hub'], 'pass-eval-hub.json', c => { c.compatibility_flags = [] }, 'compatibility_flags must hold global_fetch_strictly_public and not global_fetch_private_origin'],
@@ -818,7 +818,7 @@ describe('(P4) the eval deployment\'s own hub (failures 12 and 13)', () => {
   // hub, pass the eval lock, so the fixtures above can't drift from the file the eval deployment is built from.
   test('app/wrangler.eval.jsonc\'s services (the service renamed to the eval hub, as ops does) pass the eval lock', () => {
     const real = JSON.parse(stripJsonc(readFileSync(fileURLToPath(new URL('../wrangler.eval.jsonc', import.meta.url)), 'utf8')))
-    // Stage 1 M3-R (N30): and the write binding to EvalWriteGateway, the hub test build's write log.
+    // And the write binding to EvalWriteGateway, the hub test build's write log.
     expect(real.services.map(s => [s.binding, s.entrypoint]).sort()).toEqual([['HUB', 'ReadGateway'], ['HUB_CONNECT', 'ConnectGateway'], ['HUB_WRITE', 'EvalWriteGateway']])
     const config = load('pass-eval.json')
     config.services = real.services.map(s => ({ ...s, service: EVAL_HUB_NAME }))
@@ -829,7 +829,7 @@ describe('(P4) the eval deployment\'s own hub (failures 12 and 13)', () => {
   const EVAL_PRODUCT_CASES = [
     // #266's P5 set passes for a PR and the candidate; the eval deployment takes exactly the read and connect pair.
     ['P5\'s three bindings', p5, SHAPE],
-    // Stage 1 M2-C (N2, N13): the eval config must NEVER carry HUB_WRITE.
+    // The eval config must NEVER carry HUB_WRITE.
     ['M2-C\'s write binding beside read and connect', [...p5.slice(0, 2), { binding: 'HUB_WRITE', service: EVAL_HUB_NAME, entrypoint: 'WriteGateway' }], SHAPE],
     ['M2-C\'s four bindings', [...p5, { binding: 'HUB_WRITE', service: EVAL_HUB_NAME, entrypoint: 'WriteGateway' }], SHAPE],
     ['HUB_WRITE alone', [{ binding: 'HUB_WRITE', service: EVAL_HUB_NAME, entrypoint: 'WriteGateway' }], SHAPE],
@@ -886,7 +886,7 @@ describe('(P4) the eval deployment\'s own hub (failures 12 and 13)', () => {
     ['a define', c => { c.define = { __INHOUSE_HUB_TEST__: 'true' } }, 'define is set: a sandbox config may not use it'],
     ['a service binding', c => { c.services = [evalEntry] }, 'services is set: a sandbox hub config binds no other Worker'],
     ['a route', c => { c.routes = [{ pattern: `inhouse-sbx-eval-brand.${ZONE}`, custom_domain: true }] }, 'routes is set: a sandbox hub config may not use it'],
-    // Stage 1 M3-R (N30): the eval hub may bind the eval database as EVAL_WRITE_LOG only (its own cases below).
+    // The eval hub may bind the eval database as EVAL_WRITE_LOG only (its own cases below).
     ['the eval D1 as the product binds it', c => { c.d1_databases = [{ binding: 'DB', database_name: 'inhouse-sbx-eval-db' }] }, 'd1_databases[0] must be exactly { binding: "EVAL_WRITE_LOG", database_name } in the eval hub config'],
     ['version metadata', c => { c.version_metadata = { binding: 'CF_VERSION_METADATA' } }, 'version_metadata is set: a sandbox hub config may not use it'],
     ['a rebundle', c => { delete c.no_bundle }, 'no_bundle must be true in a sandbox hub config'],
@@ -966,7 +966,7 @@ describe('(P4) the eval deployment\'s own hub (failures 12 and 13)', () => {
     const productAsHub = run([...EVAL_HUB, `${fixtures}sandbox/pass-eval.json`])
     expect(productAsHub.status).toBe(1)
     expect(productAsHub.stderr).toContain('name: "inhouse-sbx-eval" is not the eval deployment\'s hub name')
-    // Stage 1 M3-R (N30): the eval hub's one D1 is the write log's; the product's DB binding is refused by that rule.
+    // The eval hub's one D1 is the write log's; the product's DB binding is refused by that rule.
     expect(productAsHub.stderr).toContain('d1_databases[0] must be exactly { binding: "EVAL_WRITE_LOG", database_name } in the eval hub config')
     const hubAsProduct = run([...EVAL, `${fixtures}sandbox/pass-eval-hub.json`])
     expect(hubAsProduct.status).toBe(1)
@@ -1068,7 +1068,7 @@ describe('(P5) the product\'s three hub bindings: exact sets, not any subset (fa
       expect(r.stderr).toContain(text)
     }
   })
-  // (eval hub) the eval deployment binds its own hub's read surface, with connect at most (#337), never P5's three.
+  // (eval hub) the eval deployment binds its own hub's read surface, with connect at most, never P5's three.
   test('the eval deployment binds none of P5\'s set', () => {
     const config = load('pass-eval.json')
     config.services = three('inhouse-sbx-eval-hub')
@@ -1192,7 +1192,7 @@ describe('(Stage 1 M3-R, N30) the eval write log: HUB_WRITE -> EvalWriteGateway 
   })
 })
 
-// The D1 migrations config each sandbox deploy locks beside the Worker's (PR 883 round 2), in the exact shape the ops repo
+// The D1 migrations config each sandbox deploy locks beside the Worker's, in the exact shape the ops repo
 // writes it (inhouse-ops scripts/config.mjs: per-PR, candidate and eval `migrate`) and deploy-config.mjs writes per PR: no
 // `main`, one D1 binding, no flag. It runs no Worker script, so it needs neither `main` nor global_fetch_strictly_public;
 // any other key makes it a Worker config, which needs both.

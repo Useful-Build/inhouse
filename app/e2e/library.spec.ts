@@ -237,7 +237,7 @@ test('Select, Delete (asks first) and Undo, and the delete survives a reload', a
   await expect(cards(page)).toHaveCount(total)
 })
 
-test('S-20: the sample HTML dashboard opens in the viewer\'s sandboxed frame and its own script draws the numbers', async ({ page }) => {
+test('the sample HTML dashboard opens in the viewer\'s sandboxed frame and its own script draws the numbers', async ({ page }) => {
   await start(page)
   await cards(page).filter({ hasText: 'weekly-numbers-dashboard.html' }).first().click()
   const v = page.getByRole('dialog', { name: 'File: weekly-numbers-dashboard.html' })
@@ -252,7 +252,7 @@ test('S-20: the sample HTML dashboard opens in the viewer\'s sandboxed frame and
   await shot(page, 'library-viewer-html')
 })
 
-test('S-20: a page that can\'t be loaded says so and keeps Download in reach, with no server answer in a frame', async ({ page }) => {
+test('a page that can\'t be loaded says so and keeps Download in reach, with no server answer in a frame', async ({ page }) => {
   // Review round 1 (Sonnet): a 404 or a lapsed sign-in showed the server's JSON in a white frame.
   await page.route('**/library/weekly-numbers-dashboard.html', r => r.fulfill({ status: 404, contentType: 'application/json', body: '{"error":{"code":"not_found"}}' }))
   await start(page)

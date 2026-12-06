@@ -1,4 +1,4 @@
-// The read provider a client credentials account signs in and reads through (Stage 1 M7-H1, N79). The core owns this
+// The read provider a client credentials account signs in and reads through. The core owns this
 // interface; a pack's connector module carries its `provider` (connectors/index.ts's list), and signin.ts hands it to
 // SignInCore through SignInDeps. The core never imports a provider's file.
 import type { HubErrorCode, HubResult } from '../index/contract'

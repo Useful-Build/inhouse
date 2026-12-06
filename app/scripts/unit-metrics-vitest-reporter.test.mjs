@@ -1,4 +1,4 @@
-// The unit metrics reporter's arithmetic (CH-44): per project sums and percentiles, wall time, workers used, the
+// The unit metrics reporter's arithmetic: per project sums and percentiles, wall time, workers used, the
 // migration SQL count, memory in MB, and the table it prints.
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

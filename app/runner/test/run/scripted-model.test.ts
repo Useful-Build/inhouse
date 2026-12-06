@@ -138,7 +138,7 @@ describe('the scripted model', () => {
     expect(((await res.json()) as { content: { text: string }[] }).content[0]!.text).toBe(answer)
   })
 
-  it("S-04: told-not-saved answers only a prompt carrying the not-saved line naming write-refused-type's page", async () => {
+  it("told-not-saved answers only a prompt carrying the not-saved line naming write-refused-type's page", async () => {
     const model = createScriptedModel(SCENARIOS)
     expect((await model.handle(mainReq([{ role: 'user', content: 'where is the page?' }]), 'told-not-saved')).status).toBe(400)
     expect(model.misses.at(-1)!.reason).toContain("doesn't carry the not-saved line")
@@ -236,7 +236,7 @@ describe('the scripted model', () => {
     expect(((await res.json()) as { content: { text: string }[] }).content[0]!.text).toBe('Noted, thanks.')
   })
 
-  it("question (Stage 1 M2-Q): the resume answers with the call's result text, also when the CLI ends the request with a system message", async () => {
+  it("question: the resume answers with the call's result text, also when the CLI ends the request with a system message", async () => {
     const model = createScriptedModel(SCENARIOS)
     const asked: Msg = { role: 'assistant', content: SCENARIOS.question!.turns[0]!.content }
     const result: Msg = { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_question_1', content: [{ type: 'text', text: 'The person chose: "No, wait a week".' }] }] }

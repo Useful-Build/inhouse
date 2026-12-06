@@ -45,7 +45,7 @@ describe('the seed (failures 1, 2)', () => {
     await expect(seedBrand(db, stores, 1_800_000_000_000)).rejects.toThrow(/already has people/)
   })
 
-  it('an existing brand with no t:websearch row keeps web search off (S-42)', async () => {
+  it('an existing brand with no t:websearch row keeps web search off', async () => {
     await reset(db)
     expect(await db.prepare("SELECT value_json FROM settings WHERE owner = 'brand' AND key = 't:websearch'").first()).toBeNull()
     expect(await resolveTurnSettings(stores.settings, 'sonnet')).toMatchObject({ webSearch: false })

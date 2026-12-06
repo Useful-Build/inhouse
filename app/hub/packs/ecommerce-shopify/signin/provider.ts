@@ -9,7 +9,7 @@ import { err, ok } from '../../../index/errors'
 import { retryAfterMs } from '../../../oauth/http'
 import type { GrantFail, GrantOk, ReadOutcome, Upstream } from '../../../signin/provider'
 
-// Stage 1 M7-H1 (N79): `Upstream` and the grant and read outcomes are the core's (signin/provider.ts); re-exported for
+// `Upstream` and the grant and read outcomes are the core's (signin/provider.ts); re-exported for
 // this file's existing importers.
 export type { Upstream }
 
@@ -189,7 +189,7 @@ async function read(
     return { kind: 'result', result: err('upstream_unavailable') }
   }
   if (res.status === 429) {
-    // Round 1 (#902): Shopify's HTTP throttle (REST-style 429) is rate_limited with its Retry-After, as a THROTTLED
+    // Round 1: Shopify's HTTP throttle (REST-style 429) is rate_limited with its Retry-After, as a THROTTLED
     // answer is, so a code_run script holds its later Shopify calls (codemode/api.ts).
     const wait = retryAfterMs(res.headers)
     await res.body?.cancel().catch(() => {})

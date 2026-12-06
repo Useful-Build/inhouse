@@ -5,7 +5,7 @@
 // same turn. Outside the session folder the permission rules decide (options.ts), not this hook. Bash is untouched: it
 // keeps its scratch files in `$TMPDIR` (inside the user's own temp folder, which Write and Edit may use too: S-13) and
 // its outputs in `outputs/`.
-// A file whose extension names a type the run can't save (`outputs/dashboard.html`) is refused here too (S-11), with
+// A file whose extension names a type the run can't save (`outputs/dashboard.html`) is refused here too, with
 // the types it can save, so the model makes another in the same turn instead of saying it saved one the save then
 // refuses. The real check stays at the save (the bytes' type, src/files/files.ts) and again at the egress.
 import { posix } from 'node:path'

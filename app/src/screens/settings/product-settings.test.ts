@@ -78,7 +78,7 @@ describe('the menu, the palette and the deep links (failures 2 and 3)', () => {
   })
   // The product has no stages. Its Env is the Act view it is pinned to (store.ts `useCtx`). The audit log is
   // history: a line written before the retirement keeps its words, so it isn't read here.
-  it('no Settings page, title or section names a stage, in the product or the demo (A13)', () => {
+  it('no Settings page, title or section names a stage, in the product or the demo', () => {
     const slack = { connected: ['slack'], channels: [] }
     for (const product of [true, false]) for (const sec of menuFor(slack, product)) {
       expect(sec.label, sec.id).not.toMatch(/\bstages?\b/i)

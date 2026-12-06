@@ -8,7 +8,7 @@
 // A table C1's backup reads in pages (`d1.paged`) isn't exact at the point: its rows are from somewhere between the
 // backup's start and its end. Its point is still the backup's start (`takenAtMs`, the D1 point here), and the replay
 // is inclusive, so every deletion logged during the read is applied again: none is missed, and nothing logged before
-// the read began is touched (M2). So a paged table needs no point of its own.
+// the read began is touched. So a paged table needs no point of its own.
 // Clock skew (review L4): an entry's time is its Worker's clock and the backup's point another's, so the D1, R2 and
 // Durable Object recovery points (and the watermark) are taken `SKEW_MARGIN_MS` early. An entry in that minute before
 // the point is applied again: the replay uses member ids and cutoffs. Chat ids from completed cascade rounds also let

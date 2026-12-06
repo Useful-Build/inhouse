@@ -868,7 +868,7 @@ describe('the graded run (failure 10)', () => {
     return { log, g: gradedRun({ door, admin, tag: 'morning-check:abc1234:1', label: 'Fast', budgetUsd: 5, probeId: () => 'eval-probe-1', ...(o.ps === undefined ? {} : { ps: o.ps }) }) }
   }
 
-  it('start refuses when ps can\'t list the processes (#740), before the lease is taken or any call is made', async () => {
+  it('start refuses when ps can\'t list the processes, before the lease is taken or any call is made', async () => {
     const { log, g } = fakes({ ps: path.join(tmpdir(), 'no-such-ps') })
     await expect(g.start()).rejects.toThrow(/the process tree could not be listed .*the run stops/)
     expect(log).toEqual([])

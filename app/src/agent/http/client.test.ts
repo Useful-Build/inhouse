@@ -1380,7 +1380,7 @@ describe('team memory approval (P6a W2: routes 77 and 78)', () => {
     expect(heard.filter(n => n.type === 'error')).toEqual([])
   })
 
-  test('A10: a change at rev + 1 that left the line waiting is a conflict for an approve, not done; so is a newer rev', async () => {
+  test('a change at rev + 1 that left the line waiting is a conflict for an approve, not done; so is a newer rev', async () => {
     for (const current of [{ ...waiting, rev: 4 }, { ...approvedLine, rev: 5 }, { ...approvedLine, rev: 4, forgotten: true }]) {
       const { agent, heard } = await loaded({
         ...reads(), 'GET /api/memory': { body: before }, 'GET /api/memory/waiting': { body: list },

@@ -22,7 +22,7 @@ const store = (values: Record<string, unknown>) => ({
 })
 
 describe('resolveTurnSettings (F)', () => {
-  it('S-29: a typed link may be read only in list mode with reading on and a list that parses (empty included)', async () => {
+  it('a typed link may be read only in list mode with reading on and a list that parses (empty included)', async () => {
     for (const on of [{}, { 't:webfetch': '' }, { 't:webfetch': 'example.com' }, { 't:webfetch_mode': 'list', 't:webfetch_on': true }]) {
       expect(await resolveTurnSettings(store(on), 'sonnet'), JSON.stringify(on)).toMatchObject({ webFetchTyped: true })
     }
@@ -40,13 +40,13 @@ describe('resolveTurnSettings (F)', () => {
     expect(await resolveTurnSettings(store({ 't:webfetch': v, 't:webfetch_mode': 'open' }), 'sonnet')).toMatchObject({ webFetchDomains: [], webFetchTyped: false })
   })
 
-  it('a host list reset to null reads as never set (round 2): the empty list in list mode, with typed links; open in open mode', async () => {
+  it('a host list reset to null reads as never set: the empty list in list mode, with typed links; open in open mode', async () => {
     expect(await resolveTurnSettings(store({ 't:webfetch': null }), 'sonnet')).toMatchObject({ webFetchDomains: [], webFetchTyped: true })
     expect(await resolveTurnSettings(store({ 't:webfetch': null, 't:webfetch_mode': 'open' }), 'sonnet')).toMatchObject({ webFetchDomains: null, webFetchTyped: false })
     expect(await resolveTurnSettings(store({ 't:webfetch': null, 't:webfetch_on': false }), 'sonnet')).toMatchObject({ webFetchDomains: [], webFetchTyped: false })
   })
 
-  it('defaults: the catalogue effort, Haiku as the side model, 50 turns, no WebFetch host until an Admin lists one (A2), web search off without a row', async () => {
+  it('defaults: the catalogue effort, Haiku as the side model, 50 turns, no WebFetch host until an Admin lists one, web search off without a row', async () => {
     expect(await resolveTurnSettings(store({}), 'sonnet')).toEqual({
       model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5', maxTurns: 50, webFetchDomains: [], webFetchOn: true, webFetchTyped: true, webSearch: false,
       subagentModel: 'claude-sonnet-5-5',
@@ -78,7 +78,7 @@ describe('resolveTurnSettings (F)', () => {
     expect(await resolveTurnSettings(store({ 't:webfetch': '', 't:webfetch_on': true }), 'sonnet')).toMatchObject({ webFetchDomains: [], webFetchOn: true })
   })
 
-  it('open fetch mode (M3-F): any public host (null) while reading is on, whatever the list; off leaves none; any other mode is the list', async () => {
+  it('open fetch mode: any public host (null) while reading is on, whatever the list; off leaves none; any other mode is the list', async () => {
     const hosts = 'example.com\ndocs.example.org'
     for (const list of [{}, { 't:webfetch': '' }, { 't:webfetch': hosts }, { 't:webfetch': 'not a list!' }])
       expect(await resolveTurnSettings(store({ ...list, 't:webfetch_mode': 'open' }), 'sonnet'), JSON.stringify(list)).toMatchObject({ webFetchDomains: null })

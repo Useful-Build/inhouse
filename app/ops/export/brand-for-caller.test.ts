@@ -122,7 +122,7 @@ describe('every exported store declares how (failure 1)', () => {
     expect(text).not.toContain('request-marker')
   })
 
-  // Stage 1 M4-R2 (#779): a connection's copy goes to the caller with its facts and text, never the internal request id.
+  // A connection's copy goes to the caller with its facts and text, never the internal request id.
   it.each(['person', 'inhouse'] as const)('exports the tools connected by address for %s without the request id', async kind => {
     await db.prepare(`INSERT OR REPLACE INTO tool_connections (account_id, slug, name, about, transport, path, state, trusted, admin_may_sign_in, paused, generation, policy_rev, synced_at_ms, req_id)
       VALUES ('mcp:exportdesk', 'exportdesk', 'Desk', 'Tickets', 'https', 'key', 'live', 0, 1, 0, 2, 3, ?, 'connection-request-marker')`).bind(BASE).run()

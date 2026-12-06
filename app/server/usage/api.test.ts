@@ -87,7 +87,7 @@ describe('route 42', () => {
     await setSetting('s:cap', '$10')
   })
 
-  it('capReached means new chats are refused: cap − spent under the $0.25 start hold (review round 1)', async () => {
+  it('capReached means new chats are refused: cap − spent under the $0.25 start hold', async () => {
     // Spent $4.734567: $4.98 leaves $0.245433 < $0.25 → reached; $4.99 leaves $0.255433 → not.
     await setSetting('s:cap', '$4.98')
     expect(await usage()).toMatchObject({ capReached: true })
@@ -98,7 +98,7 @@ describe('route 42', () => {
     expect(toUsageData(view).capReached).toBe(true)
   })
 
-  it('a refused reserve leaves no empty month in the picker (review round 1)', async () => {
+  it('a refused reserve leaves no empty month in the picker', async () => {
     await setSetting('s:cap', '$0.10')
     await ledger.reserve(turnIn('t_refused', { nowMs: Date.UTC(2026, 8, 10, 12) }))
     await setSetting('s:cap', '$10')

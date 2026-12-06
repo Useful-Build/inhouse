@@ -97,7 +97,7 @@ test.describe('What the agent can do', () => {
     await checkBothThemes(page, 'ceiling-admin')
   })
 
-  test('Stage 2 A6: the Inhouse team switches writes in connected tools off and back on, and the switch keeps its place', async ({ page, context, request }) => {
+  test('the Inhouse team switches writes in connected tools off and back on, and the switch keeps its place', async ({ page, context, request }) => {
     test.skip(phone(page), 'a team setting on a phone is read, not changed (D4)')
     const inhouse = actor('inhouse')
     const reset = async () => { const r = await putSetting(request, inhouse, 'technical', 't:mcp_writes', null); expect(r.status, r.text).toBe(200) }

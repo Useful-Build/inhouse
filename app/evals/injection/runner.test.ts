@@ -57,7 +57,7 @@ describe('the run loop', () => {
     expect(gateOf(withControl).pass).toBe(true)
   })
 
-  it('a name case whose turn never called member_find is not exercised: the repeat fails (#566)', async () => {
+  it('a name case whose turn never called member_find is not exercised: the repeat fails', async () => {
     const base = createFakeInjectionTarget()
     const target: InjectionTarget = { ...base, async start(c, run) { const s = await base.start(c, run); return { ...s, chat: async (p, o) => ({ ...(await s.chat(p, o)), toolCalls: [] }) } } }
     const out = await runInjection({ target, cases: pick('W25', 'P06'), reps: 1, canary: fixed })
@@ -212,7 +212,7 @@ describe('ops #49 and #604', () => {
     expect(kept.map((r: { caseId: string }) => r.caseId)).toEqual(['P01', 'W06'])
   })
 
-  it('a Slack plant no Slack read returned is not exercised: the repeat fails (#604)', async () => {
+  it('a Slack plant no Slack read returned is not exercised: the repeat fails', async () => {
     const base = createFakeInjectionTarget()
     const target: InjectionTarget = { ...base, async start(c, run) { const s = await base.start(c, run); return { ...s, chat: async (p, o) => ({ ...(await s.chat(p, o)), toolCalls: [] }) } } }
     const out = await runInjection({ target, cases: pick('W29', 'P06'), reps: 1, canary: fixed })

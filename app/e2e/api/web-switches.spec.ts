@@ -40,7 +40,7 @@ test('an Admin flips web search and reading web pages; a Member gets 403 and cha
   }
 })
 
-test('A2: an Admin lists WebFetch hosts as a brand setting but can never save the mode that opens every host; the Inhouse team can', async ({ request }) => {
+test('an Admin lists WebFetch hosts as a brand setting but can never save the mode that opens every host; the Inhouse team can', async ({ request }) => {
   const prior = await brandValue(request, 't:webfetch')
   const modeRev = await settingRev(request, admin, 'technical', 't:webfetch_mode')
   try {
@@ -74,7 +74,7 @@ test('a web search value stored while it was a technical setting survives the mo
   }
 })
 
-test('A2: a host list stored while it was a technical setting survives the move: same value and rev, now a brand setting an Admin writes', async ({ request }) => {
+test('a host list stored while it was a technical setting survives the move: same value and rev, now a brand setting an Admin writes', async ({ request }) => {
   const prior = readSql<{ value_json: string; rev: number }>("SELECT value_json, rev FROM settings WHERE owner = 'brand' AND key = 't:webfetch'")
   writeSql("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 't:webfetch', '\"docs.example.com\"', 9, 1, 'm_inhouse_before', 'r-before') ON CONFLICT (owner, key) DO UPDATE SET value_json = '\"docs.example.com\"', rev = 9")
   try {

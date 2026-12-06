@@ -173,7 +173,7 @@ describe('visibility (test 1, acceptance 7)', () => {
 const wrapped = (res: Response) => keepPhotoHeaders(res, withSecurityHeaders(SECURITY_HEADERS, res))
 
 describe('headers on every download (test 2)', () => {
-  it('each stored type gets the exact set; HTML and SVG rows go out as octet-stream under their own names (S-20); never inline', async () => {
+  it('each stored type gets the exact set; HTML and SVG rows go out as octet-stream under their own names; never inline', async () => {
     const chat = await newChat(A)
     const cases: [string, string, string, string][] = [
       // name, stored type, served type, the name it downloads under

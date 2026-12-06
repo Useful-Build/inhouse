@@ -226,7 +226,7 @@ export default defineConfig(({ mode }) => {
     resolve: {
       alias: {
         '@client': clientEntry(product), '@sample': sampleData,
-        // The test issuer (W1) only in the test and eval builds; every other build gets the switched-off stand-in, so the
+        // The test issuer only in the test and eval builds; every other build gets the switched-off stand-in, so the
         // module never enters their graph (server/auth/issuer-off.ts; check-product-build.mjs proves it).
         '@test-issuer': fileURLToPath(new URL(testIssuer ? './server/auth/test-issuer.ts' : './server/auth/issuer-off.ts', import.meta.url)),
         // The scripted model (P3, app/test/scripted-model/) the same way: only the test build's Worker can import it; every

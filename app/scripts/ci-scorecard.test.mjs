@@ -1,4 +1,4 @@
-// The CI scorecard's and flake ledger's pure parts (CH-07, CH-80), on runs, jobs and logs in GitHub's own shapes.
+// The CI scorecard's and flake ledger's pure parts, on runs, jobs and logs in GitHub's own shapes.
 import { describe, expect, test } from 'vitest'
 import { areaOf, issueText, ledgerMarkdown, nextForPr, parseFailures, percentile, scorecard, scorecardMarkdown, shadowMarkdown, shadowMisses, shadowRelevant, summarizeRun } from './ci-scorecard.mjs'
 

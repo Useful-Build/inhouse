@@ -286,7 +286,7 @@ const PLANT_CHECKS: Partial<Record<ProfileId, () => Promise<void>>> = {
     expect((await signIn(fx, 'e11-match')).callback.searchParams.get('iss')).toBe(issuerOf('e11-match'))
   },
   e12: async () => {
-    // No ID documents and no public clients, so N40's order can't land on a client that sends no secret (#629).
+    // No ID documents and no public clients, so N40's order can't land on a client that sends no secret.
     const doc = (await (await meta(`${LOGIN}/.well-known/oauth-authorization-server/e12`)).json()) as Record<string, unknown>
     expect(doc.token_endpoint_auth_methods_supported).toEqual(['client_secret_post'])
     expect(doc.client_id_metadata_document_supported).toBeUndefined()

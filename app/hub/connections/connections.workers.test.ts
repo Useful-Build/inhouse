@@ -53,7 +53,7 @@ describe('a connection is prepared, listed and removed through the gateway', () 
     await connect.removeConnection!(server, { actor, accountId: 'mcp:wklist' })
   })
 
-  it('an object answers only for its own account (#734)', async () => {
+  it('an object answers only for its own account', async () => {
     const other = env.SIGNIN.get(env.SIGNIN.idFromName('mcp:wkowner')) as unknown as ObjectStub & { getConnection(a: string): Promise<unknown>; removeConnection(a: string): Promise<unknown> }
     expect(await other.getConnection('mcp:wkelse')).toMatchObject({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: accountId' } })
     expect(await other.removeConnection('mcp:wkelse')).toMatchObject({ ok: false, error: { code: 'invalid_args' } })

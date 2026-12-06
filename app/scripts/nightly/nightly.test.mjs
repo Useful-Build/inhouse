@@ -198,7 +198,7 @@ describe('nightly.yml', () => {
   it('runs main only, with read-only contents and no secret outside the connector jobs', () => {
     const text = wf()
     expect(text.match(/\n    if: github\.ref == 'refs\/heads\/main'\n/g)).toHaveLength(2)
-    // The third, slack-connectors, is main-only and paused (#959): the paused-job test below holds it.
+    // The third, slack-connectors, is main-only and paused: the paused-job test below holds it.
     expect(text.match(/\n    if: github\.ref == 'refs\/heads\/main' && false\n/g)).toHaveLength(1)
     const connectors = job(text, 'connectors')
     const slack = job(text, 'slack-connectors')
@@ -213,7 +213,7 @@ describe('nightly.yml', () => {
     expect(wf()).toMatch(/\npermissions:\n  contents: read\n/)
     expect(wf()).toMatch(/persist-credentials: false/)
   })
-  // #244 review: a failing nightly must reach a person. Codebase-health D10 (CH-51): one issue per failing job, each
+  // #244 review: a failing nightly must reach a person. Codebase-health D10: one issue per failing job, each
   // with its own fingerprint (the failed steps) and owner, so a red job never hides another one behind a shared issue.
   it('a failure opens or updates one issue per failing job, from a job of its own that alone may write issues', () => {
     const text = wf()
@@ -355,7 +355,7 @@ describe('nightly.yml', () => {
       expect(loop[1]).toContain(`"${name}=$${short}"`)
     }
   })
-  // #317 review (M2): the pre-P5 skip went with P5's main merge. The gate may not skip at all, so a later move of the
+  // #317 review: the pre-P5 skip went with P5's main merge. The gate may not skip at all, so a later move of the
   // connector can't switch the check off quietly.
   it('the Slack gate has no skip', () => {
     const gate = step(job(wf(), 'slack-connectors'), 'Slack live file, secrets and variables present')

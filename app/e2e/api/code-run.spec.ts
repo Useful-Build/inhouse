@@ -110,7 +110,7 @@ test('an untrusted connection isn\'t in a script\'s tools or described; trusted,
   }
 })
 
-test('S-22: a script makes 200 calls and returns about 20 KB; the 201st call is refused before it leaves', async ({ request }) => {
+test('a script makes 200 calls and returns about 20 KB; the 201st call is refused before it leaves', async ({ request }) => {
   test.setTimeout(120_000)
   const { slug, id } = await connect(request, `${MODERN}/open/mcp`, ['notes_search'], true)
   try {

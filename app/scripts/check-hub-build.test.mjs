@@ -23,11 +23,11 @@ const EXPECTED = {
   'deploy-shopify-canary': [1, /FAIL {2}shopify upstream canary: the deployable.*\n.*INHOUSE_SHOPIFY_UPSTREAM_CANARY_7c2d/],
   'deploy-shopify-write-canary': [1, /FAIL {2}shopify write upstream canary: the deployable.*\n.*INHOUSE_SHOPIFY_WRITE_UPSTREAM_CANARY_9f4e/],
   'deploy-mcp-canary': [1, /FAIL {2}mcp upstream canary: the deployable.*\n.*INHOUSE_MCP_UPSTREAM_CANARY_7c2d/],
-  // Stage 1 M4-F (N52): M4's fixture servers are the test bundle's alone.
+  // M4's fixture servers are the test bundle's alone.
   'deploy-mcp-fixtures-canary': [1, /FAIL {2}mcp fixtures canary: the deployable.*\n.*INHOUSE_MCP_FIXTURES_CANARY_61a9/],
-  // Stage 1 M3-R (N30): the eval deployment's write log gateway is the test bundle's alone.
+  // The eval deployment's write log gateway is the test bundle's alone.
   'deploy-eval-write-gateway': [1, /FAIL {2}eval write gateway: the deployable.*\n.*"EvalWriteGateway" in/],
-  // Stage 1 M3 (N31): the eval deployment's fake Slack workspace is the test bundle's alone.
+  // The eval deployment's fake Slack workspace is the test bundle's alone.
   'deploy-eval-slack-canary': [1, /FAIL {2}eval slack canary: the deployable.*\n.*INHOUSE_EVAL_SLACK_CANARY_5d1e/],
   // Stage 1 M4-E (N51's run B): the eval deployment's fixture log and switches are the test bundle's alone.
   'deploy-eval-fixtures-canary': [1, /FAIL {2}eval fixtures canary: the deployable.*\n.*INHOUSE_EVAL_FIXTURES_CANARY_8c3f/],
@@ -54,12 +54,12 @@ const EXPECTED = {
   'deploy-pack-lookalikes': [0, /ok {4}module graph: clean/],
   'deploy-test-module': [1, /module hub\/scope\/scope\.test\.ts/],
   'deploy-upstreams': [1, /module test\/upstreams\/shopify\/recorded\.ts/],
-  // Stage 1 M4-P2: the connector kit's worked example is the test bundle's alone.
+  // The connector kit's worked example is the test bundle's alone.
   'deploy-connector-kit': [1, /module connector-kit\/example\/entry\.ts/],
   // A real connector's own folder is allowed in a deployable bundle (README.md), and the fixture's domain is not.
   'deploy-connector-kit-real': [0, /ok {4}module graph: clean/],
   'deploy-connector-fixture-host': [1, /FAIL {2}connector fixture host: the deployable.*\n.*"mcp-fixtures\.example\.com" in/],
-  // Stage 1 M4-C1 (N36): the official MCP client's stdio entry and cross-spawn never reach the hub; its workerd graph may.
+  // The official MCP client's stdio entry and cross-spawn never reach the hub; its workerd graph may.
   'deploy-sdk-stdio': [1, /FAIL {2}mcp sdk modules: the deployable.*\n.*the stdio entry: module .*stdio\.mjs\n.*cross-spawn: module/],
   'deploy-sdk-workerd': [0, /ok {4}mcp sdk modules: clean in the deployable hub bundle\.\nok {4}mcp sdk modules: clean in the test hub bundle\./],
   'deploy-malformed-meta': [2, /isn't JSON/],
@@ -127,7 +127,7 @@ for (const name of FAKES_NAMES) {
   })
 }
 
-// M4-C1: part 3 holds for the test bundle too (it is built from the same sources): one carrying the Node shim, the AJV
+// Part 3 holds for the test bundle too (it is built from the same sources): one carrying the Node shim, the AJV
 // validator, a validators entry, ajv or the official server fails, each named.
 test('a test bundle carrying an SDK module the hub must not have fails the scan', () => {
   const tmp = mkdtempSync(join(tmpdir(), 'check-hub-build-sdk-'))
@@ -151,7 +151,7 @@ test('a test bundle carrying an SDK module the hub must not have fails the scan'
   }
 })
 
-// Stage 1 M4-E: the eval fixtures canary in the test bundle's source map alone (tree-shaken from the script) fails the scan.
+// The eval fixtures canary in the test bundle's source map alone (tree-shaken from the script) fails the scan.
 test('the eval fixtures canary only in the test bundle\'s map, not its script: the scan fails', () => {
   const tmp = mkdtempSync(join(tmpdir(), 'check-hub-build-map-'))
   try {
@@ -170,7 +170,7 @@ test('the eval fixtures canary only in the test bundle\'s map, not its script: t
   }
 })
 
-// #588: the eval Slack canary in the test bundle's source map alone (tree-shaken from the script) fails the scan.
+// The eval Slack canary in the test bundle's source map alone (tree-shaken from the script) fails the scan.
 test('the eval slack canary only in the test bundle\'s map, not its script: the scan fails', () => {
   const tmp = mkdtempSync(join(tmpdir(), 'check-hub-build-map-'))
   try {
@@ -190,7 +190,7 @@ test('the eval slack canary only in the test bundle\'s map, not its script: the 
   }
 })
 
-// Stage 1 M4-F: the MCP fixtures canary in the test bundle's map alone fails the scan the same way.
+// The MCP fixtures canary in the test bundle's map alone fails the scan the same way.
 test('the mcp fixtures canary only in the test bundle\'s map, not its script: the scan fails', () => {
   const tmp = mkdtempSync(join(tmpdir(), 'check-hub-build-map-'))
   try {

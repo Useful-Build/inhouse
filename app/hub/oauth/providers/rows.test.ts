@@ -257,7 +257,7 @@ describe('E8 over the fixture login server (a template issuer, Microsoft-like)',
     expect(raw(w, id).token).toBeNull()
   })
 
-  it('negative control (#811): with `iss` unadvertised (as Entra), another tenant\'s callback with no `iss` is refused; `iss` is the only tenant check', async () => {
+  it('negative control: with `iss` unadvertised (as Entra), another tenant\'s callback with no `iss` is refused; `iss` is the only tenant check', async () => {
     const { w, fx } = world(FIXTURE_PROFILES, unadvertised('e8-other'))
     const id = await prep(w, 'tplnoiss', templateDestinations('e8-other', recordedIssuerOf('e8-other', E8_TENANT)))
     const cb = await authorize(fx, authorizeUrlOf(await start(w, id)))

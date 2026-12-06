@@ -198,7 +198,7 @@ describe('the MCP client (the SDK wrapper, through reviewed-call.ts since M4-C2)
     expect(seen[2]!.headers.get('Mcp-Session-Id')).toBe('s1')
   })
 
-  it('no console output on an answered call, a refused one or a planted bad answer (N36)', async () => {
+  it('no console output on an answered call, a refused one or a planted bad answer', async () => {
     const spies = (['log', 'info', 'warn', 'error', 'debug', 'trace'] as const).map(m => vi.spyOn(console, m).mockImplementation(() => {}))
     try {
       expect(await call(id => json({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: 'hi' }] } }))).toMatchObject({ kind: 'ok' })

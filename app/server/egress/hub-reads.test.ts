@@ -152,7 +152,7 @@ describe('the leak guard on the read path (N49)', () => {
     expect(g.calls).toEqual([])
   })
 
-  it('too much to read is refused with its own reason (#789), logged apart from a leak; nothing reaches the hub', async () => {
+  it('too much to read is refused with its own reason, logged apart from a leak; nothing reaches the hub', async () => {
     const store = await freshStore()
     const f = fakeHub()
     const logs: HubEgressLog[] = []
@@ -218,7 +218,7 @@ describe('a connection\'s answer, framed (N44)', () => {
     expect(await store.ownTokens('mcp:notes', ['cara.part@example.com', 'dan.struct@example.com'])).toEqual(new Set(['cara.part@example.com', 'dan.struct@example.com']))
   })
 
-  it('S-21: the leak check reads the whole kept answer: a token near the end of a 128 KiB cut answer is captured', async () => {
+  it('the leak check reads the whole kept answer: a token near the end of a 128 KiB cut answer is captured', async () => {
     const store = await freshStore()
     const f = fakeHub()
     const filler = 'Supplier terms, clause by clause. '.repeat(3_700)
@@ -230,7 +230,7 @@ describe('a connection\'s answer, framed (N44)', () => {
     expect(await store.ownTokens('mcp:notes', ['erin.tail@example.com'])).toEqual(new Set(['erin.tail@example.com']))
   })
 
-  it('#902 round 1: a JSON text part the hub cut is captured by its real tokens, never only escape-glued ones', async () => {
+  it('a JSON text part the hub cut is captured by its real tokens, never only escape-glued ones', async () => {
     const store = await freshStore()
     const f = fakeHub()
     // What the hub's cut (hub/registry/cut.ts, tested there) hands over: the part's first 128 KiB, no longer JSON.
@@ -249,7 +249,7 @@ describe('a connection\'s answer, framed (N44)', () => {
     expect(g.calls).toEqual([])
   })
 
-  it('#902 round 1: a dense answer as the hub cuts it (its tokens 100 under the capture\'s limit) passes the capture whole', async () => {
+  it('a dense answer as the hub cuts it (its tokens 100 under the capture\'s limit) passes the capture whole', async () => {
     const store = await freshStore()
     const f = fakeHub()
     const rows = Array.from({ length: TAINT_MAX_TOKENS_PER_RESULT - 100 }, (_, i) => `c${i}@example.com`).join('\n')

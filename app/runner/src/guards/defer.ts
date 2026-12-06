@@ -1,4 +1,4 @@
-// The defer hook (Stage 1, N16): defers a `question_ask` call only when it is the main agent's only tool call in its
+// The defer hook: defers a `question_ask` call only when it is the main agent's only tool call in its
 // turn, so the run ends waiting for the person's answer and the SDK runs the call again on the resume.
 //
 // M1-E landed the seam (the hook's signature, its registration in options.ts before the audit hook, the run's
@@ -31,7 +31,7 @@ export function deferHook(run: RunContext, withinMs = DEFER_SEEN_WITHIN_MS): Hoo
         if (input.hook_event_name !== 'PreToolUse') throw new Error(`defer hook got ${input.hook_event_name}`)
         // The matcher is the CLI's; the name is checked again so nothing else is ever deferred.
         if (input.tool_name !== DEFERRED_TOOL) return {}
-        // A helper's call is never deferred: only the main agent's turn ends waiting (N16).
+        // A helper's call is never deferred: only the main agent's turn ends waiting.
         if (input.agent_id !== undefined && input.agent_id !== null) return {}
         if (typeof input.tool_use_id !== 'string' || input.tool_use_id === '') return {}
         return (await run.loneToolCall(input.tool_use_id, withinMs)) ? DEFER : {}

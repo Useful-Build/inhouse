@@ -105,7 +105,7 @@ describe('route 52: the list', () => {
     expect((await list(person(ADMIN, 'admin'))).routines.every(r => r.canManage)).toBe(true)
   })
 
-  it('words a routine with several times and a monthly one (S-44): times only when there is more than one, next within a month', async () => {
+  it('words a routine with several times and a monthly one: times only when there is more than one, next within a month', async () => {
     const twice = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW, hour: 8, minute: 0, more_times: '12:30,20:00', created_at_ms: NOW - 2 }))
     const monthly = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW, days_mask: 1, hour: 9, minute: 0, month_day: 28, created_at_ms: NOW - 1 }))
     const last = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW, days_mask: 1, hour: 9, minute: 15, more_times: '17:00', month_day: -1, created_at_ms: NOW }))

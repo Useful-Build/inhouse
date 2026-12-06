@@ -111,7 +111,7 @@ describe('#672: every call to the eval deployment has a deadline', () => {
     }) as typeof fetch,
   })
 
-  test('setup refuses before any call when ps can\'t list the processes (#740)', async () => {
+  test('setup refuses before any call when ps can\'t list the processes', async () => {
     const seen: unknown[] = []
     const t = createProductTarget({ paid: true, budgetUsd: 1, env, signIn: async () => ({}), ps: path.join(tmpdir(), 'no-such-ps'), fetch: (async (u: unknown) => { seen.push(u); return new Response('{}') }) as typeof fetch })
     await expect(t.ready()).rejects.toThrow(/the process tree could not be listed .*the run stops/)

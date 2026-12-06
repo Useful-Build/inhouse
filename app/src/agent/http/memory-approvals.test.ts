@@ -85,7 +85,7 @@ describe('reviewLanded: a conflict that is an earlier send of the same decision 
   test('approve: done only when the line is one rev on, neither forgotten nor waiting', () => {
     expect(reviewLanded({ ...base, rev: 4 }, sentAt, true)).toBe(true)
   })
-  test('approve: a change at rev + 1 that left it waiting is a conflict, not done (A10)', () => {
+  test('approve: a change at rev + 1 that left it waiting is a conflict, not done', () => {
     expect(reviewLanded({ ...base, rev: 4, waiting: true }, sentAt, true)).toBe(false)
   })
   test('approve: forgotten, a newer rev, or the same rev is a conflict', () => {

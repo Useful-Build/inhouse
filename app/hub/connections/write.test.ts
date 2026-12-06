@@ -582,7 +582,7 @@ describe('listWriteTools (N46)', () => {
     expect(fx.log.entries).toEqual([])
   })
 
-  it('Stage 2 A6: with the hub\'s MCP_WRITES off, none is listed and no connection is read; on, the same tool is', async () => {
+  it('with the hub\'s MCP_WRITES off, none is listed and no connection is read; on, the same tool is', async () => {
     const id = await prepareAndConfirm(MODERN_OPEN, { slug: 'switchy' })
     let reads = 0
     w.around = async (_accountId, method, fn) => {

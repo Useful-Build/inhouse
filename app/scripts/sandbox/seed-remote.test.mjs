@@ -181,7 +181,7 @@ describe('the rendered SQL replays to the same rows (failure 2)', () => {
   const tables = db => db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all().map(r => r.name)
   // Rows sorted by their own JSON, not by rowid: P3 adds WITHOUT ROWID tables, and either order compares the same rows.
   const byJson = (x, y) => (JSON.stringify(x) < JSON.stringify(y) ? -1 : 1)
-  // 0221_morning_check.sql stamps its system routine with the time the migration ran (P4 W3), so two migrated databases differ in those three columns by design.
+  // 0221_morning_check.sql stamps its system routine with the time the migration ran, so two migrated databases differ in those three columns by design.
   const MIGRATION_TIME = ['checked_until_ms', 'created_at_ms', 'updated_at_ms']
   const dump = db => Object.fromEntries(tables(db).map(t => [t, db.prepare(`SELECT * FROM ${t}`).all().map(r => (t === 'routines' && r.id === 'routine-morning-check' ? { ...r, ...Object.fromEntries(MIGRATION_TIME.map(c => [c, 0])) } : { ...r })).sort(byJson)]))
 

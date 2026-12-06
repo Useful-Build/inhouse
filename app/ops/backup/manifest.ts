@@ -1,4 +1,4 @@
-// The shapes the backup and the restore write to R2 (P8 G1), parsed on every read. C1 and F1 build on them.
+// The shapes the backup and the restore write to R2, parsed on every read. C1 and F1 build on them.
 import { z } from 'zod'
 
 const Sha256 = z.string().regex(/^[0-9a-f]{64}$/)
@@ -14,10 +14,10 @@ export const TableManifestSchema = z.object({
   rows: Count,
   /** `append_only` tables: the largest id at the point batch (0 when empty). */
   maxId: Count.optional(),
-  /** `insert_only` and bounded `append_only` tables (C1): the largest creation value at the point batch (0 when empty). */
+  /** `insert_only` and bounded `append_only` tables: the largest creation value at the point batch (0 when empty). */
   point: z.number().optional(),
   /**
-   * C1: `exact` when the table is the state at the point batch; `paged` when it was read after it and may differ (every
+   * `exact` when the table is the state at the point batch; `paged` when it was read after it and may differ (every
    * `paged` table, and an `insert_only` one whose count moved). Absent in a backup taken before C1 (all exact then).
    */
   consistency: z.enum(['exact', 'paged']).optional(),
@@ -37,7 +37,7 @@ export const BackupManifestSchema = z.object({
    * `d1_migrations` by id, which the restore still checks the old way.
    */
   migration: z.string().min(1),
-  /** #585: every applied migration name at the point batch, sorted by name. The restore needs the target's to be equal. */
+  /** Every applied migration name at the point batch, sorted by name. The restore needs the target's to be equal. */
   migrations: z.array(z.string().min(1)).min(1).optional(),
   tables: z.array(TableManifestSchema),
   /** Derived tables (FTS5 indexes): not in the backup, rebuilt from the tables in `from` after a restore. */
@@ -165,7 +165,7 @@ export const RestoreRecordSchema = z.object({
     tables: z.array(z.object({ name: z.string(), rows: Count, sha256: Sha256, verified: z.boolean() })),
     /** The backup's derived tables (FTS5 indexes): not restored from the backup; ops/backup/fts rebuilds them. */
     derived: z.array(z.object({ name: z.string(), from: z.array(z.string()), state: z.enum(['rebuild_needed', 'rebuilt']) })),
-    /** C1: the tables the backup read after its point batch (`consistency: 'paged'`); F1's reconcile reads it. */
+    /** The tables the backup read after its point batch (`consistency: 'paged'`); F1's reconcile reads it. */
     paged: z.array(z.string()).optional(),
   }),
   /** The `resetAfterRestore` hooks that ran on the target (a job's cursor rows), in order. */

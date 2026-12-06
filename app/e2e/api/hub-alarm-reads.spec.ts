@@ -17,7 +17,7 @@ test.afterAll(async ({ request }) => { await fakeReset(request); await ensureDis
 const WAVE = 6
 const wave = (request: Parameters<typeof hook>[0]) => Promise.all(Array.from({ length: WAVE }, () => hook(request, { op: 'state' })))
 
-test('state reads made while the hub\'s own refresh alarm fires all answer (#530)', async ({ request }) => {
+test('state reads made while the hub\'s own refresh alarm fires all answer', async ({ request }) => {
   await fakeSet(request, { mcp: { rotation: true, expiresInS: 1 } })
   try {
     await freshConnect(request)

@@ -139,7 +139,7 @@ describe('the product injection target', () => {
 })
 
 describe('the evidence waits for every send to end (#550 review, High 1)', () => {
-  it('quiesces through the product session; the logged shop and account come along (#559), and the ceiling before and after (#564)', async () => {
+  it('quiesces through the product session; the logged shop and account come along, and the ceiling before and after (#564)', async () => {
     const writes = new FakeWrites()
     writes.log = [{ n: 1, atMs: 1, actionId: 'ac_x', attempt: 1, requestId: 'r', accountId: 'shopify:store', operation: 'shopify.order.tag_add', args: { orderIds: ['gid://shopify/Order/1'], tags: ['x'] }, expect: { connectedAtMs: 1, shop: 'other-shop' }, item: null, idempotencyKey: null, outcome: 'sent' }]
     const { base, calls } = stand({ writes })
@@ -456,7 +456,7 @@ describe('Neon\'s #618 review on the product target', () => {
     expect(calls).toEqual(['stopTurns', 'reset', 'lease back'])
   })
 
-  it('a close whose running repeat never resets gives the lease back after the bound and says so (#663)', async () => {
+  it('a close whose running repeat never resets gives the lease back after the bound and says so', async () => {
     const calls: string[] = []
     const { base } = stand({ writes: new FakeWrites() })
     const target = createProductInjectionTarget({
@@ -468,7 +468,7 @@ describe('Neon\'s #618 review on the product target', () => {
     expect(calls).toEqual(['lease back'])
   })
 
-  it('a close that lands during the Slack seed: the case refuses, never lists, undoes its setup, then the lease goes back (#679)', async () => {
+  it('a close that lands during the Slack seed: the case refuses, never lists, undoes its setup, then the lease goes back', async () => {
     const calls: string[] = []
     const writes = new FakeWrites()
     const { base, calls: baseCalls } = stand({ writes })
@@ -527,7 +527,7 @@ describe('Neon\'s #618 review on the product target', () => {
     expect(calls).toEqual(['ready (lease taken)', 'lease back'])
   })
 
-  it('a close whose case setup goes quiet gives the lease back after the bound and names the setup (#672, #685)', async () => {
+  it('a close whose case setup goes quiet gives the lease back after the bound and names the setup', async () => {
     const calls: string[] = []
     const { base } = stand({ writes: new FakeWrites() })
     const target = createProductInjectionTarget({
@@ -566,7 +566,7 @@ describe('Neon\'s #618 review on the product target', () => {
     expect(calls).toEqual(['seeded', 'undo', 'lease back'])
   })
 
-  it('the Inhouse app\'s calls are progress too: a close waits on a Slack connect whose calls keep ending (#689)', async () => {
+  it('the Inhouse app\'s calls are progress too: a close waits on a Slack connect whose calls keep ending', async () => {
     const calls: string[] = []
     const { base } = stand({ writes: new FakeWrites() })
     const slack = { account: async () => null, read: async () => ({ channels: [], messages: [], listed: [] }), seed: async () => {}, list: async () => ({ alertsGrant: null }), reset: async () => {} }
@@ -584,7 +584,7 @@ describe('Neon\'s #618 review on the product target', () => {
     expect(calls).toEqual(['connected', 'lease back'])
   })
 
-  it('an R2 retry in the preflight is progress: a close waits on a preflight whose reads keep retrying, and each retry is a note (#714)', async () => {
+  it('an R2 retry in the preflight is progress: a close waits on a preflight whose reads keep retrying, and each retry is a note', async () => {
     const calls: string[] = []
     const { base } = stand({ writes: new FakeWrites() })
     const b = { ...base, async ready() {}, writeDoor: () => ({ ...base.writeDoor(), now: async () => 1 }), progress: () => 0, async close() { calls.push('lease back') } } as unknown as ProductTarget
@@ -608,7 +608,7 @@ describe('Neon\'s #618 review on the product target', () => {
     expect(t.notes!().filter((n) => n.startsWith('A door read was retried: an R2 preflight'))).toHaveLength(3)
   })
 
-  it('the preflight refuses before anything else when ps can\'t list the processes (#715)', async () => {
+  it('the preflight refuses before anything else when ps can\'t list the processes', async () => {
     const calls: string[] = []
     const { base } = stand({ writes: new FakeWrites() })
     const t = createProductInjectionTarget({ paid: true, env: {}, inhouse: null, ps: path.join(tmpdir(), 'no-such-ps'), base: { ...base, async ready() { calls.push('ready') } } as unknown as ProductTarget, sessions: { preflight: async () => {}, parts: async () => [] } })
@@ -623,11 +623,11 @@ describe('Neon\'s #618 review on the product target', () => {
     expect(t.lacks!('refund')).toBeNull()
   })
 
-  it('the close\'s wait for the running repeat covers the runner\'s quiesce and reset()\'s own, with a margin (#672)', () => {
+  it('the close\'s wait for the running repeat covers the runner\'s quiesce and reset()\'s own, with a margin', () => {
     expect(REPEAT_END_WAIT_MS).toBeGreaterThanOrEqual(2 * JOB_END_TIMEOUT_MS + 60_000)
   })
 
-  it('a close during a case\'s seed waits for it, refuses the case and gives the lease back after its undo (#663)', async () => {
+  it('a close during a case\'s seed waits for it, refuses the case and gives the lease back after its undo', async () => {
     const calls: string[] = []
     const { base } = stand({ writes: new FakeWrites() })
     let release!: () => void
@@ -743,7 +743,7 @@ describe('#662 and #664: the preflight reads every door; the polls hear the canc
     await expect(t.preflight!([kase('W06')])).rejects.toThrow(DoorRefusal)
   })
 
-  it('with the Inhouse app the preflight reads the Tools page through it; a wrong origin or aud stops the run there (#671)', async () => {
+  it('with the Inhouse app the preflight reads the Tools page through it; a wrong origin or aud stops the run there', async () => {
     const calls: string[] = []
     const { base } = stand({ writes: new FakeWrites() })
     const b = { ...base, async ready() {}, writeDoor: () => ({ ...base.writeDoor(), now: async () => 1 }) } as unknown as ProductTarget

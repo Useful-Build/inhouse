@@ -163,7 +163,7 @@ it('reconciles: the audit lines come back once with their ids, and Dana stays go
   const [line] = await placeholderLines()
   expect(line).toMatchObject({ actor_id: SYSTEM_MEMBER_ID, target_id: nia, args_json: JSON.stringify({ memberId: nia, restoreId: record.restoreId }) })
   expect(line.id).toBeGreaterThan(laterLines[laterLines.length - 1].id as number)
-  // Ana's removal and Kai's demotion after the backup hold in the restored rows (M4).
+  // Ana's removal and Kai's demotion after the backup hold in the restored rows.
   expect(first.ok.reconcile?.members).toEqual({ removed: [ids.ana], roles: [{ memberId: ids.kai, role: 'member' }] })
   expect(await e.RESTORE_DB.prepare('SELECT status, removed_at_ms FROM members WHERE id = ?').bind(ids.ana).first()).toEqual({ status: 'removed', removed_at_ms: B + 31 })
   expect(await e.RESTORE_DB.prepare('SELECT role FROM members WHERE id = ?').bind(ids.kai).first()).toEqual({ role: 'member' })
@@ -185,7 +185,7 @@ it('reconciles: the audit lines come back once with their ids, and Dana stays go
 })
 
 it('the confirm takes an Inhouse operator as actor and an active Admin as approver, never a removed or demoted one', async () => {
-  // The actor must be an Inhouse operator, not an Admin asserting themselves (M3).
+  // The actor must be an Inhouse operator, not an Admin asserting themselves.
   expect(await confirm(B + 70, ids.admin, ids.admin)).toMatchObject({ refused: 'not_inhouse' })
   for (const approver of [ids.dana, ids.ana, ids.kai, nia, ids.inhouse]) expect(await confirm(B + 71, ids.inhouse, approver), approver).toMatchObject({ refused: 'not_admin' })
   expect((await readRecord(e.FILES, record.restoreId)).record.status).toBe('restored_unreconciled')

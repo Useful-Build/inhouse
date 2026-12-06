@@ -1,4 +1,4 @@
-// The helpers (Stage 1, N6): the two subagents a turn may start, `researcher` and `analyst`, and the caps on them.
+// The helpers: the two subagents a turn may start, `researcher` and `analyst`, and the caps on them.
 //
 // The server sends each helper's words only (`RunStart.agents`); everything that decides what a helper can do lives
 // here, so the server can't widen it: each helper's tool list (positive lists only), its model, and a PreToolUse hook

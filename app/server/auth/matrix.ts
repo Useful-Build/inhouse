@@ -12,7 +12,7 @@ import type { Method } from '../routes.ts'
  * - `baseline`: per `allow`, Inhouse included, reads and writes, never needing a grant (decision 19: the Inhouse team
  *   holds every Admin control). A brand's chats, memory and audit log are `brand_data`, never `baseline`.
  * - `technical`: Inhouse reads and writes; Member and Admin GET only; an Admin write only on an `adminWrite` row whose
- *   object check passes, or (Stage 1 M4-X, N40) on an `adminStep` row whose connection step check passes.
+ *   object check passes, or on an `adminStep` row whose connection step check passes.
  * - `personal`: only the owner (`object.ownerId === principal.memberId`), never Inhouse.
  * - `open`: the closed list: `GET /api/health` for `monitor`, and P3's drain and warm-up rows for `release`. No person
  *   and no Inhouse principal reaches an `open` row.
@@ -45,7 +45,7 @@ export interface AccessRow {
    */
   readonly adminWrite?: true
   /**
-   * Stage 1 M4-X (N40, W1): a `technical` row an Admin may write only through the connection step rule: the connection was
+   * A `technical` row an Admin may write only through the connection step rule: the connection was
    * prepared with "an Admin may give the login" on, it waits for a credential now, and the Admin gives exactly the kind it
    * waits for (a sign-in or a key; never a hand-registered app). Rows 165 and 166 only. Such a row lists `admin` in `allow`
    * too; `allow` alone never lets an Admin write it. The handler reads the connection from the hub and calls
@@ -71,7 +71,7 @@ export interface AccessObject {
   /** `adminWrite`: the value being written. */
   value?: unknown
   /**
-   * `adminStep` (Stage 1 M4-X): the connection as the hub answered it just now, and what the Admin gives. `waitsFor` is the
+   * `adminStep`: the connection as the hub answered it just now, and what the Admin gives. `waitsFor` is the
    * credential the connection waits for (`signin` in `waiting_signin` or `sign_in_again` on a sign-in path, `key` in
    * `waiting_key` or `needs_key` on a key path), null when it waits for none.
    */
@@ -182,7 +182,7 @@ export const checkAccess: CheckAccess = (principal, row, object, nowMs) => {
     if (!row.services?.includes(principal.name)) return NO
     if (principal.name === 'monitor') return row.class === 'open' && read ? OK : NO
     if (principal.name === 'release') return row.class === 'open' ? OK : NO
-    // smoke: the rows that list it, any method (P3), never open or report, and only its own objects.
+    // smoke: the rows that list it, any method, never open or report, and only its own objects.
     if (row.class === 'open' || row.class === 'report') return NO
     return ownedRow(row) ? owner(object, principal.memberId) : OK
   }

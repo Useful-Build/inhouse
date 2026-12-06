@@ -27,7 +27,7 @@
 // - this hook: the engine lets a built-in set of documentation domains through without any rule, and an allow rule
 //   can't be narrowed by a deny, so a PreToolUse hook decides every URL itself;
 // - the network: the sandbox allowlist for Bash is the list (none with null: options.ts), and the container's egress is
-//   the Worker's (W3).
+//   the Worker's.
 import { randomBytes } from 'node:crypto'
 import { lookup } from 'node:dns/promises'
 import { isIP } from 'node:net'
@@ -192,14 +192,14 @@ export function neverPlaceholder(ip: string, own: readonly string[]): boolean {
 export const onlyPlaceholders = (answers: readonly string[], placeholders: ReadonlySet<string>, own: readonly string[]): boolean =>
   answers.length > 0 && answers.every((a) => placeholders.has(a) && !neverPlaceholder(a, own))
 
-/** The hosts of a run's typed links (S-29) that its list doesn't hold: each gets an allow rule of its own (options.ts). */
+/** The hosts of a run's typed links that its list doesn't hold: each gets an allow rule of its own (options.ts). */
 export const typedOnlyHosts = (domains: readonly string[] | null, typed: readonly string[]): string[] =>
   domains === null ? [] : [...new Set(typed.map((l) => new URL(l).hostname))].filter((h) => !domains.includes(h))
 
 /**
  * `onDeny`: called with the call before a deny goes back, and awaited (options.ts records a 'deny' audit entry with it);
  * if it throws, the hook throws and `onFailure: 'block'` blocks the call, so a deny is never lost to a call that runs.
- * `typed`: the run's typed links (S-29), with a list only; each lets one call through, exactly as written.
+ * `typed`: the run's typed links, with a list only; each lets one call through, exactly as written.
  */
 export function webFetchHook(domains: readonly string[] | null, hostAddresses: readonly string[] = [], resolve: Resolve = systemResolve,
   onDeny?: (input: HookInput & { hook_event_name: 'PreToolUse' }) => Promise<void>, typed: readonly string[] = []): HookCallbackMatcher {
@@ -237,7 +237,7 @@ export function webFetchHook(domains: readonly string[] | null, hostAddresses: r
   /** The hook's decision for one WebFetch call: `{}` to let it go, or a deny. */
   async function decide(input: HookInput & { hook_event_name: 'PreToolUse' }): Promise<HookJSONOutput & { hookSpecificOutput?: { permissionDecision?: string } }> {
     const url = (input.tool_input as { url?: unknown } | null)?.url
-    // S-29: a link the person typed, exactly as written, once. Taken in this same step, so two calls can't both pass.
+    // A link the person typed, exactly as written, once. Taken in this same step, so two calls can't both pass.
     const key = typeof url === 'string' && listed !== null ? typedLinkKey(url) : null
     if (key !== null && typedLeft.has(key)) {
       typedLeft.delete(key)

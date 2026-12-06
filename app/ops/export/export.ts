@@ -6,7 +6,7 @@
 //
 // Three scopes:
 // - `brand` (the ops CLI): every `export: true` entry, all of it.
-// - `person` (C1): every row in which one of the entry's person keys equals the id, and every object under its
+// - `person`: every row in which one of the entry's person keys equals the id, and every object under its
 //   `<memberId>` pattern; another person's account row that only references them (members.invited_by) is cut to its key
 //   columns, so a person's export never holds another person's name or email. A person's chats go whole (the chat
 //   cascade's scope): every message in their chats (the agent's answers too), the chats' tool calls, files and file
@@ -108,10 +108,10 @@ export function personFilter(entry: TableEntry, memberId: string): RowFilter | n
   return parts.length === 0 ? null : { where: parts.map(p => `(${p})`).join(' OR '), params }
 }
 
-/** C1: the stores whose person export is the person's own chats', by the chat column. */
+/** The stores whose person export is the person's own chats', by the chat column. */
 const CHAT_SCOPED: Readonly<Record<string, string>> = {
   chat_messages: 'chat_id', tool_calls: 'chat_id', chat_files: 'chat_id',
-  // Stage 1 M3-B (#506): a batch's items name no person; they're the person's when their batch's chat is.
+  // A batch's items name no person; they're the person's when their batch's chat is.
   outbox_items: 'chat_id',
 }
 

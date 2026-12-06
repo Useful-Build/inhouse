@@ -166,7 +166,7 @@ describe('export completeness (failures 1 to 4, property)', () => {
     expect(lines.filter(l => l.store === 'usage_turns')).toEqual([{ store: 'usage_turns', row }])
   })
 
-  it('#506: a person export holds the batch items of their own chats, and no one else\'s', async () => {
+  it('a person export holds the batch items of their own chats, and no one else\'s', async () => {
     const { dana, leo } = seeded.members
     const chat = db.prepare('INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, ?, ?, ?, ?)')
     const item = db.prepare(`INSERT INTO outbox_items (item_id, action_id, n, chat_id, tool_use_id, args_json, payload_hash, line, records, units,

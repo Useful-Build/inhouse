@@ -440,7 +440,7 @@ describe('types-gen: JSDoc escaping, invisible chars (#616), directives and N53 
     typecheckFiles({ 'tools.d.ts': decls })
   })
 
-  it('strips invisible/format/tag characters in comments and \\u-escapes them in string literals (#616)', () => {
+  it('strips invisible/format/tag characters in comments and \\u-escapes them in string literals', () => {
     const invisibles = [
       '\u200B', '\u200C', '\u200D', '\u200E', '\u200F', '\u2060', '\uFEFF', '\u061C', '\u00AD', '\u180E',
       '\u2061', '\u2062', '\u2063', '\u2064', '\uFE00', '\uFE0F', '\u115F', '\u1160', '\u3164', '\uFFA0',

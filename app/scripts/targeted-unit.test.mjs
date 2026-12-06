@@ -1,4 +1,4 @@
-// targeted.yml's unit mode, its inputs (CH-06). The loop itself was proven on real files: a planted failure, a missing
+// targeted.yml's unit mode, its inputs. The loop itself was proven on real files: a planted failure, a missing
 // file and a grep that matches nothing each fail every run.
 import { describe, expect, test } from 'vitest'
 import { parseInputs, parseSwitches, requiredSelectors, vitestArgs } from './targeted-unit.mjs'

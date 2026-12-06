@@ -303,7 +303,7 @@ describe('wireEval', () => {
     expect(f.state()).toMatchObject({ leaseHeld: false, effort: 'High', liveGrants: 0 })
     expect(f.http.filter((h) => h.startsWith('PUT inhouse')).length).toBe(2)
   })
-  it('refuses before any call when ps can\'t list the processes (#740): a wrangler call\'s deadline could not stop its tree', async () => {
+  it('refuses before any call when ps can\'t list the processes: a wrangler call\'s deadline could not stop its tree', async () => {
     const f = fakeEval(null)
     await expect(wireEval({
       env: f.env, model: 'claude-sonnet-5-5', budgetUsd: 10, cases: READ_SIDE_CASES, pageOrigin: 'https://pages.example.test', note: () => {},
@@ -342,7 +342,7 @@ describe('wireEval', () => {
 })
 
 describe('wireProof', () => {
-  it('refuses before any call when ps can\'t list the processes (#740)', async () => {
+  it('refuses before any call when ps can\'t list the processes', async () => {
     const calls: string[] = []
     const raw = { current: async () => { calls.push('current'); return { status: 200, bytes: new Uint8Array(), json: {} } }, admin: async () => { calls.push('admin'); return { status: 200, bytes: new Uint8Array(), json: {} } } }
     await expect(wireProof({ env: { ...env, INHOUSE_EVAL_D1_NAME: 'inhouse-sbx-pr7-db' }, pr: 7, api: (async () => ({ status: 200, json: {}, text: '' })) as never, raw: raw as never, scenarioOf: () => 'x', note: () => {}, run: async () => { calls.push('sql'); return [] }, ps: path.join(tmpdir(), 'no-such-ps') }))

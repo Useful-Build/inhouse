@@ -249,7 +249,7 @@ describe('saving outputs/', () => {
     expect(egress.files.get('outputs/e.csv')?.contentType).toBe('text/csv')
   })
 
-  it('S-20: sends an HTML file with the no-network CSP stamped in and an SVG cleaned, hashed as sent; an SVG whose root is not svg is refused', async () => {
+  it('sends an HTML file with the no-network CSP stamped in and an SVG cleaned, hashed as sent; an SVG whose root is not svg is refused', async () => {
     out('dash.html', '<p>hi</p>')
     out('logo.svg', '<svg onload="x"><script>alert(1)</script><rect width="1"/></svg>')
     out('fake.svg', '<!DOCTYPE svg><html><script>x</script></html>')
@@ -266,7 +266,7 @@ describe('saving outputs/', () => {
     expect(new TextDecoder().decode(egress.files.get('outputs/logo.svg')!.body)).toBe(svg)
   })
 
-  it('S-20: an HTML file over the 5 MiB markup cap is refused as too large, never sent', async () => {
+  it('an HTML file over the 5 MiB markup cap is refused as too large, never sent', async () => {
     out('big.html', `<p>${'x'.repeat(5 * 1024 * 1024)}`)
     const events = await saveAll(caps({ maxFileBytes: 20_971_520, allowedTypes: ['text/html'] }))
     expect(events).toEqual([{ type: 'file_refused', path: 'outputs/big.html', reason: 'too_large', bytes: 5 * 1024 * 1024 + 3 }])
@@ -275,7 +275,7 @@ describe('saving outputs/', () => {
 
   // The cap held only for the file as written, so one at the cap went out past it once stamped
   // (and the Worker's 413 came back as a failed save); an SVG of `&` grows five times when escaped again.
-  it('S-20: an HTML or SVG file under the cap that making it safe takes past the cap is refused as too large, never sent', async () => {
+  it('an HTML or SVG file under the cap that making it safe takes past the cap is refused as too large, never sent', async () => {
     const atCap = `<p>${'x'.repeat(5 * 1024 * 1024 - 3)}`
     const amps = `<svg>${'&'.repeat(1_100_000)}</svg>`
     out('edge.html', atCap)
@@ -896,7 +896,7 @@ describe('restoring the chat files', () => {
     expect(capLeftOut(names.slice(0, 3))).toEqual(names.slice(0, 3))
   })
 
-  it("leaves out a file the egress won't serve for too many tokens (M1-G), restores the rest; any other refusal still fails", async () => {
+  it("leaves out a file the egress won't serve for too many tokens, restores the rest; any other refusal still fails", async () => {
     egress.files.set('inputs/a.pdf', { body: new Uint8Array(PDF) })
     egress.files.set('outputs/customers.csv', { body: new Uint8Array(Buffer.from('email\na@example.com\n')) })
     const real = egress.fetch
@@ -995,7 +995,7 @@ describe('sniffType', () => {
     expect(sniffType(Buffer.from([0xff, 0xfe, 0x00]), 'x.md')).toBe('application/octet-stream')
   })
 
-  it('a .csv whose first cell opens with a tag stays a CSV, never HTML or SVG (S-20)', () => {
+  it('a .csv whose first cell opens with a tag stays a CSV, never HTML or SVG', () => {
     expect(sniffType(Buffer.from('<p>Soft linen shirt</p>,12\n<b>Mug</b>,3\n'), 'products.csv')).toBe('text/csv')
     expect(sniffType(Buffer.from('<svg/>,1\n'), 'icons.CSV')).toBe('text/csv')
     expect(sniffType(Buffer.from('<p>Soft linen shirt</p>,12\n'), 'products.html')).toBe('text/html')

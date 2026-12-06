@@ -43,7 +43,7 @@ const object: fc.Arbitrary<AccessObject | undefined> = fc.option(fc.record({
   ownerId: fc.option(memberId, { nil: undefined }),
   settingKey: fc.option(fc.oneof(fc.constantFrom('tm:gpt:on', 'tm:x:on', 'tm::on', 'tm:a:b:on', 'brand:name', 'tm:x:off'), anchorBreaking, fc.string()), { nil: undefined }),
   value: fc.option(fc.oneof(fc.constantFrom('off', 'on', 'OFF', false, 0), fc.anything()), { nil: undefined }),
-  // Stage 1 M4-X: an Admin's connection step (`adminStep` rows 165 and 166), well-formed or not.
+  // An Admin's connection step (`adminStep` rows 165 and 166), well-formed or not.
   step: fc.option(fc.oneof(
     fc.record({ adminMaySignIn: fc.boolean(), waitsFor: fc.constantFrom('signin' as const, 'key' as const, null), gives: fc.constantFrom('signin' as const, 'key' as const, 'client' as const) }),
     fc.anything() as fc.Arbitrary<never>,
@@ -87,7 +87,7 @@ describe('checkAccess properties', () => {
     expect(o?.ownerId).toBe('memberId' in p ? p.memberId : Symbol('none'))
   })
 
-  // Changed for Stage 1 M4-X (N40): an `adminStep` row (165, 166) also lets an Admin write, only through requireObject
+  // Changed for Stage 1 M4-X: an `adminStep` row (165, 166) also lets an Admin write, only through requireObject
   // with a step the rule allows (the right on, the kind the connection waits for, never a hand-registered app).
   test.prop([row, object])('an Admin never writes technical except tm:<id>:on = on or off, or an allowed connection step, and only through requireObject', (r, o) => {
     fc.pre(r.class === 'technical' && r.method !== 'GET')
@@ -302,47 +302,47 @@ const ORACLE: Record<string, readonly [Want, Want, Want, Want, Want, Want, Want]
   'PUT /api/memory/brand/:id/forgotten': ['no', 'ok', 'grant', 'audit', 'no', 'no', 'no'],
   'POST /api/ops/drain': ['no', 'no', 'no', 'no', 'no', 'no', 'ok'],
   'GET /api/ops/drain': ['no', 'no', 'no', 'no', 'no', 'no', 'ok'],
-  // Route 50, the test build's undrain (W2): release only, like drain; its handler answers 404 outside the test build.
+  // Route 50, the test build's undrain: release only, like drain; its handler answers 404 outside the test build.
   'DELETE /api/ops/drain': ['no', 'no', 'no', 'no', 'no', 'no', 'ok'],
   'POST /api/ops/warmup': ['no', 'no', 'no', 'no', 'no', 'no', 'ok'],
   'POST /api/chats/:id/session/reset': ['obj', 'obj', 'no', 'no', 'no', 'no', 'no'],
-  // Route 51 (W1 PR 6): revive one quarantined due task, release only.
+  // Route 51: revive one quarantined due task, release only.
   'POST /api/ops/tasks/revive': ['no', 'no', 'no', 'no', 'no', 'no', 'ok'],
   // Route 67 (P4 wave 4): the test build's alarm-now control, release only; its handler answers 404 outside the test build.
   'POST /api/ops/alarm': ['no', 'no', 'no', 'no', 'no', 'no', 'ok'],
-  // Rows 59 to 61 (P4 W4): Activity is brand data like Memory; the bell is personal, and the Inhouse team has none.
+  // Rows 59 to 61: Activity is brand data like Memory; the bell is personal, and the Inhouse team has none.
   'GET /api/activity': ['ok', 'ok', 'grant', 'audit', 'no', 'no', 'no'],
   'GET /api/notifications': ['obj', 'obj', 'no', 'no', 'no', 'no', 'no'],
   'POST /api/notifications/read': ['obj', 'obj', 'no', 'no', 'no', 'no', 'no'],
-  // Rows 57 and 58 (P4 W3): Today is brand data like Activity; setting an item aside is a write the Inhouse team may make under a live grant (audited).
+  // Rows 57 and 58: Today is brand data like Activity; setting an item aside is a write the Inhouse team may make under a live grant (audited).
   'GET /api/today': ['ok', 'ok', 'grant', 'audit', 'no', 'no', 'no'],
   'PUT /api/today/:id/aside': ['ok', 'ok', 'grant', 'audit', 'no', 'no', 'no'],
-  // Rows 62 to 66 (P4 W5): the Library is brand data (Inhouse under a grant may list, download, delete and restore); the
+  // Rows 62 to 66: the Library is brand data (Inhouse under a grant may list, download, delete and restore); the
   // upload is people only.
   'GET /api/library': ['ok', 'ok', 'grant', 'audit', 'no', 'no', 'no'],
   'POST /api/library/uploads': ['ok', 'ok', 'no', 'no', 'no', 'no', 'no'],
   'GET /api/library/:id/download': ['ok', 'ok', 'grant', 'audit', 'no', 'no', 'no'],
   'POST /api/library/delete': ['ok', 'ok', 'grant', 'audit', 'no', 'no', 'no'],
   'POST /api/library/restore': ['ok', 'ok', 'grant', 'audit', 'no', 'no', 'no'],
-  // Row 172 (S-20): an HTML or SVG file's preview, as the download.
+  // Row 172: an HTML or SVG file's preview, as the download.
   'GET /api/library/:id/preview': ['ok', 'ok', 'grant', 'audit', 'no', 'no', 'no'],
   // Row 173: dictation, a person's own use: the owner check, people only.
   'POST /api/dictation': ['obj', 'obj', 'no', 'no', 'no', 'no', 'no'],
-  // Rows 52 to 56 (P4 W2): brand data for every person; the Inhouse team reads and writes only under a live grant.
+  // Rows 52 to 56: brand data for every person; the Inhouse team reads and writes only under a live grant.
   'GET /api/routines': ['ok', 'ok', 'grant', 'audit', 'no', 'no', 'no'],
   'PUT /api/routines/:id/enabled': ['ok', 'ok', 'grant', 'audit', 'no', 'no', 'no'],
   'POST /api/routines/:id/run': ['ok', 'ok', 'grant', 'audit', 'no', 'no', 'no'],
   'POST /api/routines/:id/delete': ['ok', 'ok', 'grant', 'audit', 'no', 'no', 'no'],
   'POST /api/routines/:id/restore': ['ok', 'ok', 'grant', 'audit', 'no', 'no', 'no'],
-  // Routes 68 and 69 (P5 W1): the Inhouse team alone, grant or not; a Member or an Admin is refused even a GET. Changed
-  // for Stage 1 M4-X (W1): an Admin comes back to route 69 from a connection's sign-in (the hub's state decides whose).
+  // Routes 68 and 69: the Inhouse team alone, grant or not; a Member or an Admin is refused even a GET. Changed
+  // for Stage 1 M4-X: an Admin comes back to route 69 from a connection's sign-in (the hub's state decides whose).
   'POST /api/connect/:accountId/start': ['no', 'ro', 'ok', 'ok', 'no', 'no', 'no'],
   'GET /api/connect/callback': ['no', 'ok', 'ok', 'ok', 'no', 'no', 'no'],
-  // Routes 70 to 72 (P5 W3): everyone reads the Tools page; the Inhouse team alone pauses, resumes and disconnects.
+  // Routes 70 to 72: everyone reads the Tools page; the Inhouse team alone pauses, resumes and disconnects.
   'GET /api/tools': ['ok', 'ok', 'ok', 'ok', 'no', 'no', 'no'],
   'PUT /api/tools/:accountId/paused': ['no', 'ro', 'ok', 'ok', 'no', 'no', 'no'],
   'POST /api/tools/:accountId/disconnect': ['no', 'ro', 'ok', 'ok', 'no', 'no', 'no'],
-  // Routes 73 to 75 (P5 W4): baseline rows, as the members list and the invite (routes 3 and 4).
+  // Routes 73 to 75: baseline rows, as the members list and the invite (routes 3 and 4).
   'GET /api/notify/channels': ['ok', 'ok', 'ok', 'ok', 'no', 'no', 'no'],
   'GET /api/notify/channels/available': ['no', 'ok', 'ok', 'ok', 'no', 'no', 'no'],
   'PUT /api/notify/channels': ['no', 'ok', 'ok', 'ok', 'no', 'no', 'no'],
@@ -362,7 +362,7 @@ const ORACLE: Record<string, readonly [Want, Want, Want, Want, Want, Want, Want]
   // people delete a brand skill, and its maker or an admin is the store's rule. The Inhouse team deletes none.
   'GET /api/skills/:name': ['ok', 'ok', 'grant', 'audit', 'no', 'no', 'no'],
   'POST /api/skills/brand/:id/delete': ['ok', 'ok', 'no', 'no', 'no', 'no', 'no'],
-  // Row 87 (Stage 2 A1): people share a brand skill or take it back; its maker or an admin is the store's rule. The
+  // Row 87: people share a brand skill or take it back; its maker or an admin is the store's rule. The
   // Inhouse team (with or without a grant) and every token never.
   'POST /api/skills/brand/:id/sharing': ['ok', 'ok', 'no', 'no', 'no', 'no', 'no'],
   'GET /api/routines/:id/runs': ['ok', 'ok', 'grant', 'audit', 'no', 'no', 'no'],
@@ -379,7 +379,7 @@ const ORACLE: Record<string, readonly [Want, Want, Want, Want, Want, Want, Want]
   // Stage 1 M2-A, rows 110 and 111: brand people only (the store decides whose permission).
   'GET /api/permissions': ['ok', 'ok', 'no', 'no', 'no', 'no', 'no'],
   'POST /api/permissions/:id/remove': ['ok', 'ok', 'no', 'no', 'no', 'no', 'no'],
-  // Rows 100 and 101 (Stage 1 M1-B): a chat's long job and its Cancel, the owner's only (route 49's access).
+  // Rows 100 and 101: a chat's long job and its Cancel, the owner's only (route 49's access).
   'GET /api/chats/:id/job': ['obj', 'obj', 'no', 'no', 'no', 'no', 'no'],
   'POST /api/jobs/:id/cancel': ['obj', 'obj', 'no', 'no', 'no', 'no', 'no'],
   // Stage 1 M2-B, rows 120 to 124: brand people only (the outbox decides whose card).
@@ -393,11 +393,11 @@ const ORACLE: Record<string, readonly [Want, Want, Want, Want, Want, Want, Want]
   // Stage 1 M2-Q, rows 140 and 141: brand people only (the question's `asked_of` decides whose).
   'GET /api/questions': ['ok', 'ok', 'no', 'no', 'no', 'no', 'no'],
   'POST /api/questions/:id/answer': ['ok', 'ok', 'no', 'no', 'no', 'no', 'no'],
-  // Stage 1 M3-C (N26): the Inhouse ceiling. Admins read it, never change it (technical, read-only); members never read it.
+  // The Inhouse ceiling. Admins read it, never change it (technical, read-only); members never read it.
   'GET /api/ceiling': ['no', 'ok', 'ok', 'ok', 'no', 'no', 'no'],
   'PUT /api/ceiling/:operation': ['no', 'ro', 'ok', 'ok', 'no', 'no', 'no'],
   // Stage 1 M4 (section 6), rows 160 to 169 and 171: a tool connected by address. The Inhouse team alone writes; an Admin
-  // reads a connection (162) and its tools (168). Changed for M4-X (N40): rows 165 and 166 are `adminStep`, so an Admin
+  // reads a connection (162) and its tools (168). Changed for M4-X: rows 165 and 166 are `adminStep`, so an Admin
   // goes on to the object rule (the connection step), never through on `allow` alone.
   'POST /api/tools/connections/detect': ['no', 'ro', 'ok', 'ok', 'no', 'no', 'no'],
   'POST /api/tools/connections': ['no', 'ro', 'ok', 'ok', 'no', 'no', 'no'],
@@ -410,13 +410,13 @@ const ORACLE: Record<string, readonly [Want, Want, Want, Want, Want, Want, Want]
   'GET /api/tools/connections/:id/tools': ['no', 'ok', 'ok', 'ok', 'no', 'no', 'no'],
   'PUT /api/tools/connections/:id/tools': ['no', 'ro', 'ok', 'ok', 'no', 'no', 'no'],
   'DELETE /api/tools/connections/:id': ['no', 'ro', 'ok', 'ok', 'no', 'no', 'no'],
-  // Row 170 (M4-O1b): the public client ID page, outside sign-in. A `webhook` row: no principal passes it through sign-in.
+  // Row 170: the public client ID page, outside sign-in. A `webhook` row: no principal passes it through sign-in.
   'GET /oauth/client.json': ['no', 'no', 'no', 'no', 'no', 'no', 'no'],
 }
 const DECISION: Record<Want, ReturnType<typeof checkAccess>> = {
   ok: { ok: true }, obj: { ok: true, objectCheck: 'required' }, no: { refused: 'forbidden' },
   grant: { refused: 'forbidden', reason: 'grant_required' }, audit: { ok: true, audit: 'support.access' },
-  // P5 W1: an Admin's write on a technical row that isn't theirs to write (route 68).
+  // An Admin's write on a technical row that isn't theirs to write (route 68).
   ro: { refused: 'forbidden', reason: 'admin_read_only' },
 }
 const COLUMNS: readonly [string, () => Principal][] = [
@@ -518,7 +518,7 @@ describe('the invariant checks catch a bad row', () => {
     const redact = rowFor(DESIGN_ROWS, 'POST', '/api/webhooks/shopify/customers-redact')!
     expect(webhookProblems(DESIGN_ROWS.map(r => (r === redact ? { ...r, allow: ['admin' as const] } : r)))).toEqual(['POST /api/webhooks/shopify/customers-redact lets a principal in'])
     expect(webhookProblems(DESIGN_ROWS.map(r => (r === redact ? { ...r, class: 'open' as const } : r)))).toEqual(['POST /api/webhooks/shopify/customers-redact is not webhook'])
-    // M4-O1b: the public client ID page is one of the closed list too: no one is let in, and it must be a served route.
+    // The public client ID page is one of the closed list too: no one is let in, and it must be a served route.
     const clientId = rowFor(DESIGN_ROWS, 'GET', '/oauth/client.json')!
     expect(webhookProblems(DESIGN_ROWS.map(r => (r === clientId ? { ...r, allow: ['member' as const] } : r)))).toEqual(['GET /oauth/client.json lets a principal in'])
     expect(webhookProblems(DESIGN_ROWS.filter(r => r !== clientId))).toEqual(['GET /oauth/client.json is not webhook'])
@@ -600,7 +600,7 @@ function invariants(name: string, rows: readonly AccessRow[], canRows: CanRows |
         if (x.adminWrite) expect(x.allow).toContain('admin')
       }
     })
-    // Stage 1 M4-X (N40): the connection step rule is a closed list of two technical writes that list admin, never also
+    // The connection step rule is a closed list of two technical writes that list admin, never also
     // `adminWrite`; an allowed step passes only those two.
     it('adminStep rows are exactly 165 and 166, technical writes that list admin; an allowed step passes no other technical write', () => {
       const steps = rows.filter(x => x.adminStep).map(x => `${x.method} ${x.pattern}`).sort()
@@ -649,7 +649,7 @@ invariants('the design rows (p2-design section 3)', DESIGN_ROWS, DESIGN_CAN_ROWS
 invariants('server/access-matrix.ts', accessMatrix, committedCanRows)
 
 /**
- * Stage 1 M4: the one overlap the approved plan's routes make (section 6: route 163 beside route 71). Only
+ * The one overlap the approved plan's routes make (section 6: route 163 beside route 71). Only
  * `PUT /api/tools/connections/paused` matches both; route 71 comes first and serves it (404: `connections` names no
  * tool, and no connection id can be `paused`). It is allowed only while both rows give every principal the same
  * decision (checked below), so the overlap can never change who gets in. A new overlap still fails.

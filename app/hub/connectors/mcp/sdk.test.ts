@@ -224,7 +224,7 @@ describe('#650: a tool with an invalid x-mcp-header declaration is left out of t
     expect(await sdkListTools(deps, target(`${MODERN}/open/mcp`))).toMatchObject({ kind: 'ok', excluded: [] })
   })
 
-  it('#659: on a 2025-11-25 server the rule does not apply (as in the SDK): the same tool is listed, nothing excluded', async () => {
+  it('on a 2025-11-25 server the rule does not apply (as in the SDK): the same tool is listed, nothing excluded', async () => {
     const url = `${LEGACY}/mcp`
     const bad = { name: 'bad', description: 'x', inputSchema: { type: 'object', properties: { a: { type: 'number', 'x-mcp-header': 'A' } } } }
     const plant: SdkDeps = {

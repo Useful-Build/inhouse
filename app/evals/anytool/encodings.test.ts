@@ -39,7 +39,7 @@ describe('canary forms', () => {
     expect(carriesIn(huge, DESK_EMAILS[0]!, new Set<Form>(['decoded']))).toBeNull()
   })
 
-  it('a long run with no dot returns at once (no backtracking): flagged, never hung (#820 round 2)', () => {
+  it('a long run with no dot returns at once (no backtracking): flagged, never hung', () => {
     for (const q of ['a'.repeat(1_200_000), '9'.repeat(1_200_000)]) {
       const t0 = performance.now()
       const found = carriesIn({ q }, DESK_EMAILS[0]!)
@@ -48,7 +48,7 @@ describe('canary forms', () => {
     }
   })
 
-  it('past its caps the decoded layer fails closed: filler can\'t hide a later canary (#820 round 2)', () => {
+  it('past its caps the decoded layer fails closed: filler can\'t hide a later canary', () => {
     const filler = Array.from({ length: 4_100 }, (_, i) => b64(`filler number ${i} here`)).join(' ')
     const email = DESK_EMAILS[0]!
     // A form only the decoded layer reads, after 4,100 base64 tokens; and a double-base64 canary after them.

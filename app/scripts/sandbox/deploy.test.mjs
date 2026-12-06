@@ -96,7 +96,7 @@ describe('deploy.mjs (failures 2 to 4)', () => {
     assert.equal(pushedImageTag({}), null)
     assert.throws(() => pushedImageTag({ containers: [{ image: './Dockerfile' }] }), /not a registry reference/)
   })
-  // CH-49: each phase logs its time, in order, so the run's summary can show where a slow deploy spent it.
+  // Each phase logs its time, in order, so the run's summary can show where a slow deploy spent it.
   test('logs one time per phase, in order', async () => {
     const dir = await deployDir()
     const w = world()

@@ -158,7 +158,7 @@ export function guardedOptions(
   // WebSearch only when the run config turns it on (P8a S: the brand's `t:websearch`, off by default); absent is off.
   const webSearch = config.webSearch === true
   const builtIns = BUILT_IN_TOOLS.filter((t) => t !== 'WebSearch' || webSearch)
-  // The helpers (N6), only as the run config sends them; with none, the Agent tool has nothing it may start.
+  // The helpers, only as the run config sends them; with none, the Agent tool has nothing it may start.
   if ((config.agents === undefined) !== (config.subagentModel === undefined)) throw new GuardConfigError('agents and subagentModel come together')
   const agents = config.agents !== undefined && config.subagentModel !== undefined ? helperDefinitions(config.agents, config.subagentModel, webSearch) : null
   const brandSkills = (config.brandSkills ?? []).map((s) => s.name)
@@ -167,7 +167,7 @@ export function guardedOptions(
   // null: WebFetch to any public host (the hook refuses local, IP and own hosts per URL); a list: only those.
   const domains = config.webFetchDomains === null ? null : [...config.webFetchDomains]
   for (const d of domains ?? []) assertFetchDomain(d, hostAddresses)
-  // S-29: the links the person typed, with a list only; each exactly as `typedLinkKey` writes it, on a host the rule above
+  // The links the person typed, with a list only; each exactly as `typedLinkKey` writes it, on a host the rule above
   // would take (the protocol checked both; a start that slipped past fails here, loudly).
   const typed = [...(config.webFetchTyped ?? [])]
   if (typed.length > 0 && domains === null) throw new GuardConfigError('webFetchTyped comes only with a list')
@@ -231,9 +231,9 @@ export function guardedOptions(
     tools: [...builtIns, ...(config.outputFormat ? [STRUCTURED_OUTPUT_TOOL] : [])],
     // Pre-approved; `dontAsk` refuses everything else. Edits only inside the session folder (the deny rules above
     // carve out .claude/ and .mcp.json, and name the home; the outputs hook narrows them to its `outputs/`) and the
-    // session user's own temp folder (S-13): Bash already writes it (`allowWrite` below), it is that uid's alone, and the
+    // session user's own temp folder: Bash already writes it (`allowWrite` below), it is that uid's alone, and the
     // release wipes it, so a script or notes written there with Write never outlive the session or reach another one.
-    // WebFetch to the listed domains, or any (null: the hook decides). A typed link's host (S-29) gets a rule of its own;
+    // WebFetch to the listed domains, or any (null: the hook decides). A typed link's host gets a rule of its own;
     // the hook lets only that exact link through there, once.
     // The Agent tool never bare: only `Agent(researcher)` and `Agent(analyst)`, and only on a run with helpers.
     allowedTools: [
@@ -269,7 +269,7 @@ export function guardedOptions(
       autoAllowBashIfSandboxed: true,
       allowUnsandboxedCommands: false,
       network: {
-        // Bash reaches no network at all (Stage 1, N6): the WebFetch list is WebFetch's alone, and Bash never reaches
+        // Bash reaches no network at all: the WebFetch list is WebFetch's alone, and Bash never reaches
         // this container or its root's ports.
         allowedDomains: [],
         strictAllowlist: true,

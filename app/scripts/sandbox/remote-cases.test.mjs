@@ -1,4 +1,4 @@
-// remote-cases.mjs (CH-50). Ways the sandbox run could stay green while a remote case didn't run, written down first:
+// remote-cases.mjs. Ways the sandbox run could stay green while a remote case didn't run, written down first:
 //  1. a file with two remote cases loses one (a new skip, a broken gate) and the other keeps the file green;
 //  2. a file's remote cases vanish from the report altogether (renamed, filtered, the tag dropped at runtime);
 //  3. a new remote-only test joins the grep's set but not the tag's, or the other way round, or an untagged gated test

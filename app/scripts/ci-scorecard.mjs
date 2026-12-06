@@ -14,7 +14,7 @@
 //
 // Commands (in app/, `gh` signed in; GITHUB_REPOSITORY or --repo names the repo):
 //   scorecard --since <YYYY-MM-DD> --until <YYYY-MM-DD> [--markdown <file>] [--json <file>] [--cache <dir>]
-//       every ci.yml run created in the window (UTC days, both included), and the shadow selection's misses (CH-42):
+//       every ci.yml run created in the window (UTC days, both included), and the shadow selection's misses:
 //       for each failed PR or merge-queue run whose unit, runner or e2e job failed, the selection its changes job printed
 //       (app/scripts/shadow-select.mjs) against what failed. A miss is a failure in something the selector would have
 //       skipped: a unit test of a skipped project, an eval harness test with evals skipped, the runner's image steps
@@ -345,7 +345,7 @@ function jobLog(repo, jobId, cache) {
   return log
 }
 
-/** The shadow selection's misses over the window's failed runs (CH-42). Reads a log only where a miss is possible. */
+/** The shadow selection's misses over the window's failed runs. Reads a log only where a miss is possible. */
 function shadowScore(repo, runs, jobsById, cache) {
   const out = { read: 0, shadowed: 0, runsWithMisses: 0, misses: [], unclassified: [] }
   for (const run of runs) {

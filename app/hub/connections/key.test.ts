@@ -539,7 +539,7 @@ describe('the hand-registered app (kind `client`)', () => {
     expect(await giveApp(x, id)).toMatchObject({ ok: true, value: { state: 'sign_in_again' } })
   })
 
-  it('a disconnect drops it, with every other credential (#798): the id and secret are entered again, and are then taken', async () => {
+  it('a disconnect drops it, with every other credential: the id and secret are entered again, and are then taken', async () => {
     const x = world()
     const id = await prepSignin(x, 'drop', 'noreg')
     expect(await giveApp(x, id)).toMatchObject({ ok: true })

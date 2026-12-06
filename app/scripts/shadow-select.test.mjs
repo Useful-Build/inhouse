@@ -1,4 +1,4 @@
-// The shadow selector (CH-42): what it would skip, what it never skips, and the line the scorecard reads back. Its
+// The shadow selector: what it would skip, what it never skips, and the line the scorecard reads back. Its
 // rules must hold the import edges the app has today; the last test checks the ones its header names against the code.
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'

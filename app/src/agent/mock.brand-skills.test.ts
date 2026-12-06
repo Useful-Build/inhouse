@@ -61,7 +61,7 @@ describe('the mock: brand skills', () => {
     expect(a.read().skills.find(s => s.n === ours)!.used).not.toBe('Changed today')
   })
 
-  it('shares a skill with the team and takes it back, and it stays after a reload (Stage 2 A1)', async () => {
+  it('shares a skill with the team and takes it back, and it stays after a reload', async () => {
     const a = fresh()
     const vis = (m: InstanceType<typeof MockAgent>, n: string) => m.read().skills.find(s => s.n === n)?.visibility
     await a.setSkillSharing('Return reason summary', 'team')

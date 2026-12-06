@@ -137,7 +137,7 @@ describe('status cards, literal states', () => {
     // 2026-06-01 is a Monday (bit 0): a Tuesday-only routine has no slot due.
     expect(causes(view('2026-06-01T12:00:00Z', [], { ...ROUTINE, days_mask: 0b10 }))).toEqual([])
   })
-  it('a morning check moved to a day of the month (S-44): no not_run card on other days, one past the deadline on its day', () => {
+  it('a morning check moved to a day of the month: no not_run card on other days, one past the deadline on its day', () => {
     const monthly: RoutineFacts = { ...ROUTINE, days_mask: 1, month_day: 1 }
     // 2026-06-01 is a Monday and the 1st: due 06:00 EDT, so past 06:10 the card shows. Monday 2026-06-08 is not its day.
     expect(causes(view('2026-06-01T10:11:00Z', [], monthly))).toEqual(['not_run'])
