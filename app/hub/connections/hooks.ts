@@ -9,8 +9,8 @@
 // - afterCall (drift.ts): the call's result, with `commit` to store what it learned under the same fence.
 // - write: an MCP write, through `send` (exactly one POST; `sent` as call.ts reports it).
 // - revoke: best effort, the credentials a remove or a disconnect took out of the record.
-// The sign-in work fills `credentialFor` for the sign-in path, `revoke`, `startConnectionSignIn` and the `signinStart` operation
-// (oauth/flow.ts); the return leg (completeConnect, failConnect) is signin/core.ts's, over the same module.
+// oauth/flow.ts fills `credentialFor` for the sign-in path, `revoke`, `startConnectionSignIn` and the `signinStart` operation;
+// the return leg (completeConnect, failConnect) is signin/core.ts's, over the same module.
 // - methods (gateway side) and objectOps (in the connection's own object): the ConnectGateway methods owned by later
 //   packages (contract.ts names each owner).
 import type { ConfirmToolsRequest, ConnectionActor, ConnectionCredential, ConnectionState, ConnectionTools, DetectResult, HubErrorCode, HubResult, Instant, WriteToolInfo } from '../index/contract'

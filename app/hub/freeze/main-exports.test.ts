@@ -1,6 +1,6 @@
 // The freeze: the deployable main module's export names, read from its text in the node project
 // (main-exports.workers.test.ts holds the module's own exports to the same golden in workerd). Each name is deployed, and
-// The pack registry re-exports `ShopifyWriteSignIn` by name: never `export *`, which the workers pool can't read.
+// The main module re-exports `ShopifyWriteSignIn` by name from the pack registry: never `export *`, which the workers pool can't read.
 /// <reference types="vite/client" />
 import { describe, expect, it } from 'vitest'
 

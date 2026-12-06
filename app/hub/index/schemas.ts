@@ -154,7 +154,7 @@ export const WriteRequestSchema = z.strictObject({
   item: z.strictObject({ n: z.int().min(1).max(500), of: z.int().min(1).max(500) }).refine(i => i.n <= i.of, 'An item is at most the last one').optional(),
   idempotencyKey: z.string().regex(/^[A-Za-z0-9_:-]{1,200}$/).optional(),
 }).superRefine((r, ctx) => {
-  // An MCP write's pins only on an operation that reads them, and always there. None does yet, so a request carrying them is refused, `sent: 'no'`.
+  // An MCP write's pins only on an operation that reads them (PINNED_OPERATIONS: `mcp.tool.call`), and always there; on any other operation a request carrying them is refused, `sent: 'no'`.
   const pinned = r.expect.generation !== undefined
   if (pinned !== (PINNED_OPERATIONS as readonly string[]).includes(r.operation)) ctx.addIssue({ code: 'custom', path: ['expect', 'generation'], message: 'Pins only on an operation that reads them' })
 })

@@ -18,7 +18,7 @@
 // is held to what the script has left (sdk.ts `McpToolCall.budget`); a compiled tool is charged each answer its upstream
 // client returned (each Shopify GraphQL answer's data, each Slack MCP result), before the tool shapes them, and its
 // client refuses any request once the script's total is spent. Slack's raw answer is read inside its SignIn
-// (app/hub/signin/), so a Slack call is charged its result as the proxy hands it over (non-text parts already
+// (app/hub/signin/, Lane 4), so a Slack call is charged its result as the proxy hands it over (non-text parts already
 // dropped there): the closest point outside that object.
 //
 // Writes from a script. Only on a code_run call BrandAgent admitted (`propose`, so a `ProposalList`

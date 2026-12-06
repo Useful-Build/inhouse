@@ -5,7 +5,7 @@
 // reaches any public host (no mode is the list, so with no host listed it reaches none, never open), or `list` set
 // on purpose with no host allows any (it allows none); web search is on without the brand's `t:websearch` switch; a fetch host is left
 // while the brand's `t:webfetch_on` is off (both switches are brand settings, so both scopes are read); the helpers'
-// model doesn't follow the rule; open fetch mode isn't any public host, or a mode other than `open` widens it;
+// model doesn't follow the cheaper-helper rule (Sonnet helpers for an Opus or Fable turn); open fetch mode isn't any public host, or a mode other than `open` widens it;
 // typed links are on outside list mode, with reading off, or beside a host list that breaks the rule.
 import { describe, expect, it, vi } from 'vitest'
 import type { SettingRecord } from '../../shared/contract/settings.ts'

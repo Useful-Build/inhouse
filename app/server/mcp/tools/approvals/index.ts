@@ -6,7 +6,7 @@
 //  - `approval_get` and `approval_list` read only this person's own actions, never an admin's wider view.
 //  - `approval_withdraw` moves this chat's own `waiting` action to `withdrawn`.
 // `approval_request` needs two things only the egress has: the hub's word on each account (pause, label) and the
-// admission (this call bound to the main agent's own call in this turn). It wires both through the
+// admission (this call bound to the main agent's own call in this turn). The egress wires both through the
 // tool deps (`ToolDeps.approvals`, egress/actions.ts `approvalsWiring`); a call without that wiring is refused with a
 // fixed text. A routine's run asks the routine's creator. Results are fixed texts plus ids and the card's own server
 // words; the outbox's audit lines hold ids only.

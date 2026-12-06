@@ -29,7 +29,7 @@ export interface ResultOutput {
   statements: D1PreparedStatement[]
   /** The slot's `result_text` (the Routines page's last result); null when the handler has nothing to say. */
   summary: string | null
-  /** `invalid_result`, `incomplete`, `not_connected` or `run_failed`: kept on the slot when the scheduler gave no failure. */
+  /** `invalid_result`, `incomplete`, `not_connected` or `run_failed`: kept on the slot when the BrandAgent gave no failure. */
   failure?: string
   /** The Activity line on success instead of "Ran a routine" (a system routine's own words). */
   activity?: { template: ActivityTemplateId; fields: FieldValues }

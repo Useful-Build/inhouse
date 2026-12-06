@@ -148,7 +148,7 @@ export interface Harness {
   status: Map<string, ChatStatus>
   ctx(now: number, d1?: D1Database): TickContext
   tick(now: number, id?: string, d1?: D1Database): Promise<void>
-  /** Delivers a turn's end to `routine-end` as the scheduler would (with its payload). */
+  /** Delivers a turn's end to `routine-end` as the BrandAgent would (with its payload). */
   end(turn: FakeTurn, now: number, e?: Partial<Pick<TurnEndPayload, 'outcome' | 'failure' | 'structuredOutput'>>, d1?: D1Database): Promise<void>
 }
 

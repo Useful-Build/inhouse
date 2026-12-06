@@ -62,8 +62,7 @@ export type ToolTrust = 'own' | 'trusted' | 'untrusted'
 
 /**
  * `source` and `trust`: the hub account the tool reads (`shopify`, `slack:workspace`,
- * `mcp:<slug>`) and the hub's word on it. The hub fills both on every listed tool; until it does, the hub leaves them out, and
- * a reader takes a missing `trust` as `untrusted` (fail closed).
+ * `mcp:<slug>`) and the hub's word on it. The hub fills both on every listed tool; a reader takes a missing `trust` as `untrusted` (fail closed).
  */
 export type ToolInfo = { name: string; connector: string; description: string; inputSchema: Record<string, unknown>; source?: string; trust?: ToolTrust }
 
@@ -113,13 +112,12 @@ export type M4CallOptions = {
   /**
    * A `code_run` call BrandAgent admitted (the main agent, this live turn, this input's hash), so
    * a write tool in the script records a proposal instead of throwing. Never set for a helper or a run with no `actions`
-   * server. The hub refuses it (`invalid_args`) until proposals are built.
+   * server.
    */
   propose?: boolean
   /**
    * `listTools` resolves this one tool's connection from its slug and asks only that object (the
-   * egress's per-call "listed now" check). Until the lookup is built the hub doesn't read it and lists every tool (a
-   * superset, so a "listed now" check still holds). `callTool` refuses it (`invalid_args`).
+   * egress's per-call "listed now" check). `callTool` refuses it (`invalid_args`).
    */
   name?: string
 }

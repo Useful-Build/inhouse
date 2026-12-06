@@ -212,8 +212,7 @@ describe('schemas.ts mirrors contract.ts', () => {
     expect(ToolInfoSchema.safeParse({ ...tool, trust: 'yes' }).success).toBe(false)
   })
 
-  // The pins are refused on every operation that doesn't read them (all of them until one reads them), so a request that
-  // carries them is refused as it was before pins existed, never sent with them unread.
+  // The pins are refused on every operation that doesn't read them, so a request that carries them is refused, never sent with them unread.
   it('an MCP write pins generation, defHash and policyRev together, and only where an operation reads them', () => {
     const req = { actionId: 'ac_1', attempt: 1, requestId: 'ac_1:1', accountId: 'shopify:store', expect: { connectedAtMs: 5 }, operation: 'shopify.order.tag_add', args: {} }
     const pins = { generation: 3, defHash: 'a'.repeat(64), policyRev: 7 }

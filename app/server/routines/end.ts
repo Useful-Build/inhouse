@@ -1,4 +1,4 @@
-// A routine run's end: the `routine-end` due task the scheduler schedules when the slot's turn is final (across a
+// A routine run's end: the `routine-end` due task the BrandAgent schedules when the slot's turn is final (across a
 // question, once, at the true end). The whole end is one D1 batch and every
 // delivery runs all of it; each statement is idempotent, so a retry or a revive (route 51) re-runs it safely and
 // nothing doubles. A throw before the batch commits leaves nothing written. Never `poke` an end id: `poke` schedules with
@@ -52,7 +52,7 @@ export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskRe
   const out: ResultOutput = handler
     ? await handler.run(slot, { outcome: end.outcome, failure: end.failure, structuredOutput: end.structuredOutput }, { db, nowMs: now, hub: ctx.env.HUB as unknown as ReadGatewayLike, turnId: end.turnId, runId: end.runId })
     : { statements: [], summary: null }
-  // The scheduler sets `failure` only for failed and cancelled ends; every other end takes the handler's, or none.
+  // The BrandAgent sets `failure` only for failed and cancelled ends; every other end takes the handler's, or none.
   const failure = end.failure ?? out.failure ?? null
   // The line links the run the slot started (the trace route 33 admits by the slot's ids). A resumed turn ends
   // on a run of its own, which the slot doesn't name; the first end's run stays the slot's (statement 1's COALESCE).

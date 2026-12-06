@@ -1,7 +1,7 @@
 // Reads live from a connection: what the ReadGateway lists and runs for a tool connected by
 // address, through the gateway's deps, the connection's own object, connectionCall and the fixture servers. Every
 // "nothing reached the server" claim is read from the fixtures' own request log, with a control in the same test that
-// the path ran. Ways it could go wrong, written first :
+// the path ran. Ways it could go wrong, written first:
 //  - a hidden, new, `off` or write tool listed or run from the read path (a confirmed read runs in the same test);
 //  - a paused, unlisted or not-yet-reviewed connection's tools listed;
 //  - the per-call check reading every connection instead of the one its name names;

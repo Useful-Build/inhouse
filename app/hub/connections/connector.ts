@@ -1,7 +1,7 @@
 // A built connector's transport and its capability. Workers only
 // (imports cloudflare:workers); the rules it applies are connector-gate.ts's, tested in Node.
 //
-// - The code: a connector compiled into the hub (BUILT_CONNECTORS, each entry reviewed on its own, with its
+// - The code: a connector compiled into the hub (BUILT_CONNECTORS, each entry reviewed in its own Lane 4 PR, with its
 //   hosts and key place), loaded through the hub's one LOADER binding with `globalOutbound: null` and `env: {}`, under
 //   an id of the connector's id and a hash of its code, the connection and its generation (connector-gate.ts: one warm isolate
 //   never serves two connections, so module state can't cross them). Its own `fetch()`, `connect()` and
@@ -39,7 +39,7 @@ import {
 } from './connector-gate'
 
 /**
- * The connectors compiled into this hub: each entry is reviewed on its own (its hosts are egress hosts in code). Empty in the
+ * The connectors compiled into this hub: each entry is its own Lane 4 PR (its hosts are egress hosts in code). Empty in the
  * deployable build. The test build adds the kit's worked example (hub/testing/connectors.ts) beside it, never in this list.
  */
 export const BUILT_CONNECTORS: readonly BuiltConnector[] = []

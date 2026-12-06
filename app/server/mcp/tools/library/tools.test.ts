@@ -647,7 +647,7 @@ describe('search words (failure 4)', () => {
   })
 
   // The oracle: a file is found exactly when its name, lowercased, holds every query word lowercased. The fold is JS's, as
-  // the Library page's is: D1's lower() folds A to Z only, so "übersicht" would miss "Übersicht.csv" without it (the case-insensitive match).
+  // the Library page's is: D1's lower() folds A to Z only, so "übersicht" would miss "Übersicht.csv" without it (the JS fold).
   const word = fc.stringMatching(/^[A-Za-z0-9ÄÖÜäöüÉéßçÅå]{1,6}$/)
   const fold = (t: string) => t.toLowerCase()
   it('finds a name with a capital letter past A to Z in any case (#916)', async () => {

@@ -1,5 +1,4 @@
-// Routes 120 to 126 (a batch's full list and the asker's
-// withdraw): the outbox's cards and a person's answers to them. Brand people only
+// Routes 120 to 126 (125 is a batch's full list, 126 the asker's withdraw): the outbox's cards and a person's answers to them. Brand people only
 // (the matrix); the rules on the object are the outbox's, in its statements: the asker sees their own cards (with the
 // chat), an admin sees every card's facts (never another person's chat) and may resolve a "Needs a check"; only the
 // card's approver answers, undoes or resolves it otherwise. An admins card is any active admin's to answer, its

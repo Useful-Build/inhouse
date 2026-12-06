@@ -45,7 +45,7 @@ const gateway = (c: ConnectCtx): ConnectBinding => c.env.HUB_CONNECT as unknown 
 
 const scope = (c: ApiCtx) => ({ kind: 'server' as const, job: 'connect', requestId: c.requestId })
 
-/** The Inhouse member calling, now; null for anyone else. */
+/** The Inhouse member calling; null for anyone else. */
 const inhouseMember = (c: ApiCtx): string | null => (c.principal.kind === 'inhouse' ? c.principal.memberId : null)
 
 /** Who finishes a sign-in at route B: the Inhouse team, or an Admin. Null for anyone else. */

@@ -47,7 +47,7 @@
 //   run's transcripts instead of every chat's left behind. Without: all of them. Objects are read a few at a time.
 //   Empty in the local test build (no container writes a session); filled on the per-PR remote deploy.
 // - `ceiling`: { operation, enabled, perDayMax }: the one way an operation exists in the test build
-//   (no route writes the ceiling). Optional `unitsMax`, `bulkThreshold` and `batchMax`;
+//   (the test build's direct write, apart from route 151). Optional `unitsMax`, `bulkThreshold` and `batchMax`;
 //   left out, 0760's defaults. Answers `{ ok: true }`.
 // - `action`: { as: { memberId, chatId? }, operation, args, mode? }: the write tool's call
 //   through the egress's own `actions` handler (handleActions; `mode: 'ask_only'` is `approval_request` through the MCP
@@ -426,7 +426,7 @@ async function transcriptsOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'tr
   return ok({ texts: texts.filter((t): t is string => t !== undefined) })
 }
 
-/** `ceiling`: turns an operation on or off for the brand (the test build only: no route writes the ceiling). */
+/** `ceiling`: turns an operation on or off for the brand (the test build only, apart from route 151's checked write). */
 async function ceilingOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'ceiling' }>): Promise<TestFakesAnswer> {
   const nowMs = Date.now()
   const used = op.room ? (await first<{ n: number }>(env.DB, operationDayInUseSql(op.operation, dayOfUse(nowMs, await brandTimeZone(env.DB)))))?.n ?? 0 : 0

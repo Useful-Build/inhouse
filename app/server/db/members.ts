@@ -365,7 +365,7 @@ export function memberStore({ db, hook = s => s }: MemberStoreDeps) {
     row,
 
     /**
-     * Person deletion (no route until then): the row keeps its id and becomes "Former member"; title, email,
+     * Person deletion (no route yet): the row keeps its id and becomes "Former member"; title, email,
      * photo key and Access subject go (the identity can be invited again as someone new); the audit log is untouched.
      * The person's private brand skills ("Just me") go: they were theirs alone. Team skills
      * keep running with their `created_by` and `updated_by` links cleared to NULL so no person id stays on the skill.

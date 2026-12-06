@@ -1,6 +1,6 @@
 // Routes 160 and 167: detect an address, and the connection check.
 // Inhouse team only, each `technical`. The hub does the asking and the deciding; the handler checks the caller again,
-// refuses while the build switch is off (switch.ts, no deployable build asks the open internet or lists a tool
+// refuses while the build switch is off (switch.ts: no deployable build asks the open internet or lists a tool
 // until the switch is on), reads the body (160) and answers what the hub said.
 // - 160 asks the address with no credential and answers an outcome, one reason when it refuses, the era it found and the
 //   addresses by purpose. Never a body, a header or a server's text: the hub carries none. An answer that fails the contract

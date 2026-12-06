@@ -5,8 +5,8 @@
 // The rule, by credential class (the binding's destinations are exact: scheme, host, port, path; no query or fragment):
 // - a key or an access token goes only to `mcp`;
 // - a client secret, a refresh token and a code go only to `token`;
-// - a token being revoked, with the client's own credential, goes only to `revoke` (the endpoint is named and its
-//   class is unsaid; RFC 7009 sends exactly that, and nowhere else may receive it);
+// - a token being revoked, with the client's own credential, goes only to `revoke` (the spec names the endpoint but not its
+//   class; RFC 7009 sends exactly that, and nowhere else may receive it);
 // - nothing goes to `metadata`, `issuer`, `authorize` or `registration`: those are asked with no credential, ever.
 // Every hop is https to a public address and never follows a redirect (oauth/http.ts `mcpFetch` and `send` both use
 // `redirect: 'manual'`; a 3xx comes back with its Location removed). No caller's auth or forwarding header rides along.

@@ -1,5 +1,5 @@
 // Routes 29-33, 35-37 and 49 through their handlers, on the real migrations and the
-// real BrandAgent (its ports are compose.ts's fakes). Expected values are literals. Ways
+// real BrandAgent (its ports as compose.ts builds them). Expected values are literals. Ways
 // they can fail, written down first:
 //  1. another person's chat or turn answers anything but 404, or reaches `requireObject` (a caught refusal is a 403);
 //  2. a deleted chat, a bad body, an unknown model or a model switched off or unpriced is admitted;
