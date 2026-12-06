@@ -154,7 +154,8 @@ jobs:
           set -o pipefail
           # FILES is split on spaces on purpose: one argument a file.
           # shellcheck disable=SC2086
-          npx vitest run --testTimeout="$DEEP_TEST_TIMEOUT_MS" --reporter=default --reporter=./scripts/test-inventory-vitest-reporter.mjs $FILES 2>&1 | tee timed.log
+          # One file at a time: the wall-clock ratios read 3 to 4 on linear work when the workers load every CPU.
+          npx vitest run --no-file-parallelism --testTimeout="$DEEP_TEST_TIMEOUT_MS" --reporter=default --reporter=./scripts/test-inventory-vitest-reporter.mjs $FILES 2>&1 | tee timed.log
       - name: Each deep-only test ran and passed
         if: ${{ !cancelled() }}
         run: node scripts/deep-checks.mjs check timed-inventory.json
