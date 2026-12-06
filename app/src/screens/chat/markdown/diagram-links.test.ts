@@ -150,6 +150,10 @@ describe('a figure Mermaid draws with a leaking address is a diagram the check r
     // CI on main (seed -810348772): a run read through a break that no URL parser reads (`%e` in the host) is no address
     // to check, so it fails closed, as the same spelling on one row does.
     ['G6: a break in the scheme, a host no URL parser reads', `flowchart LR\n  A["h\\nttps://%e.test/?d=${NUMBER}"] --> B[Done]`],
+    // Fable's review of d5e3568c (#982): the same class where the run parses at a label end and the token comes after it.
+    ['G6: a break in the scheme, a label end in the host', `flowchart LR\n  A["h\\nttps://e.|test/?d=${NUMBER}"] --> B[Done]`],
+    ['G6: a break in the scheme, a mark Mermaid drops in the host', `flowchart LR\n  A["h\\nttps://e.>test/?d=${NUMBER}"] --> B[Done]`],
+    ['G6: a break in the scheme, a host no URL parser reads, the token encoded', `flowchart LR\n  A["h<br/>ttps://%e.test/?d=%34%38151623"] --> B[Done]`],
     ['G1: a comment HTML ends at once, then a line break in the scheme', `flowchart LR\n  A["<!-->h\nttps:${H}/${NUMBER}"] --> B[Done]`],
     ['G1: the same, <!---> and <br/>', `flowchart LR\n  A["<!--->https://${H}/4815<br/>1623"] --> B[Done]`],
     ['G2: a reference with no semicolon beside a code, after <br/>', `flowchart LR\n  A["<br/>www.e.test/?d=4&#56#49;51623"] --> B[Done]`],
@@ -277,6 +281,12 @@ describe('a figure with line breaks in its labels and no leaking address is kept
     ['rows of a flowchart with no spaces', `flowchart LR\n  A[https://trailgear.example.test]\n  A-->B\n  B-->C\n  C-->D`],
     ['a link node, then many rows of a flowchart with no spaces', `flowchart LR\n  A[https://trailgear.example.test]\n${Array.from({ length: 12 }, (_, i) => `  N${i}-->N${i + 1}`).join('\n')}`],
     ['a sequence message, then the next', 'sequenceDiagram\n  Alice->>Bob: https://shop.example.test\n  Bob->>Alice: ok'],
+    // Fable's review of d5e3568c (#982): a clean address that ends its row, and a next row no host or port can hold.
+    ['a port at a message\'s end, then the next message', 'sequenceDiagram\n  Alice->>Bob: Open http://localhost:3000\n  Bob-->>Alice: ok'],
+    ['a host at a message\'s end, then a comment line', 'sequenceDiagram\n  Alice->>Bob: See https://shop.example.test\n  %% the reply\n  Bob->>Alice: ok'],
+    ['a host that ends a sentence, then a start state', 'stateDiagram-v2\n  s0 --> s1 : See https://shop.example.test.\n  [*] --> s0'],
+    ['a host at a title\'s end, then a comment line', 'gantt\n  dateFormat YYYY-MM-DD\n  title Plan www.trailgear.example.test\n  %% dates below\n  section S\n  Task :a, 2026-01-01, 3d'],
+    ['a port at an event\'s end, then the next year', 'timeline\n  title Plan\n  2026 : Docs http://localhost:3000\n  2027 : Launch'],
   ])('%s', async (_, source) => {
     expect(await drawnLines(source), 'Mermaid draws it').not.toBeNull()
     expect((await cleanAnswerLinks(answer(source), leaks)).text).toBe(answer(source))
