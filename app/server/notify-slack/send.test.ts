@@ -577,7 +577,7 @@ describe('test 11: sendSystemNotice', () => {
     expect(renderNotice({ ...row!, unread: 1 } as NoticeRow, new Map()).text).toBe('Approval waiting')
   })
 
-  // The alerts copy is fixed in the sender. Before it, a caller's body reached Slack here; now it never does.
+  // The alerts copy is fixed in the sender. Before M2-N, a caller's body reached Slack here; now it never does.
   it('members and the alerts channel in one call: the bell carries the body, the alerts copy only the template title and the fixed text', async () => {
     const s = await scene()
     const { delivery, calls } = fakeDelivery()

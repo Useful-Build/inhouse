@@ -276,7 +276,7 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
     })
   }
 
-  /** Write-tools.ts, the hub's confirmed write tools now. */
+  /** The hub's confirmed write tools now (write-tools.ts). */
   async writeTools(): Promise<ConnectionWriteTools[]> {
     return hubWriteTools({
       connect: this.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'listWriteTools'>, db: this.env.DB,

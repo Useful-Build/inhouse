@@ -3,8 +3,8 @@
 //  - the operation is still enabled in the ceiling, the row's units within its `units_max` (Stage 1 M3-L, N23: the
 //    largest single call, whatever approved it, so a ceiling lowered during the hold stops the claim), and the row made
 //    under the current policy;
-//  - the account's generation is unchanged (`connector_accounts.connected_at_ms`, and no disconnect since); Stage 1
-//    For a connection's write, the generation is the hub's to check at the send instead, and Stage 2 A6: the
+//  - the account's generation is unchanged (`connector_accounts.connected_at_ms`, and no disconnect since);
+//    for a connection's write, the generation is the hub's to check at the send instead, and Stage 2 A6: the
 //    master switch `t:mcp_writes` is on, read here in the claim's own statement (permissions/mcp-writes.ts), so a flip to
 //    off during the hold stops the send;
 //  - the asker is still an active person whose role may do the operation (Stage 2 S-40: or, for a member, the mark

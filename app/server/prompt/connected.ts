@@ -249,7 +249,7 @@ export function turnPromptDeps(
     delivery: env.HUB_DELIVERY !== undefined,
     channels: async () => (await listedChannels(env.DB)).map(c => c.name),
     operations: () => enabledOperations(env.DB),
-    // Off in this build, the hub lists no connection, so the copy (which the sync no longer refreshes) names none.
+    // N51: off in this build, the hub lists no connection, so the copy (which the sync no longer refreshes) names none.
     connections: async () => (connections ? promptConnections(env.DB, await connectedWritesOn(env.DB, hubWrites)) : { list: [], dropped: 0 }),
   }
 }

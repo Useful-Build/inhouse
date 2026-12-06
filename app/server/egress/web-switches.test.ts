@@ -292,7 +292,7 @@ describe('a link the person typed (S-29) at the network seam', () => {
     expect(net.calls).toEqual([])
   })
 
-  // Review round 1: a host list stored as valid JSON of another type refuses before any claim, DNS or page.
+  // Review round 1 (#919): a host list stored as valid JSON of another type refuses before any claim, DNS or page.
   it.each(['true', 'false', '0', '["typed.example.net"]', '{"hosts":"typed.example.net"}'])('a host list stored as %s refuses (settings): no claim, zero network calls', async (json) => {
     await db.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 't:webfetch', ?, 1, 1, 'x', 'r') ON CONFLICT (owner, key) DO UPDATE SET value_json = excluded.value_json").bind(json).run()
     const net = countingNet()

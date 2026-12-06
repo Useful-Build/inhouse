@@ -127,7 +127,7 @@ test('a reduce is an exact destructive card, even for its asker; approved, it go
 
 test('a member\'s refund is an admins card; another currency is invalid_args; past the largest call over_limit', async ({ request }) => {
   await ceiling(request, REFUND, true)
-  // Was refused `needs_admin`. Said No to at once, so nothing of it goes out.
+  // Stage 1 M3-X (N25): was refused `needs_admin`. Said No to at once, so nothing of it goes out.
   const asked = await requestAction(request, danaId, REFUND, refundArgs())
   expect(asked).toMatchObject({ outcome: 'waiting', action: { verdict: 'exact', guardrail: 'money', approver_kind: 'admins', approver: 'role:admin' } })
   const no = await call(request, admin, 'POST', `/api/actions/${asked.action!.id}/answer`, { json: { choice: 'deny', ifRev: asked.action!.rev } })

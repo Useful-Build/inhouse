@@ -242,7 +242,7 @@ describe('mixed_script', () => {
     fc.assert(fc.property(name, n => {
       expect(nameFlags(n), n).toContain('mixed_script')
       expect(shown(n), n).toBe(false)
-      // Fast-check's counterexample, a Hangul choseong, U+3164 HANGUL FILLER and a Latin letter, and its kin.
+      // fast-check's counterexample, a Hangul choseong, U+3164 HANGUL FILLER and a Latin letter, and its kin.
     }), { numRuns: RUNS, examples: ['ᄀ\u3164A', 'ᄀ\u115FA', 'ᄀ\u1160A', 'ᄀ\uFFA0A', 'ᄀ\u2800A', 'A\u3164ᄀ'].map(n => [n]) })
   })
 

@@ -1,5 +1,5 @@
 // A connected tool's write through the egress's `actions` route, the outbox, the claim and the
-// ceiling's store, on the real D1 with a fake BrandAgent (its `writeTools` is the hub's `listWriteTools` answer). Stage 2
+// ceiling's store, on the real D1 with a fake BrandAgent (its `writeTools` is the hub's `listWriteTools` answer).
 // The product's master switch is the technical setting `t:mcp_writes` (missing = on), no longer a build constant.
 // Ways it can fail, written down first:
 //  1. the model chooses the connection, the tool or the hash (by naming them, or by putting them in its arguments), or

@@ -9,7 +9,7 @@
 //     `admins`, a card any active admin answers, first answer wins. Its guardrail is the effect's (or
 //     `bulk`); an admin-only operation with neither says `access` (only admins may approve it). Never a grant, whatever
 //     the origin. An admin's own call goes on (an exact card to themselves when an effect applies);
-//     A member's write to the one connected tool an Admin marked "members can approve"
+//     a member's write to the one connected tool an Admin marked "members can approve"
 //     (`DecideFacts.membersApprove`, members-approve.ts) goes on as an admin's would: its `unreviewed` flag makes it an
 //     exact card to the member themselves at step 5, every time, never a grant;
 //  5. an effect flag, or more records than the ceiling's `bulk_threshold` (1 to 5, D3): `exact` with that guardrail,

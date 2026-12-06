@@ -223,8 +223,8 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
     files: fileStore({ db: env.DB, bucket: env.FILES }),
     newFileId,
     // W6's `inhouse` MCP server (server/mcp/server/index.ts), acting as the grant's member only.
-    // Approval_request's wiring (the hub's accounts and N14's admission), the same as the actions route's.
-    // Notification_send's post to a listed channel goes through the outbox with the same wiring plus its own
+    // approval_request's wiring (the hub's accounts and N14's admission), the same as the actions route's.
+    // notification_send's post to a listed channel goes through the outbox with the same wiring plus its own
     // admission and the send's task; opaque to the egress (the one allowed import from the notifications tool).
     // The files bucket, for the Library tools' search and copy into the chat's `inputs/`.
     // `question_ask` only where this build turns questions on (server/questions/switch.ts: every build since M2-H).

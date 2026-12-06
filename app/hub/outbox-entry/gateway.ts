@@ -23,7 +23,7 @@ export type WriteOperationInput = {
 }
 
 /**
- * A Shopify write: the operation travels with the input (the write SignIn runs every `shopify.` operation, M3-S1). Stage 1
+ * A Shopify write: the operation travels with the input (the write SignIn runs every `shopify.` operation, M3-S1).
  * Typed by the pack write keys (pack-writes.ts), the core's name for the same keys.
  */
 export type ShopifyWriteOperationInput = WriteOperationInput & { operation: PackWriteKey }
