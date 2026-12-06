@@ -1,7 +1,8 @@
 // A ```mermaid fence in an answer, drawn as a diagram. Mermaid itself loads the first time one is drawn (diagram-engine.ts).
 // States: while the fence is still open (the answer is streaming) or Mermaid is drawing, a quiet line; once drawn, a
-// bordered card with the figure (scrolls sideways when wide), Copy and Show source; if the diagram can't be drawn, a note
-// above its source as a plain code block, and the error is logged.
+// bordered card with the figure (a wide one shrinks to the card, down to MIN_FIGURE_SCALE of its size, then scrolls
+// sideways), Copy and Show source; if the diagram can't be drawn, a note above its source as a plain code block, and the
+// error is logged.
 import { useContext, useEffect, useState, useSyncExternalStore } from 'react'
 import { IconButton, Window, WindowHeader } from '../../../ui'
 import { saveBlob } from '@/lib/save-file'
@@ -74,11 +75,23 @@ export function Diagram({ source, n, last }: { source: string; n: number; last: 
 
 const SOURCE_COPIED = 'Diagram source copied'
 
+/** A wide figure shrinks to fit the card only down to this share of its natural width; any smaller and its text turns unreadable, so the card scrolls instead. */
+export const MIN_FIGURE_SCALE = 0.7
+
+/** The figure box's widths, from the figure's natural width W: as wide as W but never wider than the card, and never under MIN_FIGURE_SCALE of W (the card's region scrolls past that). */
+export function figureBoxStyle(svg: string): { width: string; minWidth: string } | undefined {
+  // Its own width only (tidySvg sets it from the viewBox): one without stays at the browser's own size, never stretched.
+  const width = Number(/<svg\b[^>]*\swidth="([\d.]+)"/.exec(svg)?.[1] ?? 0)
+  if (!(width > 0)) return undefined
+  return { width: `min(100%, ${width}px)`, minWidth: `${Math.round(width * MIN_FIGURE_SCALE * 100) / 100}px` }
+}
+
 /** The look of each state. Takes the state, so a test can render every one. */
 export function DiagramCard({ n, source, view }: { n: number; source: string; view: DiagramView }) {
   const [showSource, setShowSource] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const [pngFailed, setPngFailed] = useState(false)
+  const box = view.kind === 'ready' ? figureBoxStyle(view.svg) : undefined
   const snippet = <CodeSnippet text={source} label={`Diagram ${n} source`} copyLabel={`Copy diagram ${n} source code`} onCopy={t => copyText(t, SOURCE_COPIED)} />
   if (view.kind === 'failed') {
     return (
@@ -103,10 +116,10 @@ export function DiagramCard({ n, source, view }: { n: number; source: string; vi
           <IconButton icon="open_in_full" label={`Expand diagram ${n}`} size={16} box="icon-sm" onClick={() => setExpanded(true)} />
         </span>
       </div>
-      {/* Focusable so a keyboard can scroll a wide diagram sideways. The figure inside is the image (role="img", its label). */}
+      {/* Focusable so a keyboard can scroll a diagram sideways when it is too wide to shrink to fit. The figure inside is the image (role="img", its label). */}
       <div role="region" aria-label={`Diagram ${n}`} tabIndex={0} className="min-w-0 overflow-x-auto px-4 pb-4">
         {/* figure-box: the figure paints only inside it (index.css), whatever it holds. */}
-        <div data-diagram-figure className="figure-box mx-auto w-fit" dangerouslySetInnerHTML={{ __html: view.svg }} />
+        <div data-diagram-figure className={`figure-box mx-auto ${box ? '[&>svg]:block [&>svg]:h-auto [&>svg]:w-full' : 'w-fit'}`} style={box} dangerouslySetInnerHTML={{ __html: view.svg }} />
       </div>
       {pngFailed && <p role="alert" className="m-0 border-t border-border px-4 py-2 text-sm text-foreground-3">Couldn't save diagram {n} as a PNG. Download SVG still works.</p>}
       {showSource && <div className="border-t border-border p-2">{snippet}</div>}

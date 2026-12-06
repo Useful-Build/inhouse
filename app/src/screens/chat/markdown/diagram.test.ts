@@ -7,7 +7,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { Markdown } from './renderer'
-import { DiagramCard } from './diagram'
+import { DiagramCard, MIN_FIGURE_SCALE, figureBoxStyle } from './diagram'
 import { MERMAID_CONFIG, readTheme } from './diagram-theme'
 import { endsInOpenFence } from './policy'
 
@@ -109,6 +109,35 @@ describe('the card for each state', () => {
     expect(html).toContain('Copy diagram 2 source')
     // The source stays folded until asked for.
     expect(html).not.toContain('flowchart LR')
+  })
+})
+
+describe('the inline figure fits the card', () => {
+  const sized = (w: number) => `<svg viewBox="0 0 ${w} 300" width="${w}" height="300" role="img"></svg>`
+  const card = (w: number) => renderToStaticMarkup(createElement(DiagramCard, { n: 1, source: FLOW, view: { kind: 'ready', svg: sized(w) } }))
+
+  it('is as wide as the figure but never wider than the card, and never under 70% of its width', () => {
+    expect(MIN_FIGURE_SCALE).toBe(0.7)
+    // Narrow: natural size (the card is wider than 400px, so min() picks 400px).
+    expect(figureBoxStyle(sized(400))).toEqual({ width: 'min(100%, 400px)', minWidth: '280px' })
+    // Slightly wide: the card's width wins in min(); the floor (490px) is below any card of 588px.
+    expect(figureBoxStyle(sized(700))).toEqual({ width: 'min(100%, 700px)', minWidth: '490px' })
+    // Very wide: the floor (840px) is above the card, so the region scrolls for the rest.
+    expect(figureBoxStyle(sized(1200))).toEqual({ width: 'min(100%, 1200px)', minWidth: '840px' })
+    // No width of its own: left at the browser's size (w-fit), never stretched across the card.
+    expect(figureBoxStyle('<svg role="img"></svg>')).toBeUndefined()
+    expect(/<div data-diagram-figure[^>]*>/.exec(renderToStaticMarkup(createElement(DiagramCard, { n: 1, source: FLOW, view: { kind: 'ready', svg: '<svg role="img"></svg>' } })))?.[0]).toMatch(/class="figure-box mx-auto w-fit"(?![^>]*style=)/)
+  })
+
+  it('puts those widths on the figure box, and makes the svg fill it', () => {
+    const html = card(700)
+    const box = /<div data-diagram-figure[^>]*>/.exec(html)?.[0] ?? ''
+    expect(box).toContain('width:min(100%, 700px)')
+    expect(box).toContain('min-width:490px')
+    expect(box).toContain('figure-box')
+    expect(box).toContain('[&amp;&gt;svg]:w-full')
+    expect(box).toContain('[&amp;&gt;svg]:h-auto')
+    expect(html).toMatch(/aria-label="Diagram 1" tabindex="0"[^>]*overflow-x-auto/)
   })
 })
 
