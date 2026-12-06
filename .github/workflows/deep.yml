@@ -3,7 +3,8 @@
 # tests. github.token opens or updates the one issue and reads this workflow's last green run; nothing else.
 #   shares: the whole unit suite, 10 times, each a share of the deep tier (PROP_TIER=deep, PROP_SHARE=k/10) on its own
 #     seed. shared/testing/prop-budget.ts gives each named tier max(its PR count, 1,000 / 10) per share and
-#     build-support/prop-seed.ts gives a property with no count of its own 100 per share, so 10 shares draw 1,000 or
+#     a property with no count of its own draws fast-check's default 100 per share (no global count: a fixed test runs
+#     once; prop-budget.ts refuses fewer than 10 shares), so 10 shares draw 1,000 or
 #     more of each of those. Not every property: one with a fixed count of its own keeps it per share, so one under 100
 #     draws 10 times it, under 1,000 (scripts/prop-fixed-runs.test.mjs pins those sites; moving them to a tier is
 #     CH-31's). Each share fails unless its log shows it ran as that share of the deep tier. Share 1 also runs the

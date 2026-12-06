@@ -1,5 +1,6 @@
 // build-support/prop-seed.ts (#968 review H1): each property draws from its own seed, derived from the run's one seed,
 // so two properties in one test draw different inputs and the run's seed replays both.
+import { it as fcIt } from '@fast-check/vitest'
 import fc from 'fast-check'
 import { describe, expect, inject, it } from 'vitest'
 import { deriveSeed } from './derive-seed.ts'
@@ -10,6 +11,17 @@ function drawnBy(n: number): number[] {
   fc.assert(fc.property(fc.integer(), v => { seen.push(v); return true }), { numRuns: n })
   return seen
 }
+
+// A fixed test from @fast-check/vitest runs its body `numRuns ?? 1` times (its global count), with beforeEach once: it
+// must run once in every tier, the deep tier's shares included (deep.yml's first run ran each 100 times).
+let fixedBodies = 0
+describe('a fixed test from @fast-check/vitest (build-support/prop-seed.ts sets no global count)', () => {
+  fcIt('a fixed test, no .prop', () => { fixedBodies++ })
+  it('ran its body once, and fast-check has no global count', () => {
+    expect(fixedBodies).toBe(1)
+    expect(fc.readConfigureGlobal().numRuns).toBeUndefined()
+  })
+})
 
 describe('each property\'s seed (build-support/prop-seed.ts)', () => {
   it('two properties back to back in one test draw different inputs, each from a seed the run\'s seed derives', () => {

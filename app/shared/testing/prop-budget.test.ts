@@ -38,7 +38,7 @@ describe('the property budget (CH-27)', () => {
     expect(resolved).toEqual(Object.fromEntries(NAMES.map(t => [t, BEFORE[t](n)])))
   })
 
-  it.each([1, 4, 10, 20])('the deep tier in %i shares draws at least DEEP_DRAWS per share tier, and never fewer than the PR count per share', n => {
+  it.each([10, 20, 50])('the deep tier in %i shares draws at least DEEP_DRAWS per share tier, and never fewer than the PR count per share', n => {
     for (let k = 1; k <= n; k++) {
       const mode = readPropMode({ PROP_TIER: 'deep', PROP_SHARE: `${k}/${n}` })
       for (const t of NAMES) {
@@ -66,6 +66,10 @@ describe('the property budget (CH-27)', () => {
     [{ VITE_PROP_RUNS: '0' }, /VITE_PROP_RUNS/],
     [{ VITE_PROP_RUNS: '1e3' }, /VITE_PROP_RUNS/],
     [{ VITE_PROP_RUNS: '1000', PROP_TIER: 'deep' }, /two budgets/],
+    // Under 10 shares a property with no count of its own would draw fast-check's 100 a share, under DEEP_DRAWS.
+    [{ PROP_TIER: 'deep' }, /10 shares or more.*"1\/1"/],
+    [{ PROP_TIER: 'deep', PROP_SHARE: '4/4' }, /10 shares or more/],
+    [{ PROP_TIER: 'deep', PROP_SHARE: '1/9' }, /10 shares or more/],
   ])('refuses a mode it can\'t read: %o', (env, message) => {
     expect(() => readPropMode(env)).toThrow(message)
   })
