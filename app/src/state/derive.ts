@@ -555,8 +555,6 @@ export function todayCopy(ctx: Ctx): TodayCopy {
 }
 
 export type Tone = 'grey' | 'blue' | 'amber' | 'ink'
-/** The text color class for each tone. */
-export const TONE_TEXT: Record<Tone, string> = { grey: 'text-foreground-3', blue: 'text-brand', amber: 'text-warning-text', ink: 'text-foreground-2' }
 
 export interface IssueCard {
   problem: Problem
@@ -694,11 +692,6 @@ export const riskLabel = (dv: DraftView): string | null => {
   if (!amount || !dv.problem.draft.money) return dv.waitsLabel
   return `${amount.direction === 'claim' ? 'Claims' : 'Spends'} ${fmtMoney(amount.money, display())}`
 }
-
-/** The icon for a draft's kind, on the Today sheet's small tile. */
-export const kindIcon = (kind: string): string =>
-  /mail|email/i.test(kind) ? 'mail' : /purchase order/i.test(kind) ? 'inventory_2' : /case/i.test(kind) ? 'description'
-    : /ticket/i.test(kind) ? 'support_agent' : /shopify/i.test(kind) ? 'storefront' : 'edit_note'
 
 /**
  * Exactly the waiting drafts Today offers one-tap Approve for: no money and no customers involved, and not a Run job a

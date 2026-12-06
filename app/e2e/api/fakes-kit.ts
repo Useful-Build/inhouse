@@ -170,8 +170,6 @@ export async function freshConnect(request: APIRequestContext, o: ConnectOptions
   return c
 }
 
-/** The state value in a minted callback is the start's own: kept for the spec that reuses or swaps it. */
-export const TEST_USER = SLACK_TEST.user
 /** The workspace the fake answers by default, and another one (workspace_mismatch). */
 export const TEAM = { home: SLACK_TEST.teamId, other: SLACK_TEST.otherTeamId } as const
 

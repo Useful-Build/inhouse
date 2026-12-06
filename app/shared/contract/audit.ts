@@ -573,4 +573,3 @@ export type AuditLine = z.infer<typeof AuditLineSchema>
 
 /** `GET /api/audit?cursor&limit`: a page of lines, newest first. */
 export const AuditPageSchema = pageOf(AuditLineSchema)
-export type AuditPage = z.infer<typeof AuditPageSchema>

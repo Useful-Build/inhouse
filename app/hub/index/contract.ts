@@ -396,9 +396,6 @@ export type WriteToolInfo = {
 
 // ---- Stage 1 M3 (card details, #488): the facts an approval card shows ----
 
-/** The most order and variant ids one `cardFacts` call names (a tag call's 100 orders; a draft order's 20 variants). */
-export const CARD_FACTS_MAX = { orders: 100, variants: 20 } as const
-
 /**
  * `expect` is the write account's generation and store, as a write's (`WriteRequest.expect`): a store or connection that
  * changed since is refused, so a card never shows another store's customers.

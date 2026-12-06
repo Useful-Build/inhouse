@@ -65,8 +65,6 @@ export const SnapshotManifestSchema = z.object({
   deletionLog: z.object({ key: z.string().min(1), objects: Count, sha256: Sha256 }),
 })
 
-export type SnapshotManifest = z.infer<typeof SnapshotManifestSchema>
-
 /** `restore/<restoreId>/snapshot/deletion-log.json`: every deletion-log key with its etag at the snapshot. */
 export const DeletionLogListSchema = z.object({
   format: z.literal(1),

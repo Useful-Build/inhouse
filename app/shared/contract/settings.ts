@@ -102,4 +102,3 @@ export const SettingWriteInputSchema = z.object({ value: z.unknown(), ifRev: z.n
 
 /** `GET /api/settings/<scope>`: every key of the scope that has a value or a history. A key not listed was never set (rev 0). */
 export const SettingsListSchema = z.object({ items: z.array(SettingRecordSchema) })
-export type SettingsList = z.infer<typeof SettingsListSchema>

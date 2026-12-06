@@ -10,7 +10,6 @@ export const RowIfRevSchema = z.number().int().min(1).max(999_999_999)
 
 /** A permission grant's id: `pg_` + 128 random bits (N10). */
 export const PermissionIdSchema = z.string().regex(/^pg_[A-Za-z0-9_-]{22}$/)
-export type PermissionId = z.infer<typeof PermissionIdSchema>
 
 /**
  * Why an action needs an exact approval (N9). `money`, `customer`, `destructive` and `access` come from the operation's
@@ -22,7 +21,6 @@ export type Guardrail = z.infer<typeof GuardrailSchema>
 
 /** The connected tool an action or a grant writes to, as the person sees it: `{ accountId: 'shopify:store', label: 'Shopify (Store A)' }`. */
 export const WriteToolRefSchema = z.object({ accountId: z.string(), label: z.string() })
-export type WriteToolRef = z.infer<typeof WriteToolRefSchema>
 
 /** Who holds a grant: one member (chat and job turns in that member's own chats), or the brand (no route creates one in M2). */
 export const PermissionHolderSchema = z.discriminatedUnion('kind', [
@@ -42,7 +40,6 @@ export const PermissionLimitsSchema = z.object({
   unitsLabel: z.string(),
   effectivePerDay: z.number().int().min(0),
 })
-export type PermissionLimits = z.infer<typeof PermissionLimitsSchema>
 
 /** One live grant, as `permissions()` lists it. `operation` is the server's operation key, opaque to the client. */
 export const PermissionSchema = z.object({
@@ -76,4 +73,3 @@ export type PermissionsList = z.infer<typeof PermissionsListSchema>
 
 /** `removePermission(id, ifRev)`. */
 export const RemovePermissionInputSchema = z.object({ ifRev: RowIfRevSchema }).strict()
-export type RemovePermissionInput = z.infer<typeof RemovePermissionInputSchema>

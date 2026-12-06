@@ -6,7 +6,6 @@ import { ChatIdSchema, TurnIdSchema } from './chat-ids.ts'
 
 /** A job's id: `j_` + 128 random bits (its continuation keys are `job_<jobId>_<n>`). */
 export const JobIdSchema = z.string().regex(/^j_[A-Za-z0-9_-]{22}$/)
-export type JobId = z.infer<typeof JobIdSchema>
 
 export const JobStateSchema = z.enum(['running', 'waiting', 'ended'])
 export type JobState = z.infer<typeof JobStateSchema>

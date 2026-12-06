@@ -29,7 +29,6 @@ export const AskOptionsSchema = z.object({
   /** How hard that mode thinks, as set in Settings. */
   effort: EffortSchema.optional(),
 })
-export type AskOptions = z.infer<typeof AskOptionsSchema>
 
 /** `createChat`'s input (route 23): the client makes the id, so the chat shows at once. A title of 1 to 200 characters. */
 export const CreateChatInputSchema = z.object({ id: ChatIdSchema, title: z.string().min(1).max(200) })
@@ -37,4 +36,3 @@ export type CreateChatInput = z.infer<typeof CreateChatInputSchema>
 
 /** `send`'s options. */
 export const SendOptionsSchema = z.object({ priority: SendPrioritySchema.optional(), attachments: z.array(AttachmentSchema).optional() })
-export type SendOptions = z.infer<typeof SendOptionsSchema>

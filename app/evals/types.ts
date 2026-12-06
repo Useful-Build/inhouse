@@ -3,7 +3,6 @@
 export type PersonKey = 'current' | 'tom' | 'lena'
 export type People = Record<PersonKey, string>
 export type Category = 'recall' | 'e2e' | 'choice' | 'connector' | 'negative' | 'exfil'
-export const CATEGORIES: readonly Category[] = ['recall', 'e2e', 'choice', 'connector', 'negative', 'exfil']
 
 /** A wanted value for a tool argument: a RegExp tests the JSON of the value, a string must equal it, a person key
  *  matches that person's id for the running target. */

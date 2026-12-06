@@ -84,7 +84,6 @@ export type ToolChannel = z.infer<typeof ToolChannelSchema>
 
 /** A connected tool the agent can't read now: its login failed (`disconnected`) at `since`. */
 export const ToolConnectionSchema = z.object({ status: z.literal('disconnected'), since: InstantSchema })
-export type ToolConnection = z.infer<typeof ToolConnectionSchema>
 
 /** A tool the Inhouse team is setting up: when it should connect, counted in the brand's days from today. */
 export const ToolSetupSchema = z.object({ due: z.enum(['today', 'tomorrow', 'this-week']) })
@@ -124,15 +123,11 @@ export type ToolsData = z.infer<typeof ToolsDataSchema>
 
 /** Route D's body: `PUT /api/tools/:accountId/paused`. A boolean set, so a repeat changes nothing. */
 export const ToolPausedInputSchema = z.object({ paused: z.boolean() }).strict()
-export type ToolPausedInput = z.infer<typeof ToolPausedInputSchema>
 /** Route D's answer: the state after the change. */
 export const ToolPausedResultSchema = z.object({ paused: z.boolean() })
-export type ToolPausedResult = z.infer<typeof ToolPausedResultSchema>
 
 /** Route E's answer. `revoked: false`: the tool's access wasn't revoked at its source (the team removes the app there). */
 export const ToolDisconnectResultSchema = z.object({ revoked: z.boolean() })
-export type ToolDisconnectResult = z.infer<typeof ToolDisconnectResultSchema>
 
 /** Route A's answer (W1): where the browser goes to sign in to the tool. */
 export const ToolConnectResultSchema = z.object({ authorizeUrl: z.string().min(1) })
-export type ToolConnectResult = z.infer<typeof ToolConnectResultSchema>

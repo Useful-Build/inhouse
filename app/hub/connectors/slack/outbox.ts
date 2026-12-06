@@ -20,7 +20,6 @@ export const SlackChannelPostArgsSchema = z.strictObject({
   text: z.string().min(1).max(TEXT_MAX),
   title: z.string().min(1).max(TITLE_MAX).optional(),
 })
-export type SlackChannelPostArgs = z.infer<typeof SlackChannelPostArgsSchema>
 
 export type SlackOutboxStub = SlackPostStub & {
   status(accountId: string): Promise<HubResult<AccountStatus>>

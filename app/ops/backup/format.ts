@@ -16,8 +16,6 @@ export const READ_PAGE_ROWS = 5_000
 /** A `snapshot` table is read whole inside one batch; past this the batch's result is too big to hold. */
 export const SNAPSHOT_MAX_ROWS = 10_000
 
-export type CellValue = string | number | null
-
 const encoder = new TextEncoder()
 
 /** One row as its NDJSON line (with the newline). A value other than a string, a finite number or null throws by name. */

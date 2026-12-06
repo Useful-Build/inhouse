@@ -75,5 +75,3 @@ export function TraceRowMark({ tool, icon, status, tileSize = 'xs', iconSize = 1
     </TraceIcon>
   )
 }
-
-export type TraceLineStatus = ComponentProps<typeof TraceLine>['status']

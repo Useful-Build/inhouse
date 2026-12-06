@@ -282,8 +282,3 @@ export function renewalBackoffMs(failures: number, retryAfterMs?: number): numbe
   const base = RENEWAL_BACKOFF_MS[Math.min(Math.max(failures, 1), RENEWAL_BACKOFF_MS.length) - 1]!
   return retryAfterMs !== undefined ? Math.max(base, retryAfterMs) : base
 }
-
-/** Maps a renewal failure to the hub error code recorded on `lastError` (never a raw upstream string). */
-export function renewalErrorCode(outcome: RenewalOutcome): HubErrorCode {
-  return outcome.code
-}

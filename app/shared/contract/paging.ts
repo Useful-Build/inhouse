@@ -10,7 +10,6 @@ export const PageRequestSchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
   cursor: CursorSchema.optional(),
 }).strict()
-export type PageRequest = z.infer<typeof PageRequestSchema>
 
 export const pageOf = <T extends z.ZodType>(item: T) => z.object({ items: z.array(item), nextCursor: CursorSchema.nullable() })
 export type Page<T> = { items: T[]; nextCursor: string | null }

@@ -66,9 +66,11 @@ export function useRevealed(text: string, animate: boolean, part?: { chat: strin
     const t = setTimeout(() => setN(nextShown(text, len)), TICK_MS)
     return () => clearTimeout(t)
   }, [reveals, text, len, done])
+  const chat = part?.chat
+  const id = part?.id
   useEffect(() => {
-    if (reveals && done && part && text.length > 0) markRevealed(part.chat, part.id)
-  }, [reveals, done, text.length, part?.chat, part?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (reveals && done && chat !== undefined && id !== undefined && text.length > 0) markRevealed(chat, id)
+  }, [reveals, done, text.length, chat, id])
   // Leaving mid-reveal counts as revealed: the part is not revealed again from the start when the chat comes back.
   const last = useRef({ part, started: false })
   useEffect(() => { last.current = { part, started: reveals && len > 0 } })
