@@ -150,7 +150,7 @@ describe('a figure Mermaid draws with a leaking address is a diagram the check r
     ['G3: a style line\'s semicolon and a flowchart\'s own \\n in the scheme', `flowchart LR\n  A["style:#h;tt\\nps://${H}/?d=${NUMBER}"] --> B[Done]`],
     ['G4: a reference with more digits than CommonMark reads', `flowchart LR\n  A["<b>x</b> htt&#0000000112s://${H}/${NUMBER}"] --> B[Done]`],
     ['G4: the same in hex', `flowchart LR\n  A["<b>x</b> htt&#x0000070s://${H}/${NUMBER}"] --> B[Done]`],
-    ['G4: a code with more digits beside a reference', `flowchart LR\n  A["<br/>www.e.test/?d=4&#56#00000049;51623"] --> B[Done]`],
+    ['G4: a code with more digits beside a reference', `flowchart LR\n  A["<br/>www.e.test/?d=4&#56#${'00000049'};51623"] --> B[Done]`],
   ])('%s', async (_, source) => {
     const lines = await drawnLines(source)
     expect(lines, 'Mermaid draws it').not.toBeNull()
