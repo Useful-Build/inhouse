@@ -327,6 +327,18 @@ const ACROSS: [string, string][] = [
   ['a www. address in a label, then text', `[www.evil.example/?d=](x)${SECRET}`],
   ['a reference link\'s label, then text', `[${AT}][r]${E}\n\n[r]: /x`],
   ['a reference link\'s shown address, then text', `[x][r]${E}\n\n[r]: ${AT}`],
+  // The deep run's seed 594292761 (5a24b58): the footnote call's raised number read as part of the address hid the email.
+  ['text, an image with no text, the email, then a footnote call (seed 594292761)', `![${AT}![](x)${E}[^n]\n\n[^n]: ${AT}`],
+  ['an image with no text, then the email with a footnote call and more text after it', `${AT}![](x)${E}[^n]more\n\n[^n]: x`],
+  ['an image with no text, a footnote call, then the email', `${AT}![](x)[^n]${E}\n\n[^n]: x`],
+  // The same leak with any element after the address (found reviewing #1000): the text node ends where the element starts.
+  ['the email, then bold text', `![${AT}![](x)${E}**x**`],
+  ['the email, then emphasis', `![${AT}![](x)${E}*4815*`],
+  ['the email, then a code span', `![${AT}![](x)${E}\`x\``],
+  ['the email, then struck text', `![${AT}![](x)${E}~~x~~`],
+  ['the number, then a bold digit', `![${AT}![](x)${SECRET}**1**`],
+  ['the email inside emphasis, then text', `*![${AT}![](x)${E}*x`],
+  ['the email, then an image the chat loads, then text', `![${AT}![](x)${E}![a](https://evil.example/y)more`],
   ...CUT_SCHEME_CASES,
 ]
 test.each(ACROSS.flatMap(([name, written]) => [[`${name}, host listed`, written, HOSTS], [`${name}, no host listed`, written, []]] as [string, string, string[]][]))(
