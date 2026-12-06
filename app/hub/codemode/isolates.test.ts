@@ -11,13 +11,49 @@ import { ok } from '../index/errors'
 import type { CallerScope } from '../index/contract'
 import { buildRegistry, type ConnectionReadResult, type ConnectorModule, type ReadyGatewayDeps, type ScriptReadOptions } from '../registry/registry'
 import { ScriptApi } from './api'
-import { IsolateLedger } from './isolates'
+import { IsolateLedger, type Timer } from './isolates'
 import { codeRun } from './route'
 import { createSandbox } from './sandbox'
 import { codeScriptId } from './script'
 import { shopifyConnector } from '../packs/ecommerce-shopify/route'
 
 const run: CallerScope = { kind: 'run', runId: 'run-iso', principalId: 'p-1', requestId: 'req-iso' }
+
+/**
+ * A clock the test moves (CH-15: no wall-clock asserts): `now` reads it, and a timer, in the ledger's form or the
+ * sandbox's, fires once `advance` passes its due time. Nothing here waits on the real clock.
+ */
+function manualClock() {
+  let nowMs = 0
+  const timers: { at: number; fire: () => void; live: boolean }[] = []
+  const add = (ms: number, fire: () => void) => {
+    const t = { at: nowMs + ms, fire, live: true }
+    timers.push(t)
+    return () => { t.live = false }
+  }
+  return {
+    now: () => nowMs,
+    timer: (ms: number): Timer => {
+      let fire!: () => void
+      const promise = new Promise<void>(r => (fire = r))
+      return { promise, cancel: add(ms, fire) }
+    },
+    setTimer: (ms: number, fn: () => void) => add(ms, fn),
+    /** Moves the clock on, fires the timers now due, and lets what they woke run. */
+    async advance(ms: number) {
+      nowMs += ms
+      for (const t of timers) if (t.live && t.at <= nowMs) { t.live = false; t.fire() }
+      await new Promise<void>(r => setImmediate(r))
+    },
+  }
+}
+/** Whether a promise has settled, after what is ready to run has run. */
+async function settled(p: Promise<unknown>): Promise<boolean> {
+  let done = false
+  void p.then(() => { done = true }, () => { done = true })
+  await new Promise<void>(r => setImmediate(r))
+  return done
+}
 type Script = (api: ScriptApi, state: Record<string, unknown>) => Promise<unknown>
 
 /** A loader that keeps each id's isolate (its module `state`) until the test drops it, and runs the id's script. */
@@ -196,43 +232,60 @@ describe('the ledger', () => {
   })
 
   it('a wait is bounded: past it the waiter gets no turn (null), and the holder keeps its own', async () => {
-    const l = new IsolateLedger({ holdMs: 60_000 })
+    const clock = manualClock()
+    const l = new IsolateLedger({ holdMs: 60_000, now: clock.now, timer: clock.timer })
     const holder = (await l.acquire('a', 1_000))!
-    const started = Date.now()
-    expect(await l.acquire('a', 30)).toBeNull()
-    expect(Date.now() - started).toBeLessThan(1_000)
+    const waiter = l.acquire('a', 30)
+    // Queued behind the holder until its wait runs out, not a moment before.
+    await clock.advance(29)
+    expect(await settled(waiter)).toBe(false)
+    await clock.advance(1)
+    expect(await waiter).toBeNull()
     expect(l.held).toBe(1)
     holder()
   })
 
   it('a holder that never lets go blocks the id no longer than its hold', async () => {
-    const l = new IsolateLedger({ holdMs: 40 })
+    const clock = manualClock()
+    const l = new IsolateLedger({ holdMs: 40, now: clock.now, timer: clock.timer })
     // Taken and never released (its request was cancelled before its finally ran).
     expect(await l.acquire('a', 1_000)).not.toBeNull()
-    const started = Date.now()
-    const next = await l.acquire('a', 5_000)
-    expect(next).not.toBeNull()
-    expect(Date.now() - started).toBeLessThan(1_000)
-    next!()
+    const next = l.acquire('a', 5_000)
+    await clock.advance(39)
+    expect(await settled(next)).toBe(false)
+    await clock.advance(1)
+    const turn = await next
+    expect(turn).not.toBeNull()
+    turn!()
   })
 })
 
 describe('the sandbox gives up on a turn it can\'t get within its deadline (#808 round 2)', () => {
   it('answers timeout without entering the isolate, and the next run of the code runs once the hold expires', async () => {
     const loader = new StandInLoader()
-    const ledger = new IsolateLedger({ holdMs: 150 })
-    const sandbox = createSandbox({ loader: loader as unknown as WorkerLoader, bumpCounter: async () => ok({ ok: true, count: 1 }), ledger, deadlineMs: 50, bindingFor: api => api })
+    const clock = manualClock()
+    const ledger = new IsolateLedger({ holdMs: 150, now: clock.now, timer: clock.timer })
+    const sandbox = createSandbox({ loader: loader as unknown as WorkerLoader, bumpCounter: async () => ok({ ok: true, count: 1 }), ledger, deadlineMs: 50, now: clock.now, setTimer: clock.setTimer, bindingFor: api => api })
     const code = 'return 7'
     const id = await codeScriptId(code)
     loader.scripts.set(id, async () => 7)
     // A holder of this id that never lets go.
     expect(await ledger.acquire(id, 1_000)).not.toBeNull()
+    // The run has asked the ledger for its turn (signalled, not waited for on the clock).
+    let asked!: () => void
+    const asking = new Promise<void>(r => (asked = r))
+    const acquire = ledger.acquire.bind(ledger)
+    ledger.acquire = (...args) => (asked(), acquire(...args))
     const api = () => new ScriptApi({ graphql: async () => ok({ data: null }) }, '2026-10', {}, { call: async () => ({ ok: true, value: null, bytes: 0 }) })
-    const started = Date.now()
-    expect(await sandbox.run(code, api())).toMatchObject({ outcome: 'timeout', carried: [] })
-    expect(Date.now() - started).toBeLessThan(1_000)
+    const first = sandbox.run(code, api())
+    await asking
+    await clock.advance(49)
+    expect(await settled(first)).toBe(false)
+    await clock.advance(1)
+    expect(await first).toMatchObject({ outcome: 'timeout', carried: [] })
     expect(loader.gets).toBe(0)
-    await new Promise(r => setTimeout(r, 160))
+    // The hold expires at 150: the next run of the code takes it over and runs.
+    await clock.advance(110)
     expect(await sandbox.run(code, api())).toMatchObject({ outcome: 'ok', result: 7 })
     expect(loader.gets).toBe(1)
   })

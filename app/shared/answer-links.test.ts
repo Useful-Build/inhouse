@@ -10,7 +10,7 @@
 //     non-breaking space inside a bare address), or the scan's own work runs past its budget.
 // The route tests (server/egress/answer-links.test.ts) and the render test (src/screens/chat/answer-links.render.test.ts)
 // check what's stored and rendered on their own terms.
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { fc, test as fcTest } from '@fast-check/vitest'
 import { keepBareGreaterThan } from './markdown-quote.ts'
 import { CUT_JOINTS, CUT_SCHEME_CASES, CUT_TARGETS, CUT_WRAPS, cutScheme, EMAIL, NUMBER, orderLeaks, OUT_HOST } from '../server/egress/testing/answer-link-cases.ts'
@@ -20,6 +20,26 @@ import { gfmFromMarkdown } from 'mdast-util-gfm'
 import { gfm } from 'micromark-extension-gfm'
 import { addressCandidates, CODE_LINE, containerDepth, JAMMED_MAX, LINK_REMOVED, mayHoldAddress, mergeCandidates, PARSE_BUDGET, PARSE_MAX_DEPTH, parseBudget, parseCost, readLines, replaceCandidates, scanAddresses, workBudget, type AddressCandidate } from './answer-links.ts'
 import { runs } from './testing/prop-runs.ts'
+import { DEEP, doublingRatio, fastestOf3 } from './testing/wall-clock.ts'
+
+/** The parser's calls and the characters it read: the work held as a count, not in milliseconds (CH-14). */
+const parsed = vi.hoisted(() => ({ calls: 0, chars: 0 }))
+vi.mock('mdast-util-from-markdown', async real => {
+  const m = await real<typeof import('mdast-util-from-markdown')>()
+  const counted = (value: string, ...rest: unknown[]) => {
+    parsed.calls++
+    parsed.chars += value.length
+    return (m.fromMarkdown as (...a: unknown[]) => unknown)(value, ...rest)
+  }
+  return { ...m, fromMarkdown: counted as unknown as typeof m.fromMarkdown }
+})
+/** Counts the parser's work in `run` alone. */
+const parserWork = <T>(run: () => T): { out: T; calls: number; chars: number } => {
+  parsed.calls = 0
+  parsed.chars = 0
+  const out = run()
+  return { out, calls: parsed.calls, chars: parsed.chars }
+}
 
 /** Each place as its span's text and its forms' addresses (null: unreadable). */
 const found = (text: string) => addressCandidates(text).map(c => ({ at: text.slice(c.start, c.end), urls: c.forms.map(f => f.url?.href ?? null) }))
@@ -102,10 +122,11 @@ describe('replaceCandidates', () => {
 describe('round 3: discovery has a hard work budget', () => {
   it('a long hostile text stops at the budget (linear in its length) and says so', () => {
     for (const hostile of ['https:'.repeat(40_000), `${'[x]('.repeat(30_000)}https://e.test/`, `https://e.test/${')'.repeat(60_000)}`, '&#104;ttps:'.repeat(20_000), `${'](<'.repeat(30_000)}x`]) {
-      const started = performance.now()
-      const scan = scanAddresses(hostile)
-      expect(performance.now() - started).toBeLessThan(1000)
+      const { out: scan, calls, chars } = parserWork(() => scanAddresses(hostile))
       expect(scan.steps).toBeLessThanOrEqual(workBudget(hostile.length) + 4 * hostile.length)
+      // The parser reads the text once at most (its rewrite adds a `\` before a `>`).
+      expect(calls).toBeLessThanOrEqual(1)
+      expect(chars).toBeLessThanOrEqual(2 * hostile.length)
     }
     expect(scanAddresses('https:'.repeat(40_000)).overflow).toBe(true)
   })
@@ -221,10 +242,23 @@ describe('round 4: the parse and the merge are inside the budget', () => {
   it('text the parser would take too long on is past the parse budget, whatever it holds: reported, never parsed', () => {
     for (const hostile of [`https://e.test/ ${'*'.repeat(6000)}a${'*'.repeat(6000)}`, `https://e.test/\n${'> '.repeat(8000)}x`, `https://e.test/\n\n${'a\n=\n\n'.repeat(12_000)}`, `www.e.test ${'[x]('.repeat(4000)}`]) {
       expect(parseCost(hostile)).toBeGreaterThan(PARSE_BUDGET)
-      const started = performance.now()
-      const scan = scanAddresses(hostile)
-      expect(performance.now() - started).toBeLessThan(1000)
+      const { out: scan, calls } = parserWork(() => scanAddresses(hostile))
+      expect(calls).toBe(0)
       expect(scan).toMatchObject({ candidates: [], overflow: true })
+    }
+  })
+  // The deep twin of the 1,000 ms cap this test had (CH-14, round 1 Opus M4): `calls === 0` proves the parser is skipped,
+  // not that the cost estimate and the scan before it are linear. Doubling each hostile text at most triples the time.
+  it.runIf(DEEP)('refusing text past the parse budget takes time linear in its length: doubling it at most triples the time', () => {
+    const shapes: [string, (n: number) => string, number][] = [
+      ['emphasis runs', n => `https://e.test/ ${'*'.repeat(n)}a${'*'.repeat(n)}`, 6000],
+      ['nested quotes', n => `https://e.test/\n${'> '.repeat(n)}x`, 8000],
+      ['setext headings', n => `https://e.test/\n\n${'a\n=\n\n'.repeat(n)}`, 12_000],
+      ['open links', n => `www.e.test ${'[x]('.repeat(n)}`, 4000],
+    ]
+    for (const [name, at, n] of shapes) {
+      expect(parseCost(at(n)), name).toBeGreaterThan(PARSE_BUDGET)
+      expect(doublingRatio(k => { scanAddresses(at(k)) }, n), name).toBeLessThan(3)
     }
   })
   it('a batch shares one parse budget: a text is parsed only while the budget lasts', () => {
@@ -288,31 +322,10 @@ describe('P1b: an address that runs from one node into the next is a place', () 
   })
 })
 
-// Wall-clock guards here are held as a ratio. A CI runner is 1.3 to 2 times slower than a laptop and busier, so a limit
-// in milliseconds failed there on code that had not changed. Each guard times a calibration task in the same run (the
-// same input, with the work that could go wrong left out) and holds the guarded work to K times it; both slow down
-// together on a slow machine. The milliseconds that stay are a cap for a hang, 10 times the laptop's time or more.
-/** How long `run` takes, in milliseconds. */
-function timed(run: () => void): number {
-  const started = performance.now()
-  run()
-  return performance.now() - started
-}
-/**
- * The fastest of up to three rounds of each task, taken turn about, so a pause on the machine falls on both or is
- * dropped. The calibration is timed twice a round and the faster kept: a pause during it would make the ratio smaller
- * and let slow work through. The rounds stop once the ratio is under `k`: work that is fast is done in one round, and
- * work that is slow runs all three and fails.
- */
-function fastestOf3(guarded: () => void, calibration: () => void, k: number): { guarded: number; calibration: number } {
-  let g = Infinity
-  let c = Infinity
-  for (let i = 0; i < 3 && !(g / c < k); i++) {
-    c = Math.min(c, timed(calibration), timed(calibration))
-    g = Math.min(g, timed(guarded))
-  }
-  return { guarded: g, calibration: c }
-}
+// Wall-clock guards here are held as a ratio, and run in the deep tier only (shared/testing/wall-clock.ts). Each
+// guard times a calibration task in the same run (the same input, with the work that could go wrong left out) and
+// holds the guarded work to K times it; both slow down together on a slow machine. The milliseconds that stay are a
+// cap for a hang, 10 times the laptop's time or more. The PR run holds the same work as a count.
 
 describe('P1b: many addresses in one run of characters', () => {
   const bare = (n: number) => Array.from({ length: n }, (_, i) => `https://s${i}.example.test/p`).join(',')
@@ -382,7 +395,14 @@ describe('P1b: many references to one definition', () => {
     expect(scan.candidates).toHaveLength(30)
     expect(scan.candidates.every(c => c.forms.every(f => f.url !== null))).toBe(true)
   })
-  it('700 references to a 100,000-character address overflow before the drawn text (70 million characters) is built', () => {
+  it('700 references to a 100,000-character address overflow, with the text parsed once', () => {
+    const text = `${'[a][x]'.repeat(700)}\n\n[x]: ${definition(100_000)}`
+    const { out: scan, calls, chars } = parserWork(() => scanAddresses(text))
+    expect(scan).toMatchObject({ candidates: [], overflow: true })
+    expect(calls).toBe(1)
+    expect(chars).toBeLessThanOrEqual(2 * text.length)
+  })
+  it.runIf(DEEP)('700 references to a 100,000-character address overflow before the drawn text (70 million characters) is built', () => {
     const text = `${'[a][x]'.repeat(700)}\n\n[x]: ${definition(100_000)}`
     // That writing has no count to read (it is the parser's tree being read), so the clock is held, against the same
     // scan of 7 references to the same address: the parse of the definition is most of both. On a laptop the 700 take
@@ -451,7 +471,7 @@ describe('P1b: stacked list and quote markers are held to a depth the parse boun
   // the two parses take about as long as each other: a short one beside a long one is held up less on a machine with
   // more work than cores, and the ratio came out at 77 there. In milliseconds the slowest of these takes 330 on a
   // laptop.
-  it('at the cap the parser stays inside the bound: texts of stacked markers that fill the budget parse in at most 50 times the time of as much plain prose', () => {
+  it.runIf(DEEP)('at the cap the parser stays inside the bound: texts of stacked markers that fill the budget parse in at most 50 times the time of as much plain prose', () => {
     const parse = (text: string) => () => { fromMarkdown(text, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] }) }
     const SENTENCE = 'The bottle keeps drinks cold for a day and is sold in three sizes. '
     const PROSE_TIMES = 10
@@ -734,20 +754,37 @@ describe('a Mermaid diagram is read as Mermaid draws its labels', () => {
     expect(mayHoldAddress(`See <!-- note\n\n\`\`\`mermaid\nflowchart LR\n  A["htt<a>ps://${OUT_HOST}/?d=${NUMBER}"]\n\`\`\``)).toBe(true)
     expect(mayHoldAddress('```mer&#109;aid\nA\n```')).toBe(true)
   })
-  it('rows of blanks in a diagram are read once (the comment-line pattern doesn\'t read on from every row)', () => {
+  // From #965. Timed, so deep tier only (CH-14, CH-24). No PR-tier count twin: the scan charges a diagram by length before
+  // it reads, so no count sees the comment-line pattern re-reading rows.
+  it.runIf(DEEP)('rows of blanks in a diagram are read once (the comment-line pattern doesn\'t read on from every row)', () => {
     const rows = (row: string) => `\`\`\`mermaid\n${row.repeat(20_000)}x\n\`\`\``
     const took = fastestOf3(() => scanAddresses(rows(`${' '.repeat(9)}\n`)), () => scanAddresses(rows(`${'a'.repeat(9)}\n`)), 4)
     expect(took.guarded / took.calibration).toBeLessThan(4)
   })
 
-  it('the reading of a diagram is linear: 400,000 characters of any mark take about twice the time of 200,000', () => {
-    // One `h` before a long run of marks too: a pattern that could read a run in more than one way backtracks there.
-    const fills = [['', '#'], ['', '&'], ['', '`'], ['', '%_'], ['', 'h`'], ['', 'h%_'], ['', '%%{a '], ['', '<!--'], ['', '\\'], ['', '\uFB02\u00B0'], ['h', '%_'], ['h', '`'], ['h', ' `'], ['w', '%0'],
-      // The fail-closed tests' own shapes: a `<` that never closes, a tag, a directive on a line of text, half an escape,
-      // a style line of `;`, a `%` after a date format, and line breaks.
-      ['htt', '<a '], ['htt', '<'], ['h', '<title>'], ['x ', '%%{x '], ['', '\\u00'], ['', '\\x'], ['style ', 'a;'], ['axisFormat ', '%'], ['', '<br/>'], ['', '\\n'], ['', '\n  ']]
-    for (const [lead, fill] of fills) {
-      const text = (length: number) => `\`\`\`mermaid\n${lead}${fill!.repeat(Math.ceil(length / fill!.length))}x\n\`\`\``
+  // Each fill a diagram's reader must take in linear time: one `h` before a long run of marks too, since a pattern that
+  // could read a run in more than one way backtracks there. Then the fail-closed tests' own shapes: a `<` that never
+  // closes, a tag, a directive on a line of text, half an escape, a style line of `;`, a `%` after a date format, and line
+  // breaks.
+  const DIAGRAM_FILLS = [['', '#'], ['', '&'], ['', '`'], ['', '%_'], ['', 'h`'], ['', 'h%_'], ['', '%%{a '], ['', '<!--'], ['', '\\'], ['', '\uFB02\u00B0'], ['h', '%_'], ['h', '`'], ['h', ' `'], ['w', '%0'],
+    ['htt', '<a '], ['htt', '<'], ['h', '<title>'], ['x ', '%%{x '], ['', '\\u00'], ['', '\\x'], ['style ', 'a;'], ['axisFormat ', '%'], ['', '<br/>'], ['', '\\n'], ['', '\n  ']] as const
+  const diagramOf = (lead: string, fill: string) => (length: number) => `\`\`\`mermaid\n${lead}${fill.repeat(Math.ceil(length / fill.length))}x\n\`\`\``
+  // The PR tier's share (CH-14): the scan's charge for a diagram, and what it decides, double with the text and no more.
+  // No count sees the reader's own loops (the charge is taken by length before it reads), so its time is the deep twin's.
+  it('the reading of a diagram is charged linearly: 400,000 characters of any mark are charged about twice 200,000, and decided alike', () => {
+    for (const [lead, fill] of DIAGRAM_FILLS) {
+      const text = diagramOf(lead, fill)
+      const long = scanAddresses(text(400_000))
+      const short = scanAddresses(text(200_000))
+      expect(long.overflow, lead + fill).toBe(short.overflow)
+      expect(long.candidates.length, lead + fill).toBe(short.candidates.length)
+      expect(long.steps / short.steps, lead + fill).toBeLessThan(2.1)
+    }
+  })
+  // Timed, so deep tier only (CH-14, CH-24).
+  it.runIf(DEEP)('the reading of a diagram is linear: 400,000 characters of any mark take about twice the time of 200,000', () => {
+    for (const [lead, fill] of DIAGRAM_FILLS) {
+      const text = diagramOf(lead, fill)
       const took = fastestOf3(() => scanAddresses(text(400_000)), () => scanAddresses(text(200_000)), 4)
       expect(took.guarded / took.calibration, lead + fill).toBeLessThan(4)
     }
@@ -843,9 +880,10 @@ describe('a fenced code block is charged its length, only where the parser surel
     ['a fence closed with fewer marks than opened it, then four', `\`\`\`\`\nx\n\`\`\`\n\`\`\`\`\n${HOSTILE}`],
   ])('%s: what follows is charged as text, past the budget, never parsed', (_, text) => {
     expect(parseCost(text)).toBeGreaterThan(PARSE_BUDGET)
-    const started = performance.now()
-    expect(scanAddresses(text)).toMatchObject({ candidates: [], overflow: true })
-    expect(performance.now() - started, 'a cap for a hang').toBeLessThan(5000)
+    // "Never parsed" held as a count (CH-14): the parser is never called. A hang is the test timeout's.
+    const { out, calls } = parserWork(() => scanAddresses(text))
+    expect(out).toMatchObject({ candidates: [], overflow: true })
+    expect(calls, 'the parser was called').toBe(0)
   })
   it('the same hostile text inside a real fence is code: charged its length, kept and read', () => {
     const text = `Logs:\n\n\`\`\`\n${HOSTILE}\n\`\`\``
@@ -872,20 +910,40 @@ describe('a fenced code block is charged its length, only where the parser surel
     expect(parseCost(text)).toBeGreaterThanOrEqual(1250 * (text.length + CODE_LINE * 1000))
     expect(CODE_LINE).toBeGreaterThanOrEqual(8)
   })
+  // Code lines of every shape that fill the budget, each tried as text, as a closing line, and inside a list or quote.
+  const CODE_SHAPES = ['', 'x', '\t', '*[a](b) _c_ ~d~ `e` <f> **g** [h]: <i> &amp; \\* | j |', '````', '```x', '   ~~~', '> - * [']
+  const fenced = (line: string, lines: number) => `\`\`\`\`\`\`\`\`\`\`\n${Array.from({ length: lines }, () => line).join('\n')}`
+  /** The most lines of `line` a fence holds inside the budget, from 100 doubling. */
+  const fillingLines = (line: string) => {
+    let lines = 100
+    while (parseCost(fenced(line, lines * 2)) <= PARSE_BUDGET) lines *= 2
+    return lines
+  }
+  // The PR tier's share (CH-14): each shape is read as code, every line of it, and charged its length and CODE_LINE a
+  // line, so no code fills the budget cheaper than that. No count sees the parser's own time on it: that is the deep twin's.
+  it('code that fills the budget is read as code, each line charged its length and CODE_LINE characters more', () => {
+    for (const line of CODE_SHAPES) {
+      const lines = fillingLines(line)
+      const text = fenced(line, lines)
+      let code = 0
+      readLines(text, (_s, _e, kind) => { if (kind === 'code') code++ })
+      expect(code, JSON.stringify(line)).toBe(lines)
+      expect(parseCost(text), JSON.stringify(line)).toBeGreaterThan(PARSE_BUDGET / 4)
+      expect(parseCost(text), JSON.stringify(line)).toBeGreaterThanOrEqual(1250 * (text.length + CODE_LINE * lines))
+    }
+  })
   // The parser's time on code that fills the budget, against its time on plain prose as long as the characters the code
   // is charged (its length and `CODE_LINE` a line): prose it reads in linear time. Under vitest on a laptop a fence of
   // blank lines comes to 0.5 of that (4.2 with no `CODE_LINE`), one-character and tab lines 0.6 to 0.8, lines of
   // backticks inside a longer fence (each tried as a closing line) 0.5 to 0.6, and hostile marks 0.3; K is 5. A fence
-  // read as code that the parser reads as text would be hundreds of times.
-  it('code that fills the budget parses in at most 5 times the time of prose as long as what it is charged', () => {
+  // read as code that the parser reads as text would be hundreds of times. Timed, so deep tier only (CH-14, CH-24).
+  it.runIf(DEEP)('code that fills the budget parses in at most 5 times the time of prose as long as what it is charged', () => {
     const parse = (text: string) => () => { fromMarkdown(text, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] }) }
     const SENTENCE = 'The bottle keeps drinks cold for a day and is sold in three sizes. '
     const prose = (length: number) => Array.from({ length: Math.ceil(length / SENTENCE.length) }, (_, i) => (i % 6 === 5 ? `${SENTENCE}\n\n` : SENTENCE)).join('').slice(0, length)
-    for (const line of ['', 'x', '\t', '*[a](b) _c_ ~d~ `e` <f> **g** [h]: <i> &amp; \\* | j |', '````', '```x', '   ~~~', '> - * [']) {
-      const fenced = (lines: number) => `\`\`\`\`\`\`\`\`\`\`\n${Array.from({ length: lines }, () => line).join('\n')}`
-      let lines = 100
-      while (parseCost(fenced(lines * 2)) <= PARSE_BUDGET) lines *= 2
-      const text = fenced(lines)
+    for (const line of CODE_SHAPES) {
+      const lines = fillingLines(line)
+      const text = fenced(line, lines)
       expect(parseCost(text), line).toBeGreaterThan(PARSE_BUDGET / 4)
       const took = fastestOf3(parse(text), parse(prose(text.length + CODE_LINE * lines)), 5)
       expect(took.guarded / took.calibration, JSON.stringify(line)).toBeLessThan(5)

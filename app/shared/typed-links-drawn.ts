@@ -52,6 +52,13 @@ import { keepBareGreaterThan } from './markdown-quote.ts'
 import { typedLinkKey } from './protocol/typed-links.ts'
 import { TYPED_MAX_DEPTH } from './typed-links-text.ts'
 
+/**
+ * A test seam: product code never reads it.
+ * How many texts `drawEvent` has parsed in this isolate. Only tests read it: a send in a chat whose events are stored
+ * drawn parses none of them again (server/do/brand-agent/typed-links.test.ts), which no other count can see.
+ */
+export const drawnParses = { count: 0 }
+
 /** The most choices (raw HTML, each image host, an image with no alt) one run of characters may hold: 64 ways to draw it. */
 export const GROUPS_MAX = 6
 /** The most characters the other ways to draw a string's runs may take (`variants`): choices, and shown addresses. */
@@ -157,6 +164,7 @@ function draw(text: string, budget: ParseBudget, room = VARIANTS_MAX): { drawn: 
   if (cost > budget.left) return { drawn: null, why: 'budget' }
   if (containerDepth(kept) > TYPED_MAX_DEPTH) return { drawn: null, why: 'depth' }
   budget.left -= cost
+  drawnParses.count++
   try {
     const { pieces, addresses } = piecesOf(fromMarkdown(kept, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] }) as unknown as Node)
     const lines = [pieces.filter(p => !p.shown).map(p => p.text).join(''), ...variants(pieces, Math.min(VARIANTS_MAX, room)), ...addresses]

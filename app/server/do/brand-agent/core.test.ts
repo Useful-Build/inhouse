@@ -19,7 +19,7 @@
 //     before the re-run, isn't re-run, is re-run twice, re-runs a person's stop or a turn whose query ran, strands a
 //     held turn whose `released` never comes, shows a stop nobody pressed, or books the hold twice across the re-run.
 import { env } from 'cloudflare:workers'
-import { fc, test } from '@fast-check/vitest'
+import { fc } from '@fast-check/vitest'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { GRACE_MS, INACTIVITY_MS, PUSH_SILENT_MS, RELEASE_WAIT_MS } from './core.ts'
 import type { Refusal } from './ports.ts'
@@ -28,6 +28,7 @@ import { SYSTEM_PROMPT_V2 } from '../../prompt/system.ts'
 import { utcTimeLine } from '../../prompt/turn-context.ts'
 import { StoreUnavailableError } from '../../db/sql.ts'
 import { MEMBER, MIN, OTHER, SEC, deferred, ev, fullAnswer, inAgent, settle, typesOf } from '../../testing/brand-agent/core-harness.ts'
+import { checkTimeBoxed } from '../../testing/time-boxed.ts'
 
 // The harness's clock (core-harness.ts T0) is Friday 2100-01-01 00:00 UTC: an hour after the seeded store check's Thursday
 // 18:00 in New York, inside its 4-hour catch-up (migration 0900), so a restart's routine tick would start that check's
@@ -1157,9 +1158,11 @@ describe('a platform stop before anything ran: one re-run (A9)', () => {
   }
   type Op = 'failedStopped' | 'failedCrashed' | 'released' | 'releasedRan' | 'stop' | 'exited' | 'text' | 'interrupt' | 'pause' | 'deleted' | 'restart'
   const opArb = fc.constantFrom<Op>('failedStopped', 'failedCrashed', 'released', 'releasedRan', 'stop', 'exited', 'text', 'interrupt', 'pause', 'deleted', 'restart')
-  test.prop([fc.array(opArb, { minLength: 1, maxLength: 12 })], { numRuns: 80 })(
-    "any order of failed, released, a person's stop, interrupt, pause, delete, containerExited and a reset: every turn ends once and is re-run at most once",
-    ops => inAgent(async h0 => {
+  // CH-16: 80 runs take about 5 s on a laptop (seed -2048481261: 4.9 s) and timed out at 25 s once on a loaded runner
+  // (run 47484725582, a 1,130 s unit step). Time-boxed at 15 s with a floor of 25 runs: a runner 8 times slower still
+  // passes, and one that slows to a crawl fails under the floor, with no raised timeout.
+  const A9 = "any order of failed, released, a person's stop, interrupt, pause, delete, containerExited and a reset: every turn ends once and is re-run at most once"
+  it(A9, () => checkTimeBoxed(A9, fc.asyncProperty(fc.array(opArb, { minLength: 1, maxLength: 12 }), ops => inAgent(async h0 => {
       let h = h0
       const finals: string[] = []
       const watchFinals = () => { h.core.onFinal = t => { finals.push(t.turn_id) } }
@@ -1207,7 +1210,7 @@ describe('a platform stop before anything ran: one re-run (A9)', () => {
       expect(ends(h, a.runId, a.turnId)).toHaveLength(1)
       expect(finals).toEqual([a.turnId])
       expect(h.turn(a.turnId).requeues).toBeLessThanOrEqual(1)
-    }))
+    })), { numRuns: 80, floor: 25, budgetMs: 15_000 }))
 })
 
 describe('S-26: the answer check\'s mark reaches the text part (PR #921 round 1)', () => {

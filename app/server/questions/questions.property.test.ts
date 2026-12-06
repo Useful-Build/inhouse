@@ -15,7 +15,7 @@
 //      resume reads the stored answer (the option chosen).
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
-import { describe, expect } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { OTHER, MIN, SEC, d1Chat, ev, fullAnswer, inAgent, settle } from '../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../testing/brand-agent/core-harness.ts'
 import type { RunEventBody } from '../../shared/protocol/index.ts'
@@ -28,6 +28,7 @@ import { questionStore } from './store.ts'
 import { QUESTION_TTL_MS } from './types.ts'
 import type { QuestionRow } from './types.ts'
 import { dataOf } from '../mcp/server/test-support.ts'
+import { checkTimeBoxed } from '../testing/time-boxed.ts'
 
 const ADMIN = { kind: 'person' as const, memberId: 'm_admin' }
 const OPTIONS = ['Ship today', 'Wait for stock', 'Ask the supplier']
@@ -72,8 +73,9 @@ function agentOf(h: Harness, fault: { next: null | 'before' | 'lost' }): Questio
   }
 }
 
+/** The resume turns for a question: by its resume key, or by the question the turn resumes (so a second key still counts). */
 const resumes = (h: Harness, id: string) =>
-  h.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM turns WHERE client_key = ?', `resume_${id}`).one().n
+  h.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM turns WHERE client_key = ? OR json_extract(resume_json, '$.questionId') = ?", `resume_${id}`, id).one().n
 /** Each case's own owner, so the shared D1's rows of another case (an undelivered answer) are never this one's. */
 let MEMBER = ''
 const viewerOf = (who: 'owner' | 'other') => ({ memberId: who === 'owner' ? MEMBER : OTHER, role: 'member' as const })
@@ -224,13 +226,24 @@ async function run(ops: Op[]): Promise<void> {
 }
 
 describe('questions: the wait, the answer and the resume (property)', () => {
-  test.prop([fc.array(opArb, { minLength: 1, maxLength: 14 })], { numRuns: 100 })('Q1 to Q5 hold over random steps', ops => run(ops))
+  // CH-16: 100 runs take about 3 s on a laptop and timed out at 25 s once on a loaded runner (run 47484725582). Time-boxed
+  // at 15 s with a floor of 30 runs: a runner 15 times slower still passes, one that slows to a crawl fails under it.
+  it('Q1 to Q5 hold over random steps', () =>
+    checkTimeBoxed('Q1 to Q5', fc.asyncProperty(fc.array(opArb, { minLength: 1, maxLength: 14 }), ops => run(ops)), { numRuns: 100, floor: 30, budgetMs: 15_000 }))
 
   test('Q5 by example: a reply lost after the resume landed, then the same answer again: one resume, delivered', () =>
     run([{ k: 'ask' }, { k: 'unreachable', lost: true }, { k: 'answer', who: 'owner', choice: 1, twice: false, together: false }, { k: 'answer', who: 'owner', choice: 1, twice: false, together: false }]))
 
   test('Q5 by example (the paused-brand bug): ask, pause, answer, reset, unpause: the answer is closed, never read as delivered', () =>
     run([{ k: 'ask' }, { k: 'pause' }, { k: 'answer', who: 'owner', choice: 2, twice: false, together: false }, { k: 'reset' }, { k: 'unpause' }, { k: 'tick', ms: 2 * MIN }]))
+
+  // CH-13: seed -1779700337 timed out once in CI (run 47484725582, a 1,130 s unit step) but replays in about 3 s on its own
+  // SHA and on main, every case under 110 ms: load, not a hang. The step it leans on hardest is two answers at once.
+  test('Q1 by example: the same answer twice at once: both calls resume, exactly one resume turn, delivered', () =>
+    run([{ k: 'ask' }, { k: 'answer', who: 'owner', choice: 0, twice: true, together: true }, { k: 'finish' }]))
+
+  test('Q2 by example: two different answers at once: the first wins, one resume turn for it', () =>
+    run([{ k: 'ask' }, { k: 'answer', who: 'owner', choice: 1, twice: false, together: true }, { k: 'finish' }]))
 
   test('Q3 by example: reset, then the answer: closed, nothing resumed', () =>
     run([{ k: 'ask' }, { k: 'reset' }, { k: 'answer', who: 'owner', choice: 0, twice: true, together: false }]))

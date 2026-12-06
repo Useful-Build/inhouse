@@ -183,3 +183,34 @@ describe('the fake Slack MCP server across a restart (M3 run 3)', () => {
     for (const t of access) expect((await read(restored, t)).status).toBe((await read(ref, t)).status)
   })
 })
+
+// The test-fakes hook's `holdRefresh` (CH-19, e2e/api/connect.spec.ts's refresh racing a disconnect), with this file's
+// connect and refresh: a held refresh has issued its token and answers nothing until it is let go.
+describe('holdRefresh', () => {
+  test('a held refresh answers only once released, with the token it issued on arrival', async () => {
+    const f = fresh()
+    f.rotation = true
+    const { refresh: rt } = await connect(f)
+    f.holdRefresh = true
+    let answered: string | null | undefined
+    const pending = refresh(f, rt!).then(a => (answered = a))
+    await expect.poll(() => f.heldRefreshes).toBe(1)
+    const issued = [...f.tokens.keys()].at(-1)!
+    expect(f.refreshSends).toEqual([rt])
+    await Promise.resolve()
+    expect(answered, 'nothing answers while held').toBeUndefined()
+    expect(f.releaseRefreshes()).toBe(1)
+    await pending
+    expect(answered).toBe(issued)
+    expect(f.heldRefreshes).toBe(0)
+  })
+
+  test('the control: with holdRefresh off a refresh answers at once and nothing is held', async () => {
+    const f = fresh()
+    f.rotation = true
+    const { refresh: rt } = await connect(f)
+    expect(await refresh(f, rt!)).toBe([...f.tokens.keys()].at(-1))
+    expect(f.heldRefreshes).toBe(0)
+    expect(f.releaseRefreshes()).toBe(0)
+  })
+})

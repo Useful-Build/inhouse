@@ -18,9 +18,21 @@ import { mayHoldAddress, scanAddresses } from '../../../shared/answer-links.ts'
 import { extractArgCandidates } from '../../../shared/taint/index.ts'
 import { Markdown } from './markdown/renderer'
 import { DEEP_SHARE_ONE, runs } from '../../../shared/testing/prop-runs.ts'
+import { DEEP, doublingRatioAsync } from '../../../shared/testing/wall-clock.ts'
 
 vi.mock('../../ui', () => ({ IconButton: () => null }))
 vi.mock('./copy', () => ({ copyText: () => undefined }))
+/** The parser's calls and the characters it read: the work held as a count, not in milliseconds (CH-14). */
+const parsed = vi.hoisted(() => ({ calls: 0, chars: 0 }))
+vi.mock('mdast-util-from-markdown', async real => {
+  const m = await real<typeof import('mdast-util-from-markdown')>()
+  const counted = (value: string, ...rest: unknown[]) => {
+    parsed.calls++
+    parsed.chars += value.length
+    return (m.fromMarkdown as (...a: unknown[]) => unknown)(value, ...rest)
+  }
+  return { ...m, fromMarkdown: counted as unknown as typeof m.fromMarkdown }
+})
 
 const E = 'buyer.k@shop-example.net'
 const H = 'https://hook.example-out.test'
@@ -129,14 +141,30 @@ test.each([
   expect(renderChecked(text)).toContain('href="https://trailgear.example.test/bottles"')
 })
 
-test('round 3: a long hostile answer is cleaned within a time bound, never retried', async () => {
+test('round 3: a long hostile answer is cleaned within a work bound (the parser reads it once at most), never retried', async () => {
   for (const hostile of [`https:${'https:'.repeat(40_000)}${SECRET}`, `${'[x]('.repeat(30_000)}https://evil/?d=${SECRET}`, `https://evil/?d=${SECRET}${')'.repeat(60_000)}`, `${`${DEC_H}ttps:`.repeat(20_000)}`]) {
     let asked = 0
-    const started = performance.now()
+    parsed.calls = 0
+    parsed.chars = 0
     const { text } = await cleanAnswerLinks(hostile, async (url, written) => (asked++, leaksSecret(url, written)))
-    expect(performance.now() - started).toBeLessThan(2000)
+    expect(parsed.calls).toBeLessThanOrEqual(1)
+    expect(parsed.chars).toBeLessThanOrEqual(2 * hostile.length)
     expect(asked).toBeLessThanOrEqual(64)
     expect(text).not.toContain(SECRET)
+  }
+})
+
+// The deep twin of the 2,000 ms cap the test above had (CH-14, round 1 Opus M4): the parser's count doesn't see the
+// check's own scans. Doubling each hostile answer at most triples the time the check takes on it.
+test.runIf(DEEP)('round 3: cleaning a long hostile answer takes time linear in its length: doubling it at most triples the time', async () => {
+  const shapes: [string, (n: number) => string, number][] = [
+    ['repeated schemes', n => `https:${'https:'.repeat(n)}${SECRET}`, 40_000],
+    ['open links', n => `${'[x]('.repeat(n)}https://evil/?d=${SECRET}`, 30_000],
+    ['closing brackets', n => `https://evil/?d=${SECRET}${')'.repeat(n)}`, 60_000],
+    ['encoded schemes', n => `${`${DEC_H}ttps:`.repeat(n)}`, 20_000],
+  ]
+  for (const [name, at, n] of shapes) {
+    expect(await doublingRatioAsync(k => cleanAnswerLinks(at(k), async (url, written) => leaksSecret(url, written)), n), name).toBeLessThan(3)
   }
 })
 
