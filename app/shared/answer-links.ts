@@ -65,6 +65,7 @@ import { gfmFromMarkdown } from 'mdast-util-gfm'
 import { gfm } from 'micromark-extension-gfm'
 import { piecesOf, type Node as DrawnNode, type Piece } from './markdown-pieces.ts'
 import { keepBareGreaterThan } from './markdown-quote.ts'
+import { quietStyleAddresses } from './style-addresses.ts'
 
 export const LINK_REMOVED = '[link removed]'
 /**
@@ -295,6 +296,67 @@ function gluedDirective(text: string): boolean {
   }
   return false
 }
+/** A diagram that may start with frontmatter (Mermaid's `matchFrontMatter`: blanks, then `---`). */
+const FRONTMATTER = /^[^\S\r\n]*---/
+/**
+ * The text Mermaid reads before `encodeEntities`: frontmatter (to the last line that starts `---`, a superset of where
+ * Mermaid's ends) and each directive, one a line.
+ */
+function outsideOf(text: string): string {
+  const parts: string[] = []
+  if (FRONTMATTER.test(text)) {
+    let end = 0
+    for (const m of text.matchAll(/^[^\S\r\n\u2028\u2029]*---/gm)) end = m.index + m[0].length
+    parts.push(text.slice(0, end))
+  }
+  if (text.includes('%%{')) for (const m of text.matchAll(DIAGRAM_DIRECTIVE)) parts.push(m[0])
+  return parts.join('\n')
+}
+/** A word that starts a line Mermaid's `encodeEntities` may take a `;` from. */
+const STYLE_WORD = /style|classDef/
+/**
+ * The source as Mermaid's `encodeEntities` reads it before its codes (mermaid 12.3.0): on a line where `style`, then a
+ * `:`, then a `#` with no blank after that `:` stand in order (`/style.*:\S*#.*;/`, then the same for `classDef`), the
+ * line's last `;` after the `#` goes. So `style:#&#104t;tp:` reads `&#104ttp:`, which draws `http:`. Read here in one
+ * pass a line: Mermaid's own patterns backtrack (cubic on a long line). Mermaid takes its frontmatter and directives out
+ * first, so a line this changes that may be one of theirs (`unsure`) is read as written too.
+ */
+export function styleSemicolons(text: string): { text: string; unsure: boolean } {
+  if (!STYLE_WORD.test(text)) return { text, unsure: false }
+  const strip = (line: string, word: string) => {
+    const start = line.indexOf(word)
+    if (start < 0) return line
+    let armed = false
+    for (let i = start + word.length; i < line.length; i++) {
+      const c = line[i]!
+      if (c === '#' && armed) {
+        const last = line.lastIndexOf(';')
+        return last > i ? line.slice(0, last) + line.slice(last + 1) : line
+      }
+      if (c === ':') armed = true
+      else if (/\s/.test(c)) armed = false
+    }
+    return line
+  }
+  // Frontmatter can run from a first line that starts `---` to any later one that does; a directive can be anywhere.
+  let fence = -1
+  if (FRONTMATTER.test(text)) for (const m of text.matchAll(/^[^\S\r\n\u2028\u2029]*---/gm)) fence = m.index
+  // A directive starts at a `%%{` and ends by the next `}%%` (or runs to the end): none reaches outside these two.
+  const opens = text.indexOf('%%{')
+  const closes = opens < 0 ? -1 : text.lastIndexOf('%%{') > text.lastIndexOf('}%%') ? text.length : text.lastIndexOf('}%%') + 3
+  let at = 0
+  let unsure = false
+  // A line as Mermaid's `.` reads one: it ends at any of these four.
+  const out = text.split(/(\r|\n|\u2028|\u2029)/).map((line, i) => {
+    const from = at
+    at += line.length
+    if (i % 2 === 1) return line
+    const read = strip(strip(line, 'style'), 'classDef')
+    if (read !== line && (from <= fence || (from < closes && at > opens))) unsure = true
+    return read
+  })
+  return { text: out.join(''), unsure }
+}
 /** A `;` inside a word on a line Mermaid reads as a style: `encodeEntities` takes the line's last `;` out first. */
 const wordSemicolon = (text: string) => text.split(/\r\n?|[\n\u2028\u2029]/).some(line => /style|classDef/.test(line) && /\S;\S/.test(line))
 /** A `%` d3's date format drops: one (with its padding mark) before a character it has no format for. */
@@ -365,7 +427,7 @@ function labelEnds(run: string): { ends: number[]; over: boolean } {
  * through line breaks (`throughBreaks`). Mermaid draws a label's words in the figure, not the source, so these are read
  * beside the source itself (FEATURE_MAP.md S-26).
  */
-function diagramViews(text: string): { plain: string[]; views: string[]; broken: string[]; rows: string[]; commented: boolean; extra: number; texts: number } {
+function diagramViews(text: string): { plain: string[]; views: string[]; broken: string[]; rows: string[]; commented: boolean; unsure: boolean; extra: number; texts: number; outside: number } {
   const untagged = (view: string) => view.replace(DIAGRAM_DIRECTIVE, '').replace(/<br\s*\/?>/gi, '\n').replace(DIAGRAM_TAG, '')
   const readings = (source: string) => {
     const coded = source.replace(DIAGRAM_CODE, diagramCode).replace(DIAGRAM_MARKER, markerText)
@@ -388,29 +450,48 @@ function diagramViews(text: string): { plain: string[]; views: string[]; broken:
     const extras = [...new Set([joined, ...texts.map(drawn)])].filter(view => !base.includes(view))
     return { coded, referenced, escaped, again, cut: untagged(again), extras, texts: texts.length }
   }
-  const { coded, referenced, escaped, again, cut, extras, texts } = readings(text)
-  const plain = [coded, referenced, escaped, again, cut, ...extras]
+  // A style line's last `;` goes before Mermaid decodes its codes (`styleSemicolons`), so that is the source read; where
+  // a line it changed may be frontmatter or a directive's, which keep theirs, the source as written is read too.
+  // A directive glued to other text removes the diagram anyway (the fail-closed test in `scanAddresses`): no second reading.
+  const styledRead = styleSemicolons(text)
+  const restyled = styledRead.text
+  const unsure = styledRead.unsure && !gluedDirective(text)
+  const sources = unsure ? [readings(text), readings(restyled)] : [readings(restyled)]
+  const extra = sources.reduce((n, r) => n + r.extras.length, 0)
+  const texts = sources.reduce((n, r) => n + r.texts, 0)
+  const plain = sources.flatMap(({ coded, referenced, escaped, again, cut, extras }) => [coded, referenced, escaped, again, cut, ...extras])
   // Read through a line break too: the figure draws an address broken over two rows as it draws one it wrapped itself.
   // Before the escapes too: they read a flowchart's own `\n` (`h\n<a>ttps:` draws `https:`) and a `\` that ends a row
   // (`https:\` then `e.test`) as escapes, and a label that isn't HTML draws a reference as written (`&#x2f4815`). A tag
   // it doesn't list makes the diagram `unreadable`; its rows are then also read with the tags left in (`rows` below).
-  const broken = [untagged(coded), untagged(referenced), cut, ...extras.map(untagged)]
+  const broken = sources.flatMap(({ coded, referenced, cut, extras }) => [untagged(coded), untagged(referenced), cut, ...extras.map(untagged)])
   // Where Mermaid drops what the views can't place (`unreadable`), the rows are read with it left in too: a tag left
   // open ends at its label's end in the figure and at the next `>` here, hiding the labels between, and a mark Mermaid
   // drops can stand beside a break. A scheme the rows show (`WEB`, `hiddenScheme`) removes the diagram.
+  // As frontmatter and a directive draw: Mermaid takes them out before `encodeEntities`, so their text has no codes,
+  // only references, escapes and the markers it reads back on the figure (a title's `h&#116;tps:` draws `https:`; read
+  // with its codes, it is `h&ttps:`). Only their own text is read so (`outsideOf`), so a chart pays for it by its length.
+  const outsideText = outsideOf(text)
+  const outside = outsideText === ''
+    ? []
+    : [...new Set([outsideText.replace(DIAGRAM_MARKER, markerText).replace(LOOSE_REFERENCES, referenceText), outsideText.replace(DIAGRAM_ESCAPE, escapeText).replace(DIAGRAM_MARKER, markerText).replace(LOOSE_REFERENCES, referenceText)])]
+  plain.push(...outside)
+  broken.push(...outside.map(untagged))
   const hard = unreadable(text, plain)
-  const rows = hard ? [coded, referenced, again, ...extras] : []
+  const rows = hard ? [...sources.flatMap(({ coded, referenced, again, extras }) => [coded, referenced, again, ...extras]), ...outside] : []
   // A comment line between a label's rows is gone before Mermaid reads the label: the rows around it are read as one too.
   // It is a comment in the source as written only (`#37;#37;` spells none), so it is taken out before anything is decoded.
-  const lines = text.replace(/\r\n?/g, '\n')
+  const lines = restyled.replace(/\r\n?/g, '\n')
   const bare = lines.replace(DIAGRAM_COMMENT, (blanks: string, comment?: string) => (comment === undefined ? blanks : ''))
   const commented = bare !== lines
   if (commented) {
-    const without = readings(bare)
-    broken.push(untagged(without.coded), untagged(without.referenced), without.cut, ...without.extras.map(untagged))
-    if (hard) rows.push(without.coded, without.referenced, without.again, ...without.extras)
+    const written = text.replace(/\r\n?/g, '\n').replace(DIAGRAM_COMMENT, (blanks: string, comment?: string) => (comment === undefined ? blanks : ''))
+    for (const without of unsure ? [readings(written), readings(bare)] : [readings(bare)]) {
+      broken.push(untagged(without.coded), untagged(without.referenced), without.cut, ...without.extras.map(untagged))
+      if (hard) rows.push(without.coded, without.referenced, without.again, ...without.extras)
+    }
   }
-  return { plain, views: plain.flatMap(view => [view, view.replace(DIAGRAM_MARKUP, '')]), broken: [...new Set(broken.map(throughBreaks))], rows: [...new Set(rows.map(view => throughBreaks(view.replace(DIAGRAM_DIRECTIVE, ''))))], commented, extra: extras.length, texts }
+  return { plain, views: plain.flatMap(view => [view, view.replace(DIAGRAM_MARKUP, '')]), broken: [...new Set(broken.map(throughBreaks))], rows: [...new Set(rows.map(view => throughBreaks(view.replace(DIAGRAM_DIRECTIVE, ''))))], commented, unsure, extra, texts, outside: outside.length * outsideText.length }
 }
 /**
  * Inline markup the chat draws nothing for: emphasis and strikethrough marks, an autolink's brackets, and a code span's
@@ -907,8 +988,14 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
       if (node.type === 'code' && typeof node.value === 'string' && typeof node.lang === 'string' && node.lang.toLowerCase() === DIAGRAM_LANGUAGE) {
         // Each character is read about 76 times: 28 passes build the readings (each read through breaks takes about
         // four), 17 test them for the web, 15 read the scheme (5 readings, 3 words), and about 16 are the unreadable tests.
-        charge(76 * node.value.length)
-        const { plain, views, broken, rows, commented, extra, texts } = diagramViews(node.value)
+        // Three more find a style line's last `;` (`styleSemicolons`), in a diagram that has the word for one.
+        charge((76 + (STYLE_WORD.test(node.value) ? 3 : 0)) * node.value.length)
+        const { plain, views, broken, rows, commented, unsure, extra, texts, outside } = diagramViews(node.value)
+        // Frontmatter and directives read as they draw: found (2 a character of the diagram), then built (3), built
+        // through breaks (7) and tested and read (6), a character of their own text a reading.
+        charge(16 * outside + (FRONTMATTER.test(node.value) || node.value.includes('%%{') ? 2 : 0) * node.value.length)
+        // Where a line it changed may be frontmatter or a directive's, the diagram is read as written too.
+        if (unsure) charge(76 * node.value.length)
         // A diagram with a numeric reference typed with no `;` is also read as text (`drawn`), after its escapes too:
         // 5 passes each.
         charge(5 * texts * node.value.length)
@@ -918,7 +1005,7 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
         // scheme read (3), and the unreadable tests (3).
         charge(16 * extra * node.value.length)
         // A diagram with a comment line is read a second time without it.
-        if (commented) charge((28 + 7 * extra + 5 * texts) * node.value.length)
+        if (commented) charge(((unsure ? 2 : 1) * 28 + 7 * extra + 5 * texts) * node.value.length)
         const forms: AddressForm[] = []
         for (const view of views) {
           if (!WEB.test(view)) continue
@@ -963,7 +1050,11 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
         }
         // Where Mermaid's order or HTML's parser decides what is drawn, the diagram can't be read: it is removed (fail
         // closed) rather than read one more way.
-        if (plain.some(hiddenScheme) || gluedDirective(node.value) || rows.some(row => WEB.test(row) || hiddenScheme(row)) || ([...views, ...broken].some(view => WEB.test(view)) && unreadable(node.value, plain))) {
+        // The frame rewrites a style statement that names a loader before Mermaid reads it (`quietStyleAddresses`:
+        // references and CSS escapes decoded, CSS comments out), so the figure can't be read from this source: 8 passes.
+        const styled = /classDef|style/i.test(node.value)
+        if (styled) charge(8 * node.value.length)
+        if (plain.some(hiddenScheme) || gluedDirective(node.value) || (styled && quietStyleAddresses(node.value) !== node.value.replace(/\r\n?/g, '\n')) || rows.some(row => WEB.test(row) || hiddenScheme(row)) || ([...views, ...broken].some(view => WEB.test(view)) && unreadable(node.value, plain))) {
           forms.push({ text: node.value, url: null })
         }
         placeAt(a, b, forms)

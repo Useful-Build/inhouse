@@ -6,7 +6,7 @@
 import './lock'
 import './no-rtc'
 import mermaid from 'mermaid'
-import { quietStyleAddresses } from './style-addresses'
+import { quietStyleAddresses } from '../../shared/style-addresses'
 import { MERMAID_CONFIG } from '../screens/chat/markdown/diagram-theme'
 import { MAX_SVG, readAppMessage } from '../screens/chat/markdown/diagram-protocol'
 import type { DrawRequest, FrameMessage } from '../screens/chat/markdown/diagram-protocol'
