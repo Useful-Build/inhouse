@@ -30,9 +30,11 @@ import type { HubMode } from './test-support.ts'
 import type { OutboxActionRow } from './types.ts'
 import { floorAt, runs } from '../../shared/testing/prop-runs.ts'
 import { plantFault } from '../testing/planted-faults.ts'
+import { seedRandom, seededRandomForFile } from '../testing/seeded-random.ts'
 
 // The planted-fault check's mock (CH-30): the binding itself unless PLANTED_FAULT is set.
 const db = plantFault(env.DB)
+seededRandomForFile('server/outbox/outbox.property.test.ts')
 const T0 = 1_800_000_000_000
 
 type Step =
@@ -135,6 +137,7 @@ const ALLOWED: Readonly<Record<string, readonly string[]>> = {
 const changes = new Set<string>()
 
 async function runSequence(steps: Step[]): Promise<number> {
+  seedRandom(JSON.stringify(steps))
   await world(db)
   let now = T0
   const clock = () => now

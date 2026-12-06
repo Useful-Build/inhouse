@@ -42,9 +42,11 @@ import { afterNthCall, itemHub, itemsOf, pass, wideArgs } from './test-support.t
 import type { ItemMode } from './test-support.ts'
 import { runs } from '../../../shared/testing/prop-runs.ts'
 import { plantFault } from '../../testing/planted-faults.ts'
+import { seedRandom, seededRandomForFile } from '../../testing/seeded-random.ts'
 
 // The planted-fault check's mock (CH-30): the binding itself unless PLANTED_FAULT is set.
 const db = plantFault(env.DB)
+seededRandomForFile('server/outbox/batch/batch.property.test.ts')
 const T0 = 1_800_000_000_000
 const CHATS = ['c_bp_one', 'c_bp_two']
 
@@ -121,6 +123,7 @@ const ITEM_FIXED = (i: OutboxItemRow) => JSON.stringify([i.item_id, i.chat_id, i
 const changes = new Set<string>()
 
 async function runSequence(withGrant: boolean, steps: Step[]): Promise<void> {
+  seedRandom(JSON.stringify([withGrant, steps]))
   await world(db)
   const seenState = new Map<string, string>()
   const note1 = (kind: 'batch' | 'item', id: string, state: string) => {
