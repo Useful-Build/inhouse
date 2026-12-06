@@ -1278,7 +1278,8 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
         if (!g) return
         const viewer = await actor(g.holder_member ?? 'm_ws_d')
         await permissions.remove({ id: g.id, ifRev: g.rev }, viewer, { ...at(), actorId: viewer.memberId })
-        if (g.id === brand.grantId) brandEnds()
+        // Only when the remove won: a demoted `m_ws_d` is refused (N15), and the grant stays live.
+        if (g.id === brand.grantId && (await db.prepare('SELECT revoked_at_ms FROM permission_grants WHERE id = ?').bind(g.id).first<number | null>('revoked_at_ms')) !== null) brandEnds()
       } else if (d === 'lower') {
         // The call's operation, its largest single call down to 1 (raising `lowered_rev`).
         const c = await db.prepare('SELECT * FROM permission_ceiling WHERE operation = ?').bind(req.operation).first<CeilingRow>()
@@ -2492,6 +2493,36 @@ describe('the write-safety gate: a fixed example for each path the random floors
     expect(out.problems).toEqual([])
     expect(out.effects).toBeGreaterThan(0)
     expect(out.itemEffects).toBeGreaterThan(0)
+  })
+
+  // A revoke inside a call ends the brand's grant in the model only when the remove won. A demoted admin can't take back
+  // the grant they made (N15: only the holder or an active admin can), so it stays live and the next post goes out on it.
+  it("an in-call revoke by a demoted admin is refused: the brand's grant stays, and the next post goes out on it", async () => {
+    const out = await runSequence([
+      { k: 'alerts', marked: true, by: 2 },
+      { k: 'role', who: 2, to: 'member' },
+      askFor(1, 'slack'),
+      { k: 'tick', ms: 11_000, alarm: { ...SEND, inCall: 'revoke' } },
+      askFor(1, 'slack'),
+      { k: 'tick', ms: 11_000, alarm: SEND },
+    ], { ceiling: true, perDayMax: 1, m3: true })
+    expect(out.problems).toEqual([])
+    expect(out.effects).toBe(2)
+  })
+
+  // The other side: an active admin's in-call revoke wins, so the grant ends in the model too. Both posts were asked for
+  // under it; the second's claim comes after the revoke and is refused (with the planted fault skip-grant-revoked it goes
+  // out, and W2 flags it).
+  it("an in-call revoke by an active admin wins: the brand's grant ends, and the post still queued under it doesn't go out", async () => {
+    const out = await runSequence([
+      { k: 'alerts', marked: true, by: 2 },
+      askFor(1, 'slack'),
+      askFor(1, 'slack'),
+      { k: 'tick', ms: 11_000, alarm: { ...SEND, inCall: 'revoke' } },
+      { k: 'tick', ms: 11_000, alarm: SEND },
+    ], { ceiling: true, perDayMax: 50, m3: true })
+    expect(out.problems).toEqual([])
+    expect(out.effects).toBe(1)
   })
 
   // #597's three rare paths, each from the rare-path property's prefix.
