@@ -6,7 +6,9 @@
 //   - nothing set: the PR and merge-queue counts (`pr` below, exactly the counts the files held before CH-27);
 //   - PROP_TIER=deep, PROP_SHARE=k/n: the deep tier (deep.yml), one of n shares, each on its own seed. A tier's share is
 //     its PR count or DEEP_DRAWS / n, the larger, so n shares draw at least DEEP_DRAWS in all and no share runs a property
-//     past the count its test's timeout was set for when n >= 10. A `deep: 'same'` tier keeps its PR count per share
+//     past the count its test's timeout was set for. n is 10 or more (DEEP_MIN_SHARES): a property with no count of its
+//     own draws fast-check's default 100 a share, and nothing raises that (build-support/prop-seed.ts sets no global
+//     count), so fewer shares would draw it under DEEP_DRAWS. A `deep: 'same'` tier keeps its PR count per share
 //     (the answer-link campaigns, deep "as today"; the grids, deep "priced per grid first", plan §2.6);
 //   - VITE_PROP_RUNS=n: the compatibility path for the variable 16 files read before (app/README.md, targeted.yml's
 //     prop_runs). Each tier keeps the meaning its file gave it: `override` runs n, `floor` runs n or its PR count, the
@@ -17,6 +19,10 @@
 
 /** The draws each property gets in the deep tier, across its shares. */
 export const DEEP_DRAWS = 1000
+/** fast-check's own count for a property that sets none. */
+export const FC_DEFAULT_RUNS = 100
+/** The fewest shares the deep tier runs in: at fast-check's default count a share, they draw DEEP_DRAWS. */
+export const DEEP_MIN_SHARES = DEEP_DRAWS / FC_DEFAULT_RUNS
 
 export type EnvRule = 'override' | 'floor' | 'ignore'
 export interface Tier {
@@ -74,6 +80,9 @@ export function readPropMode(env: Record<string, string | undefined>): PropMode 
   const rawRuns = env.VITE_PROP_RUNS || ''
   if (rawRuns && !/^[1-9][0-9]{0,4}$/.test(rawRuns)) throw new Error(`VITE_PROP_RUNS must be 1 to 99999; got ${JSON.stringify(rawRuns)}`)
   if (rawRuns && tier === 'deep') throw new Error('VITE_PROP_RUNS and PROP_TIER=deep are two budgets: set one')
+  if (tier === 'deep' && share.n < DEEP_MIN_SHARES) {
+    throw new Error(`the deep tier runs in ${DEEP_MIN_SHARES} shares or more (PROP_SHARE=k/n, n >= ${DEEP_MIN_SHARES}): a property with no count of its own draws ${FC_DEFAULT_RUNS} a share; got ${JSON.stringify(rawShare || '1/1')}`)
+  }
   return { tier, share, envRuns: rawRuns ? Number(rawRuns) : null }
 }
 

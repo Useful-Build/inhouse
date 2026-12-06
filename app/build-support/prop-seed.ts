@@ -12,11 +12,6 @@
 import fc from 'fast-check'
 import { expect, inject } from 'vitest'
 import { deriveSeed } from './derive-seed.ts'
-import { DEEP_DRAWS } from '../shared/testing/prop-budget.ts'
-import type { PropMode } from '../shared/testing/prop-budget.ts'
-
-/** fast-check's own default count, for a property that sets none. */
-const DEFAULT_RUNS = 100
 
 // This run's seed (vitest.config.ts reads PROP_SEED from the environment or draws one). Read by name, not through a ProvidedContext
 // declaration: this file is in tsconfig.node.json beside vitest.config.ts, where such a declaration would hide the
@@ -33,13 +28,14 @@ if (!/^-?\d{1,10}$/.test(raw) || seed < -(2 ** 31) || seed >= 2 ** 31) {
 // json report drops), so the check can tell an oracle's failure from a crash.
 const planted = (inject as (key: string) => unknown)('plantedFault')
 if (typeof planted !== 'string') throw new Error(`vitest.config.ts must provide plantedFault to every project; got ${JSON.stringify(planted)}`)
-// The deep tier (deep.yml, CH-28): a property that sets no count of its own (fast-check's default, 100) runs its share of
-// DEEP_DRAWS too, so its shares draw at least DEEP_DRAWS in all. A property's own count stays its own (`runs(tier)`).
-const mode = (inject as (key: string) => unknown)('propMode')
-if (typeof mode !== 'string' || !mode) throw new Error(`vitest.config.ts must provide propMode to every project; got ${JSON.stringify(mode)}`)
-const { tier, share } = JSON.parse(mode) as PropMode
-const deepRuns = tier === 'deep' ? { numRuns: Math.max(DEFAULT_RUNS, Math.ceil(DEEP_DRAWS / share.n)) } : {}
-const params: fc.Parameters<unknown> = { ...fc.readConfigureGlobal(), ...deepRuns, ...(planted ? { endOnFailure: true, includeErrorInReport: true } : {}) }
+// No global count, in any tier. @fast-check/vitest's plain `it` and `test` (a fixed test, no `.prop`) run their body as a
+// property of `numRuns ?? 1` runs, with `beforeEach` once: a global count of 100 ran every fixed test 100 times over
+// its own leftover state in deep.yml's first run (run 47602794808: hub.test.ts's tool-name check failed on its second
+// pass, and jobs' CH-29 fixed runs timed out). The deep tier's shares (10 or more, prop-budget.ts DEEP_MIN_SHARES) give a
+// property with no count of its own fast-check's default 100 each, DEEP_DRAWS in all; a property's own count is its own
+// (`runs(tier)`).
+const params: fc.Parameters<unknown> = { ...fc.readConfigureGlobal(), ...(planted ? { endOnFailure: true, includeErrorInReport: true } : {}) }
+if (params.numRuns !== undefined) throw new Error(`prop-seed: a global numRuns (${params.numRuns}) would run every fixed test from @fast-check/vitest that many times`)
 // One count a key: the file this setup file runs before (Vitest runs it again for every file) and the test running, or
 // `(collecting)` while the file's tests are defined (test.prop reads its seed then). The order is the file's own, so a
 // run's seed derives the same seeds every time.

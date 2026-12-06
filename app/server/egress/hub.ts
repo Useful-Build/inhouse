@@ -150,7 +150,11 @@ const connectionName = (t: Pick<ListedInfo, 'source'>): string => {
 export const HUB_MESSAGE_MAX_CHARS = 500
 const CUT_MARKER = ' [cut]'
 
-/** Tool names a hub list from this isolate has named: the only tool names a log line carries. */
+/**
+ * Every tool name any hub list in this isolate has named, keyed by nothing (no brand, member or run): a per-isolate set.
+ * It only picks the label an operator log line gives the caller's own `params.name` (that name, or `unknown`, so caller
+ * text never reaches a log). It decides nothing a call does: every call reads the hub's list again (N14).
+ */
 const knownTools = new Set<string>()
 /** Tests only: forget the names, so no test depends on another's list. */
 export function resetKnownToolsForTests(): void {

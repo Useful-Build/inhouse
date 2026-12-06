@@ -2,13 +2,14 @@
 # usual draws or more, every night on main, split by seed. No secret, no environment: it checks out the code, installs it and runs the unit
 # tests. github.token opens or updates the one issue and reads this workflow's last green run; nothing else.
 #   shares: the whole unit suite, 10 times, each a share of the deep tier (PROP_TIER=deep, PROP_SHARE=k/10) on its own
-#     seed. shared/testing/prop-budget.ts gives each named tier max(its PR count, 1,000 / 10) per share and
-#     build-support/prop-seed.ts gives a property with no count of its own 100 per share, so 10 shares draw 1,000 or
-#     more of each of those. Not every property: one with a fixed count of its own keeps it per share, so one under 100
-#     draws 10 times it, under 1,000 (scripts/prop-fixed-runs.test.mjs pins those sites; moving them to a tier is
-#     CH-31's). Each share fails unless its log shows it ran as that share of the deep tier. Share 1 also runs the
-#     deep-only tests whose draws are the same in every share (DEEP_SHARE_ONE: CH-32's seed -203137931 rerun) and fails
-#     unless each ran and passed (scripts/deep-checks.mjs).
+#     seed. shared/testing/prop-budget.ts gives each named tier max(its PR count, 1,000 / 10) per share, and a property
+#     with no count of its own draws fast-check's default 100 per share (no global count, so a fixed test runs once;
+#     prop-budget.ts refuses fewer than 10 shares), so 10 shares draw 1,000 or more of each of those. Not every
+#     property: one with a fixed count of its own keeps it per share, so one under 100 draws 10 times it, under 1,000
+#     (scripts/prop-fixed-runs.test.mjs pins those sites; moving them to a tier is CH-31's). Each share fails unless its
+#     log shows it ran as that share of the deep tier. Share 1 also runs the deep-only tests whose draws are the same in
+#     every share (DEEP_SHARE_ONE: CH-32's seed -203137931 rerun) and fails unless each ran and passed
+#     (scripts/deep-checks.mjs).
 #   timed: the deep-only timed checks (`it.runIf(DEEP)` in the link files, shared/testing/wall-clock.ts's DEEP, on
 #     when VITE_PROP_RUNS >= 1000, PR-2 #957). scripts/deep-checks.mjs reads them from the source, lists each with its
 #     status, and fails the run when any was skipped, missing or failed.
