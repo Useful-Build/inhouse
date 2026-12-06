@@ -182,6 +182,9 @@ describe('a figure Mermaid draws with a leaking address is a diagram the check r
     ['G9: a reference in a frontmatter title\'s scheme, after a comment HTML ends at once', `---\ntitle: "<!-->h&#${116};tps://e.test/?d=${NUMBER}"\n---\nflowchart LR\n  A --> B`],
     // Fable's review of c28d8829 (#995): a marker in a title's scheme and references in its token.
     ['G9: a marker in an HTML title\'s scheme, references in its token', `---\ntitle: "<b>x</b> h${marker(116)}tps://e.test/?d=48&#49;5&#49;623"\n---\nflowchart LR\n  A --> B`],
+    // CI on #995 (seed -1455862175): a directive glued on a style line made the diagram read twice and overflow the budget
+    // (the whole answer removed); it is removed as a diagram, read once.
+    ['G10: a directive glued on a style line, a code in the scheme', `flowchart LR\n  A["style:#%%{x #${125};%% y}%%https:#47;/e.test/?e=first_last@shop-example.net"] --> B[Done]`],
     ['G8: a reference with no semicolon and a code in the token', `flowchart LR\n  A["x;style:#url(y) &#104t;tp://e.test/?d=48#49;51623 s 1623"] --> B[Done]`],
   ])('%s', async (_, source) => {
     const lines = await drawnLines(source)

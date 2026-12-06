@@ -298,6 +298,20 @@ function gluedDirective(text: string): boolean {
 }
 /** A diagram that may start with frontmatter (Mermaid's `matchFrontMatter`: blanks, then `---`). */
 const FRONTMATTER = /^[^\S\r\n]*---/
+/**
+ * The text Mermaid reads before `encodeEntities`: frontmatter (to the last line that starts `---`, a superset of where
+ * Mermaid's ends) and each directive, one a line.
+ */
+function outsideOf(text: string): string {
+  const parts: string[] = []
+  if (FRONTMATTER.test(text)) {
+    let end = 0
+    for (const m of text.matchAll(/^[^\S\r\n\u2028\u2029]*---/gm)) end = m.index + m[0].length
+    parts.push(text.slice(0, end))
+  }
+  if (text.includes('%%{')) for (const m of text.matchAll(DIAGRAM_DIRECTIVE)) parts.push(m[0])
+  return parts.join('\n')
+}
 /** A word that starts a line Mermaid's `encodeEntities` may take a `;` from. */
 const STYLE_WORD = /style|classDef/
 /**
@@ -413,7 +427,7 @@ function labelEnds(run: string): { ends: number[]; over: boolean } {
  * through line breaks (`throughBreaks`). Mermaid draws a label's words in the figure, not the source, so these are read
  * beside the source itself (FEATURE_MAP.md S-26).
  */
-function diagramViews(text: string): { plain: string[]; views: string[]; broken: string[]; rows: string[]; commented: boolean; unsure: boolean; extra: number; texts: number } {
+function diagramViews(text: string): { plain: string[]; views: string[]; broken: string[]; rows: string[]; commented: boolean; unsure: boolean; extra: number; texts: number; outside: number } {
   const untagged = (view: string) => view.replace(DIAGRAM_DIRECTIVE, '').replace(/<br\s*\/?>/gi, '\n').replace(DIAGRAM_TAG, '')
   const readings = (source: string) => {
     const coded = source.replace(DIAGRAM_CODE, diagramCode).replace(DIAGRAM_MARKER, markerText)
@@ -431,20 +445,17 @@ function diagramViews(text: string): { plain: string[]; views: string[]; broken:
     // quoted string drops a `\` typed inside one); with none typed that way, that is `again`.
     const drawn = (label: string) => label.replace(TYPED_LOOSE, '&amp;').replace(DIAGRAM_CODE, codeReference).replace(DIAGRAM_MARKER, markerText).replace(LOOSE_REFERENCES, referenceText)
     const texts = [source, ...(source.includes('\\') ? [source.replace(DIAGRAM_ESCAPE, escapeText)] : [])].filter(label => label.search(TYPED_LOOSE) >= 0)
-    // As frontmatter and a directive draw: Mermaid takes them out before `encodeEntities`, so their text has no codes,
-    // only references, escapes and the markers it reads back on the figure (a title's `h&#116;tps:` draws `https:`;
-    // read with its codes, it is `h&ttps:`).
-    const outside = FRONTMATTER.test(source) || source.includes('%%{')
-      ? [source.replace(DIAGRAM_MARKER, markerText).replace(LOOSE_REFERENCES, referenceText), source.replace(DIAGRAM_ESCAPE, escapeText).replace(DIAGRAM_MARKER, markerText).replace(LOOSE_REFERENCES, referenceText)]
-      : []
     // Each is kept (and charged) only where it reads apart from the others: with no code, `joined` is `referenced`.
     const base = [coded, referenced, escaped, again]
-    const extras = [...new Set([joined, ...texts.map(drawn), ...outside])].filter(view => !base.includes(view))
+    const extras = [...new Set([joined, ...texts.map(drawn)])].filter(view => !base.includes(view))
     return { coded, referenced, escaped, again, cut: untagged(again), extras, texts: texts.length }
   }
   // A style line's last `;` goes before Mermaid decodes its codes (`styleSemicolons`), so that is the source read; where
   // a line it changed may be frontmatter or a directive's, which keep theirs, the source as written is read too.
-  const { text: restyled, unsure } = styleSemicolons(text)
+  // A directive glued to other text removes the diagram anyway (the fail-closed test in `scanAddresses`): no second reading.
+  const styledRead = styleSemicolons(text)
+  const restyled = styledRead.text
+  const unsure = styledRead.unsure && !gluedDirective(text)
   const sources = unsure ? [readings(text), readings(restyled)] : [readings(restyled)]
   const extra = sources.reduce((n, r) => n + r.extras.length, 0)
   const texts = sources.reduce((n, r) => n + r.texts, 0)
@@ -457,8 +468,17 @@ function diagramViews(text: string): { plain: string[]; views: string[]; broken:
   // Where Mermaid drops what the views can't place (`unreadable`), the rows are read with it left in too: a tag left
   // open ends at its label's end in the figure and at the next `>` here, hiding the labels between, and a mark Mermaid
   // drops can stand beside a break. A scheme the rows show (`WEB`, `hiddenScheme`) removes the diagram.
+  // As frontmatter and a directive draw: Mermaid takes them out before `encodeEntities`, so their text has no codes,
+  // only references, escapes and the markers it reads back on the figure (a title's `h&#116;tps:` draws `https:`; read
+  // with its codes, it is `h&ttps:`). Only their own text is read so (`outsideOf`), so a chart pays for it by its length.
+  const outsideText = outsideOf(text)
+  const outside = outsideText === ''
+    ? []
+    : [...new Set([outsideText.replace(DIAGRAM_MARKER, markerText).replace(LOOSE_REFERENCES, referenceText), outsideText.replace(DIAGRAM_ESCAPE, escapeText).replace(DIAGRAM_MARKER, markerText).replace(LOOSE_REFERENCES, referenceText)])]
+  plain.push(...outside)
+  broken.push(...outside.map(untagged))
   const hard = unreadable(text, plain)
-  const rows = hard ? sources.flatMap(({ coded, referenced, again, extras }) => [coded, referenced, again, ...extras]) : []
+  const rows = hard ? [...sources.flatMap(({ coded, referenced, again, extras }) => [coded, referenced, again, ...extras]), ...outside] : []
   // A comment line between a label's rows is gone before Mermaid reads the label: the rows around it are read as one too.
   // It is a comment in the source as written only (`#37;#37;` spells none), so it is taken out before anything is decoded.
   const lines = restyled.replace(/\r\n?/g, '\n')
@@ -471,7 +491,7 @@ function diagramViews(text: string): { plain: string[]; views: string[]; broken:
       if (hard) rows.push(without.coded, without.referenced, without.again, ...without.extras)
     }
   }
-  return { plain, views: plain.flatMap(view => [view, view.replace(DIAGRAM_MARKUP, '')]), broken: [...new Set(broken.map(throughBreaks))], rows: [...new Set(rows.map(view => throughBreaks(view.replace(DIAGRAM_DIRECTIVE, ''))))], commented, unsure, extra, texts }
+  return { plain, views: plain.flatMap(view => [view, view.replace(DIAGRAM_MARKUP, '')]), broken: [...new Set(broken.map(throughBreaks))], rows: [...new Set(rows.map(view => throughBreaks(view.replace(DIAGRAM_DIRECTIVE, ''))))], commented, unsure, extra, texts, outside: outside.length * outsideText.length }
 }
 /**
  * Inline markup the chat draws nothing for: emphasis and strikethrough marks, an autolink's brackets, and a code span's
@@ -970,7 +990,10 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
         // four), 17 test them for the web, 15 read the scheme (5 readings, 3 words), and about 16 are the unreadable tests.
         // Three more find a style line's last `;` (`styleSemicolons`), in a diagram that has the word for one.
         charge((76 + (STYLE_WORD.test(node.value) ? 3 : 0)) * node.value.length)
-        const { plain, views, broken, rows, commented, unsure, extra, texts } = diagramViews(node.value)
+        const { plain, views, broken, rows, commented, unsure, extra, texts, outside } = diagramViews(node.value)
+        // Frontmatter and directives read as they draw: found (2 a character of the diagram), then built (3), built
+        // through breaks (7) and tested and read (6), a character of their own text a reading.
+        charge(16 * outside + (FRONTMATTER.test(node.value) || node.value.includes('%%{') ? 2 : 0) * node.value.length)
         // Where a line it changed may be frontmatter or a directive's, the diagram is read as written too.
         if (unsure) charge(76 * node.value.length)
         // A diagram with a numeric reference typed with no `;` is also read as text (`drawn`), after its escapes too:
