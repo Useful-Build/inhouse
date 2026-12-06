@@ -1,0 +1,370 @@
+// The demo's sample data as the mock serves it: people by member id, each scenario's snapshot and the notices.
+import { activityFixed, auditLog, chatList, chatScript, helpGuides, defaultModel, library, memory, meta as sampleMeta, models, notifications, people, problemById, checkFailedSummary, problems, quietDaySummary, routines, scenarios, seedRoutine, seedTable, skillSuggestions, skillSuggestionsTitle, skills, traces, tools as sampleTools, usage, usageAtCap, usageHistory } from './data'
+import { draftTimes, routineIdOf, sampleAt } from './data'
+import type { ProblemSeed, TraceKey } from './data'
+import type { ApprovalRule, AuditLine, MemberRecord, ResourceKey, ResourceStatus, AgentData, AgentNotification, AgentState, ChatThread, Instant, MessagePart, NoticePage, RoutineDef, Scenario, SeedTurn, StageIndex, TablePart, ToolSetup, ToolsData, UsageData } from './types'
+import { STAGES, isFirstDayScenario } from './types'
+import { demoDateOf } from './demo-clock'
+import { RESOURCE_KEYS } from '../../shared/contract/keys'
+import { MEMBERS_APPROVE_SETTING } from '../../shared/contract/settings-table'
+import { PRODUCT_STAGE } from '../state/derive'
+
+/**
+ * Test hook: a brand other than the sample one. `localStorage['inhouse.demo.data.v1']` is `{ "brandName"?: string, "channels"?: false }`:
+ * the brand's name, and no connected channel. Only the mock reads it, so the e2e specs can show a customer whose data isn't the sample's.
+ */
+export const DATA_OVERRIDE_KEY = 'inhouse.demo.data.v1'
+const override = (() => {
+  try {
+    const raw = (JSON.parse(localStorage.getItem(DATA_OVERRIDE_KEY) ?? '{}') ?? {}) as Record<string, unknown>
+    // Only these shapes count: a non-empty brand name, and `channels: false`. Anything else is ignored.
+    return {
+      brandName: typeof raw.brandName === 'string' && raw.brandName ? raw.brandName : undefined,
+      channels: raw.channels === false ? false as const : undefined,
+    }
+  } catch { return { brandName: undefined, channels: undefined } }
+})()
+/** True when the brand or channels came from the override: they were built at load, so only a reload drops them. */
+export const dataOverrideActive = !!override.brandName || override.channels === false
+// ---------- People by member id. The sample data names people by name and by ids like "sam"; the mock converts at load. ----------
+export const memberIdOf = (sampleId: string) => `m_${sampleId}`
+/** The signed-in person's member id: the sample Admin. */
+export const ME_ID = memberIdOf(sampleMeta.currentUser.id)
+/** The sample people as members: a member is an Admin or a Member (approving is a job per rule, by member id, not a role). */
+export const SAMPLE_MEMBERS: MemberRecord[] = people.members.map(m => ({
+  id: memberIdOf(m.id), name: m.name, email: m.email, title: m.title, role: m.role === 'Admin' ? 'admin' : 'member', status: 'active', photo: m.photo ?? null, rev: 1,
+}))
+export const ID_BY_NAME = new Map(SAMPLE_MEMBERS.map(m => [m.name, m.id]))
+/** A saved or sample name as a member id: an id stays, a known name converts, any other name was the signed-in person's own (what `stamp` always wrote). */
+/** `known`: the ids of the members this demo has. A name or id nobody has is the signed-in person's own, and `unknown` hears it. */
+export const idOfBy = (by: string, known: ReadonlySet<string>, unknown: (by: string) => void) => {
+  if (known.has(by)) return by
+  const id = ID_BY_NAME.get(by)
+  if (id) return id
+  unknown(by)
+  return ME_ID
+}
+/** The Inhouse team's people have member ids too (kind inhouse): the sample audit log names them. */
+const actorIdOf = (who: string) => ID_BY_NAME.get(who) ?? (/\(Inhouse team\)/.test(who) ? `m_${who.replace(/\s*\(.*\)/, '').toLowerCase().replace(/[^a-z0-9]+/g, '_')}` : 'm_inhouse-team')
+/** The brand's rules name an approver by member id, or `anyone`. */
+export const APPROVAL_RULES: Omit<ApprovalRule, 'rev'>[] = people.approvalRules.map(r => {
+  const approver = r.approver === 'Anyone who approves' ? 'anyone' : ID_BY_NAME.get(r.approver)
+  if (!approver) throw new Error(`Sample data: the rule "${r.what}" names "${r.approver}", who isn't a member.`)
+  return { what: r.what, detail: r.detail, approver }
+})
+/** The sample audit log as the product serves it: ids, newest highest, and the actor's member id. */
+const AUDIT_LINES: AuditLine[] = auditLog.map((e, i, all) => ({ id: all.length - i, at: e.at, actorId: actorIdOf(e.who), who: e.who, what: e.what, detail: e.detail }))
+/** Activity's fixed lines with the member who did each one (a line's `who` starts with the person's first name: "Dana approved"). */
+const withActor = (l: (typeof activityFixed.today)[number]) => {
+  const m = SAMPLE_MEMBERS.find(x => l.who.startsWith(`${x.name.split(' ')[0]} `))
+  return m ? { ...l, actorId: m.id } : l
+}
+const ACTIVITY = { today: activityFixed.today.map(withActor), earlier: activityFixed.earlier.map(withActor) }
+
+const brandedMeta = override.brandName ? { ...sampleMeta, brand: { ...sampleMeta.brand, name: override.brandName } } : sampleMeta
+export const meta = { ...brandedMeta, currentUser: { ...brandedMeta.currentUser, id: ME_ID } }
+/** Every tool connected and read: the scenarios below set `connection`, `setup` and `readDone` their own way. */
+export const tools: ToolsData = { ...sampleTools, ...(override.channels === false ? { channels: [] } : {}), connection: {}, setup: {}, readDone: sampleTools.connected.length }
+/**
+ * The tools connected by address show in the Normal scenario and the one at the cap: the brand's days. Not on the
+ * first day (nothing is connected yet), while the morning check is still reading, or when the hub couldn't answer for them.
+ */
+const withoutAddressTools = (t: ToolsData): ToolsData => ({ ...t, details: Object.fromEntries(Object.entries(t.details).filter(([, d]) => d.connection === undefined)) })
+
+/** v2: times are on the demo clock and records carry who did it. v1 is dropped. Earlier a time was saved as it
+ *  showed ("8:03 AM", with a sortable minute); `sanitize` turns those into instants, so the key doesn't change. */
+export const STORAGE_KEY = 'inhouse.demo.v2'
+/** Run id to what the run replayed and made, so a saved answer's steps open after a reload and Regenerate updates in place. */
+export const RUNS_KEY = 'inhouse.demo.runs.v1'
+/** The demo's cards, permissions and answers (mock-actions.ts `snapshot`), kept across a reload; Reset demo clears it. */
+export const ACTIONS_KEY = 'inhouse.demo.actions.v1'
+/** How many runs RUNS_KEY keeps, oldest dropped first. */
+export const RUNS_KEPT = 200
+/** Unique per page load, so run and job ids never repeat across reloads. */
+export const SESSION = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6).padEnd(4, '0')}`
+export const SAVE_FAILED = "Couldn't save. Your browser storage is full."
+export const TOO_LATE = 'Too late to undo. It already went out.'
+export const FINISHED = 'That answer has already finished.'
+/** Send hold for approvals that cannot be undone once they go out. */
+export const SEND_HOLD_MS = 10_000
+export const THINKING_STEP_MS = 800
+
+const SAMPLE_WEBSITES = 'northlineoutdoor.com\nups.com\nfedex.com\noutdoorretailer.com'
+/**
+ * Settings the demo's brand starts with. The websites the agent may read: a sample list, so the demo's Settings
+ * shows the list with Add and Remove. Its Admin marked Larkdesk (connected by address) "members can approve",
+ * so "View as" a Member approves their own Larkdesk card; any other connected tool's changes wait for an admin.
+ */
+export const DEMO_MARK: Readonly<Record<string, string>> = { [MEMBERS_APPROVE_SETTING]: 'mcp:larkdesk' }
+const DEMO_SETTINGS: Readonly<Record<string, string>> = { 't:webfetch': SAMPLE_WEBSITES, ...DEMO_MARK }
+
+export const initialState = (): AgentState => ({
+  approved: {}, sent: {}, undone: {}, edits: {}, paused: null, toggles: { 't:websearch': true },
+  routinesExtra: [], skillsExtra: [], requestedTools: {}, requestedSkills: {}, toolPaused: {},
+  forgot: {}, settings: { ...DEMO_SETTINGS }, teamRequests: [], readNotices: {}, libraryDeleted: {},
+  setAside: {},
+  routinesDeleted: {}, routineRuns: [],
+  // managing chats
+  chatTitles: {}, chatPinned: {}, chatDeleted: {},
+})
+
+// ---------- the read-only snapshot ----------
+
+type RawTurn = { user?: string; agent?: Record<string, unknown>[]; trace?: string; model?: string }
+/** A seeded answer's recorded trace: every one has its own, so its footer and steps are its own. */
+const needTrace = (turn: RawTurn, where: string): string => {
+  if (!turn.trace) throw new Error(`Sample data: an answer in ${where} has no trace.`)
+  return turn.trace
+}
+
+/** A seeded answer's model: the mode (models.json) that answered it, shown in its steps line. */
+const needModel = (turn: RawTurn, where: string): string => {
+  if (!turn.model || !models.some(m => m.id === turn.model)) throw new Error(`Sample data: an answer in ${where} has no known model.`)
+  return turn.model
+}
+
+const seedPart = (a: Record<string, unknown>): MessagePart => {
+  switch (a.type) {
+    case 'text': return { type: 'text', text: a.text as string }
+    case 'table': return { type: 'table', table: seedTable }
+    case 'workRow': return { type: 'workRow', text: a.text as string, at: sampleAt('a work row', a.at) }
+    case 'approval': return { type: 'approval', problemId: a.problemId as string }
+    case 'routine':
+      // The routine this chat set up: it is on the Routines page under its own name (routines.json).
+      return { type: 'routine', routine: { id: routineIdOf(seedRoutine.name), name: seedRoutine.name, freq: seedRoutine.freq, day: seedRoutine.day, time: seedRoutine.time, next: sampleAt('the seed routine card', a.next), note: a.note as string } }
+    default: throw new Error(`Unknown seed part type: ${String(a.type)}`)
+  }
+}
+
+const seedThread: SeedTurn[] = (chatScript.seedThread.turns as RawTurn[]).map((turn): SeedTurn =>
+  turn.user
+    ? { role: 'user', text: turn.user }
+    : { role: 'agent', trace: traceKey(needTrace(turn, 'the seed thread')), model: needModel(turn, 'the seed thread'), parts: (turn.agent ?? []).map(seedPart) })
+
+/** The other chats: plain text, work rows, tables with the table's own data, and the demo's action cards. */
+const chatPart = (a: Record<string, unknown>): MessagePart => {
+  switch (a.type) {
+    case 'text': return { type: 'text', text: a.text as string }
+    case 'workRow': return { type: 'workRow', text: a.text as string, at: sampleAt('a work row', a.at) }
+    case 'table': return { type: 'table', table: a.table as TablePart }
+    // One of the demo's agent actions (sample-data/actions.json), as its card.
+    case 'ask': return { type: 'ask', actionId: a.actionId as string }
+    default: throw new Error(`Unknown chat part type: ${String(a.type)}`)
+  }
+}
+/** The chats, newest first by `at`. Bad data stops the app: the demo has no stages, so no turn names one. */
+function loadChats(): ChatThread[] {
+  const out = chatList.chats.map((c): ChatThread => ({
+    id: c.id, title: c.title, at: sampleAt(`the chat "${c.id}"`, c.at),
+    turns: c.turns === 'seedThread' ? seedThread : (c.turns as RawTurn[]).map((turn): SeedTurn => {
+      if (turn.user) return { role: 'user', text: turn.user }
+      if ('stage' in turn) throw new Error(`Sample data: chat "${c.id}" has a turn for a stage; the demo has none.`)
+      return { role: 'agent', trace: traceKey(needTrace(turn, `chat "${c.id}"`)), model: needModel(turn, `chat "${c.id}"`), parts: (turn.agent ?? []).map(chatPart) }
+    }),
+  }))
+  // All chats lists them in this order, so it must be newest first by a real time (never by the shown `at`).
+  out.forEach((c, i) => {
+    if (i > 0 && c.at.ms > out[i - 1].at.ms) throw new Error(`Sample data: chat "${c.id}" is newer than "${out[i - 1].id}", so the chats aren't newest first.`)
+  })
+  return out
+}
+export const chats = loadChats()
+// Every trace a scripted answer names exists, checked at load rather than when someone happens to ask.
+for (const t of [...chatScript.scripted.map(x => x.trace), chatScript.fallback.trace, chatScript.firstDayTrace, chatScript.loadingTrace, 'generic', 'stuck', 'query', 'morning', 'draft', 'web-fetch', 'web-search', 'web-lookup']) traceKey(t)
+
+/** The sample routines, each with its id, and the one the stuck orders chat set up. Ids must not repeat. */
+function routineDefs(): RoutineDef[] {
+  const asked = (chatScript.seedThread.turns as RawTurn[]).find(t => t.user && /\bevery morning\b/.test(t.user))
+  if (!asked?.user) throw new Error('chat-script.json: the seed thread has no request for the stuck orders routine.')
+  const { name, freq, day, time, next, need, by } = seedRoutine
+  if (![0, 1, 2].includes(need)) throw new Error(`Sample data: the routine "${name}" has an unknown stage "${String(need)}".`)
+  // `by` stays: the routine's details say who made it ("Made by You" for the signed-in person).
+  const fromChat: Omit<RoutineDef, 'id'> = { name, freq, day, time, next, need: need as RoutineDef['need'], what: `Created in a chat: "${asked.user}"`, inChat: true, rev: 1, ...(by ? { by } : {}) }
+  const out = [...routines, fromChat].map(r => ({ ...r, id: routineIdOf(r.name) }))
+  const ids = new Set(out.map(r => r.id))
+  if (ids.size !== out.length) throw new Error('Sample data: two routines have the same id.')
+  return out
+}
+
+/** A Slack post: the product's `slack.channel.post` card, which goes to one listed channel and has no Edit. */
+export const isSlackPost = (p: { draft: { kind?: string } }): boolean => p.draft.kind === 'Slack post'
+/** The channel a post goes to, by name ("ops-alerts"). */
+export const channelOf = (p: { draft: { destination?: string } }): string => (p.draft.destination ?? '').replace(/^#/, '')
+/** A draft the product couldn't make, as the finding it is: its suggestion and no draft (the product's look card, server/today/problem.ts). */
+export const asFinding = <T extends ProblemSeed>(p: T): T => ({ ...p, doneText: 'Nothing done yet', draft: { title: p.next.charAt(0).toUpperCase() + p.next.slice(1), lines: [], cta: 'Approve' } })
+/** A brand with no Slack (the data override) has no Slack post to approve: such a problem is a finding. */
+const withoutSlackPost = (p: ProblemSeed): ProblemSeed => (tools.channels.some(c => c.key === 'slack') || tools.connected.includes('slack') || !isSlackPost(p) ? p : asFinding(p))
+/** A problem's draft trace id: the recorded `draft` steps, titled for that problem (see `getTrace`). */
+export const DRAFT_TRACE = 'draft:'
+/** Built once, so `read()` returns the same object every time. The data for the Normal scenario (and, with their changes below, the others). */
+export const DATA: AgentData = {
+  status: 'ready',
+  meta,
+  problems: problems.map(p => ({ ...withoutSlackPost(p), trace: `${DRAFT_TRACE}${p.id}`, draftedAt: draftTimes[p.id] })),
+  todaySummary: null,
+  tools,
+  routines: routineDefs(),
+  skills,
+  skillSuggestions,
+  skillSuggestionsTitle,
+  usage,
+  usageMonths: [usage, ...usageHistory],
+  people: { members: SAMPLE_MEMBERS, approvalRules: APPROVAL_RULES.map(r => ({ ...r, rev: 0 })), runLimits: people.runLimits, supportGrant: null },
+  memory,
+  auditLog: AUDIT_LINES,
+  activity: ACTIVITY,
+  notifications: { teamRequests: notifications.teamRequests },
+  models,
+  defaultModel,
+  library: { places: library.places },
+  help: helpGuides,
+  chat: { chats, recentCount: chatList.recent },
+  more: { audit: false, members: false },
+  resources: Object.fromEntries(RESOURCE_KEYS.map(k => [k, { status: 'ready' }])) as Record<ResourceKey, ResourceStatus>,
+}
+
+/** A month with nothing spent: what a brand has before its agent has run. */
+const noUsage = (u: UsageData): UsageData => ({
+  ...u, total: { ...u.total, minor: 0 }, conversations: 0, questionsAsked: 0, jobsRun: 0, daily: u.daily.map(d => ({ ...d, minor: 0 })),
+  breakdown: { person: [], job: [], model: [], tool: [] },
+})
+/** Nothing found or done yet: no problems, chats, Activity lines, audit lines or usage. */
+const NOTHING_YET = {
+  problems: [], activity: { today: [], earlier: [] }, auditLog: [],
+  usage: noUsage(usage), usageMonths: [noUsage(usage)],
+  chat: { ...DATA.chat, chats: [] },
+} satisfies Partial<AgentData>
+const SETUP_DUE: ToolSetup['due'][] = ['today', 'tomorrow', 'this-week']
+/** Day one's setup list (scenarios.json): each of `being` (the tools being connected) the Inhouse team is setting up, by key, with when it should connect. Bad data stops the app. */
+function firstDaySetup(being: string[]): ToolsData['setup'] {
+  const out: ToolsData['setup'] = {}
+  for (const [key, when] of Object.entries(scenarios['First day'].today.setup)) {
+    if (!being.includes(key) || !Object.hasOwn(tools.details, key)) throw new Error(`Sample data: the First day setup names "${key}", which isn't a tool being connected.`)
+    const due = SETUP_DUE.find(d => d === when)
+    if (!due) throw new Error(`Sample data: the First day setup has "${key}" due "${when}", which isn't today, tomorrow or this-week.`)
+    out[key] = { due }
+  }
+  return out
+}
+/** The tools being connected on day one, in display order: the ones the agent will read, then the one already on its way. */
+const FIRST_DAY_TOOLS = [...tools.connected, ...tools.beingConnected.filter(k => !tools.connected.includes(k))]
+/**
+ * Day one, before the agent has read anything: no tools or channels connected yet (the six are being connected, per
+ * scenarios.json), nothing found, asked or run, no Library files and no notifications (see `listFiles` and
+ * `listNotifications`). The routines and skills are the ones the Inhouse team sets up (none made in a chat), not run or
+ * used yet. Every screen reads these from here, so none shows another day's data.
+ */
+const FIRST_DAY: AgentData = {
+  ...DATA,
+  ...NOTHING_YET,
+  tools: { ...withoutAddressTools(DATA.tools), connected: [], channels: [], beingConnected: FIRST_DAY_TOOLS, setup: firstDaySetup(FIRST_DAY_TOOLS), readDone: 0 },
+  routines: DATA.routines.filter(r => !r.inChat).map(({ last: _last, ...r }) => r),
+  skills: skills.filter(s => !s.mine).map(s => ({ ...s, used: 'Not used yet' })),
+}
+/**
+ * Still loading: a real client starts here, with empty lists, until the agent's data arrives. The tools are known (the
+ * morning check is reading them, scenarios.json `readDone` of them so far); everything they hold isn't yet.
+ */
+const LOADING: AgentData = { ...DATA, ...NOTHING_YET, status: 'loading', resources: Object.fromEntries(RESOURCE_KEYS.map(k => [k, { status: 'loading' }])) as Record<ResourceKey, ResourceStatus>, routines: [], skills: [], skillSuggestions: [], tools: { ...withoutAddressTools(DATA.tools), readDone: scenarios.Loading.today.readDone } }
+/** One tool's login expired this morning (scenarios.json): it stays connected but can't be read. */
+const LOST_TOOL = scenarios['Tool disconnected'].tool
+if (!Object.hasOwn(tools.details, LOST_TOOL)) throw new Error('Sample data: the Tool disconnected scenario names an unknown tool.')
+const TOOL_DISCONNECTED: AgentData = {
+  ...DATA,
+  // The hub couldn't answer for the tools connected by address (`connectionsUnreadable`, route C's flag): the list holds the built-in tools
+  // alone and says so, and a link to one of them says it couldn't be read.
+  tools: { ...withoutAddressTools(DATA.tools), connection: { [LOST_TOOL]: { status: 'disconnected', since: sampleAt('the Tool disconnected scenario', scenarios['Tool disconnected'].at) } }, connectionsUnreadable: true },
+}
+/** At the cap: this month's own usage with spend at the cap (usage.json `capReached`), so the chart, the cost per
+ *  conversation and the breakdowns agree with it. Earlier months don't change. */
+const CAP_REACHED: AgentData = { ...DATA, usage: usageAtCap, usageMonths: [usageAtCap, ...usageHistory] }
+/** The morning check's id: the Quiet day and Check failed scenarios change its last run. */
+const MORNING_CHECK = routineIdOf('Morning check')
+/** The routines with the morning check's last run as a scenario has it. */
+const withMorningLast = (last: RoutineDef['last']): RoutineDef[] => DATA.routines.map(r => (r.id === MORNING_CHECK ? { ...r, last } : r))
+/**
+ * A quiet day: this morning's check found nothing, so nothing is drafted or waiting, and Today
+ * shows the store's figures (scenarios.json) beside the questions that explain them.
+ */
+const QUIET_DAY: AgentData = {
+  ...DATA,
+  problems: [],
+  todaySummary: quietDaySummary,
+  routines: withMorningLast({ at: sampleAt('the Quiet day scenario', '0d 06:00'), result: scenarios['Quiet day'].checkResult }),
+}
+/** The status card's id, as the server makes it (server/today/ids.ts `cardId`): Today reads the cause from it. */
+const failedCardId = (at: Instant) => `p_check_${demoDateOf(at)}_failed_demo0000000000000000000`
+const FAILED_AT = sampleAt('the Check failed scenario', scenarios['Check failed'].failedAt)
+const FAILED_CARD = scenarios['Check failed'].card
+/**
+ * This morning's check didn't finish: the server's status card (server/today/problem.ts
+ * `cardProblem`, the same words), nothing else found today, and the last full check's figures.
+ */
+const CHECK_FAILED: AgentData = {
+  ...DATA,
+  problems: [{
+    id: failedCardId(FAILED_AT), sev: FAILED_CARD.sev, area: 'Orders', title: FAILED_CARD.title, sub: FAILED_CARD.sub, logos: ['shopify'],
+    cost: { minor: 0, currency: 'USD' }, costNote: '', next: FAILED_CARD.next, doneText: 'Nothing done yet', found: [], sources: [],
+    draft: { title: FAILED_CARD.next, lines: [], cta: 'Approve' }, draftedAt: FAILED_AT,
+  }],
+  todaySummary: checkFailedSummary,
+  routines: withMorningLast({ at: FAILED_AT, result: "It didn't finish" }),
+}
+/** A problem by id: the sample problems, and the Check failed scenario's status card (not a sample problem: it's the server's). */
+export const problemOf = (id: string): ProblemSeed => CHECK_FAILED.problems.find(p => p.id === id) ?? problemById(id)
+export const DATA_FOR: Record<Scenario, AgentData> = {
+  Normal: DATA, 'Tool disconnected': TOOL_DISCONNECTED, 'Cap reached': CAP_REACHED, 'First day': FIRST_DAY, 'Setup hidden': FIRST_DAY,
+  'Quiet day': QUIET_DAY, 'Check failed': CHECK_FAILED, Loading: LOADING,
+}
+/** The scenarios where the agent has read nothing yet. */
+export const isNoData = (sc: Scenario) => isFirstDayScenario(sc) || sc === 'Loading'
+
+/** A seeded chat's first question, so a notification can open the chat that holds its answer. */
+const chatAsking = (q: string): string => {
+  const c = chats.find(x => x.turns.some(t => t.role === 'user' && t.text === q))
+  if (!c) throw new Error(`Sample data: no chat asks "${q}".`)
+  return c.id
+}
+const PAGES: Record<string, NoticePage> = { Today: 'today', Approvals: 'approvals', Activity: 'activity', Routines: 'routines', Library: 'library' }
+/** What a notification in notifications.json opens: "tool page: <key>", "chat: <id>", "new chat: <a seeded question>" (opens
+ *  the seeded chat that answers it, never a new question) or a page name. */
+export const linkOf = (opens: string): AgentNotification['link'] => {
+  let m = /^tool page: (.+)$/.exec(opens)
+  if (m) { if (!Object.hasOwn(tools.details, m[1])) throw new Error(`Sample data: notification opens unknown tool "${m[1]}".`); return { to: 'tool', key: m[1] } }
+  m = /^chat: (.+)$/.exec(opens)
+  if (m) { if (!chats.some(c => c.id === m![1])) throw new Error(`Sample data: notification opens unknown chat "${m[1]}".`); return { to: 'chat', id: m[1] } }
+  m = /^new chat: (.+)$/.exec(opens)
+  if (m) return { to: 'chat', id: chatAsking(m[1]) }
+  if (Object.hasOwn(PAGES, opens)) return { to: 'page', page: PAGES[opens] }
+  throw new Error(`Sample data: notification opens "${opens}", which isn't a tool, chat or page.`)
+}
+/** A notification's id from what it says, so changed content arrives unread. */
+export const noticeId = (text: string) => 'n-' + text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48)
+/**
+ * A bell row in notifications.json: a plain one (`text`), or the drafts line (`drafts`, its count from Today). `approval`:
+ * an approval notice (the outbox's words, server/notices/templates.ts), shown only where the demo shows its actions (the
+ * Normal scenario); `waiting`: it says something waits on this person.
+ */
+export type RawNotification = { text?: string; drafts?: string; who: string; at: string; unread: boolean; opens: string; icon?: string; waiting?: boolean; approval?: boolean; question?: boolean }
+
+/**
+ * The view the demo shows, as the product's: no stages, pinned to the Act view (`PRODUCT_STAGE`),
+ * so what the sample data offers by stage (a routine's `need`) reads as the product does.
+ */
+export const DEMO_VIEW = STAGES.indexOf(PRODUCT_STAGE) as StageIndex
+
+/** A card a Pause sent back to waiting, for its bell notice. */
+export type SentBack = { id: string; actionId: string; rev: number; atMs: number; page?: 'approvals' | 'today' }
+/** An approval handed to the admins (an Admin's bell only: the member who asked sees it wait for an admin on its card). */
+export type HandedOver = { id: string; atMs: number }
+/** The outbox's notice title for an approval a Pause sent back (server/notices/templates.ts, the lapsed approval's). */
+export const APPROVAL_SENT_BACK = 'Approval sent back'
+/** The outbox's notice title for a card waiting on the admins (server/notices/templates.ts). */
+export const APPROVAL_WAITING = 'Approval waiting'
+/** A trace named in the sample data ("routine (without the approval step)" names `routine`). An unknown one stops the app. */
+export function traceKey(t: string): TraceKey {
+  const k = t.split(' ')[0]
+  // Not TRACE_KEYS: the chats are loaded (and call this) before that constant is set.
+  if (!Object.hasOwn(traces, k)) throw new Error(`Sample data: unknown trace "${t}".`)
+  return k
+}

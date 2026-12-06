@@ -9,6 +9,13 @@ import { describe, expect, it } from 'vitest'
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 /** The modules a file imports at run time (`import type` is erased by the build). */
 const runtimeImports = (src: string) => [...src.matchAll(/^(?:import|export)\s+(?!type\b)(?:[^'";]*?\bfrom\s+)?'([^']+)'/gm)].map(m => m[1])
+/** The files the mock, the HTTP client and the store are split into: the entry files above only re-export them. */
+const SPLIT_PARTS = [
+  'src/agent/http/client-shared.ts', 'src/agent/http/client-reads.ts', 'src/agent/http/client-writes.ts',
+  'src/agent/mock-core.ts', 'src/agent/mock-data.ts', 'src/agent/mock-records.ts', 'src/agent/mock-saved.ts',
+  'src/state/store-approvals.ts', 'src/state/store-demo.ts', 'src/state/store-helpers.ts', 'src/state/store-hooks.ts',
+  'src/state/store-navigation.ts', 'src/state/store-session.ts', 'src/state/store-toasts.ts', 'src/state/store-types.ts',
+]
 const PLAIN = ['keys', 'settings-table', 'error-codes', 'chat-codes']
 /** Every non-test .ts/.tsx file under dir. */
 const files = (dir: string): string[] => readdirSync(new URL(`../${dir}`, import.meta.url), { withFileTypes: true })
@@ -23,7 +30,7 @@ describe('runtimeImports', () => {
 
 describe('the entry reaches no zod', () => {
   for (const file of ['src/agent/mock.ts', 'src/agent/http/client.ts', 'src/agent/types.ts', 'src/state/store.ts', 'src/state/derive.ts',
-    'src/agent/http/files.ts', 'src/screens/chat/upload.ts', 'src/state/pending-files.ts']) {
+    'src/agent/http/files.ts', 'src/screens/chat/upload.ts', 'src/state/pending-files.ts', ...SPLIT_PARTS]) {
     it(`${file} takes only plain values from shared/contract`, () => {
       const contract = runtimeImports(read(file)).filter(i => i.includes('shared/contract'))
       for (const i of contract) expect(PLAIN, `${file} imports ${i}`).toContain(i.split('/').pop()!.replace(/\.ts$/, ''))
@@ -39,7 +46,7 @@ describe('the entry reaches no zod', () => {
 describe('the upload and download code loads with the first file, not with Today', () => {
   // scripts/check-bundle.mjs holds Today's first load to 241 KB gzip: files.ts and chat/upload.ts load lazily (a dynamic import in the client, the chat chunk for the store).
   const LAZY = [/\/files$/, /chat\/upload$/]
-  for (const file of ['src/agent/http/client.ts', 'src/state/store.ts', 'src/components/Composer.tsx', 'src/screens/Chats.tsx']) {
+  for (const file of ['src/agent/http/client.ts', 'src/state/store.ts', 'src/components/Composer.tsx', 'src/screens/Chats.tsx', ...SPLIT_PARTS]) {
     it(`${file} imports them only as types or at run time later`, () => {
       for (const i of runtimeImports(read(file))) for (const re of LAZY) expect(re.test(i), `${file} imports ${i} up front`).toBe(false)
     })
