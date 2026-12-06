@@ -774,23 +774,27 @@ describe('a Mermaid diagram is read as Mermaid draws its labels', () => {
   // And the charge is there at all: a diagram that doesn't overflow is charged at least the 72 steps a character its
   // reading takes (scanAddresses), so a scan that stopped charging for the reading (18 a character then) fails here.
   // A count needs no 400,000 characters to be a count: a fill the scan reads in linear steps is charged the same a
-  // character at any size, so those take 40,000 and 20,000 (the CI runners took 25 to 34 s over 400,000 and 200,000).
-  // Rows of blanks (`\n  `) are the one fill whose charge grows with the text: it passes the budget between 160,000 and
-  // 170,000 characters, so it keeps 400,000 and 200,000 (both overflow, and that is cheap to find) and the overflow side
-  // stays covered. Which side each fill is on is pinned below.
-  const OVERFLOWING = '\n  '
-  const COUNT_CASES = DIAGRAM_FILLS.map(([lead, fill]) => [lead, fill, fill === OVERFLOWING ? 400_000 : 40_000] as const)
+  // character at any size, so every fill is counted at 40,000 and 20,000 (the 400,000 and 200,000 it took before timed
+  // out at 25 s in CI unit runs). Rows of blanks (`\n  `) is counted there too, as the one fill with many rows, where a
+  // per-row charge would show.
   it('the reading of a diagram is charged linearly: twice the characters of any mark are charged about twice, and decided alike', () => {
-    for (const [lead, fill, size] of COUNT_CASES) {
+    for (const [lead, fill] of DIAGRAM_FILLS) {
       const text = diagramOf(lead, fill)
-      const long = scanAddresses(text(size))
-      const short = scanAddresses(text(size / 2))
-      expect(long.overflow, lead + fill).toBe(short.overflow)
-      expect(long.overflow, lead + fill).toBe(fill === OVERFLOWING)
+      const long = scanAddresses(text(40_000))
+      const short = scanAddresses(text(20_000))
+      expect(long.overflow, lead + fill).toBe(false)
+      expect(short.overflow, lead + fill).toBe(false)
       expect(long.candidates.length, lead + fill).toBe(short.candidates.length)
       expect(long.steps / short.steps, lead + fill).toBeLessThan(2.1)
-      if (!long.overflow) expect(long.steps, lead + fill).toBeGreaterThanOrEqual(72 * size)
+      expect(long.steps, lead + fill).toBeGreaterThanOrEqual(72 * 40_000)
     }
+  })
+  // The overflow side: rows of blanks passes the parser's batch budget (`PARSE_BUDGET`, through `parseCost`, which grows
+  // with the line count) between 160,000 and 170,000 characters. The scan then stops before the reader runs, which is
+  // cheap to find.
+  it('rows of blanks past the parse budget overflow alike at 400,000 and 200,000', () => {
+    const text = diagramOf('', '\n  ')
+    expect([scanAddresses(text(400_000)).overflow, scanAddresses(text(200_000)).overflow]).toEqual([true, true])
   })
   // Timed, so deep tier only (CH-14, CH-24).
   it.runIf(DEEP)('the reading of a diagram is linear: 400,000 characters of any mark take about twice the time of 200,000', () => {
