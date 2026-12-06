@@ -13,7 +13,7 @@
 //   app's own classes applies to the figure. The card also holds it in a box that contains its paint (DiagramCard).
 // - The result must parse to the same tree as HTML (the card) and as XML (a saved .svg), and that tree must pass the same
 //   lists, or it is refused. (The page's CSP is the backstop, not the plan.)
-// Then it makes the figure an image for a screen reader and gives it its natural size, so a wide one scrolls sideways.
+// Then it makes the figure an image for a screen reader and gives it its natural size (the card scales a wide one down to fit, DiagramCard).
 import { DiagramError } from './diagram-error'
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
@@ -364,7 +364,7 @@ export function tidySvg(markup: string, label: string, id: string): string {
   const aspect = svg.getAttribute('preserveAspectRatio')
   if (aspect && /^[A-Za-z ]+$/.test(aspect)) root.push(['preserveAspectRatio', aspect])
   root.push(['role', 'img'], ['aria-label', title ? `${label}: ${title}` : label])
-  // Natural size (Mermaid sets width to 100% and a max-width), so the card scrolls a wide diagram instead of shrinking it.
+  // Natural size (Mermaid sets width to 100% and a max-width), so the card can size it from that (DiagramCard scales it to fit; the expanded window shows it whole).
   const [, , width, height] = viewBox.split(/[\s,]+/).map(Number)
   if (width > 0 && height > 0) root.push(['width', String(Math.ceil(width))], ['height', String(Math.ceil(height))])
   // The root's own style: only what its contents inherit; it never shows outside its box.
