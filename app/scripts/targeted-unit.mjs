@@ -109,7 +109,7 @@ function main() {
   const lines = [
     `### Unit, ${inputs.project}: ${failed} of ${inputs.repeat} runs failed`, '',
     `Files: ${inputs.files.length ? inputs.files.map(f => `\`${f}\``).join(', ') : 'the whole suite'}${inputs.grep ? `, grep \`${inputs.grep}\`` : ''}`,
-    `Property runs: ${process.env.VITE_PROP_RUNS || 'each test\'s own'}. Seed: ${process.env.PROP_SEED || 'random per property'}.`,
+    `Property runs: ${process.env.VITE_PROP_RUNS || 'each test\'s own'}. Seed: ${process.env.PROP_SEED || 'drawn per run, printed in its log'}.`,
     `Switches: ${Object.entries(inputs.switches).map(([k, v]) => `${k}=${v}`).join(' ') || 'none (the default config)'}.`, '',
     '| Run | Result | Vitest exit | Inventory | Wall (s) | Peak memory in use (MB) |', '|---|---|---|---|---:|---:|',
     ...results.map(r => `| ${r.n} | ${r.ok ? 'pass' : 'FAIL'} | ${r.exit} | ${r.inventory} | ${r.wall} | ${r.memory} |`),

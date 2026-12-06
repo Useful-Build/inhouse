@@ -40,8 +40,11 @@ import type { OutboxActionRow, OutboxItemRow } from '../types.ts'
 import { itemClaimStmt, itemRequest } from './send.ts'
 import { afterNthCall, itemHub, itemsOf, pass, wideArgs } from './test-support.ts'
 import type { ItemMode } from './test-support.ts'
+import { runs } from '../../../shared/testing/prop-runs.ts'
+import { plantFault } from '../../testing/planted-faults.ts'
 
-const db = env.DB
+// The planted-fault check's mock (CH-30): the binding itself unless PLANTED_FAULT is set.
+const db = plantFault(env.DB)
 const T0 = 1_800_000_000_000
 const CHATS = ['c_bp_one', 'c_bp_two']
 
@@ -114,8 +117,17 @@ const stepArb: fc.Arbitrary<Step> = fc.oneof(
 
 const ITEM_FIXED = (i: OutboxItemRow) => JSON.stringify([i.item_id, i.chat_id, i.tool_use_id, i.args_json, i.payload_hash, i.line, i.records, i.units])
 
+/** CH-29: every state change a sequence made, for batches and items (`batch waiting -> approved`, `item new -> pending`). */
+const changes = new Set<string>()
+
 async function runSequence(withGrant: boolean, steps: Step[]): Promise<void> {
   await world(db)
+  const seenState = new Map<string, string>()
+  const note1 = (kind: 'batch' | 'item', id: string, state: string) => {
+    const was = seenState.get(`${kind}:${id}`)
+    if (was !== state) changes.add(`${kind} ${was ?? 'new'} -> ${state}`)
+    seenState.set(`${kind}:${id}`, state)
+  }
   // tag_add's list form: up to 100 orders, 3 a call at most before a call is a bulk batch.
   await ceiling(db, 'shopify.order.tag_add', { enabled: true, perDayMax: 50, loweredRev: 1, unitsMax: 100, bulkThreshold: 3, batchMax: 12 })
   let now = T0
@@ -368,6 +380,8 @@ async function runSequence(withGrant: boolean, steps: Step[]): Promise<void> {
     for (const [id, n] of ran) if (n > 1) problems.push(`B1: item ${id} ran ${n} times`)
     if (calledWithdrawn.length > 0) problems.push(`B3: a withdrawn item was called: ${calledWithdrawn.join(', ')}`)
     const items = (await db.prepare('SELECT * FROM outbox_items').all<OutboxItemRow>()).results
+    for (const i of items) note1('item', i.item_id, i.state)
+    for (const b of (await db.prepare("SELECT id, state FROM outbox_actions WHERE kind = 'batch'").all<{ id: string; state: string }>()).results) note1('batch', b.id, b.state)
     const byId = new Map(items.map(i => [i.item_id, i]))
     for (const i of items) {
       const calls = hub.calls.filter(c => c.req.actionId === i.action_id && c.req.item?.n === i.n).length
@@ -424,8 +438,54 @@ async function runSequence(withGrant: boolean, steps: Step[]): Promise<void> {
   expect(problems).toEqual([])
 }
 
+// CH-29: fixed sequences that make every state change the random property makes (one run of 200, 2026-12-05, listed in
+// CHANGES), on every PR beside the random draws (never in their place). The setup leaves five waiting cards in the first
+// chat, so a call there collects into a batch from the start; a call of more than 3 orders is a bulk batch of its own.
+const callIn = (orders: number[], chat = 0): Step => ({ k: 'call', chat, orders, replay: false })
+const drive = (modes: ItemMode[], passes = 4): Step => ({ k: 'drive', i: 0, cut: 0, modes, passes, at: 0, disturb: 'flip' })
+const approve: Step = { k: 'answer', i: 0, choice: 'approve', cut: 0, stale: false }
+/** The send task's pass on the first batch in `sending` (i = 2) or `approved` (i = 0), at its hold's end. */
+const passOn = (state: 'sending' | 'approved', modes: ItemMode[]): Step => ({ k: 'pass', i: state === 'sending' ? 2 : 0, modes, at: 0, disturb: 'flip', afterHold: true })
+const FIXED: [string, boolean, Step[]][] = [
+  ['a collected batch approved and sent', false, [callIn([1]), drive(['ok'])]],
+  ['under a grant, a call of two orders is its own batch, sent', true, [callIn([1, 2], 1), passOn('approved', ['ok', 'ok'])]],
+  ['denied', false, [callIn([1]), { k: 'answer', i: 0, choice: 'deny', cut: 0, stale: false }]],
+  ['refused by the store: failed', false, [callIn([1, 2, 3, 4], 1), drive(['no'])]],
+  ['unclear, then the asker says it went', false, [callIn([1]), drive(['unknown']), { k: 'resolve', i: 0, outcome: 'sent' }]],
+  ['unclear, then the asker says it didn\'t', false, [callIn([1]), drive(['unknown']), { k: 'resolve', i: 0, outcome: 'failed' }]],
+  ['a hanging call, then the sweep: a check', false, [callIn([1, 2, 3, 4], 1), approve, passOn('approved', ['hang']), { k: 'sweep', late: true }]],
+  ['a Pause lapses an approval', false, [callIn([1, 2, 3, 4], 1), approve, { k: 'flip', pulse: false }]],
+  ['a Pause and Resume inside a pass: withdrawn', false, [callIn([1, 2, 3, 4], 1), approve, { k: 'pass', i: 0, modes: ['ok'], at: 6, disturb: 'flip', afterHold: true }]],
+  ['answered and driven with a Pause and Resume inside the pass: withdrawn', false, [callIn([1, 2, 3, 4], 1), { k: 'drive', i: 0, cut: 0, modes: ['ok'], passes: 1, at: 6, disturb: 'flip' }]],
+  ['a throttled item, then the next pass: sent', false, [callIn([1]), callIn([2]), approve, passOn('approved', ['throttle']), { k: 'tick', ms: 61_000 }, passOn('sending', ['ok', 'ok'])]],
+  ['a crash with an item claimed, the sweep, then the last pass: a check', false, [callIn([1, 2, 3, 4], 1), drive(['throttle'], 1), { k: 'crash', i: 2, after: 'claim' }, { k: 'sweep', late: true }, passOn('sending', ['ok'])]],
+  ['waiting past 7 days: expired', false, [callIn([1]), { k: 'tick', ms: 8 * 86_400_000 }, { k: 'sweep', late: false }]],
+  ['approved past 7 days: expired', false, [callIn([1, 2, 3, 4], 1), approve, { k: 'tick', ms: 8 * 86_400_000 }, { k: 'sweep', late: false }]],
+]
+/** The state changes one random run of the property made (200 runs, 2026-12-05): the fixed examples make each one. */
+const CHANGES = [
+  'batch approved -> expired', 'batch approved -> needs_check', 'batch approved -> sending', 'batch approved -> sent', 'batch approved -> waiting',
+  'batch approved -> withdrawn', 'batch needs_check -> failed', 'batch needs_check -> sent', 'batch new -> approved', 'batch new -> waiting',
+  'batch sending -> needs_check', 'batch sending -> sent', 'batch waiting -> approved', 'batch waiting -> denied', 'batch waiting -> expired',
+  'batch waiting -> failed', 'batch waiting -> needs_check', 'batch waiting -> sending', 'batch waiting -> sent', 'batch waiting -> withdrawn',
+  'item needs_check -> failed', 'item needs_check -> sent', 'item new -> pending', 'item pending -> failed', 'item pending -> needs_check',
+  'item pending -> sending', 'item pending -> sent', 'item pending -> withdrawn', 'item sending -> needs_check',
+]
+
 describe('batches (property)', () => {
+  it('fixed examples make every state change the random property makes (CH-29)', async () => {
+    const made: string[] = []
+    const all = new Set<string>()
+    for (const [name, withGrant, steps] of FIXED) {
+      changes.clear()
+      await runSequence(withGrant, steps)
+      made.push(`${name}: ${[...changes].join(', ')}`)
+      for (const c of changes) all.add(c)
+    }
+    expect(CHANGES.filter(c => !all.has(c)), made.join('\n')).toEqual([])
+  }, 120_000)
+
   it('holds B1 to B11 over random sequences', async () => {
-    await fc.assert(fc.asyncProperty(fc.constantFrom(true, true, false), fc.array(stepArb, { minLength: 6, maxLength: 36 }), runSequence), { numRuns: 200 })
+    await fc.assert(fc.asyncProperty(fc.constantFrom(true, true, false), fc.array(stepArb, { minLength: 6, maxLength: 36 }), runSequence), { numRuns: runs('batch') })
   }, 600_000)
 })

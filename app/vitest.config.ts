@@ -1,7 +1,9 @@
 import { cloudflareTest, readD1Migrations } from '@cloudflare/vitest-plugin'
 import { defineConfig } from 'vitest/config'
+import { randomInt } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { budgetLines, describeMode, readPropMode } from './shared/testing/prop-budget.ts'
 import { BINDING_FREE_FILES } from './server/testing/binding-free.ts'
 
 // Property tests live in src/**/*.property.test.ts, the other unit tests (the contract suite, the formatter tests) in
@@ -28,10 +30,28 @@ if (testConfigDate !== PIN_CHECKED_AGAINST) {
 // P8's backup, retention, export and deletion jobs (ops/{backup,retention,export,delete}) and C1's coverage of P3 to P5's
 // stores (ops/coverage) run in the Workers runtime.
 const OPS_JOB_TESTS = ['ops/{backup,retention,export,delete,coverage}/**/*.test.ts']
-// Both projects' first setup file: PROP_SEED=<integer> sets fast-check's global seed (build-support/prop-seed.ts), handed
+// Both projects' first setup file: sets fast-check's global seed to this run's seed (build-support/prop-seed.ts), handed
 // over with `provide` below (each project's), so a run reads this run's value.
 const PROP_SEED = 'build-support/prop-seed.ts'
-const propSeed = process.env.PROP_SEED ?? ''
+// Every run has one property seed and prints it (CH-33): PROP_SEED (VITE_PROP_SEED, its old name, is the same thing), or
+// one drawn here. Written back to the environment so a second read of this config in the same run keeps it.
+const propSeed = process.env.PROP_SEED || process.env.VITE_PROP_SEED || String(randomInt(-(2 ** 31), 2 ** 31))
+process.env.PROP_SEED = propSeed
+// The property budget (CH-27, shared/testing/prop-budget.ts): the mode is read once, checked, printed with every tier's
+// count, and handed to both projects (shared/testing/prop-runs.ts reads it).
+// Printed once a run (Vitest reads this config twice).
+const propMode = readPropMode(process.env)
+// The planted-fault check (CH-30, scripts/planted-faults.mjs): PLANTED_FAULT=<id> plants one known outbox bug through
+// server/testing/planted-faults.ts, and every property stops at its first failure (build-support/prop-seed.ts).
+const plantedFault = process.env.PLANTED_FAULT ?? ''
+if (!process.env.PROP_BUDGET_PRINTED) console.log([
+  `Property seed ${propSeed} (replay: PROP_SEED=${propSeed}). Property budget: ${describeMode(propMode)}.`,
+  ...budgetLines(propMode),
+  ...(plantedFault ? [`Planted fault: ${plantedFault} (server/testing/planted-fault-list.ts). Properties stop at their first failure.`] : []),
+].join('\n'))
+process.env.PROP_BUDGET_PRINTED = '1'
+// app/, so build-support/prop-seed.ts keys each property's seed by its file's path under it.
+const propProvide = { propSeed, propMode: JSON.stringify(propMode), plantedFault, propRoot: fileURLToPath(new URL('./', import.meta.url)) }
 // The unit-internals A/B switches (codebase health round, CH-46), every one off unless its variable is set. targeted.yml's
 // unit mode sets them (its `switches` input, scripts/targeted-unit.mjs) to compare a whole unit run with and without
 // each; ci.yml sets none. A value outside its pattern stops the config, so a typo never runs the default silently.
@@ -129,11 +149,11 @@ export default defineConfig({
           // (P4, fleet/watch); vitest finds no suite in them.
           exclude: ['**/node_modules/**', ...OPS_JOB_TESTS, 'scripts/check-hub-build.test.mjs', 'scripts/check-hub-config.test.mjs'],
           environment: 'node',
-          // PROP_SEED replays the properties with one seed (targeted.yml's unit mode); a no-op when unset.
+          // This run's property seed (PROP_SEED, printed above).
           setupFiles: [PROP_SEED],
           // The contract suite's real target (src/agent/contract/targets.ts reads it with `inject`): the test build's
           // origin, set by e2e/support/test-build/serve.ts. Read here from the environment, so it can't be dropped on the way.
-          provide: { contractRealOrigin: process.env.CONTRACT_REAL_ORIGIN ?? '', propSeed },
+          provide: { contractRealOrigin: process.env.CONTRACT_REAL_ORIGIN ?? '', ...propProvide },
           // Node 24.11.1 has a V8 garbage-collector bug: a mark-compact pass crashes with SIGSEGV
           // (ClearStaleLeftTrimmedPointerVisitor) when it meets a baseline (Sparkplug) frame. The property tests hit it on long
           // strings (6 of 10 runs of 1000 cases). Turning Sparkplug off passed 8 of 8. CI runs Node 26; the flag is for local
@@ -153,7 +173,7 @@ export default defineConfig({
           include: ['server/**/*.test.ts', ...OPS_JOB_TESTS, ...(process.env.INHOUSE_LEAK_PROBE === '1' ? ['build-support/leak-probe/*.workers-probe.ts'] : [])],
           ...(serverPure ? { exclude: ['**/node_modules/**', ...BINDING_FREE_FILES] } : {}),
           setupFiles: [PROP_SEED, 'server/testing/apply-migrations.ts', 'server/testing/timer-throws.ts'],
-          provide: { propSeed, migrated: true },
+          provide: { ...propProvide, migrated: true },
         },
       },
       // CH-46's no-migration project (UNIT_SERVER_PURE=1 only): the same runtime and bindings, no migrations.
@@ -161,7 +181,7 @@ export default defineConfig({
         ? [{
             extends: true,
             plugins: [workersRuntime()],
-            test: { name: 'server-pure', include: [...BINDING_FREE_FILES], setupFiles: [PROP_SEED, 'server/testing/timer-throws.ts'], provide: { propSeed, migrated: false } },
+            test: { name: 'server-pure', include: [...BINDING_FREE_FILES], setupFiles: [PROP_SEED, 'server/testing/timer-throws.ts'], provide: { ...propProvide, migrated: false } },
           }]
         : []),
     ],

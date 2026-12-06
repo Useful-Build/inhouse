@@ -198,13 +198,20 @@ test('at rest, a row above the reader growing does not move the text they are re
   await fxFor(page, undefined).seed({ scenario: 'Normal', demo: { ambient: 'Always' } })
   await page.goto('/?demo#/chats/refunds')
   await expect(log(page).getByText('Refund requests rose').first()).toBeVisible()
+  // The chat has opened: Message Scroller's restore is done and it isn't scrolling on its own.
+  const viewport = page.locator('[data-slot=message-scroller-viewport]')
+  await expect(viewport).not.toHaveAttribute('data-pending-scroll')
+  await expect(viewport).not.toHaveAttribute('data-autoscrolling')
   // The first row in view, and where its top is; then the row above it grows by 200px (as a diagram or image would).
   const first = await log(page).evaluate(el => {
     const v = el.closest('[data-slot=message-scroller-viewport]') as HTMLElement
     const rows = [...el.querySelectorAll('[data-thread-row]')] as HTMLElement[]
-    // Scrolled so a row sits above the view: the view's top is inside the second row.
+    // Scrolled so a row sits above the view: the view's top is inside the second row. A reader gets there with a wheel,
+    // which ends following the end (FollowGate); a scroll position set by script alone left following on about half the
+    // time in CI, and the row's growth then took the view to the end (#966).
     const second = rows[1]
     if (!second) return null
+    v.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -100 }))
     v.scrollTop = second.offsetTop + 20
     return { key: second.getAttribute('data-message-id'), top: second.getBoundingClientRect().top - v.getBoundingClientRect().top, scroll: v.scrollTop }
   })

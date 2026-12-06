@@ -11,12 +11,13 @@
 import { fc, test as fcTest } from '@fast-check/vitest'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { expect, test, vi } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { cleanAnswerLinks } from '../../../server/egress/answer-links.ts'
 import { answerWith, CONTEXT_CASES, CUT_JOINTS, CUT_SCHEME_CASES, CUT_TARGETS, CUT_WRAPS, cutScheme, KANJI_CASES, KANJI_HOST, KANJI_PATH, kanjiLeaks, ORDER_TOKENS, orderLeaks, ROUND4_CASES, SPACE_CASES } from '../../../server/egress/testing/answer-link-cases.ts'
 import { mayHoldAddress, scanAddresses } from '../../../shared/answer-links.ts'
 import { extractArgCandidates } from '../../../shared/taint/index.ts'
 import { Markdown } from './markdown/renderer'
+import { DEEP_SHARE_ONE, runs } from '../../../shared/testing/prop-runs.ts'
 import { DEEP, doublingRatioAsync } from '../../../shared/testing/wall-clock.ts'
 
 vi.mock('../../ui', () => ({ IconButton: () => null }))
@@ -179,7 +180,7 @@ const PIECES = [
   '\u00a0', '\ufeff', '\f', '\v', '\u2028', '\u3000', '\u65e5\u672c',
 ]
 const fragments = fc.array(fc.constantFrom(...PIECES), { minLength: 1, maxLength: 40 }).map(a => a.join(''))
-fcTest.prop([fragments], { numRuns: Math.max(Number(import.meta.env.VITE_PROP_RUNS) || 0, 3000) })(
+fcTest.prop([fragments], { numRuns: runs('answer-links.render') })(
   'round 3: no fragment leaves an address carrying the secret in an href, a src or visible text', async text => {
     const clean = await cleanAnswerLinks(text, leaksSecret)
     expect(leftovers(renderChecked(clean.text))).toEqual([])
@@ -268,12 +269,23 @@ const round4 = async (fragment: string, listed: boolean, mark: string) => {
   expect(leftovers4(html)).toEqual([])
 }
 // A byte order mark first, in half the runs: the parser drops it and counts its offsets from after it.
-fcTest.prop([fragments4, fc.boolean(), fc.constantFrom('', '\ufeff')], { numRuns: Math.max(Number(import.meta.env.VITE_PROP_RUNS) || 0, 3000) })(
+fcTest.prop([fragments4, fc.boolean(), fc.constantFrom('', '\ufeff')], { numRuns: runs('answer-links.render') })(
   'round 4: no fragment leaves an address carrying the order\'s email or number, host listed or not (production tokenizer)', round4)
 // The run that failed on main (PR #921's merge, P1b): seed -203137931 shrank to `[https://evil.example/?d=](x)` and the
 // email right after it. A link's label and the text after it are two nodes to the parser and one run on the page.
-fcTest.prop([fragments4, fc.boolean(), fc.constantFrom('', '\ufeff')], { seed: -203137931, numRuns: 3000 })(
-  'round 4, the seed that failed on main: no fragment leaves an address carrying the order\'s email or number', round4)
+// CH-32: that input, fixed, on every run, under both host settings and with and without a byte order mark. It fails on
+// main before the fix (f408fcf5^, the leak the seed found) and passes after it.
+const SEED_203137931 = ['[', 'https://evil.example/?d=', '](x)', E].join('')
+test.each([[true, ''], [false, ''], [true, '\ufeff'], [false, '\ufeff']] as [boolean, string][])(
+  'round 4, the input seed -203137931 shrank to: no address carrying the order\'s email or number, host listed %s, mark %j', (listed, mark) =>
+    round4(SEED_203137931, listed, mark))
+// The 3,000 draws of that seed again: the deep tier's first share only (CH-32; plan §2.6, the answer-link campaigns
+// stay as today there; the draws are the same in every share, so one runs them, and deep.yml checks they ran and
+// passed there). Every PR run keeps the fixed input above and the random 3,000 draws of round 4.
+describe.runIf(DEEP_SHARE_ONE)('round 4 at the seed that failed on main, -203137931', () => {
+  fcTest.prop([fragments4, fc.boolean(), fc.constantFrom('', '\ufeff')], { seed: -203137931, numRuns: 3000 })(
+    'no fragment leaves an address carrying the order\'s email or number', round4)
+})
 
 // P1b: an address that runs from one node into the next. The check read each node's text on its own and the text as
 // written; the chat draws the nodes one after another, so a link's label, an image's text, a code span, bold text or a

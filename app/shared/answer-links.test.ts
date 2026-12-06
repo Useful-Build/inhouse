@@ -19,6 +19,7 @@ import { fromMarkdown } from 'mdast-util-from-markdown'
 import { gfmFromMarkdown } from 'mdast-util-gfm'
 import { gfm } from 'micromark-extension-gfm'
 import { addressCandidates, CODE_LINE, containerDepth, JAMMED_MAX, LINK_REMOVED, mayHoldAddress, mergeCandidates, PARSE_BUDGET, PARSE_MAX_DEPTH, parseBudget, parseCost, readLines, replaceCandidates, scanAddresses, workBudget, type AddressCandidate } from './answer-links.ts'
+import { runs } from './testing/prop-runs.ts'
 import { DEEP, doublingRatio, fastestOf3 } from './testing/wall-clock.ts'
 
 /** The parser's calls and the characters it read: the work held as a count, not in milliseconds (CH-14). */
@@ -523,7 +524,7 @@ describe('P1b: a scheme cut by markup is read with nothing else in the text', ()
 const PARTS = ['https:', 'http:', 'HTTPS:', '//', '\\\\', '/', 'www.', 'WWW.', 'e.test', '[x](', ')', '[x]: ', '<', '>', '&#104;', '&#x74;', '&colon;', '&Tab;', '&NewLine;', '&sol;', '&bsol;', '&period;', '\\', 'h', 't', 'p', 's', 'w', ':', '.', ' ', '\n', '\t', '`', '*', 'x', '![', '](',
   // A scheme or `www.` cut by markup (P1b): the page draws it whole.
   'htt', 'ww', '**', '~~', '_', 'ps:e.test/1', 'w.e.test/1', '[tp]', '](x)', '](htt)']
-fcTest.prop([fc.array(fc.constantFrom(...PARTS), { minLength: 1, maxLength: 30 }).map(a => a.join(''))], { numRuns: Math.max(Number(import.meta.env.VITE_PROP_RUNS) || 0, 2000) })(
+fcTest.prop([fc.array(fc.constantFrom(...PARTS), { minLength: 1, maxLength: 30 }).map(a => a.join(''))], { numRuns: runs('answer-links.parser') })(
   'round 4: a text the quick check turns away holds no place when it is parsed anyway', text => {
     if (!mayHoldAddress(text)) expect(scanAddresses(text, { always: true }).candidates).toEqual([])
   })
@@ -595,7 +596,7 @@ describe('a span the parser gave that doesn\'t map back to the text is reported,
 })
 
 const BOM_PARTS = [...PARTS, '[x](<', '>)', '\\(', '\\)', '&amp;', ' "t"', '> ', '- ', '\r\n', '&#x41;', '%20', '?q=', 'a.example.test', '| ', '\n\n', '&#0;', '\\>']
-fcTest.prop([fc.array(fc.constantFrom(...BOM_PARTS), { minLength: 1, maxLength: 30 }).map(a => a.join(''))], { numRuns: Math.max(Number(import.meta.env.VITE_PROP_RUNS) || 0, 2000) })(
+fcTest.prop([fc.array(fc.constantFrom(...BOM_PARTS), { minLength: 1, maxLength: 30 }).map(a => a.join(''))], { numRuns: runs('answer-links.parser') })(
   'a leading byte order mark moves every place one character on and changes nothing else, and no text is reported unmapped', text => {
     // The chat's one rewrite before parsing reads a line's start by its spaces: keep to texts it rewrites the same way.
     fc.pre(keepBareGreaterThan(BOM + text) === BOM + keepBareGreaterThan(text))
@@ -770,6 +771,8 @@ describe('a Mermaid diagram is read as Mermaid draws its labels', () => {
   const diagramOf = (lead: string, fill: string) => (length: number) => `\`\`\`mermaid\n${lead}${fill.repeat(Math.ceil(length / fill.length))}x\n\`\`\``
   // The PR tier's share (CH-14): the scan's charge for a diagram, and what it decides, double with the text and no more.
   // No count sees the reader's own loops (the charge is taken by length before it reads), so its time is the deep twin's.
+  // And the charge is there at all: a diagram that doesn't overflow is charged at least the 72 steps a character its
+  // reading takes (scanAddresses), so a scan that stopped charging for the reading (18 a character then) fails here.
   it('the reading of a diagram is charged linearly: 400,000 characters of any mark are charged about twice 200,000, and decided alike', () => {
     for (const [lead, fill] of DIAGRAM_FILLS) {
       const text = diagramOf(lead, fill)
@@ -778,6 +781,7 @@ describe('a Mermaid diagram is read as Mermaid draws its labels', () => {
       expect(long.overflow, lead + fill).toBe(short.overflow)
       expect(long.candidates.length, lead + fill).toBe(short.candidates.length)
       expect(long.steps / short.steps, lead + fill).toBeLessThan(2.1)
+      if (!long.overflow) expect(long.steps, lead + fill).toBeGreaterThanOrEqual(72 * 400_000)
     }
   })
   // Timed, so deep tier only (CH-14, CH-24).

@@ -19,7 +19,7 @@ npm install
 npm run dev        # http://localhost:5173 (the demo switcher shows in dev; on Wasim's laptop only when Wasim asks)
 npm run typecheck  # tsc -b
 npm run lint       # oxlint
-npm run test:unit  # Vitest: src/**/*.test.ts (property tests included) and build-support/; VITE_PROP_RUNS=1000 for a long run
+npm run test:unit  # Vitest: src/**/*.test.ts (property tests included) and build-support/; prints its property seed and budget (PROP_SEED=<n> replays; PROP_TIER=deep PROP_SHARE=k/n is one share of the deep tier, shared/testing/prop-budget.ts)
 npm run test:e2e   # Playwright against the production build (runs in CI; not on Wasim's laptop, see VERIFY.md §6)
 ```
 

@@ -19,8 +19,9 @@ import { checkNotice } from '../notices/store.ts'
 import type { NoticeInput } from '../notices/store.ts'
 import { NOTICE_TEMPLATES } from '../notices/templates.ts'
 import type { NoticeTemplate } from '../notices/templates.ts'
+import { runs } from '../../shared/testing/prop-runs.ts'
 
-const numRuns = Number(import.meta.env.VITE_PROP_RUNS) || 100
+const numRuns = runs('default')
 const spec = { items: 'number', code: 'code' } as const
 
 describe('checkFields (failure 1)', () => {
