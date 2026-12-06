@@ -247,6 +247,11 @@ jobs:
     container:
       image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
       options: --user 1001 --ipc=host
+    # CH-46 (vitest.config.ts): the server files in server/testing/binding-free.ts run in their own Workers project,
+    # server-pure, with every binding but without the migrations setup. The same test ids run (the A/B: about 28% faster,
+    # all green), and the inventory check below then requires server-pure too. To switch it off, delete this line.
+    env:
+      UNIT_SERVER_PURE: '1'
     defaults:
       run:
         working-directory: app
@@ -256,7 +261,7 @@ jobs:
           persist-credentials: false
       - run: npm ci
       # Beside the default reporter, the run's test inventory (scripts/test-inventory.mjs), kept as the unit-inventory
-      # artifact for a layout diff; the check after it fails a run in which either project ran nothing. And the run's
+      # artifact for a layout diff; the check after it fails a run in which any project ran nothing. And the run's
       # metrics (CH-44, scripts/unit-metrics-vitest-reporter.mjs): setup count and time, SQL, workers, time by project
       # and peak memory, in this job's summary and the unit-metrics artifact.
       # PROP_SEED: the queue's pin when it's on (QUEUE_PROP_SEED above), else empty and the run draws its own; printed first.
@@ -267,7 +272,7 @@ jobs:
         run: node --version && npm run test:unit -- --reporter=default --reporter=./scripts/test-inventory-vitest-reporter.mjs --reporter=./scripts/unit-metrics-vitest-reporter.mjs
       - name: The unit suite's test inventory
         if: ${{ !cancelled() }}
-        run: node scripts/test-inventory.mjs check unit-inventory.json --require node --require server
+        run: node scripts/test-inventory.mjs check unit-inventory.json --require node --require server ${UNIT_SERVER_PURE:+--require server-pure}
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

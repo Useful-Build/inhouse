@@ -165,9 +165,9 @@ describe('shadow selection misses (CH-42)', () => {
   test('a failure in each skipped target is a miss, named by target', () => {
     const none = { unit_node: false, unit_server: false, evals: false, runner_image: false, cross_engine: false }
     const r = shadowMisses(none, [{ name: 'unit' }, { name: 'runner', step: 'The guards in the container' }, { name: 'e2e (2/4)' }], [
-      fail('server', 'server/a.test.ts'), fail('node', 'evals/anytool/runner.test.ts'), fail('diagram-webkit', 'e2e/diagram-engines.spec.ts'), fail('desktop', 'e2e/today.spec.ts'),
+      fail('server', 'server/a.test.ts'), fail('server-pure', 'server/model/pricing.test.ts'), fail('node', 'evals/anytool/runner.test.ts'), fail('diagram-webkit', 'e2e/diagram-engines.spec.ts'), fail('desktop', 'e2e/today.spec.ts'),
     ])
-    expect(r.misses.map(m => m.target)).toEqual(['unit_server', 'unit_node', 'evals', 'cross_engine', 'runner_image'])
+    expect(r.misses.map(m => m.target)).toEqual(['unit_server', 'unit_server', 'unit_node', 'evals', 'cross_engine', 'runner_image'])
     expect(r.misses.at(-1).what).toBe('runner (The guards in the container)')
     expect(r.unclassified).toBe(false)
   })

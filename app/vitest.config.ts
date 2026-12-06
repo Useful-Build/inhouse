@@ -54,7 +54,8 @@ process.env.PROP_BUDGET_PRINTED = '1'
 const propProvide = { propSeed, propMode: JSON.stringify(propMode), plantedFault, propRoot: fileURLToPath(new URL('./', import.meta.url)) }
 // The unit-internals A/B switches (codebase health round, CH-46), every one off unless its variable is set. targeted.yml's
 // unit mode sets them (its `switches` input, scripts/targeted-unit.mjs) to compare a whole unit run with and without
-// each; ci.yml sets none. A value outside its pattern stops the config, so a typo never runs the default silently.
+// each; ci.yml's unit job sets UNIT_SERVER_PURE only, deep.yml none. A value outside its pattern stops the config, so a
+// typo never runs the default silently.
 //  - UNIT_MAX_WORKERS=2..8: Vitest's maxWorkers (unset: Vitest's own, available CPUs minus one).
 //  - UNIT_NODE_NO_ISOLATE=1: the node project runs its files without a fresh module graph each (isolate: false).
 //  - UNIT_DEPS_OPTIMIZER=<pkg>,...: the node project pre-bundles these packages with Vitest's deps.optimizer.ssr, for this

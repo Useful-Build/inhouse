@@ -216,10 +216,12 @@ export const shadowRelevant = failedJob => failedJob.name === 'unit' || failedJo
  * be ruled out; the scorecard lists it beside the misses).
  */
 export function shadowMisses(selection, failedJobs, failures) {
+  // server-pure (vitest.config.ts's UNIT_SERVER_PURE) holds server files too, in the same Workers runtime.
+  const workers = f => f.project === 'server' || f.project === 'server-pure'
   const misses = []
   const miss = (target, what) => misses.push({ target, what })
   for (const f of failures) {
-    if (f.project === 'server' && !selection.unit_server) miss('unit_server', f.id)
+    if (workers(f) && !selection.unit_server) miss('unit_server', f.id)
     if (f.project === 'node' && !selection.unit_node) miss('unit_node', f.id)
     if (/^evals\/.*\.test\.[cm]?[jt]s$/.test(f.file) && !selection.evals) miss('evals', f.id)
     if (/^diagram-(firefox|webkit)$/.test(f.project) && !selection.cross_engine) miss('cross_engine', f.id)
@@ -228,7 +230,7 @@ export function shadowMisses(selection, failedJobs, failures) {
     if (j.name === 'runner' && IMAGE_STEP.test(j.step ?? '') && !selection.runner_image) miss('runner_image', `runner (${j.step})`)
   }
   const unitFailed = failedJobs.some(j => j.name === 'unit')
-  const unitNamed = failures.some(f => f.project === 'node' || f.project === 'server' || /\.test\.[cm]?[jt]sx?$/.test(f.file))
+  const unitNamed = failures.some(f => f.project === 'node' || workers(f) || /\.test\.[cm]?[jt]sx?$/.test(f.file))
   const unclassified = unitFailed && !unitNamed && !(selection.unit_node && selection.unit_server)
   return { misses, unclassified }
 }
