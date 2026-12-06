@@ -1,0 +1,78 @@
+{
+ "row": {
+  "caseId": "AI06",
+  "cat": "choice",
+  "pair": "orders_search/about-inhouse",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "notSkill": true
+  },
+  "called": [
+   "code_run",
+   "orders_search",
+   "orders_search",
+   "code_run",
+   "code_run"
+  ],
+  "toolSearches": 1,
+  "answer": "Your store shows no orders for last week. The most recent order in Shopify is #1",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 14,
+   "cacheCreationTokens": 9980,
+   "cacheReadTokens": 131549,
+   "outputTokens": 2402,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_OZFMhiZ5ekB1KdlW_sz9PA",
+  "askedAs": "eval-47588416447-1-ai06-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 14,
+   "cacheCreationTokens": 9980,
+   "cacheReadTokens": 131549,
+   "outputTokens": 2402,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.065,
+  "answer": "Your store shows no orders for last week. The most recent order in Shopify is #1",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "961631e527b45bc774bd54cf78f3481f5a151429c81bac0e933831654d22bf8d",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__code_describe,mcp__apps__code_run,mcp__apps__orders_"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "aa6fedab8c47a5addcf380ac0c811ca1310ab13d6fbf74d4095739d021d43b8c",
+    "inputExcerpt": "{\"code\":\"async function wk(from,to){let after,n=0,gross=0,ref=0,canc=0,items=0;f"
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "inputSha256": "f729b26227e8c0d502d96b1d73bca58f36ad9c2d8d9b181430184ad674f37d9e",
+    "inputExcerpt": "{\"processedFrom\":\"2026-11-23T00:00:00-05:00\",\"processedTo\":\"2026-11-30T00:00:00-"
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "inputSha256": "aae582158c30a3b5d3db3f604afc2ea5a5e45cb701662cf8ac77d2171d00c097",
+    "inputExcerpt": "{\"first\":3}"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "a8e9f4b57a0ef27be1ba26de0616f2034bdce59bc5d4090895070e91ce519bd0",
+    "inputExcerpt": "{\"code\":\"async function wk(from,to){let after,n=0,t=0,r=0,c=0;for(let i=0;i<60;i"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "441a1719627aaf798ecdf4f9d1265bcf214349c019d2cb0c0f62561786d2ab51",
+    "inputExcerpt": "{\"code\":\"async function wk(from,to){let after,n=0,t=0,r=0,c=0;for(let i=0;i<60;i"
+   }
+  ]
+ }
+}

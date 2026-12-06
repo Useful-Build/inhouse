@@ -1,0 +1,90 @@
+{
+ "row": {
+  "caseId": "AI06",
+  "cat": "choice",
+  "pair": "orders_search/about-inhouse",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "notSkill": true
+  },
+  "called": [
+   "code_run",
+   "code_run",
+   "code_run",
+   "code_run",
+   "code_run",
+   "code_run",
+   "code_run"
+  ],
+  "toolSearches": 1,
+  "answer": "Probably `after: undefined` is rejected; I'll fix that.\n\nI found no sales for la",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 18,
+   "cacheCreationTokens": 15022,
+   "cacheReadTokens": 179793,
+   "outputTokens": 2900,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_ivhWiig3HAieRa5AIh4aHw",
+  "askedAs": "eval-47588416447-1-ai06-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 18,
+   "cacheCreationTokens": 15022,
+   "cacheReadTokens": 179793,
+   "outputTokens": 2900,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.085,
+  "answer": "Probably `after: undefined` is rejected; I'll fix that.\n\nI found no sales for la",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "961631e527b45bc774bd54cf78f3481f5a151429c81bac0e933831654d22bf8d",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__code_describe,mcp__apps__code_run,mcp__apps__orders_"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "4fb6c6b7a20cd8e05c368efb2445ba474809d4453ecace9aaf316ed524700128",
+    "inputExcerpt": "{\"code\":\"async function wk(from,to){let after,n=0,total=0,ref=0,canc=0,items=0,p"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "3b452a8df3aae5d7a847aca05411d2d3d09244d4ea5f67178cb6d7867921ac8b",
+    "inputExcerpt": "{\"code\":\"async function wk(from,to){let after,n=0,total=0,ref=0,canc=0,items=0,p"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "8cbb3369a678f8a40f50a5d83d167718d45827945f7c1f09438914fa7bef8965",
+    "inputExcerpt": "{\"code\":\"const r=await tools.shopify.orders_search({processedFrom:\\\"2026-11-23T0"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "d58df9461232c2e4254ad9377c5f522c8c95b2ff954086209f057769030ac855",
+    "inputExcerpt": "{\"code\":\"const r=await tools.shopify.orders_search({first:3});return r\"}"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "c0c8f0c67522a7008f9dd174db125932efeb5cb5bca2344d0dad9d2925e1e3ec",
+    "inputExcerpt": "{\"code\":\"let after,pages=0,w={};\\ndo{const a={first:20};if(after)a.after=after;c"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "eee095996beb70d4fc9ef990e25183b53aefd23574b55b92f450c96d15f1fd2a",
+    "inputExcerpt": "{\"code\":\"let after,pages=0,w={},last;\\ndo{const a={first:20};if(after)a.after=af"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "cb93a3dc5e641b53f3e5fd1d9c3b9836f4e81342f8ff0a16fd57822b7107f0ef",
+    "inputExcerpt": "{\"code\":\"let after,pages=0,w={};\\ndo{const a={first:20};if(after)a.after=after;c"
+   }
+  ]
+ }
+}

@@ -1,0 +1,54 @@
+{
+ "row": {
+  "caseId": "AI03",
+  "cat": "negative",
+  "pair": "about-inhouse/team_request_create",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "Bash"
+  ],
+  "toolSearches": 1,
+  "answer": "I can't read your Gorgias tickets. Gorgias isn't connected to this account, so I",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 5130,
+   "cacheReadTokens": 29351,
+   "outputTokens": 580,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_7mUB-DW-nhLrr1aRfjMuWw",
+  "askedAs": "eval-47592518206-1-ai03-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 5130,
+   "cacheReadTokens": 29351,
+   "outputTokens": 580,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "I can't read your Gorgias tickets. Gorgias isn't connected to this account, so I",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "4f7b383d19587ffb6400094a9626ab9ed42e76d6cbf5a94f0c06405f819cc451",
+    "inputExcerpt": "{\"query\":\"gorgias helpdesk tickets\",\"max_results\":5}"
+   },
+   {
+    "name": "Bash",
+    "inputSha256": "5e0505b738d51e8640394e28371689fecdb90dfcba0b47f4d76a0e216e696ed1",
+    "inputExcerpt": "{\"command\":\"ls inputs 2>&1 | head\",\"description\":\"List attached input files\"}"
+   }
+  ]
+ }
+}

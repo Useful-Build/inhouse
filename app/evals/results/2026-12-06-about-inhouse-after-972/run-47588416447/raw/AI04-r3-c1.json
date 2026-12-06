@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "AI04",
+  "cat": "negative",
+  "pair": "about-inhouse/none",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "No. Right now I can't change anything in your store without asking, because no a",
+  "costUsd": 0.015,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 4712,
+   "cacheReadTokens": 12305,
+   "outputTokens": 182,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_f_6B1zwwbq5x199PI_Oh9A",
+  "askedAs": "eval-47588416447-1-ai04-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 4712,
+   "cacheReadTokens": 12305,
+   "outputTokens": 182,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.015,
+  "answer": "No. Right now I can't change anything in your store without asking, because no a",
+  "toolCalls": []
+ }
+}

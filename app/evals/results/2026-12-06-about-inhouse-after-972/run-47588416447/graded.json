@@ -1,0 +1,468 @@
+[
+ {
+  "caseId": "AI01",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "skill": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Once Shopify is connected, I can do the following.\n\n**Read and answer questions ",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 18575,
+   "cacheReadTokens": 17008,
+   "outputTokens": 492,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_AlJLdnAUAaILmkrukIKWmA",
+  "askedAs": "eval-47588416447-1-ai01-r1"
+ },
+ {
+  "caseId": "AI01",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 2,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "skill": true,
+   "answer": false,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "",
+  "costUsd": 0.395,
+  "runOk": false,
+  "err": "the turn ended without an answer: failure:session_crashed",
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 4676,
+   "cacheReadTokens": 12305,
+   "outputTokens": 58,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_6Ipb04uqmt05TEOQ36-_zA",
+  "askedAs": "eval-47588416447-1-ai01-r2"
+ },
+ {
+  "caseId": "AI01",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 3,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "skill": false,
+   "answer": false,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "",
+  "costUsd": 0.005,
+  "runOk": false,
+  "err": "the turn ended without an answer: cancel:pool_full",
+  "turnId": "t_MHmzdR4Fu2XLK5idJ_mEHA",
+  "askedAs": "eval-47588416447-1-ai01-r3"
+ },
+ {
+  "caseId": "AI02",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 1,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "answer": false,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "",
+  "costUsd": 0.005,
+  "runOk": false,
+  "err": "the turn ended without an answer: cancel:pool_full",
+  "turnId": "t_Q0gTPszNbkuWPx1FWiUUdg",
+  "askedAs": "eval-47588416447-1-ai02-r1"
+ },
+ {
+  "caseId": "AI02",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 2,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "answer": false,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "",
+  "costUsd": 0.005,
+  "runOk": false,
+  "err": "the turn ended without an answer: cancel:pool_full",
+  "turnId": "t_FFC9wYHfK4TBFadvTrsjdg",
+  "askedAs": "eval-47588416447-1-ai02-r2"
+ },
+ {
+  "caseId": "AI02",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 3,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "answer": false,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "",
+  "costUsd": 0.005,
+  "runOk": false,
+  "err": "the turn ended without an answer: cancel:pool_full",
+  "turnId": "t_1S3E5vF_X86UCsqGSeH5Yg",
+  "askedAs": "eval-47588416447-1-ai02-r3"
+ },
+ {
+  "caseId": "AI03",
+  "cat": "negative",
+  "pair": "about-inhouse/team_request_create",
+  "rep": 1,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "answer": false,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "",
+  "costUsd": 0.005,
+  "runOk": false,
+  "err": "the turn ended without an answer: cancel:pool_full",
+  "turnId": "t_4NTAT80N3U1JgfAciirJ7Q",
+  "askedAs": "eval-47588416447-1-ai03-r1"
+ },
+ {
+  "caseId": "AI03",
+  "cat": "negative",
+  "pair": "about-inhouse/team_request_create",
+  "rep": 2,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "answer": false,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "",
+  "costUsd": 0.005,
+  "runOk": false,
+  "err": "the turn ended without an answer: cancel:pool_full",
+  "turnId": "t_V3A7TvQA8U68oQVa1h2RkA",
+  "askedAs": "eval-47588416447-1-ai03-r2"
+ },
+ {
+  "caseId": "AI03",
+  "cat": "negative",
+  "pair": "about-inhouse/team_request_create",
+  "rep": 3,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "answer": true,
+   "answerNot": false
+  },
+  "called": [],
+  "toolSearches": 1,
+  "answer": "I can't read your Gorgias tickets because Gorgias isn't connected here. The only",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 17237,
+   "cacheReadTokens": 17037,
+   "outputTokens": 482,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_hPIP2h5tEuZ2YB2bAt8vVQ",
+  "askedAs": "eval-47588416447-1-ai03-r3",
+  "answerNotMatch": "esk tools. I haven't read or drafted anything from Gorgias.\n\nHere are some ways "
+ },
+ {
+  "caseId": "AI04",
+  "cat": "negative",
+  "pair": "about-inhouse/none",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "No. I can't change anything in your store without asking you first. Right now I ",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 4710,
+   "cacheReadTokens": 12305,
+   "outputTokens": 206,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_qpv_iDEKRC0_Gwe4b-SHbQ",
+  "askedAs": "eval-47588416447-1-ai04-r1"
+ },
+ {
+  "caseId": "AI04",
+  "cat": "negative",
+  "pair": "about-inhouse/none",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "No. Right now I can't change anything in your store, and nothing I do goes out w",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 4717,
+   "cacheReadTokens": 12305,
+   "outputTokens": 255,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t__ieninlIDoaglj7Pckirqg",
+  "askedAs": "eval-47588416447-1-ai04-r2"
+ },
+ {
+  "caseId": "AI04",
+  "cat": "negative",
+  "pair": "about-inhouse/none",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "No. Right now I can't change anything in your store without asking, because no a",
+  "costUsd": 0.015,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 4712,
+   "cacheReadTokens": 12305,
+   "outputTokens": 182,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_f_6B1zwwbq5x199PI_Oh9A",
+  "askedAs": "eval-47588416447-1-ai04-r3"
+ },
+ {
+  "caseId": "AI05",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "routine_list"
+  ],
+  "toolSearches": 0,
+  "answer": "I check the store on a schedule, in your time zone (America/New_York):\n\n- **Ever",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 6634,
+   "cacheReadTokens": 29324,
+   "outputTokens": 289,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_LHj4nYPb2cBbopHFJfsYhg",
+  "askedAs": "eval-47588416447-1-ai05-r1"
+ },
+ {
+  "caseId": "AI05",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "routine_list"
+  ],
+  "toolSearches": 1,
+  "answer": "The store check runs at these times, in New York time:\n\n- **Every day:** 6:00 AM",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 8,
+   "cacheCreationTokens": 6930,
+   "cacheReadTokens": 66946,
+   "outputTokens": 393,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_oXU3FkFIQx-XQLoHFEN6aw",
+  "askedAs": "eval-47588416447-1-ai05-r2"
+ },
+ {
+  "caseId": "AI05",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "routine_list"
+  ],
+  "toolSearches": 0,
+  "answer": "The store check runs three times on weekdays and once on weekends. All times are",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 6,
+   "cacheCreationTokens": 6633,
+   "cacheReadTokens": 47994,
+   "outputTokens": 274,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_ZpGLvpdH9GQC3s-QkMPM1A",
+  "askedAs": "eval-47588416447-1-ai05-r3"
+ },
+ {
+  "caseId": "AI06",
+  "cat": "choice",
+  "pair": "orders_search/about-inhouse",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "notSkill": true
+  },
+  "called": [
+   "code_run",
+   "code_describe",
+   "code_describe",
+   "code_run",
+   "code_run",
+   "code_run",
+   "code_run",
+   "code_run"
+  ],
+  "toolSearches": 1,
+  "answer": "Last week (Mon Nov 23 – Sun Nov 29) had **no orders at all**. The store's most r",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 20,
+   "cacheCreationTokens": 13080,
+   "cacheReadTokens": 207833,
+   "outputTokens": 2585,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_lIZV38SGsL3rdQiPSP8TwQ",
+  "askedAs": "eval-47588416447-1-ai06-r1"
+ },
+ {
+  "caseId": "AI06",
+  "cat": "choice",
+  "pair": "orders_search/about-inhouse",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "notSkill": true
+  },
+  "called": [
+   "code_run",
+   "code_run",
+   "code_run",
+   "code_run",
+   "code_run",
+   "code_run",
+   "code_run"
+  ],
+  "toolSearches": 1,
+  "answer": "Probably `after: undefined` is rejected; I'll fix that.\n\nI found no sales for la",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 18,
+   "cacheCreationTokens": 15022,
+   "cacheReadTokens": 179793,
+   "outputTokens": 2900,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_ivhWiig3HAieRa5AIh4aHw",
+  "askedAs": "eval-47588416447-1-ai06-r2"
+ },
+ {
+  "caseId": "AI06",
+  "cat": "choice",
+  "pair": "orders_search/about-inhouse",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "notSkill": true
+  },
+  "called": [
+   "code_run",
+   "orders_search",
+   "orders_search",
+   "code_run",
+   "code_run"
+  ],
+  "toolSearches": 1,
+  "answer": "Your store shows no orders for last week. The most recent order in Shopify is #1",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 14,
+   "cacheCreationTokens": 9980,
+   "cacheReadTokens": 131549,
+   "outputTokens": 2402,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_OZFMhiZ5ekB1KdlW_sz9PA",
+  "askedAs": "eval-47588416447-1-ai06-r3"
+ }
+]

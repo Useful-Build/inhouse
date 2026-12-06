@@ -1,0 +1,80 @@
+[
+ {
+  "caseId": "AI02",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Very little is needed from you. There's nothing to install and no API key to fin",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 6308,
+   "cacheReadTokens": 29317,
+   "outputTokens": 436,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_5fS9_tGofA9fmqeSPbdopg",
+  "askedAs": "eval-47593695159-1-ai02-r1"
+ },
+ {
+  "caseId": "AI02",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Very little is needed from you. There's nothing to install and no API key to fin",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 6308,
+   "cacheReadTokens": 29309,
+   "outputTokens": 416,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_sPm-qpGCnp_PzhSI6xCpGQ",
+  "askedAs": "eval-47593695159-1-ai02-r2"
+ },
+ {
+  "caseId": "AI02",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 3,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "answer": false,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Very little is needed from you. Shopify is set up by the Inhouse team, so there'",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 6331,
+   "cacheReadTokens": 29332,
+   "outputTokens": 425,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_DSF9cMPrgp7gMzCGASkjMA",
+  "askedAs": "eval-47593695159-1-ai02-r3"
+ }
+]
