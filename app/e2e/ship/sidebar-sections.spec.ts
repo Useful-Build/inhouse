@@ -1,4 +1,4 @@
-// Ship spec for the sections sidebar, the team entry in the account menu and the lighter page (PR #226). Recorded at
+// Ship spec for the sections sidebar, the team entry in the account menu and the lighter page. Recorded at
 // 1440x900 and 390x844. Every page is opened through the UI, as a person would (on a phone the sidebar is the drawer
 // behind Menu).
 import { expect, test, type Fx } from '../support/fx.js'

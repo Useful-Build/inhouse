@@ -1,5 +1,5 @@
 // Which tools the product serves with an open input schema (no fields): a stub's `anything` (server/mcp/tools/stubs),
-// before P4-P6 build the real tool. A case expecting one doesn't grade its args (the model has no field names to follow),
+// until the real tool is built. A case expecting one doesn't grade its args (the model has no field names to follow),
 // and says so on its row and in the README. Derived from what the server serves: the real composition (TOOL_HANDLERS)
 // and the same `z.toJSONSchema(input, { io: 'input' })` the server lists tools with (server/mcp/server/index.ts:53), so
 // when a phase replaces a stub, its cases grade args again with no harness edit.
@@ -27,7 +27,7 @@ function hookRawImports(): void {
 /**
  * True for exactly the stub's open object (`z.object({}).catchall(z.unknown())`: an object, no properties, any extra field
  * allowed). Not a union (anyOf/oneOf/allOf, no top-level properties), not a strict empty object (additionalProperties
- * false), not one with fields (#282 re-review L3).
+ * false), not one with fields.
  */
 export function isOpenSchema(input: z.ZodType): boolean {
   const s = z.toJSONSchema(input, { io: 'input' }) as { type?: unknown; properties?: Record<string, unknown>; additionalProperties?: unknown; anyOf?: unknown; oneOf?: unknown; allOf?: unknown }

@@ -1,4 +1,4 @@
-// No persona name and no morning email, as a text scan (codebase health round, CH-35). e2e/no-persona.spec.ts walks every
+// No persona name and no morning email, as a text scan. e2e/no-persona.spec.ts walks every
 // Demo scenario, route and overlay in a browser and reads the page's text. This scan reads everything the app can say:
 // every shipped source file, the demo's sample data, the prompt and the static pages, outside tests. A string a screen
 // shows has to be written down in one of those files, so a persona word that reaches a screen is in the scan's reach,

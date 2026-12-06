@@ -1,4 +1,4 @@
-// What the demo's sample data may say (the review's High 1 and #751). It shows only what the product can do, so no sentence
+// What the demo's sample data may say. It shows only what the product can do, so no sentence
 // in it drafts, sends or approves an act the product can't take (a purchase order, an email, a ticket reply, a PDF to a
 // supplier), and no word names a stage (as e2e/real/no-stages.spec.ts for the product). Ways it could break, written first:
 //  1. a sample sentence says an email, a PO or a ticket reply was drafted, sent or approved;
@@ -70,7 +70,7 @@ describe('the sample data shows only what the product can do', () => {
     }
   })
   // Only an Admin may approve what the server's operation marks `memberMay: false` (a refund: shopify-refund-create.ts), so no
-  // Activity row or bell line says a Member approved one (the review of round 3, part of issue 761).
+  // Activity row or bell line says a Member approved one.
   test('every approval of a refund in Activity or the bell names an Admin', () => {
     const admins = new Set((people as { members: { name: string; role: string }[] }).members.filter(m => m.role === 'Admin').map(m => m.name))
     const rows = [...(activity as { today: ActRow[] }).today, ...(activity as { earlier: ActRow[] }).earlier]

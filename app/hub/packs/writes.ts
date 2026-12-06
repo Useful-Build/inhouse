@@ -1,4 +1,4 @@
-// Registry (Stage 1 M7, N75, N79): the packs' write handlers and write-side hooks. Read by outbox-entry/gateway.ts (the
+// Registry: the packs' write handlers and write-side hooks. Read by outbox-entry/gateway.ts (the
 // handler for each pack write key), outbox-entry/entry.ts (the write SignIn a key's write goes to) and oauth/entry.ts
 // (the write store, its currency and card facts). It imports the pack files those readers imported before M7-H1, and
 // never a write SignIn's class at run time (the cycle in N75). Both tables check themselves complete at load.

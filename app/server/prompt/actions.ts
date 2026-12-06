@@ -1,15 +1,15 @@
-// The acting words (Stage 1 M2-G, N14 and N20): what the system prompt says about changing anything in the brand's apps,
+// The acting words: what the system prompt says about changing anything in the brand's apps,
 // and the text of the turn the server sends itself when an action's result comes after the asking turn has ended (the
 // resume turn, `ActionTexts`).
 //
-// The acting line is conditional (N20): with no operation enabled for the brand it says the agent can't change anything
+// The acting line is conditional: with no operation enabled for the brand it says the agent can't change anything
 // yet, and never that it can act. With one or more enabled it names exactly those, as the `actions` server lists them
 // (egress/actions.ts `toolList`), and how asking works: a card the person answers (Allow once, Always allow, No), the 10 s
 // hold with Undo, the server's words as the only truth about the result.
-// v6 (Stage 1 M3-G): from the operation table, the acting line names the enabled operations that always need an OK for
+// v6: from the operation table, the acting line names the enabled operations that always need an OK for
 // the exact action (any effect flag: no "Always allow") and those only an admin can approve (`memberMay: false`, N25),
-// and says a change to many records is one call that becomes one card, and how more changes of a kind collect (N22).
-// v7 (Stage 1 M4-G, N46, N48, N49): the acting line also names the tools connected by address whose write tools the
+// and says a change to many records is one call that becomes one card, and how more changes of a kind collect.
+// v7: the acting line also names the tools connected by address whose write tools the
 // `actions` server lists (by our names for those connections, never a server's text), says each such call needs an
 // admin's OK for that exact call, every time, and that one carrying another tool's data to a tool that isn't trusted is
 // refused; and, whenever it names any change, that a write called inside a `code_run` script doesn't run there but is
@@ -25,7 +25,7 @@ import { NO_ACTIONS_LINE } from './system.ts'
 export { NO_ACTIONS_LINE }
 
 /**
- * One operation as the acting line names it: its words and its tool (`mcp__actions__<tool>`). Stage 1 M7-K (N77): the
+ * One operation as the acting line names it: its words and its tool (`mcp__actions__<tool>`). Stage 1 M7-K: the
  * words are its entry's `promptWords`, so a new operation can't be added without them.
  */
 const named = (k: WriteOperationKey): string => `${OPERATIONS[k].promptWords} (\`${OPERATIONS[k].tool}\`)`
@@ -44,21 +44,21 @@ const joinNames = (names: readonly string[]): string =>
 /** A connection the acting line names: our name for it and its slug (a name isn't unique, #818). */
 export type NamedConnection = { name: string; slug: string }
 
-/** The connected tools' writes as one change in the list: each connection by our name and its slug (N45). */
+/** The connected tools' writes as one change in the list: each connection by our name and its slug. */
 const connectedChange = (conns: readonly NamedConnection[]): string =>
   `${OPERATIONS['mcp.tool.call'].promptWords} (${joinNames(conns.map(c => `${c.name} (\`${c.slug}_*\`)`))}; each write tool is on the \`actions\` server under its own name)`
 
-/** The connected tools' writes (N46, N49): unreviewed, so an OK for each exact call (an admin's, or the asking member's on the tool marked "members can approve"); never another tool's data to an untrusted one. */
+/** The connected tools' writes: unreviewed, so an OK for each exact call (an admin's, or the asking member's on the tool marked "members can approve"); never another tool's data to an untrusted one. */
 const CONNECTED_WRITE_WORDS =
   "Inhouse hasn't reviewed what a connected tool's write does, so every call to one needs an OK for that exact call, every time (\"Always allow\" never covers it). A member's call waits for an admin, unless an admin marked that tool \"members can approve\": then the member who asked approves their own call; no one else can. Don't guess who can approve one: tell the person it's in Approvals for whoever the tool's answer says it's waiting for (\"an admin\", a name or \"the person\"); when that's the person you're helping, it's theirs to approve. At most five of these wait in a chat at once. A write to a connected tool that isn't trusted is refused when its details carry data another tool returned (an id, an email, an order number) and nothing is asked or sent. Don't try it again or reword the data; tell the person why it didn't go."
 
-/** Writes from a script (N48): proposed, never run in the script, then asked for as the same call from the agent would be. */
+/** Writes from a script: proposed, never run in the script, then asked for as the same call from the agent would be. */
 export const SCRIPT_WRITE_WORDS =
   'Inside a `code_run` script a write tool (`tools.<app>.<tool>` for the write tool `<app>_<tool>`) never runs: the script only gets `{ proposed: true }`. Once the script ends cleanly, each write it proposed is asked for exactly as if you had called that tool yourself, so it waits for an OK like any other (many changes of one kind can become one card). The script\'s answer says where each one stands: tell the person what it says, never that a proposed write was done. Propose writes from a script only when the person asked for every one of them.'
 
-/** An operation that every time needs an OK for that exact action: any effect flag (N9), so no grant can cover it. */
+/** An operation that every time needs an OK for that exact action: any effect flag, so no grant can cover it. */
 export const exactOnly = (k: WriteOperationKey): boolean => Object.values(OPERATIONS[k].effects).some(Boolean)
-/** An operation only an admin may approve (N25): a member's call is a card any active admin answers. */
+/** An operation only an admin may approve: a member's call is a card any active admin answers. */
 export const adminOnly = (k: WriteOperationKey): boolean => !OPERATIONS[k].memberMay
 
 /** The exact-only and admin-only sentences, from the operation table: only for operations that are enabled. */
@@ -71,7 +71,7 @@ function approverWords(ops: readonly WriteOperationKey[]): string[] {
   ]
 }
 
-/** The batch words (N22): each only when an enabled operation it covers is on (many records, collecting, never collecting). */
+/** The batch words: each only when an enabled operation it covers is on (many records, collecting, never collecting). */
 function batchWords(ops: readonly WriteOperationKey[]): string[] {
   const many = ops.some(k => OPERATIONS[k].items !== undefined)
   const collects = ops.filter(k => OPERATIONS[k].coalesces)
@@ -88,7 +88,7 @@ function batchWords(ops: readonly WriteOperationKey[]): string[] {
 /**
  * The acting line with these operations enabled (sorted, each once) and these connections' write tools listed (by slug;
  * M4-G). With neither: the no-actions line. `scripts`: `code_run` is listed (Shopify connected), so a script's writes
- * are worded too (#818).
+ * are worded too.
  */
 export function actingLine(ops: readonly WriteOperationKey[], connectedWrites: readonly NamedConnection[] = [], scripts = false): string {
   if (ops.length === 0 && connectedWrites.length === 0) return NO_ACTIONS_LINE
@@ -120,7 +120,7 @@ function outcome(state: ActionState, result: string | null): string {
   }
 }
 
-/** The resume turn's words (N14): an automatic note naming the card's title and the outcome, then what to do with it. */
+/** The resume turn's words: an automatic note naming the card's title and the outcome, then what to do with it. */
 export const ACTION_TEXTS: ActionTexts = {
   result: ({ title, state, result }) =>
     `${JOB_NOTE_PREFIX} An action you asked for earlier has a result: "${title}" ${outcome(state, result)}. ` +

@@ -1,6 +1,6 @@
-// The bell over HTTP (P4 W4, routes 60 and 61): the signed-in member's notifications and the read call.
+// The bell over HTTP (routes 60 and 61): the signed-in member's notifications and the read call.
 // `AgentNotificationSchema` (notice.ts) is the item the screen reads; the server adds `body`, plain text only, for the
-// notices that carry P5 and P6 content (counted in code points, as the writer and the table count them, not UTF-16 units) (never a name from our side; the bell shows it as plain text, no HTML, Markdown or links).
+// notices that carry the agent's own words or an approval's (counted in code points, as the writer and the table count them, not UTF-16 units) (never a name from our side; the bell shows it as plain text, no HTML, Markdown or links).
 import { z } from 'zod'
 import { AgentNotificationSchema } from './notice.ts'
 

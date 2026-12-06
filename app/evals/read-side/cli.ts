@@ -48,9 +48,9 @@ const defaults: Deps = {
 }
 
 /**
- * The read-side stop handlers: on SIGINT, SIGHUP (#719) or SIGTERM, `stop` gives everything back, then the process exits
+ * The read-side stop handlers: on SIGINT, SIGHUP or SIGTERM, `stop` gives everything back, then the process exits
  * 130, 129 or 143. One stop per run: a repeat signal while it gives things back is said and ignored, so a second Ctrl-C can't
- * cut it short, and from the first signal on the wrangler calls run out of its reach (#716).
+ * cut it short, and from the first signal on the wrangler calls run out of its reach.
  */
 export function stopOnSignals(stop: () => Promise<void>, d: { on: (signal: string, h: () => void) => void; error: (line: string) => void; exit: (code: number) => void } = { on: (s, h) => void process.on(s, h), error: (l) => console.error(l), exit: (c) => process.exit(c) }): void {
   let stopping = false

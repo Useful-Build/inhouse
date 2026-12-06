@@ -1,14 +1,14 @@
-// Properties of the fold, the shown name and the flags (Stage 1 M3-T, N28). Folding is idempotent on any text. A name the
+// Properties of the fold, the shown name and the flags. Folding is idempotent on any text. A name the
 // agent is shown (`nameShown` and no flag) is checked against rules stated apart from fold.ts's own regexes: no
 // invisible or default-ignorable character, no digit, at most 40 characters, at most 4 parts split on spaces, hyphens,
 // apostrophes, dots and script changes next to a Latin letter, no word mixing Latin, Greek and Cyrillic letters, and no
-// word holding a Latin letter and a letter or mark of any other script (#478). A Latin name, hyphens and apostrophes
+// word holding a Latin letter and a letter or mark of any other script. A Latin name, hyphens and apostrophes
 // included, with one letter swapped for a look-alike of another script (CJK ones too), or with a CJK letter joining or
 // inside a word, is flagged `mixed_script`. Generators draw from every CJK letter (Han, Hiragana, Katakana, Hangul,
 // Bopomofo) and every format, bidi-control and default-ignorable code point Unicode assigns, and on purpose from the
-// blank letters, marks and symbols (#536): a name holding one is never shown, and one between a CJK and a Latin letter
+// blank letters, marks and symbols: a name holding one is never shown, and one between a CJK and a Latin letter
 // joins them into one word that is flagged. They also draw on purpose from every letter and mark of a script outside
-// the 32 a shown name may use (#534): a name holding one is never shown and is flagged `unlisted_script`, and a word
+// the 32 a shown name may use: a name holding one is never shown and is flagged `unlisted_script`, and a word
 // holding letters of two such scripts is flagged `mixed_script`. That every active person is found by their own name,
 // through the tool and D1, is in tools/team/member-find.test.ts.
 import { fc } from '@fast-check/vitest'
@@ -29,7 +29,7 @@ function codePoints(re: RegExp): string[] {
   return out
 }
 /**
- * CJK letters: what UTS #39's Highly Restrictive level lets a Latin word mix (#478). The Hangul fillers are default
+ * CJK letters: what UTS #39's Highly Restrictive level lets a Latin word mix. The Hangul fillers are default
  * ignorable (a space in the fold, never shown), so they are in formatChar instead.
  */
 const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Bopomofo}]/u
@@ -39,7 +39,7 @@ const formatChar = fc.constantFrom(...codePoints(/^[\p{Cf}\p{Bidi_Control}\p{Def
 /**
  * Blank letters, marks and symbols (no visible glyph; none is Allowed in UTS #39's IdentifierStatus.txt): the Hangul
  * fillers (default ignorable), the Braille pattern blank, the Egyptian hieroglyph full and half blanks and the Khitan
- * small script filler (not default ignorable). Drawn on purpose, not 4 in formatChar's 4,206 (#536).
+ * small script filler (not default ignorable). Drawn on purpose, not 4 in formatChar's 4,206.
  */
 const BLANKS = ['\u115F', '\u1160', '\u3164', '\uFFA0', '\u2800', '\u{13441}', '\u{13442}', '\u{16FE4}']
 const BLANK = /[\u115F\u1160\u3164\uFFA0\u2800\u{13441}\u{13442}\u{16FE4}]/u
@@ -54,7 +54,7 @@ const LISTED = ['Latin', 'Greek', 'Cyrillic', 'Armenian', 'Hebrew', 'Arabic', 'S
   'Hangul', 'Ethiopic', 'Cherokee', 'Khmer', 'Mongolian', 'Hiragana', 'Katakana', 'Bopomofo', 'Han']
 const LISTED_OR_SHARED = new RegExp(`[${[...LISTED, 'Common', 'Inherited'].map(sc => `\\p{Script=${sc}}`).join('')}]`, 'u')
 /**
- * Every letter and mark of any other script (#534): Lisu and its tone letters, Tifinagh, Coptic, Vai, Yi, the hieroglyphs
+ * Every letter and mark of any other script: Lisu and its tone letters, Tifinagh, Coptic, Vai, Yi, the hieroglyphs
  * and their blanks, the Khitan filler, the marks that draw nothing (U+13440, U+1BC9D, the SignWriting modifiers). Drawn
  * by index (about 37,000 code points, too many to spread into fc.constantFrom safely).
  */
@@ -78,10 +78,10 @@ const TRICKY = [
   '한', 'ᄀ', 'ᅡ', 'ᆨ', 'Ｉ', '’', 'ʼ', '-', "'", ' ', '.', 'ǅ', 'ﷺ', '㍿', 'K', 'Å', 'Ω', 'о', 'е', 'а', 'ο', 'ー',
   '\u115F', '\u1160', '\u3164', '\uFFA0', '\uFE00', '\uFE0F', '\u{E0100}', '\u{E01EF}', '\u180B', '\u180D', '\u034F',
   '\u17B4', '\u2060', '\u{E0041}', 'ꞌ', 'Ꞌ', 'ー', 'ｰ', '\uFE70', '\uFE71', '\uFCF2', 'ŀ', '·',
-  // #478: CJK joiners and look-alikes, bidi controls, mark-like Latin letters.
+  // CJK joiners and look-alikes, bidi controls, mark-like Latin letters.
   'ㅡ', 'ヽ', '々', 'あ', 'ア', 'ㅣ', 'ㅇ', 'エ', '丅', 'ㄒ', '王', '\u200E', '\u200F', '\u061C', '\u202A', '\u202B', '\u202C', '\u202D',
   '\u2066', '\u2067', '\u2068', '\u2069', '\uFEFF', 'ꜥ', 'Ɂ', 'ʘ',
-  // #536: blanks that aren't default ignorable.
+  // Blanks that aren't default ignorable.
   '\u2800', '\u{13441}', '\u{13442}', '\u{16FE4}',
 ]
 const char = fc.oneof(
@@ -183,7 +183,7 @@ describe('a name the agent is shown', () => {
     }), { numRuns: RUNS })
   })
 
-  // ー splits only after a non-kana letter, and a script change next to a Latin letter splits too (#478).
+  // ー splits only after a non-kana letter, and a script change next to a Latin letter splits too.
   it('has at most 6 parts, split on spaces, hyphens, apostrophes, dots, marks, the saltillo, ー and what NFKC breaks', () => {
     // A part is Latin letters or kana with long-vowel marks ("アーイーウ" is one part: ー after kana doesn't split).
     const part = fc.oneof(
@@ -242,7 +242,7 @@ describe('mixed_script', () => {
     fc.assert(fc.property(name, n => {
       expect(nameFlags(n), n).toContain('mixed_script')
       expect(shown(n), n).toBe(false)
-      // #536: fast-check's counterexample, a Hangul choseong, U+3164 HANGUL FILLER and a Latin letter, and its kin.
+      // fast-check's counterexample, a Hangul choseong, U+3164 HANGUL FILLER and a Latin letter, and its kin.
     }), { numRuns: RUNS, examples: ['ᄀ\u3164A', 'ᄀ\u115FA', 'ᄀ\u1160A', 'ᄀ\uFFA0A', 'ᄀ\u2800A', 'A\u3164ᄀ'].map(n => [n]) })
   })
 
@@ -272,7 +272,7 @@ describe('mixed_script', () => {
     }), { numRuns: RUNS, examples: [['ꓪꓲꓣꓰⵐꓮꓡꓡⵐꓝꓴꓠꓓꓢ'], ['ꓮꓓꓟꓲꓠⲞ']] })
   })
 
-  // The look-alike may be Cyrillic, Greek or CJK (#478).
+  // The look-alike may be Cyrillic, Greek or CJK.
   it('flags a Latin name, hyphens and apostrophes included, with one letter swapped for a look-alike of another script', () => {
     const word = fc.array(fc.stringMatching(/^[A-Za-z][a-z]{0,5}$/), { minLength: 1, maxLength: 3 })
       .chain(parts => fc.array(fc.constantFrom('-', "'", '’', '\u200B', ''), { minLength: parts.length - 1, maxLength: parts.length - 1 })

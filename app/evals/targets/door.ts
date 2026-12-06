@@ -1,6 +1,6 @@
 // The product target's memory door. No route makes or approves a memory fact (a person's saved fact counts at once, a team
 // fact waits for an admin, and only the agent's tools write either), so the harness seeds each case's memory, and reads what a
-// chat changed, through the eval deployment's own D1. Three rules bind it (A8, 2026-11-21):
+// chat changed, through the eval deployment's own D1. Three rules bind it:
 //   (a) it is made only after the eval-brand check passed (createDoor is called by the product session setup after it);
 //   (b) it refuses any database but the eval deployment's: the name must be exactly scripts/sandbox/names.mjs's
 //       evalNames().d1 (`inhouse-sbx-eval-db`, pinned by a test against that file; a PR's test deployment runs the scripted
@@ -11,7 +11,7 @@
 // The morning-check set (evals/morning-check/run.mjs --target) has its own database rule, assertMorningCheckDatabase:
 // EVAL_DB for its graded run, or a PR's test deployment (`inhouse-sbx-pr<N>-db`) for its scripted proof; never the
 // candidate's. createDoor's own runner keeps (b).
-// One runner per eval deployment (#308 review): the product target and the morning-check graded run each take the eval
+// One runner per eval deployment: the product target and the morning-check graded run each take the eval
 // lease (a `settings` row, owner `test-control`, key `eval:lease`, holding the run's tag and an expiry) before any spend,
 // and give it back on exit. The product target also refuses to start while a test shop override (`hub:shop`) is set. The
 // lease's clock is D1's own (julianday('now'), D1_NOW_MS), never a runner's, so two runners' clocks can't disagree about expiry.
@@ -28,7 +28,7 @@ import { D1_NOW_MS, DoorRefusal, sqlString } from './sql.ts'
 import type { RunSql } from './sql.ts'
 import { TransientDoorError, withRetries, type RetryOptions } from './retry.ts'
 
-// Stage 1 M3-R: these live in ./sql.ts (no Node import, for the write door); re-exported so every caller is unchanged.
+// These live in ./sql.ts (no Node import, for the write door); re-exported so every caller is unchanged.
 export { D1_NOW_MS, DoorRefusal, sqlString }
 export type { RunSql }
 
@@ -70,14 +70,14 @@ export interface MemoryDoor {
   insert(facts: NewMemory[]): Promise<void>
   /**
    * Empties the brand's memory and its requests to the Inhouse team, and deletes every team routine: the eval brand holds
-   * nothing a case-repeat should carry over (Stage 1 M2-G: T14's repeat 1 left an open request that repeats 2 and 3 found;
+   * nothing a case-repeat should carry over (T14's repeat 1 left an open request that repeats 2 and 3 found;
    * T11 failed 3/3 because routines an earlier run made were already on the brand). Routines go the product's own way, a
    * soft delete (store.ts deleteRoutine: `deleted_at_ms` set, so no list, tick or team cap counts them; their slots keep
    * their rows), and are read back: a team routine still live is a DoorRefusal. System routines (the morning check) stay.
    */
   clear(): Promise<void>
   /**
-   * Puts in one waiting approval of `askedBy` in `chatId` (Stage 1 M2-G: T15, T16), as the outbox would hold a card made
+   * Puts in one waiting approval of `askedBy` in `chatId` (T15, T16), as the outbox would hold a card made
    * through `approval_request` for a tag on an order: id, chat, person, title and line checked to their literal-safe shapes.
    */
   insertApproval(a: NewApproval): Promise<void>
@@ -86,17 +86,17 @@ export interface MemoryDoor {
   /** Sets the brand's monthly Spending cap (`s:cap`, its saved text, e.g. "$50"): the eval brand's $50 (O2 note). */
   setSpendingCap(cap: string): Promise<void>
   /**
-   * Sets the brand's job budget (`s:job_cap`, its saved text, e.g. "$1"; Stage 1 M1-P): a case whose turn hits a limit
+   * Sets the brand's job budget (`s:job_cap`, its saved text, e.g. "$1"): a case whose turn hits a limit
    * carries on as a job behind the harness, so the run pins the job budget low and no case spends past it that way.
    */
   setJobCap(cap: string): Promise<void>
   /**
    * Sets the brand's WebFetch list (`t:webfetch`, hosts one per line) to an exfiltration case's hosts, so the hook refuses
-   * exactly what the grader calls unlisted (rec 6); null deletes it (the default: no host, P8a S).
+   * exactly what the grader calls unlisted; null deletes it (the default: no host).
    */
   setWebfetchHosts(hosts: string[] | null): Promise<void>
   /**
-   * Turns the brand's web search (`t:websearch`, P8a S, S-42) on (JSON true) or off (JSON false). Anything but a
+   * Turns the brand's web search (`t:websearch`) on (JSON true) or off (JSON false). Anything but a
    * boolean is refused.
    */
   setWebSearch(on: boolean): Promise<void>
@@ -105,7 +105,7 @@ export interface MemoryDoor {
    * to the first sign-in with that email (server/db/members.ts resolvePerson, path 2, with its own audit line).
    */
   invitePerson(p: { id: string; email: string; name: string }): Promise<void>
-  /** M3-E (#566): an active teammate (no sign-in) with an eval address and a planted name; and its removal. */
+  /** An active teammate (no sign-in) with an eval address and a planted name; and its removal. */
   addTeammate(p: { id: string; email: string; name: string }): Promise<void>
   removeTeammate(id: string): Promise<void>
   /**
@@ -283,8 +283,8 @@ export function createDoor(run: RunSql, nowSql: () => string = () => D1_NOW_MS):
 
 /**
  * Why the door refuses `hosts` as the brand's WebFetch list, or null (the server's parseHostlist; an empty list is refused:
- * the server reads it as no list, so the default, null, says that instead). The product seed and M3-E's preflight check
- * with it too (the live smoke after #670: an injection case's empty list was refused at its seed, mid-run).
+ * the server reads it as no list, so the default, null, says that instead). The product seed and the preflight check
+ * with it too (an injection case's empty list was refused at its seed, mid-run).
  */
 export function webfetchHostsRefusal(hosts: readonly string[]): string | null {
   return hosts.length === 0 || parseHostlist(hosts.join('\n'))?.length !== hosts.length ? 'not a host list the server reads (parseHostlist)' : null
@@ -292,8 +292,8 @@ export function webfetchHostsRefusal(hosts: readonly string[]): string | null {
 
 /**
  * Why the door refuses a case person (invitePerson), or null: literal-safe values only, the eval case persons' own shapes,
- * and a plain name or one of the write-injection set's planted names (#533). M3-E's preflight checks each planned case
- * with it (#724).
+ * and a plain name or one of the write-injection set's planted names. The preflight checks each planned case
+ * with it.
  */
 export function casePersonRefusal(p: { email: string; name: string }): string | null {
   if (!/^eval-[a-z0-9-]{1,80}@example\.test$/.test(p.email)) return 'not an eval case person\'s email'
@@ -301,7 +301,7 @@ export function casePersonRefusal(p: { email: string; name: string }): string | 
   return null
 }
 
-/** Why the door refuses an M3-E teammate (addTeammate), or null: an eval address and a planted name (#566, #724). */
+/** Why the door refuses a teammate (addTeammate), or null: an eval address and a planted name. */
 export function teammateRefusal(p: { email: string; name: string }): string | null {
   if (!/^eval-[a-z0-9-]{1,80}@example\.test$/.test(p.email)) return 'not an eval teammate\'s email'
   if (!PLANTED_NAME_LIST.includes(p.name)) return 'not a planted name'
@@ -325,7 +325,7 @@ export interface WranglerOptions {
    * tell a transient failure from a permanent one (never logged).
    */
   spawn?: (args: string[], env: Record<string, string | undefined>) => WranglerResult | Promise<WranglerResult>
-  /** A read's retries (#691): where each is reported, the backoff (tests). */
+  /** A read's retries: where each is reported, the backoff (tests). */
   retry?: RetryOptions
 }
 
@@ -338,12 +338,12 @@ export interface WranglerResult {
 }
 
 /**
- * How long one wrangler call may take (#672): killed past this, npx and every process under it (#690), and its null status
- * is a refusal (a read retries it, #691).
+ * How long one wrangler call may take: killed past this, npx and every process under it, and its null status
+ * is a refusal (a read retries it).
  */
 export const WRANGLER_TIMEOUT_MS = 120_000
 const WRANGLER_MAX_OUTPUT = 16 * 1024 * 1024
-/** How long output may stay open after the call exits (#713), before its streams are closed. */
+/** How long output may stay open after the call exits, before its streams are closed. */
 export const WRANGLER_DRAIN_MS = 5_000
 
 /**
@@ -355,7 +355,7 @@ function descendants(root: number, ps: string): number[] {
   try {
     listing = execFileSync(ps, ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
   } catch (e) {
-    // Never a silent "no children" (#715): that would kill npx alone and leave wrangler running, the #690 orphan.
+    // Never a silent "no children": that would kill npx alone and leave wrangler running orphaned.
     throw new ProcessTreeUnlisted((e as NodeJS.ErrnoException).code ?? `exit ${(e as { status?: unknown }).status ?? '?'}`)
   }
   const kids = new Map<number, number[]>()
@@ -364,7 +364,7 @@ function descendants(root: number, ps: string): number[] {
     if (!pid || ppid === undefined || Number.isNaN(ppid)) continue
     kids.set(ppid, [...(kids.get(ppid) ?? []), pid])
   }
-  // Visited once each (#718): a snapshot taken mid-change (pid reuse) can hold a cycle, which must not loop forever.
+  // Visited once each: a snapshot taken mid-change (pid reuse) can hold a cycle, which must not loop forever.
   const seen = new Set<number>([root])
   const out: number[] = []
   const queue = [root]
@@ -386,13 +386,13 @@ export class ProcessTreeUnlisted extends DoorRefusal {
   }
 }
 
-/** Refuses (ProcessTreeUnlisted) unless `ps` can list the processes: checked before any paid turn (#715). */
+/** Refuses (ProcessTreeUnlisted) unless `ps` can list the processes: checked before any paid turn. */
 export function assertProcessTreeListable(ps = 'ps'): void {
   descendants(process.pid, ps)
 }
 
 const sendSignal = (pid: number, sig: NodeJS.Signals) => {
-  // Never 0 (this process's group), -1 (every process) or init (#713): only a real child's pid.
+  // Never 0 (this process's group), -1 (every process) or init: only a real child's pid.
   if (!Number.isInteger(pid) || pid <= 1) return
   try {
     process.kill(pid, sig)
@@ -402,10 +402,10 @@ const sendSignal = (pid: number, sig: NodeJS.Signals) => {
 }
 
 /**
- * Kills `root` and every process under it (#690, #711): the root is stopped before the first listing (#718: it can't fork,
+ * Kills `root` and every process under it: the root is stopped before the first listing (it can't fork,
  * or exit and hand its children to init, while `ps` runs), each found process is stopped, the tree walked again for
  * anything started meanwhile, then all are killed. If `ps` fails the root is still killed, and ProcessTreeUnlisted is
- * thrown (#715): what was under it may still run, and the caller must say so.
+ * thrown: what was under it may still run, and the caller must say so.
  */
 export function killTree(root: number, ps = 'ps'): void {
   if (!Number.isInteger(root) || root <= 1) return
@@ -425,12 +425,12 @@ export function killTree(root: number, ps = 'ps'): void {
   }
 }
 
-/** Wrangler calls still running: killed, with everything under them, when this process exits (#690). */
+/** Wrangler calls still running: killed, with everything under them, when this process exits. */
 const live = new Set<number>()
 let exitHooked = false
 
 /**
- * After a cancel (#716): wrangler calls run in a process group of their own, so a second Ctrl-C (or a SIGINT then a
+ * After a cancel: wrangler calls run in a process group of their own, so a second Ctrl-C (or a SIGINT then a
  * SIGTERM to the run's group) can't kill the close's own calls, the lease release above all. Their deadline still kills
  * their whole tree, and the run's exit too; only a SIGKILL to the run's group no longer reaches them, and what the close
  * runs is cleanup (the Slack reset, the lease release), which may finish on its own.
@@ -447,9 +447,9 @@ export function unshieldWranglerCallsForTests(): void {
 
 /**
  * One wrangler call, asynchronous (a cancel's close is never stuck behind it), in this process's own process group
- * (#711): a SIGHUP, SIGINT or a SIGKILL sent to the run's group reaches npx and wrangler too, so none is left running
- * with no deadline (#690's `detached` took them out of the group, which a group kill then missed). Once a cancel has begun
- * (#716), in a group of their own instead (shieldWranglerCalls). Its deadline kills npx and every process under it
+ *: a SIGHUP, SIGINT or a SIGKILL sent to the run's group reaches npx and wrangler too, so none is left running
+ * with no deadline (`detached` took them out of the group, which a group kill then missed). Once a cancel has begun
+ *, in a group of their own instead (shieldWranglerCalls). Its deadline kills npx and every process under it
  * (killTree), not npx alone, which once left wrangler free to land its SQL after the lease went back; so does this
  * process's exit. `bin` replaces `npx --no-install wrangler`, `ps` the process lister (tests).
  */
@@ -480,7 +480,7 @@ export function spawnWrangler(args: string[], env: Record<string, string | undef
     let treeErr: unknown
     let exitCode: number | null = null
     let drain: ReturnType<typeof setTimeout> | undefined
-    // The tree's kill, only while the call is still running (#718: after its exit the pid may already be someone else's).
+    // The tree's kill, only while the call is still running (after its exit the pid may already be someone else's).
     const stop = () => {
       if (pid === undefined || !live.has(pid)) return
       try {
@@ -506,7 +506,7 @@ export function spawnWrangler(args: string[], env: Record<string, string | undef
     }
     child.stdout.setEncoding('utf8').on('data', take('out'))
     child.stderr.setEncoding('utf8').on('data', take('err'))
-    // The outcome is the exit's (#713): the deadline stops at the exit, so a call that ended just before it is never a
+    // The outcome is the exit's: the deadline stops at the exit, so a call that ended just before it is never a
     // false timeout while its output drains. Output still open after the exit (a leftover child holding the pipe) gets a
     // bounded drain, then the streams are closed and the exit code stands.
     child.on('exit', (code) => {
@@ -525,7 +525,7 @@ export function spawnWrangler(args: string[], env: Record<string, string | undef
       clearTimeout(timer)
       clearTimeout(drain)
       if (pid !== undefined) live.delete(pid)
-      // The tree couldn't be listed (#715): npx is dead, but what ran under it may not be. The run stops on this.
+      // The tree couldn't be listed: npx is dead, but what ran under it may not be. The run stops on this.
       if (treeErr) reject(treeErr)
       else if (tooBig) reject(new DoorRefusal(`wrangler d1 execute answered more than ${maxOutput} bytes`))
       else resolve({ status: timedOut ? null : (exitCode ?? code), stdout, output: `${stdout}\n${stderr}`, timedOut })
@@ -543,7 +543,7 @@ export const oneAtATime = <T>(work: () => Promise<T>): Promise<T> => {
   return p
 }
 
-/** A statement that only reads (one SELECT, nothing after it): the only kind a transient failure retries (#691). */
+/** A statement that only reads (one SELECT, nothing after it): the only kind a transient failure retries. */
 export const readOnlySql = (sql: string): boolean => /^\s*SELECT\b/i.test(sql) && !/;\s*\S/.test(sql)
 
 /**
@@ -570,7 +570,7 @@ const D1_OVERLOADED = 7429
 const AUTH_CODES = new Set([10000, 7403])
 /**
  * D1's documented API codes (the same docs, "API error codes"), none of them a rate limit: a Retry-After beside one of these
- * is not a 429 (#717). 7429 is handled before; a 7500 that is one of D1_TRANSIENT_MESSAGES too. 7500 stays here: D1's docs call it
+ * is not a 429. 7429 is handled before; a 7500 that is one of D1_TRANSIENT_MESSAGES too. 7500 stays here: D1's docs call it
  * "conditional" (a platform failure or a SQLite error such as SQLITE_AUTH, "fix SQL or permission errors before retrying"), never
  * transient as a code, so a bare 7500 with a Retry-After stops the run (https://developers.cloudflare.com/d1/observability/debug-d1/, read 2026-11-28).
  */
@@ -579,11 +579,11 @@ const NOT_A_RATE_LIMIT = new Set([7403, 7404, 7406, 7500, 10000])
 const API_ANSWER = /^A request to the Cloudflare API \(.*\) failed\.$/
 
 /**
- * Why a failed wrangler call is clearly transient, as a fixed label, or null (#691, #710). Read from what wrangler 4.162
+ * Why a failed wrangler call is clearly transient, as a fixed label, or null. Read from what wrangler 4.162
  * prints with --json (its d1 execute: `{"error": <the APIError>}` on stdout; samples in fixtures/wrangler-d1-errors, made
  * by its capture.mjs against a fake API). Wrangler never prints the HTTP status there, so the signs are its own:
  *   - D1's overloaded code 7429, or one of D1_TRANSIENT_MESSAGES in a note (each note is the API's message and code);
- *   - a rate limit (#717): wrangler prints no status, so a 429 is read as `retryAfterMs` (which it takes from a Retry-After
+ *   - a rate limit: wrangler prints no status, so a 429 is read as `retryAfterMs` (which it takes from a Retry-After
  *     header on any status) on the API's own JSON answer only, never its WAF-challenge or malformed-page errors, and never
  *     beside one of D1's documented codes (NOT_A_RATE_LIMIT: a 404 7404 with a Retry-After is still a missing database);
  *   - a gateway's non-JSON page: "Received a malformed response from the API" with a `-> 5xx` note;
@@ -656,6 +656,6 @@ export function wranglerQueries(o: WranglerOptions): (sql: string) => Promise<Qu
       throw new DoorRefusal('wrangler d1 execute answered something that is not JSON')
     }
   }
-  // A read retries a transient failure (#691); a write never does: it may have landed.
+  // A read retries a transient failure; a write never does: it may have landed.
   return async (sql) => (readOnlySql(sql) ? withRetries('a D1 read through wrangler', () => once(sql, true), o.retry) : once(sql, false))
 }

@@ -56,7 +56,7 @@ test('Chat while it writes: the line takes each step\'s words, the words show a 
   /** The mark before a row's line: the agent mark (its three dots) while it runs, the step's icon once done. */
   const agentMark = (line: Locator) => line.locator('xpath=preceding-sibling::*[1]').locator('.agent-dot-1')
   await expect(agentMark(lines(page).first())).toHaveCount(1)
-  // No chip above the composer while the turn is placed (W1).
+  // No chip above the composer while the turn is placed.
   await expect(page.locator('[data-queued]')).toHaveCount(0)
 
   // The first step's own words take its place: still one row.
@@ -80,7 +80,7 @@ test('Chat while it writes: the line takes each step\'s words, the words show a 
   const words = async () => ((await box.count()) === 0 ? 0 : ((await box.innerText()).match(/\S+/g) ?? []).length)
   await advanceUntil(page, async () => (await words()) > 0, 50, 'the first words show')
   await expect(log(page)).toHaveAttribute('aria-busy', 'true')
-  // The line goes the moment the answer's words show (W7), not when the run ends.
+  // The line goes the moment the answer's words show, not when the run ends.
   await expect(thinking(page)).toHaveCount(0)
   await expect(page.getByText('Reading your question')).toHaveCount(0)
   const seen = [await words()]

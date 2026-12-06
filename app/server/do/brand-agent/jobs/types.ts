@@ -1,9 +1,9 @@
-// The job engine's types (Stage 1 M1-B, N3): the `jobs` row, the ports the engine runs on (`JobDeps`, built in
+// The job engine's types: the `jobs` row, the ports the engine runs on (`JobDeps`, built in
 // compose.ts, faked in test-kit.ts) and the texts port M1-P fills. While `texts` is null no turn is ever promoted.
 import type { JobOutcome } from '../../../../shared/contract/jobs.ts'
 import type { Effort } from '../../../../shared/contract/common.ts'
 
-/** The server's own continuation texts (N3, N20), M1-P's. `afterCutOff` follows a turn that was cut off (N4). */
+/** The server's own continuation texts, M1-P's. `afterCutOff` follows a turn that was cut off. */
 export interface JobTexts {
   carryOn(n: number): string
   afterCutOff(n: number): string
@@ -21,7 +21,7 @@ export interface JobTurnSettings {
   /** Web fetch's switch, for the prompt's web line only (v9); absent reads as on. */
   webFetchOn?: boolean
   webSearch: boolean
-  /** The helpers' model (N6, M1-P): read again with the rest, so a continuation gets the helpers its root had. */
+  /** The helpers' model: read again with the rest, so a continuation gets the helpers its root had. */
   subagentModel: string
 }
 
@@ -51,10 +51,10 @@ export interface JobDeps {
 
 export type JobState = 'running' | 'waiting' | 'ended'
 
-/** `turns.cut_cause`: the server's own interrupt of a live turn (N3). `message`: a person's `now` message (Q4 = B). */
+/** `turns.cut_cause`: the server's own interrupt of a live turn. `message`: a person's `now` message (Q4 = B). */
 export type CutCause = 'job_cut' | 'job_deadline' | 'message'
 
-/** The `jobs` row (N3). The row is the fence: a turn's outcome alone never starts a continuation. */
+/** The `jobs` row. The row is the fence: a turn's outcome alone never starts a continuation. */
 export interface JobRow {
   [k: string]: SqlStorageValue
   job_id: string

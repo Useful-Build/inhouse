@@ -2,7 +2,7 @@
 // web search column) starts with WebFetch open to any public host (`webFetchOf`, below) or web search on; open
 // mode (M3-F: null hosts) doesn't reach the runner as null; a listed host is dropped; web search
 // is on without an explicit true; the start no longer parses as protocol v2; a start with web search off carries the
-// key, so a runner on an image from before P8a (a strict schema without it) refuses every run mid-rollout; (S-29) typed
+// key, so a runner on an image from before P8a (a strict schema without it) refuses every run mid-rollout; typed
 // links go out empty, beside open mode, or to a v4 runner (whose strict schema would refuse the start).
 import { fc, it as prop } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'

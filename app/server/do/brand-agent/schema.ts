@@ -1,16 +1,16 @@
 // The BrandAgent's own tables (p3-design 4.1), created if absent on every start (additive, inside the constructor's
 // blockConcurrencyWhile). The scheduler and the run tokens create their own (`due_tasks`, `run_tokens`); the pool its
-// `pool_*` (W2). Columns beyond 4.1 and why:
+// `pool_*`. Columns beyond 4.1 and why:
 // - `turns.count_tokens_calls`: the CLI's own count_tokens calls (count-tokens.ts, the PR 2 handoff's obligation 3);
 // - `turns.claimed_at_ms` (the latest claim: the ambiguous path's 45-minute bound), `requeues`, `pool_queued`,
 //   `fence_*`, `grace_until_ms`, `ending_since_ms`, `watch_json`: the recovery rules of
-//   1.3 and the fence of 4.6, so nothing that must happen after a reset lives only in memory (N3);
+//   1.3 and the fence of 4.6, so nothing that must happen after a reset lives only in memory;
 // - `turns.saw_checkpoint`, `mirror_error`, `deferred_json`: 4.5's session rules (a `deferred` counts only with a
 //   later checkpoint; a `mirror_error` wins over any checkpoint);
 // - `turns.start_json`: the turn's RunStart without its token, so a placement retry mints a fresh token and places the
 //   same start (no token in any row); `settled`: the turn's hold was given back (the `call-lease` task);
 // - `turns.parts_n`, `steps_n`: the per-turn part and step counters behind the ids `<turnId>.<n>` and `<turnId>.s<n>`;
-// - `chat_state.checkpoint_last_uuid_index`: R3's `lastUuidIndex` (#132), passed back in `expect`;
+// - `chat_state.checkpoint_last_uuid_index`: R3's `lastUuidIndex`, passed back in `expect`;
 // - `turn_effects`: 4.2.6's awaited side effects (file confirms), one at a time per turn, keyed `(turn_id, seq)`;
 // - `turn_trace`: audit and step records for the trace (route 33), never parts;
 // - `authority`: the object's removed-member and ended-grant sets (4.3, 4.10);
@@ -37,7 +37,7 @@
 // - P8a S (the Watch switches): `turns.web_search`, `'on'` when the turn may search the web (the brand's
 //   `t:websearch`, a brand setting an Admin flips since M1-F, seeded on for new brands in S-42), else NULL (off; every turn stored before it is off).
 // - P5 (#337 review): `turns.prompt_version`, the system prompt version the turn's start sent (the current version
-//   built, 2 the static fallback; null for a fixed prompt), beside `start_json`; `turns.prompt_apps` (#337 round 3),
+//   built, 2 the static fallback; null for a fixed prompt), beside `start_json`; `turns.prompt_apps`,
 //   the JSON list of the apps its built line named as connected (null for the fallback or a fixed prompt).
 // - Stage 1 M1-B (N3, N4, jobs/): `jobs`, one row per job (the fence: `gen`, `pending_n`, `judged_n`; jobs/types.ts
 //   names each column); on `turns`: `job_id` and `job_n` (the job a turn belongs to and its place, 0 for the root),
@@ -45,10 +45,10 @@
 //   `person_stop` (a person's stop or interrupt, so a race with the cut never carries a job on), `recovered` (N4: a
 //   killed job turn whose session stayed resumable at its checkpoint) and `source` (`person` for route 29, `job`,
 //   `question` for a resume, `task` for any other in-object submit; NULL on a turn stored before M1-B).
-// - Stage 1 M1-P (N6): `turns.subagent_model`, the API id the `researcher` helper runs on (route 29's
+// - Stage 1 M1-P: `turns.subagent_model`, the API id the `researcher` helper runs on (route 29's
 //   `pickSubagentModel`); set, the turn's start carries both helpers and its run grant lets the model through. NULL (a
 //   routine's turn, a turn stored before M1-P): no helpers.
-// - Stage 2 prompt v9 (S-06): `turns.web_fetch_on`, `'off'` when an Admin had reading web pages off as the turn was sent,
+// - Stage 2 prompt v9: `turns.web_fetch_on`, `'off'` when an Admin had reading web pages off as the turn was sent,
 //   so the prompt's web line says why the turn has no host; NULL (on, or a turn stored before v9) reads as on. Wording
 //   only: the reach is `web_fetch_json`, as before. `turns.refused_more`, the files the runner refused past the first 50
 //   it names (`file_refused_more`'s count), for the next turn's not-saved line.
@@ -126,7 +126,7 @@ export function createAgentTables(sql: SqlStorage): void {
   sql.exec('CREATE INDEX IF NOT EXISTS jobs_owner ON jobs(owner_id, state)')
   sql.exec(`CREATE TABLE IF NOT EXISTS events (run_id TEXT NOT NULL, seq INTEGER NOT NULL, turn_id TEXT,
     at_ms INTEGER NOT NULL, json TEXT NOT NULL, drawn TEXT, undrawable INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (run_id, seq))`)
-  // S-29 (#934 round 4): what the chat draws of the strings an agent wrote in the event, made once when it is stored
+  // What the chat draws of the strings an agent wrote in the event, made once when it is stored
   // (shared/typed-links-drawn.ts `drawEvent`); `undrawable` 1 when a string couldn't be drawn. `drawn` NULL is an event
   // stored before the column, or in a step whose draw budget an earlier event had used up: the first send that types a
   // link draws it then, and keeps it.

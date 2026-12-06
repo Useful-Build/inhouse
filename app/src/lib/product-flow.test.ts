@@ -64,7 +64,7 @@ describe('PR-2 product-only surface guards', () => {
     expect(showHelpAndGuides(true)).toBe(true)
     expect(showLocalAnswerControls(false)).toBe(false)
     expect(showLocalAnswerControls(true)).toBe(true)
-    // Stage 1 M2-I: pinned to Act, the product would otherwise offer a send that only toasts the demo's words.
+    // Pinned to Act, the product would otherwise offer a send that only toasts the demo's words.
     expect(showSendToChannel(false)).toBe(false)
     expect(showSendToChannel(true)).toBe(true)
   })

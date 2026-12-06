@@ -6,7 +6,7 @@ import { NOTICE_TEMPLATES } from '../notices/templates.ts'
 export const SYSTEM_NOTICE_KINDS = [
   'approval_waiting', 'approval_lapsed', 'approval_sent', 'approval_failed', 'needs_check', 'approval_expired',
   'restore_reconciled', 'question_waiting', 'question_closed',
-  // Stage 1 M2-N: a failed routine's alerts-channel copy (routines/end.ts keeps its own bell notices).
+  // A failed routine's alerts-channel copy (routines/end.ts keeps its own bell notices).
   'routine_failed',
 ] as const
 export type StoredSystemKind = (typeof SYSTEM_NOTICE_KINDS)[number]

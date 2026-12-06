@@ -19,7 +19,7 @@ const noSideways = (page: Page) => page.evaluate(() => document.documentElement.
 
 test('Phone: the mode picker fits', async ({ page }) => {
   await start(page, '#/today')
-  // A phone keeps the model in "+" (M27).
+  // A phone keeps the model in "+".
   await page.locator('[data-composer]').getByRole('button', { name: 'Attach' }).click()
   const menu = page.getByRole('menu')
   await expect(menu.getByRole('group', { name: 'Model' }).getByRole('menuitemradio')).toHaveCount(4)

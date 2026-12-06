@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Approvals' questions and actions, and the permissions screens (Stage 1 M2-H), rendered against a fake client. Ways
+// Approvals' questions and actions, and the permissions screens, rendered against a fake client. Ways
 // they could break, written first:
 //  - the demo (empty lists) shows a heading, an empty state or anything else on Approvals or Activity;
 //  - a question's answer isn't the option's text, or someone else's answer, an expiry or a lost delivery says nothing
@@ -10,7 +10,7 @@
 //  - an admin's view of a member's card is listed as the admin's own, or speaks as if it were ("You said no");
 //  - "Stop allowing this" on a member's action offers another member's permission on the same account;
 //  - the Inhouse team (routes 110, 120 and 140 refuse them) gets a read, and so a refusal banner, on any of these screens;
-//  - (Stage 1 M3-U) a member's admins card that this admin may answer is filed under "Waiting on your team" (as if it
+//  - a member's admins card that this admin may answer is filed under "Waiting on your team" (as if it
 //    weren't theirs to act on), or doesn't say who asked; a batch answered here leaves the items that joined meanwhile
 //    unseen (the list isn't read again), or the read drops the answered card from the page.
 import { createElement } from 'react'

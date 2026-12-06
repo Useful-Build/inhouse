@@ -874,7 +874,7 @@ describe('#159 round 1 lows', () => {
   }))
 })
 
-// S-45: the hold at a tight cap. The fake in cap mode keeps the money as the real ledger does (W4's rules, $0.05 extend
+// The hold at a tight cap. The fake in cap mode keeps the money as the real ledger does (W4's rules, $0.05 extend
 // unit). Sonnet 5.5 at 20,000 input tokens (5-minute writes, $2.50 per MTok) and 32,000 output ($10 per MTok): worst
 // $0.05 + $0.32 = $0.37. Fails if the room lets a call's worst case pass what the ledger can grant (refused after the
 // clamp), counts a sibling's money as free, or asks the ledger when the call already fits the turn's hold.

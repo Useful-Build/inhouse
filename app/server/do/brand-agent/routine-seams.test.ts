@@ -141,7 +141,7 @@ describe('B: the end task on every final path, in the final step (failure 1)', (
   it('cancelled by removal (queued and live) and by cap_reached', () => inSeams(async h => {
     const seen = captureEnds(h)
     const person = { kind: 'person' as const, memberId: MEMBER }
-    // PR 6 (A7): an internal submit into a person's chat reads D1 first, so the chat is there, as route 23 leaves it.
+    // An internal submit into a person's chat reads D1 first, so the chat is there, as route 23 leaves it.
     await d1Chat(chatOf('k-rm-live'), MEMBER)
     const live = ok(await submit(h, chatOf('k-rm-live'), 'k-rm-live', { by: person })); await settle()
     const queued = ok(await submit(h, chatOf('k-rm-live'), 'k-rm-queu', { by: person, text: 'second' }))

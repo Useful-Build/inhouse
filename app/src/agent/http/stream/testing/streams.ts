@@ -1,5 +1,5 @@
 // Run streams written by hand (streams.json), each with the message list it must render, also written by hand. The
-// projection is the oracle: nothing in the data is produced by the reducer or the feed. (W1's recorded streams,
+// projection is the oracle: nothing in the data is produced by the reducer or the feed. (The recorded streams,
 // `server/do/brand-agent/testing/streams`, join these when they land; the same harness reads both.)
 // A frame as the socket carries it. Ids are the design's shapes: `r_`/`t_` + 22 base64url characters.
 import streams from './streams.json'

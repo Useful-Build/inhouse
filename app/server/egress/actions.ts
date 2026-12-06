@@ -1,16 +1,16 @@
-// The egress's `actions` route (Stage 1 M2-D, N14): the agent's write tools, a third MCP server (`actions`, tools
+// The egress's `actions` route: the agent's write tools, a third MCP server (`actions`, tools
 // `mcp__actions__<tool>`) over Streamable HTTP (POST with a JSON answer only), on the grant's `mcp` route like `/hub/`.
 // The runner gives a run this server only when its start asked for it (RunStart.actions: an operation is enabled for the
 // brand, run-start.ts), and its proxy shuts `/actions/` for any other run (runner/src/proxy/server.ts).
 //
 // One `tools/call`:
 //  1. The tool names an operation in the server's table (outbox/operations/), else it's refused.
-//  2. Admission (N14): BrandAgent binds the call to an unused call of this tool, with this input's hash, by the main
+//  2. Admission: BrandAgent binds the call to an unused call of this tool, with this input's hash, by the main
 //     agent in this live turn (do/brand-agent/invocations.ts). Else refused: a helper's call, a hand-made request, a call
 //     after the turn was fenced. The JSON-RPC id and any id in the body are never trusted.
 //  3. The outbox's `request` (the only way in): resolve, decide, a card or an approval under a live grant, or a refusal in
-//     plain words that writes nothing. The asker is the chat's owner; a routine's run asks its creator (N15). The hub's
-//     word on the accounts comes from BrandAgent (`hubAccounts`): the egress holds no hub binding but ReadGateway (P5).
+//     plain words that writes nothing. The asker is the chat's owner; a routine's run asks its creator. The hub's
+//     word on the accounts comes from BrandAgent (`hubAccounts`): the egress holds no hub binding but ReadGateway.
 //  4. BrandAgent adds the turn's `ask` part and the chat's `action.updated`.
 //  5. The wait: a poll of the action row in D1 every 2 s, at most 120 s for an answer and 30 s more once approved. A turn
 //     holds at most 3 waits; a job's or a routine's turn never waits. The answer is server words only: sent (with the safe
@@ -62,13 +62,13 @@ const INVALID_PARAMS = -32602
 
 type Id = string | number
 
-// ---------- who asks (N15) ----------
+// ---------- who asks ----------
 
 export interface AskerOf {
   asker: Asker | null
   origin: Origin
   /**
-   * Stage 2 S-41: a team routine's call: its routine and the SHA-256 of its instruction now, only while the routine is
+   * A team routine's call: its routine and the SHA-256 of its instruction now, only while the routine is
    * live and unchanged since this run started (the slot's `routine_rev` is the routine's `rev`), else null. Only such a
    * call may run under "Always allow for this routine" or offer it.
    */
@@ -122,10 +122,10 @@ export const ACTION_WORDS = {
   alreadyWaiting: "This call is already being waited on, so this one doesn't wait. You'll get the result from that wait or, if it has ended, as an automatic note from Inhouse.",
   busyNote: "This turn is already waiting on other approvals, so this one isn't waited on. You'll get the result when there is one.",
   unknownTool: 'There is no such action tool, so nothing was asked or sent.',
-  /** Stage 1 M3-B (N22): a batch that went out, its ref counting its items ("48 of 50 went out"). */
+  /** A batch that went out, its ref counting its items ("48 of 50 went out"). */
   batchSent: (ref: string | null) => (ref ? `Done: ${ref}.` : 'Done. It went out.'),
   /**
-   * Stage 1 M3-B (N22): the call joined one card with other changes like it (collected). Its own item's state is what
+   * The call joined one card with other changes like it (collected). Its own item's state is what
    * the words say; the card's other items are other calls'.
    */
   collected: (name: string, others: number) =>
@@ -133,7 +133,7 @@ export const ACTION_WORDS = {
   notAdmitted: "That call couldn't be matched to this turn, so nothing was asked or sent.",
   unavailable: 'Actions are unavailable for a moment, so nothing was asked or sent. Try once more; if it fails again, tell the person.',
   /**
-   * Stage 1 M4-W2 (N46), S-39: a connected tool's arguments past one of the caps, each in its own words with its limit.
+   * Stage 1 M4-W2, S-39: a connected tool's arguments past one of the caps, each in its own words with its limit.
    * Refused before any card, so nothing on a card is ever cut.
    */
   mcpTooLarge: {
@@ -159,7 +159,7 @@ export const ACTION_WORDS = {
     joiner_in_name: "A field name in those details contains a joiner character or an emoji style selector, which a name can't hold (they're fine in values), so nothing was asked or sent. Rename the field and try again.",
   },
   /**
-   * Stage 1 M4-W2 (N49): the leak rule refused a write toward a tool connected by address that Inhouse doesn't trust.
+   * The leak rule refused a write toward a tool connected by address that Inhouse doesn't trust.
    * No card is made. The same three reasons as the read path (arg-guard.ts), each in its own words.
    */
   mcpLeak: "Those details carry data from another tool, and this tool isn't one Inhouse trusts with it, so nothing was asked or sent.",
@@ -210,7 +210,7 @@ export interface ActionsRouteDeps {
   /** BrandAgent: admission, the asks, the send's task, and the hub's word on the accounts (the egress holds no hub binding but ReadGateway). */
   rpc: Pick<BrandAgentRpc, 'admitAction' | 'askNoted' | 'beginAskWait' | 'endAskWait' | 'askTurnLive' | 'actionChanged' | 'poke' | 'hubAccounts' | 'cardFacts' | 'writeTools'>
   /**
-   * Stage 1 M4-W2 (N49): the leak guard's store (egress/taint.ts `taintStore`). Left out, a write toward an untrusted
+   * The leak guard's store (egress/taint.ts `taintStore`). Left out, a write toward an untrusted
    * connection can't be checked, so it is refused (`leak_unchecked`).
    */
   argGuard?: ArgGuardLookup
@@ -230,7 +230,7 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 /**
  * A tool result: the words first, then the action's id and state as data. The CLI (2.1.328) hands the model a tool's
  * `structuredContent` in place of its text when both are given (#444's re-check, 714340c8), so the words go in it too
- * (`message`): the server's words are what the agent reads, on either client (M2-G).
+ * (`message`): the server's words are what the agent reads, on either client.
  */
 const toolAnswer = (text: string, data: Record<string, unknown>, isError = false) =>
   ({ content: [{ type: 'text', text }, { type: 'text', text: JSON.stringify(data) }], structuredContent: { message: text, ...data }, ...(isError ? { isError: true } : {}) })
@@ -247,7 +247,7 @@ async function enabledOperations(db: D1Database): Promise<{ compiled: WriteOpera
 }
 
 /**
- * Stage 1 M4-W2 (N46): the connected tools' writes the agent may ask for now: none unless the master switch
+ * The connected tools' writes the agent may ask for now: none unless the master switch
  * `t:mcp_writes` is on (Stage 2 A6, read now) and the operation is on in the ceiling; then each confirmed write tool of
  * each live, unpaused connection, from the hub now (none while the hub's own `MCP_WRITES` is off). A name that clashes
  * with a compiled tool is left out (a connection's slug can't be `shopify` or `slack`, so none should).
@@ -259,7 +259,7 @@ async function connectedWrites(d: ActionsRouteDeps, mcpOn: boolean): Promise<Con
 }
 
 /**
- * A connected write tool's entry (N44): our line naming the connection and what asking does, then the server's own
+ * A connected write tool's entry: our line naming the connection and what asking does, then the server's own
  * description as quoted data. Its schema is the confirmed one the hub stored, never a live answer's.
  */
 const listedDescription = (c: ConnectionWriteTools, t: ListedWriteTool) =>
@@ -283,7 +283,7 @@ async function toolList(d: ActionsRouteDeps) {
 }
 
 /**
- * S-39: a connected tool's arguments refused, in the words of the rule they broke. The codes stay the ones the agent knew:
+ * A connected tool's arguments refused, in the words of the rule they broke. The codes stay the ones the agent knew:
  * `too_large` for every cap, `format_chars` for every character rule, `reserved_keys`.
  */
 function argsRefused(why: McpArgsRefusal): ReturnType<typeof refused> {
@@ -293,7 +293,7 @@ function argsRefused(why: McpArgsRefusal): ReturnType<typeof refused> {
 }
 
 /**
- * Stage 1 M4-W2 (N46): a connected tool's write by the name the agent called. The connection, the server's tool name
+ * A connected tool's write by the name the agent called. The connection, the server's tool name
  * and (through the facts) its hash, generation and policy revision come from the hub's list now, never from the request;
  * the model's arguments are checked against the caps before anything is admitted (the admission hashes them). Null when
  * the name is no listed connected write. The leak rule (`leakRefusal`) runs once the call is admitted.
@@ -311,7 +311,7 @@ export async function connectedCall(d: ActionsRouteDeps, name: string, args: Rec
 }
 
 /**
- * Stage 1 M4-W2 (N49): toward an untrusted connection, another tool's data in the arguments is refused in plain words,
+ * Toward an untrusted connection, another tool's data in the arguments is refused in plain words,
  * with no card. Run after admission, so a caller the turn didn't admit can't tell a leak from `not_admitted`.
  */
 async function leakRefusal(d: ActionsRouteDeps, c: ConnectionWriteTools, args: Record<string, unknown>): Promise<ReturnType<typeof refused> | null> {
@@ -381,7 +381,7 @@ export async function handleActions(request: Request, grant: RunGrant, d: Action
 /** One write tool call (steps 1 to 6 above). */
 export async function callAction(grant: RunGrant, name: string, args: Record<string, unknown>, d: ActionsRouteDeps) {
   const operation = operationForTool(name)
-  // Stage 1 M4-W2 (N46): a name that isn't a compiled operation's may be a connected tool's write, listed now.
+  // A name that isn't a compiled operation's may be a connected tool's write, listed now.
   const connected = operation ? null : await connectedCall(d, name, args)
   if (!operation && !connected) return refused('unknown_operation', ACTION_WORDS.unknownTool)
   if (connected && 'refused' in connected) return connected.refused
@@ -393,7 +393,7 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
   }
   // The admitted turn is the grant's own (the token is the turn's); anything else is a bug, never a way in.
   if (admitted.turnId !== grant.turnId || admitted.chatId !== grant.chatId) throw new Error('actions: admission answered another turn')
-  // Stage 1 M4-W2 (N49): the leak rule toward an untrusted connection, before anything is asked.
+  // The leak rule toward an untrusted connection, before anything is asked.
   if (connected) {
     const leak = await leakRefusal(d, connected.target, args)
     if (leak) return leak
@@ -410,7 +410,7 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
   const port = openOutbox({
     db: d.db, requestId, now: d.now,
     // Stage 1 M3 (card details): the store's facts go into the card's display-only rows; the answer below never has them.
-    // Stage 1 M4-W2 (N46): a connected tool's write resolves from the hub's list this call read.
+    // A connected tool's write resolves from the hub's list this call read.
     facts: outboxFacts({
       db: d.db, hubAccounts: () => d.rpc.hubAccounts(), cardFacts: cardFactsReader(d.rpc, d.log),
       ...(connected ? { connections: async () => connected.connections } : {}),
@@ -424,7 +424,7 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
   )
   if (r.outcome === 'refused') return refused(r.reason, r.text)
   if (r.outcome === 'collected') {
-    // Stage 1 M3-B (N22): the call joined a batch other calls share, so it has no action of its own to wait on. It's
+    // The call joined a batch other calls share, so it has no action of its own to wait on. It's
     // answered at once from its own item; the batch's one report (a resume turn once it ends) tells the agent the rest.
     const batch = r.action
     await d.rpc.askNoted(admitted.turnId, batch.id)
@@ -447,7 +447,7 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
 
   if (isFinal(r.action.state)) return answerFor(r.action)
   if (who.origin !== 'chat') {
-    // A job's or a routine's turn never waits (N14): the result comes later.
+    // A job's or a routine's turn never waits: the result comes later.
     await waiterGaveUp(store, actionId, false)
     await d.rpc.actionChanged(actionId)
     return answerFor(r.action, ACTION_WORDS.laterNote)
@@ -502,7 +502,7 @@ async function waitFor(d: ActionsRouteDeps, actionId: string): Promise<OutboxAct
 }
 
 /**
- * The action an invocation made, if any (the outbox's `(chat_id, tool_use_id)` key), or (Stage 1 M3-B) the batch its
+ * The action an invocation made, if any (the outbox's `(chat_id, tool_use_id)` key), or the batch its
  * collected item sits in now.
  */
 const invocationRow = async (db: D1Database, chatId: string, toolUseId: string) =>
@@ -510,7 +510,7 @@ const invocationRow = async (db: D1Database, chatId: string, toolUseId: string) 
     ?? first<{ id: string }>(db, stmt('SELECT action_id AS id FROM outbox_items WHERE chat_id = ? AND tool_use_id = ?', chatId, toolUseId))
 
 /**
- * The approver's name as the agent reads it ("Dana"), or "the person". Stage 1 M3-X (N25): an admins card's is "an
+ * The approver's name as the agent reads it ("Dana"), or "the person". Stage 1 M3-X: an admins card's is "an
  * admin" ("Waiting for an admin's OK. It's in Approvals.").
  */
 export async function approverName(db: D1Database, row: Pick<OutboxActionRow, 'approver' | 'approver_kind'>): Promise<string> {
@@ -526,7 +526,7 @@ export const cardFactsReader = (rpc: Pick<BrandAgentRpc, 'cardFacts'>, log: (e: 
   try {
     facts = await rpc.cardFacts(req)
   } catch (err) {
-    // #562: the hop to BrandAgent itself failed (an object reset on deploy, an overload). The card is made with its ids
+    // The hop to BrandAgent itself failed (an object reset on deploy, an overload). The card is made with its ids
     // only; the write is never refused for want of its facts. A closed reason only: no name, no id.
     log({ event: 'card_facts_unread', why: 'rpc', error: safeError(err) })
     return null

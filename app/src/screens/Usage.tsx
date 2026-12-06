@@ -41,7 +41,7 @@ export function Usage() {
   const year = calendarOf(nowOf(), display()).year
   const monthLabels = usageMonths.map(m => `${m.month} ${m.monthKey?.slice(0, 4) ?? year}`)
   const mon = usage.month.slice(0, 3)
-  // At the cap: the server's live mark when it judged the cap this page shows (P3, route 42); otherwise (the demo, or a
+  // At the cap: the server's live mark when it judged the cap this page shows (route 42); otherwise (the demo, or a
   // cap just changed in Settings and not read back yet) the page's own comparison of spend and cap.
   const cap = thisMonth && (month.capReached !== undefined && month.cap.minor === status.cap.minor ? month.capReached : status.reached)
   const tab = useUi(s => s.usageTab)

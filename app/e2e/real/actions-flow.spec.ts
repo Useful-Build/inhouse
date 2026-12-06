@@ -28,7 +28,7 @@ import { SHOPIFY_READ } from '../support/test-build/shopify-read.ts'
 const OPERATION = 'shopify.order.tag_add'
 /** One of the fake write store's orders (test/upstreams/shopify/write/server.ts). */
 const ORDER = 'gid://shopify/Order/9002'
-/** Stage 2 A4: another of the fake store's orders, for a second action on a permission's own tag. */
+/** Another of the fake store's orders, for a second action on a permission's own tag. */
 const OTHER_ORDER = 'gid://shopify/Order/9001'
 const TITLE = 'Add a tag to order 9002'
 const dana = actor('memberA')
@@ -213,7 +213,7 @@ test('Always allow skips the next card: the next action is approved with no ques
   await first.getByRole('button', { name: `Undo: ${TITLE}` }).click()
   await expect(first).toContainText('Always allow stays on. Remove it in Settings, Always allowed.')
 
-  // Stage 2 A4: the permission covers the first card's exact tag, so another tag still asks.
+  // The permission covers the first card's exact tag, so another tag still asks.
   const other = await propose(request, newTag(), 'waiting')
   expect((await call(request, dana, 'POST', `/api/actions/${other.id}/answer`, { json: { choice: 'deny', ifRev: 1 } })).status).toBe(200)
   // The next one on that tag (another order) runs under the permission: approved at once, no card to answer, and it
@@ -245,7 +245,7 @@ test('a permission removed during the hold stops the send: the card asks again a
   await open(page, 'dana', '#/settings/you-permissions')
   const rows = page.locator('[data-permission]').filter({ hasText: 'Shopify' })
   await expect(rows).toHaveCount(1)
-  // Stage 2 A4: the row names the tag the permission covers, and the next action carries it (on another order).
+  // The row names the tag the permission covers, and the next action carries it (on another order).
   await expect(rows.first()).toContainText(`tag “${firstTag}”`)
   const row = await propose(request, firstTag, 'approved', undefined, OTHER_ORDER)
   await rows.first().getByRole('button', { name: /^Remove: / }).click()
@@ -308,7 +308,7 @@ test('an unclear send needs a check: the system never sends it again, and the pe
   const tag = newTag()
   const row = await propose(request, tag, 'waiting')
   // The store takes the write and never answers: the hub's deadline passes and it can't say whether it went out
-  // (`sent: 'unknown'`), so the dispatcher records "Needs a check" (N11). The afterEach puts the store back.
+  // (`sent: 'unknown'`), so the dispatcher records "Needs a check". The afterEach puts the store back.
   await storeFault(request, 'timeout')
   await signedIn(page, 'dana', '#/approvals')
   const card = cardOf(page, tag)

@@ -1,7 +1,7 @@
 // A turn's start carries the brand's own skills (P6a brand skills), read from D1 at each placement and never stored on
 // the turn. Ways it could fail, written first: the start leaves them out, carries a stale set (read when the turn was
 // built, not when it's placed), stores them in `start_json` (too big for a row at their cap), or sends an empty list
-// instead of none; or (Stage 2 A1) it carries another person's private skill instead of only the team's and the turn
+// instead of none; or it carries another person's private skill instead of only the team's and the turn
 // owner's own.
 import { env } from 'cloudflare:workers'
 import { describe, expect, it, vi } from 'vitest'

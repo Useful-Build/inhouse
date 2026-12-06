@@ -1,4 +1,4 @@
-// The skill caps (S-34) under generated mixes of team and private skills, through the store. Invariants, written first:
+// The skill caps under generated mixes of team and private skills, through the store. Invariants, written first:
 //  P1. whatever people save, share, take back and delete, in any order: the team never has more than 25 skills, and no
 //      person has more than 10 private ones;
 //  P2. a run's skills (the team's plus the person's own private ones: `skillFiles`) never pass 384 KiB together, for

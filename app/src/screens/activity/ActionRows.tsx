@@ -1,8 +1,8 @@
-// Activity's Stage 1 M2-H rows: the actions the Inhouse agent took or proposed, with where each got to, and "Stop
+// Activity's rows: the actions the Inhouse agent took or proposed, with where each got to, and "Stop
 // allowing this" on an action that ran under a permission this person may remove. Read when the page opens.
 // Nothing shows until read and only when there is an action (the demo's are its sample cards, mock-actions.ts).
 //
-// The card names the permission it ran under (`permissionId`, #655); the question names that permission, so it is
+// The card names the permission it ran under (`permissionId`); the question names that permission, so it is
 // clear what stops.
 import { useCallback, useEffect, useState } from 'react'
 import { agent } from '../../agent'
@@ -18,7 +18,7 @@ import { ACTION_ROWS_MAX, actionLine, stopAllowing } from './action-rows'
 import { whoseCard } from '../chat/ask-card'
 import type { Whose } from '../chat/ask-card'
 
-/** `onCount`: how many rows show (null while the actions are read), so the page says "nothing here" only when nothing does (U-05). */
+/** `onCount`: how many rows show (null while the actions are read), so the page says "nothing here" only when nothing does. */
 export function ActionRows({ needle, onCount }: { needle: string; onCount?: (n: number | null) => void }) {
   const showToast = useUi(s => s.showToast)
   const [actions, setActions] = useState<ActionCard[] | null>(null)

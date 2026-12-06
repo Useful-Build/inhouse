@@ -80,10 +80,10 @@ test('Diagram types: one of each type the prompt names draws as a figure through
     await expect.soft(card.locator('svg[role="img"]'), `${type} draws its labels`).toContainText(LABEL[type])
   }
   expect(logged.filter(t => t.includes('could not draw diagram')), 'no diagram failed to draw').toEqual([])
-  // S-02b: they were drawn in one frame, sandboxed to its own scripts (no allow-same-origin: an opaque origin with no
+  // They were drawn in one frame, sandboxed to its own scripts (no allow-same-origin: an opaque origin with no
   // access to the app's page, cookies or storage). Round 3: the drawing page is srcdoc (no address), the wrapper runs
   // nothing and refuses any frame navigation, and the drawing page's only script is the frame's, by its exact address.
-  // P6: the wrapper is the app's own page at its fixed address, its policy in its header and, less frame-ancestors, in
+  // The wrapper is the app's own page at its fixed address, its policy in its header and, less frame-ancestors, in
   // its own markup (so it holds without the header).
   // Round 4: that script locked the drawing page as it started (a second policy, with no script source), so the page
   // holds both policies, and the script was asked for exactly once.
@@ -126,7 +126,7 @@ test('Diagram types: a diagram that tries to load an image or an address makes n
   const cards = log(page).locator('[data-md-diagram]')
   // Round 1: as long as every other wait here (23 cards take longer than the default to all mount).
   await expect(cards).toHaveCount(FETCH_ATTACK_SAMPLES.length, { timeout: 30_000 })
-  // S-02b: none is refused before Mermaid sees it any more. Each draws, or fails inside the frame (an image shape can't
+  // None is refused before Mermaid sees it any more. Each draws, or fails inside the frame (an image shape can't
   // load its picture); either way it settles, and a drawn one holds no image, link, HTML or address.
   for (const [i, source] of FETCH_ATTACK_SAMPLES.entries()) {
     const card = cards.nth(i)

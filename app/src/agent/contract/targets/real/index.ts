@@ -1,8 +1,8 @@
 // The contract suite's real targets: the real client (src/agent/http/) against the test build under `wrangler dev` at
-// `origin`. targets.ts appends these when CONTRACT_REAL_ORIGIN is set; from P3 this file is the orchestrator's. One file
+// `origin`. targets.ts appends these when CONTRACT_REAL_ORIGIN is set. One file
 // per resource group beside this one holds what is particular to it (me.ts signs in, members.ts resets the team, ...).
 //
-// It serves the P2 methods and P5's connector methods (connectors.ts: the Tools write requests go to the Inhouse origin as
+// It serves the members, settings and similar methods and the connector methods (connectors.ts: the Tools write requests go to the Inhouse origin as
 // the Inhouse member from this one client, and Slack is put in the state each case reads before the call).
 //
 // Its client is the product's `HttpAgent` with two additions a browser doesn't need: the test issuer's sign-in header and
@@ -26,23 +26,23 @@ import { WATCH_READ_PATH, WATCH_SERVED, changeRoutineElsewhere, settleRuns, WATC
 /** How many live Library files `reset()` leaves (the shared Library cases delete one or two). */
 const LIBRARY_FILES = 2
 
-/** The P2 methods, P4's Watch methods and P5's connector methods: what this target's client serves over HTTP. */
+/** The members and settings methods, the Watch methods and the connector methods: what this target's client serves over HTTP. */
 const SERVED: ReadonlySet<keyof AgentClient> = new Set<keyof AgentClient>([
   'me', 'inviteMember', 'setMemberRole', 'removeMember', 'grantSupport', 'endSupportGrant', 'loadMore', 'retry', 'auditExportUrl', 'dataExportUrl', 'signOutUrl',
   'setSetting', 'setToggle', 'setPhoto',
-  // P4 W5 (p4-w5.md addendum, #256 review): the Library.
+  // The Library.
   // (`deleteFiles` and `restoreFiles` are in WATCH_EXEMPT: the real client's writes don't fill the state the shared cases observe.)
   'listFiles', 'uploadFiles', 'fileDownloadUrl',
   'withdrawTeamRequest',
-  // P4 W6 (watch.ts): the routines, the bell and Today's set-aside.
+  // (watch.ts): the routines, the bell and Today's set-aside.
   ...WATCH_SERVED,
-  // P5 (connectors.ts): connect, disconnect and pause a tool; the notice channels.
+  // (connectors.ts): connect, disconnect and pause a tool; the notice channels.
   ...CONNECTOR_METHODS,
-  // P6a W4 (memory-skills.ts): the Team memory page's two methods and the Request buttons.
+  // (memory-skills.ts): the Team memory page's two methods and the Request buttons.
   ...MS_SERVED,
-  // Stage 1 M2-H (actions.ts): the actions, the permissions and the questions.
+  // (actions.ts): the actions, the permissions and the questions.
   ...ACTIONS_SERVED,
-  // Stage 1 M1-D: a chat's job and its Cancel.
+  // A chat's job and its Cancel.
   'job', 'cancelJob',
 ])
 
@@ -84,7 +84,7 @@ const refusal = (code: AgentErrorCode) => new Response(JSON.stringify({ error: {
 const PNG_1X1 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg=='
 
 function realTarget(origin: string): ContractTarget {
-  // Said once per target: the P4 methods whose shared cases can't hold against the real client, and the one that needs containers.
+  // Said once per target: the Watch methods whose shared cases can't hold against the real client, and the one that needs containers.
   for (const [method, why] of Object.entries({ ...WATCH_EXEMPT, ...MS_EXEMPT })) console.warn(`CONTRACT METHOD NOT SERVED on the real target: ${method}: ${why}`)
   if (!watchBuild()) console.warn('CONTRACT METHOD NOT SERVED on the real target: setAside: it needs a morning check run (a container): set E2E_WATCH_BUILD=1 on the multi-config build')
   const s: Signer = signer(origin)
@@ -184,7 +184,7 @@ function realTarget(origin: string): ContractTarget {
     get client() { return client },
     fixtures: {
       holdMs: 10_000,
-      // Not served in P2 (a run, a tool, a skill, memory): the names are the mock's, so the fixtures type is whole.
+      // Not served (a run, a tool, a skill, memory): the names are the mock's, so the fixtures type is whole.
       questions: {
         table: 'Which orders are stuck over 3 days?',
         approval: 'Chase ShipBob on #4821, and check for stuck orders every morning from now on.',
@@ -267,7 +267,7 @@ function realTarget(origin: string): ContractTarget {
     async injectError(method, code) { if (code) armedErrors.set(method, code); else armedErrors.delete(method) },
     serves: method => SERVED.has(method) && (!WATCH_ONLY_ON_WATCH_BUILD.has(method) || watchBuild()),
     async writeElsewhere(record, value) {
-      // A setting on the settings table (not the name, which is on the member's row) is changed in two requests (#466).
+      // A setting on the settings table (not the name, which is on the member's row) is changed in two requests.
       const row = record.kind === 'setting' && record.key !== 'g:name' ? settingRow(record.key) : undefined
       if (record.kind === 'setting' && row) return setSettingElsewhere(s, row.scope, record.key, value ?? null)
       const other = await elsewhere()

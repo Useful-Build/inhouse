@@ -1,8 +1,8 @@
-// The demo answers route 86's shape from its sample data (master plan decision 8). Ways it can fail, written down first:
+// The demo answers route 86's shape from its sample data. Ways it can fail, written down first:
 //  1. an answer the server's schema would refuse (an extra field, an outcome off the list, oldest first, over the cap),
 //     so the panel works in the demo and breaks in the product;
 //  2. a Run now isn't the newest line, or one with no result claims it finished;
-//  3. day one shows the sample's earlier runs (the demo has no stages since A13, so no stage hides them);
+//  3. day one shows the sample's earlier runs (the demo has no stages, so no stage hides them);
 //  4. an unknown or deleted routine answers runs instead of rejecting.
 import { describe, expect, test, vi } from 'vitest'
 import { RoutineRunHistorySchema } from '../../shared/contract/routines'

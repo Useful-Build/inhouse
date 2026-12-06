@@ -1,8 +1,8 @@
-// The websites the Inhouse agent may read (Stage 2 A2, mockup 2B): a list with Remove on each row and an Add row under it.
+// The websites the Inhouse agent may read: a list with Remove on each row and an Add row under it.
 // Pasting a full link shows the names it adds ("Adds kestrelsupply.com and www.kestrelsupply.com": a bare site brings its
-// www pair as a second row, and a www site its bare name, S-27); a refusal (a local name, an address, a repeat, a
+// www pair as a second row, and a www site its bare name); a refusal (a local name, an address, a repeat, a
 // full list) shows under the field in the same words the server uses at save. Admins edit it (`t:webfetch`, brand scope),
-// on a phone too (Wasim's pick 2B; the page's other team settings are read there); a Member only reads it.
+// on a phone too (the page's other team settings are read there); a Member only reads it.
 import { useId, useRef, useState } from 'react'
 import { agent } from '../../agent'
 import { AgentError } from '../../agent/types'

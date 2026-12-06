@@ -1,4 +1,4 @@
-// Day one and the setup list come from the agent's data, never from the demo's scenario switch (P1, C8 "Scenario data").
+// Day one and the setup list come from the agent's data, never from the demo's scenario switch.
 // Ways this could fail, written down before the tests:
 //  1. a real first-day agent (data arrived, no tool connected) doesn't light a first-day screen, because the screen still
 //     waits for the demo switch to say "First day";
@@ -123,7 +123,7 @@ describe('a real first-day agent, from its data alone', () => {
   })
 })
 
-// A tool-less brand whose server already holds something for Today: until the tools read arrives (P5), `connected` is always
+// A tool-less brand whose server already holds something for Today: until the tools read arrives, `connected` is always
 // empty, so the screen must also ask the server's own data (Today's cards, the routines' runs).
 describe('day one with nothing connected: only a brand the server holds nothing for', () => {
   const card = (id: string): AgentData['problems'][number] => ({
@@ -167,7 +167,7 @@ describe('day one with nothing connected: only a brand the server holds nothing 
   test('with cards but no connected list the stage-0 line names no tools and has no empty list or double space', () => {
     const ctx = ctxOf(withData({ problems: [card('p1')], routines: [routine({ result: 'found 1 thing' })] }), 0)
     const { headSub } = todayCopy(ctx)
-    // U-16: nothing it can say for sure (no "this morning", no "changed nothing").
+    // Nothing it can say for sure (no "this morning", no "changed nothing").
     expect(headSub).toBe('')
     expect(headSub).not.toMatch(/ {2}|read\s+and/)
   })
@@ -240,7 +240,7 @@ const mock = new MockAgent()
 // The mock starts loading its chat engine in the background; this file ends before it would, and the load then fails
 // against a torn-down environment (an unhandled error that fails the run). Wait for it.
 await mock.preload()
-/** The demo's view of a scenario: the product's (Act, no stages; decision A13). */
+/** The demo's view of a scenario: the product's (Act, no stages). */
 const demoCtx = (scenario: Scenario): Ctx => {
   mock.setDemo({ scenario })
   return { S: 1, agent: mock.getSnapshot(), data: mock.read(), noStages: true }
@@ -284,7 +284,7 @@ describe('the demo shows what the scenario name used to decide', () => {
   })
 })
 
-// U-03: a list being read, or one whose read failed, is never "nothing here", and day one is never lit before the lists
+// A list being read, or one whose read failed, is never "nothing here", and day one is never lit before the lists
 // it is judged on are in. Ways it fails: Today flashes "We're setting up" on every load; the composer flashes "No model yet".
 describe('lists being read are not empty lists (U-03)', () => {
   const withRes = (over: Partial<AgentData['resources']>): AgentData => ({ ...firstDay(), resources: { ...ALL_READ, ...over } })

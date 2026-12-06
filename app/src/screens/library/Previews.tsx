@@ -73,7 +73,7 @@ export function DocPage({ doc }: { doc: DocPreview }) {
 }
 
 /**
- * An HTML page (S-20), run in a sandbox: `allow-scripts` only, never `allow-same-origin`, so its own script runs but it
+ * An HTML page, run in a sandbox: `allow-scripts` only, never `allow-same-origin`, so its own script runs but it
  * has no cookie, storage or sign-in of the app's, and its page's own CSP stops every fetch. A quiet placeholder holds its
  * place until the page has loaded. The frame's own answer can't be read (its origin is opaque), so a fetch of the same
  * address reads only the status: a page that can't be had (deleted, signed out) says so and points to the viewer's

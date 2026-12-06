@@ -1,5 +1,5 @@
-// The demo agent's chat engine: runs, turns, frames, the queue and the chat list and history reads (the server's side of C4 and
-// C5 in memory). It loads with the first send, not with the page (Today's JS budget, scripts/check-bundle.mjs): `MockAgent`
+// The demo agent's chat engine: runs, turns, frames, the queue and the chat list and history reads (the server's side of chat reads and
+// runs in memory). It loads with the first send, not with the page (Today's JS budget, scripts/check-bundle.mjs): `MockAgent`
 // holds what the snapshot, saved state and chat list need, and hands this class the rest through `Host`.
 import { models } from './data'
 import type { ChatEvent } from './types'
@@ -230,7 +230,7 @@ export class ChatEngine {
       attachments: input.attachments ?? [], priority, by: this.h.k.ME_ID,
     })
     if (!live) void this.drive(run)
-    // `now` ends the live turn (or wakes a job between continuation steps) and goes next; it never cancels a running job (issue 677).
+    // `now` ends the live turn (or wakes a job between continuation steps) and goes next; it never cancels a running job.
     else if (priority === 'now') {
       const liveTurn = run.turns.find(t => t.state === 'live' || t.state === 'starting')
       if (liveTurn) {
@@ -256,7 +256,7 @@ export class ChatEngine {
     turn.state = 'ended'
     turn.hard.abort()
     this.emit(run, { type: 'turn.cancelled', turnId: turn.turnId, why })
-    // The question is kept in the chat's history, as the server's D1 keeps it.
+    // The question is kept in the chat's history, as the server keeps it.
     this.project(run, turn, [], { trace: 'generic' }, turn.input.model)
   }
 
@@ -312,7 +312,7 @@ export class ChatEngine {
     this.emit(entry.run, { type: 'job.ended', jobId: ended.jobId, outcome: ended.outcome ?? ('cancelled' as JobOutcome), durationMs, cost: ended.cost ?? { minor: 0, currency: 'USD' } })
   }
 
-  /** What the server stores once the turn ends (D1): the question (or server carry-on note) and the parts that were written. */
+  /** What the server stores once the turn ends: the question (or server carry-on note) and the parts that were written. */
   project(run: MockRun, turn: MockTurn, parts: { messageId: string; part: MessagePart; at: Instant }[], info: RunInfo, model: string, asEvent = false) {
     const list = this.h.history.get(turn.chatId) ?? []
     let pos = this.allMessages(turn.chatId).length
@@ -332,7 +332,7 @@ export class ChatEngine {
   async runTurn(run: MockRun, turn: MockTurn): Promise<boolean> {
     const myEpoch = this.epoch
     const { input } = turn
-    // At the cap a chat turn is refused the way a scripted capReached turn is (decision L-A8). Same test as Usage's capStatus:
+    // At the cap a chat turn is refused the way a scripted capReached turn is. Same test as Usage's capStatus:
     // the Monthly cap typed in Settings, else the scenario's; the data's own answer when it judged that cap, else spend against it.
     const { usage } = this.h.read()
     const typed = dollarsIn(this.h.state.settings['s:cap'])
@@ -396,7 +396,7 @@ export class ChatEngine {
     let n = 0
     /** A part of the answer, as the server sends it: the next message id of the turn. */
     const emitPart = (made: MessagePart) => {
-      // S-26: the server marks every answer text it checked for leaking addresses before storing it; the demo's texts
+      // The server marks every answer text it checked for leaking addresses before storing it; the demo's texts
       // stand for such texts, so a blocked link shows its address as text as it does live.
       const part: MessagePart = made.type === 'text' ? { ...made, linksChecked: true } : made
       const at = this.nowInstant()
@@ -469,7 +469,7 @@ export class ChatEngine {
       this.finish(run, turn, turn.hard.signal.aborted ? 'stopped' : 'interrupted')
     }
     this.project(run, turn, written, info, input.model)
-    // Re-read the live job after streaming/pause so a cancel during a follow-up never emits a stale job.progress (issue 643).
+    // Re-read the live job after streaming/pause so a cancel during a follow-up never emits a stale job.progress.
     const currentJob = liveJob ? jobs?.job(turn.chatId) ?? null : null
     if (currentJob && currentJob.jobId === liveJob!.jobId && currentJob.state !== 'ended' && !ended()) {
       this.emit(run, {

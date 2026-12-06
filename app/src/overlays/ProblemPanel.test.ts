@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The review window of a Today or Approvals card, rendered over the app's real store and the demo's real agent. Ways it could break, written first
-// (e2e/slack-posts-demo.spec.ts checked these in a browser; codebase health round, CH-39):
+// (e2e/slack-posts-demo.spec.ts checked these in a browser):
 //  - a Slack post offers Edit (the product's card goes out as the agent wrote it, or not at all), or a Shopify draft loses it;
 //  - an Approve the agent refuses while it is paused shows nothing, or not the agent's own words, so a person who clicks
 //    "Approve and post" sees the window do nothing; a post sent back by a Pause in its hold doesn't say why in the window.

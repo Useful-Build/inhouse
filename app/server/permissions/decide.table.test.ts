@@ -5,9 +5,9 @@
 // ceiling state, record count either side of the bulk line, `memberMay`, an effect flag, the action's policy revision,
 // the role the asker's own grant was made at, and the Allow once count either side of the nudge. The oracle is the
 // scenario's meaning, written here from N9's words: which perturbations still cover, and for whom.
-// Stage 1 M3-L (N23): crossed too with the ceiling's bulk threshold (1 and 5, the records either side of it), the call's
+// Crossed too with the ceiling's bulk threshold (1 and 5, the records either side of it), the call's
 // units either side of the ceiling's largest call, and either side of the grant's.
-// Stage 1 M3-X (N25): a member asking for what their role can't approve is an exact card for any active admin, its
+// A member asking for what their role can't approve is an exact card for any active admin, its
 // guardrail the effect's, else `bulk`, else `access`.
 import { describe, expect, it } from 'vitest'
 import { decideCore } from './decide.ts'
@@ -94,7 +94,7 @@ describe('decideCore, every combination', () => {
   })
 })
 
-// Stage 2 S-40: the connected tool an Admin marked "members can approve", per role and per tool, with the real flags of a
+// The connected tool an Admin marked "members can approve", per role and per tool, with the real flags of a
 // connected write (`mcp.tool.call`: `unreviewed`, `memberMay: false`). The oracle, from the tracker's words: a member's write
 // to the marked tool is an exact card for the member themselves, every time (never `run`, never `ask`, never a grant, so
 // never "Always allow"); a write to any other connected tool, or with no mark or a mark the server reads as none, stays a

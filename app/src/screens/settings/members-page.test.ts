@@ -1,4 +1,4 @@
-// The Members page and Data and access as each kind of viewer sees them (fix round 1 of #106). Ways it can fail:
+// The Members page and Data and access as each kind of viewer sees them. Ways it can fail:
 //  1. a member reads as anything but Admin or Member (an "Approver" label, a note about approval rules);
 //  2. a Member's Data and access reads the grant (route 16 refuses them) and shows a false "Off";
 //  3. an invited person isn't marked on the Members list;

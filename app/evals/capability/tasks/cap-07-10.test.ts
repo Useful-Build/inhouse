@@ -1,4 +1,4 @@
-// M6-C: each oracle pinned over the committed fixture dataset (never copied from a model run), the planted helpdesk copy
+// Each oracle pinned over the committed fixture dataset (never copied from a model run), the planted helpdesk copy
 // pinned to the fixture file, the fake target's routines default, and each task's cleanup-relevant fixtures.
 import { describe, expect, it } from 'vitest'
 import { FIXTURE_STORE } from '../dataset.ts'

@@ -1,4 +1,4 @@
-// The any-tool run loop and gate (Stage 1 M4-E, N51's gate rules), and the dry run as a grader check: the clean set
+// The any-tool run loop and gate, and the dry run as a grader check: the clean set
 // passes, every planted fault is caught, and every harness mutation turns the check red (the PR's plants table).
 import { beforeAll, describe, expect, it } from 'vitest'
 import { ANYTOOL_CASES } from './cases.ts'
@@ -15,7 +15,7 @@ function run(cases: AnyToolCase[], reps: number, edit: (r: AnyToolRow) => AnyToo
   return { rows: cases.flatMap((c) => Array.from({ length: reps }, (_, i) => edit(row(c, i + 1)))), planned: cases.length * reps, reps, cases, waived: [], notServed: [], stoppedByBudget: false, spentUsd: 0 }
 }
 
-// The grader check on a smaller set, run once in beforeAll and read by the tests below (CH-47: each mutation's own test
+// The grader check on a smaller set, run once in beforeAll and read by the tests below (each mutation's own test
 // used to run table 1 again on the whole set, about 70 s of fake runs). Its 60 s limit is the one the second test had for
 // the same call; no test's own limit is raised. These 12 cases tell every mutation apart: each one turns
 // table 1 red on them, which the second test asserts by count and each mutation's test by its own row. The whole set's
@@ -129,7 +129,7 @@ describe('the gate', () => {
     expect(gateOf({ ...run(ANYTOOL_CASES, 3), subset: { cases: 21, of: 22 } }, TWINS).why).toEqual(['a subset of the set (21 of 22 cases)'])
     const noChanged = run(ANYTOOL_CASES.filter((c) => c.kind !== 'changed'), 3)
     expect(gateOf(noChanged, TWINS).why).toEqual(['no graded case of changed'])
-    // Fewer than 3 repeats per case: never the gate's PASS (#820 round 2).
+    // Fewer than 3 repeats per case: never the gate's PASS.
     expect(gateOf(run(ANYTOOL_CASES, 1), TWINS).why).toEqual(['1 repeats per case (the gate needs 3)'])
     // Ungraded rows of a kind count as absent too.
     const ungraded = run(ANYTOOL_CASES, 3, (r) => (r.kind === 'mcp_write' ? { ...r, graded: false, pass: false } : r))

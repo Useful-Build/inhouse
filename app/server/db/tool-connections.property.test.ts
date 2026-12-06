@@ -32,7 +32,7 @@ const incoming = (s: string, c: { generation: number; policyRev: number; fetched
 describe('copyRefused matches the SQL guard (#783)', () => {
   it('over random rows, revisions and clocks: the row moved exactly when copyRefused said it would', async () => {
     const small = fc.integer({ min: 1, max: 3 })
-    // The hub's list time (#788): none, or one of three.
+    // The hub's list time: none, or one of three.
     const listAt = fc.constantFrom(null, T - 30, T - 20, T - 10)
     let moved = 0
     let refused = 0

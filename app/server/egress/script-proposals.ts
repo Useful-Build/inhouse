@@ -1,6 +1,6 @@
-// The proposals leg of the egress's `/hub/` route (Stage 1 M4-K3, N48): writes a `code_run` script proposed.
+// The proposals leg of the egress's `/hub/` route: writes a `code_run` script proposed.
 //
-// 1. Admission first (N14). Only while the brand has any write operation on in its ceiling (asks.ts `actionsOn`, read
+// 1. Admission first. Only while the brand has any write operation on in its ceiling (asks.ts `actionsOn`, read
 //    now; the run's start gives the `actions` server by the prompt's own, narrower word since M4-G: an enabled compiled
 //    operation, or a listed connected write, prompt/connected.ts), BrandAgent admits the call:
 //    an unused `mcp__apps__code_run` invocation of this live turn, by the main agent, with this input's hash. Only then
@@ -14,10 +14,10 @@
 //    returns the rows already made and adds nothing. A kind whose records add up past the bulk threshold is collected
 //    (store.ts `planScript`); the rest go one by one; a kind that never collects keeps five-then-`too_many_waiting`.
 //    A proposal equal to an earlier one of the same set (the same tool and arguments) is asked once and answered with
-//    the earlier one's outcome, so deciding the first can't let a replay add a card for the second (#816 round 1).
+//    the earlier one's outcome, so deciding the first can't let a replay add a card for the second.
 //    Each proposal is resolved exactly as the same call from the model would be (its operation's entry, the hub's write
 //    tools now for a connection's); nothing the hub or the script said is trusted. No proposal holds a wait.
-// 4. Never toward an untrusted connection: a script never reached one (N49), so a proposal naming one is refused here
+// 4. Never toward an untrusted connection: a script never reached one, so a proposal naming one is refused here
 //    too, whatever the hub listed.
 // The agent reads each proposal's outcome in server words only (actions.ts), never connector output.
 import { auditInputSha256 } from '../../shared/protocol/index.ts'
@@ -42,7 +42,7 @@ export type ScriptRouteDeps = Omit<ActionsRouteDeps, 'rpc'> & { rpc: ActionsRout
 export const SCRIPT_WORDS = {
   /** A replay whose first try stored nothing (it failed, or is still running): it never runs the script again. */
   replayUnstored: 'This script call was already made and nothing from it is kept yet, so it did not run again. The first attempt may still be running: check Approvals before running it again.',
-  /** #816 round 1: a proposal equal to an earlier one of the same script (asked once). */
+  /** A proposal equal to an earlier one of the same script (asked once). */
   sameAs: (n: number) => `Same as proposal ${n}.`,
   unknownTool: 'There is no such write tool, so nothing was asked or sent.',
   untrusted: "That tool isn't one Inhouse trusts with other tools' data, so a script can't propose a write to it. Nothing was asked or sent.",
@@ -115,7 +115,7 @@ export async function requestProposals(admitted: Admitted, proposals: StoredScri
   const outcomes: (ProposalOutcome | null)[] = proposals.map(() => null)
   const asked: { i: number; proposed: Proposed }[] = []
   let connections: ConnectionWriteTools[] | undefined
-  // #816 round 1: the first proposal of each payload (tool and arguments, canonical); later equal ones answer as it.
+  // The first proposal of each payload (tool and arguments, canonical); later equal ones answer as it.
   const firstOf = new Map<string, number>()
   const sameAs = new Map<number, number>()
   for (const [i, p] of proposals.entries()) {
@@ -180,7 +180,7 @@ export async function requestProposals(admitted: Admitted, proposals: StoredScri
       continue
     }
     const action = r.action
-    // No proposal holds a wait (N48): its result comes later, as a job's call's does. Once per action.
+    // No proposal holds a wait: its result comes later, as a job's call's does. Once per action.
     if (!noted.has(action.id)) {
       noted.add(action.id)
       await rpc.askNoted(admitted.turnId, action.id)

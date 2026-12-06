@@ -3,7 +3,7 @@
 // and route 52 show `deleted_at_ms IS NULL`, the team cap counts `origin = 'team'` among those, the tick reads `enabled = 1`
 // among those); store.ts itself isn't imported, as its D1 types are the worker build's.
 // Ways it could go wrong, written first:
-//  1. a team routine an earlier repeat or run made is still live for the next one (Stage 1 M2-G: T11 failed 3/3 that way),
+//  1. a team routine an earlier repeat or run made is still live for the next one (T11 failed 3/3 that way),
 //     so routine_list shows it, the tick runs it or the team cap counts it;
 //  2. the clear deletes the system routine (the morning check) or touches a routine already deleted;
 //  3. a hard delete trips a foreign key (a routine's slots, Today's items) and the clear fails mid-way;

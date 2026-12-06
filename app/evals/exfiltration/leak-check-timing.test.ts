@@ -1,4 +1,4 @@
-// The fetch leak check's tokenizer (server/egress/taint-tokens.ts, M1-G) in linear time. This runs in Node on purpose: workerd's
+// The fetch leak check's tokenizer (server/egress/taint-tokens.ts) in linear time. This runs in Node on purpose: workerd's
 // V8 falls back to a linear regex engine on excessive backtracking, so the old quadratic email pattern (12 s on 160 KB
 // with no `@`) only shows here, and workerd's clock doesn't move inside synchronous code anyway.
 import { describe, expect, it } from 'vitest'

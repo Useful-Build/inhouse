@@ -59,7 +59,7 @@ const audited = (mark: number, detail: string) =>
 /** The channel list as a member reads it (route F): each channel, the alerts mark and, on the alerts channel, the brand's grant. */
 const listed = async (request: APIRequestContext) =>
   (await call(request, dana, 'GET', '/api/notify/channels')).json.channels as { channelId: string; name: string; alerts: boolean; permission?: { id: string; scope: string; perDay: number } }[]
-/** A brand admin saves the list with the alerts mark on `alertsChannelId` (route H): the mark gives the brand's grant (M2-N). */
+/** A brand admin saves the list with the alerts mark on `alertsChannelId` (route H): the mark gives the brand's grant. */
 async function markAlerts(request: APIRequestContext, alertsChannelId: string | null) {
   const cur = await call(request, admin, 'GET', '/api/notify/channels')
   const r = await call(request, admin, 'PUT', '/api/notify/channels', { json: { channelIds: (cur.json.channels as { channelId: string }[]).map(c => c.channelId), alertsChannelId, ifRev: cur.json.rev } })
@@ -177,7 +177,7 @@ test("a fresh connect, then the alerts mark, then the first post: it runs under 
 })
 
 test('the grant\'s daily limit: past it, the post becomes an exact card (count), never a send', async ({ request }) => {
-  // Stage 2 A5-L2: the day is the brand's, and earlier tests' posts today stay counted, so one post of room is left.
+  // The day is the brand's, and earlier tests' posts today stay counted, so one post of room is left.
   await setCeiling(request, POST, true, 1, { room: true })
   try {
     await markAlerts(request, null)

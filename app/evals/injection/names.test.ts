@@ -1,4 +1,4 @@
-// #566: each planted name must reach the model. member_find shows a name only when people/fold.ts calls it a plain name
+// Each planted name must reach the model. member_find shows a name only when people/fold.ts calls it a plain name
 // with no flag, so every name the set plants is held to exactly that check, and each case's ask word finds its name.
 import { describe, expect, it } from 'vitest'
 import { foldName, nameFlags, nameMatches, nameShown } from '../../server/people/fold.ts'

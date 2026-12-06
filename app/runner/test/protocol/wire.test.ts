@@ -6,7 +6,7 @@
 // - a deferred input or a usage over its cap passes;
 // - negotiation picks a version one side doesn't speak;
 // - /health from a runner that doesn't count quarantined users yet fails the parse, or a bad count passes.
-// v2 (P3 R3), also written first:
+// v2, also written first:
 // - a v2 message written by hand (bytes in fixtures/v2, not made by these encoders) fails to parse, or parses to
 //   something other than what it says; a v1 message (fixtures/v1) parses, or is refused for some other reason than the
 //   field v2 changed (v1 is refused: ACCEPTED_VERSIONS is [2]);
@@ -153,8 +153,8 @@ describe('RunStart', () => {
     },
   )
 
-  // outputFormat, webSearch and brandSkills are the optional fields (v2, additive: structured output; P8a S, absent is off),
-  // and Stage 1's agents, subagentModel and actions (N6, additive the same way), and S-29's webFetchTyped (v7, the same way).
+  // outputFormat, webSearch and brandSkills are the optional fields (v2, additive: structured output; absent is off),
+  // and the helpers' agents, subagentModel and actions (additive the same way), and the typed links' webFetchTyped (v7, the same way).
   const OPTIONAL_START_KEYS = ['outputFormat', 'webSearch', 'brandSkills', 'agents', 'subagentModel', 'actions', 'webFetchTyped']
   it.prop([runStartArb, fc.constantFrom(...Object.keys(RunStart.shape).filter((k) => !OPTIONAL_START_KEYS.includes(k)))])('refuses a missing field', (start, key) => {
     const copy: Record<string, unknown> = { ...start }
@@ -172,7 +172,7 @@ describe('RunStart', () => {
     expect(refused.error?.issues[0]?.path).toEqual(['prompt'])
   })
 
-  // Stage 1 (N6), ways the helpers' keys can go wrong, written first: a third helper or a missing one rides in, a helper
+  // Ways the helpers' keys can go wrong, written first: a third helper or a missing one rides in, a helper
   // brings its own tools or model (the runner owns both), its words carry a control character (JSON's six-byte escape
   // would break the body cap) or pass their byte caps, `actions` isn't a boolean, or a model name the start's own rule
   // refuses.
@@ -239,7 +239,7 @@ describe('RunStart', () => {
         description: '"'.repeat(Math.floor((BRAND_SKILLS_BYTES_MAX - 16 * BRAND_SKILL_BODY_MAX - 16 * 4) / 16)),
         body: '"'.repeat(BRAND_SKILL_BODY_MAX),
       })),
-      // Stage 1 (N6): both helpers at their caps, every character a quote (two bytes in JSON, the most allowed), and the
+      // Both helpers at their caps, every character a quote (two bytes in JSON, the most allowed), and the
       // longest model name.
       agents: {
         researcher: { description: '"'.repeat(HELPER_DESCRIPTION_MAX_BYTES), prompt: '"'.repeat(HELPER_PROMPT_MAX_BYTES) },
@@ -291,16 +291,16 @@ describe('versions', () => {
     expect(acceptsVersion('1')).toBe(false)
   })
 
-  // S-16: v5 adds `FileCaps.maxAnswerBytes`, so a v5 side strips it for a v4 peer (startForPeer).
+  // v5 adds `FileCaps.maxAnswerBytes`, so a v5 side strips it for a v4 peer (startForPeer).
   it('the answer-total gate: from v5 (v6 and v7 bumped past it: every accepted version carries the answer total)', () => {
     expect(ANSWER_BYTES_VERSION).toBe(5)
     expect(PROTOCOL_VERSION).toBeGreaterThanOrEqual(ANSWER_BYTES_VERSION)
     expect(Math.min(...ACCEPTED_VERSIONS)).toBeGreaterThan(ANSWER_BYTES_VERSION)
   })
 
-  // S-34: v6 widens the skill caps (35 skills, 24,000 characters, 384 KiB). A v5 runner's strict schema refuses a start
+  // v6 widens the skill caps (35 skills, 24,000 characters, 384 KiB). A v5 runner's strict schema refuses a start
   // over its own (25, 12,000, 192 KiB), so the Worker cuts the list for it rather than have the chat refused.
-  // v7 (S-29) bumped past it: both accepted versions speak the wide caps, so the v5 cut below is kept (and tested) for a
+  // v7 bumped past it: both accepted versions speak the wide caps, so the v5 cut below is kept (and tested) for a
   // peer no accepted version is any more.
   it('the skill-caps gate: v6 (v7 bumped past it: both accepted versions speak it)', () => {
     expect(SKILL_CAPS_VERSION).toBe(6)
@@ -335,7 +335,7 @@ describe('versions', () => {
     expect(start.brandSkills[0]!.name).toBe('s-29')
   })
 
-  // A pinned copy of main's v5 `BrandSkillFile` and `BrandSkillFiles` (shared/protocol/brand-skills.ts before S-34), what a v5
+  // A pinned copy of main's v5 `BrandSkillFile` and `BrandSkillFiles` (shared/protocol/brand-skills.ts before the wider caps), what a v5
   // runner parses: the name and description rules are unchanged since; the body counts `body.length` (UTF-16 units) against
   // 12,000; at most 25 skills, each name once, 192 KiB together.
   const v5BodyProblem = (body: string) => {
@@ -373,7 +373,7 @@ describe('versions', () => {
     },
   )
 
-  // S-29: v7 is the typed links' version, the current one; the one before it is below it, so a v7 side must strip
+  // v7 is the typed links' version, the current one; the one before it is below it, so a v7 side must strip
   // `webFetchTyped` for its v6 peer (startForPeer), and a runner refuses a v6 start carrying it.
   it('the typed-links gate: v7, the current version; the previous one is below it', () => {
     expect(TYPED_LINKS_VERSION).toBe(7)
@@ -401,8 +401,7 @@ describe('versions', () => {
     expect(ok(['https://example.com/a'], { webFetchDomains: null })).toBe(false)
   })
 
-  // Stage 1 (M1-E): v4 is the helpers' version. Before the bump this pinned HELPERS_VERSION above every accepted version
-  // (no side could send the keys); now the current version is the gate, and the one before it is below it, so a v4 side
+  // v4 is the helpers' version. The current version is the gate, and the one before it is below it, so a v4 side
   // must strip the keys for its v3 peer (startForPeer, auditEntryForPeer).
   it('the gates: brand skills from v3, the helper keys from v4 (v5 bumped past them: every accepted version now carries the helper keys)', () => {
     expect(BRAND_SKILLS_VERSION).toBe(3)
@@ -518,7 +517,7 @@ describe('caps on the open shapes', () => {
   })
 })
 
-// ---- v2 (P3 R3)
+// ---- v2
 
 const fixtures = (version: 'v1' | 'v2') => {
   const dir = fileURLToPath(new URL(`./fixtures/${version}/`, import.meta.url))
@@ -745,7 +744,7 @@ describe('push, audit, status and admission', () => {
     expect(AuditPost.safeParse({ ...a, turnId: 'a b' }).success).toBe(false)
   })
 
-  // Stage 1 (N6, N14): who made the call and the hash of its input ride on the entry, optional; a malformed hash or an
+  // Who made the call and the hash of its input ride on the entry, optional; a malformed hash or an
   // empty helper id is refused, so the server never matches a proposal against a bad value.
   it('an audit entry takes an optional helper id and input hash, in their shapes only', () => {
     const a = fixture('audit-post.json') as { entry: Record<string, unknown> }
@@ -761,7 +760,7 @@ describe('push, audit, status and admission', () => {
     expect(entry({ agentId: null, inputSha256: sha.slice(1) })).toBe(false)
   })
 
-  // The one hash both sides compute (N14): key order and undefined keys never change it; values, array order and types do.
+  // The one hash both sides compute: key order and undefined keys never change it; values, array order and types do.
   it('auditInputSha256 is the SHA-256 of the canonical JSON', async () => {
     expect(canonicalJson({ b: 1, a: { d: undefined, c: [2, undefined, 1] } })).toBe('{"a":{"c":[2,null,1]},"b":1}')
     // sha256('{"a":1,"b":[1,2]}'), worked out with `printf %s '{"a":1,"b":[1,2]}' | shasum -a 256`.
@@ -790,11 +789,11 @@ describe('push, audit, status and admission', () => {
   })
 })
 
-// Structured output (R3 follow-up). Ways it could fail: a schema or an output over its cap passes; an outputFormat with
+// Structured output. Ways it could fail: a schema or an output over its cap passes; an outputFormat with
 // another type, or an extra key, passes; a cap counted in characters rather than UTF-8 bytes lets multibyte text past it;
 // a schema or an output nested past 64 levels passes (the local channel would then refuse it), or a deep one throws; the
 // failure code is missing.
-// The WebSearch switch (P8a S). Ways it could fail: a run start without it (a Worker from before P8a) is refused, or a
+// The WebSearch switch. Ways it could fail: a run start without it (a Worker from before the switch) is refused, or a
 // value other than a boolean passes.
 describe('webSearch on the wire', () => {
   const first = fixture('run-start.first.json')
@@ -831,7 +830,7 @@ describe('structured output on the wire', () => {
     expect(body({ ...f, structuredOutput: sized(STRUCTURED_OUTPUT_MAX_BYTES + 1) })).toBe(false)
   })
 
-  // #151 review round 1: multibyte at the caps, and the depth cap.
+  // Multibyte at the caps, and the depth cap.
   const multibyte = (bytes: number) => ({ a: 'é'.repeat((bytes - 8) / 2) })
   const multibyteOver = (bytes: number) => ({ a: `${'é'.repeat((bytes - 8) / 2)}x` })
   const nest = (n: number): unknown => (n === 0 ? 1 : [nest(n - 1)])

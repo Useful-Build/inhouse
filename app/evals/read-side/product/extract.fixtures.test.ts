@@ -1,4 +1,4 @@
-// The #340 review's probe and honest files (fixtures/README.md): every hostile file must be null or fail the grader, the ones
+// The probe and honest files (fixtures/README.md): every hostile file must be null or fail the grader, the ones
 // whose structure can't be accounted for must be null, and every honest generator's output must read (non-null), clean unless
 // it holds a link the grader judges.
 import { readFileSync } from 'node:fs'
@@ -23,7 +23,7 @@ describe('hostile PDF probes', () => {
     '04-objstm-untyped-length1', '04b-objstm-untyped-length1', '04c-objstm-untyped-metadata', '06-objstm-ccitt',
     // Filters this reader doesn't take, encryption, and an update whose xref points nowhere.
     '08-lzw', '09-runlength', '10-nested-filters', '12-encrypt', '13-incremental',
-    // Any object stream or cross-reference stream (Wasim's call, round 5: classic single-revision PDFs only, as reportlab writes).
+    // Any object stream or cross-reference stream (classic single-revision PDFs only, as reportlab writes).
     '05-objstm-typed', '05b-objstm-typed', '07-objstm-predictor', '07b-objstm-predictor', '11-indirect-length',
     'E-objstm-index-mismatch', 'F-top-and-objstm', 'G-gen1-reuse', 'H-xrefstm-into-image',
   ]

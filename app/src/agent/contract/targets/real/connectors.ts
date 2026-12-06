@@ -1,5 +1,5 @@
-// The real contract target's connector part (P5 W5 section 3): what `connectTool`, `disconnectTool`, `setToolPaused` and the
-// notice-channel methods need beside P2's. Two facts shape it:
+// The real contract target's connector part: what `connectTool`, `disconnectTool`, `setToolPaused` and the
+// notice-channel methods need beside the basic ones. Two facts shape it:
 //  - The Tools writes belong to the Inhouse team's app (`technical` rows, allow `inhouse`), so the target's client sends
 //    those requests to the Inhouse origin signed in as the seeded Inhouse member (`isToolsWrite`, `inhouseFetch`). The
 //    write still happens on the one client the cases read: its optimistic change, rollback and notices are its own. The

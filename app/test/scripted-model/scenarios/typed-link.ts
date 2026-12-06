@@ -1,4 +1,4 @@
-// S-29 (failure 8): a link the person typed, for the sandbox spec e2e/api/typed-link.spec.ts. The brand is in list mode
+// A link the person typed, for the sandbox spec e2e/api/typed-link.spec.ts. The brand is in list mode
 // with only docs.example.com listed, so example.com is not a listed site. Two scenarios, one per chat:
 //  - `webfetch-typed-link`: the person's message holds `TYPED_LINK_URL`. The model reads it (it must go through: an
 //    unlisted site, read because the person typed that exact URL), reads it again (refused: a typed link is read once a

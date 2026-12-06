@@ -1,4 +1,4 @@
-// The egress's `actions` route (Stage 1 M2-D, N14) on the real D1 and the real outbox, with a fake BrandAgent and a fake
+// The egress's `actions` route on the real D1 and the real outbox, with a fake BrandAgent and a fake
 // clock. Ways it can fail, written down first:
 //  1. a call with no grant makes no card, or doesn't wait; an answer inside 2 minutes doesn't come back as the result;
 //     no answer doesn't come back as "waiting", or leaves the report unclaimed (zero reports);
@@ -179,7 +179,7 @@ describe('permissions: a covering grant runs through the hold; a spent day gives
       const row = await db.prepare("SELECT id, send_at_ms FROM outbox_actions WHERE state = 'approved'").first<{ id: string; send_at_ms: number }>()
       if (row && now >= row.send_at_ms) await send(row.id, now)
     }
-    // Stage 2 A4: both calls on the grant's own tag (`sale`), so it covers both and the second finds the day spent.
+    // Both calls on the grant's own tag (`sale`), so it covers both and the second finds the day spent.
     await call(first, tagArgs(1, 'sale'))
     const w = setup()
     const r = await call(w, tagArgs(2, 'sale'))
@@ -241,7 +241,7 @@ describe('refusals write nothing (failure 3)', () => {
     const r = await call(w, {}, 'shopify_order_delete')
     expect(r).toMatchObject({ isError: true, structuredContent: { error: 'unknown_operation' } })
     expect(text(r)).toBe(ACTION_WORDS.unknownTool)
-    // M2-G: the CLI hands the model `structuredContent` in place of the text, so the words are in it too.
+    // The CLI hands the model `structuredContent` in place of the text, so the words are in it too.
     expect(r.structuredContent).toEqual({ error: 'unknown_operation', message: ACTION_WORDS.unknownTool })
     expect(methods(w.rpc)).toEqual([])
     expect(await count()).toBe(0)
@@ -306,7 +306,7 @@ async function routineChat(origin: 'team' | 'system', creator: string): Promise<
 describe('a routine\'s run asks its creator (N15)', () => {
   it('a person-made routine asks its creator, also from a resumed turn of the routine\'s chat (another turn id): a card that never waits', async () => {
     const { chatId, turnId, rid } = await routineChat('team', ASKER)
-    // Stage 2 S-41: with its routine and the SHA-256 of its instruction ("Tag the big orders.").
+    // With its routine and the SHA-256 of its instruction ("Tag the big orders.").
     const instructionSha = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('Tag the big orders.'))), b => b.toString(16).padStart(2, '0')).join('')
     expect(await askerFor(db, { ownerId: 'm_system', chatId, jobId: null })).toEqual({ asker: { memberId: ASKER, role: 'member' }, origin: 'routine', routine: { id: rid, instructionSha } })
     for (const t of [turnId, `t_m2d_${fresh('resumed')}`]) {

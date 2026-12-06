@@ -1,4 +1,4 @@
-// Door reads that retry a transient error (#691): one network blip, 5xx, 429 or timeout must not end a 6-hour run.
+// Door reads that retry a transient error: one network blip, 5xx, 429 or timeout must not end a 6-hour run.
 // Rules:
 //   - only reads retry (a D1 SELECT, an R2 list or get); a write that may have landed never does;
 //   - only an error that is clearly transient retries (the caller's `transient` names it, or says no); an auth refusal,

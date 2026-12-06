@@ -1,11 +1,11 @@
-// The doors' resilience (#689, #690, #691, #710, #711, #712), ways it could fail, written first:
+// The doors' resilience, ways it could fail, written first:
 //  - one transient error (a reset, a 5xx, a 429, a timeout) on a read ends a 6-hour run;
-//  - the retry reads a status wrangler never prints (#710), so D1's own overloaded or reset answers still end the run;
+//  - the retry reads a status wrangler never prints, so D1's own overloaded or reset answers still end the run;
 //  - a retry hides a permanent error (an auth refusal, a SQL error) or repeats a write that may have landed;
 //  - a retry is silent: the report never says the run leaned on one, nor does the close's progress check;
 //  - the 120 s kill stops npx but not the wrangler under it, which lands its SQL after the lease went back;
-//  - a hangup, or a SIGKILL to the run's group, leaves npx and wrangler running with no deadline (#711);
-//  - two calls run at once, or a call outlives the run's exit (#712).
+//  - a hangup, or a SIGKILL to the run's group, leaves npx and wrangler running with no deadline;
+//  - two calls run at once, or a call outlives the run's exit.
 import { execFileSync, spawn } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import { chmodSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'

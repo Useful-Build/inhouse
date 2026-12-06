@@ -1,4 +1,4 @@
-// Skill caps (S-34), one place for the client, the demo, the server and the runner, so none can disagree.
+// Skill caps, one place for the client, the demo, the server and the runner, so none can disagree.
 //  - the team has at most `BRAND_TEAM_SKILLS_MAX` shared skills; each person has at most `BRAND_PRIVATE_SKILLS_MAX`
 //    private ones of their own (a private skill never counts against the team's cap);
 //  - a skill's instructions are at most `BRAND_SKILL_BODY_MAX` characters;

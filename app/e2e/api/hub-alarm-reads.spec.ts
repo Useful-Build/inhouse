@@ -1,4 +1,4 @@
-// A hub alarm firing while the hook's reads run (#530). The hub's test build forwards its log lines to the singleton test-fakes
+// A hub alarm firing while the hook's reads run. The hub's test build forwards its log lines to the singleton test-fakes
 // Durable Object at the end of every call and every alarm, and the hook's `state` op calls each account's SignIn object, so a
 // refresh alarm that ends while `state` reads run flushes at the same moment as those reads. Ways it can fail, written first:
 //  1. a flush started in one Durable Object runs its send on behalf of another (workerd: "Cannot perform I/O on behalf of a

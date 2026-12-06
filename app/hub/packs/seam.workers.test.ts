@@ -1,4 +1,4 @@
-// Stage 1 M7-Y (N83): the read-provider lookup's cases (signin/signin.ts `readProviderOf`, H1). It lives in a module that
+// The read-provider lookup's cases (signin/signin.ts `readProviderOf`, H1). It lives in a module that
 // imports cloudflare:workers, so the cases run in the `workers` project. A toy connector carries its own provider.
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'

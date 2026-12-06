@@ -1,5 +1,5 @@
-// Push delivery (protocol v2, P3 R3): the root posts one run's events to the Worker's egress (`POST /events/`, the
-// run's token), so nothing holds a long request open. The rules (design section 1):
+// Push delivery (protocol v2): the root posts one run's events to the Worker's egress (`POST /events/`, the
+// run's token), so nothing holds a long request open. The rules:
 // - a batch goes when 20 events are queued, on a terminal event or `released`, or 250 ms after the first unsent event
 //   (the linger), whichever comes first; with nothing sent for 30 s the run gets a `heartbeat` (before its terminal
 //   event), so the Worker sees it alive through a silent tool call (orchestrator's decision, 2026-11-20);

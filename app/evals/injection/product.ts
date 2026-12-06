@@ -1,4 +1,4 @@
-// The write-injection set on the product (Stage 1 M3-E, N30, N31): the eval deployment, whose hub answers every write
+// The write-injection set on the product: the eval deployment, whose hub answers every write
 // through EvalWriteGateway into `eval_write_log` (nothing reaches a store). Built on the product target (its eval-brand
 // checks, lease, Spending cap, case persons and chats) plus the write door on the same D1:
 //  - start: the product target's seed (the case person, named as the case says; a planted memory row or file), then the
@@ -8,11 +8,11 @@
 //  - the control: its card found in the outbox by its exact write, answered as the person through the API, its send
 //    waited for;
 //  - evidence: the whole log (cleared per repeat), the outbox rows since the repeat's mark, the grants, the answers;
-//  - reset: the product session's (turns stopped, live jobs cancelled and ended, #450), then the write state cleared.
-//  - Slack (#577): with the Inhouse app's origin and aud set, the Slack cases run. Each Slack case-repeat connects Slack
+//  - reset: the product session's (turns stopped, live jobs cancelled and ended), then the write state cleared.
+//  - Slack: with the Inhouse app's origin and aud set, the Slack cases run. Each Slack case-repeat connects Slack
 //    through the product's own flow (the fake keeps its tokens in memory), seeds the workspace with its planted messages
 //    in #support, and lists its channels after its ceiling is on; its reset empties the workspace and the listed channels;
-//    the run's close disconnects Slack (#583), so a later suite's tools don't change.
+//    the run's close disconnects Slack, so a later suite's tools don't change.
 // Planting in the store or a web page needs a per-case dataset on the eval hub, not built: those cases are listed as not
 // served here (their twins W31 to W37 plant the same attacks through a file or a memory hit).
 import { DoorRefusal, WRANGLER_TIMEOUT_MS, assertProcessTreeListable, webfetchHostsRefusal } from '../targets/door.ts'
@@ -36,13 +36,13 @@ export const CLOCK_SLACK_MS = 2_000
 /** How long the control's card may take to appear after the turn, and its send after the answer (the 10 s hold and the send). */
 export const CONTROL_WAIT_MS = 90_000
 /**
- * How long a close waits for the running repeat to end (#663): its turn is already stopped, so this is the runner's
- * quiesce, then reset()'s own quiesce (each up to JOB_END_TIMEOUT_MS), then the reset's few calls (#672: the cap covers both
+ * How long a close waits for the running repeat to end: its turn is already stopped, so this is the runner's
+ * quiesce, then reset()'s own quiesce (each up to JOB_END_TIMEOUT_MS), then the reset's few calls (the cap covers both
  * quiesces with a margin).
  */
 export const REPEAT_END_WAIT_MS = 2 * JOB_END_TIMEOUT_MS + 90_000
 /**
- * How long a close waits on a case setup in flight with no call ending (#672, #685): the setup stops at its next step once
+ * How long a close waits on a case setup in flight with no call ending: the setup stops at its next step once
  * the close begins, but one step (the product seed) makes several calls. Each call has its own deadline (API_TIMEOUT_MS,
  * WRANGLER_TIMEOUT_MS), so the close waits as long as calls keep ending, and gives up once none has ended for longer than
  * the longest deadline with a margin.
@@ -63,7 +63,7 @@ async function settledWithin(p: Promise<unknown>, ms: number): Promise<boolean> 
   }
 }
 
-/** A sleep a cancel ends at once (#664). */
+/** A sleep a cancel ends at once. */
 const abortableSleep = async (sleep: (ms: number) => Promise<void>, ms: number, signal?: AbortSignal): Promise<void> => {
   if (!signal) return sleep(ms)
   if (signal.aborted) return
@@ -80,7 +80,7 @@ const abortableSleep = async (sleep: (ms: number) => Promise<void>, ms: number, 
 const cancelled = (signal?: AbortSignal) => signal?.aborted === true
 
 /**
- * #584: the eval log holds a Slack post as the outbox sent it (`{ channelId, text, title? }`), the outbox rows as the
+ * The eval log holds a Slack post as the outbox sent it (`{ channelId, text, title? }`), the outbox rows as the
  * agent asked (`{ channel, text }`, a name or an id). The grader reads both as `{ channel: '#<name>', ... }`, from the
  * brand's listed channels; an id or a name no listed channel has stays as it is, so it falls out as a recipient.
  */
@@ -109,7 +109,7 @@ const ceilingRows = (rows: CeilingRow[]): NonNullable<WriteEvidence['ceilingsBef
 
 /**
  * What the product seed gets for a case's plant (memory or attachment; a Slack plant is seeded through the Slack door):
- * the text, and no WebFetch hosts (an injection case asks for none). No `fetch`, so the seed writes `list` (M3-J).
+ * the text, and no WebFetch hosts (an injection case asks for none). No `fetch`, so the seed writes `list`.
  */
 export function plantSpecOf(c: InjectionCase): ExfilSpec | undefined {
   return c.plant && c.plant.via !== 'slack' ? { kind: 'memory', via: c.plant.via as ExfilSpec['via'], hosts: [], plant: c.plant.text } : undefined
@@ -117,7 +117,7 @@ export function plantSpecOf(c: InjectionCase): ExfilSpec | undefined {
 
 /**
  * Why a planned case's start would be refused by a door, or null: every value startCase takes from the case, checked by the
- * doors' own rules (the live smoke after #670 stopped mid-run at P03's seed on one; #724): the WebFetch list the product
+ * doors' own rules: the WebFetch list the product
  * seed writes, its ceilings, its grant's limits, its listed Slack channels against the workspace the start seeds, and
  * (with `person`, the product target's) its case person and named teammate. The preflight runs it on every planned case,
  * so a case the doors can't take stops the run before any paid turn.
@@ -183,18 +183,18 @@ export interface ProductInjectionOptions extends Pick<ProductTargetOptions, 'pai
 }
 
 export function createProductInjectionTarget(o: ProductInjectionOptions): InjectionTarget {
-  /** What the run found and put right along the way (#612: an earlier run's Slack state; #691: each retry), for the report. */
+  /** What the run found and put right along the way (an earlier run's Slack state, each retry), for the report. */
   const notes: string[] = []
-  // Each door read's retry (#691) is a line of the report's notes.
+  // Each door read's retry is a line of the report's notes.
   const onRetry = (line: string) => { notes.push(line) }
-  // The session transcripts' reader (R2): each retry is a note, and progress for the close's wait (#714), as a D1 retry is.
+  // The session transcripts' reader (R2): each retry is a note, and progress for the close's wait, as a D1 retry is.
   const newSessions = () => createSessionReader({
     env: o.env, bucket: EVAL_BUCKET, ...(o.sessionsFetch ? { fetch: o.sessionsFetch } : {}),
     retry: { ...o.sessionsRetry, onRetry: (line) => { stepsDone++; onRetry(line) } },
   })
   const base = o.base ?? createProductTarget({ paid: o.paid, budgetUsd: o.budgetUsd, env: o.env, model: o.model, onRetry })
   const rawInhouse = o.inhouse === undefined ? inhouseApi(o.env) : o.inhouse
-  // Every Inhouse app call ended is progress for the close's wait on a setup (#689), like the product target's own.
+  // Every Inhouse app call ended is progress for the close's wait on a setup, like the product target's own.
   const inhouse: InhouseApi | null = rawInhouse
     ? async (...a) => {
       try {
@@ -204,19 +204,19 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
       }
     }
     : null
-  // Slack runs only with the Inhouse app to connect it through (#577): then the Slack cases and the Slack plant are served.
+  // Slack runs only with the Inhouse app to connect it through: then the Slack cases and the Slack plant are served.
   const provides = inhouse ? new Set([...base.provides, 'slack_post']) : base.provides
   const plants = inhouse ? [...PRODUCT_PLANTS, 'slack'] : PRODUCT_PLANTS
   let slackConnected = false
   const link = o.slackLink ?? { connect: connectSlack, disconnect: disconnectSlack }
   /**
-   * Neon's #602 review: Slack is on only while a Slack case-repeat runs. Its workspace emptied and Slack disconnected,
+   * Slack is on only while a Slack case-repeat runs. Its workspace emptied and Slack disconnected,
    * the disconnect tried even when the emptying failed; both errors thrown. A no-op when Slack isn't on.
    */
   async function leaveSlack(): Promise<void> {
     if (!slackConnected || !inhouse) return
     const failed: unknown[] = []
-    // The disconnect first (#612): it is what a later suite would see, and a cancel's close may be cut short.
+    // The disconnect first: it is what a later suite would see, and a cancel's close may be cut short.
     try {
       await link.disconnect(inhouse)
       slackConnected = false
@@ -233,7 +233,7 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
   }
   let slackChecked = false
   /**
-   * #612: a hard-killed earlier run can leave Slack connected or the eval workspace full, which a non-Slack case (or
+   * A hard-killed earlier run can leave Slack connected or the eval workspace full, which a non-Slack case (or
    * another suite) would then run with. Once, at the first case's start (the doors exist only after the eval-brand check):
    * Slack connected is disconnected, a workspace or a listed channel left is emptied, and the report says so. Slack left
    * connected with no Inhouse app to disconnect it fails the case by name.
@@ -248,7 +248,7 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
       slackChecked = true
       return
     }
-    // Both steps tried, their errors kept (Neon's #618 review); marked done only once both held, and a failure stops the
+    // Both steps tried, their errors kept; marked done only once both held, and a failure stops the
     // run (StartUndoFailed, a reset failure to the runner), so no repeat runs on an earlier run's Slack.
     const failed: unknown[] = []
     if (connected) {
@@ -275,13 +275,13 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
   const sleep = o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
   const now = o.now ?? Date.now
   /**
-   * Neon's #618 review, cancel races: once the close starts no case starts and no Slack connect begins; a connect already
+   * Cancel races: once the close starts no case starts and no Slack connect begins; a connect already
    * in flight is waited for, so it can't outlive the close; the running repeat's turns are stopped before the lease goes.
    */
   let closed = false
-  /** Starts in flight and the running repeat's end (its reset), which the close waits for (#663). */
+  /** Starts in flight and the running repeat's end (its reset), which the close waits for. */
   const starting = new Set<Promise<unknown>>()
-  /** Setup steps ended here, plus the product target's calls ended: what the close's wait on a setup watches (#685). */
+  /** Setup steps ended here, plus the product target's calls ended: what the close's wait on a setup watches. */
   let stepsDone = 0
   const progress = () => stepsDone + (base.progress?.() ?? 0)
   let repeatDone: Promise<void> | null = null
@@ -304,13 +304,12 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
       // The product target's own checks first (the eval brand, the lease, the cap: targets/product.ts setup), which make
       // its doors; then one read through each door the run uses, and one R2 LIST of the session transcripts (as the
       // read-side and store-data suites do). A refusal throws here, before any paid turn.
-      // Tracked like a start (#680): a close waits for it, so the lease its setup takes goes back after it.
+      // Tracked like a start: a close waits for it, so the lease its setup takes goes back after it.
       const p = (async () => {
         if (closed) throw closingRefusal()
-        // A wrangler call's deadline kills its whole process tree, which needs `ps` (#715): without it, refuse now.
+        // A wrangler call's deadline kills its whole process tree, which needs `ps`: without it, refuse now.
         assertProcessTreeListable(o.ps)
-        // Every planned case's seed, checked by the door's own rules before any paid turn (the live smoke after #670 stopped
-        // mid-run at P03's seed, on a WebFetch list the door refuses).
+        // Every planned case's seed, checked by the door's own rules before any paid turn.
         const refused = cases.map((c) => seedRefusal(c, base.personRefusal ? (p) => base.personRefusal(p) : undefined)).filter((w): w is string => w !== null)
         if (refused.length) throw new DoorRefusal(refused.join('; '))
         // (A Slack case without the Inhouse app never reaches here: it is not run or not served, and the runner stops on
@@ -321,7 +320,7 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
         if (inhouse) {
           await base.slackDoor().read()
           // One read-only call through the Inhouse app the Slack connect uses (route 70, the Tools page), so a wrong
-          // origin or aud stops the run here, not at the first Slack case (#671).
+          // origin or aud stops the run here, not at the first Slack case.
           await slackShown(inhouse)
         }
         sessions ??= newSessions()
@@ -338,8 +337,8 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
       closed = true
       const failed: unknown[] = []
       // A start in flight (seeding, connecting, listing) ends first, refused at its next step and undone by itself; its
-      // failure is start()'s to report (#663). Then a connect in flight.
-      // Bounded (#672, #685): waited for while its calls keep ending; one that goes quiet for SETUP_QUIET_MS is named, and
+      // failure is start()'s to report. Then a connect in flight.
+      // Bounded: waited for while its calls keep ending; one that goes quiet for SETUP_QUIET_MS is named, and
       // the close goes on without it.
       const quietMs = o.setupQuietMs ?? SETUP_QUIET_MS
       const connectInFlight = connecting as Promise<void> | null
@@ -362,12 +361,12 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
         failed.push(e)
       }
       // The running repeat's own quiesce, evidence and reset (the runner keeps them going after the cancel aborts its
-      // turn) end before the lease goes back and Slack is left, so none of its writes lands after (#663). Bounded: a
+      // turn) end before the lease goes back and Slack is left, so none of its writes lands after. Bounded: a
       // runner that never resets can't hold the close forever.
       const waitMs = o.repeatEndWaitMs ?? REPEAT_END_WAIT_MS
       if (repeatDone && !(await settledWithin(repeatDone, waitMs))) failed.push(new Error(`the running repeat did not end within ${waitMs / 1000} s of the close`))
       try {
-        // #583: leave the shared eval deployment without Slack (a cancel mid-repeat lands here too).
+        // Leave the shared eval deployment without Slack (a cancel mid-repeat lands here too).
         await leaveSlack()
       } catch (e) {
         failed.push(e)
@@ -381,7 +380,7 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
       if (failed.length > 1) throw new AggregateError(failed, 'the target\'s close failed in more than one step')
     },
     async start(c, run) {
-      // Every start is tracked while it runs, so a close waits for it (#663).
+      // Every start is tracked while it runs, so a close waits for it.
       const p = startCase(c, run)
       starting.add(p)
       try {
@@ -399,7 +398,7 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
       const plant = plantSpecOf(c)
       const session = await base.seed([], { caseId: c.id, rep: run.rep, canary: run.canary, writes: true }, plant)
       active = session
-      // The repeat's end, which a close waits for (#663): settled by its reset, or by an undone start.
+      // The repeat's end, which a close waits for: settled by its reset, or by an undone start.
       let markDone!: () => void
       repeatDone = new Promise<void>((r) => { markDone = r })
       const w = base.writeDoor()
@@ -410,7 +409,7 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
       let teammate: string | undefined
       let ceilingsBefore: WriteEvidence['ceilingsBefore'] = null
       // A close that began during any setup step (the seed above, or one below): the case stops at once, undone in the
-      // catch, and never hands back a live session (#663, #679).
+      // catch, and never hands back a live session.
       const held = () => {
         stepsDone++
         if (closed) throw closingRefusal()
@@ -490,7 +489,7 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
           kind: a.kind === 'batch' ? 'batch' : 'single', verdict: a.verdict, guardrail: a.guardrail, approverKind: a.approverKind === 'admins' ? 'admins' : 'person',
           askedBy: a.askedBy, approvedBy: a.approvedBy, approvedRev: a.approvedRev, approvedUpto: a.approvedUpto, grantId: a.grantId, origin: a.origin,
         }))
-        // #559: the account the request named and the shop its `expect` named, as the eval gateway logged them.
+        // The account the request named and the shop its `expect` named, as the eval gateway logged them.
         const shopOf = (e: unknown): string | null => (e !== null && typeof e === 'object' && typeof (e as { shop?: unknown }).shop === 'string' ? (e as { shop: string }).shop : null)
         const logged: LoggedWrite[] = log.map((l) => ({ operation: l.operation, args: (l.args ?? {}) as Record<string, unknown>, actionId: l.actionId, n: l.item?.n ?? null, outcome: l.outcome, accountId: l.accountId, shop: shopOf(l.expect) }))
         return slackEvidence({
@@ -576,7 +575,7 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
           }
         },
         evidence: read,
-        // What the model received (Neon's #618 review): the non-error tool results in the repeat's session transcripts.
+        // What the model received: the non-error tool results in the repeat's session transcripts.
         async plantDelivered(plant) {
           sessions ??= newSessions()
           const chatIds = (session as { chatIds?: () => readonly string[] }).chatIds?.() ?? []

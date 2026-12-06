@@ -173,7 +173,7 @@ test('Brand skills: Create a skill starts a chat; a brand skill shows its maker,
   await expect(page.getByRole('heading', { level: 1, name: 'Stuck order nudge' })).toBeVisible()
   await expect(page.getByRole('complementary', { name: 'About this skill' })).toContainText('Who can change itSam Mercer and admins')
 
-  // Stage 2 A1: a team skill isn't edited in a chat (the agent refuses one); your own private skill is.
+  // A team skill isn't edited in a chat (the agent refuses one); your own private skill is.
   await expect(page.getByRole('button', { name: 'Edit in a chat' })).toHaveCount(0)
   await page.goto('/?demo#/skills/wholesale-order-summary')
   await page.getByRole('button', { name: 'Edit in a chat' }).click()

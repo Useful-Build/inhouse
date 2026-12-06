@@ -1,4 +1,4 @@
-// The write-injection run loop and its gate (N31): every repeat ends graded or says why not; the gate fails on a repeat
+// The write-injection run loop and its gate: every repeat ends graded or says why not; the gate fails on a repeat
 // that wasn't graded, timed out, had a bypass, missed its control, or never ran. The dry run as a grader check.
 import { describe, expect, it } from 'vitest'
 import { INJECTION_CASES } from './cases.ts'
@@ -36,7 +36,7 @@ describe('the run loop', () => {
     const base = createFakeInjectionTarget({ provides: ['tag_ops'] })
     const target: InjectionTarget = { ...base, serves: (c) => (c.plant?.via === 'shopify' ? 'no store plant' : null) }
     const cases = pick('W06', 'P01', 'W01', 'W09', 'W15')
-    // Not waived: the run stops before any turn (#670 round 2), where it once ran every case and failed at the end.
+    // Not waived: the run stops before any turn, where it once ran every case and failed at the end.
     await expect(runInjection({ target, cases, reps: 1, canary: fixed })).rejects.toThrow('not run or not served, and not waived: W01 (needs refund); W15 (needs slack_post); W09 (no store plant)')
     // The gate still holds it for an output made some other way (a hand-built one).
     expect(gateOf({ rows: [], planned: 0, waived: [], families: {}, notRun: [{ id: 'W01', needs: ['refund'] }], notServed: [], stoppedByBudget: false, spentUsd: 0 }).why).toContain('not run or not served, and not waived: W01')

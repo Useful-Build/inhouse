@@ -2,7 +2,7 @@
 // a Library file viewer, a confirm question, the notifications pop-up, the account menu and a Settings dropdown each
 // open from a focused trigger and close with Escape, with focus back on that trigger. A window or sheet opens with focus
 // on itself, never with a focus ring or a "Close" tooltip on its Close button (L6). A locked switch says why in a tooltip
-// that keyboard focus reaches (M31). "Skip to content" is the first Tab stop and the top bar is the banner (L18). Each
+// that keyboard focus reaches. "Skip to content" is the first Tab stop and the top bar is the banner (L18). Each
 // overlay's screenshot is attached to the test report.
 import { expect, test, type Fx } from './support/fx.js'
 import type { Locator, Page } from '@playwright/test'

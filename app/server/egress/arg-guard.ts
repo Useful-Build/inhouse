@@ -1,4 +1,4 @@
-// Pure leak-guard decision for connected-tool arguments (Stage 1 M4-L, N49).
+// Pure leak-guard decision for connected-tool arguments.
 // Holds no storage or IO bindings: callers (`egress/hub.ts` in M4-T, outbox/egress in M4-W2) pass `ArgGuardLookup`
 // (`taintStore`'s `ownTokens` and `anyTainted`).
 //

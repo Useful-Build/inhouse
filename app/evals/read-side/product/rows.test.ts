@@ -1,4 +1,4 @@
-// The routine reader against the door's clear (#467 review), on an in-memory SQLite with every real migration applied. The
+// The routine reader against the door's clear, on an in-memory SQLite with every real migration applied. The
 // clear (targets/door.ts) soft-deletes every live team routine at each case's seed and reset, stamping its own time, so a
 // reader scoped by time alone would see what the clear deleted. Ways it could go wrong, written first:
 //  1. a routine left live from before the run is deleted by the case's seed and read as that case's (its update is in the window);

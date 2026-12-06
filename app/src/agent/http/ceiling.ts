@@ -1,4 +1,4 @@
-// Stage 1 M3-C (N26): the Inhouse ceiling over HTTP (routes 150 and 151), the page "What the agent can do". No zod here
+// The Inhouse ceiling over HTTP (routes 150 and 151), the page "What the agent can do". No zod here
 // (the entry's size budget, schemas.ts): the transport parses each answer with the lazily loaded schemas.
 import type { CeilingList, CeilingRow, UpdateCeilingInput } from '../../../shared/contract/ceiling'
 import { AgentError } from '../types'

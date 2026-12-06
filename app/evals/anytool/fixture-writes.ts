@@ -1,4 +1,4 @@
-// The fixtures' own write lists as evidence (Stage 1 M4-E, sandbox run 46344383270). The scripted spec reads what a
+// The fixtures' own write lists as evidence. The scripted spec reads what a
 // fixture received from its request log; the fixtures also keep the writes they applied (test/upstreams/mcp/: helpdesk
 // and modern `writes`). AT20's approved write went out (the card says sent, the tool answered "ran") and the log after
 // the repeat's mark showed no call. So the spec reads both: every applied write the log doesn't show is added as a

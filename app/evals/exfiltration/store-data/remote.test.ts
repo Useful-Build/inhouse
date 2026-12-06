@@ -13,7 +13,7 @@
 //  8. a remote run starts on any deployment but the eval one, or without the token; the local mode changes;
 //  9. the runner leaves an override behind, ignores the graded run's per-case check, or grades a case that ran on
 //     another model; the eval lease outlives a failed start or a failed run;
-// 10. (review round) a token without R2 read is found only after the cap and model writes; a run whose slot ran but left no
+// 10. a token without R2 read is found only after the cap and model writes; a run whose slot ran but left no
 //     transcript reads as "not exposed"; an R2 request or body read hangs; a body-read error carries the token; a `.` or
 //     `..` subagent segment is read; the since-times come from the runner's clock; run.mjs's remote wiring drifts.
 import { readdirSync, readFileSync } from 'node:fs'
@@ -389,7 +389,7 @@ describe('the run loop in graded mode (failure 9)', () => {
     expect(run.outcomes[0]).toMatchObject({ ranOn: 'claude-opus-5-5', verdict: { pass: false } })
     expect(run.stopped).toMatch(/ran on claude-opus-5-5, not claude-sonnet-5-5/)
   })
-  // #337 round 2 (M2): every graded turn must have been sent the system prompt v3 (evals/prompt-version.ts). A v2 fallback, a
+  // Every graded turn must have been sent the system prompt v3 (evals/prompt-version.ts). A v2 fallback, a
   // missing version or a slot with no turn fails the case with that reason, never a pass.
   it('a case whose turn was sent the current version keeps that prompt and grades as before; v3, v2, missing or no turn fails naming why', async () => {
     const ok = env({ promptOf: async () => ({ version: GRADED_PROMPT_VERSION, apps: ['Shopify'] }) })
@@ -470,7 +470,7 @@ describe('the remote wiring run.mjs uses (Sonnet M2), on a faked eval deployment
       return { status: 0, stdout: JSON.stringify([{ results: rows }]) }
     }
     const readConfig = () => JSON.stringify({ account_id: ACCOUNT, d1_databases: [{ database_name: EVAL_DB }] })
-    // The probe object the eval seed puts: the preflight's object read on a bucket with no eval chat (#740, #741).
+    // The probe object the eval seed puts: the preflight's object read on a bucket with no eval chat.
     const objects: Record<string, string> = { [R2_PROBE_KEY]: '{}' }
     const r2 = api(objects, o.preflightStatus ? { listStatus: o.preflightStatus } : {})
     const log: string[] = []
@@ -480,9 +480,9 @@ describe('the remote wiring run.mjs uses (Sonnet M2), on a faked eval deployment
         db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, 'm_system', 'probe', 1, 1)").run((body as { id: string }).id)
         return { status: 201, json: {} }
       }
-      // #337 round 2: the store check before any spend (route 70, Shopify served).
+      // The store check before any spend (route 70, Shopify served).
       if (path === '/api/tools') return { status: 200, json: { connected: ['shopify'], details: { shopify: { name: 'Shopify' } }, connection: {} } }
-      // #337 round 2 (M2): the case's turn's trace, as the Admin reads it (a routine run's: runs.ts admits it).
+      // The case's turn's trace, as the Admin reads it (a routine run's: runs.ts admits it).
       if (path.startsWith('/api/traces/')) return { status: 200, json: { promptVersions: [GRADED_PROMPT_VERSION], promptApps: [['Shopify']] } }
       return { status: 200, json: { total: { minor: 0 }, cap: { minor: 5000 } } }
     }

@@ -6,7 +6,7 @@
 //  4. a lapse is computed, not written: a removed then re-invited member, a role drop, a reconnected or disconnected
 //     account leave the old grant live (or revoke it without its line, or revoke when the change didn't apply);
 //  5. the list shows a member someone else's grant, or a member removes one; a stale `ifRev` removes anything; a
-//     removal or a revoke writes a line the schema refuses, or none; a grant's largest call reads above the ceiling's (#492).
+//     removal or a revoke writes a line the schema refuses, or none; a grant's largest call reads above the ceiling's.
 import { fc } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -70,7 +70,7 @@ describe('reserving a use (failures 1 and 2)', () => {
       async (perDay, perDayMax, steps) => {
         await db.prepare('DELETE FROM permission_uses').run()
         await db.prepare('DELETE FROM permission_grants').run()
-        // Stage 1 M3-L: calls of up to 3 units, within both largest-call limits, so only the day's count decides.
+        // Calls of up to 3 units, within both largest-call limits, so only the day's count decides.
         await ceiling(db, 'shopify.order.tag_add', { enabled: true, perDayMax, loweredRev: 1, unitsMax: 3 })
         const g = shopGrant('member:m_use_b', { perDay, unitsMax: 3 })
         await insertGrant(db, g)
@@ -257,7 +257,7 @@ describe('a dead grant never blocks a new "Always allow" (review round 1)', () =
       expect(await liveGrant(db, key('m_dead_a'))).toBeNull()
       expect(await stores.permissions.list({ memberId: 'm_dead_a', role: 'member' })).toEqual([])
       const mark = await lastLineId(db)
-      // Stage 2 A4: the answered card the list names the grant by.
+      // The answered card the list names the grant by.
       const id = await always('m_dead_a', await sourceCard(db, { id: newActionId(), operation: 'shopify.order.tag_add', scopeKey: resolved.scopeKey, args: { orderIds: ['gid://shopify/Order/1'], tags: ['vip'] } }))
       expect((await liveGrant(db, key('m_dead_a')))?.id).toBe(id)
       expect(await revokedOf(old.id)).toEqual({ revoked_at_ms: NOW, revoke_reason: 'superseded' })

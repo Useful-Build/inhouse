@@ -53,7 +53,7 @@ describe('check-app-rules rule 4 passes a clean input', () => {
   }
 })
 
-// Rule 5 (CH-24, no wall-clock reads in unit tests): each probe folder is read as part of the app (its own shared/,
+// Rule 5 (no wall-clock reads in unit tests): each probe folder is read as part of the app (its own shared/,
 // server/, hub/ or src/), beside the real app, which lint keeps clean.
 const runUnit = (probe: string) => spawnSync(process.execPath, [SCRIPT, SRC, join(PROBES, 'clean'), join(PROBES, probe)], { encoding: 'utf8' })
 

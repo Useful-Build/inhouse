@@ -17,9 +17,9 @@ export interface Design {
   services: readonly ('monitor' | 'smoke' | 'release')[]
   /** Row 12 only: an Admin may write, through the object rule. */
   adminWrite: boolean
-  /** Stage 1 M4-X (N40), rows 165 and 166: an Admin may write only through the connection step rule (the handler's object check). */
+  /** Stage 1 M4-X, rows 165 and 166: an Admin may write only through the connection step rule (the handler's object check). */
   adminStep: boolean
-  /** P3: a chat read, each object one member's (p3-design section 3). */
+  /** A chat read, each object one member's (p3-design section 3). */
   ownerObject: boolean
 }
 
@@ -129,7 +129,7 @@ export const CASES: Record<string, RouteCase> = {
   // runner with no containers: 503 `unavailable`.
   'POST /api/ops/drain': { design: d('open', [], ['release']), path: '/api/ops/drain', json: {}, passes: 200 },
   'GET /api/ops/drain': { design: d('open', [], ['release']), path: '/api/ops/drain', passes: 200 },
-  // Route 50, the test build's undrain (W2): 200 here (the test build); the product build answers 404 (server/ops/drain.test.ts).
+  // Route 50, the test build's undrain: 200 here (the test build); the product build answers 404 (server/ops/drain.test.ts).
   'DELETE /api/ops/drain': { design: d('open', [], ['release']), path: '/api/ops/drain', passes: 200 },
   // The warm-up has no container to wake on the local test build (503); on a deployed test build with containers (the per-PR
   // deployment, the same remote detection as chat-kit's needsContainer()) it answers 200 once warmed, and 503 only while warming.
@@ -155,7 +155,7 @@ export const CASES: Record<string, RouteCase> = {
   'GET /api/library/:id/download': { design: d('brand_data', ALL), path: `/api/library/f_${'0'.repeat(22)}/download`, passes: 404 },
   'POST /api/library/delete': { design: d('brand_data', ALL), path: '/api/library/delete', json: {}, passes: 400 },
   'POST /api/library/restore': { design: d('brand_data', ALL), path: '/api/library/restore', json: {}, passes: 400 },
-  // Row 172 (S-20): an HTML or SVG file's preview; an id nobody has: 404.
+  // Row 172: an HTML or SVG file's preview; an id nobody has: 404.
   'GET /api/library/:id/preview': { design: d('brand_data', ALL), path: `/api/library/f_${'0'.repeat(22)}/preview`, passes: 404 },
   // Rows 52 to 56 (P4 W2): the Routines page. The list reads (200); a write names a routine nobody has (404, nothing written).
   'GET /api/routines': { design: d('brand_data', ALL), path: '/api/routines', passes: 200 },
@@ -167,7 +167,7 @@ export const CASES: Record<string, RouteCase> = {
   // nothing is written; the callback with no code or state redirects to /tools?connect_error=state_invalid (303) and
   // writes nothing (connect.test.ts proves both).
   'POST /api/connect/:accountId/start': { design: d('technical', ['inhouse']), path: '/api/connect/nothing:here/start', json: {}, passes: 404 },
-  // Stage 1 M4-X (W1): an Admin also returns here from a connection's sign-in; with no state, a 303 like the Inhouse team's.
+  // An Admin also returns here from a connection's sign-in; with no state, a 303 like the Inhouse team's.
   'GET /api/connect/callback': { design: d('technical', ['admin', 'inhouse']), path: '/api/connect/callback', passes: 303 },
   // P5 W3, routes 70 to 72. The read answers 200 from the hub's account list; the writes name an account no connector has, so
   // they are 404 before any hub call and nothing is written (tools.test.ts proves it).
@@ -192,7 +192,7 @@ export const CASES: Record<string, RouteCase> = {
   // Rows 84 and 85 (P6a brand skills): a name and an id that name nothing, so a caller the matrix lets in gets 404.
   'GET /api/skills/:name': { design: d('brand_data', ALL), path: '/api/skills/no-such-skill', passes: 404 },
   'POST /api/skills/brand/:id/delete': { design: d('brand_data', PEOPLE), path: `/api/skills/brand/${NO_BRAND_SKILL}/delete`, json: { ifRev: 1 }, passes: 404 },
-  // Row 87 (Stage 2 A1): sharing an id that names nothing is a 404 for a person; the Inhouse team never reaches it.
+  // Row 87: sharing an id that names nothing is a 404 for a person; the Inhouse team never reaches it.
   'POST /api/skills/brand/:id/sharing': { design: d('brand_data', PEOPLE), path: `/api/skills/brand/${NO_BRAND_SKILL}/sharing`, json: { visibility: 'team', ifRev: 1 }, passes: 404 },
   // Row 86: routine runs.
   'GET /api/routines/:id/runs': { design: d('brand_data', ALL), path: `/api/routines/${NO_ROUTINE}/runs`, passes: 404 },
@@ -208,25 +208,25 @@ export const CASES: Record<string, RouteCase> = {
   'GET /api/data-access/export': { design: d('brand_data', ['admin', 'inhouse']), path: '/api/data-access/export', passes: 200 },
   // Row 96 (P8a D): Export everything's check. It plans only: a 200 with the size, nothing written.
   'GET /api/data-access/export/check': { design: d('brand_data', ['admin', 'inhouse']), path: '/api/data-access/export/check', passes: 200 },
-  // Stage 1 M2-A (N15): brand people only.
+  // Brand people only.
   'GET /api/permissions': { design: d('baseline', PEOPLE), path: '/api/permissions', passes: 200 },
   'POST /api/permissions/:id/remove': { design: d('baseline', PEOPLE), path: `/api/permissions/${NO_PERMISSION}/remove`, json: { ifRev: 1 }, passes: 404 },
-  // Stage 1 M1-B (N3): a chat nobody has is 404; a well-formed job id nobody has is 404, nothing written.
+  // A chat nobody has is 404; a well-formed job id nobody has is 404, nothing written.
   'GET /api/chats/:id/job': { design: d('personal', PEOPLE), path: `/api/chats/${NO_CHAT}/job`, passes: 404 },
   'POST /api/jobs/:id/cancel': { design: d('personal', PEOPLE), path: `/api/jobs/${NO_JOB}/cancel`, json: {}, passes: 404 },
-  // Stage 1 M2-B (N15): brand people only. No route makes an action, so the object routes answer 404 here.
+  // Brand people only. No route makes an action, so the object routes answer 404 here.
   'GET /api/actions': { design: d('baseline', PEOPLE), path: '/api/actions', passes: 200 },
   'GET /api/actions/:id': { design: d('baseline', PEOPLE), path: `/api/actions/${NO_ACTION}`, passes: 404 },
   'POST /api/actions/:id/answer': { design: d('baseline', PEOPLE), path: `/api/actions/${NO_ACTION}/answer`, json: { choice: 'deny', ifRev: 1 }, passes: 404 },
   'POST /api/actions/:id/undo': { design: d('baseline', PEOPLE), path: `/api/actions/${NO_ACTION}/undo`, json: { ifRev: 1 }, passes: 404 },
   'POST /api/actions/:id/resolve': { design: d('baseline', PEOPLE), path: `/api/actions/${NO_ACTION}/resolve`, json: { outcome: 'sent', ifRev: 1 }, passes: 404 },
   'GET /api/actions/:id/items': { design: d('baseline', PEOPLE), path: `/api/actions/${NO_ACTION}/items`, passes: 404 },
-  // Stage 1 M3-X (N25): the asker's withdraw of a waiting card.
+  // The asker's withdraw of a waiting card.
   'POST /api/actions/:id/withdraw': { design: d('baseline', PEOPLE), path: `/api/actions/${NO_ACTION}/withdraw`, json: { ifRev: 1 }, passes: 404 },
-  // Stage 1 M2-Q (N16): brand people only. An answer to a question nobody asked: 404, nothing written.
+  // Brand people only. An answer to a question nobody asked: 404, nothing written.
   'GET /api/questions': { design: d('baseline', PEOPLE), path: '/api/questions', passes: 200 },
   'POST /api/questions/:id/answer': { design: d('baseline', PEOPLE), path: `/api/questions/${NO_QUESTION}/answer`, json: { choice: 'Yes' }, passes: 404 },
-  // Stage 1 M3-C (N26): the Inhouse team and admins read; the Inhouse team alone writes (editing is on in the test build).
+  // The Inhouse team and admins read; the Inhouse team alone writes (editing is on in the test build).
   // A whole valid row for a key that names no operation: 404, nothing written.
   'GET /api/ceiling': { design: d('technical', ['admin', 'inhouse']), path: '/api/ceiling', passes: 200 },
   'PUT /api/ceiling/:operation': {
@@ -234,14 +234,14 @@ export const CASES: Record<string, RouteCase> = {
     json: { enabled: false, perDayMax: 1, unitsMax: 1, bulkThreshold: 1, batchMax: 1, ifRev: null }, passes: 404,
   },
   // Stage 1 M4 (section 6; M4-R2, M4-D, M4-L), rows 160 to 169 and 171: a tool connected by address. Connections are on in
-  // the test build. Prepare, edit and detect (M4-D) empty bodies are 400 before any hub call or write; a connection id
-  // nobody has is 404 to read, check (M4-D), trust (M4-L, valid body, nothing written), and remove.
+  // the test build. Prepare, edit and detect empty bodies are 400 before any hub call or write; a connection id
+  // nobody has is 404 to read, check, trust (M4-L, valid body, nothing written), and remove.
   'POST /api/tools/connections/detect': { design: d('technical', ['inhouse']), path: '/api/tools/connections/detect', json: {}, passes: 400 },
   'POST /api/tools/connections': { design: d('technical', ['inhouse']), path: '/api/tools/connections', json: {}, passes: 400 },
   'GET /api/tools/connections/:id': { design: d('technical', ['admin', 'inhouse']), path: `/api/tools/connections/${NO_CONNECTION}`, passes: 404 },
   'PUT /api/tools/connections/:id': { design: d('technical', ['inhouse']), path: `/api/tools/connections/${NO_CONNECTION}`, json: {}, passes: 400 },
   'PUT /api/tools/connections/:id/trusted': { design: d('technical', ['inhouse']), path: `/api/tools/connections/${NO_CONNECTION}/trusted`, json: { trusted: true, ifRev: 1 }, passes: 404 },
-  // M4-X: a connection nobody has is 404 to a sign-in's start (an Admin's object check never runs: there is no connection);
+  // A connection nobody has is 404 to a sign-in's start (an Admin's object check never runs: there is no connection);
   // an empty credential body is 400 before any hub call, for an Admin too.
   'POST /api/tools/connections/:id/signin/start': { design: step(), path: `/api/tools/connections/${NO_CONNECTION}/signin/start`, json: {}, passes: 404 },
   'PUT /api/tools/connections/:id/credential': { design: step(), path: `/api/tools/connections/${NO_CONNECTION}/credential`, json: {}, passes: 400 },
@@ -249,7 +249,7 @@ export const CASES: Record<string, RouteCase> = {
   'GET /api/tools/connections/:id/tools': { design: d('technical', ['admin', 'inhouse']), path: `/api/tools/connections/${NO_CONNECTION}/tools`, passes: 404 },
   'PUT /api/tools/connections/:id/tools': { design: d('technical', ['inhouse']), path: `/api/tools/connections/${NO_CONNECTION}/tools`, json: {}, passes: 400 },
   'DELETE /api/tools/connections/:id': { design: d('technical', ['inhouse']), path: `/api/tools/connections/${NO_CONNECTION}`, passes: 404 },
-  // Row 170 (M4-O1b): the public client ID page, outside sign-in (a `webhook`-class row, so no principal passes it through
+  // Row 170: the public client ID page, outside sign-in (a `webhook`-class row, so no principal passes it through
   // sign-in). It needs no caller: every caller, a JWT or none, gets the same 200 document (connect-signin.spec.ts reads it).
   'GET /oauth/client.json': { design: d('webhook', []), path: '/oauth/client.json', passes: 200 },
 }

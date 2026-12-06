@@ -1,4 +1,4 @@
-// The diagram frame's own script (S-02b): the only code that runs Mermaid. build-support/diagram-frame.ts bundles it, with
+// The diagram frame's own script: the only code that runs Mermaid. build-support/diagram-frame.ts bundles it, with
 // Mermaid and the font's bytes, into /diagram-frame.js, so it is never part of the app's own bundle. The app
 // (screens/chat/markdown/diagram-frame.ts) writes the frame's srcdoc page that loads it, sandboxed (`allow-scripts`
 // only), and asks for one draw at a time. Before any of that, the page locks itself (lock.ts): once this script has

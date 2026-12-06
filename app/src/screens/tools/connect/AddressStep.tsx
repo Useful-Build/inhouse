@@ -1,5 +1,5 @@
-// Step 1: paste an address (Stage 1 M4-U1, mockups 1B and 2A). While it's asked, the field stands still and one quiet line says what
-// is happening and what isn't sent. Detection never follows a redirect, sends a login or runs a tool (N37).
+// Step 1: paste an address. While it's asked, the field stands still and one quiet line says what
+// is happening and what isn't sent. Detection never follows a redirect, sends a login or runs a tool.
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Spinner } from '@/components/ui/spinner'

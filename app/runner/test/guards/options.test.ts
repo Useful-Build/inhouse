@@ -1,4 +1,4 @@
-// The options builder. Ways it could fail, written first (properties over any run config and any base R1 might send):
+// The options builder. Ways it could fail, written first (properties over any run config and any base the session process might send):
 // - the sandbox is off, optional, or lets a command retry unsandboxed;
 // - a tool outside the 19, or a skill outside ours, gets in (through the lists, the allow rules or the base);
 // - a base that already sets a guarded option (tools, permissions, sandbox, settings...) is merged rather than refused;
@@ -17,7 +17,7 @@
 // - webFetchDomains lets in an IP literal, a local name, an internal name (`*.svc`, `*.corp`) or this container's own
 //   address;
 // - a cwd that only looks like a session folder (`/work/a/`) passes; `agents` or a non-http `inhouse` server gets in;
-// - (P4 H1) a server other than `inhouse` and `apps` gets in, either is not http, or its URL is anything but the
+// - a server other than `inhouse` and `apps` gets in, either is not http, or its URL is anything but the
 //   proxy's own route for it (`/mcp/` for `inhouse`, `/hub/` for `apps`);
 // - the audit hook isn't on the run's own transport (`RunContext.audit`), lets a call go before it resolved, or lets
 //   one go when it rejected.
@@ -72,17 +72,17 @@ const config = fc
     maxBudgetUsd: fc.double({ min: 0.01, max: 1000, noNaN: true }),
     // null: WebFetch to any public host (Wasim, decision 20); a list: only those.
     webFetchDomains: fc.option(fc.uniqueArray(domain, { maxLength: 8 }), { nil: null, freq: 3 }),
-    // P8a S: absent (a Worker from before it), false or true.
+    // Absent (a Worker from before it), false or true.
     webSearch: fc.option(fc.boolean(), { nil: undefined }),
-    // Any part of the product's allowed types (the outputs hook reads them: S-11).
+    // Any part of the product's allowed types (the outputs hook reads them).
     fileCaps: fc.subarray([...FILE_CAPS.allowedTypes]).map((allowedTypes) => ({ maxFileBytes: 1, maxFilesPerTurn: 1, maxRestoreBytes: 0, allowedTypes })),
   })
   .map((c) => RunConfig.parse({ ...c, expect: c.resume ? { mainEntries: 1, lastUuid: null, lastUuidIndex: null } : null }))
 
-/** The built-in tools a run gets: WebSearch only when the run config turns it on (P8a S). */
+/** The built-in tools a run gets: WebSearch only when the run config turns it on. */
 const builtIns = (c: RunConfig) => BUILT_IN_TOOLS.filter((t) => t !== 'WebSearch' || c.webSearch === true)
 
-/** R1's real base options for a session folder, as the session process builds them. */
+/** The session process's real base options for a session folder, as the session process builds them. */
 function base(c: RunConfig): Options {
   const p = sessionPaths(c.chatId)
   const env = sessionEnv({ uid: 30001, gid: 30001, user: 's01', home: own.home, workDir: p.workDir }, 8081)
@@ -90,7 +90,7 @@ function base(c: RunConfig): Options {
 }
 
 describe('the guarded options', () => {
-  // Structured output (R3 follow-up). Ways it could fail: StructuredOutput is available or pre-approved without an
+  // Structured output. Ways it could fail: StructuredOutput is available or pre-approved without an
   // outputFormat (the model could end a plain run on it), or missing with one (the SDK can't return the answer); a base
   // whose outputFormat differs from the run config's goes through.
   const SCHEMA = { type: 'object', properties: { n: { type: 'integer' } }, required: ['n'] }
@@ -106,8 +106,8 @@ describe('the guarded options', () => {
     expect(o.outputFormat).toEqual({ type: 'json_schema', schema: SCHEMA })
   })
 
-  // The WebSearch switch (P8a S). Ways it could fail: WebSearch is offered or pre-approved with the switch off or absent
-  // (a Worker from before P8a), or missing with it on.
+  // The WebSearch switch. Ways it could fail: WebSearch is offered or pre-approved with the switch off or absent
+  // (a Worker from before the switch), or missing with it on.
   it.prop([config])('WebSearch is in tools and allowedTools exactly when webSearch is true', (c) => {
     const o = guards.apply(base(c), c, run)
     expect((o.tools as string[]).includes('WebSearch')).toBe(c.webSearch === true)
@@ -140,13 +140,13 @@ describe('the guarded options', () => {
     expect(o.settingSources).toEqual([])
     expect(o.strictMcpConfig).toBe(true)
     expect(o.plugins).toEqual([{ type: 'local', path: PLUGIN_DIR, skipMcpDiscovery: true }])
-    // R1's fields come through untouched.
+    // The base's fields come through untouched.
     expect(o.model).toBe(c.model)
     expect(o.maxTurns).toBe(c.maxTurns)
     expect(o.cwd).toBe(sessionPaths(c.chatId).workDir)
   })
 
-  // Brand skills (P6a). Ways it could fail: a brand skill isn't in the skills lock (it never loads), one is listed
+  // Brand skills. Ways it could fail: a brand skill isn't in the skills lock (it never loads), one is listed
   // without its plugin (or ours is dropped), the brand plugin points anywhere but the user's own root-owned folder, or
   // a brand skill changes the tools, the permission mode or the allow rules.
   const brandName = fc.stringMatching(/^[a-z][a-z0-9]{0,8}(-[a-z0-9]{1,8}){0,2}$/).filter((n) => !['dataviz', 'pdf', 'word', 'spreadsheet'].includes(n))
@@ -176,14 +176,14 @@ describe('the guarded options', () => {
     }
     const fetchRules = (o.allowedTools ?? []).filter((r) => r.startsWith('WebFetch'))
     expect(fetchRules).toEqual(c.webFetchDomains === null ? ['WebFetch'] : c.webFetchDomains.map((d) => `WebFetch(domain:${d})`))
-    // Writes only inside the session folder and the session user's own temp folder (S-13); never a bare Edit or Write.
+    // Writes only inside the session folder and the session user's own temp folder; never a bare Edit or Write.
     const wd = sessionPaths(c.chatId).workDir
     expect((o.allowedTools ?? []).filter((r) => /^(Edit|Write)\b/.test(r))).toEqual([`Edit(/${wd}/**)`, `Edit(/${own.tmp}/**)`])
     // A bare WebFetch rule only when it's open to any public host (the hook then decides each URL).
     if (c.webFetchDomains !== null) expect(o.allowedTools).not.toContain('WebFetch')
   })
 
-  // S-13. Ways it could fail: Write and Edit still can't reach the session user's own temp folder (the agent rewrites a
+  // Ways it could fail: Write and Edit still can't reach the session user's own temp folder (the agent rewrites a
   // script through a Bash heredoc), or the new rule reaches further: another pool user's temp folder or home, the users
   // root, another session's folder, or the work root.
   it.prop([config, key, fc.integer({ min: 0, max: POOL_SIZE - 1 }), fc.stringMatching(/^[A-Za-z0-9_.-]{1,20}$/)])(
@@ -213,7 +213,7 @@ describe('the guarded options', () => {
     expect(s.enabledPlugins).toEqual(Object.fromEntries(BUILT_IN_PLUGINS_OFF.map((p) => [p, false])))
   })
 
-  // M1-P: the CLI's WebFetch preflight asks api.anthropic.com about each host, which the container can't reach, so every
+  // The CLI's WebFetch preflight asks api.anthropic.com about each host, which the container can't reach, so every
   // fetch failed on the sandbox; our host list and the egress decide instead.
   it.prop([config])("WebFetch's preflight lookup is off on every run", (c) => {
     expect((guards.apply(base(c), c, run).settings as { skipWebFetchPreflight?: unknown }).skipWebFetchPreflight).toBe(true)
@@ -251,7 +251,7 @@ describe('the guarded options', () => {
     expect(deny.sort()).toEqual(others.map((u) => `Read(/${userPaths(u).dir}/**)`).sort())
   })
 
-  // Stage 1 (N6): Bash has no network, whatever WebFetch may reach. Before, Bash reached the WebFetch list.
+  // Bash has no network, whatever WebFetch may reach.
   it.prop([config])('the network: none for Bash (not even the WebFetch list), never this container', (c) => {
     const net = guards.apply(base(c), c, run).sandbox!.network!
     expect(net.allowedDomains).toEqual([])
@@ -300,7 +300,7 @@ describe('the guarded options', () => {
         })) as { hookSpecificOutput?: { permissionDecision?: string; permissionDecisionReason?: string } }
       const root = (await write(`${workDir}/notes.py`)).hookSpecificOutput
       expect(root?.permissionDecision).toBe('deny')
-      // The working-file place it names is the session user's own temp folder (S-13).
+      // The working-file place it names is the session user's own temp folder.
       expect(root?.permissionDecisionReason).toContain(`your temp folder, ${own.tmp}/`)
       const md = await write(`${workDir}/outputs/summary.md`)
       if (c.fileCaps.allowedTypes.includes('text/markdown')) expect(md).toEqual({})
@@ -368,7 +368,7 @@ describe('the guarded options', () => {
     },
   )
 
-  // S-29: the typed links. Ways it could fail: a typed link's host gets no allow rule (dontAsk would refuse the read the
+  // The typed links. Ways it could fail: a typed link's host gets no allow rule (dontAsk would refuse the read the
   // hook allowed), or a listed host gets a second one, or the bare `WebFetch` rule appears; a typed link beside open mode,
   // one not written as typedLinkKey writes it, or one on a local name or this container is taken instead of refused.
   it.prop([config.filter((c) => c.webFetchDomains !== null)])('a typed link\'s host gets one allow rule of its own unless listed; never the bare rule', (c) => {
@@ -389,7 +389,7 @@ describe('the guarded options', () => {
     for (const name of INTERNAL_NAMES) expect(() => assertFetchDomain(name, ADDRS), name).toThrow(GuardConfigError)
   })
 
-  // The Settings host list refuses what this guard refuses (A2: an Admin saves it, and a refused domain fails every turn).
+  // The Settings host list refuses what this guard refuses (an Admin saves it, and a refused domain fails every turn).
   it('a host list that saves is a list this guard takes, and the names it refuses do not save', () => {
     for (const name of [...INTERNAL_NAMES, 'erp.local', 'shop.internal', 'xn--bcher-kva.example', 'a.xn--p1ai', 'ab--cd.example.com'])
       expect(parseHostlist(name), name).toBeNull()
@@ -447,7 +447,7 @@ describe('the guarded options', () => {
   })
 })
 
-// Stage 1 (N6): the helpers and the actions server. Ways it could fail, written first:
+// The helpers and the actions server. Ways it could fail, written first:
 // - the Agent tool is pre-approved bare (any agent, a fork included), or a helper is approved on a run without helpers;
 // - a fork or a built-in agent isn't denied by rule; the definitions aren't ours (the base can't set `agents`);
 // - the session env lacks a cap or a foreground switch, holds another value, or forces the subagent model;
@@ -506,7 +506,7 @@ describe('helpers and the actions server', () => {
     }
   })
 
-  // The rule for a start without the new keys: everything as before except the three changes N6 names. Compared against
+  // The rule for a start without the new keys: everything as before except the three changes it names. Compared against
   // the same start with each new key absent, false or present, the other guarded fields are the same.
   it.prop([config])('a start with actions: false gets the same options as one without the key', (c) => {
     const plain = guards.apply(base({ ...c, actions: undefined }), { ...c, actions: undefined }, run)

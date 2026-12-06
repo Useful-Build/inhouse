@@ -1,4 +1,4 @@
-// The snake_case names of P3's turn failures, run notices and cancel reasons, for the client code that has to name one. The
+// The snake_case names of the turn failures, run notices and cancel reasons, for the client code that has to name one. The
 // icon check (scripts/check-icons.mjs) reads a quoted snake_case string in src/ as an icon name, so these live here, like
 // error-codes.ts. Plain values: the only import is a type, so the entry bundle takes it without zod. Each is checked
 // against its schema in runs.ts by `satisfies`.

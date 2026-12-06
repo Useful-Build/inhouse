@@ -1,4 +1,4 @@
-// P3's contract for chat runs, turns and socket frames (p3-design section 2). Owner: W1. Names are prefixed (`Chat…`,
+// The contract for chat runs, turns and socket frames. Names are prefixed (`Chat…`,
 // `Turn…`, `Send…`) so `export *` from contract/index.ts can't clash; the trace stays `TraceSchema` in trace.ts.
 import { z } from 'zod'
 import { PROMPT_MAX_CHARS } from '../protocol/index.ts'
@@ -36,27 +36,27 @@ export const ChatFrameEnvelopeSchema = z.object({
 })
 export type ChatFrameEnvelope = z.infer<typeof ChatFrameEnvelopeSchema>
 
-/** Why a turn failed. `budget_busy`, `max_turns` and `turn_budget` are P3's own; the rest the runner's or the pool's. */
+/** Why a turn failed. `budget_busy`, `max_turns` and `turn_budget` are the chat's own; the rest the runner's or the pool's. */
 export const TurnFailureSchema = z.enum([
   'session_crashed', 'protocol', 'store', 'files', 'timeout', 'sdk_error', 'max_turns', 'turn_budget', 'cap_reached',
   'budget_busy', 'pool_full', 'unknown',
-  // The turn's model was switched off (or lost its price) while the turn waited (W1 PR 2b rechecks at start).
+  // The turn's model was switched off (or lost its price) while the turn waited (rechecked at start).
   'model_off',
-  // The run was asked for structured output and has none it can give (R3 #151; W1 PR 5 maps the runner's reason).
+  // The run was asked for structured output and has none it can give (the runner's reason is mapped to this).
   'structured_output',
-  // Stage 1 M1 (N5): a job's turn the job's budget can't take a start hold for.
+  // A job's turn the job's budget can't take a start hold for.
   'job_budget',
 ])
 export type TurnFailure = z.infer<typeof TurnFailureSchema>
 
 /** Why a turn that never ran was cancelled. */
 export const CancelWhySchema = z.enum(['paused', 'removed', 'deleted', 'cap_reached', 'pool_full', 'session_unusable',
-  // Stage 1 M1 (N5): a job's turn its budget refused at the start.
+  // A job's turn its budget refused at the start.
   'job_budget'])
 export type CancelWhy = z.infer<typeof CancelWhySchema>
 
 /**
- * Who wrote a turn the person didn't type (Stage 1, N3): a job's continuation, an action's result or a question's
+ * Who wrote a turn the person didn't type: a job's continuation, an action's result or a question's
  * answer. Absent on a person's own message, so the screen never shows a server message as theirs.
  */
 export const TurnSourceSchema = z.enum(['job', 'action', 'question'])
@@ -79,7 +79,7 @@ export const ChatEventSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('turn.finished'), turnId: TurnIdSchema, outcome: z.enum(['done', 'interrupted', 'stopped', 'failed']),
     reason: TurnFailureSchema.optional(),
-    /** `cap_reached` only (S-45): the picker label of a cheaper mode the person can switch to; absent when there's none. */
+    /** `cap_reached` only: the picker label of a cheaper mode the person can switch to; absent when there's none. */
     cheaper: z.string().optional(),
   }),
   z.object({
@@ -87,11 +87,11 @@ export const ChatEventSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('notice'), code: z.enum(['mirror_error', 'cap_reached', 'budget_busy', 'paused', 'pool_busy', 'session_damaged']) }),
   z.object({ type: z.literal('run.finished'), runId: RunIdSchema, turns: z.number().int(), durationMs: z.number().int().min(0), cost: MoneySchema }),
-  // Stage 1 M1 (N3): a job's life. Exactly one `job.ended` per job.
+  // A job's life. Exactly one `job.ended` per job.
   z.object({ type: z.literal('job.started'), jobId: JobIdSchema, rootTurnId: TurnIdSchema }),
   z.object({ type: z.literal('job.progress'), jobId: JobIdSchema, label: z.string(), helpers: z.number().int().min(0) }),
   z.object({ type: z.literal('job.ended'), jobId: JobIdSchema, outcome: JobOutcomeSchema, durationMs: z.number().int().min(0), cost: MoneySchema }),
-  // Stage 1 M2 (N14): an action of this chat changed; the card reloads `action(id)`.
+  // An action of this chat changed; the card reloads `action(id)`.
   z.object({ type: z.literal('action.updated'), actionId: ActionIdSchema, rev: z.number().int().min(1), state: ActionStateSchema }),
 ])
 export type ChatEvent = z.infer<typeof ChatEventSchema>
@@ -119,9 +119,9 @@ export const ModelIdSchema = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
 export const SEND_PROMPT_MAX_CHARS = PROMPT_MAX_CHARS - 2000
 
 /**
- * The prompt a turn sends the runner (p3-design 4.4): the quote as a Markdown quote, then the text, then one line per
- * attachment naming its path under `inputs/` (`inputs/<fileId>-<name>`, as route 39 saves it). Prompt v9 (S-04, S-05):
- * the server's own lines for the turn (`context`, server/prompt/turn-context.ts) come last, when there are any, so the
+ * The prompt a turn sends the runner: the quote as a Markdown quote, then the text, then one line per
+ * attachment naming its path under `inputs/` (`inputs/<fileId>-<name>`, as route 39 saves it).
+ * The server's own lines for the turn (`context`, server/prompt/turn-context.ts) come last, when there are any, so the
  * turn still starts with what was sent (a person's words, or a note from Inhouse that starts with its prefix); a send
  * never carries them, so the cap counts them in the margin SEND_PROMPT_MAX_CHARS leaves.
  */
@@ -166,6 +166,6 @@ export type ActiveRun = z.infer<typeof ActiveRunSchema>
 export const ActiveRunsSchema = z.object({ runs: z.array(ActiveRunSchema) })
 export type ActiveRuns = z.infer<typeof ActiveRunsSchema>
 
-/** Whether the brand's agent is paused (`GET /api/pause`). `by` is a member id: an Admin's, or an Inhouse member's (item 19). */
+/** Whether the brand's agent is paused (`GET /api/pause`). `by` is a member id: an Admin's, or an Inhouse member's. */
 export const PauseStateSchema = z.object({ paused: z.boolean(), at: InstantSchema.nullable(), by: MemberIdSchema.nullable() })
 export type PauseState = z.infer<typeof PauseStateSchema>

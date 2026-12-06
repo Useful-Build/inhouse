@@ -34,9 +34,9 @@ import { safeError } from '../../safe-error.ts'
 
 /** Calls of one turn in flight at once (Wasim, item 21(c)). */
 export const MAX_CALLS = 4
-/** A grant the egress hasn't confirmed by then is freed at 0 (M2). */
+/** A grant the egress hasn't confirmed by then is freed at 0. */
 export const CONFIRM_MS = 10_000
-/** An `inflight` call's lease from its last renew (N1). */
+/** An `inflight` call's lease from its last renew. */
 export const LEASE_MS = 60_000
 /** Every wait in the gate, from the call's arrival. */
 export const WAIT_MAX_MS = 5 * 60_000
@@ -145,7 +145,7 @@ export class ModelGate {
   }
 
   /**
-   * The most a lone call of the turn may hold now (S-45): the egress asks before admission and clamps the call's
+   * The most a lone call of the turn may hold now: the egress asks before admission and clamps the call's
    * `max_tokens` to fit. A lone call is granted when `tally + worst − hold` fits the ledger's headroom, so the room is
    * `headroom + hold − tally`. Null (no clamp) when the call fits as it is: under the turn's hold, or under the room; when
    * another call of the turn waits or holds money, or a ledger write is out (admission decides those, a sibling's close
@@ -197,7 +197,7 @@ export class ModelGate {
     if (!c || (c.state !== 'granted' && c.state !== 'inflight')) return { gone: true }
     const price = end.cut ? Math.max(c.worst_micro, end.usage.micro) : end.usage.micro
     this.close(c, end.cut ? 'cut' : 'done', price, end.usage)
-    // S-45: the cap cut this call's answer (its clamped max_tokens reached); the turn's end reads it (core.ts `terminal`).
+    // The cap cut this call's answer (its clamped max_tokens reached); the turn's end reads it (core.ts `terminal`).
     // A call that closed without a cut (whole, unsent or refused by the service) clears the mark: the answer carried on past
     // the cut, so a later failure isn't the cap's. Only a call that arrived in this attempt (after the turn's claim) counts: a
     // requeued attempt's late release must not mark or clear the new one.

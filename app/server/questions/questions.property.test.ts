@@ -1,4 +1,4 @@
-// The wait, the answer and the resume (Stage 1 M2-Q, N16), as random sequences against the real turn engine (AgentCore
+// The wait, the answer and the resume, as random sequences against the real turn engine (AgentCore
 // over a BrandAgent's real SQLite, core-harness.ts) and the real `questions` table in D1. Each step is one of: the
 // agent asks (a turn defers its lone `question_ask`), the owner or another member answers (some choices twice, some
 // at once), the object can't be reached for one resume (before it, or after it landed with the reply lost), the chat
@@ -226,7 +226,7 @@ async function run(ops: Op[]): Promise<void> {
 }
 
 describe('questions: the wait, the answer and the resume (property)', () => {
-  // CH-16: 100 runs take about 3 s on a laptop and timed out at 25 s once on a loaded runner (run 47484725582). Time-boxed
+  // 100 runs take about 3 s on a laptop and timed out at 25 s once on a loaded runner (run 47484725582). Time-boxed
   // at 15 s with a floor of 30 runs: a runner 15 times slower still passes, one that slows to a crawl fails under it.
   it('Q1 to Q5 hold over random steps', () =>
     checkTimeBoxed('Q1 to Q5', fc.asyncProperty(fc.array(opArb, { minLength: 1, maxLength: 14 }), ops => run(ops)), { numRuns: 100, floor: 30, budgetMs: 15_000 }))
@@ -237,7 +237,7 @@ describe('questions: the wait, the answer and the resume (property)', () => {
   test('Q5 by example (the paused-brand bug): ask, pause, answer, reset, unpause: the answer is closed, never read as delivered', () =>
     run([{ k: 'ask' }, { k: 'pause' }, { k: 'answer', who: 'owner', choice: 2, twice: false, together: false }, { k: 'reset' }, { k: 'unpause' }, { k: 'tick', ms: 2 * MIN }]))
 
-  // CH-13: seed -1779700337 timed out once in CI (run 47484725582, a 1,130 s unit step) but replays in about 3 s on its own
+  // Seed -1779700337 timed out once in CI (run 47484725582, a 1,130 s unit step) but replays in about 3 s on its own
   // SHA and on main, every case under 110 ms: load, not a hang. The step it leans on hardest is two answers at once.
   test('Q1 by example: the same answer twice at once: both calls resume, exactly one resume turn, delivered', () =>
     run([{ k: 'ask' }, { k: 'answer', who: 'owner', choice: 0, twice: true, together: true }, { k: 'finish' }]))

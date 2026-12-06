@@ -1,4 +1,4 @@
-// Activity and the bell over a fake `fetch` (P4 W4). Ways they could show a person the wrong thing, written down first:
+// Activity and the bell over a fake `fetch`. Ways they could show a person the wrong thing, written down first:
 //  - a line dated just after local midnight in the brand's zone listed under today (or just before it, not under earlier);
 //    the split reading the device's zone instead of `g:tz`;
 //  - the bell's read state lost on a reload, or kept on screen after the server refused it, or a refusal putting back a

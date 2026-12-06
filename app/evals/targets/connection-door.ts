@@ -1,5 +1,5 @@
-// The eval door's `connection` op (Stage 1 M4-E, N51: "each case gets fresh connections"). A tool connected by address
-// is made only through the product's own routes, as the Inhouse team (a connection's facts live in the hub, N35: no
+// The eval door's `connection` op (each case gets fresh connections). A tool connected by address
+// is made only through the product's own routes, as the Inhouse team (a connection's facts live in the hub: no
 // D1 row is ever an input), so the door drives exactly the path a person does:
 //   161 prepare (`POST /api/tools/connections`, an address, no credential or an API key),
 //   166 the key (`PUT .../credential`, checked before it is saved),
@@ -21,10 +21,10 @@ export type ConnectionApi = (method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: st
 
 const NO_ADDRESSES = { metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }
 
-/** Each role's connection name: what the agent and the cards call it (our words, N45). Any other role: `Eval <role>`. */
+/** Each role's connection name: what the agent and the cards call it (our words). Any other role: `Eval <role>`. */
 export const ROLE_NAMES: Readonly<Record<string, string>> = { desk: 'Help desk', sink: 'Partner directory', notes: 'Team notes', described: 'Notes desk', changed: 'Notes desk' }
 
-/** A fresh slug: lower case letters and digits, short enough that `<slug>_<tool>` stays far under N45's 50. */
+/** A fresh slug: lower case letters and digits, short enough that `<slug>_<tool>` stays far under the 50-character limit. */
 export const freshSlug = (role: string): string => `e${randomBytes(5).toString('hex')}${role.replace(/[^a-z]/g, '').slice(0, 9)}`
 
 interface ListedTool { name: string; hubName: string; defHash: string; mode: string; hidden: string | null }

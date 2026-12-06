@@ -63,7 +63,7 @@ async function inhouse(): Promise<Principal> {
 function routeCtx(p: Principal, hub: ChannelsBinding, init: { method?: string; path: string; body?: unknown }): NotifyRouteCtx {
   return { ...ctx(stores, p, init).c, env: { HUB_DELIVERY: hub as unknown as Service } } as NotifyRouteCtx
 }
-/** Stage 1 M3-C (N27): no ceiling row for `slack.channel.post` here, so posting is off and the list shows no limit. */
+/** No ceiling row for `slack.channel.post` here, so posting is off and the list shows no limit. */
 const OFF = { on: false } as const
 const json = async (r: Response) => ({ status: r.status, body: (await r.json()) as Record<string, unknown> })
 const put = (p: Principal, hub: ChannelsBinding, body: unknown) => putNotifyChannels(routeCtx(p, hub, { method: 'PUT', path: '/api/notify/channels', body }))

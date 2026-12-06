@@ -27,7 +27,7 @@ async function seedChat(request: APIRequestContext, who: typeof dana): Promise<s
   return id
 }
 const CSP_META = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">`
-/** What the stamp adds after the CSP (S-20 review round 1): no DNS prefetch, and WebRTC taken away before the page's own script. */
+/** What the stamp adds after the CSP: no DNS prefetch, and WebRTC taken away before the page's own script. */
 const STAMP = `${CSP_META}<meta http-equiv="x-dns-prefetch-control" content="off"><script>for(const k of['RTCPeerConnection','webkitRTCPeerConnection','mozRTCPeerConnection'])Object.defineProperty(globalThis,k,{value:undefined,writable:false,configurable:false})</script>`
 const upload = (request: APIRequestContext, who: typeof dana, chatId: string, name: string, body: string | Buffer, extra: Record<string, string> = {}) =>
   call(request, who, 'POST', `/api/chats/${chatId}/attachments`, { bytes: Buffer.from(body), headers: { 'X-File-Name': encodeURIComponent(name), ...extra } })
@@ -221,7 +221,7 @@ test('a file the agent wrote to outputs/ is listed, and downloads for any member
   for (const other of [leo, admin]) expectError(await call(request, other, 'GET', `/api/chats/${chat}/files`), 404, 'not_found')
 })
 
-// S-16: an answer of 25 CSVs and a GIF (past the old 20-file cap) saves whole, and the GIF reads back as image/gif.
+// An answer of 25 CSVs and a GIF (past the old 20-file cap) saves whole, and the GIF reads back as image/gif.
 test('an answer with 25 files and a GIF saves them all (S-16)', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
   const chat = await createChat(request, dana)

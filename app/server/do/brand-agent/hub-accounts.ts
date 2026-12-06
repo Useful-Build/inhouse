@@ -1,4 +1,4 @@
-// The hub's word on the brand's write accounts (Stage 1 M2-D, N9), read inside BrandAgent: the runner's egress holds no
+// The hub's word on the brand's write accounts, read inside BrandAgent: the runner's egress holds no
 // hub binding but ReadGateway (the P5 import boundary), so the write path asks the object (`BrandAgentRpc.hubAccounts`).
 // The hub is the authority on a connection (it owns the sign-in): its `connectedAt` and the Shopify write store's handle
 // (and, Stage 1 M3-S2, its currency) are copied into `connector_accounts` (db/connector-accounts.ts `syncFromHub`), where `resolve`, the claim and the
@@ -25,7 +25,7 @@ const AccountsAnswer = z.discriminatedUnion('ok', [
       // A handle as the hub's config parsers take it (hub/index/schemas.ts SHOP_HANDLE, written out: no hub import here).
       // Anything else is no handle, so a Shopify write is refused; the other accounts are read as usual.
       shop: z.string().regex(SHOP_HANDLE).optional().catch(undefined),
-      // Stage 1 M3-S2: the write store's currency (hub/index/schemas.ts AccountSummarySchema). Anything else is none, so
+      // The write store's currency (hub/index/schemas.ts AccountSummarySchema). Anything else is none, so
       // every refund is refused; the other operations are read as usual.
       currency: z.string().regex(/^[A-Z]{3}$/).optional().catch(undefined),
     })),
@@ -58,7 +58,7 @@ export async function hubAccountFacts(d: {
     d.log({ event: 'actions_accounts_unreadable', why: parsed.success ? 'hub_error' : 'malformed' })
     return []
   }
-  // M2-N: an API route has no D1 handle, only its stores; it passes the connector store itself.
+  // An API route has no D1 handle, only its stores; it passes the connector store itself.
   const accounts = 'accounts' in d ? d.accounts : connectorAccountStore({ db: d.db })
   const out: HubAccountFacts[] = []
   for (const connector of ['shopify', 'slack'] as const) {

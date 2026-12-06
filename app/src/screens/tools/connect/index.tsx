@@ -1,4 +1,4 @@
-// Connect a tool by address (Stage 1 M4-U1, mockups set 1 as Wasim picked them): the Inhouse team pastes a tool's address and the
+// Connect a tool by address: the Inhouse team pastes a tool's address and the
 // step ladder takes it from there, address, sign in or key, review the tools, connected. Its own page (`#/tools/connect`, and
 // `#/tools/connect/<slug>` for a connection already prepared, which is where a sign-in's return lands). Lazy-loaded (App.tsx).
 // The team only: the access matrix refuses everyone else, and a Member or an Admin who finds the page is told so.
@@ -69,7 +69,7 @@ export function ConnectTool() {
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
   useStopOnRestore(() => setBusy(null))
 
-  // Never in the demo, which shows only what a brand's people see (D3): its sample Admin has the technical right, the page is the Inhouse team's.
+  // Never in the demo, which shows only what a brand's people see: its sample Admin has the technical right, the page is the Inhouse team's.
   const manage = !!me?.can.editTechnical && demo === null
   const working = busy !== null
   const say = (at: StepId | 'page', error: unknown, where: Where) => setNotice({ at, n: noticeOf(error, where) })
@@ -176,7 +176,7 @@ export function ConnectTool() {
   }
 
   /**
-   * Where the browser goes to sign in. It goes only to the host the step named (the connection's own authorize address, N40) and only
+   * Where the browser goes to sign in. It goes only to the host the step named (the connection's own authorize address) and only
    * over https; the connection's id is left in the session just before it leaves, so the return finds its page, and never otherwise.
    */
   async function beginSignIn(c: ConnectionDetail): Promise<boolean> {

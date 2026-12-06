@@ -111,7 +111,7 @@ export const TodayAnswerSchema = z.strictObject({
 })
 export type TodayAnswer = z.infer<typeof TodayAnswerSchema>
 
-/** Route 58 `PUT /api/today/:id/aside`: `declined` is P6's, so Today takes only a snooze, a dismissal or an Undo (null). */
+/** Route 58 `PUT /api/today/:id/aside`: `declined` isn't Today's, so Today takes only a snooze, a dismissal or an Undo (null). */
 export const SetAsideBodySchema = z.strictObject({
   reason: z.enum(['snoozed', 'dismissed']).nullable(),
   ifRev: z.number().int().min(0),

@@ -1,4 +1,4 @@
-// What the P4 Watch specs share (W6): the gate for specs that need the multi-config test build, the test controls of
+// What the P4 Watch specs share: the gate for specs that need the multi-config test build, the test controls of
 // route 67, seeding a routine straight into D1 (no route makes one: only `routine_create` does, in a chat), the stage
 // setting, and waiting by condition. The specs run against the multi-config test build the orchestrator starts under the
 // heavy lock (product Worker with containers, hub, recorded Shopify fixture, scripted model, test issuer).

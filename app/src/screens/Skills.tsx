@@ -55,7 +55,7 @@ export function Skills() {
   const ctx = useCtx()
   const { S, agent: st, data } = ctx
   const gate = gateOf(data, 'skills')
-  // U-12: only a brand's people chat or send the Inhouse team a request.
+  // Only a brand's people chat or send the Inhouse team a request.
   const canChat = useCan('chat')
   const canRequest = useCan('teamRequest')
   const tab = useUi(s => s.skillTab)
@@ -128,7 +128,7 @@ export function Skills() {
       <CardGrid size="lg" variant="rows">
         {suggestions.map(s => {
           const req = !!st.requestedSkills[s.n]
-          // U-17: the toast only once the request is filed; a refusal says so through the agent's own notice.
+          // The toast only once the request is filed; a refusal says so through the agent's own notice.
           const add = () => {
             agent.requestSkill(s.n).then(() => showToast(`Your Inhouse team will add "${s.n}" and test it first`), (e: unknown) => console.warn('Inhouse: the skill request was not filed.', e))
           }
@@ -166,7 +166,7 @@ export function byline(s: SkillDef): string {
 
 /** The side rail's key-value rows for a skill's page. */
 export function skillFacts(s: SkillDef): [string, string][] {
-  // No "Works from": it named a stage, and no build has stages (M2-I; the demo since decision A13). "Used" shows only when there is one.
+  // No "Works from": it named a stage, and no build has stages. "Used" shows only when there is one.
   const facts: [string, string][] = []
   const maker = s.by.replace(/, in a chat$/, '')
   facts.push(['Made by', s.mine ? maker : s.by])
@@ -225,7 +225,7 @@ export function SkillPage() {
   const facts = skillFacts(s)
   const references = s.references ?? []
   const canChange = !!s.mine && s.canChange === true
-  // Stage 2 A1: who uses a brand skill. Its maker or an admin turns sharing on and off. A team skill is changed only after
+  // Who uses a brand skill. Its maker or an admin turns sharing on and off. A team skill is changed only after
   // sharing is off (the agent refuses a team skill), and then only by its maker in their own chat.
   const visibility = sharingOf(s)
   const label = sharingLabel(s)
@@ -294,7 +294,7 @@ export function SkillPage() {
           {byline(s) && <span className="mt-2.5 block text-sm text-muted-foreground">{byline(s)}</span>}
         </>}
         actions={!locked && <>
-          {/* Stage 2 A1's rule (who may edit a shared skill) and U-12's (only a brand's people chat). */}
+          {/* Who may edit a shared skill, and that only a brand's people chat. */}
           {mayEdit && canChat && (
             <Button variant="outline" size="lg" onClick={() => newChat(editSkillPrompt(s.n))}>
               <Icon name="edit" size={17} />Edit in a chat
@@ -347,7 +347,7 @@ export function SkillPage() {
       <div className="@container mt-7">
         {/* On a phone, who uses it comes first: it says whose chats these instructions reach before the long read. */}
         {phone && whoUses && <div className="mb-6">{whoUses}</div>}
-        {/* One layout from the first paint (U-07): the label, the instructions' card (a placeholder until they are read) and the side rail are always here, so nothing moves when the instructions arrive. */}
+        {/* One layout from the first paint: the label, the instructions' card (a placeholder until they are read) and the side rail are always here, so nothing moves when the instructions arrive. */}
         <div id="skill-instructions" className="px-1 pb-3 text-base font-medium text-foreground-3">Instructions</div>
         <div className="flex flex-col gap-6 @4xl:flex-row @4xl:items-start">
           <div className="min-w-0 flex-1">

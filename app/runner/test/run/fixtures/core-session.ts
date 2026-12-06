@@ -1,6 +1,6 @@
 // A session process that runs the real session core (src/session/core.ts) under the root, with a fake query and an
 // in-process store and files route (support/fake-egress.ts), so the root's `released` reflects the core's real exit
-// paths. The run's prompt picks the case (P3 R3, #137 review round 1):
+// paths. The run's prompt picks the case:
 //   stop-before-load       a resume whose query waits (the SDK hasn't loaded the transcript yet) until stopped
 //   interrupt-before-load  the same, ended by an interrupt (interrupt() refused, so the abort signal fires)
 //   error-before-load      a resume whose query throws before the SDK's first store call

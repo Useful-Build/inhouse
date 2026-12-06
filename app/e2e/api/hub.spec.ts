@@ -117,7 +117,7 @@ test.describe('no token or secret leaves the hub (acceptance 4: the canary sweep
   test.describe.configure({ timeout: 900_000 })
 
   test('after the morning check ran: the access token, the client secret and the run tokens appear nowhere', async ({ request }) => {
-    // S1: the morning check, Run now, to its end. It reads the store through the hub, so the hub holds a token by now.
+    // The morning check, Run now, to its end. It reads the store through the hub, so the hub holds a token by now.
     const key = crypto.randomUUID().replaceAll('-', '')
     const run = await call(request, dana, 'POST', '/api/routines/routine-morning-check/run', { json: { clientKey: key } })
     expect(run.status, run.text).toBe(200)

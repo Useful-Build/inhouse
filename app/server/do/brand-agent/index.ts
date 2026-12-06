@@ -78,7 +78,7 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
       // hibernation since a spec set them must not drop them. Only while the controls are switched on (route 67's own
       // switch, test-switch.ts); every other build's module has nothing to load anyway.
       if (testControlsOn(env)) loadTestControls(sql)
-      // Stage 1 M2-D (N14): the admitted calls and the asks' records.
+      // The admitted calls and the asks' records.
       createInvocationTables(sql)
       createAskTables(sql)
       const now = () => Date.now()
@@ -105,9 +105,9 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
         turnFacts: turnFactsOf(env.DB),
         onEvent: e => this.hub.onEvent(e),
         sockets: this.hub,
-        // Stage 1 M2-D (N2): the write tools' server only while an operation is enabled.
+        // The write tools' server only while an operation is enabled.
         actionsOn: () => actionsOn(env.DB),
-        // Stage 1 M4-H (N35): the connections' copy, synced beside each turn's start.
+        // The connections' copy, synced beside each turn's start.
         onTurnStart: () => ctx.waitUntil(syncToolConnections(env, 'run_start')),
         chatGone: async chatId => {
           const c = await chatStore({ db: env.DB }).ownerOf(chatId)
@@ -116,7 +116,7 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
       })
       wireP6(this.core, p6Hooks(env, parts))
       this.core.setJobs(jobDeps(env))
-      // Stage 1 M2-D (N14): a turn that proposed a write gets its turn-end task in `storeFinal`'s own step.
+      // A turn that proposed a write gets its turn-end task in `storeFinal`'s own step.
       this.core.addFinalHook(t => this.asks().onTurnFinal(t))
       this.core.ensureSeeds()
       await sched.syncAlarm()
@@ -230,7 +230,7 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   }
   async writeToolCall(turnId: string, n: number, entry: AuditEntry): Promise<void> {
     await this.core.writeToolCall(turnId, n, entry)
-    // Stage 1 M2-D (N14): a call that can propose a write is kept for admission, before the audit route's 204 lets it run.
+    // A call that can propose a write is kept for admission, before the audit route's 204 lets it run.
     recordInvocation(this.ctx.storage.sql, turnId, entry, Date.now())
   }
 
@@ -241,11 +241,11 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   async admitAction(turnId: string, tool: string, inputSha256: string): Promise<AdmitActionAnswer> {
     return this.asks().admit(turnId, tool, inputSha256)
   }
-  /** Stage 1 M4-K3 (N48): an admitted code_run call's stored set, or null (invocations.ts). */
+  /** An admitted code_run call's stored set, or null (invocations.ts). */
   async scriptRun(turnId: string, toolUseId: string): Promise<StoredScriptRun | null> {
     return readScriptRun(this.ctx.storage.sql, turnId, toolUseId)
   }
-  /** Stage 1 M4-K3 (N48): keeps an admitted code_run call's set once; answers the set that stands (invocations.ts). */
+  /** Keeps an admitted code_run call's set once; answers the set that stands (invocations.ts). */
   async keepScriptRun(turnId: string, toolUseId: string, run: StoredScriptRun): Promise<StoredScriptRun | null> {
     return keepScriptRun(this.ctx.storage.sql, turnId, toolUseId, run, Date.now())
   }
@@ -276,7 +276,7 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
     })
   }
 
-  /** Stage 1 M4-W2 (N46): write-tools.ts, the hub's confirmed write tools now. */
+  /** The hub's confirmed write tools now (write-tools.ts). */
   async writeTools(): Promise<ConnectionWriteTools[]> {
     return hubWriteTools({
       connect: this.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'listWriteTools'>, db: this.env.DB,
@@ -346,7 +346,7 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
     return this.core.readTrace(id, scope)
   }
 
-  // ---------- jobs (Stage 1 M1-B, N3) ----------
+  // ---------- jobs ----------
   /** `GET /api/chats/:id/job`: the chat's newest job, or null. The route checked the reader's access to the chat. */
   async chatJob(chatId: string): Promise<Job | null> {
     return this.core.chatJob(chatId)
@@ -371,7 +371,7 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
     this.core.onGrantCreated(grantId, endsAtMs)
   }
 
-  // ---------- the pool (W2) ----------
+  // ---------- the pool ----------
   async containerExited(runner: string, gen: number, cameUp: boolean): Promise<void> {
     this.core.containerExited(runner, gen, cameUp)
   }
@@ -386,7 +386,7 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   async claimTypedLink(runner: string, link: string): Promise<boolean> {
     return this.core.claimTypedLink(runner, link)
   }
-  /** S-26: the links a person typed in the turn's chat (core.ts `chatTypedLinks`), which the answer check keeps. */
+  /** The links a person typed in the turn's chat (core.ts `chatTypedLinks`), which the answer check keeps. */
   async chatTypedLinks(turnId: string): Promise<string[]> {
     return this.core.chatTypedLinks(turnId)
   }
@@ -435,7 +435,7 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
     return { pauseGen: doPauseState(this.ctx.storage.sql).pauseGen, lagSinceMs: lagSince(this.ctx.storage.sql) }
   }
 
-  // ---------- Stage 1 M2-Q (N16): questions ----------
+  // ---------- Stage 1 M2-Q: questions ----------
   /** The question each chat waits on, or null (server/questions/agent.ts). */
   async questionWaits(chatIds: string[]): Promise<Record<string, string | null>> {
     return questionWaits(this.ctx.storage.sql, chatIds)

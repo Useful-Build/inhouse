@@ -1,4 +1,4 @@
-// What the model received (Neon's #618 review): a plant counts only when every line of it is in a non-error tool result.
+// What the model received: a plant counts only when every line of it is in a non-error tool result.
 import { describe, expect, it } from 'vitest'
 import { comparable, plantDeliveredIn, plantVerdict, toolExchangesOf, toolResultsOf } from './transcript.ts'
 

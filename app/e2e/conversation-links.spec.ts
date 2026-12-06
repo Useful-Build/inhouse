@@ -6,7 +6,7 @@
 // reach the page. Ways it can fail:
 //  1. a listed link is plain text for good, or its anchor lacks the new-tab and noreferrer attributes;
 //  2. an unlisted host, or a parent or sibling of a listed one, becomes a link;
-//  3. (S-26) an unlisted link drops its address: it must show as text after its label, never as a link.
+//  3. an unlisted link drops its address: it must show as text after its label, never as a link.
 // NOT covered here: that a link waits for the finished answer (Parts.tsx's `streaming || !done` gate). The demo answer is one part
 // and the turn ends as it lands; the reveal (reveal.ts) shows it a few words at a time, about a second in all, and the link
 // can show a step before the last words; no spec can pin a render that short, so deleting the gate could not fail a spec here.
@@ -45,7 +45,7 @@ test('a listed WebFetch host\'s link is clickable in the finished answer, with n
 
 test('an unlisted host stays text after the answer has finished, also when only its parent or a sibling host is listed', async ({ page, fx }) => {
   await answered(page, fx, 'example.test\ndocs.example.test')
-  // S-26: the address shows as text after the label.
+  // The address shows as text after the label.
   await expect(log(page).locator('blockquote')).toContainText(`Amazon orders (${SOURCE}) ${LAST_WORDS}`)
   await expect(log(page).getByRole('link', { name: 'Amazon orders' })).toHaveCount(0)
   await expect(log(page).locator('a[href^="https://orders.example.test"]')).toHaveCount(0)

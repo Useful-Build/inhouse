@@ -1,5 +1,5 @@
 // Signing in for the real targets, and talking to the test build without the client (the reset and `writeElsewhere` use
-// it). A person is a seeded one (server/seed/brand.ts, W2): the test issuer (W1's test-issuer-mint.ts) signs them in with
+// it). A person is a seeded one (server/seed/brand.ts): the test issuer (test-issuer-mint.ts) signs them in with
 // the key serve.ts made for this run. Under Node the request carries `Cf-Access-Jwt-Assertion` and an `Origin`, as
 // Access and the browser would. Fixtures come from the seed: ids are looked up by email, never written in a test.
 import type { JWK } from 'jose'

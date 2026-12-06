@@ -1,5 +1,5 @@
-// Stage 1's frozen contracts (W0-A): actions.ts, permissions.ts, questions.ts, jobs.ts and their additions to runs.ts and
-// chat.ts. Every expected value is a literal written here from the plan's notes (N3, N9, N11, N18), never read back from
+// The frozen contracts: actions.ts, permissions.ts, questions.ts, jobs.ts and their additions to runs.ts and
+// chat.ts. Every expected value is a literal written here from the plan's notes, never read back from
 // the code under test. Ways it can fail, written down first:
 //  1. a list drifts from the plan (an action state, a guardrail, a job outcome, a turn source or a cancel reason added,
 //     dropped or renamed);
@@ -9,7 +9,7 @@
 //     takes an outcome other than sent or failed;
 //  4. a question with fewer than 2 or more than 4 options, or one option twice, parses;
 //  5. a new chat event (`job.*`, `action.updated`) or the `ask` part doesn't parse, or `turn.queued` refuses a frame with
-//     no `source` (every frame sent before Stage 1).
+//     no `source` (every frame sent before sources existed).
 import { describe, expect, it } from 'vitest'
 import {
   ActionCardSchema, ActionChoiceSchema, ActionFilterSchema, ActionIdSchema, ActionStateSchema, AnswerActionInputSchema, AnswerQuestionInputSchema,

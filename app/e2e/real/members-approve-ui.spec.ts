@@ -186,7 +186,7 @@ test("Dana approves her own write to the marked tool from its card, and can't ap
     await cardOf(mine.id).getByRole('button', { name: 'Approve', exact: true }).click()
     await expect.poll(async () => (await call(request, dana, 'GET', `/api/actions/${mine.id}`)).json.state, { timeout: 45_000, intervals: [500] }).toBe('sent')
 
-    // The mark removed while her next card waits (PR #915 round 1): the card goes to the admins in the same write, so her
+    // The mark removed while her next card waits: the card goes to the admins in the same write, so her
     // Approve is refused, her card reads "Waiting for an admin" with Withdraw, and an admin's OK sends it.
     const next = await danaWrites(request, marked, `next ${marked}`)
     expect(next.approver_kind).toBe('person')

@@ -1,4 +1,4 @@
-// The Skills page over HTTP (routes 79, 84, 85 and 87; P6a W3 and brand skills): the skills the agent has, one skill's
+// The Skills page over HTTP (routes 79, 84, 85 and 87): the skills the agent has, one skill's
 // instructions, deleting a brand skill, and sharing it. Plain request builders (no zod here: the entry's size budget); the transport
 // parses each answer through the shared schema.
 import type { BrandSkillVisibility, SkillDef, SkillPage } from '../../../shared/contract/skill'
@@ -16,6 +16,6 @@ export const readSkillPage = (http: Transport, name: string): Promise<SkillPage>
 export const postSkillDelete = (http: Transport, k: Contract, id: string, ifRev: number): Promise<SkillDef> =>
   http.call({ method: 'POST', path: `/api/skills/brand/${encodeURIComponent(id)}/delete`, schema: 'skill', json: k.BODIES.skillDelete.parse({ ifRev }) })
 
-/** Route 87 (Stage 2 A1): shares a brand skill with the team or takes it back, at the rev of the version the person read. */
+/** Route 87: shares a brand skill with the team or takes it back, at the rev of the version the person read. */
 export const postSkillSharing = (http: Transport, k: Contract, id: string, visibility: BrandSkillVisibility, ifRev: number): Promise<SkillDef> =>
   http.call({ method: 'POST', path: `/api/skills/brand/${encodeURIComponent(id)}/sharing`, schema: 'skill', json: k.BODIES.skillSharing.parse({ visibility, ifRev }) })

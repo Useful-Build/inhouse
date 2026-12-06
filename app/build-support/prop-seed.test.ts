@@ -1,4 +1,4 @@
-// build-support/prop-seed.ts (#968 review H1): each property draws from its own seed, derived from the run's one seed,
+// build-support/prop-seed.ts: each property draws from its own seed, derived from the run's one seed,
 // so two properties in one test draw different inputs and the run's seed replays both.
 import { it as fcIt } from '@fast-check/vitest'
 import fc from 'fast-check'

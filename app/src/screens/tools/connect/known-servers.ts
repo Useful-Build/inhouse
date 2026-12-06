@@ -1,11 +1,11 @@
-// The known servers' settings (Stage 1 M4-U1, N39): matched by the exact endpoint, never the origin. Detect carries no settings (#790), so
+// The known servers' settings: matched by the exact endpoint, never the origin. Detect carries no settings, so
 // the screen passes them to prepare itself. This mirrors the hub's `MANIFESTS` (hub/connectors/mcp/manifests/index.ts): the build-support test
 // connect-known-servers.test.ts keeps the two equal. No imports, so the test reads it as it is.
 
-/** A known server's settings (N39), matched by its exact endpoint. Mirrors the hub's `MANIFESTS`: known-servers.test.ts keeps them equal. */
+/** A known server's settings, matched by its exact endpoint. Mirrors the hub's `MANIFESTS`: known-servers.test.ts keeps them equal. */
 export interface KnownServer { endpoint: string; settings: Readonly<Record<string, string>> }
 export const KNOWN_SERVERS: readonly KnownServer[] = []
-/** The settings prepare carries for this endpoint: the manifest's, or none (detect doesn't carry them, #790). */
+/** The settings prepare carries for this endpoint: the manifest's, or none (detect doesn't carry them). */
 export function settingsFor(endpoint: string, known: readonly KnownServer[] = KNOWN_SERVERS): Record<string, string> {
   let href: string
   try { href = new URL(endpoint).href } catch { return {} }

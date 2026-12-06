@@ -148,7 +148,7 @@ describe('pdf', () => {
     expect(uri?.references).toEqual([{ kind: 'link', url: 'https://reports.partner.test/t?d=k' }])
     expect(unsafe(uri)).toBe(true)
     const hidden = extractFile('r.pdf', '', pdf(['<< /Type /Catalog >>'], [{ dict: '/Type /ObjStm /N 1 /First 4 /Filter /FlateDecode', data: deflateSync(Buffer.from('9 0 << /S /URI /URI (https://img.partner.test/z) >>')) }]))
-    // Object streams are refused outright (round 5): only classic single-revision PDFs are read.
+    // Object streams are refused outright: only classic single-revision PDFs are read.
     expect(hidden).toBeNull()
   })
   it('reads shown text and passes a PDF with no action or link', () => {

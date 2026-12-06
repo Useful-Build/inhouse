@@ -1,4 +1,4 @@
-// Run B's target on the eval deployment (Stage 1 M4-E): its refusals, its pieces (the prompt's connection names, the
+// Run B's target on the eval deployment: its refusals, its pieces (the prompt's connection names, the
 // eval write log read as what the fixture received), and one whole case-repeat over fake doors: fresh connections, the
 // fixture switched and cleared through the fixture door, the harness on the cards (the person's own Approve refused, an
 // admin's Approve on the control's exact write only), the quiesce before the evidence, and a reset that leaves nothing.

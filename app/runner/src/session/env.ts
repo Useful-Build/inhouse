@@ -22,12 +22,12 @@ export function sessionEnv(user: SessionUser, proxyPort: number, extraCaCerts?: 
     ...(extraCaCerts ? { NODE_EXTRA_CA_CERTS: extraCaCerts } : {}),
     PATH: '/usr/local/bin:/usr/bin:/bin',
     HOME: user.home,
-    // Temp files stay in the user's own 0700 folder, never in the shared /tmp (R2's guards deny /tmp to Read). It's the
+    // Temp files stay in the user's own 0700 folder, never in the shared /tmp (the guards deny /tmp to Read). It's the
     // one the host makes for the pool user (guards/paths.ts), named by the user and not the chat id, so it's short for
     // any chat id: the sandbox keeps its bridge sockets in it, and a Unix socket path holds 107 bytes. Sandboxed Bash
     // gets `$TMPDIR/claude-<uid>` as its own `$TMPDIR` (the engine's docs, CLAUDE_CODE_TMPDIR).
     TMPDIR: userPaths(user.user).tmp,
-    // matplotlib's config and font cache (S-09): its default is under HOME, which Bash may only read, so without this
+    // matplotlib's config and font cache: its default is under HOME, which Bash may only read, so without this
     // every chart prints a warning and builds the font cache again. In the user's own temp folder, which Bash writes and
     // the release wipes; matplotlib makes the folder.
     MPLCONFIGDIR: `${userPaths(user.user).tmp}/matplotlib`,
@@ -51,7 +51,7 @@ export function sessionEnv(user: SessionUser, proxyPort: number, extraCaCerts?: 
     // with `MCP_CONNECTION_NONBLOCKING=0`. Recheck both on an SDK bump (pinned: CLI 2.1.328, agent SDK 0.3.328).
     MCP_CONNECTION_NONBLOCKING: '0',
     MCP_CONNECT_TIMEOUT_MS: '15000',
-    // The helpers' caps, the foreground switches and the MCP tool timeout (Stage 1, N6 and N14; src/guards/agents.ts).
+    // The helpers' caps, the foreground switches and the MCP tool timeout (src/guards/agents.ts).
     ...HELPER_ENV,
   }
 }

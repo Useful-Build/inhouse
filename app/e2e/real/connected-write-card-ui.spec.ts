@@ -115,7 +115,7 @@ test('a big connected write: the admin\'s card shows every value, folds the draf
     await checkBothThemes(page, `connected-write-folded-${phone(page) ? 'phone' : 'desktop'}`)
     await card.getByRole('button', { name: 'Show all of Text' }).click()
     await expect(value).not.toHaveAttribute('data-arg-folded')
-    // The same button stays, as Show less, and keeps the focus (PR 911 review round 1).
+    // The same button stays, as Show less, and keeps the focus.
     const less = card.getByRole('button', { name: 'Show less of Text' })
     await expect(less).toHaveAttribute('aria-expanded', 'true')
     await expect(less).toBeFocused()

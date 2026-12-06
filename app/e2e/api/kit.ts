@@ -177,7 +177,7 @@ export interface Row {
   allow: string[]
   services: string[]
   adminWrite: boolean
-  /** Stage 1 M4-X: rows 165 and 166, an Admin's write only through the connection step rule. */
+  /** Rows 165 and 166, an Admin's write only through the connection step rule. */
   adminStep: boolean
   ownerObject: boolean
 }
@@ -209,7 +209,7 @@ export function routeList(): [string, string][] {
 
 export const rowKey = (r: { method: string; pattern: string }) => `${r.method} ${r.pattern}`
 
-/** Row 170 (M4-O1b): the public client ID page, served before sign-in; the one row the sign-in sweeps (401, 403, OPTIONS) don't apply to. */
+/** Row 170: the public client ID page, served before sign-in; the one row the sign-in sweeps (401, 403, OPTIONS) don't apply to. */
 export const PUBLIC_ROW = 'GET /oauth/client.json'
 export const isPublicRow = (r: { method: string; pattern: string }) => rowKey(r) === PUBLIC_ROW
 

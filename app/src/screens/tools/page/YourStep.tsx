@@ -1,7 +1,7 @@
-// The Admin's step (Stage 1 M4-U2a; mockup set 2, screens 1A and 2 in 1A's layout): a card on the tool's own page, where the Inhouse team's
+// The Admin's step: a card on the tool's own page, where the Inhouse team's
 // prepared tool waits for one sign-in or one API key. It also carries "Sign in again" and "Add a new key" when a working tool lost its
-// login: the same card, the same two actions. The login page's host is named before the person leaves (N40); a key is a write-only
-// field with no reveal, checked with the tool before it's saved, and nothing here ever shows it back (N42).
+// login: the same card, the same two actions. The login page's host is named before the person leaves; a key is a write-only
+// field with no reveal, checked with the tool before it's saved, and nothing here ever shows it back.
 import { useEffect, useId, useState } from 'react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'

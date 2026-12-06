@@ -1,4 +1,4 @@
-// Requests to the Inhouse team over HTTP (routes 80 to 83, P6a W3). Plain request builders (no zod here: the entry's size
+// Requests to the Inhouse team over HTTP (routes 80 to 83). Plain request builders (no zod here: the entry's size
 // budget) and the one mapping from the server's records to what the pages read: `AgentState.requestedTools`,
 // `requestedSkills` come from open requests. `teamRequests` also includes the brand's recently closed ones.
 import type { Instant } from '../../../shared/contract/common'

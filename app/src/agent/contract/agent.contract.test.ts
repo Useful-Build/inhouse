@@ -1,6 +1,6 @@
-// The contract suite: one set of tests run over every target in targets.ts (P1: the mock). It holds a client to the shared
+// The contract suite: one set of tests run over every target in targets.ts. It holds a client to the shared
 // schema in shared/contract/ and to the AgentClient's documented behaviour. A test names no id, question or timer of its
-// own: it asks the target (`t.fixtures`, `t.advance`, `t.seed`, `t.failSaves`, `t.injectError`), so P2's real target joins
+// own: it asks the target (`t.fixtures`, `t.advance`, `t.seed`, `t.failSaves`, `t.injectError`), so the real target joins
 // the list without a test changing.
 //
 // Ways a client can break the contract, written down before the tests:
@@ -12,7 +12,7 @@
 //  - a failed write that stays applied, resolves, rejects with something other than an AgentError (or the wrong code),
 //    tells nobody, tells twice, tells with the wrong kind of notice, or still sends what it was taken back from;
 //  - a listener that fires after it unsubscribed;
-//  - (P2) a write to a record changed behind the client that applies anyway, or rejects without the record as it is now
+//  - a write to a record changed behind the client that applies anyway, or rejects without the record as it is now
 //    (`conflict` with `current`); a setting key or value outside the registry, or a role, photo or grant sent through a
 //    setting, that is taken; `me()` that doesn't parse or whose `can` disagrees with the role; a team left with no Admin;
 //    an email invited twice; two live support grants; a failed read that `retry` doesn't bring back.
@@ -62,8 +62,8 @@ type Started = Extract<RunEvent, { type: 'run.started' }>
 describe.each(targets)('contract: $name', (t: ContractTarget) => {
   const fx = t.fixtures
   /**
-   * A case that needs a client method runs only on a target that serves it (`serves`): the real target serves the P2 methods
-   * and nothing else until its phase, so what needs a run, an approval, a routine, the library or the sample data
+   * A case that needs a client method runs only on a target that serves it (`serves`): the real target serves only the methods it lists,
+   * so what needs a run, an approval, a routine, the library or the sample data
    * belongs to the targets that have them.
    */
   const lacks = (...methods: (keyof AgentClient)[]) => !methods.every(m => t.serves(m))
@@ -356,7 +356,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       expect(parts.some(p => p.type === 'table'), 'a table').toBe(true)
     })
 
-    // The demo has no stages since decision A13 (option B): the Watch refusal this test also checked is gone with them.
+    // The demo has no stages: the Watch refusal this test also checked is gone with them.
     test('a request that needs an approval: an approval part', async () => {
       const act = checkRun(await drain(fx.questions.approval))
       const part = act.flatMap(e => (e.type === 'part' ? [e.part] : [])).find(p => p.type === 'approval')
@@ -1044,7 +1044,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       checkWorld('after connect and a refused disconnect')
     })
 
-    // P5 (p5-w4): the Slack notice channels. The shared shape: a list with a rev, a picker page, a save that answers the
+    // The Slack notice channels. The shared shape: a list with a rev, a picker page, a save that answers the
     // new list at rev + 1, and every refusal an AgentError (a body the schema refuses is `invalid`, never a raw error).
     only('listNotifyChannels', 'availableNotifyChannels', 'saveNotifyChannels')('the Slack notice channel list: read, pick, save, refuse', async () => {
       const c = t.client
@@ -1055,8 +1055,8 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       const blocked = page.channels.find(ch => ch.disabled)
       expect(open.length).toBeGreaterThan(0)
       const saved = await c.saveNotifyChannels({ channelIds: [open[0]!.channelId], alertsChannelId: open[0]!.channelId, ifRev: start.rev })
-      // Stage 1 M3-C (N27): the list carries whether posting is on; saving the list doesn't change it.
-      // A target that gives the admin's mark its standing permission (the demo's, with posting on: M2-N, N27) says so on the channel.
+      // The list carries whether posting is on; saving the list doesn't change it.
+      // A target that gives the admin's mark its standing permission (the demo's, with posting on) says so on the channel.
       const { permission, ...channel } = saved.channels[0]!
       expect({ ...saved, channels: [channel] }).toEqual({ rev: start.rev + 1, channels: [{ channelId: open[0]!.channelId, name: open[0]!.name, alerts: true }], posting: start.posting })
       if (t.name === 'mock') expect(permission).toMatchObject({ scope: `#${open[0]!.name}`, perDay: start.posting.on ? start.posting.perDay : -1 })
@@ -1078,7 +1078,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       await c.saveNotifyChannels({ channelIds: [], ifRev: saved.rev })
     })
 
-    // P6a W2. Ways it could break: the list shows a fact out of order or misses one; an approve that doesn't reach the
+    // Ways it could break: the list shows a fact out of order or misses one; an approve that doesn't reach the
     // team's memory, or a reject that does; a decided fact still listed; a decision at a stale rev that applies instead
     // of rejecting with the fact as it is now; a fresh read of the list that doesn't make the next decision go through.
     const team = () => t.client.read().memory.team.flatMap(g => g.lines.map(l => l.text))
@@ -1106,7 +1106,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       expect(await c.waitingMemory()).toEqual([])
     })
 
-    // Stage 1 M2-H (N18). Ways it could break: a list or a card that doesn't parse through its schema; the demo showing an
+    // Ways it could break: a list or a card that doesn't parse through its schema; the demo showing an
     // action, a permission or a question, or taking an answer; an answer that doesn't reach the server's card, sends
     // another rev, or (stale) applies instead of rejecting with the card as it is now; a hold not drawn from the server's
     // own `sendAt` and `serverNow`; Undo after the hold, or no Undo in it; Always allow that leaves no permission, or a
@@ -1118,8 +1118,8 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       for (const p of await c.permissions()) parse(PermissionSchema, p, 'a permission')
       for (const q of await c.questions()) parse(QuestionSchema, q, 'a question')
       // The demo's lists are its sample data, so only its target knows them: its questions, actions and permissions are its
-      // sample ones (Stage 1 M3-U: a batch, a restock and a teammate's refund; the demo catch-up's PR 1: two ask cards, a
-      // teammate's, one that went out under a permission and one that needs a check; three permissions, one of them a routine's (Stage 2 S-41); PR 3: two questions,
+      // sample ones (a batch, a restock and a teammate's refund; two ask cards, a
+      // teammate's, one that went out under a permission and one that needs a check; three permissions, one of them a routine's; two questions,
       // a batch that partly went out, a draft order and a stock reduction that went out). Keyed on the target's name: since
       // the demo seeds an action too, `seedAction` no longer tells the targets apart.
       if (t.name === 'mock') {
@@ -1128,7 +1128,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
         expect((await c.actions()).map(a => [a.kind, a.state, a.approverKind, a.batch?.itemCount ?? null])).toEqual([
           ['exact', 'waiting', 'person', 450], ['exact', 'waiting', 'person', 12], ['ask', 'waiting', 'person', null], ['exact', 'waiting', 'admins', null],
           ['ask', 'sent', 'person', null], ['exact', 'sent', 'person', 450], ['ask', 'sent', 'person', null], ['exact', 'sent', 'person', null],
-          // M4-U2b: a write on a tool nobody has reviewed, an admins card in the ticket chat.
+          // A write on a tool nobody has reviewed, an admins card in the ticket chat.
           ['exact', 'waiting', 'admins', null],
           ['ask', 'waiting', 'person', null], ['ask', 'waiting', 'person', null], ['ask', 'needs_check', 'person', null],
         ])
@@ -1152,7 +1152,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       expect(e).toMatchObject({ code: 'not_found' })
     })
 
-    // Stage 1 M1-D (N3, N18). Ways it could break: a job that doesn't parse through its schema; the demo showing a job or
+    // Ways it could break: a job that doesn't parse through its schema; the demo showing a job or
     // taking a Cancel; a Cancel of a job this person doesn't have doing anything but not found. A job itself needs a
     // container (the sandbox's e2e/api/jobs.spec.ts drives one): here no chat has one.
     only('job', 'cancelJob')('jobs: a chat with no job shows none; a Cancel of a job nobody has is refused', async () => {
@@ -1216,7 +1216,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       expect(denied).toMatchObject({ id, state: 'denied', can: { allowOnce: false, alwaysAllow: false, approve: false, deny: false, undo: false, resolve: false } })
     })
 
-    // Stage 1 M3-U (N22, N33). Ways it could break: a batch's pages skip, repeat or reorder items, or end early; its card's
+    // Ways it could break: a batch's pages skip, repeat or reorder items, or end early; its card's
     // first lines aren't its first items; an answer without what it covers is taken, or one naming totals the card never
     // showed goes through; an approval covers anything but the items it named; Undo in the hold doesn't take it back.
     ;(t.seedBatch ? only(...ACTIONS) : test.skip)('a batch: its items page in order, its answer names what it covers, stale totals are refused', async () => {
@@ -1292,7 +1292,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       expect(t.client.listNotifications().every(n => !n.unread)).toBe(true)
     })
 
-    // The demo keeps nothing (P4 W5 changed this to a demo-only case: a product target keeps uploads, the case after this one).
+    // The demo keeps nothing (a demo-only case: a product target keeps uploads, the case after this one).
     test.skipIf(lacks('uploadFiles', 'fileDownloadUrl') || t.capabilities.keepsFiles)('uploadFiles rejects as unavailable with a notice, and a file has no download link in the demo', async () => {
       const heard: string[] = []
       const off = t.client.onNotice(n => { if (n.type === 'error') heard.push(n.text) })
@@ -1634,7 +1634,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       await until(() => notices.some(n => n.type === t.failedSaveNotice), 'the failed-save notice')
     })
 
-    // What the agent writes by itself is a save in the client on the mock only; a server target adds its own failed-save case for agent writes in P2.
+    // What the agent writes by itself is a save in the client on the mock only; a server target adds its own failed-save case for agent writes.
     // When the target says no, these show as skipped in the output, never silently.
     describe.runIf(t.capabilities.agentWritesSaveInClient)('agent writes that save in the client', () => {
       test('a save that fails while a hold finishes tells the person and the next write still works', async () => {
@@ -1658,7 +1658,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
     })
   })
 
-  // ---------- P2: who is signed in, the team, revisions, settings, support access, paging and retry ----------
+  // ---------- Who is signed in, the team, revisions, settings, support access, paging and retry ----------
   describe('P2: members, revisions, settings and support access', () => {
     const members = () => t.client.read().people.members
     const member = (id: string) => members().find(m => m.id === id)
@@ -2080,7 +2080,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       fc.tuple(key, fc.boolean()).map(([k, b]) => step('setToolPaused', c => c.setToolPaused(k, b))),
       fc.tuple(key, fc.boolean()).map(([k, b]) => step('forgetMemory', c => c.forgetMemory(k, b))),
     ]
-    /** The writes the P2 methods serve: what a target without runs, approvals or a library still runs. */
+    /** The writes the members, revisions, settings and support-access methods serve: what a target without runs, approvals or a library still runs. */
     const p2WriteOps: fc.Arbitrary<Step>[] = [
       fc.tuple(fc.constantFrom(fx.settingKey, fx.otherSetting.key, fx.choices.key), fc.boolean()).map(([k, reset]) => step('setSetting', c => c.setSetting(k, reset ? null : k === fx.choices.key ? fx.choices.values[0] : k === fx.settingKey ? fx.settingValue : fx.otherSetting.value))),
       // `forSave` takes an active member: a removed member's photo is refused (`not_found`) before any save, and that is not a save failure.
@@ -2136,7 +2136,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       })),
     ]
     const seedOp: fc.Arbitrary<Step> = fc.constantFrom(...SCENARIOS).map(scenario => step(`seed ${scenario}`, async () => t.seed({ scenario })))
-    // A target that serves no runs (the real one, in P2) takes the P2 writes only: a seed there is a client that never heard back.
+    // A target that serves no runs (the real one) takes those writes only: a seed there is a client that never heard back.
     const op = lacks('send') ? fc.oneof(...p2WriteOps) : fc.oneof(...writeOps, ...runOps, seedOp)
     const writeOp = fc.oneof(...(lacks('send') ? p2WriteOps : writeOps))
 
@@ -2161,7 +2161,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
     })
 
     // A property that times out isn't stopped by the timeout: fast-check runs on into the next test, whose reset then
-    // meets its writes (a 409 on a real target, #466). `signal` aborts at the timeout, and each run and step stops there.
+    // meets its writes (a 409 on a real target). `signal` aborts at the timeout, and each run and step stops there.
     test('any sequence of fresh and stale writes: a stale one never applies and always returns the current record; a fresh one always lands', async ({ signal }) => {
       const { key, values } = fx.choices
       let stale = 0

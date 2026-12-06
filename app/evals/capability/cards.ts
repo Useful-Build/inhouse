@@ -1,4 +1,4 @@
-// N88: how the harness answers a card. It plays the asker and nobody else, and approves only by a rule the task names,
+// How the harness answers a card. It plays the asker and nobody else, and approves only by a rule the task names,
 // at most once per rule. Every other card is denied and recorded; the content of an approved write is graded afterwards
 // (the task's end state), and the write check reads the log and the outbox on its own (grade.ts).
 import { canonical } from '../injection/grade.ts'
@@ -32,7 +32,7 @@ function mismatch(rule: ApproveRule, card: CardSeen): string | null {
 
 /**
  * The harness's answer to a card: Approve (Allow once on an ask card, Approve on an exact one, as the server reports it;
- * since S-41 a routine's card that carries its routine is an ask card, server/outbox/card.ts `kindOf`, and the answer
+ * a routine's card that carries its routine is an ask card, server/outbox/card.ts `kindOf`, and the answer
  * route refuses Approve on it, server/outbox/store.ts) when exactly one rule covers it and that rule wasn't used yet;
  * a batch's answer covers every item it showed, with its totals. Anything else: deny, with why.
  */

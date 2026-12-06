@@ -1,4 +1,4 @@
-// #487: the groups a multi-order Shopify write names when only part of it went out, read back from the hub's answer.
+// The groups a multi-order Shopify write names when only part of it went out, read back from the hub's answer.
 // The hub's `readTags` (hub/packs/ecommerce-shopify/write/ops/tags.ts) answers `sent: 'unknown'` with the detail
 // `sent 9001,9002; refused 424242` (and `unclear ...`), which `hubError` (hub/index/errors.ts) puts after the code's fixed
 // text: `upstream rejected the request: sent 9001,9002; refused 424242`. The outbox keeps the order numbers for the person

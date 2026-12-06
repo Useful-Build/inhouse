@@ -1,17 +1,17 @@
-// Property tests for the fetch leak check (M1-G, N8) on the real taint store and real handleWebFetch.
+// Property tests for the fetch leak check on the real taint store and real handleWebFetch.
 // Ways it can fail, written down before the implementation:
 //  1. a token from a private result (email, 8+ digit run, #order with 3+ digits, 12+ mixed alphanumeric), captured
 //     from plain text, from a JSON result with escapes next to it, or placed in the URL with adjacent characters, and
 //     placed raw, percent-encoded (1 or 2 rounds), base64url or hex, in a subdomain, path, query name/value, fragment,
 //     or behind a redirect, in any letter case the encoding allows, is not refused with `leak`, or reaches DNS or the
 //     page upstream. Every type x encoding x placement x context is enumerated; fast-check draws the values. Run in
-//     both fetch modes (M3-F, N29): `list` against a listed host, `open` against a host on no list;
+//     both fetch modes: `list` against a listed host, `open` against a host on no list;
 //  2. ordinary public URLs (dates, years, blog paths, timestamps, pagination, docs fragments) and URLs built from the
 //     store's own catalogue (storefront pages, product ids, `?variant=<id>`, skus, titles; decision L2) are refused
 //     when a full store (the recorded fixture with synthetic customers and real-length ids) has been captured chunk
 //     by chunk (products through `products_search`, orders through `orders_search`), while its customer and order
 //     data is refused;
-//  3. (M3-F, #427) junk reads evict a real token and a URL carrying it then passes while that token was read under a
+//  3. junk reads evict a real token and a URL carrying it then passes while that token was read under a
 //     day ago: any mix of junk captures (one result bigger than the whole table included) at any pace, and the real
 //     token re-read or not, must leave every check under a day after its last reading refused.
 import { fc } from '@fast-check/vitest'
@@ -123,7 +123,7 @@ function placeToken(type: TokenType, token: string, encoding: Encoding, placemen
   const text = context === 'adjacent' ? glue(type, token, draw.sep) : token
   let enc = encoding
   // A hostname is lower-cased and DNS-shaped: base64url or a non-label raw/percent form goes as hex there. So does a label
-  // with `--` in the third and fourth places: the host list refuses it at save (A2), so no brand's list can hold that host.
+  // with `--` in the third and fourth places: the host list refuses it at save, so no brand's list can hold that host.
   if (placement === 'subdomain' && (enc === 'b64url' || enc === 'pct1' || enc === 'pct2' || !isDnsLabel(encode(text, enc)) || encode(text, enc).slice(2, 4) === '--')) enc = 'hex'
   let placed = encode(text, enc)
   // Raw `#`, `@` and friends in a path or query: the browser's own escaping (one percent round).

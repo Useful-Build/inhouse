@@ -1,6 +1,6 @@
-// M1-F: the web switches and the two spend fields on the Settings pages. Ways it can fail, written first:
+// The web switches and the two spend fields on the Settings pages. Ways it can fail, written first:
 //  1. a web switch saves under another key, or with the wrong fallback when no row is stored (search off so existing brands don't flip, reading pages on);
-//  2. an Admin can't flip a web switch or edit the list of websites it may read (A2: an Admin's), or a Member can (only
+//  2. an Admin can't flip a web switch or edit the list of websites it may read (an Admin's), or a Member can (only
 //     the Inhouse team's mode opens every public website);
 //  3. the Job budget field saves a value the server refuses (under the $0.25 start hold, over the $100 ceiling), or
 //     refuses one it takes; its default isn't $25;

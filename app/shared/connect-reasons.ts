@@ -1,4 +1,4 @@
-// What each plain reason says, in words (Stage 1 M4-D, N38). The hub's list of codes is `CONNECT_REASONS` in
+// What each plain reason says, in words. The hub's list of codes is `CONNECT_REASONS` in
 // app/hub/connections/reasons.ts; it travels as `connect_refused: <reason>` and the API answers it as `error.reason`.
 // This file holds the sentences and the closed list the product and the browser check a code against (the client bundle
 // imports nothing from the hub at run time, so the list is written out; the type checks below keep it equal to the hub's,

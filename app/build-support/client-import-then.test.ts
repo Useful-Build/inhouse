@@ -1,7 +1,7 @@
 // A lazy module is loaded in its own statement (`const m = await import('./x')`), never as `import('./x').then(m => call(m))`. Vite compiles a
 // dynamic import into `__vitePreload(() => import('./x').then(...), deps)`: the helper wraps the WHOLE chain, so any rejection of the call
 // (an API refusal, a 400 with its reason) is taken for a failed preload, fires `vite:preloadError`, and App.tsx's handler reloads the page
-// (once per 30 s). Found on the connect screens' E2E run (M4-U1): a refused address reloaded the page. Ways it could break, written first:
+// (once per 30 s). Found on the connect screens' E2E run: a refused address reloaded the page. Ways it could break, written first:
 // a client method that chains a call onto its import, so one refusal loses the page the person is on.
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'

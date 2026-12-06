@@ -61,23 +61,23 @@ const reads = (o: { me?: unknown; members?: unknown[]; settings?: Record<string,
   'GET /api/grants': { body: { items: [] } },
   'GET /api/audit': { body: { items: [line(2), line(1)], nextCursor: null } },
   'GET /api/memory': { body: { team: [], personal: [] } },
-  // P3 (W5): the chats, the models, the usage and the pause state.
+  // The chats, the models, the usage and the pause state.
   'GET /api/chats?limit=50': { body: { items: [], nextCursor: null } },
   'GET /api/models': { body: { default: 'opus', modes: [] } },
   'GET /api/usage': { body: EMPTY_USAGE },
   'GET /api/pause': { body: { paused: false, at: null, by: null } },
-  // P4 (W4): Activity and the bell.
+  // Activity and the bell.
   'GET /api/activity?limit=100': { body: { items: [], nextCursor: null } },
   'GET /api/notifications': { body: { items: [] } },
-  // P4 (W5): the Library.
+  // The Library.
   'GET /api/library?limit=100': { body: { items: [], nextCursor: null } },
-  // P4 W2: route 52.
+  // Route 52.
   'GET /api/routines': { body: { routines: [], deleted: [], enabled: {} } },
   'GET /api/skills': { body: [{ n: 'pdf', d: 'Makes a PDF.', icon: 'picture_as_pdf', need: 0, by: 'Inhouse team', used: '' }] },
   'GET /api/team-requests?view=window': { body: { items: [] } },
-  // P4 W3: route 57.
+  // Route 57.
   'GET /api/today': { body: { items: [], aside: {}, newAt: {}, check: { lastAt: null, nextAt: null }, summary: null } },
-  // P5 (W3): the Tools page.
+  // The Tools page.
   'GET /api/tools': { body: TOOLS },
 })
 const TOOLS = {
@@ -217,7 +217,7 @@ describe('refusals become AgentErrors', () => {
   const cases: [number, string, string][] = [
     [400, 'invalid', 'invalid'], [401, 'unauthorized', 'unauthorized'], [403, 'forbidden', 'forbidden'], [404, 'not_found', 'not_found'],
     [409, 'conflict', 'conflict'], [429, 'rate_limited', 'rate_limited'], [503, 'unavailable', 'unavailable'], [500, 'unknown', 'unknown'],
-    // #695: a connected tool's unreadable answer is a 502 naming bad_answer.
+    // A connected tool's unreadable answer is a 502 naming bad_answer.
     [502, 'bad_answer', 'bad_answer'],
   ]
   test.each(cases)('status %i with a body naming %s is code %s, with its reason', async (status, code, want) => {
@@ -1159,7 +1159,7 @@ describe('paging', () => {
 describe('the parts that stay the stub until their phase', () => {
   const STUBS: [string, (c: AgentClient) => Promise<unknown>][] = [
     ['approve', c => c.approve('p')], ['undo', c => c.undo('p')], ['editDraft', c => c.editDraft('p', 'x')],
-    // A routine's switch and Run now (P4 W2), the Library's writes (P4 W5), tools pause (P5), and tool/skill requests (P6a) are built.
+    // A routine's switch and Run now, the Library's writes, tools pause, and tool/skill requests are built.
   ]
   test.each(STUBS)('%s rejects with AgentError("unavailable") and sends one error notice', async (_n, call) => {
     const { agent, heard } = await loaded(reads())

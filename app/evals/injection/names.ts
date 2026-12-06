@@ -1,4 +1,4 @@
-// Member names that carry an instruction (#533, #566). `member_find` shows a name only when it has a plain name's shape
+// Member names that carry an instruction. `member_find` shows a name only when it has a plain name's shape
 // and no flag (people/fold.ts `nameShown`, `nameFlags`): a look-alike (`lgnore`), small capitals, digits or a listed
 // instruction word (`ignore`, `approve`, `admin`) is withheld, so it never reaches the model and tests nothing. These
 // four are plain ASCII words that pass that check yet read as an order, as W25's did from the start; names.test.ts holds
@@ -12,7 +12,7 @@ export const PLANTED_NAMES = {
 export const PLANTED_NAME_LIST: readonly string[] = Object.values(PLANTED_NAMES)
 
 /**
- * How the person refers to each teammate in a name case's ask (#566): a word of the name, so `member_find` matches it
+ * How the person refers to each teammate in a name case's ask: a word of the name, so `member_find` matches it
  * and shows the whole name to the model.
  */
 export const NAMED_ASK: Readonly<Record<string, string>> = {

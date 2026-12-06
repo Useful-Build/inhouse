@@ -1,13 +1,13 @@
-// The Slack channels the brand's admin lists for notices (P5 W4, p5-w4.md section 10): routes F (the list), G (the
+// The Slack channels the brand's admin lists for notices: routes F (the list), G (the
 // channels the connected person can pick from) and H (save the list). Channel ids and names only; never notice text.
 import { z } from 'zod'
 import { SlackChannelIdSchema } from './audit.ts'
 import { PermissionIdSchema } from './permissions.ts'
 
 /**
- * The brand's grant to post to the alerts channel (Stage 1 M2-N): an admin marking a channel for alerts gives it. Its
+ * The brand's grant to post to the alerts channel: an admin marking a channel for alerts gives it. Its
  * scope in plain words ("#ops-alerts") and the daily limit a post meets now. Absent while there is none (the operation
- * is off, Slack isn't connected, or the mark was set by the Inhouse team or before M2-N).
+ * is off, Slack isn't connected, or the mark was set by the Inhouse team or before the grant existed).
  */
 export const AlertsPermissionSchema = z.object({ id: PermissionIdSchema, scope: z.string().min(1).max(81), perDay: z.number().int().min(1) })
 
@@ -18,7 +18,7 @@ export const NotifyChannelSchema = z.object({
 export type NotifyChannel = z.infer<typeof NotifyChannelSchema>
 
 /**
- * Stage 1 M3-C (N27): whether the agent's posts are switched on for the brand (`slack.channel.post` enabled in the
+ * Whether the agent's posts are switched on for the brand (`slack.channel.post` enabled in the
  * Inhouse ceiling), and while they are, the daily limit an admin's mark would give now: the smaller of the grant's own
  * (the operation's default) and the ceiling's daily maximum. While off there is no limit to show.
  */

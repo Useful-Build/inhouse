@@ -1,6 +1,6 @@
-// The settings registry (p2-design.md section 6, C9): every key's scope, its value schema, and whether its value may be
+// The settings registry: every key's scope, its value schema, and whether its value may be
 // stored in the audit log as it is. Values keep the strings the settings page saves (its option labels), and the
-// switches stay booleans, so a demo's saved state still parses. W2 owns this file in P2.
+// switches stay booleans, so a demo's saved state still parses.
 import { z } from 'zod'
 import { InstantSchema } from './common.ts'
 import { MemberIdSchema } from './members.ts'
@@ -45,7 +45,7 @@ const specFor = (row: SettingRow): SettingSpec => { let s = SPECS.get(row); if (
 
 /**
  * The spec of a settings key, or null when it isn't a setting. `p:<id>` (a role), `photo:<id>` and `d:support` (a grant)
- * are never settings, so no role, photo or grant can be written through the settings routes; `r:<name>` waits for P4.
+ * are never settings, so no role, photo or grant can be written through the settings routes; `r:<name>` waits for routines.
  */
 export function settingSpec(key: string): SettingSpec | null {
   const row = settingRow(key)

@@ -1,4 +1,4 @@
-// A chat's saved messages from before C1 (P1) load in the new shapes (store.ts `upgradeMsg`, then `isMsg`). Ways it can
+// A chat's saved messages from before times were stored as instants load in the new shapes (store.ts `upgradeMsg`, then `isMsg`). Ways it can
 // fail, written down first:
 //  1. an answer's `at` saved as epoch ms isn't turned into an instant, or turns into another moment;
 //  2. a work row's time ("8:03 AM") or a routine card's time and next run ("7:00 AM", "Next run Mon, Nov 23 at 7:00 AM")
@@ -45,7 +45,7 @@ async function restored(extras: unknown[]): Promise<ChatMessage[]> {
   const s = useUi.getState()
   return s.chatId === CHAT ? s.extras : s.stash[CHAT]?.extras ?? []
 }
-/** A minute since midnight as it showed before C1 ("8:03 AM"). */
+/** A minute since midnight as it showed before times were stored as instants ("8:03 AM"). */
 const shown = (min: number) => `${Math.floor(min / 60) % 12 || 12}:${String(min % 60).padStart(2, '0')} ${min < 720 ? 'AM' : 'PM'}`
 /** The demo's Monday (Nov 16, 2026) at a local minute: the demo clock's day, which a fresh store runs on. */
 const monday = (min: number) => instantOf(new Date(2026, 10, 16, 0, min).getTime())

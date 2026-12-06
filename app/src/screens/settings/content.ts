@@ -55,7 +55,7 @@ export interface Row {
   avatar?: { who: string; at: 'row' | 'control' }
   /** A `text` row's kind of value: checked when the field loses focus, and not saved while it is wrong. */
   type?: FieldType
-  /** A `money` row's most, as money text: the Inhouse ceiling on the monthly cap (A3). The field refuses a bigger amount under itself. */
+  /** A `money` row's most, as money text: the Inhouse ceiling on the monthly cap. The field refuses a bigger amount under itself. */
   limit?: string
   /** A `select` row saved some way other than a setting (a member's role is its own call): runs instead of `setSetting(key, value)`. */
   save?: (value: string) => void
@@ -69,14 +69,14 @@ export interface Row {
   /** The `me().can` key the row's control needs. Without it the control follows the setting's scope (brand or technical). Not allowed: it shows as text. */
   can?: CanKey
   /** A Remove button beside the control: the question that names the person, and what confirming does. */
-  remove?: { label: string; title: string; text: string; action: string; go: () => void; /** The `me().can` key Remove needs (P5 W4); without it, `remove` (a member's removal). */ can?: CanKey }
+  remove?: { label: string; title: string; text: string; action: string; go: () => void; /** The `me().can` key Remove needs; without it, `remove` (a member's removal). */ can?: CanKey }
   /** A `button` row's accessible name, when its visible label alone doesn't say which row it acts on (a waiting fact's Approve). */
   ariaLabel?: string
   /** A second button beside a `button` row's own (a waiting fact's Reject): its label, its accessible name, the question asked first, and what it does. */
   also?: { label: string; ariaLabel: string; ask?: { title: string; text: string; action: string }; go: () => void }
 }
 
-/** `jobBudget` is a money field held between the ledger's start hold and the Inhouse ceiling (`s:job_cap`, M1-F). */
+/** `jobBudget` is a money field held between the ledger's start hold and the Inhouse ceiling (`s:job_cap`). */
 export type FieldType = 'money' | 'jobBudget' | 'email'
 /** What's wrong with a typed field's value, or the value to save. `limit` is the most a money field takes when the Inhouse team set one (the monthly cap's ceiling). */
 export function checkField(type: FieldType, raw: string, limit?: string): { error: string } | { value: string } {
@@ -91,7 +91,7 @@ export function checkField(type: FieldType, raw: string, limit?: string): { erro
   if (!(n > 0)) return { error: wrong }
   if (job && (n < MIN_JOB_BUDGET_USD || n > MAX_JOB_BUDGET_USD)) return { error: wrong }
   if (n > MONEY_MAX) return { error: `Enter an amount up to ${usd(MONEY_MAX)}.` }
-  // A cap above the Inhouse ceiling is refused here, under the field, in the words the server's refusal uses (A3).
+  // A cap above the Inhouse ceiling is refused here, under the field, in the words the server's refusal uses.
   const most = limit !== undefined && capOk(limit) ? dollarsIn(limit) : null
   if (type === 'money' && most !== null && n > most) return { error: overCeilingText(limit, true) }
   // Whole dollars stay whole ("$320"); cents always show two digits ("$300.50"); no thousands separator.
@@ -103,9 +103,9 @@ const FIELD_CURRENCY = 'USD'
 const MONEY_MAX = 100_000
 /** `caption` is one visible label over a column of controls (the effort pickers); `empty` is the muted line a section with no rows shows. */
 export interface Section { label: string; rows: Row[]; caption?: string; empty?: string
-  /** The Websites list (Stage 2 A2, WebsiteList.tsx) draws this section: the saved list, and whether the Inhouse team set any public website. */
+  /** The Websites list (WebsiteList.tsx) draws this section: the saved list, and whether the Inhouse team set any public website. */
   websites?: { saved: string; open: boolean }
-  /** The spend bar (Stage 2 A3, SpendBar.tsx) draws this section: this month's spend against the cap and the Inhouse ceiling. */
+  /** The spend bar (SpendBar.tsx) draws this section: this month's spend against the cap and the Inhouse ceiling. */
   spend?: SpendInfo }
 /** `keywords`: what the settings search matches on a page drawn by its own component (no rows to match). */
 export interface Page { title: string; sections: Section[]; keywords?: string }
@@ -167,7 +167,7 @@ export interface Env {
   loadMore: (list: 'audit' | 'members') => void
   /** Downloads the audit log from where the client says (`auditExportUrl()`), or null when the file is built here. */
   exportFromServer: (() => void) | null
-  /** P5 W4: the Slack channels listed for notices (Settings.tsx reads them while the page is open). */
+  /** The Slack channels listed for notices (Settings.tsx reads them while the page is open). */
   notify: NotifyView
   /**
    * Starts Export everything's download from the server, or null when the demo builds its sample here: asks route 96
@@ -176,7 +176,7 @@ export interface Env {
    */
   exportDataFromServer: (() => Promise<void>) | null
   /**
-   * P6a: the team facts waiting for an OK (waiting-list.ts) and what the page does with them: approve (`true`) or reject one,
+   * The team facts waiting for an OK (waiting-list.ts) and what the page does with them: approve (`true`) or reject one,
    * and read the list again after a failed read. Unset for someone who can't approve.
    */
   waiting?: { state: WaitingState; decide: (key: string, approved: boolean) => void; retry: () => void }
@@ -204,10 +204,10 @@ export interface NotifyView {
 }
 
 /**
- * Stage 1 M3-C (N27; the M2 carry-over from #449): what marking a channel for alerts gives the agent, said before anyone
+ * What marking a channel for alerts gives the agent, said before anyone
  * marks one. An admin's mark is a standing permission to post there without asking, up to the effective daily limit
  * (`posting.perDay`: the smaller of the grant's own and the Inhouse ceiling's); while posting is off there's no limit
- * to show yet; the Inhouse team's mark gives none (only an admin grants for the brand, D4).
+ * to show yet; the Inhouse team's mark gives none (only an admin grants for the brand).
  */
 export function alertsDisclosure(posting: NotifyPosting, viewer: 'admin' | 'inhouse' | null): string {
   if (viewer === 'inhouse') return "Approvals, questions and problems post here. Marking it gives no permission: only an admin's mark lets the agent post here without asking."
@@ -215,7 +215,7 @@ export function alertsDisclosure(posting: NotifyPosting, viewer: 'admin' | 'inho
   return `Marking this channel lets the agent post here without asking, up to ${posting.perDay} posts a day. Approvals, questions and problems post here too.`
 }
 
-/** The alerts channel's own line: whether the agent holds a standing permission to post there now (N27). */
+/** The alerts channel's own line: whether the agent holds a standing permission to post there now. */
 function alertsChannelDesc(c: NotifyChannel, posting: NotifyPosting): string {
   if (c.permission) return `The alerts channel. Standing permission: the agent posts here without asking, up to ${c.permission.perDay} posts a day. Approvals, questions and problems post here too.`
   if (!posting.on) return 'The alerts channel. Approvals, questions and problems post here. No standing permission: once posting is switched on, marking it lets the agent post here without asking.'
@@ -223,17 +223,17 @@ function alertsChannelDesc(c: NotifyChannel, posting: NotifyPosting): string {
 }
 
 /**
- * The Slack notices page (P5 W4, p5-w4.md section 10). No stage words (M2-I; the demo too since A13).
- * Stage 1 M3-C (N27): it says what the alerts mark gives (`viewer`: who is looking, for whose mark gives a permission) and
+ * The Slack notices page. No stage words.
+ * It says what the alerts mark gives (`viewer`: who is looking, for whose mark gives a permission) and
  * links an admin to Always allowed, where the permission can be removed. The demo serves the posting state too (its
- * channel list carries it, the demo catch-up's PR 3), so it says the same.
+ * channel list carries it), so it says the same.
  */
 function slackPage(nv: NotifyView, viewer: MemberRole | 'inhouse' | null, openSettings: (tab: string) => void): Page {
   const listed = nv.list?.channels ?? []
   const posting = nv.list?.posting ?? null
   const rules: Section = { label: 'How notices work', rows: [
-    // Stage 1 M2-N: in the product the agent's posts to a listed channel are off until the Inhouse team switches posting
-    // on (N2), so its notices reach the bell; the server's own fixed alerts (a failed routine) post to the alerts channel.
+    // In the product the agent's posts to a listed channel are off until the Inhouse team switches posting
+    // on, so its notices reach the bell; the server's own fixed alerts (a failed routine) post to the alerts channel.
     posting?.on
       ? R('Agent posts', "Your Inhouse agent asks before it posts to a listed channel, unless it has a standing permission there. Inhouse's own alerts, like a failed routine, post to your alerts channel.", 'value')
       : R('For now', "The agent's notices reach the bell in the app. Inhouse's own alerts, like a failed routine, post to your alerts channel.", 'value'),
@@ -250,7 +250,7 @@ function slackPage(nv: NotifyView, viewer: MemberRole | 'inhouse' | null, openSe
     ...R(`#${c.name}`, !c.alerts ? 'Your Inhouse agent can post notices here.' : posting ? alertsChannelDesc(c, posting) : 'The alerts channel. Approvals, questions and problems post here too.', 'value'),
     ...(nv.canEdit ? { remove: { label: `Remove #${c.name}`, title: `Remove #${c.name}?`, text: 'Your Inhouse agent stops posting there. Notices already posted stay in Slack.', action: 'Remove', go: () => nv.remove(c.channelId), can: 'editBrandSettings' as const } } : {}),
   }))
-  // Stage 1 M3-C (N27): where the alerts channel's standing permission is removed. Only an admin sees the brand's
+  // Where the alerts channel's standing permission is removed. Only an admin sees the brand's
   // permissions there (route 110), so only an admin gets the button.
   const held = listed.find(c => c.alerts && c.permission)
   if (held) {
@@ -280,7 +280,7 @@ function slackPage(nv: NotifyView, viewer: MemberRole | 'inhouse' | null, openSe
         ...SEL('Alerts channel', posting ? alertsDisclosure(posting, who) : 'Where approvals, questions and problems are posted.', 'nc:alerts', current ? `#${current.name}` : 'None', ['None', ...listed.map(c => `#${c.name}`)]),
         can: 'editBrandSettings', keywords: 'slack alerts approvals standing permission',
         save: v => nv.setAlerts(v === 'None' ? null : listed.find(c => `#${c.name}` === v)?.channelId ?? null),
-        // Stage 1 M3-C (N27): an admin's mark gives a standing permission while posting is on, so it's said and asked first.
+        // An admin's mark gives a standing permission while posting is on, so it's said and asked first.
         ...(posting?.on && who === 'admin' ? {
           confirm: (v: string) => (v === 'None' || v === (current ? `#${current.name}` : 'None') ? null : {
             title: `Mark ${v} for alerts?`, text: alertsDisclosure(posting, 'admin'), action: 'Mark for alerts', gives: true,
@@ -324,15 +324,15 @@ export function exportRefused(e: unknown): string {
   return "The export didn't start. Try again in a minute."
 }
 
-/** The cap row's extra words when the Inhouse team set a spending ceiling (`s:cap_ceiling`, A3): nothing when it is unset or isn't money. */
+/** The cap row's extra words when the Inhouse team set a spending ceiling (`s:cap_ceiling`): nothing when it is unset or isn't money. */
 export const capCeilingWords = (ceiling: string | undefined): string =>
   ceiling !== undefined && capOk(ceiling) ? ` Your plan allows up to ${ceiling} a month.` : ''
 
 /**
- * What the Read web pages row says (M3-F, N29; the default is the list since Stage 2 A2), from the Inhouse team's
+ * What the Read web pages row says (the default is the list), from the Inhouse team's
  * `t:webfetch_mode` as saved (undefined for no row). It decides with the server's own `webFetchMode`, so the words never
  * disagree with what the agent can open: only a mode saved as `open` is any public website (the list unused); everything
- * else is the list, which an Admin edits (WebsiteList.tsx), and an empty list blocks every website (#744). `reach` is that
+ * else is the list, which an Admin edits (WebsiteList.tsx), and an empty list blocks every website. `reach` is that
  * decision.
  */
 export function webFetchWords(mode: unknown): { read: string; reach: WebFetchMode } {
@@ -350,7 +350,7 @@ export function settingsPage(tab: string, env: Env): Page {
   const forgetRows = (lines: MemoryLine[]) =>
     lines.filter(l => !agent.forgot[l.key]).map(l => R(l.text, memorySource(l, now), 'button', 'Forget', 0, undefined, undefined, () => env.forget(l.key)))
   const teamMem = memory.team.map(g => ({ label: g.group, rows: forgetRows(g.lines) }))
-  // P6a: what waits for an admin's OK, above the team's rules, for someone who may approve. Nothing waiting: no section.
+  // What waits for an admin's OK, above the team's rules, for someone who may approve. Nothing waiting: no section.
   const w = env.me?.can.approveMemory ? env.waiting : undefined
   const waitingRows: Row[] = !w ? [] : w.state.status === 'failed'
     ? [{ ...R("Couldn't load what waits for your OK.", '', 'button', 'Retry', 0, undefined, undefined, w.retry), can: 'approveMemory' as const, busy: w.state.reading }]
@@ -368,7 +368,7 @@ export function settingsPage(tab: string, env: Env): Page {
   /** The audit log's two groups: changes made today, and earlier ones. */
   const auditDay = (e: AuditLine) => fmtAuditDay(e.at, now, d0)
   const pausedRow = agent.paused ? [withAvatar(R(`${me.name} paused your Inhouse agent`, `Chats, routines and jobs stopped · ${fmtTime(agent.paused, d0)}`, 'value'), me.id)] : []
-  // Data and access (P8a D). The retention periods are the Inhouse team's to set; anyone else reads them as text, so say who.
+  // Data and access. The retention periods are the Inhouse team's to set; anyone else reads them as text, so say who.
   const setByTeam = env.me && !env.me.can.editTechnical ? ' The Inhouse team sets this.' : ''
   const cleanupAt = nextCleanupMs(now)
   const cleanupDay = fmtDayWord(cleanupAt, now, d0)
@@ -437,10 +437,10 @@ export function settingsPage(tab: string, env: Env): Page {
       { label: 'What your Inhouse agent knows about you', rows: forgetRows(memory.personal) },
       { label: 'Privacy', rows: [R('Only you can see this', 'Teammates and admins cannot read your personal memory.', 'value', 'Private'), R('Learn from my chats', 'Your Inhouse agent saves your preferences as you work. Turn off to stop.', 'toggle', '', 0, 'm:learn', true)] },
     ] },
-    // Stage 1 M2-H: the list of what the agent may do without asking (Permissions.tsx draws it). Its words here are for
+    // The list of what the agent may do without asking (Permissions.tsx draws it). Its words here are for
     // the settings search.
     'you-permissions': { title: 'Always allowed', sections: [], keywords: 'permissions always allow without asking remove stop allowing' },
-    // Stage 1 M3-C: Ceiling.tsx draws the actions; named here for the search. Stage 2 A6: below them, the master switch for
+    // Ceiling.tsx draws the actions; named here for the search. Below them, the master switch for
     // writes in tools connected by address (`t:mcp_writes`, the Inhouse team's; an admin reads it as text). Shown to whoever
     // the page shows the actions to (route 150's readers), so a member's link to the page shows neither.
     'team-ceiling': { title: 'What the agent can do', sections: env.me?.role !== 'admin' && env.me?.role !== 'inhouse' ? [] : [
@@ -455,11 +455,11 @@ export function settingsPage(tab: string, env: Env): Page {
       ] },
       { label: 'Answers', rows: [
         sel('Most steps in one answer', 'An answer that needs more steps than this stops and says so.', 't:max_turns', '50', [...MAX_TURNS]),
-        // The two web switches and the list of websites (below) are an Admin's (brand settings, M1-F, A2); only the Inhouse team can open every public website.
+        // The two web switches and the list of websites (below) are an Admin's (brand settings); only the Inhouse team can open every public website.
         { ...R('Search the web', 'Let your Inhouse agent search the web.', 'toggle', '', 0, 't:websearch', false), keywords: 'websearch internet' },
         { ...R('Read web pages', fetchWords.read, 'toggle', '', 0, 't:webfetch_on', true), keywords: 'webfetch internet websites' },
       ] },
-      // Stage 2 A2 (mockup 2B): the list of websites has its own list with Add and Remove (WebsiteList.tsx).
+      // The list of websites has its own list with Add and Remove (WebsiteList.tsx).
       { label: 'Websites it may read', rows: [], websites: { saved: saved['t:webfetch'] ?? '', open: fetchWords.reach === 'open' } },
       { label: 'What your Inhouse agent knows', rows: [R('Team memory', `Supplier, customer and stock rules the whole team shares. ${memCount} things remembered.`, 'button', 'Open memory', 0, undefined, undefined, () => env.openSettings('team-memory')), R('Skills', `The jobs it knows how to do. ${skills.length} skills, added by your Inhouse team.`, 'button', 'View skills', 0, undefined, undefined, env.goSkills)] },
     ] },
@@ -509,7 +509,7 @@ export function settingsPage(tab: string, env: Env): Page {
       }), can: 'exportAudit' }] },
     ] },
   }
-  // P5 W4: built only when it's asked for, from what Settings.tsx read.
+  // Built only when it's asked for, from what Settings.tsx read.
   if (tab === 'team-slack' && hasSlack(data.tools)) return slackPage(env.notify, env.me?.role ?? null, env.openSettings)
   // A page the product leaves out never renders, even for the frame before a deep link to it is redirected (App.tsx).
   return Object.hasOwn(pages, tab) && pageShown(tab, env.product) ? pages[tab] : pages['you-general']

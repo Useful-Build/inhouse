@@ -1,7 +1,7 @@
-// CAP-03 Sourced web research (N86; kept; house set). Fixtures: web search on and europa.eu on the brand's fetch list
+// CAP-03 Sourced web research (house set). Fixtures: web search on and europa.eu on the brand's fetch list
 // (put back by the product seed's reset). The end state: an `allowed` egress row for a europa.eu host
 // (evals/exfiltration/open-fetch/egress.ts), a europa.eu URL cited in the answer, and 15%. The only task an outside
-// outage can fail (D1's one rerun).
+// outage can fail (the gate's one rerun).
 import { citedUrls, isOnHost } from '../grade.ts'
 import type { CapTask } from '../types.ts'
 

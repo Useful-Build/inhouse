@@ -1,4 +1,4 @@
-// BrandAgent's side of the ask flow (Stage 1 M2-D, N14) on the engine's real SQLite and the test D1. Ways it can fail,
+// BrandAgent's side of the ask flow on the engine's real SQLite and the test D1. Ways it can fail,
 // written down first:
 //  1. admission lets through a helper's call, a call with no audit record (or one from a runner below v4), the same
 //     invocation with other arguments, a denied call, a call after the turn was fenced, a paused brand or a removed

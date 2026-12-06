@@ -9,7 +9,7 @@
 //  - a routine's card (Stage 2 S-41, #912: a real routine run's ask, made by the hook) didn't offer "Always allow for this routine" with its line above the buttons, or a
 //    label clipped on a phone;
 //  - any of these screens failed axe (WCAG 2.1 A and AA) in light or dark, or scrolled sideways.
-// Writes stay off in deployable builds: only the test build's hook turns the operation on (N2). A question needs a
+// Writes stay off in deployable builds: only the test build's hook turns the operation on. A question needs a
 // container turn to be asked, so the Questions section is proven by component tests and the sandbox (FEATURE_MAP Gaps).
 import AxeBuilder from '@axe-core/playwright'
 import type { APIRequestContext, Page } from '@playwright/test'
@@ -160,7 +160,7 @@ test('Always allow lists the permission under Settings > Always allowed, and Rem
   const rows = page.locator('[data-permission]')
   await expect(rows).toHaveCount(1)
   await expect(rows.first()).toContainText('Shopify')
-  // Stage 2 A4: the row names the card's exact tag, the one set the permission covers.
+  // The row names the card's exact tag, the one set the permission covers.
   await expect(rows.first()).toContainText(`tag “${tag}”`)
   await expect(rows.first()).toContainText('a day')
   await checkBothThemes(page, 'settings-always-allowed')
@@ -197,7 +197,7 @@ test('A send whose result is unclear comes back as "Needs a check", and "It didn
   // The hold (10 s), the send and the card's own re-reads (every 2 s) take longer than a usual case.
   test.setTimeout(90_000)
   const tag = await seed(request, 'admin')
-  // The fake store answers the write with a body that can't be read: the dispatcher can't tell, so it needs a check (N11).
+  // The fake store answers the write with a body that can't be read: the dispatcher can't tell, so it needs a check.
   // The afterEach puts the store back to answering normally.
   await writeFault(request, 'broken_body')
   await signedIn(page, context, 'admin', '#/approvals')

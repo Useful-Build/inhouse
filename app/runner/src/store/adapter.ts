@@ -1,7 +1,7 @@
-// The session store adapter (P3 R1). Runs in the session process and mirrors the SDK's transcript to the Worker's store
+// The session store adapter. Runs in the session process and mirrors the SDK's transcript to the Worker's store
 // through the loopback proxy's `/store/*` route; the proxy adds the run's token, so the adapter holds none.
 //
-// Checkpoint and repair (P0 S1): the SDK drops a batch after three failed appends (emitting `mirror_error`), and a resume
+// Checkpoint and repair: the SDK drops a batch after three failed appends (emitting `mirror_error`), and a resume
 // from a store missing a batch fails. So the adapter keeps every batch of the run until the store has confirmed it. At
 // the run's end `checkpoint()` waits for appends still in flight, re-sends each batch the store never confirmed under its
 // own part id (so it lands in its place, and a copy that did land is overwritten, not doubled), then loads every key the

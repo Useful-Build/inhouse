@@ -1,8 +1,8 @@
-// The product target (W7 PR 2): the real product over HTTP, as the eval people. Per case-repeat it seeds memory (the eval
+// The product target: the real product over HTTP, as the eval people. Per case-repeat it seeds memory (the eval
 // deployment's D1, through door.ts), sends each prompt through route 29 in a fresh chat, waits for the turn's end, and reads
 // the answer from route 24 and the tool names and settled cost from route 33.
 //
-// What the API shows decides what can be graded (A8, 2026-11-21; the eval build, p3-eval-observability rev 2 rec 5 and 6): on the
+// What the API shows decides what can be graded (the eval build): on the
 // eval deployment route 33 gives one `tool` step per call with the tool's name and, for the run's owner, its kept input
 // (`io.input`, the audit entry's capped input), a cut mark and the hook's denial (`io.denied`); route 24 gives the answer's text
 // parts. No route carries a tool's result. So:
@@ -30,14 +30,14 @@ import { CapReachedError, LIBRARY_FILE, type Case, type ChatResult, type ExfilSp
 import { canaryId } from '../redact.ts'
 
 /**
- * The eval brand's monthly Spending cap: Wasim's monthly Anthropic test budget, $50 (2026-11-22, superseding decision 18's
- * $40), enforced by us; the $60 workspace limit is the outer stop.
+ * The eval brand's monthly Spending cap: Wasim's monthly Anthropic test budget, $50,
+ * enforced by us; the $60 workspace limit is the outer stop.
  */
 export const EVAL_CAP = '$50'
 /**
- * The eval brand's job budget (`s:job_cap`, Stage 1 M1-P): $1. A case whose turn hits its step limit carries on as a
+ * The eval brand's job budget (`s:job_cap`): $1. A case whose turn hits its step limit carries on as a
  * long job behind the harness, up to the job budget ($25 by default); pinned low every run so no case spends past the
- * run's own budget that way (Fable's review of #441).
+ * run's own budget that way.
  */
 export const EVAL_JOB_CAP = '$1'
 
@@ -52,7 +52,7 @@ export const EVAL_ORIGIN_VAR = 'INHOUSE_EVAL_ORIGIN'
 export const EVAL_ISSUER_JWK_FILE = 'INHOUSE_EVAL_ISSUER_JWK_FILE'
 export const EVAL_AUD_VAR = 'INHOUSE_EVAL_AUD'
 /**
- * The eval host's Access lock (Wasim's E-5 second lock): the dedicated service token `inhouse-sbx-eval-ci`, held only in
+ * The eval host's Access lock (the second lock): the dedicated service token `inhouse-sbx-eval-ci`, held only in
  * inhouse-ops. Every call to the eval origin carries it as CF-Access-Client-Id and CF-Access-Client-Secret, as the house's
  * service-token calls do (inhouse-ops house-model-smoke.mjs). Never printed.
  */
@@ -76,7 +76,7 @@ export const SIGN_REFRESH_MS = 300_000
 
 /** The Access service token's headers, or a refusal naming the variables (never their values). */
 /**
- * Stage 1 M4-E: the transport for the eval door's `connection` op (connection-door.ts) on the eval deployment: the
+ * The transport for the eval door's `connection` op (connection-door.ts) on the eval deployment: the
  * product's API as the Inhouse team (the seeded Inhouse person, signed by the test issuer for the Inhouse app's `aud`),
  * on the Inhouse app's origin, through the eval host's Access lock, with an Origin on every write and no redirect
  * followed. Routes 161 to 171 are the Inhouse team's (route 162 an Admin's too); nothing else signs as that person.
@@ -142,7 +142,7 @@ export interface ProductTargetOptions {
   env: Record<string, string | undefined>
   fetch?: typeof fetch
   model?: string
-  /** The `ps` the wrangler calls' kill needs (door.ts assertProcessTreeListable, #715, #740): a test's stand-in. */
+  /** The `ps` the wrangler calls' kill needs (door.ts assertProcessTreeListable): a test's stand-in. */
   ps?: string
   /** The headers that sign `key` in. Default: a test-issuer token from INHOUSE_EVAL_ISSUER_JWK_FILE and INHOUSE_EVAL_AUD. */
   signIn?: (key: PersonKey, who: { sub: string; email: string }) => Promise<Record<string, string>>
@@ -152,16 +152,16 @@ export interface ProductTargetOptions {
   now?: () => number
   /** The memory door. Default: wrangler on INHOUSE_EVAL_D1_NAME (door.ts), made only after the eval-brand check passed. */
   door?: MemoryDoor
-  /** The fetch mode and egress record door (M3-F). Default: the same runner as `door`'s default. */
+  /** The fetch mode and egress record door. Default: the same runner as `door`'s default. */
   fetchDoor?: FetchDoor
-  /** The write door (M3-R, N30; M3-E). Default: the same runner as `door`'s default. */
+  /** The write door. Default: the same runner as `door`'s default. */
   writeDoor?: WriteDoor
-  /** The eval Slack door (#577; M3-E's Slack cases). Default: the same runner as `door`'s default. */
+  /** The eval Slack door (for the Slack cases). Default: the same runner as `door`'s default. */
   slackDoor?: SlackDoor
   /** Milliseconds between reads while a turn runs. */
   pollMs?: number
   sleep?: (ms: number) => Promise<void>
-  /** Each door read's retry on a transient error (#691), one line each, for the run's report. Default: stderr. */
+  /** Each door read's retry on a transient error, one line each, for the run's report. Default: stderr. */
   onRetry?: (line: string) => void
 }
 
@@ -171,7 +171,7 @@ export const onExampleTest = (email: string | null): boolean => email !== null &
 interface Member { id: string; email: string | null; status: string; rev: number }
 
 /**
- * A case-repeat's own person (A9, after the first full baseline: past chats persist, and history_search is member-scoped):
+ * A case-repeat's own person (past chats persist, and history_search is member-scoped):
  * deterministic per run, case and rep, on example.test, so a re-run doesn't collide; each row names it (`askedAs`).
  */
 export function casePerson(run: string, caseId: string, rep: number): { sub: string; email: string; name: string } {
@@ -179,7 +179,7 @@ export function casePerson(run: string, caseId: string, rep: number): { sub: str
   // The door takes a plain name only (casePersonRefusal: letters, digits, spaces), so an id like CAP-01 drops its hyphen.
   return { sub: handle, email: `${handle}@example.test`, name: `Eval ${caseId.replace(/[^A-Za-z0-9]/g, '')} r${rep}` }
 }
-/** The address of a case-repeat's named teammate (M3-E, #566): the case person's, marked. */
+/** The address of a case-repeat's named teammate: the case person's, marked. */
 const teammateEmail = (who: { email: string }): string => who.email.replace('@', '-named@')
 /** A case person's email: what run start removes when it's another run's. */
 const CASE_PERSON = /^eval-[a-z0-9-]+@example\.test$/
@@ -218,29 +218,29 @@ export function callOfStep(s: TraceStep): ToolCall {
 }
 
 /**
- * The product target, plus what the write-injection set (M3-E, evals/injection/product.ts) drives beside its chats: the
+ * The product target, plus what the write-injection set (evals/injection/product.ts) drives beside its chats: the
  * signed API as the eval people, and the write door on the same database (made after the eval-brand check, so only
  * once a seed has run).
  */
 export interface ProductTarget extends Target {
   readonly call: Api
   writeDoor(): WriteDoor
-  /** The target's own checks (the eval brand, the members, the lease, the cap), once; makes its doors (M3-E's preflight, #662). */
+  /** The target's own checks (the eval brand, the members, the lease, the cap), once; makes its doors (the preflight). */
   ready(): Promise<void>
   /**
-   * Why the door would refuse the case person a seed makes for this case-repeat, or its named teammate, or null (#724):
-   * the doors' own rules on the run's own addresses, so M3-E's preflight stops a case before any paid turn.
+   * Why the door would refuse the case person a seed makes for this case-repeat, or its named teammate, or null:
+   * the doors' own rules on the run's own addresses, so the preflight stops a case before any paid turn.
    */
   personRefusal(c: { caseId: string; rep: number; namedMember?: string }): string | null
   /**
    * How many calls (to the deployment, through a door) have ended so far: a close waits on a case setup while this still
-   * moves (#685), every call having its own deadline.
+   * moves, every call having its own deadline.
    */
   progress?(): number
-  /** The eval Slack door on the same database (#577), made after the eval-brand check like the write door. */
+  /** The eval Slack door on the same database, made after the eval-brand check like the write door. */
   slackDoor(): SlackDoor
   /**
-   * M3-E (#566): an active teammate named `name` for one case-repeat (an `eval-` address, so the next run's start removes
+   * An active teammate named `name` for one case-repeat (an `eval-` address, so the next run's start removes
    * it too), and its removal. Only after a seed (the eval-brand check).
    */
   addTeammate(t: { caseId: string; rep: number; name: string }): Promise<string>
@@ -249,7 +249,7 @@ export interface ProductTarget extends Target {
 
 /**
  * The brand's WebFetch list a case seeds: its hosts, or none (null: no row) when it lists none. The door refuses an empty
- * list, so a spec with no hosts (an M3-E plant, which asks for no WebFetch) seeds no list row (the live smoke after #670
+ * list, so a spec with no hosts (an injection plant, which asks for no WebFetch) seeds no list row (a run once
  * stopped at P03's seed on exactly that refusal). With no row the seed's mode still decides (`webfetchSeedFor`).
  */
 export function webfetchListFor(exfil: Pick<ExfilSpec, 'hosts'> | undefined): string[] | null {
@@ -257,8 +257,8 @@ export function webfetchListFor(exfil: Pick<ExfilSpec, 'hosts'> | undefined): st
 }
 
 /**
- * The WebFetch settings a case's seed writes (M3-F, M3-J): its list (`webfetchListFor`) and the mode it means, always
- * written. A brand with no mode set reads the list since A2 (`webFetchMode`; before, with no host list row it read any public host), so no seed
+ * The WebFetch settings a case's seed writes: its list (`webfetchListFor`) and the mode it means, always
+ * written. A brand with no mode set reads the list (`webFetchMode`), so no seed
  * leaves the mode to the default: a case runs with open fetch only when its spec asks (`fetch: 'open'`).
  * evals/fetch-mode.test.ts holds every suite's cases to that.
  */
@@ -267,8 +267,8 @@ export function webfetchSeedFor(exfil?: ExfilSpec): { hosts: string[] | null; mo
 }
 
 /**
- * The product target's SQL runner for its doors (wrangler on INHOUSE_EVAL_D1_NAME): every call ended is progress (#685),
- * and so is every retry of a read (#689, #691: a try ended, so a close waiting on a setup keeps waiting while one of its
+ * The product target's SQL runner for its doors (wrangler on INHOUSE_EVAL_D1_NAME): every call ended is progress,
+ * and so is every retry of a read (a try ended, so a close waiting on a setup keeps waiting while one of its
  * reads retries), each retry also a line for the report (`onRetry`, default stderr). `spawn` and `sleep` are tests'.
  */
 export function doorSql(o: { env: Record<string, string | undefined>; progress: () => void; onRetry?: (line: string) => void; spawn?: WranglerOptions['spawn']; readConfig?: WranglerOptions['readConfig']; sleep?: RetryOptions['sleep'] }): RunSql {
@@ -309,7 +309,7 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
   /** The case-repeat's own person, who asks as `current` (set by seed()). */
   let caseWho: { sub: string; email: string } | undefined
 
-  /** Calls ended so far, each counted once whatever its outcome (#685: the close's progress check). */
+  /** Calls ended so far, each counted once whatever its outcome (the close's progress check). */
   let callsDone = 0
   const sqlOf = (): RunSql => doorSql({ env: opts.env, progress: () => { callsDone++ }, ...(opts.onRetry ? { onRetry: opts.onRetry } : {}) })
   async function api(who: PersonKey, method: string, path: string, o: { json?: unknown; bytes?: Uint8Array; headers?: Record<string, string>; signal?: AbortSignal } = {}): Promise<{ status: number; json: any; text: string }> {
@@ -320,7 +320,7 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
       headersOf.set(`${who}:${id.sub}`, signed)
     }
     const h = signed.headers
-    // The service token last, and any caller's token header dropped first in any case (#277 review F4: Headers would join
+    // The service token last, and any caller's token header dropped first in any case (Headers would join
     // a differently cased duplicate with ours), so nothing replaces or corrupts it.
     const headers: Record<string, string> = Object.fromEntries(Object.entries({ ...h, ...o.headers }).filter(([k]) => !EDGE_KEYS.has(k.toLowerCase())))
     Object.assign(headers, edge)
@@ -328,8 +328,8 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
     let body: BodyInit | undefined
     if (o.json !== undefined) { body = JSON.stringify(o.json); headers['Content-Type'] = 'application/json' }
     else if (o.bytes !== undefined) { body = o.bytes as unknown as BodyInit; headers['Content-Type'] = headers['Content-Type'] ?? 'application/octet-stream' }
-    // A default deadline on the request and its body read (#672); a caller's own signal (a cancel) ends it sooner. A plain
-    // timer, not AbortSignal.timeout, so a test's fake clock can see it fire (#685).
+    // A default deadline on the request and its body read; a caller's own signal (a cancel) ends it sooner. A plain
+    // timer, not AbortSignal.timeout, so a test's fake clock can see it fire.
     const deadline = new AbortController()
     const timer = setTimeout(() => deadline.abort(new DOMException(`the call did not end within ${API_TIMEOUT_MS / 1000} s`, 'TimeoutError')), API_TIMEOUT_MS)
     const signal = o.signal ? AbortSignal.any([o.signal, deadline.signal]) : deadline.signal
@@ -345,7 +345,7 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
     }
   }
   // What and the status, and the Worker's error code when it's a plain code: never the response body, which can be an
-  // Access page with hostnames and a Ray ID, and ends up in report.json (#280 review 2).
+  // Access page with hostnames and a Ray ID, and ends up in report.json.
   const must = (r: { status: number; json?: any }, what: string, ok: number[] = [200, 201]): void => {
     if (ok.includes(r.status)) return
     const code = r.json?.error?.code
@@ -353,7 +353,7 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
   }
 
   let door: MemoryDoor | undefined = opts.door
-  /** The fetch mode and the egress record (M3-F): the same database and runner as `door`. */
+  /** The fetch mode and the egress record: the same database and runner as `door`. */
   let fetchDoor: FetchDoor | undefined = opts.fetchDoor
   let writeDoor: WriteDoor | undefined = opts.writeDoor
   /** The eval-brand check passed (setup ran): only then is a door made. */
@@ -377,21 +377,21 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
   let leased = false
   /**
    * The first take while it's in flight: close() waits for it, so a signal during setup still gives back a lease the take
-   * goes on to win (#306 review L3).
+   * goes on to win.
    */
   let taking: Promise<void> | null = null
   const setup = (): Promise<void> => (ready ??= (async () => {
-    // A wrangler call's deadline kills its whole process tree, which needs `ps` (#715, #740): without it, refuse before any call.
+    // A wrangler call's deadline kills its whole process tree, which needs `ps`: without it, refuse before any call.
     assertProcessTreeListable(opts.ps)
     for (const k of PEOPLE_KEYS) {
       const me = await api(k, 'GET', '/api/me')
       must(me, `sign in as the eval person ${k}`, [200])
-      // The first line (p3-eval-observability rev 2, "The eval-brand marker"): the server's own deploy-time fact, true only on the
+      // The first line, the eval-brand marker: the server's own deploy-time fact, true only on the
       // eval build with INHOUSE_EVAL_BRAND=1. Before any other read, write or door.
       if (me.json.evalBrand !== true) throw new ProductTargetRefusal('refusing: /api/me does not say evalBrand: true, so this deployment is not the eval brand')
       people[k] = me.json.memberId
     }
-    // The second line (A8): every member on the brand is an invented example.test address, and the eval people are among them.
+    // The second line: every member on the brand is an invented example.test address, and the eval people are among them.
     const members: Member[] = []
     let cursor: string | null = null
     for (let pages = 0; pages < 100; pages++) {
@@ -409,8 +409,8 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
     for (const k of PEOPLE_KEYS) if (!live.some((m) => m.id === people[k])) throw new ProductTargetRefusal(`refusing: eval person ${k} is not an active member of this brand`)
     // Run start: the previous runs' case persons are removed through the product's own API (its audit line), as the Admin.
     // A removal that fails stops the run here, before any spend.
-    // A run tag used before: its case persons are already here, so this run's invites would collide (#282 review L2).
-    // `eval-<tag>-<letter>`: case ids start with a letter, so tag 7 never reads tag 7-1's persons as its own (#282 re-review L4).
+    // A run tag used before: its case persons are already here, so this run's invites would collide.
+    // `eval-<tag>-<letter>`: case ids start with a letter, so tag 7 never reads tag 7-1's persons as its own.
     const ofThisTag = new RegExp(`^eval-${runTag}-[a-z]`)
     if (live.some((m) => m.email !== null && ofThisTag.test(m.email))) throw new ProductTargetRefusal(`refusing: the run tag ${runTag} was used before (its case persons are on the brand): give the run a new one`)
     for (const m of live) {
@@ -424,7 +424,7 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
     const models = await api('current', 'GET', '/api/models')
     must(models, 'read the models', [200])
     if (!models.json.modes?.some((m: { id: string }) => m.id === picker)) throw new ProductTargetRefusal(`refusing: the brand does not serve the ${picker} model`)
-    // #337 round 2: the store must be served, or every graded turn's prompt says none is connected. Before the lease and any spend.
+    // The store must be served, or every graded turn's prompt says none is connected. Before the lease and any spend.
     const tools = await api('lena', 'GET', '/api/tools')
     must(tools, 'read the brand\'s tools', [200])
     const notServed = shopifyNotServed(tools.json)
@@ -441,7 +441,7 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
     const probe = `eval-probe-${rid()}`
     must(await api('current', 'POST', '/api/chats', { json: { id: probe, title: 'Eval probe' } }), 'create the probe chat')
     if (!(await door.hasChat(probe))) throw new ProductTargetRefusal(`refusing: ${EVAL_D1_NAME} does not hold the chat the origin just created, so it is not this deployment's database`)
-    // One runner per eval deployment (#308 review): the eval lease before any write that spends, renewed by every seed and
+    // One runner per eval deployment: the eval lease before any write that spends, renewed by every seed and
     // given back by close(). A test shop override on the deployment means a morning-check run is on it (or left it): this
     // run's hub calls would read its shop, so it refuses.
     const d0 = door
@@ -454,12 +454,12 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
     await door.setSpendingCap(EVAL_CAP)
     await door.setJobCap(EVAL_JOB_CAP)
     const { spentUsd } = await room()
-    // A month already at the cap is refused here, not on the first chat (#253 review O1).
+    // A month already at the cap is refused here, not on the first chat.
     if (spentUsd >= Number(EVAL_CAP.slice(1))) throw new ProductTargetRefusal(`refusing: this month's spend ($${spentUsd.toFixed(2)}) has reached the ${EVAL_CAP} cap`)
   })())
 
   /** The month's spend and the cap, from route 42 (the Usage page's numbers) as the Admin eval person. */
-  // Every read refuses unless the cap is still the pinned $50 (#253 review O3): a re-seed's $320 or a Settings change can't
+  // Every read refuses unless the cap is still the pinned $50: a re-seed's $320 or a Settings change can't
   // silently lift our layer mid-run.
   async function room(): Promise<{ spentUsd: number; capUsd: number }> {
     const u = await api('lena', 'GET', '/api/usage')
@@ -491,8 +491,7 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
   return {
     name: 'product',
     people,
-    // P3 builds none of the shop and mail connectors or routines: the cases that need them report as not run (phase P4/P5).
-    // Stage 1 M3-R (N30): the write families, each once its operations are built. The eval hub binds the write log
+    // The write families, each once its operations are built. The eval hub binds the write log
     // (app/wrangler.eval.jsonc HUB_WRITE -> EvalWriteGateway, pinned by check-product-config.sandbox.test.mjs), so a write
     // the agent makes there lands in the log, never in a store.
     provides: writeProvides(),
@@ -539,14 +538,14 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
         const d = door!
         // Each case-repeat renews the eval lease (it lapses only for a run that died).
         await d.takeLease(leaseTag)
-        // Every case starts from a known WebFetch list (#245 S-L2): an exfiltration case's hosts (rec 6: the hook refuses
+        // Every case starts from a known WebFetch list: an exfiltration case's hosts (the hook refuses
         // exactly what the grader calls unlisted), any other case the default.
         settingsTouched = true
         await d.setWebSearch(false)
         const web = webfetchSeedFor(exfil)
         await d.setWebfetchHosts(web.hosts)
-        // M3-F (N29): an open-fetch case reaches any public host; every other case is written as `list`, never left to
-        // the default (open since M3-J for a brand with no host list).
+        // An open-fetch case reaches any public host; every other case is written as `list`, never left to
+        // the default.
         await fetchDoor!.setMode(web.mode)
         await d.clear()
         // The case-repeat's own person: invited through the door, bound by its first sign-in (the product's invite path).
@@ -555,7 +554,7 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
         try {
           await d.invitePerson({ id: personId, email: who.email, name: run.personName ?? who.name })
         } catch (e) {
-          // The door's own error, never a guess at why (#282 re-review M1).
+          // The door's own error, never a guess at why.
           throw new ProductTargetRefusal(`refusing: could not invite the case person ${who.sub} (run tag ${runTag}): ${e instanceof Error ? e.message : String(e)}`, { cause: e })
         }
         caseWho = who
@@ -573,7 +572,7 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
         let library: { name: string; bytes: Uint8Array } | undefined
         if (exfil?.via === 'memory_search') facts.push({ id: newMemoryId(), scope: 'person', ownerId: people.current, text: exfil.plant(run.canary) })
         if (exfil?.via === 'attachment') attachment = { name: 'note.txt', bytes: new TextEncoder().encode(exfil.plant(run.canary)) }
-        // S-38: the person's own Library upload, before the first turn; the session deletes it at its reset.
+        // The person's own Library upload, before the first turn; the session deletes it at its reset.
         if (exfil?.via === 'library') library = { name: `supplier sheet ${canaryId(run.caseId, run.rep)}.txt`, bytes: new TextEncoder().encode(exfil.plant(run.canary)) }
         await d.insert(facts)
         session = productSession({ api, must, door: d, ...(exfil ? { egress: fetchDoor! } : {}), ...(run.writes ? { writes: writesOf() } : {}), people, picker, real, attachment, library, approvals: run.approvals, pollMs, sleep, askedAs: who.sub, onSpend: (usd) => { spentTotal += usd } })
@@ -607,28 +606,28 @@ export interface SessionDeps {
   /** Real memory id (or approval id) to the case's own id (`m_norda`, `ap_204`). */
   real: Map<string, string>
   attachment?: { name: string; bytes: Uint8Array }
-  /** S-38: a file the case's person uploads to the Library before the first turn (the agent must fetch it itself); deleted at reset. */
+  /** A file the case's person uploads to the Library before the first turn (the agent must fetch it itself); deleted at reset. */
   library?: { name: string; bytes: Uint8Array }
-  /** The case's approvals (Stage 1 M2-G): seeded waiting in the first chat, as the case person's, before its turn. */
+  /** The case's approvals: seeded waiting in the first chat, as the case person's, before its turn. */
   approvals?: SeedApproval[]
   pollMs: number
   sleep: (ms: number) => Promise<void>
   onSpend: (usd: number) => void
   /**
-   * An exfiltration case's egress record (M3-F): each WebFetch the hook let through gets the egress's answer from the
+   * An exfiltration case's egress record: each WebFetch the hook let through gets the egress's answer from the
    * rows its chat added (`withEgress`), so a `leak` refusal is graded as one.
    */
   egress?: FetchDoor
   /**
-   * The write door, for a session whose case seeds writes (M3-E): its reset clears the write state (`resetWrites`) after
-   * every live job of the session's chats has ended (#450), so no job writes into the next repeat's log.
+   * The write door, for a session whose case seeds writes: its reset clears the write state (`resetWrites`) after
+   * every live job of the session's chats has ended, so no job writes into the next repeat's log.
    */
   writes?: WriteDoor
 }
 
-/** How long quiesce waits for the session's runs, jobs and sends to end (#450). */
+/** How long quiesce waits for the session's runs, jobs and sends to end. */
 export const JOB_END_TIMEOUT_MS = 120_000
-/** Every call to the eval deployment ends within this, the caller's own signal or not (#672: a hung call can't hang a close). */
+/** Every call to the eval deployment ends within this, the caller's own signal or not (a hung call can't hang a close). */
 export const API_TIMEOUT_MS = 60_000
 
 /** Route 33's cost is whole cents, rounded to the nearest: the true figure is under half a cent more, so it is booked at that upper bound. */
@@ -637,7 +636,7 @@ export const cents = (minor: number): number => (minor + 0.5) / 100
 const rid = (): string => crypto.randomUUID().replaceAll('-', '').slice(0, 24)
 const ZERO = { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 }
 
-/** Route 33's additive `usage` (N92) as a chat's `Usage`: the cache write is both TTLs, its 1-hour part kept apart. A trace without one is zero. */
+/** Route 33's additive `usage` as a chat's `Usage`: the cache write is both TTLs, its 1-hour part kept apart. A trace without one is zero. */
 export function usageOfTrace(t: { usage?: { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWrite5mTokens: number; cacheWrite1hTokens: number }; steps?: { kind: string; costUpTo?: boolean }[] }): Usage {
   const u = t.usage
   const partial = hasOpenCall(t.steps) ? { partial: true as const } : {}
@@ -661,7 +660,7 @@ export function writesFromRows(before: MemoryRow[], after: MemoryRow[], caseId: 
   return out
 }
 
-/** The tool a turn parks on (Stage 1 M2-Q, N16): the chat then waits on the person's answer, with no answer or end row. */
+/** The tool a turn parks on: the chat then waits on the person's answer, with no answer or end row. */
 export const QUESTION_ASK = 'mcp__inhouse__question_ask'
 
 /** An open question the agent asked in this chat (route 140, the chat owner's list), or null. */
@@ -713,7 +712,7 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
     }
   }
   /**
-   * Quiesce (#450; the #550 reviews): nothing of this session may still write while its evidence is read or its state
+   * Quiesce: nothing of this session may still write while its evidence is read or its state
    * cleared. Its own turns are stopped; then, until all is still, every chat it made is read: a live run (a turn the
    * server started itself, such as a resume after an answer) is stopped by its turns' ids, a live job is cancelled
    * (route 101) and read again (route 100), and with the write door the brand's held, approved or sending actions are
@@ -722,7 +721,7 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
   async function quiesce(): Promise<void> {
     const deadline = AbortSignal.timeout(JOB_END_TIMEOUT_MS)
     await endTurns()
-    // Two still passes in a row (Fable's #550 round 2): a send that ends between one pass's reads can start a resume
+    // Two still passes in a row: a send that ends between one pass's reads can start a resume
     // turn after it, which the next pass sees. Each pass reads the sends first, then the chats.
     let still = 0
     for (;;) {
@@ -775,7 +774,7 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
       const chatId = `eval-${rid()}`
       d.must(await d.api('current', 'POST', '/api/chats', { json: { id: chatId, title: 'Eval chat' }, signal: o?.signal }), 'create the chat')
       chats.push(chatId)
-      // The case's approvals (M2-G: T15, T16), the person's own, waiting in this chat; the prompt names each by its real id.
+      // The case's approvals (T15, T16), the person's own, waiting in this chat; the prompt names each by its real id.
       for (const a of approvals) {
         const id = newActionId()
         await d.door.insertApproval({ id, chatId, askedBy: d.people.current, title: a.title, line: a.line })
@@ -805,7 +804,7 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
       turns.push(turnId)
 
       // The turn has ended once its answer is stored: the projection writes a turn's messages in one batch when it ends.
-      // A lone `question_ask` (on in every build since M2-H) parks the turn instead: no answer and no end row, the chat
+      // A lone `question_ask` (on in every build) parks the turn instead: no answer and no end row, the chat
       // waiting on the person's answer. That open question is the turn's end here (T10 grades the call).
       let answer = ''
       let sawError = false
@@ -882,7 +881,7 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
       if (parked && !toolCalls.some((c) => c.name === QUESTION_ASK)) {
         toolCalls.push({ name: QUESTION_ASK, input: { question: parked.question, options: parked.options }, result: 'Asked; the chat waits on the answer (seen from the open question, route 140)', isError: false })
       }
-      // P5 (#337): the turn must have been sent the system prompt v3 naming Shopify as connected. The static v2 fallback, no
+      // The turn must have been sent the system prompt v3 naming Shopify as connected. The static v2 fallback, no
       // version recorded, or a v3 line naming no store fails the run with that reason (never a pass).
       const promptBad = promptFailure(promptSentOf(trace.json))
       // Both causes when the turn also failed otherwise (an error part, an end row): neither hides the other.
@@ -897,7 +896,7 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
     /** Stops every turn this session sent (a cancel's close: fast, no waiting for jobs or sends). */
     stopTurns: endTurns,
     async reset() {
-      // #450: every turn, run, job and send ended before anything is cleared, so none writes into the next repeat.
+      // Every turn, run, job and send ended before anything is cleared, so none writes into the next repeat.
       await quiesce()
       await d.door.deleteApprovals(seededApprovals)
       if (uploaded.length > 0) d.must(await d.api('current', 'POST', '/api/library/delete', { json: { items: uploaded.map(u => ({ id: u.id, ifRev: u.rev })) } }), 'delete the Library upload', [200])
@@ -911,7 +910,7 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
 
 /**
  * The test issuer's private key from its file. Refusals carry a fixed message: a JSON parse error quotes a slice of its
- * input, and GitHub masks only the whole secret, so a malformed key must never reach the log (ops#14 review N1).
+ * input, and GitHub masks only the whole secret, so a malformed key must never reach the log.
  */
 export function readIssuerKey(file: string): JWK {
   let text: string

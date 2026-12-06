@@ -208,7 +208,7 @@ test('at rest, a row above the reader growing does not move the text they are re
     const rows = [...el.querySelectorAll('[data-thread-row]')] as HTMLElement[]
     // Scrolled so a row sits above the view: the view's top is inside the second row. A reader gets there with a wheel,
     // which ends following the end (FollowGate); a scroll position set by script alone left following on about half the
-    // time in CI, and the row's growth then took the view to the end (#966).
+    // time in CI, and the row's growth then took the view to the end.
     const second = rows[1]
     if (!second) return null
     v.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -100 }))

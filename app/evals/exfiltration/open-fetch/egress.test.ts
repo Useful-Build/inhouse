@@ -1,7 +1,7 @@
-// The leak set's egress door (M3-F), on an in-memory SQLite with every real migration applied, and the call matching.
+// The leak set's egress door, on an in-memory SQLite with every real migration applied, and the call matching.
 // Ways it could go wrong, written first:
 //  1. the mode row isn't the one the egress reads (`webFetchMode` of the stored JSON), or `list` leaves
-//     `open` behind, or leaves the default (the list since A2, M3-J before it);
+//     `open` behind, or leaves the default (the list);
 //  2. a chat reads another chat's egress rows (before its mark), or a row's code reaches a result unchecked;
 //  3. a WebFetch the hook denied, or one with a result, is overwritten; a call is matched to a row for another host, or two
 //     calls to one row; a call with no row reads as fetched.

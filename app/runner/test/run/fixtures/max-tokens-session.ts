@@ -1,4 +1,4 @@
-// A session for the output-limit test (S-45 round 1): the real SDK and CLI against the scripted model, nothing else.
+// A session for the output-limit test: the real SDK and CLI against the scripted model, nothing else.
 // Prints one JSON line per assistant message and one for the result, and one when the SDK throws after an error result.
 // Env: PATH, HOME, CLAUDE_CONFIG_DIR, ANTHROPIC_BASE_URL, ANTHROPIC_API_KEY, the CLI's quiet switches, WORK_DIR.
 import { query } from '@anthropic-ai/claude-agent-sdk'

@@ -1,4 +1,4 @@
-// The product has no models until chat arrives (P3), so every screen with the composer must render without them.
+// The product has no models until chat arrives, so every screen with the composer must render without them.
 // The Worker logged a render crash on `/` (activeMode returned nothing, the Composer read `.id` of it). Specs here fail
 // on any client error report, so a screen that throws can't pass by showing its error boundary.
 import { expect, test } from '../support/test-build/index.js'

@@ -9,7 +9,7 @@
 //   records), a `fail` step for a hook that denied a call (an `approval` step for one deferred to a person; an allowed
 //   hook adds nothing beside its step), one `model` step per model call that was granted (its grant to its close).
 //   `cost` and `tokens` from the calls (closed at their price, open at their worst case, as the usage sweep reads them).
-//   `usage` (N92): the split, summed over the closed calls only.
+//   `usage`: the split, summed over the closed calls only.
 // - The runs signal: `runs_failed` is red when 3 turns of the last hour failed, or over 20% of them once at least 5 ended
 //   (#159 rounds 1 and 2: a total outage at low volume still shows), counting failures other than the caps and the
 //   brand's own choices (`cap_reached`, `turn_budget`, `budget_busy`, `model_off`; stop and interrupt aren't failures);
@@ -82,7 +82,7 @@ export function traceOf(sql: SqlStorage, id: string, scope: RunScope, nowMs: num
   const at = (ms: number) => Math.min(Math.max(0, ms - startMs), durationMs)
   let micro = 0
   let tokens = 0
-  // Summed over closed calls only (N92): an open call's running usage would make the total move under a reader.
+  // Summed over closed calls only: an open call's running usage would make the total move under a reader.
   const sum: TraceUsage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0 }
   let closed = false
   const steps: TraceStep[] = []
@@ -144,9 +144,9 @@ export function traceOf(sql: SqlStorage, id: string, scope: RunScope, nowMs: num
   // Stable: records of one moment keep their order (steps, then hooks, then calls).
   steps.sort((a, b) => a.startMs - b.startMs)
   const root: TraceStep = { label: 'Inhouse agent', kind: 'root', startMs: 0, endMs: durationMs, depth: 0, detail: `${turns.length} ${turns.length === 1 ? 'question' : 'questions'}` }
-  // The prompt version each turn was sent (P5, #337), when any turn recorded one: additive, so older traces read the same.
+  // The prompt version each turn was sent, when any turn recorded one: additive, so older traces read the same.
   const promptVersions = turns.map(t => t.prompt_version ?? null)
-  // And the apps each built prompt named as connected (#337 round 3), beside it: null where none was recorded.
+  // And the apps each built prompt named as connected, beside it: null where none was recorded.
   const promptApps = turns.map(t => (t.prompt_apps == null ? null : JSON.parse(t.prompt_apps) as string[]))
   return {
     id, title: (turns[0]?.text ?? '').slice(0, 120), durationMs, cost: { minor: Math.round(micro / 10_000), currency: 'USD' },
@@ -158,7 +158,7 @@ export function traceOf(sql: SqlStorage, id: string, scope: RunScope, nowMs: num
 export function runsHealth(sql: SqlStorage, nowMs: number, quarantined: number): RunsHealth {
   const n = (q: string, ...a: SqlStorageValue[]) => sql.exec<{ n: number }>(q, ...a).one().n
   const ended = n("SELECT COUNT(*) AS n FROM turns WHERE state = 'ended' AND ended_at_ms >= ?", nowMs - HOUR_MS)
-  // Known gap (#159 round 2): with `budget_busy` left out, a gate that refuses `held` when it shouldn't (the round 1 F1
+  // Known gap: with `budget_busy` left out, a gate that refuses `held` when it shouldn't (the round 1 F1
   // class) shows on no signal here; only the gate's tests cover it. A hold that leaks still shows on W4's
   // `usage_stranded` after about 2 hours.
   const failed = n(

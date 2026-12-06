@@ -1,4 +1,4 @@
-// WriteGateway (Stage 1 M2-C, N13): a named WorkerEntrypoint, re-exported from hub/index/index.ts, bound ONLY by
+// WriteGateway: a named WorkerEntrypoint, re-exported from hub/index/index.ts, bound ONLY by
 // `app/server/outbox/dispatch.ts` as `HUB_WRITE`. The agent's sandbox never holds this binding, and ReadGateway never
 // writes. Every unexpected exception is logged as `internal` without its text and returned as `sent: 'unknown'`.
 //
@@ -32,17 +32,17 @@ export class WriteGateway extends WorkerEntrypoint<Env> implements WriteApi {
   #deps(): WriteGatewayDeps {
     const hubEnv: HubEnv = this.env
     const live = {
-      // Stage 2 A0: the write SignIn of the pack the key belongs to (Stage 1 M7-H1, N79, hub/packs/writes.ts), only when
+      // The write SignIn of the pack the key belongs to (Stage 1 M7-H1, N79, hub/packs/writes.ts), only when
       // that pack's write app is configured. Unconfigured: refused here, nothing woken or sent.
       shopifyWrite: async (input: ShopifyWriteOperationInput): Promise<WriteResult> => {
         const side = writeSideFor(input.operation)
         if (side.shopOf(hubEnv) === null) return { ok: false, error: hubError('not_configured', 'shopify_write'), sent: 'no' }
         return shopifyWriteVia(side.writeSignIn(hubEnv), input)
       },
-      // Stage 2 A0: refused `not_configured` unless the Slack account is active (connectors/slack/outbox.ts).
+      // Refused `not_configured` unless the Slack account is active (connectors/slack/outbox.ts).
       slackChannelPost: (input: WriteOperationInput) =>
         postSlackOutboxAction(signInFor(this.env, SLACK_ACCOUNT) as unknown as SlackOutboxStub, input),
-      // Stage 1 M4-W2 (N46): the connection's own object runs the write (connections/write-call.ts), its pins checked
+      // The connection's own object runs the write (connections/write-call.ts), its pins checked
       // there against the record now. Reached only while `mcpWritesOn` below is true.
       mcpToolCall: (input: McpWriteInput) => mcpWriteVia(signInFor(this.env, input.accountId) as unknown as ConnectionOpStub, input),
     }
@@ -50,7 +50,7 @@ export class WriteGateway extends WorkerEntrypoint<Env> implements WriteApi {
       // The test build turns MCP writes on for its own specs (compiled in AND switched on).
       return { ...live, mcpWritesOn: true }
     }
-    // Stage 2 A6: every other build reads the hub's half of the master switch from its own variable, at each call.
+    // Every other build reads the hub's half of the master switch from its own variable, at each call.
     return { ...live, mcpWritesOn: hubMcpWritesOn(hubEnv) }
   }
 

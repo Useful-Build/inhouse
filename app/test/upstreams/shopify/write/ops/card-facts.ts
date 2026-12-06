@@ -1,4 +1,4 @@
-// The fake's card-facts queries (Stage 1 M3, card details, #488): an order's name, customer and current total, and a
+// The fake's card-facts queries: an order's name, customer and current total, and a
 // variant's product title, title and SKU, by `nodes(ids:)`. Queries only: they change nothing and are logged as reads.
 // An id the fake doesn't hold answers null, as Shopify's `nodes` does. `CardOrders` asks the customer, so the fake
 // answers it only while its grant holds `read_customers` (else ACCESS_DENIED, as Shopify does for a missing scope);

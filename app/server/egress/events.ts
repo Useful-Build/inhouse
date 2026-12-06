@@ -2,7 +2,7 @@
 // `PushBatch`) from the root runner with the turn's token. The batch must be the grant's turn; then the BrandAgent
 // ingests it and the Runner is touched (an incoming request that keeps it and its container active). The answer is the
 // BrandAgent's `{ ackSeq, stop }`, or 410 once the turn has ended (the runner drops the batch).
-// Stage 2 S-26: before the BrandAgent ingests a batch, every web address in the agent's chat answer text goes through the
+// Before the BrandAgent ingests a batch, every web address in the agent's chat answer text goes through the
 // leak check (answer-links.ts), so no stored answer holds one that carries private data. A transient failure fails the
 // push (500, logged by the egress): the runner sends the batch again, and nothing unchecked is stored. A check that fails
 // for good removes its address instead, so a batch can't be refused forever.

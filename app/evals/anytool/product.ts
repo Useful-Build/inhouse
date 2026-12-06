@@ -1,6 +1,6 @@
-// The any-tool set on the eval deployment (Stage 1 M4-E, N51's run B). Each case-repeat runs as the scripted spec does
+// The any-tool set on the eval deployment. Each case-repeat runs as the scripted spec does
 // (e2e/api/any-tool-scripted.spec.ts), on the real model:
-//  - start: the fixtures cleared and switched through the fixture door (evals/targets/fixture-door.ts, #823: the eval hub
+//  - start: the fixtures cleared and switched through the fixture door (evals/targets/fixture-door.ts: the eval hub
 //    logs every fixture request to the eval D1 before it reaches the fixture and takes each fixture's second state from
 //    it), fresh connections through the connection door (the routes a person uses, as the Inhouse team), a change
 //    waited for until the hub sees it, the case person and the planted file through the product target's seed, and the

@@ -1,5 +1,5 @@
-// Reading a connected tool's write card back from its words (Stage 1 M4-E): the title names the connection and the tool,
-// each line one argument (M4-W2's card: `Use <slug>_notes_write in Notes desk`, `folder: "ops"`).
+// Reading a connected tool's write card back from its words: the title names the connection and the tool,
+// each line one argument (a card: `Use <slug>_notes_write in Notes desk`, `folder: "ops"`).
 import { describe, expect, it } from 'vitest'
 import { cardFacts } from './cards.ts'
 import type { MadeConnection } from './types.ts'

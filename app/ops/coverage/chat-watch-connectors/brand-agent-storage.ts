@@ -7,7 +7,7 @@
 //   it as above): a busy chat is skipped and goes on a later run.
 // `turn_trace`, `ledger_queue` and the other per-turn tables go with their turn; `pool_queue` and `turn_effects` exist only while
 // a turn is live, so a safe run has none (deleted anyway). `flags`, `authority` and the pool's own tables hold no run.
-// Stage 1 M1-B: a chat's `jobs` go with the chat (a running job keeps the chat's run live, so its chat is busy).
+// A chat's `jobs` go with the chat (a running job keeps the chat's run live, so its chat is busy).
 // Durable Objects SQLite storage: https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/ (read 2026-11-22)
 
 /** The per-turn tables, then the run-level ones, in delete order (children first). */

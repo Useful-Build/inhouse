@@ -1,4 +1,4 @@
-// The mock's brand skills (P6a). Ways it can fail, written down first:
+// The mock's brand skills. Ways it can fail, written down first:
 //  1. a sample brand skill can't be deleted, one of the Inhouse team's can, or a deleted one comes back on reload;
 //  2. a skill made in a chat this session can't be deleted;
 //  3. a skill changed in a chat (saved `server.skillsChanged`) doesn't show it, or one of ours is marked changed;
@@ -93,7 +93,7 @@ describe('the mock: brand skills', () => {
     expect(a.read().skills.find(s => s.n === BRAND)!.visibility).toBe('private')
   })
 
-  // S-34: the demo refuses past the caps in the product's own words (shared/protocol/skill-caps.ts).
+  // The demo refuses past the caps in the product's own words (shared/protocol/skill-caps.ts).
   /** The brand's own skills as the Skills page would list them: the chat-made ones and the sample's. */
   const all = (a: InstanceType<typeof MockAgent>) => [...a.getSnapshot().skillsExtra, ...a.read().skills]
   const extra = (n: string, visibility: 'team' | 'private', maker = 'Pat Example') => ({ n, d: 'Does it.', icon: 'menu_book', need: 0, by: `${maker}, in a chat`, used: 'New today', mine: true, canChange: true, visibility })

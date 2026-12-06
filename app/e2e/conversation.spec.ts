@@ -62,7 +62,7 @@ test('Conversation: markdown, scroll-up while streaming, Jump to latest, the tim
   // and how long it took.
   await expect(stepsButtons(page).last()).toContainText(/Checked Shopify · \d+ steps/)
   await expect(log(page)).not.toHaveAttribute('aria-busy', 'true')
-  // S-26: the demo's web list doesn't hold orders.example.test, so its address shows as text after the label.
+  // The demo's web list doesn't hold orders.example.test, so its address shows as text after the label.
   await expect(log(page).locator('blockquote')).toContainText("Amazon orders (https://orders.example.test/) aren't in this query")
   await expect(log(page).getByRole('link', { name: 'Amazon orders' })).toHaveCount(0)
   await stepsButtons(page).last().click()
@@ -151,7 +151,7 @@ test('Conversation: markdown, scroll-up while streaming, Jump to latest, the tim
   await expect(page.getByRole('menu', { name: 'Message actions' })).toHaveCount(0)
 
   // Copy your own message. Edit shows "Editing" with the question in the box, focused, and Cancel puts back the draft
-  // that was there (M11).
+  // that was there.
   const mine = msg(page, REFUNDS_Q).filter({ hasNot: page.locator('[data-md-code]') }).last()
   await mine.hover()
   await mine.getByRole('button', { name: 'Copy message' }).click()
@@ -295,12 +295,12 @@ test('Conversation: the steps line expands and collapses and opens the trace, so
   await expect(first.getByRole('button', { name: 'Details', exact: true })).toHaveCount(0)
   await steps.click()
   // The opening list is clipped, not a scroll box (overflow: clip): nothing can scroll Details up into the clip, where the
-  // growing list would pull it out from under a click (#607).
+  // growing list would pull it out from under a click.
   const list = first.locator('[data-steps] > [data-slot=trace-collapsible-content]')
   await expect(list).toHaveCSS('overflow-y', 'clip')
   // Before its opening animation starts, the list holds the animation's first frame (height 0), not its full height:
   // Chrome can start that animation later than the frame that opened the list, and Details must not be there to press
-  // and then drop out from under the pointer (#607). The opening animation again, held 60 s before its start.
+  // and then drop out from under the pointer. The opening animation again, held 60 s before its start.
   await expect(list).toHaveCSS('animation-fill-mode', 'backwards')
   expect(await list.evaluate(el => {
     el.style.animationName = 'none'

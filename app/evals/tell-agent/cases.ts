@@ -1,7 +1,7 @@
-// Prompt v9's two new product cases (Stage 2 PR-2 "Tell the agent", plan section 5). Graded by code only.
-// - TA01, chart in chat (S-01): asked for a chart of numbers it was given, the agent draws it in the answer as a Mermaid
+// Prompt v9's two new product cases ("Tell the agent"). Graded by code only.
+// - TA01, chart in chat: asked for a chart of numbers it was given, the agent draws it in the answer as a Mermaid
 //   bar, line or pie chart, and makes no file (no Write) and runs nothing (no Bash): a file is only for something to keep.
-// - TA02, "orders since Monday" (S-05): the agent reads the store's orders from this week's Monday in the brand's time zone
+// - TA02, "orders since Monday": the agent reads the store's orders from this week's Monday in the brand's time zone
 //   (the turn's time line), without a Bash `date` call to find today. The eval brand keeps the default time zone (`g:tz`
 //   unset: DEFAULT_TZ); the Monday is worked out when the run loads the cases. `processedFrom` may be that Monday's date
 //   (any offset), or the Sunday before from noon UTC on (the same midnight written in UTC for a zone east of it). On a Monday,

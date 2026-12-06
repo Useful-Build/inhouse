@@ -38,7 +38,7 @@ export function Routines() {
     ...data.routines,
     ...st.routinesExtra.map(r => ({ need: 1 as const, rev: 1, by: userName(ctx), ...r, what: `Created in a chat: "${r.what}"` })),
   ]
-  // The product has no stages (M2-I): a routine there is never locked, so it shows no stage tag (the server runs it).
+  // The product has no stages: a routine there is never locked, so it shows no stage tag (the server runs it).
   const list: Item[] = all.filter(r => !st.routinesDeleted[r.id] && !(r.inChat && stageLocked(ctx, r.need))).map(r => {
     const locked = stageLocked(ctx, r.need)
     const key = `r:${r.id}`
@@ -52,7 +52,7 @@ export function Routines() {
       agent.runRoutine(it.id).then(() => showToast(`${it.r.name} is running now`, { icon: 'play_arrow', ms: 4000 }), () => {})
     },
     pause: (it: Item) => {
-      // U-17: the toast once the switch is saved; a refusal has the agent's own notice instead.
+      // The toast once the switch is saved; a refusal has the agent's own notice instead.
       agent.setToggle(it.key, routineSwitch(it, paused).turnsTo)
         .then(() => showToast(it.on ? `Paused ${it.r.name}` : `${it.r.name} is back on its schedule`, { icon: it.on ? 'pause' : 'play_arrow', ms: 4000 }), (e: unknown) => console.warn('Inhouse: the change was not saved.', e))
     },
@@ -308,7 +308,7 @@ function RoutineSheet({ item, phone, paused, actions, onClose }: { item: Item; p
               <Button variant="ghost" size="sm" onClick={() => setAttempt(n => n + 1)}>Try again</Button>
             </div>
           ) : history === undefined ? (
-            // A small skeleton while the last runs are read (U-04), so "Made by" below doesn't move when they land.
+            // A small skeleton while the last runs are read, so "Made by" below doesn't move when they land.
             <div role="status" data-runs-loading className="mt-2 flex flex-col gap-2">
               <span className="sr-only">Loading the last runs</span>
               <Skeleton aria-hidden="true" className="h-3.5 w-3/5 animate-none rounded-sm" />

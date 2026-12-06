@@ -1,4 +1,4 @@
-// The nightly's way to the deployed hub (P5 W5 section 1): `NightlyHub` is what the cases need, `httpNightlyHub` is its one
+// The nightly's way to the deployed hub: `NightlyHub` is what the cases need, `httpNightlyHub` is its one
 // real implementation, over the product Worker's ops path the nightly already uses for Shopify. THE PATH IS THE
 // ORCHESTRATOR'S: `POST <NIGHTLY_BASE_URL>/api/ops/connector-check` with a JSON `{op, ...}`, signed in as the nightly's Access
 // service token (`CF-Access-Client-Id` and `CF-Access-Client-Secret`), answering `{ok: true, value}` or `{ok: false, code}`.

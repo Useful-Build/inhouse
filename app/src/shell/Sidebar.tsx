@@ -71,10 +71,10 @@ export function Sidebar() {
     return () => { delete document.documentElement.dataset.side }
   }, [side])
   const { go, newChat, openChat, openChatList, openTeam, patch, toggleSidebar } = useUi.getState()
-  // U-12: only a brand's people chat; the Inhouse team's sidebar has no New chat.
+  // Only a brand's people chat; the Inhouse team's sidebar has no New chat.
   const canChat = useCan('chat')
   const canRequest = useCan('teamRequest')
-  // A blank new chat is the New chat row's page (U-11): the row is selected, and the marker glides to it.
+  // A blank new chat is the New chat row's page: the row is selected, and the marker glides to it.
   const newChatOpen = page === 'chats' && !chatList && fresh
   // The marker's line. It mounts with its tree (the rail, the full sidebar, or the drawer's content a commit after the
   // drawer opens), so the ref places it then and watches the sidebar's size; every render places it again, since the
@@ -116,7 +116,7 @@ export function Sidebar() {
       variant="chrome" size={18} onClick={() => openTeam('tool')} />
   ) : null
   const activeKey = page === 'app' || page === 'connect' ? 'apps' : page === 'skill' ? 'skills' : page
-  // Stage 1 M2-H: the agent's actions and questions waiting on this person count too, so a card never waits unseen.
+  // The agent's actions and questions waiting on this person count too, so a card never waits unseen.
   const asks = useAsksCount()
   const { count } = useWaiting(ctx)
 
@@ -149,7 +149,7 @@ export function Sidebar() {
       <span className="ml-2.25 flex h-14.5 flex-none items-center">
         <InhouseMark size={22} />
       </span>
-      {/* U-11: New chat first, as in the full sidebar; Search under it. */}
+      {/* New chat first, as in the full sidebar; Search under it. */}
       {canChat && <IconButton data-new-chat icon="edit_square" label="New chat" shortcut={SHORTCUTS.newChat} size={18} onClick={() => newChat()} variant="chrome" aria-current={newChatOpen ? 'page' : undefined} className="mt-1.75 ml-1" />}
       <IconButton icon="search" label="Search" shortcut={SHORTCUTS.palette} size={20} onClick={() => patch({ palette: true })} variant="chrome" className={canChat ? 'mt-1 ml-1' : 'mt-1.75 ml-1'} />
       <nav aria-label="Main" className="mt-4.5 flex flex-col items-center gap-px">
@@ -189,7 +189,7 @@ export function Sidebar() {
             <div className="truncate text-base font-semibold tracking-card">Inhouse</div>
             <div className="truncate text-xs text-muted-foreground">{ctx.data.meta.brand.name}</div>
           </div>
-          {/* U-11 (W5): Search sits where New chat was; New chat is the first row, above Today. Its glyph is the nav icons' 20px. */}
+          {/* Search sits where New chat was; New chat is the first row, above Today. Its glyph is the nav icons' 20px. */}
           <IconButton icon="search" label="Search" shortcut={SHORTCUTS.palette} size={20} onClick={() => patch(phone ? { sideOpen: false, palette: true } : { palette: true })} variant="chrome" className={cn(phone && TAP)} />
         </div>
 

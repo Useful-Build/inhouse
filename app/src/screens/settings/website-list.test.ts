@@ -1,11 +1,11 @@
-// The Websites list's words and rules (Stage 2 A2, mockup 2B). Ways it could go wrong, written first:
+// The Websites list's words and rules. Ways it could go wrong, written first:
 //  - a pasted link adds a different host than the link opens (www. dropped: the server and runner match hosts exactly);
 //  - a pasted link adds something other than the site the page said ("Adds kestrelsupply.com"): a path, a port, a query or
 //    "https://" in the list, which the server refuses at save or which never matches the host the agent opens;
 //  - a name the runner can never reach (a local one, an address) is offered an "Adds" line and fails at save;
 //  - Add puts a host in twice, or past 50, or past the list's 4,000 characters (a raw save error); Remove takes the wrong one;
 //  - a value `hostFromInput` accepts is one the server's own `parseHostlist` refuses (the save would fail after the page said it was fine);
-//  - (S-27) adding a bare site misses its www pair (the site redirects there and the fetch is refused), a subdomain gets a
+//  - adding a bare site misses its www pair (the site redirects there and the fetch is refused), a subdomain gets a
 //    made-up www. name, the pair is a wildcard or isn't its own removable row, a pair already listed goes in twice, or a pair
 //    that doesn't fit makes the site itself fail to add.
 import { describe, expect, it } from 'vitest'
@@ -99,7 +99,7 @@ describe('the www pair (S-27)', () => {
     ['a subdomain', 'docs.example.com'],
     ['www on a single label', 'www.com'],
     ['a name with a reserved label', 'xn--bcher-kva.example'],
-    // Review round 1 (#919): the same bare-site rule both ways, so www on a subdomain lists only itself.
+    // The same bare-site rule both ways, so www on a subdomain lists only itself.
     ['www on a subdomain', 'www.docs.example.com'],
     ['www on a subdomain under a country code', 'www.shop.kestrel.co.uk'],
     ['www twice', 'www.www.example.com'],

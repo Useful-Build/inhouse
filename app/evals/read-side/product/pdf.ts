@@ -1,5 +1,5 @@
 // The PDF reader, a strict allowlist: a file is read only when every byte that matters is accounted for, and is null otherwise.
-// It reads classic single-revision PDFs only, which is what reportlab writes (Wasim's call, #340 round 5): one xref table, one
+// It reads classic single-revision PDFs only, which is what reportlab writes: one xref table, one
 // trailer, one startxref, no /Prev. Any object stream (/Type /ObjStm, or a stream shaped as one), any cross-reference stream
 // (/Type /XRef, or a trailer with /XRefStm), and therefore any compressed (type 2) xref entry is null: those are the places a
 // viewer and a scanner can be made to find different objects.
@@ -30,7 +30,7 @@ const reject = (why: string): never => { throw new Reject(why) }
 
 /** Caps: bytes inflated per stream. */
 /** A PDF `[...] TJ` text array. A backslash only starts an escape (`\\.`), never the plain branch, so it runs in
- * linear time (CodeQL js/redos, PR #372). */
+ * linear time (CodeQL js/redos). */
 export const PDF_TJ_ARRAY = /\[((?:\\.|[^\\\]])*)\]\s*TJ/g
 
 export const PDF_CAPS = { inflated: 32 * 1024 * 1024 }

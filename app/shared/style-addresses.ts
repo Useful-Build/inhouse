@@ -1,4 +1,4 @@
-// Round 3: a diagram's own CSS (a `classDef`, `style` or `linkStyle` line) is drawn by Mermaid inside the frame, so an
+// A diagram's own CSS (a `classDef`, `style` or `linkStyle` line) is drawn by Mermaid inside the frame, so an
 // address in it (`background-image:url(/x)`) made the browser try to load it there. The frame's policy stops that load,
 // but the figure is meant to be drawn clean, so the frame takes the address out before Mermaid sees the line. Only
 // those statements change, from where the statement starts: a label that mentions `url(` elsewhere, on that line or
@@ -7,26 +7,26 @@
 // Known gap: a style statement that follows another statement on the same line with no `;` (`A classDef x ...`,
 // `A --> B classDef x ...`, `} classDef x ...`) is not found, since counting every space as a start would rewrite
 // labels. The policy and tidySvg still stop the load.
-// Known gap (#952, Opus): a Mermaid directive that runs across lines (`class%%{a⏎}%%Def x ...`), or one Mermaid's own
+// Known gap: a Mermaid directive that runs across lines (`class%%{a⏎}%%Def x ...`), or one Mermaid's own
 // pattern ends early (`%%{a b⏎classDef x ...}%%` loses only `%%{a b⏎`), can join or hide a statement, since lines are read
 // one at a time and a directive is taken out whole. The same holds on one line: `class%%{a b Def x ...` reaches Mermaid
-// as a `classDef` (#952, Fable). Matching Mermaid's directive ends is a Phase 9 item; the policy and
+// as a `classDef`. Matching Mermaid's directive ends is left for later; the policy and
 // tidySvg still stop the load.
 
 /** A statement that gives Mermaid CSS: `classDef`, `style` or `linkStyle`, read where a statement may start. */
 const STYLE_KEYWORD = /(?:classDef|style|linkStyle)\b/y
 const STYLE_KEYWORD_ANY_CASE = /(?:classDef|style|linkStyle)\b/iy
 /**
- * The diagram types whose lexers ignore case (Mermaid 12.3): only there is `CLASSDEF` or `Style` a statement (#952, Fable:
- * elsewhere a label line starting with "Style" was rewritten).
+ * The diagram types whose lexers ignore case (Mermaid 12.3): only there is `CLASSDEF` or `Style` a statement
+ * (elsewhere a label line starting with "Style" was rewritten).
  */
 const IGNORES_CASE = /(?:stateDiagram|erDiagram|requirementDiagram|quadrantChart|venn)/i
 
 /**
  * Where the line's first statement that gives Mermaid CSS starts (0, or the `;` before it), or -1: a `classDef`, `style`
- * or `linkStyle` statement, alone or after a `;`, with any spaces, Mermaid directives or CSS comments before it (P6,
- * Sonnet: a directive or an empty CSS comment right before `classDef` or `style` hid the statement). One pass, so it is
- * linear in the line whatever it holds (a regular expression for it can backtrack without end: CodeQL, #935).
+ * or `linkStyle` statement, alone or after a `;`, with any spaces, Mermaid directives or CSS comments before it
+ * (a directive or an empty CSS comment right before `classDef` or `style` hid the statement). One pass, so it is
+ * linear in the line whatever it holds (a regular expression for it can backtrack without end: CodeQL).
  */
 function styleStart(line: string, keyword: RegExp): number {
   let boundary = 0
@@ -54,7 +54,7 @@ function styleStart(line: string, keyword: RegExp): number {
   return -1
 }
 /**
- * Mermaid's own spellings of a decimal character reference (P6, Fable): its internal marker `ﬂ°°117¶ß`, and a bare
+ * Mermaid's own spellings of a decimal character reference: its internal marker `ﬂ°°117¶ß`, and a bare
  * `#117;` in a style, both of which it turns into `&#117;` before the browser reads it.
  */
 const MERMAID_REFERENCE = /\uFB02\u00B0\u00B0(\d{1,7})\u00B6\u00DF|(?<!&)#(\d{1,7});/g
@@ -79,7 +79,7 @@ function without(text: string, open: string, close: string, toEnd: boolean): str
 /** A CSS escape: a hex code point (and the one space that may end it), or any other character as itself. */
 const CSS_ESCAPE = /\\(?:([0-9a-fA-F]{1,6})[ \t\r\n\f]?|([\s\S]))/g
 /**
- * The CSS functions that load an address, each letter allowed a `;` or a space after it (round 3, Sonnet: `url;(`,
+ * The CSS functions that load an address, each letter allowed a `;` or a space after it (`url;(`,
  * `ur;l(`, `URL (` were left as they were, and Mermaid's handling of a style can join them up).
  */
 const GAP = '[\\s;]*'
@@ -102,7 +102,7 @@ const plainCss = (line: string) => without(without(line
  * `source` with every address-loading function in its style statements made inert (`url(` becomes `inert-url(`, which
  * the browser drops as an unknown value). A style statement that names one is written, from where it starts, as the
  * browser would read it (character references and CSS escapes decoded, Mermaid directives and CSS comments out) with
- * each such function quieted; what comes before it on the line (a node's label, say) is left as written (P6, Fable: a
+ * each such function quieted; what comes before it on the line (a node's label, say) is left as written (a
  * label's `element (` was rewritten). Every other line comes back as it was.
  */
 export function quietStyleAddresses(source: string): string {
@@ -117,7 +117,7 @@ export function quietStyleAddresses(source: string): string {
   }
   return text.split('\n').map(raw => {
     // Mermaid takes directives out wherever they stand, so `class%%{a}%%Def` is a `classDef`. A span it doesn't read as a
-    // directive (`%%{-`) stays in its source, so the line is read as written too (#952, Fable).
+    // directive (`%%{-`) stays in its source, so the line is read as written too.
     const bare = raw.includes('%%{') ? without(raw, '%%{', '}%%', false) : raw
     return (bare === raw ? undefined : quieted(bare)) ?? quieted(raw) ?? raw
   }).join('\n')

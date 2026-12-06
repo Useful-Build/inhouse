@@ -5,7 +5,7 @@
 // after the hold without a card. When the mark moves off the channel, the same batch revokes it (`removed`: the admin
 // took it back); taking the channel off the list revokes it as `channel_unlisted` (channels.ts, M2-A).
 //
-// Fail closed, all of it inside the statements (N10): the grant is made only where the operation is enabled in the
+// Fail closed, all of it inside the statements: the grant is made only where the operation is enabled in the
 // ceiling (N2: never in a deployable build, so there the mark makes no grant), the Slack account is connected (the
 // grant takes its generation), the actor is an active brand admin (the Inhouse team may save the list, decision 19, but
 // only an admin grants for the brand, D4), and this very write marked the channel (its row carries this write's stamp).
@@ -37,7 +37,7 @@ export const channelScope = (channelId: string) => {
 
 /** A brand grant's `per_day`: the operation's default (the ceiling's daily maximum caps it at each use, N10). */
 export const ALERTS_PER_DAY = grantDefaults(OPERATION).perDay
-/** Stage 1 M3-L (N24): its largest single call, the operation's default (one post). */
+/** Its largest single call, the operation's default (one post). */
 const ALERTS_UNITS_MAX = grantDefaults(OPERATION).unitsMax
 
 /** The Slack account connected now (no disconnect after the connect), as SQL on `connector_accounts` aliased `ca`. */
@@ -116,7 +116,7 @@ function lineWhereStamped(id: string, stamp: string, at: At, args: Extract<Param
 export const unmarkGrantStmts = (channelId: string, at: At, when: Exists): Stmt[] => revokeBrand(channelId, '', [], 'removed', at, when)
 
 /**
- * Stage 1 M3-C (N27): whether posting is switched on in the ceiling now and, while it is, the daily limit an admin's
+ * Whether posting is switched on in the ceiling now and, while it is, the daily limit an admin's
  * mark would give: the smaller of the grant's own and the ceiling's daily maximum (as `alertsGrantOf` reads a live one).
  */
 export async function alertsPosting(db: D1Database): Promise<NotifyPosting> {
@@ -129,7 +129,7 @@ export interface AlertsGrantView { id: string; scope: string; perDay: number }
 
 /**
  * The live, current brand grant to post to this channel (grants.ts `liveGrant`: unrevoked, current policy, ceiling and
- * account generation), with the daily limit a post meets now: the smaller of the grant's and the ceiling's (N10).
+ * account generation), with the daily limit a post meets now: the smaller of the grant's and the ceiling's.
  */
 export async function alertsGrantOf(db: D1Database, channel: { channelId: string; name: string }): Promise<AlertsGrantView | null> {
   const g = await liveGrant(db, { holder: 'brand', accountId: SLACK, operation: OPERATION, scopeKey: channelScope(channel.channelId).scopeKey })

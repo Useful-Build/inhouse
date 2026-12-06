@@ -1,6 +1,6 @@
-// Stage 1 M4-W2 (N46, N49): a connected tool's write through the egress's `actions` route, the outbox, the claim and the
-// ceiling's store, on the real D1 with a fake BrandAgent (its `writeTools` is the hub's `listWriteTools` answer). Stage 2
-// A6: the product's master switch is the technical setting `t:mcp_writes` (missing = on), no longer a build constant.
+// A connected tool's write through the egress's `actions` route, the outbox, the claim and the
+// ceiling's store, on the real D1 with a fake BrandAgent (its `writeTools` is the hub's `listWriteTools` answer).
+// The product's master switch is the technical setting `t:mcp_writes` (missing = on), no longer a build constant.
 // Ways it can fail, written down first:
 //  1. the model chooses the connection, the tool or the hash (by naming them, or by putting them in its arguments), or
 //     calls the connections' operation by its own key;
@@ -85,7 +85,7 @@ beforeEach(async () => {
 /**
  * The card shows every value, each on its own line, nothing cut. Each leaf (an empty container counts as one) must end
  * its line exactly as the card spells it (`: ` then its JSON, or `[]` / `{}`), so `1.0` can't pass for `1` or `[ ]` for
- * `[]` (round 1, Opus 7). That exact tail, read back, must also be the leaf as a value of its own type (CH-17), so a text
+ * `[]` (round 1, Opus 7). That exact tail, read back, must also be the leaf as a value of its own type, so a text
  * "[]" can't pass for an empty list. Only the line's end is read: a `: ` inside the path or a string can't match.
  */
 function expectCardShows(args: Record<string, unknown>) {
@@ -143,7 +143,7 @@ describe('the arguments (N46, S-39): 32 KB, 8 levels, 200 values, and every valu
     },
   )
 
-  // CH-17: the minimal cases the property's seeds found, pinned. 856767196 and -585051015 (#854, #862): a text that
+  // The minimal cases the property's seeds found, pinned. 856767196 and -585051015: a text that
   // reads as an empty container, against the container itself (the old oracle compared printed text; fixed in #865).
   it.each<[string, Record<string, unknown>]>([
     ['the text "{}" and an empty object', { a: '{}', b: {} }],
@@ -235,7 +235,7 @@ describe('the arguments (N46, S-39): 32 KB, 8 levels, 200 values, and every valu
     expect(JSON.stringify(r.error?.issues)).toContain('reserved_keys')
   })
 
-  // CH-17: seed -1783233599 (merge-queue run 47192230346, bc3356ea) shrank to this: a top-level own `__proto__` key,
+  // Seed -1783233599 (merge-queue run 47192230346, bc3356ea) shrank to this: a top-level own `__proto__` key,
   // made by a computed key and a spread (no JSON.parse), whose value holds U+202E. The schema let it through there; a
   // real gap, fixed in #903 (reserved keys refused), and the generator stopped making these keys. Pinned here.
   it('a spread-built own __proto__ key whose value holds a format character is refused (seed -1783233599)', () => {
@@ -337,7 +337,7 @@ describe('the request: the server picks the connection, tool and hash (N46)', ()
     const w = setup()
     const big = Object.fromEntries(Array.from({ length: MCP_ARGS_CAPS.values + 1 }, (_, k) => [`v${k}`, k]))
     expect(await w.call('notes_notes_write', big)).toMatchObject({ isError: true, structuredContent: { error: 'too_large', message: ACTION_WORDS.mcpTooLarge.values } })
-    // PR 911 review round 1: a 16,000-character name over 199 values (under 32 KB, a 12.8 MB card) is refused for its name.
+    // A 16,000-character name over 199 values (under 32 KB, a 12.8 MB card) is refused for its name.
     const amplified = { ['k'.repeat(16_000)]: Array.from({ length: 199 }, () => 1) }
     expect(await w.call('notes_notes_write', amplified)).toMatchObject({ isError: true, structuredContent: { error: 'too_large', message: ACTION_WORDS.mcpTooLarge.key_bytes } })
     expect(methods(w.rpc)).not.toContain('admitAction')
@@ -375,7 +375,7 @@ describe('the request: the server picks the connection, tool and hash (N46)', ()
       [{ wrapper: [{ ['deep\u2066key']: null }] }, 'direction_chars'],
       [{ tag: 'astral\u{e0041}tag' }, 'tag_chars'],
       [{ ['ticket\u200did']: 1 }, 'joiner_in_name'],
-      // PR 911 review round 1: default-ignorable characters that aren't \p{Cf}, controls, a lone surrogate, stacked marks,
+      // Default-ignorable characters that aren't \p{Cf}, controls, a lone surrogate, stacked marks,
       // and an emoji style selector in a name.
       [{ note: 'Approve\u{e0141}\u{e0142}' }, 'format_chars'],
       [{ ok: 'Yes\u034f' }, 'format_chars'],
@@ -649,7 +649,7 @@ describe('the leak rule toward an untrusted connection (N49)', () => {
     const w = setup()
     const leaked = { folder: 'ops', text: 'Customer ada.fixture@example.com asked again' }
     expect(await w.call('notes_notes_write', leaked)).toMatchObject({ isError: true, structuredContent: { error: 'leak', message: ACTION_WORDS.mcpLeak } })
-    // Refused once admitted (#802 round 1), and before anything is asked: no account read, no card.
+    // Refused once admitted, and before anything is asked: no account read, no card.
     expect(methods(w.rpc)).toEqual(['writeTools', 'admitAction'])
     expect(await count()).toBe(0)
     // A call the turn didn't admit can't tell a leak from any other unmatched call.

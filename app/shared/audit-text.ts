@@ -29,7 +29,6 @@ const ROUTE: Record<string, string> = {
   '/api/files/:fileId': 'A file',
   '/api/memory': 'Memory',
   '/api/memory/brand/:id/forgotten': 'Team memory',
-  // P4 (wave-4 PR0).
   '/api/routines': 'Routines',
   '/api/today': 'Today',
   '/api/activity': 'Activity',
@@ -44,23 +43,19 @@ const ROUTE: Record<string, string> = {
   '/api/today/:id/aside': 'An item on Today',
   '/api/library/delete': 'The Library',
   '/api/library/restore': 'The Library',
-  // P6a (PR0).
   '/api/memory/waiting': 'Team memory waiting for an OK',
   '/api/memory/brand/:id/approved': 'Team memory',
-  // P6a brand skills (route 84).
   '/api/skills/:name': 'A skill',
-  // P8a D (route 95).
   '/api/data-access/export': 'Export everything',
-  // P8a D (route 96).
   '/api/data-access/export/check': 'The size of Export everything',
 }
 
-/** P4: what a routine edit changed, in a fixed order whatever order the line lists them. */
+/** What a routine edit changed, in a fixed order whatever order the line lists them. */
 const CHANGED = { instruction: 'instructions', schedule: 'schedule', missed: 'missed runs' } as const
 const CHANGED_ORDER = ['instruction', 'schedule', 'missed'] as const
 const NEED = ['Watch', 'Act', 'Run'] as const
 const SET_ASIDE = { snoozed: 'snoozed an item on Today', dismissed: 'dismissed an item on Today', declined: 'declined an item on Today' } as const
-/** P4: a Library file type, in words (the stored type is the sniffer's, from P3's list). */
+/** A Library file type, in words (the stored type is the sniffer's). */
 const FILE_TYPE: Record<string, string> = {
   'application/pdf': 'PDF', 'image/png': 'PNG image', 'image/jpeg': 'JPEG image', 'image/webp': 'WebP image', 'image/gif': 'GIF image',
   'text/csv': 'CSV', 'text/plain': 'Text', 'text/markdown': 'Markdown', 'application/json': 'JSON',
@@ -76,10 +71,10 @@ function size(bytes: number): string {
   return `${n < 10 ? (Math.floor(n * 10) / 10).toString() : Math.floor(n).toString()} ${unit}`
 }
 
-/** A connector account as the log names it: its connector's name (P5 W1). */
+/** A connector account as the log names it: its connector's name. */
 const CONNECTOR: Record<string, string> = { slack: 'Slack', shopify: 'Shopify' }
 /**
- * Stage 1 M4: a connection by address (`mcp:<slug>`) is named by its slug, which the Inhouse team chose (the line holds
+ * A connection by address (`mcp:<slug>`) is named by its slug, which the Inhouse team chose (the line holds
  * no name the brand typed).
  */
 const connectorName = (accountId: string) => (accountId.startsWith('mcp:') ? `Connected tool ${accountId.slice(4)}` : CONNECTOR[accountId.split(':')[0]!] ?? accountId)
@@ -91,13 +86,12 @@ const CONNECT_FAILED: Record<string, string> = {
   connect_stale: 'it was disconnected meanwhile',
   connect_refused: 'the provider refused',
   not_configured: 'it isn’t set up',
-  // Stage 1 M4 (M4-A)
   client_fault: 'the login server refused Inhouse’s app',
   needs_key: 'the key was refused',
   connections_off: 'connections are off for now',
 }
 
-/** Why a notice didn't go, or where it went instead (P5 W4); any other code shows as it is. */
+/** Why a notice didn't go, or where it went instead; any other code shows as it is. */
 const NOTIFY_DETAIL: Record<string, string> = {
   not_listed: 'the channel isn’t listed',
   shared_channel: 'the channel is shared with another organization',
@@ -120,7 +114,7 @@ const NOTIFY_DETAIL: Record<string, string> = {
   below_act: 'Slack posts start at the Act stage',
   app_origin_missing: 'the app link isn’t set up at the hub',
 }
-/** Stage 1 M4: a connection's credential path, its edit's parts in a fixed order, and a tool's change, in words. */
+/** A connection's credential path, its edit's parts in a fixed order, and a tool's change, in words. */
 const CONNECTION_PATH = { none: 'no sign-in', signin: 'a sign-in', key: 'a key' } as const
 const CONNECTION_CHANGED = { name: 'name', about: 'about line', admin_may_sign_in: 'who may give the login', settings: 'settings' } as const
 const CONNECTION_CHANGED_ORDER = ['name', 'about', 'admin_may_sign_in', 'settings'] as const
@@ -130,18 +124,18 @@ const TOOL_CHANGE = {
 } as const
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 
-/** P6a: a team request's kind, as the Inhouse team window names it. */
+/** A team request's kind, as the Inhouse team window names it. */
 const REQUEST_KIND = { tool: 'New tool', job: 'New job', change: 'Change something', bug: 'Bug report', feedback: 'Feedback' } as const
 const REQUEST_STATUS = { done: 'marked a request done', declined: 'declined a request', withdrawn: 'withdrew a request' } as const
 
 const hours = (h: number) => (h === 1 ? '1 hour' : `${h} hours`)
 
 /**
- * Stage 1 M7-K (N77): an operation's tool in the audit line's words: its data's label, but `mcp.tool.call`'s, which the
+ * An operation's tool in the audit line's words: its data's label, but `mcp.tool.call`'s, which the
  * audit line says in lower case ("a connected tool"; the permissions list's is "A connected tool").
  */
 const AUDIT_TOOL_LABEL: Readonly<Partial<Record<WriteOperationKey, string>>> = { 'mcp.tool.call': 'a connected tool' }
-/** Stage 1 M2: what an operation does and in which tool, as the audit line says it (its title from the operation's data). */
+/** What an operation does and in which tool, as the audit line says it (its title from the operation's data). */
 const operation = (op: WriteOperationKey) => {
   const d = operationData(op)
   return `${d.title} in ${AUDIT_TOOL_LABEL[op] ?? d.toolLabel}`
@@ -181,19 +175,18 @@ const FAILED: Record<string, string> = {
   not_configured: 'writing to the tool isn’t set up', paused: 'the tool is paused', credentials_rejected: 'the tool refused the sign-in',
   scope_mismatch: 'the connection can’t do this', upstream_rejected: 'the tool refused it', upstream_unavailable: 'the tool couldn’t be reached', upstream_malformed: 'the tool’s answer wasn’t in a form we accept',
   rate_limited: 'the tool asked to slow down', connect_stale: 'the tool’s connection changed', invalid_args: 'the tool refused the details',
-  // Stage 1 M4 (M4-A)
   definition_changed: 'the tool changed since it was reviewed', needs_key: 'the tool needs a new key', leak: 'it carried another tool’s data',
 }
 const thousands = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
 
 type CeilingValues = { enabled: boolean; perDayMax: number; unitsMax: number; bulkThreshold: number; batchMax: number }
 /**
- * Stage 1 M3 (N26): an operation's ceiling in plain words, only the values that apply to it. Counts only, so the line
+ * An operation's ceiling in plain words, only the values that apply to it. Counts only, so the line
  * holds nothing a person typed; a money limit says it's in the shop's minor currency units (the line has no currency).
  */
 function ceilingWords(op: WriteOperationKey, v: CeilingValues): string {
   if (!v.enabled) return 'off'
-  // Stage 1 M7-K (N77): which values apply comes from the operation's data (shared/packs).
+  // Which values apply comes from the operation's data (shared/packs).
   const applies = operationData(op).limits
   return [
     'on',
@@ -239,7 +232,7 @@ export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: st
     case 'memory.forgotten': return { what: 'forgot a team memory', detail: '' }
     case 'memory.restored': return { what: 'brought back a team memory', detail: 'It waits for an admin’s OK' }
     case 'ops_task_revive': return { what: 'restarted a stuck background task', detail: `${args.kind}: ${REVIVE[args.result]} (release job)` }
-    // P4 (wave-4 PR0). Never a routine name, an instruction, a file name or an item title: the line holds none.
+    // Never a routine name, an instruction, a file name or an item title: the line holds none.
     case 'routine.created': return { what: 'set up a routine', detail: args.need === undefined ? '' : `Needs the ${NEED[args.need]} stage` }
     case 'routine.updated': return { what: 'changed a routine', detail: CHANGED_ORDER.filter(c => args.changed.includes(c)).map(c => CHANGED[c]).join(', ').replace(/^./, c => c.toUpperCase()) }
     case 'routine.enabled': return { what: args.on ? 'turned a routine on' : 'turned a routine off', detail: '' }
@@ -252,20 +245,18 @@ export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: st
     case 'today.set_aside': return args.reason === null ? { what: 'put back an item on Today', detail: '' } : { what: SET_ASIDE[args.reason], detail: '' }
     case 'restore.confirmed': return { what: 'confirmed a restore from a backup', detail: `Approved by ${who(args.approvedBy)}` }
     case 'restore.member_placeholder': return { what: 'kept a former member’s history after a restore', detail: who(args.memberId) }
-    // P8a F2. The topic only: the line never says whom a request was about.
+    // The topic only: the line never says whom a request was about.
     case 'privacy.requested': return { what: 'received a privacy request from Shopify', detail: args.parsed ? PRIVACY_TOPIC[args.topic] : `${PRIVACY_TOPIC[args.topic]} (couldn’t be read)` }
     case 'privacy.closed': return { what: 'closed a privacy request from Shopify', detail: `${PRIVACY_TOPIC[args.topic]} (release job)` }
-    // P5 (p5-w1)
     case 'tools.connect_start': return { what: 'started connecting a tool', detail: connectorName(args.accountId) }
     case 'tools.connect':
       return args.outcome === 'ok'
         ? { what: 'connected a tool', detail: connectorName(args.accountId) }
         : { what: 'couldn’t connect a tool', detail: `${connectorName(args.accountId)}: ${CONNECT_FAILED[args.outcome] ?? args.outcome}` }
-    // P5 (p5-w3)
     case 'tools.pause': return { what: args.paused ? 'paused a tool' : 'resumed a tool', detail: connectorName(args.accountId) }
     case 'tools.disconnect':
       return { what: 'disconnected a tool', detail: args.revoked ? connectorName(args.accountId) : `${connectorName(args.accountId)}: its access wasn’t removed on the tool’s side, so remove the app there too` }
-    // P5 (p5-w4). Never the notice's text or title: the line holds neither.
+    // Never the notice's text or title: the line holds neither.
     case 'notify.send': {
       if (args.target === 'unlisted') return { what: 'a notice didn’t go out', detail: 'Slack: a channel that isn’t listed' }
       const where = args.kind === 'slack' ? 'Slack' : args.target === 'admins' ? 'the admins’ bell' : `${who(args.target)}’s bell`
@@ -279,18 +270,18 @@ export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: st
       if (args.alerts !== undefined) parts.push(args.alerts === null ? 'no alerts channel' : 'alerts channel set')
       return { what: 'changed the Slack channels for notices', detail: parts.filter(Boolean).join(', ') }
     }
-    // P6a (PR0). Never the fact's or the request's text, and no revision number: the line keeps those for the record.
+    // Never the fact's or the request's text, and no revision number: the line keeps those for the record.
     case 'memory.approved': return { what: 'approved a team memory', detail: '' }
     case 'memory.rejected': return { what: 'rejected a team memory', detail: '' }
     case 'team_request.created': return { what: 'sent the Inhouse team a request', detail: REQUEST_KIND[args.kind] }
     case 'team_request.status': return { what: REQUEST_STATUS[args.status], detail: '' }
-    // P6a brand skills. Never the skill's name, description or instructions.
+    // Never the skill's name, description or instructions.
     case 'brand_skill.created': return { what: 'made a skill in a chat', detail: '' }
     case 'brand_skill.changed': return { what: 'changed a skill in a chat', detail: '' }
     case 'brand_skill.deleted': return { what: 'deleted a skill', detail: '' }
     case 'brand_skill.shared': return { what: 'shared a skill with the whole team', detail: '' }
     case 'brand_skill.unshared': return { what: 'stopped sharing a skill with the team', detail: '' }
-    // Stage 1 M2. Never an action's arguments, a card's words, a question or its answer: the lines hold none.
+    // Never an action's arguments, a card's words, a question or its answer: the lines hold none.
     case 'permission.granted':
       return {
         what: 'let the agent act without asking',
@@ -317,7 +308,7 @@ export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: st
     case 'question.expired': return { what: 'a question expired', detail: 'No one answered in 7 days' }
     case 'ceiling.changed': return { what: 'changed what the agent can do', detail: `${operation(args.operation)}: ${ceilingWords(args.operation, args.new)}${args.old === null ? '' : ` (was ${ceilingWords(args.operation, args.old)})`}` }
     case 'data.exported': return { what: 'downloaded all brand data', detail: `${String(args.items).replace(/\B(?=(\d{3})+(?!\d))/g, ',')} ${args.items === 1 ? 'item' : 'items'}` }
-    // Stage 1 M4 (M4-A). The slug, closed words and counts only: never an address, a typed name or a server's text.
+    // The slug, closed words and counts only: never an address, a typed name or a server's text.
     case 'connection.prepared': return { what: 'prepared a tool to connect', detail: `${connectorName(args.accountId)}: ${CONNECTION_PATH[args.path]}` }
     case 'connection.changed':
       return { what: 'changed a connected tool', detail: `${connectorName(args.accountId)}: ${CONNECTION_CHANGED_ORDER.filter(c => args.changed.includes(c)).map(c => CONNECTION_CHANGED[c]).join(', ')}` }

@@ -4,7 +4,7 @@
 //     answer (even one among public ones) or as a literal;
 //  2. an empty list, or none stored, lets any host through (P8a S: empty means no host); a list lets an unlisted host
 //     through or refuses a listed public one;
-//  3. a redirect to an unlisted host or a private address is followed; more than 5 hops are followed (S-28), or a hop up
+//  3. a redirect to an unlisted host or a private address is followed; more than 5 hops are followed, or a hop up
 //     to the fifth skips a check (the off switch, the list, the leak check, DNS, the record);
 //  4. a method other than GET or HEAD, a port other than 443 or plain http passes;
 //  5. cookies or authorization reach the site; a body over 10 MB comes back whole;
@@ -606,7 +606,7 @@ describe('a link the person typed (S-29, failure 8)', () => {
   )
 })
 
-// P1a: #883 (b) and #919 round 1 (redirects), written first:
+// #883 (b) and #919 round 1 (redirects), written first:
 //  - Inhouse's own app or Access host is fetched, listed or typed or in open mode (a page from inside the product);
 //  - the own-host list can't be read and the fetch goes on anyway;
 //  - a redirect back to a URL the chain already sent is followed (a loop, or a way to fetch one page many times).

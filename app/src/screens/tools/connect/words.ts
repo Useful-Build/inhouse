@@ -1,4 +1,4 @@
-// What the connect screens say when something is refused (Stage 1 M4-U1, N38). Every refusal is one sentence of ours: a reason from
+// What the connect screens say when something is refused. Every refusal is one sentence of ours: a reason from
 // the fixed list (shared/connect-reasons.ts) or the refusal's code, never text from the server or the tool, an address or a key.
 // Plain words, no dashes, no exclamation marks.
 import { REASON_NO_CLIENT, connectReasonText, isConnectReasonCode } from '../../../../shared/connect-reasons'

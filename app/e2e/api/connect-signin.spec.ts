@@ -1,4 +1,4 @@
-// Sign-in, the product half (Stage 1 M4-O1b, N40): the public Client ID Metadata Document, from outside, on the test build
+// Sign-in, the product half: the public Client ID Metadata Document, from outside, on the test build
 // (and on the sandbox, which runs the same spec). Oracles are literal: the document is written out here from the test
 // build's two app origins, never read from the code under test. Ways it can fail, written first:
 //  1. the page needs a sign-in (a login server has none), or answers a cookie or a redirect;

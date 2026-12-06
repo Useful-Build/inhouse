@@ -1,6 +1,6 @@
 // The hash sync against a fake address bar, with the app's own writes modelled (they go through the same `HashBar`). Ways it can fail:
 //  1. the race: the person sets a hash, and the app re-renders (resize, data) before `hashchange` is read, so the app writes its
-//     old page over it (the phone Usage spec, #106);
+//     old page over it (the phone Usage spec);
 //  2. the same race through the other triggers: the phone settings menu flipping, a new chat getting its id;
 //  3. a hash that names where the app already is (`#/chats` with the newest chat open, `#/settings` on desktop) is left as typed, and
 //     the next real move then replaces an entry where it should push one;

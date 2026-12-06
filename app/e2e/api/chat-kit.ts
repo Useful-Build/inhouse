@@ -10,7 +10,7 @@ import type { Actor, Reply } from './kit.ts'
 
 /**
  * Skips the test unless a container can run (the per-PR deployment). Call it first in the test body (or a block's
- * beforeAll). The test must carry `{ tag: '@remote' }` (CH-50): the sandbox run checks that every @remote test ran
+ * beforeAll). The test must carry `{ tag: '@remote' }`: the sandbox run checks that every @remote test ran
  * there, so an untagged one fails here, locally too, instead of joining the remote set unchecked.
  */
 export function needsContainer(): void {

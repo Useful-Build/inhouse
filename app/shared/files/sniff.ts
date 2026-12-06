@@ -1,4 +1,4 @@
-// A file's type from its bytes, not its name (P3: "types by magic bytes"). The name only picks between text flavours
+// A file's type from its bytes, not its name. The name only picks between text flavours
 // and between the zip-based Office formats, once the bytes say text or zip. HTML and SVG are detected as such, so the
 // save makes them safe (safe-markup.ts) and the app never shows them in its own origin (downloads are attachments).
 
@@ -235,7 +235,7 @@ function textType(bytes: Uint8Array, name: string): string {
   if (ext === 'txt') return 'text/plain'
   if (ext === 'md' || ext === 'markdown') return 'text/markdown'
   // A CSV stays a CSV when its first cell opens with a tag (a product export's HTML descriptions): no sniffing it into
-  // HTML (S-20).
+  // HTML.
   if (ext === 'csv') return 'text/csv'
   const markup = markupType(text)
   if (markup !== null) return markup

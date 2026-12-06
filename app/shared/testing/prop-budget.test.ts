@@ -1,10 +1,10 @@
-// CH-27's proof: every tier resolves to the count its file held before the resolver, in every mode the old code knew,
+// Proof that every tier resolves to the count its file held before the resolver, in every mode the old code knew,
 // and the deep tier draws at least DEEP_DRAWS per property across its shares.
 import { describe, expect, it } from 'vitest'
 import { budgetLines, DEEP_DRAWS, describeMode, floorAt, readPropMode, resolveRuns, TIERS } from './prop-budget.ts'
 import type { TierName } from './prop-budget.ts'
 
-/** What each file computed before CH-27, given VITE_PROP_RUNS (`n`, or undefined when unset), copied from main f408fcf5. */
+/** What each file computed before the resolver, given VITE_PROP_RUNS (`n`, or undefined when unset), copied from main f408fcf5. */
 const BEFORE: Record<TierName, (n: number | undefined) => number> = {
   'write-safety.main': () => 400,
   'write-safety.send-path': () => 300,

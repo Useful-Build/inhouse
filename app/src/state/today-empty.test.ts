@@ -1,4 +1,4 @@
-// Today empty-state regressions (P7 W2 items):
+// Today empty-state regressions:
 // 1. Run headline at h = 0 / n = 0 reads cleanly (never "0 handled today. 0 need you.").
 // 2. Act countLabel at total = 0 is not "all approved".
 // 3. Run "N handled today" banner only shows when h.count > 0.

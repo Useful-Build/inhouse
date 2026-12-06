@@ -1,4 +1,4 @@
-// Long jobs on the sandbox deploy (Stage 1 M1-D, N3 and N4), with short timings: a chat turn the server cuts becomes a
+// Long jobs on the sandbox deploy, with short timings: a chat turn the server cuts becomes a
 // job, carries on with the tab closed, survives a container killed while a step runs, and ends with one result and one
 // bell notice; Cancel ends a job between its turns and on a live turn. Every case runs turns, so `needsContainer()`.
 // Oracles: N3, N4 and the scripted chain (`long-job-run`, test/scripted-model/scenarios/jobs.ts): three steps of 60
@@ -73,7 +73,7 @@ test('a cut turn becomes a job that carries on with the tab closed, survives a k
     tab.attach(sent.runId)
     // Until the cut is due the wait is a silent socket, as before #460, so the BrandAgent may still go idle and be rebuilt
     // (the path the kept timings exist for). Only after it, route 67's observe is polled: its isolate, the timings in
-    // effect and the root's cut facts, printed with a failure so a cut that never came says why (#454 and #455).
+    // effect and the root's cut facts, printed with a failure so a cut that never came says why.
     const jobStarted = () => tab.frames(sent.runId).some(f => f.event.type === 'job.started')
     const series: Record<string, unknown>[] = []
     try {

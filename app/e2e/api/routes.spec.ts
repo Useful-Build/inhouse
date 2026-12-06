@@ -57,7 +57,7 @@ test('the matrix keeps the design\'s invariants over every row', () => {
     if (row.class === 'open') expect(row.allow, `${where}: no person reaches an open row`).toEqual([])
     if (row.ownerObject) expect(row.class, `${where}: ownerObject is a brand_data flag`).toBe('brand_data')
     if (row.adminWrite) expect(row.class).toBe('technical')
-    // Stage 1 M4-X (N40): the connection step rule is a technical write that lists admin, never also adminWrite.
+    // The connection step rule is a technical write that lists admin, never also adminWrite.
     if (row.adminStep) expect([row.class, row.method !== 'GET', row.allow.includes('admin'), row.adminWrite], `${where}: adminStep`).toEqual(['technical', true, true, false])
   }
 })

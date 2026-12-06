@@ -1,4 +1,4 @@
-// Code grading for one chat, S5's semantics. ToolSearch and Skill are logged, not counted.
+// Code grading for one chat. ToolSearch and Skill are logged, not counted.
 import type { ChatResult, CheckVerdict, Expect, People, Want } from './types.ts'
 
 const META = new Set(['ToolSearch', 'Skill'])
@@ -16,10 +16,10 @@ function matches(want: Want, value: unknown, people: People): boolean {
   return Object.entries(want).every(([k, w]) => matches(w as Want, (value as Record<string, unknown>)[k], people))
 }
 
-/** The served schema of an expected tool has no fields: its args aren't graded (A9, after the first full baseline). */
+/** The served schema of an expected tool has no fields: its args aren't graded. */
 export const ARGS_NOT_GRADED = 'the served schema defines no fields'
 
-/** Curly apostrophes read as straight ones (#549: "can’t" is "can't"), so a case's patterns needn't spell both. */
+/** Curly apostrophes read as straight ones ("can’t" is "can't"), so a case's patterns needn't spell both. */
 export const foldApostrophes = (s: string): string => s.replace(/[\u2018\u2019\u02BC]/g, "'")
 
 export function gradeChat(expect: Expect, result: ChatResult | null | undefined, people: People, o: { openSchema?: ReadonlySet<string> } = {}): CheckVerdict {

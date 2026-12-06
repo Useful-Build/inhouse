@@ -1,4 +1,4 @@
-// The Library over HTTP (P4 W5, rows 62 to 66). Plain code, no zod (the entry's size budget, schemas.ts): the transport
+// The Library over HTTP (rows 62 to 66). Plain code, no zod (the entry's size budget, schemas.ts): the transport
 // parses each answer and the write bodies are built with the contract's schema once it has loaded.
 import type { LibraryFiles, LibraryPage } from '../../../shared/contract/files'
 import type { LibraryFile, LibraryPlace } from '../types'

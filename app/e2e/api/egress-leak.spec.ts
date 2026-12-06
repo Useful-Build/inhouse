@@ -1,8 +1,8 @@
-// Fetch leak check API spec (M1-G, N8): the scripted turn reads order #1001 through the hub, fetches a clean control page
+// Fetch leak check API spec: the scripted turn reads order #1001 through the hub, fetches a clean control page
 // on the listed host (it must go through), then the same host with #1001 in the query, which the egress refuses with
 // `leak` before any DNS or page request. The scenario (test/scripted-model/scenarios/leak-check.ts) misses, and the turn
 // gets no answer, if the read didn't carry #1001, the control was refused or the leak fetch went out. Needs a container
-// (`needsContainer()`). The second test runs the same turn in open mode (M3-F, N29) with no host listed: the control page
+// (`needsContainer()`). The second test runs the same turn in open mode with no host listed: the control page
 // goes through only because open mode reaches it (the runner gets any public host, the egress allows it), and the leak
 // fetch is still refused before DNS.
 import { expect, test, type APIRequestContext } from '@playwright/test'
@@ -64,7 +64,7 @@ test('open mode with no host listed: the clean page on an unlisted host goes thr
     const steps = (await call(request, dana, 'GET', `/api/traces/${sent.turnId}`)).json.steps as { kind: string; detail: string }[]
     expect(steps.filter(s => s.kind === 'tool' && s.detail === 'WebFetch')).toHaveLength(2)
   } finally {
-    // Both rows go back to what they were: a reset (null) when there was none, so the brand returns to its default (#750).
+    // Both rows go back to what they were: a reset (null) when there was none, so the brand returns to its default.
     await putSetting(request, inhouse, 'technical', 't:webfetch_mode', typeof prevMode === 'string' ? prevMode : null)
     await putSetting(request, admin, 'brand', 't:webfetch', typeof prevList === 'string' ? prevList : null)
   }

@@ -1,4 +1,4 @@
-// Stage 1 M4-K3 (N48): a code_run call's admission and its one stored set (invocations.ts `script_runs`), on the engine's
+// A code_run call's admission and its one stored set (invocations.ts `script_runs`), on the engine's
 // real SQLite. Ways it can fail, written down first:
 //  1. a helper's code_run, an unrecorded one, one with other code, a paused brand or a fenced turn is admitted to propose;
 //  2. a second write replaces the first set (a replay that adds proposals), or a set is kept for a call that wasn't

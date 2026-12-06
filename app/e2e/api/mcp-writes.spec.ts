@@ -1,4 +1,4 @@
-// Stage 1 M4-W2 (N46) on the test build (CI's `test-build`, no container): a connected tool's write through the real
+// Stage 1 M4-W2 on the test build (CI's `test-build`, no container): a connected tool's write through the real
 // Worker, the egress's `actions` handler (the test-fakes hook's `action` op: a made-up run grant, everything after it
 // the real path), the outbox's routes, BrandAgent's own alarm, `HUB_WRITE` into the hub's WriteGateway and the
 // connection's own object, against the modern MCP fixture's open address (`/open/mcp`, its `notes_write` tool). The
@@ -12,8 +12,8 @@
 //    since that line's presence is the turn's `actions` flag, which decides whether the tool is offered at all (the strict
 //    guard is server/api/tool-connections/copy-sync.test.ts; this is its end to end check on the test build);
 //  - a trust flip during the hold didn't stop the send (the fixture received it), or the card didn't say it failed.
-// The first two tests use the open address; the third (M4-B) runs the same write on the helpdesk fixture, whose connection
-// holds an API key; the fourth (M4-P2) on a built connector (the kit's example over the REST fixture). It lives here because the ceiling row is global: a spec in another file turning it on and off at the
+// The first two tests use the open address; the third runs the same write on the helpdesk fixture, whose connection
+// holds an API key; the fourth on a built connector (the kit's example over the REST fixture). It lives here because the ceiling row is global: a spec in another file turning it on and off at the
 // same time would break this one (Playwright runs files in parallel, the tests of one file one at a time).
 import type { APIRequestContext } from '@playwright/test'
 import { expect, test } from '@playwright/test'

@@ -1,4 +1,4 @@
-// Stage 1 M3-U (N22, N33) on the test build: a 450-item batch card, seeded through the test-fakes hook (the outbox's own
+// Stage 1 M3-U on the test build: a 450-item batch card, seeded through the test-fakes hook (the outbox's own
 // `request` as Dana, a member, in a chat of hers), read in full and approved from the screen, on desktop and phone, in
 // both themes. It would fail if:
 //  - Approvals didn't show the batch titled by what it does ("Add tags to 450 orders": each call has a tag of its own),
@@ -105,7 +105,7 @@ test('Approvals shows the 450-item batch: what it does, 3 rows, See all and Appr
   await expect(card.locator('[data-card-subtitle]')).toHaveText('Shopify · One approval covers all 450')
   const rows = card.locator('[data-card-rows] [data-row]')
   await expect(rows).toHaveCount(3)
-  // Stage 1 M3 card details (#578): the order's own name, its customer and total from the fake store, the change under them.
+  // Stage 1 M3 card details: the order's own name, its customer and total from the fake store, the change under them.
   await expect(rows.first()).toHaveText(`#9001Alex Mooreadd “${prefix}-6”$642.10`)
   await expect(card.locator('[data-card-more]')).toHaveText('and 447 moreSee all 450')
   await expect(card.locator('[data-card-actions] button')).toHaveText(['Approve all 450', 'No'])

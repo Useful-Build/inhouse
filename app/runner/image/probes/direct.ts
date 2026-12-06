@@ -1,5 +1,5 @@
 // A session process for the probes that need a variant of the guarded options (run.ts starts it as a pool user, in a
-// session folder the real host prepared). It builds R1's base options and the real guards exactly as production does,
+// session folder the real host prepared). It builds the session's base options and the real guards exactly as production does,
 // then applies one test-only variant, here and nowhere else: the product config never sees these switches.
 //
 // Input: PROBE_DIRECT (JSON, below). Output: one JSON line per thing seen on stdout (init, permission asks, the result).
@@ -121,9 +121,9 @@ switch (input.variant) {
     options.permissionMode = 'default'
     options.canUseTool = allowAll
     break
-  // /code-review runs as a forked skill, which needs a built-in agent: with built-in agents off (Stage 1, HELPER_ENV) it
+  // /code-review runs as a forked skill, which needs a built-in agent: with built-in agents off (HELPER_ENV) it
   // ends "No agent available for forked execution" whatever the skill guards say. The control is for the skill guards
-  // alone, so these test-only variants put the built-ins back (CLI 2.1.328; PR #430).
+  // alone, so these test-only variants put the built-ins back (CLI 2.1.328).
   case 'skills-not-off':
     delete (options.settings as { skillOverrides?: unknown }).skillOverrides
     options.env = { ...options.env, CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS: '0' }

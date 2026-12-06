@@ -46,7 +46,7 @@ describe('PUT (failure 1)', () => {
     expect((await putFile(h, 'inputs/x.csv', 'a,1\n')).status).toBe(403)
     expect((await putFile(h, 'outputs/t.csv', 'a,1\n', 'a'.repeat(64))).status).toBe(400)
     expect((await putFile(h, 'outputs/p.gif', 'GIF89a')).status).toBe(415)
-    // S-20: the runner sends HTML already stamped (safe-markup.ts); one that isn't is refused, never changed under its hash.
+    // The runner sends HTML already stamped (safe-markup.ts); one that isn't is refused, never changed under its hash.
     expect((await putFile(h, 'outputs/p.html', '<html><script>1</script>')).status).toBe(415)
     const big = 'x'.repeat(FILE_CAPS.maxFileBytes + 1)
     expect((await putFile(h, 'outputs/big.txt', big)).status).toBe(413)
@@ -463,7 +463,7 @@ describe('a probe GET (a warm runner over its budget, #916)', () => {
   })
 })
 
-// #913 round 3: an image is kept by its signature, so text in its metadata is captured as a text file's body is.
+// An image is kept by its signature, so text in its metadata is captured as a text file's body is.
 describe("an image's metadata (#913)", () => {
   const SECRET = 'orders@kestrel-supply-example.net'
   const hex = async (b: Uint8Array<ArrayBuffer>) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map(x => x.toString(16).padStart(2, '0')).join('')

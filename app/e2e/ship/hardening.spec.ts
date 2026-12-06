@@ -31,7 +31,7 @@ async function sidebar(page: Page) {
 
 async function goTo(page: Page, name: string, heading: string | RegExp = name === 'Today' ? TODAY : name) {
   const side = await sidebar(page)
-  // Usage lives in the account menu, not the sidebar's nav (#226).
+  // Usage lives in the account menu, not the sidebar's nav.
   if (name === 'Usage') {
     await side.getByRole('button', { name: /account and settings/i }).click()
     await page.getByRole('menu', { name: 'Account' }).getByRole('menuitem', { name: 'Usage', exact: true }).click()

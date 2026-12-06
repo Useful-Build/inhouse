@@ -1,4 +1,4 @@
-// A member of the team. W2 owns this file in P2.
+// A member of the team.
 import { z } from 'zod'
 import { MEMBER_ID_PATTERN } from './settings-table.ts'
 
@@ -47,7 +47,7 @@ export const InviteInputSchema = z.object({
 }).strict()
 export type InviteInput = z.infer<typeof InviteInputSchema>
 
-/** A record's revision as a write sends it back (p2-design section 5): the `rev` it last read. Up to 9 digits, as the query form. */
+/** A record's revision as a write sends it back: the `rev` it last read. Up to 9 digits, as the query form. */
 export const IfRevSchema = z.number().int().min(0).max(999_999_999)
 
 /** `PUT /api/members/:id/role`. */

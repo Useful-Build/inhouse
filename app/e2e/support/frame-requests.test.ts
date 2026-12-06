@@ -1,4 +1,4 @@
-// Which requests e2e/diagram-types.spec.ts counts as a diagram's own doing (S-02b round 4). Ways it could break, written
+// Which requests e2e/diagram-types.spec.ts counts as a diagram's own doing. Ways it could break, written
 // first: it takes the diagram frame's script by its path alone, so the same address with data in its query (CSP matches
 // a path, never a query), a second request for it, or that path on another site passes as the app's own; it counts a
 // request the browser stopped; it lets through anything under /assets/ whatever it is. P6: the same for the frame's

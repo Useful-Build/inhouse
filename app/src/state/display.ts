@@ -1,8 +1,8 @@
-// How the UI shows times and amounts: the one selector every formatting call reads its `Display` from (P1, C1).
-// The demo shows times in the device's zone with US formats, so nothing changes on screen. P2 fills the product's from
-// the brand's time zone setting (`g:tz`, through `setBrandZone`; routine slots in P4 and the brand's day in P7 depend on it); the locale stays en-US
-// until Wasim decides the format for UK brands (Q9).
-// Still on the device's local time, for P2 to move onto the brand's zone: the demo clock itself (src/agent/demo-clock.ts:
+// How the UI shows times and amounts: the one selector every formatting call reads its `Display` from.
+// The demo shows times in the device's zone with US formats, so nothing changes on screen. The product's is filled from
+// the brand's time zone setting (`g:tz`, through `setBrandZone`; routine slots and the brand's day depend on it); the locale stays en-US
+// until Wasim decides the format for UK brands.
+// Still on the device's local time, to move onto the brand's zone: the demo clock itself (src/agent/demo-clock.ts:
 // DEMO_START, `demoNow`, the sample times `demoAt` reads) and a routine's next run (`nextLocalRunOf` there, which the mock's
 // `nextRun` calls). In the demo the display zone is the device's too, so the two agree; with a brand zone they wouldn't.
 import { deviceTimeZone, isTimeZone, type Display } from '../lib/format'

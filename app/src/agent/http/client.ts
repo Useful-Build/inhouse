@@ -49,7 +49,7 @@ import type { Contract, TransportOptions } from './transport'
 
 const UNAVAILABLE = 'Not connected yet.'
 
-/** The resources this client reads. Every other key has nothing to read until its phase, so it reads as ready and empty. */
+/** The resources this client reads. Every other key has no read yet, so it reads as ready and empty. */
 type Loaded = 'meta' | 'members' | 'grants' | 'audit' | 'memory' | 'usage' | 'models' | 'chat' | 'activity' | 'notifications' | 'library' | 'routines' | 'skills' | 'requests' | 'problems' | 'tools'
 const LOADED: readonly ResourceKey[] = ['meta', 'members', 'grants', 'audit', 'memory', 'usage', 'models', 'chat', 'activity', 'notifications', 'library', 'routines', 'skills', 'requests', 'problems', 'tools'] satisfies readonly Loaded[]
 /** The lists the agent's work fills: read again when their page opens and when a run ends. */
@@ -104,7 +104,7 @@ const EMPTY_DATA: AgentData = {
     currentUser: { id: '', name: '', initials: '', email: '', title: '', role: '' },
   },
   problems: [],
-  // Route 57's `summary` once read (Today build 2, PR 3): until then, and when the server has none, Today shows no figures, never zeros.
+  // Route 57's `summary` once read: until then, and when the server has none, Today shows no figures, never zeros.
   todaySummary: null,
   tools: { connected: [], channels: [], beingConnected: [], lastRead: { default: instantOf(0) }, catalog: [], details: {}, connection: {}, setup: {}, readDone: 0 },
   routines: [],
@@ -171,7 +171,7 @@ const byRecent = (a: ChatSummary, b: ChatSummary) => b.at.ms - a.at.ms || (a.id 
 /** A list the Inhouse team's client didn't read (U-06): it shows "not shown", never the brand's empty words. */
 const NOT_READ: ResourceStatus = { status: 'ready', notRead: true }
 
-/** The resources with no read until their phase. */
+/** The resources with no read yet. */
 const NOTHING_TO_READ = Object.fromEntries(RESOURCE_KEYS.filter(k => !LOADED.includes(k)).map(k => [k, { status: 'ready' }])) as Record<ResourceKey, ResourceStatus>
 
 /** Everything the client holds. Replaced, never changed in place, so a snapshot's identity moves only with a change. */
@@ -183,9 +183,9 @@ interface Slices {
   audit: AuditLine[]
   auditNext: string | null
   grant: SupportGrant | null
-  /** P3 (W6): the Memory and Team memory pages' lines (route 43); a forgotten line stays, marked in `state.forgot`. */
+  /** The Memory and Team memory pages' lines (route 43); a forgotten line stays, marked in `state.forgot`. */
   memory: MemoryData
-  /** P3 (W5): the chats read so far (route 22), newest first, deleted ones included (marked): the list, the titles, pins and deletes come from them. */
+  /** The chats read so far (route 22), newest first, deleted ones included (marked): the list, the titles, pins and deletes come from them. */
   chats: ChatSummary[]
   chatsNext: string | null
   /** Route 38 as the server last said it, and the models the picker and the Models page list (`listedModels`). */
@@ -209,7 +209,7 @@ interface Slices {
   /** Route 52: the routines (each one's switch is the `r:<id>` toggle in `state`), and the deleted ones (Undo restores them by their rev). */
   routines: RoutineDef[]
   routinesGone: RoutineDef[]
-  /** Route 79: the skills the agent has (P6a W3). */
+  /** Route 79: the skills the agent has. */
   skills: SkillDef[]
   /** Route 80: the brand's open and recently closed requests. */
   requests: TeamRequestRecord[]
@@ -642,7 +642,7 @@ export class HttpAgent implements AgentClient {
     const name = (id: string) => s.members.find(m => m.id === id)?.name ?? null
     return { ...s, requests, state: { ...s.state, ...fromRequests(requests, name) } }
   }
-  /** Route 10's refusal of a monthly cap above the Inhouse team's ceiling (A3), in the page's words. */
+  /** Route 10's refusal of a monthly cap above the Inhouse team's ceiling, in the page's words. */
   private static settingRefusal(e: unknown, ceiling: string | undefined): unknown {
     if (e instanceof AgentError && e.code === 'invalid' && e.reason === REASON.overCeiling) {
       return new AgentError('invalid', overCeilingText(ceiling, ceiling !== undefined && capOk(ceiling)), { reason: e.reason })
@@ -651,7 +651,7 @@ export class HttpAgent implements AgentClient {
   }
   /**
    * Route 87's refusals in the page's words: a team skill whose maker has left is deleted, not switched back; and the skill
-   * caps (S-34), each saying which cap, the number and what to do.
+   * caps, each saying which cap, the number and what to do.
    */
   private static sharingRefusal(e: unknown, madeByMe: boolean): unknown {
     if (!(e instanceof AgentError)) return e
@@ -995,7 +995,7 @@ export class HttpAgent implements AgentClient {
 
   private putSetting(k: Contract, key: string, raw: SettingValue, kind: 'text' | 'switch'): Promise<void> {
     const row = settingRow(key)
-    // `r:` is a routine's switch (route 53, P4 W2); `s:` (a skill) belongs to P5.
+    // `r:` is a routine's switch (route 53); `s:` (a skill) is not handled here.
     if (kind === 'switch' && /^r:./.test(key) && !row && typeof raw === 'boolean') return this.putRoutineEnabled(k, key.slice(2), raw)
     if (kind === 'switch' && /^[rs]:./.test(key) && !row) return this.refuse()
     if (!row) return this.refuseLocal('invalid', `"${key}" isn't a setting.`, REASON.wrongScope)
@@ -1222,7 +1222,7 @@ export class HttpAgent implements AgentClient {
     })
   })
 
-  // ----- memory (P3 W6: routes 44 and 45) -----
+  // ----- memory (routes 44 and 45) -----
 
   private withForgot(s: Slices, key: string, forgotten: boolean): Slices {
     const forgot = { ...s.state.forgot }
@@ -1254,7 +1254,7 @@ export class HttpAgent implements AgentClient {
     })
   })
 
-  // ----- team memory approval (P6a W2: routes 77 and 78) -----
+  // ----- team memory approval (routes 77 and 78) -----
 
   /** The waiting list as last read: a decision sends the line's rev from here. */
   private waitingLines = new Map<string, WaitingMemory>()
@@ -1305,7 +1305,7 @@ export class HttpAgent implements AgentClient {
   }
   signOutUrl = (): string | null => '/cdn-cgi/access/logout'
 
-  // P5 (p5-w4): the Slack notice channels, routes 73 to 75. The Settings page holds the list; a refusal rejects as it came.
+  // The Slack notice channels, routes 73 to 75. The Settings page holds the list; a refusal rejects as it came.
   // ./notifications loads on first use (the Settings page), as ./files does, so Today's first load doesn't carry it.
   listNotifyChannels = async (): Promise<NotifyChannelList> => (await import('./notifications')).readNotifyChannels(this.http)
   availableNotifyChannels = async (cursor?: string): Promise<AvailableChannels> => (await import('./notifications')).readAvailableChannels(this.http, cursor)
@@ -1320,7 +1320,7 @@ export class HttpAgent implements AgentClient {
       throw new AgentError('conflict', e.message, current.success ? { current: current.data } : {})
     }
   }
-  // ----- Stage 1 M2 (N18): actions, permissions and questions (routes 110, 111, 120 to 124, 140 and 141) -----
+  // ----- Actions, permissions and questions (routes 110, 111, 120 to 124, 140 and 141) -----
   // Plain calls (types.ts): no snapshot, no notice. ./actions loads on first use, so Today's first load doesn't carry it.
 
   /** Each `action.updated` the followed runs carry goes to these (`attach`). */
@@ -1331,7 +1331,7 @@ export class HttpAgent implements AgentClient {
   }
 
   /**
-   * One M2 call. A refusal comes back as it came, except that a conflict's `current` is kept only when it parses as
+   * One call. A refusal comes back as it came, except that a conflict's `current` is kept only when it parses as
    * `current` says (else it is left out and the screen reads again), and a 401, or a 403 for someone who left the team,
    * puts the client in the signed-out state.
    */
@@ -1358,12 +1358,12 @@ export class HttpAgent implements AgentClient {
   removePermission = (id: string, ifRev: number): Promise<Permission[]> => this.m2((m, k) => m.postRemovePermission(this.http, k, id, ifRev), 'permission')
   questions = (): Promise<Question[]> => this.m2(m => m.readQuestions(this.http))
   answerQuestion = (id: string, choice: string): Promise<Question> => this.m2((m, k) => m.postQuestionAnswer(this.http, k, id, choice), 'question')
-  // ----- Stage 1 M3-C (N26): the Inhouse ceiling (routes 150 and 151); ./ceiling loads on first use. As short as it can
+  // ----- The Inhouse ceiling (routes 150 and 151); ./ceiling loads on first use. As short as it can
   // be: this file loads with Today, under its size budget (the module does the rest).
   // The import is a statement of its own: chained with `.then`, Vite's preload helper wraps the call too and an API refusal reloads the page.
   ceiling = async (): Promise<CeilingList> => { const m = await import('./ceiling'); return this.plain(() => m.readCeiling(this.http)) }
   setCeiling = async (operation: string, input: UpdateCeilingInput): Promise<CeilingRow> => { const m = await import('./ceiling'); return this.plain(() => m.putCeilingRow(this.http, operation, input)) }
-  // ----- Stage 1 M4-U1: connecting a tool by address (routes 160 to 169); ./connections loads on first call, as short as it can be -----
+  // ----- Connecting a tool by address (routes 160 to 169); ./connections loads on first call, as short as it can be -----
   readonly connections: ConnectionsClient = {
     detect: async (url) => { const m = await import('./connections'); return this.plain(() => m.detectAddress(this.http, url)) },
     prepare: async (input) => { const m = await import('./connections'); return this.plain(() => m.prepareConnection(this.http, input)) },
@@ -1373,7 +1373,7 @@ export class HttpAgent implements AgentClient {
     tools: async (id) => { const m = await import('./connections'); return this.plain(() => m.readConnectionTools(this.http, id)) },
     confirmTools: async (id, input) => { const m = await import('./connections'); return this.plain(() => m.confirmConnectionTools(this.http, id, input)) },
   }
-  // ----- Stage 1 M1-D (N3): a chat's long job (routes 100 and 101); ./jobs loads on first use -----
+  // ----- A chat's long job (routes 100 and 101); ./jobs loads on first use -----
   job = async (chatId: string): Promise<Job | null> => { const m = await import('./jobs'); return this.plain(() => m.readChatJob(this.http, chatId)) }
   cancelJob = async (jobId: string): Promise<Job> => { const m = await import('./jobs'); return this.plain(() => m.postCancelJob(this.http, jobId)) }
   /** A plain call's refusal comes back as it came; a 401, or a 403 for someone who left the team, signs the client out. */
@@ -1410,7 +1410,7 @@ export class HttpAgent implements AgentClient {
     }
   }
 
-  // ---------- everything else: the P1 stub, until its phase ----------
+  // ---------- everything else: the stub ----------
 
   /** A write that isn't served yet: refused, and the person is told with an `error` notice, as `AgentClient` says of every failed write. */
   private refuse<T = void>(): Promise<T> {
@@ -1447,7 +1447,7 @@ export class HttpAgent implements AgentClient {
   undoHandled = (_id: string) => this.refuse<string>()
   redoHandled = (_id: string) => this.refuse()
 
-  // ---------- chats, turns and the socket (P3, W5) ----------
+  // ---------- chats, turns and the socket ----------
 
   /** Saves the chat the person started (route 23, idempotent): it shows at once, and a failed save takes it back with a notice. */
   createChat = this.needs((k, chat: Parameters<AgentClient['createChat']>[0]): Promise<void> => {
@@ -1700,7 +1700,7 @@ export class HttpAgent implements AgentClient {
     })
   })
   /**
-   * Route 87 (Stage 2 A1): a brand skill shared with the team or taken back, at the rev of the version read. Shown at once;
+   * Route 87: a brand skill shared with the team or taken back, at the rev of the version read. Shown at once;
    * back as the server has it on a refusal. The answer is the skill as it is now (a new rev).
    */
   setSkillSharing = this.needs((k, name: string, visibility: BrandSkillVisibility, reviewed?: { id: string; rev: number }): Promise<void> => {
@@ -1761,7 +1761,7 @@ export class HttpAgent implements AgentClient {
   private accountIdOf(key: string): string | undefined {
     return this.s.tools?.details[key]?.accountId ?? this.s.tools?.catalog.find(c => c.k === key)?.accountId
   }
-  /** W1's route A: the address the browser goes to to sign in to the tool. The page navigates there. */
+  /** Route A: the address the browser goes to to sign in to the tool. The page navigates there. */
   connectTool = async (key: string): Promise<{ authorizeUrl: string }> => {
     const id = this.accountIdOf(key)
     if (!id) throw this.fail(new AgentError(NOT_FOUND, MESSAGE[NOT_FOUND]))
@@ -1930,8 +1930,8 @@ export class HttpAgent implements AgentClient {
   restoreFiles = this.needs((k, ids: string[]) => this.libraryWrite(k, ids, 'restore'))
 
   /**
-   * Route 58: a snooze or a dismissal (the card leaves at once), or an Undo (`null`: it comes back). `declined` is P6's, so it
-   * is refused. The write carries the record's rev (C6); a refusal puts the card back (C3) and a conflict takes the server's
+   * Route 58: a snooze or a dismissal (the card leaves at once), or an Undo (`null`: it comes back). `declined` is not handled here, so it
+   * is refused. The write carries the record's rev; a refusal puts the card back and a conflict takes the server's
    * record and reads Today again.
    */
   setAside = this.needs((k, id: string, reason: SetAsideReason | null): Promise<void> => {
@@ -1971,7 +1971,7 @@ export class HttpAgent implements AgentClient {
       after: reason === null && !held ? () => this.loadProblems(true) : undefined,
     })
   })
-  // ----- routines (P4 W2, routes 53 to 56) -----
+  // ----- routines (routes 53 to 56) -----
 
   /**
    * The list as the server said it: the routines, the deleted ones, each one's switch (`r:<id>`) and `routinesDeleted`. A
@@ -2041,13 +2041,13 @@ export class HttpAgent implements AgentClient {
     })
   }
 
-  /** Route 54's refusals in the page's words (section 9). */
+  /** Route 54's refusals in the page's words. */
   private static runRefusal(e: AgentError): AgentError {
     if (e.code === 'conflict' && e.reason === REASON.runOpen) return new AgentError('conflict', 'A run is still going. Try again when it finishes.', { reason: e.reason })
     return e
   }
 
-  /** Route 56's cap refusal in the page's words (#312 review); anything else as it came. */
+  /** Route 56's cap refusal in the page's words; anything else as it came. */
   private static revRefusal(e: unknown): unknown {
     if (e instanceof AgentError && e.code === 'forbidden' && e.reason === REASON.routineLimit) return new AgentError('forbidden', `This brand already has ${MAX_TEAM_ROUTINES} routines. Delete one to restore this.`, { reason: e.reason })
     return e

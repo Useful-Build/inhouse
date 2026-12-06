@@ -45,7 +45,7 @@ export function buildTaskHandlers(evalBuild: boolean): Readonly<Record<string, T
     // W1 PR 6 (the P6 seams, A2's brief): P6's `onDeferred` and a resume waiting out a pause.
     'deferred-hook': deferredHook,
     'deferred-resume': deferredResume,
-    // Stage 1 M1-B (N3): a job's steps, its 8-hour cap, and its ledger close and bell notice.
+    // A job's steps, its 8-hour cap, and its ledger close and bell notice.
     'job-step': jobStep,
     'job-deadline': jobDeadline,
     'job-end': jobEnd,
@@ -66,15 +66,15 @@ export function buildTaskHandlers(evalBuild: boolean): Readonly<Record<string, T
     // 03:30 UTC, each seeded (ensure semantics).
     backup: backupTask,
     retention: retentionTask,
-    // Stage 1 M2-B (N11): one send per approved action (`outbox-send:<id>`), and the outbox's sweep, seeded, every 60 s.
-    // Stage 1 M2-D (N14): each send's result reaches the chat and the agent at once (`withDelivery`).
+    // One send per approved action (`outbox-send:<id>`), and the outbox's sweep, seeded, every 60 s.
+    // Each send's result reaches the chat and the agent at once (`withDelivery`).
     'outbox-send': withDelivery(outboxSend),
     'outbox-sweep': outboxSweep,
-    // Stage 1 M2-D (N14): an action's `action.updated` and its report, a turn's end for its asks, and the asks' sweep (seeded, every 60 s).
+    // An action's `action.updated` and its report, a turn's end for its asks, and the asks' sweep (seeded, every 60 s).
     'action-deliver': actionDeliver,
     'ask-turn-end': askTurnEnd,
     'asks-sweep': asksSweep,
-    // Stage 1 M2-Q (N16): a question's 7-day expiry, and the backstop for an answer whose resume never landed.
+    // A question's 7-day expiry, and the backstop for an answer whose resume never landed.
     'question-expiry': questionExpiry,
     // The eval build only (p3-eval-observability rev 2 rec 5): the kept inputs' 7-day TTL (server/eval-trace/on.ts).
     ...(evalBuild ? EVAL_TASKS : {}),

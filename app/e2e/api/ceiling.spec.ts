@@ -1,4 +1,4 @@
-// Stage 1 M3-C (N26, N27) on the test build: routes 150 and 151, the Inhouse ceiling, through the real Worker and its
+// Stage 1 M3-C on the test build: routes 150 and 151, the Inhouse ceiling, through the real Worker and its
 // access matrix. The test build is the one build that compiles the ceiling's edit switch in and turns it on; the
 // product-shaped refusal (`writes_off`) is proven in server/api/ceiling.test.ts, where the build can be stood in for.
 // It would fail if:

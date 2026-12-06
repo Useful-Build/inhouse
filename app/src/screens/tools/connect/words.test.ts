@@ -1,4 +1,4 @@
-// What the connect screens say when something is refused (Stage 1 M4-U1, N38). Ways it could break, written first:
+// What the connect screens say when something is refused. Ways it could break, written first:
 //  - a reason on the fixed list reaches the screen as nothing, or as another reason's sentence, or with the server's words;
 //  - a refusal that names no reason shows text from the server or the error (a message, a stack, an address);
 //  - the same code reads the same at every step when it shouldn't (a refused name at prepare, a conflict at confirm);

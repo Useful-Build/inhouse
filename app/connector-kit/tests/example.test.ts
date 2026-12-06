@@ -1,4 +1,4 @@
-// The connector kit's worked example and template in plain Node, against the REST fixture (Stage 1 M4-P2, N50). The
+// The connector kit's worked example and template in plain Node, against the REST fixture. The
 // real loader, capability and hub are example.workers.test.ts. Ways the kit can fail, written first:
 //  1. a tool with no mark, or a read-marked tool that asks with anything but GET or HEAD, or one that reaches a host off the
 //     entry's list (the hub refuses each, but a connector that tries is broken and a kit must not teach it);

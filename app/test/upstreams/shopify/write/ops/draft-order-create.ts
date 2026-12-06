@@ -1,4 +1,4 @@
-// The fake's `draftOrderCreate` (Stage 1 M3-S1): takes `input.lineItems` of known variants with whole positive
+// The fake's `draftOrderCreate`: takes `input.lineItems` of known variants with whole positive
 // quantities, and an optional note and tags; makes a draft with the next id (from 1001, deterministic). Any other input
 // field is a user error, so a hub that sends a customer, address, discount or held stock fails loud here too.
 import type { FakeDraftOrder } from '../server.js'

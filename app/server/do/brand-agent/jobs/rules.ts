@@ -1,4 +1,4 @@
-// The job engine's rules (M1-B, N3, N4) as pure functions over stored rows: which turn becomes a job, what a job turn's
+// The job engine's rules as pure functions over stored rows: which turn becomes a job, what a job turn's
 // end means for its job, which crashed job turn keeps its session (spike variant A), and what a person's message does
 // to a running job (Wasim's Q4 = B: the agent answers, the job carries on). No storage here: engine.ts applies them.
 import type { JobOutcome } from '../../../../shared/contract/jobs.ts'
@@ -20,7 +20,7 @@ export interface TurnEnd {
  * A job turn's end, for its job (N3's table):
  * - `done`: the job ends `done`;
  * - `carry`: it carries on (a per-turn limit, or the server's cut), counted by the no-progress guard;
- * - `retry`: an infrastructure end, retried from the last checkpoint (N4), at most 3 in a row;
+ * - `retry`: an infrastructure end, retried from the last checkpoint, at most 3 in a row;
  * - `again`: the turn never ran for a passing reason (`budget_busy`, `pool_full`): tried again, not counted;
  * - `{ end }`: the job ends with that outcome.
  */
@@ -64,7 +64,7 @@ export function judge(t: TurnEnd): Verdict {
       const why = t.cancel_why
       if (why !== null && BUDGET.has(why)) return budgetEnd(why)
       if (why === 'pool_full') return 'again'
-      // Stage 1 M2-Q: a continuation queued before the chat began waiting on a person's question starts into the waiting
+      // A continuation queued before the chat began waiting on a person's question starts into the waiting
       // session and is cancelled `session_unusable`. The same text again: it waits out the question (`waiting_answer`)
       // and a damaged session refuses it at once (`session_damaged`), so this never loops.
       if (why === 'session_unusable') return 'again'
@@ -82,12 +82,12 @@ export const idle = (t: Pick<TurnEnd, 'steps_n' | 'parts_n' | 'cut_cause'>): boo
   t.cut_cause === 'message' ? null : t.steps_n === 0 && t.parts_n === 0
 /** Two idle continuations in a row end the job `stuck`. */
 export const MAX_IDLE = 2
-/** Infrastructure retries in a row before the job ends `failed` (N3). */
+/** Infrastructure retries in a row before the job ends `failed`. */
 export const MAX_INFRA_RETRIES = 3
 
 /** What `promotable` reads besides the turn. */
 export interface PromoteFacts {
-  /** The texts port is wired (M1-P). */
+  /** The texts port is wired. */
   textsWired: boolean
   /** The chat's session after this turn's end. */
   session: string | null
@@ -104,7 +104,7 @@ export interface PromoteFacts {
 }
 
 /**
- * Whether a turn becomes a job (N3), read inside `storeFinal`'s synchronous step: a person's own turn (route 29; a
+ * Whether a turn becomes a job, read inside `storeFinal`'s synchronous step: a person's own turn (route 29; a
  * job's own turns are already in one, routine turns never become jobs in M1) that ended on a per-turn limit or the
  * server's cut, not stopped by its person, not fenced by a pause, a removal or a delete (on an `ending` turn, or one
  * fenced already, the fence keeps the outcome and writes `cancel_why`, core.ts `fence`), the brand not paused, the chat

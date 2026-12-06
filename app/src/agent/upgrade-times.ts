@@ -1,4 +1,4 @@
-// The readers of times a demo saved before C1 (P1): a time, a schedule time or a date as it showed ("8:03 AM",
+// The readers of times a demo saved in the old format: a time, a schedule time or a date as it showed ("8:03 AM",
 // "Next run Mon, Nov 23 at 7:00 AM"), turned into an instant or a clock time. The mock and the store read old saves with
 // them. They build dates in the device's local time, as the demo clock did when those times were saved, so this file and
 // demo-clock.ts are the only ones scripts/check-format.mjs lets build a date by hand.

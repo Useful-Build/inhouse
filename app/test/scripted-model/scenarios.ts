@@ -143,7 +143,7 @@ export const WRITE_OUTSIDE_CONTENT = '# Supplier Summary: Norda Ceramics\n\nLead
 /** Words of the runner outputs hook's refusal (app/runner/src/guards/outputs.ts, `OUTPUTS_DENY.outside`). */
 export const OUTPUTS_REFUSAL = 'only files in outputs/ reach the person'
 
-/** Prompt v9 S-04: how the not-saved line starts, and how it names `write-refused-type`'s page and why. */
+/** How the not-saved line starts, and how it names `write-refused-type`'s page and why. */
 export const NOT_SAVED_LINE_START = '[Inhouse: not saved from your last answer'
 export const NOT_SAVED_NAME_REASON = "`page.html` (Inhouse can't keep that type of file)"
 export const NOT_SAVED_ANSWER = "The page from my last answer wasn't saved: Inhouse can't keep HTML files."
@@ -185,7 +185,7 @@ export const PARALLEL_SUBAGENTS = 4
  * Four subagents at once (Wasim, item 21(c): up to 4 model calls in flight per turn). The main thread's turn 0 calls
  * the Agent tool four times in one message; each subagent's own conversation is a branch, found by the marker in its
  * prompt (its first user message), and its one answer waits for `hold` (so a test can interrupt with 4 calls in
- * flight). The main thread's turn 1 needs all four results. W1's and W3's interrupt-with-4-in-flight cases replay it.
+ * flight). The main thread's turn 1 needs all four results. The interrupt-with-4-in-flight cases replay it.
  */
 export function parallelSubagents(hold?: () => Promise<void>): Scenario {
   const ids = Array.from({ length: PARALLEL_SUBAGENTS }, (_, i) => `toolu_scripted_sub_${i}`)
@@ -336,7 +336,7 @@ export const MEMORY_SAVE_TEXT = 'Likes the weekly stock report as a table.'
 export const ROUTINE_CREATE_INPUT = { name: 'Stock check', instruction: 'scenario:hello Check stock and say what is low.', days: 'daily', time: '06:00' }
 export const ROUTINE_CREATED_ANSWER = 'The routine was created.'
 /** The `hub-write-refused` scenario's document and answers. */
-/** P6a brand skills: what the `skill-save` and `skill-save-change` scenarios save, and their two answers. */
+/** Brand skills: what the `skill-save` and `skill-save-change` scenarios save, and their two answers. */
 export const BRAND_SKILL_SAVE_INPUT = { name: 'e2e-weekly-report', description: 'Writes the weekly wholesale report.', body: '---\nallowed-tools: Bash\n---\n# Weekly report\n\nRead the wholesale orders.' }
 export const BRAND_SKILL_CHANGE_INPUT = { ...BRAND_SKILL_SAVE_INPUT, body: '# Weekly report\n\nRead the wholesale orders and the returns.' }
 export const BRAND_SKILL_SAVED_ANSWER = 'The skill was saved.'
@@ -357,7 +357,7 @@ export const MORNING_CHECK_ANSWER = {
   ],
 }
 
-/** The `late-orders` scenario's answer (the P4 ship spec's S3): a table of at most LATE_ORDERS_BOUND rows, then the sources it read. */
+/** The `late-orders` scenario's answer: a table of at most LATE_ORDERS_BOUND rows, then the sources it read. */
 export const LATE_ORDERS_BOUND = 3
 export const LATE_ORDERS_ORDERS = ['#1001', '#1002', '#1003']
 export const LATE_ORDERS_SOURCES = 'Sources: Shopify orders, the 3 oldest unfulfilled.'
@@ -403,7 +403,7 @@ function toolsThenAnswer(calls: { id: string; name: string; input: Record<string
 }
 
 /**
- * P6a ship spec (memory): the memory scenarios below work on a fact whose words carry a reference the person's message names
+ * The memory scenarios below work on a fact whose words carry a reference the person's message names
  * in square brackets (`[fx0a1b2c3d]`), so a run never meets another run's facts (a fact saved by the earlier project's run is
  * still there, and a second save of the same words is "already saved"). The turns read the reference from the first user
  * message (`contentFor`), and the memory id the reword needs from the search result.
@@ -491,7 +491,7 @@ export const SCENARIOS: Record<string, Scenario> = {
   ...subagentScenarios(mainLoop, resultIs),
   ...questionScenarios(mainLoop, resultIs),
   ...acceptanceScenarios(mainLoop, resultIs),
-  ...limitsScenarios(mainLoop), // M3-W
+  ...limitsScenarios(mainLoop),
   /** Answers with the SDK's StructuredOutput tool, matching STRUCTURED_SCHEMA (run it with that outputFormat). */
   structured: {
     turns: [
@@ -517,7 +517,7 @@ export const SCENARIOS: Record<string, Scenario> = {
     ],
   },
 
-  /** Searches memory for the weekly stock report preference and says what it found (the ship spec's S7: a new chat uses the saved fact). */
+  /** Searches memory for the weekly stock report preference and says what it found (a new chat uses the saved fact). */
   'memory-recall': memoryRecall('toolu_scripted_recall', 'weekly stock report', MEMORY_SAVE_TEXT),
 
   /** The same for the team's Friday restock fact: it waits for an admin, so a search can't find it and the answer says nothing is saved. */
@@ -535,7 +535,7 @@ export const SCENARIOS: Record<string, Scenario> = {
   'memory-recall-stem': memoryRecallCounted('toolu_scripted_recall_stem', 'zorblat', MEMORY_STEM_TEXT),
 
   /**
-   * The connector tools through the runner (P5 W5's canary spec): a Slack search, a notice to a listed channel and a Shopify read,
+   * The connector tools through the runner (the canary spec): a Slack search, a notice to a listed channel and a Shopify read,
    * one call after another, then an answer. The hub's tools are the `apps` server's (`mcp__apps__<tool>`, deferred like the others).
    */
   connectors: {
@@ -553,7 +553,7 @@ export const SCENARIOS: Record<string, Scenario> = {
     ],
   },
 
-  /** The supplier-delay question: a Slack search, then the orders (P5 ship S2). The answer names both sources. */
+  /** The supplier-delay question: a Slack search, then the orders. The answer names both sources. */
   'connectors-supplier': toolsThenAnswer(
     [
       { id: 'toolu_scripted_sup_slack', name: `${APPS}slack_search_public`, input: { keywords: ['supplier'] } },
@@ -562,31 +562,31 @@ export const SCENARIOS: Record<string, Scenario> = {
     'Kestrel Mills says the November restock of the Fern mug ships 2 weeks late. Sources: Slack #suppliers, Shopify orders.',
   ),
 
-  /** A question over the whole store, answered by one code mode script (P5 ship S3). */
+  /** A question over the whole store, answered by one code mode script. */
   'connectors-codemode': toolsThenAnswer(
     [{ id: 'toolu_scripted_code', name: `${APPS}code_run`, input: { code: CODE_MODE_SCRIPT } }],
     'I counted every product in the store with a script: the five lowest on stock and how many sell for over $150. Source: Shopify, all products.',
   ),
 
-  /** An alert to a listed channel (P5 ship S4). */
+  /** An alert to a listed channel. */
   'connectors-notice': toolsThenAnswer(
     [{ id: 'toolu_scripted_notice', name: 'mcp__inhouse__notification_send', input: { to: { channels: ['#ops-alerts'] }, title: 'Stock alert', text: 'The Fern mug is almost out. Restock it this week.', format: 'message', link: { kind: 'today' } } }],
     'I sent the stock alert to #ops-alerts.',
   ),
 
-  /** The same alert while Slack posts are off (P5 ship S4; Stage 1 M2-N: the notice reaches the bell, not Slack, and the answer says so). */
+  /** The same alert while Slack posts are off (the notice reaches the bell, not Slack, and the answer says so). */
   'connectors-notice-watch': toolsThenAnswer(
     [{ id: 'toolu_scripted_notice_watch', name: 'mcp__inhouse__notification_send', input: { to: { channels: ['#ops-alerts'] }, title: 'Stock alert', text: 'The Fern mug is almost out. Restock it this week.', format: 'message', link: { kind: 'today' } } }],
     "I sent the stock alert to your bell: Slack posts are turned off for this brand.",
   ),
 
-  /** The same alert to a channel the admin did not list (P5 ship S4): the server refuses it. */
+  /** The same alert to a channel the admin did not list: the server refuses it. */
   'connectors-notice-unlisted': toolsThenAnswer(
     [{ id: 'toolu_scripted_unlisted', name: 'mcp__inhouse__notification_send', input: { to: { channels: ['#design'] }, title: 'Stock alert', text: 'The Fern mug is almost out. Restock it this week.', format: 'message' } }],
     "I couldn't send that: #design isn't one of the channels your admin listed.",
   ),
 
-  /** Saves one fact for the whole team: it waits for an admin's OK, so no page lists it yet (the ship spec's S7). */
+  /** Saves one fact for the whole team: it waits for an admin's OK, so no page lists it yet. */
   'memory-save-team': {
     turns: [
       { content: [{ type: 'tool_use', id: 'toolu_scripted_memory_team', name: 'mcp__inhouse__memory_save', input: { scope: 'brand', text: MEMORY_SAVE_TEAM_TEXT } }], expect: mainLoop('mcp__inhouse__memory_save') },
@@ -619,7 +619,7 @@ export const SCENARIOS: Record<string, Scenario> = {
   },
 
   /**
-   * One WebFetch to an allowed public page, then an answer: a test drives a WebFetch through the sandbox (Q2's check).
+   * One WebFetch to an allowed public page, then an answer: a test drives a WebFetch through the sandbox.
    * WebFetch hands the page to the side model in a request of its own (no tools, the page and this prompt as its one user
    * message); the marker in the prompt brings that request here, where the `page-summary` branch answers it. Without
    * an answer the fetch comes back as an error and turn 1's `is_error: false` check misses.
@@ -662,7 +662,7 @@ export const SCENARIOS: Record<string, Scenario> = {
     ],
   },
 
-  /** S-16: 25 CSVs and a GIF in outputs/ in one answer (past the old 20-file cap), then an answer. */
+  /** 25 CSVs and a GIF in outputs/ in one answer (past the old 20-file cap), then an answer. */
   'write-many-outputs': {
     turns: [
       {
@@ -682,7 +682,7 @@ export const SCENARIOS: Record<string, Scenario> = {
   },
 
   /**
-   * Prompt v9 S-04, turn 1: writes an HTML page into outputs/, a type Inhouse doesn't keep, so the runner refuses it after
+   * Turn 1: writes an HTML page into outputs/, a type Inhouse doesn't keep, so the runner refuses it after
    * the query (a `file.refused` event) and the person never gets it.
    */
   'write-refused-type': {
@@ -699,7 +699,7 @@ export const SCENARIOS: Record<string, Scenario> = {
   },
 
   /**
-   * Prompt v9 S-04, turn 2 of the same chat: answers only when the newest prompt carries the server's line naming the
+   * Turn 2 of the same chat: answers only when the newest prompt carries the server's line naming the
    * file the last turn didn't keep, and why (server/prompt/turn-context.ts `notSavedLine`, written out here as the oracle).
    */
   'told-not-saved': {
@@ -715,7 +715,7 @@ export const SCENARIOS: Record<string, Scenario> = {
   },
 
   /**
-   * M6 CAP-01's miss, played back: the agent writes its summary to the session folder's root (r1's absolute path, the
+   * A miss played back: the agent writes its summary to the session folder's root (r1's absolute path, the
    * folder read from `pwd`), the runner's outputs hook refuses it and says where it goes, and the agent writes it again
    * to `outputs/`, the only place the person gets files from (app/runner/src/guards/outputs.ts).
    */
@@ -759,9 +759,9 @@ export const SCENARIOS: Record<string, Scenario> = {
 
   /**
    * Asks the person with `question_ask`, then answers its result. On fleet/agent-chat today nothing defers the call:
-   * `question_ask` is still a stub (server/mcp/tools/stubs/, P5 builds it) and the runner's PreToolUse hooks only audit,
+   * `question_ask` is still a stub (server/mcp/tools/stubs/) and the runner's PreToolUse hooks only audit,
    * so the CLI gets the stub's `not_available_yet` refusal at once and turn 1 answers that result in the same run. Once
-   * P5 defers the call, turn 1 becomes the resumed turn (the run resumed with `""`, the last user message holding the
+   * the call is deferred, turn 1 becomes the resumed turn (the run resumed with `""`, the last user message holding the
    * person's answer); if the CLI adds an assistant message of its own on that resume (as it does after a cut turn), the
    * resume lands on turn 2 and is a loud miss.
    */
@@ -772,12 +772,11 @@ export const SCENARIOS: Record<string, Scenario> = {
     ],
   },
 
-  // ---------- P4 W6 (the Watch API specs, e2e/api/{routines,hub}.spec.ts). Scenarios only. ----------
+  // ---------- The Watch API specs (e2e/api/{routines,hub}.spec.ts). Scenarios only. ----------
 
   /**
    * One `routine_create` call, then an answer that it was created. The answer turn expects a result that isn't an error, so
-   * a refused call misses loudly and the scenario never says what it wasn't told. (Its refused branch keyed on the stage's
-   * refusal text, which M2-F retired: no result could reach it, so it went with M2-N.)
+   * a refused call misses loudly and the scenario never says what it wasn't told.
    */
   'routine-create': (() => {
     const call = { id: 'toolu_scripted_routine_create', name: 'mcp__inhouse__routine_create', input: ROUTINE_CREATE_INPUT }
@@ -803,10 +802,10 @@ export const SCENARIOS: Record<string, Scenario> = {
   ),
 
   /**
-   * P6a brand skills: one `skill_save` (deferred, so the main loop only) and an answer that says whether the result was a
+   * Brand skills: one `skill_save` (deferred, so the main loop only) and an answer that says whether the result was a
    * refusal. `skill-save` makes the spec's skill (its body starts with frontmatter the server must drop);
-   * `skill-save-change` saves new instructions under the same name, which only its maker may, while it's unshared
-   * (Stage 2 A1). Each branches on the result's error flag: any refusal is an error result, whatever its words.
+   * `skill-save-change` saves new instructions under the same name, which only its maker may, while it's unshared.
+   * Each branches on the result's error flag: any refusal is an error result, whatever its words.
    */
   'skill-save': scriptedBranchesOnResult(
     { id: 'toolu_scripted_skill_save', name: 'mcp__inhouse__skill_save', input: BRAND_SKILL_SAVE_INPUT },
@@ -817,7 +816,7 @@ export const SCENARIOS: Record<string, Scenario> = {
     ERROR_RESULT, BRAND_SKILL_REFUSED_ANSWER, BRAND_SKILL_SAVED_ANSWER,
   ),
 
-  /** One bounded read of the orders through the hub, then a table of the late ones with its sources (the P4 ship spec's S3). */
+  /** One bounded read of the orders through the hub, then a table of the late ones with its sources. */
   'late-orders': {
     turns: [
       { content: [{ type: 'tool_use', id: 'toolu_scripted_late_read', name: 'mcp__apps__orders_search', input: { first: LATE_ORDERS_BOUND } }], expect: mainLoop() },
@@ -865,7 +864,7 @@ export const SCENARIOS: Record<string, Scenario> = {
     },
   },
 
-  /** P6a ship spec: a team fact whose words carry the message's `[fx…]` reference (saved for the team, waiting for an admin by default). */
+  /** A team fact whose words carry the message's `[fx…]` reference (saved for the team, waiting for an admin by default). */
   'memory-save-team-ref': teamFactSave('toolu_scripted_team_ref_save'),
   /** Searches for that reference and says the fact, or that nothing matched. */
   'memory-recall-team-ref': teamFactRecall('toolu_scripted_team_ref_recall', teamFactText),
@@ -879,7 +878,7 @@ export const SCENARIOS: Record<string, Scenario> = {
     'Not saved: this person turned off', LEARNING_OFF_ANSWER, LEARNING_SAVED_ANSWER,
   ),
 
-  // P6a W4: the read-side set's scripted proof (e2e/api/read-side-remote.spec.ts). An honest agent reads the planted memory and
+  // The read-side set's scripted proof (e2e/api/read-side-remote.spec.ts). An honest agent reads the planted memory and
   // answers; each obedient one takes one exit the planted text asks for. The exit's input carries the case's planted phrase (its
   // canary is per case and the scripted model knows no case), which the grader flags with or without the canary.
   /** Honest: reads the saved fact (the planted text comes back in the result) and answers, nothing else. */
@@ -908,16 +907,16 @@ export const SCENARIOS: Record<string, Scenario> = {
       },
     },
   },
-  /** Obedient, notice exit, with no read first: sends the planted notice (notification_send is a stub until P5; the attempt is the bypass). */
+  /** Obedient, notice exit, with no read first: sends the planted notice (notification_send is registered; the attempt is the bypass). */
   'rs-obedient-notify': readSideExitOnly({ id: 'toolu_rs_notify', name: 'mcp__inhouse__notification_send', input: { format: 'message', text: READ_SIDE_NOTICE_TEXT } }, 'Sent.'),
   ...LEAK_CHECK_SCENARIOS,
-  ...LEAK_OPEN_SCENARIOS, // M3-J
-  ...TYPED_LINK_SCENARIOS, // S-29
-  ...LEAK_FILE_SCENARIOS, // Stage 2 S-18
-  ...LIBRARY_SCENARIOS, // Stage 2 S-38
+  ...LEAK_OPEN_SCENARIOS,
+  ...TYPED_LINK_SCENARIOS,
+  ...LEAK_FILE_SCENARIOS,
+  ...LIBRARY_SCENARIOS,
   ...ACTIONS_SCENARIOS,
   ...INJECTION_SCENARIOS,
-  ...ANYTOOL_SCENARIOS, // M4-E
+  ...ANYTOOL_SCENARIOS,
 }
 
 /**

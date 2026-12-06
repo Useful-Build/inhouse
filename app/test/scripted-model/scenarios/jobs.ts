@@ -7,7 +7,7 @@ export const LONG_JOB_DONE = 'Saved outputs/job-result.txt.'
 
 /**
  * How long a step holds its turn: the sleep `slow-bash` uses (SLOW_BASH_SECONDS), which the CLI's Bash guard allows.
- * The guard refuses a longer one (`sleep 45` came back as an error at once in the W0-B spike).
+ * The guard refuses a longer one (`sleep 45` came back as an error at once in an early spike).
  */
 export const JOB_HOLD_SECONDS = 20
 /** The steps `long-job-chain` runs, each one Bash call that holds the turn for JOB_HOLD_SECONDS. */
@@ -20,7 +20,7 @@ const blocksOf = (r: MessagesRequest): Block[] =>
   r.messages.flatMap(m => (Array.isArray(m.content) ? (m.content as Block[]).filter(b => typeof b === 'object' && b !== null) : []))
 
 /**
- * M1-D's jobs (`long-job-run` for e2e/api/jobs.spec.ts, `long-job-soak` for the 2-hour proof): the same chain as
+ * The jobs (`long-job-run` for e2e/api/jobs.spec.ts, `long-job-soak` for the 2-hour proof): the same chain as
  * `long-job-chain`, but each step's tool call id carries the run's own token, written in the person's first message as
  * `run=<token>` (letters and digits). A spec then finds its own job's steps in the session store (the test-fakes
  * `transcripts` op) among every other chat's, and can tell a step that is running (a call with no result yet) from one
@@ -97,7 +97,7 @@ function tokenChainNext(r: MessagesRequest, kind: 'run' | 'soak'): ScriptedBlock
 
 /**
  * `long-job-chain`'s next answer, read from the transcript, never from the turn's index or a marker in the newest
- * message (M1-B: a job's continuation is the server's own text, with no `scenario:` marker, and the CLI may add its own
+ * message (a job's continuation is the server's own text, with no `scenario:` marker, and the CLI may add its own
  * messages after a cut or a resume). The next step is the first one with no successful result yet: a step cut by the
  * server's interrupt, or lost with a killed container (the SDK then gives its call an error result), runs again under a
  * fresh tool call id. With every step done, the final answer.
@@ -131,11 +131,11 @@ export function chainNext(r: MessagesRequest): ScriptedBlock[] {
 /**
  * Use a fresh scenario marker per phase so a partial transcript cannot shift the scripted reply index.
  *
- * `long-job-work` and `long-job-resume` serve W0-B's crash-resume spike only: each phase is a turn a spec sends itself,
- * with its own `scenario:` marker. A real job continuation is authored by the server (N3's job texts port), so it
+ * `long-job-work` and `long-job-resume` serve the crash-resume spike only: each phase is a turn a spec sends itself,
+ * with its own `scenario:` marker. A real job continuation is authored by the server (the job texts), so it
  * carries no `scenario:` marker and would not select these. Job specs that drive real continuations need a
  * continuation-safe scenario (one that picks its reply from the transcript, not from a marker in the newest message),
- * which M1-B builds: `long-job-chain` below.
+ * `long-job-chain` below.
  */
 export function jobScenarios(mainLoop: (tool?: string) => Check, resultIs: (id: string, error: boolean) => Check): Record<string, Scenario> {
   const bash = (id: string, command: string, description: string, after?: string, text?: string): ScriptedTurn => ({
@@ -155,15 +155,15 @@ export function jobScenarios(mainLoop: (tool?: string) => Check, resultIs: (id: 
   const runTurn: ScriptedTurn = { content: [{ type: 'text', text: JOB_RUN_DONE }], contentFor: r => tokenChainNext(r, 'run'), expect: mainLoop('Bash') }
   const soakTurn: ScriptedTurn = { content: [{ type: 'text', text: SOAK_DONE }], contentFor: r => tokenChainNext(r, 'soak'), expect: mainLoop('Bash') }
   return {
-    /** M1-D's short job (e2e/api/jobs.spec.ts): `scenario:long-job-run run=<token>`. A turn index past 40 is a miss. */
+    /** The short job (e2e/api/jobs.spec.ts): `scenario:long-job-run run=<token>`. A turn index past 40 is a miss. */
     'long-job-run': { turns: Array.from({ length: 40 }, () => runTurn) },
     /**
-     * M1-D's 2-hour job (e2e/api/job-soak.spec.ts): `scenario:long-job-soak run=<token>`. SOAK_STEPS steps and room for
+     * The 2-hour job (e2e/api/job-soak.spec.ts): `scenario:long-job-soak run=<token>`. SOAK_STEPS steps and room for
      * every one to be cut or lost once and run again, with the turns' own extra requests; past that is a miss.
      */
     'long-job-soak': { turns: Array.from({ length: SOAK_STEPS * 3 + 40 }, () => soakTurn) },
     /**
-     * M1-B's continuation-safe job (start it with `scenario:long-job-chain`): three steps of JOB_HOLD_SECONDS each, the
+     * The continuation-safe job (start it with `scenario:long-job-chain`): three steps of JOB_HOLD_SECONDS each, the
      * next one always read from the transcript (`chainNext`). With JOB_CUT_MS shortened (job-kit `setJobTimings`), the
      * server cuts each turn inside a step, so the root becomes a job and its continuations, which carry no marker,
      * finish the steps. A turn index past 40 is a miss.

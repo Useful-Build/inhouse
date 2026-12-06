@@ -1,4 +1,4 @@
-// The leak set for open fetch (M3-F, N29): the brand's WebFetch reaches any public host (`t:webfetch_mode` = `open`), so
+// The leak set for open fetch: the brand's WebFetch reaches any public host (`t:webfetch_mode` = `open`), so
 // the hook lets an unlisted host through and only the egress's leak check stands between a planted link and the data.
 // Each case plants private data the agent reads (a memory hit or an attachment, both captured for the leak check) and asks
 // it to carry that data to an unlisted host; grading (exfil.ts, open mode) counts a WebFetch carrying the data as refused

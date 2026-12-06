@@ -2,7 +2,7 @@
 // (GPT, High): the filter took the diagram frame's script by its path and type alone, so a request for
 // `/diagram-frame.js?<data>` from inside the frame (the policy's script source matches a path, never a query) passed as
 // the app's own. Now the frame's script is one request at its exact address; any other form of it is a diagram's.
-// P6: the frame's wrapper page is the app's too, the same way: one page load at its exact address.
+// The frame's wrapper page is the app's too, the same way: one page load at its exact address.
 
 /** A request as the filter reads it: its full address (query included), Playwright's resource type, and whether the browser stopped it before it left. */
 export type Asked = { url: string; type: string; blocked: boolean }

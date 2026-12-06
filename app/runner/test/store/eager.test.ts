@@ -1,4 +1,4 @@
-// `sessionStoreFlush: 'eager'` against a hard kill (P0 S1's open item), with the real SDK and CLI against the scripted
+// `sessionStoreFlush: 'eager'` against a hard kill, with the real SDK and CLI against the scripted
 // model; no real model call. Ways it could fail, written first:
 // - with eager, the live turn (a tool call and its result, written before the CLI asks the model again) never reaches
 //   the store before the kill, so a resume loses it;

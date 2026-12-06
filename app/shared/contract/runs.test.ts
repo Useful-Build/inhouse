@@ -1,4 +1,4 @@
-// P3's chat contract (runs.ts, chats.ts, attachments.ts, requests.ts). Every expected value is a literal written here or
+// The chat contract (runs.ts, chats.ts, attachments.ts, requests.ts). Every expected value is a literal written here or
 // the runner protocol's own rule, never read from the code under test. Ways it can fail, written down first:
 //  1. a turn failure the BrandAgent reports (`budget_busy`, `max_turns`, `turn_budget`) doesn't parse, or the list drifts;
 //  2. the socket accepts a frame version it can't read, or refuses version 1;
@@ -19,9 +19,9 @@ const turnId = 't_0123456789abcdefABCDEF'
 const at = { iso: '2026-11-20T10:00:00.000Z', ms: Date.parse('2026-11-20T10:00:00.000Z') }
 
 describe('turn failures (failure 1)', () => {
-  // `model_off` (A3, 2026-11-20, from #153's review): the turn's model was switched off (or lost its price) while it
-  // waited; W1 PR 2b rechecks at start.
-  // PR 5 (ask C) adds `structured_output`. Stage 1 (N5) adds `job_budget`: a job's turn its budget can't start.
+  // `model_off`: the turn's model was switched off (or lost its price) while it
+  // waited; it is rechecked at start.
+  // `structured_output`: the run asked for it and has none it can give. `job_budget`: a job's turn its budget can't start.
   it('are exactly the twelve the design lists, plus model_off, structured_output and job_budget', () => {
     expect([...TurnFailureSchema.options].sort()).toEqual([
       'budget_busy', 'cap_reached', 'files', 'job_budget', 'max_turns', 'model_off', 'pool_full', 'protocol', 'sdk_error',
@@ -126,7 +126,7 @@ describe('a send names each attachment once (route 29, the runner refuses an att
   })
 })
 
-// Route 32's answer (A4, 2026-11-20): `{ runs: ActiveRun[] }`. Ways it can fail: a bare array, a run id that isn't one,
+// Route 32's answer: `{ runs: ActiveRun[] }`. Ways it can fail: a bare array, a run id that isn't one,
 // or a missing `live` parses.
 describe('route 32: the active runs envelope', () => {
   it('parses { runs } and refuses a bare array or a malformed run', () => {

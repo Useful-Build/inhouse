@@ -1,4 +1,4 @@
-// Fix round 1 of #106, the pure parts: a grant's status text, the busy guard, the stale-save words, Retry, Sign out, the avatar's photo and the request line.
+// The pure parts: a grant's status text, the busy guard, the stale-save words, Retry, Sign out, the avatar's photo and the request line.
 import { describe, expect, it, vi } from 'vitest'
 import { fc, test } from '@fast-check/vitest'
 import { grantStatus } from './grant-status'

@@ -33,7 +33,7 @@ function localTime(nowMs: number, timeZone: string): string {
   return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute} (${parts.weekday})`
 }
 
-/** S-05: the time line. Throws for a time zone the runtime doesn't know (the caller leaves the line out and logs). */
+/** The time line. Throws for a time zone the runtime doesn't know (the caller leaves the line out and logs). */
 export function timeLine(nowMs: number, facts: TurnFacts): string {
   const who = facts.role === 'admin' ? ' The person you\'re helping is a team admin.' : facts.role === 'member' ? ' The person you\'re helping is a team member (not an admin).' : ''
   return `[Inhouse: it's now ${new Date(nowMs).toISOString()}, which is ${localTime(nowMs, facts.timeZone)} in the brand's time zone, ${facts.timeZone}.${who}]`
@@ -60,7 +60,7 @@ export function shownName(name: string): string {
 }
 
 /**
- * S-04: the not-saved line for the last turn's refused files, or null when it had none. `unnamed` counts the refusals
+ * The not-saved line for the last turn's refused files, or null when it had none. `unnamed` counts the refusals
  * the runner sent only as a number (past the first 50 of a run, `file_refused_more`): they join "and N more".
  */
 export function notSavedLine(refused: readonly { name: string; reason: FileRefusalReason }[], unnamed = 0): string | null {

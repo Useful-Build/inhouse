@@ -100,7 +100,7 @@ export function runCommand(cmd: string, args: string[], opts: { uid?: number; gi
 
 export type Step = { tool: string; input: Record<string, unknown> }
 /**
- * A helper's script (Stage 1, N6), keyed by a marker its definition's prompt carries (`helperMarker(key)`): every
+ * A helper's script, keyed by a marker its definition's prompt carries (`helperMarker(key)`): every
  * conversation whose system prompt holds the marker is answered from it, turn by turn, each with its own tool ids.
  * `hold` runs before a conversation's first answer (the concurrency probe holds helpers open with it).
  */
@@ -296,7 +296,7 @@ function mcp(calls: string[], message: { jsonrpc?: string; id?: unknown; method?
   }
 }
 
-/** The stub's slow tool (N14): it answers only after `SLOW_TOOL_MS`, past the CLI's default 120 s backgrounding. */
+/** The stub's slow tool: it answers only after `SLOW_TOOL_MS`, past the CLI's default 120 s backgrounding. */
 export const SLOW_TOOL = 'probe_slow'
 export const SLOW_TOOL_MS = 150_000
 export const SLOW_TOOL_ANSWER = 'slow-done'
@@ -366,7 +366,7 @@ export function startEgress(): Promise<Egress> {
         for (const m of (Array.isArray(parsed) ? parsed : [parsed]) as { method?: string; params?: { name?: string; arguments?: unknown } }[]) {
           if (m.method === 'tools/call') toolCalls.push({ route, name: String(m.params?.name), arguments: m.params?.arguments })
         }
-        // The slow tool's call waits here, as the egress's ask wait will (N14).
+        // The slow tool's call waits here, as the egress's ask wait will.
         const slow = (Array.isArray(parsed) ? parsed : [parsed]).some((m) => (m as { method?: string; params?: { name?: string } }).method === 'tools/call' && (m as { params?: { name?: string } }).params?.name === SLOW_TOOL)
         if (slow) await new Promise((r) => setTimeout(r, SLOW_TOOL_MS))
         const answer = route === 'mcp20' || state?.script.mcp20 === true ? mcp20 : mcp

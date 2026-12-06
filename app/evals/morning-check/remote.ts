@@ -38,12 +38,12 @@ export interface RemoteDeps {
    */
   checkModel?: boolean
   /**
-   * run.mjs sets it (P5 #337): route 33's trace of a turn (its JSON as read, unchecked). Each case's turn is then checked
+   * run.mjs sets it: route 33's trace of a turn (its JSON as read, unchecked). Each case's turn is then checked
    * to have been sent the system prompt v3 naming Shopify (runner.ts promptOf). The scripted proof's spec leaves it out.
    */
   promptTrace?: (turnId: string) => Promise<unknown>
   /**
-   * run.mjs and the store-data run set it (#337 round 3): route 70's answer, read after the case's shop is set (in the eval
+   * run.mjs and the store-data run set it: route 70's answer, read after the case's shop is set (in the eval
    * build it then carries the test shop), so the store check reads exactly the account the case's turns will use.
    */
   storeTools?: () => Promise<unknown>
@@ -178,7 +178,7 @@ export function remoteEnv(d: RemoteDeps): RunnerEnv {
     ...(d.storeTools ? { checkStore: async () => shopifyNotServed(await d.storeTools!()) } : {}),
     ...(d.promptTrace ? {
       promptOf: async (slotKey: string) => {
-        // A slot with no turn has no prompt to check: `missing`, so it can never pass (#337 round 2, Sonnet M3).
+        // A slot with no turn has no prompt to check: `missing`, so it can never pass.
         const turnId = (await d.door.slot(slotKey))?.turn_id ?? null
         return turnId === null ? NO_PROMPT : promptSentOf(await d.promptTrace!(turnId))
       },
@@ -212,7 +212,7 @@ export type SignalDeps = SignalHost
 const processSignals: SignalDeps = signalHost()
 
 /**
- * run.mjs's stop handlers: on SIGINT, SIGHUP (#719) or SIGTERM the door is closed first (runAll may still be going, and its next setShop
+ * run.mjs's stop handlers: on SIGINT, SIGHUP or SIGTERM the door is closed first (runAll may still be going, and its next setShop
  * must not write an override after the clear), then the override is cleared (awaited) before the process exits 130, 129 or 143,
  * so an interrupted run leaves no override behind. A clear that fails is printed; the exit code stays the signal's.
  * One stop per run: a later signal (a second Ctrl-C, or a SIGINT then a SIGTERM) is said and ignored, so it can't queue a second
@@ -228,7 +228,7 @@ export function clearOnSignals(door: Pick<MorningDoor, 'close' | 'clearShop'>, d
         return
       }
       stopping = true
-      // The clear and the release run out of reach of a second signal (#716); a hangup stops the run too (#719).
+      // The clear and the release run out of reach of a second signal; a hangup stops the run too.
       shieldWranglerCalls()
       door.close()
       d.error(`run.mjs: ${signal}: clearing the test shop override before exiting`)
@@ -259,7 +259,7 @@ export interface GradedDeps {
   budgetUsd: number
   /** The probe chat's id (default: a fresh `eval-probe-<hex>`). */
   probeId?: () => string
-  /** The `ps` the wrangler calls' kill needs (assertProcessTreeListable, #740): a test's stand-in. */
+  /** The `ps` the wrangler calls' kill needs (assertProcessTreeListable): a test's stand-in. */
   ps?: string
   /**
    * A check run right after the lease is taken, before the probe chat, the cap and the Default model are written (the
@@ -309,7 +309,7 @@ export function gradedRun(g: GradedDeps): GradedRun {
   const capUsd = Number(MORNING_CHECK_CAP.slice(1))
   return {
     async start() {
-      // A wrangler call's deadline kills its whole process tree, which needs `ps` (#715, #740): without it, refuse before the lease.
+      // A wrangler call's deadline kills its whole process tree, which needs `ps`: without it, refuse before the lease.
       assertProcessTreeListable(g.ps)
       taking = g.door.takeLease(g.tag).then(() => { leased = true })
       await taking

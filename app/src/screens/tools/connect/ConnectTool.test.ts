@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The connect page, rendered (Stage 1 M4-U1). Ways it could break, written first:
+// The connect page, rendered. Ways it could break, written first:
 //  - a refusal (each reason on the fixed list, a switch that's off, a route not built) shows nothing, or another sentence, or text from the server;
 //  - the sign-in step names its host after the button, or the button doesn't name it, or the browser leaves for a page that isn't https,
 //    or "Let the Admin sign in" starts a sign-in for the person at the screen;

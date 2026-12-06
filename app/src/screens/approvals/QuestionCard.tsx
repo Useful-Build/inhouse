@@ -1,4 +1,4 @@
-// A question the agent asked this person (Stage 1 M2-H, N16): the question, its 2 to 4 options as buttons, and what
+// A question the agent asked this person: the question, its 2 to 4 options as buttons, and what
 // happened once answered. The answer is the option's text, exactly. Answered by someone else, expired or withdrawn:
 // the card says so. Kept but not delivered (503): the same answer can be sent again.
 import { useId, useRef, useState } from 'react'

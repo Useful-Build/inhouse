@@ -1,4 +1,4 @@
-// The job rules (M1-B) as tables written from N3's "after each job turn" table and the spike's recover rule (N4,
+// The job rules as tables written from N3's "after each job turn" table and the spike's recover rule (N4,
 // variant A). Ways they can fail: an end in N3's table maps to the wrong verdict; a timeout with no cut is retried
 // (inactivity must fail); a person's stop that raced the cut carries on; the recover rule keeps a mirror error, a
 // non-job turn, a fresh session or a changed checkpoint resumable, or refuses either crash path.
@@ -37,7 +37,7 @@ describe('judge: N3\'s table', () => {
     ['cancelled cap_reached (the monthly cap)', { cancel_why: 'cap_reached' }, { end: 'budget', cause: 'month_cap' }],
     ['cancelled job_budget', { cancel_why: 'job_budget' }, { end: 'budget' }],
     ['cancelled pool_full', { cancel_why: 'pool_full' }, 'again'],
-    // Stage 1 M2-Q: a continuation that started into a chat waiting on a person's question; tried again (it waits the
+    // A continuation that started into a chat waiting on a person's question; tried again (it waits the
     // question out, and a damaged session refuses the retry).
     ['cancelled session_unusable', { cancel_why: 'session_unusable' }, 'again'],
     ['cancelled paused', { cancel_why: 'paused' }, { end: 'cancelled' }],

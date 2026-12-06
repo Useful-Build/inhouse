@@ -1158,7 +1158,7 @@ describe('a platform stop before anything ran: one re-run (A9)', () => {
   }
   type Op = 'failedStopped' | 'failedCrashed' | 'released' | 'releasedRan' | 'stop' | 'exited' | 'text' | 'interrupt' | 'pause' | 'deleted' | 'restart'
   const opArb = fc.constantFrom<Op>('failedStopped', 'failedCrashed', 'released', 'releasedRan', 'stop', 'exited', 'text', 'interrupt', 'pause', 'deleted', 'restart')
-  // CH-16: 80 runs take about 5 s on a laptop (seed -2048481261: 4.9 s) and timed out at 25 s once on a loaded runner
+  // 80 runs take about 5 s on a laptop (seed -2048481261: 4.9 s) and timed out at 25 s once on a loaded runner
   // (run 47484725582, a 1,130 s unit step). Time-boxed at 15 s with a floor of 25 runs: a runner 8 times slower still
   // passes, and one that slows to a crawl fails under the floor, with no raised timeout.
   const A9 = "any order of failed, released, a person's stop, interrupt, pause, delete, containerExited and a reset: every turn ends once and is re-run at most once"

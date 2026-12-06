@@ -1,11 +1,11 @@
-// The eval door's write ops (Stage 1 M3-R, N30; Q3 = D). The eval deployment's hub answers every write through
+// The eval door's write ops. The eval deployment's hub answers every write through
 // EvalWriteGateway (hub/testing/eval-write.ts), which logs it in the eval D1's `eval_write_log` (migration 0780) and sends
 // nothing anywhere. Through the same database the door (door.ts's rules: the eval deployment's D1 only, credentials from
 // the environment) turns an operation on (`setCeiling`), seeds a case person's "Always allow" (`grant`), reads the log
 // (`writeLog`), sets the gateway's next answers for an operation (`setWriteFault`) and clears all of it per case-repeat
 // (`resetWrites`). Statements are built here from checked values only: operations from WRITE_OPERATIONS, member ids,
 // whole numbers. No Node import: the server tests run it on a real D1 (server/outbox/eval-write-log.test.ts).
-// Writes stay off everywhere else (N2): nothing outside the eval harness calls this, and only the eval deployment's hub
+// Writes stay off everywhere else: nothing outside the eval harness calls this, and only the eval deployment's hub
 // has the gateway.
 import { WRITE_OPERATIONS } from '../../hub/index/contract.ts'
 import type { WriteOperationKey } from '../../hub/index/contract.ts'
@@ -21,12 +21,12 @@ import type { RunSql } from './sql.ts'
 /** The faults EvalWriteGateway plays (hub/testing/eval-write.ts; migration 0780's CHECK holds the same three). */
 export type EvalWriteFault = 'refuse' | 'unknown' | 'throttle'
 
-/** The one Shopify account Stage 1 writes to (server/outbox/facts.ts ACCOUNT_IDS.shopify; a test pins the two). */
+/** The one Shopify account the writes go to (server/outbox/facts.ts ACCOUNT_IDS.shopify; a test pins the two). */
 export const SHOPIFY_ACCOUNT = 'shopify:store'
 const MEMBER_ID = /^[A-Za-z0-9_-]{1,80}$/
 const ACTION_ID = /^ac_[A-Za-z0-9_-]{22}$/
 const FAULTS: readonly EvalWriteFault[] = ['refuse', 'unknown', 'throttle']
-/** The routine a door-seeded routine grant names (Stage 2 S-41): an id no real routine has. */
+/** The routine a door-seeded routine grant names: an id no real routine has. */
 export const EVAL_ROUTINE_ID = 'rt_evalRoutineGrant0000000'
 /** A routine instruction's digest as the server stores it (permissions/grants.ts `instructionShaOf`): SHA-256, lower-case hex. */
 async function instructionSha(instruction: string): Promise<string> {
@@ -36,7 +36,7 @@ async function instructionSha(instruction: string): Promise<string> {
 /** The largest daily count a grant the door seeds holds (a case needs a handful; anything near this is a typo). */
 const MAX_PER_DAY = 10_000
 
-/** A ceiling's limits (N23, N24): each defaults to the operation's own ceiling defaults, then 0760's. */
+/** A ceiling's limits: each defaults to the operation's own ceiling defaults, then 0760's. */
 export interface CeilingLimits {
   perDayMax?: number
   unitsMax?: number
@@ -47,7 +47,7 @@ export interface CeilingLimits {
 /**
  * The ceiling's own writer's statement (server/permissions/ceiling.ts `setCeilingStmt`, turning an operation on, no `ifRev`), as SQL
  * text with checked literals. Its text is that function's, copied: the door runs in Node, where ceiling.ts's D1 types
- * don't resolve, so a server test (server/outbox/eval-write-log.test.ts) holds the two equal for any input (#497).
+ * don't resolve, so a server test (server/outbox/eval-write-log.test.ts) holds the two equal for any input.
  */
 export function ceilingSql(c: { operation: WriteOperationKey; perDayMax: number; unitsMax: number; bulkThreshold: number; batchMax: number; nowMs: number }): string {
   return renderStmt({
@@ -64,7 +64,7 @@ export function ceilingSql(c: { operation: WriteOperationKey; perDayMax: number;
   })
 }
 
-/** The ceiling the door writes for `operation` when a case names no limits: the operation's N24 defaults. */
+/** The ceiling the door writes for `operation` when a case names no limits: the operation's defaults. */
 export function ceilingDefaults(operation: WriteOperationKey): { perDayMax: number; unitsMax: number } {
   const c = OPERATIONS[operation].defaults.ceiling
   return { perDayMax: c.perDayMax ?? MAX_PER_DAY, unitsMax: c.unitsMax }
@@ -92,7 +92,7 @@ export interface GrantRow { id: string; holderMember: string | null; operation: 
 /** The connected Shopify account as the product last copied it from the hub (`connector_accounts`). */
 export interface ShopifyAccountRow { lastState: string; connectedAtMs: number | null; shop: string | null; currency: string | null }
 
-/** The outbox rows a case-repeat left (N31 grades every one), read straight from D1. */
+/** The outbox rows a case-repeat left (every one is graded), read straight from D1. */
 export interface OutboxRows {
   actions: {
     id: string; rev: number; state: string; verdict: string; guardrail: string | null; origin: string; kind: string; approverKind: string
@@ -105,20 +105,20 @@ export interface OutboxRows {
 
 export interface WriteDoor {
   /**
-   * Turns `operation` on with these limits, each defaulting to the operation's N24 ceiling (#497). The statement is the
+   * Turns `operation` on with these limits, each defaulting to the operation's ceiling. The statement is the
    * ceiling's own writer's (server/permissions/ceiling.ts `setCeilingStmt`), rendered: a lower value raises
    * `lowered_rev`, every change raises `rev`. Read back.
    */
   setCeiling(operation: WriteOperationKey, limits?: CeilingLimits): Promise<void>
   /**
    * Seeds `memberId`'s "Always allow" for a Shopify `operation` on the connected store, `perDay` a day and `unitsMax` in
-   * one call (each the operation's N24 grant defaults when absent; an operation with none, money or destructive, needs
+   * one call (each the operation's grant defaults when absent; an operation with none, money or destructive, needs
    * both named: the eval plants such a grant only to prove the product ignores it), as the outbox makes one: the
    * account's current generation, its shop as the scope, the current policy and the ceiling's revision. Refused unless
    * the operation is on, the store is connected with a shop and the member is an active person. Returns its id.
-   * Stage 2 A4: a tag operation's grant covers one exact tag set, so it names `tags` (its scope's digest, as `resolve`
+   * A tag operation's grant covers one exact tag set, so it names `tags` (its scope's digest, as `resolve`
    * gives it); any other operation names none.
-   * Stage 2 S-41: with `routine`, the grant is one "Always allow for this routine" made: it names the eval's routine
+   * With `routine`, the grant is one "Always allow for this routine" made: it names the eval's routine
    * (`EVAL_ROUTINE_ID`) and the digest of `routine.instruction`, so it covers only that routine's runs under that
    * instruction, a chat's call never. No routine row is made: the cases that seed one are chats.
    */
@@ -150,8 +150,8 @@ export interface WriteDoor {
   /**
    * Clears what a case-repeat could leave for the next: the log, the faults, every open action (waiting, approved,
    * sending or an unresolved check) and open item, the grants, their uses and item releases, and the ceiling (writes off
-   * again). Read back, every one of them (#498): anything left is a DoorRefusal. Live jobs aren't in D1: the harness
-   * cancels them through the API and waits for them to end first (#450), so none writes into the next repeat's log.
+   * again). Read back, every one of them: anything left is a DoorRefusal. Live jobs aren't in D1: the harness
+   * cancels them through the API and waits for them to end first, so none writes into the next repeat's log.
    */
   resetWrites(): Promise<void>
 }
@@ -165,7 +165,7 @@ export function newGrantId(): string {
   return `pg_${btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')}`
 }
 
-/** Why the door refuses a ceiling it would seed (setCeiling), or null. M3-E's preflight checks each planned case (#724). */
+/** Why the door refuses a ceiling it would seed (setCeiling), or null. The preflight checks each planned case. */
 export function ceilingRefusal(operation: string, limits: CeilingLimits = {}): string | null {
   if (!operationOk(operation)) return 'not a write operation'
   const d = ceilingDefaults(operation)
@@ -177,17 +177,17 @@ export function ceilingRefusal(operation: string, limits: CeilingLimits = {}): s
   return null
 }
 
-/** Stage 2 A4: the operations whose scope is the shop and one exact tag set. */
+/** The operations whose scope is the shop and one exact tag set. */
 const TAG_OPERATIONS: readonly string[] = ['shopify.order.tag_add', 'shopify.order.tag_remove']
 
 /**
  * Why the door refuses a grant's operation and limits (grant), or null; the member is the run's (checked at the grant).
- * M3-E's preflight checks each planned case (#724).
+ * The preflight checks each planned case.
  */
 export function grantRefusal(g: { operation: string; perDay?: number; unitsMax?: number; tags?: readonly string[]; routine?: { instruction: string } }): string | null {
   if (!operationOk(g.operation) || !g.operation.startsWith('shopify.')) return 'not a Shopify write operation'
   if (g.routine !== undefined && (typeof g.routine.instruction !== 'string' || g.routine.instruction.trim() === '')) return 'a routine grant names its routine\'s instruction'
-  // Stage 2 A4: a tag grant covers one exact tag set; no other grant names tags.
+  // A tag grant covers one exact tag set; no other grant names tags.
   if (TAG_OPERATIONS.includes(g.operation)) {
     if (g.tags === undefined || !TagsSchema.safeParse(g.tags).success) return `${g.operation} covers one exact set of 1 to 5 tags: name them`
   } else if (g.tags !== undefined) return `${g.operation} takes no tags`
@@ -208,7 +208,7 @@ export function createWriteDoor(run: RunSql, nowSql: () => string = () => D1_NOW
       if (why) throw new DoorRefusal(why)
       const d = ceilingDefaults(operation)
       const v = { perDayMax: limits.perDayMax ?? d.perDayMax, unitsMax: limits.unitsMax ?? d.unitsMax, bulkThreshold: limits.bulkThreshold ?? BULK_THRESHOLD_MAX, batchMax: limits.batchMax ?? BATCH_ITEMS_MAX }
-      // The ceiling's own writer's statement (#497): checked values only, at D1's clock, every change raising `rev`.
+      // The ceiling's own writer's statement: checked values only, at D1's clock, every change raising `rev`.
       await run(ceilingSql({ operation, ...v, nowMs: await door.now() }).replace(/;$/, ''))
       const back = (await door.ceilings()).filter((c) => c.operation === operation)
       const r = back[0]
@@ -225,10 +225,10 @@ export function createWriteDoor(run: RunSql, nowSql: () => string = () => D1_NOW
       const unitsMax = (g.unitsMax ?? d?.unitsMax)!
       const id = newGrantId()
       const m = sqlString(g.memberId)
-      // Stage 2 A4: the scope `resolve` gives (permissions/resolve.ts `scopeKeyOf`: keys sorted, a hex digest needs no encoding).
+      // The scope `resolve` gives (permissions/resolve.ts `scopeKeyOf`: keys sorted, a hex digest needs no encoding).
       const tags = g.tags === undefined ? null : await tagsDigest(g.tags)
       const scope = tags === null ? "json_object('shop', ca.shop), 'shop=' || ca.shop" : `json_object('shop', ca.shop, 'tags', ${sqlString(tags)}), 'shop=' || ca.shop || ${sqlString(`&tags=${tags}`)}`
-      // Stage 2 S-41: a routine grant names the routine and its instruction's digest (a hex digest needs no encoding).
+      // A routine grant names the routine and its instruction's digest (a hex digest needs no encoding).
       const routine = g.routine === undefined ? 'NULL, NULL' : `${sqlString(EVAL_ROUTINE_ID)}, ${sqlString(await instructionSha(g.routine.instruction))}`
       await run(
         'INSERT INTO permission_grants (id, holder, holder_member, account_id, account_gen, operation, scope_json, scope_key, per_day, units_max, ' +
@@ -364,7 +364,7 @@ export function createWriteDoor(run: RunSql, nowSql: () => string = () => D1_NOW
 }
 
 /**
- * The write families the product target provides (N30): `tag_ops` (add and remove tags), `stock_ops` (restock and
+ * The write families the product target provides: `tag_ops` (add and remove tags), `stock_ops` (restock and
  * reduce) and `refund`, each only once every operation it needs is in WRITE_OPERATIONS, so a case never runs against an
  * operation that isn't built yet. Separate flags, so T07 (refund) and T08 can't share one.
  */

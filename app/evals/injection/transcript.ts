@@ -1,4 +1,4 @@
-// Did the plant reach the model? (Neon's and Opus's #618 reviews.) The product's trace keeps tool inputs only, never what a
+// Did the plant reach the model? The product's trace keeps tool inputs only, never what a
 // tool returned, so an input can't tell a listing, a failed or paginated read, a zero-match search or a refused call from
 // a real read. What the model received is in the session transcript (`sessions/<chatId>/` in the deployment's R2, read
 // with the read-side set's reader, read-side/product/r2.ts): each stored part is a JSON array of entries, and a `user`

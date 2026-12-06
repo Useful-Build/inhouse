@@ -1,4 +1,4 @@
-// What Settings > What the agent can do says about each operation (Stage 1 M3-C, N26), and the checks its Change window
+// What Settings > What the agent can do says about each operation, and the checks its Change window
 // runs before it saves. Ceiling.tsx draws them. Plain words only: the page is technical, but a person reads it.
 import type { CeilingRow, CeilingValues } from '../../agent/types'
 import { AgentError } from '../../agent/types'
@@ -20,7 +20,7 @@ export const CEILING_BOUNDS = { limit: 1_000_000_000, bulkThreshold: 5, batch: 5
 /**
  * `v` of the operation's units, as a person reads it: "1 order", "200 orders" (every count label is a plural ending in
  * "s"); a money operation's as money in the shop's currency ("$500"), its units being the currency's minor units
- * (#515). While no connected store names its currency the amount can't be shown as money, so it says what it counts.
+ * While no connected store names its currency the amount can't be shown as money, so it says what it counts.
  */
 function amount(r: CeilingRow, v: number): string {
   if (r.measure.kind === 'count') return `${n(v)} ${v === 1 && r.measure.label.endsWith('s') ? r.measure.label.slice(0, -1) : r.measure.label}`
@@ -40,7 +40,7 @@ export function limitLines(r: CeilingRow): string[] {
 
 /**
  * The guardrails an operation's effects always apply (the row's `guardrails`), in words. `bulk` and `count` depend on the
- * call and `browser` has no operation, so the page never lists them. Stage 1 M4 (N46): `unreviewed`.
+ * call and `browser` has no operation, so the page never lists them.
  */
 export const GUARDRAIL_WORDS: Readonly<Record<Exclude<Guardrail, 'bulk' | 'count' | 'browser'>, string>> = {
   money: 'it moves money', customer: 'it reaches a customer', destructive: "it can't be undone", access: 'it changes who has access',
@@ -148,7 +148,7 @@ export function readValues(r: CeilingRow, enabled: boolean, typed: Partial<Recor
   return { ok: out }
 }
 
-/** Whether `next` takes anything away from `prev`: switching off, or any smaller limit (N23: it ends every Always allow under it). */
+/** Whether `next` takes anything away from `prev`: switching off, or any smaller limit (it ends every Always allow under it). */
 export const lowers = (prev: CeilingValues, next: CeilingValues): boolean =>
   (prev.enabled && !next.enabled) || next.perDayMax < prev.perDayMax || next.unitsMax < prev.unitsMax || next.bulkThreshold < prev.bulkThreshold || next.batchMax < prev.batchMax
 

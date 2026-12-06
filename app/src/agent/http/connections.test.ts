@@ -1,4 +1,4 @@
-// The client's connect-by-address calls (Stage 1 M4-U1; routes 160 to 169). Ways they can fail, written first:
+// The client's connect-by-address calls (routes 160 to 169). Ways they can fail, written first:
 //  - the wrong path or method, or an id not escaped into the path (`mcp:kestrel`);
 //  - a body built without the shared schema, so a bad address, a header with a space or a key with spaces is sent instead of refused here;
 //  - a refusal's reason lost on the way: the API answers `invalid` with a reason from the fixed list, and an error body whose reason the

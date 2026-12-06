@@ -1,5 +1,5 @@
-// The cheaper mode a cap_reached failure names (S-45 round 1). Fails if a turn already on the cheapest mode, a routine's
-// turn or a job's turn is told to pick a cheaper model, if a person's turn on a dearer one isn't, or (P5, #922) if the
+// The cheaper mode a cap_reached failure names. Fails if a turn already on the cheapest mode, a routine's
+// turn or a job's turn is told to pick a cheaper model, if a person's turn on a dearer one isn't, or if the
 // cheapest mode is named after the brand switched it off.
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'

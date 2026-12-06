@@ -1,4 +1,4 @@
-// The hook's notices carry a file's name (in the path), so each ends with the same names-are-data line the tool says (#916).
+// The hook's notices carry a file's name (in the path), so each ends with the same names-are-data line the tool says.
 import { describe, expect, it } from 'vitest'
 import { LIBRARY_DATA_TEXT } from '../../../shared/files/names.ts'
 import { NOT_BROUGHT_IN } from '../../src/session/library-get.ts'

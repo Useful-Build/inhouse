@@ -7,12 +7,12 @@
 // - an entry sent after the run ended goes unanswered, so the hook waits out its timeout while the root's grace runs;
 // - an entry read after the session stopped waiting for it (it sat in the pipe) is written as if its call ran;
 // - the root's wall clock steps (NTP, set by hand) and an expired entry is acked, or a fresh one nacked.
-// Stage 1 (N6, N14), also written first:
+// The helper keys, also written first:
 // - a run the Worker started at v3 gets `agentId` or `inputSha256` on either wire path (the `AuditPost` or the `audit`
 //   run event): its strict schema would refuse the entry, and every call would be blocked;
 // - a run started at v4 loses them (the server could no longer tell a helper's call from the main agent's);
 // - a v3 start that carries a helper key is admitted.
-// S-29 (protocol v7), also written first:
+// Protocol v7, also written first:
 // - v5 is still spoken (a start the v7 Worker no longer sends: its checks are a version behind);
 // - a v6 start that carries `webFetchTyped` is admitted (a v6 Worker never sends it: `startForPeer` drops it).
 import { readFileSync } from 'node:fs'
@@ -150,7 +150,7 @@ describe('the helper keys on the wire (v6 and v7)', () => {
     await postRun(root, start, 6)
   })
 
-  // Since v7 (S-29) v5 is no longer spoken either: a v4 or v5 start is refused (426) before it's read, with or without
+  // Since v7 v5 is no longer spoken either: a v4 or v5 start is refused (426) before it's read, with or without
   // the answer's total, so no run's entries go out to it; at v6 and v7 the same start is admitted.
   it.each([4, 5])('v%i is no longer spoken (426), so a start carrying fileCaps.maxAnswerBytes is never admitted at it; at v6 and v7 it is', async (old) => {
     const base = runStart({ prompt: 'echo:m:1', runId: `t_audit-total-v${old}`, chatId: `chat-audit-total-v${old}` })

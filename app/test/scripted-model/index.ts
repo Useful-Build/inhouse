@@ -1,4 +1,4 @@
-// The scripted model (P3): a fake Anthropic Messages endpoint for tests, keyed by scenario and turn. No real model is
+// The scripted model: a fake Anthropic Messages endpoint for tests, keyed by scenario and turn. No real model is
 // ever called through it. Test builds only: it must never reach a product build (its canary, below, joins the product
 // build check's server scan).
 //

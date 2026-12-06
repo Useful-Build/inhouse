@@ -1,4 +1,4 @@
-// Stage 1 M3-J: N32's lines from the screens, on the test build (CI's `test-build` job; no container). Each write is the
+// N32's lines from the screens, on the test build (CI's `test-build` job; no container). Each write is the
 // agent's call through the egress's own `actions` handler (the test-fakes hook's `action` op, a made-up run grant and a
 // stand-in admission; everything after it is the real path: the outbox's request, the limits, the batch, BrandAgent's
 // alarm and the send into the hub's fake Shopify write store). The person answers on the screen. It would fail if:
@@ -12,7 +12,7 @@
 //  - a permission removed on Settings, Always allowed, during a batch's hold (4 orders run under it) let any of it out,
 //    or the batch didn't come back as a card that needs a fresh OK.
 // Counted from the outbox's own states (cards and their item lists), never from the fake store's log, so the spec reads
-// the same on the sandbox deploy (#619). The agent's own loop through a real container is e2e/api/write-loop.spec.ts
+// the same on the sandbox deploy. The agent's own loop through a real container is e2e/api/write-loop.spec.ts
 // (sandbox, named only); the API twins are e2e/api/batches.spec.ts and limits.spec.ts; the exact stop between items 10
 // and 11 is server/outbox/write-safety.property.test.ts. The ceiling is set only through the hook and turned off after.
 import type { APIRequestContext, Page } from '@playwright/test'
@@ -222,7 +222,7 @@ test('a permission removed on Always allowed during a batch\'s hold: nothing goe
   // Leo's own permission (Dana's day is used up by the loop), and his Always allowed page open first, so the removal
   // lands well inside the batch's 10 s hold.
   const leoId = (await me(request, leo)).memberId
-  // Stage 2 A4: on the tag the batch below carries, the one exact tag set his permission covers.
+  // On the tag the batch below carries, the one exact tag set his permission covers.
   await allowAlways(request, leo, leoId, `hold-${run}`)
   await signedIn(page, 'leo', '#/settings/you-permissions')
   const rows = page.locator('[data-permission]').filter({ hasText: 'Shopify' })

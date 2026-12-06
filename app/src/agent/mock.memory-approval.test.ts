@@ -1,4 +1,4 @@
-// The mock's team memory approval (P6a W2). Ways it can fail, written down first:
+// The mock's team memory approval. Ways it can fail, written down first:
 //  1. someone without `approveMemory` reads the list, or decides a fact (the server refuses both);
 //  2. a saved `server.memoryWaiting` isn't read (so specs can't seed waiting facts through the saved state), or an
 //     unreadable entry is kept;

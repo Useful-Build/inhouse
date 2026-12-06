@@ -3,7 +3,7 @@
 // the rev bump runs last, so a stale save changes nothing and answers `conflict`. Member ids only; no notice text.
 // Stage 1 M2-N (Q3 = A): moving the alerts mark onto a channel gives the brand's grant to post there, and moving it off
 // takes that grant back, in the same batch (./alerts-grant.ts says when a grant is made). The list shows the alerts
-// channel's live grant with its scope and daily limit. Stage 1 M3-C (N27): and whether posting is on, with the limit a mark gives.
+// channel's live grant with its scope and daily limit. Stage 1 M3-C: and whether posting is on, with the limit a mark gives.
 import type { AuditArgs } from '../../shared/contract/audit.ts'
 import type { NotifyChannelList } from '../../shared/contract/notify-slack.ts'
 import { auditInsert } from '../db/audit.ts'
@@ -51,7 +51,7 @@ export function notifyChannelStore({ db, hook = s => s }: { db: D1Database; hook
       for (const c of removed) {
         stmts.push(stmt(`UPDATE notify_channels SET removed_by = ?, removed_at_ms = ?, alerts = 0, req_id = ? WHERE channel_id = ? AND removed_at_ms IS NULL ${guard}`,
           at.actorId, at.nowMs, stamp, c.channelId, input.ifRev))
-        // Stage 1 M2-A: the grants to post there end with the listing, only where this removal applied.
+        // The grants to post there end with the listing, only where this removal applied.
         stmts.push(...revokeChannelGrantsStmts(c.channelId, at, {
           sql: 'SELECT 1 FROM notify_channels WHERE channel_id = ? AND req_id = ? AND removed_at_ms IS NOT NULL', params: [c.channelId, stamp],
         }))
@@ -80,7 +80,7 @@ export function notifyChannelStore({ db, hook = s => s }: { db: D1Database; hook
         ))
       }
       const prevAlerts = current.channels.find(c => c.alerts)?.channelId ?? null
-      // M2-N: the brand's grant follows the mark, only where this write changed the rows (they carry its stamp).
+      // The brand's grant follows the mark, only where this write changed the rows (they carry its stamp).
       if (prevAlerts !== input.alertsChannelId) {
         if (prevAlerts !== null) {
           stmts.push(...unmarkGrantStmts(prevAlerts, at, { sql: 'SELECT 1 FROM notify_channels WHERE channel_id = ? AND req_id = ?', params: [prevAlerts, stamp] }))

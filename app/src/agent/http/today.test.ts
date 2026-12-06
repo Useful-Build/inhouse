@@ -1,9 +1,9 @@
-// Today over a fake `fetch` (P4 W3, routes 57 and 58). Ways it could show a person the wrong thing, written down first:
+// Today over a fake `fetch` (routes 57 and 58). Ways it could show a person the wrong thing, written down first:
 //  - a card set aside that stays on screen, or leaves and doesn't come back on a refusal, or an Undo that doesn't bring it back
 //    where it was;
 //  - a write that sends a rev it doesn't hold (the first sends 0, the next the record's rev, even before the first answers);
 //  - a conflict that loses the server's record, or a stale card that stays after the server says it's hidden;
-//  - `declined` (P6's) or a card the client doesn't hold sent to the server;
+//  - `declined` or a card the client doesn't hold sent to the server;
 //  - the Inhouse team asked on start (a grant logs every read);
 //  - the hidden cards' records not in `state.setAside`, or a card whose snooze ended counted as hidden.
 import { describe, expect, test } from 'vitest'

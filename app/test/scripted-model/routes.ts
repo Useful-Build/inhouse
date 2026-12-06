@@ -1,4 +1,4 @@
-// Which scenario a turn plays when its text carries no `scenario:` marker (P4 W6, p4-w6.md section 4): the system routines'
+// Which scenario a turn plays when its text carries no `scenario:` marker: the system routines'
 // prompts are ours, fixed text with no marker, so a route names the scenario by a text the turn contains. Test build only: it is
 // behind the same `@scripted-model` switch as the scenarios (server/model/scripted-off.ts exports no routes), so the deployable
 // Worker carries no route. A `scenario:` marker in a user message always wins over a route (egress/gateway.ts `scenarioStart`).

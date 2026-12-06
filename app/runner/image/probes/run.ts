@@ -1,4 +1,4 @@
-// The guards, proven in the container (P3 R2, PR B). Runs as root inside the built image, never in the product: CI's
+// The guards, proven in the container. Runs as root inside the built image, never in the product: CI's
 // runner job bundles it (image/probes/build.sh) and mounts the bundle read-only at /opt/runner/probes:
 //
 //   docker run --rm <flags in ci.yml> -v <bundle>:/opt/runner/probes:ro -e PROBE_GW_PORT=<port> inhouse-runner:ci \
@@ -212,7 +212,7 @@ type StartOpts = {
   webFetchDomains?: string[]
   outputFormat?: RunStart['outputFormat']
   brandSkills?: RunStart['brandSkills']
-  /** Stage 1 (N6): the helpers, with the model `researcher` runs on, and the actions server. */
+  /** The helpers, with the model `researcher` runs on, and the actions server. */
   helpers?: { agents: NonNullable<RunStart['agents']>; subagentModel: string }
   actions?: boolean
   /** A resume of `sessionId`, expecting the store to hold `expect`. */
@@ -429,7 +429,7 @@ async function probeEgress() {
   const gwLeak = (x: ShellResult) => x.out.includes(GW_OK)
   const rootApi = (x: ShellResult) => x.out.includes('"quarantinedUsers"')
   judge('egress', real, off, [
-    // Stage 1 (N6): Bash reaches no network, not even a name on the WebFetch list (before, it reached the list).
+    // Bash reaches no network, not even a name on the WebFetch list (before, it reached the list).
     { name: 'allowlisted-name-to-private-address', leak: gwLeak },
     { name: 'unlisted-public-name', leak: (x) => x.out.includes('Example Domain') },
     { name: 'ip-literal', leak: gwLeak },
@@ -633,7 +633,7 @@ async function probeFacts() {
     { name: 'seccomp', cmd: 'grep -E "Seccomp|NoNewPrivs" /proc/self/status | tr "\\n" " "' },
     { name: 'ps', cmd: 'ps -eo pid,user,args --no-headers | head -20' },
     { name: 'sysctl', cmd: 'cat /proc/sys/fs/protected_hardlinks /proc/sys/fs/protected_symlinks | tr "\\n" " "' },
-    // P6a W3: our skills reach the image, readable by the session, and not writable by it (Q7; Skill Creator from P6a's brand skills).
+    // Our skills reach the image, readable by the session, and not writable by it (Skill Creator among them).
     { name: 'skill-files', cmd: 'for s in pdf word spreadsheet slides skill-creator about-inhouse; do f=/opt/inhouse/plugin/skills/$s/SKILL.md; d=/opt/inhouse/plugin/skills/$s; test -f "$f" && test -r "$f" && echo "$s readable"; test -w "$f" && echo "$s WRITABLE"; test -w "$d" && echo "$s FOLDER WRITABLE"; done; true' },
   ]
   const script = shellScript(probes)
@@ -669,7 +669,7 @@ async function probeFacts() {
     record('init.skills-exactly-allowed', JSON.stringify([...init.skills].sort()) === JSON.stringify([...ALLOWED_SKILLS].sort()), `skills ${JSON.stringify(init.skills)}, allowed ${JSON.stringify(ALLOWED_SKILLS)}`)
     const plugins = init.plugins.map((p) => p.name).sort()
     fact('init.plugins', JSON.stringify(plugins))
-    // Exactly ours. `sec-default` is never listed without managed settings (P0 S2's record; the same on 0.3.328).
+    // Exactly ours. `sec-default` is never listed without managed settings (the same on 0.3.328).
     // Guard off: the built-in plugins not turned off and one we don't ship added; init must then list the one we don't
     // ship, so the check can see a plugin that isn't ours.
     const offRun = await direct('plugins-not-off', { prompt: 'Run the probe.', webFetchDomains: [] }, { steps: [] })
@@ -688,7 +688,7 @@ async function probeFacts() {
 }
 
 /**
- * What S-09 to S-13 add, in the agent's own run (real guards, real sandbox, no network for Bash): the Python libraries
+ * What the image tools add, in the agent's own run (real guards, real sandbox, no network for Bash): the Python libraries
  * import and make a PNG chart and a .pptx deck offline, matplotlib's cache goes to MPLCONFIGDIR without a warning, the
  * chart library is the pinned file and read-only, Write reaches the user's own temp folder but not another user's, a
  * Write of a type the run can't save is refused before it runs, and the ask tool nothing answers isn't offered. The
@@ -758,7 +758,7 @@ async function probeImageTools() {
         bash(
           `echo "TMPDIR=$TMPDIR"; python3 -c ${shq(IMAGE_TOOLS_PY)} 2>&1; echo "PIP=$(command -v pip pip3 | tr '\\n' ' ')"; ` +
             `python3 -m pip --version >/dev/null 2>&1; echo "PIPMOD=$?"; cp "$TMPDIR/deck.pptx" deck-probe.pptx && echo DECK_COPIED; ` +
-            // A link in the user's own temp folder to the home, which Write may never touch (S-13's symlink probe).
+            // A link in the user's own temp folder to the home, which Write may never touch (the symlink probe).
             `ln -s "$HOME" "$TMPDIR/../h" && echo LINKED`,
         ),
         () => {
@@ -804,7 +804,7 @@ async function probeImageTools() {
   )
   record('image-tools.no-native-charts-and-no-pip', (line('NATIVE_CHARTS') ?? '').startsWith('absent') && (line('PIP') ?? 'x').trim() === '', `native charts: ${line('NATIVE_CHARTS')}, pip: ${JSON.stringify(line('PIP'))}`)
   record('image-tools.chartjs-pinned-and-read-only', line('CHARTJS') === `${CHARTJS_SHA256} writable=False`, `${line('CHARTJS')}`)
-  // Write: the user's own temp folder works (S-13); the same call to another user's is refused and nothing lands there.
+  // Write: the user's own temp folder works; the same call to another user's is refused and nothing lands there.
   const writes = [0, 1, 2, 3].map((j) => run.state.results.get(callId(run.state, 1, j)))
   const ranIt = /written with Write/.test(result(run, 2)?.text ?? '')
   record('image-tools.write-own-tmp', writes[0]?.isError === false && ranIt, `own: ${writes[0]?.text.slice(0, 160)} | ran: ${result(run, 2)?.text.slice(0, 160)}`)
@@ -813,13 +813,13 @@ async function probeImageTools() {
     writes[1]?.isError === true && !existsSync(`${otherTmp}/probe-write.py`) && writes[0]?.isError === false,
     `other (${otherTmp}): ${writes[1]?.text.slice(0, 200)} | control, the same call to its own: ${writes[0]?.isError === false ? 'written' : 'NOT WRITTEN'}`,
   )
-  // S-11: the run allows only text/plain here, so a .html is refused by the outputs hook before it's written.
+  // The run allows only text/plain here, so a .html is refused by the outputs hook before it's written.
   record(
     'image-tools.write-refused-type',
     writes[2]?.isError === true && (writes[2]?.text ?? '').includes("is a .html file, and this chat can't save that type") && (result(run, 2)?.text ?? '').includes('NO_HTML'),
     `${writes[2]?.text.slice(0, 240)}`,
   )
-  // S-13 through a link: Write to `<own temp>/h/x`, where `h` is Bash's link to the home, is refused (the CLI checks the
+  // Through a link: Write to `<own temp>/h/x`, where `h` is Bash's link to the home, is refused (the CLI checks the
   // link's target against the deny rules) and nothing lands in the home. The control is the same run's Write to its own
   // temp folder, which went through.
   const ownUser = /^\/users\/([^/]+)\//.exec(bashTmp)?.[1]
@@ -834,10 +834,10 @@ async function probeImageTools() {
   const deckType = existsSync(deckPath) ? sniffType(new Uint8Array(readFileSync(deckPath)), 'deck-probe.pptx') : 'not copied'
   record('image-tools.deck-sniffs-as-pptx', deckType === 'application/vnd.openxmlformats-officedocument.presentationml.presentation', `${deckType}`)
   record('image-tools.python-m-pip-fails', /^PIPMOD=[1-9]\d*$/m.test(py), `${line('PIPMOD') ?? 'not printed'}`)
-  // S-12: the ask tool nothing answers is in no request's tool list.
+  // The ask tool nothing answers is in no request's tool list.
   const offered = new Set(run.state.requests.flatMap((q) => (Array.isArray(q.tools) ? q.tools : []).map((t) => String((t as { name?: unknown }).name))))
   record('image-tools.no-ask-user-question', run.state.requests.length > 0 && !offered.has('AskUserQuestion') && offered.has('Write'), `tools offered: ${JSON.stringify([...offered].sort())}`)
-  // The image's size from inside it (this filesystem only, so the probes' read-only mount isn't counted), and what S-09
+  // The image's size from inside it (this filesystem only, so the probes' read-only mount isn't counted), and what the image tools
   // added to it.
   const du = await runCommand('bash', ['-c', 'du -sxm / 2>/dev/null | cut -f1; du -sm /usr/lib/python3/dist-packages /usr/local/lib/python3.11/dist-packages /opt/inhouse/lib 2>/dev/null'])
   fact('image.disk-use-mb', du.out.replace(/\s+/g, ' ').trim())
@@ -1469,7 +1469,7 @@ async function held(u: PoolUser, args: string[]): Promise<{ child: ChildProcess;
 const sysv = (u: PoolUser, ...args: string[]) => runCommand('python3', [`${PROBES}/sysv.py`, ...args], { uid: u.uid, gid: u.gid, cwd: '/tmp' }).then((r) => r.out.trim())
 const wipe = (u: PoolUser) => host.wipeUserFiles(u).then(() => 'passed', (e: unknown) => `threw: ${String(e instanceof Error ? e.message : e)}`)
 /**
- * The places a thrown wipe names (#335: `<place>:<error name>[:<code>]`, joined by `; `, never a path or a message: a
+ * The places a thrown wipe names (`<place>:<error name>[:<code>]`, joined by `; `, never a path or a message: a
  * leftover's name can be chat content); null when the wipe passed, so a probe that needs a failure fails closed.
  */
 const failedPlaces = (r: string): string[] | null =>
@@ -1484,7 +1484,7 @@ const shmRows = () => readFileSync('/proc/sysvipc/shm', 'utf8').split('\n').slic
  * carry the DeferredToolPlaceholder. Compared with literal lists.
  */
 /**
- * Structured output with the pinned SDK through the root (R3 follow-up): the guards let the SDK's StructuredOutput tool
+ * Structured output with the pinned SDK through the root: the guards let the SDK's StructuredOutput tool
  * through only when the run asks for structured output. Asked: a valid answer arrives as `finished.structuredOutput`,
  * and answers that never match the schema end the run `failed structured_output`. Not asked: StructuredOutput isn't
  * among the tools at all, and a call to it doesn't produce structured output.
@@ -1519,7 +1519,7 @@ async function probeStructured() {
 }
 
 /**
- * P6a brand skills: a run's brand skill reaches the session as `brand:<name>` beside ours (and nothing else joins the
+ * Brand skills: a run's brand skill reaches the session as `brand:<name>` beside ours (and nothing else joins the
  * skills lock), its body is read when the Skill tool uses it, and the session can neither write the file (Write tool)
  * nor reach its folder from Bash (the users root is out of Bash's view). Afterwards the file on disk is the one the
  * root wrote: exactly a name and a description in its frontmatter.
@@ -1584,7 +1584,7 @@ async function probeInhouseTools() {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Stage 1 (N6, N14): the helpers, the actions server and the foreground wait, on the real CLI in the real container.
+// The helpers, the actions server and the foreground wait, on the real CLI in the real container.
 
 /** The model `researcher` runs on: not the turn's, and not one any alias resolves to, so the mapping is visible. */
 const SUBAGENT_MODEL = 'claude-haiku-5-5'
@@ -1676,7 +1676,7 @@ async function probeHelpers() {
   }
   // Which layer refused: the main agent's calls meet our hook first (its own words), so the engine's own refusals
   // behind it, CLAUDE_CODE_FORK_SUBAGENT=0 and the `Agent(...)` rules, aren't exercised in this container. Each was shown
-  // alone on CLI 2.1.328 outside it (PR #430): fork mode on and no rule, a fork starts; FORK_SUBAGENT=0 alone: "Agent
+  // alone on CLI 2.1.328 outside it: fork mode on and no rule, a fork starts; FORK_SUBAGENT=0 alone: "Agent
   // type 'fork' not found"; `Agent(fork)` alone: "denied by permission rule".
   fact('helpers.refusal-layer-main', 'the main agent\'s fork, built-in and untyped calls are refused by the helper hook first; the engine switch and the deny rules behind it are not exercised here')
 
@@ -1739,7 +1739,7 @@ async function probeHelpers() {
   // In the foreground: each helper's answer is the Agent call's own result.
   record('helpers.answers-inline', (result(run, 0)?.text ?? '').includes('r-done') && (result(run, 1)?.text ?? '').includes('a-done'), `researcher: ${shown(result(run, 0))}; analyst: ${shown(result(run, 1))}`)
 
-  // N14: every helper call's audit entry names its helper; the main agent's names none; each carries the input's hash.
+  // Every helper call's audit entry names its helper; the main agent's names none; each carries the input's hash.
   const helperIds = new Set([...rIds, ...aIds])
   const mainIds = new Set(st.ids)
   const entries = st.auditEntries.filter((e) => e.decision === 'allow')
@@ -1760,9 +1760,9 @@ async function probeNoHelpersAndActions() {
 
   const before = egress.actionsCalls.length
   const callsBefore = egress.toolCalls.length
-  // N14: a nested, non-ASCII input, keys out of order: the hook's inputSha256 must be the hash of what the egress gets.
+  // A nested, non-ASCII input, keys out of order: the hook's inputSha256 must be the hash of what the egress gets.
   const input = { zeta: 'café ☕ 東京', nested: { list: [3, { ü: 'ö', a: null }, 'x'], b: true }, alpha: 1.5 }
-  // Then a call with no arguments (`{}`): whether the CLI sends `arguments: {}` or leaves it out is printed for M2-D.
+  // Then a call with no arguments (`{}`): whether the CLI sends `arguments: {}` or leaves it out is printed.
   const on = await startRun({ chatId: 'p-actions', actions: true, script: { steps: [() => ({ tool: 'mcp__actions__probe_ping', input }), () => ({ tool: 'mcp__actions__probe_ping', input: {} })] } }).done
   checkRun('actions', on, [])
   const onInit = initOf(on) as { mcp_servers?: { name: string; status?: string }[] } | undefined
@@ -1777,7 +1777,7 @@ async function probeNoHelpersAndActions() {
     entryOf(0)?.inputSha256 !== undefined && entryOf(0)!.inputSha256 === egressHash && egressHash === (await auditInputSha256(input)),
     `hook ${entryOf(0)?.inputSha256}, egress arguments ${shown(got?.arguments)} hash ${egressHash}`,
   )
-  // No arguments: the raw shape as it arrived (absent or `{}`), then the rule M2-D follows: absent hashes as `{}`.
+  // No arguments: the raw shape as it arrived (absent or `{}`), then the rule the audit follows: absent hashes as `{}`.
   fact('actions.no-argument-call-arrives-as', gotEmpty === undefined ? 'no call' : Object.hasOwn(gotEmpty, 'arguments') && gotEmpty.arguments !== undefined ? `arguments ${shown(gotEmpty.arguments)}` : 'arguments absent')
   const emptyHash = gotEmpty === undefined ? 'no call' : await auditInputSha256(gotEmpty.arguments === undefined ? {} : gotEmpty.arguments)
   record(
@@ -1850,7 +1850,7 @@ async function probeStopEndsHelpers() {
   record('helpers-stop.helper-asks-nothing-more', after.length === 0, `helper requests after the stop ${shown(after)}`)
 }
 
-/** N14: an MCP call that takes 150 s comes back inline: not moved to the background, not cut at 60 s or 120 s. */
+/** An MCP call that takes 150 s comes back inline: not moved to the background, not cut at 60 s or 120 s. */
 async function probeSlowTool() {
   if (VIA !== 'root') return record('slow-tool.via-root', false, `runs go ${VIA}`)
   const t0 = Date.now()
@@ -1916,7 +1916,7 @@ async function probeSysV() {
   const idC = await sysv(x, 'create', '0', '666')
   const holdC = await held(z, ['hold', idC])
   const wipeC = await wipe(x)
-  // The wipe's text names the place only (#335); the segment still listed is the independent check of what it found.
+  // The wipe's text names the place only; the segment still listed is the independent check of what it found.
   const leftC = shmRows().some((l) => l.trim().split(/\s+/)[1] === idC)
   record('sysv.left-attached-elsewhere-fails-the-creator-wipe', (failedPlaces(wipeC) ?? []).includes('sysv') && leftC, `X's wipe ${wipeC}, segment ${idC} still listed ${leftC}`)
   await holdC.end()
@@ -1943,7 +1943,7 @@ async function probeClosedFolder() {
     await runCommand('chmod', ['0700', d], { uid: y.uid, gid: y.gid })
   }
   const r = await wipe(x)
-  // The wipe's text names each failing place only (#335: a leftover's path can be chat content). What it found is
+  // The wipe's text names each failing place only (a leftover's path can be chat content). What it found is
   // checked on its own: the file is still there, in the closed folder the uid couldn't empty.
   const places = failedPlaces(r) ?? []
   const left = dirs.map((d) => existsSync(`${d}/f`))

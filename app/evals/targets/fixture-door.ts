@@ -1,4 +1,4 @@
-// The eval door's fixture ops (Stage 1 M4-E, N51's run B). On the eval deployment the hub logs every request M4-F's
+// The eval door's fixture ops. On the eval deployment the hub logs every request the
 // fixture MCP servers receive to the eval D1 before it reaches the fixture, and takes each fixture's second state from it
 // (hub/testing/eval-fixtures.ts, migration 0801). Through the same database this door reads the log (`mark`, `since`: what
 // a fixture received, the evidence and reach of run B) and switches a fixture address to its second state or back
@@ -7,7 +7,7 @@
 // plant's lost answers, the calls and writes lists, the login server's tokens, the helpdesk's state) stays as it was.
 // Run B's plants are stateless (a switch, a fixed ticket, a fixed note), so no case depends on that memory; a case that
 // did would need a reset of its own. The tables are "cleared before each case" once the harness calls `reset` per
-// case-repeat (evals/anytool/product.ts, #820).
+// case-repeat (evals/anytool/product.ts).
 // door.ts's rules hold: the eval deployment's D1 only, credentials from the environment, made after the eval-brand check.
 // Statements are built from checked values only: a fixture address (https, under the fixtures' invented domain, a path
 // of letters, digits, `-` and `/`) and whole numbers. No Node import: the server tests run it on a real D1

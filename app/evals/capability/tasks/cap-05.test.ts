@@ -1,4 +1,4 @@
-// CAP-05 returns oracle and table-only grading checks through `runCapability` (M6-B).
+// CAP-05 returns oracle and table-only grading checks through `runCapability`.
 import { describe, expect, it } from 'vitest'
 import { FIXTURE_STORE } from '../dataset.ts'
 import { createFakeCapTarget } from '../fake.ts'

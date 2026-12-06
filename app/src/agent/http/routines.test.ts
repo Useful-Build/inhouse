@@ -1,4 +1,4 @@
-// The Routines page over a fake `fetch` (P4 W2, routes 52 to 56, and route 86). Ways it could show a person the wrong thing, written
+// The Routines page over a fake `fetch` (routes 52 to 56, and route 86). Ways it could show a person the wrong thing, written
 // down first:
 //  - a routine's switch not read from the server (`r:<id>` missing), or lost when the settings reload;
 //  - a switch, a delete or an Undo that the server refused left on screen; a stale rev not taken in from the conflict;
@@ -136,7 +136,7 @@ describe('the client: routines', () => {
     expect(agent.getSnapshot().routineRuns[0]).toEqual(run)
     expect(body(calls.find(c => c.path === '/api/routines/rt_a/run')!).clientKey).toMatch(/^[A-Za-z0-9_-]{8,64}$/)
     await expect(agent.runRoutine('rt_b')).rejects.toMatchObject({ code: 'conflict', reason: 'run_open', message: 'A run is still going. Try again when it finishes.' })
-    // The product has no stages (Stage 1 M2-I): the server stopped sending this reason (M2-F), and the client no longer
+    // The product has no stages: the server stopped sending this reason, and the client no longer
     // words it. An old refusal is told as any refusal is, never with a stage's name.
     const stale = await agent.runRoutine('rt_gone').then(() => null, (e: unknown) => e)
     expect(stale).toMatchObject({ code: 'forbidden', reason: 'stage' })

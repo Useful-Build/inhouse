@@ -1,6 +1,6 @@
-// Stage 1 M2 (frozen by W0-A, N18): an action the agent proposed, as its card shows it, and the person's answers to it.
+// An action the agent proposed, as its card shows it, and the person's answers to it.
 // The card's words (`title`, `lines`, `result`, `lapsed`) are the server's own. `can` is for display only: the answering
-// update itself checks who may answer (N15). The hold's countdown is drawn from `sendAt` and `serverNow`, never a
+// update itself checks who may answer. The hold's countdown is drawn from `sendAt` and `serverNow`, never a
 // browser timer.
 import { z } from 'zod'
 import { InstantSchema } from './common.ts'
@@ -11,7 +11,7 @@ import { GuardrailSchema, PermissionIdSchema, RowIfRevSchema, WriteToolRefSchema
 /** An outbox action's id: `ac_` + 128 random bits (`a_` is an Activity line's). */
 export const ActionIdSchema = z.string().regex(/^ac_[A-Za-z0-9_-]{22}$/)
 
-/** The outbox row's state (N11's `outbox_actions.state`). */
+/** The outbox row's state (`outbox_actions.state`). */
 export const ActionStateSchema = z.enum(['waiting', 'approved', 'sending', 'sent', 'failed', 'needs_check', 'undone', 'denied', 'withdrawn', 'expired'])
 export type ActionState = z.infer<typeof ActionStateSchema>
 
@@ -20,19 +20,19 @@ export const ActionKindSchema = z.enum(['ask', 'exact'])
 export type ActionKind = z.infer<typeof ActionKindSchema>
 
 /**
- * Stage 1 M3 (N25): who answers the card. `person`: the one approver the row names (the asker, M2's cards). `admins`:
+ * Who answers the card. `person`: the one approver the row names (the asker, for an ordinary card). `admins`:
  * any active admin, first answer wins (an operation a member may not approve, such as a refund). Single actions only:
  * a batch is always `person` (money and destructive operations never collect into one).
  */
 export const ActionApproverKindSchema = z.enum(['person', 'admins'])
 export type ActionApproverKind = z.infer<typeof ActionApproverKindSchema>
 
-/** Stage 1 M3 (N22): the most items one batch holds (the ceiling's `batch_max` is 1 to this). */
+/** The most items one batch holds (the ceiling's `batch_max` is 1 to this). */
 export const BATCH_ITEMS_MAX = 500
-/** Stage 1 M3 (N33): how many of a batch's item lines the card itself carries; the rest page through the items route. */
+/** How many of a batch's item lines the card itself carries; the rest page through the items route. */
 export const BATCH_FIRST_LINES = 10
 
-// ---------- Stage 1 M3 (card details, #488): who and how much, beside the ids ----------
+// ---------- Card details: who and how much, beside the ids ----------
 
 /** The longest text a detail row holds, in code points (cleaned and cut by the server, server/outbox/detail.ts). */
 export const DETAIL_TEXT_MAX = { order: 40, customer: 80, product: 120, sku: 64 } as const
@@ -63,7 +63,7 @@ export type ActionDetailRow = z.infer<typeof ActionDetailRowSchema>
 
 /**
  * A card's or an item's detail rows, in the order of its ids: one per order (a tag call, a refund), or one per line (a
- * draft order). Absent when nothing was read and the operation has nothing to say about it. `note` (#575): server words
+ * draft order). Absent when nothing was read and the operation has nothing to say about it. `note`: server words
  * for a card whose facts couldn't be read ("Product names couldn't be read."), shown quietly in place of rows; then
  * `rows` is empty. Either rows or a note, never neither.
  */
@@ -73,18 +73,18 @@ export const ActionDetailSchema = z.object({
 }).strict().refine(d => d.rows.length > 0 || d.note !== undefined, { message: 'rows or a note', path: ['rows'] })
 export type ActionDetail = z.infer<typeof ActionDetailSchema>
 /**
- * Stage 1 M3-U (N33): one item as a row of the batch card and its full list, in server words: the record it changes
+ * One item as a row of the batch card and its full list, in server words: the record it changes
  * (`ref`, "#3901"), the change ("add VIP"), and its amount or quantity when it has one ("+20", "$24.90"). Nothing a
  * person approves is cut from the item's `line`; the row is its short form.
  */
 export const ActionItemRowSchema = z.object({ ref: z.string(), change: z.string(), amount: z.string().optional() })
 export type ActionItemRow = z.infer<typeof ActionItemRowSchema>
 
-/** Stage 1 M3-U (N33): the rows' column heads, in the person's words ("Item", "Where", "Stock"), for rows with amounts. */
+/** The rows' column heads, in the person's words ("Item", "Where", "Stock"), for rows with amounts. */
 export const ActionItemHeadsSchema = z.object({ ref: z.string(), change: z.string(), amount: z.string() })
 
 /**
- * Stage 1 M3 (N33): a batch card's list, as the card holds it. `itemCount` is the tip (the items on the card now);
+ * A batch card's list, as the card holds it. `itemCount` is the tip (the items on the card now);
  * `firstLines` the first 10 items' lines (destination and material arguments, server words); `totals` sum items 1 to
  * `itemCount` in the person's words ("120 orders", "+2,400 stock units"). `amount` is a money total already formatted by
  * the server ("$24.90 (USD)"); a batch never moves money today, so it's set by no operation yet.
@@ -93,11 +93,11 @@ export const ActionBatchSchema = z.object({
   /** 0 only for a batch whose every item moved to a new card before any was sent (the old card lapses in place). */
   itemCount: z.number().int().min(0).max(BATCH_ITEMS_MAX),
   firstLines: z.array(z.string()).max(BATCH_FIRST_LINES),
-  /** Stage 1 M3-U: the same first items as rows. */
+  /** The same first items as rows. */
   firstRows: z.array(ActionItemRowSchema).max(BATCH_FIRST_LINES),
   /**
-   * Stage 1 M3-U: the rows' column heads, set only for an operation whose rows are a table (stock and money: option B,
-   * the amounts in their own column, the total in the header). Absent, the rows are a plain list (option A).
+   * The rows' column heads, set only for an operation whose rows are a table (stock and money: the amounts in their own
+   * column, the total in the header). Absent, the rows are a plain list.
    */
   heads: ActionItemHeadsSchema.optional(),
   totals: z.object({
@@ -107,7 +107,7 @@ export const ActionBatchSchema = z.object({
     amount: z.string().optional(),
   }),
   /**
-   * Stage 1 M3 (card details): the first lines' details, one per entry of `firstLines` in the same order (null where an
+   * The first lines' details, one per entry of `firstLines` in the same order (null where an
    * item has none). Absent on a card built before details existed.
    */
   firstDetails: z.array(ActionDetailSchema.nullable()).max(BATCH_FIRST_LINES).optional(),
@@ -138,40 +138,39 @@ export const ActionCardSchema = z.object({
   /** Why an approval lapsed, in server words (paused, the account changed, the grant was removed). */
   lapsed: z.string().optional(),
   /**
-   * Stage 1 M2-D: the permission the action ran under ("Always allow"), so "Stop allowing this" names that one. Only for
+   * The permission the action ran under ("Always allow"), so "Stop allowing this" names that one. Only for
    * a viewer who may remove it (its holder, the asker, or an admin).
    */
   permissionId: PermissionIdSchema.optional(),
   /**
-   * `withdraw` (Stage 1 M3, N25): the asker may take back a card someone else answers (an admins card); the route is
-   * M3-X's. False on every card before then.
+   * `withdraw`: the asker may take back a card someone else answers (an admins card).
    */
   can: z.object({ allowOnce: z.boolean(), alwaysAllow: z.boolean(), approve: z.boolean(), deny: z.boolean(), undo: z.boolean(), resolve: z.boolean(), withdraw: z.boolean() }),
   /** Offer Always allow first: this person said Allow once 3 times for this operation and scope in 30 days. */
   nudgeAlways: z.boolean(),
   /**
-   * Stage 2 A4: what "Always allow" covers, in server words, the line above the card's buttons after "Always allow
+   * What "Always allow" covers, in server words, the line above the card's buttons after "Always allow
    * covers": "tagging orders VIP, up to 50 a day. Other tags still ask." The daily limit is the real one (the grant's
    * under the Inhouse team's ceiling). Set on an ask card of an operation a grant can cover.
    */
   alwaysCovers: z.string().optional(),
   /**
-   * Stage 2 S-41: a routine's ask card: its Always allow is "Always allow for this routine", a grant for that routine only
+   * A routine's ask card: its Always allow is "Always allow for this routine", a grant for that routine only
    * (other routines and chats still ask; a new instruction ends it). Absent on every other card.
    */
   alwaysForRoutine: z.literal(true).optional(),
   /**
-   * Stage 2 S-41: only on the card an answer returns, when "Always allow for this routine" made no permission because the
+   * Only on the card an answer returns, when "Always allow for this routine" made no permission because the
    * routine's instruction changed since the card was made: the answer stood as Allow once, and the routine asks again.
    */
   routineChanged: z.literal(true).optional(),
-  /** Stage 1 M3 (N22, N33): set only for a batch (one action with an item list). */
+  /** Set only for a batch (one action with an item list). */
   batch: ActionBatchSchema.optional(),
-  /** Stage 1 M3 (card details, #488): a single action's detail rows (a batch's are its items'). */
+  /** A single action's detail rows (a batch's are its items'). */
   detail: ActionDetailSchema.optional(),
-  /** Stage 1 M3 (N25): who answers it. */
+  /** Who answers it. */
   approverKind: ActionApproverKindSchema,
-  /** Stage 1 M3 (N25): whom a waiting card waits for, in server words ("an admin"), for a viewer who can't answer it. */
+  /** Whom a waiting card waits for, in server words ("an admin"), for a viewer who can't answer it. */
   waitingFor: z.string().optional(),
 })
 export type ActionCard = z.infer<typeof ActionCardSchema>
@@ -191,7 +190,7 @@ export const ActionChoiceSchema = z.enum(['once', 'always', 'approve', 'deny'])
 export type ActionChoice = z.infer<typeof ActionChoiceSchema>
 
 /**
- * Stage 1 M3 (N22, N33): what a batch answer says it saw. `upTo`: the items it covers, 1 to `upTo` (at most the tip
+ * What a batch answer says it saw. `upTo`: the items it covers, 1 to `upTo` (at most the tip
  * when it answers); `totals`: those items' records and units as the card showed them. The server refuses the answer
  * (`totals_changed`) when they don't match the stored items 1 to `upTo`. Required for a batch, for Approve and No
  * alike, refused for a single action (the server checks which the row is). Either way, items after `upTo` (added while
@@ -200,7 +199,7 @@ export type ActionChoice = z.infer<typeof ActionChoiceSchema>
 export const ActionAnswerTotalsSchema = z.object({ records: z.number().int().min(0), units: z.number().int().min(0) }).strict()
 export type ActionAnswerTotals = z.infer<typeof ActionAnswerTotalsSchema>
 
-/** `POST /api/actions/:id/answer`. `upTo` and `totals` come together or not at all (Stage 1 M3). */
+/** `POST /api/actions/:id/answer`. `upTo` and `totals` come together or not at all. */
 export const AnswerActionInputSchema = z.object({
   choice: ActionChoiceSchema,
   ifRev: RowIfRevSchema,
@@ -216,7 +215,7 @@ export const ActionResolutionSchema = z.enum(['sent', 'failed'])
 export type ActionResolution = z.infer<typeof ActionResolutionSchema>
 
 /**
- * `resolveAction(id, ifRev, outcome)`: `needs_check` to `sent` or `failed`. `item` (Stage 1 M3, N22): a batch's unclear
+ * `resolveAction(id, ifRev, outcome)`: `needs_check` to `sent` or `failed`. `item`: a batch's unclear
  * items are resolved one at a time, by position; the batch ends `sent` or `failed` once none is unclear. Required for a
  * batch, refused for a single action.
  */
@@ -226,10 +225,10 @@ export const ResolveActionInputSchema = z.object({
   item: z.number().int().min(1).max(BATCH_ITEMS_MAX).optional(),
 }).strict()
 
-/** Stage 1 M3 (N25; M3-X's route): the asker takes back a waiting card (`can.withdraw`). */
+/** The asker takes back a waiting card (`can.withdraw`). */
 export const WithdrawActionInputSchema = z.object({ ifRev: RowIfRevSchema }).strict()
 
-// ---------- Stage 1 M3 (N22, N33): a batch's items ----------
+// ---------- A batch's items ----------
 
 /**
  * One item's state (`outbox_items.state`): `pending` until its claim; `sending` while its hub call runs; then `sent`,
@@ -243,12 +242,12 @@ export type ActionItemState = z.infer<typeof ActionItemStateSchema>
 export const ActionItemSchema = z.object({
   n: z.number().int().min(1).max(BATCH_ITEMS_MAX),
   line: z.string(),
-  /** Stage 1 M3-U (N33): its short form as a row. */
+  /** Its short form as a row. */
   row: ActionItemRowSchema,
   state: ActionItemStateSchema,
   /** The outcome in server words, once it has one (sent with its safe ref, or the failure). */
   result: z.string().optional(),
-  /** Stage 1 M3 (card details, #488): the item's detail rows ("#3901 · Alex Moore · $642.10"). */
+  /** The item's detail rows ("#3901 · Alex Moore · $642.10"). */
   detail: ActionDetailSchema.optional(),
 })
 export type ActionItem = z.infer<typeof ActionItemSchema>

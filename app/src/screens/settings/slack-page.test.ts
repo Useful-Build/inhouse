@@ -1,8 +1,8 @@
-// Settings, Slack notices (P5 W4, p5-w4.md section 10), as each viewer sees it, and the demo agent's save. Ways it can fail:
+// Settings, Slack notices, as each viewer sees it, and the demo agent's save. Ways it can fail:
 //  1. a Member gets an add picker, an alerts choice or a Remove button (route 75 is Admin and Inhouse only);
 //  2. the picker offers a shared or non-member channel, or one already listed;
 //  3. a pick saves another channel's id, or the alerts choice keeps a removed channel;
-//  4. the page drops the where-alerts-go, readiness or guests rule, or names a stage (none since M2-I; the demo since A13);
+//  4. the page drops the where-alerts-go, readiness or guests rule, or names a stage (neither build has one);
 //  5. the demo saves a shared or non-member channel, or a stale save.
 import { describe, expect, it, vi } from 'vitest'
 
@@ -97,7 +97,7 @@ describe("the demo agent's channel list", () => {
     const saved = await agent.saveNotifyChannels({ channelIds: ['C0DEMO0001', 'C0DEMO0002'], alertsChannelId: 'C0DEMO0001', ifRev: start.rev })
     // A fresh demo lists #ops-alerts, with the agent's posts switched on (issue 653).
     expect(start).toEqual({ rev: 0, channels: [{ channelId: 'C0DEMO0001', name: 'ops-alerts', alerts: false }], posting: { on: true, perDay: 50 } })
-    // The demo's person is an admin, so their mark gives the alerts channel its standing permission (M2-N, N27), up to the posting limit.
+    // The demo's person is an admin, so their mark gives the alerts channel its standing permission, up to the posting limit.
     const permission = { id: expect.stringMatching(/^pg_/), scope: '#ops-alerts', perDay: 50 }
     expect(saved).toEqual({ rev: start.rev + 1, channels: [{ channelId: 'C0DEMO0001', name: 'ops-alerts', alerts: true, permission }, { channelId: 'C0DEMO0002', name: 'warehouse', alerts: false }], posting: { on: true, perDay: 50 } })
     await expect(agent.saveNotifyChannels({ channelIds: ['C0DEMO0003'], ifRev: saved.rev })).rejects.toMatchObject({ code: 'conflict', reason: 'shared_channel' })

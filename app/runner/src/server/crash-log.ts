@@ -1,4 +1,4 @@
-// The root's last catch (P8a P-auth): an uncaught exception or an unhandled rejection is logged by its name and code
+// The root's last catch: an uncaught exception or an unhandled rejection is logged by its name and code
 // only, then the root exits 1 as Node would. Node's own handler would print the error's message and stack to the
 // container log, and a message can quote chat, tool or file content.
 import { safeError } from '../safe-error.ts'

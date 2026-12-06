@@ -1,4 +1,4 @@
-// Stage 2 S-38: a Library file the agent asked for mid-run lands in `inputs/` before the model reads the tool's answer.
+// A Library file the agent asked for mid-run lands in `inputs/` before the model reads the tool's answer.
 // `library_get` (the Worker's `inhouse` server) copies the file into the chat's files as an attachment and answers its
 // `path`; this PostToolUse hook then brings exactly that path in through the run's own restore step (the same proxy
 // route, the egress's leak-check capture, the same path and symlink rules, the run's one restore budget, one restore at a

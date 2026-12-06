@@ -45,7 +45,7 @@ test('Spending cap holds Pause Inhouse agent, and the menu has no Who approves w
   await signInAs(context, 'admin')
   await open(page, 'admin', '#/settings/team-spend')
   await expect(page.getByRole('heading', { level: 1, name: 'Spending cap', exact: true })).toBeVisible()
-  // The product's view is pinned to Act (Stage 1 M2-I): the button is offered. no-stages.spec.ts clicks it.
+  // The product's view is pinned to Act: the button is offered. no-stages.spec.ts clicks it.
   await expect(page.getByRole('main').getByRole('button', { name: 'Pause Inhouse agent', exact: true })).toBeEnabled()
   if (phone(page.viewportSize()?.width)) await page.getByRole('button', { name: 'Back to settings' }).click()
   const nav = page.getByRole('navigation', { name: 'Settings' })
@@ -62,7 +62,7 @@ for (const tab of ['team-approvals', 'team-limits', 'you-notif']) {
   })
 }
 
-// M1-F: the web switches (Inhouse agent page) and the two spend fields (Spending cap page). An Admin changes them on a
+// The web switches (Inhouse agent page) and the two spend fields (Spending cap page). An Admin changes them on a
 // computer, a Member reads them as text, and the job budget field holds the $100 ceiling and the $0.25 start hold. It
 // would fail if an Admin's switch didn't save or come back after a reload, a Member got a control, an Admin got a
 // control over which websites it may open, or the job budget saved a value outside $0.25 to $100.

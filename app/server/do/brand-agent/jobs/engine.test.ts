@@ -1,4 +1,4 @@
-// The job engine (M1-B, N3, N4) case by case, on the BrandAgent's real SQLite with the port fakes and a fake texts
+// The job engine case by case, on the BrandAgent's real SQLite with the port fakes and a fake texts
 // port. Expected values are literals written here from N3's table and the spike's answer, never read from the engine.
 // Ways it can fail, written down first:
 //  1. a turn becomes a job when it shouldn't (texts not wired, a routine's turn, a person's stop racing the cut, a

@@ -1,4 +1,4 @@
-// The guards seam. R1 defines and calls these; R2 implements them in src/guards/. A test implementation lives under
+// The guards seam. The session code defines and calls these; src/guards/ implements them. A test implementation lives under
 // test/ only, and the production wiring (src/server/production.ts) refuses anything that isn't marked production.
 import type { Options } from '@anthropic-ai/claude-agent-sdk'
 import type { AuditEntry } from '../../../shared/protocol/index.ts'
@@ -23,7 +23,7 @@ export interface SessionUsers {
    * Called once the session's process has exited and the root has killed its process group. Must not resolve until no
    * process of `user.uid` is left (a process that left the group with setsid included): the chat's slot, and with it
    * the uid, frees only after this settles, and a leftover holding the uid would otherwise act under the next run's
-   * token. Also called for a run refused after `allocate` (a root uid). R2 implements it.
+   * token. Also called for a run refused after `allocate` (a root uid).
    */
   release(sessionKey: string, user: SessionUser): Promise<void>
   /** How many uids a failed cleanup took out of the pool for good (reported on /health). */
@@ -60,10 +60,10 @@ export type RunContext = {
    */
   audit(entry: AuditEntry): Promise<void>
   /**
-   * For the defer hook (src/guards/defer.ts, N16): resolves true once the main agent's current turn holds `toolUseId`
+   * For the defer hook (src/guards/defer.ts): resolves true once the main agent's current turn holds `toolUseId`
    * as its only tool call and the model's message that carried it is complete; false when it holds others too, or when
    * neither is known within `withinMs` (the hook fires as soon as its block is streamed, before the run loop has read
-   * the blocks after it). Completeness needs stream events (`includePartialMessages`, on since M2-Q and never sent to
+   * the blocks after it). Completeness needs stream events (`includePartialMessages`, always on and never sent to
    * the Worker; src/session/core.ts `TurnToolUses.lone`). Never rejects.
    */
   loneToolCall(toolUseId: string, withinMs: number): Promise<boolean>

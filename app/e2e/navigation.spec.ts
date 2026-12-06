@@ -235,7 +235,7 @@ test('Sidebar: collapse to the rail, move through it by its tooltips, stay colla
 test('Notifications: one read by clicking it drops the count in the bell, Mark all as read shows the empty state', async ({ fx, page }) => {
   await start(page, fx)
   const bell = header(page).getByRole('button', { name: /^Notifications/ })
-  // Unread: Klaviyo, the drafts line, two approval notices (the demo catch-up's PR 1) and a question that waits (PR 3).
+  // Unread: Klaviyo, the drafts line, two approval notices (the demo catch-up's PR 1) and a question that waits.
   await expect(bell).toHaveAccessibleName('Notifications, 5 unread')
   await bell.click()
   const pop = page.getByRole('dialog', { name: 'Notifications' })

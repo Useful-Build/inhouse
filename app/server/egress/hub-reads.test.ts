@@ -1,12 +1,12 @@
-// The egress's `/hub/` route with tools connected by address (Stage 1 M4-T, N44, N49), against a fake ReadGateway and
+// The egress's `/hub/` route with tools connected by address, against a fake ReadGateway and
 // the real taint store on D1 (the same capture and leak guard the Worker runs). Expected texts are literals written
 // here. Ways it can fail, written first (N53's plants for T among them):
 //  1. a connection tool's entry shows the server's text as ours (no line naming the connection, not quoted);
 //  2. the per-call check lists every tool instead of asking for the one name;
 //  3. the guard is unwired: a call to an untrusted tool carrying another tool's data reaches the hub (control: the same
 //     tool with clean arguments runs, and a list-then-get on that one tool passes);
-//  4. an overflow or a store failure reads as success, or as a bare `leak` with no reason the person can act on (#789);
-//  5. a connection's answer reaches the model unframed, over the cap, or in a shape the hub never sends; or (S-21) the
+//  4. an overflow or a store failure reads as success, or as a bare `leak` with no reason the person can act on;
+//  5. a connection's answer reaches the model unframed, over the cap, or in a shape the hub never sends; or the
 //     hub's cut answer, at its full 128 KiB, refused here, or its tokens past the egress's old 32 KiB not captured;
 //  6. the capture reads the framed text as prose instead of JSON (a JSON escape glued onto a token), or doesn't record a
 //     connection's own tokens under its account.

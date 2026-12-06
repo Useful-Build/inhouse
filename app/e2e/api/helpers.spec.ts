@@ -1,4 +1,4 @@
-// M1-P (N6) on the sandbox deploy: a scripted turn starts the `researcher` helper, the helper's own model call goes
+// M1-P on the sandbox deploy: a scripted turn starts the `researcher` helper, the helper's own model call goes
 // through the turn's egress grant, and its spend is on the ledger. The scenario (test/scripted-model/scenarios/
 // subagents.ts) misses, and the turn gets no answer, if the helper isn't ours (not the server's researcher words, or
 // offered the Agent tool). The helper's one call reports 100,000 input tokens (Sonnet 5.5: 20 cents), so it shows as

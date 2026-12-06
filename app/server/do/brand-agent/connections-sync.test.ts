@@ -1,4 +1,4 @@
-// BrandAgent's connections sync (Stage 1 M4-H, N35): when it runs and that it never fails what it runs beside. Ways it
+// BrandAgent's connections sync: when it runs and that it never fails what it runs beside. Ways it
 // can fail: it asks the hub in a build where connections are off; the sweep runs it every minute (or never again after a
 // failure); a hub outage throws into the sweep or the start; a failure goes unlogged.
 import { env } from 'cloudflare:workers'

@@ -1,4 +1,4 @@
-// What a question's card says once it is no longer open (Stage 1 M2-H, N16). QuestionCard.tsx draws it.
+// What a question's card says once it is no longer open. QuestionCard.tsx draws it.
 import type { Question } from '../../agent/types'
 
 /** What a question that is no longer open says. */

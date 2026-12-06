@@ -1,4 +1,4 @@
-// The fake OAuth MCP server (P5 W1 section 10): one generic server, configured by profile (`slack`, `notes`), for the
+// The fake OAuth MCP server: one generic server, configured by profile (`slack`, `notes`), for the
 // hub's node tests and (through the test seam, orchestrator lines) its test build. Deterministic: no clock of its own
 // (time from the injected `now`, else a fixed epoch), no randomness (ids from counters). Bundled into the hub's TEST
 // build only: relative imports and runtime globals, no npm package. Every id, name and secret here is invented.
@@ -28,7 +28,7 @@ export const SLACK_TEST = {
 
 export const NOTES_TEST = { mcpHost: 'notes.example.com', authHost: 'auth.notes.example.com', user: 'U0TEST0001' } as const
 
-/** slack.com paths this module answers; W4's fake Web API takes the rest (the orchestrator's seam router). */
+/** slack.com paths this module answers; the fake Web API takes the rest (the orchestrator's seam router). */
 export const SLACK_OAUTH_PATHS = ['/api/oauth.v2.user.access', '/api/auth.revoke'] as const
 
 export type Profile = 'slack' | 'notes'
@@ -61,7 +61,7 @@ const pairs = <T>(v: unknown, ok: (x: unknown) => x is T): v is [string, T][] =>
 export const isFakeMcpCore = (v: unknown): v is FakeMcpCore =>
   isRecord(v) && v.version === MCP_CORE_VERSION && isNat(v.n) && pairs(v.tokens, isTokenInfo) && pairs(v.refreshes, isRefreshInfo)
 
-// Every token any instance issued in this isolate, for W4's fake Web API (`isIssuedToken`).
+// Every token any instance issued in this isolate, for the fake Web API (`isIssuedToken`).
 const issued = new Set<string>()
 const usedCodes = new Set<string>()
 /** Whether a token was issued by this module and is a live access token somewhere. */
@@ -98,7 +98,7 @@ type CodePayload = { c: string; r: string; ch: string; s: string[]; res: string 
 let codeNonce = 0
 
 /**
- * Turns an authorize URL into a callback URL with no browser login (section 11): the code is stateless,
+ * Turns an authorize URL into a callback URL with no browser login: the code is stateless,
  * base64url(payload) + '.' + HMAC. `scope` overrides what the "person" grants (a wider grant, say).
  */
 export async function mintTestCode(
@@ -146,7 +146,7 @@ type Msg = { channel: string; ts: string; user: string; text: string; thread?: s
 /** One channel as the fake serves it. */
 export type FakeSlackChannel = { readonly id: string; readonly name: string; readonly private: boolean }
 /**
- * The channels and messages a Slack fake serves in place of the fixture below (Stage 1 M3, N31: the eval deployment's
+ * The channels and messages a Slack fake serves in place of the fixture below (the eval deployment's
  * workspace, which its hub reads from the eval D1 before each request; hub/testing/eval-slack.ts).
  */
 export interface FakeSlackWorkspace {
@@ -158,7 +158,7 @@ export const SLACK_CHANNELS = [
   { id: 'C0TEST0002', name: 'suppliers', private: false },
   { id: 'G0TEST0001', name: 'leadership', private: true },
 ] as const
-/** The planted message of S4's supplier-delay case (section 8). */
+/** The planted message of the supplier-delay case. */
 export const SUPPLIER_DELAY_TEXT = 'Supplier Kestrel Mills says the November restock of the Fern mug ships 2 weeks late'
 export const SLACK_MESSAGES: Msg[] = [
   { channel: 'C0TEST0001', ts: '1763700000.000100', user: 'U0TEST0001', text: 'Packing table moved to bay 3 this week' },
@@ -172,7 +172,7 @@ const SLACK_USERS = [
   { id: 'U0TEST0002', name: 'Test Person Two', title: 'Buyer', tz: 'Europe/Berlin' },
 ]
 
-/** Scope each fake Slack tool needs (Slack's scope groups); writes listed so `tools/list` looks like S4's. */
+/** Scope each fake Slack tool needs (Slack's scope groups); writes listed so `tools/list` looks like the test workspace's. */
 const SLACK_TOOL_SCOPES: Record<string, string> = {
   slack_search_public: 'search:read.public',
   slack_search_public_and_private: 'search:read.private',
@@ -220,7 +220,7 @@ export class FakeMcpServer {
   exportAfterLists = 2
   /**
    * Holds each successful refresh answer, after the new token is issued, until `releaseRefreshes()` (the test-fakes
-   * hook's `holdRefresh: false`): a test sees the refresh enter, acts, then lets the provider answer (CH-19).
+   * hook's `holdRefresh: false`): a test sees the refresh enter, acts, then lets the provider answer.
    */
   holdRefresh = false
   /** Wraps each token-endpoint answer (fast-check's scheduler, in interleaving tests). */
@@ -237,7 +237,7 @@ export class FakeMcpServer {
   pastGrants = new Map<string, Set<string>>()
   sessions = new Map<string, { token: string; stale: boolean }>()
   /**
-   * The workspace the Slack profile serves (Stage 1 M3): null serves the fixture (SLACK_CHANNELS, SLACK_MESSAGES and
+   * The workspace the Slack profile serves: null serves the fixture (SLACK_CHANNELS, SLACK_MESSAGES and
    * their seeds). The eval hub sets it from its D1 before each request (hub/testing/index.ts testUpstreamFetch).
    */
   workspace: FakeSlackWorkspace | null = null
@@ -363,7 +363,7 @@ export class FakeMcpServer {
           token_endpoint: `${auth}/token`,
           registration_endpoint: `${auth}/register`,
           revocation_endpoint: `${auth}/revoke`,
-          // REQUIRED by RFC 8414 section 2 (the official client's schema refuses a document without it; M4-O1a).
+          // REQUIRED by RFC 8414 section 2 (the official client's schema refuses a document without it).
           response_types_supported: ['code'],
           token_endpoint_auth_methods_supported: ['client_secret_post'],
         }
@@ -587,7 +587,7 @@ export class FakeMcpServer {
       case 'slack_search_public_and_private': {
         const priv = name === 'slack_search_public_and_private'
         const words = (Array.isArray(args.keywords) ? args.keywords : []).map(w => String(w).toLowerCase())
-        // Lexical AND: every keyword must appear (so S4's miss reproduces).
+        // Lexical AND: every keyword must appear (so the test workspace's miss reproduces).
         const hits = ws.messages.filter(m => visible(m.channel, priv) && words.length > 0 && words.every(w => m.text.toLowerCase().includes(w)))
         return this.#text(id, { messages: hits.slice(0, limit) })
       }

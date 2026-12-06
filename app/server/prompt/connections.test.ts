@@ -65,7 +65,7 @@ async function reset(): Promise<void> {
 }
 
 const accounts = (...ids: string[]) => ({ listAccounts: async (): Promise<HubResult<AccountSummary[]>> => ({ ok: true, value: ids.map(account) }) })
-/** Stage 2 A6: the hub's `listWriteTools` now: one confirmed write tool (its half on), or none (its `MCP_WRITES` off). */
+/** The hub's `listWriteTools` now: one confirmed write tool (its half on), or none (its `MCP_WRITES` off). */
 const DESK_REPLY = { accountId: 'mcp:desk', name: 'reply', hubName: 'desk_reply', description: 'Reply.', inputSchema: { type: 'object' }, defHash: 'a'.repeat(64), generation: 1, policyRev: 1, trusted: false }
 const hubWith = (on: boolean) => ({ listWriteTools: async () => ({ ok: true, value: on ? [DESK_REPLY] : [] }) })
 /** The production deps over this test's D1, with the build's switches given and the hub's accounts and write tools stubbed. */
@@ -310,7 +310,7 @@ describe('connected writes and script writes in the Actions line', () => {
     expect(acting).not.toContain('Team notes')
     expect(acting).toContain(CONNECTED_WRITES_HEAD)
     expect(acting).toContain("A member's call waits for an admin, unless an admin marked that tool \"members can approve\": then the member who asked approves their own call; no one else can. Don't guess who can approve one: tell the person it's in Approvals for whoever the tool's answer says it's waiting for (\"an admin\", a name or \"the person\"); when that's the person you're helping, it's theirs to approve.")
-    // #943: a member's card on the marked tool is theirs alone; never "a member can approve" (any member) or "for them" (an admins card).
+    // A member's card on the marked tool is theirs alone; never "a member can approve" (any member) or "for them" (an admins card).
     expect(acting).not.toMatch(/a member can (?:too|approve)|only an admin can approve it|Approvals for them/)
     expect(acting).toContain('then the member who asked approves their own call; no one else can')
     expect(acting).toContain('A write to a connected tool that isn\'t trusted is refused when its details carry data another tool returned')

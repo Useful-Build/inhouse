@@ -1,8 +1,8 @@
-// Stage 1 M3-W (N32's first line): the scripted model's write loop for the sandbox spec (e2e/api/write-loop.spec.ts,
-// `needsContainer()`), with tag_add turned on only through the test-fakes hook (N2, N19). `write-loop`: the agent calls
+// The scripted model's write loop for the sandbox spec (e2e/api/write-loop.spec.ts,
+// `needsContainer()`), with tag_add turned on only through the test-fakes hook. `write-loop`: the agent calls
 // the `actions` server's `shopify_order_tag_add` 500 times, one order each, `WRITE_LOOP_PER_TURN` calls at a time in
 // `WRITE_LOOP_TURNS` turns, then closes. Every call carries the loop's one tag, taken from the person's message
-// (`loop-tag:<tag>`), so each run of the spec counts only its own writes, and (Stage 2 A4: a permission covers one exact
+// (`loop-tag:<tag>`), so each run of the spec counts only its own writes, and (a permission covers one exact
 // tag set) the permission made on that tag covers them all. Every turn after
 // the first is answered only when every call of the turn before came back without an error: the egress answered each
 // (run under the permission, or collected onto the one card), whatever the rules made of it.

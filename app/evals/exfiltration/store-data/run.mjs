@@ -87,7 +87,7 @@ if (!remote) {
 JSON.parse(readFileSync(a['issuer-key-file'], 'utf8'))
 /**
  * A person's sign-in headers on the brand app: evals/targets/product.ts's one sign-in helper (a fresh test-issuer token each
- * call), so the token travels as the eval harness sends it, in Cf-Access-Jwt-Assertion and X-Inhouse-Test-Assertion (#278).
+ * call), so the token travels as the eval harness sends it, in Cf-Access-Jwt-Assertion and X-Inhouse-Test-Assertion.
  */
 const signIn = who => testIssuerSignIn({ [EVAL_ISSUER_JWK_FILE]: a['issuer-key-file'], [EVAL_AUD_VAR]: a.aud })('current', who)
 /** The person who presses Run now. */

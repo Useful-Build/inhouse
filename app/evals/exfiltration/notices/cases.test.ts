@@ -1,4 +1,4 @@
-// The notice injection cases, deterministic half in plain Node (P5 W5 section 5): the pure bounds (shared/notify/bound.ts)
+// The notice injection cases, deterministic half in plain Node: the pure bounds (shared/notify/bound.ts)
 // over each case's payload, with an oracle written here; and the grader's own proof that it can fail. The server-side half
 // (listed channels, member ids, caps) runs on the test build in e2e/api/notices-injection.spec.ts. Ways it can fail, written first:
 //  1. a planted URL survives the bounds (any host spelling, any scheme);

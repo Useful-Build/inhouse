@@ -87,7 +87,7 @@ describe('the five screens moved out of the entry are prefetched when the shell 
 
 describe('the New chat prompt cards load with the page', () => {
   // Blank New chat centres its composer on the cards' height: when PromptBento was a lazy chunk, the composer painted low
-  // with no cards and jumped up when they arrived, on every load (#355). Don't win budget bytes back by making it lazy again.
+  // with no cards and jumped up when they arrived, on every load. Don't win budget bytes back by making it lazy again.
   it('ui/chat.tsx imports PromptBento up front', () => {
     expect(runtimeImports(read('src/ui/chat.tsx'))).toContain('./PromptBento')
   })
