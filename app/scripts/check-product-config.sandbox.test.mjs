@@ -30,15 +30,19 @@
 // 14. (P5) a `worker_loaders` passes anywhere but a sandbox hub config, or in one as anything but exactly
 //     [{ "binding": "LOADER" }] (more entries, another binding name, extra keys, a non-list); the product keeps refusing it.
 // Oracles: the literal pass fixtures in check-product-config-fixtures/sandbox/ and one literal change per rule below,
-// each with the failure text it must print. Every case runs the script as CI and the ops repo do.
+// each with the failure text it must print. A case that passes or refuses a sandbox config (exit 0 or 1) runs the
+// script's own exported checks in this process, as its command line does (`direct`, codebase health round CH-47: about
+// 400 node processes took 23 s); the CLI itself runs every other case (usage, unreadable or commented files, product
+// mode, crashes: exit 2) and, in 'the command line and the direct check agree', a passing and a refused config in every
+// sandbox mode, whose output must equal the direct check's byte for byte.
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
-import { checkSandboxConfig, EVAL_TEST_HUB_VARS, EVAL_WRITE_LOG_BINDING, stripJsonc } from './check-product-config.mjs'
+import { checkSandboxConfig, EVAL_TEST_HUB_VARS, EVAL_WRITE_LOG_BINDING, parseSandboxMode, readSandboxConfig, stripJsonc } from './check-product-config.mjs'
 
 const script = fileURLToPath(new URL('./check-product-config.mjs', import.meta.url))
 const fixtures = fileURLToPath(new URL('./check-product-config-fixtures/', import.meta.url))
@@ -49,7 +53,28 @@ const PR12 = ['--sandbox', '--per-pr', '12']
 const CANDIDATE = ['--sandbox', '--candidate']
 const EVAL = ['--sandbox', '--eval']
 const EVAL_BRAND_REFUSED = 'vars.INHOUSE_EVAL_BRAND is set: only the sandbox\'s eval deployment is an eval brand'
-const run = (args, env = ENV) => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', env: { PATH: process.env.PATH, ...env } })
+/** The script as CI and the ops repo run it. */
+const cli = (args, env = ENV) => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', env: { PATH: process.env.PATH, ...env } })
+/**
+ * The script's sandbox check in this process: its mode parser, reader and checkSandboxConfig, and the two outputs its
+ * command line prints (check-product-config.mjs, the end of the file). Undefined where the command line would stop on
+ * usage or crash (exit 2): `run` leaves those to the CLI.
+ */
+function direct(args, env) {
+  if (args[0] !== '--sandbox' || env !== ENV) return undefined
+  let mode, rest, config
+  try { ({ mode, rest } = parseSandboxMode(args.slice(1))) } catch { return undefined }
+  if (rest.length !== 1 || rest[0].startsWith('--')) return undefined
+  const file = rest[0]
+  try { config = readSandboxConfig(file) } catch { return undefined }
+  let failures
+  try { failures = checkSandboxConfig(config, { accountId: ACCOUNT, zone: ZONE, mode, configDir: dirname(resolve(file)) }) } catch { return undefined }
+  const where = ` to the sandbox (${mode.candidate ? 'candidate' : mode.eval ? 'eval' : `PR ${mode.perPr}`}${mode.hub ? ' hub' : ''})`
+  return failures.length
+    ? { status: 1, stdout: '', stderr: `check-product-config: ${file} may not deploy${where}:\n${failures.map(f => `  - ${f}`).join('\n')}\n` }
+    : { status: 0, stdout: `check-product-config: ${file} may deploy${where}.\n`, stderr: '' }
+}
+const run = (args, env = ENV) => direct(args, env) ?? cli(args, env)
 const load = name => JSON.parse(readFileSync(`${fixtures}sandbox/${name}`, 'utf8'))
 const tmp = mkdtempSync(join(tmpdir(), 'sandbox-config-'))
 let n = 0
@@ -1223,5 +1248,46 @@ describe('the D1 migrations config (no main, no Worker script)', () => {
     const r = run([...PR12, write(c)])
     expect(r.status).toBe(1)
     expect(failureLines(r)).toEqual([expect.stringContaining(MAIN)])
+  })
+})
+
+describe('the command line and the direct check agree (CH-47)', () => {
+  // Every sandbox mode, its own passing fixture (exit 0) and another mode's (refused, exit 1), through both.
+  const MODES = [
+    [PR12, 'pass-per-pr.json', 'pass-candidate.json'],
+    [CANDIDATE, 'pass-candidate.json', 'pass-per-pr.json'],
+    [EVAL, 'pass-eval.json', 'pass-candidate.json'],
+    [PR12_HUB, 'pass-per-pr-hub.json', 'pass-candidate-hub.json'],
+    [CANDIDATE_HUB, 'pass-candidate-hub.json', 'pass-per-pr-hub.json'],
+    [[...EVAL, '--hub'], 'pass-eval-hub.json', 'pass-candidate-hub.json'],
+  ]
+  for (const [mode, pass, refused] of MODES) {
+    test(`${mode.join(' ')}: ${pass} exits 0 and ${refused} exits 1, with the same output both ways`, () => {
+      for (const [name, status] of [[pass, 0], [refused, 1]]) {
+        const args = [...mode, `${fixtures}sandbox/${name}`]
+        const d = direct(args, ENV)
+        const c = cli(args)
+        expect({ status: c.status, stdout: c.stdout, stderr: c.stderr }, name).toEqual(d)
+        expect(c.status, name).toBe(status)
+      }
+    })
+  }
+
+  test('a refusal written through write() reads the same both ways', () => {
+    const config = load('pass-per-pr.json')
+    config.d1_databases[0].database_name = 'inhouse-sbx-pr13-db'
+    const file = write(config)
+    const c = cli([...PR12, file])
+    expect({ status: c.status, stdout: c.stdout, stderr: c.stderr }).toEqual(direct([...PR12, file], ENV))
+    expect(c.status).toBe(1)
+  })
+
+  test('leaves every exit-2 case to the command line', () => {
+    expect(direct([...PR12], ENV)).toBeUndefined()
+    expect(direct([...PR12, 'a.json', 'b.json'], ENV)).toBeUndefined()
+    expect(direct(['--sandbox', '--per-pr', 'x', 'a.json'], ENV)).toBeUndefined()
+    expect(direct([...PR12, `${fixtures}sandbox/does-not-exist.json`], ENV)).toBeUndefined()
+    expect(direct([...PR12, `${fixtures}sandbox/pass-per-pr.json`], { ...ENV })).toBeUndefined()
+    expect(direct([`${fixtures}sandbox/pass-per-pr.json`], ENV)).toBeUndefined()
   })
 })

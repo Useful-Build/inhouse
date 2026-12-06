@@ -3,10 +3,10 @@
 # The app's whole suite runs in app/: type check, lint, build and every Playwright project, in the official
 # Playwright image so screenshots render the same on every run. Four e2e jobs, one quarter of the suite each, so the
 # longest job is about half what two jobs of two quarters took (test merge policy, Wasim, 2026-11-26). A PR into main
-# runs at most 11 jobs at once (changes first, then 4 e2e, unit, the 2 test-build legs, runner, hub and ignore-scripts, with pr-gates
-# beside them; ci after), under GitHub Free's 20 concurrent jobs.
+# runs at most 12 jobs at once (changes first, then 4 e2e, unit, the 2 test-build legs, runner, hub, ignore-scripts and
+# inventory, with pr-gates beside them; ci after), under GitHub Free's 20 concurrent jobs.
 # Docs-only fast path (same policy): when every changed file is documentation (the changes job below says exactly
-# what counts), e2e, unit, test-build, runner, hub, fast and ignore-scripts skip, and ci passes on that skip alone. pr-gates
+# what counts), e2e, unit, test-build, runner, hub, fast, ignore-scripts and inventory skip, and ci passes on that skip alone. pr-gates
 # runs as always.
 # Phase batching (Wasim, 2026-11-21): a PR into a fleet/** branch runs only the fast checks (the fast job: type check,
 # lint, the builds and their guards, the fresh-install migrations; the unit job; the runner job without its image and
@@ -81,6 +81,8 @@ jobs:
           MQ_HEAD: ${{ github.event.merge_group.head_sha }}
           SHA: ${{ github.sha }}
         run: |
+          # The changed files, for the shadow selection below (empty when this step can't say: it then selects everything).
+          : > "$RUNNER_TEMP/changed-files.txt"
           verdict() { echo "docs_only=$1" >> "$GITHUB_OUTPUT"; echo "docs-only: $1 ($2)"; exit 0; }
           sha() { [[ "$1" =~ ^[0-9a-f]{40}$ ]]; }
           case "$EVENT" in
@@ -93,6 +95,7 @@ jobs:
           # --no-renames: a rename shows both paths, so code renamed to .md still counts as a code change.
           files=$(git -c core.quotepath=off diff --no-renames --name-only "$range") || verdict false "git diff $range failed"
           [ -n "$files" ] || verdict false "git diff $range lists no files"
+          printf '%s\n' "$files" > "$RUNNER_TEMP/changed-files.txt"
           echo "Changed files ($range):"; printf '%s\n' "$files"
           while IFS= read -r f; do
             case "$f" in
@@ -106,6 +109,17 @@ jobs:
             [ "$rc" = 1 ] || verdict false "git grep for $f failed (exit $rc)"
           done <<< "$files"
           verdict true "every changed file is documentation"
+      # CH-42's shadow selection: what a path-based selector would run for these files (app/scripts/shadow-select.mjs).
+      # It prints only; no job reads it, and every job runs as above. The scorecard reads its line from this log.
+      - name: Shadow selection (prints only)
+        env:
+          EVENT: ${{ github.event_name }}
+        # Never fails the job: a broken selector leaves a warning and no shadow line (the scorecard then reads no
+        # selection for this run).
+        continue-on-error: true
+        run: |
+          node app/scripts/shadow-select.mjs --event "$EVENT" --files "$RUNNER_TEMP/changed-files.txt" ||
+            { rc=$?; echo "::warning::The shadow selection failed (exit $rc). It only prints, so the run goes on; this run has no shadow line."; exit "$rc"; }
 
   e2e:
     name: e2e (${{ matrix.shard }}/4)
@@ -242,12 +256,15 @@ jobs:
           persist-credentials: false
       - run: npm ci
       # Beside the default reporter, the run's test inventory (scripts/test-inventory.mjs), kept as the unit-inventory
-      # artifact for a layout diff; the check after it fails a run in which either project ran nothing.
+      # artifact for a layout diff; the check after it fails a run in which either project ran nothing. And the run's
+      # metrics (CH-44, scripts/unit-metrics-vitest-reporter.mjs): setup count and time, SQL, workers, time by project
+      # and peak memory, in this job's summary and the unit-metrics artifact.
       # PROP_SEED: the queue's pin when it's on (QUEUE_PROP_SEED above), else empty and the run draws its own; printed first.
       - env:
           TEST_INVENTORY_OUT: unit-inventory.json
+          UNIT_METRICS_OUT: unit-metrics.json
           PROP_SEED: ${{ github.event_name == 'merge_group' && env.QUEUE_PROP_SEED || '' }}
-        run: node --version && npm run test:unit -- --reporter=default --reporter=./scripts/test-inventory-vitest-reporter.mjs
+        run: node --version && npm run test:unit -- --reporter=default --reporter=./scripts/test-inventory-vitest-reporter.mjs --reporter=./scripts/unit-metrics-vitest-reporter.mjs
       - name: The unit suite's test inventory
         if: ${{ !cancelled() }}
         run: node scripts/test-inventory.mjs check unit-inventory.json --require node --require server
@@ -256,6 +273,114 @@ jobs:
         with:
           name: unit-inventory
           path: app/unit-inventory.json
+          if-no-files-found: error
+          retention-days: 7
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-metrics
+          path: app/unit-metrics.json
+          if-no-files-found: error
+          retention-days: 30
+
+  # The test inventory, base against head (codebase health round, PR-7; CH-05's compare, automated): every test id the
+  # base collects must still be collected at the head, unless the change declares its removal in app/test-removals.txt
+  # (its header). A partial drop (a deleted test, file, describe or repeat; a project or spec folder no longer matched)
+  # fails here by name, whatever the suites' own counts say. Ids are collected, not run (app/scripts/test-ids.mjs), the
+  # way a run loads the files: app's Vitest projects, the hub's and the runner's (app/scripts/vitest-collect.mjs: each
+  # file loaded in its project's pool, so `.each`/`.for` rows, tests made in a loop and skipIf/runIf tests each have
+  # their own id; on 2026-12-06 it named the same 12,163 node and server tests the unit job ran), and every Playwright
+  # project ci.yml runs (`playwright test --list`, which loads the spec files too). What it can't see: a test that only
+  # exists under an env no job here sets (PHONE, a real origin), and a title's fast-check seed or UUID (read as one id).
+  # The base, by event: a PR's merge commit's first parent (main as GitHub merged it); a merge-queue group's base_sha (the
+  # entry ahead, or main); a push or dispatch, the merge base with main. The base is listed with the head's scripts, and
+  # with the head's install of each package (app, hub, runner) whose lockfile matches, else with its own. Every run but
+  # a docs-only one, the fast set included.
+  inventory:
+    needs: changes
+    if: ${{ needs.changes.outputs.docs_only == 'false' }}
+    runs-on: ubuntu-latest
+    # Measured on this job's first full run (PR #971, 2026-12-06): the test ids step took 15 m 46 s (app's Vitest
+    # collect 6 m 0 s at the head and 7 m 46 s at the base, the rest under a minute each), the job 16 m 58 s, beside the
+    # unit job's 17 min. 40, as the test-build legs, leaves room for a slow runner (main's unit jobs that day ran
+    # 657 to 1,065 s on the same tests).
+    timeout-minutes: 40
+    # The same image as e2e (keep the tag and digest in step with it): the Playwright list loads its config there.
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+      options: --user 1001 --ipc=host
+    defaults:
+      run:
+        working-directory: app
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: npm ci
+      # The hub and the runner install apart from app/ (their own lockfiles); collecting their tests loads them.
+      - run: npm ci
+        working-directory: app/hub
+      - run: npm ci
+        working-directory: app/runner
+      - name: The base
+        id: base
+        env:
+          EVENT: ${{ github.event_name }}
+          MQ_BASE: ${{ github.event.merge_group.base_sha }}
+        run: |
+          set -euo pipefail
+          # The checkout's workspace belongs to the runner's user, not the container's: let git read it.
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          case "$EVENT" in
+            pull_request) base=$(git rev-parse HEAD^1) ;;
+            merge_group) base="$MQ_BASE" ;;
+            *) base=$(git merge-base origin/main HEAD) ;;
+          esac
+          [[ "$base" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::No base commit for this $EVENT run (got '$base')"; exit 1; }
+          git cat-file -e "$base^{commit}" || { echo "::error::The base $base isn't in this checkout"; exit 1; }
+          echo "Base $base, head $(git rev-parse HEAD)"
+          echo "sha=$base" >> "$GITHUB_OUTPUT"
+          git worktree add --detach "$RUNNER_TEMP/base" "$base"
+      - name: The base's install
+        env:
+          BASE: ${{ steps.base.outputs.sha }}
+        run: |
+          set -euo pipefail
+          for pkg in . hub runner; do
+            if git diff --quiet "$BASE" HEAD -- "$pkg/package-lock.json"; then
+              ln -s "$PWD/$pkg/node_modules" "$RUNNER_TEMP/base/app/$pkg/node_modules"
+              echo "app/$pkg: same lockfile, the base is listed with the head's install."
+            else
+              (cd "$RUNNER_TEMP/base/app/$pkg" && npm ci)
+            fi
+          done
+      - name: Test ids, head and base
+        run: |
+          set -euo pipefail
+          node scripts/test-ids.mjs . "$RUNNER_TEMP/ids/head"
+          node scripts/test-ids.mjs "$RUNNER_TEMP/base/app" "$RUNNER_TEMP/ids/base"
+      - name: No test removed without a declaration
+        env:
+          BASE: ${{ steps.base.outputs.sha }}
+        run: |
+          set -euo pipefail
+          # The declarations this change adds (lines added to app/test-removals.txt since the base).
+          git diff --unified=0 "$BASE" HEAD -- test-removals.txt | { grep '^+[^+]' || true; } | cut -c2- > "$RUNNER_TEMP/ids/declared.txt"
+          # Every suite in one compare: a declaration names one suite's id, so a per-suite compare would read it as
+          # unused in the other three.
+          args=()
+          for s in vitest playwright hub runner; do args+=(--base "$RUNNER_TEMP/ids/base/$s.json" --head "$RUNNER_TEMP/ids/head/$s.json"); done
+          rc=0
+          node scripts/test-inventory.mjs removed "${args[@]}" --declared "$RUNNER_TEMP/ids/declared.txt" --markdown "$RUNNER_TEMP/ids/removed.md" || rc=$?
+          { echo "### Test inventory"; cat "$RUNNER_TEMP/ids/removed.md"; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-ids
+          path: ${{ runner.temp }}/ids
           if-no-files-found: error
           retention-days: 7
 
@@ -390,7 +515,9 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.docs_only == 'false' && !(github.event_name == 'pull_request' && (startsWith(github.base_ref, 'fleet/') || github.event.pull_request.draft)) }}
     runs-on: ubuntu-latest
-    # The single job took 24-25 min and was cancelled once at 25 (#800). Unchanged until the legs have measured runs.
+    # The single job took 24-25 min and was cancelled once at 25 (#800). Green legs on 2026-12-05 took 616 to 857 s, but
+    # failing real legs that day ran 1679 s and 1939 s (28 and 32 min, retries included), so 30 would have cut a failing
+    # leg's report short. Kept at 40 until failing legs are faster too (PR-7 round 1).
     timeout-minutes: 40
     strategy:
       fail-fast: false
@@ -669,17 +796,39 @@ jobs:
           echo "check-product-config.mjs refused wrangler.test.jsonc (exit 1), as it must."
 
   ci:
-    needs: [changes, e2e, unit, test-build, runner, hub, fast, ignore-scripts]
+    needs: [changes, e2e, unit, test-build, runner, hub, fast, ignore-scripts, inventory]
     # always(): a cancelled or skipped job makes ci red, never skipped (a skipped check counts as passing). The one
     # exception is a job skipped by design: e2e and test-build on a fleet or draft PR, fast on every other event, and e2e,
-    # unit, test-build, runner, hub, fast and ignore-scripts on a docs-only run. Each of those must be exactly skipped, and
-    # every other job exactly success. changes must succeed and say exactly true or false: a docs-only pass rests on
-    # its answer alone.
+    # unit, test-build, runner, hub, fast, ignore-scripts and inventory on a docs-only run. Each of those must be exactly
+    # skipped, and every other job exactly success. changes must succeed and say exactly true or false: a docs-only pass
+    # rests on its answer alone.
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # pull-requests: read, for the PR's live draft state (the step below).
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
-      - name: Every job this event runs passed (docs-only - none; a fleet or draft PR - fast, the unit suite, runner, hub and ignore-scripts; otherwise every shard, the unit suite, both test-build legs, the runner job, the hub job and ignore-scripts)
+      # The fast set is chosen from the event's payload, and a re-run replays the payload it started with: re-running an
+      # old draft run after the PR was marked ready would run the fast set again and pass ci on a ready PR (#956's known
+      # gap d). So ci reads the PR as it is now: a draft run whose PR is no longer a draft fails here, and the ready PR's
+      # own run (the whole suite) is the proof. A fleet PR's fast set doesn't depend on draft, so only a PR into main is
+      # read. Fails loud when GitHub can't say.
+      - name: A draft run is still a draft PR's
+        if: ${{ github.event_name == 'pull_request' && !startsWith(github.base_ref, 'fleet/') && github.event.pull_request.draft }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          draft=$(gh api "repos/$REPO/pulls/$PR" --jq .draft) || { echo "::error::Couldn't read PR #$PR's draft state"; exit 1; }
+          echo "PR #$PR draft now: $draft (this run started as a draft run)"
+          if [ "$draft" != true ]; then
+            echo "::error::This run ran the draft fast set, but PR #$PR is no longer a draft. Its ready run (the whole suite) is its proof: see the newest run."
+            exit 1
+          fi
+      - name: Every job this event runs passed (docs-only - none; a fleet or draft PR - fast, the unit suite, runner, hub, ignore-scripts and inventory; otherwise every shard, the unit suite, both test-build legs, the runner job, the hub job, ignore-scripts and inventory)
         env:
           CHANGES: ${{ needs.changes.result }}
           DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
@@ -691,6 +840,7 @@ jobs:
           HUB: ${{ needs.hub.result }}
           FAST: ${{ needs.fast.result }}
           IGNORE_SCRIPTS: ${{ needs.ignore-scripts.result }}
+          INVENTORY: ${{ needs.inventory.result }}
         run: |
           echo "changes: $CHANGES (docs-only: $DOCS_ONLY)"
           echo "fast set (a fleet or draft PR): $FAST_SET"
@@ -701,20 +851,21 @@ jobs:
           echo "hub: $HUB"
           echo "fast: $FAST"
           echo "ignore-scripts: $IGNORE_SCRIPTS"
-          if [ "$CHANGES" = cancelled ] || [ "$RESULT" = cancelled ] || [ "$UNIT" = cancelled ] || [ "$TEST_BUILD" = cancelled ] || [ "$RUNNER" = cancelled ] || [ "$HUB" = cancelled ] || [ "$FAST" = cancelled ] || [ "$IGNORE_SCRIPTS" = cancelled ]; then
+          echo "inventory: $INVENTORY"
+          if [ "$CHANGES" = cancelled ] || [ "$RESULT" = cancelled ] || [ "$UNIT" = cancelled ] || [ "$TEST_BUILD" = cancelled ] || [ "$RUNNER" = cancelled ] || [ "$HUB" = cancelled ] || [ "$FAST" = cancelled ] || [ "$IGNORE_SCRIPTS" = cancelled ] || [ "$INVENTORY" = cancelled ]; then
             echo "::error::A job was cancelled or superseded by a newer run. This is not a test failure: see the newest run for this branch."
           fi
           test "$CHANGES" = success || { echo "::error::The changes job didn't succeed, so nothing says what this run must cover."; exit 1; }
           if [ "$DOCS_ONLY" = true ]; then
             echo "Docs-only: every changed file is documentation, so the app's jobs skipped by design."
-            test "$RESULT" = skipped && test "$UNIT" = skipped && test "$TEST_BUILD" = skipped && test "$RUNNER" = skipped && test "$HUB" = skipped && test "$FAST" = skipped && test "$IGNORE_SCRIPTS" = skipped
+            test "$RESULT" = skipped && test "$UNIT" = skipped && test "$TEST_BUILD" = skipped && test "$RUNNER" = skipped && test "$HUB" = skipped && test "$FAST" = skipped && test "$IGNORE_SCRIPTS" = skipped && test "$INVENTORY" = skipped
           elif [ "$DOCS_ONLY" != false ]; then
             echo "::error::The changes job's docs_only is '$DOCS_ONLY', not true or false."
             exit 1
           elif [ "$FAST_SET" = true ]; then
-            test "$FAST" = success && test "$UNIT" = success && test "$RUNNER" = success && test "$RESULT" = skipped && test "$TEST_BUILD" = skipped && test "$HUB" = success && test "$IGNORE_SCRIPTS" = success
+            test "$FAST" = success && test "$UNIT" = success && test "$RUNNER" = success && test "$RESULT" = skipped && test "$TEST_BUILD" = skipped && test "$HUB" = success && test "$IGNORE_SCRIPTS" = success && test "$INVENTORY" = success
           else
-            test "$RESULT" = success && test "$UNIT" = success && test "$TEST_BUILD" = success && test "$RUNNER" = success && test "$HUB" = success && test "$FAST" = skipped && test "$IGNORE_SCRIPTS" = success
+            test "$RESULT" = success && test "$UNIT" = success && test "$TEST_BUILD" = success && test "$RUNNER" = success && test "$HUB" = success && test "$FAST" = skipped && test "$IGNORE_SCRIPTS" = success && test "$INVENTORY" = success
           fi
 
   pr-gates:

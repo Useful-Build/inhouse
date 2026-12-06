@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, test } from 'vitest'
-import { check, compare, FORMAT, main, markdown, toInventory } from './test-inventory.mjs'
+import { check, compare, FORMAT, main, markdown, parseDeclarations, removals, removalsMarkdown, toInventory } from './test-inventory.mjs'
 import Reporter from './test-inventory-vitest-reporter.mjs'
 
 const SCRIPT = fileURLToPath(new URL('./test-inventory.mjs', import.meta.url))
@@ -179,10 +179,93 @@ describe('the command line', () => {
     expect(JSON.parse(readFileSync(out, 'utf8')).tests).toEqual([{ project: 'node', file: 'a.test.ts', title: 'x', status: 'listed' }])
     expect(run('check', put('r.json', inv([['node', 'a.test.ts', 'x']])), '--collected', out, '--require', 'node').code).toBe(0)
   })
+  test('compare --alias renames a project on both sides (an A/B that moves files to server-pure)', () => {
+    const before = put('ab-before.json', inv([['server', 's.test.ts', 'x'], ['node', 'n.test.ts', 'y']]))
+    const after = put('ab-after.json', inv([['server-pure', 's.test.ts', 'x'], ['node', 'n.test.ts', 'y']]))
+    expect(run('compare', '--before', before, '--after', after).code).toBe(1)
+    expect(run('compare', '--before', before, '--after', after, '--alias', 'server-pure=server').code).toBe(0)
+    expect(run('compare', '--before', before, '--after', after, '--alias', 'server-pure').code).toBe(2)
+  })
+  test('removed exits 1 on an undeclared removal, 0 once it is declared', () => {
+    const base = put('rb.json', inv([['node', 'a.test.ts', 'one', 'listed'], ['node', 'a.test.ts', 'two', 'listed']]))
+    const head = put('rh.json', inv([['node', 'a.test.ts', 'one', 'listed']]))
+    const r = run('removed', '--base', base, '--head', head)
+    expect(r.code).toBe(1)
+    expect(r.out).toContain('`[node] a.test.ts › two`')
+    const declared = path.join(dir, 'declared.txt')
+    writeFileSync(declared, 'node|a.test.ts|two -- a duplicate of one\n')
+    expect(run('removed', '--base', base, '--head', head, '--declared', declared).code).toBe(0)
+    writeFileSync(declared, 'node|a.test.ts|two\n')
+    expect(run('removed', '--base', base, '--head', head, '--declared', declared).code).toBe(2)
+  })
   test('usage errors and unreadable inputs exit 2', () => {
     expect(run('compare', '--before', 'missing.json', '--after', 'missing.json').code).toBe(2)
     expect(run('frobnicate').code).toBe(2)
     expect(() => main(['compare', '--before'])).toThrow(/needs a value/)
+  })
+})
+
+describe('removed: base against head (CH-05 automated, PR-7)', () => {
+  const base = inv([['node', 'a.test.ts', 'one', 'listed'], ['node', 'a.test.ts', 'two', 'listed'], ['server', 's.test.ts', 'x', 'listed'], ['server', 's.test.ts', 'x', 'listed']])
+  test('the same tests, or more, pass', () => {
+    expect(removals(base, base).ok).toBe(true)
+    const more = removals(base, inv([...base.tests.map(t => [t.project, t.file, t.title, 'listed']), ['node', 'b.test.ts', 'new', 'listed']]))
+    expect(more).toMatchObject({ ok: true, added: ['[node] b.test.ts › new'], undeclared: [] })
+  })
+  test('a dropped test, a dropped file and a dropped repeat each fail and are named', () => {
+    const head = inv([['node', 'a.test.ts', 'one', 'listed'], ['server', 's.test.ts', 'x', 'listed']])
+    const r = removals(base, head)
+    expect(r.ok).toBe(false)
+    expect(r.undeclared).toEqual(['[node] a.test.ts › two', '[server] s.test.ts › x (2 before, 1 after)'])
+    expect(removals(base, inv([['server', 's.test.ts', 'x', 'listed'], ['server', 's.test.ts', 'x', 'listed']])).undeclared).toEqual(['[node] a.test.ts › one', '[node] a.test.ts › two'])
+  })
+  test('a declared removal passes and keeps its reason; a declaration that matches nothing fails', () => {
+    const head = inv([['node', 'a.test.ts', 'one', 'listed'], ['server', 's.test.ts', 'x', 'listed'], ['server', 's.test.ts', 'x', 'listed']])
+    const declared = parseDeclarations('# a comment\n\nnode|a.test.ts|two -- covered by b.test.ts › two\n')
+    const r = removals(base, head, { declared })
+    expect(r).toMatchObject({ ok: true, undeclared: [], declared: ['[node] a.test.ts › two (declared: covered by b.test.ts › two)'], unused: [] })
+    const stale = removals(base, base, { declared })
+    expect(stale).toMatchObject({ ok: false, unused: ['node|a.test.ts|two'] })
+    expect(removalsMarkdown(stale)).toContain('Declared but not removed (a typo or a stale line): 1')
+    // A file-wide selector covers every test of the file (the head has none left in it).
+    const noFile = inv([['server', 's.test.ts', 'x', 'listed'], ['server', 's.test.ts', 'x', 'listed']])
+    expect(removals(base, noFile, { declared: parseDeclarations('node|a.test.ts -- the file moved to b.test.ts') }).ok).toBe(true)
+  })
+  test('a declaration needs a reason', () => {
+    expect(() => parseDeclarations('node|a.test.ts|two')).toThrow(/why it goes/)
+    expect(() => parseDeclarations('node|a.test.ts|two -- ')).toThrow(/why it goes/)
+    expect(() => parseDeclarations('|a.test.ts -- x')).toThrow(/project\|file/)
+  })
+  test('a declaration names a file or a test, never a whole project, and says how many ids it excused (round 1)', () => {
+    for (const line of ['node -- every node test', 'node| -- x', 'node|a.test.ts| -- x', 'node|a.test.ts|* -- x', 'node|a.test.ts|t|u -- x']) {
+      expect(() => parseDeclarations(line), line).toThrow(/project\|file/)
+    }
+    const big = inv([['node', 'a.test.ts', 'row 1', 'listed'], ['node', 'a.test.ts', 'row 2', 'listed'], ['node', 'a.test.ts', 'row 3', 'listed'], ['node', 'b.test.ts', 'kept', 'listed']])
+    const twoGone = inv([['node', 'a.test.ts', 'row 1', 'listed'], ['node', 'b.test.ts', 'kept', 'listed']])
+    // A file line while the file still has tests at the head is too broad, even though it matches the removals.
+    const wide = removals(big, twoGone, { declared: parseDeclarations('node|a.test.ts -- rows 2 and 3 folded into row 1') })
+    expect(wide).toMatchObject({ ok: false, undeclared: [], tooBroad: ['node|a.test.ts: the head still has 1 test(s) in this file; name each removed test'] })
+    expect(removalsMarkdown(wide)).toContain('Declarations too broad: 1')
+    // The file gone whole: the file line is fine, and its count says what it excused.
+    const fileGone = removals(big, inv([['node', 'b.test.ts', 'kept', 'listed']]), { declared: parseDeclarations('node|a.test.ts -- moved to c.test.ts') })
+    expect(fileGone).toMatchObject({ ok: true, perDeclaration: ['node|a.test.ts: 3 id(s)'] })
+    // A title is exact, not a prefix: `row` names no test.
+    expect(removals(big, twoGone, { declared: parseDeclarations('node|a.test.ts|row -- x') })).toMatchObject({ ok: false, unused: ['node|a.test.ts|row'] })
+    const exact = removals(big, twoGone, { declared: parseDeclarations('node|a.test.ts|row 2 -- x\nnode|a.test.ts|row 3 -- y') })
+    expect(exact).toMatchObject({ ok: true, perDeclaration: ['node|a.test.ts|row 2: 1 id(s)', 'node|a.test.ts|row 3: 1 id(s)'] })
+    // A stem (`*`) is for one test whose title varies; matching two is too broad.
+    expect(removals(big, twoGone, { declared: parseDeclarations('node|a.test.ts|row * -- x') })).toMatchObject({ ok: false, tooBroad: ['node|a.test.ts|row *: a title stem may excuse one id, it matched 2; name each test'] })
+    const seeded = inv([['server', 'r.test.ts', 'round trip (seed 81723)', 'listed']])
+    expect(removals(seeded, inv([['server', 'r.test.ts', 'round trip', 'listed']]), { declared: parseDeclarations('server|r.test.ts|round trip (seed* -- the seed left the title') })).toMatchObject({ ok: true, perDeclaration: ['server|r.test.ts|round trip (seed*: 1 id(s)'] })
+  })
+  test('a UUID in a title reads as <uuid>, so two collects of a test that names a random path match', () => {
+    const one = toInventory(inv([['hub/workers', 'h.test.ts', 'GET /03e7fba3-41d5-4359-8738-a438814c7d29 is 404', 'listed']]))
+    const two = toInventory(inv([['hub/workers', 'h.test.ts', 'GET /66FF931B-9328-471a-90ad-c698b6fc809b is 404', 'listed']]))
+    expect(one.tests[0].title).toBe('GET /<uuid> is 404')
+    expect(removals(one, two).ok).toBe(true)
+  })
+  test('a run error on either side fails', () => {
+    expect(removals({ ...base, errors: ['boom'] }, base)).toMatchObject({ ok: false, errors: ['base: boom'] })
   })
 })
 

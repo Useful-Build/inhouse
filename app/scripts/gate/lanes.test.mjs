@@ -786,6 +786,25 @@ describe('Dockerfiles: install lines are a dependency change', () => {
   })
 })
 
+describe('app/test-removals.txt: a declared test removal is Lane 4 (PR-7 round 1)', () => {
+  const removals = (patch, status = 'modified') => classify({ files: [file('app/test-removals.txt', { patch, status })] }).lane4.map(i => i.reason)
+  test('each added declaration is an item, with its line', () => {
+    const patch = '@@ -7,0 +8,2 @@\n+node|a.test.ts|one -- folded into two\n+server|s.test.ts -- moved to t.test.ts'
+    expect(removals(patch)).toEqual([
+      'check-weakening: declares a test removal in app/test-removals.txt (line 8)',
+      'check-weakening: declares a test removal in app/test-removals.txt (line 9)',
+    ])
+  })
+  test('with no diff from the API it is read by hand, though other .txt files are let through', () => {
+    const noPatch = path => classify({ files: [file(path, { patch: undefined, changes: 40 })] }).lane4.map(i => i.reason)
+    expect(noPatch('app/test-removals.txt')).toEqual(['no diff from the API to scan (too large): read it by hand'])
+    expect(noPatch('app/notes.txt')).toEqual([])
+  })
+  test('a comment, a blank line or a removed line is not', () => {
+    expect(removals('@@ -1,2 +1,3 @@\n # header\n+# a new note\n+\n-node|old.test.ts -- gone long ago')).toEqual([])
+  })
+})
+
 describe('files the API gives no diff for', () => {
   test('a large text file with no patch is Lane 4 (it can\'t be scanned)', () => {
     expect(reasons([file('app/src/big.ts', { patch: undefined, changes: 5000 })])).toEqual(['no diff from the API to scan (too large): read it by hand'])
