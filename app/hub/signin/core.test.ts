@@ -641,3 +641,24 @@ describe('connectedAt for a client-credentials account', () => {
     expect(await connectedAtOf(h)).toEqual(at(START_MS - 3_600_000))
   })
 })
+
+// A disconnect that lands while #acquire opens the stored token: #doGrant's refusal and #stillCurrent's disconnected
+// leg back each other up, and this pins the pair (CH-62, PR-9; the removed H0 differential was the leg's only pin).
+describe('a disconnect landing inside a token open', () => {
+  it('is never undone by the grant that follows, and asks Shopify for nothing', async () => {
+    const h = harness()
+    await readQuery(h)
+    const grants = h.shop.grants
+    const realDecrypt = crypto.subtle.decrypt.bind(crypto.subtle)
+    let disconnected: Promise<unknown> | undefined
+    vi.spyOn(crypto.subtle, 'decrypt').mockImplementation((async (...a: Parameters<typeof realDecrypt>) => {
+      disconnected ??= h.core.disconnect(ACCOUNT)
+      await disconnected
+      h.clock.ms = START_MS + LIFETIME_S * 1000 // past the margin when the open returns: #acquire grants
+      return realDecrypt(...a)
+    }) as typeof realDecrypt)
+    expect(await readQuery(h)).toMatchObject({ ok: false, error: { code: 'not_configured' } })
+    expect(h.store.record()).toMatchObject({ state: 'disconnected', token: null })
+    expect(h.shop.grants).toBe(grants)
+  })
+})
