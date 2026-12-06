@@ -42,8 +42,6 @@ export const TOOL_CATALOG: readonly CatalogEntry[] = [
   },
 ]
 
-const byKey = new Map(TOOL_CATALOG.map(e => [e.key, e] as const))
 const byAccount = new Map(TOOL_CATALOG.map(e => [e.accountId, e] as const))
 
-export const catalogByKey = (key: string): CatalogEntry | undefined => byKey.get(key)
 export const catalogByAccount = (accountId: string): CatalogEntry | undefined => byAccount.get(accountId)

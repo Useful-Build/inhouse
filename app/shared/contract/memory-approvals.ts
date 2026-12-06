@@ -8,7 +8,6 @@ import { MemoryForgetInputSchema, MemoryLineSchema } from './memory.ts'
  * rev last read. A stale rev, or a fact that no longer waits, answers `conflict` with the fact as it is.
  */
 export const MemoryApproveInputSchema = z.object({ approved: z.boolean(), ifRev: MemoryForgetInputSchema.shape.ifRev }).strict()
-export type MemoryApproveInput = z.infer<typeof MemoryApproveInputSchema>
 
 /**
  * A team fact waiting for an OK. `kind` lets P6b's Approvals list show facts beside actions. `scope` and `waiting` are

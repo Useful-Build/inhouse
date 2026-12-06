@@ -228,8 +228,6 @@ export function encodeHeaderValue(value: string): string {
   return plain && !looksLikeSentinel ? value : `=?base64?${utf8ToB64(value)}?=`
 }
 
-export type JsonRpcMessage = { jsonrpc?: unknown; id?: unknown; method?: unknown; params?: unknown; result?: unknown; error?: unknown }
-
 export const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 /** Reads a request body as JSON: `{ ok: false }` when it isn't JSON. */

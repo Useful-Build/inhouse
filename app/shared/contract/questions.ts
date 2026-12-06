@@ -7,13 +7,11 @@ import { MemberIdSchema } from './members.ts'
 
 /** A question's id: `q_` + 128 random bits (the deferred question's id shape, P3). */
 export const QuestionIdSchema = z.string().regex(/^q_[A-Za-z0-9_-]{22}$/)
-export type QuestionId = z.infer<typeof QuestionIdSchema>
 
 export const QUESTION_MAX_CHARS = 1000
 export const QUESTION_OPTION_MAX_CHARS = 200
 
 export const QuestionStateSchema = z.enum(['open', 'answered', 'expired', 'closed'])
-export type QuestionState = z.infer<typeof QuestionStateSchema>
 
 export const QuestionSchema = z.object({
   id: QuestionIdSchema,
@@ -39,4 +37,3 @@ export type QuestionsList = z.infer<typeof QuestionsListSchema>
 
 /** `answerQuestion(id, choice)`: `choice` is one of the question's options, exactly. */
 export const AnswerQuestionInputSchema = z.object({ choice: z.string().min(1).max(QUESTION_OPTION_MAX_CHARS) }).strict()
-export type AnswerQuestionInput = z.infer<typeof AnswerQuestionInputSchema>

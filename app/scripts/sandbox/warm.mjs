@@ -80,7 +80,7 @@ export async function warm({ call, wait, now, log, limits = LIMITS }) {
   for (;;) {
     const a = await ask('POST', '/api/ops/warmup', warmBy)
     if (a.status === 200) break
-    if (a.status !== 503) throw new WarmError(`the warm-up answered ${show(a)}`)
+    if (a.status !== 503) throw new WarmError(`the warm-up answered ${show(a)}, not 200 and not the 503 that means the runners aren't ready yet`)
     if (now() + limits.everyMs > warmBy) throw new WarmError(`no warm-up 200 within ${limits.warmMs / 1000} s (the last: ${show(a)})`)
     await wait(limits.everyMs)
   }

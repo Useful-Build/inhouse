@@ -32,16 +32,13 @@ export type RoutineState = z.infer<typeof RoutineStateSchema>
 
 /** Route 53, `PUT /api/routines/:id/enabled`: on or off, against the routine's `rev`. Answers `RoutineState`. */
 export const RoutineEnabledInputSchema = z.strictObject({ on: z.boolean(), ifRev: z.number().int().min(1) })
-export type RoutineEnabledInput = z.infer<typeof RoutineEnabledInputSchema>
 
 /** Route 54, `POST /api/routines/:id/run`: a Run now, idempotent by `clientKey`. Answers `RoutineRun` (no trace yet). */
 export const RoutineRunInputSchema = z.strictObject({ clientKey: z.string().regex(ROUTINE_CLIENT_KEY) })
-export type RoutineRunInput = z.infer<typeof RoutineRunInputSchema>
 export const RoutineRunAnswerSchema = RoutineRunSchema
 
 /** Routes 55 and 56, `POST /api/routines/:id/delete` and `/restore`: against the routine's `rev`. Answer `RoutineState`. */
 export const RoutineRevInputSchema = z.strictObject({ ifRev: z.number().int().min(1) })
-export type RoutineRevInput = z.infer<typeof RoutineRevInputSchema>
 
 /**
  * How a run went, in the panel's closed list: `running` (waiting to start or under way), `done`, `failed` (it stopped

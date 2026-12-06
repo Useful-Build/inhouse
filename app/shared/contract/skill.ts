@@ -4,7 +4,6 @@ import { InstantSchema, StageIndexSchema } from './common.ts'
 
 /** One saved version of a skill: who changed it, when, and their one-line note. */
 export const SkillVersionSchema = z.object({ by: z.string(), at: InstantSchema, note: z.string() })
-export type SkillVersion = z.infer<typeof SkillVersionSchema>
 
 /** A brand skill's sharing (Stage 2 A1): `private` ("Just me") or `team` ("Whole team"). */
 export const BrandSkillVisibilitySchema = z.enum(['private', 'team'])

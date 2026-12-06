@@ -10,7 +10,6 @@ import type {
 
 /** A connection's account id, `mcp:<slug>` (the hub's `CONNECTION_ACCOUNT_ID`): the `:id` of routes 162 to 171. */
 export const ConnectionIdSchema = z.string().regex(/^mcp:[a-z][a-z0-9]{1,23}$/)
-export type ConnectionId = z.infer<typeof ConnectionIdSchema>
 
 /** Slugs no connection may take (N35), as the hub's `RESERVED_CONNECTION_SLUGS`. The hub also refuses its connectors' ids. */
 export const RESERVED_CONNECTION_SLUGS = ['shopify', 'slack', 'code', 'inhouse', 'member', 'index'] as const
@@ -26,7 +25,6 @@ export const ConnectionNameSchema = z.string().regex(/^[\p{L}\p{N}][\p{L}\p{N} .
 export const ConnectionAboutSchema = z.string().regex(/^[\p{L}\p{N} .,&'():;!?/-]{0,160}$/u)
 
 export const ConnectionStateSchema = z.enum(['waiting_signin', 'waiting_key', 'needs_review', 'live', 'sign_in_again', 'needs_key', 'unavailable'])
-export type ConnectionStateName = z.infer<typeof ConnectionStateSchema>
 export const ConnectionTransportSchema = z.enum(['https', 'connector'])
 export const ConnectionPathSchema = z.enum(['none', 'signin', 'key'])
 export const ConnectionEraSchema = z.enum(['modern', 'legacy'])
@@ -61,7 +59,6 @@ export type ConnectionDestinations = z.infer<typeof ConnectionDestinationsSchema
 
 // ---- Route 160: `POST /api/tools/connections/detect` (M4-D) ----
 export const DetectInputSchema = z.object({ url: AddressSchema }).strict()
-export type DetectInput = z.infer<typeof DetectInputSchema>
 /**
  * `reason`: one of M4-D's fixed codes (N38; `app/shared/connect-reasons.ts` says each in words) when it refuses.
  * `connector`: only on `not_mcp`, the id of the built connector the hub carries for that host (A13): the id route 161 takes, never made from a name.
@@ -128,13 +125,10 @@ export const UpdateConnectionInputSchema = z.object({
   adminMaySignIn: z.boolean().optional(),
   settings: SettingsSchema.optional(),
 }).strict()
-export type UpdateConnectionInput = z.infer<typeof UpdateConnectionInputSchema>
 
 // ---- Route 164: `PUT /api/tools/connections/:id/trusted` (M4-L), Inhouse team only ----
 export const ConnectionTrustedInputSchema = z.object({ trusted: z.boolean(), ifRev: IfRevSchema }).strict()
-export type ConnectionTrustedInput = z.infer<typeof ConnectionTrustedInputSchema>
 export const ConnectionTrustedResultSchema = z.object({ trusted: z.boolean(), rev: z.number().int().min(1) })
-export type ConnectionTrustedResult = z.infer<typeof ConnectionTrustedResultSchema>
 
 // ---- Route 165: `POST /api/tools/connections/:id/signin/start` (M4-O1a, M4-X) ----
 /** `host`: the login page's host, which the screen names before the person leaves (N40). */
@@ -151,7 +145,6 @@ export type ConnectionCredentialInput = z.infer<typeof ConnectionCredentialInput
 
 // ---- Route 167: `POST /api/tools/connections/:id/check` (M4-D) ----
 export const ConnectionCheckResultSchema = z.object({ listed: z.number().int().min(0) })
-export type ConnectionCheckResult = z.infer<typeof ConnectionCheckResultSchema>
 
 // ---- Route 168: `GET /api/tools/connections/:id/tools` (M4-H): the stored snapshot, exactly as the model would read it ----
 export const ConnectionToolSchema = z.object({
@@ -190,7 +183,6 @@ export type ConfirmToolsResult = z.infer<typeof ConfirmToolsResultSchema>
 // ---- Route 171: `DELETE /api/tools/connections/:id` (M4-R2), Inhouse team only ----
 /** `revoked: false`: the login couldn't be revoked at its source (the team removes the app there too). */
 export const RemoveConnectionResultSchema = z.object({ revoked: z.boolean() })
-export type RemoveConnectionResult = z.infer<typeof RemoveConnectionResultSchema>
 
 // ---- The closed lists equal the hub's, both ways (a typecheck failure otherwise) ----
 type Same<A, B> = [A, B] extends [B, A] ? true : never

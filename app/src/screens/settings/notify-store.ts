@@ -124,6 +124,3 @@ export function createNotifyStore(deps: { agent: NotifyAgent; toast: (text: stri
     setAlerts: (id: string | null) => save(l => ({ channelIds: l.channels.map(c => c.channelId), alertsChannelId: id })),
   }
 }
-
-export type NotifyStore = ReturnType<typeof createNotifyStore>
-

@@ -155,12 +155,16 @@ const sortedMs = (dates: readonly string[]) => [...new Set(dates.map(d => Date.p
 const second = (x: number) => Math.floor(x / 1000) * 1000
 const iso = (x: number) => new Date(x).toISOString().replace(/\.\d{3}Z$/, 'Z')
 
-// Codebase-health CH-51 (2026-12-05): from 4 Dec the live store left out the recorded order 9 s under `windowOf`'s bound
-// (the median, itself an order), so `orders in a processed window` differs at its first item. Three causes fit, and the
-// two cases below tell them apart. Both keep that order (the date just under the median) inside the orders they compare:
-//  1. the store reads the bound coarsely (to the minute or worse): both pass, only the median case fails;
-//  2. that one order left the search (its index entry dropped, or it was edited or re-dated): both fail, at that order;
-//  3. the store drifted more widely: they fail at other orders too, and so do the other cases.
+// From 4 Dec the live store left out the recorded order 9 s under `windowOf`'s bound (the median, itself an order), so
+// `orders in a processed window` differs at its first item. The two cases below tell the causes apart, and the one that
+// decides is the mid-gap case, whose bound sits as far from any record as the data allows. Both keep that order (the
+// date just under the median) inside the orders they compare:
+//  1. the store reads the bound coarsely (to the minute, the hour or the day): the mid-gap case passes, and only the
+//     median case fails. The minute-up case passes for a minute-coarse read and fails for an hour- or day-coarse one,
+//     which looks like cause 2, so read it only after the mid-gap case;
+//  2. that one order left the search (its index entry dropped, or it was edited or re-dated): the mid-gap case fails at
+//     that order, whatever the store's rounding;
+//  3. the store drifted more widely: the mid-gap case fails at other orders too, and so do the other cases.
 
 /**
  * [the earliest date, the median rounded up to the next whole minute): the same orders as `windowOf` plus the median,

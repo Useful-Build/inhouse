@@ -8,7 +8,6 @@ export const NOT_FOUND = 'not_found' satisfies AgentErrorCode
 export const CONFLICT = 'conflict' satisfies AgentErrorCode
 export const INVALID = 'invalid' satisfies AgentErrorCode
 export const FORBIDDEN = 'forbidden' satisfies AgentErrorCode
-export const UNAUTHORIZED = 'unauthorized' satisfies AgentErrorCode
 /** The reasons the client code names (same reason as above: no snake_case string in src/). */
 export const REASON = {
   badType: 'bad_type', wrongScope: 'wrong_scope', alreadyMember: 'already_member', lastAdmin: 'last_admin', grantLive: 'grant_live', notInvited: 'not_invited', removed: 'removed',

@@ -10,7 +10,6 @@ import { GuardrailSchema, PermissionIdSchema, RowIfRevSchema, WriteToolRefSchema
 
 /** An outbox action's id: `ac_` + 128 random bits (`a_` is an Activity line's). */
 export const ActionIdSchema = z.string().regex(/^ac_[A-Za-z0-9_-]{22}$/)
-export type ActionId = z.infer<typeof ActionIdSchema>
 
 /** The outbox row's state (N11's `outbox_actions.state`). */
 export const ActionStateSchema = z.enum(['waiting', 'approved', 'sending', 'sent', 'failed', 'needs_check', 'undone', 'denied', 'withdrawn', 'expired'])
@@ -83,7 +82,6 @@ export type ActionItemRow = z.infer<typeof ActionItemRowSchema>
 
 /** Stage 1 M3-U (N33): the rows' column heads, in the person's words ("Item", "Where", "Stock"), for rows with amounts. */
 export const ActionItemHeadsSchema = z.object({ ref: z.string(), change: z.string(), amount: z.string() })
-export type ActionItemHeads = z.infer<typeof ActionItemHeadsSchema>
 
 /**
  * Stage 1 M3 (N33): a batch card's list, as the card holds it. `itemCount` is the tip (the items on the card now);
@@ -114,7 +112,6 @@ export const ActionBatchSchema = z.object({
    */
   firstDetails: z.array(ActionDetailSchema.nullable()).max(BATCH_FIRST_LINES).optional(),
 })
-export type ActionBatch = z.infer<typeof ActionBatchSchema>
 
 export const ActionCardSchema = z.object({
   id: ActionIdSchema,
@@ -210,11 +207,9 @@ export const AnswerActionInputSchema = z.object({
   upTo: z.number().int().min(1).max(BATCH_ITEMS_MAX).optional(),
   totals: ActionAnswerTotalsSchema.optional(),
 }).strict().refine(a => (a.upTo === undefined) === (a.totals === undefined), { message: 'upTo and totals come together', path: ['totals'] })
-export type AnswerActionInput = z.infer<typeof AnswerActionInputSchema>
 
 /** `undoAction(id, ifRev)`: an approved action, before its claim. */
 export const UndoActionInputSchema = z.object({ ifRev: RowIfRevSchema }).strict()
-export type UndoActionInput = z.infer<typeof UndoActionInputSchema>
 
 /** What a person says about a "Needs a check" action. */
 export const ActionResolutionSchema = z.enum(['sent', 'failed'])
@@ -230,11 +225,9 @@ export const ResolveActionInputSchema = z.object({
   ifRev: RowIfRevSchema,
   item: z.number().int().min(1).max(BATCH_ITEMS_MAX).optional(),
 }).strict()
-export type ResolveActionInput = z.infer<typeof ResolveActionInputSchema>
 
 /** Stage 1 M3 (N25; M3-X's route): the asker takes back a waiting card (`can.withdraw`). */
 export const WithdrawActionInputSchema = z.object({ ifRev: RowIfRevSchema }).strict()
-export type WithdrawActionInput = z.infer<typeof WithdrawActionInputSchema>
 
 // ---------- Stage 1 M3 (N22, N33): a batch's items ----------
 
@@ -265,7 +258,6 @@ export const ACTION_ITEMS_PAGE = 100
 
 /** `GET /api/actions/:id/items?after=n`: items after position `n` (0 for the first page), arriving as query text. */
 export const ActionItemsQuerySchema = z.object({ after: z.coerce.number().int().min(0).max(BATCH_ITEMS_MAX).default(0) }).strict()
-export type ActionItemsQuery = z.infer<typeof ActionItemsQuerySchema>
 
 /** One page of a batch's items, in order. `next`: the `after` for the next page; absent on the last. */
 export const ActionItemsPageSchema = z.object({

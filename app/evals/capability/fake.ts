@@ -48,9 +48,6 @@ export interface FakeCapOptions {
   capUsd?: number
 }
 
-/** The run's Default model as the fake brand reads it. */
-export const FAKE_MODEL_LABEL = 'Fast'
-
 export function createFakeCapTarget(o: FakeCapOptions = {}): CapTarget & { readonly resets: number } {
   let spent = o.startSpentUsd ?? 0
   let resets = 0

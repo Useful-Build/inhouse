@@ -9,7 +9,7 @@ import fc from 'fast-check'
 import { parse } from 'yaml'
 import { afterAll, describe, expect, test } from 'vitest'
 import { areaOf, generatedPatterns, isSecurityCore, makeClassifier, ratio, showRatio } from './classify.mjs'
-import { countFiles, countLines, fastestGrowing, renderMarkdown } from './count.mjs'
+import { bandStatus, countFiles, countLines, fastestGrowing, renderMarkdown } from './count.mjs'
 import { renderKnip } from './knip-summary.mjs'
 import { parseNumstat } from './numstat.mjs'
 import { CORE_RATIO_LIMIT, HARD_LIMIT, LARGE_PR_LABEL, RATIO_FLOOR, RATIO_LIMIT, SOFT_LIMIT, attributesAtBase, judge, parseLabels, renderSummary, run } from './pr-size.mjs'
@@ -479,6 +479,23 @@ describe('the weekly count', () => {
     expect(text).toContain('at `abcdef123456`')
     expect(text).toContain('| e2e | 0 | 60 | 0 | 1 | undefined |')
     expect(text).toContain('`app/test/upstreams/shopify/recordings/fixture/dataset.ts`: 21,000 lines')
+    expect(text).not.toMatch(/Infinity|NaN/)
+  })
+  test('bands split each area into the security core and the rest, and read each against the gate limit', () => {
+    const files = [
+      { path: 'app/server/outbox/a.ts', lines: 100 }, { path: 'app/server/outbox/a.test.ts', lines: 300 }, // core: 3.0, at the limit
+      { path: 'app/server/x.ts', lines: 100 }, { path: 'app/server/x.test.ts', lines: 201 }, // other: 2.01, over 2.0
+      { path: 'app/src/y.ts', lines: 49 }, { path: 'app/src/y.test.ts', lines: 500 }, // under the 50-line floor
+      { path: 'app/e2e/z.spec.ts', lines: 10 },
+    ]
+    const { bands } = countFiles(files, classify)
+    expect(bandStatus(bands.get('server|core'))).toBe('within')
+    expect(bandStatus(bands.get('server|other'))).toBe('over')
+    expect(bandStatus(bands.get('src|other'))).toBe('too small')
+    expect(bandStatus(bands.get('e2e|other'))).toBe('test only')
+    const text = renderMarkdown({ counts: countFiles(files, classify), growth: [], growthDays: 7 })
+    expect(text).toContain('| server | security core | 100 | 300 | 3.00 | 3.0 | within |')
+    expect(text).toContain('| server | other | 100 | 201 | 2.01 | 2.0 | over |')
     expect(text).not.toMatch(/Infinity|NaN/)
   })
   test('lines are the non-blank ones', () => {

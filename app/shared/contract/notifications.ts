@@ -9,11 +9,6 @@ export type NotificationItem = z.infer<typeof NotificationItemSchema>
 
 /** Route 60: the 50 newest notices this person may see, newest first. */
 export const NotificationsListSchema = z.object({ items: z.array(NotificationItemSchema).max(50) })
-export type NotificationsList = z.infer<typeof NotificationsListSchema>
 
 /** Route 61's request: the notices opened, or every one listed (at most 100). Ids this person can't see are skipped without an error. */
 export const NotificationsReadInputSchema = z.object({ ids: z.array(z.string().min(1).max(200)).min(1).max(100) }).strict()
-export type NotificationsReadInput = z.infer<typeof NotificationsReadInputSchema>
-
-/** Route 61's answer. It never says which ids exist. */
-export const NotificationsReadResultSchema = z.object({ ok: z.literal(true) })

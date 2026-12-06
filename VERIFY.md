@@ -10,6 +10,16 @@ Never call a change done from reading code alone. Prove it by running the real a
 - Property tests (`fast-check`): for parsers, reducers, storage round-trips, and state logic, define invariants and failure modes before coding instead of writing trivial after-the-fact unit tests.
 - Differential tests: when migrating a system or swapping a mock for a real implementation, run old and new on the same inputs and diff the outputs.
 
+Test rules (a test is code someone has to read, run and fix, so each one earns its place):
+
+- One test per behaviour, at the lowest layer that can catch it. Don't repeat a unit or API case in Playwright.
+- Extend an existing property or case table before adding a new example test. A bug fix adds one regression case, not a new file.
+- Name a test after the behaviour. A review round, a severity or an issue number goes in the commit message, never in the title.
+- Don't test a fake beyond one conformance check per fake.
+- No wall-clock assertions (`performance.now()`, `Date.now()`, elapsed-time limits). Use a fake clock or an operation count; a timed scaling check belongs in the deep tier.
+- Property tests take their run counts from the tier resolver in `shared/testing/prop-runs.ts` (`runs(tier)`), not a hard-coded number.
+- Don't write a source-text scan as a test when an oxlint rule can do the job.
+
 The test map (where each kind runs; decision 0028). Catch each bug at the lowest group that can catch it:
 
 | Group | What | Where |

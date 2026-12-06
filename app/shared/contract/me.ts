@@ -26,7 +26,6 @@ export type Can = z.infer<typeof CanSchema>
 
 /** A live support grant (BD7), shown to the Inhouse team only. */
 export const MeGrantSchema = z.strictObject({ id: z.string().min(1), endsAt: InstantSchema })
-export type MeGrant = z.infer<typeof MeGrantSchema>
 
 /** Strict: an unknown key fails. `grant` is null unless `role` is `inhouse`. */
 export const MeSchema = z.strictObject({

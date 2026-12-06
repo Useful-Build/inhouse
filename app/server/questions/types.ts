@@ -16,7 +16,6 @@ export const QuestionAskInputSchema = z.object({
     .refine(o => new Set(o).size === o.length, { message: 'An option is listed twice' })
     .describe('2 to 4 short, distinct answers the person can pick from. At most 200 characters each.'),
 })
-export type QuestionAskInput = z.infer<typeof QuestionAskInputSchema>
 
 /** Who a question is for: the chat's owner; a routine's creator; or, when the creator isn't an active member, every admin. */
 export type AskedAs = 'owner' | 'creator' | 'admins'

@@ -198,23 +198,5 @@ export interface DecideFacts {
   membersApprove?: string | null
 }
 
-/**
- * Stage 1 M3 (N22, N23; M3-L owns the table and the daily sum): one batch item's units given back from its batch's one
- * grant use, at most once per item and approval (`UNIQUE (action_id, action_rev, n)`; 0760 keys the row by one column,
- * `id = <action_id>#<action_rev>#<n>`, for retention, as `permission_uses`): the item failed definitely, moved to a new
- * card, or was withdrawn. `reserveUseSql`'s daily sum subtracts these while their use is unreleased; `releaseItemSql`
- * writes them.
- */
-export interface PermissionItemReleaseRow {
-  action_id: string
-  action_rev: number
-  n: number
-  units: number
-  reason: 'failed' | 'moved' | 'withdrawn'
-  at_ms: number
-}
-
 /** Async: `payloadHash` uses WebCrypto's digest (changed by M2-A; no call site existed). */
 export type ResolveFn = (f: ResolveFacts, p: Proposed) => Promise<Resolved | { refuse: RefuseVerdict }>
-export type DecideCoreFn = (f: DecideFacts, ctx: DecideCtx, r: Resolved) => Verdict
-export type ClaimGuardSqlFn = (alias: string) => { sql: string; params: unknown[] }

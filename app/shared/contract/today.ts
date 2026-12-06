@@ -54,7 +54,6 @@ export const MorningCheckItemSchema = z.strictObject({
   sources: z.array(z.strictObject({ n: z.string().min(1).max(40), text: z.string().max(160) })).max(10),
   since: z.string().max(40).nullable(),
 })
-export type MorningCheckItem = z.infer<typeof MorningCheckItemSchema>
 
 export const MorningCheckResultSchema = z.strictObject({
   coverage: z.enum(['complete', 'incomplete']),
@@ -117,7 +116,6 @@ export const SetAsideBodySchema = z.strictObject({
   reason: z.enum(['snoozed', 'dismissed']).nullable(),
   ifRev: z.number().int().min(0),
 })
-export type SetAsideBody = z.infer<typeof SetAsideBodySchema>
 
 /** The wire limits that go into a field's description, because the model can't be held to them (p4-w3.md section 2). */
 type Json = Record<string, unknown>

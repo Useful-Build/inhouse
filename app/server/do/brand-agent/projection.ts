@@ -11,9 +11,6 @@ import { cheaperMode } from './cheaper-mode.ts'
 import type { StoredAttachment } from './run-start.ts'
 import { JOB_TURN_FAILURES_SHOWN, isServerTurnSource, type ServerTurnSource } from '../../../shared/server-turn-text.ts'
 
-/** `turns.source` and the `.u` row's `extra_json.source` of a job's continuation (Stage 1, N3). */
-export const JOB_SOURCE = 'job'
-
 /** The flush's durable retry runs this long after the turn's end when the immediate flush didn't land. */
 export const FLUSH_RETRY_MS = 30_000
 export const FLUSH_TURN_PREFIX = 'flush-turn:'

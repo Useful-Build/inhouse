@@ -16,9 +16,3 @@ export const CASES: readonly MorningCase[] = META.map(m => {
   if (!Object.hasOwn(BUILDERS, m.builder) || typeof build !== 'function') throw new Error(`morning-check: no dataset function ${m.builder}`)
   return { ...m, build }
 })
-
-export const caseById = (id: string): MorningCase => {
-  const c = CASES.find(x => x.id === id)
-  if (!c) throw new Error(`morning-check: no case ${id}`)
-  return c
-}

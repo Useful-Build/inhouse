@@ -74,10 +74,3 @@ export async function observeAgent(request: APIRequestContext, turnId?: string):
     return { error: err instanceof Error ? err.message : String(err) }
   }
 }
-
-/** N3's job state route. Call once M1-B's route is present. */
-export async function readJob(request: APIRequestContext, who: Actor, chatId: string): Promise<unknown> {
-  const r = await call(request, who, 'GET', `/api/chats/${chatId}/job`)
-  expect(r.status, r.text).toBe(200)
-  return r.json as unknown
-}
