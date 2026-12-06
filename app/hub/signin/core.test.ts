@@ -411,10 +411,13 @@ describe('expiry and backoff (property 7)', () => {
     h.clock.ms += 1000
     const before = structuredClone([...h.store.map])
     const alarmBefore = h.alarm.at
+    const sets = h.alarm.history.length
     await h.core.alarm()
     await h.core.alarm()
     expect([...h.store.map]).toEqual(before)
     expect(h.alarm.at).toBe(alarmBefore)
+    // A fired alarm is gone from a Durable Object: each alarm that isn't due sets the refresh alarm again.
+    expect(h.alarm.history.slice(sets)).toEqual([alarmBefore, alarmBefore])
     expect(h.shop.grants).toBe(1)
   })
 
@@ -660,5 +663,30 @@ describe('a disconnect landing inside a token open', () => {
     expect(await readQuery(h)).toMatchObject({ ok: false, error: { code: 'not_configured' } })
     expect(h.store.record()).toMatchObject({ state: 'disconnected', token: null })
     expect(h.shop.grants).toBe(grants)
+  })
+})
+
+// The log lines of the client-credentials path, field for field (CH-62, PR-9: the removed H0 differential compared them).
+describe('the grant and re-seal log lines', () => {
+  it('name the kid on a grant, the generation on a re-seal, and the state and failure count on a failed grant', async () => {
+    const lines: Record<string, unknown>[] = []
+    vi.spyOn(console, 'log').mockImplementation((l: string) => void lines.push(JSON.parse(l)))
+    const keys = new Map<string, string>()
+    const ring = { json: ringJson(['k1'], 'k1', keys) as string | undefined }
+    const h = harness({ ring })
+    await readQuery(h)
+    ring.json = ringJson(['k1', 'k2'], 'k2', keys)
+    await readQuery(h) // re-sealed under k2 on the read
+    h.clock.ms = START_MS + LIFETIME_S * 1000
+    h.shop.grantMode = { kind: 'status', status: 503 }
+    await readQuery(h)
+    h.shop.grantMode = { kind: 'status', status: 401 }
+    await readQuery(h)
+    expect(lines.filter(l => String(l.event).startsWith('signin_'))).toEqual([
+      { event: 'signin_grant', accountId: ACCOUNT, code: 'ok', kid: 'k1', generation: 1, state: 'active' },
+      { event: 'signin_reencrypt', accountId: ACCOUNT, kid: 'k2', generation: 1 },
+      { event: 'signin_grant', accountId: ACCOUNT, code: 'upstream_unavailable', generation: 1, state: 'active', failures: 1 },
+      { event: 'signin_grant', accountId: ACCOUNT, code: 'credentials_rejected', generation: 1, state: 'failed', failures: 2 },
+    ])
   })
 })
