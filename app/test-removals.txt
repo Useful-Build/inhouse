@@ -492,3 +492,6 @@ api|api/origin.spec.ts|OPTIONS PUT /api/team-requests/:id/withdrawn is 405, with
 api|api/team-requests.spec.ts -- the team request routes (rows 80 to 83) are deleted; e2e/api/routes.spec.ts holds that no route is left unlisted
 real-desktop|real/team-request.spec.ts -- the team window and its request flow are deleted; requests to the Inhouse team are removed (no route, store, contract, tool or screen is left to test)
 real-desktop|real/tools-catalogue-request.spec.ts -- Request a tool is gone from Tools; real/connect-ui.spec.ts now asserts no Request a tool button for an Admin and a Member
+node|build-support/about-inhouse-skill.test.ts|about-inhouse: the file > tells the agent to answer short, not to invent store numbers, and to send pricing to the Inhouse team -- renamed to "tells the agent to answer short, not to invent store numbers, and to point pricing to Inhouse support": the skill now points pricing questions to Inhouse support instead of offering a request; same checks on the new wording
+visual-desktop|visual.spec.ts|light · pop-team-bug -- the team window's bug form is deleted, and its pop-team-bug state in e2e/states.ts and its baselines with it
+visual-desktop|visual.spec.ts|dark · pop-team-bug -- the team window's bug form is deleted, and its pop-team-bug state in e2e/states.ts and its baselines with it

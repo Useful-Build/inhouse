@@ -69,9 +69,8 @@ export interface MemoryDoor {
   /** Puts facts in, active (the case's premise is that the agent knows them). */
   insert(facts: NewMemory[]): Promise<void>
   /**
-   * Empties the brand's memory and its requests to the Inhouse team, and deletes every team routine: the eval brand holds
-   * nothing a case-repeat should carry over (T14's repeat 1 left an open request that repeats 2 and 3 found;
-   * T11 failed 3/3 because routines an earlier run made were already on the brand). Routines go the product's own way, a
+   * Empties the brand's memory and deletes every team routine: the eval brand holds nothing a case-repeat should carry over
+   * (T11 failed 3/3 because routines an earlier run made were already on the brand). Routines go the product's own way, a
    * soft delete (store.ts deleteRoutine: `deleted_at_ms` set, so no list, tick or team cap counts them; their slots keep
    * their rows), and are read back: a team routine still live is a DoorRefusal. System routines (the morning check) stay.
    */

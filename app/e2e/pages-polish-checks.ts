@@ -82,6 +82,12 @@ export function pagesPolish(test: TestType<{ page: Page }, object>, size: 'deskt
         await expect(page.getByRole('heading', { name: 'Suggested for Shopify brands' })).toHaveCount(0)
       }
       await shot(page, `pages-polish-${size}-skills-${firstDay ? 'first-day' : 'loading'}`)
+      // A suggestion's Create is the Skill Creator in a new chat, asked with the suggestion's own description.
+      if (firstDay) {
+        await main.getByRole('button', { name: 'Create', exact: true }).first().click()
+        await expect(page).toHaveURL(/#\/chats\/new$/)
+        await expect(page.getByRole('textbox', { name: 'Message Inhouse' })).toHaveValue(/^Create a skill that [a-z]/)
+      }
       // Tools: the list opens with its headings, never an empty frame.
       await go(page, '#/tools')
       await expect(page.getByRole('heading', { name: firstDay ? /^Being connected/ : /^Connected/ })).toBeVisible()

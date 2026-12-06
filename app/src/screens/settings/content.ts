@@ -318,7 +318,7 @@ export const memorySource = (l: MemoryLine, now: number): string => {
 export function exportRefused(e: unknown): string {
   const code = e instanceof AgentError ? e.code : null
   const reason = e instanceof AgentError ? e.reason : undefined
-  if (code === CONFLICT && reason === REASON.tooLarge) return 'Your brand has too much data for one download. Ask the Inhouse team to export it for you.'
+  if (code === CONFLICT && reason === REASON.tooLarge) return `Your brand has too much data for one download. ${SUPPORT_NAME} can export it for you: ${SUPPORT_EMAIL}.`
   if (code === FORBIDDEN && reason === REASON.grantRequired) return 'Support access has ended, so the export didn\'t start. Ask an admin to grant it again.'
   if (code === FORBIDDEN) return "You can't export this brand's data."
   return "The export didn't start. Try again in a minute."

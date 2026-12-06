@@ -56,6 +56,8 @@ export function Today() {
   const me = ctx.data.meta.currentUser.id
   const setupHidden = useSetupHidden(me)
   const admin = useSyncExternalStore(agent.subscribe, () => agent.me()?.can.invite === true)
+  // Whoever may connect a tool on Tools (the same answer Tools reads) gets Connect on the store step.
+  const connects = useSyncExternalStore(agent.subscribe, () => agent.me()?.can.editTechnical === true)
   const waiting = useWaiting(ctx)
 
   const findings = todayFindings(ctx)
@@ -151,7 +153,7 @@ export function Today() {
         </div>
       </div>
       <div data-today-part className={cn(box, docked ? 'pb-4' : 'order-4', phone && 'pb-14')}>
-        <TodayContent kind={kind} failing={failing} findings={findings} steps={steps} setupHidden={setupHidden} onHide={() => toggleSetup(true)} summary={summary} canChat={canChat} now={now} d={d} />
+        <TodayContent kind={kind} failing={failing} findings={findings} steps={steps} connects={connects} setupHidden={setupHidden} onHide={() => toggleSetup(true)} summary={summary} canChat={canChat} now={now} d={d} />
       </div>
       {/* The page fades out under the docked composer; toasts stack above it (data-bottom-dock). */}
       <div data-today-part data-bottom-dock={docked ? '' : undefined}
@@ -221,8 +223,8 @@ function FinishSetup({ left, onShow }: { left: number; onShow: () => void }) {
   )
 }
 
-function TodayContent({ kind, failing, findings, steps, setupHidden, onHide, summary, canChat, now, d }: {
-  kind: TodayKind; failing: typeof FIRST_DAY_LISTS[number] | null; findings: Problem[]; steps: SetupStep[]; setupHidden: boolean; onHide: () => void; summary: TodaySummary | null
+function TodayContent({ kind, failing, findings, steps, connects, setupHidden, onHide, summary, canChat, now, d }: {
+  kind: TodayKind; failing: typeof FIRST_DAY_LISTS[number] | null; findings: Problem[]; steps: SetupStep[]; connects: boolean; setupHidden: boolean; onHide: () => void; summary: TodaySummary | null
   canChat: boolean; now: number; d: Display
 }) {
   const ctx = useCtx()
@@ -245,7 +247,7 @@ function TodayContent({ kind, failing, findings, steps, setupHidden, onHide, sum
   const tryAsking = canChat && <TryAsking samples={samples} onAsk={q => { void ask(q) }} onRoutine={t => newChat(t)} />
   if (kind === 'setup') {
     return <>
-      {!setupHidden && <div className={cn(COLUMN, 'mt-7')}><Checklist steps={steps} onHide={onHide} /></div>}
+      {!setupHidden && <div className={cn(COLUMN, 'mt-7')}><Checklist steps={steps} connects={connects} onHide={onHide} /></div>}
       {tryAsking}
     </>
   }
@@ -362,15 +364,14 @@ function FindingCards({ findings, canChat }: { findings: Problem[]; canChat: boo
 }
 
 /** Day one: connect the store, its first check, and (for an admin) the team. Hide setup tucks it under the greeting. */
-function Checklist({ steps, onHide }: { steps: SetupStep[]; onHide: () => void }) {
+export function Checklist({ steps, connects, onHide }: { steps: SetupStep[]; connects: boolean; onHide: () => void }) {
   const ctx = useCtx()
   const { openSettings, openTool } = useUi.getState()
   const current = steps.find(s => s.state !== 'done')?.key
   const storeName = ctx.data.tools.details[STORE]?.name ?? 'Shopify'
-  // An admin connects the store on its Tools page; anyone else is told who can.
-  const admin = useSyncExternalStore(agent.subscribe, () => agent.me()?.can.invite === true)
+  // Whoever may connect tools does it on the store's Tools page; anyone else is told who can.
   const action = (s: SetupStep): ReactNode => {
-    if (s.key === 'store' && s.state === 'todo') return admin ? <Button onClick={() => openTool(STORE)}>Connect {storeName}</Button> : null
+    if (s.key === 'store' && s.state === 'todo') return connects ? <Button onClick={() => openTool(STORE)}>Connect {storeName}</Button> : null
     if (s.key === 'team' && s.state === 'todo') return <Button variant="outline" onClick={() => openSettings('team-members')}>Invite people</Button>
     return s.note && <span className="text-sm whitespace-nowrap text-muted-foreground">{s.note}</span>
   }
@@ -395,7 +396,7 @@ function Checklist({ steps, onHide }: { steps: SetupStep[]; onHide: () => void }
                 {s.optional && <span className="inline-flex h-5 items-center rounded-full border border-input px-1.75 text-2xs font-strong text-muted-foreground">Optional</span>}
               </span>
               <span className="mt-0.5 block text-sm text-pretty text-muted-foreground">{s.text}</span>
-              {s.key === 'store' && s.state === 'todo' && !admin && <span data-setup-note className="mt-0.5 block text-sm text-foreground-2">Ask an admin to connect {storeName}.</span>}
+              {s.key === 'store' && s.state === 'todo' && !connects && <span data-setup-note className="mt-0.5 block text-sm text-foreground-2">Ask an admin to connect {storeName}.</span>}
             </span>
             {action(s)}
           </li>

@@ -97,7 +97,7 @@ describe('Export everything', () => {
     expect(toast.mock.calls[0][0]).toBe('Your export is downloading. Big brands can take a few minutes.')
   })
   it.each([
-    ['too big for one download', new AgentError('conflict', 'x', { reason: 'too_large' }), 'Your brand has too much data for one download. Ask the Inhouse team to export it for you.'],
+    ['too big for one download', new AgentError('conflict', 'x', { reason: 'too_large' }), 'Your brand has too much data for one download. Inhouse support can export it for you: wasim@usefulbuild.com.'],
     ['a grant that ended', new AgentError('forbidden', 'x', { reason: 'grant_required' }), "Support access has ended, so the export didn't start. Ask an admin to grant it again."],
     ['a refusal', new AgentError('forbidden', 'x'), "You can't export this brand's data."],
     ['storage down', new AgentError('unavailable', 'x'), "The export didn't start. Try again in a minute."],

@@ -243,7 +243,7 @@ export const routes: readonly Route[] = [
   // their approve or reject.
   /* 77 */ { method: 'GET', pattern: '/api/memory/waiting', handler: listWaitingMemory },
   /* 78 */ { method: 'PUT', pattern: '/api/memory/brand/:id/approved', handler: approveBrandMemory },
-  // W3: the skills list and team requests.
+  // W3: the skills list.
   /* 79 */ { method: 'GET', pattern: '/api/skills', handler: listSkills },
   // Brand skills (master plan standing decision 6): a skill's instructions, and deleting a brand skill.
   /* 84 */ { method: 'GET', pattern: '/api/skills/:name', handler: readSkill },

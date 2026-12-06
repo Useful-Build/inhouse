@@ -319,7 +319,7 @@ function Thread() {
         <DropdownMenuContent align="start" alignOffset={-4} collisionPadding={16} aria-label="Message actions" aria-labelledby={undefined} className="w-menu-message max-w-screen-gutter border-input">
           {items.map((it, j) => (
             <Fragment key={it.t}>
-              {it.sep && <DropdownMenuSeparator className="mx-0 my-1" />}
+              {it.sep && j > 0 && <DropdownMenuSeparator className="mx-0 my-1" />}
               <MenuItem variant={it.destructive ? 'destructive' : 'default'} locked={it.locked} disabled={it.disabled} onSelect={it.go}>
                 <Icon name={it.icon} size={18} />
                 <span className="flex-1">{it.t}</span>

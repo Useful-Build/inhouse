@@ -66,10 +66,10 @@ describe('about-inhouse: the file', () => {
   it('is small enough to load whole', () => {
     expect(text.length).toBeLessThan(5000)
   })
-  it('tells the agent to answer short, not to invent store numbers, and to send pricing to the Inhouse team', () => {
+  it('tells the agent to answer short, not to invent store numbers, and to point pricing to Inhouse support', () => {
     const rules = section('Rules')
     expect(rules).toContain('Never invent a store number')
-    expect(rules).toContain('Pricing, plans and billing questions go to the Inhouse team')
+    expect(rules).toContain("Pricing, plans and billing questions aren't yours to answer: say so and point to Inhouse support")
     expect(rules).toContain('5 to 8 lines')
   })
 })
@@ -81,7 +81,7 @@ describe('about-inhouse: connectors', () => {
   it('every catalog tool is named in the skill, and the skill calls them the only built-in connectors', () => {
     for (const e of TOOL_CATALOG) expect(text, e.name).toContain(e.name)
     expect(section('Other tools')).toContain('Shopify and Slack are the only built-in connectors')
-    expect(section('Other tools')).toContain('connected by the Inhouse team, by address')
+    expect(section('Other tools')).toContain('connected by an admin, by address, in Tools')
   })
   it('names no helpdesk, 3PL, email or ads product, and no other connector', () => {
     for (const name of ['Gorgias', 'Zendesk', 'Freshdesk', 'Intercom', 'ShipBob', 'ShipStation', 'Klaviyo', 'Mailchimp', 'Gmail', 'Meta Ads', 'Google Ads', 'Notion', 'Stripe', 'WooCommerce', 'Amazon']) {
