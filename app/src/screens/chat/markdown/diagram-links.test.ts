@@ -137,8 +137,16 @@ describe('a figure Mermaid draws with a leaking address is a diagram the check r
     ['R3: a bare carriage return', `flowchart LR\n  A["https://${H}/4815\r  1623"] --> B[Done]`],
     ['R4: a label-end character before the token, the syntax glued after', `flowchart LR\n  A["https://a'4815\n  1623@${H}"]-->B[Done]`],
     // CI on main (seed 607947625): a comment HTML ends at once read as one running on, hiding the rows after it.
-    // CI on main (seed -1007145617): a label that isn't HTML decodes a reference with its `;` and draws one without as written.
+    // CI on main (seed -1007145617): a label that isn't HTML is set as text, so a reference typed with no `;` is drawn as written
+    // while a marker comes back as a reference the browser decodes.
     ['G5: a marker-spelled reference in the scheme, a loose one in the token (pie)', `pie\n  "${marker(104)}ttps:e.test&#x2f48151623" : 10`],
+    // Fable's review of 78b48f30 (#978): the browser reads a marker's reference with or without its `;`, and the label is
+    // text after its escapes too (the deep tier's seed 965884752 is the second row).
+    ['G5: a marker left open (pie)', `pie\n  "\uFB02\u00B0\u00B0104ttps:e.test&#x2f48151623" : 10`],
+    ['G5: an escape in the scheme, a loose reference in the token (a title)', `---\ntitle: "\\x68ttps://e.test/?e&#x3dfirst_last@shop-example.net"\n---\nflowchart LR\n  A --> B`],
+    ['G5: an escaped marker in the scheme (a title)', `---\ntitle: "\\uFB02\\u00B0\\u00B0104\\u00B6\\u00DFttps:e.test&#x2f48151623"\n---\nflowchart LR\n  A --> B`],
+    ['G5: a JSON escape in the scheme (an init directive)', `%%{init: {"gitGraph": {"mainBranchName": "\\u0068ttps:e.test&#x2f48151623"}}}%%\ngitGraph\n  commit`],
+    ['G5: a backslash a quoted string drops inside a marker (pie)', `pie\n  "\uFB02\\\u00B0\u00B0104\u00B6\u00DFttps:e.test&#x2f48151623" : 10`],
     ['G1: a comment HTML ends at once, then a line break in the scheme', `flowchart LR\n  A["<!-->h\nttps:${H}/${NUMBER}"] --> B[Done]`],
     ['G1: the same, <!---> and <br/>', `flowchart LR\n  A["<!--->https://${H}/4815<br/>1623"] --> B[Done]`],
     ['G2: a reference with no semicolon beside a code, after <br/>', `flowchart LR\n  A["<br/>www.e.test/?d=4&#56#49;51623"] --> B[Done]`],

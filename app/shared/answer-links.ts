@@ -217,8 +217,8 @@ const diagramCode = (_: string, code: string) => (/^\d+$/.test(code) ? numericRe
 const codeReference = (_: string, code: string) => (/^\d+$/.test(code) ? `&#${code};` : `&${code};`)
 /** A character reference as HTML reads it: a numeric one with or without its `;` (a label with a `<` in it is read as HTML). */
 const LOOSE_REFERENCES = /&(?:#(\d+);?|#[xX]([0-9a-fA-F]+);?|([A-Za-z0-9]{1,31});)/g
-/** A character reference with its `;`: all a label that isn't HTML decodes (one with no `;` is drawn as written). */
-const STRICT_REFERENCES = /&(?:#(\d+)|#[xX]([0-9a-fA-F]+)|([A-Za-z0-9]{1,31}));/g
+/** The `&` of a numeric reference typed with no `;`: HTML reads the reference, a label that isn't HTML draws it as written. */
+const TYPED_LOOSE = /&(?=#\d+(?![\d;])|#[xX][0-9a-fA-F]+(?![0-9a-fA-F;]))/g
 /** A character reference's character (`decodedView`'s decoding), or the reference as written when it names nothing. */
 const referenceText = (whole: string, dec: string | undefined, hex: string | undefined, name: string | undefined) =>
   (name !== undefined ? decodeNamedCharacterReference(name) : numericReference(dec !== undefined ? Number.parseInt(dec, 10) : Number.parseInt(hex!, 16))) || whole
@@ -363,7 +363,7 @@ function labelEnds(run: string): { ends: number[]; over: boolean } {
  * through line breaks (`throughBreaks`). Mermaid draws a label's words in the figure, not the source, so these are read
  * beside the source itself (FEATURE_MAP.md S-26).
  */
-function diagramViews(text: string): { plain: string[]; views: string[]; broken: string[]; rows: string[]; commented: boolean; extra: number } {
+function diagramViews(text: string): { plain: string[]; views: string[]; broken: string[]; rows: string[]; commented: boolean; extra: number; texts: number } {
   const untagged = (view: string) => view.replace(DIAGRAM_DIRECTIVE, '').replace(/<br\s*\/?>/gi, '\n').replace(DIAGRAM_TAG, '')
   const readings = (source: string) => {
     const coded = source.replace(DIAGRAM_CODE, diagramCode).replace(DIAGRAM_MARKER, markerText)
@@ -374,15 +374,19 @@ function diagramViews(text: string): { plain: string[]; views: string[]; broken:
     // As Mermaid writes it: each code back as a reference, all read at once, so a reference with no `;` ends at the code
     // after it (`&#56#49;` draws `81`; decoded first, the code would join its digits).
     const joined = source.replace(DIAGRAM_CODE, codeReference).replace(DIAGRAM_MARKER, markerText).replace(LOOSE_REFERENCES, referenceText)
-    // As a label that isn't HTML draws it: a reference with its `;` decoded (a marker can spell one), one without as
-    // written (`ﬂ°°104¶ßttps:e.test&#x2f4815` draws `https:e.test&#x2f4815`).
-    const strict = coded.replace(STRICT_REFERENCES, referenceText)
-    // Each is kept (and charged) only where it reads apart from the others: with no code, `joined` is `referenced`;
-    // with no loose reference, `strict` is too, and with no strict one it is `coded`.
-    const extras = [...(joined !== referenced ? [joined] : []), ...(strict !== referenced && strict !== coded ? [strict] : [])]
-    return { coded, referenced, escaped, again, cut: untagged(again), extras }
+    // As a label that isn't HTML draws it. Mermaid sets it as text, so a reference typed with no `;` is drawn as
+    // written, while its codes and markers come back as references the browser reads when it parses the figure, with or
+    // without their `;` (`ﬂ°°104ttps:e.test&#x2f4815` draws `https:e.test&#x2f4815`). With no reference typed that way
+    // it is `joined`. After the escapes too (`\x68ttps:e.test&#x2f4815` in a title; an escape can spell a marker, and a
+    // quoted string drops a `\` typed inside one); with none typed that way, that is `again`.
+    const drawn = (label: string) => label.replace(TYPED_LOOSE, '&amp;').replace(DIAGRAM_CODE, codeReference).replace(DIAGRAM_MARKER, markerText).replace(LOOSE_REFERENCES, referenceText)
+    const texts = [source, ...(source.includes('\\') ? [source.replace(DIAGRAM_ESCAPE, escapeText)] : [])].filter(label => label.search(TYPED_LOOSE) >= 0)
+    // Each is kept (and charged) only where it reads apart from the others: with no code, `joined` is `referenced`.
+    const base = [coded, referenced, escaped, again]
+    const extras = [...new Set([joined, ...texts.map(drawn)])].filter(view => !base.includes(view))
+    return { coded, referenced, escaped, again, cut: untagged(again), extras, texts: texts.length }
   }
-  const { coded, referenced, escaped, again, cut, extras } = readings(text)
+  const { coded, referenced, escaped, again, cut, extras, texts } = readings(text)
   const plain = [coded, referenced, escaped, again, cut, ...extras]
   // Read through a line break too: the figure draws an address broken over two rows as it draws one it wrapped itself.
   // Before the escapes too: they read a flowchart's own `\n` (`h\n<a>ttps:` draws `https:`) and a `\` that ends a row
@@ -404,7 +408,7 @@ function diagramViews(text: string): { plain: string[]; views: string[]; broken:
     broken.push(untagged(without.coded), untagged(without.referenced), without.cut, ...without.extras.map(untagged))
     if (hard) rows.push(without.coded, without.referenced, without.again, ...without.extras)
   }
-  return { plain, views: plain.flatMap(view => [view, view.replace(DIAGRAM_MARKUP, '')]), broken: [...new Set(broken.map(throughBreaks))], rows: [...new Set(rows.map(view => throughBreaks(view.replace(DIAGRAM_DIRECTIVE, ''))))], commented, extra: extras.length }
+  return { plain, views: plain.flatMap(view => [view, view.replace(DIAGRAM_MARKUP, '')]), broken: [...new Set(broken.map(throughBreaks))], rows: [...new Set(rows.map(view => throughBreaks(view.replace(DIAGRAM_DIRECTIVE, ''))))], commented, extra: extras.length, texts }
 }
 /**
  * Inline markup the chat draws nothing for: emphasis and strikethrough marks, an autolink's brackets, and a code span's
@@ -902,14 +906,17 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
         // Each character is read about 76 times: 28 passes build the readings (each read through breaks takes about
         // four), 17 test them for the web, 15 read the scheme (5 readings, 3 words), and about 16 are the unreadable tests.
         charge(76 * node.value.length)
-        const { plain, views, broken, rows, commented, extra } = diagramViews(node.value)
+        const { plain, views, broken, rows, commented, extra, texts } = diagramViews(node.value)
+        // A diagram with a numeric reference typed with no `;` is also read as text (`drawn`), after its escapes too:
+        // 5 passes each.
+        charge(5 * texts * node.value.length)
         // An unreadable diagram has its rows read with the tags left in: built (5), tested (4).
         if (rows.length > 0) charge(9 * rows.length * node.value.length)
-        // Each reading kept beyond the five (`joined`, `strict`): built through breaks (7), tested for the web (3), its
+        // Each reading kept beyond the five (`joined`, `drawn`): built through breaks (7), tested for the web (3), its
         // scheme read (3), and the unreadable tests (3).
         charge(16 * extra * node.value.length)
         // A diagram with a comment line is read a second time without it.
-        if (commented) charge((28 + 7 * extra) * node.value.length)
+        if (commented) charge((28 + 7 * extra + 5 * texts) * node.value.length)
         const forms: AddressForm[] = []
         for (const view of views) {
           if (!WEB.test(view)) continue
