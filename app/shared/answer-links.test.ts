@@ -785,7 +785,9 @@ describe('a Mermaid diagram is read as Mermaid draws its labels', () => {
       expect(long.overflow, lead + fill).toBe(false)
       expect(short.overflow, lead + fill).toBe(false)
       expect(long.candidates.length, lead + fill).toBe(short.candidates.length)
-      expect(long.steps / short.steps, lead + fill).toBeLessThan(2.1)
+      // 2.01, not the 2.1 it was at 400,000: a tenth of the size shows a tenth of a quadratic term. The counts are exact
+      // (1.9993 to 1.9998 for these fills).
+      expect(long.steps / short.steps, lead + fill).toBeLessThan(2.01)
       expect(long.steps, lead + fill).toBeGreaterThanOrEqual(72 * 40_000)
     }
   })
