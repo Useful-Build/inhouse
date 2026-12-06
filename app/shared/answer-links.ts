@@ -432,9 +432,10 @@ function diagramViews(text: string): { plain: string[]; views: string[]; broken:
     const drawn = (label: string) => label.replace(TYPED_LOOSE, '&amp;').replace(DIAGRAM_CODE, codeReference).replace(DIAGRAM_MARKER, markerText).replace(LOOSE_REFERENCES, referenceText)
     const texts = [source, ...(source.includes('\\') ? [source.replace(DIAGRAM_ESCAPE, escapeText)] : [])].filter(label => label.search(TYPED_LOOSE) >= 0)
     // As frontmatter and a directive draw: Mermaid takes them out before `encodeEntities`, so their text has no codes,
-    // only references and escapes (a title's `h&#116;tps:` draws `https:`; read with its codes, it is `h&ttps:`).
+    // only references, escapes and the markers it reads back on the figure (a title's `h&#116;tps:` draws `https:`;
+    // read with its codes, it is `h&ttps:`).
     const outside = FRONTMATTER.test(source) || source.includes('%%{')
-      ? [source.replace(LOOSE_REFERENCES, referenceText), source.replace(DIAGRAM_ESCAPE, escapeText).replace(LOOSE_REFERENCES, referenceText)]
+      ? [source.replace(DIAGRAM_MARKER, markerText).replace(LOOSE_REFERENCES, referenceText), source.replace(DIAGRAM_ESCAPE, escapeText).replace(DIAGRAM_MARKER, markerText).replace(LOOSE_REFERENCES, referenceText)]
       : []
     // Each is kept (and charged) only where it reads apart from the others: with no code, `joined` is `referenced`.
     const base = [coded, referenced, escaped, again]

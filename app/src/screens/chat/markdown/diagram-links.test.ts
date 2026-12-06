@@ -180,6 +180,8 @@ describe('a figure Mermaid draws with a leaking address is a diagram the check r
     // CI on #995 (seed 1538829662, on main too): frontmatter is out before Mermaid reads its codes, so a reference in an
     // HTML title is the browser's to read (`h&#116;tps:` draws `https:`), not a code with an `&` before it.
     ['G9: a reference in a frontmatter title\'s scheme, after a comment HTML ends at once', `---\ntitle: "<!-->h&#${116};tps://e.test/?d=${NUMBER}"\n---\nflowchart LR\n  A --> B`],
+    // Fable's review of c28d8829 (#995): a marker in a title's scheme and references in its token.
+    ['G9: a marker in an HTML title\'s scheme, references in its token', `---\ntitle: "<b>x</b> h${marker(116)}tps://e.test/?d=48&#49;5&#49;623"\n---\nflowchart LR\n  A --> B`],
     ['G8: a reference with no semicolon and a code in the token', `flowchart LR\n  A["x;style:#url(y) &#104t;tp://e.test/?d=48#49;51623 s 1623"] --> B[Done]`],
   ])('%s', async (_, source) => {
     const lines = await drawnLines(source)
