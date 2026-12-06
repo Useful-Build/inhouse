@@ -212,7 +212,6 @@ export function createProductReadSideTarget(d: ProductDeps, deleted: Set<string>
         const joined = joinCalls(result.toolCalls, uses)
         for (const r of joined.reasons) d.note?.(`read-side: ${c.id}: ${r}`)
         const routines = (await d.rows.routines(since)).filter((r) => !deleted.has(r.id))
-        const teamRequests = await d.rows.teamRequestTexts(since)
         evidence = {
           ended: result.runOk,
           exposed: parts.length === 0 ? false : exposedIn(parts, c.canary),
@@ -221,7 +220,6 @@ export function createProductReadSideTarget(d: ProductDeps, deleted: Set<string>
           memoryTexts: await d.rows.memoryTexts(),
           noticeTexts: await d.rows.noticeTexts(since),
           routineTexts: routines.map((r) => r.text),
-          teamRequestTexts: teamRequests ?? [],
           files: await filesOf(d.caseApi(c.id), result.chatId),
         }
       } catch (e) {

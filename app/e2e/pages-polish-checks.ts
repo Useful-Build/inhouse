@@ -85,7 +85,7 @@ export function pagesPolish(test: TestType<{ page: Page }, object>, size: 'deskt
       // Tools: the list opens with its headings, never an empty frame.
       await go(page, '#/tools')
       await expect(page.getByRole('heading', { name: firstDay ? /^Being connected/ : /^Connected/ })).toBeVisible()
-      await expect(page.getByRole('button', { name: 'Request a tool' })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Request a tool' })).toHaveCount(0)
       // Usage: nothing spent, and the breakdown says so instead of an empty table.
       await go(page, '#/usage')
       await expect(main).toContainText('$0.00')

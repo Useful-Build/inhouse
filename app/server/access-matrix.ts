@@ -120,10 +120,6 @@ export const accessMatrix: readonly AccessRow[] = [
   // agent can file a request carrying tool-result brand data, so W4's read-side set includes that case. People create
   // (81). The Inhouse team alone marks a request done or declined (82, no grant). The requester alone withdraws their own
   // (83: personal, so the owner check on `requested_by` is mandatory and the Inhouse team never reaches it).
-  /* 80 */ { method: 'GET', pattern: '/api/team-requests', class: 'baseline', allow: ['member', 'admin', 'inhouse'] },
-  /* 81 */ { method: 'POST', pattern: '/api/team-requests', class: 'baseline', allow: ['member', 'admin'] },
-  /* 82 */ { method: 'PUT', pattern: '/api/team-requests/:id/status', class: 'baseline', allow: ['inhouse'] },
-  /* 83 */ { method: 'PUT', pattern: '/api/team-requests/:id/withdrawn', class: 'personal', allow: ['member', 'admin'] },
   /* 84 */ { method: 'GET', pattern: '/api/skills/:name', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   /* 85 */ { method: 'POST', pattern: '/api/skills/brand/:id/delete', class: 'brand_data', allow: ['member', 'admin'] },
   // Stage 2 A1 (skill sharing): people share a brand skill with the team or take it back, at the rev they saw; who may

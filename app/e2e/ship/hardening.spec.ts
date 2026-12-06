@@ -18,7 +18,6 @@ const h1 = (page: Page, name: string | RegExp) => page.getByRole('heading', { le
 const TODAY = /^Good (morning|afternoon|evening)/
 /** Library opens on its All files view. */
 const LIBRARY = 'All files'
-const team = (page: Page) => page.getByRole('dialog', { name: 'Your Inhouse team' })
 const toast = (page: Page, text: string) => page.locator('[data-toast]').filter({ hasText: text })
 
 /** The sidebar. On a phone it is a drawer behind the Menu button, so it is opened first. */
@@ -133,7 +132,7 @@ test('S3: A deep link opens straight onto a lazy page, and Back to Today works',
   await expect(page).toHaveURL(/#\/today$/)
 })
 
-test('S4: A broken screen shows its own error inside the app, and the sidebar and Message the team still work', async ({ fx, page }) => {
+test('S4: A broken screen shows its own error inside the app, the sidebar still works and Inhouse support is named', async ({ fx, page }) => {
   await start(page, fx, '/?demo&crash=screen#/usage', '')
   const crashed = main(page).getByRole('alert')
   await expect(crashed.getByRole('heading', { name: 'Something went wrong.' })).toBeVisible()
@@ -145,9 +144,7 @@ test('S4: A broken screen shows its own error inside the app, and the sidebar an
   // On a phone the drawer closes after a pick; on desktop the sidebar stays.
   if (!phone()) await expect(page.getByRole('complementary', { name: 'Sidebar' })).toBeVisible()
   await expect(main(page).getByRole('alert')).toBeVisible()
-  // Message the team opens the team window on Report a bug, with a line about the crash.
-  await main(page).getByRole('button', { name: 'Message the team', exact: true }).click()
-  await expect(team(page)).toBeVisible()
-  await expect(team(page).getByRole('radio', { name: /Report a bug/ })).toBeChecked()
-  await expect(team(page).getByRole('textbox', { name: 'Details' })).toHaveValue(/screen crashed and showed "Something went wrong\."/)
+  // Where to write, as plain text: no button sends anything.
+  await expect(main(page).getByRole('alert').locator('[data-support-line]')).toHaveText('Write to Inhouse support at wasim@usefulbuild.com.')
+  await expect(main(page).getByRole('button', { name: 'Message the team' })).toHaveCount(0)
 })

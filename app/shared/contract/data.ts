@@ -14,7 +14,6 @@ import { AuditLineSchema } from './audit.ts'
 import { ModelModeSchema } from './model.ts'
 import { ChatDataSchema } from './chat.ts'
 import { LibraryPlaceSchema } from './library.ts'
-import { TeamRequestSchema } from './state.ts'
 import { ResourceKeySchema, ResourceStatusSchema } from './common.ts'
 
 /**
@@ -43,9 +42,6 @@ export const AgentDataSchema = z.object({
   auditLog: z.array(AuditLineSchema),
   /** The fixed lines of Activity. Today's approvals and handled jobs come from state. */
   activity: z.object({ today: z.array(ActivityLineSchema), earlier: z.array(ActivityLineSchema) }),
-  notifications: z.object({
-    teamRequests: z.array(TeamRequestSchema.omit({ icon: true })),
-  }),
   models: z.array(ModelModeSchema),
   defaultModel: z.string(),
   chat: ChatDataSchema,

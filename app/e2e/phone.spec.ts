@@ -49,18 +49,9 @@ test('Phone: Today, panel, Approvals and Chats fit 390 px; the drawer closes on 
   await page.screenshot({ path: test.info().outputPath('phone-chats.png') })
 })
 
-test('Phone: the account menu and the team window open above the drawer', async ({ fx, page }) => {
+test('Phone: the account menu opens above the drawer', async ({ fx, page }) => {
   await start(page, fx, '#/today')
   const side = page.getByRole('complementary', { name: 'Sidebar' })
-
-  await page.getByRole('button', { name: 'Menu' }).click()
-  await side.getByRole('button', { name: /account and settings/i }).click()
-  await page.getByRole('menu', { name: 'Account' }).getByRole('menuitem', { name: /^Your Inhouse team/ }).click()
-  const team = page.getByRole('dialog', { name: 'Your Inhouse team' })
-  await expect(team).toBeVisible()
-  await expect(side).toHaveCount(0)
-  await page.screenshot({ path: test.info().outputPath('phone-team-window.png') })
-  await team.getByRole('button', { name: 'Close' }).first().click()
 
   await page.getByRole('button', { name: 'Menu' }).click()
   await side.getByRole('button', { name: /account and settings/i }).click()

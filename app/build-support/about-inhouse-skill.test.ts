@@ -164,9 +164,9 @@ describe('about-inhouse: the store check', () => {
 })
 
 describe('about-inhouse: the tools it names', () => {
-  it('only names tools the agent has (the one that lists routines, the one that asks the team)', () => {
+  it('only names tools the agent has (the one that lists routines)', () => {
     const named = [...text.matchAll(/`([a-z][a-z0-9_]*)`/g)].map(m => m[1]!)
-    expect([...named].sort()).toEqual(['routine_list', 'team_request_create'])
+    expect([...named].sort()).toEqual(['routine_list'])
     for (const n of named) expect(INHOUSE_TOOLS.map(t => t.name), n).toContain(n)
   })
   it('reads connected apps from the turn, never from itself', () => {

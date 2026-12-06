@@ -116,7 +116,7 @@ export function checkLine(ctx: Ctx, now: number, d: Display, summaryAsOf: Instan
 
 // ---------- first day ----------
 
-export type StepState = 'todo' | 'requested' | 'connecting' | 'waiting' | 'done'
+export type StepState = 'todo' | 'connecting' | 'waiting' | 'done'
 export interface SetupStep {
   key: 'store' | 'check' | 'team'
   title: string
@@ -128,11 +128,10 @@ export interface SetupStep {
 }
 
 /**
- * The first-day checklist, from what the app already knows: whether the store is connected, being connected or asked
- * for; whether the morning check has run; and, for an admin, whether anyone else is on the team. `requested`: this
- * person asked the Inhouse team to connect the store.
+ * The first-day checklist, from what the app already knows: whether the store is connected or being connected; whether
+ * the morning check has run; and, for an admin, whether anyone else is on the team.
  */
-export function setupSteps(ctx: Ctx, opts: { now: number; d: Display; admin: boolean; requested: boolean }): SetupStep[] {
+export function setupSteps(ctx: Ctx, opts: { now: number; d: Display; admin: boolean }): SetupStep[] {
   const { tools } = ctx.data
   const storeName = tools.details[STORE]?.name ?? 'Shopify'
   const connected = tools.connected.includes(STORE)
@@ -141,8 +140,8 @@ export function setupSteps(ctx: Ctx, opts: { now: number; d: Display; admin: boo
   const checked = checkedOnce(ctx)
   const steps: SetupStep[] = [
     {
-      key: 'store', title: 'Connect your store', text: `Your Inhouse team connects ${storeName} with you. There is nothing to install.`,
-      state: connected ? 'done' : connecting ? 'connecting' : opts.requested ? 'requested' : 'todo',
+      key: 'store', title: 'Connect your store', text: `${storeName} connects from Tools. There is nothing to install.`,
+      state: connected ? 'done' : connecting ? 'connecting' : 'todo',
       // When it connects, as its row on Tools says ("Connecting today"); without a date, that it's under way.
       note: connecting ? setupDue(ctx.data, STORE) ?? 'Being connected' : null, optional: false,
     },

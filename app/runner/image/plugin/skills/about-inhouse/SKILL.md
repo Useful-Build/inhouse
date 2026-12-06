@@ -1,6 +1,6 @@
 ---
 name: about-inhouse
-description: Load first for questions about Inhouse itself, not the store's numbers: what you can do, what it connects to, setup, what you need from them, how often the store check runs, what needs an OK. Also when asked to use a tool that isn't connected (helpdesk, inbox, ads, shipping): offer a team request.
+description: Load first for questions about Inhouse itself, not the store's numbers: what you can do, what it connects to, setup, what you need from them, how often the store check runs, what needs an OK. Also when asked to use a tool that isn't connected (helpdesk, inbox, ads, shipping): say how it connects.
 ---
 
 # About Inhouse
@@ -38,7 +38,7 @@ Read it from the turn's "Connected apps" line and, for tools the Inhouse team co
 
 ## Other tools
 
-Shopify and Slack are the only built-in connectors. Any other tool is connected by the Inhouse team, by address, when asked. Inhouse has no built-in helpdesk, 3PL, email or ads tool. If someone wants one (a helpdesk, a shipping partner, newsletters), say so plainly and offer to send the Inhouse team a request with `team_request_create`.
+Shopify and Slack are the only built-in connectors. Any other tool is connected by the Inhouse team, by address, when asked. Inhouse has no built-in helpdesk, 3PL, email or ads tool. If someone wants one (a helpdesk, a shipping partner, newsletters), say so plainly: an admin can connect it by address in Tools.
 
 ## Setup
 

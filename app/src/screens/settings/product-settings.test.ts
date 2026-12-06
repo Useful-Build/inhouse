@@ -7,12 +7,14 @@
 //  3. the limits section keeps its "Approvals and limits" name with only the Spending cap left in it;
 //  4. Pause Inhouse agent is missing from the page that keeps the Spending cap (nothing else in the product can pause at
 //     Act or Run), or still sits on Run limits;
-//  5. the Brand name row is missing, writes under another key, or the delete request reads "for ." with no name, or the demo's
+//  5. the Brand name row is missing or writes under another key, the delete row offers a button instead of naming Inhouse
+//     support, or the demo's
 //     sidebar ignores a saved Brand name (the product reads it from `b:name`, the demo must too);
 //  6. a product deep link to a page the product leaves out renders that page for a frame before the redirect;
 //  7. a Member sees an enabled Pause button the server refuses (POST /api/pause and /api/resume: Admin and Inhouse team only).
 import { describe, expect, it, vi } from 'vitest'
 import type { Can } from '../../agent/types'
+import { SUPPORT_EMAIL, SUPPORT_NAME } from '../../../shared/support-contact'
 
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
 const { agent } = await import('../../agent')
@@ -27,7 +29,7 @@ type Env = Parameters<typeof settingsPage>[1]
 const noop = () => {}
 const env = (product: boolean, over: Partial<Env> = {}): Env => ({
   agent: agent.getSnapshot(), data: agent.read(), spent: agent.read().usage.total, phone: false,
-  openTeam: noop, openPop: noop, openSettings: noop, newChat: noop, goSkills: noop, togglePause: noop,
+  openPop: noop, openSettings: noop, newChat: noop, goSkills: noop, togglePause: noop,
   theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop, setSupport: noop,
   me: agent.me(), invite: noop, removeMember: noop, grantUi: product, product, showGrant: true, loadingMore: false, loadMore: noop, exportFromServer: null, exportDataFromServer: null,
   notify: { status: 'idle', list: null, available: null, pickerError: null, pickerLoading: false, truncated: false, canEdit: false, busy: false, add: noop, remove: noop, setAlerts: noop, retry: noop },
@@ -193,25 +195,15 @@ describe('Brand name (failure 5)', () => {
       expect(settingRow('b:name')).toMatchObject({ scope: 'brand', rule: { t: 'text', min: 1, max: 80 }, auditSafe: false })
     }
   })
-  it("shows the brand's name, and the delete request names it", () => {
+  it("shows the brand's name, and the delete row names Inhouse support as plain text", () => {
     const e = env(false)
     const name = e.data.meta.brand.name
     expect(name).not.toBe('')
     expect(rows('team-agent', e).find(r => r.title === 'Brand name')!.value).toBe(name)
-    const calls: string[] = []
-    rows('team-data', { ...e, openTeam: (_t, text) => { calls.push(text ?? '') } }).find(r => r.title === 'Delete Inhouse agent and its data')!.onClick!()
-    expect(calls).toEqual([`Please delete the Inhouse agent and its data for ${name}.`])
-  })
-  it('a saved name wins, and with no name the request reads without one (never "for .")', () => {
-    const delRequest = (e: Env) => {
-      const calls: string[] = []
-      rows('team-data', { ...e, openTeam: (_t, text) => { calls.push(text ?? '') } }).find(r => r.title === 'Delete Inhouse agent and its data')!.onClick!()
-      return calls[0]
-    }
-    const base = env(true)
-    const named = { ...base, agent: { ...base.agent, settings: { ...base.agent.settings, 'b:name': 'Trailhead Supply' } } }
-    expect(delRequest(named)).toBe('Please delete the Inhouse agent and its data for Trailhead Supply.')
-    const none = { ...base, data: { ...base.data, meta: { ...base.data.meta, brand: { ...base.data.meta.brand, name: '' } } } }
-    expect(delRequest(none)).toBe('Please delete the Inhouse agent and its data.')
+    const del = rows('team-data', e).find(r => r.title === 'Delete Inhouse agent and its data')!
+    expect(del.kind).toBe('value')
+    expect(del.desc).toContain(SUPPORT_NAME)
+    expect(del.value).toBe(SUPPORT_EMAIL)
+    expect(del.onClick).toBeUndefined()
   })
 })

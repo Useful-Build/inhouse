@@ -14,7 +14,6 @@ const THE_20 = [
   'notification_send',
   // The read-only member lookup.
   'member_find',
-  'team_request_create', 'team_request_list',
   // Brand skills.
   'skill_save',
   // The Library tools.
@@ -23,7 +22,7 @@ const THE_20 = [
 const THE_6 = ['memory_search', 'memory_save', 'approval_request', 'question_ask', 'history_search', 'notification_send']
 
 describe('the inhouse tool registry', () => {
-  it('is exactly the 20 (now 24), in the list\'s order, with the six always loaded', () => {
+  it('is exactly the 20 (now 22), in the list\'s order, with the six always loaded', () => {
     expect(INHOUSE_TOOLS.map(t => t.name)).toEqual(THE_20)
     expect(INHOUSE_TOOLS.filter(t => t.alwaysLoad).map(t => t.name)).toEqual(THE_6)
     expect(ALWAYS_LOAD_META_KEY).toBe('anthropic/alwaysLoad')
@@ -35,7 +34,7 @@ describe('the inhouse tool registry', () => {
     }
   })
   it('marks the reads and the destructive ones', () => {
-    const reads = ['memory_search', 'memory_list', 'approval_get', 'approval_list', 'routine_list', 'history_search', 'history_read', 'member_find', 'team_request_list', 'library_search']
+    const reads = ['memory_search', 'memory_list', 'approval_get', 'approval_list', 'routine_list', 'history_search', 'history_read', 'member_find', 'library_search']
     const destructive = ['memory_forget', 'approval_withdraw', 'routine_delete']
     expect(INHOUSE_TOOLS.filter(t => t.annotations.readOnlyHint).map(t => t.name)).toEqual(reads)
     expect(INHOUSE_TOOLS.filter(t => t.annotations.destructiveHint).map(t => t.name)).toEqual(destructive)

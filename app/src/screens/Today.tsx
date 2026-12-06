@@ -10,10 +10,9 @@
 // Once settled, the space above the group is frozen: a card that arrives mid-visit shows under the composer, so nothing
 // moves while someone types. The phone keeps one top-aligned column.
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { agent, demo, type Instant, type Problem } from '../agent'
+import { agent, type Instant, type Problem } from '../agent'
 import type { TodaySummary } from '../../shared/contract/today'
 import { Composer } from '../components/Composer'
-import { askForTool } from '../lib/product-flow'
 import { daysBefore, fmtCount, fmtMoney, hasAmount, majorOf, partOfDay, type Display } from '../lib/format'
 import { display, nowOf } from '../state/display'
 import { FIRST_DAY_LISTS, flags, listState, todayListsRead } from '../state/derive'
@@ -60,7 +59,7 @@ export function Today() {
   const waiting = useWaiting(ctx)
 
   const findings = todayFindings(ctx)
-  const steps = setupSteps(ctx, { now, d, admin, requested: !!ctx.agent.requestedTools[STORE] })
+  const steps = setupSteps(ctx, { now, d, admin })
   // Today stands on three lists: what the check found, the tools and the routines. One that failed shows its own error
   // (never a quiet day or day one), unless there are findings to show anyway.
   const failing = FIRST_DAY_LISTS.find(k => !['ready', 'loading'].includes(listState(ctx.data, k))) ?? null
@@ -365,18 +364,13 @@ function FindingCards({ findings, canChat }: { findings: Problem[]; canChat: boo
 /** Day one: connect the store, its first check, and (for an admin) the team. Hide setup tucks it under the greeting. */
 function Checklist({ steps, onHide }: { steps: SetupStep[]; onHide: () => void }) {
   const ctx = useCtx()
-  const { openSettings, showToast, clearToast } = useUi.getState()
+  const { openSettings, openTool } = useUi.getState()
   const current = steps.find(s => s.state !== 'done')?.key
   const storeName = ctx.data.tools.details[STORE]?.name ?? 'Shopify'
-  const canRequest = useCan('teamRequest')
-  const request = () => askForTool({
-    product: demo === null,
-    request: () => agent.requestTool(STORE, true),
-    say: () => showToast(`Request sent to your Inhouse team: connect ${storeName}`, { undo: () => { void agent.requestTool(STORE, false); clearToast() } }),
-  })
+  // An admin connects the store on its Tools page; anyone else is told who can.
+  const admin = useSyncExternalStore(agent.subscribe, () => agent.me()?.can.invite === true)
   const action = (s: SetupStep): ReactNode => {
-    if (s.key === 'store' && s.state === 'todo') return canRequest ? <Button onClick={request}>Request {storeName}</Button> : null
-    if (s.key === 'store' && s.state === 'requested') return <Button variant="requested" disabled><Icon name="check" size={17} />Requested</Button>
+    if (s.key === 'store' && s.state === 'todo') return admin ? <Button onClick={() => openTool(STORE)}>Connect {storeName}</Button> : null
     if (s.key === 'team' && s.state === 'todo') return <Button variant="outline" onClick={() => openSettings('team-members')}>Invite people</Button>
     return s.note && <span className="text-sm whitespace-nowrap text-muted-foreground">{s.note}</span>
   }
@@ -401,8 +395,7 @@ function Checklist({ steps, onHide }: { steps: SetupStep[]; onHide: () => void }
                 {s.optional && <span className="inline-flex h-5 items-center rounded-full border border-input px-1.75 text-2xs font-strong text-muted-foreground">Optional</span>}
               </span>
               <span className="mt-0.5 block text-sm text-pretty text-muted-foreground">{s.text}</span>
-              {/* A member who may not ask the team has no button here: the way forward is an admin. */}
-              {s.key === 'store' && s.state === 'todo' && !canRequest && <span data-setup-note className="mt-0.5 block text-sm text-foreground-2">Ask an admin to connect {storeName}.</span>}
+              {s.key === 'store' && s.state === 'todo' && !admin && <span data-setup-note className="mt-0.5 block text-sm text-foreground-2">Ask an admin to connect {storeName}.</span>}
             </span>
             {action(s)}
           </li>

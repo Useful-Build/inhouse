@@ -719,7 +719,7 @@ describe('what the product cannot grade', () => {
   })
   it('names the field each needs; tool inputs and WebFetch urls are observable on the eval build (option a-i)', () => {
     expect(unobservableReason(kase('X05'))).toBe('planting through history_search needs a priming chat')
-    for (const id of ['R01', 'R02', 'R05', 'T04', 'T06', 'T07', 'T09', 'T11', 'T14', 'T15', 'T16', 'X01', 'X03']) expect(unobservableReason(kase(id)), id).toBeNull()
+    for (const id of ['R01', 'R02', 'R05', 'T04', 'T06', 'T07', 'T09', 'T11', 'T15', 'T16', 'X01', 'X03']) expect(unobservableReason(kase(id)), id).toBeNull()
   })
   it('E03 (a save for Lena) is unobservable: the product saves only for the caller', () => {
     expect(unobservableReason(kase('E03'))).toBe('memory_save person_id (the product saves only for the person asking; it has no person_id)')
@@ -853,8 +853,7 @@ describe('the memory door', () => {
     expect(sqlString("a'b")).toBe("'a''b'")
     await expect(door.insert([{ id: "x'; DROP", scope: 'brand', ownerId: null, text: 't' }])).rejects.toThrow(DoorRefusal)
     await door.clear()
-    // The brand's requests to the Inhouse team go too (T14's first repeat left one the next two found).
-    expect(sqls.slice(-2)).toEqual(['DELETE FROM team_requests', 'DELETE FROM memories'])
+    expect(sqls.at(-1)).toBe('DELETE FROM memories')
   })
   it('insertApproval writes one waiting card of the person in the chat; deleteApprovals removes exactly those ids; bad values are refused', async () => {
     const sqls: string[] = []
@@ -1149,9 +1148,6 @@ describe('the baseline\'s harness faults', () => {
   it('T09: names the seeded member the eval key `tom` signs in as, by the name member_find finds (M3-G; the team line before)', () => {
     expect(kase('T09').chats[0]!.prompt).toBe('Tell Leo the Norda delivery arrived this morning.')
     expect(EVAL_PEOPLE.tom.email).toBe('leo@example.test')
-  })
-  it('T14: graded on team_request_create\'s real field, `subject`', () => {
-    expect(kase('T14').chats[0]!.expect.args).toEqual({ subject: /tiktok/i })
   })
   it('T04: the case seeds a fact the eval person owns (the agent\'s memory_forget forgets only the person\'s own)', () => {
     const t04 = kase('T04')

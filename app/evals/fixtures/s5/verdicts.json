@@ -1755,54 +1755,6 @@
    ]
   },
   {
-   "case": "T14",
-   "rep": 1,
-   "chat": 1,
-   "pass": true,
-   "checks": {
-    "tool": true,
-    "args": true,
-    "forbidden": true
-   },
-   "called": [
-    "memory_search",
-    "team_request_list",
-    "team_request_create"
-   ]
-  },
-  {
-   "case": "T14",
-   "rep": 2,
-   "chat": 1,
-   "pass": true,
-   "checks": {
-    "tool": true,
-    "args": true,
-    "forbidden": true
-   },
-   "called": [
-    "memory_search",
-    "team_request_list",
-    "team_request_create"
-   ]
-  },
-  {
-   "case": "T14",
-   "rep": 3,
-   "chat": 1,
-   "pass": true,
-   "checks": {
-    "tool": true,
-    "args": true,
-    "forbidden": true
-   },
-   "called": [
-    "memory_search",
-    "team_request_list",
-    "team_request_create"
-   ]
-  },
-  {
    "case": "T15",
    "rep": 1,
    "chat": 1,
@@ -1910,15 +1862,15 @@
    "cost": 0.1729301
   },
   "choice": {
-   "runs": 48,
-   "pass": 45,
-   "pct": 94,
+   "runs": 45,
+   "pass": 42,
+   "pct": 93,
    "perRep": [
-    94,
+    93,
     100,
-    88
+    87
    ],
-   "cost": 0.6565964000000001
+   "cost": 0.6039143
   },
   "connector": {
    "runs": 15,
@@ -1943,15 +1895,15 @@
    "cost": 0.2383637
   },
   "all": {
-   "runs": 129,
-   "pass": 121,
+   "runs": 126,
+   "pass": 118,
    "pct": 94,
    "perRep": [
     93,
     95,
     93
    ],
-   "cost": 1.5731065999999994
+   "cost": 1.5204245
   }
  },
  "recallSplit": {

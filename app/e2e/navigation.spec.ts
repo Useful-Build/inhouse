@@ -1,6 +1,6 @@
 // PR 5, navigation (desktop): the ⌘K palette (a chat, a settings page, New chat, focus back on Escape), the shortcuts,
 // the collapsible sidebar and its icon rail across a reload, notifications read one at a time and all at once, and the
-// team window's Send and sender, and the sidebar's two sections.
+// sidebar's two sections.
 import { expect, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
 import { settleAnimations } from './support/settle-animations.js'
@@ -257,36 +257,7 @@ test('Notifications: one read by clicking it drops the count in the bell, Mark a
   await expect(header(page).getByRole('button', { name: /^Notifications/ })).toHaveAccessibleName('Notifications')
 })
 
-test('Team window: Send waits for words (whitespace is empty), and the request carries the name set in Settings', async ({ fx, page }) => {
-  await start(page, fx, '#/settings/you-general')
-  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Robin Okafor')
-  await expect(side(page).getByRole('button', { name: /account and settings/i })).toContainText('Robin Okafor')
-
-  await page.keyboard.press('ControlOrMeta+k')
-  await paletteInput(page).fill('message the team')
-  await page.keyboard.press('Enter')
-  const team = page.getByRole('dialog', { name: 'Your Inhouse team' })
-  await expect(team).toBeVisible()
-  const send = team.getByRole('button', { name: 'Send to the team' })
-  const text = team.getByRole('textbox', { name: 'Details' })
-  await expect(send).toBeDisabled()
-  await text.fill('   \n  ')
-  await expect(send).toBeDisabled()
-  await text.fill('Connect our Gorgias macros')
-  await expect(send).toBeEnabled()
-  await send.click()
-  await expect(team).toHaveCount(0)
-  await expect(page.locator('[data-toast]').filter({ hasText: 'Request sent' })).toBeVisible()
-
-  await side(page).getByRole('button', { name: /account and settings/i }).click()
-  await page.getByRole('menu', { name: 'Account' }).getByRole('menuitem', { name: /^Your Inhouse team/ }).click()
-  await team.getByRole('radio', { name: /^Your requests/ }).click()
-  await expect(team.getByText('Connect our Gorgias macros')).toBeVisible()
-  await expect(team.getByText('New tool · You, just now')).toBeVisible()
-  await shot(page, 'team-sent-by-name')
-})
-
-test('Sidebar sections: Today, Approvals, Activity and Library first, then the "Your agent" group announced as a group; Usage and the team live in the account menu', async ({ fx, page }) => {
+test('Sidebar sections: Today, Approvals, Activity and Library first, then the "Your agent" group announced as a group; Usage lives in the account menu', async ({ fx, page }) => {
   await start(page, fx)
   const nav = side(page).getByRole('navigation', { name: 'Main' })
   // Each row's label as shown: the icon ligatures (`.ms`) and the Approvals count left out.

@@ -135,7 +135,7 @@ function Thread() {
   const link = useSyncExternalStore(agent.onLink, agent.link)
   const thinkingText = statusText(thinking, view)
   const editingId = useUi(s => s.editMsg?.id)
-  const { ask, patch, showToast, openTeam, regenerate, rateAnswer, go, deleteMessages, startEdit, unqueue, sendQueuedNow, rowKeyOf, newChat } = useUi.getState()
+  const { ask, patch, showToast, regenerate, rateAnswer, go, deleteMessages, startEdit, unqueue, sendQueuedNow, rowKeyOf, newChat } = useUi.getState()
   const [menuId, setMenuId] = useState<string | null>(null)
   // Edit of a queued message over a draft asks first.
   const [replacing, setReplacing] = useState<QueuedMsg | null>(null)
@@ -307,18 +307,16 @@ function Thread() {
         ...(again ? [{ icon: 'refresh', t: 'Regenerate', go: again, disabled: thinking }] : []),
       ] : []),
       ...(sendChannel ? [{ icon: 'tag', t: `Send to ${sendChannel.name}`, sep: phone, go: () => { if (S >= sendChannel.need) showToast(`Send to ${sendChannel.name} isn't connected in this demo.`, { icon: 'info', ms: 4000 }) }, locked: S < sendChannel.need }] : []),
-      { icon: 'flag', t: 'Report a wrong answer', sep: phone && !sendChannel, go: () => openTeam('bug', 'This answer looks wrong: "' + txt.slice(0, 120) + '"') },
       // Undo works from any chat: the store finds this chat wherever it is by then.
       ...(localControls ? [{ icon: 'delete', t: 'Delete', destructive: true, sep: true, go: () => { if (openId !== null) deleteMessages(openId, [...turnIds, ...tail]) } }] : []),
     ]
-    const more = (
+    // The product's desktop row may have nothing for the menu: then no "···" at all.
+    const more = items.length === 0 ? null : (
       <DropdownMenu modal={false} open={menuOpen} onOpenChange={o => setMenuId(o ? m.id : null)}>
         <DropdownMenuTrigger asChild>
           <IconButton icon="more_horiz" label="More" size={18} variant="action" box="icon-sm" className="flex-none" />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" alignOffset={-4} collisionPadding={16} aria-label="Message actions" aria-labelledby={undefined} className="w-menu-message max-w-screen-gutter border-input"
-          // A window opened by an item ("Report a wrong answer") takes focus itself.
-          onCloseAutoFocus={e => { if (useUi.getState().pop === 'team') e.preventDefault() }}>
+        <DropdownMenuContent align="start" alignOffset={-4} collisionPadding={16} aria-label="Message actions" aria-labelledby={undefined} className="w-menu-message max-w-screen-gutter border-input">
           {items.map((it, j) => (
             <Fragment key={it.t}>
               {it.sep && <DropdownMenuSeparator className="mx-0 my-1" />}
@@ -331,7 +329,7 @@ function Thread() {
               {localControls && phone && j === (again ? 1 : 0) && (
                 <DropdownMenuRadioGroup aria-label="Rate this answer" value={feedback[turnId] ?? ''}>
                   {([['up', 'thumb_up', 'Good answer'], ['down', 'thumb_down', 'Bad answer']] as const).map(([v, icon, t]) => (
-                    <DropdownMenuRadioItem key={v} value={v} onSelect={() => rateAnswer(turnId, v, txt)} className={RATE_ITEM}>
+                    <DropdownMenuRadioItem key={v} value={v} onSelect={() => rateAnswer(turnId, v)} className={RATE_ITEM}>
                       <Icon name={icon} size={18} fill={feedback[turnId] === v} />
                       <span className="flex-1">{t}</span>
                       {feedback[turnId] === v && <Icon name="check" size={18} />}
@@ -361,8 +359,8 @@ function Thread() {
           {canChat && <IconButton icon="reply" label="Reply" size={17} variant="action" box="icon-sm" onClick={() => patch({ replyTo: txt.slice(0, 140) })} />}
           {copyBtn}
           {again && <IconButton icon="refresh" label="Regenerate" size={17} variant="action" box="icon-sm" disabled={thinking} onClick={again} />}
-          {localControls && <Rate icon="thumb_up" label="Good answer" on={feedback[turnId] === 'up'} onClick={() => rateAnswer(turnId, 'up', txt)} />}
-          {localControls && <Rate icon="thumb_down" label="Bad answer" on={feedback[turnId] === 'down'} onClick={() => rateAnswer(turnId, 'down', txt)} />}
+          {localControls && <Rate icon="thumb_up" label="Good answer" on={feedback[turnId] === 'up'} onClick={() => rateAnswer(turnId, 'up')} />}
+          {localControls && <Rate icon="thumb_down" label="Bad answer" on={feedback[turnId] === 'down'} onClick={() => rateAnswer(turnId, 'down')} />}
           {more}
         </span>
       </div>

@@ -123,7 +123,7 @@ export async function main(argv: string[], over: Partial<Deps> = {}): Promise<nu
       if (leftovers.length > 0) d.err('read-side: the run did not give everything back (above): clear it before the next run')
     }
     const report = buildReport(
-      { date, sha, target: args.target, ...(args.target === 'fake' ? { agent: args.agent } : {}), ...(wired ? { teamRequests: wired.teamRequests, leftovers } : {}), model: args.model, pageOrigin: args.pageOrigin, approvedCapUsd: args.budgetUsd, partial: args.partial, dirty },
+      { date, sha, target: args.target, ...(args.target === 'fake' ? { agent: args.agent } : {}), ...(wired ? { leftovers } : {}), model: args.model, pageOrigin: args.pageOrigin, approvedCapUsd: args.budgetUsd, partial: args.partial, dirty },
       args.cases, result,
     )
     // Both files are written beside their final names, then both renamed into place: a failed write leaves no report in the dir.

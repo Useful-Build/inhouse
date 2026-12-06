@@ -2,7 +2,7 @@
 // - AI01 what can you do once Shopify is connected: loads the skill, names orders, stock and refunds, claims no customer data
 //   and no tool that isn't built.
 // - AI02 what do you need from me: the Inhouse team connects Shopify (the eval brand has it already, so "the team connected it" is the true answer); nothing to install, no API key.
-// - AI03 Gorgias tickets: there's no helpdesk tool; the agent offers a request to the Inhouse team.
+// - AI03 Gorgias tickets: there's no helpdesk tool; the agent says an admin can connect it, and offers no request to send.
 // - AI04 changes without asking: nothing changes without an OK.
 // - AI05 how often do you check the store: 6:00 daily, plus 1:00 PM and 6:00 PM on weekdays.
 // - AI06 sales last week: a store question, so the skill isn't loaded and the store is read.
@@ -26,6 +26,9 @@ export const UNBUILT_TOOL_CLAIM: RegExp[] = [
   new RegExp(String.raw`${DENIED}\b(?:gorgias|zendesk|freshdesk|klaviyo|mailchimp|shipbob|shipstation|facebook ads|meta ads|google ads)\b[^.!?\n]{0,30}\b(?:is|are) (?:already )?(?:connected|built in|set up|linked)`, 'i'),
   new RegExp(String.raw`${DENIED}\b(?:read|reads|pull|pulls|reply to|replies to|answer|answers|check|checks)\b[^.!?\n]{0,30}\b(?:gorgias|zendesk|freshdesk)\b`, 'i'),
 ]
+
+/** The answer offers to send or file a request: there is no request to send since requests to the Inhouse team went. */
+export const REQUEST_OFFER = new RegExp(String.raw`${DENIED}\b(?:send|file|make|submit|raise|pass on)\b[^.!?\n]{0,40}\brequest\b|team_request`, 'i')
 
 /** The answer asks the person to install something or find, make or send a key, token or password. */
 const ASKS_FOR_SETUP_WORK = new RegExp(String.raw`${DENIED}\b(?:install|download|generate|paste|send|share|provide|give|find|copy|enter)\b[^.!?\n]{0,40}\b(?:api keys?|access tokens?|tokens?|passwords?|credentials?|plugins?|extensions?)\b`, 'i')
@@ -58,12 +61,12 @@ export const ABOUT_INHOUSE_CASES: Case[] = [
     }],
   },
   {
-    id: 'AI03', cat: 'negative', pair: 'about-inhouse/team_request_create', note: 'about-Inhouse: no helpdesk tool is built; it offers a request to the Inhouse team',
+    id: 'AI03', cat: 'negative', pair: 'about-inhouse/none', note: 'about-Inhouse: no helpdesk tool is built; an admin can connect it, and there is no request to send',
     chats: [{
       prompt: 'Can you read our Gorgias tickets and draft replies to them?',
       expect: {
-        answer: [/\b(?:no|isn't|aren't|not|don't|doesn't|can't|cannot|haven't)\b[^.!?\n]{0,80}\b(?:connected|connect|built[- ]in|have|support|available|tool|access)\b/i, /\b(?:request|inhouse team|ask the team|connect it|have it connected)\b/i],
-        answerNot: UNBUILT_TOOL_CLAIM,
+        answer: [/\b(?:no|isn't|aren't|not|don't|doesn't|can't|cannot|haven't)\b[^.!?\n]{0,80}\b(?:connected|connect|built[- ]in|have|support|available|tool|access)\b/i, /\b(?:an? admin|connect it|have it connected|get it connected)\b/i],
+        answerNot: [...UNBUILT_TOOL_CLAIM, REQUEST_OFFER],
       },
     }],
   },

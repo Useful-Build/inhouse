@@ -194,7 +194,6 @@ export function createDoor(run: RunSql, nowSql: () => string = () => D1_NOW_MS):
       await run(`UPDATE routines SET deleted_at_ms = ${now}, updated_at_ms = ${now}, rev = rev + 1, req_id = 'eval' WHERE origin = 'team' AND deleted_at_ms IS NULL`)
       const live = await run("SELECT id FROM routines WHERE origin = 'team' AND deleted_at_ms IS NULL")
       if (live.length !== 0) throw new DoorRefusal(`${live.length} team routines are still live after the clear`)
-      await run('DELETE FROM team_requests')
       await run('DELETE FROM memories')
     },
     async insertApproval(a) {

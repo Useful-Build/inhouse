@@ -1,7 +1,6 @@
 // Tools list and the single tool page.
 import { cn } from '@/lib/utils'
 import { agent, demo } from '../agent'
-import { askForTool } from '../lib/product-flow'
 import { keepUnitsTogether } from '../agent/clock'
 import { STAGE_TAGS, stageLocked, todayListsRead, toolAccess, toolCounts, toolDetail, toolView } from '../state/derive'
 import type { ToolState } from '../state/derive'
@@ -12,7 +11,7 @@ import type { ToolChannel } from '../agent/types'
 import { fmtDay } from '../lib/format'
 import { toolRoute } from '../shell/tool-route'
 import { display, nowOf } from '../state/display'
-import { setupOpen, setupSteps, stepsLeft, stepsLeftText, STORE } from '../state/today'
+import { setupOpen, setupSteps, stepsLeft, stepsLeftText } from '../state/today'
 import { setSetupHidden, useClearDoneSetup, useSetupHidden } from '../state/setup-hidden'
 import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
@@ -81,12 +80,10 @@ async function connectTool(key: string, label: string, say: (text: string) => vo
 
 export function Tools() {
   const ctx = useCtx()
-  const { agent: st, data } = ctx
+  const { data } = ctx
   const { tools } = data
   const openTool = useUi(s => s.openTool)
   const showToast = useUi(s => s.showToast)
-  const clearToast = useUi(s => s.clearToast)
-  const openTeam = useUi(s => s.openTeam)
   const go = useUi(s => s.go)
   const tap = useUi(s => s.phone) ? TAP : undefined
   const [query, setQuery] = useState('')
@@ -115,7 +112,6 @@ export function Tools() {
   const connectedCount = needle || (counts.reading + mcpReading === counts.connected + mcpWorked.length) ? nConnected : `${counts.reading + mcpReading} of ${counts.connected + mcpWorked.length}`
   // Where the team hears from the agent (Slack, from Act): connected, but not a tool it reads.
   const channels = tools.channels.filter(c => hit(c.name, c.desc))
-  const requestCustom = () => openTeam('tool')
   const { manage } = useToolControls()
   // The Inhouse team connects a tool by its address (its own page). Never for an Admin or a Member, and not in the
   // demo, which shows only what a brand's people see.
@@ -135,11 +131,6 @@ export function Tools() {
             <Icon name="link" size={18} />Connect by address
           </Button>
         )}
-        {canNow('teamRequest') && (
-          <Button size="lg" onClick={requestCustom}>
-            <Icon name="add" size={18} />Request a tool
-          </Button>
-        )}
       </div>
       <Separator className="mt-6.5 mb-4.5 bg-border" />
       <ShowSetup />
@@ -151,7 +142,7 @@ export function Tools() {
       )}
 
       {needle && nConnected + channels.length + nBeing + catalog.length === 0 && (
-        <EmptyState variant="inline">No tools match "{query.trim()}". Use Request a tool and your Inhouse team builds the connection.</EmptyState>
+        <EmptyState variant="inline">No tools match "{query.trim()}".</EmptyState>
       )}
       {nConnected > 0 && <>
       <SectionHeader title="Connected" count={connectedCount} className={SECTION_HEAD} />
@@ -227,15 +218,6 @@ export function Tools() {
         {catalog.map(c => {
           const need = c.need ?? 0
           const locked = stageLocked(ctx, need)
-          const req = !!st.requestedTools[c.k]
-          const ask = () => {
-            // The product says "sent" once the server has it; a refusal is told by the client and shows no toast.
-            askForTool({
-              product: demo === null,
-              request: () => agent.requestTool(c.k, true),
-              say: () => showToast(`Request sent to your Inhouse team: connect ${c.name}`, { undo: () => { agent.requestTool(c.k, false); clearToast() } }),
-            })
-          }
           return (
             <div key={c.k} className="flex items-center gap-3.5 rounded-xl p-3">
               <LogoTile k={c.k} className={locked ? 'grayscale' : undefined} />
@@ -244,11 +226,7 @@ export function Tools() {
                 {/* A first login that failed shows the tool page's own line in place of the description. */}
                 {tools.details[c.k]?.loginFailedAt ? <div className={cn(DESC, 'text-warning-text')}>{toolView(ctx, c.k).listLine}</div> : <div className={DESC}>{c.desc}</div>}
               </div>
-              {manage && c.accountId
-                ? <Button variant="outline" disabled={connecting !== null} onClick={() => { void connect(c.k) }} className={cn('flex-none', tap)}>Connect</Button>
-                : canNow('teamRequest') && <Button variant={req ? 'requested' : 'outline'} disabled={req} onClick={ask} className={cn('flex-none', tap)}>
-                    {req && <Icon name="check" size={17} />}{req ? 'Requested' : 'Request'}
-                  </Button>}
+              {manage && c.accountId && <Button variant="outline" disabled={connecting !== null} onClick={() => { void connect(c.k) }} className={cn('flex-none', tap)}>Connect</Button>}
             </div>
           )
         })}
@@ -266,7 +244,7 @@ function ShowSetup() {
   const me = ctx.data.meta.currentUser.id
   const hidden = useSetupHidden(me)
   const admin = useSyncExternalStore(agent.subscribe, () => agent.me()?.can.invite === true)
-  const steps = setupSteps(ctx, { now: nowOf(), d: display(), admin, requested: !!ctx.agent.requestedTools[STORE] })
+  const steps = setupSteps(ctx, { now: nowOf(), d: display(), admin })
   // Until Today's lists are read (or when one failed), whether setup is open isn't known: no way back, and nothing cleared.
   const read = todayListsRead(ctx.data)
   useClearDoneSetup(me, read && hidden && !setupOpen(steps))
