@@ -1,4 +1,4 @@
-// Stage 1 M4 (A13): a built connector from the Tools screen to a read, on the test build (CI's `test-build`, no container). The
+// A built connector from the Tools screen to a read, on the test build (CI's `test-build`, no container). The
 // Inhouse team pastes the REST fixture's address (it has no MCP server, and the example connector lists its host), starts the
 // built connector, gives its key, reviews its tools, confirms, and the confirmed read tool then reads through the egress `/hub/`
 // handler (the test-fakes hook's `hub` op runs it with a run's grant, as chat's tool call does), reaching M4-F's REST fixture with

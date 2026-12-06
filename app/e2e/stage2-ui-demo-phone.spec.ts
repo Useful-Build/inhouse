@@ -37,7 +37,7 @@ test('Websites on a phone: an admin adds and removes sites, and it fits', async 
   await expect(sites).toContainText('northlineoutdoor.com')
   await noSidewaysScroll(page)
   await sites.getByRole('textbox', { name: 'Add a website', exact: true }).fill('https://kestrelsupply.com/wholesale')
-  // Add one, see two (S-27): the bare site and its www pair, each its own row.
+  // Add one, see two: the bare site and its www pair, each its own row.
   await expect(sites).toContainText('Adds kestrelsupply.com and www.kestrelsupply.com')
   await sites.getByRole('button', { name: 'Add website', exact: true }).click()
   await expect(sites.getByRole('button', { name: 'Remove kestrelsupply.com', exact: true })).toBeVisible()

@@ -333,7 +333,7 @@ describe('guards', () => {
     expect(await guardsOf()).toMatchObject({ status: 'unclean', detail: expect.stringContaining('example.com') })
   })
 
-  // M3-J: the day's rule is the server's `webFetchMode`, so the collector and the egress can't disagree. Every combination of the
+  // The day's rule is the server's `webFetchMode`, so the collector and the egress can't disagree. Every combination of the
   // two rows (no row, an empty row, hosts; no mode, `list`, `open`, an invalid mode) with one allowed fetch to a host the
   // listed hosts don't hold: a bypass only where the server reads `list`.
   it.each([

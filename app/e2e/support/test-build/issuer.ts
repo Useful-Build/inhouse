@@ -1,7 +1,7 @@
 // The test build's issuer, test side (p2-design section 10). One RS256 key pair per Playwright run, made when
 // playwright.config.ts loads in the main process and handed to the worker processes through the environment (they
 // inherit it), so the Worker under `wrangler dev` (given only the public JWKS, as a --var) and every spec agree on it.
-// The private key never leaves the test runner. The token itself comes from server/auth/test-issuer-mint.ts (W1), the
+// The private key never leaves the test runner. The token itself comes from server/auth/test-issuer-mint.ts, the
 // one minting helper the seed and the unit tests use too, so every test token has the same claims.
 // The `ship` workflow's test-build mode (SHIP=1) starts the test build itself: it makes the key pair and passes the
 // private JWK as a file (TEST_ISSUER_PRIVATE_JWK_FILE) and the origins as BASE_URL (brand) and TEST_BUILD_INHOUSE_URL

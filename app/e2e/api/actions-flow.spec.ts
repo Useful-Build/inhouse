@@ -8,7 +8,7 @@
 //     answers late: the action goes out once after its hold and the server sends one resume turn into the chat (M2-G's
 //     action texts), which the scripted turn accepts only if it is Inhouse's note naming the card as gone out.
 // The oracles (the 120 s, the words) are the plan's, written out here; the operation is turned on only through the
-// test-fakes hook (N2, N19) and off again after.
+// test-fakes hook and off again after.
 import { readdirSync, readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'

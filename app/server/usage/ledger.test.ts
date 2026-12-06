@@ -203,7 +203,7 @@ describe('extend refusals (failure 2) and a close freeing room (failure 3)', () 
   })
 })
 
-// S-45: the room the egress clamps `max_tokens` to. Fails if it counts only this turn's hold (the clamped call is then
+// The room the egress clamps `max_tokens` to. Fails if it counts only this turn's hold (the clamped call is then
 // refused `held`), skips the extend unit's rounding (refused by a few cents), or misses a cap lowered since.
 describe('headroom: what extend would grant now (S-45)', () => {
   it("house's $10 cap, $6.00 spent, two other turns holding $1.00 each: $1.75 is left for t1, and exactly that is granted", async () => {

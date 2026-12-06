@@ -26,11 +26,11 @@ export interface TableEntry {
    * (do) or a key segment (r2, as `<memberId>` in the pattern). Empty when the store holds nothing of a person's.
    */
   personKeys: readonly string[]
-  /** Included in "Export everything" (P8). */
+  /** Included in "Export everything". */
   export: boolean
   /**
    * `d1` only: a derived index (an FTS5 table), rebuilt from the tables in `from` rather than backed up. The backup
-   * skips it and its FTS5 shadow tables and lists it in the manifest; a restore records it as needing a rebuild (P8).
+   * skips it and its FTS5 shadow tables and lists it in the manifest; a restore records it as needing a rebuild.
    */
   derived?: { from: readonly string[] }
 }

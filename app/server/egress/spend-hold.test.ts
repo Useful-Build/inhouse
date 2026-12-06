@@ -1,4 +1,4 @@
-// S-45 round 1: the egress's model route over the real BrandAgent core and the ledger fake in cap mode (W4's rules, $0.05
+// The egress's model route over the real BrandAgent core and the ledger fake in cap mode (W4's rules, $0.05
 // extend unit), so a call goes from its worst case through admission, the upstream answer and the turn's settlement.
 // House's $10 cap with $9.70 spent: the room a lone call may hold is $0.30. Ways it can fail, written down first:
 //  1. a call that can run web search is clamped to the room: its search results can bill more input than the 10,000-token

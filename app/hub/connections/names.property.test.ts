@@ -1,4 +1,4 @@
-// Our names for a connection's tools (Stage 1 M4-T, N45): `<slug>_<tool>`, lower case, anything outside `[a-z0-9]` an
+// Our names for a connection's tools: `<slug>_<tool>`, lower case, anything outside `[a-z0-9]` an
 // underscore, at most 50 characters; a name that is cut or clashes ends in 6 hex characters (or more) of the server name's
 // hash. Names are given at the first snapshot (snapshot.ts `hubNamesFor`, `nextTools`) and the read path finds a tool's
 // one connection from its name (read.ts `slugOfName`). The properties, over hostile server names (every character the

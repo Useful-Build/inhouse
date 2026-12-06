@@ -1,4 +1,4 @@
-// Registry (Stage 1 M7, N74, N75, N79): the installed packs' hub connectors and code mode's host. Read only by
+// Registry: the installed packs' hub connectors and code mode's host. Read only by
 // connectors/index.ts (the connector list) and codemode/route.ts (the host its two tools share an account with). It
 // imports exactly the pack files those two imported before M7-H1, so the module graph gains one hop and no cycle.
 import type { ConnectorModule } from '../registry/registry'

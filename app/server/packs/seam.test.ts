@@ -1,4 +1,4 @@
-// Stage 1 M7-Y (N83): the server half of the pack seam, with an inline toy pack that is never installed anywhere. It
+// The server half of the pack seam, with an inline toy pack that is never installed anywhere. It
 // drives the real builders: `operationTableOf` (outbox/operations/index.ts) and `routineTablesOf` (routines/results.ts),
 // with Shopify plus the toy, with the toy alone, and with bad input. No cast on the seam under test.
 import { describe, expect, it } from 'vitest'

@@ -12,14 +12,14 @@ async function start(page: Page, scenario = 'Normal', hash = '#/today') {
 
 const badge = (page: Page) => page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /Approvals/ })
 /**
- * The demo's agent cards wait on Sam too, beside the drafts: two batches and a teammate's refund (Stage 1 M3-U), two ask
- * cards and one that needs a check (the demo catch-up's PR 1), the two questions that wait (PR 3) and a write on a tool nobody has reviewed
+ * The demo's agent cards wait on Sam too, beside the drafts: two batches and a teammate's refund, two ask
+ * cards and one that needs a check (the demo catch-up's PR 1), the two questions that wait and a write on a tool nobody has reviewed
  * (Stage 1 M4-U2b). A teammate's own ask isn't Sam's to answer.
  */
 const ASKS = 9
 const card = (page: Page, title: string) => page.getByRole('article').filter({ hasText: title })
 
-// #726: the demo shows only what the product does. The Kestrel reorder is a finding (no draft: no tool sends a
+// The demo shows only what the product does. The Kestrel reorder is a finding (no draft: no tool sends a
 // purchase order), the payout post goes to #ops-alerts in Slack (10 s hold, then final), the restock keeps Undo.
 // Today redesign, build 1: Today lists only findings and points to Approvals, where the drafts wait with the agent's cards.
 const draftCard = (page: Page, finding: string) => page.locator('main [data-slot=card]').filter({ has: page.locator('[data-about]', { hasText: finding }) })

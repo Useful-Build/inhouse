@@ -30,7 +30,7 @@ export interface StartInput {
    */
   webFetchDomains: string[] | null
   /**
-   * S-29: the links the person typed that the turn hasn't read yet (`turns.web_fetch_typed_json`). Sent as
+   * The links the person typed that the turn hasn't read yet (`turns.web_fetch_typed_json`). Sent as
    * `webFetchTyped` only with a list and at least one link; left out otherwise. The runner link drops it for a runner
    * below `TYPED_LINKS_VERSION` (`startForPeer`).
    */
@@ -46,10 +46,10 @@ export interface StartInput {
    * runner below `HELPERS_VERSION` (`startForPeer`).
    */
   subagentModel?: string | null
-  /** Prompt v9 (S-04, S-05): the server's own lines for the turn (server/prompt/turn-context.ts), put at the end, after what was sent. */
+  /** Prompt v9: the server's own lines for the turn (server/prompt/turn-context.ts), put at the end, after what was sent. */
   context?: string
   /**
-   * Stage 1 M2-D (N2, N14): an operation is enabled for the brand, so the run gets the `actions` MCP server (the write
+   * An operation is enabled for the brand, so the run gets the `actions` MCP server (the write
    * tools). Sent as `actions: true` only when on (N1: a strict start); the runner link drops it below `HELPERS_VERSION`.
    */
   actions?: boolean

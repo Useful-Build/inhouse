@@ -1,4 +1,4 @@
-// Grants (N10): "Always allow", the person's list and remove, and the lapses written in the same batch as the change
+// Grants: "Always allow", the person's list and remove, and the lapses written in the same batch as the change
 // that causes them (a member removed or their role lowered, an account disconnected or reconnected), so nothing old
 // comes back to life. Every write stamps the rows it changed (`stamp`) and its audit lines are inserted only where that
 // stamp is, so a line is written exactly when its change applied. Lines hold ids, the operation, the scope key, counts
@@ -22,7 +22,7 @@ import type { Resolved, RoutineRef, WriteOperationKey } from './types.ts'
 
 const base64url = (bytes: Uint8Array): string => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
 /**
- * Stage 2 S-41: a routine's instruction digest, the SHA-256 of its UTF-8 text in lower-case hex. A routine grant holds
+ * A routine's instruction digest, the SHA-256 of its UTF-8 text in lower-case hex. A routine grant holds
  * the one its routine had when the grant was made, and covers only calls made under the same.
  */
 export async function instructionShaOf(instruction: string): Promise<string> {
@@ -84,13 +84,13 @@ export interface AlwaysAllowInput {
   grantedRole: MemberRole
   resolved: Pick<Resolved, 'accountId' | 'accountGen' | 'operation' | 'scope' | 'scopeKey' | 'policyRev'>
   perDay: number
-  /** Stage 1 M3-L (N23, N24): the largest single call it lets run, the operation's grant default. */
+  /** The largest single call it lets run, the operation's grant default. */
   unitsMax: number
   sourceAction: string
   /** The answer's own condition: only the winning answer may create a grant (its row stamped by this batch). */
   onlyIf: Exists
   /**
-   * Stage 2 S-41: "Always allow for this routine": the routine and its instruction digest the card was made under, and
+   * "Always allow for this routine": the routine and its instruction digest the card was made under, and
    * the instruction text the caller read and hashed to that digest. The grant is made only while the routine is a live
    * team routine whose instruction is still exactly that text (checked in the insert's own statement).
    */
@@ -184,7 +184,7 @@ const CURRENT = `g.revoked_at_ms IS NULL AND g.policy_rev = ?
   AND (g.routine_id IS NULL OR EXISTS (SELECT 1 FROM routines gr WHERE gr.id = g.routine_id AND gr.deleted_at_ms IS NULL))`
 
 /**
- * The current grant for this holder, account, operation, scope and (Stage 2 S-41) routine (null: a person's grant), or
+ * The current grant for this holder, account, operation, scope and routine (null: a person's grant), or
  * null (a dead one isn't returned).
  */
 export function liveGrant(db: D1Database, key: { holder: string; accountId: string; operation: WriteOperationKey; scopeKey: string; routineId?: string | null }): Promise<GrantRow | null> {
@@ -225,7 +225,7 @@ export const revokeMemberGrantsStmts = (memberId: string, reason: 'member_remove
 
 /**
  * An account disconnected (every grant on it ends) or reconnected (`keepGen`: the grants on any other generation end).
- * N10: a disconnect or reconnect revokes grants on the old generation.
+ * A disconnect or reconnect revokes grants on the old generation.
  */
 export const revokeAccountGrantsStmts = (accountId: string, keepGen: number | null, at: At, when: Exists): Stmt[] =>
   keepGen === null
@@ -240,7 +240,7 @@ export const revokeChannelGrantsStmts = (channelId: string, at: At, when: Exists
   revokeWhere("json_extract(scope_json, '$.channelId') = ?", [channelId], 'channel_unlisted', at, when)
 
 /**
- * Stage 2 S-41: a routine's instruction changed (`routine_changed`) or the routine was deleted (`routine_deleted`): every
+ * A routine's instruction changed (`routine_changed`) or the routine was deleted (`routine_deleted`): every
  * grant made for it ends, in the routine write's own batch, so a rewritten routine (decision 4 lets the agent rewrite
  * one) never runs under an approval given for the old one, and restoring a deleted routine brings none back. `when`: the
  * routine's row was stamped by this write (for a change, only when its instruction changed).
@@ -250,7 +250,7 @@ export const revokeRoutineGrantsStmts = (routineId: string, reason: 'routine_cha
 
 // ---------- the person's list and remove (routes in server/api/permissions.ts) ----------
 
-/** Who reads or removes: a brand person. Admins see and remove any grant; a member only their own (N15). */
+/** Who reads or removes: a brand person. Admins see and remove any grant; a member only their own. */
 export interface Viewer { memberId: string; role: MemberRole }
 
 /**
@@ -260,11 +260,11 @@ export interface Viewer { memberId: string; role: MemberRole }
 type ListRow = GrantRow & {
   channel_name: string | null; ceiling_per_day_max: number; ceiling_units_max: number
   /**
-   * Stage 2 A4: the card that made the grant (`source_action`): its operation, arguments and scope key, null when it has
+   * The card that made the grant (`source_action`): its operation, arguments and scope key, null when it has
    * none (an eval-seeded grant) or it is gone (outbox rows age out under the steps retention; grants don't).
    */
   source_operation: string | null; source_args: string | null; source_scope_key: string | null
-  /** Stage 2 S-41: a routine grant's routine name (the list shows only grants whose routine is live). */
+  /** A routine grant's routine name (the list shows only grants whose routine is live). */
   routine_name: string | null
 }
 
@@ -296,7 +296,7 @@ function whereOf(r: ListRow): string {
 const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
 /** A grant as the list shows it: server words only (the operation's title, the tool, the scope in plain words). */
 export function permissionOf(r: ListRow, viewer: Viewer): Permission {
-  // Stage 1 M7-K (N77): the operation's title and tool label from its data (shared/packs). No grant ever covers an MCP
+  // The operation's title and tool label from its data (shared/packs). No grant ever covers an MCP
   // write (`unreviewed`); its label is there because every operation has one.
   const { title, toolLabel: tool } = operationData(r.operation)
   const where = whereOf(r)
@@ -309,7 +309,7 @@ export function permissionOf(r: ListRow, viewer: Viewer): Permission {
     tool: { accountId: r.account_id, label: tool },
     scope: where,
     perDay: r.per_day,
-    // Stage 1 M3 (N23, N33): the grant's own daily count; the day's real allowance is at most the smaller of the grant's
+    // The grant's own daily count; the day's real allowance is at most the smaller of the grant's
     // count and the ceiling's (Stage 2 A5-L2: the ceiling's is the brand's for the operation, shared by every grant). #492: the largest single call it lets through is never more than the
     // ceiling's largest call (every request checks that first), so a grant made at 5 under a ceiling of 1 says 1.
     limits: {
@@ -318,7 +318,7 @@ export function permissionOf(r: ListRow, viewer: Viewer): Permission {
       unitsLabel: OPERATIONS[r.operation].unitsLabel,
       effectivePerDay: Math.min(r.per_day, r.ceiling_per_day_max),
     },
-    // Stage 2 S-41: a routine grant names its routine ("Always allow for this routine").
+    // A routine grant names its routine ("Always allow for this routine").
     ...(r.routine_id !== null ? { routine: { id: r.routine_id, name: r.routine_name ?? '' } } : {}),
     grantedBy: r.granted_by,
     grantedAt: instant(r.granted_at_ms),
@@ -347,7 +347,7 @@ export function permissionStore({ db, hook = s => s }: { db: D1Database; hook?: 
     : all<ListRow>(db, stmt(`${LIST} AND g.holder = ? ORDER BY g.granted_at_ms DESC, g.id DESC`, POLICY_REV, memberHolder(viewer.memberId))))
 
   return {
-    /** Stage 1 M2-I: the operations enabled for the brand (N2: none in a deployable build in M1 and M2), for the Tools page. */
+    /** The operations enabled for the brand (N2: none in a deployable build in M1 and M2), for the Tools page. */
     async enabledOperations(): Promise<string[]> {
       return (await all<{ operation: string }>(db, stmt('SELECT operation FROM permission_ceiling WHERE enabled = 1 ORDER BY operation'))).map(r => r.operation)
     },

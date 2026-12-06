@@ -1,17 +1,17 @@
-// A grant's uses (N10; Stage 1 M3-L, N23). Reserving a use is one statement: a `permission_uses` row is inserted only
+// A grant's uses. Reserving a use is one statement: a `permission_uses` row is inserted only
 // while the grant is live, the operation enabled, the grant made under the current ceiling and policy and on the
 // account's current generation (defence in depth: the claim checks them too), the call's units within both the grant's
 // and the ceiling's `units_max` (the largest single call), and two daily counts, each the day's unreleased units less
-// the batch items released from them, plus these units: the grant's own within `grant.per_day`, and (Stage 2 A5-L2) the
+// the batch items released from them, plus these units: the grant's own within `grant.per_day`, and the
 // brand's for the operation, over every grant's uses (live or since revoked: units that went out stay counted), within
 // `ceiling.per_day_max`. Ten grants on one operation share the ceiling's one daily number. A person's exact approval
 // holds no use (no grant), so it never counts here and is never refused by it. A revoked grant or a disabled operation
 // matches no row, so nothing is inserted. A zero-row insert doesn't fail a D1 batch, so the outbox composes
-// its batch on the ledger's stamp pattern: its later statements act only where this row exists (N11). The caller mints
+// its batch on the ledger's stamp pattern: its later statements act only where this row exists. The caller mints
 // the action id first; `decide` returns no statements.
 // Released on Undo, on any lapse, and on a definite failure; kept on `sent`, and on `needs_check` until a person says
 // it didn't go out. `day` is the brand's day in its time zone, fixed at the reservation.
-// A batch under a grant (M3-B) holds one use for its total; an item that fails definitely, moves to a new card or is
+// A batch under a grant holds one use for its total; an item that fails definitely, moves to a new card or is
 // withdrawn gives its units back once (`releaseItemSql`, `permission_item_releases`). Item releases count only while
 // their use is unreleased: once the whole use is released they're inside it, so no unit is given back twice.
 import { stmt } from '../db/sql.ts'
@@ -44,7 +44,7 @@ const DAY_IN_USE = `(SELECT COALESCE(SUM(u.units), 0) FROM permission_uses u
             WHERE u.grant_id = g.id AND u.day = ? AND u.released_at_ms IS NULL)`
 
 /**
- * Stage 2 A5-L2: the day's units the brand has in use for an operation (`op`, SQL: `g.operation` in the reservation),
+ * The day's units the brand has in use for an operation (`op`, SQL: `g.operation` in the reservation),
  * the same sum over every grant of that operation (revoked ones too: a use outlives its grant, and revoking can't free
  * the day). Its two `?` are the day.
  */
@@ -92,7 +92,7 @@ export function releaseUseSql(r: { actionId: string; actionRev: number; reason: 
   )
 }
 
-/** A batch item's units given back from its batch's one use (N22, N23). */
+/** A batch item's units given back from its batch's one use. */
 export interface ItemRelease {
   actionId: string
   /** The revision the batch's use was reserved at (its approved revision). */

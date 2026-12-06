@@ -1,4 +1,4 @@
-// Fetch leak check (M1-G, N8) and connected-tool argument leak guard store (M4-L, N49):
+// Fetch leak check and connected-tool argument leak guard store:
 // one defence-in-depth layer against data exfiltration through WebFetch URLs and untrusted tool arguments.
 //
 // How it works:
@@ -9,7 +9,7 @@
 //    junk earlier in a result can't push the real tokens out. A JSON result is parsed and its string and number leaves
 //    and object keys walked (a JSON string inside a string, such as the hub's `result.content[].text`, is unwrapped),
 //    so JSON escapes never glue characters onto a token; anything that isn't JSON is read as raw text.
-//  - Own-token record (N49): when a hub capture names a runtime connection (`source.accountId`, `mcp:<slug>`), the same
+//  - Own-token record: when a hub capture names a runtime connection (`source.accountId`, `mcp:<slug>`), the same
 //    digests are also stored in `connection_tokens` under that connection id, with 7-day retention (`seen_at_ms`) and a
 //    per-connection row cap (`CONNECTION_TOKENS_MAX_ROWS`, 10,000), evicting oldest rows strictly within that
 //    connection. So a list-then-get on one untrusted connection still passes `argGuard` (`egress/arg-guard.ts`), while
@@ -32,7 +32,7 @@
 //    and nested JSON using the same tokenizer. A URL/argument token also yields its sub-runs split on `-` and `_` (and
 //    an email its local-part suffixes and domain prefixes), so a token with adjacent characters still matches. Any
 //    non-expired digest present in `egress_taint` (within 7 days) not owned by the target connection refuses (`leak`).
-//  - Per-file filters (Stage 2 S-18): a text file read through `/files/` may hold up to 200,000 tokens. Past 5,000, all of
+//  - Per-file filters: a text file read through `/files/` may hold up to 200,000 tokens. Past 5,000, all of
 //    its digests go to `egress_taint_files` instead of `egress_taint` (one row per 3-hex-character bucket, entries
 //    `,digest,`, keyed by an HMAC of the sorted digest set), in one batch, and only while the live filters together
 //    stay within 1,000,000 digests: a file is held whole or refused whole (`TaintOverflowError`), and nothing live is
@@ -44,7 +44,7 @@
 //    Stage 2; oldest evicted in bounded deletes; an exact count runs only when the cheap rowid span says the table may
 //    be over). Under heavy re-sighting churn the span stays loose and that count (over at most 200,000 rows) can run on
 //    every capture: accepted.
-//  - Junk can't evict a recent token unseen (#427, M3-F): eviction goes by age (expired rows first, then the least
+//  - Junk can't evict a recent token unseen: eviction goes by age (expired rows first, then the least
 //    recently seen); one result adds at most 5,000 rows (more fails the read, or goes to a file's filter); and while
 //    the table is full and its oldest row was seen under a day ago (`TAINT_FULL_GUARD_MS`), every check carrying a
 //    candidate token not owned by the connection is refused (`leak`). So a flood of junk reads closes egress rather than
@@ -84,7 +84,7 @@
 //    beyond base64/hex then percent;
 //  - a base64 or hex run with 4 or more characters glued on before or after it at an unaligned offset.
 //
-// Additional known gaps for connected-tool arguments (M4-L, N49):
+// Additional known gaps for connected-tool arguments:
 //  - a value the model re-types by hand in a paraphrased or reformatted form;
 //  - JSON embedded inside prose within a tool argument string (`Result: {"e":"\n<email>"}`);
 //  - prose ahead of percent-encoded JSON within one argument string;
@@ -121,15 +121,15 @@ export {
 export const TAINT_TTL_MS = 7 * 24 * 60 * 60 * 1000
 /**
  * `egress_taint`'s row cap (S-19: 50,000 until Stage 2). Hub and MCP reads of a busy brand can pass 50,000 distinct
- * tokens in a day, which closed fetch for a day (`TAINT_FULL_GUARD_MS`); big files no longer come here (S-18).
+ * tokens in a day, which closed fetch for a day (`TAINT_FULL_GUARD_MS`); big files no longer come here.
  */
 export const TAINT_MAX_ROWS = 200_000
 /**
- * The per-file filters' cap (S-18): digests across every live file (`egress_taint_files`). A new file past it is refused
+ * The per-file filters' cap: digests across every live file (`egress_taint_files`). A new file past it is refused
  * whole (as a file past `FILE_TAINT_MAX_TOKENS` is), and nothing live is ever evicted to make room.
  */
 export const FILE_FILTER_MAX_TOKENS = 1_000_000
-/** Maximum digest rows kept per runtime connection in `connection_tokens` (N49). */
+/** Maximum digest rows kept per runtime connection in `connection_tokens`. */
 export const CONNECTION_TOKENS_MAX_ROWS = 10_000
 /** Bounded eviction size per capture write so one request never scans or deletes the whole table. */
 export const TAINT_EVICT_BATCH = 500
@@ -295,7 +295,7 @@ export function taintStore(
   }
 
   /**
-   * A big file's tokens into its filter (S-18): one row per bucket, all of them in one batch (a D1 batch is one
+   * A big file's tokens into its filter: one row per bucket, all of them in one batch (a D1 batch is one
    * transaction). The first insert runs only while the other live files leave room for the whole file; each later one
    * only when the first wrote its rows. So a file is held whole or not at all, two captures at once can't pass the cap
    * together, and nothing live is evicted. A token set already held whole and live is only refreshed. Throws

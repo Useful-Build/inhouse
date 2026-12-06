@@ -6,7 +6,7 @@
 // bytes, before the last of them is written) with that checksum (R2 verifies and keeps it), and leaves the row `pending`
 // until the runner's `file_saved` confirms it. Any refusal after the slot was taken frees the slot in the same `finally`.
 // `<path>` arrives with each segment `encodeURIComponent`-encoded. A text-like GET is captured for the fetch leak check
-// (taint.ts) before its bytes go back: past 5,000 tokens into the file's own filter (S-18); more than a file may hold
+// (taint.ts) before its bytes go back: past 5,000 tokens into the file's own filter; more than a file may hold
 // (200,000), or more than the live filters have room for, refuse it (`FILE_TOO_MANY_TOKENS`), and any other capture
 // failure refuses it too (fail closed). A PNG, JPEG, GIF or WebP GET is captured the same way for the text it
 // carries (files-io/image-text.ts, #913): one past its bounds, or not well formed, is refused as a file it can't read.
@@ -74,7 +74,7 @@ export async function filesRoute(
       }
     }
     if (isImageTextType(f.contentType)) {
-      // An image's text is captured too (#913): walked before any answer about it, 304 for the runner's own
+      // An image's text is captured too: walked before any answer about it, 304 for the runner's own
       // copy included (that copy is read in this run). A probe for a copy that isn't this file's reads nothing (204).
       if (request.headers.get(PROBE_HEADER) === '1' && held !== f.sha256) return new Response(null, { status: 204 })
       const scanned = await d.files.readBytes(f)
@@ -101,7 +101,7 @@ export async function filesRoute(
     // sent (304). This file's stored type decides, never the runner's look at its copy, and a text file is always served,
     // so each run's read of it is captured for the leak check (review of #916).
     if (held !== null && held === f.sha256 && !isTextLikeContentType(f.contentType)) return new Response(null, { status: 304 })
-    // A warm runner over its budget only asks whether it may keep its copy: nothing else is read or captured for it (#916).
+    // A warm runner over its budget only asks whether it may keep its copy: nothing else is read or captured for it.
     if (request.headers.get(PROBE_HEADER) === '1') return new Response(null, { status: 204 })
     const body = await d.files.readBytes(f)
     if (!body) return jsonAnswer({ error: 'not_found' }, 404)

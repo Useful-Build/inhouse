@@ -6,7 +6,7 @@
 //    that result names the action. The fake write store gets the tag once, and the turn's stored messages carry its `ask`
 //    part.
 //  - `action-approval-request`: `approval_request` through the `inhouse` server makes a card and doesn't wait.
-// The operation is turned on only through the test-fakes hook (N2, N19) and off again after.
+// The operation is turned on only through the test-fakes hook and off again after.
 import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
 import { ACTION_DONE, ACTION_STARTED, ACTION_TAG, APPROVAL_ASKED } from '../../test/scripted-model/scenarios/actions.ts'

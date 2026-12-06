@@ -100,7 +100,7 @@ export const REROUTE_TO_ADMINS_SET = `approver_kind = CASE WHEN ${REROUTE_TO_ADM
   approver = CASE WHEN ${REROUTE_TO_ADMINS_SQL} THEN '${ADMINS_APPROVER}' ELSE approver END, `
 
 /**
- * PR #915 round 2: one `action.handed_over` line for each row of `outbox_actions` that `where` picks and the hand-over
+ * One `action.handed_over` line for each row of `outbox_actions` that `where` picks and the hand-over
  * takes (`REROUTE_TO_ADMINS_SQL`). Put it in the hand-over's batch before the update that hands them over (the condition
  * reads the row as it was), with the update's own conditions in `where` (columns of `outbox_actions`, unaliased).
  */

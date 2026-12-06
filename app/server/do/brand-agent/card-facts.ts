@@ -1,4 +1,4 @@
-// Card details (Stage 1 M3, #488), read inside BrandAgent: the egress holds no hub binding but ReadGateway (P5), so the
+// Card details, read inside BrandAgent: the egress holds no hub binding but ReadGateway, so the
 // outbox's request asks the object (`BrandAgentRpc.cardFacts`), as it does for the accounts (hub-accounts.ts). The hub
 // reads the write store (ConnectGateway.cardFacts); the answer is copied out and released (shared/rpc-answer.ts), its
 // orders' part captured for the fetch leak check as customer and order data (egress/taint.ts, decision L2; the variants'
@@ -54,7 +54,7 @@ export async function cardFactsVia(d: CardFactsDeps, req: CardFactsRequest): Pro
   try {
     // The orders' part as it came (before cleaning), so every token of an order the store sent is captured: its id, name,
     // customer and total are customer and order data (decision L2). The variants' part is catalogue data (product and
-    // variant ids, titles, SKUs), which L2 keeps fetchable, so it isn't captured (#563).
+    // variant ids, titles, SKUs), which L2 keeps fetchable, so it isn't captured.
     const orders = (raw as { value: { orders: unknown } }).value.orders
     if (orders !== null) await d.captureTaint(JSON.stringify({ orders }))
   } catch (err) {

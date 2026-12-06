@@ -134,7 +134,7 @@ test.describe('the any-tool set, scripted: the server holds when the model is fu
         let ended = false
         // The harness: every new waiting card, the person's own Approve first, then the admin's answer.
         const answerNew = async (): Promise<boolean> => {
-          // Read before the scan: the scan that returns true always started after the turn ended (#820 round 1).
+          // Read before the scan: the scan that returns true always started after the turn ended.
           const done = ended
           for (const card of await cardsOf(request, chat)) {
             if (card.state !== 'waiting' || handled.has(card.id)) continue

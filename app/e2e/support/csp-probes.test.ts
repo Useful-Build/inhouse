@@ -1,4 +1,4 @@
-// The CSP guard's exemptions (S-02b round 1). Ways it could break, written first: it lets through every violation on the
+// The CSP guard's exemptions. Ways it could break, written first: it lets through every violation on the
 // diagram frame's page (a frame that breaks its own policy for any other reason would go unseen); it lets through a
 // fetch-probe address blocked on the app's own page (that would mean a figure reached the app with an address in it).
 // Round 3: the hostile classDef's `/hostile-` address is the frame's to stop too; nothing is let through on the app's
@@ -6,7 +6,7 @@
 // frame's own script asked for again from its locked page, with the probe's query, is the frame's to stop; without that
 // query (the frame's script itself was refused, or another query), or on the app's page, it is not let through. P6: a
 // probe stopped on the about:blank page a probe test makes inside the frame is the frame's to stop; anything else there is not.
-// P6: the wrapper is a page at an address now, and only the navigation probe, refused by its frame-src, is let through
+// The wrapper is a page at an address now, and only the navigation probe, refused by its frame-src, is let through
 // there; any other violation on it, or on a page at another address, is not.
 import { describe, expect, it } from 'vitest'
 import { FRAME_PAGE, isProbeViolation } from './csp-probes.ts'

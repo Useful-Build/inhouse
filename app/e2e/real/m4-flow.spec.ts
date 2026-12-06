@@ -1,4 +1,4 @@
-// Stage 1 M4-J: what M4's acceptance needs that no other spec shows, on the test build (CI's `test-build` job; no container; desktop
+// What M4's acceptance needs that no other spec shows, on the test build (CI's `test-build` job; no container; desktop
 // only). Everything else M4 claims is shown by the specs docs/m4-acceptance-evidence.md names, item by item; this file adds only:
 //  - the three paths a person can take on the Connect screen (no sign-in, a key, a sign-in through the fixture login server), each
 //    from the pasted address to Connected and then to a read; the open path for both protocol eras (a 2026-07-28-only server and a
@@ -9,7 +9,7 @@
 //  - an `input_required` answer with a question refused (nothing answered, one request), with a state-only one retried once as the control;
 //  - one script joining the fake Slack, Shopify and a trusted connection, and its calls sharing one cap across them: 200 run, the
 //    201st reaches nothing (what each server saw is read from the fixtures' own logs).
-// The built connector from the screen is e2e/real/connect-built-ui.spec.ts (#841), not here (docs/m4-acceptance-evidence.md, item A13).
+// The built connector from the screen is e2e/real/connect-built-ui.spec.ts, not here (docs/m4-acceptance-evidence.md, item A13).
 // Each test makes its own `mcp:<unique>` connection and removes it. It would fail if:
 //  - either era didn't connect by address from the screen, or a read worked in one of the three ways and not another, or an
 //    answer weren't the fixture's own (the data is the witness), or a script reached an untrusted or unconfirmed tool;

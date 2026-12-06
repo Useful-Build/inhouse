@@ -80,7 +80,7 @@ test('Composer: a multi-line question grows the field and keeps its lines; Send 
     return { h: el.clientHeight, scroll: el.scrollHeight, lines8: 8 * parseFloat(cs.lineHeight) + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) }
   })
   expect(capped.scroll).toBeGreaterThan(capped.h)
-  // Scrolled, its top edge fades, so a cut line reads as more above (M12).
+  // Scrolled, its top edge fades, so a cut line reads as more above.
   await expect.poll(() => field.evaluate(el => getComputedStyle(el).maskImage)).toContain('gradient')
   // The cap is exactly 8 lines of text plus the field's padding.
   expect(capped.h, `capped at ${capped.h}px, 8 lines are ${capped.lines8}px`).toBeCloseTo(capped.lines8, 0)

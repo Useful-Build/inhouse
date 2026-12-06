@@ -1,4 +1,4 @@
-// The CSP violations the guard (e2e/csp.ts) lets through (S-02b round 1): only the ones a test's own attack probe causes,
+// The CSP violations the guard (e2e/csp.ts) lets through: only the ones a test's own attack probe causes,
 // where the policy stopping it is the point of that test. Any other violation, on any page, still fails the test.
 import { DIAGRAM_FRAME_SCRIPT, DIAGRAM_WRAPPER_PAGE } from '../../shared/diagram-types.ts'
 
@@ -21,7 +21,7 @@ export const SCRIPT_PROBE_PARAM = 'fetch-probe'
 /** The page the diagram frame's drawing page reports from: it is srcdoc, and the app's own pages never are. */
 export const FRAME_PAGE = 'about:srcdoc'
 /**
- * P6: the other page a probe test (e2e/diagram-engines.spec.ts) makes inside the drawing frame: the empty about:blank one,
+ * The other page a probe test (e2e/diagram-engines.spec.ts) makes inside the drawing frame: the empty about:blank one,
  * which takes the frame's policies. The app never makes one.
  */
 export const FRAME_CHILD_PAGE = 'about:blank'
@@ -52,7 +52,7 @@ const url = (text: string): URL | null => {
 export function isProbeViolation(v: Violation): boolean {
   const blocked = url(v.blocked)
   if (!blocked) return false
-  // P6: the wrapper is a page at its own address (DIAGRAM_WRAPPER_PAGE), and its `frame-src 'none'` is what refuses the
+  // The wrapper is a page at its own address (DIAGRAM_WRAPPER_PAGE), and its `frame-src 'none'` is what refuses the
   // drawing frame's navigation, so that refusal is reported there. Only that: the navigation probe, by frame-src.
   if (isWrapperPage(v.page)) return v.directive === 'frame-src' && (blocked.hostname === NAV_PROBE_HOST || blocked.pathname.startsWith(NAV_PROBE_PATH))
   if (v.page !== FRAME_PAGE && v.page !== FRAME_CHILD_PAGE) return false

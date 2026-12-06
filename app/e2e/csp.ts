@@ -39,7 +39,7 @@ export const test = base.extend<{ cspExpectViolation: boolean; cspGuard: void }>
       expect(found.some(v => v.directive.startsWith('script-src')), 'The guard recorded no script-src violation, so it is not armed').toBe(true)
       return
     }
-    // S-02b: a violation a test's own attack probe causes is that test's point (e2e/support/csp-probes.ts says which:
+    // A violation a test's own attack probe causes is that test's point (e2e/support/csp-probes.ts says which:
     // a fetch-probe address on the diagram frame's page, and the navigation probe). Any other, on any page, fails it.
     const app = found.filter(v => !isProbeViolation(v))
     expect(app, `CSP violations: ${app.map(v => `${v.directive} blocked ${v.blocked} (${v.source}) on ${v.page}`).join('; ')}`).toEqual([])

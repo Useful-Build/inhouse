@@ -1,5 +1,5 @@
-// Stage 1 M3-S2 (N21) Node tests for the Shopify write set, part 2 (restock, reduce, refund), the write core's scope-aware
-// token reuse (#490), the fake upstream's strict document check (#489) and the store's currency. The operations' shared
+// Stage 1 M3-S2 Node tests for the Shopify write set, part 2 (restock, reduce, refund), the write core's scope-aware
+// token reuse, the fake upstream's strict document check and the store's currency. The operations' shared
 // cases (faults, stale accounts, scopes, strict arguments) run over every operation in shopify-ops.test.ts. Ways it can go
 // wrong, written first:
 // - the same idempotency key twice changes stock or refunds twice; a call with no key reaches Shopify;
@@ -7,8 +7,8 @@
 //   placed in another presentment currency; its transactions don't carry the amount; a line is restocked the wrong way;
 // - a refund lookup that failed says `sent: 'unknown'` (a query changes nothing) or is followed by the mutation;
 // - a refund that came back with another amount says `ok`;
-// - a token granted before `write_inventory` existed refuses a stock change until it expires (#490);
-// - the fake answers a malformed document, another mutation under a known name, or one with odd variables (#489);
+// - a token granted before `write_inventory` existed refuses a stock change until it expires;
+// - the fake answers a malformed document, another mutation under a known name, or one with odd variables;
 // - the currency is read on every account list, kept for another store, or taken from an odd answer.
 import { fc, test } from '@fast-check/vitest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

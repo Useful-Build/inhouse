@@ -108,7 +108,7 @@ export async function putNotifyChannels(c: NotifyRouteCtx): Promise<Response> {
     if (names.has(key)) return apiError('conflict', { reason: 'name_taken', current: { channelId: ch.channelId } })
     names.set(key, ch.channelId)
   }
-  // Stage 1 M2-N: moving the alerts mark gives the brand's grant, which takes the Slack account's generation. The hub owns
+  // Moving the alerts mark gives the brand's grant, which takes the Slack account's generation. The hub owns
   // the sign-in, so its connection date is copied in first (the same sync every write request runs: M2-D's
   // `hubAccountFacts`); else the grant would take the product's own clock and the first post's sync would revoke it as
   // `account_reconnected` before its first use. A hub that can't be read leaves the row as it is (logged), and the

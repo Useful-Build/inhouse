@@ -1,4 +1,4 @@
-// Property and unit tests for the tool-argument leak guard (Stage 1 M4-L, N49) against real D1 `taintStore`.
+// Property and unit tests for the tool-argument leak guard against real D1 `taintStore`.
 // Ways this can fail, written down first:
 //  1. a high-signal token returned by another tool (email, 8+ digits, #order, 12+ mixed alphanumeric) passes
 //     `argGuard` toward an untrusted connection under any encoding the fetch check knows: raw, 1 or 2 rounds of
@@ -237,7 +237,7 @@ describe('property: another tool’s token never passes argGuard toward an untru
     }
   }
 
-  // PR 911 review round 1: a connected write's values may hold the two joiners and the two emoji style selectors (S-39), which
+  // A connected write's values may hold the two joiners and the two emoji style selectors, which
   // no token's characters include. One inside a token must not split it into halves that match nothing.
   it('a joiner or emoji style selector inside another tool\'s token is still caught, wherever it sits and however it is written', async () => {
     const tokens = ['ada.fixture@example.com', '5550000001001', '#10421', 'ordA1b2C3d4E5f6']

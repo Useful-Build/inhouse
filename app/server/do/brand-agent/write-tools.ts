@@ -1,10 +1,10 @@
-// The hub's word on the connected tools' writes (Stage 1 M4-W2, N46), read inside BrandAgent: the runner's egress holds
+// The hub's word on the connected tools' writes, read inside BrandAgent: the runner's egress holds
 // no hub binding but ReadGateway (the P5 import boundary), so the `actions` route asks the object
 // (`BrandAgentRpc.writeTools`), as it does for the accounts (hub-accounts.ts).
 //
 // ConnectGateway.listWriteTools answers every confirmed `write` tool of every live, unpaused connection now, from the
 // hub's stored snapshot (never a live list), each with the connection's `generation`, `policyRev` and trust. That answer
-// is the only source of a write's connection, tool, `defHash`, generation and policy revision (N46): the product never
+// is the only source of a write's connection, tool, `defHash`, generation and policy revision: the product never
 // takes any of them from a request. The connection's name (`label`) is the one thing read from D1's copy
 // (`tool_connections.name`, the name the Inhouse team typed, our words): display only, never an input to a decision.
 // An answer that can't be read answers nothing (logged with a fixed code): every MCP write is then refused.

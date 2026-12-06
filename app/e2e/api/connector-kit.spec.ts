@@ -1,4 +1,4 @@
-// Stage 1 M4-P2 (N50): the connector kit's worked example, connected through the product's own routes on the test build (CI's
+// The connector kit's worked example, connected through the product's own routes on the test build (CI's
 // `test-build`, no container): a REST API with no MCP address becomes a tool from a built connector's id alone: prepare
 // (161), the key (166), the check (167), the tools and their confirm (168, 169), then a read through the egress `/hub/`
 // handler (the test-fakes hook's `hub` op runs it with a run's grant), the real Worker, the test hub's real ReadGateway,

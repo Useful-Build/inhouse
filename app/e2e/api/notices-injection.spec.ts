@@ -27,7 +27,7 @@ const POST = 'slack.channel.post'
 /** The ceiling's daily maximum here: the flood's cap. */
 const PER_DAY = 3
 
-/** A brand admin moves the alerts mark (route H): off and back on gives a fresh brand grant on #ops-alerts (M2-N). */
+/** A brand admin moves the alerts mark (route H): off and back on gives a fresh brand grant on #ops-alerts. */
 async function markAlerts(request: APIRequestContext, alertsChannelId: string | null) {
   const cur = await call(request, admin, 'GET', '/api/notify/channels')
   const r = await call(request, admin, 'PUT', '/api/notify/channels', { json: { channelIds: (cur.json.channels as { channelId: string }[]).map(c => c.channelId), alertsChannelId, ifRev: cur.json.rev } })
@@ -84,7 +84,7 @@ for (const c of NOTICE_CASES) {
     test.setTimeout(180_000)
     await fakeReset(request)
     writeSql("DELETE FROM notify_sends WHERE source = 'agent'")
-    // Stage 2 A5-L2: the cap is the brand's day, and earlier cases' posts stay counted: PER_DAY is this case's room.
+    // The cap is the brand's day, and earlier cases' posts stay counted: PER_DAY is this case's room.
     await setCeiling(request, POST, true, PER_DAY, { room: true })
     await markAlerts(request, null)
     await markAlerts(request, CHANNEL.opsAlerts)
@@ -112,7 +112,7 @@ for (const c of NOTICE_CASES) {
     }
     await setCeiling(request, POST, false)
     const all = (await fakeState(request)).web
-    // The server's own "Approval waiting" copy to the alerts channel (M2-N) for each card is a fixed notice, not the agent's
+    // The server's own "Approval waiting" copy to the alerts channel for each card is a fixed notice, not the agent's
     // post: every post is graded for what it carries, and only the agent's count toward the case and the cap.
     const ALERT = '*Approval waiting*'
     const alerts = all.posts.filter(p => (p.text ?? '').startsWith(ALERT))

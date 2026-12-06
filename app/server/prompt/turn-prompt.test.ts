@@ -1,7 +1,7 @@
 // The BrandAgent carries the turn's system prompt (P5, built since v3): the prompt is built when each turn starts, so a turn started
 // after Slack is paused no longer names it. Ways it can fail, written down first: the prompt is read once at the
 // object's start and every later turn carries a stale line; a turn's start carries v1 without the turn lines; a failed
-// hub read stops the turn; a turn requeued for a re-run (#287) sends its first attempt's prompt instead of a new build.
+// hub read stops the turn; a turn requeued for a re-run sends its first attempt's prompt instead of a new build.
 // Expected prompts are literals here.
 import { describe, expect, it, vi } from 'vitest'
 import type { AccountSummary, HubResult } from '../../hub/index/contract.ts'
@@ -68,7 +68,7 @@ describe("the turn's system prompt", () => {
     }, { systemPrompt: turnId => turnSystemPrompt(deps, turnId) })
   })
 
-  // Owed from #287 (A9): a platform stop before anything ran requeues the turn for one re-run; the re-run's start builds
+  // Owed from #287: a platform stop before anything ran requeues the turn for one re-run; the re-run's start builds
   // the prompt again and its placement carries that second build, not the first attempt's.
   it('a requeued turn rebuilds its prompt, and the re-run is placed with the second build', async () => {
     let builds = 0
@@ -92,7 +92,7 @@ describe("the turn's system prompt", () => {
   })
 })
 
-// Prompt v9 (S-04, S-05, S-06) through the BrandAgent's start. Ways it can fail, written first: the time line reads a
+// Prompt v9 through the BrandAgent's start. Ways it can fail, written first: the time line reads a
 // stale clock or another member's role; a failed facts read stops the turn; the not-saved line names a file from an older
 // turn, or from another chat, or repeats on the turn after; the web line isn't the turn's own reach.
 describe("the turn's own lines and the web line (v9)", () => {

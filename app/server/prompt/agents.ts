@@ -2,7 +2,7 @@
 // prompt (`prompt`), sent in `RunStart.agents`. Words only: the runner owns each helper's tools and model
 // (runner/src/guards/agents.ts), so nothing here can widen what a helper may do. A helper doesn't see the main system
 // prompt or the chat, so its prompt carries the same data rule and links rule as the main prompt (system.ts).
-// Orchestrator text: a change is a new SYSTEM_PROMPT_VERSION with eval results (N20).
+// Orchestrator text: a change is a new SYSTEM_PROMPT_VERSION with eval results.
 import type { HelperAgents } from '../../shared/protocol/index.ts'
 
 /** The rules every helper keeps, the main prompt's injection guard and links rule in a helper's words. */

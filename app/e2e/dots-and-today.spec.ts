@@ -149,7 +149,7 @@ test('Composer logo row with a longer list: +N and the count match', async ({ pa
   await start(page, '#/today')
   expect(applied, 'fixture applied to the bundle').toBe(true)
   // Klaviyo is still being connected (its tool details say so), so the agent reads six of the seven: the row, the
-  // count and the menu all say six (M17).
+  // count and the menu all say six.
   const chip = page.getByRole('button', { name: /Tools read in this chat/ })
   await expect(chip).toContainText('6 of 7 tools connected')
   await expect(chip.locator('img')).toHaveCount(3)

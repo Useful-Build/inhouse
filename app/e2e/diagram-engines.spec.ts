@@ -213,7 +213,7 @@ test('Diagram frame (every engine): a window, a srcdoc page or an about:blank pa
   expect(await blank.evaluate(() => typeof (window as unknown as { RTCPeerConnection?: unknown }).RTCPeerConnection), 'the stated WebRTC residual').toBe('function')
 })
 
-// P6 (#923 round 2): one hostile figure in a chat's frame could read the diagrams drawn after it in another chat. Each
+// One hostile figure in a chat's frame could read the diagrams drawn after it in another chat. Each
 // chat draws in a frame of its own.
 test('Diagram frame (every engine): a new chat draws its diagrams in a fresh frame, and the last chat\'s frame is gone', async ({ page }) => {
   const logged = errors(page)

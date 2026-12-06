@@ -1,5 +1,5 @@
 // Helpers for the permission tests (server/permissions/*.test.ts, in the Workers runtime). Never imported by the Worker.
-// They write rows directly: no route writes the ceiling in M2 (N2), and the grant writer is the outbox's (M2-B).
+// They write rows directly: no route writes the ceiling in M2, and the grant writer is the outbox's.
 import type { MemberRole } from '../../shared/contract/members.ts'
 import { CEILING_LIMIT_DEFAULTS } from './ceiling.ts'
 import { MCP_WRITES_KEY } from './mcp-writes.ts'
@@ -8,7 +8,7 @@ import type { CeilingFacts, GrantFacts, WriteOperationKey } from './types.ts'
 import { scopeKeyOf } from './resolve.ts'
 
 /**
- * Stage 2 A4: the scope key of a tag call on `shop` for exactly these tags (default `vip`, `tagArgs`'s), as `resolve`
+ * The scope key of a tag call on `shop` for exactly these tags (default `vip`, `tagArgs`'s), as `resolve`
  * gives it: the shop and the tag set's digest, written out here (a core file never imports a pack's;
  * operations.test.ts holds it equal to the pack's `tagsDigest` and `resolve`).
  */
@@ -24,20 +24,20 @@ export async function resetPermissions(db: D1Database): Promise<void> {
     db.prepare('DELETE FROM permission_item_releases'),
     db.prepare('DELETE FROM permission_uses'),
     db.prepare('DELETE FROM permission_grants'),
-    // Stage 2 S-41: the routines a routine grant names (the claim reads that its routine is live).
+    // The routines a routine grant names (the claim reads that its routine is live).
     db.prepare("DELETE FROM routines WHERE id LIKE 'rt_perm%' OR id IN ('rt_AAAAAAAAAAAAAAAAAAAAAA', 'rt_BBBBBBBBBBBBBBBBBBBBBB')"),
     db.prepare('DELETE FROM permission_ceiling'),
     db.prepare('DELETE FROM notify_channels'),
     db.prepare('DELETE FROM connector_accounts'),
-    // Stage 2 A6: the master switch for connected tools' writes (the claim reads it): back to missing, which is on.
+    // The master switch for connected tools' writes (the claim reads it): back to missing, which is on.
     db.prepare(`DELETE FROM settings WHERE owner = 'brand' AND key = '${MCP_WRITES_KEY}'`),
-    // Stage 2 S-40: the connected tool members may approve (the claim and the answer read it): back to none.
+    // The connected tool members may approve (the claim and the answer read it): back to none.
     db.prepare(`DELETE FROM settings WHERE owner = 'brand' AND key = '${MEMBERS_APPROVE_KEY}'`),
   ])
 }
 
 /**
- * Stage 2 S-40: `t:mcp_member_approve` stored as this exact text (`settings.value_json`: `'"mcp:notes"'`, or any forged
+ * `t:mcp_member_approve` stored as this exact text (`settings.value_json`: `'"mcp:notes"'`, or any forged
  * text), or reset (null, stored as `null`). As the settings store does, the row is never deleted and every write moves
  * its revision (a card is covered only at the revision it was pinned to, 0898), so a mark removed and put back is a new
  * revision here too.
@@ -57,7 +57,7 @@ export async function pinnedMarkRev(db: D1Database, accountId: string): Promise<
 }
 
 /**
- * Stage 2 A6: `t:mcp_writes` stored as this exact text (`settings.value_json`: `'false'`, `'true'`, `'null'`, or any
+ * `t:mcp_writes` stored as this exact text (`settings.value_json`: `'false'`, `'true'`, `'null'`, or any
  * forged text), or no row at all (null).
  */
 export async function mcpWritesSetting(db: D1Database, valueJson: string | null): Promise<void> {
@@ -110,7 +110,7 @@ export async function channel(db: D1Database, id: string, name: string, addedBy:
 
 /**
  * A grant row as the facts say (scope JSON from the key's `name=value` parts). `unitsMax` may be left out: the row then
- * takes 0760's default of 1, M2's one unit per call. `sourceAction` (Stage 2 A4): the card that made it (`sourceCard`).
+ * takes 0760's default of 1, M2's one unit per call. `sourceAction`: the card that made it (`sourceCard`).
  */
 export type GrantRowInput = Omit<GrantFacts, 'unitsMax'> & { unitsMax?: number; sourceAction?: string }
 
@@ -127,13 +127,13 @@ export async function insertGrant(db: D1Database, g: GrantRowInput, at = 1): Pro
     g.id, g.holder, g.holder.startsWith('member:') ? g.holder.slice('member:'.length) : null, g.accountId, g.accountGen, g.operation,
     JSON.stringify(scopeOfKey(g.scopeKey)), g.scopeKey, g.perDay, g.unitsMax ?? 1, g.policyRev,
     g.holder.startsWith('member:') ? g.holder.slice('member:'.length) : 'm_system', g.grantedRole, g.ceilingRev, g.sourceAction ?? null, at, g.revokedAtMs,
-    // Stage 2 S-41: a routine grant's routine and instruction digest (0895).
+    // A routine grant's routine and instruction digest (0895).
     g.routine?.id ?? null, g.routine?.instructionSha ?? null,
   ).run()
 }
 
 /**
- * Stage 2 S-41: a live team routine with this id, made by `creatorId`, its instruction as given (`deleted`: soft-deleted).
+ * A live team routine with this id, made by `creatorId`, its instruction as given (`deleted`: soft-deleted).
  * Its other columns are the routines tests' defaults.
  */
 export async function routineRow(db: D1Database, r: { id: string; creatorId: string; instruction?: string; name?: string; deleted?: boolean }): Promise<void> {
@@ -146,7 +146,7 @@ export async function routineRow(db: D1Database, r: { id: string; creatorId: str
 }
 
 /**
- * Stage 2 A4: a card a grant can name as its `source_action` (the Permissions list takes a tag grant's tags from it): a
+ * A card a grant can name as its `source_action` (the Permissions list takes a tag grant's tags from it): a
  * waiting ask card on this operation, scope key and arguments, written directly.
  */
 export async function sourceCard(db: D1Database, s: { id: string; operation: WriteOperationKey; accountId?: string; scopeKey: string; args: unknown }): Promise<string> {

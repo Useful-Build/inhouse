@@ -1,4 +1,4 @@
-// Stage 1 M4-K3 (N48): writes a code_run script proposed, through the egress's `/hub/` handler (handleHub), its proposals
+// Writes a code_run script proposed, through the egress's `/hub/` handler (handleHub), its proposals
 // leg (script-proposals.ts), the outbox's `request` and the real D1, with a fake hub (its `callTool` answers what a
 // script would have proposed) and a fake BrandAgent (admission and the stored sets). Ways it can fail, written first
 // (N53's K3 plants among them):

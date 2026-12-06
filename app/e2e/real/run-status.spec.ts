@@ -2,8 +2,8 @@
 // has no container turns, so the test plays the server's part: it answers the send (route 29) and holds the socket
 // (route 34) with Playwright's `routeWebSocket`, sending each frame when it chooses. The page, the client's socket, its
 // reducer and the screen are the real ones. It would fail if: the run's own first message showed as a queued chip, or the
-// dock moved while the turn was placed (W1); the line said "Reading your question" or any word no event sent (W6); the
-// line stayed once the answer's words showed (W7); or after `turn.finished`, with `run.finished` still held, the composer
+// dock moved while the turn was placed; the line said "Reading your question" or any word no event sent; the
+// line stayed once the answer's words showed; or after `turn.finished`, with `run.finished` still held, the composer
 // still offered Stop or the sidebar row still said "Answering now" (the dead Stop).
 import type { WebSocketRoute } from '@playwright/test'
 import { expect, test } from '../support/test-build/index.js'
@@ -75,7 +75,7 @@ test('the line comes only from events and goes with the answer; the composer is 
   await expect(line).toHaveCount(0)
 })
 
-// S-50: an image the agent saved shows under its answer, from the Library's own signed-in file route; the page's CSP
+// An image the agent saved shows under its answer, from the Library's own signed-in file route; the page's CSP
 // stays as it is (the image is same-origin), and the chip below keeps Download.
 const PNG_1PX = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
 const FILE = 'f_Chartaaaaaaaaaaaaaaaaa'

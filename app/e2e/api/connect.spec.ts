@@ -91,7 +91,7 @@ test("another member's state is refused: Inhouse member X starts, Inhouse member
   expect((await fakeState(request)).mcp.issuedTokens, 'no code was exchanged for the wrong member').toEqual(before.mcp.issuedTokens)
 })
 
-// Changed for Stage 1 M4-X (W1): route B also takes an Admin back from a connection's sign-in (connections-admin.spec.ts),
+// Changed for Stage 1 M4-X: route B also takes an Admin back from a connection's sign-in (connections-admin.spec.ts),
 // so an Admin with Slack's (or any non-connection) state gets a 303 `state_invalid` there, still before any hub call.
 test('Admin and Member get 403 on route A, a Member on route B, and an Admin\'s non-connection return reaches no hub', async ({ request }) => {
   const before = await fakeState(request)
@@ -182,7 +182,7 @@ test('a refresh racing a disconnect: the end state is disconnected, no token, no
       return (await fakeState(request)).mcp.refreshSends.length
     }, { message: 'an alarm on a connected account sends a refresh once it is due', timeout: 15_000 }).toBeGreaterThan(sendsBefore)
 
-    // The race (CH-19): the fake holds the next refresh's answer, so the disconnect commits while that refresh is in flight. The alarm
+    // The race: the fake holds the next refresh's answer, so the disconnect commits while that refresh is in flight. The alarm
     // is fired until a refresh is seen entering: one that comes back first wasn't due yet and only re-armed itself. The hub's own alarm
     // refreshes too: with a 1-second token it is due every half second (core.ts #doRefresh sets it), so the refresh held may be the
     // hub's own rather than this hook's, and more than one refresh can go out between `atHold` and the hold (a CI run saw two). What
@@ -298,7 +298,7 @@ function strictHubResult(body: unknown): string | null {
     const v = b.value
     if (Array.isArray(v)) {
       for (const row of v) {
-        // Stage 1 M2-D: the Shopify row may also carry its write store's handle (`shop`); M3-S2: with it, the store's
+        // The Shopify row may also carry its write store's handle (`shop`); M3-S2: with it, the store's
         // currency (`currency`, only beside a handle). No other row may carry either.
         const shopify = (row as { connector?: unknown }).connector === 'shopify'
         const shopifyShapes = [[...SUMMARY_KEYS, 'shop'], [...SUMMARY_KEYS, 'shop', 'currency']]

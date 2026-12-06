@@ -1,4 +1,4 @@
-// A long job's row and result card in the chat (Stage 1 M1-D) on the test build, desktop and phone, light and dark. A
+// A long job's row and result card in the chat on the test build, desktop and phone, light and dark. A
 // job needs a container turn, which this build has none of, so each test answers route 100 (`GET /api/chats/:id/job`)
 // and route 101 (Cancel) itself with Playwright's `page.route`, as routine-last-runs.spec.ts answers route 86: the page,
 // the client's reading of the answer and the card are the real ones. The sandbox's e2e/api/jobs.spec.ts proves the

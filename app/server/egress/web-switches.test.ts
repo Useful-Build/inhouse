@@ -1,4 +1,4 @@
-// M1-F (N7): the brand's web switches, an Admin's to flip, against the real migrations and a fake network that counts
+// The brand's web switches, an Admin's to flip, against the real migrations and a fake network that counts
 // every call (DNS over HTTPS and page requests alike). Ways it can fail, written down first:
 //  1. with reading web pages off, the egress still makes a DNS lookup or a page request, or runs the leak check first;
 //  2. a session that was already running (or a redirect already under way) keeps reading pages after an Admin turns it
@@ -177,13 +177,13 @@ describe('what a turn is resolved with (failure 4)', () => {
     expect(await (await handleWebFetch(new Request('https://example.com/'), webDeps(net.f).d)).text()).toBe(webRefusalBody('off'))
     expect(net.calls).toEqual([])
   })
-  // #755: an unparseable mode or host list reads as never set unless it fails closed.
+  // An unparseable mode or host list reads as never set unless it fails closed.
   it.each([
     ['a host list', { 't:webfetch': 'not json' }],
     ['a mode', { 't:webfetch_mode': 'not json' }],
     ['a mode over a good list', { 't:webfetch_mode': 'not json', 't:webfetch': '"example.com"' }],
     ['both', { 't:webfetch_mode': 'not json', 't:webfetch': 'not json' }],
-    // #763: the egress reads both rows and refuses; a valid `open` beside a corrupt list must not read as open.
+    // The egress reads both rows and refuses; a valid `open` beside a corrupt list must not read as open.
     ['a list beside a valid open mode', { 't:webfetch_mode': '"open"', 't:webfetch': 'not json' }],
   ])('a routine turn reads %s that does not parse as no website (fail closed), never as open', async (_n, rows) => {
     await db.prepare("DELETE FROM settings WHERE owner = 'brand' AND key IN ('t:webfetch', 't:webfetch_mode')").run()

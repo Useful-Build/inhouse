@@ -1,4 +1,4 @@
-// Stage 1 M4-T (N44, N45, N49) on the test build: reads from a tool connected by address, live, through the real
+// Stage 1 M4-T on the test build: reads from a tool connected by address, live, through the real
 // Worker's egress `/hub/` handler (the test-fakes hook's `hub` op runs it with a run's grant), the test hub's real
 // ReadGateway, SignIn objects and connectionCall, and M4-F's fixture servers (both eras). Each test prepares and removes
 // its own `mcp:<unique>` connection with no credential (`path: 'none'`). "Nothing reached the server" is read from the

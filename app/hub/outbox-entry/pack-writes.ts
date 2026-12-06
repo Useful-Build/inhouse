@@ -1,4 +1,4 @@
-// The write seam's core half (Stage 1 M7-H1, N75, N79): what a pack hands the hub's write and connect paths, and the
+// The write seam's core half: what a pack hands the hub's write and connect paths, and the
 // pure builders that turn the packs' lists (hub/packs/writes.ts) into tables. Each builder checks its table complete and
 // throws when it isn't, so a half-registered pack fails at Worker start and in every test, never as a missing row.
 // The core runs `slack.channel.post` and `mcp.tool.call` itself (gateway.ts); every other write key is a pack's.

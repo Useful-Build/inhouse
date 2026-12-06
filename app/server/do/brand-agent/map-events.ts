@@ -26,7 +26,7 @@ export function mapSdkMessage(message: Record<string, unknown>, truncated: boole
   const out: MappedBlock[] = []
   for (const block of inner.content) {
     if (!isRecord(block)) continue
-    // S-26: the egress's mark on a text it checked for leaking addresses (egress/answer-links.ts); only exactly `true` counts.
+    // The egress's mark on a text it checked for leaking addresses (egress/answer-links.ts); only exactly `true` counts.
     if (block.type === 'text' && typeof block.text === 'string' && block.text !== '' && !subagent) {
       out.push({ kind: 'text', text: block.text, ...(block[LINKS_CHECKED] === true ? { linksChecked: true as const } : {}) })
     }

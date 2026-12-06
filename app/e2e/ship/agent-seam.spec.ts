@@ -1,4 +1,4 @@
-// Ship spec for the agent seam (P1): the demo reads exactly as it did before times, amounts and the client moved behind
+// Ship spec for the agent seam: the demo reads exactly as it did before times, amounts and the client moved behind
 // the seam. Recorded at 1440x900 and 390x844 on the demo preview. After the first load, every page is opened through the
 // UI, as a person would (sidebar buttons, "See all", "New chat"; on a phone the sidebar is the drawer behind Menu).
 import { expect, test, type Fx } from '../support/fx.js'
@@ -56,7 +56,7 @@ async function sidebar(page: Page) {
 
 async function goTo(page: Page, name: string) {
   const side = await sidebar(page)
-  // Usage lives in the account menu, not the sidebar's nav (#226).
+  // Usage lives in the account menu, not the sidebar's nav.
   if (name === 'Usage') {
     await side.getByRole('button', { name: /account and settings/i }).click()
     await page.getByRole('menu', { name: 'Account' }).getByRole('menuitem', { name: 'Usage', exact: true }).click()

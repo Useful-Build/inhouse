@@ -1,4 +1,4 @@
-// `resolve` (N9): a proposal (an operation and the model's raw arguments) becomes a `Resolved`, or a refusal. The model
+// `resolve`: a proposal (an operation and the model's raw arguments) becomes a `Resolved`, or a refusal. The model
 // supplies only the operation and the arguments; the server derives everything else. The account and its generation
 // come from the brand's connected account (`connector_accounts.connected_at_ms`), never from the arguments; the scope,
 // the counts, the effects and `memberMay` from the operation's entry. Pure; async only for WebCrypto's digest.
@@ -33,7 +33,7 @@ export const resolve: ResolveFn = async (f, p) => {
   const parsed = entry.args.safeParse(p.args)
   if (!parsed.success) return refuse('invalid_args', invalidArgsText(parsed.error.issues))
   const args = parsed.data
-  // The account and its generation: a compiled connector's connected account, or (Stage 1 M4-W2, N46) the runtime
+  // The account and its generation: a compiled connector's connected account, or the runtime
   // connection the arguments name, as the hub answers for it now (`f.connections`: live, unpaused, the tool one of its
   // confirmed write tools). Its generation is the hub's, never the request's; the tool's hash and the connection's
   // policy revision come in through the entry's scope the same way.
@@ -53,7 +53,7 @@ export const resolve: ResolveFn = async (f, p) => {
     accountGen = account.connectedAtMs
   }
   const scope = await entry.scope(args, f)
-  // An entry's scope refuses a target the brand didn't list, or (Stage 1 M3-S2) an argument or account fact the brand's
+  // An entry's scope refuses a target the brand didn't list, or an argument or account fact the brand's
   // account can't take: a refund in another currency than the shop's, or while the shop's currency isn't known.
   if ('refuse' in scope) {
     const reason = scope.refuse

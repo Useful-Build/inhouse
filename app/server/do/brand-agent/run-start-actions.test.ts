@@ -1,4 +1,4 @@
-// The write tools' server in a turn's start (Stage 1 M2-D; N1, N2, N14). Ways it can fail: a start carries `actions`
+// The write tools' server in a turn's start. Ways it can fail: a start carries `actions`
 // while no operation is on for the brand (the runner would then list write tools in a deployable build), carries
 // `actions: false` (a runner on an image before v4, a strict schema without the key, would refuse every run), or the
 // start with it no longer parses as the protocol's.
@@ -53,7 +53,7 @@ describe('the engine: each start asks whether an operation is on', () => {
   })
 })
 
-// Stage 1 M2-G (N20): the prompt says the agent can act exactly when the start carries `actions`. Ways it can fail: the
+// The prompt says the agent can act exactly when the start carries `actions`. Ways it can fail: the
 // start reads the ceiling again apart from the prompt (an operation turned off between the two reads gives words without
 // tools, or tools the words don't mention), or a builder that failed (the static v2, which names no operation) still
 // starts with `actions`.

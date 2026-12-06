@@ -1,4 +1,4 @@
-// WriteGateway's logic (Stage 1 M2-C, N13) as plain functions over injected deps so the Node project tests every path
+// WriteGateway's logic as plain functions over injected deps so the Node project tests every path
 // without workerd. entry.ts is the thin WorkerEntrypoint<Env> wrapper over this.
 //
 // The binding (`HUB_WRITE`) is the boundary: there is no caller-supplied scope to trust. Every request is checked by
@@ -18,13 +18,13 @@ export type WriteOperationInput = {
   accountId: string
   expect: { connectedAtMs: number; shop?: string }
   args: unknown
-  /** Stage 1 M3-S2: the request's idempotency key, passed on to an operation whose mutation takes one. */
+  /** The request's idempotency key, passed on to an operation whose mutation takes one. */
   idempotencyKey?: string
 }
 
 /**
- * A Shopify write: the operation travels with the input (the write SignIn runs every `shopify.` operation, M3-S1). Stage 1
- * M7-H1 (N79): typed by the pack write keys (pack-writes.ts), the core's name for the same keys.
+ * A Shopify write: the operation travels with the input (the write SignIn runs every `shopify.` operation, M3-S1).
+ * Typed by the pack write keys (pack-writes.ts), the core's name for the same keys.
  */
 export type ShopifyWriteOperationInput = WriteOperationInput & { operation: PackWriteKey }
 
@@ -32,19 +32,19 @@ export type WriteGatewayDeps = {
   shopifyWrite(input: ShopifyWriteOperationInput): Promise<WriteResult>
   slackChannelPost(input: WriteOperationInput): Promise<WriteResult>
   /**
-   * Stage 1 M4-W2 (N46): one MCP write through the connection's own object (connections/write-call.ts). Reached only
+   * One MCP write through the connection's own object (connections/write-call.ts). Reached only
    * while `mcpWritesOn` is true; the arguments are checked first (`McpWriteArgsSchema`).
    */
   mcpToolCall(input: McpWriteInput): Promise<WriteResult>
   /**
-   * Stage 2 A6: the hub's half of the master switch for writes in tools connected by address (connections/mcp-writes.ts
+   * The hub's half of the master switch for writes in tools connected by address (connections/mcp-writes.ts
    * `hubMcpWritesOn`). False: every MCP write is refused, `sent: 'no'`.
    */
   mcpWritesOn: boolean
   now?: () => number
 }
 
-/** Stage 1 M4-W2 (N46): an MCP write's arguments as the product sends them: the server's tool name and the model's arguments. */
+/** An MCP write's arguments as the product sends them: the server's tool name and the model's arguments. */
 const McpWriteArgsSchema = z.strictObject({ tool: ServerToolNameSchema, arguments: z.record(z.string(), z.unknown()) })
 
 /** The write SignIn's method `shopifyWrite` calls when the write app is configured (entry.ts). */
@@ -65,7 +65,7 @@ export type ConnectionOpStub = { connectionOp(accountId: string, op: string, req
 const BEFORE_OP: ReadonlySet<string> = new Set(['invalid_args', 'not_built', 'unknown_tool', 'not_configured'])
 
 /**
- * Stage 1 M4-W2 (N46): one MCP write through the connection's object (connections/write-call.ts `writeCallOp`), its
+ * One MCP write through the connection's object (connections/write-call.ts `writeCallOp`), its
  * answer read as plain data and released. The op answers its WriteResult inside `ok`; a refusal the object gave before
  * the op ran sent nothing (`sent: 'no'`); anything else (a thrown op, `internal`, an answer that isn't a WriteResult) may
  * have followed a send, so it is `sent: 'unknown'` ("Needs a check"), never `no`.
@@ -124,7 +124,7 @@ export async function runWriteAction(deps: WriteGatewayDeps, req: WriteRequest):
       result = await deps.slackChannelPost({ accountId, expect, args })
       break
     case 'mcp.tool.call': {
-      // Stage 1 M4-W2 (N46): the switch first, then the arguments, then the pins (the schema already holds all three
+      // The switch first, then the arguments, then the pins (the schema already holds all three
       // together for this operation); only then the connection's object. Each refusal here sent nothing. S-39: the raw
       // arguments meet the product's own rules here too, whatever stored the call (shared/mcp-args-guard.ts: the same
       // caps, no `__proto__`, `constructor` or `prototype` key, no direction, tag or other format character, joiners
@@ -142,8 +142,8 @@ export async function runWriteAction(deps: WriteGatewayDeps, req: WriteRequest):
       break
     }
     default:
-      // Stage 1 M7-H1 (N79): every other key is a pack's, run by its handler (hub/packs/writes.ts; the table is complete at
-      // load). One hub call per item (N22): `item` changes nothing here. The idempotency key goes on to the write core, which
+      // Every other key is a pack's, run by its handler (hub/packs/writes.ts; the table is complete at
+      // load). One hub call per item: `item` changes nothing here. The idempotency key goes on to the write core, which
       // requires it for an operation whose mutation takes one (stock and refunds, M3-S2) and ignores it elsewhere.
       result = await WRITE_HANDLERS[operation].run(deps, { operation, accountId, expect, args, ...(idempotencyKey !== undefined ? { idempotencyKey } : {}) })
   }

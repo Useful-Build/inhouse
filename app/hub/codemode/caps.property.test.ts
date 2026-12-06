@@ -1,4 +1,4 @@
-// code_run's caps as a property (Stage 1 M4-K1, N47): over random mixes of `shop.graphql`, a compiled tool's call and a
+// code_run's caps as a property: over random mixes of `shop.graphql`, a compiled tool's call and a
 // connection's read, fired all at once (`Promise.all`), ScriptApi over tools-binding.ts's backend holds
 //  - one count of MAX_CALLS across every kind (never per tool or per kind): the call past it reaches nothing;
 //  - one byte total across every kind, each answer charged what its upstream read before any shaping (the shaped value
@@ -123,7 +123,7 @@ const CALL_FOR: Record<Kind, (api: ScriptApi, size: number) => Promise<unknown>>
 }
 
 describe('code_run\'s caps over random call mixes', () => {
-  // S-22: MAX_CALLS is 200 and MAX_READ_BYTES 32 MiB, so a run builds bigger answers; the time limit is the run's, not the rule's.
+  // MAX_CALLS is 200 and MAX_READ_BYTES 32 MiB, so a run builds bigger answers; the time limit is the run's, not the rule's.
   test.prop([fc.array(step, { minLength: 1, maxLength: MAX_CALLS + 4 })], { numRuns: 120 })(
     'one count, one byte total charged before shaping, one call in flight, across every kind',
     async steps => {

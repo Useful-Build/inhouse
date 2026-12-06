@@ -1,4 +1,4 @@
-// Ship spec for the backend core (P2): sign in, see your own name and role, change a setting, reload and it's there, the
+// Ship spec for the backend core: sign in, see your own name and role, change a setting, reload and it's there, the
 // audit log shows it, a photo, a Member's limits, two tabs in conflict, the support grant, an invite and a refused
 // person. S1 to S9 run on the TEST BUILD (`ship.yml` with build=test): the test issuer signs each seeded person in
 // (e2e/support/clients/real.ts), so nothing here is a secret and no run touches a house or brand account.
@@ -401,7 +401,7 @@ test('S7: The Admin grants the Inhouse team support access; the Inhouse principa
   await settingsPage(alex, 'Team settings', 'Data and access')
   await expect(row(alex, 'Inhouse team access')).toContainText('Ended')
   // What the grant never covered still opens: the Inhouse agent page reads the technical settings, and the seeded host shows
-  // (Stage 1 M2-I: the product has no Stage and plan page). The list of websites shows it on any screen (Stage 2 A2).
+  // (Stage 1 M2-I: the product has no Stage and plan page). The list of websites shows it on any screen.
   await settingsPage(alex, 'Team settings', 'Inhouse agent')
   await expect(main(alex).getByRole('region', { name: 'Websites it may read', exact: true })).toContainText('example.com')
   const sign = await signIn(inhouse.subject, 'inhouse')

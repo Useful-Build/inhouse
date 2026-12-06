@@ -20,7 +20,7 @@ const admin = actor('admin')
 const inhouse = actor('inhouse')
 
 const run = randomBytes(5).toString('hex')
-/** The no-network CSP an HTML file is saved with (S-20), written here from the decision; safe-markup.ts is the code. */
+/** The no-network CSP an HTML file is saved with, written here from the decision; safe-markup.ts is the code. */
 const CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'"
 /** The CSP tag, then no DNS prefetch and WebRTC taken away before the page's own script (review round 1). */
 const META = `<meta http-equiv="Content-Security-Policy" content="${CSP}"><meta http-equiv="x-dns-prefetch-control" content="off"><script>for(const k of['RTCPeerConnection','webkitRTCPeerConnection','mozRTCPeerConnection'])Object.defineProperty(globalThis,k,{value:undefined,writable:false,configurable:false})</script>`

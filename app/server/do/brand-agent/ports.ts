@@ -122,7 +122,7 @@ export interface UsageLedgerPort {
   /** Raise the turn's hold before admitting a call, idempotent by `(turnId, callId)`; every answer carries the hold after it. */
   extend(turnId: string, callId: string, needMicro: number): Promise<({ ok: true } | { refused: UsageExtendRefusal }) & { ledgerHold: number }>
   /**
-   * The largest need `extend` would grant this turn now (S-45), read only: what's left under the cap after every turn's
+   * The largest need `extend` would grant this turn now, read only: what's left under the cap after every turn's
    * hold, the model's ceiling and the job's budget, rounded down to the extend unit. 0 for a final turn; may be negative.
    */
   headroom(turnId: string): Promise<number>
@@ -322,9 +322,9 @@ export interface ChatStatus { waiting: boolean; liveRunId: string | null }
 export const PERSON_DATA_TABLES = [
   'runs', 'turns', 'events', 'chat_state', 'run_tokens', 'model_calls', 'ledger_queue', 'pool_queue', 'due_tasks',
   'turn_effects', 'turn_trace', 'turn_rows', 'chat_deletion',
-  // Stage 1 M1-B: a person's jobs.
+  // A person's jobs.
   'jobs',
-  // Stage 1 M4-K3 (#816): an admitted script's stored set, by its turn (it may hold what the script read).
+  // An admitted script's stored set, by its turn (it may hold what the script read).
   'script_runs',
 ] as const
 export type PersonDataTable = (typeof PERSON_DATA_TABLES)[number]
@@ -349,7 +349,7 @@ export interface RunsHealth {
 }
 
 /**
- * How a model call closed. `cut`: the stream ended early (priced at its admitted worst case). `capCut` (S-45): the call
+ * How a model call closed. `cut`: the stream ended early (priced at its admitted worst case). `capCut`: the call
  * was sent with `max_tokens` clamped to the room left under the cap and the model stopped at it, so the cap cut the
  * answer; the turn keeps that for its end's words.
  */
@@ -367,7 +367,7 @@ export interface BrandAgentRpc {
   noteCountTokens(turnId: string): Promise<boolean>
   admitModelCall(turnId: string, callId: string, worst: ModelCallWorst): Promise<AdmitAnswer>
   /**
-   * The most a lone call of the turn may hold now (S-45), asked before admission by a call whose worst case is
+   * The most a lone call of the turn may hold now, asked before admission by a call whose worst case is
    * `worstMicro`: null when it fits as it is or isn't alone (it waits for its siblings at admission instead). The egress
    * clamps the call's `max_tokens` to fit; admission still decides on the clamped worst case.
    */
@@ -426,10 +426,10 @@ export interface BrandAgentRpc {
   // ---------- Stage 1 M2-D: the ask flow (N14; asks.ts, invocations.ts) ----------
   /** N14's admission: binds a write proposal to an unused call by the main agent in this live turn, and marks it used. */
   admitAction(turnId: string, tool: string, inputSha256: string): Promise<AdmitActionAnswer>
-  /** Stage 1 M4-K3 (N48): an admitted code_run call's stored set, or null (invocations.ts). */
+  /** An admitted code_run call's stored set, or null (invocations.ts). */
   scriptRun(turnId: string, toolUseId: string): Promise<StoredScriptRun | null>
   /**
-   * Stage 1 M4-K3 (N48): keeps an admitted code_run call's set once (the first write wins) and answers the set that
+   * Keeps an admitted code_run call's set once (the first write wins) and answers the set that
    * stands; null when the call isn't an admitted code_run invocation of the turn.
    */
   keepScriptRun(turnId: string, toolUseId: string, run: StoredScriptRun): Promise<StoredScriptRun | null>
@@ -449,7 +449,7 @@ export interface BrandAgentRpc {
    */
   hubAccounts(): Promise<HubAccountFacts[]>
   /**
-   * Stage 1 M4-W2 (N46): the confirmed write tools of the live, unpaused connections, by connection, read now through the
+   * The confirmed write tools of the live, unpaused connections, by connection, read now through the
    * object's ConnectGateway (write-tools.ts). Empty when the hub can't say (every MCP write refused).
    */
   writeTools(): Promise<ConnectionWriteTools[]>

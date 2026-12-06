@@ -109,7 +109,7 @@ const logSince = async (request: APIRequestContext, from: number): Promise<LogLi
 }
 /**
  * The log's mark is its last number (`logSeq`), never its length: the log keeps its newest 10,000 entries, so at the cap
- * its length stops growing and a slice by length reads nothing, which makes every "nothing happened" check pass vacuously (#880).
+ * its length stops growing and a slice by length reads nothing, which makes every "nothing happened" check pass vacuously.
  */
 const fixtureMark = async (request: APIRequestContext): Promise<number> => ((await fakeState(request)) as unknown as { fixtures: { logSeq: number } }).fixtures.logSeq
 const linesFor = (mark: number, id: string) => auditAfter(mark).filter(l => l.target_id === id).map(l => [l.action, l.actor_id, JSON.parse(l.args_json)])

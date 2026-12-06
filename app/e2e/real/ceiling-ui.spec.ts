@@ -1,4 +1,4 @@
-// Stage 1 M3-C (N26, N27) on the test build: Settings > What the agent can do, and the Slack notices page's disclosure,
+// Stage 1 M3-C on the test build: Settings > What the agent can do, and the Slack notices page's disclosure,
 // on desktop and phone. It would fail if:
 //  - the Inhouse team couldn't switch an operation on and set its limits from the page (the test build turns editing on),
 //    the page didn't show the new values after the save, or lowering a limit didn't warn that Always allow ends;
@@ -6,7 +6,7 @@
 //  - marking a channel for alerts while posting is on didn't say, before the save, that it lets the agent post there
 //    without asking up to the effective daily limit, or the alerts channel's row didn't then say a standing permission
 //    exists, with a way to Always allowed where it is removed;
-//  - (Stage 2 A6) the Inhouse team couldn't switch writes in connected tools off and back on from the page, the switch
+//  - the Inhouse team couldn't switch writes in connected tools off and back on from the page, the switch
 //    didn't keep its place after a reload, or an admin got a switch for it;
 //  - any of these screens failed axe (WCAG 2.1 A and AA) in light or dark, or scrolled sideways.
 // The refusal while editing is off in a deployable build is proven in server/api/ceiling.test.ts.
@@ -91,7 +91,7 @@ test.describe('What the agent can do', () => {
     await expect(main(page).getByText('The Inhouse team sets these.', { exact: true })).toBeVisible()
     await expect(rowOf(page, OP)).toContainText('Up to 30 draft orders a day through Always allow, across the team')
     await expect(main(page).getByRole('button', { name: /^Change: / })).toHaveCount(0)
-    // Stage 2 A6: the master switch for connected tools' writes is the Inhouse team's: an admin reads it, with no switch.
+    // The master switch for connected tools' writes is the Inhouse team's: an admin reads it, with no switch.
     await expect(main(page).getByText('Changes in connected tools', { exact: true })).toBeVisible()
     await expect(main(page).getByRole('switch')).toHaveCount(0)
     await checkBothThemes(page, 'ceiling-admin')

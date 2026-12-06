@@ -1,4 +1,4 @@
-// Stage 1 M2-I: the product has no stages (decision "Master plan: one agent", plan note N17). The seed still stores the
+// The product has no stages (decision "Master plan: one agent", plan note N17). The seed still stores the
 // technical `stage` setting as Watch; the product leaves it unread and pins its view to the Act view until M5. Replaces
 // stage-from-server.spec.ts, which proved the product read that setting. Ways it can fail, written first:
 //  1. a page, the Settings menu or the command palette shows a stage word ("Watch", "Act", "Run", "stage") or a stage tag
@@ -7,7 +7,7 @@
 //  3. the view follows the stored Watch: Approvals shows the "In Act, ..." block, or Spending cap's Pause button is
 //     locked (it works from Act), or a click on it doesn't pause and resume the brand;
 //  4. a skill's page still shows the stage it works from.
-// The audit log is not walked: it is history, and lines written before the retirement keep their words (N17).
+// The audit log is not walked: it is history, and lines written before the retirement keep their words.
 import type { Page } from '@playwright/test'
 import { expect, test } from '../support/test-build/index.js'
 import { open, signInAs } from '../support/clients/real.js'

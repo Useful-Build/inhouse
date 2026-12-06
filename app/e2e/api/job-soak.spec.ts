@@ -4,7 +4,7 @@
 //
 // Why one spec and not a start and a later check: every sandbox-test-deploy dispatch tears PR N's deployment down and
 // deploys it again (scripts/sandbox/deploy.mjs), so a second dispatch 2 hours later would check a fresh, empty one.
-// Within one dispatch the specs job has 210 minutes (#452), about 199 of them after the build, deploy and warm-up: room
+// Within one dispatch the specs job has 210 minutes, about 199 of them after the build, deploy and warm-up: room
 // for the job (2 hours of sleeps plus its turns' overheads, about 135 minutes) and the checks. It runs ONLY when named:
 //   gh workflow run sandbox-test-deploy -R Useful-Build/inhouse --ref main -f pr=<N> -f sha=<head> -f full=true -f only="api/job-soak.spec.ts"
 // It reads the workflow's `only` list (the step's ONLY environment) for its own name, and skips everywhere else (the

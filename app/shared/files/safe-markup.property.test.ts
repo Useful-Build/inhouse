@@ -1,4 +1,4 @@
-// Generated SVG and HTML through the save-time clean-up (S-20). Ways it can fail, written first:
+// Generated SVG and HTML through the save-time clean-up. Ways it can fail, written first:
 //  1. a script, a foreignObject, an event handler or an outside address survives some spelling of it (case, prefix,
 //     entity, CSS escape, comment, CDATA, an unclosed tag, a doctype entity);
 //  2. the output isn't a fixed point, so the Worker refuses a runner's already-clean file, or a second pass reopens a hole;

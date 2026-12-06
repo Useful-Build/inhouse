@@ -1,7 +1,7 @@
 // Stage 2 UI in the demo (desktop; the phone is stage2-ui-demo-phone.spec.ts): skill sharing (A1, mockup 1B) and the spend bar with the
 // ceiling refusal (A3, mockup 3A + 3C). It would fail if a skill read "Just me" on someone else's, if sharing didn't ask first
 // and name the saved version, if a team skill still offered "Edit in a chat", or if a cap over the ceiling saved or only said
-// so in a toast. The websites list (A2) is src/screens/settings/website-list.test.ts and website-list-undo.test.ts.
+// so in a toast. The websites list is src/screens/settings/website-list.test.ts and website-list-undo.test.ts.
 import { expect, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
 

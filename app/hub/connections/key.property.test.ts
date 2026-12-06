@@ -1,4 +1,4 @@
-// The property of Path B (Stage 1 M4-B, N35 and N42): a key never reaches anything but `mcp`. Over random bindings (any
+// The property of Path B: a key never reaches anything but `mcp`. Over random bindings (any
 // mix of metadata, issuer, login, token, registration and revocation addresses on the same host or another, the place
 // the key goes at) and random keys (the wrong ones the server refuses, and the right one), through a whole key flow
 // (the check's two lists, the snapshot, a confirm, a read, a replacement, a server that answers `mcp` with a redirect to

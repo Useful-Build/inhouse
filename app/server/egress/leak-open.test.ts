@@ -1,4 +1,4 @@
-// Stage 1 M3-J (N29): the forced-fetch leak case's twin in workerd, on CI. The sandbox spec (e2e/api/leak-open.spec.ts,
+// The forced-fetch leak case's twin in workerd, on CI. The sandbox spec (e2e/api/leak-open.spec.ts,
 // named only) runs the scripted model's exact attempts (test/scripted-model/scenarios/leak-open.ts) through a real
 // container and the deployed egress; this runs the same URLs through the web egress as the Worker builds it
 // (`webEgressDeps`: the D1 settings, the taint store and the egress record) with only the network replaced, so every
@@ -95,7 +95,7 @@ describe('the fetch mode a brand gets (M3-J, failure 1)', () => {
     expect(await storedFetchMode(db), 'open with a saved empty list').toBe('open')
     await clearWebSettings()
     // Text that breaks the rule still reads the mode (the list itself is refused where it's read); a row of another JSON
-    // type is broken, never "missing", so the mode can't be read at all (#919 round 2); `null` is a reset.
+    // type is broken, never "missing", so the mode can't be read at all; `null` is a reset.
     await setting('t:webfetch', 'not a list!')
     expect(await storedFetchMode(db), 'not a list!').toBe('list')
     for (const wrongType of [7, true, ['docs.example.com']]) {

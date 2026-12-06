@@ -101,7 +101,7 @@ const sends = async (where: string, ...p: unknown[]) => (await db.prepare(`SELEC
 const lines = async (since: number) => (await db.prepare("SELECT * FROM audit_log WHERE id > ? AND action = 'notify.send' ORDER BY id").bind(since).all<{ args_json: string; actor_id: string; target_kind: string | null; target_id: string | null }>()).results
 const lastLine = async () => (await db.prepare('SELECT COALESCE(MAX(id), 0) AS id FROM audit_log').first<number>('id'))!
 
-/** `stage`: a stored value nothing reads any more (M2-F); a test that stores one shows it changes nothing. */
+/** `stage`: a stored value nothing reads any more; a test that stores one shows it changes nothing. */
 async function scene(stage?: 'Watch' | 'Act' | 'Run') {
   if (stage) await setStage(stage)
   await resetChannels([{ id: 'C0TEST0001', name: 'ops-alerts', alerts: true }, { id: 'C0TEST0002', name: 'General' }])
@@ -425,7 +425,7 @@ describe('test 6, since M2-N: a listed channel is a proposal through the outbox,
     expect(await sends('run_id = ?', s.runId)).toEqual([])
   })
 
-  // The orchestrator's decision (M2-N review round 1): while `slack.channel.post` is off (every deployable build today) a
+  // The orchestrator's decision: while `slack.channel.post` is off (every deployable build today) a
   // listed channel's notice doesn't vanish. It reaches the run person's bell, as before M2-N, and says it didn't go to Slack.
   it('the operation off: the notice reaches the chat owner\'s bell (the admins\' for an Inhouse or removed owner) and says Slack is off', async () => {
     const off = (): SlackLegAnswer => ({ kind: 'refused', reason: 'over_ceiling', text: 'This kind of action is turned off for this brand, so nothing was asked or sent.' })
@@ -577,7 +577,7 @@ describe('test 11: sendSystemNotice', () => {
     expect(renderNotice({ ...row!, unread: 1 } as NoticeRow, new Map()).text).toBe('Approval waiting')
   })
 
-  // M2-N: the alerts copy is fixed in the sender. Before it, a caller's body reached Slack here; now it never does.
+  // The alerts copy is fixed in the sender. Before M2-N, a caller's body reached Slack here; now it never does.
   it('members and the alerts channel in one call: the bell carries the body, the alerts copy only the template title and the fixed text', async () => {
     const s = await scene()
     const { delivery, calls } = fakeDelivery()
@@ -632,7 +632,7 @@ describe('test 11: sendSystemNotice', () => {
     const body = `<!channel> https://x.example.com ${'z'.repeat(367)}`
     expect([...body].length).toBe(400)
     const r = await sendSystemNotice(env1(delivery), { key: `p6:${uniq()}:1`, source: 'approvals', kind: 'approval_waiting', to: { members: [s.owner], alertsChannel: true }, body, link: { kind: 'today' } }, { nowMs: s.nowMs })
-    // The bell refuses the body; the alerts copy never carries it, so it still posts its fixed text (M2-N).
+    // The bell refuses the body; the alerts copy never carries it, so it still posts its fixed text.
     expect(r).toEqual({ ok: true, recipients: [{ kind: 'bell', to: s.owner, outcome: 'refused', detail: 'too_long' }, { kind: 'slack', to: 'alerts', outcome: 'posted' }] })
     expect(calls.map(c => c.req.text)).toEqual(['Open Inhouse for the details.'])
     expect(await notices('audience_member_id = ? AND template = ?', s.owner, 'approval_waiting')).toEqual([])

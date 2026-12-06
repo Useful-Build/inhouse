@@ -1,4 +1,4 @@
-// The job engine (Stage 1 M1-B, N3 and N4): a person's chat turn that hit a per-turn limit (or the server's 25-minute
+// The job engine: a person's chat turn that hit a per-turn limit (or the server's 25-minute
 // cut) carries on as a chain of turns on the same SDK session, until it's done, out of budget, cancelled, stuck, failed
 // or at its 8-hour cap. It lives inside the BrandAgent (core.ts calls it at each seam) and keeps everything in the
 // object's SQLite, so a closed tab changes nothing and a reset or a killed container loses nothing:
@@ -12,7 +12,7 @@
 // - `endJob` is the one synchronous step that ends a job: `gen + 1`, the pending step and the deadline cancelled, one
 //   `job.ended`, the job's unfinished turns fenced (or interrupted at the deadline), and `job-end:<jobId>`, the durable
 //   retry of `closeJob` on the ledger and the one bell notice.
-// Timings come through `timing(name, fallback)` (W0-B), so a test build can shorten them.
+// Timings come through `timing(name, fallback)`, so a test build can shorten them.
 import { timing } from '@test-controls'
 import type { ChatEvent, SendTurnResult } from '../../../../shared/contract/runs.ts'
 import type { Job, JobOutcome } from '../../../../shared/contract/jobs.ts'
@@ -134,7 +134,7 @@ export class JobEngine {
   // ---------- the turn seams (core.ts) ----------
 
   /**
-   * In `storeFinal`'s synchronous step: a person's turn that qualifies becomes a job (N3). `job.started` goes on the
+   * In `storeFinal`'s synchronous step: a person's turn that qualifies becomes a job. `job.started` goes on the
    * turn's run, the first step is ensured now and the deadline task at the cap.
    */
   promoteIfDue(t: TurnRow): void {
@@ -176,7 +176,7 @@ export class JobEngine {
   }
 
   /**
-   * Stage 1 M2-Q: a question's resume turn in this chat ended (core.ts `storeFinal`), so the chat no longer waits on it.
+   * A question's resume turn in this chat ended (core.ts `storeFinal`), so the chat no longer waits on it.
    * A running job whose continuation was refused `waiting_answer` (a person's question, asked while the job ran) is
    * waiting out the minute's retry: its pending step runs now instead. Nothing else is touched: a step not scheduled
    * yet (the job's own turn still running) stays the end task it is.
@@ -254,7 +254,7 @@ export class JobEngine {
   }
 
   /**
-   * A person stopped or interrupted a turn (N3): marked in the same step, so a race with the server's cut never carries
+   * A person stopped or interrupted a turn: marked in the same step, so a race with the server's cut never carries
    * the job on (and a root turn never becomes one); a turn of a live job cancels the job. `spare`: the turn the
    * person's own action is ending (an interrupt), left to it.
    */
@@ -280,7 +280,7 @@ export class JobEngine {
     for (const r of ids) this.endJob(r.job_id, outcome)
   }
 
-  /** A job turn's SDK task message: the job's progress, stored and shown (N3). */
+  /** A job turn's SDK task message: the job's progress, stored and shown. */
   progress(t: TurnRow, message: Record<string, unknown>, truncated: boolean): void {
     if (t.job_id === null) return
     const m = mapTaskMessage(message, truncated)
@@ -486,7 +486,7 @@ export class JobEngine {
     return 'go'
   }
 
-  /** `job-deadline:<jobId>`: the 8-hour cap, a fence on a live or waiting job (N3). */
+  /** `job-deadline:<jobId>`: the 8-hour cap, a fence on a live or waiting job. */
   deadline(task: DueTask): TaskResult {
     const jobId = task.id.slice('job-deadline:'.length)
     const job = this.job(jobId)

@@ -1,4 +1,4 @@
-// The connections' sync from inside BrandAgent (Stage 1 M4-H, N35): at a turn's start and on the asks sweep, beside the
+// The connections' sync from inside BrandAgent: at a turn's start and on the asks sweep, beside the
 // Tools page's own (route 70). db/tool-connections.ts does the work (the hub's list into the copy, the tool rows, their
 // lines and notices, once each); this file only says when, and never lets it hold anything else up:
 // - Only while connections are on in this build (`connectionsOn`, N51): off, the hub lists none, so nothing is asked.

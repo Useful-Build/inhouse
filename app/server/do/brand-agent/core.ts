@@ -89,7 +89,7 @@ export const QUEUE_MAX_CHAT = 10
 export const QUEUE_MAX_MEMBER = 20
 export const QUEUE_MAX_BRAND = 200
 const EFFECT_RETRY_MS = 30_000
-/** A resume refused for a wait (paused, draining, a full queue) is tried again this often, never counted (PR 6, A8). */
+/** A resume refused for a wait (paused, draining, a full queue) is tried again this often, never counted. */
 export const RESUME_RETRY_MS = 60_000
 
 /** P6's question id for a turn's deferral (one per turn: a deferred run stops there): `q_` and the turn id's random part. */
@@ -123,9 +123,9 @@ export interface TurnRow {
   resume_json: string | null; abandoned: string | null; held_json: string | null; prompt_version: number | null; prompt_apps: string | null
   // Stage 1 M1-B (jobs/, schema.ts).
   job_id: string | null; job_n: number | null; cut_cause: string | null; person_stop: number; recovered: number; source: string | null
-  // Stage 1 M1-P (N6): the helpers' model, null for a turn with no helpers.
+  // The helpers' model, null for a turn with no helpers.
   subagent_model: string | null
-  // S-29: the typed links not read yet (JSON list), null for none.
+  // The typed links not read yet (JSON list), null for none.
   web_fetch_typed_json: string | null
   created_at_ms: number; claimed_at_ms: number | null; started_at_ms: number | null; ended_at_ms: number | null
 }
@@ -137,7 +137,7 @@ interface ChatStateRow {
   checkpoint_last_uuid: string | null; checkpoint_last_uuid_index: number | null; waiting_json: string | null
 }
 
-/** `chat_state.waiting_json` (PR 6): the question the chat waits on and the turn that parked it. */
+/** `chat_state.waiting_json`: the question the chat waits on and the turn that parked it. */
 interface Waiting { questionId: string; turnId: string; toolUseId: string; toolName: string; input: unknown }
 
 /** The resume turn's decision (`turns.resume_json`), for protocol v3's `RunStart.deferred` (R3, P6 ask 6). */
@@ -157,12 +157,12 @@ export interface CoreDeps {
    * (P5: the connected apps and listed channels), with the version it sent and the apps it named (prompt/connected.ts
    * TurnPrompt), which the turn's row keeps as `prompt_version` and `prompt_apps` (JSON). The builder never throws; it logs a failed read and sends the static v2.
    */
-  // Stage 1 M2-G: `actions`, when the builder gives it, is whether its prompt says the agent can act (an operation is
+  // `actions`, when the builder gives it, is whether its prompt says the agent can act (an operation is
   // enabled); the start's `actions` flag then comes from it, not from `actionsOn`, so the words and the tools agree.
-  // Prompt v9 (S-06): `web` is the turn's own web reach (its stored WebFetch list and web search switch), for the web line.
+  // Prompt v9: `web` is the turn's own web reach (its stored WebFetch list and web search switch), for the web line.
   systemPrompt: string | ((turnId: string, web?: TurnWeb) => Promise<{ text: string; version: number; apps?: readonly string[] | null; actions?: boolean }>)
   /**
-   * Prompt v9 (S-05): the brand's time zone and the turn owner's role, for the time line at the end of the turn's prompt
+   * Prompt v9: the brand's time zone and the turn owner's role, for the time line at the end of the turn's prompt
    * (server/prompt/turn-context.ts). Absent (tests), or a read that throws (logged): the UTC-only time line instead, so a
    * turn's prompt still ends with a line from Inhouse.
    */
@@ -178,18 +178,18 @@ export interface CoreDeps {
   modelUsable: (pickerIds: readonly string[]) => Promise<boolean[]>
   /**
    * The brand's own skills (P6a brand skills) the turn's owner uses, read fresh for each placement so an attempt carries
-   * what the brand has then: the team's and the owner's own private ones (Stage 2 A1), the team's only for a run with no
+   * what the brand has then: the team's and the owner's own private ones, the team's only for a run with no
    * person (`m_system`). Never stored on the turn: at their cap they're too big for a row. Throws when D1 can't answer.
    */
   brandSkills: (ownerId: string) => Promise<BrandSkillFile[]>
   /** The seed tasks the registry declares (`registrySeeds(taskHandlers)`), ensured by `ensureSeeds()` (PR 5, ask D). */
   taskSeeds: readonly { id: string; kind: string }[]
-  /** Every stored chat event, for the sockets (PR 4). */
+  /** Every stored chat event, for the sockets. */
   onEvent?: (e: { runId: string; seq: number; atMs: number; chatId: string; event: ChatEvent }) => void
   /** The sockets' side of authority (4.10, sockets.ts); absent where no socket can exist. */
   sockets?: SocketAuthority
   /**
-   * Whether the chat is in the trash in D1 (`deleted_at_ms` set) or not there at all (PR 6, A7): an internal submit into a
+   * Whether the chat is in the trash in D1 (`deleted_at_ms` set) or not there at all: an internal submit into a
    * person's chat and every resume read it, since only route 29 reads D1. Throws when D1 can't answer.
    */
   chatGone: (chatId: string) => Promise<boolean>
@@ -200,12 +200,12 @@ export interface CoreDeps {
    */
   evalTrace?: boolean
   /**
-   * Stage 1 M2-D (N2, N14): whether any write operation is enabled for the brand, read when each turn starts; the start
+   * Whether any write operation is enabled for the brand, read when each turn starts; the start
    * then carries `actions: true` (the runner's `actions` MCP server). Absent or throwing: off.
    */
   actionsOn?: () => Promise<boolean>
   /**
-   * Stage 1 M4-H (N35): told when a turn starts (each placement attempt), so the object can sync the connections' copy
+   * Told when a turn starts (each placement attempt), so the object can sync the connections' copy
    * beside it. Synchronous: it must start its work in the background and never hold the start up or throw.
    */
   onTurnStart?: () => void
@@ -249,11 +249,11 @@ interface Extra {
   onEnd?: OnEnd
   resume?: Resume & { parkedTurnId: string }
   job?: JobSubmit
-  /** Stage 1 M2-D (N14): an action's result told to the agent (asks.ts, key `act_<id>`). */
+  /** An action's result told to the agent (asks.ts, key `act_<id>`). */
   source?: 'action'
 }
 
-/** Refusals a resume waits out (A8): it's tried again by the `deferred-resume` task, never counted toward quarantine. */
+/** Refusals a resume waits out: it's tried again by the `deferred-resume` task, never counted toward quarantine. */
 const waitRefusal = (r: Refusal) =>
   (r.refused.code === 'forbidden' && r.refused.reason === 'paused') || (r.refused.code === 'unavailable' && r.refused.reason === 'draining')
   || (r.refused.code === 'rate_limited' && r.refused.reason === 'queue_full')
@@ -273,7 +273,7 @@ export class AgentCore {
   private readonly holding = new Set<string>()
   /** The model gate and the per-turn ledger queue (8.2, gate.ts). */
   readonly gate: ModelGate
-  /** Stage 1 M1-B: long jobs (jobs/engine.ts). Off until `setJobs` wires its ports with the texts. */
+  /** Long jobs (jobs/engine.ts). Off until `setJobs` wires its ports with the texts. */
   readonly jobs: JobEngine
 
   constructor(deps: CoreDeps) {
@@ -377,7 +377,7 @@ export class AgentCore {
   // ---------- events ----------
 
   /**
-   * Stage 1 M2-D (N14): a chat event outside a turn's own stream (`action.updated`), under the chat's live run, else its
+   * A chat event outside a turn's own stream (`action.updated`), under the chat's live run, else its
    * newest one. False when this object has no run of the chat (nothing here streams it).
    */
   chatEvent(chatId: string, event: ChatEvent): boolean {
@@ -389,7 +389,7 @@ export class AgentCore {
   }
 
   /**
-   * Stage 1 M2-D (N14): the asking turn's `ask` part (`{ type: 'ask', actionId }`), the turn's next part, while the turn
+   * The asking turn's `ask` part (`{ type: 'ask', actionId }`), the turn's next part, while the turn
    * is still open (its parts are fixed into D1 when it ends). False for a turn that has ended.
    */
   askPart(turnId: string, actionId: string): boolean {
@@ -405,7 +405,7 @@ export class AgentCore {
   }
 
   /**
-   * The parser time left for drawing the events of this synchronous step (S-29): one `PARSE_BUDGET` for everything a
+   * The parser time left for drawing the events of this synchronous step: one `PARSE_BUDGET` for everything a
    * step stores (a pushed batch is one step, `ingest`), as the answer check allows one per batch, so a batch of costly
    * texts can't hold the object for longer. Fresh again once the step is over.
    */
@@ -456,7 +456,7 @@ export class AgentCore {
   async submitTurn(t: SubmitTurn, extra?: { outputFormat?: OutputFormat; onEnd?: OnEnd; job?: JobSubmit; source?: 'action' }): Promise<SendTurnResult | Refusal> {
     const who = actorRefusal(t.by)
     if (who) return who
-    // An internal submit into a person's chat reads D1 first, as route 29 does (A7): the object's own state can say live
+    // An internal submit into a person's chat reads D1 first, as route 29 does: the object's own state can say live
     // after a failed restore while D1 says the chat is in the trash.
     if (extra !== undefined && t.by.memberId !== SYSTEM_MEMBER_ID && await this.d.chatGone(t.chatId)) return refuse('not_found')
     // Computed before the key check: it writes nothing, so the claim is still before any write's await (4.2.1).
@@ -492,14 +492,14 @@ export class AgentCore {
   private admit(t: SubmitTurn, hash: string, files: ChatFile[], extra?: Extra): SendTurnResult | Refusal {
     const prior = this.byKey(t.chatId, t.input.clientTurnKey)
     if (prior) return this.replay(prior, hash, t.by.memberId)
-    // A job's continuation (N3): only while its job runs, at its gen and step, before its cap. A stale one is `conflict`.
+    // A job's continuation: only while its job runs, at its gen and step, before its cap. A stale one is `conflict`.
     if (extra?.job !== undefined) {
       const stale = this.jobs.admitRefusal(extra.job, t.chatId)
       if (stale) return stale
     }
     const member = t.by.memberId
     if (this.sql.exec("SELECT 1 FROM authority WHERE kind = 'member' AND id = ?", member).toArray().length > 0) {
-      // A re-invited member keeps their id (P2) and nothing tells the object: the sweep checks D1 now (authority.ts).
+      // A re-invited member keeps their id and nothing tells the object: the sweep checks D1 now (authority.ts).
       sweepBy(this.sql, this.d.scheduler, this.d.now())
       return refuse('forbidden', 'removed')
     }
@@ -510,7 +510,7 @@ export class AgentCore {
     const cs = this.chatState(t.chatId)
     if (cs && cs.owner_id !== member) return refuse('not_found')
     if (cs?.session === 'damaged') return refuse('conflict', 'session_damaged')
-    // Only the resume of the question the chat waits on passes a waiting chat (PR 6).
+    // Only the resume of the question the chat waits on passes a waiting chat.
     if (cs?.session === 'waiting' && !(extra?.resume !== undefined && this.waitingOf(cs)?.questionId === extra.resume.questionId)) {
       return refuse('conflict', 'waiting_answer')
     }
@@ -539,7 +539,7 @@ export class AgentCore {
     const turnId = newId('t_')
     const atts: StoredAttachment[] = files.map(f => ({ fileId: f.id, name: f.name, path: f.path }))
     const ord = this.sql.exec<{ o: number | null }>('SELECT MAX(ord) AS o FROM turns WHERE run_id = ?', runId).one().o ?? -1
-    // S-29: the links the person typed in this message, from its own text only (never the quote, an attachment or anything
+    // The links the person typed in this message, from its own text only (never the quote, an attachment or anything
     // a tool returned), and only on a person's own send (route 29: no `extra`) in list mode (`webFetchTyped`).
     const typed = extra === undefined && t.webFetchTyped === true && t.webFetchDomains !== null ? this.typedToGrant(t) : []
     this.sql.exec(
@@ -584,7 +584,7 @@ export class AgentCore {
       // A job's live turn interrupted by a person's message carries the job on after the answer (Q4 = B).
       if (live && live.job_id !== null) this.sql.exec("UPDATE turns SET cut_cause = COALESCE(cut_cause, 'message') WHERE turn_id = ?", live.turn_id)
       if (live) this.askInterrupt(this.turn(live.turn_id)!)
-      // A held platform stop (A9) is the person's earlier question: `now` ends it `interrupted`, as `interrupt` does,
+      // A held platform stop is the person's earlier question: `now` ends it `interrupted`, as `interrupt` does,
       // so it isn't placed again after the new answer.
       const held = this.sql.exec<TurnRow>("SELECT * FROM turns WHERE run_id = ? AND state = 'ending' AND outcome IS NULL AND held_json IS NOT NULL", runId).toArray()[0]
       // A held job turn ended by a person's message carries the job on too (Q4 = B).
@@ -614,7 +614,7 @@ export class AgentCore {
     const run = this.sql.exec<{ state: string; chat_id: string; started_at_ms: number }>('SELECT state, chat_id, started_at_ms FROM runs WHERE run_id = ?', runId).toArray()[0]
     if (!run || run.state !== 'live' || this.holding.has(runId)) return null
     if (this.count(`run_id = ? AND state IN ${ACTIVE}`, runId) > 0) return null
-    // A question's resume first (M2-Q): a turn queued behind the asking turn before it deferred must never run on the
+    // A question's resume first: a turn queued behind the asking turn before it deferred must never run on the
     // deferred session ahead of the resume (it would leave the resume nothing to resume).
     const next = this.sql.exec<TurnRow>(`SELECT * FROM turns WHERE run_id = ? AND state = 'queued' ORDER BY (resume_json IS NULL), ${PRIORITY_ORDER}, ord LIMIT 1`, runId).toArray()[0]
     if (next) {
@@ -631,7 +631,7 @@ export class AgentCore {
     }
     const pending = this.sql.exec('SELECT 1 FROM turn_effects e JOIN turns t ON t.turn_id = e.turn_id WHERE t.run_id = ? LIMIT 1', runId).toArray()
     if (pending.length > 0) return null
-    // A running job keeps its run live between its turns (M1-B): its end advances the run again.
+    // A running job keeps its run live between its turns: its end advances the run again.
     if (this.jobs.keepsRunLive(run.chat_id)) return null
     const now = this.d.now()
     const turns = this.count("run_id = ? AND state = 'ended'", runId)
@@ -702,7 +702,7 @@ export class AgentCore {
     let systemPrompt: string
     let promptVersion: number | null = null
     let promptApps: string | null = null
-    // M2-G: the prompt's own word on acting. A builder that failed sent the static v2, which names no operation: false.
+    // The prompt's own word on acting. A builder that failed sent the static v2, which names no operation: false.
     let promptActions: boolean | undefined
     if (typeof this.d.systemPrompt === 'string') systemPrompt = this.d.systemPrompt
     else {
@@ -720,7 +720,7 @@ export class AgentCore {
         promptActions = false
       }
     }
-    // Prompt v9 (S-04, S-05): the turn's own lines, the time line and the files the chat's last turns didn't keep. Always
+    // Prompt v9: the turn's own lines, the time line and the files the chat's last turns didn't keep. Always
     // at least the time line (UTC only when the facts can't be read), so the prompt never ends with the person's text or an
     // attachment's name, which could pass for a line from Inhouse. Not on a resume turn: its prompt is empty (the runner
     // resumes the deferred call on `""`), so nothing of the person's is there to end it, and the next turn names its files.
@@ -737,7 +737,7 @@ export class AgentCore {
       const refused = this.lastRefused(t)
       context = turnContext([time ?? utcTimeLine(this.d.now()), notSavedLine(refused.files, refused.more)])
     }
-    // Stage 1 M4-H (N35): the connections' copy synced beside the start (never in its way).
+    // The connections' copy synced beside the start (never in its way).
     this.d.onTurnStart?.()
     let actions = false
     if (promptActions !== undefined) actions = promptActions
@@ -772,7 +772,7 @@ export class AgentCore {
         this.emit(t.run_id, null, { type: 'notice', code: 'cap_reached' })
         return this.cancelUnstarted(t, 'cap_reached')
       }
-      // The job's budget can't take this turn's start hold (N5): cancelled, never retried; the job ends `budget`.
+      // The job's budget can't take this turn's start hold: cancelled, never retried; the job ends `budget`.
       if (r.refused === 'job_budget') return this.cancelUnstarted(t, 'job_budget')
       return this.budgetBusy(t)
     }
@@ -786,7 +786,7 @@ export class AgentCore {
 
     // The session (sync).
     const cs = this.chatState(t.chat_id)
-    // M2-Q: a turn claimed while the chat waited on a question, whose resume was admitted during this start's awaits:
+    // A turn claimed while the chat waited on a question, whose resume was admitted during this start's awaits:
     // the resume answers first (as `admit()` holds a send while a resume is queued or starting), so this one ends here.
     if (t.resume_json === null && this.count("chat_id = ? AND resume_json IS NOT NULL AND state IN ('queued', 'starting') AND turn_id != ?", t.chat_id, t.turn_id) > 0) {
       return this.cancelUnstarted(t, 'session_unusable')
@@ -1049,9 +1049,9 @@ export class AgentCore {
     // PR 5, ask B: the turn's end task, in this same synchronous step (one implicit SQLite transaction), so no path can
     // store a final turn without it. `ensure`: a second final write can't move or replace it.
     // A deferral is not the turn's end (#168 r1 item 5): when this turn's own `deferred` (turns.deferred_json) left the
-    // chat `waiting` (its checkpoint, 4.5), the end task waits for the resume turn, which inherits `on_end_json` (PR 6).
+    // chat `waiting` (its checkpoint, 4.5), the end task waits for the resume turn, which inherits `on_end_json`.
     // A deferred turn that never reached `waiting` (stopped, crashed or damaged before its checkpoint) ends as any turn.
-    // PR 6: parked only while the chat still waits on this turn's own question; a resume that took the question over
+    // Parked only while the chat still waits on this turn's own question; a resume that took the question over
     // cleared `on_end_json` here, and a path that abandons the wait fires the parked end itself (`fireParked`).
     const cs = this.chatState(t.chat_id)
     const deferredEnd = t.deferred_json !== null && cs?.session === 'waiting' && this.waitingOf(cs)?.turnId === t.turn_id
@@ -1059,10 +1059,10 @@ export class AgentCore {
       const onEnd = JSON.parse(t.on_end_json) as OnEnd
       this.d.scheduler.ensure({ id: onEnd.id, kind: onEnd.kind, dueAtMs: now, payload: endPayload(t) })
     }
-    // M1-B: a job's end task parked on a question makes the job wait; a person's turn that hit a limit becomes a job.
+    // A job's end task parked on a question makes the job wait; a person's turn that hit a limit becomes a job.
     if (t.on_end_json !== null && deferredEnd) this.jobs.parked(JSON.parse(t.on_end_json) as OnEnd)
     if (state === 'ended') this.jobs.promoteIfDue(t)
-    // M2-Q: a question's resume turn ended, however its resume came (the answer route, the object's own retry after a
+    // A question's resume turn ended, however its resume came (the answer route, the object's own retry after a
     // pause, the expiry): the chat no longer waits on it, so a job continuation waiting it out runs now (jobs/engine.ts).
     // Not when this resume deferred again (the chat still waits), nor for the job's own resume (its end task, ensured
     // above, is that job's next step already).
@@ -1075,7 +1075,7 @@ export class AgentCore {
     for (const h of this.finalHooks) h(this.turn(turnId)!)
   }
 
-  /** Stage 1 M2-D: hooks run in `storeFinal`'s synchronous step, after `onFinal` (asks.ts schedules its turn-end task). */
+  /** Hooks run in `storeFinal`'s synchronous step, after `onFinal` (asks.ts schedules its turn-end task). */
   private readonly finalHooks: ((t: TurnRow) => void)[] = []
   addFinalHook(h: (t: TurnRow) => void): void { this.finalHooks.push(h) }
 
@@ -1121,7 +1121,7 @@ export class AgentCore {
       return
     }
     const now = this.d.now()
-    // A held turn (A9) is `ending` with no outcome and no `turn.finished` yet: the fence shows its own.
+    // A held turn is `ending` with no outcome and no `turn.finished` yet: the fence shows its own.
     const terminalAlready = t.state === 'ending' && t.outcome !== null
     if (!terminalAlready) {
       if ('cancel' in end) this.emit(t.run_id, t.turn_id, { type: 'turn.cancelled', turnId: t.turn_id, why: end.cancel })
@@ -1156,7 +1156,7 @@ export class AgentCore {
       else this.damage(t)
     }
     if (t.outcome === null) {
-      // A held platform stop (A9) not placed again ends with its own outcome, a try-again. Otherwise the runner released
+      // A held platform stop not placed again ends with its own outcome, a try-again. Otherwise the runner released
       // without a terminal event: a protocol break, never a silent success.
       const reason: TurnFailure = t.held_json !== null ? 'session_crashed' : 'protocol'
       this.emit(t.run_id, t.turn_id, { type: 'turn.finished', turnId: t.turn_id, outcome: 'failed', reason })
@@ -1319,7 +1319,7 @@ export class AgentCore {
         if (ev.checkpoint !== null) this.checkpoint(t, ev.checkpoint)
         const fresh = this.turn(t.turn_id)!
         if (!ev.queryRan && fresh.query_ran === 0) {
-          // A held platform stop (A9) before the query started: placed once more, only on the turn's first attempt
+          // A held platform stop before the query started: placed once more, only on the turn's first attempt
           // (`requeues` 0: one re-run, though MAX_REQUEUES allows 2) and only when no model call reached the gate (the
           // runner's `queryRan` alone isn't trusted for that). No `turn.finished` was shown for it.
           const noCall = this.sql.exec('SELECT 1 FROM model_calls WHERE turn_id = ? LIMIT 1', fresh.turn_id).toArray().length === 0
@@ -1339,7 +1339,7 @@ export class AgentCore {
   }
 
   private mapSdk(t: TurnRow, ev: Extract<RunEvent, { type: 'sdk' }>, now: number) {
-    // A job turn's background tasks are its progress (N3).
+    // A job turn's background tasks are its progress.
     if (t.job_id !== null) this.jobs.progress(t, ev.message, ev.truncated)
     const blocks = mapSdkMessage(ev.message, ev.truncated)
     if (blocks.length === 0) return
@@ -1378,7 +1378,7 @@ export class AgentCore {
     }
     // A deferral the chat waits on, unless its resume was already admitted (the parked turn's late `released`).
     const questionId = questionIdOf(t.turn_id)
-    // A job turn whose job has ended never parks the chat (M1-B): its question went with the job, so it saves `resumable`.
+    // A job turn whose job has ended never parks the chat: its question went with the job, so it saves `resumable`.
     const waiting = fresh.deferred_json !== null && this.byKey(t.chat_id, resumeKeyOf(questionId)) === null && !this.jobs.endedJob(fresh.job_id)
     const before = this.chatState(t.chat_id)
     const waitingJson = waiting
@@ -1433,7 +1433,7 @@ export class AgentCore {
   /**
    * The terminal event (terminal once): the outcome, `ending`, the first routes closed, `turn.finished`.
    *
-   * A9: a `failed stopped|session_crashed` that reaches here was never asked for by a person. A person's stop and every
+   * A `failed stopped|session_crashed` that reaches here was never asked for by a person. A person's stop and every
    * stop of ours that ends the turn (pause, delete, removal, the live and ending watchdog, `containerExited`, the gate)
    * fence first, and a fenced turn's terminal event never gets here (`ingestOne`). The one unfenced stop of ours is
    * `watchStarting`'s ambiguous path, which stops a placement it isn't sure was admitted and requeues the turn itself,
@@ -1448,7 +1448,7 @@ export class AgentCore {
     if (t.outcome !== null || t.state !== 'live') return
     const unasked = ev.type === 'failed' && (ev.reason === 'stopped' || ev.reason === 'session_crashed') && t.interrupt_asked === 0
     const mapped: TurnOutcome = unasked ? { outcome: 'failed', reason: 'session_crashed' } : outcomeOf(ev, t.interrupt_asked === 1)
-    // S-45: the CLI continues an answer cut at max_tokens and, when every continuation is cut too, ends with an error
+    // The CLI continues an answer cut at max_tokens and, when every continuation is cut too, ends with an error
     // result (runner/test/run/max-tokens.test.ts). When the gate clamped a call the model stopped at its max_tokens
     // (`cap_cut`), the cap cut the answer: its end says so, not "something went wrong". A whole answer stays done.
     const o: TurnOutcome = t.cap_cut === 1 && mapped.outcome === 'failed' && mapped.reason === 'sdk_error' ? { outcome: 'failed', reason: 'cap_reached' } : mapped
@@ -1588,7 +1588,7 @@ export class AgentCore {
       this.fence(t, { outcome: 'failed', reason: 'timeout' })
       return { done: true }
     }
-    // N3: the server cuts a person's turn (and every job turn) at `JOB_CUT_MS`, before the runner's 30-minute hard stop.
+    // The server cuts a person's turn (and every job turn) at `JOB_CUT_MS`, before the runner's 30-minute hard stop.
     const cutAt = this.jobs.cutAt(t)
     if (cutAt !== null && now >= cutAt) {
       this.jobs.cut(t, 'job_cut')
@@ -1680,7 +1680,7 @@ export class AgentCore {
   }
 
   /**
-   * The web egress's claim on a typed link (S-29): true, once, when a turn placed on `runner` that is starting, live or
+   * The web egress's claim on a typed link: true, once, when a turn placed on `runner` that is starting, live or
    * ending still holds exactly `link` among the links its person typed; the link leaves that turn's list in the same
    * step, so a second read of it (in this run, a resumed one or a re-placement) is refused. The egress sees only the
    * runner, not which of its turns asked: the runner's WebFetch hook ties the call to the turn, and the URL is exactly
@@ -1702,7 +1702,7 @@ export class AgentCore {
   }
 
   /**
-   * S-26: the links a person typed in their own messages in `turnId`'s chat (`typedLinksOf` over each person turn's own
+   * The links a person typed in their own messages in `turnId`'s chat (`typedLinksOf` over each person turn's own
    * text: never a quote, an attachment, a task's, a job's or a question's text, nor another chat's), in any reading mode
    * and whether read or not. The answer check keeps an address that is exactly one of them (egress/answer-links.ts).
    * None for a turn it doesn't know.
@@ -1750,7 +1750,7 @@ export class AgentCore {
   private static readonly LATE_DRAWN_MAX = 8_000_000
 
   /**
-   * The links a person's send may read once (S-29): those they typed in it (`typedLinksOf`), less (#919 round 1)
+   * The links a person's send may read once: those they typed in it (`typedLinksOf`), less
    * - every link an agent wrote in this chat before any person typed it (`linksWrittenIn`: as written and as the chat
    *   draws it), in the order the chat's events were stored: in its answers and every other event the chat shows
    *   (steps, questions, suggestions), a question still waiting (`deferred_json`), a quote (this send's too), and
@@ -1860,7 +1860,7 @@ export class AgentCore {
     // A turn not yet running (queued, or starting anywhere short of live, or a held platform stop: A9) is ended
     // `interrupted` instead.
     if (t.state === 'queued' || t.state === 'starting' || this.held(t)) {
-      // M1-B: the person's own end, marked in the same step (a race with the server's cut never carries a job on).
+      // The person's own end, marked in the same step (a race with the server's cut never carries a job on).
       this.jobs.personStopped(t, true)
       this.fence(this.turn(turnId)!, { outcome: 'interrupted' })
       return { ok: true }
@@ -1878,7 +1878,7 @@ export class AgentCore {
   stop(turnId: string, by: Actor): { ok: true } | Refusal {
     const t = this.turn(turnId)
     if (!t || t.owner_id !== by.memberId) return refuse('not_found')
-    // A held platform stop (A9) is stopped too, so the person's stop wins over its re-run.
+    // A held platform stop is stopped too, so the person's stop wins over its re-run.
     if (t.state === 'queued' || t.state === 'starting' || (t.state === 'live' && t.fenced === 0) || this.held(t)) {
       this.jobs.personStopped(t, true)
       this.fence(this.turn(turnId)!, { outcome: 'stopped' })
@@ -1947,7 +1947,7 @@ export class AgentCore {
           OR state = 'ending') ORDER BY created_at_ms, ord`, ...chatIds).toArray()
       for (const { turn_id } of turns) {
         const fresh = this.turn(turn_id)
-        // A held platform stop (A9) too: deleted, never placed again in a deleted chat. An `ending` turn too (M1-B): the
+        // A held platform stop too: deleted, never placed again in a deleted chat. An `ending` turn too: the
         // fence keeps its outcome and writes `cancel_why`, so a turn deleted at its limit never becomes a job (an already
         // fenced one gets the reason through the fence's own path).
         if (fresh && (fresh.state === 'queued' || fresh.state === 'starting' || fresh.state === 'live' || fresh.state === 'ending')) this.fence(fresh, { cancel: 'deleted' })
@@ -2035,7 +2035,7 @@ export class AgentCore {
         if (fresh) this.fence(fresh, { cancel: 'paused' })
       }
     }
-    // N3: Pause ends every job `cancelled`; Resume starts nothing.
+    // Pause ends every job `cancelled`; Resume starts nothing.
     this.jobs.endWhere('1 = 1', [], 'cancelled')
     return this.pauseState()
   }
@@ -2280,7 +2280,7 @@ export class AgentCore {
       + this.count("owner_id = ? AND state IN ('ended', 'cancelled') AND d1_flushed = 0", personId)
       // A pending file confirm: `drainEffects` may be inside `files.confirm` (D1 and R2 writes after an await) (r1).
       + this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM turn_effects WHERE turn_id IN (SELECT turn_id FROM turns WHERE owner_id = ?)', personId).one().n
-      // M1-B: a job not ended, or ended with its ledger close and notice still to write (`job-end` awaits D1).
+      // A job not ended, or ended with its ledger close and notice still to write (`job-end` awaits D1).
       + this.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM jobs WHERE owner_id = ? AND (state != 'ended' OR result_sent = 0)", personId).one().n
     if (mode === 'delete' && live > 0) return { busy: true }
     const turnsOf = "SELECT turn_id FROM turns WHERE owner_id = ?"
@@ -2293,7 +2293,7 @@ export class AgentCore {
       turn_effects: byTurn('turn_effects'),
       turn_trace: byTurn('turn_trace'),
       turn_rows: byTurn('turn_rows'),
-      // Stage 1 M4-K3 (#816): a script's stored set, by the person's turns.
+      // A script's stored set, by the person's turns.
       script_runs: byTurn('script_runs'),
       jobs: ['jobs WHERE owner_id = ?', [personId]],
       chat_deletion: ['chat_deletion WHERE chat_id IN (SELECT chat_id FROM chat_state WHERE owner_id = ? UNION SELECT chat_id FROM turns WHERE owner_id = ?)', [personId, personId]],

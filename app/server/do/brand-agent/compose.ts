@@ -71,12 +71,12 @@ export interface P6Hooks {
 }
 
 export function p6Hooks(env: Env, parts: BrandAgentParts): P6Hooks {
-  // Stage 1 M2-B: the outbox's lag record (the gate health signal), created once here so its reads do no DDL.
+  // The outbox's lag record (the gate health signal), created once here so its reads do no DDL.
   createLagTable(parts.sql)
   return {
-    // Stage 1 M2-B (N12): the outbox's gate kept in step with the object's pause flag on every Pause and Resume.
+    // The outbox's gate kept in step with the object's pause flag on every Pause and Resume.
     pause: [outboxPauseHook({ db: env.DB, sql: parts.sql, notify: outboxNotifier(env) })],
-    // Stage 1 M2-Q (N16): a deferred `question_ask` asks its question (server/questions/ask.ts). Questions are on in
+    // A deferred `question_ask` asks its question (server/questions/ask.ts). Questions are on in
     // every build since M2-H (server/questions/switch.ts); off, it is resumed at once and nothing is asked.
     onDeferred: questionHook(QUESTIONS_ON),
   }
@@ -118,7 +118,7 @@ export function asksDeps(env: Env): AsksDeps {
   return {
     texts: ACTION_TEXTS,
     settings: jobDeps(env).settings,
-    // M2-G: a resume whose asking turn is gone or whose model is off runs on the brand's default model.
+    // A resume whose asking turn is gone or whose model is off runs on the brand's default model.
     defaultSettings: () => submitSettings(env.DB),
   }
 }

@@ -1,4 +1,4 @@
-// S-36: any valid IANA time zone (matching TIME_ZONE_PATTERN and accepted by Intl.DateTimeFormat, aliases included)
+// Any valid IANA time zone (matching TIME_ZONE_PATTERN and accepted by Intl.DateTimeFormat, aliases included)
 // is valid for `g:tz` and month/day arithmetic; existing stored zones stay valid; bogus values are refused on save
 // and fall back to DEFAULT_TZ in `zoneOf`.
 import { env } from 'cloudflare:workers'

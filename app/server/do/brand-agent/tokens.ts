@@ -59,7 +59,7 @@ export function createRunTokensTable(sql: SqlStorage): void {
     token_hash TEXT PRIMARY KEY, turn_id TEXT NOT NULL, run_id TEXT NOT NULL, chat_id TEXT NOT NULL, member_id TEXT NOT NULL,
     session_id TEXT NOT NULL, model TEXT NOT NULL, side_model TEXT NOT NULL, subagent_model TEXT, routes_open TEXT NOT NULL,
     issued_at_ms INTEGER NOT NULL, expires_at_ms INTEGER NOT NULL, revoked_at_ms INTEGER, revoke_reason TEXT)`)
-  // Stage 1 M1-P: `subagent_model` on a table that predates it (NULL on an older token: no helper model allowed).
+  // `subagent_model` on a table that predates it (NULL on an older token: no helper model allowed).
   const have = sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('run_tokens')").toArray().map(r => r.name)
   if (!have.includes('subagent_model')) sql.exec('ALTER TABLE run_tokens ADD COLUMN subagent_model TEXT')
   sql.exec('CREATE INDEX IF NOT EXISTS run_tokens_turn ON run_tokens(turn_id)')

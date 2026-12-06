@@ -1,11 +1,11 @@
-// Stage 1 M2-C (N13) Node tests for WriteGateway, Shopify write (ShopifyWriteCore), and Slack outbox posting.
+// Stage 1 M2-C Node tests for WriteGateway, Shopify write (ShopifyWriteCore), and Slack outbox posting.
 // Proves:
 // 1. Unknown operations and malformed requests are refused with `sent: 'no'`.
 // 2. ReadGateway (`listReadyTools` / `callReadyTool`) lists reads only and refuses writes.
 // 3. With no Shopify write credentials, the answer is `not_configured` (`sent: 'no'`), never falling back to the read token.
 // 4. Paused account and changed `connectedAtMs` are refused with `sent: 'no'`, including when the change lands during an awaited step.
 // 5. Each Shopify write fault switch (`succeed`, `refuse`, `timeout`, `broken_body`) maps to ok, definite refusal (`sent: 'no'`), or unknown (`sent: 'unknown'`).
-//    Stage 1 M3-S1: the same for every Shopify operation, plus `throttle` (`rate_limited`, `sent: 'no'`, `retryAfterMs`),
+//    The same for every Shopify operation, plus `throttle` (`rate_limited`, `sent: 'no'`, `retryAfterMs`),
 //    a multi-order call's partial outcome, and one upstream request per hub call (see shopify-ops.test.ts).
 // 6. Slack outbox posts reuse `postToSlack` (bounds, single escape, channel re-check, fixed params) and return safe refs only.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -81,7 +81,7 @@ afterEach(() => vi.restoreAllMocks())
 
 function shopifyWorld(opts: {
   configured?: boolean
-  /** Stage 1 M2-G: the write app's store, read on every `config()` call (so a test can change it mid-write). */
+  /** The write app's store, read on every `config()` call (so a test can change it mid-write). */
   shop?: () => string
   status?: () => Promise<HubResult<AccountStatus>>
   upstreamWrap?: (inner: (req: Request) => Promise<Response>) => (req: Request) => Promise<Response>
@@ -145,7 +145,7 @@ describe('WriteGateway schema & operation checks', () => {
       { ...baseShopifyReq(), args: { orderIds: ['gid://shopify/Order/9001'], tags: ['1', '2', '3', '4', '5', '6'] } },
       { ...baseShopifyReq(), args: { orderIds: ['gid://shopify/Order/9001'], tags: ['bad,tag'] } },
       { ...baseShopifyReq(), args: { orderIds: ['gid://shopify/Order/9001'], tags: ['ok'], extra: 1 } },
-      // M3-S1: the list form only (M2's one `orderId` is gone), 1 to 5 distinct orders per hub call.
+      // The list form only (M2's one `orderId` is gone), 1 to 5 distinct orders per hub call.
       { ...baseShopifyReq(), args: { orderId: 'gid://shopify/Order/9001', tags: ['ok'] } },
       { ...baseShopifyReq(), args: { orderIds: [], tags: ['ok'] } },
       { ...baseShopifyReq(), args: { orderIds: ['gid://shopify/Order/9001', 'gid://shopify/Order/9001'], tags: ['ok'] } },
@@ -161,7 +161,7 @@ describe('WriteGateway schema & operation checks', () => {
     expect(w.fake.requests).toEqual([])
   })
 
-  // #673: Stage 1 M4's write pins (generation, defHash, policyRev) are in the contract before any operation reads them.
+  // Stage 1 M4's write pins (generation, defHash, policyRev) are in the contract before any operation reads them.
   // A request that carries them is refused as it was before M4-A, never sent with them unread. Control: the same
   // request without them goes out.
   it('refuses a write that carries the MCP pins, with invalid_args and sent: no, and sends nothing', async () => {
@@ -223,7 +223,7 @@ describe('WriteGateway MCP arguments', () => {
     return v
   }
 
-  // S-39: the hub holds the product's own caps and character rule (shared/mcp-args-guard.ts), so a stored call past them
+  // The hub holds the product's own caps and character rule (shared/mcp-args-guard.ts), so a stored call past them
   // (a card from before a change, a forged row) never goes out; what passes goes out exactly as it came, joiners and all.
   it('refuses arguments past the shared caps, a tag or format character, or a joiner in a name; sends nothing', async () => {
     const w = mcpWorld()
@@ -235,7 +235,7 @@ describe('WriteGateway MCP arguments', () => {
       { t: `a${String.fromCodePoint(0xe0041)}b` },
       { t: `a${String.fromCodePoint(0x00ad)}b` },
       { [`ticket${String.fromCodePoint(0x200d)}id`]: 1 },
-      // PR 911 review round 1: a default-ignorable character, a control, a lone surrogate, stacked marks, a style selector in a
+      // A default-ignorable character, a control, a lone surrogate, stacked marks, a style selector in a
       // name, a long name, and long names repeated past the card's size.
       { note: `Approve${String.fromCodePoint(0xe0141)}${String.fromCodePoint(0xe0142)}` },
       { ok: 'Yes\u034f' },

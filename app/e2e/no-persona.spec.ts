@@ -132,7 +132,7 @@ for (const size of SIZES) {
         test.setTimeout(240_000)
         await start(page, fx, size, scenario)
         const main = page.getByRole('main')
-        // On day one and while loading the agent has no notifications and no Library files yet (PR 3, M16).
+        // On day one and while loading the agent has no notifications and no Library files yet.
         const noData = dayOne(scenario) || scenario === 'Loading'
 
         // Bell.
@@ -344,7 +344,7 @@ for (const size of SIZES) {
 }
 
 /** Open the three composer menus (+, tools, model) and check each. A phone's box, Today's and a chat's, has only "+":
- *  the tools and the model are in it, and their buttons aren't in the row (M27). */
+ *  the tools and the model are in it, and their buttons aren't in the row. */
 async function composerMenus(page: Page, where: string, phone: boolean) {
   const box = page.locator('[data-composer]')
   for (const name of [/^Tools read/, /^Model/, /^Dictate/]) await expect(box.getByRole('button', { name })).toHaveCount(phone ? 0 : 1)

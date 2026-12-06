@@ -16,8 +16,8 @@
 //  - "Always allow" makes a permission; the next request runs under it; removing it before the claim stops the send;
 //  - an operation that isn't in the table can't be requested; the runner's hub route refuses a write.
 // The ceiling is set only through the hook and turned off again after (and before, in case a killed run left it on).
-// The brand's Shopify account row in D1 is the real path's (M2-D): each request reads the hub's accounts and copies the
-// hub's connect date and write store into `connector_accounts`, and an action's generation is that row's (N9).
+// The brand's Shopify account row in D1 is the real path's: each request reads the hub's accounts and copies the
+// hub's connect date and write store into `connector_accounts`, and an action's generation is that row's.
 import { createHash } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
@@ -133,7 +133,7 @@ test.afterAll(async ({ request }) => {
 })
 
 test('the product\'s state (no operation on): every request is refused, nothing is written and nothing is sent', async ({ request }) => {
-  // No seed and no route writes the ceiling (N2), so no operation is on. The table may hold a turned-off row (the hook's
+  // No seed and no route writes the ceiling, so no operation is on. The table may hold a turned-off row (the hook's
   // `ceiling` off keeps the row, and another spec may have run first); `decide` treats it as it treats no row at all.
   expect(readSql('SELECT operation FROM permission_ceiling WHERE enabled = 1')).toEqual([])
   const rowsBefore = readSql<{ n: number }>('SELECT COUNT(*) AS n FROM outbox_actions')[0].n
@@ -161,7 +161,7 @@ test('M2-D: a request copies the hub\'s connect date and write store into D1, an
   expect(since, 'the hub gives the Shopify account a connect date').toBeDefined()
   expect(readSql('SELECT last_state, connected_at_ms, shop FROM connector_accounts WHERE account_id = ?', SHOPIFY_ACCOUNT))
     .toEqual([{ last_state: 'connected', connected_at_ms: since, shop: SHOP }])
-  // Stage 2 A4: the scope is the shop and the call's one exact tag set, `tags` the first 128 bits of SHA-256 over the set
+  // The scope is the shop and the call's one exact tag set, `tags` the first 128 bits of SHA-256 over the set
   // lower-cased, sorted and joined by commas (32 hex characters), worked out here on its own from the tag sent.
   const tagsKey = createHash('sha256').update(t.normalize('NFC').toLowerCase()).digest('hex').slice(0, 32)
   expect(tagsKey).toMatch(/^[0-9a-f]{32}$/)
@@ -302,7 +302,7 @@ test('"Always allow" makes a permission and the next request runs under it; remo
   const grant = (perms.json.items as { id: string; rev: number; operation: string; holder: { memberId?: string } }[]).find(g => g.operation === TAG_ADD && g.holder.memberId === danaId)
   expect(grant, 'Always allow made Dana a permission').toBeDefined()
 
-  // Stage 2 A4: it covers the first card's exact tags only, so a request with another tag still asks.
+  // It covers the first card's exact tags only, so a request with another tag still asks.
   expect(await requestAction(request, { memberId: danaId }, TAG_ADD, tagArgs(tag()))).toMatchObject({ outcome: 'waiting', action: { verdict: 'ask' } })
   // The next request on its tag is approved at once (no card), and goes out only after the hold.
   const r = await requestAction(request, { memberId: danaId }, TAG_ADD, { orderIds: ['gid://shopify/Order/9002'], tags: [firstTag] })
@@ -334,7 +334,7 @@ test('turning the operation off refuses the next request and lapses an approval 
 
 // M2-D's done-when, the Slack half: a post to a listed channel goes end to end through the egress handler and the
 // outbox into the fake Slack, once. The product dates Slack's connect by its own clock; the request copies the hub's date
-// in (N9), so the hub's `expect.connectedAtMs` check passes instead of refusing every send as stale.
+// in, so the hub's `expect.connectedAtMs` check passes instead of refusing every send as stale.
 test('M2-D: a Slack post to a listed channel, asked through the egress, answered, sent once to the fake Slack', async ({ request }) => {
   test.setTimeout(120_000)
   await freshConnect(request)
