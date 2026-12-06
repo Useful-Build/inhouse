@@ -30,18 +30,33 @@ export async function timedAsync(run: () => Promise<unknown>): Promise<number> {
 }
 
 /**
+ * The shortest sample, in milliseconds. A task under it is timed as a batch of runs, the same count for both tasks,
+ * since a sample of a fraction of a millisecond is a scavenge or a busy neighbour as much as the work: on a CI runner
+ * a hostile text drawn in 0.3 ms took 3.02 times its half in all three rounds, on linear work (deep run 47615269689).
+ */
+export const MIN_SAMPLE_MS = 25
+
+/** How many runs make one sample of `calibration` take `MIN_SAMPLE_MS`, from the faster of two probes (the first is cold). */
+const runsPerSample = (probe: number) => Math.max(1, Math.ceil(MIN_SAMPLE_MS / Math.max(probe, 0.001)))
+
+/**
  * The fastest of up to three rounds of each task, taken turn about, so a pause on the machine falls on both or is
  * dropped. The calibration is timed twice a round and the faster kept: a pause during it would make the ratio smaller
  * and let slow work through. The rounds stop once the ratio is under `k`: work that is fast is done in one round, and
- * work that is slow runs all three and fails. Deep tier only.
+ * work that is slow runs all three and fails. A calibration under `MIN_SAMPLE_MS` is timed as a batch of runs, the
+ * guarded task as a batch of as many; both are given per run. Deep tier only.
  */
 export function fastestOf3(guarded: () => void, calibration: () => void, k: number): { guarded: number; calibration: number } {
   deepOnly('fastestOf3')
+  let probe = timed(calibration)
+  if (probe < MIN_SAMPLE_MS) probe = Math.min(probe, timed(calibration))
+  const runs = runsPerSample(probe)
+  const batch = (task: () => void) => () => { for (let r = 0; r < runs; r++) task() }
   let g = Infinity
-  let c = Infinity
+  let c = runs === 1 ? probe : Infinity
   for (let i = 0; i < 3 && !(g / c < k); i++) {
-    c = Math.min(c, timed(calibration), timed(calibration))
-    g = Math.min(g, timed(guarded))
+    c = Math.min(c, timed(batch(calibration)) / runs, timed(batch(calibration)) / runs)
+    g = Math.min(g, timed(batch(guarded)) / runs)
   }
   return { guarded: g, calibration: c }
 }
@@ -56,14 +71,18 @@ export function doublingRatio(run: (n: number) => void, n: number): number {
   return took.guarded / took.calibration
 }
 
-/** `fastestOf3` for async work: each round awaits the calibration twice and the guarded task once. Deep tier only. */
+/** `fastestOf3` for async work, batched alike: each round awaits the calibration twice and the guarded task once. Deep tier only. */
 export async function fastestOf3Async(guarded: () => Promise<unknown>, calibration: () => Promise<unknown>, k: number): Promise<{ guarded: number; calibration: number }> {
   deepOnly('fastestOf3Async')
+  let probe = await timedAsync(calibration)
+  if (probe < MIN_SAMPLE_MS) probe = Math.min(probe, await timedAsync(calibration))
+  const runs = runsPerSample(probe)
+  const batch = (task: () => Promise<unknown>) => async () => { for (let r = 0; r < runs; r++) await task() }
   let g = Infinity
-  let c = Infinity
+  let c = runs === 1 ? probe : Infinity
   for (let i = 0; i < 3 && !(g / c < k); i++) {
-    c = Math.min(c, await timedAsync(calibration), await timedAsync(calibration))
-    g = Math.min(g, await timedAsync(guarded))
+    c = Math.min(c, await timedAsync(batch(calibration)) / runs, await timedAsync(batch(calibration)) / runs)
+    g = Math.min(g, await timedAsync(batch(guarded)) / runs)
   }
   return { guarded: g, calibration: c }
 }
