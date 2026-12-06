@@ -1,13 +1,13 @@
-// Stage 1 M7-0b (N78), the freeze: the write operations as every reader sees them, byte for byte. Generated on `main` at
-// the M7 start (43519752); a diff here is Lane 4 on its own (the M7 plan, section 1). No regeneration script.
+// The freeze: the write operations as every reader sees them, byte for byte. Generated on `main` at
+// commit 43519752; a diff here is Lane 4 on its own. No regeneration script.
 //
 // Per key, in `WRITE_OPERATIONS` order: every non-function field of its entry (and which optional functions it has), the
 // `actions` server's listing of its tool (name, description, input JSON Schema, annotations: as egress/actions.ts builds
 // them), its prompt words (the acting line with only that operation on, `actingLine`), its settings page row (line, title,
 // tool, measure, applies, guardrails, approver, suggested values: read through the ceiling store's own list, so the page's
 // order is frozen too), its limits (from that row), its permission label and its audit lines. Also both zod enums'
-// options and the server table's own key order. Each is read through an entry point the core keeps across M7 (the
-// operation table, the contract, the stores, the prompt and audit builders), never a word table M7-K replaces or a
+// options and the server table's own key order. Each is read through an entry point the core keeps stable (the
+// operation table, the contract, the stores, the prompt and audit builders), never a word table a later change replaces or a
 // Shopify file's path.
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
@@ -29,7 +29,7 @@ const golden = (name: string): string => {
 }
 
 /**
- * M7-K adds `promptWords` and `pageLine` to each entry (N77). Neither exists at the M7 start; their text is frozen below
+ * Each entry later gains `promptWords` and `pageLine`. Neither exists in the frozen entries; their text is frozen below
  * through its readers (`actingLine`, the settings row's line). Any other added, dropped or changed field still turns the
  * golden red.
  */
@@ -72,7 +72,7 @@ function permissionLabel(k: WriteOperationKey): { title: string; tool: string } 
 }
 
 async function render(): Promise<string> {
-  // Every operation the page lists (Stage 2 A6: every build lists them all), with no row: each one's suggested values.
+  // Every operation the page lists (every build lists them all), with no row: each one's suggested values.
   const rows = await ceilingStore({ db: env.DB, env: {} }).list()
   const page = new Map(rows.map(r => [r.operation, r]))
   const doc = {

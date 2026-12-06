@@ -1,4 +1,4 @@
-// Routes 160 and 167 (Stage 1 M4-D, N37 to N39) with a fake ConnectGateway. The handlers touch no D1 row, so nothing here
+// Routes 160 and 167 with a fake ConnectGateway. The handlers touch no D1 row, so nothing here
 // opens a store. Every expected value is written by hand. Ways they can fail, written first:
 //  1. an Admin, a Member or a service caller reaches the hub (the matrix refuses first; each handler again);
 //  2. a build with the switch off asks the hub anything, or reads the body first;
@@ -106,7 +106,7 @@ describe('route 160, detect', () => {
       { ...ANSWER, destinations: { ...ANSWER.destinations, mcp: 'http://tool.example.com/mcp' } },
       { ...ANSWER, destinations: { ...ANSWER.destinations, metadata: [long] } },
       { ...ANSWER, destinations: { ...ANSWER.destinations, issuer: long } },
-      // A13: the connector is an id or null, never absent, never a name.
+      // The connector is an id or null, never absent, never a name.
       { ...ANSWER, connector: 'Not An Id' }, { ...ANSWER, connector: undefined },
     ]
     for (const value of wrong) {
@@ -114,7 +114,7 @@ describe('route 160, detect', () => {
       const r = await detectHandlers(ON).detect(call(f.hub, inhouse, { body: { url: 'https://tool.example.com/mcp' } }))
       expect([r.status, await json(r)], JSON.stringify(value).slice(0, 80)).toEqual([400, { error: { code: 'invalid', reason: 'metadata_unreadable' } }])
     }
-    // A13: the connector the hub named is passed on as it is (the control for the two plants above).
+    // The connector the hub named is passed on as it is (the control for the two plants above).
     const named = fakeHub({ detect: { ok: true, value: { ...ANSWER, outcome: 'not_mcp', reason: 'not_mcp', era: null, connector: 'fixture-rest' } } })
     expect(await json(await detectHandlers(ON).detect(call(named.hub, inhouse, { body: { url: 'https://tool.example.com/mcp' } })))).toMatchObject({ outcome: 'not_mcp', connector: 'fixture-rest' })
     // A field the contract doesn't name is dropped, never passed on.

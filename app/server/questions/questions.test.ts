@@ -1,4 +1,4 @@
-// Questions (Stage 1 M2-Q, N16), case by case, on the real turn engine and D1. Ways it could fail, written first:
+// Questions, case by case, on the real turn engine and D1. Ways it could fail, written first:
 //  1. a deferral asks twice (a retried hook, or the same call deferred again), asks with the tool's input unchecked,
 //     or leaves the chat waiting on a question nobody can see;
 //  2. a routine's question goes to someone other than its creator (while an active person), else every admin;
@@ -10,7 +10,7 @@
 //  8. a resume that didn't land is never retried after a reload (the chat blocked for 7 days);
 //  9. a chat in the trash: its question listed, answered (a line, a 409), or expired with a notice; a restore loses it;
 //  10. the list asks the object about more than 100 chats at once;
-//  7. the product build's hook doesn't ask (questions are on everywhere since M2-H ships the screen); with questions off
+//  7. the product build's hook doesn't ask (questions are on everywhere, as the screen ships); with questions off
 //     (the kept switch), a deferred `question_ask` asks anything or leaves its chat waiting.
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'

@@ -1,4 +1,4 @@
-// Requests to the Inhouse team (P6a W3, 0470_team_requests.sql). Each write is one batch: the row's statement, guarded by
+// Requests to the Inhouse team (0470_team_requests.sql). Each write is one batch: the row's statement, guarded by
 // `rev`, `status` (and the owner for a withdraw) in its own WHERE, and its audit line guarded on the row this very write
 // stamped, so a refused write changes nothing and writes no line. The audit detail holds the id, kind and status, never
 // the text. A create is idempotent by what it asks: the same person, kind and subject (or, with no subject, the same

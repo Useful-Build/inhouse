@@ -1,4 +1,4 @@
-// #695: a connected tool's unreadable answer is a 502 `bad_answer`, not the generic 500 and not "unavailable" (503).
+// A connected tool's unreadable answer is a 502 `bad_answer`, not the generic 500 and not "unavailable" (503).
 import { describe, expect, it } from 'vitest'
 import { hubFailure } from './tools.ts'
 import { connectionFailure } from './tool-connections/kit.ts'

@@ -1,6 +1,6 @@
 // The table registry's person keys against the schema as migrated (ops/tables/completeness.test.ts checks the names).
 // Ways it can fail, written down first:
-//  1. a person key names a column its table doesn't have (a typo, a renamed column): P8's export and deletion miss it;
+//  1. a person key names a column its table doesn't have (a typo, a renamed column): the export and deletion miss it;
 //  2. a member id the audit log holds (target_id, an argument such as memberId or replaces) isn't listed as a key;
 //  3. a setting whose value can be a member id (an approver) isn't covered: settings.value_json and the
 //     setting.changed line's args_json:$.value must be keys whenever any setting spec accepts a member id.
@@ -33,7 +33,7 @@ describe('person keys', () => {
         if (inner === MemberIdSchema) memberArgs.add(field)
       }
     }
-    // P8a R adds `approvedBy` (restore.confirmed: the approving Admin), registered in ops/tables/core.ts and kept by ops/delete/rules.ts.
+    // `approvedBy` (restore.confirmed: the approving Admin) is registered in ops/tables/core.ts and kept by ops/delete/rules.ts.
     expect([...memberArgs].sort()).toEqual(['approvedBy', 'memberId', 'replaces'])
     expect(audit.personKeys).toEqual(expect.arrayContaining(['actor_id', 'target_id', ...[...memberArgs].map(f => `args_json:$.${f}`)]))
   })

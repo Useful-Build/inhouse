@@ -6,7 +6,7 @@
 //  5. a write that applied writes no line, or a refused or conflicting write writes one; an actor that isn't a member id;
 //  6. a failed audit line leaves the setting changed;
 //  7. an approver that isn't a person, or a model or job id nobody knows, is written;
-//  8. (PR #915 GPT H4) a demotion or removal that commits after the route let an Admin through still lets their brand or
+//  8. a demotion or removal that commits after the route let an Admin through still lets their brand or
 //     technical write land.
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
@@ -116,9 +116,9 @@ describe('with the real object gate (failure 2)', () => {
       expect((await g.run()).status).toBe(200)
       expect(g.gate.passed).toBe(true)
     }
-    // The web search and reading switches are brand settings since M1-F (an Admin's, route 10), and so is the host list
-    // since A2, so none is a technical key any more; the mode (the only way to `open`) stays technical, the Inhouse team's.
-    // Stage 2 A6: the master switch for connected tools' writes is the Inhouse team's too, either way.
+    // The web search and reading switches are brand settings (an Admin's, route 10), and so is the host list,
+    // so none is a technical key any more; the mode (the only way to `open`) stays technical, the Inhouse team's.
+    // The master switch for connected tools' writes is the Inhouse team's too, either way.
     for (const [key, value] of [['tm:haiku:on', null], ['tm:haiku:effort', 'High'], ['stage', 'Run'], ['t:webfetch_mode', 'open'], ['t:mcp_writes', false], ['t:mcp_writes', true], ['t:mcp_writes', null]] as const) {
       const before = await snapshot(db)
       const g = gated(technicalRow, admin, key, value, 'technical')

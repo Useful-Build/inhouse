@@ -6,7 +6,7 @@ import { checkDataset } from '../../../test/upstreams/shopify/dataset'
 import { testUpstreamFetch } from '../../testing/index'
 import { call, fakeClient, signInClient } from './test-kit'
 
-// The fixture facts (brief section 7, "after the recording"): what the P0 seeding record (S4, 2026-11-19) says the read
+// The fixture facts: what the seeding record says the read
 // fixture store holds, checked through the tools against the recorded fixture. The expected values are literals from
 // that record, an oracle independent of the recording: none is read back from the dataset.
 

@@ -1,4 +1,4 @@
-// One key-header denylist (connections/headers.ts, #731): prepare (index/schemas.ts) and the send (oauth/http.ts
+// One key-header denylist (connections/headers.ts): prepare (index/schemas.ts) and the send (oauth/http.ts
 // `validCredential`) refuse exactly the same names. Ways it could go wrong: a header prepare accepts that the send then
 // refuses (a connection that can never be called), or one the send would attach that prepare should have refused.
 import { describe, expect, it } from 'vitest'

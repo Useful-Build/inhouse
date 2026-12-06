@@ -1,4 +1,4 @@
-// Stage 1 M2-Q: the BrandAgent side of a question. Read-only over the object's `chat_state` (core.ts owns it and
+// The BrandAgent side of a question. Read-only over the object's `chat_state` (core.ts owns it and
 // writes `waiting_json` when a checkpoint leaves a chat waiting on a deferred call), and the in-object `QuestionAgent`
 // a due task uses. The Worker's routes reach the same reads through `BrandAgent.questionWaits` and `questionResume`.
 import type { TaskContext } from '../do/brand-agent/scheduler.ts'

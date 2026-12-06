@@ -1,4 +1,4 @@
-// A BrandAgent stand-in for P2 handlers' tests (P3 design 4.10): `BRAND_AGENT.getByName('brand')` answers an object that
+// A BrandAgent stand-in for handlers' tests: `BRAND_AGENT.getByName('brand')` answers an object that
 // records each authority call, runs `onCall` at the moment of the call (so a test can read D1 as the object would see
 // it) and throws when `fails` is set (a lost call). Test-only.
 export interface AgentCall { method: string; args: unknown[] }

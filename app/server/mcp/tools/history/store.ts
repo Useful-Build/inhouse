@@ -1,7 +1,7 @@
-// The history tools' reads (p3-design section 10, W6): a member's own past chats, searched through the FTS5 index over
+// The history tools' reads: a member's own past chats, searched through the FTS5 index over
 // chat_messages (0141) and read in full. One visibility rule with memory (../memory/visibility.ts): the member's own
 // chats that aren't deleted. User and agent messages only; event rows aren't conversation. A `user` row the server wrote
-// (Stage 1: a job's continuation, an action's or a question's resume, `extra_json.source`) isn't the person's either:
+// (a job's continuation, an action's or a question's resume, `extra_json.source`) isn't the person's either:
 // left out, so the agent never reads its own carry-on notes back as something the person said.
 import { all, first, stmt } from '../../../db/sql.ts'
 import { chatVisible, matchExpression } from '../memory/visibility.ts'

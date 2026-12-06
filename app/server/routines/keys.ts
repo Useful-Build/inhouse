@@ -1,5 +1,5 @@
-// The ids a routine's slot derives (p4-w2.md section 4, step 3): its chat and its turn key come from the slot key alone,
-// so a re-submit after a crash names the same chat and the same turn (P3 answers the original turn by `(chatId,
+// The ids a routine's slot derives: its chat and its turn key come from the slot key alone,
+// so a re-submit after a crash names the same chat and the same turn (the original turn is answered by `(chatId,
 // clientTurnKey)` and the payload). A routine id is `rt_` + 128 random bits (audit.ts `RoutineIdSchema`).
 
 const b64url = (bytes: Uint8Array): string => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
@@ -26,7 +26,7 @@ export const END_TASK_PREFIX = 'routine-end:'
 /**
  * The `routine-end` task id of a slot: unique per turn chain, and no other kind uses the prefix. The slot key's `|` is
  * written `.` (no slot key holds a `.`), because route 51's revive takes task ids by audit.ts `TaskIdSchema`, which has
- * no `|`: the recovery for an exhausted end (p4-w2.md section 6) must be able to name it.
+ * no `|`: the recovery for an exhausted end must be able to name it.
  */
 export function endTaskId(slotKey: string): string {
   if (slotKey.includes('.')) throw new Error('endTaskId: a slot key never holds a "."')

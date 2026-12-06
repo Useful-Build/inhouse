@@ -1,7 +1,6 @@
 // The migrations as applied (server/testing/apply-migrations.ts runs every file in server/migrations/). Ways it can
 // fail, written down first:
 //  1. the health route's list of shipped migrations misses a file (its migration signal would pass with one unapplied);
-//     P3 PR0 retired latest.ts for that list (p3-design section 11);
 //  2. the audit log can be edited or shortened: an UPDATE or a DELETE, from a handler or a migration-shaped statement;
 //  3. the service rows are missing or have no fixed ids;
 //  4. the members table takes a row the design forbids (a person with no role, a service row with no name, two open

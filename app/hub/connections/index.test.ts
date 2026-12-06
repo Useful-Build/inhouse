@@ -1,8 +1,8 @@
-// The connections index and the gateway's prepare, list and remove (Stage 1 M4-R1, N35), over in-memory objects.
+// The connections index and the gateway's prepare, list and remove, over in-memory objects.
 // Ways it could go wrong, written first: the index written before the record (a crash between them lists an id whose
-// object holds nothing: N53's plant); parallel prepares passing the cap of 20; a prepare racing a remove leaving a
+// object holds nothing); parallel prepares passing the cap of 20; a prepare racing a remove leaving a
 // removed connection listed for good; a crash leaving something listed that a remove can't clear; a removed slug
-// prepared again with its generation starting over (N53's plant: "a generation reused after remove and prepare").
+// prepared again with its generation starting over (a plant: "a generation reused after remove and prepare").
 import { describe, expect, it, vi } from 'vitest'
 import { fc, test } from '@fast-check/vitest'
 import { CONNECTION_CAPS } from '../index/contract'

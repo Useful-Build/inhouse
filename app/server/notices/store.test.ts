@@ -1,6 +1,6 @@
 // The notice store (0231 and `addNotice`), in the Workers runtime on the real migrations. Ways it can fail:
 //  1. a repeat of one id writes a second notice, or the audience-pair CHECK is swallowed (the writer's own statement must throw);
-//  2. a body gets into a template that doesn't allow one (P4's own), or a notice holds a name;
+//  2. a body gets into a template that doesn't allow one, or a notice holds a name;
 //  3. deleting a member's notices (`audience_member_id`) leaves their bodies behind, or their read rows.
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
@@ -45,7 +45,7 @@ describe('notices', () => {
 
   it("refuses a body on P4's own templates and keeps names out (failure 2)", async () => {
     await seed()
-    // P4's own rows only: P5's notify and system rows take a body (p5-w4 section 3).
+    // Rows without a body only: the notify and system rows take a body.
     for (const template of Object.keys(NOTICE_TEMPLATES).filter(t => !NOTICE_TEMPLATES[t]!.body)) {
       expect(() => addNotice(db, { ...base, id: `n-body-${template}`, template, fields: template === 'routine_failed' ? { code: 'x' } : template === 'morning_check_found' || template === 'check_found_later' ? { items: 1 } : {}, body: 'hi' })).toThrow(/takes no body/)
     }

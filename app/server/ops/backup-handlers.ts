@@ -1,10 +1,10 @@
-// The nightly backup's due task (P8 C1; p3-design section 6): `backup`, seeded (ensure semantics: due now on the first
+// The nightly backup's due task: `backup`, seeded (ensure semantics: due now on the first
 // start, then it keeps its time), run at 01:30 UTC. Rules it keeps:
 // - re-arm first: the next slot is scheduled before any work, so a throw neither quarantines the task nor stops the
 //   schedule (the task's own commit then lands on an old generation and matches no row);
 // - never `retryAtMs`: it answers `done`, and a failure is a log line (`backup_failed`, the error's name and code only)
 //   that the freshness signal shows (the newest complete backup's age);
-// - one retry on `fk_closure` (B2): a routine run ending inside the backup's read window can re-point a today item at a
+// - one retry on `fk_closure`: a routine run ending inside the backup's read window can re-point a today item at a
 //   slot claimed after the point, which fails the closure check in normal use. A second failure is `backup_failed`.
 // G1's backup is one invocation: about 50 PRAGMA reads (the rules' columns, foreign keys and modes), one point batch
 // and a read per page, and an R2 put per 1,000-row part plus the manifest. The retry can double that once.

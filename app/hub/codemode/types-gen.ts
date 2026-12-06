@@ -1,4 +1,4 @@
-// Pure TypeScript declaration generator for code-mode tools (Stage 1 M4-K2, N43, N44, N47, N53).
+// Pure TypeScript declaration generator for code-mode tools.
 // Zero runtime dependencies: turns MCP tool input/output JSON Schemas into `declare const tools` TypeScript
 // declarations. All schema text (descriptions, property names, enum values, server/tool names) is untrusted:
 // JSDoc comments cannot be closed early or inject TS directives, invisible characters are stripped or escaped,
@@ -798,7 +798,7 @@ function convertAtIndent(schema: unknown, indent: number, opts: ResolvedOptions)
 
 /**
  * Converts a single JSON Schema to a TypeScript type string.
- * Enforces N43/N47 bounds (16 KiB input size, depth 8, 200 properties, bounded local `$ref`s, 32 KiB output budget),
+ * Enforces bounds (16 KiB input size, depth 8, 200 properties, bounded local `$ref`s, 32 KiB output budget),
  * returning `'unknown'` for anything invalid or past bounds without throwing.
  */
 export function jsonSchemaToType(schema: unknown, options?: TypesGenOptions): string {

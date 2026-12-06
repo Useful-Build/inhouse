@@ -1,4 +1,4 @@
-// A script's `tools` (Stage 1 M4-K1, N47, N49): what `tools.<server>.<tool>(args)` reaches from inside code_run's
+// A script's `tools`: what `tools.<server>.<tool>(args)` reaches from inside code_run's
 // sandbox, and what code_describe lists. Plain logic over the ready gateway's deps, so the Node project tests it.
 //
 // What is in `tools`, and nothing else:
@@ -6,31 +6,31 @@
 //   name less its `<connector>_` prefix (`orders_search`, `search_public`). Code mode's own tools never (no script runs a
 //   script). Each call goes through `callReadyTool`, so readiness, pause, a policy that's off and the tool's own input
 //   check hold as on a direct call.
-// - `tools.<slug>.<tool>`: a tool connected by address, by our name `<slug>_<tool>` (N45), only while the connection is
-//   trusted (N49: an untrusted one isn't in `tools`, so no transformation inside a script carries data to it). Each call
+// - `tools.<slug>.<tool>`: a tool connected by address, by our name `<slug>_<tool>`, only while the connection is
+//   trusted (an untrusted one isn't in `tools`, so no transformation inside a script carries data to it). Each call
 //   runs inside the connection's own object through connectionCall (read.ts `readCallOp`), so the confirm, the hash
 //   check, pause, freshness and the destination rule hold unchanged, and trust is checked there at the start and again
 //   at every last check before a request leaves (drift.ts): a flip during a script refuses its next call.
 //   A connection's tool whose name a compiled tool holds isn't listed anywhere (registry.ts), so it isn't here either.
 // - A name that is none of these answers `unknown_tool`, before anything is asked.
 //
-// Bytes, charged before any shaping (N47): a connection's read reports what it read off the wire, retries included, and
+// Bytes, charged before any shaping: a connection's read reports what it read off the wire, retries included, and
 // is held to what the script has left (sdk.ts `McpToolCall.budget`); a compiled tool is charged each answer its upstream
 // client returned (each Shopify GraphQL answer's data, each Slack MCP result), before the tool shapes them, and its
 // client refuses any request once the script's total is spent. Slack's raw answer is read inside its SignIn
 // (app/hub/signin/, Lane 4), so a Slack call is charged its result as the proxy hands it over (non-text parts already
 // dropped there): the closest point outside that object.
 //
-// Stage 1 M4-K3 (N48): writes from a script. Only on a code_run call BrandAgent admitted (`propose`, so a `ProposalList`
+// Writes from a script. Only on a code_run call BrandAgent admitted (`propose`, so a `ProposalList`
 // is passed), a script call that names a write doesn't run: it records a proposal (the write tool's name as the `actions`
 // server lists it, and the arguments, unchecked) and answers `{ proposed: true }`. Nothing goes upstream and it isn't one
 // of the script's MAX_CALLS calls. The writes a script can name:
 // - `tools.shopify.<tool>` and `tools.slack.<tool>` that are a compiled write operation's tool (`shopify_order_tag_add`:
 //   WRITE_OPERATIONS with `.` as `_`), never `mcp.tool.call`;
 // - `tools.<slug>.<tool>` that its connection's object lists, now, as a confirmed write of a live, unpaused, trusted
-//   connection (N49: an untrusted connection isn't in `tools`, for writes as for reads: it answers `unknown_tool`).
+//   connection (an untrusted connection isn't in `tools`, for writes as for reads: it answers `unknown_tool`).
 // At most SCRIPT_PROPOSALS_MAX.proposals a script and MAX_PROPOSAL_BYTES of arguments in all; past either the call
-// throws. Without a list (a helper, a run with no `actions`, a call BrandAgent didn't admit) the binding is K1's: a write
+// throws. Without a list (a helper, a run with no `actions`, a call BrandAgent didn't admit) the binding is the read-only one: a write
 // names no read tool and throws. The product resolves each proposal as it would the same call from the model (records,
 // leak and trust included); nothing here is trusted there.
 import type { CallerScope, HubResult, ScriptProposal } from '../index/contract'
@@ -43,7 +43,7 @@ import type { ScriptBudget, ScriptToolAnswer, ScriptTools } from './types'
 /** Code mode's own tools: never in a script's `tools`. */
 export const CODE_TOOL_NAMES: ReadonlySet<string> = new Set(['code_run', 'code_describe'])
 
-/** The compiled connectors in a script's `tools` (N47: the brand's own), by connector id. */
+/** The compiled connectors in a script's `tools` (the brand's own), by connector id. */
 export const OWN_SERVERS: readonly string[] = ['shopify', 'slack']
 
 /** One tool a script may reach, as code_describe lists it. */
@@ -83,20 +83,20 @@ export async function listScriptTools(deps: ReadyGatewayDeps): Promise<ScriptToo
   return out
 }
 
-/** Stage 1 M4-K3 (N48): the most bytes of arguments, all of a script's proposals together (JSON). */
+/** The most bytes of arguments, all of a script's proposals together (JSON). */
 export const MAX_PROPOSAL_BYTES = 128 * 1024
 
 export const PROPOSALS_FULL_MESSAGE = `at most ${SCRIPT_PROPOSALS_MAX.proposals} proposed writes per script`
 export const PROPOSALS_ENDED_MESSAGE = 'the script has finished: a write proposed after it returned was not recorded'
 export const PROPOSALS_BYTES_MESSAGE = `at most ${MAX_PROPOSAL_BYTES / 1024} KB of proposed writes' details per script; propose fewer or smaller writes`
 
-/** The compiled write tools a script may propose (N48), by our name: each operation key with `.` as `_`. */
+/** The compiled write tools a script may propose, by our name: each operation key with `.` as `_`. */
 export const COMPILED_WRITE_TOOLS: ReadonlySet<string> = new Set(
   WRITE_OPERATIONS.filter(k => k !== 'mcp.tool.call').map(k => k.replaceAll('.', '_')),
 )
 
 /**
- * One script's proposals (N48), in order. Filled only through `scriptTools`' `propose`; read once the script has finished
+ * One script's proposals, in order. Filled only through `scriptTools`' `propose`; read once the script has finished
  * (route.ts hands them over only when it finished cleanly).
  */
 export class ProposalList {
@@ -110,7 +110,7 @@ export class ProposalList {
   get full(): boolean {
     return this.#list.length >= SCRIPT_PROPOSALS_MAX.proposals
   }
-  /** #816 round 1: the script has ended (route.ts, right after the run): a write it never awaited can't land after. */
+  /** The script has ended (route.ts, right after the run): a write it never awaited can't land after. */
   freeze(): void {
     this.#frozen = true
   }
@@ -191,12 +191,12 @@ function connectionTool(deps: ReadyGatewayDeps, server: string, tool: string): s
  * reaches code mode, and a compiled name never falls through to a connection).
  */
 export function scriptTools(deps: ReadyGatewayDeps, scope: CallerScope, proposals?: ProposalList): ScriptTools {
-  // #816 re-check: the connection writes this script has already proposed. Only such a name is refused unlooked-up once
+  // The connection writes this script has already proposed. Only such a name is refused unlooked-up once
   // the list is full; any other name may be a read, so it is looked up (the dispatch cap and refusals counted as calls
   // bound those lookups, api.ts).
   const seenWrites = new Set<string>()
   return {
-    // Stage 1 M4-K3 (N48): only with a list. Null for anything that isn't a write a script may propose (the call then runs
+    // Only with a list. Null for anything that isn't a write a script may propose (the call then runs
     // as a read, counted). A connection's name asks its one object (its stored snapshot, never upstream).
     ...(proposals ? {
       async propose(server: string, tool: string, args: Record<string, unknown>): Promise<ScriptToolAnswer | null> {
@@ -206,11 +206,11 @@ export function scriptTools(deps: ReadyGatewayDeps, scope: CallerScope, proposal
         }
         const name = connectionTool(deps, server, tool)
         if (name === null || !deps.connections?.writeTool) return null
-        // #816: past the cap a write already seen isn't looked up again (a name not seen may be a read: looked up).
+        // Past the cap a write already seen isn't looked up again (a name not seen may be a read: looked up).
         if (proposals.full && seenWrites.has(name)) return ProposalList.fullAnswer()
         const w = await deps.connections.writeTool(name)
         if (w === null) return null
-        // N49: an untrusted connection isn't in `tools`, for a write as for a read.
+        // An untrusted connection isn't in `tools`, for a write as for a read.
         if (!w.trusted) return { ok: false, error: hubError('unknown_tool'), bytes: 0 }
         seenWrites.add(name)
         return proposals.add(w.hubName, args)

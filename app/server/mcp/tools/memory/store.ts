@@ -1,4 +1,4 @@
-// P3's `memory` store slot (p3-design sections 10 and 12). Owner: W6 (p3-w6.md). What the agent remembers, over D1:
+// The `memory` store slot. What the agent remembers, over D1:
 // the memory tools (search, save, update, forget, list) and the Memory pages' routes (43 to 45) read and write through
 // it. Every method takes data and returns data (the store contract in server/routes.ts).
 // - A person fact counts at once (`active`); a brand fact waits for an admin's OK (`waiting`), unless the brand turned
@@ -85,13 +85,13 @@ export interface MemoryStore {
    */
   setBrandForgotten(input: { id: string; forgotten: boolean; ifRev: number }, at: At): Promise<SetForgottenResult>
   /**
-   * P6a (W2), route 78: an Admin (or the Inhouse team under a grant) approves a waiting team fact (`active`) or rejects
+   * Route 78: an Admin (or the Inhouse team under a grant) approves a waiting team fact (`active`) or rejects
    * it (`forgotten`), at `ifRev`. Only from `waiting`. Writes `memory.approved` or `memory.rejected` with the revision
    * decided, by `at.actorId`, in the same batch.
    */
   setBrandApproved(input: { id: string; approved: boolean; ifRev: number }, at: At): Promise<SetForgottenResult>
   /**
-   * P6a (W2), route 77: the team's waiting facts, newest first, at most `limit` held to 1 to `WAITING_MAX` (a
+   * Route 77: the team's waiting facts, newest first, at most `limit` held to 1 to `WAITING_MAX` (a
    * non-number throws). The only read of waiting facts.
    */
   waiting(limit: number): Promise<Fact[]>
@@ -210,7 +210,7 @@ export function memoryStore({ db }: { db: D1Database }): MemoryStore {
     async save({ memberId, scope, text, chatId, nowMs, requestId }) {
       if (scope === 'person' && memberId === SYSTEM_MEMBER_ID) return { refused: 'service_person_fact' }
       const kind = personalDataIn(text)
-      // Card numbers are always refused; email, phone and address are refused for person facts and always wait for an admin on brand facts (S-31).
+      // Card numbers are always refused; email, phone and address are refused for person facts and always wait for an admin on brand facts.
       if (kind && (scope === 'person' || kind === 'card')) return { refused: 'personal_data', kind }
       const hasContact = scope === 'brand' && kind !== null
       const ownerId = scope === 'person' ? memberId : null
@@ -250,7 +250,7 @@ export function memoryStore({ db }: { db: D1Database }): MemoryStore {
       if (current.text === text) return { unchanged: current }
       const hasContact = current.scope === 'brand' && kind !== null
       // A person fact is reworded only while the owner's `m:learn` isn't off; a brand fact's new status follows `m:ask`
-      // (or always waits when it holds contact details, S-31).
+      // (or always waits when it holds contact details).
       const brandStatusSql = hasContact ? "'waiting'" : BRAND_STATUS
       const changed = await changes(
         `UPDATE memories SET text = ?, status = CASE scope WHEN 'brand' THEN ${brandStatusSql} ELSE status END, rev = rev + 1,

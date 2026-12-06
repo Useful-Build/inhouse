@@ -1,5 +1,5 @@
-// Stage 2 A6 (decision 10, Fable M6 and its answer to question 2): the hub's half of the master switch for writes in
-// tools connected by address (`mcp.tool.call`). It replaces Stage 1's build constant `MCP_WRITES_ON`.
+// The hub's half of the master switch for writes in
+// tools connected by address (`mcp.tool.call`).
 //
 // On only when the Worker variable `MCP_WRITES` is exactly `"on"`; unset, empty or anything else is off. Ops sets it per
 // brand (one hub per brand) and the house lock allows it; nothing in the product's database can change it. Off, the

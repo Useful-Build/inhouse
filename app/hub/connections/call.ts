@@ -1,19 +1,19 @@
-// connectionCall (Stage 1 M4-R1, N35): the one way anything reaches a connection's server. Built whole here; later
+// connectionCall: the one way anything reaches a connection's server. Built whole here; later
 // packages fill its hooks (hooks.ts) and never edit app/hub/signin/.
 //
 // The fence: the call starts from one read of the record and remembers its `generation`, `policyRev` and `state`.
 // - After every await the record is read again; a remove, a changed generation (a binding or credential change) or
 //   `policyRev` (a pause, a trust flip, a confirm, a settings change), a pause or a changed state stops the call.
 // - The last check runs inside the upstream every request leaves through (`guarded` below), on every hop: the destination
-//   rule, the DNS half of the address check (an await), then the record read again with `beforeCall` (M4-H), then the
-//   send, with no await between that check and the send (as N11's permit). So nothing the SDK does in between (its
+//   rule, the DNS half of the address check (an await), then the record read again with `beforeCall`, then the
+//   send, with no await between that check and the send. So nothing the SDK does in between (its
 //   probe, its handshake) can carry a request past a change that landed meanwhile.
 // - A request that has left can't be recalled. When the fence breaks after a send, the answer is dropped and the call is
 //   refused; a write is then `sent: 'unknown'` ("Needs a check"), never `no`. `sent: 'no'` only when no `tools/call` left.
-// The credential comes from `credentialFor` (M4-B's key, M4-O1a's sign-in) and goes only where destinations.ts allows
-// its class: the binding's exact `mcp` address (with a known server's `plain_tools` query, M4-T). An open connection
+// The credential comes from `credentialFor` (the key, the sign-in) and goes only where destinations.ts allows
+// its class: the binding's exact `mcp` address (with a known server's `plain_tools` query). An open connection
 // (`path: 'none'`) sends none and asks no hook.
-// A built connector (`transport: 'connector'`, N50, M4-P1's code) goes through the same start check, fence and hooks, then
+// A built connector (`transport: 'connector'`) goes through the same start check, fence and hooks, then
 // `throughConnector` below: a list needs no key, a read or a write asks `credentialFor` for the key and hands it to the
 // connector's capability, which attaches it itself.
 import type { Tool } from '@modelcontextprotocol/client'
@@ -31,15 +31,15 @@ import type { ConnectionRecord } from './record'
 import type { ConnectionHooks } from './hooks'
 import type { BuiltConnector, ConnectorTool } from './connector-gate'
 import type { ConnectorHost, ConnectorRequest, ConnectorResult } from './connector'
-/** M4-H (snapshot.ts `callFresh`): the list a refresh made for this call stored, so a list stale by its own `ttlMs` still lets it out. */
+/** The list a refresh made for this call stored (snapshot.ts `callFresh`), so a list stale by its own `ttlMs` still lets it out. */
 type Refreshed = { fetchedAtMs: number; untilMs?: number }
 
-/** What a caller asks. A write names the pins it was approved under (N46); the server sets them, never a request. */
+/** What a caller asks. A write names the pins it was approved under; the server sets them, never a request. */
 export type ConnectionCallRequest =
-  /** `budget` (M4-K1): a list a script's read makes first (a stale list's refresh), held to what the script has left. */
+  /** `budget`: a list a script's read makes first (a stale list's refresh), held to what the script has left. */
   | { kind: 'list'; budget?: { bytes: number; ms: number } }
   /**
-   * Stage 1 M4-K1 (N47, N49), a script's read: `trustedOnly` refuses it at every last check unless the connection is trusted
+   * A script's read: `trustedOnly` refuses it at every last check unless the connection is trusted
    * now (drift.ts), and `budget` holds the call to what the script has left (sdk.ts `McpToolCall.budget`).
    */
   | { kind: 'read'; tool: string; args: Record<string, unknown>; refreshed?: Refreshed; trustedOnly?: true; budget?: { bytes: number; ms: number } }
@@ -49,21 +49,21 @@ export type ConnectionCallRequest =
 export type Fence = { generation: number; policyRev: number; state: ConnectionState }
 
 export type CallOutcome =
-  /** `excluded`: tools the SDK's rule left out, whole (#659); `ttlMs`: the list's own freshness, null on 2025 (sdk.ts). */
+  /** `excluded`: tools the SDK's rule left out, whole; `ttlMs`: the list's own freshness, null on 2025 (sdk.ts). */
   | { kind: 'list'; tools: Tool[]; excluded: Tool[]; ttlMs: number | null; era: Era; bytes?: number }
-  /** `structured`: the answer's `structuredContent`, a JSON object (M4-T, N44), when it carried one. */
-  /** `bytes` (M4-K1): answer bytes read over the call, retries included, before any shaping (sdk.ts `wireBytes`). */
+  /** `structured`: the answer's `structuredContent`, a JSON object, when it carried one. */
+  /** `bytes`: answer bytes read over the call, retries included, before any shaping (sdk.ts `wireBytes`). */
   | { kind: 'read'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; era: Era; bytes?: number }
   | { kind: 'write'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; era: Era; bytes?: number }
 
 /**
  * `sent`: whether a `tools/call` may have left (`no` for every list, and for a call stopped before its POST). `bytes`
- * (M4-K1): on a refused call, the answer bytes it read first (a script is charged them too).
+ * on a refused call, the answer bytes it read first (a script is charged them too).
  */
 export type CallResult = { ok: true; value: CallOutcome } | { ok: false; error: HubError; sent: 'no' | 'unknown'; bytes?: number }
 
 /**
- * The built connectors a deployment carries and how to run one (M4-P1's `builtConnector` and `connectorCall`, bound to the
+ * The built connectors a deployment carries and how to run one (`builtConnector` and `connectorCall`, bound to the
  * hub's loader in signin/signin.ts). Absent: a connector's connection answers `not_built`. The loader never reaches this
  * module: the host hands over everything else.
  */
@@ -83,7 +83,7 @@ export type CallHost = {
   /** Re-reads under the fence and writes the change in one synchronous step; null when the fence broke (nothing written). */
   commit(fence: Fence, change: (r: ConnectionRecord) => ConnectionRecord): ConnectionRecord | null
   /**
-   * One synchronous re-read, change and put with the change's own rule (a sign-in's renewal, M4-O1a: the same login
+   * One synchronous re-read, change and put with the change's own rule (a sign-in's renewal: the same login
    * still stored, whatever else moved); null from the change writes nothing. Absent: no renewal can be saved.
    */
   update?(change: (r: ConnectionRecord) => ConnectionRecord | null): ConnectionRecord | null
@@ -93,11 +93,11 @@ export type CallHost = {
   keyring(): Promise<KeyRingResult>
   eras: EraCache
   hooks: ConnectionHooks
-  /** Built connectors (M4-B wires them in, N50). */
+  /** Built connectors. */
   connectors?: ConnectorTransport
   /** The SDK's per-request deadline and byte cap (tests shorten them). */
   timeoutMs?: number
-  /** Per-SignInCore single-flight and backoff state for OAuth renewals (M4-O2, #798). */
+  /** Per-SignInCore single-flight and backoff state for OAuth renewals. */
   renewal: RenewalTracker
 }
 
@@ -158,7 +158,7 @@ export function codeOf(reason: McpFailure, path: ConnectionRecord['binding']['pa
     case 'lost':
     case 'over_budget':
       return 'upstream_unavailable'
-    // An answer the hub can't read (#695: strict on purpose). The server did answer, so it isn't unavailable.
+    // An answer the hub can't read (strict on purpose). The server did answer, so it isn't unavailable.
     case 'malformed':
       return 'upstream_malformed'
   }
@@ -184,7 +184,7 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
   const startRefusal = (r: ConnectionRecord): HubErrorCode | null => {
     if (r.paused) return 'paused'
     // A record whose prepare never listed it (a crash before its index write) is unusable until the same prepare
-    // lists it (#733): so no credential or call reaches a connection the walks of the index can't see.
+    // lists it: so no credential or call reaches a connection the walks of the index can't see.
     if (!r.listed) return 'not_configured'
     const b = r.binding
     if (b.transport === 'connector') {
@@ -225,8 +225,8 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
     credential = c.value.credential
     cls = c.value.cls
   }
-  // A known server's `plain_tools` setting (settings.ts, M4-D) rides on every request to `mcp`, credentialed or not, so
-  // the check's request with no credential and this call ask the same URL (#790). The rule stays exact: the one address
+  // A known server's `plain_tools` setting (settings.ts) rides on every request to `mcp`, credentialed or not, so
+  // the check's request with no credential and this call ask the same URL. The rule stays exact: the one address
   // a credential may reach is the endpoint with that query, read from the record this call started on (a settings
   // change bumps `policyRev`, which stops the call).
   const withSettings = endpointWithSettings(r0.binding.destinations!.mcp, r0.binding.settings)
@@ -290,7 +290,7 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
     const budget = req.budget
     const out = await sdkListTools(sdk, target, budget ? { budget } : {})
     if (budget) {
-      // A script's refresh (M4-K1): what it read is reported, and running past the script's bytes is too large for it.
+      // A script's refresh: what it read is reported, and running past the script's bytes is too large for it.
       const bytes = out.bytes ?? 0
       const s = settle(out)
       // Only the SDK's own failure turns into the byte cap: a fence's stop (a pause, a changed definition) keeps its code.
@@ -316,13 +316,13 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
   return host.hooks.afterCall({ record: r0, request: req, fence, result, nowMs: host.now(), commit: change => host.commit(fence, change) })
 }
 
-/** A connector's tool as the SDK's list gives one: the mark (N50) rides as the read-only hint (snapshot.ts hashes it and holds the floor). */
+/** A connector's tool as the SDK's list gives one: the mark rides as the read-only hint (snapshot.ts hashes it and holds the floor). */
 function mcpToolOf(t: ConnectorTool): Tool {
   return { name: t.name, description: t.description, inputSchema: t.inputSchema as Tool['inputSchema'], annotations: { readOnlyHint: t.mark === 'read' } }
 }
 
 /**
- * A call to a built connector (N50): the same fence and hooks as an address, the transport its code. A list takes no key
+ * A call to a built connector: the same fence and hooks as an address, the transport its code. A list takes no key
  * (the kit's `listTools()` has no capability); a read or a write asks `credentialFor` for the key, which only the
  * connector's capability then holds. The capability's last check is this call's own (`recheck`), so a change that lands
  * after the code started stops the request before it leaves. Every failure is a hub error with a fixed text.
@@ -377,7 +377,7 @@ async function throughConnector(host: CallHost, r0: ConnectionRecord, req: Conne
     if (!r0.tools.some(t => t.name === req.tool)) return refused('unknown_tool')
     let used = false
     const send = async (): Promise<CallResult> => {
-      // Exactly one send per call (#736): a second finds the call closed and nothing leaves.
+      // Exactly one send per call: a second finds the call closed and nothing leaves.
       if (used) return refused('upstream_unavailable')
       used = true
       return outcome(await run({ kind: req.kind, tool: req.tool, args: req.args }), req.kind)

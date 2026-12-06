@@ -1,4 +1,4 @@
-// Stage 1 M2-Q (N16): the `question-expiry:<questionId>` due task, armed when the question is asked, due 7 days later.
+// The `question-expiry:<questionId>` due task, armed when the question is asked, due 7 days later.
 // At its time, a question still open whose turn still waits on it expires: `question.expired`, a bell notice ("A
 // question was closed") to the people asked, and the waiting run is ended through the BrandAgent's own resume path:
 // the call runs again and `question_ask` answers that nobody answered, so the agent closes the turn in its own words

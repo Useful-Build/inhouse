@@ -1,4 +1,4 @@
-// Search over memory and chat history (FTS5, p3-design section 10). Ways it can fail, written down first:
+// Search over memory and chat history (FTS5). Ways it can fail, written down first:
 //  1. a word matches inside another word ("stock" finding "restock"), or case decides a match (word forms of one stem,
 //     "restock" and "restocking", match since 0142: search-stemming.test.ts);
 //  2. a phrase matches its words in another order;
@@ -84,7 +84,7 @@ describe('the index follows its table (failure 4)', () => {
     expect(await texts('crates')).toEqual(['Crates arrive on Tuesdays'])
     await db.prepare("DELETE FROM memories WHERE text = 'Crates arrive on Tuesdays'").run()
     expect(await texts('crates')).toEqual([])
-    // A message's text changed and a message deleted (P8's retention) leave the history index in step too.
+    // A message's text changed and a message deleted (by retention) leave the history index in step too.
     await db.prepare("UPDATE chat_messages SET text = 'Refunds within thirty days.' WHERE id = 't_s.0'").run()
     expect((await history.search(ME, 'refunds', { afterMs: null, beforeMs: null, limit: 10 })).map(h => h.messageId)).toEqual(['t_s.0'])
     expect((await history.search(ME, 'accepted', { afterMs: null, beforeMs: null, limit: 10 }))).toEqual([])

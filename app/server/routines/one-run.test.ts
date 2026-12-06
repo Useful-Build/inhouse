@@ -1,4 +1,4 @@
-// One run per slot, model-based (p4-w2.md test 4, Opus F11). A real D1 (the migrated test D1 in workerd, P3's test D1)
+// One run per slot, model-based. A real D1 (the migrated test D1 in workerd)
 // and the reference fake of `runs.submit` (test-kit.ts). Random sequences of ticks, pokes, duplicate alarms, clock jumps,
 // Run now, route writes (on and off, delete, restore, a schedule edit, a stage change) placed between a handler's read
 // and its batch, turn ends delivered early, late and twice, and crashes at every await of the tick and of the end
@@ -18,7 +18,7 @@ import { oracle } from './test-oracle.ts'
 const ADMIN = 'm_w2_model_admin'
 const T0 = at('2026-06-01T09:00:00Z')
 
-/** The transition table (section 6): where each state may go. */
+/** The transition table: where each state may go. */
 const NEXT: Record<SlotState, readonly SlotState[]> = {
   claimed: ['started', 'refused', 'missed', 'skipped', 'ended'],
   started: ['lost', 'ended'],
@@ -50,7 +50,7 @@ async function applyWrite(w: Write, id: string, now: number): Promise<void> {
   else if (w === 'edit') await updateRoutine(db, id, r.rev, { minute: (r.minute + 7) % 60 }, by)
   else if (w === 'delete') await deleteRoutine(db, id, r.rev, by)
   else if (w === 'restore') {
-    // Route 56 (PR 2): back from the trash, no backfill.
+    // Route 56: back from the trash, no backfill.
     await db.prepare('UPDATE routines SET deleted_at_ms = NULL, checked_until_ms = ?, rev = rev + 1 WHERE id = ? AND deleted_at_ms IS NOT NULL').bind(now, id).run()
   } else await setStage(w === 'watch' ? 'Watch' : 'Act')
 }
@@ -118,7 +118,7 @@ describe('one run per slot (test 4)', () => {
 
         const tick = async (op: Extract<Op, { t: 'tick' | 'poke' }> | null, id: string) => {
           const w = wrapD1(db, async (_kind, n) => {
-            // A route write lands before any read or batch of the pass (#250 review: reads too, so the last read before a submit is tested).
+            // A route write lands before any read or batch of the pass (reads too, so the last read before a submit is tested).
             if (op?.writeAt !== null && op?.writeAt !== undefined && n === op.writeAt) await applyWrite(op.write, r.id, now)
             if (op?.crashAt !== null && op?.crashAt !== undefined && n === op.crashAt) throw new Crash()
           })
@@ -164,7 +164,7 @@ describe('one run per slot (test 4)', () => {
           await check()
         }
 
-        // Settle: P3 delivers every final turn's end until it lands; every other turn finishes too.
+        // Settle: the scheduler delivers every final turn's end until it lands; every other turn finishes too.
         for (let round = 0; round < 3; round++) {
           now += MIN
           await tick(null, TICK_ID)

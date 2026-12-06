@@ -1,4 +1,4 @@
-// Slot math (p4-w2.md section 3): which scheduled occurrences of a routine fall in a window, in the brand's zone. Pure:
+// Slot math: which scheduled occurrences of a routine fall in a window, in the brand's zone. Pure:
 // the zone arrives as a function from an instant to its wall time (`intlZone`, Intl's formatToParts with `hourCycle:
 // 'h23'`). No hand-written offsets or zone tables: an instant for a wall time is found by trying the offsets the zone
 // itself reports around that day, then a binary search across a spring-forward gap.
@@ -12,9 +12,9 @@ export interface Schedule {
   /** The earliest time of the day. */
   hour: number
   minute: number
-  /** The day's other times, `HH:MM` comma-separated and ascending (S-44). Null or absent: one time a day, as before. */
+  /** The day's other times, `HH:MM` comma-separated and ascending. Null or absent: one time a day, as before. */
   more_times?: string | null
-  /** The day of the month, 1 to 28 or -1 for the last (S-44). Null or absent: the weekday mask rules, as before. */
+  /** The day of the month, 1 to 28 or -1 for the last. Null or absent: the weekday mask rules, as before. */
   month_day?: number | null
   /** The weekdays the later times (`more_times`) run on, bits as `days_mask` (0900). Null or absent: every day the routine runs. */
   more_days_mask?: number | null

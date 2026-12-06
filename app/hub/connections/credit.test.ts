@@ -1,5 +1,5 @@
-// Credit (connect plan checklist 11; M4 ground rule "Credit"): a hub module that carries over Executor's list or rule closely
-// names Executor and its commit, and keeps the copyright line and the MIT notice. M4-J's check, kept as a test so a later edit
+// Credit: a hub module that carries over Executor's list or rule closely
+// names Executor and its commit, and keeps the copyright line and the MIT notice. Kept as a test so a later edit
 // that drops a header, or a new module that cites the commit with no notice, fails here:
 //  1. the four modules known to carry something over still name the commit and the copyright line, and each holds the
 //     notice's text itself or says which file does;

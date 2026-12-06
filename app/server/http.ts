@@ -1,5 +1,5 @@
 // The product Worker's API responses: every one carries the security headers and `Cache-Control: no-store`, and an
-// error's body is `{ "error": { code, reason?, current? } }` (p2-design section 4).
+// error's body is `{ "error": { code, reason?, current? } }`.
 import headersFile from '../public/_headers?raw'
 import { parseHeaders, respond } from '../shared/security-headers.ts'
 import { HTML_FILE_CSP } from '../shared/files/safe-markup.ts'
@@ -8,10 +8,10 @@ import type { AgentErrorCode } from '../shared/contract/index.ts'
 /** The `/*` block of public/_headers, parsed once per isolate. */
 export const SECURITY_HEADERS = parseHeaders(headersFile)
 
-/** Each error code's status (p2-design section 4). The codes are the contract's `AgentErrorCode`, the one list of them. */
+/** Each error code's status. The codes are the contract's `AgentErrorCode`, the one list of them. */
 const STATUS: Record<AgentErrorCode, number> = {
   unauthorized: 401, forbidden: 403, not_found: 404, conflict: 409, invalid: 400, rate_limited: 429,
-  // P3's choice: cap_reached is 429, the same as rate_limited (the client tells them apart by code, not status).
+  // cap_reached is 429, the same as rate_limited (the client tells them apart by code, not status).
   cap_reached: 429, bad_answer: 502, unavailable: 503, unknown: 500, offline: 503,
 }
 
@@ -31,7 +31,7 @@ export function apiJson(value: unknown, status = 200): Response {
 }
 
 /**
- * A member photo's own headers (route 15, p2-design section 3): no script, no plugin, no navigation from the bytes
+ * A member photo's own headers (route 15): no script, no plugin, no navigation from the bytes
  * (`default-src 'none'; sandbox`, stricter than the site's CSP), and private revalidated caching (`private, no-cache`:
  * the design's value for photos, which lets a browser keep the bytes and revalidate; it is not stricter than
  * `no-store`).
@@ -45,7 +45,7 @@ export const PHOTO_RESPONSE_HEADERS = { 'Content-Security-Policy': "default-src 
 export const FILE_RESPONSE_HEADERS = { 'Content-Security-Policy': "default-src 'none'; sandbox", 'Cache-Control': 'private, no-store' } as const
 
 /**
- * An HTML file's preview (route 172, S-20): the file's own no-network policy (the one stamped in it, safe-markup.ts),
+ * An HTML file's preview (route 172): the file's own no-network policy (the one stamped in it, safe-markup.ts),
  * shown only in a frame of the app itself, as a sandbox that may run script but never shares the app's origin: no
  * cookie, no storage, no call to the app with its sign-in, no fetch, no form post, no top-level navigation.
  */
@@ -53,7 +53,7 @@ export const HTML_PREVIEW_HEADERS = {
   'Content-Security-Policy': `${HTML_FILE_CSP}; frame-ancestors 'self'; sandbox allow-scripts`,
   'Cache-Control': 'private, no-store',
   'Cross-Origin-Resource-Policy': 'same-origin',
-  // No DNS prefetch: a lookup of a name the page writes is a message out too (review round 1).
+  // No DNS prefetch: a lookup of a name the page writes is a message out too.
   'X-DNS-Prefetch-Control': 'off',
 } as const
 

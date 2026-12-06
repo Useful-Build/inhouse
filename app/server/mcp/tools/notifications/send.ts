@@ -1,6 +1,6 @@
-// notification_send (p5-w4.md section 2): the agent's only way to tell people something outside the chat. Members get
+// notification_send: the agent's only way to tell people something outside the chat. Members get
 // their bell in the app (never a Slack DM, never email). A post to a listed Slack channel follows the same rule as any
-// Slack post (Stage 1 M2-N, Q3 = A; ./slack-leg.ts): it goes out under a live grant (the brand's, from the admin's alerts
+// Slack post (./slack-leg.ts): it goes out under a live grant (the brand's, from the admin's alerts
 // mark, or the person's "Always allow") after the hold, or once a person approves its card, and is refused while the
 // operation is off. The run comes from the run token's grant (the call's scope), never from the model.
 import { z } from 'zod'
@@ -35,7 +35,7 @@ const REASON: Record<string, string> = {
   app_origin_missing: "app_origin_missing (the app link isn't set up: send it without `link`, and tell the Inhouse team)",
 }
 
-/** A listed channel that went to the bell instead (a repeat of a row written before M2-N, when the Slack legs were closed). */
+/** A listed channel that went to the bell instead (a repeat of a row written while the Slack legs were closed). */
 const channelToBell = (r: RecipientOutcome) => r.detail === 'channel_to_bell' || r.detail === 'to_bell'
 
 /** A post to a listed channel as the outbox answered it: a card, an approval under a grant, or where a replay's action stands. */

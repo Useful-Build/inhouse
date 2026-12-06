@@ -1,19 +1,19 @@
-// The Tools page's server side (P5 W3, p5-w3.md): route C reads the tools (the hub's accounts, the product's
+// The Tools page's server side: route C reads the tools (the hub's accounts, the product's
 // `connector_accounts` rows and the catalog, merged, never inventing a tool), route D pauses or resumes one, route E
-// disconnects an OAuth one. Routes D and E take the hub's account id (`:accountId`), as W1's route A does. Connect is
-// W1's (`api/connect.ts`), not here. Technical routes: the Inhouse team writes, an Admin reads, a Member reads (the
+// disconnects an OAuth one. Routes D and E take the hub's account id (`:accountId`), as route A does. Connect is
+// in `api/connect.ts`, not here. Technical routes: the Inhouse team writes, an Admin reads, a Member reads (the
 // composer needs the list).
 //
-// The gateway and the D1 side arrive as ports (`ToolsDeps`), built per request by the orchestrator's wiring line
+// The gateway and the D1 side arrive as ports (`ToolsDeps`), built per request by the wiring
 // (`toolsHandlers(resolve)`), so the merge rules and the guards run in plain tests with a fake hub.
 //
-// Stage 1 M4-R2 (N35): route C also runs the connections' sync (db/tool-connections.ts) and lists each tool connected
+// Route C also runs the connections' sync (db/tool-connections.ts) and lists each tool connected
 // by address that the hub's answer names, in `details` under its account id (`mcp:<slug>`), with the hub's state, path,
 // trust, pause and how many of its confirmed tools changed (`connection`). It isn't put in `connected`: the hub gives a
 // connection no connect date, and a connected tool needs one. A sync that fails never takes the page down: it's logged,
 // the page lists the built-in tools alone and says so (`connectionsUnreadable`), and the copy's rows are never shown instead.
 //
-// Stage 1 M4-T (section 6): routes D and E also take a connection's id (`mcp:<slug>`), still Inhouse team only. Its
+// Routes D and E also take a connection's id (`mcp:<slug>`), still Inhouse team only. Its
 // "before" state is the hub's own record (`getConnection`); pause is a policy change there (any call in flight stops),
 // and disconnect drops the credential it holds (a connection with none, or none yet, has nothing to disconnect: 409).
 import { ToolPausedInputSchema } from '../../shared/contract/tools.ts'
@@ -34,13 +34,13 @@ import { withTestShopConnectInWorker } from '@test-shop'
 import type { CatalogEntry } from './tools-catalog.ts'
 
 /**
- * The ConnectGateway methods these routes call (W1's contract, app/hub/index/contract.ts). `getConnection` (Stage 1
- * M4-T): routes D and E read a connection's "before" state with it; absent, they refuse a connection's id (404).
+ * The ConnectGateway methods these routes call (contract in app/hub/index/contract.ts). `getConnection`:
+ * routes D and E read a connection's "before" state with it; absent, they refuse a connection's id (404).
  */
 export type ToolsGateway = Pick<ConnectGateway, 'listAccounts' | 'setPaused' | 'disconnect'> & Partial<Pick<ConnectGateway, 'getConnection'>>
 
 /**
- * Route 70's ports over the env's `HUB_CONNECT` (#337 rounds 3 and 4): `gateway` is the binding as it is, and `listView`
+ * Route 70's ports over the env's `HUB_CONNECT`: `gateway` is the binding as it is, and `listView`
  * is route C's read. In the test and eval builds only, that read carries the test shop override the turns' reads and
  * prompt carry (`@test-shop` withTestShopConnectInWorker), so the graded runners' store check reads exactly the account
  * the turns use; every other build gets the off module (the binding as it is). It takes no options of its own (route C
@@ -54,7 +54,7 @@ export function toolsDepsOf(env: { HUB_CONNECT?: unknown; INHOUSE_TEST_BUILD?: s
 // `disconnect` must be idempotent: route E calls it again on a retry after a failed row write (the hub is already
 // `disconnected`).
 
-/** What the page reads of a `connector_accounts` row (W1's store, `ConnectorAccount`). */
+/** What the page reads of a `connector_accounts` row (the connector-account store's `ConnectorAccount`). */
 export type ConnectorAccountRow = Pick<ConnectorAccount, 'accountId' | 'connector' | 'lastState' | 'lastStateAtMs' | 'connectedBy' | 'connectedAtMs'>
 
 /** What route D and route E write to the audit log (`app/shared/contract/audit.ts`'s two new actions). */
@@ -62,10 +62,10 @@ export type ToolsAuditArgs =
   | { action: 'tools.pause'; accountId: string; paused: boolean }
   | { action: 'tools.disconnect'; accountId: string; revoked: boolean }
 
-/** The D1 side. Implemented over the stores by `tools-accounts.ts` (part 2; W1's store owns the table). */
+/** The D1 side. Implemented over the stores by `tools-accounts.ts` (the connector-account store owns the table). */
 export interface ToolsAccounts {
   list(): Promise<ConnectorAccountRow[]>
-  /** Stage 1 M2-I: the write operations enabled for the brand (`permission_ceiling`); a tool with one `acts`. */
+  /** The write operations enabled for the brand (`permission_ceiling`); a tool with one `acts`. */
   enabledOperations(): Promise<readonly string[]>
   /** The audit line for a pause that changed something, target kind `connector`. */
   recordPause(at: At, accountId: string, line: ToolsAuditArgs): Promise<void>
@@ -76,7 +76,7 @@ export interface ToolsAccounts {
   recordDisconnect(at: At, accountId: string, connector: string, line: ToolsAuditArgs): Promise<void>
 }
 
-/** Stage 1 M4-R2: one tool connected by address, as route C's sync read it now (the hub's word, the copy's text). */
+/** One tool connected by address, as route C's sync read it now (the hub's word, the copy's text). */
 export interface RuntimeConnection {
   id: string
   name: string
@@ -90,9 +90,9 @@ export interface RuntimeConnection {
   changed: number
 }
 
-/** Stage 1 M4-R2: route C's sync of the connections (the hub's list into the copy), and what it read. */
+/** Route C's sync of the connections (the hub's list into the copy), and what it read. */
 export interface ToolsConnections {
-  /** `now`: the clock, read by the sync once the hub has answered (its freshness stamp, #783). */
+  /** `now`: the clock, read by the sync once the hub has answered (its freshness stamp). */
   sync(at: { requestId: string; now(): number }): Promise<{ ok: true; listed: RuntimeConnection[] } | { ok: false; code: string }>
 }
 
@@ -120,16 +120,16 @@ export interface ToolsDeps {
   /** The hub's own accounts: pause and disconnect act on them, and read them for their "before" state. */
   gateway: ToolsGateway
   /**
-   * Route C's list read, when it differs from `gateway` (#337 round 4): in test and eval builds it carries the test shop
+   * Route C's list read, when it differs from `gateway`: in test and eval builds it carries the test shop
    * override (toolsDepsOf), so the graded runners' store check reads the account the turns use. Absent: `gateway`.
    */
   listView?: Pick<ToolsGateway, 'listAccounts'>
   accounts: ToolsAccounts
-  /** Stage 1 M4-R2: the connections' sync, run by route C. */
+  /** The connections' sync, run by route C. */
   connections: ToolsConnections
 }
 
-/** The hub's state TTL for a connect in progress (W1 section 5): an older `connecting` row is an abandoned connect. */
+/** The hub's state TTL for a connect in progress: an older `connecting` row is an abandoned connect. */
 export const CONNECT_STATE_TTL_MS = 10 * 60 * 1000
 
 const instant = (ms: number): { iso: string; ms: number } => ({ iso: new Date(ms).toISOString(), ms })
@@ -137,7 +137,7 @@ const instant = (ms: number): { iso: string; ms: number } => ({ iso: new Date(ms
 const NEVER_READ = instant(0)
 
 const SLACK_CHANNEL_DESC = 'Notices reach your team in the channels your admin lists, and anyone can ask your Inhouse agent there.'
-/** The contract's legacy `need` (N17): kept so the shape is unchanged, never read by the product, which has no stages (M2-I). */
+/** The contract's legacy `need`: kept so the shape is unchanged, never read by the product, which has no stages. */
 const SLACK_CHANNEL_NEED: StageIndex = 1
 
 /**
@@ -207,14 +207,14 @@ export function buildToolsData(input: { accounts: readonly AccountSummary[]; row
     if (acting.has(e.key)) d.acts = true
     details[e.key] = d
 
-    // Slack is also a channel (decision 0006's successor): where notices reach the team, once it's usable.
+    // Slack is also a channel: where notices reach the team, once it's usable.
     if (e.key === 'slack' && s.state === 'active' && !s.needsReconnect) {
       // `since` is required by the contract: with no time from the hub or the row, Slack isn't listed as a channel yet.
       if (sinceMs !== null) channels.push({ key: e.key, name: e.name, desc: SLACK_CHANNEL_DESC, need: SLACK_CHANNEL_NEED, since: instant(sinceMs), site: e.site })
     }
   }
 
-  // Stage 1 M4-R2: each tool connected by address the hub listed, by its account id, with the hub's word. Never in
+  // Each tool connected by address the hub listed, by its account id, with the hub's word. Never in
   // `connected` (no connect date), `catalog` or `channels`.
   for (const c of input.connections ?? []) {
     details[c.id] = {
@@ -274,7 +274,7 @@ export function toolsHandlers(resolve: (c: HandlerContext) => ToolsDeps): { list
   /** Route C, `GET /api/tools`. A query string is ignored. */
   const listTools: Handler = async c => {
     const deps = resolve(c)
-    // Stage 1 M4-R2 (N35): the connections' copy is synced when the Tools page loads, beside the other reads.
+    // The connections' copy is synced when the Tools page loads, beside the other reads.
     const [hub, rows, enabled, connections] = await Promise.all([
       (deps.listView ?? deps.gateway).listAccounts(scopeOf(c, 'tools.list')), deps.accounts.list(), deps.accounts.enabledOperations(), syncedConnections(deps, c),
     ])
@@ -311,7 +311,7 @@ export function toolsHandlers(resolve: (c: HandlerContext) => ToolsDeps): { list
   /**
    * Route E, `POST /api/tools/:accountId/disconnect`: Inhouse only, OAuth tools only, and only a connected account (an
    * empty or already disconnected one is 409 `not_connected`, no line). A retry after a failed row write finds the hub
-   * `disconnected` and the row not, so it calls the hub again: W1's `disconnect` must be idempotent.
+   * `disconnected` and the row not, so it calls the hub again: `disconnect` must be idempotent.
    */
   const disconnectTool: Handler = async c => {
     if (c.principal.kind !== 'inhouse') return apiError('forbidden')
@@ -352,7 +352,7 @@ export function toolsHandlers(resolve: (c: HandlerContext) => ToolsDeps): { list
     return { view: r.value }
   }
 
-  /** Route D on a connection (Stage 1 M4-T): the hub's record is the "before" state; a change writes one line, as for a tool. */
+  /** Route D on a connection: the hub's record is the "before" state; a change writes one line, as for a tool. */
   const setConnectionPaused = async (c: HandlerContext, accountId: string): Promise<Response> => {
     const body = await readBody(c.request, ToolPausedInputSchema)
     if ('error' in body) return body.error
@@ -368,7 +368,7 @@ export function toolsHandlers(resolve: (c: HandlerContext) => ToolsDeps): { list
   }
 
   /**
-   * Route E on a connection (Stage 1 M4-T): only one that holds a credential (a sign-in or a key in use). An open
+   * Route E on a connection: only one that holds a credential (a sign-in or a key in use). An open
    * connection has none (`not_disconnectable`); one still waiting for its first has none yet (`not_connected`).
    */
   const disconnectConnection = async (c: HandlerContext, accountId: string): Promise<Response> => {
@@ -393,5 +393,5 @@ export function toolsHandlers(resolve: (c: HandlerContext) => ToolsDeps): { list
 
 /** A connection's id (`mcp:<slug>`, the hub's `CONNECTION_ACCOUNT_ID`): routes D and E take it beside the catalog's. */
 const isConnectionId = (param: string | undefined): param is string => param !== undefined && ConnectionIdSchema.safeParse(param).success
-/** The `connector` a connection's lifecycle row names in `connector_accounts` (N35). */
+/** The `connector` a connection's lifecycle row names in `connector_accounts`. */
 const CONNECTION_CONNECTOR = 'mcp'

@@ -13,7 +13,7 @@
 //  9. the eval build's task registry drops the TTL task (the 7-day promise breaks silently);
 // 10. a call's input recorded before its step (the audit post winning the race) isn't shown on it;
 // 11. deleting a person leaves their kept inputs behind;
-// 12. (#245 review) the kept input is the runner's capInput wrapper instead of the tool's input, a runner-side cut isn't
+// 12. the kept input is the runner's capInput wrapper instead of the tool's input, a runner-side cut isn't
 //     marked cut, or a WebFetch the runner's hook denied isn't marked denied. Oracle: the golden file of what the real
 //     runner hooks send (app/evals/fixtures/runner-audit.json, pinned by runner/test/guards/hook-audit.test.ts).
 // Oracles: literal inputs and byte counts, and the scope rule written out here.
@@ -190,7 +190,7 @@ describe('the eval trace on route 33', () => {
     h.push(a.turnId, ...fullAnswer('done', 2))
     await settle()
     expect(ioRows(h.sql, a.turnId)).toHaveLength(1)
-    // The turn's rows are in D1 (PR 3's flush), so the delete isn't busy.
+    // The turn's rows are in D1 (the flush), so the delete isn't busy.
     h.sql.exec('UPDATE turns SET d1_flushed = 1 WHERE turn_id = ?', a.turnId)
     expect(h.core.personData(MEMBER, 'delete')).not.toEqual({ busy: true })
     expect(ioRows(h.sql, a.turnId)).toEqual([])

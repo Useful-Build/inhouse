@@ -1,6 +1,6 @@
-// Routes 52 to 56 (P4 W2, p4-w2.md section 9) and 68 (master plan decision 8): the Routines page. brand_data: members, Admins and the Inhouse team under
+// Routes 52 to 56 and 68: the Routines page. brand_data: members, Admins and the Inhouse team under
 // a live grant (the matrix decides, and writes Inhouse's `support.access` line). Switching, deleting and restoring is the
-// creator's, an Admin's or Inhouse's (OC 5; part of each write's statement); Run now is anyone's. Every write is one
+// creator's, an Admin's or Inhouse's (part of each write's statement); Run now is anyone's. Every write is one
 // `rev`-guarded batch with its audit and Activity lines (routines/store.ts); a write that the tick must see pokes it.
 import { RoutineIdSchema } from '../../shared/contract/audit.ts'
 import type { AgentErrorCode, Instant } from '../../shared/contract/common.ts'
@@ -40,7 +40,7 @@ export function routineDef(r: ListedRoutine, tz: string, viewer: Viewer, nowMs: 
   return {
     id: r.id,
     name: r.name,
-    // A team routine's instruction, its first 200 characters; a system routine's fixed description (section 9).
+    // A team routine's instruction, its first 200 characters; a system routine's fixed description.
     what: r.origin === 'system' ? systemDescription(r.prompt_ref) : r.instruction.slice(0, 200),
     ...freqAndDay(r.days_mask, r.month_day),
     time: { hour: r.hour, minute: r.minute },
@@ -143,7 +143,7 @@ export const restoreRoutine = revWrite('restore')
 /**
  * Route 54, `POST /api/routines/:id/run` `{ clientKey }`: one claimed Run now the tick submits (never here). The same key
  * again answers the same run; another open Run now of the routine is `conflict`/`run_open` with that run; a deleted
- * routine is 404. A disabled routine may run (OC 10).
+ * routine is 404. A disabled routine may run.
  */
 export async function runRoutineNow(c: HandlerContext): Promise<Response> {
   if (!viewerOf(c)) return apiError('forbidden')

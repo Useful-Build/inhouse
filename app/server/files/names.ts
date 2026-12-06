@@ -1,9 +1,9 @@
-// A Library file's name on the way in and out (p4-w5 section 3, Sonnet L-8).
+// A Library file's name on the way in and out.
 // In: the `X-File-Name` header is percent-encoded UTF-8; the stored name drops control, bidi and path characters and is
 // 1 to 200 characters (code points, as SQLite's `length` counts them).
 // Out: `Content-Disposition: attachment` with an ASCII `filename=` fallback (no `"`, `\`, CR, LF or control
 // character; `%` becomes `_`) and the full name as `filename*=UTF-8''...` (RFC 6266 and RFC 5987), always under an extension of the
-// stored type (P3's `downloadName`), so a text body named `page.html` never lands on a disk as `page.html`.
+// stored type (`downloadName`), so a text body named `page.html` never lands on a disk as `page.html`.
 import { downloadName, typeAllowed } from '../files-io/caps.ts'
 
 /** NUL, C0, DEL and C1 controls; the bidi marks, embeddings, overrides and isolates; and both slashes. */
@@ -25,7 +25,7 @@ export function uploadName(header: string | null): string | null {
   return length >= 1 && length <= NAME_MAX ? name : null
 }
 
-/** The name a file downloads under: P3's rule for an allowed type; anything else ends in `.bin`. */
+/** The name a file downloads under: the rule for an allowed type; anything else ends in `.bin`. */
 export function libraryDownloadName(name: string, contentType: string): string {
   if (typeAllowed(contentType)) return downloadName(name, contentType)
   return /\.bin$/i.test(name) ? name : `${name}.bin`

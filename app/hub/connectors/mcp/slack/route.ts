@@ -1,4 +1,4 @@
-// The Slack connector (P5 W1): Slack's hosted MCP server, one internal Slack app per brand, pre-registered (Slack has
+// The Slack connector: Slack's hosted MCP server, one internal Slack app per brand, pre-registered (Slack has
 // no Dynamic Client Registration), read tools only. Default deny: the hub lists exactly the entries below, with our
 // descriptions and narrowed inputs; any other upstream tool is hidden and uncallable until a reviewed PR lists it.
 // Docs read 2026-11-21:
@@ -8,7 +8,7 @@
 //   .well-known/oauth-authorization-server (client_secret_post, S256) as the brief records them (2026-11-20)
 // - https://docs.slack.dev/reference/methods/auth.revoke
 // Tool and argument names follow S4's `tools/list`; the orchestrator's live check confirms them before freezing, and
-// the nightly (W5) fails on drift.
+// the nightly fails on drift.
 import { z } from 'zod'
 import type { McpClientConfig, McpConnectorModule, McpToolEntry } from '../../../registry/registry'
 
@@ -114,7 +114,7 @@ const TEAM_ID = /^T[A-Z0-9]{2,20}$/
 
 /**
  * Hub vars `SLACK_CLIENT_ID`, `SLACK_TEAM_ID`, `SLACK_PRIVATE_SEARCH` (`off` default), `CONNECT_REDIRECT_URI` and the
- * optional secret `SLACK_CLIENT_SECRET` (OC-W1-9). Any missing or malformed value: not configured.
+ * optional secret `SLACK_CLIENT_SECRET`. Any missing or malformed value: not configured.
  */
 export function slackConfig(env: Readonly<Record<string, unknown>>): McpClientConfig | null {
   const str = (k: string) => (typeof env[k] === 'string' && (env[k] as string).length > 0 ? (env[k] as string) : null)

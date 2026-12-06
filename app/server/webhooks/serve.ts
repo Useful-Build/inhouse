@@ -1,4 +1,4 @@
-// The routes outside sign-in (P8a F2): server/index.ts asks here before api.ts. A POST to a `webhookRoutes` path is
+// The routes outside sign-in: server/index.ts asks here before api.ts. A POST to a `webhookRoutes` path is
 // answered by its handler, which authenticates the request itself (Shopify's HMAC); anything else, any other method on
 // the same path included, returns null and takes the signed-in path (401 without a JWT). A webhook route needs its
 // `webhook` row in the access matrix, or it answers 500 and never runs, as api.ts does for a route without a row.

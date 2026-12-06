@@ -1,4 +1,4 @@
-// Stage 1 M4-R1's done-when (N35): a connection is prepared, listed and removed through the gateway, in workerd, with the
+// A connection is prepared, listed and removed through the gateway, in workerd, with the
 // real SignIn objects, the `__connections__` index and the test seam's fixture servers. Also: a list through
 // connectionCall reaches the open fixture (the address check's test-build resolver takes a seam host), and a `run` scope
 // is refused on every new method of ConnectGateway and ServerGateway through the Worker's exports.

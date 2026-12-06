@@ -1,4 +1,4 @@
-// The server tests' migrations in one D1 batch (codebase health round, CH-45). @cloudflare/vitest-plugin's
+// The server tests' migrations in one D1 batch. @cloudflare/vitest-plugin's
 // applyD1Migrations sends one batch per migration (55 and more round trips into the D1 Durable Object for every server
 // test file); this sends every migration's statements, each followed by its d1_migrations row, in one batch. The result is
 // the plugin's: the same d1_migrations table and schema, the same rows in the same order (ids 1 to n), a migration already

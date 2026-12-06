@@ -1,4 +1,4 @@
-// The connection methods of ConnectGateway (Stage 1 M4-R1, N35), as plain functions over the connection objects and the
+// The connection methods of ConnectGateway, as plain functions over the connection objects and the
 // index, so the Node project tests them without workerd. oauth/gateway.ts re-exports them; oauth/entry.ts is the
 // WorkerEntrypoint over them.
 // - `scope.kind` must be `server` on every method (the runner's `run` scope is refused before anything is read).
@@ -55,7 +55,7 @@ export type ConnectionGatewayDeps = {
   /** The built connectors this deployment carries (connector.ts `builtConnector`, plus the test build's). Absent: none. */
   connectors?: { find(id: string): BuiltConnector | null; forHost(host: string): BuiltConnector | null }
   /**
-   * The guarded sender (send.ts) with no binding, for a gateway-side hook's own requests (M4-D's detect): no credential,
+   * The guarded sender (send.ts) with no binding, for a gateway-side hook's own requests (detect's): no credential,
    * a public https address, no redirect followed. Never the raw upstream.
    */
   send: GuardedSend
@@ -81,17 +81,17 @@ function refusal<T>(scope: unknown, schema: { safeParse(v: unknown): { success: 
 const INHOUSE: readonly ConnectionActorKind[] = ['inhouse']
 const ADMIN_OR_INHOUSE: readonly ConnectionActorKind[] = ['admin', 'inhouse']
 
-/** A compiled connector's id or account names the slug (N35's reserved slugs; the schema holds the hub's own names). */
+/** A compiled connector's id or account names the slug (the reserved slugs; the schema holds the hub's own names). */
 const reservedByRegistry = (registry: Registry, slug: string) => registry.modules.some(m => m.id === slug || m.accountId === slug || m.accountId.split(':')[0] === slug)
 
-/** Route 161: the record (a new generation, untrusted, no credential), then the index (N35). */
+/** Route 161: the record (a new generation, untrusted, no credential), then the index. */
 export async function prepareConnection(deps: ConnectionGatewayDeps, scope: CallerScope, req: PrepareConnectionRequest): Promise<HubResult<ConnectionView>> {
   const r = refusal(scope, PrepareConnectionRequestSchema, req, INHOUSE)
   if (!r.ok) return r.error
   const { slug, binding, adminMaySignIn, actor } = r.req
   if (reservedByRegistry(deps.registry, slug)) return err('invalid_args', 'slug')
   if (binding.transport === 'connector') {
-    // A built connector (N50): only one this deployment carries (its hosts and key place are its own reviewed config, so
+    // A built connector: only one this deployment carries (its hosts and key place are its own reviewed config, so
     // the request names the id and nothing else), so nothing records a binding the hub can't call or check.
     if (deps.connectors === undefined || deps.connectors.find(binding.connector) === null) return err('not_built', 'connector')
     if (Object.keys(binding.settings).length > 0) return err('invalid_args', 'settings')
@@ -196,7 +196,7 @@ export async function updateConnection(deps: ConnectionGatewayDeps, scope: Calle
   return settledAnswer(deps.object(accountId).updateConnection({ accountId, ifRev, ...(adminMaySignIn !== undefined ? { adminMaySignIn } : {}), ...(settings !== undefined ? { settings } : {}) }))
 }
 
-/** Route 171: revokes what it can and tombstones the record, then takes the index entry out (N35). */
+/** Route 171: revokes what it can and tombstones the record, then takes the index entry out. */
 export async function removeConnection(deps: ConnectionGatewayDeps, scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ revoked: boolean }>> {
   const r = refusal(scope, ConnectionRefRequestSchema, req, INHOUSE)
   if (!r.ok) return r.error
@@ -230,7 +230,7 @@ async function removeOne(deps: ConnectionGatewayDeps, accountId: string): Promis
  * The sync's read: every listed connection's summary, the objects asked at once. A connection whose object holds no
  * record (`unknown_tool`: a remove that tombstoned it before taking its index entry out) is left out, as it is gone. One
  * whose object answered anything else, or threw, is named as `unreadable` with the code, never dropped: the product
- * can't tell a silent gap from "gone" and would tombstone it (#783).
+ * can't tell a silent gap from "gone" and would tombstone it.
  */
 export async function listConnections(deps: ConnectionGatewayDeps, scope: CallerScope): Promise<HubResult<ConnectionListEntry[]>> {
   if (!serverScope(scope)) return err('invalid_args', 'scope')
@@ -269,7 +269,7 @@ export async function startConnectionSignIn(deps: ConnectionGatewayDeps, scope: 
   return r.ok ? deps.hooks.startConnectionSignIn({ deps }, r.req) : r.error
 }
 
-/** A hand-registered app (`kind: 'client'`) is the Inhouse team's only (N42). */
+/** A hand-registered app (`kind: 'client'`) is the Inhouse team's only. */
 export async function setConnectionCredential(deps: ConnectionGatewayDeps, scope: CallerScope, req: { actor: ConnectionActor; accountId: string; credential: ConnectionCredential }): Promise<HubResult<{ state: ConnectionState }>> {
   const r = refusal(scope, SetCredentialRequestSchema, req, ADMIN_OR_INHOUSE)
   if (!r.ok) return r.error
@@ -293,7 +293,7 @@ export async function confirmConnectionTools(deps: ConnectionGatewayDeps, scope:
 }
 
 /**
- * Every confirmed `write` tool of every live, unpaused connection (`methodHooks.listWriteTools`, N46). Stage 2 A6:
+ * Every confirmed `write` tool of every live, unpaused connection (`methodHooks.listWriteTools`).
  * `mcpWritesOn` is this hub's half of the master switch (mcp-writes.ts `hubMcpWritesOn`, given by the entry); off, none,
  * with nothing read, so the product never offers a write the WriteGateway would refuse.
  */

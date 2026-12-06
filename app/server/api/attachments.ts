@@ -1,7 +1,7 @@
-// Chat files (P3, p3-design sections 3 and 8.5): routes 39 to 41. W3.
+// Chat files: routes 39 to 41.
 // - 39 uploads an attachment to the caller's own chat (another person's is 404, before `requireObject`).
 // - 40 lists a chat's current files: the owner's own chat, or any chat for Inhouse under a grant.
-// - 41 downloads one: an output to any person on the brand (BD11, outputs are the team's), an input to its chat's owner
+// - 41 downloads one: an output to any person on the brand (outputs are the team's), an input to its chat's owner
 //   or Inhouse under a grant. Always as an attachment, `nosniff` (the site headers), `default-src 'none'; sandbox` and
 //   `private, no-store` (`FILE_RESPONSE_HEADERS`, which `keepPhotoHeaders` keeps), the stored type (HTML and SVG as
 //   `application/octet-stream`, `servedType`).
@@ -36,7 +36,7 @@ function fileName(header: string | null): string | null {
 
 /**
  * A name as an attachment keeps it (each `#` put as `No.`), or null when it isn't one segment of 1 to 200 characters the
- * files route can carry. Route 39's rule; `library_get` (S-38) names a Library file's copy with it too.
+ * files route can carry. Route 39's rule; `library_get` names a Library file's copy with it too.
  */
 export function inputName(raw: string): string | null {
   const name = rewriteHash(raw)
@@ -53,7 +53,7 @@ export const uploadAttachment: Handler = async c => {
   if (!chatId.success) return apiError('not_found')
   const at = writer(a)
   const stores = storesOf(a)
-  // Prefilter by owner: another person's chat is 404, then the owner rule with the owner found (p3-design 3).
+  // Prefilter by owner: another person's chat is 404, then the owner rule with the owner found.
   const owner = await stores.files.chatOwner(chatId.data)
   if (owner === null || owner !== at.actorId) return apiError('not_found')
   a.access.requireObject({ ownerId: owner })
@@ -91,10 +91,10 @@ export const getFile: Handler = async c => {
   const stores = storesOf(a)
   const f = await stores.files.savedById(id.data)
   if (!f || !typeAllowed(f.contentType)) return apiError('not_found')
-  // An input is its chat owner's (and Inhouse's under a grant); an output any person's on the brand (BD11).
+  // An input is its chat owner's (and Inhouse's under a grant); an output any person's on the brand.
   if (f.kind === 'input' && a.principal.kind === 'person' && f.ownerId !== a.principal.memberId) return apiError('not_found')
   if (a.principal.kind === 'service') return apiError('not_found')
-  // P4 W5 (line A's answer 4): a Library delete withdraws an output from everyone but its chat's owner, until a restore.
+  // A Library delete withdraws an output from everyone but its chat's owner, until a restore.
   if (f.kind === 'output' && !(a.principal.kind === 'person' && f.ownerId === a.principal.memberId) && (await stores.library.withdrawn(f.id))) return apiError('not_found')
   const body = await stores.files.readBytes(f)
   if (!body) return apiError('not_found')

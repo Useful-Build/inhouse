@@ -1,11 +1,11 @@
-// What a known server's settings do on the wire (Stage 1 M4-D, N39; connect plan 6.8). Today one setting reaches a
+// What a known server's settings do on the wire. Today one setting reaches a
 // request: `plain_tools`, for a server with its own code mode (PostHog is asked for `mode=tools`, Cloudflare's for
 // `codemode=false`). Its value is the one query parameter that server wants, as `name=value`, added to the MCP endpoint of
 // every request the hub sends there: detect's probes, the check's request with no credential and connectionCall's.
 //
 // The destination rule (destinations.ts) is exact and takes no query, so each caller that sends this one binds its sender to
-// the endpoint with the query: connectionCall makes it the one `mcp` address a call may reach (M4-T, #790), and a key's check
-// (M4-B, key.ts) goes through a bound sender whose `mcp` address is that same URL (core.ts `endpointSend`). The check's request
+// the endpoint with the query: connectionCall makes it the one `mcp` address a call may reach, and a key's check
+// (key.ts) goes through a bound sender whose `mcp` address is that same URL (core.ts `endpointSend`). The check's request
 // with no credential (`deps.send`) and detect's probes go through the sender with no binding, which sends only a request with
 // no credential to a public address.
 
@@ -17,7 +17,7 @@ const QUERY = /^([a-z][a-z0-9_]{0,31})=([A-Za-z0-9_.-]{1,32})$/
 /**
  * The endpoint as a request with no credential asks for it: with the setting's query when `plain_tools` is set, else as
  * it is. Null when the setting's value isn't a single `name=value` pair (the caller refuses it as `settings_invalid`).
- * The endpoint itself carries no query (an exact address, N35).
+ * The endpoint itself carries no query (an exact address).
  */
 export function endpointWithSettings(endpoint: string, settings: Readonly<Record<string, string>> | undefined): string | null {
   const value = settings === undefined || !Object.hasOwn(settings, PLAIN_TOOLS) ? undefined : settings[PLAIN_TOOLS]

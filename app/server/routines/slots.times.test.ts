@@ -1,6 +1,6 @@
-// Stage 2 S-44: up to 6 times a day and "monthly on day N" in the slot math. Ways it can fail, written down first:
+// Up to 6 times a day and "monthly on day N" in the slot math. Ways it can fail, written down first:
 //  - a routine made before (no extra times, no day of the month) reads differently from how it did: the differential test
-//    keeps the pre-S-44 `slotsDue` and `nextSlot` (copied from main, ac3ce830) and compares them with the new ones;
+//    keeps the earlier `slotsDue` and `nextSlot` (copied from main, ac3ce830) and compares them with the new ones;
 //  - a day's second or later time gets no slot, or a slot at the wrong instant, or two slots under one key;
 //  - a monthly routine runs on the wrong day: day 28 or the last day in February (28 and 29 days), the 1st after a month
 //    end, or a weekday mask leaking into it;
@@ -35,7 +35,7 @@ describe('old routines read as before (differential, old reading against new)', 
   it('slotsDue: the same slots for any zone, schedule and window up to 20 days', () => {
     fc.assert(fc.property(old, w => {
       const base = { id: ID, days_mask: w.mask, hour: w.hour, minute: w.minute }
-      // A row read from the migrated table has both new columns null; one built in code before S-44 has neither.
+      // A row read from the migrated table has both new columns null; one built in code before the columns existed has neither.
       const row: Schedule & { id: string } = w.form === 'null' ? { ...base, more_times: null, month_day: null } : base
       const from = Z('2026-01-01T00:00:00Z') + w.startMin * MIN
       const to = from + w.lengthMin * MIN

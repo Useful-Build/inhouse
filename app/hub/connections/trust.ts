@@ -1,4 +1,4 @@
-// The hub's `setTrusted` hook (Stage 1 M4-L, N49): flips whether an untrusted runtime connection is trusted,
+// The hub's `setTrusted` hook: flips whether an untrusted runtime connection is trusted,
 // inside the connection's own SignIn object, checking actor (Inhouse only) and `policyRev` (`ifRev`), bumping
 // `policyRev` on any change.
 import type { ConnectionActor, HubResult } from '../index/contract'

@@ -1,11 +1,11 @@
-// The sync's tool rows (Stage 1 M4-H, N35, N43; migration 0800's `tool_connection_tools`), on the real migrations, with
+// The sync's tool rows (migration 0800's `tool_connection_tools`), on the real migrations, with
 // a fake hub. Every expected value is written by hand. Ways it can fail, written down first:
 //  1. a change gives no line, or two (a rerun, two syncs at once, or a sync that read the hub earlier but committed later
 //     after a newer one moved the row on), or a notice more than once, or a notice for a tool nobody confirmed;
 //  2. the rows aren't the hub's word (a tool the hub dropped kept, a hash or mode not copied), or survive a tombstone;
 //  3. a failure between the connection's row and its tool rows leaves one without the other;
-//  4. an 'absent' tombstone lands on a row a prepare wrote after the sync read the list (#783);
-//  5. the freshness stamp is the request's start, not the moment the hub answered (#783).
+//  4. an 'absent' tombstone lands on a row a prepare wrote after the sync read the list;
+//  5. the freshness stamp is the request's start, not the moment the hub answered.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { CallerScope, HubResult } from '../../hub/index/contract.ts'

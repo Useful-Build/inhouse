@@ -1,11 +1,11 @@
-// Route 67, `POST /api/ops/alarm`, the TEST BUILD's alarm-now control (P4 wave 4, p4-w6.md OC 2): runs one pass of
+// Route 67, `POST /api/ops/alarm`, the TEST BUILD's alarm-now control: runs one pass of
 // the BrandAgent's due-task scheduler now, as its alarm would, so a spec can drive a routine slot without waiting on the
 // runtime's alarm. Release token only (the access matrix). Only when the test build is compiled in
 // (`__INHOUSE_TEST_BUILD__`, `false` in the product build, so the branch is never reachable there) AND switched on
 // (`INHOUSE_TEST_BUILD === '1'`) AND not the eval build (`__INHOUSE_EVAL_BUILD__`: it compiles the test issuer in but
 // the off controls, and it is deployed), the pattern of the undrain (drain.ts). Anywhere else: 404, as if the route
 // weren't there. The object's method runs `@test-controls`, which is the off module outside the test build.
-// The body picks the control (p4-w6.md section 3), each run on the BrandAgent so its state sits where the tick runs:
+// The body picks the control, each run on the BrandAgent so its state sits where the tick runs:
 //   none, `{}` or `{ action: 'alarm', pokeTick?: true }`: one scheduler pass (with `pokeTick`, the routine tick made due
 //     first) -> `{ ran: true }`;
 //   `{ action: 'stopAfterBatch' }`: the next routine tick pass throws right after its decide batches commit, once ->
@@ -17,7 +17,7 @@
 //   `{ action: 'killRunner', runner }`: destroy `runner-<i>`'s container, if running, without a graceful shutdown ->
 //     `{ killed: boolean }`, or 404 `not_found` with reason `runner` when `i` is outside the pool (`RUNNER_POOL`);
 //   `{ action: 'runnerGen', runner }`: the container generation `runner-<i>` last started, read from its own storage
-//     -> `{ gen }` (0 for none yet), 404 as `killRunner` outside the pool (M1-D: a spec proves a kill replaced it).
+//     -> `{ gen }` (0 for none yet), 404 as `killRunner` outside the pool (a spec proves a kill replaced it).
 //   `{ action: 'observe', turnId? }`: read only, the BrandAgent's isolate id and construct time, the job timings in
 //     effect, and (with `turnId`) that turn's state, `started_at_ms`, `cut_cause`, `interrupt_asked` and `turn-watch`
 //     task, and the quarantined task count -> BrandAgent `TestObservation` (a job spec prints the series on failure).

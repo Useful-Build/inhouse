@@ -1,4 +1,4 @@
-// A connection in the SignIn core and the gateway's methods (Stage 1 M4-R1, N35). Ways it could go wrong, written
+// A connection in the SignIn core and the gateway's methods. Ways it could go wrong, written
 // first: a record put half written or with a field missing; a v1 or v2 record no longer read (Shopify and Slack break),
 // or a v1/v2 path overwriting a connection's record; a `run` scope getting past any new method; an Admin preparing,
 // changing or removing a connection; key rotation or teardown missing a listed connection.
@@ -210,10 +210,10 @@ describe('the new methods: scope and actor', () => {
 
   it('the methods later packages own answer not_built to a well-formed request, invalid_args to a malformed one, and echo nothing', async () => {
     const w = world()
-    // M4-D filled `detectConnection` and `checkConnection` (detect.test.ts, check.test.ts); M4-L `setTrusted` (trust.test.ts);
-    // M4-H `listConnectionTools` and `confirmConnectionTools` (snapshot.test.ts, drift.test.ts); M4-W1 `listWriteTools`
-    // (write.test.ts); M4-O1a `startConnectionSignIn` (oauth/flow.test.ts).
-    // M4-B built `setConnectionCredential` (key.test.ts); in this world no object operations are registered, so the object
+    // `detectConnection` and `checkConnection` are tested in detect.test.ts and check.test.ts; `setTrusted` in trust.test.ts;
+    // `listConnectionTools` and `confirmConnectionTools` in snapshot.test.ts and drift.test.ts; `listWriteTools`
+    // in write.test.ts; `startConnectionSignIn` in oauth/flow.test.ts.
+    // `setConnectionCredential` is tested in key.test.ts; in this world no object operations are registered, so the object
     // answers `not_built` for the operation it runs as (`credentialSet`).
     for (const name of ['setConnectionCredential']) {
       const r = await CALLS[name]!(w.deps(), server)

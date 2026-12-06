@@ -142,7 +142,7 @@ describe('the step engine, offline', () => {
     const { windowOf, windowCases, windowSource } = await import('../../../test/connectors/shopify/cases')
     expect(windowOf(['2026-11-10T08:00:00Z', '2026-11-19T10:00:00.500Z', '2026-11-12T10:30:00Z'])).toEqual({ from: '2026-11-10T08:00:00Z', to: '2026-11-12T10:30:00Z' })
     expect(windowOf(['2026-11-10T08:00:00Z', '2026-11-10T08:00:00Z'])).toBeNull()
-    // CH-51: the minute case rounds the median up to the next whole minute; the mid-gap bound sits halfway across the
+    // The minute case rounds the median up to the next whole minute; the mid-gap bound sits halfway across the
     // widest gap above the median (here 12 Nov 10:30 to 19 Nov 10:00), on a whole second, and only as far up as `reach`
     // dates keep the date under the median in view.
     const { gapWindowOf, minuteWindowOf } = await import('../../../test/connectors/shopify/cases')

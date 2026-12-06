@@ -1,4 +1,4 @@
-// The graded morning-check set's datasets, oracle and faults (P4 W3 PR 2; p4-w3.md section 6). Ways it can fail, written
+// The graded morning-check set's datasets, oracle and faults. Ways it can fail, written
 // down first:
 //  1. a dataset plants a problem the literal expectations don't list, or misses one they do (checked against an oracle
 //     that applies B2's eight rules in plain code, never against the same list);

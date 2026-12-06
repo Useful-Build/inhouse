@@ -1,4 +1,4 @@
-// The R2 key builders (P8 setup). Ways they can fail, written down first:
+// The R2 key builders. Ways they can fail, written down first:
 //  1. a key lands outside its prefix (a lifecycle rule or a registry entry then misses it);
 //  2. two different inputs give one key (a backup part, a restore file or a log entry overwrites another);
 //  3. the deletion log doesn't list in time order across runs (F1's replay starts after a watermark with `startAfter`),

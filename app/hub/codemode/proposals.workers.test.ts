@@ -1,5 +1,5 @@
-// Writes from a script (Stage 1 M4-K3, N48) on workerd (the test config): the Worker's own ReadGateway.callTool with
-// `propose` (index.ts, test-shop.ts), real Dynamic Workers through env.LOADER, the real SignIn objects and M4-F's fixture
+// Writes from a script on workerd (the test config): the Worker's own ReadGateway.callTool with
+// `propose` (index.ts, test-shop.ts), real Dynamic Workers through env.LOADER, the real SignIn objects and the fixture
 // servers. Each test prepares its own `mcp:<unique>` connection. Ways it could fail, written first:
 //  1. the entrypoint refuses `propose`, or drops it before code_run, or hands proposals back inside `data`;
 //  2. `propose` on any tool but code_run runs that tool;

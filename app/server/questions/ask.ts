@@ -1,6 +1,6 @@
-// Stage 1 M2-Q (N16): asking. The runner deferred the main agent's lone `question_ask` (runner/src/guards/defer.ts),
-// the checkpoint left the chat waiting, and the BrandAgent's `deferred-hook:<questionId>` task calls this hook (P6's
-// `onDeferred`, retried until it answers ok). It makes the one question for that call, tells the people asked, and
+// Asking. The runner deferred the main agent's lone `question_ask` (runner/src/guards/defer.ts),
+// the checkpoint left the chat waiting, and the BrandAgent's `deferred-hook:<questionId>` task calls this hook, the
+// `onDeferred` (retried until it answers ok). It makes the one question for that call, tells the people asked, and
 // arms the 7-day expiry. Idempotent: a retry, or the same call deferred again, never asks twice.
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import { stmt, storage } from '../db/sql.ts'
@@ -16,7 +16,7 @@ export const EXPIRY_KIND = 'question-expiry'
 export const expiryTaskId = (questionId: string): string => `${EXPIRY_KIND}:${questionId}`
 
 /**
- * Who a question in this chat is for (N16): the chat's owner; in a routine's chat (`m_system`) the routine's creator
+ * Who a question in this chat is for: the chat's owner; in a routine's chat (`m_system`) the routine's creator
  * while they're an active person, else every admin (the first answer wins).
  */
 export async function whoToAsk(db: D1Database, ownerId: string, chatId: string): Promise<{ askedOf: string; askedAs: AskedAs }> {
@@ -38,10 +38,10 @@ export const questionsOffOnDeferred: OnDeferredHook = async (q, ctx) => {
   return { ok: true }
 }
 
-/** P6's `onDeferred` for this build (compose.ts): asks only when questions are on. */
+/** The `onDeferred` for this build (compose.ts): asks only when questions are on. */
 export const questionHook = (on: boolean): OnDeferredHook => (on ? questionOnDeferred : questionsOffOnDeferred)
 
-/** P6's `onDeferred` for questions, when they are on. */
+/** The `onDeferred` for questions, when they are on. */
 export const questionOnDeferred: OnDeferredHook = async (q, ctx) => {
   // Only `question_ask` is ever deferred; anything else, or an input the tool would refuse, is let run on a resume,
   // where the tool answers it (a refusal the agent can read). The chat never waits on a question nobody can see.

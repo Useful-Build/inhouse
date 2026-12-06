@@ -1,13 +1,13 @@
-// Routes A and B (P5 W1, p5-w1.md section 9): the Inhouse team connects an OAuth tool (Slack) through the hub's
+// Routes A and B: the Inhouse team connects an OAuth tool (Slack) through the hub's
 // ConnectGateway (binding `HUB_CONNECT`, product server code only). Both rows are `technical`; route A allows `inhouse`
-// and route B `admin` and `inhouse` (M4-X, below), so a Member (and an Admin on route A) gets 403 from the matrix before
+// and route B `admin` and `inhouse` (below), so a Member (and an Admin on route A) gets 403 from the matrix before
 // any hub call; each handler checks the principal again.
 // - No token, code or verifier is logged by our code, stored in D1 or returned. Route B reads only `code`, `state` and
 //   `error` from its query and forwards nothing else; the AS's `error` value is never echoed.
-// - Route B is a GET (the AS redirects the browser), so P2's Origin check doesn't apply: the state's member binding at
+// - Route B is a GET (the AS redirects the browser), so the Origin check doesn't apply: the state's member binding at
 //   the hub is the CSRF guard. Stated residual: the platform's request logs may record B's URL with `code` and `state`;
 //   both are one-use, PKCE-bound and expire in 10 minutes.
-// - Stage 1 M4-X (W1, section 6): route B also takes an Admin, on the brand's host, back from a connection's sign-in they
+// - Route B also takes an Admin, on the brand's host, back from a connection's sign-in they
 //   started (route 165). The actor kind forwarded is the caller's own (`admin`), and the hub's pending item binds the
 //   member and the kind, so only the Admin who started may finish, and only while the connection still allows it (the hub
 //   checks the right again before the code leaves). An Admin's return is only ever a connection's (`mcp:`): any other
@@ -26,7 +26,7 @@ import type { ConnectorLastState } from '../db/connector-accounts.ts'
 import type { HandlerEnv } from '../routes.ts'
 
 /**
- * The ConnectGateway methods these routes call. Stage 1 M4 (#674): the return's `actorKind` and `iss` are required here,
+ * The ConnectGateway methods these routes call. The return's `actorKind` and `iss` are required here,
  * so the callback can't forget to forward them (`iss: null` when the return carried none).
  */
 export type ConnectBinding = Pick<ConnectGateway, 'startConnect' | 'listAccounts'> & {
@@ -45,10 +45,10 @@ const gateway = (c: ConnectCtx): ConnectBinding => c.env.HUB_CONNECT as unknown 
 
 const scope = (c: ApiCtx) => ({ kind: 'server' as const, job: 'connect', requestId: c.requestId })
 
-/** The Inhouse member calling, now (P2's principal); null for anyone else. */
+/** The Inhouse member calling; null for anyone else. */
 const inhouseMember = (c: ApiCtx): string | null => (c.principal.kind === 'inhouse' ? c.principal.memberId : null)
 
-/** Who finishes a sign-in at route B: the Inhouse team, or (M4-X) an Admin. Null for anyone else. */
+/** Who finishes a sign-in at route B: the Inhouse team, or an Admin. Null for anyone else. */
 function finisherOf(c: ApiCtx): { memberId: string; actorKind: ConnectReturn['actorKind'] } | null {
   const p = c.principal
   if (p.kind === 'inhouse') return { memberId: p.memberId, actorKind: 'inhouse' }
@@ -56,7 +56,7 @@ function finisherOf(c: ApiCtx): { memberId: string; actorKind: ConnectReturn['ac
   return null
 }
 
-/** A connection's account id (`mcp:<slug>`, exactly the route schema's), the only kind an Admin signs in to (M4-X). */
+/** A connection's account id (`mcp:<slug>`, exactly the route schema's), the only kind an Admin signs in to. */
 const isConnection = (accountId: string | null): boolean => accountId !== null && ConnectionIdSchema.safeParse(accountId).success
 
 /** `slack:workspace` → `slack`. */
@@ -111,9 +111,9 @@ export function stateAccountHint(state: string | null): string | null {
 /**
  * Hub answers that prove it took the state's pending item (the hub answers each only after that check passed: the
  * code exchange, its checks and the connect's own epoch), so the state's prefix names the account and may become a D1
- * key. An allow-list (#676): any other answer, `state_invalid`, `invalid_args`, `internal` and every code added since
- * (M4's `not_built`, `connections_off` and the rest) included, proves nothing, since a refusal that comes before the
- * state check, or a forged state, could produce it. `credentials_rejected` is not on it (#686): a code exchange never
+ * key. An allow-list any other answer, `state_invalid`, `invalid_args`, `internal` and every code added since
+ * (`not_built`, `connections_off` and the rest) included, proves nothing, since a refusal that comes before the
+ * state check, or a forged state, could produce it. `credentials_rejected` is not on it: a code exchange never
  * answers it (only a refresh does), so it proves nothing. The hub pins its side: every refusal before the take is
  * `invalid_args`, `state_invalid` or `internal` (hub/oauth/flow.test.ts, "a forged state").
  */
@@ -157,15 +157,15 @@ export async function connectCallback(c: ConnectCtx): Promise<Response> {
   const state = q.get('state')
   const code = q.get('code')
   const error = q.get('error')
-  // Stage 1 M4 (N40, #674): every `iss` the return carried, in order (null for none), and who finished it (the caller's
-  // own kind, M4-X). Forwarded as they are; M4-O1a's hub checks them.
+  // Every `iss` the return carried, in order (null for none), and who finished it (the caller's
+  // own kind). Forwarded as they are; the hub checks them.
   const iss = q.getAll('iss')
   const forwarded: ConnectReturn = { actorKind, iss: iss.length > 0 ? iss : null }
   const hub = gateway(c)
 
   let outcome: ConnectOutcome
   let confirmed: string | null = null
-  // M4-X: an Admin finishes only a connection's sign-in. Slack's (or a forged) state never reaches the hub from an Admin,
+  // An Admin finishes only a connection's sign-in. Slack's (or a forged) state never reaches the hub from an Admin,
   // and the redirect doesn't name the account it pointed at.
   const notTheirs = actorKind === 'admin' && !isConnection(stateAccountHint(state))
   try {

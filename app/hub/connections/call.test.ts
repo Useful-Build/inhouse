@@ -1,6 +1,6 @@
-// connectionCall (connections/call.ts, Stage 1 M4-R1, N35) against M4-F's fixture servers, through the SignIn core.
+// connectionCall (connections/call.ts) against the fixture servers, through the SignIn core.
 // Every "nothing left" claim is read from the fixtures' own request log, with a control in the same test that the path
-// ran. Ways it could go wrong, written first: the re-read after an await skipped (N53's plant), so a pause, a remove, a
+// ran. Ways it could go wrong, written first: the re-read after an await skipped, so a pause, a remove, a
 // credential change or a trust flip that lands during an await is missed and the request still leaves; an await
 // between the last check and the send; a credential sent to where a redirect points; a write stopped before its POST
 // reported `sent: 'unknown'`, or one stopped after it reported `sent: 'no'`.
@@ -53,7 +53,7 @@ const CHANGES: { name: string; code: string; apply(): Promise<unknown> | void }[
   { name: 'a remove', code: 'not_configured', apply: () => w.core(ID).removeConnection(ID) },
   { name: 'a credential change', code: 'definition_changed', apply: () => put(withCredential(record(), 'key', { kid: 'k1', iv: 'aaaaaaaaaaaaaaaa', ct: 'bbbbbbbbbbbbbbbbbbbbbbbb' }, record().state)) },
   { name: 'a trust flip', code: 'definition_changed', apply: () => put(withPolicy(record(), { trusted: true })) },
-  // #732: a state change alone (generation and policyRev the same) stops a call too.
+  // A state change alone (generation and policyRev the same) stops a call too.
   { name: 'a state change', code: 'needs_key', apply: () => put({ ...record(), state: 'needs_key' }) },
 ]
 
@@ -210,7 +210,7 @@ describe('the last check and the send have no await between them', () => {
     const host: CallHost = {
       accountId: ID,
       read,
-      // A list answers ok only once its snapshot is stored (M4-H, #788), so this host stores it.
+      // A list answers ok only once its snapshot is stored, so this host stores it.
       commit: (_fence, change) => {
         const next = change(record())
         w.store(ID).put('record', next)
@@ -314,7 +314,7 @@ describe('each check of the call is pinned (#732)', () => {
 
   it('the destination check at the start: a stored private endpoint is refused by name, before any hop, even with a resolver that says public', async () => {
     await prepare()
-    // Since #734 no write can store this binding (checkRecord runs bindingRefusal), so it's put raw: a record from before
+    // No write can store this binding (checkRecord runs bindingRefusal), so it's put raw: a record from before
     // that check, or a store edited behind the core's back, is still refused by the call itself.
     const priv: ConnectionRecord = { ...record(), binding: { ...record().binding, destinations: { ...record().binding.destinations!, mcp: 'https://10.0.0.7/mcp' } } }
     expect(checkRecord(priv)).toEqual({ ok: false, reason: 'binding refused' })

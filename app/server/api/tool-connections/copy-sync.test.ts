@@ -1,4 +1,4 @@
-// Routes 169, 164 and 171 leave the copy the prompt reads current (Stage 1 M4, found by M4-E's sandbox run: a confirmed
+// Routes 169, 164 and 171 leave the copy the prompt reads current (a confirmed
 // write tool "No such tool available" in the first turn after the confirm, because the prompt builder read the D1 copy
 // (`promptConnections`) before anything had copied the hub's confirmed tools into it). On the real migrations, a
 // stateful fake hub, the real handlers and the real prompt builder; no route 70 call and no sync of the turn's in between.
@@ -28,7 +28,7 @@ import { setConnectionTrusted } from './trusted.ts'
 
 const db = env.DB
 const stores = openStores(env)
-// A time in the past: the copy's freshness stamp is the real clock after the hub answers (#783), so every seed is older.
+// A time in the past: the copy's freshness stamp is the real clock after the hub answers, so every seed is older.
 const T = Date.now() - 3_600_000
 const H = (c: string) => c.repeat(64)
 
@@ -123,7 +123,7 @@ const WRITE_ON = [{ name: 'notes_read', defHash: H('a'), mode: 'read' as const }
 
 /** The turn's prompt over this D1 (`t:mcp_writes` missing: on). The accounts read is stubbed (none connected). */
 const turnPrompt = (): Promise<{ actions?: boolean; text: string }> => {
-  // Stage 2 A6: the hub lists a write tool now (its own half on), so the prompt's connected-write line follows the copy.
+  // The hub lists a write tool now (its own half on), so the prompt's connected-write line follows the copy.
   const hub = { listWriteTools: async () => ({ ok: true, value: [{ accountId: 'mcp:notes', name: 'notes_write', hubName: 'notes_notes_write', description: 'Write.', inputSchema: { type: 'object' }, defHash: 'b'.repeat(64), generation: 1, policyRev: 1, trusted: false }] }) }
   const deps: TurnPromptDeps = { ...turnPromptDeps({ DB: db, HUB_CONNECT: hub }, { connections: true }), gateway: { listAccounts: async () => ({ ok: true, value: [] }) } }
   return turnSystemPrompt(deps, 't_copy_sync')

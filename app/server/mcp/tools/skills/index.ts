@@ -1,7 +1,7 @@
-// The brand skills tool (P6a, master plan standing decision 6): `skill_save`, as the run's person. The agent writes a
+// The brand skills tool: `skill_save`, as the run's person. The agent writes a
 // brand skill only here, never as a file. A routine's own run (`m_system`) has no person to make or own a skill, so it
 // gets a refusal it can read. The rules (name, description, instructions, a person's 10 private skills and the size a run's skills may total, who
-// may change one) are the store's. Stage 2 A1: a new skill is the person's own ("Only you" on the Skills page); the agent changes only the
+// may change one) are the store's. A new skill is the person's own ("Only you" on the Skills page); the agent changes only the
 // person's own unshared skill, and sharing it with the team is the person's click on the Skills page, never the agent's.
 import { z } from 'zod'
 import { BRAND_SKILL_BODY_MAX, BRAND_SKILL_DESCRIPTION_MAX, BRAND_SKILL_NAME_MAX } from '../../../../shared/protocol/brand-skills.ts'

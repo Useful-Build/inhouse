@@ -1,6 +1,6 @@
-// The runner pool (p3-design section 7), run inside the BrandAgent on its SQLite. Owner: W2.
+// The runner pool, run inside the BrandAgent on its SQLite.
 //
-// - A runner's live count is derived from W1's `turns` (`runner = ? AND state IN ('starting','live','ending')`), never a
+// - A runner's live count is derived from the BrandAgent's `turns` (`runner = ? AND state IN ('starting','live','ending')`), never a
 //   counter. `place` writes `turns.runner` before it awaits the admission, so a placement in flight counts, and clears
 //   it again on a definite refusal (an ambiguous answer keeps it: the turn may be on that runner).
 // - Fill-first: the lowest-index `up` runner under 25; else wake the lowest-index sleeping one; else queue.
@@ -13,7 +13,7 @@
 //   | 503 session_pool_exhausted     | next candidate                         | refused, 5 s cool-down               |
 //   | 503 session_folder_parked      | refused `files`                        | up                                   |
 //   | typed 5xx (stopping, no user)  | next candidate (queued when none left) | 5 s cool-down (state, protocol kept) |
-//   | typed 4xx                      | refused `rejected` (W1 fails it)       | untouched                            |
+//   | typed 4xx                      | refused `rejected` (the turn fails)    | untouched                            |
 //   | no shared version, 426         | next candidate                         | protocol (never picked)              |
 //   | never answered /protocol       | next candidate                         | sleeping (starting while its container|
 //   |                                |                                        | still runs), protocol cleared, 5 s   |
@@ -21,10 +21,10 @@
 //   start in one placement. So a running but wedged container costs its 150 s boot deadline on each admission there,
 //   and `starting` is picked before `sleeping`.
 // - The placement queue (`pool_queue`) is FIFO and holds turn ids only (a run token is never stored): a free slot or
-//   the `pool-retry` task (5 s after) asks W1 to place the head again (`hooks.retryPlacement`, with a fresh token);
-//   after 60 s `hooks.placementExpired` (W1 fails it `pool_full`).
-// - Drain (route 46) and warm-up (route 48) write W1's `flags` keys `draining_since_ms` and `draining_until_ms`
-//   synchronously, so W1's admission check, in the same object, sees them in the same step.
+//   the `pool-retry` task (5 s after) asks the BrandAgent to place the head again (`hooks.retryPlacement`, with a fresh token);
+//   after 60 s `hooks.placementExpired` (the turn fails `pool_full`).
+// - Drain (route 46) and warm-up (route 48) write the BrandAgent's `flags` keys `draining_since_ms` and `draining_until_ms`
+//   synchronously, so the BrandAgent's admission check, in the same object, sees them in the same step.
 import type { RunStart } from '../../../shared/protocol/index.ts'
 import type { BrandAgentParts, DrainState, PoolHealth, Refusal, RunnerPoolPort } from '../brand-agent/ports.ts'
 import type { AdmitResult, StatusResult, WarmResult } from './runner.ts'
@@ -40,7 +40,7 @@ export const RETRY_AFTER_MS = 5_000
 export const REFUSED_COOLDOWN_MS = 5_000
 /**
  * A runner whose admission went unanswered (or answered untyped) may be hung: new turns go elsewhere for this long. A
- * minute is four of `admit`'s 15 s windows, so a wedged runner costs at most one turn a minute until W1's watchdog
+ * minute is four of `admit`'s 15 s windows, so a wedged runner costs at most one turn a minute until the BrandAgent's watchdog
  * (status, then stop) settles the turn it holds.
  */
 export const SUSPECT_COOLDOWN_MS = 60_000
@@ -81,7 +81,7 @@ export interface RunnerRpc {
   warm(newerThan: number | null): Promise<WarmResult>
 }
 
-/** The BrandAgent's parts (its SQLite, scheduler, clock and W1's placement hooks), the pool size and the Runners. */
+/** The BrandAgent's parts (its SQLite, scheduler, clock and placement hooks), the pool size and the Runners. */
 export interface PoolDeps extends BrandAgentParts {
   /** `RUNNER_POOL`. */
   size: number
@@ -179,7 +179,7 @@ export class RunnerPool implements RunnerPoolPort {
         return { admitted: r.runner }
       }
       if ('ambiguous' in a || ('refused' in a && a.refused === 'run_live')) {
-        // The turn may be (run_live: is) on this runner: it stays there, and W1 settles it (stop, then status).
+        // The turn may be (run_live: is) on this runner: it stays there, and the BrandAgent settles it (stop, then status).
         if ('ambiguous' in a) this.#d.sql.exec('UPDATE pool_runners SET refused_until_ms = ? WHERE runner = ?', this.#d.now() + SUSPECT_COOLDOWN_MS, r.runner)
         this.#dequeue(turnId)
         return { ambiguous: r.runner }
@@ -298,7 +298,7 @@ export class RunnerPool implements RunnerPoolPort {
     this.#dequeue(turnId)
   }
 
-  /** Pause cancels the placement queue (design 4.11); W1 cancels the turns themselves. Returns the turn ids it held. */
+  /** Pause cancels the placement queue; the BrandAgent cancels the turns themselves. Returns the turn ids it held. */
   clearQueue(): string[] {
     return this.#d.sql.exec<{ turn_id: string }>('DELETE FROM pool_queue RETURNING turn_id').toArray().map(r => r.turn_id)
   }
@@ -309,8 +309,8 @@ export class RunnerPool implements RunnerPoolPort {
 
   /**
    * The `pool-retry` task, over the queue in FIFO order: a turn queued 60 s is expired (`placementExpired`, its row
-   * deleted only once that succeeded); the others are handed back to W1 while a slot is free (or a drain began: `place`
-   * then answers `draining` and W1 requeues it in its run). At most `RETRY_PASS_MAX` turns leave the queue in a pass
+   * deleted only once that succeeded); the others are handed back to the BrandAgent while a slot is free (or a drain began: `place`
+   * then answers `draining` and the BrandAgent requeues it in its run). At most `RETRY_PASS_MAX` turns leave the queue in a pass
    * (placed, failed or expired); a turn that stays queued (a `409 chat_live`, no runner left) doesn't count and doesn't
    * hold the ones behind it. Reschedules itself at once only when the cap stopped the pass, else after the usual 5 s.
    */
@@ -351,7 +351,7 @@ export class RunnerPool implements RunnerPoolPort {
 
   turnEnded(_runner: string, turnId: string): void {
     this.#dequeue(turnId)
-    // A slot freed: the queue's head tries at once (through the alarm, never inside W1's synchronous step).
+    // A slot freed: the queue's head tries at once (through the alarm, never inside the BrandAgent's synchronous step).
     if (this.#queueHead() !== null) this.#d.scheduler.schedule({ id: POOL_RETRY_TASK, kind: POOL_RETRY_TASK, dueAtMs: this.#d.now() })
   }
 
@@ -375,7 +375,7 @@ export class RunnerPool implements RunnerPoolPort {
   }
 
   /**
-   * A Runner's container of generation `gen` exited: the turns on it for W1 to fence, or null when this exit (or a later
+   * A Runner's container of generation `gen` exited: the turns on it for the BrandAgent to fence, or null when this exit (or a later
    * one) was already taken. The runner sleeps until a placement or warm-up starts a new container.
    */
   containerExited(runner: string, gen: number, cameUp: boolean): string[] | null {
@@ -424,7 +424,7 @@ export class RunnerPool implements RunnerPoolPort {
     return until !== null && until > now
   }
 
-  /** Route 46, in one synchronous step: nothing is admitted after it. Queued turns stay queued (W1's run queue). */
+  /** Route 46, in one synchronous step: nothing is admitted after it. Queued turns stay queued (the run queue). */
   drain(nowMs: number): DrainState {
     const now = nowMs
     const until = now + DRAIN_MS
@@ -436,7 +436,7 @@ export class RunnerPool implements RunnerPoolPort {
     this.#setFlag('draining_until_ms', until)
     // At the expiry every live run advances again (and a run whose turn ended meanwhile starts its next one).
     this.#advanceLiveRuns(until)
-    // The placement queue goes back to W1 (`place` answers `draining`; W1 requeues those turns in their runs).
+    // The placement queue goes back to the BrandAgent (`place` answers `draining`; it requeues those turns in their runs).
     if (this.#queueHead() !== null) this.#d.scheduler.schedule({ id: POOL_RETRY_TASK, kind: POOL_RETRY_TASK, dueAtMs: now })
     return this.drainState()
   }

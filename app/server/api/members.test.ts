@@ -32,7 +32,7 @@ const json = async (r: Promise<Response>) => {
 }
 const invite = (body: unknown) => json(inviteMember(ctx(stores, as(), { method: 'POST', path: '/api/members/invites', body }).c))
 const role = (id: string, body: unknown) => json(changeMemberRole(ctx(stores, as(), { method: 'PUT', path: `/api/members/${id}/role`, params: { id }, body }).c))
-// P3 W1 PR 4: the handler now tells the BrandAgent after its batch, so it gets an env (a recording stand-in here).
+// The handler tells the BrandAgent after its batch, so it gets an env (a recording stand-in here).
 const remove = (id: string, query: string, agent = recordingAgent()) =>
   json(removeMember({ ...ctx(stores, as(), { method: 'DELETE', path: `/api/members/${id}${query}`, params: { id } }).c, env: agent.env }))
 const rev = async (id: string) => (await stores.members.get(id))!.rev
@@ -149,7 +149,7 @@ describe('paging (failure 4)', () => {
   })
 })
 
-// P3 W1 PR 4 (p3-design 4.10): the call site. Ways it can fail: the BrandAgent hears before the batch committed (a
+// The call site. Ways it can fail: the BrandAgent hears before the batch committed (a
 // removal the object fences but D1 refused), hears of a refused removal, or a lost call turns a done removal into an error.
 describe('the BrandAgent hears of a removal (P3 4.10)', () => {
   const statusOf = async (id: string) => (await db.prepare('SELECT status FROM members WHERE id = ?').bind(id).first<string>('status'))

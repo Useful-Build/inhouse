@@ -1,4 +1,4 @@
-// A routine write and its Activity line commit together (#250 review, W4's rule: the line commits with the change it
+// A routine write and its Activity line commit together (the line commits with the change it
 // describes, or not at all). Ways it can fail, written down first: a line for a write that matched no row (a stale
 // `ifRev`, someone else's routine); a write without its line; a failed batch that leaves the line, the audit line or the
 // change behind; an error answered for a write that committed (a read after the commit).
@@ -93,7 +93,7 @@ describe('a write and its Activity line, in one batch', () => {
   })
 })
 
-// #312 review M2: a brand's live team routines are capped. Ways it can fail: the 51st is made; a system routine or a deleted
+// A brand's live team routines are capped. Ways it can fail: the 51st is made; a system routine or a deleted
 // one counts against the cap; a refused create leaves an audit or Activity line behind.
 describe('the cap on live team routines', () => {
   it('50 are made, the 51st is refused and writes nothing; system routines do not count; a delete frees a slot', async () => {
@@ -143,7 +143,7 @@ describe('the cap on restore (route 56)', () => {
   })
 })
 
-// #312 review L3: a system routine runs its `prompt_ref`, never its instruction. Ways it can fail: an instruction edit is
+// A system routine runs its `prompt_ref`, never its instruction. Ways it can fail: an instruction edit is
 // answered as a success and audited though it changes nothing that runs; the refusal also blocks its schedule or switch.
 describe('a system routine', () => {
   it('refuses an instruction edit and writes nothing; its schedule and switch stay editable', async () => {
@@ -158,7 +158,7 @@ describe('a system routine', () => {
   })
 })
 
-// Route 86's read (master plan decision 8). Ways it can fail, written down first: another routine's slots get in; the
+// Route 86's read. Ways it can fail, written down first: another routine's slots get in; the
 // order isn't newest first by (local_date, claimed_at_ms) (a catch-up claimed late for an earlier day sorts above a
 // later day); more than the cap comes back; an unknown (another brand's) or deleted routine answers runs instead of
 // null; a routine with no runs answers null; a person reads a failure or refusal code instead of plain words.

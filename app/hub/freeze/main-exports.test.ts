@@ -1,6 +1,6 @@
-// Stage 1 M7-0b (N78, N76), the freeze: the deployable main module's export names, read from its text in the node project
+// The freeze: the deployable main module's export names, read from its text in the node project
 // (main-exports.workers.test.ts holds the module's own exports to the same golden in workerd). Each name is deployed, and
-// M7-H1 re-exports `ShopifyWriteSignIn` by name from a registry (N79): never `export *`, which the workers pool can't read.
+// The main module re-exports `ShopifyWriteSignIn` by name from the pack registry: never `export *`, which the workers pool can't read.
 /// <reference types="vite/client" />
 import { describe, expect, it } from 'vitest'
 

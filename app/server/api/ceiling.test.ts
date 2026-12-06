@@ -1,18 +1,18 @@
-// Routes 150 and 151 (Stage 1 M3-C, N26) on real D1 in the Workers runtime. Ways they can fail, written down first:
+// Routes 150 and 151 on real D1 in the Workers runtime. Ways they can fail, written down first:
 //  1. someone other than the Inhouse team changes the ceiling (an admin or a member past the matrix, or a member reading it);
 //  2. a change goes through while the kill switch is off (`CEILING_EDIT_ON` false: the test build's switch not compiled in,
 //     or compiled in but not switched on, or the eval build, which runs with the switch on), through the route or
-//     straight through the store (#520); or, since M3-J turned the constant on, the Inhouse team can't change the
+//     straight through the store; or, with the constant on, the Inhouse team can't change the
 //     ceiling in a deployable build, or an admin or the page's `can.edit` says they can;
 //  3. a change made against a stale `rev` (or a "create" for a row that exists) changes anything or writes a line;
 //  4. lowering a value doesn't raise `lowered_rev`, or raising one does (an old grant would come back to life);
 //  5. a change and its `ceiling.changed` line don't land together (one without the other), or the line's old and new
 //     values aren't the row's;
 //  6. the list leaves out an operation, shows a row it doesn't have as on, or tells someone they may edit who can't; an
-//     operation added to the table without its words here fails the whole read (the M3-S2 merge's 500), or a money
-//     operation's limit isn't said in the connected shop's currency (#515);
+//     operation added to the table without its words here fails the whole read, or a money
+//     operation's limit isn't said in the connected shop's currency;
 //  7. two changes racing at one `rev` both apply: the writer's own `ifRev` guard, inside the statement, is all that
-//     holds once the store's read has passed (#521).
+//     holds once the store's read has passed.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { CeilingListSchema, CeilingRowSchema } from '../../shared/contract/ceiling.ts'
@@ -42,7 +42,7 @@ const member = personPrincipal('m_ceiling_member', 'member')
 
 /** A build as compiled (the defines the store reads), its env's switch, and `constant` standing in for `CEILING_EDIT_ON` (unset: the real one). */
 type Build = CeilingBuild & { flag: string | undefined; constant?: boolean }
-/** The test build compiled in and switched on: where the specs change the ceiling (editing is on in every build since M3-J). */
+/** The test build compiled in and switched on: where the specs change the ceiling (editing is on in every build). */
 const ON: Build = { testBuild: true, evalBuild: false, flag: '1' }
 /** A deployable build with nothing switched on in its env: only the constant decides. */
 const DEPLOYED: Build = { testBuild: false, evalBuild: false, flag: undefined }

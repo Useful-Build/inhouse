@@ -1,4 +1,4 @@
-// Reading the audit log (p2-design section 8, routes 19 and 20): keyset pages newest first, each line with its actor's
+// Reading the audit log (routes 19 and 20): keyset pages newest first, each line with its actor's
 // current name ("Former member" once pseudonymised) and the current names of the members its arguments name. The text
 // of a line (`what`, `detail`) is app/shared/audit-text.ts's, composed by the handler from what this returns.
 import { parseStoredAuditArgs } from '../../shared/contract/audit.ts'
@@ -28,7 +28,7 @@ interface LineRow {
 /**
  * The member ids a line's arguments name (a member, an earlier identity, an approver's value), so the page names each
  * one wherever its line falls: every member id shared/audit-text.ts `auditText` reads (audit-read.test.ts keeps the two
- * together). Stage 1 M3-X: a bell notice's recipient and a restore's approver too (they read as "Former member" on the
+ * together). A bell notice's recipient and a restore's approver too (they read as "Former member" on the
  * JSON page when no other line on it named them, while the CSV's longer page named them).
  */
 export function memberIdsIn(args: StoredAuditArgs): string[] {
@@ -56,8 +56,8 @@ export function auditReader({ db }: { db: D1Database }) {
         page.beforeId ?? Number.MAX_SAFE_INTEGER, page.limit + 1,
       ))
       const more = rows.length > page.limit
-      // Parsed by shape only (a key may have left the registry since). A line no shape reads (a kind since removed, such as
-      // Stage 1 M5's, or arguments that don't fit) is logged by id and kind, never its arguments, and kept as unreadable:
+      // Parsed by shape only (a key may have left the registry since). A line no shape reads (a kind since removed,
+      // or arguments that don't fit) is logged by id and kind, never its arguments, and kept as unreadable:
       // one such line must not take the page, the pages past it or the CSV down.
       const lines = rows.slice(0, page.limit).map(r => {
         const { args, unreadable } = parseStoredAuditArgs(r.action, r.args_json)

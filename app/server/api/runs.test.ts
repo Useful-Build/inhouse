@@ -1,5 +1,5 @@
-// Routes 29-33, 35-37 and 49 (p3-design 3, 4.3, 4.7, 4.9, 4.11) through their handlers, on the real migrations and the
-// real BrandAgent (its ports are compose.ts's fakes until W2, W3 and W4 fill them). Expected values are literals. Ways
+// Routes 29-33, 35-37 and 49 through their handlers, on the real migrations and the
+// real BrandAgent (its ports as compose.ts builds them). Expected values are literals. Ways
 // they can fail, written down first:
 //  1. another person's chat or turn answers anything but 404, or reaches `requireObject` (a caught refusal is a 403);
 //  2. a deleted chat, a bad body, an unknown model or a model switched off or unpriced is admitted;
@@ -36,7 +36,7 @@ const PRICED: CatalogModel[] = CATALOG.map(m => ({
   ...m, price: { tiers: [{ uptoInputTokens: null, input: 1, output: 1, cacheWrite5m: 1, cacheWrite1h: 1, cacheRead: 1 }], fastModeMultiplier: null, geoMultipliers: {}, webSearchPerUse: 1 },
 }))
 const sendPriced = sendTurnWith(PRICED)
-/** The catalogue with Sonnet unpriced (a model W3 hasn't priced is refused: fail closed). */
+/** The catalogue with Sonnet unpriced (an unpriced model is refused: fail closed). */
 const sendUnpriced = sendTurnWith(CATALOG.map(m => (m.id === 'sonnet' ? { ...m, price: null } : m)))
 
 let alice: string
@@ -163,7 +163,7 @@ describe('route 29: send a turn', () => {
 
 describe('routes 30 and 31: interrupt and stop', () => {
   it("another person's turn is 404 before the object check; one's own acts; a malformed id is 404", async () => {
-    // A monthly cap, so W4's ledger reserves the turn's start hold and the turn is live when it's stopped.
+    // A monthly cap, so the ledger reserves the turn's start hold and the turn is live when it's stopped.
     await setting('s:cap', '$320')
     const id = `c-${uniq()}`
     await chat(id, alice)
@@ -235,7 +235,7 @@ describe('routes 32 and 33: active runs and traces (failure 6)', () => {
 
   it("each person sees their own runs only; Inhouse under a live grant sees every chat's; smoke its own", async () => {
     // A monthly cap, so each turn reserves and its run stays live: an ended run whose turns are in D1 isn't active
-    // (PR 3's projection flushes them; without a cap every turn ends `cap_reached` at once).
+    // (the projection flushes them; without a cap every turn ends `cap_reached` at once).
     await setting('s:cap', '$320')
     const ids: Record<string, string> = {}
     for (const [who, label] of [[alice, 'a'], [bob, 'b'], [admin, 'd']] as const) {
@@ -286,7 +286,7 @@ describe('routes 32 and 33: active runs and traces (failure 6)', () => {
   })
 })
 
-// #337 round 2 (Opus M1): the eval runners read a routine turn's prompt version through route 33 as a person (run.mjs; the
+// The eval runners read a routine turn's prompt version through route 33 as a person (run.mjs; the
 // routine fallback in runs.ts admits a routine run's trace to any person). Ways it can fail: the handler drops the additive
 // `promptVersions` field, or the routine fallback reads the trace without it.
 describe('route 33: a routine (m_system) turn\'s trace carries promptVersions over HTTP', () => {

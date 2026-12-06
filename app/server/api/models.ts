@@ -1,4 +1,4 @@
-// The model list (P3, p3-design section 3): route 38, `GET /api/models`. The models a turn may run on now: every
+// The model list: route 38, `GET /api/models`. The models a turn may run on now: every
 // catalogue model `resolveModel` accepts under the brand's settings (switched off or unpriced ones left out), each with
 // its effort as Settings sets it. Shape: models.json's (`{ default, modes: ModelMode[] }`), `default` the catalogue's
 // default when it's on, else the first one on, else null.
@@ -14,7 +14,7 @@ import type { Handler } from '../routes.ts'
 /** The picker's default (the client's models.json `default`). */
 export const DEFAULT_MODEL_ID = 'opus'
 
-/** Route 38, `GET /api/models`. W3. */
+/** Route 38, `GET /api/models`. */
 export const listModels: Handler = async c => {
   if (new URL(c.request.url).search !== '') return apiError('invalid')
   const settings: Record<string, string | boolean | null> = {}

@@ -1,4 +1,4 @@
-// The known-server manifests (Stage 1 M4-R1, N39): one line per server, matched by its exact endpoint. Read by detect
+// The known-server manifests: one line per server, matched by its exact endpoint. Read by detect
 // and the check (connections/detect.ts, check.ts) and by prepare to pre-fill a binding's settings; the record's settings
 // are the truth after that (connections/record.ts). A setting's effect on the wire is connections/settings.ts's.
 import type { McpManifest } from './types'

@@ -4,13 +4,12 @@ import { FIGURES_HOST, FIGURES_NO_REFUNDS_HOST, figuresDataset } from '../../../
 import { figuresUpstreams } from '../../../test/upstreams/shopify/datasets/figures/upstreams'
 import { call, fakeClient } from './test-kit'
 
-// Today build 2, PR 3: the figures store the e2e spec reads (test/upstreams/shopify/datasets/figures/). Failure modes:
+// The figures store the e2e spec reads (test/upstreams/shopify/datasets/figures/). Failure modes:
 // - the dataset doesn't check, or the hub's three figure tools can't read it (a field the documents select is missing);
 // - two builds a day apart disagree on a day of the window, so the spec's sums (from the summary's `asOf`) aren't the
 //   hub's (from when it started);
 // - the refunds-refused shop still answers refunds, or refuses sales or waiting too;
-// - a shop's store is built when the module loads, where workerd's clock is 0, so it holds 1970's orders (Fable's
-//   must-fix on #946);
+// - a shop's store is built when the module loads, where workerd's clock is 0, so it holds 1970's orders;
 // - a refund falls on its order's day, so a refund bucketed by the order's day would pass the e2e.
 
 const NOW = Date.parse('2026-12-05T15:00:00Z')

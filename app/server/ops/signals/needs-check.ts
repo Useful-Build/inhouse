@@ -1,4 +1,4 @@
-// Stage 1 M2-B's health signals (N11):
+// The outbox health signals:
 // - `outbox_needs_check`: amber (ok, so it never blocks a deploy, a rollback or the release smoke) while any action needs
 //   a person's check; a monitor that reads the signals raises it. A count only.
 // - `outbox_sending_stale`: red when a row is still `sending` a sweep past its deadline (the sweep isn't running).

@@ -1,4 +1,4 @@
-// The `inhouse` server's handlers, composed from one module per area (p3-design section 10). Each area folder exports
+// The `inhouse` server's handlers, composed from one module per area. Each area folder exports
 // `handlers: Partial<Record<InhouseToolName, ToolHandler>>` from its `index.ts`; a phase that builds tools adds one
 // import and one entry in `AREAS` here, after `stubs`, and edits nothing else. The rules, checked when this module
 // loads (a broken composition fails the Worker's start and every test, never a call):
@@ -30,12 +30,9 @@ const AREAS: readonly Area[] = [
   ['routines', routines],
   ['team', team],
   ['skills', skills],
-  // Stage 1 M2-Q (N16).
   ['questions', questions],
   ['approvals', approvals],
-  // Stage 1 M3-T (N28).
   ['people', { member_find: memberFind }],
-  // Stage 2 S-38.
   ['library', library],
 ]
 

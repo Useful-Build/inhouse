@@ -28,7 +28,7 @@ const json = async (r: Promise<Response>) => {
   const res = await r
   return { status: res.status, body: (await res.json()) as Record<string, unknown> }
 }
-// P3 W1 PR 4: the handlers now tell the BrandAgent after their batch, so they get an env (a recording stand-in here).
+// The handlers tell the BrandAgent after their batch, so they get an env (a recording stand-in here).
 const create = (hours: unknown, nowMs = T, agent = recordingAgent()) =>
   json(createGrant({ ...ctx(stores, personPrincipal(admin, 'admin'), { method: 'POST', path: '/api/grants', body: { hours }, nowMs }).c, env: agent.env }))
 const end = (id: string, ifRev: number, nowMs = T, agent = recordingAgent()) =>
@@ -108,7 +108,7 @@ describe('ending vs the logged expiry (fix round 1)', () => {
   })
 })
 
-// P3 W1 PR 4 (p3-design 4.10): the call sites. Ways they can fail: the expiry task is asked for another time than the
+// The call sites. Ways they can fail: the expiry task is asked for another time than the
 // grant's end, the object hears of a refused create or end, hears of an end before D1 has it, or a lost call turns a
 // done write into an error.
 describe('the BrandAgent hears of grants (P3 4.10)', () => {

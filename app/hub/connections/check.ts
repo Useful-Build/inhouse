@@ -1,4 +1,4 @@
-// The connection check (Stage 1 M4-D, N39; connect plan 6.6, checklist 6): before a credential is saved, and on route 167.
+// The connection check: before a credential is saved, and on route 167.
 //
 //   1. With the credential, list the first page of tools.
 //   2. Then, from a fresh client with no session and no cache, the same list with no credential must be refused. If it
@@ -8,12 +8,12 @@
 // No tool is called, ever (the fixture's call log asserts it). A refusal is `connect_refused` with one listed reason
 // (reasons.ts); nothing a server said is carried.
 //
-// Who calls what. `runCheck` is the rule, over two lists: M4-B (a key) and M4-O1a (a sign-in's staged tokens) call it from
+// Who calls what. `runCheck` is the rule, over two lists: the key save and the sign-in's staged tokens call it from
 // inside the connection's object with their own candidate-credential list as `withCredential`, and `anonymousListing`
 // as `withoutCredential`, so a credential is checked before it is saved. `checkConnection` is route 167's hub half: the
 // credential the record holds (a list through `connectionCall`, inside the object, op `checkList`), then the second half
 // through the sender with no binding (send.ts). A known server's settings (settings.ts) ride on the requests with no
-// credential, which that sender takes; a credentialed list (connectionCall) carries the same query (M4-T, settings.ts).
+// credential, which that sender takes; a credentialed list (connectionCall) carries the same query (settings.ts).
 import type { HubError, HubErrorCode, HubResult } from '../index/contract'
 import { err, ok } from '../index/errors'
 import { settledAnswer } from '../../shared/rpc-answer'

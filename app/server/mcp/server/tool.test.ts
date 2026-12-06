@@ -1,4 +1,4 @@
-// The tool answer's shape (Stage 1 M2-G). Ways it can fail, written first: the CLI (2.1.328) hands the model a tool's
+// The tool answer's shape. Ways it can fail, written first: the CLI (2.1.328) hands the model a tool's
 // `structuredContent` in place of its text, so words missing from it never reach the real model; a data field named
 // `message` silently replaces them.
 import { describe, expect, it } from 'vitest'

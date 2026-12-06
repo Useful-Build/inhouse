@@ -1,5 +1,5 @@
-// The history tools (agent-tools "5. History", p3-design section 10): search and read the run's person's own past
-// chats. P3 searches chats only (routine runs aren't searchable yet; P4 decides).
+// The history tools (agent-tools "5. History"): search and read the run's person's own past
+// chats. It searches chats only (routine runs aren't searchable yet).
 import { z } from 'zod'
 import { ChatIdSchema } from '../../../../shared/contract/chat-ids.ts'
 import { answer, refusal, tool } from '../../server/tool.ts'

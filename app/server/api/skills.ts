@@ -1,7 +1,7 @@
-// The skills routes. Route 79, `GET /api/skills` (P6a W3): the skills the agent has, ours and then the brand's own, in
+// The skills routes. Route 79, `GET /api/skills`: the skills the agent has, ours and then the brand's own, in
 // the page's `SkillDef` shape. Route 84, `GET /api/skills/:name`: one skill's instructions. Route 85,
-// `POST /api/skills/brand/:id/delete` `{ ifRev }`: its maker or an admin deletes a brand skill (P6a brand skills, master
-// plan standing decision 6). Route 87, `POST /api/skills/brand/:id/sharing` `{ visibility, ifRev }` (Stage 2 A1): its
+// `POST /api/skills/brand/:id/delete` `{ ifRev }`: its maker or an admin deletes a brand skill.
+// Route 87, `POST /api/skills/brand/:id/sharing` `{ visibility, ifRev }`: its
 // maker or an admin shares it with the team or takes it back. The matrix says who may call each; who may delete or share
 // a skill is the store's, in its statement.
 //
@@ -115,7 +115,7 @@ export const setBrandSkillSharing: Handler = async c => {
   if ('conflict' in o) return conflictWith(c, o.conflict.name, id.data)
   if (o.refused === 'not_found') return apiError('not_found')
   if (o.refused === 'no_owner') return apiError('forbidden', { reason: 'no_owner' })
-  // S-34: a cap (the page says which, in `shared/protocol/skill-caps.ts`'s words).
+  // A cap (the page says which, in `shared/protocol/skill-caps.ts`'s words).
   if (o.refused === 'team_limit') return apiError('invalid', { reason: REASON.teamSkillLimit })
   if (o.refused === 'private_limit') return apiError('invalid', { reason: REASON.privateSkillLimit })
   if (o.refused === 'run_limit') return apiError('invalid', { reason: REASON.skillsRunLimit })

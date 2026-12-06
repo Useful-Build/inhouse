@@ -1,4 +1,4 @@
-// Routes 16 to 18 (p2-design section 9, BD7): the support grants an Admin gives the Inhouse team. Who may call them is
+// Routes 16 to 18: the support grants an Admin gives the Inhouse team. Who may call them is
 // the matrix's (Admins and the Inhouse team read; only Admins create or end); the rules on the object (one live grant,
 // an end only of a live grant at its rev) are the data layer's, in its statements.
 import { GrantCreateInputSchema, GrantEndInputSchema, GrantIdSchema } from '../../shared/contract/grants.ts'
@@ -16,7 +16,7 @@ export async function listGrants(c: ApiCtx): Promise<Response> {
 }
 
 /**
- * The BrandAgent's side of a grant (P3 design 4.10); a lost call is repaired by the object's authority sweep. Awaited,
+ * The BrandAgent's side of a grant; a lost call is repaired by the object's authority sweep. Awaited,
  * with no timeout of its own: the object hears before the answer (an observable order), at the price of a slow object
  * delaying the Admin's answer.
  */

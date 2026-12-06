@@ -1,4 +1,4 @@
-// Stage 2 S-38 (PR-12): `library_get`'s copy of a Library file into a chat, as an attachment (an `input` row at
+// `library_get`'s copy of a Library file into a chat, as an attachment (an `input` row at
 // `inputs/<fileId>-<name>`). Three steps, each guarded in one statement, so racing calls, a delete and the caps can't slip
 // between a check and a write:
 //  1. reserve: one conditional insert of a `pending` input row, only while the chat is live, the source is still listed
@@ -6,8 +6,8 @@
 //     bytes) is saved or being made, and the chat stays within the caps: `COPY_MAX_INPUTS` current inputs, and its
 //     current files' bytes with this one within `FILE_CAPS.maxRestoreBytes` (what a run can bring in);
 //  2. bytes: streamed from the source's object to the row's own key through files-io/bytes.ts (the type from the bytes,
-//     the size caps attachments get, S-16's text cap included, the source's SHA-256 checked before the last byte is written).
-//     An HTML or SVG file (S-20) goes through its markup path with `exact`: a Library file is kept as its save made it safe
+//     the size caps attachments get, the text cap included, the source's SHA-256 checked before the last byte is written).
+//     An HTML or SVG file goes through its markup path with `exact`: a Library file is kept as its save made it safe
 //     (HTML stamped, SVG cleaned, a fixed point of shared/files/safe-markup.ts), so the copy is those same bytes under the
 //     source's hash, and a source that isn't already safe is refused (`type_not_allowed`), never changed under that hash;
 //  3. publish: the row turns `saved` only while the chat and the source still hold, no other copy of the file was saved

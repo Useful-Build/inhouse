@@ -1,6 +1,6 @@
-// Chats (P3, p3-design sections 2, 3, 4.7 and 4.8): routes 22 to 28 and 49. Owner: W1 (p3-w1.md).
+// Chats: routes 22 to 28 and 49.
 //
-// A chat is its owner's (BD11): a member (a person, or the smoke check on its own chat) reads and changes only their
+// A chat is its owner's: a member (a person, or the smoke check on its own chat) reads and changes only their
 // own, and another person's chat answers 404 before `requireObject` (a caught refusal would be a 403); a list filters
 // by owner, then `requireObject({ ownerId: self })`. Inhouse reads (22, 24) pass under a live grant without an owner
 // (api.ts checked the grant and wrote the `support.access` line). Whether a chat is `running`, and the runs a reload
@@ -18,7 +18,7 @@ import type { ChatKey, ChatRecord } from '../db/chats.ts'
 import { brandAgent } from '../do/brand-agent/client.ts'
 import { actorOf } from './runs.ts'
 
-/** A chat's history comes 50 messages a page (as W5's demo engine pages it). */
+/** A chat's history comes 50 messages a page (as the demo engine pages it). */
 export const HISTORY_PAGE = 50
 
 const ListQuerySchema = z.object({
@@ -110,7 +110,7 @@ export const getChat: Handler = async c => {
   const chat = await stores.chats.get(chatId.data)
   if (!chat || ('ownerId' in who && chat.ownerId !== who.ownerId)) return apiError('not_found')
   if ('ownerId' in who) c.access.requireObject({ ownerId: chat.ownerId })
-  // The runs before the history (#163 review): a turn whose flush lands between the two reads is then in one or both
+  // The runs before the history: a turn whose flush lands between the two reads is then in one or both
   // (the client keys messages by id, so both is fine); read the other way round, it could be in neither.
   const runs = await brandAgent(c.env).chatRuns([chatId.data])
   const rows: StoredMessage[] = await stores.chats.messages(chatId.data, before, HISTORY_PAGE + 1)
@@ -175,9 +175,9 @@ export const pinChat: Handler = async c => {
  *   changed in between, none is flipped: 409. So a chat that is live in D1 is always live in the BrandAgent.
  * A restore that fails or answers 409 after its BrandAgent call leaves its chats deleted in D1 and restored in the
  * BrandAgent (hidden; route 29 still refuses sends from D1). The next delete or restore of them that answers 200 puts
- * the two back in step (#163's escalation round). A send already past route 29's D1 read can be admitted in a
+ * the two back in step. A send already past route 29's D1 read can be admitted in a
  * restore's gap; if the restore's D1 write then fails or 409s, the turn runs in a chat deleted in D1 until the next
- * delete fences it (accepted: three overlapping requests). Internal submits and resumes read D1 themselves (PR 6).
+ * delete fences it (accepted: three overlapping requests). Internal submits and resumes read D1 themselves.
  */
 function deleteOrRestore(deleted: boolean): Handler {
   return async c => {

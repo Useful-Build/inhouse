@@ -1,9 +1,9 @@
-// Stage 1 M2-Q (N16): the question's input, its stored row and how a person sees it.
+// The question's input, its stored row and how a person sees it.
 import { z } from 'zod'
 import { QUESTION_MAX_CHARS, QUESTION_OPTION_MAX_CHARS, QuestionSchema } from '../../shared/contract/questions.ts'
 import type { Question } from '../../shared/contract/questions.ts'
 
-/** A question waits this long for an answer, then it expires (N16). A job's 8-hour cap comes first (N3). */
+/** A question waits this long for an answer, then it expires. A job's 8-hour cap comes first. */
 export const QUESTION_TTL_MS = 7 * 24 * 60 * 60_000
 
 /**
@@ -44,7 +44,7 @@ export const optionsOf = (row: Pick<QuestionRow, 'options_json'>): string[] => J
 
 /**
  * The contract's question for this viewer. `chatId` only for the chat's owner: an admin or a routine's creator asked
- * about a routine sees the question, never a chat (N16).
+ * about a routine sees the question, never a chat.
  */
 export function toQuestion(row: QuestionRow): Question {
   return QuestionSchema.parse({

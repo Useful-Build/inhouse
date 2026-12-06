@@ -1,6 +1,6 @@
-// Code mode on workerd (P5 W2, A.7.3 to A.7.12; CI, the test config): real Dynamic Workers through env.LOADER, the
-// real Shopify SignIn on SQLite and the recorded fixture upstream through H0's seam. Since Stage 1 M4-G every case runs
-// through code_run (shopify_script_run is gone): its `shop.graphql` is held to the same rules, and a script that reads
+// Code mode on workerd (CI, the test config): real Dynamic Workers through env.LOADER, the
+// real Shopify SignIn on SQLite and the recorded fixture upstream through the test seam. Every case runs
+// through code_run: its `shop.graphql` is held to the same rules, and a script that reads
 // only Shopify answers `{ result }` or `{ error }` unframed. Needs the orchestrator's lines:
 // `worker_loaders` (LOADER) in wrangler.hub.test.jsonc, `codeModeConnector` in connectors/index.ts (test 10) and the
 // index.ts wiring (ReadGateway passes codemode). Tests 3 to 9, 11 and 12 build code mode themselves over env.LOADER.
@@ -10,7 +10,7 @@
 // Failure modes: the RpcTarget never reaches the sandbox (3); a script reaches the network (4) or writes, reads a
 // protected field or filters on one (5); a cap doesn't hold (6); the hub trusts what the sandbox returns (7); a late
 // call or a kept `shop` reaches Shopify (8); the id passed to the loader depends on more than the code (9); pause or readiness doesn't
-// cover the tool (10); the token leaks anywhere (11); the S4 answers drift (12).
+// cover the tool (10); the token leaks anywhere (11); the answers drift (12).
 import { env, reset } from 'cloudflare:test'
 import { exports } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -70,7 +70,7 @@ function install(token?: string) {
 }
 let realToken = ''
 
-// Every test fails fast on a hung RPC instead of eating the CI job (B2, 2026-11-21); the measurement cases get 15 s.
+// Every test fails fast on a hung RPC instead of eating the CI job; the measurement cases get 15 s.
 vi.setConfig({ testTimeout: 10_000 })
 
 let lines: string[] = []
@@ -179,7 +179,7 @@ describe('A.7.5 read-only and level 1 at runtime', () => {
       expect(seen.graphql).toBe(0)
     })
   }
-  // Review H1: variables are plain JSON within 16 KiB and declared by the operation; nothing else reaches the hub's
+  // Variables are plain JSON within 16 KiB and declared by the operation; nothing else reaches the hub's
   // JSON.stringify or Shopify.
   for (const [label, vars] of [
     ['a junk undeclared variable', `{ junk: 'x'.repeat(1000) }`],
@@ -196,7 +196,7 @@ describe('A.7.5 read-only and level 1 at runtime', () => {
       expect(seen.graphql).toBe(0)
     })
   }
-  // Review round 2 (H1b, L2): cases only checkVariables catches. A `toJSON` on an array (named own props survive RPC)
+  // Cases only checkVariables catches. A `toJSON` on an array (named own props survive RPC)
   // or on a declared but unused variable passes the field check, so without checkVariables the hub's JSON.stringify
   // would call it back into the sandbox.
   const UNUSED = 'query Q($q: String, $z: [String], $o: OrderInput) { orders(first: 1, query: $q) { nodes { id } } }'
@@ -240,9 +240,9 @@ describe('A.7.6 caps', () => {
     expect(seen.maxInFlight).toBe(1)
   })
 
-  // Change to the brief's test 6 (B2, 2026-11-21): local workerd doesn't enforce `limits.cpuMs` on a Dynamic Worker, and
+  // Local workerd doesn't enforce `limits.cpuMs` on a Dynamic Worker, and
   // an infinite loop blocks the thread the hub and the runner share, so no timer (the deadline, vitest's) can fire.
-  // The loop itself is checked at the P5 live check on the deployed hub. Here: the limits the hub asks for, and a
+  // The loop itself is checked in a live check on the deployed hub. Here: the limits the hub asks for, and a
   // bounded CPU script that completes.
   it('opens the entrypoint with the CPU and subrequest limits, and a bounded CPU script completes', async () => {
     const asked: unknown[] = []
@@ -325,7 +325,7 @@ describe('A.7.8 late calls', () => {
   })
 
   it('a shop kept on globalThis is closed on the next run of the same code', async () => {
-    // The second run reports that it found the kept object (a marker), then the refusal it got (review L4).
+    // The second run reports that it found the kept object (a marker), then the refusal it got.
     const code = `if (globalThis.kept) { try { await globalThis.kept.graphql(${PRODUCTS_PAGE}, { first: 1 }); return 'reached' } catch (e) { return 'found kept: ' + e.message } } globalThis.kept = shop; return 'stored'`
     expect((await script(code)).result).toBe('stored')
     const second = await script(code)
@@ -336,7 +336,7 @@ describe('A.7.8 late calls', () => {
 
 describe('A.7.9 keyed by hash', () => {
   // The loader's cache isn't guaranteed (docs: api-reference), so this asserts what the hub controls: the id it passes,
-  // not how often the callback runs (B2, 2026-11-21).
+  // not how often the callback runs.
   it('the same code passes the same id each time and answers right both times; another code is another id', async () => {
     const ids: string[] = []
     const loader: WorkerLoader = {
@@ -375,7 +375,7 @@ describe('A.7.10 pause and readiness by account (through ReadGateway)', () => {
   })
 })
 
-// P4's test shop override (index/test-shop.ts) holds for code mode too (P5 main merge). This project is the hub's test
+// The test shop override (index/test-shop.ts) holds for code mode too. This project is the hub's test
 // build; the deployable build's refusal is index/test-shop.test.ts. Failure modes: a script's shop.graphql reaches
 // SHOPIFY_SHOP while a test shop is set, or an override the hub can't honour still runs the script.
 describe('the test shop override (through ReadGateway)', () => {
@@ -408,7 +408,7 @@ describe('the test shop override (through ReadGateway)', () => {
     expect(otherGraphql).toBe(1)
   })
 
-  // #337 review (Sonnet L3): a test-shop read asks the test shop's own SignIn object whether it's ready, never the real
+  // A test-shop read asks the test shop's own SignIn object whether it's ready, never the real
   // account's, so pausing the real account neither blocks nor changes a test-shop read (and the real shop stays unread).
   it('with the real account paused, a registered test shop still reads; without the option the call is paused', async () => {
     expect(await gateways.ConnectGateway.setPaused(server, 'shopify:store', true)).toMatchObject({ ok: true })
@@ -418,7 +418,7 @@ describe('the test shop override (through ReadGateway)', () => {
     expect(seen.graphql).toBe(0)
   })
 
-  // #337 round 2 (Opus H1): the prompt's account read resolves through the test shop like the reads do, so the turn's
+  // The prompt's account read resolves through the test shop like the reads do, so the turn's
   // "Connected apps" line names Shopify when the test shop will serve it, whatever the real account's object says (empty
   // here, or paused). The test shop's object is granted first (its token endpoint only, no GraphQL read).
   it('listAccounts with a registered test shop reports Shopify from the test shop: connected, even with the real account empty or paused', async () => {
@@ -438,7 +438,7 @@ describe('the test shop override (through ReadGateway)', () => {
     expect(await gateways.ConnectGateway.listAccounts(server, { testShopHost: 'example-mc-not-registered.myshopify.com' })).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
   })
 
-  // #337 round 3 (L5): the caller's scope is checked before the test shop's object is granted: a run scope (the runner's)
+  // The caller's scope is checked before the test shop's object is granted: a run scope (the runner's)
   // is refused and reaches no upstream, not even the token endpoint.
   it('listAccounts with a test shop refuses a run scope before any grant', async () => {
     expect(await gateways.ConnectGateway.listAccounts(run, { testShopHost: OTHER })).toMatchObject({ ok: false, error: { code: 'invalid_args' } })

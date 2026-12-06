@@ -1,7 +1,7 @@
-// A routine run's end (p4-w2.md section 6; tests 11 and 14). Ways it can fail, written down first: a crash part way
+// A routine run's end. Ways it can fail, written down first: a crash part way
 // leaves a half-written end (the slot ended without its result, or the result without the slot); a re-delivery writes
 // the result, the Activity line or a notice twice; an older end overwrites the routine's `last`; a failure is lost or
-// rings the bell for W3's quiet `not_connected`; an exhausted end can't be revived (its id isn't one route 51 takes) or
+// rings the bell for the quiet `not_connected`; an exhausted end can't be revived (its id isn't one route 51 takes) or
 // is poked (losing its payload).
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { TaskIdSchema } from '../../shared/contract/audit.ts'
@@ -160,7 +160,7 @@ describe('an exhausted end (test 14)', () => {
     const h = harness()
     const { id, turn, slotKey } = await started(h)
     broken = true
-    // Every delivery throws: P3's scheduler retries it until it is quarantined (10 attempts).
+    // Every delivery throws: the scheduler retries it until it is quarantined (10 attempts).
     for (let i = 0; i < 10; i++) await expect(h.end(turn, SIX + (i + 1) * MIN, { structuredOutput: { found: 4 } })).rejects.toThrow('broken')
     expect(await results(slotKey)).toEqual([])
     await h.tick(SIX + 46 * MIN)

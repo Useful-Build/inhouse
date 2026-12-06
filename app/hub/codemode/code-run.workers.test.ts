@@ -1,15 +1,15 @@
-// code_run and code_describe on workerd (Stage 1 M4-K1, N47, N49, N44; the test config): real Dynamic Workers through
+// code_run and code_describe on workerd (the test config): real Dynamic Workers through
 // env.LOADER, the Worker's own ReadGateway and ConnectGateway, the real SignIn objects (Shopify, Slack, each connection
-// and the index), connectionCall, and the test seam's fixtures (the recorded Shopify store, the fake Slack, M4-F's MCP
+// and the index), connectionCall, and the test seam's fixtures (the recorded Shopify store, the fake Slack, the MCP
 // fixture servers). Each test prepares its own `mcp:<unique>` connection. "Nothing reached the server" is read from the
 // fixtures' own request log, with a control in the same test that the log sees. Ways it could fail, written first:
 //  1. a script can't join Shopify, Slack and a trusted connection, or its answer isn't small and right (the oracle: the
 //     same tools called directly);
-//  2. an untrusted connection is in `tools` (N49), or is described;
+//  2. an untrusted connection is in `tools`, or is described;
 //  3. a changed tool or a paused connection still runs inside a script;
 //  4. the sandbox reaches the network;
 //  5. the loader id depends on anything but the code (a scope, which tools exist);
-//  6. an answer a connection's data reached isn't framed as outside data (N44), or one it didn't reach is;
+//  6. an answer a connection's data reached isn't framed as outside data, or one it didn't reach is;
 //  7. the caps don't hold across Shopify, Slack and a connection together (count, one in flight);
 //  8. code_describe gives tools it wasn't asked for.
 import { env, reset, runInDurableObject } from 'cloudflare:test'
@@ -235,7 +235,7 @@ describe('7: the caps hold across Shopify, Slack and a connection together', () 
     testUpstreams.set(SHOP_HOST, counting(createShopifyUpstream(dataset)))
     testUpstreams.set(HOSTS.modern, counting(mcpFixtures.fetch))
     testUpstreams.set('mcp.slack.com', counting(slackMcp.fetch))
-    // S-22: MAX_CALLS (200) in thirds across the three, the rest on the connection.
+    // MAX_CALLS (200) in thirds across the three, the rest on the connection.
     const third = Math.floor(MAX_CALLS / 3)
     const out = await codeRun(`
       const all = []

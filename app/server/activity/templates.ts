@@ -1,6 +1,6 @@
-// Activity's fixed lines (p4-w4 section 1, revisions 3.1 and 3.2): a literal table, one row per `ActivityTemplateId`.
+// Activity's fixed lines: a literal table, one row per `ActivityTemplateId`.
 // A row names its fields (counts and fixed codes) and fills its `{actor}`, `{subject}` and `{field}` slots at read time
-// (render.ts, PR 2) with the members table and the stored fields. No model or person text is ever a template, a field
+// (render.ts) with the members table and the stored fields. No model or person text is ever a template, a field
 // or a slot: a team routine's name or instruction appears only through the item or routine a line links to.
 import type { FieldSpec } from './fields.ts'
 import { slotsOf } from './fields.ts'
@@ -9,7 +9,7 @@ export type ActivityKind = 'read' | 'change' | 'needs' | 'problem'
 
 export interface ActivityTemplate {
   kind: ActivityKind
-  /** The producer's source: a template belongs to one (W2 `routine-slot` and `routine`, W3 `today-aside`, W5 `library`). */
+  /** The producer's source: a template belongs to one. */
   source: 'routine-slot' | 'routine' | 'today-aside' | 'library'
   /** The line's headline. */
   text: string
@@ -24,7 +24,7 @@ export interface ActivityTemplate {
 }
 
 export const ACTIVITY_TEMPLATES = {
-  // W2 (p4-w2.md 6, 8): a team routine's run reads "Ran a routine" (its trace opens the steps); the closes `lost` and
+  // A team routine's run reads "Ran a routine" (its trace opens the steps); the closes `lost` and
   // `missed` and a failure are problem lines keyed `slot_key|lost`, `slot_key|missed`, `slot_key`.
   routine_ran: {
     kind: 'read', source: 'routine-slot',
@@ -46,7 +46,7 @@ export const ACTIVITY_TEMPLATES = {
     text: 'A routine failed', why: 'It stopped with {code}', result: 'Nothing was saved', who: 'Your Inhouse agent',
     fields: { code: 'code' },
   },
-  // W3: the system routine's name is ours, so "Ran the store check" is fine (p4-w2.md 8). Today build 2 renamed the check;
+  // The system routine's name is ours, so "Ran the store check" is fine. The check has been renamed;
   // the template id stays.
   morning_check_ran: {
     kind: 'read', source: 'routine-slot',
@@ -68,19 +68,19 @@ export const ACTIVITY_TEMPLATES = {
     text: '{actor} deleted a routine', why: '{actor} asked for it', result: 'It won\'t run again', who: '{actor}',
     fields: {},
   },
-  // P4 W2 PR 2 (route 56, an orchestrator line): a deleted routine brought back.
+  // Route 56: a deleted routine brought back.
   routine_restored: {
     kind: 'change', source: 'routine',
     text: '{actor} brought back a routine', why: '{actor} undid the delete', result: 'It runs on its schedule again', who: '{actor}',
     fields: {},
   },
-  // W3 (p4-w3.md 6): "<person> set aside an item on Today", the person as `actorId`.
+  // "<person> set aside an item on Today", the person as `actorId`.
   today_set_aside: {
     kind: 'change', source: 'today-aside',
     text: '{actor} set aside an item on Today', why: '{actor} chose to', result: 'It leaves Today\'s list', who: '{actor}',
     fields: {},
   },
-  // W5: the uploader as `actorId`.
+  // The uploader as `actorId`.
   library_uploaded: {
     kind: 'change', source: 'library',
     text: '{actor} added {files:file} to the Library', why: '{actor} uploaded them', result: 'The agent can use them', who: '{actor}',

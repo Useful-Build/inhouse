@@ -1,4 +1,4 @@
-// Route 170, the public Client ID Metadata Document (Stage 1 M4-O1b, N40), through server/index.ts and servePublic on the
+// Route 170, the public Client ID Metadata Document, through server/index.ts and servePublic on the
 // Workers runtime. Ways it could fail, written first:
 //  1. the document names another address than its own as `client_id`, drops a return address or lists one the hub's
 //     config doesn't hold, so a login server refuses it (or accepts a return address it shouldn't);

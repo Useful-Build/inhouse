@@ -1,4 +1,4 @@
-// Stage 1 M2-Q (N16): answering a question and handing the answer to the turn that waits on it. The BrandAgent owns the
+// Answering a question and handing the answer to the turn that waits on it. The BrandAgent owns the
 // wait (chat_state.waiting_json, core.ts): the question is answered in D1 first, by a compare-and-set, and only then
 // is the wait resumed (`resumeDeferred`, idempotent by the question's id). So:
 //  - one resume per question: the resume's key is the question's id, and only the first answer writes `answered`;

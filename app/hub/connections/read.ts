@@ -1,10 +1,10 @@
-// Reads from a connection, live (Stage 1 M4-T, N44, N45, N49). What the ReadGateway lists and runs for a tool connected
+// Reads from a connection, live. What the ReadGateway lists and runs for a tool connected
 // by address, alongside the compiled connectors (registry.ts `listReadyTools`, `callReadyTool`).
 //
 // - Listed: only a `read` tool the Inhouse team confirmed for its hash in this generation, not hidden, of a connection
-//   that is listed in the index, not paused, on an address or a built connector (M4-P2), and `live` or `unavailable` (see "Decided" below). A `new`,
+//   that is listed in the index, not paused, on an address or a built connector, and `live` or `unavailable` (see "Decided" below). A `new`,
 //   `write`, `off`, changed, gone or rejected tool is never listed. The text listed is the stored, confirmed text (the
-//   snapshot, N43), never a live answer's; listing never calls the server (N43).
+//   snapshot), never a live answer's; listing never calls the server.
 // - With a name (the egress's per-call "listed now" check, contract.ts `M4CallOptions.name`), the one connection is read
 //   from the name's slug and only that object is asked: a slug has no `_`, so `<slug>_<tool>` names exactly one.
 // - A call resolves our name to the server's inside the connection's own object, checks it is a confirmed read now, and
@@ -12,18 +12,18 @@
 //   the destination rule and drift.ts's last check on every hop. Its answer is the text parts, `structuredContent` as JSON
 //   and the count of dropped parts; the egress frames it as outside data (egress/hub.ts). Nothing from the server's
 //   error text is kept: a refusal is our code and our tool name.
-// - The connection's trust (the leak rule's word, N49) is the hub's record, listed with each tool; the egress's
+// - The connection's trust (the leak rule's word) is the hub's record, listed with each tool; the egress's
 //   `argGuard` reads it from this list, never from D1.
 //
-// Decided here (#791, the first production caller of `callFresh`):
+// Decided here (the first production caller of `callFresh`):
 // - An `unavailable` connection (a stale list a refresh couldn't replace) stays listed: its calls are still refused
 //   (`upstream_unavailable`) until a list recovers, but a call is what refreshes it (`callFresh`, after the 30 s back-off).
 //   Leaving it out of the list would leave nothing to recover it but the Tools page's route 168.
-// - N43 stands as written: no floor on `ttlMs`, so on a server whose lists carry a `ttlMs` of 0 every call lists first,
+// - No floor on `ttlMs`, so on a server whose lists carry a `ttlMs` of 0 every call lists first,
 //   and one failed list makes the connection `unavailable` and blocks calls for the 30 s back-off (fail closed, as v1
 //   chose). Since it stays listed, the next call after the back-off refreshes it and recovers it.
 // - A failure since a call's list was stored still drops that call's answer (fail closed): a read just fails, and the
-//   model may ask again. (A write's answer dropped this way is `sent: 'unknown'`: M4-W1's to weigh.)
+//   model may ask again. (A write's answer dropped this way is `sent: 'unknown'`: the write path weighs that.)
 // - A late list failure never lands on a newer list (drift.ts, snapshot.ts `refreshNow`), and a call's grace deadline
 //   is fixed from the list it started on (`Refreshed.untilMs`), never a newer list's `ttlMs`.
 import { z } from 'zod'
@@ -55,7 +55,7 @@ export type ReadSet = { accountId: string; trusted: boolean; tools: { hubName: s
 
 /** The read tools a record lists now. Pure: the rule in the module header. */
 export function readToolsOf(r: ConnectionRecord): ReadSet {
-  // An address, or a built connector (M4-P2, N50: its code is the transport, so there are no destinations and its id is the target).
+  // An address, or a built connector (its code is the transport, so there are no destinations and its id is the target).
   const b = r.binding
   const reachable = (b.transport === 'https' && b.destinations !== null) || (b.transport === 'connector' && b.connector !== null)
   const listable = !r.paused && r.listed && reachable && LISTED_STATES.has(r.state)
@@ -84,7 +84,7 @@ export async function readToolsOp(ctx: ObjectOpContext): Promise<HubResult<ReadS
 const ReadCallSchema = z.strictObject({
   hubName: z.string().regex(HUB_TOOL_NAME),
   args: z.record(z.string(), z.unknown()),
-  // Stage 1 M4-K1 (N47): a script's read. Only a trusted connection answers one (checked here and at every last check,
+  // a script's read. Only a trusted connection answers one (checked here and at every last check,
   // drift.ts), held to the script's budget (never more than code mode's own caps), and charged the bytes it read before
   // any shaping.
   trustedOnly: z.literal(true).optional(),
@@ -94,9 +94,9 @@ const ReadCallSchema = z.strictObject({
 /**
  * Inside the object: one read by our name. A name that isn't a confirmed, unhidden read tool of this record now answers
  * `unknown_tool` before anything is sent; the rest is connectionCall's (through `callFresh`).
- * A script's read (M4-K1): an untrusted connection answers `unknown_tool` too (it isn't in a script's `tools`); the
+ * A script's read: an untrusted connection answers `unknown_tool` too (it isn't in a script's `tools`); the
  * answer and a refusal carry `bytes`, what the call read off the wire; the display cap (MAX_RESULT_BYTES, past which the
- * answer is cut) is for direct reads only (N47: the budget caps a script's).
+ * answer is cut) is for direct reads only (the budget caps a script's).
  */
 export async function readCallOp(ctx: ObjectOpContext, raw: unknown): Promise<ConnectionReadResult> {
   const parsed = ReadCallSchema.safeParse(raw)
@@ -117,7 +117,7 @@ export async function readCallOp(ctx: ObjectOpContext, raw: unknown): Promise<Co
     dropped: res.value.dropped,
   }
   if (budget) return ok({ ...answer, bytes: res.value.bytes ?? 0 })
-  // S-21: a direct read past the cap is cut (its last text part says how much was left out), never refused whole.
+  // a direct read past the cap is cut (its last text part says how much was left out), never refused whole.
   const cut = cutConnectionAnswer(answer, MAX_RESULT_BYTES)
   return cut === null ? err('result_too_large', `${hubName}; ${CONNECTION_TOO_LARGE}`) : ok(cut)
 }
@@ -155,7 +155,7 @@ async function readSetOf(deps: ConnectionGatewayDeps, accountId: string): Promis
 }
 
 /**
- * The ReadGateway's half for connections, over the gateway's deps (the index and each connection's object). Stage 2 A6:
+ * The ReadGateway's half for connections, over the gateway's deps (the index and each connection's object).
  * `mcpWritesOn` is the hub's half of the master switch for connected tools' writes (oauth/entry.ts `hubWritesOnFor`);
  * off, a script's write proposal names no write tool (`writeTool` answers null, nothing read).
  */
@@ -190,22 +190,22 @@ export function connectionReads(deps: ConnectionGatewayDeps, mcpWritesOn: boolea
       const req = { hubName: name, args, ...(opts.trustedOnly ? { trustedOnly: true } : {}), ...(opts.budget ? { budget: opts.budget } : {}) }
       const r = (await settledAnswer(deps.object(accountId).connectionOp(accountId, READ_CALL, req))) as ConnectionReadResult
       if (!r.ok) {
-        // A script's refusal keeps the bytes it read (M4-K1), as a count only; every other field is the object's HubResult.
+        // A script's refusal keeps the bytes it read, as a count only; every other field is the object's HubResult.
         const bytes = ReadBytesSchema.safeParse(r.bytes)
         return { ok: false, error: r.error, ...(opts.budget && bytes.success ? { bytes: bytes.data } : {}) }
       }
       const answer = ReadAnswerSchema.safeParse(r.value)
       return answer.success ? ok(answer.data) : err('internal', 'read_answer')
     },
-    // Stage 1 M4-K3 (N48): a script's write proposal names a confirmed write of a live, unpaused connection, read from
+    // a script's write proposal names a confirmed write of a live, unpaused connection, read from
     // the one object its slug names (write.ts `writeToolsOp`: the stored snapshot, never upstream). Anything else: null.
     async writeTool(name) {
       if (!mcpWritesOn) return null
       const slug = slugOfName(name)
       if (slug === null) return null
       const accountId = `mcp:${slug}`
-      // #816 round 1: as readSetOf, an object that can't answer is no write (logged), never an error into the script.
-      // #816 re-check: a try around the whole call, so a throw before the promise exists is caught too.
+      // As readSetOf, an object that can't answer is no write (logged), never an error into the script.
+      // A try around the whole call, so a throw before the promise exists is caught too.
       let r: { ok: boolean; value?: unknown }
       try {
         r = (await settledAnswer(deps.object(accountId).connectionOp(accountId, WRITE_TOOLS, {}))) as { ok: boolean; value?: unknown }

@@ -1,5 +1,4 @@
-// code_run through the registry (P5 W2, A.1, A.2, A.3 caps, A.7.10 and the B2 cap addendum; shopify_script_run's
-// cases until Stage 1 M4-G removed that tool). The counters are
+// code_run through the registry. The counters are
 // the real SignIn core's (bumpCounter) over the in-memory store with a pinned clock; the Dynamic Worker is a stand-in
 // (the workers project runs the real one). Failure modes:
 // - the 51st script of a run or the 301st of a UTC day loads a worker, or the cap's message is lost on the way out;
@@ -7,7 +6,7 @@
 // - a run id shaped like a day key spends the day's budget;
 // - a paused or unconfigured Shopify still lists or runs the tool;
 // - a log line carries the code, or a script failure turns into a tool error the model can't read;
-// - S-25: code mode missing for a brand with a trusted connection but no ready Shopify, or listed for an untrusted one
+// - code mode missing for a brand with a trusted connection but no ready Shopify, or listed for an untrusted one
 //   only; or, run without Shopify, a script's `shop.graphql` reaching the Shopify account.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildRegistry, callReadyTool, listReadyTools, type ConnectionReads, type ConnectionReadTool, type ReadyGatewayDeps, type Readiness } from '../registry/registry'

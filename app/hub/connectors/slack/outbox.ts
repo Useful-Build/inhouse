@@ -1,4 +1,4 @@
-// Outbox Slack channel post (Stage 1 M2-C, N13): reuses `postToSlack` (connectors/slack/post.ts) so every Slack post
+// Outbox Slack channel post: reuses `postToSlack` (connectors/slack/post.ts) so every Slack post
 // keeps the same channel id check, bounds, single escape, and fixed parameters (`unfurl_links=false`, `unfurl_media=false`).
 // Checks paused, connectedAtMs, scopes, and channel eligibility before sending, re-checks them after the awaited channel
 // check, and hands `expect` to the SignIn, which re-reads paused, state, scopes and connectedAtMs synchronously right

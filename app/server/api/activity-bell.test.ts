@@ -1,4 +1,4 @@
-// Routes 59 to 61 (P4 W4) through the real request path (api.ts, the real routes and matrix rows, the stores and the
+// Routes 59 to 61 through the real request path (api.ts, the real routes and matrix rows, the stores and the
 // migrations; only sign-in is stood in for).
 // Ways it can fail, written down first:
 //  1. the bell shows a person a notice outside its audience (team, admins, a named member), or marks one they can't see
@@ -199,7 +199,7 @@ describe('names render at read, from ids (failure 5)', () => {
     expect(await person()).toBe(NAMES[A])
     const rawBefore = await dump()
     for (const name of Object.values(NAMES)) expect(rawBefore).not.toContain(name)
-    // P2's deletion path, as its SQL: the member row loses its name and identity, nothing else is touched.
+    // The member deletion path, as its SQL: the member row loses its name and identity, nothing else is touched.
     await db.prepare("UPDATE members SET status = 'removed', name = NULL, email_norm = NULL, subject = NULL, photo_key = NULL, pseudonymised_at_ms = ? WHERE id = ?").bind(NOW, A).run()
     expect(await lines()).toEqual([[`${NAMES[B]} added 2 files to the Library`, NAMES[B], B], ['A former member set up a routine', 'A former member', A]])
     expect(await person()).toBeUndefined()

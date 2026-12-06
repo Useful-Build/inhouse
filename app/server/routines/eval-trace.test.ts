@@ -1,7 +1,7 @@
-// A routine run's trace in the eval build (A9's pre-squash ask, p3-eval-observability rev 2 rec 5): route 33 admits a
+// A routine run's trace in the eval build: route 33 admits a
 // routine run for any person through its `m_system` fallback (`getTrace(id, { owner: 'm_system' })`, server/api/runs.ts),
 // and in the eval build that owner scope carries a tool step's kept input. Intended: the person sees it (a routine's
-// steps are the team's, BD11). Ways it can fail, written down first: the fallback's scope drops the input; the person's
+// steps are the team's). Ways it can fail, written down first: the fallback's scope drops the input; the person's
 // own scope already shows the routine's trace (no fallback needed, the rule untested); Inhouse's `all` scope shows it.
 import { describe, expect, it } from 'vitest'
 import type { SendTurnResult } from '../../shared/contract/runs.ts'
@@ -35,7 +35,7 @@ describe('a routine run\'s trace in the eval build', () => {
       expect(h.core.readTrace(id, { owner: MEMBER }), id).toBeNull()
       // The fallback's scope: the input shows on the tool step.
       expect(h.core.readTrace(id, { owner: 'm_system' })?.steps.find(s => s.kind === 'tool')?.io, id).toEqual({ input })
-      // Inhouse's all scope: never an input (BD7).
+      // Inhouse's all scope: never an input.
       expect(JSON.stringify(h.core.readTrace(id, { all: true })), id).not.toContain('shop.example.test')
     }
   }, { evalTrace: true }))

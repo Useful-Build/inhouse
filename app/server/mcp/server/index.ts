@@ -1,4 +1,4 @@
-// The `inhouse` MCP server (p3-design sections 8.4 and 10, W6): stateless MCP over Streamable HTTP, POST with a JSON
+// The `inhouse` MCP server: stateless MCP over Streamable HTTP, POST with a JSON
 // answer only. Hand-written and small (CHOICE in the design): `initialize` with version negotiation, `ping`,
 // `tools/list` and `tools/call`; a notification or a client response is 202 with no body; GET, DELETE and anything else
 // is 405 (no SSE stream, no sessions). The egress calls it with the run token's grant, so every call acts as the run's
@@ -30,17 +30,16 @@ export interface McpScope {
 
 export interface McpDeps {
   db: D1Database
-  // P5 (p5-w4): passed on to the tools as it is (opaque; built by `notifyDeps(env)`).
+  // Passed on to the tools as it is (opaque; built by `notifyDeps(env)`).
   notify?: NotifyDeps
-  // Stage 1 M2-D: approval_request's wiring, passed on as it is (egress/actions.ts `approvalsWiring`).
+  // approval_request's wiring, passed on as it is (egress/actions.ts `approvalsWiring`).
   approvals?: ApprovalsWiring
-  /** Stage 2 S-38: the files bucket, passed on to the Library tools as it is. */
+  /** The files bucket, passed on to the Library tools as it is. */
   bucket?: KeyedBucket
   /** Epoch ms; the real clock by default (tests pass their own). */
   now?: () => number
   /**
-   * Stage 1 M2-Q: `question_ask` is listed and served only when this is true (server/questions/switch.ts: every build
-   * since M2-H's answer screen). Absent is off: it isn't listed, and a call to it gets `not_available_yet`.
+   * `question_ask` is listed and served only when this is true (server/questions/switch.ts). Absent is off: it isn't listed, and a call to it gets `not_available_yet`.
    */
   questions?: boolean
 }
@@ -81,7 +80,7 @@ function toolList(questions: boolean) {
 const isId = (v: unknown): v is Id => typeof v === 'string' || (typeof v === 'number' && Number.isInteger(v))
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
-/** The CLI's id for the model's tool call (`_meta["claudecode/toolUseId"]`, Stage 1 M2-Q), when it is a plausible one. */
+/** The CLI's id for the model's tool call (`_meta["claudecode/toolUseId"]`), when it is a plausible one. */
 export const TOOL_USE_ID_META_KEY = 'claudecode/toolUseId'
 function toolUseIdOf(meta: unknown): string | undefined {
   const v = isObject(meta) ? meta[TOOL_USE_ID_META_KEY] : undefined
@@ -163,5 +162,5 @@ export async function handleMcp(request: Request, scope: McpScope, deps: McpDeps
   }
 }
 
-/** `handleMcp` bound to its deps: the egress's `McpHandler` (W3 wires `mcpHandler({ db: env.DB })`). */
+/** `handleMcp` bound to its deps: the egress's `McpHandler` (wired as `mcpHandler({ db: env.DB })`). */
 export const mcpHandler = (deps: McpDeps) => (request: Request, scope: McpScope): Promise<Response> => handleMcp(request, scope, deps)

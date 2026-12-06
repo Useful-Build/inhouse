@@ -2,12 +2,12 @@
 //  1. it answers 200 while a signal fails, or 503 while all pass;
 //  2. a signal that throws takes the route down (500) instead of failing its own entry;
 //  3. a detail carries brand data (an error message, a name, an email);
-//  4. the migration signal passes when a migration this build ships isn't applied (P3: every shipped one, in any order,
+//  4. the migration signal passes when a migration this build ships isn't applied (every shipped one, in any order,
 //     not just the newest: latest.ts is retired), or fails when every shipped one is applied beside others;
 //  5. a release without the version metadata binding answers 200 healthy instead of failing the version signal (503);
-//  6. (P3, W2) the pool signals are missing from the list, or an idle pool (no container started, nothing queued) reads
+//  6. the pool signals are missing from the list, or an idle pool (no container started, nothing queued) reads
 //     red;
-//  7. (eval build, p3-eval-observability rev 2 rec 4) the version signal doesn't name the build's flavor (product, test or
+//  7. (eval build) the version signal doesn't name the build's flavor (product, test or
 //     eval), or a test or eval bundle running without its runtime switch (under a product config) reads green.
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
@@ -19,7 +19,7 @@ import { signals } from './signals/index.ts'
 import { health, healthHandler } from './health.ts'
 
 const stores = openStores(env)
-// P3 lists signals that ask the BrandAgent (runs) and read the usage ledger (usage_stranded): the env carries the binding.
+// The list has signals that ask the BrandAgent (runs) and read the usage ledger (usage_stranded): the env carries the binding.
 const VERSIONED = { CF_VERSION_METADATA: { id: 'v-123', tag: '', timestamp: '' }, BRAND_AGENT: env.BRAND_AGENT } as unknown as HandlerEnv
 const c = { env: VERSIONED, stores }
 const call = async (h: ReturnType<typeof healthHandler>, ctx = c) => {
@@ -38,17 +38,17 @@ describe('the health route', () => {
         { name: 'session_damaged', ok: true, detail: '0 damaged in 24 h' }, { name: 'scheduler', ok: true, detail: '0 quarantined' },
         { name: 'pool_protocol', ok: true }, { name: 'pool_restarts', ok: true }, { name: 'pool_shortfall', ok: true },
         { name: 'usage_stranded', ok: true },
-        // P4 W2: the routines signal (no routines here: green).
+        // The routines signal (no routines here: green).
         { name: 'routines', ok: true },
-        // P8 C1: the data jobs' signals (a fresh deployment: no first night yet, green and saying so).
+        // The data jobs' signals (a fresh deployment: no first night yet, green and saying so).
         { name: 'backup_fresh', ok: true, detail: 'no backup yet (deployed under 26h ago)' },
         { name: 'retention_fresh', ok: true, detail: 'no run yet (deployed under 26h ago)' },
         { name: 'retention_overdue', ok: true },
-        // P8a F2: no open Shopify privacy request here: green; no webhook secrets in this env: amber, still ok.
+        // No open Shopify privacy request here: green; no webhook secrets in this env: amber, still ok.
         { name: 'privacy_requests', ok: true },
         { name: 'shopify_webhook_secrets', ok: true, amber: true, detail: 'not set' },
         { name: 'egress_record_failed', ok: true },
-        // Stage 1 M2-B: no action needs a check, none is stuck sending, the gate agrees with the agent.
+        // No action needs a check, none is stuck sending, the gate agrees with the agent.
         { name: 'outbox_needs_check', ok: true }, { name: 'outbox_sending_stale', ok: true }, { name: 'outbox_gate', ok: true },
       ] },
     })
@@ -119,7 +119,7 @@ describe('the health route', () => {
     expect(out.body.signals.slice(3)).toEqual([{ name: 'boom', ok: false, detail: 'TypeError' }, { name: 'down', ok: false, detail: 'down' }])
     expect(JSON.stringify(out.body)).not.toContain('@')
   })
-  // P8a F2 (review M1): an amber signal needs a look but isn't a failure, so it never blocks a deploy, a rollback or the
+  // An amber signal needs a look but isn't a failure, so it never blocks a deploy, a rollback or the
   // release smoke (which needs 200 and `ok`).
   it('an amber signal keeps 200 and ok, and says amber; a red one beside it still fails the route', async () => {
     const amber = { name: 'privacy', async check() { return { ok: true, amber: true as const, detail: '1 open, oldest 30 days left' } } }
@@ -138,7 +138,7 @@ describe('the health route', () => {
     expect(out.body.signals.find(s => s.name === 'migrations')).toEqual({ name: 'migrations', ok: false, detail: 'not applied: 0004_audit_log' })
   })
   it('compares sets, not the newest name (failure 4, P3 blocks)', async () => {
-    // Literal sets: P3's workers add blocks (0100, 0120, ...), so a lower number can land and be applied after a higher one.
+    // Literal sets: workers add blocks (0100, 0120, ...), so a lower number can land and be applied after a higher one.
     const shipped = ['0005_service_rows', '0100_chats', '0120_chat_files']
     const run = (applied: string[]) => migrationsSignal(shipped).check({ env: VERSIONED, stores: { ...stores, health: { ...stores.health, appliedMigrations: async () => applied } } })
     expect(await run(['0120_chat_files', '0005_service_rows', '0100_chats'])).toEqual({ ok: true, detail: '3 applied' })

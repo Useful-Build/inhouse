@@ -1,4 +1,4 @@
-// Route 79, `GET /api/skills` (P6a W3, and Skill Creator from P6a's brand skills). Ways it can fail, written first: the
+// Route 79, `GET /api/skills`. Ways it can fail, written first: the
 // list isn't the five literals below with no brand skill saved (an extra, a missing one, a stage tag on any); a query
 // string is accepted. The brand's own skills after ours: server/brand-skills/store.test.ts.
 import { env } from 'cloudflare:workers'

@@ -1,10 +1,10 @@
-// ScriptApi, the one object a script reaches (P5 W2, A.3 and A.7.6/8). Failure modes:
+// ScriptApi, the one object a script reaches Failure modes:
 // - the call past MAX_CALLS, or a read past MAX_READ_BYTES in all, reaches the upstream or returns data;
 // - two calls in flight at once (Promise.all pulls many responses into hub memory);
 // - a call after close (run settled or deadline) reaches the client, queued or new; a late answer is returned;
 // - a refusal carries upstream text instead of the fixed HubError message;
 // - a non-string query or non-plain variables reach the client;
-// - S-22: after Shopify answers THROTTLED, a later Shopify call (either way in) reaches it before the wait has passed.
+// - after Shopify answers THROTTLED, a later Shopify call (either way in) reaches it before the wait has passed.
 import fc from 'fast-check'
 import { test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'

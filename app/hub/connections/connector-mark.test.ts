@@ -1,4 +1,4 @@
-// A built connector's read or write mark (Stage 1 M4-P2, N50, N43): hashed with the definition, the floor at the confirm,
+// A built connector's read or write mark: hashed with the definition, the floor at the confirm,
 // and the floor again at the call. Ways it can fail, written first:
 //  1. the mark is left out of the hash, so a connector that turns a read into a write is the same tool and keeps its confirm;
 //  2. an address's hash changes (the mark is only for a built connector's transport);

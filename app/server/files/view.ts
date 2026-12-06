@@ -1,4 +1,4 @@
-// A listed file as the viewer sees it (p4-w5 sections 1 and 4). The chat-title rule (OC 2): a chat output names its chat
+// A listed file as the viewer sees it. The chat-title rule: a chat output names its chat
 // (title and link) only to the chat's owner; everyone else reads "From a chat by <name>", since a title can reveal the
 // conversation. A deleted chat has no link (there's nothing to open). A routine run's output links to the Routines page.
 import { LibraryFileSchema } from '../../shared/contract/library.ts'
@@ -26,7 +26,7 @@ export function libraryFile(row: LibraryRow, viewerId: string | null, preview: {
     // The trash lists names and metadata only: a withdrawn output's contents never travel through row 62.
     // An SVG's picture comes from its preview (served as SVG with a script-free CSP); the download sends bytes only.
     ...(kind === 'images' && row.deleted_at_ms === null ? { src: row.content_type === 'image/svg+xml' ? libraryPreviewPath(row.id) : libraryDownloadPath(row.id), alt: '' } : {}),
-    // S-20: an HTML page shows in the viewer's sandboxed frame.
+    // An HTML page shows in the viewer's sandboxed frame.
     ...(row.content_type === 'text/html' && row.deleted_at_ms === null ? { frame: libraryPreviewPath(row.id) } : {}),
     ...(preview !== undefined && row.deleted_at_ms === null ? { text: preview.text, ...(preview.cut ? { textCut: true } : {}) } : {}),
   }

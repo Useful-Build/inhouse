@@ -1,12 +1,12 @@
-// Routes 160 and 167 (Stage 1 M4-D, N37 to N39; section 6 of the M4 plan): detect an address, and the connection check.
+// Routes 160 and 167: detect an address, and the connection check.
 // Inhouse team only, each `technical`. The hub does the asking and the deciding; the handler checks the caller again,
-// refuses while the build switch is off (switch.ts, N51: no deployable build asks the open internet or lists a tool
-// before M4-J's switch PR), reads the body (160) and answers what the hub said.
+// refuses while the build switch is off (switch.ts: no deployable build asks the open internet or lists a tool
+// until the switch is on), reads the body (160) and answers what the hub said.
 // - 160 asks the address with no credential and answers an outcome, one reason when it refuses, the era it found and the
 //   addresses by purpose. Never a body, a header or a server's text: the hub carries none. An answer that fails the contract
 //   is `metadata_unreadable`, not an error.
-// - 167 lists with the credential the record holds, then with none, which must be refused (N39).
-// - A refusal is the hub's `connect_refused` with one reason from the fixed list (N38, shared/connect-reasons.ts), and is
+// - 167 lists with the credential the record holds, then with none, which must be refused.
+// - A refusal is the hub's `connect_refused` with one reason from the fixed list (shared/connect-reasons.ts), and is
 //   answered `invalid` with that reason as `error.reason`. A message that names no listed reason is `unknown` (500), never
 //   echoed. Nothing is written: no audit line, no copy (a check changes nothing; prepare is route 161's).
 import { ConnectionCheckResultSchema, ConnectionIdSchema, DetectAnswerSchema, DetectInputSchema } from '../../../shared/contract/connections.ts'

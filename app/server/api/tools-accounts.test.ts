@@ -1,4 +1,4 @@
-// Routes C to E with the real adapter (`tools-accounts.ts`) over W1's connector store, on the real migrations, and a fake
+// Routes C to E with the real adapter (`tools-accounts.ts`) over the connector store, on the real migrations, and a fake
 // hub. Ways it can fail, written down first (tools.test.ts covers the merge and the guards with a fake store):
 //  1. a row's fields reach the page wrongly (the list maps a column to the wrong field);
 //  2. a disconnect changes the row without its line, or the line without the row (one batch: a broken audit insert
@@ -165,7 +165,7 @@ describe('route E: the row change and its line are one batch', () => {
   })
 })
 
-// #779 round 2: a list the hub can't answer is logged once, by route C, through the real wiring.
+// A list the hub can't answer is logged once, by route C, through the real wiring.
 describe('route C when the connections list fails, through the real wiring (Stage 1 M4-R2)', () => {
   it('a throw or a malformed answer: 200, the flag, and exactly one logged line', async () => {
     const p = personPrincipal(await person(stores, { email: `t-${uniq()}@example.test`, subject: `st-${uniq()}`, role: 'member' }), 'member')
@@ -187,7 +187,7 @@ describe('route C when the connections list fails, through the real wiring (Stag
   })
 })
 
-// Stage 1 M4-R2 (N35): route C's connections port over the real copy store. Ways it can fail: the page shows the copy's
+// Route C's connections port over the real copy store. Ways it can fail: the page shows the copy's
 // state instead of the hub's; the changed count isn't the hub's; the typed name is lost; the load doesn't sync.
 describe('route C with the real connections copy (Stage 1 M4-R2)', () => {
   it('the page load syncs the copy and lists the hub\'s word with the typed name and the changed count', async () => {

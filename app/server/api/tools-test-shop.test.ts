@@ -1,4 +1,4 @@
-// #337 round 3 (M4, L6): route 70's account read (the graded runners' store check) and a turn's prompt resolve the same
+// Route 70's account read (the graded runners' store check) and a turn's prompt resolve the same
 // account. Ways it can fail: only one of the two carries the test shop override (the check would then pass on an account
 // the turns don't use, or the reverse); the override rides in a build that isn't switched on; the wrapper drops the
 // binding's own writes (pause, disconnect). Here, not beside test-shop.test.ts: the egress may not import the tools code.
@@ -32,7 +32,7 @@ beforeEach(async () => {
 })
 
 describe('route 70 and the turn prompt read the same account', () => {
-  // #337 round 3 (M4, L6): the Tools route's precheck and a turn's prompt resolve the same account. With the build switched on
+  // The Tools route's precheck and a turn's prompt resolve the same account. With the build switched on
   // and a row set, both reads reach HUB_CONNECT with the same override; with none, neither carries one. The writes (pause,
   // disconnect) are the binding's own.
   it('route 70\'s gateway and the turn prompt\'s deps both carry the override to HUB_CONNECT (the same account)', async () => {
@@ -46,7 +46,7 @@ describe('route 70 and the turn prompt read the same account', () => {
     await toolsDepsOf(envOn).listView.listAccounts(server)
     await turnPromptDeps(envOn).gateway!.listAccounts(server)
     expect(calls).toEqual([undefined, undefined, { testShopHost: HOST }, { testShopHost: HOST }])
-    // Pause and disconnect act on the hub's own accounts, and their "before" read is the binding's (#337 round 4).
+    // Pause and disconnect act on the hub's own accounts, and their "before" read is the binding's.
     const binding = toolsDepsOf(envOn).gateway
     expect(binding).toBe(hub)
     await binding.listAccounts(server)

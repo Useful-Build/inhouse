@@ -1,4 +1,4 @@
-// The built-connector branch of connectionCall (Stage 1 M4-B, N50; the carry-in from M4-P1's #778) with the key from
+// The built-connector branch of connectionCall with the key from
 // `credentialFor`, in plain Node over a fake transport: what the branch asks the connector, what it hands it, and what it
 // answers. The real code in the real loader is key.workers.test.ts. Ways it can fail, written first:
 //  1. a list asks for a key (it must work before one is given), or a read or write runs with none;

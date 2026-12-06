@@ -1,4 +1,4 @@
-// DeliveryGateway (P5 W4, p5-w4.md section 6): a named WorkerEntrypoint, re-exported from index/index.ts by an
+// DeliveryGateway: a named WorkerEntrypoint, re-exported from index/index.ts by an
 // orchestrator line, bound only by product Worker server code as `HUB_DELIVERY`. What keeps the runner off it is code
 // discipline plus checks: this entrypoint refuses a `run` scope, and the product's lint rule and tests keep the egress
 // from holding or importing it. Typed RPC only; every method returns a HubResult, and an unexpected exception is logged

@@ -1,4 +1,4 @@
-// Known-server manifests (Stage 1 M4-R1, N39): matched by the exact endpoint, never the origin. Ways it could go wrong:
+// Known-server manifests: matched by the exact endpoint, never the origin. Ways it could go wrong:
 // a manifest for one endpoint applied to another path, port or scheme on its origin; an entry that isn't an exact href.
 import { describe, expect, it } from 'vitest'
 import { HTTPS_ADDRESS } from '../../../index/schemas'

@@ -1,4 +1,4 @@
-// Test support for tool answers (Stage 1 M2-G). Tests only: never imported by deployable code.
+// Test support for tool answers. Tests only: never imported by deployable code.
 import { expect } from 'vitest'
 
 /**

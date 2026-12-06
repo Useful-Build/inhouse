@@ -1,11 +1,11 @@
-// Route 167 for a built connector (Stage 1 M4-P2, N50): its own `check()` with the key the record holds, inside the
+// Route 167 for a built connector: its own `check()` with the key the record holds, inside the
 // connection's object (hooks.ts `objectOps.checkConnector`). The check an address gets is a list with the key and a list
 // without it; a connector has no address, so its proof is the connector's `check()` (the kit's template makes one harmless
 // authenticated request), through the same capability, destination rule and fence as a call, and the same verdict reading as
 // a key's save (key.ts `checkConnectorKey`): `{ ok: true }` is a key that works, `{ ok: false }` one the service refuses, a
 // throw or a deadline proves nothing (`unreachable`).
 //
-// A refused key is over, as an address's 401 ends one (N42): the envelope is dropped and the connection is `needs_key` ("Needs a
+// A refused key is over, as an address's 401 ends one: the envelope is dropped and the connection is `needs_key` ("Needs a
 // new key"), same generation, in one synchronous commit under the fence read here. Only the connector's own `{ ok: false }`
 // does that: an outage, a refusal at the capability or a connector that threw leaves the key as it is. The answer is the
 // count of tools the record holds (the list is the connector's code, so it has no count of its own).

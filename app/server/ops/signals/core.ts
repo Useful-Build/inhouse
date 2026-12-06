@@ -1,5 +1,5 @@
-// P2's health signals: the deployed version, D1 answering, and every migration this build ships being applied (P3 PR0
-// retired latest.ts's single pointer, p3-design section 11: workers add migrations in blocks, so the newest number isn't
+// The core health signals: the deployed version, D1 answering, and every migration this build ships being applied
+// (there is no single latest pointer: workers add migrations in blocks, so the newest number isn't
 // the last one applied, and a lower number applied later on a reused sandbox still reads correctly).
 import type { HandlerEnv } from '../../routes.ts'
 import type { Signal } from './types.ts'
@@ -18,7 +18,7 @@ export function versionOf(env: HandlerEnv): string | null {
 }
 
 /**
- * The deployed version and the build's flavor (p3-eval-observability rev 2, rec 4): `product`, `test`, or the eval
+ * The deployed version and the build's flavor: `product`, `test`, or the eval
  * build's `eval (<canary>)`, so a release can see which bundle answers (the ops repo's release smoke refuses any flavor
  * but `product`). A release's config has the `version_metadata` binding (wrangler.product.jsonc), so a Worker without it
  * is misconfigured and fails. A test or eval bundle runs only with its runtime switch on (`INHOUSE_TEST_BUILD === '1'`,

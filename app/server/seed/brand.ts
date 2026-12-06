@@ -1,5 +1,5 @@
-// The invented brand the test build is seeded with (p2-design section 10). Invented names, `example.test` emails and
-// made-up Access subjects only. W1's mint helper signs these subjects and emails in; nothing here is a secret.
+// The invented brand the test build is seeded with. Invented names, `example.test` emails and
+// made-up Access subjects only. The mint helper signs these subjects and emails in; nothing here is a secret.
 
 export interface SeedPerson {
   /** The Access `sub` the test issuer mints for this person. */
@@ -30,7 +30,7 @@ export const SEED_SETTINGS = [
   ['brand', 't:websearch', true, 'admin'],
   ['brand', 's:cap', '$320', 'admin'],
   ['brand', 's:currency', 'USD ($)', 'admin'],
-  // WebFetch reaches only listed hosts, which an Admin lists (P8a S, A2): the test build's WebFetch scenario reads example.com (IANA's example domain).
+  // WebFetch reaches only listed hosts, which an Admin lists: the test build's WebFetch scenario reads example.com (IANA's example domain).
   ['brand', 't:webfetch', 'example.com', 'admin'],
   ['technical', 'stage', 'Watch', 'inhouse'],
   ['technical', 'tm:fable:effort', 'High', 'inhouse'],

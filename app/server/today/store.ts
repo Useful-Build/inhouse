@@ -1,4 +1,4 @@
-// The `today` store slot (p4-w3.md section 5): Today's read (route 57) and the set-aside write (route 58). Every method
+// The `today` store slot: Today's read (route 57) and the set-aside write (route 58). Every method
 // takes data and returns data (the store contract in server/routes.ts). Reads parse each stored item again
 // (`TodayItemSchema`) and fail loud on a row that doesn't parse.
 import type { Problem } from '../../shared/contract/problem.ts'
@@ -40,7 +40,7 @@ const record = (r: AsideRow): TodayAside => ({ reason: r.reason, at: instant(r.a
 const DAY = 86_400_000
 const dayBefore = (date: string): string => new Date(Date.parse(`${date}T00:00:00Z`) - DAY).toISOString().slice(0, 10)
 
-/** Whether a record hides its item now: a snooze until the brand's next local day after `at`, a dismissal for good (`declined` is P6's: hidden too). */
+/** Whether a record hides its item now: a snooze until the brand's next local day after `at`, a dismissal for good (`declined` is hidden too). */
 export function hides(r: Pick<AsideRow, 'reason' | 'at_ms'>, nowMs: number, zone: (ms: number) => { date: string }): boolean {
   if (r.reason === null) return false
   if (r.reason === 'snoozed') return zone(nowMs).date <= zone(r.at_ms).date
@@ -112,7 +112,7 @@ export function todayStore({ db, hook = s => s }: { db: D1Database; hook?: Audit
   }
 
   /**
-   * Today build 2, PR 3: the newest summary the figures task stored, while it is at most 7 days old (the client turns it
+   * The newest summary the figures task stored, while it is at most 7 days old (the client turns it
    * amber past a day); null when there is none. A stored summary that doesn't parse throws.
    */
   async function summary(nowMs: number): Promise<TodaySummary | null> {

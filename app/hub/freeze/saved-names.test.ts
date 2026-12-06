@@ -1,6 +1,6 @@
-// Stage 1 M7-0b (N76): the saved and deployed names the hub holds, pinned where each is defined. A rename orphans a
-// SignIn object's storage, a Durable Object's data or a deployed secret, and M7 renames nothing (the M7 plan, section
-// 1): a change here is Lane 4 on its own. The product Worker's own names are pinned in server/freeze/; the main
+// The saved and deployed names the hub holds, pinned where each is defined. A rename orphans a
+// SignIn object's storage, a Durable Object's data or a deployed secret, and nothing is renamed:
+// a change here is Lane 4 on its own. The product Worker's own names are pinned in server/freeze/; the main
 // module's export names (the DO class among them) in main-exports.workers.test.ts. Expected values are literals here.
 /// <reference types="vite/client" />
 import { describe, expect, it } from 'vitest'

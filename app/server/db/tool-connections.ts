@@ -1,26 +1,26 @@
-// The product's copy of the brand's tools connected by address (Stage 1 M4-R2, N35; migration 0800). The hub's SignIn
+// The product's copy of the brand's tools connected by address (migration 0800). The hub's SignIn
 // object is the truth for everything it enforces; `tool_connections` is a copy for screens, audit and the prompt, and
 // this module is its only writer:
 // - `syncConnections()` reads the hub's list (ConnectGateway.listConnections), diffs it against the copy and writes what
 //   differs, one batch per connection, so a failure between two writes leaves each connection either written or not and
 //   a rerun gives the same rows. A row the hub's answer no longer names gets an 'absent' tombstone (taken back if a
 //   later list names it again). It runs when the Tools page loads (route 70), at a turn's start and on BrandAgent's
-//   sweep (M4-H), and for one connection (`only`) when route 169 confirms its tools or route 164 flips its trust, so the
+//   sweep, and for one connection (`only`) when route 169 confirms its tools or route 164 flips its trust, so the
 //   prompt's next read of the copy is current.
-// - Stage 1 M4-H: each connection's tool rows (`tool_connection_tools`: the server's name, our name, the hash, the mode
+// - Each connection's tool rows (`tool_connection_tools`: the server's name, our name, the hash, the mode
 //   and why it's hidden), in the same batch as the connection's row and guarded on it, with one `connection.tool_changed`
 //   line per (connection, tool, hash, change) and, when a tool the Inhouse team confirmed is now hidden, one notice to
 //   the admins. Each line is guarded on the tool row not already saying that change (so two concurrent syncs can't
-//   both write it, #783), and the rows never go back to an older list (FRESH orders by the hub's list time), so a sync
+//   both write it), and the rows never go back to an older list (FRESH orders by the hub's list time), so a sync
 //   that read the hub earlier but commits later can't make a change be written twice, while a change that comes back
-//   later is written again (#788). The notice's id is the change and the hub state it was read in.
-// - The freshness stamp (`synced_at_ms`) is the clock read after the hub answered, not the request's start (#783), here
+//   later is written again. The notice's id is the change and the hub state it was read in.
+// - The freshness stamp (`synced_at_ms`) is the clock read after the hub answered, not the request's start, here
 //   and in routes 161 and 163: a writer that started first but read the hub last isn't taken for the older one. An
 //   'absent' tombstone lands only on a row written before the sync asked the hub, so a sync whose list was read before a
-//   prepare can't tombstone the row the prepare wrote (#788).
+//   prepare can't tombstone the row the prepare wrote.
 // - Routes 161, 163 and 171 write a row with the hub's answer to their own call, the name and about line the browser
-//   typed (the only text here a browser types, N45), and their audit line, guarded on the row this write stamped.
-// - Stage 1 M4-X (W1): the Admin's credential step rings the admins' bell twice, with nothing from a server's text. When
+//   typed (the only text here a browser types), and their audit line, guarded on the row this write stamped.
+// - The Admin's credential step rings the admins' bell twice, with nothing from a server's text. When
 //   route 161 prepares, or route 163 switches "an Admin may give the login" on for, a connection that waits for a login or
 //   a key (`connection_admin_step`, guarded on the row write, one per generation and revision); and when an Admin gave the
 //   login (routes 69 and 166, `connection_login_given`; who did is the route's audit line), since the Inhouse team
@@ -68,7 +68,7 @@ export interface ToolConnectionRow {
 
 const SLUG = /^[a-z][a-z0-9]{1,23}$/
 
-/** One tool of a connection, as the hub's list names it (name and hash only, N35). M4-H copies these. */
+/** One tool of a connection, as the hub's list names it (name and hash only). */
 const HubToolSchema = z.object({
   name: z.string().min(1).max(128),
   hubName: z.string().regex(/^[a-z][a-z0-9_]{0,49}$/),
@@ -102,11 +102,11 @@ export type HubConnection = z.infer<typeof HubConnectionSchema>
 /** The facts a route's own hub answer gives (a `ConnectionView`): the same fields without the tools. */
 export type ConnectionFacts = Omit<HubConnection, 'tools'>
 
-/** The browser's text for a connection (N45): its name and about line. */
+/** The browser's text for a connection: its name and about line. */
 export interface ConnectionText { name: string; about: string }
 
 /**
- * Extra statements for one connection's batch (M4-H's tool rows, their lines and notices), given the hub's word and the
+ * Extra statements for one connection's batch (the tool rows, their lines and notices), given the hub's word and the
  * stored row (null before the first copy). Returned statements run in the same batch as the connection's row, after it.
  * It isn't called for a connection whose row the copy's write would refuse (`copyRefused`: a removed tombstone, an older
  * revision, or the same revision read before the row's last write). The row can still move between that read and the
@@ -121,7 +121,7 @@ export interface SyncDeps {
   db: D1Database
   hub: Pick<ConnectGateway, 'listConnections'>
   requestId: string
-  /** The clock, read once the hub has answered: the copy's freshness stamp (#783). */
+  /** The clock, read once the hub has answered: the copy's freshness stamp. */
   now(): number
   log(e: Record<string, unknown>): void
   extend?: SyncExtension
@@ -172,7 +172,7 @@ const factValues = (c: ConnectionFacts, nowMs: number) => [
 
 /**
  * The incoming facts (`excluded`) are at least as new as the row's: a newer generation, or the same generation with a
- * newer policy revision, or the same revision with a newer list (the hub's own `fetchedAtMs`, #788: tools change only with
+ * newer policy revision, or the same revision with a newer list (the hub's own `fetchedAtMs`: tools change only with
  * a list, a confirm or a generation, so the tool rows can never go back to an older list), or the same list read no
  * earlier than the row's last write (`synced_at_ms`, the clock once the writer's hub call answered), so a sync that read
  * the hub before another write landed never moves a row back.
@@ -215,7 +215,7 @@ export function copyStmt(c: ConnectionFacts, nowMs: number, stamp: string): Stmt
 
 /**
  * A tombstone: `absent` (the sync) only on a live row written before the sync asked the hub (`readAtMs`, so a sync whose
- * list was read before a prepare never tombstones the row the prepare wrote, #783, #788); `removed` (route 171) on any
+ * list was read before a prepare never tombstones the row the prepare wrote); `removed` (route 171) on any
  * row not already removed.
  */
 function tombstoneStmt(accountId: string, kind: 'absent' | 'removed', nowMs: number, stamp: string, readAtMs?: number): Stmt {
@@ -233,7 +233,7 @@ function tombstoneStmt(accountId: string, kind: 'absent' | 'removed', nowMs: num
   )
 }
 
-/** A tombstone and, where it landed, the connection's tool rows gone with it (N35: a removed connection lists no tool). */
+/** A tombstone and, where it landed, the connection's tool rows gone with it (a removed connection lists no tool). */
 function tombstoneBatch(accountId: string, kind: 'absent' | 'removed', nowMs: number, stamp: string, readAtMs?: number): Stmt[] {
   return [
     tombstoneStmt(accountId, kind, nowMs, stamp, readAtMs),
@@ -241,7 +241,7 @@ function tombstoneBatch(accountId: string, kind: 'absent' | 'removed', nowMs: nu
   ]
 }
 
-// ---- Stage 1 M4-H: the tool rows ----
+// ---- The tool rows ----
 
 /** One stored tool row (`tool_connection_tools`): the hub's word on one tool, by name and hash only. */
 export interface ToolRow {
@@ -286,7 +286,7 @@ function guardedNotice(n: Parameters<typeof checkNotice>[1], accountId: string, 
 
 /**
  * The tool row already says this change (the same hash, the same reason, `new` or not). Evaluated before this batch's
- * upsert of the row, so a second sync that read the same change (in the same list or a later one, #788) writes neither
+ * upsert of the row, so a second sync that read the same change (in the same list or a later one) writes neither
  * its line nor its notice. Five params: `saidParams`.
  */
 const SAID = `SELECT 1 FROM tool_connection_tools WHERE account_id = ? AND name = ? AND def_hash = ? AND hidden IS ? AND (mode = 'new') = ?`
@@ -318,7 +318,7 @@ async function toolStatements(c: HubConnection, stored: readonly ToolRow[], at: 
         table: 'tool_connections',
         // This batch's row write landed (the stamp, added by auditInsert) and the tool row doesn't already say this
         // change (two syncs at once: the second sees the first's row). The rows never go back to an older list (FRESH),
-        // so a change that comes back after it went away is written again, as it should be (#788).
+        // so a change that comes back after it went away is written again, as it should be.
         where: `account_id = ? AND NOT EXISTS (${SAID})`,
         params: [c.accountId, ...saidParams(said)],
         stamp: at.stamp,
@@ -343,7 +343,7 @@ async function toolStatements(c: HubConnection, stored: readonly ToolRow[], at: 
 
 const rowGuard = (accountId: string, stamp: string) => ({ table: 'tool_connections' as const, where: 'account_id = ?', params: [accountId], stamp })
 
-/** States in which a connection waits for a credential (a login or a key): an Admin's step (M4-X, N40). */
+/** States in which a connection waits for a credential (a login or a key): an Admin's step. */
 const WAITING: ReadonlySet<string> = new Set(['waiting_signin', 'sign_in_again', 'waiting_key', 'needs_key'])
 
 /** A short, stable notice id from its parts (`<prefix>-` and 40 hex characters). */
@@ -353,7 +353,7 @@ async function idOf(prefix: string, parts: readonly (string | number)[]): Promis
 }
 
 /**
- * M4-X: `connection_admin_step` to the admins, guarded on this batch's row write, when the connection the hub answered
+ * `connection_admin_step` to the admins, guarded on this batch's row write, when the connection the hub answered
  * allows the Admin's step and waits for one. Null otherwise. One per (connection, generation, revision): a retried write
  * that the hub answered the same writes none.
  */
@@ -369,14 +369,14 @@ async function adminStepNotice(v: Pick<ConnectionView, 'accountId' | 'generation
 }
 
 /**
- * Reads the hub's list and writes the copy (N35). Each connection whose row differs, or whose `extend` has statements,
+ * Reads the hub's list and writes the copy. Each connection whose row differs, or whose `extend` has statements,
  * is one batch; each live row the list doesn't name is one tombstone batch. A connection the answer names but whose
  * entry can't be read is left as it is, and when an entry's account can't be read at all, nothing is tombstoned in this
  * pass (the hub may still hold it). A refused or unreadable answer writes nothing.
  */
 export async function syncConnections(d: SyncDeps): Promise<SyncResult> {
   const scope: CallerScope = { kind: 'server', job: 'tool_connections.sync', requestId: d.requestId }
-  // Before the hub is asked: a row written after this can't be one the answer had a chance to name (#788).
+  // Before the hub is asked: a row written after this can't be one the answer had a chance to name.
   const askedAtMs = d.now()
   let raw: unknown
   try {
@@ -406,12 +406,12 @@ export async function syncConnections(d: SyncDeps): Promise<SyncResult> {
     const id = ConnectionIdSchema.safeParse((entry as { accountId?: unknown } | null)?.accountId)
     if (id.success) named.add(id.data)
     else blind = true
-    // The hub names one it couldn't read (`unreadable`, its code: #783); anything else is an answer that broke its shape.
+    // The hub names one it couldn't read (`unreadable`, its code); anything else is an answer that broke its shape.
     const code = (entry as { unreadable?: unknown } | null)?.unreadable
     d.log({ event: 'tool_connection_unreadable', ...(id.success ? { accountId: id.data } : {}), ...(typeof code === 'string' && /^[a-z_]{1,40}$/.test(code) ? { code } : {}) })
   }
   listed.sort((a, b) => (a.accountId < b.accountId ? -1 : a.accountId > b.accountId ? 1 : 0))
-  // The freshness stamp: after the hub answered (#783).
+  // The freshness stamp: after the hub answered.
   const nowMs = d.now()
 
   const rows = new Map((await all<ToolConnectionRow>(d.db, stmt('SELECT * FROM tool_connections'))).map(r => [r.account_id, r] as const))
@@ -527,7 +527,7 @@ export function toolConnectionStore({ db, hook = s => s }: ToolConnectionStoreDe
     },
 
     /**
-     * Route 169 (M4-H): the hub took a confirm. Its `connection.tools_confirmed` line, counts by mode. Unguarded: no row is
+     * Route 169: the hub took a confirm. Its `connection.tools_confirmed` line, counts by mode. Unguarded: no row is
      * written here (route 169 then syncs the connection, `refreshCopy`, which copies the tools), and a retried confirm is refused by the hub (its revision moved), so
      * it can't write a second line.
      */
@@ -536,7 +536,7 @@ export function toolConnectionStore({ db, hook = s => s }: ToolConnectionStoreDe
     },
 
     /**
-     * Route 164 (M4-L, N49): the hub flipped (or confirmed) trust. One batch: update the copy's `trusted` and
+     * Route 164: the hub flipped (or confirmed) trust. One batch: update the copy's `trusted` and
      * `policy_rev` if the row is present and not removed, and write the `connection.trusted` audit line when `audit`
      * is true (the revision moved). Never reads `trusted` from D1 to decide anything.
      */
@@ -573,7 +573,7 @@ export function toolConnectionStore({ db, hook = s => s }: ToolConnectionStoreDe
     },
 
     /**
-     * Route 166 (M4-B): a key or a hand-registered app was given, and how the hub's check ended. One line: who, which kind and
+     * Route 166: a key or a hand-registered app was given, and how the hub's check ended. One line: who, which kind and
      * the outcome. Never the value, and no row changes (the next sync copies the state the hub holds).
      */
     async credentialGiven(accountId: string, kind: 'key' | 'client', outcome: ConnectOutcome, at: At): Promise<void> {
@@ -581,7 +581,7 @@ export function toolConnectionStore({ db, hook = s => s }: ToolConnectionStoreDe
     },
 
     /**
-     * Routes 69 and 166 (M4-X, W1): an Admin gave the login (a sign-in that saved, or a key the hub checked and saved).
+     * Routes 69 and 166: an Admin gave the login (a sign-in that saved, or a key the hub checked and saved).
      * `connection_login_given` to the admins; one per request. Who gave it is the route's own audit line (Activity).
      */
     async adminGaveLogin(accountId: string, kind: 'signin' | 'key', at: At): Promise<void> {

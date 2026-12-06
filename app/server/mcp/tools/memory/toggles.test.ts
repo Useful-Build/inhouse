@@ -1,4 +1,4 @@
-// "Learn from my chats" (`m:learn`) and "Ask before saving a team rule" (`m:ask`) honoured by the memory tools (P6a W1).
+// "Learn from my chats" (`m:learn`) and "Ask before saving a team rule" (`m:ask`) honoured by the memory tools.
 // Ways it can fail, written down first:
 //  1. a person's save or reword goes in while their `m:learn` is off (or the switch is read before the write, so a
 //     switch flipped in between is missed);

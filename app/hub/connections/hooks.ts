@@ -1,16 +1,16 @@
-// The hooks later packages fill (Stage 1 M4-R1, N35). connectionCall (call.ts), the SignIn object (signin/core.ts) and
-// the gateway (gateway.ts) call these and nothing else, so M4-B, M4-O1a, M4-D, M4-H, M4-L and M4-W1 never edit
-// app/hub/signin/ or the entry files: each replaces its own entry below. Until then each answers `not_built` (or, for
+// The hooks later packages fill. connectionCall (call.ts), the SignIn object (signin/core.ts) and
+// the gateway (gateway.ts) call these and nothing else, so each later package never edits
+// app/hub/signin/ or the entry files: it replaces its own entry below. Until then each answers `not_built` (or, for
 // `beforeCall`, refuses every read and write), so nothing half built can send.
 //
-// - credentialFor (M4-B the key, M4-O1a the sign-in): the credential for a call, and its class. Never logged or returned.
-// - beforeCall (M4-H, drift.ts): part of the last check, synchronous, on every request; refuses unless mode, generation,
+// - credentialFor (the key, the sign-in): the credential for a call, and its class. Never logged or returned.
+// - beforeCall (drift.ts): part of the last check, synchronous, on every request; refuses unless mode, generation,
 //   the confirmed hash and freshness hold now. A list always passes.
-// - afterCall (M4-H, drift.ts): the call's result, with `commit` to store what it learned under the same fence.
-// - write (M4-W1): an MCP write, through `send` (exactly one POST; `sent` as call.ts reports it).
-// - revoke (M4-O1a): best effort, the credentials a remove or a disconnect took out of the record.
-// M4-O1a fills `credentialFor` for the sign-in path, `revoke`, `startConnectionSignIn` and the `signinStart` operation
-// (oauth/flow.ts); the return leg (completeConnect, failConnect) is signin/core.ts's, over the same module.
+// - afterCall (drift.ts): the call's result, with `commit` to store what it learned under the same fence.
+// - write: an MCP write, through `send` (exactly one POST; `sent` as call.ts reports it).
+// - revoke: best effort, the credentials a remove or a disconnect took out of the record.
+// oauth/flow.ts fills `credentialFor` for the sign-in path, `revoke`, `startConnectionSignIn` and the `signinStart` operation;
+// the return leg (completeConnect, failConnect) is signin/core.ts's, over the same module.
 // - methods (gateway side) and objectOps (in the connection's own object): the ConnectGateway methods owned by later
 //   packages (contract.ts names each owner).
 import type { ConfirmToolsRequest, ConnectionActor, ConnectionCredential, ConnectionState, ConnectionTools, DetectResult, HubErrorCode, HubResult, Instant, WriteToolInfo } from '../index/contract'
@@ -50,14 +50,14 @@ export type CredentialForContext = {
   read(): ConnectionRecord | null
   /** The guarded sender over the record's destinations at each send (a sign-in's renewal goes to `token` only). */
   send: GuardedSend
-  /** One synchronous re-read, change and put (null from the change: nothing written). A renewal's save (M4-O1a). */
+  /** One synchronous re-read, change and put (null from the change: nothing written). A renewal's save. */
   update(change: (r: ConnectionRecord) => ConnectionRecord | null): ConnectionRecord | null
   /**
-   * Where the call will attach a key (M4-B): a built connector's own place (connector-gate.ts), which the record doesn't
+   * Where the call will attach a key: a built connector's own place (connector-gate.ts), which the record doesn't
    * hold; absent: the binding's `key`.
    */
   keyPlace?: { header: string; prefix: string }
-  /** Per-SignInCore single-flight and backoff state for OAuth renewals (M4-O2, #798). */
+  /** Per-SignInCore single-flight and backoff state for OAuth renewals. */
   renewal: RenewalTracker
 }
 export type BeforeCallContext = { record: ConnectionRecord; request: ConnectionCallRequest; fence: Fence; nowMs: number }
@@ -66,7 +66,7 @@ export type AfterCallContext = {
   request: ConnectionCallRequest
   fence: Fence
   result: CallResult
-  /** The object's clock when the call settled (M4-H stamps a stored list with it). */
+  /** The object's clock when the call settled (the snapshot stamps a stored list with it). */
   nowMs: number
   /** Writes a change to the record if the fence still holds (one synchronous step); null when it broke. */
   commit(change: (r: ConnectionRecord) => ConnectionRecord): ConnectionRecord | null
@@ -76,7 +76,7 @@ export type WriteContext = {
   request: Extract<ConnectionCallRequest, { kind: 'write' }>
   fence: Fence
   /**
-   * Exactly one send per call (#736): once it settles the call is closed, so a second `send()` has every hop refused
+   * Exactly one send per call: once it settles the call is closed, so a second `send()` has every hop refused
    * (`upstream_unavailable`, nothing leaves). A write is never sent twice.
    */
   send(): Promise<CallResult>
@@ -93,7 +93,7 @@ export type RevokeContext = {
 }
 
 export type ConnectionHooks = {
-  /** `key`: a key's raw value, for a built connector's capability, which attaches it itself (M4-B). Never logged or answered. */
+  /** `key`: a key's raw value, for a built connector's capability, which attaches it itself. Never logged or answered. */
   credentialFor(ctx: CredentialForContext): Promise<HubResult<{ credential: McpCredential; cls: Extract<CredentialClass, 'key' | 'access_token'>; key?: string }>>
   beforeCall(ctx: BeforeCallContext): HubErrorCode | null
   afterCall(ctx: AfterCallContext): Promise<CallResult>
@@ -102,20 +102,20 @@ export type ConnectionHooks = {
 }
 
 export const connectionHooks: ConnectionHooks = {
-  // M4-O1a (oauth/flow.ts): a sign-in's access token, renewed first when due. M4-B (key.ts): a key, opened from the record.
+  // oauth/flow.ts: a sign-in's access token, renewed first when due. key.ts: a key, opened from the record.
   credentialFor: async ctx => (ctx.record.binding.path === 'signin' ? signInCredential(ctx) : ctx.record.binding.path === 'key' ? keyCredentialFor(ctx) : err('not_configured', 'credentialFor:path')),
-  // M4-H (drift.ts): mode, hidden, the confirmed hash and generation, a write's pinned hash and freshness, now.
+  // drift.ts: mode, hidden, the confirmed hash and generation, a write's pinned hash and freshness, now.
   beforeCall: driftBeforeCall,
-  // M4-B (key.ts): a key the server refused ends first (`needs_key`), then M4-H (drift.ts): a complete list stores the
+  // key.ts: a key the server refused ends first (`needs_key`), then drift.ts: a complete list stores the
   // snapshot; a failed one only its failure; a HeaderMismatch makes it stale. The key's end goes first because it moves the
   // state, which the later commit's fence would otherwise refuse.
   afterCall: async ctx => {
     endKeyAfter(ctx)
     return driftAfterCall(ctx)
   },
-  // M4-W1 (write.ts): one POST, never retried; sent: 'no' only when nothing left.
+  // write.ts: one POST, never retried; sent: 'no' only when nothing left.
   write: writeTool,
-  // M4-O1a (oauth/flow.ts): a sign-in's tokens revoked at the server's revocation address (RFC 7009). A key or a client
+  // oauth/flow.ts: a sign-in's tokens revoked at the server's revocation address (RFC 7009). A key or a client
   // has nothing to revoke at the server: dropping it from the record is the whole removal.
   revoke: ctx => revokeSignIn(ctx),
 }
@@ -136,17 +136,17 @@ export type MethodHooks = {
 }
 
 export const methodHooks: MethodHooks = {
-  detectConnection: (ctx, req) => detectConnection(ctx, req), // M4-D
-  setTrusted: setTrustedMethod, // M4-L
-  // M4-O1a (oauth/flow.ts): inside the connection's own object, so the Admin's right is checked in the same turn.
+  detectConnection: (ctx, req) => detectConnection(ctx, req),
+  setTrusted: setTrustedMethod,
+  // oauth/flow.ts: inside the connection's own object, so the Admin's right is checked in the same turn.
   startConnectionSignIn: async (ctx, req) => startAnswer(await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, SIGNIN_START, { actor: req.actor }))),
-  // M4-B (key.ts): a key, or a hand-registered app, inside the connection's own object: checked, then saved.
+  // key.ts: a key, or a hand-registered app, inside the connection's own object: checked, then saved.
   setConnectionCredential: setCredentialMethod,
-  checkConnection: (ctx, req) => checkConnection(ctx, req), // M4-D
-  // M4-H (snapshot.ts): each runs inside the connection's own object, through its `connectionOp`.
+  checkConnection: (ctx, req) => checkConnection(ctx, req),
+  // snapshot.ts: each runs inside the connection's own object, through its `connectionOp`.
   listConnectionTools: async (ctx, req) => toolsAnswer(await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, SNAPSHOT_TOOLS, {}))),
   confirmConnectionTools: async (ctx, req) => revAnswer(await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, CONFIRM_TOOLS, { generation: req.generation, ifRev: req.ifRev, tools: req.tools }))),
-  listWriteTools: listWriteToolsMethod, // M4-W1: confirmed write tools of live, unpaused connections
+  listWriteTools: listWriteToolsMethod, // confirmed write tools of live, unpaused connections
 }
 
 /** What an operation inside a connection's own object gets (the SignIn object's `connectionOp`). */
@@ -162,8 +162,8 @@ export type ObjectOpContext = {
   now(): number
   keyring(): Promise<KeyRingResult>
   /**
-   * The guarded sender (send.ts) over the record's destinations as they are at each send (M4-D's check, M4-O1a's sign-in
-   * legs, M4-B's key check). Never the raw upstream.
+   * The guarded sender (send.ts) over the record's destinations as they are at each send (the sign-in
+   * legs, the key check). Never the raw upstream.
    */
   send: GuardedSend
   /** The DNS half of the address check (destinations.ts). */
@@ -175,41 +175,41 @@ export type ObjectOpContext = {
   endpointSend: GuardedSend
   call(req: ConnectionCallRequest): Promise<CallResult>
   /**
-   * A built connector's own check with a candidate key (M4-B, N50): the transport's loader, the destination rule and the
+   * A built connector's own check with a candidate key: the transport's loader, the destination rule and the
    * capability are the deployment's (signin/core.ts), never the caller's. Null: this deployment has no such connector.
    * Absent: no connector transport at all (a Node test's world).
    */
   connectorCheck?(key: string, lastCheck: () => HubErrorCode | null): Promise<ConnectorResult | null>
-  /** One-time pending items (a sign-in's state, M4-O1a): one use, swept by the object's alarm. */
+  /** One-time pending items (a sign-in's state): one use, swept by the object's alarm. */
   pending: { put(key: string, data: unknown, ttlMs: number): Promise<HubResult<{ expiresAtMs: number }>> }
   /** Randomness (a sign-in's state). */
   random: Random
-  /** The hub's two configured return addresses (N40), raw: oauth/flow.ts validates them. Never a caller's. */
+  /** The hub's two configured return addresses, raw: oauth/flow.ts validates them. Never a caller's. */
   connectReturn(): ReturnConfig
-  /** The named provider profiles a sign-in's start may match (M4-O3, oauth/providers/). Absent: the shipped list. */
+  /** The named provider profiles a sign-in's start may match (oauth/providers/). Absent: the shipped list. */
   providerProfiles?: readonly ProviderProfile[]
 }
 
 /** Operations later packages run inside a connection's object (a trust flip, a confirm, a credential's save). */
 export type ObjectOps = Readonly<Record<string, (ctx: ObjectOpContext, req: unknown) => Promise<HubResult<unknown>>>>
 
-/** M4-H's operations' names (snapshot.ts). */
+/** The snapshot's operations' names (snapshot.ts). */
 export const SNAPSHOT_TOOLS = 'snapshotTools'
 export const CONFIRM_TOOLS = 'confirmTools'
 
 export const objectOps: ObjectOps = {
-  setTrusted: setTrustedOp, // M4-L
-  checkList: checkListOp, // M4-D: the connection check's list with the credential the record holds
-  checkGate: checkGateOp, // M4-D: a check of a connection with no credential, refused while paused
-  checkConnector: ctx => checkConnectorOp(ctx), // M4-P2: route 167 for a built connector, its own check() with the key held
-  [SNAPSHOT_TOOLS]: ctx => snapshotToolsOp(ctx), // M4-H: route 168, refreshed first when stale
-  [CONFIRM_TOOLS]: (ctx, req) => confirmToolsOp(ctx, req), // M4-H: route 169
-  [READ_TOOLS]: ctx => readToolsOp(ctx), // M4-T (read.ts): the ReadGateway's list, from the stored snapshot
-  [READ_CALL]: (ctx, req) => readCallOp(ctx, req), // M4-T (read.ts): one read by our name, through callFresh
-  [WRITE_TOOLS]: ctx => writeToolsOp(ctx), // M4-W1: confirmed write tools from the stored snapshot
-  [WRITE_CALL]: (ctx, req) => writeCallOp(ctx, req), // M4-W2 (write-call.ts): one outbox write, through callFresh
-  [SIGNIN_START]: startSignIn, // M4-O1a: route 165's object half
-  [CREDENTIAL_SET]: setCredentialOp, // M4-B: route 166's object half
+  setTrusted: setTrustedOp,
+  checkList: checkListOp, // the connection check's list with the credential the record holds
+  checkGate: checkGateOp, // a check of a connection with no credential, refused while paused
+  checkConnector: ctx => checkConnectorOp(ctx), // route 167 for a built connector, its own check() with the key held
+  [SNAPSHOT_TOOLS]: ctx => snapshotToolsOp(ctx), // route 168, refreshed first when stale
+  [CONFIRM_TOOLS]: (ctx, req) => confirmToolsOp(ctx, req), // route 169
+  [READ_TOOLS]: ctx => readToolsOp(ctx), // read.ts: the ReadGateway's list, from the stored snapshot
+  [READ_CALL]: (ctx, req) => readCallOp(ctx, req), // read.ts: one read by our name, through callFresh
+  [WRITE_TOOLS]: ctx => writeToolsOp(ctx), // confirmed write tools from the stored snapshot
+  [WRITE_CALL]: (ctx, req) => writeCallOp(ctx, req), // write-call.ts: one outbox write, through callFresh
+  [SIGNIN_START]: startSignIn, // route 165's object half
+  [CREDENTIAL_SET]: setCredentialOp, // route 166's object half
 }
 
 const StartAnswerSchema = z.strictObject({ authorizeUrl: z.string().max(8192), host: z.string().max(255), expiresAtMs: z.int().nonnegative() })

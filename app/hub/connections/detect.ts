@@ -1,5 +1,5 @@
-// Detect (Stage 1 M4-D, N37; connect plan section 5 step 0, checklist 1): asks an address with no credential and says
-// which of six things it is, with the addresses it found, by purpose (N35), for the Inhouse team to confirm at prepare.
+// Detect: asks an address with no credential and says
+// which of six things it is, with the addresses it found, by purpose, for the Inhouse team to confirm at prepare.
 //
 //   open              server/discover (or initialize) answers and tools/list answers with no credential
 //   signin            a 401 with a Bearer challenge; the resource and login-server metadata read cleanly; the login
@@ -17,7 +17,7 @@
 //
 // Never: a credential, a registration, a tool call, a DELETE, a request to an address the checks refuse. The answer is an
 // outcome, one reason and addresses; nothing a server said (a body, a header, an error text) is carried in it, and a
-// refusal is `connect_refused` with one listed reason (reasons.ts, N38).
+// refusal is `connect_refused` with one listed reason (reasons.ts).
 //
 // Docs read on the day (2026-11-29): MCP 2026-07-28 basic/versioning and streamable-http ("server/discover", the headers
 // `MCP-Protocol-Version` and `Mcp-Method`, the per-request `_meta`), 2025-11-25 lifecycle (`initialize`), authorization

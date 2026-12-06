@@ -1,4 +1,4 @@
-// The Library's text preview cut (S-17). Ways it could fail, written first:
+// The Library's text preview cut. Ways it could fail, written first:
 // - a cut lands inside a multi-byte character and the preview ends in a broken one (U+FFFD);
 // - a file at or under the limit is cut, or a longer one is not;
 // - the cut keeps a half character, or drops a whole one it could have kept.

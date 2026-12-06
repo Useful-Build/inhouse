@@ -1,4 +1,4 @@
-// The client error reporter's log line (worker/client-error.ts, P8a P-auth). A report is free text from a browser: its
+// The client error reporter's log line (worker/client-error.ts). A report is free text from a browser: its
 // message and stack can quote what was on screen (a customer's name, an order note, a file name, a chat line), which the
 // scrubber's patterns don't catch. Ways it could fail, written down first:
 //  1. the report's message reaches Workers Logs;

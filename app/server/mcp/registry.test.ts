@@ -12,12 +12,12 @@ const THE_20 = [
   'routine_create', 'routine_list', 'routine_update', 'routine_delete', 'routine_run_now',
   'history_search', 'history_read',
   'notification_send',
-  // Stage 1 M3-T (N28): the read-only member lookup.
+  // The read-only member lookup.
   'member_find',
   'team_request_create', 'team_request_list',
-  // P6a brand skills (master plan standing decision 6).
+  // Brand skills.
   'skill_save',
-  // Stage 2 S-38: the Library tools.
+  // The Library tools.
   'library_search', 'library_get',
 ]
 const THE_6 = ['memory_search', 'memory_save', 'approval_request', 'question_ask', 'history_search', 'notification_send']

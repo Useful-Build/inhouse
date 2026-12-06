@@ -1,8 +1,8 @@
 // The hub's main module (wrangler.hub.jsonc `main`). Typed RPC only (OC 8): no MCP, no HTTP.
 // - Default export: 404 for every method and path. The config has no route, so nothing outside the account reaches it.
-// - ReadGateway (named WorkerEntrypoint): listTools, callTool. Read tools only. Bound by H1's egress route.
+// - ReadGateway (named WorkerEntrypoint): listTools, callTool. Read tools only. Bound by the egress route.
 // - ServerGateway (named): status, reencrypt. Product Worker server code only; the egress route never holds it (OC 9).
-//   Stage 1 M4-R1 (N35) adds the two walks of the connections index: key rotation (`reencryptConnections`) and teardown
+//   Also the two walks of the connections index: key rotation (`reencryptConnections`) and teardown
 //   (`teardownConnections`). Both are outside contract.ts's frozen interface: ops code calls them by name, and the
 //   product's typed binding doesn't name them.
 // Every method parses its arguments (schemas.ts) and returns a HubResult; an unexpected exception is logged as
@@ -28,11 +28,11 @@ import { connectionReads } from '../connections/read'
 
 export { SignIn } from '../signin/signin'
 export { ConnectGateway } from '../oauth/entry'
-// P5 (p5-w4): Slack delivery for product server code only (HUB_DELIVERY).
+// Slack delivery for product server code only (HUB_DELIVERY).
 export { DeliveryGateway } from '../connectors/slack/delivery'
-// Stage 1 M2-C (N13): outbox-only write entrypoint (HUB_WRITE) and write-scoped Shopify SignIn DO.
+// Outbox-only write entrypoint (HUB_WRITE) and write-scoped Shopify SignIn DO.
 export { WriteGateway } from '../outbox-entry/entry'
-// Stage 1 M7-H1 (N79): the pack's Durable Object class, by name, from its registry.
+// The pack's Durable Object class, by name, from its registry.
 export { ShopifyWriteSignIn } from '../packs/do-exports'
 
 const notFound = (): Response =>
@@ -81,7 +81,7 @@ export class ReadGateway extends WorkerEntrypoint<Env> implements ReadApi {
   async listTools(scope: CallerScope, options?: CallToolOptions): Promise<HubResult<ToolInfo[]>> {
     return guarded(this.env, async () => {
       if (!CallerScopeSchema.safeParse(scope).success) return err('invalid_args', 'scope')
-      // Stage 1 M4-T (N44): `name` only (the egress's per-call check); any other option is refused, never ignored.
+      // `name` only (the egress's per-call check); any other option is refused, never ignored.
       let name: string | undefined
       if (options !== undefined) {
         const opts = ListToolsOptionsSchema.safeParse(options)
@@ -101,12 +101,12 @@ export class ReadGateway extends WorkerEntrypoint<Env> implements ReadApi {
       if (!parsedName.success) return err('invalid_args', 'name')
       const shop = await shopFor(this.env, options)
       if (!shop.ok) return shop
-      // Stage 1 M4-K3 (N48): `propose` (checked by shopFor's strict parse) lets a code_run script record writes as proposals;
+      // `propose` (checked by shopFor's strict parse) lets a code_run script record writes as proposals;
       // they come back in their own field (registry.ts), never inside `data`.
       const propose = (options as CallToolOptions | undefined)?.propose === true
-      // P5 (p5-w2): code mode over env.LOADER, read only by shopify_script_run. Its reads go through the same shopifyFor,
+      // Code mode over env.LOADER, read only by shopify_script_run. Its reads go through the same shopifyFor,
       // so a test shop (shopFor) holds for scripts too and the hub's SHOPIFY_SHOP is never read while one is set.
-      // Stage 1 M4-T: and the tools connected by address (connections/read.ts), each run inside its own object.
+      // Also the tools connected by address (connections/read.ts), each run inside its own object.
       return callReadyTool({ ...(await readyGatewayDeps(this.env, shop.value.shop)), codemode: codeModeFor(this.env), connections: connectionReads(await connectionDeps(this.env), hubWritesOnFor(this.env)) }, parsedScope.data, parsedName.data, args, propose ? { propose } : {})
     })
     // A malformed registry already logged hub_config_invalid; this line then names no tool.
@@ -141,7 +141,7 @@ export class ServerGateway extends WorkerEntrypoint<Env> implements ServerApi {
   }
 
   /**
-   * Stage 1 M4-R1 (N35), key rotation: every connection the index lists, re-sealed under the current key (the runbook's
+   * Key rotation: every connection the index lists, re-sealed under the current key (the runbook's
    * `reencrypt` per account, for the accounts no registry module names). A `server` scope only. One failure doesn't stop
    * the walk; each row names its account and its code.
    */
@@ -150,7 +150,7 @@ export class ServerGateway extends WorkerEntrypoint<Env> implements ServerApi {
   }
 
   /**
-   * Stage 1 M4-R1 (N35), teardown: every connection the index lists, removed (revoked where it can be, tombstoned,
+   * Teardown: every connection the index lists, removed (revoked where it can be, tombstoned,
    * unlisted) before the deployment goes. A `server` scope only. One failure doesn't stop the walk.
    */
   async teardownConnections(scope: CallerScope): Promise<HubResult<{ accountId: string; revoked: boolean; code: string | null }[]>> {

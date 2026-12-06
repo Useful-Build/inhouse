@@ -1,4 +1,4 @@
-// The /api/* request path (server/api.ts) with W1's auth, the route table and the matrix stood in for: a handler's own
+// The /api/* request path (server/api.ts) with auth, the route table and the matrix stood in for: a handler's own
 // Response still carries the security headers and no-store, and the Origin check runs on non-GET requests and on a
 // WebSocket upgrade GET, never on a plain GET. (vi.mock fails in this pool, "asyncLocalStorage.disable() is not
 // implemented", so the parts come in as arguments.)

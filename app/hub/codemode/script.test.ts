@@ -1,5 +1,4 @@
-// The return check (P5 W2, A.3 and A.7.7). The id and the WorkerCode are code-script.test.ts's (since M4-G, code_run's
-// wrapper is the only one). Failure modes:
+// The return check The id and the WorkerCode are code-script.test.ts's. Failure modes:
 // - the hub parses more than 8 KiB, or trusts a non-string;
 // - an error's text is unbounded or read through a throwing getter.
 import { describe, expect, it } from 'vitest'

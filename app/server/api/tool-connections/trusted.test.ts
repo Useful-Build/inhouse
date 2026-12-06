@@ -1,4 +1,4 @@
-// Route 164 (Stage 1 M4-L, N49): `PUT /api/tools/connections/:id/trusted`, on real D1 migrations with a stateful
+// Route 164: `PUT /api/tools/connections/:id/trusted`, on real D1 migrations with a stateful
 // fake hub. Ways it can fail, written down first:
 //  1. a Member or an Admin flips trust (matrix refuses first; handler refuses again with no hub call or audit line);
 //  2. trust is read from D1 instead of the hub: when D1 disagrees with the hub, D1 wins;

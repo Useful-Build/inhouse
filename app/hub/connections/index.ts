@@ -1,4 +1,4 @@
-// The connections index (Stage 1 M4-R1, N35): one reserved SignIn object, `__connections__`, lists each connection's
+// The connections index: one reserved SignIn object, `__connections__`, lists each connection's
 // account id and slug. It holds no record, credential or tool; each connection's own object holds those.
 //
 // Order (gateway.ts): prepare writes the record, then the index; remove tombstones the record (revoking what it can),

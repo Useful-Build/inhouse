@@ -1,4 +1,4 @@
-// The plain reasons (connections/reasons.ts, refusal.ts, app/shared/connect-reasons.ts; Stage 1 M4-D, N38). Ways they can
+// The plain reasons (connections/reasons.ts, refusal.ts, app/shared/connect-reasons.ts). Ways they can
 // go wrong, written first: a code on the hub's list that the product has no sentence for (or the other way round), so a
 // refusal reaches a screen as nothing; two codes that read the same; a sentence that carries an address, a number or a
 // server's words; `refuse` passing text that isn't a code; a hop refusal with no reason.

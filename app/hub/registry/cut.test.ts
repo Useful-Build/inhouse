@@ -1,10 +1,10 @@
-// S-21: a connected tool's answer past the cap is cut, never refused whole. Ways it could go wrong:
+// A connected tool's answer past the cap is cut, never refused whole. Ways it could go wrong:
 //  - a cut answer whose JSON is still over the cap (escapes, multi-byte characters, the cut line itself);
 //  - a cut that splits a character (half a surrogate pair), reorders parts or keeps a part that isn't the original's start;
 //  - an answer that fits changed at all, or one over the cap that loses far more than it must;
 //  - the cut line's count not what was left out;
 //  - a compiled MCP connector's (Slack's) answer still refused over the cap instead of cut;
-//  - #902 round 1: a dense answer (more ids than the egress's leak check reads) passed on whole, to be refused there.
+//  - a dense answer (more ids than the egress's leak check reads) passed on whole, to be refused there.
 import fc from 'fast-check'
 import { test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'

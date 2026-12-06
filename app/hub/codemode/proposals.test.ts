@@ -1,7 +1,7 @@
-// Writes from a script (Stage 1 M4-K3, N48) in Node: the ready gateway's `callReadyTool` with `propose`, code_run over a
+// Writes from a script in Node: the ready gateway's `callReadyTool` with `propose`, code_run over a
 // stand-in sandbox (a function over the same ScriptApi the real one gets), tools-binding.ts's backend over the real
-// connection stack and M4-F's fixture servers. The real sandbox runs the same path in proposals.workers.test.ts. Ways it
-// could go wrong, written first (N53's K3 plants among them):
+// connection stack and the fixture servers. The real sandbox runs the same path in proposals.workers.test.ts. Ways it
+// could go wrong, written first:
 //  - a write runs, or reaches a server, instead of being recorded (the control: a read in the same script does reach it);
 //  - proposals are read from what the script returns, or ride inside `data`;
 //  - a timeout or an error after a proposal still hands the proposals over;
@@ -377,7 +377,7 @@ describe('a proposing script\'s backend calls are bounded (#816 round 1)', () =>
     const deps = w2.deps()
     const broken = { ...deps, object: () => ({ connectionOp: async () => { throw new Error('Network connection lost: raw transport text') } }) } as unknown as typeof deps
     expect(await connectionReads(broken, true).writeTool!('opw_notes_write')).toBeNull()
-    // #816 re-check: a throw before any promise exists (the object's stub itself) is caught as well.
+    // A throw before any promise exists (the object's stub itself) is caught as well.
     const throwing = { ...deps, object: () => { throw new Error('raw transport text') } } as unknown as typeof deps
     expect(await connectionReads(throwing, true).writeTool!('opw_notes_write')).toBeNull()
   })

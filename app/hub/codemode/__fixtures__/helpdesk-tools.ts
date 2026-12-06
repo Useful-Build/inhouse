@@ -1,5 +1,5 @@
-// Local copy of a Gorgias-shaped helpdesk tool list for M4-K2 snapshot testing.
-// M4-F's fixture under app/test/upstreams/mcp/ is not on origin/main yet; this mirrors N52's helpdesk profile
+// Local copy of a Gorgias-shaped helpdesk tool list for snapshot testing.
+// Mirrors the helpdesk profile of the fixtures under app/test/upstreams/mcp/
 // (search, get, reply and macro as writes) with realistic nested schemas, enums, local $refs and unions.
 import type { ToolSchemaDescriptor } from '../types-gen'
 

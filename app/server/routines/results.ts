@@ -1,5 +1,5 @@
-// The result handlers (p4-w2.md section 6, step 2), by routine kind. `agent` (a team routine) has none. W3 adds
-// `morning_check` by an orchestrator line. A handler reads what it needs before the end's batch and returns idempotent
+// The result handlers, by routine kind. `agent` (a team routine) has none.
+// A handler reads what it needs before the end's batch and returns idempotent
 // statements keyed by the slot, so a re-delivered end writes nothing twice.
 import type { OutputFormat } from '../../shared/protocol/index.ts'
 import { PACK_ROUTINES } from '../packs/routines.ts'
@@ -29,7 +29,7 @@ export interface ResultOutput {
   statements: D1PreparedStatement[]
   /** The slot's `result_text` (the Routines page's last result); null when the handler has nothing to say. */
   summary: string | null
-  /** `invalid_result`, `incomplete`, `not_connected` or `run_failed`: kept on the slot when P3 gave no failure. */
+  /** `invalid_result`, `incomplete`, `not_connected` or `run_failed`: kept on the slot when the BrandAgent gave no failure. */
   failure?: string
   /** The Activity line on success instead of "Ran a routine" (a system routine's own words). */
   activity?: { template: ActivityTemplateId; fields: FieldValues }
@@ -41,7 +41,7 @@ export interface ResultHandler {
   run(slot: EndSlot, end: EndOutcome, ctx: ResultContext): Promise<ResultOutput>
 }
 
-/** What a handler reads with: the clock, the hub's read side (`HUB`) the turn's id (W3: its tool calls) and the run's id. */
+/** What a handler reads with: the clock, the hub's read side (`HUB`) the turn's id (its tool calls) and the run's id. */
 export interface ResultContext {
   db: D1Database
   nowMs: number
@@ -51,7 +51,7 @@ export interface ResultContext {
   runId: string
 }
 
-/** Stage 1 M7-S (N75): a pack's system routine, by its saved names (`prompt_ref` and result kind; N76). */
+/** A pack's system routine, by its saved names (`prompt_ref` and result kind). */
 export interface PackRoutine {
   promptRef: string
   kind: string

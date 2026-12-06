@@ -1,4 +1,4 @@
-// Route 170, `GET /oauth/client.json` (Stage 1 M4-O1b, N40): Inhouse's public Client ID Metadata Document, the page a
+// Route 170, `GET /oauth/client.json`: Inhouse's public Client ID Metadata Document, the page a
 // login server fetches to learn who "Inhouse" is when it supports `client_id_metadata_document_supported` (the OAuth
 // Client ID Metadata Document draft, https://datatracker.ietf.org/doc/draft-ietf-oauth-client-id-metadata-document/;
 // MCP authorization 2025-11-25 names it as the preferred client source, read 2026-11-28).

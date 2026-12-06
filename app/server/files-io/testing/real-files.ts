@@ -1,4 +1,4 @@
-// Real files for the image text tests (#945 review): the JPEG layouts and MP4 boxes noise can't stand in for.
+// Real files for the image text tests: the JPEG layouts and MP4 boxes noise can't stand in for.
 //
 // PHOTO_JPEG: NASA photo iss043e000030 (Expedition 43, Earth from the ISS, NASA/JSC), from
 // https://images-assets.nasa.gov/image/iss043e000030/ (the `~small.jpg` picture re-encoded at 240x159 with `sips`, and

@@ -1,4 +1,4 @@
-// The routine tools (p4-w2.md sections 7 and 8; tests 8 and 9), called through the composed handler map the `inhouse`
+// The routine tools, called through the composed handler map the `inhouse`
 // server serves. Ways it can fail, written down first: a team routine is made at Watch; a routine's own run (`m_system`)
 // makes, changes, deletes or runs a routine; another member changes or deletes a routine they didn't make; an Admin
 // can't; an Activity line or an audit line carries a routine's name or instruction; one person sees another's source
@@ -124,7 +124,7 @@ describe('the routine tools (test 9)', () => {
     expect(data(listed).routines).toEqual([])
   })
 
-  // Stage 2 S-41 (review 1): a new instruction ends the routine's Always allow, and the edit's answer says so.
+  // A new instruction ends the routine's Always allow, and the edit's answer says so.
   it('an instruction edit that ends its Always allow says so; a schedule edit or one with none to end says nothing', async () => {
     const id = await create()
     const grant = (gid: string) => insertGrant(db, {
@@ -264,7 +264,7 @@ describe('no read after a committed write (#250 review)', () => {
   })
 })
 
-// #312 review M2 and L3: what the agent is told when the cap is reached, or when it tries to rewrite a system routine.
+// What the agent is told when the cap is reached, or when it tries to rewrite a system routine.
 describe('refusals the agent can explain (#312 review)', () => {
   it('routine_create past 50 live team routines is refused with routine_limit and what to do', async () => {
     for (let i = 0; i < 50; i++) await create()
@@ -281,7 +281,7 @@ describe('refusals the agent can explain (#312 review)', () => {
   })
 })
 
-// Stage 2 S-44: up to 6 times a day and "monthly on day N", through the tools.
+// Up to 6 times a day and "monthly on day N", through the tools.
 describe('routine schedules: several times a day and a day of the month (S-44)', () => {
   const columns = (id: string) => db.prepare('SELECT days_mask, hour, minute, more_times, month_day FROM routines WHERE id = ?').bind(id).first()
 

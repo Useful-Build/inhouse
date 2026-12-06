@@ -1,4 +1,4 @@
-// Long jobs (Stage 1 M1-B, N3): routes 100 and 101. A job is its chat owner's (BD11): another person's chat or job is
+// Long jobs: routes 100 and 101. A job is its chat owner's: another person's chat or job is
 // 404 before the object check, as routes 29 to 31 answer a turn. The BrandAgent keeps the job (jobs/engine.ts); these
 // read it and cancel it.
 import { ChatIdSchema } from '../../shared/contract/chat-ids.ts'

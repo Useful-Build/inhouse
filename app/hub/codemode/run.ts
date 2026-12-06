@@ -1,9 +1,9 @@
-// The loader (P5 W2, A.3): runs a script in a Dynamic Worker with no network, reaching its sources only through a per-call
+// The loader: runs a script in a Dynamic Worker with no network, reaching its sources only through a per-call
 // RpcTarget passed as the entrypoint's argument (never in `env`, so the id depends on the code alone).
 // Workers only (imports cloudflare:workers); the logic it leans on is in sandbox.ts, api.ts and script.ts.
 // Docs read 2026-11-21: https://developers.cloudflare.com/dynamic-workers/ (getting-started, api-reference,
 // usage/bindings, usage/limits, usage/egress-control, examples/codemode).
-// Stage 1 M4-K1 (N47): code_run's scripts run with their own wrapper (script.ts `CODE_WRAPPER`; since M4-G the only one); their
+// code_run's scripts run with their own wrapper (script.ts `CODE_WRAPPER`); their
 // one RpcTarget (`CodeBinding`) has two methods, `graphql` and `call` (the script's `tools`), both over one ScriptApi, so
 // the caps hold across everything a script reaches. Docs re-read 2026-11-29: https://developers.cloudflare.com/dynamic-workers/
 // (api-reference: `get(id, callback)` reuses a warm isolate for the same id, so the same id must always carry the same

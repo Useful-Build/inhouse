@@ -111,7 +111,7 @@ describe('streams that are not whole and valid are refused (failure 3)', () => {
     ['block type 3', async () => new Uint8Array([0x78, 0x01, 0x07, 0, 0, 0, 0, 1])],
     ['a stored block whose length check fails', async () => new Uint8Array([0x78, 0x01, 0x01, 5, 0, 0, 0, 1, 2, 3, 4, 5, 0, 0, 0, 0])],
     ['a back-reference before the start', async () => new Uint8Array([0x78, 0x01, 0x03, 0x02, 0x00, 0, 0, 0, 1])],
-    // Fable's streams for the dynamic-header and code branches (review of #945), each refused by zlib too.
+    // Streams for the dynamic-header and code branches, each refused by zlib too.
     ['HLIT of 287', async () => hex('789cf5e081080000000020f85b3f00000001'), 'too many codes'],
     ['HDIST of 31', async () => hex('789c05fe81080000000020f85b3f00000001'), 'too many codes'],
     ['an over-subscribed code length code', async () => hex('789c05e0810400000000100000000001'), 'over-subscribed code'],

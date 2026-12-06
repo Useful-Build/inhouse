@@ -1,4 +1,4 @@
-// M4-K2 type generator tests (N43, N44, N47, N53).
+// Type generator tests.
 // Failure modes:
 // - a tool or property description closes its JSDoc comment (`*/`), injects TS directives (`@ts-*`), leaves invisible
 //   control/format/tag characters raw, or stalls regexes on multi-megabyte inputs;
@@ -530,7 +530,7 @@ describe('types-gen: JSDoc escaping, invisible chars (#616), directives and N53 
     expect(decls).toContain(`/** ${'b'.repeat(MAX_NESTED_DESCRIPTION_CHARS)} */`)
     expect(decls).not.toContain('b'.repeat(MAX_NESTED_DESCRIPTION_CHARS + 1))
 
-    // 50 MB description pre-slicing check (Fable H1)
+    // 50 MB description pre-slicing check
     const start = performance.now()
     const escaped50Mb = escapeJsDoc('a'.repeat(50_000_000))
     const escapedClosers = escapeJsDoc('\r\n*/'.repeat(12_500_000))
@@ -580,7 +580,7 @@ describe('types-gen: bounds, amplification caps and never-throw guarantees', () 
     expect(jsonSchemaToType({ const: 'a'.repeat(MAX_LITERAL_STRING_CHARS + 1) })).toBe('string')
     expect(jsonSchemaToType({ enum: ['a'.repeat(10_000), 'ok'] })).toBe('string | "ok"')
 
-    // Fable H1 repro: 199 $refs to 11,000-char \u007F enum (<16 KiB JSON -> previously 525 MB across 20 tools)
+    // Repro: 199 $refs to 11,000-char \u007F enum (<16 KiB JSON -> previously 525 MB across 20 tools)
     const fableRepro = {
       type: 'array',
       prefixItems: Array.from({ length: 199 }, () => ({ $ref: '#/$defs/a' })),
@@ -599,7 +599,7 @@ describe('types-gen: bounds, amplification caps and never-throw guarantees', () 
     expect(fable20.length).toBeLessThanOrEqual(MAX_TOTAL_OUTPUT_CHARS)
     typecheckFiles({ 'tools.d.ts': fable20 })
 
-    // Neon repro: 200 $refs to 10,000-char const (<16 KiB JSON -> bounded output)
+    // Repro: 200 $refs to 10,000-char const (<16 KiB JSON -> bounded output)
     const neonRepro = {
       type: 'array',
       prefixItems: Array.from({ length: 199 }, () => ({ $ref: '#/$defs/big' })),
@@ -741,7 +741,7 @@ describe('types-gen: bounds, amplification caps and never-throw guarantees', () 
     } as unknown as ToolSchemaDescriptor
     expect(generateToolsDeclarations([throwingTool])).toBe('declare const tools: Record<string, never>;\n')
 
-    // Hostile getter that changes or throws on second read of tool.name (#621)
+    // Hostile getter that changes or throws on second read of tool.name
     let nameReads = 0
     const mutatingNameTool = {
       server: 'srv',
@@ -756,7 +756,7 @@ describe('types-gen: bounds, amplification caps and never-throw guarantees', () 
     expect(fromMutating).toContain('readonly stable_name:')
     typecheckFiles({ 'tools.d.ts': fromMutating })
 
-    // Hostile Proxy array (#615 Low)
+    // Hostile Proxy array
     const throwingArray = new Proxy([] as ToolSchemaDescriptor[], {
       get(_target, prop) {
         if (prop === 'length' || prop === Symbol.iterator) throw new Error('proxy array throw')

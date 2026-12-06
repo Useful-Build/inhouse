@@ -1,6 +1,6 @@
-// The Runner Durable Object with its container (P3, p3-design section 7): `runner-0` .. `runner-<N-1>`. Owner: W2.
+// The Runner Durable Object with its container: `runner-0` .. `runner-<N-1>`.
 // The BrandAgent's pool (pool.ts) calls `admit`, `status`, `interrupt`, `stop` and `warm`; the egress calls `touch` on
-// every push (design 8.6). The logic is in runner.ts, behind a container port; this class hands it `ctx.container`.
+// every push. The logic is in runner.ts, behind a container port; this class hands it `ctx.container`.
 // `ctx.container` only: no deprecated `Container` class, no beta scheduling or snapshots.
 import { DurableObject } from 'cloudflare:workers'
 import { killRunner } from '@test-controls'

@@ -1,5 +1,5 @@
-// A Today item as the client's `Problem` (p4-w3.md section 5, OC 3). The client's `Problem` needs a draft and more that a
-// Watch item doesn't have, so the server fills them with placeholders (Watch never shows the draft; P6 replaces it with
+// A Today item as the client's `Problem`. The client's `Problem` needs a draft and more that a
+// Watch item doesn't have, so the server fills them with placeholders (Watch never shows the draft; later it is replaced with
 // real drafts). `problem.ts` in the contract doesn't change. One pure function, a literal-fixture test.
 import type { Money } from '../../shared/contract/common.ts'
 import type { Problem } from '../../shared/contract/problem.ts'

@@ -1,4 +1,4 @@
-// A file's body streamed into R2 (p3-design 8.5, "a streamed size"), in the Workers runtime with the real R2 binding.
+// A file's body streamed into R2 ("a streamed size"), in the Workers runtime with the real R2 binding.
 // Expected hashes are literals (`shasum -a 256` over the same bytes, outside this code). Ways it can fail, written first:
 //  1. a large body is held whole in memory before (or while) it's written: peak memory about the file's size;
 //  2. a body shorter or longer than declared is kept, or leaves an object in R2 (also when the extra bytes come in a
@@ -7,7 +7,7 @@
 //     the sniffed prefix is kept, or a multi-byte character cut by the prefix's end refuses a good text file;
 //  4. the hash or size recorded isn't the body's; a wrong claimed hash leaves an object;
 //  5. a failed R2 write is answered as kept;
-//  6. an HTML or SVG file is kept as sent, not as made safe (S-20): the CSP stamp or the SVG clean-up is skipped, the hash
+//  6. an HTML or SVG file is kept as sent, not as made safe: the CSP stamp or the SVG clean-up is skipped, the hash
 //     or size answered is the sent bytes', the runner's `exact` save changes the bytes under its hash, or a file over the
 //     markup cap is read whole.
 import { env } from 'cloudflare:workers'
@@ -157,7 +157,7 @@ describe('a GIF longer than the sniffed prefix is walked to its end (failure 7)'
   const put = async (body: Uint8Array<ArrayBuffer>, name: string, k: string) =>
     streamFile(request(body, body.length), name, { max: FILE_CAPS.maxFileBytes, textMax: MAX, put: r2Put(k) })
 
-  // A real, decodable animation (#913: no longer an image of zero bytes no decoder could draw), its last frame left open.
+  // A real, decodable animation (not an image of zero bytes no decoder could draw), its last frame left open.
   it('a valid GIF across the 1 MiB boundary is kept, every byte', async () => {
     const body = bigGif([0, 0x3b])
     expect(body.length).toBeGreaterThan(SNIFF_PREFIX_BYTES)
@@ -244,7 +244,7 @@ describe('the type check past the prefix (failure 3)', () => {
     ['a long .json body whose prefix parses', () => 0x31, 'n.json', 'application/json'],
     ['a long .json body whose prefix does not parse', text2MiB(0, [...new TextEncoder().encode('{"a":"')]), 'data.JSON', 'application/json'],
     ['a long all-digits body named .txt', () => 0x31, 'n.txt', 'text/plain'],
-    // S-20: a CSV whose first cell opens with a tag stays a CSV (as sent: no stamp, no clean-up).
+    // A CSV whose first cell opens with a tag stays a CSV (as sent: no stamp, no clean-up).
     ['HTML at the start of a long .csv body', text2MiB(0, [...new TextEncoder().encode('<html><script>x</script>')]), 'd.csv', 'text/csv'],
   ]
   for (const [name, byte, file, type] of keptCases) {
@@ -454,7 +454,7 @@ describe('HTML and SVG are kept as made safe (failure 6, S-20)', () => {
     expect(await env.FILES.head(svg)).toBeNull()
   })
 
-  // #914 merge review: `exact` compared decoded strings, and the decoder drops a UTF-8 BOM, so a BOM page passed and reached
+  // `exact` compared decoded strings, and the decoder drops a UTF-8 BOM, so a BOM page passed and reached
   // `put` three bytes short of the length and hash it was sent under (R2 then refused the save with a 502).
   it('exact: a stamped HTML body with a UTF-8 BOM is refused and never reaches put', async () => {
     const body = enc.encode(`\uFEFF${HTML_STAMP}<p>hi</p>`)
@@ -499,7 +499,7 @@ describe('HTML and SVG are kept as made safe (failure 6, S-20)', () => {
     }
   })
 
-  // Review round 1 (Neon): the cap held only for the body as sent; made safe, an SVG of `&` grew five times and an
+  // The cap held only for the body as sent; made safe, an SVG of `&` grew five times and an
   // HTML file at the cap went past it with its stamp, past what a Library row may record.
   it('a body under the cap that making it safe takes past it is refused as too large, nothing in R2', async () => {
     const atCap = `<p>${'x'.repeat(MARKUP_MAX_BYTES - 3)}`

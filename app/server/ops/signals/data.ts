@@ -1,4 +1,4 @@
-// P8 C1's health signals over the data jobs (#346 review M2). Each reads the request's stores (`stores.dataHealth`), and
+// The health signals over the data jobs. Each reads the request's stores (`stores.dataHealth`), and
 // its detail is counts, ages and store names only.
 // - `backup_fresh`: the newest complete backup (a manifest) is at most 26 hours old.
 // - `retention_fresh`: every retention store has a `done` run in the deletion log within 26 hours (the handler runs

@@ -1,11 +1,11 @@
-// The validator and the normaliser (p4-w3.md tests 1 and 1b). Ways it can fail, written down first:
+// The validator and the normaliser. Ways it can fail, written down first:
 //  1. a structurally wrong result (a missing field, an extra key, a decimal `minor`, a malformed currency, an unknown `sev`,
 //     `area`, `coverage` or gap, a wrong type) saves anyway, or a cosmetic overrun fails the whole result;
 //  2. a cut string is over its maximum, doesn't end with `…`, or splits a surrogate pair; a repeated key keeps the later item;
 //  3. a bad `since` fails the result (it must become null at save: the validator keeps it a string);
-//  4. 11 items, with or without the model's own `too_many`, aren't capped at 10 with the gap added (Today build 2: only 8
+//  4. 11 items, with or without the model's own `too_many`, aren't capped at 10 with the gap added (only 8
 //     kinds exist and a repeated kind is dropped first, so 11 items never reach the cap);
-//  5. (Today build 2) a suffixed key (`low-stock-mc-low`) isn't put back to its kind, a slug that names no kind saves, a
+//  5. a suffixed key (`low-stock-mc-low`) isn't put back to its kind, a slug that names no kind saves, a
 //     kind's area or severity drifts, or normalising twice changes the result again.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
@@ -128,7 +128,7 @@ describe('cosmetic overruns are fixed and counted', () => {
     expect(kindOf('open-returns-2')).toBe('open-returns')
     expect(kindOf('mc-low-stock')).toBeNull()
     expect(kindOf('slow-stock')).toBeNull()
-    // A kind after the leading one is a suffix, never the kind (Fable's low on #939).
+    // A kind after the leading one is a suffix, never the kind.
     expect(kindOf('oversold-low-stock')).toBe('oversold')
     expect(kindOf('late-orders-unpaid-orders')).toBe('late-orders')
     expect(kindOf('low-stock-out-of-stock')).toBe('low-stock')

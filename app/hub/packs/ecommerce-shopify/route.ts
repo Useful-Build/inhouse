@@ -1,4 +1,4 @@
-// The Shopify connector (P4 W1): six read tools over the Admin GraphQL API, pinned to 2026-10, plus (Today build 2) three
+// The Shopify connector: six read tools over the Admin GraphQL API, pinned to 2026-10, plus three
 // server-only figure reads that return sums (tools/figures-*.ts).
 // Docs read 2026-11-20: https://shopify.dev/docs/api/usage/access-scopes (each scope below is needed by a tool:
 // read_orders for orders and refunds, read_products for products and variants, read_inventory for stock,
@@ -23,6 +23,6 @@ export const shopifyConnector: ConnectorModule = {
   apiVersion: SHOPIFY_API_VERSION,
   scopes: { read: SHOPIFY_READ_SCOPES, required: SHOPIFY_READ_SCOPES },
   tools: [ordersSearch, orderGet, refundsSearch, returnsSearch, productsSearch, inventoryLevelsGet, figuresSalesPage, figuresRefundsPage, figuresWaitingPage],
-  // Stage 1 M7-H1 (N79): the core's sign-in and readiness reach Shopify's grant, read and field check only through this.
+  // The core's sign-in and readiness reach Shopify's grant, read and field check only through this.
   provider: shopifyReadProvider,
 }

@@ -1,5 +1,5 @@
-// The runner pool (pool.ts) on the BrandAgent's real SQLite, with W1's `turns`, `runs` and `flags` tables created here
-// in the shape of p3-design 4.1 (W1 creates them in the object) and the Runner objects behind a fake. Routing is checked
+// The runner pool (pool.ts) on the BrandAgent's real SQLite, with the BrandAgent's `turns`, `runs` and `flags` tables created here
+// in the shape the object gives them and the Runner objects behind a fake. Routing is checked
 // against a ledger the test keeps from the answers it scripted and the design's table of what each answer does (written
 // out below with literal constants: 25 per runner, 60 s queue, 5 s cool-down, 60 s suspect cool-down, 3 per pass); it
 // never reads pool.ts's state. Ways it can fail, written down first:
@@ -17,10 +17,10 @@
 //     run's queued follow-up;
 //  8. the signals miss a protocol runner, a restart storm (a runner whose starts never come up, outside a drain, included)
 //     or a shortfall, or count a start that never came up during a drain (a refused warm-up retried every 5 s while a
-//     cold image arrives) as a restart (Q2's sandbox, 2026-11-21);
+//     cold image arrives) as a restart;
 //  9. a slow cold start (the boot deadline passed, the container still running): the runner is sent to sleep instead of
 //     kept `starting` (so the retry doesn't join that start), or the same placement wakes a second sleeping runner (two
-//     boots outlast the turn's 3 min starting deadline) (Q2's sandbox, 2026-11-21).
+//     boots outlast the turn's 3 min starting deadline).
 import { fc } from '@fast-check/vitest'
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
@@ -54,11 +54,11 @@ const RS: RunStart = {
 const rs = (turnId: string): RunStart => ({ ...RS, runId: turnId })
 
 /**
- * W1's tables, as p3-design 4.1 names the columns the pool reads. The BrandAgent class creates its real tables on start
- * (W1 PR 2, schema.ts); these tests replace them with the columns the pool reads, so their rows stay minimal.
+ * The BrandAgent's tables, with the columns the pool reads. The BrandAgent class creates its real tables on start
+ * (schema.ts); these tests replace them with the columns the pool reads, so their rows stay minimal.
  */
 function w1Tables(sql: SqlStorage) {
-  // W1's real tables (the BrandAgent's own schema), fresh for each test: the object's constructor already made them.
+  // The real tables (the BrandAgent's own schema), fresh for each test: the object's constructor already made them.
   for (const t of ['turns', 'runs', 'flags', 'events', 'chat_state', 'turn_effects', 'turn_trace', 'authority']) sql.exec(`DROP TABLE IF EXISTS ${t}`)
   createAgentTables(sql)
   // The pool reads only `turns(turn_id, run_id, state, gen, runner)` and `runs(run_id, state)`. These views take the
@@ -126,7 +126,7 @@ const QUEUE_MS = 60_000
 const PASS_MAX = 3
 
 /**
- * The design table (p3-design 7, fix round 1): what one answer does to the turn and to the runner. `cool`: the runner
+ * The design table: what one answer does to the turn and to the runner. `cool`: the runner
  * isn't picked for this long (0 clears it; absent leaves it); `awake`: up-class (`false`: sleeping); `protocolBad`:
  * never picked; `keeps`: the turn stays counted on the runner.
  */
@@ -252,7 +252,7 @@ const answerOf = (a: Answer, gen: number): AdmitResult => {
   }
 }
 
-/** The real pool, a fake Runner per name answering through fast-check's scheduler, and W1's side of the hooks. */
+/** The real pool, a fake Runner per name answering through fast-check's scheduler, and the BrandAgent's side of the hooks. */
 async function runReal(sql: SqlStorage, ops: Op[], s: fc.Scheduler) {
   w1Tables(sql)
   const L = new Ledger()
@@ -1053,7 +1053,7 @@ describe('warm-up', () => {
   it('clears the drain, starts the placement queue and advances every live run, so a queued follow-up starts', async () => {
     await inObject(async sql => {
       const rig = drainRig(sql)
-      // r_1's live turn ended during the drain; its follow-up waits in the run (W1's queue), not in pool_queue.
+      // r_1's live turn ended during the drain; its follow-up waits in the run (the run's queue), not in pool_queue.
       sql.exec("INSERT INTO seed_runs (run_id, state) VALUES ('r_1', 'live')")
       sql.exec("INSERT INTO seed_turns (turn_id, run_id, state, gen) VALUES ('t_1', 'r_1', 'ended', 1), ('t_2', 'r_1', 'queued', 1)")
       rig.pool.drain(rig.clock.now)

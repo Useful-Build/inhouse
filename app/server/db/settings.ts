@@ -1,4 +1,4 @@
-// Settings (p2-design sections 5 and 6): rows keyed by (owner, key), owner a member id (personal) or 'brand' (brand and
+// Settings: rows keyed by (owner, key), owner a member id (personal) or 'brand' (brand and
 // technical). A write is guarded by `rev` in the statement (ifRev 0: the row must not exist yet); rows are never
 // deleted, so a reset stores null and still counts `rev` up. `g:name` lives on the member row (members.ts `rename`).
 import { DEFAULT_DAYS } from '../../ops/retention/rules.ts'
@@ -43,7 +43,7 @@ const centsOf = (v: string): number => {
 }
 
 /**
- * Whether `cap` (a `s:cap` value) is over the Inhouse team's ceiling as stored (`s:cap_ceiling`, A3). No ceiling row, or
+ * Whether `cap` (a `s:cap` value) is over the Inhouse team's ceiling as stored (`s:cap_ceiling`). No ceiling row, or
  * one reset to null: no extra limit. A ceiling that is set but isn't valid money (only a write around the API stores
  * one) counts as a limit nothing passes, as `CAP_MICRO_SQL` does. A cap that isn't valid money is left to its own rule.
  */
@@ -142,7 +142,7 @@ export function settingStore({ db, hashKey, members, hook = s => s }: SettingSto
       const approver = /^a:/.test(w.key) && typeof w.value === 'string' && w.value !== 'anyone' ? w.value : null
       const approverGuard = approver === null ? '' : " AND EXISTS (SELECT 1 FROM members WHERE id = ? AND kind = 'person' AND status IN ('invited', 'active'))"
       const approverParams = approver === null ? [] : [approver]
-      // PR #915 round 1 (GPT H4): a brand or technical setting (routes 10 and 12) lands only while its writer is still an
+      // A brand or technical setting (routes 10 and 12) lands only while its writer is still an
       // active Admin or the Inhouse team, read in the write's own statement: a demotion or removal that commits after the
       // route let the request through stops the write (`not_admin`), whichever setting it is.
       const writerGuard = w.owner === BRAND_OWNER ? ` AND EXISTS (SELECT 1 FROM members bw WHERE bw.id = ? AND ${BRAND_WRITER})` : ''
@@ -183,7 +183,7 @@ export function settingStore({ db, hashKey, members, hook = s => s }: SettingSto
         { atMs: at.nowMs, actorId: at.actorId, args: await lineArgs(w.scope, w.key, w.value), target: { kind: 'setting', id: w.key }, requestId: at.requestId },
         { table: 'settings', where: 'owner = ? AND key = ?', params: [w.owner, w.key], stamp },
       )
-      // Stage 2 S-40 (PR #915 review round 1): the mark moved, removed or written again hands each member's waiting card it
+      // The mark moved, removed or written again hands each member's waiting card it
       // no longer covers to the admins (a card is covered only at the revision it was made under), in the same batch and
       // only when this write landed, so no card is left that nobody can answer; each with its `action.handed_over` line.
       const landed = 'EXISTS (SELECT 1 FROM settings WHERE owner = ? AND key = ? AND req_id = ?)'

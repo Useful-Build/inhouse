@@ -1,5 +1,5 @@
-// The generic dynamic OAuth MCP connector, test build only (P5 W1 section 10, profile `notes`). Loaded only inside
-// H0's guarded test branch (an orchestrator line in signin.ts's loadRegistry); the bundle scan keeps every testing/
+// The generic dynamic OAuth MCP connector, test build only (profile `notes`). Loaded only inside
+// the guarded test branch (an orchestrator line in signin.ts's loadRegistry); the bundle scan keeps every testing/
 // folder out of a deployable bundle. Its upstream is app/test/upstreams/mcp/ (hosts below).
 import { z } from 'zod'
 import type { McpClientConfig, McpConnectorModule } from '../../../registry/registry'

@@ -1,4 +1,4 @@
-// Routes 140 and 141 (Stage 1 M2-Q, N16): the open questions asked of this person, and answering one. Members and
+// Routes 140 and 141: the open questions asked of this person, and answering one. Members and
 // Admins only (the matrix); whose question it is is the question's own rule (`asked_of`: this member, or every admin).
 // Both read the BrandAgent's waits, so a question whose turn no longer waits on it is withdrawn, never answered.
 import { AnswerQuestionInputSchema, QuestionIdSchema, QuestionSchema, QuestionsListSchema } from '../../shared/contract/questions.ts'

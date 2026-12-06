@@ -1,4 +1,4 @@
-// The questions tool (agent-tools "3. Questions", Stage 1 M2-Q, N16): `question_ask`. The question itself is made when
+// The questions tool (agent-tools "3. Questions"): `question_ask`. The question itself is made when
 // the runner defers the main agent's lone call (server/questions/ask.ts): the turn ends waiting, and on the person's
 // answer the SDK runs this same call again (the same `tool_use_id`), which reads the stored question and returns the
 // option the person chose. So this handler never asks: it only reads, by the call's id in its own chat, and one call

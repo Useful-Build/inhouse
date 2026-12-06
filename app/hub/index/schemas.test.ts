@@ -75,7 +75,6 @@ describe('schemas.ts mirrors contract.ts', () => {
     expectTypeOf<z.infer<typeof WriteResultSchema>>().toEqualTypeOf<WriteResult>()
     expectTypeOf<z.infer<typeof CardFactsRequestSchema>>().toEqualTypeOf<CardFactsRequest>()
     expectTypeOf<z.infer<typeof CardFactsSchema>>().toEqualTypeOf<CardFacts>()
-    // Stage 1 M4 (M4-A)
     expectTypeOf<z.infer<typeof ToolTrustSchema>>().toEqualTypeOf<ToolTrust>()
     expectTypeOf<z.infer<typeof ScriptProposalSchema>>().toEqualTypeOf<ScriptProposal>()
     expectTypeOf<z.infer<typeof CallToolValueSchema>>().toEqualTypeOf<CallToolValue>()
@@ -134,12 +133,12 @@ describe('schemas.ts mirrors contract.ts', () => {
     expect(CallToolOptionsSchema.safeParse({ testShopHost: 1 }).success).toBe(false)
   })
 
-  // The write entrypoint (N13), ways it can go wrong, written first: an operation outside the write set, a request
+  // The write entrypoint, ways it can go wrong, written first: an operation outside the write set, a request
   // with an extra key (a caller-supplied scope or a flag riding along), a missing account generation, an attempt of 0, a
   // result that says it failed without saying whether anything went out, or a `sent` other than 'no' and 'unknown'.
   it('write requests and results parse strictly', () => {
-    // M3-S1 adds tag_remove and draft_order.create, M3-S2 restock, reduce and refund (plan section 0, Q1); nothing else.
-    // Stage 1 M4-W2 (N46): `mcp.tool.call`, the one write on a tool connected by address (the plan's section 6 ledger).
+    // The list also has tag_remove, draft_order.create, restock, reduce and refund; nothing else.
+    // `mcp.tool.call`, the one write on a tool connected by address.
     expect(WRITE_OPERATIONS).toEqual(['shopify.order.tag_add', 'slack.channel.post', 'shopify.order.tag_remove', 'shopify.draft_order.create',
       'shopify.inventory.restock', 'shopify.inventory.reduce', 'shopify.refund.create', 'mcp.tool.call'])
     expect(WriteOperationKeySchema.options).toEqual([...WRITE_OPERATIONS])
@@ -162,7 +161,7 @@ describe('schemas.ts mirrors contract.ts', () => {
     expect(WriteResultSchema.safeParse({ ok: true, value: { ref: 'x', body: {} } }).success).toBe(false)
   })
 
-  // Stage 1 M3 (N22, N21), ways it can go wrong, written first: an item past the batch's end, an item 0, a batch longer
+  // Ways it can go wrong, written first: an item past the batch's end, an item 0, a batch longer
   // than the ceiling allows (500), an item with a key riding along, an idempotency key that is empty, too long or carries
   // characters a GraphQL directive argument shouldn't; and a throttle that loses its retry time or says nothing went out
   // without `sent`.
@@ -187,7 +186,7 @@ describe('schemas.ts mirrors contract.ts', () => {
     expect(THROTTLE_WAIT_MS.min).toBeLessThanOrEqual(THROTTLE_WAIT_MS.default)
     expect(THROTTLE_WAIT_MS.default).toBeLessThanOrEqual(THROTTLE_WAIT_MS.max)
   })
-  // Stage 1 M4 (M4-A): the codes, the call options, the answer and the write pins. Ways they can go wrong, written first:
+  // The codes, the call options, the answer and the write pins. Ways they can go wrong, written first:
   // a new code missing from the schema; `propose` or `name` taking a non-boolean or an empty name; proposals that ride
   // in `data` or past the cap; an MCP write pinned by one or two of its three facts, or by a hash that isn't hex.
   it('M4 codes, call options and proposals parse strictly', () => {
@@ -213,12 +212,11 @@ describe('schemas.ts mirrors contract.ts', () => {
     expect(ToolInfoSchema.safeParse({ ...tool, trust: 'yes' }).success).toBe(false)
   })
 
-  // #673: the pins are refused on every operation that doesn't read them (all of them until M4-W2), so a request that
-  // carries them is refused as it was before M4-A, never sent with them unread.
+  // The pins are refused on every operation that doesn't read them, so a request that carries them is refused, never sent with them unread.
   it('an MCP write pins generation, defHash and policyRev together, and only where an operation reads them', () => {
     const req = { actionId: 'ac_1', attempt: 1, requestId: 'ac_1:1', accountId: 'shopify:store', expect: { connectedAtMs: 5 }, operation: 'shopify.order.tag_add', args: {} }
     const pins = { generation: 3, defHash: 'a'.repeat(64), policyRev: 7 }
-    // Stage 1 M4-W2: `mcp.tool.call` reads them, and only it: with all three it parses, without them it doesn't; every
+    // `mcp.tool.call` reads them, and only it: with all three it parses, without them it doesn't; every
     // other operation refuses them.
     expect(PINNED_OPERATIONS).toEqual(['mcp.tool.call'])
     expect(WriteRequestSchema.safeParse(req).success).toBe(true)
@@ -236,7 +234,7 @@ describe('schemas.ts mirrors contract.ts', () => {
       expect(WriteRequestSchema.safeParse({ ...req, expect: { connectedAtMs: 5, ...pins, ...bad } }).success, JSON.stringify(bad)).toBe(false)
   })
 
-  // Connections (N35 to N46). Ways they can go wrong, written first: an address that isn't exact https (http, a user
+  // Connections. Ways they can go wrong, written first: an address that isn't exact https (http, a user
   // part, a query, a fragment, a space); a reserved or odd slug; a key header that could smuggle (Host, Cookie,
   // Content-Length, any Mcp-*, a CR or LF in the prefix, Authorization with no scheme); an actor that isn't the Inhouse
   // team or an Admin; a credential with control characters; a confirm naming a tool twice or a mode of `new`.
@@ -285,7 +283,7 @@ describe('schemas.ts mirrors contract.ts', () => {
     expect(ConnectionSummarySchema.safeParse({ ...view, tools: [{ name: 'search', hubName: 'helpdesk_search', defHash: hash, mode: 'new', hidden: null }] }).success).toBe(true)
     expect(DetectResultSchema.safeParse({ outcome: 'blocked', reason: 'redirected', era: null, destinations, connector: null }).success).toBe(true)
     expect(DetectResultSchema.safeParse({ outcome: 'blocked', reason: 'Redirected to <a>', era: null, destinations, connector: null }).success).toBe(false)
-    // A13: the connector is an id or null, never absent, never a name with spaces.
+    // The connector is an id or null, never absent, never a name with spaces.
     expect(DetectResultSchema.safeParse({ outcome: 'not_mcp', reason: 'not_mcp', era: null, destinations, connector: 'fixture-rest' }).success).toBe(true)
     expect(DetectResultSchema.safeParse({ outcome: 'not_mcp', reason: 'not_mcp', era: null, destinations }).success).toBe(false)
     expect(DetectResultSchema.safeParse({ outcome: 'not_mcp', reason: 'not_mcp', era: null, destinations, connector: 'Fixture Rest' }).success).toBe(false)
@@ -294,7 +292,7 @@ describe('schemas.ts mirrors contract.ts', () => {
     expect(ReturnIssSchema.safeParse(null).success).toBe(true)
     expect(ReturnIssSchema.safeParse([]).success).toBe(false)
     expect(ReturnIssSchema.safeParse(undefined).success).toBe(false)
-    // #674: both fields, always; none is an explicit null.
+    // Both fields, always; none is an explicit null.
     expect(ConnectReturnSchema.safeParse({ actorKind: 'inhouse', iss: null }).success).toBe(true)
     expect(ConnectReturnSchema.safeParse({ actorKind: 'admin', iss: ['https://login.example.com'] }).success).toBe(true)
     for (const bad of [{ actorKind: 'inhouse' }, { iss: null }, {}, { actorKind: 'member', iss: null }, { actorKind: 'inhouse', iss: [] }])

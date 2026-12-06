@@ -1,7 +1,7 @@
-// Stage 1 M7-0b (N78), the freeze: the system prompt each turn sends, byte for byte, over a matrix of what the turn
-// reads, and the morning-check routine's prompt, description and output format. Generated on `main` at the M7 start
-// (43519752). M7 moves Shopify code behind a seam and must change no byte the agent reads: a diff here is Lane 4 on its
-// own (the M7 plan, section 1). There is no regeneration script: a planned prompt change rewrites the golden by hand,
+// The freeze: the system prompt each turn sends, byte for byte, over a matrix of what the turn
+// reads, and the morning-check routine's prompt, description and output format. Generated on `main` at commit
+// 43519752. Moving Shopify code behind a seam must change no byte the agent reads: a diff here is Lane 4 on its
+// own. There is no regeneration script: a planned prompt change rewrites the golden by hand,
 // with a new SYSTEM_PROMPT_VERSION and eval results.
 //
 // Everything is built through the entry points the product calls (`turnSystemPrompt`, `routinePrompt`,

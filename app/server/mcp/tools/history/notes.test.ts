@@ -1,4 +1,4 @@
-// The history tools and the server's own notes (Stage 1 M2-G, from #441's review; the rule is M1-D's, store.ts). Ways it
+// The history tools and the server's own notes (the rule is in store.ts). Ways it
 // can fail, written first: a job's carry-on note or an action's result (a `user` row the server wrote, `extra_json.source`
 // `job` or `action`) comes back as the person's words, in a search hit (whose snippet can drop the note's "[Automatic
 // note ...]" prefix) or in a read; or a person's own message is left out with them.

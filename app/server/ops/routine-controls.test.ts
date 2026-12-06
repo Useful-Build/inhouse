@@ -1,4 +1,4 @@
-// Route 67's routine controls (p4-w6.md section 3 and OC 2): stop a routine tick after its batch, and seed a routine's
+// Route 67's routine controls: stop a routine tick after its batch, and seed a routine's
 // `checked_until_ms`, through the whole /api/* path (server/api.ts) with the real route table, access matrix, sign-in and
 // BrandAgent; the tick itself on the routines test kit (a real D1, the reference fake of `runs.submit`). Ways it can
 // fail, written down first:
@@ -127,7 +127,7 @@ describe('stopAfterBatch in the test build (failure 2)', () => {
     expect((await slotsOf(r.id)).map(s => [s.state, s.run_id])).toEqual([['claimed', null]])
     expect(await cursorOf(r.id)).toBe(NOW)
     expect(h.runs.calls).toBe(0)
-    // The log names the error's class only (P8a P-auth: an error's message never reaches a log).
+    // The log names the error's class only (an error's message never reaches a log).
     expect(errors).toHaveBeenCalledWith({ event: 'routine_tick_failed', id: 'routine-tick', error: 'Error' })
     // One-shot: the next pass runs the claimed row, once.
     await h.tick(NOW + MIN)

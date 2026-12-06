@@ -1,6 +1,6 @@
-// What the hub knows about the loader's warm isolates (Stage 1 M4-K1, N44, N47; #808 round 1). The loader reuses a warm
+// What the hub knows about the loader's warm isolates. The loader reuses a warm
 // isolate for the same id (Dynamic Workers api-reference: `get(id, callback)` calls `callback` only when it has to load
-// the code), and the id is a pure function of the code (N47), so one script's module state (`globalThis`) can outlive
+// the code), and the id is a pure function of the code, so one script's module state (`globalThis`) can outlive
 // its run and reach the next run of the same code. Two rules close what that state could carry:
 // - One live run per id: a run of an id waits until the last run of that id has settled (its binding closed, run.ts),
 //   so a second run never meets the first's still-open `tools` through shared state. The wait is bounded (a run that

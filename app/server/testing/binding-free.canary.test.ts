@@ -1,4 +1,4 @@
-// The canary for CH-46's server-pure project (server/testing/binding-free.ts): it runs in the server project by default
+// The canary for the server-pure project (server/testing/binding-free.ts): it runs in the server project by default
 // and in server-pure with UNIT_SERVER_PURE=1, and must fail in the wrong place. In the Workers runtime either way (a
 // file moved to the node project fails to load: cloudflare:workers is the runtime's); in server the migrations are
 // there, in server-pure they aren't, and a query on a migrated table fails there as a misplaced file's would.

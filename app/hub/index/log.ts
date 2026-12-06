@@ -9,14 +9,11 @@ export type LogEvent =
   | 'signin_reencrypt'
   | 'hub_config_invalid'
   | 'hub_internal'
-  // P5 (p5-w1)
   | 'connect_start'
   | 'connect_complete'
   | 'revoke_failed'
   | 'mcp_call'
-  // P5 (p5-w2)
   | 'hub_codemode'
-  // P5 (p5-w4)
   | 'hub_delivery'
 
 export type LogFields = {
@@ -30,16 +27,15 @@ export type LogFields = {
   generation?: number
   state?: string
   failures?: number
-  // P5 (p5-w1)
   memberId?: string
   upstreamTool?: string
   parts?: number
-  // P5 (p5-w2): code mode, never the code, a query, variables or a result
+  // Code mode, never the code, a query, variables or a result
   codeHash?: string
   calls?: number
   bytes?: number
   outcome?: string
-  // P5 (p5-w4): the first 12 hex of SHA-256 of a channel id, never the id or the text.
+  // The first 12 hex of SHA-256 of a channel id, never the id or the text.
   channelHash?: string
 }
 
@@ -54,16 +50,13 @@ const ALLOWED: readonly (keyof LogFields)[] = [
   'generation',
   'state',
   'failures',
-  // P5 (p5-w1)
   'memberId',
   'upstreamTool',
   'parts',
-  // P5 (p5-w2)
   'codeHash',
   'calls',
   'bytes',
   'outcome',
-  // P5 (p5-w4)
   'channelHash',
 ]
 

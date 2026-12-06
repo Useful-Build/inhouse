@@ -1,4 +1,4 @@
-// The test-fakes hook, product side (W5's API specs; route 76, `POST /api/ops/test-fakes`, server/ops/fakes-hook.ts).
+// The test-fakes hook, product side (for the API specs; route 76, `POST /api/ops/test-fakes`, server/ops/fakes-hook.ts).
 // Import it only as `@test-fakes`: `vite build --mode product-test` resolves that to this file, every other build (the
 // deployable product and the eval build included) to test-fakes-off.ts, so this never enters a deployable Worker
 // (scripts/check-product-build.mjs part 8 scans for the canary below and for this module). It runs in the Worker
@@ -9,21 +9,21 @@
 // spec can drive those paths without a container. The route is release-token only and 404 outside the test build.
 //
 // Ops (body `{ op, ... }`):
-// - `state`, `reset`, `set`, `alarm`, `var`, `seed`, `authorize` (M4-X: the fixture login server approves one authorize
+// - `state`, `reset`, `set`, `alarm`, `var`, `seed`, `authorize` (the fixture login server approves one authorize
 //   address and answers its redirect): forwarded as they are to the hub's ConnectGateway.testFakes (the
 //   fakes, the alarm, the var override and the seeds live in the hub isolate: hub/testing/fakes.ts). `state` gets
 //   `serverDay` added here: the UTC day key the notice day caps count by (notify-slack/store.ts `utcDay`).
 // - `hub`: { method: 'listTools' | 'callTool', name?, args?, capture?, system? }: the egress `/hub/` route's own handler
 //   (handleHub) with a synthetic run grant, so the scope is built exactly as that route builds it. Answers the
 //   ReadGateway's HubResult as it came over the binding (502 `binding_failed` when the binding threw), or, for a
-//   callTool the route's read-list check (N14) or leak guard (N49, M4-T) refused before the hub,
+//   callTool the route's read-list check or leak guard refused before the hub,
 //   `{ ok: false, error: { code: 'not_listed' | 'leak' | 'leak_overflow' | 'leak_unchecked' | 'script_replay', message }, refusedBy: 'egress' }`.
-//   M4-T: a callTool answer that ran (`ok: true`) also carries `listed`, the names the route's per-call list answered
+//   A callTool answer that ran (`ok: true`) also carries `listed`, the names the route's per-call list answered
 //   (the egress asks for the one name), and `text`, the route's answer as the model reads it (framed for a connection);
 //   `capture` runs the egress's taint capture on the answer (as the real route does, egress/index.ts); `system` makes
 //   the grant a system routine's run (the routine engine's member, `m_system`).
-//   Stage 1 M4-K3 (N48): `script: { memberId, chatId?, turnId?, toolUseId?, replay?, admitted? }` runs a `code_run` call
-//   through the route's proposals leg as `script.memberId`'s chat (an active person). CLOSE TO AUTH, as `action`'s: N14's
+//   `script: { memberId, chatId?, turnId?, toolUseId?, replay?, admitted? }` runs a `code_run` call
+//   through the route's proposals leg as `script.memberId`'s chat (an active person). CLOSE TO AUTH, as `action`'s: the
 //   admission is a stand-in (admits the call as `toolUseId`, `replay` as told; `admitted: false` refuses it), and the
 //   stored sets live in this isolate (first write wins, as invocations.ts `keepScriptRun`), since no runner audited the
 //   call into BrandAgent. The hub's `propose`, the outbox's `request`, BrandAgent's `ask` part and the report are real.
@@ -32,7 +32,7 @@
 //   calling `notification_send` as `as.memberId`, which must be an active person on the brand; an `as.chatId` must be
 //   that member's chat, and an `as.runId` or `as.turnId` given with it one of that chat's (both: a pair of one row).
 //   Answers `{ result }`:
-//   the tool's CallToolResult (text, structuredContent.recipients, isError on a refusal). Stage 1 M2-N: a listed
+//   the tool's CallToolResult (text, structuredContent.recipients, isError on a refusal). A listed
 //   channel's post goes through the outbox, so this op wires the tool as the egress does, with `action`'s stand-in
 //   admission (CLOSE TO AUTH, the same way: a fresh main-agent call of a turn no runner holds) and the real BrandAgent for
 //   the hub's accounts, the `ask` part and the send's task. Without a BrandAgent binding the post is refused.
@@ -46,19 +46,19 @@
 //   With `chatId`: only that chat's (`sessions/<chatId>/`), every object under it, so a spec that owns its chat reads its own
 //   run's transcripts instead of every chat's left behind. Without: all of them. Objects are read a few at a time.
 //   Empty in the local test build (no container writes a session); filled on the per-PR remote deploy.
-// - `ceiling` (Stage 1 M2-B, N2, N19): { operation, enabled, perDayMax }: the one way an operation exists in the test build
-//   (no route writes the ceiling in M1 or M2). Stage 1 M3-L (N23): optional `unitsMax`, `bulkThreshold` and `batchMax`;
-//   left out, 0760's defaults (M2's rules). Answers `{ ok: true }`.
-// - `action` (Stage 1 M2-B, N19; M2-D): { as: { memberId, chatId? }, operation, args, mode? }: the write tool's call
+// - `ceiling`: { operation, enabled, perDayMax }: the one way an operation exists in the test build
+//   (the test build's direct write, apart from route 151). Optional `unitsMax`, `bulkThreshold` and `batchMax`;
+//   left out, 0760's defaults. Answers `{ ok: true }`.
+// - `action`: { as: { memberId, chatId? }, operation, args, mode? }: the write tool's call
 //   through the egress's own `actions` handler (handleActions; `mode: 'ask_only'` is `approval_request` through the MCP
-//   server's handler), as an active person, with a made-up run grant as the `hub` op has. CLOSE TO AUTH: N14's admission
+//   server's handler), as an active person, with a made-up run grant as the `hub` op has. CLOSE TO AUTH: the admission
 //   is a stand-in here that admits the call as a fresh main-agent call of a turn no runner holds (no container in the
 //   test build); everything after it is the real path: the hub's accounts read and copied into D1, the outbox's
 //   `request`, BrandAgent's `ask` part, the send scheduled on BrandAgent, the report (that turn isn't live, so nothing
 //   waits). Answers `{ result }`: `{ outcome, reason?, text, action? }` (the outbox's outcome read back from the row)
-//   and `tool`, the tool's own answer as the agent reads it. Stage 1 M3-B (N22): a call that joined a batch is
+//   and `tool`, the tool's own answer as the agent reads it. A call that joined a batch is
 //   `{ outcome: 'collected', action, item }`, the batch and the call's own item on it.
-// - `egress` (Stage 1 M3-J): { after? }: the web egress record (`egress_fetches`, server/egress/webfetch.ts) after row
+// - `egress`: { after? }: the web egress record (`egress_fetches`, server/egress/webfetch.ts) after row
 //   `after`, oldest first, at most 500: `{ top, rows: [{ n, host, verdict, code }] }`, `top` the newest row's number (0
 //   for none). The record holds the host and verdict only, never a path, query or header. On the remote per-PR deploy
 //   no spec can read the D1 file, so the forced-fetch leak case (e2e/api/leak-open.spec.ts) reads its rows here.
@@ -103,7 +103,7 @@ export const HUB_OPS = ['state', 'reset', 'set', 'alarm', 'var', 'seed', 'author
 
 const id = z.string().min(1).max(200)
 const ProductOpSchema = z.discriminatedUnion('op', [
-  // Stage 1 M4-T: `capture` runs the egress's taint capture on the answer as the real route does (index.ts), and
+  // `capture` runs the egress's taint capture on the answer as the real route does (index.ts), and
   // `system` makes the grant a system routine's run (the routine engine's member) instead of the hook's own member.
   z.strictObject({
     op: z.literal('hub'), method: z.enum(['listTools', 'callTool']), name: z.string().min(1).max(200).optional(), args: z.record(z.string(), z.unknown()).optional(),
@@ -115,13 +115,13 @@ const ProductOpSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('systemNotice'), notice: z.unknown() }),
   z.strictObject({ op: z.literal('logs'), since: z.strictObject({ product: z.number().int().min(0).optional(), hub: z.number().int().min(0).optional() }).optional() }),
   z.strictObject({ op: z.literal('transcripts'), chatId: z.string().regex(/^[A-Za-z0-9_-]{1,200}$/).optional() }),
-  // Stage 1 M3-W: a batch's items with their failure codes, so a sandbox spec can say why an item didn't go out.
+  // A batch's items with their failure codes, so a sandbox spec can say why an item didn't go out.
   z.strictObject({ op: z.literal('items'), actionId: z.string().regex(/^ac_[A-Za-z0-9_-]{22}$/) }),
-  // Stage 1 M3-J: the egress record after a row, so a sandbox spec can see each fetch's verdict and code.
+  // The egress record after a row, so a sandbox spec can see each fetch's verdict and code.
   z.strictObject({ op: z.literal('egress'), after: z.number().int().min(0).optional() }),
   z.strictObject({
     op: z.literal('ceiling'), operation: WriteOperationArgSchema, enabled: z.boolean(), perDayMax: z.number().int().min(1).max(10_000),
-    // Stage 2 A5-L2: `perDayMax` is the room left today, on top of the units the brand already has in use for the
+    // `perDayMax` is the room left today, on top of the units the brand already has in use for the
     // operation today (the day's maximum is the brand's, and earlier specs' sends stay counted).
     room: z.literal(true).optional(),
     unitsMax: CeilingValuesSchema.shape.unitsMax.optional(), bulkThreshold: CeilingValuesSchema.shape.bulkThreshold.optional(),
@@ -130,9 +130,9 @@ const ProductOpSchema = z.discriminatedUnion('op', [
   z.strictObject({
     op: z.literal('action'), as: z.strictObject({ memberId: id, chatId: id.optional() }), operation: WriteOperationArgSchema,
     args: z.record(z.string(), z.unknown()), mode: z.enum(['tool', 'ask_only']).optional(),
-    // Stage 1 M4-W2: a connected tool's write is called by its listed name (`<slug>_<tool>`), never `mcp.tool.call`'s.
+    // A connected tool's write is called by its listed name (`<slug>_<tool>`), never `mcp.tool.call`'s.
     tool: z.string().regex(/^[a-z][a-z0-9_]{0,49}$/).optional(),
-    // Stage 2 S-41 (#912): the ask comes from a run of a new team routine (made here, `as` its creator), as the routine engine
+    // The ask comes from a run of a new team routine (made here, `as` its creator), as the routine engine
     // asks for it: a card with its routine, which offers "Always allow for this routine". An ask only.
     routine: z.strictObject({ instruction: z.string().min(1).max(500) }).optional(),
   }).refine(o => (o.operation === 'mcp.tool.call') === (o.tool !== undefined) && !(o.tool !== undefined && o.mode === 'ask_only'), 'tool names a connected write, and only one')
@@ -207,10 +207,10 @@ async function viaHub(env: TestFakesEnv, op: unknown): Promise<TestFakesAnswer> 
 
 const tail = () => crypto.randomUUID().replaceAll('-', '').slice(0, 22)
 
-/** The route's own refusals of a call before the hub is asked: the read-list check (N14) and the leak guard (N49). */
+/** The route's own refusals of a call before the hub is asked: the read-list check and the leak guard. */
 const EGRESS_REFUSALS: ReadonlySet<string> = new Set(['not_listed', 'leak', 'leak_overflow', 'leak_unchecked', 'script_replay'])
 
-/** Stage 1 M4-K3: the `hub` op's stored script sets (this isolate's; see the header). */
+/** The `hub` op's stored script sets (this isolate's; see the header). */
 const scriptSets = new Map<string, StoredScriptRun>()
 
 /** `hub`: the egress route's handler with a synthetic run grant; the binding's raw answer recorded on the way. */
@@ -219,17 +219,17 @@ async function hubOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'hub' }>): 
   const hub = env.HUB as ReadGatewayLike
   let result: unknown = null
   let called = false
-  // The names the last list answered (M4-T: a call's per-call list asks for its one name, so a spec can see it did).
+  // The names the last list answered (a call's per-call list asks for its one name, so a spec can see it did).
   let listedNames: string[] | null = null
   const recorder: ReadGatewayLike = {
-    // The route's options (M4-T: `{ name }`) go through as it sent them.
+    // The route's options (`{ name }`) go through as it sent them.
     listTools: async (scope, options) => {
       result = await (options === undefined ? hub.listTools(scope) : hub.listTools(scope, options))
       const value = (result as { ok?: unknown; value?: unknown }).value
       listedNames = (result as { ok?: unknown }).ok === true && Array.isArray(value) ? value.map(t => String((t as { name?: unknown }).name)) : null
       return result as never
     },
-    // Stage 1 M4-K3: the route's options (`propose`) go through as it sent them.
+    // The route's options (`propose`) go through as it sent them.
     callTool: async (scope, name, args, options) => {
       called = true
       return (result = await (options === undefined ? hub.callTool(scope, name, args) : hub.callTool(scope, name, args, options))) as never
@@ -239,11 +239,11 @@ async function hubOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'hub' }>): 
     turnId: `t_fakes_${tail()}`, runId: `r_${tail()}`, chatId: `c_fakes_${tail()}`, memberId: 'm_test_fakes', sessionId: `s_fakes_${tail()}`,
     model: 'test-fakes', sideModel: 'test-fakes', expiresAtMs: Date.now() + 60_000,
   }
-  // `system` (M4-T): a system routine's run, as the routine engine's member.
+  // `system`: a system routine's run, as the routine engine's member.
   if (op.system) grant.memberId = SYSTEM_MEMBER_ID
-  // Stage 1 M4-T (N49): the leak guard reads the same taint store the egress's capture writes, as the real route does.
+  // The leak guard reads the same taint store the egress's capture writes, as the real route does.
   const taint = taintStore(env.DB, env.AUDIT_HASH_KEY ?? '', () => Date.now())
-  // Stage 1 M4-K3 (N48): the proposals leg, as a person's chat with the stand-in admission (see the header).
+  // The proposals leg, as a person's chat with the stand-in admission (see the header).
   let scripts: ScriptRouteDeps | undefined
   if (op.script) {
     const member = await env.DB.prepare("SELECT id FROM members WHERE id = ? AND kind = 'person' AND status = 'active'").bind(op.script.memberId).first<{ id: string }>()
@@ -288,7 +288,7 @@ async function hubOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'hub' }>): 
   const res = await handleHub(
     new Request('https://egress.invalid/hub/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(message) }),
     grant,
-    // The egress's own read-list check runs here as on the real route (N14): a name the hub doesn't list as read never
+    // The egress's own read-list check runs here as on the real route: a name the hub doesn't list as read never
     // reaches its callTool.
     {
       ...hubRouteDeps(recorder, entry => {
@@ -306,14 +306,14 @@ async function hubOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'hub' }>): 
   }
   // The route's own answer is read so the call completes as the egress would; the spec gets the binding's HubResult, or
   // (a callTool the read-list check or the leak guard refused before the hub) the route's own refusal, marked
-  // `refusedBy: 'egress'`. Stage 1 M4-T: `text` is the route's answer text as the model reads it.
+  // `refusedBy: 'egress'`. `text` is the route's answer text as the model reads it.
   const answered = JSON.parse(text) as { result?: { content?: { text?: string }[] } }
   const said = answered.result?.content?.[0]?.text ?? ''
   const texts = (answered.result?.content ?? []).map(c => c.text ?? '')
   if (op.method === 'callTool' && !called && result !== null && code !== null && EGRESS_REFUSALS.has(code)) {
     return ok({ ok: false, error: { code, message: said }, refusedBy: 'egress' })
   }
-  // Stage 1 M4-K3: a replay answered from its stored set never asked the hub (`fromStore`).
+  // A replay answered from its stored set never asked the hub (`fromStore`).
   if (op.script && op.method === 'callTool' && !called && code === 'ok') return ok({ ok: true, text: said, texts, fromStore: true })
   if (result === null) return refuse(502, 'binding_failed')
   const answeredOk = typeof result === 'object' && result !== null && (result as { ok?: unknown }).ok === true
@@ -426,7 +426,7 @@ async function transcriptsOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'tr
   return ok({ texts: texts.filter((t): t is string => t !== undefined) })
 }
 
-/** `ceiling`: turns an operation on or off for the brand (the test build only: no route writes the ceiling, N2). */
+/** `ceiling`: turns an operation on or off for the brand (the test build only, apart from route 151's checked write). */
 async function ceilingOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'ceiling' }>): Promise<TestFakesAnswer> {
   const nowMs = Date.now()
   const used = op.room ? (await first<{ n: number }>(env.DB, operationDayInUseSql(op.operation, dayOfUse(nowMs, await brandTimeZone(env.DB)))))?.n ?? 0 : 0
@@ -439,7 +439,7 @@ async function ceilingOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'ceilin
 
 /**
  * `action`: the write tool's call through the egress's `actions` handler (or `approval_request` through the MCP server's),
- * as an active person, with a made-up run grant and a stand-in admission (N19). The rest is the real path.
+ * as an active person, with a made-up run grant and a stand-in admission. The rest is the real path.
  */
 async function actionOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'action' }>): Promise<TestFakesAnswer> {
   const member = await env.DB.prepare("SELECT id, role FROM members WHERE id = ? AND kind = 'person' AND status = 'active'").bind(op.as.memberId).first<{ id: string; role: 'member' | 'admin' }>()
@@ -486,12 +486,12 @@ async function actionOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'action'
       actionChanged: actionId => stub.actionChanged(actionId),
       poke: p => stub.poke(p),
       hubAccounts: () => stub.hubAccounts(),
-      // Stage 1 M3 (card details): the store's facts for the card, as a real request reads them.
+      // The store's facts for the card, as a real request reads them.
       cardFacts: req => stub.cardFacts(req),
-      // Stage 1 M4-W2 (N46): the hub's confirmed write tools now, as a real call reads them.
+      // The hub's confirmed write tools now, as a real call reads them.
       writeTools: () => stub.writeTools(),
     },
-    // Stage 1 M4-W2 (N49): as the egress wires it (index.ts `egressDeps`).
+    // As the egress wires it (index.ts `egressDeps`).
     ...(env.AUDIT_HASH_KEY !== undefined ? { argGuard: taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()) } : {}),
     now: () => Date.now(), sleep: ms => new Promise(r => setTimeout(r, ms)), requestId: () => `test-fakes-${crypto.randomUUID()}`, log: entry => console.log(entry),
   }
@@ -509,7 +509,7 @@ async function actionOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'action'
   const actionId = tool.structuredContent?.approval_id
   const action = typeof actionId === 'string' ? await env.DB.prepare('SELECT * FROM outbox_actions WHERE id = ?').bind(actionId).first<OutboxActionRow>() : null
   if (!action) return refuse(502, 'no_action', 'the tool answered no action')
-  // Stage 1 M3-B (N22): a call that joined a batch names its item on that batch.
+  // A call that joined a batch names its item on that batch.
   const n = tool.structuredContent?.item
   if (typeof n === 'number') {
     const item = await env.DB.prepare('SELECT * FROM outbox_items WHERE action_id = ? AND n = ?').bind(action.id, n).first<OutboxItemRow>()

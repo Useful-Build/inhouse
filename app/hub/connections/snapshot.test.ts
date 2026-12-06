@@ -1,4 +1,4 @@
-// The snapshot's pure rules (connections/snapshot.ts, Stage 1 M4-H, N43, N45): the admission bounds, our names, how a
+// The snapshot's pure rules (connections/snapshot.ts): the admission bounds, our names, how a
 // list is merged into what the record holds, freshness and the confirm. Ways it could go wrong, written first: a tool
 // past a bound stored with its text (and so shown or confirmable); a bound off by one; a name that depends on page order,
 // runs past 50 or is given again after its tool left; a never-reviewed tool kept as `gone` forever; a reviewed one

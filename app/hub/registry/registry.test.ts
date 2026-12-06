@@ -162,7 +162,7 @@ describe('the read gateway logic (property 9)', () => {
     nowMs: () => 0,
   })
 
-  /** A registry that skipped buildRegistry's rules, as a P6 module with another mode could reach the gateway. */
+  /** A registry that skipped buildRegistry's rules, as a later module with another mode could reach the gateway. */
   const withMode = (mode: string): Registry => {
     const base = buildRegistry([mod({ tools: [tool({ run: async ctx => ctx.shopify.graphql('{ a }') })] })])
     const t = base.tools.get('orders_list')!

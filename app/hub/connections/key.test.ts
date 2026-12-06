@@ -1,7 +1,7 @@
-// Path B, an API key (Stage 1 M4-B, N42): key.ts over real connection objects and M4-F's helpdesk fixture (a key server,
+// Path B, an API key: key.ts over real connection objects and the helpdesk fixture (a key server,
 // no sign-in metadata), in plain Node. Every claim about what was sent is read from a recording wrapper at the upstream
 // (it sees every header) or the fixtures' own log; each "nothing happened" has a control in the same test (the clean
-// path of the same world). Ways it can fail, written first (N53's plants for B, and the brief's tests):
+// path of the same world). Ways it can fail, written first:
 //  1. a key is saved before its check, or a wrong key is saved at all, or a replacement overwrites the key in use before
 //     its own check has passed (a refused or stale replacement must leave the old key and generation as they were);
 //  2. the key goes to any address but `mcp` (a listed metadata or login address, a redirect's target), or in a url or body;
@@ -46,7 +46,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks()
   const lines = consoleCalls.map(a => a.map(String).join(' '))
-  // The hub's own structured lines (index/log.ts) carry no key, and nothing else is printed (N36).
+  // The hub's own structured lines (index/log.ts) carry no key, and nothing else is printed.
   for (const l of lines) expect(l).not.toMatch(/CANARY|test-only/)
   expect(lines.filter(l => !l.startsWith('{"event":'))).toEqual([])
 })

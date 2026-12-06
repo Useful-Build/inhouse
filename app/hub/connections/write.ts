@@ -1,4 +1,4 @@
-// The MCP write call and confirmed write-tool listing (Stage 1 M4-W1, N46): fills `connectionHooks.write`,
+// The MCP write call and confirmed write-tool listing: fills `connectionHooks.write`,
 // `methodHooks.listWriteTools` and `objectOps.writeTools` in connections/hooks.ts.
 //
 // - `writeTool`: runs after connectionCall's start check, credential fetch, destination check and `beforeCall` (drift.ts),
@@ -8,10 +8,10 @@
 //   (`sdkCallTool` with `mode: 'write', session: null`).
 // - `writeResultOf`: maps a `CallResult` to a `WriteResult` with a safe ref (`"<hubName> ran"`, never the upstream body).
 // - `listWriteToolsMethod` / `writeToolsOp`: reads every confirmed `write` tool of every live, unpaused connection from
-//   its stored snapshot (never calls upstream). Tolerates missing or broken connections without failing the list (N35).
+//   its stored snapshot (never calls upstream). Tolerates missing or broken connections without failing the list.
 //
 // Protocol rules: MCP 2026-07-28 (streamable-http, server/tools, basic/patterns/mrtr) and 2025-11-25 (session management),
-// via @modelcontextprotocol/client 2.4.0 behind connectors/mcp/sdk.ts (N36).
+// via @modelcontextprotocol/client 2.4.0 behind connectors/mcp/sdk.ts.
 import { z } from 'zod'
 import type { HubResult, WriteResult, WriteToolInfo } from '../index/contract'
 import { err, hubError, ok } from '../index/errors'
@@ -29,7 +29,7 @@ export const WRITE_TOOLS = 'writeTools'
 const WriteToolListSchema = z.array(WriteToolInfoSchema)
 
 /**
- * The `connectionHooks.write` hook (N46): one `tools/call` POST, never retried.
+ * The `connectionHooks.write` hook: one `tools/call` POST, never retried.
  * When called through `connectionCall`, `call.ts` (`startRefusal`) and `driftBeforeCall` have already checked `record`;
  * the pre-checks here guard direct callers only. Any unexpected throw from `ctx.send()` is logged with a fixed code and
  * returned as `sent: 'unknown'`.
@@ -55,7 +55,7 @@ export async function writeTool(ctx: WriteContext): Promise<CallResult> {
 }
 
 /**
- * Converts a `connectionCall` write outcome into a `WriteResult` (N46): `ref` is `"<hubName> ran"`, never anything from
+ * Converts a `connectionCall` write outcome into a `WriteResult`: `ref` is `"<hubName> ran"`, never anything from
  * the server's result.
  */
 export function writeResultOf(hubName: string, call: CallResult): WriteResult {
@@ -93,8 +93,8 @@ export async function writeToolsOp(ctx: ObjectOpContext): Promise<HubResult<Writ
 }
 
 /**
- * Gateway hook (`methodHooks.listWriteTools`, N46): every confirmed `write` tool across all live, unpaused connections.
- * Never calls upstream; skips missing or broken connections without failing the list (N35).
+ * Gateway hook (`methodHooks.listWriteTools`): every confirmed `write` tool across all live, unpaused connections.
+ * Never calls upstream; skips missing or broken connections without failing the list.
  */
 export async function listWriteToolsMethod(ctx: MethodHookContext): Promise<HubResult<WriteToolInfo[]>> {
   const listed = await settledAnswer(ctx.deps.index().indexList())

@@ -1,4 +1,4 @@
-// The Library's routes (P4 W5, p4-w5 section 3): rows 62 to 66. All `brand_data`; the matrix and the request path decide
+// The Library's routes: rows 62 to 66. All `brand_data`; the matrix and the request path decide
 // who reaches a route (members and Admins; the Inhouse team under a live grant, except the upload). Every person check
 // is on the object: each id resolves to a listed file first (server/files/store.ts), and anything else answers 404,
 // never 403, so ids can't be probed; a batch with one such id changes nothing.
@@ -87,7 +87,7 @@ const PREVIEWS: Readonly<Record<string, { type: string; headers: Readonly<Record
 }
 
 /**
- * Row 172, `GET /api/library/:id/preview` (S-20): an HTML or SVG file's stored (safe) text, to show, with the same
+ * Row 172, `GET /api/library/:id/preview`: an HTML or SVG file's stored (safe) text, to show, with the same
  * object rules as the download (row 64). HTML carries its no-network CSP with `sandbox allow-scripts` and
  * `frame-ancestors 'self'`, SVG a script-free one; both `nosniff`, `private, no-store` and same-origin only. Any other
  * type, a deleted file or an unknown id is 404, and so is a load the viewer never makes (`Sec-Fetch-Dest` present and

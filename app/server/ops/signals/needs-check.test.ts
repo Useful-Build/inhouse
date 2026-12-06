@@ -1,4 +1,4 @@
-// Stage 1 M2-B's signals (N11). Ways they can fail: an open check doesn't show (or blocks a deploy instead of amber); a
+// The outbox health signals. Ways they can fail: an open check doesn't show (or blocks a deploy instead of amber); a
 // send stuck past a sweep stays green; a gate behind the agent's pause generation for longer than two sweeps stays
 // green (a gate whose `paused` agrees but whose generation is behind included), or one merely mid-sync turns red.
 import { describe, expect, it } from 'vitest'

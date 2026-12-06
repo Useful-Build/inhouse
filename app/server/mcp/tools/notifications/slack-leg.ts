@@ -1,18 +1,18 @@
-// notification_send's post to a listed Slack channel (Stage 1 M2-N; Wasim, Q3 = A): the same rule as any Slack post.
+// notification_send's post to a listed Slack channel: the same rule as any Slack post.
 // Each listed channel the call names is one `slack.channel.post` proposal through the outbox's `request` (the only way a
 // write gets in), in `tool` mode: under a live covering grant (the brand's, which an admin gives by marking the channel
 // for alerts, or the person's own "Always allow") it's approved and goes after the hold; otherwise it's a card a person
-// answers; with the operation off in the ceiling (N2: every deployable build) it's refused and nothing is written.
+// answers; with the operation off in the ceiling (every deployable build) it's refused and nothing is written.
 //
-// Admission (N14): the call is bound once, on its first listed channel, to an unused call of `notification_send` by the
+// Admission: the call is bound once, on its first listed channel, to an unused call of `notification_send` by the
 // main agent in this live turn with this exact input (a helper's call, a hand-made request, a call with other arguments
 // are refused). One call may name up to 3 channels, and the outbox keys an action on `(chat_id, tool_use_id)`, so each
 // channel's action takes the invocation's id plus the channel's (`<tool_use_id>#<channel id>`): the same call made again
 // (a replay) answers each channel's own action as it is, and a channel the first try didn't ask for is refused, never
 // asked afresh. The same notice to the same channel again in one run (another call) answers the first action, so it never
-// posts twice. The chat's owner is asked; a routine's run asks its creator (N15), and a system routine has no one to ask.
+// posts twice. The chat's owner is asked; a routine's run asks its creator, and a system routine has no one to ask.
 // The result is never waited on here (a job's or a routine's turn never waits, and a notice shouldn't hold a chat): the
-// card is in the chat and in Approvals, and the outcome reaches the agent later, as for `approval_request` (N14 `report`).
+// card is in the chat and in Approvals, and the outcome reaches the agent later, as for `approval_request` (`report`).
 import type { ActionState } from '../../../../shared/contract/actions.ts'
 import type { MemberRole } from '../../../../shared/contract/members.ts'
 import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
@@ -79,7 +79,7 @@ export function slackLeg(wiring: NotifyWiring, db: D1Database, scope: ToolScope,
         const prior = await first<{ id: string }>(db, stmt('SELECT id FROM outbox_actions WHERE chat_id = ? AND tool_use_id = ?', scope.chatId, toolUseId))
         if (!prior) return refused('not_admitted', LEG_TEXT.notAdmitted)
       }
-      // The per-run repeat rule (as `notify_sends` had before M2-N): the same notice to the same channel in this run, under
+      // The per-run repeat rule (as `notify_sends` had): the same notice to the same channel in this run, under
       // another call (a retry after a partial failure, a resumed turn), answers the first action as it is. Never a second
       // action, so never a second post. The stored arguments are the parsed ones, compared as the outbox wrote them.
       const parsed = PostArgsSchema.safeParse({ channel: channel.channelId, title: post.title, text: post.text })
@@ -105,7 +105,7 @@ export function slackLeg(wiring: NotifyWiring, db: D1Database, scope: ToolScope,
         { mode: 'tool' },
       )
       if (r.outcome === 'refused') return refused(r.reason, r.text)
-      // Stage 1 M3-A: `slack.channel.post` never collects into a batch (`coalesces: false`: a batch line can't show a
+      // `slack.channel.post` never collects into a batch (`coalesces: false`: a batch line can't show a
       // whole post). A collected post is a bug in the outbox: fail loud, never report a post as made.
       if (r.outcome === 'collected') throw new Error(`notification_send: the outbox collected a Slack post into ${r.action.id}`)
       await wiring.noted(scope, r.action.id)

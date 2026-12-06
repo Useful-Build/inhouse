@@ -1,4 +1,4 @@
-// Routes 80 to 83 (P6a W3): requests to the Inhouse team. The access matrix decides who may call each (members and Admins
+// Routes 80 to 83: requests to the Inhouse team. The access matrix decides who may call each (members and Admins
 // create and list, the Inhouse team lists and answers, only the requester withdraws); the store decides status and owner
 // inside its statement. An unknown id is 404 before the owner rule. Accepted exception: the Inhouse team reads request text
 // without a grant, because a request is addressed to it. Every refusal that carries the request carries it as `current`.

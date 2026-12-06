@@ -1,4 +1,4 @@
-// P8 C1's data health signals (#346 review M2). Ways they can fail, written down first:
+// The data health signals. Ways they can fail, written down first:
 //  1. backup_fresh reads green with no complete backup, or with one older than 26 hours (or an incomplete newer one);
 //  2. retention_fresh reads green while a store has had no `done` run for 26 hours;
 //  3. retention_overdue misses a row past its cutoff plus two days, or reds a row inside the slack;

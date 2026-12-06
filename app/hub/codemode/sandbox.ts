@@ -1,7 +1,7 @@
-// Running one script in the loader's sandbox (P5 W2, A.3; moved out of run.ts for Stage 1 M4-K1 so the Node project
+// Running one script in the loader's sandbox (a file of its own so the Node project
 // tests it with a stand-in loader). run.ts gives it the one Workers-only part, each script's RpcTarget (`bindingFor`).
 // - The id is a pure function of the code (script.ts); the deadline closes the ScriptApi, so a late call reaches nothing.
-// - M4-K1 (#808 round 1): one live run per id, and what a warm isolate may carry from earlier runs of its id
+// - One live run per id, and what a warm isolate may carry from earlier runs of its id
 //   (isolates.ts): the run waits for the id's last run to settle before it starts, learns from the loader whether it
 //   loaded the code cold, and answers `carried` (route.ts frames a code_run answer with it).
 import { DEADLINE_MS, LIMITS } from './caps'
@@ -74,7 +74,7 @@ export function createSandbox(deps: SandboxDeps): CodeMode {
       try {
         // One live run per id: an earlier run's binding is closed before this one's exists. A run that can't get its
         // turn within its deadline answers timeout without entering the isolate (one its deadline closed meanwhile
-        // enters it, and its first call is refused: codemode.workers.test.ts A.7.8).
+        // enters it, and its first call is refused: codemode.workers.test.ts).
         release = await ledger.acquire(id, deadlineMs - (now() - started), () => {
           expired = true
           api.close()

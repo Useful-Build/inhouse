@@ -1,4 +1,4 @@
-// The public Client ID Metadata Document's shape (Stage 1 M4-O1b, N40), the one place it is written. No imports on
+// The public Client ID Metadata Document's shape, the one place it is written. No imports on
 // purpose: the hub's fixture tests import this file to prove the fixture login server accepts exactly what the product
 // serves, and the hub's test project can't resolve the product's npm packages. The route is client-id.ts.
 

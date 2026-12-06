@@ -1,4 +1,4 @@
-// The Dynamic Worker's code and the checks on what comes back (P5 W2, A.3; Stage 1 M4-K1, N47). Plain logic so the Node
+// The Dynamic Worker's code and the checks on what comes back. Plain logic so the Node
 // project tests it.
 // - Two modules: `user.js` is the model's function body inside `export default async (shop, tools) => { ... }`;
 //   `script.js` is fixed (`CODE_WRAPPER`), imports it and returns JSON.stringify of its result. Workers forbid code
@@ -9,8 +9,7 @@
 //   rule, and the pricing's count per id): never a run id, a scope, a connection, a time or a random value. Nothing per
 //   call is in `env`.
 // - The hub trusts nothing the sandbox returns: a string of at most MAX_RETURN_BYTES (UTF-8), parsed here. The wrapper
-//   refuses a non-string or over-long return before it crosses (review round 1 L1); the hub's check stays.
-// - Stage 1 M4-G: P5's Shopify-only wrapper (`cm1-` ids, shopify_script_run's) is gone with that tool.
+//   refuses a non-string or over-long return before it crosses; the hub's check stays.
 import { COMPATIBILITY_DATE, MAX_ERROR_CHARS, MAX_RETURN_BYTES } from './caps'
 
 export const BAD_RETURN = 'script must return a small JSON value'

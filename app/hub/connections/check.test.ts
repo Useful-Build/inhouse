@@ -1,7 +1,7 @@
-// The connection check (connections/check.ts, Stage 1 M4-D, N39) over real connection objects and M4-F's fixtures, in plain
-// Node. M4-D owns the wire proof with the `none` path; the credentialed paths are exercised here with a test credential
-// hook standing in for M4-B and M4-O1a (their own packages prove their hooks). Every claim about what was sent is read
-// from the fixtures' request log. Ways it can fail, written first (N53's plants for D):
+// The connection check (connections/check.ts) over real connection objects and the fixtures, in plain
+// Node. The wire proof is with the `none` path; the credentialed paths are exercised here with a test credential
+// hook standing in for the key and sign-in senders (their own tests prove their hooks). Every claim about what was sent is read
+// from the fixtures' request log. Ways it can fail, written first:
 //  1. a tool called (the fixture's call log and the log's `tools/call` lines);
 //  2. a credential on the second half's requests, or the second half skipped (an open server would pass the check);
 //  3. the second half reusing the first's session or era cache (it must be a fresh client);
@@ -84,7 +84,7 @@ describe('the rule (runCheck)', () => {
       const l = listingOfHubError({ code, message: 'x' })
       expect(l.ok === false && 'reason' in l && (CONNECT_REASONS as readonly string[]).includes(l.reason), code).toBe(true)
     }
-    // #695: an unreadable answer from the hub is the same reason as one the SDK reads as malformed, and not a refusal.
+    // An unreadable answer from the hub is the same reason as one the SDK reads as malformed, and not a refusal.
     expect(listingOfHubError({ code: 'upstream_malformed', message: 'x' })).toEqual({ ok: false, reason: 'list_unreadable', refused: false })
     // Only a 401 or a 403 counts as a refusal for want of a credential; any other rejection is not proof.
     for (const reason of ['unauthorized', 'forbidden', 'insufficient_scope'] as const) expect(listingOfSdk({ kind: 'error', reason, sent: 'no', wire: [] })).toMatchObject({ refused: true })

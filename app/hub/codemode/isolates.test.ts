@@ -1,5 +1,5 @@
-// Warm isolates (Stage 1 M4-K1, #808 round 1): the loader reuses an isolate for the same id, and the id is the code's
-// alone (N47), so a script's module state can outlive its run. Here with a stand-in loader that keeps one `state` object
+// Warm isolates: the loader reuses an isolate for the same id, and the id is the code's
+// alone, so a script's module state can outlive its run. Here with a stand-in loader that keeps one `state` object
 // per id until it loads the id cold again (the real one runs in code-run.workers.test.ts). Ways it could go wrong:
 //  - a later run of the same code returns a connection's data an earlier run stashed, with no calls and no framing
 //    (even after a trust flip or a pause);
@@ -20,7 +20,7 @@ import { shopifyConnector } from '../packs/ecommerce-shopify/route'
 const run: CallerScope = { kind: 'run', runId: 'run-iso', principalId: 'p-1', requestId: 'req-iso' }
 
 /**
- * A clock the test moves (CH-15: no wall-clock asserts): `now` reads it, and a timer, in the ledger's form or the
+ * A clock the test moves (no wall-clock asserts): `now` reads it, and a timer, in the ledger's form or the
  * sandbox's, fires once `advance` passes its due time. Nothing here waits on the real clock.
  */
 function manualClock() {

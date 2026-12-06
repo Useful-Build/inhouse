@@ -1,10 +1,10 @@
-// The S4 open question (P5 W1 section 7): with the test app's 5-scope token, does Slack hide a tool whose scope is
+// The open question: with the test app's 5-scope token, does Slack hide a tool whose scope is
 // missing, or list it and fail? Records whether `slack_search_users` (needs search:read.users) and `slack_read_file`
 // (needs files:read) are listed, then calls `slack_search_users` once. Prints outcome names only: never a token, a
 // body, a header or upstream text. The connect-side questions (the `resource` parameter, scopes after auth.revoke, the
 // same token on re-authorization) need the consent screen and are recorded by hand in the orchestrator's live check.
 //
-// `probeDetail` (Part of #697) adds what the hub's pin on Slack's era needs before it can be lifted (#696): one
+// `probeDetail` adds what the hub's pin on Slack's era needs before it can be lifted: one
 // standalone `server/discover` POST to Slack's endpoint, reported as its HTTP status and the answer's shape (a result,
 // or an in-band error and its code), and why a failed list failed. It uses only the token handed to it: never the core,
 // never a stored credential. Shapes, codes and date-shaped version strings only: never a body, a header or upstream text.
@@ -15,7 +15,7 @@ import { slackConnector } from './route'
 
 export type ProbeResult = {
   listed: { slack_search_users: boolean; slack_read_file: boolean }
-  /** `ok`, or why the list failed: so a failed list isn't read as "hidden" (#700). */
+  /** `ok`, or why the list failed: so a failed list isn't read as "hidden". */
   list: 'ok' | McpFailure
   /** `ok`, `unauthorized` or a hub error code (`scope_mismatch` = 403 insufficient_scope, `upstream_rejected` = hidden). */
   searchUsers: string
@@ -70,7 +70,7 @@ export async function probeDetail(upstream: Upstream, token: string): Promise<Pr
   const deps: SdkDeps = { upstream, now: () => Date.now(), eras: new EraCache() }
   const target: McpTarget = { endpoint: slackConnector.mcp.endpoint, generation: 0, credential: { header: 'Authorization', value: `Bearer ${token}` } }
   // The list and the call follow the hub's pin on Slack's era (`LEGACY_PINNED`), so `discoverOnce` is the only
-  // `server/discover` sent and the list answers whatever the probe got (#700, #701).
+  // `server/discover` sent and the list answers whatever the probe got.
   const era = LEGACY_PINNED.has(slackConnector.id) ? ('legacy' as const) : undefined
   const discover = await discoverOnce(upstream, token)
   const list = await sdkListTools(deps, target, { era })

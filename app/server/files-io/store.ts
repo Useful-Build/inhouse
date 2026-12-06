@@ -1,4 +1,4 @@
-// P3's `files` store slot (p3-design 8.5, 11 and 12; W3). The chat files table (`0120_chat_files`): attachments
+// The `files` store slot. The chat files table (`0120_chat_files`): attachments
 // (`input`, saved at upload) and outputs (`output`, `pending` from the egress's PUT until `confirm`). Every method takes
 // data and returns data (the store contract in server/routes.ts). The bytes live in R2 under `files/<chatId>/<fileId>`
 // (r2-keys.ts), streamed there (files-io/bytes.ts). An output is written with the SHA-256 its sender claims (R2 docs:

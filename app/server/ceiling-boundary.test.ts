@@ -1,4 +1,4 @@
-// The ceiling's one writer (Stage 1 M3-C, N26; #439 P9). Writes stay off (N2): an operation exists for a brand only
+// The ceiling's one writer. Writes stay off: an operation exists for a brand only
 // through its `permission_ceiling` row, so only permissions/ceiling.ts may write that table, only the Inhouse team's
 // route (api/ceiling.ts, through its store), the test build's hook (ops/test-fakes.ts) and the eval door may import
 // that writer, only the route calls the store's `set`, and no migration inserts a row. oxlint has no rule for SQL in a
@@ -10,7 +10,7 @@
 //  2. another module imports the writer, so a new path could turn an operation on;
 //  3. a migration seeds a row, so a deployable build has an operation on from its first boot;
 //  4. the tests' own row helper (permissions/test-support.ts) reaches a non-test module;
-//  5. another module calls the store's `set` (`Stores.ceiling.set`), a second path to the writer (#520; the store also
+//  5. another module calls the store's `set` (`Stores.ceiling.set`), a second path to the writer (the store also
 //     refuses while editing is off, server/api/ceiling.test.ts);
 //  6. the scan itself goes blind: an import from another folder (app/ops, app/hub) isn't resolved to the file it names.
 import { describe, expect, it } from 'vitest'
@@ -36,7 +36,7 @@ function normalise(path: string): string {
 /** A glob key as a path relative to app/: `./x` is server/x, `../x` is x. */
 const appPath = (key: string): string => normalise(`server/${key}`)
 
-/** A test, or a test's helper: these write rows directly by design (N2). */
+/** A test, or a test's helper: these write rows directly by design. */
 const isTest = (f: string) => /\.(test|spec)\.[cm]?[jt]sx?$/.test(f) || f.endsWith('/test-support.ts') || f.endsWith('/test-arbitraries.ts')
 const all = Object.fromEntries(Object.entries(glob).map(([k, v]) => [appPath(k), v]))
 const sources = Object.fromEntries(Object.entries(all).filter(([f]) => !isTest(f)))
@@ -44,13 +44,13 @@ const sources = Object.fromEntries(Object.entries(all).filter(([f]) => !isTest(f
 const WRITER = 'server/permissions/ceiling.ts'
 const HELPER = 'server/permissions/test-support.ts'
 /**
- * The modules that may import the writer (N26): the route's store (api/ceiling-store.ts, split from api/ceiling.ts so
+ * The modules that may import the writer: the route's store (api/ceiling-store.ts, split from api/ceiling.ts so
  * the stores load in plain Node) and the test build's hook.
  */
 const IMPORTERS = ['server/api/ceiling-store.ts', 'server/ops/test-fakes.ts']
 /**
- * The eval door (M3-R, Q3 = D): the harness seeds and resets the eval deployment's ceiling through `wrangler d1 execute`
- * from Node, so it can't import the Worker's writer and writes its own SQL. It is the one named exception (N26 lets the
+ * The eval door: the harness seeds and resets the eval deployment's ceiling through `wrangler d1 execute`
+ * from Node, so it can't import the Worker's writer and writes its own SQL. It is the one named exception (the rule lets the
  * eval door set rows), and only it.
  */
 const EVAL_DOOR = 'evals/targets/write-door.ts'

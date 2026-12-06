@@ -1,7 +1,7 @@
-// #810 (taken by M4-K3): a script's read on a stale list whose refresh lists more tools than a snapshot holds (the
+// A script's read on a stale list whose refresh lists more tools than a snapshot holds (the
 // 200-tool cap). The list was read whole; only holding it was refused. So the script's call is refused for that, in its
 // own words (`upstream_rejected`), and the script is not spent: before, it read as "4 MiB read per script" and every
-// later call in the script was refused too. Over the real connection stack and M4-F's modern fixture, its list answer
+// later call in the script was refused too. Over the real connection stack and the modern fixture, its list answer
 // grown past the cap on the wire.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createMcpFixtures, type McpFixtures } from '../../test/upstreams/mcp/index'

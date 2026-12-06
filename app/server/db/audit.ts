@@ -1,4 +1,4 @@
-// The audit writer (p2-design section 8, decision Q3). Every change and its line go in one `DB.batch`; the line's insert
+// The audit writer. Every change and its line go in one `DB.batch`; the line's insert
 // is `INSERT ... SELECT ... WHERE EXISTS (the changed row, stamped by this write)`, so a change that matched no row (a
 // stale ifRev, a refused guard) writes no line. Arguments are checked against `AuditArgsSchema` before anything runs:
 // people by member id only, a setting's value only for an audit-safe key, else its length and an HMAC.
@@ -8,13 +8,11 @@ import { stmt } from './sql-statement.ts'
 import type { SqlValue, Stmt } from './sql-statement.ts'
 
 export type TargetKind = 'member' | 'setting' | 'grant' | 'memory'
-  // P5 (p5-w1)
   | 'connector'
-  // P5 (p5-w4)
   | 'channel'
-  // P6a (PR0): a request to the Inhouse team (W3, `team_requests`).
+  // A request to the Inhouse team (`team_requests`).
   | 'team_request'
-  // P6a brand skills (`brand_skills`).
+  // Brand skills (`brand_skills`).
   | 'brand_skill'
 
 export interface LineInput {
@@ -28,17 +26,15 @@ export interface LineInput {
 /** The row the change touched, found by `where` (with `params`) and the write's `stamp` on its `req_id`. */
 export interface Guard {
   table: 'members' | 'settings' | 'support_grants' | 'memories' | 'today_aside' | 'privacy_requests'
-    // P5 (p5-w1)
     | 'connector_accounts'
-    // P5 (p5-w4)
     | 'notify_channels'
-    // P6a (PR0): W3's table (0470_team_requests.sql).
+    // The team requests table (0470_team_requests.sql).
     | 'team_requests'
-    // P6a brand skills (0471_brand_skills.sql).
+    // Brand skills (0471_brand_skills.sql).
     | 'brand_skills'
-    // Stage 1 M2-Q (0740_questions.sql).
+    // Questions (0740_questions.sql).
     | 'questions'
-    // Stage 1 M4-R2 (0800_tool_connections.sql).
+    // Tool connections (0800_tool_connections.sql).
     | 'tool_connections'
   where: string
   params: readonly SqlValue[]

@@ -1,5 +1,5 @@
-// A built connector's key, in workerd (Stage 1 M4-B, N50): the connector's real code in the hub's own LOADER, through
-// connectionCall's built-connector branch, a connection object and the key's check, against the REST fixture (M4-F). The
+// A built connector's key, in workerd: the connector's real code in the hub's own LOADER, through
+// connectionCall's built-connector branch, a connection object and the key's check, against the REST fixture. The
 // fixture stands in for the service: its log is what reached it. Ways it can fail, written first:
 //  1. a wrong key is saved, or the check asks the service nothing (a key proved by a list alone, which needs none);
 //  2. the key reaches any host but the connector's own, or the connector's own code, answer or the record holds it;
@@ -59,7 +59,7 @@ async function world() {
     connectors: { find: id => builtConnector(id, [CONNECTOR]), call: (host, req) => connectorCall({ ...host, loader: E.LOADER }, req) },
   })
   w.cores.set(ID, core)
-  // `prepare` still answers `not_built` for a connector's binding (gateway.ts; M4-P2 lifts it with the catalog's first entry),
+  // `prepare` still answers `not_built` for a connector's binding (gateway.ts; the catalog's first entry lifts it),
   // so the record is the one a prepare would write.
   const base = preparedRecord({ slug: 'orders', input: { transport: 'connector', connector: CONNECTOR.id, settings: {} }, adminMaySignIn: false, memberId: 'mem_test_inhouse', nowMs: w.clock.ms, after: null })
   w.store(ID).put('record', { ...base, listed: true })

@@ -1,4 +1,4 @@
-// One MCP write from the outbox (Stage 1 M4-W2, N46): what the WriteGateway (outbox-entry/gateway.ts) runs for
+// One MCP write from the outbox: what the WriteGateway (outbox-entry/gateway.ts) runs for
 // `mcp.tool.call`, inside the connection's own SignIn object, through `connectionOp` (hooks.ts `objectOps`).
 //
 // - The product names the connection (the request's `accountId`, `mcp:<slug>`), the server's tool name and the pins it

@@ -1,5 +1,5 @@
-// A tool definition's hash (Stage 1 M4-H, N43): SHA-256 of the canonical JSON of `{ name, title, description,
-// inputSchema, outputSchema }`, and on a built connector's transport its read or write mark too (N50). The snapshot keeps
+// A tool definition's hash: SHA-256 of the canonical JSON of `{ name, title, description,
+// inputSchema, outputSchema }`, and on a built connector's transport its read or write mark too. The snapshot keeps
 // it as `defHash`; a confirm is made for one hash, and a hash that isn't the confirmed one hides the tool (drift.ts).
 //
 // Canonical JSON: object keys sorted (by UTF-16 code unit, as JSON.stringify's own order can't be relied on), arrays in
@@ -8,9 +8,9 @@
 // `examples`) is kept exactly, a `required` or `type` key there included. A missing field and `undefined` are left out,
 // so a server that drops an empty `title` doesn't change the hash; `null` is kept. Nothing else is normalised: a
 // different string, number or nesting is a different definition. Every object is built with no prototype, so an own
-// `__proto__` key (JSON.parse makes one) is kept and hashed like any other (#788).
+// `__proto__` key (JSON.parse makes one) is kept and hashed like any other.
 //
-// Not hashed: `annotations` (the server's read-only label is a hint the reviewer sees, never the authority, N43).
+// Not hashed: `annotations` (the server's read-only label is a hint the reviewer sees, never the authority).
 //
 // Said plainly (the write-up): a hash catches a changed description or schema, not a server that changes what a tool does
 // under the same definition.
@@ -51,7 +51,7 @@ export function canonical(value: unknown, key: string | null = null, data = fals
     return items
   }
   if (typeof value === 'object') {
-    // No prototype: `out['__proto__'] = v` makes an own key here, as JSON.parse did (#788).
+    // No prototype: `out['__proto__'] = v` makes an own key here, as JSON.parse did.
     const out = Object.create(null) as Record<string, unknown>
     // Under a name map the keys are names (a property called `enum` holds a schema, not data).
     const names = !data && key !== null && NAME_MAPS.has(key)
@@ -68,7 +68,7 @@ export function canonical(value: unknown, key: string | null = null, data = fals
 /** The canonical JSON text of a value. */
 export const canonicalJson = (value: unknown): string => JSON.stringify(canonical(value))
 
-/** The definition's hash: 64 lowercase hex characters. `mark`: a built connector's read or write mark (N50). */
+/** The definition's hash: 64 lowercase hex characters. `mark`: a built connector's read or write mark. */
 export async function definitionHash(def: HashedDefinition, mark?: 'read' | 'write'): Promise<string> {
   const hashed: Record<string, unknown> = Object.assign(Object.create(null) as Record<string, unknown>, {
     name: def.name,

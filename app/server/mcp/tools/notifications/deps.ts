@@ -1,6 +1,6 @@
-// What notification_send needs beyond the database. Since Stage 1 M2-N (Q3 = A) its post to a listed Slack channel goes
+// What notification_send needs beyond the database. Its post to a listed Slack channel goes
 // through the outbox as `slack.channel.post`, so the tool needs what `approval_request` needs from the egress (the hub's
-// word on the accounts, N14's admission, the routine's asker, the chat's `ask` part) plus the send's task on BrandAgent
+// word on the accounts, the admission, the routine's asker, the chat's `ask` part) plus the send's task on BrandAgent
 // for a post a grant approves. The egress builds this with `notifyDeps(notifyWiring(...))` and passes it on without
 // looking inside: the egress imports only these two factories, never app/server/notify-slack/** or the hub's contract
 // types (a lint rule checks). The tool no longer holds the hub's delivery binding at all: only the server's own notices
@@ -19,7 +19,7 @@ declare const opaque: unique symbol
 /** Opaque outside this folder: built only by `notifyDeps`, read only by the notifications tool. */
 export type NotifyDeps = { readonly [opaque]: true }
 
-/** N14's admission for one `notification_send` call: the invocation's `tool_use_id`, the turn's job, and whether it's a replay. */
+/** The admission for one `notification_send` call: the invocation's `tool_use_id`, the turn's job, and whether it's a replay. */
 export interface NotifyAdmitted { toolUseId: string; jobId: string | null; replay: boolean }
 
 /** What the Slack leg needs from the egress (the same seam as `approval_request`'s, plus the send's task). */
@@ -27,13 +27,13 @@ export interface NotifyWiring {
   /** The hub's word on each connected account: paused and the label a person reads (outbox/facts.ts). */
   hubAccounts(): Promise<readonly HubAccountFacts[]>
   /**
-   * N14's admission: binds this call to an unused call of `notification_send` by the main agent in this live turn, with
+   * The admission: binds this call to an unused call of `notification_send` by the main agent in this live turn, with
    * this input, and marks it used. Null refuses (a helper's call, a hand-made request, a call with other arguments).
    */
   admit(scope: ToolScope, input: unknown): Promise<NotifyAdmitted | null>
   /** A routine's run (`m_system`) asks the routine's creator, if still an active person; null for a system routine. */
   routineAsker(scope: ToolScope): Promise<Asker | null>
-  /** Stage 2 S-41: a routine's run's routine and instruction digest (approvals' `routineRef`); absent or null: none. */
+  /** A routine's run's routine and instruction digest (approvals' `routineRef`); absent or null: none. */
   routineRef?(scope: ToolScope): Promise<RoutineRef | null>
   /** A card was made or found for this turn: its `ask` part and the chat's `action.updated`. */
   noted(scope: ToolScope, actionId: string): Promise<void>
