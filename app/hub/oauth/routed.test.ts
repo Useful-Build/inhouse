@@ -1,4 +1,4 @@
-// #813 round 1 (Stage 1 M4-X): where a sign-in's return goes, at the gateway, before any SignIn object is addressed. Ways it
+// Where a sign-in's return goes, at the gateway, before any SignIn object is addressed. Ways it
 // can fail, written first (each a planted break in the PR body):
 //  1. a state naming a connection the index doesn't list wakes that connection's object (one object per made-up slug);
 //  2. deps that can't say whether a connection is listed let the return through (it must fail closed);

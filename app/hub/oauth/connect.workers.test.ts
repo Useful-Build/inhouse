@@ -1,4 +1,4 @@
-// P5 W1 on workerd (CI, the test config): SignIn on real SQLite with the fake OAuth MCP server through H0's seam, a
+// On workerd (CI, the test config): SignIn on real SQLite with the fake OAuth MCP server through H0's seam, a
 // connect across eviction, the alarm refreshing a rotating token and sweeping a non-expiring one, and ConnectGateway
 // and ReadGateway through the Worker's exports. Needs the orchestrator's lines: the `notes` test connector in
 // loadRegistry's guarded branch, `CONNECT_REDIRECT_URI` in wrangler.hub.test.jsonc, and index.ts's ConnectGateway

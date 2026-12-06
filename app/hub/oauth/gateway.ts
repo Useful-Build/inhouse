@@ -1,4 +1,4 @@
-// ConnectGateway's logic (P5 W1 section 3), as plain functions over the registry and the account's SignIn, so the
+// ConnectGateway's logic (connect plan section 3), as plain functions over the registry and the account's SignIn, so the
 // Node project tests it without workerd. entry.ts is the WorkerEntrypoint over these.
 // - `scope.kind` must be `server` on every method (the runner's `run` scope is refused).
 // - Every argument is parsed; the state's prefix only routes to the right SignIn, the binding is the stored item.
@@ -6,9 +6,9 @@
 // - Every SignIn answer is read through `settledAnswer`: copied as plain data and released, never passed on as is (an
 //   answer passed on as is carries its disposer, which keeps the call open until the product's caller, maybe a Durable
 //   Object, disposes it).
-// - Stage 1 M4-R1 (N35): the connection methods are connections/gateway.ts's, re-exported here; pause and disconnect
+// - The connection methods are connections/gateway.ts's, re-exported here; pause and disconnect
 //   (routes 71, 72) also take a connection's account id (`mcp:<slug>`), which no registry module names.
-// - Stage 1 M4-O1a (N40; #674, #686): the return's `actorKind` and `iss` are parsed with `ConnectReturnSchema` on every
+// - The return's `actorKind` and `iss` are parsed with `ConnectReturnSchema` on every
 //   completeConnect and failConnect, before the state is routed or taken: a missing or malformed one is `invalid_args`,
 //   never read as "none". A connection's state (`mcp:<slug>` prefix) routes to that connection's object, which checks
 //   them against its pending item. Every refusal here comes before the take, so none is one of the product's `PROVEN`.
@@ -40,15 +40,15 @@ export type ConnectDeps = {
   registry: Registry
   isConfigured(connector: HubConnector): boolean
   signIn(accountId: string): ConnectStub
-  /** Stage 1 M2-D: the store handle a connector's writes go to (Shopify's write app), or null. */
+  /** The store handle a connector's writes go to (Shopify's write app), or null. */
   shopOf?(connector: HubConnector): string | null
   /**
-   * Stage 1 M3-S2 (N21): the currency of the store a connector's writes go to, asked only for a row that names a store;
-   * null when unknown. Read through the write SignIn's `shopCurrency` when the write app is configured (Stage 2 A0).
+   * The currency of the store a connector's writes go to, asked only for a row that names a store;
+   * null when unknown. Read through the write SignIn's `shopCurrency` when the write app is configured.
    */
   currencyOf?(connector: HubConnector): Promise<string | null>
   /**
-   * Stage 1 M4-X (#813): whether the connections index (`__connections__`, N35: the one list of connections) lists this
+   * Whether the connections index (`__connections__`: the one list of connections) lists this
    * connection. A sign-in's return for one it doesn't list is refused before that connection's object is addressed, so a
    * forged `mcp:<slug>` state wakes no object. Absent: every connection return is refused (fail closed).
    */
@@ -85,8 +85,8 @@ export async function startConnect(deps: ConnectDeps, scope: CallerScope, req: {
 }
 
 /**
- * The state's account when it routes to a known oauth_mcp connector, or to a connection (`mcp:<slug>`, N40) the index lists
- * (#813: a made-up slug wakes no object). A routing hint only: the object takes the state and decides.
+ * The state's account when it routes to a known oauth_mcp connector, or to a connection (`mcp:<slug>`) the index lists
+ * (a made-up slug wakes no object). A routing hint only: the object takes the state and decides.
  */
 async function routedAccount(deps: ConnectDeps, state: unknown): Promise<string | null> {
   if (!ConnectStateSchema.safeParse(state).success) return null
@@ -97,13 +97,13 @@ async function routedAccount(deps: ConnectDeps, state: unknown): Promise<string 
 }
 
 /**
- * Stage 1 M4-X (#813): an Admin's return is only ever a connection's (route 165 is the only start an Admin makes). An
+ * An Admin's return is only ever a connection's (route 165 is the only start an Admin makes). An
  * admin-kind return on any other state (Slack's) is refused before its object, so it can neither finish that connect nor
  * spend the Inhouse team's pending state.
  */
 const adminOffConnection = (back: ConnectReturn, accountId: string) => back.actorKind === 'admin' && !isConnectionAccount(accountId)
 
-/** The return's two fields (#674), required: exactly `ConnectReturnSchema`'s, or null. */
+/** The return's two fields, required: exactly `ConnectReturnSchema`'s, or null. */
 function connectReturnOf(req: { actorKind?: unknown; iss?: unknown }): ConnectReturn | null {
   const parsed = ConnectReturnSchema.safeParse({ actorKind: req.actorKind, iss: req.iss })
   return parsed.success ? parsed.data : null
@@ -136,7 +136,7 @@ export async function failConnect(deps: ConnectDeps, scope: CallerScope, req: { 
   return settledAnswer(deps.signIn(accountId).failConnect({ state: req.state, memberId: req.memberId, ...back }))
 }
 
-/** OAuth accounts only (OC-W1-8): Shopify's credentials are deployment config with no connect flow to bring it back. */
+/** OAuth accounts only : Shopify's credentials are deployment config with no connect flow to bring it back. */
 export async function disconnect(deps: ConnectDeps, scope: CallerScope, accountId: string): Promise<HubResult<{ revoked: boolean }>> {
   if (!serverScope(scope)) return err('invalid_args', 'scope')
   if (!AccountIdSchema.safeParse(accountId).success) return err('invalid_args', 'accountId')

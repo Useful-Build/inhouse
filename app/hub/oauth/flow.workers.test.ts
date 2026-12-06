@@ -1,4 +1,4 @@
-// Stage 1 M4-O1a in workerd (N40): a connection's sign-in starts through the Worker's ConnectGateway with the real SignIn
+// In workerd: a connection's sign-in starts through the Worker's ConnectGateway with the real SignIn
 // objects, the test seam's fixture login server and the hub's own two return addresses from wrangler.hub.test.jsonc
 // (CONNECT_REDIRECT_URI for the Inhouse team, CONNECT_REDIRECT_URI_BRAND for an Admin, and our ID page named from the
 // brand's). The whole flow, each refusal and the plants are oauth/flow.test.ts's (plain Node, same code).

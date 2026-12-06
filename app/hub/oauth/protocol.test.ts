@@ -1,4 +1,4 @@
-// P5 W1 brief "Unit cases": Slack's token answers, scope parsing, discovery refusals, the host check, and the MCP
+// Unit cases: Slack's token answers, scope parsing, discovery refusals, the host check, and the MCP
 // client's answers (isError, an SSE single event, 4 MiB + 1, 403 insufficient_scope). Literal fixtures throughout.
 import { describe, expect, it, vi } from 'vitest'
 import { reviewedCall } from '../connectors/mcp/reviewed-call'
@@ -167,7 +167,7 @@ describe('the MCP client (the SDK wrapper, through reviewed-call.ts since M4-C2)
 
   it('one invalid or unknown content part fails the whole read as upstream_malformed (the SDK checks the schema; strict on purpose, #695)', async () => {
     // The old client dropped and counted such a part; the SDK refuses a result that breaks the CallToolResult schema.
-    // #695: the strict reading stays; it answers upstream_malformed, not upstream_unavailable (the server did answer).
+    // The strict reading stays; it answers upstream_malformed, not upstream_unavailable (the server did answer).
     const answer = (part: Record<string, unknown>) => (id: unknown) => json({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: 'hi' }, part] } })
     expect(await call(answer({ type: 'image', data: 'x' }))).toEqual({ kind: 'error', code: 'upstream_malformed' })
     expect(await call(answer({ type: 'widget', value: 1 }))).toEqual({ kind: 'error', code: 'upstream_malformed' })

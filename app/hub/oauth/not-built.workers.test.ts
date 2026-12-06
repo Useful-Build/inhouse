@@ -1,9 +1,8 @@
-// Stage 1 M4 (M4-A #675, then M4-R1): every connection method a later package owned answered `not_built` to a well-formed
+// Connection methods are built one at a time. While a method was a stub it answered `not_built` to a well-formed
 // `server` request, `invalid_args` to a malformed one and to any other scope, through the Worker's exports, and echoed
-// nothing it was sent. M4-R1 parses each request before its hook (M4-A's stubs read nothing, so a malformed request
-// answered `not_built` there); prepare, get, update, remove and the list are built (connections.workers.test.ts), and M4-D
-// built detect and the check (detect.test.ts, check.test.ts; the scope and shape checks for them stay here); M4-O1a the
-// sign-in's start (likewise); M4-B the credential (all are built now, so the first describe below is its own).
+// nothing it was sent. Each request is parsed before its hook. Every method is built now: prepare, get, update, remove
+// and the list (connections.workers.test.ts), detect and the check (detect.test.ts, check.test.ts), the sign-in's
+// start and the credential. The scope and shape checks for them stay here.
 // Ways it can go wrong, written first: a hook answers ok or another code (a caller would treat a half-built method as
 // working); a `run` scope gets past the scope check; a malformed request throws instead of answering.
 import { exports } from 'cloudflare:workers'
@@ -16,8 +15,8 @@ const gateway = exports as unknown as Record<'ConnectGateway', Record<string, (s
 
 /** Each hooked method, with a well-formed request. The list is typed so a method missing here fails the typecheck. */
 const actor = { kind: 'inhouse', memberId: 'mem_test_0001' }
-// M4-D filled detect and the check; M4-L setTrusted; M4-H listConnectionTools and confirmConnectionTools; M4-W1
-// listWriteTools; M4-O1a startConnectionSignIn; M4-B setConnectionCredential (the describes below). Every connection
+// The describes below cover detect and the check, setTrusted, listConnectionTools and confirmConnectionTools,
+// listWriteTools, startConnectionSignIn and setConnectionCredential. Every connection
 // method is built now: this describe pins the scope and shape refusals of the last one, and a connection never prepared.
 const CREDENTIAL = { actor, accountId: 'mcp:helpdesk', credential: { kind: 'key', key: 'sk_test_canary' } }
 
@@ -36,7 +35,7 @@ describe('ConnectGateway: setConnectionCredential (M4-B) refuses a malformed req
 
 describe('ConnectGateway: detect and the check (M4-D) refuse a malformed request or another scope before they reach the network', () => {
   const BUILT = { detectConnection: { actor, url: 'https://mcp.example.com/mcp' }, checkConnection: { actor, accountId: 'mcp:helpdesk' } }
-  // M4-O1a built the sign-in's start (oauth/flow.test.ts, flow.workers.test.ts): an Admin may call it (the hub checks
+  // The sign-in's start is built (oauth/flow.test.ts, flow.workers.test.ts): an Admin may call it (the hub checks
   // the connection's own rule), so only the scope and shape refusals are pinned here, plus a connection never prepared.
   it('startConnectionSignIn: invalid_args for a malformed request or a `run` scope; unknown_tool for a connection never prepared', async () => {
     const req = { actor, accountId: 'mcp:helpdesk' }

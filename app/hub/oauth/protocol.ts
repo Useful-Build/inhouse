@@ -1,4 +1,4 @@
-// The OAuth pieces of the connect flow (P5 W1 section 5): PKCE, the state, discovery, dynamic registration, the
+// The OAuth pieces of the connect flow (connect plan section 5): PKCE, the state, discovery, dynamic registration, the
 // authorization URL, the code exchange, refresh and revoke. Pure functions over an injected upstream and randomness;
 // SignIn (signin/core.ts) holds every record decision. Nothing here logs, and no result carries upstream text.
 // Docs read 2026-11-21:
@@ -20,7 +20,7 @@ import { normaliseTokenBody } from './normalise'
 export type Random = (n: number) => Uint8Array
 export const defaultRandom: Random = n => crypto.getRandomValues(new Uint8Array(n))
 
-/** OC-W1-2: a connect is one person at one screen. */
+/** A connect is one person at one screen. */
 export const STATE_TTL_MS = 10 * 60_000
 
 // ---------- PKCE and state ----------
@@ -261,7 +261,7 @@ async function tokenRequest(upstream: Upstream, c: McpConnectorModule, endpoints
     const team = typeof json.team === 'object' && json.team !== null ? (json.team as Record<string, unknown>).id : undefined
     return tokensFrom(access, json.refresh_token ?? authed.refresh_token, json.expires_in ?? authed.expires_in, splitScopes(json.scope ?? authed.scope, 'slack'), typeof team === 'string' ? team : null)
   }
-  // Generic (RFC 6749 + M4-O2 exceptions E1-E7, F1-F4): normalised through normalise.ts and classified by exceptions.ts.
+  // Generic (RFC 6749 + exceptions E1-E7, F1-F4): normalised through normalise.ts and classified by exceptions.ts.
   const norm = normaliseTokenBody(status, text ?? '', h.get('retry-after') !== null ? retryAfterMs(h) : undefined)
   if (!norm.ok) {
     if (kind === 'refresh') {

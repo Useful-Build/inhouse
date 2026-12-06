@@ -1,6 +1,6 @@
 // H0's SignIn core exactly as merged at e4104ef (fleet/connectors cut), imports re-pointed. Tests only: the differential
 // test runs the same Shopify event sequence on this and on the extended core. Never imported by hub code. Two
-// type-only edits: H0's status type, and `#lazyReseal`'s field narrowed to H0's two fields (P5 widened the union).
+// type-only edits: H0's status type, and `#lazyReseal`'s field narrowed to H0's two fields (the OAuth path widened the union).
 // The SignIn state machine over an injected store, clock, alarm and upstream, so the Node project tests all of it.
 // signin.ts is a thin wrapper over ctx.storage.kv, ctx.storage.setAlarm and Date.now().
 //
@@ -26,7 +26,7 @@ export type SignInRecord = {
   state: SignInState
   generation: number
   token: Envelope | null
-  refresh: Envelope | null // P5's rotating providers; null for client credentials
+  refresh: Envelope | null // The OAuth path's rotating providers; null for client credentials
   obtainedAtMs: number | null
   expiresAtMs: number | null
   scopes: string[]
@@ -68,7 +68,7 @@ export type QueryRequest = {
 
 export type GrantOutcome = { ok: true; generation: number } | { ok: false; code: HubErrorCode; detail?: string }
 
-/** H0's status shape (P5 added fields to the contract's AccountStatus). */
+/** H0's status shape (the OAuth path added fields to the contract's AccountStatus). */
 type AccountStatus = Omit<FullAccountStatus, 'paused' | 'kind' | 'connectedBy' | 'connectedAt' | 'revokeFailedAt' | 'needsReconnect'>
 
 const RECORD = 'record'
@@ -362,7 +362,7 @@ export class H0SignInCore {
     return ok({ kid: after.token?.kid ?? ring.ring.current, changed })
   }
 
-  /** P5's caller. Token and refresh deleted, generation + 1, alarm deleted; only P5's connect leaves this state. */
+  /** The OAuth path's caller. Token and refresh deleted, generation + 1, alarm deleted; only the connect flow leaves this state. */
   async disconnect(accountId: string): Promise<HubResult<{ generation: number }>> {
     const r = this.#recordFor(accountId)
     if (!r) return err('internal')
@@ -386,7 +386,7 @@ export class H0SignInCore {
     return ok({ generation: next.generation })
   }
 
-  /** One-time pending items (OC 14, for P5's OAuth state and PKCE verifier). */
+  /** One-time pending items (for the OAuth state and PKCE verifier). */
   async putPending(key: string, data: unknown, ttlMs: number): Promise<HubResult<{ expiresAtMs: number }>> {
     if (typeof key !== 'string' || key.length === 0) return err('invalid_args')
     if (typeof ttlMs !== 'number' || !Number.isFinite(ttlMs) || ttlMs <= 0 || ttlMs > MAX_PENDING_TTL_MS) {

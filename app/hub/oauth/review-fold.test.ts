@@ -1,4 +1,4 @@
-// The #248 review fold (B2, 2026-11-21): a 404 on a reused MCP session, the live-token guard under interleaving, the
+// Review follow-ups: a 404 on a reused MCP session, the live-token guard under interleaving, the
 // generation check on the same-token failed-check write, refresh backoff, re-sealing a disconnected account's client,
 // the issuer check, the policy check in mcpCall, the DM scope rule and the sweep re-arm. Oracles are literals.
 import { fc, test } from '@fast-check/vitest'

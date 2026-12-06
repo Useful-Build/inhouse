@@ -1,4 +1,4 @@
-// Test kit for P5 W1's OAuth path (tests only; never imported by hub code). One SignIn core per account over H0's
+// Test kit for the OAuth path (tests only; never imported by hub code). One SignIn core per account over H0's
 // in-memory store, a clock, an alarm that answers getAlarm, deterministic randomness and the fake OAuth MCP server.
 import type { KeyRingResult } from '../../crypto/keyring'
 import { parseKeyRing } from '../../crypto/keyring'

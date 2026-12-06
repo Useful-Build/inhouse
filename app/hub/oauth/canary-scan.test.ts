@@ -1,4 +1,4 @@
-// Canary scan for M4-O2 (N41, connect plan section 9 checklist 4).
+// Canary scan for the OAuth response normaliser (connect plan section 9 checklist 4).
 //
 // Runs sign-in, dynamic client registration, renewal, and revocation through happy paths and every failure branch
 // using fixture-only canary values for the authorization code, PKCE verifier, access token, refresh token, client
@@ -11,9 +11,9 @@
 // - Durable Object KV storage (`store.map`)
 //
 // Sinks not present in ConnWorld (covered in product-side tests): product Worker logs, D1 audit rows, HTTP 303
-// redirects, and trace events. The API-key canary belongs to M4-B (`credentialFor:key`).
+// redirects, and trace events. The API-key canary belongs to `credentialFor:key`.
 //
-// Known gap (N41): the platform's HTTP request log may hold the return URL's `code`, `state` and `iss` query
+// Known gap: the platform's HTTP request log may hold the return URL's `code`, `state` and `iss` query
 // parameters (the code is one-use, PKCE-bound, and expires in 10 minutes).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { endpointBaseOf, issuerOf, type ProfileId } from '../../test/upstreams/mcp/as'

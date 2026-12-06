@@ -1,11 +1,11 @@
-// The two named provider profiles (Stage 1 M4-O3, N41), both Microsoft's identity platform v2.0.
+// The two named provider profiles, both Microsoft's identity platform v2.0.
 //
 // - E8: `https://login.microsoftonline.com/common/v2.0` and `/organizations/v2.0` publish the issuer
 //   `https://login.microsoftonline.com/{tenantid}/v2.0` (read live on 2026-11-29; `/consumers/v2.0` publishes a
 //   concrete issuer, so it needs no profile). A tenant id there is a GUID.
 //   Entra's shared document doesn't advertise `authorization_response_iss_parameter_supported`, and the hub requires
-//   `iss` on this branch, so a real E8 sign-in completes only if Entra sends `iss`; otherwise it waits for Stage 2's
-//   `tid` check (#811).
+//   `iss` on this branch, so a real E8 sign-in completes only if Entra sends `iss`; otherwise it waits for a later
+//   `tid` check.
 // - E9: the v2.0 endpoints answer `invalid_target` when `resource` is sent (they take scopes instead).
 //
 // Credit: rows E8 and E9 and their reactions are carried over from Executor's

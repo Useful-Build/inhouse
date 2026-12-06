@@ -1,4 +1,4 @@
-// ConnectGateway (P5 W1): a named WorkerEntrypoint for product Worker server code only, re-exported from index.ts by
+// ConnectGateway a named WorkerEntrypoint for product Worker server code only, re-exported from index.ts by
 // an orchestrator line (`export { ConnectGateway } from '../oauth/entry'`). The logic is gateway.ts. Every method
 // returns a HubResult; an unexpected exception is logged as `internal` without its text.
 // Keeping the runner off this binding is code discipline plus checks, not structure (brief section 3): this entrypoint
@@ -64,15 +64,15 @@ async function deps(env: Env): Promise<G.ConnectDeps> {
     registry,
     isConfigured: c => isConfiguredFrom(env, record, c),
     signIn: accountId => signInFor(env, accountId) as unknown as G.ConnectStub,
-    // Stage 1 M4-X (#813): a sign-in's return names a connection the index lists, or wakes no object (N35's one list).
+    // A sign-in's return names a connection the index lists, or wakes no object (the connections index).
     connectionListed: async accountId => {
       const listed = await settledAnswer((connectionsIndexFor(env) as unknown as IndexStub).indexList())
       return listed.ok && listed.value.some(e => e.accountId === accountId)
     },
-    // Stage 1 M2-D: the store the write app writes to (its handle only), when the write app is configured; else none, so
-    // the product refuses a Shopify write (fail closed). Stage 1 M7-H1 (N79): the connector's write side, if it has one.
+    // The store the write app writes to (its handle only), when the write app is configured; else none, so
+    // the product refuses a Shopify write (fail closed). The connector's write side, if it has one.
     shopOf: c => WRITE_SIDES.get(c.id)?.shopOf(env) ?? null,
-    // Stage 1 M3-S2 (N21): the write store's currency, read by the write SignIn. Stage 2 A0: in every build, asked only
+    // The write store's currency, read by the write SignIn. In every build, asked only
     // for a connector whose write app is configured (gateway.ts asks only when `shopOf` names a store), and the write
     // SignIn reads nothing without its config.
     currencyOf: async (c: HubConnector) => {
@@ -83,9 +83,9 @@ async function deps(env: Env): Promise<G.ConnectDeps> {
   }
 }
 
-/** Stage 1 M4-R1 (N35): the connection methods' deps (connections/gateway.ts): the objects, the index and the hooks. */
+/** The connection methods' deps (connections/gateway.ts): the objects, the index and the hooks. */
 /**
- * Stage 2 A6: the hub's half of the master switch for connected tools' writes in this build, as the WriteGateway reads it
+ * The hub's half of the master switch for connected tools' writes in this build, as the WriteGateway reads it
  * (outbox-entry/entry.ts): the `MCP_WRITES` variable (connections/mcp-writes.ts), or the test build compiled in and
  * switched on (written out in full, as `connectionDeps` does, so the deployable bundle drops the branch).
  */
@@ -96,7 +96,7 @@ export function hubWritesOnFor(env: Env): boolean {
 
 export async function connectionDeps(env: Env): Promise<ConnectionGatewayDeps> {
   const resolvePublic = resolverFor(env)
-  // Stage 1 M4-P2 (N50): the built connectors prepare may name. The test build adds the kit's worked example (the guard is
+  // The built connectors prepare may name. The test build adds the kit's worked example (the guard is
   // written out in full, so the deployable bundle drops the branch and its import).
   let carried: readonly BuiltConnector[] = BUILT_CONNECTORS
   if (__INHOUSE_HUB_TEST__ && (env as Env & { INHOUSE_TEST_BUILD?: string }).INHOUSE_TEST_BUILD === '1') {
@@ -131,14 +131,14 @@ export class ConnectGateway extends WorkerEntrypoint<Env> implements ConnectApi 
     return answered(this.env, async () => G.setPaused(await deps(this.env), scope, accountId, paused))
   }
   /**
-   * `options.testShopHost` (P5 #337): in the hub's test build only, for a host its seam registers, a Shopify account's row
+   * `options.testShopHost` in the hub's test build only, for a host its seam registers, a Shopify account's row
    * comes from that test shop's own SignIn object, granted first (its token endpoint), as the turn's reads will use it.
    * Anything else with an override is refused (`invalid_args`), never answered from the real account. The guard is written
    * out in full (as index.ts shopFor), so the deployable bundle drops the branch and its imports.
    */
   async listAccounts(scope: CallerScope, options?: CallToolOptions): Promise<HubResult<AccountSummary[]>> {
     return answered(this.env, async () => {
-      // The caller's scope first (#337 round 3): nothing is granted for a caller G.listAccounts would refuse.
+      // The caller's scope first nothing is granted for a caller G.listAccounts would refuse.
       if (!G.serverScope(scope)) return err('invalid_args', 'scope')
       let shop: HubResult<{ shop: string | null }>
       if (__INHOUSE_HUB_TEST__ && (this.env as Env & { INHOUSE_TEST_BUILD?: string }).INHOUSE_TEST_BUILD === '1') {
@@ -159,8 +159,8 @@ export class ConnectGateway extends WorkerEntrypoint<Env> implements ConnectApi 
     })
   }
   /**
-   * Stage 1 M3 (card details, #488; contract.ts `cardFacts`): a `server` scope only, its request parsed strictly, then the
-   * write SignIn's read. Stage 2 A0: in every build, only when the pack's write app is configured; else `not_configured`
+   * contract.ts `cardFacts`: a `server` scope only, its request parsed strictly, then the
+   * write SignIn's read. In every build, only when the pack's write app is configured; else `not_configured`
    * and nothing is read. Not `answered`: no customer's name is kept in the test hook's list of answers.
    */
   async cardFacts(scope: CallerScope, req: CardFactsRequest): Promise<HubResult<CardFacts>> {
@@ -168,13 +168,13 @@ export class ConnectGateway extends WorkerEntrypoint<Env> implements ConnectApi 
       if (!G.serverScope(scope)) return err('invalid_args', 'scope')
       const parsed = CardFactsRequestSchema.safeParse(req)
       if (!parsed.success) return err('invalid_args', 'req')
-      // Stage 1 M7-H1 (N79): the write SignIn of the pack whose account the request names (hub/packs/writes.ts).
+      // The write SignIn of the pack whose account the request names (hub/packs/writes.ts).
       const side = writeSideOfAccount(parsed.data.accountId)
       if (side.shopOf(this.env) === null) return err('not_configured', 'shopify_write')
       return (await settledAnswer(side.writeSignIn(this.env).cardFacts(parsed.data))) as HubResult<CardFacts>
     })
   }
-  // Stage 1 M4-R1 (N35): every connection method, each parsed and scope-checked in connections/gateway.ts. Prepare, get,
+  // Every connection method, each parsed and scope-checked in connections/gateway.ts. Prepare, get,
   // update, remove and the list are built here; the rest delegate to connections/hooks.ts, `not_built` until filled.
   async detectConnection(scope: CallerScope, req: { actor: ConnectionActor; url: string }): Promise<HubResult<DetectResult>> {
     return answered(this.env, async () => G.detectConnection(await connectionDeps(this.env), scope, req))

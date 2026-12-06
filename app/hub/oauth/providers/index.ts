@@ -1,10 +1,10 @@
-// Named provider profiles (Stage 1 M4-O3, N41): the only place a security exception to the sign-in standard lives.
+// Named provider profiles: the only place a security exception to the sign-in standard lives.
 //
 // - E8, an issuer published as a template (`TemplateIssuerProfile`): the discovery origin is pinned, the connection's
 //   confirmed issuer names one concrete tenant, and the expected issuer is the published template with that tenant,
 //   compared exactly. Another tenant, a shared name in the tenant's place, or a template from any other origin or path
 //   is refused. On the template branch `iss` is required even when the shared document doesn't advertise it: the
-//   shared authorize and token addresses answer for every tenant, so `iss` is the only tenant check (#811). The SDK's `skipIssuerMetadataValidation` is set only on the one discovery call a matched profile makes,
+//   shared authorize and token addresses answer for every tenant, so `iss` is the only tenant check. The SDK's `skipIssuerMetadataValidation` is set only on the one discovery call a matched profile makes,
 //   never as a global, and our own checks replace the echo it skips.
 // - E9, a server that refuses `resource` (`NoResourceProfile`): `resource` is left out of the authorize, code and
 //   renewal requests only for an issuer a named profile lists. The resource metadata must still name our endpoint and
@@ -43,7 +43,7 @@ export type NoResourceProfile = {
 
 export type ProviderProfile = TemplateIssuerProfile | NoResourceProfile
 
-/** The profiles a deployment carries: two, each a named security exception (N41). */
+/** The profiles a deployment carries: two, each a named security exception. */
 export const PROVIDER_PROFILES: readonly ProviderProfile[] = [MICROSOFT_ENTRA_TEMPLATE_ISSUER, MICROSOFT_V2_NO_RESOURCE]
 
 const TENANT = '{tenantid}'

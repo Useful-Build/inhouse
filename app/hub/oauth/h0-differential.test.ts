@@ -1,10 +1,10 @@
-// P5 W1 brief test 9 and test 3's grep: H0's Shopify path is unchanged by the OAuth extension. The same generated
+// H0's Shopify path is unchanged by the OAuth extension. The same generated
 // event sequence runs on H0's core as merged (testing/h0-core.ts, a verbatim copy at the cut) and on the extended core;
 // results, records (envelopes compared by kid, since every seal draws a fresh IV) and log lines must be identical.
-// One deliberate difference (the #248 review, item 8d): with no record or a disconnected one, the extended alarm re-arms
+// One deliberate difference (found in review): with no record or a disconnected one, the extended alarm re-arms
 // itself at the next live one-time item's expiry, where H0 set nothing. Alarm histories are compared without those
 // entries, and a second property checks each extra entry is exactly such an expiry.
-// A second one (the P5 Tools crash fix): the extended core keeps `connectedAtMs` on a client-credentials record, set at
+// A second one (the Tools crash fix): the extended core keeps `connectedAtMs` on a client-credentials record, set at
 // the first successful grant and never moved. Records are compared without that field, and the run checks it is set
 // once, to that grant's `obtainedAtMs`, and then stays.
 import { fc, test } from '@fast-check/vitest'
