@@ -28,7 +28,8 @@ describe(FIXED, () => {
 
 // The same check in a deep share, from every run (a PR's and the queue's too): a nested run of the tests above at
 // PROP_TIER=deep PROP_SHARE=3/10, so a global count put back only for the deep tier fails here, not only in the nightly.
-// It also runs prop-seed.ts's own refusal of a global count there. Pattern: build-support/unhandled-errors.test.ts.
+// prop-seed.ts's own throw on a global numRuns is a backstop; this run catches the same regression through the body
+// count. Pattern: build-support/unhandled-errors.test.ts.
 const APP = fileURLToPath(new URL('..', import.meta.url))
 const VITEST = fileURLToPath(new URL('../node_modules/vitest/vitest.mjs', import.meta.url))
 const NESTED_MS = 120_000
