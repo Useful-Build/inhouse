@@ -126,6 +126,10 @@ test.describe('desktop', () => {
     await field(page).fill(REFUNDS_Q)
     await page.keyboard.press('Enter')
     await expect(stop(page)).toBeVisible()
+    // Held from here until Send now has gone: the refunds answer can't end on its own while the two messages are queued (on a
+    // busy runner it did, the first queued message went on its own and no stopped note came, CH-21).
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 500))
+    await expect(stop(page)).toBeVisible()
 
     // Two messages typed while it answers wait above the box, in order, not in the thread. Stop keeps its own button.
     for (const q of [MD_Q, STUCK_Q]) {
@@ -153,6 +157,7 @@ test.describe('desktop', () => {
     await expect(queued(page)).toHaveCount(1)
     await expect(queued(page).first()).toContainText(STUCK_Q)
     await expect(msg(page, STOPPED).getByRole('button', { name: 'Retry' })).toBeDisabled()
+    await page.clock.resume()
     await expect(log(page).locator('[data-md-code]')).toBeVisible({ timeout: 15_000 })
 
     // The thread reads question, note, sent-now question, its answer.

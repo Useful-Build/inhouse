@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BACKOFF_MS, describeMcpScopes, EXPIRY_MARGIN_MS, MAX_PENDING_TTL_MS, REJECTED_COOLDOWN_MS, SignInCore } from './core'
 import { ACCOUNT, API, harness, LIFETIME_S, MemStore, readQuery, ringJson, SCOPES, START_MS, type Harness } from './testing/kit'
 import { parseKeyRing } from '../crypto/keyring'
+import { MCP_SCOPE } from '../registry/registry'
 import { shopifyReadProvider } from '../packs/ecommerce-shopify/read-provider'
 
 // Quiet the JSON log lines; tests that inspect them install their own spy.
@@ -28,12 +29,15 @@ describe('MCP scope mismatch messages', () => {
     expect(describeMcpScopes([], [scope])).toBe(expected ? `missing ${scope}` : '')
   })
 
-  it('omits long malformed scopes with repeated dots in under 500 ms', () => {
+  it('omits long malformed scopes with repeated dots before the pattern reads them', () => {
+    // CH-15: held as what the pattern is asked to read, not in milliseconds. A scope past 64 characters is dropped by
+    // its length first, so no long text ever reaches the pattern (registry.test.ts holds the pattern itself).
     const scope = 'a.' + '..'.repeat(20_000) + '!'
-    const start = performance.now()
+    const read = vi.spyOn(MCP_SCOPE, 'test')
     const message = describeMcpScopes([scope, 'channels:history'], ['search:read.public'])
-    expect(performance.now() - start).toBeLessThan(500)
     expect(message).toBe('extra channels:history; missing search:read.public')
+    expect(read.mock.calls.map(([s]) => s.length)).toEqual(['channels:history'.length, 'search:read.public'.length])
+    read.mockRestore()
   })
 })
 

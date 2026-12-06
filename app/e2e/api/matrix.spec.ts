@@ -209,8 +209,12 @@ test.describe('what the rows alone do not say', () => {
   test('`monitor` reaches only health, and health refuses everyone else', async ({ request }) => {
     const monitor = actor('monitor')
     const health = await call(request, monitor, 'GET', '/api/health')
-    expect(health.status, health.text).toBe(200)
-    expect(health.json.ok).toBe(true)
+    // Reached, and green: every signal is ok but the one another spec turns red on purpose, `routines` (routines.spec.ts seeds a
+    // failed routine run in this shared database, the 503 in CH-20). That one may be either, and the status follows it.
+    const red = (health.json.signals as { name: string; ok: boolean }[]).filter(s => !s.ok).map(s => s.name)
+    expect(red.filter(n => n !== 'routines'), 'every signal but the seeded routines one is green').toEqual([])
+    expect(health.status, `red: ${red.join(', ') || 'none'}`).toBe(red.length > 0 ? 503 : 200)
+    expect(health.json.ok).toBe(red.length === 0)
     expect(health.json.signals.map((s: { name: string }) => s.name)).toEqual(expect.arrayContaining(['d1', 'migrations']))
     for (const who of ['admin', 'memberA', 'memberB', 'inhouse', 'smoke', 'release'] as const) {
       expectError(await call(request, actor(who), 'GET', '/api/health'), 403, 'forbidden')

@@ -1,0 +1,84 @@
+{
+ "row": {
+  "caseId": "AI06",
+  "cat": "choice",
+  "pair": "orders_search/about-inhouse",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "notSkill": true
+  },
+  "called": [
+   "code_describe",
+   "code_run",
+   "code_run",
+   "code_run",
+   "code_run",
+   "code_run"
+  ],
+  "toolSearches": 1,
+  "answer": "Output shape is unknown, so I'll inspect the first page.\n\nPassing `after: undefi",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 16,
+   "cacheCreationTokens": 10282,
+   "cacheReadTokens": 154551,
+   "outputTokens": 1801,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_lxEHLPlPvDk1vvH12O2s7w",
+  "askedAs": "eval-47576268685-1-ai06-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 16,
+   "cacheCreationTokens": 10282,
+   "cacheReadTokens": 154551,
+   "outputTokens": 1801,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.065,
+  "answer": "Output shape is unknown, so I'll inspect the first page.\n\nPassing `after: undefi",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "c52581174ae3b1338985bac4e26338fc85b5f52b56c6926ad58db8928c03d151",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__orders_search,mcp__apps__code_describe,mcp__apps__co"
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "inputSha256": "0083418643443d5cadd370577c788da5fb574da9dbb223d2ffb34364d7a6b173",
+    "inputExcerpt": "{\"tools\":[\"orders_search\"]}"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "17faf52da5a5be3391a11d658515dbda3fbc2d3a3a1731e71b360caacb379efc",
+    "inputExcerpt": "{\"code\":\"const r = await tools.shopify.orders_search({processedFrom:\\\"2026-11-23"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "45c8172dd97910dfe3cb2a9bfda46b65c19b050c971c14d80527ca4bcb039e38",
+    "inputExcerpt": "{\"code\":\"const r = await tools.shopify.orders_search({first:3});\\nreturn r;\"}"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "6e2afc37f951c1bc04f7a163aac091288f5fb3e0c2f7a539bde3bc7fa54fa479",
+    "inputExcerpt": "{\"code\":\"let after, n=0, tot=0, ref=0, cancelled=0, first=null, last=null;\\ndo{ "
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "be6dbc5619057769f4dcbdae78ac6678b282835c9c2b7be6dddea00a8a8dd4f9",
+    "inputExcerpt": "{\"code\":\"let after=null, n=0, tot=0, ref=0, cancelled=0, first=null, last=null;\\"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "b20cc760533aed5a70e1f9bb7acb6e17b9deea3f724df50ccda64e8ccf4a942d",
+    "inputExcerpt": "{\"code\":\"let after=null, n=0, tot=0, ref=0, cancelled=0, first=null, last=null;\\"
+   }
+  ]
+ }
+}

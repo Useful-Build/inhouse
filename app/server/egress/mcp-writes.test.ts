@@ -82,6 +82,33 @@ beforeEach(async () => {
   await ceiling(db, 'mcp.tool.call', ON)
 })
 
+/**
+ * The card shows every value, each on its own line, nothing cut. Each leaf (an empty container counts as one) must end
+ * its line exactly as the card spells it (`: ` then its JSON, or `[]` / `{}`), so `1.0` can't pass for `1` or `[ ]` for
+ * `[]` (round 1, Opus 7). That exact tail, read back, must also be the leaf as a value of its own type (CH-17), so a text
+ * "[]" can't pass for an empty list. Only the line's end is read: a `: ` inside the path or a string can't match.
+ */
+function expectCardShows(args: Record<string, unknown>) {
+  const lines = argumentLines(args)
+  const leaves: unknown[] = []
+  const walk = (v: unknown) => {
+    if (Array.isArray(v)) { if (v.length === 0) leaves.push([]); v.forEach(walk) }
+    else if (v !== null && typeof v === 'object') { const e = Object.values(v); if (e.length === 0) leaves.push({}); e.forEach(walk) }
+    // As JSON carries it (the arguments arrive as JSON): -0 is 0 there.
+    else leaves.push(JSON.parse(JSON.stringify(v)) as unknown)
+  }
+  Object.values(args).forEach(walk)
+  expect(lines).toHaveLength(Math.max(1, leaves.length))
+  const spelled = (leaf: unknown) => (Array.isArray(leaf) ? '[]' : leaf !== null && typeof leaf === 'object' ? '{}' : JSON.stringify(leaf))
+  leaves.forEach((leaf, k) => {
+    const line = lines[k]!
+    const tail = spelled(leaf)
+    expect(line.endsWith(`: ${tail}`), `${line} ends with ": ${tail}"`).toBe(true)
+    expect(JSON.parse(line.slice(line.length - tail.length)) as unknown, line).toStrictEqual(leaf)
+  })
+  for (const l of lines) expect(l).not.toMatch(/[\n\r]/)
+}
+
 describe('the arguments (N46, S-39): 32 KB, 8 levels, 200 values, and every value on the card', () => {
   it('a body nested thousands deep is refused `levels`, never a stack overflow, through the route and the function', async () => {
     // #802 round 1 (Neon): `{"a":` + 15000 `[` + `1` + 15000 `]` + `}`, under the route's 64 KiB body limit.
@@ -112,21 +139,17 @@ describe('the arguments (N46, S-39): 32 KB, 8 levels, 200 values, and every valu
   test.prop([fc.dictionary(fc.string({ minLength: 1, maxLength: 12 }), fc.jsonValue({ maxDepth: 3 }), { maxKeys: 8 })])(
     'the card shows every value, each on its own line, nothing cut', args => {
       fc.pre(argsOverCaps(args) === null)
-      const lines = argumentLines(args)
-      // Each leaf is the text its line must end with. Empty containers are written as `[]` and `{}`; every other value
-      // as its JSON, so a string "[]" (quoted) can't pass for an empty array (seed -585051015).
-      const leaves: string[] = []
-      const walk = (v: unknown) => {
-        if (Array.isArray(v)) { if (v.length === 0) leaves.push('[]'); v.forEach(walk) }
-        else if (v !== null && typeof v === 'object') { const e = Object.values(v); if (e.length === 0) leaves.push('{}'); e.forEach(walk) }
-        else leaves.push(JSON.stringify(v))
-      }
-      Object.values(args).forEach(walk)
-      expect(lines).toHaveLength(Math.max(1, leaves.length))
-      leaves.forEach((leaf, k) => expect(lines[k]!.endsWith(`: ${leaf}`)).toBe(true))
-      for (const l of lines) expect(l).not.toMatch(/[\n\r]/)
+      expectCardShows(args)
     },
   )
+
+  // CH-17: the minimal cases the property's seeds found, pinned. 856767196 and -585051015 (#854, #862): a text that
+  // reads as an empty container, against the container itself (the old oracle compared printed text; fixed in #865).
+  it.each<[string, Record<string, unknown>]>([
+    ['the text "{}" and an empty object', { a: '{}', b: {} }],
+    ['the text "[]" and an empty list', { a: '[]', b: [] }],
+    ['texts that read as a value', { a: 'null', b: '1', c: 'true', d: '"x"' }],
+  ])('the card shows every value as its own type: %s', (_, args) => expectCardShows(args))
 
   // Stage 2 A5 L3: Unicode format characters (\p{Cf}: bidi controls, zero-width chars, soft hyphen, tag chars) in any
   // key or string value at any depth must be refused so nothing can spoof an approval card. S-39: but the two joiners
@@ -210,6 +233,16 @@ describe('the arguments (N46, S-39): 32 KB, 8 levels, 200 values, and every valu
     const r = McpCallArgsSchema.safeParse({ connection: 'mcp:notes', tool: 'notes_write', arguments: args })
     expect(r.success).toBe(false)
     expect(JSON.stringify(r.error?.issues)).toContain('reserved_keys')
+  })
+
+  // CH-17: seed -1783233599 (merge-queue run 47192230346, bc3356ea) shrank to this: a top-level own `__proto__` key,
+  // made by a computed key and a spread (no JSON.parse), whose value holds U+202E. The schema let it through there; a
+  // real gap, fixed in #903 (reserved keys refused), and the generator stopped making these keys. Pinned here.
+  it('a spread-built own __proto__ key whose value holds a format character is refused (seed -1783233599)', () => {
+    const dirty: Record<string, unknown> = { ...{}, ...{ ['__proto__']: '\u202e' } }
+    expect(Object.keys(dirty)).toEqual(['__proto__'])
+    expect(argsHaveFormatChars(dirty)).toBe(true)
+    expect(McpCallArgsSchema.safeParse({ connection: 'mcp:notes', tool: 'notes_write', arguments: dirty }).success).toBe(false)
   })
 
   it('reserved keys are refused at the top, nested in objects and in lists; ordinary names that contain them pass', () => {

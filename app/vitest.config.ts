@@ -100,7 +100,9 @@ export default defineConfig({
   // The test and eval builds' compile-time switches (vite.config.ts): off here, as in the product build.
   define: { __INHOUSE_TEST_BUILD__: 'false', __INHOUSE_EVAL_BUILD__: 'false' },
   test: {
-    // The slowest property takes about 7 s at 1000 cases (the whole file about 41 s), so 25 s fails a hang fast and leaves room.
+    // Fails a hang fast. The heaviest properties (brand-agent A9, questions Q1 to Q5) take 3 to 5 s on a laptop and timed
+    // out here on a runner up to 8 times slower under load, so they run time-boxed inside it with a floor of runs
+    // (server/testing/time-boxed.ts, CH-16). Never raised to make a slow test pass.
     testTimeout: 25_000,
     // When CONTRACT_REAL_ORIGIN is set (e2e/support/test-build/serve.ts, CI's test-build contract step), the live
     // contract files (`agent.contract.test.ts`, `targets/real/watch.live.test.ts`) share one `wrangler dev` instance
@@ -119,6 +121,8 @@ export default defineConfig({
           include: [
             'src/**/*.property.test.ts', 'src/**/*.test.ts', 'build-support/**/*.test.ts', 'e2e/support/**/*.test.ts',
             'ops/**/*.test.ts', 'shared/**/*.test.ts', 'evals/**/*.test.ts', 'scripts/**/*.test.mjs',
+            // The planted leak build-support/unhandled-errors.test.ts runs vitest on (CH-25); never in the suite itself.
+            ...(process.env.INHOUSE_LEAK_PROBE === '1' ? ['build-support/leak-probe/*.probe.ts'] : []),
           ],
           // P8's ops jobs import `cloudflare:test`, so they run in the `server` project.
           // The hub's two script tests use Node's built-in runner (node:test) and run in the `hub` CI job with `node --test`
@@ -145,9 +149,10 @@ export default defineConfig({
         plugins: [workersRuntime()],
         test: {
           name: 'server',
-          include: ['server/**/*.test.ts', ...OPS_JOB_TESTS],
+          // The Workers-pool leak probe (build-support/unhandled-errors.test.ts), collected only with INHOUSE_LEAK_PROBE=1.
+          include: ['server/**/*.test.ts', ...OPS_JOB_TESTS, ...(process.env.INHOUSE_LEAK_PROBE === '1' ? ['build-support/leak-probe/*.workers-probe.ts'] : [])],
           ...(serverPure ? { exclude: ['**/node_modules/**', ...BINDING_FREE_FILES] } : {}),
-          setupFiles: [PROP_SEED, 'server/testing/apply-migrations.ts'],
+          setupFiles: [PROP_SEED, 'server/testing/apply-migrations.ts', 'server/testing/timer-throws.ts'],
           provide: { propSeed, migrated: true },
         },
       },
@@ -156,7 +161,7 @@ export default defineConfig({
         ? [{
             extends: true,
             plugins: [workersRuntime()],
-            test: { name: 'server-pure', include: [...BINDING_FREE_FILES], setupFiles: [PROP_SEED], provide: { propSeed, migrated: false } },
+            test: { name: 'server-pure', include: [...BINDING_FREE_FILES], setupFiles: [PROP_SEED, 'server/testing/timer-throws.ts'], provide: { propSeed, migrated: false } },
           }]
         : []),
     ],

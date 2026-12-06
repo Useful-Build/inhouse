@@ -13,9 +13,10 @@ import { describe, expect, it, vi } from 'vitest'
 import { RunStart } from '../../../shared/protocol/index.ts'
 import type { RunStart as Start } from '../../../shared/protocol/index.ts'
 import { PARSE_BUDGET, parseCost } from '../../../shared/answer-links.ts'
-import { drawEvent } from '../../../shared/typed-links-drawn.ts'
+import { drawEvent, drawnParses } from '../../../shared/typed-links-drawn.ts'
 import { typedLinksOf } from '../../../shared/typed-links-text.ts'
 import { d1Chat, ev, fullAnswer, inAgent, MEMBER, settle, type Harness } from '../../testing/brand-agent/core-harness.ts'
+import { DEEP, timedAsync } from '../../../shared/testing/wall-clock.ts'
 import type { SubmitTurn } from './ports.ts'
 
 const A = 'https://example.com/article?id=7'
@@ -362,6 +363,25 @@ describe('#934 round 4: an agent\'s links are drawn once, when the event is stor
     }
   }))
 
+  // CH-14: the PR run holds a send's work by what it reads and what it parses. Each stored event's drawn text is set to
+  // draw a link its text doesn't hold: a send that reads it finds the agent wrote that link first and drops it, and one
+  // that draws the events again doesn't see it and keeps it (as the true drawn text, the control, does). And `drawEvent`
+  // counts what it parses: the send parses none of the 2,000. The time it takes is held in the deep tier below.
+  it('a send in a chat of 2,000 events reads each stored drawn text, and draws none of them again', async () => {
+    const link = 'https://docs.example.com/reports/q1999?ref=chat&id=15830081'
+    for (const lie of [false, true]) {
+      await inAgent(async h => {
+        await chatOf2000(h, lie)
+        const before = drawnParses.count
+        const id = turnId(await send(h, 'k2', `Read ${B} and ${link}`))
+        await settle()
+        expect(JSON.parse(h.turn(id).web_fetch_typed_json ?? '[]'), lie ? 'stored text read' : 'control').toEqual(lie ? [] : [B])
+        // And it draws none of the 2,000 again: not one text parsed for them on the send (round 1, Opus M3).
+        expect(drawnParses.count - before, 'texts drawn on the send').toBe(0)
+      })
+    }
+  })
+
   // Held as a ratio, not in milliseconds: what a send spends reading the chat has no count this test can read, a CI
   // runner is slower than a laptop and busier, and 200 ms failed there on code that had not changed. The calibration
   // is drawing these same 2,000 events (the parse a stored event saves a send, linear in their text), timed in the same
@@ -370,7 +390,7 @@ describe('#934 round 4: an agent\'s links are drawn once, when the event is stor
   // parse budget, and loses the links), and one that compares every earlier event again for each event runs past the
   // test's 25 seconds. The best of up to three fresh objects is held, so a pause on the machine during one send is
   // dropped.
-  it('a send in a chat of 2,000 events takes at most 0.12 of the time it takes to draw them, on a fresh object and again', async () => {
+  it.runIf(DEEP)('a send in a chat of 2,000 events takes at most 0.12 of the time it takes to draw them, on a fresh object and again', async () => {
     const K = 0.12
     let best = { cold: Infinity, warm: Infinity, coldMs: Infinity, warmMs: Infinity }
     for (let run = 0; run < 3 && (best.cold >= K || best.warm >= K); run++) {
@@ -394,40 +414,15 @@ describe('#934 round 4: an agent\'s links are drawn once, when the event is stor
 async function sendsIn2000(): Promise<{ cold: number; warm: number; drawing: number }> {
   let ms = { cold: Infinity, warm: Infinity, drawing: 0 }
   await inAgent(async h => {
-    const first = turnId(await send(h, 'k1', 'Hello'))
-    await settle()
-    await h.push(first, ...fullAnswer('Done.', 1))
-    await settle()
-    const { run_id: run, last_seq: last } = h.sql.exec<{ run_id: string; last_seq: number }>('SELECT run_id, last_seq FROM runs').one()
-    const texts = Array.from({ length: 2000 }, (_, k) => `Item ${k + 1}: the **quarterly** report at [Acme docs](https://docs.example.com/reports/q${k + 1}?ref=chat&id=${(k + 1) * 7919}) says revenue grew; see https://news.example.org/a/${k + 1}. `.repeat(4))
-    // Timed in two halves (the events are alike), and twice the faster half is the calibration: a pause during the
-    // drawing would make the ratio smaller and let a slow send through.
-    const drawnTexts: ReturnType<typeof drawEvent>[] = []
-    let half = Infinity
-    for (const from of [0, 1000]) {
-      await settle()
-      const drawStarted = performance.now()
-      for (let i = from; i < from + 1000; i++) drawnTexts.push(drawEvent([texts[i]!]))
-      await settle()
-      half = Math.min(half, performance.now() - drawStarted)
-    }
-    const drawing = 2 * half
-    let chars = 0
-    for (let i = 1; i <= 2000; i++) {
-      const text = texts[i - 1]!
-      const event = { type: 'part', turnId: first, messageId: `${first}.${i}`, part: { type: 'text', text, linksChecked: true }, model: 'sonnet', at: { iso: '2100-01-01T00:00:00.000Z', ms: 0 } }
-      const { drawn, undrawable } = drawnTexts[i - 1]!
-      chars += JSON.stringify(event).length
-      h.sql.exec('INSERT INTO events (run_id, seq, turn_id, at_ms, json, drawn, undrawable) VALUES (?, ?, ?, 0, ?, ?, ?)', run, last + i, first, JSON.stringify(event), drawn, undrawable ? 1 : 0)
-    }
-    h.sql.exec('UPDATE runs SET last_seq = ? WHERE run_id = ?', last + 2000, run)
-    expect(chars).toBeGreaterThan(1_500_000)
+    const drawing = await chatOf2000(h, false)
     const timed = async (key: string, text: string) => {
       await settle()
-      const t0 = performance.now()
-      const id = turnId(await send(h, key, text))
-      await settle()
-      return { ms: performance.now() - t0, typed: h.turn(id).web_fetch_typed_json }
+      let id = ''
+      const took = await timedAsync(async () => {
+        id = turnId(await send(h, key, text))
+        await settle()
+      })
+      return { ms: took, typed: h.turn(id).web_fetch_typed_json }
     }
     // The object holds nothing in memory about these events: this is the cold send. The second is the warm one.
     const cold = await timed('k2', `Read ${B} and https://docs.example.com/reports/q1999?ref=chat&id=15830081`)
@@ -473,3 +468,40 @@ describe('the links a person typed in a turn\'s chat (chatTypedLinks)', () => {
     expect(h.core.chatTypedLinks('t_unknown')).toEqual([])
   }))
 })
+
+/**
+ * A chat of 2,000 stored events of linked answers, after one answered turn. Returns how long drawing those events took
+ * (in the deep tier; 0 otherwise). `lie`: each event's stored drawn text draws `B`, which its text doesn't hold.
+ */
+async function chatOf2000(h: Harness, lie: boolean): Promise<number> {
+  const first = turnId(await send(h, 'k1', 'Hello'))
+  await settle()
+  await h.push(first, ...fullAnswer('Done.', 1))
+  await settle()
+  const { run_id: run, last_seq: last } = h.sql.exec<{ run_id: string; last_seq: number }>('SELECT run_id, last_seq FROM runs').one()
+  const texts = Array.from({ length: 2000 }, (_, k) => `Item ${k + 1}: the **quarterly** report at [Acme docs](https://docs.example.com/reports/q${k + 1}?ref=chat&id=${(k + 1) * 7919}) says revenue grew; see https://news.example.org/a/${k + 1}. `.repeat(4))
+  // Timed in two halves (the events are alike), and twice the faster half is the calibration: a pause during the
+  // drawing would make the ratio smaller and let a slow send through.
+  const drawnTexts: ReturnType<typeof drawEvent>[] = []
+  let half = Infinity
+  for (const from of [0, 1000]) {
+    const draw = async () => {
+      for (let i = from; i < from + 1000; i++) drawnTexts.push(drawEvent([texts[i]!]))
+      await settle()
+    }
+    await settle()
+    if (DEEP) half = Math.min(half, await timedAsync(draw))
+    else await draw()
+  }
+  let chars = 0
+  for (let i = 1; i <= 2000; i++) {
+    const text = texts[i - 1]!
+    const event = { type: 'part', turnId: first, messageId: `${first}.${i}`, part: { type: 'text', text, linksChecked: true }, model: 'sonnet', at: { iso: '2100-01-01T00:00:00.000Z', ms: 0 } }
+    const { drawn, undrawable } = drawnTexts[i - 1]!
+    chars += JSON.stringify(event).length
+    h.sql.exec('INSERT INTO events (run_id, seq, turn_id, at_ms, json, drawn, undrawable) VALUES (?, ?, ?, 0, ?, ?, ?)', run, last + i, first, JSON.stringify(event), lie ? B : drawn, undrawable ? 1 : 0)
+  }
+  h.sql.exec('UPDATE runs SET last_seq = ? WHERE run_id = ?', last + 2000, run)
+  expect(chars).toBeGreaterThan(1_500_000)
+  return DEEP ? 2 * half : 0
+}

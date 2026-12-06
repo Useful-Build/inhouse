@@ -13,7 +13,7 @@
 import { expect, test } from '@playwright/test'
 import { ToolDetailSchema, ToolsDataSchema } from '../../shared/contract/tools.ts'
 import { mintTestCode } from '../../test/upstreams/mcp/server.ts'
-import { actor, call, expectError, me, newIdentity, personActor } from './kit.ts'
+import { actor, call, expectError, me, newIdentity, personActor, type Reply } from './kit.ts'
 import {
   anyContains, callbackOf, connectSlack, ensureDisconnected, fakeReset, fakeSet, fakeState, freshConnect, hook, inhouse, logMark, readTools, SLACK_ACCOUNT,
   SLACK_SCOPES, TEAM, workerLogs,
@@ -182,27 +182,72 @@ test('a refresh racing a disconnect: the end state is disconnected, no token, no
       return (await fakeState(request)).mcp.refreshSends.length
     }, { message: 'an alarm on a connected account sends a refresh once it is due', timeout: 15_000 }).toBeGreaterThan(sendsBefore)
 
+    // The race (CH-19): the fake holds the next refresh's answer, so the disconnect commits while that refresh is in flight. The alarm
+    // is fired until a refresh is seen entering: one that comes back first wasn't due yet and only re-armed itself. The hub's own alarm
+    // refreshes too: with a 1-second token it is due every half second (core.ts #doRefresh sets it), so the refresh held may be the
+    // hub's own rather than this hook's, and more than one refresh can go out between `atHold` and the hold (a CI run saw two). What
+    // must hold is that each refresh spends a different token (none sent twice), one is held, and none goes out after the disconnect.
+    const atHold = await fakeState(request)
+    await fakeSet(request, { mcp: { holdRefresh: true } })
+    let alarm: Promise<Reply> | null = null
+    let answered: Reply | null = null
+    await expect.poll(async () => {
+      if (!alarm) alarm = hook(request, { op: 'alarm', accountId: SLACK_ACCOUNT }).then(r => (answered = r))
+      if ((await fakeState(request)).mcp.heldRefreshes > 0) return true
+      if (answered) {
+        expect(answered.status, answered.text).toBe(200)
+        alarm = null
+        answered = null
+      }
+      return false
+    }, { message: 'an alarm sends a refresh and the fake holds its answer', timeout: 15_000 }).toBe(true)
+    const entered = await fakeState(request)
+    expect(entered.mcp.heldRefreshes, 'one refresh in flight: the hub sends one at a time (core.ts #grant)').toBe(1)
+    expect(entered.mcp.refreshSends.length, 'a refresh entered after the hold was set').toBeGreaterThan(atHold.mcp.refreshSends.length)
+    expect(new Set(entered.mcp.refreshSends).size, `no refresh token was sent twice: ${entered.mcp.refreshSends.join(', ')}`).toBe(entered.mcp.refreshSends.length)
+    // The fake issues the new token as the refresh arrives: the hub has it only once the held answer goes out. The one before it is the
+    // token the hub holds now (the last refresh that came back, whichever alarm sent it).
+    const raced = entered.mcp.issuedTokens.at(-1)!
+    const current = entered.mcp.issuedTokens.at(-2)!
+    expect(raced).not.toBe(current)
+
     const gone = await call(request, inhouse, 'POST', `/api/tools/${encodeURIComponent(SLACK_ACCOUNT)}/disconnect`, { json: {} })
     expect(gone.status, gone.text).toBe(200)
     const atDisconnect = await fakeState(request)
-    const mark = atDisconnect.mcp.refreshSends.length
-    // The alarm the account would have fired for its refresh, now (the hook runs the hub's alarm once).
-    const alarm = await hook(request, { op: 'alarm', accountId: SLACK_ACCOUNT })
-    expect(alarm.status, alarm.text).toBe(200)
+    expect(atDisconnect.mcp.heldRefreshes, 'the disconnect committed before the provider answered the refresh').toBe(1)
+    expect(atDisconnect.mcp.refreshSends, 'nothing else was sent while the refresh was held').toEqual(entered.mcp.refreshSends)
+    expect(atDisconnect.mcp.revoked, 'the disconnect revoked the current token at Slack').toContain(current)
+
+    await fakeSet(request, { mcp: { holdRefresh: false } })
+    // The refresh held may be the hub's own, which nothing here awaits: wait for its answer to be handled (a condition, not a wait).
+    await expect.poll(async () => (await fakeState(request)).mcp.revoked.includes(raced), {
+      message: 'the token the raced refresh brought back was revoked: the hub keeps nothing that comes back after a disconnect (core.ts #doRefresh)',
+      timeout: 15_000,
+    }).toBe(true)
+    // This hook's last alarm: still waiting if its refresh was the one held, or joined to it (core.ts #grant), or answered already.
+    const lastAlarm = alarm as Promise<Reply> | null
+    if (lastAlarm) {
+      const raceAlarm = await lastAlarm
+      expect(raceAlarm.status, raceAlarm.text).toBe(200)
+    }
+    const afterRace = await fakeState(request)
+    expect(afterRace.mcp.heldRefreshes).toBe(0)
+    expect(afterRace.mcp.refreshSends, 'no refresh request after the disconnect: the raced one was the last').toEqual(entered.mcp.refreshSends)
+    expect(afterRace.mcp.liveTokens).not.toContain(raced)
+    expect(afterRace.mcp.liveTokens).not.toContain(current)
+    expect(afterRace.mcp.issuedTokens, 'nothing issued after the raced refresh').toEqual(entered.mcp.issuedTokens)
+
+    // The alarm the account would have fired for its next refresh, now (the hook runs the hub's alarm once): it sends nothing.
+    const later = await hook(request, { op: 'alarm', accountId: SLACK_ACCOUNT })
+    expect(later.status, later.text).toBe(200)
     const after = await fakeState(request)
-    expect(after.mcp.refreshSends.length, 'no refresh request after the disconnect').toBe(mark)
-    // The account's current token (the newest the fake issued, after the control's refresh) was revoked by the disconnect, and the second
-    // alarm issued no newer one: a refresh that outlived the disconnect would have made a live token here. (The fake doesn't revoke a
-    // token a refresh replaced, so only the current one is expected dead.)
-    const current = atDisconnect.mcp.issuedTokens.at(-1)!
-    expect(after.mcp.issuedTokens, 'the alarm after the disconnect issued no token').toEqual(atDisconnect.mcp.issuedTokens)
-    expect(after.mcp.revoked, 'the current token was revoked at Slack').toContain(current)
-    expect(after.mcp.liveTokens).not.toContain(current)
+    expect(after.mcp.refreshSends.length, 'no refresh request after the disconnect').toBe(afterRace.mcp.refreshSends.length)
+    expect(after.mcp.issuedTokens, 'the alarm after the disconnect issued no token').toEqual(afterRace.mcp.issuedTokens)
     const t = await readTools(request)
     expect(t.connected).not.toContain('slack')
     expect(t.details.slack?.canDisconnect).toBe(false)
   } finally {
-    await fakeSet(request, { mcp: { rotation: false, expiresInS: 43_200 } })
+    await fakeSet(request, { mcp: { holdRefresh: false, rotation: false, expiresInS: 43_200 } })
   }
 })
 
