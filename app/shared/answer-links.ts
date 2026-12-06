@@ -35,6 +35,9 @@
 // shown or not (an image the chat loads), and an image with no text drawn as its address or as nothing. Each choice is
 // made for the whole text at once: a text whose hosts are part listed and part not can draw a mix of these, which is
 // not read (FEATURE_MAP.md S-26).
+// The page draws some nodes in an element of their own (bold, a code span, a footnote call's raised number), where the
+// address's text ends for a reader: an address across nodes is also read cut at each node's end inside it, and with
+// footnote calls' numbers left out; through more than `JAMMED_MAX` nodes it can't be read, and is removed.
 //
 // More than `JAMMED_MAX` addresses in one run of characters with no space (`https://a,https://b,...`) are one place that
 // can't be read: each start reads on to the run's end, so reading them all is quadratic. That run is removed, not the
@@ -773,6 +776,8 @@ function parseMarkdown(source: string, shift: number): { tree: TreeNode; destina
 }
 
 const BARE_START = /https?:|www\./gi
+/** `BARE_START` at one place (sticky). */
+const BARE_AT = /https?:|www\./iy
 /** Trailing characters GFM leaves out of a bare link, plus quotes, a code span's closing backtick and an autolink's `>`. */
 const TRAIL = new Set([...'.,:;!?*_~\'"`>'])
 const CLOSERS: Readonly<Record<string, string>> = { ')': '(', ']': '[', '}': '{' }
@@ -798,7 +803,13 @@ export const JAMMED_MAX = 16
 interface BareSpan { start: number; end: number; jammed?: true }
 
 /** The bare addresses in one view, as spans of the view: linear, with every step charged to the budget. */
-function bareSpans(view: string, charge: (n: number) => void): BareSpan[] {
+const bareSpans = (view: string, charge: (n: number) => void): BareSpan[] => bareAddresses(view, charge).spans
+
+/**
+ * `bareSpans`, and `endAt`: where the address that starts at `start` would end if its run stopped at `stop` (-1: it
+ * names no address that far, or none starts there).
+ */
+function bareAddresses(view: string, charge: (n: number) => void): { spans: BareSpan[]; endAt: (start: number, stop: number) => number } {
   const n = view.length
   // Where the run from each position ends (`endsAddress`: remark-gfm links a bare address in a decoded text node that
   // far, a `<` included), and running counts of each bracket and of the letters and digits.
@@ -820,9 +831,8 @@ function bareSpans(view: string, charge: (n: number) => void): BareSpan[] {
   let runAt = 0
   // A run with too many addresses is one place, from its first address to its end (a later one may end after the first does).
   const endRun = () => { if (spans.length - runAt > JAMMED_MAX) spans.splice(runAt, spans.length - runAt, { start: spans[runAt]!.start, end: run, jammed: true }) }
-  for (const m of view.matchAll(BARE_START)) {
-    const s = m.index
-    let end = stop[s]!
+  /** Where the address from `s` (its scheme ends at `from`) ends in a run that stops at `end`, or -1. */
+  const endOf = (s: number, from: number, end: number): number => {
     for (;;) {
       charge(1)
       if (end <= s) break
@@ -833,7 +843,12 @@ function bareSpans(view: string, charge: (n: number) => void): BareSpan[] {
       break
     }
     // A scheme with no letter or digit after it, in any script ("https:" in a sentence), names no address.
-    if (end <= s + m[0].length || alnum[end]! - alnum[s + m[0].length]! === 0) continue
+    return end <= from || alnum[end]! - alnum[from]! === 0 ? -1 : end
+  }
+  for (const m of view.matchAll(BARE_START)) {
+    const s = m.index
+    const end = endOf(s, s + m[0].length, stop[s]!)
+    if (end < 0) continue
     if (stop[s]! !== run) {
       endRun()
       run = stop[s]!
@@ -842,7 +857,12 @@ function bareSpans(view: string, charge: (n: number) => void): BareSpan[] {
     spans.push({ start: s, end })
   }
   endRun()
-  return spans
+  const endAt = (start: number, to: number) => {
+    BARE_AT.lastIndex = start
+    const m = BARE_AT.exec(view)
+    return m === null ? -1 : endOf(start, start + m[0].length, to)
+  }
+  return { spans, endAt }
 }
 
 /** The first index of `list` (ascending) that is at least `value`: each halving is a step charged to the budget. */
@@ -1240,25 +1260,42 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
       // an address would otherwise make a new, unchecked run of that address (`address)[link`) on the second scan.
       const page = parts.join('').replaceAll(LINK_REMOVED, ' '.repeat(LINK_REMOVED.length))
       if (!WEB.test(page)) continue
-      for (const l of bareSpans(page, charge)) {
+      const bare = bareAddresses(page, charge)
+      for (const l of bare.spans) {
         const a = owner[l.start]!
         if (a === owner[l.end - 1]!) continue
         const [start, end] = tailOf(kept[a]!, l.start - starts[a]!)
         const spelling = page.slice(l.start, l.end)
         let forms = formsAt(l, spelling)
-        // A footnote call's number is drawn raised, in an element of its own: on the page the address's text ends where
-        // the number starts, and a person reads the address without it (seed 594292761: `…shop-example.net` and a raised
-        // `1`, read together as `…shop-example.net1`, hid the email). So the address is also read cut there, and with
-        // every call's number left out.
+        // The page draws a node's text in an element of its own (bold, a code span, a link the chat opens, a footnote
+        // call's raised number): the address's text can end where any node inside it ends, and a person reads it that
+        // far (seed 594292761: `…shop-example.net` and a raised `1`, read together as `…shop-example.net1`, hid the
+        // email, and so did `…shop-example.net**x**`). So the address is also read cut at each node's end, and with
+        // every footnote call's number left out. Through more than `JAMMED_MAX` nodes it is a place that can't be read.
         if (!l.jammed) {
           charge(spelling.length)
-          let cut = -1
+          let calls = false
           let without = ''
+          const cuts: number[] = []
           for (let j = l.start; j < l.end; j++) {
-            if (kept[owner[j]!]!.node.type === 'footnoteReference') { if (cut < 0) cut = j }
+            if (j > l.start && owner[j] !== owner[j - 1]) cuts.push(j)
+            if (kept[owner[j]!]!.node.type === 'footnoteReference') calls = true
             else without += page[j]
           }
-          if (cut > l.start) forms = [...forms, ...formsFor(page.slice(l.start, cut)), ...formsFor(without)]
+          if (cuts.length > JAMMED_MAX) forms = [{ text: spelling, url: null }]
+          else {
+            const more: AddressForm[] = []
+            for (const cut of cuts) {
+              // Ended as any bare address is: `https://a)` is `https://a` (the address its link already gave, so
+              // back-to-back citations add no check), and `https://` alone names no address.
+              const end = bare.endAt(l.start, cut)
+              if (end < 0) continue
+              charge(end - l.start)
+              more.push(...formsFor(page.slice(l.start, end)))
+            }
+            if (calls) more.push(...formsFor(without))
+            if (more.length > 0) forms = [...forms, ...more]
+          }
         }
         placeAt(start, end, forms)
       }
