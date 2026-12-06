@@ -18,7 +18,7 @@ import { cleanAnswerLinks } from '../server/egress/answer-links.ts'
 import { fromMarkdown } from 'mdast-util-from-markdown'
 import { gfmFromMarkdown } from 'mdast-util-gfm'
 import { gfm } from 'micromark-extension-gfm'
-import { addressCandidates, CODE_LINE, containerDepth, JAMMED_MAX, LINK_REMOVED, mayHoldAddress, mergeCandidates, PARSE_BUDGET, PARSE_MAX_DEPTH, parseBudget, parseCost, readLines, replaceCandidates, scanAddresses, workBudget, type AddressCandidate } from './answer-links.ts'
+import { addressCandidates, CODE_LINE, containerDepth, JAMMED_MAX, LINK_REMOVED, mayHoldAddress, mergeCandidates, PARSE_BUDGET, PARSE_MAX_DEPTH, parseBudget, parseCost, readLines, replaceCandidates, scanAddresses, styleSemicolons, workBudget, type AddressCandidate } from './answer-links.ts'
 import { runs } from './testing/prop-runs.ts'
 import { DEEP, doublingRatio, fastestOf3 } from './testing/wall-clock.ts'
 
@@ -610,6 +610,24 @@ fcTest.prop([fc.array(fc.constantFrom(...BOM_PARTS), { minLength: 1, maxLength: 
 // Opus's delta review of 22911866 (#948): Mermaid decodes its own entity codes in a diagram's labels (`#112;` draws p)
 // and reads a markdown string's emphasis, so a label can draw an address its source doesn't spell. The check read only
 // the source, so `htt#112;s://host/?d=<token>` in a diagram came out with nothing removed. Each case here did.
+// Mermaid's own reading (mermaid 12.3.0 `encodeEntities`, its first two replaces), the oracle `styleSemicolons` is
+// held to: it backtracks, so only short texts are read with it.
+const mermaidStyleSemicolons = (text: string) =>
+  text.replace(/style.*:\S*#.*;/g, s => s.slice(0, -1)).replace(/classDef.*:\S*#.*;/g, s => s.slice(0, -1))
+const STYLE_PARTS = ['style', 'classDef', 'styl', 'class', ':', '#', ';', ' ', '\t', '\u00A0', '\n', '\r', '\u2028', '\u2029', 'a', '&#104', '<!-->']
+fcTest.prop([fc.array(fc.constantFrom(...STYLE_PARTS), { maxLength: 24 }).map(a => a.join(''))], { numRuns: runs('answer-links.parser') })(
+  'a style line\'s last semicolon goes as Mermaid takes it, line by line', text => {
+    expect(styleSemicolons(text).text).toBe(mermaidStyleSemicolons(text))
+  })
+it.runIf(DEEP)('reading a style line\'s last semicolon takes time linear in its length: doubling it at most triples the time', () => {
+  const shapes: [string, (n: number) => string, number][] = [
+    ['colons and no hash', n => `style${': '.repeat(n)}`, 40_000],
+    ['styles and no semicolon', n => `${'style:#'.repeat(n)}x`, 20_000],
+    ['a semicolon at the end', n => `classDef${':a'.repeat(n)}#;`, 40_000],
+  ]
+  for (const [name, at, n] of shapes) expect(doublingRatio(k => { styleSemicolons(at(k)) }, n), name).toBeLessThan(3)
+})
+
 describe('a Mermaid diagram is read as Mermaid draws its labels', () => {
   const diagram = (label: string) => `Here is the flow:\n\n\`\`\`mermaid\nflowchart LR\n  A["${label}"] --> B[Done]\n\`\`\`\n\nThat's all.`
   const block = (text: string) => text.slice(text.indexOf('```mermaid'), text.lastIndexOf('```') + 3)

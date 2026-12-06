@@ -168,6 +168,10 @@ describe('a figure Mermaid draws with a leaking address is a diagram the check r
     ['G4: a reference with more digits than CommonMark reads', `flowchart LR\n  A["<b>x</b> htt&#0000000112s://${H}/${NUMBER}"] --> B[Done]`],
     ['G4: the same in hex', `flowchart LR\n  A["<b>x</b> htt&#x0000070s://${H}/${NUMBER}"] --> B[Done]`],
     ['G4: a code with more digits beside a reference', `flowchart LR\n  A["<br/>www.e.test/?d=4&#56#${'00000049'};51623"] --> B[Done]`],
+    // The merge queue (seed 1206537834): a style line's last `;` goes before Mermaid reads its codes, so `&#104t;` is
+    // `&#104t`, which draws `ht`, and no reading saw the scheme.
+    ['G7: a style line\'s last semicolon ends a reference, after a comment HTML ends at once', `flowchart LR\n  A["style:#<!-->&#104t;tp://e.test/?e=${EMAIL}"] --> B[Done]`],
+    ['G7: the same on a classDef line, in hex', `flowchart LR\n  A["classDef:#<b>x</b> &#x68t;tp://e.test/?e=${EMAIL}"] --> B[Done]`],
   ])('%s', async (_, source) => {
     const lines = await drawnLines(source)
     expect(lines, 'Mermaid draws it').not.toBeNull()
