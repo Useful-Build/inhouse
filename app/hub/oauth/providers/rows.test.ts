@@ -165,11 +165,9 @@ describe('providerProfiles is a test seam only', () => {
   it('no deployable hub file passes it: only the seam (core.ts, hooks.ts, flow.ts, the profiles header) and the test kit name it', () => {
     const root = fileURLToPath(new URL('../../', import.meta.url).href)
     const files = (readdirSync(root, { recursive: true }) as string[]).filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts') && !f.includes('node_modules'))
-    // SignInCore is split across signin/core.ts and its signin/core-*.ts parts: together they are the one seam file.
-    const corePart = /^signin\/core(-[a-z]+)?\.ts$/
-    expect(files.filter(f => corePart.test(f)).length, 'every part of the core was read').toBeGreaterThan(1)
-    const naming = [...new Set(files.filter(f => readFileSync(join(root, f), 'utf8').includes('providerProfiles')).map(f => (corePart.test(f) ? 'signin/core.ts' : f)))].sort()
-    expect(naming).toEqual(['connections/hooks.ts', 'connections/testing/kit.ts', 'oauth/flow.ts', 'oauth/providers/index.ts', 'signin/core.ts'])
+    // The seam in SignInCore: core-shared.ts (the SignInDeps type) and core-connections.ts (hands it on). No other part names it.
+    const naming = files.filter(f => readFileSync(join(root, f), 'utf8').includes('providerProfiles')).sort()
+    expect(naming).toEqual(['connections/hooks.ts', 'connections/testing/kit.ts', 'oauth/flow.ts', 'oauth/providers/index.ts', 'signin/core-connections.ts', 'signin/core-shared.ts'])
     for (const f of ['signin/signin.ts', 'oauth/entry.ts']) expect(readFileSync(join(root, f), 'utf8')).not.toContain('providerProfiles')
   })
 })
