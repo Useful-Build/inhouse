@@ -1,9 +1,9 @@
-// A connection's sign-in, hub half (Stage 1 M4-O1a, N40): the official client's exported helpers composed on the two
+// A connection's sign-in, hub half: the official client's exported helpers composed on the two
 // interactive legs (`discoverOAuthServerInfo`, `registerClient`, `startAuthorization`, `exchangeAuthorization`), the
 // renewal behind the `credentialFor` hook (`refreshAuthorization`), and the revocation behind the `revoke` hook. The hub
-// never calls the SDK's `auth()` and gives it no provider class (N36): every value it keeps is ours, sealed in the record.
+// never calls the SDK's `auth()` and gives it no provider class: every value it keeps is ours, sealed in the record.
 //
-// Rules (each with a test in flow.test.ts, plants in the PR body):
+// Rules (each with a test in flow.test.ts, planted failures included):
 // - Every request goes through the connection's guarded sender (connections/send.ts): one exact address of the binding
 //   for its purpose and a credential class that purpose takes (metadata, issuer, authorize, registration: none; the code,
 //   a client secret and a refresh token: `token` only; an access token: `mcp` only), the address check, no redirect
@@ -11,7 +11,7 @@
 //   address the binding doesn't list with a local 404 (never sent), and reads every answer under a deadline and a cap.
 // - Start re-reads the metadata with no credential and holds it to what the Inhouse team confirmed at prepare: the same
 //   issuer (plain compare), the same authorize, token, registration and revocation addresses, and a resource metadata
-//   naming our endpoint. Anything else is `signin_changed`: only a new prepare and confirm widen a binding (N35).
+//   naming our endpoint. Anything else is `signin_changed`: only a new prepare and confirm widen a binding.
 // - The authorize address is https and the binding's own, checked at every start; `host` names it before anyone leaves.
 // - The return address is the hub's own config by who acts (`CONNECT_REDIRECT_URI` for the Inhouse team,
 //   `CONNECT_REDIRECT_URI_BRAND` for an Admin), never a caller's or a `Host` header's, and the same on both legs.
@@ -25,13 +25,13 @@
 // - `iss` (MCP authorization "Authorization Response Validation", RFC 9207): on success and on error, before anything
 //   from the reply is used. Advertised and absent: refused. Present: exactly one value, equal to the bound issuer by a
 //   plain string compare (no normalising), advertised or not (section 0: E11 is never ignored).
-// - Named provider profiles (M4-O3, providers/): E8, a template issuer on a pinned origin, binds the template with the
+// - Named provider profiles (providers/): E8, a template issuer on a pinned origin, binds the template with the
 //   connection's tenant; E9 leaves `resource` out of the authorize, code and renewal requests for a listed issuer only.
 //   Both are matched from the connection's confirmed issuer, never from an answer.
-// - Staged, then saved: the tokens are a candidate until the connection check (N39) passes with them while the record
+// - Staged, then saved: the tokens are a candidate until the connection check passes with them while the record
 //   still holds the generation the sign-in started under; only then are they written, in one synchronous step (a new
 //   generation, `needs_review`). On any failure they are dropped and revoked where the server can.
-// - Renewal keeps the generation (#788): the same login, so the tools' confirms still hold; a new refresh token is saved
+// - Renewal keeps the generation: the same login, so the tools' confirms still hold; a new refresh token is saved
 //   at once. Only `invalid_grant` ends the login (`sign_in_again`); anything else keeps it. Single flight per object.
 // - A wider scope is always a fresh sign-in by a person: a 403 `insufficient_scope` is answered `scope_mismatch` and
 //   never refreshes, re-signs or re-sends (call.ts and the SDK's `onInsufficientScope: 'throw'`).
@@ -105,7 +105,7 @@ const AUTH_METHOD = z.enum(['client_secret_basic', 'client_secret_post', 'none']
 const RegisteredSchema = z.strictObject({ issuer: z.string(), clientId: z.string().min(1), clientSecret: z.string().nullable(), authMethod: AUTH_METHOD, expiresAtMs: z.number().nullable() })
 const AppSchema = z.strictObject({ clientId: z.string().min(1), clientSecret: z.string().nullable() })
 /**
- * The `client` envelope's plaintext: a registration saved for one issuer, and the app the Inhouse team registered (M4-B
+ * The `client` envelope's plaintext: a registration saved for one issuer, and the app the Inhouse team registered (the Inhouse team
  * writes `app` through route 166's write-only field and keeps `registered`). Neither is ever used at another issuer.
  */
 export const StoredClientsSchema = z.strictObject({ v: z.literal(1), registered: RegisteredSchema.nullable(), app: AppSchema.nullable() })
@@ -171,7 +171,7 @@ class FlowStop extends Error {
   }
 }
 
-/** The first stop a run of fetches raised, kept because a helper may swallow the throw (#795). */
+/** The first stop a run of fetches raised, kept because a helper may swallow the throw. */
 export type StopTracker = { code: StopCode | null }
 
 /** A stop's code as the hub's answer. */
@@ -321,7 +321,7 @@ function httpsAddress(v: unknown): string | null {
 
 export type ReturnConfig = { inhouse: unknown; brand: unknown }
 
-/** The hub's two configured return addresses (N40), each an https address or null. */
+/** The hub's two configured return addresses, each an https address or null. */
 export function returnAddresses(c: ReturnConfig): { inhouse: string | null; brand: string | null } {
   return { inhouse: httpsAddress(c.inhouse), brand: httpsAddress(c.brand) }
 }
@@ -340,10 +340,10 @@ export function clientIdPageOf(c: ReturnConfig): string | null {
 
 // ---------- small rules ----------
 
-/** A login the connection waits for (an Admin may give one only then, N40). */
+/** A login the connection waits for (an Admin may give one only then). */
 const waitsForLogin = (r: ConnectionRecord) => r.state === 'waiting_signin' || r.state === 'sign_in_again'
 
-/** The hub's own Admin rule (N40, M4-X): only while `adminMaySignIn` is on and the connection waits for a login. */
+/** The hub's own Admin rule: only while `adminMaySignIn` is on and the connection waits for a login. */
 export function actorRefusal(r: ConnectionRecord, kind: ConnectionActorKind): HubResult<never> | null {
   if (kind === 'inhouse') return null
   return r.adminMaySignIn && waitsForLogin(r) ? null : err('invalid_args', 'actor')
@@ -492,7 +492,7 @@ export async function startSignIn(ctx: ObjectOpContext, raw: unknown): Promise<H
     if (!Array.isArray(md.code_challenge_methods_supported) || !md.code_challenge_methods_supported.includes('S256')) return refuse('metadata_unreadable')
     const scopes = scopesFrom(challenge.scope, prm.scopes_supported)
     // E8's template branch: the authorize and token addresses are shared by every tenant, so `iss` is the only tenant check
-    // and is required whatever the shared document advertises (fail closed; #811).
+    // and is required whatever the shared document advertises (fail closed).
     const issSupported = !generic || (md as { authorization_response_iss_parameter_supported?: unknown }).authorization_response_iss_parameter_supported === true
 
     // 3. The client.
@@ -553,7 +553,7 @@ export async function startSignIn(ctx: ObjectOpContext, raw: unknown): Promise<H
 }
 
 /**
- * The client, in N40's order. A new registration is saved (sealed, for the issuer the sign-in binds: E8's tenant issuer,
+ * The client, in order. A new registration is saved (sealed, for the issuer the sign-in binds: E8's tenant issuer,
  * never the template every tenant shares) before the item names it.
  */
 async function chooseClient(ctx: ObjectOpContext, r0: ConnectionRecord, md: AuthorizationServerMetadata, issuer: string, ring: KeyRing, still: () => boolean): Promise<HubResult<Chosen>> {
@@ -619,7 +619,7 @@ export type ReturnHost = {
   /** The guarded sender with no binding (the check's list with no credential). */
   anonymous: GuardedSend
   /**
-   * A guarded sender over destinations captured now (#795): staged tokens are revoked at the binding the sign-in used,
+   * A guarded sender over destinations captured now: staged tokens are revoked at the binding the sign-in used,
    * even after a remove (no record) or a rebind (another server's addresses) lands mid-flow.
    */
   revokeSend(destinations: ConnectionDestinations): GuardedSend
@@ -662,7 +662,7 @@ export async function completeSignIn(host: ReturnHost, item: ConnectionSignInIte
   if (clients === null) return err('key_unavailable')
   const client = clientOf(item.clientSource, item.clientId, clients)
   if (client === null) return err('connect_stale')
-  // Every hop stops once the record moves, or (an Admin) the right to finish is gone (#795).
+  // Every hop stops once the record moves, or (an Admin) the right to finish is gone.
   const still = () => {
     const x = host.read()
     return stillPending(x, item) && actorRefusal(x, item.actorKind) === null
@@ -701,7 +701,7 @@ export async function completeSignIn(host: ReturnHost, item: ConnectionSignInIte
   const granted = tokens.scope === undefined ? item.scopes : parseGrantedScopes(tokens.scope)
   if (!item.scopes.every(s => granted.includes(s))) return drop(err('scope_mismatch'))
 
-  // The connection check (N39) with the staged token, while the record still holds the sign-in's generation.
+  // The connection check with the staged token, while the record still holds the sign-in's generation.
   const endpoint = endpointWithSettings(r0.binding.destinations!.mcp, r0.binding.settings)
   if (endpoint === null) return drop(refuse('settings_invalid'))
   const staged = async (): Promise<Listing> => {
@@ -738,7 +738,7 @@ export async function completeSignIn(host: ReturnHost, item: ConnectionSignInIte
 
 /**
  * RFC 7009, best effort: each token in turn (a refresh token first), with the client's own authentication (Basic, unless
- * the client is a body one, or an app the server takes only in the body), each under our deadline (#795: a revocation
+ * the client is a body one, or an app the server takes only in the body), each under our deadline (a revocation
  * address that never answers can't hold a remove, a disconnect or a dropped sign-in).
  */
 async function revokeTokens(send: GuardedSend, at: string | null, client: Chosen, authMethods: readonly string[], tokens: (string | null)[]): Promise<boolean> {
@@ -769,7 +769,7 @@ async function revokeTokens(send: GuardedSend, at: string | null, client: Chosen
   return all
 }
 
-/** The `revoke` hook (N35): what a remove or a disconnect took out of the record. True only on a clear yes for each. */
+/** The `revoke` hook: what a remove or a disconnect took out of the record. True only on a clear yes for each. */
 export async function revokeSignIn(ctx: RevokeContext): Promise<boolean> {
   const { token, refresh, client } = ctx.captured
   if (token === null && refresh === null) return true
@@ -790,7 +790,7 @@ export async function revokeSignIn(ctx: RevokeContext): Promise<boolean> {
 
 export type RenewalBackoff = { failures: number; notBeforeMs: number; code: HubErrorCode }
 
-/** Per-SignInCore single-flight and backoff state for OAuth renewals (M4-O2, #798). */
+/** Per-SignInCore single-flight and backoff state for OAuth renewals. */
 export type RenewalTracker = {
   inflight: Map<string, Promise<HubResult<string>>>
   backoff: Map<string, RenewalBackoff>
@@ -798,7 +798,7 @@ export type RenewalTracker = {
 
 export const createRenewalTracker = (): RenewalTracker => ({ inflight: new Map(), backoff: new Map() })
 
-/** A renewal saved: the same generation (#788), so the tools' confirms hold. Clears `lastError` only when it was a renewal `client_fault` (never erases M4-H's list-refresh failure). */
+/** A renewal saved: the same generation, so the tools' confirms hold. Clears `lastError` only when it was a renewal `client_fault` (never erases the list-refresh failure). */
 export function renewed(r: ConnectionRecord, token: Envelope, refresh: Envelope): ConnectionRecord {
   return { ...r, token, refresh, ...(r.lastError?.code === 'client_fault' ? { lastError: null } : {}) }
 }
@@ -812,7 +812,7 @@ export function loginEnded(r: ConnectionRecord): ConnectionRecord {
 export async function signInCredential(ctx: CredentialForContext): Promise<HubResult<{ credential: McpCredential; cls: 'access_token' }>> {
   const ringResult = await ctx.keyring()
   if (!ringResult.ok) return err('key_unavailable')
-  // The record as it is now, not as the call started (#795): a renewal or a key rotation that landed meanwhile is read,
+  // The record as it is now, not as the call started: a renewal or a key rotation that landed meanwhile is read,
   // so a stale caller neither renews a second time nor works from an envelope that was re-sealed.
   let r = ctx.read() ?? ctx.record
   let login: SealedLogin | null = null
@@ -853,7 +853,7 @@ async function renew(ctx: CredentialForContext, r: ConnectionRecord, login: Seal
   if (client === null) return err('credentials_rejected')
   // Written only while the record holds the same login (a disconnect or a new sign-in moves the generation; an ended
   // login has no tokens). Not the very envelopes: a key rotation re-seals them in place, and losing a rotated refresh
-  // token to that would end the login at the next renewal (#795).
+  // token to that would end the login at the next renewal.
   const same = (x: ConnectionRecord) => x.generation === r.generation && x.token !== null && x.refresh !== null
   const still = () => {
     const x = ctx.read()
@@ -896,7 +896,7 @@ async function renew(ctx: CredentialForContext, r: ConnectionRecord, login: Seal
       return err('client_fault', undefined, waitMs)
     }
     // Temporary / retryable failure: keep old credential intact, record backoff + Retry-After in tracker only
-    // (never overwrite ConnectionRecord.lastError, which M4-H uses for list-refresh failures, Opus M2).
+    // (never overwrite ConnectionRecord.lastError, which the tool-list refresh uses for its failures).
     const prev = tracker.backoff.get(key)
     const failures = (prev?.failures ?? 0) + 1
     const waitMs = renewalBackoffMs(failures, outcome.retryAfterMs)

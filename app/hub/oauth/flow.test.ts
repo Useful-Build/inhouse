@@ -1,6 +1,6 @@
-// A connection's sign-in, hub half (oauth/flow.ts, Stage 1 M4-O1a, N40), over real connection objects and M4-F's fixture
+// A connection's sign-in, hub half (oauth/flow.ts), over real connection objects and the fixture
 // login server, in plain Node. Every claim about what was sent is read from the fixtures' request log or the login
-// server's own logs. Ways it can fail, written first (N53's plants for O1a, and the brief's tests):
+// server's own logs. Ways it can fail, written first (planted failures, and the brief's tests):
 //  1. `iss` not compared when unadvertised (E11's trailing slash would pass); an error reply trusted; a doubled `iss`;
 //  2. tokens saved before the check (a refused staged token would be stored);
 //  3. the brand's return address used for an Inhouse start (or a caller's);
@@ -9,8 +9,8 @@
 //  6. scopes from the resource metadata when the challenge names them, or more than 40;
 //  7. a 403 `insufficient_scope` refreshed, re-signed or re-sent (step-up silent);
 //  8. the state usable by another person or actor kind;
-//  9. a refusal before the take answering one of the product's `PROVEN` codes (#686);
-// 10. a renewal bumping the generation (#788) or a renewal racing itself (two refreshes).
+//  9. a refusal before the take answering one of the product's `PROVEN` codes;
+// 10. a renewal bumping the generation or a renewal racing itself (two refreshes).
 // Control for each "nothing happened": the same test shows the path that does happen (a clean sign-in in the same world).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { endpointBaseOf, FIXTURE_APP, issuerOf, type ProfileId } from '../../test/upstreams/mcp/as'
@@ -34,7 +34,7 @@ import { removeConnection } from '../connections/gateway'
 
 const ENDPOINT = (p: ProfileId) => `${MODERN}/as/${p}/mcp`
 
-/** The binding detect would hand the Inhouse team for a fixture profile (N37's destinations). */
+/** The binding detect would hand the Inhouse team for a fixture profile (its destinations). */
 function signinDestinations(p: ProfileId, over: Partial<ConnectionDestinations> = {}): ConnectionDestinations {
   const ep = endpointBaseOf(p)
   const issuer = issuerOf(p)
@@ -112,7 +112,7 @@ async function signIn(w: ConnWorld, fx: McpFixtures, accountId: string, actor: C
   return cb
 }
 
-/** Seals the `client` envelope as M4-B's write-only field would (the app the Inhouse team registered). */
+/** Seals the `client` envelope as the write-only field would (the app the Inhouse team registered). */
 async function storeApp(w: ConnWorld, accountId: string, app = { clientId: FIXTURE_APP.clientId, clientSecret: FIXTURE_APP.clientSecret }): Promise<void> {
   const ring = await parseKeyRing(w.ringJson)
   if (!ring.ok) throw new Error('ring')
@@ -131,7 +131,7 @@ afterEach(() => {
   const lines = consoleCalls.map(a => a.map(String).join(' '))
   // The hub's own structured lines (index/log.ts) carry no secret: no code, verifier, token or client secret.
   for (const l of lines) expect(l).not.toMatch(/fixture-(at|rt|code)-|test-only|notes-(at|secret)-|"code_verifier"/)
-  // N36: nothing else is printed during a sign-in, a renewal or a refusal (the SDK's own warnings included).
+  // Nothing else is printed during a sign-in, a renewal or a refusal (the SDK's own warnings included).
   expect(lines.filter(l => !l.startsWith('{"event":'))).toEqual([])
 })
 
@@ -155,7 +155,7 @@ describe('a clean sign-in (control for every refusal below)', () => {
     expect(after.generation).toBe(before.generation + 1)
     expect(after.token).not.toBeNull()
     expect(after.refresh).not.toBeNull()
-    // The code went only to the token endpoint, with `resource` (N40), and the check listed with the token, then without.
+    // The code went only to the token endpoint, with `resource`, and the check listed with the token, then without.
     expect(fx.as.tokenRequests).toEqual([{ profile: 'std', grant: 'authorization_code', authMethod: 'none', resourceSent: true, outcome: 'ok' }])
     // The access token went only to the endpoint; the check's second half asked the endpoint with no credential, after.
     const modern = fx.log.entries.filter(e => e.host === HOSTS.modern)

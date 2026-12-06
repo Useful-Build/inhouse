@@ -1,9 +1,9 @@
-// Table-driven fixture tests for M4-O2 (N41; connect plan sections 6.3, 6.4 and 7):
-// - Nine planted exception rows (E1 to E7, E10, E12) over M4-F's FixtureLoginServer (`app/test/upstreams/mcp/as.ts`),
+// Table-driven fixture tests for the OAuth exceptions (connect plan sections 6.3, 6.4 and 7):
+// - Nine planted exception rows (E1 to E7, E10, E12) over the FixtureLoginServer (`app/test/upstreams/mcp/as.ts`),
 //   each annotated with whether the SDK helper or our code handles it.
 // - Flaws F1 to F4 closed on both the new `flow.ts` path and `protocol.ts`'s generic branch (while Slack's branch and
 //   exact-scope rule stay untouched).
-// - Raw-answer isolation (N53 plant 3): non-JSON bodies and error_description text never reach the SDK or console.
+// - Raw-answer isolation (a planted failure): non-JSON bodies and error_description text never reach the SDK or console.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { endpointBaseOf, FIXTURE_APP, issuerOf, type ProfileId } from '../../test/upstreams/mcp/as'
 import type { McpFixtures } from '../../test/upstreams/mcp/index'
@@ -124,7 +124,7 @@ describe('exceptions table metadata (E1 to E12)', () => {
       expect(row.note.length).toBeGreaterThan(10)
       expect(row.providers.length).toBeGreaterThan(0)
     }
-    // M4-O3: the three security exceptions; E8 and E9 are the two named profiles, E11 has none.
+    // The three security exceptions; E8 and E9 are the two named profiles, E11 has none.
     expect(OAUTH_EXCEPTIONS.filter(r => r.security === true).map(r => r.id)).toEqual(['E8', 'E9', 'E11'])
     expect(OAUTH_EXCEPTIONS.filter(r => r.handler === 'profile').map(r => [r.id, r.profile])).toEqual([
       ['E8', 'microsoft-entra-template-issuer'],

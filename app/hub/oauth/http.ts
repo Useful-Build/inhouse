@@ -1,4 +1,4 @@
-// Upstream requests for the OAuth and MCP paths (P5 W1, brief sections 4 and 5). H0's patterns: `redirect: 'manual'`,
+// Upstream requests for the OAuth and MCP paths (brief sections 4 and 5). H0's patterns: `redirect: 'manual'`,
 // a deadline whose timer is cleared when the call settles (never AbortSignal.timeout), a byte cap on every body, and
 // every URL's host checked against the connector's allowed hosts (exact, https only) before the request leaves.
 // Nothing here throws on an upstream answer; nothing from a body or header reaches a result except what callers parse.
@@ -8,7 +8,7 @@ import { forbiddenKeyHeader } from '../connections/headers'
 export type { Upstream }
 
 /**
- * Token endpoint: 10 s, 64 KiB. MCP requests: 20 s, 4 MiB; a read tool's `tools/call` request (sdk.ts) 45 s (S-23: a
+ * Token endpoint: 10 s, 64 KiB. MCP requests: 20 s, 4 MiB; a read tool's `tools/call` request (sdk.ts) 45 s (a
  * slow report or warehouse query). Discovery and registration share the token bounds; the handshake, lists and writes
  * keep 20 s.
  */
@@ -71,7 +71,7 @@ export async function send(
   }
 }
 
-/** `bytes`: what was read off the body before it ended, whatever the outcome (M4-K1 charges every one). */
+/** `bytes`: what was read off the body before it ended, whatever the outcome (the operation budget charges every one). */
 type Capped = { kind: 'ok'; text: string; bytes: number } | { kind: 'too_large'; bytes: number } | { kind: 'bad_utf8'; bytes: number } | { kind: 'failed'; bytes: number }
 
 async function readCapped(res: Response, limit: number): Promise<Capped> {
@@ -139,7 +139,7 @@ export function constantTimeEqual(a: string, b: string): boolean {
   return diff === 0
 }
 
-// ---------- The MCP SDK's fetch (Stage 1 M4-C1, N36) ----------
+// ---------- The MCP SDK's fetch ----------
 // The official client (@modelcontextprotocol/client 2.4.0, connectors/mcp/sdk.ts) sends through this and nothing else.
 // What the SDK's transport does with its `fetch` (StreamableHTTPClientTransport; the package's source map,
 // src/client/streamableHttp.ts, read 2026-11-28): every request goes to the one endpoint URL it was built with; POST for
@@ -171,7 +171,7 @@ export type McpCredential = { header: string; value: string }
 
 /**
  * A credential the adapter will attach: a token-character header name that isn't on the shared denylist
- * (connections/headers.ts, the same list prepare refuses a key place by; #731), a value with no CR, LF or NUL.
+ * (connections/headers.ts, the same list prepare refuses a key place by), a value with no CR, LF or NUL.
  */
 export function validCredential(c: McpCredential): boolean {
   const name = c.header.toLowerCase()
@@ -196,11 +196,11 @@ export type WireEvent = {
   insufficientScope?: boolean
   retryAfterMs?: number
   /**
-   * The operation's whole budget ran out here: refused before it left, or its answer cut short (#648). Which half ran
-   * out (Stage 1 M4-K1): `bytes` (a script's read is then too large for what it had left) or `time`.
+   * The operation's whole budget ran out here: refused before it left, or its answer cut short. Which half ran
+   * out: `bytes` (a script's read is then too large for what it had left) or `time`.
    */
   overBudget?: 'bytes' | 'time'
-  /** Answer bytes read for this request (Stage 1 M4-K1: a script's reads are charged these, before any shaping). */
+  /** Answer bytes read for this request (a script's reads are charged these, before any shaping). */
   bytes?: number
 }
 
@@ -212,7 +212,7 @@ export type McpFetchOptions = {
   /** At most this many `tools/call` POSTs may leave for this operation. */
   maxCalls: number
   timeoutMs?: number
-  /** A `tools/call` request's own deadline (S-23: a read's, 45 s); every other request keeps `timeoutMs`. */
+  /** A `tools/call` request's own deadline (a read's, 45 s); every other request keeps `timeoutMs`. */
   callTimeoutMs?: number
   maxBytes?: number
   /** Every request is appended here, in order. */
@@ -220,7 +220,7 @@ export type McpFetchOptions = {
   /** Called when an event stream ends or breaks without its answer (the SDK would otherwise wait for its own timeout). */
   onLost?: () => void
   /**
-   * A cap on the whole operation, over all its requests (#648): answer bytes read and time since its first request. A
+   * A cap on the whole operation, over all its requests: answer bytes read and time since its first request. A
    * request that would start past it is refused here; one in flight gets only what is left (deadline and byte cap).
    */
   budget?: { bytes: number; ms: number }
@@ -228,7 +228,7 @@ export type McpFetchOptions = {
 
 export type McpFetch = (url: string | URL, init?: RequestInit) => Promise<Response>
 
-/** The 2026-07-28 error family (basic/index "Error Codes"): any of them means a modern server (#647). */
+/** The 2026-07-28 error family (basic/index "Error Codes"): any of them means a modern server. */
 const MODERN_ERROR_CODES = new Set([-32020, -32021, -32022])
 const FIRST_MODERN_VERSION = '2026-07-28'
 /** The statuses a 2025 server answers a request it doesn't know with, which license the legacy fallback after a probe. */
@@ -340,13 +340,13 @@ export function mcpFetch(upstream: Upstream, o: McpFetchOptions): McpFetch {
       if (v !== null) passed.set(h, v)
     }
     const session = passed.get('mcp-session-id')
-    // Visible ASCII only (2025-11-25 transports, "Session Management" 1), up to 4 KiB: a signed id (a JWT) fits (#651).
+    // Visible ASCII only (2025-11-25 transports, "Session Management" 1), up to 4 KiB: a signed id (a JWT) fits.
     if (session !== null && !/^[\x21-\x7e]{1,4096}$/.test(session)) passed.delete('mcp-session-id')
     const sessionSent = headers.has('mcp-session-id')
     /**
      * Reads one JSON-RPC message of the answer: an error for this request's id, or with a null id (a server that couldn't
      * read the id still answers this request), records its code. Any -32020, -32021 or -32022 marks the server modern,
-     * whatever its id, its `data` or the answer's content type (#647). Returns whether the message answers this request.
+     * whatever its id, its `data` or the answer's content type. Returns whether the message answers this request.
      */
     const note = (m: Record<string, unknown>): boolean => {
       const mine = m.id === id && id !== null
@@ -365,7 +365,7 @@ export function mcpFetch(upstream: Upstream, o: McpFetchOptions): McpFetch {
       if (modernSeen) return
       if (res.status === 404 && sessionSent) handshakeOk = true
       // A probe read as "a 2025 server" (2026-07-28 streamable-http "Backward Compatibility"): one of the statuses a
-      // 2025 server refuses an unknown request with, or an in-band JSON-RPC error over JSON or an event stream (#646).
+      // 2025 server refuses an unknown request with, or an in-band JSON-RPC error over JSON or an event stream.
       // Never a 401, 403, 408 or 429 (the SDK's classifier reads 408 and 429 as legacy: an outage isn't a verdict).
       if (rpc === 'server/discover') handshakeOk = LEGACY_PROBE_STATUSES.has(res.status) || (res.status === 200 && event.rpcCode !== undefined)
     }
@@ -389,7 +389,7 @@ export function mcpFetch(upstream: Upstream, o: McpFetchOptions): McpFetch {
     }
     const read = await readCapped(res, capBytes)
     done()
-    // Every byte read is spent and charged, whether or not the answer came whole (M4-K1: a lost, oversize or malformed
+    // Every byte read is spent and charged, whether or not the answer came whole (a lost, oversize or malformed
     // attempt still counts against the operation, so a retry can't read past its budget).
     spentBytes += read.bytes
     event.bytes = read.bytes
@@ -399,7 +399,7 @@ export function mcpFetch(upstream: Upstream, o: McpFetchOptions): McpFetch {
       throw new McpFetchRefused('no whole answer')
     }
     event.answer = 'response'
-    // Whatever the content type says: a JSON body, or the events of a stream that wasn't a 200 (#647).
+    // Whatever the content type says: a JSON body, or the events of a stream that wasn't a 200.
     const messages = type === 'text/event-stream' ? sseMessages(read.text) : [jsonObject(read.text)]
     let answered = false
     for (const m of messages) if (m && note(m)) answered = true
@@ -503,7 +503,7 @@ function matchedStream(
       finished = true
       event.answer = 'lost'
       done()
-      // What was read before the reader went away is spent too (M4-K1).
+      // What was read before the reader went away is spent too.
       spend(total)
       await reader.cancel()
     },

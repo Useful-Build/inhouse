@@ -1,4 +1,4 @@
-// OAuth sign-in exceptions and renewal classification (Stage 1 M4-O2, N41; connect plan sections 6.3, 6.4, 7).
+// OAuth sign-in exceptions and renewal classification (connect plan sections 6.3, 6.4, 7).
 //
 // Twelve ways real OAuth services differ from RFC 6749 / RFC 8414 / OAuth 2.1, plus the renewal rule: only a
 // "this grant is over" refusal ends a login (`sign_in_again`). A client fault keeps the login connected and reports
@@ -42,15 +42,15 @@ export type OAuthExceptionRow = {
   readonly handler: ExceptionHandler
   /** The named provider profile that handles it (oauth/providers/), only for a `profile` row. */
   readonly profile?: string
-  /** A security exception (M4-O3): E8 and E9 exist only as named profiles; E11 has none and is never ignored. */
+  /** A security exception: E8 and E9 exist only as named profiles; E11 has none and is never ignored. */
   readonly security?: true
   readonly note: string
 }
 
 /**
  * The connect plan's twelve exception rows (section 6.3).
- * M4-O2 tests and handles E1 to E7, E10 and E12 (exceptions.test.ts). E8, E9 and E11 are the three security exceptions,
- * M4-O3's (providers/rows.test.ts): E8 and E9 are the two named provider profiles (`handler: 'profile'`); E11 has no
+ * exceptions.test.ts tests and handles E1 to E7, E10 and E12. E8, E9 and E11 are the three security exceptions,
+ * covered by providers/rows.test.ts: E8 and E9 are the two named provider profiles (`handler: 'profile'`); E11 has no
  * profile, because v1 always compares a present `iss` (plan section 0).
  */
 export const OAUTH_EXCEPTIONS: readonly OAuthExceptionRow[] = [

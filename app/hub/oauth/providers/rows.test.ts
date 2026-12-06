@@ -1,8 +1,8 @@
-// The three security exceptions, E8, E9 and E11 (Stage 1 M4-O3, N41), over real connection objects and M4-F's fixture
+// The three security exceptions, E8, E9 and E11, over real connection objects and the fixture
 // login server, in plain Node. E8 and E9 run with profiles of the shipped kind pinned to the fixture login server (a
 // deployment carries only the Microsoft ones); every negative control runs in the same world as a passing sign-in.
 //
-// Ways it can fail, written first (N53's plants for O3, and the brief):
+// Ways it can fail, written first (planted failures, and the brief):
 //  1. a template match that takes any tenant (another tenant's sign-in accepted; a shared name taken as a tenant);
 //  2. a template from another origin, or the template on the pinned origin under another path, taken;
 //  3. `resource` dropped for a generic server (or on one leg of the named one, so its code or renewal is refused);

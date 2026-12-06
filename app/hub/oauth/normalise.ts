@@ -1,4 +1,4 @@
-// Sanitising response normaliser for OAuth endpoints (Stage 1 M4-O2, N41; connect plan section 6.3).
+// Sanitising response normaliser for OAuth endpoints (connect plan section 6.3).
 //
 // Every answer from a login server (token, metadata, registration) is read, validated and normalised here before any
 // `@modelcontextprotocol/client` helper parses it:
@@ -7,7 +7,7 @@
 // - E3: `scope: null` is omitted so the SDK's `z.string().optional()` accepts it and flow.ts keeps asked/held scopes.
 // - E4: comma-separated `scope` is normalised to space-separated tokens.
 // - E5: an error sent with a 2xx status (`{ error: "..." }` or `{ ok: false }`) is turned into a clean 400 error.
-// - Raw body isolation (N41, N53): non-JSON bodies, `error_description`, `error_uri`, and unknown fields never reach
+// - Raw body isolation: non-JSON bodies, `error_description`, `error_uri`, and unknown fields never reach
 //   the SDK's `parseErrorResponse` (which formats `Raw body: ...` into `OAuthError.message`).
 //
 // Credit: the E1-E5 normalisation rules follow Executor's `packages/sdk/src/implementation/oauth-protocol.ts` and

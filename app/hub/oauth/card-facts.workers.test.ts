@@ -1,6 +1,6 @@
-// Stage 1 M3 (card details, #488) Workers runtime test: `ConnectGateway.cardFacts` through the real runtime's RPC answer
+// Workers runtime test (card details): `ConnectGateway.cardFacts` through the real runtime's RPC answer
 // (the gateway to the write SignIn DO and back) against the fake write store, read as plain data; a run scope and a
-// malformed request are refused before anything is read. Stage 2 A0 (#574's check, keyed on the config): the deployable
+// malformed request are refused before anything is read. With live writes on, the deployable
 // hub (INHOUSE_TEST_BUILD off) reads when the write app is configured, and with no write config answers `not_configured`
 // at the gateway and at the write SignIn, and asks the store nothing.
 import { createExecutionContext, env, runInDurableObject } from 'cloudflare:test'
@@ -44,9 +44,9 @@ describe('ConnectGateway.cardFacts through Worker exports (workerd)', () => {
     expect(await gw.ConnectGateway.cardFacts(serverScope, { ...req, orderIds: ['gid://shopify/Customer/1'] })).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
   })
 
-  // Stage 2 A0 (live writes on): the deployable build (INHOUSE_TEST_BUILD off) reads card facts and the store's currency
-  // when the write app is configured, and answers not_configured / no currency, reading nothing, when not (#574's check,
-  // now keyed on the config instead of the build). The gateway is built over the switched-off env; the write SignIn it
+  // Live writes on: the deployable build (INHOUSE_TEST_BUILD off) reads card facts and the store's currency
+  // when the write app is configured, and answers not_configured / no currency, reading nothing, when not (keyed on the config,
+  // not the build). The gateway is built over the switched-off env; the write SignIn it
   // reaches through its binding keeps the test env, so a read that does go out lands on the fake write store.
   const deployableEnv = (drop: readonly string[] = []): Env => {
     const off: Record<string, unknown> = { ...(env as Env & { INHOUSE_TEST_BUILD?: string }) }
