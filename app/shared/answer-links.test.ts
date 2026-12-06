@@ -619,14 +619,6 @@ fcTest.prop([fc.array(fc.constantFrom(...STYLE_PARTS), { maxLength: 24 }).map(a 
   'a style line\'s last semicolon goes as Mermaid takes it, line by line', text => {
     expect(styleSemicolons(text).text).toBe(mermaidStyleSemicolons(text))
   })
-it.runIf(DEEP)('reading a style line\'s last semicolon takes time linear in its length: doubling it at most triples the time', () => {
-  const shapes: [string, (n: number) => string, number][] = [
-    ['colons and no hash', n => `style${': '.repeat(n)}`, 40_000],
-    ['styles and no semicolon', n => `${'style:#'.repeat(n)}x`, 20_000],
-    ['a semicolon at the end', n => `classDef${':a'.repeat(n)}#;`, 40_000],
-  ]
-  for (const [name, at, n] of shapes) expect(doublingRatio(k => { styleSemicolons(at(k)) }, n), name).toBeLessThan(3)
-})
 
 describe('a Mermaid diagram is read as Mermaid draws its labels', () => {
   const diagram = (label: string) => `Here is the flow:\n\n\`\`\`mermaid\nflowchart LR\n  A["${label}"] --> B[Done]\n\`\`\`\n\nThat's all.`

@@ -296,6 +296,8 @@ function gluedDirective(text: string): boolean {
   }
   return false
 }
+/** A diagram that may start with frontmatter (Mermaid's `matchFrontMatter`: blanks, then `---`). */
+const FRONTMATTER = /^[^\S\r\n]*---/
 /** A word that starts a line Mermaid's `encodeEntities` may take a `;` from. */
 const STYLE_WORD = /style|classDef/
 /**
@@ -324,7 +326,7 @@ export function styleSemicolons(text: string): { text: string; unsure: boolean }
   }
   // Frontmatter can run from a first line that starts `---` to any later one that does; a directive can be anywhere.
   let fence = -1
-  if (/^[^\S\r\n]*---/.test(text)) for (const m of text.matchAll(/^[^\S\r\n\u2028\u2029]*---/gm)) fence = m.index
+  if (FRONTMATTER.test(text)) for (const m of text.matchAll(/^[^\S\r\n\u2028\u2029]*---/gm)) fence = m.index
   // A directive starts at a `%%{` and ends by the next `}%%` (or runs to the end): none reaches outside these two.
   const opens = text.indexOf('%%{')
   const closes = opens < 0 ? -1 : text.lastIndexOf('%%{') > text.lastIndexOf('}%%') ? text.length : text.lastIndexOf('}%%') + 3
@@ -429,9 +431,14 @@ function diagramViews(text: string): { plain: string[]; views: string[]; broken:
     // quoted string drops a `\` typed inside one); with none typed that way, that is `again`.
     const drawn = (label: string) => label.replace(TYPED_LOOSE, '&amp;').replace(DIAGRAM_CODE, codeReference).replace(DIAGRAM_MARKER, markerText).replace(LOOSE_REFERENCES, referenceText)
     const texts = [source, ...(source.includes('\\') ? [source.replace(DIAGRAM_ESCAPE, escapeText)] : [])].filter(label => label.search(TYPED_LOOSE) >= 0)
+    // As frontmatter and a directive draw: Mermaid takes them out before `encodeEntities`, so their text has no codes,
+    // only references and escapes (a title's `h&#116;tps:` draws `https:`; read with its codes, it is `h&ttps:`).
+    const outside = FRONTMATTER.test(source) || source.includes('%%{')
+      ? [source.replace(LOOSE_REFERENCES, referenceText), source.replace(DIAGRAM_ESCAPE, escapeText).replace(LOOSE_REFERENCES, referenceText)]
+      : []
     // Each is kept (and charged) only where it reads apart from the others: with no code, `joined` is `referenced`.
     const base = [coded, referenced, escaped, again]
-    const extras = [...new Set([joined, ...texts.map(drawn)])].filter(view => !base.includes(view))
+    const extras = [...new Set([joined, ...texts.map(drawn), ...outside])].filter(view => !base.includes(view))
     return { coded, referenced, escaped, again, cut: untagged(again), extras, texts: texts.length }
   }
   // A style line's last `;` goes before Mermaid decodes its codes (`styleSemicolons`), so that is the source read; where
