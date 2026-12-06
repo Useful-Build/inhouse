@@ -11,7 +11,7 @@ import { applyD1Migrations } from 'cloudflare:test'
 import type { D1Migration } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import fc from 'fast-check'
-import { expect, it } from 'vitest'
+import { expect, it, onTestFailed } from 'vitest'
 import { backupManifestKey, restoreKey } from '../../server/db/r2-keys.ts'
 import { SYSTEM_MEMBER_ID } from '../../server/db/ids.ts'
 import { openStores } from '../../server/db/stores.ts'
@@ -24,13 +24,16 @@ import { FORBIDDEN_SQL, derivedEntry, dumpCanonical, generatedArb, insertRows, r
 
 const e = env as Env & { RESTORE_DB: D1Database; TEST_MIGRATIONS: D1Migration[] }
 const T = 1_800_000_000_000
-/** Set to a seed from a failing run's title to replay it. */
+/** Set to the seed a failing run printed (`round trip seed <n>`) to replay it. */
 const ROUND_TRIP_SEED: number | null = null
 const seed = ROUND_TRIP_SEED ?? testSeed()
 // A derived FTS5 index (P3's chat and memory search will be like it): skipped by the backup, rebuilt after a restore.
 const registry = [...realRegistry, derivedEntry('search_rt')]
 
-it(`restores the seeded brand plus generated rows exactly, and the target works as the source did (seed ${seed})`, async () => {
+// The seed is printed when the test fails, not put in its title: a title that changes every run reads as one test removed
+// and another added in every test inventory (PR-7's compare).
+it('restores the seeded brand plus generated rows exactly, and the target works as the source did', async () => {
+  onTestFailed(() => console.error(`round trip seed ${seed} (set ROUND_TRIP_SEED to it to replay)`))
   await applyD1Migrations(e.RESTORE_DB, e.TEST_MIGRATIONS)
   for (const db of [e.DB, e.RESTORE_DB]) await db.prepare('CREATE VIRTUAL TABLE search_rt USING fts5(body)').run()
   await e.DB.prepare("INSERT INTO search_rt (body) VALUES ('indexed text')").run()

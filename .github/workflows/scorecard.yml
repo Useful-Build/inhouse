@@ -1,7 +1,8 @@
 # The CI scorecard and the flake ledger (codebase health round, CH-07; the method is app/scripts/ci-scorecard.mjs's
 # header). Never part of ci, never a required check, never runs PR code: scheduled and dispatched runs check out main.
 # - scorecard (Mondays, and on dispatch): the last 7 full UTC days of ci.yml runs by event. Push to green p50 and p90,
-#   runner wait, job-minutes per full and per fast run, cancelled share, slowest job, unit step, failed queue groups. In
+#   runner wait, job-minutes per full and per fast run, cancelled share, slowest job, unit step, failed queue groups, and
+#   the shadow selection's misses (CH-42: a failure in what ci.yml's changes job says a path selector would skip). In
 #   the job summary and the `scorecard` artifact (JSON per run). Reads only.
 # - ledger (daily, and on dispatch): every failed merge-queue group of the last 14 days, its first failed job and the
 #   tests its failed logs name, with seed and path, and what its PR did next. One open `flake` issue per test that
@@ -10,7 +11,8 @@
 # Dispatch with since and until (YYYY-MM-DD, UTC, both included) to measure another window, for example a phase's week
 # (CH-81). A dispatched ledger writes issues only with write_issues=true.
 # GITHUB_TOKEN allows 1,000 API requests an hour per repository, shared with every other workflow (gate, pr-gates, the
-# queue's runs). The scorecard (about 700 calls) and the ledger (about 200) run at different hours, 2 hours apart, each
+# queue's runs). The scorecard (about 700 calls, plus one or two per failed run with a unit, runner or e2e failure for the
+# shadow selection's misses, CH-42) and the ledger (about 200) run at different hours, 2 hours apart, each
 # in a quiet hour: in the baseline week (2026-11-29 to 12-05) 11:00 UTC saw 4 merge-queue and 9 PR runs and 13:00 UTC 3
 # and 3, against 14 and 23 at 05:00.
 name: scorecard

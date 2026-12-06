@@ -573,6 +573,9 @@ function dockerInstallChange(view, changed) {
 // Files the API may give no patch for that can't hide a check-weakening line: binaries, and data or prose (eval results).
 const UNSCANNED_OK = /\.(?:png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf|pdf|zip|gz|mp4|webm|mov|wasm|json|jsonl|ndjson|csv|txt|md|svg)$/i
 
+/** The inventory job's declared removals (app/scripts/test-inventory.mjs `removed`). */
+export const TEST_REMOVALS = 'app/test-removals.txt'
+
 /** One file's items: { lane4: [reason], lane3: bool, ledger: [reason], tests: { removed, added } }. */
 function scanFile(f) {
   const lane4 = []
@@ -630,10 +633,17 @@ function scanFile(f) {
       if (fresh.length) ledger.push(`adds an egress host: ${fresh.join(', ')}`)
       if (hunks.some(h => [...h.added.map(a => a.text), ...h.removed].some(t => HOST_LIST.test(t)))) ledger.push('changes a host list line (allowedHosts, hosts or HOSTS)')
     }
+    // A declared test removal (ci.yml's inventory job lets each added line excuse removed test ids).
+    if (f.filename === TEST_REMOVALS) {
+      for (const { line, text } of hunks.flatMap(h => h.added)) {
+        if (text.trim() && !text.trim().startsWith('#')) lane4.push(`check-weakening: declares a test removal in ${TEST_REMOVALS} (line ${line})`)
+      }
+    }
     if (DOCKERFILE.test(f.filename) && hunks.some(h => dockerInstallChange(h.lines, 'added') || dockerInstallChange(h.old, 'removed'))) {
       lane4.push('dependency change: a Dockerfile install line')
     }
-  } else if (f.status !== 'removed' && (f.changes ?? 1) > 0 && !UNSCANNED_OK.test(f.filename)) {
+  } else if (f.status !== 'removed' && (f.changes ?? 1) > 0 && (!UNSCANNED_OK.test(f.filename) || f.filename === TEST_REMOVALS)) {
+    // app/test-removals.txt is a .txt, but its added lines excuse removed tests: never let it through unread.
     lane4.push('no diff from the API to scan (too large): read it by hand')
   }
   return { lane4: [...new Set(lane4)], lane3, ledger: [...new Set(ledger)], tests }
