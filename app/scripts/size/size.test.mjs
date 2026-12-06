@@ -245,9 +245,10 @@ describe('the PR size gate: limits', () => {
 describe('the PR size gate: ratio warning', () => {
   const ratioWarnings = r => r.warnings.filter(w => w.startsWith('Test lines'))
   test.each([
-    // [added product, added test, warns]. Outside the core the limit is 2.0 and at the limit is quiet; below 50 product
-    // lines the ratio never warns.
-    [49, 1000, false], [50, 100, false], [50, 101, true], [50, 99, false], [100, 199, false], [100, 200, false], [100, 201, true],
+    // [added product, added test, warns]. Outside the core the limit is 3.0 and at the limit is quiet; below 50 product
+    // lines the ratio never warns. 2.01 was over the old 2.0 limit and is quiet now.
+    [49, 1000, false], [50, 100, false], [50, 101, false], [50, 99, false], [100, 199, false], [100, 200, false], [100, 201, false],
+    [50, 150, false], [50, 151, true], [100, 299, false], [100, 300, false], [100, 301, true],
   ])('outside the core: %i product, %i test lines, warns: %s', (p, t, warns) => {
     const r = judged([entry(PRODUCT, p), entry(TEST, t)])
     expect(ratioWarnings(r)).toHaveLength(warns ? 1 : 0)
@@ -260,16 +261,18 @@ describe('the PR size gate: ratio warning', () => {
     expect(ratioWarnings(r)).toHaveLength(warns ? 1 : 0)
   })
   test('the floor is per side: 49 core product lines stay quiet while 50 elsewhere warn, and the other way round', () => {
-    expect(ratioWarnings(judged([entry(CORE_PRODUCT, 49), entry(CORE_TEST, 5000), entry(PRODUCT, 50), entry(TEST, 101)]))).toHaveLength(1)
+    expect(ratioWarnings(judged([entry(CORE_PRODUCT, 49), entry(CORE_TEST, 5000), entry(PRODUCT, 50), entry(TEST, 151)]))).toHaveLength(1)
     expect(ratioWarnings(judged([entry(CORE_PRODUCT, 50), entry(CORE_TEST, 151), entry(PRODUCT, 49), entry(TEST, 5000)]))).toHaveLength(1)
     expect(ratioWarnings(judged([entry(CORE_PRODUCT, 49), entry(CORE_TEST, 5000), entry(PRODUCT, 49), entry(TEST, 5000)]))).toHaveLength(0)
   })
-  test('the same 2.5 ratio warns outside the core and is quiet inside it', () => {
-    expect(ratioWarnings(judged([entry(PRODUCT, 100), entry(TEST, 250)]))).toHaveLength(1)
+  test('the same ratio reads the same on both sides: 2.5 is quiet and 3.01 warns, in the core and outside it', () => {
+    expect(ratioWarnings(judged([entry(PRODUCT, 100), entry(TEST, 250)]))).toHaveLength(0)
     expect(ratioWarnings(judged([entry(CORE_PRODUCT, 100), entry(CORE_TEST, 250)]))).toHaveLength(0)
+    expect(ratioWarnings(judged([entry(PRODUCT, 100), entry(TEST, 301)]))).toHaveLength(1)
+    expect(ratioWarnings(judged([entry(CORE_PRODUCT, 100), entry(CORE_TEST, 301)]))).toHaveLength(1)
   })
   test('a PR with both is judged per side: a heavy core test does not hide a heavy test elsewhere', () => {
-    const r = judged([entry(PRODUCT, 100), entry(TEST, 250), entry(CORE_PRODUCT, 100), entry(CORE_TEST, 350)])
+    const r = judged([entry(PRODUCT, 100), entry(TEST, 350), entry(CORE_PRODUCT, 100), entry(CORE_TEST, 350)])
     expect(ratioWarnings(r)).toHaveLength(2)
   })
   test('no product lines: the ratio is undefined and never warns, however many test lines', () => {
@@ -278,8 +281,8 @@ describe('the PR size gate: ratio warning', () => {
     expect(renderSummary(r)).toContain('| All | 0 | 0 | 10000 | 0 | undefined |')
     expect(renderSummary(r)).not.toMatch(/Infinity|NaN/)
   })
-  test('the limits are 2.0 and 3.0, the floor is 50', () => {
-    expect([RATIO_LIMIT, CORE_RATIO_LIMIT, RATIO_FLOOR]).toEqual([2, 3, 50])
+  test('the limits are 3.0 outside the core and 3.0 inside it, the floor is 50', () => {
+    expect([RATIO_LIMIT, CORE_RATIO_LIMIT, RATIO_FLOOR]).toEqual([3, 3, 50])
   })
   test('the ratio warning never fails the check', () => {
     expect(judged([entry(PRODUCT, 60), entry(TEST, 4000)]).failures).toEqual([])
@@ -484,7 +487,7 @@ describe('the weekly count', () => {
   test('bands split each area into the security core and the rest, and read each against the gate limit', () => {
     const files = [
       { path: 'app/server/outbox/a.ts', lines: 100 }, { path: 'app/server/outbox/a.test.ts', lines: 300 }, // core: 3.0, at the limit
-      { path: 'app/server/x.ts', lines: 100 }, { path: 'app/server/x.test.ts', lines: 201 }, // other: 2.01, over 2.0
+      { path: 'app/server/x.ts', lines: 100 }, { path: 'app/server/x.test.ts', lines: 301 }, // other: 3.01, over 3.0
       { path: 'app/src/y.ts', lines: 49 }, { path: 'app/src/y.test.ts', lines: 500 }, // under the 50-line floor
       { path: 'app/e2e/z.spec.ts', lines: 10 },
     ]
@@ -495,7 +498,7 @@ describe('the weekly count', () => {
     expect(bandStatus(bands.get('e2e|other'))).toBe('test only')
     const text = renderMarkdown({ counts: countFiles(files, classify), growth: [], growthDays: 7 })
     expect(text).toContain('| server | security core | 100 | 300 | 3.00 | 3.0 | within |')
-    expect(text).toContain('| server | other | 100 | 201 | 2.01 | 2.0 | over |')
+    expect(text).toContain('| server | other | 100 | 301 | 3.01 | 3.0 | over |')
     expect(text).not.toMatch(/Infinity|NaN/)
   })
   test('lines are the non-blank ones', () => {
