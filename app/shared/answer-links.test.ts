@@ -773,15 +773,23 @@ describe('a Mermaid diagram is read as Mermaid draws its labels', () => {
   // No count sees the reader's own loops (the charge is taken by length before it reads), so its time is the deep twin's.
   // And the charge is there at all: a diagram that doesn't overflow is charged at least the 72 steps a character its
   // reading takes (scanAddresses), so a scan that stopped charging for the reading (18 a character then) fails here.
-  it('the reading of a diagram is charged linearly: 400,000 characters of any mark are charged about twice 200,000, and decided alike', () => {
-    for (const [lead, fill] of DIAGRAM_FILLS) {
+  // A count needs no 400,000 characters to be a count: a fill the scan reads in linear steps is charged the same a
+  // character at any size, so those take 40,000 and 20,000 (the CI runners took 25 to 34 s over 400,000 and 200,000).
+  // Rows of blanks (`\n  `) are the one fill whose charge grows with the text: it passes the budget between 160,000 and
+  // 170,000 characters, so it keeps 400,000 and 200,000 (both overflow, and that is cheap to find) and the overflow side
+  // stays covered. Which side each fill is on is pinned below.
+  const OVERFLOWING = '\n  '
+  const COUNT_CASES = DIAGRAM_FILLS.map(([lead, fill]) => [lead, fill, fill === OVERFLOWING ? 400_000 : 40_000] as const)
+  it('the reading of a diagram is charged linearly: twice the characters of any mark are charged about twice, and decided alike', () => {
+    for (const [lead, fill, size] of COUNT_CASES) {
       const text = diagramOf(lead, fill)
-      const long = scanAddresses(text(400_000))
-      const short = scanAddresses(text(200_000))
+      const long = scanAddresses(text(size))
+      const short = scanAddresses(text(size / 2))
       expect(long.overflow, lead + fill).toBe(short.overflow)
+      expect(long.overflow, lead + fill).toBe(fill === OVERFLOWING)
       expect(long.candidates.length, lead + fill).toBe(short.candidates.length)
       expect(long.steps / short.steps, lead + fill).toBeLessThan(2.1)
-      if (!long.overflow) expect(long.steps, lead + fill).toBeGreaterThanOrEqual(72 * 400_000)
+      if (!long.overflow) expect(long.steps, lead + fill).toBeGreaterThanOrEqual(72 * size)
     }
   })
   // Timed, so deep tier only (CH-14, CH-24).
