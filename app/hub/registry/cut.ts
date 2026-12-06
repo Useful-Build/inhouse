@@ -1,10 +1,10 @@
-// S-21 (2026-12-03): a connected tool's answer past the hub's cap is cut, never refused whole. What fits is kept in order
+// A connected tool's answer past the hub's cap is cut, never refused whole. What fits is kept in order
 // (whole text parts, then the start of the one that crosses, never half a character), and one last text part says how
 // much was left out: `cut here: N more bytes`, N the UTF-8 bytes of text not kept. A connection's `structuredContent`
 // can't be cut as JSON, so a cut answer carries it as one more text part after the others (MCP servers send the same
 // JSON as text too, so it is usually what goes). The result's JSON is at most the cap, checked on the real JSON before
 // it is returned; past that check nothing is returned (null), and the caller refuses the answer as before.
-// Round 1 (#902): the egress's leak check captures at most TAINT_MAX_TOKENS_PER_RESULT ids, emails and order numbers
+// The egress's leak check captures at most TAINT_MAX_TOKENS_PER_RESULT ids, emails and order numbers
 // from one answer and refuses one with more. A dense answer is cut further, to what the same capture (shared/taint,
 // read here over the answer as the egress frames it) can read with room to spare, so it is cut, not refused.
 // Plain logic, no Workers import, so the Node project tests it.

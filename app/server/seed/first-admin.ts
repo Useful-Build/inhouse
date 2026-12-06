@@ -1,4 +1,4 @@
-// The release step's first Admin (P2 plan, "Releases"): renders their invite and its `member.invited` line (actor: the
+// The release step's first Admin: renders their invite and its `member.invited` line (actor: the
 // system row) as SQL for `wrangler d1 execute <db> --remote --file <out>`, from the data layer's own statement builders.
 // Every value is checked by the contract's schema first and written as an SQLite literal. The insert is guarded, so
 // running the file twice invites once and logs once. Usage (in app/):

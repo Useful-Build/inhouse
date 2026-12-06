@@ -1,4 +1,4 @@
-// P3's run signals (W1, p3-w1.md "Runs signal"; the rules in do/brand-agent/runs-read.ts): `runs_failed` (over 20% of
+// The run signals (the rules are in do/brand-agent/runs-read.ts): `runs_failed` (over 20% of
 // the last hour's turns failed for a reason other than a stop, an interrupt or a cap), `runs_stuck` (a turn the
 // watchdog should have ended), `session_damaged` (any chat damaged in the last 24 hours), `scheduler` (any quarantined
 // due task). Counts only. Each asks the BrandAgent (`runsHealth`).

@@ -1,4 +1,4 @@
-// Requests to the Inhouse team (P6a W3): the store, routes 80 to 83 (handlers called with the access matrix's role rule
+// Requests to the Inhouse team: the store, routes 80 to 83 (handlers called with the access matrix's role rule
 // applied by the real matrix in the last block) and the two tools. Ways it can fail, written first:
 //  1. the 50th-open cap lets a 51st through, or counts withdrawn and done ones;
 //  2. a retried create (its reply lost after the batch committed) makes a second request;

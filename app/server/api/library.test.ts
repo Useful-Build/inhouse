@@ -1,8 +1,8 @@
-// The Library's routes, rows 62 to 66 (p4-w5 section 3), on the real migrations, D1 and R2. Ways they can fail, written
-// down first (the brief's tests 1 to 5):
-//  1. the list or a download shows a file BD11 keeps private (an input, another person's input, a transcript), a file
-//     that isn't saved and current, or a deleted one; or hides one the team may see (acceptance 7). The oracle is the
-//     table in p4-w5 section 1, written out here for the seeded files, never read from the code;
+// The Library's routes, rows 62 to 66, on the real migrations, D1 and R2. Ways they can fail, written
+// down first:
+//  1. the list or a download shows a file that is private (an input, another person's input, a transcript), a file
+//     that isn't saved and current, or a deleted one; or hides one the team may see. The oracle is the
+//     table of who sees what, written out here for the seeded files, never read from the code;
 //  2. a download goes out `inline`, without `nosniff`, the sandbox CSP or `private, no-store`, or with a type the
 //     sniffer didn't set (an HTML or SVG row with its own type);
 //  3. an upload the checks refuse (a GIF, one byte over the cap, a wrong hash, R2 failing mid-stream) leaves a row or an
@@ -10,7 +10,7 @@
 //  4. a stale `ifRev` changes some files of a batch; a deleted file still lists or downloads; a restore doesn't bring
 //     it back with `rev + 1`; a delete or restore writes no audit or Activity line, or writes them for a refused batch;
 //  5. a chat output names its chat (title, link) to anyone but the chat's owner;
-//  6. the preview (row 172, S-20) shows another type, a deleted file or one the viewer can't download; or goes out
+//  6. the preview (row 172) shows another type, a deleted file or one the viewer can't download; or goes out
 //     without its sandboxing CSP, `nosniff`, `frame-ancestors 'self'` or same-origin only, or loses them in the API's wrap.
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
@@ -58,7 +58,7 @@ const newChat = async (owner: string, title = 'Stuck orders') => {
 }
 const sha = async (b: Uint8Array<ArrayBuffer>) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map(x => x.toString(16).padStart(2, '0')).join('')
 
-/** An output saved through P3's own store (the row a turn leaves), bypassing the sniffer: what a stored row could hold. */
+/** An output saved through the chat files' own store (the row a turn leaves), bypassing the sniffer: what a stored row could hold. */
 async function output(chatId: string, name: string, body: string, type: string, o: { confirm?: boolean; atMs?: number } = {}): Promise<string> {
   const turnId = `t_${uniq()}`
   const id = newFileId()
@@ -109,7 +109,7 @@ const NOT_FOUND = { error: { code: 'not_found' } }
 
 describe('visibility (test 1, acceptance 7)', () => {
   const seeded: Record<string, string> = {}
-  /** The ids the table in section 1 lists, to everyone the routes let in. */
+  /** The ids the table lists, to everyone the routes let in. */
   const visible = new Set<string>()
   const all: string[] = []
   beforeAll(async () => {
@@ -475,7 +475,7 @@ describe('more refusals (review fold)', () => {
   it('a D1 failure at the save step removes the object and the pending row', async () => {
     const before = await leftovers()
     const err = await upload(personPrincipal(A, 'member'), 'a.csv', enc.encode('a,1\n'), {}, racing({ failBatch: true })).catch((e: unknown) => e)
-    // The storage error is the cause; the message names what failed only (P8a P-auth: no D1 text in a message).
+    // The storage error is the cause; the message names what failed only (no D1 text in a message).
     expect(err).toMatchObject({ name: 'StoreUnavailableError', message: 'D1 failed', cause: { message: 'd1 down at the save' } })
     expect(await leftovers()).toEqual(before)
   })
@@ -645,7 +645,7 @@ describe('HTML and SVG: kept as made safe, shown through the preview (tests 3 an
     expect(out.headers.get('x-dns-prefetch-control')).toBe('off')
   })
 
-  // Review round 1 (Neon): opened as its own tab, a page has no app around it to hold it (no frame-src, no sandbox
+  // Opened as its own tab, a page has no app around it to hold it (no frame-src, no sandbox
   // attribute), so it could send itself elsewhere, and it would show under the brand's address. A browser says how it
   // loads a page (Sec-Fetch-Dest); only the way the viewer shows each type, or a script's fetch, gets it.
   it('answers only the way the viewer loads it: HTML in a frame, SVG as a picture (or a fetch, or no header); a tab is 404', async () => {

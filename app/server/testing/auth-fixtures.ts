@@ -80,9 +80,9 @@ export const principals = {
 }
 
 /**
- * The 21 rows of p2-design section 3 as written there (row 12 with `admin` in `allow` and row 21 a `report` row, per
- * the review round 1 calls), as decision 19 amends them (rows 3 to 6 and 15 `baseline`; 4, 6 and 10 list `inhouse`,
- * and 5 doesn't, decision 19b), then P3's rows 22 to 49 as p3-design section 3's table writes them: the properties' rows, and the
+ * The first 21 rows (row 12 with `admin` in `allow` and row 21 a `report` row),
+ * as amended (rows 3 to 6 and 15 `baseline`; 4, 6 and 10 list `inhouse`,
+ * and 5 doesn't), then rows 22 to 49: the properties' rows, and the
  * independent copy server/access-matrix.ts must equal (matrix.test.ts).
  */
 export const DESIGN_ROWS: readonly AccessRow[] = [
@@ -106,9 +106,8 @@ export const DESIGN_ROWS: readonly AccessRow[] = [
   { method: 'POST', pattern: '/api/grants/:id/end', class: 'baseline', allow: ['admin'] },
   { method: 'GET', pattern: '/api/audit', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   { method: 'GET', pattern: '/api/audit/export.csv', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
-  // Its own class (review round 1 call): the reporter posts from both hosts, and its handler gets no stores.
+  // Its own class: the reporter posts from both hosts, and its handler gets no stores.
   { method: 'POST', pattern: '/api/client-error', class: 'report', allow: ['member', 'admin', 'inhouse'] },
-  // P3, p3-design section 3.
   { method: 'GET', pattern: '/api/chats', class: 'brand_data', allow: ['member', 'admin', 'inhouse'], services: ['smoke'], ownerObject: true },
   { method: 'POST', pattern: '/api/chats', class: 'personal', allow: ['member', 'admin'], services: ['smoke'] },
   { method: 'GET', pattern: '/api/chats/:id', class: 'brand_data', allow: ['member', 'admin', 'inhouse'], services: ['smoke'], ownerObject: true },
@@ -135,52 +134,52 @@ export const DESIGN_ROWS: readonly AccessRow[] = [
   { method: 'PUT', pattern: '/api/memory/brand/:id/forgotten', class: 'brand_data', allow: ['admin', 'inhouse'] },
   { method: 'POST', pattern: '/api/ops/drain', class: 'open', allow: [], services: ['release'] },
   { method: 'GET', pattern: '/api/ops/drain', class: 'open', allow: [], services: ['release'] },
-  // Route 50 (W2): the test build's undrain, release only like drain (its handler answers 404 outside the test build).
+  // Route 50: the test build's undrain, release only like drain (its handler answers 404 outside the test build).
   { method: 'DELETE', pattern: '/api/ops/drain', class: 'open', allow: [], services: ['release'] },
   { method: 'POST', pattern: '/api/ops/warmup', class: 'open', allow: [], services: ['release'] },
   { method: 'POST', pattern: '/api/chats/:id/session/reset', class: 'personal', allow: ['member', 'admin'] },
-  // Route 51 (W1 PR 6): revive one quarantined due task, release only like drain.
+  // Route 51: revive one quarantined due task, release only like drain.
   { method: 'POST', pattern: '/api/ops/tasks/revive', class: 'open', allow: [], services: ['release'] },
-  // Route 67 (P4 wave 4, p4-w6.md OC 2): the test build's alarm-now control, release only (404 outside the test build).
+  // Route 67: the test build's alarm-now control, release only (404 outside the test build).
   { method: 'POST', pattern: '/api/ops/alarm', class: 'open', allow: [], services: ['release'] },
-  // Rows 59 to 61 (P4 W4): Activity is brand data; the bell is personal, no Inhouse.
+  // Rows 59 to 61: Activity is brand data; the bell is personal, no Inhouse.
   { method: 'GET', pattern: '/api/activity', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   { method: 'GET', pattern: '/api/notifications', class: 'personal', allow: ['member', 'admin'] },
   { method: 'POST', pattern: '/api/notifications/read', class: 'personal', allow: ['member', 'admin'] },
-  // Rows 57 and 58 (P4 W3): Today is brand data; the set-aside write is open to the Inhouse team under a live grant.
+  // Rows 57 and 58: Today is brand data; the set-aside write is open to the Inhouse team under a live grant.
   { method: 'GET', pattern: '/api/today', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   { method: 'PUT', pattern: '/api/today/:id/aside', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
-  // Rows 62 to 66 (P4 W5): the Library is brand data; the upload is people only.
+  // Rows 62 to 66: the Library is brand data; the upload is people only.
   { method: 'GET', pattern: '/api/library', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   { method: 'POST', pattern: '/api/library/uploads', class: 'brand_data', allow: ['member', 'admin'] },
   { method: 'GET', pattern: '/api/library/:id/download', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   { method: 'POST', pattern: '/api/library/delete', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   { method: 'POST', pattern: '/api/library/restore', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
-  // Row 172 (S-20): an HTML or SVG file's preview, the same people as the download.
+  // Row 172: an HTML or SVG file's preview, the same people as the download.
   { method: 'GET', pattern: '/api/library/:id/preview', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   // Row 173: dictation, a person's own use.
   { method: 'POST', pattern: '/api/dictation', class: 'personal', allow: ['member', 'admin'] },
-  // Rows 52 to 56 (P4 W2): the Routines page, brand data; Inhouse writes under a live grant.
+  // Rows 52 to 56: the Routines page, brand data; Inhouse writes under a live grant.
   { method: 'GET', pattern: '/api/routines', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   { method: 'PUT', pattern: '/api/routines/:id/enabled', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   { method: 'POST', pattern: '/api/routines/:id/run', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   { method: 'POST', pattern: '/api/routines/:id/delete', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   { method: 'POST', pattern: '/api/routines/:id/restore', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
-  // Routes 68 and 69 (P5 W1, p5-w1.md section 9): connect start and the OAuth callback, the Inhouse team alone. Stage 1
-  // M4-X (W1): an Admin also comes back to route 69, on the brand's host, from a connection's sign-in they started.
+  // Routes 68 and 69: connect start and the OAuth callback, the Inhouse team alone. An
+  // Admin also comes back to route 69, on the brand's host, from a connection's sign-in they started.
   { method: 'POST', pattern: '/api/connect/:accountId/start', class: 'technical', allow: ['inhouse'] },
   { method: 'GET', pattern: '/api/connect/callback', class: 'technical', allow: ['admin', 'inhouse'] },
-  // Routes 70 to 72 (P5 W3): the Tools page; everyone reads, the Inhouse team alone writes.
+  // Routes 70 to 72: the Tools page; everyone reads, the Inhouse team alone writes.
   { method: 'GET', pattern: '/api/tools', class: 'technical', allow: ['member', 'admin', 'inhouse'] },
   { method: 'PUT', pattern: '/api/tools/:accountId/paused', class: 'technical', allow: ['inhouse'] },
   { method: 'POST', pattern: '/api/tools/:accountId/disconnect', class: 'technical', allow: ['inhouse'] },
-  // Routes 73 to 75 (P5 W4): the notice channel list; everyone reads, an Admin or the Inhouse team picks and saves.
+  // Routes 73 to 75: the notice channel list; everyone reads, an Admin or the Inhouse team picks and saves.
   { method: 'GET', pattern: '/api/notify/channels', class: 'baseline', allow: ['member', 'admin', 'inhouse'] },
   { method: 'GET', pattern: '/api/notify/channels/available', class: 'baseline', allow: ['admin', 'inhouse'] },
   { method: 'PUT', pattern: '/api/notify/channels', class: 'baseline', allow: ['admin', 'inhouse'] },
-  // P5 W5: the test build's test-fakes hook, release only like route 67.
+  // The test build's test-fakes hook, release only like route 67.
   { method: 'POST', pattern: '/api/ops/test-fakes', class: 'open', allow: [], services: ['release'] },
-  // Rows 77 to 83 (P6a PR0; rows 68 to 76 are P5's). Team memory approval: brand data, admins and the Inhouse team
+  // Rows 77 to 83. Team memory approval: brand data, admins and the Inhouse team
   // (the PUT under a live grant, INHOUSE_BRAND_WRITES). Skills: technical, everyone reads (names only, no instructions).
   // Team requests: baseline, since a request is addressed to the Inhouse team, which reads it and alone marks it done
   // or declined without a grant; withdrawing is personal, the requester's own.
@@ -191,60 +190,57 @@ export const DESIGN_ROWS: readonly AccessRow[] = [
   { method: 'POST', pattern: '/api/team-requests', class: 'baseline', allow: ['member', 'admin'] },
   { method: 'PUT', pattern: '/api/team-requests/:id/status', class: 'baseline', allow: ['inhouse'] },
   { method: 'PUT', pattern: '/api/team-requests/:id/withdrawn', class: 'personal', allow: ['member', 'admin'] },
-  // Brand skills (P6a, rows 84 and 85): a skill's full text is brand data; people delete one, the store decides whose.
+  // Brand skills (rows 84 and 85): a skill's full text is brand data; people delete one, the store decides whose.
   { method: 'GET', pattern: '/api/skills/:name', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   { method: 'POST', pattern: '/api/skills/brand/:id/delete', class: 'brand_data', allow: ['member', 'admin'] },
-  // Stage 2 A1 (row 87): people share a brand skill or take it back; the store decides whose. Never the Inhouse team.
+  // Row 87: people share a brand skill or take it back; the store decides whose. Never the Inhouse team.
   { method: 'POST', pattern: '/api/skills/brand/:id/sharing', class: 'brand_data', allow: ['member', 'admin'] },
   { method: 'GET', pattern: '/api/routines/:id/runs', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
-  // P8a F2: Shopify's privacy webhooks (outside sign-in, HMAC-authenticated) and the runbook's close, release only.
+  // Shopify's privacy webhooks (outside sign-in, HMAC-authenticated) and the runbook's close, release only.
   { method: 'POST', pattern: '/api/webhooks/shopify/customers-data-request', class: 'webhook', allow: [] },
   { method: 'POST', pattern: '/api/webhooks/shopify/customers-redact', class: 'webhook', allow: [] },
   { method: 'POST', pattern: '/api/webhooks/shopify/shop-redact', class: 'webhook', allow: [] },
   { method: 'POST', pattern: '/api/ops/privacy-requests/:id/close', class: 'open', allow: [], services: ['release'] },
-  // P8a D: Export everything (row 95): brand data, Admins and the Inhouse team under a live grant.
+  // Export everything (row 95): brand data, Admins and the Inhouse team under a live grant.
   { method: 'GET', pattern: '/api/data-access/export', class: 'brand_data', allow: ['admin', 'inhouse'] },
-  // P8a D: Export everything's check (row 96): row 95's access.
+  // Export everything's check (row 96): row 95's access.
   { method: 'GET', pattern: '/api/data-access/export/check', class: 'brand_data', allow: ['admin', 'inhouse'] },
-  // Stage 1 M2-A (N15).
   { method: 'GET', pattern: '/api/permissions', class: 'baseline', allow: ['member', 'admin'] },
   { method: 'POST', pattern: '/api/permissions/:id/remove', class: 'baseline', allow: ['member', 'admin'] },
-  // Stage 1 M1-B (N3): a chat's long job and its Cancel (rows 100 and 101), the owner's only.
+  // A chat's long job and its Cancel (rows 100 and 101), the owner's only.
   { method: 'GET', pattern: '/api/chats/:id/job', class: 'personal', allow: ['member', 'admin'] },
   { method: 'POST', pattern: '/api/jobs/:id/cancel', class: 'personal', allow: ['member', 'admin'] },
-  // Stage 1 M2-B (N15).
   { method: 'GET', pattern: '/api/actions', class: 'baseline', allow: ['member', 'admin'] },
   { method: 'GET', pattern: '/api/actions/:id', class: 'baseline', allow: ['member', 'admin'] },
   { method: 'POST', pattern: '/api/actions/:id/answer', class: 'baseline', allow: ['member', 'admin'] },
   { method: 'POST', pattern: '/api/actions/:id/undo', class: 'baseline', allow: ['member', 'admin'] },
   { method: 'POST', pattern: '/api/actions/:id/resolve', class: 'baseline', allow: ['member', 'admin'] },
   { method: 'GET', pattern: '/api/actions/:id/items', class: 'baseline', allow: ['member', 'admin'] },
-  // Stage 1 M3-X (N25): the asker's withdraw.
+  // The asker's withdraw.
   { method: 'POST', pattern: '/api/actions/:id/withdraw', class: 'baseline', allow: ['member', 'admin'] },
-  // Stage 1 M2-Q (N16).
   { method: 'GET', pattern: '/api/questions', class: 'baseline', allow: ['member', 'admin'] },
   { method: 'POST', pattern: '/api/questions/:id/answer', class: 'baseline', allow: ['member', 'admin'] },
-  // Stage 1 M3-C (N26): the Inhouse ceiling (rows 150 and 151).
+  // The Inhouse ceiling (rows 150 and 151).
   { method: 'GET', pattern: '/api/ceiling', class: 'technical', allow: ['admin', 'inhouse'] },
   { method: 'PUT', pattern: '/api/ceiling/:operation', class: 'technical', allow: ['inhouse'] },
-  // Stage 1 M4 (section 6 of the M4 plan): a tool connected by address (rows 160 to 169 and 171).
+  // A tool connected by address (rows 160 to 169 and 171).
   { method: 'POST', pattern: '/api/tools/connections/detect', class: 'technical', allow: ['inhouse'] },
   { method: 'POST', pattern: '/api/tools/connections', class: 'technical', allow: ['inhouse'] },
   { method: 'GET', pattern: '/api/tools/connections/:id', class: 'technical', allow: ['admin', 'inhouse'] },
   { method: 'PUT', pattern: '/api/tools/connections/:id', class: 'technical', allow: ['inhouse'] },
   { method: 'PUT', pattern: '/api/tools/connections/:id/trusted', class: 'technical', allow: ['inhouse'] },
-  // Rows 165 and 166 (M4-X, N40): an Admin's write only through the connection step rule (`adminStep`).
+  // Rows 165 and 166: an Admin's write only through the connection step rule (`adminStep`).
   { method: 'POST', pattern: '/api/tools/connections/:id/signin/start', class: 'technical', allow: ['admin', 'inhouse'], adminStep: true },
   { method: 'PUT', pattern: '/api/tools/connections/:id/credential', class: 'technical', allow: ['admin', 'inhouse'], adminStep: true },
   { method: 'POST', pattern: '/api/tools/connections/:id/check', class: 'technical', allow: ['inhouse'] },
   { method: 'GET', pattern: '/api/tools/connections/:id/tools', class: 'technical', allow: ['admin', 'inhouse'] },
   { method: 'PUT', pattern: '/api/tools/connections/:id/tools', class: 'technical', allow: ['inhouse'] },
   { method: 'DELETE', pattern: '/api/tools/connections/:id', class: 'technical', allow: ['inhouse'] },
-  // Stage 1 M4-O1b (row 170): the public Client ID Metadata Document, outside sign-in.
+  // Row 170: the public Client ID Metadata Document, outside sign-in.
   { method: 'GET', pattern: '/oauth/client.json', class: 'webhook', allow: [] },
 ]
 
-/** `CanRows` as section 3 maps them. */
+/** `CanRows` as the design's access table maps them. */
 export const DESIGN_CAN_ROWS: CanRows = {
   invite: { method: 'POST', pattern: '/api/members/invites' },
   changeRole: { method: 'PUT', pattern: '/api/members/:id/role' },

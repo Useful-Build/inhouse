@@ -1,4 +1,4 @@
-// The Library's store slot (P4 W5, p4-w5 sections 1 to 3). It reads P3's `chat_files` (never writes it) and owns
+// The Library's store slot. It reads `chat_files` (never writes it) and owns
 // `library_uploads`, `library_marks` (0240) and the R2 prefix `library/`.
 //
 // What the Library lists (BD11), and so the only ids any Library route resolves:
@@ -85,7 +85,7 @@ const LISTED = `
   ) x LEFT JOIN library_marks m ON m.file_id = x.id AND m.source = x.source`
 
 /**
- * Holds while a file is still what `live` returned: listed, not deleted, at the same revision (S-38: a copy into a chat is
+ * Holds while a file is still what `live` returned: listed, not deleted, at the same revision (a copy into a chat is
  * reserved and published only then, so a file deleted, restored or superseded during the copy never lands). Three
  * parameters: the id, the source and the revision.
  */
@@ -206,8 +206,8 @@ export function libraryStore({ db, bucket }: { db: D1Database; bucket: Pick<Keye
     /**
      * The live (not deleted) listed files whose name holds every one of `words` (any case, any script, folded in JS the way
      * the Library page folds it, since D1's `lower()` and LIKE fold A to Z only; no words: every file), of these types when
-     * `types` is given, newest first (ties by id), at most `limit`: the Library's own list, searched by name (S-38's
-     * `library_search`). Rows are read in newest-first batches until `limit` match, the list ends or `FIND_SCAN_MAX` are read.
+     * `types` is given, newest first (ties by id), at most `limit`: the Library's own list, searched by name (the
+     * `library_search` tool). Rows are read in newest-first batches until `limit` match, the list ends or `FIND_SCAN_MAX` are read.
      */
     async find(q: { words: readonly string[]; types: readonly string[] | null; limit: number; scanMax?: number }): Promise<{ rows: LibraryRow[]; capped: boolean }> {
       const scanMax = q.scanMax ?? FIND_SCAN_MAX
@@ -259,7 +259,7 @@ export function libraryStore({ db, bucket }: { db: D1Database; bucket: Pick<Keye
     },
 
     /**
-     * Route 41's rule (p4-w5 section 3, line A's answer 4): true when this chat output has a live delete mark, so it's
+     * Route 41's rule: true when this chat output has a live delete mark, so it's
      * withdrawn from everyone but its chat's owner until a restore.
      */
     async withdrawn(fileId: string): Promise<boolean> {
@@ -267,8 +267,8 @@ export function libraryStore({ db, bucket }: { db: D1Database; bucket: Pick<Keye
     },
 
     /**
-     * A team upload (route 63): a pending row, the body streamed to R2 with P3's checks (its declared length up to the
-     * cap, its type from its bytes on P3's list, the claimed SHA-256), then `saved` with its audit and Activity lines in
+     * A team upload (route 63): a pending row, the body streamed to R2 with the chat files' checks (its declared length up to the
+     * cap, its type from its bytes on their list, the claimed SHA-256), then `saved` with its audit and Activity lines in
      * one batch. Any refusal or failure removes the pending row and the object before it answers.
      */
     async upload(u: { name: string; request: Request; sha256: string | undefined; at: At }): Promise<{ ok: LibraryRow } | { refused: FileRefusal }> {
@@ -301,7 +301,7 @@ export function libraryStore({ db, bucket }: { db: D1Database; bucket: Pick<Keye
         return { ok: row.get(id)! }
       } finally {
         if (!kept) {
-          // Both run even when one fails; a failure here leaves a pending row (and maybe its object) for P8's retention.
+          // Both run even when one fails; a failure here leaves a pending row (and maybe its object) for retention.
           const done = await Promise.allSettled([
             storage('R2', () => bucket.delete(key)),
             storage('D1', () => db.prepare("DELETE FROM library_uploads WHERE id = ? AND state = 'pending'").bind(id).run()),

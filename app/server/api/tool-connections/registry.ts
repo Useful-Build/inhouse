@@ -1,9 +1,9 @@
-// Routes 161 to 163 and 171 (Stage 1 M4-R2, N35; section 6 of the M4 plan): the Inhouse team prepares a tool connected
+// Routes 161 to 163 and 171: the Inhouse team prepares a tool connected
 // by address, reads it (an Admin reads it too), edits it and removes it. Every row is `technical`; 162 allows the
 // Inhouse team and Admins, the rest the Inhouse team alone, and each handler checks the caller again. The hub decides
 // and records (prepare, update and remove are its own, with its own actor check); D1 gets the copy, the typed name and
 // about line, and the audit line, after the hub answered (db/tool-connections.ts). A D1 row decides nothing here.
-// - 161 is refused `connections_off` while the build switch is off (switch.ts, N51), before its body is read.
+// - 161 is refused `connections_off` while the build switch is off (switch.ts), before its body is read.
 // - A retried 161 (the same request after a failed D1 write) gets the hub's same record and writes no second line.
 // - 163's `ifRev` is the hub's `policyRev`: the hub checks it on a change it holds (the Admin's right, settings); a
 //   name or about change alone is checked against the hub's revision read now. The text is last write wins.
@@ -26,7 +26,7 @@ const idOf = (c: ConnectionsCtx): string | null => {
 }
 
 /**
- * The writer, stamped with the clock now that the hub has answered (#788): the copy orders a write by it (`synced_at_ms`),
+ * The writer, stamped with the clock now that the hub has answered: the copy orders a write by it (`synced_at_ms`),
  * so it must not be the request's start, which an earlier-reading sync could follow. Never before the request's clock.
  */
 const answered = (c: ConnectionsCtx): At => ({ ...writer(c), nowMs: Math.max(c.nowMs, Date.now()) })

@@ -1,4 +1,4 @@
-// P6a W2: the store's `setBrandApproved` and `waiting` on a migrated local D1. Ways it can fail, written down first:
+// The store's `setBrandApproved` and `waiting` on a migrated local D1. Ways it can fail, written down first:
 //  1. approve or reject applies to a fact that isn't waiting (active, forgotten), at a stale rev, or to a person fact;
 //  2. a decision writes no audit line, two, or one whose detail holds the fact's text; a refused one writes a line;
 //  3. a batch that committed but whose reply was lost, sent again, applies twice or logs twice;
@@ -6,10 +6,10 @@
 //  5. a rejected fact can't be restored and approved again, or a restore reaches `active` without an approve;
 //  6. the waiting list holds an active, forgotten or person fact, is in the wrong order or passes its limit;
 //  7. over any history of saves, rewords, forgets, restores, approves, rejects and `m:ask` switches, a team fact is
-//     `active` without an approve of its then-current revision (or, once W1's switches land, a person's agent's save or
+//     `active` without an approve of its then-current revision (or, once the switches land, a person's agent's save or
 //     reword while `m:ask` is off);
 //  8. a save of a text a reword or a restore left live twice answers the waiting copy (an id the agent can't read or
-//     change) while an active one exists, or answers whichever row the query plan happens to return (#404).
+//     change) while an active one exists, or answers whichever row the query plan happens to return.
 // Expected values are literals or the reference model below (written here, never the store's code).
 import { env } from 'cloudflare:workers'
 import { fc, test } from '@fast-check/vitest'
@@ -270,7 +270,7 @@ describe('a save of a text that is live twice (failure 8, #404)', () => {
 // ---------- failure 7: the history property. ----------
 
 /**
- * Whether W1's switches (`m:ask` honoured in `save` and `update`) are in the store, probed once before the property:
+ * Whether the switches (`m:ask` honoured in `save` and `update`) are in the store, probed once before the property:
  * one person's agent's team save with `m:ask` off. `active` means they've landed, and the model then follows the plan's
  * rule (a person's agent's brand save or reword is `active` while `m:ask` is off); `waiting` means they haven't, and
  * switching `m:ask` must change nothing. Anything else fails the probe.
@@ -307,7 +307,7 @@ const opArb: fc.Arbitrary<Op> = fc.oneof(
 
 interface ModelFact { id: string; text: string; status: 'active' | 'waiting' | 'forgotten'; rev: number; why: string | null }
 
-/** Histories CI found (#404) that leave one text live twice, run before the random ones every time. */
+/** Histories that leave one text live twice, run before the random ones every time. */
 const ISSUE_404: [Op[]][] = [
   // m:ask off: a routine's save waits, an admin's save of another text is active and is reworded to the routine's text.
   [[{ op: 'ask', to: 'off' }, { op: 'save', who: 'routine', t: 1 }, { op: 'save', who: 'admin', t: 0 }, { op: 'reword', who: 'admin', i: 3, t: 1 }, { op: 'save', who: 'member', t: 1 }]],

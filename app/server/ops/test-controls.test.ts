@@ -38,7 +38,7 @@ it('deployable stand-ins do not change timings or kill a runner', () => {
   expect(destroy).not.toHaveBeenCalled()
 })
 
-// #460 review (Neon): the off module's new exports, and the run-time switch the constructor and `testObserve` read.
+// The off module's new exports, and the run-time switch the constructor and `testObserve` read.
 it('the off module: no load, no timings, no isolate; the same flag key and expiry', () => {
   const sql = { exec: vi.fn() } as unknown as SqlStorage
   expect(off.loadTestControls(sql)).toBeUndefined()

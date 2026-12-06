@@ -1,9 +1,9 @@
-// The Library tools (Stage 2 S-38, PR-12): `library_search` finds files in the brand's Library and `library_get` copies
+// The Library tools: `library_search` finds files in the brand's Library and `library_get` copies
 // one into this chat's `inputs/`, where the agent reads it like an attachment.
 //
 // Who sees what: exactly the Library page's list (server/files/store.ts: a chat's current saved output or a saved team
-// upload, not deleted), through the store's own `find` and `live`, never a rule of this file's. That list is the team's
-// (BD11), so a member, an admin and a routine run (the system member) see the same files, and none of them sees a chat's
+// upload, not deleted), through the store's own `find` and `live`, never a rule of this file's. That list is the team's,
+// so a member, an admin and a routine run (the system member) see the same files, and none of them sees a chat's
 // attachments (one person's own) or a transcript: those aren't Library files, so their ids answer `not_found` like an
 // unknown one. A routine run therefore only ever reaches team files.
 //
@@ -11,7 +11,7 @@
 // chat in one guarded insert (the chat live, the source still listed at the revision checked here, no copy of the same
 // file being made or kept, the chat within its file count and the bytes a run can bring in), streams the bytes under
 // route 39's name and type rules, and publishes the row only while all of that still holds. The runner brings it into
-// the work folder through the egress's files route, which captures a text file for the fetch leak check (with S-18's
+// the work folder through the egress's files route, which captures a text file for the fetch leak check (with the
 // per-file filter past 5,000 tokens) before its bytes go back, exactly as for an attachment.
 import { z } from 'zod'
 import { isTextLikeContentType } from '../../../../shared/taint/index.ts'
@@ -48,7 +48,7 @@ const stores = (deps: ToolDeps) => {
   return { library: libraryStore({ db: deps.db, bucket: deps.bucket }), bucket: deps.bucket }
 }
 
-/** Where a listed file came from, from the asker's side: never a chat's title or a person's name (view.ts's OC 2 rule). */
+/** Where a listed file came from, from the asker's side: never a chat's title or a person's name. */
 function origin(row: LibraryRow, scope: ToolScope): { place: 'uploads' | 'chats' | 'routines'; yours: boolean; words: string } {
   if (row.source === 'upload') {
     const yours = row.created_by === scope.memberId && scope.memberId !== SYSTEM_MEMBER_ID
@@ -107,7 +107,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       const named = JSON.stringify(row.name)
       const refuse = (code: string, words: string) => refusal(code, `${words} ${LIBRARY_DATA_TEXT}`)
       if (!typeAllowed(row.content_type)) return refuse('type_not_allowed', `${named} is a type that can't be brought into a chat. Tell the person.`)
-      // S-16: a text file is kept only up to what the leak check reads whole; any other up to the file cap (route 39's rule).
+      // A text file is kept only up to what the leak check reads whole; any other up to the file cap (route 39's rule).
       const text = isTextLikeContentType(row.content_type)
       const limit = text ? TEXT_READ_MAX_BYTES : FILE_CAPS.maxFileBytes
       if (row.bytes > limit) return refuse('too_large', `${named} is ${formatSize(row.bytes)}, over the ${formatSize(limit)} a chat ${text ? 'text ' : ''}file may be. Tell the person.`)

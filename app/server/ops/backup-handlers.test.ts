@@ -1,4 +1,4 @@
-// The nightly backup's due task (P8 C1). Ways it can fail, written down first:
+// The nightly backup's due task. Ways it can fail, written down first:
 //  1. the seed is made again on every start, or a restart moves its due time;
 //  2. a throw before the re-arm stops the schedule (or quarantines the task through retries);
 //  3. it doesn't run at 01:30 UTC, or doesn't write a complete manifest;
@@ -93,7 +93,7 @@ describe('the backup task', () => {
   it('the backup\'s D1 queries and R2 calls for the seeded brand are recorded against the stated ceiling', async () => {
     const c = counting(env.DB, env.FILES)
     const m = await backup({ db: c.db, bucket: c.bucket, nowMs: NOW + 5 })
-    // G1's ceiling is the invocation's 1,000 D1 queries; record the numbers so the PR can state them.
+    // The ceiling is the invocation's 1,000 D1 queries; record the numbers so they can be stated.
     console.log({ event: 'backup_cost_seeded', d1: c.used.d1, r2: c.used.r2, tables: m.tables.length })
     expect(c.used.d1).toBeLessThan(500)
     expect(c.used.r2).toBeLessThan(500)

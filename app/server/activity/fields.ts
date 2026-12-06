@@ -1,4 +1,4 @@
-// What a template's fields may hold (p4-w4 revision 3.2, P8 C1 Q5): counts and fixed codes, never a name or a member
+// What a template's fields may hold: counts and fixed codes, never a name or a member
 // id, so a stored line or notice can't carry a person's name and a person deletion needs no UPDATE of the tables.
 // Shared by the Activity and notice writers.
 

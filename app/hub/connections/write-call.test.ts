@@ -1,7 +1,7 @@
-// The outbox's MCP write through the WriteGateway (Stage 1 M4-W2, N46): `runWriteAction`'s `mcp.tool.call` line, the
+// The outbox's MCP write through the WriteGateway: `runWriteAction`'s `mcp.tool.call` line, the
 // connection's object op (write-call.ts `writeCallOp`) and the answer's mapping (`mcpWriteVia`), against the modern and
 // legacy fixtures. Ways it can fail, written down first:
-//  1. a write goes out with the hub's `MCP_WRITES` off (Stage 2 A6: anything but exactly "on"), or with pins missing,
+//  1. a write goes out with the hub's `MCP_WRITES` off (anything but exactly "on"), or with pins missing,
 //     or with the arguments in any other shape;
 //  2. a stale generation, tool hash or policy revision (a trust flip, a new confirm, a changed tool), a pause, a read tool
 //     or an unknown tool sends anything (every "nothing left" read from the fixture's log, with a control);

@@ -1,5 +1,5 @@
 // The ids a technical setting key may name (`tm:<model>:effort`, `tm:<model>:on`, `l:<job>`) until a later phase
-// serves them from the agent's own catalog (models: P3; run-limit jobs: P7). Copied from the demo's catalog
+// serves them from the agent's own catalog (models and run-limit jobs). Copied from the demo's catalog
 // (src/agent/sample-data/models.json and people-and-rules.json `runLimits.jobsAgentMayFinish`).
 export const KNOWN_MODEL_IDS: readonly string[] = ['fable', 'opus', 'sonnet', 'haiku']
 export const KNOWN_JOB_IDS: readonly string[] = ['returns', 'chase', 'nudge', 'pause']

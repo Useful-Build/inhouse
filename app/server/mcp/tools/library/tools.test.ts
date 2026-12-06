@@ -1,4 +1,4 @@
-// `library_search` and `library_get` (Stage 2 S-38), through the composed handler map the `inhouse` server serves, on the
+// `library_search` and `library_get`, through the composed handler map the `inhouse` server serves, on the
 // real migrations, D1 and R2. Ways they can fail, written down first:
 //  1. a run sees a file the Library page doesn't list to its person (a chat's attachment, theirs or a teammate's; a
 //     pending or superseded output; a deleted file), or misses one it lists (a teammate's upload, another chat's output,
@@ -592,7 +592,7 @@ describe('caps, races and deletes (review of #916: H2, H3)', () => {
     const refused = (await call('library_get', { file_id: big }, scope(MEMBER, chat))).content[0]!.text
     expect(refused).toContain(JSON.stringify('Call "x".csv'))
     expect(refused).toContain(LIBRARY_DATA_TEXT)
-    // S-16: a text file past what the leak check reads whole says the text cap; any other file the file cap.
+    // A text file past what the leak check reads whole says the text cap; any other file the file cap.
     expect(refused).toContain('a chat text file may be')
     const pdf = newFileId()
     await db.prepare("INSERT INTO library_uploads (id, name, content_type, bytes, sha256, r2_key, state, created_by, created_at_ms, req_id) VALUES (?, 'scan.pdf', 'application/pdf', ?, ?, ?, 'saved', ?, 32, NULL)").bind(pdf, FILE_CAPS.maxFileBytes + 1, 'd'.repeat(64), `library/${pdf}`, MEMBER).run()
@@ -647,7 +647,7 @@ describe('search words (failure 4)', () => {
   })
 
   // The oracle: a file is found exactly when its name, lowercased, holds every query word lowercased. The fold is JS's, as
-  // the Library page's is: D1's lower() folds A to Z only, so "übersicht" would miss "Übersicht.csv" without it (#916).
+  // the Library page's is: D1's lower() folds A to Z only, so "übersicht" would miss "Übersicht.csv" without it (the case-insensitive match).
   const word = fc.stringMatching(/^[A-Za-z0-9ÄÖÜäöüÉéßçÅå]{1,6}$/)
   const fold = (t: string) => t.toLowerCase()
   it('finds a name with a capital letter past A to Z in any case (#916)', async () => {

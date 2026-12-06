@@ -1,11 +1,11 @@
-// The `audit-copy` due task (p3-design section 9; P3 acceptance 8): once a day the audit log's new lines go to R2 as
-// JSON Lines, one object per id range. Owner: W4. Safe to rerun at any step:
+// The `audit-copy` due task: once a day the audit log's new lines go to R2 as
+// JSON Lines, one object per id range. Safe to rerun at any step:
 // 1. the range is persisted first (`audit_copy_state.pending_from/to`, a conditional update from the cursor);
 // 2. the object's key comes from that persisted range and the time it was persisted
 //    (`audit-copy/<date>/<from>-<to>.jsonl`), so a rerun rewrites the same key with the same lines;
 // 3. the cursor advances only `WHERE last_id = from - 1 AND pending_from = from`, so a lost reply or a rerun moves it once;
 // 4. lines are read in keyset pages of 1,000; a range holds at most 10,000 lines, and a pass copies at most five ranges;
-// 5. then tomorrow's task is ensured. After a D1 restore the cursor is reset by P8's restore (flagged to P8).
+// 5. then tomorrow's task is ensured. After a D1 restore the cursor is reset by the restore.
 // R2 `put` "stores the given value and metadata under the associated key"
 // (https://developers.cloudflare.com/r2/api/workers/workers-api-reference/, read 2026-11-20; the page doesn't say more
 // about an existing key): a rerun puts the same lines under the same key, and audit-copy.test.ts proves one object per range.

@@ -1,9 +1,9 @@
-// Routes 120 to 126 (Stage 1 M2-B, N11, N15, N18; M3-B, N22 and N33: a batch's full list; M3-X, N25: the asker's
+// Routes 120 to 126 (a batch's full list and the asker's
 // withdraw): the outbox's cards and a person's answers to them. Brand people only
 // (the matrix); the rules on the object are the outbox's, in its statements: the asker sees their own cards (with the
 // chat), an admin sees every card's facts (never another person's chat) and may resolve a "Needs a check"; only the
-// card's approver answers, undoes or resolves it otherwise. An admins card (M3-X) is any active admin's to answer, its
-// approving admin's to undo, and its asker's to withdraw. No route makes an action: `request` is the agent's (M2-D).
+// card's approver answers, undoes or resolves it otherwise. An admins card is any active admin's to answer, its
+// approving admin's to undo, and its asker's to withdraw. No route makes an action: `request` is the agent's.
 import {
   ActionCardSchema, ActionFilterSchema, ActionIdSchema, ActionItemsPageSchema, ActionItemsQuerySchema, ActionsListSchema, AnswerActionInputSchema,
   ResolveActionInputSchema, UndoActionInputSchema, WithdrawActionInputSchema,
@@ -30,7 +30,7 @@ const at = (c: Ctx) => ({ requestId: c.requestId, nowMs: c.nowMs })
 
 /**
  * An approval asks BrandAgent for its send task at the hold's end. A failed ask is logged, not answered as an error: the
- * approval stands, and the sweep schedules an approved row whose task was lost (N11).
+ * approval stands, and the sweep schedules an approved row whose task was lost.
  */
 async function scheduleSend(c: Ctx, change: OutboxChange): Promise<void> {
   if (!('action' in change) || change.action.state !== 'approved' || change.action.send_at_ms === null) return
@@ -42,7 +42,7 @@ async function scheduleSend(c: Ctx, change: OutboxChange): Promise<void> {
 }
 
 /**
- * Stage 1 M2-D (N14): a change reaches the chat (`action.updated`) and, once final, the agent (the report), through
+ * A change reaches the chat (`action.updated`) and, once final, the agent (the report), through
  * BrandAgent's deliver task. A failed ask is logged: the asks' sweep finds the change within a minute.
  */
 async function tellAgent(c: Ctx, change: OutboxChange): Promise<void> {
@@ -138,8 +138,8 @@ export async function resolveAction(c: Ctx): Promise<Response> {
 }
 
 /**
- * Route 126, `POST /api/actions/:id/withdraw` `{ ifRev }` (Stage 1 M3-X, N25): the asker takes back their own waiting
- * single card (`can.withdraw` on an admins card they can't answer). Anyone else's card, or a batch (#527: it holds other
+ * Route 126, `POST /api/actions/:id/withdraw` `{ ifRev }`: the asker takes back their own waiting
+ * single card (`can.withdraw` on an admins card they can't answer). Anyone else's card, or a batch (it holds other
  * calls' items and is answered with its `upTo`): 403 (or 404 for one they may not see); a card no longer waiting: 409
  * with the current card.
  */
@@ -154,7 +154,7 @@ export async function withdrawAction(c: Ctx): Promise<Response> {
 }
 
 /**
- * Route 125, `GET /api/actions/:id/items?after=n` (Stage 1 M3-B, N22, N33): a batch's full list, 100 items a page, for a
+ * Route 125, `GET /api/actions/:id/items?after=n`: a batch's full list, 100 items a page, for a
  * person who may see its card. A single action has no list (404), like a card this person may not see.
  */
 export async function listActionItems(c: Ctx): Promise<Response> {

@@ -1,4 +1,4 @@
-// What memory refuses or holds for admin approval (p3-design section 10, S-31). Ways it can fail, written down first:
+// What memory refuses or holds for admin approval. Ways it can fail, written down first:
 //  1. a card number is saved in either scope (even alongside an email);
 //  2. an email, phone or street address is saved in a person fact, or becomes active without admin approval in a brand fact
 //     (even when `m:ask` is off and the saver is an active admin);
@@ -13,7 +13,7 @@ import { ean13Valid, luhnValid, personalDataIn } from './personal-data.ts'
 import { memoryStore } from './store.ts'
 
 const REFUSED: [string, 'email' | 'phone' | 'card' | 'address'][] = [
-  // A `00` in front of a card no longer hides it (round 3).
+  // A `00` in front of a card no longer hides it (the number is still found).
   ['card 00 4111 1111 1111 1111', 'card'],
   ['card 004111111111111111', 'card'],
   ['00 5555 5555 5555 4444', 'card'],
@@ -52,7 +52,7 @@ const REFUSED: [string, 'email' | 'phone' | 'card' | 'address'][] = [
   ['Her flat is 7 Park Lane', 'address'],
 ]
 const ACCEPTED = [
-  // No card-network prefix: lists of years, SKUs and tracking numbers (round 3).
+  // No card-network prefix: lists of years, SKUs and tracking numbers.
   'Awards in 1991 1992 1993 1994',
   'SKUs 1004 1005 1006 1007 1008',
   'USPS tracking 9400 7980 7317 2377 8886 06',
@@ -66,13 +66,13 @@ const ACCEPTED = [
   'Our busiest month is December, with 3 times the orders',
   'Sam prefers short supplier emails',
   'Use 2 decimal places in reports',
-  // Opus L6: ordinary facts the earlier street and postcode patterns refused.
+  // Ordinary facts the earlier street and postcode patterns refused.
   'Pack 2 items the same way',
   'Size M2 3XL runs small',
   'Orders over 100 units take first place',
   'Ship 3 pallets to the close',
   'Restock 4 units every week, the same way',
-  // S-31: hours, years, SKUs, European/US dates and EAN-13 barcodes.
+  // Hours, years, SKUs, European/US dates and EAN-13 barcodes.
   'Support hours are 9.00 - 17.30',
   'Support hours are 09.00 - 17.30',
   'The sale ran in 2025 2026',
@@ -86,7 +86,7 @@ const ACCEPTED = [
   'Launch date is 01.02.2026',
   'Window is 01.02.2026 - 15.03.2026',
   'Cutoff is 31/12/2026 for holiday orders',
-  // Delta review: multi-group non-card sequences must not trip card.
+  // Multi-group non-card sequences must not trip card.
   'Prices 19.99 24.99 29.99 34.99 39.99',
   'SKUs 1003 1004 1005 1006 1007',
   'Awards in 1990 1991 1992 1993 1994',

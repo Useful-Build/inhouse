@@ -1,8 +1,8 @@
-// The approval tools (Stage 1 M2-E). Ways they can fail, written down first:
+// The approval tools. Ways they can fail, written down first:
 //  1. `approval_request` returns `run`, approves, reserves a use or schedules a send, even with a covering grant, or waits;
-//  2. it makes a card while no operation is enabled (N2), without admission, for an unknown operation, for a routine's
+//  2. it makes a card while no operation is enabled, without admission, for an unknown operation, for a routine's
 //     own run or a removed person, or makes a second card for a retry;
-//  3. the served map (no wiring until M2-D) makes anything at all;
+//  3. the served map (no wiring) makes anything at all;
 //  4. `approval_get` or `approval_list` shows another member's action, or an admin's wider view inside a chat;
 //  5. `approval_withdraw` takes back another member's action, another chat's, or one that isn't waiting;
 //  6. a result or an audit line carries the model's arguments or the hub's output (results are fixed texts plus ids and
@@ -36,7 +36,7 @@ const scope = (memberId = ASKER, over: Partial<ToolScope> = {}): ToolScope => ({
   memberId, chatId: memberId === ASKER ? CHAT : `c_m2e_${memberId}`, runId: 'r_m2e', turnId: `t_m2e_${++n}`, nowMs: T0, requestId: fresh('req'), ...over,
 })
 
-/** The wiring M2-D will build: the hub's accounts, and an admission that hands out a fresh tool use id (or what a test says). */
+/** The wiring the egress builds: the hub's accounts, and an admission that hands out a fresh tool use id (or what a test says). */
 let admitWith: () => { toolUseId: string; jobId: string | null } | null
 const admitted: unknown[] = []
 const wiring: ApprovalsWiring = {
@@ -245,7 +245,7 @@ describe('approval_withdraw (failure 5)', () => {
     const mark = await lastLineId(db)
     const r = await call('approval_withdraw', { approval_id: id }, scope())
     expect(text(r)).toBe(`Approval ${id} is withdrawn. Nothing from it will go out.`)
-    // M2-G: the agent's own withdraw told it in this answer, so no resume turn is owed about it (`report` `none`).
+    // The agent's own withdraw told it in this answer, so no resume turn is owed about it (`report` `none`).
     expect(await rowOf(db, id)).toMatchObject({ state: 'withdrawn', rev: 2, report: 'none' })
     const lines = await linesSince(db, mark)
     expect(lines.map(l => [l.action, l.actor_id, l.target_id])).toEqual([['action.withdrawn', ASKER, id]])

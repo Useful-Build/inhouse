@@ -1,4 +1,4 @@
-// The chat socket (P3, p3-design sections 3 and 4.10): route 34, the WebSocket upgrade. Owner: W1 (p3-w1.md). P2's path
+// The chat socket: route 34, the WebSocket upgrade. The request path
 // has already authenticated the caller (401 without a valid sign-in), checked the upgrade's `Origin` and the row. This
 // handler names who the socket is for in `x-inhouse-principal` (any copy the request brought is dropped: only the
 // fields set here reach the object) and hands the upgrade to the BrandAgent, which holds the socket (sockets.ts).

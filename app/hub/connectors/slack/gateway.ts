@@ -1,4 +1,4 @@
-// DeliveryGateway's logic (P5 W4, p5-w4.md section 6) as plain functions over the Slack SignIn stub, so the Node project
+// DeliveryGateway's logic as plain functions over the Slack SignIn stub, so the Node project
 // tests it without workerd. delivery.ts is the WorkerEntrypoint over these. `scope.kind` must be `server` on every
 // method: the runner's `run` scope is refused. Every argument is checked; the post goes through `postToSlack`. Every
 // SignIn answer is returned as plain data, released (`settledAnswer`), never passed on as is.

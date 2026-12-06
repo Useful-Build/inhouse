@@ -1,4 +1,4 @@
-// P3's pool signals (W2, p3-design section 7): `pool_protocol` (a runner with no shared protocol version),
+// The pool signals: `pool_protocol` (a runner with no shared protocol version),
 // `pool_restarts` (a runner's containers exited more than 3 times in an hour; a start that never answered during a drain,
 // warm-up's retries, isn't counted),
 // `pool_shortfall` (a turn queued over 30 s,

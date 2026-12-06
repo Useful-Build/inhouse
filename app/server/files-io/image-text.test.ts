@@ -1,4 +1,4 @@
-// The text read out of an image's metadata for the leak check (#913 round 3), in the Workers runtime (its
+// The text read out of an image's metadata for the leak check, in the Workers runtime (its
 // DecompressionStream). The images are real ones (testing/images.ts; each decodes). Ways it can fail, written first:
 //  1. a secret in a metadata block (a PNG tEXt, zTXt or iTXt chunk, a GIF comment or XMP block, a JPEG COM or EXIF
 //     segment, a WebP EXIF chunk) isn't in the text, so the leak check never sees it; or text in a region that is only
@@ -121,7 +121,7 @@ describe('a secret planted in each container is in the text (failure 1)', () => 
     expect(await textOf(jpeg([], [0, ...bytes('abcdefgh'), 0]), 'image/jpeg')).toContain('abcdefgh')
   })
 
-  // Text across the containers' framing (Fable's crafted files, #945 delta): `strings` shows each as one run.
+  // Text across the containers' framing: `strings` shows each as one run.
   const PNG_HEAD = (async () => (await png()).subarray(0, 33))()
   const pngEnd = async (...chunks: Uint8Array[]) => concat(await PNG_HEAD, ...chunks, (await png()).subarray(33))
   /** A raw PNG chunk with the CRC given (`crc` bytes stand in for it). */

@@ -1,7 +1,7 @@
-// What a routine reads from the brand's settings (p4-w2.md sections 3, 4 and 7): the zone (`g:tz`) and the turn
-// settings route 29 resolves (seam F, api/runs.ts `resolveTurnSettings`), so a routine's turn runs on the brand's model,
-// effort, side model, step cap, WebFetch hosts and web switches like a person's. Not the stage: since M2-F no routine
-// waits on it, and M2-I removed its last read here (the technical `stage` setting stays, unread).
+// What a routine reads from the brand's settings: the zone (`g:tz`) and the turn
+// settings route 29 resolves (api/runs.ts `resolveTurnSettings`), so a routine's turn runs on the brand's model,
+// effort, side model, step cap, WebFetch hosts and web switches like a person's. Not the stage: no routine
+// waits on it, and nothing here reads it (the technical `stage` setting stays, unread).
 import { settingSpec } from '../../shared/contract/settings.ts'
 import type { SettingRecord, SettingScope } from '../../shared/contract/settings.ts'
 // The two route modules load on first use: statically they would pull the request path's Vite-only imports into
@@ -19,9 +19,9 @@ export interface BrandFacts {
 const rows = async (db: D1Database) =>
   (await db.prepare("SELECT key, value_json, rev FROM settings WHERE owner = 'brand'").all<{ key: string; value_json: string; rev: number }>()).results
 
-/** The brand's web switches (M1-F): a stored row that doesn't parse turns them off for a routine turn. */
+/** The brand's web switches: a stored row that doesn't parse turns them off for a routine turn. */
 const WEB_SWITCHES = new Set(['t:websearch', 't:webfetch_on'])
-/** How far reading web pages reaches (M3-F): a stored row of either that doesn't parse leaves no website for a routine turn (#755). */
+/** How far reading web pages reaches: a stored row of either that doesn't parse leaves no website for a routine turn. */
 const WEB_REACH = new Set(['t:webfetch', 't:webfetch_mode'])
 
 const parse = (json: string): unknown => {
@@ -60,11 +60,11 @@ export type SubmitSettings = ResolvedTurn
  * off) comes back as it is: the tick then decides nothing and the routines signal goes red on the lag.
  */
 export async function submitSettings(db: D1Database): Promise<SubmitSettings | { refused: { code: string; reason?: string } }> {
-  // The brand and technical rows (the web switches are brand settings, M1-F), each listed under its own scope as the
+  // The brand and technical rows (the web switches are brand settings), each listed under its own scope as the
   // settings store lists them. A web row whose value doesn't parse fails closed, as the egress does (it refuses on the
-  // same row): `undefined` would read as never set, which is on for `t:webfetch_on` (and, before A2, any public website
-  // for a brand with no host list, #755). A switch reads as off. When the mode or the host list is corrupt, both read as `false`: the
-  // mode becomes `list` for `webFetchMode` (even a valid `open` beside a corrupt list, #763: the egress reads both rows
+  // same row): `undefined` would read as never set, which is on for `t:webfetch_on`.
+  // A switch reads as off. When the mode or the host list is corrupt, both read as `false`: the
+  // mode becomes `list` for `webFetchMode` (even a valid `open` beside a corrupt list: the egress reads both rows
   // and refuses), and the list becomes no host for `resolveTurnSettings`, so neither leaves a website.
   const all = await rows(db)
   const reachBroken = all.some(r => WEB_REACH.has(r.key) && parse(r.value_json) === undefined)

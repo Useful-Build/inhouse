@@ -7,9 +7,9 @@ import type { Stmt } from './sql-statement.ts'
 export { renderStmt, sqlLiteral, stmt, type SqlValue, type Stmt } from './sql-statement.ts'
 
 /**
- * A D1 or R2 call that failed (p2-design section 4: 503 `unavailable`). The stores' one boundary to storage throws it,
+ * A D1 or R2 call that failed (503 `unavailable`). The stores' one boundary to storage throws it,
  * so api.ts can tell a storage failure from a bug in the code (500 `unknown`). `message` names what failed, in fixed text;
- * `cause` keeps the storage error, whose message never goes into this one (P8a P-auth: a D1 or R2 message can name a
+ * `cause` keeps the storage error, whose message never goes into this one (a D1 or R2 message can name a
  * value, and every log above a store would carry it).
  */
 export class StoreUnavailableError extends Error {

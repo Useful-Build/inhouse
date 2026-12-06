@@ -1,4 +1,4 @@
-// The test build's controls (P4 wave 4, p4-w6.md OC 2), Worker side. Import it only as `@test-controls`: `vite build
+// The test build's controls, Worker side. Import it only as `@test-controls`: `vite build
 // --mode product-test` resolves that to this file, every other build to test-controls-off.ts, so this never enters the
 // deployable Worker (scripts/check-product-build.mjs scans for the canary below and for this module). Reached only
 // through route 67 (alarm-now.ts), inside `if (__INHOUSE_TEST_BUILD__ && env.INHOUSE_TEST_BUILD === '1')`: the
@@ -35,13 +35,13 @@ export function armStopAfterBatch(): { armed: true } {
 // Set via RPC on the BrandAgent so the reads and writes happen in the same isolate. Kept in the BrandAgent's own SQLite
 // too (its `flags` table) and loaded back when the object is constructed (`loadTestControls`): an eviction or a
 // hibernation between a spec's `setTimings` and the turn it times cleared the memory copy, so a 150 s `JOB_CUT_MS`
-// became the 25-minute default and no job started (jobs.spec.ts on #454 and #455, 2026-11-27).
+// became the 25-minute default and no job started (seen in jobs.spec.ts).
 let timings = new Map<JobTimingName, number>()
 /** The `flags` row that keeps the overrides (JSON `{ setAtMs, overrides }`), in the BrandAgent's SQLite. */
 export const TIMINGS_FLAG = 'test:job_timings'
 /**
  * A kept row older than this is never loaded: a spec that died before its `finally` (a timeout, a cancelled run) can't
- * leave a short cut for every later run on that sandbox (#460 review). The longest spec that sets timings (jobs.spec.ts)
+ * leave a short cut for every later run on that sandbox. The longest spec that sets timings (jobs.spec.ts)
  * runs well under it; memory keeps the overrides as before, until the next eviction.
  */
 export const TIMINGS_TTL_MS = 60 * 60_000

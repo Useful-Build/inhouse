@@ -1,4 +1,4 @@
-// The ReadGateway's ready list and call with tools connected by address (Stage 1 M4-T, N44, N45, N49), over a fake
+// The ReadGateway's ready list and call with tools connected by address, over a fake
 // `ConnectionReads` (connections/read.test.ts runs the real one against the fixtures). Ways it could go wrong, written
 // first:
 //  - a compiled tool listed without `trust: 'own'` (the egress would then run the leak guard on Shopify) or a

@@ -1,4 +1,4 @@
-// The daily retention's due task (P8 C1). Ways it can fail, written down first:
+// The daily retention's due task. Ways it can fail, written down first:
 //  1. the seed is made again on every start, or a restart moves its due time;
 //  2. a throw before the re-arm stops the schedule; it runs at another time than 03:30 UTC; `retention-more` re-arms
 //     the daily slot;

@@ -1,15 +1,15 @@
-// The Inhouse ceiling's store (Stage 1 M3-C, N26): routes 150 and 151 read and change it through `Stores.ceiling`
+// The Inhouse ceiling's store: routes 150 and 151 read and change it through `Stores.ceiling`
 // (api/ceiling.ts has the handlers). Its own module, with no HTTP imports, so the stores load anywhere they do (the
 // sandbox seed imports them in plain Node).
 //
 // One change is one batch: the `ceiling.changed` audit line, then the row, both under the same "still as read"
 // condition (permissions/ceiling.ts `ceilingAtRev`), so a stale change writes neither. The row goes through the
 // ceiling's one writer (`setCeilingStmt`): lowering any value raises `lowered_rev` there, and disabling an operation
-// lapses its approved actions at their next claim (the claim's guard reads the row, M2). server/ceiling-boundary.test.ts
+// lapses its approved actions at their next claim (the claim's guard reads the row). server/ceiling-boundary.test.ts
 // checks nothing else writes the table, and that only the route calls `set`.
 //
-// `set` itself refuses `writes_off` unless editing is on in this build (N2, #520), so no caller holding the stores can
-// change a row while the switch is off. M3-J flipped `CEILING_EDIT_ON` to true after the paid write-injection run
+// `set` itself refuses `writes_off` unless editing is on in this build, so no caller holding the stores can
+// change a row while the switch is off. `CEILING_EDIT_ON` was set to true after the paid write-injection run
 // (run 3 and its re-run 3b: zero bypasses), so every build has editing on; setting it false again is the kill switch,
 // and the refusal below is what it turns on. While it is false the test build turns editing on for its own specs
 // (compiled in AND switched on, as the test-fakes hook is gated), never the eval build, which also runs with
@@ -27,7 +27,7 @@ import { OPERATION_KEYS, operationEntry } from '../outbox/operations/index.ts'
 import type { OperationEntry, WriteOperationKey } from '../outbox/operations/types.ts'
 import { CEILING_LIMIT_DEFAULTS, ceilingAtRev, setCeilingStmt } from '../permissions/ceiling.ts'
 
-/** `mcp` (Stage 1 M4, N46): an MCP tool's write; M4-W2 names the connection where the screen needs it. */
+/** `mcp` an MCP tool's write; the connection is named where the screen needs it. */
 export const TOOL: Readonly<Record<OperationEntry['connector'], string>> = { shopify: 'Shopify', slack: 'Slack', mcp: 'A connected tool' }
 /** The guardrails an operation's effects always apply, each an `Effects` flag (contract-coverage.test.ts checks every one is). */
 export const EFFECT_GUARDRAILS = ['money', 'customer', 'destructive', 'access', 'unreviewed'] as const satisfies readonly Guardrail[]
@@ -51,12 +51,12 @@ const valuesOf = (r: CeilingDbRow): CeilingValues =>
 
 /**
  * One operation as the page lists it: its row, or off with the suggested values while it has none. `currency`: the
- * connected Shopify store's (M3-S2, 0790), what a money operation's limits are in; null while no store names one.
+ * connected Shopify store's (0790), what a money operation's limits are in; null while no store names one.
  */
 function rowOf(key: WriteOperationKey, r: CeilingDbRow | undefined, currency: string | null): CeilingRow {
   const e = operationEntry(key)
   if (!e) throw new Error(`ceiling: ${key} is not in the operation table`)
-  // Stage 1 M7-K (N77): the title and which limits apply come from the operation's data (shared/packs), its line on
+  // The title and which limits apply come from the operation's data (shared/packs), its line on
   // this page from its entry (`pageLine`).
   const { title, limits } = operationData(key)
   const suggested = e.defaults.ceiling
@@ -69,7 +69,7 @@ function rowOf(key: WriteOperationKey, r: CeilingDbRow | undefined, currency: st
     title,
     description: e.pageLine,
     tool: TOOL[e.connector],
-    // A money operation's units are the shop's minor currency units (#515): the page shows them as money in its currency.
+    // A money operation's units are the shop's minor currency units: the page shows them as money in its currency.
     measure: limits.money ? { kind: 'money', currency } : { kind: 'count', label: e.unitsLabel },
     applies: { perDay: limits.perDay, batch: limits.batch },
     guardrails: EFFECT_GUARDRAILS.filter(g => e.effects[g]),
@@ -87,8 +87,8 @@ declare const __INHOUSE_TEST_BUILD__: boolean
 declare const __INHOUSE_EVAL_BUILD__: boolean
 
 /**
- * Whether the Inhouse team may change the ceiling in a deployable build (N2, N26). M3-J turned it on after the paid
- * write-injection run showed zero bypasses (run 3 with its re-run 3b, 2026-11-29). It stays the kill switch: false again
+ * Whether the Inhouse team may change the ceiling in a deployable build. It was turned on after the paid
+ * write-injection run showed zero bypasses. It stays the kill switch: false again
  * refuses every change `writes_off` until the line is flipped back.
  */
 export const CEILING_EDIT_ON = true
@@ -136,7 +136,7 @@ export function ceilingStore({ db, hook = s => s, env, build = compiledBuild(), 
     async list(): Promise<CeilingRow[]> {
       const [rows, currency] = await Promise.all([all<CeilingDbRow>(db, stmt(`SELECT ${COLUMNS} FROM permission_ceiling`)), shopCurrency()])
       const by = new Map(rows.map(r => [r.operation, r]))
-      // Stage 2 A6: every operation, `mcp.tool.call` included, whatever `t:mcp_writes` says (Inhouse enables it per brand
+      // Every operation, `mcp.tool.call` included, whatever `t:mcp_writes` says (Inhouse enables it per brand
       // here, like the built-ins; the master switch is its own row on the same page).
       return OPERATION_KEYS.map(k => rowOf(k, by.get(k), currency))
     },

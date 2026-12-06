@@ -1,8 +1,8 @@
-// A code_run script's `tools` (Stage 1 M4-K1, N47, N49) in Node: ScriptApi over tools-binding.ts's backend, over the real
-// connection stack (the gateway's deps, each connection's SignIn core, read.ts, connectionCall, sdk.ts) and M4-F's fixture
+// A code_run script's `tools` in Node: ScriptApi over tools-binding.ts's backend, over the real
+// connection stack (the gateway's deps, each connection's SignIn core, read.ts, connectionCall, sdk.ts) and the fixture
 // servers, with the connections' clock in the test's hands. The sandbox itself runs in code-run.workers.test.ts. Every
 // "nothing reached the server" claim is read from the fixtures' own request log, with a control call in the same test
-// that the log sees. Ways it could go wrong, written first (N53's K1 plants among them):
+// that the log sees. Ways it could go wrong, written first:
 //  - an untrusted connection's tool runs from a script, or is described (the control: trusted, it runs);
 //  - a trust flip, a pause or a changed tool doesn't stop a script's next call;
 //  - a script's read is charged its shaped answer instead of every byte read off the wire, or isn't held to what the
@@ -189,7 +189,7 @@ describe('bytes are charged before any shaping (N47)', () => {
     expect(api.bytes).toBe(MAX_READ_BYTES - 64)
     await expect(api.call('opn', 'notes_search', { query: 'kestrel' })).rejects.toThrow(CODE_BYTES_MESSAGE)
     expect(api.sources).toEqual([])
-    // Every byte its cut-off answer read is charged too (#808: the total may pass the cap by that last read, never more).
+    // Every byte its cut-off answer read is charged too (the total may pass the cap by that last read, never more).
     expect(api.bytes).toBeGreaterThan(MAX_READ_BYTES - 64)
     // Spent: nothing more goes upstream, whatever the call.
     const before = toolCalls(url).length

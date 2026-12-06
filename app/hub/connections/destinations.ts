@@ -1,12 +1,12 @@
-// Where a credential may go (Stage 1 M4-R1, N35). Every sender asks this module before a request leaves: connectionCall
-// (call.ts) on every hop, and the later senders (M4-D's probes, M4-O1a's sign-in legs, M4-B's check) through the same
+// Where a credential may go. Every sender asks this module before a request leaves: connectionCall
+// (call.ts) on every hop, and the later senders (the detect probes, the sign-in legs, the key check) through the same
 // functions.
 //
 // The rule, by credential class (the binding's destinations are exact: scheme, host, port, path; no query or fragment):
 // - a key or an access token goes only to `mcp`;
 // - a client secret, a refresh token and a code go only to `token`;
-// - a token being revoked, with the client's own credential, goes only to `revoke` (N35 names the endpoint and leaves
-//   its class unsaid; RFC 7009 sends exactly that, and nowhere else may receive it);
+// - a token being revoked, with the client's own credential, goes only to `revoke` (the endpoint is named and its
+//   class is unsaid; RFC 7009 sends exactly that, and nowhere else may receive it);
 // - nothing goes to `metadata`, `issuer`, `authorize` or `registration`: those are asked with no credential, ever.
 // Every hop is https to a public address and never follows a redirect (oauth/http.ts `mcpFetch` and `send` both use
 // `redirect: 'manual'`; a 3xx comes back with its Location removed). No caller's auth or forwarding header rides along.

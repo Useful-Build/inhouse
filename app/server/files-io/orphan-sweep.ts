@@ -1,4 +1,4 @@
-// The `chat-file-sweep` due task (P3 tracker row "Later (W3 follow-up): chat file orphan sweep"; p3-design 8.5, 6).
+// The `chat-file-sweep` due task.
 // Two kinds of leftovers the file store can't clean up by itself, per brand (one D1 and one R2 bucket per brand):
 //  - R2 objects under `files/` with no `chat_files` row: a D1 write that failed after the put (route 39), a retried
 //    PUT's dropped copy (`confirm` deletes the duplicate row, not its object), a PUT that failed after its put.

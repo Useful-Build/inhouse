@@ -1,4 +1,4 @@
-// The Tools page's catalog (P5 W3): what each connector the hub can host is called and what it does, keyed by connector
+// The Tools page's catalog: what each connector the hub can host is called and what it does, keyed by connector
 // id. Copy only, no brand data. `listTools` (tools.ts) never invents a tool: a connector listed here shows only when the
 // hub returns its account and says it's configured.
 import type { StageIndex } from '../../shared/contract/common.ts'

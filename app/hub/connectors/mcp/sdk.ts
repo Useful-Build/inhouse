@@ -1,5 +1,5 @@
-// The hub's MCP client over the official SDK (Stage 1 M4-C1, N36): @modelcontextprotocol/client 2.4.0, pinned exactly,
-// protocol only. The hub's one MCP client: Slack and the notes fixture call it through reviewed-call.ts (M4-C2).
+// The hub's MCP client over the official SDK: @modelcontextprotocol/client 2.4.0, pinned exactly,
+// protocol only. The hub's one MCP client: Slack and the notes fixture call it through reviewed-call.ts.
 // One operation (a list or a call) is one short-lived Client and transport, closed when it settles.
 //
 // What it relies on in the SDK (read in the package's own source maps on 2026-11-28; src/client/client.ts,
@@ -13,7 +13,7 @@
 // - `connect({ prior })` adopts a cached verdict with no round trip (modern) or runs the plain handshake (legacy). The
 //   cache (`EraCache`) is in object memory, bound to the endpoint and the credential generation, and expires with the
 //   discover result's `ttlMs` (capped at an hour). A list always probes afresh (so a list refreshes it) unless the caller
-//   pins the era as legacy (`sdkListTools`'s `era`; the Slack probe, #700).
+//   pins the era as legacy (`sdkListTools`'s `era`; the Slack probe).
 // - The transport gets no auth provider (so the SDK's `auth()` never runs: no token endpoint, no `console.warn`, no saved
 //   or dropped login) and `onInsufficientScope: 'throw'` (the SDK's default is `'reauthorize'`). Our fetch attaches the
 //   credential; a 401 or 403 comes back to the caller as it is. Its SSE reconnection is off (`maxRetries: 0`).
@@ -33,13 +33,13 @@
 // No console output, and nothing from an upstream body, header or error message reaches a result.
 //
 // Bounds: each request has `mcpFetch`'s deadline and byte cap; a whole list also has a total budget (`LIST_BUDGET`:
-// every page's bytes and the time since its first request), so 50 pages can't hold 50 times either (#648). Output-schema
+// every page's bytes and the time since its first request), so 50 pages can't hold 50 times either. Output-schema
 // validation can't run: the Client gets a validator that throws (`refusingValidator`), so the workerd shim's default
 // (`@cfworker/json-schema`) is never used, and the definition we pass carries no `outputSchema` anyway.
 //
 // NOT here: a public-address check. `mcpFetch` sends to the exact endpoint it is given and checks scheme, credentials
-// in the URL and the path, but not whether the host resolves to a private address; M4-R1's `connections/destinations.ts`
-// owns that (N35: the address check, with its DNS-to-connect limit) before an endpoint ever reaches this module.
+// in the URL and the path, but not whether the host resolves to a private address; `connections/destinations.ts`
+// owns that (the address check, with its DNS-to-connect limit) before an endpoint ever reaches this module.
 
 import { Client, isInputRequiredResult, type ClientOptions, type jsonSchemaValidator, type DiscoverResult, type PriorDiscovery, type StreamableHTTPClientTransportOptions, StreamableHTTPClientTransport, type Tool } from '@modelcontextprotocol/client'
 import type { McpToolResult } from '../../registry/registry'
@@ -114,7 +114,7 @@ export type McpFailure =
   | 'tool_error'
   /** The server asked for input the hub doesn't give, or (a write) answered `input_required` at all. */
   | 'needs_input'
-  /** A list ran past its total byte or time budget (#648). */
+  /** A list ran past its total byte or time budget. */
   | 'over_budget'
 
 export type McpFail = {
@@ -129,13 +129,13 @@ export type McpFail = {
 }
 
 /**
- * `excluded`: the tools left out for an invalid `x-mcp-header` declaration, whole (#659: M4-H marks each one
+ * `excluded`: the tools left out for an invalid `x-mcp-header` declaration, whole (the snapshot marks each one
  * `hidden: 'rejected'` by name, so a confirmed tool that gains a bad declaration isn't read as `gone`). Only on a modern
  * connection, as the SDK does: on 2025-11-25 the key means nothing and the tool is listed. `ttlMs`: how long the list is
- * fresh, the shortest any page said (a page without one says 0); null on a 2025 server, whose lists carry none (N43).
+ * fresh, the shortest any page said (a page without one says 0); null on a 2025 server, whose lists carry none.
  */
 export type McpListOk = { kind: 'ok'; tools: Tool[]; excluded: Tool[]; ttlMs: number | null; era: Era; wire: WireEvent[]; bytes?: number }
-/** `bytes`: answer bytes read over the whole call, retries included, before any shaping (Stage 1 M4-K1: a script is charged these). */
+/** `bytes`: answer bytes read over the whole call, retries included, before any shaping (a script is charged these). */
 export type McpCallOk = { kind: 'ok'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; era: Era; session: LegacySession | null; wire: WireEvent[]; bytes: number }
 
 /** Answer bytes an operation read, every request together (retries included), as our fetch counted them off the wire. */
@@ -175,15 +175,15 @@ type Op = {
   record: WireEvent[]
   abort: AbortController
   timeoutMs: number
-  /** A `tools/call` request's deadline (S-23: a read's is MCP_READ_TIMEOUT_MS; otherwise `timeoutMs`). */
+  /** A `tools/call` request's deadline (a read's is MCP_READ_TIMEOUT_MS; otherwise `timeoutMs`). */
   callTimeoutMs: number
-  /** What a lost answer does now: cancels the waiting request; while connecting, closes the transport too (#652). */
+  /** What a lost answer does now: cancels the waiting request; while connecting, closes the transport too. */
   lost: () => void
 }
 
 /**
- * `readCall`: a read tool's call, whose `tools/call` requests get MCP_READ_TIMEOUT_MS (S-23); its handshake, lists and
- * writes keep MCP_TIMEOUT_MS (round 1, #902: so a whole read stays inside the list grace, snapshot.ts).
+ * `readCall`: a read tool's call, whose `tools/call` requests get MCP_READ_TIMEOUT_MS; its handshake, lists and
+ * writes keep MCP_TIMEOUT_MS (so a whole read stays inside the list grace, snapshot.ts).
  */
 function operation(deps: SdkDeps, target: McpTarget, allow: ReadonlySet<string>, maxCalls: number, budget?: { bytes: number; ms: number }, readCall = false): Op {
   const record: WireEvent[] = []
@@ -219,7 +219,7 @@ const requestOptions = (op: Op) => ({ timeout: op.timeoutMs + SDK_GRACE_MS, sign
 /**
  * `client.connect`, failing fast when an answer is lost on the way. The SDK's probe (versionNegotiation.ts ProbeWindow)
  * waits on its own timer and never reads the connect signal, but it settles at once when the transport closes; so while
- * connecting, a lost answer closes the transport (#652).
+ * connecting, a lost answer closes the transport.
  */
 async function connect(op: Op, conn: { client: Client; transport: StreamableHTTPClientTransport }, prior: PriorDiscovery | null): Promise<void> {
   const cancel = op.lost
@@ -243,7 +243,7 @@ const MAP_KEYWORDS = new Set(['patternProperties', 'dependentSchemas', '$defs', 
 /**
  * Whether a tool's `x-mcp-header` declarations are valid: each on a property reached only through `properties`, a
  * non-empty RFC 9110 token, on a string, integer or boolean, unique without regard to case. A client MUST leave out a
- * tool that breaks it (#650). The same walk as the SDK's own `scanXMcpHeaderDeclarations` (core-internal
+ * tool that breaks it. The same walk as the SDK's own `scanXMcpHeaderDeclarations` (core-internal
  * shared/mcpParamHeaders.ts, 2.4.0), which its package doesn't export, so `listTools()` was its only caller.
  */
 export function validMcpHeaders(inputSchema: unknown): boolean {
@@ -329,11 +329,11 @@ function fail(op: Op, reason: McpFailure, retryAfterMs?: number): McpFail {
   return { kind: 'error', reason, sent: toolCallSent(op.record) ? 'unknown' : 'no', ...(retryAfterMs !== undefined ? { retryAfterMs } : {}), wire: op.record, bytes: wireBytes(op.record) }
 }
 
-/** What a budget that ran out on this operation's last request makes of the failure (M4-K1), or null. */
+/** What a budget that ran out on this operation's last request makes of the failure, or null. */
 function budgetFailure(op: Op): McpFail | null {
   const last = op.record[op.record.length - 1]
   if (!last?.overBudget) return null
-  // A script's read past the bytes it had left is too large for it; a list keeps #648's own reason.
+  // A script's read past the bytes it had left is too large for it; a list keeps its own reason.
   return fail(op, last.overBudget === 'bytes' && op.call ? 'too_large' : 'over_budget')
 }
 
@@ -351,7 +351,7 @@ function failFrom(op: Op, deps: SdkDeps, target: McpTarget, rpc?: string): McpFa
  * caches the era it found; `era: 'legacy'` pins the plain 2025 handshake, so no `server/discover` is sent.
  */
 export async function sdkListTools(deps: SdkDeps, target: McpTarget, opts: { era?: 'legacy'; budget?: { bytes: number; ms: number } } = {}): Promise<McpListOk | McpFail> {
-  // Stage 1 M4-K1: a list a script's read makes first (a stale list's refresh) is held to what the script has left too.
+  // a list a script's read makes first (a stale list's refresh) is held to what the script has left too.
   const whole = deps.listBudget ?? LIST_BUDGET
   const op = operation(deps, target, LIST_METHODS, 0, opts.budget ? { bytes: Math.min(whole.bytes, opts.budget.bytes), ms: Math.min(whole.ms, opts.budget.ms) } : whole)
   const { client, transport } = connection(op, target, null)
@@ -378,7 +378,7 @@ export async function sdkListTools(deps: SdkDeps, target: McpTarget, opts: { era
       } catch {
         return failFrom(op, deps, target, 'tools/list')
       }
-      // A tool whose x-mcp-header declarations break the rule is left out, and named (#650, #659). The rule is the
+      // A tool whose x-mcp-header declarations break the rule is left out, and named. The rule is the
       // 2026-07-28 transport's, so on a 2025 server, as in the SDK (`_excludeInvalidXMcpHeaderTools`), it doesn't apply.
       for (const t of res.tools) {
         if (era !== 'modern' || validMcpHeaders(t.inputSchema)) tools.push(t)
@@ -410,8 +410,8 @@ export type McpToolCall = {
   /** A 2025-era session from an earlier read on this endpoint and generation; ignored for a write. */
   session?: LegacySession | null
   /**
-   * Stage 1 M4-K1 (N47): a script's read, held to what the script has left over the whole call, retries included: answer
-   * bytes and time (our fetch's operation budget, #648). A request that would start past it isn't sent; one in flight
+   * a script's read, held to what the script has left over the whole call, retries included: answer
+   * bytes and time (our fetch's operation budget). A request that would start past it isn't sent; one in flight
    * gets only what is left. Absent: each request has only the per-request deadline and byte cap.
    */
   budget?: { bytes: number; ms: number }
@@ -419,7 +419,7 @@ export type McpToolCall = {
 
 /**
  * Text parts only; other part types are dropped and counted. Null when `content` isn't a list. `structured`: the
- * result's `structuredContent` when it is a JSON object (Stage 1 M4-T, N44: kept as JSON for a connection's read, apart
+ * result's `structuredContent` when it is a JSON object (kept as JSON for a connection's read, apart
  * from `result`, so a compiled connector's answer is unchanged); anything else there isn't kept.
  */
 function textOf(result: Record<string, unknown>): { result: McpToolResult; dropped: number; structured?: Record<string, unknown> } | null {
@@ -454,7 +454,7 @@ export async function sdkCallTool(deps: SdkDeps, target: McpTarget, call: McpToo
     try {
       await connect(op, conn, prior)
     } catch {
-      // A budget that ran out says nothing about the server's era: the cache stays (M4-K1).
+      // A budget that ran out says nothing about the server's era: the cache stays.
       if (!budgetFailure(op)) deps.eras.drop(target.endpoint, target.generation)
       return failFrom(op, deps, target)
     }
@@ -472,7 +472,7 @@ export async function sdkCallTool(deps: SdkDeps, target: McpTarget, call: McpToo
       try {
         res = (await conn.client.callTool(params as { name: string; arguments: Record<string, unknown> }, { ...requestOptions(op), timeout: op.callTimeoutMs + SDK_GRACE_MS, toolDefinition: definition, allowInputRequired: true })) as Record<string, unknown>
       } catch {
-        // M4-K1: the budget ran out on the last request (a retry refused before it left, or an answer cut short): that
+        // the budget ran out on the last request (a retry refused before it left, or an answer cut short): that
         // is the failure, never an earlier answer that came whole (an `input_required` 200 read as malformed).
         const spent = budgetFailure(op)
         if (spent) return spent

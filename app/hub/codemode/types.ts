@@ -1,12 +1,12 @@
-// Code mode's seam on ToolContext (P5 W2). Built in the hub entry over env.LOADER (run.ts, an orchestrator wiring
+// Code mode's seam on ToolContext. Built in the hub entry over env.LOADER (run.ts, an orchestrator wiring
 // line in index.ts); the tool code never touches `env`.
-// Stage 1 M4-K1 (N47): code_run's second reach, `tools`, is a `ScriptTools` (tools-binding.ts) behind the same ScriptApi.
+// code_run's second reach, `tools`, is a `ScriptTools` (tools-binding.ts) behind the same ScriptApi.
 import type { HubError, HubResult } from '../index/contract'
 import type { ScriptApi } from './api'
 import type { Carried } from './isolates'
 
 /**
- * `carried` (M4-K1, isolates.ts): the connections whose data a warm isolate may still hold from earlier runs of the same
+ * `carried` (isolates.ts): the connections whose data a warm isolate may still hold from earlier runs of the same
  * code, or `unknown`; route.ts frames a code_run answer with them. Always set by the sandbox.
  */
 export type CodeModeOutcome =
@@ -27,20 +27,20 @@ export type ScriptBudget = { bytes: number; ms: number }
 /**
  * One `tools.<server>.<tool>(args)` answer. `bytes`: what the call read before any shaping, retries included (charged
  * against the script's total even on a refusal). `source`: the connection's account (`mcp:<slug>`) when the value came
- * from a tool connected by address, so the script's answer is framed as outside data (N44). `overBudget`: the call ran
+ * from a tool connected by address, so the script's answer is framed as outside data. `overBudget`: the call ran
  * past the bytes the script had left.
  */
 export type ScriptToolAnswer =
   | { ok: true; value: unknown; bytes: number; source?: string; proposed?: true }
   | { ok: false; error: HubError; bytes: number; overBudget?: true; fixed?: string }
-// Stage 1 M4-K3 (N48): `proposed`: the call recorded a write proposal (nothing went upstream; not one of the script's
+// `proposed`: the call recorded a write proposal (nothing went upstream; not one of the script's
 // calls). `fixed`: one of tools-binding.ts's own fixed messages (the proposal caps), shown as is.
 
 /** The backend of a script's `tools` (tools-binding.ts `scriptTools`). */
 export type ScriptTools = {
   call(server: string, tool: string, args: Record<string, unknown>, budget: ScriptBudget): Promise<ScriptToolAnswer>
   /**
-   * Stage 1 M4-K3 (N48): present only on a call that may propose. Null when the name is no write a script may propose
+   * Present only on a call that may propose. Null when the name is no write a script may propose
    * (the call then runs through `call`, counted as ever); else the proposal's answer.
    */
   propose?(server: string, tool: string, args: Record<string, unknown>): Promise<ScriptToolAnswer | null>

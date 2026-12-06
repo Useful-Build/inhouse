@@ -1,4 +1,4 @@
-// One file's body, streamed into R2 with its checks (p3-design 8.5): its declared length (the cap, and the bytes must
+// One file's body, streamed into R2 with its checks: its declared length (the cap, and the bytes must
 // match it), its type from its first bytes (the shared sniffer, never the name or a header), on the allowed list, and
 // its SHA-256 counted as it streams. Both the egress's PUT and route 39 use it.
 //
@@ -8,7 +8,7 @@
 // the guarantee rests on that hold-back and on the documented `FixedLengthStream` error when too few bytes go through it.
 // A refusal also aborts the stream, which (observed on the local R2, not documented) fails the put at once.
 //
-// HTML and SVG (S-20) are the exception: they're read whole (`MARKUP_MAX_BYTES` at most, under `textMax`) and made safe
+// HTML and SVG are the exception: they're read whole (`MARKUP_MAX_BYTES` at most, under `textMax`) and made safe
 // (shared/files/safe-markup.ts), and what's written, hashed and answered is the safe text, never the bytes as sent.
 import { MARKUP_TYPES, safeMarkup } from '../../shared/files/safe-markup.ts'
 import { SNIFF_PREFIX_BYTES, sniffPrefix, sniffType } from '../../shared/files/sniff.ts'

@@ -1,4 +1,4 @@
-// The planted-fault check's faults (codebase health round, CH-30; audit F-S12): known bugs in the outbox's write path,
+// The planted-fault check's faults: known bugs in the outbox's write path,
 // each one a text change to the SQL a product statement sends. server/testing/planted-faults.ts plants one through a
 // test-only mock of the D1 binding (the property files' own `db`), and scripts/planted-faults.mjs runs the outbox
 // properties against each and records how many runs each property needed to catch it. The product code never sees

@@ -1,4 +1,4 @@
-// Test kit for connections (Stage 1 M4-R1; tests only, never imported by hub code, so never bundled). One in-memory
+// Test kit for connections (tests only, never imported by hub code, so never bundled). One in-memory
 // SignIn core per account over a MemStore, the `__connections__` index as one more core, and the gateway's deps over
 // them, with a seam (`around`) a test uses to schedule, delay or crash any object call.
 import { addressVerdict } from '../../../server/egress/ip'
@@ -61,9 +61,9 @@ export class ConnWorld {
   around: Around = (_a, _m, call) => call()
   /** A connection call's per-request deadline (cores built after a change take it). */
   timeoutMs = 2_000
-  /** The hub's two return addresses (M4-O1a); a test may unset either. */
+  /** The hub's two return addresses; a test may unset either. */
   connectReturn: ReturnConfig = { ...RETURN }
-  /** The named provider profiles (M4-O3); unset, the shipped list. A test pins one to the fixture login server. */
+  /** The named provider profiles; unset, the shipped list. A test pins one to the fixture login server. */
   providerProfiles: readonly ProviderProfile[] | undefined = undefined
   /** Every object and index call, in order. */
   readonly calls: string[] = []

@@ -1,4 +1,4 @@
-// The routine tick on literal timelines (p4-w2.md tests 5 to 8, 13, 15, 16 and the refusal rules of section 4). A real
+// The routine tick on literal timelines. A real
 // D1 (the migrated test D1), the reference fake of `runs.submit` (test-kit.ts) and an injected clock. Ways it can fail,
 // written down first: a late slot runs under `skip`, or more than the newest runs under `catch_up`; a zone change runs a
 // local date twice; a routine's turn runs as a person; a removed creator stops a routine; a team routine runs at Watch;
@@ -357,7 +357,7 @@ describe('guarded lines (#250 review)', () => {
   })
 })
 
-// Stage 2 S-44: several times a day and a day of the month, through the tick. The tick is unchanged: each time is its own
+// Several times a day and a day of the month, through the tick. The tick is unchanged: each time is its own
 // slot (the key already ends in its `HH:MM`), decided, run and closed as any other.
 describe('several times a day and monthly (S-44)', () => {
   const at10 = (date: string) => at(`${date}T14:00:00Z`) // 10:00 EDT

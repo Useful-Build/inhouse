@@ -1,4 +1,4 @@
-// Setup for the server tests (CH-25, round 1 Sonnet M3): in the Workers pool, a timer callback that throws is an
+// Setup for the server tests: in the Workers pool, a timer callback that throws is an
 // uncaught exception workerd only prints, and the run still passes (a rejected promise does fail it, as in node). Each
 // timer callback is wrapped here: what it throws is kept, rethrown to workerd as before, and fails the test running
 // then (its file is named in the report), or the file's last test when it lands after every test.

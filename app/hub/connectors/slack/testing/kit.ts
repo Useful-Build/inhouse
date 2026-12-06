@@ -1,5 +1,5 @@
-// Test kit for P5 W4's delivery path (tests only; never imported by hub code). One Slack SignIn core over H0's in-memory
-// store, W1's fake OAuth MCP server for the connect and the token, and W4's fake Slack Web API for the posts.
+// Test kit for the Slack delivery path (tests only; never imported by hub code). One Slack SignIn core over an in-memory
+// store, the fake OAuth MCP server for the connect and the token, and the fake Slack Web API for the posts.
 import { parseKeyRing, type KeyRingResult } from '../../../crypto/keyring'
 import { buildRegistry, kindFor } from '../../../registry/registry'
 import { SignInCore } from '../../../signin/core'

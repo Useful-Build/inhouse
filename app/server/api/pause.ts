@@ -1,5 +1,5 @@
-// Pause and resume (P3, p3-design sections 3 and 4.11): routes 35 to 37. Owner: W1 (p3-w1.md). An Admin or, for an
-// emergency, the Inhouse team (item 19) pauses: every live turn is fenced, every queued one cancelled, nothing new is
+// Pause and resume: routes 35 to 37. An Admin or, for an
+// emergency, the Inhouse team pauses: every live turn is fenced, every queued one cancelled, nothing new is
 // admitted; resume starts nothing. Each pause and resume writes its audit line, with whoever did it as the actor.
 import { z } from 'zod'
 import { apiError, apiJson } from '../http.ts'

@@ -1,4 +1,4 @@
-// The live Slack probe (P5 W1 section 7). In CI it runs against the fake Slack (both missing-scope switches) as a
+// The live Slack probe. In CI it runs against the fake Slack (both missing-scope switches) as a
 // canary: outcome names only, never a token. The real run is the orchestrator's alone, on the Mac, with the test
 // app's 5-scope token handed in through a secret card as a file: SLACK_PROBE_TOKEN_FILE=<card file>.
 import { readFileSync } from 'node:fs'

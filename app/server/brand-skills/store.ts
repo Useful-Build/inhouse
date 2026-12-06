@@ -1,9 +1,9 @@
-// Brand skills (P6a, master plan standing decision 6; 0471_brand_skills.sql). Each write is one batch: the row's
+// Brand skills (0471_brand_skills.sql). Each write is one batch: the row's
 // statement, with every rule that can race in its own WHERE (who may change it, its rev, the team's 25 shared skills, a
 // person's 10 private ones and the 384 KiB one run carries), then its audit line guarded on the row this very write stamped, so a refused write changes nothing and
 // writes no line. The audit detail holds the skill's id only, never its name, description or instructions.
 //
-// Sharing (Stage 2 A1, 0880_brand_skill_visibility.sql): a skill's text reaches other people only by a person's click on
+// Sharing (0880_brand_skill_visibility.sql): a skill's text reaches other people only by a person's click on
 // the Skills page, for the version they saw. A new skill is `private` ("Just me"): it loads only in its maker's chats.
 // Route 87 shares it (`team`) or takes it back, at the rev the person saw. The agent (`saveSkill`) changes only its
 // person's own private skill, never a team one, and has no admin override.

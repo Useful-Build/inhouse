@@ -253,7 +253,7 @@ describe('0121 indexes and the key invariant (review of #199)', () => {
     expect(pending.some(d => d.includes('USE TEMP B-TREE'))).toBe(false)
   })
 
-  // S-38's Library copy (files-io/library-copy.ts) holds its key in a `pending` input row until it publishes: the pending
+  // The Library copy (files-io/library-copy.ts) holds its key in a `pending` input row until it publishes: the pending
   // phase takes such a row (no turn, so no queued confirm) and its object, as it does a PUT's.
   it('only the store, the egress and the Library copy build a files/ key: a new caller fails here until it is checked against the sweep', () => {
     const sources = import.meta.glob<string>(['../**/*.ts', '!../**/*.test.ts'], { query: '?raw', import: 'default', eager: true })

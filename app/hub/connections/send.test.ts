@@ -1,4 +1,4 @@
-// The one guarded hop (connections/send.ts, Stage 1 M4-R1, N35; #729, #732). Ways it could go wrong, written first: the
+// The one guarded hop (connections/send.ts). Ways it could go wrong, written first: the
 // per-hop destination check dropped (a request to another address than the binding's still leaves); a never-sent
 // header (a forwarding header, a cookie) passed on, or silently stripped; the DNS verdict or the abort ignored after the
 // address check's await; an object operation, a revocation or detect handed something that isn't this hop.

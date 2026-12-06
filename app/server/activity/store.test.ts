@@ -3,7 +3,7 @@
 //  2. a producer's batch that fails leaves its Activity line behind (the line must commit with the change or not at all);
 //  3. a refused line is written, or a line holds a member's name (a raw dump scan, with the seeded names as the oracle);
 //  4. a CHECK or NOT NULL failure is swallowed (the batch must abort), as INSERT OR IGNORE would.
-//  5. (P4 W2, #250) a guarded line is written when its guard is false, missing when it is true, or left behind by a
+//  5. a guarded line is written when its guard is false, missing when it is true, or left behind by a
 //     failed batch; or the guard's params shift the line's own values.
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'

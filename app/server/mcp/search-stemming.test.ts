@@ -110,8 +110,8 @@ describe('codes (failure 4)', () => {
     expect(await factsFound(A, '#4821')).toEqual([CODE])
   })
   it('known limit, accepted: porter merges a code with its trailing-s form (ABC123 and ABC123S find each other)', async () => {
-    // A9's call (2026-11-22): OR-matching adds noise here but never loses a hit. The fix (an unstemmed index ranked
-    // first) is in P9; when it lands, this test changes with it.
+    // OR-matching adds noise here but never loses a hit. The fix (an unstemmed index ranked
+    // first) is not built yet; when it lands, this test changes with it.
     expect(await factsFound(A, 'ABC123')).toEqual([SKU, SKU_S].sort())
     expect(await factsFound(A, 'ABC123S')).toEqual([SKU, SKU_S].sort())
   })

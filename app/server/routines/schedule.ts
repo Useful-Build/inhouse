@@ -1,5 +1,5 @@
-// A routine's schedule as people and the agent write it (p4-w2.md section 8) and back in words (section 9's `freq`,
-// `day`): days as a mask, bit 0 Monday ... bit 6 Sunday. Stage 2 S-44 adds up to 6 times a day (`hour`/`minute` is the
+// A routine's schedule as people and the agent write it and back in words (`freq`,
+// `day`): days as a mask, bit 0 Monday ... bit 6 Sunday. A routine also takes up to 6 times a day (`hour`/`minute` is the
 // earliest, `more_times` the rest) and "monthly on day N" (`month_day`, 1 to 28 or -1 for the last day). Both columns are
 // NULL on every routine made before, which reads exactly as it did: one time, the weekday mask.
 import { z } from 'zod'
@@ -78,7 +78,7 @@ const dayNames = (mask: number) => DAY_NAMES.filter((_, i) => (mask & (1 << i)) 
 export const ordinal = (n: number): string => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10 > 3 ? 0 : n % 10]}`
 const monthDayWords = (monthDay: number) => (monthDay === LAST_DAY ? 'last day' : ordinal(monthDay))
 
-/** The Routines page's `freq` and `day` (p4-w2.md section 9): Daily, Weekdays, Weekly with day names, or Monthly with "5th" or "last day". */
+/** The Routines page's `freq` and `day`: Daily, Weekdays, Weekly with day names, or Monthly with "5th" or "last day". */
 export function freqAndDay(mask: number, monthDay: number | null = null): { freq: string; day: string } {
   if (monthDay !== null) return { freq: 'Monthly', day: monthDayWords(monthDay) }
   if (mask === DAILY) return { freq: 'Daily', day: '' }

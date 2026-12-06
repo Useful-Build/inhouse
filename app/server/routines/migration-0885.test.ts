@@ -1,7 +1,7 @@
-// 0885_routine_schedules (Stage 2 S-44) on top of every earlier migration. Ways it can fail:
+// 0885_routine_schedules on top of every earlier migration. Ways it can fail:
 //  1. it does more than add the two nullable columns: another statement, a rewritten row, or a write elsewhere;
 //  2. a routine made before it changes (any column), or its schedule reads differently afterwards: the rows read after the
-//     migration go through the new slot math and through the pre-S-44 copy (slots-before-s44.ts) and must give the same slots;
+//     migration go through the new slot math and through the earlier copy (slots-before-s44.ts) and must give the same slots;
 //  3. a column keeps a value the code never writes (a day of the month of 0, 29 or -2, a time list that isn't `HH:MM` joined
 //     by commas, more than 6 times), or an insert that leaves them out isn't NULL.
 import { applyD1Migrations } from 'cloudflare:test'

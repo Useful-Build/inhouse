@@ -1,14 +1,14 @@
-// The approval tools (Stage 1 M2-E; N11, N14, N15): `approval_request`, `approval_get`, `approval_list` and
+// The approval tools: `approval_request`, `approval_get`, `approval_list` and
 // `approval_withdraw`, as the run's person (the chat's owner) and nobody else.
 //  - `approval_request` goes through the outbox's `request` in `ask_only` mode: it only ever makes a card (or returns the
 //    one already waiting). It never waits for the answer and never runs under a grant, so nothing goes out until the
-//    person approves it. With no operation enabled in the ceiling (N2, every deployable build) it is refused.
+//    person approves it. With no operation enabled in the ceiling (every deployable build) it is refused.
 //  - `approval_get` and `approval_list` read only this person's own actions, never an admin's wider view.
 //  - `approval_withdraw` moves this chat's own `waiting` action to `withdrawn`.
-// `approval_request` needs two things only the egress has: the hub's word on each account (pause, label) and N14's
-// admission (this call bound to the main agent's own call in this turn). M2-D wires both from the egress through the
+// `approval_request` needs two things only the egress has: the hub's word on each account (pause, label) and the
+// admission (this call bound to the main agent's own call in this turn). It wires both through the
 // tool deps (`ToolDeps.approvals`, egress/actions.ts `approvalsWiring`); a call without that wiring is refused with a
-// fixed text. A routine's run asks the routine's creator (N15). Results are fixed texts plus ids and the card's own server
+// fixed text. A routine's run asks the routine's creator. Results are fixed texts plus ids and the card's own server
 // words; the outbox's audit lines hold ids only.
 import { z } from 'zod'
 import { ActionIdSchema, ActionStateSchema } from '../../../../shared/contract/actions.ts'
@@ -34,7 +34,7 @@ import { TEXT } from './words.ts'
 export const LIST_MAX = 50
 
 /**
- * `approval_request`'s input. No transforms: the parsed object is the call's input as the model sent it, so M2-D's
+ * `approval_request`'s input. No transforms: the parsed object is the call's input as the model sent it, so the
  * admission can hash it and match the runner's record of the call.
  */
 const RequestInput = z.object({
@@ -43,33 +43,33 @@ const RequestInput = z.object({
 }).strict()
 export type ApprovalRequestInput = z.output<typeof RequestInput>
 
-/** What `approval_request` needs from the egress (M2-D builds it: egress/actions.ts `approvalsWiring`). */
+/** What `approval_request` needs from the egress (the egress builds it: egress/actions.ts `approvalsWiring`). */
 export interface ApprovalsWiring {
   /** The hub's word on each connected account: paused and the label a person reads (outbox/facts.ts). */
   hubAccounts(): Promise<readonly HubAccountFacts[]>
   /**
-   * Stage 1 M3 (card details, #488): the store's facts for the card's display-only rows (outbox/detail.ts). Absent: the
+   * The store's facts for the card's display-only rows (outbox/detail.ts). Absent: the
    * card shows its ids only. Never part of this tool's answer.
    */
   cardFacts?: CardFactsReader
   /**
-   * N14's admission: binds this call to an unused call of `approval_request` by the main agent in this live turn, with
+   * The admission: binds this call to an unused call of `approval_request` by the main agent in this live turn, with
    * this input, and marks it used. Null refuses (a helper's call, a hand-made request, a replay with other arguments).
    * `jobId` is the job the turn belongs to, if any.
    */
   admit(scope: ToolScope, input: ApprovalRequestInput): Promise<{ toolUseId: string; jobId: string | null } | null>
   /**
-   * M2-D (N15): a routine's run (`m_system`) asks the routine's creator, if still an active person; null for a system
+   * A routine's run (`m_system`) asks the routine's creator, if still an active person; null for a system
    * routine (`decide` then refuses, `no_one_to_ask`). Absent: every routine run is refused.
    */
   routineAsker?(scope: ToolScope): Promise<Asker | null>
   /**
-   * Stage 2 S-41: a routine's run's routine and its instruction digest, while it is live and unchanged since the run
+   * A routine's run's routine and its instruction digest, while it is live and unchanged since the run
    * started (egress/actions.ts `askerFor`); null otherwise. Absent: no routine call carries one, so none gets "Always
    * allow for this routine".
    */
   routineRef?(scope: ToolScope): Promise<RoutineRef | null>
-  /** M2-D (N14): a card was made or found for this turn: its `ask` part and the chat's `action.updated`. */
+  /** A card was made or found for this turn: its `ask` part and the chat's `action.updated`. */
   noted?(scope: ToolScope, actionId: string): Promise<void>
 }
 
@@ -113,7 +113,7 @@ async function view(db: D1Database, row: OutboxActionRow, scope: ToolScope) {
 
 /**
  * The outbox as this person reads it. The viewer is always given the member's view, whatever their role: an admin's
- * wider view of other people's cards belongs to Approvals (N15), never to a chat's agent.
+ * wider view of other people's cards belongs to Approvals, never to a chat's agent.
  */
 function reader(deps: ToolDeps, scope: ToolScope) {
   const port = openOutbox({ db: deps.db, requestId: scope.requestId, now: () => scope.nowMs, schedule: neverSchedules })
@@ -142,7 +142,7 @@ export function approvalHandlers(wiringOf: (deps: ToolDeps) => ApprovalsWiring |
         if (!admitted) return refusal('not_admitted', TEXT.notAdmitted)
         const operation = operationForTool(a.operation)
         if (!operation) return refusal('unknown_operation', REFUSAL_TEXT.unknown_operation)
-        // A routine's own run (`m_system`) asks the routine's creator (N15); a system routine has no one: `decide` refuses
+        // A routine's own run (`m_system`) asks the routine's creator; a system routine has no one: `decide` refuses
         // it (`no_one_to_ask`).
         const system = scope.memberId === SYSTEM_MEMBER_ID
         const asker = system ? (wiring.routineAsker ? await wiring.routineAsker(scope) : null) : await activePerson(deps.db, scope.memberId)
@@ -175,7 +175,7 @@ export function approvalHandlers(wiringOf: (deps: ToolDeps) => ApprovalsWiring |
             // `ask_only` never runs (store.ts `decide`). Reaching here is a bug in the outbox: fail loud, never report a send.
             throw new Error(`approval_request: the outbox approved ${r.action.id} under ask_only`)
           case 'collected': {
-            // Stage 1 M3-B (N22): the request joined one card other calls share. It's answered from its own item: its
+            // The request joined one card other calls share. It's answered from its own item: its
             // state, never the card's (other calls' items are on it too).
             const state = itemState(r.item, r.action)
             const text = r.existing ? TEXT.replay(r.action.id, state) : TEXT.collected(r.action.id, r.item.n)
@@ -211,7 +211,7 @@ export function approvalHandlers(wiringOf: (deps: ToolDeps) => ApprovalsWiring |
         const row = await read.get(a.approval_id)
         if (!row) return refusal('not_found', TEXT.notFound)
         if (row.chat_id !== scope.chatId) return refusal('forbidden', TEXT.otherChat)
-        // Stage 1 M3-B (N22): a collecting batch (no call of its own) is shared by other calls' items; withdrawing it would
+        // A collecting batch (no call of its own) is shared by other calls' items; withdrawing it would
         // withdraw them all. One call's own batch (its `tool_use_id` on the row) is that call's, like a single action.
         if (row.kind === 'batch' && row.tool_use_id === null) return refusal('conflict', TEXT.batch)
         const state = stateOf(row, scope.nowMs)

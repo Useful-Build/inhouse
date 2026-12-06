@@ -1,9 +1,9 @@
-// Stage 1 M7-0b (N78), the freeze: every route row (signed-in, webhook and public) and every access-matrix row, with its
-// row number, byte for byte. Generated on `main` at the M7 start (43519752); a diff here is Lane 4 on its own (the M7
-// plan, section 1). No regeneration script. M7-S changes only the webhook handlers' imports (N85): each row's method,
+// The freeze: every route row (signed-in, webhook and public) and every access-matrix row, with its
+// row number, byte for byte. Generated on `main` at commit 43519752; a diff here is Lane 4 on its own.
+// No regeneration script. Moving the Shopify code changes only the webhook handlers' imports: each row's method,
 // pattern and access stay.
 //
-// Row numbers live in the tables' comments (`/* 91 */`), read from the two files' text (both stay where they are, N85),
+// Row numbers live in the tables' comments (`/* 91 */`), read from the two files' text (both stay where they are),
 // and checked to line up one to one with the tables' rows, so a row without its number fails here too.
 import { describe, expect, it } from 'vitest'
 import { accessMatrix } from '../access-matrix.ts'

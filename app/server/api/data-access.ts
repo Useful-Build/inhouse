@@ -1,4 +1,4 @@
-// Route 95, `GET /api/data-access/export` (P8a D): Data and access's "Export everything". The brand's export for the
+// Route 95, `GET /api/data-access/export`: Data and access's "Export everything". The brand's export for the
 // caller (ops/export/export.ts, `brandForCaller` scope: the brand's shared data and the caller's own, never another
 // person's personal rows; a header line naming every store and how much of it is included) as one NDJSON download,
 // streamed as it's read. Admins, and the Inhouse team under a live grant (api.ts writes their support.access line

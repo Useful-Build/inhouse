@@ -1,4 +1,4 @@
-// Route 59 (P4 W4): `GET /api/activity?cursor&limit`, the Activity page's lines, newest first, rendered at read time from
+// Route 59: `GET /api/activity?cursor&limit`, the Activity page's lines, newest first, rendered at read time from
 // their template, fields and member ids (names from the members table; a former member reads "A former member").
 // brand_data: members, Admins and the Inhouse team under a live grant (the matrix and the request path decide).
 import { ActivityPageSchema } from '../../shared/contract/activity.ts'

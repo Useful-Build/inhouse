@@ -1,4 +1,4 @@
-// How detect and the check refuse (Stage 1 M4-D, N38): `connect_refused` with one reason from reasons.ts, and the reason
+// How detect and the check refuse: `connect_refused` with one reason from reasons.ts, and the reason
 // a hop's refusal stands for. `refuse` takes only a listed code, so no request or response string can be passed to it.
 import type { HubResult } from '../index/contract'
 import { err } from '../index/errors'

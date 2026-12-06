@@ -1,4 +1,4 @@
-// Routes 168 and 169 (Stage 1 M4-H, N43), on the real migrations, with a fake ConnectGateway. Every expected value is
+// Routes 168 and 169, on the real migrations, with a fake ConnectGateway. Every expected value is
 // written by hand. Ways they can fail, written down first:
 //  1. a Member reads a connection's tools, or anyone but the Inhouse team confirms them (the matrix refuses first; each
 //     handler again, before the hub is asked);

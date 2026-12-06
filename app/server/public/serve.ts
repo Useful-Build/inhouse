@@ -1,4 +1,4 @@
-// The routes outside sign-in that aren't webhooks (Stage 1 M4-O1b, route 170): server/index.ts asks here before api.ts,
+// The routes outside sign-in that aren't webhooks (route 170): server/index.ts asks here before api.ts,
 // next to serve webhooks. The closed list is routes.ts `publicRoutes`; each needs its `webhook`-class row in the access
 // matrix (which refuses every principal, so api.ts could never serve one), or it answers 500 and never runs.
 // A listed path answers GET and HEAD from its handler; any other method is 405 (it must never fall to the static

@@ -44,8 +44,8 @@ describe('decideTestShop', () => {
     }
   })
 
-  // Stage 1 M4 (M4-A): `name` is listTools' option only, so a call that sends one is refused as an unknown option was,
-  // with or without a test shop, never run as if it hadn't sent it. M4-K3: `propose` (N48) passes, and changes nothing
+  // `name` is listTools' option only, so a call that sends one is refused as an unknown option was,
+  // with or without a test shop, never run as if it hadn't sent it. `propose` passes, and changes nothing
   // about which shop is read.
   it('refuses `name` on a call, in either build; `propose` passes with or without a test shop', () => {
     const options = { ok: false, error: { code: 'invalid_args', message: 'invalid arguments: options' } }

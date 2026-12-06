@@ -17,13 +17,11 @@ const TEXT: Record<HubErrorCode, string> = {
   rate_limited: 'rate limited by the upstream',
   result_too_large: 'result too large',
   internal: 'internal error',
-  // P5 (p5-w1)
   state_invalid: 'connect state invalid, used or expired',
   workspace_mismatch: 'connected to another workspace',
   connect_stale: 'connect superseded by a newer change',
   connect_refused: 'connect refused by the provider',
   paused: 'connector paused',
-  // Stage 1 M4 (M4-A)
   needs_key: 'the connection needs a new key',
   definition_changed: 'the tool changed since it was confirmed',
   needs_input: 'the tool asked for input the hub cannot give',

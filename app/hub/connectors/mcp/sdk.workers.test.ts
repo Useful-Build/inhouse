@@ -1,5 +1,5 @@
-// The SDK wrapper's workerd smoke (Stage 1 M4-C1, N36): the official client 2.4.0 on the runtime the hub ships on (its
-// workerd export conditions: `_shims` resolves to shimsWorkerd), against M4-F's fixtures in this isolate. One list and
+// The SDK wrapper's workerd smoke: the official client 2.4.0 on the runtime the hub ships on (its
+// workerd export conditions: `_shims` resolves to shimsWorkerd), against the fixtures in this isolate. One list and
 // one call per era, the open-stream plant inside its deadline, and the 2025 handshake's standing-stream GET answered here.
 import { describe, expect, it, vi } from 'vitest'
 import { createMcpFixtures } from '../../../test/upstreams/mcp/index'

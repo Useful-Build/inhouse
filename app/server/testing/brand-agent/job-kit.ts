@@ -1,4 +1,4 @@
-// The job engine's test fakes (M1-B): the texts port, the owner's membership read, the settings read and the bell
+// The job engine's test fakes: the texts port, the owner's membership read, the settings read and the bell
 // notice, each a field a test sets, with what the engine asked for recorded. `wireJobs(h)` wires them on a harness's
 // engine (again after every `restart()`, as index.ts does on every start).
 import type { Harness } from './core-harness.ts'

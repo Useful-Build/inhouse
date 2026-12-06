@@ -1,4 +1,4 @@
-// Routes 100 and 101 (Stage 1 M1-B, N3) through their handlers, on the real migrations and the real BrandAgent, with a
+// Routes 100 and 101 through their handlers, on the real migrations and the real BrandAgent, with a
 // job row written into its SQLite as the engine leaves one (no texts port exists yet, so no turn becomes a job on its
 // own). Ways they can fail, written down first:
 //  1. another person's chat or job answers anything but 404, or reaches `requireObject`; a malformed id isn't 404;

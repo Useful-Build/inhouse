@@ -1,4 +1,4 @@
-// The server test files that need the Workers runtime but no migrated D1 (codebase health round, CH-46): with
+// The server test files that need the Workers runtime but no migrated D1: with
 // UNIT_SERVER_PURE=1 (an A/B switch, off by default; vitest.config.ts) they run in the server-pure project, which skips
 // the migrations setup. Picked by a scan for files that name no binding, store, seed or test helper, then run in
 // server-pure: a file here that reaches a migrated table fails on the missing table, so a wrong pick fails loud. Files

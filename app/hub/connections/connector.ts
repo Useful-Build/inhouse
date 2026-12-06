@@ -1,12 +1,12 @@
-// A built connector's transport and its capability (Stage 1 M4-P1, N50, in the shape M4-P0 chose). Workers only
+// A built connector's transport and its capability. Workers only
 // (imports cloudflare:workers); the rules it applies are connector-gate.ts's, tested in Node.
 //
-// - The code: a connector compiled into the hub (BUILT_CONNECTORS, each entry reviewed in its own Lane 4 PR with its
+// - The code: a connector compiled into the hub (BUILT_CONNECTORS, each entry reviewed on its own, with its
 //   hosts and key place), loaded through the hub's one LOADER binding with `globalOutbound: null` and `env: {}`, under
 //   an id of the connector's id and a hash of its code, the connection and its generation (connector-gate.ts: one warm isolate
 //   never serves two connections, so module state can't cross them). Its own `fetch()`, `connect()` and
 //   `WebSocket` throw: the runtime refuses each before anything is opened, with "not permitted to access the internet".
-//   There is no gateway Worker as `globalOutbound` (M4-P0's 1b), so there is no `connect()` handler to forget: a raw
+//   There is no gateway Worker as `globalOutbound`, so there is no `connect()` handler to forget: a raw
 //   socket never reaches hub code at all.
 // - The capability: `Outbound`, created per call and passed as an argument (never in `env`, so the id depends on the
 //   code, the connection and its generation alone). Its one method is `fetch(url, init)`; its fields are private, so RPC exposes nothing else. It is bound
@@ -24,7 +24,7 @@
 //   which is also what the hub passes on), in each form keyForms knows.
 //
 // Wiring: connectionCall (call.ts) delegates here for `transport: 'connector'` through signin/signin.ts's `connectors`
-// (the hub's LOADER, the catalog and the key from M4-B's `credentialFor`); this module takes both as inputs and never reads
+// (the hub's LOADER, the catalog and the key from `credentialFor`); this module takes both as inputs and never reads
 // `env` itself. Prepare and route 167 take the catalog too (gateway.ts, connector-check.ts).
 import { RpcTarget } from 'cloudflare:workers'
 import type { HubError, HubErrorCode } from '../index/contract'
@@ -39,7 +39,7 @@ import {
 } from './connector-gate'
 
 /**
- * The connectors compiled into this hub: each entry is its own Lane 4 PR (its hosts are egress hosts in code). Empty in the
+ * The connectors compiled into this hub: each entry is reviewed on its own (its hosts are egress hosts in code). Empty in the
  * deployable build. The test build adds the kit's worked example (hub/testing/connectors.ts) beside it, never in this list.
  */
 export const BUILT_CONNECTORS: readonly BuiltConnector[] = []
@@ -79,7 +79,7 @@ export type ConnectorHost = {
   connector: BuiltConnector
   accountId: string
   generation: number
-  /** The connection's key (M4-B's `credentialFor`), or null; a list needs none, every other call does. */
+  /** The connection's key (`credentialFor`), or null; a list needs none, every other call does. */
   key: string | null
   upstream: Upstream
   resolvePublic: ResolvePublic
@@ -319,7 +319,7 @@ export async function connectorCall(host: ConnectorHost, req: ConnectorRequest):
   const stop = host.lastCheck()
   if (stop) return fail(stop, 'stopped', egress)
   // A refusal the connector earned (a host off its list, a POST on a read, a key echoed) comes first, even when the deadline
-  // ran out later: it is the verdict (M4-P2, #778). Closing the gate at the deadline aborts what was in flight, and that
+  // ran out later: it is the verdict. Closing the gate at the deadline aborts what was in flight, and that
   // abort (`aborted`, `closed`) isn't the connector's fault, so the deadline goes before those alone.
   const earned = egress.refused.find(r => r !== 'aborted' && r !== 'closed')
   if (earned !== undefined) return fail(REFUSAL_CODE[earned], `egress_${earned}`, egress)

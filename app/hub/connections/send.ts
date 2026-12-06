@@ -1,5 +1,5 @@
-// The one guarded way a request reaches a connection's servers (Stage 1 M4-R1, N35; #729). connectionCall's hops
-// (call.ts), the object operations and revocation (hooks.ts) and the gateway-side hooks (M4-D's detect) all send
+// The one guarded way a request reaches a connection's servers. connectionCall's hops
+// (call.ts), the object operations and revocation (hooks.ts) and the gateway-side hooks all send
 // through `sendHop`; none of them is handed the raw upstream. Each hop, in order:
 // 1. a never-sent header (connections/headers.ts) refuses it: nothing is stripped silently;
 // 2. the destination rule (destinations.ts): exactly one of the binding's addresses for the purpose, and a class that
@@ -60,14 +60,14 @@ export type GuardedSend = (req: {
   headers?: Record<string, string>
   body?: string
   signal?: AbortSignal
-  /** The caller's own synchronous check, run right before the send (a sign-in's fence, M4-O1a): false stops the hop. */
+  /** The caller's own synchronous check, run right before the send (a sign-in's fence): false stops the hop. */
   lastCheck?: () => boolean
 }) => Promise<HopResult>
 
 /**
  * `bound`: the sender serves a connection (an operation, a revocation), so no binding (the record gone, or a built
  * connector's) refuses every request; unbound (detect) means only a credential-free request to a public address.
- * A bound sender reads `destinations()` again right before the send (#735), with no await between that read and the
+ * A bound sender reads `destinations()` again right before the send, with no await between that read and the
  * send, as connectionCall's last check does: a remove or a rebind that landed during the DNS await stops the hop.
  */
 export function guardedSender(o: { destinations: () => ConnectionDestinations | null; upstream: () => Promise<Upstream>; resolvePublic: ResolvePublic; bound: boolean }): GuardedSend {

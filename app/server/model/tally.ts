@@ -1,4 +1,4 @@
-// The usage tally of one model call (p3-design 8.3). A JSON response's `usage` is taken as it is. In a stream,
+// The usage tally of one model call. A JSON response's `usage` is taken as it is. In a stream,
 // `message_start.message.usage` and each `message_delta.usage` are cumulative per field (streaming docs, read
 // 2026-11-20: "The token counts shown in the `usage` field of the `message_delta` event are *cumulative*"), so each
 // field keeps the last value it was given, never a sum. The real output count comes only with the final
@@ -101,7 +101,7 @@ export interface SseTally {
   readonly sawUsage: boolean
   /** True once a `message_delta` carried usage: the final output count (a stream without one is priced as cut). */
   readonly sawFinalUsage: boolean
-  /** The last `message_delta`'s `delta.stop_reason` (S-45: `max_tokens` on a clamped call is the cap's cut), or null. */
+  /** The last `message_delta`'s `delta.stop_reason` (`max_tokens` on a clamped call is the cap's cut), or null. */
   readonly stopReason: string | null
 }
 

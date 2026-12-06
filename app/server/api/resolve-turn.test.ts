@@ -1,12 +1,12 @@
-// PR 5, ask F: route 29's model and settings resolution as one function (route 29 itself runs it: runs.test.ts). Every
-// expected value is a literal from the catalogue's published ids and the settings keys of design 4.9. Ways it can fail:
+// Route 29's model and settings resolution as one function (route 29 itself runs it: runs.test.ts). Every
+// expected value is a literal from the catalogue's published ids and the settings keys. Ways it can fail:
 // an unknown model isn't `invalid`; a switched-off model runs; the effort, side model, turn budget or WebFetch hosts
 // don't follow the settings; a broken stored host list allows any host instead of none; a brand with no mode set
-// reaches any public host (A2: no mode is the list, so with no host listed it reaches none, never open), or `list` set
+// reaches any public host (no mode is the list, so with no host listed it reaches none, never open), or `list` set
 // on purpose with no host allows any (it allows none); web search is on without the brand's `t:websearch` switch; a fetch host is left
-// while the brand's `t:webfetch_on` is off (M1-F: both switches are brand settings, so both scopes are read); the helpers'
-// model doesn't follow N6 (M1-P); open fetch mode (M3-F) isn't any public host, or a mode other than `open` widens it;
-// (S-29) typed links are on outside list mode, with reading off, or beside a host list that breaks the rule.
+// while the brand's `t:webfetch_on` is off (both switches are brand settings, so both scopes are read); the helpers'
+// model doesn't follow the rule; open fetch mode isn't any public host, or a mode other than `open` widens it;
+// typed links are on outside list mode, with reading off, or beside a host list that breaks the rule.
 import { describe, expect, it, vi } from 'vitest'
 import type { SettingRecord } from '../../shared/contract/settings.ts'
 import { settingSpec } from '../../shared/contract/settings.ts'
@@ -31,12 +31,12 @@ describe('resolveTurnSettings (F)', () => {
     }
   })
 
-  // Review round 1 (#919): a host list stored as valid JSON of another type is broken, never "missing" (which would read
+  // A host list stored as valid JSON of another type is broken, never "missing" (which would read
   // as the empty list, list mode, and issue typed links).
   it.each([true, false, 0, 7, ['example.com'], { hosts: 'example.com' }])('a host list stored as %j refuses: no host and no typed link', async (v) => {
     expect(await resolveTurnSettings(store({ 't:webfetch': v }), 'sonnet')).toMatchObject({ webFetchDomains: [], webFetchTyped: false })
     expect(await resolveTurnSettings(store({ 't:webfetch': v, 't:webfetch_mode': 'list', 't:webfetch_on': true }), 'sonnet')).toMatchObject({ webFetchDomains: [], webFetchTyped: false })
-    // Round 2: beside `open` too, no website (the egress refuses the same row), never any public host.
+    // Beside `open` too, no website (the egress refuses the same row), never any public host.
     expect(await resolveTurnSettings(store({ 't:webfetch': v, 't:webfetch_mode': 'open' }), 'sonnet')).toMatchObject({ webFetchDomains: [], webFetchTyped: false })
   })
 
@@ -51,12 +51,12 @@ describe('resolveTurnSettings (F)', () => {
       model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5', maxTurns: 50, webFetchDomains: [], webFetchOn: true, webFetchTyped: true, webSearch: false,
       subagentModel: 'claude-sonnet-5-5',
     })
-    // A2: a brand that never set a list or a mode reaches no host (never open): no row, or a value reset to null.
+    // A brand that never set a list or a mode reaches no host (never open): no row, or a value reset to null.
     for (const list of [{ 't:webfetch': null }, { 't:webfetch': null, 't:webfetch_mode': null }, { 't:webfetch_mode': null }])
       expect(await resolveTurnSettings(store(list), 'sonnet'), JSON.stringify(list)).toMatchObject({ webFetchDomains: [], webSearch: false })
     // An Admin's list with no mode set is exactly that list.
     expect(await resolveTurnSettings(store({ 't:webfetch': 'example.com' }), 'sonnet')).toMatchObject({ webFetchDomains: ['example.com'] })
-    // #744: a list saved empty on purpose ("Leave empty to block all websites") stays blocked with no mode set, as with a null mode.
+    // A list saved empty on purpose ("Leave empty to block all websites") stays blocked with no mode set, as with a null mode.
     for (const list of [{ 't:webfetch': '' }, { 't:webfetch': '', 't:webfetch_mode': null }])
       expect(await resolveTurnSettings(store(list), 'sonnet'), JSON.stringify(list)).toMatchObject({ webFetchDomains: [], webSearch: false })
     // The Inhouse team can still keep a brand to no host: `list` set on purpose with an empty or missing list.
@@ -95,7 +95,7 @@ describe('resolveTurnSettings (F)', () => {
     })
   })
 
-  // Stage 1 M1-P (N6): the helpers' model. Ways it could fail: an Opus or Fable turn's helpers stay on the dearer model
+  // The helpers' model. Ways it could fail: an Opus or Fable turn's helpers stay on the dearer model
   // while Sonnet is on, move to Sonnet while it's off, or a Sonnet or Haiku turn's helpers move to another model.
   it('the helpers\' model: Sonnet for an Opus or Fable turn while Sonnet is on, else the turn\'s own model', async () => {
     for (const picker of ['opus', 'fable']) {
@@ -114,7 +114,7 @@ describe('resolveTurnSettings (F)', () => {
   })
 })
 
-// #891 (P1a): a stored list that stops parsing turned every site off with no trace. Written first: nothing is logged.
+// A stored list that stops parsing turned every site off with no trace. Written first: nothing is logged.
 describe('a stored t:webfetch list that no longer parses (#891)', () => {
   it('is logged with its size only (never a host), and a good or missing list logs nothing', async () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {})

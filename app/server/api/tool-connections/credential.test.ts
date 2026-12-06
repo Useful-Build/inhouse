@@ -1,5 +1,5 @@
-// Route 166 (Stage 1 M4-B, N42): `PUT /api/tools/connections/:id/credential`, on real D1 migrations with a fake hub. Every
-// expected value is written by hand. Ways it can fail, written first (each is a planted break in the PR body):
+// Route 166: `PUT /api/tools/connections/:id/credential`, on real D1 migrations with a fake hub. Every
+// expected value is written by hand. Ways it can fail, written first (each is a planted break):
 //  1. a key or a secret comes back: in the answer (any status), a header, an audit line or a copy row, or a hub refusal's
 //     text (which may hold anything) is echoed;
 //  2. an Admin, a Member or a service caller reaches the hub (the matrix refuses first; the handler refuses again);
@@ -8,7 +8,7 @@
 //  5. a hub refusal is answered as success, or as something but its one listed reason (a wrong key: 400 `invalid`,
 //     `credential_rejected`), or a moved connection isn't a 409;
 //  6. no audit line for a given key, or two, or one carrying the value, or one for a connection the hub doesn't know.
-// Stage 1 M4-X (N40, W1), an Admin's key, through the matrix's real object check (`objectGate` on row 166):
+// An Admin's key, through the matrix's real object check (`objectGate` on row 166):
 //  7. an Admin reaches the hub on a connection not prepared for them, or not waiting for a key (one waiting for a sign-in,
 //     one that has its credential), or with a hand-registered app; a refused step writes a line or a notice;
 //  8. an Admin's saved key has no audit line naming them, or rings no admins' notice (or one for a refused key).
@@ -103,7 +103,7 @@ describe('route 166, the credential', () => {
     expect(open.status).toBe(204)
   })
 
-  // Changed for M4-X: an Admin now goes on to the object check (the connection step, the describe below); a Member and a
+  // An Admin goes on to the object check (the connection step, the describe below); a Member and a
   // service caller are still refused before the hub.
   it('a Member and a service caller are refused (403) and the hub is never asked; an Admin needs the object check (failure 2)', async () => {
     const row = accessMatrix.find(x => x.method === 'PUT' && x.pattern === '/api/tools/connections/:id/credential')!

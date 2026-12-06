@@ -1,4 +1,4 @@
-// connector-gate.ts (Stage 1 M4-P1, N50): what a built connector's capability lets out, in Node. The same rules run in
+// connector-gate.ts: what a built connector's capability lets out, in Node. The same rules run in
 // workerd through connector.ts (connector.workers.test.ts).
 import { fc, test as prop } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
@@ -8,7 +8,7 @@ import {
 } from './connector-gate'
 
 const C = { hosts: ['api.tool.example'], key: { header: 'X-Api-Key', prefix: '' } }
-/** The same entry declaring the two plain headers some tests set (M4-P2: a connector may set only accept, content-type and what its entry declares). */
+/** The same entry declaring the two plain headers some tests set (a connector may set only accept, content-type and what its entry declares). */
 const CH = { ...C, headers: ['x-request-id', 'x-note'] }
 const read = { mode: 'read' as const }
 const write = { mode: 'write' as const }
@@ -78,7 +78,7 @@ describe('requestPlan', () => {
     // The key's header is the hub's alone, even in a form the shared lists don't know.
     expect(BuiltConnectorSchema.safeParse({ ...entry, key: { header: 'X-Service-Token', prefix: '' }, headers: ['x-service-token'] }).success).toBe(false)
     expect(declaredHeaderRefused('x-note')).toBeNull()
-    // The round 1 additions: a proxy hop, a client address a server may trust, a method or host a server may be told.
+    // A proxy hop, a client address a server may trust, a method or host a server may be told.
     for (const h of ['via', 'x-original-method', 'true-client-ip', 'x-client-ip', 'x-original-host']) {
       expect(declaredHeaderRefused(h), h).toBe('reserved')
       expect(BuiltConnectorSchema.safeParse({ ...entry, headers: [h] }).success, h).toBe(false)

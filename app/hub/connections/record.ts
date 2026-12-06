@@ -1,6 +1,6 @@
-// A connection's record (Stage 1 M4-R1, N35): version 3, `kind: 'mcp_runtime'`, one per `mcp:<slug>` SignIn object,
+// A connection's record: version 3, `kind: 'mcp_runtime'`, one per `mcp:<slug>` SignIn object,
 // under the object's one `record` key. The hub's record is the truth for everything the hub enforces; the product's D1
-// copy (M4-R2) is never an input to a decision.
+// copy is never an input to a decision.
 //
 // Rules this module keeps (the SignIn core writes through `checkRecord` only):
 // - A record is written whole, by one put: every field below is present on every write (the strict schema).
@@ -24,22 +24,22 @@ import {
   MemberIdSchema, ServerToolNameSchema,
 } from '../index/schemas'
 
-/** What the hub reaches and how (N35). Settings are policy, not binding: a settings change bumps `policyRev` only. */
+/** What the hub reaches and how. Settings are policy, not binding: a settings change bumps `policyRev` only. */
 export type ConnectionBinding = {
   transport: ConnectionTransport
   path: ConnectionPath
-  /** A built connector's id (`transport: 'connector'`, N50), else null. */
+  /** A built connector's id (`transport: 'connector'`), else null. */
   connector: string | null
   /** An address's destinations, by purpose, each exact; null for a built connector. */
   destinations: ConnectionDestinations | null
-  /** Where a key goes (N42); only on the `key` path. */
+  /** Where a key goes; only on the `key` path. */
   key: ConnectionKeyPlace | null
-  /** Learned from the first answer (N36); not part of what a change of binding compares. */
+  /** Learned from the first answer; not part of what a change of binding compares. */
   era: ConnectionEra | null
   settings: Record<string, string>
 }
 
-/** One tool of the snapshot (N43). `confirmedGen`: the generation the mode was confirmed in. */
+/** One tool of the snapshot. `confirmedGen`: the generation the mode was confirmed in. */
 export type ConnectionToolRecord = {
   name: string
   hubName: string
@@ -63,11 +63,11 @@ export type ConnectionRecord = {
   generation: number
   policyRev: number
   binding: ConnectionBinding
-  /** A key (N42), sealed under field `key`. */
+  /** A key, sealed under field `key`. */
   key: Envelope | null
-  /** A hand-registered app's secret or a registration (N40), sealed under field `client`. */
+  /** A hand-registered app's secret or a registration, sealed under field `client`. */
   client: Envelope | null
-  /** A sign-in's tokens (M4-O1a), sealed under `token` and `refresh`. */
+  /** A sign-in's tokens, sealed under `token` and `refresh`. */
   token: Envelope | null
   refresh: Envelope | null
   tools: ConnectionToolRecord[]
@@ -87,7 +87,7 @@ export type ConnectionRecord = {
 }
 
 /**
- * What a remove leaves (N35): the last generation and policy revision, so neither is ever reused, and no credential.
+ * What a remove leaves: the last generation and policy revision, so neither is ever reused, and no credential.
  * `abandoned`: a prepare the index refused (the cap) before anything was listed or held; only that slug may be prepared
  * again, its generation continuing. A `removed` slug never is.
  */
@@ -107,7 +107,7 @@ export type ConnectionTombstone = {
 
 export type StoredConnection = ConnectionRecord | ConnectionTombstone
 
-/** The longest ciphertext a stored envelope may hold (a caller checks a sealed value against it before it writes, #795). */
+/** The longest ciphertext a stored envelope may hold (a caller checks a sealed value against it before it writes). */
 export const ENVELOPE_CT_MAX = 65_536
 const envelope = z.strictObject({ kid: z.string().min(1).max(64), iv: z.string().min(1).max(64), ct: z.string().min(1).max(ENVELOPE_CT_MAX) }).nullable()
 const gen = z.int().min(1).max(Number.MAX_SAFE_INTEGER)
@@ -181,7 +181,7 @@ export const ConnectionTombstoneSchema = z.strictObject({
   revoked: z.boolean(),
 }).refine(r => r.accountId === `mcp:${r.slug}`, 'account and slug')
 
-/** A confirmed tool: a `read` or `write` mode the Inhouse team set for a hash (N43). */
+/** A confirmed tool: a `read` or `write` mode the Inhouse team set for a hash. */
 export function confirmedCount(tools: readonly Pick<ConnectionToolRecord, 'mode' | 'confirmedHash'>[]): number {
   return tools.filter(t => (t.mode === 'read' || t.mode === 'write') && t.confirmedHash !== null).length
 }
@@ -193,7 +193,7 @@ export const isStoredConnection = (raw: unknown): raw is StoredConnection =>
 export type RecordCheck = { ok: true } | { ok: false; reason: string }
 
 /**
- * The one check every write passes (the core refuses to put anything that fails it): the shape and caps, and (#734) an
+ * The one check every write passes (the core refuses to put anything that fails it): the shape and caps, and an
  * address binding the gateway's prepare would take (`bindingRefusal`: public https addresses, and no address that
  * receives a credential shared with another purpose), so no later write can store one it would refuse.
  */
@@ -204,7 +204,7 @@ export function checkRecord(r: StoredConnection): RecordCheck {
   return { ok: true }
 }
 
-/** What a policy change compares (#734): trust, pause, the Admin's right, the settings, and every reviewed tool. */
+/** What a policy change compares: trust, pause, the Admin's right, the settings, and every reviewed tool. */
 const policyKey = (r: ConnectionRecord) =>
   JSON.stringify([
     r.trusted, r.paused, r.adminMaySignIn, sortedEntries(r.binding.settings),
@@ -214,13 +214,13 @@ const policyKey = (r: ConnectionRecord) =>
 const holdsCredential = (r: ConnectionRecord) => r.key !== null || r.client !== null || r.token !== null || r.refresh !== null
 
 /**
- * The change a write makes (#734): checked against what the object holds, not only the new record's shape. The same
+ * The change a write makes: checked against what the object holds, not only the new record's shape. The same
  * account and slug; the generation and policy revision never go back; a removed slug never comes back; a record that
  * replaces a tombstone (an abandoned prepare's) has a newer generation; a listed record never becomes unlisted. An
- * object that holds a v1 or v2 record takes no connection record. Between two live records (#734 item 2): a changed
+ * object that holds a v1 or v2 record takes no connection record. Between two live records: a changed
  * binding comes with a newer generation and no credential at all (a new binding never keeps the old one's), and a
  * changed policy (trust, pause, the Admin's right, the settings, a tool's mode or confirm) with a newer `policyRev`, so
- * a write pinned to the old one (N46) is stopped.
+ * a write pinned to the old one is stopped.
  */
 export function checkTransition(prev: unknown, next: StoredConnection): RecordCheck {
   if (prev === undefined) return { ok: true }
@@ -239,14 +239,13 @@ export function checkTransition(prev: unknown, next: StoredConnection): RecordCh
   return { ok: true }
 }
 
-/** The state a binding starts in, or returns to when its credential is dropped (N35, N40, N42). */
+/** The state a binding starts in, or returns to when its credential is dropped. */
 export function waitingState(b: Pick<ConnectionBinding, 'path'>): ConnectionState {
   return b.path === 'signin' ? 'waiting_signin' : b.path === 'key' ? 'waiting_key' : 'needs_review'
 }
 
 /**
- * The binding the Inhouse team confirmed at prepare. A built connector takes a key (N50: the capability attaches it);
- * M4-P1 refines that when it builds the transport.
+ * The binding the Inhouse team confirmed at prepare. A built connector takes a key (the capability attaches it).
  */
 export function bindingOf(input: ConnectionBindingInput): ConnectionBinding {
   if (input.transport === 'connector') {
@@ -306,7 +305,7 @@ export function preparedRecord(p: { slug: string; input: ConnectionBindingInput;
 }
 
 /**
- * A changed binding (N35): a new generation, every credential dropped, the list no longer fresh, back to waiting for its
+ * A changed binding: a new generation, every credential dropped, the list no longer fresh, back to waiting for its
  * credential. The confirms stay in the snapshot but are pinned to the old generation, so none holds until confirmed again.
  * The same binding changes nothing.
  */
@@ -327,8 +326,8 @@ export function rebound(r: ConnectionRecord, next: ConnectionBinding): Connectio
 }
 
 /**
- * A credential set or replaced (N35): a new generation, and the stored list no longer fresh (it was fetched under the
- * old credential, N43). `state` is the caller's (the check decides it, N39). The last error goes too (#791): a new
+ * A credential set or replaced: a new generation, and the stored list no longer fresh (it was fetched under the
+ * old credential). `state` is the caller's (the check decides it). The last error goes too: a new
  * generation doesn't inherit the old one's list backoff. A sign-in's renewal is not this (oauth/flow.ts `renewed`: the
  * same login, so the same generation and the tools' confirms still hold).
  */
@@ -336,7 +335,7 @@ export function withCredential(r: ConnectionRecord, field: 'key' | 'client' | 't
   return { ...r, [field]: sealed, generation: r.generation + 1, list: null, state, lastError: null }
 }
 
-/** Every credential dropped (a disconnect): a new generation, back to waiting for one, no inherited list backoff (#791). */
+/** Every credential dropped (a disconnect): a new generation, back to waiting for one, no inherited list backoff. */
 export function withoutCredential(r: ConnectionRecord): ConnectionRecord {
   return { ...r, key: null, client: null, token: null, refresh: null, generation: r.generation + 1, list: null, state: waitingState(r.binding), lastError: null }
 }
@@ -356,7 +355,7 @@ export function withPolicy(r: ConnectionRecord, change: { paused?: boolean; trus
 
 const sortedEntries = (o: Record<string, string>) => Object.entries(o).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
 
-/** A snapshot stored (M4-H's caller): refused past 200 tools or 100 confirmed. */
+/** A snapshot stored: refused past 200 tools or 100 confirmed. */
 export function withSnapshot(r: ConnectionRecord, tools: ConnectionToolRecord[], list: ConnectionListFreshness): { ok: true; record: ConnectionRecord } | { ok: false; reason: 'snapshot_cap' | 'confirmed_cap' } {
   if (tools.length > CONNECTION_CAPS.snapshotTools) return { ok: false, reason: 'snapshot_cap' }
   if (confirmedCount(tools) > CONNECTION_CAPS.confirmedTools) return { ok: false, reason: 'confirmed_cap' }
@@ -391,7 +390,7 @@ export function viewOf(r: ConnectionRecord): ConnectionView {
 }
 
 /**
- * Why a tool is hidden as anyone reads it (M4-H, #788): its stored reason, or `changed` for a confirm from an older
+ * Why a tool is hidden as anyone reads it: its stored reason, or `changed` for a confirm from an older
  * generation (a confirm holds only in its own), which the next list stores as such. So no screen or copy calls a tool
  * live that a call would refuse.
  */
@@ -400,7 +399,7 @@ export function hiddenNow(r: Pick<ConnectionRecord, 'generation'>, t: Pick<Conne
   return t.confirmedHash !== null && t.confirmedGen !== r.generation ? 'changed' : null
 }
 
-/** The sync's read (N35): the view, and each tool by name and hash only. */
+/** The sync's read: the view, and each tool by name and hash only. */
 export function summaryOf(r: ConnectionRecord): ConnectionSummary {
   return { ...viewOf(r), tools: r.tools.map(t => ({ name: t.name, hubName: t.hubName, defHash: t.defHash, mode: t.mode, hidden: hiddenNow(r, t) })) }
 }

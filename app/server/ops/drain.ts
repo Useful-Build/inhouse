@@ -1,4 +1,4 @@
-// Drain for a deploy (P3, p3-design sections 3 and 7): routes 46 and 47, the `release` service token only. Owner: W2.
+// Drain for a deploy: routes 46 and 47, the `release` service token only.
 // The BrandAgent does the work in one synchronous step (pool.ts `drain`): nothing is admitted after it, and it undoes
 // itself after 30 minutes. The release job polls route 47 until `live`, `starting` and `ending` are 0.
 import { apiError, apiJson } from '../http.ts'

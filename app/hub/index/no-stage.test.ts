@@ -1,4 +1,4 @@
-// Stage 1 plan, M2-F: the server's stages are retired, so ReadGateway's own write refusal is the barrier that stands
+// The server's stages are retired, so ReadGateway's own write refusal is the barrier that stands
 // between a run (or the server) and an outside write. These tests pin that it never depended on a stage. Ways it can
 // fail, written first:
 //  1. a hub source file reads a stage (a setting, a parameter, the server's stage module), so the refusal could open
@@ -29,7 +29,7 @@ describe('ReadGateway refuses writes with no stage anywhere (M2-F)', () => {
     const root = fileURLToPath(new URL('..', import.meta.url).href)
     const files = globSync('**/*.ts', { cwd: root, exclude: f => f === 'node_modules' || f.endsWith('.test.ts') || f === 'worker-configuration.d.ts' })
     expect(files.length).toBeGreaterThan(20)
-    // "Stage 1" (the build plan's name) in a comment is not a stage read.
+    // The plan's name "Stage 1" in a comment is not a stage read.
     const hits = files.filter(f => /\bstages?\b(?!\s*\d)|brandStage|server\/stage\//i.test(readFileSync(join(root, f), 'utf8')))
     expect(hits).toEqual([])
   })

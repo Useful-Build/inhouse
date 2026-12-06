@@ -1,4 +1,4 @@
-// Memory (P3, p3-design sections 3 and 10): routes 43 to 45, the Memory and Team memory pages. Owner: W6 (p3-w6.md).
+// Memory: routes 43 to 45, the Memory and Team memory pages.
 // Who may call each is the matrix's; the rules on the fact (whose it is, its rev and status) are the store's, in its
 // statements. Route 43 reads through the one visibility rule the memory tools use.
 import { MemoryForgetInputSchema, MemoryIdSchema } from '../../shared/contract/memory.ts'
@@ -38,7 +38,7 @@ export async function forgetPersonalMemory(c: ApiCtx): Promise<Response> {
   if ('error' in body) return body.error
   const at = writer(c)
   const memory = storesOf(c).memory
-  // Prefilter: another member's fact, or a team fact, answers 404 before the object check (p3-design section 3).
+  // Prefilter: another member's fact, or a team fact, answers 404 before the object check.
   const found = await memory.byId(id.data)
   if (!found || found.scope !== 'person' || found.ownerId !== at.actorId) return apiError('not_found')
   c.access.requireObject({ ownerId: found.ownerId })
@@ -46,7 +46,7 @@ export async function forgetPersonalMemory(c: ApiCtx): Promise<Response> {
 }
 
 /**
- * Route 45, `PUT /api/memory/brand/:id/forgotten` `{ forgotten, ifRev }`: an Admin (or, item 19, the Inhouse team under
+ * Route 45, `PUT /api/memory/brand/:id/forgotten` `{ forgotten, ifRev }`: an Admin (or the Inhouse team under
  * a live grant, already audited as `support.access`) forgets a team fact or undoes that; the store writes its own line.
  */
 export async function forgetBrandMemory(c: ApiCtx): Promise<Response> {

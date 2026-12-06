@@ -1,4 +1,4 @@
-// The chat file caps (p3-design 8.5, CHOICE kept by both reviews), in exact bytes, one constant: what the egress's PUT
+// The chat file caps, in exact bytes, one constant: what the egress's PUT
 // and route 39 enforce and what `RunStart.fileCaps` tells the runner.
 import type { FileCaps } from '../../shared/protocol/index.ts'
 
@@ -12,12 +12,12 @@ export const FILE_CAPS: FileCaps & { maxAnswerBytes: number } = {
   /**
    * 250 MiB: the automatic restore budget. A run's start brings the chat's files back into its work folder until this
    * many bytes are in (the runner counts it, per run; the rest are named as left out). The Worker keeps and serves every
-   * file whatever the chat holds; its one use of this is S-38's Library copy, refused (`chat_full`) once the chat's files
+   * file whatever the chat holds; its one use of this is the Library copy, refused (`chat_full`) once the chat's files
    * with it would pass this (files-io/library-copy.ts). The agent can still read a left-out file by name.
    */
   maxRestoreBytes: 262_144_000,
   /**
-   * As the shared sniffer names them (app/shared/files/sniff.ts). HTML and SVG (S-20) are kept as the save makes them
+   * As the shared sniffer names them (app/shared/files/sniff.ts). HTML and SVG are kept as the save makes them
    * (app/shared/files/safe-markup.ts: HTML stamped with a no-network CSP, SVG cleaned), never as sent, and at most
    * `MARKUP_MAX_BYTES` (under `TEXT_READ_MAX_BYTES`).
    */
@@ -48,11 +48,11 @@ export const typeAllowed = (type: string): boolean => FILE_CAPS.allowedTypes.inc
  */
 const NEVER_OWN_TYPE = new Set(['text/html', 'image/svg+xml', 'application/xhtml+xml'])
 
-/** The type a download goes out as: the stored (sniffed) type when it's on P3's list and not markup, else `application/octet-stream`. */
+/** The type a download goes out as: the stored (sniffed) type when it's on the list and not markup, else `application/octet-stream`. */
 export const servedType = (stored: string): string => (typeAllowed(stored) && !NEVER_OWN_TYPE.has(stored) ? stored : 'application/octet-stream')
 
 /**
- * The plain-text extensions that download under their own name (S-15): data and calendar files a person opens in an
+ * The plain-text extensions that download under their own name: data and calendar files a person opens in an
  * app, which nothing runs or renders. Anything else stored as text (html, htm, svg, xml, js, mjs, py, sh, bat, cmd,
  * ps1, command ...) keeps `.txt` added, so it never lands on a disk as a file a double-click can run or open as a page.
  * (A file stored as HTML or SVG downloads as `.html` or `.svg`: the save made it safe to open.)
@@ -80,7 +80,7 @@ export const TYPE_EXTENSIONS: Readonly<Record<string, readonly string[]>> = {
   'image/svg+xml': ['svg'],
 }
 
-/** The most an HTML or SVG file may hold (S-20; shared, as the runner checks it too). */
+/** The most an HTML or SVG file may hold (shared, as the runner checks it too). */
 export { MARKUP_MAX_BYTES } from '../../shared/files/safe-markup.ts'
 
 /**

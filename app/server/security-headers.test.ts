@@ -1,5 +1,5 @@
 // shared/security-headers.ts's withSecurityHeaders in the Workers runtime: a WebSocket upgrade's 101 keeps its socket
-// and status through the rebuild and gets the security headers (W1's upgrade helper's answer goes through it).
+// and status through the rebuild and gets the security headers (the upgrade helper's answer goes through it).
 import { expect, test } from 'vitest'
 import { withSecurityHeaders } from '../shared/security-headers.ts'
 import { SECURITY_HEADERS } from './http.ts'

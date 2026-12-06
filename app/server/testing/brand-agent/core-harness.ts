@@ -46,7 +46,7 @@ export interface Harness {
   sql: SqlStorage
   clock: { now: number }
   pool: FakeRunnerPool
-  /** The runner the pool names on the turn before it awaits an admission (like W2's pool). */
+  /** The runner the pool names on the turn before it awaits an admission (like the real pool). */
   nextRunner: { name: string }
   usage: FakeUsageLedger
   files: FakeFileLedger
@@ -74,7 +74,7 @@ export interface Harness {
   modelCheck: { throws: boolean }
   /** D1's chat read (`chatGone`) waits for `gate` when set: a barrier inside a resume's await. */
   chatCheck: { gate: Promise<void> | null }
-  /** The socket hub (PR 4), its sockets (kept across a restart, as hibernated sockets are) and its audit write. */
+  /** The socket hub, its sockets (kept across a restart, as hibernated sockets are) and its audit write. */
   hub: SocketHub
   sockets: FakeSocket[]
   /** `support.attach` writes: each one's run id; `gate` holds the write open, `fails` makes it throw. */
@@ -92,7 +92,7 @@ export const OTHER = 'm_other'
 /**
  * `db`: the D1 the engine writes its projection and `tool_calls` to (default the test D1; tests pass a failing one).
  * `handlers`: kinds a test adds to the real registry (the scheduler runs them; `runs.submit` and the seeds see them).
- * `systemPrompt`: the engine's prompt (default a fixed test line; P5's turn-prompt test passes a per-turn builder).
+ * `systemPrompt`: the engine's prompt (default a fixed test line; the turn-prompt test passes a per-turn builder).
  * `turnFacts`: the time line's time zone and role (prompt v9); absent, a turn's prompt has no time line.
  */
 export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: number; db?: D1Database; handlers?: Readonly<Record<string, TaskHandler>>; systemPrompt?: CoreDeps['systemPrompt']; evalTrace?: boolean; actionsOn?: CoreDeps['actionsOn']; turnFacts?: CoreDeps['turnFacts'] } = {}): Promise<void> {
@@ -100,14 +100,14 @@ export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: nu
   const stub = env.BRAND_AGENT.getByName(`core-${++objects}-${Math.random()}`)
   await runInDurableObject(stub, async (_i, state) => {
     const sql = state.storage.sql
-    // The real class's constructor seeded its tasks at the wall clock (W4's audit copy among them, dated today); this
+    // The real class's constructor seeded its tasks at the wall clock (the audit copy among them, dated today); this
     // harness runs its own instance on a fake clock far ahead, where those would all be overdue and its daily chain
     // would replay every day up to it. The harness's own tasks start from its clock.
     sql.exec('DELETE FROM due_tasks')
     const clock = { now: T0 }
     const pool = new FakeRunnerPool()
     const nextRunner = { name: 'runner-0' }
-    // Like W2's pool (pool.ts `place`): the runner is written on the turn, fenced by gen, before the admission is
+    // Like the real pool (pool.ts `place`): the runner is written on the turn, fenced by gen, before the admission is
     // awaited, and cleared again on a definite refusal or a queue (an ambiguous answer keeps it). `nextRunner` names it.
     const fakePlace = pool.place.bind(pool)
     pool.place = async (rs, gen) => {
@@ -152,9 +152,9 @@ export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: nu
         sql, scheduler: sched, tokens, ports: { pool, usage, files }, now, systemPrompt: o.systemPrompt ?? 'You are a test agent.', db: o.db ?? env.DB,
         // The eval build's trace (server/eval-trace/), off unless a test asks for it.
         evalTrace: o.evalTrace ?? false,
-        // Stage 1 M2-D: whether a start carries the write tools' server (absent: off, as with no operation enabled).
+        // Whether a start carries the write tools' server (absent: off, as with no operation enabled).
         ...(o.actionsOn ? { actionsOn: o.actionsOn } : {}),
-        // Prompt v9 (S-05): the time line's facts (absent: no time line, so the prompts tests pin stay as they are).
+        // The time line's facts (absent: no time line, so the prompts tests pin stay as they are).
         ...(o.turnFacts ? { turnFacts: o.turnFacts } : {}),
         taskSeeds: registrySeeds(registry),
         // D1's `chats` as the real object reads it (index.ts): gone or in the trash.
@@ -220,7 +220,7 @@ export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: nu
 
 /**
  * A chat row in D1 as route 23 (or `ensureChat`) leaves it, its owner a person member (made if absent); `deletedAtMs`
- * puts it in the trash. What an internal submit into a person's chat and every resume read first (PR 6, A7).
+ * puts it in the trash. What an internal submit into a person's chat and every resume read first.
  */
 export async function d1Chat(chatId: string, ownerId: string, deletedAtMs: number | null = null): Promise<void> {
   await env.DB.batch([

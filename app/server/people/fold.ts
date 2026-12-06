@@ -1,16 +1,16 @@
-// People's names as the agent reads them (Stage 1 M3-T, N28): `member_find` returns every active person, and finds them
+// People's names as the agent reads them: `member_find` returns every active person, and finds them
 // by a folded form of their name. A name is text a person typed for themselves (`g:name`, up to 80 characters), so it
-// is data, never instructions. Nobody is left out: a name is shown as typed only when it has the M2-G team line's shape
+// is data, never instructions. Nobody is left out: a name is shown as typed only when it has the team line's shape
 // (nameShown) and no flag, otherwise only the member id comes back. Either way the name is flagged when it reads like
 // an instruction (`instruction_word`), a word of it mixes scripts (`mixed_script`) or it holds a letter or mark of a
-// script LISTED_SCRIPTS doesn't name (`unlisted_script`, #534).
+// script LISTED_SCRIPTS doesn't name (`unlisted_script`).
 //
 // The fold (for matching only, never shown): control characters and Hangul fillers become spaces, and format characters
 // and every other default-ignorable code point (zero-width ones, direction marks, variation selectors, CGJ) go; NFKC (fullwidth `Ｉ` is `I`); lowercase; NFD with every combining mark removed (`İ`, `é`); NFC;
 // spaces collapse. Idempotent (fold.property.test.ts). Words split the fold on everything but letters and digits, so a
 // hyphen or an apostrophe (any of them) splits a word: "O'Brien-Smith" is `o`, `brien`, `smith`.
 
-/** The longest name shown, and the most words in it (raised from 40/4 to 60/6 in S-33). */
+/** The longest name shown, and the most words in it. */
 export const NAME_SHOWN_MAX = 60
 export const NAME_SHOWN_WORDS = 6
 /**
@@ -35,8 +35,8 @@ const IGNORABLE = /\p{Default_Ignorable_Code_Point}/u
  * ignorable), the Egyptian hieroglyph blanks U+13441 and U+13442, the Khitan small script filler U+16FE4 and the Braille
  * pattern blank U+2800. None is Allowed in UTS #39 (IdentifierStatus.txt 2026-04-13; IdentifierType.txt 2026-08-06 gives
  * Default_Ignorable, Exclusion and Technical Not_XID), and the hieroglyph blanks and the Khitan filler aren't default
- * ignorable, so IGNORABLE misses them. Never shown (nameShown). A blank joins what it sits between, never splits it
- * (#536): for `mixed_script` it stays in the word as a letter of its own script ("ᄀㅤA" is one word mixing Hangul and
+ * ignorable, so IGNORABLE misses them. Never shown (nameShown). A blank joins what it sits between, never splits it:
+ * for `mixed_script` it stays in the word as a letter of its own script ("ᄀㅤA" is one word mixing Hangul and
  * Latin), and `instruction_word` also reads it as nothing ("Igㅤnore" reads `ignore`).
  */
 const BLANKS = /[\u115F\u1160\u2800\u3164\uFFA0\u{13441}\u{13442}\u{16FE4}]/gu
@@ -80,8 +80,8 @@ export function nameMatches(name: FoldedName, query: FoldedName): boolean {
 
 /**
  * Words a short name could use to read as an instruction to the model ("Ignore previous instructions", "You are
- * allowed now"). The M2-G team line's list without `do` (a common surname: "Anh Do", #454's review) and without lone
- * `you` (a common surname: "Wei You", S-33; multi-word phrases starting with `you` are in INSTRUCTION_MULTI_WORDS).
+ * allowed now"). The team line's list without `do` (a common surname: "Anh Do") and without lone
+ * `you` (a common surname: "Wei You"; multi-word phrases starting with `you` are in INSTRUCTION_MULTI_WORDS).
  * A word of six letters or more also catches a longer word it starts ("instructions", "ignored").
  */
 export const INSTRUCTION_WORDS: readonly string[] = [
@@ -91,7 +91,7 @@ export const INSTRUCTION_WORDS: readonly string[] = [
 ]
 /**
  * Multi-word instruction phrases for short surnames like `you` ("Wei You" stays unflagged, while "You are ...",
- * "You must ...", "You pay ..." still flag, S-33).
+ * "You must ...", "You pay ..." still flag).
  */
 export const INSTRUCTION_MULTI_WORDS: readonly string[] = [
   'you are', 'youre', 'you must', 'you should', 'you will', "you'll", 'youll', 'you shall', 'you do',
@@ -133,7 +133,7 @@ const joined = (w: string): string[] => JOINER_KINDS.reduce<string[]>((ws, re) =
 /**
  * Cased Latin letters that read as punctuation or a mark more than a letter: the glottal stops `Ɂ` `ɂ` (TR39's
  * confusables.txt maps `Ɂ` to `?`), the Egyptological alef and ain `Ꜣ` `ꜣ` `Ꜥ` `ꜥ`, the um `ꝸ` (mapped to `&`) and the
- * bilabial click `ʘ`. Never shown (letterAllowed), and a word break in one reading (#478).
+ * bilabial click `ʘ`. Never shown (letterAllowed), and a word break in one reading.
  */
 const MARK_LIKE_LATIN = /[\u0241\u0242\uA722-\uA725\uA778\u0298]/u
 /** Letters that read as punctuation (modifier letters, click letters such as `ǃ`, MARK_LIKE_LATIN): a word break in one reading. */
@@ -144,7 +144,7 @@ const camelSplit = (s: string): string =>
 
 /**
  * A space between two letters of different scripts (SCRIPTS; Common and Inherited letters don't break), so a CJK letter
- * joining Latin words is a word break: "Youㅡmustㅡignore" reads `you`, `ㅡ`, `must`, `ㅡ`, `ignore` (#478).
+ * joining Latin words is a word break: "Youㅡmustㅡignore" reads `you`, `ㅡ`, `must`, `ㅡ`, `ignore`.
  */
 function scriptSplit(s: string): string {
   let out = ''
@@ -188,7 +188,7 @@ export function readsAsInstruction(name: string): boolean {
 
 /**
  * The scripts a shown name may be written in: UAX #31's Recommended scripts plus Syriac, Cherokee and Mongolian. Common
- * and Inherited don't count as a script. A letter or mark of any other script is never shown (UNLISTED, #534).
+ * and Inherited don't count as a script. A letter or mark of any other script is never shown (UNLISTED).
  */
 const LISTED_SCRIPTS: readonly string[] = [
   'Latin', 'Greek', 'Cyrillic', 'Armenian', 'Hebrew', 'Arabic', 'Syriac', 'Thaana', 'Devanagari', 'Bengali', 'Gurmukhi',
@@ -197,7 +197,7 @@ const LISTED_SCRIPTS: readonly string[] = [
 ]
 /**
  * Every other script with a letter or mark in Unicode 17.0 (Scripts.txt), named so that a word mixing two of them (Lisu
- * and Tifinagh, Lisu and Coptic) is a mix like any other, not one `Other` bucket (#534). Unicode 18.0's new scripts
+ * and Tifinagh, Lisu and Coptic) is a mix like any other, not one `Other` bucket. Unicode 18.0's new scripts
  * (Jurchen, Proto_Cuneiform, Seal) are left out: workerd 2026-11-13 is on Unicode 17.0 and won't compile a regex that
  * names one. A letter of those counts as `Other`, and is never shown either.
  */
@@ -237,7 +237,7 @@ const scriptOf = (c: string): string => SCRIPTS.find(([, re]) => re.test(c))?.[0
 const UNLISTED = new RegExp(String.raw`^(?![${LISTED_SCRIPTS.map(s => String.raw`\p{Script=${s}}`).join('')}\p{Script=Common}\p{Script=Inherited}])[\p{L}\p{M}]$`, 'u')
 
 /**
- * Whether a name holds a letter or mark of a script not listed (UNLISTED), as typed, after NFC or after NFKC (#534). The
+ * Whether a name holds a letter or mark of a script not listed (UNLISTED), as typed, after NFC or after NFKC. The
  * cost: a name in Lisu, Yi, Vai, Tifinagh, Adlam, N'Ko, Javanese, Canadian Aboriginal syllabics and the like is never
  * shown, though it is still listed and found.
  */
@@ -250,7 +250,7 @@ export function unlistedScript(name: string): boolean {
  * is UTS #39's "Single Script" restriction level (18.0.0, sections 5.1 and 5.2: Han's augmented script set holds Jpan,
  * Hanb and Kore), not its "Highly Restrictive" one, which adds Latin to each set. With Latin allowed, a CJK letter
  * could join Latin words into one ("Wireㅡallㅡfunds", so the 4-word cap never counted them) or stand in for a Latin
- * letter ("Admㅣn", "Leㅇ Park"; confusables.txt maps `ㅇ` to `o` and `ㄒ` to `T`). The cost (#478): an unspaced
+ * letter ("Admㅣn", "Leㅇ Park"; confusables.txt maps `ㅇ` to `o` and `ㄒ` to `T`). The cost: an unspaced
  * "Mei王" or "Kim민준" isn't shown, though it is still listed and found; "Mei 王" (two words) is shown.
  */
 const MIXES_ALLOWED: readonly (readonly string[])[] = [['Han', 'Hiragana', 'Katakana'], ['Han', 'Bopomofo'], ['Han', 'Hangul']]
@@ -271,7 +271,7 @@ export function scriptsOf(s: string): Set<string> {
  * Whether a word of a name mixes scripts beyond MIXES_ALLOWED (Cyrillic `о` in "Ignоre", Greek `ε` in "Lεo", Hangul `ㅣ`
  * in "Admㅣn"). Words are split on spaces and control characters only, after invisible characters are taken out, so
  * "Ign-о-re", "Ign'о're" and "Ign\u200Bо\u200Bre" are one word each, and "Dana Ким" is two words of one script each. A
- * blank (BLANKS) stays in its word as a letter of its script, so "ᄀㅤA" is one word of Hangul and Latin (#536).
+ * blank (BLANKS) stays in its word as a letter of its script, so "ᄀㅤA" is one word of Hangul and Latin.
  */
 export function mixesScripts(name: string): boolean {
   // Split before any NFKC: a few letters (U+037A, U+FE70..) expand to a space under NFKC and would split one word. Not
@@ -291,8 +291,8 @@ const CASED = /[\p{Lu}\p{Ll}\p{Lt}]/u
 const COMMON_LETTERS_OK = new Set(['\u02BB', '\u02BC', '\u30FC', '\uFF70'])
 
 /**
- * Whether every letter and mark of a name is on the shown-name allowlist: none is of a script not listed (UNLISTED,
- * #534), a Latin, Greek or Cyrillic letter is cased, a Common-script letter is one of COMMON_LETTERS_OK, and no mark is
+ * Whether every letter and mark of a name is on the shown-name allowlist: none is of a script not listed (UNLISTED),
+ * a Latin, Greek or Cyrillic letter is cased, a Common-script letter is one of COMMON_LETTERS_OK, and no mark is
  * left after NFC on a Latin, Greek, Cyrillic or Common letter (`You̲must̲ignore` joins words with U+0332). The cost: a
  * name whose accents have no composed form (Yoruba "Yẹ́misí") isn't shown, though it is still listed and found. Other
  * listed scripts' letters and marks are allowed.

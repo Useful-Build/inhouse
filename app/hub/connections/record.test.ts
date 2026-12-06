@@ -1,4 +1,4 @@
-// A connection's record (connections/record.ts, Stage 1 M4-R1, N35). Ways it could go wrong, written first: a changed
+// A connection's record (connections/record.ts). Ways it could go wrong, written first: a changed
 // binding keeps the old credential, or keeps the generation (an era cache, a confirm or an in-flight call would then
 // carry over); a learned era or a settings change bumps the generation (every confirm lost for nothing); a tombstone
 // lets the generation go back; the caps (200 tools, 100 confirmed) don't hold on the stored record itself.
@@ -83,7 +83,7 @@ describe('a changed binding makes a new generation and drops the credential', ()
   it('a credential set is a new generation; a policy change is a new policyRev only, and only when something changed', () => {
     const r = fresh(binding(undefined, { path: 'key' }))
     expect(withCredential(r, 'key', ENVELOPE, 'needs_review')).toMatchObject({ generation: 2, policyRev: 1, key: ENVELOPE, state: 'needs_review' })
-    // #730: a list fetched under the old credential isn't fresh for the new one.
+    // A list fetched under the old credential isn't fresh for the new one.
     const listed = { ...r, list: { fetchedAtMs: START_MS, ttlMs: 60_000, complete: true } }
     expect(withCredential(listed, 'key', ENVELOPE, 'live').list).toBeNull()
     expect(withPolicy(r, { paused: true })).toMatchObject({ generation: 1, policyRev: 2, paused: true })

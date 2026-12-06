@@ -1,4 +1,4 @@
-// The slot math as it was before Stage 2 S-44 (copied from main at ac3ce830): one time a day, the weekday mask. The
+// The slot math as it was before several times a day and monthly days (copied from main at ac3ce830): one time a day, the weekday mask. The
 // differential tests (slots.times.test.ts, the 0885 migration test) compare it with the new reading on routines made
 // before, which must read exactly as they did. Test code only: never imported by the Worker, never changed.
 import { instantOf, intlZone, prevDate, slotKey, weekdayBit } from './slots.ts'

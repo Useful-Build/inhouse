@@ -1,4 +1,4 @@
-// The nightly cases against hand-made hubs (P5 W5 section 1): each case passes on a hub that matches the pins and fails when
+// The nightly cases against hand-made hubs: each case passes on a hub that matches the pins and fails when
 // the one thing it checks is wrong (the mutation each case answers "can this fail?" with). The nightly itself needs the house
 // deployment; this proves the cases would notice. It lives under hub/ so `vitest` resolves from the hub's own node_modules (app/test/
 // has none in the hub's CI job; the Shopify live files declare their globals for the same reason).

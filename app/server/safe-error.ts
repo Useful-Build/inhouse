@@ -1,4 +1,4 @@
-// What a log line or a stored row may say about a caught error (P8a P-auth): its name and a known code (an errno, a
+// What a log line or a stored row may say about a caught error: its name and a known code (an errno, a
 // status, our own `code` field), never its message, stack, cause or the caught value. A message can quote chat,
 // customer, tool or file content, or a secret (a JSON.parse error quotes the text; a D1 error can name a value), and
 // Workers Logs and DO SQLite must not hold any of it. Pair it with a fixed event name that says what failed.

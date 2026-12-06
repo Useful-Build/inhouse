@@ -1,5 +1,5 @@
-// Route 165 (Stage 1 M4-X with M4-O1a, N40): start a sign-in on a connection that waits for one. The Inhouse team, and an
-// Admin where the connection allows it (W1).
+// Route 165: start a sign-in on a connection that waits for one. The Inhouse team, and an
+// Admin where the connection allows it.
 // - An Admin passes only through the connection step rule (admin-step.ts; the matrix's `adminStep` row): the right is on,
 //   the connection waits for a sign-in, and the hub checks the same again in the connection's own object turn. A Member
 //   never reaches this handler (the matrix), and the handler refuses anyone but the Inhouse team or an Admin as well.
@@ -9,7 +9,7 @@
 // - The answer names the authorize address and its host (the screen names the host before the person leaves); nothing
 //   else the hub holds. The start is written as the account's `tools.connect_start` line and its row's `connecting`, by
 //   who started it, as route 68 does for Slack.
-// - Refused `connections_off` while the build switch is off (switch.ts, N51). The body is not read.
+// - Refused `connections_off` while the build switch is off (switch.ts). The body is not read.
 import { ConnectionIdSchema, ConnectionSignInStartSchema } from '../../../shared/contract/connections.ts'
 import type { ConnectGateway } from '../../../hub/index/contract.ts'
 import { settledAnswer } from '../../../shared/rpc-answer.ts'

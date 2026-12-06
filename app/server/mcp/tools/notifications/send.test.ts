@@ -1,14 +1,14 @@
-// notification_send as the model sees it (p5-w4.md section 2; Stage 1 M2-N, Q3 = A), in the Workers runtime on the real
+// notification_send as the model sees it (the tool as listed to it), in the Workers runtime on the real
 // migrations, with the real outbox behind the Slack leg: the input schema's limits and the result text's closed list.
 // Ways it can fail, written down first:
 //  1. the schema lets through more recipients than the design allows, an unknown key, or a free-form link;
 //  2. the result text says "sent" for a Slack post that only waits for a person, or leaks anything but the closed
 //     reasons, the outbox's own words, ids and listed names;
 //  3. a post to a listed channel goes anywhere but the outbox: the hub, a bell, or a row of ours; or the outbox is asked
-//     without N14's admission, or for a channel a replay's first try never asked for;
+//     without the admission, or for a channel a replay's first try never asked for;
 //  4. a post runs without a live grant: no grant gives a card; only the brand's grant (the alerts mark) or the person's
 //     own "Always allow" approves it, and a routine's post never runs under a grant;
-//  5. with the operation off (N2: every deployable build) anything is asked or written.
+//  5. with the operation off (every deployable build) anything is asked or written.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
@@ -64,7 +64,7 @@ async function setup(o: { ceiling?: boolean } = {}) {
   return { scope }
 }
 
-/** The admin marks a channel for alerts through the real store: the brand's grant follows the mark (M2-N). */
+/** The admin marks a channel for alerts through the real store: the brand's grant follows the mark. */
 async function markAlerts(channelId: string | null, actorId = ADMIN) {
   const store = notifyChannelStore({ db })
   const current = await store.list()
@@ -149,8 +149,8 @@ describe('a post to a listed channel follows the same rule as any Slack post (M2
     expect(ops!.tool_use_id!.split('#')[0]).toBe(general!.tool_use_id!.split('#')[0])
   })
 
-  // The orchestrator's decision (review round 1): while the operation is off the notice doesn't vanish: the chat owner's
-  // bell gets it, as before M2-N, and the agent reads that it didn't go to Slack.
+  // While the operation is off the notice doesn't vanish: the chat owner's
+  // bell gets it, and the agent reads that it didn't go to Slack.
   it('the operation off (no ceiling row, the product\'s state): no card, nothing to Slack; the bell copy, and the agent is told', async () => {
     const { scope } = await setup({ ceiling: false })
     await markAlerts('C0TEST0001')
@@ -259,7 +259,7 @@ describe('a post to a listed channel follows the same rule as any Slack post (M2
     expect(await adminsBell('gone')).toBe(1)
   })
 
-  // Review round 2: a notice must never vanish. Each refusal that isn't about the call itself sends it to the bell instead.
+  // A notice must never vanish. Each refusal that isn't about the call itself sends it to the bell instead.
   it('Slack paused at the hub (account_unavailable): the chat owner\'s bell, and the agent is told', async () => {
     const { scope } = await setup()
     const w = wiring({ hub: [{ accountId: 'slack:workspace', paused: true, label: 'Slack' }] })
@@ -269,7 +269,7 @@ describe('a post to a listed channel follows the same rule as any Slack post (M2
     expect((await db.prepare("SELECT COUNT(*) AS n FROM notices WHERE audience_member_id = ? AND body LIKE '%slack paused%'").bind(OWNER).first<number>('n'))).toBe(1)
   })
 
-  // Review round 3: a deleted chat's notice goes nowhere, even where the bell would otherwise take it.
+  // A deleted chat's notice goes nowhere, even where the bell would otherwise take it.
   it('a deleted chat with Slack paused: refused chat_deleted, no bell, no card', async () => {
     const { scope } = await setup()
     await db.prepare('UPDATE chats SET deleted_at_ms = 5 WHERE id = ?').bind(scope.chatId).run()

@@ -1,4 +1,4 @@
-// The copy of the tools connected by address (Stage 1 M4-R2, N35; migration 0800), on the real migrations, with a fake
+// The copy of the tools connected by address (migration 0800), on the real migrations, with a fake
 // hub. Every expected value is written by hand. Ways it can fail, written down first:
 //  1. the sync believes the copy over the hub: a row that says something else (trusted, state, a revision) stays;
 //  2. a rerun writes again (a second line, a second notice), or a failure between two writes leaves rows a rerun can't
@@ -80,7 +80,7 @@ describe('the sync copies the hub (failure 1)', () => {
     const list = { fetchedAtMs: T - 5, ttlMs: 60_000, complete: true }
     await sync({ ok: true, value: [conn(a, { list })] })
     // The copy is tampered with: trusted, live, unpaused, another list's freshness. The hub still says otherwise. (The
-    // list's fetch time orders writes like the generation and revision since #788, so the tampered one is older.)
+    // list's fetch time orders writes like the generation and revision, so the tampered one is older.)
     await db.prepare("UPDATE tool_connections SET trusted = 1, state = 'live', admin_may_sign_in = 1, list_fetched_at_ms = 1, list_ttl_ms = 1, list_complete = 0 WHERE account_id = ?").bind(`mcp:${a}`).run()
     expect(await sync({ ok: true, value: [conn(a, { paused: true, list })] })).toMatchObject({ ok: true, writes: 1 })
     expect(await rowsOf([`mcp:${a}`])).toMatchObject([{ trusted: 0, state: 'needs_review', admin_may_sign_in: 0, paused: 1, list_fetched_at_ms: T - 5, list_ttl_ms: 60_000, list_complete: 1 }])
@@ -99,7 +99,7 @@ describe('the sync copies the hub (failure 1)', () => {
 
 describe('a failure between any two writes (failure 2)', () => {
   /**
-   * A planted extension standing in for M4-H's: one audit line and one notice for each state the hub says that the copy
+   * A planted extension standing in for the real one: one audit line and one notice for each state the hub says that the copy
    * doesn't, in the connection's own batch. Its notice id is the change's, so the bell's own rule keeps one row; the
    * audit log has no such rule, so a second line would show.
    */
@@ -481,14 +481,14 @@ describe('the routes\' writes', () => {
   })
 })
 
-// Stage 1 M4-X (W1): the Admin's step on the admins' bell. Ways it can fail: a notice for a connection not prepared for an
+// The Admin's step on the admins' bell. Ways it can fail: a notice for a connection not prepared for an
 // Admin or not waiting for a credential; two for one prepare (a retry) or one flip; none when the right is switched on
 // while it waits; one over a removed tombstone; a "given" notice that carries any text or a person.
 describe('the Admin\'s step notices (M4-X)', () => {
   const noticesOf = async (since: number) =>
     (await db.prepare('SELECT template, audience, person_id, fields_json, body, link_json FROM notices WHERE rowid > ? ORDER BY rowid').bind(since).all()).results
   const mark = async () => (await db.prepare('SELECT coalesce(max(rowid), 0) AS n FROM notices').first<{ n: number }>())!.n
-  // The notice opens the tool's own page (M4-U2a): its link names the connection.
+  // The notice opens the tool's own page: its link names the connection.
   const step = (id: string, template = 'connection_admin_step') => ({ template, audience: 'admins', person_id: null, fields_json: '{}', body: null, link_json: JSON.stringify({ to: 'tool', key: id }) })
 
   it('route 161: one notice when it is prepared for an Admin and waits for a login or a key; a retry writes no second; otherwise none', async () => {

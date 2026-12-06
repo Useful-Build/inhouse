@@ -1,4 +1,4 @@
-// code_describe (Stage 1 M4-K1, N44, N47): TypeScript declarations for the `tools` a code_run script may call, built
+// code_describe: TypeScript declarations for the `tools` a code_run script may call, built
 // from the stored, confirmed schemas by types-gen.ts (bounded depth, local refs, a safe `unknown` fallback; every
 // description inside an escaped comment, property names escaped, unsafe names quoted). Only the tools asked for, at
 // most MAX_DESCRIBE_TOOLS; asked for nothing, it names what there is and declares nothing.

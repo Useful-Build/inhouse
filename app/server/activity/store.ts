@@ -1,8 +1,8 @@
-// Activity's writer (p4-w4 section 1). `recordActivity` returns one insert for the producer to put in its
+// Activity's writer. `recordActivity` returns one insert for the producer to put in its
 // own `DB.batch`, so a line commits with the change it describes or not at all, and a repeat of the same
 // `(source, key)` writes one line (`ON CONFLICT DO NOTHING`: only that duplicate is ignored, a CHECK or NOT NULL
-// failure still aborts the batch; the brief said `INSERT OR IGNORE`, which would swallow those too). It stores ids and fields, never a name (see fields.ts); the table is append-only
-// (0230's trigger). Nothing here deletes: retention is P8's.
+// failure still aborts the batch; `INSERT OR IGNORE` would swallow those too). It stores ids and fields, never a name (see fields.ts); the table is append-only
+// (0230's trigger). Nothing here deletes.
 import { checkFields, TemplateError } from './fields.ts'
 import type { FieldValues } from './fields.ts'
 import { ACTIVITY_TEMPLATES, isActivityTemplate, memberSlots } from './templates.ts'
@@ -48,7 +48,7 @@ export const ACTIVITY_INSERT_SQL =
   'INSERT INTO activity_lines (id, at_ms, kind, min_stage, template, fields_json, actor_id, subject_id, trace, source, source_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (source, source_key) DO NOTHING'
 
 /**
- * A producer's condition on its line (P4 W2, #250): an SQL expression and its params, such as `EXISTS (the row this write
+ * A producer's condition on its line: an SQL expression and its params, such as `EXISTS (the row this write
  * stamped)`. The line is written only while it holds, so a guarded write that matched no row writes no line, in the
  * same batch as the write.
  */

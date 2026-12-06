@@ -1,7 +1,6 @@
-// What the connection routes share (Stage 1 M4, routes 160 to 171; section 6 of the M4 plan): the hub's ConnectGateway
+// What the connection routes share (routes 160 to 171): the hub's ConnectGateway
 // as the binding `HUB_CONNECT`, the caller as the hub's actor and a hub refusal as this API's error. One file per route
-// group in this folder; each owner fills its own (registry.ts is M4-R2's: 161 to 163 and 171). Every route is built now
-// (M4-X filled the last, 165), so the `not_built` placeholder M4-R2 landed is gone.
+// group in this folder; each owner fills its own (registry.ts's are 161 to 163 and 171). Every route is built.
 import type { CallerScope, ConnectGateway, ConnectionActor, ConnectionView, HubError } from '../../../hub/index/contract.ts'
 import { ConnectionDetailSchema } from '../../../shared/contract/connections.ts'
 import type { ConnectionDetail } from '../../../shared/contract/connections.ts'
@@ -12,7 +11,7 @@ import { safeError } from '../../safe-error.ts'
 import type { ConnectionText } from '../../db/tool-connections.ts'
 import type { HandlerEnv } from '../../routes.ts'
 
-/** The ConnectGateway methods M4-R2's routes call. */
+/** The ConnectGateway methods the registry routes call. */
 export type ConnectionsGateway = Pick<ConnectGateway, 'prepareConnection' | 'getConnection' | 'updateConnection' | 'removeConnection' | 'listConnections'>
 
 export type ConnectionsCtx = ApiCtx & { env: Pick<HandlerEnv, 'HUB_CONNECT'> }
@@ -80,7 +79,7 @@ export async function refreshCopy(c: ConnectionsCtx, accountId: string, job: str
   try {
     const r = await storesOf(c).toolConnections.sync({
       hub: gatewayOf(c), requestId: c.requestId, only: accountId,
-      // As registry.ts's `answered`: the clock once the hub has answered, never before the request's own (#788).
+      // As registry.ts's `answered`: the clock once the hub has answered, never before the request's own.
       now: () => Math.max(c.nowMs, Date.now()),
       log: e => console.error({ ...e, requestId: c.requestId }),
     })

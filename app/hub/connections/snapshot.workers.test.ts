@@ -1,4 +1,4 @@
-// Stage 1 M4-H in workerd (N43): routes 168 and 169 through the Worker's ConnectGateway, the real SignIn objects and
+// The snapshot in workerd: routes 168 and 169 through the Worker's ConnectGateway, the real SignIn objects and
 // the test seam's open fixture. Route 168 refreshes a never-listed snapshot and answers what it stored (every tool
 // `new`); route 169 confirms one for its hash and generation; a stale confirm changes nothing; the sync's read
 // (`listConnections`) then says what the object holds.

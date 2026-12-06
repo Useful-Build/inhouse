@@ -1,7 +1,7 @@
-// Routes 110 and 111 (Stage 1 M2-A, N10, N15): the "Always allow" permissions a person can see and remove. Members and
+// Routes 110 and 111: the "Always allow" permissions a person can see and remove. Members and
 // Admins only (the matrix); the rule on the object is the store's, in its statement: a member sees and removes their own
-// grants, an admin sees and removes any. No route creates a grant: "Always allow" is the outbox's answer (M2-B), and no
-// route creates a brand grant in M2 (D4).
+// grants, an admin sees and removes any. No route creates a grant: "Always allow" is the outbox's answer, and no
+// route creates a brand grant.
 import { PermissionIdSchema, PermissionsListSchema, PermissionSchema, RemovePermissionInputSchema } from '../../shared/contract/permissions.ts'
 import { readBody, readQuery, storesOf, writer } from '../db/handler-kit.ts'
 import type { ApiCtx } from '../db/handler-kit.ts'

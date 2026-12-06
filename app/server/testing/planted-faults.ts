@@ -1,4 +1,4 @@
-// The planted-fault check's test-only mock (CH-30): `plantFault(env.DB)` is the D1 binding a property file hands the
+// The planted-fault check's test-only mock: `plantFault(env.DB)` is the D1 binding a property file hands the
 // outbox. In an ordinary run (no PLANTED_FAULT) it is the binding itself, unchanged. With PLANTED_FAULT=<id>
 // (scripts/planted-faults.mjs sets it; vitest.config.ts hands it over with `provide`), every statement prepared through
 // it has that fault's `find` replaced with its `replace` (server/testing/planted-fault-list.ts), so the product code

@@ -1,7 +1,7 @@
-// Two independent witnesses for the SDK wrapper and M4-F's fakes (Stage 1 M4-C1, N36), in Node only: the official
+// Two independent witnesses for the SDK wrapper and the fakes, in Node only: the official
 // @modelcontextprotocol/server 2.4.0 (a hub dev dependency, never bundled) serving the fakes' own notes tools.
 // 1. The cross-check: the wrapper lists and calls through the official server in both eras, and gets what the fakes give.
-// 2. The differential test: M4-F's raw request vectors (app/test/upstreams/mcp/vectors.ts) go to the official server and
+// 2. The differential test: the raw request vectors (app/test/upstreams/mcp/vectors.ts) go to the official server and
 //    to our fake, and the normalised answers must be equal, field by field. So the fake can't share a misreading of the
 //    spec with the wrapper. Where the two differ on purpose, the difference is listed below with its reason, and the test
 //    fails if it stops being a difference (a stale exception).

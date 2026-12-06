@@ -1,4 +1,4 @@
-// The schedule's words and its checks (Stage 2 S-44). Ways it can fail, written down first: a list of times that is too
+// The schedule's words and its checks. Ways it can fail, written down first: a list of times that is too
 // long, repeated, too close (also across midnight) or unsorted is stored; the earliest time isn't the one in `hour` and
 // `minute`; an old call (one time, a weekday mask) is worded differently; a day of the month reads as "1th" or "22th".
 import fc from 'fast-check'

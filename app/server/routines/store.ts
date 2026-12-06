@@ -1,6 +1,6 @@
-// A routine's writes and reads (p4-w2.md sections 7 to 9), shared by the routine tools (PR 1) and routes 52 to 56 (PR 2).
+// A routine's writes and reads, shared by the routine tools and routes 52 to 56.
 // Each write is one `rev`-guarded statement that bumps `rev`, with its audit line in the same batch (guarded on the row
-// the write stamped, as P2's writer does); a schedule or on/off change moves the cursor to now (no backfill). Who may
+// the write stamped, as the other writers do); a schedule or on/off change moves the cursor to now (no backfill). Who may
 // change a routine (its creator or an active Admin) is part of the statement, so a refused write changes nothing.
 import { stripFixed } from '../today/words.ts'
 import { AuditArgsSchema } from '../../shared/contract/audit.ts'
@@ -27,7 +27,7 @@ export interface At {
   requestId: string
   nowMs: number
   /**
-   * The Inhouse team's grant id: Inhouse may change any routine (OC 5) while that grant is live, checked again inside the
+   * The Inhouse team's grant id: Inhouse may change any routine while that grant is live, checked again inside the
    * write's statement (the matrix's check ran before the handler, and a grant can end in between).
    */
   inhouseGrant?: string
@@ -47,7 +47,7 @@ function routineAudit(db: D1Database, at: At, args: AuditArgs, routineId: string
 const stamped = (id: string, stamp: string): Gate => ({ sql: 'EXISTS (SELECT 1 FROM routines WHERE id = ? AND req_id = ?)', params: [id, stamp] })
 
 /**
- * Stage 2 S-41: the routine's own grants ("Always allow for this routine") end in this write's batch, with their
+ * The routine's own grants ("Always allow for this routine") end in this write's batch, with their
  * `permission.revoked` lines, only where the write stamped the routine's row.
  */
 const endRoutineGrants = (db: D1Database, id: string, stamp: string, reason: 'routine_changed' | 'routine_deleted', at: At): D1PreparedStatement[] =>
@@ -104,7 +104,7 @@ export interface NewRoutine extends StoredSchedule {
 const LIVE_TEAM_COUNT = "SELECT COUNT(*) AS n FROM routines WHERE origin = 'team' AND deleted_at_ms IS NULL"
 
 /**
- * A team routine (section 8): starts with its cursor at now. Refused at the cap: the count is
+ * A team routine: starts with its cursor at now. Refused at the cap: the count is
  * part of the insert's statement, so two creates at once can't both take the last slot, and its lines are guarded on it.
  * `tz`: the brand's zone, read before the write, so a caller answers the next run with no read after the commit.
  */
@@ -132,13 +132,13 @@ export interface RoutinePatch extends Partial<StoredSchedule> {
   enabled?: boolean
 }
 
-/** `grantsEnded` (Stage 2 S-41): how many of the routine's own grants ("Always allow for this routine") the edit ended. */
+/** `grantsEnded`: how many of the routine's own grants ("Always allow for this routine") the edit ended. */
 export type UpdateOutcome = Exclude<WriteOutcome, { ok: RoutineRow }> | { ok: RoutineRow; grantsEnded: number } | { refused: 'system_instruction' }
 
 /**
  * An edit by the creator or an Admin, against `ifRev`. `routine.updated` names what changed besides on/off; a change of
- * on/off is its own `routine.enabled` line (#237 review). An edit that changes nothing writes nothing. A system routine
- * runs its `prompt_ref`, never its instruction, so an instruction for one is refused (#312 review L3); its schedule,
+ * on/off is its own `routine.enabled` line. An edit that changes nothing writes nothing. A system routine
+ * runs its `prompt_ref`, never its instruction, so an instruction for one is refused; its schedule,
  * missed-run rule and switch stay editable.
  */
 export async function updateRoutine(db: D1Database, id: string, ifRev: number, p: RoutinePatch, at: At): Promise<UpdateOutcome> {
@@ -173,7 +173,7 @@ export async function updateRoutine(db: D1Database, id: string, ifRev: number, p
     ).bind(next.instruction, next.days_mask, next.hour, next.minute, next.more_times, next.month_day, next.missed, next.enabled, scheduleChanged, resetCursor, at.nowMs, at.nowMs, stamp, id, ifRev, ...manageParams(at)),
   ]
   if (changed.length > 0) stmts.push(routineAudit(db, at, { action: 'routine.updated', routineId: id, changed }, id, stamped(id, stamp)))
-  // Stage 2 S-41: a new instruction ends every grant made for the old one.
+  // A new instruction ends every grant made for the old one.
   // The revoke's own UPDATE is the first of its statements: its count is how many grants the edit ended.
   const revokeAt = changed.includes('instruction') ? stmts.length : -1
   if (changed.includes('instruction')) stmts.push(...endRoutineGrants(db, id, stamp, 'routine_changed', at))
@@ -195,7 +195,7 @@ export async function deleteRoutine(db: D1Database, id: string, ifRev: number, a
     ).bind(at.nowMs, at.nowMs, stamp, id, ifRev, ...manageParams(at)),
     routineAudit(db, at, { action: 'routine.deleted', routineId: id }, id, stamped(id, stamp)),
     personLine(db, 'routine_deleted', at, `${id}|rev${ifRev + 1}`, stamped(id, stamp)),
-    // Stage 2 S-41: a deleted routine's grants end; a restore brings none back.
+    // A deleted routine's grants end; a restore brings none back.
     ...endRoutineGrants(db, id, stamp, 'routine_deleted', at),
   ])
   if (res.meta.changes === 0) return whyNot(db, id, ifRev, at, 'live')
@@ -204,7 +204,7 @@ export async function deleteRoutine(db: D1Database, id: string, ifRev: number, a
 
 /**
  * Undo of a delete (route 56) by the creator or an Admin, against `ifRev`: back with its cursor at now (no backfill). A
- * team routine is refused at the cap (#312 review), counted in the statement as `createRoutine` does; a system one isn't.
+ * team routine is refused at the cap, counted in the statement as `createRoutine` does; a system one isn't.
  */
 export async function restoreRoutine(db: D1Database, id: string, ifRev: number, at: At): Promise<WriteOutcome> {
   const stamp = writeStamp(at.requestId)
@@ -234,10 +234,10 @@ export type RunNowOutcome =
   | { refused: 'settings'; code: string; reason?: string }
 
 /**
- * Run now (route 54 and `routine_run_now`, section 9): never submits itself. One `claimed` manual row (key
+ * Run now (route 54 and `routine_run_now`): never submits itself. One `claimed` manual row (key
  * `now|<id>|<clientKey>`, due now, 10 minutes to start), then the caller pokes the tick, which submits it like any slot.
  * The same `clientKey` again answers the same row; another open Run now of the routine answers it as a conflict
- * (`run_open`). A disabled routine may run (OC 10); a deleted one is not found.
+ * (`run_open`). A disabled routine may run; a deleted one is not found.
  */
 export async function runNow(db: D1Database, routineId: string, clientKey: string, at: At): Promise<RunNowOutcome> {
   if (!CLIENT_KEY.test(clientKey)) throw new Error('runNow: a client key is 8 to 64 of A-Z a-z 0-9 _ -')
@@ -282,7 +282,7 @@ export function resultWords(s: Pick<SlotRow, 'state' | 'result_text' | 'failure'
       return s.outcome === 'done' ? 'It finished' : 'It was stopped before it finished'
     case 'lost': return 'It stopped before it finished'
     case 'missed': return 'It missed its time'
-    // `stage`: only a row skipped before M2-F; no slot is skipped for the stage since. Its words name no stage (M2-I).
+    // `stage`: only a row from before; no slot is skipped for the stage any more. Its words name no stage.
     case 'skipped': return s.reason === 'disabled' ? 'It was off at its time' : s.reason === 'stage' ? "It wasn't available yet" : 'It was skipped'
     case 'refused': return s.reason === 'paused' ? 'Your agent was paused' : s.reason === 'cap_reached' ? 'The spending cap was reached' : "It couldn't start"
   }

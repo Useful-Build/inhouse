@@ -1,5 +1,5 @@
-// The skills the agent has (P6a W3, and Skill Creator from P6a's brand skills): our own skills (the engine's bundled `dataviz` is
-// off, 2026-12-05). The Skills page reads this list (route 79) with the brand's own skills after it. Each entry is built from
+// The skills the agent has: our own skills (the engine's bundled `dataviz` is
+// off). The Skills page reads this list (route 79) with the brand's own skills after it. Each entry is built from
 // the skill's own file (built-in.ts): its name, and the file's `description` as the line under it. A test in
 // build-support/ fails if the list and the runner's `ALLOWED_SKILLS` ever differ.
 import type { SkillDef } from '../../shared/contract/skill.ts'

@@ -5,7 +5,6 @@ import { z } from 'zod'
 import type { CallerScope, CallToolValue, HubError, HubResult, ScriptProposal, ToolInfo, WriteToolInfo } from '../index/contract'
 import { ACCOUNT_ID, HUB_TOOL_NAME } from '../index/schemas'
 import { err, hubError, isHubErrorCode, ok } from '../index/errors'
-// P5 (p5-w2)
 import type { CodeMode } from '../codemode/types'
 import type { ReadProvider } from '../signin/provider'
 import { CAP_MESSAGES } from '../codemode/caps'
@@ -18,10 +17,10 @@ export type ShopifyReadClient = {
 /** A text part of an MCP tool result. Other part types are dropped at the proxy and counted in its log line. */
 export type McpToolResult = { content: { type: 'text'; text: string }[] }
 
-/** An `oauth_mcp` account's proxy (P5 W1), built over its SignIn's `mcpCall`. Tool code never sees a token. */
+/** An `oauth_mcp` account's proxy, built over its SignIn's `mcpCall`. Tool code never sees a token. */
 export type McpClient = { call(upstream: string, args: Record<string, unknown>): Promise<HubResult<McpToolResult>> }
 
-// ---------- Stage 1 M4-T (N44, N45, N49): tools connected by address (connections/read.ts builds these) ----------
+// ---------- Tools connected by address (connections/read.ts builds these) ----------
 
 /** One confirmed read tool of a connection, as the hub lists it: our name (`<slug>_<tool>`), the stored text, the hub's trust. */
 export type ConnectionReadTool = { name: string; accountId: string; trusted: boolean; description: string; inputSchema: Record<string, unknown> }
@@ -33,12 +32,12 @@ export type ConnectionReadTool = { name: string; accountId: string; trusted: boo
 export type ConnectionReadAnswer = { texts: string[]; structuredContent?: Record<string, unknown>; dropped: number; bytes?: number }
 
 /**
- * A read's result. `bytes` (Stage 1 M4-K1, a script's read only): the answer bytes the call read off the wire, retries
+ * A read's result. `bytes` (a script's read only): the answer bytes the call read off the wire, retries
  * included, before any shaping; on a refusal too.
  */
 export type ConnectionReadResult = { ok: true; value: ConnectionReadAnswer } | { ok: false; error: HubError; bytes?: number }
 
-/** M4-K1 (N47, N49): a script's read. Only a trusted connection answers it, within what the script has left. */
+/** A script's read. Only a trusted connection answers it, within what the script has left. */
 export type ScriptReadOptions = { trustedOnly?: true; budget?: { bytes: number; ms: number } }
 
 export type ConnectionReads = {
@@ -47,7 +46,7 @@ export type ConnectionReads = {
   /** One read by our name, inside its connection's object (the confirm, pause, freshness and destination rule hold there). */
   call(name: string, args: Record<string, unknown>, opts?: ScriptReadOptions): Promise<ConnectionReadResult>
   /**
-   * Stage 1 M4-K3 (N48): the confirmed write tool our name names, from its connection's stored snapshot now (never
+   * The confirmed write tool our name names, from its connection's stored snapshot now (never
    * upstream), or null when the connection doesn't list it as a confirmed write (paused, not live, gone, unconfirmed).
    * Left out (a test stand-in), no connection write is ever proposed.
    */
@@ -55,25 +54,25 @@ export type ConnectionReads = {
 }
 
 /**
- * `mcp` is set for `oauth_mcp` tools by the ready gateway (P5 W1); H0's Shopify tools never read it. `codemode` is
- * the hub entry's code mode over env.LOADER (P5 W2), read only by code_run. `gateway` (Stage 1 M4-K1) is the
+ * `mcp` is set for `oauth_mcp` tools by the ready gateway; the Shopify tools never read it. `codemode` is
+ * the hub entry's code mode over env.LOADER, read only by code_run. `gateway` is the
  * ready gateway's own deps, set only on its path (`callReadyTool`) and read only by code_run and code_describe, which
  * reach other tools through it with every check `callReadyTool` and the connection's object make (codemode/tools-binding.ts).
  */
 export type ToolContext = {
   shopify: ShopifyReadClient; scope: CallerScope; nowMs: number; mcp?: McpClient; codemode?: CodeMode; gateway?: ReadyGatewayDeps
   /**
-   * Stage 1 M4-K3 (N48): set only on a call with `propose` (to a tool in PROPOSING_TOOLS). The tool sets `clean` to the
+   * Set only on a call with `propose` (to a tool in PROPOSING_TOOLS). The tool sets `clean` to the
    * writes its script proposed, and only when the script finished cleanly; `callReadyTool` hands them back in their own
    * field. Left null, nothing is proposed.
    */
   proposals?: ProposalSink
 }
 
-/** Stage 1 M4-K3 (N48): where a script's proposals land (`clean` stays null unless the script finished cleanly). */
+/** Where a script's proposals land (`clean` stays null unless the script finished cleanly). */
 export type ProposalSink = { clean: ScriptProposal[] | null }
 
-/** Stage 1 M4-K3 (N48): the only tools a call with `propose` may name. Any other is refused, never run as a plain read. */
+/** The only tools a call with `propose` may name. Any other is refused, never run as a plain read. */
 export const PROPOSING_TOOLS: ReadonlySet<string> = new Set(['code_run'])
 
 export type ToolDef<I> = {
@@ -90,7 +89,7 @@ export type ToolDef<I> = {
   run(ctx: ToolContext, input: I): Promise<HubResult<unknown>>
 }
 
-/** H0's connector kind (client credentials). `kind` may be left out: it defaults to `client_credentials`. */
+/** The connector kind (client credentials). `kind` may be left out: it defaults to `client_credentials`. */
 export type ConnectorModule = {
   kind?: 'client_credentials'
   id: string
@@ -99,20 +98,20 @@ export type ConnectorModule = {
   scopes: { read: readonly string[]; required: readonly string[] }
   tools: readonly ToolDef<any>[]
   /**
-   * Stage 1 M7-H1 (N79): the read provider its account signs in and reads through (signin/provider.ts). A client
+   * The read provider its account signs in and reads through (signin/provider.ts). A client
    * credentials module is configured exactly when its provider reads its settings from env (signin/signin.ts
    * `isConfiguredFrom`); without one it is unconfigured. Code mode carries its host's.
    */
   provider?: ReadProvider
   /**
-   * S-25 (code mode only): its tools are also listed, and run, while its account isn't configured or ready, as long as a
+   * Code mode only: its tools are also listed, and run, while its account isn't configured or ready, as long as a
    * trusted connection lists a read tool now. Run so, the tool's Shopify client refuses with the account's own code, so
    * nothing reaches the account.
    */
   orTrustedConnection?: true
 }
 
-// ---------- P5 (p5-w1): connectors that publish an official MCP server, reached through OAuth ----------
+// ---------- Connectors that publish an official MCP server, reached through OAuth ----------
 
 /** One reviewed allowlist entry. The hub's description and input, never the upstream's. */
 export type McpToolEntry = {
@@ -196,7 +195,7 @@ export const sameScopeSet = (a: readonly string[], b: readonly string[]): boolea
 export type RegisteredTool = {
   name: string
   description: string
-  /** Read from the module at runtime. buildRegistry admits only 'read'; the gateway checks again (P6 adds modes). */
+  /** Read from the module at runtime. buildRegistry admits only 'read'; the gateway checks again (modes may be added). */
   mode: string
   /** `'server'`: product server code only (ToolDef.audience). */
   audience?: 'server'
@@ -211,14 +210,14 @@ export type RegisteredTool = {
 export type Registry = {
   tools: ReadonlyMap<string, RegisteredTool>
   modules: readonly HubConnector[]
-  /** Hub names and upstream names of every oauth_mcp connector's known writes (P5 W1). */
+  /** Hub names and upstream names of every oauth_mcp connector's known writes. */
   knownWrites?: ReadonlySet<string>
 }
 
 export const TOOL_NAME = /^[a-z]+(?:_[a-z]+)+$/
 export const READ_SCOPE = /^read_[a-z_]+$/
 export const MAX_DESCRIPTION = 1024
-/** A tool's answer as the model reads it (S-21: 128 KB, about 32,000 tokens; a connected tool's answer past it is cut, cut.ts). */
+/** A tool's answer as the model reads it (128 KB, about 32,000 tokens; a connected tool's answer past it is cut, cut.ts). */
 export const MAX_RESULT_BYTES = 128 * 1024
 
 function isStrictObject(schema: unknown): boolean {
@@ -294,7 +293,7 @@ function isHttps(raw: unknown): raw is string {
   }
 }
 
-/** The startup rules for an `oauth_mcp` module (P5 W1 section 6). Throws: loud, never half open. */
+/** The startup rules for an `oauth_mcp` module. Throws: loud, never half open. */
 function checkMcpModule(m: McpConnectorModule, tools: Map<string, RegisteredTool>, scopesByAccount: Map<string, string>, knownWrites: Set<string>): void {
   const fail = (msg: string): never => {
     throw new Error(`hub registry: ${msg}`)
@@ -369,7 +368,7 @@ function checkMcpModule(m: McpConnectorModule, tools: Map<string, RegisteredTool
         // The hub's fixed arguments win over the model's.
         const r = await ctx.mcp.call(t.upstream, { ...(input as Record<string, unknown>), ...fixed })
         if (!r.ok) return r
-        // S-21: past the cap the answer is cut (its last part says how much was left out), never refused whole.
+        // Past the cap the answer is cut (its last part says how much was left out), never refused whole.
         const cut = cutMcpResult(r.value, cap)
         return cut === null ? err('result_too_large', MCP_TOO_LARGE) : ok(cut)
       },
@@ -383,11 +382,11 @@ export const MCP_TOO_LARGE = 'narrow the search or lower `limit`'
 /** The scope lists of the connector that names this account. */
 export function scopesFor(registry: Registry, accountId: string): { read: readonly string[]; required: readonly string[] } | null {
   const m = registry.modules.find(c => c.accountId === accountId)
-  // An oauth_mcp account has no client-credentials scopes: H0's grant path answers not_configured for it.
+  // An oauth_mcp account has no client-credentials scopes: the grant path answers not_configured for it.
   return m && !isMcpConnector(m) ? m.scopes : null
 }
 
-/** The connector kind behind an account (P5 W1): picks the SignIn path. Null: no connector names the account. */
+/** The connector kind behind an account: picks the SignIn path. Null: no connector names the account. */
 export function kindFor(registry: Registry, accountId: string): 'client_credentials' | 'oauth_mcp' | null {
   const m = registry.modules.find(c => c.accountId === accountId)
   return m ? (isMcpConnector(m) ? 'oauth_mcp' : 'client_credentials') : null
@@ -404,19 +403,19 @@ export type GatewayDeps = {
   /** The read client for a connector's account (the SignIn stub). Tool code never sees a token. */
   shopifyFor(connector: HubConnector): ShopifyReadClient
   nowMs(): number
-  /** P5 (p5-w2): code mode, set by the hub entry (orchestrator wiring). Absent: code_run is not_configured. */
+  /** Code mode, set by the hub entry (orchestrator wiring). Absent: code_run is not_configured. */
   codemode?: CodeMode
 }
 
-/** What an account's SignIn says about serving its tools now (P5 W1). */
+/** What an account's SignIn says about serving its tools now. */
 export type Readiness = { ready: true; policies: readonly string[] } | { ready: false; code: 'not_configured' | 'scope_mismatch' | 'paused' }
 
-/** H0's deps plus the per-account readiness and the MCP proxy. ReadGateway passes these (orchestrator wiring line). */
+/** The core's deps plus the per-account readiness and the MCP proxy. ReadGateway passes these (orchestrator wiring line). */
 export type ReadyGatewayDeps = GatewayDeps & {
   /** Asks the account's SignIn: oauth_mcp usable (exact scopes) and not paused; client_credentials not paused. */
   isReady(accountId: string): Promise<Readiness>
   mcpFor(connector: McpConnectorModule): McpClient
-  /** Stage 1 M4-T: the tools connected by address (index.ts passes connections/read.ts's). Absent: none are listed or run. */
+  /** The tools connected by address (index.ts passes connections/read.ts's). Absent: none are listed or run. */
   connections?: ConnectionReads
 }
 
@@ -441,7 +440,7 @@ export function listReadTools(deps: GatewayDeps, scope?: CallerScope): ToolInfo[
   return out
 }
 
-/** A compiled tool as listed: its account is the brand's own (N49), so `trust` is `own`. */
+/** A compiled tool as listed: its account is the brand's own, so `trust` is `own`. */
 const compiledInfo = (t: RegisteredTool): ToolInfo => ({ name: t.name, connector: t.connector.id, description: t.description, inputSchema: t.inputSchema, source: t.connector.accountId, trust: 'own' })
 
 /** A connection's tool as listed: `connector` and `source` are its account (`mcp:<slug>`), `trust` the hub's record's. */
@@ -473,8 +472,8 @@ async function runTool(deps: GatewayDeps, scope: CallerScope, t: RegisteredTool,
     // Rebuilt here from the code alone: a tool's own message could carry upstream text, and it never reaches the runner.
     const code = isHubErrorCode(result.error?.code) ? result.error.code : 'internal'
     const retry = result.error?.retryAfterMs
-    // An MCP tool's oversize result keeps its fixed hint (P5 W1); every other message is the code's text and the name.
-    // Code mode's two cap messages are kept too (P5 W2): fixed strings, compared whole.
+    // An MCP tool's oversize result keeps its fixed hint; every other message is the code's text and the name.
+    // Code mode's two cap messages are kept too: fixed strings, compared whole.
     const capHint = code === 'rate_limited' ? CAP_MESSAGES.find(m => result.error.message === hubError('rate_limited', m).message) : undefined
     const detail = code === 'result_too_large' && isMcpConnector(t.connector) ? `${name}; ${MCP_TOO_LARGE}` : capHint ? `${name}; ${capHint}` : name
     return err(code, detail, typeof retry === 'number' && Number.isFinite(retry) && retry >= 0 ? retry : undefined)
@@ -488,7 +487,7 @@ async function runTool(deps: GatewayDeps, scope: CallerScope, t: RegisteredTool,
   if (json !== undefined && new TextEncoder().encode(json).byteLength > MAX_RESULT_BYTES) {
     return err('result_too_large', isMcpConnector(t.connector) ? `${name}; ${MCP_TOO_LARGE}` : name)
   }
-  // Stage 1 M4-K3 (N48): a script's proposals, in their own field and only when it finished cleanly (the tool says so).
+  // A script's proposals, in their own field and only when it finished cleanly (the tool says so).
   return ok(sink?.clean ? { data: result.value, proposals: sink.clean } : { data: result.value })
 }
 
@@ -500,9 +499,9 @@ async function readinessByAccount(deps: ReadyGatewayDeps, accounts: Iterable<str
 }
 
 /**
- * ReadGateway.listTools (P5 W1): read tools whose account is configured and ready and whose policy (if any) is on, and
- * (S-25) code mode's while a trusted connection lists a read tool, whatever its own account's state.
- * Stage 1 M4-T (N44): plus each live connection's confirmed read tools (`deps.connections`). With `options.name` (the
+ * ReadGateway.listTools: read tools whose account is configured and ready and whose policy (if any) is on, and
+ * code mode's while a trusted connection lists a read tool, whatever its own account's state.
+ * Plus each live connection's confirmed read tools (`deps.connections`). With `options.name` (the
  * egress's per-call check) only that tool is looked up: a compiled name asks only its own account, any other name only
  * the one connection its slug names. A connection's tool whose name a compiled tool holds is never listed (the compiled
  * one keeps the name; such a call runs the compiled tool), so a name names one tool.
@@ -513,14 +512,14 @@ export async function listReadyTools(deps: ReadyGatewayDeps, options: { name?: s
   const candidates = [...deps.registry.tools.values()].filter(t => t.mode === 'read' && visibleTo(t, options.scope) && (name === undefined || t.name === name))
   const configured = candidates.filter(t => deps.isConfigured(t.connector))
   const ready = await readinessByAccount(deps, configured.map(t => t.connector.accountId))
-  // The connections' list, read at most once here (S-25's check and the listing below share it).
+  // The connections' list, read at most once here (the check and the listing below share it).
   let listed: Promise<ConnectionReadTool[]> | null = null
   const everyConnection = () => (listed ??= deps.connections ? deps.connections.list() : Promise.resolve([]))
   const out: ToolInfo[] = []
   for (const t of candidates) {
     const r = deps.isConfigured(t.connector) ? ready.get(t.connector.accountId) : undefined
     if (!r?.ready) {
-      // S-25: code mode without its host, while a trusted connection lists a read tool.
+      // Code mode without its host, while a trusted connection lists a read tool.
       if (orTrustedConnection(t.connector) && trustedReadIn(deps, await everyConnection())) out.push(compiledInfo(t))
       continue
     }
@@ -536,13 +535,13 @@ export async function listReadyTools(deps: ReadyGatewayDeps, options: { name?: s
 }
 
 /**
- * ReadGateway.callTool (P5 W1). Before parsing arguments and before any upstream request: a known write answers
+ * ReadGateway.callTool. Before parsing arguments and before any upstream request: a known write answers
  * write_refused, any other unlisted name unknown_tool, an unconfigured or disconnected account not_configured, a scope
- * difference scope_mismatch, a paused account paused, a tool whose policy is off unknown_tool (it isn't listed). S-25:
+ * difference scope_mismatch, a paused account paused, a tool whose policy is off unknown_tool (it isn't listed).
  * code mode (`orTrustedConnection`) runs without its account while a trusted connection lists a read tool.
  */
 export async function callReadyTool(deps: ReadyGatewayDeps, scope: CallerScope, name: string, args: unknown, opts: { propose?: boolean } = {}): Promise<HubResult<CallToolValue>> {
-  // Stage 1 M4-K3 (N48): `propose` is for a script tool only; on any other name it's refused before anything runs.
+  // `propose` is for a script tool only; on any other name it's refused before anything runs.
   if (opts.propose === true && !PROPOSING_TOOLS.has(name)) return err('invalid_args', 'options')
   const asked = deps.registry.tools.get(name)
   // A server-audience tool answers a `run` scope as an unknown tool (listReadyTools never listed it): its existence isn't told.
@@ -550,7 +549,7 @@ export async function callReadyTool(deps: ReadyGatewayDeps, scope: CallerScope, 
   if (!t) {
     if (asked !== undefined) return err('unknown_tool', TOOL_NAME.test(name) ? name : undefined)
     if (deps.registry.knownWrites?.has(name)) return err('write_refused', TOOL_NAME.test(name) ? name : undefined)
-    // Stage 1 M4-T: a connection's read tool, run inside its own object (connections/read.ts); anything it doesn't list
+    // A connection's read tool, run inside its own object (connections/read.ts); anything it doesn't list
     // as a confirmed read now answers unknown_tool there, before any request leaves.
     if (deps.connections && HUB_TOOL_NAME.test(name)) return connectionRead(deps.connections, name, args)
     return err('unknown_tool', TOOL_NAME.test(name) ? name : undefined)
@@ -559,7 +558,7 @@ export async function callReadyTool(deps: ReadyGatewayDeps, scope: CallerScope, 
   const sink = opts.propose === true ? { clean: null } : undefined
   const r: Readiness = deps.isConfigured(t.connector) ? (await readinessByAccount(deps, [t.connector.accountId])).get(t.connector.accountId)! : { ready: false, code: 'not_configured' }
   if (!r.ready) {
-    // S-25: code mode runs without its host while a trusted connection lists a read tool; its Shopify client then
+    // Code mode runs without its host while a trusted connection lists a read tool; its Shopify client then
     // refuses with the account's own code, so nothing reaches the account. Otherwise the account's code, as before.
     if (!orTrustedConnection(t.connector) || !deps.connections || !trustedReadIn(deps, await deps.connections.list())) return err(r.code, t.connector.id)
     const code = r.code
@@ -569,10 +568,10 @@ export async function callReadyTool(deps: ReadyGatewayDeps, scope: CallerScope, 
   return runTool(deps, scope, t, args, isMcpConnector(t.connector) ? deps.mcpFor(t.connector) : undefined, deps, sink)
 }
 
-/** S-25: whether a module's tools may go without its account (code mode's). */
+/** Whether a module's tools may go without its account (code mode's). */
 const orTrustedConnection = (c: HubConnector): boolean => !isMcpConnector(c) && c.orTrustedConnection === true
 
-/** S-25: a trusted connection's read tool in a connections list, one the registry doesn't shadow (so it is really listed). */
+/** A trusted connection's read tool in a connections list, one the registry doesn't shadow (so it is really listed). */
 const trustedReadIn = (deps: ReadyGatewayDeps, tools: readonly ConnectionReadTool[]): boolean =>
   tools.some(t => t.trusted && !deps.registry.tools.has(t.name) && !deps.registry.knownWrites?.has(t.name))
 

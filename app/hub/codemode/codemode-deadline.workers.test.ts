@@ -1,4 +1,4 @@
-// A.7.6's deadline case on workerd, alone in its file (P5 W2). A script awaiting a never-settling promise leaves its
+// The deadline case on workerd, alone in its file. A script awaiting a never-settling promise leaves its
 // RPC into the Dynamic Worker pending after the hub's deadline answers; disposing the call and the entrypoint stub
 // doesn't cancel it locally, and a `reset()` or any later test in the same file then crashes workerd ("Promise callback
 // destroyed itself"). So this file holds exactly one test, with nothing after it.

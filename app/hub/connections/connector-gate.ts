@@ -1,7 +1,7 @@
-// A built connector's rules (Stage 1 M4-P1, N50): plain logic, so the Node project tests it. connector.ts runs the code
+// A built connector's rules: plain logic, so the Node project tests it. connector.ts runs the code
 // in a Dynamic Worker and holds the capability; everything that decides what may leave is here.
 //
-// The shape M4-P0 chose (verify note of 2026-11-28, shape 1): the connector's code runs in a Dynamic Worker the hub loads
+// The shape: the connector's code runs in a Dynamic Worker the hub loads
 // with `globalOutbound: null` and `env: {}`, so its own `fetch()`, `connect()` and `WebSocket` throw. Its one way out is
 // a capability (connector.ts `Outbound`) the hub creates per call, bound to one connector, one connection and
 // generation, one tool and one mode. The caller is known by that capability, never by an id it passes.
@@ -11,7 +11,7 @@
 // - https, no user part, no fragment, the default port, a host the connector's own reviewed config lists (exact, lower
 //   case), and an address that passes the static address check (destinations.ts); the DNS half runs in connector.ts;
 // - during a `read` (and a connection check) only `GET` and `HEAD`; a `write` adds `POST`, `PUT`, `PATCH`, `DELETE`;
-// - only the headers its own config allows (M4-P2): `accept` and `content-type`, plus the plain names the entry declares in
+// - only the headers its own config allows: `accept` and `content-type`, plus the plain names the entry declares in
 //   `headers` (an allowlist per connector, never a denylist: a header nobody thought of, `X-Original-Method` say, is
 //   refused). A declared name can't be a credential, cookie, proxy, forwarding, host or transport header, a method or
 //   route override (`X-HTTP-Method-Override` and kin, `X-Original-URL`, `X-Rewrite-URL`: a `read`'s GET can't be turned
@@ -55,7 +55,7 @@ export const CONNECTOR_LIMITS = {
 export const CONNECTOR_WORKER_LIMITS = { cpuMs: 1_000, subRequests: 25 } as const
 
 /**
- * A connector compiled into the hub (N50): its code and the config the Inhouse team reviewed in its PR. `hosts`: the
+ * A connector compiled into the hub: its code and the config the Inhouse team reviewed in its PR. `hosts`: the
  * only hosts its capability reaches (and so the only ones that get the key). `key`: where the key goes. `headers`: the
  * request headers it may set besides `accept` and `content-type` (lower case, none by default). `source`: one ES module
  * exporting `listTools()`, `callTool(name, args, out)` and `check(out)`; every outbound goes through `out.fetch`.
@@ -276,8 +276,8 @@ async function sha256Hex(text: string): Promise<string> {
 }
 
 /**
- * The loader id: the connector's id and a hash of the wrapper version, its source, the connection and its generation
- * (M4-P2, #778's review). One warm isolate serves one id, so a connection's calls never share an isolate (and its module
+ * The loader id: the connector's id and a hash of the wrapper version, its source, the connection and its generation.
+ * One warm isolate serves one id, so a connection's calls never share an isolate (and its module
  * state) with another connection's, or with the same connection's earlier generation. Never per call: a call's own values
  * cross as arguments. The account and generation are hashed, not spelled, so no id carries a connection's name.
  */
@@ -296,7 +296,7 @@ export const connectorWorkerCode = (c: Pick<BuiltConnector, 'source'>): WorkerLo
 
 // ---------- what comes back ----------
 
-/** A connector's tool: its name, what it says, its input schema and its mark (N50: the floor for a confirm). */
+/** A connector's tool: its name, what it says, its input schema and its mark (the floor for a confirm). */
 export type ConnectorTool = { name: string; description: string; inputSchema: Record<string, unknown>; mark: 'read' | 'write' }
 
 const ConnectorToolSchema = z.strictObject({

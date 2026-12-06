@@ -1,4 +1,4 @@
-// Stage 1 M2-Q (N16): the `questions` table (0740). Every change is a guarded statement, so a question moves only
+// The `questions` table (0740). Every change is a guarded statement, so a question moves only
 // forward: `open` to `answered` (the first answer wins), `expired` or `closed`; `answered` to `closed` when nothing waits
 // for the answer any more. Each change and its audit line and notice go in one batch. Never the question's words, its
 // options or the answer in an audit line or a log.
@@ -8,7 +8,7 @@ import { stmt, storage } from '../db/sql.ts'
 import type { Stmt } from '../db/sql.ts'
 import type { AskedAs, QuestionRow, QuestionViewer } from './types.ts'
 
-/** The bell link for a question: the Questions section on Approvals (M2-H). */
+/** The bell link for a question: the Questions section on Approvals. */
 const LINK = { to: 'page', page: 'approvals' } as const
 
 /** Who a question's notice reaches: one member, or every admin. */

@@ -1,4 +1,4 @@
-// The Admin's credential step, product side (Stage 1 M4-X, N40, W1): what routes 165 and 166 check before an Admin's
+// The Admin's credential step, product side: what routes 165 and 166 check before an Admin's
 // request reaches the hub. An Admin may sign in or give a key only on a connection prepared with "an Admin may give the
 // login" on, only while it waits for one, and only the kind it waits for (never a hand-registered app).
 // - The rule lives in the access matrix (`adminStep` rows, auth/matrix.ts `adminStepAllowed`): the handler reads the

@@ -1,5 +1,5 @@
-// Routes 1 and 3 to 20 as server/routes.ts wires them, through the whole /api/* path (server/api.ts): W1's real sign-in (a
-// local issuer), the committed access rows, W2's stores on the test D1. Ways it can fail, written down first:
+// Routes 1 and 3 to 20 as server/routes.ts wires them, through the whole /api/* path (server/api.ts): the real sign-in (a
+// local issuer), the committed access rows, the stores on the test D1. Ways it can fail, written down first:
 //  1. a route still answers the `notYet` stub (503), or another handler than its own;
 //  2. a principal the row refuses reaches a store call (a read or a write) before the 403;
 //  3. a handler on a row whose rule needs the object (7, 8, 13, 14, and 12 for an Admin) answers 2xx without calling
@@ -37,7 +37,7 @@ let calls: string[] = []
 let k = 0
 let who: { admin: string; member: string; inhouse: string }
 
-/** W2's stores with every method call recorded by name. */
+/** The stores with every method call recorded by name. */
 function recorded(s: Stores): Stores {
   const wrap = <T extends object>(o: T): T => new Proxy(o, {
     get(t, prop, r) {
@@ -256,7 +256,7 @@ describe('the Inhouse team holds every Admin control but the Admin role, each wr
     // No grant was live, and none of these is brand data: no support.access line.
   })
 
-  // Decision 19b: the Inhouse team can't create, promote, demote or remove an Admin. Every one of the 12 pairs (action,
+  // The Inhouse team can't create, promote, demote or remove an Admin. Every one of the 12 pairs (action,
   // and whether the Admin target is the brand's active Admin or a fresh invited one) runs every time, each with fresh
   // targets, so a rule that covers only one kind of Admin fails on every run, not on some random draws.
   type Action = 'invite admin' | 'invite member' | 'promote to admin' | 'demote an admin' | 'remove an admin' | 'remove a member'

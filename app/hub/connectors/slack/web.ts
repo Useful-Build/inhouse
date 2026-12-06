@@ -1,5 +1,5 @@
-// The three Slack Web API calls the delivery path makes (P5 W4, p5-w4.md section 6): `conversations.info`,
-// `conversations.list` and `chat.postMessage`, on `https://slack.com/api/<method>` only. H0's patterns through W1's
+// The three Slack Web API calls the delivery path makes: `conversations.info`,
+// `conversations.list` and `chat.postMessage`, on `https://slack.com/api/<method>` only. The patterns through the
 // `send`: `redirect: 'manual'`, a 10 s deadline, a 64 KiB body cap, the host checked before the request leaves. The
 // bearer is built per request from the token the SignIn core opened into a local. Nothing from a Slack body reaches a
 // result except the parsed channel fields and the message `ts`; Slack's error strings map to our closed codes.
@@ -20,7 +20,7 @@ export const SLACK_API_HOSTS = ['slack.com'] as const
 export const LIST_LIMIT = 200
 /**
  * `conversations.list` only (B2, 2026-11-21, a design change): a channel object is about 1 KB (24 fields), so a page of
- * 200 needs room beyond H0's 64 KiB, which `conversations.info` and `chat.postMessage` keep.
+ * 200 needs room beyond the usual 64 KiB, which `conversations.info` and `chat.postMessage` keep.
  */
 export const LIST_MAX_BYTES = 512 * 1024
 

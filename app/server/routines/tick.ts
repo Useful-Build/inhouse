@@ -1,8 +1,8 @@
-// The routine tick (p4-w2.md section 4): a P3 due-task handler, kind `routine-tick`, under two ids. `routine-tick` is the
+// The routine tick: a due-task handler, kind `routine-tick`, under two ids. `routine-tick` is the
 // heartbeat (seeded by the registry's `withSeed`); `routine-poke` is a wake-up a route asks for after a routine write or
 // a Run now. One pass: decide new slots, close or submit the open ones, then (heartbeat only) arm the next pass. Every
-// step is idempotent by the slot key, so two passes, a crash at any await or a re-delivered alarm can't run a slot twice
-// (section 5). A slot's turn runs as `m_system` (OC 1) and ends through `routine-end` (end.ts).
+// step is idempotent by the slot key, so two passes, a crash at any await or a re-delivered alarm can't run a slot twice.
+// A slot's turn runs as `m_system` and ends through `routine-end` (end.ts).
 // Durable Object alarms: at-least-once, one `alarm()` at a time (https://developers.cloudflare.com/durable-objects/api/alarms/);
 // D1 batches are one transaction (https://developers.cloudflare.com/d1/worker-api/d1-database/#batch). Both read 2026-11-21.
 import { ensureChat } from '../db/chats.ts'
@@ -26,15 +26,15 @@ export const POKE_ID = 'routine-poke'
 const MIN = 60_000
 /** The heartbeat's longest gap. */
 export const HEARTBEAT_MS = 5 * MIN
-// ON_TIME_MS (OC 2) lives in limits.ts, beside BACKSTOP_MS: the store imports it without the tick's test-build controls.
+// ON_TIME_MS lives in limits.ts, beside BACKSTOP_MS: the store imports it without the tick's test-build controls.
 export { ON_TIME_MS } from './limits.ts'
-/** A started slot with no end after this, whose chat neither waits nor runs, is lost (OC 8). */
+/** A started slot with no end after this, whose chat neither waits nor runs, is lost. */
 export const LOST_AFTER_MS = 45 * MIN
 export { BACKSTOP_MS } from './limits.ts'
 /** A transient refusal or a thrown submit waits this long before the row is tried again. */
 export const RETRY_MS = 30_000
 export const MAX_SUBMIT_FAILURES = 3
-/** Routines decided per pass (the most behind first, Opus F10). */
+/** Routines decided per pass (the most behind first). */
 export const DECIDE_LIMIT = 50
 /** Claimed rows worked per pass. */
 export const SUBMIT_LIMIT = 20
@@ -47,7 +47,7 @@ export const NOT_RUN_ROWS_MAX = 7
 /** The enabled routines a pass reads for the next-slot time (a brand has a handful). */
 const ROUTINES_READ_MAX = 500
 
-/** Refusals that leave the row claimed until its deadline (OC 7). */
+/** Refusals that leave the row claimed until its deadline. */
 const TRANSIENT = new Set(['rate_limited', 'unavailable'])
 
 export type TickContext = Pick<TaskContext, 'nowMs' | 'env' | 'scheduler' | 'runs' | 'chats'>
@@ -65,7 +65,7 @@ interface PassResult {
 export async function routineTick(task: DueTask, ctx: TickContext): Promise<TaskResult> {
   const now = ctx.nowMs
   const heartbeat = task.id === TICK_ID
-  // Step 0 (Sonnet M-2): arm the next heartbeat before anything can throw. From here this task's own commit is on an old
+  // Step 0: arm the next heartbeat before anything can throw. From here this task's own commit is on an old
   // generation and matches no row, so a failure below neither retries nor quarantines it.
   if (heartbeat) ctx.scheduler.schedule({ id: TICK_ID, kind: TICK_KIND, dueAtMs: now + HEARTBEAT_MS })
   try {
@@ -141,7 +141,7 @@ async function decideAll(db: D1Database, brand: BrandFacts, routines: RoutineRow
 
 interface Decision { slot: Slot; state: NewSlot['state']; reason: string | null; deadline: number }
 
-/** The rules in words (section 4, step 1), oldest slot first. Exported for the model-based test's oracle to compare against. */
+/** The rules in words, oldest slot first. Exported for the model-based test's oracle to compare against. */
 export function decideSlots(r: Pick<RoutineRow, 'missed' | 'catch_up_within_min'>, slots: readonly Slot[], now: number): Decision[] {
   const late = slots.filter(s => now - s.dueAtMs > ON_TIME_MS)
   const window = r.catch_up_within_min * MIN
@@ -166,7 +166,7 @@ async function decideRoutine(db: D1Database, r: RoutineRow, tz: string, settings
     slot_key: d.slot.key, kind: 'scheduled', local_date: d.slot.localDate, local_time: d.slot.localTime, tz,
     due_at_ms: d.slot.dueAtMs, deadline_ms: d.deadline, state: d.state, reason: d.reason, requested_by: null, claimed_at_ms: now,
   })))
-  // Cursor first, inserts gated on it (Sonnet M-3, Opus F6): a write that bumped `rev` or a pass that moved the cursor
+  // Cursor first, inserts gated on it: a write that bumped `rev` or a pass that moved the cursor
   // since the read makes this batch insert nothing; the next pass decides again.
   const cursor = db.prepare(
     'UPDATE routines SET checked_until_ms = ? WHERE id = ? AND rev = ? AND checked_until_ms = ? AND enabled = 1 AND deleted_at_ms IS NULL',
@@ -297,7 +297,7 @@ async function workOne(db: D1Database, ctx: TickContext, k: ClaimedKey, now: num
     const [res] = await db.batch(stmts)
     return res.meta.changes
   }
-  // Never a submit into a trashed chat: `ensureChat` answers OK for one and the in-object submit reads no D1 (rev 3.3).
+  // Never a submit into a trashed chat: `ensureChat` answers OK for one and the in-object submit reads no D1.
   if (s.chat_deleted_at_ms !== null) return closeTo('skipped', 'chat_deleted')
   if (s.r_deleted_at_ms !== null) return closeTo('skipped', 'deleted')
   if (s.kind === 'scheduled' && s.r_enabled !== 1) return closeTo('skipped', 'disabled')
@@ -313,7 +313,7 @@ async function submit(db: D1Database, ctx: TickContext, s: ClaimedRead, now: num
     return failedOnce(db, s.slot_key, now, err)
   }
   if (!('refused' in answer)) {
-    // Forward only (Sonnet H-2): an end that already landed (`ended`) can't be reopened by this answer.
+    // Forward only: an end that already landed (`ended`) can't be reopened by this answer.
     const res = await db.prepare(
       "UPDATE routine_slots SET state = 'started', run_id = ?, turn_id = ?, started_at_ms = ? WHERE slot_key = ? AND state = 'claimed'",
     ).bind(answer.runId, answer.turnId, now, s.slot_key).run()
@@ -333,7 +333,7 @@ async function submit(db: D1Database, ctx: TickContext, s: ClaimedRead, now: num
     await db.prepare("UPDATE routine_slots SET next_attempt_ms = ? WHERE slot_key = ? AND state = 'claimed'").bind(now + RETRY_MS, s.slot_key).run()
     return 0
   }
-  // Final (OC 7): paused, cap_reached, removed and any code not named transient.
+  // Final: paused, cap_reached, removed and any code not named transient.
   const res = await close(db, s.slot_key, 'claimed', 'refused', reason ?? code).run()
   return res.meta.changes
 }

@@ -1,4 +1,4 @@
-// What memory refuses or holds for admin approval (p3-design section 10, S-31): customer personal data.
+// What memory refuses or holds for admin approval: customer personal data.
 // - Card numbers (13 to 19 digits with a card-network prefix (3 to 6, or 2221 to 2720) passing Luhn, across the whole
 //   run or the leading groups of a space- or hyphen-separated card layout; `+` and `00` runs are skipped only when 15
 //   digits or fewer, and compact 13-digit valid EAN-13 barcodes are exempted) are always refused, for both person and

@@ -1,4 +1,4 @@
-// Pricing and the tally (p3-design 8.2, 8.3, 9). Every expected amount is written by hand from the pricing page's rates
+// Pricing and the tally. Every expected amount is written by hand from the pricing page's rates
 // (read 2026-11-20), never taken from the code. Ways it can fail, written down first:
 //  1. cumulative stream usage is summed instead of taking each field's last value;
 //  2. the wrong tier: Haiku 5.5 over 100,000 prompt tokens (input + cache reads + writes) not repriced, output included;
@@ -148,7 +148,7 @@ describe('the per-turn ceilings (failure 5)', () => {
   })
 })
 
-// S-45: `max_tokens` clamped to the room left under the cap (floor 2,048). Fails if the clamped call's worst case passes
+// `max_tokens` clamped to the room left under the cap (floor 2,048). Fails if the clamped call's worst case passes
 // the room (the hold would be under the call's real worst case), if a fitting larger value is passed over, or if a call
 // is clamped under the floor or above what it asked for.
 describe('clampMaxTokens (S-45)', () => {

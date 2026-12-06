@@ -1,4 +1,4 @@
-// Brand skills (P6a, master plan standing decision 6; Stage 2 A1 sharing): the store, the `skill_save` tool, routes 79,
+// Brand skills, sharing included: the store, the `skill_save` tool, routes 79,
 // 84, 85 and 87 (handlers called directly; the matrix's role rule is matrix.test.ts's), and the run's start. Ways it
 // can fail, written first:
 //  1. a member deletes another member's skill, or an admin can't; a removed admin still can; the agent changes a team

@@ -1,4 +1,4 @@
-// The Runner object's logic (p3-design sections 1 and 7), written against a container port so the Workers test pool
+// The Runner object's logic, written against a container port so the Workers test pool
 // can drive it without a container: index.ts hands it the real `ctx.container`. Every container start registers the
 // intercepts (in order: `egress.internal`, HTTPS `*`, then every other HTTP host), starts the container with no
 // Internet, sets the inactivity timeout, watches it with `monitor()` (an exit is reported once per generation) and
@@ -36,7 +36,7 @@ export const CALL_TIMEOUT_MS = 10_000
 export const BOOT_TIMEOUT_MS = 150_000
 export const BOOT_POLL_MS = 250
 
-/** The only props an intercept gets: never a token, a chat or a member (design 7). */
+/** The only props an intercept gets: never a token, a chat or a member. */
 export interface EgressProps {
   runner: string
   containerGen: number
@@ -129,7 +129,7 @@ const PLATFORM_EXIT = /(unexpected exit code|runtime signalled the container to 
 /**
  * A reason for a log or a returned detail: our own (a literal string, which is all any caller here passes, or a
  * RunnerStepError) as it is; a platform exit as its code (`exit code 3`, `signalled 15`); anything else by name and code
- * only (P8a P-auth).
+ * only.
  */
 export function reasonOf(r: unknown): string {
   if (typeof r === 'string') return r

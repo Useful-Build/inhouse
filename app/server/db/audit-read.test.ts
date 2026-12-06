@@ -2,7 +2,7 @@
 //  - a member a line's text names (shared/audit-text.ts `auditText`) isn't looked up for the page, so the JSON page
 //    (50 lines) says "Former member" where the CSV (200 lines) names them, whenever no other line on the page names
 //    them too: a bell notice's recipient and a restore's approver were such ids (found by e2e/api/audit.spec.ts
-//    "the CSV is the page" once M3-X's admin cards rang admins' bells).
+//    "the CSV is the page" once the admin cards rang admins' bells).
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { auditText } from '../../shared/audit-text.ts'

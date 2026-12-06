@@ -1,10 +1,10 @@
-// Routes 150 and 151 (Stage 1 M3-C, N26): the Inhouse ceiling, the page "What the agent can do". `GET /api/ceiling`:
+// Routes 150 and 151: the Inhouse ceiling, the page "What the agent can do". `GET /api/ceiling`:
 // the Inhouse team and admins read every write operation with its row (members never: the matrix answers 403).
 // `PUT /api/ceiling/:operation`: the Inhouse team alone sets one operation's whole row at the `rev` it read (`ifRev`),
 // through the store (api/ceiling-store.ts), which holds the change's one batch with its audit line.
 //
-// A PUT is refused `writes_off` unless editing is on in this build (`CEILING_EDIT_ON`, true since M3-J, so that refusal
-// is the kill switch; the store checks it again inside `set`, #520). The eval door sets rows its own way.
+// A PUT is refused `writes_off` unless editing is on in this build (`CEILING_EDIT_ON`, true, so that refusal
+// is the kill switch; the store checks it again inside `set`). The eval door sets rows its own way.
 import { CeilingListSchema, UpdateCeilingInputSchema } from '../../shared/contract/ceiling.ts'
 import type { CeilingList } from '../../shared/contract/ceiling.ts'
 import { readBody, storesOf, writer } from '../db/handler-kit.ts'

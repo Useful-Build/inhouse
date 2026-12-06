@@ -1,5 +1,5 @@
-// The destination rule (connections/destinations.ts, Stage 1 M4-R1, N35) as a property. Ways it could go wrong, written
-// first: a key or a token accepted at a metadata, issuer, authorize or registration address (N53's plant: "a key sent to
+// The destination rule (connections/destinations.ts) as a property. Ways it could go wrong, written
+// first: a key or a token accepted at a metadata, issuer, authorize or registration address ("a key sent to
 // a metadata address"); a refresh token or a code at the MCP address; an address matched by prefix, by host alone, or
 // over http; a private address literal passed; a binding where one address serves two purposes, so a credential sent to
 // its own purpose lands on another's.

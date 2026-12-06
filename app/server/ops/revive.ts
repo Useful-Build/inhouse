@@ -1,5 +1,5 @@
-// Revive one quarantined due task (P3 W1 PR 6, A7): route 51, `POST /api/ops/tasks/revive { kind, id }`, the `release`
-// service token only (class `open`, like drain: a runbook action, in the product build too). P4's and P6's runbooks
+// Revive one quarantined due task: route 51, `POST /api/ops/tasks/revive { kind, id }`, the `release`
+// service token only (class `open`, like drain: a runbook action, in the product build too). The runbooks
 // point here: an exhausted routine or outbox task after its fix is deployed, a quarantined `deferred-hook:<questionId>`.
 // The BrandAgent clears that one task's quarantine (attempts 0, due now, its payload kept byte for byte: `revive` in
 // task-ops.ts); nothing else, never in bulk. Every call writes ONE audit line

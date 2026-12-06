@@ -111,12 +111,12 @@ describe('fix round 1', () => {
     expect(csv + JSON.stringify(lines)).not.toMatch(/Secret/)
   })
 
-  // The M5 removal (#863): lines stored while proactive mode existed, and any other line no shape reads, stay readable.
+  // Lines stored while proactive mode existed, and any other line no shape reads, stay readable.
   it('reads and exports retired and unreadable lines fail-soft: each kept, the pages past them reached, no argument shown', async () => {
     const grantId = 'g_retiredGrantAAAAAAAAAAAA'
     await insertLine('member.removed', { memberId: admin })
     const oldest = await lastLineId(db)
-    // Route 181's line (M5-S), route 187's and route 183's support lines (M5-R), an unknown kind, a known kind whose
+    // Route 181's line, route 187's and route 183's support lines, an unknown kind, a known kind whose
     // arguments don't fit, and a line whose arguments aren't an object.
     await insertLine('proactive.settings_changed', { changed: ['budget'], budgetMicro: 100_000_000, marker: 'Secret1' })
     await insertLine('support.access', { grantId, method: 'DELETE', route: '/api/watchlist/:id' })

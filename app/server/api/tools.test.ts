@@ -1,4 +1,4 @@
-// The Tools routes (P5 W3): route C's merge rules, route D and E's guards and audit lines. The hub is a fake and every
+// The Tools routes: route C's merge rules, route D and E's guards and audit lines. The hub is a fake and every
 // expected value is written by hand (the oracle), never derived from the code under test. Ways it can fail, first:
 //  1. a tool is listed that the hub didn't return, or one it says isn't configured;
 //  2. an abandoned `connecting` row (past the 10-minute TTL) sticks in `beingConnected`;
@@ -107,7 +107,6 @@ describe('route C: the merge', () => {
     expect(failed([row('shopify:store', 'failed', NOW - 20 * MIN, { connectedAtMs: NOW - 60 * MIN })])).toEqual(inst(NOW - 20 * MIN))
     expect(failed([], { connectedAt: inst(NOW - 40 * MIN) })).toEqual(inst(NOW - 40 * MIN))
     // With no connect time anywhere it was never connected (a failed first grant): not connected, so no epoch "since".
-    // (Before the P5 Tools crash fix this read connected, disconnected since the epoch, and had no details.since.)
     expect(failed([])).toBeUndefined()
     const slack = (rows: ConnectorAccountRow[], over: Partial<AccountSummary['status']> = {}) =>
       buildToolsData({ accounts: [acct('slack:workspace', over)], rows, nowMs: NOW }).channels.map(c => c.since)
@@ -131,7 +130,7 @@ describe('route C: the merge', () => {
     expect(off.connected).toEqual([])
     expect(off.details.slack).toMatchObject({ accountId: 'slack:workspace', revokeFailed: true })
     expect(off.catalog.map(c => c.k)).toEqual(['slack'])
-    // A failed account with no connect time from the hub or a row was never connected (the P5 Tools crash fix: connected
+    // A failed account with no connect time from the hub or a row was never connected (connected
     // implies since). Its details stay, so its page opens, and it reads as a catalog entry, not as a connected tool.
     const lost = buildToolsData({ accounts: [acct('slack:workspace', { state: 'failed' })], rows: [], nowMs: NOW })
     expect(lost.connected).toEqual([])
@@ -182,7 +181,7 @@ describe('route C: the merge', () => {
       expect(ToolsDataSchema.safeParse(data).success).toBe(true)
     }), { numRuns: 300 })
   })
-  // The Tools screen crash (P5, ship recording 45046093071): Shopify active with no connect time and no row was listed as
+  // Shopify active with no connect time and no row was listed as
   // connected with no `since`, and the client's sinceLine threw for the whole screen. Ways it can fail: a connected tool
   // with no `since`; a `since` that is the clock (moves between reads).
   it('an active client-credentials account with no row: since is the hub connect time, the same on every read', () => {
@@ -205,7 +204,7 @@ describe('route C: the merge', () => {
     expect(none.connected).toEqual([])
     expect(none.catalog.map(c => c.k)).toEqual(['shopify'])
   })
-  // #321 review M1: a first grant that failed (never held a token) must not read as a plain "Not connected": the details
+  // A first grant that failed (never held a token) must not read as a plain "Not connected": the details
   // carry when its login failed, so the page says so. Ways it can fail: the failure time is dropped; a connected tool
   // also carries it; a time is invented when the hub gave none.
   it('a failed account never connected: not in connected, its details carry loginFailedAt from the hub error, else nothing', () => {
@@ -219,7 +218,7 @@ describe('route C: the merge', () => {
     expect(was.details.shopify!.loginFailedAt).toBeUndefined()
     expect(ToolsDataSchema.safeParse(shop).success).toBe(true)
   })
-  // #321 review round 2: the row-time fallback comes only from a `connected` row, so a failure time never shows as a
+  // The row-time fallback comes only from a `connected` row, so a failure time never shows as a
   // connected date.
   it('a failed hub account with a failed row and no connect time is not connected; the row failure time is never its since', () => {
     for (const lastState of ['failed', 'never', 'disconnected', 'connecting'] as const) {
@@ -232,7 +231,7 @@ describe('route C: the merge', () => {
     expect(active.connected).toEqual([])
     expect(active.channels).toEqual([])
   })
-  // #321 review L2: isConnected takes the same row fallback as the Slack channel does.
+  // isConnected takes the same row fallback as the Slack channel does.
   it('an active account with no connect time but a row time is connected since the row time', () => {
     const d = buildToolsData({ accounts: [acct('slack:workspace')], rows: [row('slack:workspace', 'connected', NOW - 3 * MIN)], nowMs: NOW })
     expect(d.connected).toEqual(['slack'])
@@ -257,9 +256,9 @@ interface FakeOpts {
   enabled?: string[]
   /** The first row write throws (a failed D1 batch). */
   rowWriteFailsOnce?: boolean
-  /** Stage 1 M4-R2: what route C's connections sync reads (none by default), its refusal, or what it throws. */
+  /** What route C's connections sync reads (none by default), its refusal, or what it throws. */
   connections?: RuntimeConnection[] | { code: string } | { throws: Error }
-  /** Stage 1 M4-R2: the order route C's reads start and end in. */
+  /** The order route C's reads start and end in. */
   order?: string[]
 }
 
@@ -324,13 +323,13 @@ describe('the matrix rows (the lines in the PR body) refuse before the handler',
     expect([0, 1, 2].map(i => decide(inhouse, i))).toEqual([true, true, true])
   })
   it('the real matrix carries exactly these three rows', () => {
-    // Stage 1 M4's rows under /api/tools/connections are the connection routes' own (auth/matrix.test.ts pins them).
+    // The rows under /api/tools/connections are the connection routes' own (auth/matrix.test.ts pins them).
     const real = accessMatrix.filter(r => r.pattern.startsWith('/api/tools') && !r.pattern.startsWith('/api/tools/connections')).map(r => ({ method: r.method, pattern: r.pattern, class: r.class, allow: r.allow }))
     expect(real).toEqual(rows.map(r => ({ method: r.method, pattern: r.pattern, class: r.class, allow: [...r.allow] })))
   })
 })
 
-// Stage 1 M4-R2 (N35): route C lists each tool connected by address with the hub's word. Ways it can fail: a connection
+// Route C lists each tool connected by address with the hub's word. Ways it can fail: a connection
 // shows a state, trust or pause other than the hub's; it lands in `connected` with no date (the client throws on that),
 // in the catalog or as a channel; a sync that can't read the hub is hidden behind a page that looks complete.
 describe('route C: tools connected by address (Stage 1 M4-R2)', () => {
@@ -365,7 +364,7 @@ describe('route C: tools connected by address (Stage 1 M4-R2)', () => {
     // The sync starts before the account read has answered: neither waits for the other.
     expect(order.indexOf('sync:start')).toBeLessThan(order.indexOf('list:end'))
   })
-  // #779 round 1: a sync that fails (the hub refuses, the answer can't be read, D1 throws) never takes the Tools page
+  // A sync that fails (the hub refuses, the answer can't be read, D1 throws) never takes the Tools page
   // down. Ways it can fail: a non-200; the built-in tools missing; a runtime connection listed from stale D1 rows; the page
   // not told; nothing logged.
   it('a sync that fails answers 200 with the built-in tools, no runtime connection, the flag, and one logged error', async () => {
@@ -391,7 +390,7 @@ describe('route C: tools connected by address (Stage 1 M4-R2)', () => {
   })
 })
 
-// #337 round 4 (L1): in test and eval builds route C's list reads through the test shop (`listView`), but pause and
+// In test and eval builds route C's list reads through the test shop (`listView`), but pause and
 // disconnect act on the hub's own accounts, so their "before" read must be the binding's, not the view's, or the audit
 // line's no-change check compares against another account's state.
 describe('route C reads the list view; D and E read the binding they act on', () => {
@@ -430,7 +429,7 @@ describe('route C handler', () => {
     const bad = fake({ hubFails: { code: 'internal', message: 'm' } })
     expect((await bad.handlers.listTools(ctx(member, 'GET', '/api/tools', {}))).status).toBe(500)
   })
-  // Stage 1 M2-I: the product's tool page offers drafting only for a tool the agent may act on.
+  // The product's tool page offers drafting only for a tool the agent may act on.
   it('a tool acts only while one of its write operations is enabled; none is the default (N2)', async () => {
     const acts = async (enabled?: string[]) => {
       const body = (await (await fake({ enabled }).handlers.listTools(ctx(member, 'GET', '/api/tools', {}))).json()) as { details: Record<string, { acts?: boolean }> }
@@ -587,7 +586,7 @@ describe('route E handler', () => {
   })
 })
 
-// Stage 1 M4-T (section 6): routes D and E take a connection's id (`mcp:<slug>`), Inhouse team only. Ways it can fail:
+// Routes D and E take a connection's id (`mcp:<slug>`), Inhouse team only. Ways it can fail:
 // the "before" state read from anywhere but the hub's record (a line for a change that didn't happen, or none for one
 // that did); a connection with no credential "disconnected"; an Admin getting through; an unknown connection reaching
 // the hub's write; a hub that can't read connections treated as one that can.

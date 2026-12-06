@@ -1,4 +1,4 @@
-// A property held to a time box with a floor (CH-16), for the heavy ones that run the real turn engine. A CI runner
+// A property held to a time box with a floor, for the heavy ones that run the real turn engine. A CI runner
 // can be several times slower than a laptop under load (the unit step took 583 s to 1,132 s for the same suite on one
 // day), and a property near the 25 s test timeout then fails with no counterexample. fast-check's own time limit stops
 // it early and passes with the runs it finished; under `floor` runs it fails, so a run that slows to a crawl still
@@ -6,7 +6,7 @@
 //
 // fast-check's limit races the case running when the box ends and drops it, unawaited. That case would go on driving
 // its harness (and any module state, such as a test's current member) into the tests after this one, so the case is
-// awaited here before this returns, and a failure it ends with fails this test (round 1, Opus M2).
+// awaited here before this returns, and a failure it ends with fails this test.
 import { fc } from '@fast-check/vitest'
 
 export interface TimeBox {

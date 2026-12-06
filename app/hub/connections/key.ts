@@ -1,15 +1,15 @@
-// Path B, an API key (Stage 1 M4-B, N42), and the hand-registered app's id and secret (N40): the `credentialFor` hook for
+// Path B, an API key, and the hand-registered app's id and secret: the `credentialFor` hook for
 // keys, the object operation behind route 166, and the one place a refused key turns the connection `needs_key`.
 //
 // Rules (each with a test in key.test.ts, key.property.test.ts and e2e/api/connections-key.spec.ts; plants in the PR body):
 // - The record holds where the key goes (`binding.key`, confirmed at prepare), never the key in the clear: the key is one
 //   sealed envelope under field `key`. It is written once, whole, by one synchronous commit, and never read back: no
 //   method, route, log line, audit line or error carries it (a refusal is a fixed code or a listed reason).
-// - Checked before it is saved (N39, connections/check.ts `runCheck`): a list with the candidate key, then the same list
+// - Checked before it is saved (connections/check.ts `runCheck`): a list with the candidate key, then the same list
 //   with no credential, which must be refused. A key the server turns away is `connect_refused: credential_rejected` and
 //   nothing is written. A replacement is the same: the key in use stays until the new one's own check has passed, and it
 //   is saved only while the record is still the one the check read (generation, policy revision, state). Saved: a new
-//   generation (N35), `needs_review`, so the tools are confirmed again, as after a new sign-in.
+//   generation, `needs_review`, so the tools are confirmed again, as after a new sign-in.
 // - A key goes only to `mcp`, the binding's one exact endpoint (class `key`, destinations.ts), through the connection's
 //   guarded sender on every hop: never to metadata, an issuer, a login address or a registration address, never
 //   redirected, never to a caller's address. The place (header and prefix) is checked again here against the prepare's
@@ -19,13 +19,13 @@
 // - A call that the server answers 401 ends the key: the envelope is dropped and the connection is `needs_key` ("Needs a
 //   new key"), with the same generation (the tools' confirms are kept until a new key is saved). Nothing else turns a key
 //   off: a 403 is the tool's own refusal.
-// - A built connector's key (N50) is the same envelope. The connector's own code never holds it: the capability attaches it
+// - A built connector's key is the same envelope. The connector's own code never holds it: the capability attaches it
 //   at its host list's place (connector-gate.ts), and the check is the connector's `check()` with the candidate key: it
 //   answers `{ ok: true }` for a key that works and `{ ok: false }` for one the service refuses; a throw proves nothing
-//   (M4-P2's kit follows this). A call can't tell a revoked key (the connector decides what an answer means), so a built
+//   (the connector kit follows this). A call can't tell a revoked key (the connector decides what an answer means), so a built
 //   connector's key is never turned `needs_key` by a call. Route 167 (connector-check.ts) runs the same `check()` with the
 //   key held: a connector's own `{ ok: false }` ends the key as an address's 401 does ("Needs a new key"); a throw proves nothing.
-// - The Admin's right (N40, M4-X's screens): an Admin may give a key only while `adminMaySignIn` is on and the connection
+// - The Admin's right: an Admin may give a key only while `adminMaySignIn` is on and the connection
 //   waits for one (`waiting_key` or `needs_key`); the Inhouse team may replace a key in any state. The hub decides this in
 //   the connection's own object, the same turn it saves, whatever the product checked.
 //
@@ -34,7 +34,7 @@
 // It is taken only while the connection waits for a login (`waiting_signin` or `sign_in_again`), so it never changes a login
 // that works, and it is not checked (only a sign-in can use it: `no_client` or a refused exchange says so then).
 //
-// DECISION (#798): a disconnect drops the app too. `withoutCredential` (record.ts) sets `client: null`, and that stays. A
+// A disconnect drops the app too. `withoutCredential` (record.ts) sets `client: null`, and that stays. A
 // disconnect is the answer to a leaked or doubted credential, and a client secret is one: keeping it behind a "disconnected"
 // connection would leave a secret nobody can see or re-read. The cost is one re-entry of an id and secret the Inhouse team
 // holds at the provider. A rebind drops it for another reason: it belongs to one issuer.
@@ -63,7 +63,7 @@ import { settledAnswer } from '../../shared/rpc-answer'
 export const CREDENTIAL_SET = 'credentialSet'
 
 /**
- * The shortest key a built connector takes (#782): the transport refuses an answer that echoes the key by searching it in
+ * The shortest key a built connector takes: the transport refuses an answer that echoes the key by searching it in
  * every form, and a base64 slice shorter than connector-gate.ts `MIN_SLICE` isn't searched, so a very short key could be
  * echoed unseen. Real service keys are far longer. An address's key has no such floor: the server holds it, and no
  * capability of ours reads what it answers beyond the tool's own result.
@@ -87,7 +87,7 @@ export function keyCredential(place: { header: string; prefix: string }, key: st
 const waitsForKey = (r: Pick<ConnectionRecord, 'state'>) => r.state === 'waiting_key' || r.state === 'needs_key'
 const waitsForLogin = (r: Pick<ConnectionRecord, 'state'>) => r.state === 'waiting_signin' || r.state === 'sign_in_again'
 
-/** The hub's own Admin rule for a key (N40): only while `adminMaySignIn` is on and the connection waits for a key. */
+/** The hub's own Admin rule for a key: only while `adminMaySignIn` is on and the connection waits for a key. */
 export function keyActorRefusal(r: Pick<ConnectionRecord, 'adminMaySignIn' | 'state'>, kind: ConnectionActorKind): HubResult<never> | null {
   if (kind === 'inhouse') return null
   return r.adminMaySignIn && waitsForKey(r) ? null : err('invalid_args', 'actor')
@@ -167,7 +167,7 @@ export async function setCredentialOp(ctx: ObjectOpContext, raw: unknown): Promi
   const { actor, credential } = parsed.data
   const r0 = ctx.read()
   if (!r0) return err('not_configured')
-  // A hand-registered app is the Inhouse team's only (N42); the gateway says so too.
+  // A hand-registered app is the Inhouse team's only; the gateway says so too.
   if (credential.kind === 'client') return actor.kind === 'inhouse' ? setApp(ctx, r0, credential) : err('invalid_args', 'actor')
   return setKey(ctx, r0, actor.kind, credential.key)
 }
@@ -198,7 +198,7 @@ async function setKey(ctx: ObjectOpContext, r0: ConnectionRecord, kind: Connecti
 
   let checked: HubResult<{ listed: number }>
   if (b.transport === 'connector') {
-    // A built connector (N50): its own `check()` makes one harmless authenticated request with the candidate key.
+    // A built connector: its own `check()` makes one harmless authenticated request with the candidate key.
     checked = await checkConnectorKey(ctx, key, () => (still() ? null : 'definition_changed'))
   } else {
     const d = b.destinations
@@ -209,7 +209,7 @@ async function setKey(ctx: ObjectOpContext, r0: ConnectionRecord, kind: Connecti
     const endpoint = endpointWithSettings(d.mcp, b.settings)
     if (endpoint === null) return refuse('settings_invalid')
     // Every hop stops once the record moves. Both lists ask the endpoint a call asks (the address with a known server's
-    // `plain_tools` query, #790) through the connection's bound sender: exact, the key class to that one `mcp` address only.
+    // `plain_tools` query) through the connection's bound sender: exact, the key class to that one `mcp` address only.
     const send: GuardedSend = req => ctx.endpointSend({ ...req, lastCheck: () => still() && (req.lastCheck?.() ?? true) })
     const withKey = async (): Promise<Listing> => {
       const out = await sdkListTools({ upstream: mcpUpstream(send, 'key', still), now: ctx.now, eras: new EraCache() }, { endpoint, generation: r0.generation, credential: candidate })
@@ -234,7 +234,7 @@ async function setKey(ctx: ObjectOpContext, r0: ConnectionRecord, kind: Connecti
 }
 
 /**
- * A built connector's own `check()` with a key (N50): saving a key (above) and route 167 (connector-check.ts) share it. The
+ * A built connector's own `check()` with a key: saving a key (above) and route 167 (connector-check.ts) share it. The
  * kit's contract: `check()` answers `{ ok: true }` for a key that works and `{ ok: false }` for one the service refuses; a
  * throw is a failure to prove either (`unreachable`). Anything else is not proof of a key. The key is under the connector's
  * floor length or isn't a plain key: refused before the connector is asked.

@@ -1,4 +1,4 @@
-// The `library-get` scripted scenario's turn 1 (S-38; e2e/api/library-tools.spec.ts runs it on the sandbox). Ways it can
+// The `library-get` scripted scenario's turn 1 (e2e/api/library-tools.spec.ts runs it on the sandbox). Ways it can
 // fail: it calls library_get with an id the search didn't name (or not the newest one), or calls it at all when the
 // search found nothing or was refused.
 import { describe, expect, it } from 'vitest'

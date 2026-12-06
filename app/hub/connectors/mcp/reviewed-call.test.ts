@@ -1,4 +1,4 @@
-// M4-C2 (#692 round 1): Slack's era is pinned as legacy, so its wire is the old client's and a bad `server/discover`
+// Slack's era is pinned as legacy, so its wire is the old client's and a bad `server/discover`
 // answer can't reach its credentials; the notes fixture stays unpinned, so the probe path stays covered.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { codeOf, connect, NOTES, SLACK, world } from '../../oauth/testing/kit'

@@ -1,7 +1,7 @@
 // A zlib stream (RFC 1950 around RFC 1951 deflate) inflated synchronously into at most `max` bytes, for the image text
 // walk (image-text.ts). Written here, not `DecompressionStream`: workerd's inflates a whole write before the first read
 // and has no backpressure, so its output can only be bounded by feeding it in slices and draining each before the next,
-// which rests on the runtime's event order (#945: with the timer made to win, a bomb went in whole). This one writes
+// which rests on the runtime's event order (with the timer made to win, a bomb went in whole). This one writes
 // each byte into a buffer that never grows past `max`, so a bomb stops at the cap exactly, whatever the runtime does.
 //
 // Errors: `InflateCap` past `max`, `InflateBad` for a stream that isn't a whole, valid zlib stream (a bad header, a

@@ -1,4 +1,4 @@
-// What a log line or a stored row may say about a caught error (P8a P-auth): its name and a known code, never its
+// What a log line or a stored row may say about a caught error: its name and a known code, never its
 // message, stack, cause or the caught value itself. Ways it could fail, written down first:
 //  1. the message, the stack or a cause's message reaches the output (they can quote chat, customer, tool or file
 //     content, or a secret);

@@ -1,9 +1,9 @@
-// Connector accounts (P5 W1, p5-w1.md section 9): the product's lifecycle record of each hub connector account, for the
+// Connector accounts: the product's lifecycle record of each hub connector account, for the
 // Tools page. The hub's SignIn object is the truth for the token, its state, `paused` and `needsReconnect`; this table
 // only says who connected or disconnected it and when, and that a connect is under way. Rows are created on first use
 // (an upsert). Every change and its audit line go in one batch, the line guarded on the row this write stamped (the
 // audit writer's rule), so a line is written exactly when its change applied. No token, code or verifier is stored.
-// W3's ToolsAccounts adapter reads `list` and calls `recordPause` and `recordDisconnect` with its own audit lines.
+// The ToolsAccounts adapter reads `list` and calls `recordPause` and `recordDisconnect` with its own audit lines.
 import type { AuditArgs, ConnectOutcome } from '../../shared/contract/audit.ts'
 import { auditInsert } from './audit.ts'
 import type { AuditHook } from './audit.ts'
@@ -24,14 +24,14 @@ export interface ConnectorAccountRow {
   connected_at_ms: number | null
   disconnected_by: string | null
   disconnected_at_ms: number | null
-  /** Stage 1 M2-D: the Shopify write store's handle, copied from the hub (null for every other account). */
+  /** The Shopify write store's handle, copied from the hub (null for every other account). */
   shop: string | null
-  /** Stage 1 M3-S2: the Shopify write store's currency (ISO 4217), copied from the hub (null for every other account, 0790). */
+  /** The Shopify write store's currency (ISO 4217), copied from the hub (null for every other account, 0790). */
   currency: string | null
   rev: number
 }
 
-/** A row as the server hands it on (W3 merges it with the hub's AccountStatus). Member ids only. */
+/** A row as the server hands it on (merged with the hub's AccountStatus). Member ids only. */
 export interface ConnectorAccount {
   accountId: string
   connector: string
@@ -67,7 +67,7 @@ type Change = { last_state: ConnectorLastState } & Partial<Pick<ConnectorAccount
 export function connectorAccountStore({ db, hook = s => s }: ConnectorAccountStoreDeps) {
   /** One upsert (rev + 1 on an existing row) and its audit line, in one batch. */
   /**
-   * `lapses`: Stage 1 M2-A (N10), the grants this change ends, written in the same batch and only where the change
+   * `lapses`: the grants this change ends, written in the same batch and only where the change
    * applied (given the condition that this write's row is stamped).
    */
   const change = async (accountId: string, connector: string, c: Change, line: AuditArgs, at: At, lapses?: (applied: { sql: string; params: string[] }) => Stmt[]): Promise<void> => {
@@ -113,26 +113,26 @@ export function connectorAccountStore({ db, hook = s => s }: ConnectorAccountSto
      */
     connectEnded(accountId: string, connector: string, outcome: ConnectOutcome, lastState: Exclude<ConnectorLastState, 'connecting'>, at: At): Promise<void> {
       const c: Change = outcome === 'ok' ? { last_state: 'connected', connected_by: at.actorId, connected_at_ms: at.nowMs } : { last_state: lastState }
-      // A connect that succeeded is a new generation (`connected_at_ms`): grants on any other generation end (N10).
+      // A connect that succeeded is a new generation (`connected_at_ms`): grants on any other generation end.
       return change(accountId, connector, c, { action: 'tools.connect', accountId, outcome }, at,
         outcome === 'ok' ? applied => revokeAccountGrantsStmts(accountId, at.nowMs, at, applied) : undefined)
     },
 
-    /** W3: a pause or resume is the hub's (SignIn `paused`); here only its audit line, unguarded (no row changes). */
+    /** A pause or resume is the hub's (SignIn `paused`); here only its audit line, unguarded (no row changes). */
     async recordPause(accountId: string, line: AuditArgs, at: At): Promise<void> {
       await runBatch(db, [hook(auditInsert({ atMs: at.nowMs, actorId: at.actorId, args: line, target: { kind: 'connector', id: accountId }, requestId: at.requestId }, null))])
     },
 
     /**
-     * Stage 1 M2-D (N9): the hub's word on a connected account, copied in. The hub owns the sign-in, so its `connectedAt`
+     * The hub's word on a connected account, copied in. The hub owns the sign-in, so its `connectedAt`
      * is the account's generation (the hub refuses a send whose `expect.connectedAtMs` differs), and its write store's
      * handle is the Shopify scope's `{ shop }`. Writes only when the row says something else (it was never recorded,
      * dated by the product's own clock, disconnected, or another handle); then it's one batch: `connected` with the hub's
      * date and handle, rev + 1, a `tools.connect` line by the system, and, when the generation moved, the grants on any
-     * other generation revoked (N10). Returns whether it wrote. Nothing is written for an account the hub doesn't call
+     * other generation revoked. Returns whether it wrote. Nothing is written for an account the hub doesn't call
      * active: a write on it is refused at `resolve` instead.
      *
-     * Stage 1 M3-S2 (N21): the write store's currency too, as the hub read it. A read that failed (`currency: null`) keeps
+     * The write store's currency too, as the hub read it. A read that failed (`currency: null`) keeps
      * the stored currency while the store is the same one, so a passing outage doesn't flip refunds off and on; another
      * store, or a new generation, takes the hub's word as it is (none, until the hub reads it).
      */
@@ -151,7 +151,7 @@ export function connectorAccountStore({ db, hook = s => s }: ConnectorAccountSto
       return true
     },
 
-    /** W3: a disconnect, as one batch: `disconnected`, who and when, rev + 1, and W3's audit line. */
+    /** A disconnect, as one batch: `disconnected`, who and when, rev + 1, and its audit line. */
     recordDisconnect(accountId: string, connector: string, line: AuditArgs, at: At): Promise<void> {
       return change(accountId, connector, { last_state: 'disconnected', disconnected_by: at.actorId, disconnected_at_ms: at.nowMs }, line, at,
         applied => revokeAccountGrantsStmts(accountId, null, at, applied))

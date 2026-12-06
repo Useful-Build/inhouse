@@ -1,5 +1,5 @@
-// The health route's signal registry (P2 plan, "The health route"). Each phase adds its own signals here; P3's owners
-// fill their own files (PR0 lists them).
+// The health route's signal registry. Each area adds its own signals here
+// and fills its own files.
 import { coreSignals } from './core.ts'
 import { POOL_SIGNALS } from './pool.ts'
 import { RUNS_SIGNALS } from './runs.ts'

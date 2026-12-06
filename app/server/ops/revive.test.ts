@@ -1,4 +1,4 @@
-// Route 51, `POST /api/ops/tasks/revive` (W1 PR 6, A7): the handler on the real BrandAgent and real D1 stores. The access
+// Route 51, `POST /api/ops/tasks/revive`: the handler on the real BrandAgent and real D1 stores. The access
 // row (release only, class open) is proven by the matrix oracle (auth/matrix.test.ts) and the e2e kit's case. Ways it
 // can fail, written down first:
 //  1. no audit line, two lines, a line with another actor or other arguments than `{ kind, id, result }`;

@@ -1,4 +1,4 @@
-// The D1 stores (W1's `AuthStores` and the members and settings routes' own), made once per request from the Worker's
+// The D1 stores (`AuthStores` and the members and settings routes' own), made once per request from the Worker's
 // env (server/api.ts `ApiParts.stores`). Every method takes data and returns data: none hands out a statement, a
 // batch or a sub-store (the store contract in server/routes.ts), so the stores close cleanly after an access refusal.
 import type { AuditSink, AuthStores, GrantStore, MemberDirectory } from '../auth/stores.ts'
@@ -15,7 +15,7 @@ import type { PhotoStore, PhotoStoreDeps } from './photos.ts'
 import { all, first, runBatch, stmt } from './sql.ts'
 import { settingStore } from './settings.ts'
 import type { SettingStore } from './settings.ts'
-// P3's slots (p3-design section 12): one per owner, each in the owner's own file.
+// Slots, one per owner, each in the owner's own file.
 import { chatStore } from './chats.ts'
 import type { ChatStore } from './chats.ts'
 
@@ -31,7 +31,7 @@ import type { UsageStore } from '../usage/store.ts'
 import { memoryStore } from '../mcp/tools/memory/store.ts'
 import type { MemoryStore } from '../mcp/tools/memory/store.ts'
 
-// P4's slots, one per owner.
+// Slots, one per owner.
 import { activityReader } from '../activity/read.ts'
 import type { ActivityReader } from '../activity/read.ts'
 import { noticeReader } from '../notices/read.ts'
@@ -55,28 +55,28 @@ import { teamRequestStore } from '../team-requests/store.ts'
 import type { TeamRequestStore } from '../team-requests/store.ts'
 import { brandSkillStore } from '../brand-skills/store.ts'
 import type { BrandSkillStore } from '../brand-skills/store.ts'
-// P8a D's slot.
+// The data export's slot.
 import { dataExportStore } from '../data-access/store.ts'
 import type { DataExportStore } from '../data-access/store.ts'
 
-// P8a F2's slot.
+// The privacy requests' slot.
 import { privacyRequestStore } from '../packs/stores.ts'
 import type { PrivacyRequestStore } from '../packs/stores.ts'
 
-// Stage 1 M2-A's slot.
+// The permissions' slot.
 import { permissionStore } from '../permissions/grants.ts'
 import type { PermissionStore } from '../permissions/grants.ts'
 
-// Stage 1 M2-B's slot.
+// The outbox's slot.
 import { outboxStore } from '../outbox/store.ts'
 import type { OutboxApiStore } from '../outbox/store.ts'
-// Stage 1 M2-Q's slot.
+// The questions' slot.
 import { questionStore } from '../questions/store.ts'
 import type { QuestionStore } from '../questions/store.ts'
-// Stage 1 M3-C: the Inhouse ceiling's page (routes 150 and 151).
+// The Inhouse ceiling's page (routes 150 and 151).
 import { ceilingStore } from '../api/ceiling-store.ts'
 import type { CeilingStore } from '../api/ceiling-store.ts'
-// Stage 1 M4-R2: the copy of the tools connected by address (routes 70, 161 to 163 and 171).
+// The copy of the tools connected by address (routes 70, 161 to 163 and 171).
 import { toolConnectionStore } from './tool-connections.ts'
 import type { ToolConnectionStore } from './tool-connections.ts'
 
@@ -94,59 +94,59 @@ export interface Stores extends AuthStores {
     appliedMigrations(): Promise<string[]>
   }
 
-  // P3's slots, one per owner (blank-line separated: each owner edits only its own line and its own file).
-  /** W1 (p3-w1.md): chats and their messages. */
+  // Slots, one per owner (blank-line separated: each owner edits only its own line and its own file).
+  /** Chats and their messages. */
   chats: ChatStore
 
-  /** W3 (p3-w3.md): chat files. */
+  /** Chat files. */
   files: FileStore
 
-  /** W4 (p3-w4.md): usage, the cap and the audit copy. */
+  /** Usage, the cap and the audit copy. */
   usage: UsageStore
 
-  /** W6 (p3-w6.md): memory. */
+  /** Memory. */
   memory: MemoryStore
 
-  /** P4 W4 (p4-w4.md): Activity's lines and the bell's notices and read state (the writers are `recordActivity` and `addNotice`). */
+  /** Activity's lines and the bell's notices and read state (the writers are `recordActivity` and `addNotice`). */
   activity: ActivityReader
   notices: NoticeReader
 
-  /** P4 W3 (p4-w3.md section 5): Today's read and the set-aside write. */
+  /** Today's read and the set-aside write. */
   today: TodayStore
 
-  /** P4 W2 (p4-w2.md sections 9 to 11): routes 33 and 52 to 56, and the routines signal's read. */
+  /** Routes 33 and 52 to 56, and the routines signal's read. */
   routines: RoutineStore
 
-  /** P4 W5 (p4-w5.md): the Library's uploads, marks and listed files. */
+  /** The Library's uploads, marks and listed files. */
   library: LibraryStore
-  /** P5 W1 (p5-w1.md section 9): connector accounts, the Tools page's lifecycle record. */
+  /** Connector accounts, the Tools page's lifecycle record. */
   connectors: ConnectorAccountStore
-  /** P5 W4 (p5-w4.md section 10): the Slack channels listed for notices. */
+  /** The Slack channels listed for notices. */
   notify: NotifyChannelStore
 
-  /** P8 C1: what the data jobs' health signals read (server/ops/signals/data.ts). */
+  /** What the data jobs' health signals read (server/ops/signals/data.ts). */
   dataHealth: DataHealth
-  /** P8a F2: Shopify's privacy requests: route 94's close and the `privacy_requests` signal (the webhooks write their own). */
+  /** Shopify's privacy requests: route 94's close and the `privacy_requests` signal (the webhooks write their own). */
   privacyRequests: PrivacyRequestStore
-  /** P6a W3: requests to the Inhouse team (routes 80 to 83 and the `team_request_*` tools). */
+  /** Requests to the Inhouse team (routes 80 to 83 and the `team_request_*` tools). */
   teamRequests: TeamRequestStore
 
-  /** P6a brand skills: the brand's own skills (routes 79, 84 and 85, the `skill_save` tool and each run's start). */
+  /** The brand's own skills (routes 79, 84 and 85, the `skill_save` tool and each run's start). */
   brandSkills: BrandSkillStore
 
-  /** P8a D: Data and access's Export everything (route 95), C1's brand export as one streamed download. */
+  /** Data and access's Export everything (route 95), the brand export as one streamed download. */
   dataExport: DataExportStore
 
-  /** Stage 1 M2-A: a person's "Always allow" permissions (routes 110 and 111). */
+  /** A person's "Always allow" permissions (routes 110 and 111). */
   permissions: PermissionStore
 
-  /** Stage 1 M2-B: the outbox's cards and a person's answers, Undo and resolve (routes 120 to 124). */
+  /** The outbox's cards and a person's answers, Undo and resolve (routes 120 to 124). */
   outbox: OutboxApiStore
-  /** Stage 1 M2-Q: questions the agent asked (routes 140 and 141). */
+  /** Questions the agent asked (routes 140 and 141). */
   questions: QuestionStore
-  /** Stage 1 M3-C: the Inhouse ceiling, "What the agent can do" (routes 150 and 151). */
+  /** The Inhouse ceiling, "What the agent can do" (routes 150 and 151). */
   ceiling: CeilingStore
-  /** Stage 1 M4-R2: the copy of the tools connected by address (routes 70, 161 to 163 and 171; the sync). */
+  /** The copy of the tools connected by address (routes 70, 161 to 163 and 171; the sync). */
   toolConnections: ToolConnectionStore
   /** Dictation: the member's rate limit and usage seconds (route 173). */
   dictation: DictationStore
@@ -155,10 +155,10 @@ export interface Stores extends AuthStores {
 /** What the stores read from the Worker's env. `AUDIT_HASH_KEY` is a secret on the product Worker (a var in the test build). */
 export interface StoresEnv {
   DB: D1Database
-  /** The R2 bucket of photos (wrangler config `FILES`); P8 C1's health signals list it (backups, the deletion log). */
+  /** The R2 bucket of photos (wrangler config `FILES`); the health signals list it (backups, the deletion log). */
   FILES: PhotoStoreDeps['files'] & Pick<KeyedBucket, 'list'>
   AUDIT_HASH_KEY?: string
-  /** Stage 1 M3-C: the test build's switch (`'1'` there); the ceiling's store reads it to know whether editing is on. */
+  /** The test build's switch (`'1'` there); the ceiling's store reads it to know whether editing is on. */
   INHOUSE_TEST_BUILD?: string
 }
 
@@ -202,7 +202,7 @@ export function openStores(env: StoresEnv, hook?: AuditHook, testing: { beforePh
       },
     },
 
-    // P3's slots, one per owner.
+    // Slots, one per owner.
     chats: chatStore({ db }),
 
     files: fileStore({ db, bucket: env.FILES }),
@@ -211,7 +211,7 @@ export function openStores(env: StoresEnv, hook?: AuditHook, testing: { beforePh
 
     memory: memoryStore({ db }),
 
-    // P4's slots.
+    // Slots.
     activity: activityReader({ db }),
     notices: noticeReader({ db }),
 
@@ -223,7 +223,7 @@ export function openStores(env: StoresEnv, hook?: AuditHook, testing: { beforePh
     connectors: connectorAccountStore({ db, hook }),
     notify: notifyChannelStore({ db, hook }),
 
-    // P8 C1's slot.
+    // The health signals' slot.
     dataHealth: dataHealth({ db, bucket: env.FILES }),
     privacyRequests: privacyRequestStore(db),
     teamRequests: teamRequestStore({ db }),

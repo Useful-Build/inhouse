@@ -1,4 +1,4 @@
-// Plain reasons a connection was refused (Stage 1 M4-D, N38; connect plan 6.5). A fixed list of codes, so no secret and
+// Plain reasons a connection was refused. A fixed list of codes, so no secret and
 // no server text can land in one: a refusal from detect or the check travels as `connect_refused: <reason>` (the hub's
 // error text, errors.ts), and the product maps each code to one sentence (app/shared/connect-reasons.ts). A timeout and
 // a refusal are different reasons. `refuse` takes only a listed code, so a request or response string can't be passed.
@@ -52,12 +52,12 @@ export const CONNECT_REASONS = [
   'version_unsupported',
   'server_refused',
   'destination_refused',
-  // The check (N39).
+  // The check.
   'credential_rejected',
   'open_without_credential',
   'anonymous_unproven',
   'settings_invalid',
-  // A sign-in (N40, M4-O1a).
+  // A sign-in.
   'signin_changed',
   'issuer_mismatch',
   'no_client',

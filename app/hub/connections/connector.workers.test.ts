@@ -1,5 +1,5 @@
-// M4-P1's done-when and tests (N50), in workerd: a built connector's code loaded through the hub's own LOADER binding
-// (wrangler.hub.test.jsonc) with no network, reaching the REST fixture (M4-F, test/upstreams/rest/) only through the
+// In workerd: a built connector's code loaded through the hub's own LOADER binding
+// (wrangler.hub.test.jsonc) with no network, reaching the REST fixture (test/upstreams/rest/) only through the
 // hub's capability. The fixture stands in for the internet: its log is what reached the tool's server.
 // Every "nothing left" assertion has a control in the same test: a request through the capability that did reach it.
 import { env } from 'cloudflare:workers'
@@ -129,7 +129,7 @@ describe("done-when: a stub connector answers a list through the hub's loader", 
     expect(builtConnector('fixture-rest', [{ ...connectorWith('return 1'), hosts: ['10.0.0.1'] }])).toBeNull()
   })
 
-  // A13: detect names a connector by its host. The deployable catalog is empty, so it names nothing there.
+  // Detect names a connector by its host. The deployable catalog is empty, so it names nothing there.
   it('a host names the connector that lists it, from the catalog it is given alone, and never one that is malformed', () => {
     expect(BUILT_CONNECTORS).toEqual([])
     expect(builtConnectorForHost(REST_HOST)).toBeNull()

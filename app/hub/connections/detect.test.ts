@@ -1,6 +1,6 @@
-// Detect (connections/detect.ts, Stage 1 M4-D, N37) against M4-F's fixture addresses, in plain Node. Every claim about
+// Detect (connections/detect.ts) against the fixture addresses, in plain Node. Every claim about
 // what was sent is read from the fixtures' own request log or from a spy on the sender, never from detect's own answer.
-// Ways it can fail, written first (N53's plants for D, each turns a test here red; the PR body lists them):
+// Ways it can fail, written first (each turns a test here red):
 //  1. a redirect followed, same origin or not (the log would hold the redirect's target);
 //  2. a credential on a probe (an `Authorization`, a key header, or a credential kind other than `none` in the log);
 //  3. a tool called, a client registered, a DELETE sent, anything past the request caps;
@@ -72,7 +72,7 @@ describe('six addresses, six outcomes', () => {
     })
   }
 
-  // A13: an address with no MCP server is named for the built connector whose hosts list it, and only then.
+  // An address with no MCP server is named for the built connector whose hosts list it, and only then.
   it('not_mcp names the built connector that lists the host; nothing else ever does (the plants: other host, a port, another outcome, no catalog)', async () => {
     const fx = fixtures()
     const REST = DETECT_ADDRESSES.not_mcp

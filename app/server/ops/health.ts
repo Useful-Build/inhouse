@@ -1,4 +1,4 @@
-// Route 1, `GET /api/health` (P2 plan, "The health route"; the `monitor` service token only): every signal of
+// Route 1, `GET /api/health` (the `monitor` service token only): every signal of
 // signals/index.ts, run in turn. 200 when all pass, else 503; JSON `{ version, ok, signals }`. A signal that throws
 // fails with the error's name only (no message: it could carry data). No brand data in any detail.
 import { apiJson } from '../http.ts'

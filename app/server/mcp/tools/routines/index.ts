@@ -1,5 +1,5 @@
-// The routine tools (agent-tools "4. Routines", p4-w2.md section 8): create, list, update, delete and run now, as the
-// run's person. A routine's own run (`m_system`) may only list (OC 3). Names and descriptions are the registry's; inputs
+// The routine tools (agent-tools "4. Routines"): create, list, update, delete and run now, as the
+// run's person. A routine's own run (`m_system`) may only list. Names and descriptions are the registry's; inputs
 // and answers are here. These handlers get only D1 (`ToolDeps`), so they can't poke the tick: a write is picked up by
 // the heartbeat within 5 minutes, inside a slot's 10-minute on-time window and a Run now's 10-minute deadline.
 import { z } from 'zod'
@@ -168,7 +168,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       if (!('ok' in o)) return writeRefused(o, a.routine_id)
       const u = o.ok
       const next = nextIso(u, tz, scope.nowMs)
-      // Stage 2 S-41: a new instruction ends the routine's Always allow; the person hears it from this edit's answer.
+      // A new instruction ends the routine's Always allow; the person hears it from this edit's answer.
       const ended = o.grantsEnded > 0 ? ' Its Always allow ended because the instruction changed.' : ''
       return answer(`"${u.name}" now runs ${words(u)}${u.enabled === 1 ? '' : ', switched off'}.${next ? ` Next run: ${next}.` : ''}${ended}`, {
         routine_id: u.id, schedule: words(u), enabled: u.enabled === 1, next, ...(o.grantsEnded > 0 ? { always_allow_ended: true } : {}),

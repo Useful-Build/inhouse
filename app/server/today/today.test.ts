@@ -1,4 +1,4 @@
-// Today on the server, end to end over the migrated test D1 (p4-w3.md tests 1b to 5, 8 and 9). The end is W2's real
+// Today on the server, end to end over the migrated test D1. The end is the real
 // `routineEnd`, the reads and writes are the real store and routes. Ways it can fail, written down first:
 //  1. delivery order decides what Today shows: the 06:00 slot and a later Run now, delivered either way round and each
 //     twice with disjoint items ({a, b} then {a}), must leave only the newer run's items, `b` never back, nothing doubled;
@@ -74,7 +74,7 @@ async function addSlot(over: { state?: string; failure?: string | null; claimed:
   return { key, turnId, runId: `r_today_${id}` }
 }
 
-/** What `routine-end` scheduled (Today build 2, PR 3: the figures task after the check). */
+/** What `routine-end` scheduled (the figures task after the check). */
 const scheduler = new FakeScheduler()
 const deliver = (s: { key: string; turnId: string; runId: string }, structured: unknown, nowMs: number, e: Partial<TurnEndPayload> = {}, hub: { listTools: () => Promise<unknown> } = SHOPIFY, d1: D1Database = db) => {
   const payload: TurnEndPayload = { turnId: s.turnId, runId: s.runId, chatId: 'c', outcome: 'done', failure: null, structuredOutput: structured, ...e }
@@ -131,7 +131,7 @@ describe('a morning check moved to a day of the month (S-44)', () => {
 })
 
 describe('order, not delivery', () => {
-  // The rows stored: `a` once, and `b` only when the 06:00 ends before the newer run (Today build 2, PR 3: a run that
+  // The rows stored: `a` once, and `b` only when the 06:00 ends before the newer run (a run that
   // ends behind a newer-claimed valid run is overtaken and stores nothing).
   const orders: [string, (a: () => Promise<unknown>, b: () => Promise<unknown>) => Promise<void>, number][] = [
     ['the 06:00 result first', async (a, b) => { await a(); await b() }, 2],
@@ -501,7 +501,7 @@ describe('Today build 2, PR 3: the figures after the check, and the summary on r
     const off = await addSlot({ claimed: at('2026-06-01T11:00:00Z'), kind: 'manual' })
     await deliver(off, result(['a']), at('2026-06-01T11:03:00Z'), {}, hubWith([]))
     expect(figuresTasks()).toHaveLength(ends.length)
-    // A failed turn's own failure takes the slot's, but the store still isn't connected: no figures task (Fable's low on #946).
+    // A failed turn's own failure takes the slot's, but the store still isn't connected: no figures task.
     const crashedOff = await addSlot({ claimed: at('2026-06-01T12:00:00Z'), kind: 'manual' })
     await deliver(crashedOff, null, at('2026-06-01T12:03:00Z'), { outcome: 'failed', failure: 'session_crashed' }, hubWith([]))
     expect(figuresTasks()).toHaveLength(ends.length)

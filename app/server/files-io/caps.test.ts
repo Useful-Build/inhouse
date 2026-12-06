@@ -1,4 +1,4 @@
-// What a stored text file downloads as (S-15). Ways it could fail, written first:
+// What a stored text file downloads as. Ways it could fail, written first:
 // - a data file on the safe list (tsv, ics, sql ...) still downloads as `name.tsv.txt`;
 // - a name that can run or render when opened from disk (html, svg, xml, js, py, sh, bat ...) is let through under its own
 //   name because the list grew too far, or a safe name in capitals is mistaken for an unsafe one;

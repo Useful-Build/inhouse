@@ -1,4 +1,4 @@
-// What a script's read is charged (Stage 1 M4-K1, N47; #808 round 1), over the real connection stack and M4-F's
+// What a script's read is charged, over the real connection stack and the
 // fixtures, with the answers bent on the way back (`through`). Each answer is charged every byte read off the wire, before
 // any shaping, retries and refusals included. Ways it could go wrong:
 //  - a lost, oversize or malformed answer (or a stream cut short) read but not charged, so a retry or a loop reads past

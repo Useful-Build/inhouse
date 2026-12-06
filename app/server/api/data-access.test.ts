@@ -1,8 +1,8 @@
-// Route 95, `GET /api/data-access/export` (P8a D, Export everything), through the real request path (api.ts, the real
+// Route 95, `GET /api/data-access/export` (Export everything), through the real request path (api.ts, the real
 // routes, matrix rows, stores, migrations and R2; sign-in stood in for). Ways it can fail, written down first:
 //  1. a Member, a service token, or the Inhouse team without a live grant gets the export; Inhouse with a grant gets it
 //     without its support.access line first;
-//  2. the download misses a store the registry exports (P2 to P6a), or the header doesn't name every registry store;
+//  2. the download misses a store the registry exports, or the header doesn't name every registry store;
 //  3. the audit line holds content (a store's name, a row, a file name, a chat title) instead of counts, or is missing,
 //     or doesn't match what the export planned;
 //  4. the export is built whole before it is sent (R2 files read before the first line is pulled);
@@ -11,7 +11,7 @@
 //  6. a failure mid-download logs a storage message, or ends the file as if it were whole;
 //  7. Data and access's next cleanup isn't the time the retention task schedules itself for;
 //  8. the download holds what the matrix wouldn't show its caller: a sign-in subject, an Inhouse team email, another
-//     member's personal memory or setting, or another member's chat (P8a D review, option 1);
+//     member's personal memory or setting, or another member's chat;
 //  9. a brand too big for one request starts a 200 that stops part way (with an audit line) instead of a plain refusal;
 // 10. route 96 (the page's check) writes an audit line of its own, or answers differently from route 95.
 import { env } from 'cloudflare:workers'

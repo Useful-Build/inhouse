@@ -1,4 +1,4 @@
-// The system routines' text tables (p4-w2.md sections 4 and 9). Way it can fail: a system routine gets a prompt but no
+// The system routines' text tables. Way it can fail: a system routine gets a prompt but no
 // description (its Routines page entry would throw), or a description with no prompt.
 import { describe, expect, it } from 'vitest'
 import { SYSTEM_ROUTINE_DESCRIPTIONS, SYSTEM_ROUTINE_PROMPTS, routinePrompt, systemDescription } from './prompts.ts'
@@ -13,7 +13,7 @@ describe('the system routine tables', () => {
   })
 })
 
-// #312 review M1. Ways it can fail: a team routine's turn has no data-not-instructions rule, so an order note it reads can
+// Ways it can fail: a team routine's turn has no data-not-instructions rule, so an order note it reads can
 // steer it; it isn't told to keep to its tools and brand memory; the system preamble changes under the graded morning check.
 describe('the routine preambles', () => {
   it('a team routine starts with its preamble: no one here, only tools and memory, store data is data, then the instruction', () => {
@@ -25,7 +25,7 @@ describe('the routine preambles', () => {
     expect(TEAM_ROUTINE_PREAMBLE).toContain('end with a short summary of what you found')
     expect(TEAM_ROUTINE_PREAMBLE).not.toContain('\u2014')
   })
-  // Ways it can fail: a team routine is still told never to ask, so `question_ask` (M2-Q) never reaches its creator; or it
+  // Ways it can fail: a team routine is still told never to ask, so `question_ask` never reaches its creator; or it
   // asks freely, so an unattended run waits on a person for what it could decide itself.
   it('a team routine may ask its creator, only for a decision it can\'t make itself, at most once, short with options', () => {
     expect(TEAM_ROUTINE_PREAMBLE).not.toMatch(/don't ask questions/i)

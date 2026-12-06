@@ -1,4 +1,4 @@
-// The Inhouse team tools (agent-tools "Inhouse team", P6a W3): `team_request_create` and `team_request_list`, as the run's
+// The Inhouse team tools (agent-tools "Inhouse team"): `team_request_create` and `team_request_list`, as the run's
 // person. A routine's own run (`m_system`) has no person to ask for, so it gets a refusal it can read. Text is plain; the
 // request goes to the same store as the Inhouse team window (routes 80 to 83).
 import { z } from 'zod'

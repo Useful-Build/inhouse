@@ -1,15 +1,15 @@
-// The daily retention's due task (P8 C1; p3-design section 6): `retention`, seeded (ensure semantics), run at 03:30 UTC
+// The daily retention's due task: `retention`, seeded (ensure semantics), run at 03:30 UTC
 // (after the 02:00 audit copy), inside the BrandAgent so its storage part reaches the object's SQLite (`ctx.sql`).
 // Rules it keeps:
 // - re-arm first: only the `retention` id re-arms the daily slot, before any work;
-// - store by store: each run plans and runs one store with G2's registry narrowed to it and its job's `limit`, so no
+// - store by store: each run plans and runs one store with the registry narrowed to it and its job's `limit`, so no
 //   plan outlives its invocation;
 // - bounded by counts, not time (a pass starts up to 20 tasks or runs 10 s): at most 200 D1 statements and 100 R2 calls
 //   per run, counted by wrappers. Before each store it checks there's room for that store's worst case; with more to
 //   do it schedules `retention-more` a minute on, resuming at that store, and stops;
 // - never `retryAtMs`: a failure is a log line (`retention_failed`, the error's name and code only); the freshness
 //   signal shows the newest `done` entry in the deletion log.
-// Every removal is in the deletion log (G2's entries: ids and counts only), the BrandAgent part's too.
+// Every removal is in the deletion log (entries: ids and counts only), the BrandAgent part's too.
 // No handler sets or deletes the alarm: the scheduler owns it.
 import { runRetention, planRetention } from '../../ops/retention/retention.ts'
 import { DEFAULT_DAYS, hasRetentionWork, periodsFor, retentionRules } from '../../ops/retention/rules.ts'
@@ -109,7 +109,7 @@ export interface PassInput {
 /**
  * One bounded pass, store by store from `from`: where it stopped (`stores.length` when it finished), what it used, and
  * the stores that failed. A failing store is logged (`retention_failed`, its name and the error's safe name) and the
- * pass goes on: one broken store never stops the others (#346 review M1); its freshness signal stays red.
+ * pass goes on: one broken store never stops the others; its freshness signal stays red.
  */
 export async function retentionPass(input: PassInput): Promise<{ stores: number; reached: number; used: { d1: number; r2: number }; failed: string[] }> {
   const stores = retentionStores(input.registry)

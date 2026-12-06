@@ -1,4 +1,4 @@
-// checkTimeBoxed (CH-16, round 1 Opus M2): when the box ends, the case fast-check cut short is awaited before the check
+// checkTimeBoxed: when the box ends, the case fast-check cut short is awaited before the check
 // returns, so nothing from it runs into the next test, and a failure it ends with fails the check. The case here waits
 // on a gate only the test opens, so the second case is still running when the 50 ms box ends.
 import { fc } from '@fast-check/vitest'

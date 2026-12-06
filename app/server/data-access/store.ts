@@ -1,4 +1,4 @@
-// P8a D: "Export everything" (route 95) over C1's export (ops/export/export.ts, `brandForCaller` scope: the brand's
+// "Export everything" (route 95) over the brand export (ops/export/export.ts, `brandForCaller` scope: the brand's
 // shared data and the caller's own, never another person's personal rows; ops/export/brand-for-caller.ts). The store
 // plans the export (counts only, a dry run, within one request's budget), writes its audit line (counts, never a
 // store's rows), then hands back the NDJSON stream, which reads D1 a page at a time and R2 a piece of one object at a

@@ -1,15 +1,15 @@
-// Reads live from a connection (Stage 1 M4-T, N44, N49): what the ReadGateway lists and runs for a tool connected by
-// address, through the gateway's deps, the connection's own object, connectionCall and M4-F's fixture servers. Every
+// Reads live from a connection: what the ReadGateway lists and runs for a tool connected by
+// address, through the gateway's deps, the connection's own object, connectionCall and the fixture servers. Every
 // "nothing reached the server" claim is read from the fixtures' own request log, with a control in the same test that
-// the path ran. Ways it could go wrong, written first (N53's plants for T among them):
+// the path ran. Ways it could go wrong, written first :
 //  - a hidden, new, `off` or write tool listed or run from the read path (a confirmed read runs in the same test);
 //  - a paused, unlisted or not-yet-reviewed connection's tools listed;
 //  - the per-call check reading every connection instead of the one its name names;
 //  - the server's live description listed instead of the stored, confirmed one;
-//  - a known server's `plain_tools` setting dropped from a credentialed list or call (#790);
-//  - a late list failure landing on a newer stored list, or a call's grace taken from a newer list's `ttlMs` (#791);
+//  - a known server's `plain_tools` setting dropped from a credentialed list or call;
+//  - a late list failure landing on a newer stored list, or a call's grace taken from a newer list's `ttlMs`;
 //  - an `unavailable` connection left out of the list, so nothing but the Tools page could ever recover it;
-//  - S-21: a direct read over the cap refused whole instead of cut, cut past the cap, or a script's read (held to its
+//  - a direct read over the cap refused whole instead of cut, cut past the cap, or a script's read (held to its
 //    own budget) cut at the display cap.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createMcpFixtures, type McpFixtures } from '../../test/upstreams/mcp/index'
@@ -295,14 +295,14 @@ describe('callFresh as the read path uses it (#791)', () => {
     expect(freshForCall(stale, token, 1000 + LIST_TTL.callGraceMs)).toBe(false)
     // Without `untilMs` (an older token), the stored list's ttl decides, as before.
     expect(freshForCall({ list: { fetchedAtMs: 1500, ttlMs: 60_000, complete: true }, lastError: null }, { fetchedAtMs: 1000 }, 1000 + 60_000 + LIST_TTL.callGraceMs - 1)).toBe(true)
-    // A newer list's own ttl (longer than the grace: #902 round 1 made the grace 140 s) never stretches the token's deadline.
+    // A newer list's own ttl (longer than the grace of 140 s) never stretches the token's deadline.
     const long = 2 * LIST_TTL.callGraceMs
     expect(freshForCall({ list: { fetchedAtMs: 1500, ttlMs: long, complete: true }, lastError: null }, { fetchedAtMs: 1000, untilMs: 1000 + LIST_TTL.callGraceMs }, 1500 + long)).toBe(false)
   })
 })
 
 it('S-23: a call\'s grace outlasts a read\'s longest path, so a slow answer that lands is kept', () => {
-  // Round 1 (#902): a handshake and a call, then a new handshake and the call again on a session the server lost.
+  // A handshake and a call, then a new handshake and the call again on a session the server lost.
   expect(LIST_TTL.callGraceMs).toBeGreaterThan(2 * (MCP_TIMEOUT_MS + MCP_READ_TIMEOUT_MS))
   // A list with no cache hint (`ttlMs: 0`) refreshed for this call; the read's answer lands 44 s later.
   const list = { list: { fetchedAtMs: 1000, ttlMs: 0, complete: true }, lastError: null }

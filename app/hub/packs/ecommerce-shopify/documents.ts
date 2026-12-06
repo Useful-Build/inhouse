@@ -1,4 +1,4 @@
-// The Shopify connector's GraphQL documents and their nested limits (P4 W1). The tools, the recorded upstream
+// The Shopify connector's GraphQL documents and their nested limits. The tools, the recorded upstream
 // (app/test/upstreams/shopify/) and the recorder read these same constants, so this file imports nothing at runtime:
 // the recorded upstream is bundled into the hub's test build and may not pull in an npm package.
 // Docs read 2026-11-20 and, for the figure reads, 2026-12-05 (Admin GraphQL 2026-10): queries orders, products, productVariants, currentAppInstallation;
@@ -24,7 +24,7 @@ export const LIMITS = {
   returnsSearch: { maxFirst: 5, defaultFirst: 5, returns: 3, returnLines: 5, maxItems: 15 },
   productsSearch: { maxFirst: 20, defaultFirst: 10, variants: 3 },
   inventoryLevelsGet: { first: 3, levels: 10 },
-  // The server-only figure reads (Today build 2): sums only, so no string and no nested list reaches a result. `first`
+  // The server-only figure reads: sums only, so no string and no nested list reaches a result. `first`
   // is the page size; refunds is the most refunds read per order (one more is asked for, to tell "more" from "exactly
   // full"). Each page's calculated cost stays under Shopify's single-query limit of 1,000 (figures.test.ts).
   figures: { salesFirst: 250, refundsFirst: 25, waitingFirst: 250, refunds: 10 },
@@ -135,7 +135,7 @@ export const RETURNS_SEARCH = `query ReturnsSearch($first: Int!, $after: String,
   }
 }`
 
-// Server-only figure reads (Today build 2, PR 2). Sums only, so no id, name, sku or note is selected: a day's total needs
+// Server-only figure reads. Sums only, so no id, name, sku or note is selected: a day's total needs
 // each order's instants and money, never which order it was. totalPriceSet (not currentTotalPriceSet) is the order's
 // price before returns, so a later refund doesn't move the day it was sold on. Every scan is in a fixed order (processed
 // date oldest first; the refunds scan by id, as Shopify's pagination docs advise for a complete scan), so an order that

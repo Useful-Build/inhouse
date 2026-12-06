@@ -1,4 +1,4 @@
-// Route 164 (Stage 1 M4-L, N49): trust a connection, or stop. Inhouse team only.
+// Route 164: trust a connection, or stop. Inhouse team only.
 // The hub's SignIn object is the authority on `trusted` and `policyRev` (`ifRev`); D1 receives a monotonic copy of the
 // hub's answer and the `connection.trusted` audit line when the revision moved.
 import type { ConnectGateway } from '../../../hub/index/contract.ts'

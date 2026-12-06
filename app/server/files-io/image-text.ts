@@ -1,4 +1,4 @@
-// The text an image carries (#913 round 3), for the fetch leak check (egress/taint.ts): an image is kept by its signature
+// The text an image carries, for the fetch leak check (egress/taint.ts): an image is kept by its signature
 // (a GIF by its block structure), never decoded, so without this a text file could ride inside a valid image past the
 // check. A session's read of a PNG, JPEG, GIF or WebP through `/files/` (egress/files.ts) is walked here first and what's
 // found is captured like a text file's body.
@@ -46,7 +46,7 @@
 // it reaches the cap; a flat run is charged as it grows and refunded only at its end, so one as long is refused too.
 //
 // Cost: on every image read, a 304 included, the two scans take CPU in proportion to the file. One scan measured about
-// 2.8 s per 50 MiB in workerd (review of #945); both took about 1.4 s in the local test pool and twice one scan's time in
+// 2.8 s per 50 MiB in workerd; both took about 1.4 s in the local test pool and twice one scan's time in
 // Node, so plan on about 5.6 s per 50 MiB in workerd until it's measured there (under the 30 s default CPU limit). An
 // inflate's worst case is under 1 s for 4 MiB of input (Node).
 

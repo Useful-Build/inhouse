@@ -1,11 +1,11 @@
-// Routes 161 to 171 (Stage 1 M4-R2; section 6 of the M4 plan), on the real migrations, with a fake ConnectGateway.
+// Routes 161 to 171, on the real migrations, with a fake ConnectGateway.
 // Every expected value is written by hand. Ways they can fail, written down first:
 //  1. a Member or an Admin prepares, edits or removes a connection (the matrix refuses first; each handler again);
 //  2. with the kill switch off (`CONNECTIONS_ON` false), a prepare runs in a product build, whatever its env says, or
-//     reads its body first; or with it on (the source since M4-J), a product build still refuses;
+//     reads its body first; or with it on (its value in the source), a product build still refuses;
 //  3. the copy, the hub call or the audit line don't follow each other: a line for a refused call, a second line for a
 //     retried prepare, a stale `ifRev` that changes something, a remove of nothing that writes a line;
-//  4. (retired with M4-X: route 165, the last route a later package filled, is built; signin.test.ts is its own);
+//  4. (retired: signin.test.ts covers route 165);
 //  5. a hub refusal leaks its message, or reads as success.
 import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it, vi } from 'vitest'

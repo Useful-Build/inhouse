@@ -1,5 +1,5 @@
-// P5 W4 brief "Tests" 2 (one escape level), 3 (the hub's re-check), 4 (fixed parameters and its readiness twin), 5 (the
-// channel re-check), 8 (no `run` scope) at the hub, over W1's fake OAuth server and W4's fake Slack Web API. Expected
+// The delivery gateway at the hub: one escape level, the hub's re-check, fixed parameters and its readiness twin, the
+// channel re-check, and no `run` scope, over the fake OAuth server and the fake Slack Web API. Expected
 // strings and lists are literals written here, never read from the code under test.
 import { fc, test } from '@fast-check/vitest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

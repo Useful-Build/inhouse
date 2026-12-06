@@ -220,7 +220,7 @@ describe('protocol versions (literal wire fixtures)', () => {
     expect(c.requests.map(r => r.path)).toEqual(['/protocol'])
   }))
 
-  // v3 (P6a brand skills) and v4 (Stage 1 helpers): a start carries only the keys the runner's version knows. Brand
+  // v3 (brand skills) and v4 (helpers): a start carries only the keys the runner's version knows. Brand
   // skills reach a v3 runner; the helper keys (agents, subagentModel, actions) reach only a v4 runner, all three or none.
   const skills = [{ name: 'weekly-report', description: 'Writes the weekly report.', body: 'Read the orders.' }]
   const agents = { researcher: { description: 'Finds facts.', prompt: 'Research.' }, analyst: { description: 'Works numbers.', prompt: 'Analyse.' } }
@@ -238,7 +238,7 @@ describe('protocol versions (literal wire fixtures)', () => {
     expect(sent.brandSkills).toEqual(skills)
   }))
 
-  // v5 (S-16): `fileCaps.maxAnswerBytes`. A v4 runner's strict `FileCaps` refuses it, so it isn't sent below v5.
+  // v5: `fileCaps.maxAnswerBytes`. A v4 runner's strict `FileCaps` refuses it, so it isn't sent below v5.
   const withTotal: RunStart = { ...RS, fileCaps: { ...RS.fileCaps, maxAnswerBytes: 200 } }
   it('a [6, 5] runner (v6) still gets fileCaps.maxAnswerBytes as sent', t(async state => {
     const c = new FakeContainer()
@@ -274,7 +274,7 @@ describe('protocol versions (literal wire fixtures)', () => {
     expect(logs.filter(l => l.event === 'start_keys_dropped')).toEqual([{ event: 'start_keys_dropped', turnId: RS.runId, protocol: 4, keys: ['fileCaps.maxAnswerBytes'] }])
   }))
 
-  // v6 (S-34): the skill caps. A v5 runner's strict `RunStart` refuses more than 25 skills, a body over 12,000 characters
+  // v6: the skill caps. A v5 runner's strict `RunStart` refuses more than 25 skills, a body over 12,000 characters
   // or 192 KiB of skills, which would refuse every chat of a person over them, so a v5 runner gets the list cut to those.
   // Since v7 no accepted runner is below v6, so the cut is tested behind an injected [6, 5] Worker (one that still speaks v5).
   const skillOf = (name: string, body = 'Read the orders.') => ({ name, description: `Does ${name}.`, body })
@@ -311,7 +311,7 @@ describe('protocol versions (literal wire fixtures)', () => {
     expect(logs.filter(l => l.event === 'start_keys_dropped')).toEqual([])
   }))
 
-  // v7 (S-29): `webFetchTyped`. A v6 runner's strict `RunStart` refuses it, so it isn't sent below v7.
+  // v7: `webFetchTyped`. A v6 runner's strict `RunStart` refuses it, so it isn't sent below v7.
   const typed: RunStart = { ...full, webFetchDomains: ['docs.example.com'], webFetchTyped: ['https://example.com/a?b=1'] }
   it('a [7, 6] runner gets the typed links as sent', t(async state => {
     const c = new FakeContainer()

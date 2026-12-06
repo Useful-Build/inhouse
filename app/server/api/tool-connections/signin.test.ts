@@ -1,6 +1,6 @@
-// Route 165 (Stage 1 M4-X with M4-O1a, N40, W1): `POST /api/tools/connections/:id/signin/start`, on real D1 migrations with a
+// Route 165: `POST /api/tools/connections/:id/signin/start`, on real D1 migrations with a
 // fake hub and the matrix's real object check (`objectGate` on row 165). Every expected value is written by hand. Ways it can
-// fail, written first (each is a planted break in the PR body):
+// fail, written first (each is a planted break):
 //  1. an Admin reaches the hub's start on a connection not prepared for them, or not waiting for a login (one waiting for a
 //     key, one that has its login, one with no sign-in), or the step is taken from anything but the hub's answer now;
 //  2. a Member or a service caller reaches the hub; a build with the switch off asks the hub;

@@ -1,5 +1,5 @@
-// A routine run's end (p4-w2.md section 6): the `routine-end` due task P3 schedules when the slot's turn is final (seam
-// B; across a question, once, at the true end: shapes.md "Routine end" r4). The whole end is one D1 batch and every
+// A routine run's end: the `routine-end` due task the scheduler schedules when the slot's turn is final (across a
+// question, once, at the true end). The whole end is one D1 batch and every
 // delivery runs all of it; each statement is idempotent, so a retry or a revive (route 51) re-runs it safely and
 // nothing doubles. A throw before the batch commits leaves nothing written. Never `poke` an end id: `poke` schedules with
 // no payload, and the outcome lives only in it.
@@ -52,9 +52,9 @@ export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskRe
   const out: ResultOutput = handler
     ? await handler.run(slot, { outcome: end.outcome, failure: end.failure, structuredOutput: end.structuredOutput }, { db, nowMs: now, hub: ctx.env.HUB as unknown as ReadGatewayLike, turnId: end.turnId, runId: end.runId })
     : { statements: [], summary: null }
-  // P3 sets `failure` only for failed and cancelled ends; every other end takes the handler's, or none (revision 3.3).
+  // The scheduler sets `failure` only for failed and cancelled ends; every other end takes the handler's, or none.
   const failure = end.failure ?? out.failure ?? null
-  // The line links the run the slot started (the trace route 33 admits by the slot's ids). Under P6 a resumed turn ends
+  // The line links the run the slot started (the trace route 33 admits by the slot's ids). A resumed turn ends
   // on a run of its own, which the slot doesn't name; the first end's run stays the slot's (statement 1's COALESCE).
   const traceRun = slot.run_id ?? end.runId
 
@@ -73,7 +73,7 @@ export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskRe
           OR NOT EXISTS (SELECT 1 FROM routine_slots WHERE slot_key = routines.last_slot_key)
           OR (SELECT local_date, claimed_at_ms FROM routine_slots WHERE slot_key = routines.last_slot_key) < (?, ?))`,
     ).bind(slotKey, slot.routine_id, slot.local_date, slot.claimed_at_ms),
-    // 4. Activity (keyed by the slot), and the bell on a failure other than W3's quiet `not_connected`.
+    // 4. Activity (keyed by the slot), and the bell on a failure other than the quiet `not_connected`.
     failure !== null
       ? slotLine(db, { template: 'routine_failed', fields: { code: asCode(failure) }, key: slotKey, runId: traceRun, atMs: now })
       : slotLine(db, { template: out.activity?.template ?? 'routine_ran', fields: out.activity?.fields ?? {}, key: slotKey, runId: traceRun, atMs: now }),
@@ -86,10 +86,10 @@ export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskRe
     }
   }
   await db.batch(statements)
-  // Stage 1 M2-N (Q3 = A): the same failure's fixed notice to the alerts channel, after the end committed. Keyed on the
+  // The same failure's fixed notice to the alerts channel, after the end committed. Keyed on the
   // slot, so a re-run end posts once. A throw retries the end, whose every statement is idempotent.
   if (failure !== null && failure !== 'not_connected') await alertRoutineFailed(ctx.env, { slotKey, routineId: slot.routine_id, runId: traceRun }, { nowMs: now })
-  // Today build 2, PR 3: after the store check, whatever its turn's outcome, the figures are read while Shopify is
+  // After the store check, whatever its turn's outcome, the figures are read while Shopify is
   // connected (the check's own `not_connected` says it isn't; a failed turn's own failure takes `failure`'s place, so the
   // handler's is asked too). One task id: a newer check's end restarts it.
   if (slot.routine_id === MORNING_CHECK_ROUTINE && failure !== 'not_connected' && out.failure !== 'not_connected') {

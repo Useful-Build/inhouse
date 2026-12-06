@@ -1,16 +1,16 @@
-// Stage 1 M7-0b (N78), the freeze: what the hub shows the agent and what it dispatches, byte for byte. Generated on
-// `main` at the M7 start (43519752); a diff here is Lane 4 on its own (the M7 plan, section 1). No regeneration script.
+// The freeze: what the hub shows the agent and what it dispatches, byte for byte. Generated on
+// `main` at the freeze point (43519752); a diff here is Lane 4 on its own. No regeneration script.
 //
 // - The tool listing (names, descriptions, input schemas, sources, trust) from the deployable registry, with Shopify
 //   configured and ready, unconfigured, and paused (Slack ready, every policy on, throughout): code mode's tools must
-//   stay hidden whenever Shopify isn't ready (no connection here; S-25 lists them with a trusted connection, tested in
+//   stay hidden whenever Shopify isn't ready (no connection here; code mode lists them with a trusted connection, tested in
 //   codemode/route.test.ts). Built with `listReadyTools`, ReadGateway.listTools's own function.
 // - `code_describe`'s answers, through `callReadyTool` (ReadGateway.callTool's own function): asked for nothing, for
 //   Shopify's tools and for Slack's.
 // - The writes: the hub's key list and enum, which handler `runWriteAction` (WriteGateway.write's own function) hands
 //   each key to and with what, the answer for any other key, the operations that carry pins, code mode's proposal
-//   tools, and the write and card facts request schemas (N84).
-// Read through the hub's connector list and registry (stable across M7-H1 and H2), never a Shopify file's path.
+//   tools, and the write and card facts request schemas.
+// Read through the hub's connector list and registry (stable across the pack refactor), never a Shopify file's path.
 /// <reference types="vite/client" />
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
@@ -73,17 +73,17 @@ async function renderDescribe(): Promise<string> {
 }
 
 /**
- * The handlers runWriteAction is handed: the one literal M7-H1 may reshape (N79), and nothing else in this folder. Each
+ * The handlers runWriteAction is handed: the one literal the pack refactor may reshape, and nothing else in this folder. Each
  * answers with its own target (shopify, slack, mcp) and what it was handed (the account, the idempotency key; Shopify's
  * also the operation), so a key sent to another target's or another Shopify key's handler, or a key that loses its
- * idempotency key on the way, turns the golden red. After H1
+ * idempotency key on the way, turns the golden red. After the pack refactor
  * the Shopify pack's write handlers answer as `shopify`, built from the real registry; `writes.golden.json` must not change.
  */
 function writeDeps(): WriteGatewayDeps {
   const answers = (target: string) => async (input: { accountId: string; idempotencyKey?: string }): Promise<WriteResult> =>
     ({ ok: true, value: { ref: `${target} account=${input.accountId} idempotencyKey=${input.idempotencyKey ?? 'none'}` } })
   return {
-    // The Shopify handler also says which operation it was asked to run. After H1 each pack handler, built from the real
+    // The Shopify handler also says which operation it was asked to run. After the pack refactor each pack handler, built from the real
     // registry, answers its own registry key here.
     shopifyWrite: input => answers(`shopify operation=${input.operation}`)(input),
     slackChannelPost: answers('slack'), mcpToolCall: answers('mcp'), mcpWritesOn: true, now: () => 0,
@@ -107,7 +107,7 @@ async function renderWrites(): Promise<string> {
     WRITE_OPERATIONS: [...WRITE_OPERATIONS],
     WriteOperationKeySchema: [...WriteOperationKeySchema.options],
     PINNED_OPERATIONS: [...PINNED_OPERATIONS],
-    // The wire contract N84 keeps frozen: the write request (the shop pin, the MCP pins) and the card facts request.
+    // The wire contract kept frozen: the write request (the shop pin, the MCP pins) and the card facts request.
     WriteRequestSchema: z.toJSONSchema(WriteRequestSchema, { io: 'input' }),
     CardFactsRequestSchema: z.toJSONSchema(CardFactsRequestSchema, { io: 'input' }),
     'code mode proposal tools': [...COMPILED_WRITE_TOOLS],

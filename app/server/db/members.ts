@@ -1,4 +1,4 @@
-// Members (p2-design section 7): sign-in binding, invite and re-invite, role change, removal, the last-Admin rule,
+// Members: sign-in binding, invite and re-invite, role change, removal, the last-Admin rule,
 // renaming (`g:name`) and pseudonymising. Every guard sits in the statement's WHERE (never a read, then a write); a
 // read only picks a candidate or explains a statement that matched nothing. Each write is one batch with its audit line.
 import type { InviteInput, MemberRecord, MemberRole, MemberStatus } from '../../shared/contract/members.ts'
@@ -40,7 +40,7 @@ export interface MemberRow {
   req_id: string | null
 }
 
-/** The name a pseudonymised member shows everywhere (decision Q3). */
+/** The name a pseudonymised member shows everywhere. */
 export const FORMER_MEMBER = 'Former member'
 
 /** A person's row as the API serves it. */
@@ -70,7 +70,7 @@ const memberGuard = (id: string, stamp: string): Guard => ({ table: 'members', w
 const changedBy = (id: string, stamp: string) => ({ sql: 'SELECT 1 FROM members WHERE id = ? AND req_id = ?', params: [id, stamp] })
 
 /**
- * Stage 2 S-40 (PR #915 round 3): a demotion hands the demoted person's own waiting cards for a connected tool's write that
+ * A demotion hands the demoted person's own waiting cards for a connected tool's write that
  * the mark "members can approve" doesn't cover to the admins (`REROUTE_TO_ADMINS_SQL`, read after the role changed), each
  * with its `action.handed_over` line, in the demotion's batch and only where it applied. Without it, a card they asked as
  * an Admin (or under a mark since removed, while an Admin) would wait with an Approve nobody may give.
@@ -122,7 +122,7 @@ function reinviteStmts(removedId: string, input: InviteInput, at: At): Stmt[] {
       input.role, input.name, input.title ?? null, at.actorId, stamp, removedId, email, email,
     ),
     auditInsert({ atMs: at.nowMs, actorId: at.actorId, args: { action: 'member.reinvited', memberId: removedId, role: input.role }, target: { kind: 'member', id: removedId }, requestId: at.requestId }, memberGuard(removedId, stamp)),
-    // Stage 2 S-40 (PR #938 review): a removed Admin re-invited as a member is a demotion too: their own waiting cards the
+    // A removed Admin re-invited as a member is a demotion too: their own waiting cards the
     // mark doesn't cover go to the admins, only where the re-invite applied.
     ...(input.role === 'member' ? demotedCardsStmts(removedId, stamp, at) : []),
   ]
@@ -161,7 +161,7 @@ export function memberStore({ db, hook = s => s }: MemberStoreDeps) {
   }
 
   return {
-    // ---------- MemberDirectory (W1's interface) ----------
+    // ---------- MemberDirectory ----------
 
     async resolvePerson(signIn: SignIn): Promise<{ ok: PersonPrincipal } | { refused: SignInRefusal }> {
       const at: At = { actorId: '', requestId: signIn.requestId, nowMs: signIn.nowMs }
@@ -304,7 +304,7 @@ export function memberStore({ db, hook = s => s }: MemberStoreDeps) {
           input.role, stamp, input.id, input.ifRev, from, input.role, input.id,
         ),
         auditInsert({ atMs: at.nowMs, actorId: at.actorId, args: { action: 'member.role_changed', memberId: input.id, from, to: input.role }, target: { kind: 'member', id: input.id }, requestId: at.requestId }, memberGuard(input.id, stamp)),
-        // Stage 1 M2-A (N10): lowering a role ends the member's own "Always allow" grants, in this batch, only where the
+        // Lowering a role ends the member's own "Always allow" grants, in this batch, only where the
         // change applied.
         ...(input.role === 'member' ? revokeMemberGrantsStmts(input.id, 'role_lowered', at, changedBy(input.id, stamp)) : []),
         ...(input.role === 'member' ? demotedCardsStmts(input.id, stamp, at) : []),
@@ -332,7 +332,7 @@ export function memberStore({ db, hook = s => s }: MemberStoreDeps) {
           at.nowMs, stamp, input.id, input.ifRev, input.id, input.notAdmin ? 1 : 0,
         ),
         auditInsert({ atMs: at.nowMs, actorId: at.actorId, args: { action: 'member.removed', memberId: input.id }, target: { kind: 'member', id: input.id }, requestId: at.requestId }, memberGuard(input.id, stamp)),
-        // Stage 1 M2-A (N10): a removed member's grants end with the removal. A re-invite keeps the id, never the grants.
+        // A removed member's grants end with the removal. A re-invite keeps the id, never the grants.
         ...revokeMemberGrantsStmts(input.id, 'member_removed', at, changedBy(input.id, stamp)),
       ])
       const r = await person(input.id)
@@ -365,9 +365,9 @@ export function memberStore({ db, hook = s => s }: MemberStoreDeps) {
     row,
 
     /**
-     * P8's person deletion (no route until then): the row keeps its id and becomes "Former member"; title, email,
-     * photo key and Access subject go (the identity can be invited again as someone new); the audit log is untouched
-     * (decision Q3). The person's private brand skills ("Just me", Stage 2 A1) go: they were theirs alone. Team skills
+     * Person deletion (no route until then): the row keeps its id and becomes "Former member"; title, email,
+     * photo key and Access subject go (the identity can be invited again as someone new); the audit log is untouched.
+     * The person's private brand skills ("Just me") go: they were theirs alone. Team skills
      * keep running with their `created_by` and `updated_by` links cleared to NULL so no person id stays on the skill.
      * Never the last active Admin. Writes no audit line.
      */

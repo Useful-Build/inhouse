@@ -1,7 +1,7 @@
-// Routes A and B (P5 W1) and the connector_accounts store, on the real migrations, with a fake ConnectGateway. Ways
+// Routes A and B and the connector_accounts store, on the real migrations, with a fake ConnectGateway. Ways
 // they can fail, written down first:
 //  1. a Member, or an Admin on route A, reaches the hub (the matrix refuses first; the handler refuses again); an Admin
-//     reaches the hub at route B with anything but a connection's state, or as anything but `admin` (Stage 1 M4-X);
+//     reaches the hub at route B with anything but a connection's state, or as anything but `admin`;
 //  2. the callback forwards something besides `code` and `state`, or echoes the AS's `error`, or redirects with text
 //     that isn't a closed-list code;
 //  3. a row sticks on `connecting` after a refused or failed connect, or the row and its line aren't written exactly
@@ -72,7 +72,7 @@ beforeEach(async () => {
 afterEach(() => { vi.restoreAllMocks() })
 
 describe('who may connect (failure 1)', () => {
-  // Changed for Stage 1 M4-X (W1): an Admin comes back to route B from a connection's sign-in (the next test); a Member
+  // An Admin comes back to route B from a connection's sign-in (the next test); a Member
   // never reaches the hub, and an Admin never at route A or with Slack's state.
   it('a Member never reaches the hub; an Admin never at route A, nor at route B with a state that is not a connection\'s', async () => {
     for (const role of ['admin', 'member'] as const) {
@@ -85,7 +85,7 @@ describe('who may connect (failure 1)', () => {
         // Slack's state (and a forged or missing one) from an Admin: state_invalid, before the hub, nothing written.
         expect(back.status).toBe(303)
         expect(back.headers.get('Location')).toBe('/tools?connect_error=state_invalid')
-        // #813 round 1: a state whose prefix only looks like a connection's (`mcp`, `mcp:a-b`, a one-letter slug) too.
+        // A state whose prefix only looks like a connection's (`mcp`, `mcp:a-b`, a one-letter slug) too.
         const like = (id: string) => `${btoa(id).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')}.${'D'.repeat(43)}`
         for (const q of [`error=access_denied&state=${STATE}`, `code=c&state=${FORGED}`, 'code=c&state=nodot', 'code=c', `code=c&state=${like('mcp')}`, `code=c&state=${like('mcp:a-b')}`, `code=c&state=${like('mcp:a')}`]) {
           expect((await callback(p, hub, q)).headers.get('Location'), q).toBe('/tools?connect_error=state_invalid')
@@ -158,13 +158,13 @@ describe('route B (failures 2 to 4)', () => {
     expect(res.headers.get('Location')).toBe('/tools/slack?connected=1')
     expect(res.headers.get('Cache-Control')).toBe('no-store')
     expect(res.headers.get('Referrer-Policy')).toBe('no-referrer')
-    // Stage 1 M4 (#674): who finished it and the return's `iss` always go along (null: the return carried none).
+    // Who finished it and the return's `iss` always go along (null: the return carried none).
     expect(calls).toEqual([{ method: 'completeConnect', args: [expect.anything(), { state: STATE, code: 'the-code', memberId: (p as { memberId: string }).memberId, actorKind: 'inhouse', iss: null }] }])
     expect(await row()).toMatchObject({ last_state: 'connected', connected_by: (p as { memberId: string }).memberId, connected_at_ms: T })
   })
 
-  // Stage 1 M4 (N40, #674): every `iss` the return carried reaches the hub as it is, in order, a doubled one included,
-  // on success and on the AS's error; the hub (M4-O1a) decides. Nothing else from the query goes along.
+  // Every `iss` the return carried reaches the hub as it is, in order, a doubled one included,
+  // on success and on the AS's error; the hub decides. Nothing else from the query goes along.
   it('forwards every iss and the actor kind, on success and on error', async () => {
     const p = await inhouse()
     const memberId = (p as { memberId: string }).memberId
@@ -181,7 +181,7 @@ describe('route B (failures 2 to 4)', () => {
     ])
   })
 
-  // Stage 1 M4-O1b (N40): the return's `iss`, `code`, `state` and `error` go to the hub and nowhere else: not into the
+  // The return's `iss`, `code`, `state` and `error` go to the hub and nowhere else: not into the
   // redirect, a header, a log line or an audit line, whatever the hub answers (a refusal, a proven refusal, a throw).
   it('nothing from the query is logged or echoed, on any hub answer (control: the hub got the canary)', async () => {
     const logs = (['log', 'info', 'warn', 'error', 'debug'] as const).map(m => vi.spyOn(console, m).mockImplementation(() => {}))
@@ -211,7 +211,7 @@ describe('route B (failures 2 to 4)', () => {
     expect(JSON.stringify(await linesSince(db, before)), 'no audit line').not.toContain(canary)
   })
 
-  // A malformed `iss` is the hub's to judge (M4-O1a): the product forwards each as it came, an empty one included.
+  // A malformed `iss` is the hub's to judge: the product forwards each as it came, an empty one included.
   it('forwards a malformed iss as it came: empty, doubled and padded values are not trimmed, merged or dropped', async () => {
     const p = await inhouse()
     const memberId = (p as { memberId: string }).memberId
@@ -233,7 +233,7 @@ describe('route B (failures 2 to 4)', () => {
     expect(JSON.stringify(await linesSince(db, 0))).not.toContain('access_denied')
   })
 
-  // Review fold (#251): every accepted-state failure against every hub state, in a plain loop (8 x 4). `internal` is
+  // Every accepted-state failure against every hub state, in a plain loop (8 x 4). `internal` is
   // not among them: it doesn't prove the hub took the state, so it writes nothing (next test).
   const accepted: HubErrorCode[] = ['scope_mismatch', 'workspace_mismatch', 'connect_stale', 'connect_refused', 'client_fault', 'upstream_unavailable', 'rate_limited', 'not_configured']
   const states = ['failed', 'disconnected', 'active', 'empty'] as const
@@ -256,9 +256,9 @@ describe('route B (failures 2 to 4)', () => {
     }
   })
 
-  // #676: the codes that prove the hub took the state are an allow-list. Every hub code is tried; only the ones the hub
+  // The codes that prove the hub took the state are an allow-list. Every hub code is tried; only the ones the hub
   // answers after its state check (written out here, as the hub's signin/core.ts and oauth/flow.ts give them) write a
-  // row, and any code added later (M4's included) writes nothing until someone shows it's proof. #686: no code exchange
+  // row, and any code added later writes nothing until someone shows it's proof. No code exchange
   // answers `credentials_rejected` (only a refresh does), so it's not proof and writes nothing.
   const PROVEN_BY_HUB = ['not_configured', 'key_unavailable', 'upstream_rejected', 'upstream_unavailable', 'rate_limited',
     'connect_refused', 'client_fault', 'workspace_mismatch', 'scope_mismatch', 'connect_stale']
@@ -275,7 +275,7 @@ describe('route B (failures 2 to 4)', () => {
       expect(rows, code).toBe(PROVEN_BY_HUB.includes(code) ? 1 : 0)
       expect((await linesSince(db, before)).length, code).toBe(PROVEN_BY_HUB.includes(code) ? 1 : 0)
     }
-    // Control: every remaining M4 code is among those tried, and none is proof.
+    // Control: every remaining code is among those tried, and none is proof.
     for (const code of ['needs_key', 'definition_changed', 'needs_input', 'leak', 'not_built', 'connections_off'] as const) {
       expect(HUB_ERROR_CODES, code).toContain(code)
       expect(PROVEN.has(code), code).toBe(false)

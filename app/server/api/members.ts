@@ -1,6 +1,6 @@
-// Routes 3 to 6 (p2-design section 3): the team list, invite, role change and removal. Access (Admin for every write,
-// the Inhouse team for invite and removal, decision 19; every signed-in person reads the list) is the matrix's, before
-// these run. Decision 19b is these handlers' own rule: the Inhouse team never invites or removes an Admin (403
+// Routes 3 to 6: the team list, invite, role change and removal. Access (Admin for every write,
+// the Inhouse team for invite and removal; every signed-in person reads the list) is the matrix's, before
+// these run. These handlers' own rule: the Inhouse team never invites or removes an Admin (403
 // `forbidden`, nothing written, no audit line); the role change is Admin-only in the matrix (row 5); the rules on the object (already a
 // member, the last Admin, a stale ifRev) are the data layer's, inside its statements.
 import { InviteInputSchema, MemberIdSchema, MemberRemoveQuerySchema, RoleChangeInputSchema } from '../../shared/contract/members.ts'
@@ -21,7 +21,7 @@ export async function listMembers(c: ApiCtx): Promise<Response> {
 export async function inviteMember(c: ApiCtx): Promise<Response> {
   const body = await readBody(c.request, InviteInputSchema)
   if ('error' in body) return body.error
-  // Decision 19b: the Inhouse team invites Members only, never an Admin.
+  // The Inhouse team invites Members only, never an Admin.
   if (c.principal.kind === 'inhouse' && body.ok.role === 'admin') return apiError('forbidden')
   const done = await storesOf(c).members.invite(body.ok, writer(c))
   if ('refused' in done) return apiError('conflict', { reason: done.refused })
@@ -55,7 +55,7 @@ export async function changeMemberRole(c: ApiCtx): Promise<Response> {
 
 /**
  * `DELETE /api/members/:id?ifRev=`: the member is removed (the row and its id stay). Once the batch committed, the
- * BrandAgent hears of it (`onMemberRemoved`, P3 design 4.10): their sockets close and their turns are fenced. A lost
+ * BrandAgent hears of it (`onMemberRemoved`): their sockets close and their turns are fenced. A lost
  * call doesn't undo the removal: the object's authority sweep finds it in D1 within 5 minutes.
  */
 export async function removeMember(c: ApiCtx & { env: Pick<Env, 'BRAND_AGENT'> }): Promise<Response> {
@@ -63,7 +63,7 @@ export async function removeMember(c: ApiCtx & { env: Pick<Env, 'BRAND_AGENT'> }
   if (id === null) return apiError('not_found')
   const query = readQuery(c.request, MemberRemoveQuerySchema)
   if ('error' in query) return query.error
-  // Decision 19b: the Inhouse team never removes an Admin (checked in the statement, see members.remove).
+  // The Inhouse team never removes an Admin (checked in the statement, see members.remove).
   const done = await storesOf(c).members.remove({ id, ifRev: query.ok.ifRev, notAdmin: c.principal.kind === 'inhouse' }, writer(c))
   if ('ok' in done) {
     // Awaited, with no timeout of its own: the object hears before the answer (so the order is observable and a test

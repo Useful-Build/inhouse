@@ -1,4 +1,4 @@
-// `question_ask` (Stage 1 M2-Q, N16). Ways it could fail, written first:
+// `question_ask`. Ways it could fail, written first:
 //  1. it asks (writes a question) from the tool call, so a call beside another one, or a replay, makes a second
 //     question; or it reads a question by its call id across chats;
 //  2. the call the SDK runs again on the resume doesn't return the option chosen, or returns an answer for an expired

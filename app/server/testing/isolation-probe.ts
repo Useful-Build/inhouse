@@ -1,6 +1,6 @@
 // Two server test files (isolation-a.test.ts, isolation-b.test.ts) write the same rows under the same names: the same
 // settings key in D1. Storage is per test file (the vitest plugin's isolation),
-// so each must find nothing there before it writes, whichever file runs first, or both at once (CH-45: the one-batch
+// so each must find nothing there before it writes, whichever file runs first, or both at once (the one-batch
 // migrations must not share a database between files). Each file runs this once.
 import { env } from 'cloudflare:workers'
 import { expect } from 'vitest'

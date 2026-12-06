@@ -1,6 +1,6 @@
 // Test helpers for the routines tests (server/routines/*.test.ts, in the Workers runtime on the migrated test D1). Never
 // imported by the Worker. The reference fake of `runs.submit` is independent of the tick: it keeps turns by `(chatId,
-// clientTurnKey)` and P3's payload hash (run-start.ts `submitPayloadHash`, line A's answer 2), answers the original
+// clientTurnKey)` and the payload hash (run-start.ts `submitPayloadHash`), answers the original
 // turn for a same-payload re-submit and `conflict/key_reused` for a changed one, and records every `onEnd.id`.
 import { env } from 'cloudflare:workers'
 import type { SendTurnResult } from '../../shared/contract/runs.ts'
@@ -148,7 +148,7 @@ export interface Harness {
   status: Map<string, ChatStatus>
   ctx(now: number, d1?: D1Database): TickContext
   tick(now: number, id?: string, d1?: D1Database): Promise<void>
-  /** Delivers a turn's end to `routine-end` as P3 would (seam B's payload). */
+  /** Delivers a turn's end to `routine-end` as the scheduler would (with its payload). */
   end(turn: FakeTurn, now: number, e?: Partial<Pick<TurnEndPayload, 'outcome' | 'failure' | 'structuredOutput'>>, d1?: D1Database): Promise<void>
 }
 

@@ -1,12 +1,12 @@
-// A connection's tool snapshot (Stage 1 M4-H, N43): what a list stores, the bounds a tool must keep, our names for its
-// tools (N45), how fresh the list is, and the two operations inside the connection's object that route 168 and 169 run.
+// A connection's tool snapshot: what a list stores, the bounds a tool must keep, our names for its
+// tools, how fresh the list is, and the two operations inside the connection's object that route 168 and 169 run.
 //
 // - Only a complete list replaces the snapshot: every page, within the caps (200 tools in a snapshot, 100 confirmed). A
 //   failed or partial refresh changes no tool and marks nothing `gone` (drift.ts `listFailed`); the list stays stale, so
 //   calls stay blocked (`upstream_unavailable`) and a live connection shows `unavailable`.
 // - A tool the snapshot hasn't held is `new` and is never listed or called until the Inhouse team confirms it. A tool
 //   whose hash isn't the confirmed one is `changed`; one the list no longer names is `gone` (kept only when it was
-//   reviewed: a `new` tool that leaves is dropped); one outside the admission bounds, or that the SDK left out (#659), is
+//   reviewed: a `new` tool that leaves is dropped); one outside the admission bounds, or that the SDK left out, is
 //   `rejected` and its text isn't stored.
 // - A confirm is by name, hash and generation, against the `policyRev` the reviewer read (`ifRev`), and holds only in the
 //   generation it was made in (`confirmedGen`, record.ts): a new generation (a credential or binding change) needs a new
@@ -16,7 +16,7 @@
 //   (record.ts drops `list` on any new generation), never shared. A failed refresh isn't tried again for 30 s.
 // - Route 168 answers the stored snapshot. When it is stale it is refreshed first, through connectionCall (so the fence,
 //   pause and the destination rule hold) and drift.ts's `afterCall`, which is what stores it: the reviewer always reads
-//   what is stored, which is exactly what the model reads (M4-T), never a live answer.
+//   what is stored, which is exactly what the model reads, never a live answer.
 import type { Tool } from '@modelcontextprotocol/client'
 import { z } from 'zod'
 import type { ConnectionListFreshness, ConnectionState, ConnectionTool, ConnectionTools, HubErrorCode, HubResult } from '../index/contract'
@@ -29,7 +29,7 @@ import type { ObjectOpContext } from './hooks'
 import type { CallResult, ConnectionCallRequest } from './call'
 import { confirmedCount, hiddenNow, withSnapshot, type ConnectionRecord, type ConnectionToolRecord } from './record'
 
-/** N43's admission bounds. */
+/** The admission bounds. */
 export const TOOL_BOUNDS = {
   /** A schema's canonical JSON, in UTF-8 bytes. */
   schemaBytes: 16 * 1024,
@@ -44,27 +44,27 @@ export const TOOL_BOUNDS = {
   title: 200,
 } as const
 
-/** N43's freshness rules. */
+/** The freshness rules. */
 export const LIST_TTL = {
   maxMs: 3_600_000,
   legacyMs: 300_000,
   retryAfterFailureMs: 30_000,
   /**
-   * How long a refresh made for one call lets that call out, whatever the list's own `ttlMs` (#788: a server with no
-   * cache hint lists `ttlMs: 0`, and a short one may lapse during the call's own awaits). S-23: a read's `tools/call`
+   * How long a refresh made for one call lets that call out, whatever the list's own `ttlMs` (a server with no
+   * cache hint lists `ttlMs: 0`, and a short one may lapse during the call's own awaits). A read's `tools/call`
    * may take MCP_READ_TIMEOUT_MS (45 s) and the answer is checked against this when it lands, so the grace covers a
-   * read's longest path (round 1, #902): a handshake and a call, then on a session the server lost a new handshake and
+   * read's longest path: a handshake and a call, then on a session the server lost a new handshake and
    * the call once more (2 x (20 s + 45 s)), and a margin. It was 30 s, under the 20 s request timeout.
    */
   callGraceMs: 2 * (MCP_TIMEOUT_MS + MCP_READ_TIMEOUT_MS) + 10_000,
-  /** Route 168 lists again at most this often, even for a list that is never fresh (a `ttlMs` of 0, #788). */
+  /** Route 168 lists again at most this often, even for a list that is never fresh (a `ttlMs` of 0). */
   readFloorMs: 30_000,
 } as const
 
 /** The states a connection's list may be refreshed in: a credential that works (or none needed). */
 const REFRESHABLE: ReadonlySet<ConnectionState> = new Set(['needs_review', 'live', 'unavailable'])
 
-// ---------- admission (N43) ----------
+// ---------- admission ----------
 
 /** Where a JSON Schema keeps subschemas: a map of them, a list of them, or one. */
 const SCHEMA_MAPS = ['properties', 'patternProperties', '$defs', 'definitions', 'dependentSchemas'] as const
@@ -83,7 +83,7 @@ function pointer(root: unknown, ref: string): unknown {
     try {
       part = decodeURIComponent(raw).replaceAll('~1', '/').replaceAll('~0', '~')
     } catch {
-      // Not a valid escape (`%ZZ`): it names nothing (#788).
+      // Not a valid escape (`%ZZ`): it names nothing.
       return undefined
     }
     if (Array.isArray(node) && /^(0|[1-9][0-9]*)$/.test(part)) node = node[Number(part)]
@@ -93,7 +93,7 @@ function pointer(root: unknown, ref: string): unknown {
   return node
 }
 
-/** Whether a schema keeps N43's bounds: size, depth, property count, nested descriptions, local references only. */
+/** Whether a schema keeps the bounds: size, depth, property count, nested descriptions, local references only. */
 export function schemaWithinBounds(schema: unknown): boolean {
   if (!isObject(schema)) return false
   let text: string
@@ -121,7 +121,7 @@ export function schemaWithinBounds(schema: unknown): boolean {
         target = pointer(schema, target.$ref)
         if (target === undefined) return false
       }
-      // The target is held to the bounds wherever it lives (#788: under a key the walk doesn't know, say `x_defs`).
+      // The target is held to the bounds wherever it lives (under a key the walk doesn't know, say `x_defs`).
       if (!visit(target, level + 1)) return false
     }
     for (const k of SCHEMA_MAPS) {
@@ -160,8 +160,8 @@ export function schemaWithinBounds(schema: unknown): boolean {
 }
 
 /**
- * Whether a listed tool may be stored with its text (N43). The name is checked apart: a name the record can't hold isn't
- * stored at all. S-24: a tool's `outputSchema` is never judged: the hub never stores it, never shows it to the model or a
+ * Whether a listed tool may be stored with its text. The name is checked apart: a name the record can't hold isn't
+ * stored at all. A tool's `outputSchema` is never judged: the hub never stores it, never shows it to the model or a
  * reviewer, and never validates an answer against it (sdk.ts), so a large one no longer rejects a real tool. It still
  * counts in the definition's hash (hash.ts), so confirms made before this stay valid.
  */
@@ -173,7 +173,7 @@ export function toolWithinBounds(t: Tool): boolean {
   return true
 }
 
-// ---------- names (N45) ----------
+// ---------- names ----------
 
 const NAME_LIMIT = 50
 
@@ -186,7 +186,7 @@ async function sha256Hex(text: string): Promise<string> {
 export const baseHubName = (slug: string, tool: string): string => `${slug}_${tool.toLowerCase().replace(/[^a-z0-9]/g, '_')}`
 
 /**
- * Our names for the tools a list adds (N45): the base name when it fits in 50 and no other tool (held or listed) shares
+ * Our names for the tools a list adds: the base name when it fits in 50 and no other tool (held or listed) shares
  * it; else cut, ending in `_` and 6 hex characters of the server name's hash (more if even that is taken). Which tools
  * clash is read from the whole list and the record at once, so a name doesn't depend on page order. A name the record
  * already holds is never given again, even a `gone` tool's.
@@ -231,8 +231,8 @@ export type ListedTool = { tool: Tool; defHash: string; nameHash: string; reject
 export type ListRead = { tools: Tool[]; excluded: Tool[]; ttlMs: number | null; era: 'modern' | 'legacy' }
 
 /**
- * Every listed tool hashed and judged: the SDK's excluded ones are `rejected` (#659), as is any outside the bounds.
- * `marked`: a built connector's list (N50): each tool's read or write mark, which rides as its read-only hint, is hashed too,
+ * Every listed tool hashed and judged: the SDK's excluded ones are `rejected`, as is any outside the bounds.
+ * `marked`: a built connector's list: each tool's read or write mark, which rides as its read-only hint, is hashed too,
  * so a mark that changes is a changed tool (`changed`, confirmed again) like a changed description.
  */
 export async function readList(list: ListRead, marked = false): Promise<ListedTool[]> {
@@ -254,7 +254,7 @@ export async function readList(list: ListRead, marked = false): Promise<ListedTo
       try {
         within = toolWithinBounds(t)
       } catch {
-        // Anything the walk can't read is outside the bounds (#788), never a failed list.
+        // Anything the walk can't read is outside the bounds, never a failed list.
         within = false
       }
       out.push({ tool: t, defHash, nameHash: await sha256Hex(String(def.name)), rejected: excluded || !within })
@@ -304,7 +304,7 @@ export function nextTools(r: ConnectionRecord, listed: readonly ListedTool[]): {
       tools.push({ name: l.tool.name, hubName, title: null, description: '', inputSchema: {}, readOnlyHint: null, defHash: l.defHash, ...reviewed, hidden: 'rejected' })
       continue
     }
-    // Changed since its confirm: another hash, or a confirm from an older generation (#788: it holds only in its own,
+    // Changed since its confirm: another hash, or a confirm from an older generation (it holds only in its own,
     // so the screens, the copy and the line say so rather than calling the tool live).
     const changed = reviewed.confirmedHash !== null && (reviewed.confirmedHash !== l.defHash || reviewed.confirmedGen !== r.generation)
     const hint = l.tool.annotations?.readOnlyHint
@@ -338,7 +338,7 @@ export function nextTools(r: ConnectionRecord, listed: readonly ListedTool[]): {
  */
 export function withList(r: ConnectionRecord, listed: readonly ListedTool[], list: Pick<ListRead, 'era' | 'ttlMs'>, nowMs: number): ConnectionRecord {
   // A list read before the one stored now (its answer hashed while a newer one was stored): the newer one stays, its
-  // tools and time with it (#788). The list time never goes back.
+  // tools and time with it. The list time never goes back.
   if (r.list !== null && nowMs < r.list.fetchedAtMs) return r
   const next = nextTools(r, listed)
   if (!next.ok) return listFailed(r, next.code, nowMs)
@@ -359,25 +359,25 @@ export function listFailed(r: ConnectionRecord, code: HubErrorCode, nowMs: numbe
 }
 
 /**
- * The stored list marked no longer whole for later calls (a `HeaderMismatch` answer, N43): the next call refreshes
+ * The stored list marked no longer whole for later calls (a `HeaderMismatch` answer): the next call refreshes
  * first, and no list token a call holds (`refreshed`) matches an incomplete list. Its fetch time stays (the copy orders
  * by it), and so do the tools.
  */
 export const markedStale = (r: ConnectionRecord): ConnectionRecord => (r.list === null || !r.list.complete ? r : { ...r, list: { ...r.list, complete: false } })
 
-/** Whether a refresh should go out now: stale, refreshable, not paused, and no failure in the last 30 s (an address or a built connector, M4-B). */
+/** Whether a refresh should go out now: stale, refreshable, not paused, and no failure in the last 30 s (an address or a built connector). */
 export function shouldRefresh(r: ConnectionRecord, nowMs: number): boolean {
   if (isFresh(r, nowMs) || r.paused || !REFRESHABLE.has(r.state)) return false
   return r.lastError === null || nowMs >= r.lastError.atMs + LIST_TTL.retryAfterFailureMs
 }
 
-/** A read of route 168 lists again only when there is no list or it is `readFloorMs` old (a `ttlMs` of 0, #788). */
+/** A read of route 168 lists again only when there is no list or it is `readFloorMs` old (a `ttlMs` of 0). */
 export const shouldRefreshForRead = (r: ConnectionRecord, nowMs: number): boolean =>
   shouldRefresh(r, nowMs) && (r.list === null || !r.list.complete || nowMs >= r.list.fetchedAtMs + LIST_TTL.readFloorMs)
 
 /**
- * The list a call started on (#788): one a refresh made for it stored, or one usable when it began, by its fetch time.
- * `untilMs` (M4-T, #791): how long it lets this call out, fixed when the call started (from that list's own freshness,
+ * The list a call started on: one a refresh made for it stored, or one usable when it began, by its fetch time.
+ * `untilMs`: how long it lets this call out, fixed when the call started (from that list's own freshness,
  * never from a newer list's `ttlMs`). Absent on a token made before it existed: the stored list's `ttlMs` then.
  */
 export type Refreshed = { fetchedAtMs: number; untilMs?: number }
@@ -390,13 +390,13 @@ export type Refreshed = { fetchedAtMs: number; untilMs?: number }
 export function freshForCall(r: Pick<ConnectionRecord, 'list' | 'lastError'>, refreshed: Refreshed | undefined, nowMs: number): boolean {
   if (isFresh(r, nowMs)) return true
   if (!refreshed || r.list === null || !r.list.complete || r.lastError !== null) return false
-  // The stored list is the one the call started on or a newer one (#788: another call's refresh may store one while
-  // this call is in flight); the hash checks run against it. Until the deadline the call started with (#791).
+  // The stored list is the one the call started on or a newer one (another call's refresh may store one while
+  // this call is in flight); the hash checks run against it. Until the deadline the call started with.
   const until = refreshed.untilMs ?? refreshed.fetchedAtMs + r.list.ttlMs + LIST_TTL.callGraceMs
   return r.list.fetchedAtMs >= refreshed.fetchedAtMs && nowMs < until
 }
 
-/** A call's token for the list it starts on, its deadline fixed now from that list's own freshness (#791). */
+/** A call's token for the list it starts on, its deadline fixed now from that list's own freshness. */
 const tokenOf = (list: ConnectionListFreshness): Refreshed => ({ fetchedAtMs: list.fetchedAtMs, untilMs: list.fetchedAtMs + list.ttlMs + LIST_TTL.callGraceMs })
 
 type RefreshCtx = Pick<ObjectOpContext, 'read' | 'call' | 'now' | 'commit'>
@@ -404,18 +404,18 @@ type RefreshCtx = Pick<ObjectOpContext, 'read' | 'call' | 'now' | 'commit'>
 /**
  * The codes a list stopped before it was sent answers when the reason is the connection's own (no usable credential, a
  * refused destination): recorded as a failed refresh, so it backs off. A list stopped by a change (a confirm, a pause, a
- * new generation or state: `definition_changed`, `paused`, the state codes) is no failure: nothing is recorded (#788).
+ * new generation or state: `definition_changed`, `paused`, the state codes) is no failure: nothing is recorded.
  */
 const STOPPED_FAILURES: ReadonlySet<HubErrorCode> = new Set(['needs_key', 'credentials_rejected', 'key_unavailable', 'scope_mismatch', 'invalid_args'])
 
 /** A refresh's outcome: the record as it is after, and whether this refresh stored a complete list itself. */
 /**
- * `bytes` (M4-K1): what a script's refresh read, stored or not. `tooLarge`: the refresh was refused as too large for the
+ * `bytes`: what a script's refresh read, stored or not. `tooLarge`: the refresh was refused as too large for the
  * script's budget (its answer may have been refused unread, by its Content-Length, so `bytes` can be 0).
  */
 export type Refresh = { record: ConnectionRecord | null; stored: boolean; bytes?: number; tooLarge?: true; rejected?: true }
 
-/** A script's budget (M4-K1): what its read may still read, and for how long. */
+/** A script's budget: what its read may still read, and for how long. */
 type Budget = { bytes: number; ms: number }
 
 /**
@@ -434,13 +434,13 @@ async function refreshNow(ctx: RefreshCtx, budget?: Budget): Promise<Refresh> {
     return {
       record: ctx.read(), stored: res.ok, bytes,
       ...(!res.ok && res.error.code === 'result_too_large' ? { tooLarge: true as const } : {}),
-      // #810: a list read whole that the snapshot couldn't hold (drift.ts): the script's call is refused for that, not spent.
+      // A list read whole that the snapshot couldn't hold (drift.ts): the script's call is refused for that, not spent.
       ...(!res.ok && res.error.code === 'upstream_rejected' && res.sent === 'no' ? { rejected: true as const } : {}),
     }
   }
   if (res.ok) return { record: ctx.read(), stored: true }
   if (res.sent === 'no' && STOPPED_FAILURES.has(res.error.code) && (start.lastError === null || ctx.read()?.lastError?.atMs === start.lastError.atMs)) {
-    // Only on the list it started from (#791): a newer list another call stored meanwhile isn't this failure's.
+    // Only on the list it started from: a newer list another call stored meanwhile isn't this failure's.
     ctx.commit({ generation: start.generation, policyRev: start.policyRev, state: start.state }, x => (x.lastError?.atMs === start.lastError?.atMs && (x.list?.fetchedAtMs ?? null) === (start.list?.fetchedAtMs ?? null) ? listFailed(x, res.error.code, ctx.now()) : x))
   }
   return { record: ctx.read(), stored: false }
@@ -454,7 +454,7 @@ export async function refreshIfStale(ctx: RefreshCtx, opts: { forRead?: boolean;
 }
 
 /**
- * A read or write as the call path makes it (N43: "a call on a stale list refreshes first"): when the list is stale it
+ * A read or write as the call path makes it ("a call on a stale list refreshes first"): when the list is stale it
  * is refreshed, and only a refresh that stored a complete list itself lets this call out (`refreshed`) even when the
  * list's own `ttlMs` says it is stale already. A refresh that failed, or whose store a change overtook, gives no token,
  * so the call is refused as stale and sends nothing.
@@ -472,7 +472,7 @@ export async function callFresh(ctx: RefreshCtx, req: Exclude<ConnectionCallRequ
 }
 
 /**
- * A script's read on a stale list (M4-K1, N47): the refresh is held to the script's budget and charged to the read
+ * A script's read on a stale list: the refresh is held to the script's budget and charged to the read
  * (what it read is added to the call's `bytes`, stored or not, refused or not), and the read gets only what is left.
  */
 async function scriptCallFresh(ctx: RefreshCtx, req: Extract<ConnectionCallRequest, { kind: 'read' }>, budget: Budget): Promise<CallResult> {
@@ -529,7 +529,7 @@ export function confirmed(r: ConnectionRecord, req: ConfirmOp): { ok: true; reco
     // The reviewer saw another definition than the one held now.
     if (held.defHash !== t.defHash) return { ok: false, code: 'connect_stale', detail: 'hash' }
     if (held.hidden === 'gone' || held.hidden === 'rejected') return { ok: false, code: 'invalid_args', detail: `tool_${held.hidden}` }
-    // The floor (N50): a built connector's tool not marked `read` in code can't be confirmed `read` (the mark rides as the
+    // The floor: a built connector's tool not marked `read` in code can't be confirmed `read` (the mark rides as the
     // read-only hint). The confirmed mode is the authority; the mark only bounds it. A write mark may be confirmed `write` or `off`.
     if (r.binding.transport === 'connector' && t.mode === 'read' && held.readOnlyHint !== true) return { ok: false, code: 'invalid_args', detail: 'mark' }
   }

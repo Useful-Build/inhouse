@@ -1,5 +1,5 @@
-// Stage 1 M4 (M4-A): every list or record keyed by one of the shared closed sets covers every member, so a member added
-// to the set (an M4 package's new hub code, guardrail, operation, effect flag or connector) can't be missed by a list
+// Every list or record keyed by one of the shared closed sets covers every member, so a member added
+// to the set (a new hub code, guardrail, operation, effect flag or connector) can't be missed by a list
 // that names them one by one. Each set's members are written out once below under a mapped type, so the compiler fails
 // this file when the set gains or loses a member; each list is then compared with them, both ways.
 // Ways it can go wrong, written first:
@@ -78,7 +78,7 @@ describe('WriteOperationKey (failure 3)', () => {
     expect(sorted(WriteOperationArgSchema.options)).toEqual(all)
     expect(sorted(Object.keys(OPERATIONS))).toEqual(all)
     expect(sorted(OPERATION_KEYS)).toEqual(all)
-    // Stage 1 M7-K (N77): each key's words are its data (shared/packs) and its entry's server-only fields.
+    // Each key's words are its data (shared/packs) and its entry's server-only fields.
     // Compared with the declared data (core and every installed pack), not with the key list it was built from.
     const declared = [...CORE_OPERATIONS, ...PACKS.flatMap(p => p.operations)]
     expect(sorted(declared.map(o => o.key))).toEqual(all)
@@ -99,7 +99,7 @@ describe('Effects (failure 4)', () => {
   it("every operation's effects hold each flag, and no compiled operation is unreviewed", () => {
     for (const k of OPERATION_KEYS) {
       expect(sorted(Object.keys(OPERATIONS[k].effects)), k).toEqual(members(EFFECT_FLAGS))
-      // Stage 1 M4-W2 (N46): exactly the connection's write is unreviewed; every compiled operation isn't.
+      // Exactly the connection's write is unreviewed; every compiled operation isn't.
       expect(OPERATIONS[k].effects.unreviewed, k).toBe(OPERATIONS[k].connector === 'mcp')
     }
     expect(OPERATION_KEYS.filter(k => OPERATIONS[k].effects.unreviewed)).toEqual(['mcp.tool.call'])

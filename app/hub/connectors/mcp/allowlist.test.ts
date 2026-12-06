@@ -1,4 +1,4 @@
-// P5 W1 brief "Tests" 6 (allowlist), 7 (pause by account), 13 (one row per account) and the registry rules for
+// The allowlist, pause by account, one row per account and the registry rules for
 // oauth_mcp modules. Expected name lists are literals written here, never read from the allowlist module.
 import { fc, test } from '@fast-check/vitest'
 import { globSync } from 'node:fs'
@@ -19,7 +19,7 @@ afterEach(() => vi.restoreAllMocks())
 const SLACK_TOOLS_OFF = ['slack_list_channel_members', 'slack_list_user_channels', 'slack_read_channel', 'slack_read_thread', 'slack_read_user_profile', 'slack_search_channels', 'slack_search_public']
 const SLACK_TOOLS_ON = [...SLACK_TOOLS_OFF, 'slack_search_public_and_private'].sort()
 
-/** A test module standing in for W2's code-mode module on `shopify:store`. */
+/** A test module standing in for a code-mode module on `shopify:store`. */
 const shopifyA: ConnectorModule = {
   id: 'shopify',
   accountId: 'shopify:store',

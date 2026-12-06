@@ -1,4 +1,4 @@
-// `member_find` (Stage 1 M3-T, N28), called through the composed handler map the `inhouse` server serves, on the migrated
+// `member_find`, called through the composed handler map the `inhouse` server serves, on the migrated
 // test D1 (whose service rows, `Inhouse system` and `Smoke check`, are active). Ways it can fail, written first: a
 // removed or invited person, the Inhouse team or a service row is named; an email, title or role leaks; a person is
 // dropped ("Anh Do", or a name outside the shape); a name outside the shape is shown; a name that reads like an
@@ -101,7 +101,7 @@ describe('member_find', () => {
       { memberId: 'm_m3t_long_bad', nameShown: false, flags: ['instruction_word'] },
       { memberId: 'm_m3t_bad', nameShown: false, flags: ['instruction_word'] },
       { memberId: 'm_m3t_cyr', nameShown: false, flags: ['mixed_script'] },
-      // A Hangul filler joins words as a Hangul letter, so it mixes scripts too (#536).
+      // A Hangul filler joins words as a Hangul letter, so it mixes scripts too.
       { memberId: 'm_m3t_filler', nameShown: false, flags: ['instruction_word', 'mixed_script'] },
       { memberId: 'm_m3t_parts', nameShown: false, flags: [] },
       { memberId: 'm_m3t_null', nameShown: false, flags: [] },

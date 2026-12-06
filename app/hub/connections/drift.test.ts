@@ -1,7 +1,7 @@
-// Snapshot, confirm and drift end to end in the hub (Stage 1 M4-H, N43): the gateway's routes 168 and 169, the
-// connection's object, connectionCall with drift.ts's hooks, against M4-F's fixture servers. Every "nothing reached the
+// Snapshot, confirm and drift end to end in the hub: the gateway's routes 168 and 169, the
+// connection's object, connectionCall with drift.ts's hooks, against the fixture servers. Every "nothing reached the
 // server" claim is read from the fixtures' own request log, with a control in the same test that the path ran.
-// Ways it could go wrong, written first (N53's plants for H among them): a partial list replacing the snapshot; a failed
+// Ways it could go wrong, written first: a partial list replacing the snapshot; a failed
 // refresh marking tools `gone`; a stale list still callable; a confirm that ignores the generation; a new tool callable;
 // a changed tool callable before it is confirmed again; a confirm brought back by a remove and a new prepare; a list read
 // before a confirm stored over it; a refresh sent again and again while the server is down.
@@ -57,7 +57,7 @@ const confirm = (modes: Record<string, 'read' | 'write' | 'off'>, over: { genera
   })
 const call = (req: ConnectionCallRequest) => w.core(ID).connectionCall(ID, req)
 const read = (tool: string, args: Record<string, unknown> = { id: 'n1' }) => call({ kind: 'read', tool, args })
-/** A read as the read path makes it (M4-T): the list refreshed first when stale, then the call (snapshot.ts `callFresh`). */
+/** A read as the read path makes it (the list refreshed first when stale, then the call: snapshot.ts `callFresh`). */
 const freshRead = (tool: string, args: Record<string, unknown> = { id: 'n1' }) => {
   const core = w.core(ID)
   return callFresh({ read: () => record(), now: () => w.clock.ms, call: req => core.connectionCall(ID, req), commit: () => null }, { kind: 'read', tool, args })
@@ -154,7 +154,7 @@ describe('a remove and a new prepare do not bring a confirm back', () => {
     const hash = hashOf('notes_read')
     await confirm({ notes_read: 'read' })
     expect(await read('notes_read')).toMatchObject({ ok: true })
-    // The object loses its storage (the hub keeps no backup, N35): the index still lists it, so a remove takes it out.
+    // The object loses its storage (the hub keeps no backup): the index still lists it, so a remove takes it out.
     w.stores.delete(ID)
     w.evict(ID)
     expect(await G.removeConnection(w.deps(), server, { actor: inhouse, accountId: ID })).toMatchObject({ ok: true })
@@ -346,7 +346,7 @@ describe('freshness (N43)', () => {
     await tools()
     expect(record().list).toMatchObject({ complete: true })
     // The confirm is pinned to the old generation: nothing is callable, so the connection needs review again.
-    // ... and says so: hidden as changed until confirmed again (#788), so no screen or copy calls it live.
+    // ... and says so: hidden as changed until confirmed again, so no screen or copy calls it live.
     expect(record().tools.find(t => t.name === 'notes_read')).toMatchObject({ mode: 'read', hidden: 'changed', confirmedGen: changed.generation - 1 })
     expect(record().state).toBe('needs_review')
     expect(await read('notes_read')).toMatchObject({ ok: false, sent: 'no' })

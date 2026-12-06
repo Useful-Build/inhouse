@@ -1,11 +1,11 @@
-// `member_find` (Stage 1 M3-T, N28): the agent finds a person's member id by name, read-only. It replaces M2-G's team
-// line, so no name a person typed has to sit in the system prompt: here a name is a tool result, which is data.
+// `member_find`: the agent finds a person's member id by name, read-only. No name a person typed has to sit in the
+// system prompt: here a name is a tool result, which is data.
 //
 // Active people only (`kind = 'person'`, `status = 'active'`): never an invited or removed person, the Inhouse team or a
 // service row, never an email, a title or a role. Nobody is left out: a name comes back as typed only when it has the
 // team line's shape and no flag (`nameShown`), otherwise only the member id does; either way `flags` says when the
-// name reads like an instruction, mixes scripts in a word or holds letters of a script names aren't shown in (the
-// orchestrator's call on #471's reviews: a caught name is withheld, not shown with a warning). Matching is on the folded name (people/fold.ts), shown or not.
+// name reads like an instruction, mixes scripts in a word or holds letters of a script names aren't shown in (a caught
+// name is withheld, not shown with a warning). Matching is on the folded name (people/fold.ts), shown or not.
 import { z } from 'zod'
 import { all, stmt } from '../../../db/sql.ts'
 import { foldName, nameFlags, nameMatches, nameShown } from '../../../people/fold.ts'
@@ -20,7 +20,7 @@ export const MEMBER_FIND_QUERY_MAX = 80
 const RowSchema = z.object({ id: z.string(), name: z.string().nullable() })
 type Row = z.infer<typeof RowSchema>
 
-/** One person as the agent reads them (N28): `name` only when `nameShown` (the shape, no flag), exactly as typed. */
+/** One person as the agent reads them: `name` only when `nameShown` (the shape, no flag), exactly as typed. */
 export type FoundPerson = { memberId: string; name?: string; nameShown: boolean; flags: NameFlag[] }
 
 function person(r: Row): FoundPerson {

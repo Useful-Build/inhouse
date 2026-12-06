@@ -1,4 +1,4 @@
-// Routes 39 to 41 (p3-design 3 and 8.5) on the real migrations, D1 and R2. Expected headers are literals. Ways they can
+// Routes 39 to 41 on the real migrations, D1 and R2. Expected headers are literals. Ways they can
 // fail, written down first:
 //  1. an upload to another person's chat is kept, or answers anything but 404; a bad name or type is kept;
 //  2. a person lists another's chat files; Inhouse under a grant can't;
@@ -81,7 +81,7 @@ describe('route 39 (failure 1)', () => {
     const got = await get(personPrincipal(OWNER, 'member'), p.fileId)
     expect(await got.text()).toBe(`${HTML_STAMP}<html><script>1</script>`)
     expect(got.headers.get('content-disposition')).toBe(`attachment; filename="page.html"; filename*=UTF-8''page.html`)
-    // Review round 1 (Neon, Sonnet): never with its own type, so nothing can show it as a page or a picture from here.
+    // Never with its own type, so nothing can show it as a page or a picture from here.
     expect(got.headers.get('content-type')).toBe('application/octet-stream')
     const svg = await upload(chatId, '<svg onload="x"/>', 'pic.svg')
     expect(svg.status).toBe(201)
@@ -205,7 +205,7 @@ describe('route 41: the download name (round 1, the high)', () => {
       expect((await db.prepare('SELECT path FROM chat_files WHERE id = ?').bind(id).first<string>('path')), name).toBe(`outputs/${name}`)
     }
   })
-  // The extension lists of design 8.5's types, written here apart from caps.ts.
+  // The extension lists of the chat file types, written here apart from caps.ts.
   const EXT: Record<string, string[]> = {
     'application/pdf': ['pdf'], 'image/png': ['png'], 'image/jpeg': ['jpg', 'jpeg'], 'image/webp': ['webp'], 'image/gif': ['gif'], 'text/csv': ['csv'],
     'text/plain': ['txt', 'tsv', 'log', 'yaml', 'yml', 'ini', 'toml', 'ics', 'vcf', 'sql'], 'text/markdown': ['md', 'markdown'], 'application/json': ['json'],
@@ -226,7 +226,7 @@ describe('route 41: the download name (round 1, the high)', () => {
     expect(downloadName('data.2026.csv', 'text/csv')).toBe('data.2026.csv')
   })
   const RISKY = ['html', 'htm', 'svg', 'xml', 'js', 'mjs', 'py', 'sh', 'command', 'hta', 'bat', 'cmd', 'ps1', 'vbs', 'lnk', 'exe', 'msi', 'jar', 'scr']
-  // HTML and SVG (S-20) are stored made safe, so their own extensions are theirs to keep; every other type still never ends in one.
+  // HTML and SVG are stored made safe, so their own extensions are theirs to keep; every other type still never ends in one.
   test.prop([fc.constantFrom(...Object.keys(EXT).filter(t => t !== 'text/html' && t !== 'image/svg+xml')), fc.string({ minLength: 1, maxLength: 20 }), fc.constantFrom(...RISKY), fc.boolean()])(
     'every allowed type but HTML and SVG: a name ending in a risky extension (any case) never downloads with it last',
     (type, stem, risky, upper) => {
@@ -249,7 +249,7 @@ describe('route 41: refusals (round 1)', () => {
   it('a file in a deleted chat, a stored type off the allowed list, and a service principal are 404', async () => {
     const chatId = await newChat()
     const ok = await savedOutput(chatId, 'outputs/ok.csv', 'a,1\n', 'text/csv')
-    // HTML and SVG (S-20) and GIF (S-16) joined the list; a zip is still off it.
+    // HTML, SVG and GIF are on the list; a zip is still off it.
     const zip = await savedOutput(chatId, 'outputs/x.zip', 'PK', 'application/zip')
     expect((await get(personPrincipal(OWNER, 'member'), ok)).status).toBe(200)
     expect((await get(personPrincipal(OWNER, 'member'), zip)).status).toBe(404)

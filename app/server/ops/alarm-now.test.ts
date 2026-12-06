@@ -1,4 +1,4 @@
-// Route 67, `POST /api/ops/alarm`, the test build's alarm-now control (P4 wave 4, p4-w6.md OC 2), through the whole
+// Route 67, `POST /api/ops/alarm`, the test build's alarm-now control, through the whole
 // /api/* path (server/api.ts) with the real route table, the real access matrix, the real sign-in and the real
 // BrandAgent. Ways it can fail, written down first:
 //  1. it answers anything but 404 outside the test build (compiled out, or compiled in but not switched on), or runs a
@@ -224,8 +224,8 @@ describe('the off stand-in (failure 4)', () => {
   })
 })
 
-// The job timings kept across an eviction, and the observe control (2026-11-27: jobs.spec.ts failed on #454 and #455
-// because an override set in the BrandAgent's memory was gone by the time the turn's cut was due). Ways it can fail,
+// The job timings kept across an eviction, and the observe control (an override set in the BrandAgent's memory was
+// gone by the time the turn's cut was due). Ways it can fail,
 // written first: the overrides live in memory only, so a new instance reads the defaults; a load brings back a name or a
 // value the route refuses; observe writes anything, answers outside the test build, or leaves out the turn's cut facts.
 describe('the job timings kept in the object, and the observe control', () => {
@@ -260,7 +260,7 @@ describe('the job timings kept in the object, and the observe control', () => {
     expect(lines().length).toBeGreaterThan(0)
   })
 
-  // #460 review (Fable): the constructor's load is what the fix is, so it's proven on a second instance really built
+  // The constructor's load is what the fix is, so it's proven on a second instance really built
   // over the same storage; and a bad row must never throw there (a throw would reset the object on every construction).
   it('a second BrandAgent built over the same storage reads the kept timings (memory gone in between)', async () => {
     controlLines()

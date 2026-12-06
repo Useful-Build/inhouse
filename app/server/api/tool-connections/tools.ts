@@ -1,4 +1,4 @@
-// Routes 168 and 169 (Stage 1 M4-H, N43): a connection's stored tool snapshot, and confirming its tools. Both
+// Routes 168 and 169: a connection's stored tool snapshot, and confirming its tools. Both
 // `technical`; 168 allows the Inhouse team and Admins, 169 the Inhouse team alone, and each handler checks the caller
 // again (the hub checks its actor too).
 // - 168 answers the hub's stored snapshot: exactly the text the model reads, never a live list. When it is stale the hub

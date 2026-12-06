@@ -1,4 +1,4 @@
-// The model gate's look at one Messages request (p3-design 8.2), before anything is sent: what it may not carry (400
+// The model gate's look at one Messages request, before anything is sent: what it may not carry (400
 // before any call), the clamps, the price-affecting values, the byte bound and the projection `count_tokens` is asked
 // about. Pure: no I/O.
 //
@@ -13,7 +13,7 @@ import type { InputRate, PriceModifiers } from './pricing.ts'
 /** The highest `max_tokens` a call may ask for (clamped down to it). */
 export const MAX_OUTPUT_TOKENS = 32_000
 /**
- * The lowest `max_tokens` a call is clamped down to when its worst case doesn't fit what's left under the cap (S-45):
+ * The lowest `max_tokens` a call is clamped down to when its worst case doesn't fit what's left under the cap:
  * below it the call is sent as asked and refused, rather than started with too little room to answer.
  */
 export const MIN_CLAMPED_OUTPUT_TOKENS = 2_048
@@ -39,7 +39,7 @@ const COUNT_FIELDS = ['model', 'messages', 'system', 'tools', 'tool_choice', 'th
  * Top-level fields refused outright: the MCP connector, priority capacity, code execution's container, and on-demand
  * server-side compaction. Server-side compaction runs a summary inside the call whose tokens the top-level usage leaves
  * out ("The top-level input_tokens and output_tokens do not include compaction iteration usage", compaction docs, read
- * 2026-11-20); design 8.2 compacts with the CLI's own auto-compact at 600,000, whose summary is an ordinary call, so the
+ * 2026-11-20); the gate compacts with the CLI's own auto-compact at 600,000, whose summary is an ordinary call, so the
  * server-side kind is never needed.
  */
 const REFUSED_FIELDS = ['mcp_servers', 'service_tier', 'container', 'compaction'] as const

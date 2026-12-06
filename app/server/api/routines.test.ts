@@ -1,4 +1,4 @@
-// Routes 52 to 56 and route 33's routine-trace rule (P4 W2, p4-w2.md sections 9 and 10; test 10) through the real
+// Routes 52 to 56 and route 33's routine-trace rule through the real
 // request path (api.ts, the real routes, matrix rows, stores and migrations; sign-in and the BrandAgent stood in for).
 // Ways it can fail, written down first:
 //  1. a person switches, deletes or restores a routine that isn't theirs (not an Admin); an Admin or Inhouse under a
@@ -73,7 +73,7 @@ beforeAll(async () => {
   await addPerson(SAM)
   await addPerson(ADMIN, 'admin')
   await db.prepare("INSERT INTO members (id, kind, status, name, subject, created_at_ms) VALUES (?, 'inhouse', 'active', 'Ian', 's-ih', 1) ON CONFLICT DO NOTHING").bind(IH).run()
-  // The grant Inhouse writes under (the write's statement checks it is live in the table, L6).
+  // The grant Inhouse writes under (the write's statement checks it is live in the table).
   await db.prepare('INSERT INTO support_grants (id, created_by, created_at_ms, ends_at_ms) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING').bind(GRANT, ADMIN, NOW - 1000, NOW + 60_000).run()
 })
 afterAll(() => {
@@ -143,7 +143,7 @@ describe('routes 53, 55 and 56: switch, delete and restore', () => {
 
   it('the creator, an Admin and Inhouse under a grant may; another member may not, and a refusal writes nothing', async () => {
     const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW - 3 * 86_400_000 }))
-    // The marker before the refused attempts: they must leave no audit or Activity line (L2).
+    // The marker before the refused attempts: they must leave no audit or Activity line.
     const before = await lastLineId(db)
     const no = await send(person(SAM), 'PUT', `/api/routines/${r.id}/enabled`, { on: false, ifRev: 1 })
     expect(no).toEqual({ status: 403, body: { error: { code: 'forbidden', reason: 'not_owner' } } })
@@ -320,9 +320,9 @@ describe('route 33: a routine run\'s trace (OC 6)', () => {
     expect((await send(person(SAM), 'GET', '/api/traces/t_AlexTurnAAAAAAAAAAAAAA')).status).toBe(404)
     expect((await send(person(ALEX), 'GET', '/api/traces/t_AlexTurnAAAAAAAAAAAAAA')).status).toBe(200)
     expect((await send(person(SAM), 'GET', '/api/traces/t_OrphanTurnAAAAAAAAAAAA')).status).toBe(404)
-    // By its run id too (L4).
+    // By its run id too.
     expect((await send(person(SAM), 'GET', '/api/traces/r_RoutineRunAAAAAAAAAAAA')).status).toBe(200)
-    // A slot row naming a person's chat is never admitted for another person (L4).
+    // A slot row naming a person's chat is never admitted for another person.
     expect((await send(person(SAM), 'GET', '/api/traces/t_PersonSlotAAAAAAAAAAAA')).status).toBe(404)
   })
 })

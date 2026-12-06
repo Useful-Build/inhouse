@@ -1,4 +1,4 @@
-// MCP write call and confirmed write-tool listing tests (Stage 1 M4-W1, N46): wire counts for every branch against both
+// MCP write call and confirmed write-tool listing tests: wire counts for every branch against both
 // fixture eras (2026-07-28 modern and 2025-11-25 legacy), zero-POST refusals (`sent: 'no'`), legacy fresh session per
 // write, `listWriteTools`, and fast-check properties. Every "nothing left" assertion is read from the fixtures' request
 // log with a positive control in the same suite.
@@ -220,7 +220,7 @@ describe.each([
   it('input_required (state-only and with question): 1 POST each, sent: unknown', async () => {
     await prepareAndConfirm(url)
     // On 2026-07-28 modern, MRTR answers `needs_input` (never retried on a write); on 2025-11-25 legacy, MRTR is not in
-    // the protocol so the SDK rejects the shape as malformed (`upstream_malformed`, #695), still 1 POST and `sent: 'unknown'`.
+    // the protocol so the SDK rejects the shape as malformed (`upstream_malformed`), still 1 POST and `sent: 'unknown'`.
     const expectedCode = era === 'modern' ? 'needs_input' : 'upstream_malformed'
     // State-only: a read would retry once, a write NEVER retries.
     onToolCall(async (body, req, next) => {
@@ -412,7 +412,7 @@ describe.each([
     expect(reached(url)).toEqual([])
     w.resolvePublic = async () => true
 
-    // Refused destination via private IP in binding. Since #734 (M4-O1a, #795) no write can store this binding (checkRecord
+    // Refused destination via private IP in binding. No write can store this binding (checkRecord
     // runs bindingRefusal), so it's put raw: a record from before that check is still refused by the call itself.
     const saved = record()
     const priv: ConnectionRecord = {

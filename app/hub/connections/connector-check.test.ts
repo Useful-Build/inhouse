@@ -1,4 +1,4 @@
-// Route 167 and prepare for a built connector (Stage 1 M4-P2, N50), in plain Node over a fake transport: what the check asks
+// Route 167 and prepare for a built connector, in plain Node over a fake transport: what the check asks
 // the connector, what it answers, and when it ends a key. The real connector in the real loader is
 // connector-kit/tests/example.workers.test.ts. Ways it can fail, written first:
 //  1. the check passes on a key the service refused (`{ ok: false }` read as fine), or asks with a key it doesn't hold;

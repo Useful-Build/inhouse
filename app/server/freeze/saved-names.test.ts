@@ -1,6 +1,6 @@
-// Stage 1 M7-0b (N76): the saved and deployed names the product Worker holds, pinned where each is defined or written.
-// A rename orphans saved rows (D1, settings, routines, notices) or breaks a deployed binding, and M7 renames nothing
-// (the M7 plan, section 1): a change here is Lane 4 on its own. The hub's own names are pinned in hub/freeze/.
+// The saved and deployed names the product Worker holds, pinned where each is defined or written.
+// A rename orphans saved rows (D1, settings, routines, notices) or breaks a deployed binding, so a change here
+// is Lane 4 on its own. The hub's own names are pinned in hub/freeze/.
 // Expected values are literals written here.
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
@@ -33,7 +33,7 @@ describe('saved names (N76), product Worker side', () => {
       'shopify.inventory.restock': ['shopify.inventory.restock', 'shopify_inventory_restock'],
       'shopify.inventory.reduce': ['shopify.inventory.reduce', 'shopify_inventory_reduce'],
       'shopify.refund.create': ['shopify.refund.create', 'shopify_refund_create'],
-      'mcp.tool.call': ['mcp.tool.call', 'mcp.tool.call'], // never called by this name (N46): each connected write is listed under its own
+      'mcp.tool.call': ['mcp.tool.call', 'mcp.tool.call'], // never called by this name: each connected write is listed under its own
     })
   })
 

@@ -1,4 +1,4 @@
-// The one-batch migrations (CH-45, server/testing/migrations-batch.ts) against the plugin's step-by-step replay. This
+// The one-batch migrations (server/testing/migrations-batch.ts) against the plugin's step-by-step replay. This
 // file's DB was migrated by the setup file (apply-migrations.ts, the one batch); RESTORE_DB starts empty here and gets
 // the plugin's applyD1Migrations, one batch per migration. Ways it could go wrong, written down first:
 //  1. a table, index, trigger or view differs (a statement dropped, reordered past one it depends on, or run twice);

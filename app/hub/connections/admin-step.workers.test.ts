@@ -1,12 +1,12 @@
-// Stage 1 M4-X (N40, W1): the hub enforces the Admin's right on its own, with the product bypassed. Called straight through
+// The hub enforces the Admin's right on its own, with the product bypassed. Called straight through
 // the Worker's ConnectGateway exports (as a product that skipped its own check would), in workerd, with the real SignIn
-// objects and the fixture servers. Ways it can fail, written first (each a planted break in the PR body):
+// objects and the fixture servers. Ways it can fail, written first (each a planted break):
 //  1. an Admin starts a sign-in, or gives a key, on a connection prepared with "an Admin may give the login" off;
 //  2. an Admin does so on a connection that waits for the other kind, or for nothing (it has its credential);
 //  3. an Admin gives a hand-registered app, or reaches any method the Inhouse team alone may call;
 //  4. a refused Admin changes the connection (its generation, state or revision).
 // The same rule at a sign-in's return (another person, another kind, the right switched off before the code leaves) is
-// hub/oauth/flow.test.ts's ("who signs in, and where they come back"; "#795 round 1": the right withdrawn during the return).
+// hub/oauth/flow.test.ts's ("who signs in, and where they come back", including the right withdrawn during the return).
 import { exports } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import type { CallerScope, HubResult } from '../index/contract'
@@ -148,7 +148,7 @@ describe('an Admin\'s sign-in round trip at the hub (the test-fakes `authorize` 
   })
 })
 
-// #813 round 1 (Neon, High): an Admin's return is only ever a connection's, at the hub too. Called with the product bypassed,
+// An Admin's return is only ever a connection's, at the hub too. Called with the product bypassed,
 // an admin-kind return on Slack's state must neither finish Slack's connect nor spend the Inhouse team's pending state.
 describe('#813: the hub refuses an admin-kind return on a state that is not a connection\'s', () => {
   it('completeConnect and failConnect as `admin` on Slack\'s state answer actor; the Inhouse team\'s state still completes', async () => {
@@ -166,8 +166,8 @@ describe('#813: the hub refuses an admin-kind return on a state that is not a co
   })
 })
 
-// #813 round 1 (Sonnet, Medium): a forged connection state names a connection the index doesn't list; it is refused before
-// any connection object is addressed (the index is the one list of connections, N35).
+// A forged connection state names a connection the index doesn't list; it is refused before
+// any connection object is addressed (the index is the one list of connections).
 describe('#813: a return naming a connection the index doesn\'t list is refused before its object', () => {
   it('state_invalid (complete) and no account (fail) for an unlisted slug; a listed connection\'s forged state still reaches its object', async () => {
     const forged = (id: string) => `${btoa(id).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')}.${'Q'.repeat(43)}`
@@ -184,7 +184,7 @@ describe('#813: a return naming a connection the index doesn\'t list is refused 
   })
 })
 
-// #813 round 1 (Neon, Medium): the hook's `authorize` asks the singleton test-fakes object (where every connection's login
+// The hook's `authorize` asks the singleton test-fakes object (where every connection's login
 // server lives on a deployed test hub), never this isolate's own fixtures.
 describe('#813: the `authorize` op goes through the test-fakes object', () => {
   it('sends one GET with manual redirects to the stub, answers its redirect; refuses other hosts and http before the stub', async () => {

@@ -1,4 +1,4 @@
-// The writers' rules without a database (p4-w4 tests 8 and 9, the pure part). Ways it can fail, written down first:
+// The writers' rules without a database, the pure part. Ways it can fail, written down first:
 //  1. a field the template doesn't declare (or an inherited key such as toString), a missing field, a value with a
 //     capital, a space, an @ or an m_ prefix, a negative or fractional count gets through;
 //  2. a template names a slot nobody fills (a field it doesn't declare), or a table row carries a name slot;
@@ -74,7 +74,7 @@ describe('the tables (failure 2)', () => {
       for (const s of slotsOfRow([t.text, t.who])) expect(allowed.has(s), `${id} slot ${s}`).toBe(true)
     }
     for (const id of ['morning_check_found', 'check_found_later', 'routine_failed', 'privacy_customer_redact', 'privacy_data_request', 'privacy_shop_redact', 'job_finished', 'connection_tool_changed', 'connection_admin_step', 'connection_login_given']) expect(NOTICE_TEMPLATES[id]!.body, id).toBeUndefined()
-    // P5 W4's eleven rows (p5-w4 section 3) carry a body; its own test checks them against a hand-copied list.
+    // The eleven rows that carry a body; its own test checks them against a hand-copied list.
     expect(Object.keys(NOTICE_TEMPLATES).sort()).toEqual([
       'approval_expired', 'approval_failed', 'approval_lapsed', 'approval_sent', 'approval_waiting', 'check_found_later', 'connection_admin_step', 'connection_login_given', 'connection_tool_changed', 'job_finished', 'job_stopped', 'morning_check_found',
       'needs_check', 'notify_chat_message', 'notify_chat_report', 'notify_message', 'notify_report', 'notify_routine_message', 'notify_routine_report', 'privacy_customer_redact', 'privacy_data_request', 'privacy_shop_redact', 'question_closed', 'question_waiting', 'restore_reconciled', 'routine_failed',
@@ -112,14 +112,14 @@ describe('checkActivity (failure 3)', () => {
 
 describe('checkNotice (failures 3 and 4)', () => {
   const body = (max: number): NoticeTemplate => ({ source: 'test', text: 'T', who: 'W', fields: {}, body: { max } })
-  // The eleven P5 kinds and their maximums, as a literal list (p5-w4.md section 3), plus P4's own two.
+  // The eleven body-carrying kinds and their maximums, as a literal list, plus the two older kinds.
   const P5: [string, number][] = [
     ['notify_message', 3122], ['notify_report', 3122],
     ['notify_chat_message', 3122], ['notify_chat_report', 3122],
     ['notify_routine_message', 3122], ['notify_routine_report', 3122],
     ...['approval_waiting', 'approval_lapsed', 'approval_sent', 'approval_failed', 'needs_check', 'approval_expired', 'restore_reconciled', 'question_waiting', 'question_closed'].map(k => [k, 300] as [string, number]),
   ]
-  // Stage 1 M1-B: a stopped job's notice always says why (its own row's body, required).
+  // A stopped job's notice always says why (its own row's body, required).
   const M1B: [string, number][] = [['job_stopped', 300]]
   const table: Record<string, NoticeTemplate> = { ...NOTICE_TEMPLATES, ...Object.fromEntries(P5.map(([k, max]) => [k, body(max)])) }
   const base: NoticeInput = { id: 'n1', audience: 'team', template: 'morning_check_found', fields: { items: 2 }, icon: 'x', link: { to: 'page', page: 'today' }, atMs: 1 }
@@ -170,7 +170,7 @@ describe('checkNotice (failures 3 and 4)', () => {
     const withPerson = { ...table, p: { source: 's', text: '{person} did it', who: 'W', fields: {} } }
     expect(() => checkNotice(withPerson, { ...base, template: 'p', fields: {} })).toThrow(/needs a personId/)
     expect(() => checkNotice(withPerson, { ...base, template: 'p', fields: {}, personId: 'm_dana' })).not.toThrow()
-    // Stage 2 A5 L4: chat notices require personId; routine notices refuse personId.
+    // Chat notices require personId; routine notices refuse personId.
     for (const tpl of ['notify_chat_message', 'notify_chat_report'] as const) {
       expect(() => checkNotice(NOTICE_TEMPLATES, { ...base, template: tpl, fields: {}, body: 'hi' }), tpl).toThrow(/needs a personId/)
       expect(() => checkNotice(NOTICE_TEMPLATES, { ...base, template: tpl, fields: {}, body: 'hi', personId: 'm_dana' }), tpl).not.toThrow()

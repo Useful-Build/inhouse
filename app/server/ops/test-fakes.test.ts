@@ -220,7 +220,7 @@ describe('hub: the egress route\'s own handler with a run scope (failure 5)', ()
     const r = await runTestFakes({ op: 'hub', method: 'callTool', name: 'notes_read', args: { id: 'n1' } }, envWith({ HUB }))
     expect(r).toEqual({ status: 200, body: { ok: false, error: { code: 'upstream_rejected', message: 'refused upstream' } } })
     expect(calls).toMatchObject([{ s: { kind: 'run', principalId: 'm_test_fakes' }, name: 'notes_read', args: { id: 'n1' } }])
-    // A name the read list doesn't name never reaches the hub (the egress's own check, N14): the route's refusal, marked.
+    // A name the read list doesn't name never reaches the hub (the egress's own check): the route's refusal, marked.
     expect(await runTestFakes({ op: 'hub', method: 'callTool', name: 'notes_delete', args: { id: 'n1' } }, envWith({ HUB }))).toEqual({
       status: 200, body: { ok: false, error: { code: 'not_listed', message: "not_listed: this tool isn't available to run right now, so it didn't run and nothing outside Inhouse was changed. Only reading tools run here, and only while their app is connected: if the person expected it to work, ask them to check its app in Tools (it may be paused or need a reconnect)." }, refusedBy: 'egress' },
     })
@@ -403,7 +403,7 @@ describe('the off stand-in (failure 8)', () => {
   })
 })
 
-// Stage 1 M3-J: the egress record for the forced-fetch leak case. Ways it could fail: rows before `after` come back, the
+// The egress record for the forced-fetch leak case. Ways it could fail: rows before `after` come back, the
 // order isn't the record's, a row carries more than its host, verdict and code, or a malformed `after` is taken.
 describe('egress: the web egress record after a row', () => {
   it('answers the rows after `after`, oldest first, with the newest row\'s number; a bad `after` is 400', async () => {

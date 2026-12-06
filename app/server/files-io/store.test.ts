@@ -1,4 +1,4 @@
-// The chat files store (p3-design 8.5, 0120) on the real migrations, D1 and R2. Byte fixtures are written here, apart
+// The chat files store (0120) on the real migrations, D1 and R2. Byte fixtures are written here, apart
 // from the sniffer. Ways it can fail, written down first:
 //  1. two PUTs racing for a turn's last output slot both get it, or a freed slot isn't free again;
 //  2. a confirm with the wrong hash (or another turn's) saves something; a repeat or a retry after a lost reply saves
@@ -44,7 +44,7 @@ function zip(entries: [string, string][]): Uint8Array<ArrayBuffer> {
 }
 
 describe('byte fixtures (failure 4)', () => {
-  // S-20: HTML and SVG are kept as made safe (the fifth column is what's stored); a CSV that opens with a tag stays a CSV.
+  // HTML and SVG are kept as made safe (the fifth column is what's stored); a CSV that opens with a tag stays a CSV.
   const cases: [string, Uint8Array<ArrayBuffer>, string, string | null, Uint8Array<ArrayBuffer>?][] = [
     ['HTML', bytesOf('<!DOCTYPE html><html><script>alert(1)</script>'), 'page.txt.html', 'text/html', bytesOf(`<!DOCTYPE html>${HTML_STAMP}<html><script>alert(1)</script>`)],
     ['HTML named csv', bytesOf('<script>alert(1)</script>,a'), 'data.csv', 'text/csv'],
@@ -188,7 +188,7 @@ describe('uploads (failures 3, 5)', () => {
     if ('refused' in c) throw new Error('refused')
     expect(await files.inputsOf(chatId, [a.id, c.id])).toEqual({ missing: [c.id] })
     expect(await files.saveInput({ chatId, name: 'x.gif', request: body(bytesOf('GIF89a')), createdBy: 'm_files_owner', nowMs: 5 })).toEqual({ refused: 'type_not_allowed' })
-    // S-20: an HTML attachment is kept, with the no-network CSP stamped in.
+    // An HTML attachment is kept, with the no-network CSP stamped in.
     const page = await files.saveInput({ chatId, name: 'x.html', request: body(bytesOf('<html>')), createdBy: 'm_files_owner', nowMs: 5 })
     if ('refused' in page) throw new Error('refused')
     expect(page.contentType).toBe('text/html')

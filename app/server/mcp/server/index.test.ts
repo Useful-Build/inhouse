@@ -1,4 +1,4 @@
-// The `inhouse` MCP server's wire (p3-design section 10). Ways it can fail, written down first:
+// The `inhouse` MCP server's wire. Ways it can fail, written down first:
 //  1. a JSON-RPC message answered wrong: an unknown method, bad params, a notification or a client response not 202
 //     with no body, a batch or a broken body not refused, GET or DELETE not 405, a foreign Origin or protocol version let
 //     through, `initialize` not negotiating (echo a version it speaks, else its newest);
@@ -6,8 +6,8 @@
 //     agent-tools, never read from the registry), or a tool without an object input schema;
 //  3. an unbuilt tool doing anything but a typed `not_available_yet`; an unknown tool not a protocol error; bad
 //     arguments not a tool error the agent can read;
-//  4. a routine's run (the system row) saving a "person" fact (A1's ask H);
-//  5. a description that promises what P3 doesn't do (history over routine runs; notifications by email).
+//  4. a routine's run (the system row) saving a "person" fact;
+//  5. a description that promises what the server doesn't do (history over routine runs; notifications by email).
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { handleMcp } from './index.ts'
@@ -25,32 +25,32 @@ const THE_20 = [
   'routine_create', 'routine_list', 'routine_update', 'routine_delete', 'routine_run_now',
   'history_search', 'history_read',
   'notification_send',
-  // Stage 1 M3-T (N28): the read-only member lookup.
+  // The read-only member lookup.
   'member_find',
   'team_request_create', 'team_request_list',
-  // P6a brand skills (master plan standing decision 6).
+  // Brand skills.
   'skill_save',
-  // Stage 2 S-38: the Library tools.
+  // The Library tools.
   'library_search', 'library_get',
 ]
 const THE_6 = ['memory_search', 'memory_save', 'approval_request', 'question_ask', 'history_search', 'notification_send']
 const BUILT = ['memory_search', 'memory_save', 'memory_update', 'memory_forget', 'memory_list', 'history_search', 'history_read',
-  // P4 W2: the routine tools.
+  // The routine tools.
   'routine_create', 'routine_list', 'routine_update', 'routine_delete', 'routine_run_now',
-  // P5 W4: notification_send.
+  // The notification_send tool.
   'notification_send',
-  // Stage 1 M3-T: member_find (its own tests: tools/team/member-find.test.ts).
+  // The member_find tool (its own tests: tools/team/member-find.test.ts).
   'member_find',
-  // P6a W3: the Inhouse team tools.
+  // The Inhouse team tools.
   'team_request_create', 'team_request_list',
-  // P6a brand skills.
+  // Brand skills.
   'skill_save',
-  // Stage 1 M2-E: the approval tools (their own tests: tools/approvals/tools.test.ts).
+  // The approval tools (their own tests: tools/approvals/tools.test.ts).
   'approval_request', 'approval_get', 'approval_list', 'approval_withdraw',
-  // Stage 2 S-38: the Library tools (their own tests: tools/library/tools.test.ts).
+  // The Library tools (their own tests: tools/library/tools.test.ts).
   'library_search', 'library_get']
 
-/** `extra`: more of the handler's deps (Stage 1 M2-Q's `questions`). */
+/** `extra`: more of the handler's deps (`questions`). */
 type Extra = { questions?: boolean }
 const post = (body: string, headers: Record<string, string> = {}, scope = SCOPE, extra: Extra = {}) =>
   handleMcp(new Request('http://egress.internal/mcp/', { method: 'POST', body, headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...headers } }), scope, { db, now: () => NOW, ...extra })
@@ -201,7 +201,7 @@ describe('descriptions promise only what P3 does (failure 5)', () => {
     const d = Object.fromEntries((body as { result: { tools: { name: string; description: string }[] } }).result.tools.map(t => [t.name, t.description]))
     expect(d.history_search).not.toMatch(/routine|run\b|activity/i)
     expect(d.history_read).not.toMatch(/routine|run\b/i)
-    // P5 W4's description (p5-w4.md section 2): the bell for members; since M2-N (Q3 = A) a listed channel's post follows the
+    // The description: the bell for members; a listed channel's post follows the
     // same rule as any Slack post (a person's OK unless a standing permission covers it), and no stage is named; email named
     // only to rule it out. It never promises a post goes out on its own.
     expect(d.notification_send).toContain('reaches their bell in the app (never a Slack DM, never email)')
