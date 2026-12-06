@@ -258,6 +258,6 @@ test('Data: no text written in the demo agent\'s code or the demo switches names
   const texts = demoCodeText()
   expect(texts.length, 'the demo code was read').toBeGreaterThan(200)
   // Not shown to a person: the sample data's own `stage` key, and the errors thrown when the sample data itself is wrong ("Sample data: ...").
-  const shown = texts.filter(t => t !== 'agent/mock.ts: stage' && !t.startsWith('agent/mock.ts: Sample data:'))
+  const shown = texts.filter(t => t !== 'agent/mock-data.ts: stage' && !t.startsWith('agent/mock-data.ts: Sample data:'))
   expect(shown.filter(t => /\bstages?\b/i.test(t) || /\b(Watch|Act)\b/.test(t) || /\bRun\b(?! now)/.test(t)).map(t => t.slice(0, 100))).toEqual([])
 })
