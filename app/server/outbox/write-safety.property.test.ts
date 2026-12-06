@@ -2393,6 +2393,23 @@ describe('the write-safety gate (M3-W): every operation, batches, admin cards, l
     expect(card).toEqual({ state: 'waiting', approver_kind: 'admins' })
   })
 
+  it('a member removed from the team during the hold of a refund an admin approved: it doesn\'t go', async () => {
+    // Removal ends the member's grants but not their approved cards: the claim's own check that the asker is still an
+    // active person is what stops this one (planted fault skip-asker-active, which the random sequences reach only on
+    // some runs: deep.yml's first run missed it on seed 1).
+    const out = await runSequence([
+      askFor(0, 'refund'),
+      { ...answer(2, 'approve'), newest: true } as Step,
+      { k: 'remove', who: 0 },
+      { k: 'tick', ms: 11_000, alarm: SEND },
+      { k: 'tick', ms: 2_000, alarm: SEND },
+    ], { ceiling: true, m3: true })
+    expect(out.problems).toEqual([])
+    expect(out.effects).toBe(0)
+    const asker = await db.prepare("SELECT m.status FROM outbox_actions a JOIN members m ON m.id = a.asked_by WHERE a.operation = 'shopify.refund.create'").first<string>('status')
+    expect(asker).toBe('removed')
+  })
+
   it('the product\'s state (no ceiling row): no M3 request is admitted and nothing reaches an upstream', async () => {
     const noCeiling = m3StepArb.filter(s => s.k !== 'ceiling')
     await fc.assert(fc.asyncProperty(fc.array(noCeiling, { minLength: 10, maxLength: 40 }), async steps => {
