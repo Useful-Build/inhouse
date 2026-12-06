@@ -2,7 +2,9 @@
 // its detail is counts, ages and store names only.
 // - `backup_fresh`: the newest complete backup (a manifest) is at most 26 hours old.
 // - `retention_fresh`: every retention store has a `done` run in the deletion log within 26 hours (the handler runs
-//   store by store, so each store's own newest `done` counts), with 26 hours of grace for a store whose retention work was just enabled.
+//   store by store, so each store's own newest `done` counts), with 26 hours of grace for a store whose retention work was just enabled,
+//   and for a D1 store whose table a migration applied within 26 hours first made (a release that adds a store: its
+//   first run is the next 03:30 UTC one).
 // - `retention_overdue`: no store holds a row older than its cutoff plus two days (the daily run's slack). It reads D1
 //   only, so the BrandAgent's own storage isn't in it (its job's freshness is), and a chat busy in the object is too
 //   rare to exclude here: a chat with a live or waiting session has recent activity, so it isn't past its period.
@@ -21,7 +23,7 @@ import { tables } from '../../../ops/tables/index.ts'
 import { brandRetentionSettings, retentionStores } from '../retention-handlers.ts'
 import { backupManifestKey } from '../../db/r2-keys.ts'
 import type { KeyedBucket } from '../../db/r2-keys.ts'
-import { first, stmt } from '../../db/sql.ts'
+import { all, first, stmt } from '../../db/sql.ts'
 import type { Signal, SignalResult } from './types.ts'
 
 const HOUR = 3_600_000
@@ -31,13 +33,35 @@ export const OVERDUE_SLACK_MS = 2 * DAY
 
 type Bucket = Pick<KeyedBucket, 'get' | 'list'>
 
+/** A `d1_migrations.applied_at` (UTC, `YYYY-MM-DD HH:MM:SS`) in milliseconds. */
+const appliedAtMs = (at: string) => Date.parse(`${at.replace(' ', 'T')}Z`)
 /** When the deployment's first migration was applied (UTC), or null when D1 doesn't say. */
 export async function deployedAtMs(db: D1Database): Promise<number | null> {
   const r = await first<{ at: string | null }>(db, stmt('SELECT MIN(applied_at) AS at FROM d1_migrations'))
-  const ms = r?.at ? Date.parse(`${r.at.replace(' ', 'T')}Z`) : NaN
+  const ms = r?.at ? appliedAtMs(r.at) : NaN
   return Number.isFinite(ms) ? ms : null
 }
 const young = (deployed: number | null, nowMs: number) => deployed !== null && nowMs - deployed < FRESH_MS
+
+/** The migrations this build ships, read by Vite at build time (server/ops/signals/core.ts reads the same files). */
+const MIGRATIONS = import.meta.glob<string>('../../migrations/*.sql', { query: '?raw', import: 'default', eager: true })
+/**
+ * Each table's first migration (its name without `.sql`): the first, in file order, to `CREATE` the table or rename one
+ * to its name, comments aside. A table rebuilt later (made anew, then renamed back) keeps its first.
+ */
+export function firstMigrations(files: Record<string, string> = MIGRATIONS): Map<string, string> {
+  const firsts = new Map<string, string>()
+  for (const path of Object.keys(files).sort()) {
+    const name = path.slice(path.lastIndexOf('/') + 1).replace(/\.sql$/, '')
+    const sql = files[path]!.replace(/--[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '')
+    for (const m of sql.matchAll(/CREATE\s+(?:VIRTUAL\s+|TEMP\s+|TEMPORARY\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?["`[]?(\w+)|RENAME\s+TO\s+["`[]?(\w+)/gi)) {
+      const table = m[1] ?? m[2]!
+      if (!firsts.has(table)) firsts.set(table, name)
+    }
+  }
+  return firsts
+}
+let firsts: Map<string, string> | undefined
 
 /** The newest complete backup's age: red when there's none (after the first day), or it's older than 26 hours. */
 export async function backupFresh(db: D1Database, bucket: Bucket, nowMs: number): Promise<SignalResult> {
@@ -80,7 +104,17 @@ export async function retentionFresh(db: D1Database, bucket: Bucket, nowMs: numb
     const at = enabledAt[retentionGroups[store]]
     return at !== undefined && nowMs - at < FRESH_MS && !hasRetentionWork(store, { [store]: null })
   }
-  const stale = enabled.filter(s => !seen.has(s) && !graced(s))
+  let stale = enabled.filter(s => !seen.has(s) && !graced(s))
+  // A store a release just added has had no night yet: its table's first migration was applied within 26 hours.
+  if (stale.length > 0) {
+    firsts ??= firstMigrations()
+    const applied = new Map((await all<{ name: string; applied_at: string }>(db, stmt('SELECT name, applied_at FROM d1_migrations'))).map(r => [r.name.replace(/\.sql$/, ''), appliedAtMs(r.applied_at)]))
+    const isNew = (store: string) => {
+      const at = applied.get(firsts!.get(store) ?? '')
+      return tables.some(t => t.kind === 'd1' && t.name === store) && at !== undefined && nowMs - at < FRESH_MS
+    }
+    stale = stale.filter(s => !isNew(s))
+  }
   if (stale.length > 0 && young(await deployedAtMs(db), nowMs)) return { ok: true, detail: 'no run yet (deployed under 26h ago)' }
   return stale.length === 0 ? { ok: true, detail: `${enabled.length} stores` } : { ok: false, detail: `no run in 26h: ${stale.join(', ')}` }
 }
