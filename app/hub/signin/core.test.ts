@@ -1,4 +1,7 @@
 import { fc, test } from '@fast-check/vitest'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BACKOFF_MS, describeMcpScopes, EXPIRY_MARGIN_MS, MAX_PENDING_TTL_MS, REJECTED_COOLDOWN_MS, SignInCore } from './core'
 import { ACCOUNT, API, harness, LIFETIME_S, MemStore, readQuery, ringJson, SCOPES, START_MS, type Harness } from './testing/kit'
@@ -688,5 +691,22 @@ describe('the grant and re-seal log lines', () => {
       { event: 'signin_grant', accountId: ACCOUNT, code: 'upstream_unavailable', generation: 1, state: 'active', failures: 1 },
       { event: 'signin_grant', accountId: ACCOUNT, code: 'credentials_rejected', generation: 1, state: 'failed', failures: 2 },
     ])
+  })
+})
+
+describe('the core stays inside SignIn', () => {
+  // The core's shared members are TypeScript-protected, not engine-private, so this pins that nothing outside SignIn holds one.
+  const root = fileURLToPath(new URL('../', import.meta.url).href)
+  const read = (f: string) => readFileSync(join(root, f), 'utf8')
+  const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+  it('signin.ts keeps it in #core and only calls its methods: never returns, passes or stores it', () => {
+    const src = strip(read('signin/signin.ts'))
+    expect(src.match(/#core\b/g)?.length, 'the core was read').toBeGreaterThan(2)
+    expect(src.match(/#core\b(?!\.\w+\(|: SignInCore\b| = new SignInCore\()/g)).toBeNull()
+  })
+  it('no deployable hub file but signin.ts constructs or extends a SignInCore', () => {
+    const files = (readdirSync(root, { recursive: true }) as string[]).filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts') && !f.includes('node_modules') && !/(^|\/)testing\//.test(f) && !/^packs\/[^/]+\/test-kit\.ts$/.test(f))
+    const makers = files.filter(f => /new SignInCore\(|extends SignInCore\b/.test(strip(read(f))))
+    expect(makers).toEqual(['signin/signin.ts'])
   })
 })

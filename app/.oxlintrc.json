@@ -398,7 +398,6 @@
         "hub/codemode/types-gen.ts",
         "hub/connections/write.test.ts",
         "hub/oauth/flow.ts",
-        "hub/signin/core.ts",
         "runner/image/probes/run.ts",
         "runner/test/files/files.test.ts",
         "runner/test/protocol/wire.test.ts",
