@@ -4,7 +4,10 @@
 //     caller sent (a changed send dedupes); key order or an `undefined` changes it;
 //  2. a path that makes a turn final skips the one `storeFinal` step, or runs it twice.
 import { describe, expect, it } from 'vitest'
-import coreSource from './core.ts?raw'
+// The core is split across core.ts and its core-*.ts parts; the guard below reads every part, so a final-state write in
+// any of them is seen.
+const coreParts = import.meta.glob<string>(['./core.ts', './core-*.ts', '!./core-*.test.ts'], { query: '?raw', import: 'default', eager: true })
+const coreSource = Object.keys(coreParts).sort().map(k => coreParts[k]).join('\n')
 import { canonicalJson, submitPayloadHash } from './run-start.ts'
 import { MEMBER, ev, inAgent, settle, MIN } from '../../testing/brand-agent/core-harness.ts'
 import type { TurnRow } from './core.ts'
@@ -95,7 +98,9 @@ describe('one final-state step on every path (failure 2)', () => {
 
 describe('only storeFinal writes a final state (L10)', () => {
   it('no other UPDATE of turns sets state to ended, cancelled or a bound value', () => {
-    const start = coreSource.indexOf('  private storeFinal(')
+    expect(Object.keys(coreParts)).toContain('./core.ts')
+    expect(Object.keys(coreParts).length).toBeGreaterThan(1)
+    const start = coreSource.search(/\n {2}(private|protected) storeFinal\(/)
     const end = coreSource.indexOf('\n  }\n', start)
     expect(start).toBeGreaterThan(0)
     const outside = coreSource.slice(0, start) + coreSource.slice(end)

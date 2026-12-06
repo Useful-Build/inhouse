@@ -1,0 +1,398 @@
+// MockAgent, part 2 of 3: plain reads and writes, records with a rev, notifications and the library.
+import { library, notifications } from './data'
+import { routineIdOf, sampleAt, sampleRuns } from './data'
+import type { ResourceKey, AgentErrorCode, AgentNotification, AgentState, Instant, LibraryFile, RoutineRun, Scenario, SetAsideReason, TeamRequest, WaitingMemory } from './types'
+import { AgentError } from './types'
+import type { BatchCovers, ConnectionDetail, ConnectionsClient, ConnectionToolsAnswer } from './types'
+import { demoNow } from './demo-clock'
+import { instantOf } from '../lib/format'
+import { NOT_FOUND, REASON } from '../../shared/contract/error-codes'
+import { ROUTINE_RUNS_MAX } from '../../shared/contract/keys'
+import type { RoutineHistoryRun, RoutineRunHistory } from '../../shared/contract/routines'
+import type { ActionCard, ActionChoice, ActionFilter, ActionItemsPage, ActionResolution } from '../../shared/contract/actions'
+import type { MockActions } from './mock-actions'
+import type { MockConnections } from './mock-connections'
+import type { MockJobs } from './mock-jobs'
+import type { Permission } from '../../shared/contract/permissions'
+import type { CeilingList, CeilingRow, UpdateCeilingInput } from '../../shared/contract/ceiling'
+import type { Question } from '../../shared/contract/questions'
+import type { Job } from '../../shared/contract/jobs'
+import { MEMBERS_APPROVE_SETTING, meetsRule, settingRow } from '../../shared/contract/settings-table'
+import { isSupportedTimeZone } from '../lib/format'
+import { pendingIds } from '../state/derive'
+import { ME_ID, SAVE_FAILED, isNoData, DEMO_VIEW, APPROVAL_SENT_BACK, APPROVAL_WAITING, linkOf, noticeId, problemOf, DATA, DATA_FOR } from './mock-data'
+import type { SentBack, HandedOver, RawNotification } from './mock-data'
+import { WAITING_REFUSED, DECIDING_REFUSED, isRole } from './mock-saved'
+import type { Server } from './mock-saved'
+import { MockAgentCore } from './mock-core'
+
+export class MockAgentRecords extends MockAgentCore {
+
+  // ----- plain reads and writes -----
+
+  setToggle(key: string, on: boolean) {
+    const row = settingRow(key)
+    if (row && row.scope !== 'personal') { const refused = this.refuseMember<void>(); if (refused) return refused }
+    // `r:<routine>` and `s:<skill>` are the routine and skill switches; every other key must be a switch in the registry.
+    if (row ? !meetsRule(row.rule, on) : !/^[rs]:./.test(key)) return this.rejected('invalid', `"${key}" isn't a switch.`, true, { reason: row ? REASON.badType : REASON.wrongScope })
+    const rec = `setting:${key}`
+    const stale = this.conflict(rec, 0, () => this.settingRecord(key))
+    if (stale) return stale
+    return this.writeRecs([[rec, 0]], { toggles: { ...this.state.toggles, [key]: on } })
+  }
+  requestTool(key: string, on: boolean) {
+    const requestedTools = { ...this.state.requestedTools }
+    if (on) requestedTools[key] = true; else delete requestedTools[key]
+    return this.write({ requestedTools })
+  }
+  requestSkill(name: string) { return this.write({ requestedSkills: { ...this.state.requestedSkills, [name]: true } }) }
+  setToolPaused(key: string, paused: boolean) {
+    const toolPaused = { ...this.state.toolPaused }
+    if (paused) toolPaused[key] = true; else delete toolPaused[key]
+    return this.write({ toolPaused })
+  }
+  /** The demo has no sign-in at a tool: the address is this app's own, which the Tools page reads as "connected" (no navigation). */
+  connectTool(key: string): Promise<{ authorizeUrl: string }> { return Promise.resolve({ authorizeUrl: `/tools/${encodeURIComponent(key)}?connected=1` }) }
+  disconnectTool(_key: string): Promise<{ revoked: boolean }> { return this.rejected('unavailable', "Disconnecting isn't connected in this demo.", true) }
+  /**
+   * The demo shows what a brand's people see, so the Inhouse team's calls (detect, prepare, the tools' confirm)
+   * are refused, with no notice (the screen says it). An Admin or the team reads a connection and its tools on sample data
+   * (mock-connections.ts), as the product's routes 162 and 168 answer; a Member is refused, as they are. The Admin's own step is a refusing stub
+   * in the demo's style: no sign-in starts and no key is sent or kept.
+   */
+  readonly connections: ConnectionsClient = (() => {
+    const refuse = (): Promise<never> => this.rejected('unavailable', "Connecting a tool by address isn't available in this demo.", false)
+    const refuseStep = (words: string) => (): Promise<never> => this.rejected('unavailable', words, false)
+    const load = this.demoConnections.bind(this)
+    return {
+      detect: refuse, prepare: refuse, confirmTools: refuse,
+      startSignIn: refuseStep("Signing in isn't available in this demo."),
+      giveCredential: refuseStep("Saving a key isn't available in this demo."),
+      read: id => this.refuseMember<ConnectionDetail>() ?? load().then(c => c.read(id)),
+      tools: id => this.refuseMember<ConnectionToolsAnswer>() ?? load().then(c => c.tools(id)),
+    }
+  })()
+  /** The demo's tools connected by address (mock-connections.ts): loaded with the first read of one, outside Today's first load. */
+  private demoConnectionsLoad: Promise<MockConnections> | null = null
+  private demoConnections(): Promise<MockConnections> {
+    return this.demoConnectionsLoad ??= import('./mock-connections').then(m => new m.MockConnections({
+      listed: id => this.read().tools.details[id]?.connection !== undefined,
+    }))
+  }
+  forgetMemory(key: string, forgotten: boolean) {
+    // A team line is the brand's (row 45: an admin or the Inhouse team); a person's own is theirs to forget (row 44).
+    if (this.read().memory.team.some(g => g.lines.some(l => l.key === key))) { const refused = this.refuseMember<void>(); if (refused) return refused }
+    const rec = `memory:${key}`
+    const stale = this.conflict(rec, 1, () => ({ key, rev: this.rev(rec, 1) }))
+    if (stale) return stale
+    const forgot = { ...this.state.forgot }
+    if (forgotten) forgot[key] = true; else delete forgot[key]
+    return this.writeRecs([[rec, 1]], { forgot })
+  }
+  /** A demo action's answer: the card, or the refusal as an AgentError (no notice: the card says it). */
+  private async acted<T>(run: (a: MockActions) => T): Promise<T> {
+    const a = await this.demoActions()
+    try { const out = run(a); this.persistActions(); return out } catch (e) {
+      if (!(e instanceof AgentError)) throw e
+      return this.rejected(e.code, e.message, false, { ...(e.reason ? { reason: e.reason } : {}), ...(e.current ? { current: e.current } : {}) })
+    }
+  }
+  actions(filter?: ActionFilter): Promise<ActionCard[]> { return this.acted(a => a.list(filter)) }
+  action(id: string): Promise<ActionCard> { return this.acted(a => a.get(id)) }
+  answerAction(id: string, ifRev: number, choice: ActionChoice, covers?: BatchCovers): Promise<ActionCard> { return this.acted(a => a.answer(id, ifRev, choice, covers)) }
+  undoAction(id: string, ifRev: number): Promise<ActionCard> { return this.acted(a => a.undo(id, ifRev)) }
+  resolveAction(id: string, ifRev: number, outcome: ActionResolution): Promise<ActionCard> { return this.acted(a => a.resolve(id, ifRev, outcome)) }
+  withdrawAction(id: string, ifRev: number): Promise<ActionCard> { return this.acted(a => a.withdraw(id, ifRev)) }
+  actionItems(id: string, after: number): Promise<ActionItemsPage> { return this.acted(a => a.items(id, after)) }
+  onActionUpdated(l: (u: { actionId: string; rev: number }) => void): () => void { this.actionListeners.add(l); return () => { this.actionListeners.delete(l) } }
+  permissions(): Promise<Permission[]> { return this.acted(a => a.permissions()) }
+  removePermission(id: string, ifRev: number): Promise<Permission[]> { return this.acted(a => a.removePermission(id, ifRev)) }
+  questions(): Promise<Question[]> { return this.acted(a => a.questions()) }
+  answerQuestion(id: string, choice: string): Promise<Question> {
+    return this.acted(a => a.answerQuestion(id, choice)).then(q => { this.questionsRev++; this.listeners.forEach(l => l()); return q })
+  }
+  loadActions(): Promise<MockActions> { return this.demoActions() }
+  loadedActions(): MockActions | null { return this.actionsInstance }
+  loadJobs(): Promise<MockJobs> { return this.demoJobs() }
+  loadedJobs(): MockJobs | null { return this.jobsInstance }
+  async job(chatId: string): Promise<Job | null> { return (await this.demoJobs()).job(chatId) }
+  async cancelJob(jobId: string): Promise<Job> {
+    const jobs = await this.demoJobs()
+    try {
+      const ended = jobs.cancelJob(jobId)
+      this.engine?.cancelJobRun(ended)
+      return ended
+    } catch (e) {
+      if (!(e instanceof AgentError)) throw e
+      return this.rejected(e.code, e.message, false, { ...(e.reason ? { reason: e.reason } : {}), ...(e.current ? { current: e.current } : {}) })
+    }
+  }
+  // The Inhouse ceiling, as the product serves an admin: every operation's row, read-only (the Inhouse
+  // team changes them, `CEILING_EDIT_ON` is on); a member is refused. Its rows live with the demo's actions (mock-actions.ts).
+  ceiling(): Promise<CeilingList> { return this.acted(a => a.ceiling()) }
+  setCeiling(_operation: string, _input: UpdateCeilingInput): Promise<CeilingRow> { return this.acted(a => a.setCeiling()) }
+
+  waitingMemory(): Promise<WaitingMemory[]> {
+    if (!this.me()?.can.approveMemory) return this.rejected('forbidden', WAITING_REFUSED, false)
+    const facts = this.server.memoryWaiting.map(l => {
+      const rec = `memory:${l.key}`
+      this.seen[rec] = this.rev(rec, l.rev)
+      return { ...l, rev: this.rev(rec, l.rev), scope: 'brand' as const, waiting: true as const, kind: 'memory' as const }
+    })
+    return Promise.resolve([...facts].reverse())
+  }
+  reviewMemory(key: string, approved: boolean) {
+    if (!this.me()?.can.approveMemory) return this.rejected('forbidden', DECIDING_REFUSED, true)
+    const line = this.server.memoryWaiting.find(l => l.key === key)
+    if (!line) return this.rejected(NOT_FOUND, 'That rule no longer waits for an OK.', true)
+    const rec = `memory:${key}`
+    const stale = this.conflict(rec, line.rev, () => ({ ...line, rev: this.rev(rec, line.rev), waiting: true }))
+    if (stale) return stale
+    const memoryWaiting = this.server.memoryWaiting.filter(l => l.key !== key)
+    const memoryApproved = approved ? [...this.server.memoryApproved, line] : this.server.memoryApproved
+    return this.writeRecs([[rec, line.rev]], {}, { memoryWaiting, memoryApproved })
+  }
+  setSetting(key: string, value: string | null) {
+    const row = settingRow(key)
+    if (row && row.scope !== 'personal') { const refused = this.refuseMember<void>(); if (refused) return refused }
+    if (!row) return this.rejected('invalid', `"${key}" isn't a setting.`, true, { reason: REASON.wrongScope })
+    if (value !== null && (!meetsRule(row.rule, value) || (row.rule.t === 'timezone' && !isSupportedTimeZone(value)))) return this.rejected('invalid', `That isn't a value for "${key}".`, true, { reason: REASON.badType })
+    const rec = `setting:${key}`
+    const stale = this.conflict(rec, 0, () => this.settingRecord(key))
+    if (stale) return stale
+    const settings = { ...this.state.settings }
+    if (value === null) delete settings[key]; else settings[key] = value
+    // The signed-in person's name is on their member record, so changing it moves that record's rev too.
+    const done = this.writeRecs(key === 'g:name' ? [[rec, 0], [`member:${ME_ID}`, 1]] : [[rec, 0]], { settings })
+    // The mark's write hands the cards it no longer covers to the admins (db/settings.ts),
+    // the cards loaded first if they weren't yet, and saved.
+    if (key !== MEMBERS_APPROVE_SETTING) return done
+    return done.then(() => this.demoActions()).then(a => { a.handOver(); this.persistActions() })
+  }
+  setPhoto(memberId: string, dataUrl: string | null) {
+    if (!this.members().some(m => m.id === memberId && m.status !== 'removed')) return this.rejected(NOT_FOUND, 'No such member.', true)
+    return this.writeRecs([[`member:${memberId}`, 1]], {}, { photos: { ...this.server.photos, [memberId]: dataUrl } })
+  }
+
+  // ----- records with a rev -----
+
+  /** A setting as the server serves it: what `conflict` carries as `current`. */
+  private settingRecord(key: string): Record<string, unknown> {
+    const v = this.state.settings[key] ?? this.state.toggles[key] ?? null
+    return { key, value: v, rev: this.rev(`setting:${key}`, 0), updatedAt: null, updatedBy: null }
+  }
+  /**
+   * A write to a record this client last saw at another rev is stale: it never applies, and rejects with `conflict` carrying
+   * the record as it is now (the state already holds that value, so the UI shows it). Null when it isn't stale.
+   */
+  protected conflict(rec: string, base: number, current: () => Record<string, unknown>): Promise<never> | null {
+    const now = this.rev(rec, base)
+    // A rev above the current one is a write taken back (the contract suite's refusal): not stale.
+    if ((this.seen[rec] ?? now) >= now) return null
+    this.seen[rec] = now
+    return this.rejected('conflict', 'Someone changed this.', true, { current: current() })
+  }
+  /** A server with each record's rev bumped (`recs` are `[record, its first rev]`). */
+  protected bumped(recs: [string, number][]): Server {
+    const revs = { ...this.server.revs }
+    for (const [rec, base] of recs) revs[rec] = (revs[rec] ?? base) + 1
+    return { ...this.server, revs }
+  }
+  /** A chat-made routine is a card in the state: its rev moves there too, so the snapshot shows it. */
+  protected routineNext(ids: string[], next: Partial<AgentState>): Partial<AgentState> {
+    const extra = next.routinesExtra ?? this.state.routinesExtra
+    if (!extra.some(c => ids.includes(c.id))) return next
+    return { ...next, routinesExtra: extra.map(c => (ids.includes(c.id) ? { ...c, rev: this.rev(`routine:${c.id}`, 1) + 1 } : c)) }
+  }
+  /** A write that bumps each record's rev in the same commit as the change. `recs` are `[record, its first rev]`. */
+  protected writeRecs(recs: [string, number][], next: Partial<AgentState>, patch: Partial<Server> = {}): Promise<void> {
+    const revs = { ...this.server.revs, ...patch.revs }
+    for (const [rec, base] of recs) revs[rec] = (revs[rec] ?? base) + 1
+    const ok = this.commit(next, true, { ...this.server, ...patch, revs })
+    if (!ok) return this.rejected('unknown', SAVE_FAILED, false)
+    for (const [rec] of recs) this.seen[rec] = revs[rec]
+    return Promise.resolve()
+  }
+
+  /** Test hook (the contract suite's `writeElsewhere`): change a record behind this client, as another session would, so its next write is stale. */
+  changeElsewhere(ref: { kind: 'setting'; key: string } | { kind: 'member'; id: string } | { kind: 'grant'; id: string } | { kind: 'routine' | 'memory' | 'file' | 'chat'; id: string }, value?: string | boolean): void {
+    const rec = ref.kind === 'setting' ? `setting:${ref.key}` : ref.kind === 'memory' ? `memory:${ref.id}` : `${ref.kind}:${ref.id}`
+    const base = ref.kind === 'setting' ? 0 : 1
+    this.seen[rec] ??= this.rev(rec, base)
+    const revs = { ...this.server.revs, [rec]: this.rev(rec, base) + 1 }
+    let server: Server = { ...this.server, revs }
+    let state = this.state
+    if (ref.kind === 'setting') {
+      if (typeof value === 'boolean') state = { ...state, toggles: { ...state.toggles, [ref.key]: value } }
+      else if (typeof value === 'string') state = { ...state, settings: { ...state.settings, [ref.key]: value } }
+    } else if (ref.kind === 'member' && isRole(value)) server = { ...server, roles: { ...server.roles, [ref.id]: value } }
+    else if (ref.kind === 'grant' && value === 'end' && this.server.grant) server = { ...server, grant: { ...this.server.grant, endedAt: instantOf(demoNow(this.startedAt).getTime()), endedBy: ME_ID } }
+    this.state = state
+    this.commit(ref.kind === 'routine' ? this.routineNext([ref.id], {}) : {}, false, server)
+  }
+  /** Test hook (`failRead`): this resource's read fails with `code` until `retry`; null undoes it. */
+  failRead(resource: ResourceKey, code: AgentErrorCode | null = 'unavailable') {
+    const failed = { ...this.failed }
+    if (code) failed[resource] = code; else delete failed[resource]
+    this.failed = failed
+    this.listeners.forEach(l => l())
+  }
+  sendTeamRequest(req: TeamRequest) { return this.write({ teamRequests: [req, ...this.state.teamRequests] }) }
+  /** The demo keeps nothing to withdraw on a server: the window shows the request as withdrawn for the session (its `teamWithdrawn`), and an Undo puts it back. */
+  withdrawTeamRequest(_ref: { title: string; at: Instant }) { return Promise.resolve() }
+  markNoticesRead(ids: string[]) {
+    const fresh = ids.filter(id => !this.state.readNotices[id])
+    return fresh.length ? this.write({ readNotices: { ...this.state.readNotices, ...Object.fromEntries(fresh.map(id => [id, true as const])) } }) : Promise.resolve()
+  }
+
+  // ----- notifications -----
+
+  private notesFor: [AgentState, Scenario, readonly SentBack[], number, number, readonly HandedOver[], string | undefined] | null = null
+  private notes: AgentNotification[] = []
+  /** Rebuilt only when state, scenario, the notices sent back, or job notices change, so React sees the same array until then. */
+  listNotifications = (): AgentNotification[] => {
+    const { scenario } = this.demo
+    const f = this.notesFor
+    if (f && f[0] === this.state && f[1] === scenario && f[2] === this.sentBack && f[3] === this.jobRev && f[4] === this.questionsRev && f[5] === this.handedOver && f[6] === this.demo.viewAs) return this.notes
+    this.notesFor = [this.state, scenario, this.sentBack, this.jobRev, this.questionsRev, this.handedOver, this.demo.viewAs]
+    this.notes = this.buildNotifications(scenario)
+    return this.notes
+  }
+
+  private buildNotifications(scenario: Scenario): AgentNotification[] {
+    // On day one, and while loading, nothing has happened yet.
+    if (isNoData(scenario)) return []
+    const st = this.state
+    const data = this.read()
+    // The product's view (no stages): the same count as Approvals' drafts.
+    const nNeed = pendingIds({ S: DEMO_VIEW, agent: st, data, noStages: true }).length
+    const actions = scenario === 'Normal'
+    // A Pause's notices, as the outbox sends them: "Approval sent back", to Approvals, waiting on this person again;
+    // then any live/cancelled job notices from MockJobs.
+    const sentBackNotes: AgentNotification[] = !actions ? [] : this.sentBack.map(b => ({
+      id: b.id, icon: 'undo', text: APPROVAL_SENT_BACK, who: 'Inhouse', at: instantOf(b.atMs), unread: !st.readNotices[b.id], waiting: true, link: { to: 'page', page: b.page ?? 'approvals' },
+    }))
+    const jobNotes: AgentNotification[] = (this.jobsInstance?.notifications() ?? []).map(n => ({ ...n, unread: !st.readNotices[n.id] }))
+    // A card handed to the admins reaches an Admin's bell, as the server's notice does (not the member's: their card says it waits for an admin).
+    const handedNotes: AgentNotification[] = !actions || this.demo.viewAs === 'member' ? [] : this.handedOver.map(b => ({
+      id: b.id, icon: 'task_alt', text: APPROVAL_WAITING, who: 'Inhouse', at: instantOf(b.atMs), unread: !st.readNotices[b.id], waiting: true, link: { to: 'page', page: 'approvals' },
+    }))
+    const out: AgentNotification[] = [...handedNotes, ...sentBackNotes, ...jobNotes]
+    for (const n of notifications.notifications as RawNotification[]) {
+      if (n.approval && !actions) continue
+      if (n.drafts !== undefined) {
+        // The waiting line. Its id carries the count, so a higher count arrives unread again; a count that fell (a draft
+        // was approved) stays read.
+        if (nNeed === 0) continue
+        const kind = 'waiting-drafts'
+        const read = Object.keys(st.readNotices).some(k => k.startsWith(`${kind}-`) && Number(k.slice(kind.length + 1)) >= nNeed)
+        out.push({
+          id: `${kind}-${nNeed}`, icon: 'task_alt', who: n.who, at: sampleAt('a notification', n.at), unread: n.unread && !read, waiting: true,
+          text: nNeed === 1 ? n.drafts.replace('{pending} drafts are', '1 draft is') : n.drafts.replace('{pending}', String(nNeed)),
+          link: linkOf(n.opens),
+        })
+        continue
+      }
+      if (n.text === undefined) throw new Error(`Sample data: the notification at "${n.at}" has no text.`)
+      const link = linkOf(n.opens)
+      // A tool connected by address the scenario doesn't list (the hub couldn't answer for them) has no page to open.
+      if (link.to === 'tool' && !Object.hasOwn(data.tools.details, link.key)) continue
+      const person = data.people.members.some(m => m.name === n.who) ? n.who : undefined
+      const id = noticeId(n.text)
+      // "A question is waiting" says so only while one waits: once the last is answered it is read, and waits on no one. (The
+      // questions load with the demo's actions: until then the sample's are all open.)
+      const waits = !n.question || (this.actionsInstance?.questions().length ?? 1) > 0
+      out.push({
+        id, text: n.text, who: n.who, person, at: sampleAt(`the notification "${n.text}"`, n.at), unread: waits && n.unread && !st.readNotices[id], link,
+        icon: n.icon ?? (person ? 'check_circle' : link.to === 'tool' ? 'support_agent' : link.to === 'chat' ? 'summarize' : 'notifications'),
+        ...(n.waiting && waits ? { waiting: true } : {}),
+      })
+    }
+    return out
+  }
+
+  // ----- library -----
+
+  private filesFor: [AgentState['libraryDeleted'], boolean, Server['revs']] | null = null
+  private files: LibraryFile[] = []
+  /** Rebuilt only when the deleted set or the scenario's data changes, so React sees the same array until then. */
+  listFiles = () => {
+    const none = isNoData(this.demo.scenario)
+    if (!this.filesFor || this.filesFor[0] !== this.state.libraryDeleted || this.filesFor[1] !== none || this.filesFor[2] !== this.server.revs) {
+      this.filesFor = [this.state.libraryDeleted, none, this.server.revs]
+      const deleted = this.state.libraryDeleted
+      this.files = none ? [] : library.files.filter(f => !deleted[f.id]).map(f => ({ ...f, rev: this.rev(`file:${f.id}`, f.rev) }))
+    }
+    return this.files
+  }
+  /** The first stale record among `ids`, as a rejection, or null. */
+  private staleAmong(prefix: string, ids: string[]) {
+    for (const id of ids) { const s = this.conflict(`${prefix}:${id}`, 1, () => ({ id, rev: this.rev(`${prefix}:${id}`, 1) })); if (s) return s }
+    return null
+  }
+  deleteFiles(ids: string[]) {
+    const stale = this.staleAmong('file', ids)
+    if (stale) return stale
+    const libraryDeleted = { ...this.state.libraryDeleted }
+    for (const id of ids) libraryDeleted[id] = true
+    return this.writeRecs([...new Set(ids)].map(id => [`file:${id}`, 1] as [string, number]), { libraryDeleted })
+  }
+  restoreFiles(ids: string[]) {
+    const stale = this.staleAmong('file', ids)
+    if (stale) return stale
+    const libraryDeleted = { ...this.state.libraryDeleted }
+    for (const id of ids) delete libraryDeleted[id]
+    return this.writeRecs([...new Set(ids)].map(id => [`file:${id}`, 1] as [string, number]), { libraryDeleted })
+  }
+
+  uploadFiles = (_files: File[]): Promise<LibraryFile[]> => this.rejected('unavailable', "Uploads aren't connected in this demo.", true)
+  fileDownloadUrl = (_id: string): string | null => null
+
+  setAside(id: string, reason: SetAsideReason | null) {
+    problemOf(id)
+    const setAside = { ...this.state.setAside }
+    if (reason) setAside[id] = { reason, ...this.stamp(), loggedAt: instantOf(Date.now()) }; else delete setAside[id]
+    return this.write({ setAside })
+  }
+
+  runRoutine(id: string): Promise<RoutineRun> {
+    if (!DATA.routines.some(r => r.id === id) && !this.state.routinesExtra.some(r => r.id === id)) throw new Error(`Unknown routine id: ${id}`)
+    const { at } = this.stamp()
+    // The morning check replays its recorded steps; other routines have none recorded.
+    // The demo's result is the routine's own last run's ("found 6 things"); none if it has no last run (day one has none).
+    const note = DATA_FOR[this.demo.scenario].routines.find(r => r.id === id)?.last?.result
+    const run: RoutineRun = { routine: id, at, ...(note ? { result: note } : {}), ...(id === routineIdOf('Morning check') ? { trace: 'morning' } : {}) }
+    const done = this.writeThen({ routineRuns: [run, ...this.state.routineRuns] }, run)
+    // The routine that posts to a channel asks its write as a card with "Always allow for this routine".
+    const known = DATA.routines.find(r => r.id === id)
+    if (!known) return done
+    return done.then(r => this.demoActions().then(a => { a.routineAsk({ id, name: known.name }); this.persistActions(); return r }))
+  }
+  /**
+   * Route 86's answer from the sample data: this session's Run nows (each finished: the demo has no run to follow), then the
+   * routine's sample runs where this scenario has them (not on day one) and the stage runs it.
+   */
+  routineRunHistory(id: string): Promise<RoutineRunHistory> {
+    const r = DATA_FOR[this.demo.scenario].routines.find(x => x.id === id) ?? this.state.routinesExtra.find(x => x.id === id)
+    if (!r || this.state.routinesDeleted[id]) return this.rejected(NOT_FOUND, "This routine isn't here any more.", false)
+    const now = this.state.routineRuns.filter(x => x.routine === id).map((x): RoutineHistoryRun => ({
+      at: x.at, outcome: 'done', result: x.result ?? 'It finished', manual: true, ...(x.trace ? { trace: x.trace } : {}),
+    }))
+    const need = 'need' in r ? r.need : 1
+    const sample = 'last' in r && r.last && DEMO_VIEW >= need ? sampleRuns[r.name] ?? [] : []
+    const runs = [...now, ...sample].sort((a, b) => b.at.ms - a.at.ms).slice(0, ROUTINE_RUNS_MAX)
+    return Promise.resolve({ runs })
+  }
+  deleteRoutine(id: string) {
+    const stale = this.staleAmong('routine', [id])
+    if (stale) return stale
+    return this.writeRecs([[`routine:${id}`, 1]], this.routineNext([id], { routinesDeleted: { ...this.state.routinesDeleted, [id]: true } }))
+  }
+  restoreRoutine(id: string) {
+    const stale = this.staleAmong('routine', [id])
+    if (stale) return stale
+    const routinesDeleted = { ...this.state.routinesDeleted }
+    delete routinesDeleted[id]
+    return this.writeRecs([[`routine:${id}`, 1]], this.routineNext([id], { routinesDeleted }))
+  }
+}

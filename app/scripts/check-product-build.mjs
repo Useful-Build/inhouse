@@ -7,10 +7,10 @@
 // The product build ships no sample data, mock code, demo controls or demo clock. Three client-output parts (1 to 3), each run on both builds:
 //   1. Canary strings in the client output: the sample brand's and people's names, the brand's email domain and the user's
 //      email (read from src/agent/sample-data/) and a
-//      marker constant each from mock.ts, demo-controls.ts and demo-clock.ts. Unique strings only, never common words or
+//      marker constant each from the mock (mock-saved.ts), demo-controls.ts and demo-clock.ts. Unique strings only, never common words or
 //      method names a library also uses.
 //   2. The module graph: the build writes every module id it bundled to <build>/client-modules.json (vite.config.ts,
-//      writeModuleList). Fails when a module under src/agent/sample-data/, or mock, demo-controls, demo-clock or client.demo,
+//      writeModuleList). Fails when a module under src/agent/sample-data/, or mock (mock.ts or any mock-*.ts part), demo-controls, demo-clock or client.demo,
 //      is in it. A string scan alone can't prove a tree-shaken or renamed import is gone.
 //   3. Copied files: no file of public-demo/ (the demo-only public files; its top-level entries make the pattern) in the client output.
 // The same three parts run on the demo build and must each FAIL there: a check that passes on the demo scanned the wrong
@@ -123,7 +123,7 @@ function canaries({ files }) {
 }
 
 /** 2. Modules that must not be in the graph. Ids are relative to app/ with forward slashes, maybe with a ?query. */
-const FORBIDDEN = /(^|\/)src\/agent\/(sample-data\/|(mock|demo-controls|demo-clock|client\.demo)\.[cm]?[jt]sx?($|\?))/
+const FORBIDDEN = /(^|\/)src\/agent\/(sample-data\/|(mock(-[a-z]+)?|demo-controls|demo-clock|client\.demo)\.[cm]?[jt]sx?($|\?))/
 function moduleGraph({ modules }) {
   return modules.filter(id => FORBIDDEN.test(id)).map(id => `module ${id}`)
 }
