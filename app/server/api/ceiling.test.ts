@@ -36,7 +36,7 @@ const db = env.DB
 const stores = openStores(env)
 const NOW = 1_800_000_000_000
 const IH = 'm_ceiling_ih'
-const inhouse: Principal = { kind: 'inhouse', memberId: IH, subject: 's_ih', grant: null, requestId: 'r', expMs: 4_102_444_800_000 }
+const inhouse: Principal = { kind: 'inhouse', memberId: IH, subject: 's_ih', requestId: 'r', expMs: 4_102_444_800_000 }
 const admin = personPrincipal('m_ceiling_admin', 'admin')
 const member = personPrincipal('m_ceiling_member', 'member')
 

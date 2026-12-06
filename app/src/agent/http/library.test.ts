@@ -34,16 +34,17 @@ describe('reading the Library', () => {
     })
     expect((await readLibrary(new Transport({ fetch: s.fetch }))).map(f => f.id)).toEqual([F('f3'), F('f2'), F('f1')])
   })
-  test('the client lists them and the places; the Inhouse team is asked only once its page does', async () => {
+  test('the client lists them and the places; the Inhouse team is never asked, even on a retry (one door)', async () => {
     const { agent } = await loaded(reads({ library: [file('f2', 2), file('f1', 1)] }))
     expect(agent.listFiles().map(f => f.id)).toEqual([F('f2'), F('f1')])
     expect(agent.listFiles(), 'stable between changes').toBe(agent.listFiles())
     expect(agent.read().library.places.map(p => p.id)).toEqual(['chats', 'routines', 'approvals', 'uploads'])
     expect(agent.read().resources.library).toEqual({ status: 'ready' })
     const staff = await loaded({ ...reads({ library: [file('f1', 1)] }), 'GET /api/me': { body: me({ role: 'inhouse' }) } })
-    expect(staff.calls.map(c => c.path)).not.toContain('/api/library?limit=100')
     await staff.agent.retry('library')
-    expect(staff.agent.listFiles().map(f => f.id)).toEqual([F('f1')])
+    expect(staff.calls.map(c => c.path)).not.toContain('/api/library?limit=100')
+    expect(staff.agent.listFiles()).toEqual([])
+    expect(staff.agent.read().resources.library).toEqual({ status: 'ready' })
   })
 })
 

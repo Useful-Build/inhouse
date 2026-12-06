@@ -1,13 +1,13 @@
 // Activity (P4 W4 route 59, p4-w4.md sections 1 and 3): the append-only line store served as lines rendered at read time from
-// a template, its fields and member ids. Written from the brief's tables: who may read (every Member, the Admin, Inhouse only
-// under a live grant), what a line says for each template (the fixed texts below, written out here, not read from the code),
+// a template, its fields and member ids. Written from the brief's tables: who may read (every Member and the Admin, never the
+// Inhouse team: one door), what a line says for each template (the fixed texts below, written out here, not read from the code),
 // newest first with every line once across pages, a table that never changes a line, and no member name stored. Lines are
 // seeded into the test build's local D1 (no route writes one: the producers are the routines, Today and the Library).
 // The fixture instants are inside the retention window and older than activity produced during the spec. Skips anywhere but the local build.
 import { randomBytes } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
-import { actor, allPages, call, endLiveGrants, expectError, me } from './kit.ts'
+import { actor, allPages, call, expectError, me } from './kit.ts'
 import { readSql, writeSql } from './db.ts'
 import { P4_ROUTES } from './watch-kit.ts'
 import { caseFor } from './cases.ts'
@@ -34,7 +34,6 @@ function seed(i: number, template: string, source: string, kind: string, fields:
 }
 
 test.beforeAll(async ({ request }) => {
-  await endLiveGrants(request)
   danaId = (await me(request, dana)).memberId
   leoId = (await me(request, leo)).memberId
   seed(0, 'routine_made', 'routine', 'change', {}, danaId)
@@ -45,9 +44,8 @@ test.beforeAll(async ({ request }) => {
   seed(5, 'morning_check_ran', 'routine-slot', 'read', { items: 3 }, null)
   seed(6, 'routine_deleted', 'routine', 'change', {}, leoId)
 })
-test.afterAll(async ({ request }) => {
+test.afterAll(() => {
   if (process.env.E2E_TEST_BUILD_REMOTE) return // nothing was seeded there
-  await endLiveGrants(request)
   writeSql('DELETE FROM activity_lines WHERE id LIKE ?', `al_e2e_${run}_%`)
 })
 
@@ -68,18 +66,14 @@ test('without a JWT, or with a garbage one, route 59 is 401 unauthorized', async
   for (const token of [null, 'not-a-jwt']) expectError(await call(request, dana, 'GET', c.path, { token }), 401, 'unauthorized')
 })
 
-test('every Member and the Admin read the same feed; Inhouse needs a live grant', async ({ request }) => {
+test('every Member and the Admin read the same feed; the Inhouse team is refused (one door)', async ({ request }) => {
   const forDana = await walk(request, dana, 100)
   const forLeo = await walk(request, leo, 100)
   const forAdmin = await walk(request, admin, 100)
   expect(forDana.seeded.map(l => l.at.ms)).toEqual([6, 5, 4, 3, 2, 1, 0].map(AT))
   expect(forLeo.seeded).toEqual(forDana.seeded)
   expect(forAdmin.seeded).toEqual(forDana.seeded)
-  expectError(await call(request, inhouse, 'GET', '/api/activity'), 403, 'forbidden', 'grant_required')
-  expect((await call(request, admin, 'POST', '/api/grants', { json: { hours: 1 } })).status).toBe(201)
-  const read = await call(request, inhouse, 'GET', '/api/activity')
-  expect(read.status, `a 503 here means support.access lacks the route pattern (PR0 #237): ${read.text}`).toBe(200)
-  await endLiveGrants(request)
+  expectError(await call(request, inhouse, 'GET', '/api/activity'), 403, 'forbidden')
 })
 
 test('each template reads as its fixed words, with the member named from the members table at read time', async ({ request }) => {

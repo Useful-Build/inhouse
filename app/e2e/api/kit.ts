@@ -16,10 +16,7 @@ import type { AppName } from '../support/test-build/issuer.ts'
 export type { AppName }
 export { appOrigin }
 
-/**
- * The principals of the design's matrix (Inhouse with and without a grant are one person, the grant differs), with P3's
- * `release` service token.
- */
+/** The principals of the design's matrix, with P3's `release` service token. */
 export type Who = 'admin' | 'memberA' | 'memberB' | 'inhouse' | 'smoke' | 'monitor' | 'release'
 
 /** Someone who can sign in: a person's `sub` and email on an app, or a service token's client id. */
@@ -155,17 +152,6 @@ export async function allPages<T>(request: APIRequestContext, who: Actor, path: 
     expect(pages, 'paging never ends').toBeLessThan(10_000)
   } while (cursor !== null)
   return { items, pages }
-}
-
-/** The Admin ends any live support grant, so a spec starts from "no grant" and leaves none behind. */
-export async function endLiveGrants(request: APIRequestContext): Promise<void> {
-  const admin = actor('admin')
-  const list = await call(request, admin, 'GET', '/api/grants')
-  expect(list.status, list.text).toBe(200)
-  for (const g of list.json.items.filter((x: { live: boolean }) => x.live)) {
-    const done = await call(request, admin, 'POST', `/api/grants/${g.id}/end`, { json: { ifRev: g.rev } })
-    expect(done.status, done.text).toBe(200)
-  }
 }
 
 // ---------- the rows, read from the Worker's own source (it imports Worker-only modules, so it can't be imported here) ----------

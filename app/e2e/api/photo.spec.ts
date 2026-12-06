@@ -2,14 +2,13 @@
 // Content-Type that names another type and a body over 1 MiB are refused; the download carries `nosniff` and the type
 // stored at upload, and goes only to who the row allows; a Member can't touch another Member's photo.
 import { expect, test } from '@playwright/test'
-import { actor, allPages, call, endLiveGrants, expectError, imageBytes, me } from './kit.ts'
+import { actor, allPages, call, expectError, imageBytes, me } from './kit.ts'
 import type { ImageType } from './kit.ts'
 import { auditAfter, auditMax } from './db.ts'
 
 const dana = actor('memberA')
 const leo = actor('memberB')
 test.describe.configure({ mode: 'serial' })
-test.beforeAll(async ({ request }) => { await endLiveGrants(request) })
 test.afterAll(async ({ request }) => {
   for (const who of [dana, leo]) await call(request, who, 'DELETE', '/api/photo')
 })
@@ -128,18 +127,19 @@ test('removing a photo clears it, for everyone', async ({ request }) => {
   expectError(await call(request, leo, 'GET', `/api/members/${id}/photo`), 404, 'not_found')
 })
 
-test('the download is refused to a principal the row doesn\'t allow; the Inhouse team reads it without a grant (baseline)', async ({ request }) => {
+test('the download is refused to a principal the row doesn\'t allow; the Inhouse team reads it (baseline)', async ({ request }) => {
   const id = (await me(request, dana)).memberId
   const url = (await call(request, dana, 'PUT', '/api/photo', { bytes: imageBytes('image/png'), contentType: 'image/png' })).json.photoUrl as string
   expect(url.startsWith(`/api/members/${id}/photo?v=`), 'the versioned URL is gated as the path is').toBe(true)
   for (const who of ['smoke', 'monitor'] as const) expectError(await call(request, actor(who), 'GET', url), 403, 'forbidden')
-  // A member photo is baseline (decision 19): the Inhouse team reads it with no grant and no support.access line.
+  // A member photo is baseline (decision 19): the Inhouse team reads it, and the read writes no line.
+  const inhouseId = (await me(request, actor('inhouse'))).memberId
   const mark = auditMax()
   const got = await call(request, actor('inhouse'), 'GET', url)
   expect(got.status, got.text).toBe(200)
   expect(got.headers['content-type']).toBe('image/png')
   expect(got.headers['x-content-type-options']).toBe('nosniff')
-  expect(auditAfter(mark).filter(l => l.action === 'support.access')).toEqual([])
+  expect(auditAfter(mark).filter(l => l.actor_id === inhouseId)).toEqual([])
   // The upload and removal are the owner's only: the Inhouse team, `smoke` and `monitor` can't.
   for (const who of ['inhouse', 'smoke', 'monitor'] as const) {
     expectError(await call(request, actor(who), 'PUT', '/api/photo', { bytes: imageBytes('image/png'), contentType: 'image/png' }), 403, 'forbidden')

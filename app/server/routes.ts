@@ -6,7 +6,6 @@ import type { RequireObject } from './auth/matrix.ts'
 import { meHandler } from './auth/me-handler.ts'
 import { changeMemberRole, inviteMember, listMembers, removeMember } from './api/members.ts'
 import { exportAudit, readAudit } from './api/audit.ts'
-import { createGrant, endGrant, listGrants } from './api/grants.ts'
 import { deletePhoto, getMemberPhoto, putPhoto } from './api/photo.ts'
 import { health } from './ops/health.ts'
 import { getBrandSettings, getPersonalSettings, getTechnicalSettings, putBrandSetting, putPersonalSetting, putTechnicalSetting } from './api/settings.ts'
@@ -165,9 +164,6 @@ export const routes: readonly Route[] = [
   /* 13 */ { method: 'PUT', pattern: '/api/photo', handler: putPhoto },
   /* 14 */ { method: 'DELETE', pattern: '/api/photo', handler: deletePhoto },
   /* 15 */ { method: 'GET', pattern: '/api/members/:id/photo', handler: getMemberPhoto },
-  /* 16 */ { method: 'GET', pattern: '/api/grants', handler: listGrants },
-  /* 17 */ { method: 'POST', pattern: '/api/grants', handler: createGrant },
-  /* 18 */ { method: 'POST', pattern: '/api/grants/:id/end', handler: endGrant },
   /* 19 */ { method: 'GET', pattern: '/api/audit', handler: readAudit },
   /* 20 */ { method: 'GET', pattern: '/api/audit/export.csv', handler: exportAudit },
   // A report row, so no stores.

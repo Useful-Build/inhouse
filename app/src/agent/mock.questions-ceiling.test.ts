@@ -465,12 +465,14 @@ describe('what a Member can and can\'t do in the demo (a review of the demo catc
     expect((await a.saveNotifyChannels({ channelIds: ['C0DEMO0001', 'C0DEMO0002'], ifRev: l.rev })).rev).toBe(l.rev + 1)
   })
 
-  it('has none of the can keys that show the Inhouse team access switch or a tool\'s controls; an admin has both', () => {
+  it('has none of the can keys that show a tool\'s controls; an admin has them, and nobody has a grantSupport key (one door)', () => {
     const a = fresh()
     a.setDemo({ scenario: 'Normal', viewAs: 'member' })
-    expect(a.me()!.can).toMatchObject({ grantSupport: false, editTechnical: false, editBrandSettings: false })
+    expect(a.me()!.can).toMatchObject({ editTechnical: false, editBrandSettings: false })
+    expect(a.me()!.can).not.toHaveProperty('grantSupport')
     a.setDemo({ scenario: 'Normal', viewAs: 'admin' })
-    expect(a.me()!.can).toMatchObject({ grantSupport: true, editTechnical: true })
+    expect(a.me()!.can).toMatchObject({ editTechnical: true })
+    expect(a.me()!.can).not.toHaveProperty('grantSupport')
   })
 })
 
@@ -508,14 +510,6 @@ describe('a Member can\'t make an admin\'s writes in the demo, as the server\'s 
     expect(await errorOf(a.setMemberRole('m_dana', 'admin'))).toMatchObject(forbidden)
     expect(await errorOf(a.removeMember('m_dana'))).toMatchObject(forbidden)
     expect(a.read().people.members.map(m => [m.id, m.role, m.status])).toEqual(before)
-  })
-
-  it('giving Inhouse team access and ending it (rows 17 and 18)', async () => {
-    const a = asMember()
-    const grant = a.read().people.supportGrant
-    expect(await errorOf(a.grantSupport(4))).toMatchObject(forbidden)
-    if (grant) expect(await errorOf(a.endSupportGrant(grant.id))).toMatchObject(forbidden)
-    expect(a.read().people.supportGrant).toEqual(grant)
   })
 
   it('forgetting a team memory line (row 45); a person\'s own line (row 44) can be forgotten', async () => {

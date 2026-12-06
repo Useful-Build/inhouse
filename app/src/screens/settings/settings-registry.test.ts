@@ -26,8 +26,8 @@ function allRows(): Row[] {
   const env: Env = {
     agent: agent.getSnapshot(), data, spent: data.usage.total, phone: false,
     openTeam: noop, openPop: noop, openSettings: noop, newChat: noop, goSkills: noop, togglePause: noop,
-    theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop, setSupport: noop,
-    me: agent.me(), invite: noop, removeMember: noop, grantUi: false, product: false, showGrant: true, loadingMore: false, loadMore: noop, exportFromServer: null, exportDataFromServer: null,
+    theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop,
+    me: agent.me(), invite: noop, removeMember: noop, product: false, loadingMore: false, loadMore: noop, exportFromServer: null, exportDataFromServer: null,
     // Slack notices as an Admin sees it, so its rows are checked too.
     notify: {
       status: 'ready', list: { rev: 1, channels: [{ channelId: 'C0DEMO0001', name: 'ops-alerts', alerts: true }], posting: { on: false } },
@@ -47,8 +47,9 @@ describe('the page and the registry (failures 1 to 3)', () => {
   it('sees every kind of key, so the checks below are not empty', () => {
     // Notifications (`n:`), Run limits (`l:`) and Who approves what (`a:`) left every build: their keys
     // stay in the registry, unread by any page.
-    for (const k of ['g:name', 'g:tz', 'tm:fable:effort', 'tm:fable:on', 'd:2fa', 'd:support', 'p:m_sam']) expect(keys).toContain(k)
-    for (const k of ['n:slack', 'n:channel', 'l:returns', 'l:daily', 'a:0']) expect(keys).not.toContain(k)
+    for (const k of ['g:name', 'g:tz', 'tm:fable:effort', 'tm:fable:on', 'd:2fa', 'p:m_sam']) expect(keys).toContain(k)
+    // The support switch (`d:support`) left with support grants (one door); the key stays refused as a setting.
+    for (const k of ['n:slack', 'n:channel', 'l:returns', 'l:daily', 'a:0', 'd:support']) expect(keys).not.toContain(k)
   })
 
   it('has a spec for every key the page saves, and none for a role or a grant', () => {
@@ -65,10 +66,8 @@ describe('the page and the registry (failures 1 to 3)', () => {
     }
   })
 
-  it('never saves a role, a photo or the support switch as a setting: those rows run on their own calls', () => {
-    const support = rows.find(r => r.key === 'd:support')!
-    expect(support.kind).toBe('toggle')
-    expect(typeof support.toggle, 'flipping it grants or ends access, never setToggle').toBe('function')
+  it('never saves a role or a photo as a setting: those rows run on their own calls, and there is no support switch (one door)', () => {
+    expect(rows.some(r => r.key === 'd:support')).toBe(false)
     const roles = rows.filter(r => r.key?.startsWith('p:'))
     expect(roles.length).toBeGreaterThan(0)
     for (const r of roles) expect(typeof r.save, `${r.key} saves through setMemberRole`).toBe('function')
@@ -122,8 +121,8 @@ describe('the time zone picker and save validation (S-36)', () => {
     const env: Env = {
       agent: { ...snap, settings }, data, spent: data.usage.total, phone: false,
       openTeam: noop, openPop: noop, openSettings: noop, newChat: noop, goSkills: noop, togglePause: noop,
-      theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop, setSupport: noop,
-      me: agent.me(), invite: noop, removeMember: noop, grantUi: false, product: false, showGrant: true, loadingMore: false, loadMore: noop, exportFromServer: null, exportDataFromServer: null,
+      theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop,
+      me: agent.me(), invite: noop, removeMember: noop, product: false, loadingMore: false, loadMore: noop, exportFromServer: null, exportDataFromServer: null,
       notify: { status: 'idle', list: null, available: null, pickerError: null, pickerLoading: false, truncated: false, canEdit: false, busy: false, add: noop, remove: noop, setAlerts: noop, retry: noop },
     }
     return settingsPage('you-general', env).sections.flatMap(s => s.rows).find(r => r.key === 'g:tz')!

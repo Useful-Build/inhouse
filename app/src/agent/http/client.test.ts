@@ -6,7 +6,7 @@
 //  - a failed write that stays applied, tells nobody or tells twice, or keeps a snapshot object it should have given back;
 //  - a stale `ifRev` that doesn't show the current record, or a write that sends no `ifRev` at all;
 //  - a 401 or a 403 "not invited" that isn't the signed-out state, or that still reads the rest;
-//  - a read a Member can't make (the grants) that is asked for anyway, or `me()` that arrives after the page is ready;
+//  - a read a Member can't make (the audit log) that is asked for anyway, or `me()` that arrives after the page is ready;
 //  - `loadMore` that fetches the same page twice when called twice;
 //  - a request that leaves the app's origin, carries a cookie it shouldn't, or sends a body in the wrong type;
 //  - the stub parts (a run, the library) that stop refusing;
@@ -24,9 +24,8 @@ import { startScreen } from '../../shell/start-screen'
 const ME_ID = 'm_sam'
 const iso = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
 const can = (on: boolean) => Object.fromEntries(CAN_KEYS.map(k => [k, on]))
-const me = (o: Record<string, unknown> = {}) => ({ memberId: ME_ID, name: 'Sam Mercer', email: 'sam@example.test', role: 'admin', can: can(true), photoUrl: null, grant: null, ...o })
+const me = (o: Record<string, unknown> = {}) => ({ memberId: ME_ID, name: 'Sam Mercer', email: 'sam@example.test', role: 'admin', can: can(true), photoUrl: null, ...o })
 const member = (id: string, o: Record<string, unknown> = {}) => ({ id, name: id, email: `${id}@example.test`, title: null, role: 'member', status: 'active', photo: null, rev: 1, ...o })
-const grant = (o: Record<string, unknown> = {}) => ({ id: 'g_1', createdBy: ME_ID, createdAt: iso(1000), endsAt: iso(1000 + 3_600_000), endedAt: null, endedBy: null, rev: 1, live: true, ...o })
 const line = (id: number) => ({ id, at: iso(id * 1000), actorId: ME_ID, who: 'Sam', what: 'Changed', detail: '' })
 
 type Req = { method: string; path: string; headers: Record<string, string>; body: string | undefined; credentials: string | undefined }
@@ -58,7 +57,6 @@ const reads = (o: { me?: unknown; members?: unknown[]; settings?: Record<string,
   'GET /api/settings/brand': { body: { items: o.settings?.brand ?? [] } },
   'GET /api/settings/technical': { body: { items: o.settings?.technical ?? [] } },
   'GET /api/members': { body: { items: o.members ?? [member(ME_ID, { role: 'admin' }), member('m_dana')], nextCursor: null } },
-  'GET /api/grants': { body: { items: [] } },
   'GET /api/audit': { body: { items: [line(2), line(1)], nextCursor: null } },
   'GET /api/memory': { body: { team: [], personal: [] } },
   // The chats, the models, the usage and the pause state.
@@ -150,20 +148,15 @@ describe('reads', () => {
     expect(seen.filter(x => x.startsWith('ready'))).not.toContain('ready:no-me')
   })
 
-  test('a Member is not asked for the grants, or for what they may not view; the Inhouse team has no personal settings', async () => {
-    const member1 = await loaded(reads({ me: me({ role: 'member', can: { ...can(false), viewMembers: true, viewAudit: true } }) }))
-    expect(member1.calls.map(c => c.path), 'route 16 is not asked for a viewer who can\'t grant and isn\'t the Inhouse team').not.toContain('/api/grants')
-    expect(member1.agent.read().resources.grants.status).toBe('ready')
+  test('a Member is not asked for what they may not view; the Inhouse team reads no brand data and has no personal settings (one door)', async () => {
+    const member1 = await loaded(reads({ me: me({ role: 'member', can: { ...can(false), viewMembers: true } }) }))
+    expect(member1.calls.map(c => c.path), 'the audit log is not asked for a viewer who may not view it').not.toContain('/api/audit')
+    expect(member1.agent.read().resources.audit.status).toBe('ready')
     const staff = await loaded(reads({ me: me({ role: 'inhouse', can: can(false) }) }))
-    // The Inhouse team reads the grants (route 16) though it can't grant; members and audit are skipped by its `can`.
-    // It isn't asked for chats or memory on start (each read under a grant writes an audit line), but models, spending,
-    // the skills list (technical, route 79), open team requests, the tools list and the pause state are for everyone.
-    expect(staff.calls.map(c => c.path).sort()).toEqual(['/api/grants', '/api/me', '/api/models', '/api/pause', '/api/settings/brand', '/api/settings/technical', '/api/skills', '/api/team-requests?view=window', '/api/tools', '/api/usage'])
-  })
-
-  test('a 403 on the grants reads as "not for you", not an error', async () => {
-    const { agent } = await loaded({ ...reads(), 'GET /api/grants': refusal(403, 'forbidden') })
-    expect(agent.read().resources.grants).toEqual({ status: 'ready' })
+    // Members and audit are skipped by the Inhouse team's `can`. It is never asked for chats, memory or any other brand data
+    // (one door), but models, spending, the skills list (technical, route 79), open team requests, the tools list and the
+    // pause state are for everyone.
+    expect(staff.calls.map(c => c.path).sort()).toEqual(['/api/me', '/api/models', '/api/pause', '/api/settings/brand', '/api/settings/technical', '/api/skills', '/api/team-requests?view=window', '/api/tools', '/api/usage'])
   })
 
   test.each([
@@ -445,37 +438,6 @@ describe('writes', () => {
     expect(calls).toHaveLength(n)
   })
 
-  test('support access: grant, end, a conflict, and liveness follows the clock', async () => {
-    let now = 5000
-    const s = server({
-      ...reads(),
-      'POST /api/grants': q => ({ status: 201, body: grant({ createdAt: iso(5000), endsAt: iso(5000 + 4 * 3_600_000), id: 'g_2', _: q.body }) }),
-      'POST /api/grants/g_2/end': q => ({ body: grant({ id: 'g_2', rev: 2, endedAt: iso(6000), endedBy: ME_ID, live: false, _: q.body }) }),
-    })
-    const agent = new HttpAgent({ fetch: s.fetch, now: () => now })
-    await agent.whenLoaded()
-    await agent.grantSupport(4)
-    expect(JSON.parse(s.calls.at(-1)!.body!)).toEqual({ hours: 4 })
-    expect(agent.read().people.supportGrant).toMatchObject({ id: 'g_2', live: true })
-    now += 4 * 3_600_000 + 1
-    expect(agent.read().people.supportGrant?.live, 'over by itself when its hours pass').toBe(false)
-    now = 5000
-    await agent.endSupportGrant('g_2')
-    expect(JSON.parse(s.calls.at(-1)!.body!)).toEqual({ ifRev: 1 })
-    expect(agent.read().people.supportGrant).toMatchObject({ live: false, endedBy: ME_ID })
-    expect(((await errorOf(agent.grantSupport(2))) as AgentError).code).toBe('invalid')
-  })
-
-  test('a grant that ended behind the client is not there to end, and the snapshot shows it ended', async () => {
-    const { agent } = await loaded({
-      ...reads(), 'GET /api/grants': { body: { items: [grant()] } },
-      'POST /api/grants/g_1/end': refusal(409, 'conflict', { current: grant({ rev: 2, endedAt: iso(2000), endedBy: ME_ID, live: false }) }),
-    })
-    expect(((await errorOf(agent.endSupportGrant('g_1'))) as AgentError).code).toBe('not_found')
-    expect(agent.read().people.supportGrant).toMatchObject({ rev: 2, live: false })
-    expect(((await errorOf(agent.endSupportGrant('g_1'))) as AgentError).code, 'and once it shows ended, nothing is sent').toBe('not_found')
-  })
-
   test('the name is written at the member rev, which a photo or a role change moved', async () => {
     let seen: unknown
     const { agent } = await loaded({ ...reads({ members: [member(ME_ID, { role: 'admin', rev: 4 })], settings: { personal: [record('g:name', 'Sam Mercer', 1)] } }), 'GET /api/me': { body: me() }, [put('g:name')]: r => { seen = JSON.parse(r.body!); return { body: record('g:name', 'Sam', 5) } } })
@@ -483,14 +445,6 @@ describe('writes', () => {
     expect(seen).toEqual({ value: 'Sam', ifRev: 4 })
   })
 
-  test('a refused grant is taken back; one already live is a conflict with its reason', async () => {
-    const { agent, heard } = await loaded({ ...reads(), 'POST /api/grants': refusal(409, 'conflict', { reason: 'grant_live' }) })
-    const before = agent.read()
-    const e = await errorOf(agent.grantSupport(1)) as AgentError
-    expect([e.code, e.reason]).toEqual(['conflict', 'grant_live'])
-    expect(agent.read()).toBe(before)
-    expect(heard).toHaveLength(1)
-  })
 })
 
 /** A record the fake server revs the way the real one does: a write at any rev but the current one is a 409 with the record. */
@@ -642,12 +596,6 @@ describe('queued writes that are refused go back to what the server last confirm
     expect(agent.read().people.members.find(m => m.id === ME_ID)?.photo).toBe(own)
   })
 
-  test('two grants queued, both refused: no grant', async () => {
-    const { agent } = await loaded({ ...reads(), 'POST /api/grants': lost })
-    await Promise.all([errorOf(agent.grantSupport(1)), errorOf(agent.grantSupport(4))])
-    expect(agent.read().people.supportGrant).toBeNull()
-  })
-
   test('the first refused and the second saved: the second\'s value', async () => {
     const answers: Answer[] = [lost, { body: record('g:theme', 'System', 4) }]
     const { agent } = await loaded({ ...reads({ settings: { personal: [record('g:theme', 'Dark', 3)] } }), [key]: () => answers.shift()! })
@@ -709,19 +657,6 @@ describe('a refused write leaves a later queued write on the same field showing'
     expect(agent.me()?.photoUrl).toBe(own)
   })
 
-  test('grants: the first refused, the second still in flight: the second\'s grant is on screen', async () => {
-    const h = held(reads(), '/api/grants', refusal(503, 'unavailable'), { status: 201, body: grant({ id: 'g_2', endsAt: iso(5000 + 4 * 3_600_000), createdAt: iso(5000) }) })
-    const agent = new HttpAgent({ fetch: h.fetch, now: () => 5000 })
-    await agent.whenLoaded()
-    const first = errorOf(agent.grantSupport(1))
-    const second = agent.grantSupport(4)
-    await first
-    expect(agent.read().people.supportGrant, 'the second grant stays on screen while it saves').not.toBeNull()
-    expect(agent.read().people.supportGrant!.endsAt.ms).toBe(5000 + 4 * 3_600_000)
-    h.release()
-    await second
-    expect(agent.read().people.supportGrant?.id).toBe('g_2')
-  })
 })
 
 // The photo is on screen twice (the account menu from `me`, the team list from the person's row), and the client may hold
@@ -1097,14 +1032,6 @@ describe('leaving the team is the signed-out state, whichever request meets it',
     expect(agent.read().resources.meta).toEqual({ status: 'error', error: 'forbidden', reason: 'removed' })
     expect(agent.read().resources.members).toMatchObject({ status: 'error', error: 'forbidden' })
   })
-  test('the grants read: a Member-style 403 is "not for you", a 403 removed is signed out', async () => {
-    const plain = await loaded({ ...reads(), 'GET /api/grants': refusal(403, 'forbidden') })
-    expect(plain.agent.read().resources.grants).toEqual({ status: 'ready' })
-    expect(plain.agent.read().resources.meta.status).toBe('ready')
-    const left = await loaded({ ...reads(), 'GET /api/grants': refusal(403, 'forbidden', { reason: 'removed' }) })
-    expect(left.agent.read().resources.meta).toEqual({ status: 'error', error: 'forbidden', reason: 'removed' })
-    expect(left.agent.read().resources.grants.status).toBe('error')
-  })
 })
 
 describe('a photo that is not valid base64', () => {
@@ -1280,14 +1207,15 @@ describe('memory (P3 W6: routes 43 to 45)', () => {
   const team = { key: 'mem_AAAAAAAAAAAAAAAAAAAAAA', text: 'We restock on Fridays', source: 'Sam told your Inhouse agent in a chat', at: iso2(1), rev: 3, scope: 'brand' }
   const page = { team: [{ group: 'Shared with the team', lines: [team] }], personal: [own] }
 
-  test('reads both lists on start; the Inhouse team only when asked', async () => {
+  test('reads both lists on start; the Inhouse team never asks, even on a retry (one door)', async () => {
     const { agent } = await loaded({ ...reads(), 'GET /api/memory': { body: page } })
     expect(agent.read().memory).toEqual(page)
     expect(agent.read().resources.memory).toEqual({ status: 'ready' })
     const staff = await loaded({ ...reads({ me: me({ role: 'inhouse', can: can(false) }) }), 'GET /api/memory': { body: page } })
-    expect(staff.calls.map(c => c.path)).not.toContain('/api/memory')
     await staff.agent.retry('memory')
-    expect(staff.agent.read().memory).toEqual(page)
+    expect(staff.calls.map(c => c.path)).not.toContain('/api/memory')
+    expect(staff.agent.read().memory).toEqual({ team: [], personal: [] })
+    expect(staff.agent.read().resources.memory).toEqual({ status: 'ready' })
   })
 
   test('forget sends the line\'s rev to its route, marks it at once, and keeps the answer\'s rev; undo goes the same way', async () => {

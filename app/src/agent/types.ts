@@ -49,7 +49,6 @@ export type { UsageRow, UsageData } from '../../shared/contract/usage'
 export type { PeopleData, ApprovalRule, Approver } from '../../shared/contract/people'
 export type { MemberRecord, MemberRole, MemberId, InviteInput } from '../../shared/contract/members'
 export type { Me, Role, Can, CanKey } from '../../shared/contract/me'
-export type { SupportGrant, GrantHours } from '../../shared/contract/grants'
 export type { CreateChatInput, DemoContext, SendPriority } from '../../shared/contract/requests'
 export type { ChatEvent, ActiveRun, SendTurnResult, TurnFailure, PauseState } from '../../shared/contract/runs'
 export type { ChatSummary, ChatList, ChatPage, StoredMessage } from '../../shared/contract/chats'
@@ -105,7 +104,7 @@ export const STAGES: Stage[] = ['Watch', 'Act', 'Run']
 export const SCENARIOS: Scenario[] = ['Normal', 'First day', 'Setup hidden', 'Quiet day', 'Check failed', 'Loading', 'Tool disconnected', 'Cap reached']
 /** Day one, with the setup list shown or hidden (the person's own choice, which the Setup hidden scenario starts with). */
 export const isFirstDayScenario = (sc: Scenario): boolean => sc === 'First day' || sc === 'Setup hidden'
-export type LinkState = 'live' | 'held' | 'reload' | 'grantEnded'
+export type LinkState = 'live' | 'held' | 'reload'
 
 /** One message into a chat. `clientTurnKey` (8 to 64 of A-Z a-z 0-9 _ -) is kept by the caller for retries of this send. */
 export interface ChatSendInput {
@@ -190,7 +189,7 @@ export interface AgentClient {
    * refuses (not the person's, or unknown) calls `onRefused` with the code, and no frame comes.
    */
   attach(runId: string, onFrame: (f: RunFrame) => void, fromSeq?: number, onRefused?: (code: AgentErrorCode) => void): () => void
-  /** The chat socket's state: `live`, `held` (the server restarts: reconnecting), `reload` (this build can't read the server's frames) or `grantEnded` (a support grant ended, the chat's data was dropped). */
+  /** The chat socket's state: `live`, `held` (the server restarts: reconnecting), or `reload` (this build can't read the server's frames). */
   link(): LinkState
   onLink(listener: (state: LinkState) => void): () => void
   /** `id` is a run id, a turn id, or a `trace` on a message, problem or activity line. Null when the steps aren't available. */
@@ -232,7 +231,7 @@ export interface AgentClient {
   forgetMemory(key: string, forgotten: boolean): Promise<void>
   /**
    * The team facts waiting for an OK, newest first. Read when the Team memory page opens, for someone with
-   * `me().can.approveMemory` (an Admin, or the Inhouse team under a grant); anyone else is refused. The demo has none.
+   * `me().can.approveMemory` (an Admin); anyone else is refused. The demo has none.
    */
   waitingMemory(): Promise<WaitingMemory[]>
   /**
@@ -300,9 +299,6 @@ export interface AgentClient {
   setMemberRole(id: string, role: MemberRole): Promise<void>
   /** Rejects with `conflict` (reason: the last Admin) for the last Admin. */
   removeMember(id: string): Promise<void>
-  /** Gives the Inhouse team access for 1, 4, 24 or 72 hours. Rejects with `conflict` (reason: a grant is live) while a grant is live. The grant shows in `read().people.supportGrant`. */
-  grantSupport(hours: number): Promise<void>
-  endSupportGrant(id: string): Promise<void>
   /** The next page of a list. Does nothing when `read().more` says there is none. */
   loadMore(list: 'audit' | 'members'): Promise<void>
   /** Reads a resource again after its read failed (`read().resources[resource].status` is `error`). */

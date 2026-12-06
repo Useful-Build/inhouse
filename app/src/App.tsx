@@ -363,9 +363,8 @@ function Shell() {
   // The demo's "View as": the screen starts again under the other view, so every list it read is read as that person.
   const viewAs = useUi(s => s.viewAs)
   // A list page reads its list again when it opens, and the bell its notices: what the agent made since the first read
-  // (a file a chat saved, the cards a Run now found) isn't in it. Not the page the app starts on: the first reads cover it,
-  // and for the Inhouse team landing there isn't a choice (each read under a grant writes a support.access line). The
-  // client never reads the bell for the Inhouse team.
+  // (a file a chat saved, the cards a Run now found) isn't in it. Not the page the app starts on: the first reads cover it.
+  // The client never reads brand data or the bell for the Inhouse team (one door).
   // Compared with the start page, not "has this effect run": StrictMode runs it twice on mount in development.
   const startPage = useRef(page)
   const moved = useRef(false)

@@ -4,7 +4,7 @@
 // line. No container needed: a paused send is refused before any run. What a container run adds (a live turn stopped by a
 // pause) needs a scenario that stays live, which the scripted model doesn't have yet; the PR body says so.
 import { expect, test } from '@playwright/test'
-import { actor, call, endLiveGrants, expectError, me } from './kit.ts'
+import { actor, call, expectError, me } from './kit.ts'
 import { readSql } from './db.ts'
 import { createChat, sendTurn } from './chat-kit.ts'
 
@@ -20,8 +20,8 @@ const state = async (request: Parameters<typeof call>[0], who = dana) => {
 }
 const resume = async (request: Parameters<typeof call>[0]) => expect((await call(request, admin, 'POST', '/api/resume', { json: {} })).status).toBe(200)
 
-test.beforeAll(async ({ request }) => { await endLiveGrants(request); await resume(request) })
-test.afterAll(async ({ request }) => { await resume(request); await endLiveGrants(request) })
+test.beforeAll(async ({ request }) => { await resume(request) })
+test.afterAll(async ({ request }) => { await resume(request) })
 
 test('the brand is not paused, and every role reads the state', async ({ request }) => {
   for (const who of [dana, admin]) expect((await state(request, who)).paused).toBe(false)

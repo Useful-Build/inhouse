@@ -6,17 +6,15 @@ import type { Principal } from './principal.ts'
 import type { Method } from '../routes.ts'
 
 /**
- * - `brand_data`: persons per `allow`; Inhouse only with a live grant, after a `support.access` audit line: any GET row
- *   that lists inhouse, and a write only on a row that lists inhouse (item 19, 2026-11-20: the Inhouse team holds every
- *   Admin control, but touching brand data still needs a grant; P3's one such row is forgetting a team fact).
- * - `baseline`: per `allow`, Inhouse included, reads and writes, never needing a grant (decision 19: the Inhouse team
- *   holds every Admin control). A brand's chats, memory and audit log are `brand_data`, never `baseline`.
+ * - `brand_data`: persons per `allow`, never Inhouse: a brand's data is its people's (one door: there is no support
+ *   grant), whatever `allow` lists. A brand's chats, memory and audit log are `brand_data`, never `baseline`.
+ * - `baseline`: per `allow`, Inhouse included, reads and writes (decision 19: the Inhouse team holds every Admin control).
  * - `technical`: Inhouse reads and writes; Member and Admin GET only; an Admin write only on an `adminWrite` row whose
  *   object check passes, or on an `adminStep` row whose connection step check passes.
  * - `personal`: only the owner (`object.ownerId === principal.memberId`), never Inhouse.
  * - `open`: the closed list: `GET /api/health` for `monitor`, and P3's drain and warm-up rows for `release`. No person
  *   and no Inhouse principal reaches an `open` row.
- * - `report`: POST only, per `allow` (Inhouse included, no grant: the error reporter posts from both hosts); never a
+ * - `report`: POST only, per `allow` (Inhouse included: the error reporter posts from both hosts); never a
  *   service token. Its handler gets no stores (api.ts), so it can only log. No `CanKey` points at one.
  * - `webhook`: the closed list of Shopify's privacy webhooks (P8a F2, routes 91 to 93): no principal ever reaches one
  *   through api.ts (`checkAccess` refuses them all). server/index.ts serves them before sign-in, authenticated by
@@ -54,8 +52,8 @@ export interface AccessRow {
   readonly adminStep?: true
   /**
    * P3 (p3-design section 3): a `brand_data` row whose objects each belong to one member (a chat). Persons and `smoke`
-   * get `objectCheck: 'required'` and pass only on their own object (`requireObject({ ownerId })`); Inhouse under a
-   * live grant passes without an owner. The handler answers another member's object 404 before calling
+   * get `objectCheck: 'required'` and pass only on their own object (`requireObject({ ownerId })`), an Admin included.
+   * The handler answers another member's object 404 before calling
    * `requireObject` (a caught refusal is still a 403), and a list calls `requireObject({ ownerId: self })` after
    * filtering by owner.
    */
@@ -86,11 +84,9 @@ export interface ConnectionStep {
 }
 
 /** The `forbidden` reasons p2-design section 4 lets the body name; any other refusal is a bare `forbidden`. */
-export type ForbiddenReason = 'grant_required' | 'admin_read_only' | 'not_owner'
+export type ForbiddenReason = 'admin_read_only' | 'not_owner'
 
 /**
- * - `audit: 'support.access'`: set by `checkAccess` exactly for Inhouse on `brand_data`; api.ts writes that line from
- *   the decision before the handler runs (never re-derives it).
  * - `objectCheck: 'required'`: the row's rule needs the object (a `personal` row, an Admin on an `adminWrite` row) and
  *   none was given; api.ts hands the handler `requireObject` and records each call's outcome: any refusal answers 403
  *   whatever the handler returned, and a 2xx needs at least one passing call (none: 500 and one log line). The 403
@@ -98,11 +94,11 @@ export type ForbiddenReason = 'grant_required' | 'admin_read_only' | 'not_owner'
  *   never catch `AccessRefused`.
  */
 export type AccessDecision =
-  | { ok: true; audit?: 'support.access'; objectCheck?: 'required' }
+  | { ok: true; objectCheck?: 'required' }
   | { refused: 'forbidden'; reason?: ForbiddenReason }
 
 /**
- * Whether `principal` may use `row` at `nowMs` (a grant ending exactly at `nowMs` isn't live). Pure. api.ts calls it
+ * Whether `principal` may use `row` at the request's `nowMs` (no rule reads the clock today). Pure. api.ts calls it
  * with `object` undefined before the handler; `requireObject` calls it again with the object.
  */
 export type CheckAccess = (principal: Principal, row: AccessRow, object: AccessObject | undefined, nowMs: number) => AccessDecision
@@ -174,7 +170,7 @@ const ownedRow = (row: AccessRow) => row.class === 'personal' || (row.class === 
 const owner = (object: AccessObject | undefined, memberId: string): AccessDecision =>
   object === undefined ? OBJECT_REQUIRED : object.ownerId === memberId ? OK : { refused: 'forbidden', reason: 'not_owner' }
 
-export const checkAccess: CheckAccess = (principal, row, object, nowMs) => {
+export const checkAccess: CheckAccess = (principal, row, object) => {
   // A webhook row has no signed-in caller: Shopify's HMAC is its authentication (server/index.ts), never a JWT.
   if (row.class === 'webhook') return NO
   const read = row.method === 'GET'
@@ -195,11 +191,7 @@ export const checkAccess: CheckAccess = (principal, row, object, nowMs) => {
   if (principal.kind === 'inhouse') {
     if (!row.allow.includes('inhouse')) return NO
     switch (row.class) {
-      case 'brand_data': {
-        // Reads and writes alike: `allow` (checked above) decides which rows; the live grant and the audit line, each one.
-        const g = principal.grant
-        return g && g.endsAtMs > nowMs ? { ok: true, audit: 'support.access' } : { refused: 'forbidden', reason: 'grant_required' }
-      }
+      case 'brand_data': return NO
       case 'baseline': return OK
       case 'technical': return OK
       case 'personal': return NO

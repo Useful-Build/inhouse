@@ -82,15 +82,14 @@ export const FIRST_DAY_LISTS = ['tools', 'problems', 'routines'] as const satisf
 
 /**
  * Where one list a page shows stands: `loading` while its read is under way (or the whole client loads, as in the
- * demo's Loading scenario), `error` when its read failed, `not-read` when the Inhouse team's client didn't read it,
- * else `ready`. A page says "nothing here" only when its own list is `ready` and empty.
+ * demo's Loading scenario), `error` when its read failed, else `ready`. A page says "nothing here" only when its own list
+ * is `ready` and empty.
  */
-export type ListState = 'loading' | 'error' | 'ready' | 'not-read'
+export type ListState = 'loading' | 'error' | 'ready'
 export function listState(data: AgentData, key: ResourceKey): ListState {
   if (data.status === 'loading') return 'loading'
   const r = Object.hasOwn(data.resources, key) ? data.resources[key] : undefined
   if (!r) return 'ready'
-  if (r.status === 'ready' && r.notRead) return 'not-read'
   return r.status
 }
 /** Whether any of Today's lists is still being read: Today shows its skeleton, never the day-one screen. */

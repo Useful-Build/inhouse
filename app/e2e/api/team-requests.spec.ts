@@ -1,13 +1,13 @@
 // Team requests (P6a acceptance 8, routes 80 to 83). Oracles are the plan's text, written out here and never read from the
-// server's rows: Members and Admins create and read the brand's requests; the Inhouse team lists them (without a grant:
-// a request is addressed to it), creates none, and is the only one who sets `done` or `declined` (route 82, from open);
+// server's rows: Members and Admins create and read the brand's requests; the Inhouse team lists them (a request is
+// addressed to it), creates none, and is the only one who sets `done` or `declined` (route 82, from open);
 // only the requester withdraws their own open request (route 83), the Admin and the Inhouse team can't; an unknown id is
 // 404 wherever the matrix lets the caller in; text is 1 to 1000; at most 50 open at a time; each write leaves one audit
 // line (`team_request.created { requestId, kind }`, `team_request.status { requestId, status }`) that never holds the text,
 // and a refused write leaves none. The audit reads need the local D1; the rest runs on a deployed build too.
 import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
-import { actor, call, endLiveGrants, expectConflict, expectError, me } from './kit.ts'
+import { actor, call, expectConflict, expectError, me } from './kit.ts'
 import type { Actor, Reply } from './kit.ts'
 import { auditAfter, auditMax, expectOneLine } from './db.ts'
 import { needsLocalD1 } from './watch-kit.ts'
@@ -52,7 +52,6 @@ async function closeAllOpen(request: APIRequestContext): Promise<void> {
 }
 
 test.beforeAll(async ({ request }) => {
-  await endLiveGrants(request)
   await closeAllOpen(request)
 })
 test.afterAll(async ({ request }) => { await closeAllOpen(request) })

@@ -10,7 +10,7 @@ import type { Contract, Transport } from './transport'
 /** Route 43: the team's lines (grouped) and the signed-in person's own. */
 export const readMemory = (http: Transport): Promise<MemoryData> => http.call({ method: 'GET', path: '/api/memory', schema: 'memory' })
 
-/** Where a line's forget goes: a team line to route 45 (Admins, or the Inhouse team under a grant), a person's own to 44. */
+/** Where a line's forget goes: a team line to route 45 (Admins), a person's own to 44. */
 export const forgetPath = (key: string, scope: 'brand' | 'person'): string =>
   `/api/memory/${scope === 'brand' ? 'brand' : 'personal'}/${encodeURIComponent(key)}/forgotten`
 
@@ -35,7 +35,7 @@ export function forgetMemoryLine(http: Transport, k: Contract, line: { key: stri
   })
 }
 
-/** Route 77: the team facts waiting for an OK, newest first (Admins, and the Inhouse team under a grant). */
+/** Route 77: the team facts waiting for an OK, newest first (Admins). */
 export const readWaitingMemory = (http: Transport): Promise<WaitingMemoryList> =>
   http.call({ method: 'GET', path: '/api/memory/waiting', schema: 'waitingMemory' })
 

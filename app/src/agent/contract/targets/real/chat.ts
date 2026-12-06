@@ -1,4 +1,4 @@
-// The chat-track parts of the real target, in the style of members.ts and grants.ts: memory (routes 43 to 45) and
+// The chat-track parts of the real target, in the style of members.ts: memory (routes 43 to 45) and
 // usage (route 42). What's particular here: the client reads both pages from fixed paths, and a forget goes to route 44
 // or 45 by the line's scope, which only the read shows. The chat methods join on the real client
 // (`CHAT_SERVED`, `chatRoute`, `freshChat`, below), and the memory fact `forgetMemory` needs is made by a scripted chat turn

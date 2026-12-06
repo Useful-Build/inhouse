@@ -1,7 +1,7 @@
 // The eval trace (p3-eval-observability rev 2, rec 5, option a-i): the eval build keeps each tool call's capped input
 // (the audit entry `capInput` already capped) in `turn_trace`, keyed by its tool_use id, and route 33 shows it on the
 // call's `tool` step to the run's owner only. Ways it can fail, written down first:
-//  1. Inhouse's `{ all: true }` scope (support access under a grant) sees an input: BD7 gives the Inhouse team no `io`;
+//  1. anyone but the run's owner sees an input (one door: there is no all-runs scope, so another person's trace is null);
 //  2. the owner's trace misses the input of a call that has one, or shows it on the wrong step;
 //  3. a build that isn't the eval build (the product or test build, or this compile's default) keeps or shows any input;
 //  4. a trace (a run, over all its turns) keeps more than 256 KB of inputs as stored (JSON-escaped, with their ids), or cuts
@@ -50,7 +50,7 @@ const ioRows = (sql: SqlStorage, turnId: string) =>
     .map(r => JSON.parse(r.json) as Record<string, string>)
 
 describe('the eval trace on route 33', () => {
-  it("shows a call's input on its tool step to the owner only, never to Inhouse's all scope (failures 1, 2)", () => inAgent(async h => {
+  it("shows a call's input on its tool step to the owner only (failures 1, 2)", () => inAgent(async h => {
     const a = ok(await h.submit('c1', 'key-evt01'))
     await settle()
     h.clock.now = T0 + 1 * SEC
@@ -66,16 +66,10 @@ describe('the eval trace on route 33', () => {
       io: { input: '{"url":"https://shop.example.test/a"}' },
     })
     expect(toolStep(h.core.readTrace(a.runId, { owner: MEMBER }))?.io).toEqual({ input: '{"url":"https://shop.example.test/a"}' })
-    for (const id of [a.turnId, a.runId]) {
-      const all = h.core.readTrace(id, { all: true })
-      expect(all?.steps.length, id).toBeGreaterThan(1)
-      expect(JSON.stringify(all), id).not.toContain('shop.example.test')
-      expect(all?.steps.some(s => 'io' in s), id).toBe(false)
-    }
     expect(h.core.readTrace(a.turnId, { owner: OTHER })).toBeNull()
   }, { evalTrace: true }))
 
-  it("replays the real runner's entries: the tool's input unwrapped, the hook's denial and a runner-side cut on the owner's steps, nothing for Inhouse (failures 1, 2, 12)", () => inAgent(async h => {
+  it("replays the real runner's entries: the tool's input unwrapped, the hook's denial and a runner-side cut on the owner's steps (failures 2, 12)", () => inAgent(async h => {
     const a = ok(await h.submit('c1', 'key-evt05'))
     await settle()
     h.push(a.turnId, ev.started(), toolUse('toolu_listed', 'WebFetch'), toolUse('toolu_unlisted', 'WebFetch'), toolUse('toolu_bash', 'Bash'))
@@ -96,7 +90,6 @@ describe('the eval trace on route 33', () => {
       { input: (GOLDEN[3]!.input as { head: string }).head, cut: true },
     ])
     expect(JSON.parse(steps[0]!.io!.input)).toEqual({ url: 'https://docs.example.com/guide', prompt: 'Summarise it.' })
-    expect(h.core.readTrace(a.turnId, { all: true })?.steps.some(s => 'io' in s)).toBe(false)
   }, { evalTrace: true }))
 
   it('the tests\' own entries wrap the input as the real runner does (failure 12)', () => {

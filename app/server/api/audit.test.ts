@@ -2,7 +2,7 @@
 //  1. paging skips or repeats a line, or isn't newest first;
 //  2. `who` shows a stale name, or a pseudonymised member's old name (it must read "Former member");
 //  3. the CSV's rows don't match the lines the page shows (text, order, count), or it misses its header or headers;
-//  4. a grant that ran out shows no expiry line to a reader (the read must log it first);
+//  4. (gone with the support grant: a read logged a grant that ran out first);
 //  5. a bad cursor or an extra query parameter reaches the store.
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
@@ -82,13 +82,7 @@ describe('the export (failure 3)', () => {
   })
 })
 
-describe('lazy expiry (failure 4) and input (failure 5)', () => {
-  it('a read logs a grant that ran out before answering', async () => {
-    const created = await stores.grants.create(1, at(admin, 1_800_000_000_000))
-    if (!('ok' in created)) throw new Error('grant')
-    const page = AuditPageSchema.parse((await read('/api/audit?limit=1', 1_800_000_000_000 + 2 * 3_600_000)).body)
-    expect(page.items[0]).toMatchObject({ actorId: 'm_system', who: 'Inhouse system', what: 'Inhouse team access ended', at: { ms: created.ok.endsAt.ms } })
-  })
+describe('input (failure 5)', () => {
   it('refuses a bad cursor, a bad limit and an unknown parameter with 400', async () => {
     const before = await lastLineId(db)
     for (const q of ['cursor=***', 'cursor=YWJj', 'cursor=MA', 'limit=0', 'x=1']) expect((await read(`/api/audit?${q}`)).status, q).toBe(400)
@@ -111,7 +105,8 @@ describe('fix round 1', () => {
     expect(csv + JSON.stringify(lines)).not.toMatch(/Secret/)
   })
 
-  // Lines stored while proactive mode existed, and any other line no shape reads, stay readable.
+  // Lines stored while proactive mode existed, the support grant's (one door), and any other line no shape reads, stay
+  // readable.
   it('reads and exports retired and unreadable lines fail-soft: each kept, the pages past them reached, no argument shown', async () => {
     const grantId = 'g_retiredGrantAAAAAAAAAAAA'
     await insertLine('member.removed', { memberId: admin })
@@ -137,11 +132,11 @@ describe('fix round 1', () => {
     }
     const newest = lines.slice(0, 6).map(l => [l.what, l.detail])
     expect(newest).toEqual([
-      ['made a change this version can’t show', 'grant.ended'],
+      ['made a change this version no longer describes', 'grant.ended'],
       ['made a change this version can’t show', 'member.removed'],
       ['made a change this version no longer describes', 'unknown'],
-      ['looked at brand data', '/api/watchlist'],
-      ['changed brand data', '/api/watchlist/:id'],
+      ['made a change this version no longer describes', 'support.access'],
+      ['made a change this version no longer describes', 'support.access'],
       ['made a change this version no longer describes', 'proactive.settings_changed'],
     ])
     // Never dropped: the older line past them is still reached through the cursor.
@@ -150,20 +145,23 @@ describe('fix round 1', () => {
     expect(csv + JSON.stringify(lines)).not.toMatch(/Secret|budgetMicro|100000000/)
     // Logged by id and kind only, never the arguments; one log per read of each unreadable line.
     const events = logged.filter((l): l is { event: string; id: number; action: string } => (l as { event?: string }).event === 'audit_line_unreadable')
-    expect(new Set(events.map(e => e.action))).toEqual(new Set(['proactive.settings_changed', 'unknown', 'member.removed', 'grant.ended']))
+    expect(new Set(events.map(e => e.action))).toEqual(new Set(['proactive.settings_changed', 'support.access', 'unknown', 'member.removed', 'grant.ended']))
     expect(events.every(e => Object.keys(e).sort().join() === 'action,event,id')).toBe(true)
     expect(JSON.stringify(logged)).not.toMatch(/Secret/)
   })
 
-  it('a write of a retired kind or a retired support route is still refused (writes stay strict)', async () => {
+  it('a write of a retired kind, the support grant\'s lines included, is still refused (writes stay strict)', async () => {
     const grantId = 'g_retiredGrantAAAAAAAAAAAA'
     const write = (args: unknown) => () => auditInsert({ atMs: 1, actorId: admin, requestId: 'r', target: null, args: args as AuditArgs }, null)
     expect(write({ action: 'proactive.settings_changed', changed: ['budget'], budgetMicro: 1 })).toThrow()
     expect(write({ action: 'support.access', grantId, method: 'DELETE', route: '/api/watchlist/:id' })).toThrow()
     expect(write({ action: 'support.access', grantId, method: 'GET', route: '/api/watchlist' })).toThrow()
     expect(write({ action: 'unreadable', storedAction: 'x', known: false })).toThrow()
-    // A live route still writes.
-    expect(write({ action: 'support.access', grantId, method: 'GET', route: '/api/members' })).not.toThrow()
+    // One door: the support grant's lines are retired too, a route that once wrote one included.
+    expect(write({ action: 'support.access', grantId, method: 'GET', route: '/api/members' })).toThrow()
+    expect(write({ action: 'support.attach', grantId, runId: 'r_AAAAAAAAAAAAAAAAAAAAAA' })).toThrow()
+    expect(write({ action: 'grant.created', grantId, hours: 4 })).toThrow()
+    expect(write({ action: 'member.removed', memberId: admin })).not.toThrow()
   })
 
   it('page 2 continues exactly after page 1 when lines are written in between (no repeat, no gap)', async () => {

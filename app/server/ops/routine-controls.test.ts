@@ -41,7 +41,7 @@ const ctx = { waitUntil: () => {}, passThroughOnException: () => {}, props: {} }
 
 /** As alarm-now.test.ts: `compiled` stands in for `__INHOUSE_TEST_BUILD__`, `flag` for the `INHOUSE_TEST_BUILD` var. */
 function setup(mode?: { compiled: boolean; flag: string | undefined }) {
-  const s = fakeStores({ people: {}, grant: null })
+  const s = fakeStores({ people: {} })
   const table: readonly Route[] = mode === undefined ? routes
     : routes.map(r => (r.method === 'POST' && r.pattern === '/api/ops/alarm' ? { ...r, handler: alarmNowHandler(mode.compiled) } : r))
   const parts: ApiParts = {

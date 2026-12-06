@@ -209,7 +209,7 @@ export const DATA: AgentData = {
   skillSuggestionsTitle,
   usage,
   usageMonths: [usage, ...usageHistory],
-  people: { members: SAMPLE_MEMBERS, approvalRules: APPROVAL_RULES.map(r => ({ ...r, rev: 0 })), runLimits: people.runLimits, supportGrant: null },
+  people: { members: SAMPLE_MEMBERS, approvalRules: APPROVAL_RULES.map(r => ({ ...r, rev: 0 })), runLimits: people.runLimits },
   memory,
   auditLog: AUDIT_LINES,
   activity: ACTIVITY,

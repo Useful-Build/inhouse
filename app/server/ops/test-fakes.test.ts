@@ -36,7 +36,7 @@ const ctx = { waitUntil: () => {}, passThroughOnException: () => {}, props: {} }
 const db = (baseEnv as unknown as { DB: D1Database }).DB
 
 function setup(mode?: { compiled: boolean; flag: string | undefined }) {
-  const s = fakeStores({ people: { member: { role: 'member' }, admin: { role: 'admin' } }, grant: null })
+  const s = fakeStores({ people: { member: { role: 'member' }, admin: { role: 'admin' } } })
   const table: readonly Route[] = mode === undefined ? routes
     : routes.map(r => (r.method === 'POST' && r.pattern === '/api/ops/test-fakes' ? { ...r, handler: testFakesHandler(mode.compiled) } : r))
   const parts: ApiParts = {

@@ -60,16 +60,6 @@ export async function api(parts: ApiParts, request: Request, env: Env, ctx: Exec
   }
   const decision = parts.checkAccess(principal, row, undefined, nowMs)
   if ('refused' in decision) return apiError('forbidden', decision.reason ? { reason: decision.reason } : {})
-  // The audit duty comes from the decision (Inhouse reading brand data): no line, no data.
-  if (decision.audit === 'support.access') {
-    if (principal.kind !== 'inhouse') throw new Error('support.access decided for a principal that is not Inhouse')
-    try {
-      await stores.audit.supportAccess(principal, { method: row.method, route: row.pattern, nowMs })
-    } catch (err) {
-      console.error({ event: 'support_access_unlogged', requestId, error: err instanceof Error ? err.name : 'unknown' })
-      return apiError('unavailable')
-    }
-  }
   const gate = objectGate(principal, row, nowMs)
   // A `report` row's handler gets no stores; every other handler's stores close at the first refusal.
   const handlerStores = row.class === 'report' ? undefined : closedAfterRefusal(stores, () => gate.refusal !== null)

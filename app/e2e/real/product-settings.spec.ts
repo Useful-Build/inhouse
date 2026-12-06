@@ -13,7 +13,7 @@ const BRAND = String(SEED_SETTINGS.find(([, key]) => key === 'b:name')![2])
 const SEARCH_SEEDED = SEED_SETTINGS.find(([, key]) => key === 't:websearch')?.[2] === true
 const phone = (w: number | undefined) => (w ?? 1440) < 600
 
-test('General and Data and access leave out Language, Text size and Two-step sign-in', async ({ page, context }) => {
+test('General and Data and access leave out Language, Text size, Two-step sign-in and Inhouse team access', async ({ page, context }) => {
   await signInAs(context, 'admin')
   const main = page.getByRole('main')
   await open(page, 'admin', '#/settings/you-general')
@@ -22,8 +22,9 @@ test('General and Data and access leave out Language, Text size and Two-step sig
   for (const hidden of ['Language', 'Text size']) await expect(main.getByText(hidden, { exact: true })).toHaveCount(0)
   await open(page, 'admin', '#/settings/team-data')
   await expect(page.getByRole('heading', { level: 1, name: 'Data and access', exact: true })).toBeVisible()
-  await expect(main.getByText('Inhouse team access', { exact: true })).toBeVisible()
-  await expect(main.getByText('Two-step sign-in', { exact: true })).toHaveCount(0)
+  await expect(main.getByText('Your team', { exact: true })).toBeVisible()
+  // One door: no support access row on the product either.
+  for (const hidden of ['Inhouse team access', 'Two-step sign-in']) await expect(main.getByText(hidden, { exact: true })).toHaveCount(0)
 })
 
 test('The Inhouse agent page shows the seeded brand name and leaves out Tone and Signs emails as', async ({ page, context }) => {

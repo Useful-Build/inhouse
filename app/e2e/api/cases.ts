@@ -37,7 +37,6 @@ export interface RouteCase {
 }
 
 const NO_MEMBER = 'm_e2e_nobody'
-const NO_GRANT = 'g_e2e_nobody'
 
 const d = (cls: Design['class'], allow: Role[], services: Design['services'] = [], adminWrite = false, ownerObject = false, adminStep = false): Design => ({ class: cls, allow, services, adminWrite, adminStep, ownerObject })
 /** Stage 1 M4-X's two `adminStep` rows (165 and 166). */
@@ -88,9 +87,6 @@ export const CASES: Record<string, RouteCase> = {
   'DELETE /api/photo': { design: d('personal', PEOPLE), path: '/api/photo', passes: 200 },
   'POST /api/dictation': { design: d('personal', PEOPLE), path: '/api/dictation', bytes: { content: Buffer.from('not a wav'), contentType: 'audio/wav' }, passes: 400 },
   'GET /api/members/:id/photo': { design: d('baseline', ALL), path: `/api/members/${NO_MEMBER}/photo`, passes: 404 },
-  'GET /api/grants': { design: d('baseline', ['admin', 'inhouse']), path: '/api/grants', passes: 200 },
-  'POST /api/grants': { design: d('baseline', ['admin']), path: '/api/grants', json: {}, passes: 400 },
-  'POST /api/grants/:id/end': { design: d('baseline', ['admin']), path: `/api/grants/${NO_GRANT}/end`, json: {}, passes: 400 },
   'GET /api/audit': { design: d('brand_data', ALL), path: '/api/audit', passes: 200 },
   'GET /api/audit/export.csv': { design: d('brand_data', ALL), path: '/api/audit/export.csv', passes: 200 },
   // Class 'report' is the agreed change from PR0b (server/auth/matrix.ts:15): both hosts post it, never a service token.

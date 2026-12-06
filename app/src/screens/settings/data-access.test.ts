@@ -28,8 +28,8 @@ const noop = () => {}
 const env = (over: Partial<Env> = {}): Env => ({
   agent: agent.getSnapshot(), data: agent.read(), spent: agent.read().usage.total, phone: false,
   openTeam: noop, openPop: noop, openSettings: noop, newChat: noop, goSkills: noop, togglePause: noop,
-  theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop, setSupport: noop,
-  me: agent.me(), invite: noop, removeMember: noop, grantUi: false, product: false, showGrant: true, loadingMore: false, loadMore: noop, exportFromServer: null,
+  theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop,
+  me: agent.me(), invite: noop, removeMember: noop, product: false, loadingMore: false, loadMore: noop, exportFromServer: null,
   exportDataFromServer: null,
   notify: { status: 'idle', list: null, available: null, pickerError: null, pickerLoading: false, truncated: false, canEdit: false, busy: false, add: noop, remove: noop, setAlerts: noop, retry: noop },
   ...over,
@@ -44,7 +44,7 @@ const row = (e: Env, title: string) => {
 const viewer = (role: Me['role'], on: readonly string[]): Me => ({
   ...agent.me()!, role, can: Object.fromEntries(CAN_KEYS.map(k => [k, on.includes(k)])) as Can,
 })
-const ADMIN = viewer('admin', ['invite', 'changeRole', 'remove', 'editBrandSettings', 'switchModel', 'grantSupport', 'viewMembers', 'viewAudit', 'exportAudit', 'approveMemory', 'exportData'])
+const ADMIN = viewer('admin', ['invite', 'changeRole', 'remove', 'editBrandSettings', 'switchModel', 'viewMembers', 'viewAudit', 'exportAudit', 'approveMemory', 'exportData'])
 const MEMBER = viewer('member', ['viewMembers', 'viewAudit', 'exportAudit'])
 const INHOUSE = viewer('inhouse', ['invite', 'remove', 'editBrandSettings', 'editTechnical', 'switchModel', 'viewMembers'])
 
@@ -98,7 +98,6 @@ describe('Export everything', () => {
   })
   it.each([
     ['too big for one download', new AgentError('conflict', 'x', { reason: 'too_large' }), 'Your brand has too much data for one download. Ask the Inhouse team to export it for you.'],
-    ['a grant that ended', new AgentError('forbidden', 'x', { reason: 'grant_required' }), "Support access has ended, so the export didn't start. Ask an admin to grant it again."],
     ['a refusal', new AgentError('forbidden', 'x'), "You can't export this brand's data."],
     ['storage down', new AgentError('unavailable', 'x'), "The export didn't start. Try again in a minute."],
     ['no connection', new AgentError('offline', 'x'), "The export didn't start. Try again in a minute."],

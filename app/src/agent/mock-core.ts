@@ -9,7 +9,6 @@ import { demoNow } from './demo-clock'
 import { instantOf } from '../lib/format'
 import { REASON } from '../../shared/contract/error-codes'
 import type { ErrorReason } from '../../shared/contract/common'
-import type { SupportGrant } from '../../shared/contract/grants'
 import { CAN_KEYS, RESOURCE_KEYS } from '../../shared/contract/keys'
 import type { Can } from '../../shared/contract/me'
 import type { MockActions } from './mock-actions'
@@ -25,7 +24,7 @@ import type { Server, EndedJobRecord, MockRun, ScriptedTurn, Loaded } from './mo
 export class MockAgentCore {
   readonly marker = MOCK_MARKER
   protected state: AgentState
-  /** What the server would keep (members, photos, the grant, every record's rev), saved beside the state. */
+  /** What the server would keep (members, photos, every record's rev), saved beside the state. */
   protected server: Server
   /** The `rev` of each record as this client last saw it: what a write sends as `ifRev`. A record with no entry is at its current rev. */
   protected seen: Record<string, number> = {}
@@ -90,7 +89,7 @@ export class MockAgentCore {
     } catch (e) {
       console.warn('Inhouse demo: could not read saved state, starting fresh.', e)
       const startedAt = Date.now()
-      return { state: initialState(), server: defaultServer(startedAt), startedAt, started: false, filledFromNow: false, endedJobs: {} }
+      return { state: initialState(), server: defaultServer(), startedAt, started: false, filledFromNow: false, endedJobs: {} }
     }
   }
 
@@ -176,13 +175,12 @@ export class MockAgentCore {
   }
 
   getSnapshot = () => this.state
-  /** `read()` with what the server holds laid over the scenario's data: members, rules, grant, revs, resource status. Rebuilt only when one of those changes. */
+  /** `read()` with what the server holds laid over the scenario's data: members, rules, revs, resource status. Rebuilt only when one of those changes. */
   /** The last few views by what they were built from, so a write taken back reads the very object it read before. */
   private views: { base: AgentData; key: unknown[]; v: AgentData }[] = []
   read = (): AgentData => {
     const base = DATA_FOR[this.demo.scenario]
-    // Whether the grant is live changes with the clock alone, so it is part of what a view is built from.
-    const key = [this.server, this.state.settings, this.failed, this.grantNow()?.live, this.skillBodies, this.slackListed, this.lapsed, this.state.sent, this.demo.viewAs]
+    const key = [this.server, this.state.settings, this.failed, this.skillBodies, this.slackListed, this.lapsed, this.state.sent, this.demo.viewAs]
     const hit = this.views.find(x => x.base === base && x.key.every((k, i) => k === key[i]))
     if (hit) return hit.v
     const v = this.overlay(base)
@@ -207,12 +205,6 @@ export class MockAgentCore {
       status: s.removed[m.id] ? 'removed' as const : m.status,
       rev: this.rev(`member:${m.id}`, m.rev),
     }))
-  }
-  protected grantNow(): SupportGrant | null {
-    const g = this.server.grant
-    if (!g) return null
-    const now = demoNow(this.startedAt).getTime()
-    return { ...g, rev: this.rev(`grant:${g.id}`, 1), live: g.endedAt === null && g.endsAt.ms > now }
   }
   private overlay(base: AgentData): AgentData {
     const failed = this.failed
@@ -243,7 +235,6 @@ export class MockAgentCore {
         ...base.people,
         members: failed.members ? [] : this.members(),
         approvalRules: APPROVAL_RULES.map((r, i) => ({ ...r, approver: this.approverOf(i, r.approver), rev: revs[`setting:a:${i}`] ?? 0 })),
-        supportGrant: failed.grants ? null : this.grantNow(),
       },
       routines: base.routines.map(r => ({ ...r, rev: revs[`routine:${r.id}`] ?? r.rev })),
       memory: {
@@ -305,7 +296,7 @@ export class MockAgentCore {
     const m = this.members().find(x => x.id === ME_ID)!
     const admin = m.role === 'admin'
     const can = Object.fromEntries(CAN_KEYS.map(k => [k, k === 'viewMembers' || k === 'viewAudit' || k === 'exportAudit' ? true : admin])) as Can
-    const me: Me = { memberId: ME_ID, name: m.name, email: m.email, role: m.role, can, photoUrl: m.photo, grant: null }
+    const me: Me = { memberId: ME_ID, name: m.name, email: m.email, role: m.role, can, photoUrl: m.photo }
     this.meSnap = { key, me }
     return me
   }
@@ -346,7 +337,7 @@ export class MockAgentCore {
     this.seen = {}
     this.failed = {}
     this.endedJobs = {}
-    this.commit(initialState(), false, defaultServer(this.startedAt))
+    this.commit(initialState(), false, defaultServer())
     if (this.jobsInstance) {
       this.jobsInstance.reset()
       this.jobRev++

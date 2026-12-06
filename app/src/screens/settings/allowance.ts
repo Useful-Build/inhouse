@@ -33,12 +33,12 @@ export const mayEditNotify = (can: Can | undefined): boolean => !!can?.editBrand
 /** Whether a row's Remove button shows: the key the row names (a channel: `editBrandSettings`), else a member's removal. */
 export const showsRemove = (row: Row, can: Can | undefined): boolean => !!row.remove && can?.[row.remove.can ?? 'remove'] !== false
 
-/** The lists a settings page reads, so a failed read says what couldn't load. `grants` is read only by whoever sees the grant (route 16 is Admin and Inhouse only). */
-export function pageResources(tab: string, showGrant: boolean): ResourceKey[] {
+/** The lists a settings page reads, so a failed read says what couldn't load. */
+export function pageResources(tab: string): ResourceKey[] {
   switch (tab) {
     case 'team-members': return ['members']
     case 'team-audit': return ['audit']
-    case 'team-data': return showGrant ? ['grants', 'members'] : ['members']
+    case 'team-data': return ['members']
     case 'you-memory': case 'team-memory': return ['memory']
     default: return []
   }

@@ -10,7 +10,7 @@ export const INVALID = 'invalid' satisfies AgentErrorCode
 export const FORBIDDEN = 'forbidden' satisfies AgentErrorCode
 /** The reasons the client code names (same reason as above: no snake_case string in src/). */
 export const REASON = {
-  badType: 'bad_type', wrongScope: 'wrong_scope', alreadyMember: 'already_member', lastAdmin: 'last_admin', grantLive: 'grant_live', notInvited: 'not_invited', removed: 'removed',
+  badType: 'bad_type', wrongScope: 'wrong_scope', alreadyMember: 'already_member', lastAdmin: 'last_admin', notInvited: 'not_invited', removed: 'removed',
   // The refusals the chat client tells apart.
   paused: 'paused', draining: 'draining', modelOff: 'model_off', turnEnded: 'turn_ended', providerChanged: 'provider_changed',
   queueFull: 'queue_full', keyReused: 'key_reused', sessionDamaged: 'session_damaged', waitingAnswer: 'waiting_answer',
@@ -29,8 +29,6 @@ export const REASON = {
   notConfigured: 'not_configured', notDisconnectable: 'not_disconnectable', notConnected: 'not_connected',
   // A request to the Inhouse team past 50 open ones.
   requestLimit: 'request_limit',
-  // Export everything's check refused the Inhouse team once its grant ended.
-  grantRequired: 'grant_required',
   // A monthly cap above the Inhouse team's ceiling.
   overCeiling: 'over_ceiling',
   // Route 87: a team skill whose maker has left can't go back to private.

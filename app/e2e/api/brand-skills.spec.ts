@@ -6,13 +6,13 @@
 //    even a 403); a person's click shares it with the team (route 87, at its rev) or takes it back: its maker or an admin;
 //  - only its maker changes it in a chat, and only while it's private; nobody changes a team skill in a chat;
 //  - its maker or an admin deletes it (route 85, at its rev); another member can't;
-//  - the Inhouse team reads the skills list without a grant (route 79 is technical) and a team skill's full text only
-//    under a live grant (route 84), and changes, shares or deletes none; a token for another brand's app is refused;
+//  - the Inhouse team reads the skills list (route 79 is technical) but never a skill's full text (route 84 is brand data,
+//    one door), and changes, shares or deletes none; a token for another brand's app is refused;
 //  - each write leaves one audit line that holds the skill's id only, never its name or text.
 // The chat part needs containers (the per-PR deployment); the rest seeds its rows in the local D1.
 import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
-import { actor, audOf, call, endLiveGrants, expectError, mint } from './kit.ts'
+import { actor, audOf, call, expectError, mint } from './kit.ts'
 import type { Actor } from './kit.ts'
 import { auditMax, expectOneLine, readSql, writeSql } from './db.ts'
 import { answerOf, createChat, needsContainer, send, textOf } from './chat-kit.ts'
@@ -47,9 +47,8 @@ const seed = (name: string, by: string, visibility: 'private' | 'team' = 'team')
 const clean = () => writeSql("DELETE FROM brand_skills WHERE name LIKE 'e2e-%'")
 
 test.describe('routes (seeded in the local D1)', () => {
-  test.beforeAll(async ({ request }) => {
+  test.beforeAll(() => {
     needsLocalD1()
-    await endLiveGrants(request)
     clean()
   })
   test.afterAll(() => clean())
@@ -72,18 +71,11 @@ test.describe('routes (seeded in the local D1)', () => {
     expectError(await call(request, leo, 'GET', '/api/skills/e2e-no-such-skill'), 404, 'not_found')
   })
 
-  test('the Inhouse team reads the list without a grant, reads a skill\'s text only under a live grant, and deletes nothing; another brand\'s token is refused', async ({ request }) => {
+  test('the Inhouse team reads the list, never a skill\'s text, and deletes nothing; another brand\'s token is refused', async ({ request }) => {
     const id = seed('e2e-grant-skill', await memberIdOf(request, dana))
     expect((await list(request, inhouse)).find(s => s.n === 'e2e-grant-skill')).toMatchObject({ canChange: false })
-    expectError(await call(request, inhouse, 'GET', '/api/skills/e2e-grant-skill'), 403, 'forbidden', 'grant_required')
-    expect((await call(request, admin, 'POST', '/api/grants', { json: { hours: 1 } })).status).toBe(201)
-    try {
-      const page = await call(request, inhouse, 'GET', '/api/skills/e2e-grant-skill')
-      expect(page.status, page.text).toBe(200)
-      expectError(await del(request, inhouse, id, 1), 403, 'forbidden')
-    } finally {
-      await endLiveGrants(request)
-    }
+    expectError(await call(request, inhouse, 'GET', '/api/skills/e2e-grant-skill'), 403, 'forbidden')
+    expectError(await del(request, inhouse, id, 1), 403, 'forbidden')
     // A token minted for another app's audience (another brand's Access app) never reaches the routes.
     const foreign = await mint(dana, { aud: audOf('inhouse') })
     for (const [method, path] of [['GET', '/api/skills'], ['GET', '/api/skills/e2e-grant-skill'], ['POST', `/api/skills/brand/${id}/delete`]] as const) {
@@ -124,14 +116,9 @@ test.describe('routes (seeded in the local D1)', () => {
     expectError(await del(request, leo, id, 1), 404, 'not_found')
     expectError(await share(request, leo, id, 'team', 1), 404, 'not_found')
     expect((await list(request, inhouse)).map(s => s.n)).not.toContain('e2e-private-skill')
-    expect((await call(request, admin, 'POST', '/api/grants', { json: { hours: 1 } })).status).toBe(201)
-    try {
-      const r = await call(request, inhouse, 'GET', '/api/skills/e2e-private-skill')
-      expectError(r, 404, 'not_found')
-      expect(r.text).not.toContain(SECRET)
-    } finally {
-      await endLiveGrants(request)
-    }
+    const r = await call(request, inhouse, 'GET', '/api/skills/e2e-private-skill')
+    expectError(r, 403, 'forbidden')
+    expect(r.text).not.toContain(SECRET)
   })
 
   test('sharing (route 87): its maker shares it at the rev they saw, an admin takes it back; each change one line holding the id only; a stale rev is a conflict; the Inhouse team never', async ({ request }) => {

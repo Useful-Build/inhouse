@@ -1,7 +1,7 @@
 // Routines (P4 W2 routes 52 to 56, acceptance 1 and 8; p4-w2.md sections 4, 7 and 9, p4-w6.md sections 1 to 3; route 86,
 // master plan decision 8). Five groups:
-//   1. the routes: who may do what to which routine (Dana made it, Leo is another Member, the Admin, Inhouse with and
-//      without a live grant), `ifRev` conflicts answering the current record, Run now idempotent by `clientKey`;
+//   1. the routes: who may do what to which routine (Dana made it, Leo is another Member, the Admin, the Inhouse team that
+//      reaches none: one door), `ifRev` conflicts answering the current record, Run now idempotent by `clientKey`;
 //   2. a legacy Watch setting doesn't prevent creating a team routine, scheduling it, or running a routine now;
 //   3. slots against the real scheduler: the BrandAgent's alarm driven through route 67's controls, with routines whose
 //      times are set relative to the spec's own start (the clock can't be moved);
@@ -15,7 +15,7 @@
 // skipped or repeated local time is W2's.
 import { randomBytes } from 'node:crypto'
 import { expect, test } from '@playwright/test'
-import { actor, call, endLiveGrants, expectConflict, expectError, putSetting } from './kit.ts'
+import { actor, call, expectConflict, expectError, putSetting } from './kit.ts'
 import type { Actor } from './kit.ts'
 import { auditWhere, readSql, writeSql } from './db.ts'
 import { answerOf, createChat, send, textOf } from './chat-kit.ts'
@@ -50,12 +50,10 @@ test.describe('routes 52 to 56: who may do what to which routine', () => {
   let danaId: string
 
   test.beforeAll(async ({ request }) => {
-    await endLiveGrants(request)
     danaId = await memberIdOf(request, dana)
     routine = seedRoutine({ creatorId: danaId, hour: 6, minute: 0, instruction: 'scenario:hello E2E routine routes', need: 0 })
   })
-  test.afterAll(async ({ request }) => {
-    await endLiveGrants(request)
+  test.afterAll(() => {
     retireRoutines()
   })
 
@@ -87,21 +85,15 @@ test.describe('routes 52 to 56: who may do what to which routine', () => {
     expectError(await call(request, dana, 'GET', '/api/routines?limit=1'), 400, 'invalid')
   })
 
-  test('Inhouse: no live grant is 403 grant_required on every route; under a live grant it reads, and manages every routine', async ({ request }) => {
+  test('the Inhouse team is 403 on every route (one door), and nothing changes', async ({ request }) => {
     const body = { on: false, ifRev: 1 }
-    expectError(await call(request, inhouse, 'GET', '/api/routines'), 403, 'forbidden', 'grant_required')
-    expectError(await call(request, inhouse, 'PUT', `/api/routines/${routine}/enabled`, { json: body }), 403, 'forbidden', 'grant_required')
-    expectError(await call(request, inhouse, 'POST', `/api/routines/${routine}/run`, { json: { clientKey: runKey() } }), 403, 'forbidden', 'grant_required')
+    expectError(await call(request, inhouse, 'GET', '/api/routines'), 403, 'forbidden')
+    expectError(await call(request, inhouse, 'PUT', `/api/routines/${routine}/enabled`, { json: body }), 403, 'forbidden')
+    expectError(await call(request, inhouse, 'POST', `/api/routines/${routine}/run`, { json: { clientKey: runKey() } }), 403, 'forbidden')
     expect(routineRow(routine)).toMatchObject({ rev: 1, enabled: 1 })
-    const grant = await call(request, admin, 'POST', '/api/grants', { json: { hours: 1 } })
-    expect(grant.status, grant.text).toBe(201)
-    const read = await call(request, inhouse, 'GET', '/api/routines')
-    expect(read.status, `a 503 here means support.access lacks the route pattern (PR0 #237): ${read.text}`).toBe(200)
-    expect(defOf(read.json, routine)).toMatchObject({ canManage: true })
-    await endLiveGrants(request)
   })
 
-  test('switching off and on: the creator and an Admin may, Leo may not (403 not_owner, nothing changed); Inhouse under a grant may; each is one audit line', async ({ request }) => {
+  test('switching off and on: the creator and an Admin may, Leo may not (403 not_owner, nothing changed); each is one audit line', async ({ request }) => {
     const before = auditWhere('routine.enabled').length
     const refused = await call(request, leo, 'PUT', `/api/routines/${routine}/enabled`, { json: { on: false, ifRev: 1 } })
     expectError(refused, 403, 'forbidden', 'not_owner')
@@ -120,11 +112,9 @@ test.describe('routes 52 to 56: who may do what to which routine', () => {
     expect(on.status, on.text).toBe(200)
     expect(on.json).toMatchObject({ enabled: true, routine: { rev: 3 } })
 
-    expect((await call(request, admin, 'POST', '/api/grants', { json: { hours: 1 } })).status).toBe(201)
-    const byInhouse = await call(request, inhouse, 'PUT', `/api/routines/${routine}/enabled`, { json: { on: false, ifRev: 3 } })
-    expect(byInhouse.status, `a 503 here means support.access lacks the write pattern (PR0 #237): ${byInhouse.text}`).toBe(200)
-    expect(byInhouse.json).toMatchObject({ enabled: false, routine: { rev: 4 } })
-    await endLiveGrants(request)
+    const offAgain = await call(request, admin, 'PUT', `/api/routines/${routine}/enabled`, { json: { on: false, ifRev: 3 } })
+    expect(offAgain.status, offAgain.text).toBe(200)
+    expect(offAgain.json).toMatchObject({ enabled: false, routine: { rev: 4 } })
 
     const lines = auditWhere('routine.enabled').slice(before).map(l => JSON.parse(l.args_json) as { routineId: string; on: boolean })
     expect(lines.filter(l => l.routineId === routine).map(l => l.on), 'one line per change, none for the refusal or the conflict').toEqual([false, true, false])
@@ -215,11 +205,9 @@ test.describe('route 86: a routine\'s own recent runs', () => {
   let danaId: string
 
   test.beforeAll(async ({ request }) => {
-    await endLiveGrants(request)
     danaId = await memberIdOf(request, dana)
   })
-  test.afterAll(async ({ request }) => {
-    await endLiveGrants(request)
+  test.afterAll(() => {
     retireRoutines()
   })
 
@@ -277,17 +265,9 @@ test.describe('route 86: a routine\'s own recent runs', () => {
     expectError(await call(request, dana, 'GET', `/api/routines/${id}/runs?limit=50`), 400, 'invalid')
   })
 
-  test('Inhouse: no live grant is 403 grant_required; under a live grant it reads, with a support.access line', async ({ request }) => {
+  test('the Inhouse team is 403 (one door)', async ({ request }) => {
     const id = quietRoutine('route 86 inhouse')
-    expectError(await call(request, inhouse, 'GET', `/api/routines/${id}/runs`), 403, 'forbidden', 'grant_required')
-    const grant = await call(request, admin, 'POST', '/api/grants', { json: { hours: 1 } })
-    expect(grant.status, grant.text).toBe(201)
-    const before = auditWhere('support.access').length
-    const read = await call(request, inhouse, 'GET', `/api/routines/${id}/runs`)
-    expect(read.status, `a 503 here means support.access lacks the route pattern: ${read.text}`).toBe(200)
-    expect(read.json).toEqual({ runs: [] })
-    expect(auditWhere('support.access').slice(before).map(l => (JSON.parse(l.args_json) as { route: string }).route)).toContain('/api/routines/:id/runs')
-    await endLiveGrants(request)
+    expectError(await call(request, inhouse, 'GET', `/api/routines/${id}/runs`), 403, 'forbidden')
   })
 })
 
@@ -399,9 +379,9 @@ test.describe('slots against the real scheduler and binding (acceptance 1)', () 
     expect(readSql<{ n: number }>('SELECT COUNT(*) AS n FROM routine_slots WHERE turn_id = ?', slot.turn_id!)[0]!.n).toBe(1)
     expect(turnsInChat(slot.chat_id)).toBe(1)
 
-    // Route 33's routine-trace rule: any person reads a routine run's trace; Inhouse needs a grant; a stranger's run id is 404.
+    // Route 33's routine-trace rule: any person reads a routine run's trace; the Inhouse team never (one door); a stranger's run id is 404.
     for (const who of [dana, leo, admin]) expect((await call(request, who, 'GET', `/api/traces/${slot.run_id}`)).status, `a person reads the routine's trace`).toBe(200)
-    expectError(await call(request, inhouse, 'GET', `/api/traces/${slot.run_id}`), 403, 'forbidden', 'grant_required')
+    expectError(await call(request, inhouse, 'GET', `/api/traces/${slot.run_id}`), 403, 'forbidden')
     // A person's own chat trace stays theirs: another Member gets 404 for it.
     const chat = await createChat(request, dana)
     const sent = await send(request, dana, chat, 'scenario:hello a private chat')
@@ -469,7 +449,6 @@ test.describe('the next run the page shows follows the brand\'s zone', () => {
   let id: string
 
   test.beforeAll(async ({ request }) => {
-    await endLiveGrants(request)
     id = seedRoutine({ creatorId: await memberIdOf(request, dana), hour: 6, minute: 0, instruction: 'scenario:hello E2E zone', need: 0 })
   })
   test.afterAll(async ({ request }) => {

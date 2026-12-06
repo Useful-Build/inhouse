@@ -197,8 +197,8 @@ const RUN_RECHECK_MAX = 40
 
 function useRunHistory(id: string, runNows: number, attempt: number, stage: number, recheck: boolean): readonly RoutineHistoryRun[] | 'failed' | undefined {
   const [got, setGot] = useState<{ id: string; runs: readonly RoutineHistoryRun[] | 'failed' }>()
-  // While a run is still going, ask again every 15 s so the open panel sees it end: never for the Inhouse team (each
-  // read under a grant writes an audit line), never while the tab is hidden, and for 10 minutes at most.
+  // While a run is still going, ask again every 15 s so the open panel sees it end: never for the Inhouse team (it reads
+  // no brand data, one door), never while the tab is hidden, and for 10 minutes at most.
   const [tick, setTick] = useState(0)
   const running = got?.id === id && got.runs !== 'failed' && got.runs.some(x => x.outcome === 'running')
   useEffect(() => {

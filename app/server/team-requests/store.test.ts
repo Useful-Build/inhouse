@@ -28,7 +28,7 @@ const TEXT = 'Please connect our Zebra Ledger tool so the agent can read invoice
 const SUBJECT = 'zebra-ledger'
 const NOW = 1_800_000_000_000
 const at = (actorId: string) => ({ actorId, requestId: reqId(), nowMs: NOW })
-const inhouse = { kind: 'inhouse', memberId: 'm_w3_ih', subject: 's_i', grant: null, requestId: 'r', expMs: 4_102_444_800_000 } as const
+const inhouse = { kind: 'inhouse', memberId: 'm_w3_ih', subject: 's_i', requestId: 'r', expMs: 4_102_444_800_000 } as const
 
 beforeAll(async () => {
   for (const [id, role] of [[ALEX, 'member'], [SAM, 'member'], [ADMIN, 'admin']] as const) {

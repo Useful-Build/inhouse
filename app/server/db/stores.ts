@@ -1,18 +1,16 @@
 // The D1 stores (`AuthStores` and the members and settings routes' own), made once per request from the Worker's
 // env (server/api.ts `ApiParts.stores`). Every method takes data and returns data: none hands out a statement, a
 // batch or a sub-store (the store contract in server/routes.ts), so the stores close cleanly after an access refusal.
-import type { AuditSink, AuthStores, GrantStore, MemberDirectory } from '../auth/stores.ts'
-import { AuditKeyMissingError, auditInsert } from './audit.ts'
+import type { AuthStores, MemberDirectory } from '../auth/stores.ts'
+import { AuditKeyMissingError } from './audit.ts'
 import type { AuditHook } from './audit.ts'
 import { auditReader } from './audit-read.ts'
 import type { AuditReader } from './audit-read.ts'
-import { grantStore } from './grants.ts'
-import type { GrantStoreImpl } from './grants.ts'
 import { memberStore } from './members.ts'
 import type { MemberStore } from './members.ts'
 import { photoStore } from './photos.ts'
 import type { PhotoStore, PhotoStoreDeps } from './photos.ts'
-import { all, first, runBatch, stmt } from './sql.ts'
+import { all, first, stmt } from './sql.ts'
 import { settingStore } from './settings.ts'
 import type { SettingStore } from './settings.ts'
 // Slots, one per owner, each in the owner's own file.
@@ -82,8 +80,7 @@ import type { ToolConnectionStore } from './tool-connections.ts'
 
 export interface Stores extends AuthStores {
   members: MemberDirectory & MemberStore
-  grants: GrantStore & GrantStoreImpl
-  audit: AuditSink & AuditReader
+  audit: AuditReader
   settings: SettingStore
   photos: PhotoStore
   /** What the health route's signals read (server/ops/signals/core.ts). */
@@ -172,25 +169,9 @@ export function openStores(env: StoresEnv, hook?: AuditHook, testing: { beforePh
   if (!hashKey) throw new AuditKeyMissingError()
   const db = env.DB
   const members = memberStore({ db, hook })
-  const audit: AuditSink & AuditReader = {
-    ...auditReader({ db }),
-    async supportAccess(principal, at) {
-      if (!principal.grant) throw new Error('supportAccess: no live grant')
-      const line = auditInsert({
-        atMs: at.nowMs,
-        actorId: principal.memberId,
-        // The schema checks the pair (GET with a read route, PUT or POST with a write route Inhouse may use) and throws otherwise.
-        args: { action: 'support.access', grantId: principal.grant.id, method: at.method as 'GET' | 'PUT' | 'POST', route: at.route as '/api/members' },
-        target: { kind: 'grant', id: principal.grant.id },
-        requestId: principal.requestId,
-      }, null)
-      await runBatch(db, [hook ? hook(line) : line])
-    },
-  }
   return {
     members,
-    grants: grantStore({ db, hook }),
-    audit,
+    audit: auditReader({ db }),
     settings: settingStore({ db, hashKey, members, hook }),
     photos: photoStore({ db, files: env.FILES, hook, beforeBatch: testing.beforePhotoBatch, afterBatch: testing.afterPhotoBatch }),
     health: {

@@ -68,7 +68,6 @@ test.describe('release smoke (read only)', () => {
     const me = MeSchema.parse(r.json)
     expect(me.role).toBe('member')
     expect(me.email, 'a service member has no email').toBeNull()
-    expect(me.grant).toBeNull()
     expectSecure(r, 'smoke /api/me')
   })
 

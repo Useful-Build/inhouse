@@ -35,11 +35,12 @@ describe('reading Today', () => {
     expect(Object.keys(agent.getSnapshot().setAside)).toEqual([ID('gone')])
     expect(agent.getSnapshot().setAside[ID('gone')]).toMatchObject({ reason: 'dismissed', by: 'm_me' })
   })
-  test('the Inhouse team is asked only once its page does', async () => {
+  test('the Inhouse team is never asked, even on a retry (one door)', async () => {
     const staff = await loaded({ ...reads({ today: { items: [card('a')], aside: {}, newAt: {}, check: { lastAt: null, nextAt: null }, summary: null } }), 'GET /api/me': { body: me({ role: 'inhouse' }) } })
-    expect(staff.calls.map(c => c.path)).not.toContain('/api/today')
     await staff.agent.retry('problems')
-    expect(ids(staff.agent)).toEqual([ID('a')])
+    expect(staff.calls.map(c => c.path)).not.toContain('/api/today')
+    expect(ids(staff.agent)).toEqual([])
+    expect(staff.agent.read().resources.problems).toEqual({ status: 'ready' })
   })
   test('a newer server\'s extra keys (answer, card, record, check, summary) are dropped, not refused: a tab open across a deploy still reads Today', async () => {
     const extra = { later: 1 }

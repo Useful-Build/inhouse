@@ -1,8 +1,8 @@
 // Chat files: routes 39 to 41.
 // - 39 uploads an attachment to the caller's own chat (another person's is 404, before `requireObject`).
-// - 40 lists a chat's current files: the owner's own chat, or any chat for Inhouse under a grant.
+// - 40 lists a chat's current files: the owner's own chat only (an Admin's too; another person's is 404).
 // - 41 downloads one: an output to any person on the brand (outputs are the team's), an input to its chat's owner
-//   or Inhouse under a grant. Always as an attachment, `nosniff` (the site headers), `default-src 'none'; sandbox` and
+//   only. Always as an attachment, `nosniff` (the site headers), `default-src 'none'; sandbox` and
 //   `private, no-store` (`FILE_RESPONSE_HEADERS`, which `keepPhotoHeaders` keeps), the stored type (HTML and SVG as
 //   `application/octet-stream`, `servedType`).
 import { ChatFileItemSchema, FILE_NAME_HEADER } from '../../shared/contract/attachments.ts'
@@ -73,8 +73,8 @@ export const listChatFiles: Handler = async c => {
   const stores = storesOf(a)
   const owner = await stores.files.chatOwner(chatId.data)
   if (owner === null) return apiError('not_found')
-  // A person sees only their own chat (another's is 404); Inhouse under a grant passes the owner rule.
-  if (a.principal.kind === 'person' && owner !== a.principal.memberId) return apiError('not_found')
+  // A person sees only their own chat (another's is 404, an Admin's ask included); nobody else sees any.
+  if (a.principal.kind !== 'person' || owner !== a.principal.memberId) return apiError('not_found')
   a.access.requireObject({ ownerId: owner })
   return apiJson({ items: (await stores.files.listCurrent(chatId.data)).map(item) } satisfies ChatFiles)
 }
@@ -91,11 +91,11 @@ export const getFile: Handler = async c => {
   const stores = storesOf(a)
   const f = await stores.files.savedById(id.data)
   if (!f || !typeAllowed(f.contentType)) return apiError('not_found')
-  // An input is its chat owner's (and Inhouse's under a grant); an output any person's on the brand.
-  if (f.kind === 'input' && a.principal.kind === 'person' && f.ownerId !== a.principal.memberId) return apiError('not_found')
-  if (a.principal.kind === 'service') return apiError('not_found')
+  // Only a person: an input is its chat owner's alone (an Admin's ask included); an output any person's on the brand.
+  if (a.principal.kind !== 'person') return apiError('not_found')
+  if (f.kind === 'input' && f.ownerId !== a.principal.memberId) return apiError('not_found')
   // A Library delete withdraws an output from everyone but its chat's owner, until a restore.
-  if (f.kind === 'output' && !(a.principal.kind === 'person' && f.ownerId === a.principal.memberId) && (await stores.library.withdrawn(f.id))) return apiError('not_found')
+  if (f.kind === 'output' && f.ownerId !== a.principal.memberId && (await stores.library.withdrawn(f.id))) return apiError('not_found')
   const body = await stores.files.readBytes(f)
   if (!body) return apiError('not_found')
   return new Response(body, {

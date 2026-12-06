@@ -71,7 +71,8 @@ test('Data and access: retention and access switches are saved, survive a reload
   await expect(h1(page, 'Data and access')).toBeVisible()
   await expect(combo(page, 'Chats: 12 months')).toBeVisible()
   await expect(combo(page, 'Activity and steps: 12 months')).toBeVisible()
-  await expect(sw(page, 'Inhouse team access')).toBeChecked()
+  // One door: there is no support access to give, so no Inhouse team access switch.
+  await expect(main(page).getByText('Inhouse team access', { exact: true })).toHaveCount(0)
   await expect(sw(page, 'Two-step sign-in')).toBeChecked()
 
   await combo(page, 'Chats: 12 months').click()
@@ -81,8 +82,6 @@ test('Data and access: retention and access switches are saved, survive a reload
   await combo(page, 'Activity and steps: 12 months').click()
   await page.getByRole('option', { name: 'Until deleted' }).click()
   await expect(combo(page, 'Activity and steps: Until deleted')).toBeVisible()
-  await sw(page, 'Inhouse team access').click()
-  await expect(sw(page, 'Inhouse team access')).not.toBeChecked()
   await sw(page, 'Two-step sign-in').click()
   await expect(sw(page, 'Two-step sign-in')).not.toBeChecked()
   // The audit log's own retention is a fact, not a choice: its row shows 12 months as text.
@@ -96,7 +95,6 @@ test('Data and access: retention and access switches are saved, survive a reload
   await page.reload()
   await expect(combo(page, 'Chats: 6 months')).toBeVisible()
   await expect(combo(page, 'Activity and steps: Until deleted')).toBeVisible()
-  await expect(sw(page, 'Inhouse team access')).not.toBeChecked()
   await expect(sw(page, 'Two-step sign-in')).not.toBeChecked()
 
   // Next cleanup says when the nightly cleanup runs next (03:30 UTC, in the brand's time).
@@ -125,7 +123,6 @@ test('Data and access: retention and access switches are saved, survive a reload
   await goTo(page, 'team-data')
   await expect(combo(page, 'Chats: 12 months')).toBeVisible()
   await expect(combo(page, 'Activity and steps: 12 months')).toBeVisible()
-  await expect(sw(page, 'Inhouse team access')).toBeChecked()
   await expect(sw(page, 'Two-step sign-in')).toBeChecked()
 })
 

@@ -3,14 +3,14 @@
 // lines, close codes, lease ends from the design's numbers), or the test's own count of what it sent; nothing is read
 // from sockets.ts. Ways it can fail, written down first:
 //  1. the upgrade: a sign-in past `expMs` gets a socket; a window of 0 replays anything; a version this build doesn't
-//     speak gets frames; a lease longer than min(expMs, grant end, 60 min), or the smoke member's past 15 minutes;
-//  2. an attach: another person's run (an Admin's too) or an unknown one sends a frame; Inhouse gets a frame before its
-//     `support.attach` line, or with the line failing; a grant ending between the upgrade and the attach, or during
-//     the line's await, lets a frame out;
+//     speak gets frames; a lease longer than min(expMs, 60 min), or the smoke member's past 15 minutes; a principal
+//     that is neither a person nor the smoke member (the old Inhouse one, with or without a grant) gets a socket;
+//  2. an attach: another person's run (a Member's or another Admin's, an Admin's socket included) or an unknown one
+//     sends a frame, or an Admin's socket is refused differently from a Member's;
 //  3. order: a socket sees a seq twice or out of order within one attach, misses one after a full re-attach, or gets a
 //     live frame while its replay is still paging; two tabs on one run see different streams;
-//  4. revocation: a removed member's socket stays open, or another member's closes; a lost `onMemberRemoved` or
-//     `onGrantEnded` is never repaired; a lease runs out with no traffic and the socket stays open; a frame goes out
+//  4. revocation: a removed member's socket stays open, or another member's closes; a lost `onMemberRemoved` is never
+//     repaired; a lease runs out with no traffic and the socket stays open; a frame goes out
 //     after the lease ended; a re-invited member stays refused forever;
 //  5. a run token checks out on a chat other than its turn's.
 import { fc, test } from '@fast-check/vitest'
@@ -24,13 +24,14 @@ import type { Refusal } from './ports.ts'
 import { hashRunToken } from './tokens.ts'
 import type { FakeSocket } from './testing/fake-socket.ts'
 import { runAuthoritySweep } from './authority.ts'
+import { createAgentTables } from './schema.ts'
 
 const HOUR = 60 * MIN
-const owner: SocketPrincipal = { kind: 'person', memberId: MEMBER, role: 'member', grantId: null, grantEndsAtMs: null, expMs: T0 + 2 * HOUR, requestId: 'req-owner' }
-const other: SocketPrincipal = { ...owner, memberId: OTHER, requestId: 'req-other' }
-const admin: SocketPrincipal = { ...owner, memberId: 'm_admin', role: 'admin', requestId: 'req-admin' }
-const inhouse: SocketPrincipal = { kind: 'inhouse', memberId: 'm_inhouse', role: null, grantId: 'g_live', grantEndsAtMs: T0 + 20 * MIN, expMs: T0 + 2 * HOUR, requestId: 'req-inh' }
-const smoke: SocketPrincipal = { kind: 'smoke', memberId: 'm_smoke', role: null, grantId: null, grantEndsAtMs: null, expMs: null, requestId: 'req-smoke' }
+const owner: SocketPrincipal = { kind: 'person', memberId: MEMBER, role: 'member', expMs: T0 + 2 * HOUR }
+const other: SocketPrincipal = { ...owner, memberId: OTHER }
+const admin: SocketPrincipal = { ...owner, memberId: 'm_admin', role: 'admin' }
+const admin2: SocketPrincipal = { ...owner, memberId: 'm_admin2', role: 'admin' }
+const smoke: SocketPrincipal = { kind: 'smoke', memberId: 'm_smoke', role: null, expMs: null }
 
 const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
   if ('refused' in r) throw new Error(`refused ${JSON.stringify(r.refused)}`)
@@ -64,29 +65,30 @@ describe('the upgrade (4.10, socket expiry)', () => {
   it('a missing or malformed principal is refused', () => inAgent(async h => {
     expect(h.hub.open(null, '1')).toEqual({ refuse: 'unauthorized' })
     expect(h.hub.open('{not json', '1')).toEqual({ refuse: 'unauthorized' })
-    // An Inhouse principal without a grant, a person without an expiry, a smoke member with one.
-    expect(h.hub.open(JSON.stringify({ ...inhouse, grantId: null }), '1')).toEqual({ refuse: 'unauthorized' })
+    // The old Inhouse principal, with or without its grant (one door), a person without an expiry, a smoke member with one,
+    // and a person still carrying the old grant fields.
+    const oldInhouse = { kind: 'inhouse', memberId: 'm_inhouse', role: null, expMs: T0 + 2 * HOUR }
+    expect(h.hub.open(JSON.stringify(oldInhouse), '1')).toEqual({ refuse: 'unauthorized' })
+    expect(h.hub.open(JSON.stringify({ ...oldInhouse, grantId: 'g_live', grantEndsAtMs: T0 + 20 * MIN, requestId: 'r' }), '1')).toEqual({ refuse: 'unauthorized' })
+    expect(h.hub.open(JSON.stringify({ ...owner, grantId: null, grantEndsAtMs: null }), '1')).toEqual({ refuse: 'unauthorized' })
     expect(h.hub.open(JSON.stringify({ ...owner, expMs: null }), '1')).toEqual({ refuse: 'unauthorized' })
     expect(h.hub.open(JSON.stringify({ ...smoke, expMs: T0 + HOUR }), '1')).toEqual({ refuse: 'unauthorized' })
     expect(h.hub.open(JSON.stringify({ ...owner, extra: 1 }), '1')).toEqual({ refuse: 'unauthorized' })
   }))
 
-  it('leases: min(expMs, grant end, now + 60 min); the smoke member 15 minutes', () => inAgent(async h => {
+  it('leases: min(expMs, now + 60 min); the smoke member 15 minutes', () => inAgent(async h => {
     const lease = (p: SocketPrincipal) => {
       const a = h.connect(p).answer
       return 'accept' in a ? { lease: a.accept.leaseEndsMs - T0, tags: a.tags } : a
     }
     expect(lease(owner)).toEqual({ lease: 60 * MIN, tags: [`m:${MEMBER}`] })
     expect(lease({ ...owner, expMs: T0 + 10 * MIN })).toEqual({ lease: 10 * MIN, tags: [`m:${MEMBER}`] })
-    expect(lease(inhouse)).toEqual({ lease: 20 * MIN, tags: ['m:m_inhouse', 'g:g_live'] })
     expect(lease(smoke)).toEqual({ lease: 15 * MIN, tags: ['m:m_smoke'] })
   }))
 
-  it('a removed member or an ended grant is closed at the upgrade', () => inAgent(async h => {
+  it('a removed member is closed at the upgrade', () => inAgent(async h => {
     h.core.onMemberRemoved(OTHER)
-    h.core.onGrantEnded('g_live')
     expect(h.connect(other).answer).toEqual({ close: 4401, reason: 'reauth' })
-    expect(h.connect(inhouse).answer).toEqual({ close: 4403, reason: 'grant_ended' })
   }))
 })
 
@@ -107,7 +109,7 @@ describe('attach (4.2.5, 4.10)', () => {
 
   it('another person\'s run, an Admin\'s view of it and an unknown run are all not_found, with no frame', () => inAgent(async h => {
     const a = await liveRun(h)
-    for (const p of [other, admin]) {
+    for (const p of [other, admin, admin2]) {
       const ws = accepted(h, p)
       await attach(h, ws, a.runId)
       await attach(h, ws, 'r_AAAAAAAAAAAAAAAAAAAAAA')
@@ -157,59 +159,6 @@ describe('attach (4.2.5, 4.10)', () => {
     expect(lines.at(-1)).toBe('refused rate_limited')
   }))
 
-  it('Inhouse: the support.attach line before any frame; no line, no data', () => inAgent(async h => {
-    const a = await liveRun(h)
-    const ws = accepted(h, inhouse)
-    const gate = deferred()
-    h.attachAudit.gate = gate.promise
-    const pending = attach(h, ws, a.runId)
-    await settle()
-    expect(h.attachAudit.lines).toEqual([a.runId])
-    expect(ws.take(), 'nothing before the line is written').toEqual([])
-    gate.resolve()
-    await pending
-    expect(ws.take()).toEqual(['frame 1 run.started', 'frame 2 turn.queued', 'frame 3 turn.started', 'attached 3 live'])
-    h.attachAudit.gate = null
-    h.attachAudit.fails = true
-    const ws2 = accepted(h, inhouse)
-    const quiet = console.error
-    console.error = () => {}
-    try {
-      await attach(h, ws2, a.runId)
-    } finally {
-      console.error = quiet
-    }
-    expect(ws2.take()).toEqual(['refused unavailable'])
-    h.push(a.turnId, ev.text('after the failed line'))
-    expect(ws2.take(), 'a refused attach follows nothing').toEqual([])
-  }))
-
-  it('a grant ending between the upgrade and the attach closes 4403 with no frame', () => inAgent(async h => {
-    const a = await liveRun(h)
-    const ws = accepted(h, inhouse)
-    // onGrantEnded closes it at once; an attach that still arrives (the close crossing it) sends nothing.
-    h.core.onGrantEnded('g_live')
-    expect(ws.closed).toEqual({ code: 4403, reason: 'grant_ended' })
-    await attach(h, ws, a.runId)
-    expect(ws.out).toEqual([])
-    expect(h.attachAudit.lines).toEqual([])
-  }))
-
-  it('a grant ending during the support.attach await closes 4403 with no frame', () => inAgent(async h => {
-    const a = await liveRun(h)
-    const ws = accepted(h, inhouse)
-    const gate = deferred()
-    h.attachAudit.gate = gate.promise
-    const pending = attach(h, ws, a.runId)
-    await settle()
-    // The grant's own end passes while the line is written (no call, only the clock).
-    h.clock.now = T0 + 20 * MIN
-    gate.resolve()
-    await pending
-    expect(ws.out).toEqual([])
-    expect(ws.closed).toEqual({ code: 4403, reason: 'grant_ended' })
-  }))
-
   it('an attach after expMs (refused on attach as on upgrade) closes 4401 with no frame', () => inAgent(async h => {
     const a = await liveRun(h)
     const ws = accepted(h, { ...owner, expMs: T0 + 10 * SEC })
@@ -217,6 +166,33 @@ describe('attach (4.2.5, 4.10)', () => {
     await attach(h, ws, a.runId)
     expect(ws.out).toEqual([])
     expect(ws.closed).toEqual({ code: 4401, reason: 'reauth' })
+  }))
+
+  // One door (plan 2.5): an Admin's socket is refused exactly as a Member's on a run that isn't theirs, a Member's or
+  // another Admin's, live or ended, with no frame then or later; its own run still streams.
+  it("an Admin's socket gets the same refusal as a Member's on a Member's run and on another Admin's run", () => inAgent(async h => {
+    const mine = await liveRun(h)
+    const theirs = ok(await h.submit('c_adm2', 'key-adm2a', { member: admin2.memberId }))
+    await settle()
+    h.push(theirs.turnId, ev.started())
+    const ownAdmin = ok(await h.submit('c_adm1', 'key-adm1a', { member: admin.memberId }))
+    await settle()
+    h.push(ownAdmin.turnId, ev.started())
+    for (const runId of [mine.runId, theirs.runId]) {
+      const asMember = accepted(h, other)
+      const asAdmin = accepted(h, admin)
+      await attach(h, asMember, runId)
+      await attach(h, asAdmin, runId)
+      const memberSaw = asMember.take()
+      expect(memberSaw, runId).toEqual(['refused not_found'])
+      expect(asAdmin.take(), runId).toEqual(memberSaw)
+      h.push(runId === mine.runId ? mine.turnId : theirs.turnId, ev.text('private'))
+      expect(asMember.take(), runId).toEqual([])
+      expect(asAdmin.take(), runId).toEqual([])
+    }
+    const ws = accepted(h, admin)
+    await attach(h, ws, ownAdmin.runId)
+    expect(ws.take()).toEqual(['frame 1 run.started', 'frame 2 turn.queued', 'frame 3 turn.started', 'attached 3 live'])
   }))
 })
 
@@ -261,7 +237,7 @@ describe('order (4.2.5)', () => {
     fc.record({ kind: fc.constant('event' as const), n: fc.integer({ min: 1, max: 3 }) }),
     fc.record({ kind: fc.constant('reconnect' as const) }),
     fc.record({ kind: fc.constant('reattach' as const) }),
-    fc.record({ kind: fc.constant('inhouse' as const), events: fc.integer({ min: 0, max: 3 }) }),
+    fc.record({ kind: fc.constant('second' as const), events: fc.integer({ min: 0, max: 3 }) }),
   )
   test.prop([fc.array(op, { minLength: 1, maxLength: 25 }), fc.integer({ min: 1, max: 5 })], { numRuns: 30 })(
     'every seq once and in order per attach, and all of them in the end',
@@ -270,7 +246,7 @@ describe('order (4.2.5)', () => {
       let expected = 3
       // Each tab: its socket, its contiguous seq, and the frames of its current attach.
       const tab = (p: SocketPrincipal) => ({ p, ws: accepted(h, p), c: 0, epoch: [] as number[], lastSeq: 0 })
-      const tabs = [tab(owner), tab(inhouse)]
+      const tabs = [tab(owner), tab(owner)]
       const read = (t: ReturnType<typeof tab>) => {
         for (const m of t.ws.out.splice(0)) {
           if (m.type === 'frame') {
@@ -302,23 +278,11 @@ describe('order (4.2.5)', () => {
         } else if (o.kind === 'reattach') {
           await attachTab(tabs[0])
         } else {
-          // The Inhouse tab attaches again while events land during its support.attach line.
-          const gate = deferred()
-          h.attachAudit.gate = gate.promise
-          const from = tabs[1].c
-          tabs[1].epoch = []
-          const pending = attach(h, tabs[1].ws, a.runId, from)
-          await settle()
+          // The second tab: events land, then it attaches again from where it is.
           for (let i = 0; i < o.events; i++) h.push(a.turnId, ev.text(`i${expected + i}`))
           expected += o.events
           tabs.forEach(read)
-          // Frames of its earlier attach may have arrived during the await; the new attach's own frames start here.
-          tabs[1].epoch = []
-          gate.resolve()
-          h.attachAudit.gate = null
-          await pending
-          read(tabs[1])
-          expect(tabs[1].epoch).toEqual(tabs[1].epoch.map((_, i) => from + 1 + i))
+          await attachTab(tabs[1])
         }
       }
       // The client's own rule: attach again while the server says it holds more.
@@ -363,28 +327,38 @@ describe('revocation (4.10)', () => {
     await h.tick(1)
     expect(ws.closed).toEqual({ code: 4401, reason: 'reauth' })
   }))
-
-  it('an Inhouse socket closes 4403 at its grant\'s end, with no call and no traffic', () => inAgent(async h => {
-    const ws = accepted(h, inhouse)
-    await h.tick(20 * MIN - 1)
-    expect(ws.closed).toBeNull()
-    await h.tick(1)
-    expect(ws.closed).toEqual({ code: 4403, reason: 'grant_ended' })
-  }))
 })
 
-describe('the authority sweep and grant expiry (4.10, D1)', () => {
+describe('the authority sweep (4.10, D1)', () => {
   const db = env.DB
   const member = async (id: string, status: 'active' | 'removed', removedAt: number | null) => {
     await db.prepare("INSERT OR REPLACE INTO members (id, kind, role, status, name, email_norm, subject, rev, created_at_ms, removed_at_ms) VALUES (?, 'person', 'member', ?, 'Test', ?, ?, 1, 0, ?)")
       .bind(id, status, `${id}@example.test`, `sub-${id}`, removedAt).run()
   }
-  const grant = async (id: string, endsAt: number, endedAt: number | null) => {
-    await db.prepare('INSERT OR REPLACE INTO support_grants (id, created_by, created_at_ms, ends_at_ms, ended_at_ms) VALUES (?, ?, ?, ?, ?)')
-      .bind(id, 'm_admin', T0 - HOUR, endsAt, endedAt).run()
-  }
   const inSet = (h: Harness, kind: string) => h.sql.exec<{ id: string }>('SELECT id FROM authority WHERE kind = ? ORDER BY id', kind).toArray().map(r => r.id)
   const sweepDue = (h: Harness) => h.dueTasks().find(t => t.id === 'authority-sweep')?.due_at_ms ?? null
+
+  // One door (plan 5.3): an object made before keeps its old CHECK and may hold ended-grant rows and `grant-expiry`
+  // tasks (a task of a kind the registry no longer knows would be quarantined and turn the runs signal red).
+  it('an object made before one door loses its grant rows and grant-expiry tasks at start, every start; members stay', () => inAgent(async h => {
+    expect(() => h.sql.exec("INSERT INTO authority (kind, id, at_ms) VALUES ('grant', 'g_new', 0)"), 'a new object has no grant set').toThrow()
+    h.sql.exec('DROP TABLE authority')
+    h.sql.exec(`CREATE TABLE authority (kind TEXT NOT NULL CHECK (kind IN ('member', 'grant')), id TEXT NOT NULL,
+      at_ms INTEGER NOT NULL, PRIMARY KEY (kind, id))`)
+    const seed = () => {
+      h.sql.exec("INSERT OR IGNORE INTO authority (kind, id, at_ms) VALUES ('grant', 'g_old', ?), ('member', 'm_gone', ?)", T0, T0)
+      h.sql.exec(`INSERT OR IGNORE INTO due_tasks (id, kind, gen, due_at_ms, attempts, state) VALUES
+        ('grant-expiry:g_old', 'grant-expiry', 1, ?, 0, 'ready'), ('grant-expiry:g_q', 'grant-expiry', 1, ?, 10, 'quarantined')`, T0 + HOUR, T0)
+    }
+    const authority = () => h.sql.exec<{ kind: string; id: string }>('SELECT kind, id FROM authority ORDER BY kind, id').toArray()
+    const grantTasks = () => h.sql.exec<{ id: string }>("SELECT id FROM due_tasks WHERE kind = 'grant-expiry'").toArray()
+    for (let start = 0; start < 2; start++) {
+      seed()
+      createAgentTables(h.sql)
+      expect(authority(), `start ${start}`).toEqual([{ kind: 'member', id: 'm_gone' }])
+      expect(grantTasks(), `start ${start}`).toEqual([])
+    }
+  }))
 
   it('a lost onMemberRemoved is repaired by the sweep: the socket closes 4401, the turn is fenced', () => inAgent(async h => {
     const id = `m_lost${Math.random().toString(36).slice(2, 8)}`
@@ -399,60 +373,6 @@ describe('the authority sweep and grant expiry (4.10, D1)', () => {
     expect(ws.closed).toEqual({ code: 4401, reason: 'reauth' })
     expect(inSet(h, 'member')).toContain(id)
     expect(h.turn(a.turnId).fenced).toBe(1)
-  }))
-
-  it('a lost onGrantEnded is repaired by the sweep: the Inhouse socket closes 4403', () => inAgent(async h => {
-    const g = `g_lost${Math.random().toString(36).slice(2, 8)}`
-    await grant(g, T0 + 2 * HOUR, null)
-    const ws = accepted(h, { ...inhouse, grantId: g, grantEndsAtMs: T0 + 2 * HOUR })
-    await grant(g, T0 + 2 * HOUR, T0 + MIN)
-    await h.tick(5 * MIN)
-    expect(ws.closed).toEqual({ code: 4403, reason: 'grant_ended' })
-    expect(inSet(h, 'grant')).toContain(g)
-  }))
-
-  it('the sweep seeds grant-expiry for a live grant; at its end the object ends it', () => inAgent(async h => {
-    const g = `g_seed${Math.random().toString(36).slice(2, 8)}`
-    await grant(g, T0 + 30 * MIN, null)
-    const ws = accepted(h, { ...inhouse, grantId: g, grantEndsAtMs: T0 + 30 * MIN })
-    h.core.ensureSeeds()
-    await h.tick(0)
-    expect(h.dueTasks().find(t => t.id === `grant-expiry:${g}`)?.due_at_ms).toBe(T0 + 30 * MIN)
-    await h.tick(30 * MIN)
-    expect(inSet(h, 'grant')).toContain(g)
-    expect(ws.closed).toEqual({ code: 4403, reason: 'grant_ended' })
-    // Done once the grant ended: never rescheduled at a past time (a hot alarm loop).
-    expect(h.dueTasks().map(t => t.id)).not.toContain(`grant-expiry:${g}`)
-  }))
-
-  // P3 acceptance items 2 and 6: the grant-expiry task alone closes the socket. The grant's end in D1 (T0 + 31 min)
-  // is before the end the socket was issued with (T0 + 2 h, as when a grant is shortened), so its own lease can't, and
-  // T0 + 31 min falls between two 5-minute sweeps, so the sweep can't either.
-  it('the grant-expiry task, fired by the clock at the grant\'s end in D1, closes the Inhouse socket 4403', () => inAgent(async h => {
-    const g = `g_task${Math.random().toString(36).slice(2, 8)}`
-    await grant(g, T0 + 31 * MIN, null)
-    const ws = accepted(h, { ...inhouse, grantId: g, grantEndsAtMs: T0 + 2 * HOUR })
-    h.core.onGrantCreated(g, T0 + 31 * MIN)
-    expect(h.dueTasks().find(t => t.id === `grant-expiry:${g}`)?.due_at_ms).toBe(T0 + 31 * MIN)
-    await h.tick(31 * MIN - 1)
-    expect(ws.closed).toBeNull()
-    expect(inSet(h, 'grant')).not.toContain(g)
-    await h.tick(1)
-    expect(ws.closed).toEqual({ code: 4403, reason: 'grant_ended' })
-    expect(inSet(h, 'grant')).toContain(g)
-    expect(h.dueTasks().map(t => t.id)).not.toContain(`grant-expiry:${g}`)
-  }))
-
-  it('onGrantCreated schedules grant-expiry at the end; an early run waits for D1\'s end', () => inAgent(async h => {
-    const g = `g_made${Math.random().toString(36).slice(2, 8)}`
-    await grant(g, T0 + HOUR, null)
-    h.core.onGrantCreated(g, T0 + HOUR)
-    expect(h.dueTasks().find(t => t.id === `grant-expiry:${g}`)?.due_at_ms).toBe(T0 + HOUR)
-    // Run it early (as a reschedule could): D1 says the grant still runs, so it waits for its end.
-    h.sched.schedule({ id: `grant-expiry:${g}`, kind: 'grant-expiry', dueAtMs: T0 })
-    await h.tick(0)
-    expect(inSet(h, 'grant')).not.toContain(g)
-    expect(h.dueTasks().find(t => t.id === `grant-expiry:${g}`)?.due_at_ms).toBe(T0 + HOUR)
   }))
 
   it('a re-invited member leaves the removed set at the next sweep and can send again', () => inAgent(async h => {
@@ -500,8 +420,7 @@ describe('run tokens stay on their own chat', () => {
 //     read predates the re-invite (interleaving B);
 //  2. the sweep takes a member out of the removed set although a removal landed during its read (O2/F2), or misses a
 //     removal committed between two sweeps' reads (F3);
-//  3. an Inhouse detach during the support.attach await is undone by the attach (O3); concurrent Inhouse attaches pass
-//     the per-socket bound;
+//  3. (gone with the support grant: the Inhouse attach and its awaited line);
 //  4. a quarantined sweep never comes back, or a D1 outage keeps an idle expired socket open (O4/F5);
 //  5. a cursor is set past the run's last seq and later events never go out (F7).
 describe('round 1 fold', () => {
@@ -515,7 +434,7 @@ describe('round 1 fold', () => {
   const rid = (prefix: string) => `${prefix}${Math.random().toString(36).slice(2, 8)}`
   const deps = (h: Harness, d: D1Database = db) => ({
     sql: h.sql, db: d, scheduler: h.sched, now: () => h.clock.now, sockets: h.hub,
-    onMemberRemoved: (id: string) => h.core.onMemberRemoved(id), onGrantEnded: (id: string) => h.core.onGrantEnded(id),
+    onMemberRemoved: (id: string) => h.core.onMemberRemoved(id),
   })
   /** The sweep with its D1 batch held after the read ran (the read is taken; the writes wait). */
   const gatedSweep = (h: Harness) => {
@@ -604,41 +523,6 @@ describe('round 1 fold', () => {
     expect(inSet(h)).toContain(id)
   }))
 
-  it('an Inhouse detach during the support.attach await: nothing is attached, no frame follows', () => inAgent(async h => {
-    const a = await liveRun(h)
-    const ws = accepted(h, inhouse)
-    const gate = deferred()
-    h.attachAudit.gate = gate.promise
-    const pending = attach(h, ws, a.runId, 3)
-    await settle()
-    await h.say(ws, { type: 'detach', runId: a.runId })
-    gate.resolve()
-    await pending
-    expect(ws.take()).toEqual([])
-    h.push(a.turnId, ev.text('after detach'))
-    expect(ws.take()).toEqual([])
-  }))
-
-  it('Inhouse attaches waiting on their line count toward the 100 runs', () => inAgent(async h => {
-    const ws = accepted(h, inhouse)
-    const ids: string[] = []
-    for (let i = 0; i < 101; i++) {
-      const id = `r_${String(i).padStart(22, 'B')}`
-      h.sql.exec("INSERT INTO runs (run_id, chat_id, owner_id, state, last_seq, started_at_ms) VALUES (?, ?, ?, 'ended', 0, ?)", id, `c${i}`, MEMBER, T0)
-      ids.push(id)
-    }
-    const gate = deferred()
-    h.attachAudit.gate = gate.promise
-    const pending = ids.map(id => attach(h, ws, id))
-    await settle()
-    gate.resolve()
-    await Promise.all(pending)
-    const lines = ws.take()
-    expect(lines.filter(l => l === 'attached 0 ended')).toHaveLength(100)
-    expect(lines.filter(l => l === 'refused rate_limited')).toHaveLength(1)
-    expect(h.attachAudit.lines, 'no support.attach line for an attach the socket can\'t hold').toHaveLength(100)
-  }))
-
   it('a quarantined sweep is revived by the next send and by the next socket', () => inAgent(async h => {
     const quarantine = () => h.sql.exec("INSERT OR REPLACE INTO due_tasks (id, kind, gen, due_at_ms, attempts, state) VALUES ('authority-sweep', 'authority-sweep', 7, ?, 10, 'quarantined')", T0)
     quarantine()
@@ -664,31 +548,5 @@ describe('round 1 fold', () => {
     expect(ws.take()).toEqual(['attached 3 live'])
     h.push(a.turnId, ev.text('next'))
     expect(ws.take()).toEqual(['frame 4 part'])
-  }))
-
-  // #166 round 2 (N1): a pending mark an attach leaves behind holds one of the socket's 100 slots for good.
-  it('a failed support.attach releases its slot: 100 more runs fit afterwards', () => inAgent(async h => {
-    const ws = accepted(h, inhouse)
-    const runs = (n: number, pad: string) => Array.from({ length: n }, (_, i) => {
-      const id = `r_${String(i).padStart(22, pad)}`
-      h.sql.exec("INSERT INTO runs (run_id, chat_id, owner_id, state, last_seq, started_at_ms) VALUES (?, ?, ?, 'ended', 0, ?)", id, `c${pad}${i}`, MEMBER, T0)
-      return id
-    })
-    const [failing] = runs(1, 'X')
-    h.attachAudit.fails = true
-    const quiet = console.error
-    console.error = () => {}
-    try {
-      await attach(h, ws, failing)
-    } finally {
-      console.error = quiet
-    }
-    expect(ws.take()).toEqual(['refused unavailable'])
-    expect((ws.deserializeAttachment() as { pending?: Record<string, number> }).pending ?? {}).toEqual({})
-    h.attachAudit.fails = false
-    for (const id of runs(100, 'Y')) await attach(h, ws, id)
-    const lines = ws.take()
-    expect(lines.filter(l => l === 'attached 0 ended')).toHaveLength(100)
-    expect(lines.filter(l => l.startsWith('refused'))).toEqual([])
   }))
 })

@@ -6,8 +6,8 @@
 //  3. the turn runs with settings other than the brand's: model, effort, side model, `maxTurns`, WebFetch's hosts;
 //  4. a pause or resume writes no line, or a line by someone else; resume starts anything;
 //  5. a run token on `/api/*` authorises anything (no handler or auth file reads it);
-//  6. routes 32 and 33: a person (an Admin too) sees another person's run or trace, or reaches `requireObject` with it;
-//     Inhouse under a grant misses one; Inhouse without a live grant reads anything; the smoke member sees others' runs.
+//  6. routes 32 and 33: a person (an Admin too) sees another person's run or trace (a Member's or another Admin's), or
+//     reaches `requireObject` with it; Inhouse reads any run; the smoke member sees others' runs.
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -42,11 +42,13 @@ const sendUnpriced = sendTurnWith(CATALOG.map(m => (m.id === 'sonnet' ? { ...m, 
 let alice: string
 let bob: string
 let admin: string
+let admin2: string
 beforeEach(async () => {
   await reset(db)
   alice = await person(stores, { email: `a-${uniq()}@example.test`, subject: `sa-${uniq()}`, role: 'member' })
   bob = await person(stores, { email: `b-${uniq()}@example.test`, subject: `sb-${uniq()}`, role: 'member' })
   admin = await person(stores, { email: `d-${uniq()}@example.test`, subject: `sd-${uniq()}`, role: 'admin' })
+  admin2 = await person(stores, { email: `e-${uniq()}@example.test`, subject: `se-${uniq()}`, role: 'admin' })
 })
 afterEach(async () => {
   await brandAgent(env).resume({ kind: 'person', memberId: admin })
@@ -198,7 +200,7 @@ describe('routes 35-37: pause and resume (failure 4)', () => {
   })
 
   it('an Inhouse emergency pause is audited with the Inhouse member as the actor (item 19)', async () => {
-    const inhouse: Principal = { kind: 'inhouse', memberId: admin, subject: 'sub-ih', grant: null, requestId: 'req-ih', expMs: 4_102_444_800_000 }
+    const inhouse: Principal = { kind: 'inhouse', memberId: admin, subject: 'sub-ih', requestId: 'req-ih', expMs: 4_102_444_800_000 }
     expect((await call(pauseAgent, inhouse, { method: 'POST', path: '/api/pause', body: {} })).body).toMatchObject({ paused: true, by: admin })
     expect(await lines()).toEqual([{ actor_id: admin, action: 'agent.paused' }])
   })
@@ -229,19 +231,18 @@ describe('a run token never authorises /api/* (failure 5)', () => {
 })
 
 describe('routes 32 and 33: active runs and traces (failure 6)', () => {
-  const inhouse = (grant: { id: string; endsAtMs: number } | null): Principal =>
-    ({ kind: 'inhouse', memberId: admin, subject: 'sub-ih', grant, requestId: 'req-ih', expMs: 4_102_444_800_000 })
+  const inhouse: Principal = { kind: 'inhouse', memberId: admin, subject: 'sub-ih', requestId: 'req-ih', expMs: 4_102_444_800_000 }
   const runsOf = (r: { body: Record<string, unknown> }) => (r.body.runs as { runId: string }[]).map(x => x.runId)
 
-  it("each person sees their own runs only; Inhouse under a live grant sees every chat's; smoke its own", async () => {
+  it("each person sees their own runs only, an Admin included; the Inhouse team none; smoke its own", async () => {
     // A monthly cap, so each turn reserves and its run stays live: an ended run whose turns are in D1 isn't active
     // (the projection flushes them; without a cap every turn ends `cap_reached` at once).
     await setting('s:cap', '$320')
     const ids: Record<string, string> = {}
-    for (const [who, label] of [[alice, 'a'], [bob, 'b'], [admin, 'd']] as const) {
+    for (const [who, label] of [[alice, 'a'], [bob, 'b'], [admin, 'd'], [admin2, 'e']] as const) {
       const id = `c-${uniq()}`
       await chat(id, who)
-      const sent = await call(sendPriced, personPrincipal(who, who === admin ? 'admin' : 'member'), { method: 'POST', path: `/api/chats/${id}/turns`, params: { id }, body: { clientTurnKey: key(), text: 'hi', model: 'sonnet' } })
+      const sent = await call(sendPriced, personPrincipal(who, who === admin || who === admin2 ? 'admin' : 'member'), { method: 'POST', path: `/api/chats/${id}/turns`, params: { id }, body: { clientTurnKey: key(), text: 'hi', model: 'sonnet' } })
       ids[label] = sent.body.runId as string
     }
     const asAlice = await call(activeRuns, personPrincipal(alice, 'member'), { path: '/api/runs/active' })
@@ -251,20 +252,22 @@ describe('routes 32 and 33: active runs and traces (failure 6)', () => {
     expect(runsOf(asAlice)).not.toContain(ids.b)
     expect(runsOf(asAlice)).not.toContain(ids.d)
     expect(asAlice.objects).toEqual([{ ownerId: alice }])
+    // One door: an Admin sees only their own run, never a Member's or another Admin's.
     const asAdmin = await call(activeRuns, personPrincipal(admin, 'admin'), { path: '/api/runs/active' })
     expect(runsOf(asAdmin)).toContain(ids.d)
-    expect(runsOf(asAdmin)).not.toContain(ids.a)
-    const asInhouse = await call(activeRuns, inhouse({ id: 'g1', endsAtMs: 4_102_444_800_000 }), { path: '/api/runs/active' })
-    expect(runsOf(asInhouse)).toEqual(expect.arrayContaining([ids.a, ids.b, ids.d]))
-    expect((await call(activeRuns, inhouse(null), { path: '/api/runs/active' })).body).toEqual({ error: { code: 'forbidden', reason: 'grant_required' } })
-    expect((await call(activeRuns, inhouse({ id: 'g1', endsAtMs: 1 }), { path: '/api/runs/active' })).status).toBe(403)
+    for (const other of [ids.a, ids.b, ids.e]) expect(runsOf(asAdmin)).not.toContain(other)
+    expect(asAdmin.objects).toEqual([{ ownerId: admin }])
+    const asAdmin2 = await call(activeRuns, personPrincipal(admin2, 'admin'), { path: '/api/runs/active' })
+    expect(runsOf(asAdmin2)).toContain(ids.e)
+    expect(runsOf(asAdmin2)).not.toContain(ids.d)
+    expect(await call(activeRuns, inhouse, { path: '/api/runs/active' })).toEqual({ status: 403, body: { error: { code: 'forbidden' } }, objects: [] })
     const smoke: Principal = { kind: 'service', name: 'smoke', memberId: alice, requestId: 'req-smoke' }
     const asSmoke = await call(activeRuns, smoke, { path: '/api/runs/active' })
     expect(runsOf(asSmoke)).toContain(ids.a)
     expect(runsOf(asSmoke)).not.toContain(ids.b)
   })
 
-  it("a trace is its owner's (another person's is 404 before the object check), or Inhouse's under a grant", async () => {
+  it("a trace is its owner's alone (another person's is 404 before the object check); the Inhouse team is refused", async () => {
     const id = `c-${uniq()}`
     await chat(id, alice)
     const sent = await send(sendPriced, alice, id, { clientTurnKey: key(), text: 'what sold best?', model: 'sonnet' })
@@ -281,8 +284,25 @@ describe('routes 32 and 33: active runs and traces (failure 6)', () => {
       expect(other.objects).toEqual([])
     }
     expect((await call(getTrace, personPrincipal(alice, 'member'), { path: '/api/traces/c1', params: { id: 'c1' } })).status).toBe(404)
-    expect((await call(getTrace, inhouse({ id: 'g1', endsAtMs: 4_102_444_800_000 }), { path: `/api/traces/${runId}`, params: { id: runId } })).body).toMatchObject({ id: runId })
-    expect((await call(getTrace, inhouse(null), { path: `/api/traces/${runId}`, params: { id: runId } })).status).toBe(403)
+    expect(await call(getTrace, inhouse, { path: `/api/traces/${runId}`, params: { id: runId } })).toEqual({ status: 403, body: { error: { code: 'forbidden' } }, objects: [] })
+  })
+
+  // One door (plan 2.5): an Admin gets the same refusal as a Member on another person's run and trace, a Member's or
+  // another Admin's, by run id and by turn id.
+  it("an Admin gets the same 404 as a Member on a Member's trace and on another Admin's", async () => {
+    const owners = [[alice, 'member'], [admin2, 'admin']] as const
+    for (const [owner, role] of owners) {
+      const id = `c-${uniq()}`
+      await chat(id, owner)
+      const sent = await call(sendPriced, personPrincipal(owner, role), { method: 'POST', path: `/api/chats/${id}/turns`, params: { id }, body: { clientTurnKey: key(), text: 'q', model: 'sonnet' } })
+      for (const traceId of [sent.body.runId as string, sent.body.turnId as string]) {
+        const asMember = await call(getTrace, personPrincipal(bob, 'member'), { path: `/api/traces/${traceId}`, params: { id: traceId } })
+        const asAdmin = await call(getTrace, personPrincipal(admin, 'admin'), { path: `/api/traces/${traceId}`, params: { id: traceId } })
+        expect(asMember, `${role} ${traceId}`).toEqual({ status: 404, body: { error: { code: 'not_found' } }, objects: [] })
+        expect(asAdmin, `${role} ${traceId}`).toEqual(asMember)
+        expect((await call(getTrace, personPrincipal(owner, role), { path: `/api/traces/${traceId}`, params: { id: traceId } })).status).toBe(200)
+      }
+    }
   })
 })
 

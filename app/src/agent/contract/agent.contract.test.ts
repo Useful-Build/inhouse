@@ -15,7 +15,7 @@
 //  - a write to a record changed behind the client that applies anyway, or rejects without the record as it is now
 //    (`conflict` with `current`); a setting key or value outside the registry, or a role, photo or grant sent through a
 //    setting, that is taken; `me()` that doesn't parse or whose `can` disagrees with the role; a team left with no Admin;
-//    an email invited twice; two live support grants; a failed read that `retry` doesn't bring back.
+//    an email invited twice; a failed read that `retry` doesn't bring back.
 // The properties at the end cover the first and third at once (any sequence of writes and runs keeps everything parseable)
 // and the failure case at once (a write that fails never changes the snapshot).
 //
@@ -25,7 +25,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { z } from 'zod'
 import {
   AgentDataSchema, AgentErrorCodeSchema, AgentNoticeSchema, AgentNotificationSchema, AgentStateSchema, ApproveResultSchema, ErrorReasonSchema, InstantSchema,
-  ActiveRunSchema, ChatListSchema, ChatPageSchema, ChatSummarySchema, LibraryFileSchema, MeSchema, MemberRecordSchema, MessageIdSchema, RoutineRunSchema, RunEventSchema, RunFrameSchema, SendTurnResultSchema, SettingRecordSchema, SupportGrantSchema, ToolSetupSchema, TraceSchema,
+  ActiveRunSchema, ChatListSchema, ChatPageSchema, ChatSummarySchema, LibraryFileSchema, MeSchema, MemberRecordSchema, MessageIdSchema, RoutineRunSchema, RunEventSchema, RunFrameSchema, SendTurnResultSchema, SettingRecordSchema, ToolSetupSchema, TraceSchema,
 } from '../../../shared/contract'
 import { ActionCardSchema, ActionItemsPageSchema, JobSchema, PermissionSchema, QuestionSchema } from '../../../shared/contract'
 import type { AgentClient, AgentNotice, AgentState, RunEvent, RunFrame, Scenario, SendPriority, SendTurnResult } from '../types'
@@ -1434,8 +1434,6 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       saves?: boolean
     }
     const noop = async () => undefined
-    const endLiveGrant = async (c: ContractTarget['client']) => { const g = c.read().people.supportGrant; if (g?.live) await c.endSupportGrant(g.id) }
-    const ensureLiveGrant = async (c: ContractTarget['client']) => { if (!c.read().people.supportGrant?.live) await c.grantSupport(4) }
     let deletedFile = ''
     const allCases: WriteCase[] = [
       { label: 'approve', method: 'approve', run: c => c.approve(heldProblem()) },
@@ -1456,8 +1454,6 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       { label: 'inviteMember', method: 'inviteMember', run: c => c.inviteMember(fx.invite), observe: c => c.read().people.members },
       { label: 'setMemberRole', method: 'setMemberRole', run: c => c.setMemberRole(fx.otherMemberId, 'admin'), observe: c => c.read().people.members },
       { label: 'removeMember', method: 'removeMember', run: c => c.removeMember(fx.otherMemberId), observe: c => c.read().people.members },
-      { label: 'grantSupport', method: 'grantSupport', prepare: endLiveGrant, run: c => c.grantSupport(4), observe: c => c.read().people.supportGrant },
-      { label: 'endSupportGrant', method: 'endSupportGrant', prepare: ensureLiveGrant, run: c => c.endSupportGrant(c.read().people.supportGrant!.id), observe: c => c.read().people.supportGrant },
       { label: 'sendTeamRequest', method: 'sendTeamRequest', run: c => c.sendTeamRequest(fx.teamRequest) },
       { label: 'markNoticesRead', method: 'markNoticesRead', run: c => c.markNoticesRead(c.listNotifications().map(n => n.id)) },
       { label: 'deleteFiles', method: 'deleteFiles', run: c => c.deleteFiles([firstFile()]) },
@@ -1658,7 +1654,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
     })
   })
 
-  // ---------- Who is signed in, the team, revisions, settings, support access, paging and retry ----------
+  // ---------- Who is signed in, the team, revisions, settings, paging and retry ----------
   describe('P2: members, revisions, settings and support access', () => {
     const members = () => t.client.read().people.members
     const member = (id: string) => members().find(m => m.id === id)
@@ -1698,7 +1694,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       await t.client.setMemberRole(fx.me.memberId, 'member')
       const member = parse(MeSchema, t.client.me(), 'me() after the role change')
       expect(member.role).toBe('member')
-      for (const k of ['invite', 'changeRole', 'remove', 'editBrandSettings', 'editTechnical', 'switchModel', 'grantSupport'] as const) expect(member.can[k], `a Member can't ${k}`).toBe(false)
+      for (const k of ['invite', 'changeRole', 'remove', 'editBrandSettings', 'editTechnical', 'switchModel'] as const) expect(member.can[k], `a Member can't ${k}`).toBe(false)
       for (const k of ['viewMembers', 'viewAudit', 'exportAudit'] as const) expect(member.can[k], `a Member can ${k}`).toBe(true)
     })
 
@@ -1834,7 +1830,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       expect(t.client.read().routines.find(r => r.id === routine.id)!.rev, 'the rev reads').toBeGreaterThan(routine.rev)
     })
 
-    test.skipIf(skipUnless('setMemberRole', 'setSetting', 'grantSupport', 'endSupportGrant'))('a member, a setting and a grant carry a rev that a write bumps', async () => {
+    test.skipIf(skipUnless('setMemberRole', 'setSetting'))('a member and a setting carry a rev that a write bumps', async () => {
       members().forEach(m => expect(m.rev, `${m.id}`).toBeGreaterThanOrEqual(1))
       const before = member(fx.otherMemberId)!.rev
       await t.client.setMemberRole(fx.otherMemberId, 'admin')
@@ -1849,13 +1845,6 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       const r1 = await revOf()
       expect(r1).toBeGreaterThanOrEqual(2)
       expect(await revOf(), 'each write bumps it').toBeGreaterThan(r1)
-      const live = t.client.read().people.supportGrant
-      if (live?.live) await t.client.endSupportGrant(live.id)
-      await t.client.grantSupport(1)
-      const g = t.client.read().people.supportGrant!
-      expect(g.rev).toBeGreaterThanOrEqual(1)
-      await t.client.endSupportGrant(g.id)
-      expect(t.client.read().people.supportGrant!.rev, 'ending it bumps it').toBeGreaterThan(g.rev)
     })
 
     only('deleteRoutine')('every editable record carries a rev that a write bumps', async () => {
@@ -1904,49 +1893,6 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
 
     test('setPhoto for a member that does not exist is not found', async () => {
       expect((await refusal(t.client.setPhoto('m_nobody', fx.photoDataUrl))).code).toBe('not_found')
-    })
-
-    test.skipIf(skipUnless('grantSupport', 'endSupportGrant'))('support access: one live grant at a time, of 1, 4, 24 or 72 hours, that an Admin can end', async () => {
-      const grant = () => t.client.read().people.supportGrant
-      const live = grant()
-      if (live?.live) await t.client.endSupportGrant(live.id)
-      expect(grant()?.live ?? false).toBe(false)
-      for (const bad of [0, 2, 100]) expect((await refusal(t.client.grantSupport(bad))).code).toBe('invalid')
-      await t.client.grantSupport(4)
-      const g = parse(SupportGrantSchema, grant(), 'the grant')
-      expect(g.live).toBe(true)
-      expect(g.endsAt.ms - g.createdAt.ms).toBe(4 * 3_600_000)
-      const second = await refusal(t.client.grantSupport(1))
-      expect([second.code, second.reason]).toEqual(['conflict', 'grant_live'])
-      await t.client.endSupportGrant(g.id)
-      expect(grant()).toMatchObject({ id: g.id, live: false })
-      expect(grant()!.endedAt).not.toBeNull()
-      expect((await refusal(t.client.endSupportGrant(g.id))).code, 'an ended grant is not there to end').toBe('not_found')
-      await t.client.grantSupport(1)
-      expect(grant()?.live).toBe(true)
-    })
-
-    test.skipIf(skipUnless('grantSupport'))('a grant ends by itself when its hours pass', async () => {
-      const live = t.client.read().people.supportGrant
-      if (live?.live) await t.client.endSupportGrant(live.id)
-      await t.client.grantSupport(1)
-      expect(t.client.read().people.supportGrant?.live).toBe(true)
-      await t.advance(3_600_000 + STEP_MS)
-      expect(t.client.read().people.supportGrant?.live, 'one hour later it is over').toBe(false)
-    })
-
-    test.skipIf(skipUnless('grantSupport', 'endSupportGrant'))('ending a grant changed behind the client is a conflict with the current grant; one the other session ended is not found', async () => {
-      const grant = () => t.client.read().people.supportGrant
-      if (!grant()?.live) await t.client.grantSupport(4)
-      const g = grant()!
-      expect(g.live, 'a live grant to end').toBe(true)
-      await t.writeElsewhere({ kind: 'grant', id: g.id })
-      const e = await refusal(t.client.endSupportGrant(g.id))
-      expect(e.code).toBe('conflict')
-      expect(parse(SupportGrantSchema, e.current, 'current')).toMatchObject({ id: g.id, live: true })
-      expect(grant()?.live, 'nothing was ended').toBe(true)
-      await t.writeElsewhere({ kind: 'grant', id: g.id }, 'end')
-      expect((await refusal(t.client.endSupportGrant(g.id))).code, 'the other session ended it: nothing live is left').toBe('not_found')
     })
 
     test.skipIf(skipUnless('retry'))('a resource whose read failed says so, with the error; retry reads it again; the rest stays ready', async () => {
@@ -2080,18 +2026,15 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       fc.tuple(key, fc.boolean()).map(([k, b]) => step('setToolPaused', c => c.setToolPaused(k, b))),
       fc.tuple(key, fc.boolean()).map(([k, b]) => step('forgetMemory', c => c.forgetMemory(k, b))),
     ]
-    /** The writes the members, revisions, settings and support-access methods serve: what a target without runs, approvals or a library still runs. */
+    /** The writes the members, revisions and settings methods serve: what a target without runs, approvals or a library still runs. */
     const p2WriteOps: fc.Arbitrary<Step>[] = [
       fc.tuple(fc.constantFrom(fx.settingKey, fx.otherSetting.key, fx.choices.key), fc.boolean()).map(([k, reset]) => step('setSetting', c => c.setSetting(k, reset ? null : k === fx.choices.key ? fx.choices.values[0] : k === fx.settingKey ? fx.settingValue : fx.otherSetting.value))),
       // `forSave` takes an active member: a removed member's photo is refused (`not_found`) before any save, and that is not a save failure.
       fc.tuple(pick(50), fc.option(fc.string(), { nil: null })).map(([n, v]) => step('setPhoto', (c, i, forSave) => on(forSave ? c.read().people.members.filter(m => m.status !== 'removed').map(m => m.id) : i.members, n, id => c.setPhoto(id, v)))),
-      // `forSave` skips what the client refuses for its own reason (the last Admin, a live grant, an email already invited), so a save failure is the only way it can reject.
-      fc.tuple(pick(50), fc.constantFrom('admin', 'member', 'remove', 'invite', 'grant', 'end')).map(([n, a]) => step(`member-${a}`, (c, i, forSave) => {
-        const live = c.read().people.supportGrant?.live
+      // `forSave` skips what the client refuses for its own reason (the last Admin, an email already invited), so a save failure is the only way it can reject.
+      fc.tuple(pick(50), fc.constantFrom('admin', 'member', 'remove', 'invite')).map(([n, a]) => step(`member-${a}`, (c, i, forSave) => {
         const active = c.read().people.members.filter(m => m.status !== 'removed').map(m => m.id)
         if (a === 'invite') return c.inviteMember({ ...fx.invite, email: forSave ? 'save-fails@example.test' : `person${n}@example.test` })
-        if (a === 'grant') return forSave && live ? Promise.resolve(SKIP) : c.grantSupport(1)
-        if (a === 'end') { const g = c.read().people.supportGrant; return g?.live ? c.endSupportGrant(g.id) : Promise.resolve(SKIP) }
         if (forSave && a !== 'admin') return Promise.resolve(SKIP)
         return on(forSave ? active : i.members, n, id => (a === 'remove' ? c.removeMember(id) : c.setMemberRole(id, a)))
       })),

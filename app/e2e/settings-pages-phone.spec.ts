@@ -89,8 +89,8 @@ test('Phone: Inhouse agent, Data and access and Audit log read as text, and thei
   // Retention reads as its value, a switch as On.
   await expectRow(page, 'Chats', '12 months', 'Activity and steps')
   await expectRow(page, 'Activity and steps', '12 months', 'Chats')
-  await expectRow(page, 'Inhouse team access', /On$/, 'Two-step sign-in')
-  await expectRow(page, 'Two-step sign-in', /On$/, 'Inhouse team access')
+  await expectRow(page, 'Two-step sign-in', /On$/, 'Chats')
+  await expect(main(page).getByText('Inhouse team access', { exact: true })).toHaveCount(0)
   await expectRow(page, 'Next cleanup', /at \d{1,2}:\d{2}\s?[AP]M$/, 'Audit log')
   const [file] = await Promise.all([page.waitForEvent('download'), main(page).getByRole('button', { name: 'Export', exact: true }).click()])
   expect(file.suggestedFilename()).toMatch(/^inhouse-export-\d{4}-\d{2}-\d{2}\.ndjson$/)

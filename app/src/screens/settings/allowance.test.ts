@@ -61,9 +61,9 @@ describe('nowIs', () => {
 
 describe('pageResources: the pages that read memory', () => {
   test('both Memory pages name memory, so each re-reads it when it opens', () => {
-    expect(pageResources('you-memory', false)).toEqual(['memory'])
-    expect(pageResources('team-memory', false)).toEqual(['memory'])
-    expect(pageResources('team-members', false)).not.toContain('memory')
+    expect(pageResources('you-memory')).toEqual(['memory'])
+    expect(pageResources('team-memory')).toEqual(['memory'])
+    expect(pageResources('team-members')).not.toContain('memory')
   })
 })
 

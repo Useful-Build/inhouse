@@ -6,7 +6,7 @@ import { MAKER_PRIVATE_SKILLS_FULL_TEXT, PRIVATE_SKILLS_FULL_TEXT, SHARE_RUN_FUL
 import { capOk } from '../../../shared/contract/settings-table'
 import { AgentError } from '../types'
 import type { RunFrame } from '../types'
-import type { ActivityLine, AgentData, AgentNotification, AgentState, AuditLine, LibraryFile, Me, MemberRecord, MemoryData, ModelMode, PauseState, RefreshList, ResourceKey, ResourceStatus, RoutineDef, SkillDef, SupportGrant, ToolsData, UsageData } from '../types'
+import type { ActivityLine, AgentData, AgentNotification, AgentState, AuditLine, LibraryFile, Me, MemberRecord, MemoryData, ModelMode, PauseState, RefreshList, ResourceKey, ResourceStatus, RoutineDef, SkillDef, ToolsData, UsageData } from '../types'
 import type { ChatSummary } from '../../../shared/contract/chats'
 import type { Problem } from '../../../shared/contract/problem'
 import type { TodayAside, TodaySummary } from '../../../shared/contract/today'
@@ -18,8 +18,8 @@ import type { TransportOptions } from './transport'
 export const UNAVAILABLE = 'Not connected yet.'
 
 /** The resources this client reads. Every other key has no read yet, so it reads as ready and empty. */
-export type Loaded = 'meta' | 'members' | 'grants' | 'audit' | 'memory' | 'usage' | 'models' | 'chat' | 'activity' | 'notifications' | 'library' | 'routines' | 'skills' | 'requests' | 'problems' | 'tools'
-const LOADED: readonly ResourceKey[] = ['meta', 'members', 'grants', 'audit', 'memory', 'usage', 'models', 'chat', 'activity', 'notifications', 'library', 'routines', 'skills', 'requests', 'problems', 'tools'] satisfies readonly Loaded[]
+export type Loaded = 'meta' | 'members' | 'audit' | 'memory' | 'usage' | 'models' | 'chat' | 'activity' | 'notifications' | 'library' | 'routines' | 'skills' | 'requests' | 'problems' | 'tools'
+const LOADED: readonly ResourceKey[] = ['meta', 'members', 'audit', 'memory', 'usage', 'models', 'chat', 'activity', 'notifications', 'library', 'routines', 'skills', 'requests', 'problems', 'tools'] satisfies readonly Loaded[]
 /** The lists the agent's work fills: read again when their page opens and when a run ends. */
 // `skills`: a chat's run may have saved a brand skill (skill_save).
 export const REFRESH_LISTS: readonly RefreshList[] = ['library', 'problems', 'activity', 'notifications', 'skills']
@@ -80,7 +80,7 @@ export const EMPTY_DATA: AgentData = {
   skillSuggestions: [],
   usage: { month: '', cap: { minor: 0, currency: 'USD' }, alertAt: 0, total: { minor: 0, currency: 'USD' }, conversations: 0, questionsAsked: 0, jobsRun: 0, daily: [], breakdown: { person: [], job: [], model: [], tool: [] } },
   usageMonths: [],
-  people: { members: [], approvalRules: [], supportGrant: null, runLimits: { jobsAgentMayFinish: [], alwaysWaitsForAPerson: [], dailyActionLimit: 0, largestRestockUnits: 0 } },
+  people: { members: [], approvalRules: [], runLimits: { jobsAgentMayFinish: [], alwaysWaitsForAPerson: [], dailyActionLimit: 0, largestRestockUnits: 0 } },
   memory: { team: [], personal: [] },
   auditLog: [],
   activity: { today: [], earlier: [] },
@@ -136,9 +136,6 @@ export const replaceChat = (list: ChatSummary[], c: ChatSummary): ChatSummary[] 
 /** A chat's place in the list: newest activity first, ties by id (the server's order). */
 export const byRecent = (a: ChatSummary, b: ChatSummary) => b.at.ms - a.at.ms || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
 
-/** A list the Inhouse team's client didn't read (U-06): it shows "not shown", never the brand's empty words. */
-export const NOT_READ: ResourceStatus = { status: 'ready', notRead: true }
-
 /** The resources with no read yet. */
 export const NOTHING_TO_READ = Object.fromEntries(RESOURCE_KEYS.filter(k => !LOADED.includes(k)).map(k => [k, { status: 'ready' }])) as Record<ResourceKey, ResourceStatus>
 
@@ -150,7 +147,6 @@ export interface Slices {
   membersNext: string | null
   audit: AuditLine[]
   auditNext: string | null
-  grant: SupportGrant | null
   /** The Memory and Team memory pages' lines (route 43); a forgotten line stays, marked in `state.forgot`. */
   memory: MemoryData
   /** The chats read so far (route 22), newest first, deleted ones included (marked): the list, the titles, pins and deletes come from them. */
@@ -206,7 +202,6 @@ export const decode = (b64: string): Uint8Array | null => {
 }
 export const initialsOf = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('')
 export const ROLE_LABEL = { member: 'Member', admin: 'Admin', inhouse: 'Inhouse team' } as const
-export const isLive = (g: SupportGrant, now: number) => g.endedAt === null && g.endsAt.ms > now
 /** Which tools a person paused, from the Tools read: the server's `details[k].paused` (route C), the one source of a pause. */
 export const pausedOf = (t: ToolsData | null): Record<string, true> => Object.fromEntries(Object.entries(t?.details ?? {}).filter(([, d]) => d.paused === true).map(([k]) => [k, true as const]))
 /** `t` with tool `key`'s pause set (a tool the read doesn't list is left as it is). */
@@ -267,7 +262,7 @@ export class HttpAgentBase {
    * write in its lane has answered, and builds its request in `send`, so it carries the rev that answer (or refusal) left.
    * Lanes don't wait for each other.
    *
-   * `field`: what on screen the write changes (a setting, a member's role, a member's photo, the grant). `others` tells
+   * `field`: what on screen the write changes (a setting, a member's role, a member's photo). `others` tells
    * `done`, `undo` and `onConflict` that a later write to the same field is queued, whose change is on screen: they then take
    * in only what the server said (the rev), not a value that would undo it. With none queued, a refusal goes back to the
    * field's last server-confirmed value, never to the state this write found (which may hold an earlier, unsaved write).

@@ -26,11 +26,6 @@ export interface At {
   actorId: string
   requestId: string
   nowMs: number
-  /**
-   * The Inhouse team's grant id: Inhouse may change any routine while that grant is live, checked again inside the
-   * write's statement (the matrix's check ran before the handler, and a grant can end in between).
-   */
-  inhouseGrant?: string
 }
 
 type Gate = { sql: string; params: (string | number)[] }
@@ -61,11 +56,10 @@ const endRoutineGrants = (db: D1Database, id: string, stamp: string, reason: 'ro
 const personLine = (db: D1Database, template: ActivityTemplateId, at: At, key: string, guard?: Gate) =>
   recordActivity(db, { template, fields: {}, kind: 'change', actorId: at.actorId, atMs: at.nowMs }, { source: 'routine', key }, guard)
 
-/** The Inhouse team under a grant, the creator, or an active Admin, inside the statement. Params: `manageParams(at)`. */
-const MAY_MANAGE = `(EXISTS (SELECT 1 FROM support_grants WHERE id = ? AND ended_at_ms IS NULL AND ends_at_ms > ?) OR creator_id = ?
+/** The creator, or an active Admin, inside the statement. Params: `manageParams(at)`. */
+const MAY_MANAGE = `(creator_id = ?
   OR EXISTS (SELECT 1 FROM members WHERE id = ? AND kind = 'person' AND role = 'admin' AND status = 'active'))`
-/** No grant names the empty id, so a person's write never passes the grant arm. */
-const manageParams = (at: At): (string | number)[] => [at.inhouseGrant ?? '', at.nowMs, at.actorId, at.actorId]
+const manageParams = (at: At): string[] => [at.actorId, at.actorId]
 
 /** The row a write's `RETURNING *` gave back: no read after the commit, so a committed write never answers an error. */
 function written(r: D1Result, what: string): RoutineRow {
@@ -77,12 +71,11 @@ function written(r: D1Result, what: string): RoutineRow {
 export const readRoutine = (db: D1Database, id: string): Promise<RoutineRow | null> =>
   db.prepare('SELECT * FROM routines WHERE id = ?').bind(id).first<RoutineRow>()
 
-export async function mayManage(db: D1Database, r: RoutineRow, at: Pick<At, 'actorId' | 'inhouseGrant' | 'nowMs'>): Promise<boolean> {
+export async function mayManage(db: D1Database, r: RoutineRow, at: Pick<At, 'actorId'>): Promise<boolean> {
   if (r.creator_id === at.actorId) return true
   return (await db.prepare(
-    `SELECT 1 AS ok WHERE EXISTS (SELECT 1 FROM support_grants WHERE id = ? AND ended_at_ms IS NULL AND ends_at_ms > ?)
-      OR EXISTS (SELECT 1 FROM members WHERE id = ? AND kind = 'person' AND role = 'admin' AND status = 'active')`,
-  ).bind(at.inhouseGrant ?? '', at.nowMs, at.actorId).first()) !== null
+    "SELECT 1 AS ok WHERE EXISTS (SELECT 1 FROM members WHERE id = ? AND kind = 'person' AND role = 'admin' AND status = 'active')",
+  ).bind(at.actorId).first()) !== null
 }
 
 export type WriteOutcome = { ok: RoutineRow } | { conflict: RoutineRow } | { refused: 'not_found' | 'not_allowed' | 'routine_limit' }
