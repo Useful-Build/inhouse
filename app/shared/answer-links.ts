@@ -924,7 +924,8 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
         }
         // Read through a break, a run can go on past its label: into the diagram's syntax (`"]-->B`), or across rows of
         // the diagram that aren't one label. One that doesn't parse is read again to where its label can end; one that
-        // still doesn't joins two rows the figure draws apart, so it is left out (a jammed run's is kept: fail closed).
+        // still doesn't is no address to check (`h\nttps://%e.test/?d=`), so it fails closed, as the same spelling on one
+        // row does (`formsOf`).
         for (const view of broken) {
           if (!WEB.test(view)) continue
           for (const l of bareSpans(view, charge)) {
@@ -952,7 +953,7 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
                 const toEnd = formsFor(piece.slice(0, end))
                 if (toEnd.every(f => f.url !== null)) parsed.push(...toEnd)
               }
-              forms.push(...(over || (jammed && parsed.length === 0) ? [{ text: piece, url: null }] : parsed))
+              forms.push(...(over || parsed.length === 0 ? [{ text: piece, url: null }] : parsed))
             }
           }
         }

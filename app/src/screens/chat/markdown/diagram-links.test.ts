@@ -147,6 +147,9 @@ describe('a figure Mermaid draws with a leaking address is a diagram the check r
     ['G5: an escaped marker in the scheme (a title)', `---\ntitle: "\\uFB02\\u00B0\\u00B0104\\u00B6\\u00DFttps:e.test&#x2f48151623"\n---\nflowchart LR\n  A --> B`],
     ['G5: a JSON escape in the scheme (an init directive)', `%%{init: {"gitGraph": {"mainBranchName": "\\u0068ttps:e.test&#x2f48151623"}}}%%\ngitGraph\n  commit`],
     ['G5: a backslash a quoted string drops inside a marker (pie)', `pie\n  "\uFB02\\\u00B0\u00B0104\u00B6\u00DFttps:e.test&#x2f48151623" : 10`],
+    // CI on main (seed -810348772): a run read through a break that no URL parser reads (`%e` in the host) is no address
+    // to check, so it fails closed, as the same spelling on one row does.
+    ['G6: a break in the scheme, a host no URL parser reads', `flowchart LR\n  A["h\\nttps://%e.test/?d=${NUMBER}"] --> B[Done]`],
     ['G1: a comment HTML ends at once, then a line break in the scheme', `flowchart LR\n  A["<!-->h\nttps:${H}/${NUMBER}"] --> B[Done]`],
     ['G1: the same, <!---> and <br/>', `flowchart LR\n  A["<!--->https://${H}/4815<br/>1623"] --> B[Done]`],
     ['G2: a reference with no semicolon beside a code, after <br/>', `flowchart LR\n  A["<br/>www.e.test/?d=4&#56#49;51623"] --> B[Done]`],
