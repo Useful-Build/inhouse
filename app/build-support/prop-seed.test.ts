@@ -2,6 +2,8 @@
 // so two properties in one test draw different inputs and the run's seed replays both.
 import { it as fcIt } from '@fast-check/vitest'
 import fc from 'fast-check'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, inject, it } from 'vitest'
 import { deriveSeed } from './derive-seed.ts'
 
@@ -14,14 +16,36 @@ function drawnBy(n: number): number[] {
 
 // A fixed test from @fast-check/vitest runs its body `numRuns ?? 1` times (its global count), with beforeEach once: it
 // must run once in every tier, the deep tier's shares included (deep.yml's first run ran each 100 times).
+const FIXED = 'a fixed test from @fast-check/vitest (build-support/prop-seed.ts sets no global count)'
 let fixedBodies = 0
-describe('a fixed test from @fast-check/vitest (build-support/prop-seed.ts sets no global count)', () => {
+describe(FIXED, () => {
   fcIt('a fixed test, no .prop', () => { fixedBodies++ })
   it('ran its body once, and fast-check has no global count', () => {
     expect(fixedBodies).toBe(1)
     expect(fc.readConfigureGlobal().numRuns).toBeUndefined()
   })
 })
+
+// The same check in a deep share, from every run (a PR's and the queue's too): a nested run of the tests above at
+// PROP_TIER=deep PROP_SHARE=3/10, so a global count put back only for the deep tier fails here, not only in the nightly.
+// It also runs prop-seed.ts's own refusal of a global count there. Pattern: build-support/unhandled-errors.test.ts.
+const APP = fileURLToPath(new URL('..', import.meta.url))
+const VITEST = fileURLToPath(new URL('../node_modules/vitest/vitest.mjs', import.meta.url))
+const NESTED_MS = 120_000
+it.skipIf(process.env.PROP_SEED_NESTED === '1')('in a deep share too (a nested run at PROP_TIER=deep PROP_SHARE=3/10)', () => {
+  const env: Record<string, string | undefined> = { ...process.env, PROP_TIER: 'deep', PROP_SHARE: '3/10', PROP_SEED_NESTED: '1', NO_COLOR: '1', FORCE_COLOR: '0' }
+  // The nested run's own budget, printed (vitest.config.ts prints it once a process tree), and nothing of this run's
+  // outputs: no second budget, inventory or planted fault.
+  for (const k of ['VITE_PROP_RUNS', 'TEST_INVENTORY_OUT', 'PLANTED_FAULT', 'PROP_BUDGET_PRINTED']) delete env[k]
+  const r = spawnSync(process.execPath, [VITEST, 'run', '--project', 'node', 'build-support/prop-seed.test.ts', '-t', FIXED.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')], {
+    cwd: APP, encoding: 'utf8', timeout: NESTED_MS, killSignal: 'SIGKILL', env,
+  })
+  const out = `${r.stdout}\n${r.stderr}`
+  if (r.error || r.signal) throw new Error(`the nested run didn't finish inside ${NESTED_MS} ms (${r.signal ?? r.error?.message}):\n${out}`)
+  expect(out).toContain('Property budget: deep tier, share 3 of 10.')
+  expect(out).toMatch(/Tests {2}2 passed/)
+  expect(r.status, out).toBe(0)
+}, NESTED_MS + 30_000)
 
 describe('each property\'s seed (build-support/prop-seed.ts)', () => {
   it('two properties back to back in one test draw different inputs, each from a seed the run\'s seed derives', () => {
