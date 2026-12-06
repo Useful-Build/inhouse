@@ -124,6 +124,9 @@ describe('the inline figure fits the card', () => {
     expect(figureBoxStyle(sized(700))).toEqual({ width: 'min(100%, 700px)', minWidth: '490px' })
     // Very wide: the floor (840px) is above the card, so the region scrolls for the rest.
     expect(figureBoxStyle(sized(1200))).toEqual({ width: 'min(100%, 1200px)', minWidth: '840px' })
+    // No width of its own: left at the browser's size (w-fit), never stretched across the card.
+    expect(figureBoxStyle('<svg role="img"></svg>')).toBeUndefined()
+    expect(/<div data-diagram-figure[^>]*>/.exec(renderToStaticMarkup(createElement(DiagramCard, { n: 1, source: FLOW, view: { kind: 'ready', svg: '<svg role="img"></svg>' } })))?.[0]).toMatch(/class="figure-box mx-auto w-fit"(?![^>]*style=)/)
   })
 
   it('puts those widths on the figure box, and makes the svg fill it', () => {

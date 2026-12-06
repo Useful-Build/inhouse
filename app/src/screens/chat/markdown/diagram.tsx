@@ -6,7 +6,7 @@
 import { useContext, useEffect, useState, useSyncExternalStore } from 'react'
 import { IconButton, Window, WindowHeader } from '../../../ui'
 import { saveBlob } from '@/lib/save-file'
-import { diagramFileName, pngBlob, svgBlob, svgSize } from './diagram-export'
+import { diagramFileName, pngBlob, svgBlob } from './diagram-export'
 import { CodeSnippet } from '../../../ui/code-snippet'
 import { copyText } from '../copy'
 import { drawDiagram } from './diagram-engine'
@@ -79,8 +79,10 @@ const SOURCE_COPIED = 'Diagram source copied'
 export const MIN_FIGURE_SCALE = 0.7
 
 /** The figure box's widths, from the figure's natural width W: as wide as W but never wider than the card, and never under MIN_FIGURE_SCALE of W (the card's region scrolls past that). */
-export function figureBoxStyle(svg: string): { width: string; minWidth: string } {
-  const { width } = svgSize(svg)
+export function figureBoxStyle(svg: string): { width: string; minWidth: string } | undefined {
+  // Its own width only (tidySvg sets it from the viewBox): one without stays at the browser's own size, never stretched.
+  const width = Number(/<svg\b[^>]*\swidth="([\d.]+)"/.exec(svg)?.[1] ?? 0)
+  if (!(width > 0)) return undefined
   return { width: `min(100%, ${width}px)`, minWidth: `${Math.round(width * MIN_FIGURE_SCALE * 100) / 100}px` }
 }
 
@@ -89,6 +91,7 @@ export function DiagramCard({ n, source, view }: { n: number; source: string; vi
   const [showSource, setShowSource] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const [pngFailed, setPngFailed] = useState(false)
+  const box = view.kind === 'ready' ? figureBoxStyle(view.svg) : undefined
   const snippet = <CodeSnippet text={source} label={`Diagram ${n} source`} copyLabel={`Copy diagram ${n} source code`} onCopy={t => copyText(t, SOURCE_COPIED)} />
   if (view.kind === 'failed') {
     return (
@@ -116,7 +119,7 @@ export function DiagramCard({ n, source, view }: { n: number; source: string; vi
       {/* Focusable so a keyboard can scroll a diagram sideways when it is too wide to shrink to fit. The figure inside is the image (role="img", its label). */}
       <div role="region" aria-label={`Diagram ${n}`} tabIndex={0} className="min-w-0 overflow-x-auto px-4 pb-4">
         {/* figure-box: the figure paints only inside it (index.css), whatever it holds. */}
-        <div data-diagram-figure className="figure-box mx-auto [&>svg]:block [&>svg]:h-auto [&>svg]:w-full" style={figureBoxStyle(view.svg)} dangerouslySetInnerHTML={{ __html: view.svg }} />
+        <div data-diagram-figure className={`figure-box mx-auto ${box ? '[&>svg]:block [&>svg]:h-auto [&>svg]:w-full' : 'w-fit'}`} style={box} dangerouslySetInnerHTML={{ __html: view.svg }} />
       </div>
       {pngFailed && <p role="alert" className="m-0 border-t border-border px-4 py-2 text-sm text-foreground-3">Couldn't save diagram {n} as a PNG. Download SVG still works.</p>}
       {showSource && <div className="border-t border-border p-2">{snippet}</div>}
