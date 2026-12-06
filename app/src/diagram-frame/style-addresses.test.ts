@@ -5,7 +5,7 @@
 // #935): Mermaid's marker `ﬂ°°117¶ß` or a bare `#117;` gets past, and the oracle can't read them either; a directive or
 // a comment before the statement hides it; a label before a style statement on the same line is rewritten.
 import { describe, expect, it } from 'vitest'
-import { quietStyleAddresses } from './style-addresses'
+import { quietStyleAddresses } from '../../shared/style-addresses.ts'
 import { FETCH_ATTACK_SAMPLES } from '../../shared/diagram-types'
 
 /**

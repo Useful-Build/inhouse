@@ -65,6 +65,7 @@ import { gfmFromMarkdown } from 'mdast-util-gfm'
 import { gfm } from 'micromark-extension-gfm'
 import { piecesOf, type Node as DrawnNode, type Piece } from './markdown-pieces.ts'
 import { keepBareGreaterThan } from './markdown-quote.ts'
+import { quietStyleAddresses } from './style-addresses.ts'
 
 export const LINK_REMOVED = '[link removed]'
 /**
@@ -323,8 +324,10 @@ export function styleSemicolons(text: string): { text: string; unsure: boolean }
   }
   // Frontmatter can run from a first line that starts `---` to any later one that does; a directive can be anywhere.
   let fence = -1
-  if (/^[ \t]*---/.test(text)) for (const m of text.matchAll(/^[ \t]*---/gm)) fence = m.index
-  const directive = text.includes('%%{')
+  if (/^[^\S\r\n]*---/.test(text)) for (const m of text.matchAll(/^[^\S\r\n\u2028\u2029]*---/gm)) fence = m.index
+  // A directive starts at a `%%{` and ends by the next `}%%` (or runs to the end): none reaches outside these two.
+  const opens = text.indexOf('%%{')
+  const closes = opens < 0 ? -1 : text.lastIndexOf('%%{') > text.lastIndexOf('}%%') ? text.length : text.lastIndexOf('}%%') + 3
   let at = 0
   let unsure = false
   // A line as Mermaid's `.` reads one: it ends at any of these four.
@@ -333,7 +336,7 @@ export function styleSemicolons(text: string): { text: string; unsure: boolean }
     at += line.length
     if (i % 2 === 1) return line
     const read = strip(strip(line, 'style'), 'classDef')
-    if (read !== line && (from <= fence || directive)) unsure = true
+    if (read !== line && (from <= fence || (from < closes && at > opens))) unsure = true
     return read
   })
   return { text: out.join(''), unsure }
@@ -1016,7 +1019,11 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
         }
         // Where Mermaid's order or HTML's parser decides what is drawn, the diagram can't be read: it is removed (fail
         // closed) rather than read one more way.
-        if (plain.some(hiddenScheme) || gluedDirective(node.value) || rows.some(row => WEB.test(row) || hiddenScheme(row)) || ([...views, ...broken].some(view => WEB.test(view)) && unreadable(node.value, plain))) {
+        // The frame rewrites a style statement that names a loader before Mermaid reads it (`quietStyleAddresses`:
+        // references and CSS escapes decoded, CSS comments out), so the figure can't be read from this source: 8 passes.
+        const styled = /classDef|style/i.test(node.value)
+        if (styled) charge(8 * node.value.length)
+        if (plain.some(hiddenScheme) || gluedDirective(node.value) || (styled && quietStyleAddresses(node.value) !== node.value.replace(/\r\n?/g, '\n')) || rows.some(row => WEB.test(row) || hiddenScheme(row)) || ([...views, ...broken].some(view => WEB.test(view)) && unreadable(node.value, plain))) {
           forms.push({ text: node.value, url: null })
         }
         placeAt(a, b, forms)
