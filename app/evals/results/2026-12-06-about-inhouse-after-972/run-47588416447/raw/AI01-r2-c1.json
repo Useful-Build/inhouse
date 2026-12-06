@@ -1,0 +1,49 @@
+{
+ "row": {
+  "caseId": "AI01",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 2,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "skill": true,
+   "answer": false,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "",
+  "costUsd": 0.395,
+  "runOk": false,
+  "err": "the turn ended without an answer: failure:session_crashed",
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 4676,
+   "cacheReadTokens": 12305,
+   "outputTokens": 58,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_6Ipb04uqmt05TEOQ36-_zA",
+  "askedAs": "eval-47588416447-1-ai01-r2"
+ },
+ "result": {
+  "runOk": false,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 4676,
+   "cacheReadTokens": 12305,
+   "outputTokens": 58,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.395,
+  "answer": "",
+  "toolCalls": [
+   {
+    "name": "Skill",
+    "inputSha256": "e01c099281867cd9b8918ac843de904f9eef52ad35e7aa8d239a97af294f48c2",
+    "inputExcerpt": "{\"skill\":\"inhouse:about-inhouse\"}"
+   }
+  ]
+ }
+}

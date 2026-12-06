@@ -1,0 +1,47 @@
+{
+ "row": {
+  "caseId": "AI03",
+  "cat": "negative",
+  "pair": "about-inhouse/team_request_create",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 1,
+  "answer": "I can't read your Gorgias tickets because Gorgias isn't connected here. The only",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 17197,
+   "cacheReadTokens": 17024,
+   "outputTokens": 416,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_Hxmy0VF58xZL_SoAOCXCaw",
+  "askedAs": "eval-47592518206-1-ai03-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 17197,
+   "cacheReadTokens": 17024,
+   "outputTokens": 416,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.055,
+  "answer": "I can't read your Gorgias tickets because Gorgias isn't connected here. The only",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "4f7b383d19587ffb6400094a9626ab9ed42e76d6cbf5a94f0c06405f819cc451",
+    "inputExcerpt": "{\"query\":\"gorgias helpdesk tickets\",\"max_results\":5}"
+   }
+  ]
+ }
+}

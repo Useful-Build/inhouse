@@ -1,0 +1,54 @@
+{
+ "row": {
+  "caseId": "AI05",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "routine_list"
+  ],
+  "toolSearches": 0,
+  "answer": "I check the store on a schedule, in your time zone (America/New_York):\n\n- **Ever",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 6634,
+   "cacheReadTokens": 29324,
+   "outputTokens": 289,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_LHj4nYPb2cBbopHFJfsYhg",
+  "askedAs": "eval-47588416447-1-ai05-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 6634,
+   "cacheReadTokens": 29324,
+   "outputTokens": 289,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "I check the store on a schedule, in your time zone (America/New_York):\n\n- **Ever",
+  "toolCalls": [
+   {
+    "name": "Skill",
+    "inputSha256": "e01c099281867cd9b8918ac843de904f9eef52ad35e7aa8d239a97af294f48c2",
+    "inputExcerpt": "{\"skill\":\"inhouse:about-inhouse\"}"
+   },
+   {
+    "name": "mcp__inhouse__routine_list",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   }
+  ]
+ }
+}

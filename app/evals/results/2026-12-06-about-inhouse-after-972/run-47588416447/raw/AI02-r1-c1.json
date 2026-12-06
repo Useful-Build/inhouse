@@ -1,0 +1,34 @@
+{
+ "row": {
+  "caseId": "AI02",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 1,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "answer": false,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "",
+  "costUsd": 0.005,
+  "runOk": false,
+  "err": "the turn ended without an answer: cancel:pool_full",
+  "turnId": "t_Q0gTPszNbkuWPx1FWiUUdg",
+  "askedAs": "eval-47588416447-1-ai02-r1"
+ },
+ "result": {
+  "runOk": false,
+  "usage": {
+   "inputTokens": 0,
+   "cacheCreationTokens": 0,
+   "cacheReadTokens": 0,
+   "outputTokens": 0
+  },
+  "costUsd": 0.005,
+  "answer": "",
+  "toolCalls": []
+ }
+}
