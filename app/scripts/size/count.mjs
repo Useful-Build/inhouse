@@ -53,7 +53,7 @@ export function countFiles(files, classify) {
   return { areas: new Map([...areas].map(([k, v]) => [k, withRatio(v)])), total: withRatio(total), skipped, bands: new Map([...bands].map(([k, v]) => [k, withRatio(v)])) }
 }
 
-/** The PR gate's advisory limit for a group: 3.0 in the security core, 2.0 elsewhere. */
+/** The PR gate's advisory limit for a group: 3.0 in the security core and 3.0 elsewhere, kept as two constants. */
 export const bandLimit = group => (group === 'core' ? CORE_RATIO_LIMIT : RATIO_LIMIT)
 
 /** 'within' or 'over' the group's limit; under the gate's 50-product-line floor (its ratio never warns there) 'test only' with no product lines, else 'too small'. */

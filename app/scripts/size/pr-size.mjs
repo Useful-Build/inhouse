@@ -9,7 +9,7 @@
 // pure deletion is free. Deleted lines are shown in their own column. Not counted: generated and recorded files
 // (.gitattributes, read from the BASE commit so a PR can't hide its own lines by marking them), lockfiles and every other
 // non-code file, and moves (git's rename detection: a pure rename is zero lines, a rename with edits counts the edits).
-// Test lines are shown beside product lines. A test-to-product ratio over 2.0 (3.0 in the security core) is a warning
+// Test lines are shown beside product lines. A test-to-product ratio over 3.0 (in the security core and elsewhere) is a warning
 // when that side adds at least 50 product lines; below that, or with no product lines, it never warns (and shows as
 // undefined when there are none). The ratio never fails the check.
 // Units: lines are git's added lines (blank lines included). The weekly report (count.mjs) counts non-blank lines in the
@@ -24,7 +24,7 @@ import { parseNumstat } from './numstat.mjs'
 export const SOFT_LIMIT = 400
 export const HARD_LIMIT = 800
 export const LARGE_PR_LABEL = 'large-pr'
-export const RATIO_LIMIT = 2
+export const RATIO_LIMIT = 3
 export const CORE_RATIO_LIMIT = 3
 /** A side needs at least this many added product lines before its ratio can warn. */
 export const RATIO_FLOOR = 50
