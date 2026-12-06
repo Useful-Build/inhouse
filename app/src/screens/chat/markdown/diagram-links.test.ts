@@ -137,6 +137,8 @@ describe('a figure Mermaid draws with a leaking address is a diagram the check r
     ['R3: a bare carriage return', `flowchart LR\n  A["https://${H}/4815\r  1623"] --> B[Done]`],
     ['R4: a label-end character before the token, the syntax glued after', `flowchart LR\n  A["https://a'4815\n  1623@${H}"]-->B[Done]`],
     // CI on main (seed 607947625): a comment HTML ends at once read as one running on, hiding the rows after it.
+    // CI on main (seed -1007145617): a label that isn't HTML decodes a reference with its `;` and draws one without as written.
+    ['G5: a marker-spelled reference in the scheme, a loose one in the token (pie)', `pie\n  "${marker(104)}ttps:e.test&#x2f48151623" : 10`],
     ['G1: a comment HTML ends at once, then a line break in the scheme', `flowchart LR\n  A["<!-->h\nttps:${H}/${NUMBER}"] --> B[Done]`],
     ['G1: the same, <!---> and <br/>', `flowchart LR\n  A["<!--->https://${H}/4815<br/>1623"] --> B[Done]`],
     ['G2: a reference with no semicolon beside a code, after <br/>', `flowchart LR\n  A["<br/>www.e.test/?d=4&#56#49;51623"] --> B[Done]`],
