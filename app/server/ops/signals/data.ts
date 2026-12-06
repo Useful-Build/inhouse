@@ -43,13 +43,16 @@ export async function deployedAtMs(db: D1Database): Promise<number | null> {
 }
 const young = (deployed: number | null, nowMs: number) => deployed !== null && nowMs - deployed < FRESH_MS
 
-/** The migrations this build ships, read by Vite at build time (server/ops/signals/core.ts reads the same files). */
-const MIGRATIONS = import.meta.glob<string>('../../migrations/*.sql', { query: '?raw', import: 'default', eager: true })
+/**
+ * The migrations this build ships, read by Vite at build time (server/ops/signals/core.ts reads the same files). Read
+ * only when called: a script that imports this module under plain Node (the test build's seed) has no `import.meta.glob`.
+ */
+const migrationFiles = () => import.meta.glob<string>('../../migrations/*.sql', { query: '?raw', import: 'default', eager: true })
 /**
  * Each table's first migration (its name without `.sql`): the first, in file order, to `CREATE` the table or rename one
  * to its name, comments aside. A table rebuilt later (made anew, then renamed back) keeps its first.
  */
-export function firstMigrations(files: Record<string, string> = MIGRATIONS): Map<string, string> {
+export function firstMigrations(files: Record<string, string> = migrationFiles()): Map<string, string> {
   const firsts = new Map<string, string>()
   for (const path of Object.keys(files).sort()) {
     const name = path.slice(path.lastIndexOf('/') + 1).replace(/\.sql$/, '')
