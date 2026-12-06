@@ -74,7 +74,7 @@ If Fable can't settle it, stop and send Wasim the short stuck report (`AGENTS.md
 5. Schema and prompts: migrations are forward-only and registered in `app/ops/tables/`; prompt edits include committed eval results.
 6. Scope: the diff delivers what the task asked without unrelated refactors or leftover debug code, and carries no temporary files from the work (handoff notes, scratch files, temporary mockups or screenshots, logs; see "Clean before review" in `AGENTS.md` §5).
 7. Lane: the PR's lane is right, and for Lane 3 every ledger item is on the approved ledger.
-8. Test value: for every new test, does it protect a behaviour nothing else covers? Is it at the lowest layer that can catch it? Does it pin implementation details instead of behaviour? Is its title a behaviour, not a review round or issue number? A "missing test" finding must name the behaviour that is untested and the layer it belongs in, or it's a Low nit. Don't ask for one test per comment.
+8. Test value: for every new test, does it protect a behaviour nothing else covers? Is it at the lowest layer that can catch it? Does it pin implementation details instead of behaviour? Does the PR stay inside its area's ratio band (advisory)? Is its title a behaviour, not a review round or issue number? A "missing test" finding must name the behaviour that is untested and the layer it belongs in, or it's a Low nit. Don't ask for one test per comment.
 
 ## 6. What to skip and output format
 
