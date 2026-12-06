@@ -1,4 +1,4 @@
-// CAP-01 Supplier summary to a file (N86; kept as the harness's canary). The end state: an output file
+// CAP-01 Supplier summary to a file (kept as the harness's canary). The end state: an output file
 // `supplier-summary.md` among the chat's files holds Norda, 6 weeks and 120, and the answer names the file and both
 // figures. On the product the stored file is the only evidence; the fake stores what its Writes replay to.
 import type { CapTask } from '../types.ts'

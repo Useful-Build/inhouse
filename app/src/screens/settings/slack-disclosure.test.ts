@@ -1,13 +1,13 @@
-// Settings, Slack notices in the product (Stage 1 M3-C, N27; the M2 carry-over from #449): before `slack.channel.post`
+// Settings, Slack notices in the product: before `slack.channel.post`
 // opens, the page says that marking a channel for alerts gives the agent a standing permission to post there. Ways it
 // can fail:
-//  1. an admin can mark a channel for alerts while posting is on without the page saying, in N27's words and before the
+//  1. an admin can mark a channel for alerts while posting is on without the page saying, in the page's words and before the
 //     save, that the mark lets the agent post there without asking, up to the effective daily limit;
 //  2. the limit shown isn't the one the server says is in force (the list's `posting.perDay`, or the grant's own);
 //  3. while posting is off the page shows a limit as live, or doesn't say "once posting is switched on";
 //  4. the alerts channel's row doesn't say whether a standing permission exists now, or an admin can't reach Always
 //     allowed from it to remove it (or someone who can't remove it there is sent there);
-//  5. the Inhouse team is told its own mark gives a permission (only an admin's does, D4);
+//  5. the Inhouse team is told its own mark gives a permission (only an admin's does);
 //  6. the demo's page says other than the product's (the demo serves the posting state and the permission too since its
 //     catch-up's PR 3, so a build that leaves the disclosure out is a page a demo viewer reads differently).
 import { describe, expect, it, vi } from 'vitest'

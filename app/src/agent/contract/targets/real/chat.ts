@@ -1,14 +1,14 @@
-// P3's chat-track parts of the real target, in the style of members.ts and grants.ts: memory (routes 43 to 45) and
+// The chat-track parts of the real target, in the style of members.ts and grants.ts: memory (routes 43 to 45) and
 // usage (route 42). What's particular here: the client reads both pages from fixed paths, and a forget goes to route 44
-// or 45 by the line's scope, which only the read shows. W7 PR 1; the chat methods (C4, C5) join in PR 2 on W5's real client
+// or 45 by the line's scope, which only the read shows. The chat methods join on the real client
 // (`CHAT_SERVED`, `chatRoute`, `freshChat`, below), and the memory fact `forgetMemory` needs is made by a scripted chat turn
-// (`seedMemoryFact`), which needs a container: until index.ts serves it (the SERVED lines are in the PR body), it stays exempt.
+// (`seedMemoryFact`), which needs a container: until index.ts serves it, it stays exempt.
 //
-// `forgetMemory` is EXEMPT on the real target (A5, 2026-11-20): it stays out of index.ts's SERVED, so the contract suite
+// `forgetMemory` is EXEMPT on the real target: it stays out of index.ts's SERVED, so the contract suite
 // skips its tests by name, with the reason below. index.ts needs no change until the exemption goes (then: 'forgetMemory'
 // in SERVED, the import of CHAT_READ_PATH and forgetRoute, `...CHAT_READ_PATH` in READ_PATH, routeOf's forgetMemory case).
-// The later PR that removes the exemption is W7 PR 2 (feat/chat-w7-specs): on the Q2 test deployment a chat turn runs, so
-// the agent's memory_save makes the fact through the API alone.
+// Once a chat turn runs on the test deployment, the agent's memory_save makes the fact through the API alone, and the
+// exemption goes.
 
 import { findMemoryLine, forgetPath } from '../../../http/memory'
 import type { MemoryData } from '../../../../../shared/contract/memory'
@@ -39,9 +39,9 @@ export async function forgetRoute(s: Signer, who: Seeded, key: string): Promise<
 /** The usage read's path for a month (`YYYY-MM`), or this month's when omitted. */
 export const usagePath = (month?: string): string => (month === undefined ? '/api/usage' : `/api/usage?month=${encodeURIComponent(month)}`)
 
-// ---------- W7 PR 2: the chat methods (C4 chat history and management, C5 pause and resume) ----------
+// ---------- The chat methods (chat history and management, pause and resume) ----------
 
-/** The chat and pause methods W5's real client sends over HTTP (routes 23, 25 to 28, 36, 37): what index.ts adds to SERVED. */
+/** The chat and pause methods the real client sends over HTTP (routes 23, 25 to 28, 36, 37): what index.ts adds to SERVED. */
 export const CHAT_SERVED = ['createChat', 'renameChat', 'pinChat', 'deleteChats', 'restoreChats', 'pause', 'resume'] as const
 
 const enc = (v: unknown): string => encodeURIComponent(String(v))

@@ -494,7 +494,7 @@ describe('GET /runs/:id', () => {
   })
 })
 
-// #137 review round 1 (high): the real session core under the root (fixtures/core-session.ts). A resume that ends
+// The real session core under the root (fixtures/core-session.ts). A resume that ends
 // before the SDK's first store call leaves the transcript untouched: its own terminal, no checkpoint, no mirror error,
 // and released { checkpoint: null, queryRan: false }, so the Worker keeps the chat's last good state.
 describe('released from the real core: a resume that ends before the SDK touched the store', () => {

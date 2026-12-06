@@ -25,7 +25,7 @@ export function Approvals() {
   const tap = phone ? TAP : undefined
   const { agent } = ctx
   const go = useUi(s => s.go)
-  // The agent's questions and actions for this person (Stage 1 M2-H; the demo's are its sample cards).
+  // The agent's questions and actions for this person (the demo's are its sample cards).
   const asks = useAgentAsks()
   // Oldest first, sorted on when the draft was made, never on the shown "6:02 AM". Drafts made at the same moment keep
   // the agent's order.

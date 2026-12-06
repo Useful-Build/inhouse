@@ -33,11 +33,11 @@ import { useChatIsBlank } from './screens/chat/open-messages'
 import { SETTINGS_PAGES, settingsTabs } from './screens/settings/menu'
 import { useShortcuts } from './shell/shortcuts'
 
-// The heavy routes load on first visit (P-2): Settings, Usage, the Library (its viewer and previews come with it) and
+// The heavy routes load on first visit: Settings, Usage, the Library (its viewer and previews come with it) and
 // the Trace window are the biggest source files after Chats, which Today's first send needs anyway. Approvals, Routines,
-// Activity, Tools (and its tool page) and Skills load on first visit too (P3 ship, to keep Today's first load under its
+// Activity, Tools (and its tool page) and Skills load on first visit too (to keep Today's first load under its
 // budget: build-support/entry-without-zod.test.ts pins them). Only Today and Chats stay in the entry chunk.
-// One chunk per file (U-10): Tools and its tool page, Skills and its skill page, share one, so neither flashes once the other loaded.
+// One chunk per file: Tools and its tool page, Skills and its skill page, share one, so neither flashes once the other loaded.
 const approvalsChunk = chunk(() => import('./screens/Approvals'))
 const routinesChunk = chunk(() => import('./screens/Routines'))
 const activityChunk = chunk(() => import('./screens/Activity'))
@@ -51,7 +51,7 @@ const Routines = lazyRoute(routinesChunk, m => m.Routines)
 const Activity = lazyRoute(activityChunk, m => m.Activity)
 const Tools = lazyRoute(toolsChunk, m => m.Tools)
 const ToolPage = lazyRoute(toolsChunk, m => m.ToolPage)
-// Stage 1 M4-U1: connecting a tool by address (the Inhouse team's page). Loads on first use; Today's first load never carries it.
+// Connecting a tool by address (the Inhouse team's page). Loads on first use; Today's first load never carries it.
 const ConnectTool = lazyRoute(chunk(() => import('./screens/tools/connect')), m => m.ConnectTool)
 const Skills = lazyRoute(skillsChunk, m => m.Skills)
 const SkillPage = lazyRoute(skillsChunk, m => m.SkillPage)
@@ -204,7 +204,7 @@ function fromHash(hash: string): Route | null {
   const [slug, rawSub, rawThird] = hash.replace(/^#\/?/, '').split('/')
   if (!slug) return null
   const sub = slug === 'chats' ? chatIdFrom(rawSub) : rawSub
-  // `#/tools/connect` is the connect page (Stage 1 M4-U1), `#/tools/connect/<slug>` a connection already prepared.
+  // `#/tools/connect` is the connect page, `#/tools/connect/<slug>` a connection already prepared.
   if (slug === 'tools' && sub === 'connect') return { page: 'connect', connectKey: rawThird ?? '' }
   if (slug === 'tools') return sub ? { page: 'app', appKey: sub } : { page: 'apps' }
   if (slug === 'skills') return sub ? { page: 'skill', skillKey: sub } : { page: 'skills' }
@@ -237,9 +237,9 @@ function applyRoute(r: Route, first: boolean) {
 const MCP_RETURN = 'mcp'
 const connectReturn = parseConnectReturn(location.pathname, location.search)
 // The return's own route wins over any hash in the same address: one consistent place, and the hash is rewritten to it.
-// A tool connected by address (Stage 1 M4-U1) comes back to `/tools/mcp`: the callback names a connector by what comes before the
+// A tool connected by address comes back to `/tools/mcp`: the callback names a connector by what comes before the
 // colon of its account id, so the slug is the one the connect page (or the tool's own page, for an Admin) left in the session
-// before it went to sign in. The return lands on the tool's own page (M4-U2a): it says what happens next, by who is looking.
+// before it went to sign in. The return lands on the tool's own page: it says what happens next, by who is looking.
 const returnedTo = connectReturn?.key === MCP_RETURN ? takePending() : null
 const returnRoute: Route | null = !connectReturn ? null : connectReturn.key === MCP_RETURN ? (returnedTo ? { page: 'app', appKey: `mcp:${returnedTo}` } : { page: 'apps' }) : connectReturn.key ? { page: 'app', appKey: connectReturn.key } : { page: 'apps' }
 const initialRoute: Route | null = connectReturn ? returnRoute : fromHash(location.hash)

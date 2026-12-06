@@ -1,4 +1,4 @@
-// The recorded Shopify upstream (P4 W1, OC 8): a dataset fake, not request replay. It answers the six tool operations
+// The recorded Shopify upstream: a dataset fake, not request replay. It answers the six tool operations
 // and the recorder's operations by applying each operation's filters, sort and paging to a recorded dataset and slicing
 // nested lists to the document's own limits. Differential cases against the live fixture store keep its semantics
 // honest (app/test/connectors/shopify/cases.ts).
@@ -29,7 +29,7 @@ export type ShopifyUpstreamOptions = {
   credentials?: { clientId: string; clientSecret: string }
 }
 
-/** P6 registers its write operations here, from write/. W1 has none: every mutation answers ACCESS_DENIED. */
+/** No write operation is registered here (the write store is ./write/server.ts): every mutation answers ACCESS_DENIED. */
 export type WriteHandler = (dataset: Dataset, variables: Record<string, unknown>) => unknown
 export const WRITE_OPERATIONS = new Map<string, WriteHandler>()
 
@@ -448,7 +448,7 @@ export function createShopifyUpstream(datasetValue: unknown, options: ShopifyUps
       return json({ errors: '[API] Invalid API key or access token' }, 401)
     }
     if (faults.has('server-error')) return new Response('internal error', { status: 500 })
-    // Shopify falls forward to a supported version and says so in this header; H0 maps it to upstream_version_mismatch.
+    // Shopify falls forward to a supported version and says so in this header; the hub maps it to upstream_version_mismatch.
     if (m[1] !== d.apiVersion) return json({ data: null }, 200, { 'X-Shopify-API-Version': d.apiVersion })
     if (faults.has('oversize-body')) {
       return new Response(`{"data":"${'x'.repeat(MAX_BODY_BYTES)}"}`, { status: 200, headers: { 'X-Shopify-API-Version': d.apiVersion } })

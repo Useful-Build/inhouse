@@ -1,4 +1,4 @@
-// Chats: the thread (one card per answer, D2), hover actions under each answer and your own messages, the "···" menu,
+// Chats: the thread (one card per answer), hover actions under each answer and your own messages, the "···" menu,
 // long messages that fold, Retry on a stopped answer, the time and model markers, Jump to latest, the queued messages and
 // the ask box. Scrolling is Message Scroller's (src/ui/agent/thread.tsx).
 import { Fragment, Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
@@ -59,7 +59,7 @@ export function Chats() {
 
 type UserMsg = Extract<ChatMessage, { role: 'user' }>
 type AgentMsg = Extract<ChatMessage, { role: 'agent' }>
-/** The thread as it shows: a question, a note, or an answer turn (every agent message in a row, in one card, D2). */
+/** The thread as it shows: a question, a note, or an answer turn (every agent message in a row, in one card). */
 type Block = { kind: 'user'; m: UserMsg; at: number } | { kind: 'event'; m: Extract<ChatMessage, { role: 'event' }>; at: number } | { kind: 'turn'; ms: AgentMsg[]; at: number }
 
 function blocksOf(msgs: ChatMessage[]): Block[] {
@@ -97,7 +97,7 @@ function QueuedChip({ q, editing, onEdit, onSendNow, onRemove }: { q: QueuedMsg;
 }
 
 const NO_QUEUE: QueuedMsg[] = []
-/** An answer turn's card (D2). Its hairline is clear, so a note that steps up into it (U-02) keeps its box. */
+/** An answer turn's card. Its hairline is clear, so a note that steps up into it keeps its box. */
 const CARD = 'box-border flex max-w-full min-w-0 flex-col gap-3.5 self-start rounded-3xl border border-transparent bg-card py-4'
 /** A live turn's text part (U-02, option B): a quiet bubble, no fill and a hairline, softer words. At turn end the last one
  *  becomes the answer card (same element, so it never moves); its fill eases in, unless motion is reduced. */
@@ -107,13 +107,13 @@ const STEP_UP = 'transition-colors duration-200 ease-out motion-reduce:transitio
  *  as they would inside the card. Cards (drafts, actions, a skill or routine) keep their full width. */
 const BARE = new Set(['table', 'workRow', 'error', 'notInThisStage'])
 
-// Stage 1 M1-D: the job row and card load with the first chat, outside Today's first load (scripts/check-bundle.mjs).
+// The job row and card load with the first chat, outside Today's first load (scripts/check-bundle.mjs).
 // A module Vite's preload-error handling left undefined never settles, so the fallback (nothing) stays until the reload.
 const JobStatus = lazy(async () => {
   const m = await import('./chat/JobStatus')
   return m === undefined ? new Promise<never>(() => {}) : { default: m.JobStatus }
 })
-// U-02: the fold's hold loads with the first chat too (it renders from the thread's first paint, long before a turn ends).
+// The fold's hold loads with the first chat too (it renders from the thread's first paint, long before a turn ends).
 const FoldHold = lazy(async () => {
   const m = await import('../ui/agent/fold-hold')
   return m === undefined ? new Promise<never>(() => {}) : { default: m.FoldHold }
@@ -127,7 +127,7 @@ function Thread() {
   const phone = useUi(s => s.phone)
   const feedback = useUi(s => s.feedback)
   const run = useUi(openRun)
-  // From the view, not the run's life (U-01): the run outlives its last turn, and Regenerate, Edit and the status line
+  // From the view, not the run's life: the run outlives its last turn, and Regenerate, Edit and the status line
   // are back to normal the moment the turn ends.
   const thinking = useUi(openAnswering)
   const canChat = useCan('chat')
@@ -187,7 +187,7 @@ function Thread() {
   // turn is in before its first part draws.
   const startedHere = useUi(s => openId !== null && s.started.some(c => c.id === openId))
   const historyIn = !noSeed || startedHere || history?.state === 'ready'
-  // Opening a stored chat (U-04): a quiet loading state until its history is in, and a plain line if nothing could be read.
+  // Opening a stored chat: a quiet loading state until its history is in, and a plain line if nothing could be read.
   const firstRead = noSeed && !startedHere && msgs.length === 0
   const historyLoading = firstRead && history?.state === 'loading'
   const historyFailed = firstRead && history?.state === 'error'
@@ -212,7 +212,7 @@ function Thread() {
   const threadKey = openId ?? 'new'
   // Show more or less, and opening an answer's steps or sources, keeps the reader where they are: it grows below, the view doesn't follow it down.
   const onToggleLong = () => holdView(viewport.current)
-  // The newest question: a new ask pins it near the top while its answer grows under it (D1).
+  // The newest question: a new ask pins it near the top while its answer grows under it.
   const newestQuestion = msgs.findLast(m => m.role === 'user')?.id
   const markers = useMemo(() => threadMarkers(msgs, display()), [msgs])
   const marks = (id: string) => markers.get(id)?.map(k => {
@@ -257,7 +257,7 @@ function Thread() {
   }
   const bubbleMax = phone ? 'max-w-22/25' : 'max-w-18/25'
   const blocks = blocksOf(msgs)
-  // Row keys (U-02): a question keeps the key it was first shown under, past its `local-…` rename; an answer turn is keyed by
+  // Row keys: a question keeps the key it was first shown under, past its `local-…` rename; an answer turn is keyed by
   // the question before it, so the turn being waited for has its row from Send and keeps it (and its DOM node) to the end.
   const rowKeys: string[] = []
   {
@@ -272,12 +272,12 @@ function Thread() {
     if (thinking && blocks.at(-1)?.kind !== 'turn') rowKeys.push(turnKey(q, n))
   }
   const pendingKey = thinking && blocks.at(-1)?.kind !== 'turn' ? rowKeys[rowKeys.length - 1] : null
-  // The newest turn's answer card, held still when the turn ends (U-02): the element of its first part.
+  // The newest turn's answer card, held still when the turn ends: the element of its first part.
   const lastBlock = blocks.at(-1)
   const foldCard = lastBlock?.kind === 'turn' ? turnLayout(lastBlock.ms).answer[0] : undefined
   const foldTarget: FoldTarget | null = foldCard ? { rowId: rowKeys[blocks.length - 1], cardId: foldCard.id, ended: !thinking } : null
 
-  /** Under an answer: the actions; on a phone Copy and "···" (D3). */
+  /** Under an answer: the actions; on a phone Copy and "···". */
   const answerBar = (b: Extract<Block, { kind: 'turn' }>) => {
     const m = b.ms[b.ms.length - 1]
     const i = b.at + b.ms.length - 1
@@ -296,11 +296,11 @@ function Thread() {
     const turnIds = b.ms.map(x => x.id)
     const again = canChat && question && (() => regenerate([question.id, ...(ask0?.between ?? []), ...turnIds, ...tail], { text: question.text, quote: question.quote, atts: question.atts }))
     const S = ctx.S
-    // The send is a demo stub; the product has none (Stage 1 M2-I).
+    // The send is a demo stub; the product has none.
     const sendChannel = showSendToChannel(demo !== null) ? ctx.data.tools.channels[0] : undefined
     const localControls = showLocalAnswerControls(demo !== null)
     const items: { icon: string; t: string; go: () => void; destructive?: boolean; sep?: boolean; locked?: boolean; disabled?: boolean }[] = [
-      // A phone's row keeps Copy, the steps and "···": the rest of the row moves into the menu (D3), the thumbs as a
+      // A phone's row keeps Copy, the steps and "···": the rest of the row moves into the menu, the thumbs as a
       // radio pair after these.
       ...(phone ? [
         ...(canChat ? [{ icon: 'reply', t: 'Reply', go: () => patch({ replyTo: txt.slice(0, 140) }) }] : []),
@@ -308,7 +308,7 @@ function Thread() {
       ] : []),
       ...(sendChannel ? [{ icon: 'tag', t: `Send to ${sendChannel.name}`, sep: phone, go: () => { if (S >= sendChannel.need) showToast(`Send to ${sendChannel.name} isn't connected in this demo.`, { icon: 'info', ms: 4000 }) }, locked: S < sendChannel.need }] : []),
       { icon: 'flag', t: 'Report a wrong answer', sep: phone && !sendChannel, go: () => openTeam('bug', 'This answer looks wrong: "' + txt.slice(0, 120) + '"') },
-      // Undo works from any chat: the store finds this chat wherever it is by then (M5).
+      // Undo works from any chat: the store finds this chat wherever it is by then.
       ...(localControls ? [{ icon: 'delete', t: 'Delete', destructive: true, sep: true, go: () => { if (openId !== null) deleteMessages(openId, [...turnIds, ...tail]) } }] : []),
     ]
     const more = (
@@ -495,7 +495,7 @@ function Thread() {
                 const lastMsg = b.ms[b.ms.length - 1]
                 const traceId = lastMsg.trace
                 const tr = endsTurn ? traceOf(traceId) : null
-                // Option B (U-02): live, every part in its own place (text as a note); at the end the notes fold into the
+                // Live, every part in its own place (text as a note); at the end the notes fold into the
                 // steps row and the last text part is the answer card.
                 const layout = endsTurn ? turnLayout(b.ms) : null
                 const slots = turnSlots(b.ms, layout)
@@ -515,7 +515,7 @@ function Thread() {
                     {/* One list, keyed by part (turnSlots): a part keeps its element from live to the end, a card its state. */}
                     {slots.map((x, i) => {
                       if (x.kind === 'answer') {
-                        // One white card per answer (D2): the last text part, stepped up from its note (a table just before
+                        // One white card per answer: the last text part, stepped up from its note (a table just before
                         // it opens it), with what follows. Keyed by its first part, so it is the element that part had while live.
                         return (
                           <div key={x.key} data-part-id={x.key} data-answer-card="" className={cn(CARD, STEP_UP, px, space(i))}>
@@ -548,7 +548,7 @@ function Thread() {
                       const files = filesOfTurns(view, new Set(b.ms.map(m => m.trace)))
                       return files.length > 0 && (
                         <>
-                          {/* S-50: an image the agent made shows under its answer; its chip keeps Download. */}
+                          {/* An image the agent made shows under its answer; its chip keeps Download. */}
                           {files.some(f => INLINE_IMAGE_TYPES.has(f.contentType)) && (
                             <div className="mt-1.5 flex max-w-full flex-col gap-1.5 self-start">
                               {files.map(f => <OutputImage key={f.fileId} fileId={f.fileId} name={f.name} contentType={f.contentType} />)}
@@ -565,7 +565,7 @@ function Thread() {
                   </ThreadRow>
                 )
               }).concat(pendingKey === null ? [] : [
-                // The turn the person waits for, a row of the log from Send (U-02): its parts fill this same row. Inside the
+                // The turn the person waits for, a row of the log from Send: its parts fill this same row. Inside the
                 // log's box, so it sits under the new question and not under Message Scroller's spacer.
                 <ThreadRow key={pendingKey} id={pendingKey} data-pending-turn className={`group/msg relative flex flex-col ${blocks.length === 0 ? 'mt-2' : 'mt-5.5'}`}>
                   {thinkingText !== '' && <StatusLine text={thinkingText} steps={view?.liveSteps} />}
@@ -597,12 +597,12 @@ function Thread() {
             </div>
           )}
           {/* What holds the agent back, said where the person is about to type: a pause, a busy budget, a damaged session, a lost link. */}
-          {/* Stage 1 M1-D: the chat's long job, its progress and Cancel, then how it ended. */}
+          {/* The chat's long job, its progress and Cancel, then how it ended. */}
           <Suspense fallback={null}><JobStatus chatId={openId} view={view} /></Suspense>
           {notices}
           {/* Always there, so a screen reader hears each change to the queue. */}
           <div role="status" className="sr-only">{queueStatus}</div>
-          {/* U-12: only a brand's people chat; the Inhouse team sees one quiet line in the composer's place. */}
+          {/* Only a brand's people chat; the Inhouse team sees one quiet line in the composer's place. */}
           {canChat ? <Composer variant="chat" showToolsLabel={isBlank && !phone} /> : <p data-no-chat role="note" className="m-0 box-border w-full rounded-2xl border border-border bg-card px-4.5 py-3.5 text-base text-foreground-3">{CHAT_FORBIDDEN}</p>}
         </div>
       </div>

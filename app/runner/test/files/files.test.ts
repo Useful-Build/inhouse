@@ -1,6 +1,6 @@
 // Saving `outputs/` and restoring the chat's files. Ways it could fail, written first:
 // - a name the proxy refuses (`#`) is sent anyway and fails as `save_failed`, or is refused instead of saved under
-//   `No.` (S-14), or a name it can carry (spaces, unicode) is refused; an encoded name doesn't decode back to the file's
+//   `No.`, or a name it can carry (spaces, unicode) is refused; an encoded name doesn't decode back to the file's
 //   own; a rewritten name overwrites another file's, or its local rename overwrites one, or `file_saved` names the old path;
 // - a file over the size cap is read or sent; the count cap lets one more through; a type is taken from the name, not
 //   the bytes; a symlink is followed;
@@ -273,7 +273,7 @@ describe('saving outputs/', () => {
     expect(egress.files.has('outputs/big.html')).toBe(false)
   })
 
-  // Review round 1 (Neon): the cap held only for the file as written, so one at the cap went out past it once stamped
+  // The cap held only for the file as written, so one at the cap went out past it once stamped
   // (and the Worker's 413 came back as a failed save); an SVG of `&` grows five times when escaped again.
   it('S-20: an HTML or SVG file under the cap that making it safe takes past the cap is refused as too large, never sent', async () => {
     const atCap = `<p>${'x'.repeat(5 * 1024 * 1024 - 3)}`
@@ -288,7 +288,7 @@ describe('saving outputs/', () => {
     expect(egress.files.size).toBe(0)
   })
 
-  // The merge of S-16 and S-20: markup is read whole (past the 1 MiB sniffed prefix too), hashed as the safe text, and
+  // The merge of the two rules: markup is read whole (past the 1 MiB sniffed prefix too), hashed as the safe text, and
   // counts toward the answer's total at that size; a byte after the prefix that isn't text refuses it.
   it('S-20 with S-16: an HTML file past the sniffed prefix is sent whole and stamped; bad UTF-8 after the prefix is refused', async () => {
     const big = `<p>${'x'.repeat(1_200_000)}`
@@ -713,7 +713,7 @@ describe('restoring the chat files', () => {
     expect(egress.notModified.sort()).toEqual(['inputs/brief one.pdf', 'inputs/later.pdf'])
   })
 
-  // S-38: library_get's bring-ins mid-run, any number of them at once (each hook call is its own). The run's restore and
+  // library_get's bring-ins mid-run, any number of them at once (each hook call is its own). The run's restore and
   // bring-ins share one budget, even when they overlap; each file is here or said to be left out, never both.
   it.prop([fc.array(fc.array(fc.integer({ min: 1, max: 400 }), { maxLength: 4 }), { minLength: 1, maxLength: 5 }), fc.integer({ min: 0, max: 1200 })], { numRuns: 60 })(
     "a run's restore and overlapping bring-ins stay within one budget, and say truly what's here",

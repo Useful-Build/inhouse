@@ -10,7 +10,7 @@ export type SendPriority = z.infer<typeof SendPrioritySchema>
 
 /**
  * The demo's scenario, and who the signed-in person is shown as (`viewAs`, absent is an admin: the demo's "View as" switch).
- * The demo has no stages, as the product (decision A13, option B).
+ * The demo has no stages, as the product.
  */
 export const DemoContextSchema = z.object({ scenario: ScenarioSchema, viewAs: z.enum(['admin', 'member']).optional() })
 export type DemoContext = z.infer<typeof DemoContextSchema>

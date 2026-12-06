@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The sidebar's Approvals badge, its Stage 1 M2-H part. Ways it could break, written first:
+// The sidebar's Approvals badge, its part for the agent's actions and questions. Ways it could break, written first:
 //  - it counts a card the viewer can't act on (an admin's view of a member's card), one in its hold or settled, or a
 //    question that is no longer open; or it misses a waiting card or a "Needs a check" its viewer may resolve;
 //  - it reads for the Inhouse team (routes 120 and 140 refuse them) or before `me()` is in;

@@ -1,5 +1,5 @@
-// Step 3: review the tools (Stage 1 M4-U1, mockup 5A). Reads and writes in two lists, grouped by the server's own hint to start; the
-// team decides in the boxes. A checked tool is a read; any other is a write and always asks an admin (N43). Each row opens to
+// Step 3: review the tools. Reads and writes in two lists, grouped by the server's own hint to start; the
+// team decides in the boxes. A checked tool is a read; any other is a write and always asks an admin. Each row opens to
 // the exact text the agent reads: the stored description, word for word, and what the tool can be given. The text is the
 // server's, so it shows as plain text, never as markup or a link.
 import { useId, useState } from 'react'

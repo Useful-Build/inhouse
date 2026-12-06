@@ -1,4 +1,4 @@
-// The Library's routes (P4 W5, p4-w5 sections 3 and 4): rows 62 to 66. What a file is (`LibraryFile`) is in ./library.ts;
+// The Library's routes: rows 62 to 66. What a file is (`LibraryFile`) is in ./library.ts;
 // this file holds the requests and responses around it.
 import { z } from 'zod'
 import { FileIdSchema } from './chat-ids.ts'
@@ -19,7 +19,7 @@ export const LIBRARY_SHA256_HEADER = 'x-inhouse-sha256'
 export const libraryDownloadPath = (id: string): string => `/api/library/${encodeURIComponent(id)}/download`
 
 /**
- * Route 172, `GET /api/library/:id/preview` (S-20): an HTML or SVG file's safe text, served to be shown, never as a
+ * Route 172, `GET /api/library/:id/preview` an HTML or SVG file's safe text, served to be shown, never as a
  * download: HTML only inside the viewer's sandboxed frame (its own no-network CSP with `sandbox allow-scripts`), SVG as
  * a picture. Every other type is 404 there.
  */

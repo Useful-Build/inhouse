@@ -1,4 +1,4 @@
-// The files a run makes and the chat's files it needs (P3, "Files a run makes"). Runs in the session process, as the
+// The files a run makes and the chat's files it needs. Runs in the session process, as the
 // session's user, in its work folder; every call goes through the loopback proxy's `/files/*` route, which adds the
 // run's token (so the Worker scopes it to the run's chat).
 //
@@ -7,14 +7,14 @@
 //   rest are named in `leftOut`, and a stale copy of one left out is removed. A copy already here (a warm runner's) is
 //   kept only when the Worker answers its hash with 304, which it does for a binary file of exactly those bytes; a text
 //   file is read again through the files route, so the egress captures it for the leak check in this run (a warm
-//   runner's copy may outlive its capture; review of #916). A file is streamed to disk and, on a save,
+//   runner's copy may outlive its capture). A file is streamed to disk and, on a save,
 //   typed from its prefix, hashed and sent in pieces: never held whole.
-// - Mid-run (S-38): `bringIn` brings one path the same way, after a `library_get` copy.
+// - Mid-run: `bringIn` brings one path the same way, after a `library_get` copy.
 // - At the run's end: every new or changed regular file under `outputs/` is saved, within the caps (size per file,
 //   count per run, type by magic bytes); everything else is refused with a reason.
 //
 // The agent can write both folders, so nothing here follows a symlink (src/files/safe-dir.ts): not `inputs/` or
-// `outputs/` themselves, not a folder under them, not a file or a temp name. This holds without R2's ownership of the
+// `outputs/` themselves, not a folder under them, not a file or a temp name. This holds without the root's ownership of the
 // two folders (`root:<gid> 1770`), which only stops the agent replacing them.
 import { createHash, randomBytes } from 'node:crypto'
 import type { Stats } from 'node:fs'
@@ -205,9 +205,9 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
   /** Bytes every restore of this run has brought in so far: the restore cap is the run's, however many restores it takes. */
   let spent = 0
   /**
-   * Paths this run read through the files route (so the egress captured their text for the fetch leak check, S-18), or
+   * Paths this run read through the files route (so the egress captured their text for the fetch leak check), or
    * found here already as a binary file (nothing in one is captured). A text copy left by an earlier run on a warm
-   * runner is never trusted: its capture may have expired, so it's read again (review of #916, H1).
+   * runner is never trusted: its capture may have expired, so it's read again.
    */
   const fresh = new Set<string>()
   /** Paths the files route refused for the leak check (too many tokens, or a file it can't read: too big, or an image it can't read): not asked for again this run. */
@@ -292,7 +292,7 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
       if (sameSize && fresh.has(f.path)) return { kind: 'here' }
       // A copy from an earlier run (a warm runner): its hash goes with the GET, and the Worker, which knows the stored
       // type, sends nothing (304) only for a binary file of exactly these bytes. A text file is always sent again, so the
-      // egress captures it for the leak check in this run (its earlier capture may have expired; review of #916).
+      // egress captures it for the leak check in this run (its earlier capture may have expired).
       // A file this run gave up on is dropped before anything is read, hashing a same-size warm copy included.
       const refused = gaveUp.get(f.path)
       if (refused !== undefined) {
@@ -319,7 +319,7 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
         return { kind: 'over_budget' }
       }
       // A text file with more tokens than the leak check can track for it, or too big for it to read whole, isn't served
-      // (M1-G, S-18, S-16): left out, not a failed run, so one large CSV can't stop every later turn. Any other refusal
+      // Left out, not a failed run, so one large CSV can't stop every later turn. Any other refusal
       // still fails the restore. A stale copy goes either way.
       if (got.status === FILE_TOO_MANY_TOKENS.status) {
         const refusal = await refusalOf(got, signal)
@@ -422,7 +422,7 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
   }
 
   /**
-   * S-38: brings the chat's file at `path` (a `library_get` copy) into its place mid-run, as `restore` would, and says
+   * Brings the chat's file at `path` (a `library_get` copy) into its place mid-run, as `restore` would, and says
    * whether it's there now: `missing` when the chat's files don't hold it (or it can't be put there).
    */
   function bringIn(path: string, signal?: AbortSignal): Promise<'here' | 'over_budget' | 'too_many_tokens' | 'too_big_to_check' | 'missing'> {
@@ -553,7 +553,7 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
         // markup file is counted below at its safe size instead, since cleaning can shrink an SVG as well as grow it.
         if (!MARKUP_TYPES.includes(contentType) && caps.maxAnswerBytes !== undefined && savedBytes + st.size > caps.maxAnswerBytes)
           return refuse({ type: 'file_refused', path, reason: 'too_large', bytes: st.size })
-        // S-20: an HTML or SVG file (at most `MARKUP_MAX_BYTES`) is read whole and sent as the Worker keeps it (the CSP
+        // An HTML or SVG file (at most `MARKUP_MAX_BYTES`) is read whole and sent as the Worker keeps it (the CSP
         // stamped in, the SVG cleaned), so the hash is of the saved bytes; the Worker refuses one that isn't already safe.
         // The agent's own copy stays as written. Every other type streams.
         let markup: Uint8Array | null = null

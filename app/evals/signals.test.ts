@@ -1,4 +1,4 @@
-// Every eval runner cancels on a hangup too (#719), and from the first signal on its wrangler calls are shielded (#716).
+// Every eval runner cancels on a hangup too, and from the first signal on its wrangler calls are shielded.
 // Ways it could fail: a runner keeps its own SIGINT/SIGTERM list without SIGHUP; a second signal reaches the close's calls.
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -30,7 +30,7 @@ describe('#716: the first signal shields the wrangler calls the close makes', ()
   })
 })
 
-// #739: each runner shields on its first signal itself, so deleting its own shieldWranglerCalls() turns one of these red.
+// Each runner shields on its first signal itself, so deleting its own shieldWranglerCalls() turns one of these red.
 describe('#739: every runner shields the wrangler calls on its first signal', () => {
   const next = () => new Promise((r) => setTimeout(r, 5))
   const host = () => {
@@ -72,7 +72,7 @@ describe('#739: every runner shields the wrangler calls on its first signal', ()
   })
 })
 
-// #741/#742 review: a second signal must not skip or double the give-back (the handlers were process.once, with no guard).
+// A second signal must not skip or double the give-back (the handlers were process.once, with no guard).
 describe('a second signal: one give-back, the first signal\'s exit code, nothing cut short', () => {
   const pairs = [['SIGINT', 'SIGINT', 130], ['SIGINT', 'SIGTERM', 130], ['SIGTERM', 'SIGINT', 143], ['SIGHUP', 'SIGTERM', 129]] as const
   const wire = (which: 'morning-check' | 'run') => {

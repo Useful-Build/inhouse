@@ -5,7 +5,7 @@
 export type SettingScopeName = 'personal' | 'brand' | 'technical'
 /**
  * What a value must be: one of a list, a switch, text of a length (after trimming), the money field's saved text, a
- * member id or `anyone`, or a host list (P3, `t:webfetch`).
+ * member id or `anyone`, or a host list (`t:webfetch`).
  */
 export type ValueRule =
   | { t: 'enum'; values: readonly string[] }
@@ -22,7 +22,7 @@ export interface SettingRow { scope: SettingScopeName; rule: ValueRule; auditSaf
 export const THEMES = ['System', 'Light', 'Dark'] as const
 export const LANGUAGES = ['English (US)', 'English (UK)', 'Español', 'Français', 'Deutsch'] as const
 export const TEXT_SIZES = ['90%', '100%', '110%', '125%'] as const
-/** Common zones with friendly labels in Settings (shown first in the picker; S-36 allows any valid IANA zone). */
+/** Common zones with friendly labels in Settings (shown first in the picker; any valid IANA zone is allowed). */
 export const TIME_ZONE_IDS = [
   'Europe/London', 'Europe/Dublin', 'Europe/Paris', 'Europe/Berlin', 'America/New_York', 'America/Chicago', 'America/Denver',
   'America/Los_Angeles', 'Australia/Sydney',
@@ -39,7 +39,7 @@ export function isValidTimeZone(value: string, runtimeAccepts: (tz: string) => b
   return TIME_ZONE_PATTERN.test(value) && runtimeAccepts(value)
 }
 /**
- * Ordered options for the Settings time zone picker (S-36): the nine labelled zones first, then the rest of
+ * Ordered options for the Settings time zone picker: the nine labelled zones first, then the rest of
  * `supported` (from `Intl.supportedValuesOf('timeZone')` when present), plus `UTC`, plus any stored value
  * not already listed.
  */
@@ -66,11 +66,11 @@ export const RESTOCK_LIMITS = ['25 units', '50 units', '100 units', '250 units',
 /** How many agent steps one turn may take (`t:max_turns`, p3-design 4.9). */
 export const MAX_TURNS = ['10', '25', '50', '100'] as const
 
-/** `t:webfetch_mode`'s values (M3-F, N29): only the brand's listed hosts, or any public host. */
+/** `t:webfetch_mode`'s values: only the brand's listed hosts, or any public host. */
 export const WEBFETCH_MODES = ['list', 'open'] as const
 export type WebFetchMode = (typeof WEBFETCH_MODES)[number]
 
-/** The retention classes the Data and access page offers (and the P8 table registry's terms). */
+/** The retention classes the Data and access page offers (and the table registry's terms). */
 export const RETENTION = ['3 months', '6 months', '12 months', '24 months', 'Until deleted'] as const
 
 /** The money field's saved text: whole US dollars or two-digit cents, no grouping, above $0 and up to $100,000 ("$320", "$300.50"). */
@@ -113,7 +113,7 @@ export const HOSTLIST_MAX_HOSTS = 50
 export const HOSTLIST_MAX_CHARS = 4000
 /**
  * `t:webfetch`'s hosts: newline-separated, each a hostname (not an IP literal), at most 50 hosts and 4,000 characters.
- * Empty is valid and means no host: WebFetch reaches only listed hosts (P8a S; before it, empty meant any public host).
+ * Empty is valid and means no host: WebFetch reaches only listed hosts.
  * Null when the value breaks a rule.
  */
 export function parseHostlist(v: string): string[] | null {
@@ -160,18 +160,18 @@ export const EXACT_ROWS: Record<string, SettingRow> = {
   's:job_cap': safe('brand', { t: 'cap', maxUsd: MAX_JOB_BUDGET_USD, minUsd: MIN_JOB_BUDGET_USD }),
   's:alert': safe('brand', oneOf(ALERT_AT)),
   's:currency': safe('brand', oneOf(CURRENCIES)),
-  // M1-F (N7): the brand's web switches, an Admin's to flip (before M1-F web search was a technical key; a stored row keeps
-  // its value, since rows are keyed by owner and key and the scope comes from here). Web search is on only when stored
-  // true (`webSearchOn`; new brands seed it on in `server/seed/brand.ts`, S-42, so existing brands without a row stay off);
+  // The brand's web switches, an Admin's to flip (a stored row keeps its value, since rows are keyed by owner and key and
+  // the scope comes from here). Web search is on only when stored
+  // true (`webSearchOn`; new brands seed it on in `server/seed/brand.ts`, so existing brands without a row stay off);
   // reading web pages is on unless set to false (`webFetchOn`). Which hosts a page may come from stays the
-  // Inhouse team's (`t:webfetch_mode`, which alone can set `open`). A2 (Stage 2): the host list `t:webfetch` is an Admin's
+  // Inhouse team's (`t:webfetch_mode`, which alone can set `open`). The host list `t:webfetch` is an Admin's
   // too, since the default is the list (`webFetchMode`) and an Admin adds the sites the brand's agent may read. A row saved
   // earlier keeps its value (rows are keyed by owner and key, so the move needs no migration).
   't:websearch': safe('brand', bool),
   't:webfetch_on': safe('brand', bool),
-  // P3 (p3-design 4.9). A host list is free text, so it's redacted in the log like any text.
+  // A host list is free text, so it's redacted in the log like any text.
   't:webfetch': spec('brand', { t: 'hostlist' }),
-  // Stage 2 S-40 (decision 10, Wasim 2026-12-03): the one tool connected by address whose writes a member may approve
+  // The one tool connected by address whose writes a member may approve
   // themselves, by its account id (`mcp:<slug>`), an Admin's to set (route 10). Each write still shows its exact card, every
   // time; every other connected tool stays admin only. Unset or a reset: none (`membersApproveTool`). An account id is
   // ours (audit lines already carry it), so it's logged as it is.
@@ -188,23 +188,22 @@ export const EXACT_ROWS: Record<string, SettingRow> = {
   'd:steps': safe('technical', oneOf(RETENTION)),
   'd:2fa': safe('technical', bool),
   't:max_turns': safe('technical', oneOf(MAX_TURNS)),
-  // M3-F (N29): how far reading web pages reaches, the Inhouse team's: `list` (only `t:webfetch`'s hosts) or `open` (any
-  // public host, every other check kept). Missing: `list` (`webFetchMode`, A2).
+  // How far reading web pages reaches, the Inhouse team's: `list` (only `t:webfetch`'s hosts) or `open` (any
+  // public host, every other check kept). Missing: `list` (`webFetchMode`).
   't:webfetch_mode': safe('technical', oneOf(WEBFETCH_MODES)),
-  // A3: the most any brand's monthly cap can be, the Inhouse team's alone (an Admin reads it, the cap screen says it). Unset:
+  // The most any brand's monthly cap can be, the Inhouse team's alone (an Admin reads it, the cap screen says it). Unset:
   // no extra limit. The ledger holds `s:cap` down to it (`CAP_MICRO_SQL`) and a save of `s:cap` above it is refused.
   's:cap_ceiling': safe('technical', { t: 'cap' }),
-  // Stage 2 A6 (decision 10): the product half of the master switch for writes in tools connected by address
+  // The product half of the master switch for writes in tools connected by address
   // (`mcp.tool.call`), the Inhouse team's. Missing, a reset or true: on; false or anything else: off (`mcpWritesSwitchOn`).
   't:mcp_writes': safe('technical', bool),
 }
 
 /**
- * How far reading web pages reaches, from `t:webfetch_mode` as stored (M3-F, N29; the default is the list since Stage 2
- * A2). Pass `undefined` for a setting with no row:
+ * How far reading web pages reaches, from `t:webfetch_mode` as stored. Pass `undefined` for a setting with no row:
  *  - the mode set to `open` is `open`: only the Inhouse team can store it (the mode is a technical setting);
  *  - anything else is `list`: no mode, a reset (null), `list`, or a value that isn't a mode (fail closed). The brand's
- *    Admins then decide the hosts (`t:webfetch`); a brand with no host listed reaches none (#744).
+ *    Admins then decide the hosts (`t:webfetch`); a brand with no host listed reaches none.
  * `open` keeps every other check of the egress: the off switch, scheme, port, the address block and the leak check
  * before DNS on every hop (server/egress/webfetch.ts).
  */
@@ -213,7 +212,7 @@ export const webFetchMode = (storedMode: unknown): WebFetchMode => (storedMode =
 /**
  * Whether web search is on from `t:websearch` as stored: only an explicit `true` is on; missing (undefined), reset
  * (null), false, or any other value is off (fail closed so existing brands without a row stay off). New brands seed
- * `t:websearch = true` in `server/seed/brand.ts` (S-42).
+ * `t:websearch = true` in `server/seed/brand.ts`.
  */
 export const webSearchOn = (stored: unknown): boolean => stored === true
 /**
@@ -223,18 +222,18 @@ export const webSearchOn = (stored: unknown): boolean => stored === true
 export const webFetchOn = (stored: unknown): boolean => stored === undefined || stored === null || stored === true
 
 /**
- * Stage 2 A6 (decision 10): whether writes in tools connected by address may be asked for and sent, from `t:mcp_writes`
+ * Whether writes in tools connected by address may be asked for and sent, from `t:mcp_writes`
  * as stored: missing (undefined) or a reset (null) is the default, on; true is on; false is off, and so is any other value
  * (fail closed). Off: those tools still read, every write to them is refused (approved ones still in their hold too) and
  * nothing disconnects. The server reads the stored text the same way, in SQL too (server/permissions/mcp-writes.ts).
  */
 export const mcpWritesSwitchOn = (stored: unknown): boolean => stored === undefined || stored === null || stored === true
 
-/** Stage 2 S-40: the key of the connected tool whose writes members may approve. */
+/** The key of the connected tool whose writes members may approve. */
 export const MEMBERS_APPROVE_SETTING = 't:mcp_member_approve'
 
 /**
- * Stage 2 S-40: the tool connected by address whose writes members may approve, from `t:mcp_member_approve` as stored:
+ * The tool connected by address whose writes members may approve, from `t:mcp_member_approve` as stored:
  * its account id when that's one (`mcp:<slug>`), else null (missing, a reset, or any other value: none, fail closed). The
  * server reads the stored text the same way, in SQL too (server/permissions/members-approve.ts).
  */

@@ -1,4 +1,4 @@
-// S-02b round 3: every class in a drawn diagram gets tidySvg's prefix (src/screens/chat/markdown/diagram-svg.ts
+// Every class in a drawn diagram gets tidySvg's prefix (src/screens/chat/markdown/diagram-svg.ts
 // FIGURE_CLASS_PREFIX), so no class rule of the app's can apply to a figure. That holds only while no source of the app's
 // (a component's classes, a stylesheet) names a class with that prefix: Tailwind and index.css then make no rule for one.
 import { readFileSync, readdirSync } from 'node:fs'

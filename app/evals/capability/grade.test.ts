@@ -1,5 +1,5 @@
-// The capability set's graders (M6-A): each task's passing transcript passes and every near-miss fails with its named
-// reason, through the runner on the fake target (today's M1-H cases kept, several strengthened), plus the helpers the
+// The capability set's graders: each task's passing transcript passes and every near-miss fails with its named
+// reason, through the runner on the fake target, plus the helpers the
 // tasks' graders share and the task checks the runner makes before any turn.
 import { describe, expect, it } from 'vitest'
 import { FIXTURE_STORE } from './dataset.ts'

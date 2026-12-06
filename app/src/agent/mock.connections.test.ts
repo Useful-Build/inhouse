@@ -1,4 +1,4 @@
-// The demo's tools connected by address (Stage 1 M4-U1, M4-U2b; D3: the demo shows only what a brand's people see). Ways it could break,
+// The demo's tools connected by address (the demo shows only what a brand's people see). Ways it could break,
 // written first:
 //  - the Inhouse team's calls (detect, prepare, confirming tools) resolve in the demo, so a page that finds its way there shows a fake
 //    connection, or refuse with a notice the person didn't ask for, or with something the screen can't say in its own words;
@@ -82,7 +82,7 @@ describe('the tools connected by address, as an Admin reads them', () => {
     const ledger = await a.connections.read(LEDGER)
     expect([ledger.state, ledger.adminMaySignIn, ledger.list]).toEqual(['waiting_signin', true, null])
     expect((await a.connections.tools(LEDGER)).tools).toEqual([])
-    // The login page's host is named before anyone leaves (N40): both are .example, never a real site.
+    // The login page's host is named before anyone leaves: both are .example, never a real site.
     for (const c of [await a.connections.read(LARK), ledger]) {
       const hosts = Object.values(c.destinations!).flat().filter((x): x is string => typeof x === 'string').map(x => new URL(x).hostname)
       expect(hosts.length).toBeGreaterThan(0)

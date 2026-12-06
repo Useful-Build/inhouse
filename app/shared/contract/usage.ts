@@ -24,7 +24,7 @@ export const UsageDataSchema = z.object({
   jobsRun: z.number(),
   daily: z.array(MoneySchema),
   breakdown: z.record(z.enum(['person', 'job', 'model', 'tool']), z.array(UsageRowSchema)),
-  // P3 (p3-design section 9, route 42): optional, so the demo's data (mock.ts) keeps parsing without them.
+  // Route 42: optional, so the demo's data (mock.ts) keeps parsing without them.
   /** The month as `YYYY-MM` in the brand's time zone. */
   monthKey: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional(),
   /** Spend is at or past the cap (or no cap is set), from the cap and spend as they are now: a raised cap clears it. */

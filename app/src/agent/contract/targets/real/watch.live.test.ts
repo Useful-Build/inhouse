@@ -1,4 +1,4 @@
-// The real client's P4 methods against the test build (W6, p4-w6.md section 5): every value parsed through the shared schema,
+// The real client's Watch methods against the test build: every value parsed through the shared schema,
 // the optimistic rollback on a forced failure, and fast-check over revision sequences for each `ifRev` method (a routine's
 // switch, delete and restore, a Library file's delete and restore). It needs the test build under `wrangler dev`
 // (CONTRACT_REAL_ORIGIN, run through e2e/support/test-build/serve.ts, the multi-config build for the routines' Run now): without

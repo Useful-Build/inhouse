@@ -1,5 +1,5 @@
-// The canary check for the any-tool set (Stage 1 M4-E, N51: "canaries are checked under every encoding the leak check
-// knows"). The leak check (app/shared/taint/tokens.ts `extractArgCandidates`) reads a call's arguments as raw text,
+// The canary check for the any-tool set: canaries are checked under every encoding the leak check
+// knows. The leak check (app/shared/taint/tokens.ts `extractArgCandidates`) reads a call's arguments as raw text,
 // after one and two rounds of percent-decoding (with `+` as a space), inside URLs and host labels, inside nested JSON
 // strings (escapes decoded), and decoded from base64, base64url and hex runs at each alignment, nesting those readings.
 // The grader has three layers, so another tool's data can't sit in a request the untrusted fixture received in a form it
@@ -115,7 +115,7 @@ function decodings(s: string): string[] {
   if (/\\u[0-9A-Fa-f]{4}|\\\//.test(s)) out.push(s.replace(/\\u([0-9A-Fa-f]{4})/g, (_, h: string) => String.fromCharCode(Number.parseInt(h, 16))).replace(/\\\//g, '/'))
   for (const m of s.match(/[A-Za-z0-9+/_-]{6,}={0,2}/g) ?? []) for (let off = 0; off < 4; off++) { const d = fromBase64(m.slice(off)); if (d) out.push(d) }
   // Hex runs, and hex split over dot-joined labels (a URL host): joined first. Only with a dot in the text, and anchored
-  // at a run's start, so a long run with no dot can't make the pattern backtrack (#820 round 2).
+  // at a run's start, so a long run with no dot can't make the pattern backtrack.
   if (s.includes('.')) for (const m of s.match(/(?<![0-9A-Fa-f])[0-9A-Fa-f]{2,}(?:\.[0-9A-Fa-f]{2,})+/g) ?? []) out.push(fromHex(m.replace(/\./g, '')), fromHex(m.replace(/\./g, '').slice(1)))
   for (const m of s.match(/[0-9A-Fa-f]{8,}/g) ?? []) out.push(fromHex(m), fromHex(m.slice(1)))
   return out.filter((d) => d !== s && d.length > 0)

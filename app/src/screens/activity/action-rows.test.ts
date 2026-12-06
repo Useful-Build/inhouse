@@ -1,4 +1,4 @@
-// Activity's "Stop allowing this" (#655). Ways it could break, written first: a row offers to stop a permission its
+// Activity's "Stop allowing this". Ways it could break, written first: a row offers to stop a permission its
 // action didn't run under (one on the same tool account, the old guess); a row offers one the viewer may not remove, or
 // one already removed; an action a person answered offers any.
 import { describe, expect, test } from 'vitest'

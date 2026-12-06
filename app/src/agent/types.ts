@@ -65,7 +65,7 @@ export type { AgentData } from '../../shared/contract/data'
 export type { ActionCard, ActionChoice, ActionFilter, ActionItem, ActionItemsPage, ActionKind, ActionResolution, ActionState } from '../../shared/contract/actions'
 
 /**
- * Stage 1 M3 (N22, N33): what a batch's answer covers: items 1 to `upTo` and their totals, exactly as the card that was
+ * What a batch's answer covers: items 1 to `upTo` and their totals, exactly as the card that was
  * answered showed them. The server refuses it (a conflict: its totals changed) when they no longer match.
  */
 export interface BatchCovers { upTo: number; totals: ActionAnswerTotals }
@@ -79,10 +79,10 @@ export type {
 } from '../../shared/contract/connections'
 
 /**
- * Stage 1 M4-U1 (N35 to N43): connecting a tool by address, for the Inhouse team's screens (routes 160 to 169). Plain calls: a
+ * Connecting a tool by address, for the Inhouse team's screens (routes 160 to 169). Plain calls: a
  * refusal rejects with an `AgentError` (its reason one of the fixed plain reasons, or the switch being off, or a route not built yet) and
  * sends no notice; the screen says it in its own sentence. Nothing here returns a credential: `giveCredential` resolves with
- * nothing. The demo refuses every one (D3: it shows only what a brand's people see).
+ * nothing. The demo refuses every one (it shows only what a brand's people see).
  */
 export interface ConnectionsClient {
   /** Route 160: asks an address what it needs, with no credential. */
@@ -180,7 +180,7 @@ export interface AgentClient {
   send(chatId: string, input: ChatSendInput): Promise<SendTurnResult>
   /** Ends that turn and keeps the session, so what waits goes next. A turn still waiting is cancelled. Rejects with a conflict (the turn ended) for one that already ended. */
   interrupt(turnId: string): Promise<void>
-  /** The hard stop of that turn only (plan S4): the run's other queued turns carry on. A turn still waiting is cancelled. A conflict (the turn ended) once it ended. */
+  /** The hard stop of that turn only: the run's other queued turns carry on. A turn still waiting is cancelled. A conflict (the turn ended) once it ended. */
   stop(turnId: string): Promise<void>
   /** The runs the person can attach to now. */
   activeRuns(): Promise<ActiveRun[]>
@@ -211,13 +211,13 @@ export interface AgentClient {
    *  they arrive; it resolves then, or at once when there's nothing to fetch. */
   loadSkill(name: string): Promise<void>
   /**
-   * P6a brand skills: deletes one of the brand's own skills (`mine`) by name, at the rev last read. Its maker or an
+   * Deletes one of the brand's own skills (`mine`) by name, at the rev last read. Its maker or an
    * admin may (`canChange`); anyone else, or one of the Inhouse team's skills, is refused. Gone from `read().skills` at
    * once, and back if the server refuses.
    */
   deleteSkill(name: string): Promise<void>
   /**
-   * Stage 2 A1 (route 87): shares one of the brand's own skills with the team (`team`, "Whole team") or takes it back
+   * Route 87: shares one of the brand's own skills with the team (`team`, "Whole team") or takes it back
    * (`private`, "Only <maker>"), at the rev of the version the page read. Its maker or an admin may. Shown at once, and
    * back as the server has it on a refusal (`conflict` for a stale rev, `forbidden` for a team skill
    * whose maker has left). `reviewed`: the skill's id and rev as the person saw them when they chose (the sharing question's):
@@ -231,12 +231,12 @@ export interface AgentClient {
   disconnectTool(key: string): Promise<{ revoked: boolean }>
   forgetMemory(key: string, forgotten: boolean): Promise<void>
   /**
-   * P6a: the team facts waiting for an OK, newest first. Read when the Team memory page opens, for someone with
+   * The team facts waiting for an OK, newest first. Read when the Team memory page opens, for someone with
    * `me().can.approveMemory` (an Admin, or the Inhouse team under a grant); anyone else is refused. The demo has none.
    */
   waitingMemory(): Promise<WaitingMemory[]>
   /**
-   * P6a: approves (`true`) or rejects a waiting team fact, at the rev the last `waitingMemory()` read. Approved, it joins the
+   * Approves (`true`) or rejects a waiting team fact, at the rev the last `waitingMemory()` read. Approved, it joins the
    * team's memory; rejected, it's gone. A stale rev rejects with `conflict` carrying the fact as it is now (read the list
    * again). A conflict showing this same decision already landed (an earlier send's answer was lost) resolves as done.
    */
@@ -289,7 +289,7 @@ export interface AgentClient {
   /** Undo a delete (1 to 50). */
   restoreChats(ids: string[]): Promise<void>
 
-  // ---------- P2: who is signed in, the team, support access, paging and retry (p2-design.md section 11) ----------
+  // ---------- Who is signed in, the team, support access, paging and retry ----------
   // Every write to a record sends the record's last `rev` as `ifRev`. A stale one rejects with `conflict` and `current`; the
   // snapshot already holds the current value, so the UI says "Someone changed this. It's now X."
   /** Who is signed in and what they may do. Null while loading. A synchronous snapshot, stable between changes. */
@@ -330,7 +330,7 @@ export interface AgentClient {
   /** Where signing out goes (`/cdn-cgi/access/logout` in the product), or null where there is no sign-in (the demo). */
   signOutUrl(): string | null
 
-  // ---------- P5 (p5-w4): the Slack channels listed for notices (Settings, Slack notices) ----------
+  // ---------- The Slack channels listed for notices (Settings, Slack notices) ----------
   /** The listed channels, the alerts mark and the list's `rev`. */
   listNotifyChannels(): Promise<NotifyChannelList>
   /** One page of the public Slack channels the connected account can list; a shared or non-member one comes `disabled`. Rejects with `unavailable` (its reason says Slack isn't connected) while Slack is paused, needs a reconnect or isn't connected. Admins and the Inhouse team only. */
@@ -338,7 +338,7 @@ export interface AgentClient {
   /** Saves the whole list. Rejects with `conflict` and a reason (REASON's notice channel list in shared/contract/error-codes.ts) for a channel Slack refuses, or with the current list as `current` for a stale `ifRev`. */
   saveNotifyChannels(input: PutNotifyChannels): Promise<NotifyChannelList>
 
-  // ---------- Stage 1 M2 (N18): the agent's actions, the permissions and the questions ----------
+  // ---------- The agent's actions, the permissions and the questions ----------
   // Plain calls: none changes the snapshot or sends a notice. Each resolves with the server's answer or rejects with an
   // `AgentError`, and the card that asked says what happened. A 401, or a 403 for someone who left the team, puts the
   // client in the signed-out state as any read does. The demo's actions and permissions are its sample ones
@@ -351,7 +351,7 @@ export interface AgentClient {
    * Route 122: answers a waiting card at the rev it was read at: `once` and `always` an ask card, `approve` an exact one,
    * `deny` either. Resolves to the card after the answer. A stale rev, or a card another answer moved first, rejects with
    * `conflict` and the card as it is now in `current`; one this person may not answer with `forbidden`. A batch's answer
-   * (Stage 1 M3) carries `covers`, the items and totals the card showed; a single card's never does. Items after `upTo`
+   * carries `covers`, the items and totals the card showed; a single card's never does. Items after `upTo`
    * (added while it was open) move to a new card.
    */
   answerAction(id: string, ifRev: number, choice: ActionChoice, covers?: BatchCovers): Promise<ActionCard>
@@ -359,15 +359,15 @@ export interface AgentClient {
   undoAction(id: string, ifRev: number): Promise<ActionCard>
   /**
    * Route 124: says whether a "Needs a check" action went out (`sent`) or not (`failed`). The approver or an admin only. A
-   * batch's unclear items are settled one at a time: `item` is its position (Stage 1 M3); a single card's takes none.
+   * batch's unclear items are settled one at a time: `item` is its position; a single card's takes none.
    */
   resolveAction(id: string, ifRev: number, outcome: ActionResolution, item?: number): Promise<ActionCard>
   /**
-   * Route 126 (Stage 1 M3, N25): the asker takes back their own waiting single card (`can.withdraw`, an admins card they
+   * Route 126: the asker takes back their own waiting single card (`can.withdraw`, an admins card they
    * can't answer). A card no longer waiting: `conflict` with the card as it is now.
    */
   withdrawAction(id: string, ifRev: number): Promise<ActionCard>
-  /** Route 125 (Stage 1 M3, N22): one page of a batch's items after position `after` (0 for the first). A single card has none (not found). */
+  /** Route 125: one page of a batch's items after position `after` (0 for the first). A single card has none (not found). */
   actionItems(id: string, after: number): Promise<ActionItemsPage>
   /**
    * Called with each `action.updated` the runs this client follows carry (an action of a followed chat changed): the card
@@ -387,8 +387,8 @@ export interface AgentClient {
    */
   answerQuestion(id: string, choice: string): Promise<Question>
 
-  // ---------- Stage 1 M3-C (N26): the Inhouse ceiling, "What the agent can do" ----------
-  // Plain calls like the M2 ones above. The demo is the admin's view: the list is read-only for them and a change is refused.
+  // ---------- The Inhouse ceiling, "What the agent can do" ----------
+  // Plain calls like the ones above. The demo is the admin's view: the list is read-only for them and a change is refused.
   /** Route 150: every write operation with its limits. The Inhouse team and admins only (a member is refused). */
   ceiling(): Promise<CeilingList>
   /**
@@ -398,14 +398,14 @@ export interface AgentClient {
    */
   setCeiling(operation: string, input: UpdateCeilingInput): Promise<CeilingRow>
 
-  // ---------- Stage 1 M1-D (N3, N18): long jobs ----------
-  // Plain calls like the M2 ones above. The demo has no jobs: `job` answers null and `cancelJob` is refused (not found).
+  // ---------- Long jobs ----------
+  // Plain calls like the ones above. The demo has no jobs: `job` answers null and `cancelJob` is refused (not found).
   /** Route 100: the chat's newest job, or null when it has none, so a reload shows it with no live turn. */
   job(chatId: string): Promise<Job | null>
   /** Route 101: the chat owner's Cancel. Resolves to the job after it (one that had already ended, as it is). */
   cancelJob(jobId: string): Promise<Job>
 
-  // ---------- Stage 1 M4-U1: connecting a tool by address ----------
+  // ---------- Connecting a tool by address ----------
   /** The Inhouse team's connect-by-address calls (routes 160 to 169). */
   readonly connections: ConnectionsClient
 }

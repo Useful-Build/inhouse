@@ -1,4 +1,4 @@
-// The Slack notices page's state (P5 W4): the channel list (route 73) while the page is open, the picker's channels for
+// The Slack notices page's state: the channel list (route 73) while the page is open, the picker's channels for
 // whoever may edit (route 74, page by page), and the saves (route 75), each the whole list with the rev it was read at.
 // A plain store with no React, app agent or UI store in it, so its tests drive it with a fake agent; notify-channels.ts
 // is the page's hook over it. A refusal says why in a toast, naming the channel, and the list shows as it is now.

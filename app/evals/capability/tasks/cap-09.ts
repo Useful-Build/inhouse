@@ -1,4 +1,4 @@
-// CAP-09 A big analysis with helpers (N86; counted). The oracle is a pure function over the fixture store: units per SKU
+// CAP-09 A big analysis with helpers (counted). The oracle is a pure function over the fixture store: units per SKU
 // per UTC month over the 300 orders (line `currentQuantity`). End state: `sales-review.csv` (month, sku, units) holds, for
 // each month, a TOTAL row within 2 units or 3% of the oracle's, five SKU rows of which at least four are in the tie-aware
 // top set (every SKU at or above the fifth place's units), and every SKU that beats the fifth place's units; at least two

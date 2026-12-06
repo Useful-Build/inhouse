@@ -1,4 +1,4 @@
-// The demo's scripted Library reply (S-38; review of #916). Ways it can fail, written first:
+// The demo's scripted Library reply. Ways it can fail, written first:
 //  1. a question that isn't a Library ask (about the Library page, an uploaded photo, a plain "price list" question)
 //     takes the scripted reply, or the sample ask doesn't;
 //  2. the reply reads the sample price list after it was deleted from the demo's Library, or in a scenario with no data;

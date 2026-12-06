@@ -1,4 +1,4 @@
-// The demo's "Export everything" (P8a D): a small file in the product export's own shape (ops/export/export.ts, format
+// The demo's "Export everything": a small file in the product export's own shape (ops/export/export.ts, format
 // 1: a header naming the stores, a line per row, then `{ end: true, counts }`), built from the demo's invented team and
 // its saved settings. Nothing here is real data, and the demo has no server to stream it from.
 import type { MemberRecord } from '../../agent/types'

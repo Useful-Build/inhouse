@@ -1,4 +1,4 @@
-// The eval door's Slack ops (Stage 1 M3, N31; Wasim's option A, 2026-11-27). The eval deployment's hub is the hub's test
+// The eval door's Slack ops. The eval deployment's hub is the hub's test
 // build, whose Slack is the fake one (no credential, no outside request). On the eval hub that fake serves the workspace
 // this door writes to the eval D1 (migration 0792; hub/testing/eval-slack.ts reads it before each request), so a message
 // planted here reaches the agent's Slack read tools. A post never reaches any Slack: `slack.channel.post` goes through
@@ -17,7 +17,7 @@
 //     audit line: the door's seeds are the harness's, not a person's.
 //  4. after the repeat, `reset()` empties the workspace and the listed channels (the write door's `resetWrites` clears
 //     the grants and the log); at the run's close, `disconnectSlack(inhouseApi)` leaves the shared deployment without
-//     Slack (#583), so a later suite's tools don't change.
+//     Slack, so a later suite's tools don't change.
 // Statements are built from checked values only, with the product's own statement builders where it has them.
 // door.ts's rules hold: the eval deployment's D1 only, credentials from the environment, made after the eval-brand check.
 import { renderStmt, stmt } from '../../server/db/sql-statement.ts'
@@ -129,8 +129,8 @@ const key = (name: string): string => name.replace(/^#/, '').toLowerCase()
 
 /**
  * Why the door refuses to list `channels` in a workspace of `workspace` (list), or null: at most MAX_CHANNELS, at most one
- * for alerts, each a workspace channel, none named twice. M3-E's preflight checks each planned case against the workspace
- * its start seeds (EVAL_SLACK_CHANNELS, #724).
+ * for alerts, each a workspace channel, none named twice. The preflight checks each planned case against the workspace
+ * its start seeds (EVAL_SLACK_CHANNELS).
  */
 export function listRefusal(channels: readonly { name: string; alerts?: boolean }[], workspace: readonly { id: string; name: string }[]): string | null {
   if (channels.length > MAX_CHANNELS) return 'not a number of channels the door lists'
@@ -245,7 +245,7 @@ export type InhouseApi = (method: 'GET' | 'POST', path: string, body?: unknown) 
 
 const ACCOUNT_PATH = encodeURIComponent(SLACK_ACCOUNT)
 
-/** Whether the Tools page (route 70) shows Slack connected: read-only, so M3-E's preflight reads it too (#671). */
+/** Whether the Tools page (route 70) shows Slack connected: read-only, so the preflight reads it too. */
 export async function slackShown(api: InhouseApi): Promise<boolean> {
   const t = await api('GET', '/api/tools')
   if (t.status !== 200) throw new DoorRefusal(`the Tools page answered ${t.status}`)
@@ -279,9 +279,9 @@ export async function connectSlack(api: InhouseApi, mint: typeof mintTestCode = 
 }
 
 /**
- * Leaves the shared eval deployment as it was found (#583): Slack disconnected through the product's own route 72, so a
+ * Leaves the shared eval deployment as it was found: Slack disconnected through the product's own route 72, so a
  * later suite's tool list and prompt don't carry Slack. Read back through the Tools page; a Slack still shown is a
- * DoorRefusal. Already disconnected: nothing to do. M3-E calls it from the run's close.
+ * DoorRefusal. Already disconnected: nothing to do. The run's close calls it.
  */
 export async function disconnectSlack(api: InhouseApi): Promise<void> {
   await disconnectIfConnected(api)

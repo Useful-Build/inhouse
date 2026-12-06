@@ -1,4 +1,4 @@
-// Whether a link to a tool names one (P5 W3). The sign-in's return opens `/tools/<tool>` before the tools have been read, so a
+// Whether a link to a tool names one. The sign-in's return opens `/tools/<tool>` before the tools have been read, so a
 // key the list doesn't hold yet isn't unknown until the read has answered: until then the page waits.
 import type { ToolsData } from '../agent/types'
 
@@ -13,7 +13,7 @@ const isConnection = (k: string): boolean => /^mcp:[a-z][a-z0-9]{1,23}$/.test(k)
  * `status` is the tools resource's: `loading` until the first read answers. A read that failed says nothing about the key, so
  * the link stays and the page shows the failure (`failed`); only a read that worked can call a key `unknown`. The same holds for
  * a tool connected by address when route C couldn't read those (`connectionsUnreadable`): the list holds only the built-in
- * tools then, so the key's absence says nothing (Stage 1 M4-R2's flag, M4-U2a).
+ * tools then, so the key's absence says nothing.
  */
 export const toolRoute = (t: ToolsData, k: string, status: 'loading' | 'ready' | 'error'): ToolRoute =>
   toolName(t, k) !== undefined ? 'known'

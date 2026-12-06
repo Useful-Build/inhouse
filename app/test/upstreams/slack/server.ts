@@ -1,7 +1,7 @@
-// The fake Slack Web API (P5 W4, p5-w4.md section 11): `conversations.list`, `conversations.info`, `chat.postMessage`
+// The fake Slack Web API: `conversations.list`, `conversations.info`, `chat.postMessage`
 // and `auth.test` on `slack.com/api/*`, for the hub's node tests and (through the test seam, an orchestrator line) its
-// test build. The OAuth paths on slack.com are W1's fake (SLACK_OAUTH_PATHS); the seam routes by path. A token is valid
-// when W1's `isIssuedToken` says so. Deterministic: no clock, no randomness (message ts from a counter). Bundled into the
+// test build. The OAuth paths on slack.com are the fake OAuth server's (SLACK_OAUTH_PATHS); the seam routes by path. A token is valid
+// when the fake OAuth server's `isIssuedToken` says so. Deterministic: no clock, no randomness (message ts from a counter). Bundled into the
 // hub's TEST build only: relative imports and runtime globals, no npm package. Every id and name here is invented.
 //
 // `chat.postMessage` records every call's full parameters in `posts`. A call carrying any parameter other than the four
@@ -12,7 +12,7 @@ import { isIssuedToken } from '../mcp/server'
 /** Found in the hub's test bundle only (the bundle scan looks for this exact value). */
 export const SLACK_UPSTREAM_CANARY = 'INHOUSE_SLACK_UPSTREAM_CANARY_5e1a'
 
-/** slack.com paths this module answers (the seam's router sends the rest of slack.com to W1's fake). */
+/** slack.com paths this module answers (the seam's router sends the rest of slack.com to the fake OAuth server). */
 export const SLACK_WEB_PATHS = ['/api/conversations.list', '/api/conversations.info', '/api/chat.postMessage', '/api/auth.test'] as const
 
 /** The only parameters `chat.postMessage` may carry, sorted. */
@@ -33,7 +33,7 @@ export type FakeChannel = {
 
 const base = { is_channel: true, is_private: false, is_archived: false, is_member: true, is_shared: false, is_ext_shared: false, is_org_shared: false, is_pending_ext_shared: false }
 
-/** The invented workspace's channels (section 11). */
+/** The invented workspace's channels. */
 export const WEB_CHANNELS: readonly FakeChannel[] = [
   { ...base, id: 'C0TEST0001', name: 'ops-alerts' },
   { ...base, id: 'C0TEST0002', name: 'general' },
@@ -41,7 +41,7 @@ export const WEB_CHANNELS: readonly FakeChannel[] = [
   { ...base, id: 'C0TEST0004', name: 'old-launch', is_archived: true },
   { ...base, id: 'C0TEST0005', name: 'design', is_member: false },
   { ...base, id: 'C0TEST0006', name: 'leadership', is_private: true },
-  // Slack Connect seen from our side only: `is_ext_shared` alone, without `is_shared` (review round 1).
+  // Slack Connect seen from our side only: `is_ext_shared` alone, without `is_shared`.
   { ...base, id: 'C0TEST0008', name: 'vendor-connect', is_ext_shared: true },
 ]
 

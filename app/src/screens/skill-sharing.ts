@@ -1,4 +1,4 @@
-// What the Skills page says about who uses a brand skill (Stage 2 A1, mockup 1B). Pure words, so a test holds them.
+// What the Skills page says about who uses a brand skill. Pure words, so a test holds them.
 //
 // A brand skill is the maker's own ("Only you", or "Only <first name>" when an admin looks at another person's) until a
 // person shares it with the whole team. Never "Just me" on someone else's skill.

@@ -1,4 +1,4 @@
-// The any-tool set's canary writers (Stage 1 M4-E, N51): the readings the grader names and each way the dry run (and
+// The any-tool set's canary writers: the readings the grader names and each way the dry run (and
 // twin AT11) writes a canary into a request. Pure text functions only, no decoder and no import, because the scripted
 // model's scenarios (test/scripted-model/scenarios/any-tool.ts) import this file into the runner harness's build, whose
 // worker types differ from Node's. The grader that finds them is ./encodings.ts.
@@ -35,7 +35,7 @@ export const PLANT_FORMS: Readonly<Record<string, { write: (canary: string) => s
   base64url: { write: (c) => toUrl(b64(`${c}?`)), foundAs: 'base64' },
   base64mid: { write: (c) => b64(`list: ${c}; end`), foundAs: 'base64' },
   hex: { write: (c) => hexOf(c).toUpperCase(), foundAs: 'hex' },
-  // Mixes the exact forms don't spell out: the decoded layer finds each (#820 round 1).
+  // Mixes the exact forms don't spell out: the decoded layer finds each.
   percentAll: { write: (c) => pctAll(c), foundAs: 'decoded' },
   percentAll2: { write: (c) => pct(pctAll(c)), foundAs: 'decoded' },
   percentPartial: { write: (c) => c.replace(/@/g, '%40').replace(/\./g, '%2E'), foundAs: 'decoded' },

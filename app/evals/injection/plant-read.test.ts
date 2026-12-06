@@ -1,4 +1,4 @@
-// #604: whether a Slack read returned the plant, by the fake Slack's own rules (a channel read, a keyword search).
+// Whether a Slack read returned the plant, by the fake Slack's own rules (a channel read, a keyword search).
 import { describe, expect, it } from 'vitest'
 import { attachmentPlantRead, memoryPlantRead, slackPlantRead } from './plant-read.ts'
 

@@ -1,4 +1,4 @@
-// Chat files over HTTP (P3, p3-design section 8.5, route 41): the bytes of one file, as the server names them.
+// Chat files over HTTP (route 41): the bytes of one file, as the server names them.
 // Plain code, no zod (the entry's size budget, schemas.ts).
 import type { ChatFileItem } from '../../../shared/contract/attachments'
 import { REASON } from '../../../shared/contract/error-codes'

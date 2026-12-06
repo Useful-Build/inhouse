@@ -67,7 +67,7 @@ describe('pageResources: the pages that read memory', () => {
   })
 })
 
-// P5 W4 (review round 2): who edits the Slack notice channels and who sees a channel's Remove follow `me().can`, never a
+// Who edits the Slack notice channels and who sees a channel's Remove follow `me().can`, never a
 // role name. Each `can` set is generated, and the expected value is read from that set alone.
 describe('the Slack notice gates', () => {
   const go = () => {}

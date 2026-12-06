@@ -1,5 +1,5 @@
 // A fake `fetch` for the real client's tests: answers by "METHOD path" (query included); a request nobody answers is a test
-// mistake and throws. `reads` is what a brand Admin's first load asks, with every P3 read answered.
+// mistake and throws. `reads` is what a brand Admin's first load asks, with every read answered.
 import { CAN_KEYS } from '../../../../shared/contract/keys'
 
 export const iso = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
@@ -57,11 +57,11 @@ export const reads = (o: { chats?: unknown[]; models?: unknown; usage?: unknown;
   'GET /api/models': { body: o.models ?? { default: 'opus', modes: ALL_MODELS } },
   'GET /api/usage': { body: o.usage ?? usage() },
   'GET /api/pause': { body: o.pause ?? { paused: false, at: null, by: null } },
-  // P4 W2: route 52.
+  // Route 52.
   'GET /api/routines': { body: o.routines ?? { routines: [], deleted: [], enabled: {} } },
-  // P4 W3: route 57.
+  // Route 57.
   'GET /api/today': { body: o.today ?? { items: [], aside: {}, newAt: {}, check: { lastAt: null, nextAt: null }, summary: null } },
-  // P6a W3: routes 79 and 80.
+  // Routes 79 and 80.
   'GET /api/skills': { body: [] },
   'GET /api/team-requests?view=window': { body: { items: o.requests ?? [] } },
 })

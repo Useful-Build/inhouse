@@ -1,4 +1,4 @@
-// The legacy fixture MCP server (Stage 1 M4-F, N52): MCP 2025-11-25 only (it also accepts 2025-06-18 and 2025-03-26),
+// The legacy fixture MCP server: MCP 2025-11-25 only (it also accepts 2025-06-18 and 2025-03-26),
 // on `legacy.mcp-fixtures.example.com`. Bundled into the hub's TEST build only: relative imports and runtime globals,
 // no npm package. Deterministic (session ids from a counter).
 //
@@ -107,7 +107,7 @@ export class LegacyMcpServer {
         const tool = this.#tools.find(t => t.def.name === name)
         if (!tool) return this.#answer(ep, msg.id, undefined, {}, { code: CODES.invalidParams, message: `Unknown tool: ${name}` })
         // A signed-in endpoint checks the tool's scope (2025-11-25 authorization "Scope Challenge Handling", RFC 6750
-        // section 3.1): a token without it gets 403 insufficient_scope and the call never runs (#631).
+        // section 3.1): a token without it gets 403 insufficient_scope and the call never runs.
         if (ep.auth.kind === 'signin' && tool.scope !== undefined) {
           const bearer = /^Bearer (.+)$/.exec(req.headers.get('Authorization') ?? '')?.[1]
           const scopes = bearer === undefined ? [] : (this.as.introspect(bearer)?.scopes ?? [])

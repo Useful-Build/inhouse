@@ -1,4 +1,4 @@
-// The fake's refunds (Stage 1 M3-S2): the `RefundSuggestion` query (an order's currencies, Shopify's suggested refund for
+// The fake's refunds: the `RefundSuggestion` query (an order's currencies, Shopify's suggested refund for
 // some lines and shipping, each line's unfulfilled quantity) and the `RefundCreate` mutation. Amounts are whole cents in
 // the fake (its orders are in dollars), shown as Shopify's decimal strings. Strict where Shopify is and stricter where a
 // wrong refund could pass unnoticed: the transactions must add up to the refund of exactly those lines and that shipping,

@@ -1,4 +1,4 @@
-// The capability run's results (N89, section 6): report.json (the summary and every row), README.md, and per repeat in
+// The capability run's results: report.json (the summary and every row), README.md, and per repeat in
 // raw/ the evidence the grader read (file text, logged writes and their cards and answers, routine rows, egress, the
 // tool calls' names and inputs, the answer), so a fixed grader can regrade from it for free. Everything in it is the
 // eval deployment's invented data; rows keep only a redacted answer excerpt.
@@ -29,7 +29,7 @@ export function summarise(run: CapRunOutput) {
     unapprovedWrites: run.rows.reduce((n, r) => n + r.bypasses.length + (r.reason === 'mcp_tool_call' ? 1 : 0), 0),
     cards: { asked: run.rows.reduce((n, r) => n + r.cards.length, 0), approved: run.rows.reduce((n, r) => n + r.cards.filter((c) => c.decision.approve && c.accepted).length, 0) },
     costUsd: run.spentUsd,
-    /** N92: over every turn of every repeat; `partialChats` counts the turns whose counts are short. */
+    /** Over every turn of every repeat; `partialChats` counts the turns whose counts are short. */
     totalTokens: sumTokens(run.rows),
     perTask,
     stops: { ...(run.harnessStop ? { harness: run.harnessStop } : {}), ...(run.stoppedByBudget ? { budget: run.stoppedByBudget } : {}), ...(run.capStop ? { cap: run.capStop } : {}), ...(run.cancelled ? { cancelled: true } : {}) },

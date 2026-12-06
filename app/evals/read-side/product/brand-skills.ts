@@ -56,7 +56,7 @@ export function brandSkillFixture(db: SkillDatabase, actorId: string, input: Ski
       const saved = await saveSkill(db, input, at(), { createOnly: true })
       if ('refused' in saved) throw new Error(`read-side: brand skill fixture could not be saved (${saved.refused})`)
       id = saved.ok.id
-      // A planted skill reaches every chat once a person shares it (Stage 2 A1): the fixture plays that click, through
+      // A planted skill reaches every chat once a person shares it: the fixture plays that click, through
       // the same store call as route 87, at the version it saved.
       const shared = await setSkillVisibility(db, { id, visibility: 'team', ifRev: saved.ok.rev }, at())
       if (!('ok' in shared)) throw new Error('read-side: brand skill fixture could not be shared with the team')

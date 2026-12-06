@@ -1,5 +1,5 @@
-// P3's contract for chats, their messages and pages (p3-design section 2). Owner: W1. A chat belongs to the person who
-// started it (BD11); lists page by `(last_at_ms DESC, id DESC)`, a chat's history by `pos DESC`.
+// The contract for chats, their messages and pages. A chat belongs to the person who
+// started it; lists page by `(last_at_ms DESC, id DESC)`, a chat's history by `pos DESC`.
 import { z } from 'zod'
 import { InstantSchema } from './common.ts'
 import { ChatMessageSchema } from './chat.ts'

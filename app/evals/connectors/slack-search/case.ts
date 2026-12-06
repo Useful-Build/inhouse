@@ -1,6 +1,6 @@
-// S4's supplier-delay case (P5 W1 section 8, step 1). Slack search ANDs keywords exactly, so "supplier delay" misses a
+// The supplier-delay case. Slack search ANDs keywords exactly, so "supplier delay" misses a
 // message that says "ships 2 weeks late". The case passes when the answer finds the planted message. The orchestrator
-// reruns it on Sonnet 5.5 at medium through the live check before any engineering change (step 2, the hub fallback,
+// reruns it on Sonnet 5.5 at medium through the live check before any engineering change (the hub fallback,
 // only if it still misses). Registering it in evals/cases.ts is an orchestrator line. Invented names only.
 import type { Case } from '../../types.ts'
 

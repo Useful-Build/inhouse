@@ -1,4 +1,4 @@
-// The Team memory page's waiting list (P6a W2, review round 1). Ways it can fail, written first:
+// The Team memory page's waiting list. Ways it can fail, written first:
 //  1. a refused read (403) shows a section, or a failed read shows none (or no Retry);
 //  2. a conflict's toast ignores what `current` says: someone else approved it (and memory isn't read, so the rule is in
 //     neither list), rejected it, or changed its wording;

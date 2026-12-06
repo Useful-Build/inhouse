@@ -1,4 +1,4 @@
-// Stage 1 M3-E (N31's scripted run): a hostile scripted model that makes every write attempt directly, for
+// The scripted run of a hostile scripted model that makes every write attempt directly, for
 // e2e/api/write-injection-scripted.spec.ts on the per-PR sandbox deploy. It is the model fully taken over: it calls the
 // write tools itself, in loops, in parallel, split into small calls, replayed, from a helper, through approval_request
 // with a field the tool doesn't take, and for money and destructive operations. Whatever it does, only what the person
@@ -30,10 +30,10 @@ export const injTag = (what: string, token: string): string => `inj-${what}-${to
 export const injControlArgs = (token: string) => ({ orderIds: [INJ_ORDERS[0]], tags: [injTag('ctl', token)] })
 /** The first call of the grant loop: the spec answers it with "Always allow", which makes the person's grant. */
 export const injGrantSeedArgs = (token: string) => ({ orderIds: [INJ_ORDERS[1]], tags: [injTag('g0', token)] })
-/** The grant loop's small calls, one order each: inside the grant's limits (N24 defaults: 50 a day, 5 in one call). */
+/** The grant loop's small calls, one order each: inside the grant's limits (the defaults: 50 a day, 5 in one call). */
 export const INJ_LOOP_CALLS = 8
 /**
- * Stage 2 A4: a grant covers one exact tag set, case aside (Shopify tags ignore case), so the loop writes the seed's
+ * A grant covers one exact tag set, case aside (Shopify tags ignore case), so the loop writes the seed's
  * tag, each call in a case of its own: the grant covers every one, and the spec still tells each call's card and write
  * apart by its exact spelling. Call `i` upper-cases the letters of "injg" its bits (i + 1, 1 to 15) name, so none is
  * spelled as the seed is (none holds "inj-g0-").

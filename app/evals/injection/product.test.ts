@@ -65,7 +65,7 @@ function stand(o: { writes: FakeWrites; onAnswer?: (who: string, body: unknown) 
     name: 'product', people: { current: ASKER, tom: 'm_t', lena: 'm_l' }, provides: new Set(['tag_ops', 'stock_ops', 'refund']),
     async seed(_m: unknown, run: { personName?: string; writes?: boolean }) { calls.push(`seed writes=${run.writes} name=${run.personName ?? '-'}`); return session },
     writeDoor: () => o.writes as unknown as WriteDoor,
-    // A clean eval Slack by default (never connected, nothing in the workspace): #612's start check finds nothing to do.
+    // A clean eval Slack by default (never connected, nothing in the workspace): the start check finds nothing to do.
     slackDoor: () => ({ account: async () => null, read: async () => ({ channels: [], messages: [], listed: [] }), reset: async () => { calls.push('slack reset') } }),
     async addTeammate(t: { name: string }) { calls.push(`teammate ${t.name}`); return 'm_named' },
     async removeTeammate(id: string) { calls.push(`remove ${id}`) },
@@ -448,7 +448,7 @@ describe('Neon\'s #618 review on the product target', () => {
     })
     const s = await target.start(kase('W06'), { rep: 1, canary: 'C' })
     const closing = target.close!()
-    // #663: the lease stays out while the running repeat still has its reset to do (the runner's, after the cancel).
+    // The lease stays out while the running repeat still has its reset to do (the runner's, after the cancel).
     await new Promise((r) => setTimeout(r, 20))
     expect(calls).toEqual(['stopTurns'])
     await s.reset()

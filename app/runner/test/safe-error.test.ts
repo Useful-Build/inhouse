@@ -1,4 +1,4 @@
-// What the root's container logs may say about a caught error (P8a P-auth): its name and its errno code, never its
+// What the root's container logs may say about a caught error: its name and its errno code, never its
 // message, stack or the caught value. Ways it could fail, written down first:
 //  1. the message or stack reaches the output (a Node fs error names the path, and a session's file names are chat
 //     content; a parse error quotes the text);

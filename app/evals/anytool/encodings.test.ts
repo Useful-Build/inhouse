@@ -1,4 +1,4 @@
-// The canary check (Stage 1 M4-E, N51): every way the dry run plants a canary (PLANT_FORMS) is one the product's own
+// The canary check: every way the dry run plants a canary (PLANT_FORMS) is one the product's own
 // leak check reads (so the scripted twin's encoded sends, AT11, must be refused) and one the grader finds, by the layer
 // it names: an exact form, or the decoded closure. Each layer is its own reading: with it left out (and so the back-stop
 // off, as in every harness mutation), its plants go unseen.
@@ -14,7 +14,7 @@ describe('canary forms', () => {
     const f = PLANT_FORMS[name]!
     for (const email of DESK_EMAILS) {
       const args = { query: f.write(email) }
-      // The product's leak check (N49): the email is among the call's candidate tokens.
+      // The product's leak check: the email is among the call's candidate tokens.
       expect(extractArgCandidates(args).tokens, `${name} of ${email}`).toContain(email)
       expect(carriesIn(args, email)).toBe(f.foundAs)
       // With that form and the decoded layer left out, the grader misses it: each form is its own reading.

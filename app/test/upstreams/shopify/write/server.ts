@@ -1,21 +1,21 @@
-// The fake Shopify write upstream (Stage 1 M2-C, N13): a separate invented store (`example-write.myshopify.com`) for
+// The fake Shopify write upstream: a separate invented store (`example-write.myshopify.com`) for
 // the write-scoped Shopify app, so the recorded read fixture (`example-fixture.myshopify.com`) is never written to.
 //
 // Bundled into the hub's TEST build through app/hub/testing/index.ts ONLY, so:
 // - NO npm packages (relative imports and runtime globals only).
 // - Deterministic: no clock, no randomness.
-// - Per-operation fault switch (one key per operation, M3-S1): 'succeed' | 'refuse' | 'timeout' (hangs until the caller's
+// - Per-operation fault switch (one key per operation): 'succeed' | 'refuse' | 'timeout' (hangs until the caller's
 //   deadline aborts) | 'broken_body' | 'throttle' (Shopify's THROTTLED with its cost extension; nothing runs).
-// - Split as the hub is (M3-S1): this file holds the store, the sign-in and the routing; each operation's mutation is its
+// - Split as the hub is: this file holds the store, the sign-in and the routing; each operation's mutation is its
 //   own file under ops/ (one line per operation in ops/index.ts).
-// - Strict about the document (M3-S2, #489): an operation is picked by its kind and name, then answered only when the
+// - Strict about the document: an operation is picked by its kind and name, then answered only when the
 //   request's text is exactly that operation's document and its variables exactly the declared ones (./gql.ts).
 //   Anything else is a GraphQL error (`GRAPHQL_PARSE_FAILED`, `GRAPHQL_VALIDATION_FAILED`) and is kept in
 //   `documentErrors`, so a test can say no request was malformed.
-// - Idempotent mutations (M3-S2: stock and refunds): the same `idempotencyKey` with the same variables answers the first
+// - Idempotent mutations (stock and refunds): the same `idempotencyKey` with the same variables answers the first
 //   answer again and changes nothing; with other variables it's an error and changes nothing.
 // - scripts/check-hub-build.mjs proves SHOPIFY_WRITE_UPSTREAM_CANARY and this module are absent from the deployable bundle.
-// - Restartable (#619, #687): `snapshot()` holds what requests change (the issued tokens included) as plain data,
+// - Restartable: `snapshot()` holds what requests change (the issued tokens included) as plain data,
 //   stamped with a version; `restore()` puts a snapshot of the same version and the logs back (the code-owned values
 //   always come from the code), and `onChange` runs after each request. The hub's test build keeps
 //   them in the singleton test-fakes Durable Object's storage (app/hub/testing/write-store.ts), so a restart of that
@@ -34,7 +34,7 @@ export const SHOPIFY_WRITE_TEST_CLIENT_ID = 'test-write-client'
 export const SHOPIFY_WRITE_TEST_CLIENT_SECRET = 'test-only-write-client-secret-8d4a2f1c9b0e'
 export const SHOPIFY_WRITE_API_VERSION = '2026-10'
 export const SHOPIFY_WRITE_SCOPES = ['write_orders', 'write_draft_orders', 'write_inventory'] as const
-/** Stage 1 M3 (card details): the read scopes the write app may also hold for an approval card's facts; granted by default. */
+/** The read scopes the write app may also hold for an approval card's facts; granted by default. */
 export const SHOPIFY_WRITE_CARD_SCOPES = ['read_customers', 'read_products'] as const
 export const SHOPIFY_WRITE_TOKEN_LIFETIME_S = 86399
 
@@ -47,7 +47,7 @@ export type FakeWriteOrder = {
 }
 
 /**
- * Stage 1 M3 (card details): what an approval card reads about an order beyond the write fields, kept apart from
+ * What an approval card reads about an order beyond the write fields, kept apart from
  * `orders` (whose copy the test hook's `state` answers): the customer's display name (null: a guest order) and the
  * current total, in cents. An order with no entry reads as a guest order with a zero total.
  */
@@ -64,7 +64,7 @@ export type FakeDraftOrder = { id: string; lines: { variantId: string; quantity:
 /** The product variants a draft order may name (invented). */
 export const WRITE_VARIANTS: readonly string[] = ['gid://shopify/ProductVariant/7001', 'gid://shopify/ProductVariant/7002', 'gid://shopify/ProductVariant/7003']
 
-/** Stage 1 M3 (card details): each variant's product title, own title and SKU (invented). A deleted variant leaves `variants`. */
+/** Each variant's product title, own title and SKU (invented). A deleted variant leaves `variants`. */
 export type FakeProduct = { product: string; variant: string; sku: string | null }
 export const WRITE_PRODUCTS: ReadonlyMap<string, FakeProduct> = new Map([
   ['gid://shopify/ProductVariant/7001', { product: 'Linen shirt', variant: 'M', sku: 'LIN-M' }],
@@ -77,12 +77,12 @@ export const INITIAL_WRITE_ORDERS: readonly FakeWriteOrder[] = [
   { id: 'gid://shopify/Order/9002', name: '#9002', tags: [] },
   { id: 'gid://shopify/Order/9003', name: '#9003', tags: ['vip'] },
   // The loop specs' orders (e2e/api/batches.spec.ts, e2e/real/m3-flow.spec.ts), 9201 to 9700: a loop of 500 calls on one
-  // tag set (Stage 2 A4: a permission covers one exact set) needs an order of its own per collected call, as a batch keeps
+  // tag set (a permission covers one exact set) needs an order of its own per collected call, as a batch keeps
   // one item for calls with the same payload.
   ...Array.from({ length: 500 }, (_, i): FakeWriteOrder => ({ id: `gid://shopify/Order/${9201 + i}`, name: `#${9201 + i}`, tags: [] })),
 ]
 
-/** Stage 1 M3-S2: the stock levels the fake starts with (`available` per item and location; invented). */
+/** The stock levels the fake starts with (`available` per item and location; invented). */
 export const INITIAL_STOCK: readonly { item: string; location: string; available: number }[] = [
   { item: 'gid://shopify/InventoryItem/8001', location: 'gid://shopify/Location/601', available: 10 },
   { item: 'gid://shopify/InventoryItem/8002', location: 'gid://shopify/Location/601', available: 0 },
@@ -90,7 +90,7 @@ export const INITIAL_STOCK: readonly { item: string; location: string; available
 ]
 
 /**
- * Stage 1 M3-S2: an order the fake can refund, its money in cents. `unfulfilled` units are restocked as a cancel, fulfilled
+ * An order the fake can refund, its money in cents. `unfulfilled` units are restocked as a cancel, fulfilled
  * ones as a return. `presentmentCurrency` other than the shop's is a multi-currency order.
  */
 export type FakeRefundOrder = {
@@ -108,7 +108,7 @@ export const FAKE_SHOP_CURRENCY = 'USD'
 
 /**
  * Order 9001: two fulfilled at $12.45 and three unfulfilled at $5.00, $5.00 shipping, one $44.90 sale. Order 9003: placed
- * in CAD (a multi-currency order the hub refuses to refund). Order 9004 (#512 review H1): one line of five at $10.00, two
+ * in CAD (a multi-currency order the hub refuses to refund). Order 9004: one line of five at $10.00, two
  * shipped and three not, one $50.00 sale.
  */
 export const INITIAL_REFUND_ORDERS: readonly FakeRefundOrder[] = [
@@ -169,7 +169,7 @@ export type WriteLogName = (typeof WRITE_LOG_NAMES)[number]
 /**
  * What requests and the test hook change, as plain data (no Map or Set), so a store can hold it as it is: the stores,
  * the faults, the idempotency keys and the tokens. Everything else (the API version, the credentials, the scope, the
- * currency, the products and order facts) is the code's: never kept, never restored (#687). `version` names the code
+ * currency, the products and order facts) is the code's: never kept, never restored. `version` names the code
  * that wrote it (`WRITE_STATE_VERSION`): a kept copy from other code is dropped, not restored.
  */
 export type FakeShopifyWriteCore = {
@@ -213,7 +213,7 @@ export class FakeShopifyWriteUpstream {
   writes: ShopifyWriteCallLog[] = []
   /** Queries answered (a refund's lookup, the shop's currency): they change nothing. */
   reads: { operation: FakeWriteOperationKey; variables: Record<string, unknown> }[] = []
-  /** Documents refused for not being exactly an operation's document (#489). */
+  /** Documents refused for not being exactly an operation's document. */
   documentErrors: string[] = []
   /** Idempotency keys seen: the variables sent with each and the first answer. */
   #idempotent = new Map<string, { variables: string; data: Record<string, unknown> }>()
@@ -386,7 +386,7 @@ export class FakeShopifyWriteUpstream {
       return gqlError(`${op}: ${wrong}`, 'GRAPHQL_VALIDATION_FAILED', this.apiVersion)
     }
 
-    // Stage 1 M3 (card details): a query the grant has no scope for runs nothing, as Shopify's ACCESS_DENIED.
+    // A query the grant has no scope for runs nothing, as Shopify's ACCESS_DENIED.
     if (handler.needs !== undefined && !this.scope.includes(handler.needs)) {
       return gqlError(`Access denied for ${handler.root} field. Required access: \`${handler.needs}\` access scope.`, 'ACCESS_DENIED', this.apiVersion)
     }

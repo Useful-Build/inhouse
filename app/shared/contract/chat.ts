@@ -42,7 +42,7 @@ export type SkillCard = z.infer<typeof SkillCardSchema>
 
 /** One part of the agent's reply. Matches the README's MessagePart list. */
 export const MessagePartSchema = z.discriminatedUnion('type', [
-  /** `linksChecked`: the egress checked this text's web addresses before it was stored (S-26); the chat prints a blocked link's address only then. */
+  /** `linksChecked`: the egress checked this text's web addresses before it was stored; the chat prints a blocked link's address only then. */
   z.object({ type: z.literal('text'), text: z.string(), linksChecked: z.literal(true).optional() }),
   z.object({ type: z.literal('table'), table: TablePartSchema }),
   z.object({ type: z.literal('approval'), problemId: z.string() }),
@@ -51,9 +51,9 @@ export const MessagePartSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('workRow'), text: z.string(), at: InstantSchema }),
   z.object({ type: z.literal('notInThisStage'), text: z.string() }),
   z.object({ type: z.literal('error'), text: z.string(), retryQuestion: z.string() }),
-  /** Questions to ask next, offered as chips under an answer the agent couldn't give (decision D8). */
+  /** Questions to ask next, offered as chips under an answer the agent couldn't give. */
   z.object({ type: z.literal('suggestions'), questions: z.array(z.string()) }),
-  /** An action the agent proposed (Stage 1 M2, N14): the card loads `action(actionId)` and reloads on `action.updated`. */
+  /** An action the agent proposed: the card loads `action(actionId)` and reloads on `action.updated`. */
   z.object({ type: z.literal('ask'), actionId: ActionIdSchema }),
 ])
 export type MessagePart = z.infer<typeof MessagePartSchema>

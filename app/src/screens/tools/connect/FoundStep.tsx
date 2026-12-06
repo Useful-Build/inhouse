@@ -1,6 +1,6 @@
-// Step 2: what we found (Stage 1 M4-U1, mockups 3B and 4 in the ladder). One body per kind of address: a sign-in, a sign-in that
+// Step 2: what we found. One body per kind of address: a sign-in, a sign-in that
 // needs a registered app, an API key, no MCP server (the built connector choice). The sign-in's host is named first, in words and
-// on the button, before anyone leaves (N40). A key or a client secret is a write-only field: no reveal, and nothing shows it back (N42).
+// on the button, before anyone leaves. A key or a client secret is a write-only field: no reveal, and nothing shows it back.
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { Input } from '@/components/ui/input'
@@ -35,7 +35,7 @@ function Row({ k, children, joined }: { k: string; children: ReactNode; /** Foll
   )
 }
 
-/** The name the tool will have (its tools start with it, N45) and what it's for, which the team can change before it's saved. */
+/** The name the tool will have (its tools start with it) and what it's for, which the team can change before it's saved. */
 export function Details({ name, about, onChange }: { name: string; about: string; onChange: (name: string, about: string) => void }) {
   const [open, setOpen] = useState(false)
   const nameBad = nameProblem(name)
@@ -71,7 +71,7 @@ export function Details({ name, about, onChange }: { name: string; about: string
 /** Whether the Admin may be asked to sign in or add the key: offered before the connection exists, not after. */
 type Admin = 'offer' | 'none'
 
-/** A sign-in (N40). `host` is the login page's, named before the button and on it. */
+/** A sign-in. `host` is the login page's, named before the button and on it. */
 export function SignInBody({ name, host, busy, admin, onSignIn, children }: {
   name: string; host: string | null; busy: boolean; admin: Admin; onSignIn: (admin: boolean) => void; children?: ReactNode
 }) {
@@ -119,7 +119,7 @@ export function AppBody({ name, host, busy, onSave }: {
   )
 }
 
-/** An API key (N42): write-only, checked with the tool before it's saved. Where it goes is shown, and the team can change it before the first save. */
+/** An API key: write-only, checked with the tool before it's saved. Where it goes is shown, and the team can change it before the first save. */
 export function KeyBody({ name, host, busy, admin, place, onPlace, onSave, onAdmin }: {
   /** `host`: where the key goes. Null for a built connector, whose hosts are its own reviewed config and not the screen's to name. */
   name: string; host: string | null; busy: boolean; admin: Admin
@@ -171,7 +171,7 @@ export function KeyBody({ name, host, busy, admin, place, onPlace, onSave, onAdm
   )
 }
 
-/** No MCP server at the address, but a built connector the hub carries names its host: the built connector choice (mockup 4ii). */
+/** No MCP server at the address, but a built connector the hub carries names its host: the built connector choice. */
 export function ConnectorBody({ name, busy, onStart, onNotNow }: { name: string; busy: boolean; onStart: () => void; onNotNow: () => void }) {
   return (
     <div>

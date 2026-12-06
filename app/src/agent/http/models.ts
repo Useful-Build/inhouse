@@ -1,4 +1,4 @@
-// The model picker and the Models page over HTTP (P3, p3-design sections 3 and 4.9): route 38, `GET /api/models`, lists only
+// The model picker and the Models page over HTTP: route 38, `GET /api/models`, lists only
 // the models a turn may run on now (switched off or unpriced ones are left out). The Models page must also show a model that
 // is switched off, so an Admin can switch it on: it comes from this catalogue, the same four models the server's
 // `CATALOG` names (models.test.ts compares the two). Plain code, no zod (the entry's size budget, schemas.ts).

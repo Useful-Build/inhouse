@@ -1,4 +1,4 @@
-// The Slack notices page's hook (P5 W4) over its store (notify-store.ts): one store per Settings screen, open while the
+// The Slack notices page's hook over its store (notify-store.ts): one store per Settings screen, open while the
 // page is, toasts through the app's UI store.
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { agent as appAgent } from '../../agent'

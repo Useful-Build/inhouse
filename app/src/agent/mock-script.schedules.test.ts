@@ -1,4 +1,4 @@
-// The demo agent's reading of a request for a routine, with S-44's schedules (several times a day, monthly on a day), and
+// The demo agent's reading of a request for a routine, with its schedules (several times a day, monthly on a day), and
 // the sentence the pages show for them. Ways it can fail, written down first:
 //  1. a request for two or more times makes a routine with only the first, or a list the product would refuse (7 times,
 //     a repeat, under an hour apart) is accepted, so the demo allows what the product won't;

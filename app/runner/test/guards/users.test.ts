@@ -193,7 +193,7 @@ describe('the session pool', () => {
     expect(order).toEqual(['kill', 'park'])
     expect(p.state().quarantined).toEqual([30000])
     expect(p.quarantined()).toBe(1)
-    // The log names the error's class only (P8a P-auth: a wipe's message names a session's leftover file).
+    // The log names the error's class only (a wipe's message names a session's leftover file).
     expect(logged).toEqual([expect.objectContaining({ type: 'session_user_quarantined', uid: 30000, error: 'Error', step: 'kill', folderParkedForGood: true })])
   })
 

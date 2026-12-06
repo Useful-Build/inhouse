@@ -49,7 +49,7 @@ export function TypedField({ row, type, disabled }: { row: Row; type: FieldType;
   }
   const common = fieldProps(row, disabled)
   const errorId = `field-error-${row.key}`
-  // A cap over the plan's limit (A3, mockup 3A) shows as it's typed, with a way to ask the Inhouse team to raise it.
+  // A cap over the plan's limit shows as it's typed, with a way to ask the Inhouse team to raise it.
   const over = row.limit !== undefined ? overCeilingText(row.limit, true) : null
   const commit = () => {
     // Refused and not changed since: leaving the field doesn't send the same value again.

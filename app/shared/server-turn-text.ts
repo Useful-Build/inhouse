@@ -1,4 +1,4 @@
-// What the chat shows for a turn the server wrote itself (Stage 1, N3 and N20): a long job's continuation, an action's
+// What the chat shows for a turn the server wrote itself: a long job's continuation, an action's
 // result coming back, a question's answer resuming the agent. None is the person's own message, so none ever shows in
 // their bubble or as their words: the live view (src/screens/chat/view.ts) and a reloaded chat (server/db/chats.ts)
 // both read these, so the two say the same thing with the same id. House voice: contractions, no dashes.

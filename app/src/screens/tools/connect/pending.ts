@@ -1,4 +1,4 @@
-// The connection a sign-in is for, across the trip to the tool's login page (Stage 1 M4-U1). The login's return lands on
+// The connection a sign-in is for, across the trip to the tool's login page. The login's return lands on
 // `/tools/mcp?connected=1` (the callback names a connector by what comes before the colon of its account id), which holds no
 // slug; this page leaves the id here, in the browser's session, just before it goes, and reads it once on the way back.
 // App.tsx reads it at boot, in the entry: this file imports nothing, so the connect page's code stays out of Today's first load.

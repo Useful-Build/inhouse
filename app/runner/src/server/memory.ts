@@ -1,4 +1,4 @@
-// Memory for the health route, without the cgroup files (P0 S1 couldn't read them in the container): the machine's
+// Memory for the health route, without the cgroup files (they couldn't be read in the container): the machine's
 // view from /proc/meminfo and this process's own from process.memoryUsage().
 import { readFileSync } from 'node:fs'
 import type { Health } from '../../../shared/protocol/index.ts'

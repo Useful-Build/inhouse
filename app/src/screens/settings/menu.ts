@@ -49,30 +49,30 @@ export const SETTINGS_PAGES: SettingsPage[] = SECTIONS.flatMap(s => s.pages)
 /** The tools data the menu reads: the tools the agent reads and the channels it talks on. */
 type SlackSignals = { connected: readonly string[]; channels: readonly { key: string }[] }
 
-/** P5 W4: whether the brand has Slack connected (a tool it reads, or its chat channel). Slack notices shows only then. */
+/** Whether the brand has Slack connected (a tool it reads, or its chat channel). Slack notices shows only then. */
 export const hasSlack = (tools: SlackSignals): boolean => tools.connected.includes('slack') || tools.channels.some(c => c.key === 'slack')
 
 /**
- * The pages only the product offers: none. The demo has no pages of its own and leaves none out: since decision A13
- * (option B) it shows what the product does, so Who approves what, Run limits, Notifications and Stage and plan are gone
- * from both (the stored `a:<n>`, `l:*` and `stage` settings stay, unread by any page), and since the demo catch-up's PR 3
+ * The pages only the product offers: none. The demo has no pages of its own and leaves none out: it shows what the
+ * product does, so Who approves what, Run limits, Notifications and Stage and plan are gone
+ * from both (the stored `a:<n>`, `l:*` and `stage` settings stay, unread by any page), and
  * What the agent can do is in both (read-only, as in a deployable build).
  */
 const PRODUCT_ONLY_PAGES: readonly string[] = []
 /** Whether a page is offered: the demo leaves out the product-only pages. */
 export const pageShown = (id: string, product: boolean): boolean => product || !PRODUCT_ONLY_PAGES.includes(id)
-/** Where the account menu's Team settings opens: the first team page (M2-I). */
+/** Where the account menu's Team settings opens: the first team page. */
 export const TEAM_SETTINGS_TAB = 'team-agent'
 /** The ids a `#/settings/<id>` link may name. */
 export const settingsTabs = (product: boolean): string[] => SETTINGS_PAGES.filter(p => pageShown(p.id, product)).map(p => p.id)
 
-/** Stage 1 M2-H: the pages only a brand person has (the Inhouse team has no permissions: route 110 refuses them). */
+/** The pages only a brand person has (the Inhouse team has no permissions: route 110 refuses them). */
 const BRAND_PERSON_PAGES: readonly string[] = ['you-permissions']
 
 /**
  * The menu as this brand sees it: Slack notices only with Slack connected, and in the demo (`product` false) no
  * product-only pages (there are none now).
- * `role`: the viewer's (unknown while signing in): the Inhouse team has no Always allowed page, and (Stage 1 M3-C) a member
+ * `role`: the viewer's (unknown while signing in): the Inhouse team has no Always allowed page, and a member
  * no What the agent can do (route 150 lets only admins and the Inhouse team read it).
  */
 export const menuFor = (tools: SlackSignals, product = false, role?: string | null): SettingsSection[] => {

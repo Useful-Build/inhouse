@@ -1,5 +1,5 @@
 // The session store adapter's checkpoint and repair. Ways it could fail, written first:
-// - a batch the SDK dropped after its retries is never re-sent, so a resume misses it ("No conversation found", P0 S1);
+// - a batch the SDK dropped after its retries is never re-sent, so a resume misses it ("No conversation found");
 // - a re-sent batch lands as a second copy, or out of its place in the transcript;
 // - an SDK retry of a batch gets a new part (a duplicate once both land);
 // - two identical batches (no uuid) collapse into one part;

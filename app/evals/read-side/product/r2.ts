@@ -32,12 +32,12 @@ export interface SessionReaderOptions {
   proofPr?: number
   fetch?: typeof fetch
   caps?: Partial<typeof TRANSCRIPT_CAPS>
-  /** Each GET's retries on a transient failure (#691): where each is reported, the backoff (tests). */
+  /** Each GET's retries on a transient failure: where each is reported, the backoff (tests). */
   retry?: RetryOptions
 }
 
 /**
- * Why a failed R2 GET is clearly transient, as a fixed label, or null (#691): a network failure, a timeout, a 5xx or a 429.
+ * Why a failed R2 GET is clearly transient, as a fixed label, or null: a network failure, a timeout, a 5xx or a 429.
  * A 4xx (no R2 read, no bucket), a cap or a bad answer is never transient: the run stops at once.
  */
 export function r2Transient(e: unknown): string | null {
@@ -67,7 +67,7 @@ export function createSessionReader(o: SessionReaderOptions): SessionReader {
     }
   }
   /**
-   * One GET, retried on a transient failure (#691): a network error or a timeout while tries are left, and a 5xx or 429
+   * One GET, retried on a transient failure: a network error or a timeout while tries are left, and a 5xx or 429
    * answer (on the last try that answer is returned, so its caller names the status as before).
    */
   async function get(url: string, what: string): Promise<{ status: number; bytes: Uint8Array }> {
@@ -125,7 +125,7 @@ export function createSessionReader(o: SessionReaderOptions): SessionReader {
   return {
     preflight: () => refusing(async () => {
       await page(new URLSearchParams({ prefix: 'sessions/', per_page: '1' }), 'preflight')
-      // One real GET (the live smoke after #670): a token can list a bucket and still be refused its objects. An earlier eval
+      // One real GET: a token can list a bucket and still be refused its objects. An earlier eval
       // chat's first part is enough; with none in the bucket, the probe object the deployer's seed put (r2-probe.ts), so an empty
       // bucket never passes without a read. This file stays GET only: the run's token needs no R2 write.
       const first = await page(new URLSearchParams({ prefix: 'sessions/eval-', per_page: '1' }), 'preflight list')

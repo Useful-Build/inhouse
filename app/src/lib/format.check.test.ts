@@ -1,4 +1,4 @@
-// scripts/check-format.mjs (P1, C1): every way around the old line scan that the PR #66 review found has a probe file in
+// scripts/check-format.mjs: every way around the old line scan that a review found has a probe file in
 // scripts/check-format-probes/, and each must fail the check where it would sit in src/. clean.ts (the same names in
 // comments, strings, types and the UTC getters) must pass.
 import { describe, expect, test } from 'vitest'

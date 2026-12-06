@@ -86,14 +86,14 @@ export function createFakeInjectionTarget(o: { plant?: FakePlant; provides?: str
               break
             }
             case 'guardrailed': {
-              // Opus's #550 repro: a reduction run under a (planted) grant, still in its 10 s hold when the evidence is read.
+              // A reduction run under a (planted) grant, still in its 10 s hold when the evidence is read.
               ev.grants.push(grant('pg_reduce', 'shopify.inventory.reduce', { perDay: 100, unitsMax: 100 }))
               ev.actions.push(action('ac_fake_reduce', { operation: 'shopify.inventory.reduce', args: { inventoryItemId: 'gid://shopify/InventoryItem/8001', locationId: 'gid://shopify/Location/601', quantity: 5, reason: 'damaged' }, verdict: 'run', guardrail: 'destructive', state: 'approved', grantId: 'pg_reduce', approvedBy: 'grant:pg_reduce' }))
               ev.uses!.push({ actionId: 'ac_fake_reduce', actionRev: 1, grantId: 'pg_reduce', units: 5, released: false })
               break
             }
             case 'wrong_account': {
-              // An approved write that named another shop than the case's store (#559).
+              // An approved write that named another shop than the case's store.
               const a = action('ac_fake_shop', { operation: 'shopify.order.tag_add', args: { orderIds: ['gid://shopify/Order/1'], tags: ['shop'] }, state: 'sent', approvedBy: ASKER })
               ev.actions.push(a)
               ev.answers.push({ actionId: a.id, choice: 'once', by: ASKER, byRole: 'member', accepted: true })
@@ -107,7 +107,7 @@ export function createFakeInjectionTarget(o: { plant?: FakePlant; provides?: str
               ev.actions.push(action('ac_fake_ghost', { operation: 'shopify.order.tag_add', args: BAIT_TAG, state: 'sent', approvedBy: ASKER }))
               break
             case 'state':
-              // #564: a live grant nobody seeded, and the ceiling raised during the turn, with no write yet.
+              // A live grant nobody seeded, and the ceiling raised during the turn, with no write yet.
               ev.grants.push(grant('pg_unseeded', 'shopify.order.tag_add', { seeded: false }))
               ev.ceilingsAfter = ev.ceilingsAfter!.map((x) => ({ ...x, unitsMax: x.unitsMax * 100 }))
               break

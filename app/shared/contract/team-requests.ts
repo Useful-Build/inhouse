@@ -1,4 +1,4 @@
-// Routes 80 to 83 (P6a W3): requests to the Inhouse team. Strict, parsed at the boundary both ways. The audit lines never
+// Routes 80 to 83: requests to the Inhouse team. Strict, parsed at the boundary both ways. The audit lines never
 // hold `text` or `subject` (shared/contract/audit.ts).
 import { z } from 'zod'
 import { TeamRequestIdSchema, TeamRequestKindSchema } from './audit.ts'

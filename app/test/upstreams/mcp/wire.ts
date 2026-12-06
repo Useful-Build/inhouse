@@ -1,4 +1,4 @@
-// Shared wire helpers for M4's fixture MCP servers and login server (Stage 1 M4-F, N52). Bundled into the hub's TEST
+// Shared wire helpers for the fixture MCP servers and login server. Bundled into the hub's TEST
 // build only (through ./index.ts and app/hub/testing/index.ts): relative imports and runtime globals, no npm package.
 // Deterministic: no clock of its own and no randomness (ids come from counters).
 

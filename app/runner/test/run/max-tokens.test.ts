@@ -1,4 +1,4 @@
-// S-45 round 1: what the pinned SDK and CLI do with an answer cut at `max_tokens` (the gate clamps `max_tokens` to the
+// What the pinned SDK and CLI do with an answer cut at `max_tokens` (the gate clamps `max_tokens` to the
 // room left under the cap), with the real SDK and CLI against the scripted model; no real model call. Ways the server's
 // mapping (server/do/brand-agent/core.ts `terminal`, map-events.ts `outcomeOf`) could be wrong about it, written first:
 // - a cut answer reaches the runner as a clean `success` (is_error false), so the chat shows it as a finished answer;

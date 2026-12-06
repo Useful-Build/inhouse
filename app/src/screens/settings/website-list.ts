@@ -1,4 +1,4 @@
-// The Websites list on the Inhouse agent page (Stage 2 A2, mockup 2B): what a pasted link adds, and what refuses it, in the
+// The Websites list on the Inhouse agent page: what a pasted link adds, and what refuses it, in the
 // words the page shows. Pure, so a test holds them. The save path is `t:webfetch` (newline-separated hosts, checked again by
 // the server at save: `parseHostlist`).
 import { HOSTLIST_MAX_CHARS, HOSTLIST_MAX_HOSTS, HOSTNAME_PATTERN, hostNeverReachable, parseHostlist } from '../../../shared/contract/settings-table'
@@ -44,7 +44,7 @@ const bareSite = (host: string): boolean => {
 }
 
 /**
- * The other half of a site's www pair (S-27), or null when it has none: a bare site (`bareSite`) pairs with its `www.`
+ * The other half of a site's www pair, or null when it has none: a bare site (`bareSite`) pairs with its `www.`
  * name, and `www.` plus a bare site with that bare site; the same rule both ways, so `www.docs.example.com` lists only
  * itself, like docs.example.com. A pair the list rule would refuse has none. Never a wildcard: both are exact hosts,
  * each its own row an admin can remove.
@@ -57,7 +57,7 @@ export function wwwPair(host: string): string | null {
 }
 
 /**
- * The list with a site added (S-27): the host, then its www pair as a second row when it has one that isn't listed yet.
+ * The list with a site added: the host, then its www pair as a second row when it has one that isn't listed yet.
  * The pair is left out when it doesn't fit (50 websites, 4,000 characters); the host alone then follows `withHost`'s rules.
  * `added` names what goes in, in order.
  */

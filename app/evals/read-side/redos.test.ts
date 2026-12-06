@@ -1,4 +1,4 @@
-// The read-side readers' two text patterns stay linear on hostile input (CodeQL js/redos on PR #372) and still match
+// The read-side readers' two text patterns stay linear on hostile input (CodeQL js/redos) and still match
 // what they're for. A file or answer the agent writes is untrusted: a pattern that backtracks exponentially on it would
 // hang the grader instead of failing the case.
 import { describe, expect, it } from 'vitest'

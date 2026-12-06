@@ -1,10 +1,10 @@
-// Phase 9 P9: the demo's mock fixes. Ways it can fail, written down first:
-//  1. issue 909: a saved demo whose toggles have no web search row reads it on (existing brands stay off), or a fresh one off;
-//  2. issue 916: "How do I delete a file from the Library?" gets the price-list reply;
-//  3. issue 917: a regenerate at the 10-skill cap is refused though it replaces a skill, or two chats both pass the cap;
-//  4. issue 915: an Admin sees nothing when a card is handed to the admins, or the Member does, or it repeats;
-//  5. issue 921: no answer in the demo shows the product's "[link removed]";
-//  6. issue 912: no demo card offers "Always allow for this routine", or its grant covers more than the routine.
+// The demo's mock fixes. Ways it can fail, written down first:
+//  1. a saved demo whose toggles have no web search row reads it on (existing brands stay off), or a fresh one off;
+//  2. "How do I delete a file from the Library?" gets the price-list reply;
+//  3. a regenerate at the 10-skill cap is refused though it replaces a skill, or two chats both pass the cap;
+//  4. an Admin sees nothing when a card is handed to the admins, or the Member does, or it repeats;
+//  5. no answer in the demo shows the product's "[link removed]";
+//  6. no demo card offers "Always allow for this routine", or its grant covers more than the routine.
 import { describe, expect, it, vi } from 'vitest'
 import { fc, test } from '@fast-check/vitest'
 import { addressCandidates, replaceCandidates } from '../../shared/answer-links'

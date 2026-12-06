@@ -1,4 +1,4 @@
-// The Slack notice channels over HTTP (P5 W4, p5-w4.md section 10): route 73 reads the list, 74 one page of the channels
+// The Slack notice channels over HTTP: route 73 reads the list, 74 one page of the channels
 // the connected Slack account can pick from, 75 saves the whole list with the rev it was read at. Plain code, no zod (the
 // entry's size budget, schemas.ts): the transport parses each answer with the lazily loaded schemas, and the save's
 // body is built from them by the caller's `Contract`. Refusals reject with an AgentError (`conflict` and its reason).

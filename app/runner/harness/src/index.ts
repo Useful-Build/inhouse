@@ -1,7 +1,7 @@
-// The runner harness (P3): a small Worker that owns one runner container through `ctx.container` (never the deprecated
+// The runner harness: a small Worker that owns one runner container through `ctx.container` (never the deprecated
 // `Container` class) and plays the Worker's egress with the scripted model, so the runner runs under `wrangler dev`
-// before the real server pieces (P2, W1 to W3) exist. Local development only: no deploy, no account ids, no hosts, no
-// secrets; a deployed copy refuses every request (./guards.ts). Deleted once the real runner objects carry the runner tests (P3 plan, "Order and parallelism" 6).
+// before the real server pieces exist. Local development only: no deploy, no account ids, no hosts, no
+// secrets; a deployed copy refuses every request (./guards.ts). Deleted once the real runner objects carry the runner tests.
 //
 // The container's only way out is `egress.internal` (the runner's EGRESS_URL), intercepted here; every other HTTP and
 // HTTPS host is refused and logged. The egress checks each call's run token against the runs this harness started,
@@ -80,7 +80,7 @@ export class RunnerHarness extends DurableObject<Env> {
   async #boot(name: string) {
     const c = this.#c
     if (c.running) {
-      // A recreated object finds its container running: the inactivity timeout is set again on every run (P0 S1).
+      // A recreated object finds its container running: the inactivity timeout is set again on every run.
       await c.setInactivityTimeout(IDLE_MS)
       return
     }

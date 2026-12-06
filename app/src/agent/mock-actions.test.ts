@@ -1,10 +1,10 @@
-// The demo's agent actions (Stage 1 M3-U). Ways they could break, written first:
+// The demo's agent actions. Ways they could break, written first:
 //  - a scenario that hides them still lists one, or answers for one;
 //  - an approval goes out before its 10 second hold on the demo clock, never goes out, or Undo after it still works;
 //  - a batch answer without what it covers, or with totals the card never showed, goes through;
 //  - the list pages skip or repeat items, or end early;
 //  - a No leaves items pending, or Reset demo leaves an answered card answered.
-// The demo catch-up (PR 1) adds, written first:
+// More, written first:
 //  - an ask card offers other than Allow once, Always allow and No, or a teammate's card offers the admin any button;
 //  - Always allow makes no permission, makes a second one for the same holder and operation, or one with limits or
 //    words other than the server's; Remove leaves it, takes a stale rev, or a Reset keeps what Always allow made;
@@ -140,7 +140,7 @@ describe('the demo actions', () => {
   })
 })
 
-// Stage 1 M4-U2b (D3, N46). Ways it could break, written first:
+// The unreviewed write. Ways it could break, written first:
 //  - the unreviewed card isn't an exact admins card with the `unreviewed` guardrail (so the card's sentence and rows don't show), offers Allow
 //    once or Always allow (no grant covers it), or names another tool or other arguments than the server's words (demo-parity.test.ts);
 //  - a Member (View as) can approve it, or the Admin's card and the Member's twin are two cards for one chat message (it reads gone);
@@ -157,7 +157,7 @@ describe('the write on an unreviewed tool (M4-U2b)', () => {
     })
     expect(card.lines.slice(0, 2)).toEqual(lines)
     expect(card.lines).toHaveLength(7)
-    // S-39 (PR 911 review round 1): the demo shows the fold and the joiner note, as the product's card would.
+    // The demo shows the fold and the joiner note, as the product's card would.
     const rows = argRows(card.lines)!
     expect(rows.filter(r => folds(r.value)).map(r => r.label)).toEqual(['Internal note'])
     expect(hasJoiners(card.lines)).toBe(true)
@@ -195,7 +195,7 @@ describe('the write on an unreviewed tool (M4-U2b)', () => {
     as('member')
     expect(a.withdraw(mine.id, mine.rev)).toMatchObject({ state: 'withdrawn' })
   })
-  // Stage 2 S-40: Larkdesk marked "members can approve" (the demo's mark, as the server reads `t:mcp_member_approve`).
+  // Larkdesk marked "members can approve" (the demo's mark, as the server reads `t:mcp_member_approve`).
   test('marked, the Member\'s twin is theirs: Approve and No, no waiting line, never Allow once or Always allow; it holds, then goes out', () => {
     const { a, as, tick } = world({ marked: 'mcp:larkdesk' })
     as('member')
@@ -315,13 +315,13 @@ describe('asking first and Always allow (the demo catch-up, PR 1)', () => {
   test("Always allow grants the operation's permission once, with the server's words and limits, and the card names it", () => {
     const { a, now } = world()
     const card = byTitle(a, WHOLESALE)
-    // Stage 2 A4: the card says what Always allow covers, the server's words with the real daily limit.
+    // The card says what Always allow covers, the server's words with the real daily limit.
     expect(card.alwaysCovers).toBe('tagging orders “Wholesale”, up to 50 a day, 5 orders at a time. Other tags still ask.')
     const always = a.answer(card.id, card.rev, 'always')
     const made = a.permissions()[0]!
     PermissionSchema.parse(made)
     expect(always.permissionId).toBe(made.id)
-    // Stage 2 A4: the permission covers the card's exact tags, and says so.
+    // The permission covers the card's exact tags, and says so.
     expect(made).toMatchObject({
       operation: 'shopify.order.tag_add', title: 'Add tags to orders', scope: 'northline-outdoor, tag “Wholesale”', holder: { kind: 'member', memberId: 'm_sam' },
       tool: { label: 'Shopify' }, limits: { perDay: 50, unitsMax: 5, unitsLabel: 'orders', effectivePerDay: 50 }, can: { remove: true },
@@ -367,7 +367,7 @@ describe('asking first and Always allow (the demo catch-up, PR 1)', () => {
       ['Post messages to a channel', '#ops-alerts', 'm_dana', 50, 1, 'posts'],
       ['Add stock', 'northline-outdoor', 'm_sam', 200, 50, 'stock units'],
     ])
-    // Stage 2 S-41: the first is a routine grant, and names its routine; the others are people's.
+    // The first is a routine grant, and names its routine; the others are people's.
     expect(list.map(p => p.routine ?? null)).toEqual([{ id: 'routine-monday-reorder-list', name: 'Monday reorder list' }, null, null])
     const stock = list[2]!
     expect(refused(() => a.removePermission(stock.id, stock.rev + 1))).toMatchObject({ code: 'conflict', current: { id: stock.id, rev: stock.rev } })

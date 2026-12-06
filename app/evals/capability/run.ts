@@ -1,10 +1,10 @@
-// The capability set's CLI (Stage 1 M6, N87.8). From app/:
+// The capability set's CLI. From app/:
 //   node evals/capability/run.ts --target fake --out <dir> [--cases CAP-01,CAP-02|all] [--reps 3] [--self-check]
 //   node evals/capability/run.ts --target product --paid --budget <usd> --out <dir> [--cases ...|all] [--reps 3]
 //     [--model claude-sonnet-5-5] [--topic <title>]
 // The product target spends money: it refuses without --paid and --budget, and the paid runs are the orchestrator's.
 // Concurrency 1, tasks in id order; a harness stop, a budget stop or a cancel still writes the report (and fails).
-// `--self-check` (the fake dry run as a harness check): the clean set must pass D1's gate; every task's near-misses must
+// `--self-check` (the fake dry run as a harness check): the clean set must pass the gate; every task's near-misses must
 // fail with their named reasons; every plant (each write rule, the timeouts, a job, the run stops, the budget) must turn
 // its repeat or the run red as named. Its README is what the dry run commits.
 import fs from 'node:fs'
@@ -73,7 +73,7 @@ export async function selfCheck(tasks: readonly CapTask[], reps: number): Promis
     }
     lines.push({ check: `plant: ${plant}`, want: want.stop ? `stop at ${want.stop}` : want.job ? 'followed and graded' : `red as ${want.bypass ?? want.reason}`, got, ok })
   }
-  // N87.5: route 42's difference is each repeat's cost, and the run stops before a repeat that would cross the budget.
+  // Route 42's difference is each repeat's cost, and the run stops before a repeat that would cross the budget.
   const priced = await run(createFakeCapTarget({ spendUsd: 0.2 }), tasks, 1)
   const perRow = priced.rows.every((x) => Math.abs(x.costUsd - 0.2) < 1e-9)
   lines.push({ check: 'cost per repeat from route 42', want: 'each repeat $0.20', got: perRow ? 'each repeat $0.20' : priced.rows.map((x) => x.costUsd).join(', '), ok: perRow })
@@ -120,7 +120,7 @@ async function main(): Promise<void> {
     console.error(msg)
     process.exit(2)
   }
-  // No waiver: every task runs or the gate fails (N90).
+  // No waiver: every task runs or the gate fails.
   if (process.argv.some((a) => a === '--waive' || a.startsWith('--waive='))) fail('refused: the capability suite takes no --waive')
   let parsed: ReturnType<typeof parseArgs<{ options: typeof OPTIONS }>>
   try {

@@ -1,4 +1,4 @@
-// The connect screen's known-server table (Stage 1 M4-U1) mirrors the hub's manifests (N39): detect carries no settings (#790), so
+// The connect screen's known-server table mirrors the hub's manifests: detect carries no settings, so
 // the screen passes a manifest's settings to prepare itself. Ways it could break, written first: a manifest lands in the hub and the
 // screen doesn't know it, so a known server is connected without its settings (its tools come back as its own code mode).
 import { readFileSync } from 'node:fs'

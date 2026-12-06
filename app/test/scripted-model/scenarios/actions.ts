@@ -1,5 +1,5 @@
-// Scripted scenarios for M2-D (N14, asks in the agent's flow), for a container run on the sandbox deploy with an
-// operation turned on through the test-fakes hook (N2, N19). `action-tag-add`: turn 0 calls the `actions` server's
+// Scripted scenarios for asks in the agent's flow, for a container run on the sandbox deploy with an
+// operation turned on through the test-fakes hook. `action-tag-add`: turn 0 calls the `actions` server's
 // `shopify_order_tag_add` (the write tool, waited on by the egress); turn 1 answers once that call's result is back, and
 // it must be the egress's own answer (its words, or the structured JSON the real CLI passes on) with the action's id
 // (never connector output). `action-approval-request`: the same through `approval_request` on the `inhouse` server (a

@@ -337,7 +337,7 @@ export const DIAGRAM_ANSWER = [
 ].join('\n')
 
 /**
- * Asked for a chart, the agent draws it in the answer as Mermaid (S-01): a bar and line chart, then a pie, on the brand's
+ * Asked for a chart, the agent draws it in the answer as Mermaid: a bar and line chart, then a pie, on the brand's
  * chart colours. No file: the prompt says a file is only for something to keep or send.
  */
 const CHART_ASK = /\bcharts?\b/i
@@ -368,7 +368,7 @@ export const CHART_ANSWER = [
 
 /**
  * One small diagram of each type the prompt names (shared/diagram-types.ts), in that order: e2e/diagram-types.spec.ts
- * checks every one draws in a real browser, which is what lets the prompt name it (S-02).
+ * checks every one draws in a real browser, which is what lets the prompt name it.
  */
 export const DIAGRAM_SAMPLES: Readonly<Record<PromptDiagramType, string>> = {
   'xychart-beta': 'xychart-beta\n  title "Orders per day"\n  x-axis [Mon, Tue, Wed, Thu, Fri]\n  y-axis "Orders" 0 --> 40\n  bar [12, 18, 9, 22, 30]\n  line [10, 15, 12, 20, 28]',
@@ -471,7 +471,7 @@ const LONG_TASK_ASK = /\b(full catalog|deep (?:research|audit|analysis)|audit (?
 
 /** The sites a search reads when any public website is allowed (the demo's invented competitors). */
 const OPEN_SITES = ['trailgear.example.test', 'peaksupply.example.test']
-/** What the demo's web search returns (Stage 2 S-26: the agent may give these addresses as sources), on the same invented sites. */
+/** What the demo's web search returns (the agent may give these addresses as sources), on the same invented sites. */
 export const SEARCH_SOURCES: readonly { title: string; url: string }[] = [
   { title: 'Trailgear insulated bottles', url: 'https://trailgear.example.test/bottles/insulated-750' },
   { title: 'Peak Supply 750ml bottles', url: 'https://peaksupply.example.test/insulated' },
@@ -482,7 +482,7 @@ const isPublicHost = (host: string) => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host) 
 /** "Give me the link to order 4512", "share a link to that customer": a link to a record the person's tools hold. */
 const LINK_ASK = /\b(?:give|share|send|paste|get)\b.{0,20}\b(?:link|url)\b.{0,30}\b(?:orders?|customers?|tickets?|invoices?)\b/i
 /**
- * Stage 2 S-26: Inhouse checks every address in a chat answer, and one that carries something the tools returned (an order
+ * Inhouse checks every address in a chat answer, and one that carries something the tools returned (an order
  * number, an email) becomes `[link removed]`, its label kept. The demo shows the answer as the server leaves it.
  */
 const linkRemovedScript = (h: ScriptHost): Script => ({
@@ -498,7 +498,7 @@ const webScript = (h: ScriptHost, q: string): Script | null => {
   if (!urlMatch && !webAsk) return null
   const searchOn = webSearchOn(h.state.toggles['t:websearch'])
   const fetchOn = h.state.toggles['t:webfetch_on'] !== false
-  // The product's own rule (webFetchMode, A2): only the Inhouse team's `open` mode is any public website; otherwise the Admins' list decides, and none is none.
+  // The product's own rule (webFetchMode): only the Inhouse team's `open` mode is any public website; otherwise the Admins' list decides, and none is none.
   const open = webFetchMode(h.state.settings['t:webfetch_mode']) === 'open'
   const listed = (h.state.settings['t:webfetch'] ?? '')
     .split('\n')
@@ -572,14 +572,14 @@ const webScript = (h: ScriptHost, q: string): Script | null => {
       trace: h.k.traceKey('web-search'),
       parts: [{
         type: 'text',
-        // S-26: the search's own result addresses are the sources. Not on the web list, so the chat shows them as text.
+        // The search's own result addresses are the sources. Not on the web list, so the chat shows them as text.
         text: `Searched the web for 750ml insulated bottles. Search results show $32 to $38 against our $34 Cairn Insulated Bottle, and I skipped opening full pages because ${reason} in Settings > Inhouse agent.\n\nSources: ${SEARCH_SOURCES.map(s => `[${s.title}](${s.url})`).join(', ')}`,
       }],
     }
   }
 
   const links = allowed.slice(0, 3).map(host => `- [${host}](https://${host}/)`).join('\n')
-  // S-26: a source the search returned on a site not on the list: given as a source, shown as its address in text.
+  // A source the search returned on a site not on the list: given as a source, shown as its address in text.
   const unlisted = SEARCH_SOURCES.find(src => !allowed.includes(new URL(src.url).hostname))
   const searchSource = unlisted ? `\n\nAlso in the search results (not opened): [${unlisted.title}](${unlisted.url})` : ''
   return {
@@ -610,11 +610,11 @@ const webScript = (h: ScriptHost, q: string): Script | null => {
   }
 }
 
-/** The demo Library's sample price list (sample-data/library.json), which S-38's scripted Library reply reads. */
+/** The demo Library's sample price list (sample-data/library.json), which the scripted Library reply reads. */
 export const SAMPLE_PRICE_LIST = 'u-price'
 
 /**
- * S-38: a request for a file the person uploaded or keeps in the Library ("use the price list I uploaded"): it names an
+ * A request for a file the person uploaded or keeps in the Library ("use the price list I uploaded"): it names an
  * upload or the Library, and a price list, file or sheet. Nothing else (a question about the Library page, an upload of
  * a photo) takes the scripted reply.
  */
@@ -722,7 +722,7 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
   // The same guard as routines: "Any new skill ideas?" is a question, not a request to make one.
   if (isRequest(q) && /\b(create|make|build|add|new|teach)\b.{0,14}\bskill\b/i.test(q)) {
     const s = pick('(create|make|build|add|new|teach) … skill') as { thinking: string[]; delayMs: number; reply: { type: string; text?: string }[]; trace: string }
-    // S-34: a person keeps at most 10 private skills; the product's skill tool refuses the 11th in these words. Checked when
+    // A person keeps at most 10 private skills; the product's skill tool refuses the 11th in these words. Checked when
     // the answer is shown, since another chat may have saved one meanwhile, and not counting the skill this run replaces.
     const capped = (replaces?: string): boolean => {
       const old = replaces ? h.runInfo.get(replaces)?.skill : undefined
@@ -792,12 +792,12 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
     const s = pick(match) as { thinking: string[]; notes?: (string | ({ type: 'table' } & TablePart))[]; delayMs: number; reply: { text: string }[]; trace: string }
     return re.test(q) ? { thinking: s.thinking, ...(s.notes ? { notes: s.notes.map(note) } : {}), delayMs: s.delayMs, trace: h.k.traceKey(s.trace), parts: [text(s.reply[0].text)] } : null
   }
-  // "Black Friday" is checked before "Friday", so the dictated question gets its own answer. A Library ask (S-38's
+  // "Black Friday" is checked before "Friday", so the dictated question gets its own answer. A Library ask (the
   // library_search and library_get) comes first: "the price list I uploaded" names no other script's words.
   const scripted = libraryScript(h, q, () => plain('price list|uploaded|library', /./)) ?? plain('refund', /refund/i) ?? plain('black friday|run out', /black friday|run out/i)
     ?? plain('purchase order|running late', /purchase orders?|running late/i) ?? plain('friday|feature|email', /friday|feature|email/i)
   if (scripted) return scripted
-  // Off-script (decision D8): what the agent can't answer from the tools, then the suggested questions as chips.
+  // Off-script: what the agent can't answer from the tools, then the suggested questions as chips.
   // The tools it can read now: not the one whose login expired.
   const { connection } = h.read().tools
   const readable = listNames(h.k.tools.connected.filter(k => !connection[k]).map(k => h.k.tools.details[k].name))

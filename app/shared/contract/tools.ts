@@ -5,7 +5,7 @@ import { AttachmentSchema } from './chat.ts'
 import { ConnectionIdSchema, ConnectionPathSchema, ConnectionStateSchema } from './connections.ts'
 
 /**
- * Stage 1 M4 (N35; M4-R2 merges it into the Tools list, M4-U2a shows it): a tool connected by address, as its page
+ * A tool connected by address, as its page
  * reads it. `state`: the hub's word ("Sign in again", "Needs a new key"). `changed`: how many of its confirmed tools
  * are hidden because they changed ("Tools changed"). `adminMaySignIn` with a waiting state: an Admin's step.
  */
@@ -33,31 +33,31 @@ export const ToolDetailSchema = z.object({
   since: InstantSchema.optional(),
   /** A tool being connected: when it goes live. */
   liveBy: InstantSchema.optional(),
-  /** P5: the hub's account id (`slack:workspace`). The client sends this, never the connector key, to the connect, pause and disconnect routes. */
+  /** The hub's account id (`slack:workspace`). The client sends this, never the connector key, to the connect, pause and disconnect routes. */
   accountId: z.string().optional(),
-  /** P5: the member id of who connected it. */
+  /** The member id of who connected it. */
   connectedBy: z.string().optional(),
-  /** P5: the Inhouse team can disconnect it here (OAuth tools only; a tool set up in the deployment's config can't be). */
+  /** The Inhouse team can disconnect it here (OAuth tools only; a tool set up in the deployment's config can't be). */
   canDisconnect: z.boolean().optional(),
-  /** P5: the last disconnect couldn't revoke the tool's access at its source: the team removes the app there too. */
+  /** The last disconnect couldn't revoke the tool's access at its source: the team removes the app there too. */
   revokeFailed: z.boolean().optional(),
-  /** P5: the Inhouse team paused it: still connected, not read. */
+  /** The Inhouse team paused it: still connected, not read. */
   paused: z.boolean().optional(),
-  /** P5: its first login failed and it was never connected (so it isn't in `connected`): when, from the hub's error. */
+  /** Its first login failed and it was never connected (so it isn't in `connected`): when, from the hub's error. */
   loginFailedAt: InstantSchema.optional(),
   /**
-   * Stage 1 M2-I: a write operation on this tool is enabled for the brand (`permission_ceiling`), so the agent may ask to
-   * act on it. Never in a deployable build in M1 and M2 (N2). The product's tool page offers drafting only then.
+   * A write operation on this tool is enabled for the brand (`permission_ceiling`), so the agent may ask to
+   * act on it. The product's tool page offers drafting only then.
    */
   acts: z.boolean().optional(),
-  /** Stage 1 M4: a tool connected by address (absent for a built-in tool). */
+  /** A tool connected by address (absent for a built-in tool). */
   connection: ToolConnectionDetailSchema.optional(),
 })
 export type ToolDetail = z.infer<typeof ToolDetailSchema>
 
 export const CatalogToolSchema = z.object({
   k: z.string(), name: z.string(), desc: z.string(), need: StageIndexSchema.optional(),
-  /** P5: the hub's account id, on a tool the Inhouse team can connect here. The client sends it to the connect route. */
+  /** The hub's account id, on a tool the Inhouse team can connect here. The client sends it to the connect route. */
   accountId: z.string().optional(),
 })
 export type CatalogTool = z.infer<typeof CatalogToolSchema>
@@ -114,7 +114,7 @@ export const ToolsDataSchema = z.object({
   /** How many of `connected` the morning check has read so far: all of them once the agent's data is ready. */
   readDone: z.number().int().nonnegative(),
   /**
-   * Stage 1 M4-R2: the tools connected by address couldn't be read just now (the page lists the built-in tools only and
+   * The tools connected by address couldn't be read just now (the page lists the built-in tools only and
    * says so plainly). Absent when they were read.
    */
   connectionsUnreadable: z.literal(true).optional(),
@@ -129,5 +129,5 @@ export const ToolPausedResultSchema = z.object({ paused: z.boolean() })
 /** Route E's answer. `revoked: false`: the tool's access wasn't revoked at its source (the team removes the app there). */
 export const ToolDisconnectResultSchema = z.object({ revoked: z.boolean() })
 
-/** Route A's answer (W1): where the browser goes to sign in to the tool. */
+/** Route A's answer: where the browser goes to sign in to the tool. */
 export const ToolConnectResultSchema = z.object({ authorizeUrl: z.string().min(1) })

@@ -1,5 +1,4 @@
-// P3's contract for attachment refs and file refusals. Owners: W1's first PR writes `AttachmentRefSchema` and
-// `FileRefusalReasonSchema`, W3 the rest (p3-w1-pr1.md, p3-w3.md; p3-design sections 2 and 8.5).
+// The contract for attachment refs (`AttachmentRefSchema`) and file refusals (`FileRefusalReasonSchema`).
 import { z } from 'zod'
 import { FileRefusalReason } from '../protocol/index.ts'
 import { FileIdSchema } from './chat-ids.ts'
@@ -15,7 +14,7 @@ export type AttachmentRef = z.infer<typeof AttachmentRefSchema>
 export const FileRefusalReasonSchema = FileRefusalReason
 export type FileRefusalReason = z.infer<typeof FileRefusalReasonSchema>
 
-// ---------- W3 (p3-design 3 and 8.5): routes 39 to 41 ----------
+// ---------- Routes 39 to 41 ----------
 
 /** A chat file as routes 39 and 40 show it: an attachment (`input`) or a file a turn saved (`output`). */
 export const ChatFileItemSchema = z.object({

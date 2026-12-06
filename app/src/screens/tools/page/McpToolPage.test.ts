@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
-// The page of a tool connected by address, rendered (Stage 1 M4-U2a). Ways it could break, written first:
+// The page of a tool connected by address, rendered. Ways it could break, written first:
 //  - a Member (or an Admin it wasn't prepared for) gets a field, a sign-in or a key button, or the page reads the connection for them;
 //  - the Admin's sign-in leaves for a page that isn't https, or that isn't the host the card named, or leaves no id for the return;
 //  - the key field can be revealed, keeps what was typed after it's sent, or the key is on the page after it was saved or refused;
 //  - "Needs a new key", "Sign in again" and "Tools changed" show nothing, show the wrong notice, or leave the person with no next step;
 //  - a connected tool with nothing wrong shows a notice;
 //  - the Inhouse team's button doesn't open its own ladder at this connection.
-// Stage 2 S-40 (the one connected tool members may approve, `t:mcp_member_approve`):
+// The one connected tool members may approve (`t:mcp_member_approve`):
 //  - an Admin gets no switch, or the switch writes another key or value, or doesn't take the mark off; a Member gets a switch,
 //    or no plain words for where it stands; a tool marked elsewhere doesn't say turning it on moves it here; a tool that
 //    isn't connected yet shows the row.
@@ -438,7 +438,7 @@ describe('long names and hosts at a phone\'s width (review round 1)', () => {
     await show({ state: 'waiting_signin' }, { name: LONG })
     wraps(button(/^Sign in at a-very-long/))
     fake.read.mockResolvedValue(detailOf())
-    // Ask about is a brand person's (U-12).
+    // Ask about is a brand person's.
     fake.me = { name: 'Sam', role: 'admin', can: ADMIN }
     await show({ state: 'live' }, { name: LONG })
     wraps(button(/^Ask about/))

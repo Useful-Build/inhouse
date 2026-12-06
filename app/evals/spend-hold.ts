@@ -1,6 +1,6 @@
-// S-45 measurement (no model call, no cost): the spend gate's worst-case holds on house's $10 cap, from the gate's own
+// Spend-hold measurement (no model call, no cost): the spend gate's worst-case holds on house's $10 cap, from the gate's own
 // code (`priceWorst`, `inspectRequest`'s clamps, the start hold) and the catalogue's prices, beside the real turn costs
-// of the M6 capability run (2026-12-02, Sonnet 5.5 medium, product target). Prints JSON; the write-up is
+// of the capability run (2026-12-02, Sonnet 5.5 medium, product target). Prints JSON; the write-up is
 // evals/results/2026-12-04-s45-spend-hold.md. Run in app/: `node evals/spend-hold.ts > evals/results/2026-12-04-s45-spend-hold/holds.json`
 import { readFileSync } from 'node:fs'
 import { CATALOG } from '../server/model/catalog.ts'
@@ -13,7 +13,7 @@ const CAP_MICRO = 10_000_000
 const START_HOLD_MICRO = 250_000
 const EXTEND_UNIT_MICRO = 50_000
 const STANDARD = { fast: false, geo: null }
-/** The prompt sizes a call carries: the CLI's first call (~17k written to the cache in M6), mid-chat, and the 600k compaction point. */
+/** The prompt sizes a call carries: the CLI's first call (~17k written to the cache in the capability run), mid-chat, and the 600k compaction point. */
 const CONTEXTS = [20_000, 50_000, 100_000, 200_000, 600_000]
 const usd = (micro: number) => Math.round(micro / 10_000) / 100
 /**
@@ -56,7 +56,7 @@ const models = CATALOG.map(m => {
   return { label: m.label, name: m.name, perContext }
 })
 
-// Real turns: the M6 measured run's 30 repeats (route 42 cost per repeat).
+// Real turns: the capability run's 30 repeats (route 42 cost per repeat).
 const report = JSON.parse(readFileSync(new URL('./results/2026-12-02-m6-capability-run/report.json', import.meta.url), 'utf8')) as {
   rows: { costUsd: number; tokens: { output: number; cacheRead: number; cacheWrite: number }; helpers: number }[]
 }

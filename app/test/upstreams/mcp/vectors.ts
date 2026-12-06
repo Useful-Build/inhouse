@@ -1,4 +1,4 @@
-// Raw request vectors (Stage 1 M4-F, N36, N52): the same bytes go to our fixture and, in M4-C1's differential test, to
+// Raw request vectors: the same bytes go to our fixture and, in the differential test, to
 // the official @modelcontextprotocol/server 2.4.0, and the normalised answers must match. Each names the spec rule it
 // stands for. Bundled into the hub's TEST build only (the seam imports index.ts, not this file, but it stays npm-free).
 //

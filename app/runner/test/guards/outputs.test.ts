@@ -1,8 +1,8 @@
 // The outputs hook (src/guards/outputs.ts). Only files under the session folder's `outputs/` reach the person, so a file
 // tool writing anywhere else in the folder is refused with where to write it instead. Ways it could fail, written first:
-//  1. a deliverable written to the session folder's root goes through (M6 CAP-01 r1 and r2: the person got no file and
+//  1. a deliverable written to the session folder's root goes through (the person got no file and
 //     the agent said it saved one);
-//  2. a file under `outputs/` (CAP-01 r3, nested folders too) is refused;
+//  2. a file under `outputs/` (nested folders too) is refused;
 //  3. a path that only looks like it's under `outputs/` (`outputs/../x`, `outputsx/`, the folder itself) goes through;
 //  4. an edit of an attachment in `inputs/` goes through (it never reaches the person either);
 //  5. a relative path is judged against the session folder rather than the CLI's current folder, or a root file named
@@ -12,11 +12,11 @@
 //     an attachment's suggested copy keeps the store's file id, or a write to the outputs/ or inputs/ folder itself is
 //     pointed at `outputs/outputs`;
 //  8. a refusal leaves no 'deny' audit entry, or one that can't be recorded lets the call run;
-//  9. (S-11) a file whose extension names a type the run can't save (`dashboard.html`) goes through, so the agent says
+//  9. a file whose extension names a type the run can't save (`dashboard.html`) goes through, so the agent says
 //     it saved a file the save then refuses; or the refusal doesn't name the types it can save; or a type the run's
 //     caps allow (all of today's, and HTML once a run's caps carry it) is refused; or a plain text name (`.py`, `.mmd`)
 //     is refused, though it saves as text;
-// 10. (S-13) the refusal for a working file still says it can only be written with Bash, or doesn't name the user's
+// 10. the refusal for a working file still says it can only be written with Bash, or doesn't name the user's
 //     own temp folder, where Write and Edit may now go.
 import { fc, it } from '@fast-check/vitest'
 import type { HookCallbackMatcher, HookInput } from '@anthropic-ai/claude-agent-sdk'
@@ -36,7 +36,7 @@ const R3 = '/work/eval-a15aeda7e27c48398e571d2f'
 const TMP = userPaths('s01').tmp
 const RULES = { tmpDir: TMP, allowedTypes: FILE_CAPS.allowedTypes }
 /** The extensions of types today's caps refuse, written out here (failure 9). */
-// HTML and SVG are saved since S-20 (made safe at save), and GIF since S-16, so they left this list.
+// HTML and SVG are saved now (made safe at save), and so is GIF, so they left this list.
 const REFUSED = ['zip', 'xls', 'doc', 'ppt', 'xlsm', 'docm', 'pptm']
 const savable = (s: string[]) => !REFUSED.some((e) => s.at(-1)!.toLowerCase().endsWith(`.${e}`))
 
@@ -182,7 +182,7 @@ describe('the outputs hook', () => {
     for (const n of ['chart.py', 'flow.mmd', 'notes.yaml', 'README', 'page.html.txt', 'report.pdf.md', '.gitkeep', 'a.htmlx', 'html']) {
       expect(outputsDecision(write(`${R1}/outputs/${n}`, R1), R1, RULES), n).toEqual({})
     }
-    // A working file in the user's own temp folder is the permission rules' call, whatever its type (S-13).
+    // A working file in the user's own temp folder is the permission rules' call, whatever its type.
     expect(outputsDecision(write(`${TMP}/claude-30001/dashboard.html`, R1), R1, RULES)).toEqual({})
   })
 

@@ -1,4 +1,4 @@
-// Stopping a run (ops #52's follow-up, as injection's run.ts since #612): a signal mid-repeat aborts the running turn,
+// Stopping a run (as injection's run.ts does): a signal mid-repeat aborts the running turn,
 // the current repeat's reset still runs (its connections removed), no repeat starts after it, the finished rows and the
 // results are written, the target closes (the eval lease given back) and the run exits with the signal's code. A second
 // signal is only noted.

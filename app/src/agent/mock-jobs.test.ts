@@ -1,4 +1,4 @@
-// Unit and store tests for the demo's long jobs, helpers and web switches (Stage 1 PR 2: J1 to J8).
+// Unit and store tests for the demo's long jobs, helpers and web switches.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { MockAgent } from './mock'
 import type { RunEvent, RunFrame } from './types'
@@ -350,16 +350,16 @@ describe('helper traces and web switches (J6, J7, J8)', () => {
       const texts = evs.flatMap(e => (e.type === 'part' && e.part.type === 'text' ? [e.part] : []))
       return {
         text: texts.map(p => p.text).join('\n'),
-        // S-26 demo parity: an answer that gives a source is marked checked, as the server marks every answer it stores.
+        // Demo parity: an answer that gives a source is marked checked, as the server marks every answer it stores.
         checked: texts.filter(p => /https:\/\//.test(p.text)).every(p => p.linksChecked === true),
         labels,
       }
     }
 
-    // Search the web defaults to on (S-42), and the demo seeds its list of websites (A2): it searches and reads a listed site.
+    // Search the web defaults to on, and the demo seeds its list of websites: it searches and reads a listed site.
     const defaultSearch = await ask('web-key-00', 'Search the web for competitor prices on insulated bottles')
     expect(defaultSearch.text).toContain('Checked the allowed websites')
-    // S-26: a search result on a site the list doesn't hold is given as a source (the chat shows its address as text).
+    // A search result on a site the list doesn't hold is given as a source (the chat shows its address as text).
     expect(defaultSearch.text).toContain('Also in the search results (not opened): [Trailgear insulated bottles](https://trailgear.example.test/bottles/insulated-750)')
     expect(defaultSearch.labels).toContain('Searching the web')
     expect(defaultSearch.labels).toContain('Reading a web page')
@@ -383,7 +383,7 @@ describe('helper traces and web switches (J6, J7, J8)', () => {
     await l.mock.setToggle('t:websearch', true)
     const emptyHosts = await ask('web-key-02', 'Search the web for competitor prices on insulated bottles')
     expect(emptyHosts.text).toContain('Websites it may read is empty')
-    // S-26: the search's own results are the sources.
+    // The search's own results are the sources.
     expect(emptyHosts.text).toContain('Sources: [Trailgear insulated bottles](https://trailgear.example.test/bottles/insulated-750), [Peak Supply 750ml bottles](https://peaksupply.example.test/insulated)')
     expect(emptyHosts.labels).toContain('Searching the web')
     expect(emptyHosts.labels).not.toContain('Reading a web page')
@@ -425,7 +425,7 @@ describe('helper traces and web switches (J6, J7, J8)', () => {
       const tr = await l.mock.getTrace(s.turnId)
       return { text: evs.filter(e => e.type === 'part').map(e => (e.type === 'part' && e.part.type === 'text' ? e.part.text : '')).join('\n'), labels: tr?.steps.map(st => st.label) ?? [] }
     }
-    // Never saved (A2): the list is the default, so no website opens, and the answer points to an admin.
+    // Never saved: the list is the default, so no website opens, and the answer points to an admin.
     const unlisted = await ask('open-key-00', 'Check https://anywhere.example.test/bottles')
     expect(unlisted.text).toContain("isn't in Websites it may read")
     expect(unlisted.text).toContain('An admin can add it there')
@@ -619,7 +619,7 @@ describe('round 2 parity fixes (issues 677, 678, 681, 682, 683, 684)', () => {
     expect(evLive.some(e => e.type === 'job.started')).toBe(false)
     expect(await l.mock.job('catalog-audit')).toMatchObject({ jobId: 'j_demoCatalogAudit000001', state: 'running' })
 
-    // Case 1b: scripted maxTurns/turnBudget while catalog-audit runs does not overwrite the running job (issue 684).
+    // Case 1b: scripted maxTurns/turnBudget while catalog-audit runs does not overwrite the running job.
     for (const [kind, reason] of [['maxTurns', 'max_turns'], ['turnBudget', 'turn_budget']] as const) {
       l.mock.scriptNextTurn(kind)
       const evScript: RunEvent[] = []

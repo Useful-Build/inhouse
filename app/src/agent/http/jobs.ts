@@ -1,4 +1,4 @@
-// Stage 1 M1-D (N3, N18): a chat's long job over HTTP (routes 100 and 101). No zod here (the entry's size budget,
+// A chat's long job over HTTP (routes 100 and 101). No zod here (the entry's size budget,
 // schemas.ts): the transport parses each answer with the lazily loaded schemas.
 import type { ChatJob, Job } from '../../../shared/contract/jobs'
 import type { Transport } from './transport'

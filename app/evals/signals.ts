@@ -1,4 +1,4 @@
-// The signals that cancel an eval run, with their exit codes, for every runner (#711, #719): a Ctrl-C (SIGINT), a hangup
+// The signals that cancel an eval run, with their exit codes, for every runner: a Ctrl-C (SIGINT), a hangup
 // (SIGHUP: a closed terminal or a dropped SSH session, whose default would end the run with no give-back, its lease, shop
 // override or Slack left behind) and a job's stop (SIGTERM).
 export const CANCEL_SIGNALS = [['SIGINT', 130], ['SIGHUP', 129], ['SIGTERM', 143]] as const
@@ -12,7 +12,7 @@ export interface SignalHost {
 
 /**
  * The real process as a SignalHost. `on`, never `once`: a handler that unregisters itself on the first signal leaves a second
- * Ctrl-C to Node's default, which ends the runner with no give-back (#737 review). Each runner guards against a second run of
+ * Ctrl-C to Node's default, which ends the runner with no give-back. Each runner guards against a second run of
  * its own handler instead (a `stopping` flag).
  */
 export const signalHost = (proc: Pick<NodeJS.Process, 'on' | 'exit'> = process): SignalHost => ({

@@ -1,4 +1,4 @@
-// One tool connected by address in the Tools list (Stage 1 M4-U2a): its tile, name, what it's for and its status by the same rule as
+// One tool connected by address in the Tools list: its tile, name, what it's for and its status by the same rule as
 // its page. A tool that has worked sits under Connected and says what's wrong in amber; one still being set up sits under Being
 // connected with a quiet tag, and an Admin sees "Waiting for you" on the one prepared for them.
 import { Badge } from '@/components/ui/badge'

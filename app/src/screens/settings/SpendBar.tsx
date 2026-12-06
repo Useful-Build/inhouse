@@ -1,4 +1,4 @@
-// This month's spend against the monthly cap, with the Inhouse ceiling when one is set (Stage 2 A3, mockup 3C). It sits above
+// This month's spend against the monthly cap, with the Inhouse ceiling when one is set. It sits above
 // the cap field on the Spending cap page, so the person sees how much room is left before changing the cap. Read-only: the
 // cap is the field below, and a cap over the ceiling is refused right under it.
 import { cn } from '@/lib/utils'

@@ -8,7 +8,7 @@ export const RESOURCE_KEYS = [
   'models', 'chat', 'library',
 ] as const
 
-/** The actions the UI asks `me().can` about, each tied to one access-matrix row (p2-design.md section 3). */
+/** The actions the UI asks `me().can` about, each tied to one access-matrix row. */
 export const CAN_KEYS = [
   'invite', 'changeRole', 'remove', 'editBrandSettings', 'editTechnical', 'switchModel', 'grantSupport',
   'viewMembers', 'viewAudit', 'exportAudit', 'approveMemory', 'exportData',
@@ -26,10 +26,10 @@ export const GRANT_HOURS = [1, 4, 24, 72] as const
 /** The longest request to the Inhouse team, in characters (the server's bound; the team window's counter). */
 export const TEAM_REQUEST_TEXT_MAX = 1000
 
-/** The most live (not deleted) team routines a brand may have (#312 review M2). System routines don't count. */
+/** The most live (not deleted) team routines a brand may have System routines don't count. */
 export const MAX_TEAM_ROUTINES = 50
 
-/** The most runs route 86 answers for one routine (master plan decision 8). */
+/** The most runs route 86 answers for one routine. */
 export const ROUTINE_RUNS_MAX = 20
 
 /** How a routine's run went, in the panel's closed list (route 86). */

@@ -1,4 +1,4 @@
-// Chats over HTTP (P3, p3-design section 3, routes 22 to 28 and 49). Each helper builds one request; the caller (client.ts)
+// Chats over HTTP (routes 22 to 28 and 49). Each helper builds one request; the caller (client.ts)
 // keeps each chat's `rev` and sends it as `ifRev`. Bodies come from the lazily loaded schemas (`Contract`), so a body the
 // server would refuse is refused here first. Plain code, no zod (the entry's size budget, schemas.ts).
 import type { ChatList, ChatPage } from '../types'

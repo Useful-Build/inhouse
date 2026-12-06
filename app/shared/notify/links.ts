@@ -1,7 +1,7 @@
-// The app links a notice may carry (P5 W4, p5-w4.md section 5, OC-W4-1 and OC-W4-8). Pure, with no imports at all, so
+// The app links a notice may carry. Pure, with no imports at all, so
 // the hub's bundle can include it as well as the server. A link is never parsed out of model text: it comes from a typed
-// `{ kind, id? }` and this table alone turns it into a path (Slack) or the bell's link (P4's notice link shape).
-// Deviation agreed with the orchestrator (B2, 2026-11-21): P4's bell link has no approval or routine id, so those go to
+// `{ kind, id? }` and this table alone turns it into a path (Slack) or the bell's link.
+// The bell link has no approval or routine id, so those go to
 // their page on the bell while Slack keeps the id in its path.
 
 export const LINK_KINDS = ['approval', 'chat', 'today', 'activity', 'routine'] as const
@@ -9,10 +9,10 @@ export type LinkKind = (typeof LINK_KINDS)[number]
 
 export type NoticeLinkInput = { kind: LinkKind; id?: string }
 
-/** P4's bell link (`AgentNotificationSchema.shape.link`), written out here so this file imports nothing. */
+/** The bell link (`AgentNotificationSchema.shape.link`), written out here so this file imports nothing. */
 export type BellLink = { to: 'page'; page: 'today' | 'approvals' | 'activity' | 'routines' } | { to: 'chat'; id: string }
 
-/** The app's id rule for chats, approvals and routines (P3's chat id, P4's notice link id). */
+/** The app's id rule for chats, approvals and routines (a chat id, a notice link id). */
 const APP_ID = /^[A-Za-z0-9_-]{1,64}$/
 
 type Row = { needsId: boolean; path: (id: string) => string; bell: (id: string) => BellLink }
@@ -46,7 +46,7 @@ export function linkPath(link: unknown): string | null {
   return ok ? TABLE[ok.kind].path(ok.id ?? '') : null
 }
 
-/** The bell's link for a checked link; Today when there's none or it's unusable (P4's notices always carry a link). */
+/** The bell's link for a checked link; Today when there's none or it's unusable (notices always carry a link). */
 export function bellLink(link: unknown): BellLink {
   const ok = checkLink(link)
   return ok ? TABLE[ok.kind].bell(ok.id ?? '') : { to: 'page', page: 'today' }

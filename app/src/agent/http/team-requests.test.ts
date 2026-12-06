@@ -1,4 +1,4 @@
-// Requests to the Inhouse team over a fake `fetch` (P6a W3, routes 80, 81 and 83). Ways it could show a person the wrong
+// Requests to the Inhouse team over a fake `fetch` (routes 80, 81 and 83). Ways it could show a person the wrong
 // thing, written down first:
 //  - "Requested" on a tool or skill that has no open request, or missing on one that has;
 //  - Request sent as the wrong kind or subject, or the team window's words lost on the way (text, kind);

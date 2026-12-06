@@ -1,4 +1,4 @@
-// Data and access (P8a row D): the retention row's next cleanup and "Export everything" (routes 95 and 96). Plain
+// Data and access: the retention row's next cleanup and "Export everything" (routes 95 and 96). Plain
 // values and one pure function, no imports, so the client and the server read the same numbers (route 96's answer
 // schema is data-access-check.ts, which the client loads with its other schemas).
 //

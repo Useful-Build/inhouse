@@ -3,7 +3,7 @@
 //  1. a value one accepts and the other refuses (a trim, a length bound, the money range, a member id, `anyone`);
 //  2. a key one knows and the other doesn't, or the two put in different scopes;
 //  3. an option list the table offers that the zod enum doesn't take;
-//  4. (Stage 2 S-40) the connected tool's id rule differs from connections.ts's, or `membersApproveTool` reads anything
+//  4. the connected tool's id rule differs from connections.ts's, or `membersApproveTool` reads anything
 //     but a connection's id as a mark.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'

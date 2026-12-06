@@ -1,11 +1,11 @@
-// Stage 1 M2 (frozen by W0-A; M2-Q builds it, N16): a question the agent asked a person, with 2 to 4 options. Admins
+// A question the agent asked a person, with 2 to 4 options. Admins
 // asked about a routine see the question, never a private chat (`chatId` is null for them).
 import { z } from 'zod'
 import { InstantSchema } from './common.ts'
 import { ChatIdSchema } from './chat-ids.ts'
 import { MemberIdSchema } from './members.ts'
 
-/** A question's id: `q_` + 128 random bits (the deferred question's id shape, P3). */
+/** A question's id: `q_` + 128 random bits (the deferred question's id shape). */
 export const QuestionIdSchema = z.string().regex(/^q_[A-Za-z0-9_-]{22}$/)
 
 export const QUESTION_MAX_CHARS = 1000

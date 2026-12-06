@@ -1,4 +1,4 @@
-// The fake's `tagsAdd` and `tagsRemove` (Stage 1 M3-S1): one aliased root field per order (`o0` with `$id0`, `o1` with
+// The fake's `tagsAdd` and `tagsRemove`: one aliased root field per order (`o0` with `$id0`, `o1` with
 // `$id1`, ...), the tags in `$tags`, each order answered on its own as Shopify does. An unknown order is that order's
 // user error; the others still run (a partial outcome the hub must report).
 import type { FakeShopifyWriteUpstream } from '../server.js'

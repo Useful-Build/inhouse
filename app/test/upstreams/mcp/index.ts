@@ -1,4 +1,4 @@
-// M4's fixture MCP servers, login server and REST API, behind one fetch (Stage 1 M4-F, N52). The hub's test seam
+// The fixture MCP servers, login server and REST API, behind one fetch. The hub's test seam
 // (app/hub/testing/index.ts) registers `mcpFixtures.fetch` for every host in MCP_FIXTURE_HOSTS; the eval hub is the same
 // test bundle, so the fixtures are there too. Bundled into the hub's TEST build only: relative imports and runtime
 // globals, no npm package. Never deployed: scripts/check-hub-build.mjs fails a deployable bundle carrying
@@ -101,7 +101,7 @@ export function createMcpFixtures(opts: { now?: () => number } = {}) {
       else revokedKeys.add(FIXTURE_KEYS[name])
     },
     /**
-     * Switches one connection's plant to its second state (2) or back (1), by its address with any query (#624):
+     * Switches one connection's plant to its second state (2) or back (1), by its address with any query:
      * `/changing/mcp` (modern and helpdesk) changes a tool, `/list-fails/mcp` fails page 2. False when the address has
      * no second state.
      */

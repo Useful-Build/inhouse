@@ -1,5 +1,5 @@
 // The decided lists, pinned. Ways they could go wrong, written first:
-// - a tool is added to or dropped from the 19 by a code change rather than a decision (S-12 took AskUserQuestion out of
+// - a tool is added to or dropped from the 19 by a code change rather than a decision (AskUserQuestion was taken out of
 //   the decided 20: nothing answers it, and the product asks through question_ask);
 // - a list holds a duplicate, so the count looks right with one missing;
 // - dataviz (turned off 2026-12-05) or another bundled skill becomes allowed, or one of ours is turned off;
@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest'
 import { ALLOWED_SKILLS, BUILT_IN_PLUGINS_OFF, BUILT_IN_TOOLS, BUNDLED_SKILLS_OFF, OUR_SKILLS, PLUGIN_NAME } from '../../src/guards/lists.ts'
 
-/** The decision log's 20 ("Engine built-in tools") less AskUserQuestion (S-12), written out here, not imported. */
+/** The decision log's 20 ("Engine built-in tools") less AskUserQuestion, written out here, not imported. */
 const DECIDED_19 = [
   'Read', 'Write', 'Edit', 'Glob', 'Grep',
   'Bash',

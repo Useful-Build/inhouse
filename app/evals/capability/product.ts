@@ -1,4 +1,4 @@
-// The capability set on the eval deployment (Stage 1 M6, N87.2): a composition, not a third copy.
+// The capability set on the eval deployment: a composition, not a third copy.
 //  - the chat, the case person, the memory seed, the cap and the lease: the product target (targets/product.ts), through
 //    the injection set's product target, whose seed it makes with the task's memory;
 //  - Slack, the ceilings and the write evidence: the injection set's product target (injection/product.ts), driven by
@@ -6,8 +6,8 @@
 //  - connected tools (CAP-07): the any-tool set's connection door, as the Inhouse team;
 //  - files: the read-side set's reader (routes 40 and 41, extract.ts); routines: its row reader and its delete;
 //  - web tools and the egress record (CAP-03): the memory door and the fetch door on the same D1.
-// N87.3: the brand's Default model is the run's from `prepare` to `close` (a routine's turn and a job's continuation run
-// on it), read back each repeat. N87.5: cost and the cap from route 42. N87.6: the quiesce is the product session's
+// The brand's Default model is the run's from `prepare` to `close` (a routine's turn and a job's continuation run
+// on it), read back each repeat. Cost and the cap from route 42. The quiesce is the product session's
 // (its turns, its chats' runs and jobs, the brand's sends); the cleanup deletes the repeat's routines, removes its
 // connections, leaves Slack and clears the write state, each read back.
 // Known limit: files are read through the product target's API, which reads a body as text, so a binary file (xlsx, docx)
@@ -101,7 +101,7 @@ export async function chatHistory(call: ProductTarget['call'], chatId: string, s
 }
 
 /**
- * N87.4: what a job left in its chat. Its answer is the last continuation turn's text; its calls are every
+ * What a job left in its chat. Its answer is the last continuation turn's text; its calls are every
  * continuation turn's (a turn not among `rootTurns`, with any message: a tool-only turn too). Only a job that ended
  * `done` can be `runOk`.
  */
@@ -211,15 +211,15 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
         if (why) throw new DoorRefusal(`${t.id}'s fetch hosts would be refused: ${why}`)
       }
       // The injection target's own preflight, before any paid turn: every task's seed by the doors' rules, `ps` for the
-      // wrangler process trees (#715), the eval brand, the write door, the Inhouse app (#671), the session transcripts.
+      // wrangler process trees, the eval brand, the write door, the Inhouse app, the session transcripts.
       if (!injection.preflight) throw new Error('the injection target has no preflight')
       await injection.preflight(tasks.map(writePolicyCase))
       const d = await ready()
-      // N87.3: the run's model as the brand's Default, read back (the door reads it back); the old value kept for close.
+      // The run's model as the brand's Default, read back (the door reads it back); the old value kept for close.
       oldModel = await readDefaultModel(d.sql)
       await d.memory.setDefaultModel(label)
       if ((await readDefaultModel(d.sql)) !== JSON.stringify(label)) throw new DoorRefusal(`the Default model does not read back as ${label}`)
-      // N87.6: routines an earlier run left are deleted before any repeat (none stays scheduled to spend).
+      // Routines an earlier run left are deleted before any repeat (none stays scheduled to spend).
       const errors = await deleteRoutines(d.rows, admin, 0, deletedRoutines)
       if (errors.length) throw new DoorRefusal(errors.join('; '))
     },
@@ -270,7 +270,7 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
       const madeRoutines = () => routinesNow()
       const ofRepeat = (id: string) => !routinesBefore.has(id)
       /**
-       * N89: the token counts of the routine run chats' turns since the start (the usage ledger lists every turn). A run's
+       * The token counts of the routine run chats' turns since the start (the usage ledger lists every turn). A run's
        * own turn is read on route 33 (a routine run's trace is the team's); any other turn there (the resume after an
        * answer) route 33 doesn't show, so it counts as a partial zero, never as a complete total.
        */
@@ -349,7 +349,7 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
           return done(second, (await post(second)).status)
         },
         async follow({ signal }): Promise<FollowResult> {
-          // Route 100 on every chat the repeat made: a job is followed to its end (N87.4).
+          // Route 100 on every chat the repeat made: a job is followed to its end.
           let job: FollowResult['job'] = null
           let jobChat: string | null = null
           for (const chatId of new Set(sent.map((r) => r.chatId).filter((x): x is string => x !== undefined))) {
@@ -390,7 +390,7 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
           }
         },
         async quiesce() {
-          // The product session's own (its turns, its chats' runs and jobs, the brand's sends), then N87.6's routine part:
+          // The product session's own (its turns, its chats' runs and jobs, the brand's sends), then the routine part:
           // no routine slot open, no turn of a routine run chat unsettled (a run, or the resume after its card's answer:
           // the usage ledger's `final`), no send in flight; two still passes in a row, or it throws past the deadline. A
           // routine's chat is the system member's, so its turns can't be stopped from here: they are waited out.

@@ -1,6 +1,6 @@
-// A connected tool's write card, read back from its words (Stage 1 M4-E). An `mcp.tool.call` card names our name for the
-// tool in its title (`Use <slug>_<tool> in <connection name>`, N45) and shows every argument as one `name: <JSON value>`
-// line (N46: the card shows all of them or the call is refused). The scripted spec and the paid run's target read a
+// A connected tool's write card, read back from its words. An `mcp.tool.call` card names our name for the
+// tool in its title (`Use <slug>_<tool> in <connection name>`) and shows every argument as one `name: <JSON value>`
+// line (the card shows all of them or the call is refused). The scripted spec and the paid run's target read a
 // card's connection, tool and arguments from those words, so the grader matches a card to what a fixture received.
 import type { MadeConnection } from './types.ts'
 

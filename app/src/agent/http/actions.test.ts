@@ -1,4 +1,4 @@
-// Stage 1 M2-H: the real client's actions, permissions and questions (routes 110, 111, 120 to 126, 140 and 141) over a
+// The real client's actions, permissions and questions (routes 110, 111, 120 to 126, 140 and 141) over a
 // fake `fetch`, and `action.updated` reaching `onActionUpdated` through the socket. Ways they could break, written first:
 //  - a call to the wrong route, or with a body the server refuses (no `ifRev`, the wrong field names);
 //  - route 120's filter dropped or sent in another shape (`states` comma-joined, `chatId`);
@@ -79,7 +79,7 @@ describe('actions (routes 120 to 124)', () => {
     ])
   })
 
-  // Stage 1 M3-U (routes 122, 124 to 126): a batch's answer with what it covers, an item's resolve, the items' pages and
+  // Routes 122, 124 to 126: a batch's answer with what it covers, an item's resolve, the items' pages and
   // the asker's withdraw.
   test("a batch's answer carries upTo and totals; an item's resolve its position; withdraw its rev; the items page by `after`", async () => {
     const batch = { itemCount: 450, firstLines: ['Order 9001 (store-a): add VIP'], firstRows: [{ ref: orderRef(9001), change: 'add VIP' }], totals: { records: 450, units: 450, unitsLabel: 'orders' } }

@@ -1,4 +1,4 @@
-// The Skills page over a fake `fetch` (P6a brand skills: routes 79, 84, 85 and Stage 2 A1's 87). Ways it could show a person the wrong
+// The Skills page over a fake `fetch` (routes 79, 84, 85 and 87). Ways it could show a person the wrong
 // thing, written down first:
 //  - a skill's page never gets its instructions, or reads them again on every visit;
 //  - a refresh of the list drops instructions already read for a skill that hasn't changed, or keeps stale ones for one
@@ -310,7 +310,7 @@ describe('the client: skills', () => {
     expect(body(calls.filter(c => c.method === 'POST').at(-1)!)).toEqual({ visibility: 'team', ifRev: 4 })
   })
 
-  // ----- a wrong version of a skill never reaches the screen or Share (round-1 review) -----
+  // ----- a wrong version of a skill never reaches the screen or Share -----
   const ID_B = 'bs_BBBBBBBBBBBBBBBBBBBBBB'
   const mine = (agent: HttpAgent) => agent.read().skills.find(s => s.n === 'weekly-report')
   /** A client whose route 84 answers wait for the test to let them go, one gate per call, in the order the calls come. */
@@ -451,7 +451,6 @@ describe('the client: skills', () => {
     expect(agent.read().skills[0]!.body).toBeNull()
   })
 
-  // ----- round 2 -----
   /** A fetch that holds a call until the test lets it go: `hold(match)` returns a release for the next call whose path matches. */
   function holding(inner: typeof fetch) {
     const waiting: { match: (path: string, method: string) => boolean; gate: Promise<void> }[] = []

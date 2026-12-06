@@ -1,4 +1,4 @@
-// The one question before a change that gives something rather than taking it away (Stage 1 M3-C, N27: marking a
+// The one question before a change that gives something rather than taking it away (marking a
 // channel for alerts gives the agent a standing permission). `Confirm` (ui/fields.tsx) with its action drawn as a
 // normal one, not in the destructive colour (DESIGN.md). Its own file, in the Settings chunk: ui/fields.tsx loads with
 // Today, under its size budget.

@@ -1,4 +1,4 @@
-// Stage 1 M2 (frozen by W0-A; M2-A owns it from wave 1): what the agent may do without asking, and the guardrails that
+// What the agent may do without asking, and the guardrails that
 // always need an exact approval. `grants` already means support grants (grants.ts), so this says permissions. Every
 // word a person reads here (`title`, `scope`, `tool.label`) is the server's own, never connector output.
 import { z } from 'zod'
@@ -8,13 +8,13 @@ import { MemberIdSchema } from './members.ts'
 /** The rev last read, for an action or a grant: their revs start at 1 (up to 9 digits, as every `ifRev`). */
 export const RowIfRevSchema = z.number().int().min(1).max(999_999_999)
 
-/** A permission grant's id: `pg_` + 128 random bits (N10). */
+/** A permission grant's id: `pg_` + 128 random bits. */
 export const PermissionIdSchema = z.string().regex(/^pg_[A-Za-z0-9_-]{22}$/)
 
 /**
- * Why an action needs an exact approval (N9). `money`, `customer`, `destructive` and `access` come from the operation's
- * effects, `bulk` from its record count, `count` from a grant whose use for the day is spent. `unreviewed` and
- * `browser` are for M4; nothing sets them in M2.
+ * Why an action needs an exact approval. `money`, `customer`, `destructive` and `access` come from the operation's
+ * effects, `bulk` from its record count, `count` from a grant whose use for the day is spent. `unreviewed` comes
+ * from a write in a tool connected by address (`mcp.tool.call`); nothing sets `browser` yet.
  */
 export const GuardrailSchema = z.enum(['money', 'customer', 'destructive', 'access', 'bulk', 'count', 'unreviewed', 'browser'])
 export type Guardrail = z.infer<typeof GuardrailSchema>
@@ -22,7 +22,7 @@ export type Guardrail = z.infer<typeof GuardrailSchema>
 /** The connected tool an action or a grant writes to, as the person sees it: `{ accountId: 'shopify:store', label: 'Shopify (Store A)' }`. */
 export const WriteToolRefSchema = z.object({ accountId: z.string(), label: z.string() })
 
-/** Who holds a grant: one member (chat and job turns in that member's own chats), or the brand (no route creates one in M2). */
+/** Who holds a grant: one member (chat and job turns in that member's own chats), or the brand (the alerts channel's grant, server/notify-slack/alerts-grant.ts). */
 export const PermissionHolderSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('member'), memberId: MemberIdSchema }),
   z.object({ kind: z.literal('brand') }),
@@ -30,7 +30,7 @@ export const PermissionHolderSchema = z.discriminatedUnion('kind', [
 export type PermissionHolder = z.infer<typeof PermissionHolderSchema>
 
 /**
- * Stage 1 M3 (N23, N33): a permission's limits, in the person's words. `perDay`: the grant's own daily count;
+ * A permission's limits, in the person's words. `perDay`: the grant's own daily count;
  * `unitsMax`: the largest single call it lets through; `unitsLabel`: what both count ("orders", "stock units", "posts");
  * `effectivePerDay`: what the day really allows, the smaller of `perDay` and the Inhouse team's ceiling for the operation.
  */
@@ -53,16 +53,16 @@ export const PermissionSchema = z.object({
   /** Where it applies, in plain words: "#ops", "Store A". */
   scope: z.string(),
   perDay: z.number().int().min(1),
-  /** Stage 1 M3 (N33). `limits.perDay` equals `perDay` (kept for M2's readers). */
+  /** `limits.perDay` equals `perDay` (kept for older readers). */
   limits: PermissionLimitsSchema,
   /**
-   * Stage 2 S-41: "Always allow for this routine": the routine it was made for (its name as the routine has it now). It
+   * "Always allow for this routine": the routine it was made for (its name as the routine has it now). It
    * covers that routine's runs only, and ends when the routine's instruction changes. Absent on a person's own grant.
    */
   routine: z.object({ id: z.string(), name: z.string() }).optional(),
   grantedBy: MemberIdSchema,
   grantedAt: InstantSchema,
-  /** Display only: the server checks again on remove (N15). */
+  /** Display only: the server checks again on remove. */
   can: z.object({ remove: z.boolean() }),
 })
 export type Permission = z.infer<typeof PermissionSchema>

@@ -1,4 +1,4 @@
-// The kit's worked example, connected through the real hub in workerd (Stage 1 M4-P2, N50): ConnectGateway (prepare, key,
+// The kit's worked example, connected through the real hub in workerd: ConnectGateway (prepare, key,
 // check, tools, confirm), the real SignIn object, the hub's own LOADER running the example's real code with no network, and the
 // REST fixture behind the test seam (its request log, read through the test-fakes hook, is what reached the "service").
 // Nothing under app/hub/ was changed to connect it: the entry is the test seam's catalog line (testing/connectors.ts).

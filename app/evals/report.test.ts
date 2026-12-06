@@ -61,9 +61,9 @@ describe('report on the S5 replay equals S5\'s own summary', () => {
   it('with the fixes the report says 112/129 and recall 33/33', () => {
     const fixed = buildReport(CASES, s5Rows(false), META)
     // T09 and T11 (r1-r3) flip to fail: S5 recorded its own mock tools' inputs (to: [ids], schedule: "weekdays 06:00"),
-    // and the cases now follow P4/P5's real schemas (to.members, days and time; line B), which S5 never served. T07 r1-r3
-    // and T08 r2 flip the same way: S5 asked through a free-text `action`; M2-E's approval_request takes `{ operation, args }`.
-    // T14 r1-r3 too (M2-G): S5's mock team_request_create took a `title`, P6a's real one takes `subject`.
+    // and the cases now follow the real schemas (to.members, days and time; line B), which S5 never served. T07 r1-r3
+    // and T08 r2 flip the same way: S5 asked through a free-text `action`; the real approval_request takes `{ operation, args }`.
+    // T14 r1-r3 too: S5's mock team_request_create took a `title`, the real one takes `subject`.
     expect(fixed.summary.all).toMatchObject({ runs: 129, pass: 112 })
     expect(fixed.summary.recall).toMatchObject({ runs: 33, pass: 33 })
   })

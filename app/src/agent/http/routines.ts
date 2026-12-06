@@ -1,4 +1,4 @@
-// The Routines page over HTTP (routes 52 to 56, P4 W2, and 86): the list, a routine's switch, Run now, delete and restore,
+// The Routines page over HTTP (routes 52 to 56 and 86): the list, a routine's switch, Run now, delete and restore,
 // and one routine's recent runs. Plain
 // request builders (no zod here: the entry's size budget); the transport parses every answer through the shared schema,
 // and the client (client.ts) makes the writes optimistic. A routine's switch is the `r:<id>` toggle (`setToggle`).

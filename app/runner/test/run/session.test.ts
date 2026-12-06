@@ -19,7 +19,7 @@
 // - a stop during the restore waits for it (past the stop's deadline);
 // - a first run that wrote no main transcript sends no checkpoint (the Worker could never mark it waiting) or a
 //   non-empty one; a resume that wrote none sends a checkpoint it can't back (protocol v2's checkpoint is the store's
-//   total, which only a load can tell: R3's second PR).
+//   total, which only a load can tell).
 import { execFileSync, spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -170,7 +170,7 @@ describe('runSession', () => {
     })
     expect(options.resume).toBeUndefined()
     // The model settings (Claude Code's env-vars page): every alias on a model the egress allows, the default subagent
-    // model the turn's (not forced: a helper's definition outranks it, N6), compaction at 600,000 (the 1M window kept).
+    // model the turn's (not forced: a helper's definition outranks it), compaction at 600,000 (the 1M window kept).
     // The session env comes first, merged, not replaced.
     expect(options.env).toEqual({
       PATH: '/bin',
@@ -201,7 +201,7 @@ describe('runSession', () => {
     expect(options.systemPrompt).toBe('You answer for the brand.')
   })
 
-  // Stage 1 (N6): the `actions` server is there only when the run config's `actions` is true; absent or false, the
+  // The `actions` server is there only when the run config's `actions` is true; absent or false, the
   // session has the two servers it has today.
   it.each([
     [undefined, false],
@@ -736,7 +736,7 @@ describe('the run lifecycle', () => {
     expect(h.events()[1]).toEqual({ type: 'checkpoint', mainEntries: 0, lastUuid: null, lastUuidIndex: null, runEntries: 0 })
   })
 
-  // #132's interim rule (a resume that wrote nothing was always a mirror_error) is replaced by the real load: a resume
+  // The old interim rule (a resume that wrote nothing was always a mirror_error) is replaced by the real load: a resume
   // that loaded its transcript and wrote nothing checkpoints the store's state (the resume verification tests below).
   // One whose query got a result without ever calling the store fails `store` (nothing proved the transcript), but the
   // store is untouched: no checkpoint and no mirror error, so the chat keeps its last good state.
@@ -783,7 +783,7 @@ describe('the run lifecycle', () => {
     expect(egress.files.get('outputs/answer.txt')?.contentType).toBe('text/plain')
   })
 
-  // S-38. Ways it could fail, written first: the copy library_get made isn't in inputs/ when the model reads the answer;
+  // Ways it could fail, written first: the copy library_get made isn't in inputs/ when the model reads the answer;
   // the hook brings in something other than the path the tool answered, or says a path is here that isn't (a file the
   // start left out, answered again by a dedup hit); the run's one restore budget resets per call; a file left out (or a
   // failed bring-in) isn't said to the agent; a refusal or another tool's PostToolUse brings anything in.
@@ -969,7 +969,7 @@ describe('the run lifecycle', () => {
     expect(holder.h.sent.filter((m) => JSON.stringify(m) === '{"type":"query_started"}')).toHaveLength(1)
   })
 
-  // #137 review round 1 (high): a resume that ends before the SDK's first store call keeps its own terminal, sends no
+  // A resume that ends before the SDK's first store call keeps its own terminal, sends no
   // query_started, and emits no checkpoint or mirror error (the root's released is then { checkpoint: null,
   // queryRan: false }: lifecycle.test.ts proves that end to end with this core). Each failed on 52bd866.
   describe('a resume that ends before the SDK touched the store', () => {
@@ -1223,9 +1223,9 @@ describe('sessionEnv', () => {
         'PATH', 'HOME', 'TMPDIR', 'USER', 'LOGNAME', 'LANG', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_API_KEY', 'INHOUSE_PROXY_URL',
         'CLAUDE_CODE_DISABLE_AUTO_MEMORY', 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC', 'DISABLE_AUTOUPDATER',
         'MCP_CONNECTION_NONBLOCKING', 'MCP_CONNECT_TIMEOUT_MS',
-        // S-09: matplotlib's config and cache, in the user's own temp folder.
+        // Matplotlib's config and cache, in the user's own temp folder.
         'MPLCONFIGDIR',
-        // Stage 1 (N6, N14): the helpers' caps, the foreground switches and the MCP tool timeout.
+        // The helpers' caps, the foreground switches and the MCP tool timeout.
         'CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH', 'CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS', 'CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS',
         'CLAUDE_CODE_FORK_SUBAGENT', 'CLAUDE_CODE_DISABLE_BACKGROUND_TASKS', 'CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS', 'MCP_TOOL_TIMEOUT',
       ].sort(),
@@ -1249,7 +1249,7 @@ describe('sessionEnv', () => {
 })
 
 describe('the production wiring', () => {
-  // R2 wired the real guards: the session's guards are production ones, and the root refuses to start on a host whose
+  // The real guards are wired: the session's guards are production ones, and the root refuses to start on a host whose
   // /etc/passwd lacks the image's session user pool (any test host).
   it('wires the real guards, and the root refuses a host without the session user pool', () => {
     expect(productionQueryGuards().kind).toBe('production')
@@ -1307,7 +1307,7 @@ describe('the production wiring', () => {
       effort: 'low', maxTurns: 1, maxBudgetUsd: 1, webFetchDomains: [],
       fileCaps: { maxFileBytes: 1, maxFilesPerTurn: 1, maxRestoreBytes: 0, allowedTypes: [] },
     })
-    // The run's real audit transport (R1's, src/session/core.ts), on a channel this test answers for the root.
+    // The run's real audit transport (src/session/core.ts), on a channel this test answers for the root.
     let run: RunContext | undefined
     const q = fakeQuery([assistant], { holdUntilInterrupt: true })
     const h = harness(q.query, { kind: 'test', apply: (o, _c, r) => ((run = r), o) })
@@ -1387,7 +1387,7 @@ describe('imports', () => {
   })
 })
 
-// Structured output (R3 follow-up). Ways it could fail, written first:
+// Structured output. Ways it could fail, written first:
 // - the format isn't passed to the SDK, or is passed when not asked for;
 // - a success's structured_output doesn't reach the terminal event, or reaches it when not asked for;
 // - a success without one, one over 64 KB, or the SDK's retries running out ends as anything but failed structured_output
@@ -1453,7 +1453,6 @@ describe('structured output', () => {
     expect(terminal(h)).not.toHaveProperty('structuredOutput')
   })
 
-  // #151 review round 1.
   it('asked: a clean end of any subtype without an output (error_max_turns, is_error false) fails structured_output; is_error true keeps finished', async () => {
     const maxTurns = harness(fakeQuery([{ ...(result as object), subtype: 'error_max_turns', is_error: false } as unknown as SDKMessage]).query)
     maxTurns.deliver({ type: 'run', config: asked() })

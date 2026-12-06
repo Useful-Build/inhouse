@@ -1,4 +1,4 @@
-// Scripted scenario for Stage 2 S-38 (the Library tools), for e2e/api/library-tools.spec.ts. The person uploaded a price
+// Scripted scenario for the Library tools, for e2e/api/library-tools.spec.ts. The person uploaded a price
 // list to the Library (no attachment on the turn). Turn 0 searches the Library for it; turn 1 brings the `file_id` the
 // search returned into the chat with library_get; turn 2 reads the copy in `inputs/` with Bash, so the file must be in
 // the work folder when the tool's answer comes back; turn 3 fetches a control page on the listed host (it must go

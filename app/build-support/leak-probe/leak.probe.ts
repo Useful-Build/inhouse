@@ -1,4 +1,4 @@
-// A planted leak for build-support/unhandled-errors.test.ts (CH-25): work the first test leaves behind throws while the
+// A planted leak for build-support/unhandled-errors.test.ts: work the first test leaves behind throws while the
 // file is still running. Collected only when INHOUSE_LEAK_PROBE=1 (vitest.config.ts), never in the suite itself.
 import { expect, it } from 'vitest'
 

@@ -1,4 +1,4 @@
-// A tool with a history here (P5 W3): after a disconnect, or a first connect that failed or was declined, the tool's page stays
+// A tool with a history here: after a disconnect, or a first connect that failed or was declined, the tool's page stays
 // open and says so, instead of throwing or bouncing. Ways it can fail:
 //  1. `toolView` throws on a tool that is neither connected nor going live (it asked for a `since` or a `liveBy`);
 //  2. a disconnected tool reads as "Being connected" (the state a tool with no connection has always had);
@@ -34,7 +34,7 @@ describe('a tool with a history here', () => {
     expect(toolState(ctx, 'slack')).toBe('off')
   })
 
-  // #321 review M1: a first login that failed (never connected) says so with the page's existing copy, not "Not connected".
+  // A first login that failed (never connected) says so with the page's existing copy, not "Not connected".
   test('a first login that failed (loginFailedAt, nothing connected): off, with the failed-login status and "Needs reconnecting"', () => {
     const ctx = ctxOf({ details: { shopify: detail({ name: 'Shopify', accountId: 'shopify:store', loginFailedAt: at('2026-11-20T09:00:00.000Z') }) } })
     expect(toolState(ctx, 'shopify')).toBe('off')

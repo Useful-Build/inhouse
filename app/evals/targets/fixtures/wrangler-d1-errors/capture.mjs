@@ -1,4 +1,4 @@
-// Captures real `wrangler d1 execute --remote --json` output for API failures, against a local fake Cloudflare API (#710).
+// Captures real `wrangler d1 execute --remote --json` output for API failures, against a local fake Cloudflare API.
 // No real account, token or network: the base URL is 127.0.0.1, the token and ids are made up. The answers are the D1 error
 // codes and messages of https://developers.cloudflare.com/d1/observability/debug-d1/ (read 2026-11-28) and a 429 with a
 // Retry-After header (https://developers.cloudflare.com/fundamentals/api/reference/limits/). Re-run on a wrangler upgrade:
@@ -29,7 +29,7 @@ const scenarios = {
   'auth-10000': { status: 403, body: { success: false, errors: [{ code: 10000, message: 'Authentication error' }], messages: [], result: null } },
   'auth-7403': { status: 403, body: { success: false, errors: [{ code: 7403, message: 'The given account is not valid or is not authorized to access this service' }], messages: [], result: null } },
   'db-not-found-7404': { status: 404, body: { success: false, errors: [{ code: 7404, message: 'Database not found' }], messages: [], result: null } },
-  // #717: a Retry-After on answers that aren't a rate limit (wrangler sets retryAfterMs from it on any status).
+  // A Retry-After on answers that aren't a rate limit (wrangler sets retryAfterMs from it on any status).
   'not-found-7404-retry-after': { status: 404, headers: { 'retry-after': '5' }, body: { success: false, errors: [{ code: 7404, message: 'Database not found' }], messages: [], result: null } },
   'waf-challenge-retry-after': { status: 403, headers: { 'retry-after': '5', 'cf-mitigated': 'challenge', 'cf-ray': '0123456789abcdef-LHR' }, html: '<html><body>Just a moment...</body></html>' },
   'malformed-404-retry-after': { status: 404, headers: { 'retry-after': '5' }, html: '<html><body>Not Found</body></html>' },

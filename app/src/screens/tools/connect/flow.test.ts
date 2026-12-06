@@ -1,4 +1,4 @@
-// The connect screens' pure rules (Stage 1 M4-U1). Ways they could break, written first:
+// The connect screens' pure rules. Ways they could break, written first:
 //  - a pasted address is sent as something detect refuses (a query, a user part, http), or fixed quietly instead of refused in words;
 //  - a host names a tool with a reserved word or no letters, so the first Continue is refused for a name the team never typed;
 //  - the review sends a tool the hub left out, a tool twice, or a tool at a hash it wasn't shown at, or marks a write as a read;

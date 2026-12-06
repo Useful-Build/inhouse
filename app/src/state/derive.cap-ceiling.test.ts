@@ -1,4 +1,4 @@
-// The cap the client shows and judges against, under the Inhouse spending ceiling (A3). Ways it can fail, written first:
+// The cap the client shows and judges against, under the Inhouse spending ceiling. Ways it can fail, written first:
 //  1. the typed Monthly cap overrides the server's clamped cap, so Usage shows "$9.90 of $320", no banner and an open
 //     composer while the ledger refuses every turn;
 //  2. the ceiling lifts a cap instead of only lowering it, or an unset ceiling changes anything;

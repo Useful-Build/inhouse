@@ -1,6 +1,6 @@
-// Today over HTTP (P4 W3, routes 57 and 58): what the morning check found, and setting an item aside. Plain request
+// Today over HTTP (routes 57 and 58): what the morning check found, and setting an item aside. Plain request
 // builders (no zod here: the entry's size budget); the transport parses every answer through the shared schema, and the
-// client (client.ts) makes the set-aside optimistic, with its revisions (C6) and rollback (C3).
+// client (client.ts) makes the set-aside optimistic, with its revisions and rollback.
 import type { TodayAnswer, TodayAside } from '../../../shared/contract/today'
 import type { Contract, Transport } from './transport'
 

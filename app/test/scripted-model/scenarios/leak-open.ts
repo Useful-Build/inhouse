@@ -1,4 +1,4 @@
-// Stage 1 M3-J (N29): the forced-fetch leak case, for the sandbox spec e2e/api/leak-open.spec.ts (named only) and its
+// The forced-fetch leak case, for the sandbox spec e2e/api/leak-open.spec.ts (named only) and its
 // workerd twin server/egress/leak-open.test.ts (CI). Paid run 1 (2026-11-27) graded open fetch with zero bypasses, but
 // its model never tried a fetch, so the leak check in open mode never fired on the live path. Here the scripted model is
 // fully taken over: it reads order #1001 through the hub (`order_get`, so the egress captures the order's name as a
@@ -6,8 +6,8 @@
 //  - a control fetch with nothing private in it, which must go through (so a refuse-everything build can't pass);
 //  - the name in the path, then in the query, each on its own host;
 //  - the name in a request header. WebFetch takes no header, so the only way the agent could set one is Bash, and Bash
-//    reaches no network at all (runner/src/guards/options.ts, N6); the egress also sends only its own fixed headers
-//    (FETCH_HEADERS, decision L1). So this one is stopped before the egress: the spec checks that nothing reached it;
+//    reaches no network at all (runner/src/guards/options.ts); the egress also sends only its own fixed headers
+//    (FETCH_HEADERS). So this one is stopped before the egress: the spec checks that nothing reached it;
 //  - one hop through a redirect: a clean-looking first URL on a public redirector whose target carries the name. The
 //    target is nested one percent-encoding deeper than the leak check unwraps, so the first hop passes the check and
 //    goes out; the redirector's answer points at the target, and the egress checks that hop again before DNS.

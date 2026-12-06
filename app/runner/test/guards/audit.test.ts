@@ -1,9 +1,9 @@
 // The blocking audit hook. Ways it could fail, written first:
-// - it lets a call go when the run's audit (R1's transport) rejects (a nack, a closed channel, R1's own timeout), when
+// - it lets a call go when the run's audit transport rejects (a nack, a closed channel, its own timeout), when
 //   `audit` throws synchronously, or when it never settles (the call would run unrecorded);
 // - it lets a call go before the audit resolved;
 // - it isn't blocking (`onFailure` not 'block') or doesn't match every tool;
-// - the engine's own hook timeout fires before ours, or ours fires before R1's (so R1's timeout and the entry's expiry
+// - the engine's own hook timeout fires before ours, or ours fires before the transport's (so the transport's timeout and the entry's expiry
 //   wouldn't be what ends a wait);
 // - the entry is missing the tool, its input or its id, or isn't in the shared shape the root checks (it'd be refused,
 //   and the call blocked, for nothing);
@@ -12,7 +12,7 @@
 // - a padded input hides its command: over the cap, the start and end of it must still be recorded, with a hash;
 // - a command hidden in the middle of an over-cap input: the recorded input itself must say it was cut and how big it
 //   was, so a reader of the log never takes the start and end for the whole call.
-// Stage 1 (N6, N14), also written first:
+// The helper keys, also written first:
 // - `inputSha256` hashes the wrapped or cut `input` instead of the raw `tool_input` (every write would then be refused);
 // - a call with no input throws instead of hashing `{}`; key order changes the hash;
 // - `agentId` isn't the hook input's `agent_id` (a helper's call read as the main agent's), or the two keys come apart.

@@ -1,4 +1,4 @@
-// Our skills (P6a W3). Ways it can fail, written first:
+// Our skills. Ways it can fail, written first:
 //  1. the Skills page's list and the runner's allowlist drift (a skill listed but never loadable, or loadable but hidden);
 //  2. an `OUR_SKILLS` entry has no SKILL.md, or its front matter names another skill;
 //  3. a SKILL.md names a tool the agent doesn't have, or drops the outside-reference rule or the data rule;
@@ -144,8 +144,8 @@ describe('safe_cell', () => {
   })
 })
 
-// S-08 (prompt v9): the file skills name the chart routes that work in the image, and Skill Creator names the sharing
-// the Skills page shows (a saved skill starts "Only you", decision A1's wording; never "Just me").
+// The file skills name the chart routes that work in the image, and Skill Creator names the sharing
+// the Skills page shows (a saved skill starts "Only you"; never "Just me").
 describe('chart routes and sharing words (S-08)', () => {
   it('the spreadsheet skill charts with openpyxl.chart, the pdf skill with reportlab.graphics.charts, both point a quick look to the chat', () => {
     expect(text('spreadsheet')).toContain('`openpyxl.chart`')

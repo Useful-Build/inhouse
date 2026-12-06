@@ -1,4 +1,4 @@
-// The capability harness on the fake target (M6-A's "Done when"): every write rule's plant fails the repeat, the card
+// The capability harness on the fake target: every write rule's plant fails the repeat, the card
 // harness approves only by rule, a job is followed and its last answer graded, a timeout grades `timeout`, cost is route
 // 42's difference with the budget held between repeats, and every run stop (a wrong Default model, a failed fixture,
 // evidence read or cleanup) stops the run with a report. The dry run's self-check is the same table, all held.

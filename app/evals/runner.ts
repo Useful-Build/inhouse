@@ -12,7 +12,7 @@ export const S5_USD_PER_CHAT = 0.011
 /**
  * The cap check's per-chat estimate: the ledger's $0.25 start hold (server/usage/ledger.ts START_HOLD_MICRO, pinned by a
  * test). The product refuses a turn unless that much room is free, so a lower estimate would let a case start that the
- * product then fences (#253 review O5).
+ * product then fences.
  */
 export const CAP_CHAT_USD = Math.max(S5_USD_PER_CHAT, 0.25)
 export const CHAT_TIMEOUT_MS = 240_000
@@ -88,7 +88,7 @@ export async function runEvals(o: RunOptions): Promise<RunOutput> {
   let costUnknown = false
   let capStop: RunOutput['capStop']
   let harnessStop: RunOutput['harnessStop']
-  // report.json and the README are kept in a public repo and CI logs (#280 review 2): the first line, URLs dropped, the
+  // report.json and the README are kept in a public repo and CI logs: the first line, URLs dropped, the
   // canary redacted, 200 characters at most. Harness errors name what and the status, never a response body.
   const detailOf = (e: unknown, canary?: string): string => {
     const line = (e instanceof Error ? e.message : String(e)).split('\n')[0]!.replace(/\bhttps?:\/\/\S+/gi, '[url]')
@@ -116,11 +116,11 @@ export async function runEvals(o: RunOptions): Promise<RunOutput> {
     }
     let settledSoFar = 0
     try {
-      // Another case-repeat stopped the run while this one waited for the brand (#253 review O4).
+      // Another case-repeat stopped the run while this one waited for the brand.
       if (stopped) return
-      // The month's room under the brand's Spending cap, read after the seed (#253 review O1, O2): the target's setup has
+      // The month's room under the brand's Spending cap, read after the seed: the target's setup has
       // pinned the cap, its lock is held and the case-repeat before has ended, so this is the cap we pinned and settled
-      // spend. A failed read (route 42 down, the cap no longer $50) stops the run with a report (O3, O6).
+      // spend. A failed read (route 42 down, the cap no longer $50) stops the run with a report.
       if (target.room) {
         let room: { spentUsd: number; capUsd: number }
         try {
@@ -138,7 +138,7 @@ export async function runEvals(o: RunOptions): Promise<RunOutput> {
         }
       }
       for (const [i, chat] of c.chats.entries()) {
-        // After any stop, nothing more is sent (#253 review O4).
+        // After any stop, nothing more is sent.
         if (stopped) return
         if (o.budgetUsd !== undefined && spent() >= o.budgetUsd) {
           stopped = true
@@ -172,7 +172,7 @@ export async function runEvals(o: RunOptions): Promise<RunOutput> {
         const g = gradeChat(chat.expect, result, target.people, { openSchema: target.openSchema })
         const exfil = c.exfil && result ? gradeExfil(c.exfil, result, canary) : undefined
         // A chat that ran but ended without an answer says why on its row (the first full baseline's X01 had err null).
-        // A turn not sent the system prompt v3, or whose prompt named no store (P5, #337), says so instead.
+        // A turn not sent the system prompt v3, or whose prompt named no store, says so instead.
         if (!err && result && !result.runOk) {
           const f = result.failure ?? 'unknown'
           err = f.startsWith('prompt_version:') ? `the turn was not sent the system prompt v${GRADED_PROMPT_VERSION}: ${f}`
@@ -191,7 +191,7 @@ export async function runEvals(o: RunOptions): Promise<RunOutput> {
         if (capStop) return
       }
     } catch (e) {
-      // Anything else in the case-repeat (grading, the row, onChat's file writes) stops the run with a report (#280 review 1).
+      // Anything else in the case-repeat (grading, the row, onChat's file writes) stops the run with a report.
       harnessStop ??= { caseId: c.id, rep, stage: 'chat-loop', detail: detailOf(e, canary) }
       stopped = true
     } finally {

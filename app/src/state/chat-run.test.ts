@@ -299,7 +299,7 @@ describe('Stop while the turn waits on the budget', () => {
   })
 })
 
-// U-01 (W1, W6, W7 and the Stop during start-up): what the person sees between Send and `turn.started` (the demo, like
+// The start-up window, including the Stop during start-up: what the person sees between Send and `turn.started` (the demo, like
 // the server, places the turn a moment after queuing it), and once the turn ended but its run hasn't yet.
 describe('the start-up window and the turn end (U-01)', () => {
   test('the first message is never a queued chip, shows once, and the chat says it is answering', async () => {
@@ -369,7 +369,7 @@ describe('isAnswering: from the view, not the run (U-01)', () => {
   })
 })
 
-// U-02: a demo answer can show a table between its progress notes (the visual baselines' "chat-bubbles-table" state).
+// A demo answer can show a table between its progress notes (the visual baselines' "chat-bubbles-table" state).
 describe('progress notes with a table between them', () => {
   test('the late purchase orders: a note, the table, a note, then the answer, in that order', async () => {
     const l = await load()
@@ -446,7 +446,7 @@ describe('the chat controls while the demo loads', () => {
   })
 })
 
-// U-17: a success toast only once the write was taken. Ways it fails: "paused" shows, then the refusal's notice says it
+// A success toast only once the write was taken. Ways it fails: "paused" shows, then the refusal's notice says it
 // wasn't (a green tick followed by an error for the same click).
 describe('toasts follow the write (U-17)', () => {
   test('Pause refused: no "paused" toast; taken: the toast', async () => {

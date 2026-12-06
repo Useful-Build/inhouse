@@ -115,7 +115,7 @@ export const openAnswering = (s: Pick<UiState, 'fresh' | 'chatId' | 'runs' | 'vi
   const key = openChatKey(s, agent.read())
   return key !== null && chatAnswering(s, key)
 }
-/** A message typed while its chat was answering: it waits above the composer until the answer ends, or goes now (H8).
+/** A message typed while its chat was answering: it waits above the composer until the answer ends, or goes now.
  *  `paused`: Stop (or a reload) stopped the answer it waited for, so it goes only by Send now (D). */
 export interface QueuedMsg { id: string; text: string; quote?: string; atts?: Attachment[]; model: string | null; paused?: true }
 /** Editing a question already sent (M11): it goes in place of the question and its answer. `saved` is what the composer
@@ -154,7 +154,7 @@ export interface UiState {
   // navigation
   page: Page
   appKey: string
-  /** Stage 1 M4-U1: the connection the connect page (`connect`) opens, by its slug; empty for a new one (the address step). */
+  /** The connection the connect page (`connect`) opens, by its slug; empty for a new one (the address step). */
   connectKey: string
   /** The open skill's page (`skill`): the skill's slug, from `skillSlugs`. */
   skillKey: string
@@ -165,7 +165,7 @@ export interface UiState {
   queue: string[]
   pop: Pop
   team: { type: RequestType; title: string; text: string; shot: boolean }
-  /** Team requests the person withdrew this session (`teamRequestKey`): there's no withdraw route on main yet (P6a), so it lives here. */
+  /** Team requests the person withdrew this session (`teamRequestKey`). */
   teamWithdrawn: string[]
   traceId: string | null
   /** The toast stack, oldest first. */
@@ -270,7 +270,7 @@ export interface UiActions {
   stopRun(chatId?: string): void
   /** Try again on a failed answer: a failed send goes again under its own key (once, however often it reached the agent); a failed turn is asked as a new question that replaces its run, with its quote and files. */
   retryAnswer(lineId: string, trace: string, question: string): void
-  /** The open composer's message waits for the open chat's answer to end (H8). */
+  /** The open composer's message waits for the open chat's answer to end. */
   queueMessage(): void
   /** A waiting message goes now: the answer stops (a note says so) and this one is answered in the same run. */
   sendQueuedNow(id: string): void
@@ -332,7 +332,7 @@ export interface UiActions {
 const DEMO_KEY = 'inhouse.demo.switches.v1'
 const AMBIENTS: Ambient[] = ['When Inhouse agent works', 'Always', 'Off']
 type DemoSwitches = Pick<UiState, 'scenario' | 'ambient' | 'animateMark' | 'viewAs'>
-/** Where a clean demo starts, and where Reset demo puts the scenario back. The demo has no stages, as the product (A13). */
+/** Where a clean demo starts, and where Reset demo puts the scenario back. The demo has no stages, as the product. */
 const DEFAULT_DEMO: DemoSwitches = { scenario: 'Normal', ambient: 'Always', animateMark: true, viewAs: 'admin' }
 const saveDemo = (d: DemoSwitches) => {
   try { localStorage.setItem(DEMO_KEY, JSON.stringify(d)) }
@@ -397,7 +397,7 @@ let chatSeq = 0
 const demoTime = () => new Date(now())
 /** A write the agent took back: it already told the person with a notice, so the console gets the detail. */
 const logFailure = (what: string) => (e: unknown) => { console.warn(`Inhouse: ${what}.`, e) }
-/** A started chat's title: the question when it's short, else its first words cut at a word break (L8). */
+/** A started chat's title: the question when it's short, else its first words cut at a word break. */
 const TITLE_MAX = 40
 const shortTitle = (text: string): string => {
   const t = text.trim().replace(/\s+/g, ' ')
@@ -478,7 +478,7 @@ const composerActions = (set: (f: (s: UiState) => Partial<UiState>) => void): Pi
 })
 // ---------- end composer drafts ----------
 
-// ---------- phase 1 memory (decision D7) ----------
+// ---------- memory ----------
 // What the person was doing survives a reload until Reset demo: the chats they started, what they added to every chat,
 // the composer drafts, the model pick, their thumbs and the Library view. Saved on change (debounced) and on pagehide.
 // Runs aren't saved: a chat that was answering gets RELOAD_NOTE when the page loads again.
@@ -518,7 +518,7 @@ const PART_OK: Record<MessagePart['type'], (p: Rec) => boolean> = {
   notInThisStage: p => isStr(p.text),
   error: p => isStr(p.text) && isStr(p.retryQuestion),
   suggestions: p => Array.isArray(p.questions) && p.questions.every(isStr),
-  // Stage 1 (W0-A): no build makes this part yet (M2-H draws it).
+  // No screen draws this part yet.
   ask: p => isStr(p.actionId),
 }
 const isPart = (v: unknown): v is MessagePart => isRec(v) && Object.hasOwn(PART_OK, v.type as string) && PART_OK[v.type as MessagePart['type']](v)
@@ -532,7 +532,7 @@ const isMsg = (m: unknown): m is ChatMessage => {
 const isInstant = (v: unknown): v is Instant => isRec(v) && isStr(v.iso) && typeof v.ms === 'number' && Date.parse(v.iso) === v.ms
 const isClock = (v: unknown) => isRec(v) && Number.isInteger(v.hour) && Number.isInteger(v.minute)
 /**
- * A message saved before C1 (P1), in today's shape: an answer's `at` was epoch ms, a routine card's time and next run and
+ * A message saved before times were stored as instants, in today's shape: an answer's `at` was epoch ms, a routine card's time and next run and
  * a work row's time were saved as they showed ("7:00 AM", "Next run Tue, Nov 17 at 7:00 AM"), on the demo clock's day.
  * Anything else is returned as it is, for `isMsg` to judge.
  */
@@ -566,7 +566,7 @@ function loadSession(): SavedSession | null {
   const started = (Array.isArray(raw.started) ? raw.started : [])
     .flatMap((c): ChatEntry[] => {
       if (!isRec(c) || !isStr(c.id) || !isStr(c.title) || !c.id.startsWith(STARTED_CHAT_PREFIX)) return []
-      // Saved before C1 (P1): the time it showed ("8:00 AM"), started on the demo clock's day.
+      // Saved before times were stored as instants: the time it showed ("8:00 AM"), started on the demo clock's day.
       const at = isInstant(c.at) ? c.at : isStr(c.at) ? shownTimeOn(c.at, demoTime()) : null
       return at ? [{ id: c.id, title: c.title, at }] : []
     })
@@ -579,7 +579,7 @@ function loadSession(): SavedSession | null {
   for (const [id, c] of Object.entries(isRec(raw.chats) ? raw.chats : {})) {
     if (!exists(id) || !isAdds(c)) continue
     const extras = c.extras.map(upgradeMsg).filter(isMsg).map(m => (m.role === 'user' && m.atts ? { ...m, atts: withoutPending(m.atts) } : m))
-    // A message it can't read (or convert from before C1) is dropped, and said so.
+    // A message it can't read (or convert from before times were stored as instants) is dropped, and said so.
     if (extras.length < c.extras.length) console.warn(`Inhouse: dropped ${c.extras.length - extras.length} saved message(s) it could not read in chat ${id}.`)
     chats[id] = { extras, hidden: Object.fromEntries(Object.entries(c.hidden).filter(([, v]) => v === true)) as Record<string, true> }
   }
@@ -818,7 +818,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     }
     return r
   }
-  /** Stops the answer being written now, that turn only: the messages waiting go on (plan S4). False when nothing was answering. */
+  /** Stops the answer being written now, that turn only: the messages waiting go on. False when nothing was answering. */
   const stopLive = (chatId: string): boolean => {
     const r = own(get().runs, chatId)
     if (!r) return false
@@ -1087,7 +1087,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     },
     clearToast,
     openTrace: id => { rememberTrigger(); set({ traceId: id }) },
-    // Leaving a chat never stops its answer: the run keeps writing to that chat (decision D9).
+    // Leaving a chat never stops its answer: the run keeps writing to that chat.
     newChat: (prefill = '') => {
       // Only a brand's people chat (U-12): the Inhouse team's ⌘⇧O, palette entry and links do nothing.
       const role = agent.me()?.role
@@ -1485,8 +1485,8 @@ const PRODUCT_S = stageIndex(PRODUCT_STAGE)
 export function useCtx(): Ctx {
   const agentState = useAgentState()
   const data = useAgentData()
-  // There are no stages (Stage 1 M2-I), in the product and, since decision A13 (option B), in the demo too: the view is
-  // pinned to the Act view until M5, and the technical `stage` setting stays, unread.
+  // There are no stages, in the product and in the demo too: the view is
+  // pinned to the Act view, and the technical `stage` setting stays, unread.
   return useMemo(() => ({ S: PRODUCT_S, agent: agentState, data, noStages: true }), [agentState, data])
 }
 

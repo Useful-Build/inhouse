@@ -1,4 +1,4 @@
-// A link the person typed (S-29, Wasim's decision on FS-S08 (3), 2026-12-03). In list mode, the exact URL a person typed in
+// A link the person typed. In list mode, the exact URL a person typed in
 // their own message may be read once in that turn, even when its site isn't listed: GET only, the egress's fixed headers,
 // the leak check, a public address, and redirects only within the link's host and its www pair. The links come from the
 // message's own text alone (`turns.text`), never its quote, an attachment, a tool result, a fetched page, a file or an

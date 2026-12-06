@@ -1,6 +1,6 @@
-// The fixture login server (Stage 1 M4-F, N52): one OAuth 2.1 authorization server on `login.mcp-fixtures.example.com`
+// The fixture login server: one OAuth 2.1 authorization server on `login.mcp-fixtures.example.com`
 // with one issuer per profile, `https://login.mcp-fixtures.example.com/<profile>`. A profile is a path, never a global
-// flip, so a test picks its plant by the issuer it points at. Owners after M4-F: M4-O2, then M4-O3 (plan section 2).
+// flip, so a test picks its plant by the issuer it points at.
 //
 // What it stands for (MCP 2026-07-28, read 2026-11-28):
 // - basic/authorization "Authorization Flow Steps" and "Resource Parameter Implementation": PKCE S256, `resource` on
@@ -13,8 +13,7 @@
 //   `fetchClientDocument`), its `client_id` must equal the URL exactly and the redirect URI must be listed in it;
 //   Dynamic Client Registration (deprecated, kept for compatibility) needs an `application_type`; a pre-registered app
 //   (the Inhouse team's) is known per issuer, so a client from one issuer isn't valid at another.
-// - The connect plan's exceptions table (docs/plans/2026-11-26-connect-any-tool.md section 6.3, E1 to E12, per Executor
-//   at d30f09c) and its flaws F1 to F4 (section 7): one profile per row (SIGNIN_VECTORS below).
+// - The known exceptions of real sign-in servers and their flaws: one profile per row (SIGNIN_VECTORS below).
 //
 // The "person" never sees a page: GET on the authorize endpoint approves at once and answers the redirect, so a test
 // reads `Location`. Deterministic: ids from counters, time from the injected clock. Every value here is invented.
@@ -95,7 +94,7 @@ export const PROFILES = {
   noreg: { ...base, cimd: false, registration: 'none' },
   /** Registration only (no Client ID Metadata Documents). */
   'reg-only': { ...base, cimd: false },
-  /** Registration offered, then refused: falls through to the pre-registered app (N40). */
+  /** Registration offered, then refused: falls through to the pre-registered app. */
   'reg-refused': { ...base, cimd: false, registration: 'refuses' },
   /** OpenID Connect discovery only (insertion), no RFC 8414 document. */
   oidc: { ...base, meta: { oauth: 'absent', oidcInsert: 'serve', oidcAppend: 'absent' } },
@@ -204,7 +203,7 @@ export class FixtureLoginServer {
   fetchClientDocument: (req: Request) => Promise<Response> = async () => new Response('no client document fetcher', { status: 599 })
   /** Access token lifetime, seconds. */
   expiresInS = 3600
-  /** Per-profile override for renewal outcome (e.g. 'ok' after a 503/429 outage clears in M4-O2 tests). */
+  /** Per-profile override for renewal outcome (e.g. 'ok' after a 503/429 outage clears in tests). */
   renewalOverride = new Map<ProfileId, ProfileSpec['renewal'] | 'ok'>()
   // ---- logs (no secret values) ----
   clientDocFetches: { url: string; outcome: 'ok' | 'fetch_failed' | 'bad_document' | 'redirect_not_listed' }[] = []
@@ -587,7 +586,7 @@ export class FixtureLoginServer {
   }
 }
 
-/** A Client ID Metadata Document as the product's `GET /oauth/client.json` serves it (N40), for tests that serve one. */
+/** A Client ID Metadata Document as the product's `GET /oauth/client.json` serves it, for tests that serve one. */
 export function clientDocument(clientId: string, redirectUris: readonly string[] = FIXTURE_REDIRECT_URIS): Record<string, unknown> {
   return {
     client_id: clientId,

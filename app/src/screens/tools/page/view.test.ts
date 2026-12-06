@@ -1,4 +1,4 @@
-// What a tool connected by address says (Stage 1 M4-U2a), over every state, role and path the hub can answer. Ways it could break:
+// What a tool connected by address says, over every state, role and path the hub can answer. Ways it could break:
 //  - a Member, or an Admin on a connection not prepared for them, is offered a credential step or a button that does anything;
 //  - the Admin's step shows on a connection that waits for the other kind of credential, or none (the hub would refuse it);
 //  - "Needs a new key", "Sign in again" or "Tools changed" shows no notice, the wrong one, or one that says nothing about what to do;
@@ -23,7 +23,7 @@ describe('who is looking', () => {
     expect(whoIs({ editTechnical: false, editBrandSettings: false })).toBe('member')
     expect(whoIs(null)).toBe('member')
     expect(whoIs(undefined)).toBe('member')
-    // The demo's sample Admin may do everything, the technical right too, and is still an Admin (Stage 1 M4-U2b, D3).
+    // The demo's sample Admin may do everything, the technical right too, and is still an Admin.
     expect(whoIs({ editTechnical: true, editBrandSettings: true }, 'admin')).toBe('admin')
     expect(whoIs({ editTechnical: true, editBrandSettings: true }, 'inhouse')).toBe('team')
     expect(whoIs({ editTechnical: false, editBrandSettings: true }, 'inhouse')).toBe('admin')

@@ -6,7 +6,7 @@ import { shieldWranglerCalls } from './targets/door.ts'
  * On SIGINT, SIGHUP or SIGTERM: the target gives back what it holds (the eval lease), then the process exits 130, 129 or 143.
  * One give-back per run: a later signal while it runs is said and ignored, so a second Ctrl-C, or a SIGINT then a SIGTERM,
  * can't start a second `close()` beside the first or cut it short; from the first signal on the wrangler calls run out of its
- * reach (#716).
+ * reach.
  */
 export function giveBackOnSignals(close: () => Promise<boolean>, d: SignalHost = signalHost()): void {
   let stopping = false

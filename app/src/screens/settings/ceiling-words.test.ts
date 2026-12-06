@@ -1,4 +1,4 @@
-// Settings > What the agent can do (Stage 1 M3-C, N26): its words and its Change window's checks. Ways it can fail:
+// Settings > What the agent can do: its words and its Change window's checks. Ways it can fail:
 //  1. the window's bounds drift from the server's, so it offers a value the server refuses (or refuses one it takes);
 //  2. a value that doesn't apply to the operation (a daily count where no grant can cover it, a batch size where calls
 //     never collect) shows or gets checked;
@@ -54,7 +54,7 @@ describe('what applies (failure 2)', () => {
     expect(limitLines(row())).toEqual(['Up to 200 orders a day through Always allow, across the team', 'Up to 100 orders in one go', 'More than 5 at once needs an exact OK, and up to 500 in one batch'])
     expect(approvalLine(row())).toBe('The person who asked approves it first, or chooses Always allow.')
   })
-  // Stage 1 M4 (M4-A, N46): every guardrail an operation's effects can apply has its words (the server's list is checked
+  // Every guardrail an operation's effects can apply has its words (the server's list is checked
   // against `Effects` in server/contract-coverage.test.ts), so an unreviewed tool's write says why it's exact.
   it('says every effect guardrail, unreviewed included', () => {
     expect(Object.keys(GUARDRAIL_WORDS)).toEqual(['money', 'customer', 'destructive', 'access', 'unreviewed'])

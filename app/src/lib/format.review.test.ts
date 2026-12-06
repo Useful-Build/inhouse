@@ -1,5 +1,5 @@
-// PR #66, review round 1: a test for each code fix that fails without it. The format check's probes are in
-// format.check.test.ts; the call sites' helpers (round 1, item 2) are what format.golden.test.ts now calls.
+// A test for each code fix that fails without it. The format check's probes are in
+// format.check.test.ts; the call sites' helpers are what format.golden.test.ts now calls.
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import fixture from '../../e2e/support/fixtures/demo-storage-pre-seam.json'
 import type { Instant, TeamRequest } from '../agent/types'
@@ -45,7 +45,7 @@ describe('item 5: a request the person sent says "just now", as before C1', () =
 })
 
 describe('item 6: a state saved before C1 is saved back converted once, on load', () => {
-  /** The stored-demo fixture's state with a team request sent before C1 (no `at`: it said "just now"). */
+  /** The stored-demo fixture's state with a team request saved without a time (no `at`: it said "just now"). */
   const oldState = () => {
     const s = JSON.parse(fixture[STATE_KEY]) as Record<string, unknown>
     return JSON.stringify({ ...s, teamRequests: [{ icon: 'add_link', title: 'Connect Klaviyo', sub: 'New tool · sent by Sam Mercer, just now', status: 'Sent' }] })
@@ -83,11 +83,11 @@ describe('item 7: what the agent did, its note and Activity\'s "by" are sentence
   })
 
   // What the screens showed before the split (the sample prose as it was, with the no-break space before AM).
-  // Only the restock is left (the variant pause, the Kestrel chase and the ShipBob ask are acts the product can't take, #726).
+  // Only the restock is left (the variant pause, the Kestrel chase and the ShipBob ask are acts the product can't take).
   const BEFORE = {
     returns: 'Restocked 11 units at 6:10\u00a0AM',
   }
-  // The demo no longer shows Run (decision A13), but derive.ts still words what the agent did by itself at S 2.
+  // The demo no longer shows Run, but derive.ts still words what the agent did by itself at S 2.
   test('the sentences read as they did, in Run', () => {
     const agent = new MockAgent()
     agent.setDemo({ scenario: 'Normal' })
@@ -95,7 +95,7 @@ describe('item 7: what the agent did, its note and Activity\'s "by" are sentence
     const shown = Object.fromEntries(data.problems.filter(p => p.done).map(p => [p.id, F.fmtProse(p.done!, d)]))
     expect(shown).toEqual(BEFORE)
     const ctx = { S: 2 as const, scenario: 'Normal' as const, agent: agent.getSnapshot(), data }
-    // The oversell is a finding since #726 (the agent never pauses a variant), so no draft carries a Run note any more.
+    // The oversell is a finding (the agent never pauses a variant), so no draft carries a Run note any more.
     for (const p of data.problems) expect(draftView(ctx, p.id).doneNote, p.id).toBeNull()
     expect(handled(ctx).summary.replace(/\s/g, ' ')).toContain('Restocked 11 units')
     const rows = activityRows(ctx)

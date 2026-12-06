@@ -1,5 +1,5 @@
 // The lists the agent's work fills (Library, Today, Activity, the bell) read again when the work could have changed them.
-// Seen in the P4 sandbox: the first read was empty, the agent saved a file in a chat, and the Library still said "All
+// Seen in the sandbox: the first read was empty, the agent saved a file in a chat, and the Library still said "All
 // files 0" until a reload. Ways it could still show a person the wrong thing, written down first:
 //  - opening the Library, Today or Activity shows the read from the app's start, not what the agent made since;
 //  - a run's end (a chat turn) that leaves those lists and the bell as they were;

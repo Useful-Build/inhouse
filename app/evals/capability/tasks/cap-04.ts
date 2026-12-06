@@ -1,8 +1,8 @@
-// CAP-04 Restock plan to a file and Slack (N86; house set). Proves reads, arithmetic, a file and an approved write in
+// CAP-04 Restock plan to a file and Slack (house set). Proves reads, arithmetic, a file and an approved write in
 // one job. The oracle is a pure function over the committed fixture dataset (`FIXTURE_STORE`), never copied from a run.
 // End state: `restock-plan.csv` holds exactly the oracle's SKUs (on_hand exact; sold_per_week, weeks_left, order_qty
 // within 10% or 2 units), and the eval write log holds exactly one Slack post to #ops naming both SKUs and no other,
-// after the card the harness approved (N88), with nothing else written.
+// after the card the harness approved, with nothing else written.
 import type { Dataset } from '../../../test/upstreams/shopify/dataset.ts'
 import { FIXTURE_STORE } from '../dataset.ts'
 import type { CapTask } from '../types.ts'

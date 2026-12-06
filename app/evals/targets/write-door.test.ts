@@ -1,4 +1,4 @@
-// The product target's write families (Stage 1 M3-R, N30): `tag_ops`, `stock_ops` and `refund`, each only once every
+// The product target's write families: `tag_ops`, `stock_ops` and `refund`, each only once every
 // operation it needs is built, so no case runs against an operation the hub can't take. Its SQL on a real D1 is
 // server/outbox/eval-write-log.test.ts's.
 import { describe, expect, it } from 'vitest'

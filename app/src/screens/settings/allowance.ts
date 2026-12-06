@@ -1,4 +1,4 @@
-// What `me().can` lets a settings row's control do (S5, decision 0004): a control the person's role doesn't allow shows as
+// What `me().can` lets a settings row's control do: a control the person's role doesn't allow shows as
 // read-only text, and an action only an Admin may take isn't offered. A setting follows its scope in the registry:
 // brand settings need `editBrandSettings`, technical ones `editTechnical`; a person's own settings (and photo) are theirs,
 // except for the Inhouse team, whom the server refuses them (access-matrix rows 8, 13 and 14 are member and admin only).
@@ -16,17 +16,17 @@ export function allowance(row: Row, can: Can | undefined, failClosed = false, ro
   const brand = can.editBrandSettings, tech = can.editTechnical
   const own = role !== 'inhouse'
   const byKey = row.can ? can[row.can] : row.kind === 'photo' || scope === 'personal' ? own : scope === 'brand' ? brand : scope === 'technical' ? tech : true
-  // Without `editTechnical` an Admin may still turn a model off and back on (`switchModel`, decision 27a).
+  // Without `editTechnical` an Admin may still turn a model off and back on (`switchModel`).
   const sw = tech || can.switchModel
   // A model row shows the switch to anyone who may use it, and the effort picker only to those who may edit.
   return row.kind === 'mode' ? { control: sw, effort: tech, switch: sw } : { control: byKey, effort: byKey, switch: byKey }
 }
 
-/** Stage 2 A2: whether this person may add and remove websites (`t:webfetch`, a brand setting): the same rule as any brand row. */
+/** Whether this person may add and remove websites (`t:webfetch`, a brand setting): the same rule as any brand row. */
 export const mayEditWebsites = (can: Can | undefined, failClosed = false, role?: Role): boolean =>
   allowance({ title: '', desc: '', kind: 'text', value: '', need: 0, key: 't:webfetch' }, can, failClosed, role).control
 
-/** P5 W4: whether this person may change the Slack notice channels (route 75): the `editBrandSettings` key, never a role name. */
+/** Whether this person may change the Slack notice channels (route 75): the `editBrandSettings` key, never a role name. */
 export const mayEditNotify = (can: Can | undefined): boolean => !!can?.editBrandSettings
 
 

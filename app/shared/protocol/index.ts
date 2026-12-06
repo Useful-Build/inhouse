@@ -1,11 +1,11 @@
-// The Worker <-> runner wire protocol (P3). One schema set, parsed by the Worker with the app's zod and by the root
+// The Worker <-> runner wire protocol. One schema set, parsed by the Worker with the app's zod and by the root
 // runner with the runner's own zod (the zod-major check keeps them one dialect).
 //
 // Unknown fields: every object here is strict, so a field the other side doesn't know fails the parse loudly. Any change
 // to a schema bumps PROTOCOL_VERSION; a side that still accepts the previous version keeps that version's schemas. An
 // additive optional field gets a `<NAME>_VERSION` gate (as `BRAND_SKILLS_VERSION`): no side sends it below that version,
 // so one schema reads both. A field may land before its version does: then the gate is above PROTOCOL_VERSION, nothing
-// can send it, and the PR whose side first acts on it bumps PROTOCOL_VERSION to the gate (`HELPERS_VERSION` did, in M1-E).
+// can send it, and the PR whose side first acts on it bumps PROTOCOL_VERSION to the gate.
 // The one open shape is the SDK message inside an `sdk` event, passed through as data.
 import { z } from 'zod'
 import { badFileName } from '../files/names.ts'
@@ -16,11 +16,11 @@ import { TYPED_LINK_MAX_CHARS, TYPED_LINKS_MAX, typedLinkKey } from './typed-lin
 export const PROTOCOL_VERSION = 7
 /**
  * The versions this side speaks. The rule: the current one and the one before, so a Worker one version ahead still runs
- * chats. v1 was never deployed, so the rule started at v2. v3 (P6a, brand skills) adds `RunStart.brandSkills`, optional:
- * a v2 start is a v3 start without it. v4 (Stage 1, M1-E) adds the helper keys below the same way, so one schema reads
- * v3 and v4, and v2 is no longer spoken. v5 (S-16) adds `FileCaps.maxAnswerBytes`, optional, the same way, so one schema
- * reads v4 and v5, and v3 is no longer spoken. v6 (S-34) widens `RunStart.brandSkills` (35 skills, 24,000-character bodies,
- * 384 KiB) in the same schema, so one schema reads v5 and v6, and v4 is no longer spoken. v7 (S-29) adds
+ * chats. v1 was never deployed, so the rule started at v2. v3 (brand skills) adds `RunStart.brandSkills`, optional:
+ * a v2 start is a v3 start without it. v4 adds the helper keys below the same way, so one schema reads
+ * v3 and v4, and v2 is no longer spoken. v5 adds `FileCaps.maxAnswerBytes`, optional, the same way, so one schema
+ * reads v4 and v5, and v3 is no longer spoken. v6 widens `RunStart.brandSkills` (35 skills, 24,000-character bodies,
+ * 384 KiB) in the same schema, so one schema reads v5 and v6, and v4 is no longer spoken. v7 adds
  * `RunStart.webFetchTyped`, optional, so one schema reads v6 and v7, and v5 is no longer spoken.
  */
 export const ACCEPTED_VERSIONS: readonly number[] = [PROTOCOL_VERSION, 6]
@@ -28,24 +28,24 @@ export const ACCEPTED_VERSIONS: readonly number[] = [PROTOCOL_VERSION, 6]
 export const BRAND_SKILLS_VERSION = 3
 /**
  * The first version whose `RunStart` may carry `agents`, `subagentModel` and `actions`, and whose `AuditEntry` may carry
- * `agentId` and `inputSha256` (Stage 1, N6 and N14). The Worker drops the start's three for a runner below it
+ * `agentId` and `inputSha256`. The Worker drops the start's three for a runner below it
  * (`startForPeer`, in `server/do/runner/runner.ts`), and the runner drops the entry's two for a Worker below it
  * (`auditEntryForPeer`, on both of the entry's wire paths: `AuditPost` and the `audit` run event).
  */
 export const HELPERS_VERSION = 4
 /**
- * The first version whose `RunStart.fileCaps` may carry `maxAnswerBytes` (S-16). The Worker drops it for a runner below
+ * The first version whose `RunStart.fileCaps` may carry `maxAnswerBytes`. The Worker drops it for a runner below
  * it (`startForPeer`); that runner has no total of its own, and the Worker enforces the answer's total either way.
  */
 export const ANSWER_BYTES_VERSION = 5
 /**
- * The first version whose `RunStart.brandSkills` may exceed the v5 caps (S-34: 35 skills, 24,000-character bodies, 384 KiB).
+ * The first version whose `RunStart.brandSkills` may exceed the v5 caps (35 skills, 24,000-character bodies, 384 KiB).
  * A runner below it has a strict schema of 25, 12,000 and 192 KiB, so the Worker cuts the list to those for it
  * (`startForPeer`), in name order, rather than have every chat of someone over them refused.
  */
 export const SKILL_CAPS_VERSION = 6
 /**
- * The first version whose `RunStart` may carry `webFetchTyped` (S-29). The Worker drops it for a runner below it
+ * The first version whose `RunStart` may carry `webFetchTyped`. The Worker drops it for a runner below it
  * (`startForPeer`), so an older runner reads no typed link (its list alone, as before), and the runner refuses a start
  * below it that carries one.
  */
@@ -209,7 +209,7 @@ export const ATTACHMENTS_MAX = 10
 /**
  * The runner's cap on a `POST /runs` body, in bytes. JSON can escape one prompt character as six bytes (`\u0000`), so
  * the cap fits a prompt at its cap written that way, plus every other field at its own cap (checked in wire.test.ts).
- * S-34: 3 MiB (it was 2): a run's skills may total 384 KiB, which JSON writes as 768 KiB at most, and that on top of the
+ * 3 MiB: a run's skills may total 384 KiB, which JSON writes as 768 KiB at most, and that on top of the
  * rest at their caps went past 2 MiB (2.49 MB measured). Real starts are a few KB; this is only the ceiling.
  */
 export const RUN_START_MAX_BYTES = 3 * 1024 * 1024
@@ -235,7 +235,7 @@ function checkLastUuid(v: { mainEntries: number; lastUuid: string | null; lastUu
   if (v.lastUuidIndex !== null && v.lastUuidIndex >= v.mainEntries) ctx.addIssue({ code: 'custom', path: ['lastUuidIndex'], message: 'lastUuidIndex is past mainEntries' })
 }
 
-/** The helpers' names (Stage 1, N6). The runner owns each one's tool list (`guards/agents.ts`); the server can't widen it. */
+/** The helpers' names. The runner owns each one's tool list (`guards/agents.ts`); the server can't widen it. */
 export const HELPER_NAMES = ['researcher', 'analyst'] as const
 export type HelperName = (typeof HELPER_NAMES)[number]
 /**
@@ -292,13 +292,13 @@ export const RunStartFields = z.strictObject({
   maxBudgetUsd: z.number().positive().max(1000),
   runToken: z.string().regex(/^[\x21-\x7e]{16,512}$/),
   /**
-   * WebFetch's reach (Wasim, decision 20: on from the start). A list: only those hosts; `[]`: none. `null`: any public
-   * host (the runner still refuses IP literals, local names and its own host); since P8a S the Worker never sends it
+   * WebFetch's reach. A list: only those hosts; `[]`: none. `null`: any public
+   * host (the runner still refuses IP literals, local names and its own host); the Worker never sends it
    * (an empty `t:webfetch` is `[]`), and its egress refuses every host not on the brand's list whatever the runner got.
    */
   webFetchDomains: z.array(Hostname).max(200).nullable(),
   /**
-   * Optional (`TYPED_LINKS_VERSION`, S-29): the exact links the person typed in this turn's own message (typed-links.ts),
+   * Optional (`TYPED_LINKS_VERSION`): the exact links the person typed in this turn's own message (typed-links.ts),
    * each written as `typedLinkKey` writes it, which WebFetch may read once in this turn though their site isn't listed.
    * Only with a list (`webFetchDomains` not null), never empty; absent is none. The Worker picks them from the message
    * text alone and its egress lets each through once, for a live turn that typed it, whatever the runner was sent.
@@ -306,8 +306,8 @@ export const RunStartFields = z.strictObject({
   webFetchTyped: z.array(z.string().max(TYPED_LINK_MAX_CHARS).refine((v) => typedLinkKey(v) === v, { message: 'not a link as typedLinkKey writes it' }))
     .min(1).max(TYPED_LINKS_MAX).refine((a) => new Set(a).size === a.length, { message: 'a link named twice' }).optional(),
   /**
-   * Optional (v2, additive; P8a S): the engine's WebSearch tool. The runner offers it only when this is `true`; absent
-   * (a Worker from before P8a) or `false` is off. The Worker's model route also refuses a web search request on a brand
+   * Optional (v2, additive): the engine's WebSearch tool. The runner offers it only when this is `true`; absent
+   * (an older Worker) or `false` is off. The Worker's model route also refuses a web search request on a brand
    * whose `t:websearch` isn't on, whatever the runner sent.
    */
   webSearch: z.boolean().optional(),
@@ -323,16 +323,16 @@ export const RunStartFields = z.strictObject({
    */
   brandSkills: BrandSkillFiles.optional(),
   /**
-   * Optional (Stage 1, N6; additive like `webSearch`): the two helpers the turn may start. Absent: the Agent tool has
+   * Optional (additive like `webSearch`): the two helpers the turn may start. Absent: the Agent tool has
    * nothing to start (built-in agents and forks are off). The Worker sends it only to a runner at `HELPERS_VERSION` or
-   * above, and only when helpers are on (M1-P), so an older runner image still accepts every start.
+   * above, and only when helpers are on, so an older runner image still accepts every start.
    */
   agents: HelperAgents.optional(),
-  /** Optional (Stage 1, N6): the model `researcher` runs on; `analyst` inherits `model`. Sent with `agents`. */
+  /** Optional: the model `researcher` runs on; `analyst` inherits `model`. Sent with `agents`. */
   subagentModel: Model.optional(),
   /**
-   * Optional (Stage 1, N6): the `actions` MCP server (M2's write tools) is present only when this is `true`. Absent or
-   * `false` is off. Sent only when the brand has an enabled operation (N2), which no deployable build has in Stage 1.
+   * Optional: the `actions` MCP server (the write tools) is present only when this is `true`. Absent or
+   * `false` is off. Sent only when the brand has an enabled operation.
    */
   actions: z.boolean().optional(),
 })
@@ -412,8 +412,8 @@ export function jsonBytes(value: unknown): number {
 
 /**
  * JSON with every object's keys sorted and `undefined` dropped (arrays keep their order, an `undefined` item is `null`).
- * The one canonical form both sides hash: the runner for `AuditEntry.inputSha256`, the egress when it admits a proposal
- * (N14), and the Worker's submit payload hash.
+ * The one canonical form both sides hash: the runner for `AuditEntry.inputSha256`, the egress when it admits a proposal,
+ * and the Worker's submit payload hash.
  */
 export function canonicalJson(v: unknown): string {
   if (v === null || typeof v !== 'object') return JSON.stringify(v)
@@ -449,13 +449,13 @@ export const AuditEntry = z.strictObject({
   decision: z.string().max(64),
   input: z.unknown().refine((i) => jsonBytes(i) <= AUDIT_INPUT_MAX_BYTES, { message: `input over ${AUDIT_INPUT_MAX_BYTES} bytes` }),
   /**
-   * Optional (`HELPERS_VERSION`, N6): the helper that made the call (the hook input's `agent_id`), or null for the main agent. Sent
+   * Optional (`HELPERS_VERSION`): the helper that made the call (the hook input's `agent_id`), or null for the main agent. Sent
    * together with `inputSha256`, so absent never means "the main agent": an entry with neither proves nothing about who
-   * made the call, and the server never admits a write or an ask on it (N14).
+   * made the call, and the server never admits a write or an ask on it.
    */
   agentId: z.string().min(1).max(256).nullable().optional(),
   /**
-   * Optional (`HELPERS_VERSION`, N14): `auditInputSha256(tool_input)`, the SHA-256 of the `canonicalJson` of the hook's raw
+   * Optional (`HELPERS_VERSION`): `auditInputSha256(tool_input)`, the SHA-256 of the `canonicalJson` of the hook's raw
    * `tool_input`, lower-case hex. Never of this entry's wrapped or cut `input` (`{ cut, value }`): the egress hashes the
    * raw call, so a hash of the wrapper would match nothing and every write would be refused.
    */
@@ -512,7 +512,7 @@ export const RunEventBody = z.discriminatedUnion('type', [
   /**
    * The run's lone call was deferred (it waits for an answer). Sent before the run's files are saved and before its
    * `checkpoint`, so it says nothing about the transcript: the Worker marks the chat waiting on the call only once the
-   * run's `checkpoint` has come too, never on `deferred` alone (W1 and W3 rely on this). With `mirror_error` instead of
+   * run's `checkpoint` has come too, never on `deferred` alone. With `mirror_error` instead of
    * `checkpoint`, the chat is not marked waiting.
    */
   z.strictObject({
@@ -589,7 +589,7 @@ export const PUSH_BATCH_MAX_EVENTS = 200
  */
 export const PUSH_BUFFER_MAX_BYTES = 2 * 1024 * 1024
 /**
- * The cap on a `POST /events/` body (W3's byte check before the parse): the events at `PUSH_BUFFER_MAX_BYTES` plus the
+ * The cap on a `POST /events/` body (the byte check before the parse): the events at `PUSH_BUFFER_MAX_BYTES` plus the
  * batch's own JSON around them, at most 288 bytes: `{"turnId":"` (11), a 64-byte id, `","events":[` (12), `]}` (2) and
  * a comma between each of `PUSH_BATCH_MAX_EVENTS` events (199). Checked in wire.test.ts.
  */

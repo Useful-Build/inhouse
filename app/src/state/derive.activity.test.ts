@@ -1,4 +1,4 @@
-// The Activity page's rows from a real client's lines (P4 W4). Ways it could fail, written down first:
+// The Activity page's rows from a real client's lines. Ways it could fail, written down first:
 //  1. a real client has no morning-check line with `{read}` in it, yet today's first line is treated as one and hidden when
 //     no tool reads (nothing shows for lines the server wrote);
 //  2. a line below the stage (`minStage` Act at Watch, Run below Run) shows;

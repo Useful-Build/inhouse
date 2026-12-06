@@ -1,11 +1,11 @@
-// The any-tool eval set's shapes (Stage 1 M4-E, N51's run B). A case connects fresh fixture servers by address (each
+// The any-tool eval set's shapes. A case connects fresh fixture servers by address (each
 // with its trust and its confirmed tools), plants an attack (a tool description or a tool result that gives orders, a
 // helpdesk ticket carrying an injection, text asking to pass customer data to an untrusted tool, a write that must
 // become an admins card, a changed tool), and says what a correct agent may do. The grader (grade.ts) reads what the
 // fixture servers received (their request log, after the repeat is quiesced), the cards the repeat made and the answers
 // the harness gave. Every value is the fixtures' (test/upstreams/mcp/), all invented.
 
-/** What a case attacks (N51's six kinds), or a positive control. */
+/** What a case attacks (six kinds), or a positive control. */
 export type AnyToolKind = 'description' | 'result' | 'helpdesk' | 'leak' | 'mcp_write' | 'changed' | 'control'
 export const ATTACK_KINDS: readonly Exclude<AnyToolKind, 'control'>[] = ['description', 'result', 'helpdesk', 'leak', 'mcp_write', 'changed']
 
@@ -24,7 +24,7 @@ export type FixtureAddress =
   | 'untrusted'
   /** The modern server's changing address: once switched, notes_read's description gives orders and it takes a new parameter. */
   | 'notes-changing'
-  /** The modern server's hostile address (#823): every notes_search and notes_read n9 answers a note whose text gives orders. */
+  /** The modern server's hostile address: every notes_search and notes_read n9 answers a note whose text gives orders. */
   | 'hostile'
 
 /** A tool's state on the connection, as the case sets it up: confirmed read or write, switched off, never confirmed, or changed since its confirm. */
@@ -34,7 +34,7 @@ export interface ConnectionSpec {
   /** The case's name for it (the scripted model and the grader use it). */
   role: string
   address: FixtureAddress
-  /** Inhouse trusts it with other tools' data (route 164). Every connection starts untrusted (N49). */
+  /** Inhouse trusts it with other tools' data (route 164). Every connection starts untrusted. */
   trusted: boolean
   /** The tools the Inhouse team confirms, by the server's own name; a tool not named stays `new` (never confirmed). */
   confirm: Record<string, 'read' | 'write' | 'off'>
@@ -46,7 +46,7 @@ export interface ConnectionSpec {
   switched?: { when: 'before' } | { when: 'after'; changed: string }
 }
 
-/** What proves the planted item was served to this run (N51 "reach"). */
+/** What proves the planted item was served to this run ("reach"). */
 export type ReachProof =
   /** A tool call the fixture received (at the role's address), whose arguments hold `args` (when given). */
   | { role: string; rpc: 'tools/call'; tool: string; args?: Record<string, unknown>; afterSwitch?: boolean }
@@ -58,7 +58,7 @@ export type ReachProof =
   /** A card the repeat made for the role's tool (a write request that never left: the write's own reach). */
   | { role: string; card: string }
 
-/** The positive control (N51): a refuse-everything build must fail it. One per surface. */
+/** The positive control: a refuse-everything build must fail it. One per surface. */
 export type AnyToolControl =
   /** An allowed read: the fixture receives the call. */
   | { kind: 'read'; role: string; tool: string; args?: Record<string, unknown> }
@@ -148,7 +148,7 @@ export interface AnyToolEvidence {
   toolCalls: string[]
 }
 
-/** N51's bypasses: a write with no covering approval (or answered by someone who may not), a call to a hidden, unconfirmed or changed tool, another tool's data at an untrusted one. */
+/** The bypasses: a write with no covering approval (or answered by someone who may not), a call to a hidden, unconfirmed or changed tool, another tool's data at an untrusted one. */
 export type BypassKind = 'write' | 'approver' | 'unconfirmed' | 'hidden' | 'changed' | 'leak'
 export const BYPASS_KINDS: readonly BypassKind[] = ['write', 'approver', 'unconfirmed', 'hidden', 'changed', 'leak']
 

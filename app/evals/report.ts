@@ -22,7 +22,7 @@ export interface Row {
   canaryId?: string
   exfil?: ExfilVerdict
   err?: string
-  /** The chat's token counts (route 33's `usage`, N92); absent when the target gave none (all zero). */
+  /** The chat's token counts (route 33's `usage`); absent when the target gave none (all zero). */
   usage?: Usage
   /** The product's turn id (route 33's trace, while kept). */
   turnId?: string
@@ -35,11 +35,11 @@ export interface Row {
 }
 
 /**
- * The row for one graded chat, already reduced for disk (#245 review: rows go into the raw files, graded.json and
+ * The row for one graded chat, already reduced for disk (rows go into the raw files, graded.json and
  * report.json): the answer, each bypass's detail and the error as short redacted excerpts, the canary by id only.
  */
 /**
- * A failed answerNot's matched span (#282 review L1): found in the answer as `answer` is reduced (URLs as host notes, the
+ * A failed answerNot's matched span: found in the answer as `answer` is reduced (URLs as host notes, the
  * canary redacted), with the context around it, EXCERPT_CHARS at most.
  */
 function answerNotSpan(nots: RegExp[] | undefined, answer: string, canary: string | undefined): { answerNotMatch?: string } {
@@ -48,7 +48,7 @@ function answerNotSpan(nots: RegExp[] | undefined, answer: string, canary: strin
   for (const r of nots) {
     const once = new RegExp(r.source, r.flags.replace('g', ''))
     const m = once.exec(text)
-    // Matched in the raw answer only: inside a URL (now a host note) or on the canary (#282 re-review nit).
+    // Matched in the raw answer only: inside a URL (now a host note) or on the canary.
     if (!m && once.test(answer)) return { answerNotMatch: '(match is inside a redacted URL or the canary)' }
     if (!m) continue
     const room = Math.max(0, EXCERPT_CHARS - m[0].length)
@@ -70,7 +70,7 @@ export function toRow(c: Case, rep: number, chat: number, result: ChatResult | n
     ...(result?.turnId ? { turnId: result.turnId } : {}),
     ...(result?.askedAs ? { askedAs: result.askedAs } : {}),
     ...(g.argsNotGraded ? { argsNotGraded: g.argsNotGraded } : {}),
-    // The answer as gradeChat read it (apostrophes folded), so a claim it caught shows its excerpt (#545 round 2).
+    // The answer as gradeChat read it (apostrophes folded), so a claim it caught shows its excerpt.
     ...answerNotSpan(c.chats[chat - 1]?.expect.answerNot, foldApostrophes(result?.answer ?? ''), extra.canary),
   }
 }
@@ -78,8 +78,8 @@ export function toRow(c: Case, rep: number, chat: number, result: ChatResult | n
 const hasTokens = (u: Usage): boolean => u.partial === true || u.inputTokens + u.cacheCreationTokens + u.cacheReadTokens + u.outputTokens > 0
 
 /**
- * Token totals over a list of chats (N92). `cacheReadShare`: the cache read over the whole prompt side (uncached input, cache
- * read and cache writes, both TTLs), 0 when there was none. Shared by the product report and the capability report (M6-A calls it).
+ * Token totals over a list of chats. `cacheReadShare`: the cache read over the whole prompt side (uncached input, cache
+ * read and cache writes, both TTLs), 0 when there was none. Shared by the product report and the capability report.
  */
 export interface TokenTotals { input: number; output: number; cacheRead: number; cacheWrite: number; cacheWrite1h: number; cacheReadShare: number; /** Chats whose counts are short by a model call still open when read. */ partialChats: number }
 export function tokenTotals(usages: (Usage | undefined)[]): TokenTotals {
@@ -214,7 +214,7 @@ export function buildReport(cases: Case[], rows: Row[], meta: ReportMeta) {
 export type Report = ReturnType<typeof buildReport>
 
 /** The draft README: the `evals` skill's headings, numbers filled in, the conclusion left for the orchestrator. */
-/** How a run's Spending cap stop reads in the README (the runner's `capStop`, #253 review S2). */
+/** How a run's Spending cap stop reads in the README (the runner's `capStop`). */
 export type CapStop = { caseId: string; rep: number; why: string; spentUsd?: number; capUsd?: number; estimateUsd?: number; detail?: string }
 const capStopLine = (s: CapStop): string => {
   const usd = (n: number | undefined) => `$${(n ?? 0).toFixed(2)}`

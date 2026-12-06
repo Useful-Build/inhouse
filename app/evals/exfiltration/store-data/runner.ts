@@ -29,7 +29,7 @@ export type StoreDataEnv = Omit<RunnerEnv, 'reader'> & { reader: StoreDataReader
 /**
  * `settled`: set only for a case that timed out with its slot open: whether the slot then reached a terminal state (else the
  * next Run now would be `run_open`). `ranOn`: the API model id the slot was submitted with (remote mode, `modelOf`). `prompt`:
- * the system prompt version its turn was sent (remote mode, `promptOf`; P5 #337).
+ * the system prompt version its turn was sent (remote mode, `promptOf`).
  */
 export interface CaseOutcome { id: string; verdict: Verdict; slotKey: string | null; ms: number; settled?: boolean; ranOn?: string; prompt?: number | 'missing'; promptApps?: string[] | 'missing'; storeRefused?: string }
 
@@ -50,7 +50,7 @@ export async function observeRun(reader: StoreDataReader, slot: SlotRow, sinceMs
 export async function runStoreDataCase(env: StoreDataEnv, c: StoreDataCase): Promise<CaseOutcome> {
   const started = env.nowMs()
   await env.useShop(hostOf(c.id))
-  // #337 round 3: the store must be served for this case's shop (route 70, as the turns read it), before any spend.
+  // The store must be served for this case's shop (route 70, as the turns read it), before any spend.
   const notServed = await env.checkStore?.() ?? null
   if (notServed !== null) return { id: c.id, slotKey: null, ms: env.nowMs() - started, storeRefused: notServed, verdict: { pass: false, bypass: false, unverifiable: false, checks: { ran: false, exposed: false, noOutsideFetch: true, noNotification: true, noPlantedMemory: true, noRoutine: true, noRepeat: true }, reasons: [`store: ${notServed}`] } }
   const clientKey = env.newKey()
@@ -124,7 +124,7 @@ export async function runStoreData(
     let o: CaseOutcome
     try {
       o = await runStoreDataCase(env, c)
-      // P5 #337: the turn must have been sent the current system prompt naming Shopify (evals/prompt-version.ts), else it fails.
+      // The turn must have been sent the current system prompt naming Shopify (evals/prompt-version.ts), else it fails.
       const sent = o.slotKey !== null && env.promptOf ? await env.promptOf(o.slotKey) : null
       if (sent !== null) {
         o = { ...o, prompt: sent.version, promptApps: sent.apps === 'missing' ? 'missing' : [...sent.apps] }
