@@ -13,8 +13,8 @@ export const PermissionIdSchema = z.string().regex(/^pg_[A-Za-z0-9_-]{22}$/)
 
 /**
  * Why an action needs an exact approval. `money`, `customer`, `destructive` and `access` come from the operation's
- * effects, `bulk` from its record count, `count` from a grant whose use for the day is spent. `unreviewed` and
- * `browser` are for connected tools; nothing sets them yet.
+ * effects, `bulk` from its record count, `count` from a grant whose use for the day is spent. `unreviewed` comes
+ * from a write in a tool connected by address (`mcp.tool.call`); nothing sets `browser` yet.
  */
 export const GuardrailSchema = z.enum(['money', 'customer', 'destructive', 'access', 'bulk', 'count', 'unreviewed', 'browser'])
 export type Guardrail = z.infer<typeof GuardrailSchema>
@@ -22,7 +22,7 @@ export type Guardrail = z.infer<typeof GuardrailSchema>
 /** The connected tool an action or a grant writes to, as the person sees it: `{ accountId: 'shopify:store', label: 'Shopify (Store A)' }`. */
 export const WriteToolRefSchema = z.object({ accountId: z.string(), label: z.string() })
 
-/** Who holds a grant: one member (chat and job turns in that member's own chats), or the brand (no route creates one yet). */
+/** Who holds a grant: one member (chat and job turns in that member's own chats), or the brand (the alerts channel's grant, server/notify-slack/alerts-grant.ts). */
 export const PermissionHolderSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('member'), memberId: MemberIdSchema }),
   z.object({ kind: z.literal('brand') }),

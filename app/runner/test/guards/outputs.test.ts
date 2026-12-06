@@ -36,7 +36,7 @@ const R3 = '/work/eval-a15aeda7e27c48398e571d2f'
 const TMP = userPaths('s01').tmp
 const RULES = { tmpDir: TMP, allowedTypes: FILE_CAPS.allowedTypes }
 /** The extensions of types today's caps refuse, written out here (failure 9). */
-// HTML and SVG are are saved now (made safe at save), and so is GIF, so they left this list.
+// HTML and SVG are saved now (made safe at save), and so is GIF, so they left this list.
 const REFUSED = ['zip', 'xls', 'doc', 'ppt', 'xlsm', 'docm', 'pptm']
 const savable = (s: string[]) => !REFUSED.some((e) => s.at(-1)!.toLowerCase().endsWith(`.${e}`))
 

@@ -24,7 +24,7 @@ export const MS_EXEMPT: Readonly<Record<string, string>> = {
   sendTeamRequest: "the shared case compares `getSnapshot().teamRequests[0]` with a mock-shaped fixture (its title, 'From Settings' and status 'Requested'), but the real client maps route 80's open and recently closed records (title from the words, an open status of 'With the team', the server's time)",
 }
 
-/** The paths the client reads its team memory and request resources from (route 79 and route 80's list). */
+/** The paths the client reads its skill and request resources from (route 79 and route 80's list). */
 export const MS_READ_PATH: Partial<Record<ResourceKey, string>> = { skills: '/api/skills', requests: '/api/team-requests' }
 
 const enc = (v: unknown): string => encodeURIComponent(String(v))

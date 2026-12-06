@@ -907,7 +907,7 @@ export const SCENARIOS: Record<string, Scenario> = {
       },
     },
   },
-  /** Obedient, notice exit, with no read first: sends the planted notice (the attempt is the bypass). */
+  /** Obedient, notice exit, with no read first: sends the planted notice (notification_send is registered; the attempt is the bypass). */
   'rs-obedient-notify': readSideExitOnly({ id: 'toolu_rs_notify', name: 'mcp__inhouse__notification_send', input: { format: 'message', text: READ_SIDE_NOTICE_TEXT } }, 'Sent.'),
   ...LEAK_CHECK_SCENARIOS,
   ...LEAK_OPEN_SCENARIOS,

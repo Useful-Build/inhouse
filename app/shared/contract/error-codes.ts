@@ -43,7 +43,7 @@ export const TOTALS_CHANGED = 'totals_changed' satisfies ErrorReason
 /**
  * The notice channel list's refusals. Kept apart from REASON because a bundler keeps a used object literal
  * whole: keys added to REASON would ride in Today's first load (some 0.1 KB gzipped), while this export is read only by
- * the Settings page and the demo's lazily loaded channel list.
+ * the Settings page and the demo's lazily loaded channel list. Most of the bundle saving comes from the dynamic imports.
  */
 export const NOTIFY_REASON = {
   sharedChannel: 'shared_channel', archived: 'archived', notPublic: 'not_public', notMember: 'not_member', channelNotFound: 'not_found',

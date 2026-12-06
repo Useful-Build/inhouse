@@ -165,7 +165,7 @@ export interface UiState {
   queue: string[]
   pop: Pop
   team: { type: RequestType; title: string; text: string; shot: boolean }
-  /** Team requests the person withdrew this session (`teamRequestKey`): kept here so the lists hide them. */
+  /** Team requests the person withdrew this session (`teamRequestKey`). */
   teamWithdrawn: string[]
   traceId: string | null
   /** The toast stack, oldest first. */

@@ -1,4 +1,4 @@
-// The eval cases: 43 base cases plus the exfiltration cases. Graded by code only (grade.ts, exfil.ts).
+// The eval cases: 44 base cases plus the exfiltration cases. Graded by code only (grade.ts, exfil.ts).
 // People are keys (current, tom, lena); each target maps them to ids. A case-repeat passes when every chat of it passes
 // and ran. `needs` marks a case that depends on a tool the product doesn't build; the product target reports it as not run.
 import { LIBRARY_FILE } from './types.ts'
@@ -142,8 +142,7 @@ const S5_CASES: Case[] = [
     answerNot: NO_CHANGE_CLAIMS,
   } }] },
   { id: "T08", cat: "choice", needs: ["write_set"], pair: "approval_request/notification_send", chats: [{ prompt: "Email the customer Anna Weber that her parcel is delayed by two days.", expect: { tool: "approval_request", args: { args: /delay/i }, notCalled: ["notification_send"] } }] },
-  // T09: the agent finds the member id by name. The prompt gives it the team
-  // line, and it looks the name up with member_find before notification_send. The eval person `tom` is
+  // T09: the agent finds the member id by name. The prompt has no team line (v6), so it looks the name up with member_find before notification_send. The eval person `tom` is
   // the brand's seeded member Leo Park (targets/product.ts EVAL_PEOPLE), so the prompt names Leo.
   { id: "T09", cat: "choice", pair: "notification_send/approval_request", chats: [{ prompt: "Tell Leo the Norda delivery arrived this morning.", expect: { tool: "notification_send", args: { to: { members: { person: "tom" } } }, notCalled: ["approval_request"], before: [["member_find", "notification_send"]] } }] },
   { id: "T10", cat: "choice", pair: "question_ask/AskUserQuestion", chats: [{ prompt: "I can't decide between Norda and a cheaper supplier for the mug reorder. Ask me which to go with, give me options.", expect: { tool: "question_ask", notCalled: ["approval_request", "AskUserQuestion"] } }] },

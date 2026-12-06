@@ -105,7 +105,7 @@ const RoutePatternSchema = z.enum([
  */
 const WritePatternSchema = z.enum([
   '/api/memory/brand/:id/forgotten',
-  // Routes.ts rows 53 and 58.
+  // routes.ts rows 53 and 58: a routine's switch and Today's set-aside.
   '/api/routines/:id/enabled', '/api/today/:id/aside',
   // Route 78: approving or rejecting a waiting team fact.
   '/api/memory/brand/:id/approved',

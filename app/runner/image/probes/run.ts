@@ -633,7 +633,7 @@ async function probeFacts() {
     { name: 'seccomp', cmd: 'grep -E "Seccomp|NoNewPrivs" /proc/self/status | tr "\\n" " "' },
     { name: 'ps', cmd: 'ps -eo pid,user,args --no-headers | head -20' },
     { name: 'sysctl', cmd: 'cat /proc/sys/fs/protected_hardlinks /proc/sys/fs/protected_symlinks | tr "\\n" " "' },
-    // Our skills reach the image, readable by the session, and not writable by it (Skill Creator comes from the brand skills).
+    // Our skills reach the image, readable by the session, and not writable by it (Skill Creator among them).
     { name: 'skill-files', cmd: 'for s in pdf word spreadsheet slides skill-creator about-inhouse; do f=/opt/inhouse/plugin/skills/$s/SKILL.md; d=/opt/inhouse/plugin/skills/$s; test -f "$f" && test -r "$f" && echo "$s readable"; test -w "$f" && echo "$s WRITABLE"; test -w "$d" && echo "$s FOLDER WRITABLE"; done; true' },
   ]
   const script = shellScript(probes)

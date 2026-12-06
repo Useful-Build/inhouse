@@ -1,4 +1,4 @@
-// The Tools page over HTTP ): route C reads the tools, D pauses or resumes one, E disconnects an OAuth
+// The Tools page over HTTP: route C reads the tools, D pauses or resumes one, E disconnects an OAuth
 // one, and route A starts a connect. Every call takes the hub's account id (`slack:workspace`) from the Tools data
 // (`details[key].accountId`); the client never builds one and never sends a connector key. Plain code, no zod (the entry's size budget, schemas.ts): the transport
 // parses each answer with the lazily loaded schemas, and a body is built from them by the caller's `Contract`.

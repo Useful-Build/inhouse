@@ -1,4 +1,4 @@
-// What the demo's sample data may say . It shows only what the product can do, so no sentence
+// What the demo's sample data may say. It shows only what the product can do, so no sentence
 // in it drafts, sends or approves an act the product can't take (a purchase order, an email, a ticket reply, a PDF to a
 // supplier), and no word names a stage (as e2e/real/no-stages.spec.ts for the product). Ways it could break, written first:
 //  1. a sample sentence says an email, a PO or a ticket reply was drafted, sent or approved;

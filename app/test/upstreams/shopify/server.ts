@@ -29,7 +29,7 @@ export type ShopifyUpstreamOptions = {
   credentials?: { clientId: string; clientSecret: string }
 }
 
-/** Write operations are registered here, from write/. None by default: every mutation answers ACCESS_DENIED. */
+/** No write operation is registered here (the write store is ./write/server.ts): every mutation answers ACCESS_DENIED. */
 export type WriteHandler = (dataset: Dataset, variables: Record<string, unknown>) => unknown
 export const WRITE_OPERATIONS = new Map<string, WriteHandler>()
 
