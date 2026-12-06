@@ -28,7 +28,6 @@
 //   CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
 //   IN THE SOFTWARE.
 import type { ConnectReason } from '../connections/reasons'
-import type { HubErrorCode } from '../index/contract'
 import { MICROSOFT_ENTRA_TEMPLATE_ISSUER, MICROSOFT_V2_NO_RESOURCE } from './providers/microsoft'
 
 export type ExceptionId = 'E1' | 'E2' | 'E3' | 'E4' | 'E5' | 'E6' | 'E7' | 'E8' | 'E9' | 'E10' | 'E11' | 'E12'

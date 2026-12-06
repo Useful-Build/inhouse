@@ -12,6 +12,12 @@
       {
         "allowConstantExport": true
       }
+    ],
+    "max-lines": [
+      "error",
+      {
+        "max": 800
+      }
     ]
   },
   "overrides": [
@@ -381,6 +387,51 @@
             ]
           }
         ]
+      }
+    },
+    {
+      "files": [
+        "evals/morning-check/remote.test.ts",
+        "evals/product.test.ts",
+        "evals/targets/product.ts",
+        "hub/codemode/types-gen.test.ts",
+        "hub/codemode/types-gen.ts",
+        "hub/connections/write.test.ts",
+        "hub/oauth/flow.ts",
+        "hub/signin/core.ts",
+        "runner/image/probes/run.ts",
+        "runner/test/files/files.test.ts",
+        "runner/test/protocol/wire.test.ts",
+        "runner/test/run/root.test.ts",
+        "runner/test/run/session.test.ts",
+        "scripts/check-product-config.mjs",
+        "scripts/check-product-config.sandbox.test.mjs",
+        "scripts/gate/lanes.mjs",
+        "scripts/gate/lanes.test.mjs",
+        "server/auth/matrix.test.ts",
+        "server/do/brand-agent/core.test.ts",
+        "server/do/brand-agent/core.ts",
+        "server/do/brand-agent/gate.test.ts",
+        "server/do/brand-agent/jobs/engine.test.ts",
+        "server/do/runner/pool.test.ts",
+        "server/do/runner/runner.test.ts",
+        "server/egress/taint.test.ts",
+        "server/outbox/write-safety.property.test.ts",
+        "shared/answer-links.test.ts",
+        "shared/answer-links.ts",
+        "src/agent/contract/agent.contract.test.ts",
+        "src/agent/http/client.test.ts",
+        "src/agent/http/client.ts",
+        "src/agent/mock-script.ts",
+        "src/agent/mock.ts",
+        "src/screens/tools/connect/ConnectTool.test.ts",
+        "src/state/derive.ts",
+        "src/state/store.ts",
+        "test/scripted-model/scenarios.ts",
+        "test/upstreams/shopify/recordings/fixture/dataset.ts"
+      ],
+      "rules": {
+        "max-lines": "off"
       }
     }
   ]
