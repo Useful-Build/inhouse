@@ -127,7 +127,7 @@ describe('with the real object gate (failure 2)', () => {
       expect(await snapshot(db)).toEqual(before)
     }
   })
-  it('A2: the host list is the brand\'s (an Admin saves it on route 10, a Member can\'t, route 12 has no such key); the mode that opens every host stays the Inhouse team\'s', async () => {
+  it('the host list is the brand\'s (an Admin saves it on route 10, a Member can\'t, route 12 has no such key); the mode that opens every host stays the Inhouse team\'s', async () => {
     expect((await json(inhousePut('t:webfetch', { value: 'docs.example.com', ifRev: 0 }).res)).body).toEqual({ error: { code: 'not_found', reason: 'wrong_scope' } })
     expect((await put('brand', 't:webfetch', { value: 'docs.example.com\nshop.example.com', ifRev: 0 }).res).status).toBe(200)
     expect((await put('brand', 't:webfetch', { value: 'not a host!', ifRev: 1 }).res).status).toBe(400)
@@ -135,7 +135,7 @@ describe('with the real object gate (failure 2)', () => {
     expect((await json(put('brand', 't:webfetch_mode', { value: 'open', ifRev: 0 }).res)).body).toEqual({ error: { code: 'not_found', reason: 'wrong_scope' } })
     expect((await json(inhousePut('t:webfetch_mode', { value: 'open', ifRev: 0 }).res)).status).toBe(200)
   })
-  it('web search and reading web pages are brand switches (M1-F): an Admin flips them on route 10, only a switch value is taken, and route 12 has neither', async () => {
+  it('web search and reading web pages are brand switches: an Admin flips them on route 10, only a switch value is taken, and route 12 has neither', async () => {
     for (const key of ['t:websearch', 't:webfetch_on']) {
       expect((await json(inhousePut(key, { value: true, ifRev: 0 }).res)).body, key).toEqual({ error: { code: 'not_found', reason: 'wrong_scope' } })
       expect((await put('brand', key, { value: true, ifRev: 0 }).res).status, key).toBe(200)

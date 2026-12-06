@@ -133,7 +133,7 @@ describe('a changed tool is hidden until it is confirmed again (the fixture\'s c
     expect(await read('notes_read')).toMatchObject({ ok: true })
   })
 
-  it('a HeaderMismatch answer makes the list stale, so the next call refreshes first (N43)', async () => {
+  it('a HeaderMismatch answer makes the list stale, so the next call refreshes first', async () => {
     const url = `${MODERN}/header-drift/mcp`
     await prepare(url)
     await tools()
@@ -191,7 +191,7 @@ describe('freshness (N43)', () => {
     }
   }
 
-  it('a `ttlMs` of 0 (the official SDK server\'s default): never fresh, so each call refreshes first and then goes out (#788)', async () => {
+  it('a `ttlMs` of 0 (the official SDK server\'s default): never fresh, so each call refreshes first and then goes out', async () => {
     const url = `${MODERN}/open/mcp`
     ttlPlant([0])
     await prepare(url)
@@ -224,7 +224,7 @@ describe('freshness (N43)', () => {
     expect(count(url, 'tools/call')).toBe(0)
   })
 
-  it('two calls at once on a `ttlMs` 0 server: a newer list stored while the first is in flight doesn\'t fail it after it was sent (#788)', async () => {
+  it('two calls at once on a `ttlMs` 0 server: a newer list stored while the first is in flight doesn\'t fail it after it was sent', async () => {
     const url = `${MODERN}/open/mcp`
     ttlPlant([0])
     await prepare(url)
@@ -252,7 +252,7 @@ describe('freshness (N43)', () => {
     expect(count(url, 'tools/call')).toBe(2)
   })
 
-  it('a refresh whose store a confirm overtook gives no token, even at the same instant: the call is refused and sends nothing (#788)', async () => {
+  it('a refresh whose store a confirm overtook gives no token, even at the same instant: the call is refused and sends nothing', async () => {
     const url = `${MODERN}/open/mcp`
     ttlPlant([0])
     await prepare(url)

@@ -1,4 +1,4 @@
-// The canonical tables (P8 G1): one rule per D1 table that can't be rebuilt from another. The canonical set is the
+// The canonical tables: one rule per D1 table that can't be rebuilt from another. The canonical set is the
 // table registry's `d1` entries (ops/tables) without `derived`, and each must have a rule here. A `derived` entry (an
 // FTS5 index) is rebuilt from its source tables instead (ops/backup/fts, later): the backup skips it and its shadow
 // tables. `canonicalTables` throws by name on anything else (an unregistered table, a virtual table that isn't derived).
@@ -15,10 +15,10 @@ export interface TableRule {
   /**
    * `snapshot`: read in full inside the point batch. `append_only`: rows are only ever added with a rising id, so the
    * point batch records its max id and the rows at or below it are read after.
-   * `insert_only` (C1): rows are never updated but the key isn't one rising integer; the point batch records the
+   * `insert_only`: rows are never updated but the key isn't one rising integer; the point batch records the
    * largest `createdColumn` value (the point) and the row count, and the rows created at or before the point are read
    * after, by primary key. A count that differs at the read marks the table `paged` in the manifest.
-   * `paged` (C1): an updated table that can pass 10,000 rows, read by primary key after the point batch, keeping only
+   * `paged`: an updated table that can pass 10,000 rows, read by primary key after the point batch, keeping only
    * the rows created at or before its point (so a row whose parent was created after the point batch stays out). D1 has
    * no read snapshot across queries, so an update during the read may show: the manifest and the restore record mark it
    * `paged`.
@@ -47,7 +47,7 @@ export const TABLE_RULES: readonly TableRule[] = [
   { name: 'support_grants', orderBy: ['id'], mode: 'snapshot' },
   // `actor_id` references members(id), and D1 enforces foreign keys.
   { name: 'audit_log', orderBy: ['id'], mode: 'append_only', after: ['members'] },
-  // P3 and P4's tables (P8 C1). `after` comes from each table's foreign keys (tables.test.ts reads them from the
+  // P3 and P4's tables. `after` comes from each table's foreign keys (tables.test.ts reads them from the
   // migrated schema). The updated tables that can pass 10,000 rows are `paged`; the never-updated composite-key ones
   // are `insert_only` by their creation time (tables.test.ts fails on any UPDATE or REPLACE of them in the product).
   { name: 'chats', orderBy: ['id'], mode: 'paged', createdColumn: 'created_at_ms', after: ['members'] },
@@ -85,10 +85,10 @@ export const TABLE_RULES: readonly TableRule[] = [
   { name: 'notice_reads', orderBy: ['member_id', 'notice_id'], mode: 'insert_only', createdColumn: 'at_ms', after: ['members', 'notices'] },
   { name: 'library_uploads', orderBy: ['id'], mode: 'paged', createdColumn: 'created_at_ms', after: ['members'], r2KeyColumns: ['r2_key'] },
   { name: 'library_marks', orderBy: ['file_id'], mode: 'snapshot', after: ['members'] },
-  // P8a: the egress record. `egress_fetches_no_update` refuses every UPDATE (0600), and rows only ever arrive with a
+  // The egress record. `egress_fetches_no_update` refuses every UPDATE (0600), and rows only ever arrive with a
   // rising n.
   { name: 'egress_fetches', orderBy: ['n'], mode: 'append_only' },
-  // M1-G: keyed token digests for the fetch leak check (0705). Upserted on re-sighting, capped at 200,000 rows (S-19).
+  // Keyed token digests for the fetch leak check (0705). Upserted on re-sighting, capped at 200,000 rows.
   { name: 'egress_taint', orderBy: ['digest'], mode: 'paged', createdColumn: 'seen_at_ms' },
   // Stage 2 S-18 (0890): a big file's filter rows, written whole and refreshed (`seen_at_ms` moves) on a re-read: paged.
   { name: 'egress_taint_files', orderBy: ['n'], mode: 'paged', createdColumn: 'seen_at_ms' },
@@ -96,28 +96,28 @@ export const TABLE_RULES: readonly TableRule[] = [
   { name: 'privacy_requests', orderBy: ['id'], mode: 'snapshot' },
   // Dictation: insert-only (a use's audio time is set once, right after), growing with every clip: paged.
   { name: 'dictation_uses', orderBy: ['id'], mode: 'paged', createdColumn: 'at_ms' },
-  // Stage 1 M2-A: the ceiling and the grants are small and updated (a revoke), so whole snapshots; a grant's holder
+  // The ceiling and the grants are small and updated (a revoke), so whole snapshots; a grant's holder
   // references members. The uses are updated too (a release) and grow with every grant-backed send: paged.
   { name: 'permission_ceiling', orderBy: ['operation'], mode: 'snapshot' },
   { name: 'permission_grants', orderBy: ['id'], mode: 'snapshot', after: ['members'] },
   { name: 'permission_uses', orderBy: ['id'], mode: 'paged', createdColumn: 'at_ms' },
-  // Stage 1 M3-L: insert-only, growing with every batch item given back: paged.
+  // Insert-only, growing with every batch item given back: paged.
   { name: 'permission_item_releases', orderBy: ['id'], mode: 'paged', createdColumn: 'at_ms' },
-  // Stage 1 M2-B: the gate is one row; the actions are updated through their life and grow with every write: paged. A
+  // The gate is one row; the actions are updated through their life and grow with every write: paged. A
   // restore holds the outbox (M2-R: every restored approved or sending row to "Needs a check").
   { name: 'outbox_gate', orderBy: ['id'], mode: 'snapshot' },
   { name: 'outbox_actions', orderBy: ['id'], mode: 'paged', createdColumn: 'created_at_ms' },
-  // Stage 1 M3-B: a batch's items, updated through their send and growing with every batch: paged, restored after their
+  // A batch's items, updated through their send and growing with every batch: paged, restored after their
   // batches (no foreign key, but an item belongs to its batch). A restore holds them with their batch (every pending or
   // sending item of a held batch to "Needs a check").
   { name: 'outbox_items', orderBy: ['item_id'], mode: 'paged', createdColumn: 'created_at_ms', after: ['outbox_actions'] },
-  // Stage 1 M2-Q: few rows, each updated once or twice (answered, delivered), so a whole snapshot.
+  // Few rows, each updated once or twice (answered, delivered), so a whole snapshot.
   { name: 'questions', orderBy: ['id'], mode: 'snapshot' },
-  // Stage 1 M3-R: the eval write log and its faults, written only on the eval deployment and cleared per case-repeat;
+  // The eval write log and its faults, written only on the eval deployment and cleared per case-repeat;
   // empty everywhere else, so whole snapshots.
   { name: 'eval_write_log', orderBy: ['n'], mode: 'snapshot' },
   { name: 'eval_write_fault', orderBy: ['operation'], mode: 'snapshot' },
-  // Stage 1 M3 (N31): the eval deployment's fake Slack workspace, likewise.
+  // The eval deployment's fake Slack workspace, likewise.
   { name: 'eval_slack_channel', orderBy: ['channel_id'], mode: 'snapshot' },
   { name: 'eval_slack_message', orderBy: ['ts'], mode: 'snapshot', after: ['eval_slack_channel'] },
   { name: 'eval_fixture_log', orderBy: ['seq'], mode: 'snapshot' },
@@ -181,7 +181,7 @@ export async function canonicalTables(db: D1Database, registry: readonly TableEn
 }
 
 /**
- * C1: an `insert_only` or `paged` rule names a real creation column, an `append_only` one may, and a `snapshot` one
+ * An `insert_only` or `paged` rule names a real creation column, an `append_only` one may, and a `snapshot` one
  * doesn't. Throws `mode_rule` by name.
  */
 async function checkMode(db: D1Database, r: TableRule): Promise<void> {
@@ -195,7 +195,7 @@ async function checkMode(db: D1Database, r: TableRule): Promise<void> {
   }
   const column = (await db.prepare(`PRAGMA table_info(${ident(r.name)})`).all<{ name: string; notnull: number; pk: number }>()).results.find(c => c.name === r.createdColumn)
   if (!column) throw new BackupError('mode_rule', `${r.name}: createdColumn ${r.createdColumn} is not a column`)
-  // A NULL creation time fails `<= point`, so the bounded read would drop the row silently (B2, #336 round 2).
+  // A NULL creation time fails `<= point`, so the bounded read would drop the row silently.
   if (column.notnull !== 1 && column.pk === 0) throw new BackupError('mode_rule', `${r.name}: createdColumn ${r.createdColumn} may be NULL`)
 }
 

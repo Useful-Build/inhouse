@@ -117,7 +117,7 @@ describe('one line and one notice per change, once (failure 1)', () => {
     expect((await notices()).length).toBe(1)
   })
 
-  it('two syncs at once that read one change in two lists (a refresh between their reads): one line, one notice (#788)', async () => {
+  it('two syncs at once that read one change in two lists (a refresh between their reads): one line, one notice', async () => {
     const s = slug()
     const id = `mcp:${s}`
     const list = (at: number) => ({ fetchedAtMs: at, ttlMs: 60_000, complete: true })
@@ -137,7 +137,7 @@ describe('one line and one notice per change, once (failure 1)', () => {
     expect((await notices()).length).toBe(1)
   })
 
-  it('a sync that read an older list but commits later never puts the rows back, so the change isn\'t written again (#788)', async () => {
+  it('a sync that read an older list but commits later never puts the rows back, so the change isn\'t written again', async () => {
     const s = slug()
     const id = `mcp:${s}`
     const list = (at: number) => ({ fetchedAtMs: at, ttlMs: 60_000, complete: true })
@@ -154,7 +154,7 @@ describe('one line and one notice per change, once (failure 1)', () => {
     expect((await notices()).length).toBe(1)
   })
 
-  it('a change that comes back is written again, each time: changed, back, changed; gone, back, gone (#788)', async () => {
+  it('a change that comes back is written again, each time: changed, back, changed; gone, back, gone', async () => {
     const s = slug()
     const id = `mcp:${s}`
     const at = (n: number, tools: HubTool[], state: HubConnection['state'] = 'live') => conn(s, tools, { state, list: { fetchedAtMs: T + n, ttlMs: 60_000, complete: true } })
@@ -232,7 +232,7 @@ describe('one batch per connection (failure 3)', () => {
 })
 
 describe('freshness (failures 4 and 5)', () => {
-  it('an absent tombstone never lands on a row written while the sync was asking the hub (#788)', async () => {
+  it('an absent tombstone never lands on a row written while the sync was asking the hub', async () => {
     const s = slug()
     const id = `mcp:${s}`
     let clock = T
@@ -247,7 +247,7 @@ describe('freshness (failures 4 and 5)', () => {
     expect(await db.prepare('SELECT removed FROM tool_connections WHERE account_id = ?').bind(id).first('removed')).toBeNull()
   })
 
-  it('an absent tombstone never lands on a row written after the sync read the list (#783)', async () => {
+  it('an absent tombstone never lands on a row written after the sync read the list', async () => {
     const s = slug()
     const id = `mcp:${s}`
     // A prepare's write at T + 10; a sync whose list was read at T + 5 (before the prepare) doesn't name it.
@@ -259,7 +259,7 @@ describe('freshness (failures 4 and 5)', () => {
     expect(await db.prepare('SELECT removed FROM tool_connections WHERE account_id = ?').bind(id).first('removed')).toBe('absent')
   })
 
-  it('the stamp is read after the hub answered, not at the request\'s start (#783)', async () => {
+  it('the stamp is read after the hub answered, not at the request\'s start', async () => {
     const s = slug()
     let clock = T
     const hub = { listConnections: async () => {
@@ -270,7 +270,7 @@ describe('freshness (failures 4 and 5)', () => {
     expect(await db.prepare('SELECT synced_at_ms FROM tool_connections WHERE account_id = ?').bind(`mcp:${s}`).first('synced_at_ms')).toBe(T + 50)
   })
 
-  it('an entry the hub names as unreadable keeps its row and tools, and is logged with its code (#783)', async () => {
+  it('an entry the hub names as unreadable keeps its row and tools, and is logged with its code', async () => {
     const s = slug()
     const id = `mcp:${s}`
     await sync([conn(s, [tool(s, 'a')])])

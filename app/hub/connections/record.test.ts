@@ -173,7 +173,7 @@ describe('#734 item 2: a write is checked against what it replaces, not only its
     expect(checkRecord({ ...ok, binding: { ...ok.binding, destinations: { ...ok.binding.destinations!, token: ok.binding.destinations!.mcp } } })).toEqual({ ok: false, reason: 'binding refused' })
   })
 
-  it('#791: a new credential, or none, doesn\'t inherit the old generation\'s list backoff', () => {
+  it('a new credential, or none, doesn\'t inherit the old generation\'s list backoff', () => {
     const prev = { ...r(), lastError: { code: 'rate_limited' as const, atMs: START_MS } }
     expect(withCredential(prev, 'key', ENVELOPE, 'needs_review').lastError).toBeNull()
     expect(withoutCredential(prev).lastError).toBeNull()

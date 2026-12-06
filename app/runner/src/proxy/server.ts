@@ -48,7 +48,7 @@ export type ProxyDeps = {
   /**
    * The live run's token for a uid and token route (`tokenRouteFor`), or null (the root closes `files` once a run's
    * stream has ended). `asked` is the proxy route the call came on: the root refuses `actions` for a run that didn't ask
-   * for the actions server (N6).
+   * for the actions server.
    */
   tokenForUid: (uid: number, route: string, asked: string) => string | null
   log: (entry: Record<string, unknown>) => void

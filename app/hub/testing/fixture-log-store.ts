@@ -20,7 +20,7 @@
 // a gap in the numbers, which a reader with a mark treats as lost evidence. The sync and async KV APIs share one table,
 // so the sync reads see these writes.
 //
-// #687: an eval or candidate hub's DO storage can outlive a deploy. A meta key from other code (another version, or not
+// An eval or candidate hub's DO storage can outlive a deploy. A meta key from other code (another version, or not
 // a meta at all) is dropped with every entry, and the log starts from this isolate's, as after a first deploy.
 //
 // Rules: as ./index.ts. Reached only from ./index.ts, so the deployable bundle drops it.

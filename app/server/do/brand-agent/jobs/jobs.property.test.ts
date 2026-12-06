@@ -308,7 +308,7 @@ const CHANGES = [
   'job running -> waiting', 'job waiting -> ended', 'job waiting -> running',
 ]
 
-test('fixed runs make every state change and every end the random property makes (CH-29)', async () => {
+test('fixed runs make every state change and every end the random property makes', async () => {
   const made: string[] = []
   const all = new Set<string>()
   for (const [name, limit, rest] of FIXED) {

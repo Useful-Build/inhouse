@@ -178,7 +178,7 @@ describe('plants (each by path)', () => {
     // Tampered state is refused (requirement 4: requestState is attacker-controlled).
     const bad = await rpcOf(await modern(fx, `${MODERN}/input/mcp`, 'tools/call', { name: 'ask_state', arguments: { topic: 'stock' }, requestState: `${state}x` }, { id: 3 }))
     expect(bad.error!.code).toBe(-32602)
-    // A trailing `.suffix` is tampering too (#630).
+    // A trailing `.suffix` is tampering too.
     const suffixed = await rpcOf(await modern(fx, `${MODERN}/input/mcp`, 'tools/call', { name: 'ask_state', arguments: { topic: 'stock' }, requestState: `${state}.extra` }, { id: 4 }))
     expect(suffixed.error!.code).toBe(-32602)
     // A retry that reuses the first id is reported (client requirement 3).

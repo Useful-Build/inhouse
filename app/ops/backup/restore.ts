@@ -1,7 +1,7 @@
 // The restore from an R2 backup (P8 G1; plan "Design notes", a restore step by step, steps 1 and 2). In order:
 //  1. snapshot the live audit log and list the deletion log to `restore/<restoreId>/snapshot/`, before anything is
 //     written anywhere (a readable `live` whose snapshot fails stops the restore);
-//  2. check the backup (manifest, format, the same set of applied migrations as the target (#585), columns, every
+//  2. check the backup (manifest, format, the same set of applied migrations as the target, columns, every
 //     part's rows and sha256);
 //  3. check the target is a freshly migrated database (only rows identical to the backup's, the service rows, or a
 //     named migration-seeded row, which the write overwrites with the backup's values);
@@ -76,7 +76,7 @@ const pad = (n: number) => String(n).padStart(5, '0')
 const TARGET_ROWS_CHECKED = 1_000
 
 /**
- * Rows a migration inserts that a used database changes (P8 C1): on a freshly migrated target each differs from the
+ * Rows a migration inserts that a used database changes: on a freshly migrated target each differs from the
  * backup's (its times are the migration's), so the write overwrites it with the backup's values instead of refusing.
  * Any other row in the target still refuses (`seeded_row_differs`, `target_not_empty`). 0005's service rows aren't
  * listed: they never change, so they match the backup's and are skipped. `key` is the row's primary key, in order.
@@ -85,7 +85,7 @@ const TARGET_ROWS_CHECKED = 1_000
  */
 export const SEEDED_ROWS: readonly { table: string; key: readonly (string | number)[]; migration: string; pristine: Readonly<Record<string, string | number | null>> }[] = [
   { table: 'routines', key: ['routine-morning-check'], migration: '0221_morning_check.sql', pristine: { rev: 1, last_slot_key: null } },
-  // The outbox gate (M2-R): every Pause and Resume moves it, so a used brand's backup never matches the fresh row.
+  // The outbox gate: every Pause and Resume moves it, so a used brand's backup never matches the fresh row.
   { table: 'outbox_gate', key: [1], migration: '0730_outbox.sql', pristine: { paused: 0, restore_hold: 0, epoch: 1, do_gen: 0, updated_at_ms: 0, stamp: null } },
 ]
 /** Whether the target's row (an encoded line) is a named seeded row the migration left as it was. */
@@ -230,7 +230,7 @@ async function checkParts(bucket: R2Bucket, manifest: BackupManifest, existing: 
 }
 
 /**
- * The target's applied migrations against the backup's (#585), null when they match. A manifest with `migrations` needs
+ * The target's applied migrations against the backup's, null when they match. A manifest with `migrations` needs
  * the target's set equal to it, apply order aside; one without (taken before #585) keeps the old rule, the last row
  * by id equal to its `migration`.
  */

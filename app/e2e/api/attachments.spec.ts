@@ -77,7 +77,7 @@ test('two uploads with one name never collide: each has its own path', async ({ 
   expect(list.json.items).toHaveLength(2)
 })
 
-test('a GIF is accepted and served back byte for byte as image/gif; a .gif that is not a GIF is refused and nothing is kept (S-16)', async ({ request }) => {
+test('a GIF is accepted and served back byte for byte as image/gif; a .gif that is not a GIF is refused and nothing is kept', async ({ request }) => {
   const chatId = await seedChat(request, dana)
   const gif = Buffer.from([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x01, 0x00, 0x01, 0x00, 0x80, 0x00, 0x00, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x21, 0xf9, 0x04, 0x01, 0x00, 0x00, 0x00, 0x00, 0x2c, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x02, 0x02, 0x44, 0x01, 0x00, 0x3b])
   const up = await upload(request, dana, chatId, 'anim.gif', gif)
@@ -94,7 +94,7 @@ test('a GIF is accepted and served back byte for byte as image/gif; a .gif that 
   expect((await call(request, dana, 'GET', `/api/chats/${chatId}/files`)).json.items).toHaveLength(1)
 })
 
-test('"Invoice #1042.pdf" is accepted and kept as "Invoice No. 1042.pdf"; a backslash or a dot segment is still refused (S-14)', async ({ request }) => {
+test('"Invoice #1042.pdf" is accepted and kept as "Invoice No. 1042.pdf"; a backslash or a dot segment is still refused', async ({ request }) => {
   const chatId = await seedChat(request, dana)
   const pdf = Buffer.from('%PDF-1.7\n%e2e\n')
   const up = await upload(request, dana, chatId, 'Invoice #1042.pdf', pdf)
@@ -148,7 +148,7 @@ test('Inhouse is refused without a live grant and reads the list and the file un
   expectError(await upload(request, inhouse, chatId, 'x.csv', 'x\n'), 403, 'forbidden')
 })
 
-test('HTML is kept with the no-network CSP stamped in and SVG cleaned (S-20); a GIF and a bad name are refused', async ({ request }) => {
+test('HTML is kept with the no-network CSP stamped in and SVG cleaned; a GIF and a bad name are refused', async ({ request }) => {
   const chatId = await seedChat(request, dana)
   // The stamp and the clean-up, written here from the S-20 decision (app/shared/files/safe-markup.ts is the code).
   const kept: [string, string, string, string][] = [
@@ -222,7 +222,7 @@ test('a file the agent wrote to outputs/ is listed, and downloads for any member
 })
 
 // An answer of 25 CSVs and a GIF (past the old 20-file cap) saves whole, and the GIF reads back as image/gif.
-test('an answer with 25 files and a GIF saves them all (S-16)', { tag: '@remote' }, async ({ request }) => {
+test('an answer with 25 files and a GIF saves them all', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
   const chat = await createChat(request, dana)
   const sent = await send(request, dana, chat, 'scenario:write-many-outputs write the regions')

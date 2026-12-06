@@ -576,7 +576,7 @@ describe('the clamp to the room left under the cap (S-45)', () => {
     expect(sentMax(h)).toBe(32_000)
   })
 
-  it('the failed room read logs the safe error: name and code, never the message (P5, #922)', async () => {
+  it('the failed room read logs the safe error: name and code, never the message', async () => {
     const h = await harness()
     counted(h)
     h.rpc.modelRoomAnswer = async () => { throw Object.assign(new TypeError('secret customer text'), { code: 'D1_ERROR' }) }

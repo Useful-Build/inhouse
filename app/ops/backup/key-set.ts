@@ -1,4 +1,4 @@
-// A compact, read-after-write set of keys for the backup's FK closure check (P8 C1). Each key is kept as a 53-bit hash
+// A compact, read-after-write set of keys for the backup's FK closure check. Each key is kept as a 53-bit hash
 // in a Float64Array, sorted once the set first answers: 8 bytes a key, against roughly 80 for a string in a Set. A
 // missing key reads as present only if its hash equals one of n stored hashes: about n / 2^53 (1e-10 at a million keys).
 // It never reads a present key as absent. Keys are added while their table is read and looked up only after (restore

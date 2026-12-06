@@ -6,7 +6,7 @@
 // `roundSize` rows by primary key, an R2 call 1,000 keys), each round's ids or keys in a `progress` entry, so no
 // statement nears D1's time limit and no entry grows with the table; `done` holds the totals. It doesn't refuse on a
 // changed count (the cutoff, not the count, defines what goes); its result reports the difference.
-// C1: a `custom` rule runs its store's job (ops/coverage/chat-watch-connectors/retention-jobs.ts: the chat cascade, a
+// A `custom` rule runs its store's job (ops/coverage/chat-watch-connectors/retention-jobs.ts: the chat cascade, a
 // condition, a composite key, an order, the BrandAgent's storage), on any class (a config store's forgotten facts
 // included, from its fixed period, never from `periods`). A custom store another store's job removes (a chat's
 // messages) has no job of its own; one with neither throws by name. Custom jobs run after the d1 and r2 rules, each on
@@ -27,7 +27,7 @@ import type { RetentionPeriods, RetentionRule } from './rules.ts'
 export interface RetentionDeps extends JobDeps {
   /** Defaults to `retentionRules` (rules.ts); tests pass fixtures. */
   rules?: Readonly<Record<string, RetentionRule>>
-  /** C1: the BrandAgent's storage, when retention runs inside the object (its job and the chat cascade's object rows). */
+  /** The BrandAgent's storage, when retention runs inside the object (its job and the chat cascade's object rows). */
   sql?: SqlStorage
 }
 
@@ -67,7 +67,7 @@ function targetsFor(registry: readonly TableEntry[], rules: Readonly<Record<stri
     if (entry.retention !== 'retention_period') throw new Error(`retention: ${store} is ${entry.retention}, not retention_period: it takes no period`)
     if (days !== null && (!Number.isSafeInteger(days) || days < 1)) throw new Error(`retention: ${store}'s period must be a whole number of days, at least 1`)
   }
-  // C1: a custom rule runs its store's job, whatever the store's class; one with no job (and no other store's job
+  // A custom rule runs its store's job, whatever the store's class; one with no job (and no other store's job
   // serving it) refuses by name, so nothing past retention is skipped silently.
   const custom: Omit<CustomTarget, 'plan'>[] = []
   for (const entry of registry) {
@@ -164,7 +164,7 @@ export interface RetentionResult {
   removed: Record<string, number>
   /** Each store whose removed count isn't the planned one (rows aged past the cutoff, or went, in between). */
   differences: { store: string; planned: number; removed: number }[]
-  /** C1: work remains (a custom job had more units than its limit, or a d1 rule hit `maxRounds`). */
+  /** Work remains (a custom job had more units than its limit, or a d1 rule hit `maxRounds`). */
   more: boolean
 }
 

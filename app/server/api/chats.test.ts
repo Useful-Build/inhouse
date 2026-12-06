@@ -397,7 +397,7 @@ describe('routes 27 and 28: delete and restore, all or nothing (failures 4 and 6
   /** Stores whose `statesOf` runs `between` after its read, before the handler goes on (a request landing in the gap). */
   const readThen = (between: () => Promise<void>): Stores => ({ ...stores, chats: { ...stores.chats, statesOf: async ids => { const r = await stores.chats.statesOf(ids); await between(); return r } } })
 
-  it("a restore landing between a delete's D1 write and its BrandAgent call wins: D1 and the BrandAgent agree, sends are admitted (round 2, 1)", async () => {
+  it("a restore landing between a delete's D1 write and its BrandAgent call wins: D1 and the BrandAgent agree, sends are admitted", async () => {
     const id = `c-${uniq()}`
     await chat(id, alice)
     let fired = false
@@ -413,7 +413,7 @@ describe('routes 27 and 28: delete and restore, all or nothing (failures 4 and 6
     expect(await agentSend(id)).toMatchObject({ position: expect.any(String) })
   })
 
-  it('a restore that read the chat live does nothing, so a delete landing after its read stays (round 2, 2)', async () => {
+  it('a restore that read the chat live does nothing, so a delete landing after its read stays', async () => {
     const id = `c-${uniq()}`
     await chat(id, alice)
     const late = readThen(async () => { expect((await del(me(alice), { ids: [id] })).status).toBe(200) })
@@ -422,7 +422,7 @@ describe('routes 27 and 28: delete and restore, all or nothing (failures 4 and 6
     expect(await agentSend(id)).toEqual({ refused: { code: 'not_found' } })
   })
 
-  it('a restore whose read went stale (another restore, then a delete) answers 409 and flips nothing (round 2, 2)', async () => {
+  it('a restore whose read went stale (another restore, then a delete) answers 409 and flips nothing', async () => {
     const id = `c-${uniq()}`
     await chat(id, alice)
     expect((await del(me(alice), { ids: [id] })).status).toBe(200)

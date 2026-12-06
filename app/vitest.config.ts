@@ -9,7 +9,7 @@ import { BINDING_FREE_FILES } from './server/testing/binding-free.ts'
 // Property tests live in src/**/*.property.test.ts, the other unit tests (the contract suite, the formatter tests) in
 // src/**/*.test.ts, the build helpers' tests (the demo deploy redirect) in build-support/. The Playwright specs in e2e/ are never picked up here
 // (the test build's helpers in e2e/support/ have unit tests of their own, which are).
-// The product Worker's tests (P2) live beside their code: server/**/*.test.ts run in the Workers runtime (the `server`
+// The product Worker's tests live beside their code: server/**/*.test.ts run in the Workers runtime (the `server`
 // project, @cloudflare/vitest-plugin's cloudflareTest() on wrangler.test.jsonc, with a local D1 that has the real
 // migrations applied: server/testing/apply-migrations.ts). Everything else runs in node (the `node` project), the
 // scripts' own tests in scripts/**/*.test.mjs. Call 9 (2026-11-20): @cloudflare/vitest-plugin 1.6.0 (2026-11-05, the
@@ -78,7 +78,7 @@ const alias = {
   '@sample': fileURLToPath(new URL('./src/agent/sample-data', import.meta.url)),
   // W1's test issuer, as in the test build (vite.config.ts): its tests import the real one.
   '@test-issuer': fileURLToPath(new URL('./server/auth/test-issuer.ts', import.meta.url)),
-  // The scripted model (P3), as in the test build (vite.config.ts).
+  // The scripted model, as in the test build (vite.config.ts).
   '@scripted-model': fileURLToPath(new URL('./test/scripted-model/index.ts', import.meta.url)),
   // P4's test-build controls (server/ops/test-controls.ts), as in the test build (vite.config.ts).
   '@test-controls': fileURLToPath(new URL('./server/ops/test-controls.ts', import.meta.url)),
@@ -98,18 +98,18 @@ const workersRuntime = () =>
     miniflare: {
       compatibilityDate: '2026-11-11',
       bindings: { TEST_MIGRATIONS: await readD1Migrations(fileURLToPath(new URL('./server/migrations', import.meta.url))) },
-      // Test-only: the restore's target (P8 G1). A second local D1, never in any wrangler config.
+      // Test-only: the restore's target. A second local D1, never in any wrangler config.
       d1Databases: { RESTORE_DB: '00000000-0000-4000-8000-000000000002' },
-      // P4: wrangler.test.jsonc binds the hub's ReadGateway as HUB (p4-h1.md OC 4), and workerd refuses to start
+      // wrangler.test.jsonc binds the hub's ReadGateway as HUB (p4-h1.md OC 4), and workerd refuses to start
       // with a binding to a Worker it doesn't run. The server tests never reach the hub (H1's route takes a
       // `ReadGatewayLike` it's handed), so HUB here is a stand-in that answers 503 and names itself.
-      // P5 W1: HUB_CONNECT (the hub's ConnectGateway) likewise; connect.test.ts hands its handlers a fake gateway.
+      // HUB_CONNECT (the hub's ConnectGateway) likewise; connect.test.ts hands its handlers a fake gateway.
       serviceBindings: {
         HUB: () => new Response('HUB is a stand-in in the server tests (vitest.config.ts)', { status: 503 }),
         HUB_CONNECT: () => new Response('HUB_CONNECT is a stand-in in the server tests (vitest.config.ts)', { status: 503 }),
-        // P5 W4: HUB_DELIVERY (the hub's DeliveryGateway) likewise; the notify tests hand the server a fake gateway.
+        // HUB_DELIVERY (the hub's DeliveryGateway) likewise; the notify tests hand the server a fake gateway.
         HUB_DELIVERY: () => new Response('HUB_DELIVERY is a stand-in in the server tests (vitest.config.ts)', { status: 503 }),
-        // Stage 1 M2-C: HUB_WRITE (the hub's WriteGateway) likewise; outbox tests hand the dispatcher a fake gateway.
+        // HUB_WRITE (the hub's WriteGateway) likewise; outbox tests hand the dispatcher a fake gateway.
         HUB_WRITE: () => new Response('HUB_WRITE is a stand-in in the server tests (vitest.config.ts)', { status: 503 }),
       },
     },

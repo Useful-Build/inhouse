@@ -81,7 +81,7 @@ function stepsFor(registry: readonly TableEntry[], rules: Readonly<Record<string
       continue
     }
     if (rule.action === 'keep') continue
-    // C1: a custom rule runs through its part's fixed runner; one with no runner refuses by name, so no run removes one
+    // A custom rule runs through its part's fixed runner; one with no runner refuses by name, so no run removes one
     // store's rows and leaves another's.
     if (rule.action === 'custom') {
       const part = CUSTOM_PARTS[entry.name]
@@ -247,7 +247,7 @@ export async function runPersonDeletion(deps: DeletionDeps, plan: PersonDeletion
   }
   await testing.afterStep?.('pseudonymise')
 
-  // C1: the BrandAgent's rows, before any D1 row (once personData's delete answers, no later D1 write for the person
+  // The BrandAgent's rows, before any D1 row (once personData's delete answers, no later D1 write for the person
   // comes from the object).
   if (parts.includes('agent')) {
     if (!deps.brandAgent) throw new Error('person deletion: the BrandAgent part needs deps.brandAgent (BrandAgentRpc.personData)')
@@ -262,7 +262,7 @@ export async function runPersonDeletion(deps: DeletionDeps, plan: PersonDeletion
   }
   await testing.afterStep?.('agent')
 
-  // C1: the chat cascade's objects, before its rows (a re-run still finds the chats and lists their prefixes).
+  // The chat cascade's objects, before its rows (a re-run still finds the chats and lists their prefixes).
   if (parts.includes('chat')) {
     const objects = await deleteCascadeObjects(bucket, await chatIds(db, ownedBy(memberId)))
     for (const p of CASCADE_R2) removed.push({ store: p, keys: objects[p], count: objects[p].length })

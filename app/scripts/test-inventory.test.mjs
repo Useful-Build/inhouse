@@ -1,4 +1,4 @@
-// The test inventory script's own fixtures (CH-05): a removed id, a duplicate, a new skip and an empty project each
+// The test inventory script's own fixtures: a removed id, a duplicate, a new skip and an empty project each
 // fail; the same tests in a new layout pass. Inputs are built in memory in each reader's real shape.
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'

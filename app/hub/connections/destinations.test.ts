@@ -68,7 +68,7 @@ describe('the destination rule', () => {
     expect(destinationRefusal(d, 'mcp', d.mcp, 'key')).toBeNull()
   })
 
-  it('each credential purpose (mcp, token, revoke) sharing its address with a non-credential purpose is refused (#736)', () => {
+  it('each credential purpose (mcp, token, revoke) sharing its address with a non-credential purpose is refused', () => {
     const base: ConnectionDestinations = { mcp: 'https://mcp.example.com/mcp', metadata: [], issuer: null, authorize: null, token: 'https://login.example.com/token', registration: null, revoke: 'https://login.example.com/revoke' }
     const shared: [DestinationPurpose, ConnectionDestinations][] = [
       ['mcp', { ...base, metadata: [base.mcp] }],

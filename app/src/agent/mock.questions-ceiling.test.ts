@@ -214,7 +214,7 @@ describe('View as: Admin and Member (B6)', () => {
     expect(await a.action(REFUND)).toMatchObject({ state: 'waiting', can: { approve: true } })
   })
 
-  it('Stage 2 S-40 (PR #915 round 1): the Admin removing the mark hands the Member\'s waiting Larkdesk card to the admins, and it stays theirs after a reload and the mark back', async () => {
+  it('the Admin removing the mark hands the Member\'s waiting Larkdesk card to the admins, and it stays theirs after a reload and the mark back', async () => {
     const a = fresh()
     a.setDemo({ scenario: 'Normal', viewAs: 'member' })
     const before = (await a.actions()).find(c => c.guardrail === 'unreviewed')!

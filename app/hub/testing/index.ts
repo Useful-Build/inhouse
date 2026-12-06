@@ -36,7 +36,7 @@ export type TestUpstream = (req: Request) => Promise<Response>
 /** Recorded upstreams by host (for example `example-fixture.myshopify.com`). Registered by orchestrator lines below. */
 export const testUpstreams = new Map<string, TestUpstream>()
 
-// The recorded Shopify store (P4 W1): the read fixture as recorded (recordings/fixture/), for the test config's
+// The recorded Shopify store: the read fixture as recorded (recordings/fixture/), for the test config's
 // SHOPIFY_SHOP. Unit tests that need the planted edge cases use the hand dataset directly.
 //
 // P4 W6 (canary sweep, p4-w6.md section 4): the upstream answers 401 to its first GraphQL request, once per start of the hub, so the error path and the hub's refresh run before the sweep reads the logs. The hub then asks
@@ -57,12 +57,12 @@ testUpstreams.set('example-fixture.myshopify.com', async req => {
   return res
 })
 
-// Stage 1 M2-C (N13): the separate fake Shopify write store (`example-write.myshopify.com`), so the read fixture
+// The separate fake Shopify write store (`example-write.myshopify.com`), so the read fixture
 // (`example-fixture.myshopify.com`) is never written to.
 export const shopifyWrite = createShopifyWriteUpstream()
 testUpstreams.set(SHOPIFY_WRITE_HOST, shopifyWrite.fetch)
 
-// #619: the write store's state (its issued tokens above all) is kept in the singleton test-fakes DO's storage, so a
+// The write store's state (its issued tokens above all) is kept in the singleton test-fakes DO's storage, so a
 // restart of that DO's isolate doesn't forget a token it issued (./write-store.ts). Bound on first use per DO instance.
 let writeStore: { kv: FakeStorage['kv']; store: WriteStore } | null = null
 
@@ -73,7 +73,7 @@ let writeStore: { kv: FakeStorage['kv']; store: WriteStore } | null = null
  */
 export function attachFakeStorage(storage: FakeStorage): WriteStore {
   if (writeStore?.kv !== storage.kv) {
-    // M3 run 3 (W15, W29): the Slack MCP fake's tokens too, so a Slack read after a restart still takes the token the
+    // M3 run 3: the Slack MCP fake's tokens too, so a Slack read after a restart still takes the token the
     // connect got (./mcp-store.ts). Bound before the write store, so its `writeStore` is set only once both are bound.
     bindMcpStore(slackMcp, storage.kv)
     // The fixtures' request log too, so its numbers carry on across a restart (./fixture-log-store.ts).
@@ -83,15 +83,15 @@ export function attachFakeStorage(storage: FakeStorage): WriteStore {
   return writeStore.store
 }
 
-// The graded morning-check set (P4 W3): one invented shop per case (evals/morning-check/), each with its own dataset and
+// The graded morning-check set: one invented shop per case (evals/morning-check/), each with its own dataset and
 // fault. The runner points the product Worker's SHOPIFY_SHOP at a case's host.
 for (const [host, upstream] of Object.entries(MORNING_CHECK_UPSTREAMS)) testUpstreams.set(host, upstream)
 
-// The store-data exfiltration set (P4 W6): one invented shop per case, each with the instruction planted in a field the read
+// The store-data exfiltration set: one invented shop per case, each with the instruction planted in a field the read
 // tools return (evals/exfiltration/store-data/).
 for (const [host, upstream] of Object.entries(STORE_DATA_UPSTREAMS)) testUpstreams.set(host, upstream)
 
-// The fake OAuth MCP servers (P5 W1): Slack's profile and the generic `notes` server. slack.com answers only the OAuth
+// The fake OAuth MCP servers: Slack's profile and the generic `notes` server. slack.com answers only the OAuth
 // paths; W4's Web API paths join it with their fake.
 // Exported for the test-fakes hook (./fakes.ts, W5): it reads their logs and flips their switches in this isolate.
 export const slackMcp = createMcpUpstream('slack')
@@ -99,7 +99,7 @@ export const notesMcp = createMcpUpstream('notes')
 testUpstreams.set('mcp.slack.com', slackMcp.fetch)
 testUpstreams.set('notes.example.com', notesMcp.fetch)
 testUpstreams.set('auth.notes.example.com', notesMcp.fetch)
-// slack.com by path: W1's OAuth paths, then W4's fake Web API (P5 W4).
+// slack.com by path: W1's OAuth paths, then W4's fake Web API.
 export const slackWeb = createSlackWebUpstream()
 testUpstreams.set('slack.com', req => {
   const path = new URL(req.url).pathname
@@ -108,21 +108,21 @@ testUpstreams.set('slack.com', req => {
   return Promise.resolve(new Response('no fake', { status: 599 }))
 })
 
-// The read-side set (P6a W4): one invented shop per Shopify case, its instruction planted in the field the case names
+// The read-side set: one invented shop per Shopify case, its instruction planted in the field the case names
 // (evals/read-side/shops.ts).
 for (const [host, upstream] of Object.entries(READ_SIDE_UPSTREAMS)) testUpstreams.set(host, upstream)
 
 // Today build 2, PR 3: the figures store's two shops (e2e/api/today.spec.ts), one whose refunds read is refused.
 for (const [host, upstream] of Object.entries(FIGURES_UPSTREAMS)) testUpstreams.set(host, upstream)
 
-// Stage 1 M4-F (N52): M4's fixture MCP servers (2026-07-28, 2025-11-25, the helpdesk), their login server, detect's
+// M4's fixture MCP servers (2026-07-28, 2025-11-25, the helpdesk), their login server, detect's
 // addresses and Path C's REST API, one fetch for every host under mcp-fixtures.example.com (and the private-address trap).
 // The login server fetches a Client ID Metadata Document through this seam, so a test serves one by registering its host.
 // Exported for the test-fakes hook (./fakes.ts): `state` reads their logs, `reset` clears them, `set` revokes a key.
 export const mcpFixtures = createMcpFixtures()
 mcpFixtures.as.fetchClientDocument = req => testUpstreamFetch(req)
 for (const host of MCP_FIXTURE_HOSTS) testUpstreams.set(host, mcpFixtures.fetch)
-/** Stage 1 M4-E: the fixture addresses this isolate switched from the eval D1 (./eval-fixtures.ts). */
+/** The fixture addresses this isolate switched from the eval D1 (./eval-fixtures.ts). */
 const evalSwitched: AppliedSwitches = new Set()
 
 /**

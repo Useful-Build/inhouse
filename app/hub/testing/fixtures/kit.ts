@@ -1,4 +1,4 @@
-// Helpers for M4-F's fixture tests (Stage 1 M4-F, N52). Test-only: under hub/testing/, never in a deployable bundle.
+// Helpers for M4-F's fixture tests. Test-only: under hub/testing/, never in a deployable bundle.
 import { authorizationServerOf, clientDocument, endpointBaseOf, FIXTURE_APP, FIXTURE_REDIRECT_URIS, issuerOf, pkcePair, type ProfileId, PROFILES, type ProfileSpec } from '../../../test/upstreams/mcp/as'
 import { createMcpFixtures, type McpFixtures } from '../../../test/upstreams/mcp/index'
 import { modernRequest } from '../../../test/upstreams/mcp/modern'

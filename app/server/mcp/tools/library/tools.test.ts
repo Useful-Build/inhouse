@@ -337,7 +337,7 @@ describe('caps, races and deletes (review of #916: H2, H3)', () => {
     expect(await rowsOf(chat)).toEqual([{ state: 'saved' }])
   })
 
-  it('a second get beside a fresh copy of the file says in_progress even with no room; a retry then reuses the copy (#916)', async () => {
+  it('a second get beside a fresh copy of the file says in_progress even with no room; a retry then reuses the copy', async () => {
     const id = await upload(MEMBER, 'last place.csv', 'p,1\n')
     const chat = await newChat(MEMBER)
     await holding(chat, COPY_MAX_INPUTS - 1)
@@ -354,7 +354,7 @@ describe('caps, races and deletes (review of #916: H2, H3)', () => {
   })
 
   // COPY_STALE_MS: a pending copy holds its file's place only while it is fresh (`created_at_ms > now - COPY_STALE_MS`).
-  it('a pending copy holds the place until COPY_STALE_MS has passed, and not a millisecond longer (#916)', async () => {
+  it('a pending copy holds the place until COPY_STALE_MS has passed, and not a millisecond longer', async () => {
     const id = await upload(MEMBER, 'stale edge.csv', 's,1\n')
     const hash = await sha(enc.encode('s,1\n') as Uint8Array<ArrayBuffer>)
     const nowMs = scope(MEMBER, 'c').nowMs
@@ -546,7 +546,7 @@ describe('caps, races and deletes (review of #916: H2, H3)', () => {
     expect(await rowsOf(chat)).toEqual([])
   })
 
-  it('an HTML or SVG file (S-20) is copied as its save made it safe, and counted at that size against the caps', async () => {
+  it('an HTML or SVG file is copied as its save made it safe, and counted at that size against the caps', async () => {
     const page = '<!DOCTYPE html><html><body><script>document.body.textContent = "ran"</script></body></html>'
     const stamped = `<!DOCTYPE html>${HTML_STAMP}<html><body><script>document.body.textContent = "ran"</script></body></html>`
     const logo = '<svg onload="x"><script>alert(1)</script><a href="https://x.test"><rect width="2"/></a></svg>'
@@ -650,12 +650,12 @@ describe('search words (failure 4)', () => {
   // the Library page's is: D1's lower() folds A to Z only, so "übersicht" would miss "Übersicht.csv" without it (the JS fold).
   const word = fc.stringMatching(/^[A-Za-z0-9ÄÖÜäöüÉéßçÅå]{1,6}$/)
   const fold = (t: string) => t.toLowerCase()
-  it('finds a name with a capital letter past A to Z in any case (#916)', async () => {
+  it('finds a name with a capital letter past A to Z in any case', async () => {
     const id = await upload(MEMBER, 'Übersicht Q3.pdf', '%PDF-1.7\n%uber\n')
     for (const query of ['Übersicht', 'übersicht', 'q3 ÜBERSICHT']) expect((await found(MEMBER, { query })).map(f => f.file_id)).toContain(id)
   })
 
-  it('stops reading at the scan cap and says it capped; without the cap the older match is found (#916)', async () => {
+  it('stops reading at the scan cap and says it capped; without the cap the older match is found', async () => {
     const tag = `scan${uniq()}`
     const old = await upload(MEMBER, `${tag} oldest.csv`, 'o,1\n', 10)
     // The fillers are the newest files in the shared test Library, so the first rows read are theirs.
@@ -671,7 +671,7 @@ describe('search words (failure 4)', () => {
     expect((await library.find({ words: [tag], types: null, limit: 2, scanMax: 2 })).capped).toBe(false)
   })
 
-  it('keeps reading past a batch of non-matching files until the limit is met (#916)', async () => {
+  it('keeps reading past a batch of non-matching files until the limit is met', async () => {
     const tag = `deep${uniq()}`
     const old = await upload(MEMBER, `${tag} Älter.csv`, '1,1\n', 10)
     for (let i = 0; i < 210; i++) await upload(MEMBER, `${tag} x${i}.csv`, `${i},2\n`, 100 + i)

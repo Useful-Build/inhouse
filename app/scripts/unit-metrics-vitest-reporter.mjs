@@ -1,5 +1,5 @@
 // A Vitest reporter that measures where the unit suite's time and memory go (codebase health round, CH-44), so one CI
-// run records what the unit-internals A/Bs (CH-46) compare: per project, how many files ran their setup and how long it
+// run records what the unit-internals A/Bs compare: per project, how many files ran their setup and how long it
 // took (p50, p90, max, sum), the time to set up the environment, prepare, collect and run the tests, and the project's
 // wall time (its first file queued to its last file's end; the two projects run side by side, so these overlap); the workers Vitest resolved and the most it used at once;
 // the migration SQL each server file applies (derived from the files in server/migrations/, the setup's input: counted

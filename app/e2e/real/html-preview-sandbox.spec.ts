@@ -27,7 +27,7 @@ const PAGE = `<!DOCTYPE html><html><body><p id="ran">no</p><p id="cookie"></p><p
   Promise.all([tryFetch('api', '/api/me'), tryFetch('outside', 'https://example.com/x')]).then(() => say('done', 'yes'))
 </script></body></html>`
 
-test('S-20: the HTML preview runs its own script in a sandbox that reads no cookie, calls no API and reaches nothing; the download carries the CSP', async ({ page, context }, info) => {
+test('the HTML preview runs its own script in a sandbox that reads no cookie, calls no API and reaches nothing; the download carries the CSP', async ({ page, context }, info) => {
   test.skip(info.project.name === 'real-phone', 'The frame and its headers are the same at both widths; one run covers them.')
   await signInAs(context, 'dana')
   const origin = originFor('dana')

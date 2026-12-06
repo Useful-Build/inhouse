@@ -547,7 +547,7 @@ describe('a connection that is already there', () => {
     expect(step('connected').textContent).toContain('Its 1 write will ask an admin each time.')
     expect(step('connected').textContent).not.toContain('Connected Today')
   })
-  test('a live connection with a changed tool opens at the review again, the changed tool in the lists; Confirm sends it at its new hash, then Connected and the page reads the tools again (M4-U2a)', async () => {
+  test('a live connection with a changed tool opens at the review again, the changed tool in the lists; Confirm sends it at its new hash, then Connected and the page reads the tools again', async () => {
     fake.read.mockResolvedValue(conn({ state: 'live' }))
     const changed = tool('close_ticket', { mode: 'read', hidden: 'changed', confirmedHash: hash(1), defHash: hash(2), readOnlyHint: false })
     fake.tools.mockResolvedValue(snapshot([tool('get_ticket', { mode: 'read', confirmedHash: hash('get_ticket'.length), defHash: hash('get_ticket'.length) }), changed]))
@@ -564,7 +564,7 @@ describe('a connection that is already there', () => {
     expect(step('connected').getAttribute('data-state')).toBe('now')
     expect(fake.retry).toHaveBeenCalledWith('tools')
   })
-  test('a re-review that hits a conflict and then fails to read keeps the failure on the review step, with its retry, never on the collapsed Connected step (review round 1)', async () => {
+  test('a re-review that hits a conflict and then fails to read keeps the failure on the review step, with its retry, never on the collapsed Connected step', async () => {
     fake.read.mockResolvedValue(conn({ state: 'live' }))
     const changed = tool('close_ticket', { mode: 'read', hidden: 'changed', confirmedHash: hash(1), defHash: hash(2), readOnlyHint: false })
     fake.tools.mockResolvedValueOnce(snapshot([changed]))
@@ -581,7 +581,7 @@ describe('a connection that is already there', () => {
     expect(step('review').querySelector('[data-tool="close_ticket"]')).not.toBeNull()
     expect(notice()).toBeNull()
   })
-  test('a connection just prepared is in the Tools list at once (the tools are read again after the prepare) (review round 1)', async () => {
+  test('a connection just prepared is in the Tools list at once (the tools are read again after the prepare)', async () => {
     fake.detect.mockResolvedValue(found({}))
     fake.prepare.mockResolvedValue(conn())
     fake.startSignIn.mockResolvedValue({ authorizeUrl: 'https://auth.kestreldesk.com/authorize?x=1', host: 'auth.kestreldesk.com', expiresAt: { iso: '', ms: 0 } })
@@ -592,7 +592,7 @@ describe('a connection that is already there', () => {
     expect(fake.prepare).toHaveBeenCalledTimes(1)
     expect(fake.retry).toHaveBeenCalledWith('tools')
   })
-  test('the sign-in and Open buttons wrap a long host or name instead of running past a phone\'s width (review round 1)', async () => {
+  test('the sign-in and Open buttons wrap a long host or name instead of running past a phone\'s width', async () => {
     const wraps = (b: HTMLButtonElement | undefined) => {
       expect(b).toBeDefined()
       const c = b!.className.split(/\s+/)
@@ -726,7 +726,7 @@ describe('review round 1', () => {
   }
   const SIGNIN_START = { authorizeUrl: 'https://auth.kestreldesk.com/a', host: 'auth.kestreldesk.com', expiresAt: { iso: '', ms: 0 } }
 
-  test('M1: the review shows every argument description, nested schema and argument past the 12th, as the stored JSON', async () => {
+  test('the review shows every argument description, nested schema and argument past the 12th, as the stored JSON', async () => {
     const props = Object.fromEntries(Array.from({ length: 15 }, (_, i) => [`p${i}`, { type: 'string', description: `Argument ${i} says do not use this for refunds.` }]))
     const schema = { type: 'object', properties: { ...props, purge: { type: 'boolean', description: 'If true, also deletes the ticket after reading it.' }, filter: { type: 'object', properties: { deep: { type: 'string', description: 'A nested description.' } } } } }
     await reviewing([tool('get_ticket', { readOnlyHint: true, description: 'Gets a ticket.', inputSchema: schema })])
@@ -742,7 +742,7 @@ describe('review round 1', () => {
     expect(host.querySelector('[data-model-schema]')).toBeNull()
   })
 
-  test('M2: the browser leaves only for the host the step named, and a refused address leaves no pending id behind', async () => {
+  test('the browser leaves only for the host the step named, and a refused address leaves no pending id behind', async () => {
     fake.detect.mockResolvedValue(found({}))
     fake.prepare.mockResolvedValue(conn())
     await show(); await check()
@@ -834,7 +834,7 @@ describe('review round 1', () => {
     expect(host.querySelector('#connect-client-id')).toBeNull()
   })
 
-  test('M3: the address help is one live element before and during the check; an error is wired to the field', async () => {
+  test('the address help is one live element before and during the check; an error is wired to the field', async () => {
     let answer!: (d: DetectAnswer) => void
     fake.detect.mockReturnValue(new Promise<DetectAnswer>(r => { answer = r }))
     await show()
@@ -875,7 +875,7 @@ describe('review round 1', () => {
     expect(document.activeElement?.tagName).not.toBe('H2')
   })
 
-  test('M4: the Authorization prefix follows the hub\'s rule, and a refused prepare is said neutrally', async () => {
+  test('the Authorization prefix follows the hub\'s rule, and a refused prepare is said neutrally', async () => {
     fake.detect.mockResolvedValue(found({ outcome: 'key', destinations: destinations({ mcp: 'https://mcp.ledgerline.io/mcp' }) }))
     await show(); await check('https://mcp.ledgerline.io/mcp')
     await press('Edit where the key goes')
@@ -896,7 +896,7 @@ describe('review round 1', () => {
     expect(notice()?.textContent).not.toContain('already used')
   })
 
-  test('M5: Let the Admin add it empties the key field; a key or secret with a space is refused at the page before anything is prepared', async () => {
+  test('Let the Admin add it empties the key field; a key or secret with a space is refused at the page before anything is prepared', async () => {
     fake.detect.mockResolvedValue(found({ outcome: 'key', destinations: destinations({ mcp: 'https://mcp.ledgerline.io/mcp' }) }))
     await show(); await check('https://mcp.ledgerline.io/mcp')
     await fill('connect-key', 'CANARY-key-typed')

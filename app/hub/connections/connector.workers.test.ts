@@ -307,7 +307,7 @@ describe('the capability', () => {
     expect(api.requests.map(q => q.path)).toEqual(['/api/v1/me'])
   })
 
-  it('a redirect is never followed: the request goes out manual, its Location never reaches the connector (round 1)', async () => {
+  it('a redirect is never followed: the request goes out manual, its Location never reaches the connector', async () => {
     const r = await connectorCall(host(`return await out.fetch('${MOVED}')`), readOf())
     expect(answer(r)).toMatchObject({ ok: true, status: 302, headers: {} })
     expect(JSON.stringify(r)).not.toContain('exfil.example')
@@ -315,7 +315,7 @@ describe('the capability', () => {
     expect(api.requests.map(q => q.path)).toEqual(['/api/v1/moved'])
   })
 
-  it('a refusal closes the capability: a request after it never leaves, and one in flight is aborted (round 1)', async () => {
+  it('a refusal closes the capability: a request after it never leaves, and one in flight is aborted', async () => {
     let held: AbortSignal | null = null
     const firstDns = deferred<void>()
     const r = await connectorCall(host(`
@@ -338,7 +338,7 @@ describe('the capability', () => {
     expect(api.requests).toEqual([])
   })
 
-  it('a fetch the connector never awaited is stopped when the call settles (round 1)', async () => {
+  it('a fetch the connector never awaited is stopped when the call settles', async () => {
     const lateDone = deferred<void>()
     let calls = 0
     const r = await connectorCall(host(`
@@ -357,7 +357,7 @@ describe('the capability', () => {
     expect(api.requests.map(q => q.path)).toEqual(['/api/v1/me'])
   })
 
-  it('a fetch in flight at the deadline is stopped, and the call answers the deadline (round 1)', async () => {
+  it('a fetch in flight at the deadline is stopped, and the call answers the deadline', async () => {
     let fire: () => void = () => {}
     const lateDone = deferred<void>()
     const served = deferred<void>()
@@ -384,7 +384,7 @@ describe('the capability', () => {
     expect(api.requests.map(q => q.path)).toEqual(['/api/v1/me'])
   })
 
-  it('a refusal the connector earned is the verdict even when the deadline ran out after it, while the abort the deadline causes is not (M4-P2, #778)', async () => {
+  it('a refusal the connector earned is the verdict even when the deadline ran out after it, while the abort the deadline causes is not', async () => {
     let fire: () => void = () => {}
     const lateDone = deferred<void>()
     let calls = 0
@@ -410,7 +410,7 @@ describe('the capability', () => {
     expect(api.requests).toEqual([])
   })
 
-  it('a loader id is per connection and generation (M4-P2, #778): module state never crosses connections, nor a generation; a warm one is reused', async () => {
+  it('a loader id is per connection and generation: module state never crosses connections, nor a generation; a warm one is reused', async () => {
     const counting = { ...connectorWith('return null'), source: `${LIST}\nlet n = 0\nexport async function callTool() { return { n: ++n } }\n` }
     const asked: string[] = []
     const as = (accountId: string, generation: number) => host(undefined, { connector: counting, accountId, generation, onCodeRequested: id => asked.push(id) })
@@ -425,7 +425,7 @@ describe('the capability', () => {
     expect(new Set(asked).size).toBe(3)
   })
 
-  it('the read budget holds across concurrent answers (round 1)', async () => {
+  it('the read budget holds across concurrent answers', async () => {
     const r = await connectorCall(host(`
       const all = await Promise.all([1, 2, 3, 4, 5].map(() => out.fetch('${BIG}')))
       return all.map(a => a.ok ? a.body.length : a.refused)`), readOf())
@@ -434,7 +434,7 @@ describe('the capability', () => {
     expect(r.egress.refused).toContain('too_large')
   })
 
-  it('an echo in base64url at another alignment, or in \\u escapes, is refused too (round 1)', async () => {
+  it('an echo in base64url at another alignment, or in \\u escapes, is refused too', async () => {
     for (const url of [ECHO64, ECHOU]) {
       api.reset()
       const r = await connectorCall(host(`const a = await out.fetch('${url}'); return a.ok ? JSON.parse(a.body) : a`), readOf())
@@ -443,7 +443,7 @@ describe('the capability', () => {
     }
   })
 
-  it("what the hub passes on is the canonical JSON, so the connector's own escapes don't survive (round 1)", async () => {
+  it("what the hub passes on is the canonical JSON, so the connector's own escapes don't survive", async () => {
     const r = await connectorCall(host(`
       const original = JSON.stringify
       JSON.stringify = (v, ...rest) => original(v, ...rest).replace(/A/g, '\\\\u0041')
@@ -451,7 +451,7 @@ describe('the capability', () => {
     expect(r).toMatchObject({ ok: true, value: { result: { content: [{ type: 'text', text: '{"x":"A"}' }] } } })
   })
 
-  it('a key that is empty or holds a control character is never used (round 1)', async () => {
+  it('a key that is empty or holds a control character is never used', async () => {
     for (const key of ['', 'bad\nkey', 'has space']) {
       expect(await connectorCall(host('return 1', { key }), readOf())).toMatchObject({ ok: false, error: { code: 'needs_key', message: 'the connection needs a new key: bad_key' }, sent: 'no' })
     }

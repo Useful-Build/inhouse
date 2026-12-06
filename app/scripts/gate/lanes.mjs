@@ -55,7 +55,7 @@ const LANE4_PATHS = [
   [/^docs\/decisions\//, 'the rules: a decision record'],
   [/^app\/server\/auth\//, 'trust boundary: auth'],
   [/^app\/hub\/(?:signin|crypto|scope|testing)\//, 'trust boundary: the hub'],
-  // M7 (N81): the same hub trust folders keep their lane once they move under a pack.
+  // The same hub trust folders keep their lane once they move under a pack.
   [/^app\/hub\/packs\/[^/]+\/(?:signin|scope|testing)\//, 'trust boundary: the hub'],
   [/^app\/runner\/src\/(?:guards|proxy)\//, 'trust boundary: the runner'],
   [/^app\/shared\/security-headers\.ts$/, 'trust boundary: security headers'],
@@ -74,7 +74,7 @@ const LANE3_PATHS = [
   /^app\/server\/(?:routes|access-matrix)\.ts$/,
   /^app\/hub\/outbox-entry\//,
   /^app\/hub\/connectors\/[^/]+\/write\//,
-  // M7 (N81): packs and their registries. The three pack roots, a pack's hub write folder, and the hub's registry files.
+  // Packs and their registries. The three pack roots, a pack's hub write folder, and the hub's registry files.
   /^app\/(?:server|shared)\/packs\//,
   /^app\/hub\/packs\/[^/]+\/write\//,
   /^app\/hub\/packs\/[^/]+$/,
@@ -86,7 +86,7 @@ const LANE3_PATHS = [
 const MIGRATIONS = /^app\/server\/migrations\//
 const ROUTES = /^app\/server\/(?:routes|access-matrix)\.ts$/
 const EGRESS_CODE = /^app\/(?:server\/egress|hub\/connectors|hub\/packs)\//
-// M7 (N81): a write operation keeps its ledger item when it moves under a pack (the pack data that declares its key, and the server's registry of operation entries).
+// A write operation keeps its ledger item when it moves under a pack (the pack data that declares its key, and the server's registry of operation entries).
 const WRITE_OPS = /^app\/(?:(?:hub\/connectors\/[^/]+\/write|server\/outbox\/operations|server\/packs\/[^/]+\/operations|hub\/packs\/[^/]+\/write|shared\/packs)\/|server\/packs\/operations\.ts$)/
 /** The check scripts folders: existing files there are the referee. */
 const SCRIPTS = /^app\/(?:hub\/|runner\/|runner\/harness\/)?scripts\//

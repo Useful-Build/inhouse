@@ -639,7 +639,7 @@ describe('test 11: sendSystemNotice', () => {
     expect((await lines(since)).length).toBe(2)
   })
 
-  it('M2-N: an alerts copy of any kind but approval_waiting or routine_failed is invalid_args, with no row and no hub call', async () => {
+  it('an alerts copy of any kind but approval_waiting or routine_failed is invalid_args, with no row and no hub call', async () => {
     const s = await scene()
     const { delivery, calls } = fakeDelivery()
     const before = (await sends('1 = 1')).length
@@ -655,7 +655,7 @@ describe('test 11: sendSystemNotice', () => {
     expect(calls.map(c => c.req.title)).toEqual(['A routine failed'])
   })
 
-  it('M2-N: one alerts copy per key even when the mark moved to another channel before the retry', async () => {
+  it('one alerts copy per key even when the mark moved to another channel before the retry', async () => {
     const s = await scene()
     const { delivery, calls } = fakeDelivery()
     const key = `k:${uniq()}`

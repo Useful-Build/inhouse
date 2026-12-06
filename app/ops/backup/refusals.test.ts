@@ -79,7 +79,7 @@ describe('a backup that is wrong (failures 1, 3)', () => {
     await expectRefused(await copyBackup({ manifest: m => ({ ...m, format: 2 }) }), /^format_unsupported: 2/)
   })
   it('refuses another migration level', async () => {
-    // #585: a backup taken at 0004 holds the set up to it; the target has every later migration as extra.
+    // A backup taken at 0004 holds the set up to it; the target has every later migration as extra.
     const upTo = good.migrations!.slice(0, good.migrations!.indexOf('0004_audit_log.sql') + 1)
     const r = await expectRefused(await copyBackup({ manifest: m => ({ ...m, migration: '0004_audit_log.sql', migrations: upTo }) }), /^migration_mismatch: extra on the target \[/)
     expect(r.reason).not.toContain('missing on the target')

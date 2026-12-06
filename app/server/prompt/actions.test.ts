@@ -89,7 +89,7 @@ describe('enabledOperations: the same list as the `actions` server', () => {
     await env.DB.prepare("INSERT INTO permission_ceiling (operation, enabled, per_day_max, lowered_rev, updated_at_ms, updated_by) VALUES ('shopify.order.refund', 1, 5, 1, 1, 'm_x')").run()
     expect(await enabledOperations(env.DB)).toEqual([])
   })
-  it('Stage 1 M4-W2: never names mcp.tool.call, on or not (the actions server lists its tools one by one)', async () => {
+  it('never names mcp.tool.call, on or not (the actions server lists its tools one by one)', async () => {
     await ceiling(env.DB, 'mcp.tool.call', { enabled: true, perDayMax: 50, loweredRev: 1 })
     expect(await enabledOperations(env.DB)).toEqual([])
     await ceiling(env.DB, 'slack.channel.post', { enabled: true, perDayMax: 50, loweredRev: 1 })

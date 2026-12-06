@@ -30,7 +30,7 @@ describe('MCP scope mismatch messages', () => {
   })
 
   it('omits long malformed scopes with repeated dots before the pattern reads them', () => {
-    // CH-15: held as what the pattern is asked to read, not in milliseconds. A scope past 64 characters is dropped by
+    // Held as what the pattern is asked to read, not in milliseconds. A scope past 64 characters is dropped by
     // its length first, so no long text ever reaches the pattern (registry.test.ts holds the pattern itself).
     const scope = 'a.' + '..'.repeat(20_000) + '!'
     const read = vi.spyOn(MCP_SCOPE, 'test')

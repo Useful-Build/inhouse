@@ -267,7 +267,7 @@ describe('a dead grant never blocks a new "Always allow" (review round 1)', () =
     })
   }
 
-  it('ends nothing as superseded when no new grant is made (an ineligible answer) (review round 2)', async () => {
+  it('ends nothing as superseded when no new grant is made (an ineligible answer)', async () => {
     await db.prepare('DELETE FROM permission_ceiling').run()
     await run(setCeilingStmt({ operation: 'shopify.order.tag_add', enabled: true, perDayMax: 50, actorId: 'm_system', nowMs: NOW }))
     await person(db, 'm_dead_c', 'member')
@@ -482,7 +482,7 @@ describe('the list and remove (failure 5)', () => {
     expect((await stores.permissions.list({ memberId: 'm_list_b', role: 'member' }))[0]?.scope).toBe('a channel no longer listed')
   })
 
-  it('#492: a grant\'s largest call never reads above the ceiling\'s; its day reads the smaller count', async () => {
+  it('a grant\'s largest call never reads above the ceiling\'s; its day reads the smaller count', async () => {
     await ceiling(db, 'shopify.order.tag_add', { enabled: true, perDayMax: 20, loweredRev: 1, unitsMax: 1 })
     const g = await tagGrant(shopGrant('member:m_list_b', { perDay: 50, unitsMax: 5 }), ['vip'])
     await insertGrant(db, g)

@@ -414,7 +414,7 @@ describe("a runner's held copy (x-inhouse-sha256 on a GET)", () => {
     expect(captured).toEqual([csv])
   })
 
-  it('an HTML or SVG file (S-20) is text to the leak check: served and captured even with its own hash, never 304', async () => {
+  it('an HTML or SVG file is text to the leak check: served and captured even with its own hash, never 304', async () => {
     const { grant, h } = await setup()
     const html = `<!DOCTYPE html>${HTML_STAMP}<p>orders@kestrel-supply-example.net</p>`
     const svg = '<svg xmlns="http://www.w3.org/2000/svg"><text>orders@kestrel-supply-example.net</text></svg>'

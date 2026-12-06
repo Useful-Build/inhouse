@@ -520,7 +520,7 @@ describe('HTML and SVG are kept as made safe (failure 6, S-20)', () => {
     expect(src.pulled).toBeLessThanOrEqual(SNIFF_PREFIX_BYTES + CHUNK)
   })
 
-  it('markup stays under textMax too (S-16): an HTML body over it is refused before the put starts', async () => {
+  it('markup stays under textMax too: an HTML body over it is refused before the put starts', async () => {
     const len = 2 * MiB
     const src = source(len, text2(0, [...new TextEncoder().encode('<html>')]))
     const { c, put } = countingPut(src)

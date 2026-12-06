@@ -49,7 +49,7 @@ describe('#691 and #710: a transient door error retries, a permanent one stops a
     expect(tries).toBe(4)
   })
 
-  it('wrangler\'s real output for each transient API failure reads as transient (#710)', () => {
+  it('wrangler\'s real output for each transient API failure reads as transient', () => {
     expect(readdirSync(FIXTURES).filter((f) => f.endsWith('.txt')).length).toBe(16)
     expect(wranglerTransient(sample('d1-overloaded-queued'))).toBe('D1 overloaded')
     expect(wranglerTransient(sample('d1-overloaded-too-long'))).toBe('D1 overloaded')
@@ -62,7 +62,7 @@ describe('#691 and #710: a transient door error retries, a permanent one stops a
     expect(wranglerTransient({ status: null, stdout: '', timedOut: true })).toBe('a timeout')
   })
 
-  it('wrangler\'s real output for an auth refusal, a missing database, a SQL error or a CPU limit is permanent (#710)', () => {
+  it('wrangler\'s real output for an auth refusal, a missing database, a SQL error or a CPU limit is permanent', () => {
     for (const name of ['auth-10000', 'auth-7403', 'db-not-found-7404', 'sqlite-error', 'cpu-limit-reset']) expect([name, wranglerTransient(sample(name))]).toEqual([name, null])
     // An auth code wins over anything else in the same answer.
     const mixed = sample('d1-overloaded-queued')
@@ -72,7 +72,7 @@ describe('#691 and #710: a transient door error retries, a permanent one stops a
     expect(wranglerTransient({ status: 1, stdout: 'Error: 503 Service Unavailable' })).toBeNull()
   })
 
-  it('a Retry-After counts as a rate limit only on the API\'s own answer with no D1 code: a 404, a WAF challenge or a malformed page is not one (#717)', () => {
+  it('a Retry-After counts as a rate limit only on the API\'s own answer with no D1 code: a 404, a WAF challenge or a malformed page is not one', () => {
     for (const name of ['not-found-7404-retry-after', 'waf-challenge-retry-after', 'malformed-404-retry-after']) {
       // Each carries wrangler's retryAfterMs, so only the rule tells them from the real 429.
       expect(sample(name).stdout).toContain('"retryAfterMs": 5000')
@@ -175,7 +175,7 @@ describe('the preflight reads one real object, not only a list (the live smoke a
 
   const PROBE = 'sessions/_eval-preflight.json'
 
-  it('no eval chat in the bucket yet: the probe object is read, so an empty bucket never passes without a read (#741)', async () => {
+  it('no eval chat in the bucket yet: the probe object is read, so an empty bucket never passes without a read', async () => {
     const calls: string[] = []
     await reader([], () => new Response('{"eval":"preflight-probe"}'), calls).preflight()
     expect(calls).toEqual(['list sessions/', 'list sessions/eval-', `get ${PROBE}`])
@@ -187,14 +187,14 @@ describe('the preflight reads one real object, not only a list (the live smoke a
     expect(calls).toEqual(['list sessions/', 'list sessions/eval-', `get ${PROBE}`])
   })
 
-  it('an empty bucket with no probe object stops the run and says how to seed it; with an eval chat listed, the chat is read instead and the probe is not needed (#741)', async () => {
+  it('an empty bucket with no probe object stops the run and says how to seed it; with an eval chat listed, the chat is read instead and the probe is not needed', async () => {
     await expect(reader([], () => json(404, {}), []).preflight()).rejects.toThrow(`R2 preflight get answered 404: no eval chat and no probe object ${PROBE} in inhouse-sbx-eval-files`)
     const calls: string[] = []
     await reader([{ key: KEY, size: 4 }], () => new Response('[{}]'), calls).preflight()
     expect(calls).toEqual(['list sessions/', 'list sessions/eval-', `get ${KEY}`])
   })
 
-  it('a foreign key is never read, a list answering no result array or a negative size is refused, and nothing is read (#741)', async () => {
+  it('a foreign key is never read, a list answering no result array or a negative size is refused, and nothing is read', async () => {
     const foreign: string[] = []
     await expect(reader([{ key: `sessions/${CHAT}/x.json`, size: 1 }], () => new Response('[{}]'), foreign).preflight()).rejects.toThrow(/not a transcript key/)
     expect(foreign.some((c) => c.startsWith('get'))).toBe(false)
@@ -216,7 +216,7 @@ describe('the preflight reads one real object, not only a list (the live smoke a
 })
 
 describe('#712: one call at a time, and a retry is progress', () => {
-  it('oneAtATime runs work in the order asked, one at a time, and goes on after a rejection (#714)', async () => {
+  it('oneAtATime runs work in the order asked, one at a time, and goes on after a rejection', async () => {
     const log: string[] = []
     const job = (name: string, ms: number, fail = false) => () => new Promise<string>((resolve, reject) => {
       log.push(`start ${name}`)
@@ -328,14 +328,14 @@ describe('#690 and #711: the deadline kills npx and everything under it; nothing
     expect(await spawnWrangler(['d1', 'execute'], { PATH: process.env.PATH }, { bin: [bin], timeoutMs: 10_000 })).toMatchObject({ status: 0, stdout: '[{"results":[]}]\n', timedOut: false })
   })
 
-  it('a call that exits just before its deadline while its output is still open is its exit, never a false timeout (#713)', async () => {
+  it('a call that exits just before its deadline while its output is still open is its exit, never a false timeout', async () => {
     // The stub answers and exits at once; a child it leaves holds the output open past the 300 ms deadline.
     const { bin } = stub('sleep 1 &\necho \'[{"results":[]}]\'')
     const r = await spawnWrangler(['d1', 'execute'], { PATH: process.env.PATH }, { bin: [bin], timeoutMs: 300 })
     expect(r).toMatchObject({ status: 0, timedOut: false, stdout: '[{"results":[]}]\n' })
   })
 
-  it('a SIGKILL to the run\'s whole process group takes the call\'s processes with it: no orphan (#711)', async () => {
+  it('a SIGKILL to the run\'s whole process group takes the call\'s processes with it: no orphan', async () => {
     const { bin, pidFile } = stub()
     const h = holder(bin, pidFile, 'wait')
     await h.ready
@@ -353,7 +353,7 @@ describe('#690 and #711: the deadline kills npx and everything under it; nothing
     expect(await gone(childOf(pidFile))).toBe(true)
   })
 
-  it('a hangup cancels the run like a Ctrl-C or a job stop, with its own exit code (#711)', () => {
+  it('a hangup cancels the run like a Ctrl-C or a job stop, with its own exit code', () => {
     const proc = new EventEmitter()
     const got: [string, number][] = []
     listenForCancel((s, c) => got.push([s, c]), proc as unknown as NodeJS.Process)

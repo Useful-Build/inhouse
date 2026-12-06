@@ -166,7 +166,7 @@ describe('WriteGateway through Worker exports (workerd)', () => {
     args: { orderIds: ['gid://shopify/Order/9001'], tags: ['a'] },
   })
 
-  it('A0: deployable mode with the write app configured runs a Shopify write through the write core', async () => {
+  it('deployable mode with the write app configured runs a Shopify write through the write core', async () => {
     expect((await gw.ReadGateway.callTool(runScope, 'orders_search', { first: 1 })).ok).toBe(true)
     const statusRes = (await env.SIGNIN.get(env.SIGNIN.idFromName('shopify:store')).status('shopify:store')) as HubResult<AccountStatus>
     if (!statusRes.ok || !statusRes.value.connectedAt) throw new Error('expected shopify:store connectedAt')
@@ -182,7 +182,7 @@ describe('WriteGateway through Worker exports (workerd)', () => {
     expect((await fakesState()).shopifyWrite.writes).toHaveLength(1)
   })
 
-  it('A0: deployable mode with any write app value missing refuses not_configured, sent: no, and asks the store nothing', async () => {
+  it('deployable mode with any write app value missing refuses not_configured, sent: no, and asks the store nothing', async () => {
     for (const missing of ['SHOPIFY_WRITE_CLIENT_SECRET', 'SHOPIFY_WRITE_CLIENT_ID', 'SHOPIFY_WRITE_SHOP']) {
       const before = await fakesState()
       const gate = new WriteGatewayClass(createExecutionContext(), deployableEnv([missing]))
@@ -194,7 +194,7 @@ describe('WriteGateway through Worker exports (workerd)', () => {
     }
   })
 
-  it('A0: deployable mode posts to Slack only once the Slack account is active', async () => {
+  it('deployable mode posts to Slack only once the Slack account is active', async () => {
     const gate = new WriteGatewayClass(createExecutionContext(), deployableEnv())
     const post = (connectedAtMs: number, attempt: number): WriteRequest => ({
       actionId: 'ac_EEEEEEEEEEEEEEEEEEEEEE', attempt, requestId: `req-off-slack-${attempt}`, accountId: 'slack:workspace',
@@ -231,7 +231,7 @@ describe('WriteGateway through Worker exports (workerd)', () => {
     return (value === undefined ? e : { ...e, MCP_WRITES: value }) as Env
   }
 
-  it('A6: deployable mode with MCP_WRITES unset (the template\'s default) or anything but "on" refuses every MCP write and lists none', async () => {
+  it('deployable mode with MCP_WRITES unset (the template\'s default) or anything but "on" refuses every MCP write and lists none', async () => {
     for (const value of [undefined, '', 'off', 'On', 'ON', ' on', 'true', '1']) {
       const gate = new WriteGatewayClass(createExecutionContext(), withVar(value))
       expect(await gate.runAction(mcpWrite(1)), String(value)).toEqual({ ok: false, error: { code: 'not_configured', message: 'connector not configured: mcp_writes_off' }, sent: 'no' })
@@ -242,7 +242,7 @@ describe('WriteGateway through Worker exports (workerd)', () => {
     expect(await new ConnectGatewayClass(createExecutionContext(), withVar(undefined)).listWriteTools(runScope)).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
   })
 
-  it('A6: deployable mode with MCP_WRITES exactly "on" passes the switch and asks the connection, which refuses an unknown one', async () => {
+  it('deployable mode with MCP_WRITES exactly "on" passes the switch and asks the connection, which refuses an unknown one', async () => {
     const gate = new WriteGatewayClass(createExecutionContext(), withVar('on'))
     const r = await gate.runAction(mcpWrite(2))
     expect(r).toMatchObject({ ok: false, sent: 'no' })

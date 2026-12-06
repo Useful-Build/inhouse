@@ -153,7 +153,7 @@ test('the product\'s state (no operation on): every request is refused, nothing 
   expect((await storeWrites(request)).length).toBe(writesBefore)
 })
 
-test('M2-D: a request copies the hub\'s connect date and write store into D1, and the card waits on that generation', async ({ request }) => {
+test('a request copies the hub\'s connect date and write store into D1, and the card waits on that generation', async ({ request }) => {
   await setCeiling(request, TAG_ADD, true)
   const t = tag()
   const id = await ask(request, t)
@@ -335,7 +335,7 @@ test('turning the operation off refuses the next request and lapses an approval 
 // M2-D's done-when, the Slack half: a post to a listed channel goes end to end through the egress handler and the
 // outbox into the fake Slack, once. The product dates Slack's connect by its own clock; the request copies the hub's date
 // in, so the hub's `expect.connectedAtMs` check passes instead of refusing every send as stale.
-test('M2-D: a Slack post to a listed channel, asked through the egress, answered, sent once to the fake Slack', async ({ request }) => {
+test('a Slack post to a listed channel, asked through the egress, answered, sent once to the fake Slack', async ({ request }) => {
   test.setTimeout(120_000)
   await freshConnect(request)
   await setListedChannels(request, [CHANNEL.opsAlerts])

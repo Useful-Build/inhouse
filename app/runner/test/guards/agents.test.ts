@@ -59,7 +59,7 @@ const pre = (tool: string, input: unknown, from?: { id: string; type: string }) 
 const denied = (d: ReturnType<typeof helperDecision>) => d.hookSpecificOutput?.permissionDecision === 'deny'
 
 describe('the helpers\' tool lists', () => {
-  it('are exactly the decided ones (N6)', () => {
+  it('are exactly the decided ones', () => {
     expect(helperTools('researcher', false)).toEqual(['Read', 'Grep', 'Glob', 'WebFetch', 'ToolSearch', 'mcp__apps__*', 'mcp__inhouse__memory_search', 'mcp__inhouse__history_search', 'mcp__inhouse__history_read'])
     expect(helperTools('researcher', true)).toEqual(['Read', 'Grep', 'Glob', 'WebSearch', 'WebFetch', 'ToolSearch', 'mcp__apps__*', 'mcp__inhouse__memory_search', 'mcp__inhouse__history_search', 'mcp__inhouse__history_read'])
     expect(helperTools('analyst', true)).toEqual(['Read', 'Grep', 'Glob', 'Bash', 'Write', 'Edit', 'Skill'])

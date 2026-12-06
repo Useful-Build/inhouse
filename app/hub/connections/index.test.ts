@@ -70,7 +70,7 @@ describe('prepare, list, remove', () => {
     expect(w.raw('mcp:onemore')).toBeUndefined()
   })
 
-  it('a listed connection whose object is broken or throws is named unreadable (#783); one holding no record is gone; the list still answers', async () => {
+  it('a listed connection whose object is broken or throws is named unreadable; one holding no record is gone; the list still answers', async () => {
     const w = world()
     await prep(w, 'good')
     await prep(w, 'broken')
@@ -89,7 +89,7 @@ describe('prepare, list, remove', () => {
     ])
   })
 
-  it('the objects are read at once, not one after another (#783)', async () => {
+  it('the objects are read at once, not one after another', async () => {
     const w = world()
     for (const s of ['aa', 'bb', 'cc']) await prep(w, s)
     const started: string[] = []

@@ -54,7 +54,7 @@ export async function backup(deps: BackupDeps): Promise<BackupManifest> {
     ...snapshotRules.map(r => snapshotSelect(db, r, cols(r.name))),
     ...appendRules.map(r => maxIdSelect(db, r)),
     ...insertRules.map(r => pointSelect(db, r)),
-    // Every applied name (#585): the apply order isn't a level, since migrations merge out of number order.
+    // Every applied name: the apply order isn't a level, since migrations merge out of number order.
     db.prepare('SELECT name FROM d1_migrations'),
   ])
   const snapshotRows = new Map(snapshotRules.map((r, i) => [r.name, results[i].results as Record<string, unknown>[]]))
@@ -68,7 +68,7 @@ export async function backup(deps: BackupDeps): Promise<BackupManifest> {
 
   const backupId = timeId(nowMs)
   const tables: TableManifest[] = []
-  // C1: the closure check. Tables come in restore order (each after its foreign keys' parents), so every parent's
+  // The closure check. Tables come in restore order (each after its foreign keys' parents), so every parent's
   // backed-up keys are known before its children are read; a child whose parent isn't in the backup fails it by name
   // (a clock-skewed row created after the point batch with a time inside the bound), before any manifest is written.
   // Each referenced parent column's backed-up keys, 8 bytes a key (key-set.ts), so a parent that grows without bound

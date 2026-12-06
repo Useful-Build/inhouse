@@ -108,7 +108,7 @@ describe('route 77, GET /api/memory/waiting (failures 1, 2 and 5)', () => {
     expect(keys(r)).toHaveLength(200)
     expect(keys(r)[0]).toBe(`mem_apprMany${String(204).padStart(14, '0')}`)
   })
-  it('a waiting team fact with contact details carries the admin review note (S-31)', async () => {
+  it('a waiting team fact with contact details carries the admin review note', async () => {
     await db.prepare("INSERT INTO memories (id, scope, owner_id, text, status, created_by, created_at_ms, updated_at_ms) VALUES ('mem_apprContactaaaaaaaaa', 'brand', NULL, 'Support email is help@brand.example', 'waiting', ?, 1, 1)").bind(A).run()
     const r = await waiting(person(ADMIN, 'admin'))
     expect(r.status).toBe(200)

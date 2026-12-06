@@ -15,7 +15,7 @@
 //   - an app lacks `origin` or `aud`, an origin isn't a bare `https://` origin, two apps share a hostname (an origin,
 //     or a port-only difference: Access's cookie is per hostname) or an `aud`,
 //     or an `aud` isn't 64 hex;
-//   - a service token maps to anything but `monitor`, `smoke` or `release` (P3);
+//   - a service token maps to anything but `monitor`, `smoke` or `release`;
 //   - (P3) a config with the runner pool (a `Runner` Durable Object binding, a `containers` entry or `RUNNER_POOL`) whose
 //     `RUNNER_POOL` isn't a whole number of 2 or more, or that hasn't exactly one `Runner` container with
 //     `max_instances` = 3 x RUNNER_POOL (p3-design section 7);
@@ -101,7 +101,7 @@
 //   - candidate: any product rule above but the `inhouse-sbx-` one fails (it is the product build, rehearsed).
 //   - (P3) P3's pool and gateway rules (checkPool) fail, with the sandbox's container cap of 2 in place of
 //     3 x RUNNER_POOL (the sandbox runs RUNNER_POOL=2, max_instances=2).
-// With --hub (P4) the config is the connector hub's (the ops repo writes it from the hub's bundle and config), and the
+// With --hub the config is the connector hub's (the ops repo writes it from the hub's bundle and config), and the
 // rules above hold with these changes: the Worker name is the hub's (PR N's `inhouse-sbx-pr<N>-hub`, for the candidate
 // exactly CANDIDATE_HUB, for the eval deployment exactly `inhouse-sbx-eval-hub`); `services` is empty (the hub binds no Worker); only the hub's keys may hold a value
 // (name, account, `main`, `no_bundle`, compatibility, `workers_dev`, `preview_urls`, vars, Durable Objects, their
@@ -142,7 +142,7 @@
 // `{ binding: "HUB", service: "inhouse-sbx-eval-hub", entrypoint: "ReadGateway" }` and
 // `{ binding: "HUB_CONNECT", service: "inhouse-sbx-eval-hub", entrypoint: "ConnectGateway" }` (P5's main merge, #337:
 // the per-turn prompt v3 reads the accounts through it, and the read binding alone would leave every eval turn on the
-// static v2; the eval hub is the hub's test bundle, which exports ConnectGateway), or (Stage 1 M3-R, N30) that pair and
+// static v2; the eval hub is the hub's test bundle, which exports ConnectGateway), or that pair and
 // `{ binding: "HUB_WRITE", service: "inhouse-sbx-eval-hub", entrypoint: "EvalWriteGateway" }`, the hub test build's
 // credential-free write log (never the real WriteGateway; no other config may name EvalWriteGateway): never
 // P5's HUB_DELIVERY (the eval brand is at Watch and delivers nothing to Slack), and never the candidate's, a PR's or the
@@ -455,7 +455,7 @@ const SANDBOX_HUB_ENTRYPOINTS = { HUB: 'ReadGateway', HUB_CONNECT: 'ConnectGatew
 /** (P4, P5, M2-C) The allowed sets of those bindings, exactly: P4's read binding alone, P5's three, or M2-C's four. */
 const SANDBOX_HUB_SETS = [['HUB'], ['HUB', 'HUB_CONNECT', 'HUB_DELIVERY'], ['HUB', 'HUB_CONNECT', 'HUB_DELIVERY', 'HUB_WRITE']]
 /**
- * (eval hub) The eval deployment's hub bindings: read and connect (#337), and from Stage 1 M3-R (N30) the write binding
+ * (eval hub) The eval deployment's hub bindings: read and connect, and from Stage 1 M3-R the write binding
  * to EvalWriteGateway, the hub test build's credential-free write log, never the real WriteGateway. No other config may
  * name EvalWriteGateway (SANDBOX_HUB_ENTRYPOINTS, and the product rule's exact list).
  */
@@ -507,10 +507,10 @@ const CANDIDATE_HUB_VARS = {
   SLACK_PRIVATE_SEARCH: [v => v === 'off', 'must be "off": the candidate hub has no Slack (master plan decision 11)'],
   APP_ORIGIN: [v => v === '', 'must be empty: the candidate hub has no Slack connect flow (master plan decision 11)'],
   CONNECT_REDIRECT_URI: [v => v === '', 'must be empty: the candidate hub has no Slack connect flow (master plan decision 11)'],
-  // Stage 1 M4-O1a: a connection's sign-in return on the brand's host. The candidate rehearses no connection sign-in, so
+  // A connection's sign-in return on the brand's host. The candidate rehearses no connection sign-in, so
   // it stays empty there with CONNECTIONS_ON on too (an Admin's sign-in is refused `not_configured`).
   CONNECT_REDIRECT_URI_BRAND: [v => v === '', 'must be empty: the candidate hub has no connection sign-in (Stage 1 M4)'],
-  // Stage 2 A6: the hub's half of the master switch for connected tools' writes. The candidate connects no tool with a
+  // The hub's half of the master switch for connected tools' writes. The candidate connects no tool with a
   // write, so it stays at the template's default (off).
   MCP_WRITES: [v => v === '', 'must be empty: the candidate hub lets no connected tool write (Stage 2 A6)'],
 }
@@ -533,10 +533,10 @@ export const EVAL_TEST_HUB_VARS = Object.freeze({
   SLACK_TEAM_ID: 'T0TEST0001',
   SLACK_PRIVATE_SEARCH: 'off',
   CONNECT_REDIRECT_URI: 'https://inhouse.example.com/api/connect/callback',
-  // Stage 1 M4-O1a: the test config's invented brand-host return (the fixture login server and ID page list both).
+  // The test config's invented brand-host return (the fixture login server and ID page list both).
   CONNECT_REDIRECT_URI_BRAND: 'https://brand.example.com/api/connect/callback',
   APP_ORIGIN: 'https://inhouse.example.com',
-  // Stage 1 M2-C: the test config's invented write-scoped Shopify app (fake upstream in test/upstreams/shopify/write/).
+  // The test config's invented write-scoped Shopify app (fake upstream in test/upstreams/shopify/write/).
   SHOPIFY_WRITE_SHOP: 'example-write',
   SHOPIFY_WRITE_CLIENT_ID: 'test-write-client',
   SHOPIFY_WRITE_CLIENT_SECRET: 'test-only-write-client-secret-8d4a2f1c9b0e',
@@ -554,7 +554,7 @@ const isInsidePath = p => typeof p === 'string' && p !== '' && !isAbsolute(p) &&
 /**
  * Every reason this config may not deploy to the sandbox (empty: it may). `accountId` and `zone` are the sandbox's own
  * (CF_SANDBOX_ACCOUNT_ID, SBX_ZONE); `mode` is `{ perPr: N }`, `{ candidate: true }` or `{ eval: true }`, from the
- * caller, with `hub: true` for the connector hub's config (P4); `configDir` is
+ * caller, with `hub: true` for the connector hub's config; `configDir` is
  * the folder the config file sits in (wrangler resolves an image path against it). A bad argument throws, since no
  * config could pass against it.
  */

@@ -335,7 +335,7 @@ describe('each check of the call is pinned (#732)', () => {
     expect(reached(OPEN)).toEqual([])
   })
 
-  it('a record its prepare never listed (a crash before the index write) is unusable until listed (#733)', async () => {
+  it('a record its prepare never listed (a crash before the index write) is unusable until listed', async () => {
     await prepare()
     put({ ...record(), listed: false } as ConnectionRecord)
     expect(await w.core(ID).connectionCall(ID, LIST)).toMatchObject({ ok: false, error: { code: 'not_configured' }, sent: 'no' })

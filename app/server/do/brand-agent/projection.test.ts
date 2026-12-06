@@ -132,7 +132,7 @@ describe('a failed or never-run turn keeps its end (failure 5)', () => {
     })
   })
 
-  it('a cap_reached end row keeps the cheaper mode it named, and getChat reads it back (S-45 round 1)', async () => {
+  it('a cap_reached end row keeps the cheaper mode it named, and getChat reads it back', async () => {
     const c = await chat()
     const t = { turnId: 't_CapCapCapCapCapCapCapCap', runId: 'r_CapCapCapCapCapCapCapCap' }
     const row = endRow(t, 'f', 0, { failure: 'cap_reached', retryQuestion: 'q', cheaper: 'Instant' }, T0)

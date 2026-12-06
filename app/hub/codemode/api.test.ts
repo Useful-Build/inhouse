@@ -140,7 +140,7 @@ describe('ScriptApi', () => {
     expect(c.calls).toBe(1)
   })
 
-  it('variables: arrays with named props, Proxies and depth 40 are refused, nothing called, nothing upstream (review round 2)', async () => {
+  it('variables: arrays with named props, Proxies and depth 40 are refused, nothing called, nothing upstream', async () => {
     let upstream = 0
     const c = { async graphql() { upstream++; return { ok: true as const, value: { data: null } } } }
     let called = false
@@ -257,7 +257,7 @@ describe('S-22: Shopify\'s throttling holds the script\'s later Shopify calls', 
     expect(b.seen).toEqual(['slack', 'shopify'])
   })
 
-  it('#902 round 1: a wait past the script\'s deadline is clamped to the time it has left, in the text and the hold', async () => {
+  it('a wait past the script\'s deadline is clamped to the time it has left, in the text and the hold', async () => {
     let now = 0
     const c = { calls: 0, async graphql(): Promise<HubResult<{ data: unknown }>> { c.calls += 1; return { ok: false, error: { code: 'rate_limited', message: 'x', retryAfterMs: 10 * DEADLINE_MS } } } }
     const api = new ScriptApi(c, '2026-10', { now: () => now }, backend().tools)

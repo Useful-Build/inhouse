@@ -1,4 +1,4 @@
-// EvalWriteGateway's source rules (Stage 1 M3-R, N30): it holds no credential and makes no outside request, and only the
+// EvalWriteGateway's source rules: it holds no credential and makes no outside request, and only the
 // test build's main module exports it. Ways it could fail, written down first:
 //  1. the gateway's module reaches the network (`fetch(`, a socket) or reads any binding but its log's D1 (a token key,
 //     a client secret, a SignIn object);

@@ -105,7 +105,7 @@ describe('the www pair (S-27)', () => {
     ['www twice', 'www.www.example.com'],
   ])('%s has none', (_n, host) => { expect(wwwPair(host)).toBeNull() })
 
-  it('adding www.docs.example.com lists only itself, never docs.example.com (review round 1)', () => {
+  it('adding www.docs.example.com lists only itself, never docs.example.com', () => {
     expect(withSite('ups.com', 'www.docs.example.com')).toEqual({ value: 'ups.com\nwww.docs.example.com', added: ['www.docs.example.com'] })
   })
 

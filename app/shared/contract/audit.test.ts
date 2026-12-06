@@ -379,7 +379,7 @@ describe('P5 (p5-w1): connect lines carry an account id and a closed outcome onl
     expect(all.slice(all.indexOf('today.set_aside'), all.indexOf('notify.channels') + 1)).toEqual(['today.set_aside', 'tools.connect_start', 'tools.connect', 'tools.pause', 'tools.disconnect', 'notify.send', 'notify.channels'])
   })
 
-  it("refuses a pause or disconnect line with free text, a non-boolean or an extra field (P5 W3)", () => {
+  it("refuses a pause or disconnect line with free text, a non-boolean or an extra field", () => {
     expect(ok({ action: 'tools.pause', accountId: 'slack:workspace', paused: true })).toBe(true)
     expect(ok({ action: 'tools.disconnect', accountId: 'slack:workspace', revoked: false })).toBe(true)
     expect(ok({ action: 'tools.pause', accountId: 'slack:workspace', paused: 'yes' })).toBe(false)

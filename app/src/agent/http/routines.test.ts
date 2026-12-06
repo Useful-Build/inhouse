@@ -123,7 +123,7 @@ describe('the client: routines', () => {
     expect(agent.getSnapshot().routinesDeleted.rt_gone).toBe(true)
   })
 
-  test('Run now sends a key the route takes, and the run heads routineRuns; run_open is refused in the page\'s words (L1), and a stage refusal no server sends any more gets no stage words (M2-I)', async () => {
+  test('Run now sends a key the route takes, and the run heads routineRuns; run_open is refused in the page\'s words (L1), and a stage refusal no server sends any more gets no stage words', async () => {
     const run = { routine: 'rt_a', at: at(NOW) }
     const { agent, calls } = await loaded({
       ...reads({ routines: LIST }), 'POST /api/routines/rt_a/run': { body: run },

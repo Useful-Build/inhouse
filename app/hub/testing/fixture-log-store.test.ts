@@ -5,7 +5,7 @@
 //  1. the entries logged before a restart are gone after it, or their numbers start again from 1 (the flake);
 //  2. an entry's answer (its status) is lost, or its tool and arguments aren't kept before it reaches the fixture;
 //  3. a `clear` (the hook's reset) comes back after a restart, or the numbers go back after it;
-//  4. a kept log from other code (#687) is half restored or throws;
+//  4. a kept log from other code is half restored or throws;
 //  5. past the cap the storage keeps growing, or the restored log is longer than the cap;
 //  6. a write the DO lost passes unseen (it must show as a gap in the numbers, which the spec's check fails on);
 //  7. over any mix of adds, answers, clears and restarts, the restored log differs from one that never restarted.

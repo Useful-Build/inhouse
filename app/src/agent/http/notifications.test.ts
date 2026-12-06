@@ -70,7 +70,7 @@ describe('notice channel calls', () => {
     await expect(readAvailableChannels(c.transport)).rejects.toMatchObject({ code: 'unavailable', reason: 'slack_not_connected' })
   })
 
-  test("HttpAgent passes a stale save's current list on only when it parses (review round 2)", async () => {
+  test("HttpAgent passes a stale save's current list on only when it parses", async () => {
     const { HttpAgent } = await import('./client')
     const agentWith = (current: unknown) => new HttpAgent({
       fetch: async (input, init) => (String(input) === '/api/notify/channels' && init?.method === 'PUT'

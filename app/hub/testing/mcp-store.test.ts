@@ -1,4 +1,4 @@
-// M3 paid run 3 (W15, W29): the fake Slack MCP server's tokens survive a restart of the isolate that serves it. On a
+// M3 paid run 3: the fake Slack MCP server's tokens survive a restart of the isolate that serves it. On a
 // deployed test build that's the singleton `__test-fakes__` SignIn DO; a restart builds a fresh fake, so each "restart"
 // below is a new FakeMcpServer bound to the same storage (the DO path itself: eval-slack.eval.workers.test.ts). Ways it
 // can fail, written first:

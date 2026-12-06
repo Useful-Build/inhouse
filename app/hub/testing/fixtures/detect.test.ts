@@ -59,7 +59,7 @@ describe('six addresses, six outcomes (connect plan section 5 step 0)', () => {
     expect((await fx.fetch(new Request(`https://${HOSTS.modern}/.well-known/oauth-protected-resource`))).status).toBe(404)
   })
 
-  it('key, whatever the scheme (#625): a bare Bearer challenge, or none, and no resource metadata at either well-known address', async () => {
+  it('key, whatever the scheme: a bare Bearer challenge, or none, and no resource metadata at either well-known address', async () => {
     const bearer = await modern(fx, DETECT_KEY_VARIANTS.bearerChallenge, 'server/discover')
     expect([bearer.status, bearer.headers.get('WWW-Authenticate')]).toEqual([401, 'Bearer realm="fixture"'])
     const none = await modern(fx, DETECT_KEY_VARIANTS.noChallenge, 'server/discover')

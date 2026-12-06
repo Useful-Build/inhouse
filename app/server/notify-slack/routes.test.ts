@@ -154,7 +154,7 @@ describe('routes F, G and H', () => {
     for (const r of bodies) expect(ErrorBodySchema.safeParse(await r.json()).success, String(r.status)).toBe(true)
   })
 
-  it('review round 1: the store saves kept channels swapping names, or a chain of renames, without a constraint error', async () => {
+  it('the store saves kept channels swapping names, or a chain of renames, without a constraint error', async () => {
     const store = stores.notify
     await db.prepare('DELETE FROM notify_channels').run()
     const who = (await admin() as Extract<Principal, { kind: 'person' }>).memberId
@@ -169,7 +169,7 @@ describe('routes F, G and H', () => {
     expect('ok' in chain && chain.ok.channels.map(c => c.name)).toEqual(['ops-alerts', 'ops-old'])
   })
 
-  it('review round 1: only added channels are checked at Slack, so removing or moving the alerts mark saves while Slack is paused', async () => {
+  it('only added channels are checked at Slack, so removing or moving the alerts mark saves while Slack is paused', async () => {
     const { hub, calls } = fakeHub()
     const p = await admin()
     await db.prepare('DELETE FROM notify_channels').run()
@@ -187,7 +187,7 @@ describe('routes F, G and H', () => {
     expect(calls).toEqual(['check:server:C0TEST0001', 'check:server:C0TEST0002'])
   })
 
-  it('review round 2: a rename at Slack, and two kept channels swapping names, reach the list through the route', async () => {
+  it('a rename at Slack, and two kept channels swapping names, reach the list through the route', async () => {
     const { hub } = fakeHub()
     const p = await admin()
     await db.prepare('DELETE FROM notify_channels').run()

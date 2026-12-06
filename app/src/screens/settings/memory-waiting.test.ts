@@ -83,7 +83,7 @@ it('a failed read says so, with Retry, in the section', () => {
   expect(page({ waiting: list([], { status: 'failed', reading: true }) }).sections[0].rows[0].busy).toBe(true)
 })
 
-it('a waiting fact with a review note shows the note before the source (S-31)', () => {
+it('a waiting fact with a review note shows the note before the source', () => {
   const noted = { ...fact('mem_contact', 'Support is help@brand.example'), note: "Has contact details. Approve only if they are the business's own." }
   const rows = page({ waiting: list([noted]) }).sections[0].rows
   expect(rows[0].desc).toMatch(/^Has contact details\. Approve only if they are the business's own\. · Priya told your Inhouse agent in a chat, /)

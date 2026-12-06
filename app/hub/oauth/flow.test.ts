@@ -469,7 +469,7 @@ describe('scopes (N40): the challenge first, else the resource metadata, at most
 })
 
 describe('using the login: renewal, step-up and revocation', () => {
-  it('an expired token is renewed once for two calls at once, saved at once, and the generation is unchanged (#788)', async () => {
+  it('an expired token is renewed once for two calls at once, saved at once, and the generation is unchanged', async () => {
     const { w, fx } = world()
     const id = await prep(w, 'renew', signinDestinations('std'))
     await signIn(w, fx, id)

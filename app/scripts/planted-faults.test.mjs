@@ -1,4 +1,4 @@
-// The planted-fault check (CH-30): every fault still plants what it says, where it says, and the script reads a run's
+// The planted-fault check: every fault still plants what it says, where it says, and the script reads a run's
 // report the way fast-check and Vitest write it.
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'

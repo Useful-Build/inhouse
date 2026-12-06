@@ -1,4 +1,4 @@
-// The fake Shopify write store's state, kept in the singleton `__test-fakes__` SignIn Durable Object's SQLite KV (#619).
+// The fake Shopify write store's state, kept in the singleton `__test-fakes__` SignIn Durable Object's SQLite KV.
 //
 // Every upstream request of the hub's test build is served in that one DO (signin.ts `upstreamFor`), but the fake lives
 // in its isolate's module memory. When that isolate restarts, a fresh module builds a fresh fake that has issued no
@@ -10,7 +10,7 @@
 // one key per log entry (the logs grow with every request, so a request writes only its own entries, not the whole log
 // again). The code-owned values (API version, credentials, scope, products) are never kept: they come from the code.
 //
-// #687: an eval or candidate hub's DO storage can outlive a deploy. The kept core carries the version of the code that
+// An eval or candidate hub's DO storage can outlive a deploy. The kept core carries the version of the code that
 // wrote it (server.ts writeStateVersion); one from other code (an older shape, another fixture or API version, or a
 // foreign value) is dropped with its logs, and the fake starts clean, as after a first deploy.
 //

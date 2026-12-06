@@ -36,7 +36,7 @@ export type RetentionRule =
 const steps = (column: string): Age => ({ column, period: 'steps' })
 
 export const retentionRules: Readonly<Record<string, RetentionRule>> = {
-  // P3 W1, W3, W6: a chat ages by its last activity, never message by message (B9; C1 Q3).
+  // A chat ages by its last activity, never message by message (B9; C1 Q3).
   chats: {
     kind: 'custom',
     ages: [{ column: 'last_at_ms', period: 'chats' }, { column: 'deleted_at_ms', period: 'trash', when: 'soft-deleted' }],
@@ -77,7 +77,7 @@ export const retentionRules: Readonly<Record<string, RetentionRule>> = {
   activity_lines: { kind: 'd1', ageColumn: 'at_ms', idColumn: 'n' },
   notices: { kind: 'custom', ages: [steps('at_ms')], why: 'after their reads: notice_reads references notices' },
   notice_reads: { kind: 'custom', ages: [steps('notices.at_ms')], withParent: 'notices', why: "keyed on its notice's at_ms (a read can't outlive its notice); composite primary key (member_id, notice_id)" },
-  // P4 W5: the Library ages by its trash, never by object age.
+  // The Library ages by its trash, never by object age.
   library_uploads: {
     kind: 'custom',
     ages: [
@@ -92,27 +92,27 @@ export const retentionRules: Readonly<Record<string, RetentionRule>> = {
     why: "with its file: an upload's library/ object, then its library_uploads row, then the mark; a chat output's files/ object, then its chat_files row, then the mark",
   },
   'library/': { kind: 'custom', ages: [], withParent: 'library_uploads', why: 'with its library_uploads row (deleted first), never by object age (B9: no lifecycle rule)' },
-  // P8a: the egress record. `egress_fetches_no_update` forbids UPDATE only, so DELETE works.
+  // The egress record. `egress_fetches_no_update` forbids UPDATE only, so DELETE works.
   egress_fetches: { kind: 'd1', ageColumn: 'at_ms', idColumn: 'n' },
-  // M1-G: fetch leak-check token digests, expired after 7 days.
+  // Fetch leak-check token digests, expired after 7 days.
   egress_taint: { kind: 'd1', ageColumn: 'seen_at_ms', idColumn: 'digest' },
-  // Stage 2 S-18: a big file's filter rows, expired 7 days after the file was last read (every row of a file shares it).
+  // A big file's filter rows, expired 7 days after the file was last read (every row of a file shares it).
   egress_taint_files: { kind: 'd1', ageColumn: 'seen_at_ms', idColumn: 'n' },
   // Dictation: a use counts only toward the minute's rate limit and the usage figure; a year on it counts toward nothing.
   dictation_uses: { kind: 'd1', ageColumn: 'at_ms', idColumn: 'id' },
-  // Stage 1 M2-A: a grant's uses count only toward their own day; a year on they count toward nothing.
+  // A grant's uses count only toward their own day; a year on they count toward nothing.
   permission_uses: { kind: 'd1', ageColumn: 'at_ms', idColumn: 'id' },
-  // Stage 1 M3-L: an item's release counts only toward its use's day, so it ages as the uses do.
+  // An item's release counts only toward its use's day, so it ages as the uses do.
   permission_item_releases: { kind: 'd1', ageColumn: 'at_ms', idColumn: 'id' },
-  // Stage 1 M2-B: an action goes a period after it became final; `final_at_ms` is null while it's open (waiting, approved,
+  // An action goes a period after it became final; `final_at_ms` is null while it's open (waiting, approved,
   // sending or an unresolved check), so an open action never goes by age.
   outbox_actions: { kind: 'd1', ageColumn: 'final_at_ms', idColumn: 'id' },
-  // Stage 1 M3-B: an item takes its batch's `final_at_ms` when the batch ends (0770's trigger), so it ages with it and
+  // An item takes its batch's `final_at_ms` when the batch ends (0770's trigger), so it ages with it and
   // never while the batch is open; deleting the batch deletes its items too.
   outbox_items: { kind: 'd1', ageColumn: 'final_at_ms', idColumn: 'item_id' },
-  // Stage 1 M2-Q: a question ages from when it left `open` (`ended_at_ms`, null while open), so an open one never goes.
+  // A question ages from when it left `open` (`ended_at_ms`, null while open), so an open one never goes.
   questions: { kind: 'd1', ageColumn: 'ended_at_ms', idColumn: 'id' },
-  // Stage 1 M4 (N49): the tokens a connection returned itself count for 7 days, as the leak check's digests do.
+  // The tokens a connection returned itself count for 7 days, as the leak check's digests do.
   connection_tokens: { kind: 'd1', ageColumn: 'seen_at_ms', idColumn: 'n' },
 }
 

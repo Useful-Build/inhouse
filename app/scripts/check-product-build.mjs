@@ -16,7 +16,7 @@
 // The same three parts run on the demo build and must each FAIL there: a check that passes on the demo scanned the wrong
 // folder or looks for the wrong thing, so it can't go green by accident. Exit code 0 only when the product build is clean
 // and every part caught the demo.
-//   4. The server bundle scan (P2): the deployable Worker output (the product build's Worker folder, the one with a
+//   4. The server bundle scan: the deployable Worker output (the product build's Worker folder, the one with a
 //      wrangler.json beside client/, which `wrangler deploy -c <it>/wrangler.json` uploads as built) holds no test-issuer
 //      canary (INHOUSE_TEST_ISSUER_CANARY_7f3c) and no `test-issuer` module in its graph (<build>/server-modules.json).
 //      Its proof is the test build (dist-product-test/), where the canary MUST always be found: with no canary there

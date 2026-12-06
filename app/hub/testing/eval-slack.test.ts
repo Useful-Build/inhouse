@@ -1,4 +1,4 @@
-// The eval Slack workspace's source rules (Stage 1 M3, N31): it holds nothing and reaches nothing, and only the seam
+// The eval Slack workspace's source rules: it holds nothing and reaches nothing, and only the seam
 // reads it. Ways it could fail, written down first:
 //  1. the module reaches the network (`fetch(`, a socket) or reads any binding but the eval D1 (a token key, a client
 //     secret, a SignIn object);

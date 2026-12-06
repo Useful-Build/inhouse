@@ -71,7 +71,7 @@ describe('a 2026-07-28 client meets it (streamable-http 2026-07-28 "Backward Com
     expect(await session()).toBeTruthy()
   })
 
-  it('a signed-in endpoint checks the tool scope: a notes:read token gets 403 insufficient_scope on notes_write, and the write never runs (#631)', async () => {
+  it('a signed-in endpoint checks the tool scope: a notes:read token gets 403 insufficient_scope on notes_write, and the write never runs', async () => {
     const url = `${LEGACY}/as/std/mcp`
     const s = await signIn(fx, 'std', { resource: url, scope: 'notes:read', client: 'app' })
     const init = await fx.fetch(new Request(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Authorization: `Bearer ${s.access}` }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 't', version: '1' } } }) }))

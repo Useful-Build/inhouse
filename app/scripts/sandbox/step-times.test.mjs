@@ -1,4 +1,4 @@
-// step-times.mjs (CH-49): the run's summary names the five times (image, deploy wait, migrate, warm-up, specs) and every
+// step-times.mjs: the run's summary names the five times (image, deploy wait, migrate, warm-up, specs) and every
 // step's, and says plainly when one is missing rather than leaving it out.
 import { describe, expect, test } from 'vitest'
 import { stepTimes } from './step-times.mjs'

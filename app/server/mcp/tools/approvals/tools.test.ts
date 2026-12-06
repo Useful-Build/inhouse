@@ -111,7 +111,7 @@ describe('approval_request (failures 1, 2, 6)', () => {
     expect(await db.prepare("SELECT COUNT(*) AS n FROM outbox_actions WHERE state <> 'waiting' OR verdict = 'run'").first<number>('n')).toBe(0)
   })
 
-  it('is refused, writing nothing, while no operation is enabled (N2)', async () => {
+  it('is refused, writing nothing, while no operation is enabled', async () => {
     await resetOutbox(db)
     await world(db)
     await db.prepare('DELETE FROM permission_ceiling').run()

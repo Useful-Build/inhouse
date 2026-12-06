@@ -236,7 +236,7 @@ describe('who may flip them, and who may widen what is read (failure 6)', () => 
     const row = accessMatrix.find(r => r.method === 'PUT' && r.pattern === '/api/settings/brand/:key')!
     expect([...row.allow].sort()).toEqual(['admin', 'inhouse'])
   })
-  it('A2: the host list is a brand setting an Admin saves; the mode that opens every host stays technical, the Inhouse team\'s', async () => {
+  it('the host list is a brand setting an Admin saves; the mode that opens every host stays technical, the Inhouse team\'s', async () => {
     expect(settingSpec('t:webfetch')!.scope).toBe('brand')
     expect(settingSpec('t:webfetch_mode')!.scope).toBe('technical')
     // The list: route 10 takes it. The mode: wrong scope on route 10, and on route 12 the Admin's object rule refuses it (api/settings.test.ts).
@@ -268,7 +268,7 @@ describe('a value stored before the move (failure 7)', () => {
 })
 
 describe('a link the person typed (S-29) at the network seam', () => {
-  it('a host list reset to null reads as never set (round 2): list mode with no host, so the typed link is claimed, not refused as settings', async () => {
+  it('a host list reset to null reads as never set: list mode with no host, so the typed link is claimed, not refused as settings', async () => {
     await db.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 't:webfetch', 'null', 1, 1, 'x', 'r') ON CONFLICT (owner, key) DO UPDATE SET value_json = excluded.value_json").run()
     const net = countingNet()
     const claims: string[] = []

@@ -72,7 +72,7 @@ describe('route 39 (failure 1)', () => {
     expect((await upload(chatId, 'GIF89a', 'anim.gif')).status).toBe(400)
   })
 
-  it('S-20: an HTML or SVG attachment is kept as made safe: the CSP stamped in, the SVG cleaned; it downloads under its own name as an attachment', async () => {
+  it('an HTML or SVG attachment is kept as made safe: the CSP stamped in, the SVG cleaned; it downloads under its own name as an attachment', async () => {
     const chatId = await newChat()
     const page = await upload(chatId, '<html><script>1</script>', 'page.html')
     expect(page.status).toBe(201)

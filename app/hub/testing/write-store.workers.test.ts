@@ -1,4 +1,4 @@
-// #619: the fake Shopify write store survives a restart of the isolate that serves it. On a deployed test build that's
+// The fake Shopify write store survives a restart of the isolate that serves it. On a deployed test build that's
 // the singleton `__test-fakes__` SignIn DO; a restart there runs this module graph afresh, so each "restart" below is a
 // fresh module instance (vi.resetModules, then import again) bound to the same storage. Ways it can fail, written first:
 //  1. a token issued before the restart gets a 401 after it (the send fails definitely: the bug);
@@ -6,7 +6,7 @@
 //  3. a `timeout` write, logged before the fake hangs, is lost if the isolate restarts while it hangs;
 //  4. `reset` stops holding: its cleared logs come back after a restart, or it forgets the tokens (it keeps them);
 //  5. over any mix of requests and restarts, the restored fake differs from one that never restarted.
-// The kept copy from other code (#687) has its own list below.
+// The kept copy from other code has its own list below.
 // Storage is an in-memory stand-in for the DO's SyncKvStorage (get, put, delete, list by prefix in key order, values
 // copied in and out as the DO's structured clone does); the last test runs the same binding on the DO's real storage.
 import { env, runInDurableObject } from 'cloudflare:test'
@@ -267,7 +267,7 @@ describe('the fake write store across a restart (#619)', () => {
   })
 })
 
-// #687: an eval or candidate hub's DO storage can outlive a deploy, so a kept copy may come from other code. Ways it
+// An eval or candidate hub's DO storage can outlive a deploy, so a kept copy may come from other code. Ways it
 // can fail: a stale API version, credentials, scope or fixture keeps answering after the code changed; a kept copy of
 // an older shape is restored half or throws; `reset` can't clear a stale API version or credentials.
 describe('kept state from other code (#687)', () => {

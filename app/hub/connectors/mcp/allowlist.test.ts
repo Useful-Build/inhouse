@@ -170,7 +170,7 @@ describe('test 13: listAccounts and the gateway rules', () => {
     ])
   })
 
-  it('Stage 1 M2-D: the Shopify row carries the write store\'s handle when shopOf names one; no other row does', async () => {
+  it('the Shopify row carries the write store\'s handle when shopOf names one; no other row does', async () => {
     const w = world({ modules: [slackConnector, shopifyA, shopifyB] })
     const rows = await G.listAccounts({ ...connectDeps(w), shopOf: c => (c.id === 'shopify' ? 'example-write' : null) }, SERVER)
     expect(rows.ok && rows.value.map(r => [r.accountId, r.shop])).toEqual([['slack:workspace', undefined], ['shopify:store', 'example-write']])
@@ -180,7 +180,7 @@ describe('test 13: listAccounts and the gateway rules', () => {
     expect(none.ok && none.value.every(r => !('shop' in r))).toBe(true)
   })
 
-  it('Stage 1 M3-S2: the Shopify row carries the write store\'s currency; asked only for a row with a store; a failed read is none', async () => {
+  it('the Shopify row carries the write store\'s currency; asked only for a row with a store; a failed read is none', async () => {
     const w = world({ modules: [slackConnector, shopifyA, shopifyB] })
     const asked: string[] = []
     const shopOf = (c: { id: string }) => (c.id === 'shopify' ? 'example-write' : null)

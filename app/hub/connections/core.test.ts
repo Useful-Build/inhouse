@@ -237,7 +237,7 @@ describe('the new methods: scope and actor', () => {
     expect(w.raw('mcp:other')).toBeUndefined()
   })
 
-  it('prepare refuses a compiled connector\'s name, a private address, a connector transport (M4-P1) and a key path with no key place', async () => {
+  it('prepare refuses a compiled connector\'s name, a private address, a connector transport and a key path with no key place', async () => {
     const w = world()
     w.modules = [...w.modules, notesConnector]
     expect(await G.prepareConnection(w.deps(), server, { actor: inhouse, slug: 'notes', adminMaySignIn: false, binding: binding() })).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: slug' } })
@@ -317,7 +317,7 @@ describe('round 1 fixes', () => {
     expect(committed).toBeNull()
   })
 
-  it('#733: an operation on a record its prepare never listed is refused, and works once listed', async () => {
+  it('an operation on a record its prepare never listed is refused, and works once listed', async () => {
     const w = world()
     w.ops = { echo: async () => ({ ok: true, value: 'ran' }) }
     await w.core(ID).prepareConnection({ accountId: ID, slug: 'helpdesk', adminMaySignIn: false, binding: binding(), memberId: 'm' })
@@ -326,7 +326,7 @@ describe('round 1 fixes', () => {
     expect(await w.core(ID).connectionOp(ID, 'echo', {})).toEqual({ ok: true, value: 'ran' })
   })
 
-  it('#729: an operation\'s sender is the guarded hop over the record\'s binding, never the raw upstream', async () => {
+  it('an operation\'s sender is the guarded hop over the record\'s binding, never the raw upstream', async () => {
     const w = world()
     const sent: string[] = []
     w.upstream = async req => (sent.push(req.url), new Response('{}'))
@@ -360,7 +360,7 @@ describe('round 1 fixes', () => {
     expect(w.raw('mcp:beta')).toMatchObject({ removed: false })
   })
 
-  it('#734: a request for another account never reads or replaces this object\'s record; a write that goes back is refused', async () => {
+  it('a request for another account never reads or replaces this object\'s record; a write that goes back is refused', async () => {
     const w = world()
     await prep(w)
     const before = w.raw(ID)
@@ -385,7 +385,7 @@ describe('round 1 fixes', () => {
     expect(w.raw(ID)).toEqual(now)
   })
 
-  it('#732: rotation re-seals every envelope (refresh included); disconnect drops all four; status names a refresh-only kid', async () => {
+  it('rotation re-seals every envelope (refresh included); disconnect drops all four; status names a refresh-only kid', async () => {
     const w = world()
     await prep(w, 'helpdesk', binding(KEYED, { path: 'key' }))
     const ring1 = await parseKeyRing(w.ringJson)
@@ -403,7 +403,7 @@ describe('round 1 fixes', () => {
     expect(w.raw(ID)).toMatchObject({ key: null, client: null, token: null, refresh: null })
   })
 
-  it('#732: abandon never takes a record that holds a credential', async () => {
+  it('abandon never takes a record that holds a credential', async () => {
     const w = world()
     await w.core(ID).prepareConnection({ accountId: ID, slug: 'helpdesk', adminMaySignIn: false, binding: binding(KEYED, { path: 'key' }), memberId: 'm' })
     for (const f of ['key', 'client', 'token', 'refresh'] as const) {
@@ -414,7 +414,7 @@ describe('round 1 fixes', () => {
     }
   })
 
-  it('#732: a v1 record for a connection account is never written by a v1 path (the alarm\'s grant included)', async () => {
+  it('a v1 record for a connection account is never written by a v1 path (the alarm\'s grant included)', async () => {
     const w = world()
     const v1: SignInRecord = { v: 1, accountId: ID, state: 'active', generation: 1, token: null, refresh: null, obtainedAtMs: null, expiresAtMs: null, scopes: [], failures: 0, lastError: null }
     w.store(ID).put('record', v1)

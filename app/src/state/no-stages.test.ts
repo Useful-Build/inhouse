@@ -41,7 +41,7 @@ describe('stageLocked', () => {
 
 describe("a tool's abilities and access", () => {
   const toolsWith = (acts: boolean) => ({ ...EMPTY.tools, connected: ['shopify'], details: { shopify: { ...SHOPIFY, ...(acts ? { acts: true } : {}) } } })
-  test('the product says read only while no write operation on the tool is enabled (N2)', () => {
+  test('the product says read only while no write operation on the tool is enabled', () => {
     const ctx = ctxOf(1, true, { tools: toolsWith(false) })
     expect(toolView(ctx, 'shopify').abilities.map(a => [a.key, a.locked, a.tag])).toEqual([['read', false, 'On']])
     expect(toolAccess(ctx, 'shopify')).toBe('Read only')
