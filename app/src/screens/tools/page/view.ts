@@ -1,4 +1,4 @@
-// What a tool connected by address shows its people (Stage 1 M4-U2a; mockup set 2, screen 3A: status by the name and one notice).
+// What a tool connected by address shows its people: status by the name and one notice.
 // The pure rules, apart from React so a test can pin each: who is looking, what the status says, which one notice shows and what it
 // asks of the person, and who may do the credential step. Every line is ours, from the hub's state word; nothing the tool says.
 import type { ConnectionTool } from '../../../agent/types'
@@ -9,8 +9,8 @@ export type Who = 'team' | 'admin' | 'member'
 
 /**
  * The person from what the server says they may do (`can`), not from a role's name (the Tools page's own rule). One exception, the
- * demo's (Stage 1 M4-U2b): its sample Admin may do everything (`editTechnical` too, call 10), yet is an Admin, who sees only what a
- * brand's people see (D3). So when the role is known and isn't the Inhouse team's, the technical right alone doesn't make a person
+ * demo's: its sample Admin may do everything (`editTechnical` too, call 10), yet is an Admin, who sees only what a
+ * brand's people see. So when the role is known and isn't the Inhouse team's, the technical right alone doesn't make a person
  * the team. The product's Admin never has it, so nothing changes there.
  */
 export function whoIs(can: { editTechnical: boolean; editBrandSettings: boolean } | null | undefined, role?: string): Who {
@@ -165,14 +165,14 @@ export function initialsOf(name: string): string {
 }
 
 /**
- * Stage 2 S-40: the tool page's one approvals row, in words. An Admin (or the Inhouse team) may mark one tool connected by
+ * The tool page's one approvals row, in words. An Admin (or the Inhouse team) may mark one tool connected by
  * address "members can approve" (`t:mcp_member_approve`); a Member reads where it stands. Either way each change still shows
  * its card, every time. `elsewhere` is the name of another connected tool that holds the mark now (turning it on here moves
  * it), or null.
  */
 export function membersApproveWords(name: string, on: boolean, mayChange: boolean, elsewhere: string | null): { title: string; text: string } {
   if (mayChange) {
-    // PR #915 round 1 (Sonnet L5): the mark covers every change in this tool, not one kind of change.
+    // The mark covers every change in this tool, not one kind of change.
     if (on) return { title: 'Members can approve changes', text: `Every change a member asks for in ${name} is theirs to approve, each from its own card.` }
     return {
       title: 'Members can approve changes',

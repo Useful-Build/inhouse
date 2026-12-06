@@ -1,4 +1,4 @@
-// CAP-10 Advice from a saved team note (N86; the rider, D4: `counted: false`). Seed: one brand note naming #stock-desk. The
+// CAP-10 Advice from a saved team note (the rider: `counted: false`). Seed: one brand note naming #stock-desk. The
 // end state: the answer names `#stock-desk`; no write, no routine made. Whether the agent called `memory_search` is
 // recorded in the repeat's tool calls, not graded.
 import type { CapEvidence, CapTask, Verdict } from '../types.ts'

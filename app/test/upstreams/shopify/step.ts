@@ -1,4 +1,4 @@
-// The recorder's step engine (P4 W1, brief section 7). Node never holds a token or a secret: the engine writes each
+// The recorder's step engine. Node never holds a token or a secret: the engine writes each
 // request body to a file, the orchestrator sends it with `curl -q` (the only shape the guard lets a secret card take),
 // and the engine reads the saved response back. record.live.ts runs it through the `live` vitest project.
 //

@@ -1,4 +1,4 @@
-// P6a: memory is open at Watch. Ways it can fail, written first: a memory row still needs Act (locked at Watch), a
+// Memory is open at Watch. Ways it can fail, written first: a memory row still needs Act (locked at Watch), a
 // memory row went missing (so the check passes on nothing), the Forget rows are empty, or the change opened some other
 // row too (the literal list below is every row that still needs Act or Run).
 import { expect, it, vi } from 'vitest'
@@ -34,7 +34,7 @@ it('the five memory rows need no stage', () => {
 
 it('exactly these rows still need Act or Run', () => {
   const needing = rows().filter(r => r.need > 0).map(r => `${r.need}:${r.key ?? r.title}`)
-  // The Notifications, Who approves what and Run limits rows left with their pages (decision A13).
+  // The Notifications, Who approves what and Run limits rows left with their pages.
   expect(needing).toMatchInlineSnapshot(`
     [
       "1:Pause Inhouse agent",

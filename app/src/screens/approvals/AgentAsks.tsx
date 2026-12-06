@@ -1,8 +1,8 @@
-// Approvals' Stage 1 M2-H sections: the questions the agent asked this person (N16, "Needs your answer") and the actions
-// waiting on them, in their hold or needing a check (N11, N18, "Needs your OK"). Each list is read when the page opens. Nothing shows until both are read and
+// Approvals' sections: the questions the agent asked this person ("Needs your answer") and the actions
+// waiting on them, in their hold or needing a check ("Needs your OK"). Each list is read when the page opens. Nothing shows until both are read and
 // at least one holds something (the demo's actions are its sample cards, mock-actions.ts). A card answered here stays
 // on the page, showing where it got to, until the page is opened again. An admin also sees members' cards (their facts,
-// no buttons, N15): those are listed apart, under "Waiting on your team", each saying whose it is. Stage 1 M3-U (N25): a
+// no buttons): those are listed apart, under "Waiting on your team", each saying whose it is. A
 // member's admins card that this admin may answer is theirs to act on, so it's listed under "Needs your OK", saying
 // who asked. A batch answered here may leave items that joined while it was open on a new card: the list is read
 // again then, and new cards join the end (the answered ones stay where they were).
@@ -64,7 +64,7 @@ export function useAgentAsks(): AgentAsksRead {
   const whose = (a: ActionCard) => whoseCard(a, meId, id => data.people.members.find(m => m.id === id)?.name)
   if (!brandPerson) return { state: 'off', error: null, retry, questions: [], mine: [], team: [], whose, onBatchChange }
   if (lists.status !== 'ready') return { state: lists.status, error: lists.status === 'error' ? lists.error : null, retry, questions: [], mine: [], team: [], whose, onBatchChange }
-  // Someone else's card this person can act on is theirs too, listed with their own (#580): an admins card they may answer
+  // Someone else's card this person can act on is theirs too, listed with their own: an admins card they may answer
   // or undo in its hold, a Needs a check they may resolve. Only cards they can't act on wait under the team.
   const forMe = (a: ActionCard) => whose(a) === null || Object.values(a.can).some(Boolean)
   return { state: 'ready', error: null, retry, questions: lists.questions, mine: lists.actions.filter(forMe), team: lists.actions.filter(a => !forMe(a)), whose, onBatchChange }

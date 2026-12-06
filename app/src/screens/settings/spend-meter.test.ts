@@ -1,4 +1,4 @@
-// The spend bar's arithmetic (Stage 2 A3, mockup 3C). Ways it could mislead, written first:
+// The spend bar's arithmetic. Ways it could mislead, written first:
 //  - the fill runs past the bar, or shows a spend past the cap as "room left";
 //  - the cap's marker sits at the wrong place when the ceiling is the bar's end, or shows when there is no ceiling;
 //  - the bar reads as empty when a cap of nothing (a closed ceiling) has been passed;

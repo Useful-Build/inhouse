@@ -1,4 +1,4 @@
-// The defer hook (Stage 1, N16). Ways it could fail, written first:
+// The defer hook. Ways it could fail, written first:
 // - the hook defers a call the run doesn't say is alone, a helper's call or another tool, or doesn't block on failure;
 // - `loneToolCall` says a call is alone when the turn holds another call too, before the call was seen, or before the
 //   model's message that carried it is complete (its sibling blocks arrive as separate messages, after the hook runs);

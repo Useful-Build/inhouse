@@ -1,4 +1,4 @@
-// The fake's `inventoryAdjustQuantities` (Stage 1 M3-S2), under the two operation names the hub sends: `InventoryRestock`
+// The fake's `inventoryAdjustQuantities`, under the two operation names the hub sends: `InventoryRestock`
 // (a positive delta) and `InventoryReduce` (a negative one). Strict as Shopify's input is: the `available` quantity, a
 // reason from Shopify's documented list, one change per call with `changeFromQuantity` passed (null skips the
 // compare-and-swap; a number must equal the level), a known item at a known location. The idempotency key is the

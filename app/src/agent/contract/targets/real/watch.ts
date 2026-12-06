@@ -1,7 +1,7 @@
-// P4's Watch parts of the real target (W6, p4-w6.md section 5), in the style of chat.ts and members.ts: which P4 methods the
-// real client serves over HTTP, the route a forced failure of each lands on, where each P4 resource is read from, how the
-// reset puts the routines back, and how a routine is changed behind the client. `index.ts` is the orchestrator's: the lines
-// it needs are in the PR body (`SERVED`, `READ_PATH`, `routeOf`, `reset`, `writeElsewhere`).
+// The Watch parts of the real target, in the style of chat.ts and members.ts: which Watch methods the
+// real client serves over HTTP, the route a forced failure of each lands on, where each Watch resource is read from, how the
+// reset puts the routines back, and how a routine is changed behind the client. `index.ts` wires it (`SERVED`,
+// `READ_PATH`, `routeOf`, `reset`, `writeElsewhere`).
 //
 // What the shared contract suite then covers on the real target: every value parsed through the shared schema (the suite's
 // own `parse` calls), the optimistic rollback on a forced failure (`injectError`, `failSaves`), the stale-write cases and the
@@ -10,14 +10,14 @@
 import type { ResourceKey } from '../../../types'
 import type { Signer } from './me'
 
-/** The P4 methods the real client serves over HTTP besides the Library five W5 already added to index.ts's SERVED. */
+/** The Watch methods the real client serves over HTTP besides the five Library ones already in index.ts's SERVED. */
 export const WATCH_SERVED = ['listNotifications', 'setAside'] as const
 
 /**
- * The P4 methods the real target does NOT serve, each with why: the shared suite's case for the method can't hold against the
+ * The Watch methods the real target does NOT serve, each with why: the shared suite's case for the method can't hold against the
  * real client, so the method's cases skip by name (index.ts prints this list once). The real client's behaviour for each is held
  * by `watch.live.test.ts` (revision sequences, rollback on a forced failure) and the API specs instead. The first three are
- * client gaps (W4 and W5's client), the rest follow from the shared cases' mock-shaped steps.
+ * client gaps, the rest follow from the shared cases' mock-shaped steps.
  */
 export const WATCH_EXEMPT: Readonly<Record<string, string>> = {
   markNoticesRead: "the real client's write is optimistic, but in its own `notifications` slice; the shared cases observe `getSnapshot()` (`state.readNotices`), which the client never fills, so 'shows at once', 'a new array after a read mark' and the readNotices keys can't hold",
@@ -31,7 +31,7 @@ export const WATCH_EXEMPT: Readonly<Record<string, string>> = {
 /** Served only on the multi-config build with containers (`E2E_WATCH_BUILD=1`): a Today card to set aside comes from a morning check run. */
 export const WATCH_ONLY_ON_WATCH_BUILD: ReadonlySet<string> = new Set(['setAside'])
 
-/** The paths the client reads each P4 resource from (`readRoutines`, `readActivityPage`, `readNotifications`, the Library list). */
+/** The paths the client reads each Watch resource from (`readRoutines`, `readActivityPage`, `readNotifications`, the Library list). */
 export const WATCH_READ_PATH: Partial<Record<ResourceKey, string>> = {
   routines: '/api/routines',
   activity: '/api/activity',
@@ -42,7 +42,7 @@ export const WATCH_READ_PATH: Partial<Record<ResourceKey, string>> = {
 const enc = (v: unknown): string => encodeURIComponent(String(v))
 
 /**
- * The route a served P4 write sends to (its verbs and exact path), from the call's arguments; null for any other method. A
+ * The route a served Watch write sends to (its verbs and exact path), from the call's arguments; null for any other method. A
  * `setToggle` of an `r:<id>` key is a routine's switch (route 53); every other key is a setting (index.ts's own case).
  */
 export function watchRoute(method: string, args: unknown[]): { verbs: string[]; path: string } | null {

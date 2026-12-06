@@ -1,4 +1,4 @@
-// Routes 52 to 56 and 68 (P4 W2, p4-w2.md section 9; master plan decision 8): the Routines page over HTTP. Request and
+// Routes 52 to 56 and 68: the Routines page over HTTP. Request and
 // response schemas, strict, parsed at the boundary both ways. A routine as the page shows it is `RoutineDef`
 // (./routine.ts); a Run now's answer is `RoutineRun`; a routine's own recent runs are `RoutineRunHistory`.
 import { z } from 'zod'
@@ -43,7 +43,7 @@ export const RoutineRevInputSchema = z.strictObject({ ifRev: z.number().int().mi
 /**
  * How a run went, in the panel's closed list: `running` (waiting to start or under way), `done`, `failed` (it stopped
  * before it finished, or couldn't start) and `skipped` (it missed its time, or wasn't due to run: off, or the agent
- * paused; a run skipped for its stage before M2-F still reads that way).
+ * paused; a run skipped for its stage still reads that way).
  */
 export const RoutineRunOutcomeSchema = z.enum(ROUTINE_RUN_OUTCOMES)
 export type RoutineRunOutcome = z.infer<typeof RoutineRunOutcomeSchema>

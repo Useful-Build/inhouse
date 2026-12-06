@@ -112,12 +112,12 @@ export function runMode(a: RunArgs, env: Record<string, string | undefined>): Ru
     const access = accessSet(env)
     if (access && releaseJwt) throw new Error('run.mjs: MORNING_CHECK_RELEASE_JWT is for a per-PR test deploy (route 67): the Access-locked eval host takes no release token, and Run now pokes the scheduler itself')
     const database = env.INHOUSE_EVAL_D1_NAME!
-    // The Access service token goes to the eval host only: a per-PR deploy has no Access (#306 review L4).
+    // The Access service token goes to the eval host only: a per-PR deploy has no Access.
     if (access && database !== EVAL_DB) throw new Error(`run.mjs: ${EVAL_ACCESS_CLIENT_ID_VAR} and ${EVAL_ACCESS_CLIENT_SECRET_VAR} are for the eval deployment (${EVAL_DB}) only: a per-PR deploy has no Access`)
     let graded: Graded | null = null
     if (database === EVAL_DB) {
       if (!access) throw new Error(`run.mjs: the graded run (${EVAL_DB}) goes to the Access-locked eval host: set ${EVAL_ACCESS_CLIENT_ID_VAR} and ${EVAL_ACCESS_CLIENT_SECRET_VAR}`)
-      // --target is the eval host the product suite names (#306 review M1), so the token only ever goes there; the run also
+      // --target is the eval host the product suite names, so the token only ever goes there; the run also
       // proves the host answers from EVAL_DB before anything is set (remote.ts gradedRun's probe chat).
       const evalOrigin = env[EVAL_ORIGIN_VAR]
       if (!evalOrigin || evalOrigin.replace(/\/$/, '') !== url.origin) throw new Error(`run.mjs: the graded run's --target must be ${EVAL_ORIGIN_VAR} (the eval host), which ${evalOrigin ? 'names another origin' : 'is not set'}`)

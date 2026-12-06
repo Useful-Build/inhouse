@@ -332,7 +332,6 @@ describe('the pusher', () => {
   })
 })
 
-// #137 review round 1 (lows).
 describe('the pusher, round 1', () => {
   it('a non-200 answer has its body cancelled (the connection is freed); a 200 is read', async () => {
     const clock = fakeClock()

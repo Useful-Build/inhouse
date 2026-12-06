@@ -1,4 +1,4 @@
-// The Workers-pool twin of leak.probe.ts for build-support/unhandled-errors.test.ts (CH-25, round 1 Sonnet M3): work the
+// The Workers-pool twin of leak.probe.ts for build-support/unhandled-errors.test.ts: work the
 // first test leaves behind throws while the file still runs, in the `server` project (workerd). Collected only when
 // INHOUSE_LEAK_PROBE=1 (vitest.config.ts), never in the suite itself.
 import { expect, it } from 'vitest'

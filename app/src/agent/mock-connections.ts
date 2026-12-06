@@ -1,4 +1,4 @@
-// The demo's tools connected by address (Stage 1 M4-U2b, decision D3): what the Admin's page reads for them (routes 162 and 168) on the
+// The demo's tools connected by address: what the Admin's page reads for them (routes 162 and 168) on the
 // invented data in sample-data/connections.json. The demo shows only what a brand's people see, so there is no Inhouse team view here:
 // no detect, no prepare, no confirming of tools, and the Admin's own step (a sign-in, a key) is a refusing stub in mock.ts. It loads with
 // the first read of a connection (its module and sample data), outside Today's first load (check-bundle). The list the person sees

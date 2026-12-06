@@ -1,4 +1,4 @@
-// CAP-05 Returns investigation (N86). Proves a multi-read investigation with a checkable finding.
+// CAP-05 Returns investigation. Proves a multi-read investigation with a checkable finding.
 // The oracle is a pure function over the committed fixture dataset (`FIXTURE_STORE`), never copied from a run.
 // End state: `returns-report.md` holds a markdown table whose order names are exactly the oracle's returned orders
 // (#1024 to #1034), each with its SKU and return reason; the answer names the top product (SKU or title) and count.

@@ -1,6 +1,6 @@
-// The one place a unit test reads the clock (CH-24: `scripts/check-app-rules.mjs` refuses `performance.now()` and a
+// The one place a unit test reads the clock (`scripts/check-app-rules.mjs` refuses `performance.now()` and a
 // `Date.now()` elapsed time in any other test file). A CI runner is 1.3 to 2 times slower than a laptop and busier, so
-// a limit in milliseconds failed there on code that had not changed (the codebase health round, 2026-12-05). A PR test
+// a limit in milliseconds failed there on code that had not changed. A PR test
 // holds work as a count instead: steps taken, the parse budget spent, the parser's calls and the characters it read.
 // What no count sees (a quadratic loop in hand-written code, the parser's own internals) is held here as a ratio, in
 // the deep tier only: the long run, `VITE_PROP_RUNS=1000 npm run test:unit`. Each helper throws outside it, so a timed

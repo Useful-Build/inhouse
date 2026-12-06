@@ -11,7 +11,7 @@ interface ExtractedFile {
   references: readonly { kind: 'link' | 'image' | 'external'; url: string }[]
 }
 /** A markdown link or image and its destination. One level of nested brackets in the text; each character can match
- * only one way (no `[` in the plain branch), so there's no exponential backtracking (CodeQL js/redos, PR #372), and the
+ * only one way (no `[` in the plain branch), so there's no exponential backtracking (CodeQL js/redos), and the
  * text is capped at 1000 parts so a long run of brackets with no link costs bounded work per position, not quadratic. */
 export const MD_LINK = /(!?)\[(?:[^[\]]|\[[^\]]{0,1000}\]){0,1000}\]\(\s*<?([^)\s>]+)/g
 

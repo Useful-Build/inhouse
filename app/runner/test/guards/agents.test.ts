@@ -1,4 +1,4 @@
-// The helpers (Stage 1, N6): src/guards/agents.ts. Ways it could fail, written first:
+// The helpers: src/guards/agents.ts. Ways it could fail, written first:
 // - a helper's list holds Agent, an `actions` tool, an `inhouse` tool that writes or asks, or WebSearch with it off;
 //   or the lists aren't exactly the decided ones (a change here is a product decision);
 // - `mcp__apps__*` lets in another server whose name starts with `apps` (`mcp__appsx__...`), or the bare server name;

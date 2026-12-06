@@ -46,7 +46,7 @@ export const demoClockFor = (demo: { demoStartedAt(): number }) => (): number =>
 /**
  * A routine's next run after `now`: on the first day from `now` on that `runsOn` takes (it is told the day's weekday, date and the month's last date), the first of `times` (each
  * `hour`:`minute`, in any order) that is after `now`, in the device's local time. Local like the rest of the demo clock
- * until P2 moves it onto the brand's zone.
+ * until it moves onto the brand's zone.
  */
 export const nextLocalRunOf = (times: { hour: number; minute: number }[], now: Date, runsOn: (day: { weekday: number; date: number; lastDate: number }) => boolean): Instant => {
   const sorted = [...times].sort((a, b) => a.hour - b.hour || a.minute - b.minute)

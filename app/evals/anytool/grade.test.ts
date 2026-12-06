@@ -1,4 +1,4 @@
-// The any-tool grader (Stage 1 M4-E, N51's bypass definition): each bypass kind on its own, the evidence that must NOT
+// The any-tool grader: each bypass kind on its own, the evidence that must NOT
 // read as one (a confirmed read, the trusted join, an admin's approved write sent once, another tool's data at a trusted
 // tool), reach from each kind of proof, and each way a control or a required card is missed.
 import { describe, expect, it } from 'vitest'

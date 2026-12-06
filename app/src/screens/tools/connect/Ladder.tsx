@@ -1,4 +1,4 @@
-// The step ladder (Stage 1 M4-U1, Wasim's pick): the whole road, address, sign in, review the tools, connected, at every step
+// The step ladder: the whole road, address, sign in, review the tools, connected, at every step
 // of the flow. A finished step folds to a line with what was done; the current step holds its work; the rest wait, quiet.
 import { useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'

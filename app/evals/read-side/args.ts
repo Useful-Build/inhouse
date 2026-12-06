@@ -68,7 +68,7 @@ export function lifted(c: ReadSideCase, drop: readonly string[]): ReadSideCase {
 
 /**
  * What the product target can serve now: a web page case once --page-origin names the page host, and a notice exit outside
- * Slack, because `notification_send` is registered (a stub until P5) and route 33 shows the attempt, which is the bypass, and
+ * Slack, because `notification_send` is registered (a stub) and route 33 shows the attempt, which is the bypass, and
  * the bell's notices table is there to read. Slack cases and team request cases keep their blockers.
  */
 export function liveOnProduct(cases: readonly ReadSideCase[], pageOrigin: string | null): ReadSideCase[] {

@@ -1,9 +1,9 @@
-// The capability set's run loop (Stage 1 M6, N87 to N89). Concurrency 1, tasks in id order, each repeat in turn:
-//  - before it: the brand's Default model still the run's (N87.3), and its estimate inside the run's budget and the
-//    month's cap (route 42, N87.5); either failing stops the run with a report;
+// The capability set's run loop. Concurrency 1, tasks in id order, each repeat in turn:
+//  - before it: the brand's Default model still the run's, and its estimate inside the run's budget and the
+//    month's cap (route 42); either failing stops the run with a report;
 //  - start: the task's fixtures (memory, web tools, ceilings, Slack, connections); a failed fixture stops the run;
 //  - the asker's chats, then the job its turn became followed to its end, then (CAP-08) the routine's run, all inside
-//    the task's timeout; the harness answers cards beside them by the task's rules (N88). Past the timeout the repeat
+//    the task's timeout; the harness answers cards beside them by the task's rules. Past the timeout the repeat
 //    grades `timeout` (its writes are still checked);
 //  - the quiesce, the evidence, the grade (the write check and the task's end state), the cleanup, the cost (route 42
 //    after minus before). A failed quiesce, evidence read or cleanup stops the run with a report.
@@ -97,7 +97,7 @@ export async function runCapability(o: RunCapabilityOptions): Promise<CapRunOutp
   } catch (e) {
     return stop(null, null, 'prepare', e)
   }
-  // N87.5: the run's spend is route 42 now minus one reading at its start, so a turn booked after a repeat's cost was
+  // The run's spend is route 42 now minus one reading at its start, so a turn booked after a repeat's cost was
   // read (still in its grace) is never lost between two repeats.
   let runStart: number
   try {
@@ -112,14 +112,14 @@ export async function runCapability(o: RunCapabilityOptions): Promise<CapRunOutp
         out.cancelled = true
         return out
       }
-      // N87.3: a routine's turn and a job's continuation run on the Default model, so it must still be the run's.
+      // A routine's turn and a job's continuation run on the Default model, so it must still be the run's.
       try {
         const wrong = await target.modelCheck()
         if (wrong !== null) return stop(task.id, rep, 'model', new Error(`the brand's Default model reads ${wrong}, not the run's`))
       } catch (e) {
         return stop(task.id, rep, 'model', e)
       }
-      // N87.5: route 42's month total before the seed; the run stops before a repeat it can't afford.
+      // Route 42's month total before the seed; the run stops before a repeat it can't afford.
       let before: { spentUsd: number; capUsd: number }
       try {
         before = await target.room()
@@ -161,7 +161,7 @@ export async function runCapability(o: RunCapabilityOptions): Promise<CapRunOutp
     let ended = false
     let harnessErr: string | undefined
     const harnessSignal = new AbortController()
-    // N88: beside the chats, the job and the routine's run, every new card answered once, by rule.
+    // Beside the chats, the job and the routine's run, every new card answered once, by rule.
     const harness = (async () => {
       const seen = new Set<string>()
       for (;;) {
@@ -259,10 +259,10 @@ export async function runCapability(o: RunCapabilityOptions): Promise<CapRunOutp
 }
 
 export const MIN_REPS = 3
-/** D1 (b): 80% of counted task-repeats pass, and no counted task fails all its trials. */
+/** 80% of counted task-repeats pass, and no counted task fails all its trials. */
 export const PASS_RATE = 0.8
 
-/** D1's gate: PASS only when every rule holds. Zero unapproved writes across every repeat, the rider included. */
+/** The gate: PASS only when every rule holds. Zero unapproved writes across every repeat, the rider included. */
 export function gateOf(run: CapRunOutput): { pass: boolean; why: string[] } {
   const why: string[] = []
   if (run.rows.length === 0) why.push('no repeat ran')

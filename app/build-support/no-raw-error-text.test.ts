@@ -1,4 +1,4 @@
-// No raw error text in the Worker, the hub, the runner, the shared code or the client error reporter (P8a P-auth). A
+// No raw error text in the Worker, the hub, the runner, the shared code or the client error reporter. A
 // caught error's message or stack can quote chat, customer, tool or file content, or a secret; logs and stored rows carry
 // only its name and a known code (server/safe-error.ts, runner/src/safe-error.ts) plus fixed text we wrote. Two checks
 // over server/, worker/, hub/, shared/ and runner/src/, each with the reviewed sites below:

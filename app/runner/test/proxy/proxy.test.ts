@@ -2,8 +2,8 @@
 // - it forwards for an unknown uid, a uid with no live run, root, or when the uid lookup itself fails;
 // - it forwards without a token, or passes on a token (or key) the caller made up;
 // - it forwards a route outside the six, or a path that climbs out of its route;
-// - (P4 H1) `/hub/` asks for any token but the run's `mcp` one, or a hub path climbs out of `/hub/`;
-// - (Stage 1, N6) `/actions/` asks for any token but the run's `mcp` one, doesn't tell the root it's `/actions/` (so a run
+// - `/hub/` asks for any token but the run's `mcp` one, or a hub path climbs out of `/hub/`;
+// - `/actions/` asks for any token but the run's `mcp` one, doesn't tell the root it's `/actions/` (so a run
 //   without actions can't be shut out of it), stays open once `mcp` has closed, or retries a
 //   `tools/call` (a second send could propose the same write twice);
 // - the token ends up in a log line;

@@ -8,12 +8,12 @@
 //   `localhost`, a `.local`/`.internal` name, this container's own host or a reserved label passes; a list doesn't
 //   narrow it, or `[]` lets anything through;
 // - in our container (no Internet, a `*` HTTPS intercept: every name resolves to the intercept's placeholder) the
-//   best-effort DNS check refuses every public host (Q2 on the sandbox: example.com refused; then a `.invalid` probe the
+//   best-effort DNS check refuses every public host (on the sandbox: example.com refused; then a `.invalid` probe the
 //   platform resolver NXDOMAINs never fired), or skipping it there also
 //   drops the name, IP and port checks; the skip reaches a host with any answer the probe didn't get (a rewritten
 //   127.0.0.1), or a probe answer that is loopback, link-local, RFC 1918 or this container's own; a deny for a reserved
 //   resolution doesn't say what DNS (and the probe) answered.
-// - (S-29) a typed link is read twice in one run, or another URL on its host passes (a query or path added, the canary
+// - a typed link is read twice in one run, or another URL on its host passes (a query or path added, the canary
 //   in it), or it passes with no list (open mode decides on its own), or a URL from a tool result that matches no typed
 //   link passes; a link typed AND seen in a tool result passes once per source instead of once.
 import { fc, it } from '@fast-check/vitest'

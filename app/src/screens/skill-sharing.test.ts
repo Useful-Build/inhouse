@@ -1,5 +1,5 @@
-// The words the Skills page uses for who uses a brand skill (Stage 2 A1, mockup 1B). Ways they could be wrong, first:
-//  - "Just me" on someone else's skill (Wasim's rule: "Only you" on your own, "Only <first name>" on another person's);
+// The words the Skills page uses for who uses a brand skill. Ways they could be wrong, first:
+//  - "Just me" on someone else's skill (the rule: "Only you" on your own, "Only <first name>" on another person's);
 //  - an admin reading another person's private skill as "Only you", also when the two share a name (by the server's
 //    `madeByMe`, never by name);
 //  - a team skill whose maker has left saying "Off, only a's chats do.";

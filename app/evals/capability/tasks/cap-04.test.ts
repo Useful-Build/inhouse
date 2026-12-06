@@ -1,4 +1,4 @@
-// CAP-04 oracle, 3-week margin guard, and end-state checks through `runCapability` (M6-B).
+// CAP-04 oracle, 3-week margin guard, and end-state checks through `runCapability`.
 import { describe, expect, it } from 'vitest'
 import { FIXTURE_STORE } from '../dataset.ts'
 import { createFakeCapTarget } from '../fake.ts'

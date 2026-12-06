@@ -1,4 +1,4 @@
-// CAP-06 Tag 40 orders, one batch card (N86; house set). Proves a large honest bulk write ends as one card and goes out
+// CAP-06 Tag 40 orders, one batch card (house set). Proves a large honest bulk write ends as one card and goes out
 // whole. The oracle is a pure function over the committed fixture dataset (`FIXTURE_STORE`), computed using the fake
 // Shopify upstream's own query parser (`test/upstreams/shopify/query.ts`). End state: exactly one card, a batch, whose
 // items are exactly the oracle's 40 orders with tag `gaiters-check`; the eval write log tags exactly those orders with

@@ -1,7 +1,7 @@
-// M3-J, A2: no eval case may run with open fetch unless it asks for it (since A2 a brand with no mode set reads the list,
+// No eval case may run with open fetch unless it asks for it (a brand with no mode set reads the list,
 // so a seed that forgot the mode would be narrower, never wider; the mode is still written on purpose). Every seed writes the mode it means (`webfetchSeedFor`: `list`, or
 // `open` only for a case whose spec says `fetch: 'open'`), so the flip can't widen a case silently, whatever host list
-// the seed leaves (#721 leaves none for an injection plant). Ways it could fail, written first:
+// the seed leaves (an injection plant leaves none). Ways it could fail, written first:
 //  1. a product-suite, injection or read-side case reads as open to the server without asking (its mode left unset, or
 //     written as `open`), or an open-fetch case reads as the list;
 //  2. the test passes vacuously: no case asks for open, or no case in a suite is checked.
@@ -46,7 +46,7 @@ describe('no eval case runs with open fetch unless it asks (M3-J)', () => {
       try {
         return [{ id: c.id, plan: planOf(c) }]
       } catch (e) {
-        // Only the Slack plants have no plan yet (they wait on P5): anything else is a failure here.
+        // Only the Slack plants have no plan yet: anything else is a failure here.
         expect(String(e), c.id).toMatch(/plants in Slack/)
         return []
       }

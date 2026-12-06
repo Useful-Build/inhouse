@@ -1,4 +1,4 @@
-// Settings > What the agent can do (Stage 1 M3-C, N26): the Inhouse ceiling. Every action the agent could take in a
+// Settings > What the agent can do: the Inhouse ceiling. Every action the agent could take in a
 // connected tool, whether it's on, its limits and who approves it, in plain words. The Inhouse team changes one
 // operation at a time in a window (while editing is on in this build); an admin sees it read-only; a member never
 // (route 150 refuses them, and the menu leaves the page out). The product only: the demo has no ceiling (menu.ts).

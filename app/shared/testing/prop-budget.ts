@@ -1,21 +1,21 @@
-// The property budget (codebase health round, CH-27): every named property tier's run count, in one place, and how a
+// The property budget: every named property tier's run count, in one place, and how a
 // run resolves it. Pure (no Vitest import): vitest.config.ts reads it to check the mode and print the resolved table at
 // the start of every run, and shared/testing/prop-runs.ts gives a test its count with `runs(tier)`.
 //
 // The mode comes from the environment (vitest.config.ts reads it once and hands it to every project):
-//   - nothing set: the PR and merge-queue counts (`pr` below, exactly the counts the files held before CH-27);
+//   - nothing set: the PR and merge-queue counts (`pr` below, exactly the counts the files held before the resolver);
 //   - PROP_TIER=deep, PROP_SHARE=k/n: the deep tier (deep.yml), one of n shares, each on its own seed. A tier's share is
 //     its PR count or DEEP_DRAWS / n, the larger, so n shares draw at least DEEP_DRAWS in all and no share runs a property
 //     past the count its test's timeout was set for. n is 10 or more (DEEP_MIN_SHARES): a property with no count of its
 //     own draws fast-check's default 100 a share, and nothing raises that (build-support/prop-seed.ts sets no global
 //     count), so fewer shares would draw it under DEEP_DRAWS. A `deep: 'same'` tier keeps its PR count per share
-//     (the answer-link campaigns, deep "as today"; the grids, deep "priced per grid first", plan §2.6);
+//     (the answer-link campaigns, deep "as today"; the grids, deep "priced per grid first");
 //   - VITE_PROP_RUNS=n: the compatibility path for the variable 16 files read before (app/README.md, targeted.yml's
 //     prop_runs). Each tier keeps the meaning its file gave it: `override` runs n, `floor` runs n or its PR count, the
 //     larger, and `ignore` keeps its PR count (the outbox, jobs and batch properties never read it). n >= 1000 is also
-//     the deep tier's timed checks' switch (shared/testing/wall-clock.ts, CH-24).
+//     the deep tier's timed checks' switch (shared/testing/wall-clock.ts).
 // The seed is vitest.config.ts's too (PROP_SEED, or VITE_PROP_SEED, the old name): every run has one and prints it.
-// Lowering a PR count (CH-31) is a change to `pr` below and nothing else; its rollback is this file.
+// Lowering a PR count is a change to `pr` below and nothing else; its rollback is this file.
 
 /** The draws each property gets in the deep tier, across its shares. */
 export const DEEP_DRAWS = 1000
@@ -97,7 +97,7 @@ export function resolveRuns(name: TierName, mode: PropMode): number {
 
 /**
  * A random floor on what a property reached, calibrated at `calibratedRuns`: scaled to `runs` and asserted in the deep
- * tier or at the calibrated count and above. Below it (a PR count lowered by CH-31) the fixed examples beside the
+ * tier or at the calibrated count and above. Below it (a PR count lowered) the fixed examples beside the
  * property hold each path instead, and a floor on a small sample would only flake. `null`: don't assert.
  */
 export function floorAt(floor: number, calibratedRuns: number, runs: number, mode: PropMode): number | null {

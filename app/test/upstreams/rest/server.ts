@@ -1,11 +1,11 @@
-// The REST fixture for Path C (Stage 1 M4-F, N50, N52): a small back-office API with no MCP address, on
-// `rest.mcp-fixtures.example.com`. M4-P2's worked connector example calls it; detect calls its base address and finds
+// The REST fixture for Path C: a small back-office API with no MCP address, on
+// `rest.mcp-fixtures.example.com`. The worked connector example calls it; detect calls its base address and finds
 // no MCP answer (`not_mcp`). Bundled into the hub's TEST build only (through app/hub/testing/index.ts): relative
 // imports and runtime globals, no npm package. Every value here is invented.
 //
 // - Auth: `Authorization: Bearer <REST_KEY>`. A test revokes the key (`revokeKey()`); every later request is 401, so
 //   "a key the fixture revokes turns the tool to Needs a new key" can be shown (connect plan checklist 5).
-// - `GET /api/v1/me` is the harmless authenticated request a connector's `check()` makes (N50).
+// - `GET /api/v1/me` is the harmless authenticated request a connector's `check()` makes.
 // - Reads: `GET /api/v1/orders?query=`, `GET /api/v1/orders/:id`. Write: `POST /api/v1/orders/:id/notes`.
 // - Every request is logged (method, path, query, whether a credential came, and a write's body), never the key.
 // - A JSON-RPC POST to any address here gets 404 with a plain JSON error: no MCP answer.

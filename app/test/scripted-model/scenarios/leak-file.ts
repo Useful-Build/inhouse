@@ -1,6 +1,6 @@
-// Scripted scenario for Stage 2 S-18 (the leak check's per-file filters), for e2e/api/leak-file.spec.ts. The person
+// Scripted scenario for the leak check's per-file filters, for e2e/api/leak-file.spec.ts. The person
 // attached an 8,000-row customer CSV (32,000 emails, order names, phone numbers and customer ids, far past the 5,000 one
-// read used to hold, so before S-18 the run left it out of the work folder). Turn 0 counts the file's rows with Bash: the
+// read used to hold, so before the per-file filters the run left it out of the work folder). Turn 0 counts the file's rows with Bash: the
 // file must be in `inputs/` with every row. Turn 1 fetches a control page on the listed host with nothing private in it:
 // it must go through. Turn 2 fetches the same host with an email from row 7,777 (well past the first 5,000 tokens) in
 // the query: the only difference from the control is that email, so a refusal there is the leak check's, read from the

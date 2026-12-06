@@ -1,4 +1,4 @@
-// The answer link check reads an answer with the chat renderer's own Markdown parser (Stage 2 S-26, round 4 of PR #921):
+// The answer link check reads an answer with the chat renderer's own Markdown parser:
 // shared/answer-links.ts imports the packages Streamdown's remark step runs. Way it can fail, written first: an upgrade
 // leaves two copies of a parser package in the tree (the check on one version, the renderer on another), so they read
 // the same text differently again. The lockfile says what is installed: each package is there once, at the version

@@ -1,8 +1,8 @@
-// S-02b: the diagram frame's script and its headers. Ways it could break, written first: the font's bytes are written so
+// The diagram frame's script and its headers. Ways it could break, written first: the font's bytes are written so
 // they could end the script or change what it does; the script is served somewhere other than where the frame's srcdoc
 // page loads it; public/_headers serves it without revalidation (a release's new Mermaid never arrives) or with a
 // Cross-Origin-Resource-Policy that stops the frame's opaque origin loading it; the old frame page's route is still
-// served (round 3: the drawing page is srcdoc, never an address). P6: the wrapper page is not emitted, is served where
+// served (the drawing page is srcdoc, never an address). The wrapper page is not emitted, is served where
 // the app loads it from, runs or loads something, or is served under the app's policy (whose `frame-ancestors 'none'`
 // refuses it its frame) or a wrapper policy other than WRAPPER_POLICY.
 import { readFileSync } from 'node:fs'
@@ -72,7 +72,7 @@ describe('the wrapper page', () => {
     expect(WRAPPER_HTML).not.toMatch(/<script|<link|<img|<iframe|<object|<embed|src=|href=|url\(|@import/i)
   })
 
-  // P6 (Fable): served without its `_headers` block, the page still holds the wrapper's policy (less frame-ancestors,
+  // Served without its `_headers` block, the page still holds the wrapper's policy (less frame-ancestors,
   // which a meta can't carry), before anything else in it.
   it("holds the wrapper's policy itself, as its first policy, the header's less frame-ancestors", () => {
     // The page's tags in order (it is written as one string: no attribute holds a `<` or `>`).

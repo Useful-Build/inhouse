@@ -1,4 +1,4 @@
-// The product composition (N87.2 to N87.6) with its doors and API stubbed: the Default model set, checked and put back;
+// The product composition with its doors and API stubbed: the Default model set, checked and put back;
 // the injection target's own preflight; the task's memory reaching its seed; the web tools read back; cards read with
 // their item count and answered within the contract; a job followed through every page of its history, newest first as
 // route 24 answers; routines read in route 52's and 86's real shapes; the quiesce waiting out routine runs; files and
@@ -436,7 +436,7 @@ describe('the cleanup', () => {
   })
 })
 
-// The smoke at 49c66feb stopped at prepare: every task's case person was refused by the door, because `Eval CAP-01 r1`
+// Every task's case person was once refused by the door at prepare, because `Eval CAP-01 r1`
 // carries a hyphen (casePersonRefusal takes letters, digits and spaces). The product target's stub person check hid it.
 describe('every capability task has a case person the door takes', () => {
   it.each(CAPABILITY_TASKS.map((t) => [t.id] as const))('%s, at the first and the longest repeat number', (id) => {

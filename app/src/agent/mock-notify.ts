@@ -1,6 +1,6 @@
-// The demo's Slack notice channels (P5 W4), loaded by the demo agent on first use (mock.ts), so Today's first load
+// The demo's Slack notice channels, loaded by the demo agent on first use (mock.ts), so Today's first load
 // carries none of it. One list per `MockAgent` (a closure, never module state). Kept in memory only: a reload or Reset demo starts again from #ops-alerts listed, with posting on
-// (#653: the demo's Slack post cards and post permission are for a listed channel, as the product's must be). The demo's Slack has
+// (the demo's Slack post cards and post permission are for a listed channel, as the product's must be). The demo's Slack has
 // invented channels, one shared with another company and one the connected account isn't in, so the page shows both
 // refusals. Refusals reject with an AgentError and no notice: the page says why itself.
 import { NOTIFY_REASON as REASON } from '../../shared/contract/error-codes'

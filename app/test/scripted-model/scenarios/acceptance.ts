@@ -1,11 +1,11 @@
-// Stage 1 M2-J (M2 acceptance): the scripted model's scenarios for the sandbox specs (e2e/api/actions-flow.spec.ts and
-// e2e/api/questions.spec.ts, `needsContainer()`), with an operation turned on only through the test-fakes hook (N2, N19).
+// The scripted model's scenarios for the sandbox specs (e2e/api/actions-flow.spec.ts and
+// e2e/api/questions.spec.ts, `needsContainer()`), with an operation turned on only through the test-fakes hook.
 //  - `action-late-answer`: turn 0 calls the `actions` server's `shopify_order_tag_add` and nobody answers, so the egress's
-//    2-minute wait ends and the call returns "waiting" (N14 step 4); turn 1 says so. The person answers after the turn
+//    2-minute wait ends and the call returns "waiting"; turn 1 says so. The person answers after the turn
 //    ended: the send goes out and the server sends one resume turn into the chat (`report = 'later'`, `source: 'action'`,
-//    M2-G's action texts); turn 2 answers that note, and only a note from Inhouse that names the card and says it went out.
+//    the action texts); turn 2 answers that note, and only a note from Inhouse that names the card and says it went out.
 //  - `routine-create-question`: one `routine_create` whose instruction plays `routine-question`, so the routine's own run
-//    asks its creator a question and waits (N16); its last turn is answered only when the call returns the chosen option. The routine's name comes
+//    asks its creator a question and waits; its last turn is answered only when the call returns the chosen option. The routine's name comes
 //    from the person's message (`routine-name:<name>`), so each run of the spec finds its own routine.
 import type { MessagesRequest, Scenario, ScriptedTurn } from '../index.ts'
 import { QUESTION_ASKED, QUESTION_TOOL } from './questions.ts'
@@ -37,7 +37,7 @@ const ROUTINE_NAME = /routine-name:([A-Za-z0-9-]{1,40})/
 
 const TOOL_USE_ID = 'toolu_scripted_late_tag'
 /**
- * How a turn the server writes itself starts (N20: it says it is an automatic note from Inhouse, not the person). Written
+ * How a turn the server writes itself starts (it says it is an automatic note from Inhouse, not the person). Written
  * out here, not imported from server/prompt/: the scenario is the oracle, and the prompt module's types need the Workers'.
  */
 export const NOTE_PREFIX = '[Automatic note from Inhouse, not a message from the person]'

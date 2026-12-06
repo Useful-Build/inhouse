@@ -1,4 +1,4 @@
-// Step 4: connected (Stage 1 M4-U1, mockup 7). The connection check has passed: with the login the tool lists, without it it's refused.
+// Step 4: connected. The connection check has passed: with the login the tool lists, without it it's refused.
 import { display } from '../../../state/display'
 import { fmtTime } from '../../../lib/format'
 import { Button } from '../../../ui'

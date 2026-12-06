@@ -1,4 +1,4 @@
-// Team memory approval's HTTP calls (P6a W2, routes 77 and 78) over a fake `fetch`. Ways they could break, written down
+// Team memory approval's HTTP calls (routes 77 and 78) over a fake `fetch`. Ways they could break, written down
 // first: the list read from the wrong route or taken unparsed; a decision sent to the wrong route, without `ifRev`, or
 // with a body the server refuses; a conflict that loses the line as it is now; and `reviewLanded` calling a conflict
 // "done" when it isn't (a concurrent change that left the fact waiting, a newer rev, the other decision) or "not done"

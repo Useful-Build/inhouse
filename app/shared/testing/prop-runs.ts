@@ -1,4 +1,4 @@
-// A property's run count, by its named tier (CH-27): `numRuns: runs('jobs')`. The counts and the rules live in
+// A property's run count, by its named tier: `numRuns: runs('jobs')`. The counts and the rules live in
 // shared/testing/prop-budget.ts; the mode is the one vitest.config.ts read from the environment and printed, handed to
 // every project with `provide` (not import.meta.env: Vitest's module cache can keep a value read there from one run to
 // the next, build-support/prop-seed.ts). Test code only.

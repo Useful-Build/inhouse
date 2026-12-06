@@ -86,7 +86,7 @@ export interface GradedSessionDeps<R> {
 }
 
 /**
- * The graded run's frame (#306 review L3, as morning-check run.mjs does it): gradedRun's start (the lease, the probe chat,
+ * The graded run's frame (as morning-check run.mjs does it): gradedRun's start (the lease, the probe chat,
  * the override check, the cap, the Default model), then the cases, then on every way out the override cleared (if the start
  * passed) and the lease given back. A refused start is `refused` (no case ran); a run that throws rethrows after the
  * cleanup, naming any cleanup that failed too; a cleanup that fails after a good run is listed in `cleanup`.
@@ -163,8 +163,8 @@ export function buildRemote(o: RemoteOptions): { door: MorningDoor; graded: Grad
     ...remoteEnv({
       door, runNow: o.runNow, alarm: null, pause: o.pause ?? (() => new Promise(r => setTimeout(r, 2000))), nowMs: o.nowMs ?? (() => Date.now()),
       caseTimeoutMs: o.caseTimeoutMs, settleMs: o.settleMs, checkModel: true, beforeCase: () => graded.beforeCase(),
-      // P5 #337: each case's turn must have been sent the current system prompt naming Shopify, read from route 33 as the Admin.
-      // #337 round 3: route 70 as the Admin after each case's shop is set (it then carries the test shop, as the turns do).
+      // Each case's turn must have been sent the current system prompt naming Shopify, read from route 33 as the Admin.
+      // Route 70 as the Admin after each case's shop is set (it then carries the test shop, as the turns do).
       storeTools: async () => {
         const t = await o.admin('GET', '/api/tools')
         if (t.status !== 200) throw new DoorRefusal(`GET /api/tools answered ${t.status}, so the store can't be checked`)

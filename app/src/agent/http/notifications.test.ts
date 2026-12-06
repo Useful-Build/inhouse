@@ -1,4 +1,4 @@
-// The client's Slack notice channel calls (P5 W4). Ways they can fail: the wrong path or method, a cursor not escaped, a
+// The client's Slack notice channel calls. Ways they can fail: the wrong path or method, a cursor not escaped, a
 // save body that isn't exactly the shared schema's (an extra key, an alerts channel outside the list), an answer the
 // shared schema refuses passed on, a refusal's reason or current list lost.
 import { describe, expect, test } from 'vitest'

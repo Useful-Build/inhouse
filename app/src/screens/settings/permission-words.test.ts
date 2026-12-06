@@ -1,4 +1,4 @@
-// What a permission's row says (Stage 2 S-41). Ways it could break: a routine grant's row doesn't name its routine, or a
+// What a permission's row says. Ways it could break: a routine grant's row doesn't name its routine, or a
 // person's row names one; the routine's part sits after whose it is.
 import { describe, expect, test } from 'vitest'
 import type { Permission } from '../../agent/types'

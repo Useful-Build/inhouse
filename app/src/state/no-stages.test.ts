@@ -1,4 +1,4 @@
-// Stage 1 M2-I: the product has no stages (plan note N17); the demo's Stage switch is unchanged. Ways it can fail, written
+// The product has no stages; the demo's Stage switch is unchanged. Ways it can fail, written
 // first:
 //  1. something in the product is locked by a stage (a tag would name it), at any pinned stage and any need;
 //  2. the demo stops locking what its stage doesn't reach;
@@ -6,7 +6,7 @@
 //  4. an Activity line is hidden in the product because of the stage it was written for, or shown in the demo below it;
 //  5. Today in the product says "approved" or "caught up" over the morning check's cards, which nobody approved (their
 //     drafts are placeholders, server/today/problem.ts);
-//  6. a tool's page in the product claims drafting while no write operation on it is enabled (N2), or hides it once one is;
+//  6. a tool's page in the product claims drafting while no write operation on it is enabled, or hides it once one is;
 //  7. Approvals shows "Waiting for you 0" and "All caught up" under an action that waits.
 import { describe, expect, test } from 'vitest'
 import { HttpAgent } from '../agent/http/client'

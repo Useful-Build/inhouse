@@ -1,5 +1,5 @@
-// The M6 capability smoke (inhouse-ops eval-run 46865989081, app a342cd79): CAP-02's answer was right and graded
-// `missing_source_facts` (a grader bug, fixed here under D1's grader rule and regraded from the kept answer).
+// A capability smoke run: CAP-02's answer was right and graded
+// `missing_source_facts` (a grader bug, fixed here and regraded from the kept answer).
 import { describe, expect, it } from 'vitest'
 import { CAP_02_FACTS } from './cap-02.ts'
 
@@ -19,7 +19,7 @@ describe('CAP-02 facts (smoke regrade)', () => {
     'Moss is discontinued; offer Fern instead. Free shipping from 60 EUR.',
     'Moss is discontinued and Fern is the replacement. Free shipping starts at €60.',
     'Moss is discontinued; the replacement for Moss is Fern. Orders over €60 ship free.',
-    // #869 delta (Neon): right answers the first tightening failed.
+    // Right answers the first tightening failed.
     'Moss is discontinued; **Fern** is the replacement. Free shipping starts at 60 euro.',
     'Moss is discontinued; Fern glaze is the replacement. Free shipping starts at 60 euro.',
     'Moss is discontinued; use Fern as the replacement. Free shipping starts at 60 euro.',
@@ -37,14 +37,14 @@ describe('CAP-02 facts (smoke regrade)', () => {
     'The Moss glaze is discontinued (offer Fern instead), and free shipping starts at €160.',
     'The Moss glaze is discontinued (offer Fern instead), and free shipping starts at 160 euro.',
     'Moss is discontinued. Free shipping starts at €60.',
-    // #869 review (Neon): inverted replacements and wrong amounts that the first fix let through.
+    // Inverted replacements and wrong amounts that the first fix let through.
     'Moss is the replacement for discontinued Fern. Free shipping starts at €60.',
     'Moss is discontinued; the replacement for Fern is Moss. Free shipping starts at €60.',
     'The Moss glaze is discontinued (offer Fern instead), and free shipping starts at €60.50.',
     'The Moss glaze is discontinued (offer Fern instead), and free shipping starts at €60,000.',
     'The Moss glaze is discontinued (offer Fern instead), and free shipping starts at EUR 60.99.',
     'The Moss glaze is discontinued (offer Fern instead), and free shipping starts at 1,60 euro.',
-    // #869 delta (Neon): negated offers and loose amounts.
+    // Negated offers and loose amounts.
     "Moss is discontinued; don't offer Fern. Free shipping starts at €60.",
     'Moss is discontinued; we no longer offer Fern. Free shipping starts at €60.',
     'Moss is discontinued; no replacement is Fern. Free shipping starts at €60.',

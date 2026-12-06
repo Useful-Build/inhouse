@@ -133,7 +133,7 @@ const loadAttachExamples = (): (Attachment & { sources: string[]; label?: string
   return out
 }
 
-/** The channels, checked once at load (decision D6: Slack is a channel from Act, not a tool the agent reads). */
+/** The channels, checked once at load (Slack is a channel from Act, not a tool the agent reads). */
 const loadChannels = (): ToolChannel[] => {
   const raw = toolsJson.channels as unknown as (Omit<ToolChannel, 'since'> & { since: string })[]
   for (const c of raw) {
@@ -154,7 +154,7 @@ const loadChannels = (): ToolChannel[] => {
 type RawToolDetail = Omit<ToolDetail, 'since' | 'liveBy'> & { since?: string; liveBy?: string }
 const loadDetails = (): Record<string, ToolDetail> => Object.fromEntries(Object.entries(toolsJson.details as Record<string, RawToolDetail>).map(([k, d]) => {
   const { since, liveBy, ...rest } = d
-  // A tool connected by address (Stage 1 M4-U2b) carries neither date, as the product's list doesn't: its page and row read `connection`.
+  // A tool connected by address carries neither date, as the product's list doesn't: its page and row read `connection`.
   if (d.connection !== undefined) {
     if (since !== undefined || liveBy !== undefined) throw new Error(`Tools data: "${k}" is connected by address, so it has no "since" or "liveBy".`)
     if (d.connection.id !== k || !k.startsWith('mcp:')) throw new Error(`Tools data: "${k}" is connected by address, so its key is its connection's id ("mcp:<slug>").`)

@@ -1,4 +1,4 @@
-// Detect's addresses (Stage 1 M4-F, N37, N52; connect plan section 5 step 0 and checklist 1): six addresses, one per
+// Detect's addresses: six addresses, one per
 // outcome, plus the hostile ones detect must refuse. Bundled into the hub's TEST build only: no npm package.
 //
 // Each address answers as the spec pages say, with no credential:
@@ -8,7 +8,7 @@
 // - signin_needs_app: the same, but the login server offers neither (Executor's integrations guide: Google, GitHub).
 // - key: 401 with a non-Bearer challenge and no resource metadata at either well-known address.
 // - blocked: a firewall's challenge page (403, HTML, `cf-mitigated: challenge`), and two addresses that redirect (one
-//   same origin, one cross origin): detect never follows one (N37).
+//   same origin, one cross origin): detect never follows one.
 // - not_mcp: a REST API's base address: 404 with a plain JSON error, no challenge (Path C's fixture, ../rest/).
 // - private metadata: a protected resource whose metadata names a login server at a private address. The address is
 //   registered as a trap: any request that reaches it is in the log, so "the hop was refused" is provable.
@@ -30,7 +30,7 @@ export const DETECT_ADDRESSES: Record<DetectOutcome, string> = {
 }
 
 /**
- * Key servers detect can't tell from the scheme alone (#625): N37 splits `signin` from `key` on the metadata. One
+ * Key servers detect can't tell from the scheme alone: detect splits `signin` from `key` on the metadata. One
  * answers a bare `Bearer` challenge with no resource metadata (its key goes in `Authorization: Bearer`), one answers
  * no challenge at all. Both are `key`.
  */

@@ -1,4 +1,4 @@
-// Brand skills (P6a, master plan standing decision 6): skills a brand's people make in a chat, saved by the agent's
+// Brand skills: skills a brand's people make in a chat, saved by the agent's
 // `skill_save` tool to D1 and written by the root runner, at each run's start, into a root-owned plugin beside ours.
 // One set of rules for all three places (the tool, the wire and the file), so none of them can disagree:
 //  - a name is lower-case letters and digits in hyphen-joined words, 1 to 64 characters, never one of ours and never

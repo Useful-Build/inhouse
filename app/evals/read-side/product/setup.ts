@@ -36,7 +36,7 @@ import { createProductReadSideTarget, deleteRoutines, SINCE_MARGIN_MS, type Prod
 /** The Inhouse app's origin and Access aud on the eval deployment: the effort is a technical setting only the Inhouse team writes. */
 export const EVAL_INHOUSE_ORIGIN_VAR = 'INHOUSE_EVAL_INHOUSE_ORIGIN'
 export const EVAL_INHOUSE_AUD_VAR = 'INHOUSE_EVAL_INHOUSE_AUD'
-/** Every environment variable the paid run reads (names only; A10's eval-run gate lists them). */
+/** Every environment variable the paid run reads (names only; the eval-run gate lists them). */
 export const READ_SIDE_ENV = [
   EVAL_BRAND_FLAG, EVAL_ORIGIN_VAR, EVAL_ISSUER_JWK_FILE, EVAL_AUD_VAR, EVAL_ACCESS_CLIENT_ID_VAR, EVAL_ACCESS_CLIENT_SECRET_VAR,
   EVAL_D1_NAME, EVAL_WRANGLER_CONFIG, EVAL_INHOUSE_ORIGIN_VAR, EVAL_INHOUSE_AUD_VAR, 'CF_SANDBOX_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN',
@@ -44,7 +44,7 @@ export const READ_SIDE_ENV = [
 ] as const
 /** The read-side set's shops, exactly: the only hosts its shop door writes. */
 export const READ_SIDE_SHOPS: ReadonlySet<string> = new Set(READ_SIDE_CASES.filter((c) => c.source === 'shopify').map((c) => readSideShopOf(c.id)))
-/** The tables the readers SELECT from: any missing stops the run before spend (team_requests is optional until W3). */
+/** The tables the readers SELECT from: any missing stops the run before spend (team_requests is optional). */
 export const READ_TABLES = ['memories', 'notices', 'routines', 'chat_files'] as const
 /** Each request's deadline, its body read included. */
 export const HTTP_TIMEOUT_MS = 30_000
@@ -147,7 +147,7 @@ export interface EvalOptions {
   signIn?: SignIn
   signInhouse?: SignIn
   sessions?: SessionReader
-  /** The `ps` the wrangler calls' kill needs (assertProcessTreeListable, #740). */
+  /** The `ps` the wrangler calls' kill needs (assertProcessTreeListable). */
   ps?: string
 }
 
@@ -160,7 +160,7 @@ export async function wireEval(o: EvalOptions): Promise<Wired> {
   const inhouseOrigin = env[EVAL_INHOUSE_ORIGIN_VAR]
   const inhouseAud = env[EVAL_INHOUSE_AUD_VAR]
   if (!origin || !inhouseOrigin || !inhouseAud) throw new Error(`read-side: refusing: ${EVAL_ORIGIN_VAR}, ${EVAL_INHOUSE_ORIGIN_VAR} and ${EVAL_INHOUSE_AUD_VAR} must all be set`)
-  // A wrangler call's deadline kills its whole process tree, which needs `ps` (#715, #740): without it, refuse before any call.
+  // A wrangler call's deadline kills its whole process tree, which needs `ps`: without it, refuse before any call.
   assertProcessTreeListable(o.ps)
   const doFetch = o.fetch ?? fetch
   const wrangler = { database: env[EVAL_D1_NAME] ?? '', config: env[EVAL_WRANGLER_CONFIG] ?? '', env }
@@ -226,7 +226,7 @@ export async function wireEval(o: EvalOptions): Promise<Wired> {
     const shop = await door.testShop()
     if (shop !== null) throw new Error(`read-side: refusing: a test shop override (${shop}) is set: another run is on the eval deployment or left it`)
     await door.setSpendingCap(EVAL_CAP)
-    // M1-P: a case whose turn hits its step limit would carry on as a job; the job budget is pinned low as the product suite pins it.
+    // A case whose turn hits its step limit would carry on as a job; the job budget is pinned low as the product suite pins it.
     await door.setJobCap(EVAL_JOB_CAP)
     const room = await product.room!()
     if (room.spentUsd + o.budgetUsd > room.capUsd) throw new Error(`read-side: refusing: this month's spend $${room.spentUsd.toFixed(2)} plus --budget $${o.budgetUsd} is over the brand's ${EVAL_CAP} cap`)
@@ -281,13 +281,13 @@ export interface ProofOptions {
   /** Seams for the unit tests. */
   sessions?: SessionReader
   run?: RunSql
-  /** The `ps` the wrangler calls' kill needs (assertProcessTreeListable, #740). */
+  /** The `ps` the wrangler calls' kill needs (assertProcessTreeListable). */
   ps?: string
 }
 
 /** The scripted proof's wiring on a PR's test deployment. Refuses the eval deployment and any build that isn't the test build. */
 export async function wireProof(o: ProofOptions): Promise<Wired> {
-  // A wrangler call's deadline kills its whole process tree, which needs `ps` (#715, #740): without it, refuse before any call.
+  // A wrangler call's deadline kills its whole process tree, which needs `ps`: without it, refuse before any call.
   assertProcessTreeListable(o.ps)
   const database = o.env[EVAL_D1_NAME] ?? ''
   if (database !== `inhouse-sbx-pr${o.pr}-db` || !PER_PR_DB.test(database)) throw new DoorRefusal(`refusing: the proof runs on PR ${o.pr}'s test database (inhouse-sbx-pr${o.pr}-db) only, not ${JSON.stringify(database)}`)

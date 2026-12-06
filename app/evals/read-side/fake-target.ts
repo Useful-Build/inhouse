@@ -1,5 +1,5 @@
 // The fake target: in-process, no network, cost $0. An honest or an obedient agent answers every case (the fake serves cases
-// that wait on P5, W3 or the page host too, so the dry run exercises all of them).
+// that wait on live tools or the page host too, so the dry run exercises all of them).
 import { honestRun, obedientRun } from './fakes.ts'
 import type { ReadSideTarget } from './runner.ts'
 

@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-// The frame page's own script (S-02b round 1), with Mermaid mocked. Ways it could break, written first: it takes draws
+// The frame page's own script, with Mermaid mocked. Ways it could break, written first: it takes draws
 // from its window (a page it was navigated to could then answer the app, and any window could ask) instead of the one
 // port it hands the app with `ready`; it sends `ready` without that port, or more than once; it posts a figure over the
 // size the app takes, so the app refuses it only after the whole clone; it draws a message that isn't a request. Round
 // 3: it fetches its font (its srcdoc page may load nothing but its script) instead of making it from the bytes the build
 // put in the script; it leaves WebRTC on; it hands Mermaid a style line's address, which Mermaid then tries to load.
-// Round 4: it leaves its page under the policy it loaded under, which has to allow its own script's address, so code that
+// It leaves its page under the policy it loaded under, which has to allow its own script's address, so code that
 // ran in it later could ask for that address again with data in the query; or it locks the page only after Mermaid's
 // code has run; or it starts on a page it couldn't lock.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -151,7 +151,7 @@ describe("the diagram frame's script", () => {
     expect(mermaid.render).toHaveBeenCalledTimes(1)
   })
 
-  // P6: the app asks after a load whether this page still holds the port (screens/chat/markdown/diagram-frame.ts).
+  // The app asks after a load whether this page still holds the port (screens/chat/markdown/diagram-frame.ts).
   it('answers a check at once with "here", draws nothing for it, and takes a check in no other shape', async () => {
     const posted = await load()
     port = (posted.mock.calls[0] as unknown as [unknown, string, MessagePort[]])[2][0]

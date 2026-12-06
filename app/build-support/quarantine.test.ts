@@ -1,4 +1,4 @@
-// The quarantine lane's terms (CH-26, scripts/quarantine.mjs): the check `npm run lint` runs fails on an expired entry, a
+// The quarantine lane's terms (scripts/quarantine.mjs): the check `npm run lint` runs fails on an expired entry, a
 // sixth entry, an entry kept more than 3 working days, an issue that isn't `#<number>`, a do-not-touch test (a spec the
 // Firefox or WebKit projects run included, read from playwright.config.ts) and a title that matches no test, more than
 // one, or a test inside a loop; the app's own quarantine.json passes. The reporter forgives a failure only in the

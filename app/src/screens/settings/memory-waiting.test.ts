@@ -1,4 +1,4 @@
-// P6a W2: the Team memory page's waiting facts. Ways it can fail, written first: the section shows for someone without
+// The Team memory page's waiting facts. Ways it can fail, written first: the section shows for someone without
 // `approveMemory`, or with nothing waiting (an empty section); it sits below the team's rules instead of above; a row
 // loses its fact's text, who saved it or when; Approve or Reject runs the other decision or the wrong fact; a fact's text
 // is read as anything but plain text; the demo (no waiting facts) changes.

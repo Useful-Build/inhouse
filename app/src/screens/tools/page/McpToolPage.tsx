@@ -1,7 +1,7 @@
-// The page of a tool connected by address (Stage 1 M4-U2a; mockup set 2, screens 1A, 2 and 3A). Status sits by the name and the page
+// The page of a tool connected by address. Status sits by the name and the page
 // says one thing at a time: the Admin's own step when a prepared tool waits for them, one notice when a working tool lost its
 // login, key or tools, and nothing at all when all is well. A Member reads the status and sees no credential step. The Inhouse team
-// gets the controls the other tools have and a way into the review (U1's ladder). Words are ours, from the hub's state word.
+// gets the controls the other tools have and a way into the review (the connect ladder). Words are ours, from the hub's state word.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
@@ -144,7 +144,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   }
 
   const onPause = () => {
-    // U-17: the toast once the switch is saved; a refusal has the agent's own notice instead.
+    // The toast once the switch is saved; a refusal has the agent's own notice instead.
     agent.setToolPaused(toolKey, !paused).then(() => {
       if (paused) { showToast(`Your Inhouse agent can read ${name} again`); return }
       showToast(`Access paused. Your Inhouse agent has stopped reading ${name}.`, { undo: () => { agent.setToolPaused(toolKey, false).catch(() => {}); clearToast() } })
@@ -243,7 +243,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
         </>
       )}
 
-      {/* Stage 2 S-40: who approves this tool's changes; the switch for whoever may change brand settings, words for a Member. */}
+      {/* Who approves this tool's changes; the switch for whoever may change brand settings, words for a Member. */}
       {listed && <MembersApprove connectionId={connection.id} name={name} mayChange={me?.can.editBrandSettings === true} className={LABEL} />}
 
       {(info.length > 0 || controls) && (

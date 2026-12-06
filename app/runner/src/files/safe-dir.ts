@@ -1,4 +1,4 @@
-// Paths under `inputs/` and `outputs/` without following a symlink on the way (P3 R1 review round 1). The files code
+// Paths under `inputs/` and `outputs/` without following a symlink on the way. The files code
 // runs in the session process, unsandboxed, as the session's user; the agent's tools can write both folders. A symlink
 // planted there (a folder itself, a subfolder, a file, a temp name) must never lead the files code to read or write
 // anything outside them.

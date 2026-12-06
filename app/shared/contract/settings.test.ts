@@ -1,7 +1,7 @@
 // The settings registry on its own (the page's keys and options: src/screens/settings/settings-registry.test.ts). Ways
 // it can fail, written down first:
 //  1. a role (`p:`), photo (`photo:`) or grant (`d:support`) key is a setting, so a privilege could be written through
-//     the settings routes; `r:` (routines) is one before P4;
+//     the settings routes; `r:` (routines) is one too;
 //  2. a key pattern swallows an exact key (`l:daily` read as a job switch) or matches an id with odd characters;
 //  3. an approver holds a name or an email;
 //  4. a money value past its range, or in another shape, parses.

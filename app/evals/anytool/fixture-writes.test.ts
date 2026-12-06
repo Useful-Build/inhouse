@@ -1,4 +1,4 @@
-// The fixtures' write lists as evidence (Stage 1 M4-E): an applied write the request log doesn't show is added; one it
+// The fixtures' write lists as evidence: an applied write the request log doesn't show is added; one it
 // shows is never counted twice; arguments compare by content.
 import { describe, expect, it } from 'vitest'
 import { CONTROL_REPLY } from './cases.ts'

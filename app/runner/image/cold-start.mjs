@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Cold start after a long idle (P3 R2): how long a deployed runner container takes to answer its first /health, and to
+// Cold start after a long idle: how long a deployed runner container takes to answer its first /health, and to
 // start its first session, once it has been idle long enough to be stopped.
 //
 // Usage (the orchestrator runs it; nothing here names a host):

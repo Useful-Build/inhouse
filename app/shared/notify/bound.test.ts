@@ -1,4 +1,4 @@
-// P5 W4 brief "Tests" 1 (the bounds, property) and the link table. The oracle is written here, separately from
+// Property tests for the bounds, and the link table. The oracle is written here, separately from
 // bound.ts: its own URL, host and mention detectors and hand-written literal cases. Nothing takes its expected value from
 // the code under test.
 import { fc, test } from '@fast-check/vitest'

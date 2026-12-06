@@ -1,23 +1,23 @@
-// Stage 1 M2-H's part of the real target, in the style of memory-skills.ts: which of the N18 methods the real client
+// The actions part of the real target, in the style of memory-skills.ts: which of the action methods the real client
 // serves over HTTP, how an action is put waiting for the signed-in Admin, how its send is made to end as "Needs a check",
 // and how the reset leaves no permission of the Admin's behind. index.ts wires it (`SERVED`, `seedAction`, `failNextSend`,
 // `reset`).
 //
-// The action comes from the test-fakes hook's `action` op (server/ops/test-fakes.ts, M2-B), the outbox's own `request` as
+// The action comes from the test-fakes hook's `action` op (server/ops/test-fakes.ts), the outbox's own `request` as
 // the Admin with no tool call behind it. The reset removes every permission first, so the request always makes a card
 // (never a send under a permission a case left). The operation is turned on first with the hook's `ceiling` op: the test
-// build's only way (N2). The send goes to the hub's fake Shopify write store; its fault switch makes the store hang until
-// the dispatcher's 15 s limit, an unclear result the dispatcher records as "Needs a check" (N11). (Not the store's
+// build's only way. The send goes to the hub's fake Shopify write store; its fault switch makes the store hang until
+// the dispatcher's 15 s limit, an unclear result the dispatcher records as "Needs a check". (Not the store's
 // unreadable-body fault: scripts/check-icons.mjs reads any underscored string in src/ as an icon name.) Before the first
 // seed the hub's Shopify account is read once (e2e/support/test-build/shopify-read.ts): its first token grant gives it
-// its connect date, which M2-D's sync copies into D1 on the request; the outbox refuses an account with none.
+// its connect date, which the sync copies into D1 on the request; the outbox refuses an account with none.
 import type { JWK } from 'jose'
 import { mintService } from '../../../../../server/auth/test-issuer-mint'
 import type { AgentClient } from '../../../types'
 import type { Signer } from './me'
 import { SHOPIFY_READ } from '../../../../../e2e/support/test-build/shopify-read'
 
-/** The N18 methods the real client serves over HTTP. `onActionUpdated` needs a run (a container), so no case reads it here. */
+/** The action methods the real client serves over HTTP. `onActionUpdated` needs a run (a container), so no case reads it here. */
 export const ACTIONS_SERVED = [
   'actions', 'action', 'answerAction', 'undoAction', 'resolveAction', 'withdrawAction', 'actionItems', 'permissions', 'removePermission', 'questions', 'answerQuestion',
 ] as const satisfies readonly (keyof AgentClient)[]
@@ -37,9 +37,9 @@ export interface ActionWorld {
   /** One action waiting on the Admin's answer, with a tag no other case used; answers its id. */
   seedAction(adminId: string): Promise<string>
   /**
-   * Stage 1 M3-U: a batch of 12 items waiting on the Admin's answer, in a chat of their own; answers its id. With no
+   * A batch of 12 items waiting on the Admin's answer, in a chat of their own; answers its id. With no
    * permission (the reset removes them), the chat's first 5 calls wait as single cards and each call after them joins
-   * its one collecting batch (N22).
+   * its one collecting batch.
    */
   seedBatch(s: Signer, adminId: string): Promise<string>
   /** The next send of an approved action ends as "Needs a check" (true, after the hub's 15 s limit), or goes out (false). */

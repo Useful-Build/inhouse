@@ -68,14 +68,14 @@ export interface RunnerEnv {
    */
   modelOf?(slotKey: string): Promise<string | null>
   /**
-   * The remote mode only (run.mjs, P5 #337): the system prompt a slot's turn was sent (route 33's trace: its version and the
+   * The remote mode only (run.mjs): the system prompt a slot's turn was sent (route 33's trace: its version and the
    * apps it named), `missing` where the trace names none or the slot has no turn. Set, runAll records it on the case
    * (`prompt`, `promptApps`), and a case whose turn wasn't sent v3 naming Shopify fails with that reason: the static v2
    * fallback, a line naming no store, or no turn at all is never graded as a pass.
    */
   promptOf?(slotKey: string): Promise<PromptSent>
   /**
-   * The remote mode only (P5 #337 round 3): after the case's shop is set and before Run now, why the store isn't served
+   * The remote mode only: after the case's shop is set and before Run now, why the store isn't served
    * (route 70, which then carries the test shop as the turns do), or null when it is. A reason stops the run at that case,
    * before its spend: the case and the rest are listed as not run.
    */

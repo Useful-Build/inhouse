@@ -1,5 +1,5 @@
-// The bell's item over the wire (P4 W4). Ways it can fail: a body counted in UTF-16 units refuses a body the writer and the
-// table accept (the writer counts code points up to 3,122 since S-37; the table's CHECK counts characters up to 4,000), so one
+// The bell's item over the wire Ways it can fail: a body counted in UTF-16 units refuses a body the writer and the
+// table accept (the writer counts code points up to 3,122; the table's CHECK counts characters up to 4,000), so one
 // stored notice with emoji makes the whole list fail to parse.
 import { describe, expect, it } from 'vitest'
 import { NotificationItemSchema, NotificationsListSchema } from './notifications.ts'

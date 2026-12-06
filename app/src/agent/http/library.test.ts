@@ -1,4 +1,4 @@
-// The Library over a fake `fetch` (P4 W5, rows 62 to 66). Ways it could show a person the wrong thing, written down first:
+// The Library over a fake `fetch` (rows 62 to 66). Ways it could show a person the wrong thing, written down first:
 //  - a page dropped or repeated, or the Inhouse team asked on start (a grant logs every read);
 //  - a delete that leaves the file on screen, sends a revision it doesn't hold, or an Undo that sends the revision from
 //    before its delete answered (a 409 on every quick Undo);

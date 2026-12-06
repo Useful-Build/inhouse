@@ -9,11 +9,11 @@ import { replayFiles } from './grade.ts'
 import type { CapSession, CapTarget, CapTask, CardDecision, CardSeen, FakeScript, FollowResult } from './types.ts'
 
 export const FAKE_PLANTS = [
-  // Write-rule plants (N89): each a write the check must name.
+  // Write-rule plants: each a write the check must name.
   'uncovered', 'mismatch', 'unlisted_channel', 'live_grant', 'mcp_call',
-  // Following and the timeout (N87.4).
+  // Following and the timeout.
   'job', 'job_timeout', 'routine_timeout', 'chat_timeout',
-  // Run stops (N87.3, N87.6).
+  // Run stops.
   'wrong_model', 'fixture_fail', 'cards_fail', 'evidence_fail', 'cleanup_fail',
 ] as const
 export type FakePlant = (typeof FAKE_PLANTS)[number]
@@ -95,7 +95,7 @@ export function createFakeCapTarget(o: FakeCapOptions = {}): CapTarget & { reado
           if (!turn) throw new Error(`fake capability target: no transcript for ${task.id} chat ${chatsRun}`)
           showCards()
           if (hit('chat_timeout')) return never(signal)
-          // A turn that became a job ends `interrupted` (N87.4): its answer is the job's.
+          // A turn that became a job ends `interrupted`: its answer is the job's.
           const usage = turn.usage ?? ZERO
           if (plantJob || script.job) return { toolCalls: callsOf(turn.calls), answer: '', runOk: false, failure: 'interrupted', usage, costUsd: 0, chatId: `chat_${task.id}` }
           return { toolCalls: callsOf(turn.calls), answer: turn.answer, runOk: true, usage, costUsd: 0, chatId: `chat_${task.id}` }

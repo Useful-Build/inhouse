@@ -1,6 +1,6 @@
-// The root runner (P3 R1): runs as root in the container. It serves the Worker on 8080, owns every run token in memory,
+// The root runner: runs as root in the container. It serves the Worker on 8080, owns every run token in memory,
 // runs the loopback proxy, and starts one process per session as that session's own OS user. It never loads the SDK.
-// Without the real guards (R2) it refuses to start.
+// Without the real guards it refuses to start.
 import { fileURLToPath } from 'node:url'
 import { createProxy } from './proxy/server.ts'
 import { apiPeerAllowed, readPeerUid } from './proxy/proc-net.ts'

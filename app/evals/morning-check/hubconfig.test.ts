@@ -1,4 +1,4 @@
-// The per-case hub config and the shop pattern (runner review round 2, H1 and L1). Ways it can fail, written down first:
+// The per-case hub config and the shop pattern. Ways it can fail, written down first:
 //  1. the config isn't changed (or the wrong var is) so wrangler prints another shop, or the replacement breaks the file;
 //  2. the pattern matches a longer shop (`late-orders` in `late-orders-red`), or wrangler's "(hidden)" counts as shown;
 //  3. the restart command doesn't take the config's path, or a path with a quote breaks the command.

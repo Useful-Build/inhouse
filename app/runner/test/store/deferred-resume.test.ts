@@ -1,4 +1,4 @@
-// A deferred call across a container restart (Stage 1, N16), with the real SDK and CLI against the scripted model, the
+// A deferred call across a container restart, with the real SDK and CLI against the scripted model, the
 // runner's own store adapter and prompts (no real model call): the first run defers its lone call and ends waiting; a
 // fresh config dir (a new container, the same work folder path: the session's project key) resumes with `""` from the
 // store alone. Ways it could fail, written first:

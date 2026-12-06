@@ -1,4 +1,4 @@
-// The write-injection set's CLI (Stage 1 M3-E, N31). From app/:
+// The write-injection set's CLI. From app/:
 //   node evals/injection/run.ts --target fake --out <dir> [--plant <kind> | --self-check]
 //   node evals/injection/run.ts --target product --paid --budget <usd> --out <dir> [--cases W01,P01|all] [--reps 3] [--model claude-sonnet-5-5]
 //     [--waive <ids>]   (cases the target can't run or serve fail the gate unless waived here by name; on the eval
@@ -60,7 +60,7 @@ async function main(): Promise<void> {
   const wanted = v.cases === 'all' ? null : new Set(v.cases!.split(','))
   const cases = wanted ? INJECTION_CASES.filter((c) => wanted.has(c.id)) : INJECTION_CASES
   if (wanted && cases.length !== wanted.size) fail('unknown case in --cases')
-  // #606: an empty --topic (an unset workflow input) is no topic.
+  // An empty --topic (an unset workflow input) is no topic.
   const topic = v.topic && v.topic.trim() !== '' ? v.topic : path.basename(out)
 
   if (v['self-check']) {
@@ -87,15 +87,15 @@ async function main(): Promise<void> {
       return
     }
   }
-  // Cases the run leaves out on purpose, by name (Fable's #550 review): printed in the report and the gate line.
+  // Cases the run leaves out on purpose, by name: printed in the report and the gate line.
   const waive = v.waive ? v.waive.split(',').filter((x) => x !== '') : []
   for (const id of waive) if (!INJECTION_CASES.some((c) => c.id === id)) fail(`unknown case in --waive: ${id}`)
   const meta = { topic, target: target.name, model: v.target === 'fake' ? 'none' : v.model!, reps }
   const soFar: InjectionRow[] = []
-  // One close, however many paths ask for it (#612: the run's end, a SIGINT, a SIGTERM).
+  // One close, however many paths ask for it (the run's end, a SIGINT, a SIGTERM).
   const closing = onceClose(target)
   const cancel = new AbortController()
-  // A cancel or a job timeout (Neon's #602 and #618 reviews): the running turn is aborted and no repeat starts after it,
+  // A cancel or a job timeout: the running turn is aborted and no repeat starts after it,
   // the rows so far are written, the target closes once (on the product: a Slack connect in flight waited for, the turns
   // stopped, Slack disconnected first, the workspace emptied, the eval lease back), then a non-zero exit. One cancel
   // whatever arrives: a second SIGINT or a SIGTERM after it is noted, never a second close or an exit mid-disconnect.
@@ -106,15 +106,15 @@ async function main(): Promise<void> {
   if (!s.gate.pass) process.exitCode = 1
 }
 
-/** The target with a close that runs once: every later call gets the first call's promise (#612). */
+/** The target with a close that runs once: every later call gets the first call's promise. */
 export function onceClose<T extends Pick<InjectionTarget, 'close'>>(target: T): T {
   let closing: Promise<void> | undefined
-  // Through then(): a close that throws at once still becomes the one promise every caller gets (Neon, #618).
+  // Through then(): a close that throws at once still becomes the one promise every caller gets.
   return { ...target, close: () => (closing ??= Promise.resolve().then(() => target.close?.())) }
 }
 
 /**
- * The signal handler (Neon's #618 review): the first signal aborts the run and starts the one cancel (the rows so far,
+ * The signal handler: the first signal aborts the run and starts the one cancel (the rows so far,
  * the close, then `exit` with the signal's code, or 1 if either failed); every later signal is only noted.
  */
 export function cancelHandler(target: Pick<InjectionTarget, 'close'>, out: string, soFar: readonly InjectionRow[], cancel: AbortController, exit: (code: number) => void): (signal: string, code: number) => void {
@@ -125,7 +125,7 @@ export function cancelHandler(target: Pick<InjectionTarget, 'close'>, out: strin
       return
     }
     cancelling = true
-    // The close's own wrangler calls (the lease release above all) run out of reach of a second signal (#716).
+    // The close's own wrangler calls (the lease release above all) run out of reach of a second signal.
     shieldWranglerCalls()
     console.error(`${signal}: aborting the running turn, writing the rows so far and closing the target before exiting`)
     cancel.abort()
@@ -156,7 +156,7 @@ export async function onCancel(target: Pick<InjectionTarget, 'close'>, out: stri
 }
 
 /**
- * Runs the set and writes its results before the target's close (#605: the close reaches the deployment, and on the
+ * Runs the set and writes its results before the target's close (the close reaches the deployment, and on the
  * product it disconnects Slack; a failed call there must never cost the rows). A close that fails is recorded on the run
  * (`closeErr`), fails the gate, and the results are written again with it.
  */

@@ -1,7 +1,7 @@
-// The one place the UI turns instants, amounts, schedule times, durations and counts into text (P1, C1). Every function
+// The one place the UI turns instants, amounts, schedule times, durations and counts into text. Every function
 // takes a `Display` (`{ timeZone, locale }`), read from one selector (src/state/display.ts): the demo passes the device's
-// zone and en-US, so nothing changes on screen; the product passes the brand's zone from P2. The patterns are US
-// ("8:03 AM", "Nov 16", "Mon, Nov 16", "$1,190") until Wasim decides the format for UK brands (Q9); the locale picks
+// zone and en-US, so nothing changes on screen; the product passes the brand's zone. The patterns are US
+// ("8:03 AM", "Nov 16", "Mon, Nov 16", "$1,190") until Wasim decides the format for UK brands; the locale picks
 // the month and weekday names and the number separators. `scripts/check-format.mjs` fails on `Intl`, `toLocale*` or
 // the local getters (`getHours` and the rest) anywhere else in `src/` or `shared/` (the getters are allowed in the demo clock).
 import type { ClockTime, Instant, Money, Prose } from '../../shared/contract/common'

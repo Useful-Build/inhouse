@@ -1,14 +1,14 @@
-// The demo's agent actions and permissions (Stage 1 M3-U, then the demo catch-up's PR 1): what the real agent's cards and
+// The demo's agent actions and permissions: what the real agent's cards and
 // its Always allowed list look like, on the invented data in sample-data/actions.json. A 450-change batch in a chat of
 // the signed-in admin's, a 12-item restock past their Add stock permission (a table with its total), a teammate's refund
-// that only an admin may approve (an admins card, N25), two ask cards (Allow once, Always allow, No; one nudged to Always
+// that only an admin may approve (an admins card), two ask cards (Allow once, Always allow, No; one nudged to Always
 // allow), a card that needs a check, a teammate's card the admin can only watch (Waiting on your team), and one that
 // went out yesterday under a permission. They show in the Normal scenario (the demo has no stages, as the product); in the
 // other scenarios the lists are empty and every answer is refused (not found), as before. Answers follow the outbox's
 // rules as the screens see them: the rev an answer was read at, a batch's `upTo` and totals as the card showed them,
 // Always allow granting the operation's permission (its default limits), Undo in the 10 second hold and the send at its
 // end on the demo clock, a Pause sending a card in its hold back to waiting (with the server's lapse words and a bell
-// notice), and no approval while paused. Demo catch-up PR 3 adds: the agent's questions (Approvals' "Questions for you", an
+// notice), and no approval while paused. It also covers the agent's questions (Approvals' "Questions for you", an
 // answer closes one and the agent's next line joins its chat), the follow-up the agent adds to a chat once a card it asked
 // is settled (the late answer), a batch that partly went out (its failed items in the full list), a draft order and a
 // stock reduction that went out, the Inhouse ceiling's eight rows (the admin's read-only view, as the product serves it: the Inhouse team changes them),
@@ -30,14 +30,14 @@ type RawBatch = { id: string; chatId: string; title: string; unitsLabel: string;
   | { kind: 'tags'; count: number; firstOrder: number; tag: string; customers: [string, string][] }
   | { kind: 'restock'; firstItem: number; location: number; reason: string; quantities: number[] }
 ) & {
-  /** A batch that has already gone out, in part: the positions of the items that didn't (M3-B, "447 of 450 went out"). */
+  /** A batch that has already gone out, in part: the positions of the items that didn't ("447 of 450 went out"). */
   settled?: { failed: number[]; approvedAt: string }
 }
 type ToolKey = 'shopify' | 'slack'
 /** An operation as the demo knows it: its permission's words and default limits (server/outbox/operations). */
 interface RawOperation {
   title: string; tool: ToolKey; scope: string; unitsLabel: string
-  /** The default grant's limits; null for an operation no grant covers (it is always an exact approval, N24). */
+  /** The default grant's limits; null for an operation no grant covers (it is always an exact approval). */
   perDay: number | null; unitsMax: number | null
   ceilingPerDay: number; ceilingUnitsMax: number; reversible?: boolean
 }
@@ -45,19 +45,19 @@ interface RawOperation {
 type RawSingle = {
   id: string; operation: string; chatId: string | null; title: string; lines: string[]; askedAt: string; askedBy?: string
   nudge?: boolean; result?: string; permission?: string
-  /** Stage 2 A4: what Always allow covers, in the server's words with its real daily limit (card.ts `alwaysCoversText`). */
+  /** What Always allow covers, in the server's words with its real daily limit (card.ts `alwaysCoversText`). */
   always?: string
-  /** Stage 2 A4: where the permission Always allow makes applies, for a tag card: the store and its exact tags (grants.ts `whereOf`). */
+  /** Where the permission Always allow makes applies, for a tag card: the store and its exact tags (grants.ts `whereOf`). */
   where?: string
   /** An operation that always needs an exact approval (a stock reduction: destructive), with Approve and No instead of Allow once. */
   exact?: boolean
-  /** A tag card's order, as the store described it: its customer and total (#488's card details). */
+  /** A tag card's order, as the store described it: its customer and total. */
   order?: { number: number; customer: string; amount: string }
-  /** A draft order's lines, as the store described them: product, SKU and quantity (#488's card details). */
+  /** A draft order's lines, as the store described them: product, SKU and quantity. */
   details?: NonNullable<ActionCard['detail']>['rows']
   state: 'waiting' | typeof NEEDS_CHECK | 'sent'
 }
-/** A seeded permission; `routine` names the routine (routines.json) a routine grant was made for (Stage 2 S-41). */
+/** A seeded permission; `routine` names the routine (routines.json) a routine grant was made for. */
 type RawPermission = { id: string; operation: string; holder: string; grantedBy: string; grantedAt: string; scope?: string; routine?: string }
 /** A question the agent asked this person (actions.json `questions`): `next` is the agent's next line in its chat, per option. */
 type RawQuestion = { id: string; askedAt: string; chatId: string | null; question: string; options: string[]; next?: Record<string, string> }
@@ -68,7 +68,7 @@ type RawMessage = { id: string; role: 'user' | 'agent'; text?: string; part?: Me
 const raw = actionsRaw as {
   tool: string; shop: string; batches: RawBatch[]; batchResult: string
   refund: { id: string; askedBy: string; title: string; lines: string[]; askedAt: string; order: number; customer: string; amount: string; result: string }
-  /** A write on a tool connected by address that no one at Inhouse has reviewed (Stage 1 M4-U2b): an admins card in a chat of the signed-in person's. */
+  /** A write on a tool connected by address that no one at Inhouse has reviewed: an admins card in a chat of the signed-in person's. */
   closeTicket: { adminId: string; memberId: string; chatId: string; connection: { accountId: string; label: string }; title: string; lines: string[]; askedAt: string }
   ceilingSetAt: string
   ceiling: RawCeiling[]
@@ -80,7 +80,7 @@ const raw = actionsRaw as {
   tools: Record<ToolKey, { accountId: string; label: string }>
   operations: Record<string, RawOperation>
   singles: RawSingle[]
-  /** The card a Run now of "Monday reorder list" asks (Stage 2 S-41): what it says to post, and what its Always allow covers. */
+  /** The card a Run now of "Monday reorder list" asks: what it says to post, and what its Always allow covers. */
   routineAsk: { routine: string; line: string; always: string }
   resolved: Record<ActionResolution, string>
   lapsed: { paused: string; permission_removed: string; channel_not_listed: string; approver_not_allowed: string }
@@ -94,13 +94,13 @@ const raw = actionsRaw as {
  */
 export const ITEMS_PAGE = 100
 export const FIRST_LINES = 10
-/** An id the demo makes for something that happens (a follow-up's turn and run): its sample id's tail under this page load's session, so what a saved chat state holds by id (a hidden message, a rating) never meets a new one (#771). */
+/** An id the demo makes for something that happens (a follow-up's turn and run): its sample id's tail under this page load's session, so what a saved chat state holds by id (a hidden message, a rating) never meets a new one. */
 const scoped = (session: string, id: string): string => `${id.slice(0, 2)}${session.padEnd(12, '0').slice(0, 12)}${id.slice(-9).padStart(10, '0')}`
 /** How long after a card settles (or a question is answered) the agent picks its chat up again. */
 const RESUME_AFTER_MS = 3_000
 /** The client's words for any 403 whose body has no message of its own (src/agent/http/schemas.ts), as an admin's refused ceiling change reads. */
 const FORBIDDEN_TEXT = "You can't do that."
-/** The demo's hold, as the product's (N11). */
+/** The demo's hold, as the product's. */
 export const DEMO_HOLD_MS = 10_000
 /** The card a routine's run asks (`routineAsk`): one id, as the sample cards' are. */
 export const ROUTINE_ASK_ID = 'ac_demoRoutineAsk0000000'
@@ -111,7 +111,7 @@ const TOOL = { accountId: `shopify:${raw.shop}`, label: raw.tool }
 const MEMBER_REFUND = 'ac_demoSamRefund000000000'
 /** Whom an admins card waits for, as the server says it (server/outbox/words.ts `WAITING_FOR_ADMIN`). */
 const WAITING_FOR_ADMIN = 'an admin'
-/** The brand's own grant, held by no one member: what an admin's alerts mark gives (M2-N). */
+/** The brand's own grant, held by no one member: what an admin's alerts mark gives. */
 const BRAND = 'brand'
 const POST = 'slack.channel.post'
 
@@ -133,13 +133,13 @@ export interface MockActionsHost {
   session: string
   /** Whether the agent is paused: no approval is taken then (the outbox's gate). */
   paused(): boolean
-  /** Stage 2 S-40: the connected tool an Admin marked "members can approve" now (`t:mcp_member_approve`), or null. */
+  /** The connected tool an Admin marked "members can approve" now (`t:mcp_member_approve`), or null. */
   membersApprove(): string | null
   /** A card changed by itself (a Pause sent it back): the `action.updated` the real client hears. */
   changed(u: { actionId: string; rev: number }): void
   /** A card in its hold was sent back by a Pause: the approver's bell notice ("Approval sent back"). */
   sentBack(u: { actionId: string; rev: number; atMs: number }): void
-  /** A waiting card the mark stopped covering went to the admins (S-40): their bell notice, "Approval waiting". */
+  /** A waiting card the mark stopped covering went to the admins: their bell notice, "Approval waiting". */
   handedOver(u: { actionId: string; rev: number; atMs: number }): void
 }
 
@@ -151,17 +151,17 @@ type Item = ActionItem & { records: number; units: number }
  */
 interface Row {
   card: ActionCard; sendAtMs: number | null; items: Item[]; waitingCan: ActionCard['can']; operation?: string
-  /** Stage 2 A4: where its Always allow's permission applies, when not its operation's whole scope (one exact tag set). */
+  /** Where its Always allow's permission applies, when not its operation's whole scope (one exact tag set). */
   where?: string
   /** When the card became final (it went out, or was said no to): the agent picks the chat up again just after (the late answer). */
   finalAtMs?: number
-  /** Stage 2 S-41: the routine whose run asked this card: its Always allow is a grant for that routine only. */
+  /** The routine whose run asked this card: its Always allow is a grant for that routine only. */
   routine?: { id: string; name: string }
   /** A card only one of the two views has: the admin's view of a teammate's refund, the member's own (the same card, asked by them). */
   only?: 'admin' | 'member'
   /**
-   * Stage 2 S-40 (PR #915 GPT H2): the mark was written since this card was made, so it no longer covers it whatever it
-   * names now (the server pins the mark's revision on the card, 0898).
+   * The mark was written since this card was made, so it no longer covers it whatever it
+   * names now (the server pins the mark's revision on the card).
    */
   markMoved?: true
 }
@@ -200,7 +200,7 @@ function usd(amount: string): string {
   const [whole, cents = '00'] = amount.split('.')
   return `$${whole!.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${cents.padEnd(2, '0')}`
 }
-/** One order's detail row, as the real card carries it (#488): its name, customer and total. */
+/** One order's detail row, as the real card carries it: its name, customer and total. */
 const orderDetail = (order: number, customer: string, amount: string): NonNullable<ActionCard['detail']> =>
   ({ rows: [{ ref: `Order ${order}`, order: `#${order}`, customer, amount: usd(amount), currency: 'USD' }] })
 
@@ -213,7 +213,7 @@ function batchRow(h: MockActionsHost, b: RawBatch): Row {
   const first = items.slice(0, FIRST_LINES)
   const firstLines = first.map(i => i.line)
   const can = { ...NONE, approve: true, deny: true }
-  // One that already went out in part (M3-B): each item went out or didn't, and the card says how many did, in the server's words.
+  // One that already went out in part: each item went out or didn't, and the card says how many did, in the server's words.
   const failed = new Set(settled?.failed ?? [])
   const done = settled ? items.map(i => (failed.has(i.n) ? { ...i, state: 'failed' as const, result: raw.resolved.failed } : { ...i, state: 'sent' as const, result: raw.resolved.sent })) : items
   return {
@@ -249,9 +249,9 @@ function refundRow(h: MockActionsHost, view: 'admin' | 'member'): Row {
 }
 
 /**
- * The unreviewed write the signed-in person asked in their chat (Stage 1 M4-U2b, N46): an admins card, exact, `unreviewed`, one call, never
+ * The unreviewed write the signed-in person asked in their chat: an admins card, exact, `unreviewed`, one call, never
  * grantable. As an Admin they approve it; "View as" a Member they see it wait for an admin and may withdraw it (its twin, as the refund's).
- * Stage 2 S-40: the Member's twin was asked while Larkdesk was marked "members can approve" (the demo starts so), so it is theirs
+ * The Member's twin was asked while Larkdesk was marked "members can approve" (the demo starts so), so it is theirs
  * to approve; once the mark stops covering it, it is the admins' for good, as the server hands it over (`memberApproves`, a
  * new rev, so a reload keeps it).
  */
@@ -278,7 +278,7 @@ function operationOf(key: string): RawOperation {
 function singleRow(h: MockActionsHost, s: RawSingle): Row {
   const op = operationOf(s.operation)
   const mine = s.askedBy === undefined
-  // Only the asker answers their own ask (N15): an admin sees a teammate's with no buttons, under Waiting on your team. An
+  // Only the asker answers their own ask: an admin sees a teammate's with no buttons, under Waiting on your team. An
   // operation that is always exact (a stock reduction: it can't be undone) offers Approve and No, never Always allow.
   const waitingCan = mine ? (s.exact ? { ...NONE, approve: true, deny: true } : ASK_CAN) : NONE
   const can = s.state === 'waiting' ? waitingCan : s.state === NEEDS_CHECK && mine ? { ...NONE, resolve: true } : NONE
@@ -310,7 +310,7 @@ function grantOf(operation: string): { perDay: number; unitsMax: number } {
   if (perDay === null || unitsMax === null) throw new Error(`Sample data: "${operation}" has no grant, so no permission can name it.`)
   return { perDay, unitsMax }
 }
-/** The most a grant lets through in a day: the grant's own count under the Inhouse team's ceiling (N23). */
+/** The most a grant lets through in a day: the grant's own count under the Inhouse team's ceiling. */
 const effectivePerDay = (operation: string): number => Math.min(grantOf(operation).perDay, operationOf(operation).ceilingPerDay)
 function permissionOf(g: Grant, admin: boolean): Permission {
   const op = operationOf(g.operation)
@@ -319,7 +319,7 @@ function permissionOf(g: Grant, admin: boolean): Permission {
     scope: scopeOf(g), perDay: grantOf(g.operation).perDay,
     limits: { perDay: grantOf(g.operation).perDay, unitsMax: Math.min(grantOf(g.operation).unitsMax, op.ceilingUnitsMax), unitsLabel: op.unitsLabel, effectivePerDay: effectivePerDay(g.operation) },
     grantedBy: g.grantedBy, grantedAt: instant(g.grantedAt), ...(g.routine ? { routine: g.routine } : {}),
-    // An admin may remove anyone's, a member only their own, and the brand's is an admin's to remove (N15).
+    // An admin may remove anyone's, a member only their own, and the brand's is an admin's to remove.
     can: { remove: admin || g.holder !== BRAND },
   }
 }
@@ -369,7 +369,7 @@ export class MockActions {
     }))
   }
   /**
-   * Stage 2 S-41 (#912): a Run now of a team routine that posts to a channel asks its write as a card with "Always allow for
+   * A Run now of a team routine that posts to a channel asks its write as a card with "Always allow for
    * this routine" (a grant for that routine only). One waiting card at a time per routine. Where the demo shows no actions, none.
    */
   routineAsk(routine: { id: string; name: string }) {
@@ -491,10 +491,10 @@ export class MockActions {
       row.items = row.items.map(i => ({ ...i, state: 'withdrawn' as const }))
       row.finalAtMs = this.h.now()
     } else {
-      // Always allow grants the operation's permission to the asker, with its default limits (N10, N23), and the card goes
+      // Always allow grants the operation's permission to the asker, with its default limits, and the card goes
       // out under it.
-      // A channel that isn't listed gets no permission (one for it can't stand, #653): the answer goes through the hold and lapses at its end.
-      // Stage 2 A4: a tag card's permission covers its exact tags only (`where`), so another tag still asks.
+      // A channel that isn't listed gets no permission (one for it can't stand): the answer goes through the hold and lapses at its end.
+      // A tag card's permission covers its exact tags only (`where`), so another tag still asks.
       const permissionId = choice === 'always' && row.operation && this.listed(row.operation) ? this.grant(row.operation, c.askedBy, row.where, row.routine) : undefined
       row.sendAtMs = this.h.now() + DEMO_HOLD_MS
       row.card = { ...rest, state: 'approved', rev: c.rev + 1, can: { ...NONE, undo: true }, ...(batch ? { batch } : {}), ...(permissionId ? { permissionId } : {}) }
@@ -519,7 +519,7 @@ export class MockActions {
     return this.view(row)
   }
   /**
-   * The asker takes back an admins card they asked (N25): the member's own refund. An admin asked none that someone else
+   * The asker takes back an admins card they asked: the member's own refund. An admin asked none that someone else
    * answers, so for them it is refused as the server would.
    */
   withdraw(id: string, ifRev: number): ActionCard {
@@ -540,7 +540,7 @@ export class MockActions {
   }
 
   /**
-   * The agent was paused (N12): every card still in its hold goes back to waiting, with the server's words for why, its
+   * The agent was paused: every card still in its hold goes back to waiting, with the server's words for why, its
    * buttons back, and a notice to its approver. One that already went out stays sent.
    */
   pause() {
@@ -550,20 +550,20 @@ export class MockActions {
     }
   }
   /**
-   * A card in its hold goes back to waiting (N12): with the server's words for why, its buttons back, no permission behind
+   * A card in its hold goes back to waiting: with the server's words for why, its buttons back, no permission behind
    * it any more, an `action.updated` and a notice to its approver.
    */
   /**
-   * Stage 2 S-40: the member's own Larkdesk card follows the mark, as the server's answer and claim read it. Marked, it's
+   * The member's own Larkdesk card follows the mark, as the server's answer and claim read it. Marked, it's
    * theirs to answer (a person card, Approve and No); not marked, it waits for an admin and they may withdraw it. An approval
    * whose mark was removed during the hold isn't sent: it waits again (true when it sent the card back).
    */
   /**
-   * Stage 2 S-40 (PR #915 review round 1): the Member's twin and the mark, as the server has them. While it waits as theirs
+   * The Member's twin and the mark, as the server has them. While it waits as theirs
    * and the mark stops covering it, it goes to the admins (db/settings.ts, in the mark's own write: a new rev); approved
    * and the mark not covering it at the end of the hold, it lapses (the approver may no longer approve it) and goes to the
    * admins (claim.ts `lapseStmts`). Either way it never comes back to them, the mark returned or not. The mark covers it
-   * only as it was when the card was made (PR #915 GPT H2): written since (moved, removed, put back or saved again), never.
+   * only as it was when the card was made: written since (moved, removed, put back or saved again), never.
    */
   private memberApproves(row: Row): boolean {
     if (row.card.approverKind !== 'person') return false
@@ -586,7 +586,7 @@ export class MockActions {
     row.card = { ...row.card, approverKind: 'admins', waitingFor: WAITING_FOR_ADMIN }
   }
   /**
-   * Stage 2 S-40: the mark was just saved, a new revision whatever it names, so it no longer covers the Member's twin: waiting,
+   * The mark was just saved, a new revision whatever it names, so it no longer covers the Member's twin: waiting,
    * it goes to the admins now, as the server's write does; approved, it lapses at the end of its hold.
    */
   handOver() {
@@ -617,14 +617,14 @@ export class MockActions {
     const admin = this.h.role() === 'admin'
     return this.grants.filter(g => this.h.hasTool(operationOf(g.operation).tool) && this.grantListed(g) && (admin || g.holder === this.h.meId))
   }
-  /** Whether an operation's channel, if it posts to one, is listed (#653): a permission for an unlisted one can't stand. */
+  /** Whether an operation's channel, if it posts to one, is listed: a permission for an unlisted one can't stand. */
   private listed(operation: string): boolean {
     const op = operationOf(operation)
     return op.tool !== 'slack' || this.h.listedChannels().includes(op.scope.replace(/^#/, ''))
   }
   private grantListed(g: Grant): boolean { return operationOf(g.operation).tool !== 'slack' || this.h.listedChannels().includes(scopeOf(g).replace(/^#/, '')) }
   /**
-   * The channel list changed (#653): a permission to post to a channel no longer listed is revoked, and a post still in
+   * The channel list changed: a permission to post to a channel no longer listed is revoked, and a post still in
    * its hold goes back to waiting with the server's words, as the product's unlisting does.
    */
   channelsChanged() {
@@ -644,7 +644,7 @@ export class MockActions {
     this.endGrant(g)
     return this.permissions()
   }
-  /** A grant ends: a card still in its hold under it doesn't go out (#658), it waits for an OK again, as the server's. */
+  /** A grant ends: a card still in its hold under it doesn't go out, it waits for an OK again, as the server's. */
   private endGrant(g: Grant) {
     this.grants = this.grants.filter(x => x !== g)
     for (const row of this.rows) {
@@ -661,7 +661,7 @@ export class MockActions {
     return id
   }
   /**
-   * The alerts mark moved (M2-N: "an admin marking a channel for alerts is the brand's grant for that channel", N27): the
+   * The alerts mark moved ("an admin marking a channel for alerts is the brand's grant for that channel"): the
    * brand's old standing permission to post ends, and an admin's mark onto `channel` (null: off every channel) makes a new
    * one, for the whole team, at the operation's default limit. The Inhouse team's mark gives none, and neither does a
    * member's (a member can't mark).
@@ -745,7 +745,7 @@ export class MockActions {
 
   /**
    * Every operation's row, as an admin reads them (the demo is the admin's view): the Inhouse team's values, read-only for
-   * an admin, with editing on in the build (`CEILING_EDIT_ON`, true since M3-J: `writesOff` false, `can.edit` the Inhouse
+   * an admin, with editing on in the build (`CEILING_EDIT_ON`, now true: `writesOff` false, `can.edit` the Inhouse
    * team's alone). Only admins and the Inhouse team read it (route 150): a member is refused.
    */
   ceiling(): CeilingList {

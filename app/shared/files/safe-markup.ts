@@ -1,4 +1,4 @@
-// HTML and SVG files made safe at save (S-20, W9): what is stored, previewed and downloaded is the result, never the bytes
+// HTML and SVG files made safe at save: what is stored, previewed and downloaded is the result, never the bytes
 // as sent. Both the Worker (every save: the runner's PUT, a Library upload, a chat attachment) and the runner (before it
 // hashes and sends a file, so its hash is of the stored bytes) run the same code, and both are fixed points: running one
 // on its own output changes nothing, which is how the Worker checks a runner's file is already safe.
@@ -36,7 +36,7 @@ export const HTML_STAMP = `${HTML_CSP_META}${HTML_NO_RTC}`
 // A doctype after only well-formed leads the parser skips the same way: ASCII whitespace (JS's `\s` is wider), comments
 // closed by `-->` or `--!>` (but not `<!-->` or `<!--->`, which close at once and leave what follows as text) and a `<?`
 // bogus comment, which ends at its first `>`. A comment's body never holds a terminator, so the regex can't run a comment
-// past its real end (into a script) to reach a doctype written inside it. Review round 2 (Sonnet): a licence comment or
+// past its real end (into a script) to reach a doctype written inside it. A licence comment or
 // an XML declaration before the doctype keeps the page in standards mode.
 const LEAD = /(?:[ \t\n\f\r]*(?:<!--(?!-?>)(?:(?!--!?>)[\s\S])*--!?>|<\?[^>]*>))*[ \t\n\f\r]*<!doctype(?=[ \t\n\f\r>])[^>]*>/iy
 

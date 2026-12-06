@@ -37,7 +37,7 @@ describe('a problem with no real draft', () => {
   })
 
   test('the sample findings have no draft, every other sample draft is a real one, and any one of lines, text, items or run lines makes it real', () => {
-    // #726: what the product can't do yet is a finding (noticed, with a suggested next step), never a draft to approve.
+    // What the product can't do yet is a finding (noticed, with a suggested next step), never a draft to approve.
     const FINDINGS = ['oversell', 'stock', 'po']
     expect(sample.problems.filter(q => !hasDraft(q)).map(q => q.id)).toEqual(FINDINGS)
     for (const q of sample.problems) {

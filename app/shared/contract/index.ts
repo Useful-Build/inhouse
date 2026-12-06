@@ -29,17 +29,16 @@ export * from './grants.ts'
 export * from './paging.ts'
 export * from './me.ts'
 export * from './requests.ts'
-// P3 (PR0's placeholders, filled by their owners).
 export * from './runs.ts'
 export * from './chats.ts'
 export * from './attachments.ts'
-// P5 (p5-w4): the Slack channels listed for notices.
+// The Slack channels listed for notices.
 export * from './notify-slack.ts'
-// Stage 1 (W0-A): actions, permissions, questions and jobs.
+// Actions, permissions, questions and jobs.
 export * from './actions.ts'
 export * from './permissions.ts'
 export * from './questions.ts'
 export * from './jobs.ts'
 export * from './ceiling.ts'
-// Stage 1 M4 (M4-A): connecting a tool by address.
+// Connecting a tool by address.
 export * from './connections.ts'

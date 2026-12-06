@@ -50,7 +50,7 @@ const mainFor = (name: string) =>
   : name === 'told-not-saved' ? notSavedReq
   : name.startsWith('memory-recall') || name === 'memory-reword-team-ref' || readSideSearch.has(name) ? recallReq
   : mainReq
-/** S-04: the person's words, then the server's not-saved line as the prompt's last line (composeTurnPrompt). */
+/** The person's words, then the server's not-saved line as the prompt's last line (composeTurnPrompt). */
 const NOT_SAVED_LINE = `${NOT_SAVED_LINE_START}, so the person didn't get it: ${NOT_SAVED_NAME_REASON}. If it matters to what they asked, say so plainly and offer it again in a type Inhouse keeps; don't say it was saved.]`
 const withNotSaved = (messages: Msg[]): Msg[] => messages.map((m, i) => (i === messages.length - 1 && m.role === 'user' && typeof m.content === 'string' ? { ...m, content: `${m.content}\n\n${NOT_SAVED_LINE}` } : m))
 const notSavedReq = (messages: Msg[], stream = false) => mainReq(withNotSaved(messages), stream)
@@ -248,7 +248,7 @@ describe('the scripted model', () => {
   })
 })
 
-// count_tokens (P3 R3), as the token counting docs describe it (read 2026-11-20). Ways it could fail: a body the real
+// count_tokens, as the token counting docs describe it (read 2026-11-20). Ways it could fail: a body the real
 // endpoint refuses gets a count (so the Worker's fallback never runs in tests); a refusal isn't the documented
 // invalid_request_error 400; a countable body is refused, or the count isn't `{ input_tokens }`.
 describe('count_tokens', () => {
@@ -372,7 +372,7 @@ describe('branches', () => {
   })
 })
 
-// The structured scenarios (R3 follow-up): `structured` answers with StructuredOutput matching STRUCTURED_SCHEMA;
+// The structured scenarios: `structured` answers with StructuredOutput matching STRUCTURED_SCHEMA;
 // `structured-retries` answers it with input that never matches, at every position, so the SDK gives up first.
 describe('structured scenarios', () => {
   it('structured: turn 0 calls StructuredOutput with the answer, which matches the schema by hand', async () => {
@@ -396,7 +396,7 @@ describe('structured scenarios', () => {
   })
 })
 
-// The morning check's two endings (P4): the read's own `is_error` picks the answer. Ways it could fail: a failed read (the
+// The morning check's two endings: the read's own `is_error` picks the answer. Ways it could fail: a failed read (the
 // remote proof's outage shop) still answers the one-item result, a read that went through answers the outage result, or the
 // closing turn after the outage result misses (the branch's position past its own turns).
 describe('morning-check: the answer follows whether the read failed', () => {
@@ -437,7 +437,7 @@ describe('morning-check: the answer follows whether the read failed', () => {
 
 // The requests the real CLI sent (fixtures/cli-requests.json: SDK 0.3.328, the runner's tool list, captured over
 // loopback). Each must take its scripted turn on the first try: a miss there is a 400 the CLI's step-down retries
-// (Q2 saw 3 refused calls before turn 0, and turn 1 never matching).
+// (3 refused calls were seen before turn 0, and turn 1 never matching).
 describe("the real CLI's requests", () => {
   const captured = JSON.parse(readFileSync(new URL('../../../test/scripted-model/fixtures/cli-requests.json', import.meta.url), 'utf8')) as Record<string, Record<string, MessagesRequest>>
   const post = (body: MessagesRequest) => new Request('http://proxy/model/v1/messages?beta=true', { method: 'POST', body: JSON.stringify({ ...body, stream: false }) })
@@ -556,7 +556,7 @@ describe("the real CLI's requests", () => {
     expect(model.log.at(-1)).toMatchObject({ branch: 'page-summary', turn: 0, missed: false })
   })
 
-  // Q2 on fleet 7a6ce90: every runner run sets maxBudgetUsd, so the CLI ends turn 1 with its budget line as a `system`
+  // On fleet 7a6ce90: every runner run sets maxBudgetUsd, so the CLI ends turn 1 with its budget line as a `system`
   // message after the tool's result; the result must still be found there, and a missing one must still miss.
   it.each([
     ['webfetch-allowed', ['WebFetch'], ['Read the page.']],
@@ -601,7 +601,7 @@ describe("the real CLI's requests", () => {
     expect(model.misses.map((m) => m.reason)).toEqual(['the request does not match the turn: the result for toolu_scripted_fetch_refused has is_error false, not true; it says: "refused by the egress"'])
   })
 
-  // Q2 (fleet 9390b3c): webfetch-allowed's turn 1 saw is_error true, and the side request's own miss sat only in the
+  // On fleet 9390b3c, webfetch-allowed's turn 1 saw is_error true, and the side request's own miss sat only in the
   // tool_result, which nobody could read. The miss now quotes the result (capped), so the visible error carries it.
   it("webfetch-allowed: an errored fetch's miss quotes what the result says, capped", async () => {
     const turn1 = captured['webfetch-allowed']!['turn1-budget']!

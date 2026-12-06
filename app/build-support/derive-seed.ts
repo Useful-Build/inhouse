@@ -1,4 +1,4 @@
-// Each property's own seed, derived from the run's one seed (#968 review H1): the run's seed replays the whole run, and
+// Each property's own seed, derived from the run's one seed: the run's seed replays the whole run, and
 // no two properties draw the same inputs because they ran in the same run. Pure: build-support/prop-seed.ts calls it
 // for every property, keyed by its file, its test and its place among that test's properties.
 

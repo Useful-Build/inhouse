@@ -3,7 +3,7 @@
 //  1. the product shows a setting nothing reads (Language, Text size, Two-step sign-in, Tone, Signs emails as), or the
 //     demo loses one of them;
 //  2. a menu, the palette or a deep link still offers Who approves what, Run limits, Notifications or Stage and plan (gone
-//     from the product with M2-I and from the demo with decision A13, option B), or the demo loses a product page;
+//     from both builds), or the demo loses a product page;
 //  3. the limits section keeps its "Approvals and limits" name with only the Spending cap left in it;
 //  4. Pause Inhouse agent is missing from the page that keeps the Spending cap (nothing else in the product can pause at
 //     Act or Run), or still sits on Run limits;
@@ -76,8 +76,8 @@ describe('the menu, the palette and the deep links (failures 2 and 3)', () => {
     expect(settingsTabs(false)).toEqual(SETTINGS_PAGES.map(p => p.id))
     expect(ids(true)).toEqual(expect.arrayContaining(['you-general', 'you-memory', 'you-permissions', 'team-agent', 'team-modes', 'team-memory', 'team-spend', 'team-members', 'team-data', 'team-audit']))
   })
-  // Stage 1 M2-I: the product has no stages. Its Env is the Act view it is pinned to (store.ts `useCtx`). The audit log is
-  // history: a line written before the retirement keeps its words (N17), so it isn't read here.
+  // The product has no stages. Its Env is the Act view it is pinned to (store.ts `useCtx`). The audit log is
+  // history: a line written before the retirement keeps its words, so it isn't read here.
   it('no Settings page, title or section names a stage, in the product or the demo (A13)', () => {
     const slack = { connected: ['slack'], channels: [] }
     for (const product of [true, false]) for (const sec of menuFor(slack, product)) {

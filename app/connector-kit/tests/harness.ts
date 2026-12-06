@@ -1,4 +1,4 @@
-// Runs a connector module in plain Node against the REST fixture, standing in for the hub's capability (Stage 1 M4-P2). The
+// Runs a connector module in plain Node against the REST fixture, standing in for the hub's capability. The
 // real capability (hub/connections/connector.ts) is tested in workerd by example.workers.test.ts; this one only has to be as
 // strict as the rules the connector must already keep: a read-mode capability answers `{ ok: false, refused: 'method' }` to
 // anything but GET and HEAD, the host must be the entry's, and the key is attached here, never by the connector.

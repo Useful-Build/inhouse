@@ -102,7 +102,7 @@ export function Tools() {
     return { k, d: toolDetail(data, k), bad: v.state === 'disconnected', dot: DOT_OF[v.state], last: v.listLine }
   }
   const counts = toolCounts(ctx)
-  // Stage 1 M4-U2a: the tools connected by address (route C lists them in `details` with the hub's word, never in `connected`).
+  // The tools connected by address (route C lists them in `details` with the hub's word, never in `connected`).
   const me = useSyncExternalStore(agent.subscribe, agent.me)
   const who = whoIs(me?.can, me?.role)
   const byConnection = Object.keys(tools.details).filter(k => tools.details[k]!.connection !== undefined && hit(tools.details[k]!.name, tools.details[k]!.desc))
@@ -113,12 +113,12 @@ export function Tools() {
   const nBeing = beingConnected.length + mcpSetUp.length
   // "5 of 6" while a tool is paused or disconnected: Connected never claims a tool the agent can't read now.
   const connectedCount = needle || (counts.reading + mcpReading === counts.connected + mcpWorked.length) ? nConnected : `${counts.reading + mcpReading} of ${counts.connected + mcpWorked.length}`
-  // Where the team hears from the agent (Slack, from Act): connected, but not a tool it reads (decision D6).
+  // Where the team hears from the agent (Slack, from Act): connected, but not a tool it reads.
   const channels = tools.channels.filter(c => hit(c.name, c.desc))
   const requestCustom = () => openTeam('tool')
   const { manage } = useToolControls()
-  // Stage 1 M4-U1: the Inhouse team connects a tool by its address (its own page). Never for an Admin or a Member, and not in the
-  // demo, which shows only what a brand's people see (D3).
+  // The Inhouse team connects a tool by its address (its own page). Never for an Admin or a Member, and not in the
+  // demo, which shows only what a brand's people see.
   const byAddress = manage && demo === null
   const [connecting, setConnecting] = useState<string | null>(null)
   useResetOnRestore(() => setConnecting(null))
@@ -143,7 +143,7 @@ export function Tools() {
       </div>
       <Separator className="mt-6.5 mb-4.5 bg-border" />
       <ShowSetup />
-      {/* The connections by address couldn't be read just now: the list below is the built-in tools only, and says so (M4-R2's flag). */}
+      {/* The connections by address couldn't be read just now: the list below is the built-in tools only, and says so. */}
       {tools.connectionsUnreadable === true && (
         <p role="status" data-connections-unreadable className="mb-4.5 text-sm text-pretty text-warning-text">
           {"We couldn't read the tools connected by address, so they aren't listed here. Reload to try again."}
@@ -288,7 +288,7 @@ export function ToolPage() {
   const route = toolRoute(data.tools, key, data.resources.tools.status)
   if (route === 'wait') return <ToolsLoading />
   if (route === 'failed') return <ToolsFailed />
-  // Stage 1 M4-U2a: a tool connected by address has its own page (the hub's word, by the viewer's role).
+  // A tool connected by address has its own page (the hub's word, by the viewer's role).
   const found = Object.hasOwn(details, key) ? details[key] : undefined
   if (found?.connection !== undefined) return <McpToolPage key={key} toolKey={key} detail={found} connection={found.connection} />
   // A channel that is also a tool the agent reads (Slack) gets the tool page, which carries the controls.
@@ -316,7 +316,7 @@ function ToolsFailed() {
   )
 }
 
-/** A channel's page (Slack): where the team hears from the agent. Not a tool it reads, so no abilities or questions (D6). */
+/** A channel's page (Slack): where the team hears from the agent. Not a tool it reads, so no abilities or questions. */
 function ChannelPage({ channel: c }: { channel: ToolChannel }) {
   const ctx = useCtx()
   const go = useUi(s => s.go)
@@ -376,7 +376,7 @@ function ToolDetailPage() {
   }
   const onPause = () => {
     // The agent has already sent the person a notice if the save failed; this only keeps the rejection from going unhandled.
-    // U-17: the toast once the switch is saved.
+    // The toast once the switch is saved.
     agent.setToolPaused(key, !off).then(() => {
       if (off) { showToast(`Your Inhouse agent can read ${A.name} again`); return }
       showToast(`Access paused. Your Inhouse agent has stopped reading ${A.name}.`, { undo: () => { agent.setToolPaused(key, false).catch(() => {}); clearToast() } })

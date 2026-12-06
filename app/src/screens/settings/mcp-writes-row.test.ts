@@ -1,4 +1,4 @@
-// Stage 2 A6 (decision 10): the master switch for writes in tools connected by address, on Settings > What the agent can
+// The master switch for writes in tools connected by address, on Settings > What the agent can
 // do. Ways it can fail:
 //  1. the row writes another key, or its switch isn't the technical `t:mcp_writes` (so an Admin could flip it);
 //  2. an Admin gets a switch (only the Inhouse team writes it), or the Inhouse team gets text;

@@ -1,4 +1,4 @@
-// The product target's end of a turn that parks on a question (Stage 1 M2-H: `question_ask` is on in the eval build).
+// The product target's end of a turn that parks on a question (`question_ask` is on in the eval build).
 // Ways it could fail, written first:
 //  - a lone `question_ask` leaves the chat waiting with no answer and no end row, and the chat loop polls until its timeout;
 //  - another chat's question, or one already answered, is taken as this turn's end;

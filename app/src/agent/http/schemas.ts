@@ -44,13 +44,13 @@ import {
 /**
  * Route 57 as the client reads it: the server's strict `TodayAnswerSchema` with unknown keys dropped, not refused, at
  * every object level. The app reloads only when a chunk fails to load, so a tab open across a deploy that adds a key
- * (as build 2 added `newAt` and `check`) would otherwise fail every Today read until a reload. The server stays strict.
+ * (such as `newAt` and `check`) would otherwise fail every Today read until a reload. The server stays strict.
  */
 /** Route 58's answer (and a conflict's record) as the client reads it: `TodayAsideSchema` with unknown keys dropped, as above. */
 export const TodayAsideReadSchema: z.ZodType<TodayAside> = z.object(TodayAsideSchema.shape)
 
 const S = TodaySummarySchema.shape
-/** Today build 2, PR 3: the summary as the client reads it, unknown keys dropped at every level (as above). */
+/** The summary as the client reads it, unknown keys dropped at every level (as above). */
 export const TodaySummaryReadSchema: z.ZodType<TodaySummary> = z.object({
   ...S,
   sales: z.object(S.sales.unwrap().shape).nullable(),
@@ -69,42 +69,42 @@ export const TodayAnswerReadSchema: z.ZodType<TodayAnswer> = z.object({
 export const ANSWERS = {
   me: MeSchema, settings: SettingsListSchema, setting: SettingRecordSchema, members: pageOf(MemberRecordSchema), member: MemberRecordSchema,
   audit: AuditPageSchema, grants: GrantsListSchema, grant: SupportGrantSchema, photo: PhotoResultSchema, usage: UsageDataSchema,
-  // P3 (W6): routes 43 to 45.
+  // Routes 43 to 45.
   memory: MemoryDataSchema, memoryLine: MemoryLineSchema,
-  // P6a (W2): the waiting team facts (route 77; route 78 answers `memoryLine`).
+  // The waiting team facts (route 77; route 78 answers `memoryLine`).
   waitingMemory: WaitingMemoryListSchema,
-  // P3 (W5): chats (routes 22 to 28 and 49), turns (29 to 33), pause (35 to 37) and the model list (38).
+  // Chats (routes 22 to 28 and 49), turns (29 to 33), pause (35 to 37) and the model list (38).
   chatList: ChatListSchema, chatPage: ChatPageSchema, chat: ChatSummarySchema, chatItems: z.object({ items: z.array(ChatSummarySchema) }),
   dictation: z.object({ text: z.string() }),
   chatFile: UploadResultSchema, sendTurn: SendTurnResultSchema, ack: z.looseObject({}), activeRuns: ActiveRunsSchema, trace: TraceSchema, pause: PauseStateSchema,
   models: z.object({ default: z.string().nullable(), modes: z.array(ModelModeSchema) }),
-  // P5 (W3): the Tools page, routes C to E and W1's connect start.
+  // The Tools page, routes C to E and the connect start.
   tools: ToolsDataSchema, toolPaused: ToolPausedResultSchema, toolDisconnect: ToolDisconnectResultSchema, toolConnect: ToolConnectResultSchema,
-  // P4 (W4): Activity (route 59) and the bell (route 60; route 61 answers `ack`).
+  // Activity (route 59) and the bell (route 60; route 61 answers `ack`).
   activityPage: ActivityPageSchema, notifications: NotificationsListSchema,
-  // P4 (W5): the Library (rows 62, 63, 65 and 66).
+  // The Library (rows 62, 63, 65 and 66).
   libraryPage: LibraryPageSchema, libraryFile: LibraryFileSchema, libraryFiles: LibraryFilesSchema,
-  // P4 (W2): the Routines page (routes 52 to 56), and route 86.
+  // The Routines page (routes 52 to 56), and route 86.
   routines: RoutinesListSchema, routineState: RoutineStateSchema, routineRun: RoutineRunAnswerSchema, routineRuns: RoutineRunHistorySchema,
-  // P4 (W3): Today (routes 57 and 58).
+  // Today (routes 57 and 58).
   today: TodayAnswerReadSchema, todayAside: TodayAsideReadSchema,
-  // P5 (W4): the Slack notice channels, routes 73 to 75.
+  // The Slack notice channels, routes 73 to 75.
   notifyChannels: NotifyChannelListSchema, availableChannels: AvailableChannelsSchema,
-  // P6a (W3): the skills list (route 79); a skill's instructions (route 84) and a deleted brand skill (route 85).
+  // The skills list (route 79); a skill's instructions (route 84) and a deleted brand skill (route 85).
   skills: z.array(SkillDefSchema), skillPage: SkillPageSchema, skill: SkillDefSchema,
-  // P6a (W3): requests to the Inhouse team (routes 80, 81 and 83).
+  // Requests to the Inhouse team (routes 80, 81 and 83).
   teamRequests: TeamRequestsListSchema, teamRequest: TeamRequestRecordSchema,
-  // P8a D: Export everything's check (route 96).
+  // Export everything's check (route 96).
   dataExportCheck: DataExportCheckSchema,
-  // Stage 1 M2 (N18): the actions (routes 120 to 124), the permissions (110 and 111) and the questions (140 and 141).
+  // The actions (routes 120 to 124), the permissions (110 and 111) and the questions (140 and 141).
   actions: ActionsListSchema, actionCard: ActionCardSchema, permissions: PermissionsListSchema, permission: PermissionSchema, questions: QuestionsListSchema, question: QuestionSchema,
-  // Stage 1 M3-U (N33): a batch's full list (route 125).
+  // A batch's full list (route 125).
   actionItems: ActionItemsPageSchema,
-  // Stage 1 M1-D (N3): a chat's newest job (route 100) and a cancelled one (101).
+  // A chat's newest job (route 100) and a cancelled one (101).
   chatJob: ChatJobSchema,
-  // Stage 1 M3-C (N26): the Inhouse ceiling (route 150) and one operation's row after a change (151).
+  // The Inhouse ceiling (route 150) and one operation's row after a change (151).
   ceiling: CeilingListSchema, ceilingRow: CeilingRowSchema,
-  // Stage 1 M4-U1: a tool connected by address (routes 160 to 169). The key's route answers 204: no body.
+  // A tool connected by address (routes 160 to 169). The key's route answers 204: no body.
   connectionDetect: DetectAnswerSchema, connection: ConnectionDetailSchema, connectionSignIn: ConnectionSignInStartSchema, connectionTools: ConnectionToolsAnswerSchema,
   connectionConfirmed: ConfirmToolsResultSchema, connectionKeySaved: z.undefined(),
 }
@@ -124,14 +124,11 @@ export const BODIES = {
   createChat: CreateChatInputSchema, chatRename: ChatRenameInputSchema, chatPin: ChatPinInputSchema, chatIds: ChatIdsInputSchema, sendTurn: SendTurnInputSchema,
   toolPaused: ToolPausedInputSchema,
   notifyChannels: PutNotifyChannelsSchema,
-  // Stage 1 M2 (N18).
   answerAction: AnswerActionInputSchema, undoAction: UndoActionInputSchema, resolveAction: ResolveActionInputSchema,
-  // Stage 1 M3-U (N25): the asker's withdraw (route 126).
+  // The asker's withdraw (route 126).
   withdrawAction: WithdrawActionInputSchema,
   removePermission: RemovePermissionInputSchema, answerQuestion: AnswerQuestionInputSchema,
-  // Stage 1 M3-C (N26).
   updateCeiling: UpdateCeilingInputSchema,
-  // Stage 1 M4-U1.
   connectionDetect: DetectInputSchema, connectionPrepare: PrepareConnectionInputSchema, connectionCredential: ConnectionCredentialInputSchema, connectionConfirm: ConfirmToolsInputSchema,
 }
 

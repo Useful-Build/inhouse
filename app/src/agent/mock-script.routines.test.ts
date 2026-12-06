@@ -1,5 +1,5 @@
-// What the demo agent says to a request for a routine, a question, an off-script question and a seeded one, as a unit test
-// (codebase health round, CH-36 and CH-37). e2e/mock-behaviour.spec.ts proved these through the browser, a page load and a
+// What the demo agent says to a request for a routine, a question, an off-script question and a seeded one, as a unit test.
+// e2e/mock-behaviour.spec.ts proved these through the browser, a page load and a
 // 15 s wait per answer; the words are chosen in `buildScript`, so they are checked there. What the spec also proved and
 // stays in a browser (Regenerate updating the routine, the take-back and its Undo, Try again, a chip's click) is listed in
 // FEATURE_MAP.md's demo coverage map. Ways it can fail, written down first:

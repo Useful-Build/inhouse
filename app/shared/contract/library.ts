@@ -51,7 +51,7 @@ export const LibraryFileSchema = z.object({
   doc: DocPreviewSchema.optional(),
   table: z.object({ head: z.array(z.string()), rows: z.array(z.array(z.string())), total: z.string() }).optional(),
   /**
-   * HTML pages (S-20): the address of the page to show in a sandboxed frame (`sandbox="allow-scripts"`, never
+   * HTML pages: the address of the page to show in a sandboxed frame (`sandbox="allow-scripts"`, never
    * `allow-same-origin`): it runs its own script but reaches nothing else.
    */
   frame: z.string().optional(),

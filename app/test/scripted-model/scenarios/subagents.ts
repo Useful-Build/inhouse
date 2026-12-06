@@ -1,4 +1,4 @@
-// M1-P's helper scenario (N6, N19): the main agent starts the `researcher` helper once, the helper answers from its own
+// The helper scenario: the main agent starts the `researcher` helper once, the helper answers from its own
 // conversation (a branch; its task carries the scenario's marker), and the main agent answers with the helper's report. The
 // helper's one model call reports a large, exact usage, so its spend stands out on the turn's trace and the month's
 // ledger (e2e/api/helpers.spec.ts). The helper's requests are the ones whose system prompt carries the server's researcher

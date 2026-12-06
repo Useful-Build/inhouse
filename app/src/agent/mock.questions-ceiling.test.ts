@@ -1,4 +1,4 @@
-// The demo catch-up's PR 3 through the client the screens use: the agent's questions, the follow-up it adds once a card is
+// The demo's questions and ceiling through the client the screens use: the agent's questions, the follow-up it adds once a card is
 // settled (the late answer), a batch that partly went out, the "View as" switch, What the agent can do, the alerts channel's
 // standing permission and the seeded chats for the other write cards. Ways it can fail, written first:
 //  1. a question isn't listed oldest first, is listed where the scenario shows no actions, takes an answer that isn't one of
@@ -258,7 +258,7 @@ describe('What the agent can do (B9)', () => {
     expect(list.items.map(r => [r.title, r.enabled, r.approverKind])).toEqual([
       ['Add tags to orders', true, 'person'], ['Post messages to a channel', true, 'person'], ['Remove tags from orders', true, 'person'], ['Create draft orders', true, 'person'],
       ['Add stock', true, 'person'], ['Remove stock', true, 'person'], ['Refund orders', true, 'admins'],
-      // Stage 2 A6: a connected tool's writes, listed in every build now (its master switch is a setting of its own).
+      // A connected tool's writes, listed in every build now (its master switch is a setting of its own).
       ['Use a write tool', true, 'admins'],
     ])
     expect(list.items.find(r => r.operation === 'shopify.refund.create')).toMatchObject({ guardrails: ['money', 'customer'], measure: { kind: 'money', currency: 'USD' } })

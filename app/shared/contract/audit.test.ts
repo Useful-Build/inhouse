@@ -1,4 +1,4 @@
-// The audit arguments can't carry a person's name or email (decision Q3, p2-design.md section 8). Ways it can fail,
+// The audit arguments can't carry a person's name or email. Ways it can fail,
 // written down first:
 //  1. an action's field takes a name or an email (a member id field, a role, a key, a route);
 //  2. an extra field slips through (a `name` or `email` next to the member id);
@@ -52,13 +52,10 @@ const VALID: { [A in AuditAction]: Extract<AuditArgs, { action: A }> } = {
   'privacy.requested': { action: 'privacy.requested', requestId: 'pr_AAAAAAAAAAAAAAAAAAAAAA', topic: 'customers/redact', parsed: true },
   'privacy.closed': { action: 'privacy.closed', requestId: 'pr_AAAAAAAAAAAAAAAAAAAAAA', topic: 'shop/redact', by: 'release' },
   'restore.member_placeholder': { action: 'restore.member_placeholder', memberId: m, restoreId: '20261122T191611123Z-0a1b2c3d' },
-  // P5 (p5-w1)
   'tools.connect_start': { action: 'tools.connect_start', accountId: 'slack:workspace' },
   'tools.connect': { action: 'tools.connect', accountId: 'slack:workspace', outcome: 'scope_mismatch' },
-  // P5 (p5-w3)
   'tools.pause': { action: 'tools.pause', accountId: 'slack:workspace', paused: false },
   'tools.disconnect': { action: 'tools.disconnect', accountId: 'shopify:store', revoked: false },
-  // P5 (p5-w4)
   'notify.send': { action: 'notify.send', source: 'agent', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', kind: 'slack', target: 'C0TEST0001', outcome: 'posted', textLength: 5, noticeSha256: '0'.repeat(64) },
   'notify.channels': { action: 'notify.channels', added: ['C0TEST0001'], removed: [], alerts: null },
   'memory.approved': { action: 'memory.approved', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA', rev: 3 },
@@ -87,7 +84,6 @@ const VALID: { [A in AuditAction]: Extract<AuditArgs, { action: A }> } = {
   'question.answered': { action: 'question.answered', questionId: 'q_AAAAAAAAAAAAAAAAAAAAAA' },
   'question.expired': { action: 'question.expired', questionId: 'q_AAAAAAAAAAAAAAAAAAAAAA' },
   'ceiling.changed': { action: 'ceiling.changed', operation: 'shopify.order.tag_add', old: { enabled: false, perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 500 }, new: { enabled: true, perDayMax: 200, unitsMax: 100, bulkThreshold: 5, batchMax: 500 } },
-  // Stage 1 M4 (M4-A)
   'connection.prepared': { action: 'connection.prepared', accountId: 'mcp:helpdesk', transport: 'https', path: 'signin', generation: 1 },
   'connection.changed': { action: 'connection.changed', accountId: 'mcp:helpdesk', changed: ['admin_may_sign_in'] },
   'connection.trusted': { action: 'connection.trusted', accountId: 'mcp:helpdesk', trusted: true, policyRev: 4 },
@@ -122,7 +118,7 @@ describe('setting.changed (failure 3)', () => {
   /**
    * Every key whose value isn't a closed list of options or a switch: free text, the money field, an approver. The
    * free-text ones must be redacted; the others must refuse a name or an email by their value schema. `n:channel` and
-   * `g:mode` stay redacted until the server holds closed lists for them (p2-design.md section 6, departure in #94).
+   * `g:mode` stay redacted until the server holds closed lists for them.
    */
   const NON_ENUM = ['g:name', 'n:channel', 't:signs', 'g:mode', 's:cap', 'a:0'] as const
   it('covers the four free-text keys, all redacted', () => {
@@ -205,13 +201,13 @@ describe('P3 memory lines (W6, item 19)', () => {
   })
 })
 
-// P4 (wave-4 PR0, p4-orchestrator.md section 2). Ways it can fail, written down first:
-//  5. a P4 brand_data GET pattern is missing (Inhouse under a live grant then gets 503, "no line, no data"), or a
+// Routine, Library and Today lines. Ways it can fail, written down first:
+//  5. a brand_data GET pattern is missing (Inhouse under a live grant then gets 503, "no line, no data"), or a
 //     concrete path, a write pattern or a query gets in;
-//  6. a P4 line takes a name, a routine name, an instruction, a file name or an item title where an id, a count or a
-//     closed list belongs (failure 1 covers names and emails; these are the P4-shaped texts);
+//  6. a line takes a name, a routine name, an instruction, a file name or an item title where an id, a count or a
+//     closed list belongs (failure 1 covers names and emails; these are the routine, file and item texts);
 //  7. a count or a list goes out of its bounds (need 0 to 2, 1 to 3 changes each once, 1 to 100 files, bytes 1 to the cap);
-//  8. the Library's type list drifts from P3's chat file type list.
+//  8. the Library's type list drifts from the chat file type list.
 describe('P4 lines (wave-4 PR0)', () => {
   const P4_GET = ['/api/routines', '/api/today', '/api/activity', '/api/library', '/api/library/:id/download', '/api/routines/:id/runs']
   const rt = 'rt_AAAAAAAAAAAAAAAAAAAAAA'
@@ -276,7 +272,7 @@ describe('P4 lines (wave-4 PR0)', () => {
   it('library.uploaded: a file id, a type from the list and bytes 1 to 50 MiB (FILE_CAPS.maxFileBytes); never a file name (failures 6 and 7)', () => {
     for (const bytes of [1, FILE_CAPS.maxFileBytes]) expect(ok({ action: 'library.uploaded', fileId: f, contentType: 'text/csv', bytes }), String(bytes)).toBe(true)
     for (const bytes of [0, FILE_CAPS.maxFileBytes + 1, 2.5, '2048']) expect(ok({ action: 'library.uploaded', fileId: f, contentType: 'text/csv', bytes }), String(bytes)).toBe(false)
-    // S-20: HTML and SVG joined the list (kept made safe), as GIF did (S-16); the list is still closed.
+    // HTML and SVG are on the list (kept made safe), as GIF is; the list is still closed.
     for (const contentType of ['text/html', 'image/svg+xml', 'image/gif']) expect(ok({ action: 'library.uploaded', fileId: f, contentType, bytes: 10 }), contentType).toBe(true)
     for (const contentType of ['application/xhtml+xml', 'application/octet-stream', 'video/mp4', 'TEXT/CSV']) {
       expect(ok({ action: 'library.uploaded', fileId: f, contentType, bytes: 10 }), contentType).toBe(false)
@@ -300,7 +296,7 @@ describe('P4 lines (wave-4 PR0)', () => {
   it('today.set_aside: an item id (problem or status card) and a closed reason or null, never the item title (failure 6)', () => {
     for (const itemId of [
       'p_AAAAAAAAAAAAAAAAAAAAAA', 'p_check_2026-11-21_incomplete_AbCdEfGh', 'p_check_2026-11-21_failed_AAAAAAAAAAAAAAAAAAAAAA', 'p_check_2026-11-21_off_A1b2C3d4',
-      // Review fold: the not_run card (its tail hashes `<routineId>|<local date>`) and the quiet not_connected card.
+      // The not_run card (its tail hashes `<routineId>|<local date>`) and the quiet not_connected card.
       'p_check_2026-11-21_not_run_Zz09-_Zz', 'p_check_2026-11-21_not_connected_AbCdEfGhIjKlMnOpQrStUv',
     ]) {
       expect(ok({ action: 'today.set_aside', itemId, reason: 'dismissed' }), itemId).toBe(true)
@@ -319,7 +315,7 @@ describe('P4 lines (wave-4 PR0)', () => {
 
   it('appends its block after P3\'s, in this order', () => {
     const all = AuditActionSchema.options
-    // P5 W1 and P6a PR0 append their blocks after this one, so the check ends at P4's last action rather than at the list's end.
+    // Later blocks append after this one, so the check ends at this block's last action rather than at the list's end.
     expect(all.slice(all.indexOf('ops_task_revive'), all.indexOf('today.set_aside') + 1)).toEqual([
       'ops_task_revive',
       'routine.created', 'routine.updated', 'routine.enabled', 'routine.deleted', 'routine.restored', 'routine.run_now',
@@ -335,17 +331,17 @@ describe('P4 lines (wave-4 PR0)', () => {
   })
 })
 
-// Review fold (#237, high 2): Inhouse writes P4's brand data under a live grant, so support.access takes P4's write rows
+// Inhouse writes routine, Library and Today brand data under a live grant, so support.access takes their write rows
 // as closed pairs (PUT with the PUT list, POST with the POST list) or the request answers 503 ("no line, no data").
 describe('support.access write pairs (P4 review fold)', () => {
   const access = (method: unknown, route: unknown) => ok({ action: 'support.access', grantId: g, method, route })
-  /** Every write pair, written out here: P3's forget, then P4's from the briefs' route tables. */
+  /** Every write pair, written out here: the memory forget, then the routine, Today and Library ones. */
   const WRITES = [
     ['PUT', '/api/memory/brand/:id/forgotten'],
     ['PUT', '/api/routines/:id/enabled'], ['POST', '/api/routines/:id/run'], ['POST', '/api/routines/:id/delete'], ['POST', '/api/routines/:id/restore'],
     ['PUT', '/api/today/:id/aside'],
     ['POST', '/api/library/delete'], ['POST', '/api/library/restore'],
-    // P6a PR0: approving or rejecting a waiting team fact (route 78).
+    // Route 78: approving or rejecting a waiting team fact.
     ['PUT', '/api/memory/brand/:id/approved'],
   ] as const
   const READS = ['/api/members', '/api/memory', '/api/routines', '/api/today', '/api/activity', '/api/library', '/api/library/:id/download', '/api/memory/waiting', '/api/routines/:id/runs', '/api/data-access/export', '/api/data-access/export/check']
@@ -379,7 +375,7 @@ describe('support.access write pairs (P4 review fold)', () => {
 describe('P5 (p5-w1): connect lines carry an account id and a closed outcome only', () => {
   it("appends its block after P4's, in this order", () => {
     const all = AuditActionSchema.options
-    // Later phases append their blocks after this one, so the check ends at P5's last action rather than at the list's end.
+    // Later blocks append after this one, so the check ends at this block's last action rather than at the list's end.
     expect(all.slice(all.indexOf('today.set_aside'), all.indexOf('notify.channels') + 1)).toEqual(['today.set_aside', 'tools.connect_start', 'tools.connect', 'tools.pause', 'tools.disconnect', 'notify.send', 'notify.channels'])
   })
 
@@ -401,7 +397,7 @@ describe('P5 (p5-w1): connect lines carry an account id and a closed outcome onl
   })
 })
 
-// Review fold (#251): ConnectOutcomeSchema is the hub's HubErrorCode plus `ok`, both ways, so a new hub code can't
+// ConnectOutcomeSchema is the hub's HubErrorCode plus `ok`, both ways, so a new hub code can't
 // silently become `internal` at route B. A type check: tsc fails here on any drift.
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
 const outcomesAreHubCodes: Same<Exclude<ConnectOutcome, 'ok'>, HubErrorCode> = true
@@ -441,14 +437,14 @@ describe('P5 (p5-w4): notice lines carry ids, closed codes, a length and a hash 
   })
 })
 
-// P6a PR0 (docs/plans/2026-11-22-p6a-memory-skills.md, "PR0"). Ways it can fail, written down first:
+// Team memory, request and skill lines. Ways it can fail, written down first:
 //  9. memory.approved or memory.rejected takes the fact's text, a person, or a revision out of bounds, or no revision
 //     (the line must say which wording was decided);
 // 10. a team_request line takes the request's text or subject, a kind or status outside the closed lists, or `open`
 //     as a status change (a request is created open; a change only moves it to done, declined or withdrawn);
 // 11. support.access misses the waiting list (GET) or the approve route (PUT): Inhouse under a live grant then gets
 //     503 ("no line, no data"); or pairs either with another method, or takes a concrete path;
-// 12. the block lands anywhere but after P4's, or in another order.
+// 12. the block lands anywhere but after the routine block's, or in another order.
 describe('P6a lines (PR0)', () => {
   const mem = 'mem_AAAAAAAAAAAAAAAAAAAAAA'
   const tr = 'tr_AAAAAAAAAAAAAAAAAAAAAA'
@@ -511,7 +507,7 @@ describe('P6a lines (PR0)', () => {
   })
 
   it("appends its block after P4's, in this order (failure 12)", () => {
-    // After P4's, not right after: P5's block (fleet/connectors) lands between the two when P5 merges.
+    // After the routine block's, not right after: the tools and notices block lands between the two.
     const all = AuditActionSchema.options
     const at = all.indexOf('memory.approved')
     expect(at).toBeGreaterThan(all.indexOf('today.set_aside'))
@@ -558,7 +554,7 @@ describe('Stage 1 M3 (N25, N26): the ceiling line and who could answer', () => {
   })
 })
 
-// Stage 1 M4 (M4-A). Ways the connection lines can go wrong, written first: a line takes an address, a typed name, a
+// Connection lines. Ways the connection lines can go wrong, written first: a line takes an address, a typed name, a
 // server's tool name or a key; an account id that isn't a connection's; an edit that lists a part twice or none; a
 // confirm past the tool caps; the new hub codes missing from a connect's outcome.
 describe('Stage 1 M4 (M4-A): connection lines carry an account id, revisions, closed codes and counts only', () => {
@@ -568,7 +564,7 @@ describe('Stage 1 M4 (M4-A): connection lines carry an account id, revisions, cl
     expect(ok({ action: 'connection.changed', accountId: acct, changed: ['name', 'about', 'admin_may_sign_in', 'settings'] })).toBe(true)
     expect(ok({ action: 'connection.credential', accountId: acct, kind: 'client', outcome: 'client_fault' })).toBe(true)
     expect(ok({ action: 'connection.tool_changed', accountId: acct, tool: 'helpdesk_reply', defHash: 'f'.repeat(64), change: 'gone' })).toBe(true)
-    // P5's sign-in, pause and disconnect lines take a connection's account id as they are.
+    // The tools sign-in, pause and disconnect lines take a connection's account id as they are.
     expect(ok({ action: 'tools.connect', accountId: acct, outcome: 'needs_key' })).toBe(true)
     expect(ok({ action: 'tools.disconnect', accountId: acct, revoked: true })).toBe(true)
   })

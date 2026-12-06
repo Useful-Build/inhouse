@@ -1,4 +1,4 @@
-// The nightly connector check against the P0 test workspace (P5 W5 section 1). Runs only from a trusted workflow with the house
+// The nightly connector check against the test workspace. Runs only from a trusted workflow with the house
 // deployment's service token, never in ci.yml:
 //   NIGHTLY_BASE_URL=… NIGHTLY_ACCESS_CLIENT_ID=… NIGHTLY_ACCESS_CLIENT_SECRET=… NIGHTLY_SLACK_CHANNEL_ID=…
 //   NIGHTLY_SLACK_NOTICES_CHANNEL_ID=… [NIGHTLY_HOUSE=1] [NIGHTLY_ROTATION=1] [NIGHTLY_CODEMODE=1]

@@ -4,7 +4,7 @@
 // session. Starts the harness, runs three scripted chats, watches the container's processes and fails on any miss.
 // Run from anywhere, with the harness's `npm ci` done and Docker up:
 //   node app/runner/harness/s6-check.mjs <out dir> [port]
-// On a GitHub runner the sandbox can't start (S6); on the Mac it needs Rosetta 2 (see the P3 plan, S6) and the
+// On a GitHub runner the sandbox can't start; on the Mac it needs Rosetta 2 and the
 // heavy lock. Everything it saw goes to <out dir>: wrangler.log, container.log, the runs' NDJSON, ps.log, facts.json,
 // summary.json. It stops wrangler dev and removes every container that came up while it ran.
 import { execFileSync, spawn } from 'node:child_process'

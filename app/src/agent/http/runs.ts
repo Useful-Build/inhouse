@@ -1,4 +1,4 @@
-// Turns, runs and traces over HTTP (P3, p3-design section 3, routes 29 to 33). Plain code, no zod (the entry's size
+// Turns, runs and traces over HTTP (routes 29 to 33). Plain code, no zod (the entry's size
 // budget, schemas.ts).
 import type { ActiveRun, ChatSendInput, SendTurnResult, Trace } from '../types'
 import { AgentError } from '../types'

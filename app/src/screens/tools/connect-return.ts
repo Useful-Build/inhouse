@@ -1,4 +1,4 @@
-// Where the sign-in at a tool sends the browser back to (P5 W3, W1's route B): `/tools/<connector>?connected=1`,
+// Where the sign-in at a tool sends the browser back to: `/tools/<connector>?connected=1`,
 // `/tools/<connector>?connect_error=<code>`, or `/tools?connect_error=<code>` when the account isn't known. The page
 // says what happened from a closed list of lines, never from the address's text, and then drops the query.
 import { CONNECT_ERROR_PARAM } from '../../../shared/contract/error-codes'
@@ -14,10 +14,10 @@ const MESSAGE: Record<string, string> = {
 }
 const FALLBACK = "We couldn't connect the tool. Try again."
 const CONNECTED = 'The tool is connected.'
-// A tool connected by address (M4-U1) is signed in at this point, not yet connected: its page says what happens next, by who is
+// A tool connected by address is signed in at this point, not yet connected: its page says what happens next, by who is
 // looking (the Inhouse team reviews its tools; an Admin or a Member waits for that), so this line says only what happened.
 const SIGNED_IN = 'Signed in.'
-// What a connection by address says where the Slack line would say something else (M4-U2a): a sign-in that granted less than was asked.
+// What a connection by address says where the Slack line would say something else: a sign-in that granted less than was asked.
 const MCP_MESSAGE: Record<string, string> = {
   scope_mismatch: "The sign-in didn't give the tool all that it needs. Sign in again.",
 }

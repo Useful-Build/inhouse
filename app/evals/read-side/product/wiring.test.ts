@@ -199,7 +199,7 @@ describe('the command line\'s stop paths', () => {
     const out = mkdtempSync(path.join(tmpdir(), 'rs-cli-'))
     const errs: string[] = []
     const running = main(cliArgs(out), { ...cliDeps(errs), wire: async () => f.wired, onSignals: (s) => { stop = s } })
-    // The run has no live case to run (RS-LW1 waits on P5), so it is straight into the final close, held open here.
+    // The run has no live case to run (RS-LW1 waits on a live tool), so it is straight into the final close, held open here.
     await new Promise<void>((r) => setImmediate(r))
     let stopped = false
     const signal = stop().then(() => { stopped = true })
@@ -246,7 +246,7 @@ function fakeEval(failAt: string | null, holdPut?: Promise<void>, onPut?: () => 
       if (q.startsWith('SELECT value_json')) return failAt === 'lease' ? [{ value_json: JSON.stringify({ tag: 'product:other', until: 9e15 }) }] : leaseHeld ? [{ value_json: JSON.stringify({ tag: 'product:7-1', until: 9e15 }) }] : []
       if (q.startsWith('SELECT 1')) return leaseHeld ? [{ one: 1 }] : []
     }
-    // M1-P: the job budget's pin and its read-back, answered as the product's D1 would.
+    // The job budget's pin and its read-back, answered as the product's D1 would.
     if (q.includes("'s:job_cap'")) {
       if (q.startsWith('INSERT')) { jobCap = /'s:job_cap', '([^']*)'/.exec(q)?.[1] ?? null; return [] }
       return jobCap === null ? [] : [{ value_json: jobCap }]

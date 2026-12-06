@@ -1,4 +1,4 @@
-// What a notice may carry (P5 W4, p5-w4.md section 5, OC-W4-1 and OC-W4-8). Pure, with no imports at all, so the hub's
+// What a notice may carry. Pure, with no imports at all, so the hub's
 // bundle can include it as well as the server. One escaper, at the hub: the server runs steps 1, 2 and 4 and sends the
 // unescaped text; the hub runs 1 and 2 again (idempotent), then step 3 (the escape) exactly once, then step 5. Step 4
 // measures the text as it will be after the escape (`escapedLength`), so the server's refusal and the hub's agree.

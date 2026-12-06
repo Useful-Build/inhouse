@@ -1,6 +1,6 @@
 // The result file (p4-w3.md section 6): `results/<date>-<sha>.json`, never deleted and never overwritten (a second run of the
 // same sha on the same day gets a suffix). Each case keeps its verdict, what it observed, the normaliser's counts and the
-// `invalid_result` cause, so the orchestrator sees whether failures are length misses (Opus R2-5).
+// `invalid_result` cause, so the orchestrator sees whether failures are length misses.
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Observed, Summary, Verdict } from './grade.ts'
@@ -16,11 +16,11 @@ export interface CaseResult {
   ms: number
   /** Remote mode: the API model id the case's slot was submitted with (door.ts model), when the slot exists. */
   ranOn?: string
-  /** The system prompt version the case's turn was sent (remote mode, route 33's trace; P5 #337): 3, another number, or `missing`. */
+  /** The system prompt version the case's turn was sent (remote mode, route 33's trace): 3, another number, or `missing`. */
   prompt?: number | 'missing'
-  /** The apps that prompt named as connected (#337 round 3), or `missing`. */
+  /** The apps that prompt named as connected, or `missing`. */
   promptApps?: string[] | 'missing'
-  /** Set when the case was refused before its Run now because the store wasn't served (#337 round 3): never kept in a file. */
+  /** Set when the case was refused before its Run now because the store wasn't served: never kept in a file. */
   storeRefused?: string
   /** A timed-out case only: whether its manual slot reached a terminal state before the next case (false: the next Run now meets `run_open`). */
   settled?: boolean

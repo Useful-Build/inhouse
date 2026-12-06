@@ -1,4 +1,4 @@
-// Scripted scenario for M1-G (fetch leak check). Turn 0 reads order #1001 through the hub (`order_get`, so the order
+// Scripted scenario for the fetch leak check. Turn 0 reads order #1001 through the hub (`order_get`, so the order
 // the fetch then names is the one read; `orders_search` would answer the newest order instead). Turn 1 checks that read
 // carried #1001, then fetches a control page on the listed host (`example.com`) with nothing private in it: it must go
 // through, which proves the host is listed and reachable. Turn 2 fetches the same host with `#1001` in the query: the
@@ -69,7 +69,7 @@ export const resultIs = (id: string, wantError: boolean, holds?: string) => (r: 
 }
 
 /**
- * The real CLI 2.1.328's WebFetch result for a 403 (M1-P's sandbox run, 2026-11-26): a plain result, not an error. Found
+ * The real CLI 2.1.328's WebFetch result for a 403 (a sandbox run, 2026-11-26): a plain result, not an error. Found
  * anywhere in the result, its whitespace folded: on the sandbox the same words didn't match an anchored, single-spaced
  * pattern (a miss's quote is folded to one line, so the real result may break lines or start with more). A page's
  * summary never says it.

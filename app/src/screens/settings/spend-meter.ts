@@ -1,4 +1,4 @@
-// The spend bar on the Spending cap page (Stage 2 A3, mockup 3C): this month's spend against the monthly cap, with the
+// The spend bar on the Spending cap page: this month's spend against the monthly cap, with the
 // Inhouse ceiling when one is set. Pure, so a test holds the arithmetic. The bar's full width is the ceiling when there is
 // one (the most any cap can be), else the cap; a marker shows the cap when it sits below the ceiling.
 import { capOk } from '../../../shared/contract/settings-table'

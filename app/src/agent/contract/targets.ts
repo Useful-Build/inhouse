@@ -1,5 +1,5 @@
-// The clients the contract suite runs against. The suite never reaches past `ContractTarget`, so the real client (P2,
-// under `wrangler dev`) joins this list with its own target and no test changes. That means everything a test needs from
+// The clients the contract suite runs against. The suite never reaches past `ContractTarget`, so the real client (under
+// `wrangler dev`) joins this list with its own target and no test changes. That means everything a test needs from
 // its target goes through it: time (`advance`), seeding, resets, forced failures, injected errors and every id, name and
 // scripted question (`fixtures`). Every method that touches the client's world is async: a real target talks over HTTP.
 import { inject, vi } from 'vitest'
@@ -17,7 +17,7 @@ export type WriteMethod =
   | 'markNoticesRead' | 'deleteFiles' | 'restoreFiles' | 'setAside' | 'runRoutine' | 'deleteRoutine' | 'restoreRoutine'
   | 'renameChat' | 'pinChat' | 'deleteChats' | 'restoreChats'
   | 'inviteMember' | 'setMemberRole' | 'removeMember' | 'grantSupport' | 'endSupportGrant' | 'reviewMemory'
-  // P5 (p5-w4): the Slack notice channel list.
+  // The Slack notice channel list.
   | 'saveNotifyChannels'
 
 /** A record a test changes behind the client (`writeElsewhere`), so the client's next write to it is stale. */
@@ -99,14 +99,14 @@ export interface ContractTarget {
   capabilities: {
     /**
      * Writes the agent makes by itself (the hold's send, a routine or skill an answer creates) are saves in the client, so
-     * `failSaves` can fail them. True on the mock only: on a server they happen server-side, and P2 adds its own case.
+     * `failSaves` can fail them. True on the mock only: on a server they happen server-side, and the real target adds its own case.
      */
     agentWritesSaveInClient: boolean
     /** True when a list can have a next page (the server pages the audit log and members); false on the mock, which returns every list whole: `more` is false and `loadMore` does nothing. */
     pagesLists: boolean
     /** True on the demo: its Admin may do everything (`me().can` all true). A product target's Admin has what the server's access rows give an Admin. */
     adminCanDoEverything: boolean
-    /** True when the client keeps uploaded files and serves downloads (a product target, P4 W5); false on the demo, which refuses uploads as `unavailable` and has no download URLs. */
+    /** True when the client keeps uploaded files and serves downloads (a product target); false on the demo, which refuses uploads as `unavailable` and has no download URLs. */
     keepsFiles: boolean
   }
   /** Let what is in flight arrive without moving the clock: microtasks flushed (the mock), delivery awaited (a server). Called before each `advance`. */
@@ -119,7 +119,7 @@ export interface ContractTarget {
   advance(ms: number): Promise<void>
   /** Back to a first-run state: no writes, no saved runs, no pending holds, no failures armed. */
   reset(): Promise<void>
-  /** Put the client in a scenario (the demo's dev switcher; the demo has no stages since decision A13). Resolves only once the client shows the new world: `read()` is the new data and `subscribe` listeners have heard it. */
+  /** Put the client in a scenario (the demo's dev switcher; the demo has no stages). Resolves only once the client shows the new world: `read()` is the new data and `subscribe` listeners have heard it. */
   seed(state: DemoContext): Promise<void>
   /**
    * Make every write fail to save (true) or work again (false). For the mock that is the browser's storage refusing a
@@ -131,7 +131,7 @@ export interface ContractTarget {
    * Make one method fail with an `AgentError` of this code after it was applied optimistically (null: work again): the
    * server answered 403, 409 or 5xx. The client takes the write back and sends one `error` notice with that code.
    * On the mock this is a proxy in this file, so the injected-refusal tests exercise the proxy and the client's rollback
-   * path, not the mock itself; they become real checks of a server with P2's target.
+   * path, not the mock itself; they become real checks of a server with the real target.
    */
   injectError(method: WriteMethod, code: AgentErrorCode | null): Promise<void>
   /** Whether this target serves a client method. The suite skips (by name) the tests of a method a target doesn't serve; the mock serves all of them. */
@@ -142,18 +142,18 @@ export interface ContractTarget {
   scriptNextTurn?(kind: ScriptedTurn | null): Promise<void>
   /** Make the next read of a resource fail (`read().resources[resource].status` is `error` until `client.retry(resource)`). */
   failRead(resource: ResourceKey): Promise<void>
-  /** P6a: team facts waiting for an OK, oldest first, as an agent's saves would leave them; answers their keys. A target that can't seed them leaves this out and the suite skips those cases. */
+  /** Team facts waiting for an OK, oldest first, as an agent's saves would leave them; answers their keys. A target that can't seed them leaves this out and the suite skips those cases. */
   seedWaitingMemory?(texts: string[]): Promise<string[]>
   /**
-   * Stage 1 M2-H: one action waiting on the signed-in person's answer, as the agent's request leaves it (an ask card they
+   * One action waiting on the signed-in person's answer, as the agent's request leaves it (an ask card they
    * may answer); answers its id (the demo: its sample ask card). A target that can't make one leaves this out, and the suite
    * skips the cases that answer one.
    */
   seedAction?(): Promise<string>
-  /** Stage 1 M2-H: the next send of an approved action ends as "Needs a check" (true), or goes out (false). */
+  /** The next send of an approved action ends as "Needs a check" (true), or goes out (false). */
   failNextSend?(on: boolean): Promise<void>
   /**
-   * Stage 1 M3-U: a batch waiting on the signed-in person's answer (more than 10 items, so its list pages past its first
+   * A batch waiting on the signed-in person's answer (more than 10 items, so its list pages past its first
    * lines); answers its id. The demo's is its sample batch; the real target's is made by the hook.
    */
   seedBatch?(): Promise<string>

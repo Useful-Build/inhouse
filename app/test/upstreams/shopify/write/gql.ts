@@ -1,4 +1,4 @@
-// A strict reader of the GraphQL documents the fake write upstream takes (Stage 1 M3-S2, #489). The fake used to pick an
+// A strict reader of the GraphQL documents the fake write upstream takes. The fake used to pick an
 // operation by its name alone and never read the text, so a malformed document or the wrong mutation under a known name
 // passed every test. Now each fake operation names the exact document it answers (its own text, written here in the
 // fake, not imported from the hub), and the fake answers only a request whose document reads the same:

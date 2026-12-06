@@ -1,4 +1,4 @@
-// The P3 technical keys (p3-design 4.9): `t:webfetch`'s host list and `t:max_turns`. Expected values are literals here
+// The technical keys `t:webfetch`'s host list and `t:max_turns`. Expected values are literals here
 // or the runner protocol's own `Hostname` rule. Ways it can fail, written down first:
 //  1. a host list the runner would refuse saves (every turn then fails to start), or a good one is refused (a local name
 //     like `erp.local` or a `--` label like punycode included: the runner's `fetchHostRefusal`);
@@ -26,7 +26,7 @@ describe('t:webfetch (failures 1-3)', () => {
       'example.com\r\ndocs.example.com', true, null,
     ]) expect(saves(v), JSON.stringify(v)).toBe(false)
   })
-  // The runner refuses these at setup and every chat turn then fails, so an Admin can't save them (A2: the list is an Admin's).
+  // The runner refuses these at setup and every chat turn then fails, so an Admin can't save them (the list is an Admin's).
   it('refuses local names and reserved labels the runner would refuse', () => {
     for (const v of ['erp.local', 'shop.internal', 'a.b.localhost', 'x.localdomain', 'nas.home.arpa', 'a.lan', 'a.intranet', 'a.private', 'a.corp', 'a.home', 'api.svc', 'db.cluster.local', 'xn--bcher-kva.example', 'a.xn--p1ai', 'ab--cd.example.com', 'docs.example.com\nerp.local']) {
       expect(saves(v), v).toBe(false)

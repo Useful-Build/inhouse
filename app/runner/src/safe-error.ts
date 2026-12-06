@@ -1,4 +1,4 @@
-// What a container log line may say about a caught error (P8a P-auth): its name and its errno code, never its message,
+// What a container log line may say about a caught error: its name and its errno code, never its message,
 // stack or the caught value. A message can quote chat, tool or file content (a Node fs error names the path, and a
 // session's file names are chat content), and the container logs must not hold any of it. Pair it with a fixed event
 // name that says what failed. The same rule as server/safe-error.ts, copied: the runner's image holds runner/src and two

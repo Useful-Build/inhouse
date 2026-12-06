@@ -1,15 +1,15 @@
-// The checks on a connected tool's write arguments (Stage 2 A5 L3, S-39). Shared so the product's schema and egress
+// The checks on a connected tool's write arguments. Shared so the product's schema and egress
 // (server/outbox/operations/mcp-tool-call.ts, server/egress/actions.ts) and the hub's gateway (hub/outbox-entry/gateway.ts)
 // hold the same caps and refuse the same things. No imports: the hub bundles this file. Every walk is iterative, so a
 // deeply nested body never overflows the call stack, and every check runs on the raw input: zod's record drops an own
 // `__proto__` key, so a check on a parsed result can't see what was sent.
 
 /**
- * S-39's caps on one call's arguments: 32 KB of JSON (UTF-8), 8 levels and 200 values. Levels: each argument's value is
+ * The caps on one call's arguments: 32 KB of JSON (UTF-8), 8 levels and 200 values. Levels: each argument's value is
  * level 1 and every nesting adds one, its leaves included (`{ a: { b: 1 } }` is 2 levels). A value is a leaf, or an
  * empty object or list. `keyBytes`: the longest field name, in UTF-8 bytes. `cardBytes`: the card's lines together
  * (`cardLines`), in UTF-8 bytes, a backstop: each line repeats the names above its value, so short JSON with long names
- * could otherwise make a card many times its size (PR 911 review round 1).
+ * could otherwise make a card many times its size.
  */
 export const MCP_ARGS_CAPS = { bytes: 32 * 1024, levels: 8, values: 200, keyBytes: 128, cardBytes: 96 * 1024 } as const
 

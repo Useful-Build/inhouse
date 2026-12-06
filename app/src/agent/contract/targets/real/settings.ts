@@ -23,7 +23,7 @@ export async function resetSettings(s: Signer): Promise<void> {
   /**
    * Puts `key` to `value` at `rev`. A 409 means the key was written after the list was read: the rev is read again and the
    * put made at that one (at most 3 puts). Never the listed rev twice: a case that timed out can still land one last write
-   * after its test ended (#466), and that 409 failed the next test's reset.
+   * after its test ended, and that 409 failed the next test's reset.
    */
   const put = async (scope: string, key: string, value: unknown, rev: number) => {
     for (let pass = 1; ; pass++) {
@@ -56,7 +56,7 @@ async function listSettings(s: Signer, scope: string): Promise<{ key: string; va
  * A setting written by a second session of the seeded Admin, which the client under test doesn't know of: the key's
  * current rev read, then a write at that rev (the request a second client would send). Two requests: a second `HttpAgent`
  * first loads all twenty of its reads, about 20 extra requests per stale write, which kept the stale-write property near
- * its 25 s limit on a busy runner (#466). Fails loud on any refusal, as the client's own write would reject.
+ * its 25 s limit on a busy runner. Fails loud on any refusal, as the client's own write would reject.
  */
 export async function setSettingElsewhere(s: Signer, scope: string, key: string, value: string | boolean | null): Promise<void> {
   const rev = (await listSettings(s, scope)).find(r => r.key === key)?.rev ?? 0

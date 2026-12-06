@@ -1,12 +1,11 @@
-// The differential test of C1 (P1): the golden file holds every display string the UI showed before C1, for every sample
+// The differential test of the formatters: the golden file holds every display string the UI showed before them, for every sample
 // value that is an instant, an amount, a schedule time or a duration, captured from the code before any formatter
-// changed (PR #58). The keys name where the string shows. This test writes the same strings with the C1 formatters in
+// changed. The keys name where the string shows. This test writes the same strings with the formatters in
 // format.ts, fed the new `{ iso, ms }`, `{ minor, currency }`, `{ hour, minute }` and ms values, and checks they equal
 // the file exactly. The file is never rewritten: a string that differs is a change on screen.
 // The strings that change with the scenario (chats, Library, Activity, the audit log, the bell, problems, tools and
 // routines) are captured on a normal day, then again on the First day: a variant is written as `<key>@<variant>` only
-// where its string differs from the normal day's or it has no such key. The demo has no stages since decision A13 (option
-// B): the Watch and Run variants it once wrote are gone with them, and every view is the product's (Act, `noStages`).
+// where its string differs from the normal day's or it has no such key. The demo has no stages: the Watch and Run variants it once wrote are gone with them, and every view is the product's (Act, `noStages`).
 import { expect, test, vi } from 'vitest'
 import tracesJson from '@sample/traces.json'
 import golden from './format.golden.json'
@@ -108,7 +107,7 @@ function scenarioSections(scenario: Scenario): Record<string, string> {
   }
 
   // ---------- tools and channels: connected since, last read, going live
-  // A tool connected by address (Stage 1 M4-U2b) has its own page (McpToolPage) and no connected or going-live date: its words are the page's, not these.
+  // A tool connected by address has its own page (McpToolPage) and no connected or going-live date: its words are the page's, not these.
   for (const key of Object.keys(data.tools.details).filter(k => data.tools.details[k]!.connection === undefined)) {
     const v = toolView(ctx, key)
     put(`tools.${key}.since`, sinceLine(data.tools.details[key], d))
@@ -289,20 +288,20 @@ test('the C1 formatters write exactly the golden strings for every time, amount,
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
   try {
     const out = await capture()
-    // 693: the 12 strings of the demo's batch chat and its trace (Stage 1 M3-U) joined the 681 captured before C1.
-    // 694: the demo catch-up's PR 1 (decision A13) dropped the 36 Watch and Run strings (the `@watch`, `@run` and
+    // 693: the 12 strings of the demo's batch chat and its trace joined the 681 captured before them.
+    // 694: the demo catch-up dropped the 36 Watch and Run strings (the `@watch`, `@run` and
     // `@watch.firstDay` variants, the Watch-only trace) and added 37: the order-tags chat, its three traces and the
     // bell's three approval notices. The stuck chat's routine card moved from turn 4 to turn 3 (the Watch turn before
     // it is gone), its strings unchanged.
-    // 688: the review's High 1 (#726) took the agent-made PO, customer email and ShipBob note out of the Library (3 files, 6
+    // 688: a review took the agent-made PO, customer email and ShipBob note out of the Library (3 files, 6
     // strings), moved the PO-1187 file to Dana's uploads (its date is now Nov 2) and reworded the Monday reorder routine's
     // last run and the approval notice in the bell (the Summit Fleece reorder became a refund); one key renamed.
     // 819: added the 4 job/web chats (8), 2 job bell notices (2) and 12 job/helper/web traces (121) to the 688 strings.
-    // 882: the demo catch-up's PR 3 added the 4 chats it seeded (8), the question's bell notice (1) and 6 traces (54) to the 819.
-    // 894: Stage 1 M4-U2b added the ticket chat (2), the changed tool's bell notice (1) and its trace (9) to the 882.
-    // 896: S-20 added the sample HTML dashboard to the Library (its list date and viewer date).
-    // 905: U-02 added the late purchase orders trace (9), the demo's answer with a table between its notes.
-    // 915: Stage 2 S-38 added the demo's Library answer trace (10) to the 905.
+    // 882: the demo catch-up added the 4 chats it seeded (8), the question's bell notice (1) and 6 traces (54) to the 819.
+    // 894: added the ticket chat (2), the changed tool's bell notice (1) and its trace (9) to the 882.
+    // 896: added the sample HTML dashboard to the Library (its list date and viewer date).
+    // 905: added the late purchase orders trace (9), the demo's answer with a table between its notes.
+    // 915: added the demo's Library answer trace (10) to the 905.
     expect(Object.keys(out).length).toBe(915)
     expect(out).toEqual(golden)
   } finally {

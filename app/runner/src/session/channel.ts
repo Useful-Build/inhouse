@@ -15,7 +15,7 @@
 // 5). Nor can they open them through /proc/<session pid>/fd/3 or 4: the root's pipes are socketpairs (libuv), and the
 // kernel refuses to open a socket through /proc (ENXIO; tested on Linux). Known gap: a tool running as the session's
 // uid can still ptrace the session or take its fds with pidfd_getfd. Closing that (PR_SET_DUMPABLE 0, or a seccomp rule)
-// is P3 security work. No zod here, so a plain-Node fixture can import it.
+// is security work still to do. No zod here, so a plain-Node fixture can import it.
 import { Console } from 'node:console'
 import net from 'node:net'
 import { LineReader, ROOT_TO_SESSION_MAX_BYTES, encodeLine, type LineResult } from '../protocol/ndjson.ts'

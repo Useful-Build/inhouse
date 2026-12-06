@@ -1,8 +1,8 @@
-// The diagram frame's script (S-02b): Mermaid and the frame's own code (src/diagram-frame/main.ts) as one classic script,
+// The diagram frame's script: Mermaid and the frame's own code (src/diagram-frame/main.ts) as one classic script,
 // with the app's Geist font in it as bytes (the frame makes it a FontFace from them: no font fetch, which the app's
 // inherited `font-src 'self'` would not allow from data: anyway). Served at DIAGRAM_FRAME_SCRIPT (`/diagram-frame.js`).
-// The drawing page is never served (round 3): the app writes it itself, as a `srcdoc`, so no navigation of the drawing
-// frame can be to an address the app's frame policy allows (src/screens/chat/markdown/diagram-frame.ts). P6: the wrapper
+// The drawing page is never served: the app writes it itself, as a `srcdoc`, so no navigation of the drawing
+// frame can be to an address the app's frame policy allows (src/screens/chat/markdown/diagram-frame.ts). The wrapper
 // page around it is served, at DIAGRAM_WRAPPER_PAGE: an empty page under the wrapper's policy (shared/diagram-types.ts
 // says why it is an address). Both the demo and the product build emit the script and the wrapper (vite.config.ts), and
 // the dev server serves both, building the script on its first request.
@@ -42,7 +42,7 @@ export const WRAPPER_HTML = '<!DOCTYPE html><html data-diagram-wrapper><meta cha
 /**
  * The headers the wrapper is served with (public/_headers' DIAGRAM_WRAPPER_PAGE block, which a unit test pins to this):
  * the wrapper's policy in place of the app's (whose `frame-ancestors 'none'` would refuse it its frame), revalidated, and
- * never indexed (P6, Fable: the deploy job drops `X-Robots-Tag` from the `/*` block alone, so production keeps this one).
+ * never indexed (the deploy job drops `X-Robots-Tag` from the `/*` block alone, so production keeps this one).
  */
 export const DIAGRAM_WRAPPER_HEADERS: Readonly<Record<string, string>> = {
   'Content-Security-Policy': WRAPPER_POLICY,

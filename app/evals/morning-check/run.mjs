@@ -97,7 +97,7 @@ JSON.parse(readFileSync(a['issuer-key-file'], 'utf8'))
 /**
  * A person's sign-in headers on the app with Access aud `aud`: evals/targets/product.ts's one sign-in helper (a fresh
  * test-issuer token each call, ten minutes), so the token travels as the eval harness sends it: in Cf-Access-Jwt-Assertion
- * and X-Inhouse-Test-Assertion, which test and eval builds read first (#278: an Access app in front replaces the first).
+ * and X-Inhouse-Test-Assertion, which test and eval builds read first (an Access app in front replaces the first).
  */
 const signIn = (aud, who) => testIssuerSignIn({ [EVAL_ISSUER_JWK_FILE]: a['issuer-key-file'], [EVAL_AUD_VAR]: aud })('current', who)
 /** The person who presses Run now. */
@@ -228,8 +228,8 @@ const env = door ? remoteEnv({
   caseTimeoutMs: Number(a['timeout-min']) * 60_000,
   settleMs: Number(a['settle-min']) * 60_000,
   checkModel: true,
-  // P5 (#337): each case's turn must have been sent the system prompt v3 naming Shopify, read from route 33's trace as the person.
-  // #337 round 3: route 70 after each case's shop is set (the eval build's Tools read then carries the test shop): the
+  // Each case's turn must have been sent the system prompt v3 naming Shopify, read from route 33's trace as the person.
+  // Route 70 after each case's shop is set (the eval build's Tools read then carries the test shop): the
   // store check reads what the case's turns will use, and stops the run before that case's spend when it isn't served.
   storeTools: async () => {
     const { status, text } = await http.send('GET', new URL('/api/tools', m.baseUrl), await personAuth())
@@ -265,7 +265,7 @@ const env = door ? remoteEnv({
 const out = openResults(a['out-dir'], new Date().toISOString().slice(0, 10), a.sha)
 try {
   // The graded run's start (remote.ts gradedRun: the lease, the probe chat, the override check, the cap, the Default
-  // model) runs inside this try, so the finally gives the lease back on every path out (#306 review L3).
+  // model) runs inside this try, so the finally gives the lease back on every path out.
   let started = true
   if (graded) {
     try {

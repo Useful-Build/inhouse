@@ -1,11 +1,11 @@
-// Connecting a tool by address (Stage 1 M4-U1, N37 to N43): the screen's pure rules, apart from React so a test can pin each.
+// Connecting a tool by address: the screen's pure rules, apart from React so a test can pin each.
 // What a pasted address becomes, what a host names a tool, which step a connection's state is, and what the review sends.
 import type { ConnectionDestinations, ConnectionDetail, ConnectionTool, DetectAnswer } from '../../../agent/types'
 import { CONNECT_REASON_TEXT } from '../../../../shared/connect-reasons'
 export { KNOWN_SERVERS, settingsFor } from './known-servers'
 export type { KnownServer } from './known-servers'
 
-/** Slugs no connection may take (N35), as the shared contract's list: connect.test.ts keeps the two equal. */
+/** Slugs no connection may take, as the shared contract's list: connect.test.ts keeps the two equal. */
 export const RESERVED_SLUGS: readonly string[] = ['shopify', 'slack', 'code', 'inhouse', 'member', 'index']
 
 /** A connection's account id, `mcp:<slug>`. */
@@ -60,7 +60,7 @@ export function nameOfHost(host: string): string {
 const NAME = /^[\p{L}\p{N}][\p{L}\p{N} .&'-]{0,39}$/u
 const ABOUT = /^[\p{L}\p{N} .,&'():;!?/-]{0,160}$/u
 
-/** Why a name can't be used, in words, or null. The slug comes from it (N45), so it must leave at least a letter and a character. */
+/** Why a name can't be used, in words, or null. The slug comes from it, so it must leave at least a letter and a character. */
 export function nameProblem(name: string): string | null {
   if (!NAME.test(name)) return 'Start with a letter or number. Use letters, numbers, spaces and . & \' - only, 40 at most.'
   const slug = slugOfName(name)
@@ -74,7 +74,7 @@ export const aboutProblem = (about: string): string | null => (ABOUT.test(about)
 /** Whether the typed name and about line can be saved. */
 export const detailsOk = (name: string, about: string): boolean => nameProblem(name) === null && aboutProblem(about) === null
 
-/** The host of the page the person signs in at, named before they leave (N40): the authorize address's, else the login server's. */
+/** The host of the page the person signs in at, named before they leave: the authorize address's, else the login server's. */
 export function signInHost(d: Pick<ConnectionDestinations, 'authorize' | 'issuer'>): string | null {
   const url = d.authorize ?? d.issuer
   return url === null ? null : hostOf(url)
@@ -96,7 +96,7 @@ export function foundOf(d: Pick<DetectAnswer, 'outcome' | 'connector'>): Found {
 export const DEFAULT_KEY_PLACE = { header: 'Authorization', prefix: 'Bearer ' } as const
 const TOKEN = /^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}$/
 const FORBIDDEN_HEADERS = ['host', 'content-length', 'cookie']
-/** Why the key's header can't be used, in words, or null. The hub checks the same rules again (N42). */
+/** Why the key's header can't be used, in words, or null. The hub checks the same rules again. */
 export function keyPlaceProblem(place: { header: string; prefix: string }): string | null {
   const h = place.header.trim()
   if (!TOKEN.test(h)) return 'The header name is letters, numbers and - only.'
@@ -154,7 +154,7 @@ export function tally(tools: readonly ConnectionTool[], marks: Record<string, bo
   return { reads, writes: open.length - reads }
 }
 
-/** The confirm's tools: each one the person saw, at the hash they saw, as a read or a write (N43). */
+/** The confirm's tools: each one the person saw, at the hash they saw, as a read or a write. */
 export function confirmTools(tools: readonly ConnectionTool[], marks: Record<string, boolean>): { name: string; defHash: string; mode: 'read' | 'write' }[] {
   return tools.filter(selectable).map(t => ({ name: t.name, defHash: t.defHash, mode: marks[t.name] === true ? 'read' as const : 'write' as const }))
 }

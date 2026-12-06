@@ -1,4 +1,4 @@
-// Stage 1 M2-Q (N16): the scripted model's question scenarios. `question` asks one question with `question_ask` as the
+// The scripted model's question scenarios. `question` asks one question with `question_ask` as the
 // only call in its reply, so the runner defers it and the run ends waiting; once the person answers, the run resumes
 // with `""`, the SDK runs the call again, and turn 1 answers with what the call returned (the option chosen).
 // `question-beside` asks beside another call first: nothing is deferred, the tool says to ask on its own, and turn 1

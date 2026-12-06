@@ -1,7 +1,7 @@
 // Today's first load is held to a gzip budget (scripts/check-bundle.mjs) and Streamdown with its parsers is about 170 KB of
 // it, so the renderer must stay its own chunk. Ways it comes back into the entry, written first: a screen or a component
 // imports renderer.tsx (or streamdown, remark-breaks) at run time instead of going through the lazy index.tsx; or index.tsx
-// itself imports it up front. Mermaid is larger still and isn't in the app's bundle at all (S-02b): it runs only in the
+// itself imports it up front. Mermaid is larger still and isn't in the app's bundle at all: it runs only in the
 // sandboxed diagram frame, whose page build-support/diagram-frame.ts bundles from src/diagram-frame/main.ts, the one file
 // that imports it. Type imports are erased by the build and are fine.
 import { readFileSync, readdirSync } from 'node:fs'
@@ -21,7 +21,7 @@ describe('the markdown renderer is a chunk of its own', () => {
   it('only renderer.tsx imports the renderer, Streamdown and the files only it uses, at run time', () => {
     for (const file of files(SRC)) {
       const path = file.pathname.slice(SRC.pathname.length)
-      // The renderer, and the diagram frame's own script (built into the frame's page, never the app: S-02b).
+      // The renderer, and the diagram frame's own script (built into the frame's page, never the app).
       if (path === `${DIR}renderer.tsx` || path === 'diagram-frame/main.ts') continue
       for (const i of runtimeImports(readFileSync(file, 'utf8'))) expect((path.startsWith(DIR) ? HEAVY_INSIDE : HEAVY_OUTSIDE).test(i), `${path} imports ${i} up front`).toBe(false)
     }

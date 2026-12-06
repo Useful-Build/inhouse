@@ -1,4 +1,4 @@
-// Stage 1 M3's shared contracts (M3-A: N22, N23, N25, N26, N33). Ways they can go wrong, written first:
+// The shared contracts for action cards and items. Ways they can go wrong, written first:
 //  1. a card claims more than a batch can hold, or carries more than its first 10 lines (an emptied batch still reads);
 //  2. a card leaves out who answers it or whether its asker may take it back, or names someone other than a person or
 //     the admins;
@@ -57,7 +57,7 @@ describe('the batch card (1, 2)', () => {
     expect(ActionCardSchema.safeParse({ ...card, batch: { itemCount: 0, firstLines: [], firstRows: [], heads: HEADS, totals: { records: 0, units: 0, unitsLabel: 'orders' } } }).success).toBe(true)
     for (const itemCount of [-1, 501, 1.5]) expect(ActionCardSchema.safeParse({ ...card, batch: { ...batch, itemCount } }).success, String(itemCount)).toBe(false)
     expect(ActionCardSchema.safeParse({ ...card, batch: { ...batch, firstLines: [...batch.firstLines, 'one more'] } }).success).toBe(false)
-    // Stage 1 M3-U: the same first items as rows, at most 10, each with its record and change; and the rows' heads.
+    // The same first items as rows, at most 10, each with its record and change; and the rows' heads.
     expect(ActionCardSchema.safeParse({ ...card, batch: { ...batch, firstRows: [...batch.firstRows, { ref: '#1', change: 'add VIP' }] } }).success).toBe(false)
     expect(ActionCardSchema.safeParse({ ...card, batch: { ...batch, firstRows: [{ ref: '#1' }] } }).success).toBe(false)
     expect(ActionCardSchema.safeParse({ ...card, batch: { ...batch, firstRows: [{ ref: 'Item 1', change: 'Location 6', amount: '+20' }] } }).success).toBe(true)
@@ -97,7 +97,7 @@ describe('the items page (4)', () => {
     for (const state of ['waiting', 'approved', 'moved']) expect(ActionItemsPageSchema.safeParse({ items: [{ ...item, state }] }).success, state).toBe(false)
     expect(ActionItemsPageSchema.safeParse({ items: [{ ...item, n: 0 }] }).success).toBe(false)
     expect(ActionItemsPageSchema.safeParse({ items: [], next: 0 }).success).toBe(false)
-    // Stage 1 M3-U: every item carries its row.
+    // Every item carries its row.
     const { row: _r, ...rowless } = item
     expect(ActionItemsPageSchema.safeParse({ items: [rowless] }).success).toBe(false)
   })

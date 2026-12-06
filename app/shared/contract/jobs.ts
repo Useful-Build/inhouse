@@ -1,4 +1,4 @@
-// Stage 1 M1 (frozen by W0-A; M1-B builds it, N3): a job, a chat turn that hit a per-turn limit and carries on in more
+// A job, a chat turn that hit a per-turn limit and carries on in more
 // turns until it's done, out of budget, cancelled or at its 8-hour cap. Its events are in runs.ts (`job.*`).
 import { z } from 'zod'
 import { InstantSchema, MoneySchema } from './common.ts'
@@ -10,7 +10,7 @@ export const JobIdSchema = z.string().regex(/^j_[A-Za-z0-9_-]{22}$/)
 export const JobStateSchema = z.enum(['running', 'waiting', 'ended'])
 export type JobState = z.infer<typeof JobStateSchema>
 
-/** How a job ended (N3). `budget`: it reached its budget; `time`: its 8-hour cap; `taken_over`: a person wrote in the chat. */
+/** How a job ended. `budget`: it reached its budget; `time`: its 8-hour cap; `taken_over`: a person wrote in the chat. */
 export const JobOutcomeSchema = z.enum(['done', 'failed', 'budget', 'cancelled', 'time', 'stuck', 'taken_over'])
 export type JobOutcome = z.infer<typeof JobOutcomeSchema>
 

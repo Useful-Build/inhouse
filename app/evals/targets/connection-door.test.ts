@@ -1,4 +1,4 @@
-// The eval door's `connection` op (Stage 1 M4-E): the exact route sequence a person's connect takes (prepare, the key
+// The eval door's `connection` op: the exact route sequence a person's connect takes (prepare, the key
 // where the address needs one, the list, a confirm by the listed hashes for that generation, trust), fresh slugs, the
 // read-back, the change wait and the remove, over a fake API. Any answer off the path is a DoorRefusal naming its step.
 import { describe, expect, it } from 'vitest'

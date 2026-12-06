@@ -1,4 +1,4 @@
-// Stage 2 S-40: the approvals row on a tool connected by address. An Admin (or the Inhouse team) marks the one tool whose
+// The approvals row on a tool connected by address. An Admin (or the Inhouse team) marks the one tool whose
 // changes members may approve themselves (`t:mcp_member_approve`, a brand setting, audited); a Member reads where it
 // stands in plain words. Each change still shows its exact card, every time: this only says who may answer it.
 import { useSyncExternalStore } from 'react'

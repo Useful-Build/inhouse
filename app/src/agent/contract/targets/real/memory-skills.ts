@@ -1,9 +1,8 @@
-// P6a's parts of the real target (W4), in the style of watch.ts: which of P6a's methods the real client serves over HTTP, the
+// The team memory and request parts of the real target, in the style of watch.ts: which of those methods the real client serves over HTTP, the
 // route a forced failure of each lands on, how team facts are put waiting for the approval case, how that fact is changed
-// behind the client, and how the reset leaves none waiting. `index.ts` is the orchestrator's: the lines it needs are in the
-// PR body (`SERVED`, `WRITES`, `routeOf`, `READ_PATH`, `seedWaitingMemory`, `reset`, `writeElsewhere`, the exempt warning).
+// behind the client, and how the reset leaves none waiting. `index.ts` wires it (`SERVED`, `WRITES`, `routeOf`, `READ_PATH`, `seedWaitingMemory`, `reset`, `writeElsewhere`, the exempt warning).
 //
-// What the shared contract suite then covers on the real target: `waitingMemory` and `reviewMemory` in W2's case (list newest
+// What the shared contract suite then covers on the real target: `waitingMemory` and `reviewMemory` in the memory approval case (list newest
 // first, approve, reject, a stale rev answered `conflict` with the fact as it is now), each value parsed through the shared
 // schema by the suite's own `parse` calls, and the rollback of `requestTool` and `requestSkill` on a forced failure
 // (`injectError`). The skills list is route 79, read by `agent.skills`; `GET /api/skills`'s own checks are the API spec's.
@@ -14,24 +13,24 @@ import type { ResourceKey } from '../../../types'
 import type { Signer } from './me'
 import { persistDir } from './watch'
 
-/** The P6a methods the real client serves over HTTP (the Team memory page's two, and the Request buttons). */
+/** The team memory and request methods the real client serves over HTTP (the Team memory page's two, and the Request buttons). */
 export const MS_SERVED = ['waitingMemory', 'reviewMemory', 'requestTool', 'requestSkill'] as const
 
 /**
- * The P6a methods the real target does NOT serve, each with why (index.ts prints it once). The real client's behaviour for it
+ * The team request methods the real target does NOT serve, each with why (index.ts prints it once). The real client's behaviour for it
  * is held by `src/agent/http/team-requests.test.ts` and the API specs instead.
  */
 export const MS_EXEMPT: Readonly<Record<string, string>> = {
   sendTeamRequest: "the shared case compares `getSnapshot().teamRequests[0]` with a mock-shaped fixture (its title, 'From Settings' and status 'Requested'), but the real client maps route 80's open and recently closed records (title from the words, an open status of 'With the team', the server's time)",
 }
 
-/** The paths the client reads P6a's resources from (route 79 and route 80's list). */
+/** The paths the client reads its team memory and request resources from (route 79 and route 80's list). */
 export const MS_READ_PATH: Partial<Record<ResourceKey, string>> = { skills: '/api/skills', requests: '/api/team-requests' }
 
 const enc = (v: unknown): string => encodeURIComponent(String(v))
 
 /**
- * The route a served P6a write sends to (its verbs and exact path), from the call's arguments; null for any other method. A
+ * The route a served team memory or request write sends to (its verbs and exact path), from the call's arguments; null for any other method. A
  * tool request taken back (`on` false) goes to route 83 on a request id the call doesn't carry (the client looks it up), so it
  * has NO forced-failure route: an armed refusal for it never fires, and no shared case arms one for it.
  */

@@ -43,13 +43,10 @@ const sample: Record<AuditArgs['action'], AuditArgs> = {
   'privacy.requested': { action: 'privacy.requested', requestId: 'pr_AAAAAAAAAAAAAAAAAAAAAA', topic: 'customers/redact', parsed: true },
   'privacy.closed': { action: 'privacy.closed', requestId: 'pr_AAAAAAAAAAAAAAAAAAAAAA', topic: 'shop/redact', by: 'release' },
   'restore.member_placeholder': { action: 'restore.member_placeholder', memberId: 'm_a', restoreId: '20261122T191611123Z-0a1b2c3d' },
-  // P5 (p5-w1)
   'tools.connect_start': { action: 'tools.connect_start', accountId: 'slack:workspace' },
   'tools.connect': { action: 'tools.connect', accountId: 'slack:workspace', outcome: 'ok' },
-  // P5 (p5-w3)
   'tools.pause': { action: 'tools.pause', accountId: 'slack:workspace', paused: true },
   'tools.disconnect': { action: 'tools.disconnect', accountId: 'slack:workspace', revoked: true },
-  // P5 (p5-w4)
   'notify.send': { action: 'notify.send', source: 'agent', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', kind: 'bell', target: 'm_a', outcome: 'posted', textLength: 12, noticeSha256: 'ab'.repeat(32) },
   'notify.channels': { action: 'notify.channels', added: ['C0TEST0001'], removed: [], alerts: 'C0TEST0001' },
   'memory.approved': { action: 'memory.approved', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA', rev: 3 },
@@ -78,7 +75,6 @@ const sample: Record<AuditArgs['action'], AuditArgs> = {
   'question.answered': { action: 'question.answered', questionId: 'q_AAAAAAAAAAAAAAAAAAAAAA' },
   'question.expired': { action: 'question.expired', questionId: 'q_AAAAAAAAAAAAAAAAAAAAAA' },
   'ceiling.changed': { action: 'ceiling.changed', operation: 'shopify.order.tag_add', old: null, new: { enabled: true, perDayMax: 1200, unitsMax: 100, bulkThreshold: 5, batchMax: 500 } },
-  // Stage 1 M4 (M4-A)
   'connection.prepared': { action: 'connection.prepared', accountId: 'mcp:helpdesk', transport: 'https', path: 'signin', generation: 1 },
   'connection.changed': { action: 'connection.changed', accountId: 'mcp:helpdesk', changed: ['admin_may_sign_in'] },
   'connection.trusted': { action: 'connection.trusted', accountId: 'mcp:helpdesk', trusted: true, policyRev: 4 },
@@ -238,7 +234,7 @@ describe('P5 (p5-w4): a notice to a channel that is not listed', () => {
   })
 })
 
-// M2-F. Ways it can fail, written first: a new line names a stage; an old line written under the stage rule stops reading.
+// Ways it can fail, written first: a new line names a stage; an old line written under the stage rule stops reading.
 describe('M2-F: a listed channel that reached the bell, old rows and new', () => {
   const base = { action: 'notify.send', source: 'agent', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', kind: 'bell', target: 'm_a', outcome: 'posted', textLength: 12, noticeSha256: 'ab'.repeat(32) } as const
   it('a new line says the bell, not Slack, and names no stage', () => {
@@ -255,7 +251,7 @@ describe('M2-F: a listed channel that reached the bell, old rows and new', () =>
   })
 })
 
-// P6a PR0. Ways it can fail, written down first: a P6a line has no text or the wrong one; a text shows an id, a
+// Ways it can fail, written down first: a line of this set has no text or the wrong one; a text shows an id, a
 // revision number or an em dash (the house voice); the waiting list or the approve route reads as the raw pattern.
 describe('P6a lines (PR0): literal texts, no id and no em dash', () => {
   const mem = 'mem_AAAAAAAAAAAAAAAAAAAAAA'

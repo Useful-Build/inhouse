@@ -1,4 +1,4 @@
-// What S-09 adds to the runner image, checked from the repo (the container probe imports and runs each one offline).
+// What the image tools add to the runner image, checked from the repo (the container probe imports and runs each one offline).
 // Ways it could fail, written first:
 //  1. the vendored chart library is changed (or swapped) without its pinned hash changing with it, in the Dockerfile's
 //     build check and the folder's README alike;
@@ -7,7 +7,7 @@
 //  4. a Debian package the image adds is unpinned, so a build quietly takes whatever Debian serves that day;
 //  5. a PyPI wheel isn't pinned by version and hash, the set changes without review, pip may pull a dependency of its
 //     own or build from source, or pip itself ends up in the image;
-//  6. Debian's matplotlib comes back, and with it scipy, sympy, pythran and a C/C++ compiler (+923 MB, PR #907).
+//  6. Debian's matplotlib comes back, and with it scipy, sympy, pythran and a C/C++ compiler (+923 MB).
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -66,8 +66,8 @@ describe('the chart library under /opt/inhouse/lib', () => {
 describe('the Python libraries', () => {
   it('reads every package of every install, so an unpinned one among them is caught (failure 4)', () => {
     expect(JOINED.split('\n').filter((l) => l.startsWith('RUN ') && l.includes('apt-get install'))).toHaveLength(2)
-    // The image's own install: the 10 it pinned before S-09 less openpyxl (now a wheel), plus Pillow and lxml pinned for
-    // S-09. The wheels stage's: pip.
+    // The image's own install: the 10 it pinned before the image tools less openpyxl (now a wheel), plus Pillow and lxml pinned for
+    // them. The wheels stage's: pip.
     expect(aptPackages).toHaveLength(10 - 1 + 2 + 1)
     const planted = aptPackagesOf('RUN apt-get update \\\n && apt-get install -y --no-install-recommends \\\n      tini=0.19.0-1+b3 \\\n      curl \\\n      netcat-openbsd \\\n && rm -rf /x\n')
     expect(planted.filter((p) => p.pin === undefined).map((p) => p.name)).toEqual(['curl', 'netcat-openbsd'])

@@ -1,11 +1,11 @@
-// The typed-link key rule (S-29, shared/protocol/typed-links.ts) that the BrandAgent, the runner's hook and the egress all
+// The typed-link key rule (shared/protocol/typed-links.ts) that the BrandAgent, the runner's hook and the egress all
 // use. How a message's links are picked out (`typedLinksOf`) is shared/typed-links-text.test.ts: that extractor parses
 // Markdown, so it lives outside the folder the runner image bundles. Ways the key could fail, written first:
 //  - two sides write one link differently (http and https, a fragment, case in the host), so the egress refuses what the
 //    hook allowed, or the reverse;
 //  - a link to an address, a local name, a reserved label, another port or with a user name qualifies;
 //  - the redirect hosts reach beyond the link's own host and its www pair;
-//  - (review round 1, #919) a link carrying an invisible or non-ASCII character (a zero-width space, a Unicode tag) keys,
+//  - a link carrying an invisible or non-ASCII character (a zero-width space, a Unicode tag) keys,
 //    so hidden data rides in a link the person pasted.
 import { fc, it } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'

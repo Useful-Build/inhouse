@@ -1,4 +1,4 @@
-// A demo saved before C1 (P1) loads in the new shapes (mock.ts `sanitize`). Ways the upgrade can fail, written down first:
+// A demo saved in the old time format loads in the new shapes (mock.ts `sanitize`). Ways the upgrade can fail, written down first:
 //  1. an old value that should convert is dropped, or converts to the wrong instant or clock time (wrong day, wrong
 //     minute, wrong year, AM read as PM);
 //  2. an old value that can't convert is dropped silently, so nobody can tell a returning visitor lost something;
@@ -29,7 +29,7 @@ const load = (patch: Record<string, unknown>) => {
   writes.length = 0
   return new MockAgent()
 }
-/** A minute since midnight as the demo showed it before C1 ("8:03 AM"), with a normal space or a no-break one. */
+/** A minute since midnight as the demo showed it in the old time format ("8:03 AM"), with a normal space or a no-break one. */
 const shown = (min: number, nbsp = false) => {
   const h = Math.floor(min / 60), m = min % 60
   return `${h % 12 || 12}:${String(m).padStart(2, '0')}${nbsp ? '\u00a0' : ' '}${h < 12 ? 'AM' : 'PM'}`
@@ -80,13 +80,13 @@ describe('an old value that cannot convert is dropped and reported (failure 2), 
 describe('each old shape converts to the right value (failure 1)', () => {
   test.prop([minute, fc.boolean()])('undone: a shown time and its minute become that minute on the demo\'s Monday', (min, nbsp) => {
     const s = load({ undone: { oversell: { at: shown(min, nbsp), atMin: min, by: 'Sam Mercer' } } }).getSnapshot()
-    expect(s.undone).toEqual({ oversell: { at: monday(min), by: 'm_sam' } }) // C2: a saved name loads as the member's id
+    expect(s.undone).toEqual({ oversell: { at: monday(min), by: 'm_sam' } }) // a saved name loads as the member's id
     expect(demoDayAt(min)).toEqual(monday(min))
   })
 
   test.prop([minute, fc.integer({ min: 1, max: 4e12 }), fc.constantFrom('snoozed', 'dismissed', 'declined')])('setAside: the stamp on the demo\'s Monday, the real time from `ms`', (min, ms, reason) => {
     const s = load({ setAside: { po: { reason, at: shown(min), atMin: min, by: 'Sam Mercer', ms } } }).getSnapshot()
-    expect(s.setAside).toEqual({ po: { reason, at: monday(min), by: 'm_sam', loggedAt: instantOf(ms) } }) // C2: a saved name loads as the member's id
+    expect(s.setAside).toEqual({ po: { reason, at: monday(min), by: 'm_sam', loggedAt: instantOf(ms) } }) // a saved name loads as the member's id
   })
 
   test.prop([minute, fc.boolean()])('paused: a shown time becomes that time on the demo\'s Monday', (min, nbsp) => {
@@ -143,7 +143,7 @@ describe('loading an old shape does not write it back (failure 5)', () => {
   })
 })
 
-// A demo saved before C2 and C9 (P2): people by name, roles, photos and the support switch as settings. Ways it can fail:
+// A demo saved with people by name, roles, photos and the support switch as settings. Ways it can fail:
 //  1. a role, a photo or the support switch saved as a setting stays in `settings` (so a privilege is a setting) or is lost;
 //  2. an approver saved by name stops naming a member, or a name nobody has is kept as an approver;
 //  3. a name in a record (`by`) is kept as text, so the UI can't find the member;

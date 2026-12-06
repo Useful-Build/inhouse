@@ -12,7 +12,7 @@
 //      exactly one terminal event (`finished` or `failed`). After a stop the checkpoint goes first and the files after
 //      it, if time allows: the stop's `endWithinMs` is the end phase's deadline, so the run keeps its checkpoint, cost
 //      and a deferred call's waiting state before the root's grace runs out.
-// It also carries R2's blocking audit hook: `audit(entry)` resolves once the root has the entry on the Worker's stream.
+// It also carries the guards' blocking audit hook: `audit(entry)` resolves once the root has the entry on the Worker's stream.
 import type { Options, Query, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { z } from 'zod'
 import { AuditEntry, DEFERRED_INPUT_MAX_BYTES, SDK_MESSAGE_MAX_BYTES, STRUCTURED_MAX_DEPTH, STRUCTURED_OUTPUT_MAX_BYTES, jsonBytes, jsonDepth } from '../../../shared/protocol/index.ts'
@@ -67,7 +67,7 @@ export const AUTO_COMPACT_WINDOW = 600_000
  * The engine's model settings for a run (Claude Code's env-vars page, read 2026-11-26). Every alias resolves to a model
  * the egress allows (the run's `model`, `sideModel` or `subagentModel`): `ANTHROPIC_DEFAULT_HAIKU_MODEL` is the `haiku`
  * alias and the background model; the `sonnet`, `opus` and `fable` aliases resolve to the turn's model.
- * Helpers (Stage 1, N6): `CLAUDE_CODE_SUBAGENT_MODEL` is the turn's model, and ranks below a helper's definition
+ * Helpers: `CLAUDE_CODE_SUBAGENT_MODEL` is the turn's model, and ranks below a helper's definition
  * (src/guards/agents.ts: `researcher` on `subagentModel`, `analyst` on `inherit`). It isn't forced
  * (`CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is gone): forcing would put `researcher` on the turn's model too. The one source
  * that outranks a definition, a `model` the agent passes on its Agent call, is stripped by the helper hook.
@@ -105,14 +105,14 @@ export function baseOptions(config: RunConfig, cwd: string, env: Record<string, 
     maxTurns: config.maxTurns,
     maxBudgetUsd: config.maxBudgetUsd,
     settingSources: [],
-    // Stream events (Stage 1, N16): the defer hook's `loneToolCall` needs a model message's `message_stop` to know no more
+    // Stream events: the defer hook's `loneToolCall` needs a model message's `message_stop` to know no more
     // tool calls are coming in it (TurnToolUses.lone). The run loop reads them and never sends one to the Worker.
     includePartialMessages: true,
     // The SDK's own CLI spawn and MCP delivery: the CLI gets fresh stdio pipes, so it never holds the local channel
     // (src/session/channel.ts), and the SDK reads its stderr as usual.
     ...(config.resume ? { resume: config.sessionId } : { sessionId: config.sessionId }),
     ...(sessionStore ? { sessionStore, sessionStoreFlush: STORE_FLUSH } : {}),
-    // The run's own hooks (S-38's library_get one); the guards add theirs before these, never in place of them.
+    // The run's own hooks (the library_get one); the guards add theirs before these, never in place of them.
     ...(hooks ? { hooks } : {}),
   }
 }
@@ -120,7 +120,7 @@ export function baseOptions(config: RunConfig, cwd: string, env: Record<string, 
 /**
  * A deferred call's resume (prompt `""`): a stream with no message, held open until `done` settles. On CLI 2.1.328 a plain
  * `""` string runs the deferred call and then a second, empty turn of its own (a model call with nothing to answer);
- * an empty stream ended at once left the deferred tool unavailable (P0 S1). Held open, the CLI runs the deferred call,
+ * an empty stream ended at once left the deferred tool unavailable. Held open, the CLI runs the deferred call,
  * answers once, and the run ends when the input does (test/store/deferred-resume.test.ts, the real CLI). A stop or an
  * interrupt that comes before the query exists ends the input first, so such a resume gets an input that ends at once
  * (the deferred call then doesn't run): the run ends stopped or interrupted, as it would anyway.
@@ -172,7 +172,7 @@ type Result = Extract<SDKMessage, { type: 'result' }>
 /**
  * Tool calls the model made in its current turn (since the last tool results came back), by id: the main thread's
  * only (`parent_tool_use_id === null`), not a subagent's. A deferral the CLI honoured with more than one call in the
- * turn (P0 S1 saw it, though the docs say it can't happen) leaves the others' results unknown, so the runner defers only
+ * turn (seen, though the docs say it can't happen) leaves the others' results unknown, so the runner defers only
  * when the turn's calls are exactly the deferred one.
  */
 /** The API message id an SDK message carries (an `assistant` message's, shared by every block of one model reply). */
@@ -235,9 +235,9 @@ export class TurnToolUses {
    *
    * Completeness matters: the SDK sends a turn's tool calls as separate `assistant` messages, one per block, with no
    * stop reason on them, and the CLI runs a call's PreToolUse hook as soon as its block is streamed, before the blocks
-   * after it arrive (seen on CLI 2.1.328, PR #430). So "only one call so far" proves nothing until the message is
+   * after it arrive (seen on CLI 2.1.328). So "only one call so far" proves nothing until the message is
    * complete, which only its `message_stop` stream event says. Stream events come only with `includePartialMessages`,
-   * which `baseOptions` turns on (M2-Q); the run loop keeps them off the wire.
+   * which `baseOptions` turns on; the run loop keeps them off the wire.
    */
   lone(id: string, withinMs: number): Promise<boolean> {
     return new Promise((resolve) => {
@@ -303,7 +303,7 @@ export async function runSession(deps: {
     return channel.send({ type: 'event', event })
   }
 
-  // ---- The audit transport (R2's blocking hook calls `audit`).
+  // ---- The audit transport (the guards' blocking hook calls `audit`).
   const audits = new Map<number, { resolve: () => void; reject: (e: Error) => void; timer: NodeJS.Timeout }>()
   let nextAudit = 0
   let channelClosed = false
@@ -461,7 +461,7 @@ export async function runSession(deps: {
   // The main agent's tool calls in its current turn: the deferral check at the end, and the defer hook's `loneToolCall`.
   const turn = new TurnToolUses()
   const files = createFiles({ fetch: deps.io.fetch, proxyUrl: deps.io.proxyUrl, cwd: deps.cwd, caps: config.fileCaps, log })
-  // A `library_get` mid-run brings its copy's path in through the run's own restore step (S-38).
+  // A `library_get` mid-run brings its copy's path in through the run's own restore step.
   const hooks: Options['hooks'] = { PostToolUse: [libraryGetHook((path) => files.bringIn(path, stopCut.signal), log)] }
   let options: Options
   try {

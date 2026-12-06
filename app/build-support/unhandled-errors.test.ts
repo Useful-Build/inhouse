@@ -1,4 +1,4 @@
-// CH-25: an unhandled error names the test file that leaked it and fails the run. In the node project Vitest does both
+// An unhandled error names the test file that leaked it and fails the run. In the node project Vitest does both
 // (it says which file was running), as long as the error lands while that file runs. In the server project (the Workers
 // pool) a timer callback's throw was only printed by workerd and the run passed, so server/testing/timer-throws.ts
 // fails the test running then. This holds both: each project runs its planted leak (build-support/leak-probe/,
@@ -12,7 +12,7 @@ const APP = fileURLToPath(new URL('..', import.meta.url))
 const VITEST = fileURLToPath(new URL('../node_modules/vitest/vitest.mjs', import.meta.url))
 /**
  * The nested run's bound, inside this test's own timeout: a hang fails here, named, not as this test's timeout. A loaded
- * CI runner booting Vite, workerd and the migrations can take well over 20 s, so both are wide (round 2).
+ * CI runner booting Vite, workerd and the migrations can take well over 20 s, so both are wide.
  */
 const NESTED_MS = 150_000
 const TEST_MS = 180_000

@@ -53,7 +53,7 @@
 //                      {type: 'audits', replies} with the answers, then finished
 //   audit-on-stop      sends one sdk event {type: 'waiting'} and waits for stop; then sends one audit entry and writes the root's answer to `audit-reply.json` in
 //                      its cwd before it ends with failed/stopped
-//   audit-helper       as audit:2, with Stage 1's keys: entry 0 a helper's (`agentId: 'agent-7'`), entry 1 the main
+//   audit-helper       as audit:2, with the helper keys: entry 0 a helper's (`agentId: 'agent-7'`), entry 1 the main
 //                      agent's (`agentId: null`), each with an `inputSha256`
 //   audit-bad          sends an audit entry that fails the schema
 //   audit-after-end    sends finished, then one audit entry; writes the root's answer to `audit-reply.json` in its cwd

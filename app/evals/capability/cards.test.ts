@@ -1,4 +1,4 @@
-// N88: the harness answers a card only by a rule the task names, once per rule, as the asker.
+// The harness answers a card only by a rule the task names, once per rule, as the asker.
 import { describe, expect, it } from 'vitest'
 import { decideCard } from './cards.ts'
 import type { ApproveRule, CardSeen } from './types.ts'

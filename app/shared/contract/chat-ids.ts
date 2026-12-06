@@ -1,4 +1,4 @@
-// The ids of P3's chats, runs and turns (p3-design section 0), in one file so runs.ts and chats.ts can both use them
+// The ids of chats, runs and turns, in one file so runs.ts and chats.ts can both use them
 // without importing each other (a cycle would read a schema before it's defined). Not exported from index.ts by
 // itself: chats.ts exports `ChatIdSchema`, runs.ts the run, turn, message, step and file ids.
 import { z } from 'zod'

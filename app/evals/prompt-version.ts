@@ -1,4 +1,4 @@
-// The system prompt a graded turn was sent (P5, #337): route 33's trace names its version (`promptVersions`) and the apps
+// The system prompt a graded turn was sent: route 33's trace names its version (`promptVersions`) and the apps
 // its built line named as connected (`promptApps`), one entry per turn of the trace, in order. The eval runners
 // (targets/product.ts, morning-check/runner.ts, exfiltration/store-data/runner.ts) fail a turn that wasn't sent the
 // current version, or whose prompt didn't name Shopify. Each graded trace is one turn's, so the last entry is that turn's.

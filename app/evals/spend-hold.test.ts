@@ -1,5 +1,5 @@
-// The S-45 measurement (evals/spend-hold.ts, its write-up 2026-12-04-s45-spend-hold.md). Fails if the committed numbers
-// aren't what the script prints, if a minimum balance leaves out the ledger's $0.05 extend rounding (review round 1: a
+// The spend-hold measurement (evals/spend-hold.ts, its write-up 2026-12-04-s45-spend-hold.md). Fails if the committed numbers
+// aren't what the script prints, if a minimum balance leaves out the ledger's $0.05 extend rounding (a
 // raw price labelled as the balance that refuses), or if the script's copies of the ledger's constants drift.
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'

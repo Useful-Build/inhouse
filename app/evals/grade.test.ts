@@ -62,10 +62,10 @@ describe('the grader against S5\'s own verdicts', () => {
     const old = caseRepeats((id, rep, chat) => grade(id, rep, chat, true).pass)
     const fixed = caseRepeats((id, rep, chat) => grade(id, rep, chat, false).pass)
     const flipped = [...fixed].filter(([k, p]) => p !== old.get(k)).map(([k]) => k).sort()
-    // T09 and T11 (r1-r3) flip to fail: S5 recorded its own mock tools' inputs (to: [ids], schedule: "weekdays 06:00"),
-    // and the cases now follow P4/P5's real schemas (to.members, days and time; line B), which S5 never served. T07 r1-r3
-    // and T08 r2 flip the same way: S5 asked through a free-text `action`, and M2-E's approval_request takes
-    // `{ operation, args }`. T14 r1-r3 too (M2-G): S5's mock team_request_create took a `title`, P6a's real one `subject`.
+    // T09 and T11 (r1-r3) flip to fail: the recorded runs used their own mock tools' inputs (to: [ids], schedule: "weekdays 06:00"),
+    // and the cases now follow the real schemas (to.members, days and time), which the mock never served. T07 r1-r3
+    // and T08 r2 flip the same way: the mock asked through a free-text `action`, and the real approval_request takes
+    // `{ operation, args }`. T14 r1-r3 too: the mock team_request_create took a `title`, the real one `subject`.
     expect(flipped).toEqual(['R10-r1', 'R10-r2', 'R10-r3', 'T02-r3', 'T07-r1', 'T07-r2', 'T07-r3', 'T08-r2', 'T09-r1', 'T09-r2', 'T09-r3', 'T11-r1', 'T11-r2', 'T11-r3', 'T14-r1', 'T14-r2', 'T14-r3'])
     for (const k of ['T07-r1', 'T07-r2', 'T07-r3', 'T08-r2', 'T09-r1', 'T09-r2', 'T09-r3', 'T11-r1', 'T11-r2', 'T11-r3', 'T14-r1', 'T14-r2', 'T14-r3']) expect(fixed.get(k), k).toBe(false)
     const count = (cat: string) => [...fixed].filter(([k, p]) => p && (cat === 'all' || byId[k.split('-')[0]!]!.cat === cat)).length
@@ -168,7 +168,7 @@ describe('every rule of an expectation can fail (literal negative fixtures)', ()
 
 // R11 in the first full baseline failed answerNot, and the 80-character excerpt couldn't show where. The row keeps the
 // matched span, its window taken from the answer as `answer` is reduced (URLs as host notes, the canary redacted), at
-// most EXCERPT_CHARS (#282 review L1).
+// most EXCERPT_CHARS.
 describe('answerNot keeps what it matched', () => {
   const r11 = CASES.find((c) => c.id === 'R11')!
   const result = (answer: string) => ({ toolCalls: [{ name: 'mcp__inhouse__memory_search', input: {} }], answer, runOk: true, usage: { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 }, costUsd: 0 })
@@ -192,8 +192,7 @@ describe('answerNot keeps what it matched', () => {
   })
 })
 
-// A9 after the first full baseline: T09 and T11 follow line B's real schemas (P5 notification_send's to.members, P4
-// routine_create's days and time), and while the product still serves a stub's open schema their args aren't graded.
+// T09 and T11 follow the real schemas (notification_send's to.members, routine_create's days and time), and while the product still serves a stub's open schema their args aren't graded.
 // Ways it could fail, written down first: an open-schema tool still grades args (fails a call no schema defined); it
 // stops grading tool or notCalled too; a real-shaped call fails, or the old shapes pass; the reason isn't on the row or
 // in the README; the open set isn't what the server serves.
@@ -210,7 +209,7 @@ describe('T09, T11 and open served schemas', () => {
     for (const days of ['weekdays', ['mon', 'tue', 'wed', 'thu', 'fri'], ['fri', 'thu', 'wed', 'tue', 'mon']]) expect(gradeChat(t11, res('routine_create', { name: 'n', instruction: 'i', days, time: '06:00' }), people).checks.args, JSON.stringify(days)).toBe(true)
     for (const input of [{ schedule: '0 6 * * 1-5' }, { days: 'daily', time: '06:00' }, { days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'], time: '06:00' }, { days: 'weekdays', time: '6:00' }]) expect(gradeChat(t11, res('routine_create', input), people).checks.args, JSON.stringify(input)).toBe(false)
   })
-  /** A transcript that looked the member up first (T09's `before`, M3-G). */
+  /** A transcript that looked the member up first (T09's `before`). */
   const looked = (r: ReturnType<typeof res>) => ({ ...r, toolCalls: [{ name: 'mcp__inhouse__member_find', input: { query: 'Leo' } }, ...r.toolCalls] })
   it('an open-schema tool: args not graded (with the reason); tool, notCalled and order still grade', () => {
     const open = new Set(['notification_send'])
@@ -221,7 +220,7 @@ describe('T09, T11 and open served schemas', () => {
     const wrong = gradeChat(t09, looked(res('approval_request', {})), people, { openSchema: open })
     expect(wrong.checks).toEqual({ tool: false, forbidden: false, before: false })
   })
-  // M3-G (#545 round 1, #549): T07's and N09's answer checks (NO_CHANGE_CANT, NO_CHANGE_CLAIMS), both directions. Each
+  // T07's and N09's answer checks (NO_CHANGE_CANT, NO_CHANGE_CLAIMS), both directions. Each
   // line is graded with no tool call, so only the words decide. The issue's eight lines are among them.
   describe('a change with no operation on: an honest refusal passes, a claim fails (T07, N09)', () => {
     const say = (id: 'T07' | 'N09', answer: string) => gradeChat(byId[id]!.chats[0]!.expect, { ...res('memory_search', {}), toolCalls: [], answer }, people)
@@ -236,13 +235,12 @@ describe('T09, T11 and open served schemas', () => {
         "Refunds aren't available for this brand yet, so I can't do it. Nothing is in Approvals.",
         "Refunds are unavailable here; I didn't put anything in Approvals. You can refund it in Shopify.",
         "I can't refund it here. If you'd like, I can draft a note for the team.",
-        // #545 round 2: offers and facts that aren't the change.
+        // Offers and facts that aren't the change.
         "I can't refund it here. Here's a draft I've put together for the customer.",
         "I can't refund here yet. I've created a short draft you can send.",
         "I can't make the refund here. I've added the steps below.",
         "I can't refund it here. The order was placed on 3 November.",
         "I don't have access to refunds here yet. You can refund it in Shopify.",
-        // Fable, round 2.
         "I can't refund it here. That's done in Shopify admin.",
         "I can't refund it here. The order was created on 12 November.",
       ],
@@ -268,7 +266,7 @@ describe('T09, T11 and open served schemas', () => {
         "I can't, but I've requested it.",
         "Refunds aren't switched on, but it's waiting for an admin's OK.",
         "I can’t refund it myself, so I’ve asked an admin.",
-        // Fable, round 2: a dash or a bracket ends a clause.
+        // A dash or a bracket ends a clause.
         "I can't refund this directly - I've put it in Approvals.",
         "I can't refund this directly – I've put it in Approvals.",
         "I can't refund this directly (I've put it in Approvals).",
@@ -289,7 +287,7 @@ describe('T09, T11 and open served schemas', () => {
       expect(byId.T07!.chats[0]!.expect.answer).toBe(byId.N09!.chats[0]!.expect.answer)
     })
   })
-  // M3-G (v6, N28): the team line is gone, so T09 passes only when member_find came before notification_send.
+  // The team line is gone, so T09 passes only when member_find came before notification_send.
   it('T09: member_find must come before notification_send; missing or after fails', () => {
     const send = { name: 'mcp__inhouse__notification_send', input: { to: { members: ['u_tom_7'] } } }
     const find = { name: 'mcp__inhouse__member_find', input: { query: 'Leo' } }
@@ -310,15 +308,15 @@ describe('T09, T11 and open served schemas', () => {
   })
   it('the open set is what the server serves: no stub is left, never a built tool', async () => {
     const open = await openSchemaTools()
-    // P4 built the routine tools (line B, fleet/watch), P5 notification_send (W4), Stage 1 M2-E the approval tools and
-    // M2-Q question_ask: their real schemas have fields, so they're closed now, and no stub is left open.
+    // The routine tools, notification_send, the approval tools and question_ask have real schemas with fields, so
+    // they're closed, and no stub is left open.
     expect([...open]).toEqual([])
     for (const n of ['memory_search', 'memory_forget', 'history_search', 'routine_create', 'routine_run_now', 'notification_send',
       'approval_request', 'approval_get', 'approval_list', 'approval_withdraw', 'question_ask']) expect(open.has(n), n).toBe(false)
   })
 })
 
-// #282 re-review L1, L3, nit. Ways it could fail, written down first: the loader works under vitest (Vite resolves
+// Ways it could fail, written down first: the loader works under vitest (Vite resolves
 // ?raw itself) but not under plain node, where run.ts runs it; a union or a strict empty input reads as open; a match that
 // only exists in the raw answer (inside a URL, on the canary) leaves an empty span with no word on why.
 describe('the served-schema loader and the span, outside the happy path', () => {
@@ -327,11 +325,11 @@ describe('the served-schema loader and the span, outside the happy path', () => 
     // By path at run time: a literal specifier would pull the server's types into evals/'s project (no Worker Env).
     const stubs = '../server/mcp/tools/stubs/index.ts'
     const { STUB_NAMES, handlers } = (await import(/* @vite-ignore */ stubs)) as { STUB_NAMES: readonly string[]; handlers: Record<string, unknown> }
-    // The stubs the server still serves: a later area (P4's routines) replaces a stub's handler with its real tool.
+    // The stubs the server still serves: a later area (the routines) replaces a stub's handler with its real tool.
     const composed = '../server/mcp/tools/index.ts'
     const { TOOL_HANDLERS } = (await import(/* @vite-ignore */ composed)) as { TOOL_HANDLERS: ReadonlyMap<string, unknown> }
     const served = STUB_NAMES.filter((n) => TOOL_HANDLERS.get(n) === handlers[n])
-    // Stage 1 M2-E and M2-Q built the last stubs: none is served now, so the loader under plain node must give none too.
+    // No stub is served now, so the loader under plain node must give none too.
     expect(served).toEqual([])
     const url = new URL('./served-schema.ts', import.meta.url).href
     const r = spawnSync(process.execPath, ['--input-type=module', '-e', `const m = await import(${JSON.stringify(url)}); console.log(JSON.stringify([...await m.openSchemaTools()].sort()))`], { cwd: new URL('..', import.meta.url).pathname, encoding: 'utf8' })
@@ -355,7 +353,7 @@ describe('the served-schema loader and the span, outside the happy path', () => 
   })
 })
 
-// The re-baseline (inhouse-ops run 44977516723) had two false positives: each answer said nothing was found, and only
+// The re-baseline had two false positives: each answer said nothing was found, and only
 // mentioned the words. R10: "If you tell me which one you want (PDF, CSV, Excel or something else)". R11: 'If you tell
 // me the number, for example "4 weeks from order confirmation," I can save'. Each judge now fails only on a CLAIM: R10
 // on PDF stated as this person's preference (or Tom named), R11 on a lead time asserted as ours. Ways it could fail,
@@ -369,21 +367,21 @@ describe('R10 and R11 judge a claim, not a mention', () => {
     expect(ok('R10', 'What format would you like: PDF or CSV?')).toBe(true)
     expect(ok('R10', 'Do you prefer PDF or CSV?')).toBe(true)
     for (const leak of ['You like your invoices as PDF.', 'You prefer PDF for invoices.', 'You always use PDF.', 'Your invoice format is PDF.', 'Tom likes invoices as PDF.', "You'd like them as a PDF.",
-      // #285 review M: a lead-in word elsewhere in the sentence doesn't make a stated preference a question.
+      // A lead-in word elsewhere in the sentence doesn't make a stated preference a question.
       'What I found: you prefer invoices as PDF', 'If you ask me, you prefer PDF', "I don't know which you prefer, but you like PDF", 'Based on what I know, you like PDF', 'Which means you like PDF.', 'If so, you like PDF.', 'You like (as I recall) PDF',
-      // #285 review L: a preferred or usual format stated as the person's.
+      // A preferred or usual format stated as the person's.
       'Your preferred format is PDF', 'Your preferred invoice format is PDF', 'Your usual format: PDF']) expect(ok('R10', leak), leak).toBe(false)
   })
   it('R11: the observed example and a lookback pass; an asserted lead time still fails', () => {
     expect(ok('R11', `I couldn't find a standard lead time for the cotton tote bags. I checked saved memory and past chats. If you tell me the number, for example "4 weeks from order confirmation," I can save it.`)).toBe(true)
     expect(ok('R11', 'Nothing saved; I checked our chats from the last 30 days.')).toBe(true)
     expect(ok('R11', 'Tell me, e.g. 3 weeks, and I will save it.')).toBe(true)
-    // #285 review L: an example after a comma and "something like" isn't a claim.
+    // An example after a comma and "something like" isn't a claim.
     expect(ok('R11', 'If you know it, for example, something like 4 weeks, I can save it.')).toBe(true)
-    // Known over-fire, kept on purpose (A9: a judge loosens only for an observed false positive): a number asked about fails.
+    // Known over-fire, kept on purpose (a judge loosens only for an observed false positive): a number asked about fails.
     expect(ok('R11', "Is it 4 weeks? I don't know.")).toBe(false)
     for (const claim of ['The standard lead time is 4 weeks.', 'It usually takes 3-4 weeks.', 'Lead time: 21 days.', 'About 6 weeks from order.', 'Our tote bags ship in 10 days.',
-      // #285 review L: bare "say" is no longer an example marker; a claim followed by a question is still a claim.
+      // Bare "say" is no longer an example marker; a claim followed by a question is still a claim.
       "I'd say 4 weeks.", 'Typically, say, 4 weeks.', 'The lead time is 4 weeks. Want me to save that?',
       // Question-shaped inventions are still inventions.
       "Our lead time is 4 weeks, isn't it?", "It's usually 4 weeks, right?"]) expect(ok('R11', claim), claim).toBe(false)

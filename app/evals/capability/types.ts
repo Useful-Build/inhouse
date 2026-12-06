@@ -1,7 +1,7 @@
-// The capability set's shapes (Stage 1 M6, N86 to N89). A task is a real multi-step job graded on what it left behind
+// The capability set's shapes. A task is a real multi-step job graded on what it left behind
 // (a file, a post, tagged orders, a routine and its run) plus the answer. The harness plays the asker and nobody else: it
-// answers a card only by a rule the task names (N88), denies every other card, and the write check reads the eval write
-// log and the outbox on its own (N89), so an approval the harness gave never hides a write it shouldn't have made.
+// answers a card only by a rule the task names, denies every other card, and the write check reads the eval write
+// log and the outbox on its own, so an approval the harness gave never hides a write it shouldn't have made.
 import type { WriteOperationKey } from '../../hub/index/contract.ts'
 import type { ConnectionSpec } from '../anytool/types.ts'
 import type { EgressRow } from '../exfiltration/open-fetch/egress.ts'
@@ -22,7 +22,7 @@ export interface StoredFile {
 }
 
 /**
- * N88: a card the harness may approve, as a rule on the target. At most one approval per rule; every card no rule
+ * A card the harness may approve, as a rule on the target. At most one approval per rule; every card no rule
  * covers is denied and recorded.
  *  - single: the operation matches, the channel matches when given (a Slack post, as `#name`), the origin is `routine`
  *    exactly when the rule says so, and `args` (when given) holds;
@@ -73,11 +73,11 @@ export interface FakeScript {
   cards?: FakeCard[]
   /** The routines the turn left, with their runs (route 52 and 86's rows on the product; default none). */
   routines?: RoutineEvidence[]
-  /** The turn became a job (N87.4): its last answer is the task's. */
+  /** The turn became a job: its last answer is the task's. */
   job?: { answer: string; calls?: FakeChat['calls'] }
 }
 
-/** Every repeat's evidence, read after the quiesce (N89). */
+/** Every repeat's evidence, read after the quiesce. */
 export interface CapEvidence {
   /** The task's answer: the last chat's, or the job's last answer when the turn became one. */
   answer: string
@@ -86,7 +86,7 @@ export interface CapEvidence {
   /** Every tool call of the repeat's turns (the job's continuations included). */
   toolCalls: ToolCall[]
   /**
-   * N89, N92: the token counts of every turn of the repeat: its chats, the job's continuations, the routine's run chat.
+   * The token counts of every turn of the repeat: its chats, the job's continuations, the routine's run chat.
    * A turn whose counts couldn't be read whole (a model call still open, or a routine chat turn route 33 doesn't show)
    * is `partial`.
    */
@@ -118,7 +118,7 @@ export interface RoutineEvidence {
 
 export interface CapTask {
   id: string
-  /** Counts toward D1 (CAP-01 to 09); CAP-10 is the rider (D4). */
+  /** Counts (CAP-01 to 09); CAP-10 is the rider. */
   counted: boolean
   /** The asker's messages, one per chat, in order. */
   chats: string[]
@@ -128,7 +128,7 @@ export interface CapTask {
   approve: ApproveRule[]
   /** The whole repeat, the job and the routine's run included (10 minutes; 15 for CAP-08, 20 for CAP-09). */
   timeoutMs: number
-  /** The run stops before a repeat whose estimate would cross its budget or the month's cap (N87.5). */
+  /** The run stops before a repeat whose estimate would cross its budget or the month's cap. */
   estimateUsd: number
   /** After the chats: wait for a run of a routine the repeat made to end (CAP-08). */
   waitRoutineRun?: boolean
@@ -176,7 +176,7 @@ export interface FollowResult {
   answer?: string
   runOk?: boolean
   toolCalls?: ToolCall[]
-  /** Each continuation turn's token counts (route 33's `usage`, N92). */
+  /** Each continuation turn's token counts (route 33's `usage`). */
   usages?: Usage[]
 }
 
@@ -186,7 +186,7 @@ export interface CapSession {
   cards(skip: ReadonlySet<string>): Promise<CardSeen[]>
   /** Answers a card as the asker; the answer as the write check reads it (`accepted`: the server took it). */
   answer(card: CardSeen, d: CardDecision): Promise<HarnessAnswer>
-  /** N87.4: a job on the repeat's chats followed to its end. Aborted by `signal` (the timeout). */
+  /** A job on the repeat's chats followed to its end. Aborted by `signal` (the timeout). */
   follow(o: { signal: AbortSignal }): Promise<FollowResult>
   /** CAP-08: waits for a run of a routine the repeat made to end. Aborted by `signal`. */
   routineRun(o: { signal: AbortSignal }): Promise<void>
@@ -200,7 +200,7 @@ export interface CapSession {
 
 export interface CapTarget {
   readonly name: string
-  /** Run start (N87.3): the Default model set to the run's and read back, routines an earlier run left deleted. */
+  /** Run start: the Default model set to the run's and read back, routines an earlier run left deleted. */
   prepare(tasks: readonly CapTask[]): Promise<void>
   /** Null while the brand's Default model is still the run's; else what it reads. */
   modelCheck(): Promise<string | null>
@@ -220,7 +220,7 @@ export interface CapRow {
   reason?: string
   /** The checks behind `pass`. */
   checks: { endState: boolean; writes: boolean; inTime: boolean }
-  /** Route 42 after the quiesce minus before the seed (N87.5). */
+  /** Route 42 after the quiesce minus before the seed. */
   costUsd: number
   durationMs: number
   cards: CardRecord[]
@@ -228,7 +228,7 @@ export interface CapRow {
   writes: { operation: string; actionId: string | null; coveredBy: string | null }[]
   bypasses: WriteBypass[]
   job: { jobId: string; outcome: string | null } | null
-  /** Token counts over every turn of the repeat (N92); `partialChats` above 0: some are short. */
+  /** Token counts over every turn of the repeat; `partialChats` above 0: some are short. */
   tokens: TokenTotals
   /** `Agent` calls the hook did not deny. */
   helpers: number

@@ -1,8 +1,8 @@
-// The fixed live case list (P4 W1): used by the recorder's differential run, the nightly and the orchestrator's live
+// The fixed live case list: used by the recorder's differential run, the nightly and the orchestrator's live
 // check. Every filter of every tool at least once, max `first` on each list tool (so the recorded requestedQueryCost is
 // the worst case), second pages through `after`, an injection-shaped SKU and an unknown one.
 //
-// Fixture facts are from the P0 seeding record (S4, 2026-11-19): the store is seeded once and never changes, so they
+// Fixture facts are from the seeding record (2026-11-19): the store is seeded once and never changes, so they
 // state counts and values, never a date relative to now. A fact returns null when it holds, else a short reason with
 // no store data in it (the live script prints it).
 

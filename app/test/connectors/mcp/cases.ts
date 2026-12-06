@@ -1,10 +1,10 @@
-// The nightly Slack checks (P5 W5 section 1), run only by the nightly (a trusted workflow on `main`'s code against the house
+// The nightly Slack checks, run only by the nightly (a trusted workflow on `main`'s code against the house
 // deployment) and the orchestrator's live check through a secret card. Never in CI: no tool token is in CI.
 //
-// Slack has no separate test mode. The official route is a dedicated workspace and an internal app in it (P0's test workspace),
+// Slack has no separate test mode. The official route is a dedicated workspace and an internal app in it (the test workspace),
 // which is what this runs against: https://docs.slack.dev/ai/slack-mcp-server/ (the hosted MCP server, user-token flow),
 // https://docs.slack.dev/reference/methods/conversations.history (the read-back) and
-// https://docs.slack.dev/reference/methods/auth.revoke. The case list below is the brief's eight items.
+// https://docs.slack.dev/reference/methods/auth.revoke. The case list below has eight items.
 //
 // Every case returns null when it holds, else a short reason with no workspace data in it (the runner prints it). Real ids
 // come from the environment, never from the repo.
@@ -14,10 +14,10 @@ import type { Discovery, NightlyHub } from './client'
 /** The five least scopes, written out (acceptance 7): never read back from the connector, which is the code under test. */
 export const EXPECTED_SCOPES = ['channels:history', 'channels:read', 'chat:write', 'search:read.public', 'users:read'] as const
 export const SLACK_ACCOUNT = 'slack:workspace'
-/** The seeded message the supplier-delay case finds (the fixed text of W1 section 8). One distinctive word is in it. */
+/** The seeded message the supplier-delay case finds (its text is fixed). One distinctive word is in it. */
 export const SUPPLIER_WORD = 'supplier'
 export const SUPPLIER_PHRASE = 'supplier delay'
-/** The hub's display cap (hub/registry/registry.ts MAX_RESULT_BYTES; S-21: past it an answer is cut to fit). Written out, as the scopes are. */
+/** The hub's display cap (hub/registry/registry.ts MAX_RESULT_BYTES: past it an answer is cut to fit). Written out, as the scopes are. */
 export const RESULT_CAP_BYTES = 128 * 1024
 
 export type NightlyCase = {

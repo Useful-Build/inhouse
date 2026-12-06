@@ -1,4 +1,4 @@
-// The graded runners' store check (P5 #337 round 2): before any spend, the brand's Tools page (route 70, `GET /api/tools`)
+// The graded runners' store check: before any spend, the brand's Tools page (route 70, `GET /api/tools`)
 // must show Shopify connected, not paused and readable. Otherwise every graded turn's prompt would say no store is connected
 // (or send v2) and the run would grade a prompt it never meant to: the product suite, the morning check and the store-data
 // set refuse to start (exit 2).

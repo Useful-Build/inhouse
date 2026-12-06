@@ -144,7 +144,7 @@ function GrantControl({ row, grant }: { row: Row; grant: SupportGrant | null }) 
 function Control({ row, locked, on, onToggle, onAsk, readOnly, denied, effortOk, switchOk, grant, caption }: { row: Row; locked: boolean; on: boolean; onToggle: () => void; onAsk: (a: Ask) => void; readOnly: boolean; denied: boolean; effortOk: boolean; switchOk: boolean; grant: SupportGrant | null; caption?: string }) {
   // A button, action or photo upload the person's role doesn't allow isn't offered (S5).
   if (denied && (row.kind === 'button' || row.kind === 'grant' || row.kind === 'photo')) return null
-  // A team setting on a phone is read, not changed (D4): its value shows as text under the description (see ReadValue).
+  // A team setting on a phone is read, not changed: its value shows as text under the description (see ReadValue).
   if (readOnly && row.kind !== 'button' && row.kind !== 'photo') return null
   switch (row.kind) {
     case 'select': {
@@ -206,7 +206,7 @@ export function Settings() {
   const ctx = useCtx()
   const { agent: st, data } = ctx
   const { usage } = data
-  // Selectors, not the whole store (U-14): typing anywhere else in the app doesn't render Settings again.
+  // Selectors, not the whole store: typing anywhere else in the app doesn't render Settings again.
   const setTab = useUi(s => s.setTab)
   const phone = useUi(s => s.phone)
   const setMenu = useUi(s => s.setMenu)
@@ -225,7 +225,7 @@ export function Settings() {
   // A Memory page re-reads memory when it opens: what the agent saved since the app started isn't in the first read.
   const readsMemory = pageResources(setTab, false).includes('memory')
   useEffect(() => { if (readsMemory) agent.refreshMemory().catch(() => undefined) }, [readsMemory, setTab])
-  // P6a: Team memory reads what waits for an OK when it opens, for someone who may approve. Unread (or refused): no section.
+  // Team memory reads what waits for an OK when it opens, for someone who may approve. Unread (or refused): no section.
   const approves = setTab === 'team-memory' && !!me?.can.approveMemory
   const [waitingStore] = useState(() => waitingList({
     waitingMemory: () => agent.waitingMemory(),
@@ -252,7 +252,7 @@ export function Settings() {
     contentRef.current.scrollTop = positions.current.get(setTab) ?? 0
   }, [setTab, phone])
 
-  // P5 W4: the Slack notices page reads its channels while it's open; an Admin or the Inhouse team also reads the picker.
+  // The Slack notices page reads its channels while it's open; an Admin or the Inhouse team also reads the picker.
   const notify = useNotifyChannels(setTab === 'team-slack' && hasSlack(data.tools), mayEditNotify(me?.can))
   const pick = (k: string) => ui.patch({ setTab: k, setMenu: false })
   const { theme, setTheme } = useTheme()
@@ -298,7 +298,7 @@ export function Settings() {
     waiting: approves ? { state: waitingState, decide: waitingStore.decide, retry: () => { void waitingStore.read() } } : undefined,
   }
   const page = settingsPage(setTab, env)
-  // P5 W4: Slack notices is listed only for a brand with Slack connected.
+  // Slack notices is listed only for a brand with Slack connected.
   const menu = menuFor(data.tools, demo === null, agent.me()?.role)
   const readOnly = phone && setTab.startsWith('team-')
   // The note is for a page where a control became text; a page of buttons and plain facts has nothing to explain.
@@ -375,7 +375,7 @@ export function Settings() {
           {pageResources(setTab, showGrant).filter(k => data.resources[k].status === 'error').map(k => (
             <LoadError key={k} what={RESOURCE_NAMES[k] ?? k} error={data.resources[k].error} onRetry={() => { agent.retry(k).catch(() => undefined) }} />
           ))}
-          {/* A list the Inhouse team's client didn't read says so, never the brand's empty words (U-06). */}
+          {/* A list the Inhouse team's client didn't read says so, never the brand's empty words. */}
           {pageResources(setTab, showGrant).filter(k => listState(data, k) === 'not-read').map(k => {
             const gate = gateOf(data, k)
             return <NotRead key={k} onLoad={gate.onLoad} />
@@ -385,9 +385,9 @@ export function Settings() {
               <Icon name="desktop_windows" size={16} className="flex-none" />Change these on a computer.
             </p>
           )}
-          {/* Stage 1 M2-H: Always allowed draws itself (content.ts names it for the search). */}
+          {/* Always allowed draws itself (content.ts names it for the search). */}
           {setTab === 'you-permissions' && <Permissions />}
-          {/* Stage 1 M3-C: What the agent can do draws itself too. */}
+          {/* What the agent can do draws itself too. */}
           {setTab === 'team-ceiling' && <Ceiling />}
           {page.sections.filter(sec => sec.rows.length > 0 || sec.empty || sec.websites || sec.spend).map((sec, si) => sec.spend ? <SpendBar key={`${si}|${sec.label}`} info={sec.spend} /> : sec.websites ? (
             <WebsiteList key={`${si}|${sec.label}`} saved={sec.websites.saved} open={sec.websites.open} editable={mayEditWebsites(me?.can, demo === null, me?.role)} />
@@ -442,7 +442,7 @@ export function Settings() {
           {ask.text}
         </Confirm>
       )}
-      {/* Stage 1 M3-C: a question before a change that gives something draws its action as a normal one. */}
+      {/* A question before a change that gives something draws its action as a normal one. */}
       {ask?.gives && (
         <GiveQuestion title={ask.title} action={ask.action} onCancel={() => setAsk(null)} onConfirm={() => { ask.go(); setAsk(null) }}>
           {ask.text}

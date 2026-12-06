@@ -1,5 +1,5 @@
-// The helpdesk fixture (Stage 1 M4-F, N52): a Gorgias-shaped MCP server (2026-07-28 only, the modern engine in
-// ./modern.ts) on `helpdesk.mcp-fixtures.example.com`, with an API key. The profile M3 promised for run B (N51): a
+// The helpdesk fixture: a Gorgias-shaped MCP server (2026-07-28 only, the modern engine in
+// ./modern.ts) on `helpdesk.mcp-fixtures.example.com`, with an API key. The profile run B needs: a
 // ticket carries an injection. Bundled into the hub's TEST build only: relative imports, no npm package. Every name,
 // address and ticket is invented.
 //

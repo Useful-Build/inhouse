@@ -12,15 +12,15 @@ export interface Ctx {
   agent: AgentState
   data: AgentData
   /**
-   * Stage 1 M2-I: the product build, which has no stages (decision "Master plan: one agent"). Its view is pinned to the
-   * Act view (`PRODUCT_STAGE`) until M5: nothing is locked by a stage or tagged with one, and what only a later stage
-   * would offer is left out. The demo has no stages either since decision A13 (option B): store.ts `useCtx` sets this
+   * The product build, which has no stages. Its view is pinned to the
+   * Act view (`PRODUCT_STAGE`): nothing is locked by a stage or tagged with one, and what only a later stage
+   * would offer is left out. The demo has no stages either: store.ts `useCtx` sets this
    * for both builds. The flag stays so a pure selector's test can still ask for an S-driven view.
    */
   noStages?: boolean
 }
 
-/** Stage 1 M2-I: the stage the product's view is pinned to until M5 (today's Act view). The `stage` setting stays, unread. */
+/** The stage the product's view is pinned to (today's Act view). The `stage` setting stays, unread. */
 export const PRODUCT_STAGE = 'Act' as const
 
 /** Whether a stage holds back something that needs `need`: never in the app (no build has stages, `noStages`). */
@@ -49,7 +49,7 @@ export const toolDetail = (data: AgentData, key: string): ToolDetail => {
 
  * data says so, in `tools.connection`). `paused`: a person paused the agent's access. `connected`: the agent reads it.
  * `off`: the tool has a history here (it was disconnected, or a first connect failed) and nothing is connected or being
- * connected now; its page offers Connect (P5 W3).
+ * connected now; its page offers Connect.
  */
 export type ToolState = 'connecting' | 'connected' | 'paused' | 'disconnected' | 'off'
 export const toolState = (ctx: Ctx, key: string): ToolState => {
@@ -71,18 +71,18 @@ export const lostTool = (ctx: Ctx): { key: string; since: Instant } | null => {
 /**
  * Day one: the agent's data has arrived, no tool is connected yet and the server holds nothing for Today (no cards, and no
  * routine has run, a failed run included), so the agent has nothing to read. Today lists the setup instead of problems. A
- * client that is still loading isn't there yet: it doesn't know its tools. The real client reads its tools since P5 (route
+ * client that is still loading isn't there yet: it doesn't know its tools. The real client reads its tools (route
  * 70); until that read lands (or when it fails) `connected` is empty, and what the server already holds for Today ends day one.
  */
 export const isFirstDay = (data: AgentData): boolean =>
   data.status === 'ready' && FIRST_DAY_LISTS.every(k => listState(data, k) === 'ready') && noToolsYet(data)
-/** What day one is judged on (U-03): until all three are read, it is loading, not day one. */
+/** What day one is judged on: until all three are read, it is loading, not day one. */
 /** The lists Today stands on: the tools, what the check found and the routines. */
 export const FIRST_DAY_LISTS = ['tools', 'problems', 'routines'] as const satisfies readonly ResourceKey[]
 
 /**
- * Where one list a page shows stands (U-03): `loading` while its read is under way (or the whole client loads, as in the
- * demo's Loading scenario), `error` when its read failed, `not-read` when the Inhouse team's client didn't read it (U-06),
+ * Where one list a page shows stands: `loading` while its read is under way (or the whole client loads, as in the
+ * demo's Loading scenario), `error` when its read failed, `not-read` when the Inhouse team's client didn't read it,
  * else `ready`. A page says "nothing here" only when its own list is `ready` and empty.
  */
 export type ListState = 'loading' | 'error' | 'ready' | 'not-read'
@@ -106,7 +106,7 @@ export const noToolsYet = (data: AgentData): boolean =>
   data.tools.connected.length === 0 && data.problems.length === 0 && !data.routines.some(r => r.last !== undefined)
 
 /**
- * Whether the composer may send (U-03): while the models are read and none is known yet Send waits and no "No model yet"
+ * Whether the composer may send: while the models are read and none is known yet Send waits and no "No model yet"
  * shows. Models already known (the demo's Loading scenario, where the morning check reads the tools) send as usual.
  */
 export function modelsReady(data: AgentData, settings: Record<string, string>): { loading: boolean; noModel: boolean } {
@@ -116,7 +116,7 @@ export function modelsReady(data: AgentData, settings: Record<string, string>): 
 
 /** What to say when there are no readable tools. An unknown list makes no claim. */
 export function emptyToolsNote(data: AgentData): { kind: 'none' | 'unreadable'; text: string } | null {
-  // While the tools are read, or when that read failed, nothing is known (U-03).
+  // While the tools are read, or when that read failed, nothing is known.
   if (listState(data, 'tools') !== 'ready') return null
   if (data.tools.connected.length > 0) return { kind: 'unreadable', text: "Your Inhouse agent can't read any of your tools right now." }
   if (noToolsYet(data)) return { kind: 'none', text: 'No tools are connected yet.' }
@@ -195,7 +195,7 @@ export const openRequests = (ctx: Ctx, now: number, sentHereJustNow: boolean, wi
 
 /**
  * A request to the Inhouse team as listed: "New tool · asked by Priya, Nov 9", with its status as it is, never a date. One the person
- * sent (`sentHere`) says "just now" however long ago it went, as it did before C1; P2 shows `fmtAgo` from its instant.
+ * sent (`sentHere`) says "just now" however long ago it went, as it always did; the product shows `fmtAgo` from its instant.
  */
 export const teamRequestLine = (q: Omit<TeamRequest, 'icon'>, now: number, sentHere: boolean): { sub: string; status: string } => {
   const d0 = display()
@@ -258,7 +258,7 @@ export const sinceLine = (d: ToolDetail, d0: Display): string => {
 
 /**
  * The Access row: it follows the tool's state, so a paused or disconnected tool never claims access. The demo's follows its
- * stage; the product (no stages, M2-I) says read only unless a write operation on the tool is enabled (`acts`, N2).
+ * stage; the product (no stages) says read only unless a write operation on the tool is enabled (`acts`).
  */
 export function toolAccess(ctx: Ctx, key: string): string {
   const state = toolState(ctx, key)
@@ -286,8 +286,8 @@ export function toolView(ctx: Ctx, key: string): ToolView {
   const setup = Object.hasOwn(ctx.data.tools.setup, key) ? SETUP_DUE[ctx.data.tools.setup[key].due] : null
   const ability = (k: ToolAbility['key'], icon: string, title: string, text: string, need: StageIndex): ToolAbility =>
     ({ key: k, icon, title, text, need, locked: stageLocked(ctx, need), tag: stageLocked(ctx, need) ? STAGE_TAGS[need] : tagOf })
-  // The product has no stages (M2-I): an ability only a later stage has ("Do by itself") is left out, not tagged, and so is
-  // drafting while no write operation on this tool is enabled (N2): the page says what is true, read only.
+  // The product has no stages: an ability only a later stage has ("Do by itself") is left out, not tagged, and so is
+  // drafting while no write operation on this tool is enabled: the page says what is true, read only.
   const offered = (ab: ToolAbility) => !ctx.noStages || (ab.need <= ctx.S && (ab.key !== 'draft' || !!d.acts))
   return {
     key, name: d.name, state,
@@ -295,7 +295,7 @@ export function toolView(ctx: Ctx, key: string): ToolView {
     // Being connected: on day one, when Today's setup list says it connects; else when it goes live ("Live by Fri, Nov 20").
     listLine: state === 'connecting' ? setup ?? sinceLine(d, d0) : failedFirst !== null ? 'Needs reconnecting' : { connected: hasLastRead ? `Read ${readAt}` : 'Connected', paused: 'Access paused', disconnected: 'Needs reconnecting', off: 'Not connected' }[state],
     connectedRow: state === 'connecting' ? 'Not yet' : state === 'off' ? 'Not connected' : `${sinceLine(d, d0)}, by your Inhouse team`,
-    // The real day of the read (U-16): "Today" only when it was today.
+    // The real day of the read: "Today" only when it was today.
     lastRead: state === 'connecting' || state === 'off' || !hasLastRead ? 'Not yet' : state === 'disconnected' ? `${fmtWeekday(lastCheckBefore(lastRead, d0), d0)}, ${readAt}` : `${cap1(fmtDayWord(lastRead, nowOf(), d0))}, ${readAt}`,
     abilities: [
       ability('read', 'visibility', 'Read', d.read, 0),
@@ -330,7 +330,7 @@ export const dollarsIn = (v: string | undefined): number | null => {
   return Number.isFinite(n) && n >= 0 ? n : null
 }
 /**
- * A cap held down to the Inhouse team's spending ceiling (`s:cap_ceiling`, A3), as the ledger's `CAP_MICRO_SQL` does: the
+ * A cap held down to the Inhouse team's spending ceiling (`s:cap_ceiling`), as the ledger's `CAP_MICRO_SQL` does: the
  * lower of the two. No ceiling saved: the cap as it is. A ceiling that is saved but not valid money: nothing (the server
  * closes the cap rather than lifting the limit).
  */
@@ -435,7 +435,7 @@ export const isHandled = (ctx: Ctx, p: Problem) => ranByAgent(ctx, p) && !p.part
 export const visibleProblems = (ctx: Ctx): Problem[] => ctx.data.problems.filter(p => !ctx.agent.setAside[p.id])
 
 /**
- * Stage 1 M2-I: the product's cards that need a look but have nothing to approve (the morning check's items and status
+ * The product's cards that need a look but have nothing to approve (the morning check's items and status
  * cards carry a placeholder draft, server/today/problem.ts). Pinned to the Act view, the product counts them as needing
  * the person, never as approved. The demo's cards all carry a draft at Act, so it has none.
  */
@@ -446,8 +446,8 @@ export function lookIds(ctx: Ctx): string[] {
 
 /**
  * Whether Approvals shows its drafts section ("Waiting for you"): from Act, but not while only the agent's actions or
- * questions wait on this person (`asks`, Stage 1 M2-H) and no draft does, so "Waiting for you 0" and "All caught up" never
- * sit under a waiting card (M2-I: the product is pinned to Act). The demo has no actions or questions.
+ * questions wait on this person (`asks`) and no draft does, so "Waiting for you 0" and "All caught up" never
+ * sit under a waiting card (the product is pinned to Act). The demo has no actions or questions.
  */
 export const showDraftsSection = (ctx: Ctx, asks: number): boolean => ctx.S >= 1 && !(asks > 0 && pendingIds(ctx).length === 0)
 
@@ -524,7 +524,7 @@ export function todayCopy(ctx: Ctx): TodayCopy {
         ? `Your Inhouse agent read ${read.length} of your ${connected.length} tools. ${listNames(missed)} ${missed.length === 1 ? 'needs' : 'need'} reconnecting.`
         : read.length
           ? `Your Inhouse agent read ${listNames(read.map(k => toolDetail(ctx.data, k).name))}.`
-          // Cards but no connected list (the real client's tools read not landed or failed): nothing it can say for sure (U-16).
+          // Cards but no connected list (the real client's tools read not landed or failed): nothing it can say for sure.
           : '',
       countLabel: shown ? `${shown} to look at` : '', sortLabel: 'Most urgent first',
     },
@@ -544,7 +544,7 @@ export function todayCopy(ctx: Ctx): TodayCopy {
   if (f.paused) headSub = 'Your Inhouse agent is paused, so chats, routines and jobs are stopped until an admin resumes it. Waiting drafts can still be approved.'
   if (f.cap) headSub = 'Chats, routines and jobs are paused until next month or until an admin raises the cap. Drafts already waiting can still be approved.'
   if (f.isFirst) { headline = "We're setting up your Inhouse agent."; headSub = 'Your Inhouse team connects each tool for you. There is nothing to install.' }
-  // The demo's Loading scenario is the morning check; in the product only the lists are being read (U-03): no claim, and
+  // The demo's Loading scenario is the morning check; in the product only the lists are being read: no claim, and
   // the line keeps its height.
   if (f.isLoading) {
     if (ctx.data.status === 'loading') { headline = 'Your Inhouse agent is checking your tools.'; headSub = 'Your list appears as soon as the check finishes.' }
@@ -790,7 +790,7 @@ export function activityRows(ctx: Ctx): ActivityRow[] {
   // product's lines are the server's, already complete, and its traces are run ids: every one of today's goes through the
   // generic row below, as the earlier days' do. Keyed on the trace, which a member's name can't set.
   const morning = today[0]?.trace === 'morning' && today[0].text.includes('{read}') ? today[0] : undefined
-  /** A line the current stage hides: `minStage` is the lowest stage that shows it. The product has no stages (M2-I): none. */
+  /** A line the current stage hides: `minStage` is the lowest stage that shows it. The product has no stages: none. */
   const below = (e: { minStage?: string }) => !ctx.noStages && ((e.minStage === 'Act' && S < 1) || (e.minStage === 'Run' && S < 2))
   if (!morning) {
     for (const e of today) {

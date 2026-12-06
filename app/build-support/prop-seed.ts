@@ -1,9 +1,9 @@
-// Every project's first setup file (vitest.config.ts): gives fast-check its seeds. Every run has one seed (CH-33):
+// Every project's first setup file (vitest.config.ts): gives fast-check its seeds. Every run has one seed:
 // PROP_SEED when set (targeted.yml's prop_seed, the merge queue's pinned seed, deep.yml's per share), else one
 // vitest.config.ts drew and printed. Each property draws from its own seed, derived from the run's seed, its file, its
 // test and its place among that test's properties (build-support/derive-seed.ts): the global `seed` is a getter that
 // fast-check reads once for each fc.assert, fc.check and fc.sample, and @fast-check/vitest once for each test.prop.
-// So two properties in one test draw different inputs (#968 review H1: a grid of asserts in one test drew the same
+// So two properties in one test draw different inputs (a grid of asserts in one test drew the same
 // ones), and PROP_SEED=<the run's seed> replays every property of the run. A failure prints its property's own seed:
 // replay it with the run's seed (printed first), or pass that seed to the one property. The number of runs stays each
 // test's own (shared/testing/prop-runs.ts).
@@ -22,7 +22,7 @@ const seed = Number(raw)
 if (!/^-?\d{1,10}$/.test(raw) || seed < -(2 ** 31) || seed >= 2 ** 31) {
   throw new Error(`PROP_SEED must be a 32-bit integer, -2147483648 to 2147483647, as fast-check prints a seed; got ${JSON.stringify(raw)}`)
 }
-// The planted-fault check (CH-30) counts the runs a property needed to catch a planted bug, so it stops at the first
+// The planted-fault check counts the runs a property needed to catch a planted bug, so it stops at the first
 // failure and doesn't shrink it (scripts/planted-faults.mjs reads `Property failed after N tests`). It also puts the
 // property's error in the message (`Got AssertionError: ...`; fast-check otherwise keeps it in `cause`, which Vitest's
 // json report drops), so the check can tell an oracle's failure from a crash.
@@ -31,7 +31,7 @@ if (typeof planted !== 'string') throw new Error(`vitest.config.ts must provide 
 // No global count, in any tier. @fast-check/vitest's plain `it` and `test` (a fixed test, no `.prop`) run their body as a
 // property of `numRuns ?? 1` runs, with `beforeEach` once: a global count of 100 ran every fixed test 100 times over
 // its own leftover state in deep.yml's first run (run 47602794808: hub.test.ts's tool-name check failed on its second
-// pass, and jobs' CH-29 fixed runs timed out). The deep tier's shares (10 or more, prop-budget.ts DEEP_MIN_SHARES) give a
+// pass, and jobs' fixed runs timed out). The deep tier's shares (10 or more, prop-budget.ts DEEP_MIN_SHARES) give a
 // property with no count of its own fast-check's default 100 each, DEEP_DRAWS in all; a property's own count is its own
 // (`runs(tier)`).
 const params: fc.Parameters<unknown> = { ...fc.readConfigureGlobal(), ...(planted ? { endOnFailure: true, includeErrorInReport: true } : {}) }

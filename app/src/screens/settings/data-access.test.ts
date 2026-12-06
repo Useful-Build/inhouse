@@ -1,4 +1,4 @@
-// Data and access (P8a D): the retention row and Export everything, as each kind of viewer sees them. Ways it can fail:
+// Data and access: the retention row and Export everything, as each kind of viewer sees them. Ways it can fail:
 //  1. an Admin or a Member gets a retention dropdown (the Inhouse team sets the periods), or isn't told who sets them;
 //  2. the Inhouse team gets the periods as text;
 //  3. Next cleanup isn't the nightly cleanup's time (03:30 UTC) shown in the brand's time, or shows a past time;

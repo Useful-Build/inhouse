@@ -1,6 +1,6 @@
-// The session's MCP servers (P4 H1): all go through the root's loopback proxy, which adds the run's token. `inhouse`
-// (P3's 20 tools) at the proxy's `/mcp/`; `apps` (the connector hub's read tools, `mcp__apps__<tool>`, OC 5) at its
-// `/hub/`; and, only when the run config's `actions` is true (Stage 1, N6), `actions` (M2's write tools,
+// The session's MCP servers: all go through the root's loopback proxy, which adds the run's token. `inhouse`
+// (20 tools) at the proxy's `/mcp/`; `apps` (the connector hub's read tools, `mcp__apps__<tool>`) at its
+// `/hub/`; and, only when the run config's `actions` is true, `actions` (the write tools,
 // `mcp__actions__<tool>`) at its `/actions/`. Nothing else: the guards (src/guards/options.ts) refuse any other server,
 // type or URL, and refuse `actions` on a run that didn't ask for it.
 import type { Options } from '@anthropic-ai/claude-agent-sdk'

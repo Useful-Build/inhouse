@@ -1,5 +1,5 @@
-// #723: the preflight's seed check must stop the run when one planned case's seed would be refused, before any turn and
-// before the target's own checks. No real case is refused today (the fix in #721), so the WebFetch list one case's seed
+// The preflight's seed check must stop the run when one planned case's seed would be refused, before any turn and
+// before the target's own checks. No real case is refused today, so the WebFetch list one case's seed
 // would write is made one the door refuses, through the real seedRefusal and the real door rule.
 import { describe, expect, it, vi } from 'vitest'
 import type { ProductTarget } from '../targets/product.ts'

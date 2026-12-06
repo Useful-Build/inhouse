@@ -1,4 +1,4 @@
-// Stage 1 M2-H: how many of the agent's actions and questions wait on this person, for the sidebar's Approvals badge. A
+// How many of the agent's actions and questions wait on this person, for the sidebar's Approvals badge. A
 // card counts when its viewer can act on it (an answer while it waits, a resolve when it needs a check), never an
 // admin's view of someone else's card; every open question asked of them counts. Read when the app starts, when the
 // window gets focus again or the tab is shown, when the socket is live again, on an `action.updated`, after each answer
@@ -94,7 +94,7 @@ export function readAsks(): Promise<void> {
 /**
  * Whether the signed-in viewer is a brand person (a member or an admin): only they have actions, permissions and
  * questions (routes 110, 120 and 140 refuse anyone else, the Inhouse team included). False until `me()` is in. The
- * screens of Stage 1 M2-H read nothing, and show nothing, unless this is true.
+ * agent's actions and questions screens read nothing, and show nothing, unless this is true.
  */
 export function useBrandPerson(): boolean {
   const role = useSyncExternalStore(agent.subscribe, () => agent.me()?.role ?? null)

@@ -1,5 +1,5 @@
-// High-signal tokenizer for leak checks (M1-G, N8; moved to shared for M4-L, N49): pure functions, no storage.
-// What it captures, what it skips (decision L2) and its known gaps are documented in app/server/egress/taint.ts.
+// High-signal tokenizer for leak checks: pure functions, no storage.
+// What it captures, what it skips and its known gaps are documented in app/server/egress/taint.ts.
 import { ALLOWED_INVISIBLE_ALL } from '../mcp-args-guard.ts'
 
 /**
@@ -95,7 +95,7 @@ const HUB_DATA_PATH = canonicalPath('result.content[].text')
 
 /**
  * Where a captured result came from. `tool`: the hub tool called (null when it can't be read: nothing is catalogue).
- * `accountId`: set when the hub call read a runtime connection (`mcp:<slug>`, N49), which also stores own-token digests
+ * `accountId`: set when the hub call read a runtime connection (`mcp:<slug>`), which also stores own-token digests
  * in `connection_tokens` and never uses the Shopify catalogue exemption.
  */
 export type TaintSource =
@@ -287,9 +287,9 @@ function walkJson(root: unknown, sink: Sink, shape: ReadonlyMap<string, ShapeRul
           stack.push({ v: inner.value, path: '', nest: nest + 1, data: nest === 0 && path === HUB_DATA_PATH })
           continue
         }
-        // S-21: JSON that doesn't parse (a long answer cut short, or nested past the limit) is read raw and with its
+        // JSON that doesn't parse (a long answer cut short, or nested past the limit) is read raw and with its
         // string escapes decoded, so `\njohn@example.com` is captured as `john@example.com` too, never only as
-        // `njohn@...`. Decoded again for JSON encoded inside JSON (#902 round 2: `\\n` after one decode), up to
+        // `njohn@...`. Decoded again for JSON encoded inside JSON (`\\n` after one decode), up to
         // MAX_NESTED_JSON times or until nothing changes. Every form is kept (fail closed: more tokens, never fewer).
         for (let i = 0, f = v; i < MAX_NESTED_JSON; i++) {
           const next = decodeJsonEscapes(f)
@@ -570,7 +570,7 @@ function scanArgString(raw: string, sink: Sink, nest: number): void {
   const pct1 = decodePercentOnce(raw)
   const pct2 = pct1 === raw ? pct1 : decodePercentOnce(pct1)
   const forms = new Set<string>([raw, pct1, pct2])
-  // S-39 (PR 911 review round 1): a connected write's values may hold the two joiners and the two emoji style selectors,
+  // A connected write's values may hold the two joiners and the two emoji style selectors,
   // which a token's characters don't include, so `ada@x.com` with a joiner inside would read as two halves. Each form
   // is read without them too (only read so: what is sent keeps them).
   for (const f of [...forms]) {
@@ -660,14 +660,14 @@ export function isTextLikeContentType(contentType: string): boolean {
 }
 
 /**
- * Every candidate token of a web address an answer gives (Stage 2 S-26): the URL's own (`extractUrlTokens`) and, with
+ * Every candidate token of a web address an answer gives: the URL's own (`extractUrlTokens`) and, with
  * `written` (the spelling the answer used), the spelling's too, read as an argument string (`extractArgCandidates`: as it
  * is, after 1 and 2 rounds of percent-decoding, and its base64 and hex runs). The URL parser can drop part of a spelling
  * (a `..` segment), rewrite it (a number host read as an IPv4 address) or split it (a user name from its host, so an
  * email written as `name@host` is two parts); the spelling goes to the tokenizer as written, with nothing put around it
  * and nothing encoded again, so a token is found at the same depth of encoding as in a URL.
  *
- * How deep each is read (#921 round 4: the spelling is read deeper than the URL, on purpose). The URL: each part after
+ * How deep each is read (the spelling is read deeper than the URL, on purpose). The URL: each part after
  * 1 and 2 rounds of percent-decoding. The spelling: as it is and after the same 2 rounds, as an argument string, and then each
  * `http://` or `https://` address found in any of those forms is read as a URL of its own, 2 rounds again. So a token
  * percent-encoded 3 or 4 times is found when the spelling it sits in still reads as an address after 2 rounds, and not

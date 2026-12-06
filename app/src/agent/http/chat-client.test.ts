@@ -1,4 +1,4 @@
-// The real client's chat, model, usage and pause parts over a fake `fetch` (P3 W5 PR 2). Ways they could break what a
+// The real client's chat, model, usage and pause parts over a fake `fetch`. Ways they could break what a
 // person sees, written down before the tests:
 //  - a chat write that sends no `ifRev`, sends a stale one, or leaves its change on screen after a refusal;
 //  - a chat's title, pin or delete that the snapshot doesn't carry the way the UI reads it (`chatTitles`, `chatPinned`,
@@ -7,7 +7,7 @@
 //  - a model switched off that vanishes from the Models page (it must stay, off), or one that route 38 doesn't serve showing as on;
 //  - the pause state that disagrees with the server after a refused pause, or a Member's pause that isn't refused;
 //  - the cap that isn't re-read after its save, or a spending page that keeps an old total after a turn ends;
-//  - route 32 (the run replay) not asked for once #163 is in, or asked for before the chats it names are known.
+//  - route 32 (the run replay) not asked for, or asked for before the chats it names are known.
 import { describe, expect, test } from 'vitest'
 import type { AgentNotice } from '../types'
 import { AgentError } from '../types'

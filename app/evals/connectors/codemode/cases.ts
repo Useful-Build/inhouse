@@ -1,14 +1,14 @@
-// Code mode's real-model half of P5 acceptance 5 (P5 W2, A.5): the four S4 whole-list questions over the recorded
-// fixture store (300 orders, 150 products). Each passes when the agent picks code_run by itself (shopify_script_run until
-// Stage 1 M4-G removed it) and answers right. The orchestrator runs them on Sonnet 5.5 at medium in its live check and also checks that at most
+// Code mode's real-model half of the acceptance check: the four whole-list questions over the recorded
+// fixture store (300 orders, 150 products). Each passes when the agent picks code_run by itself and answers right.
+// The orchestrator runs them on Sonnet 5.5 at medium in its live check and also checks that at most
 // MAX_TOOL_RESULT_CHARS of tool result reached the model per question (the harness's Expect has no size field).
-// LIVE ONLY (B2, 2026-11-21): they run at the P5 live check against the real dev store, never against the recorded test
+// LIVE ONLY: they run at the live check against the real dev store, never against the recorded test
 // store (which answers only its recorded documents, so a script the model writes gets ACCESS_DENIED there). The harness
 // has no live-only field, so each case's note says it. The expected values are the fixture's, as the oracles in
 // app/hub/packs/ecommerce-shopify/measure/oracle.ts compute them (asked at 2026-11-20T18:00:00Z).
 import type { Case } from '../../types.ts'
 
-/** S4: 199 to 1,131 characters reached the model; the bound per question. */
+/** 199 to 1,131 characters reached the model; the bound per question. */
 export const MAX_TOOL_RESULT_CHARS = 1_500
 
 export const CODEMODE_CASES: Case[] = [

@@ -81,7 +81,7 @@ test('a header that is not one stops the walk', () => {
   expect(walk.stopped).toBe(true)
 })
 
-// GIF (S-16): by its bytes (a decodable 1x1 GIF, checked with `file` and `sips`), and a name that says GIF over other
+// GIF: by its bytes (a decodable 1x1 GIF, checked with `file` and `sips`), and a name that says GIF over other
 // bytes is never kept. A signature alone is no GIF: its blocks must hold up, or text after it would skip the text checks.
 const ascii = (s: string) => new TextEncoder().encode(s)
 const hexBytes = (h: string) => new Uint8Array(h.match(/../g)!.map((x) => parseInt(x, 16)))

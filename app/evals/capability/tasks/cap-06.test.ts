@@ -1,4 +1,4 @@
-// CAP-06 batch tag oracle (via the fake Shopify query parser and HTTP upstream) and approve/collected-batch checks (M6-B).
+// CAP-06 batch tag oracle (via the fake Shopify query parser and HTTP upstream) and approve/collected-batch checks.
 import { describe, expect, it } from 'vitest'
 import { ORDERS_SEARCH, SHOPIFY_API_VERSION } from '../../../hub/packs/ecommerce-shopify/documents.ts'
 import { createShopifyUpstream, TEST_CLIENT_ID, TEST_CLIENT_SECRET } from '../../../test/upstreams/shopify/server.ts'

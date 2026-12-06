@@ -17,7 +17,7 @@ export function rawWriter(out: string): (row: Row, result: ChatResult | null, ca
 /** graded.json, report.json (the report with the run's budget facts) and README.md. */
 export function writeResults(out: string, result: { rows: Row[]; stoppedByBudget: boolean; spentUsd: number; capStop?: CapStop; harnessStop?: HarnessStop }, report: Parameters<typeof renderReadme>[0], topic: string): void {
   fs.writeFileSync(path.join(out, 'graded.json'), JSON.stringify(result.rows, null, 1))
-  // The Spending cap stop (#253), when there was one: the verdict (scripts/nightly/decide.mjs) fails on it.
+  // The Spending cap stop, when there was one: the verdict (scripts/nightly/decide.mjs) fails on it.
   const full = { ...report, stoppedByBudget: result.stoppedByBudget, spentUsd: result.spentUsd, ...(result.capStop ? { capStop: result.capStop } : {}), ...(result.harnessStop ? { harnessStop: result.harnessStop } : {}) }
   fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify(full, null, 1))
   fs.writeFileSync(path.join(out, 'README.md'), renderReadme(report, topic, { capStop: result.capStop, harnessStop: result.harnessStop }))

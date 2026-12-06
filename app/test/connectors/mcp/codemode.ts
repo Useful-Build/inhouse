@@ -1,5 +1,5 @@
-// Shopify code mode, nightly (P5 W5 section 1, branch A): W2's four reference scripts (hub/packs/ecommerce-shopify/measure/scripts.ts) run through
-// the deployed hub's `code_run` (shopify_script_run until Stage 1 M4-G) against the read fixture store. Each result must
+// Shopify code mode, nightly: the four reference scripts (hub/packs/ecommerce-shopify/measure/scripts.ts) run through
+// the deployed hub's `code_run` against the read fixture store. Each result must
 // equal the oracle computed from the store's recorded copy (hub/packs/ecommerce-shopify/measure/oracle.ts, written apart from the scripts) and stay under 2 KiB. The store is
 // seeded once and never changes, so the recorded copy is its truth. Prints case names and fixed texts only.
 import { dataset } from '../../upstreams/shopify/recordings/fixture/dataset'

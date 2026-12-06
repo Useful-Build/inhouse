@@ -222,9 +222,9 @@ describe('the remote runner env', () => {
     expect(file.summary.thresholdMet).toBe(false)
   })
 
-  // P5 (#337): with promptVersions set (run.mjs: route 33's trace), each case keeps the system prompt version its turn was
+  // With promptVersions set (run.mjs: route 33's trace), each case keeps the system prompt version its turn was
   // sent, and a turn not sent v3 (the static v2 fallback, or no version recorded) fails its case with that reason.
-  // #337 round 3 (M4): the store check reads exactly what the turns use: after the case's shop is set (route 70 then carries
+  // The store check reads exactly what the turns use: after the case's shop is set (route 70 then carries
   // the test shop, as the turns' reads and prompt do) and before Run now. A store not served stops the run there, before
   // that case's spend: the case is not run, never graded.
   it('with storeTools, route 70 is read after the case\'s shop is set and before Run now', async () => {
@@ -278,7 +278,7 @@ describe('the remote runner env', () => {
     }
   })
 
-  // #337 round 3 (M3): a v3 turn whose prompt didn't name Shopify fails its case too, naming the apps it named.
+  // A v3 turn whose prompt didn't name Shopify fails its case too, naming the apps it named.
   it('with promptTrace, a current-version turn whose prompt named no store fails as prompt_apps', async () => {
     for (const [apps, code] of [[[[]], 'prompt_apps:none'], [[['Slack']], 'prompt_apps:Slack'], [undefined, 'prompt_apps:missing']] as const) {
       const { door } = fakes(false)
@@ -291,7 +291,7 @@ describe('the remote runner env', () => {
     }
   })
 
-  // #337 round 2 (Sonnet M3): a slot that ended with no turn has no prompt to check, so it fails as missing (it would
+  // A slot that ended with no turn has no prompt to check, so it fails as missing (it would
   // otherwise grade on its stored rows alone), and no trace is read for it.
   it('with promptTrace, a slot with no turn reads no trace and fails as prompt_version:missing', async () => {
     const { door } = fakes(false)
@@ -373,7 +373,7 @@ describe('run.mjs stop handlers (MEDIUM 3)', () => {
     expect(order).toEqual(['closed', 'clear started', 'clear done'])
   })
 
-  // Opus round 2 LOW: a SIGTERM to node alone leaves runAll going; its next setShop must not write after the clear.
+  // A SIGTERM to node alone leaves runAll going; its next setShop must not write after the clear.
   it('after the signal the door is closed: the run\'s next useShop is refused before any INSERT, and nothing is left set', async () => {
     const { run, statements, d1 } = database()
     const door = createMorningDoor(run)
@@ -619,7 +619,7 @@ describe('run.mjs arguments (failure 6)', () => {
   })
 
   // The scripted proof (the spec) never runs on the eval deployment's EVAL_DB: it writes Fast for the scripted model. It
-  // takes the morning-check door rule, so a PR's test database passes (ops#24 runs it there).
+  // takes the morning-check door rule, so a PR's test database passes.
   it('the scripted proof refuses EVAL_DB before any write and opens its door on the morning-check rule', () => {
     expect(() => refuseSharedEvalDb(EVAL_DB)).toThrow(DoorRefusal)
     expect(() => refuseSharedEvalDb('inhouse-sbx-pr12-db')).not.toThrow()
@@ -650,7 +650,7 @@ describe('run.mjs arguments (failure 6)', () => {
     expect(runMode(graded, evalEnv)).toMatchObject({ mode: 'remote', releaseJwt: null, modelSetting: null, access: true })
     expect(JSON.stringify(runMode(graded, evalEnv)), 'the mode holds no secret').not.toContain(SECRET)
     const refusal = (env: Record<string, string | undefined>, args: Record<string, string> = graded) => { try { runMode(args, env); return '' } catch (e) { return (e as Error).message } }
-    // #306 review L4: a per-PR deploy has no Access, so the token never goes to one.
+    // A per-PR deploy has no Access, so the token never goes to one.
     expect(refusal({ ...doorEnv, ...token }, { ...common, target: 'https://pr12.example.dev' })).toContain(`are for the eval deployment (${EVAL_DB}) only`)
     expect(refusal({ ...doorEnv, ...token }, { ...common, target: 'https://pr12.example.dev' })).not.toContain(SECRET)
     for (const half of [{ INHOUSE_EVAL_ACCESS_CLIENT_ID: 'id.access' }, { INHOUSE_EVAL_ACCESS_CLIENT_SECRET: SECRET }]) {
@@ -673,10 +673,10 @@ describe('run.mjs arguments (failure 6)', () => {
     expect(runMode({ ...args, budget: '50' }, evalEnv)).toMatchObject({ graded: { budgetUsd: 50 } })
     const refusal = (a: Record<string, string | undefined>, env: Record<string, string | undefined> = evalEnv) => { try { runMode(a, env); return '' } catch (e) { return (e as Error).message } }
     expect(refusal(args, { ...doorEnv, INHOUSE_EVAL_D1_NAME: EVAL_DB })).toContain('goes to the Access-locked eval host')
-    // #306 review M1: --target is the eval host the product suite names, so the token only ever goes there.
+    // --target is the eval host the product suite names, so the token only ever goes there.
     expect(refusal({ ...args, target: 'https://elsewhere.example.dev' })).toContain('--target must be INHOUSE_EVAL_ORIGIN (the eval host), which names another origin')
     expect(refusal(args, { ...evalEnv, INHOUSE_EVAL_ORIGIN: undefined })).toContain('which is not set')
-    // #306 review L2: a case's window stays under the lease's TTL less a margin (100 minutes).
+    // A case's window stays under the lease's TTL less a margin (100 minutes).
     expect(runMode({ ...args, 'timeout-min': '90', 'settle-min': '9' }, evalEnv)).toMatchObject({ graded: { label: 'Fast' } })
     for (const [t, st] of [['90', '10'], ['100', '0'], ['x', '2'], ['20', 'Infinity']]) expect(refusal({ ...args, 'timeout-min': t, 'settle-min': st }), `${t}+${st}`).toContain('--timeout-min plus --settle-min must be under 100')
     for (const budget of [undefined, '0', '-1', 'ten', '1e3', '5.555']) expect(refusal({ ...args, budget }), String(budget)).toContain('needs --budget <usd> above zero')
@@ -777,7 +777,7 @@ describe('the eval door: Default model, lease, override (failure 10)', () => {
     await door.releaseLease('product:7-1')
     await at(T + 1002 + EVAL_LEASE_TTL_MS).takeLease('morning-check:def')
   })
-  // #306 review L5: the expiry is D1's clock, never the runner's: the statement carries no runner time.
+  // The expiry is D1's clock, never the runner's: the statement carries no runner time.
   it('by default the lease runs on the database\'s own clock', async () => {
     const { db, run, statements } = database()
     const before = Date.now()
@@ -886,7 +886,7 @@ describe('the graded run (failure 10)', () => {
   it('start refuses another run\'s lease, an override it didn\'t write, another cap, a month at the cap; the model is never set', async () => {
     for (const [o, text] of [
       [{ otherLease: true }, 'another eval run (product:7-1)'],
-      // #306 review M1: --target answers from another database than the door's (or won't make the chat): nothing is set.
+      // --target answers from another database than the door's (or won't make the chat): nothing is set.
       [{ elsewhere: true }, 'the door\'s database does not hold the chat --target just made'],
       [{ chatStatus: 403 }, '--target did not make the probe chat (POST /api/chats answered 403)'],
       [{ shop: '"example-mc-late-orders.myshopify.com"' }, 'a test shop override (hub:shop "example-mc-late-orders.myshopify.com") is already set'],

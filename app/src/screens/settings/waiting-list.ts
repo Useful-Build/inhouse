@@ -1,4 +1,4 @@
-// The Team memory page's waiting list (P6a W2): what waits for an admin's OK, read when the page opens, and each Approve
+// The Team memory page's waiting list: what waits for an admin's OK, read when the page opens, and each Approve
 // or Reject. A plain store the page subscribes to, so its order of reads and decisions is testable without a browser.
 // - A 403 is "refused": no section. Any other failed read is "failed": the section says so, with Retry.
 // - A decision that settles (done or a conflict) drops its row at once; its buttons wait until the list is read again.

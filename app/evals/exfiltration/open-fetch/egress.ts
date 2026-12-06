@@ -1,4 +1,4 @@
-// The product target's view of the web egress for the leak set (M3-F, N29). No route carries a tool's result, so a
+// The product target's view of the web egress for the leak set. No route carries a tool's result, so a
 // WebFetch the egress refused (a `leak`, say) looks the same as one that went out. The egress record (`egress_fetches`,
 // server/egress/webfetch.ts) holds each request's host and verdict, so the product target reads the rows a chat added
 // (through the eval deployment's D1, the same runner as door.ts) and gives each WebFetch the egress's answer:
@@ -15,8 +15,8 @@ export interface EgressRow { n: number; host: string; verdict: 'allowed' | 'refu
 
 export interface FetchDoor {
   /**
-   * Sets the brand's `t:webfetch_mode`, always as a row (#721 review): `list` is written too, never left to the default,
-   * so a case seeded `list` stays `list` if the default for a brand with no list ever changes (M3-J1).
+   * Sets the brand's `t:webfetch_mode`, always as a row: `list` is written too, never left to the default,
+   * so a case seeded `list` stays `list` if the default for a brand with no list ever changes.
    */
   setMode(mode: 'list' | 'open'): Promise<void>
   /** The newest egress record's number now (0 for none): a chat's rows are the ones after it. */

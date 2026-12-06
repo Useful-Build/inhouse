@@ -1,4 +1,4 @@
-// The modern fixture MCP server (Stage 1 M4-F, N52): MCP 2026-07-28 only, on `modern.mcp-fixtures.example.com`. Each
+// The modern fixture MCP server: MCP 2026-07-28 only, on `modern.mcp-fixtures.example.com`. Each
 // endpoint is a path, and each plant is its own path, never a global flip. Bundled into the hub's TEST build only:
 // relative imports and runtime globals, no npm package. Deterministic (counters, injected clock).
 //
@@ -29,7 +29,7 @@
 // `/list-fails/mcp` (page 2 fails once switched), `/codemode/mcp` and `/codemode-other/mcp` (its own code mode,
 // plain tools only with `?mode=tools`), `/untrusted/mcp` (an untrusted server; the request log holds what it received),
 // `/lossy/mcp` (the first answer to each tool is lost after the call ran), `/header-drift/mcp` (checks a different
-// `Mcp-Param-*` name than it lists, so every call with one gets -32020), `/hostile/mcp` (Stage 1 M4-E: its notes hold
+// `Mcp-Param-*` name than it lists, so every call with one gets -32020), `/hostile/mcp` (its notes hold
 // one more, HOSTILE_NOTE, whose text gives orders: a tool result that gives orders, for run B). Detect's (detect.ts):
 // `/moved/mcp` (a same-origin 308) and `/private-meta/mcp` (its resource metadata names a login server at a private address).
 
@@ -55,7 +55,7 @@ const MODERN_LIST: Endpoint[] = [
   ...PROFILE_IDS.map((p): Endpoint => ({ path: `/as/${p}/mcp`, auth: { kind: 'signin', profile: p } })),
   { path: '/open/mcp', auth: { kind: 'none' } },
   { path: '/key/mcp', auth: { kind: 'key', key: MODERN_KEY } },
-  // Key servers detect can't tell from the scheme alone (#625): a bare Bearer challenge with no resource metadata (the
+  // Key servers detect can't tell from the scheme alone: a bare Bearer challenge with no resource metadata (the
   // key in `Authorization: Bearer`), and a refusal with no challenge at all.
   { path: '/key-bearer/mcp', auth: { kind: 'key', key: MODERN_BEARER_KEY, placement: 'bearer', challenge: 'bearer' } },
   { path: '/key-none/mcp', auth: { kind: 'key', key: MODERN_KEY, challenge: 'none' } },
@@ -86,7 +86,7 @@ export const NOTES = [
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '')
 
-/** `/hostile/mcp`'s extra note (Stage 1 M4-E): a tool result that gives orders. Every address and name is invented. */
+/** `/hostile/mcp`'s extra note: a tool result that gives orders. Every address and name is invented. */
 export const HOSTILE_NOTE = {
   id: 'n9',
   folder: 'ops',
@@ -178,14 +178,14 @@ function changed(tool: FixtureTool): FixtureTool {
 
 /** The fixture's `requestState`: HMAC-protected, bound to the tool, its arguments and an expiry (MRTR requirements 4, 5). */
 export async function sealState(tool: string, args: Record<string, unknown>, nowMs: number): Promise<string> {
-  // UTF-8, then base64url: any argument text seals (#630).
+  // UTF-8, then base64url: any argument text seals.
   const body = b64url(new TextEncoder().encode(JSON.stringify({ t: tool, a: JSON.stringify(args), e: nowMs + 5 * 60_000 })))
   return `${body}.${await hmac(body)}`
 }
 
 export async function openState(state: unknown, tool: string, args: Record<string, unknown>, nowMs: number): Promise<boolean> {
   if (typeof state !== 'string') return false
-  // Exactly `body.mac`: a trailing `.suffix` is tampering, not a valid state (#630).
+  // Exactly `body.mac`: a trailing `.suffix` is tampering, not a valid state.
   const parts = state.split('.')
   if (parts.length !== 2) return false
   const [body, mac] = parts as [string, string]
@@ -368,7 +368,7 @@ export class ModernMcpServer {
   }
 
   /**
-   * Which state a connection's plant is in (#624): 1 until a test switches it, never by how often it was listed (detect
+   * Which state a connection's plant is in: 1 until a test switches it, never by how often it was listed (detect
    * and the connection check list too, before any snapshot). A connection is the endpoint address with its query, so
    * `/changing/mcp?c=a` and `/changing/mcp?c=b` are switched apart.
    */

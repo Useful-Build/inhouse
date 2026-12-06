@@ -28,7 +28,7 @@ function allRows(): Row[] {
     openTeam: noop, openPop: noop, openSettings: noop, newChat: noop, goSkills: noop, togglePause: noop,
     theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop, setSupport: noop,
     me: agent.me(), invite: noop, removeMember: noop, grantUi: false, product: false, showGrant: true, loadingMore: false, loadMore: noop, exportFromServer: null, exportDataFromServer: null,
-    // P5 W4: Slack notices as an Admin sees it, so its rows are checked too.
+    // Slack notices as an Admin sees it, so its rows are checked too.
     notify: {
       status: 'ready', list: { rev: 1, channels: [{ channelId: 'C0DEMO0001', name: 'ops-alerts', alerts: true }], posting: { on: false } },
       available: [{ channelId: 'C0DEMO0002', name: 'warehouse' }], pickerError: null, pickerLoading: false, truncated: false, canEdit: true, busy: false, add: noop, remove: noop, setAlerts: noop, retry: noop,
@@ -37,7 +37,7 @@ function allRows(): Row[] {
   return SETTINGS_PAGES.flatMap(({ id }) => settingsPage(id, env).sections.flatMap(s => s.rows))
 }
 const rows = allRows()
-/** Never settings: a role, a grant, the Slack notice channel list (P5 W4: saved by its own route, 75). */
+/** Never settings: a role, a grant, the Slack notice channel list (saved by its own route, 75). */
 const refused = (key: string) => key.startsWith('p:') || key === 'd:support' || key.startsWith('nc:')
 const parses = (key: string, v: unknown) => settingSpec(key)!.value.safeParse(v).success
 
@@ -45,7 +45,7 @@ describe('the page and the registry (failures 1 to 3)', () => {
   const keys = new Set(rows.flatMap(r => [r.key, r.switchKey]).filter((k): k is string => !!k))
 
   it('sees every kind of key, so the checks below are not empty', () => {
-    // Notifications (`n:`), Run limits (`l:`) and Who approves what (`a:`) left every build with decision A13: their keys
+    // Notifications (`n:`), Run limits (`l:`) and Who approves what (`a:`) left every build: their keys
     // stay in the registry, unread by any page.
     for (const k of ['g:name', 'g:tz', 'tm:fable:effort', 'tm:fable:on', 'd:2fa', 'd:support', 'p:m_sam']) expect(keys).toContain(k)
     for (const k of ['n:slack', 'n:channel', 'l:returns', 'l:daily', 'a:0']) expect(keys).not.toContain(k)
@@ -93,7 +93,7 @@ describe('the page and the registry (failures 1 to 3)', () => {
 
   it('redacts the free-text choices, and still takes every option the page offers for them', () => {
     // `n:channel` (alert channels) and `g:mode` (model modes) are free text until the server holds closed lists. No page
-    // offers `n:channel` since decision A13 (its Notifications page is gone), so only the registry is checked for it.
+    // offers `n:channel` (its Notifications page is gone), so only the registry is checked for it.
     for (const key of ['n:channel', 'g:mode']) {
       expect(settingSpec(key)!.auditSafe, key).toBe(false)
       expect(parses(key, ''), `${key} empty`).toBe(false)
