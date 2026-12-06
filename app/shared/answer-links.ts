@@ -88,6 +88,8 @@ export interface AddressCandidate { start: number; end: number; forms: AddressFo
 /** What relative destinations resolve against: the app's own page, never a web host an answer can name. */
 const PAGE = 'https://app.invalid/'
 const PAGE_HOST = 'app.invalid'
+/** The address a run that can't be read as one is checked under: the leak check reads the run's spelling beside it. */
+const UNREAD = 'https://unread.invalid/'
 
 /** `text` without the spaces and control characters it starts with: the URL parser drops them. */
 function dropLeading(text: string): string {
@@ -923,8 +925,11 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
           for (const l of bareSpans(view, charge)) forms.push(...formsAt(l, view.slice(l.start, l.end)))
         }
         // Read through a break, a run can go on past its label: into the diagram's syntax (`"]-->B`), or across rows of
-        // the diagram that aren't one label. One that doesn't parse is read again to where its label can end; one that
-        // still doesn't joins two rows the figure draws apart, so it is left out (a jammed run's is kept: fail closed).
+        // the diagram that aren't one label. One that doesn't parse is read again to where its label can end. The whole
+        // run is then one label's address no parser reads (`h\nttps://%e.test/?d=`, `h\nttps://e.|test/?d=`) or two rows
+        // the figure draws apart (`http://localhost:3000` at a row's end, `Bob-->>Alice:` on the next), and the text can't
+        // say which. So its spelling goes to the leak check too, as text beside a stand-in address (`UNREAD`): removed
+        // when it holds a token, not for being unreadable (a jammed run that parses at no end still is: fail closed).
         for (const view of broken) {
           if (!WEB.test(view)) continue
           for (const l of bareSpans(view, charge)) {
@@ -952,7 +957,7 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
                 const toEnd = formsFor(piece.slice(0, end))
                 if (toEnd.every(f => f.url !== null)) parsed.push(...toEnd)
               }
-              forms.push(...(over || (jammed && parsed.length === 0) ? [{ text: piece, url: null }] : parsed))
+              forms.push(...(over || (jammed && parsed.length === 0) ? [{ text: piece, url: null }] : [...parsed, { text: piece, url: new URL(UNREAD) }]))
             }
           }
         }
