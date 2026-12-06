@@ -1,0 +1,343 @@
+// AgentCore, part 3 of 4: endings, the runs reads, the model gate and ingest.
+import type { TurnFailure } from '../../../shared/contract/runs.ts'
+import type { PushAck, RunEvent, RunEventBody } from '../../../shared/protocol/index.ts'
+import type { ChatFile, DeferredQuestion } from './ports.ts'
+import type { TaskResult } from './scheduler.ts'
+import { mapSdkMessage, outcomeOf } from './map-events.ts'
+import type { TurnOutcome } from './map-events.ts'
+import { activeRuns, runsHealth, traceOf } from './runs-read.ts'
+import type { RunScope, RunsHealth } from './ports.ts'
+import type { ActiveRun } from '../../../shared/contract/runs.ts'
+import type { Trace } from '../../../shared/contract/trace.ts'
+import type { AdmitAnswer, LeaseAnswer, ModelCallEnd, ModelCallUsage, ModelCallWorst } from './ports.ts'
+import { safeError } from '../../safe-error.ts'
+import { recoverable } from './jobs/rules.ts'
+import { FIRST_ROUTES, LAST_ROUTES, questionIdOf, resumeKeyOf, finishedEvent, RELEASE_WAIT_MS, EFFECT_RETRY_MS } from './core-shared.ts'
+import type { TurnRow, Waiting } from './core-shared.ts'
+import { AgentCoreStart } from './core-start.ts'
+
+declare const __INHOUSE_EVAL_BUILD__: boolean
+
+export class AgentCoreIngest extends AgentCoreStart {
+  addFinalHook(h: (t: TurnRow) => void): void { this.finalHooks.push(h) }
+
+  /**
+   * `ended` (4.6), one synchronous step: the session rule for a turn that ended without a checkpoint, every route
+   * closed, the runner's slot freed, the watchdog cancelled, the hold's return queued, the run's next turn or end.
+   */
+  protected endTurn(t: TurnRow, noCheckpointMeansDamage: boolean) {
+    const now = this.d.now()
+    if (noCheckpointMeansDamage && t.query_ran === 1 && t.saw_checkpoint === 0 && t.mirror_error === 0) {
+      // N4, the spike's variant A: a job turn killed after its checkpoint-to-be keeps the chat `resumable` at the
+      // checkpoint it started from (the store as it is; the next continuation resumes with the same `expect`). Every
+      // route of the attempt closes first, in this same step; anything else is `damaged`, as before.
+      this.d.tokens.closeRoutes(t.turn_id, [...FIRST_ROUTES, ...LAST_ROUTES], 'ended')
+      if (this.recovers(t)) this.sql.exec('UPDATE turns SET recovered = 1 WHERE turn_id = ?', t.turn_id)
+      else this.damage(t)
+    }
+    if (t.outcome === null) {
+      // A held platform stop not placed again ends with its own outcome, a try-again. Otherwise the runner released
+      // without a terminal event: a protocol break, never a silent success.
+      const reason: TurnFailure = t.held_json !== null ? 'session_crashed' : 'protocol'
+      this.emit(t.run_id, t.turn_id, { type: 'turn.finished', turnId: t.turn_id, outcome: 'failed', reason })
+      this.sql.exec("UPDATE turns SET outcome = 'failed', failure = ? WHERE turn_id = ?", reason, t.turn_id)
+    }
+    this.storeFinal(t.turn_id, 'ended', { outcome: null, failure: null, why: null }, now)
+    this.d.tokens.closeRoutes(t.turn_id, [...FIRST_ROUTES, ...LAST_ROUTES], 'ended')
+    this.d.tokens.prune(now)
+    if (t.runner !== null) this.d.ports.pool.turnEnded(t.runner, t.turn_id)
+    this.d.scheduler.cancel(`turn-watch:${t.turn_id}`)
+    this.gate.stopWaiters(t.turn_id)
+    if (t.reserved > 0) this.queueSettle(t.turn_id, false)
+    this.sql.exec('UPDATE chat_state SET last_at_ms = MAX(last_at_ms, ?) WHERE chat_id = ?', now, t.chat_id)
+    this.advance(t.run_id)
+  }
+
+  /** N4's recover rule's facts, read now (jobs/rules.ts `recoverable`). */
+  private recovers(t: TurnRow): boolean {
+    const cs = this.chatState(t.chat_id)
+    const start = t.start_json === null ? null : JSON.parse(t.start_json) as { expect?: { mainEntries: number } | null }
+    const open = this.sql.exec<{ routes_open: string }>('SELECT routes_open FROM run_tokens WHERE turn_id = ? AND revoked_at_ms IS NULL', t.turn_id).toArray()
+    return recoverable(t, {
+      expect: start?.expect ?? null, session: cs?.session ?? null, sessionId: cs?.session_id ?? null,
+      checkpointMainEntries: cs?.checkpoint_main_entries ?? null, tokensClosed: open.every(r => r.routes_open === ',,'),
+    })
+  }
+
+  private damage(t: TurnRow) {
+    const cs = this.chatState(t.chat_id)
+    if (cs) this.fireParked(cs, 'session_damaged')
+    this.sql.exec("UPDATE chat_state SET session = 'damaged', waiting_json = NULL, damaged_at_ms = ? WHERE chat_id = ?", this.d.now(), t.chat_id)
+    this.emit(t.run_id, null, { type: 'notice', code: 'session_damaged' })
+  }
+
+  /** The `call-lease:<turnId>` task: leases, confirm deadlines, 5-minute waits, the ledger queue (gate.ts). */
+  leaseTask(turnId: string): Promise<TaskResult> {
+    return this.gate.leaseTask(turnId)
+  }
+
+  // ---------- reads (routes 32, 33; the runs signal; runs-read.ts) ----------
+
+  activeRuns(scope: RunScope): ActiveRun[] { return activeRuns(this.sql, scope) }
+  readTrace(id: string, scope: RunScope): Trace | null { return traceOf(this.sql, id, scope, this.d.now(), this.d.evalTrace ?? __INHOUSE_EVAL_BUILD__) }
+  runsHealth(quarantined: number): RunsHealth { return runsHealth(this.sql, this.d.now(), quarantined) }
+
+  // ---------- the model gate (8.2; the egress's calls) ----------
+
+  admitModelCall(turnId: string, callId: string, worst: ModelCallWorst): Promise<AdmitAnswer> {
+    return this.gate.admit(turnId, callId, worst)
+  }
+  modelRoom(turnId: string, worstMicro: number): Promise<number | null> {
+    return this.gate.room(turnId, worstMicro)
+  }
+  renewModelCall(turnId: string, callId: string, usage: ModelCallUsage): LeaseAnswer {
+    return this.gate.renew(turnId, callId, usage)
+  }
+  releaseModelCall(turnId: string, callId: string, end: ModelCallEnd): LeaseAnswer {
+    return this.gate.release(turnId, callId, end)
+  }
+
+  // ---------- ingest (4.5, 4.2.6, 4.2.7) ----------
+
+  ingest(turnId: string, events: RunEvent[]): PushAck | { gone: true } {
+    let t = this.turn(turnId)
+    if (!t || t.state === 'ended' || t.state === 'cancelled') return { gone: true }
+    const lastSeq = events.length === 0 ? t.runner_last_seq : events[events.length - 1].seq
+    // An attempt that went back to the queue: nothing of it is kept; the runner stops it.
+    if (t.state === 'queued') return { ackSeq: Math.max(0, lastSeq), stop: true }
+    if (t.state === 'starting') {
+      if (t.placed === 0) return { ackSeq: Math.max(0, lastSeq), stop: true }
+      // Admitted: the runner pushes before (or instead of) the placement's answer (obligation 6).
+      this.goLive(t, null)
+      t = this.turn(turnId)!
+    }
+    const now = this.d.now()
+    for (const ev of events) {
+      if (ev.seq <= t.runner_last_seq) continue
+      if (ev.seq !== t.runner_last_seq + 1) {
+        if (t.fenced === 0) this.fence(t, { outcome: 'failed', reason: 'protocol' })
+        return { ackSeq: Math.max(0, this.turn(turnId)!.runner_last_seq), stop: true }
+      }
+      this.sql.exec('UPDATE turns SET runner_last_seq = ?, last_push_ms = ?, watch_json = NULL WHERE turn_id = ?', ev.seq, now, turnId)
+      t = this.turn(turnId)!
+      const ended = this.ingestOne(t, ev, now)
+      if (ev.type === 'file_saved') void this.drainEffects(turnId)
+      if (ended) return { ackSeq: ev.seq, stop: false }
+      t = this.turn(turnId)!
+    }
+    return { ackSeq: Math.max(0, t.runner_last_seq), stop: t.fenced === 1 }
+  }
+
+  /** One new event; true when it ended the turn. */
+  private ingestOne(t: TurnRow, ev: RunEvent, now: number): boolean {
+    const progress = () => this.sql.exec('UPDATE turns SET last_progress_ms = ? WHERE turn_id = ?', now, t.turn_id)
+    // The run's structured output (C; at most 64 KiB, the protocol's cap) is kept even in a fenced turn's grace: a result
+    // the SDK already gave wins over a stop that raced it (R3 #151). Only the value; the outcome stays the fence's.
+    if (ev.type === 'finished' && ev.structuredOutput !== undefined) {
+      this.sql.exec('UPDATE turns SET structured_output_json = ? WHERE turn_id = ? AND structured_output_json IS NULL', JSON.stringify(ev.structuredOutput), t.turn_id)
+    }
+    // A fenced turn's grace keeps only what the session state needs (4.2.7).
+    if (t.fenced === 1 && ev.type !== 'checkpoint' && ev.type !== 'mirror_error' && ev.type !== 'released') return false
+    switch (ev.type) {
+      case 'started': progress(); return false
+      case 'heartbeat': return false
+      case 'sdk': {
+        progress()
+        this.sql.exec('UPDATE turns SET query_ran = 1 WHERE turn_id = ?', t.turn_id)
+        this.mapSdk(t, ev, now)
+        return false
+      }
+      case 'file_saved':
+        progress()
+        this.sql.exec('INSERT INTO turn_effects (turn_id, seq, kind, json) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING',
+          t.turn_id, ev.seq, 'confirm', JSON.stringify({ path: ev.path, sha256: ev.sha256 }))
+        return false
+      case 'file_refused':
+        progress()
+        this.emit(t.run_id, t.turn_id, { type: 'file.refused', turnId: t.turn_id, name: ev.path.replace(/^outputs\//, ''), reason: ev.reason })
+        return false
+      case 'file_refused_more':
+        progress()
+        // Counted for the next turn's not-saved line (v9, S-04): the runner names the first 50 and counts the rest.
+        this.sql.exec('UPDATE turns SET refused_more = refused_more + ? WHERE turn_id = ?', ev.count, t.turn_id)
+        return false
+      case 'files_restored':
+        progress()
+        this.emit(t.run_id, t.turn_id, { type: 'files.restored', turnId: t.turn_id, restored: ev.restored, leftOut: ev.leftOut })
+        return false
+      case 'audit':
+        this.trace(t.turn_id, now, { audit: ev.entry.toolName, hook: ev.entry.hook, decision: ev.entry.decision, ...(ev.entry.toolUseId === undefined ? {} : { id: ev.entry.toolUseId }) })
+        return false
+      case 'deferred':
+        progress()
+        this.sql.exec('UPDATE turns SET deferred_json = ? WHERE turn_id = ?', JSON.stringify({ toolUseId: ev.toolUseId, toolName: ev.toolName, input: ev.input }), t.turn_id)
+        return false
+      case 'mirror_error':
+        this.sql.exec('UPDATE turns SET mirror_error = 1 WHERE turn_id = ?', t.turn_id)
+        this.damage(t)
+        return false
+      case 'checkpoint':
+        this.checkpoint(t, ev)
+        return false
+      case 'finished':
+      case 'failed':
+        // The runner's own cost estimate, beside the tally at settle (design 9: logged, never booked).
+        if (ev.type === 'finished') this.sql.exec('UPDATE turns SET runner_cost_micro = ? WHERE turn_id = ?', Math.round(ev.costUsd * 1_000_000), t.turn_id)
+        this.terminal(t, ev)
+        return false
+      case 'released': {
+        if (ev.checkpoint !== null) this.checkpoint(t, ev.checkpoint)
+        const fresh = this.turn(t.turn_id)!
+        if (!ev.queryRan && fresh.query_ran === 0) {
+          // A held platform stop before the query started: placed once more, only on the turn's first attempt
+          // (`requeues` 0: one re-run, though MAX_REQUEUES allows 2) and only when no model call reached the gate (the
+          // runner's `queryRan` alone isn't trusted for that). No `turn.finished` was shown for it.
+          const noCall = this.sql.exec('SELECT 1 FROM model_calls WHERE turn_id = ? LIMIT 1', fresh.turn_id).toArray().length === 0
+          if (this.held(fresh) && fresh.requeues === 0 && noCall) {
+            this.requeue(fresh, true)
+            return true
+          }
+          // Nothing ran: the session keeps its last good state (a stop during the file restore, a root timeout).
+          this.endTurn(fresh, false)
+        } else {
+          if (ev.queryRan) this.sql.exec('UPDATE turns SET query_ran = 1 WHERE turn_id = ?', t.turn_id)
+          this.endTurn(this.turn(t.turn_id)!, true)
+        }
+        return true
+      }
+    }
+  }
+
+  private mapSdk(t: TurnRow, ev: Extract<RunEvent, { type: 'sdk' }>, now: number) {
+    // A job turn's background tasks are its progress.
+    if (t.job_id !== null) this.jobs.progress(t, ev.message, ev.truncated)
+    const blocks = mapSdkMessage(ev.message, ev.truncated)
+    if (blocks.length === 0) return
+    let parts = t.parts_n
+    let steps = t.steps_n
+    const at = { iso: new Date(now).toISOString(), ms: now }
+    for (const b of blocks) {
+      if (b.kind === 'text') {
+        this.emit(t.run_id, t.turn_id, { type: 'part', turnId: t.turn_id, messageId: `${t.turn_id}.${parts}`, part: { type: 'text', text: b.text, ...(b.linksChecked === true ? { linksChecked: true as const } : {}) }, model: t.picker_id, at })
+        parts++
+      } else {
+        this.emit(t.run_id, t.turn_id, { type: 'step', turnId: t.turn_id, stepId: `${t.turn_id}.s${steps}`, label: b.label, tool: b.tool, ...(b.app !== undefined ? { app: b.app } : {}) })
+        this.trace(t.turn_id, now, { step: b.label, tool: b.tool, ...(b.toolUseId === undefined ? {} : { id: b.toolUseId }) })
+        steps++
+      }
+    }
+    this.sql.exec('UPDATE turns SET parts_n = ?, steps_n = ? WHERE turn_id = ?', parts, steps, t.turn_id)
+  }
+
+  protected trace(turnId: string, now: number, record: Record<string, string>) {
+    const n = this.sql.exec<{ n: number | null }>('SELECT MAX(n) AS n FROM turn_trace WHERE turn_id = ?', turnId).one().n ?? -1
+    this.sql.exec('INSERT INTO turn_trace (turn_id, n, at_ms, json) VALUES (?, ?, ?, ?)', turnId, n + 1, now, JSON.stringify(record))
+  }
+
+  /** A checkpoint (in its event or in `released`): resumable, waiting after a `deferred`, none at 0 entries (R3). */
+  private checkpoint(t: TurnRow, cp: { mainEntries: number; lastUuid: string | null; lastUuidIndex: number | null }) {
+    this.sql.exec('UPDATE turns SET saw_checkpoint = 1 WHERE turn_id = ?', t.turn_id)
+    const fresh = this.turn(t.turn_id)!
+    if (fresh.mirror_error === 1) return
+    // A wait given up before this turn was final (r1): the chat state is what the abandonment left; nothing parks again.
+    if (fresh.abandoned !== null) return
+    if (cp.mainEntries === 0) {
+      this.sql.exec(`UPDATE chat_state SET session = 'none', session_id = NULL, checkpoint_main_entries = NULL,
+        checkpoint_last_uuid = NULL, checkpoint_last_uuid_index = NULL, waiting_json = NULL WHERE chat_id = ?`, t.chat_id)
+      return
+    }
+    // A deferral the chat waits on, unless its resume was already admitted (the parked turn's late `released`).
+    const questionId = questionIdOf(t.turn_id)
+    // A job turn whose job has ended never parks the chat: its question went with the job, so it saves `resumable`.
+    const waiting = fresh.deferred_json !== null && this.byKey(t.chat_id, resumeKeyOf(questionId)) === null && !this.jobs.endedJob(fresh.job_id)
+    const before = this.chatState(t.chat_id)
+    const waitingJson = waiting
+      ? JSON.stringify({ questionId, turnId: t.turn_id, ...(JSON.parse(fresh.deferred_json!) as Omit<Waiting, 'questionId' | 'turnId'>) } satisfies Waiting)
+      : null
+    this.sql.exec(
+      `UPDATE chat_state SET session = ?, session_id = ?, checkpoint_main_entries = ?, checkpoint_last_uuid = ?,
+        checkpoint_last_uuid_index = ?, waiting_json = ? WHERE chat_id = ?`,
+      waiting ? 'waiting' : 'resumable', fresh.session_id, cp.mainEntries, cp.lastUuid, cp.lastUuidIndex,
+      waitingJson, t.chat_id)
+    // P6's `onDeferred`, once the checkpoint marks the chat waiting (P6 ask 4): never inline, always through the
+    // `deferred-hook:<questionId>` task (retried, quarantined after 10). Once per question: a second checkpoint of the
+    // same wait (the event, then `released`) schedules nothing.
+    if (waiting && !(before?.session === 'waiting' && before.waiting_json === waitingJson)) {
+      const w = JSON.parse(waitingJson!) as Waiting
+      const q: DeferredQuestion = {
+        questionId, chatId: t.chat_id, turnId: t.turn_id, runId: t.run_id, ownerId: t.owner_id, toolUseId: w.toolUseId,
+        toolName: w.toolName, input: w.input,
+      }
+      this.d.scheduler.ensure({ id: `deferred-hook:${questionId}`, kind: 'deferred-hook', dueAtMs: this.d.now(), payload: q })
+    }
+  }
+
+  /**
+   * The terminal event (terminal once): the outcome, `ending`, the first routes closed, `turn.finished`.
+   *
+   * A `failed stopped|session_crashed` that reaches here was never asked for by a person. A person's stop and every
+   * stop of ours that ends the turn (pause, delete, removal, the live and ending watchdog, `containerExited`, the gate)
+   * fence first, and a fenced turn's terminal event never gets here (`ingestOne`). The one unfenced stop of ours is
+   * `watchStarting`'s ambiguous path, which stops a placement it isn't sure was admitted and requeues the turn itself,
+   * so a re-run there is what that path wants. What's left is the platform stopping the runner (a rollout, a host
+   * restart) or the session crashing (it couldn't start, or it died): it shows as `failed session_crashed` (a
+   * try-again), never as a stop nobody pressed. With nothing shown yet (no query, part or step), the event is held
+   * instead (`held_json`, no outcome, no `turn.finished`): `released` places the turn once more if its query never
+   * started and no model call reached the gate, else `endTurn` ends it with the held end. An interrupt the person asked
+   * for is theirs, never held.
+   */
+  private terminal(t: TurnRow, ev: Extract<RunEventBody, { type: 'finished' | 'failed' }>) {
+    if (t.outcome !== null || t.state !== 'live') return
+    const unasked = ev.type === 'failed' && (ev.reason === 'stopped' || ev.reason === 'session_crashed') && t.interrupt_asked === 0
+    const mapped: TurnOutcome = unasked ? { outcome: 'failed', reason: 'session_crashed' } : outcomeOf(ev, t.interrupt_asked === 1)
+    // The CLI continues an answer cut at max_tokens and, when every continuation is cut too, ends with an error
+    // result (runner/test/run/max-tokens.test.ts). When the gate clamped a call the model stopped at its max_tokens
+    // (`cap_cut`), the cap cut the answer: its end says so, not "something went wrong". A whole answer stays done.
+    const o: TurnOutcome = t.cap_cut === 1 && mapped.outcome === 'failed' && mapped.reason === 'sdk_error' ? { outcome: 'failed', reason: 'cap_reached' } : mapped
+    const hold = unasked && t.query_ran === 0 && t.parts_n === 0 && t.steps_n === 0
+    const now = this.d.now()
+    if (hold) {
+      this.sql.exec("UPDATE turns SET state = 'ending', ending_since_ms = ?, held_json = ? WHERE turn_id = ?", now, JSON.stringify(ev), t.turn_id)
+    } else {
+      this.sql.exec("UPDATE turns SET state = 'ending', ending_since_ms = ?, outcome = ?, failure = ? WHERE turn_id = ?",
+        now, o.outcome, 'reason' in o ? o.reason : null, t.turn_id)
+    }
+    this.d.tokens.closeRoutes(t.turn_id, FIRST_ROUTES, 'terminal')
+    this.gate.stopWaiters(t.turn_id)
+    if (!hold) this.emit(t.run_id, t.turn_id, finishedEvent(t, o))
+    this.watchTask(t.turn_id, now + RELEASE_WAIT_MS)
+  }
+
+  /** A held platform stop (A9, `terminal`): `ending` with no outcome yet and no `turn.finished` shown. */
+  protected held(t: TurnRow): boolean {
+    return t.state === 'ending' && t.outcome === null && t.held_json !== null
+  }
+
+  /** File confirms, one at a time per turn, each idempotent by `(turnId, seq)` (4.2.6). */
+  async drainEffects(turnId: string): Promise<void> {
+    if (this.draining.has(turnId)) return
+    this.draining.add(turnId)
+    try {
+      for (let i = 0; i < 1000; i++) {
+        const row = this.sql.exec<{ seq: number; json: string; chat_id: string; run_id: string }>(
+          `SELECT e.seq, e.json, t.chat_id, t.run_id FROM turn_effects e JOIN turns t ON t.turn_id = e.turn_id
+            WHERE e.turn_id = ? ORDER BY e.seq LIMIT 1`, turnId).toArray()[0]
+        if (!row) break
+        const { path, sha256 } = JSON.parse(row.json) as { path: string; sha256: string }
+        let file: ChatFile | null
+        try {
+          file = await this.d.ports.files.confirm(row.chat_id, turnId, path, sha256, this.d.now())
+        } catch (err) {
+          console.error({ event: 'file_confirm_failed', error: safeError(err) })
+          this.d.scheduler.schedule({ id: `run-advance:${row.run_id}`, kind: 'run-advance', dueAtMs: this.d.now() + EFFECT_RETRY_MS })
+          return
+        }
+        const gone = this.sql.exec('DELETE FROM turn_effects WHERE turn_id = ? AND seq = ?', turnId, row.seq).rowsWritten === 0
+        if (!gone && file) this.emit(row.run_id, turnId, { type: 'file', turnId, fileId: file.id, name: file.name, bytes: file.bytes, contentType: file.contentType })
+        if (!gone) this.advance(row.run_id)
+      }
+    } finally {
+      this.draining.delete(turnId)
+    }
+  }
+}

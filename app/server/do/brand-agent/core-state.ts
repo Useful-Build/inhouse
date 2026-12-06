@@ -1,0 +1,399 @@
+// AgentCore, part 1 of 4: its parts, reads and events, and the fence and endings the later parts call. core.ts is the entry: the class is split in layers, each extending the one before.
+import type { ChatEvent, SendTurnResult } from '../../../shared/contract/runs.ts'
+import type { OnEnd, Refusal, SubmitTurn, TurnEndPayload } from './ports.ts'
+import type { OutputFormat } from '../../../shared/protocol/index.ts'
+import type { TurnOutcome } from './map-events.ts'
+import { PARSE_BUDGET, parseBudget, type ParseBudget } from '../../../shared/answer-links.ts'
+import { agentStrings, drawEvent, fitRow } from '../../../shared/typed-links-drawn.ts'
+import type { StoredAttachment } from './run-start.ts'
+import { FLUSH_RETRY_MS, FLUSH_TURN_PREFIX, fixTurnRows, storedProjection, writeProjection } from './projection.ts'
+import { ModelGate } from './gate.ts'
+import { callsMicro } from './turn-calls.ts'
+import { safeError } from '../../safe-error.ts'
+import { JobEngine } from './jobs/engine.ts'
+import type { JobSubmit } from './jobs/engine.ts'
+import type { JobDeps } from './jobs/types.ts'
+import { finishedEvent, endPayload, GRACE_MS, FIRST_ROUTES, AgentCoreStatics } from './core-shared.ts'
+import type { CoreDeps, TurnRow, TurnState, ChatStateRow, Watch, CancelWhy, Waiting } from './core-shared.ts'
+
+export abstract class AgentCoreState extends AgentCoreStatics {
+  abstract submitTurn(t: SubmitTurn, extra?: { outputFormat?: OutputFormat; onEnd?: OnEnd; job?: JobSubmit; source?: 'action' }): Promise<SendTurnResult | Refusal>
+  abstract advance(runId: string): string | null
+  protected readonly d: CoreDeps
+  protected readonly sql: SqlStorage
+  /** Turns whose effects queue is being drained by this instance (one drain per turn at a time). */
+  protected readonly draining = new Set<string>()
+  /** Runs whose `advance` waits while one synchronous step ends several of their turns (`endChats`): none is claimed half-way. */
+  protected readonly holding = new Set<string>()
+  /** The model gate and the per-turn ledger queue (8.2, gate.ts). */
+  readonly gate: ModelGate
+  /** Long jobs (jobs/engine.ts). Off until `setJobs` wires its ports with the texts. */
+  readonly jobs: JobEngine
+
+  constructor(deps: CoreDeps) {
+    super()
+    this.d = deps
+    this.sql = deps.sql
+    this.gate = new ModelGate({
+      sql: deps.sql, scheduler: deps.scheduler, usage: deps.ports.usage, now: deps.now,
+      admits: turnId => this.admitsCalls(turnId),
+      refuseTurn: (turnId, reason) => {
+        const t = this.turn(turnId)
+        if (t && t.fenced === 0 && (t.state === 'live' || t.state === 'starting')) this.fence(t, { outcome: 'failed', reason })
+      },
+    })
+    this.jobs = new JobEngine({
+      sql: deps.sql, scheduler: deps.scheduler, now: deps.now, usage: deps.ports.usage,
+      turn: id => this.turn(id),
+      emitChat: (chatId, event) => {
+        const run = this.sql.exec<{ run_id: string }>(
+          "SELECT run_id FROM runs WHERE chat_id = ? ORDER BY state = 'live' DESC, started_at_ms DESC LIMIT 1", chatId).toArray()[0]
+        if (!run) throw new Error('job event for a chat with no run')
+        this.emit(run.run_id, null, event)
+      },
+      stop: t => this.fence(t, { outcome: 'stopped' }),
+      askInterrupt: t => this.askInterrupt(t),
+      paused: () => this.paused(),
+      advanceChat: chatId => { const r = this.liveRun(chatId); if (r !== null) this.advance(r) },
+      submit: (t, extra) => this.submitTurn(t, extra),
+      abandonWait: (chatId, failure) => {
+        const cs = this.chatState(chatId)
+        if (cs?.session === 'waiting') this.abandonWait(cs, failure)
+      },
+      waitingTurn: chatId => {
+        const cs = this.chatState(chatId)
+        return cs?.session === 'waiting' ? this.waitingOf(cs)?.turnId ?? null : null
+      },
+      chatDeleted: chatId => this.sql.exec('SELECT 1 FROM chat_deletion WHERE chat_id = ? AND deleted = 1', chatId).toArray().length > 0,
+      memberRemoved: memberId => this.sql.exec("SELECT 1 FROM authority WHERE kind = 'member' AND id = ?", memberId).toArray().length > 0,
+      turnsMicro: ids => ids.reduce((sum, id) => sum + callsMicro(this.sql, id), 0),
+    })
+  }
+
+  /** Wires the job engine's ports (index.ts once per object; tests with fakes). */
+  setJobs(d: JobDeps | null): void { this.jobs.setDeps(d) }
+
+  /** A turn takes model calls while it runs on a runner, unfenced and not interrupted (8.2). */
+  private admitsCalls(turnId: string): boolean {
+    const t = this.turn(turnId)
+    if (!t || t.fenced === 1 || t.interrupt_asked === 1) return false
+    // Admitted and pushing before the placement's answer came back is running too (obligation 6).
+    return t.state === 'live' || (t.state === 'starting' && t.placed === 1 && t.pool_queued === 0)
+  }
+
+  // ---------- reads ----------
+
+  turn(turnId: string): TurnRow | null {
+    return this.sql.exec<TurnRow>('SELECT * FROM turns WHERE turn_id = ?', turnId).toArray()[0] ?? null
+  }
+  /** The turn only while it still has this generation and one of these states. */
+  protected current(turnId: string, gen: number, ...states: TurnState[]): TurnRow | null {
+    const t = this.turn(turnId)
+    return t && t.gen === gen && states.includes(t.state) ? t : null
+  }
+  protected chatState(chatId: string): ChatStateRow | null {
+    return this.sql.exec<ChatStateRow>('SELECT * FROM chat_state WHERE chat_id = ?', chatId).toArray()[0] ?? null
+  }
+  protected flag(key: string): number | string | null {
+    const row = this.sql.exec<{ value: number | string | null }>('SELECT value FROM flags WHERE key = ?', key).toArray()[0]
+    return row ? row.value : null
+  }
+  protected paused(): boolean { return this.flag('paused_at_ms') !== null }
+  /** `TaskContext.paused` (P6 ask 3): the flag as stored now, read synchronously. */
+  isPaused(): boolean { return this.paused() }
+  /**
+   * `TaskContext.pauseGen` (Stage 1, N12): raised by one in every pause and every resume, in their synchronous step,
+   * and kept in `flags`, so it survives a restart. 0 before the first. The outbox's claim compares it with its gate row.
+   */
+  pauseGen(): number {
+    const v = this.flag('pause_gen')
+    return typeof v === 'number' ? v : 0
+  }
+  protected raisePauseGen(): void {
+    this.sql.exec("INSERT INTO flags (key, value) VALUES ('pause_gen', 1) ON CONFLICT(key) DO UPDATE SET value = value + 1")
+  }
+  /**
+   * A drain holds only while its expiry is ahead (obligation 1), read through the pool (`drainState`, synchronous, the
+   * owner of the drain's flags: obligation 11), never from the flag's presence.
+   */
+  protected draining_(): boolean {
+    const until = this.d.ports.pool.drainState().drainingUntilMs
+    return until !== null && until > this.d.now()
+  }
+  protected count(where: string, ...args: SqlStorageValue[]): number {
+    return this.sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM turns WHERE ${where}`, ...args).one().n
+  }
+  protected attachments(t: TurnRow): StoredAttachment[] { return JSON.parse(t.attachments_json) as StoredAttachment[] }
+  protected watchOf(t: TurnRow): Watch { return t.watch_json === null ? {} : JSON.parse(t.watch_json) as Watch }
+  protected setWatch(turnId: string, gen: number, w: Watch) {
+    this.sql.exec('UPDATE turns SET watch_json = ? WHERE turn_id = ? AND gen = ?', JSON.stringify(w), turnId, gen)
+  }
+
+  // ---------- events ----------
+
+  /**
+   * A chat event outside a turn's own stream (`action.updated`), under the chat's live run, else its
+   * newest one. False when this object has no run of the chat (nothing here streams it).
+   */
+  chatEvent(chatId: string, event: ChatEvent): boolean {
+    const run = this.sql.exec<{ run_id: string }>(
+      "SELECT run_id FROM runs WHERE chat_id = ? ORDER BY state = 'live' DESC, started_at_ms DESC LIMIT 1", chatId).toArray()[0]
+    if (!run) return false
+    this.emit(run.run_id, null, event)
+    return true
+  }
+
+  /**
+   * The asking turn's `ask` part (`{ type: 'ask', actionId }`), the turn's next part, while the turn
+   * is still open (its parts are fixed into D1 when it ends). False for a turn that has ended.
+   */
+  askPart(turnId: string, actionId: string): boolean {
+    const t = this.turn(turnId)
+    if (!t || t.state === 'ended' || t.state === 'cancelled' || t.state === 'queued') return false
+    const now = this.d.now()
+    this.emit(t.run_id, t.turn_id, {
+      type: 'part', turnId: t.turn_id, messageId: `${t.turn_id}.${t.parts_n}`, part: { type: 'ask', actionId }, model: t.picker_id,
+      at: { iso: new Date(now).toISOString(), ms: now },
+    })
+    this.sql.exec('UPDATE turns SET parts_n = parts_n + 1 WHERE turn_id = ?', t.turn_id)
+    return true
+  }
+
+  /**
+   * The parser time left for drawing the events of this synchronous step: one `PARSE_BUDGET` for everything a
+   * step stores (a pushed batch is one step, `ingest`), as the answer check allows one per batch, so a batch of costly
+   * texts can't hold the object for longer. Fresh again once the step is over.
+   */
+  private drawing: ParseBudget | null = null
+  private drawBudget(): ParseBudget {
+    if (this.drawing === null) {
+      this.drawing = parseBudget()
+      queueMicrotask(() => { this.drawing = null })
+    }
+    return this.drawing
+  }
+
+  /**
+   * Stores one chat event under the run's next seq (one synchronous step, 4.2.4), with what the chat draws of the
+   * strings an agent wrote in it (S-29, `drawEvent`: parsed here, once, so no send has to).
+   */
+  protected emit(runId: string, turnId: string | null, event: ChatEvent): number {
+    const now = this.d.now()
+    const run = this.sql.exec<{ last_seq: number; chat_id: string }>(
+      'UPDATE runs SET last_seq = last_seq + 1 WHERE run_id = ? RETURNING last_seq, chat_id', runId).one()
+    const own = event.type === 'turn.queued' && turnId !== null && this.turn(turnId)?.source === 'person'
+    const json = JSON.stringify(event)
+    const budget = this.drawBudget()
+    const fresh = budget.left === PARSE_BUDGET
+    const { drawn, undrawable, why } = fitRow(json, drawEvent(agentStrings(event, own), budget))
+    // Out of room only because an earlier event of this step used the budget: stored undrawn (`drawn` NULL), and the
+    // first send that types a link draws it under its own budget (`typedToGrant`), so one big batch costs no later link.
+    const later = undrawable && !fresh && why === 'budget'
+    // Every typed link after this event counts as the agent's (`typedToGrant`): a hostile or broken text, never a long one.
+    if (undrawable && !later) console.log({ event: 'typed_links_undrawable', runId, seq: run.last_seq, why })
+    this.sql.exec('INSERT INTO events (run_id, seq, turn_id, at_ms, json, drawn, undrawable) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      runId, run.last_seq, turnId, now, json, later ? null : drawn, undrawable && !later ? 1 : 0)
+    this.d.onEvent?.({ runId, seq: run.last_seq, atMs: now, chatId: run.chat_id, event })
+    return run.last_seq
+  }
+
+  protected watchTask(turnId: string, dueAtMs: number) {
+    this.d.scheduler.schedule({ id: `turn-watch:${turnId}`, kind: 'turn-watch', dueAtMs })
+  }
+
+  protected liveRun(chatId: string): string | null {
+    const row = this.sql.exec<{ run_id: string }>("SELECT run_id FROM runs WHERE chat_id = ? AND state = 'live'", chatId).toArray()[0]
+    return row ? row.run_id : null
+  }
+
+  // ---------- endings ----------
+
+  /** A turn that never ran ends here (`cancelled` with a why). */
+  protected cancelUnstarted(t: TurnRow, why: CancelWhy) {
+    this.emit(t.run_id, t.turn_id, { type: 'turn.cancelled', turnId: t.turn_id, why })
+    this.closeUnstarted(t, 'cancelled', null, null, why)
+  }
+  /** A turn that never ran fails here (`ended`, `turn.finished`). */
+  protected failUnstarted(t: TurnRow, o: TurnOutcome) {
+    this.emit(t.run_id, t.turn_id, finishedEvent(t, o))
+    this.closeUnstarted(t, 'ended', o.outcome, 'reason' in o ? o.reason : null, null)
+  }
+  private closeUnstarted(t: TurnRow, state: 'ended' | 'cancelled', outcome: string | null, failure: string | null, why: string | null) {
+    const now = this.d.now()
+    this.d.tokens.revokeTurn(t.turn_id, state)
+    if (t.pool_queued === 1) this.d.ports.pool.dequeue(t.turn_id)
+    this.storeFinal(t.turn_id, state, { outcome, failure, why }, now)
+    this.d.scheduler.cancel(`turn-watch:${t.turn_id}`)
+    this.gate.stopWaiters(t.turn_id)
+    if (t.reserved > 0) this.queueSettle(t.turn_id, false)
+    this.advance(t.run_id)
+  }
+
+  /**
+   * THE one synchronous step that stores a turn as final (`ended` or `cancelled`), on every path: finished, failed,
+   * stopped, interrupted, cancelled while queued or starting (pause, stop, removal, delete), fence and watchdog
+   * deadlines. An outcome already fixed (by the terminal event or the fence) is kept. PR 5's `onEnd` task is ensured
+   * here, in the same step; `onFinal` is that seam (tests count it).
+   */
+  protected storeFinal(turnId: string, state: 'ended' | 'cancelled', o: { outcome: string | null; failure: string | null; why: string | null }, now: number) {
+    this.sql.exec(
+      `UPDATE turns SET state = ?, gen = gen + 1, outcome = COALESCE(outcome, ?), failure = COALESCE(failure, ?),
+        cancel_why = COALESCE(cancel_why, ?), pool_queued = 0, ended_at_ms = ? WHERE turn_id = ?`,
+      state, o.outcome, o.failure, o.why, now, turnId)
+    const t = this.turn(turnId)!
+    // PR 5, ask B: the turn's end task, in this same synchronous step (one implicit SQLite transaction), so no path can
+    // store a final turn without it. `ensure`: a second final write can't move or replace it.
+    // A deferral is not the turn's end (#168 r1 item 5): when this turn's own `deferred` (turns.deferred_json) left the
+    // chat `waiting` (its checkpoint, 4.5), the end task waits for the resume turn, which inherits `on_end_json`.
+    // A deferred turn that never reached `waiting` (stopped, crashed or damaged before its checkpoint) ends as any turn.
+    // Parked only while the chat still waits on this turn's own question; a resume that took the question over
+    // cleared `on_end_json` here, and a path that abandons the wait fires the parked end itself (`fireParked`).
+    const cs = this.chatState(t.chat_id)
+    const deferredEnd = t.deferred_json !== null && cs?.session === 'waiting' && this.waitingOf(cs)?.turnId === t.turn_id
+    if (t.on_end_json !== null && !deferredEnd) {
+      const onEnd = JSON.parse(t.on_end_json) as OnEnd
+      this.d.scheduler.ensure({ id: onEnd.id, kind: onEnd.kind, dueAtMs: now, payload: endPayload(t) })
+    }
+    // A job's end task parked on a question makes the job wait; a person's turn that hit a limit becomes a job.
+    if (t.on_end_json !== null && deferredEnd) this.jobs.parked(JSON.parse(t.on_end_json) as OnEnd)
+    if (state === 'ended') this.jobs.promoteIfDue(t)
+    // A question's resume turn ended, however its resume came (the answer route, the object's own retry after a
+    // pause, the expiry): the chat no longer waits on it, so a job continuation waiting it out runs now (jobs/engine.ts).
+    // Not when this resume deferred again (the chat still waits), nor for the job's own resume (its end task, ensured
+    // above, is that job's next step already).
+    if (t.resume_json !== null && !deferredEnd && t.job_id === null) this.jobs.answered(t.chat_id)
+    // The D1 projection (4.8): the rows fixed here, the batch after; the task is its durable retry.
+    fixTurnRows(this.sql, turnId, now)
+    this.d.scheduler.schedule({ id: `${FLUSH_TURN_PREFIX}${turnId}`, kind: 'flush-turn', dueAtMs: now + FLUSH_RETRY_MS })
+    void this.flushTurn(turnId)
+    this.onFinal?.(this.turn(turnId)!)
+    for (const h of this.finalHooks) h(this.turn(turnId)!)
+  }
+
+  /** Hooks run in `storeFinal`'s synchronous step, after `onFinal` (asks.ts schedules its turn-end task). */
+  protected readonly finalHooks: ((t: TurnRow) => void)[] = []
+
+  /**
+   * Writes the turn's fixed rows to D1 (idempotent: the same ids and positions every time). True once they're in; a
+   * failure stays for the `flush-turn` task, which retries with the scheduler's backoff.
+   */
+  async flushTurn(turnId: string): Promise<boolean> {
+    // The whole flush under one error path: a stored row that won't read fails like a batch that won't land (the task
+    // retries it, then quarantines it), never an unhandled rejection of the immediate flush.
+    try {
+      const p = storedProjection(this.sql, turnId)
+      if (!p) return true
+      if (this.turn(turnId)?.d1_flushed === 1) return true
+      await writeProjection(this.d.db, p)
+      this.sql.exec('UPDATE turns SET d1_flushed = 1 WHERE turn_id = ?', turnId)
+      this.d.scheduler.cancel(`${FLUSH_TURN_PREFIX}${turnId}`)
+      return true
+    } catch (err) {
+      console.error({ event: 'flush_turn_failed', turnId, error: safeError(err) })
+      return false
+    }
+  }
+
+  /** Testing seam (and PR 5's join point): called once per turn, inside `storeFinal`'s synchronous step. */
+  onFinal?: (t: TurnRow) => void
+
+  /**
+   * The fence (4.6): `gen++`, the outcome fixed now (terminal once), `model|mcp|files|audit` closed, the runner asked to
+   * stop; its `checkpoint`, `mirror_error` and `released` are still ingested for a 60 s grace, then it's `ended`. A turn
+   * that never reached a runner just ends.
+   */
+  fence(t: TurnRow, end: TurnOutcome | { cancel: CancelWhy }): void {
+    if (t.state === 'queued' || (t.state === 'starting' && t.placed === 0) || (t.state === 'starting' && t.pool_queued === 1)) {
+      if ('cancel' in end) return this.cancelUnstarted(t, end.cancel)
+      return this.failUnstarted(t, end)
+    }
+    if (t.state === 'ended' || t.state === 'cancelled') return
+    if (t.fenced === 1) {
+      // Fenced already (the gate's `turn_budget`, say): a later pause, removal or delete still says so, so the turn's
+      // end never reads as a clean limit (M1-B: a job never starts from it). The outcome stays the first fence's.
+      if ('cancel' in end) this.sql.exec('UPDATE turns SET cancel_why = COALESCE(cancel_why, ?) WHERE turn_id = ?', end.cancel, t.turn_id)
+      return
+    }
+    const now = this.d.now()
+    // A held turn is `ending` with no outcome and no `turn.finished` yet: the fence shows its own.
+    const terminalAlready = t.state === 'ending' && t.outcome !== null
+    if (!terminalAlready) {
+      if ('cancel' in end) this.emit(t.run_id, t.turn_id, { type: 'turn.cancelled', turnId: t.turn_id, why: end.cancel })
+      else this.emit(t.run_id, t.turn_id, finishedEvent(t, end))
+    }
+    this.sql.exec(
+      `UPDATE turns SET state = 'ending', gen = gen + 1, fenced = 1, grace_until_ms = ?, ending_since_ms = COALESCE(ending_since_ms, ?),
+        outcome = COALESCE(outcome, ?), failure = COALESCE(failure, ?), cancel_why = COALESCE(cancel_why, ?) WHERE turn_id = ?`,
+      now + GRACE_MS, now, 'cancel' in end ? 'cancelled' : end.outcome, 'reason' in end ? end.reason : null,
+      'cancel' in end ? end.cancel : null, t.turn_id)
+    this.d.tokens.closeRoutes(t.turn_id, FIRST_ROUTES, 'fenced')
+    this.gate.stopWaiters(t.turn_id)
+    this.watchTask(t.turn_id, now + GRACE_MS)
+    if (t.runner !== null) {
+      const runner = t.runner
+      void this.d.ports.pool.stop(runner, t.turn_id).catch(err => console.error({ event: 'turn_stop_failed', error: safeError(err) }))
+    }
+  }
+
+  /**
+   * The turn's hold goes back through its ledger queue (gate.ts: settle once every call closed and every close was
+   * answered; retried until answered). `again`: a reservation that may have landed after an earlier return; send it
+   * once more.
+   */
+  protected queueSettle(turnId: string, again: boolean) {
+    if (again) this.gate.settleAgain(turnId)
+    else this.gate.maybeSettle(turnId)
+  }
+
+  protected waitingOf(cs: ChatStateRow): Waiting | null {
+    return cs.waiting_json === null ? null : JSON.parse(cs.waiting_json) as Waiting
+  }
+
+  /**
+   * A path that abandons a chat's wait without a resume (a resume into a deleted chat, route 49's reset, damage) ends
+   * the parked turn's end task here, `cancelled` with `failure` (A8: exactly once; the caller clears `waiting_json` in
+   * the same synchronous step). A parked turn not yet final (still `ending`) is made unparkable in this same step: its
+   * `deferred_json` cleared and the reason kept in `abandoned`, so a late `released` checkpoint can't make the chat wait
+   * again and its own `storeFinal` fires its end once, `cancelled` with this reason (never its `done`: the question
+   * was closed, so its result is never delivered).
+   */
+  protected fireParked(cs: ChatStateRow, failure: string) {
+    const w = cs.session === 'waiting' ? this.waitingOf(cs) : null
+    if (!w) return
+    const t = this.turn(w.turnId)
+    if (!t) return
+    if (t.state !== 'ended' && t.state !== 'cancelled') {
+      this.sql.exec('UPDATE turns SET deferred_json = NULL, abandoned = ? WHERE turn_id = ?', failure, t.turn_id)
+      return
+    }
+    if (t.on_end_json === null) return
+    const onEnd = JSON.parse(t.on_end_json) as OnEnd
+    const payload: TurnEndPayload = { turnId: t.turn_id, runId: t.run_id, chatId: t.chat_id, outcome: 'cancelled', failure, structuredOutput: null }
+    this.d.scheduler.ensure({ id: onEnd.id, kind: onEnd.kind, dueAtMs: this.d.now(), payload })
+    this.sql.exec('UPDATE turns SET on_end_json = NULL WHERE turn_id = ?', t.turn_id)
+  }
+
+  /**
+   * Marks the interrupt asked and sends it. A failed send clears the mark, so the next click asks again (L4). A live turn
+   * always has its runner named (the pool writes it before it awaits the admission); with none, nothing is sent and
+   * the mark stays: the outcome reads `interrupted` when the runner's answer comes.
+   */
+  protected askInterrupt(t: TurnRow) {
+    this.sql.exec('UPDATE turns SET interrupt_asked = 1 WHERE turn_id = ?', t.turn_id)
+    this.gate.stopWaiters(t.turn_id)
+    const runner = t.runner
+    if (runner === null) return
+    const gen = t.gen
+    void this.d.ports.pool.interrupt(runner, t.turn_id).catch(err => {
+      console.error({ event: 'turn_interrupt_failed', error: safeError(err) })
+      this.sql.exec("UPDATE turns SET interrupt_asked = 0 WHERE turn_id = ? AND gen = ? AND state = 'live' AND outcome IS NULL", t.turn_id, gen)
+    })
+  }
+
+  /** Gives up a chat's wait: the parked end fired (`fireParked`), the session fresh, in one synchronous step. */
+  protected abandonWait(cs: ChatStateRow, failure: string) {
+    this.fireParked(cs, failure)
+    this.sql.exec(`UPDATE chat_state SET session = 'none', session_id = NULL, checkpoint_main_entries = NULL,
+      checkpoint_last_uuid = NULL, checkpoint_last_uuid_index = NULL, waiting_json = NULL WHERE chat_id = ?`, cs.chat_id)
+  }
+}
