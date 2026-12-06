@@ -641,7 +641,8 @@ function scanFile(f) {
     if (DOCKERFILE.test(f.filename) && hunks.some(h => dockerInstallChange(h.lines, 'added') || dockerInstallChange(h.old, 'removed'))) {
       lane4.push('dependency change: a Dockerfile install line')
     }
-  } else if (f.status !== 'removed' && (f.changes ?? 1) > 0 && !UNSCANNED_OK.test(f.filename)) {
+  } else if (f.status !== 'removed' && (f.changes ?? 1) > 0 && (!UNSCANNED_OK.test(f.filename) || f.filename === TEST_REMOVALS)) {
+    // app/test-removals.txt is a .txt, but its added lines excuse removed tests: never let it through unread.
     lane4.push('no diff from the API to scan (too large): read it by hand')
   }
   return { lane4: [...new Set(lane4)], lane3, ledger: [...new Set(ledger)], tests }

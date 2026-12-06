@@ -794,6 +794,11 @@ describe('app/test-removals.txt: a declared test removal is Lane 4 (PR-7 round 1
       'check-weakening: declares a test removal in app/test-removals.txt (line 9)',
     ])
   })
+  test('with no diff from the API it is read by hand, though other .txt files are let through', () => {
+    const noPatch = path => classify({ files: [file(path, { patch: undefined, changes: 40 })] }).lane4.map(i => i.reason)
+    expect(noPatch('app/test-removals.txt')).toEqual(['no diff from the API to scan (too large): read it by hand'])
+    expect(noPatch('app/notes.txt')).toEqual([])
+  })
   test('a comment, a blank line or a removed line is not', () => {
     expect(removals('@@ -1,2 +1,3 @@\n # header\n+# a new note\n+\n-node|old.test.ts -- gone long ago')).toEqual([])
   })

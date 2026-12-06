@@ -275,7 +275,7 @@ jobs:
   # fails here by name, whatever the suites' own counts say. Ids are collected, not run (app/scripts/test-ids.mjs), the
   # way a run loads the files: app's Vitest projects, the hub's and the runner's (app/scripts/vitest-collect.mjs: each
   # file loaded in its project's pool, so `.each`/`.for` rows, tests made in a loop and skipIf/runIf tests each have
-  # their own id; on 2026-12-06 it named the same 12,113 node and server tests the unit job ran), and every Playwright
+  # their own id; on 2026-12-06 it named the same 12,163 node and server tests the unit job ran), and every Playwright
   # project ci.yml runs (`playwright test --list`, which loads the spec files too). What it can't see: a test that only
   # exists under an env no job here sets (PHONE, a real origin), and a title's fast-check seed or UUID (read as one id).
   # The base, by event: a PR's merge commit's first parent (main as GitHub merged it); a merge-queue group's base_sha (the
@@ -286,9 +286,11 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.docs_only == 'false' }}
     runs-on: ubuntu-latest
-    # Loading the server project's files takes about 71 s on an 8-core laptop; twice (base and head) on 4 CPUs, with
-    # four installs, fits well inside 30.
-    timeout-minutes: 30
+    # Measured on this job's first full run (PR #971, 2026-12-06): the test ids step took 15 m 46 s (app's Vitest
+    # collect 6 m 0 s at the head and 7 m 46 s at the base, the rest under a minute each), the job 16 m 58 s, beside the
+    # unit job's 17 min. 40, as the test-build legs, leaves room for a slow runner (main's unit jobs that day ran
+    # 657 to 1,065 s on the same tests).
+    timeout-minutes: 40
     # The same image as e2e (keep the tag and digest in step with it): the Playwright list loads its config there.
     container:
       image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
