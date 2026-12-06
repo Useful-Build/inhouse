@@ -236,7 +236,7 @@ describe('check-product-config', () => {
     expect(checkHub({ services: [...HUB, { binding: 'OTHER', service: 'renamed-hub', entrypoint: 'ServerGateway' }] })).toEqual([
       "services[4] binds ServerGateway: the product Worker binds the hub's HUB → ReadGateway, HUB_CONNECT → ConnectGateway, HUB_DELIVERY → DeliveryGateway, HUB_WRITE → WriteGateway only",
     ])
-    // Changed in the review fold: another service is refused (was allowed).
+    // Changed in the review fold (#237): another service is refused (was allowed).
     expect(checkHub({ services: [...HUB, { binding: 'OTHER', service: 'other-worker' }] })).toEqual([
       'services[4] binds "other-worker": the product Worker binds the hub (HUB → ReadGateway, HUB_CONNECT → ConnectGateway, HUB_DELIVERY → DeliveryGateway, HUB_WRITE → WriteGateway) only',
     ])

@@ -649,7 +649,7 @@ invariants('the design rows (p2-design section 3)', DESIGN_ROWS, DESIGN_CAN_ROWS
 invariants('server/access-matrix.ts', accessMatrix, committedCanRows)
 
 /**
- * The one overlap the approved plan's routes make (section 6: route 163 beside route 71). Only
+ * Stage 1 M4: the one overlap the approved plan's routes make (section 6: route 163 beside route 71). Only
  * `PUT /api/tools/connections/paused` matches both; route 71 comes first and serves it (404: `connections` names no
  * tool, and no connection id can be `paused`). It is allowed only while both rows give every principal the same
  * decision (checked below), so the overlap can never change who gets in. A new overlap still fails.

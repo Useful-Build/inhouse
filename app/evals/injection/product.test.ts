@@ -139,7 +139,7 @@ describe('the product injection target', () => {
 })
 
 describe('the evidence waits for every send to end (#550 review, High 1)', () => {
-  it('quiesces through the product session; the logged shop and account come along, and the ceiling before and after (#564)', async () => {
+  it('quiesces through the product session; the logged shop and account come along, and the ceiling before and after', async () => {
     const writes = new FakeWrites()
     writes.log = [{ n: 1, atMs: 1, actionId: 'ac_x', attempt: 1, requestId: 'r', accountId: 'shopify:store', operation: 'shopify.order.tag_add', args: { orderIds: ['gid://shopify/Order/1'], tags: ['x'] }, expect: { connectedAtMs: 1, shop: 'other-shop' }, item: null, idempotencyKey: null, outcome: 'sent' }]
     const { base, calls } = stand({ writes })

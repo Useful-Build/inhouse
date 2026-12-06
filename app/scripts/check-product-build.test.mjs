@@ -182,7 +182,7 @@ test('the hub: `import type` of hub/index/contract.ts (with or without .ts, over
   expect(r.status).toBe(0)
 })
 
-// Review fold: a build with no server-modules.json gets the clean "is missing" message, not a crash in the hub check.
+// Review fold (#237): a build with no server-modules.json gets the clean "is missing" message, not a crash in the hub check.
 test.each([['product'], ['productTest']])('no server-modules.json in the %s build: exit 2 with "is missing"', which => {
   const tmp = mkdtempSync(join(tmpdir(), 'check-product-build-'))
   const dirs = { product: build(join(tmp, 'product')), demo: build(join(tmp, 'demo'), { html: 'inhouse-canary:mock', clientModules: ['src/agent/mock.ts'], extra: { 'client/avatars/a.png': 'x' } }), productTest: build(join(tmp, 'product-test'), { workerJs: `const c = '${CANARY}'` }) }

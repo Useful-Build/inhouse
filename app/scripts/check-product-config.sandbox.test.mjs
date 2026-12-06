@@ -829,7 +829,7 @@ describe('(P4) the eval deployment\'s own hub (failures 12 and 13)', () => {
   const EVAL_PRODUCT_CASES = [
     // #266's P5 set passes for a PR and the candidate; the eval deployment takes exactly the read and connect pair.
     ['P5\'s three bindings', p5, SHAPE],
-    // The eval config must NEVER carry HUB_WRITE.
+    // Stage 1 M2-C (N2, N13): the eval config must NEVER carry HUB_WRITE.
     ['M2-C\'s write binding beside read and connect', [...p5.slice(0, 2), { binding: 'HUB_WRITE', service: EVAL_HUB_NAME, entrypoint: 'WriteGateway' }], SHAPE],
     ['M2-C\'s four bindings', [...p5, { binding: 'HUB_WRITE', service: EVAL_HUB_NAME, entrypoint: 'WriteGateway' }], SHAPE],
     ['HUB_WRITE alone', [{ binding: 'HUB_WRITE', service: EVAL_HUB_NAME, entrypoint: 'WriteGateway' }], SHAPE],

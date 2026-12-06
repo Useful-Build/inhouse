@@ -6,7 +6,7 @@ import type { TableEntry } from '../tables/types.ts'
 /**
  * The decided periods, in days. `chats` and `steps` are the Data and access settings `d:chats` and `d:steps` (their
  * defaults: Wasim, B9, 2026-11-21, "12 months"); the rest are fixed: soft-deleted chats and Library trash 30 days after
- * the deletion or mark, forgotten memories 30 days after their last update (B9; C1 Q15), a Library upload left
+ * the deletion or mark (B9), forgotten memories 30 days after their last update (B9; C1 Q15), a Library upload left
  * `pending` after 1 day (p4-w5.md section 2), the egress record after 30 days (P8a: the Watch soak reads a day at a time).
  */
 export const DEFAULT_DAYS = { chats: 365, steps: 365, trash: 30, pendingUpload: 1, forgottenMemory: 30, egress: 30, egressTaint: 7 } as const

@@ -189,7 +189,7 @@ async function read(
     return { kind: 'result', result: err('upstream_unavailable') }
   }
   if (res.status === 429) {
-    // Round 1: Shopify's HTTP throttle (REST-style 429) is rate_limited with its Retry-After, as a THROTTLED
+    // Shopify's HTTP throttle (REST-style 429) is rate_limited with its Retry-After, as a THROTTLED
     // answer is, so a code_run script holds its later Shopify calls (codemode/api.ts).
     const wait = retryAfterMs(res.headers)
     await res.body?.cancel().catch(() => {})

@@ -101,7 +101,7 @@ export const TABLE_RULES: readonly TableRule[] = [
   { name: 'permission_ceiling', orderBy: ['operation'], mode: 'snapshot' },
   { name: 'permission_grants', orderBy: ['id'], mode: 'snapshot', after: ['members'] },
   { name: 'permission_uses', orderBy: ['id'], mode: 'paged', createdColumn: 'at_ms' },
-  // insert-only, growing with every batch item given back: paged.
+  // Insert-only, growing with every batch item given back: paged.
   { name: 'permission_item_releases', orderBy: ['id'], mode: 'paged', createdColumn: 'at_ms' },
   // The gate is one row; the actions are updated through their life and grow with every write: paged. A
   // restore holds the outbox (M2-R: every restored approved or sending row to "Needs a check").
