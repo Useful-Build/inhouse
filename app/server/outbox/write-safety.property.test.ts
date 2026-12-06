@@ -2560,6 +2560,7 @@ describe('the write-safety gate: a fixed example for each path the random floors
     ], { ceiling: true, perDayMax: 50, m3: true })
     expect(out.problems).toEqual([])
     expect(out.effects).toBe(0)
+    expect((await db.prepare('SELECT state FROM outbox_actions').all<{ state: string }>()).results).toEqual([{ state: 'approved' }])
   })
 
   it('an operation switched off during the hold of an approved call: it doesn\'t go', async () => {
@@ -2570,6 +2571,7 @@ describe('the write-safety gate: a fixed example for each path the random floors
     ], { ceiling: true, perDayMax: 50, m3: true })
     expect(out.problems).toEqual([])
     expect(out.effects).toBe(0)
+    expect((await db.prepare('SELECT state, lapsed_reason FROM outbox_actions').all<{ state: string; lapsed_reason: string | null }>()).results).toEqual([{ state: 'waiting', lapsed_reason: 'over_ceiling' }])
   })
 
   it('the operation\'s daily cap holds over every grant: past it, calls under two people\'s grants wait for a card', async () => {
@@ -2587,13 +2589,14 @@ describe('the write-safety gate: a fixed example for each path the random floors
     expect(later.results).toEqual([{ state: 'waiting', grant_id: null }, { state: 'waiting', grant_id: null }])
   })
 
-  it('an answer to a revision the card is no longer at loses', async () => {
+  it('an answer that names a revision the card is not at loses', async () => {
     const out = await runSequence([
       askFor(0, 'shop'), { k: 'answer', i: 0, by: 'own', choice: 'fit_once', stale: true, twice: false },
       { k: 'tick', ms: 11_000, alarm: SEND },
     ], { ceiling: true, perDayMax: 50, m3: true })
     expect(out.problems).toEqual([])
     expect(out.effects).toBe(0)
+    expect((await db.prepare('SELECT state, rev FROM outbox_actions').all<{ state: string; rev: number }>()).results).toEqual([{ state: 'waiting', rev: 1 }])
   })
 
   it('a batch paused and resumed between its items: the next item is not sent on the approval from before', async () => {
