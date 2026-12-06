@@ -1,4 +1,4 @@
-// Canary scan for the OAuth response normaliser (connect plan section 9 checklist 4).
+// Canary scan for the OAuth sign-in paths (connect plan section 9 checklist 4).
 //
 // Runs sign-in, dynamic client registration, renewal, and revocation through happy paths and every failure branch
 // using fixture-only canary values for the authorization code, PKCE verifier, access token, refresh token, client

@@ -46,7 +46,7 @@ describe('ConnectGateway.cardFacts through Worker exports (workerd)', () => {
 
   // Live writes on: the deployable build (INHOUSE_TEST_BUILD off) reads card facts and the store's currency
   // when the write app is configured, and answers not_configured / no currency, reading nothing, when not (keyed on the config,
-  // now keyed on the config instead of the build). The gateway is built over the switched-off env; the write SignIn it
+  // not the build). The gateway is built over the switched-off env; the write SignIn it
   // reaches through its binding keeps the test env, so a read that does go out lands on the fake write store.
   const deployableEnv = (drop: readonly string[] = []): Env => {
     const off: Record<string, unknown> = { ...(env as Env & { INHOUSE_TEST_BUILD?: string }) }

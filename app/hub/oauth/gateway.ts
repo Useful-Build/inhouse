@@ -136,7 +136,7 @@ export async function failConnect(deps: ConnectDeps, scope: CallerScope, req: { 
   return settledAnswer(deps.signIn(accountId).failConnect({ state: req.state, memberId: req.memberId, ...back }))
 }
 
-/** OAuth accounts only : Shopify's credentials are deployment config with no connect flow to bring it back. */
+/** OAuth accounts only: Shopify's credentials are deployment config with no connect flow to bring it back. */
 export async function disconnect(deps: ConnectDeps, scope: CallerScope, accountId: string): Promise<HubResult<{ revoked: boolean }>> {
   if (!serverScope(scope)) return err('invalid_args', 'scope')
   if (!AccountIdSchema.safeParse(accountId).success) return err('invalid_args', 'accountId')

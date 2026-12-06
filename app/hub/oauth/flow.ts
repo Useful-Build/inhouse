@@ -3,7 +3,7 @@
 // renewal behind the `credentialFor` hook (`refreshAuthorization`), and the revocation behind the `revoke` hook. The hub
 // never calls the SDK's `auth()` and gives it no provider class: every value it keeps is ours, sealed in the record.
 //
-// Rules (each with a test in flow.test.ts, plants in the PR body):
+// Rules (each with a test in flow.test.ts, planted failures included):
 // - Every request goes through the connection's guarded sender (connections/send.ts): one exact address of the binding
 //   for its purpose and a credential class that purpose takes (metadata, issuer, authorize, registration: none; the code,
 //   a client secret and a refresh token: `token` only; an access token: `mcp` only), the address check, no redirect
@@ -105,7 +105,7 @@ const AUTH_METHOD = z.enum(['client_secret_basic', 'client_secret_post', 'none']
 const RegisteredSchema = z.strictObject({ issuer: z.string(), clientId: z.string().min(1), clientSecret: z.string().nullable(), authMethod: AUTH_METHOD, expiresAtMs: z.number().nullable() })
 const AppSchema = z.strictObject({ clientId: z.string().min(1), clientSecret: z.string().nullable() })
 /**
- * The `client` envelope's plaintext: a registration saved for one issuer, and the app the Inhouse team registered (an Admin
+ * The `client` envelope's plaintext: a registration saved for one issuer, and the app the Inhouse team registered (the Inhouse team
  * writes `app` through route 166's write-only field and keeps `registered`). Neither is ever used at another issuer.
  */
 export const StoredClientsSchema = z.strictObject({ v: z.literal(1), registered: RegisteredSchema.nullable(), app: AppSchema.nullable() })

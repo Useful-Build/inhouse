@@ -1,4 +1,4 @@
-// ConnectGateway a named WorkerEntrypoint for product Worker server code only, re-exported from index.ts by
+// ConnectGateway: a named WorkerEntrypoint for product Worker server code only, re-exported from index.ts by
 // an orchestrator line (`export { ConnectGateway } from '../oauth/entry'`). The logic is gateway.ts. Every method
 // returns a HubResult; an unexpected exception is logged as `internal` without its text.
 // Keeping the runner off this binding is code discipline plus checks, not structure (brief section 3): this entrypoint
@@ -131,14 +131,14 @@ export class ConnectGateway extends WorkerEntrypoint<Env> implements ConnectApi 
     return answered(this.env, async () => G.setPaused(await deps(this.env), scope, accountId, paused))
   }
   /**
-   * `options.testShopHost` in the hub's test build only, for a host its seam registers, a Shopify account's row
+   * `options.testShopHost`: in the hub's test build only, for a host its seam registers, a Shopify account's row
    * comes from that test shop's own SignIn object, granted first (its token endpoint), as the turn's reads will use it.
    * Anything else with an override is refused (`invalid_args`), never answered from the real account. The guard is written
    * out in full (as index.ts shopFor), so the deployable bundle drops the branch and its imports.
    */
   async listAccounts(scope: CallerScope, options?: CallToolOptions): Promise<HubResult<AccountSummary[]>> {
     return answered(this.env, async () => {
-      // The caller's scope first nothing is granted for a caller G.listAccounts would refuse.
+      // The caller's scope first: nothing is granted for a caller G.listAccounts would refuse.
       if (!G.serverScope(scope)) return err('invalid_args', 'scope')
       let shop: HubResult<{ shop: string | null }>
       if (__INHOUSE_HUB_TEST__ && (this.env as Env & { INHOUSE_TEST_BUILD?: string }).INHOUSE_TEST_BUILD === '1') {

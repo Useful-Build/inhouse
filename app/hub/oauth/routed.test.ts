@@ -1,5 +1,5 @@
 // Where a sign-in's return goes, at the gateway, before any SignIn object is addressed. Ways it
-// can fail, written first (each a planted break in the PR body):
+// can fail, written first (each a planted break):
 //  1. a state naming a connection the index doesn't list wakes that connection's object (one object per made-up slug);
 //  2. deps that can't say whether a connection is listed let the return through (it must fail closed);
 //  3. an admin-kind return on a state that isn't a connection's (Slack's) reaches Slack's object, where it could finish

@@ -1,4 +1,4 @@
-// Over SignInCore with H0's in-memory store and the fake OAuth MCP server.
+// Sign-in tests over SignInCore with H0's in-memory store and the fake OAuth MCP server.
 // Oracles are written here: literal fixtures, RFC 7636 Appendix B, and a separate model of "issued, consumed, expired".
 import { fc, test } from '@fast-check/vitest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
