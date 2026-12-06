@@ -1,0 +1,705 @@
+// AgentCore, part 2 of 4: submit, advance, start and the placement hooks.
+import type { ChatEvent, SendTurnResult } from '../../../shared/contract/runs.ts'
+import { RunStart as RunStartSchema } from '../../../shared/protocol/index.ts'
+import type { BrandAgentPorts, ChatFile, OnEnd, Refusal, SubmitTurn } from './ports.ts'
+import type { OutputFormat } from '../../../shared/protocol/index.ts'
+import type { BrandSkillFile } from '../../../shared/protocol/brand-skills.ts'
+import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
+import { hashRunToken } from './tokens.ts'
+import { CATALOG } from '../../model/catalog.ts'
+import { buildStart, newId, submitPayloadHash, webFetchOf, webFetchTypedOf } from './run-start.ts'
+import { PARSE_BUDGET, parseBudget } from '../../../shared/answer-links.ts'
+import { agentStrings, drawEvent, fitRow, linksWrittenIn, stringsIn, type DrawnEvent } from '../../../shared/typed-links-drawn.ts'
+import { TYPED_CACHE_MAX, typedBudget, typedLinksOf, type TypedBudget } from '../../../shared/typed-links-text.ts'
+import type { StartWithoutToken, StoredAttachment } from './run-start.ts'
+import { callsMicro } from './turn-calls.ts'
+import { SWEEP_EVERY_MS, sweepBy } from './authority.ts'
+import { safeError } from '../../safe-error.ts'
+import { SYSTEM_PROMPT_V2 } from '../../prompt/system.ts'
+import { notSavedLine, timeLine, turnContext, utcTimeLine } from '../../prompt/turn-context.ts'
+import type { FileRefusalReason } from '../../../shared/contract/attachments.ts'
+import type { JobSubmit } from './jobs/engine.ts'
+import { actorRefusal, refuse, QUEUE_MAX_CHAT, QUEUE_MAX_MEMBER, QUEUE_MAX_BRAND, ACTIVE, PRIORITY_ORDER, STARTING_DEADLINE_MS, WATCH_EVERY_MS, BUDGET_WAIT_MAX_MS, BUDGET_RETRY_MS, MAX_REQUEUES } from './core-shared.ts'
+import type { TurnRow, Extra, Resume, Watch } from './core-shared.ts'
+import { AgentCoreState } from './core-state.ts'
+import { AgentCoreStatics as AgentCore } from './core-shared.ts'
+
+export class AgentCoreStart extends AgentCoreState {
+
+  // ---------- submit (4.3) ----------
+
+  /**
+   * `extra` comes only from inside the object (`TaskContext.runs.submit`, task-ops.ts): the structured-output format and
+   * the end task. On that path the caller chose the effort too, so the hash covers it (A2's field list, run-start.ts);
+   * route 29's effort is resolved from settings and isn't hashed.
+   */
+  async submitTurn(t: SubmitTurn, extra?: { outputFormat?: OutputFormat; onEnd?: OnEnd; job?: JobSubmit; source?: 'action' }): Promise<SendTurnResult | Refusal> {
+    const who = actorRefusal(t.by)
+    if (who) return who
+    // An internal submit into a person's chat reads D1 first, as route 29 does: the object's own state can say live
+    // after a failed restore while D1 says the chat is in the trash.
+    if (extra !== undefined && t.by.memberId !== SYSTEM_MEMBER_ID && await this.d.chatGone(t.chatId)) return refuse('not_found')
+    // Computed before the key check: it writes nothing, so the claim is still before any write's await (4.2.1).
+    const hash = await submitPayloadHash(extra === undefined ? t.input
+      : { ...t.input, effort: t.effort, outputFormat: extra.outputFormat, onEnd: extra.onEnd })
+    // A retried POST answers what the first one did, before any other rule (4.3).
+    const prior = this.byKey(t.chatId, t.input.clientTurnKey)
+    if (prior) return this.replay(prior, hash, t.by.memberId)
+    // The runner refuses a start that names an attachment twice; route 29's schema refuses it, and so does the engine
+    // for callers that skip the schema (L9).
+    const ids = t.input.attachments.map(a => a.fileId)
+    if (new Set(ids).size !== ids.length) return refuse('invalid')
+    let files: ChatFile[] = []
+    if (t.input.attachments.length > 0) {
+      const found = await this.d.ports.files.inputsOf(t.chatId, t.input.attachments.map(a => a.fileId))
+      if ('missing' in found) return refuse('invalid')
+      files = found.files
+    }
+    return this.admit(t, hash, files, extra)
+  }
+
+  protected byKey(chatId: string, key: string): TurnRow | null {
+    return this.sql.exec<TurnRow>('SELECT * FROM turns WHERE chat_id = ? AND client_key = ?', chatId, key).toArray()[0] ?? null
+  }
+
+  private replay(prior: TurnRow, hash: string, memberId: string): SendTurnResult | Refusal {
+    if (prior.owner_id !== memberId) return refuse('not_found')
+    if (prior.payload_hash !== hash) return refuse('conflict', 'key_reused')
+    return { runId: prior.run_id, turnId: prior.turn_id, messageId: `${prior.turn_id}.u`, position: prior.answer_position }
+  }
+
+  /** The admission and the claim, in one synchronous step. */
+  protected admit(t: SubmitTurn, hash: string, files: ChatFile[], extra?: Extra): SendTurnResult | Refusal {
+    const prior = this.byKey(t.chatId, t.input.clientTurnKey)
+    if (prior) return this.replay(prior, hash, t.by.memberId)
+    // A job's continuation: only while its job runs, at its gen and step, before its cap. A stale one is `conflict`.
+    if (extra?.job !== undefined) {
+      const stale = this.jobs.admitRefusal(extra.job, t.chatId)
+      if (stale) return stale
+    }
+    const member = t.by.memberId
+    if (this.sql.exec("SELECT 1 FROM authority WHERE kind = 'member' AND id = ?", member).toArray().length > 0) {
+      // A re-invited member keeps their id and nothing tells the object: the sweep checks D1 now (authority.ts).
+      sweepBy(this.sql, this.d.scheduler, this.d.now())
+      return refuse('forbidden', 'removed')
+    }
+    // A deleted chat is not found, as route 29 answers it from D1 (that read may predate the delete).
+    if (this.sql.exec('SELECT 1 FROM chat_deletion WHERE chat_id = ? AND deleted = 1', t.chatId).toArray().length > 0) return refuse('not_found')
+    if (this.paused()) return refuse('forbidden', 'paused')
+    if (this.draining_()) return refuse('unavailable', 'draining')
+    const cs = this.chatState(t.chatId)
+    if (cs && cs.owner_id !== member) return refuse('not_found')
+    if (cs?.session === 'damaged') return refuse('conflict', 'session_damaged')
+    // Only the resume of the question the chat waits on passes a waiting chat.
+    if (cs?.session === 'waiting' && !(extra?.resume !== undefined && this.waitingOf(cs)?.questionId === extra.resume.questionId)) {
+      return refuse('conflict', 'waiting_answer')
+    }
+    // A resume admitted but not yet running still answers the question first: a send (even `now`) waits for it (r1).
+    if (extra?.resume === undefined && this.count("chat_id = ? AND resume_json IS NOT NULL AND state IN ('queued', 'starting')", t.chatId) > 0) {
+      return refuse('conflict', 'waiting_answer')
+    }
+    if (cs?.provider !== undefined && cs.provider !== null && cs.provider !== 'anthropic') return refuse('conflict', 'provider_changed')
+    if (this.count("chat_id = ? AND state = 'queued'", t.chatId) >= QUEUE_MAX_CHAT
+      || this.count("owner_id = ? AND state = 'queued'", member) >= QUEUE_MAX_MEMBER
+      || this.count("state = 'queued'") >= QUEUE_MAX_BRAND) return refuse('rate_limited', 'queue_full')
+
+    const now = this.d.now()
+    if (!cs) {
+      this.sql.exec("INSERT INTO chat_state (chat_id, owner_id, provider, session, next_pos, last_at_ms) VALUES (?, ?, 'anthropic', 'none', 0, ?)", t.chatId, member, now)
+    } else if (cs.provider === null) {
+      this.sql.exec("UPDATE chat_state SET provider = 'anthropic' WHERE chat_id = ?", t.chatId)
+    }
+    let runId = this.liveRun(t.chatId)
+    if (runId === null) {
+      runId = newId('r_')
+      this.sql.exec("INSERT INTO runs (run_id, chat_id, owner_id, state, last_seq, started_at_ms) VALUES (?, ?, ?, 'live', 0, ?)", runId, t.chatId, member, now)
+      this.sql.exec('UPDATE chat_state SET live_run_id = ?, last_at_ms = ? WHERE chat_id = ?', runId, now, t.chatId)
+      this.emit(runId, null, { type: 'run.started', runId, chatId: t.chatId })
+    }
+    const turnId = newId('t_')
+    const atts: StoredAttachment[] = files.map(f => ({ fileId: f.id, name: f.name, path: f.path }))
+    const ord = this.sql.exec<{ o: number | null }>('SELECT MAX(ord) AS o FROM turns WHERE run_id = ?', runId).one().o ?? -1
+    // The links the person typed in this message, from its own text only (never the quote, an attachment or anything
+    // a tool returned), and only on a person's own send (route 29: no `extra`) in list mode (`webFetchTyped`).
+    const typed = extra === undefined && t.webFetchTyped === true && t.webFetchDomains !== null ? this.typedToGrant(t) : []
+    this.sql.exec(
+      `INSERT INTO turns (turn_id, run_id, chat_id, owner_id, ord, client_key, payload_hash, gen, state, priority, text, quote,
+        attachments_json, model, picker_id, side_model, effort, max_turns, web_fetch_json, answer_position, created_at_ms,
+        output_format_json, on_end_json, resume_json, web_search, source, subagent_model, web_fetch_on, web_fetch_typed_json)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 0, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      turnId, runId, t.chatId, member, ord + 1, t.input.clientTurnKey, hash, t.input.priority, t.input.text,
+      t.input.quote ?? null, JSON.stringify(atts), t.model, t.pickerId, t.sideModel, t.effort, t.maxTurns,
+      // A list, or the JSON text `null` for any public host (open mode, M3-F). SQL NULL is only a turn stored before P8a S.
+      JSON.stringify(t.webFetchDomains), now,
+      extra?.outputFormat === undefined ? null : JSON.stringify(extra.outputFormat),
+      extra?.onEnd === undefined ? null : JSON.stringify({ kind: extra.onEnd.kind, id: extra.onEnd.id }),
+      extra?.resume === undefined ? null
+        : JSON.stringify({ questionId: extra.resume.questionId, decision: extra.resume.decision, toolUseId: extra.resume.toolUseId } satisfies Resume),
+      t.webSearch === true ? 'on' : null,
+      extra === undefined ? 'person' : extra.job !== undefined ? 'job' : extra.resume !== undefined ? 'question' : extra.source ?? 'task',
+      t.subagentModel ?? null,
+      t.webFetchOn === false ? 'off' : null,
+      typed.length === 0 ? null : JSON.stringify(typed),
+    )
+    if (extra?.job !== undefined) this.jobs.admitted(extra.job, turnId)
+    // A person's own message in a job's chat (Q4 = B: the job carries on; one rule in jobs/ M1-I could change).
+    if (extra === undefined) this.jobs.personMessage(t.chatId)
+    if (extra?.resume !== undefined) {
+      // The resume takes the question over, in this same step (A8: the end fires exactly once): the chat leaves
+      // `waiting` (its checkpoint stays, so the resume starts from it) and the parked turn's end task moves to this turn.
+      this.sql.exec("UPDATE chat_state SET session = 'resumable', waiting_json = NULL WHERE chat_id = ?", t.chatId)
+      this.sql.exec('UPDATE turns SET on_end_json = NULL WHERE turn_id = ?', extra.resume.parkedTurnId)
+      // A job's parked end moved to this turn: the job runs again (an ended one stays ended).
+      if (extra.onEnd !== undefined) this.jobs.resumed(extra.onEnd, turnId, this.turn(extra.resume.parkedTurnId)?.job_n ?? null)
+    }
+    this.emit(runId, turnId, {
+      type: 'turn.queued', turnId, messageId: `${turnId}.u`, text: t.input.text,
+      ...(t.input.quote === undefined ? {} : { quote: t.input.quote }),
+      attachments: atts.map(a => ({ fileId: a.fileId, name: a.name })), priority: t.input.priority, by: member,
+      ...(extra?.job !== undefined ? { source: 'job' as const } : extra?.source === 'action' ? { source: 'action' as const } : {}),
+    })
+    // `now` interrupts the live turn (not one already ending or interrupted) and goes next (4.3).
+    if (t.input.priority === 'now') {
+      const live = this.sql.exec<TurnRow>("SELECT * FROM turns WHERE run_id = ? AND state = 'live' AND interrupt_asked = 0 AND fenced = 0", runId).toArray()[0]
+      // A job's live turn interrupted by a person's message carries the job on after the answer (Q4 = B).
+      if (live && live.job_id !== null) this.sql.exec("UPDATE turns SET cut_cause = COALESCE(cut_cause, 'message') WHERE turn_id = ?", live.turn_id)
+      if (live) this.askInterrupt(this.turn(live.turn_id)!)
+      // A held platform stop is the person's earlier question: `now` ends it `interrupted`, as `interrupt` does,
+      // so it isn't placed again after the new answer.
+      const held = this.sql.exec<TurnRow>("SELECT * FROM turns WHERE run_id = ? AND state = 'ending' AND outcome IS NULL AND held_json IS NOT NULL", runId).toArray()[0]
+      // A held job turn ended by a person's message carries the job on too (Q4 = B).
+      if (held && held.job_id !== null) this.sql.exec("UPDATE turns SET cut_cause = COALESCE(cut_cause, 'message') WHERE turn_id = ?", held.turn_id)
+      if (held) this.fence(this.turn(held.turn_id)!, { outcome: 'interrupted' })
+    }
+    // While a turn exists the authority sweep runs every 5 minutes (4.10).
+    sweepBy(this.sql, this.d.scheduler, now + SWEEP_EVERY_MS)
+    const claimed = this.advance(runId)
+    const position = claimed === turnId ? 'starting' : 'queued'
+    this.sql.exec('UPDATE turns SET answer_position = ? WHERE turn_id = ?', position, turnId)
+    return { runId, turnId, messageId: `${turnId}.u`, position }
+  }
+
+  // ---------- advance (1.3.4) ----------
+
+  /**
+   * If the run has no turn in `starting|live|ending`, start its next queued turn (unless paused or draining), or end it
+   * when nothing is queued and no file confirm is pending. Idempotent. The turn it claimed, or null.
+   */
+  advance(runId: string): string | null {
+    const run = this.sql.exec<{ state: string; chat_id: string; started_at_ms: number }>('SELECT state, chat_id, started_at_ms FROM runs WHERE run_id = ?', runId).toArray()[0]
+    if (!run || run.state !== 'live' || this.holding.has(runId)) return null
+    if (this.count(`run_id = ? AND state IN ${ACTIVE}`, runId) > 0) return null
+    // A question's resume first: a turn queued behind the asking turn before it deferred must never run on the
+    // deferred session ahead of the resume (it would leave the resume nothing to resume).
+    const next = this.sql.exec<TurnRow>(`SELECT * FROM turns WHERE run_id = ? AND state = 'queued' ORDER BY (resume_json IS NULL), ${PRIORITY_ORDER}, ord LIMIT 1`, runId).toArray()[0]
+    if (next) {
+      if (this.paused()) return null
+      if (this.draining_()) {
+        // Comes back at the drain's expiry, whatever re-armed this run's advance earlier (a budget retry, a file
+        // confirm's retry), so the expiry's advance is never overwritten into nothing (L5).
+        const until = this.d.ports.pool.drainState().drainingUntilMs!
+        this.d.scheduler.schedule({ id: `run-advance:${runId}`, kind: 'run-advance', dueAtMs: until })
+        return null
+      }
+      this.claim(next)
+      return next.turn_id
+    }
+    const pending = this.sql.exec('SELECT 1 FROM turn_effects e JOIN turns t ON t.turn_id = e.turn_id WHERE t.run_id = ? LIMIT 1', runId).toArray()
+    if (pending.length > 0) return null
+    // A running job keeps its run live between its turns: its end advances the run again.
+    if (this.jobs.keepsRunLive(run.chat_id)) return null
+    const now = this.d.now()
+    const turns = this.count("run_id = ? AND state = 'ended'", runId)
+    // The run's cost from the tally (8.3): closed calls at their price, any still open at their worst case; in cents.
+    let micro = 0
+    for (const r of this.sql.exec<{ turn_id: string }>('SELECT turn_id FROM turns WHERE run_id = ?', runId).toArray()) micro += callsMicro(this.sql, r.turn_id)
+    this.emit(runId, null, { type: 'run.finished', runId, turns, durationMs: Math.max(0, now - run.started_at_ms), cost: { minor: Math.round(micro / 10_000), currency: 'USD' } })
+    this.sql.exec("UPDATE runs SET state = 'ended', ended_at_ms = ? WHERE run_id = ?", now, runId)
+    this.sql.exec('UPDATE chat_state SET live_run_id = NULL WHERE chat_id = ? AND live_run_id = ?', run.chat_id, runId)
+    return null
+  }
+
+  /** The claim (4.4 step 1), synchronous, then the start's awaited steps. */
+  private claim(t: TurnRow) {
+    const now = this.d.now()
+    const gen = t.gen + 1
+    this.sql.exec(
+      `UPDATE turns SET state = 'starting', gen = ?, starting_deadline_ms = ?, claimed_at_ms = ?, placed = 0, pool_queued = 0,
+        runner = NULL, runner_last_seq = -1, watch_json = NULL WHERE turn_id = ?`, gen, now + STARTING_DEADLINE_MS, now, t.turn_id)
+    this.watchTask(t.turn_id, now + WATCH_EVERY_MS)
+    void this.start(t.turn_id, gen).catch(err => console.error({ event: 'turn_start_failed', error: safeError(err) }))
+  }
+
+  // ---------- start (4.4) ----------
+
+  /** Testing seam: runs before each awaited step of a start (a barrier, or a reset injected there). */
+  beforeStep?: (step: 'files' | 'model' | 'prompt' | 'reserve' | 'mint' | 'place', turnId: string) => Promise<void>
+
+  private async start(turnId: string, gen: number): Promise<void> {
+    let t = this.current(turnId, gen, 'starting')
+    if (!t) return
+    // A job's turn starts only while its job runs and before its cap (N3: nothing starts past 8 hours).
+    if (t.job_id !== null && !this.jobs.mayStart(t.job_id)) {
+      const f = this.current(turnId, gen, 'starting')
+      if (f) this.fence(f, { outcome: 'stopped' })
+      return
+    }
+    const atts = this.attachments(t)
+    // The attachments are checked again when a queued turn starts (4.9).
+    if (atts.length > 0) {
+      await this.beforeStep?.('files', turnId)
+      const found = await this.d.ports.files.inputsOf(t.chat_id, atts.map(a => a.fileId))
+      t = this.current(turnId, gen, 'starting')
+      if (!t) return
+      if ('missing' in found) return this.failUnstarted(t, { outcome: 'failed', reason: 'files' })
+    }
+
+    // The model again (A3, from #153's review): switched off or unpriced while the turn waited → `model_off`, before
+    // any hold or runner is spent (the egress would refuse its every call anyway). A settings read that fails leaves the
+    // turn `starting`: the watchdog requeues it at the deadline (counted, so it can't loop).
+    await this.beforeStep?.('model', turnId)
+    let usable: boolean
+    let cheaperOn: boolean
+    try {
+      ;[usable, cheaperOn] = await this.d.modelUsable([t.picker_id, CATALOG.at(-1)!.id]) as [boolean, boolean]
+    } catch (err) {
+      console.error({ event: 'turn_model_check_failed', error: safeError(err) })
+      return
+    }
+    t = this.current(turnId, gen, 'starting')
+    if (!t) return
+    if (!usable) return this.failUnstarted(t, { outcome: 'failed', reason: 'model_off' })
+    this.sql.exec('UPDATE turns SET cheaper_on = ? WHERE turn_id = ?', cheaperOn ? 1 : 0, turnId)
+    // The turn's system prompt (P5: built per turn, v3). A builder that rejects falls back to the static v2 prompt, so the
+    // turn is never stranded in `starting`.
+    await this.beforeStep?.('prompt', turnId)
+    // The version sent is kept beside the start record (`prompt_version`, #337 review): null for a fixed prompt.
+    let systemPrompt: string
+    let promptVersion: number | null = null
+    let promptApps: string | null = null
+    // The prompt's own word on acting. A builder that failed sent the static v2, which names no operation: false.
+    let promptActions: boolean | undefined
+    if (typeof this.d.systemPrompt === 'string') systemPrompt = this.d.systemPrompt
+    else {
+      try {
+        const built = await this.d.systemPrompt(turnId, { fetch: webFetchOf(t.web_fetch_json), fetchOn: t.web_fetch_on !== 'off', search: t.web_search === 'on' })
+        systemPrompt = built.text
+        promptVersion = built.version
+        promptApps = built.apps === undefined || built.apps === null ? null : JSON.stringify(built.apps)
+        promptActions = built.actions
+      } catch (err) {
+        // The error's name only: a builder's message could carry hub or D1 text (P8a's log guard, A10).
+        console.error({ event: 'turn_prompt_failed', turnId, error: safeError(err) })
+        systemPrompt = SYSTEM_PROMPT_V2
+        promptVersion = 2
+        promptActions = false
+      }
+    }
+    // Prompt v9: the turn's own lines, the time line and the files the chat's last turns didn't keep. Always
+    // at least the time line (UTC only when the facts can't be read), so the prompt never ends with the person's text or an
+    // attachment's name, which could pass for a line from Inhouse. Not on a resume turn: its prompt is empty (the runner
+    // resumes the deferred call on `""`), so nothing of the person's is there to end it, and the next turn names its files.
+    let context = ''
+    if (t.resume_json === null) {
+      let time: string | null = null
+      if (this.d.turnFacts) {
+        try {
+          time = timeLine(this.d.now(), await this.d.turnFacts(t.owner_id))
+        } catch (err) {
+          console.error({ event: 'turn_facts_unread', turnId, error: safeError(err) })
+        }
+      }
+      const refused = this.lastRefused(t)
+      context = turnContext([time ?? utcTimeLine(this.d.now()), notSavedLine(refused.files, refused.more)])
+    }
+    // The connections' copy synced beside the start (never in its way).
+    this.d.onTurnStart?.()
+    let actions = false
+    if (promptActions !== undefined) actions = promptActions
+    else {
+      try {
+        actions = (await this.d.actionsOn?.()) === true
+      } catch (err) {
+        console.error({ event: 'turn_actions_unreadable', turnId, error: safeError(err) })
+      }
+    }
+    t = this.current(turnId, gen, 'starting')
+    if (!t) return
+
+    // The start hold (section 9). `reserved = 1` before the await: a cancel during it gives the hold back.
+    this.sql.exec('UPDATE turns SET reserved = MAX(reserved, 1) WHERE turn_id = ?', turnId)
+    await this.beforeStep?.('reserve', turnId)
+    const r = await this.d.ports.usage.reserve({
+      turnId, runId: t.run_id, chatId: t.chat_id, memberId: t.owner_id, model: t.model, nowMs: this.d.now(),
+      ...(t.job_id === null ? {} : { jobId: t.job_id }),
+    })
+    t = this.current(turnId, gen, 'starting')
+    if (!t) {
+      // Fenced while the reservation was in flight: it may have landed after the hold was given back, so give it back
+      // again once the turn has ended (a turn back in the queue keeps it: the next attempt's reserve finds the same one).
+      const now_ = this.turn(turnId)
+      if (now_ && (now_.state === 'ended' || now_.state === 'cancelled')) this.queueSettle(turnId, true)
+      else if (now_ && now_.state === 'ending') this.sql.exec('UPDATE turns SET settled = 0 WHERE turn_id = ?', turnId)
+      return
+    }
+    if ('refused' in r) {
+      if (r.refused === 'cap_reached') {
+        this.emit(t.run_id, null, { type: 'notice', code: 'cap_reached' })
+        return this.cancelUnstarted(t, 'cap_reached')
+      }
+      // The job's budget can't take this turn's start hold: cancelled, never retried; the job ends `budget`.
+      if (r.refused === 'job_budget') return this.cancelUnstarted(t, 'job_budget')
+      return this.budgetBusy(t)
+    }
+    // The ledger's first answer is the start hold (the floor of every close's hold, 8.2); a later attempt's reserve
+    // answers the same reservation and leaves the queue's last answer alone.
+    this.sql.exec(
+      `UPDATE turns SET reserved = 2, budget_wait_since_ms = NULL,
+        ledger_hold_micro = CASE WHEN start_hold_micro = 0 THEN ? ELSE ledger_hold_micro END,
+        start_hold_micro = CASE WHEN start_hold_micro = 0 THEN ? ELSE start_hold_micro END WHERE turn_id = ?`,
+      r.reservedMicro, r.reservedMicro, turnId)
+
+    // The session (sync).
+    const cs = this.chatState(t.chat_id)
+    // A turn claimed while the chat waited on a question, whose resume was admitted during this start's awaits:
+    // the resume answers first (as `admit()` holds a send while a resume is queued or starting), so this one ends here.
+    if (t.resume_json === null && this.count("chat_id = ? AND resume_json IS NOT NULL AND state IN ('queued', 'starting') AND turn_id != ?", t.chat_id, t.turn_id) > 0) {
+      return this.cancelUnstarted(t, 'session_unusable')
+    }
+    let sessionId: string
+    let expect: StartWithoutToken['expect'] = null
+    if (!cs || cs.session === 'none' || cs.session_id === null) {
+      sessionId = this.d.newSessionId?.() ?? crypto.randomUUID()
+      this.sql.exec("UPDATE chat_state SET session_id = ?, session = 'none' WHERE chat_id = ?", sessionId, t.chat_id)
+    } else if (cs.session === 'resumable' && cs.checkpoint_main_entries !== null && cs.checkpoint_main_entries >= 1) {
+      sessionId = cs.session_id
+      expect = { mainEntries: cs.checkpoint_main_entries, lastUuid: cs.checkpoint_last_uuid, lastUuidIndex: cs.checkpoint_last_uuid_index }
+    } else {
+      return this.cancelUnstarted(t, 'session_unusable')
+    }
+    let start: StartWithoutToken
+    try {
+      start = buildStart({
+        turnId, chatId: t.chat_id, sessionId, expect, text: t.text, quote: t.quote, attachments: atts, model: t.model,
+        sideModel: t.side_model, effort: t.effort as StartWithoutToken['effort'], maxTurns: t.max_turns,
+        webFetchDomains: webFetchOf(t.web_fetch_json), webFetchTyped: webFetchTypedOf(t.web_fetch_typed_json), webSearch: t.web_search === 'on',
+        systemPrompt,
+        outputFormat: t.output_format_json === null ? undefined : JSON.parse(t.output_format_json) as OutputFormat,
+        subagentModel: t.subagent_model,
+        actions,
+        context,
+      })
+    } catch (err) {
+      console.error({ event: 'turn_start_unbuildable', error: safeError(err) })
+      return this.failUnstarted(t, { outcome: 'failed', reason: 'protocol' })
+    }
+    this.sql.exec('UPDATE turns SET session_id = ?, start_json = ?, prompt_version = ?, prompt_apps = ? WHERE turn_id = ?', sessionId, JSON.stringify(start), promptVersion, promptApps, turnId)
+    await this.mintAndPlace(turnId, gen)
+  }
+
+  /**
+   * The files the chat's agent hasn't heard were refused: those of the turns that ran since the last turn whose start
+   * named them, oldest first, and the count the runner sent past the named ones (`file_refused_more`, `turns.refused_more`).
+   * Walks back from the newest turn that ran: a resume turn's start carries no lines, so its refusals and those of the
+   * turn before it are still unsaid; the first other turn ends the walk (its own start named what came before it).
+   */
+  private lastRefused(t: TurnRow): { files: { name: string; reason: FileRefusalReason }[]; more: number } {
+    const ran = this.sql.exec<{ turn_id: string; run_id: string; resume_json: string | null; refused_more: number }>(
+      `SELECT t.turn_id, t.run_id, t.resume_json, t.refused_more FROM runs r JOIN turns t ON t.run_id = r.run_id
+       WHERE r.chat_id = ? AND t.turn_id != ? AND t.query_ran = 1 AND t.state IN ('ended', 'cancelled')
+       ORDER BY t.created_at_ms DESC, t.rowid DESC`, t.chat_id, t.turn_id)
+    const unsaid: { turn_id: string; run_id: string; refused_more: number }[] = []
+    for (const row of ran) {
+      unsaid.unshift(row)
+      if (row.resume_json === null) break
+    }
+    const files = unsaid.flatMap(prev => this.sql.exec<{ json: string }>(
+      `SELECT json FROM events WHERE run_id = ? AND turn_id = ? AND json LIKE '{"type":"file.refused"%' ORDER BY seq`, prev.run_id, prev.turn_id)
+      .toArray().flatMap(r => {
+        const e = JSON.parse(r.json) as ChatEvent
+        return e.type === 'file.refused' ? [{ name: e.name, reason: e.reason }] : []
+      }))
+    return { files, more: unsaid.reduce((n, prev) => n + prev.refused_more, 0) }
+  }
+
+  /** 4.4 steps 4 and 5: a fresh token (fenced on return: obligation 2), then the placement. */
+  private async mintAndPlace(turnId: string, gen: number): Promise<void> {
+    let t = this.current(turnId, gen, 'starting')
+    if (!t || t.start_json === null || t.session_id === null) return
+    // The brand's skills. A read that fails leaves the turn `starting`, as the model check does: the watchdog requeues it.
+    let brandSkills: BrandSkillFile[]
+    try {
+      brandSkills = await this.d.brandSkills(t.owner_id)
+    } catch (err) {
+      console.error({ event: 'turn_brand_skills_failed', error: safeError(err) })
+      return
+    }
+    t = this.current(turnId, gen, 'starting')
+    if (!t || t.start_json === null || t.session_id === null) return
+    await this.beforeStep?.('mint', turnId)
+    const token = await this.d.tokens.mint({
+      turnId, runId: t.run_id, chatId: t.chat_id, memberId: t.owner_id, sessionId: t.session_id, model: t.model, sideModel: t.side_model,
+      subagentModel: t.subagent_model,
+    }, this.d.now())
+    const tokenHash = await hashRunToken(token)
+    t = this.current(turnId, gen, 'starting')
+    if (!t || t.placed === 1 && t.pool_queued === 0) {
+      // Fenced (or another attempt placed it) while the token was minted: this token never leaves.
+      this.d.tokens.revokeToken(tokenHash, 'fenced')
+      return
+    }
+    let rs
+    try {
+      rs = RunStartSchema.parse({ ...JSON.parse(t.start_json!), ...(brandSkills.length > 0 ? { brandSkills } : {}), runToken: token })
+    } catch (err) {
+      this.d.tokens.revokeToken(tokenHash, 'unbuildable')
+      console.error({ event: 'turn_start_unbuildable', error: safeError(err) })
+      return this.failUnstarted(t, { outcome: 'failed', reason: 'protocol' })
+    }
+    this.sql.exec('UPDATE turns SET placed = 1, pool_queued = 0 WHERE turn_id = ? AND gen = ?', turnId, gen)
+    await this.beforeStep?.('place', turnId)
+    const answer = await this.d.ports.pool.place(rs, gen)
+    this.placed(turnId, gen, answer, tokenHash)
+  }
+
+  /** The pool's answer to a placement (4.4 step 5; obligations 6 and 7). */
+  private placed(turnId: string, gen: number, answer: Awaited<ReturnType<BrandAgentPorts['pool']['place']>>, tokenHash: string) {
+    const t = this.turn(turnId)
+    if (!t) return
+    const named = 'admitted' in answer ? answer.admitted : 'ambiguous' in answer ? answer.ambiguous : null
+    if (t.gen === gen && t.state === 'starting') {
+      if ('admitted' in answer) return this.goLive(t, answer.admitted)
+    } else {
+      // A late answer (obligation 6, H1 of #153's review). This attempt is still the turn's own while its token stands
+      // (a requeue or a cancel before admission revokes it; a terminal event or a fence only closes routes): then it
+      // is the attempt a push made live, or that ended or was fenced since, so keep its token (the grace still needs
+      // `store` and `events`), name the runner if none is, and never stop it.
+      if (this.tokenStands(tokenHash)) {
+        if (named !== null && (t.state === 'live' || t.state === 'ending')) {
+          this.sql.exec('UPDATE turns SET runner = ? WHERE turn_id = ? AND runner IS NULL', named, turnId)
+        }
+        // Fenced while the placement was in flight: the fence's own stop may have reached the runner before the run was
+        // admitted there (a 404 the runner takes as done), so stop it again now that it is (round 2 low). The token
+        // stays: the grace still flushes through `store` and `events`.
+        if (named !== null && t.fenced === 1) {
+          void this.d.ports.pool.stop(named, turnId).catch(err => console.error({ event: 'turn_fenced_stop_failed', error: safeError(err) }))
+        }
+        return
+      }
+      // An attempt requeued or cancelled before admission: its token goes, and a runner it reached is stopped (best
+      // effort), unless a newer attempt of the turn (same turn id) is on that runner now.
+      this.d.tokens.revokeToken(tokenHash, 'fenced')
+      const newerThere = t.runner === named && (t.state === 'starting' || t.state === 'live' || t.state === 'ending')
+      if (named !== null && !newerThere) {
+        void this.d.ports.pool.stop(named, turnId).catch(err => console.error({ event: 'turn_undo_stop_failed', error: safeError(err) }))
+      }
+      return
+    }
+    if ('queued' in answer) {
+      this.d.tokens.revokeToken(tokenHash, 'queued')
+      // Once per turn, whatever its later attempts do (L6).
+      const told = this.sql.exec("SELECT 1 FROM events WHERE turn_id = ? AND json = ? LIMIT 1", turnId, JSON.stringify({ type: 'notice', code: 'pool_busy' })).toArray().length > 0
+      if (!told) this.emit(t.run_id, turnId, { type: 'notice', code: 'pool_busy' })
+      this.sql.exec('UPDATE turns SET pool_queued = 1 WHERE turn_id = ?', turnId)
+      return
+    }
+    if ('ambiguous' in answer) {
+      // Never another runner: stop it there, then ask until the answer is certain (1.3, `starting`).
+      this.sql.exec('UPDATE turns SET runner = ?, watch_json = ? WHERE turn_id = ?', answer.ambiguous, JSON.stringify({ ambiguous: true } satisfies Watch), turnId)
+      this.watchTask(turnId, this.d.now())
+      return
+    }
+    this.d.tokens.revokeToken(tokenHash, 'refused')
+    switch (answer.refused) {
+      case 'pool_full': return this.cancelUnstarted(this.turn(turnId)!, 'pool_full')
+      case 'files': return this.failUnstarted(this.turn(turnId)!, { outcome: 'failed', reason: 'files' })
+      case 'rejected': return this.failUnstarted(this.turn(turnId)!, { outcome: 'failed', reason: 'protocol' })
+      // Back to the run's queue, tried again by `run-advance` (not at once: a pool that answers `draining` while
+      // `drainState` says none would otherwise loop the claim).
+      case 'draining': return this.requeue(this.turn(turnId)!, false, false)
+    }
+  }
+
+  /** Whether this token was never revoked (its routes may be closed). */
+  private tokenStands(tokenHash: string): boolean {
+    return this.sql.exec('SELECT 1 FROM run_tokens WHERE token_hash = ? AND revoked_at_ms IS NULL', tokenHash).toArray().length > 0
+  }
+
+  protected goLive(t: TurnRow, runner: string | null) {
+    const now = this.d.now()
+    this.sql.exec(
+      `UPDATE turns SET state = 'live', runner = COALESCE(?, runner), pool_queued = 0, last_push_ms = COALESCE(last_push_ms, ?),
+        last_progress_ms = COALESCE(last_progress_ms, ?), started_at_ms = ?, watch_json = NULL WHERE turn_id = ?`,
+      runner, now, now, now, t.turn_id)
+    this.emit(t.run_id, t.turn_id, { type: 'turn.started', turnId: t.turn_id, model: t.picker_id })
+    // The first check no later than the server's cut (a short `JOB_CUT_MS` cuts on time).
+    this.watchTask(t.turn_id, Math.min(now + WATCH_EVERY_MS, this.jobs.cutAt(this.turn(t.turn_id)!) ?? Number.POSITIVE_INFINITY))
+  }
+
+  /** `budget_busy`: back to `queued`, tried again in 15 s, failed after 2 minutes of waiting (4.4 step 2). */
+  private budgetBusy(t: TurnRow) {
+    const now = this.d.now()
+    const since = t.budget_wait_since_ms ?? now
+    if (now - since >= BUDGET_WAIT_MAX_MS) return this.failUnstarted(t, { outcome: 'failed', reason: 'budget_busy' })
+    if (t.budget_wait_since_ms === null) this.emit(t.run_id, null, { type: 'notice', code: 'budget_busy' })
+    this.sql.exec(
+      `UPDATE turns SET state = 'queued', gen = gen + 1, budget_wait_since_ms = ?, placed = 0, starting_deadline_ms = NULL
+        WHERE turn_id = ?`, since, t.turn_id)
+    this.d.scheduler.cancel(`turn-watch:${t.turn_id}`)
+    this.d.scheduler.schedule({ id: `run-advance:${t.run_id}`, kind: 'run-advance', dueAtMs: now + BUDGET_RETRY_MS })
+  }
+
+  /**
+   * Back to `queued` for another attempt (1.3): the attempt's tokens are revoked first; past 2 requeues (counted when
+   * `counts`) the turn fails `session_crashed`. Reachable from a held live attempt too (A9, `released`), so that
+   * attempt's timings, held end and checkpoint mark are cleared: the next attempt starts its own.
+   */
+  protected requeue(t: TurnRow, counts: boolean, advanceNow = true) {
+    this.d.tokens.revokeTurn(t.turn_id, 'requeued')
+    this.gate.stopWaiters(t.turn_id)
+    if (counts && t.requeues >= MAX_REQUEUES) return this.failUnstarted(t, { outcome: 'failed', reason: 'session_crashed' })
+    if (t.pool_queued === 1) this.d.ports.pool.dequeue(t.turn_id)
+    this.sql.exec(
+      `UPDATE turns SET state = 'queued', gen = gen + 1, placed = 0, pool_queued = 0, runner = NULL, runner_last_seq = -1,
+        watch_json = NULL, starting_deadline_ms = NULL, started_at_ms = NULL, last_push_ms = NULL, last_progress_ms = NULL,
+        ending_since_ms = NULL, held_json = NULL, saw_checkpoint = 0, cap_cut = 0, requeues = requeues + ? WHERE turn_id = ?`, counts ? 1 : 0, t.turn_id)
+    this.d.scheduler.cancel(`turn-watch:${t.turn_id}`)
+    if (advanceNow) this.advance(t.run_id)
+    else this.d.scheduler.schedule({ id: `run-advance:${t.run_id}`, kind: 'run-advance', dueAtMs: this.d.now() + BUDGET_RETRY_MS })
+  }
+
+  // ---------- the placement hooks (W2 fit point 3; obligation 9) ----------
+
+  /** A turn in the placement queue may try again: revoke the old attempt's token, mint a new one, place again. */
+  async retryPlacement(turnId: string): Promise<void> {
+    const t = this.turn(turnId)
+    if (!t || t.state !== 'starting' || t.pool_queued !== 1) return
+    this.d.tokens.revokeTurn(turnId, 'placement_retry')
+    await this.mintAndPlace(turnId, t.gen)
+  }
+
+  /** The turn waited 60 s in the placement queue: it fails `pool_full`. */
+  placementExpired(turnId: string): void {
+    const t = this.turn(turnId)
+    if (!t || t.state !== 'starting' || t.pool_queued !== 1) return
+    this.sql.exec('UPDATE turns SET pool_queued = 0 WHERE turn_id = ?', turnId)
+    this.cancelUnstarted(this.turn(turnId)!, 'pool_full')
+  }
+
+  /**
+   * Each person turn's typed links (`typedLinksOf`), cached by turn id: a turn's text never changes, so the chat's
+   * earlier messages are parsed once per object, not on every send and answer check. A text skipped for the budget is
+   * never cached (it counts none now, and is tried again later). Cleared past `TYPED_CACHE_MAX` turns.
+   */
+  private typedCache = new Map<string, string[]>()
+  private typedOf(turnId: string, text: string, budget: TypedBudget): string[] {
+    const hit = this.typedCache.get(turnId)
+    if (hit !== undefined) return hit
+    const skipped = budget.skipped
+    const links = typedLinksOf(text, budget)
+    if (budget.skipped === skipped) {
+      if (this.typedCache.size >= TYPED_CACHE_MAX) this.typedCache.clear()
+      this.typedCache.set(turnId, links)
+    }
+    return links
+  }
+
+  /**
+   * The links a person typed in their own messages in `chatId` so far, under the caller's budget: a message past it
+   * counts none and `budget.skipped` says so (the answer check then checks its links like any other).
+   */
+  protected typedInChat(chatId: string, budget: TypedBudget): Set<string> {
+    const out = new Set<string>()
+    for (const r of this.sql.exec<{ turn_id: string; text: string }>("SELECT turn_id, text FROM turns WHERE chat_id = ? AND source = 'person' ORDER BY created_at_ms", chatId)) {
+      for (const l of this.typedOf(r.turn_id, r.text, budget)) out.add(l)
+    }
+    return out
+  }
+
+  /**
+   * The links a person's send may read once: those they typed in it (`typedLinksOf`), less
+   * - every link an agent wrote in this chat before any person typed it (`linksWrittenIn`: as written and as the chat
+   *   draws it), in the order the chat's events were stored: in its answers and every other event the chat shows
+   *   (steps, questions, suggestions), a question still waiting (`deferred_json`), a quote (this send's too), and
+   *   every turn text no person typed; only a person's own message (their turn's `turn.queued`) is theirs. A page the
+   *   agent read can make it write an address carrying data and ask the person to paste it; a link the person typed
+   *   first and the agent then repeated stays theirs. Known gap: an action card's text and a file's contents aren't
+   *   read here;
+   * - on a resend that replaces an answer (Regenerate, an edited question: `replacesRun`), every link a person already
+   *   typed in this chat, and every link at all when one of the chat's messages was past the budget (its links unknown):
+   *   a click re-sends the text, and a link read (or tried) once comes back only when the person sends it again.
+   * Nothing an agent wrote is parsed here: each event's drawn text was stored with it (`emit`), so a send reads the
+   * chat's events once, in order, and compares strings. Three things are drawn on the send, under one `PARSE_BUDGET`:
+   * an event stored undrawn (before the column, or in a step whose budget an earlier event used up; drawn once and
+   * kept), a waiting question and this send's quote. An event that
+   * couldn't be drawn, when stored or now, counts as writing every link (fail closed; one log line per send).
+   */
+  private typedToGrant(t: SubmitTurn): string[] {
+    const budget = typedBudget()
+    const typed = typedLinksOf(t.input.text, budget)
+    if (typed.length === 0) return []
+    const resend = t.input.replacesRun !== undefined
+    const earlier = resend ? this.typedInChat(t.chatId, budget) : new Set<string>()
+    if (resend && budget.skipped > 0) {
+      console.log({ event: 'typed_links_dropped', typed: typed.length, kept: 0, resend, skipped: budget.skipped, undrawable: 0 })
+      return []
+    }
+    // Who wrote each link first, in the order the chat's events were stored (their rowid): a person's own message is its
+    // `turn.queued` event; everything else is the agent's.
+    const byPerson = new Map<string, number>()
+    const byAgent = new Map<string, number>()
+    const first = (m: Map<string, number>, links: readonly string[], n: number) => { for (const l of links) if (!m.has(l)) m.set(l, n) }
+    const late = parseBudget()
+    let undrawable = 0
+    const written = (strings: readonly string[], stored: DrawnEvent, n: number) => {
+      if (stored.undrawable) undrawable++
+      if (strings.length > 0) first(byAgent, linksWrittenIn(typed, strings.join('\n'), stored), n)
+    }
+    // Texts drawn on this send are held until the cursor is done, so they share one allowance too (`LATE_DRAWN_MAX`).
+    const drawnLate: { n: number; stored: DrawnEvent }[] = []
+    let heldLate = 0
+    const events = this.sql.exec<{ n: number; run_id: string; seq: number; turn_id: string | null; json: string; source: string | null; drawn: string | null; undrawable: number }>(
+      `SELECT e.rowid AS n, e.run_id, e.seq, e.turn_id, e.json, t.source, e.drawn, e.undrawable FROM events e JOIN runs r ON r.run_id = e.run_id LEFT JOIN turns t ON t.turn_id = e.turn_id
+        WHERE r.chat_id = ? ORDER BY e.rowid`, t.chatId)
+    for (const e of events) {
+      // Once an agent event holds every typed link, no later event changes who wrote one first.
+      if (byAgent.size === typed.length) break
+      const ev = JSON.parse(e.json) as { type?: unknown; text?: unknown }
+      const own = ev.type === 'turn.queued' && e.source === 'person' && e.turn_id !== null
+      if (own && typeof ev.text === 'string') first(byPerson, this.typedOf(e.turn_id!, ev.text, budget), e.n)
+      const strings = agentStrings(ev, own)
+      let stored: DrawnEvent
+      if (e.drawn !== null) stored = { drawn: e.drawn, undrawable: e.undrawable === 1 }
+      else if (heldLate > AgentCore.LATE_DRAWN_MAX) stored = { drawn: '', undrawable: true }
+      else {
+        // Stored before the column, or in a step whose budget had no room left for it: drawn now and kept. One this
+        // send's budget or its allowance of held text had no room left for is tried again on the next send (it counts
+        // as undrawable on this one).
+        const fresh = late.left === PARSE_BUDGET
+        const now = fitRow(e.json, drawEvent(strings, late))
+        if (!now.undrawable || fresh || now.why !== 'budget') {
+          drawnLate.push({ n: e.n, stored: now })
+          heldLate += now.drawn.length
+          // Undrawable for good, found only now: said once, as `emit` says it for an event it stores (no text of it).
+          if (now.undrawable) console.log({ event: 'typed_links_undrawable', runId: e.run_id, seq: e.seq, why: now.why, late: true })
+        }
+        stored = now
+      }
+      written(strings, stored, e.n)
+    }
+    for (const d of drawnLate) this.sql.exec('UPDATE events SET drawn = ?, undrawable = ? WHERE rowid = ?', d.stored.drawn, d.stored.undrawable ? 1 : 0, d.n)
+    // A question the agent asked that still waits: shown to the person, after every stored event.
+    for (const r of this.sql.exec<{ deferred_json: string }>('SELECT deferred_json FROM turns WHERE chat_id = ? AND deferred_json IS NOT NULL', t.chatId)) {
+      const strings = stringsIn(JSON.parse(r.deferred_json) as unknown)
+      written(strings, drawEvent(strings, late), Number.MAX_SAFE_INTEGER - 1)
+    }
+    if (t.input.quote !== undefined) written([t.input.quote], drawEvent([t.input.quote], late), Number.MAX_SAFE_INTEGER)
+    const out = typed.filter(l => {
+      const agentAt = byAgent.get(l)
+      const personAt = byPerson.get(l)
+      return (agentAt === undefined || (personAt !== undefined && personAt < agentAt)) && !earlier.has(l)
+    })
+    if (out.length < typed.length) console.log({ event: 'typed_links_dropped', typed: typed.length, kept: out.length, resend, skipped: budget.skipped, undrawable })
+    return out
+  }
+}

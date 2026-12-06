@@ -19,7 +19,7 @@ import { buildScript } from './mock-script'
 import type { ScriptHost } from './mock-script'
 import type { MockJobs } from './mock-jobs'
 import type { MockActions } from './mock-actions'
-import type { MockRun, MockTurn, RunInfo, Script, ScriptedTurn } from './mock'
+import type { MockRun, MockTurn, RunInfo, Script, ScriptedTurn } from './mock-saved'
 import { stepOf } from '../../shared/step-label'
 
 export type { ScriptedTurn }
