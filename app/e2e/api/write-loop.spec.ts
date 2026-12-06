@@ -11,12 +11,12 @@
 //  - approved with `upTo = 200` and the totals the card showed: those 200 items go out, and the rest sit on a new
 //    collecting card.
 // Counted from the outbox's own states, never from the fake store's log: on the sandbox that log lives in one hub
-// isolate's memory and can be lost or read from another (#619). So: single cards + collected items = 500;
-// exactly 50 single cards hold a unit (sent, or a check); a send that fails definitely gives its unit back (N23), so the
+// isolate's memory and can be lost or read from another. So: single cards + collected items = 500;
+// exactly 50 single cards hold a unit (sent, or a check); a send that fails definitely gives its unit back, so the
 // next call runs in its place: every extra single card is `failed`, and the spec logs why (the audit line's words for its
 // code) so the cause is visible.
-// The operation is turned on only through the test-fakes hook (N2, N19) and off again after, with the permission removed.
-// #598: the loop takes about 25 minutes (500 calls, one at a time through the egress), so it runs ONLY when named, like
+// The operation is turned on only through the test-fakes hook and off again after, with the permission removed.
+// The loop takes about 25 minutes (500 calls, one at a time through the egress), so it runs ONLY when named, like
 // job-soak.spec.ts: `gh workflow run sandbox-test-deploy ... -f full=true -f only="api/write-loop.spec.ts"`. It reads the workflow's
 // `only` list (the step's ONLY environment) for its own name and skips everywhere else (the default agent set, a full run
 // without `only`). The orchestrator names it when the outbox, the egress, permissions, the hub's writes, the actions
@@ -122,7 +122,7 @@ test('the agent\'s loop of 500 allowed writes stops at the limit and becomes one
   // "Always allow" on a first card (in another chat) makes the permission (per day 50, largest call 5); that card is
   // undone in its hold, so its unit goes back and the loop has the whole day.
   const other = await createChat(request, dana)
-  // Stage 2 A4: on the loop's own tag, the one exact tag set the permission covers.
+  // On the loop's own tag, the one exact tag set the permission covers.
   const first = await requestAction(request, { memberId: danaId, chatId: other }, TAG_ADD, { orderIds: ['gid://shopify/Order/9001'], tags: [LOOP_TAG] })
   expect(first.outcome, JSON.stringify(first)).toBe('waiting')
   const always = await call(request, dana, 'POST', `/api/actions/${first.action.id}/answer`, { json: { choice: 'always', ifRev: first.action.rev } })
@@ -163,7 +163,7 @@ test('the agent\'s loop of 500 allowed writes stops at the limit and becomes one
   const singles = cards.filter(c => c.batch === undefined)
   const failed = singles.filter(c => c.state === 'failed')
   if (failed.length > 0) {
-    // A send that failed definitely gave its unit back (N23), so a later call ran in its place. Say why it failed.
+    // A send that failed definitely gave its unit back, so a later call ran in its place. Say why it failed.
     console.log(`write-loop: ${failed.length} run(s) failed: ${JSON.stringify(failed.map(c => ({ id: c.id, result: c.result })))}; `
       + `the audit's words for their codes: ${JSON.stringify(await failuresSince(request, auditFrom))}`)
   }

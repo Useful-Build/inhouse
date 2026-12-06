@@ -1,4 +1,4 @@
-// N14's admission (Stage 1 M2-D): every write proposal is bound to a real call by the main agent in a live turn. The
+// N14's admission: every write proposal is bound to a real call by the main agent in a live turn. The
 // runner's audit hook posts each tool call to the egress's `/audit/` and blocks the call until the Worker has stored
 // it (egress/audit.ts); M1-E added who made the call (`agentId`, null for the main agent) and the SHA-256 of its raw
 // input (`inputSha256`). The calls that can propose a write (the `actions` server's tools, and `approval_request` and,
@@ -12,7 +12,7 @@
 // already used) is answered with the last one's `tool_use_id`: the outbox then returns that call's action as it is,
 // and nothing new is asked or sent.
 //
-// Stage 1 M4-K3 (N48): `code_run` on the `apps` server is kept too, so a script BrandAgent admitted may propose writes.
+// `code_run` on the `apps` server is kept too, so a script BrandAgent admitted may propose writes.
 // One admitted call has one stored set (`script_runs`): what the hub answered (`data`) and the proposals, written once
 // (the first write wins) and read back by any replay of the same call, which never runs the script again. A row is kept
 // only for an admitted (used) code_run invocation of its turn, and goes with the invocations after INVOCATION_KEEP_MS
@@ -27,7 +27,7 @@ export const APPROVAL_REQUEST_TOOL = 'mcp__inhouse__approval_request'
 /** `notification_send` on the `inhouse` server: since M2-N its post to a listed Slack channel goes through the outbox. */
 export const NOTIFICATION_SEND_TOOL = 'mcp__inhouse__notification_send'
 
-/** Stage 1 M4-K3 (N48): `code_run` on the `apps` server, as the SDK names it: an admitted script may propose writes. */
+/** `code_run` on the `apps` server, as the SDK names it: an admitted script may propose writes. */
 export const CODE_RUN_TOOL = 'mcp__apps__code_run'
 
 /** Whether a tool call can propose a write, so its invocation is kept for admission. */
@@ -42,12 +42,12 @@ export function createInvocationTables(sql: SqlStorage): void {
   sql.exec(`CREATE TABLE IF NOT EXISTS tool_invocations (turn_id TEXT NOT NULL, tool_use_id TEXT NOT NULL, tool_name TEXT NOT NULL,
     agent_id TEXT, input_sha256 TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 0, at_ms INTEGER NOT NULL, PRIMARY KEY (turn_id, tool_use_id))`)
   sql.exec('CREATE INDEX IF NOT EXISTS tool_invocations_match ON tool_invocations(turn_id, tool_name, input_sha256)')
-  // Stage 1 M4-K3 (N48): one admitted code_run call's stored set. No person key; pruned with the invocations.
+  // One admitted code_run call's stored set. No person key; pruned with the invocations.
   sql.exec(`CREATE TABLE IF NOT EXISTS script_runs (turn_id TEXT NOT NULL, tool_use_id TEXT NOT NULL, data_json TEXT NOT NULL,
     proposals_json TEXT NOT NULL, at_ms INTEGER NOT NULL, PRIMARY KEY (turn_id, tool_use_id))`)
 }
 
-/** Stage 1 M4-K3 (N48): one admitted script's stored set, as written once. `proposals` as the hub answered them. */
+/** One admitted script's stored set, as written once. `proposals` as the hub answered them. */
 export type StoredScriptRun = { data: unknown; proposals: { tool: string; args: unknown }[] }
 
 /** The stored set of an admitted code_run call, or null when none was written. */
@@ -132,7 +132,7 @@ export function admitAction(
 export const turnProposed = (sql: SqlStorage, turnId: string): boolean =>
   sql.exec('SELECT 1 FROM tool_invocations WHERE turn_id = ? AND used = 1 LIMIT 1', turnId).toArray().length > 0
 
-/** Drops invocations older than `INVOCATION_KEEP_MS`, and (Stage 1 M4-K3) the scripts' stored sets with them. */
+/** Drops invocations older than `INVOCATION_KEEP_MS`, and the scripts' stored sets with them. */
 export const pruneInvocations = (sql: SqlStorage, nowMs: number): void => {
   sql.exec('DELETE FROM tool_invocations WHERE at_ms < ?', nowMs - INVOCATION_KEEP_MS)
   sql.exec('DELETE FROM script_runs WHERE at_ms < ?', nowMs - INVOCATION_KEEP_MS)

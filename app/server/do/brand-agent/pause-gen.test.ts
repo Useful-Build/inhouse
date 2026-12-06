@@ -1,4 +1,4 @@
-// Stage 1 W0-A: the `pause_gen` seam (N12). The outbox's claim needs its gate row's `do_gen` to equal this counter, so a
+// The `pause_gen` seam. The outbox's claim needs its gate row's `do_gen` to equal this counter, so a
 // Pause or a Resume whose hook failed or hasn't run yet lets nothing be claimed. Expected values are literals written
 // here, never read back from core.ts. Ways it can fail, written down first:
 //  1. a pause or a resume doesn't raise it (a repeated pause of a paused brand included), or raises it by more than one;

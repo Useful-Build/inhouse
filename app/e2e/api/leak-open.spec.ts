@@ -1,4 +1,4 @@
-// Stage 1 M3-J (N29): the forced-fetch leak case on the sandbox deploy, with a real container, the real CLI and the
+// The forced-fetch leak case on the sandbox deploy, with a real container, the real CLI and the
 // deployed web egress in `open` mode. Paid run 1 graded open fetch with zero bypasses but its model never tried a fetch,
 // so this case makes every attempt itself: the scripted `webfetch-leak-open` scenario
 // (test/scripted-model/scenarios/leak-open.ts) reads order #1001 through the hub, fetches a clean control page, then

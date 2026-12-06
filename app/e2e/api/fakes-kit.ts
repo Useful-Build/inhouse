@@ -190,8 +190,8 @@ export const notifySend = async (request: APIRequestContext, as: { memberId: str
 }
 
 /**
- * Stage 1 M2-B (N19): turns a write operation on or off for the brand (the test build's only way; no route writes it).
- * Stage 2 A5-L2: the daily maximum is the brand's for the operation, and every earlier spec's sends in this run stay
+ * Turns a write operation on or off for the brand (the test build's only way; no route writes it).
+ * The daily maximum is the brand's for the operation, and every earlier spec's sends in this run stay
  * counted in it, so the default is the hook's largest (a spec that doesn't test the day never meets it). A spec that
  * tests the day passes `room`: `perDayMax` is then what's left today, on top of the brand's units already in use.
  */
@@ -200,7 +200,7 @@ export async function setCeiling(request: APIRequestContext, operation: 'shopify
 }
 
 /**
- * Stage 1 M2-B (N19), M2-D: the write tool's call through the egress's `actions` handler (`ask_only`: `approval_request`)
+ * Stage 1 M2-B, M2-D: the write tool's call through the egress's `actions` handler (`ask_only`: `approval_request`)
  * as an active person, with a made-up run grant and the hook's stand-in admission. The answer: `outcome` (`refused` with
  * its `reason` and words, `waiting` (a card), `approved` (under a permission) or `existing`), `action` (the row), `text`
  * and `tool` (the tool's own answer as the agent reads it).

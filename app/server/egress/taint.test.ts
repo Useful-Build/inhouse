@@ -1,4 +1,4 @@
-// Unit tests for the fetch leak check (M1-G, N8): token extraction, JSON-aware capture, catalogue vs customer data
+// Unit tests for the fetch leak check: token extraction, JSON-aware capture, catalogue vs customer data
 // (decision L2), URL decoding, digest domain separation, expiry, row cap, per-result cap, capture on /hub/, /mcp/ and
 // text /files/, failed capture (fail closed), failed check (fail closed), and end-to-end hub-read -> webfetch refusal
 // on real D1.
@@ -84,7 +84,7 @@ describe('token extraction (high signal only)', () => {
     expect(isTextLikeContentType('application/problem+json')).toBe(true)
     expect(isTextLikeContentType('image/png')).toBe(false)
     expect(isTextLikeContentType('application/pdf')).toBe(false)
-    // S-20: the two savable markup types are scanned like any other text file, so the leak check still runs on them.
+    // The two savable markup types are scanned like any other text file, so the leak check still runs on them.
     expect(isTextLikeContentType('text/html; charset=utf-8')).toBe(true)
     expect(isTextLikeContentType('image/svg+xml')).toBe(true)
   })
@@ -111,7 +111,7 @@ describe('JSON-aware capture (escapes never glue characters onto a token)', () =
     expect(() => JSON.parse(cut)).toThrow()
     const tokens = resultTokens(hubBody({ texts: [cut, 'cut here: 10 more bytes'] }), { route: 'hub', tool: null })
     expect(tokens).toEqual(expect.arrayContaining(['john.smith@example.com', 'jane.doe@example.org', '4f9c2d7e-1b3a-4c5d-8e9f-0a1b2c3d4e5f', 'ord_abc123def456']))
-    // #902 round 2: JSON encoded inside JSON, cut short: `\\n` after one decode, still read clean.
+    // JSON encoded inside JSON, cut short: `\\n` after one decode, still read clean.
     const nested = JSON.stringify({ result: JSON.stringify({ notes: 'Contacts:\njohn.smith@example.com\n' + 'lorem '.repeat(50) }) }).slice(0, -20)
     expect(() => JSON.parse(nested)).toThrow()
     expect(resultTokens(hubBody({ texts: [nested, 'cut here: 20 more bytes'] }), { route: 'hub', tool: null })).toContain('john.smith@example.com')
@@ -229,7 +229,7 @@ describe('catalogue data is not tainted, customer and order data is (decision L2
     // An exempt id path never carries a query, and a prototype key name is no path.
     expect(tokens({ items: [{ id: 'gid://shopify/Product/8123456789012?ref=5550000001001' }] })).toEqual(['5550000001001', '8123456789012'])
     expect(tokens({ constructor: 'gid://shopify/Product/8123456789012', toString: 'ord_AbC123def456' })).toEqual(['8123456789012', 'ord_abc123def456'])
-    // A key holding `.` or `[]` is one key, never a path (#427): it can't forge an exempt catalogue path.
+    // A key holding `.` or `[]` is one key, never a path: it can't forge an exempt catalogue path.
     expect(tokens({ 'items[].title': '#1001', 'items[].id': 'gid://shopify/Product/8123456789012' })).toEqual(['#1001', '8123456789012'])
     expect(tokens({ 'items[]': { title: '#1002', variants: [{ sku: 'ord_AbC123def456' }] } })).toEqual(['#1002', 'ord_abc123def456'])
     expect(tokens({ items: [{ 'variants[].sku': 'ord_AbC123def456', 'variants[]': { id: 'gid://shopify/ProductVariant/44012345678901' } }] }))
@@ -831,7 +831,7 @@ describe('fail closed on capture and check failures', () => {
       captureTaint: async () => { throw new Error('must not be called for binary') },
     })
     expect(pdfRes.status).toBe(200)
-    // An image's metadata is captured (#913): a PNG cut short after its signature can't be read, so it's refused unread.
+    // An image's metadata is captured: a PNG cut short after its signature can't be read, so it's refused unread.
     await put('f_png_1', 'inputs/logo.png', 'image/png', new Uint8Array([0x89, 0x50, 0x4e, 0x47]))
     const pngRes = await handleEgress(egressRequest('/files/inputs/logo.png', { method: 'GET' }), h.deps, {
       captureTaint: async () => { throw new Error('must not be called for an image it could not read') },

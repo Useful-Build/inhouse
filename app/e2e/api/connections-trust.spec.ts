@@ -1,4 +1,4 @@
-// Stage 1 M4-L (N49) on the test build: trusting and untrusting a connection through the real Worker, its access
+// Stage 1 M4-L on the test build: trusting and untrusting a connection through the real Worker, its access
 // matrix and the test hub's SignIn objects. Each test prepares and removes its own `mcp:<unique>` connection.
 // Ways it can fail:
 //  - a flip doesn't bump `rev` (`policyRev`), doesn't persist in `GET /api/tools/connections/:id` or `/api/tools`, or

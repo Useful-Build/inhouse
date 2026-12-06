@@ -1,4 +1,4 @@
-// The job engine (M1-B, N3, N4) as a property, written before the engine. Random sequences over one person's chat:
+// The job engine as a property, written before the engine. Random sequences over one person's chat:
 // turn ends of every class (done, max_turns, turn_budget, a turn with no step or part, a crash with and without a
 // checkpoint, an SDK error, a deferral), the server's cut, person messages (`next` and `now`), the person's interrupt
 // and stop on the live turn, Pause and Resume, Cancel, refused continuations (a drain, the owner gone in D1, a spent
@@ -90,7 +90,7 @@ const activeTurn = (h: Harness) => [...h.turns()].reverse().find(t => t.chat_id 
 /** What the checks remember between steps: each ended job's turn ids when it was first seen ended. */
 interface Memory { endedTurns: Map<string, string[]>; startedAtEnd: Map<string, Set<string>>; budgetRefused: Set<string>; states: Map<string, string> }
 
-/** CH-29: every state change a run made (`job running -> waiting`, `job new -> running`), and every way a job ended. */
+/** Every state change a run made (`job running -> waiting`, `job new -> running`), and every way a job ended. */
 const changes = new Set<string>()
 
 function check(h: Harness, mem: Memory, deps: ReturnType<typeof wireJobs>) {
@@ -287,7 +287,7 @@ const runJobs = (limit: boolean, rest: Op[]) => inAgent(async h0 => {
 
 test.prop([fc.boolean(), fc.array(opArb, { minLength: 1, maxLength: 40 })], { numRuns: tierRuns('jobs') })('the job engine keeps N3\'s invariants', (limit, rest) => runJobs(limit, rest), 600_000)
 
-// CH-29: fixed runs that make every state change and every end the random property makes (150 runs, 2026-12-05, listed in
+// Fixed runs that make every state change and every end the random property makes (150 runs, 2026-12-05, listed in
 // CHANGES), on every PR beside the random draws (never in their place). `limit`: the opening turn ends at its turn limit,
 // so a job runs from the start. Each run then goes to rest, as the property's do.
 const FIXED: [string, boolean, Op[]][] = [

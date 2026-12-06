@@ -1,4 +1,4 @@
-// M1-F (N7): the brand's web switches, an Admin's to flip, against the real migrations and a fake network that counts
+// The brand's web switches, an Admin's to flip, against the real migrations and a fake network that counts
 // every call (DNS over HTTPS and page requests alike). Ways it can fail, written down first:
 //  1. with reading web pages off, the egress still makes a DNS lookup or a page request, or runs the leak check first;
 //  2. a session that was already running (or a redirect already under way) keeps reading pages after an Admin turns it
@@ -177,13 +177,13 @@ describe('what a turn is resolved with (failure 4)', () => {
     expect(await (await handleWebFetch(new Request('https://example.com/'), webDeps(net.f).d)).text()).toBe(webRefusalBody('off'))
     expect(net.calls).toEqual([])
   })
-  // #755: an unparseable mode or host list reads as never set unless it fails closed.
+  // An unparseable mode or host list reads as never set unless it fails closed.
   it.each([
     ['a host list', { 't:webfetch': 'not json' }],
     ['a mode', { 't:webfetch_mode': 'not json' }],
     ['a mode over a good list', { 't:webfetch_mode': 'not json', 't:webfetch': '"example.com"' }],
     ['both', { 't:webfetch_mode': 'not json', 't:webfetch': 'not json' }],
-    // #763: the egress reads both rows and refuses; a valid `open` beside a corrupt list must not read as open.
+    // The egress reads both rows and refuses; a valid `open` beside a corrupt list must not read as open.
     ['a list beside a valid open mode', { 't:webfetch_mode': '"open"', 't:webfetch': 'not json' }],
   ])('a routine turn reads %s that does not parse as no website (fail closed), never as open', async (_n, rows) => {
     await db.prepare("DELETE FROM settings WHERE owner = 'brand' AND key IN ('t:webfetch', 't:webfetch_mode')").run()
@@ -292,7 +292,7 @@ describe('a link the person typed (S-29) at the network seam', () => {
     expect(net.calls).toEqual([])
   })
 
-  // Review round 1 (#919): a host list stored as valid JSON of another type refuses before any claim, DNS or page.
+  // Review round 1: a host list stored as valid JSON of another type refuses before any claim, DNS or page.
   it.each(['true', 'false', '0', '["typed.example.net"]', '{"hosts":"typed.example.net"}'])('a host list stored as %s refuses (settings): no claim, zero network calls', async (json) => {
     await db.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 't:webfetch', ?, 1, 1, 'x', 'r') ON CONFLICT (owner, key) DO UPDATE SET value_json = excluded.value_json").bind(json).run()
     const net = countingNet()

@@ -1,4 +1,4 @@
-// Prompt v9 (S-05): what the time line at the end of a turn's prompt reads from D1 when the turn starts (core.ts
+// Prompt v9: what the time line at the end of a turn's prompt reads from D1 when the turn starts (core.ts
 // `turnFacts`): the brand's time zone (`g:tz`, the day a use counts toward, outbox/facts.ts) and the turn owner's role.
 // Server facts only. A routine's turn (the system member, not a person) has no role. A stored time zone no runtime knows
 // throws, and the turn gets the UTC-only time line instead (logged).

@@ -3,7 +3,7 @@
 // `actions` handler with a made-up run grant and a stand-in admission, everything after it the real path); answers go
 // through route 122, permissions through their own routes; BrandAgent's own alarm sends through `HUB_WRITE` into the
 // hub's fake Shopify write store, whose log the hook's `state` reads. Oracles, the plan's words written out here:
-//  - the largest single call (N23): a call past the ceiling's is refused `over_limit` whatever approves it; a call past
+//  - the largest single call: a call past the ceiling's is refused `over_limit` whatever approves it; a call past
 //    the permission's (but within the ceiling's) is never run under it: it waits on one exact `count` card;
 //  - a ceiling lowered while a card waits refuses its answer (409 `over_limit`) and approves nothing;
 //  - N32: a batch run under a permission (4 orders, within its largest call of 5 and the bulk threshold of 5) whose
@@ -127,7 +127,7 @@ test('N32: a batch run under a permission, removed during its 10 s hold, sends n
   test.setTimeout(90_000)
   await ceiling(request, TAG_ADD, true, { perDayMax: 200, unitsMax: 100, bulkThreshold: 5 })
   const chatId = await createChat(request, dana)
-  // Stage 2 A4: the permission covers the first card's exact tags, so the batch carries the same one.
+  // The permission covers the first card's exact tags, so the batch carries the same one.
   const tag = `hold-${run}`
   const perm = await allowAlways(request, chatId, TAG_ADD, { orderIds: ['gid://shopify/Order/9001'], tags: [tag] })
   expect(perm.limits).toMatchObject({ perDay: 50, unitsMax: 5 })

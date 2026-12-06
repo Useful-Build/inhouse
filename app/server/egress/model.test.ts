@@ -395,7 +395,7 @@ describe('the model and the counts (failure 7)', () => {
     expect((await call(h, { ...small, model: 'claude-haiku-5-5' })).status).toBe(403)
     expect(h.rpc.callsOf('admitModelCall').map(c => (c.args[2] as ModelCallWorst).model)).toEqual(['claude-haiku-5-5'])
   })
-  // Stage 1 M1-P (N6): an Opus turn's helpers run on Sonnet. Ways it could fail: the helpers' model is refused (helpers
+  // An Opus turn's helpers run on Sonnet. Ways it could fail: the helpers' model is refused (helpers
   // can't run), any other model passes once the grant has a helper model, a switched-off helper model still runs, or a
   // grant without one (no helpers) lets a third model through.
   it("the turn's subagent model passes; any other is refused; a switched-off one is refused model_off", async () => {
@@ -524,7 +524,7 @@ describe('the scripted model\'s routes for turns with no marker', () => {
 })
 
 
-// S-45: `max_tokens` clamped to the room the BrandAgent gives a lone call. Sonnet 5.5, 9,000 counted tokens:
+// `max_tokens` clamped to the room the BrandAgent gives a lone call. Sonnet 5.5, 9,000 counted tokens:
 // I = ceil(9,000 × 1.1) + 1,000 = 10,900 × $2 per MTok = $0.0218; output $10 per MTok. Fails if the body sent asks for
 // more output than the admitted worst case prices (a hold under the call's real worst case), if a call that fits asks
 // for room, or if a call is clamped under 2,048 tokens.

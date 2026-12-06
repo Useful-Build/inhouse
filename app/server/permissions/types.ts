@@ -15,7 +15,7 @@ export type Origin = 'chat' | 'job' | 'routine'
 export interface Asker { memberId: string; role: MemberRole }
 
 /**
- * Stage 2 S-41: the routine a routine's proposal is made for, as the server reads it at the request: its id and the
+ * The routine a routine's proposal is made for, as the server reads it at the request: its id and the
  * SHA-256 (lower-case hex) of its instruction now. Null or absent when the call isn't a routine's, the routine is gone,
  * or the routine was changed since its run started (its slot's `routine_rev` isn't the routine's `rev`): no routine
  * grant covers such a call.
@@ -27,7 +27,7 @@ export interface DecideCtx {
   origin: Origin
   chatId: string
   nowMs: number
-  /** Stage 2 S-41: set only for a routine's proposal (`origin: 'routine'`). Ignored for any other origin. */
+  /** Set only for a routine's proposal (`origin: 'routine'`). Ignored for any other origin. */
   routine?: RoutineRef | null
 }
 
@@ -62,7 +62,7 @@ export type RefuseReason =
   | 'not_listed'
   | 'needs_admin'
   | 'no_one_to_ask'
-  // Stage 1 M3 (N23, N22, N26). `over_limit`: one call's units are past the ceiling's `units_max` ("over the limit the
+  // Stage 1 M3. `over_limit`: one call's units are past the ceiling's `units_max` ("over the limit the
   // Inhouse team set"). `batch_full`: the open batch for this kind holds `batch_max` items. `too_many_waiting`: a 6th
   // waiting card of an operation that never collects (money, destructive) in one chat. `writes_off`: a ceiling change
   // while editing is switched off (`CEILING_EDIT_ON = false`; on since M3-J, so only the kill switch brings it back).
@@ -75,7 +75,7 @@ export type Verdict =
   | { verdict: 'run'; grantId: string }
   | { verdict: 'ask'; nudge: boolean }
   /**
-   * `approver` (Stage 1 M3, N25): `asker` is M2's card, answered by the person who asked; `admins` is a card any active
+   * `approver`: `asker` is M2's card, answered by the person who asked; `admins` is a card any active
    * admin answers (a member asked for an operation with `memberMay: false`, from M3-X).
    */
   | { verdict: 'exact'; guardrail: Guardrail; approver: 'asker' | 'admins' }
@@ -96,8 +96,8 @@ export interface ConnectedAccountFacts {
   /** Shopify only: the shop handle (`<handle>.myshopify.com`), `shopify.order.tag_add`'s scope `{ shop }`. Null otherwise. */
   shop: string | null
   /**
-   * Stage 1 M3 (N21): Shopify only, the shop's currency (ISO 4217, upper case), from the hub's connect/status answer and
-   * copied into `connector_accounts` like the shop handle (M3-S2). A refund in any other currency is refused at
+   * Shopify only, the shop's currency (ISO 4217, upper case), from the hub's connect/status answer and
+   * copied into `connector_accounts` like the shop handle. A refund in any other currency is refused at
    * `resolve`. Null otherwise, and until M3-S2 copies it.
    */
   currency: string | null
@@ -107,7 +107,7 @@ export interface ConnectedAccountFacts {
 export interface ListedChannel { id: string; name: string }
 
 /**
- * Stage 1 M4 (N46): one confirmed `write` tool of a connection, as the hub's `listWriteTools` answered it now. A write
+ * One confirmed `write` tool of a connection, as the hub's `listWriteTools` answered it now. A write
  * pins all three of `defHash`, the connection's `generation` and its `policyRev` from here, never from the request.
  */
 export interface ConnectionWriteToolFacts {
@@ -119,7 +119,7 @@ export interface ConnectionWriteToolFacts {
 }
 
 /**
- * Stage 1 M4 (N35, N46, N49): one runtime connection (`mcp:<slug>`), as `resolve` reads it: the hub's word now, never
+ * One runtime connection (`mcp:<slug>`), as `resolve` reads it: the hub's word now, never
  * the D1 copy. `label` is the connection's name (our words, the D1 copy's typed name). A connection the hub didn't
  * answer for isn't listed (refused, never assumed open).
  */
@@ -140,12 +140,12 @@ export interface ResolveFacts {
   nowMs: number
   accounts: Readonly<Record<AccountConnector, ConnectedAccountFacts | null>>
   listedChannels: readonly ListedChannel[]
-  /** Stage 1 M4 (N46): the runtime connections, for `mcp.tool.call` (M4-W2 reads them in `resolve`; empty until then). */
+  /** The runtime connections, for `mcp.tool.call` (M4-W2 reads them in `resolve`; empty until then). */
   connections: readonly ConnectionFacts[]
 }
 
 /**
- * One operation's row in `permission_ceiling`. A missing row means the operation doesn't exist for the brand (N2).
+ * One operation's row in `permission_ceiling`. A missing row means the operation doesn't exist for the brand.
  * Stage 1 M3 (N23, 0760): `unitsMax` is the largest single call (one item) whatever approves it; `bulkThreshold` the
  * most records one call touches before it's an exact approval (1 to 5); `batchMax` the most items in one batch (1 to
  * 500); `rev` the row's revision for the screen's `ifRev`.
@@ -178,7 +178,7 @@ export interface GrantFacts {
   /** Null while live. `decideCore` treats a set value as no grant, whatever the caller's query did. */
   revokedAtMs: number | null
   /**
-   * Stage 2 S-41: a routine grant ("Always allow for this routine"): the routine it was made for and the SHA-256 of that
+   * A routine grant ("Always allow for this routine"): the routine it was made for and the SHA-256 of that
    * routine's instruction when it was made. It covers only that routine's own calls while its instruction is unchanged,
    * never a chat's or a job's. Null or absent: a person's grant, which never covers a routine's call (D4).
    */
@@ -192,7 +192,7 @@ export interface DecideFacts {
   /** This member's "Allow once" answers for the same operation and scope in the last 30 days. */
   allowOnceCount: number
   /**
-   * Stage 2 S-40: the tool connected by address whose writes members may approve (`t:mcp_member_approve`, read now by
+   * The tool connected by address whose writes members may approve (`t:mcp_member_approve`, read now by
    * permissions/members-approve.ts), or null. Absent: none.
    */
   membersApprove?: string | null

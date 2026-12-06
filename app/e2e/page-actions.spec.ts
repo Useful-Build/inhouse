@@ -1,4 +1,4 @@
-// Page actions (PR 6): Approvals edit, don't send, approve all low-risk and sort; Today snooze and dismiss (findings) with counts
+// Page actions: Approvals edit, don't send, approve all low-risk and sort; Today snooze and dismiss (findings) with counts
 // that agree everywhere, survive a reload and clear on Reset demo; approving a set-aside problem anywhere clears it, and Activity logs
 // each set-aside; Tools requests open the team window; Usage bars by keyboard.
 import { expect, test, type Fx } from './support/fx.js'
@@ -12,8 +12,8 @@ async function start(page: Page, fx: Fx, scenario = 'Normal', hash = '#/today') 
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: true })
 const badge = (page: Page) => page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /Approvals/ })
 /**
- * The demo's agent cards wait on Sam too, beside the drafts: two batches and a teammate's refund (Stage 1 M3-U), two ask
- * cards and one that needs a check (the demo catch-up's PR 1), the two questions that wait (PR 3) and a write on a tool nobody has reviewed
+ * The demo's agent cards wait on Sam too, beside the drafts: two batches and a teammate's refund, two ask
+ * cards and one that needs a check (the demo catch-up's PR 1), the two questions that wait and a write on a tool nobody has reviewed
  * (Stage 1 M4-U2b). A teammate's own ask isn't Sam's to answer.
  */
 const ASKS = 9
@@ -299,7 +299,7 @@ test('Counts leave set-aside problems out: the bell and Approvals, and once ever
   await snooze(titles[0])
   await snooze(titles[1])
   await expect(page.getByRole('article')).toHaveCount(1)
-  // Today's cards are findings (#726), so the three drafts still wait.
+  // Today's cards are findings, so the three drafts still wait.
   await page.getByRole('button', { name: /^Notifications/ }).click()
   await expect(page.getByText('3 drafts are waiting for your approval.')).toBeVisible()
   await page.keyboard.press('Escape')
@@ -307,7 +307,7 @@ test('Counts leave set-aside problems out: the bell and Approvals, and once ever
   await expect(drafts(page)).toHaveCount(3)
   await shot(page, 'approvals-two-set-aside')
 
-  // Every card set aside (#657): Today says so, and never "Nothing needs you" while drafts wait in Approvals.
+  // Every card set aside: Today says so, and never "Nothing needs you" while drafts wait in Approvals.
   await go(page, '#/today')
   for (const t of titles.slice(2)) await snooze(t)
   await expect(page.getByRole('heading', { level: 1 })).toContainText("You're all caught up.")

@@ -1,4 +1,4 @@
-// Stage 1 M3-B (N22, N32): batches through the real routes, on the local test build (CI's `test-build`, no container). A
+// Batches through the real routes, on the local test build (CI's `test-build`, no container). A
 // write is made by the test-fakes hook's `action` op (the egress's own `actions` handler with a made-up run grant and a
 // stand-in admission, everything after it the real path); answers go through route 122, the full list through route
 // 125; BrandAgent's own alarm runs each batch's passes through `HUB_WRITE` into the hub's fake Shopify write store, and
@@ -158,7 +158,7 @@ test('a loop of 500 allowed writes stops at the limit and becomes one card; appr
 
 test('a batch answer must name what it saw: stale totals are 409 `totals_changed`, a single card takes none', async ({ request }) => {
   const chatId = await createChat(request, dana)
-  // Stage 2 A4: one tag of this test's own, which no permission covers: the 6th waiting card of its kind collects.
+  // One tag of this test's own, which no permission covers: the 6th waiting card of its kind collects.
   for (let k = 1; k <= 7; k++) await requestAction(request, { memberId: danaId, chatId }, TAG_ADD, ownArgs(k, `totals-${run}`))
   // Make sure this chat has a collecting card.
   const cards = (await call(request, dana, 'GET', `/api/actions?chatId=${chatId}`)).json.items as BatchCard[]
@@ -177,7 +177,7 @@ test('a batch answer must name what it saw: stale totals are 409 `totals_changed
   expect(denied.status, denied.text).toBe(200)
   // A single action has no list: `approval_request` (ask only) makes a single card. In a chat of
   // its own: this chat still holds the 5 waiting singles above, so here it would be the 6th waiting `ask` of its kind,
-  // which collects (N22), ask only or not.
+  // which collects, ask only or not.
   const soloChat = await createChat(request, dana)
   const single = await requestAction(request, { memberId: danaId, chatId: soloChat }, TAG_ADD, ownArgs(8, `single-${run}`), { mode: 'ask_only' })
   expect(single.outcome, JSON.stringify(single)).toBe('waiting')

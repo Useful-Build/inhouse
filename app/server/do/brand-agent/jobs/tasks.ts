@@ -1,4 +1,4 @@
-// The job engine's due tasks (Stage 1 M1-B, N3), registered in tasks/index.ts: each runs on the BrandAgent's engine.
+// The job engine's due tasks, registered in tasks/index.ts: each runs on the BrandAgent's engine.
 import type { TaskHandler } from '../scheduler.ts'
 
 /** `job-step:<jobId>:<n>`: judge the last turn's end, then the next continuation. */

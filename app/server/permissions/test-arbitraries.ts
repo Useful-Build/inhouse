@@ -32,7 +32,7 @@ export const unitsMaxArb = fc.oneof(
 )
 
 /**
- * Stage 1 M3-L: the ceiling's M3 limits (N23), drawn: the largest call around the drawn units, the bulk threshold 1 to 5
+ * The ceiling's M3 limits, drawn: the largest call around the drawn units, the bulk threshold 1 to 5
  * (D3's 5 half the time, so a grant can still cover a few records), any batch size, any row revision.
  */
 export const ceilingLimitsArb = fc.record({
@@ -64,7 +64,7 @@ export const ceilingsArb = (op: WriteOperationKey): fc.Arbitrary<Ceilings> => fc
 const PERTURB = ['none', 'none', 'none', 'none', 'none', 'none', 'none', 'none', 'holder_other', 'holder_brand', 'account', 'gen', 'operation', 'scope', 'tags', 'policy', 'role', 'ceiling', 'revoked'] as const
 
 /**
- * Stage 2 S-41: two routines, and two instruction digests (`instructionSha`: SHA-256 of the instruction, lower-case hex).
+ * Two routines, and two instruction digests (`instructionSha`: SHA-256 of the instruction, lower-case hex).
  * A routine's call carries one of them (or none); a grant is a person's (no routine), the call's own routine at its
  * instruction, or that routine at another instruction (it changed since), or another routine.
  */
@@ -89,10 +89,10 @@ const grantRoutine = (p: (typeof ROUTINE_PERTURB)[number], call: RoutineRef | nu
   }
 }
 
-/** Stage 2 A4: the digests of the tag sets "vip" and "rush" (`tagsDigest`, pinned in operations.test.ts for "vip"). */
+/** The digests of the tag sets "vip" and "rush" (`tagsDigest`, pinned in operations.test.ts for "vip"). */
 export const VIP_TAGS = 'f9505a739a8fb8e851942c3f973d4bbb'
 export const RUSH_TAGS = '2d1fd0086934aca9129323fd90ba6b15'
-/** Stage 2 A4: the same shop for another exact tag set (a store-wide key gets one). */
+/** The same shop for another exact tag set (a store-wide key gets one). */
 const otherTags = (key: string): string =>
   /tags=[0-9a-f]{32}/.test(key) ? key.replace(/tags=([0-9a-f]{32})/, (_, d: string) => `tags=${d === VIP_TAGS ? RUSH_TAGS : VIP_TAGS}`) : `${key}&tags=${RUSH_TAGS}`
 
@@ -130,7 +130,7 @@ export const grantArb = (r: Resolved, ceilings: Ceilings, asker: Asker | null, i
 export const originArb = fc.constantFrom('chat' as const, 'job' as const, 'chat' as const, 'routine' as const)
 
 /**
- * Stage 2 S-41: a routine's call carries its routine most of the time (A or B), sometimes none (the routine was changed
+ * A routine's call carries its routine most of the time (A or B), sometimes none (the routine was changed
  * since its run started); a chat's or a job's carries none.
  */
 const callRoutineArb = fc.oneof({ weight: 4, arbitrary: fc.constant(ROUTINE_A) }, { weight: 1, arbitrary: fc.constant(ROUTINE_B) }, { weight: 1, arbitrary: fc.constant(null) })

@@ -1,14 +1,14 @@
-// `claimGuardSql` (N9, N11): `decideCore`'s rules as one SQL condition on an `outbox_actions` row, for the outbox's
+// `claimGuardSql`: `decideCore`'s rules as one SQL condition on an `outbox_actions` row, for the outbox's
 // claim (a conditional update to `sending`). It checks again, at the claim, everything a decision rested on:
 //  - the operation is still enabled in the ceiling, the row's units within its `units_max` (Stage 1 M3-L, N23: the
 //    largest single call, whatever approved it, so a ceiling lowered during the hold stops the claim), and the row made
 //    under the current policy;
 //  - the account's generation is unchanged (`connector_accounts.connected_at_ms`, and no disconnect since); Stage 1
-//    M4-W2: for a connection's write, the generation is the hub's to check at the send instead, and Stage 2 A6: the
+//    For a connection's write, the generation is the hub's to check at the send instead, and Stage 2 A6: the
 //    master switch `t:mcp_writes` is on, read here in the claim's own statement (permissions/mcp-writes.ts), so a flip to
 //    off during the hold stops the send;
 //  - the asker is still an active person whose role may do the operation (Stage 2 S-40: or, for a member, the mark
-//    "members can approve" still covers the row: its tool, at the revision the row was made under, members-approve.ts), or (Stage 1 M3-X, N25) the row is an admins
+//    "members can approve" still covers the row: its tool, at the revision the row was made under, members-approve.ts), or the row is an admins
 //    card (`approver_kind = 'admins'`, never grant-backed): a member asked for what only an admin may approve;
 //  - for Slack, the channel is still listed;
 //  - and either (a) `grant_id` set: not an admins card, no guardrail (no effect flag, at most the ceiling's
@@ -20,7 +20,7 @@
 //    the approver is still an active person whose role may do the operation; for an admins card, still an active admin
 //    (an admin demoted or removed during the hold stops the claim).
 // The outbox adds its own gate checks (state, revision, hold, epoch, pause generation). Every value is a bound parameter
-// or a column; `alias` must be a plain SQL identifier, and its row must carry `approver_kind` (Stage 1 M3-X) and `mark_rev` (0898). `alias.units` and `alias.records` are one call's (for a batch
+// or a column; `alias` must be a plain SQL identifier, and its row must carry `approver_kind` and `mark_rev` (0898). `alias.units` and `alias.records` are one call's (for a batch
 // item, M3-B, the item's: `units_max` bounds one call, never a batch's total). decide.property.test.ts checks this against `decideCore` on
 // random D1 states.
 import { OPERATION_KEYS, OPERATIONS } from '../outbox/operations/index.ts'
@@ -37,10 +37,10 @@ const inList = (col: string, keys: readonly string[]) => (keys.length === 0 ? '0
 export type GuardTable = Readonly<Record<WriteOperationKey, Pick<OperationEntry, 'memberMay' | 'effects' | 'connector'>>>
 
 /**
- * Stage 1 M4-W2 (N46): a connection's write (`connector: 'mcp'`) has no `connector_accounts` row: its generation, the
+ * A connection's write (`connector: 'mcp'`) has no `connector_accounts` row: its generation, the
  * tool's hash and the policy revision are the hub's, pinned on the send and checked there against the record now, so a
  * change during the hold stops it at the hub (`sent: 'no'`). D1's copy of a connection is never an input to a decision.
- * Stage 2 A6: such a write is claimed only while `t:mcp_writes` is on (`MCP_WRITES_ON_SQL`, no parameter), whatever its
+ * Such a write is claimed only while `t:mcp_writes` is on (`MCP_WRITES_ON_SQL`, no parameter), whatever its
  * ceiling row says (a forged row included).
  *
  * `table` is the real operation table; the differential test passes made-up flags so every branch runs.
@@ -52,7 +52,7 @@ export function claimGuardSql(alias: string, table: GuardTable = OPERATIONS): { 
   const effectful = OPERATION_KEYS.filter(k => Object.values(table[k].effects).some(Boolean))
   const slack = OPERATION_KEYS.filter(k => table[k].connector === 'slack')
   const mcp = OPERATION_KEYS.filter(k => table[k].connector === 'mcp')
-  // Stage 2 S-40: a member may also do a write to the one connected tool marked "members can approve", read here in the
+  // A member may also do a write to the one connected tool marked "members can approve", read here in the
   // claim's own statement (`membersApproveSql`, no parameter) at the row's pinned revision, so a mark removed or written
   // again during the hold stops the send.
   const may = (m: string) => `(${m}.role = 'admin' OR ${inList(`${a}.operation`, memberMay)} OR ${membersApproveSql(a)})`

@@ -1,4 +1,4 @@
-// Stage 1 M3-S2's done-when (N21): restock, reduce and refund work end to end through the test-fakes `action` op (the
+// Stage 1 M3-S2's done-when: restock, reduce and refund work end to end through the test-fakes `action` op (the
 // outbox's own `request` through the egress's `actions` handler, as an active person), their routes and BrandAgent's
 // send through `HUB_WRITE` into the hub's fake Shopify write store. No container. Oracles, the plan's words written out:
 //  - a restock is an `ask` card; allowed once, it goes out once after its hold with the action's idempotency key;
@@ -69,7 +69,7 @@ test.beforeAll(async ({ request }) => {
   danaId = (await me(request, dana)).memberId
   adminId = (await me(request, admin)).memberId
   for (const op of OPS) await ceiling(request, op, false)
-  // The hub's Shopify account answers a read, so it has a connect date the first request copies into D1 (M2-D).
+  // The hub's Shopify account answers a read, so it has a connect date the first request copies into D1.
   expect((await hubCall(request, 'callTool', 'orders_search', { first: 1 })).ok).toBe(true)
 })
 
@@ -127,7 +127,7 @@ test('a reduce is an exact destructive card, even for its asker; approved, it go
 
 test('a member\'s refund is an admins card; another currency is invalid_args; past the largest call over_limit', async ({ request }) => {
   await ceiling(request, REFUND, true)
-  // Stage 1 M3-X (N25): was refused `needs_admin`. Said No to at once, so nothing of it goes out.
+  // Was refused `needs_admin`. Said No to at once, so nothing of it goes out.
   const asked = await requestAction(request, danaId, REFUND, refundArgs())
   expect(asked).toMatchObject({ outcome: 'waiting', action: { verdict: 'exact', guardrail: 'money', approver_kind: 'admins', approver: 'role:admin' } })
   const no = await call(request, admin, 'POST', `/api/actions/${asked.action!.id}/answer`, { json: { choice: 'deny', ifRev: asked.action!.rev } })

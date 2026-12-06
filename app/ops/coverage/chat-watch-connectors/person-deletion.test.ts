@@ -193,7 +193,7 @@ describe('the parts (failures 1, 2, 4)', () => {
       request.bind('tr_keep_q', 'Invoice example', w.q, T, T),
       skill.bind('bs_made', 'made-example', w.p, T, w.q, T, 'team'),
       skill.bind('bs_edited', 'edited-example', w.q, T, w.p, T, 'team'),
-      // Stage 2 A1: a private skill is its maker's alone, so it goes with them; another person's private one stays.
+      // A private skill is its maker's alone, so it goes with them; another person's private one stays.
       skill.bind('bs_private_p', 'private-p-example', w.p, T, w.p, T, 'private'),
       skill.bind('bs_private_q', 'private-q-example', w.q, T, w.q, T, 'private'),
       db.prepare("INSERT INTO today_aside (item_id, reason, by, at_ms) VALUES ('p_deletion_example', 'dismissed', ?, ?)").bind(w.p, T),

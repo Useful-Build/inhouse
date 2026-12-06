@@ -159,7 +159,7 @@ describe('the ledger under generated histories', () => {
   }, 300_000)
 
 
-  // Job budgets (N5): two jobs and turns with no job share one month. Ops are generated and interleaved (several extends
+  // Job budgets: two jobs and turns with no job share one month. Ops are generated and interleaved (several extends
   // per turn, closes, settles, releases, closeJob at any point), each request's reply may be lost (then retried) or sent
   // twice. The reference model keeps the month and each job as plain numbers and predicts every answer, refusal codes
   // included. Ways it can fail: a job's spent + reserved passing its budget, the month cap passing, `job_budget` and

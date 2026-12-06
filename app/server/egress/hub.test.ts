@@ -313,7 +313,7 @@ describe('the scope the hub sees (failure 4)', () => {
     const grant = { ...GRANT, runId, memberId }
     const params = { name: 'orders_search', arguments: { runId: other, principalId: other, scope: { kind: 'server', job: other } }, runId: other, principalId: other, scope: { kind: 'server' }, chatId: other }
     await call(f, { jsonrpc: '2.0', id: 1, method, params, runId: other, scope: { kind: 'server', job: other } }, undefined, grant)
-    // A call reads the read list first (N14), with a scope of its own.
+    // A call reads the read list first, with a scope of its own.
     const scopes = method === 'tools/call' ? ['req-1', 'req-2'] : ['req-1']
     expect(f.scopes).toEqual(scopes.map(requestId => ({ kind: 'run', runId, principalId: memberId, requestId })))
   })
@@ -360,7 +360,7 @@ describe('the canary sweep (failure 1)', () => {
       return { ok: false, error: { code: outcome, message: `Fixed text ${hubCanary}.`, retryAfterMs: 1_000 } }
     }
     f.call = answer
-    // The read list answers as the hub does, so every call gets past the read-list check (N14) and its answer is the one
+    // The read list answers as the hub does, so every call gets past the read-list check and its answer is the one
     // under test; the list's own failures are the JSON-RPC mapping's tests.
     f.list = async () => ({ ok: true, value: [{ ...TOOLS[0]!, description: 'Search orders.' }] })
     const seen: string[] = []
@@ -384,7 +384,7 @@ describe('the canary sweep (failure 1)', () => {
     expect(r405.text + JSON.stringify([...r405.headers])).not.toContain(token)
     // The hub's text reaches the model only through the tools/call answer it belongs to: data on ok, the fixed message
     // on a hub error. Never on a throw or a malformed answer, never through tools/list.
-    // The made-up name isn't on the read list, so it never reaches the hub (N14) and its answer holds no hub text.
+    // The made-up name isn't on the read list, so it never reaches the hub and its answer holds no hub text.
     expect(seen).toEqual(outcome === 'throw' || outcome === 'malformed' ? [] : ['tools/call'])
     expect(printed.length).toBeGreaterThan(0)
     for (const line of printed) {

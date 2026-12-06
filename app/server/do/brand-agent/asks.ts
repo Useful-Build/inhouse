@@ -1,4 +1,4 @@
-// The ask flow's object side (Stage 1 M2-D, N14): BrandAgent's part in a write the agent proposes.
+// The ask flow's object side: BrandAgent's part in a write the agent proposes.
 //  - Admission (invocations.ts): a proposal is bound to an unused call of this turn by the main agent.
 //  - The chat: the asking turn gets an `ask` part (`{ type: 'ask', actionId }`) once per action, and the chat an
 //    `action.updated` event on every change of the row (the `action-deliver` task, run on each change and by the sweep).
@@ -7,7 +7,7 @@
 //  - Who tells the agent the result (`outbox_actions.report`, the functions below): `tool` (the waiter returned it inline),
 //    `later` (it couldn't, so a resume turn will), `resume` (a resume turn was claimed and is submitted with the key
 //    `act_<id>`) or `none` (no one to tell: the chat deleted, the asker removed, the job cancelled). A doubled report is
-//    harmless; a missing one is not. The rules (N14):
+//    harmless; a missing one is not. The rules:
 //     * the waiter claims `tool` only from NULL and only while the asking turn is live, and checks again after the write:
 //       a turn that died in between flips the row to `later`;
 //     * a waiter that returns without a final state writes `later`;
@@ -16,7 +16,7 @@
 //       turn gone, or `tool` whose waiter died without returning the result; and submits one turn into the chat. A
 //       refused submit is tried again later with the same key.
 //  The resume turn's text comes from the action texts port (`ActionTexts`, wired by M2-G): while it is null no resume
-//  turn is sent, and the report stays `later` or NULL; the sweep picks such rows up again once it is wired (M2-G).
+//  turn is sent, and the report stays `later` or NULL; the sweep picks such rows up again once it is wired.
 //  M2-G (from #444's review): a resume turn goes in whenever the chat and its owner are there, even when the asking
 //  turn's row is gone (the chat's owner asks) or its model is off (the brand's default model); a turn's end flips every
 //  action that turn asked about or waited on, not only the ones it first made.
@@ -38,7 +38,7 @@ import type { DueTask, Scheduler, TaskContext, TaskHandler, TaskResult } from '.
 import { withSeed } from './scheduler.ts'
 import { asksDeps } from './compose.ts'
 
-// ---------- numbers (N14) ----------
+// ---------- numbers ----------
 
 /** The egress reads the action row this often while it waits. */
 export const WAIT_POLL_MS = 2_000
@@ -67,7 +67,7 @@ export const deliverTaskId = (actionId: string): string => `${DELIVER_KIND}:${ac
 export const turnEndTaskId = (turnId: string): string => `${TURN_END_KIND}:${turnId}`
 /**
  * A resume turn's key: one per action and try, so a retried submit answers the same turn. The first try is `act_<id>`;
- * a try cancelled before it started (below) is followed by `act_<id>-<n>` (M2-G).
+ * a try cancelled before it started (below) is followed by `act_<id>-<n>`.
  */
 export const resumeKey = (actionId: string, n = 0): string => (n === 0 ? `act_${actionId}` : `act_${actionId}-${n}`)
 /** The action and try a resume key names, or null. */
@@ -128,7 +128,7 @@ export function d1Reports(db: D1Database): ReportStore {
 }
 
 /**
- * The waiter's claim (N14): `tool`, only from NULL and only while the asking turn is live, checked again after the
+ * The waiter's claim: `tool`, only from NULL and only while the asking turn is live, checked again after the
  * write. A turn that died in between flips the row to `later` here. True: this waiter now owns the report.
  */
 export async function claimTool(store: ReportStore, actionId: string, live: () => Promise<boolean>): Promise<boolean> {
@@ -201,15 +201,15 @@ export async function deliverReport(f: DeliverFacts, actionId: string): Promise<
   return { outcome: 'submitted' }
 }
 
-/** A turn's end (N14): its `tool` rows flip to `later` unless it ended `done`. Returns the turn's actions, for delivery. */
+/** A turn's end: its `tool` rows flip to `later` unless it ended `done`. Returns the turn's actions, for delivery. */
 export async function turnEndedReports(store: ReportStore, actionIds: readonly string[], outcome: string | null): Promise<void> {
   if (outcome === 'done') return
   for (const id of actionIds) await store.set(id, 'later', ['tool'])
 }
 
-// ---------- the action texts port (M2-G) ----------
+// ---------- the action texts port ----------
 
-/** The resume turn's text: the card's title and the outcome in server words, never connector output (N14, N20). */
+/** The resume turn's text: the card's title and the outcome in server words, never connector output. */
 export interface ActionTexts {
   result(p: { title: string; lines: string[]; state: ActionState; result: string | null }): string
 }
@@ -220,13 +220,13 @@ export interface AsksDeps {
   /** Route 29's settings for the asking turn's picker id, read now (as a job's continuation, compose.ts `jobDeps`). */
   settings(pickerId: string): Promise<JobTurnSettings | { refused: 'model_off' | 'invalid' }>
   /**
-   * M2-G: the brand's default settings (its Default model, as a routine's turn runs), for a resume whose asking turn is
+   * The brand's default settings (its Default model, as a routine's turn runs), for a resume whose asking turn is
    * gone or whose model is off now. Refused: no model is usable at all.
    */
   defaultSettings(): Promise<JobTurnSettings | { refused: unknown }>
 }
 
-/** Whether any write operation is enabled for the brand (N2): the turn's start then carries `actions: true`. */
+/** Whether any write operation is enabled for the brand: the turn's start then carries `actions: true`. */
 export async function actionsOn(db: D1Database): Promise<boolean> {
   return (await first<{ one: number }>(db, stmt('SELECT 1 AS one FROM permission_ceiling WHERE enabled = 1 LIMIT 1'))) !== null
 }
@@ -334,7 +334,7 @@ export class Asks {
 
   /**
    * `storeFinal`'s hook (core.ts `addFinalHook`): a turn that proposed a write gets its turn-end task. A resume turn
-   * cancelled before it started for a passing cause gets its action's deliver task, which sends the next try (M2-G).
+   * cancelled before it started for a passing cause gets its action's deliver task, which sends the next try.
    */
   onTurnFinal(t: { turn_id: string; source?: string | null; state?: string; cancel_why?: string | null; client_key?: string }): void {
     if (t.source === 'action' && t.state === 'cancelled' && t.cancel_why != null && RESUME_AGAIN.has(t.cancel_why)) {
@@ -349,7 +349,7 @@ export class Asks {
   /**
    * The `ask-turn-end:<turnId>` task: N14's flip for a turn that didn't end `done`, then each of its actions delivered.
    * Its actions are the ones it made (`outbox_actions.turn_id`) and the ones it asked about or waited on (its `ask` parts
-   * and waits): a card first made in an earlier turn and asked again in this one is this turn's to report (M2-G).
+   * and waits): a card first made in an earlier turn and asked again in this one is this turn's to report.
    */
   async turnEnded(turnId: string): Promise<void> {
     const t = this.p.core.turn(turnId)
@@ -361,7 +361,7 @@ export class Asks {
     for (const id of ids) this.changed(id)
   }
 
-  /** The `action-deliver:<id>` task: the chat's `action.updated` for a new revision, then the report (N14). */
+  /** The `action-deliver:<id>` task: the chat's `action.updated` for a new revision, then the report. */
   async deliver(actionId: string): Promise<TaskResult> {
     const { sql, db } = this.p
     const now = this.p.now()
@@ -385,7 +385,7 @@ export class Asks {
     return { done: true }
   }
 
-  /** No one to tell (N14): the chat deleted or not there, the asker no longer an active member, the job cancelled. */
+  /** No one to tell: the chat deleted or not there, the asker no longer an active member, the job cancelled. */
   private async gone(row: ReportRow): Promise<boolean> {
     const chat = await first<{ deleted_at_ms: number | null }>(this.p.db, stmt('SELECT deleted_at_ms FROM chats WHERE id = ?', row.chatId))
     if (!chat || chat.deleted_at_ms !== null) return true
@@ -498,7 +498,7 @@ export class Asks {
       sql.exec("INSERT INTO flags (key, value) VALUES ('asks_cursor_id', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", nextId)
     }
     // Final actions nobody has reported yet (`later`, or NULL): each pass gives them their deliver task again, so a row
-    // left while the texts port was null, or whose task was lost, is reported once the port is wired (M2-G). Each
+    // left while the texts port was null, or whose task was lost, is reported once the port is wired. Each
     // delivery moves the row on (`resume` or `none`), or waits on its live turn, so the set drains.
     const unreported = await all<{ id: string }>(db, stmt(
       `SELECT id FROM outbox_actions WHERE state IN (${FINAL_STATES.map(() => '?').join(', ')}) AND (report IS NULL OR report = 'later')
@@ -529,7 +529,7 @@ export const askTurnEnd: TaskHandler = async (task: DueTask, ctx: TaskContext) =
 export const asksSweep: TaskHandler = withSeed(async (task: DueTask, ctx: TaskContext) => {
   await asksOf(ctx).sweep()
   ctx.scheduler.schedule({ id: task.id, kind: ASKS_SWEEP_KIND, dueAtMs: ctx.nowMs + ASKS_SWEEP_EVERY_MS })
-  // Stage 1 M4-H (N35): the connections' copy on the sweep, at most every 5 minutes; it never fails the sweep.
+  // The connections' copy on the sweep, at most every 5 minutes; it never fails the sweep.
   await sweepToolConnections(ctx.sql, ctx.env, ctx.nowMs)
   return { done: true }
 }, { id: ASKS_SWEEP_KIND })

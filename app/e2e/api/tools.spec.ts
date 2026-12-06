@@ -62,7 +62,7 @@ test('a tool outside the allowlist and a write are absent from the read list and
 
   const requestsBefore = (await fakeState(request)).notes.requests.length
   const callsBefore = (await fakeState(request)).notes.toolCalls.length
-  // The runner's hub route runs only what the hub's read list names (N14), so the hidden tool is refused there.
+  // The runner's hub route runs only what the hub's read list names, so the hidden tool is refused there.
   const unknown = await hubCall(request, 'callTool', 'notes_export', {})
   expect(unknown).toMatchObject({ ok: false, error: { code: 'not_listed' }, refusedBy: 'egress' })
   expect(await hubCall(request, 'callTool', 'notes_delete', { id: 'n1' })).toMatchObject({ ok: false, error: { code: 'not_listed' }, refusedBy: 'egress' })
@@ -88,7 +88,7 @@ test('pause hides: a paused tool leaves the list and answers paused; unpaused it
   expect(paused.json).toEqual({ paused: true })
   expect((await readTools(request)).details.slack?.paused).toBe(true)
   expect(slackNames(await hubToolNames(request)), 'no Slack tool while paused').toEqual([])
-  // A paused tool isn't on the read list, so the runner's hub route refuses it before the hub (N14).
+  // A paused tool isn't on the read list, so the runner's hub route refuses it before the hub.
   expect(await hubCall(request, 'callTool', 'slack_search_public', SEARCH)).toMatchObject({ ok: false, error: { code: 'not_listed' }, refusedBy: 'egress' })
   const back = await call(request, inhouse, 'PUT', `/api/tools/${acct(SLACK_ACCOUNT)}/paused`, { json: { paused: false } })
   expect(back.json).toEqual({ paused: false })
@@ -123,7 +123,7 @@ test('a scope policy change after a connect hides every Slack tool, shows a reco
   expect(flip.status, flip.text).toBe(200)
   try {
     expect(slackNames(await hubToolNames(request)), 'every Slack tool is hidden').toEqual([])
-    // A hidden tool isn't on the read list, so the runner's hub route refuses it before the hub (N14).
+    // A hidden tool isn't on the read list, so the runner's hub route refuses it before the hub.
     expect(await hubCall(request, 'callTool', 'slack_search_public', SEARCH)).toMatchObject({ ok: false, error: { code: 'not_listed' }, refusedBy: 'egress' })
     const t = await readTools(request)
     expect(t.connection.slack, 'the account needs a reconnect').toMatchObject({ status: 'disconnected' })

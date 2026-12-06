@@ -1,6 +1,6 @@
 // Stage 1 M4-B (N42; route 166) on the test build (CI's `test-build`, no container): a tool connected with an API key, from
 // a pasted address to a confirmed list, through the real Worker, its access matrix, the test hub's real SignIn objects and
-// the fixtures (M4-F): the helpdesk key server, and the modern server's bearer-key address for the revoked key. The
+// the fixtures: the helpdesk key server, and the modern server's bearer-key address for the revoked key. The
 // fixtures' request log is what reached the servers. Each test prepares and removes its own `mcp:<unique>` connection.
 // It would fail if:
 //  - a key was saved before it was checked, or a wrong key was saved, or a replacement changed the key in use before its own
@@ -87,7 +87,7 @@ const check = async (request: APIRequestContext, id: string) => noted(await call
 type LogLine = { seq: number; host: string; path: string; method: string; credential: string; rpc?: string; tool?: string }
 /**
  * The log's mark is its last number (`logSeq`), never its length: the log keeps its newest 10,000 entries, so at the cap
- * its length stops growing and a slice by length reads nothing, which makes every "nothing happened" check pass vacuously (#880).
+ * its length stops growing and a slice by length reads nothing, which makes every "nothing happened" check pass vacuously.
  */
 const fixtureMark = async (request: APIRequestContext): Promise<number> => ((await fakeState(request)) as unknown as { fixtures: { logSeq: number } }).fixtures.logSeq
 /** The requests at one address since `from`, as `METHOD rpc credential`. */

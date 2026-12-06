@@ -79,7 +79,7 @@ async function hubToolName(copy: Request): Promise<string | null> {
 
 /**
  * Awaits taint capture on a 200 `/hub/` or `/mcp/` response before returning it. Fails closed on capture error so
- * uncaptured private data never reaches the container (N8). A result with too many tokens answers the call as a
+ * uncaptured private data never reaches the container. A result with too many tokens answers the call as a
  * JSON-RPC tool error with a plain reason (`TAINT_OVERFLOW_TEXT`), never the result.
  */
 async function captureResponse(res: Response, d: EgressDeps, source: TaintSource, captureTaint: CaptureTaint): Promise<Response> {
@@ -129,7 +129,7 @@ async function routeEgress(request: Request, d: EgressDeps, opts: EgressOptions)
   const name = /^\/([a-z]+)\//.exec(url.pathname)?.[1]
   // `/hub/` (P4 H1): the hub's read tools, the turn's second MCP server, on the grant's `mcp` route (it closes with `mcp`).
   const hub = name === 'hub' ? d.hub : undefined
-  // `/actions/` (Stage 1 M2-D, N14): the write tools, a third MCP server, on the grant's `mcp` route too.
+  // `/actions/`: the write tools, a third MCP server, on the grant's `mcp` route too.
   const actions = name === 'actions' ? d.actions : undefined
   if (!name || !(hub !== undefined || actions !== undefined || (EGRESS_ROUTES as readonly string[]).includes(name))) return jsonAnswer({ error: 'not_found' }, 404)
   const route = (hub !== undefined || actions !== undefined ? 'mcp' : name) as EgressRoute
@@ -146,7 +146,7 @@ async function routeEgress(request: Request, d: EgressDeps, opts: EgressOptions)
     const copy = request.clone() as unknown as Request
     const res = await handleHub(withoutToken(request), grant, hub)
     if (res.status !== 200) return res
-    // Stage 1 M4-T (N49): a connection's answer is captured as that connection's own, by the account the hub's list named.
+    // A connection's answer is captured as that connection's own, by the account the hub's list named.
     const source = hubCaptureSource(res)
     return captureResponse(res, d, { route: 'hub', tool: await hubToolName(copy), ...(source?.accountId ? { accountId: source.accountId } : {}) }, opts.captureTaint)
   }
@@ -198,10 +198,10 @@ export function usesScriptedModel(env: Pick<EgressEnv, 'INHOUSE_TEST_BUILD'>, co
 export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressProps): EgressDeps {
   // W1's BrandAgent implements BrandAgentRpc; the stub is typed by that interface.
   const rpc = env.BRAND_AGENT.getByName('brand') as unknown as EgressRpc
-  // Stage 1 M2-D (N14): the write tools' route; the hub's word on the accounts comes from BrandAgent (`rpc.hubAccounts`).
+  // The write tools' route; the hub's word on the accounts comes from BrandAgent (`rpc.hubAccounts`).
   const actions: ActionsRouteDeps = {
     db: env.DB, rpc,
-    // Stage 1 M4-W2 (N49): the leak guard's store (the same one the capture writes) for a write toward an untrusted
+    // The leak guard's store (the same one the capture writes) for a write toward an untrusted
     // connection. Stage 2 A6: whether connected tools may write at all is `t:mcp_writes`, read where each step decides.
     argGuard: taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()),
     now: () => Date.now(), sleep: ms => new Promise(r => setTimeout(r, ms)), requestId: () => `actions-${crypto.randomUUID()}`,
@@ -217,22 +217,22 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
     settings: () => brandSettings(env.DB),
     bucket: env.FILES,
     db: env.DB,
-    // Stage 2 S-26: the answer-side link check reads the same taint store the captures write.
+    // The answer-side link check reads the same taint store the captures write.
     answerUrlLeaks: (url, written) => taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()).checkUrl(url, written),
     typedLinks: turnId => brandAgent(env).chatTypedLinks(turnId),
     files: fileStore({ db: env.DB, bucket: env.FILES }),
     newFileId,
     // W6's `inhouse` MCP server (server/mcp/server/index.ts), acting as the grant's member only.
-    // M2-D: approval_request's wiring (the hub's accounts and N14's admission), the same as the actions route's.
-    // M2-N: notification_send's post to a listed channel goes through the outbox with the same wiring plus its own
+    // Approval_request's wiring (the hub's accounts and N14's admission), the same as the actions route's.
+    // Notification_send's post to a listed channel goes through the outbox with the same wiring plus its own
     // admission and the send's task; opaque to the egress (the one allowed import from the notifications tool).
-    // Stage 2 S-38: the files bucket, for the Library tools' search and copy into the chat's `inputs/`.
-    // Stage 1 M2-Q: `question_ask` only where this build turns questions on (server/questions/switch.ts: every build since M2-H).
+    // The files bucket, for the Library tools' search and copy into the chat's `inputs/`.
+    // `question_ask` only where this build turns questions on (server/questions/switch.ts: every build since M2-H).
     mcp: mcpHandler({ db: env.DB, bucket: env.FILES, notify: notifyDeps(notifyWiring(approvalsWiring(actions), actions)), approvals: approvalsWiring(actions), questions: QUESTIONS_ON }),
     // The hub's ReadGateway (P4 H1, OC 4: the only hub entrypoint the product Worker binds). In the test and eval builds
     // only, each read carries the test shop override the eval harness set (`@test-shop`; the off module returns the hub as is).
-    // Stage 1 M4-T (N49): with the leak guard's reads over the same taint store the capture writes (taint.ts).
-    // Stage 1 M4-K3 (N48): with the proposals leg's deps, the actions route's own and BrandAgent's stored sets.
+    // With the leak guard's reads over the same taint store the capture writes (taint.ts).
+    // With the proposals leg's deps, the actions route's own and BrandAgent's stored sets.
     hub: { ...hubRouteDeps(withTestShop(env.HUB as unknown as ReadGatewayLike, env.DB, env), entry => console.log(entry), taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now())), scripts: { ...actions, rpc } },
     actions,
     waitUntil: p => ctx.waitUntil(p),

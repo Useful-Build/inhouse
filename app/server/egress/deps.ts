@@ -18,7 +18,7 @@ export interface EgressDeps {
   rpc: EgressRpc
   /** The intercept's props: the runner this container belongs to (W2 registers `{ runner, containerGen }`). */
   runner: string
-  /** `runner.touch()` on that Runner object (W2): resets its inactivity on every push (section 1). */
+  /** `runner.touch()` on that Runner object: resets its inactivity on every push (section 1). */
   touchRunner(runner: string): Promise<void>
   upstream: ModelUpstream
   /** The brand's technical settings as they are now (the switched-off model, item 13). */
@@ -27,11 +27,11 @@ export interface EgressDeps {
   bucket: KeyedBucket
   db: D1Database
   /**
-   * Stage 2 S-26: whether a web address in the agent's answer carries private data (the leak check's `taint.checkUrl`,
+   * Whether a web address in the agent's answer carries private data (the leak check's `taint.checkUrl`,
    * egress/taint.ts); such an address is removed before the answer is stored (answer-links.ts).
    */
   answerUrlLeaks(url: URL, written?: string): Promise<boolean>
-  /** S-26: the links the person typed in the turn's chat (BrandAgent `chatTypedLinks`), which the answer check keeps. */
+  /** The links the person typed in the turn's chat (BrandAgent `chatTypedLinks`), which the answer check keeps. */
   typedLinks(turnId: string): Promise<string[]>
   /** The chat files table (files-io/store.ts). */
   files: FileStore
@@ -39,7 +39,7 @@ export interface EgressDeps {
   mcp: McpHandler
   /** The `hub` route's deps (P4 H1). Absent: `/hub/` is 404. */
   hub?: HubRouteDeps
-  /** The `actions` route's deps (Stage 1 M2-D, N14). Absent: `/actions/` is 404. */
+  /** The `actions` route's deps. Absent: `/actions/` is 404. */
   actions?: ActionsRouteDeps
   waitUntil(p: Promise<unknown>): void
   setInterval(fn: () => void, ms: number): ReturnType<typeof setInterval>

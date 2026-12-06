@@ -5,7 +5,7 @@
 // route creates a permission (the outbox's "Always allow" does, M2-B), so the grants are written to the local D1.
 // The list shows only current grants (an enabled ceiling at the grant's revision, the account on the grant's
 // generation), so the spec also turns the operation on and writes its own connector account, and turns the operation
-// off and removes the account after: writes stay off for every other spec (N2). The ceiling is set only through the
+// off and removes the account after: writes stay off for every other spec. The ceiling is set only through the
 // test-fakes hook (its one writer in the test build), never by hand.
 import { expect, test } from '@playwright/test'
 import { actor, call, expectConflict, me } from './kit.ts'

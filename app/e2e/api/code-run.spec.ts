@@ -1,4 +1,4 @@
-// Stage 1 M4-K1 (N47, N49, N44) on the test build: code_run and code_describe through the real Worker's egress `/hub/`
+// Stage 1 M4-K1 on the test build: code_run and code_describe through the real Worker's egress `/hub/`
 // handler (the test-fakes hook's `hub` op runs it with a run's grant), the test hub's real ReadGateway, Dynamic Worker
 // loader, SignIn objects and connectionCall, the recorded Shopify store and M4-F's fixture servers. Each test prepares
 // and removes its own `mcp:<unique>` connection with no credential (`path: 'none'`). "Nothing reached the server" is read
@@ -150,7 +150,7 @@ test('code_describe gives only the tools asked for', async ({ request }) => {
   }
 })
 
-// Stage 1 M4-K3 (N48): writes from a script through the same egress `/hub/` handler, its proposals leg wired as the
+// Writes from a script through the same egress `/hub/` handler, its proposals leg wired as the
 // egress wires it (the hook's `script`: an active person's chat, N14's admission a stand-in as the `action` op's, the
 // stored sets in the hook's isolate), the hub's real `propose`, the outbox's `request` and BrandAgent. Writes are read
 // from the fake Shopify write store's log (the hook's `state`); cards from the local D1. The ceiling for tags is turned

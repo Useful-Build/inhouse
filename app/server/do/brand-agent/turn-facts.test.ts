@@ -1,4 +1,4 @@
-// Prompt v9 (S-05): the time line's facts as the BrandAgent reads them from D1. Ways it can fail, written first: a member
+// Prompt v9: the time line's facts as the BrandAgent reads them from D1. Ways it can fail, written first: a member
 // reads as an admin, or the reverse; the system member (a routine's turn) gets a role; no stored zone sends no zone
 // instead of the default; a stored zone the runtime doesn't know sends a made-up time.
 import { env } from 'cloudflare:workers'

@@ -1,4 +1,4 @@
-// Stage 1 M7-Y (N83): the hub half of the pack seam, with an inline toy pack that is never installed anywhere. It drives
+// The hub half of the pack seam, with an inline toy pack that is never installed anywhere. It drives
 // the real builders (outbox-entry/pack-writes.ts's `writeHandlerTableOf` and `writeSideTableOf`, the registry's
 // `buildRegistry`) with Shopify plus the toy, with the toy alone, and with bad input. The read-provider lookup lives in
 // signin/signin.ts, which imports cloudflare:workers, so its cases are in seam.workers.test.ts. No cast on the seam.

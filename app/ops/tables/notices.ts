@@ -1,4 +1,4 @@
-// P4 W4's bell entries (see ./activity.ts for the shared note). `notices.body` may hold model-written text (P5, P6),
+// P4 W4's bell entries (see ./activity.ts for the shared note). `notices.body` may hold model-written text,
 // kept and deleted like chat content: with its notice by retention, with the person through `audience_member_id`.
 import type { TableEntry } from './types.ts'
 

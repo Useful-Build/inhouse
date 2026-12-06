@@ -352,12 +352,12 @@ describe('the outbox at the answer and the claim (L5, L6)', () => {
     expect(await db.prepare('SELECT per_day, units_max FROM permission_grants WHERE holder = ?').bind(`member:${ASKER}`).first())
       .toEqual({ per_day: defaults.perDay, units_max: defaults.unitsMax })
     const [p] = await openStores(env).permissions.list({ memberId: ASKER, role: 'member' })
-    // #492: the list's largest call is never above the ceiling's (the test ceiling keeps 0760's default of 1).
+    // The list's largest call is never above the ceiling's (the test ceiling keeps 0760's default of 1).
     expect(p.limits).toEqual({ perDay: defaults.perDay, unitsMax: Math.min(defaults.unitsMax, CEILING_LIMIT_DEFAULTS.unitsMax), unitsLabel: 'orders', effectivePerDay: Math.min(defaults.perDay, 50) })
   })
 })
 
-// Stage 2 A5-L2: the ceiling's daily maximum is the brand's, per operation, over every grant (audit L2: ten grants used
+// The ceiling's daily maximum is the brand's, per operation, over every grant (audit L2: ten grants used
 // to get ten times the number). Ways it can fail, written down first:
 //  B1. grants on one operation together take more than the ceiling's `per_day_max` in a day, or one grant passes its
 //      own `per_day` while the brand's day has room;
@@ -578,7 +578,7 @@ describe('the brand\'s daily count per operation (A5-L2: B1 to B5)', () => {
 })
 
 // Stage 2 A4 (review round 1): per-tag grants multiply the grants one person can hold on an operation, so the brand's
-// daily count (A5-L2) is what keeps them under the Inhouse team's ceiling. One holder, two tag grants of 50 a day each
+// daily count is what keeps them under the Inhouse team's ceiling. One holder, two tag grants of 50 a day each
 // (VIP and rush), a ceiling of 60: together they take 60, and the use that would pass it is refused, whichever grant asks.
 describe('per-tag grants share the brand\'s day (A4 on A5-L2)', () => {
   it('one holder\'s two tag grants of 50 under a ceiling of 60: the 61st unit is refused on either grant', async () => {

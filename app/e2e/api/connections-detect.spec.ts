@@ -47,7 +47,7 @@ type FixtureState = { log: LogLine[]; logSeq: number; modern: { calls: { endpoin
 const fixtureState = async (request: APIRequestContext): Promise<FixtureState> => ((await fakeState(request)) as unknown as { fixtures: FixtureState }).fixtures
 /**
  * The log's mark is its last number (`logSeq`), never its length: the log keeps its newest 10,000 entries, so at the cap
- * its length stops growing and a slice by length reads nothing, which makes every "nothing happened" check pass vacuously (#880).
+ * its length stops growing and a slice by length reads nothing, which makes every "nothing happened" check pass vacuously.
  */
 const logMark = async (request: APIRequestContext): Promise<number> => (await fixtureState(request)).logSeq
 /** The lines since a mark; fails loud when the log lost entries after it (a fakes reset), so an empty read can't pass. */
@@ -74,7 +74,7 @@ test('the six addresses report the six outcomes, each answer exactly as the cont
     ['signin_needs_app', { outcome: 'signin_needs_app', reason: null, era: null, connector: null }],
     ['key', { outcome: 'key', reason: null, era: null, connector: null }],
     ['blocked', { outcome: 'blocked', reason: 'firewall_page', era: null, connector: null }],
-    // A13: the REST fixture's host is the example built connector's one host (connector-kit/example/entry.ts), so on the test build it is named.
+    // The REST fixture's host is the example built connector's one host (connector-kit/example/entry.ts), so on the test build it is named.
     ['not_mcp', { outcome: 'not_mcp', reason: 'not_mcp', era: null, connector: 'fixture-rest' }],
   ] as const
   for (const [name, expected] of cases) expect(await detected(request, DETECT_ADDRESSES[name]), name).toMatchObject(expected)

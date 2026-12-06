@@ -145,7 +145,7 @@ describe('fail closed (failures 4, 5)', () => {
   })
 })
 
-// Stage 1 M3-S2 (N21): the write store's currency, copied as the handle is. Ways it can fail, written first: a refund
+// The write store's currency, copied as the handle is. Ways it can fail, written first: a refund
 // resolves in a currency the hub never named; an odd value from the hub is kept; a passing failure to read it flips refunds
 // off (and writes a line) on every request; a store change keeps the old store's currency.
 describe('the shop\'s currency (M3-S2)', () => {

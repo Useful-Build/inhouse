@@ -58,17 +58,17 @@ export const STATES: UiState[] = [
   page_('act-loading', 'Loading', '#/today', 'Reading your tools'),
   page_('act-cap-today', 'Cap reached', '#/today', 'Spending cap reached.'),
   page_('act-today', 'Normal', '#/today', '3 things need you today.', true),
-  // Stage 1 M3-U: the agent's action cards (the demo's batch and a teammate's refund) sit above the drafts, under Needs your OK.
+  // The agent's action cards (the demo's batch and a teammate's refund) sit above the drafts, under Needs your OK.
   page_('act-approvals', 'Normal', '#/approvals', 'Needs your OK', true),
   // Nothing waits: one line and the way back to Today.
   page_('act-approvals-empty', 'Quiet day', '#/approvals', 'Nothing is waiting for you.', true),
   page_('act-library', 'Normal', '#/library', 'All files', true),
-  // PR 6: the Library with nothing in it yet, and while it loads.
+  // The Library with nothing in it yet, and while it loads.
   page_('act-library-first-day', 'First day', '#/library', 'No files yet', true),
   page_('act-library-loading', 'Loading', '#/library', 'All files', true),
   page_('act-chat-stuck', 'Normal', '#/chats/stuck', '3 orders · $556', true),
   page_('act-chats-all', 'Normal', '#/chats/all', 'Kestrel delivery times', true),
-  // Stage 1 M3-U: a 450-change batch card in its chat, and its full list.
+  // A 450-change batch card in its chat, and its full list.
   page_('act-chat-batch', 'Normal', '#/chats/vip-tags', 'and 447 more', true),
   // Stage 1 PR 2 (demo long jobs, helpers and web steps).
   page_('act-chat-job-running', 'Normal', '#/chats/catalog-audit', 'Working on a long job', true),

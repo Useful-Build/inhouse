@@ -89,7 +89,7 @@ export interface AgentTasks {
   grantExpiry(taskId: string): Promise<TaskResult>
   /** A `deferred-hook:<questionId>` task: P6's `onDeferred` (PR 6, core.ts). */
   deferredHook(task: DueTask, ctx: TaskContext): Promise<TaskResult>
-  /** A `deferred-resume:<questionId>` task: a resume that waited out a pause, a drain or a full queue (PR 6). */
+  /** A `deferred-resume:<questionId>` task: a resume that waited out a pause, a drain or a full queue. */
   deferredResume(task: DueTask): Promise<TaskResult>
   /** Stage 1 M1-B (jobs/engine.ts): a job's next step, its 8-hour cap, and its ledger close and notice. */
   jobStep(task: DueTask): Promise<TaskResult>

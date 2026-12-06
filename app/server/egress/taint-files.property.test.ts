@@ -1,4 +1,4 @@
-// Property tests for the leak check's per-file filters (Stage 2 S-18) on the real taint store and real D1. A text file
+// Property tests for the leak check's per-file filters on the real taint store and real D1. A text file
 // read through `/files/` with more tokens than one read keeps in `egress_taint` goes whole into a per-file filter.
 // Ways it can fail, written down before the implementation:
 //  1. a token of such a file (an email, an 8+ digit run, a `#` order name, a 12+ mixed id; anywhere in the file, as CSV

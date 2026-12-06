@@ -559,7 +559,7 @@ test('S10: The maker deletes a skill and it is gone; another Member can\'t see o
   try {
     await openAs(context, page, 'dana', '#/today')
     await saveSkill(page)
-    // A new skill is the maker's alone until it's shared (Stage 2 A1): another Member doesn't see it, and the server
+    // A new skill is the maker's alone until it's shared: another Member doesn't see it, and the server
     // answers their delete as if it weren't there.
     const leo = await pageFor(browser, 'leo', '#/skills')
     await expect(main(leo).getByRole('button', { name: 'pdf', exact: true })).toBeVisible()

@@ -1,7 +1,7 @@
-// Stage 1 M2-C (N13) Workers runtime tests for WriteGateway through `exports.WriteGateway` on workerd (test config).
+// Stage 1 M2-C Workers runtime tests for WriteGateway through `exports.WriteGateway` on workerd (test config).
 // Verifies end-to-end RPC over ShopifyWriteSignIn DO and SignIn DO against the fake upstreams, plus ReadGateway isolation
 // and Stage 2 A0's deployable mode (INHOUSE_TEST_BUILD off): a configured write runs, an unconfigured one sends nothing.
-// Stage 2 A6: in that mode an MCP write and the write-tool list follow the hub's `MCP_WRITES` variable (on only when "on").
+// In that mode an MCP write and the write-tool list follow the hub's `MCP_WRITES` variable (on only when "on").
 import { createExecutionContext, env } from 'cloudflare:test'
 import { exports } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -220,7 +220,7 @@ describe('WriteGateway through Worker exports (workerd)', () => {
     expect((await fakesState()).web.posts).toHaveLength(1)
   })
 
-  // Stage 2 A6: the hub's half of the master switch for connected tools' writes is its `MCP_WRITES` variable.
+  // The hub's half of the master switch for connected tools' writes is its `MCP_WRITES` variable.
   const mcpWrite = (attempt: number): WriteRequest => ({
     actionId: 'ac_FFFFFFFFFFFFFFFFFFFFFF', attempt, requestId: `req-off-mcp-${attempt}`, accountId: 'mcp:notes',
     expect: { connectedAtMs: 1, generation: 1, defHash: 'a'.repeat(64), policyRev: 1 },

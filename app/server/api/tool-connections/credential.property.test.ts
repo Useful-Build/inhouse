@@ -1,4 +1,4 @@
-// Route 166's property (Stage 1 M4-B, N42): whatever key is given and however the hub answers, the key goes to the hub
+// Route 166's property: whatever key is given and however the hub answers, the key goes to the hub
 // once, in the one field that holds it, and comes back from nowhere: not the answer (any status), not a header, not an audit
 // line, not a copy row, not a console line. A hub refusal's own text, which may hold anything, is never echoed. The key is a
 // fixture-only canary with a random tail over the whole allowed alphabet, so the check is a plain search for it.

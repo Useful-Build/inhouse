@@ -12,8 +12,8 @@ async function start(page: Page, fx: Fx, scenario = 'Normal', hash = '#/today', 
 
 const badge = (page: Page) => page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /Approvals/ })
 /**
- * The demo's agent cards wait on Sam too, beside the drafts: two batches and a teammate's refund (Stage 1 M3-U), two ask
- * cards and one that needs a check (the demo catch-up's PR 1), the two questions that wait (PR 3) and a write on a tool nobody has reviewed
+ * The demo's agent cards wait on Sam too, beside the drafts: two batches and a teammate's refund, two ask
+ * cards and one that needs a check (the demo catch-up's PR 1), the two questions that wait and a write on a tool nobody has reviewed
  * (Stage 1 M4-U2b). A teammate's own ask isn't Sam's to answer.
  */
 const ASKS = 9
@@ -195,7 +195,7 @@ test('Saved storage holding old values (persona name, morning email settings, re
 
   // Ids that no longer exist change nothing: every file is still there.
   await page.evaluate(() => { location.hash = '#/library' })
-  // 36 since PR-6 (S-20) added the sample HTML dashboard, weekly-numbers-dashboard.html.
+  // 36 since PR-6 added the sample HTML dashboard, weekly-numbers-dashboard.html.
   await expect(page.getByRole('radio', { name: /^All 36/ })).toBeVisible()
 
   for (const [hash, heading] of [

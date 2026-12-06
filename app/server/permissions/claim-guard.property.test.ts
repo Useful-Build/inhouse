@@ -8,15 +8,15 @@
 //      row's policy revision is current;
 //  D3. the claim's extra checks: a removed asker, a reconnected or disconnected account, an unlisted channel, a
 //      released use, a missing use and a routine's grant-backed row each fail the guard (unit cases at the end).
-// Stage 1 M3-L (N23): D1 and D2 run over drawn limits (the ceiling's largest call and bulk threshold, the grant's
+// D1 and D2 run over drawn limits (the ceiling's largest call and bulk threshold, the grant's
 // largest call, the row's units), so the guard's new columns agree with `decideCore` on random states; and
 //  D4. a ceiling lowered during the hold (largest call or bulk threshold) and a grant whose largest call is below the
 //      row's units fail the guard; a batch item's release leaves the use (and the claim) standing.
-// Stage 2 S-41: D1 and D2 also draw routine calls and routine grants (the row carries its routine and instruction
+// D1 and D2 also draw routine calls and routine grants (the row carries its routine and instruction
 // digest, as the outbox stores them), so the guard's routine arm agrees with `decideCore`; and
 //  D6. a routine grant's row fails once its routine is deleted, or when the row names another routine or instruction;
 //      a chat's row under a routine grant fails.
-// Stage 2 S-40: the connected tool marked "members can approve" (`t:mcp_member_approve`), drawn as stored text (none, the
+// The connected tool marked "members can approve" (`t:mcp_member_approve`), drawn as stored text (none, the
 // row's own connection, another, forged texts):
 //  D7. with the mark, a grant-backed row passes exactly when `decideCore` (given the mark as the server reads it) runs
 //      with its grant, and a row the asker approved themselves passes exactly when `decideCore` neither refuses nor makes
@@ -50,7 +50,7 @@ const ACCOUNT: Record<WriteOperationKey, string> = {
   'mcp.tool.call': 'mcp:notes', // Stage 1 M4-W2: a connection, with no connector_accounts row (writeState)
 }
 const SHOP = { shop: 'store-a' }
-/** Stage 2 A4: both tag operations' scope is the shop and one exact tag set. */
+/** Both tag operations' scope is the shop and one exact tag set. */
 const TAGS = { shop: 'store-a', tags: VIP_TAGS }
 const SCOPE: Record<WriteOperationKey, Record<string, string>> = {
   'shopify.order.tag_add': TAGS, 'slack.channel.post': { channelId: CHANNEL }, 'shopify.order.tag_remove': TAGS, 'shopify.draft_order.create': SHOP,
@@ -75,7 +75,7 @@ const COLS: readonly (keyof Row)[] = [
 ]
 
 /**
- * Stage 1 M4-W2: the differential runs with MCP writes on (decideCore has no switch; Stage 2 A6's `t:mcp_writes` is the
+ * The differential runs with MCP writes on (decideCore has no switch; Stage 2 A6's `t:mcp_writes` is the
  * claim's own check, read from D1 in the guard's statement and tested apart below; `resetPermissions` leaves it missing,
  * which is on), so a connection's row is judged on the same rules as every other.
  */
@@ -103,7 +103,7 @@ const flagsArb = fc.record({
   effects: fc.oneof(
     { weight: 3, arbitrary: fc.constant(NO_EFFECTS) },
     { weight: 1, arbitrary: fc.record({ money: fc.boolean(), customer: fc.boolean(), destructive: fc.boolean(), access: fc.boolean(), unreviewed: fc.constant(false as const) }) },
-    // Stage 1 M4 (N46): an unreviewed tool's write sets that flag alone (its operation class).
+    // An unreviewed tool's write sets that flag alone (its operation class).
     { weight: 1, arbitrary: fc.constant({ money: false, customer: false, destructive: false, access: false, unreviewed: true } as const) },
   ),
 })
@@ -116,7 +116,7 @@ const tableArb: fc.Arbitrary<GuardTable> = fc.record({ shop: flagsArb, slack: fl
     'shopify.inventory.restock': { connector: 'shopify', ...restock },
     'shopify.inventory.reduce': { connector: 'shopify', ...reduce },
     'shopify.refund.create': { connector: 'shopify', ...refund },
-    // Stage 1 M4-W2: the table row. Its flags drawn like the rest, so every branch runs on a connection's row too.
+    // The table row. Its flags drawn like the rest, so every branch runs on a connection's row too.
     'mcp.tool.call': { connector: 'mcp', ...mcp },
   }))
 const resolvedArb = (table: GuardTable): fc.Arbitrary<Resolved> => fc.record({
@@ -143,10 +143,10 @@ async function writeState(c: { r: Resolved; ctx: DecideCtx & { asker: Asker }; c
   await person(db, ASKER, c.ctx.asker.role)
   await person(db, OTHER, 'admin')
   for (const op of OPS) if (c.ceilings[op]) await ceiling(db, op, c.ceilings[op]!)
-  // Stage 1 M4-W2: a connection's write has no connector_accounts row (its account is the hub's), so none is written.
+  // A connection's write has no connector_accounts row (its account is the hub's), so none is written.
   if (!c.r.accountId.startsWith('mcp:')) await account(db, c.r.accountId, c.r.accountGen)
   await channel(db, CHANNEL, 'claims', OTHER)
-  // Stage 2 S-41: both routines live (the claim checks a routine grant's routine isn't deleted).
+  // Both routines live (the claim checks a routine grant's routine isn't deleted).
   for (const rt of [ROUTINE_A, ROUTINE_B]) await routineRow(db, { id: rt.id, creatorId: ASKER })
   for (const g of c.grants) await insertGrant(db, g)
 }
@@ -219,7 +219,7 @@ describe('claimGuardSql agrees with decideCore', () => {
       const v = decideCore({ ceiling: c.ceilings, grants: c.grants, allowOnceCount: 0 }, c.ctx, c.r)
       const want = v.verdict !== 'refuse' && c.r.policyRev === POLICY_REV
       const verdict = v.verdict === 'refuse' ? 'ask' : v.verdict === 'run' ? 'ask' : v.verdict
-      // Stage 1 M3-X: the row the decision makes, approved by who may approve it (an admins card by an active admin).
+      // The row the decision makes, approved by who may approve it (an admins card by an active admin).
       const admins = v.verdict === 'exact' && v.approver === 'admins'
       const got = await passes(rowOf(c.r, c.ctx, { verdict, ...(admins ? { approver_kind: 'admins', approved_by: OTHER } : {}) }), c.table)
       tally.push(`${want}/${got}${admins ? '/admins' : ''}`)

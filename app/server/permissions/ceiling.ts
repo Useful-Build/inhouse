@@ -1,10 +1,10 @@
-// The ceiling's one writer (N10; Stage 1 M3-L, N23). Writes stay off (N2): no route and no seed calls it in M1 or M2;
+// The ceiling's one writer. Writes stay off: no route and no seed calls it in M1 or M2;
 // the test build's fakes hook (M2-B, `@test-fakes`) and the tests do. The Inhouse team's screen for it is M3-C's.
 // Lowering the ceiling (turning an operation off, or a smaller daily maximum, largest call, bulk threshold or batch
 // size) raises `lowered_rev` in the same statement, so every grant made under the old values stops covering anything
 // (decide.ts `covers`, the claim's guard and the reservation all compare `ceiling_rev` with it). Raising it never brings
 // an old grant back. Every change raises the row's `rev` (the screen's `ifRev`).
-// Stage 1 M3-C (N26): the Inhouse team's route (server/api/ceiling.ts) writes through here too, with `ifRev`: the write
+// The Inhouse team's route (server/api/ceiling.ts) writes through here too, with `ifRev`: the write
 // applies only while the row is still at that `rev` (or, for `null`, while the operation has no row), checked inside
 // the statement, so a stale screen changes nothing. `ceilingAtRev` is the same condition, for the change's audit line.
 import { BATCH_ITEMS_MAX } from '../../shared/contract/actions.ts'
@@ -32,14 +32,14 @@ export interface SetCeilingInput {
   actorId: string
   nowMs: number
   /**
-   * Stage 1 M3-C: the row's `rev` the change was made against, or null to create a row that must not exist yet. Absent
+   * The row's `rev` the change was made against, or null to create a row that must not exist yet. Absent
    * (the test build's hook, the tests): the write applies whatever the row holds.
    */
   ifRev?: number | null
 }
 
 /**
- * The row is still as the change was read (N26): at `ifRev`, or absent for `null`. SQL with no free table name, so it
+ * The row is still as the change was read: at `ifRev`, or absent for `null`. SQL with no free table name, so it
  * fits a statement's `WHERE` whatever table that statement writes.
  */
 export function ceilingAtRev(operation: WriteOperationKey, ifRev: number | null): { sql: string; params: (string | number)[] } {

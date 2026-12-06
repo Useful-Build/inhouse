@@ -47,7 +47,7 @@ test('Phone: All chats has the plain background, Today has full-shell Skyspace a
   await expect(page.getByText(/Nothing goes out until you approve it/)).toHaveCount(0)
   await expect(page.getByText(/Inhouse agent checked your 6 tools/)).toHaveCount(0)
   await skyspaceBehind(page, 'hero', ['.today-card', '[data-composer]'])
-  // A phone's box has no logo stack: the tools are in "+" (M27).
+  // A phone's box has no logo stack: the tools are in "+".
   await expect(page.getByRole('button', { name: /Tools read in this chat/ })).toHaveCount(0)
   await shot(page, 'today-390')
 

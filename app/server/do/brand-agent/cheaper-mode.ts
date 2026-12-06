@@ -1,4 +1,4 @@
-// S-45 round 1: the cheaper mode a `cap_reached` failure may name, so its words never suggest a model that isn't there.
+// The cheaper mode a `cap_reached` failure may name, so its words never suggest a model that isn't there.
 // Only a person's chat turn has a picker (a routine's turn is the system member's, a job's turn runs on by itself), and
 // only a turn on a model the catalogue has something cheaper than can switch. The catalogue is strongest first, so the
 // cheapest mode is its last entry. It's named only if the brand had it on when the turn started (`cheaper_on`).

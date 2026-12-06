@@ -1,5 +1,5 @@
-// The job texts (M1-P, N3 and N20). Ways it can fail, written first: a text reads as the person's own message (no note
-// that it is automatic); the cut-off text doesn't tell the agent to check its files (N4); a text asks the agent to stop
+// The job texts. Ways it can fail, written first: a text reads as the person's own message (no note
+// that it is automatic); the cut-off text doesn't tell the agent to check its files; a text asks the agent to stop
 // and ask whether to go on (a job would stall); a text is too long for a turn's input; an em dash in model-facing copy.
 import { describe, expect, it } from 'vitest'
 import { SendTurnInputSchema } from '../../shared/contract/runs.ts'

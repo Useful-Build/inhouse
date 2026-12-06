@@ -1,4 +1,4 @@
-// `decideCore` (N9; Stage 1 M3-L, N23): run, ask, exact or refuse, from the ceiling, the asker, the operation's flags,
+// `decideCore`: run, ask, exact or refuse, from the ceiling, the asker, the operation's flags,
 // the call's counts and the grants. Pure, and property-tested (decide.property.test.ts, decide.table.test.ts). Its steps,
 // in order:
 //  1. the operation isn't enabled in the ceiling: refuse `over_ceiling`;
@@ -6,10 +6,10 @@
 //     `over_limit` ("over the limit the Inhouse team set");
 //  3. no one to ask (a system routine): refuse `no_one_to_ask`;
 //  4. a member asks for an operation their role can't approve (`memberMay: false`, a refund): `exact` with approver
-//     `admins` (Stage 1 M3-X, N25), a card any active admin answers, first answer wins. Its guardrail is the effect's (or
+//     `admins`, a card any active admin answers, first answer wins. Its guardrail is the effect's (or
 //     `bulk`); an admin-only operation with neither says `access` (only admins may approve it). Never a grant, whatever
 //     the origin. An admin's own call goes on (an exact card to themselves when an effect applies);
-//     Stage 2 S-40: a member's write to the one connected tool an Admin marked "members can approve"
+//     A member's write to the one connected tool an Admin marked "members can approve"
 //     (`DecideFacts.membersApprove`, members-approve.ts) goes on as an admin's would: its `unreviewed` flag makes it an
 //     exact card to the member themselves at step 5, every time, never a grant;
 //  5. an effect flag, or more records than the ceiling's `bulk_threshold` (1 to 5, D3): `exact` with that guardrail,
@@ -31,7 +31,7 @@ import type { Asker, CeilingFacts, DecideCtx, DecideFacts, GrantFacts, Guardrail
 import type { Effects } from '../outbox/operations/types.ts'
 
 /**
- * The effect flags in the order they name a guardrail when several are set. `unreviewed` (Stage 1 M4, N46) is never set
+ * The effect flags in the order they name a guardrail when several are set. `unreviewed` is never set
  * beside another (its operation class forbids it). contract-coverage.test.ts checks this names every flag of `Effects`.
  */
 export const EFFECT_GUARDRAILS: readonly (keyof Effects & Guardrail)[] = ['money', 'customer', 'destructive', 'access', 'unreviewed']
@@ -83,7 +83,7 @@ export function decideCore(f: DecideFacts, ctx: DecideCtx, r: Resolved): Verdict
   const asker = ctx.asker
   if (asker === null) return { verdict: 'refuse', reason: 'no_one_to_ask' }
   const guardrail = guardrailOf(r, ceiling)
-  // Stage 1 M3-X (N25): what a member's role can't approve is a card for any active admin (claimGuardSql's asker and
+  // What a member's role can't approve is a card for any active admin (claimGuardSql's asker and
   // approver checks name the same rule), never a refusal and never a grant.
   if (asker.role === 'member' && !r.memberMay && !membersMayApprove(f.membersApprove, r.accountId, r.operation)) return { verdict: 'exact', guardrail: guardrail ?? 'access', approver: 'admins' }
   if (guardrail) return { verdict: 'exact', guardrail, approver: 'asker' }

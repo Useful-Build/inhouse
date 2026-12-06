@@ -25,7 +25,7 @@ const scope: CallerScope = { kind: 'run', runId: 'r', principalId: 'p', requestI
 function recordingHub() {
   const calls: { name: string; options: CallToolOptions | undefined; arity: number }[] = []
   const hub: ReadGatewayLike = {
-    // `orders_search` is on the read list, so the egress's read-list check (N14) lets the call through.
+    // `orders_search` is on the read list, so the egress's read-list check lets the call through.
     listTools: async () => ({ ok: true, value: [{ name: 'orders_search', connector: 'shopify', description: 'Search orders.', inputSchema: {} }] }),
     callTool: async (...a: [CallerScope, string, unknown, CallToolOptions?]) => {
       calls.push({ name: a[1], options: a[3], arity: a.length })
@@ -147,7 +147,7 @@ describe('the off stand-in (every other build)', () => {
   })
 })
 
-// A9: the runner's own route to the hub (H1's `/hub/`, hub.ts) also reaches ReadGateway.callTool. Ways it could leak the
+// The runner's own route to the hub (H1's `/hub/`, hub.ts) also reaches ReadGateway.callTool. Ways it could leak the
 // option: a caller-supplied `options`, `testShopHost` or `_meta` in the JSON-RPC params forwarded as the fourth argument;
 // a row set but the caller's host sent instead. Only test-shop.ts may set it, and only from the row.
 describe('the runner\'s egress route never forwards a caller\'s override', () => {

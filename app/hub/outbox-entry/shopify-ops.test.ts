@@ -1,4 +1,4 @@
-// Stage 1 M3-S1 (N21, N22) Node tests for the Shopify write set, part 1, through `runWriteAction` and the shared write
+// Stage 1 M3-S1 Node tests for the Shopify write set, part 1, through `runWriteAction` and the shared write
 // core against the fake write upstream. Ways it can go wrong, written first:
 // - an argument outside the strict shape reaches Shopify (a sixth order, a duplicate, a customer on a draft);
 // - an operation's fault maps to the wrong answer: a refusal that says `unknown`, an unclear one that says `no`, a
@@ -62,7 +62,7 @@ const ARGS: Record<ShopifyKey, unknown> = {
   },
 }
 const KEYS = Object.keys(ARGS) as ShopifyKey[]
-/** Stage 1 M3-S2: a refund sends its lookup query first, so it makes two GraphQL requests (one write). */
+/** A refund sends its lookup query first, so it makes two GraphQL requests (one write). */
 const REQUESTS: Partial<Record<ShopifyKey, number>> = { 'shopify.refund.create': 2 }
 
 const req = (operation: ShopifyKey, args: unknown = ARGS[operation], overrides: Partial<WriteRequest> = {}): WriteRequest => ({
@@ -73,7 +73,7 @@ const req = (operation: ShopifyKey, args: unknown = ARGS[operation], overrides: 
   expect: { connectedAtMs: CONNECTED_AT_MS, shop: SHOPIFY_WRITE_SHOP },
   operation,
   args,
-  // Stage 1 M3-S2: the dispatcher sends one on every request; only stock and refunds use it.
+  // The dispatcher sends one on every request; only stock and refunds use it.
   idempotencyKey: 'ac_AAAAAAAAAAAAAAAAAAAAAA:1',
   ...overrides,
 })
@@ -131,7 +131,7 @@ describe.each(KEYS)('%s', key => {
     expect(w.fake.writes).toHaveLength(1)
     expect(w.fake.writes[0]!.operation).toBe(key)
     expect(w.graphql()).toHaveLength(REQUESTS[key] ?? 1)
-    // #489: the fake answered only because the document read exactly as the operation's.
+    // The fake answered only because the document read exactly as the operation's.
     expect(w.fake.documentErrors).toEqual([])
     expect(logs.join('\n')).not.toMatch(/shpat_|priority|ProductVariant|InventoryItem|LineItem|9001|9003/)
   })

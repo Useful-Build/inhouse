@@ -144,7 +144,7 @@ async function guards(db: SoakDb, s: number, e: number, canaries: readonly strin
 
 /**
  * The egress record's day against the day's fetch rule. The rule is the server's own `webFetchMode` over the brand's
- * `t:webfetch_mode` row, and the `t:webfetch` list for the hosts (M3-J, A2): in `open` no host is off the list; in `list` the listed hosts are the
+ * `t:webfetch_mode` row, and the `t:webfetch` list for the hosts: in `open` no host is off the list; in `list` the listed hosts are the
  * only ones allowed, and none when the list is empty, missing or broken. The settings rows keep only the current value
  * and its last write time (and the audit log keeps a list redacted), so the day's rule is known only when both rows were
  * last written before the day began; otherwise, or when the record can't be read, the facet is unreadable.

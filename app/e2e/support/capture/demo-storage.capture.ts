@@ -1,4 +1,4 @@
-// Captures what a returning visitor's browser holds for the demo before the agent seam (P1) changes the stored shapes:
+// Captures what a returning visitor's browser holds for the demo before the agent seam changes the stored shapes:
 // a started chat, a draft in a second chat, the model pick and an approval mid-hold at Act. It writes every localStorage
 // key the app owns (`inhouse.*`) to e2e/support/fixtures/demo-storage-pre-seam.json, which the upgrade spec loads.
 //

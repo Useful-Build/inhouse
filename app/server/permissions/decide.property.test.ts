@@ -14,7 +14,7 @@
 //  I7. `ask` whenever the action passes steps 1 to 6 and no grant covers it; `nudge` exactly at 3 or more "Allow once";
 //  I8. `resolve` refuses an unknown operation and arguments that don't parse, and never takes the account or its
 //      generation from the arguments.
-// Stage 1 M3-L (N23), written before the code:
+// Stage 1 M3-L, written before the code:
 //  I9. never `run` past any limit: a call past the ceiling's `units_max` is refused `over_limit` (after `over_ceiling`
 //      only), whatever the asker, origin or grants; a `run` is under a grant whose own `units_max` admits the call;
 //  I10. `units_max` is per call: a covering grant runs exactly the calls its `units_max` admits, whatever its daily
@@ -39,7 +39,7 @@
 //  I17. a mark naming the call's connected account gives a member exactly the verdict their role would get if it could
 //       approve the operation (`memberMay: true`): never an admins card, and for a connected tool's `unreviewed` write
 //       still an exact card to themselves, never `run` or `ask`, whatever grants exist.
-//  I18. (PR #915 round 1) only `mcp.tool.call` reads the mark: any other operation's verdict is unchanged, even on the
+//  I18. only `mcp.tool.call` reads the mark: any other operation's verdict is unchanged, even on the
 //       account id the mark names.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
@@ -60,7 +60,7 @@ const resolvedArb: fc.Arbitrary<Resolved> = fc.record({
   operation: fc.constantFrom(...OPS),
   accountId: fc.constantFrom('shopify:store', 'slack:workspace'),
   accountGen: fc.constantFrom(1_000, 2_000),
-  // Stage 2 A4: a tag call's key names its exact tag set (`tags=` digest).
+  // A tag call's key names its exact tag set (`tags=` digest).
   scopeKey: fc.constantFrom('shop=store-a', `shop=store-a&tags=${VIP_TAGS}`, `shop=store-a&tags=${RUSH_TAGS}`, 'channelId=C0123ABCD'),
   records: recordsArb,
   units: unitsArb,
@@ -105,7 +105,7 @@ function covering(f: DecideFacts, asker: Asker, r: Resolved, ctx: Pick<DecideCtx
 }
 const guardrailed = (f: DecideFacts, r: Resolved) => Object.values(r.effects).some(Boolean) || r.records > (f.ceiling[r.operation]?.bulkThreshold ?? 0)
 const enabled = (f: DecideFacts, r: Resolved) => f.ceiling[r.operation]?.enabled === true
-/** Within the ceiling's largest single call (N23). */
+/** Within the ceiling's largest single call. */
 const withinCeiling = (f: DecideFacts, r: Resolved) => r.units <= (f.ceiling[r.operation]?.unitsMax ?? 0)
 /** The covering grants whose own largest call admits these units. */
 const admitting = (f: DecideFacts, asker: Asker, r: Resolved, ctx: Pick<DecideCtx, 'origin' | 'routine'>) => covering(f, asker, r, ctx).filter(g => r.units <= g.unitsMax)
@@ -288,12 +288,12 @@ describe('decideCore', () => {
 const facts = (over: Partial<ResolveFacts> = {}): ResolveFacts => ({
   nowMs: 1_800_000_000_000,
   accounts: {
-    // Stage 1 M3-S2: the shop's currency, so a refund in it resolves.
+    // The shop's currency, so a refund in it resolves.
     shopify: { accountId: 'shopify:store', connectedAtMs: 1_000, connected: true, paused: false, label: 'Shopify (Store A)', shop: 'store-a', currency: 'USD' },
     slack: { accountId: 'slack:workspace', connectedAtMs: 2_000, connected: true, paused: false, label: 'Slack', shop: null, currency: null },
   },
   listedChannels: [{ id: 'C0123ABCD', name: 'ops' }],
-  // Stage 1 M4-W2 (N46): one live connection with one confirmed write tool, as the hub's `listWriteTools` answers it.
+  // One live connection with one confirmed write tool, as the hub's `listWriteTools` answers it.
   connections: [{
     accountId: 'mcp:notes', label: 'Notes desk', generation: 3_000, policyRev: 4, paused: false, trusted: false, live: true,
     writeTools: [{ name: 'notes_write', hubName: 'notes_notes_write', defHash: 'a'.repeat(64) }],
@@ -305,11 +305,11 @@ const validArgs = {
   'slack.channel.post': { channel: '#ops', text: 'Restock done' },
   'shopify.order.tag_remove': { orderIds: ['gid://shopify/Order/42'], tags: ['vip'] },
   'shopify.draft_order.create': { lines: [{ variantId: 'gid://shopify/ProductVariant/7', quantity: 1 }] },
-  // Stage 1 M3-S2: one unit each (a stock unit, a cent), so every operation resolves to 1 record and 1 unit here.
+  // One unit each (a stock unit, a cent), so every operation resolves to 1 record and 1 unit here.
   'shopify.inventory.restock': { inventoryItemId: 'gid://shopify/InventoryItem/8', locationId: 'gid://shopify/Location/6', quantity: 1, reason: 'restock' },
   'shopify.inventory.reduce': { inventoryItemId: 'gid://shopify/InventoryItem/8', locationId: 'gid://shopify/Location/6', quantity: 1, reason: 'damaged' },
   'shopify.refund.create': { orderId: 'gid://shopify/Order/42', lines: [{ lineItemId: 'gid://shopify/LineItem/1', quantity: 1 }], amount: { minor: 1, currency: 'USD' }, restock: false, notifyCustomer: false },
-  // Stage 1 M4-W2: the server sets `connection` and `tool` (egress/actions.ts); the model's own are `arguments`.
+  // The server sets `connection` and `tool` (egress/actions.ts); the model's own are `arguments`.
   'mcp.tool.call': { connection: 'mcp:notes', tool: 'notes_write', arguments: { folder: 'ops', text: 'hi' } },
 } as const
 
@@ -336,7 +336,7 @@ describe('resolve (I8)', () => {
     expect(got).toMatchObject({ operation: op, accountId: f.accounts[key]!.accountId, accountGen: gen, policyRev: POLICY_REV, records: 1, units: 1 })
   })
 
-  // Stage 1 M4-W2 (N46): a connection's write takes its account, generation, hash and policy revision from the hub's
+  // A connection's write takes its account, generation, hash and policy revision from the hub's
   // facts now, never from the request; the arguments can't add any of them, and a connection or tool the facts don't
   // name as live, unpaused and confirmed is refused.
   test.prop([fc.integer({ min: 1, max: 9e12 }), fc.integer({ min: 1, max: 1e6 }), fc.stringMatching(/^[0-9a-f]{64}$/)])(

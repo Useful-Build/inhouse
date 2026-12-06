@@ -666,7 +666,7 @@ describe('round 1 fold', () => {
     expect(ws.take()).toEqual(['frame 4 part'])
   }))
 
-  // #166 round 2 (N1): a pending mark an attach leaves behind holds one of the socket's 100 slots for good.
+  // A pending mark an attach leaves behind holds one of the socket's 100 slots for good.
   it('a failed support.attach releases its slot: 100 more runs fit afterwards', () => inAgent(async h => {
     const ws = accepted(h, inhouse)
     const runs = (n: number, pad: string) => Array.from({ length: n }, (_, i) => {

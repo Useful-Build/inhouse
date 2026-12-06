@@ -1,4 +1,4 @@
-// Stage 1 M3-U (N25) on the test build: an admins card (a member's refund, which only an admin may approve), seeded
+// Stage 1 M3-U on the test build: an admins card (a member's refund, which only an admin may approve), seeded
 // through the test-fakes hook as Dana (a member) and answered from the screens, on desktop and phone, in both themes. It
 // would fail if:
 //  - Dana's card didn't say it waits for an admin, offered her an answer, or offered no Withdraw (and Withdraw didn't take

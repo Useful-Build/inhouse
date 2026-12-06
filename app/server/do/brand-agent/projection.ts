@@ -61,13 +61,13 @@ export const SILENT_CANCELS: readonly string[] = [CANCEL.removed, CANCEL.deleted
  * row (never in the agent's own history or search, which read `user` and `agent` rows only) with the code, not the words:
  * the client renders it with the same text and id as the live message, so the two show once.
  * - `<turnId>.f` `{ failure, retryQuestion, cheaper? }`: a failed turn (`turn.finished` failed; `cheaper` as its event's, S-45). `retryQuestion` is the turn's text,
- *   or for a job's continuation the person's own question that started the job (M1-P): never the server's job text;
+ *   or for a job's continuation the person's own question that started the job: never the server's job text;
  * - `<turnId>.x` `{ outcome }`: a stopped or interrupted one (`turn.finished` stopped/interrupted, the stopped note);
  * - `<turnId>.x` `{ why }`: a turn cancelled (`turn.cancelled`) for a reason that has words, whether it was still waiting or had
  *   gone live (a pause stops an answer being written), whatever state the cancel left it in (a pause during a placement
  *   fences it to `ended`). The client words both live, so a reload agrees. (Until the first ship recording a turn that went
  *   live kept no row, because the client wordless-ignored its cancel.)
- * A long job's own turn ends (Stage 1 M1-D) keep no row: the job's progress row and result card speak for them, and the
+ * A long job's own turn ends keep no row: the job's progress row and result card speak for them, and the
  * next continuation's row says the agent carried on. That is a promoted root (it became the job, `job_n = 0`), and a
  * continuation that failed in a way the job carries on from, retries or ends for its budget (all but
  * JOB_TURN_FAILURES_SHOWN, shared/server-turn-text.ts) or that the server cut (`job_cut`, `job_deadline`). A person's Stop, Cancel or interrupt, or their new message taking the turn's place, keeps the

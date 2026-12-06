@@ -151,7 +151,7 @@ async function messages(request: Request, body: object, model: string, headers: 
 }
 
 /**
- * S-45: a lone call whose worst case doesn't fit what's left under the cap is sent with `max_tokens` clamped to fit, down
+ * A lone call whose worst case doesn't fit what's left under the cap is sent with `max_tokens` clamped to fit, down
  * to `MIN_CLAMPED_OUTPUT_TOKENS`, and priced at the clamped value, so its hold is still its real worst case (output can't
  * pass `max_tokens`; the catalogue's models think adaptively, so there is no `budget_tokens` that must stay under it).
  * Unclamped when it fits, isn't alone, or can't fit even at the floor: admission then decides as before. Never clamped

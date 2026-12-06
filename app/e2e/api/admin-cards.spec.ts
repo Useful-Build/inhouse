@@ -1,4 +1,4 @@
-// Stage 1 M3-X (N25): admin cards through the real routes, on the local test build (CI's `test-build`, no container). A
+// Admin cards through the real routes, on the local test build (CI's `test-build`, no container). A
 // member's refund (an operation only an admin may approve) is made by the test-fakes hook's `action` op (the egress's own
 // `actions` handler with a made-up run grant, everything after it the real path); answers go through routes 122 to 126;
 // BrandAgent's own alarm sends through `HUB_WRITE` into the hub's fake Shopify write store, whose log the hook's `state`
@@ -83,7 +83,7 @@ test.beforeAll(async ({ request }) => {
   danaId = (await me(request, dana)).memberId
   await ceiling(request, false)
   await ceiling(request, false, TAG_ADD)
-  // The hub's Shopify account answers a read, so it has a connect date the first request copies into D1 (M2-D).
+  // The hub's Shopify account answers a read, so it has a connect date the first request copies into D1.
   expect((await hubCall(request, 'callTool', 'orders_search', { first: 1 })).ok).toBe(true)
   await ceiling(request, true)
   // A second admin for this spec.

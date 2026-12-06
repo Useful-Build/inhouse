@@ -1,4 +1,4 @@
-// The helpers' words (M1-P, N6). Ways it can fail, written first: the words break the protocol's caps (every start
+// The helpers' words. Ways it can fail, written first: the words break the protocol's caps (every start
 // would be refused); a helper's prompt drops the data rule or the links rule the main prompt carries (a helper doesn't
 // see the main prompt); a helper is told it can act, ask or save, or is pointed at a tool it doesn't have; an em dash.
 import { describe, expect, it } from 'vitest'
