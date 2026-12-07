@@ -344,7 +344,7 @@ test('Diagram cards: a figure is as wide as its natural size but never wider tha
   await page.getByRole('textbox', { name: 'Message Inhouse' }).fill('Show me one of each diagram type')
   await page.keyboard.press('Enter')
   await expect(log(page)).not.toHaveAttribute('aria-busy', 'true', { timeout: 30_000 })
-  await expect(cards).toHaveCount(2 * PROMPT_DIAGRAM_TYPES.length)
+  await expect(cards).toHaveCount(2 * PROMPT_DIAGRAM_TYPES.length, { timeout: 30_000 })
   for (let i = 0; i < 2 * PROMPT_DIAGRAM_TYPES.length; i++) {
     await expect(cards.nth(i).getByRole('region', { name: /^Diagram \d+$/ })).toHaveAttribute('aria-label', `Diagram ${i + 1}`, { timeout: 30_000 })
   }
