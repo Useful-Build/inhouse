@@ -74,7 +74,7 @@ function permissionLabel(k: WriteOperationKey): { title: string; tool: string } 
 
 async function render(): Promise<string> {
   // Every operation the page lists (every build lists them all), with no row: each one's suggested values.
-  const rows = await ceilingStore({ db: env.DB, env: {} }).list()
+  const rows = await ceilingStore({ db: env.DB }).list()
   const page = new Map(rows.map(r => [r.operation, r]))
   const doc = {
     WRITE_OPERATIONS: [...WRITE_OPERATIONS],

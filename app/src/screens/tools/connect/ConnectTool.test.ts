@@ -13,7 +13,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { CONNECT_REASON_TEXT } from '../../../../shared/connect-reasons'
 import type { ConnectReasonCode } from '../../../../shared/connect-reasons'
-import type { ConnectionDetail, ConnectionTool, ConnectionToolsAnswer, DetectAnswer, ErrorReason } from '../../../agent/types'
+import type { ConnectionDetail, ConnectionTool, ConnectionToolsAnswer, DetectAnswer } from '../../../agent/types'
 import { AgentError } from '../../../agent/types'
 
 const fake = vi.hoisted(() => ({
@@ -172,14 +172,11 @@ describe('checking the address', () => {
       expect(field('connect-address').value, 'the address stays to fix').toBe('https://mcp.kestreldesk.com/mcp')
     }
   })
-  test('a blocked answer shows its reason\'s sentence; a switch that is off and a failing network say so in our words', async () => {
+  test('a blocked answer shows its reason\'s sentence; a failing network says so in our words', async () => {
     fake.detect.mockResolvedValueOnce(found({ outcome: 'blocked', reason: 'firewall_page' }))
     await show()
     await check()
     expect(notice()?.textContent).toContain(CONNECT_REASON_TEXT.firewall_page)
-    fake.detect.mockRejectedValueOnce(new AgentError('forbidden', 'x', { reason: 'connections_off' as ErrorReason }))
-    await check()
-    expect(notice()?.textContent).toContain("Connecting a tool by address isn't switched on yet.")
     fake.detect.mockRejectedValueOnce(new AgentError('offline', "You're offline. Check your connection and try again."))
     await check()
     expect(notice()?.textContent).toContain("You're offline. Check your connection and try again.")

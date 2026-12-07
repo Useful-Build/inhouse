@@ -3,7 +3,6 @@
 import type { CeilingRow, CeilingValues } from '../../agent/types'
 import { AgentError } from '../../agent/types'
 import { CONFLICT, FORBIDDEN } from '../../../shared/contract/error-codes'
-import { WRITES_OFF } from '../../../shared/contract/ceiling-codes'
 import type { Guardrail } from '../../../shared/contract/permissions'
 import { fmtCount, fmtMoney, majorOf, moneyOf } from '../../lib/format'
 import { display } from '../../state/display'
@@ -181,7 +180,6 @@ export const changes = (prev: CeilingValues, next: CeilingValues): boolean =>
 /** What a refused change says. A stale one shows the row as it is now. */
 export function changeRefusal(e: unknown): string {
   if (e instanceof AgentError && e.code === CONFLICT) return 'Someone changed this first. It shows the latest now.'
-  if (e instanceof AgentError && e.code === FORBIDDEN && e.reason === WRITES_OFF) return 'Changes are switched off in this build, so nothing changed.'
   if (e instanceof AgentError && e.code === FORBIDDEN) return 'Only admins can change action limits.'
   return e instanceof AgentError ? e.message : 'Something went wrong. Try again.'
 }

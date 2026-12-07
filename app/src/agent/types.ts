@@ -380,8 +380,8 @@ export interface AgentClient {
   ceiling(): Promise<CeilingList>
   /**
    * Route 151: sets one operation's whole row at the `rev` it was read at (null for one with no row yet). The Inhouse
-   * team only, while editing is on in this build (else `forbidden`, its reason saying editing is switched off, or for an admin that the row is read-only). Resolves to the row after
-   * it. A stale rev: `conflict` with the row as it is now in `current`.
+   * team only (else `forbidden`, for an admin its reason saying the row is read-only). Resolves to the row after it. A
+   * stale rev: `conflict` with the row as it is now in `current`.
    */
   setCeiling(operation: string, input: UpdateCeilingInput): Promise<CeilingRow>
 

@@ -1,6 +1,6 @@
 # Built connector checklist
 
-Fill this in for each connector, in the PR body that adds its catalog entry. That PR is Lane 4: its hosts are egress hosts in code, and its key place and marks are what the Inhouse team confirms. Copy the headings, answer each one in a line or two, and leave nothing blank. `example/CHECKLIST.md` is the worked answer.
+Fill this in for each connector, in the PR body that adds its catalog entry. That PR is Lane 4: its hosts are egress hosts in code, and its key place and marks are what an Admin confirms. Copy the headings, answer each one in a line or two, and leave nothing blank. `example/CHECKLIST.md` is the worked answer.
 
 Use a connector only when the service has no MCP address of its own (a plain REST or GraphQL API with an API key). If it has one, connect it by address instead: no code, no review of ours.
 
@@ -28,7 +28,7 @@ Use a connector only when the service has no MCP address of its own (a plain RES
 One line per tool the service offers: the tool, its **mark** and why, or why it was left out.
 
 - The mark is `read` only for a tool that changes nothing at the service, on any input. Anything else is `write` (including a read that has a side effect, such as marking a message seen). A tool in doubt is `write`.
-- The mark is in code, next to the tool, and is part of the tool's hash. The Inhouse team's confirm is the authority; the mark is the floor: a tool not marked `read` can never be confirmed `read`.
+- The mark is in code, next to the tool, and is part of the tool's hash. An Admin's confirm is the authority; the mark is the floor: a tool not marked `read` can never be confirmed `read`. A `write` tool also needs an Admin to confirm it as `write` and an exact OK for each call; there is no other switch.
 - Leave out what no one asked for. Every tool is text the model reads and a door it can open.
 - Name each tool as `thing_verb` (`orders_find`, `order_note_add`), at most 50 characters with the connection's name in front.
 
@@ -40,7 +40,7 @@ One line per tool the service offers: the tool, its **mark** and why, or why it 
 ## 6. What the model's text can do
 
 - **Arguments.** Every value from the model that joins a URL or a body is checked first (an id against a pattern, a length cap on free text). No path is built from unchecked text.
-- **Answers.** What comes back is data, never instructions. Say if an answer can carry text someone outside our team wrote (a customer's note, a ticket body); that text reaches the model framed as outside data.
+- **Answers.** What comes back is data, never instructions. Say if an answer can carry text someone outside the brand wrote (a customer's note, a ticket body); that text reaches the model framed as outside data.
 
 ## 7. Proof (the tests run in this package)
 

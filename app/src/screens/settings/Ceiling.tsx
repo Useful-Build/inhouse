@@ -83,12 +83,10 @@ export function Ceiling() {
   if (state.status === 'loading') return <p role="status" className="mt-6 text-sm text-muted-foreground">Loading actions and limits.</p>
   if (state.status === 'error') return <LoadError what="actions and limits" error={state.error} onRetry={() => { setState({ status: 'loading' }); read() }} />
   const { list } = state
-  const note = list.writesOff ? 'Changes are switched off in this build. This is what is set now.' : null
   const editable = list.can.edit
   return (
     <div>
       <p className="m-0 mt-1 text-base text-pretty text-muted-foreground">What your Inhouse agent may change in Shopify and Slack, and how much.</p>
-      {note && <p role="note" className="m-0 mt-3 text-sm text-foreground-3">{note}</p>}
       {byTool(list.items).map(g => {
         const on = g.rows.filter(r => r.enabled).length
         const id = `ceiling-${g.tool.toLowerCase()}`

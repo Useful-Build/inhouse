@@ -99,9 +99,7 @@ describe('a refusal keeps its reason', () => {
       expect(e, reason).toMatchObject({ code: 'invalid', reason })
     }
   })
-  test('the switch being off and a route not built keep theirs; a reason nobody listed is dropped to the bare code', async () => {
-    const off = await detectAddress(server(403, { error: { code: 'forbidden', reason: 'connections_off' } }).transport, 'https://mcp.example.com/mcp').then(() => null, (x: unknown) => x)
-    expect(off).toMatchObject({ code: 'forbidden', reason: 'connections_off' })
+  test('a route not built keeps its reason; a reason nobody listed is dropped to the bare code', async () => {
     const built = await startConnectionSignIn(server(503, { error: { code: 'unavailable', reason: 'not_built' } }).transport, 'mcp:ledgerline').then(() => null, (x: unknown) => x)
     expect(built).toMatchObject({ code: 'unavailable', reason: 'not_built' })
     const odd = await detectAddress(server(400, { error: { code: 'invalid', reason: 'who_knows' } }).transport, 'https://mcp.example.com/mcp').then(() => null, (x: unknown) => x)

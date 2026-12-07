@@ -6,7 +6,8 @@
 // written down first:
 //  P1. a card is stranded: a waiting card whose Approve nobody may give (a person card whose approver is neither an
 //      active Admin nor covered by the mark, read as the mark's stored text and revision against the card's pin);
-//  P2. an Approve by who may give it is refused because of a leftover row (`writes_off`, or anything but a reason P4 allows);
+//  P2. an Approve by who may give it is refused because of a leftover row (no `ErrorReason` names one any more, so the
+//      type holds it; P4 still checks every refusal says why);
 //  P3. a member's Approve lands on a card the mark doesn't cover (its tool at the card's pinned revision);
 //  P4. an Approve of a waiting card at its current revision is refused without a reason (`not_found` only for a card the
 //      person can't see);
@@ -141,8 +142,6 @@ describe('the mark, roles and leftover rows in any order (Phase 9 P2)', () => {
             // P4: every refusal says why: `not_found` for a card they can't see (someone else's), else a reason.
             if (got.refused.code !== 'not_found') expect(got.refused.reason, JSON.stringify(got)).toBeDefined()
             else expect(role === 'member' && card.asked_by !== c.who && card.approver !== c.who).toBe(true)
-            // P2: no leftover row stands behind a refusal.
-            expect(got.refused.reason, JSON.stringify(got)).not.toBe('writes_off')
           }
           if (left && 'action' in got && got.action.state === 'approved') reached.add('approved over leftovers')
           break

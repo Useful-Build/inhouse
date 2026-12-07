@@ -190,7 +190,7 @@ describe('schemas.ts mirrors contract.ts', () => {
   // a new code missing from the schema; `propose` or `name` taking a non-boolean or an empty name; proposals that ride
   // in `data` or past the cap; an MCP write pinned by one or two of its three facts, or by a hash that isn't hex.
   it('M4 codes, call options and proposals parse strictly', () => {
-    for (const code of ['needs_key', 'definition_changed', 'needs_input', 'leak', 'client_fault', 'not_built', 'connections_off'])
+    for (const code of ['needs_key', 'definition_changed', 'needs_input', 'leak', 'client_fault', 'not_built'])
       expect(HubErrorCodeSchema.safeParse(code).success, code).toBe(true)
     // The hub's text table (errors.ts) knows every code and nothing else (app/server/contract-coverage.test.ts checks the
     // product's lists against the same set).

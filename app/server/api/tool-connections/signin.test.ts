@@ -2,7 +2,7 @@
 // fake hub and the matrix's real decision on row 165. Every expected value is written by hand. Ways it can
 // fail, written first (each is a planted break):
 //  1. an Admin is refused, or held to a rule the Inhouse team isn't (a read first, a step of their own): the hub alone decides;
-//  2. a Member or a service caller reaches the hub; a build with the switch off asks the hub;
+//  2. a Member or a service caller reaches the hub;
 //  3. the start is not written as the account's `tools.connect_start` line by who started it, or is written for a refusal;
 //  4. the hub's refusal is answered as success, or its text is echoed; a malformed hub answer is written.
 import { env } from 'cloudflare:workers'
@@ -13,15 +13,11 @@ import { checkAccess } from '../../auth/matrix.ts'
 import type { Principal } from '../../auth/principal.ts'
 import { openStores } from '../../db/stores.ts'
 import { ctx, lastLineId, linesSince, person, personPrincipal, reqId } from '../../db/test-support.ts'
-import { signInHandlers } from './signin.ts'
+import { startConnectionSignIn } from './signin.ts'
 
 const db = env.DB
 const stores = openStores(env)
 const T = 1_800_000_000_000
-// The kill switch's paths: `constant: false` stands in for `CONNECTIONS_ON` off (switch.ts), now that it's on.
-const ON = { testBuild: true, constant: false }
-const OFF = { testBuild: false, constant: false }
-const TEST_ENV = { INHOUSE_TEST_BUILD: '1' }
 const ID = 'mcp:signdesk'
 const ROW = accessMatrix.find(x => x.method === 'POST' && x.pattern === '/api/tools/connections/:id/signin/start')!
 const STARTED = { authorizeUrl: 'https://login.mcp-fixtures.example.com/std/authorize?state=s', host: 'login.mcp-fixtures.example.com', expiresAt: { iso: new Date(T + 600_000).toISOString(), ms: T + 600_000 } }
@@ -66,12 +62,12 @@ beforeAll(async () => {
 const mid = (p: Principal): string => ('memberId' in p ? p.memberId : '')
 
 /** The handler as api.ts runs it: the matrix decision first, then the handler. */
-async function start(hub: unknown, p: Principal, o: { build?: { testBuild: boolean }; env?: Record<string, unknown>; id?: string } = {}) {
+async function start(hub: unknown, p: Principal, o: { id?: string } = {}) {
   const id = o.id ?? ID
   const d = checkAccess(p, ROW, undefined, T)
   if ('refused' in d) return { status: 403, body: null }
   const { c } = ctx(stores, p, { method: 'POST', path: `/api/tools/connections/${id}/signin/start`, params: { id }, body: {}, nowMs: T })
-  const r = await signInHandlers(o.build ?? ON).startConnectionSignIn({ ...c, env: { HUB_CONNECT: hub, ...(o.env ?? TEST_ENV) } } as never)
+  const r = await startConnectionSignIn({ ...c, env: { HUB_CONNECT: hub } } as never)
   return { status: r.status, body: await r.text() }
 }
 const startLines = async (since: number) => (await linesSince(db, since)).filter(l => l.target_id === ID).map(l => [l.action, l.actor_id, JSON.parse(l.args_json)])
@@ -103,24 +99,15 @@ describe('route 165, a connection\'s sign-in start', () => {
     }
   })
 
-  it('a Member and a service caller never reach the hub; a build with the switch off asks nothing (failure 2)', async () => {
+  it('a Member and a service caller never reach the hub (failure 2)', async () => {
     const since = await lastLineId(db)
     for (const p of [member, { kind: 'service', name: 'smoke', memberId: 'mem_smoke', requestId: 'req-s' } as Principal]) {
       const f = fakeHub({ path: 'signin', state: 'waiting_signin' })
       expect((await start(f.hub, p)).status, p.kind).toBe(403)
       // The handler refuses too, called as if the matrix had let it through.
       const { c } = ctx(stores, p, { method: 'POST', path: `/api/tools/connections/${ID}/signin/start`, params: { id: ID }, body: {}, nowMs: T })
-      const r = await signInHandlers(ON).startConnectionSignIn({ ...c, env: { HUB_CONNECT: f.hub, ...TEST_ENV } } as never)
+      const r = await startConnectionSignIn({ ...c, env: { HUB_CONNECT: f.hub } } as never)
       expect(r.status).toBe(403)
-      expect([f.reads, f.starts]).toEqual([[], []])
-    }
-    for (const [build, e] of [[OFF, TEST_ENV], [ON, {}]] as const) {
-      const f = fakeHub({ path: 'signin', state: 'waiting_signin' })
-      for (const p of [inhouse, admin()]) {
-        const r = await start(f.hub, p, { build, env: e })
-        expect(r.status).toBe(403)
-        expect(JSON.parse(r.body!)).toEqual({ error: { code: 'forbidden', reason: 'connections_off' } })
-      }
       expect([f.reads, f.starts]).toEqual([[], []])
     }
     expect(await linesSince(db, since)).toEqual([])

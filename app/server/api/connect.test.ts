@@ -276,7 +276,7 @@ describe('route B (failures 2 to 4)', () => {
       expect((await linesSince(db, before)).length, code).toBe(PROVEN_BY_HUB.includes(code) ? 1 : 0)
     }
     // Control: every remaining code is among those tried, and none is proof.
-    for (const code of ['needs_key', 'definition_changed', 'needs_input', 'leak', 'not_built', 'connections_off'] as const) {
+    for (const code of ['needs_key', 'definition_changed', 'needs_input', 'leak', 'not_built'] as const) {
       expect(HUB_ERROR_CODES, code).toContain(code)
       expect(PROVEN.has(code), code).toBe(false)
     }

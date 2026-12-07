@@ -1,9 +1,6 @@
 // Routes 150 and 151 on real D1 in the Workers runtime. Ways they can fail, written down first:
 //  1. a member changes or reads the ceiling (past the matrix too), or an admin can't change it;
-//  2. a change goes through while the kill switch is off (`CEILING_EDIT_ON` false: the test build's switch not compiled in,
-//     or compiled in but not switched on, or the eval build, which runs with the switch on), through the route or
-//     straight through the store; or, with the constant on, an admin or the Inhouse team can't change the
-//     ceiling in a deployable build, or the page's `can.edit` says otherwise;
+//  2. an admin's or the Inhouse team's change doesn't go through with its line, or the page's `can.edit` says otherwise;
 //  3. a change made against a stale `rev` (or a "create" for a row that exists) changes anything or writes a line;
 //  4. lowering a value doesn't raise `lowered_rev`, or raising one does (an old grant would come back to life);
 //  5. a change and its `ceiling.changed` line don't land together (one without the other), or the line's old and new
@@ -30,11 +27,9 @@ import { CEILING_OPERATIONS, operationData } from '../../shared/packs/installed.
 import { account, resetPermissions } from '../permissions/test-support.ts'
 import { ceilingAtRev, setCeilingStmt } from '../permissions/ceiling.ts'
 import { ceilingHandlers } from './ceiling.ts'
-import { CEILING_EDIT_ON, ceilingStore } from './ceiling-store.ts'
-import type { CeilingBuild } from './ceiling-store.ts'
+import { ceilingStore } from './ceiling-store.ts'
 
 const db = env.DB
-const stores = openStores(env)
 const NOW = 1_800_000_000_000
 const IH = 'm_ceiling_ih'
 const inhouse: Principal = { kind: 'inhouse', memberId: IH, subject: 's_ih', requestId: 'r', expMs: 4_102_444_800_000 }
@@ -42,20 +37,11 @@ const AD = 'm_ceiling_admin'
 const admin = personPrincipal(AD, 'admin')
 const member = personPrincipal('m_ceiling_member', 'member')
 
-/** A build as compiled (the defines the store reads), its env's switch, and `constant` standing in for `CEILING_EDIT_ON` (unset: the real one). */
-type Build = CeilingBuild & { flag: string | undefined; constant?: boolean }
-/** The test build compiled in and switched on: where the specs change the ceiling (editing is on in every build). */
-const ON: Build = { testBuild: true, evalBuild: false, flag: '1' }
-/** A deployable build with nothing switched on in its env: only the constant decides. */
-const DEPLOYED: Build = { testBuild: false, evalBuild: false, flag: undefined }
-/** The stores of a build: the ceiling's store stands in for that build's defines, env and constant. */
-const storesFor = (build: Build, hook?: AuditHook) =>
-  ({ ...openStores(env, hook), ceiling: ceilingStore({ db, hook, env: build.flag === undefined ? {} : { INHOUSE_TEST_BUILD: build.flag }, build, ...(build.constant === undefined ? {} : { constant: build.constant }) }) })
 const h = ceilingHandlers()
 
-function call(p: Principal, init: { method?: 'GET' | 'PUT'; operation?: string; body?: unknown }, build: Build = ON, hook?: AuditHook) {
+function call(p: Principal, init: { method?: 'GET' | 'PUT'; operation?: string; body?: unknown }, hook?: AuditHook) {
   const path = init.operation === undefined ? '/api/ceiling' : `/api/ceiling/${init.operation}`
-  const { c } = ctx(storesFor(build, hook), p, { method: init.method ?? 'GET', path, body: init.body, params: init.operation === undefined ? {} : { operation: init.operation }, nowMs: NOW })
+  const { c } = ctx(openStores(env, hook), p, { method: init.method ?? 'GET', path, body: init.body, params: init.operation === undefined ? {} : { operation: init.operation }, nowMs: NOW })
   const hc = { ...c, env: {} } as Parameters<typeof h.get>[0]
   return (init.method === 'PUT' ? h.put : h.get)(hc)
 }
@@ -63,7 +49,7 @@ const json = async (r: Response) => ({ status: r.status, body: (await r.json()) 
 
 const TAG = 'shopify.order.tag_add'
 const values = (o: Partial<CeilingValues> = {}): CeilingValues => ({ enabled: true, perDayMax: 200, unitsMax: 100, bulkThreshold: 5, batchMax: 500, ...o })
-const put = (p: Principal, body: unknown, build: Build = ON, hook?: AuditHook) => call(p, { method: 'PUT', operation: TAG, body }, build, hook).then(json)
+const put = (p: Principal, body: unknown, hook?: AuditHook) => call(p, { method: 'PUT', operation: TAG, body }, hook).then(json)
 const dbRow = () => db.prepare('SELECT enabled, per_day_max, units_max, bulk_threshold, batch_max, lowered_rev, rev, updated_by, updated_at_ms FROM permission_ceiling WHERE operation = ?').bind(TAG).first()
 const ceilingLines = async (since: number) => (await linesSince(db, since)).filter(l => l.action === 'ceiling.changed')
 
@@ -94,59 +80,17 @@ describe('who reaches the routes (failure 1)', () => {
   })
 })
 
-describe('editing is on in every build since M3-J (failure 2)', () => {
-  it('the constant ships true, so the stores as vitest compiles them (both defines false, no switch) have editing on', () => {
-    expect(CEILING_EDIT_ON).toBe(true)
-    expect(stores.ceiling.editOn()).toBe(true)
-    expect(openStores({ ...env, INHOUSE_TEST_BUILD: '1' }).ceiling.editOn()).toBe(true)
+describe('an admin and the Inhouse team change it (failure 2)', () => {
+  it("an admin's change and the Inhouse team's each go through with their line; the list offers both the edit", async () => {
+    const since = await lastLineId(db)
+    const made = await put(admin, { ...values(), ifRev: null })
+    expect(made.status).toBe(200)
+    expect(await dbRow()).toMatchObject({ enabled: 1, per_day_max: 200, rev: 1, updated_by: AD })
+    expect((await put(inhouse, { ...values({ perDayMax: 150 }), ifRev: 1 })).status).toBe(200)
+    expect(await dbRow()).toMatchObject({ per_day_max: 150, rev: 2, updated_by: IH })
+    expect((await ceilingLines(since)).map(l => l.actor_id)).toEqual([AD, IH])
+    for (const who of [admin, inhouse]) expect((await json(await call(who, {}))).body).toMatchObject({ can: { edit: true } })
   })
-  const ANY: [string, Build][] = [
-    ['the deployable build', DEPLOYED],
-    ['the deployable build with the switch in its env', { testBuild: false, evalBuild: false, flag: '1' }],
-    ['the eval build', { testBuild: true, evalBuild: true, flag: '1' }],
-    ['the test build', ON],
-  ]
-  for (const [name, build] of ANY) {
-    it(`${name}: an admin's change and the Inhouse team's each go through with their line; the list offers both the edit`, async () => {
-      const since = await lastLineId(db)
-      const made = await put(admin, { ...values(), ifRev: null }, build)
-      expect(made.status).toBe(200)
-      expect(await dbRow()).toMatchObject({ enabled: 1, per_day_max: 200, rev: 1, updated_by: AD })
-      expect((await put(inhouse, { ...values({ perDayMax: 150 }), ifRev: 1 }, build)).status).toBe(200)
-      expect(await dbRow()).toMatchObject({ per_day_max: 150, rev: 2, updated_by: IH })
-      expect((await ceilingLines(since)).map(l => l.actor_id)).toEqual([AD, IH])
-      for (const who of [admin, inhouse]) expect((await json(await call(who, {}, build))).body).toMatchObject({ can: { edit: true }, writesOff: false })
-    })
-  }
-})
-
-describe('the kill switch: `CEILING_EDIT_ON` false refuses every change in a product-shaped build (failure 2)', () => {
-  const OFF: [string, Build][] = [
-    ['the deployable build', { testBuild: false, evalBuild: false, flag: '1', constant: false }],
-    ['the eval build (test issuer and switch on, but deployed)', { testBuild: true, evalBuild: true, flag: '1', constant: false }],
-    ['the test build switched off', { testBuild: true, evalBuild: false, flag: undefined, constant: false }],
-    ['the test build with another flag', { testBuild: true, evalBuild: false, flag: 'true', constant: false }],
-  ]
-  for (const [name, build] of OFF) {
-    it(`${name}: refused writes_off, nothing written, no line; the list says so and offers no edit`, async () => {
-      const since = await lastLineId(db)
-      for (const who of [admin, inhouse]) {
-        const r = await put(who, { ...values(), ifRev: null }, build)
-        expect(r.status).toBe(403)
-        expect(r.body).toEqual({ error: { code: 'forbidden', reason: 'writes_off' } })
-        expect((await json(await call(who, {}, build))).body).toMatchObject({ can: { edit: false }, writesOff: true })
-      }
-      expect(await dbRow()).toBeNull()
-      expect(await ceilingLines(since)).toEqual([])
-    })
-    it(`${name}: the store itself refuses, for any caller holding the stores (#520)`, async () => {
-      const since = await lastLineId(db)
-      const done = await storesFor(build).ceiling.set({ operation: TAG, ifRev: null, ...values() }, { actorId: IH, requestId: 'r-direct', nowMs: NOW })
-      expect(done).toEqual({ writesOff: true })
-      expect(await dbRow()).toBeNull()
-      expect(await ceilingLines(since)).toEqual([])
-    })
-  }
 })
 
 describe('a change (failures 3 to 5)', () => {
@@ -210,7 +154,7 @@ describe('a change (failures 3 to 5)', () => {
   })
 
   it('a change whose line fails rolls back with it (failure 5)', async () => {
-    await expect(put(inhouse, { ...values(), ifRev: null }, ON, brokenAudit)).rejects.toThrow()
+    await expect(put(inhouse, { ...values(), ifRev: null }, brokenAudit)).rejects.toThrow()
     expect(await dbRow()).toBeNull()
   })
 
@@ -270,13 +214,13 @@ describe('the list (failure 6)', () => {
     expect((await refund()).measure).toEqual({ kind: 'money', currency: null })
   })
 
-  it('shows a row as it is, and offers editing to an admin and the Inhouse team while editing is on', async () => {
+  it('shows a row as it is, and offers editing to an admin and the Inhouse team', async () => {
     await put(inhouse, { ...values({ perDayMax: 120 }), ifRev: null })
     const forAdmin = CeilingListSchema.parse((await json(await call(admin, {}))).body)
     expect(forAdmin.items.find(i => i.operation === TAG)).toMatchObject({ enabled: true, perDayMax: 120, rev: 1 })
-    expect([forAdmin.can.edit, forAdmin.writesOff]).toEqual([true, false])
+    expect(forAdmin.can.edit).toBe(true)
     const forTeam = CeilingListSchema.parse((await json(await call(inhouse, {}))).body)
-    expect([forTeam.can.edit, forTeam.writesOff]).toEqual([true, false])
+    expect(forTeam.can.edit).toBe(true)
   })
 })
 
@@ -333,7 +277,7 @@ describe("the writer's own rev guard (failure 7, #521)", () => {
         }
       },
     })
-    const store = ceilingStore({ db: racing, env: { INHOUSE_TEST_BUILD: '1' }, build: ON })
+    const store = ceilingStore({ db: racing })
     const done = await store.set({ operation: TAG, ifRev: 1, ...values({ perDayMax: 120 }) }, { actorId: IH, requestId: 'r-race', nowMs: NOW })
     expect(raced).toBe(true)
     expect(done).toMatchObject({ conflict: { perDayMax: 150, rev: 2 } })
@@ -380,7 +324,7 @@ describe('the writer is still an Admin or the Inhouse team when the change lands
           }
         },
       })
-      const store = ceilingStore({ db: losing, env: { INHOUSE_TEST_BUILD: '1' }, build: ON })
+      const store = ceilingStore({ db: losing })
       const done = await store.set({ operation: TAG, ifRev: 1, ...values({ perDayMax: 999 }) }, { actorId: AD, requestId: `r-${how}`, nowMs: NOW })
       expect(lost).toBe(true)
       expect(done).toEqual({ notWriter: true })

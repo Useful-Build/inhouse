@@ -10,7 +10,7 @@ import type { HubError, HubResult } from '../../../hub/index/contract.ts'
 import type { Principal } from '../../auth/principal.ts'
 import { openStores } from '../../db/stores.ts'
 import { ctx, lastLineId, linesSince, reqId } from '../../db/test-support.ts'
-import { credentialHandlers } from './credential.ts'
+import { setConnectionCredential } from './credential.ts'
 
 const db = env.DB
 const stores = openStores(env)
@@ -52,7 +52,7 @@ test.prop({ key: keyArb, answer: answerArb, kind: fc.constantFrom('key', 'client
   const since = await lastLineId(db)
   const body = kind === 'key' ? { kind: 'key', key } : { kind: 'client', clientId: 'client-1', clientSecret: key }
   const { c } = ctx(stores, inhouse, { method: 'PUT', path: `/api/tools/connections/${ID}/credential`, params: { id: ID }, body, nowMs: T })
-  const r = await credentialHandlers({ testBuild: true }).setConnectionCredential({ ...c, env: { HUB_CONNECT: hub, INHOUSE_TEST_BUILD: '1' } } as never)
+  const r = await setConnectionCredential({ ...c, env: { HUB_CONNECT: hub } } as never)
 
   // Control: the hub was asked exactly once and was given the key, in the credential's own field and nowhere else.
   expect(seen).toHaveLength(1)

@@ -10,7 +10,6 @@
 //   A connection the hub doesn't know writes none. KNOWN GAP: the line is written after the hub has answered, so a failed D1
 //   write after a saved key leaves the key saved with no line (the answer is then a 500, and a retry writes one). The hub
 //   saves in its own object and D1 can't join that write; the same order as every other connection route's copy.
-// - Refused `connections_off` while the build switch is off (switch.ts), before the body is read.
 import { ConnectionCredentialInputSchema, ConnectionIdSchema } from '../../../shared/contract/connections.ts'
 import { ConnectOutcomeSchema } from '../../../shared/contract/audit.ts'
 import type { ConnectOutcome } from '../../../shared/contract/audit.ts'
@@ -21,8 +20,6 @@ import { readBody, storesOf, writer } from '../../db/handler-kit.ts'
 import { checkFailure } from './detect.ts'
 import { actorOf, scopeOf } from './kit.ts'
 import type { ConnectionsCtx } from './kit.ts'
-import { compiledConnectionsBuild, connectionsOn } from './switch.ts'
-import type { ConnectionsBuild } from './switch.ts'
 
 type CredentialGateway = Pick<ConnectGateway, 'setConnectionCredential'>
 
@@ -32,28 +29,20 @@ const outcomeOf = (code: string): ConnectOutcome => {
   return parsed.success && parsed.data !== 'ok' ? parsed.data : 'internal'
 }
 
-/** The handlers, over the build's compiled switch (`build` stands in for it in the unit tests only). */
-export function credentialHandlers(build: ConnectionsBuild = compiledConnectionsBuild()) {
-  /** Route 166, `PUT /api/tools/connections/:id/credential`: 204. */
-  async function setConnectionCredential(c: ConnectionsCtx): Promise<Response> {
-    const actor = actorOf(c)
-    if (!actor) return apiError('forbidden')
-    if (!connectionsOn(build, c.env)) return apiError('forbidden', { reason: 'connections_off' })
-    const id = ConnectionIdSchema.safeParse(c.params.id)
-    if (!id.success) return apiError('not_found')
-    const body = await readBody(c.request, ConnectionCredentialInputSchema)
-    if ('error' in body) return body.error
-    const given = body.ok
-    const credential: ConnectionCredential = given.kind === 'key' ? { kind: 'key', key: given.key } : { kind: 'client', clientId: given.clientId, clientSecret: given.clientSecret }
-    const hub = c.env.HUB_CONNECT as unknown as CredentialGateway
-    const r = await settledAnswer(hub.setConnectionCredential(scopeOf(c, 'tool_connections.credential'), { actor, accountId: id.data, credential }))
-    if (!r.ok && r.error.code === 'unknown_tool') return apiError('not_found')
-    await storesOf(c).toolConnections.credentialGiven(id.data, given.kind, r.ok ? 'ok' : outcomeOf(r.error.code), writer(c))
-    if (!r.ok) return checkFailure(r.error)
-    return new Response(null, { status: 204 })
-  }
-  return { setConnectionCredential }
+/** Route 166, `PUT /api/tools/connections/:id/credential`: 204. */
+export async function setConnectionCredential(c: ConnectionsCtx): Promise<Response> {
+  const actor = actorOf(c)
+  if (!actor) return apiError('forbidden')
+  const id = ConnectionIdSchema.safeParse(c.params.id)
+  if (!id.success) return apiError('not_found')
+  const body = await readBody(c.request, ConnectionCredentialInputSchema)
+  if ('error' in body) return body.error
+  const given = body.ok
+  const credential: ConnectionCredential = given.kind === 'key' ? { kind: 'key', key: given.key } : { kind: 'client', clientId: given.clientId, clientSecret: given.clientSecret }
+  const hub = c.env.HUB_CONNECT as unknown as CredentialGateway
+  const r = await settledAnswer(hub.setConnectionCredential(scopeOf(c, 'tool_connections.credential'), { actor, accountId: id.data, credential }))
+  if (!r.ok && r.error.code === 'unknown_tool') return apiError('not_found')
+  await storesOf(c).toolConnections.credentialGiven(id.data, given.kind, r.ok ? 'ok' : outcomeOf(r.error.code), writer(c))
+  if (!r.ok) return checkFailure(r.error)
+  return new Response(null, { status: 204 })
 }
-
-const handlers = credentialHandlers()
-export const setConnectionCredential = handlers.setConnectionCredential

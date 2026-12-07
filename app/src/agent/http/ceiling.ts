@@ -6,7 +6,7 @@ import type { Transport } from './transport'
 
 const enc = encodeURIComponent
 
-/** Route 150: every write operation with its row, what this viewer may change and whether editing is off in this build. */
+/** Route 150: every write operation with its row and what this viewer may change. */
 export const readCeiling = (http: Transport): Promise<CeilingList> =>
   http.call({ method: 'GET', path: '/api/ceiling', schema: 'ceiling' })
 

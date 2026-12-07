@@ -21,7 +21,7 @@ Ground rules for every section:
 **When.** A brand's agent is misbehaving, a key leaked, or an Admin asks. Pausing stops the agent, not the app.
 
 **Steps.**
-1. An Admin presses Pause in Settings, or the Inhouse team calls route 36 (`POST /api/pause`) as an `inhouse` member.
+1. An Admin presses Pause in Settings (route 36, `POST /api/pause`). Any Admin can, and our people are Admins on the brand's own app.
    Every live turn is fenced, every queued one is cancelled and nothing new is admitted.
 2. For a restore or a key leak, also stop scheduled work: switch off the brand's routines and tell the ops repo's
    scheduled jobs to skip the brand (person deletion, retention, the soak driver).
@@ -66,7 +66,7 @@ new key: a revoked key can't be restored.
 **When.** Someone leaves the brand, or an account is compromised.
 
 **Steps.**
-1. An Admin removes the member in Settings (route 6, `DELETE /api/members/:id`). The Inhouse team can do it too.
+1. An Admin removes the member in Settings (route 6, `DELETE /api/members/:id`). Any Admin can remove any member.
    The last active Admin can't be removed (`last_admin`): make another Admin first (route 5).
 2. Remove them from the brand's Cloudflare Access app policy, so they can't sign in at all.
 3. If they asked for their data to go, run person deletion after: a plan (a dry run that counts), then a run that takes
@@ -86,18 +86,18 @@ restored (that's the point).
 **When.** The brand's database or stores are lost or damaged and an R2 backup is the way back. The restore never
 writes to the live database: it builds a new one, and a switch at the end points the deployment at it.
 
-Roles: the **operator** is an Inhouse team member running the steps. The **Admin** is the brand's Admin who approves.
+Roles: the **operator** is an active Admin in the restored database who runs the steps. The **approver** is an active Admin who approves in writing. They may be the same person. Only when the restored database has no active Admin at all are both the service row `m_system`, and ops sends an Admin invite after the switch.
 
 ### 1. Freeze and approve
 1. Pause the brand (above).
 2. Stop the person-deletion job and the retention cron from the snapshot until the switch. Anything either does after
    the snapshot would be lost, and step 5 refuses if it happened.
-3. Get the Admin's approval **in writing** (the brand's chat with the Inhouse team, or email). Save the message. The
-   confirm in step 4 names the Admin as `approvedBy`, so the approval must exist before it runs.
+3. Get an Admin's approval **in writing** (email, or a message from the brand to Inhouse support). Save the message. The
+   confirm in step 4 names that Admin as `approvedBy`, so the approval must exist before it runs.
 4. Pick the backup id and write down why.
 
 **On the house: the drill.** After step 1, dispatch the ops repo's `house-restore-drill.yml` from `main`
-(`backup_id`, `operator_id`, `approved_by`). It runs steps 2 to 5 with app main's code into a new D1
+(`backup_id`, `operator_id`, `approved_by`; both ids are active Admins of the restored database, or `m_system` for both when it has none). It runs steps 2 to 5 with app main's code into a new D1
 `inhouse-house-restore-r<run>-<attempt>`, reads the live database only, writes R2 only under `restore/<restoreId>/`,
 rewinds no Durable Object, stops instead of deleting a live R2 object when the deletion-log replay would (the stop names
 the key; those deletions belong to the switch), and stops after `checkBeforeSwitch`; its summary says what the switch would do. It refuses to
@@ -149,32 +149,29 @@ A refusal is stored on the record (`reconcile.refusal`) and returned. Read it by
 run wrote the record: stop the other run, then run the reconcile again.
 
 **Paths you may hit.**
-- **Inhouse-actor placeholder.** If a re-appended line's actor was an Inhouse operator who isn't in the restored
-  database, the placeholder is a "Former member" row, not a working sign-in. That's expected.
-- **The operator row for the confirm.** The confirm's actor must be an active `inhouse` row in the restored database.
-  The restored `members` table is the backup's, so an operator who had signed in before the backup already has one.
-  The only code that creates an `inhouse` row is the first sign-in to the deployment's bound database, and the target
-  isn't bound until the switch.
-  - (a) Before you pick the backup, run `SELECT id FROM members WHERE kind='inhouse' AND status='active'` on the
-    target and use one of those ids as the actor.
-  - (b) If no usable operator row is there, take a new backup after the operator has signed in on the live deployment,
-    and restore from that. Never hand-INSERT a row into the target.
-  - The reconcile's member step touches person rows only, so the replay never changes `inhouse` rows. Having the
-    reconcile seed an operator row is a code change, and stays an open item.
+- **Old team rows.** A backup from before the one-door release (decision 0032) may hold `kind='inhouse'` rows, and
+  audit lines they wrote. A backup taken after Release 2 holds them as retired Admins with no sign-in. A backup from before it restores at its own migration level (above), so the rows are still `kind='inhouse'` until 0902 is applied to that database. Either way they are inert:
+  they can't sign in and can't be the operator or the approver. A re-appended line whose actor has no row in the
+  restored database gets the "Former member" placeholder, as for any other removed person.
+- **The operator and the approver.** Each must be an active Admin in the restored database. The restored `members`
+  table is the backup's, so an Admin who existed at the backup is already there. Before you pick the backup, run
+  `SELECT id FROM members WHERE kind='person' AND role='admin' AND status='active'` on the target and use those ids.
+  Never hand-INSERT a row into the target. If that query returns nothing, see the next item.
 - **Replay stopped on `last_admin`.** The replay deletes a person the same way person deletion does, and person
   deletion refuses the last active Admin. If the replay stops on `last_admin`, the brand has no other Admin in the
   restored database. Don't skip it. Have the Admin make a second Admin (or invite one), run the reconcile again, then
-  go on. If the restored database has no active Admin at all, the operator may approve in step 4, but only then, and
-  you record why in writing.
+  go on. If the restored database has no active Admin at all, the confirm in step 4 takes `m_system` as both the
+  actor and `approvedBy`, but only then, and you record why in writing. Send the brand's owner an Admin invite once the
+  switch is done.
 - **Replay stopped** (`replay_stopped`: a store is `busy`, or `last_admin` above). Fix the cause, then run the
   reconcile again. Each step is idempotent.
 - **Replay refused for a custom store with no runner** (`replay_custom_unrun`). The replay is planned before anything is
   written, so nothing was written. Don't skip it: the store's runner has to exist first. Stop and ask the orchestrator.
 
 ### 4. Confirm
-Run the confirm (`confirmRestore`) with two ids: the actor is the Inhouse operator (an active `inhouse` row in the
-restored database), and `approvedBy` is the Admin whose written approval you hold. An operator approves only when the
-restored database has no active Admin. The confirm refuses unless every step is done, and refuses if anything was
+Run the confirm (`confirmRestore`) with two ids: the actor is an active Admin in the restored database, and
+`approvedBy` is the active Admin whose written approval you hold. They may be the same person. When the restored
+database has no active Admin at all, both are `m_system`. The confirm refuses unless every step is done, and refuses if anything was
 logged in the deletion log after the replay read it. It writes one `restore.confirmed` line, clears the outbox hold
 in the same batch (and sets `do_gen` back to -1, so nothing is claimed until the live BrandAgent's first sync after the
 switch), and the record becomes `restored`. A record from before the hold existed (`outbox: 'p8b_pending'`)
@@ -255,7 +252,7 @@ from the request to scope the work. If the row is unparsed or the IDs are insuff
 merchant before acting. Work within 30 days of receipt and escalate any legal retention requirement before erasing
 data. [Shopify privacy law compliance](https://shopify.dev/docs/apps/build/compliance/privacy-law-compliance)
 
-| Topic | What the Inhouse team does before closing |
+| Topic | What Inhouse support does before closing |
 |---|---|
 | `customers/data_request` (route 91) | Find the customer data Inhouse holds for the named shop, customer and requested orders. Use the data map to check stored copies in chat and run records, Library files and other applicable stores. Export only the matching customer data, verify its scope and deliver it securely to the merchant. If no matching data is held, tell the merchant and record that outcome. |
 | `customers/redact` (route 92) | Find and erase Inhouse's stored copies of personal data for the named customer and orders in that shop. Check related records, files and derived indexes, and verify that the data is gone. If no matching data is held, record the search and its outcome. |

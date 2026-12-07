@@ -11,7 +11,6 @@
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { handleMcp } from './index.ts'
-import { QUESTIONS_ON } from '../../questions/switch.ts'
 import { dataOf } from './test-support.ts'
 
 const db = env.DB
@@ -45,19 +44,19 @@ const BUILT = ['memory_search', 'memory_save', 'memory_update', 'memory_forget',
   // The approval tools (their own tests: tools/approvals/tools.test.ts).
   'approval_request', 'approval_get', 'approval_list', 'approval_withdraw',
   // The Library tools (their own tests: tools/library/tools.test.ts).
-  'library_search', 'library_get']
+  'library_search', 'library_get',
+  // The question tool (its own tests: tools/questions/questions.test.ts).
+  'question_ask']
 
-/** `extra`: more of the handler's deps (`questions`). */
-type Extra = { questions?: boolean }
-const post = (body: string, headers: Record<string, string> = {}, scope = SCOPE, extra: Extra = {}) =>
-  handleMcp(new Request('http://egress.internal/mcp/', { method: 'POST', body, headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...headers } }), scope, { db, now: () => NOW, ...extra })
-const rpc = async (msg: unknown, headers: Record<string, string> = {}, scope = SCOPE, extra: Extra = {}) => {
-  const res = await post(JSON.stringify(msg), headers, scope, extra)
+const post = (body: string, headers: Record<string, string> = {}, scope = SCOPE) =>
+  handleMcp(new Request('http://egress.internal/mcp/', { method: 'POST', body, headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...headers } }), scope, { db, now: () => NOW })
+const rpc = async (msg: unknown, headers: Record<string, string> = {}, scope = SCOPE) => {
+  const res = await post(JSON.stringify(msg), headers, scope)
   const text = await res.text()
   return { status: res.status, body: text === '' ? null : (JSON.parse(text) as Record<string, unknown>), type: res.headers.get('Content-Type') }
 }
-const call = async (name: string, args: unknown, scope = SCOPE, extra: Extra = {}) => {
-  const r = await rpc({ jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name, arguments: args } }, {}, scope, extra)
+const call = async (name: string, args: unknown, scope = SCOPE) => {
+  const r = await rpc({ jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name, arguments: args } }, {}, scope)
   return (r.body as { result: { isError?: boolean; structuredContent?: Record<string, unknown>; content: { type: string; text: string }[] } }).result
 }
 
@@ -114,8 +113,8 @@ describe('JSON-RPC over POST, literal pairs (failure 1)', () => {
 })
 
 describe('tools/list (failure 2)', () => {
-  it('with questions on: exactly the 20, in order, the six marked always-load, each with an object input schema', async () => {
-    const { body } = await rpc({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, {}, SCOPE, { questions: true })
+  it('exactly the 20, in order, the six marked always-load, each with an object input schema', async () => {
+    const { body } = await rpc({ jsonrpc: '2.0', id: 1, method: 'tools/list' })
     const tools = (body as { result: { tools: { name: string; description: string; inputSchema: { type: string }; _meta?: Record<string, unknown>; annotations: Record<string, unknown> }[] } }).result.tools
     expect(tools.map(t => t.name)).toEqual(THE_20)
     expect(tools.filter(t => t._meta?.['anthropic/alwaysLoad'] === true).map(t => t.name)).toEqual(THE_6)
@@ -133,27 +132,6 @@ describe('tools/list (failure 2)', () => {
     expect(props('memory_update')).toEqual(['memory_id', 'text'])
     expect(props('memory_forget')).toEqual(['memory_id'])
     expect(props('history_read')).toEqual(['chat_id', 'from_position', 'limit'])
-  })
-})
-
-describe('questions on (Stage 1 M2-H) and the off switch kept (M2-Q)', () => {
-  it("as the egress builds it (`questions: QUESTIONS_ON`), the product build's list has all 20, question_ask included", async () => {
-    // vitest.config.ts defines the product build's flags.
-    expect(QUESTIONS_ON).toBe(true)
-    const { body } = await rpc({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, {}, SCOPE, { questions: QUESTIONS_ON })
-    expect((body as { result: { tools: { name: string }[] } }).result.tools.map(t => t.name)).toEqual(THE_20)
-  })
-
-  it('off (false or absent): no question_ask (the other 19 as with questions on), and a call to it asks nothing', async () => {
-    for (const extra of [{ questions: false }, {}]) {
-      const { body } = await rpc({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, {}, SCOPE, extra)
-      const names = (body as { result: { tools: { name: string }[] } }).result.tools.map(t => t.name)
-      expect(names).toEqual(THE_20.filter(n => n !== 'question_ask'))
-      const before = await db.prepare('SELECT COUNT(*) AS n FROM questions').first<number>('n')
-      const r = await call('question_ask', { question: 'Which?', options: ['A', 'B'] }, SCOPE, extra)
-      expect(dataOf(r)).toEqual({ error: 'not_available_yet' })
-      expect(await db.prepare('SELECT COUNT(*) AS n FROM questions').first<number>('n')).toBe(before)
-    }
   })
 })
 

@@ -126,7 +126,7 @@ export const ConnectOutcomeSchema = z.enum([
   'ok', 'invalid_args', 'unknown_tool', 'write_refused', 'not_configured', 'credentials_rejected', 'scope_mismatch',
   'key_unavailable', 'upstream_unavailable', 'upstream_rejected', 'upstream_malformed', 'upstream_version_mismatch', 'rate_limited',
   'result_too_large', 'internal', 'state_invalid', 'workspace_mismatch', 'connect_stale', 'connect_refused', 'paused',
-  'needs_key', 'definition_changed', 'needs_input', 'leak', 'client_fault', 'not_built', 'connections_off',
+  'needs_key', 'definition_changed', 'needs_input', 'leak', 'client_fault', 'not_built',
 ])
 export type ConnectOutcome = z.infer<typeof ConnectOutcomeSchema>
 // A connection by address. Its account id (connections.ts `ConnectionIdSchema`), a revision, a count.

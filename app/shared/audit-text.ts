@@ -53,7 +53,6 @@ const CONNECT_FAILED: Record<string, string> = {
   not_configured: 'it isn’t set up',
   client_fault: 'the login server refused Inhouse’s app',
   needs_key: 'the key was refused',
-  connections_off: 'connections are off for now',
 }
 
 /** Why a notice didn't go, or where it went instead; any other code shows as it is. */

@@ -106,7 +106,7 @@ describe("the demo's actions say what the server says", () => {
   })
 
   test("What the agent can do: the demo's seven rows are the server's, in its order, each at the values the server suggests, on", async () => {
-    const server = await ceilingStore({ db: env.DB, env: {}, build: { testBuild: false, evalBuild: false } }).list()
+    const server = await ceilingStore({ db: env.DB }).list()
     // One-door slice 4: the connected-tool write has no row there, on the server or in the demo.
     const listed = [...CEILING_OPERATIONS]
     expect(listed).toHaveLength(7)

@@ -1,8 +1,7 @@
 // Routes 161 to 171, on the real migrations, with a fake ConnectGateway.
 // Every expected value is written by hand. Ways they can fail, written down first:
 //  1. a Member prepares, edits or removes a connection (the matrix refuses first; each handler again), or an Admin can't;
-//  2. with the kill switch off (`CONNECTIONS_ON` false), a prepare runs in a product build, whatever its env says, or
-//     reads its body first; or with it on (its value in the source), a product build still refuses;
+//  2. (retired: connecting by address has no build switch);
 //  3. the copy, the hub call or the audit line don't follow each other: a line for a refused call, a second line for a
 //     retried prepare, a stale `ifRev` that changes something, a remove of nothing that writes a line;
 //  4. (retired: signin.test.ts covers route 165);
@@ -17,18 +16,13 @@ import { openStores } from '../../db/stores.ts'
 import { ctx, lastLineId, linesSince, person, personPrincipal, reqId } from '../../db/test-support.ts'
 import { ConnectionDetailSchema } from '../../../shared/contract/connections.ts'
 import type { ConnectionsGateway } from './kit.ts'
-import { registryHandlers } from './registry.ts'
-import { CONNECTIONS_ON, compiledConnectionsBuild, connectionsOn } from './switch.ts'
+import { getConnection, prepareConnection, removeConnection, updateConnection } from './registry.ts'
 
 const db = env.DB
 const stores = openStores(env)
 const T = 1_800_000_000_000
 let u = 0
 const slug = () => `r${++u}${Math.random().toString(36).slice(2, 7)}`
-// The kill switch's paths: `constant: false` stands in for `CONNECTIONS_ON` off (switch.ts), now that it's on.
-const ON = { testBuild: true, constant: false }
-const OFF = { testBuild: false, constant: false }
-const TEST_ENV = { INHOUSE_TEST_BUILD: '1' }
 
 const destinations = (s: string) => ({ mcp: `https://${s}.example.com/mcp`, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null })
 const view = (s: string, over: Partial<ConnectionView> = {}): ConnectionView => ({
@@ -108,9 +102,9 @@ beforeAll(async () => {
   member = personPrincipal(await person(stores, { email: `m-${k}@example.test`, subject: `m-${k}`, role: 'member' }), 'member')
 })
 
-const call = (hub: ConnectionsGateway, p: Principal, init: { method: string; path: string; body?: unknown; params?: Record<string, string> }, envExtra: Record<string, unknown> = TEST_ENV) => {
+const call = (hub: ConnectionsGateway, p: Principal, init: { method: string; path: string; body?: unknown; params?: Record<string, string> }) => {
   const { c } = ctx(stores, p, { ...init, nowMs: T })
-  return { ...c, env: { HUB_CONNECT: hub, ...envExtra } } as unknown as Parameters<ReturnType<typeof registryHandlers>['prepareConnection']>[0]
+  return { ...c, env: { HUB_CONNECT: hub } } as unknown as Parameters<typeof prepareConnection>[0]
 }
 const json = async (r: Response) => (await r.json()) as Record<string, any>
 const linesFor = async (since: number, id: string) => (await linesSince(db, since)).filter(l => l.target_id === id).map(l => [l.action, l.actor_id, JSON.parse(l.args_json)])
@@ -129,16 +123,15 @@ describe('a Member never prepares, edits or removes; an Admin does, as the Inhou
     }
   })
   it('and each handler refuses a Member again: 403, no hub call, nothing written', async () => {
-    const h = registryHandlers(ON)
     const f = fakeHub()
     const s = slug()
     f.held.set(`mcp:${s}`, view(s))
     const since = await lastLineId(db)
     for (const p of [member]) {
       const responses = [
-        await h.prepareConnection(call(f.hub, p, { method: 'POST', path: '/api/tools/connections', body: prepareBody(slug()) })),
-        await h.updateConnection(call(f.hub, p, { method: 'PUT', path: `/api/tools/connections/mcp:${s}`, params: { id: `mcp:${s}` }, body: { ifRev: 1, name: 'Mine now' } })),
-        await h.removeConnection(call(f.hub, p, { method: 'DELETE', path: `/api/tools/connections/mcp:${s}`, params: { id: `mcp:${s}` } })),
+        await prepareConnection(call(f.hub, p, { method: 'POST', path: '/api/tools/connections', body: prepareBody(slug()) })),
+        await updateConnection(call(f.hub, p, { method: 'PUT', path: `/api/tools/connections/mcp:${s}`, params: { id: `mcp:${s}` }, body: { ifRev: 1, name: 'Mine now' } })),
+        await removeConnection(call(f.hub, p, { method: 'DELETE', path: `/api/tools/connections/mcp:${s}`, params: { id: `mcp:${s}` } })),
       ]
       for (const r of responses) {
         expect(r.status).toBe(403)
@@ -150,14 +143,13 @@ describe('a Member never prepares, edits or removes; an Admin does, as the Inhou
     expect(await row(`mcp:${s}`)).toBeNull()
   })
   it('an Admin prepares, renames and removes one: the hub is told an Admin acts, and each line names them', async () => {
-    const h = registryHandlers(ON)
     const f = fakeHub()
     const s = slug()
     const id = `mcp:${s}`
     const since = await lastLineId(db)
-    expect((await h.prepareConnection(call(f.hub, admin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))).status).toBe(201)
-    expect((await h.updateConnection(call(f.hub, admin, { method: 'PUT', path: '', params: { id }, body: { ifRev: 1, name: 'Desk', settings: { region: 'eu' } } }))).status).toBe(200)
-    expect((await h.removeConnection(call(f.hub, admin, { method: 'DELETE', path: '', params: { id } }))).status).toBe(200)
+    expect((await prepareConnection(call(f.hub, admin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))).status).toBe(201)
+    expect((await updateConnection(call(f.hub, admin, { method: 'PUT', path: '', params: { id }, body: { ifRev: 1, name: 'Desk', settings: { region: 'eu' } } }))).status).toBe(200)
+    expect((await removeConnection(call(f.hub, admin, { method: 'DELETE', path: '', params: { id } }))).status).toBe(200)
     const actor = { kind: 'admin', memberId: mid(admin) }
     expect(f.calls.map(c => [c.method, (c.req as { actor: unknown }).actor])).toEqual([
       ['prepareConnection', actor], ['getConnection', actor], ['updateConnection', actor], ['getConnection', actor], ['removeConnection', actor],
@@ -168,62 +160,24 @@ describe('a Member never prepares, edits or removes; an Admin does, as the Inhou
     expect(await row(id)).toMatchObject({ name: 'Desk', admin_may_sign_in: 0 })
   })
   it('a Member can\'t read one; an Admin reads it as the Inhouse team does', async () => {
-    const h = registryHandlers(ON)
     const f = fakeHub()
     const s = slug()
     f.held.set(`mcp:${s}`, view(s))
     const r162 = accessMatrix.find(x => x.method === 'GET' && x.pattern === '/api/tools/connections/:id')!
     expect(checkAccess(member, r162, undefined, T)).toEqual({ refused: 'forbidden' })
-    expect((await h.getConnection(call(f.hub, member, { method: 'GET', path: '', params: { id: `mcp:${s}` } }))).status).toBe(403)
-    const read = await h.getConnection(call(f.hub, admin, { method: 'GET', path: '', params: { id: `mcp:${s}` } }))
+    expect((await getConnection(call(f.hub, member, { method: 'GET', path: '', params: { id: `mcp:${s}` } }))).status).toBe(403)
+    const read = await getConnection(call(f.hub, admin, { method: 'GET', path: '', params: { id: `mcp:${s}` } }))
     expect(read.status).toBe(200)
     expect(f.calls.map(c => [c.method, (c.req as { actor: unknown }).actor])).toEqual([['getConnection', { kind: 'admin', memberId: mid(admin) }]])
   })
 })
 
-describe('the build switch (failure 2)', () => {
-  it('is on in the source since M4-J\'s switch PR: a product build prepares, whatever its env says', async () => {
-    expect(CONNECTIONS_ON).toBe(true)
-    expect(connectionsOn(compiledConnectionsBuild(), {})).toBe(true)
-    expect(connectionsOn({ testBuild: false }, {})).toBe(true)
-    expect(connectionsOn({ testBuild: false }, TEST_ENV)).toBe(true)
-    const f = fakeHub()
-    const ok = await registryHandlers({ testBuild: false }).prepareConnection(call(f.hub, inhouse, { method: 'POST', path: '/api/tools/connections', body: prepareBody(slug()) }, {}))
-    expect(ok.status).toBe(201)
-  })
-  it('with the kill switch off, a product-shaped build refuses a prepare `connections_off` whatever its env says, before the body is read', async () => {
-    expect(connectionsOn(OFF, TEST_ENV)).toBe(false)
-    expect(connectionsOn(OFF, {})).toBe(false)
-    expect(connectionsOn(ON, {})).toBe(false)
-    expect(connectionsOn(ON, { INHOUSE_TEST_BUILD: 'true' })).toBe(false)
-    expect(connectionsOn(ON, TEST_ENV)).toBe(true)
-    const f = fakeHub()
-    const since = await lastLineId(db)
-    const s = slug()
-    for (const [build, envExtra] of [[OFF, TEST_ENV], [OFF, {}], [ON, {}]] as const) {
-      const r = await registryHandlers(build).prepareConnection(call(f.hub, inhouse, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }, envExtra))
-      expect(r.status).toBe(403)
-      expect(await json(r)).toEqual({ error: { code: 'forbidden', reason: 'connections_off' } })
-      // A body that isn't JSON at all gets the same answer: the switch is checked first.
-      const bad = await registryHandlers(build).prepareConnection(call(f.hub, inhouse, { method: 'POST', path: '/api/tools/connections', body: 'nope' }, envExtra))
-      expect(await json(bad)).toEqual({ error: { code: 'forbidden', reason: 'connections_off' } })
-    }
-    expect(f.calls).toEqual([])
-    expect(await linesSince(db, since)).toEqual([])
-    expect(await row(`mcp:${s}`)).toBeNull()
-    // The control: the test build, switched on, prepares.
-    const ok = await registryHandlers(ON).prepareConnection(call(f.hub, inhouse, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
-    expect(ok.status).toBe(201)
-  })
-})
-
 describe('the routes (failure 3)', () => {
   it('161: the hub prepares (Inhouse actor, the binding as typed), then the copy and one line; 201 with the detail', async () => {
-    const h = registryHandlers(ON)
     const f = fakeHub()
     const s = slug()
     const since = await lastLineId(db)
-    const r = await h.prepareConnection(call(f.hub, inhouse, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
+    const r = await prepareConnection(call(f.hub, inhouse, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
     expect(r.status).toBe(201)
     const body = await json(r)
     expect(ConnectionDetailSchema.parse(body)).toEqual({
@@ -238,17 +192,16 @@ describe('the routes (failure 3)', () => {
     expect(await row(`mcp:${s}`)).toMatchObject({ name: 'Help desk', about: 'Tickets and replies', admin_may_sign_in: 0, prepared_generation: 1, removed: null })
 
     // A retry (the hub answers its same record again): 201 again, no second line.
-    const again = await h.prepareConnection(call(f.hub, inhouse, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
+    const again = await prepareConnection(call(f.hub, inhouse, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
     expect(again.status).toBe(201)
     expect(await linesFor(since, `mcp:${s}`)).toHaveLength(1)
   })
 
   it('161: a body off the schema is 400 before the hub; a hub refusal is answered by its code alone, nothing written', async () => {
-    const h = registryHandlers(ON)
     const since = await lastLineId(db)
     const f = fakeHub()
     for (const body of [{}, prepareBody('shopify'), prepareBody(slug(), { name: '<b>x</b>' }), { ...prepareBody(slug()), extra: 1 }]) {
-      const r = await h.prepareConnection(call(f.hub, inhouse, { method: 'POST', path: '/api/tools/connections', body }))
+      const r = await prepareConnection(call(f.hub, inhouse, { method: 'POST', path: '/api/tools/connections', body }))
       expect(r.status).toBe(400)
     }
     expect(f.calls).toEqual([])
@@ -262,7 +215,7 @@ describe('the routes (failure 3)', () => {
     ]
     for (const [code, message, status, error] of cases) {
       const s = slug()
-      const r = await h.prepareConnection(call(fakeHub({ refuse: { prepareConnection: { code, message } } }).hub, inhouse, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
+      const r = await prepareConnection(call(fakeHub({ refuse: { prepareConnection: { code, message } } }).hub, inhouse, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
       expect(r.status, code).toBe(status)
       expect(await json(r), message).toEqual({ error })
       expect(await row(`mcp:${s}`)).toBeNull()
@@ -271,30 +224,28 @@ describe('the routes (failure 3)', () => {
   })
 
   it('162: the hub\'s word with the copy\'s text; the slug and an empty about line without a copy; 404 for nothing', async () => {
-    const h = registryHandlers(ON)
     const f = fakeHub()
     const s = slug()
-    await h.prepareConnection(call(f.hub, inhouse, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
+    await prepareConnection(call(f.hub, inhouse, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
     f.held.set(`mcp:${s}`, view(s, { state: 'live', policyRev: 3, trusted: true }))
-    const read = await json(await h.getConnection(call(f.hub, inhouse, { method: 'GET', path: '', params: { id: `mcp:${s}` } })))
+    const read = await json(await getConnection(call(f.hub, inhouse, { method: 'GET', path: '', params: { id: `mcp:${s}` } })))
     expect(read).toMatchObject({ id: `mcp:${s}`, name: 'Help desk', about: 'Tickets and replies', state: 'live', rev: 3, trusted: true })
     const bare = slug()
     f.held.set(`mcp:${bare}`, view(bare))
-    expect(await json(await h.getConnection(call(f.hub, inhouse, { method: 'GET', path: '', params: { id: `mcp:${bare}` } })))).toMatchObject({ name: bare, about: '' })
+    expect(await json(await getConnection(call(f.hub, inhouse, { method: 'GET', path: '', params: { id: `mcp:${bare}` } })))).toMatchObject({ name: bare, about: '' })
     for (const id of ['mcp:nobodyhere', 'slack:workspace', 'mcp:Bad', 'mcp:shopify:x']) {
-      const r = await h.getConnection(call(f.hub, inhouse, { method: 'GET', path: '', params: { id } }))
+      const r = await getConnection(call(f.hub, inhouse, { method: 'GET', path: '', params: { id } }))
       expect(r.status, id).toBe(404)
     }
   })
 
   it('163: the text in D1, the settings through the hub at `ifRev`; one line naming what changed; a stale ifRev changes nothing', async () => {
-    const h = registryHandlers(ON)
     const f = fakeHub()
     const s = slug()
     const id = `mcp:${s}`
-    await h.prepareConnection(call(f.hub, inhouse, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
+    await prepareConnection(call(f.hub, inhouse, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
     const since = await lastLineId(db)
-    const put = (body: unknown) => h.updateConnection(call(f.hub, inhouse, { method: 'PUT', path: '', params: { id }, body }))
+    const put = (body: unknown) => updateConnection(call(f.hub, inhouse, { method: 'PUT', path: '', params: { id }, body }))
 
     // The name alone: checked against the hub's revision, the hub isn't asked to change anything.
     const named = await put({ ifRev: 1, name: 'Desk' })
@@ -321,40 +272,38 @@ describe('the routes (failure 3)', () => {
     // An empty or unknown body, or a connection nobody has.
     expect((await put({})).status).toBe(400)
     expect((await put({ ifRev: 2, trusted: true })).status).toBe(400)
-    expect((await h.updateConnection(call(f.hub, inhouse, { method: 'PUT', path: '', params: { id: 'mcp:nobodyhere' }, body: { ifRev: 1, name: 'x' } }))).status).toBe(404)
+    expect((await updateConnection(call(f.hub, inhouse, { method: 'PUT', path: '', params: { id: 'mcp:nobodyhere' }, body: { ifRev: 1, name: 'x' } }))).status).toBe(404)
   })
 
   it('163: the hub refusing a stale revision between the read and the change answers 409, nothing written', async () => {
-    const h = registryHandlers(ON)
     const f = fakeHub()
     const s = slug()
-    await h.prepareConnection(call(f.hub, inhouse, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
+    await prepareConnection(call(f.hub, inhouse, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
     const since = await lastLineId(db)
     const racing: ConnectionsGateway = { ...f.hub, updateConnection: async () => ({ ok: false, error: { code: 'connect_stale', message: 'stale: ifRev' } }) }
-    const r = await h.updateConnection(call(racing, inhouse, { method: 'PUT', path: '', params: { id: `mcp:${s}` }, body: { ifRev: 1, settings: { region: 'eu' }, name: 'Lost' } }))
+    const r = await updateConnection(call(racing, inhouse, { method: 'PUT', path: '', params: { id: `mcp:${s}` }, body: { ifRev: 1, settings: { region: 'eu' }, name: 'Lost' } }))
     expect(r.status).toBe(409)
     expect(await linesSince(db, since)).toEqual([])
     expect(await row(`mcp:${s}`)).toMatchObject({ name: 'Help desk' })
   })
 
   it('171: the hub removes it, the copy keeps a tombstone and one line; then 404; nothing held anywhere is 404 with nothing written', async () => {
-    const h = registryHandlers(ON)
     const f = fakeHub()
     const s = slug()
     const id = `mcp:${s}`
-    await h.prepareConnection(call(f.hub, inhouse, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
+    await prepareConnection(call(f.hub, inhouse, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
     const since = await lastLineId(db)
-    const del = () => h.removeConnection(call(f.hub, inhouse, { method: 'DELETE', path: '', params: { id } }))
+    const del = () => removeConnection(call(f.hub, inhouse, { method: 'DELETE', path: '', params: { id } }))
     const r = await del()
     expect(r.status).toBe(200)
     expect(await json(r)).toEqual({ revoked: true })
     expect(await row(id)).toMatchObject({ removed: 'removed', removed_at_ms: T })
     expect(await linesFor(since, id)).toEqual([['connection.removed', mid(inhouse), { accountId: id, revoked: true }]])
     expect((await del()).status).toBe(404)
-    expect((await h.getConnection(call(f.hub, inhouse, { method: 'GET', path: '', params: { id } }))).status).toBe(404)
+    expect((await getConnection(call(f.hub, inhouse, { method: 'GET', path: '', params: { id } }))).status).toBe(404)
     // A connection the hub and the copy never held: the hub's remove still runs (a lost record's index entry goes), 404.
     const before = f.calls.length
-    const none = await h.removeConnection(call(f.hub, inhouse, { method: 'DELETE', path: '', params: { id: 'mcp:nobodyhere' } }))
+    const none = await removeConnection(call(f.hub, inhouse, { method: 'DELETE', path: '', params: { id: 'mcp:nobodyhere' } }))
     expect(none.status).toBe(404)
     expect(f.calls.slice(before).map(c => c.method)).toEqual(['getConnection', 'removeConnection'])
     expect(await linesFor(since, 'mcp:nobodyhere')).toEqual([])
@@ -362,15 +311,14 @@ describe('the routes (failure 3)', () => {
   })
 
   it('171: a remove whose copy write failed is finished by a retry (the hub no longer holds it, the copy does)', async () => {
-    const h = registryHandlers(ON)
     const f = fakeHub()
     const s = slug()
     const id = `mcp:${s}`
-    await h.prepareConnection(call(f.hub, inhouse, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
+    await prepareConnection(call(f.hub, inhouse, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
     // The hub removed it; the copy's write never landed.
     f.held.delete(id)
     const since = await lastLineId(db)
-    const r = await h.removeConnection(call(f.hub, inhouse, { method: 'DELETE', path: '', params: { id } }))
+    const r = await removeConnection(call(f.hub, inhouse, { method: 'DELETE', path: '', params: { id } }))
     expect(r.status).toBe(200)
     expect(await row(id)).toMatchObject({ removed: 'removed' })
     expect(await linesFor(since, id)).toHaveLength(1)
@@ -390,7 +338,7 @@ describe('the routes stamp their rows with the clock after the hub answered (#78
       return r
     }
     try {
-      const r = await registryHandlers(ON).prepareConnection(call(f.hub, inhouse, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
+      const r = await prepareConnection(call(f.hub, inhouse, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
       expect(r.status).toBe(201)
     } finally {
       vi.restoreAllMocks()

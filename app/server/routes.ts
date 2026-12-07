@@ -52,7 +52,7 @@ import { answerQuestionRoute, listQuestions } from './api/questions.ts'
 // Stage 1 M3-C: the Inhouse ceiling ("What the agent can do").
 import { getCeiling, putCeiling } from './api/ceiling.ts'
 // Stage 1 M4 (section 6 of the M4 plan): connecting a tool by address. M4-R2 lands every row; each owner fills its file.
-import { registryHandlers } from './api/tool-connections/registry.ts'
+import { getConnection, prepareConnection, removeConnection, updateConnection } from './api/tool-connections/registry.ts'
 import { checkConnection, detectConnection } from './api/tool-connections/detect.ts'
 import { setConnectionTrusted } from './api/tool-connections/trusted.ts'
 import { startConnectionSignIn } from './api/tool-connections/signin.ts'
@@ -138,9 +138,6 @@ export async function reportClientError(request: Request): Promise<Response> {
 }
 
 /** P5 W3's Tools handlers: the hub's `HUB_CONNECT` binding (route C's read carrying the test shop in test and eval builds, #337) and W1's connector store. */
-/** Stage 1 M4-R2's routes (161 to 163 and 171) over the build's compiled switch (`CONNECTIONS_ON`). */
-const registry = registryHandlers()
-
 const tools = toolsHandlers(c => ({
   ...toolsDepsOf(c.env), accounts: toolsAccounts(storesOf(c).connectors, storesOf(c).permissions),
   connections: toolsConnectionsOf(c.env, storesOf(c).toolConnections),
@@ -277,16 +274,16 @@ export const routes: readonly Route[] = [
   // Stage 1 M4 (rows 160 to 171; 170, outside sign-in, is M4-O1b's): a tool connected by address. M4-R2's are 161 to 163
   // and 171; each other answers `not_built` until its package fills it (api/tool-connections/kit.ts).
   /* 160 */ { method: 'POST', pattern: '/api/tools/connections/detect', handler: detectConnection },
-  /* 161 */ { method: 'POST', pattern: '/api/tools/connections', handler: registry.prepareConnection },
-  /* 162 */ { method: 'GET', pattern: '/api/tools/connections/:id', handler: registry.getConnection },
-  /* 163 */ { method: 'PUT', pattern: '/api/tools/connections/:id', handler: registry.updateConnection },
+  /* 161 */ { method: 'POST', pattern: '/api/tools/connections', handler: prepareConnection },
+  /* 162 */ { method: 'GET', pattern: '/api/tools/connections/:id', handler: getConnection },
+  /* 163 */ { method: 'PUT', pattern: '/api/tools/connections/:id', handler: updateConnection },
   /* 164 */ { method: 'PUT', pattern: '/api/tools/connections/:id/trusted', handler: setConnectionTrusted },
   /* 165 */ { method: 'POST', pattern: '/api/tools/connections/:id/signin/start', handler: startConnectionSignIn },
   /* 166 */ { method: 'PUT', pattern: '/api/tools/connections/:id/credential', handler: setConnectionCredential },
   /* 167 */ { method: 'POST', pattern: '/api/tools/connections/:id/check', handler: checkConnection },
   /* 168 */ { method: 'GET', pattern: '/api/tools/connections/:id/tools', handler: listConnectionTools },
   /* 169 */ { method: 'PUT', pattern: '/api/tools/connections/:id/tools', handler: confirmConnectionTools },
-  /* 171 */ { method: 'DELETE', pattern: '/api/tools/connections/:id', handler: registry.removeConnection },
+  /* 171 */ { method: 'DELETE', pattern: '/api/tools/connections/:id', handler: removeConnection },
 ]
 
 /** A webhook route: served by server/index.ts before sign-in, its handler authenticating the request itself. */
