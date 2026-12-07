@@ -84,7 +84,7 @@
 	// app), which sign Shopify's privacy webhooks (server/webhooks/shopify-privacy).
 	"secrets": { "required": ["AUDIT_HASH_KEY", "AI_GATEWAY_TOKEN", "SHOPIFY_WEBHOOK_SECRETS"] },
 	"vars": {
-		// JSON text, filled by the ops repo: { teamDomain, apps: [{ name, origin, aud }], serviceTokens } (p2-design section 2).
+		// JSON text, filled by the ops repo: { teamDomain, origin, aud, serviceTokens }, one Access app on the brand host (decision 0032).
 		// Empty here, so a release that doesn't fill it fails the config check.
 		"INHOUSE_ACCESS": "",
 		// The runner pool's size N (p3-design section 7; the ops repo sets max(2, ceil(peak / 25)) and max_instances = 3 x N).

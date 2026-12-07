@@ -96,7 +96,7 @@
 		"INHOUSE_TEST_BUILD": "1",
 		// The eval brand marker (p3-eval-observability rev 2, "The eval-brand marker"): a deploy-time fact, never data.
 		"INHOUSE_EVAL_BRAND": "1",
-		// JSON text, filled by the ops repo: { teamDomain, apps: [{ name, origin, aud }], serviceTokens } (p2-design section 2).
+		// JSON text, filled by the ops repo: { teamDomain, origin, aud, serviceTokens }, one Access app on the brand host (decision 0032).
 		// Empty here, so a release that doesn't fill it fails the config check.
 		"INHOUSE_ACCESS": "",
 		// The runner pool's size N (p3-design section 7; the ops repo sets max(2, ceil(peak / 25)) and max_instances = 3 x N).
