@@ -12,7 +12,7 @@
 //  7. the list shows a brand skill without its maker, or says the reader may change one they may not;
 //  8. an unknown name or id answers anything but 404; one of ours can be read but a brand skill can't, or the other way;
 //  9. a turn's start doesn't carry the brand's skills as they are when it's placed;
-// 10. a private skill reaches anyone but its maker: another member's list, page or run, the Inhouse team, a routine's
+// 10. a private skill reaches anyone but its maker: another member's list, page or run, a routine's
 //     run (`m_system`), or the "name taken" refusal's words;
 // 11. sharing is done by someone other than the maker or an admin, at a stale rev, without its audit line, or with a
 //     line holding more than the id; a refused share changes anything;
@@ -40,7 +40,6 @@ const ADMIN = 'm_bs_admin'
 const GONE_ADMIN = 'm_bs_gone'
 const NOW = 1_800_000_000_000
 const at = (actorId: string) => ({ actorId, requestId: reqId(), nowMs: NOW })
-const inhouse = { kind: 'inhouse', memberId: 'm_bs_ih', subject: 's_i', grant: { id: 'g', endsAtMs: NOW + 1 }, requestId: 'r', expMs: 4_102_444_800_000 } as const
 const SECRET = 'Zebra-Ledger-secret-words'
 const skill = (name: string, over: { description?: string; body?: string } = {}) => ({ name, description: over.description ?? `Writes the ${name}.`, body: over.body ?? `Read the orders.\n\n${SECRET}` })
 
@@ -48,7 +47,6 @@ beforeAll(async () => {
   for (const [id, role, status] of [[DANA, 'member', 'active'], [LEO, 'member', 'active'], [ADMIN, 'admin', 'active'], [GONE_ADMIN, 'admin', 'removed']] as const) {
     await db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', ?, ?, ?, 0) ON CONFLICT (id) DO NOTHING").bind(id, role, status, id === DANA ? 'Dana Example' : 'Test person').run()
   }
-  await db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES ('m_bs_ih', 'inhouse', NULL, 'active', 'Inhouse', 0) ON CONFLICT (id) DO NOTHING").run()
 })
 let from = 0
 beforeEach(async () => {
@@ -399,15 +397,14 @@ describe('skill_save (the tool)', () => {
 })
 
 describe('routes 79, 84 and 85', () => {
-  it("lists ours, then the brand's the reader sees with its maker's name and sharing; canChange is the maker's and an admin's, never the Inhouse team's", async () => {
+  it("lists ours, then the brand's the reader sees with its maker's name and sharing; canChange is the maker's and an admin's", async () => {
     const s = await made(DANA, skill('weekly-report'))
     const list = async (p: Parameters<typeof ctx>[1]) => (await route(listSkills, p, { path: '/api/skills' })).body as Record<string, unknown>[] & { n: string }[]
     const OURS = ['pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse']
-    // Private: its maker and an admin see it (the admin with its owner and state); another member and the Inhouse team don't.
+    // Private: its maker and an admin see it (the admin with its owner and state); another member doesn't.
     const asLeo = await route(listSkills, personPrincipal(LEO, 'member'), { path: '/api/skills' })
     expect(asLeo.status).toBe(200)
     expect(names(asLeo.body)).toEqual(OURS)
-    expect(names(await list(inhouse as never))).toEqual(OURS)
     // `madeByMe` is by member id, never by name: the maker's own reads true, an admin looking at it reads false.
     expect((await list(personPrincipal(DANA, 'member'))).at(-1)).toMatchObject({ n: 'weekly-report', by: 'Dana Example', visibility: 'private', canChange: true, rev: 1, madeByMe: true, makerLeft: false })
     expect((await list(personPrincipal(ADMIN, 'admin'))).at(-1)).toMatchObject({ n: 'weekly-report', by: 'Dana Example', visibility: 'private', canChange: true, rev: 1, madeByMe: false, makerLeft: false })
@@ -418,7 +415,6 @@ describe('routes 79, 84 and 85', () => {
     expect(mine).not.toHaveProperty('body')
     expect((await list(personPrincipal(DANA, 'member'))).at(-1)!.canChange).toBe(true)
     expect((await list(personPrincipal(ADMIN, 'admin'))).at(-1)!.canChange).toBe(true)
-    expect((await list(inhouse as never)).at(-1)).toMatchObject({ n: 'weekly-report', canChange: false })
     for (const x of (await list(personPrincipal(LEO, 'member'))).slice(0, OURS.length)) expect(x.mine).toBeUndefined()
   })
 
@@ -443,18 +439,15 @@ describe('routes 79, 84 and 85', () => {
     expect(dataviz.status).toBe(404)
     const read = (p: Parameters<typeof ctx>[1]) => route(readSkill, p, { path: '/api/skills/weekly-report', params: { name: 'weekly-report' } })
     const page = { status: 200, body: { body: `Read the orders.\n\n${SECRET}`, updatedAt: { ms: NOW }, id: s.id, rev: 1, description: 'Writes the weekly-report.', visibility: 'private' } }
-    // Private: its maker and an admin read it; another member and the Inhouse team get 404.
+    // Private: its maker and an admin read it; another member gets 404.
     expect(await read(personPrincipal(DANA, 'member'))).toMatchObject(page)
     expect(await read(personPrincipal(ADMIN, 'admin'))).toMatchObject(page)
-    for (const p of [personPrincipal(LEO, 'member'), inhouse]) {
-      const r = await read(p as never)
-      expect(r.status).toBe(404)
-      expect(JSON.stringify(r.body)).not.toContain(SECRET)
-    }
+    const unseen = await read(personPrincipal(LEO, 'member'))
+    expect(unseen.status).toBe(404)
+    expect(JSON.stringify(unseen.body)).not.toContain(SECRET)
     await shared(s)
     const sharedPage = { ...page, body: { ...page.body, rev: 2, visibility: 'team' } }
     expect(await read(personPrincipal(LEO, 'member'))).toMatchObject(sharedPage)
-    expect(await read(inhouse as never)).toMatchObject(sharedPage)
     for (const name of ['no-such-skill', '../pdf', 'PDF', '']) {
       expect((await route(readSkill, personPrincipal(LEO, 'member'), { path: `/api/skills/${encodeURIComponent(name)}`, params: { name } })).status, name).toBe(404)
     }
@@ -620,9 +613,6 @@ describe('person deletion (members.pseudonymise)', () => {
     const asAdmin = (await route(listSkills, personPrincipal(ADMIN, 'admin'), { path: '/api/skills' })).body as { n: string; by: string; canChange?: boolean }[]
     expect(asAdmin.find(s => s.n === 'former-only')).toMatchObject({ by: 'a former member', canChange: true, madeByMe: false, makerLeft: true })
     expect(asAdmin.find(s => s.n === 'admin-then-former')).toMatchObject({ madeByMe: true, makerLeft: false })
-    const noGrantInhouse = { ...inhouse, grant: null }
-    const asInhouse = (await route(listSkills, noGrantInhouse as never, { path: '/api/skills' })).body as { n: string; by: string; canChange?: boolean }[]
-    expect(asInhouse.find(s => s.n === 'former-only')).toMatchObject({ by: 'a former member', canChange: false })
 
     // Nobody changes it in a chat; only admins can share or delete a skill whose maker's data was deleted.
     expect(await saveSkill(db, skill('former-only', { body: 'Member edit.' }), at(LEO))).toEqual({ refused: 'shared' })

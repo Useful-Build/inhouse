@@ -420,7 +420,7 @@ export class SignInCoreConnections extends SignInCoreRecord {
         if (r === null || !transport || connector === null) return null
         return transport.call({ connector, accountId, generation: r.generation, key, upstream: await this.d.upstream(), resolvePublic: this.#resolvePublic(), lastCheck }, { kind: 'check' })
       },
-      // A sign-in's pending item (swept by this object's alarm), its randomness, the return addresses.
+      // A sign-in's pending item (swept by this object's alarm), its randomness, the return address.
       pending: {
         put: async (key, data, ttlMs) => {
           const put = await this.putPending(key, data, ttlMs)

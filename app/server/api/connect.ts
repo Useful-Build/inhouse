@@ -22,7 +22,7 @@ import type { HandlerEnv } from '../routes.ts'
 import { actorOf } from './tool-connections/kit.ts'
 
 /**
- * The ConnectGateway methods these routes call. The return's `actorKind` and `iss` are required here,
+ * The ConnectGateway methods these routes call. The return's `iss` is required here,
  * so the callback can't forget to forward them (`iss: null` when the return carried none).
  */
 export type ConnectBinding = Pick<ConnectGateway, 'startConnect' | 'listAccounts'> & {

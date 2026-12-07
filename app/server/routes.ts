@@ -107,7 +107,7 @@ export interface HandlerContext {
    */
   stores?: AuthStores
   /**
-   * On a row whose rule needs the object (`personal` or `ownerObject`): call `requireObject` with it
+   * On a row whose rule needs the object (`personal`): call `requireObject` with it
    * before acting. It throws on refusal (403); a 2xx without a passing call becomes 500.
    */
   access: { requireObject: RequireObject }
