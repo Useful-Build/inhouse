@@ -68,7 +68,7 @@ test('Act: Undo in the toast during the hold cancels the send', async ({ fx, pag
   await expect(card(page, POST)).not.toContainText('Approved by Sam')
 })
 
-// Pause lives on the Spending cap page (the demo has no Run stage, whose top bar had it, since decision A13).
+// Pause lives on the Spending limits page (the demo has no Run stage, whose top bar had it, since decision A13).
 test('Pause, then Undo in the toast, puts Inhouse agent back to running', async ({ fx, page }) => {
   await start(page, fx, 'Normal', '#/settings/team-spend')
   await page.locator('main').getByRole('button', { name: 'Pause Inhouse agent', exact: true }).click()
@@ -199,8 +199,8 @@ test('Saved storage holding old values (persona name, morning email settings, re
   await expect(page.getByRole('radio', { name: /^All 36/ })).toBeVisible()
 
   for (const [hash, heading] of [
-    ['#/settings/you-general', 'General'], ['#/settings/you-permissions', 'Always allowed'], ['#/settings/team-agent', 'Inhouse agent'],
-    ['#/settings/team-spend', 'Spending cap'], ['#/activity', 'Activity'], ['#/routines', 'Routines'],
+    ['#/settings/you-general', 'General'], ['#/settings/you-permissions', 'Auto-approvals'], ['#/settings/team-agent', 'Inhouse agent'],
+    ['#/settings/team-spend', 'Spending limits'], ['#/activity', 'Activity'], ['#/routines', 'Routines'],
   ]) {
     await page.evaluate(h => { location.hash = h }, hash)
     await expect(page.getByRole('heading', { level: 1, name: heading, exact: true }), `${hash} did not render`).toBeVisible()

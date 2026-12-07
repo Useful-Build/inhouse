@@ -6,10 +6,6 @@
     "sells": "outdoor gear",
     "emailDomain": "northline.example"
   },
-  "agent": {
-    "tone": "Friendly and short",
-    "signsEmailsAs": "The Northline team"
-  },
   "currentUser": {
     "id": "sam",
     "name": "Sam Mercer",

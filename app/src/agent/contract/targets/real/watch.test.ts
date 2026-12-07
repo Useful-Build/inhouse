@@ -25,7 +25,7 @@ describe('the real target\'s P4 parts', () => {
     expect(watchRoute('restoreFiles', [['f']])).toEqual({ verbs: ['POST'], path: '/api/library/restore' })
   })
   it('leaves a setting\'s toggle and every other method to index.ts', () => {
-    expect(watchRoute('setToggle', ['n:weekly', true])).toBeNull()
+    expect(watchRoute('setToggle', ['m:learn', true])).toBeNull()
     expect(watchRoute('setSetting', ['k', 'v'])).toBeNull()
     expect(watchRoute('pause', [])).toBeNull()
   })

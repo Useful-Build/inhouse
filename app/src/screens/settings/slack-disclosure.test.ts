@@ -1,15 +1,11 @@
-// Settings, Slack notices in the product: before `slack.channel.post`
-// opens, the page says that marking a channel for alerts gives the agent a standing permission to post there. Ways it
-// can fail:
-//  1. an admin can mark a channel for alerts while posting is on without the page saying, in the page's words and before the
-//     save, that the mark lets the agent post there without asking, up to the effective daily limit;
-//  2. the limit shown isn't the one the server says is in force (the list's `posting.perDay`, or the grant's own);
-//  3. while posting is off the page shows a limit as live, or doesn't say "once posting is switched on";
-//  4. the alerts channel's row doesn't say whether a standing permission exists now, or an admin can't reach Always
-//     allowed from it to remove it (or someone who can't remove it there is sent there);
-//  5. the Inhouse team is told its own mark gives a permission (only an admin's does);
-//  6. the demo's page says other than the product's (the demo serves the posting state and the permission too since its
-//     catch-up's PR 3, so a build that leaves the disclosure out is a page a demo viewer reads differently).
+// Settings, Slack notifications: before `slack.channel.post` opens, the page says that setting a channel as the alerts
+// channel turns on an auto-approval to post there. Ways it can fail:
+//  1. an admin can set the alerts channel while posting is on without the page saying, in the page's words and before the
+//     save, that it lets the agent post there without asking, up to the effective daily limit;
+//  2. the limit shown isn't the one the server says is in force (the list's `posting.perDay`, or the permission's own);
+//  3. while posting is off the page shows a limit as live, or doesn't say "once Slack posting is turned on";
+//  4. the alerts channel's row doesn't say whether an auto-approval exists now, or an admin can't reach Auto-approvals from it
+//     to remove it (or someone who can't remove it there is sent there).
 import { describe, expect, it, vi } from 'vitest'
 import type { Me } from '../../../shared/contract/me'
 
@@ -44,73 +40,67 @@ function page(v: View, role: Me['role'], product = true) {
   const p = settingsPage('team-slack', e)
   return { rows: p.sections.flatMap(s => s.rows), opened }
 }
-const N27 = (n: number) => `Marking this channel lets the agent post here without asking, up to ${n} posts a day. Approvals, questions and problems post here too.`
+const ALERTS = 'Where approvals, questions and issues are posted.'
+const N27 = (n: number) => `${ALERTS} Picking a channel also turns on auto-approval for up to ${n} messages a day there.`
 
-describe('marking a channel for alerts (failures 1, 2 and 5)', () => {
-  it("an admin reads N27's words with the effective limit beside the choice, and is asked before a new mark saves", () => {
+describe('setting the alerts channel (failures 1 and 2)', () => {
+  it('an admin reads the words with the effective limit beside the choice, and is asked before a new channel saves', () => {
     const { rows } = page(view(list(ON)), 'admin')
     const alerts = rows.find(r => r.title === 'Alerts channel')!
     expect(alerts.desc).toBe(N27(20))
-    // A mark gives something, so the question's action is a normal one, not the destructive colour.
-    expect(alerts.confirm!('#general')).toEqual({ title: 'Mark #general for alerts?', text: N27(20), action: 'Mark for alerts', gives: true })
-    // Keeping the mark where it is, or taking it off, gives nothing: no question.
+    // It gives something, so the question's action is a normal one, not the destructive colour.
+    expect(alerts.confirm!('#general')).toEqual({ title: 'Set #general as your alerts channel?', text: N27(20), action: 'Set alerts channel', gives: true })
+    // Keeping the channel where it is, or taking it off, gives nothing: no question.
     expect(alerts.confirm!('#ops-alerts')).toBeNull()
     expect(alerts.confirm!('None')).toBeNull()
   })
-  it('the limit is the one the list says (the smaller of the grant and the ceiling, worked out by the server)', () => {
+  it('the limit is the one the list says (the smaller of the permission and the ceiling, worked out by the server)', () => {
     for (const perDay of [1, 50, 1200]) expect(page(view(list({ on: true, perDay })), 'admin').rows.find(r => r.title === 'Alerts channel')!.desc).toBe(N27(perDay))
-  })
-  it("the Inhouse team is told its mark gives no permission, and isn't asked", () => {
-    const alerts = page(view(list(ON)), 'inhouse').rows.find(r => r.title === 'Alerts channel')!
-    expect(alerts.desc).toBe("Approvals, questions and problems post here. Marking it gives no permission: only an admin's mark lets the agent post here without asking.")
-    expect(alerts.confirm).toBeUndefined()
   })
 })
 
 describe('while posting is off (failure 3)', () => {
-  it('says "once posting is switched on", shows no number and asks nothing', () => {
+  it('says "once Slack posting is turned on", shows no number and asks nothing', () => {
     const { rows } = page(view(list(OFF)), 'admin')
     const alerts = rows.find(r => r.title === 'Alerts channel')!
-    expect(alerts.desc).toBe('Approvals, questions and problems post here. Once posting is switched on, marking a channel lets the agent post there without asking.')
+    expect(alerts.desc).toBe(`${ALERTS} Picking a channel turns on auto-approval once Slack posting is turned on.`)
     expect(alerts.confirm).toBeUndefined()
     const row = rows.find(r => r.title === '#ops-alerts')!
-    expect(row.desc).toContain('once posting is switched on')
-    for (const r of rows) expect(`${r.title} ${r.desc}`, r.title).not.toMatch(/\d+ posts? a day/)
-    expect(alertsDisclosure(OFF, 'admin')).not.toMatch(/\d/)
+    expect(row.desc).toContain('until Slack posting is turned on')
+    for (const r of rows) expect(`${r.title} ${r.desc}`, r.title).not.toMatch(/\d+ messages a day/)
+    expect(alertsDisclosure(OFF)).not.toMatch(/\d/)
   })
 })
 
 describe("the alerts channel's row (failure 4)", () => {
-  it('with a standing permission: says so with its limit, and an admin gets a way to Always allowed', () => {
+  it('with an auto-approval: says so with its limit, and an admin gets a way to Auto-approvals', () => {
     const { rows, opened } = page(view(list(ON, true)), 'admin')
-    expect(rows.find(r => r.title === '#ops-alerts')!.desc).toBe('The alerts channel. Standing permission: the agent posts here without asking, up to 20 posts a day. Approvals, questions and problems post here too.')
-    const held = rows.find(r => r.title === 'Standing permission')!
-    expect([held.kind, held.value, held.desc]).toEqual(['button', 'Open Always allowed', 'To stop the agent posting to #ops-alerts without asking, remove it in Always allowed.'])
+    expect(rows.find(r => r.title === '#ops-alerts')!.desc).toBe('Alerts channel. Auto-approval is on: your Inhouse agent can post here without asking, up to 20 messages a day. Approvals, questions and issues also post here.')
+    const held = rows.find(r => r.title === 'Auto-approval')!
+    expect([held.kind, held.value, held.desc]).toEqual(['button', 'Open auto-approvals', 'Your Inhouse agent can post to #ops-alerts without asking. Remove this in Auto-approvals.'])
     held.onClick!()
     expect(opened).toEqual(['you-permissions'])
   })
-  it("a member and the Inhouse team read that it exists, with no button to a list they can't remove it from", () => {
-    for (const role of ['member', 'inhouse'] as const) {
-      const held = page(view(list(ON, true), role === 'inhouse'), role).rows.find(r => r.title === 'Standing permission')!
-      expect([held.kind, held.desc], role).toEqual(['value', "An admin can remove the agent's standing permission to post to #ops-alerts."])
-    }
+  it("a member reads that it exists, with no button to a list they can't remove it from", () => {
+    const held = page(view(list(ON, true)), 'member').rows.find(r => r.title === 'Auto-approval')!
+    expect([held.kind, held.desc]).toEqual(['value', 'Your Inhouse agent can post to #ops-alerts without asking. Ask an admin to remove it.'])
   })
-  it('without one: says the agent asks first while posting is on; no Standing permission row', () => {
+  it('without one: says the agent asks first while posting is on; no Auto-approval row', () => {
     const { rows } = page(view(list(ON)), 'member')
-    expect(rows.find(r => r.title === '#ops-alerts')!.desc).toBe('The alerts channel. Approvals, questions and problems post here. No standing permission: the agent asks before it posts here.')
-    expect(rows.some(r => r.title === 'Standing permission')).toBe(false)
-    expect(rows.find(r => r.title === 'Agent posts')!.desc).toContain('unless it has a standing permission there')
+    expect(rows.find(r => r.title === '#ops-alerts')!.desc).toBe('Alerts channel. Approvals, questions and issues post here. Your Inhouse agent asks before posting other messages.')
+    expect(rows.some(r => r.title === 'Auto-approval')).toBe(false)
+    expect(rows.find(r => r.title === 'Agent messages')!.desc).toContain('unless auto-approval is on')
   })
 })
 
 describe('the demo (failure 6)', () => {
-  it("says what the product says, for every posting state, permission and viewer: the product's disclosure, the limit and the way to Always allowed", () => {
+  it("says what the product says, for every posting state, permission and viewer: the product's disclosure, the limit and the way to Auto-approvals", () => {
     const words = (l: List, role: Me['role'], product: boolean) => page(view(l), role, product).rows.map(r => [r.title, r.desc, r.kind, r.value, r.confirm?.('#general') ?? null])
-    for (const posting of [ON, OFF]) for (const permission of [false, true]) for (const role of ['admin', 'member', 'inhouse'] as const) {
+    for (const posting of [ON, OFF]) for (const permission of [false, true]) for (const role of ['admin', 'member'] as const) {
       expect(words(list(posting, permission), role, false), `${posting.on} ${permission} ${role}`).toEqual(words(list(posting, permission), role, true))
     }
     const { rows } = page(view(list(ON, true)), 'admin', false)
-    expect(rows.find(r => r.title === 'Alerts channel')!.desc).toBe(N27(20))
-    expect(rows.find(r => r.title === 'Standing permission')!.value).toBe('Open Always allowed')
+    expect(rows.find(r => r.title === 'Alerts channel')!.desc).toContain('up to 20 messages a day')
+    expect(rows.find(r => r.title === 'Auto-approval')!.value).toBe('Open auto-approvals')
   })
 })

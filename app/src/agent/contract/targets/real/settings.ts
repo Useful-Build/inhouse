@@ -1,14 +1,14 @@
 // Settings, for the real targets: the seeded Admin's own and the brand's, as the suite's fixtures name them. The keys are
-// ones the Admin may write (a personal key, the brand's time zone); the technical scope is the Inhouse team's.
+// ones the Admin may write (a personal key, the brand's name and time zone).
 import type { Fixtures } from '../../targets'
 import { SEED_SETTINGS } from '../../../../../server/seed/brand'
 import type { Signer } from './me'
 
-/** One text setting, one switch, a second text setting, and a key with three values. All personal but the last (brand). */
+/** One text setting (the brand's name), one switch, a second setting, and a key with three values. The text setting and the last are the brand's, the others personal. */
 export const settingFixtures = {
-  toggleKey: 'n:weekly',
-  settingKey: 'n:channel',
-  settingValue: 'ops-alerts',
+  toggleKey: 'm:learn',
+  settingKey: 'b:name',
+  settingValue: 'Ops Alerts Co',
   otherSetting: { key: 'g:lang', value: 'Français' },
   choices: { key: 'g:tz', values: ['Europe/London', 'America/Chicago', 'Australia/Sydney'] as [string, string, string] },
 } satisfies Pick<Fixtures, 'toggleKey' | 'settingKey' | 'settingValue' | 'otherSetting' | 'choices'>
@@ -41,7 +41,7 @@ export async function resetSettings(s: Signer): Promise<void> {
   }
   const seeded = (key: string) => SEED_SETTINGS.find(([scope, k]) => scope === 'brand' && k === key)?.[2] ?? null
   for (const rec of await list('brand')) {
-    if (rec.key === settingFixtures.choices.key && rec.value !== seeded(rec.key)) await put('brand', rec.key, seeded(rec.key), rec.rev)
+    if ((rec.key === settingFixtures.choices.key || rec.key === settingFixtures.settingKey) && rec.value !== seeded(rec.key)) await put('brand', rec.key, seeded(rec.key), rec.rev)
   }
 }
 

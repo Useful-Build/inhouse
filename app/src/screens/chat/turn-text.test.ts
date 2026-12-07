@@ -35,7 +35,7 @@ describe('refusal words (U-20)', () => {
     expect(badNameWhy(`${'x'.repeat(201)}.csv`)).toBe('its name is too long')
   })
   test('the step limit points to the Inhouse team, never to Settings', () => {
-    expect(FAILURE_TEXT.max_turns).toMatch(/ask the Inhouse team to raise the limit/)
+    expect(FAILURE_TEXT.max_turns).toMatch(/ask an admin to raise the limit/)
     expect(FAILURE_TEXT.max_turns).not.toMatch(/Settings/)
   })
 })

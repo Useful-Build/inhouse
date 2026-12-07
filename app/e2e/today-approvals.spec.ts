@@ -10,7 +10,7 @@ const shot = async (page: Page, name: string) => {
   await settleAnimations(page)
   await page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: true })
 }
-// The demo's drafts wait under Needs your OK with the agent's action cards; each draft has its About row.
+// The demo's drafts wait under Needs your approval with the agent's action cards; each draft has its About row.
 const drafts = (page: Page) => page.locator('main [data-about]')
 const toast = (page: Page, text: string | RegExp) => page.locator('[data-toast]').filter({ hasText: text })
 const draft = (page: Page, title: string) => page.locator('[data-slot=card]').filter({ has: page.getByRole('heading', { level: 2, name: title, exact: true }) })
@@ -110,7 +110,7 @@ test('Approvals, First day: nothing is waiting, said once, with the way back to 
   await start(page, '#/approvals', 'First day')
   const empty = page.locator('[data-approvals-empty]')
   await expect(empty).toContainText('Nothing is waiting for you.')
-  await expect(empty).toContainText('When your agent wants to change something, or needs an answer, it asks here first.')
+  await expect(empty).toContainText('When your Inhouse agent wants to change something, or needs an answer, it asks here first.')
   await expect(page.getByRole('combobox', { name: /^Sort drafts/ })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Approve all low-risk' })).toHaveCount(0)
   expect(await cutText(page)).toEqual([])

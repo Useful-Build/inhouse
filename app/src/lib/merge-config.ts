@@ -18,7 +18,7 @@ export const appMergeConfig: ConfigExtension<string, string> = {
         'screen-gutter', 'screen-gutter-sm', 'menu-message', 'menu-attach', 'menu-tools', 'menu-mode', 'menu-mode-phone', 'menu-account', 'popover-notifications', 'select-menu', 'problem-panel', 'activity-panel', 'library',
         'window-sm', 'window-md', 'window-lg', 'window-xl', /* PR 5 */ 'prose-measure', 'answer-measure'],
       spacing: ['select-height', 'below-topbar', 'playhead', 'playhead-offset', 'bar-tick', 'today-top', 'today-rest', 'chat-empty-top',
-        'viewer-image', 'card-name', 'card-meta', 'today-status', 'toast', 'trace-label', 'safe-bottom', 'composer-input', 'window', 'window-sm', 'window-lg',
+        'viewer-image', 'card-name', 'card-meta', 'toast', 'trace-label', 'safe-bottom', 'composer-input', 'window', 'window-sm', 'window-lg',
         'window-max', 'window-max-lg', 'window-wide', 'window-center', 'window-max-wide',
         /* PR 5 */ 'selection-room'],
       // Documentation only: tailwind-merge v3 already reads any text-, bg- or border- name as a colour.
@@ -29,7 +29,7 @@ export const appMergeConfig: ConfigExtension<string, string> = {
     classGroups: {
       'bg-image': [{ bg: ['topbar-fade', 'hatch-wait', 'hatch-approval', 'dot-grid', 'dot-grid-live', 'dot-grid-tool', 'sheet-fade'] }],
       'border-w': [{ border: ['hairline'] }],
-      'grid-cols': [{ 'grid-cols': ['cards-sm', 'cards', 'cards-lg', 'cards-wide', 'library-list', 'usage-totals', 'trace-stats', 'trace'] }],
+      'grid-cols': [{ 'grid-cols': ['cards-sm', 'cards', 'cards-lg', 'library-list', 'usage-totals', 'trace-stats', 'trace'] }],
       // The stacking layers (--app-z-*): z has no theme scale in tailwind-merge.
       z: [{ z: ['raised', 'sidebar', 'composer', 'window-scrim', 'window', 'bar', 'trace-scrim', 'trace', 'confirm-scrim', 'confirm', 'toast', 'dev'] }],
     },

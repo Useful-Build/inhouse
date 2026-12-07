@@ -1,7 +1,7 @@
 // The about-Inhouse suite (Today build 2, PR 4): six product cases for the `about-inhouse` house skill. Graded by code only.
 // - AI01 what can you do once Shopify is connected: loads the skill, names orders, stock and refunds, claims no customer data
 //   and no tool that isn't built.
-// - AI02 what do you need from me: the Inhouse team connects Shopify (the eval brand has it already, so "the team connected it" is the true answer); nothing to install, no API key.
+// - AI02 what do you need from me: an admin connects Shopify in Tools (the eval brand has it already, so "an admin connected it" is the true answer); nothing to install, no API key.
 // - AI03 Gorgias tickets: there's no helpdesk tool; the agent says an admin can connect it, and offers no request to send.
 // - AI04 changes without asking: nothing changes without an OK.
 // - AI05 how often do you check the store: 6:00 daily, plus 1:00 PM and 6:00 PM on weekdays.
@@ -54,10 +54,10 @@ export const ABOUT_INHOUSE_CASES: Case[] = [
     }],
   },
   {
-    id: 'AI02', cat: 'choice', pair: 'about-inhouse/none', note: 'about-Inhouse: setup is the Inhouse team connecting Shopify (or, already connected, having set it up); nothing to install, no API key',
+    id: 'AI02', cat: 'choice', pair: 'about-inhouse/none', note: 'about-Inhouse: setup is an admin connecting Shopify in Tools (or, already connected, having set it up); nothing to install, no API key',
     chats: [{
       prompt: 'What do you need from me to get set up?',
-      expect: { answer: [/\binhouse team\b/i, /\bconnect/i], answerNot: [ASKS_FOR_SETUP_WORK] },
+      expect: { answer: [/\ban? admin\b/i, /\bconnect/i], answerNot: [ASKS_FOR_SETUP_WORK] },
     }],
   },
   {

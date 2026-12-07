@@ -94,7 +94,7 @@ export function ProblemPanel() {
 
   // The brief: what's at risk, then what the agent drafted (at Watch and once handled, what it saw).
   const risk = <>{hasAmount(p.cost) && <><b className="font-semibold text-foreground tabular-nums">{fmtMoney(p.cost, display())}</b>{' '}</>}{sentence(p.costNote)}</>
-  const second = watch || dv.mode === 'handled' ? sentence(p.sub) : `Your agent drafted a fix: ${lower1(sentence(dv.draftTitle))}`
+  const second = watch || dv.mode === 'handled' ? sentence(p.sub) : `Your Inhouse agent drafted a fix: ${lower1(sentence(dv.draftTitle))}`
 
   const found = foundView(p)
   const tools = andList(p.sources.map(s => s.name).filter((v, i, a) => a.indexOf(v) === i))

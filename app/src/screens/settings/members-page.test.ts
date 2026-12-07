@@ -35,7 +35,7 @@ describe('a member as text', () => {
     const members = rows('team-members', env()).filter(r => r.key?.startsWith('p:'))
     const dana = members.find(r => r.title === 'Dana Kim')!
     expect(dana.remove!.text).not.toMatch(/approv|rule/i)
-    expect(dana.remove!.text).toBe('Dana loses access to Inhouse. The audit log keeps what Dana did.')
+    expect(dana.remove!.text).toBe('Dana will lose access to Inhouse. Their past actions stay in the audit log.')
     for (const r of members) { expect(r.display, r.title).toBeUndefined(); expect(r.tag ?? '', r.title).not.toMatch(/approver/i) }
   })
   it('puts no separator before the role of a person with no job title', () => {

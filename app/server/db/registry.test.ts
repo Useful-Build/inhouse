@@ -42,7 +42,7 @@ describe('person keys', () => {
     const memberValued = SETTING_KEY_EXAMPLES.filter(key => {
       const spec = settingSpec(key)
       if (!spec) throw new Error(`${key} has no spec`)
-      // A value that names a member: takes a member id but not free text (g:name, n:channel, t:signs and g:mode take
+      // A value that names a member: takes a member id but not free text (g:name and g:mode take
       // any short text, member ids included, and are logged redacted; they aren't member references).
       return spec.value.safeParse('m_abc123').success && !spec.value.safeParse('Some free text').success
     })

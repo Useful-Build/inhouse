@@ -213,14 +213,14 @@ test("Phone: Usage shows the capped state for a low saved cap, and there's no mo
   // Team settings are read on a phone, so the cap is set at a desktop width first.
   await page.setViewportSize({ width: 1440, height: 900 })
   await start(page, fx, '#/settings/team-spend')
-  const cap = page.getByRole('textbox', { name: 'Monthly cap' })
+  const cap = page.getByRole('textbox', { name: 'Monthly spending limit' })
   await cap.fill('$50')
   await cap.blur()
   await expect(page.locator('[data-toast]').filter({ hasText: 'Saved' })).toBeVisible()
   await page.setViewportSize({ width: 390, height: 844 })
   await page.evaluate(() => { location.hash = '#/usage' })
   await expect(page.getByText('$78.40 of $50', { exact: true })).toBeVisible()
-  await expect(page.getByText('Cap reached with 14 days of the month left')).toBeVisible()
+  await expect(page.getByText('Spending limit reached with 14 days of the month left')).toBeVisible()
   // November is the first month with spend (the first tool was connected on Nov 2), the only one: no month picker.
   await expect(page.getByRole('combobox', { name: /^Month/ })).toHaveCount(0)
   await noSidewaysScroll(page)

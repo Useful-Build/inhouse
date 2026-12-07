@@ -33,7 +33,7 @@ function world(o: { marked?: string | null } = {}) {
   // The demo starts with Larkdesk marked "members can approve" (mock.ts `DEMO_SETTINGS`).
   let marked: string | null = o.marked === undefined ? 'mcp:larkdesk' : o.marked
   const a = new MockActions({
-    now: () => now, shown: () => shown, hasTool: t => t !== 'slack' || slack, listedChannels: () => listed, meId: 'm_sam', memberId: id => `m_${id}`, role: () => role, session: 'testsession0', paused: () => paused,
+    now: () => now, shown: () => shown, hasTool: t => t !== 'slack' || slack, listedChannels: () => listed, meId: 'm_sam', meName: () => 'Sam', memberId: id => `m_${id}`, role: () => role, session: 'testsession0', paused: () => paused,
     membersApprove: () => marked,
     changed: u => { changed.push(u) }, sentBack: u => { sentBack.push(u) }, handedOver: u => { handedOver.push(u) },
   })
@@ -58,7 +58,7 @@ const CLOSE = 'Use larkdesk_close_ticket in Larkdesk'
 const SENT_TEXT = 'Sent.'
 const FAILED_TEXT = 'It didn’t go out.'
 const NEEDS_CHECK_TEXT = 'It isn’t clear whether this went out. Check in the tool, then say whether it did.'
-const LAPSE_TEXT = { paused: 'The agent was paused, so this needs your OK again.', permission_removed: 'The permission was removed, so this needs your OK again.', channel_not_listed: 'The channel isn’t listed any more, so this needs your OK again.' }
+const LAPSE_TEXT = { paused: 'Your Inhouse agent was paused, so this needs your approval again.', permission_removed: 'The auto-approval was removed, so this needs your approval again.', channel_not_listed: 'The channel isn’t listed any more, so this needs your approval again.' }
 const refused = (run: () => unknown) => { try { run() } catch (e) { return e as AgentError } throw new Error('not refused') }
 
 describe('the demo actions', () => {
@@ -241,7 +241,7 @@ describe('the write on an unreviewed tool (M4-U2b)', () => {
       a.handOver()
       expect(a.get(mine.id)).toMatchObject({ state: 'approved', approverKind: 'person' })
       tick(DEMO_HOLD_MS)
-      expect(a.get(mine.id)).toMatchObject({ state: 'waiting', lapsed: 'The approver can no longer approve this, so it needs an OK again.', approverKind: 'admins', waitingFor: 'an admin', can: { approve: false, withdraw: true } })
+      expect(a.get(mine.id)).toMatchObject({ state: 'waiting', lapsed: 'The approver can no longer approve this, so it needs approval again.', approverKind: 'admins', waitingFor: 'an admin', can: { approve: false, withdraw: true } })
       mark('mcp:larkdesk')
       expect(a.get(mine.id)).toMatchObject({ approverKind: 'admins' })
     }
@@ -255,7 +255,7 @@ describe('the write on an unreviewed tool (M4-U2b)', () => {
       mark('mcp:larkdesk')
       a.handOver()
       tick(DEMO_HOLD_MS)
-      expect(a.get(mine.id)).toMatchObject({ state: 'waiting', lapsed: 'The approver can no longer approve this, so it needs an OK again.', approverKind: 'admins' })
+      expect(a.get(mine.id)).toMatchObject({ state: 'waiting', lapsed: 'The approver can no longer approve this, so it needs approval again.', approverKind: 'admins' })
     }
   })
   test('the same tool saved again while it waits is a new revision: it goes to the admins (PR #915 GPT H2)', () => {
@@ -333,7 +333,7 @@ describe('asking first and Always allow (the demo catch-up, PR 1)', () => {
     // The nudged Slack post makes the Slack one (beside the Monday reorder list's, which covers that routine only); a second Always allow for an operation already granted makes no other.
     const post = byTitle(a, POST)
     a.answer(post.id, post.rev, 'always')
-    expect(a.permissions().filter(p => p.holder.kind === 'member' && p.holder.memberId === 'm_sam').map(p => p.title).sort()).toEqual(['Add stock', 'Add tags to orders', 'Post messages to a channel', 'Post messages to a channel'])
+    expect(a.permissions().filter(p => p.holder.kind === 'member' && p.holder.memberId === 'm_sam').map(p => p.title).sort()).toEqual(['Add stock', 'Add tags to orders', 'Post messages to Slack', 'Post messages to Slack'])
     a.reset()
     expect(a.permissions().map(p => p.id)).toEqual(['pg_demoReorderListPost000', 'pg_demoDanaOpsAlerts00000', 'pg_demoAddStock0000000000'])
   })
@@ -363,8 +363,8 @@ describe('asking first and Always allow (the demo catch-up, PR 1)', () => {
     const list = a.permissions()
     for (const p of list) PermissionSchema.parse(p)
     expect(list.map(p => [p.title, p.scope, p.holder.kind === 'member' ? p.holder.memberId : null, p.limits.effectivePerDay, p.limits.unitsMax, p.limits.unitsLabel])).toEqual([
-      ['Post messages to a channel', '#ops-alerts', 'm_sam', 50, 1, 'posts'],
-      ['Post messages to a channel', '#ops-alerts', 'm_dana', 50, 1, 'posts'],
+      ['Post messages to Slack', '#ops-alerts', 'm_sam', 50, 1, 'posts'],
+      ['Post messages to Slack', '#ops-alerts', 'm_dana', 50, 1, 'posts'],
       ['Add stock', 'northline-outdoor', 'm_sam', 200, 50, 'stock units'],
     ])
     // The first is a routine grant, and names its routine; the others are people's.

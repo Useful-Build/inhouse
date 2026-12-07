@@ -4,7 +4,7 @@
 //  1. a page, the Settings menu or the command palette shows a stage word ("Watch", "Act", "Run", "stage") or a stage tag
 //     (a lock badge whose screen reader text says "included in a later stage");
 //  2. Stage and plan is still in the Settings menu, or a link to it still opens it;
-//  3. the view follows the stored Watch: Approvals shows the "In Act, ..." block, or Spending cap's Pause button is
+//  3. the view follows the stored Watch: Approvals shows the "In Act, ..." block, or Spending limits' Pause button is
 //     locked (it works from Act), or a click on it doesn't pause and resume the brand;
 //  4. a skill's page still shows the stage it works from.
 // The audit log is not walked: it is history, and lines written before the retirement keep their words.
@@ -36,11 +36,11 @@ const PAGES: [hash: string, heading: string][] = [
   ['#/today', ''], ['#/approvals', 'Approvals'], ['#/activity', 'Activity'], ['#/library', ''],
   ['#/routines', 'Routines'], ['#/skills', 'Skills'], ['#/tools', 'Tools'], ['#/usage', 'Usage'],
 ]
-/** The product's Settings pages for an Admin, but the audit log (see above). Slack notices shows only with Slack connected. */
+/** The product's Settings pages for an Admin, but the audit log (see above). Slack notifications shows only with Slack connected. */
 const SETTINGS: [tab: string, heading: string][] = [
-  ['you-general', 'General'], ['you-memory', 'Memory'], ['you-permissions', 'Always allowed'], ['team-agent', 'Inhouse agent'],
-  ['team-modes', 'Models'], ['team-memory', 'Team memory'], ['team-spend', 'Spending cap'], ['team-members', 'Members'],
-  ['team-data', 'Data and access'],
+  ['you-general', 'General'], ['you-memory', 'Memory'], ['you-permissions', 'Auto-approvals'], ['team-agent', 'Inhouse agent'],
+  ['team-modes', 'Models'], ['team-memory', 'Team memory'], ['team-spend', 'Spending limits'], ['team-members', 'Members'],
+  ['team-data', 'Data and privacy'],
 ]
 
 test('No page an Admin opens names a stage or shows a stage tag', async ({ page, context }) => {
@@ -88,7 +88,7 @@ test('Stage and plan is gone: not in the Settings menu or the command palette, a
   await expect(page.locator('[data-toast]').filter({ hasText: "That page doesn't exist. You're on General." })).toBeVisible()
   if (phone(page)) await page.getByRole('button', { name: 'Back to settings' }).click()
   const nav = page.getByRole('navigation', { name: 'Settings' })
-  await expect(nav.getByRole('button', { name: 'Data and access', exact: true })).toBeVisible()
+  await expect(nav.getByRole('button', { name: 'Data and privacy', exact: true })).toBeVisible()
   await expect(nav.getByRole('button', { name: 'Stage and plan', exact: true })).toHaveCount(0)
   await expectNoStageWords(page, 'the Settings menu')
 
@@ -96,7 +96,7 @@ test('Stage and plan is gone: not in the Settings menu or the command palette, a
   test.skip(phone(page), 'the command palette is a keyboard shortcut on a computer')
   await page.keyboard.press('ControlOrMeta+K')
   const palette = page.getByRole('dialog')
-  await expect(palette.getByRole('option', { name: /Data and access/ })).toBeVisible()
+  await expect(palette.getByRole('option', { name: /Data and privacy/ })).toBeVisible()
   await expect(palette.getByRole('option', { name: /Stage and plan/ })).toHaveCount(0)
   const text = await palette.evaluate(d => d.textContent ?? '')
   expect(text).not.toMatch(STAGE_NAME)
@@ -115,7 +115,7 @@ test('The view is pinned to Act whatever the stored stage: Approvals has no "In 
   const admin = actor('admin')
   try {
     await open(page, 'admin', '#/settings/team-spend')
-    await expect(page.getByRole('heading', { level: 1, name: 'Spending cap', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Spending limits', exact: true })).toBeVisible()
     const main = page.getByRole('main')
     const pause = main.getByRole('button', { name: 'Pause Inhouse agent', exact: true })
     await expect(pause).toBeEnabled()

@@ -21,7 +21,7 @@ export const jobEndTitle = (outcome: JobOutcome): string => (outcome === 'done' 
 export const JOB_END_TEXT: Readonly<Record<JobOutcome, string>> = {
   done: 'Your Inhouse agent finished this task. Its answer is above.',
   failed: 'Something went wrong, so it stopped. You can ask again.',
-  budget: 'It reached the most one job may spend. An admin can raise the job budget in Settings.',
+  budget: 'It reached the most one job may spend. An admin can raise the per-job limit in Settings.',
   cancelled: 'It was stopped before it finished.',
   time: 'It reached the 8-hour limit for one job.',
   stuck: 'It stopped making progress, so it was stopped.',

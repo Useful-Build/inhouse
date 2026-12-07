@@ -17,8 +17,15 @@ import { agent, demo } from '../agent'
 import { demoEnabled } from '../shell/demo'
 import { useCan } from '../state/can'
 
-/** Words a settings page is also found by, by its tab: Models was called Thinking modes. */
-const EXTRA: Record<string, string[]> = { 'team-modes': ['thinking', 'models'] }
+/** Words a settings page is also found by, by its tab: its earlier names (Thinking modes, Always allowed, ceiling, cap, budget, notices, access). */
+const EXTRA: Record<string, string[]> = {
+  'team-modes': ['thinking', 'models'],
+  'you-permissions': ['always allowed'],
+  'team-ceiling': ['ceiling'],
+  'team-spend': ['cap', 'budget'],
+  'team-slack': ['notices'],
+  'team-data': ['access'],
+}
 
 /** Search matches what an item shows and its keywords, not its internal value (an id). */
 const filter = (_value: string, search: string, keywords?: string[]) => defaultFilter(keywords?.join(' ') ?? '', search)

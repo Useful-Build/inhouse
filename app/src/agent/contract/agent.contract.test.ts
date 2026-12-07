@@ -1089,7 +1089,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       // the demo seeds an action too, `seedAction` no longer tells the targets apart.
       if (t.name === 'mock') {
         expect((await c.questions()).map(q => [q.state, q.chatId, q.options.length])).toEqual([['open', 'order-tags', 2], ['open', null, 2]])
-        expect((await c.permissions()).map(p => p.title)).toEqual(['Post messages to a channel', 'Post messages to a channel', 'Add stock'])
+        expect((await c.permissions()).map(p => p.title)).toEqual(['Post messages to Slack', 'Post messages to Slack', 'Add stock'])
         expect((await c.actions()).map(a => [a.kind, a.state, a.approverKind, a.batch?.itemCount ?? null])).toEqual([
           ['exact', 'waiting', 'person', 450], ['exact', 'waiting', 'person', 12], ['ask', 'waiting', 'person', null], ['exact', 'waiting', 'admins', null],
           ['ask', 'sent', 'person', null], ['exact', 'sent', 'person', 450], ['ask', 'sent', 'person', null], ['exact', 'sent', 'person', null],
@@ -1826,7 +1826,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       }
       expect((await refusal(t.client.setToggle('no:such-key', true))).code).toBe('invalid')
       expect((await refusal(t.client.setToggle(fx.settingKey, true))).code, 'a text setting is not a switch').toBe('invalid')
-      expect((await refusal(t.client.setSetting('n:slack', 'yes'))).code, 'a switch is not text').toBe('invalid')
+      expect((await refusal(t.client.setSetting('m:learn', 'yes'))).code, 'a switch is not text').toBe('invalid')
       expect(t.client.getSnapshot(), 'nothing was written').toBe(snap)
       expect(notices.every(n => n.type === 'error' && n.code === 'invalid')).toBe(true)
     })
@@ -1848,8 +1848,8 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
         await t.client.setSetting(key, null)
         expect(t.client.getSnapshot().settings[key]).toBeUndefined()
       }
-      await t.client.setToggle('n:slack', true)
-      expect(t.client.getSnapshot().toggles['n:slack']).toBe(true)
+      await t.client.setToggle('m:learn', true)
+      expect(t.client.getSnapshot().toggles['m:learn']).toBe(true)
     })
 
     test('setPhoto for a member that does not exist is not found', async () => {

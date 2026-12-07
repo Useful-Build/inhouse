@@ -19,7 +19,7 @@ const badge = (page: Page) => page.getByRole('navigation', { name: 'Main' }).get
 const ASKS = 9
 const card = (page: Page, title: string) => page.getByRole('article').filter({ hasText: title })
 const toast = (page: Page, text: string | RegExp) => page.locator('[data-toast]').filter({ hasText: text })
-// The demo's drafts wait under Needs your OK with the agent's cards; each has its About row.
+// The demo's drafts wait under Needs your approval with the agent's cards; each has its About row.
 const drafts = (page: Page) => page.locator('main [data-about]')
 const moreItem = async (page: Page, title: string, item: string) => {
   await draft(page, title).getByRole('button', { name: 'More' }).click()

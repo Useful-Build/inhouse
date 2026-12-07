@@ -34,7 +34,7 @@ export function toProblem(item: TodayItem, currency: string, createdAtMs: number
 }
 
 const AMBER = '#b97a14'
-const CHECK_NEXT = 'Ask the Inhouse team to check the Shopify connection'
+const CHECK_NEXT = 'Ask an admin to check the Shopify connection'
 
 /** The status card's fixed texts (no model words). */
 function words(c: Card): { title: string; sub: string; next: string } {

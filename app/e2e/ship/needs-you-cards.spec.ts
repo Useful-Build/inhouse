@@ -70,7 +70,7 @@ test('S2: Review draft opens the review window: the brief, what it checked, the 
   await expect(p.getByRole('heading', { name: KESTREL })).toBeVisible()
   // A two-sentence brief: what's at risk, then what the agent drafted. No progress steps or fact tiles.
   await expect(p).toContainText('in sales at risk.')
-  await expect(p).toContainText('Your agent drafted a fix: reorder 600 Ridge 30L Packs.')
+  await expect(p).toContainText('Your Inhouse agent drafted a fix: reorder 600 Ridge 30L Packs.')
   await expect(p.getByRole('list', { name: 'Progress' })).toHaveCount(0)
   // "1 of N" steps through the cards on Today that need you.
   await expect(p).toContainText(/\b\d of 6\b/)

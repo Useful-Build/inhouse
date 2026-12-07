@@ -344,7 +344,7 @@ describe('sending (failure 3)', () => {
     expect(await itemsOf(db, b.id)).toEqual([])
     // #501: its card says why, and where its changes went.
     const [old] = await cardsOf(db, [(await rowOf(db, b.id))!], ME, now)
-    expect(old!.lapsed).toBe('Nothing here went out. Its changes moved to a new card. This kind of action was turned off, so this needs your OK again.')
+    expect(old!.lapsed).toBe('Nothing here went out. Its changes moved to a new card. This kind of action was turned off, so this needs your approval again.')
     const rest = await db.prepare("SELECT * FROM outbox_actions WHERE kind = 'batch' AND id <> ?").bind(b.id).first<OutboxActionRow>()
     expect(rest).toMatchObject({ state: 'waiting', items_n: 3, lapsed_reason: 'over_ceiling' })
     const line = await db.prepare("SELECT args_json FROM audit_log WHERE action = 'action.lapsed' AND target_id = ?").bind(b.id).first<{ args_json: string }>()

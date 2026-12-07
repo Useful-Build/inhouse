@@ -18,9 +18,9 @@ type Scenario = typeof SCENARIOS[number]
 const dayOne = (s: Scenario) => s === 'First day' || s === 'Setup hidden'
 
 const SETTINGS: [string, string][] = [
-  ['you-general', 'General'], ['you-memory', 'Memory'], ['you-permissions', 'Always allowed'],
+  ['you-general', 'General'], ['you-memory', 'Memory'], ['you-permissions', 'Auto-approvals'],
   ['team-agent', 'Inhouse agent'], ['team-modes', 'Models'], ['team-memory', 'Team memory'], ['team-members', 'Members'],
-  ['team-spend', 'Spending cap'], ['team-data', 'Data and access'], ['team-audit', 'Audit log'],
+  ['team-spend', 'Spending limits'], ['team-data', 'Data and privacy'], ['team-audit', 'Audit log'],
 ]
 /** Each route with the marker that proves that route has rendered (not the page before it). */
 const ROUTES: [string, (p: Page) => Locator][] = [
@@ -115,7 +115,7 @@ for (const size of SIZES) {
 
         // Every button in Settings that opens a window: the Members page's own Invite window.
         for (const [id, title, button, window] of [
-          ['team-members', 'Members', 'Invite', 'Invite someone'],
+          ['team-members', 'Members', 'Invite member', 'Invite a member'],
         ]) {
           await go(page, `#/settings/${id}`)
           await expect(page.getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible()
@@ -215,7 +215,7 @@ for (const size of SIZES) {
           await rows.nth(i).click()
           const sheet = page.getByRole('dialog')
           await expect(sheet).toBeVisible()
-          const how = sheet.getByRole('button', { name: 'How your agent worked it out' })
+          const how = sheet.getByRole('button', { name: 'How your Inhouse agent worked it out' })
           if (await how.count()) {
             await how.click()
             // Each step is one plain sentence: a capital, a full stop, and no timings or costs.
@@ -320,7 +320,7 @@ for (const size of SIZES) {
           await page.locator('[data-composer]').getByRole('button', { name: 'Send' }).click()
           if (scenario === 'Cap reached') {
             // Chats stop at the cap (decision L-A8): the question is refused with the cap notice, so there is no new trace.
-            await expect(main.getByText("Your team has reached its spending cap, so this answer didn't run.").last()).toBeVisible({ timeout: 30_000 })
+            await expect(main.getByText("Your team has reached its spending limit, so this answer didn't run.").last()).toBeVisible({ timeout: 30_000 })
             await expect(main.getByRole('button', { name: /\d+ steps/ })).toHaveCount(before)
             await check(page, `${label} routine refused at the cap`)
           } else {

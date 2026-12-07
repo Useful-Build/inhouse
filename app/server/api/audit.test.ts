@@ -97,9 +97,9 @@ describe('fix round 1', () => {
 
   it('reads and exports an old setting line whose key left the registry or is no longer audit-safe, showing no value', async () => {
     await insertLine('setting.changed', { scope: 'brand', key: 'x:retired', value: 'Old Secret' })
-    await insertLine('setting.changed', { scope: 'personal', key: 'n:channel', value: 'Another Secret' })
+    await insertLine('setting.changed', { scope: 'personal', key: 'n:gone', value: 'Another Secret' })
     const lines = await allLines(100)
-    expect(lines.slice(0, 2).map(l => l.detail)).toEqual(['Send alerts to: changed (not shown)', 'x:retired: changed (not shown)'])
+    expect(lines.slice(0, 2).map(l => l.detail)).toEqual(['n:gone: changed (not shown)', 'x:retired: changed (not shown)'])
     const csv = await csvOf()
     expect(csv).toContain('x:retired: changed (not shown)')
     expect(csv + JSON.stringify(lines)).not.toMatch(/Secret/)
