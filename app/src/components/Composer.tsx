@@ -5,6 +5,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ChangeEvent, ClipboardEvent, DragEvent, ReactElement } from 'react'
 import { agent, demo } from '../agent'
 import type { Attachment } from '../agent/types'
+import { focusAtEnd } from '../lib/focus-field'
 import { showComposerDemoStubs } from '../lib/product-flow'
 import { dropFile, keepFile } from '../state/pending-files'
 import { activeMode, emptyToolsNote, modelsReady, readingTools, thinkingModes, toolCounts, toolDetail } from '../state/derive'
@@ -150,7 +151,8 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
 
   // A chat that opens takes focus, on desktop only: on a phone it would pop the keyboard on every navigation.
   useEffect(() => {
-    if (variant === 'chat' && !window.matchMedia(PHONE_QUERY).matches) inputRef.current?.focus({ preventScroll: true })
+    const el = inputRef.current
+    if (variant === 'chat' && el && !window.matchMedia(PHONE_QUERY).matches) focusAtEnd(el, { preventScroll: true })
   }, [variant, chatKey])
 
   // setComposerText({ focus: true }): focus the field with the caret after the text.
@@ -158,8 +160,7 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
     if (!composerFocus) return
     const el = inputRef.current
     if (!el) return
-    el.focus()
-    el.setSelectionRange(el.value.length, el.value.length)
+    focusAtEnd(el)
   }, [composerFocus])
 
   // No field-sizing: measure the field (its CSS max-height caps it at 8 lines), again when the window resizes or rotates.

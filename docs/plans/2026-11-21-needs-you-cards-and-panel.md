@@ -1,5 +1,7 @@
 # Needs you cards, Approvals cards and the review panel: design hand-off
 
+> **Status (2026-12-07):** Done: built in #226 (and polished in #359). It stays at this path because a ship spec cites it. What's current: [docs/README.md](../README.md).
+
 Status: design approved by Wasim on 2026-11-21. Not scheduled. Build it when the roadmap reaches it.
 
 This is a visual redesign of three components. It's a hand-off for a coding agent: what to build, which tokens to

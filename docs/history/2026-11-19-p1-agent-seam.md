@@ -1,7 +1,9 @@
 # P1: the agent seam (`fleet/agent-seam`)
 
+> **Status (2026-12-07):** Done: built and merged in #85. What's current: [docs/README.md](../README.md).
+
 Status: locked and approved by Wasim, 2026-11-19. Built; every piece merged, the final PR into `main` next. Phase plan under the backend plan
-(`docs/plans/2026-11-19-backend.md`, "Phases" and "Phase schedule (waves)"). Common rules for every phase (landing,
+(`docs/history/2026-11-19-backend.md`, "Phases" and "Phase schedule (waves)"). Common rules for every phase (landing,
 reviews, seats, scrub) are in that schedule section and aren't repeated here.
 
 Progress: tracked in the backend plan's "Implementation progress" section, entry P1. Read it before you start

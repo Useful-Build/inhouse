@@ -1,7 +1,9 @@
 # P2: backend core (`fleet/backend-core`)
 
+> **Status (2026-12-07):** Done: built and merged in #121. What's current: [docs/README.md](../README.md).
+
 Status: built; closing pieces in review. Locked and approved by Wasim, 2026-11-19. Phase plan under the backend plan
-(`docs/plans/2026-11-19-backend.md`). Common rules are in its "Phase schedule (waves)" section.
+(`docs/history/2026-11-19-backend.md`). Common rules are in its "Phase schedule (waves)" section.
 
 Progress: tracked in the backend plan's "Implementation progress" section, entry P2. Read it before you start
 and update it before you stop.

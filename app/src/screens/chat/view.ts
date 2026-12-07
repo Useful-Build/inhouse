@@ -34,6 +34,8 @@ export type TurnState = 'queued' | 'live' | 'done' | 'interrupted' | 'stopped' |
 export interface TurnInfo {
   turnId: string; runId: string; messageId: string; state: TurnState; text: string; quote?: string; atts: Attachment[]; at: Instant; failure?: TurnFailure
   source?: TurnSource
+  /** The picker's model the turn runs on, known from `turn.started`: the model marker can show before the answer's first part. */
+  model?: string
 }
 /** One live step emitted while a turn is running. */
 export interface LiveStep { id: string; label: string; tool?: string; /** A built-in connector's key (U-13): the row's logo. */ app?: string }
@@ -208,7 +210,7 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
       if (!t) return v
       return {
         ...v, live: ev.turnId, starting: null, thinking: t.source === 'job' ? JOB_THINKING : null, writing: false, liveSteps: [], notice: null, budgetWait: false,
-        turns: setTurn(v, ev.turnId, { state: 'live' }), queued: withoutTurn(v.queued, ev.turnId), messages: withAsked(v.messages, t),
+        turns: setTurn(v, ev.turnId, { state: 'live', model: ev.model }), queued: withoutTurn(v.queued, ev.turnId), messages: withAsked(v.messages, t),
       }
     }
     case 'part': {
