@@ -9,7 +9,8 @@ and merge PR.
 Every MCP tool available, one-click tool catalog, connect from chat, side panel for rich output, asks in the chat, the
 chat scroll fix, and the rest of the Phase 9 list.
 
-- Plan: TODO (`docs/plans/2026-12-07-*`, being written).
+- Plan: [open tools, a one-click catalog and the chat fixes](docs/plans/2026-12-07-open-tools-and-chat-fixes.md)
+  (#1043), decision [0033](docs/decisions/0033-connected-tools-switch-is-the-approval.md). Building.
 
 ## Next: fast, reliable and correct
 
