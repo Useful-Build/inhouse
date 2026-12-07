@@ -28,7 +28,7 @@ Use a connector only when the service has no MCP address of its own (a plain RES
 One line per tool the service offers: the tool, its **mark** and why, or why it was left out.
 
 - The mark is `read` only for a tool that changes nothing at the service, on any input. Anything else is `write` (including a read that has a side effect, such as marking a message seen). A tool in doubt is `write`.
-- The mark is in code, next to the tool, and is part of the tool's hash. An Admin's confirm is the authority; the mark is the floor: a tool not marked `read` can never be confirmed `read`. A `write` tool also needs the `mcp.tool.call` ceiling row on and an exact OK for each call; there is no other switch.
+- The mark is in code, next to the tool, and is part of the tool's hash. An Admin's confirm is the authority; the mark is the floor: a tool not marked `read` can never be confirmed `read`. A `write` tool also needs an Admin to confirm it as `write` and an exact OK for each call; there is no other switch.
 - Leave out what no one asked for. Every tool is text the model reads and a door it can open.
 - Name each tool as `thing_verb` (`orders_find`, `order_note_add`), at most 50 characters with the connection's name in front.
 

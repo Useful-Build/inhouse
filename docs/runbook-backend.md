@@ -97,7 +97,7 @@ Roles: the **operator** is an active Admin in the restored database who runs the
 4. Pick the backup id and write down why.
 
 **On the house: the drill.** After step 1, dispatch the ops repo's `house-restore-drill.yml` from `main`
-(`backup_id`, `operator_id`, `approved_by`; both ids are active Admins of the restored database). It runs steps 2 to 5 with app main's code into a new D1
+(`backup_id`, `operator_id`, `approved_by`; both ids are active Admins of the restored database, or `m_system` for both when it has none). It runs steps 2 to 5 with app main's code into a new D1
 `inhouse-house-restore-r<run>-<attempt>`, reads the live database only, writes R2 only under `restore/<restoreId>/`,
 rewinds no Durable Object, stops instead of deleting a live R2 object when the deletion-log replay would (the stop names
 the key; those deletions belong to the switch), and stops after `checkBeforeSwitch`; its summary says what the switch would do. It refuses to
@@ -150,7 +150,7 @@ run wrote the record: stop the other run, then run the reconcile again.
 
 **Paths you may hit.**
 - **Old team rows.** A backup from before the one-door release (decision 0032) may hold `kind='inhouse'` rows, and
-  audit lines they wrote. After Release 2 those rows are retired Admins with no sign-in. Either way they are inert:
+  audit lines they wrote. A backup taken after Release 2 holds them as retired Admins with no sign-in. A backup from before it restores at its own migration level (above), so the rows are still `kind='inhouse'` until 0902 is applied to that database. Either way they are inert:
   they can't sign in and can't be the operator or the approver. A re-appended line whose actor has no row in the
   restored database gets the "Former member" placeholder, as for any other removed person.
 - **The operator and the approver.** Each must be an active Admin in the restored database. The restored `members`

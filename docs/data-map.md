@@ -92,16 +92,16 @@ The block below is generated from the table registry (`app/ops/tables`) by `data
   leaves them within that window.
 - **Export**: "Export everything" (Data and access, route 95, Admins only) holds the stores marked yes, for the Admin asking: the
   brand's shared data whole (the audit log, the deletion log, usage, activity, routines, Today, the Library,
-  brand skills) and only the brand's own part of the rest: brand settings and memory (active or
+  brand skills, and the retired tables below) and only the brand's own part of the rest: brand settings and memory (active or
   waiting), and the caller's own personal settings, memories, photo and chats (with their messages, tool calls, files
   and file bytes). Never another person's personal rows. `members` holds person rows only, with the Members page's
   fields (no sign-in subject, no service row). Admins are not an exception: nobody gets another person's chats or
   personal rows. Each store's rule is in `app/ops/export/brand-for-caller.ts` (interim default,
   master plan standing decision 10). The ops CLI's brand export holds every store marked yes, whole. A person's export
   holds what names them.
-- **Retired tables**: `support_grants` and `team_requests` stay in the block above until Release 2 drops them
-  (decision [0032](decisions/0032-one-door-two-roles.md)). No code reads or writes them, and the export no longer
-  includes them. Their lines leave this map with the migration.
+- **Retired tables**: the app no longer uses `support_grants` or `team_requests`, but the backup, person deletion and
+  "Export everything" still carry them until Release 2 drops the tables and their `app/ops/` entries (decision
+  [0032](decisions/0032-one-door-two-roles.md)). Their lines leave this map with the migration.
 - **Deletion**: a person's deletion pseudonymises their member row (the id stays, so the audit log keeps naming them by
   id only), removes what they own and keeps references to their id. The accepted keeps say where free text that may
   name them stays, and why.

@@ -27,17 +27,17 @@ Related: [runbook-backend.md](runbook-backend.md), [data-map.md](data-map.md).
          [Shopify privacy law compliance](https://shopify.dev/docs/apps/build/compliance/privacy-law-compliance)
 - [ ] **The Slack app.** Create it in the brand's workspace (or install ours, as the brand chooses). Note the signing
       secret and bot token for a secret card (the exact steps are to confirm in the rehearsal). Keep it to the channels the brand names.
-      Its redirect URL list holds one address: the brand host plus `/api/connect/callback`. An Admin connects Slack
+      Its redirect URL list holds one address: the brand host plus `/api/connect/callback`. The hub's `CONNECT_REDIRECT_URI` is the same address (set by the ops repo's house config). An Admin connects Slack
       from the brand app (Tools, Slack, Connect) once the brand is live. Do the same at any provider where a client
       is registered by hand.
 - [ ] **Payload logging off on the brand's Anthropic key.** Create the key in the brand's own workspace, turn payload
       logging off, and check the setting reads off before the key goes on the Worker.
 
-## 2. Cloudflare Access: one application
+## 2. Cloudflare Access: one sign-in application
 
-One host, one Access application, one sign-in (decision [0032](decisions/0032-one-door-two-roles.md)). The brand's
+One host, one sign-in application (plus the path-specific Bypass app for Shopify webhooks), one sign-in (decision [0032](decisions/0032-one-door-two-roles.md)). The brand's
 people and our own people all sign in there. Ours are ordinary Admins, so their emails are in this application's
-policy and each has an Admin invite. There is no second Access application and no second host.
+policy and each has an Admin invite. There is no second sign-in application and no second host.
 
 - [ ] **Brand app**: `<brand host>`, policy allows the brand's people and the Inhouse people who need access, with
       the brand's identity provider.
@@ -45,13 +45,13 @@ policy and each has an Admin invite. There is no second Access application and n
       `/api/webhooks/shopify/*` with a Bypass policy that includes Everyone. Shopify can then reach the Worker's
       HMAC verification without signing in.
       [Cloudflare Access bypass for public endpoints](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/common-policies/#bypass-a-public-endpoint)
-- [ ] Check it: a person who is in the policy and has a member row signs in. A person who is in the policy but has no
-      member row is refused. A person who isn't in the policy never reaches the app.
+- [ ] Check it: a person in the policy with an invite signs in; one with no invite is refused (`not_invited`); one not
+      in the policy never reaches the app.
 
 ## 3. People
 
 - [ ] **The first Admin.** Create the brand's first Admin through the seed or invite step in the ops repo, with the
-      brand's own email in provider A. Sign in once as them and check the Settings page loads.
+      brand's own email, allowed by the brand Access app's policy. Sign in once as them and check the Settings page loads.
 - [ ] **Our own people.** Anyone of ours who needs access gets an Admin invite from an Admin, and their email goes
       in the brand Access policy. Remove both when they leave.
 - [ ] Record which Admin at the brand approves a restore, in writing. See Restore in the runbook.
