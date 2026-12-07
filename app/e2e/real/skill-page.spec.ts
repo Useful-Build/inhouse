@@ -96,7 +96,7 @@ test("A skill's page says only the skill's own words and the page's fixed labels
   const words = await ownWords(page)
   const allowed: (string | RegExp)[] = [
     'Skills', 'pdf', descriptionOf('pdf'), /^Changed on [A-Z][a-z]{2} \d{1,2}(, \d{4})?\.$/, 'Try in a chat',
-    'Instructions', 'Made by', 'Inhouse team', 'Who can change it',
+    'Instructions', 'Made by', 'Inhouse', 'Who can change it',
   ]
   const stray = words.filter(w => !allowed.some(a => (typeof a === 'string' ? a === w : a.test(w))))
   expect(stray, 'text on the page that is not the skill\'s own words or a fixed label').toEqual([])

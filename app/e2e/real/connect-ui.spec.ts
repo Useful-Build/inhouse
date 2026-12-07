@@ -100,6 +100,9 @@ test.describe('who sees it', () => {
     await expect(main(page).getByRole('button', { name: 'Connect a tool' })).toBeVisible()
 
     for (const who of ['dana'] as const) {
+      // Away first: the Admin's tab is on this same address, and a goto that differs by its hash alone keeps the page
+      // (and who it read as signed in) instead of loading it again as `who`.
+      await page.goto('about:blank')
       await signedIn(page, context, who, '#/tools')
       await expect(main(page).getByRole('heading', { level: 1, name: 'Tools' })).toBeVisible()
       await expect(main(page).getByRole('button', { name: 'Request a tool' })).toHaveCount(0)

@@ -234,9 +234,9 @@ test('a permission removed on Auto-approvals during a batch\'s hold: nothing goe
   const b = await requestAction(request, { memberId: leoId, chatId: leoChat }, TAG_ADD, { orderIds: orders, tags: [`hold-${run}`] })
   expect(b, JSON.stringify(b)).toMatchObject({ outcome: 'approved', action: { kind: 'batch', items_n: 4, verdict: 'run', state: 'approved' } })
   await rows.first().getByRole('button', { name: /^Remove: / }).click()
-  const ask = page.getByRole('dialog', { name: 'Stop allowing this?' }).or(page.getByRole('alertdialog', { name: 'Stop allowing this?' }))
+  const ask = page.getByRole('dialog', { name: 'Remove this auto-approval?' }).or(page.getByRole('alertdialog', { name: 'Remove this auto-approval?' }))
   await ask.getByRole('button', { name: 'Remove', exact: true }).click()
-  await expect(toast(page, 'Removed. Your Inhouse agent will ask first from now on.')).toBeVisible()
+  await expect(toast(page, 'Auto-approval removed. Your Inhouse agent will ask before doing this again.')).toBeVisible()
   const held = await call(request, leo, 'GET', `/api/actions/${b.action.id}`)
   expect(held.json.serverNow.ms, 'removed inside the hold').toBeLessThan(b.action.send_at_ms)
 

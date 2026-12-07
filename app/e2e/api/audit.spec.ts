@@ -48,7 +48,8 @@ test('every kind of write adds one line, by a member id, with no name or email i
   expect((await putSetting(request, dana, 'personal', switchKey, false)).status).toBe(200)
   expect(JSON.parse(expectOneLine(mark, 'setting.changed', danaMe.memberId).args_json)).toMatchObject({ scope: 'personal', key: switchKey, value: false })
 
-  // A personal name (about `g:name` itself, so the literal) and a free-text key: only their length and hash are kept.
+  // A personal name (about `g:name` itself, so the literal; since the unread personal keys went it is the one free-text
+  // personal key): only its length and hash are kept.
   const secretText = `Audit Rename ${crypto.randomUUID().slice(0, 8)}`
   const original = (await call(request, dana, 'GET', '/api/me')).json.name as string
   mark = auditMax()
@@ -62,23 +63,23 @@ test('every kind of write adds one line, by a member id, with no name or email i
   } finally {
     expect((await putSetting(request, dana, 'personal', 'g:name', original)).status).toBe(200)
   }
-  const textKey = someKey('personal', 'redacted')
-  const text = 'Audit free text'
-  mark = auditMax()
-  expect((await putSetting(request, dana, 'personal', textKey, text)).status).toBe(200)
-  expect(JSON.parse(expectOneLine(mark, 'setting.changed', danaMe.memberId, [text]).args_json).redacted).toMatchObject({ len: text.length })
-
   const brandKey = someKey('brand', 'enum')
   const brandValue = sampleValue(brandKey, 1)
   mark = auditMax()
   expect((await putSetting(request, admin, 'brand', brandKey, brandValue)).status).toBe(200)
   expect(JSON.parse(expectOneLine(mark, 'setting.changed', adminId).args_json)).toMatchObject({ scope: 'brand', key: brandKey, value: brandValue })
 
+  // A free-text technical key (the default model's label): redacted the same way, then put back as it was.
   const techKey = someKey('technical', 'redacted')
+  const techBefore = (await call(request, admin, 'GET', '/api/settings/technical')).json.items.find((i: { key: string }) => i.key === techKey)?.value ?? null
   const techText = 'Signed, Audit Team'
   mark = auditMax()
   expect((await putSetting(request, admin, 'technical', techKey, techText)).status).toBe(200)
-  expect(JSON.parse(expectOneLine(mark, 'setting.changed', adminId, [techText]).args_json)).toMatchObject({ scope: 'technical', key: techKey, redacted: { len: techText.length } })
+  try {
+    expect(JSON.parse(expectOneLine(mark, 'setting.changed', adminId, [techText]).args_json)).toMatchObject({ scope: 'technical', key: techKey, redacted: { len: techText.length } })
+  } finally {
+    expect((await putSetting(request, admin, 'technical', techKey, techBefore)).status).toBe(200)
+  }
 
   mark = auditMax()
   expect((await call(request, dana, 'PUT', '/api/photo', { bytes: imageBytes('image/png'), contentType: 'image/png' })).status).toBe(200)
