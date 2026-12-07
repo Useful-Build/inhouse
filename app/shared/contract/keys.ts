@@ -10,7 +10,7 @@ export const RESOURCE_KEYS = [
 
 /** The actions the UI asks `me().can` about, each tied to one access-matrix row. */
 export const CAN_KEYS = [
-  'invite', 'changeRole', 'remove', 'editBrandSettings', 'editTechnical', 'switchModel', 'grantSupport',
+  'invite', 'changeRole', 'remove', 'editBrandSettings', 'editTechnical', 'grantSupport',
   'viewMembers', 'viewAudit', 'exportAudit', 'approveMemory', 'exportData',
 ] as const
 

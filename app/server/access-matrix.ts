@@ -18,7 +18,7 @@ export const accessMatrix: readonly AccessRow[] = [
   /* 9 */ { method: 'GET', pattern: '/api/settings/brand', class: 'baseline', allow: ['member', 'admin', 'inhouse'], services: ['smoke'] },
   /* 10 */ { method: 'PUT', pattern: '/api/settings/brand/:key', class: 'baseline', allow: ['admin', 'inhouse'] },
   /* 11 */ { method: 'GET', pattern: '/api/settings/technical', class: 'technical', allow: ['member', 'admin', 'inhouse'] },
-  /* 12 */ { method: 'PUT', pattern: '/api/settings/technical/:key', class: 'technical', allow: ['inhouse', 'admin'], adminWrite: true },
+  /* 12 */ { method: 'PUT', pattern: '/api/settings/technical/:key', class: 'technical', allow: ['inhouse', 'admin'] },
   /* 13 */ { method: 'PUT', pattern: '/api/photo', class: 'personal', allow: ['member', 'admin'] },
   /* 14 */ { method: 'DELETE', pattern: '/api/photo', class: 'personal', allow: ['member', 'admin'] },
   /* 15 */ { method: 'GET', pattern: '/api/members/:id/photo', class: 'baseline', allow: ['member', 'admin', 'inhouse'] },
@@ -161,10 +161,10 @@ export const accessMatrix: readonly AccessRow[] = [
   // the question's `asked_of` decides, in its statement). Never the Inhouse team: a question is the brand's to answer.
   /* 140 */ { method: 'GET', pattern: '/api/questions', class: 'baseline', allow: ['member', 'admin'] },
   /* 141 */ { method: 'POST', pattern: '/api/questions/:id/answer', class: 'baseline', allow: ['member', 'admin'] },
-  // Stage 1 M3-C (N26): the Inhouse ceiling, "What the agent can do". Technical: the Inhouse team and admins read it
-  // (members never); the Inhouse team alone changes it, refused `writes_off` while editing is switched off (N2, `CEILING_EDIT_ON`).
+  // Stage 1 M3-C (N26): the ceiling, "What the agent can do". Technical: admins and the Inhouse team read and change it
+  // (members never), refused `writes_off` while editing is switched off (N2, `CEILING_EDIT_ON`).
   /* 150 */ { method: 'GET', pattern: '/api/ceiling', class: 'technical', allow: ['admin', 'inhouse'] },
-  /* 151 */ { method: 'PUT', pattern: '/api/ceiling/:operation', class: 'technical', allow: ['inhouse'] },
+  /* 151 */ { method: 'PUT', pattern: '/api/ceiling/:operation', class: 'technical', allow: ['admin', 'inhouse'] },
   // Stage 1 M4 (N35 to N51; section 6 of the M4 plan): a tool connected by address. Technical: the Inhouse team prepares,
   // edits, trusts, checks, confirms and removes; an Admin also reads a connection and its tools, and starts a sign-in or
   // gives a key where the connection allows it: rows 165 and 166 are `adminStep` (M4-X, N40), so an Admin passes only
@@ -194,7 +194,6 @@ export const canRows: CanRows = {
   remove: { method: 'DELETE', pattern: '/api/members/:id' },
   editBrandSettings: { method: 'PUT', pattern: '/api/settings/brand/:key' },
   editTechnical: { method: 'PUT', pattern: '/api/settings/technical/:key' },
-  switchModel: { method: 'PUT', pattern: '/api/settings/technical/:key', as: 'adminWrite' },
   grantSupport: { method: 'POST', pattern: '/api/grants' },
   viewMembers: { method: 'GET', pattern: '/api/members' },
   viewAudit: { method: 'GET', pattern: '/api/audit' },

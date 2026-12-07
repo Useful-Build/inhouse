@@ -16,10 +16,8 @@ export function allowance(row: Row, can: Can | undefined, failClosed = false, ro
   const brand = can.editBrandSettings, tech = can.editTechnical
   const own = role !== 'inhouse'
   const byKey = row.can ? can[row.can] : row.kind === 'photo' || scope === 'personal' ? own : scope === 'brand' ? brand : scope === 'technical' ? tech : true
-  // Without `editTechnical` an Admin may still turn a model off and back on (`switchModel`).
-  const sw = tech || can.switchModel
-  // A model row shows the switch to anyone who may use it, and the effort picker only to those who may edit.
-  return row.kind === 'mode' ? { control: sw, effort: tech, switch: sw } : { control: byKey, effort: byKey, switch: byKey }
+  // A model row's switch and effort picker are both technical settings.
+  return row.kind === 'mode' ? { control: tech, effort: tech, switch: tech } : { control: byKey, effort: byKey, switch: byKey }
 }
 
 /** Whether this person may add and remove websites (`t:webfetch`, a brand setting): the same rule as any brand row. */

@@ -37,8 +37,8 @@ import { runs } from '../../../shared/testing/prop-runs.ts'
 
 /** The server's access rows, as far as the Admin's `can` check reads them. */
 interface AccessRows {
-  accessMatrix: { method: string; pattern: string; class: string; allow: string[]; adminWrite?: boolean }[]
-  canRows: Record<string, { method: string; pattern: string; as?: string }>
+  accessMatrix: { method: string; pattern: string; allow: string[] }[]
+  canRows: Record<string, { method: string; pattern: string }>
 }
 const ACCESS_ROWS = '../../../server/access-matrix.ts'
 
@@ -1646,21 +1646,20 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
     test.skipIf(skipUnless('me', 'setMemberRole'))('can follows the role: an Admin may do what a Member may not, and every person may read', async () => {
       const admin = parse(MeSchema, t.client.me(), 'me()')
       if (t.capabilities.adminCanDoEverything) expect(Object.values(admin.can).every(Boolean), 'the demo Admin can do everything').toBe(true)
-      // The product's Admin can what the access rows let an Admin do: no technical write but a model's switch (`adminWrite`).
+      // The product's Admin can what the access rows let an Admin do: every row that lists admin.
       else {
         // The rows are the server's (read at run time: the client program has no Workers types to compile them with).
         const rows = (await import(/* @vite-ignore */ ACCESS_ROWS)) as AccessRows
         for (const [k, row] of Object.entries(rows.canRows)) {
           const r = rows.accessMatrix.find(x => x.method === row.method && x.pattern === row.pattern)!
-          const expected = r.class === 'technical' ? row.as === 'adminWrite' && !!r.adminWrite && r.allow.includes('admin') : r.allow.includes('admin')
-          expect(admin.can[k as keyof typeof admin.can], `an Admin's can.${k}`).toBe(expected)
+          expect(admin.can[k as keyof typeof admin.can], `an Admin's can.${k}`).toBe(r.allow.includes('admin'))
         }
       }
       await t.client.setMemberRole(fx.otherMemberId, 'admin')
       await t.client.setMemberRole(fx.me.memberId, 'member')
       const member = parse(MeSchema, t.client.me(), 'me() after the role change')
       expect(member.role).toBe('member')
-      for (const k of ['invite', 'changeRole', 'remove', 'editBrandSettings', 'editTechnical', 'switchModel', 'grantSupport'] as const) expect(member.can[k], `a Member can't ${k}`).toBe(false)
+      for (const k of ['invite', 'changeRole', 'remove', 'editBrandSettings', 'editTechnical', 'grantSupport'] as const) expect(member.can[k], `a Member can't ${k}`).toBe(false)
       for (const k of ['viewMembers', 'viewAudit', 'exportAudit'] as const) expect(member.can[k], `a Member can ${k}`).toBe(true)
     })
 

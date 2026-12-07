@@ -1,6 +1,6 @@
 // Data and access: the retention row and Export everything, as each kind of viewer sees them. Ways it can fail:
-//  1. an Admin or a Member gets a retention dropdown (the Inhouse team sets the periods), or isn't told who sets them;
-//  2. the Inhouse team gets the periods as text;
+//  1. a Member gets a retention dropdown, or isn't told who sets the periods;
+//  2. an Admin or the Inhouse team gets the periods as text;
 //  3. Next cleanup isn't the nightly cleanup's time (03:30 UTC) shown in the brand's time, or shows a past time;
 //  4. a Member is offered Export everything (route 95 is Admins and the Inhouse team under a grant);
 //  5. the product's Export builds a file in the page instead of starting the server's download, or the demo's reaches a
@@ -44,22 +44,22 @@ const row = (e: Env, title: string) => {
 const viewer = (role: Me['role'], on: readonly string[]): Me => ({
   ...agent.me()!, role, can: Object.fromEntries(CAN_KEYS.map(k => [k, on.includes(k)])) as Can,
 })
-const ADMIN = viewer('admin', ['invite', 'changeRole', 'remove', 'editBrandSettings', 'switchModel', 'grantSupport', 'viewMembers', 'viewAudit', 'exportAudit', 'approveMemory', 'exportData'])
+const ADMIN = viewer('admin', ['invite', 'changeRole', 'remove', 'editBrandSettings', 'editTechnical', 'grantSupport', 'viewMembers', 'viewAudit', 'exportAudit', 'approveMemory', 'exportData'])
 const MEMBER = viewer('member', ['viewMembers', 'viewAudit', 'exportAudit'])
-const INHOUSE = viewer('inhouse', ['invite', 'remove', 'editBrandSettings', 'editTechnical', 'switchModel', 'viewMembers'])
+const INHOUSE = viewer('inhouse', ['invite', 'remove', 'editBrandSettings', 'editTechnical', 'viewMembers'])
 
 describe('the retention row', () => {
-  it.each([['an Admin', ADMIN], ['a Member', MEMBER]] as const)('%s reads both periods as text, told the Inhouse team sets them', (_, me) => {
+  it('a Member reads both periods as text, told who sets them', () => {
     for (const title of ['Chats', 'Activity and steps']) {
-      const r = row(env({ me }), title)
-      expect(allowance(r, me.can, true, me.role).control, title).toBe(false)
+      const r = row(env({ me: MEMBER }), title)
+      expect(allowance(r, MEMBER.can, true, 'member').control, title).toBe(false)
       expect(r.desc, title).toMatch(/ The Inhouse team sets this\.$/)
     }
   })
-  it('the Inhouse team gets both dropdowns, with the five periods, and no "sets this" line', () => {
+  it.each([['an Admin', ADMIN], ['the Inhouse team', INHOUSE]] as const)('%s gets both dropdowns, with the five periods, and no "sets this" line', (_, me) => {
     for (const title of ['Chats', 'Activity and steps']) {
-      const r = row(env({ me: INHOUSE }), title)
-      expect(allowance(r, INHOUSE.can, true, 'inhouse').control, title).toBe(true)
+      const r = row(env({ me }), title)
+      expect(allowance(r, me.can, true, me.role).control, title).toBe(true)
       expect(r.options).toEqual(['3 months', '6 months', '12 months', '24 months', 'Until deleted'])
       expect(r.desc).not.toContain('Inhouse team')
     }
