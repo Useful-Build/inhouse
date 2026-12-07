@@ -112,6 +112,8 @@ test.describe('what the rows alone do not say', () => {
     expect(set.status, set.text).toBe(200)
     const after = await read(a)
     expect(after[key]?.value ?? null, 'B\'s write must not show in A\'s settings').toBe(before[key]?.value ?? null)
+    // The rev too: when A already holds the value B wrote, only the rev can show a leak.
+    expect(after[key]?.rev ?? 0, 'B\'s write must not move A\'s rev').toBe(before[key]?.rev ?? 0)
     expect((await read(b))[key].value).toBe(onlyB)
     // There is no path that names another member's personal settings: a member id in the key is not a key.
     const aimed = await call(request, b, 'PUT', `/api/settings/personal/${aMe.memberId}`, { json: { value: 'x', ifRev: 0 } })
