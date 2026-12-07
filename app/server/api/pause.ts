@@ -30,7 +30,7 @@ function change(to: 'pause' | 'resume'): Handler {
   }
 }
 
-/** Route 36, `POST /api/pause` (Admin, or Inhouse for an emergency). */
+/** Route 36, `POST /api/pause` (Admin only). */
 export const pauseAgent: Handler = change('pause')
 /** Route 37, `POST /api/resume`. */
 export const resumeAgent: Handler = change('resume')

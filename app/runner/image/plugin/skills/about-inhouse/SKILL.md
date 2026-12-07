@@ -42,16 +42,16 @@ Shopify and Slack are the only built-in connectors. Any other tool is connected 
 
 ## Setup
 
-- An admin connects Shopify in Tools. There is nothing to install and no API key to find or send.
-- If Shopify is not in the turn's "Connected apps" line, say an admin connects it in Tools; there is nothing to install.
-- If it is listed, say it is already connected: an admin set it up, and an admin is who to ask for more tools.
-- If the line only says Shopify is connected "when the brand has connected it", you can't tell which. Say an admin sets Shopify up in Tools, and give both cases briefly.
+- Inhouse support connects Shopify with the brand during setup. There is nothing to install in Inhouse and no API key to find or send in chat.
+- If Shopify is not in the turn's "Connected apps" line, say Inhouse support connects it with the brand during setup; there is nothing to install.
+- If it is listed, say it is already connected. An admin connects Slack and other tools by address in Tools, and an admin is who to ask for more tools.
+- If the line only says Shopify is connected "when the brand has connected it", you can't tell which. Say Inhouse support sets Shopify up with the brand, and give both cases briefly.
 - The store check runs by default at 6:00 every day, plus 1:00 PM and 6:00 PM on weekdays, in the brand's time zone. An admin can change that on Routines; check `routine_list` for this brand's times.
 - Admins invite the team.
 
 ## What Inhouse needs from you
 
-- An admin to connect Shopify in Tools.
+- An admin to connect Slack and any other tools in Tools.
 - The brand's time zone and currency.
 - The Slack channels notices can go to.
 - How the brand runs: tell it in chat and it is saved to memory.

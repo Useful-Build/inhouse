@@ -6,8 +6,8 @@
 // - Route B is a GET (the AS redirects the browser), so the Origin check doesn't apply: the state's member binding at
 //   the hub is the CSRF guard. Stated residual: the platform's request logs may record B's URL with `code` and `state`;
 //   both are one-use, PKCE-bound and expire in 10 minutes.
-// - The actor kind is the caller's own, on both routes: the hub sends the sign-in back to that person's host (its own
-//   config, never a caller's address), and a connection's pending item (route 165) binds the member and the kind, so
+// - Only an Admin acts, on both routes: the hub sends the sign-in back to the brand's one host (its own config, never a
+//   caller's address), and a connection's pending item (route 165) binds the member, so
 //   only the one who started may finish.
 import type { CallerScope, ConnectGateway, ConnectReturn } from '../../hub/index/contract.ts'
 import { ConnectOutcomeSchema, ConnectorAccountIdSchema } from '../../shared/contract/audit.ts'
