@@ -508,7 +508,7 @@ const CANDIDATE_HUB_VARS = {
   APP_ORIGIN: [v => v === '', 'must be empty: the candidate hub has no Slack connect flow (master plan decision 11)'],
   CONNECT_REDIRECT_URI: [v => v === '', 'must be empty: the candidate hub has no Slack connect flow (master plan decision 11)'],
   // A connection's sign-in return on the brand's host. The candidate rehearses no connection sign-in, so
-  // it stays empty there with CONNECTIONS_ON on too (an Admin's sign-in is refused `not_configured`).
+  // it stays empty there, though connections are on (an Admin's sign-in is refused `not_configured`).
   CONNECT_REDIRECT_URI_BRAND: [v => v === '', 'must be empty: the candidate hub has no connection sign-in (Stage 1 M4)'],
 }
 /**

@@ -31,7 +31,7 @@ const HUB_CODES: { [K in HubErrorCode]: true } = {
   invalid_args: true, unknown_tool: true, write_refused: true, not_configured: true, credentials_rejected: true, scope_mismatch: true,
   key_unavailable: true, upstream_unavailable: true, upstream_rejected: true, upstream_malformed: true, upstream_version_mismatch: true, rate_limited: true,
   result_too_large: true, internal: true, state_invalid: true, workspace_mismatch: true, connect_stale: true, connect_refused: true, paused: true,
-  needs_key: true, definition_changed: true, needs_input: true, leak: true, client_fault: true, not_built: true, connections_off: true,
+  needs_key: true, definition_changed: true, needs_input: true, leak: true, client_fault: true, not_built: true,
 }
 const GUARDRAILS: { [K in Guardrail]: true } = { money: true, customer: true, destructive: true, access: true, bulk: true, count: true, unreviewed: true, browser: true }
 const OPERATION_SET: { [K in WriteOperationKey]: true } = {

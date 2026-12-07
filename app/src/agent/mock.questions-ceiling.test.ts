@@ -250,11 +250,11 @@ describe('View as: Admin and Member (B6)', () => {
 })
 
 describe('Actions and limits (B9)', () => {
-  it('lists all seven operations on, editable by an admin, as the product serves them (writesOff is false)', async () => {
+  it('lists all seven operations on, editable by an admin, as the product serves them', async () => {
     const a = fresh()
     const list = await a.ceiling()
     CeilingListSchema.parse(list)
-    expect(list).toMatchObject({ can: { edit: true }, writesOff: false })
+    expect(list).toMatchObject({ can: { edit: true } })
     expect(list.items.map(r => [r.title, r.enabled, r.approverKind])).toEqual([
       ['Add tags to orders', true, 'person'], ['Post messages to Slack', true, 'person'], ['Remove tags from orders', true, 'person'], ['Create draft orders', true, 'person'],
       ['Add stock', true, 'person'], ['Remove stock', true, 'person'], ['Refund orders', true, 'admins'],

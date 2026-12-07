@@ -1,6 +1,5 @@
 // Stage 1 M3-C on the test build: routes 150 and 151, the ceiling, through the real Worker and its
-// access matrix. The test build is the one build that compiles the ceiling's edit switch in and turns it on; the
-// product-shaped refusal (`writes_off`) is proven in server/api/ceiling.test.ts, where the build can be stood in for.
+// access matrix.
 // It would fail if:
 //  - a member read or changed the ceiling, or an admin couldn't change it;
 //  - an admin's or the Inhouse team's change didn't land at its `rev`, a stale one changed anything, or a change left no line;
@@ -45,12 +44,12 @@ const put = (request: APIRequestContext, who: ReturnType<typeof actor>, operatio
 test('the Inhouse team and admins read every operation, each offered the edit; a member is refused', async ({ request }) => {
   const team = await call(request, inhouse, 'GET', '/api/ceiling')
   expect(team.status, team.text).toBe(200)
-  expect(team.json).toMatchObject({ can: { edit: true }, writesOff: false })
+  expect(team.json).toMatchObject({ can: { edit: true } })
   const ops = (team.json.items as { operation: string }[]).map(i => i.operation)
   expect(ops).toEqual(expect.arrayContaining([OP, POST, 'shopify.order.tag_add', 'shopify.order.tag_remove']))
   const forAdmin = await call(request, admin, 'GET', '/api/ceiling')
   expect(forAdmin.status, forAdmin.text).toBe(200)
-  expect(forAdmin.json).toMatchObject({ can: { edit: true }, writesOff: false })
+  expect(forAdmin.json).toMatchObject({ can: { edit: true } })
   expectError(await call(request, member, 'GET', '/api/ceiling'), 403, 'forbidden')
 })
 

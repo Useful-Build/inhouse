@@ -65,12 +65,10 @@ export type RefuseReason =
   | 'no_one_to_ask'
   // Stage 1 M3. `over_limit`: one call's units are past the ceiling's `units_max` ("over the limit the
   // Inhouse team set"). `batch_full`: the open batch for this kind holds `batch_max` items. `too_many_waiting`: a 6th
-  // waiting card of an operation that never collects (money, destructive) in one chat. `writes_off`: a ceiling change
-  // while editing is switched off (`CEILING_EDIT_ON = false`; on since M3-J, so only the kill switch brings it back).
+  // waiting card of an operation that never collects (money, destructive) in one chat.
   | 'over_limit'
   | 'batch_full'
   | 'too_many_waiting'
-  | 'writes_off'
 
 export type Verdict =
   | { verdict: 'run'; grantId: string }

@@ -46,8 +46,6 @@ export type HubErrorCode =
   | 'client_fault'
   /** A route or method that landed before the package that fills it. */
   | 'not_built'
-  /** Connections are switched off in this build (`CONNECTIONS_ON = false`). */
-  | 'connections_off'
 
 /** `message` is a fixed text per code plus safe names. Never an upstream body, header, token, secret or argument. */
 export type HubError = { code: HubErrorCode; message: string; retryAfterMs?: number }

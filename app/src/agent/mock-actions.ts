@@ -766,7 +766,7 @@ export class MockActions {
   /** Every operation's row, as an Admin reads and edits them (route 150 lets only admins read: a member is refused). */
   ceiling(): CeilingList {
     if (this.h.role() === 'member') throw new AgentError(FORBIDDEN, 'Only admins can see this.')
-    return { items: raw.ceiling.map(r => this.ceilingRow(r)), can: { edit: true }, writesOff: false }
+    return { items: raw.ceiling.map(r => this.ceilingRow(r)), can: { edit: true } }
   }
   /**
    * An Admin's change to one operation, as the server takes it: the whole row at the revision read (a stale one is refused with

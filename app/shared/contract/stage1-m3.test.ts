@@ -130,7 +130,7 @@ describe('the ceiling (6)', () => {
     measure: { kind: 'count', label: 'orders' }, applies: { perDay: true, batch: true }, guardrails: [], approverKind: 'person', suggested: { perDayMax: 200, unitsMax: 100 }, rev: 3, updatedAt: at, updatedBy: 'm_team',
   }
   it('lists every operation, with a row or without one yet', () => {
-    expect(CeilingListSchema.safeParse({ items: [row], can: { edit: false }, writesOff: true }).success).toBe(true)
+    expect(CeilingListSchema.safeParse({ items: [row], can: { edit: false } }).success).toBe(true)
     const none = { ...row, enabled: false, rev: null, updatedAt: null, updatedBy: null }
     expect(CeilingRowSchema.safeParse(none).success).toBe(true)
     const refund = {
@@ -142,7 +142,7 @@ describe('the ceiling (6)', () => {
     for (const currency of ['usd', 'US', '$']) expect(CeilingRowSchema.safeParse({ ...refund, measure: { kind: 'money', currency } }).success, currency).toBe(false)
     expect(CeilingRowSchema.safeParse({ ...refund, measure: { kind: 'money', label: 'dollars' } }).success).toBe(false)
     expect(CeilingRowSchema.safeParse({ ...refund, applies: undefined }).success).toBe(false)
-    expect(CeilingListSchema.safeParse({ items: [row], can: { edit: true } }).success).toBe(false)
+    expect(CeilingListSchema.safeParse({ items: [row] }).success).toBe(false)
   })
   it('takes a change inside the bounds 0760 checks, with the revision it read', () => {
     const ok = (v: unknown) => UpdateCeilingInputSchema.safeParse(v).success
@@ -172,7 +172,7 @@ describe('item resolve, withdraw and refusals (7)', () => {
     expect(WithdrawActionInputSchema.safeParse({ ifRev: 1, reason: 'x' }).success).toBe(false)
   })
   it('lets the client read the refusals M3 sends', () => {
-    for (const reason of ['writes_off', 'over_limit', 'totals_changed'])
+    for (const reason of ['over_limit', 'totals_changed'])
       expect(ErrorBodySchema.parse({ error: { code: 'conflict', reason } }).error.reason, reason).toBe(reason)
   })
   it('audits units and daily counts up to the ceiling bound, a lapse over the limit, and an item resolve', () => {

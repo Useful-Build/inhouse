@@ -1,6 +1,6 @@
 // The system prompt v7's connected tools and code mode (Stage 1 M4-G, N44 to N49). Ways it can fail, written first:
-//  1. with no tool connected by address (none at all, none live, all paused, removed or with no usable tool, or the
-//     build's switch off), some path still carries a line about connections, trust or `leak`;
+//  1. with no tool connected by address (none at all, none live, all paused, removed or with no usable tool), some path
+//     still carries a line about connections, trust or `leak`;
 //  2. a connection is named by anything but our text: a server's tool name reaches the prompt, or a name or about line
 //     that fails its shape (a line break, a backtick, a bracket) is printed instead of left out;
 //  3. a connection's own description and results aren't framed as data, or the Data rule loses that on some path;
@@ -69,9 +69,9 @@ const accounts = (...ids: string[]) => ({ listAccounts: async (): Promise<HubRes
 /** The hub's `listWriteTools` now: one confirmed write tool, or none (no tool confirmed `write`, or its connection paused or gone). */
 const DESK_REPLY = { accountId: 'mcp:desk', name: 'reply', hubName: 'desk_reply', description: 'Reply.', inputSchema: { type: 'object' }, defHash: 'a'.repeat(64), generation: 1, policyRev: 1, trusted: false }
 const hubWith = (on: boolean) => ({ listWriteTools: async () => ({ ok: true, value: on ? [DESK_REPLY] : [] }) })
-/** The production deps over this test's D1, with the build's switches given and the hub's accounts and write tools stubbed. */
-const prod = (ids: string[], switches: { connections?: boolean } = { connections: true }, hubWrites = true): TurnPromptDeps =>
-  ({ ...turnPromptDeps({ DB: env.DB, HUB_CONNECT: hubWith(hubWrites) }, switches), gateway: accounts(...ids) })
+/** The production deps over this test's D1, with the hub's accounts and write tools stubbed. */
+const prod = (ids: string[], hubWrites = true): TurnPromptDeps =>
+  ({ ...turnPromptDeps({ DB: env.DB, HUB_CONNECT: hubWith(hubWrites) }), gateway: accounts(...ids) })
 
 beforeEach(reset)
 afterEach(() => vi.restoreAllMocks())
@@ -108,16 +108,6 @@ describe('no connection: no line about connections on any path', () => {
     await tool({ slug: 'unavail', name: 'search', tool: 'search', mode: 'read' })
     expect(await promptConnections(env.DB, true)).toEqual({ list: [], dropped: 0 })
     expect((await turnSystemPrompt(prod(['shopify:store']), 't_unusable')).text).not.toMatch(ABOUT_CONNECTIONS)
-  })
-
-  it('a live connection, but the build\'s switch off: no line, nothing read', async () => {
-    await connection({ slug: 'desk', name: 'Help desk' })
-    await tool({ slug: 'desk', name: 'search', tool: 'search', mode: 'read' })
-    // Control: the same rows with the switch on are named.
-    expect((await turnSystemPrompt(prod(['shopify:store']), 't_on')).text).toContain(`${LINE_HEAD}Help desk`)
-    const off = await turnSystemPrompt(prod(['shopify:store'], { connections: false }), 't_off')
-    expect(off.text).not.toMatch(ABOUT_CONNECTIONS)
-    expect(off.text).not.toContain('Help desk')
   })
 })
 
@@ -319,7 +309,7 @@ describe('connected writes and script writes in the Actions line', () => {
   it('the hub lists no write tool now: no connected write is named and actions stays false; leftover rows change nothing either way', async () => {
     await writesRows()
     // The hub's `listWriteTools` names none (no tool confirmed `write` at its hash, or the connection paused or gone).
-    const none = await turnSystemPrompt(prod(['shopify:store'], { connections: true }, false), 't_w_hub_none')
+    const none = await turnSystemPrompt(prod(['shopify:store'], false), 't_w_hub_none')
     expect(none.actions).toBe(false)
     expect(none.text.split('\n').at(-1)).toBe(NO_ACTIONS_LINE)
     expect(none.text).not.toContain(CONNECTED_WRITES_HEAD)
@@ -334,13 +324,13 @@ describe('connected writes and script writes in the Actions line', () => {
     const on = await turnSystemPrompt(prod(['shopify:store']), 't_w_on')
     expect(on.actions).toBe(true)
     expect(on.text).toContain(CONNECTED_WRITES_HEAD)
-    expect((await turnSystemPrompt(prod(['shopify:store'], { connections: true }, false), 't_w_hub_none_2')).actions).toBe(false)
+    expect((await turnSystemPrompt(prod(['shopify:store'], false), 't_w_hub_none_2')).actions).toBe(false)
   })
 
   it('no connection in the copy: the hub is never asked for its write tools, and actions stays false', async () => {
     let asked = 0
     const hub = { listWriteTools: async () => { asked++; return { ok: true, value: [DESK_REPLY] } } }
-    const deps: TurnPromptDeps = { ...turnPromptDeps({ DB: env.DB, HUB_CONNECT: hub }, { connections: true }), gateway: accounts('shopify:store') }
+    const deps: TurnPromptDeps = { ...turnPromptDeps({ DB: env.DB, HUB_CONNECT: hub }), gateway: accounts('shopify:store') }
     const p = await turnSystemPrompt(deps, 't_w_no_copy')
     expect(asked).toBe(0)
     expect(p.actions).toBe(false)

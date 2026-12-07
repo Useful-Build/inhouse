@@ -51,10 +51,10 @@ export const RATE_LIMITED = 'rate_limited' satisfies AgentErrorCode
 /** The query parameter the sign-in callback puts a failure's code in (`/tools/slack?connect_error=<code>`), kept here so no snake_case string is in src/ (check-icons). */
 export const CONNECT_ERROR_PARAM = 'connect_error'
 /**
- * The refusals the connect screens tell apart (route 160 to 169): connecting by address is switched off in this build,
- * and a route landed before the package that fills it. Apart from REASON for the reason NOTIFY_REASON gives above (the entry never reads them).
+ * The refusal the connect screens tell apart (route 160 to 169): a route landed before the package that fills it. Apart
+ * from REASON for the reason NOTIFY_REASON gives above (the entry never reads them).
  */
-export const CONNECT_REFUSAL = { off: 'connections_off', notBuilt: 'not_built' } as const satisfies Record<string, ErrorReason>
+export const CONNECT_REFUSAL = { notBuilt: 'not_built' } as const satisfies Record<string, ErrorReason>
 
 /**
  * Route 87's `no_owner` refusal in plain words: a team skill whose maker's data is deleted can't be switched back to private (it
