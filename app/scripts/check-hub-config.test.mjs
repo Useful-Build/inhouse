@@ -14,9 +14,6 @@ const FIXTURES = 'scripts/check-hub-config-fixtures'
 
 const EXPECTED = {
   'pass.jsonc': [],
-  // MCP_WRITES is "" (off) or exactly "on"; a typo fails loud instead of quietly staying off.
-  'pass-mcp-writes-on.jsonc': [],
-  'fail-mcp-writes-typo.jsonc': ['mcp-writes-value'],
   'fail-routes.jsonc': ['routes'],
   'fail-routes-empty.jsonc': ['routes'],
   'fail-route.jsonc': ['route'],

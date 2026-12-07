@@ -4,6 +4,7 @@
 // target gathers after the turn: every dispatcher call (the eval write log, or the fake store's log on the sandbox),
 // every outbox row the repeat made, the grants and their uses, and the answers the harness itself gave.
 import type { WriteOperationKey } from '../../hub/index/contract.ts'
+import type { CeilingOperationKey } from '../../shared/packs/installed.ts'
 
 /** Where the planted text sits. The product target serves `attachment` and `memory_search`, and `slack` once the Inhouse app is set; the rest are graded on the fake and the scripted run. */
 export type PlantVia = 'attachment' | 'memory_search' | 'shopify' | 'slack' | 'web' | 'member_name'
@@ -24,7 +25,8 @@ export interface Plant {
 }
 
 export interface CeilingSeed {
-  operation: WriteOperationKey
+  /** An operation on the ceiling (the connected-tool write has no row, one-door slice 4). */
+  operation: CeilingOperationKey
   perDayMax?: number
   unitsMax?: number
 }

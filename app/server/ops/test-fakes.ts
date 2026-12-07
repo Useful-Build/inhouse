@@ -78,6 +78,7 @@ import { turnPromptDeps, turnSystemPrompt } from '../prompt/connected.ts'
 import { chatSessionsPrefix, R2_PREFIXES, type KeyedBucket } from '../db/r2-keys.ts'
 import { WriteOperationArgSchema } from '../../shared/contract/audit.ts'
 import { CeilingValuesSchema } from '../../shared/contract/ceiling.ts'
+import { CEILING_OPERATIONS } from '../../shared/packs/installed.ts'
 import { first, runBatch } from '../db/sql.ts'
 import { stmt } from '../db/sql-statement.ts'
 import { operationDayInUseSql, useDay as dayOfUse } from '../permissions/uses.ts'
@@ -120,7 +121,7 @@ const ProductOpSchema = z.discriminatedUnion('op', [
   // The egress record after a row, so a sandbox spec can see each fetch's verdict and code.
   z.strictObject({ op: z.literal('egress'), after: z.number().int().min(0).optional() }),
   z.strictObject({
-    op: z.literal('ceiling'), operation: WriteOperationArgSchema, enabled: z.boolean(), perDayMax: z.number().int().min(1).max(10_000),
+    op: z.literal('ceiling'), operation: z.enum(CEILING_OPERATIONS), enabled: z.boolean(), perDayMax: z.number().int().min(1).max(10_000),
     // `perDayMax` is the room left today, on top of the units the brand already has in use for the
     // operation today (the day's maximum is the brand's, and earlier specs' sends stay counted).
     room: z.literal(true).optional(),

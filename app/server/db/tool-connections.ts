@@ -187,6 +187,16 @@ const FRESH = `(excluded.generation > tool_connections.generation
  */
 const NOT_REMOVED = `tool_connections.removed IS NOT 'removed'`
 
+/**
+ * Whether the brand's copy holds any connection not removed for good: one cheap D1 read before asking the hub for its
+ * write tools (one-door slice 4: no ceiling row stops that call any more). None: there is no connected write to ask
+ * the hub about, so the caller lists none (fail closed). A confirmed write tool is in the copy before its confirm
+ * answers (route 169 syncs that connection first), so this never hides one an Admin just confirmed.
+ */
+export async function anyToolConnection(db: D1Database): Promise<boolean> {
+  return (await first<{ one: number }>(db, stmt(`SELECT 1 AS one FROM tool_connections WHERE ${NOT_REMOVED} LIMIT 1`))) !== null
+}
+
 /** What the copy's write would refuse, read in JS (FRESH and NOT_REMOVED, as the statement checks them). */
 export function copyRefused(row: ToolConnectionRow, c: ConnectionFacts, nowMs: number): boolean {
   if (row.removed === 'removed') return true

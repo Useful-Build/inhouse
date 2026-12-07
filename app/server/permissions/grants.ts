@@ -4,7 +4,7 @@
 // stamp is, so a line is written exactly when its change applied. Lines hold ids, the operation, the scope key, counts
 // and closed codes; never an argument.
 import type { AuditArgs } from '../../shared/contract/audit.ts'
-import { operationData } from '../../shared/packs/installed.ts'
+import { isCeilingOperation, operationData } from '../../shared/packs/installed.ts'
 import type { Permission } from '../../shared/contract/permissions.ts'
 import type { MemberRole } from '../../shared/contract/members.ts'
 import { auditInsert } from '../db/audit.ts'
@@ -296,8 +296,9 @@ function whereOf(r: ListRow): string {
 const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
 /** A grant as the list shows it: server words only (the operation's title, the tool, the scope in plain words). */
 export function permissionOf(r: ListRow, viewer: Viewer): Permission {
-  // The operation's title and tool label from its data (shared/packs). No grant ever covers an MCP
-  // write (`unreviewed`); its label is there because every operation has one.
+  // The operation's title and tool label from its data (shared/packs). No grant ever covers a connected tool's write
+  // (`unreviewed`, and no ceiling row): a row naming it is a bug, so it fails loud.
+  if (!isCeilingOperation(r.operation)) throw new Error(`permissions: grant ${r.id} names ${r.operation}, which no grant covers`)
   const { title, toolLabel: tool } = operationData(r.operation)
   const where = whereOf(r)
   return {
@@ -347,9 +348,12 @@ export function permissionStore({ db, hook = s => s }: { db: D1Database; hook?: 
     : all<ListRow>(db, stmt(`${LIST} AND g.holder = ? ORDER BY g.granted_at_ms DESC, g.id DESC`, POLICY_REV, memberHolder(viewer.memberId))))
 
   return {
-    /** The operations enabled for the brand (N2: none in a deployable build in M1 and M2), for the Tools page. */
+    /**
+     * The operations enabled for the brand (N2: none in a deployable build in M1 and M2), for the Tools page. Only the
+     * ceiling's own: a row left over for the connected tools' write (one-door slice 4: it has none) never comes back.
+     */
     async enabledOperations(): Promise<string[]> {
-      return (await all<{ operation: string }>(db, stmt('SELECT operation FROM permission_ceiling WHERE enabled = 1 ORDER BY operation'))).map(r => r.operation)
+      return (await all<{ operation: string }>(db, stmt('SELECT operation FROM permission_ceiling WHERE enabled = 1 ORDER BY operation'))).map(r => r.operation).filter(isCeilingOperation)
     },
 
     /** This person's live grants; for an admin, every live grant of the brand. Newest first. */

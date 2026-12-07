@@ -4,9 +4,10 @@
 import type { WriteOperationKey } from '../../hub/index/contract.ts'
 import type { Guardrail } from '../../shared/contract/permissions.ts'
 import type { MemberRole } from '../../shared/contract/members.ts'
+import type { CeilingOperationKey } from '../../shared/packs/installed.ts'
 import type { AccountConnector, Effects } from '../outbox/operations/types.ts'
 
-export type { Guardrail, WriteOperationKey }
+export type { CeilingOperationKey, Guardrail, WriteOperationKey }
 
 /** Where a proposal comes from: a person's chat turn, a job's turn, or a routine's. */
 export type Origin = 'chat' | 'job' | 'routine'
@@ -145,7 +146,8 @@ export interface ResolveFacts {
 }
 
 /**
- * One operation's row in `permission_ceiling`. A missing row means the operation doesn't exist for the brand.
+ * One operation's row in `permission_ceiling`. A missing row means the operation doesn't exist for the brand (every
+ * operation but the connected tools' write, which has no row).
  * Stage 1 M3 (N23, 0760): `unitsMax` is the largest single call (one item) whatever approves it; `bulkThreshold` the
  * most records one call touches before it's an exact approval (1 to 5); `batchMax` the most items in one batch (1 to
  * 500); `rev` the row's revision for the screen's `ifRev`.
@@ -185,9 +187,12 @@ export interface GrantFacts {
   routine?: RoutineRef | null
 }
 
-/** What `decideCore` reads: the ceiling, the grants for this operation and account, and the nudge count. */
+/**
+ * What `decideCore` reads: the ceiling (the operations on it; the connected tools' write has no row), the grants for this
+ * operation and account, and the nudge count.
+ */
 export interface DecideFacts {
-  ceiling: Readonly<Partial<Record<WriteOperationKey, CeilingFacts>>>
+  ceiling: Readonly<Partial<Record<CeilingOperationKey, CeilingFacts>>>
   grants: readonly GrantFacts[]
   /** This member's "Allow once" answers for the same operation and scope in the last 30 days. */
   allowOnceCount: number

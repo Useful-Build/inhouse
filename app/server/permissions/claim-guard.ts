@@ -2,17 +2,16 @@
 // claim (a conditional update to `sending`). It checks again, at the claim, everything a decision rested on:
 //  - the operation is still enabled in the ceiling, the row's units within its `units_max` (Stage 1 M3-L, N23: the
 //    largest single call, whatever approved it, so a ceiling lowered during the hold stops the claim), and the row made
-//    under the current policy;
+//    under the current policy; a connection's write has no ceiling row, so none is read for it;
 //  - the account's generation is unchanged (`connector_accounts.connected_at_ms`, and no disconnect since);
-//    for a connection's write, the generation is the hub's to check at the send instead, and Stage 2 A6: the
-//    master switch `t:mcp_writes` is on, read here in the claim's own statement (permissions/mcp-writes.ts), so a flip to
-//    off during the hold stops the send;
+//    for a connection's write, the generation, the tool's mode at its pinned hash and its pause are the hub's to check
+//    at the send instead;
 //  - the asker is still an active person whose role may do the operation (Stage 2 S-40: or, for a member, the mark
 //    "members can approve" still covers the row: its tool, at the revision the row was made under, members-approve.ts), or the row is an admins
 //    card (`approver_kind = 'admins'`, never grant-backed): a member asked for what only an admin may approve;
 //  - for Slack, the channel is still listed;
-//  - and either (a) `grant_id` set: not an admins card, no guardrail (no effect flag, at most the ceiling's
-//    `bulk_threshold` records), the grant live and covering (decide.ts `covers`), its `units_max` admitting the row's
+//  - and either (a) `grant_id` set: not an admins card, not a connection's write, no guardrail (no effect flag, at most
+//    the ceiling's `bulk_threshold` records), the grant live and covering (decide.ts `covers`), its `units_max` admitting the row's
 //    units, and an unreleased use row for this action and revision. Stage 2 S-41: a routine's row only under a grant
 //    for the row's own routine at the row's instruction digest, the routine not deleted (a changed instruction revokes
 //    the grant in the routine's own write, routines/store.ts); any other row only under a person's grant (no routine).
@@ -26,7 +25,6 @@
 import { OPERATION_KEYS, OPERATIONS } from '../outbox/operations/index.ts'
 import type { OperationEntry, WriteOperationKey } from '../outbox/operations/types.ts'
 import { membersApproveSql } from './members-approve.ts'
-import { MCP_WRITES_ON_SQL } from './mcp-writes.ts'
 import { POLICY_REV } from './policy.ts'
 
 const list = (n: number) => Array.from({ length: n }, () => '?').join(', ')
@@ -40,8 +38,8 @@ export type GuardTable = Readonly<Record<WriteOperationKey, Pick<OperationEntry,
  * A connection's write (`connector: 'mcp'`) has no `connector_accounts` row: its generation, the
  * tool's hash and the policy revision are the hub's, pinned on the send and checked there against the record now, so a
  * change during the hold stops it at the hub (`sent: 'no'`). D1's copy of a connection is never an input to a decision.
- * Such a write is claimed only while `t:mcp_writes` is on (`MCP_WRITES_ON_SQL`, no parameter), whatever its
- * ceiling row says (a forged row included).
+ * It has no ceiling row: none is read for it (a stale or forged row included), and no grant ever backs it, so it is
+ * claimed only with its own approval, by an approver who may still give it.
  *
  * `table` is the real operation table; the differential test passes made-up flags so every branch runs.
  */
@@ -57,9 +55,8 @@ export function claimGuardSql(alias: string, table: GuardTable = OPERATIONS): { 
   // again during the hold stops the send.
   const may = (m: string) => `(${m}.role = 'admin' OR ${inList(`${a}.operation`, memberMay)} OR ${membersApproveSql(a)})`
   const sql = `(
-  EXISTS (SELECT 1 FROM permission_ceiling pc WHERE pc.operation = ${a}.operation AND pc.enabled = 1 AND ${a}.units <= pc.units_max)
+  (${inList(`${a}.operation`, mcp)} OR EXISTS (SELECT 1 FROM permission_ceiling pc WHERE pc.operation = ${a}.operation AND pc.enabled = 1 AND ${a}.units <= pc.units_max))
   AND ${a}.policy_rev = ?
-  AND (NOT ${inList(`${a}.operation`, mcp)} OR ${MCP_WRITES_ON_SQL})
   AND (${inList(`${a}.operation`, mcp)} OR EXISTS (SELECT 1 FROM connector_accounts ca WHERE ca.account_id = ${a}.account_id AND ca.connected_at_ms = ${a}.account_gen
     AND (ca.disconnected_at_ms IS NULL OR ca.disconnected_at_ms < ca.connected_at_ms)))
   AND EXISTS (SELECT 1 FROM members am WHERE am.id = ${a}.asked_by AND am.kind = 'person' AND am.status = 'active'
@@ -68,6 +65,7 @@ export function claimGuardSql(alias: string, table: GuardTable = OPERATIONS): { 
     WHERE nc.channel_id = json_extract(${a}.scope_json, '$.channelId') AND nc.removed_at_ms IS NULL))
   AND (
     (${a}.grant_id IS NOT NULL AND ${a}.approver_kind = 'person' AND NOT ${inList(`${a}.operation`, effectful)}
+      AND NOT ${inList(`${a}.operation`, mcp)}
       AND EXISTS (SELECT 1 FROM permission_grants g
         JOIN permission_ceiling gc ON gc.operation = g.operation AND gc.enabled = 1
         JOIN members gm ON gm.id = ${a}.asked_by
@@ -89,12 +87,12 @@ export function claimGuardSql(alias: string, table: GuardTable = OPERATIONS): { 
 )`
   // Parameters in the order their `?` appear above.
   const params: unknown[] = [
-    POLICY_REV,
     ...mcp,
+    POLICY_REV,
     ...mcp,
     ...memberMay,
     ...slack,
-    ...effectful, POLICY_REV,
+    ...effectful, ...mcp, POLICY_REV,
     ...memberMay,
   ]
   return { sql, params }

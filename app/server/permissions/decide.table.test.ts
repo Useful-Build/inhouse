@@ -13,6 +13,7 @@ import { describe, expect, it } from 'vitest'
 import { decideCore } from './decide.ts'
 import { POLICY_REV } from './policy.ts'
 import type { Asker, CeilingFacts, DecideCtx, GrantFacts, Origin, Resolved, Verdict } from './types.ts'
+import type { Ceilings } from './test-arbitraries.ts'
 
 const PERTURBATIONS = ['none', 'holder_other', 'holder_brand_member', 'holder_brand_admin', 'account', 'gen', 'operation', 'scope', 'policy', 'role', 'ceiling', 'revoked'] as const
 type Perturbation = (typeof PERTURBATIONS)[number]
@@ -119,7 +120,7 @@ describe('decideCore and the mark "members can approve" (Stage 2 S-40)', () => {
           id: 'pg_markAAAAAAAAAAAAAAAAAA', holder: 'member:m_asker', accountId: tool, accountGen: 7, operation: 'mcp.tool.call', scopeKey: r.scopeKey,
           perDay: 5, unitsMax: 1, policyRev: POLICY_REV, grantedRole: role, ceilingRev: 1, revokedAtMs: null,
         }
-        const got = decideCore({ ceiling: { 'mcp.tool.call': ceiling }, grants: withGrant ? [g] : [], allowOnceCount: 5, membersApprove: mark }, ctx, r)
+        const got = decideCore({ ceiling: {}, grants: withGrant ? [g] : [], allowOnceCount: 5, membersApprove: mark }, ctx, r)
         const theirs = role === 'admin' || mark === tool
         expect(got, JSON.stringify({ role, tool, mark, origin, withGrant })).toEqual({ verdict: 'exact', guardrail: 'unreviewed', approver: theirs ? 'asker' : 'admins' })
         cases++
@@ -143,9 +144,12 @@ describe('decideCore and the mark "members can approve" (Stage 2 S-40)', () => {
 
   it('refusals before the approver step stand, marked or not', () => {
     const ctx: DecideCtx = { asker: { memberId: 'm_asker', role: 'member' }, origin: 'chat', chatId: 'c_t', nowMs: 1 }
-    expect(decideCore({ ceiling: {}, grants: [], allowOnceCount: 0, membersApprove: 'mcp:notes' }, ctx, mcp('mcp:notes'))).toEqual({ verdict: 'refuse', reason: 'over_ceiling' })
-    expect(decideCore({ ceiling: { 'mcp.tool.call': { ...ceiling, enabled: false } }, grants: [], allowOnceCount: 0, membersApprove: 'mcp:notes' }, ctx, mcp('mcp:notes'))).toEqual({ verdict: 'refuse', reason: 'over_ceiling' })
-    expect(decideCore({ ceiling: { 'mcp.tool.call': { ...ceiling, unitsMax: 0 } }, grants: [], allowOnceCount: 0, membersApprove: 'mcp:notes' }, ctx, mcp('mcp:notes'))).toEqual({ verdict: 'refuse', reason: 'over_limit' })
-    expect(decideCore({ ceiling: { 'mcp.tool.call': ceiling }, grants: [], allowOnceCount: 0, membersApprove: 'mcp:notes' }, { ...ctx, asker: null }, mcp('mcp:notes'))).toEqual({ verdict: 'refuse', reason: 'no_one_to_ask' })
+    // One-door slice 4: no ceiling row, and a forged one (off, or with no room), isn't a refusal for a connected write:
+    // the member's own card under the mark, every time.
+    const forged: Ceilings[] = [{}, { 'mcp.tool.call': { ...ceiling, enabled: false } }, { 'mcp.tool.call': { ...ceiling, unitsMax: 0 } }, { 'mcp.tool.call': ceiling }]
+    for (const c of forged) {
+      expect(decideCore({ ceiling: c, grants: [], allowOnceCount: 0, membersApprove: 'mcp:notes' }, ctx, mcp('mcp:notes')), JSON.stringify(c)).toEqual({ verdict: 'exact', guardrail: 'unreviewed', approver: 'asker' })
+      expect(decideCore({ ceiling: c, grants: [], allowOnceCount: 0, membersApprove: 'mcp:notes' }, { ...ctx, asker: null }, mcp('mcp:notes'))).toEqual({ verdict: 'refuse', reason: 'no_one_to_ask' })
+    }
   })
 })

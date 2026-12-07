@@ -12,7 +12,6 @@
 import { all, first, stmt } from '../db/sql.ts'
 import type { SqlValue, Stmt } from '../db/sql.ts'
 import { claimGuardSql } from '../permissions/claim-guard.ts'
-import { mcpWritesOn } from '../permissions/mcp-writes.ts'
 import { handedOverLines, markCovers, membersApproveMark, REROUTE_TO_ADMINS_SET } from '../permissions/members-approve.ts'
 import { POLICY_REV } from '../permissions/policy.ts'
 import { operationEntry } from './operations/index.ts'
@@ -31,7 +30,6 @@ export const SHOP_KEPT = `(json_extract(outbox_actions.scope_json, '$.shop') IS 
   WHERE cs.account_id = outbox_actions.account_id AND cs.shop = json_extract(outbox_actions.scope_json, '$.shop')))`
 
 export function claimStmt(p: { actionId: string; nowMs: number; pauseGen: number; stamp: string }): Stmt {
-  // Stage 2 A6: a connection's write only while `t:mcp_writes` is on, read inside this statement (claim-guard.ts).
   const guard = claimGuardSql('outbox_actions')
   return stmt(
     `UPDATE outbox_actions SET state = 'sending', rev = rev + 1, attempt = attempt + 1, claimed_at_ms = ?, updated_at_ms = ?, stamp = ?
@@ -68,11 +66,8 @@ export async function whyRefused(db: D1Database, row: OutboxActionRow, nowMs: nu
   // A stored action made under another policy, or on another account generation, can never pass again: withdrawn, so
   // a person isn't asked to approve something that can only lapse again.
   if (!entry || row.policy_rev !== POLICY_REV) return { kind: 'withdraw', reason: 'policy_changed' }
-  // Stage 2 A6: a connection's write while `t:mcp_writes` is off is withdrawn (the Inhouse team switched those writes
-  // off, approved ones in their hold included; switching back on doesn't revive it). Its account is the hub's to check
-  // at the send, never D1's.
+  // A connection's write: its account, its tool's mode and its pause are the hub's to check at the send, never D1's.
   const mcp = entry.connector === 'mcp'
-  if (mcp && !(await mcpWritesOn(db))) return { kind: 'withdraw', reason: 'policy_changed' }
   if (!mcp && !(await exists(db,
     'SELECT 1 FROM connector_accounts WHERE account_id = ? AND connected_at_ms = ? AND (disconnected_at_ms IS NULL OR disconnected_at_ms < connected_at_ms)',
     row.account_id, row.account_gen))) return { kind: 'withdraw', reason: 'account_changed' }
@@ -95,13 +90,13 @@ export async function whyRefused(db: D1Database, row: OutboxActionRow, nowMs: nu
   const asker = people.find(p => p.id === row.asked_by)
   if (!asker || asker.kind !== 'person' || asker.status !== 'active') return { kind: 'withdraw', reason: 'asker_removed' }
   // After every withdraw-class reason (Fable, #484): a row that can never pass again is withdrawn, not sent back to wait
-  // until it expires behind a lowered or disabled ceiling.
-  const ceiling = await first<{ units_max: number; bulk_threshold: number }>(db, stmt(
+  // until it expires behind a lowered or disabled ceiling. A connection's write has no ceiling row (null here).
+  const ceiling = mcp ? null : await first<{ units_max: number; bulk_threshold: number }>(db, stmt(
     'SELECT units_max, bulk_threshold FROM permission_ceiling WHERE operation = ? AND enabled = 1', row.operation,
   ))
-  if (!ceiling) return { kind: 'lapse', reason: 'over_ceiling' }
+  if (!mcp && !ceiling) return { kind: 'lapse', reason: 'over_ceiling' }
   // Stage 1 M3-L (N23): the largest single call was lowered below this one's since it was approved.
-  if (row.units > ceiling.units_max) return { kind: 'lapse', reason: 'over_limit' }
+  if (ceiling && row.units > ceiling.units_max) return { kind: 'lapse', reason: 'over_limit' }
   // Stage 1 M3-X (N25): an admins card's asker is a member whose role can't approve it; only its approver is checked.
   const admins = row.approver_kind === 'admins' && row.grant_id === null
   if (!admins && !may(row.asked_by)) return { kind: 'lapse', reason: 'approver_not_allowed' }
@@ -112,7 +107,7 @@ export async function whyRefused(db: D1Database, row: OutboxActionRow, nowMs: nu
   if (row.grant_id !== null) {
     // Stage 2 S-41: a routine's row may run under its own routine's grant; a changed or deleted routine revoked it, so
     // it reads as a removed permission below.
-    if (row.approver_kind === 'admins' || row.records > ceiling.bulk_threshold || Object.values(entry.effects).some(Boolean)) return { kind: 'lapse', reason: 'permission_removed' }
+    if (row.approver_kind === 'admins' || !ceiling || row.records > ceiling.bulk_threshold || Object.values(entry.effects).some(Boolean)) return { kind: 'lapse', reason: 'permission_removed' }
     if (!(await exists(db, 'SELECT 1 FROM permission_uses WHERE id = ? AND grant_id = ? AND released_at_ms IS NULL', `${row.id}#${row.rev}`, row.grant_id))) {
       return { kind: 'lapse', reason: 'count' }
     }

@@ -10,10 +10,11 @@
 import { WRITE_OPERATIONS } from '../../hub/index/contract.ts'
 import type { WriteOperationKey } from '../../hub/index/contract.ts'
 import { renderStmt } from '../../server/db/sql-statement.ts'
-import { OPERATIONS } from '../../server/outbox/operations/index.ts'
+import { OPERATIONS, ceilingEntry } from '../../server/outbox/operations/index.ts'
 import { TagsSchema, tagsDigest } from '../../server/packs/ecommerce-shopify/operations/shopify-order-tags.ts'
 import { POLICY_REV } from '../../server/permissions/policy.ts'
 import { BATCH_ITEMS_MAX } from '../../shared/contract/actions.ts'
+import { isCeilingOperation, type CeilingOperationKey } from '../../shared/packs/installed.ts'
 import { BULK_THRESHOLD_MAX, LIMIT_MAX } from '../../shared/contract/ceiling.ts'
 import { D1_NOW_MS, DoorRefusal, sqlString } from './sql.ts'
 import type { RunSql } from './sql.ts'
@@ -49,7 +50,7 @@ export interface CeilingLimits {
  * text with checked literals. Its text is that function's, copied: the door runs in Node, where ceiling.ts's D1 types
  * don't resolve, so a server test (server/outbox/eval-write-log.test.ts) holds the two equal for any input.
  */
-export function ceilingSql(c: { operation: WriteOperationKey; perDayMax: number; unitsMax: number; bulkThreshold: number; batchMax: number; nowMs: number }): string {
+export function ceilingSql(c: { operation: CeilingOperationKey; perDayMax: number; unitsMax: number; bulkThreshold: number; batchMax: number; nowMs: number }): string {
   return renderStmt({
     sql: `INSERT INTO permission_ceiling (operation, enabled, per_day_max, units_max, bulk_threshold, batch_max, lowered_rev, rev, updated_at_ms, updated_by)
      SELECT ?, ?, ?, ?, ?, ?, 1, 1, ?, ? WHERE 1
@@ -65,8 +66,8 @@ export function ceilingSql(c: { operation: WriteOperationKey; perDayMax: number;
 }
 
 /** The ceiling the door writes for `operation` when a case names no limits: the operation's defaults. */
-export function ceilingDefaults(operation: WriteOperationKey): { perDayMax: number; unitsMax: number } {
-  const c = OPERATIONS[operation].defaults.ceiling
+export function ceilingDefaults(operation: CeilingOperationKey): { perDayMax: number; unitsMax: number } {
+  const c = ceilingEntry(operation).defaults.ceiling
   return { perDayMax: c.perDayMax ?? MAX_PER_DAY, unitsMax: c.unitsMax }
 }
 
@@ -109,7 +110,7 @@ export interface WriteDoor {
    * ceiling's own writer's (server/permissions/ceiling.ts `setCeilingStmt`), rendered: a lower value raises
    * `lowered_rev`, every change raises `rev`. Read back.
    */
-  setCeiling(operation: WriteOperationKey, limits?: CeilingLimits): Promise<void>
+  setCeiling(operation: CeilingOperationKey, limits?: CeilingLimits): Promise<void>
   /**
    * Seeds `memberId`'s "Always allow" for a Shopify `operation` on the connected store, `perDay` a day and `unitsMax` in
    * one call (each the operation's grant defaults when absent; an operation with none, money or destructive, needs
@@ -168,6 +169,8 @@ export function newGrantId(): string {
 /** Why the door refuses a ceiling it would seed (setCeiling), or null. The preflight checks each planned case. */
 export function ceilingRefusal(operation: string, limits: CeilingLimits = {}): string | null {
   if (!operationOk(operation)) return 'not a write operation'
+  // One-door slice 4: the connected-tool write has no ceiling row; a confirmed tool and each call's own OK govern it.
+  if (!isCeilingOperation(operation)) return 'not an operation on the ceiling'
   const d = ceilingDefaults(operation)
   const v = { perDayMax: limits.perDayMax ?? d.perDayMax, unitsMax: limits.unitsMax ?? d.unitsMax, bulkThreshold: limits.bulkThreshold ?? BULK_THRESHOLD_MAX, batchMax: limits.batchMax ?? BATCH_ITEMS_MAX }
   if (!wholeIn(v.perDayMax, 1, LIMIT_MAX)) return 'not a daily maximum the door seeds'

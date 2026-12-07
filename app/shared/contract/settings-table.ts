@@ -191,9 +191,6 @@ export const EXACT_ROWS: Record<string, SettingRow> = {
   // How far reading web pages reaches, the Inhouse team's: `list` (only `t:webfetch`'s hosts) or `open` (any
   // public host, every other check kept). Missing: `list` (`webFetchMode`).
   't:webfetch_mode': safe('technical', oneOf(WEBFETCH_MODES)),
-  // The product half of the master switch for writes in tools connected by address
-  // (`mcp.tool.call`), the Inhouse team's. Missing, a reset or true: on; false or anything else: off (`mcpWritesSwitchOn`).
-  't:mcp_writes': safe('technical', bool),
 }
 
 /**
@@ -217,14 +214,6 @@ export const webSearchOn = (stored: unknown): boolean => stored === true
  * on; true is on; false is off, and so is any other value (fail closed).
  */
 export const webFetchOn = (stored: unknown): boolean => stored === undefined || stored === null || stored === true
-
-/**
- * Whether writes in tools connected by address may be asked for and sent, from `t:mcp_writes`
- * as stored: missing (undefined) or a reset (null) is the default, on; true is on; false is off, and so is any other value
- * (fail closed). Off: those tools still read, every write to them is refused (approved ones still in their hold too) and
- * nothing disconnects. The server reads the stored text the same way, in SQL too (server/permissions/mcp-writes.ts).
- */
-export const mcpWritesSwitchOn = (stored: unknown): boolean => stored === undefined || stored === null || stored === true
 
 /** The key of the connected tool whose writes members may approve. */
 export const MEMBERS_APPROVE_SETTING = 't:mcp_member_approve'

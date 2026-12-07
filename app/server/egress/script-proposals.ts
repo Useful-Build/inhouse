@@ -1,7 +1,7 @@
 // The proposals leg of the egress's `/hub/` route: writes a `code_run` script proposed.
 //
 // 1. Admission first. Only while the brand has any write operation on in its ceiling (asks.ts `actionsOn`, read
-//    now; the run's start gives the `actions` server by the prompt's own, narrower word since M4-G: an enabled compiled
+//    now) or a trusted connection with a write tool the hub lists now (`mayPropose`; the run's start gives the `actions` server by the prompt's own, narrower word since M4-G: an enabled compiled
 //    operation, or a listed connected write, prompt/connected.ts), BrandAgent admits the call:
 //    an unused `mcp__apps__code_run` invocation of this live turn, by the main agent, with this input's hash. Only then
 //    does the hub get `propose: true`. Not admitted (a helper's call, a run with no `actions`, a hand-made request, a
@@ -24,6 +24,7 @@ import { auditInputSha256 } from '../../shared/protocol/index.ts'
 import type { Admitted, StoredScriptRun } from '../do/brand-agent/invocations.ts'
 import { CODE_RUN_TOOL } from '../do/brand-agent/invocations.ts'
 import { actionsOn, d1Reports, waiterGaveUp } from '../do/brand-agent/asks.ts'
+import { anyToolConnection } from '../db/tool-connections.ts'
 import type { BrandAgentRpc } from '../do/brand-agent/ports.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { itemState } from '../outbox/card.ts'
@@ -62,9 +63,21 @@ export type ScriptLeg =
   /** A replay with nothing stored: refused. */
   | { kind: 'refused'; text: string }
 
+/**
+ * Whether a script may propose a write now: an operation on the ceiling is on, or a trusted connection has a write tool
+ * the hub lists now. One-door slice 4: a connected tool's write has no ceiling row, so its own listing stands for it
+ * (before, its `mcp.tool.call` row did); a script never reaches an untrusted connection, so only a trusted one counts.
+ * With no connection in the brand's copy the hub isn't asked: a plain read (`anyToolConnection`).
+ */
+async function mayPropose(d: ScriptRouteDeps): Promise<boolean> {
+  if (await actionsOn(d.db)) return true
+  if (!(await anyToolConnection(d.db))) return false
+  return (await d.rpc.writeTools()).some(c => c.trusted && c.writeTools.length > 0)
+}
+
 /** Step 1 and the replay half of step 2. */
 export async function scriptLeg(grant: RunGrant, args: Record<string, unknown>, d: ScriptRouteDeps): Promise<ScriptLeg> {
-  if (!(await actionsOn(d.db))) return { kind: 'plain' }
+  if (!(await mayPropose(d))) return { kind: 'plain' }
   const admitted = await d.rpc.admitAction(grant.turnId, CODE_RUN_TOOL, await auditInputSha256(args))
   if ('refused' in admitted) {
     d.log({ event: 'script_not_admitted', turnId: grant.turnId, why: admitted.refused })

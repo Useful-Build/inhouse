@@ -1,22 +1,23 @@
 // Stage 2 S-40 hardening (Phase 9 P2): the mark "members can approve" under random sequences of role changes, mark
-// writes, the master switch `t:mcp_writes`, cards, answers, pauses, stale approvals and sends, on the real D1 through the
+// writes, leftover rows (a ceiling row forged off for the connected-tool write and a row of the removed switch
+// `t:mcp_writes` saying off; one-door slice 4: nothing reads either), cards, answers, pauses, stale approvals and sends, on the real D1 through the
 // real stores (settings route 10's store, the members store's role change, the outbox, the gate, the sweep, the
 // dispatcher). The oracle reads the stored rows with literals of its own, never the code under test. Ways it can fail,
 // written down first:
 //  P1. a card is stranded: a waiting card whose Approve nobody may give (a person card whose approver is neither an
 //      active Admin nor covered by the mark, read as the mark's stored text and revision against the card's pin);
-//  P2. an Approve lands while the switch is off, or a waiting card stays unanswerable once it is on again (P1 covers it);
+//  P2. an Approve by who may give it is refused because of a leftover row (`writes_off`, or anything but a reason P4 allows);
 //  P3. a member's Approve lands on a card the mark doesn't cover (its tool at the card's pinned revision);
 //  P4. an Approve of a waiting card at its current revision is refused without a reason (`not_found` only for a card the
 //      person can't see);
 //  P5. a card handed to the admins has no `action.handed_over` line, or one made as the admins' has one;
-//  P6. a write goes out while the switch is off.
+//  P6. a request is refused for anything but too many waiting cards (a leftover row refusing it `over_ceiling`).
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { describe, expect } from 'vitest'
 import type { ConnectionWriteTools } from '../do/brand-agent/write-tools.ts'
 import { openStores } from '../db/stores.ts'
-import { ceiling, mcpWritesSetting, membersApproveSetting, person } from '../permissions/test-support.ts'
+import { ceiling, leftoverSwitchRow, membersApproveSetting, person } from '../permissions/test-support.ts'
 import { MEMBERS_APPROVE_KEY } from '../permissions/members-approve.ts'
 import { sendAction } from './dispatch.ts'
 import { outboxFacts } from './facts.ts'
@@ -46,7 +47,7 @@ const PEOPLE = [ASKER, ADMIN] as const
 type Cmd =
   | { k: 'mark'; to: 'mcp:notes' | 'mcp:desk' | null }
   | { k: 'role'; who: (typeof PEOPLE)[number]; to: 'admin' | 'member' }
-  | { k: 'switch'; on: boolean }
+  | { k: 'leftover'; on: boolean }
   | { k: 'ask'; who: (typeof PEOPLE)[number]; account: 'mcp:notes' | 'mcp:desk' }
   | { k: 'approve'; who: (typeof PEOPLE)[number] | typeof ADMIN2; pick: number }
   | { k: 'pause' }
@@ -56,7 +57,7 @@ type Cmd =
 const cmdArb: fc.Arbitrary<Cmd> = fc.oneof(
   fc.record({ k: fc.constant('mark' as const), to: fc.constantFrom('mcp:notes' as const, 'mcp:desk' as const, null) }),
   fc.record({ k: fc.constant('role' as const), who: fc.constantFrom(...PEOPLE), to: fc.constantFrom('admin' as const, 'member' as const) }),
-  fc.record({ k: fc.constant('switch' as const), on: fc.boolean() }),
+  fc.record({ k: fc.constant('leftover' as const), on: fc.boolean() }),
   { weight: 3, arbitrary: fc.record({ k: fc.constant('ask' as const), who: fc.constantFrom(...PEOPLE), account: fc.constantFrom('mcp:notes' as const, 'mcp:desk' as const) }) },
   { weight: 3, arbitrary: fc.record({ k: fc.constant('approve' as const), who: fc.constantFrom(...PEOPLE, ADMIN2), pick: fc.nat(9) }) },
   fc.record({ k: fc.constant('pause' as const) }),
@@ -64,30 +65,35 @@ const cmdArb: fc.Arbitrary<Cmd> = fc.oneof(
   { weight: 2, arbitrary: fc.record({ k: fc.constant('send' as const), pick: fc.nat(9) }) },
 )
 
-/** The oracle's own reading of the stored mark and switch (literals: the stored text the settings store writes). */
+/** The oracle's own reading of the stored mark (literals: the stored text the settings store writes). */
 async function stored() {
   const row = await db.prepare(`SELECT value_json, rev FROM settings WHERE owner = 'brand' AND key = ?`).bind(MEMBERS_APPROVE_KEY).first<{ value_json: string; rev: number }>()
-  const sw = await db.prepare(`SELECT value_json FROM settings WHERE owner = 'brand' AND key = 't:mcp_writes'`).first<string>('value_json')
-  return { mark: row, switchOn: sw === null || sw === 'true' || sw === 'null' }
+  return { mark: row }
+}
+/** Leftover rows in place, or gone: a ceiling row forged off for the connected-tool write and the removed switch "off". */
+async function leftovers(on: boolean) {
+  await db.prepare("DELETE FROM permission_ceiling WHERE operation = 'mcp.tool.call'").run()
+  if (on) await ceiling(db, 'mcp.tool.call', { enabled: false, perDayMax: 0, loweredRev: 1, unitsMax: 0 })
+  await leftoverSwitchRow(db, on ? 'false' : null)
 }
 const covers = (mark: { value_json: string; rev: number } | null, card: OutboxActionRow) =>
   mark !== null && mark.value_json === `"${card.account_id}"` && card.mark_rev === mark.rev
 const roleNow = async (id: string) => (await db.prepare('SELECT role FROM members WHERE id = ?').bind(id).first<'admin' | 'member'>('role'))!
 
-describe('the mark, roles and the switch in any order (Phase 9 P2)', () => {
+describe('the mark, roles and leftover rows in any order (Phase 9 P2)', () => {
   const reached = new Set<string>()
   /** Fixed runs, so each outcome the last test asks for is reached whatever the seed. */
   const EXAMPLES: [Cmd[]][] = [
     [[{ k: 'mark', to: 'mcp:notes' }, { k: 'ask', who: ASKER, account: 'mcp:notes' }, { k: 'approve', who: ASKER, pick: 0 }, { k: 'send', pick: 0 }]],
-    [[{ k: 'ask', who: ASKER, account: 'mcp:desk' }, { k: 'switch', on: false }, { k: 'approve', who: ADMIN2, pick: 0 }, { k: 'switch', on: true }, { k: 'approve', who: ADMIN2, pick: 0 }]],
+    [[{ k: 'leftover', on: true }, { k: 'ask', who: ASKER, account: 'mcp:desk' }, { k: 'approve', who: ADMIN2, pick: 0 }, { k: 'send', pick: 0 }]],
     [[{ k: 'mark', to: 'mcp:notes' }, { k: 'ask', who: ASKER, account: 'mcp:notes' }, { k: 'role', who: ASKER, to: 'admin' }, { k: 'mark', to: null }, { k: 'role', who: ASKER, to: 'member' }, { k: 'approve', who: ADMIN, pick: 0 }]],
   ]
   test.prop([fc.array(cmdArb, { minLength: 4, maxLength: 14 })], { numRuns: 80, examples: EXAMPLES })('P1 to P6 after every step', async cmds => {
     await world(db)
-    await ceiling(db, 'mcp.tool.call', { enabled: true, perDayMax: 500, loweredRev: 1 })
     await person(db, ADMIN2, 'admin')
     await membersApproveSetting(db, null)
-    await mcpWritesSetting(db, null)
+    await leftovers(false)
+    let left = false
     let now = T0
     let pauseGen = 0
     /** How each card was made: the admins' from the start, or a person's. */
@@ -111,13 +117,13 @@ describe('the mark, roles and the switch in any order (Phase 9 P2)', () => {
           if (!('ok' in done)) expect(done).toEqual({ refused: 'unchanged' })
           break
         }
-        case 'switch': await mcpWritesSetting(db, c.on ? 'true' : 'false'); break
+        case 'leftover': await leftovers(c.on); left = c.on; break
         case 'ask': {
           const asker = { memberId: c.who, role: await roleNow(c.who) }
           const r = await port().request(requestCtx({ nowMs: now, asker }), { operation: 'mcp.tool.call', args: { connection: c.account, tool: 'write', arguments: { text: fresh('t') } } }, { mode: 'tool' })
           if (r.outcome === 'waiting') madeAs.set(r.action.id, r.action.approver_kind)
-          // Refused only with the switch off (`over_ceiling`), or past 5 waiting cards of one kind in the chat.
-          else expect(r).toMatchObject({ outcome: 'refused', reason: (await stored()).switchOn ? 'too_many_waiting' : 'over_ceiling' })
+          // P6: refused only past 5 waiting cards of one kind in the chat, whatever is left over.
+          else expect(r, `leftovers ${left}`).toMatchObject({ outcome: 'refused', reason: 'too_many_waiting' })
           break
         }
         case 'approve': {
@@ -129,19 +135,16 @@ describe('the mark, roles and the switch in any order (Phase 9 P2)', () => {
           const got = await port().answer({ memberId: c.who, role }, card.id, { choice: 'approve', ifRev: card.rev })
           if ('action' in got) {
             reached.add(role === 'member' ? 'member approved' : 'admin approved')
-            // P2: never while the switch is off.
-            expect(before.switchOn).toBe(true)
             // P3: a member's Approve only on a card the mark covers, their own.
             if (role === 'member') expect(card.approver === c.who && covers(before.mark, card)).toBe(true)
           } else {
             // P4: every refusal says why: `not_found` for a card they can't see (someone else's), else a reason.
             if (got.refused.code !== 'not_found') expect(got.refused.reason, JSON.stringify(got)).toBeDefined()
             else expect(role === 'member' && card.asked_by !== c.who && card.approver !== c.who).toBe(true)
-            if (!before.switchOn && (card.approver_kind === 'admins' ? role === 'admin' : card.approver === c.who)) {
-              reached.add('refused writes_off')
-              expect(got.refused).toEqual({ code: 'conflict', reason: 'writes_off' })
-            }
+            // P2: no leftover row stands behind a refusal.
+            expect(got.refused.reason, JSON.stringify(got)).not.toBe('writes_off')
           }
+          if (left && 'action' in got && got.action.state === 'approved') reached.add('approved over leftovers')
           break
         }
         case 'pause':
@@ -159,11 +162,8 @@ describe('the mark, roles and the switch in any order (Phase 9 P2)', () => {
           const card = approved[c.pick % approved.length]!
           now += 20_000
           const calls = hub.calls.length
-          const { switchOn } = await stored()
           await sendAction(card.id, { db, nowMs: now, hub: hub.gateway, notify: notices().notify, requestId: fresh('send'), again: () => {}, gate: { paused: false, pauseGen }, timeoutMs: 1_000 })
-          // P6: nothing goes out while the switch is off.
-          if (!switchOn) expect(hub.calls.length).toBe(calls)
-          if (hub.calls.length > calls) reached.add('sent')
+          if (hub.calls.length > calls) reached.add(left ? 'sent over leftovers' : 'sent')
           break
         }
       }
@@ -189,7 +189,7 @@ describe('the mark, roles and the switch in any order (Phase 9 P2)', () => {
     }
   })
 
-  test('the property reached a member\'s approval, an admin\'s, a writes_off refusal, a hand-over and a send', () => {
-    expect([...reached].sort()).toEqual(['admin approved', 'handed over', 'member approved', 'refused writes_off', 'sent'])
+  test('the property reached a member\'s approval, an admin\'s, a hand-over and a send, and an approval and a send with leftover rows in place', () => {
+    expect([...reached].sort()).toEqual(['admin approved', 'approved over leftovers', 'handed over', 'member approved', 'sent', 'sent over leftovers'])
   })
 })

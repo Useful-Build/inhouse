@@ -209,7 +209,7 @@ describe('5: the id depends on the code alone', () => {
     const code = 'return 1 + 1'
     const slug = await connect(`${MODERN}/open/mcp`, ['notes_search'], true)
     for (const scope of [run, otherRun]) {
-      const deps = { ...(await readyGatewayDeps(env)), connections: connectionReads(await connectionDeps(env), true) }
+      const deps = { ...(await readyGatewayDeps(env)), connections: connectionReads(await connectionDeps(env)) }
       const api = new ScriptApi(deps.shopifyFor(codeModeConnector), SHOPIFY_API_VERSION, {}, scriptTools(deps, scope))
       expect(await codemode.run(code, api)).toMatchObject({ outcome: 'ok', result: 2 })
       if (scope === run) await setTrust(slug, false)
@@ -262,7 +262,7 @@ describe('9: a warm isolate\'s state (#808 round 1)', () => {
       globalThis.__k1 = r.texts[0]
       return 'staged'`
     const once = async () => {
-      const deps = { ...(await readyGatewayDeps(env)), connections: connectionReads(await connectionDeps(env), true) }
+      const deps = { ...(await readyGatewayDeps(env)), connections: connectionReads(await connectionDeps(env)) }
       const r = await codeRunTool.run({ shopify: deps.shopifyFor(codeModeConnector), scope: run, nowMs: Date.now(), codemode, gateway: deps }, { code })
       if (!r.ok) throw new Error(r.error.code)
       return r.value as { result?: unknown; error?: string; calls: number; outside?: true; sources?: string[] }

@@ -49,9 +49,9 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.locator('[data-question="answered"]')).toContainText('You answered: Every wholesale order')
   })
 
-  test(`What the agent can do fits a phone: eight rows, none editable (${theme})`, async ({ page }) => {
+  test(`What the agent can do fits a phone: seven rows, none editable (${theme})`, async ({ page }) => {
     await start(page, '#/settings/team-ceiling', theme)
-    await expect(page.locator('main [data-ceiling]')).toHaveCount(8)
+    await expect(page.locator('main [data-ceiling]')).toHaveCount(7)
     await expect(page.locator('main').getByRole('button', { name: /^Change: / })).toHaveCount(0)
     await fits(page, 'main [data-ceiling]')
     await checked(page, `demo-ceiling-phone-${theme}`)

@@ -19,19 +19,20 @@
 import { CeilingRowSchema } from '../../shared/contract/ceiling.ts'
 import type { CeilingRow, CeilingValues } from '../../shared/contract/ceiling.ts'
 import type { Guardrail } from '../../shared/contract/permissions.ts'
-import { operationData } from '../../shared/packs/installed.ts'
+import { CEILING_OPERATIONS, operationData } from '../../shared/packs/installed.ts'
+import type { CeilingOperationKey } from '../../shared/packs/installed.ts'
 import { auditInsert } from '../db/audit.ts'
 import type { AuditHook } from '../db/audit.ts'
 import type { At } from '../db/members.ts'
 import { BRAND_WRITER } from '../db/settings.ts'
 import { all, first, runBatch, stmt } from '../db/sql.ts'
 import { ACCOUNT_IDS } from '../outbox/facts.ts'
-import { OPERATION_KEYS, operationEntry } from '../outbox/operations/index.ts'
-import type { OperationEntry, WriteOperationKey } from '../outbox/operations/types.ts'
+import { ceilingEntry } from '../outbox/operations/index.ts'
+import type { AccountConnector } from '../outbox/operations/types.ts'
 import { CEILING_LIMIT_DEFAULTS, ceilingAtRev, setCeilingStmt } from '../permissions/ceiling.ts'
 
-/** `mcp` an MCP tool's write; the connection is named where the screen needs it. */
-export const TOOL: Readonly<Record<OperationEntry['connector'], string>> = { shopify: 'Shopify', slack: 'Slack', mcp: 'A connected tool' }
+/** The tool each operation on the ceiling writes to (every one writes to an account connector). */
+export const TOOL: Readonly<Record<AccountConnector, string>> = { shopify: 'Shopify', slack: 'Slack' }
 /** The guardrails an operation's effects always apply, each an `Effects` flag (contract-coverage.test.ts checks every one is). */
 export const EFFECT_GUARDRAILS = ['money', 'customer', 'destructive', 'access', 'unreviewed'] as const satisfies readonly Guardrail[]
 
@@ -56,9 +57,8 @@ const valuesOf = (r: CeilingDbRow): CeilingValues =>
  * One operation as the page lists it: its row, or off with the suggested values while it has none. `currency`: the
  * connected Shopify store's (0790), what a money operation's limits are in; null while no store names one.
  */
-function rowOf(key: WriteOperationKey, r: CeilingDbRow | undefined, currency: string | null): CeilingRow {
-  const e = operationEntry(key)
-  if (!e) throw new Error(`ceiling: ${key} is not in the operation table`)
+function rowOf(key: CeilingOperationKey, r: CeilingDbRow | undefined, currency: string | null): CeilingRow {
+  const e = ceilingEntry(key)
   // The title and which limits apply come from the operation's data (shared/packs), its line on
   // this page from its entry (`pageLine`).
   const { title, limits } = operationData(key)
@@ -84,7 +84,7 @@ function rowOf(key: WriteOperationKey, r: CeilingDbRow | undefined, currency: st
   })
 }
 
-export type CeilingChange = { operation: WriteOperationKey; ifRev: number | null } & CeilingValues
+export type CeilingChange = { operation: CeilingOperationKey; ifRev: number | null } & CeilingValues
 
 declare const __INHOUSE_TEST_BUILD__: boolean
 declare const __INHOUSE_EVAL_BUILD__: boolean
@@ -125,7 +125,7 @@ export function ceilingStore({ db, hook = s => s, env, build = compiledBuild(), 
   db: D1Database; hook?: AuditHook; env: { INHOUSE_TEST_BUILD?: unknown }; build?: CeilingBuild; constant?: boolean
 }) {
   const editOn = () => ceilingEditOn(build, env, constant)
-  const read = async (key: WriteOperationKey): Promise<CeilingDbRow | null> =>
+  const read = async (key: CeilingOperationKey): Promise<CeilingDbRow | null> =>
     first<CeilingDbRow>(db, stmt(`SELECT ${COLUMNS} FROM permission_ceiling WHERE operation = ?`, key))
   /** The connected Shopify store's currency (copied from the hub, as the outbox's facts read it), or null. */
   const shopCurrency = async (): Promise<string | null> => (await first<{ currency: string | null }>(db, stmt(
@@ -139,9 +139,8 @@ export function ceilingStore({ db, hook = s => s, env, build = compiledBuild(), 
     async list(): Promise<CeilingRow[]> {
       const [rows, currency] = await Promise.all([all<CeilingDbRow>(db, stmt(`SELECT ${COLUMNS} FROM permission_ceiling`)), shopCurrency()])
       const by = new Map(rows.map(r => [r.operation, r]))
-      // Every operation, `mcp.tool.call` included, whatever `t:mcp_writes` says (Inhouse enables it per brand
-      // here, like the built-ins; the master switch is its own row on the same page).
-      return OPERATION_KEYS.map(k => rowOf(k, by.get(k), currency))
+      // Every operation on the ceiling. Not `mcp.tool.call`: each tool's own mode and an OK for each call govern it.
+      return CEILING_OPERATIONS.map(k => rowOf(k, by.get(k), currency))
     },
     /**
      * The operation's row after the change, `conflict` with it as it is now (null `ifRev` and a row exists, or a stale

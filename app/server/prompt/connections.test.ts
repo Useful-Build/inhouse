@@ -8,7 +8,8 @@
 //     connection is named; the script words say an untrusted tool is in `tools`, or show while `code_run` isn't listed;
 //  5. the Scripts line shows while `code_run` isn't listed (no Shopify and no trusted connection), is missing while it is
 //     (S-25: a trusted connection with a read tool lists it without Shopify), or names an app that isn't connected;
-//  6. a connection's writes are named while MCP writes are off in the build or `mcp.tool.call` is off for the brand, or
+//  6. a connection's writes are named while the hub lists no write tool, or a leftover row (a forged ceiling row, the
+//     removed `t:mcp_writes`) changes what is named (one-door slice 4), or
 //     the turn's `actions` disagrees with what the Actions line names; the script-write words show on the no-actions line;
 //  7. an em dash, an Oxford comma or prompt text from a server in any of the new words.
 // Expected values are literals here or read from D1 rows this file writes; never from the helpers under test.
@@ -16,7 +17,7 @@ import { env } from 'cloudflare:workers'
 import { fc, test } from '@fast-check/vitest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AccountSummary, HubResult } from '../../hub/index/contract.ts'
-import { ceiling, mcpWritesSetting, resetPermissions } from '../permissions/test-support.ts'
+import { ceiling, leftoverSwitchRow, resetPermissions } from '../permissions/test-support.ts'
 import { connectionsLine, promptConnections, turnPromptDeps, turnSystemPrompt } from './connected.ts'
 import type { PromptConnection, TurnPromptDeps } from './connected.ts'
 import { SYSTEM_PROMPT_V1, SYSTEM_PROMPT_V2, SYSTEM_PROMPT_VERSION } from './system.ts'
@@ -65,7 +66,7 @@ async function reset(): Promise<void> {
 }
 
 const accounts = (...ids: string[]) => ({ listAccounts: async (): Promise<HubResult<AccountSummary[]>> => ({ ok: true, value: ids.map(account) }) })
-/** The hub's `listWriteTools` now: one confirmed write tool (its half on), or none (its `MCP_WRITES` off). */
+/** The hub's `listWriteTools` now: one confirmed write tool, or none (no tool confirmed `write`, or its connection paused or gone). */
 const DESK_REPLY = { accountId: 'mcp:desk', name: 'reply', hubName: 'desk_reply', description: 'Reply.', inputSchema: { type: 'object' }, defHash: 'a'.repeat(64), generation: 1, policyRev: 1, trusted: false }
 const hubWith = (on: boolean) => ({ listWriteTools: async () => ({ ok: true, value: on ? [DESK_REPLY] : [] }) })
 /** The production deps over this test's D1, with the build's switches given and the hub's accounts and write tools stubbed. */
@@ -200,7 +201,6 @@ describe('trust, leak and scripts', () => {
     await tool({ slug: 'desk', name: 'reply', tool: 'reply', mode: 'write' })
     await connection({ slug: 'support', name: 'Help desk', trusted: true })
     await tool({ slug: 'support', name: 'search', tool: 'search', mode: 'read' })
-    await ceiling(env.DB, 'mcp.tool.call', { enabled: true, perDayMax: 50, loweredRev: 1 })
     const t = (await turnSystemPrompt(prod(['shopify:store']), 't_same_name')).text
     expect(t).toContain("Trusted with other tools' data: Help desk (`support_*`); no other.")
     expect(t).not.toMatch(/Trusted with other tools' data: [^.]*`desk_\*`/)
@@ -245,7 +245,6 @@ describe('trust, leak and scripts', () => {
   })
 
   it('a trusted connection whose only tools are writes doesn\'t list `code_run` (no read for a script)', async () => {
-    await ceiling(env.DB, 'mcp.tool.call', { enabled: true, perDayMax: 50, loweredRev: 1 })
     await connection({ slug: 'notes', name: 'Team notes', trusted: true })
     await tool({ slug: 'notes', name: 'post', tool: 'post', mode: 'write' })
     const t = (await turnSystemPrompt(prod([]), 't_noshop_writes')).text
@@ -300,9 +299,8 @@ describe('connected writes and script writes in the Actions line', () => {
     await tool({ slug: 'notes', name: 'search', tool: 'search', mode: 'read' })
   }
 
-  it('MCP writes on in the build and mcp.tool.call on: the connection with a write is named, actions is true, with no compiled operation', async () => {
+  it('a write tool the hub lists now: the connection with a write is named, actions is true, with no compiled operation and no ceiling row', async () => {
     await writesRows()
-    await ceiling(env.DB, 'mcp.tool.call', { enabled: true, perDayMax: 50, loweredRev: 1 })
     const p = await turnSystemPrompt(prod(['shopify:store']), 't_w_on')
     expect(p.actions).toBe(true)
     const acting = p.text.split('\n').at(-1)!
@@ -318,30 +316,39 @@ describe('connected writes and script writes in the Actions line', () => {
     expect(acting).toBe(actingLine([], [{ name: 'Help desk', slug: 'desk' }], true))
   })
 
-  it('`t:mcp_writes` off, or mcp.tool.call off for the brand: no connected write is named and actions stays false', async () => {
+  it('the hub lists no write tool now: no connected write is named and actions stays false; leftover rows change nothing either way', async () => {
     await writesRows()
-    const offBrand = await turnSystemPrompt(prod(['shopify:store']), 't_w_brand')
-    await ceiling(env.DB, 'mcp.tool.call', { enabled: true, perDayMax: 50, loweredRev: 1 })
-    await mcpWritesSetting(env.DB, 'false')
-    const offSwitch = await turnSystemPrompt(prod(['shopify:store']), 't_w_switch')
-    for (const p of [offBrand, offSwitch]) {
-      expect(p.actions).toBe(false)
-      expect(p.text.split('\n').at(-1)).toBe(NO_ACTIONS_LINE)
-      expect(p.text).not.toContain(CONNECTED_WRITES_HEAD)
-      expect(p.text).not.toContain(SCRIPT_WRITE_WORDS)
-      // The read tools are still named.
-      expect(p.text).toContain(`${LINE_HEAD}Help desk`)
-    }
+    // The hub's `listWriteTools` names none (no tool confirmed `write` at its hash, or the connection paused or gone).
+    const none = await turnSystemPrompt(prod(['shopify:store'], { connections: true }, false), 't_w_hub_none')
+    expect(none.actions).toBe(false)
+    expect(none.text.split('\n').at(-1)).toBe(NO_ACTIONS_LINE)
+    expect(none.text).not.toContain(CONNECTED_WRITES_HEAD)
+    expect(none.text).not.toContain(SCRIPT_WRITE_WORDS)
+    // The read tools are still named.
+    expect(none.text).toContain(`${LINE_HEAD}Help desk`)
     expect(await promptConnections(env.DB, false)).toMatchObject({ list: [{ slug: 'desk', writes: 0 }, { slug: 'notes', writes: 0 }] })
-    // Stage 2 A6 review: the product's half on but the hub's off (it lists no write tool): still none named.
-    await mcpWritesSetting(env.DB, 'null')
-    const hubOff = await turnSystemPrompt(prod(['shopify:store'], { connections: true }, false), 't_w_hub_off')
-    expect(hubOff.actions).toBe(false)
-    expect(hubOff.text).not.toContain(CONNECTED_WRITES_HEAD)
-    // The control: both halves on (the product's a reset), the same rows name their connected writes.
+    // One-door slice 4: a ceiling row forged off for the operation and the removed switch stored "off" are read by
+    // nothing. The hub lists the tool: its connected writes are named; it lists none: still none.
+    await ceiling(env.DB, 'mcp.tool.call', { enabled: false, perDayMax: 0, loweredRev: 1 })
+    await leftoverSwitchRow(env.DB, 'false')
     const on = await turnSystemPrompt(prod(['shopify:store']), 't_w_on')
     expect(on.actions).toBe(true)
     expect(on.text).toContain(CONNECTED_WRITES_HEAD)
+    expect((await turnSystemPrompt(prod(['shopify:store'], { connections: true }, false), 't_w_hub_none_2')).actions).toBe(false)
+  })
+
+  it('no connection in the copy: the hub is never asked for its write tools, and actions stays false', async () => {
+    let asked = 0
+    const hub = { listWriteTools: async () => { asked++; return { ok: true, value: [DESK_REPLY] } } }
+    const deps: TurnPromptDeps = { ...turnPromptDeps({ DB: env.DB, HUB_CONNECT: hub }, { connections: true }), gateway: accounts('shopify:store') }
+    const p = await turnSystemPrompt(deps, 't_w_no_copy')
+    expect(asked).toBe(0)
+    expect(p.actions).toBe(false)
+    expect(p.text).not.toContain(CONNECTED_WRITES_HEAD)
+    // A connection removed for good counts as none too.
+    await connection({ slug: 'desk', name: 'Help desk', removed: 'removed' })
+    await turnSystemPrompt(deps, 't_w_removed')
+    expect(asked).toBe(0)
   })
 
   it('a compiled operation on: the script-write words, and no connected-write words without a connected write', async () => {

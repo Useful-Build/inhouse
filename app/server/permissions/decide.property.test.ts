@@ -41,13 +41,17 @@
 //       still an exact card to themselves, never `run` or `ask`, whatever grants exist.
 //  I18. only `mcp.tool.call` reads the mark: any other operation's verdict is unchanged, even on the
 //       account id the mark names.
+// One-door slice 4 (the connected-tool write's ceiling row and switch removed), written before the code:
+//  I19. `mcp.tool.call` reads no ceiling row: steps 1 and 2 don't apply to it, a forged row in the facts changes
+//       nothing, it is never refused `over_ceiling` or `over_limit`, and no grant runs it. The reference functions
+//       above read no row for it either (`ceilingOf`).
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import { decideCore } from './decide.ts'
 import { POLICY_REV } from './policy.ts'
 import { resolve } from './resolve.ts'
-import { OPS, ROUTINE_A, ROUTINE_B, RUSH_TAGS, SHA_2, VIP_TAGS, ceilingsArb, ctxArb, grantArb, policyRevArb, recordsArb, unitsArb } from './test-arbitraries.ts'
-import type { Asker, DecideCtx, DecideFacts, GrantFacts, Resolved, ResolveFacts, WriteOperationKey } from './types.ts'
+import { OPS, ROUTINE_A, ROUTINE_B, RUSH_TAGS, SHA_2, VIP_TAGS, type Ceilings, ceilingsArb, ctxArb, grantArb, policyRevArb, recordsArb, unitsArb } from './test-arbitraries.ts'
+import type { Asker, CeilingFacts, DecideCtx, DecideFacts, GrantFacts, Resolved, ResolveFacts, WriteOperationKey } from './types.ts'
 
 const ASKER_ID = 'm_asker'
 
@@ -92,9 +96,15 @@ function routineOk(g: GrantFacts, ctx: Pick<DecideCtx, 'origin' | 'routine'>): b
   if (ctx.origin !== 'routine') return grant === null
   return call !== null && grant !== null && grant.id === call.id && grant.instructionSha === call.instructionSha
 }
+/**
+ * The ceiling row the decision reads for this call: none at all (null) for the connected-tool write (one-door slice 4:
+ * it has no row, and a forged one in the facts is never read), else the operation's row or undefined.
+ */
+const ceilingOf = (f: DecideFacts, r: Resolved): CeilingFacts | null | undefined =>
+  r.operation === 'mcp.tool.call' ? null : f.ceiling[r.operation]
 /** I1's reference: which grants cover this action for this asker, from this origin. */
 function covering(f: DecideFacts, asker: Asker, r: Resolved, ctx: Pick<DecideCtx, 'origin' | 'routine'>): GrantFacts[] {
-  const c = f.ceiling[r.operation]
+  const c = ceilingOf(f, r)
   if (!c) return []
   return f.grants.filter(g => {
     const holderOk = g.holder === 'brand' ? g.grantedRole === 'admin' : g.holder === `member:${asker.memberId}` && rank(asker.role) >= rank(g.grantedRole)
@@ -103,10 +113,15 @@ function covering(f: DecideFacts, asker: Asker, r: Resolved, ctx: Pick<DecideCtx
       g.policyRev === POLICY_REV && r.policyRev === POLICY_REV
   })
 }
-const guardrailed = (f: DecideFacts, r: Resolved) => Object.values(r.effects).some(Boolean) || r.records > (f.ceiling[r.operation]?.bulkThreshold ?? 0)
-const enabled = (f: DecideFacts, r: Resolved) => f.ceiling[r.operation]?.enabled === true
-/** Within the ceiling's largest single call. */
-const withinCeiling = (f: DecideFacts, r: Resolved) => r.units <= (f.ceiling[r.operation]?.unitsMax ?? 0)
+/** A guardrail: any effect, or (with a ceiling row) more records than its bulk threshold. */
+const guardrailed = (f: DecideFacts, r: Resolved) => {
+  const c = ceilingOf(f, r)
+  return Object.values(r.effects).some(Boolean) || (c !== null && r.records > (c?.bulkThreshold ?? 0))
+}
+/** Steps 1 and 2 pass: the row is on, or there is no row to read (the connected-tool write). */
+const enabled = (f: DecideFacts, r: Resolved) => { const c = ceilingOf(f, r); return c === null || c?.enabled === true }
+/** Within the ceiling's largest single call (always, with no row to read). */
+const withinCeiling = (f: DecideFacts, r: Resolved) => { const c = ceilingOf(f, r); return c === null || r.units <= (c?.unitsMax ?? 0) }
 /** The covering grants whose own largest call admits these units. */
 const admitting = (f: DecideFacts, asker: Asker, r: Resolved, ctx: Pick<DecideCtx, 'origin' | 'routine'>) => covering(f, asker, r, ctx).filter(g => r.units <= g.unitsMax)
 
@@ -157,6 +172,24 @@ describe('decideCore', () => {
   test.prop([caseArb])('I3: outside the ceiling is over_ceiling, whatever else holds', ({ r, ctx, f }) => {
     fc.pre(!enabled(f, r))
     expect(decideCore(f, ctx, r)).toEqual({ verdict: 'refuse', reason: 'over_ceiling' })
+  })
+
+  test.prop([caseArb, fc.option(fc.record({
+    enabled: fc.boolean(), perDayMax: fc.integer({ min: 0, max: 50 }), loweredRev: fc.integer({ min: 1, max: 3 }), unitsMax: fc.integer({ min: 0, max: 3 }),
+    bulkThreshold: fc.integer({ min: 1, max: 5 }), batchMax: fc.integer({ min: 1, max: 500 }), rev: fc.integer({ min: 1, max: 3 }),
+  }), { nil: null })])('I19: the connected-tool write reads no ceiling row: any forged row, or none, gives the same verdict, never a ceiling refusal and never run', ({ r, ctx, f }, forged) => {
+    const call: Resolved = { ...r, operation: 'mcp.tool.call' }
+    const others: Ceilings = { ...f.ceiling }
+    delete others['mcp.tool.call']
+    const v = decideCore({ ...f, ceiling: others }, ctx, call)
+    const withForged: Ceilings = forged ? { ...others, 'mcp.tool.call': forged } : others
+    expect(decideCore({ ...f, ceiling: withForged }, ctx, call)).toEqual(v)
+    // No other operation's row is read either.
+    expect(decideCore({ ...f, ceiling: {} }, ctx, call)).toEqual(v)
+    expect(['over_ceiling', 'over_limit']).not.toContain(v.verdict === 'refuse' ? v.reason : null)
+    // No grant ever covers it, even one written for it in every other way.
+    expect(v.verdict).not.toBe('run')
+    if (ctx.asker !== null) expect(v.verdict).not.toBe('refuse')
   })
 
   test.prop([caseArb])('I4: a routine runs only under its own routine\'s grant at its current instruction', ({ r, ctx, f }) => {
@@ -265,7 +298,8 @@ describe('decideCore', () => {
     const adminOnly = passes && ctx.asker!.role === 'member' && !r.memberMay
     const effect = (['money', 'customer', 'destructive', 'access', 'unreviewed'] as const).find(k => r.effects[k])
     if (adminOnly) {
-      const want = effect ?? (r.records > f.ceiling[r.operation]!.bulkThreshold ? 'bulk' : 'access')
+      const c = ceilingOf(f, r)
+      const want = effect ?? (c !== null && r.records > c!.bulkThreshold ? 'bulk' : 'access')
       expect(v).toEqual({ verdict: 'exact', guardrail: want, approver: 'admins' })
     } else if (v.verdict === 'exact') expect(v.approver).toBe('asker')
     expect(v).not.toEqual({ verdict: 'refuse', reason: 'needs_admin' })
