@@ -22,7 +22,7 @@ const AudSchema = z.string().regex(/^[0-9a-f]{64}$/, { message: 'aud must be 64 
 export const AccessConfigSchema = z.strictObject({
   /** The JWT issuer and the JWKS's home (`<teamDomain>/cdn-cgi/access/certs`); a bare https origin. */
   teamDomain: OriginSchema.refine(s => s.startsWith('https://'), { message: 'teamDomain must be https' }),
-  /** Where the app is served; the request's host must equal this origin's host, and `Origin` must equal it exactly. */
+  /** Where the app is served; the request URL's origin and `Origin` must equal it exactly. */
   origin: OriginSchema,
   /** The JWT's `aud` must contain this. */
   aud: AudSchema,

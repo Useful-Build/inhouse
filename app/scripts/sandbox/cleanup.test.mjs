@@ -2,7 +2,7 @@
 //  1. a live product's resource, the candidate's, or the shared sandbox's is deleted;
 //  2. an open PR's deployment, or one whose state couldn't be read, is deleted;
 //  3. a per-PR-shaped name this tool never makes (inhouse-sbx-pr15-x) is deleted, by prefix;
-//  4. a custom domain on a PR's Worker but with a foreign hostname (or the old `-team` host) is detached;
+//  4. a custom domain on a PR's Worker but with a foreign hostname is detached (the retired `-team` host, by its exact name, is the PR's own);
 //  5. a bucket is deleted before it's empty, a dry run deletes anything, or a deletion isn't logged;
 //  6. a planned name is tampered with between the plan and the call.
 // Oracles: a literal account listing and literal PR states, and the literal deletions they must give; a fake
@@ -44,6 +44,7 @@ describe('planCleanup (failures 1 to 4)', () => {
     assert.deepEqual(plan.kept, [{ pr: 13, state: 'open' }, { pr: 14, state: 'unknown' }])
     assert.deepEqual(plan.deletions, [
       { pr: 12, kind: 'domain', name: `inhouse-sbx-pr12-brand.${ZONE}`, id: 'dom-12b' },
+      { pr: 12, kind: 'domain', name: `inhouse-sbx-pr12-team.${ZONE}`, id: 'dom-12t' },
       { pr: 12, kind: 'worker', name: 'inhouse-sbx-pr12' },
       { pr: 12, kind: 'container', name: 'inhouse-sbx-pr12', id: 'c-12' },
       { pr: 12, kind: 'd1', name: 'inhouse-sbx-pr12-db', id: 'u-12' },
@@ -52,8 +53,7 @@ describe('planCleanup (failures 1 to 4)', () => {
       { pr: 15, kind: 'r2', name: 'inhouse-sbx-pr15-files' },
     ])
     assert.deepEqual(plan.skipped, [
-      { name: `inhouse-sbx-pr12-team.${ZONE}`, why: 'a custom domain on inhouse-sbx-pr12 that isn\'t PR 12\'s host' },
-      { name: 'other.example.test', why: 'a custom domain on inhouse-sbx-pr12 that isn\'t PR 12\'s host' },
+      { name: 'other.example.test', why: 'a custom domain on inhouse-sbx-pr12 that isn\'t one of PR 12\'s hosts' },
       { name: 'inhouse-sbx-pr15-x', why: 'per-PR-shaped, but not a name this tool makes' },
       { name: 'inhouse-sbx-pr15-runner', why: 'per-PR-shaped, but not a name this tool makes' },
       { name: 'inhouse-sbx-pr15-other', why: 'per-PR-shaped, but not a name this tool makes' },
@@ -101,7 +101,7 @@ describe('runTeardown (failures 5, 6)', () => {
     const log = []
     await runTeardown(cf, plan.deletions, { app, zone: ZONE, dryRun: false, log: l => log.push(l) })
     assert.deepEqual(cf.calls, [
-      ['detachDomain', 'dom-12b'], ['deleteWorker', 'inhouse-sbx-pr12'], ['deleteContainerApp', 'c-12'], ['deleteD1', 'u-12'],
+      ['detachDomain', 'dom-12b'], ['detachDomain', 'dom-12t'], ['deleteWorker', 'inhouse-sbx-pr12'], ['deleteContainerApp', 'c-12'], ['deleteD1', 'u-12'],
       ['r2Keys', 'inhouse-sbx-pr12-files'], ['deleteR2Object', 'inhouse-sbx-pr12-files', 'photos/a.jpg'],
       ['deleteR2Object', 'inhouse-sbx-pr12-files', 'photos/b c.png'], ['deleteR2', 'inhouse-sbx-pr12-files'],
       ['deleteD1', 'u-15'], ['r2Keys', 'inhouse-sbx-pr15-files'], ['deleteR2', 'inhouse-sbx-pr15-files'],
@@ -141,7 +141,9 @@ describe('runTeardown (failures 5, 6)', () => {
       { pr: 12, kind: 'd1', name: 'inhouse-sbx-db', id: 'u-cand' },
       { pr: 12, kind: 'r2', name: 'inhouse-sbx-pr13-files' },
       { pr: 12, kind: 'domain', name: 'shop.example.test', id: 'dom-live' },
-      { pr: 12, kind: 'domain', name: `inhouse-sbx-pr12-team.${ZONE}`, id: 'dom-12t' },
+      { pr: 12, kind: 'domain', name: `inhouse-sbx-pr13-team.${ZONE}`, id: 'dom-13t' },
+      { pr: 12, kind: 'domain', name: `inhouse-sbx-pr12-team.example.test`, id: 'dom-12t' },
+      { pr: 12, kind: 'domain', name: `inhouse-sbx-pr12-teams.${ZONE}`, id: 'dom-12t' },
       { pr: 12, kind: 'unknown', name: 'inhouse-sbx-pr12' },
       { pr: 12, kind: 'container', name: 'inhouse-sbx-product', id: 'c-cand' },
       { pr: 12, kind: 'container', name: 'inhouse-sbx-pr13', id: 'c-13' },

@@ -120,7 +120,7 @@ describe('about-inhouse: what it can change', () => {
     expect(Object.keys(PHRASE).sort()).toEqual(ECOMMERCE_SHOPIFY.operations.map(o => o.key).sort())
     const changes = section('Shopify').split('\n').find(l => l.startsWith('- **Changes, each with an OK:**'))!
     for (const phrase of new Set(Object.values(PHRASE))) expect(changes, phrase).toContain(phrase)
-    expect(changes).toContain('off until the Inhouse team switches it on')
+    expect(changes).toContain('off until an Admin switches it on')
   })
   it('says Slack is read for public channels and that a post goes to a listed channel, only when on, with an OK', () => {
     expect(CORE_OPERATIONS.map(o => o.key)).toContain('slack.channel.post')
@@ -132,10 +132,10 @@ describe('about-inhouse: what it can change', () => {
   it('says nothing changes until a person says yes', () => {
     expect(section('Approvals')).toContain('Nothing changes until a person says yes')
   })
-  it('puts the controls with the right people: the Inhouse team switches kinds on and off, whoever approves can choose Always allow, admins can remove one', () => {
+  it('puts the controls with the right people: an Admin switches kinds on and off, whoever approves can choose Always allow, admins can remove one', () => {
     const a = section('Approvals')
-    expect(a).toContain('Whoever approves a card can choose Always allow for that kind of change, within the limits the Inhouse team set.')
-    expect(a).toContain('Admins can remove a standing OK, and the Inhouse team switches each kind on or off.')
+    expect(a).toContain('Whoever approves a card can choose Always allow for that kind of change, within the limits an Admin set.')
+    expect(a).toContain('Admins can remove a standing OK and switch each kind on or off.')
     expect(a).not.toMatch(/An admin can (?:give|turn)/)
     expect(section('Slack')).toContain('unless someone chose Always allow for that channel')
   })

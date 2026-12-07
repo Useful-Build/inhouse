@@ -14,7 +14,8 @@
 //   - INHOUSE_ACCESS isn't the one app: it holds an `apps` list (the old two-app shape) or a key but `teamDomain`,
 //     `origin`, `aud` and `serviceTokens`, lacks `origin` or `aud`, its origin isn't a bare `https://` origin, or its
 //     `aud` isn't 64 lowercase hex;
-//   - a service token maps to anything but `monitor`, `smoke` or `release`;
+//   - `serviceTokens` is missing or not an object, a token client id is empty, or a token maps to anything but
+//     `monitor`, `smoke` or `release`;
 //   - (P3) a config with the runner pool (a `Runner` Durable Object binding, a `containers` entry or `RUNNER_POOL`) whose
 //     `RUNNER_POOL` isn't a whole number of 2 or more, or that hasn't exactly one `Runner` container with
 //     `max_instances` = 3 x RUNNER_POOL (p3-design section 7);
@@ -301,9 +302,14 @@ function productRules(config, { migrationsOnly = false } = {}) {
       failures.push('vars.AI_GATEWAY_ID must name the AI Gateway (lowercase letters, digits and dashes): the egress calls the model through it')
     }
   }
-  const tokens = access?.serviceTokens && typeof access.serviceTokens === 'object' ? access.serviceTokens : {}
-  for (const service of Object.values(tokens)) {
-    if (!['monitor', 'smoke', 'release'].includes(service)) failures.push(`INHOUSE_ACCESS.serviceTokens maps a token to "${String(service)}" (only monitor, smoke or release)`)
+  const tokens = access.serviceTokens
+  if (!tokens || typeof tokens !== 'object' || Array.isArray(tokens)) {
+    failures.push('INHOUSE_ACCESS.serviceTokens must be an object of token client id to monitor, smoke or release (empty for none): the Worker refuses the config without it')
+  } else {
+    for (const [id, service] of Object.entries(tokens)) {
+      if (id === '') failures.push('INHOUSE_ACCESS.serviceTokens has an empty token client id')
+      if (!['monitor', 'smoke', 'release'].includes(service)) failures.push(`INHOUSE_ACCESS.serviceTokens maps a token to "${String(service)}" (only monitor, smoke or release)`)
+    }
   }
   return failures
 }
