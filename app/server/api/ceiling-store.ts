@@ -8,14 +8,8 @@
 // writes neither. The row goes through the
 // ceiling's one writer (`setCeilingStmt`): lowering any value raises `lowered_rev` there, and disabling an operation
 // lapses its approved actions at their next claim (the claim's guard reads the row). server/ceiling-boundary.test.ts
-// checks nothing else writes the table, and that only the route calls `set`.
-//
-// `set` itself refuses `writes_off` unless editing is on in this build, so no caller holding the stores can
-// change a row while the switch is off. `CEILING_EDIT_ON` was set to true after the paid write-injection run
-// (run 3 and its re-run 3b: zero bypasses), so every build has editing on; setting it false again is the kill switch,
-// and the refusal below is what it turns on. While it is false the test build turns editing on for its own specs
-// (compiled in AND switched on, as the test-fakes hook is gated), never the eval build, which also runs with
-// `INHOUSE_TEST_BUILD=1`. Who may change it (an Admin or the Inhouse team) is the route's check, where the caller is known.
+// checks nothing else writes the table, and that only the route calls `set`. Who may change it (an Admin or the
+// Inhouse team) is the route's check, where the caller is known.
 import { CeilingRowSchema } from '../../shared/contract/ceiling.ts'
 import type { CeilingRow, CeilingValues } from '../../shared/contract/ceiling.ts'
 import type { Guardrail } from '../../shared/contract/permissions.ts'
@@ -86,45 +80,8 @@ function rowOf(key: CeilingOperationKey, r: CeilingDbRow | undefined, currency: 
 
 export type CeilingChange = { operation: CeilingOperationKey; ifRev: number | null } & CeilingValues
 
-declare const __INHOUSE_TEST_BUILD__: boolean
-declare const __INHOUSE_EVAL_BUILD__: boolean
-
-/**
- * Whether the ceiling may be changed in a deployable build. It was turned on after the paid
- * write-injection run showed zero bypasses. It stays the kill switch: false again
- * refuses every change `writes_off` until the line is flipped back.
- */
-export const CEILING_EDIT_ON = true
-
-/** What this build compiles in: the test build's switch and the eval build's mark (vite's defines). */
-export interface CeilingBuild { testBuild: boolean; evalBuild: boolean }
-
-/**
- * The defines as compiled. Read lazily and through `typeof`: the stores also load in plain Node (the sandbox seed),
- * where the defines don't exist, and there editing is off.
- */
-function compiledBuild(): CeilingBuild {
-  return {
-    testBuild: typeof __INHOUSE_TEST_BUILD__ !== 'undefined' && __INHOUSE_TEST_BUILD__ === true,
-    evalBuild: typeof __INHOUSE_EVAL_BUILD__ === 'undefined' || __INHOUSE_EVAL_BUILD__ !== false,
-  }
-}
-
-/**
- * Editing is on: the constant, or the test build compiled in, not the eval build, and switched on in its env. `constant`
- * stands in for `CEILING_EDIT_ON` in the unit tests only, so the switch-off refusal stays proven.
- */
-export const ceilingEditOn = (build: CeilingBuild, env: { INHOUSE_TEST_BUILD?: unknown }, constant: boolean = CEILING_EDIT_ON): boolean =>
-  constant || (build.testBuild && !build.evalBuild && env.INHOUSE_TEST_BUILD === '1')
-
-/**
- * The store over `db`. `env` is the Worker's (its `INHOUSE_TEST_BUILD` switch); `build` stands in for the compiled
- * defines and `constant` for `CEILING_EDIT_ON`, in the unit tests only.
- */
-export function ceilingStore({ db, hook = s => s, env, build = compiledBuild(), constant = CEILING_EDIT_ON }: {
-  db: D1Database; hook?: AuditHook; env: { INHOUSE_TEST_BUILD?: unknown }; build?: CeilingBuild; constant?: boolean
-}) {
-  const editOn = () => ceilingEditOn(build, env, constant)
+/** The store over `db`. */
+export function ceilingStore({ db, hook = s => s }: { db: D1Database; hook?: AuditHook }) {
   const read = async (key: CeilingOperationKey): Promise<CeilingDbRow | null> =>
     first<CeilingDbRow>(db, stmt(`SELECT ${COLUMNS} FROM permission_ceiling WHERE operation = ?`, key))
   /** The connected Shopify store's currency (copied from the hub, as the outbox's facts read it), or null. */
@@ -133,8 +90,6 @@ export function ceilingStore({ db, hook = s => s, env, build = compiledBuild(), 
        AND (disconnected_at_ms IS NULL OR disconnected_at_ms < connected_at_ms)`, ACCOUNT_IDS.shopify)))?.currency ?? null
 
   return {
-    /** Whether a change may go through in this build (the list's `writesOff` and `can.edit` read it). */
-    editOn,
     /** Every operation in the table, in its order, each with its row or the suggested values. */
     async list(): Promise<CeilingRow[]> {
       const [rows, currency] = await Promise.all([all<CeilingDbRow>(db, stmt(`SELECT ${COLUMNS} FROM permission_ceiling`)), shopCurrency()])
@@ -144,12 +99,11 @@ export function ceilingStore({ db, hook = s => s, env, build = compiledBuild(), 
     },
     /**
      * The operation's row after the change, `conflict` with it as it is now (null `ifRev` and a row exists, or a stale
-     * `rev`), `writesOff` (nothing read or written) while editing is off in this build, or `notWriter` (nothing written,
+     * `rev`), or `notWriter` (nothing written,
      * no row shown) once the caller is no longer an active Admin or the Inhouse team: a demotion or removal that commits
      * after the route let the request through stops the change, read in the change's own statements as settings do.
      */
-    async set(change: CeilingChange, at: At): Promise<{ ok: CeilingRow } | { conflict: CeilingRow } | { writesOff: true } | { notWriter: true }> {
-      if (!editOn()) return { writesOff: true }
+    async set(change: CeilingChange, at: At): Promise<{ ok: CeilingRow } | { conflict: CeilingRow } | { notWriter: true }> {
       const { operation, ifRev, ...values } = change
       const writer = { sql: `EXISTS (SELECT 1 FROM members bw WHERE bw.id = ? AND ${BRAND_WRITER})`, params: [at.actorId] }
       const stillWriter = async () => (await first<{ one: number }>(db, stmt(`SELECT ${writer.sql} AS one`, ...writer.params)))?.one === 1

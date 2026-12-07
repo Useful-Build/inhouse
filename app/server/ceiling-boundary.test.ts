@@ -10,8 +10,7 @@
 //  2. another module imports the writer, so a new path could turn an operation on;
 //  3. a migration seeds a row, so a deployable build has an operation on from its first boot;
 //  4. the tests' own row helper (permissions/test-support.ts) reaches a non-test module;
-//  5. another module calls the store's `set` (`Stores.ceiling.set`), a second path to the writer (the store also
-//     refuses while editing is off, server/api/ceiling.test.ts);
+//  5. another module calls the store's `set` (`Stores.ceiling.set`), a second path to the writer;
 //  6. the scan itself goes blind: an import from another folder (app/ops, app/hub) isn't resolved to the file it names.
 import { describe, expect, it } from 'vitest'
 

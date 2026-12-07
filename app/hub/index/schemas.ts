@@ -38,7 +38,6 @@ export const HubErrorCodeSchema = z.enum([
   'leak',
   'client_fault',
   'not_built',
-  'connections_off',
 ])
 
 export const HubErrorSchema = z.strictObject({

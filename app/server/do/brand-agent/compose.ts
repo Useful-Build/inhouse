@@ -19,8 +19,7 @@ import { outboxNotifier } from '../../outbox/notify.ts'
 import { JOB_TEXTS } from '../../prompt/job.ts'
 import { ACTION_TEXTS } from '../../prompt/actions.ts'
 import { submitSettings } from '../../routines/brand.ts'
-import { questionHook } from '../../questions/ask.ts'
-import { QUESTIONS_ON } from '../../questions/switch.ts'
+import { questionOnDeferred } from '../../questions/ask.ts'
 
 /** The ports the BrandAgent runs on, built once per object from its env. */
 export function composePorts(env: Env, parts: BrandAgentParts): BrandAgentPorts {
@@ -76,9 +75,8 @@ export function p6Hooks(env: Env, parts: BrandAgentParts): P6Hooks {
   return {
     // The outbox's gate kept in step with the object's pause flag on every Pause and Resume.
     pause: [outboxPauseHook({ db: env.DB, sql: parts.sql, notify: outboxNotifier(env) })],
-    // A deferred `question_ask` asks its question (server/questions/ask.ts). Questions are on in
-    // every build since M2-H (server/questions/switch.ts); off, it is resumed at once and nothing is asked.
-    onDeferred: questionHook(QUESTIONS_ON),
+    // A deferred `question_ask` asks its question (server/questions/ask.ts).
+    onDeferred: questionOnDeferred,
   }
 }
 

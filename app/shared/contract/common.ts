@@ -53,14 +53,11 @@ export const ErrorReasonSchema = z.enum([
   'no_owner',
   // Route 87: sharing or taking back a skill past a cap (25 shared, 10 private each, 384 KiB for a run's skills).
   'team_skill_limit', 'private_skill_limit', 'skills_run_limit', 'skills_too_large',
-  // A ceiling change while editing is off in a deployable build (403); an answer past the
-  // largest call the Inhouse team allows now (a ceiling lowered since the card was made); a batch answer whose totals
-  // aren't those of its items 1 to `upTo` (409, with the card as `current`). Since one-door slice 4 no answer is
-  // refused `writes_off`: the connected-tool write switch it once named is gone.
-  'writes_off', 'over_limit', 'totals_changed',
-  // Connecting a tool by address is off in this build (route 161, 403); a route landed
-  // before the package that fills it (503).
-  'connections_off', 'not_built',
+  // An answer past the largest call the Inhouse team allows now (a ceiling lowered since the card was made); a batch
+  // answer whose totals aren't those of its items 1 to `upTo` (409, with the card as `current`).
+  'over_limit', 'totals_changed',
+  // A route landed before the package that fills it (503).
+  'not_built',
   // Why detect, the check or a credential refused, one of the fixed plain reasons (400 `invalid`).
   ...CONNECT_REASON_CODES,
 ])

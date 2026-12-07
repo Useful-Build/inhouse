@@ -23,7 +23,6 @@ export const REFUSAL_TEXT: Readonly<Record<OutboxRefuseReason, string>> = {
   over_limit: 'That’s over the limit the Inhouse team set for this kind of action, so nothing was asked or sent.',
   batch_full: 'The waiting list for this kind of action is full, so nothing was asked or sent. Wait for an answer on it first.',
   too_many_waiting: 'Five of these are already waiting for an answer in this chat, so nothing was asked or sent. Wait for an answer first.',
-  writes_off: 'Changing what the agent can do is switched off in this build, so nothing changed.',
   busy: 'Many changes like this one arrived at once, so this one wasn’t added. Nothing was asked or sent; try it once more.',
 }
 

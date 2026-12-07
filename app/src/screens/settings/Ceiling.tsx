@@ -1,6 +1,6 @@
 // Settings > What the agent can do: the Inhouse ceiling. Every action the agent could take in a
 // connected tool, whether it's on, its limits and who approves it, in plain words. The Inhouse team changes one
-// operation at a time in a window (while editing is on in this build); an admin sees it read-only; a member never
+// operation at a time in a window; an admin sees it read-only; a member never
 // (route 150 refuses them, and the menu leaves the page out). The product only: the demo has no ceiling (menu.ts).
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { agent } from '../../agent'
@@ -40,12 +40,10 @@ export function Ceiling() {
   if (state.status === 'loading') return <p role="status" className="mt-6 text-sm text-muted-foreground">Loading what your Inhouse agent can do.</p>
   if (state.status === 'error') return <LoadError what="what your Inhouse agent can do" error={state.error} onRetry={() => { setState({ status: 'loading' }); read() }} />
   const { list } = state
-  const note = list.writesOff ? 'Changes are switched off in this build. This is what is set now.' : null
   return (
     <section aria-labelledby="ceiling-actions">
       <SectionHeader id="ceiling-actions" title="Actions in your tools" className="mt-6 mb-2.5" />
-      {note && <p role="note" className="m-0 mb-2.5 text-sm text-foreground-3">{note}</p>}
-      {/* Read-only (no edit offered, or editing off), the list has no button, and on a long page the content scrolls: the list
+      {/* Read-only (no edit offered), the list has no button, and on a long page the content scrolls: the list
           itself takes focus so a keyboard can reach and scroll it (axe scrollable-region-focusable). */}
       <ul aria-labelledby="ceiling-actions" tabIndex={list.can.edit ? undefined : 0} className="m-0 list-none rounded-2xl border border-border bg-card px-5.5 py-0">
         {list.items.map((r, i) => (

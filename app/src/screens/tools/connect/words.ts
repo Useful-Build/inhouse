@@ -55,7 +55,6 @@ export function noticeOf(error: unknown, at: Where): Notice {
   if (!(error instanceof AgentError)) return { title, text: 'Something went wrong. Try again.', advice: null, reason: null }
   const reason = error.reason
   if (reason !== undefined && isConnectReasonCode(reason)) return { title, text: connectReasonText(reason) ?? '', advice: ADVICE[reason] ?? null, reason }
-  if (reason === CONNECT_REFUSAL.off) return { title, text: "Connecting a tool by address isn't switched on yet.", advice: null, reason: null }
   if (reason === CONNECT_REFUSAL.notBuilt) {
     const text = at === 'signin' ? "Signing in from here isn't ready yet." : at === 'connector' ? "This deployment doesn't carry that connector." : "That part isn't ready yet."
     return { title, text, advice: null, reason: null }

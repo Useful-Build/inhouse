@@ -1,9 +1,8 @@
 // Stage 1 M4-R2 (N35; section 6 of the M4 plan) on the test build: routes 160 to 169 and 171 through the real Worker,
-// its access matrix and the test hub's real SignIn objects. Connections are on in the test build (CONNECTIONS_ON's test
-// switch); the product-shaped refusal (`connections_off`) is proven in server/api/tool-connections/registry.test.ts,
-// where the build can be stood in for. Each test prepares and removes its own `mcp:<unique>` connection. A sign-in
-// round trip runs with no browser: the test-fakes hook's `authorize` op has the fixture login server's "person" approve
-// the authorize address the start answered, and the redirect it gives is replayed as the caller. It would fail if:
+// its access matrix and the test hub's real SignIn objects. Each test prepares and removes its own `mcp:<unique>`
+// connection. A sign-in round trip runs with no browser: the test-fakes hook's `authorize` op has the fixture login
+// server's "person" approve the authorize address the start answered, and the redirect it gives is replayed as the
+// caller. It would fail if:
 //  - a Member prepared, edited, removed or read a connection, or reached any step of the ladder or its return;
 //  - an Admin couldn't run the whole ladder as the Inhouse team does (detect, prepare, sign in or key, check, confirm,
 //    trust, pause, disconnect, remove), or an Admin's sign-in came back anywhere but the brand's host;

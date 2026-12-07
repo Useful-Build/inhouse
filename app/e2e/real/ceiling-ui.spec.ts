@@ -8,7 +8,6 @@
 //    exists, with a way to Always allowed where it is removed;
 //  - the page showed a row or a switch for a connected tool's writes (they have none: one-door slice 4);
 //  - any of these screens failed axe (WCAG 2.1 A and AA) in light or dark, or scrolled sideways.
-// The refusal while editing is off in a deployable build is proven in server/api/ceiling.test.ts.
 import AxeBuilder from '@axe-core/playwright'
 import type { APIRequestContext, Page } from '@playwright/test'
 import { expect, test } from '../support/test-build/index.js'

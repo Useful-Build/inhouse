@@ -12,7 +12,6 @@ import { StoreUnavailableError } from '../../db/sql.ts'
 import { ALWAYS_LOAD_META_KEY, INHOUSE_TOOLS } from '../registry.ts'
 import { TOOL_HANDLERS } from '../tools/index.ts'
 import { refusal } from './tool.ts'
-import { notAvailableYet } from '../tools/stubs/index.ts'
 import type { ToolScope } from './tool.ts'
 import type { ApprovalsWiring } from '../tools/approvals/index.ts'
 import type { NotifyDeps } from '../tools/notifications/deps.ts'
@@ -38,14 +37,7 @@ export interface McpDeps {
   bucket?: KeyedBucket
   /** Epoch ms; the real clock by default (tests pass their own). */
   now?: () => number
-  /**
-   * `question_ask` is listed and served only when this is true (server/questions/switch.ts). Absent is off: it isn't listed, and a call to it gets `not_available_yet`.
-   */
-  questions?: boolean
 }
-
-/** The tools this server leaves out while questions are off. */
-export const QUESTION_TOOLS: readonly string[] = ['question_ask']
 
 /** The largest body a call may send. */
 const MAX_BODY_BYTES = 256 * 1024
@@ -63,12 +55,9 @@ const json = (body: unknown, status = 200, headers: Record<string, string> = {})
 const rpcError = (id: Id | null, code: number, message: string, status = 200) => json({ jsonrpc: '2.0', id, error: { code, message } }, status)
 const rpcResult = (id: Id, result: unknown) => json({ jsonrpc: '2.0', id, result })
 
-/**
- * `tools/list`: the registry's tools in order, each with its input schema, annotations and the always-load mark; without
- * `question_ask` while questions are off.
- */
-function toolList(questions: boolean) {
-  return INHOUSE_TOOLS.filter(t => questions || !QUESTION_TOOLS.includes(t.name)).map(t => ({
+/** `tools/list`: the registry's tools in order, each with its input schema, annotations and the always-load mark. */
+function toolList() {
+  return INHOUSE_TOOLS.map(t => ({
     name: t.name,
     description: t.description,
     inputSchema: z.toJSONSchema(TOOL_HANDLERS.get(t.name)!.input, { io: 'input' }),
@@ -132,14 +121,12 @@ export async function handleMcp(request: Request, scope: McpScope, deps: McpDeps
     case 'ping':
       return rpcResult(id, {})
     case 'tools/list':
-      return rpcResult(id, { tools: toolList(deps.questions === true) })
+      return rpcResult(id, { tools: toolList() })
     case 'tools/call': {
       const name = params?.name
       const args = params?.arguments ?? {}
       const impl = typeof name === 'string' ? TOOL_HANDLERS.get(name) : undefined
       if (!impl) return rpcError(id, INVALID_PARAMS, `Unknown tool: ${typeof name === 'string' ? name : '(no name)'}`)
-      // Questions off: the stub's answer, before the arguments are read (nothing is asked, nothing waits).
-      if (deps.questions !== true && QUESTION_TOOLS.includes(name as string)) return rpcResult(id, await notAvailableYet(name as string).call({}, { ...scope, nowMs: (deps.now ?? Date.now)(), requestId: `mcp-${crypto.randomUUID()}` }, { db: deps.db }))
       const parsed = impl.input.safeParse(args)
       // Input errors are tool execution errors (2025-11-25), so the model can read them and correct its call.
       if (!parsed.success) return rpcResult(id, refusal('invalid_arguments', `The arguments don't fit ${name}: ${issues(parsed.error)}. Fix them and call it again.`))

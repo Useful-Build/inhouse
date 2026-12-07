@@ -745,15 +745,15 @@ export class MockActions {
 
   /**
    * Every operation's row, as an admin reads them (the demo is the admin's view): the Inhouse team's values, read-only for
-   * an admin, with editing on in the build (`CEILING_EDIT_ON`, now true: `writesOff` false, `can.edit` the Inhouse
-   * team's alone). Only admins and the Inhouse team read it (route 150): a member is refused.
+   * an admin (`can.edit` the Inhouse team's alone). Only admins and the Inhouse team read it (route 150): a member is
+   * refused.
    */
   ceiling(): CeilingList {
     if (this.h.role() === 'member') throw new AgentError(FORBIDDEN, 'Only admins and the Inhouse team can see this.')
     const at = demoAt(raw.ceilingSetAt)
     return {
       items: raw.ceiling.map((r): CeilingRow => ({ ...r, rev: 1, updatedAt: at, updatedBy: 'Inhouse team' })),
-      can: { edit: false }, writesOff: false,
+      can: { edit: false },
     }
   }
   /** An admin's change is refused as the server refuses it (route 151 is the Inhouse team's alone): a 403 whose reason is the access matrix's "admin is read-only" (`ADMIN_READ_ONLY`). A member never gets this far: the read is refused. */

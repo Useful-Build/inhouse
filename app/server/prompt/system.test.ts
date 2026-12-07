@@ -33,8 +33,8 @@ describe('the system prompt v1', () => {
     // The old blanket ban is gone: it kept the agent from giving any source (FS-S07, NS-S10).
     expect(SYSTEM_PROMPT_V1).not.toContain('not even to quote or summarize it')
   })
-  // `question_ask` is offered in every build since M2-H (questions/switch.ts), so every built prompt names it (M1-P
-  // dropped it while it was off, then put it back before merging).
+  // `question_ask` is offered in every build, so every built prompt names it (M1-P dropped it while it was off, then
+  // put it back before merging).
   it('names `question_ask` for a real choice on every path', () => {
     const CHOICE = "Ask with `question_ask` when you face a real choice you can't make alone."
     for (const p of [SYSTEM_PROMPT_V1, SYSTEM_PROMPT_V2, systemPromptV3('Connected apps: Slack.')]) expect(p).toContain(CHOICE)

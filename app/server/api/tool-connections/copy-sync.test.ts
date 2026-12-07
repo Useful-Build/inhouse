@@ -22,7 +22,7 @@ import { syncConnections } from '../../db/tool-connections.ts'
 import { ceiling, resetPermissions } from '../../permissions/test-support.ts'
 import { promptConnections, turnPromptDeps, turnSystemPrompt } from '../../prompt/connected.ts'
 import type { TurnPromptDeps } from '../../prompt/connected.ts'
-import { registryHandlers } from './registry.ts'
+import { removeConnection } from './registry.ts'
 import { confirmConnectionTools } from './tools.ts'
 import { setConnectionTrusted } from './trusted.ts'
 
@@ -125,7 +125,7 @@ const WRITE_ON = [{ name: 'notes_read', defHash: H('a'), mode: 'read' as const }
 const turnPrompt = (): Promise<{ actions?: boolean; text: string }> => {
   // The hub lists a write tool now, so the prompt's connected-write line follows the copy.
   const hub = { listWriteTools: async () => ({ ok: true, value: [{ accountId: 'mcp:notes', name: 'notes_write', hubName: 'notes_notes_write', description: 'Write.', inputSchema: { type: 'object' }, defHash: 'b'.repeat(64), generation: 1, policyRev: 1, trusted: false }] }) }
-  const deps: TurnPromptDeps = { ...turnPromptDeps({ DB: db, HUB_CONNECT: hub }, { connections: true }), gateway: { listAccounts: async () => ({ ok: true, value: [] }) } }
+  const deps: TurnPromptDeps = { ...turnPromptDeps({ DB: db, HUB_CONNECT: hub }), gateway: { listAccounts: async () => ({ ok: true, value: [] }) } }
   return turnSystemPrompt(deps, 't_copy_sync')
 }
 const toolRows = async (id: string) =>
@@ -246,7 +246,7 @@ describe('route 171: a removed connection is out of the prompt at once (failure 
     expect((await confirm(f, id, 1, WRITE_ON)).status).toBe(200)
     expect((await promptConnections(db, true)).list).toHaveLength(1)
     const { c } = ctx(stores, inhouse, { method: 'DELETE', path: '', params: { id }, nowMs: T })
-    const r = await registryHandlers({ testBuild: true }).removeConnection({ ...c, env: { HUB_CONNECT: f.hub, INHOUSE_TEST_BUILD: '1' } } as unknown as Parameters<ReturnType<typeof registryHandlers>['removeConnection']>[0])
+    const r = await removeConnection({ ...c, env: { HUB_CONNECT: f.hub } } as unknown as Parameters<typeof removeConnection>[0])
     expect(r.status).toBe(200)
     expect(await toolRows(id)).toEqual([])
     expect(await promptConnections(db, true)).toEqual({ list: [], dropped: 0 })

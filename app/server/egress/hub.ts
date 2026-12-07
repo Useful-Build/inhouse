@@ -114,7 +114,7 @@ export const HUB_ERROR_CODES: readonly HubErrorCode[] = [
   'upstream_unavailable', 'upstream_rejected', 'upstream_malformed', 'upstream_version_mismatch', 'rate_limited', 'result_too_large', 'internal',
   'state_invalid', 'workspace_mismatch', 'connect_stale', 'connect_refused', 'paused',
   // Checked against HubErrorCode by contract-coverage.test.ts.
-  'needs_key', 'definition_changed', 'needs_input', 'leak', 'client_fault', 'not_built', 'connections_off',
+  'needs_key', 'definition_changed', 'needs_input', 'leak', 'client_fault', 'not_built',
 ]
 const isHubCode = (c: string): c is HubErrorCode => (HUB_ERROR_CODES as readonly string[]).includes(c)
 const HubErrorMirror = z.object({ code: z.string(), message: z.string(), retryAfterMs: z.number().optional() })

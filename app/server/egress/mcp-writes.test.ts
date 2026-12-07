@@ -635,7 +635,7 @@ describe('no switch and no ceiling row: the confirmed tool and its own OK decide
 
   it("the ceiling's page doesn't list the operation, even with a forged row stored for it", async () => {
     await leave({ row: ON, switchRow: null })
-    const store = ceilingStore({ db, env: {}, build: { testBuild: false, evalBuild: false } })
+    const store = ceilingStore({ db })
     expect((await store.list()).map(r => r.operation)).not.toContain('mcp.tool.call')
   })
 })

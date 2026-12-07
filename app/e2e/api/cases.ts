@@ -209,7 +209,7 @@ export const CASES: Record<string, RouteCase> = {
   // Brand people only. An answer to a question nobody asked: 404, nothing written.
   'GET /api/questions': { design: d('baseline', PEOPLE), path: '/api/questions', passes: 200 },
   'POST /api/questions/:id/answer': { design: d('baseline', PEOPLE), path: `/api/questions/${NO_QUESTION}/answer`, json: { choice: 'Yes' }, passes: 404 },
-  // Admins and the Inhouse team read and write (editing is on in the test build).
+  // Admins and the Inhouse team read and write.
   // A whole valid row for a key that names no operation: 404, nothing written.
   'GET /api/ceiling': { design: d('technical', ['admin', 'inhouse']), path: '/api/ceiling', passes: 200 },
   'PUT /api/ceiling/:operation': {

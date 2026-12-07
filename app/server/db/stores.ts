@@ -151,8 +151,6 @@ export interface StoresEnv {
   /** The R2 bucket of photos (wrangler config `FILES`); the health signals list it (backups, the deletion log). */
   FILES: PhotoStoreDeps['files'] & Pick<KeyedBucket, 'list'>
   AUDIT_HASH_KEY?: string
-  /** The test build's switch (`'1'` there); the ceiling's store reads it to know whether editing is on. */
-  INHOUSE_TEST_BUILD?: string
 }
 
 /**
@@ -212,7 +210,7 @@ export function openStores(env: StoresEnv, hook?: AuditHook, testing: { beforePh
 
     outbox: outboxStore({ db, hook }),
     questions: questionStore({ db }),
-    ceiling: ceilingStore({ db, hook, env }),
+    ceiling: ceilingStore({ db, hook }),
     toolConnections: toolConnectionStore({ db, hook }),
     dictation: dictationStore({ db }),
   }

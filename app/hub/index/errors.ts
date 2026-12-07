@@ -28,7 +28,6 @@ const TEXT: Record<HubErrorCode, string> = {
   leak: "another tool's data can't go to this connection",
   client_fault: 'the login server refused the client',
   not_built: 'not built yet',
-  connections_off: 'connections are off in this build',
 }
 
 export const isHubErrorCode = (code: unknown): code is HubErrorCode => typeof code === 'string' && Object.hasOwn(TEXT, code)

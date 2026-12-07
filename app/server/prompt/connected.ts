@@ -19,10 +19,9 @@
 // - The Scripts line, while Shopify is connected (code mode lives in Shopify's module, so `code_run` and `code_describe`
 //   are listed exactly then): reach for `code_run` when a question needs many records, `code_describe` for exact types.
 // - The connections line, while a tool connected by address is live, unpaused and has a tool the agent can use. Read
-//   from the product's copy (`tool_connections`, `tool_connection_tools`: N35 keeps it for the prompt), only in a build
-//   where connections are on. Each connection is named by the text the Inhouse team typed (its name and about
-//   line, N45) and its slug, which starts its tools' names; every one is checked against its shape again here and a
-//   row that fails is left out, logged. Nothing a server wrote (its name, its tools' names or descriptions) is read.
+//   from the product's copy (`tool_connections`, `tool_connection_tools`: N35 keeps it for the prompt). Each
+//   connection is named by the text the Inhouse team typed (its name and about line, N45) and its slug, which starts
+//   its tools' names; every one is checked against its shape again here and a row that fails is left out, logged. Nothing a server wrote (its name, its tools' names or descriptions) is read.
 //   The line says which ones are trusted with other tools' data, what a `leak` refusal is and which ones a script
 //   reaches. The prompt enforces none of it: the hub and the egress do.
 // v9: the web line (web.ts) from the turn's own web reach, before the Actions line on both paths; the
@@ -43,7 +42,6 @@ import type { WriteOperationKey } from '../permissions/types.ts'
 import { withTestShopConnect } from '@test-shop'
 import { plainAnswer } from '../../shared/rpc-answer.ts'
 import { ConnectionAboutSchema, ConnectionNameSchema, ConnectionSlugSchema } from '../../shared/contract/connections.ts'
-import { compiledConnectionsBuild, connectionsOn } from '../api/tool-connections/switch.ts'
 import { anyToolConnection } from '../db/tool-connections.ts'
 import { hubWriteTools } from '../do/brand-agent/write-tools.ts'
 
@@ -215,15 +213,8 @@ export async function enabledOperations(db: D1Database): Promise<WriteOperationK
   return rows.map(r => r.operation).filter((k): k is WriteOperationKey => { const e = operationEntry(k); return e !== null && e.connector !== 'mcp' })
 }
 
-/**
- * The production deps from the product Worker's env. `switches` stand in for the build's own (N51's `connectionsOn`) in
- * unit tests only; a Worker always passes none.
- */
-export function turnPromptDeps(
-  env: { DB: D1Database; HUB_CONNECT?: unknown; HUB_DELIVERY?: unknown; INHOUSE_TEST_BUILD?: string },
-  switches: { connections?: boolean } = {},
-): TurnPromptDeps {
-  const connections = switches.connections ?? connectionsOn(compiledConnectionsBuild(), env)
+/** The production deps from the product Worker's env. */
+export function turnPromptDeps(env: { DB: D1Database; HUB_CONNECT?: unknown; HUB_DELIVERY?: unknown; INHOUSE_TEST_BUILD?: string }): TurnPromptDeps {
   const gateway = (env.HUB_CONNECT as Pick<ConnectGateway, 'listAccounts'> | undefined) ?? null
   // Whether connected tools' writes can be asked for now: the hub lists at least one write tool an Admin confirmed
   // `write`, on a live, unpaused connection (BrandAgent's own read, do/brand-agent/write-tools.ts), the same read the
@@ -241,7 +232,7 @@ export function turnPromptDeps(
     channels: async () => (await listedChannels(env.DB)).map(c => c.name),
     operations: () => enabledOperations(env.DB),
     // N51: off in this build, the hub lists no connection, so the copy (which the sync no longer refreshes) names none.
-    connections: async () => (connections ? promptConnections(env.DB, await hubWrites()) : { list: [], dropped: 0 }),
+    connections: async () => promptConnections(env.DB, await hubWrites()),
   }
 }
 
