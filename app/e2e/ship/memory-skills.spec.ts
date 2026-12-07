@@ -11,10 +11,10 @@
 // fact's words carry a reference the message names in brackets (`[fx0a1b2c3d]`, made fresh by each test), so the desktop and
 // the phone run, which share one database, never meet each other's facts.
 //
-// Left as it was: every test that switches a setting (Learn from my chats, Ask before saving a team rule) puts it back, also
+// Left as it was: every test that switches a setting (Learn from my chats, Require approval for all team rules) puts it back, also
 // when it fails, and the brand skill `e2e-weekly-report` is deleted by the test that makes it.
 //
-// Not covered here: the plan's S5 also wants a routine's team fact to wait while "Ask before saving a team rule" is off. At Watch
+// Not covered here: the plan's S5 also wants a routine's team fact to wait while "Require approval for all team rules" is off. At Watch
 // a routine can't be made through the app (`routine_create` needs Act), so only a routine seeded in the local D1 could run
 // one, and this spec runs on the deployed test build. That half is proved by the store's tests (server/mcp/tools/memory/toggles.test.ts) and
 // the test says so in its annotations.
@@ -165,7 +165,7 @@ const saveTeamFact = (page: Page, ref: string) =>
 const recall = (page: Page, ref: string, says: string, scenario = 'memory-recall-team-ref') =>
   askFromToday(page, `scenario:${scenario} when do we restock? [${ref}]`, says)
 
-/** The settings the tests switch, as the API holds them: the person (the actor) writes their own; "Ask before saving a team rule" is the Admin's. */
+/** The settings the tests switch, as the API holds them: the person (the actor) writes their own; "Require approval for all team rules" is the Admin's. */
 const danaActor = actor('memberA')
 const adminActor = actor('admin')
 async function setSwitch(request: APIRequestContext, who: Actor, scope: 'personal' | 'brand', key: string, value: boolean) {
@@ -268,7 +268,7 @@ test('S2: The agent saves a team fact; a Member doesn\'t see it, an Admin approv
   expect((await waiting(admin)).map(f => f.text), 'the fact waits on the server').toContain(fact)
   await settingsPage(admin, 'Team settings', 'Team memory')
   await expect(row(admin, fact)).toBeVisible()
-  await expect(admin.getByRole('heading', { level: 2, name: 'Waiting for your OK' })).toBeVisible()
+  await expect(admin.getByRole('heading', { level: 2, name: 'Pending approval' })).toBeVisible()
   await expect(admin.getByRole('button', { name: `Reject: ${fact}`, exact: true })).toBeVisible()
   await shot(admin, 'S2-admin-sees-it-waiting')
   await admin.getByRole('button', { name: `Approve: ${fact}`, exact: true }).click()
@@ -355,7 +355,7 @@ test('S4: The agent rewords an approved team fact and it waits again; an approve
   await shot(page, 'S4-the-new-wording-is-found')
 })
 
-test('S5: An Admin turns "Ask before saving a team rule" off and a team fact from an admin\'s chat counts at once', { tag: '@remote' }, async ({ browser, context, page, request }) => {
+test('S5: An Admin turns "Require approval for all team rules" off and a team fact from an admin\'s chat counts at once', { tag: '@remote' }, async ({ browser, context, page, request }) => {
   needsContainer()
   test.setTimeout(420_000)
   // What this does not show: a routine's team fact still waiting (see the top of this file).
@@ -369,19 +369,19 @@ test('S5: An Admin turns "Ask before saving a team rule" off and a team fact fro
     if (phone()) {
       // A team page is read-only on a phone ("Change these on a computer"): the switch is shown as its value, so the
       // phone run shows that, and turns the setting off as the API does (the desktop run clicks the switch).
-      await expect(switchOf(admin, 'Ask before saving a team rule')).toHaveCount(0)
+      await expect(switchOf(admin, 'Require approval for all team rules')).toHaveCount(0)
       await expect(main(admin).getByRole('note')).toContainText('Change these on a computer.')
-      await expect(row(admin, 'Ask before saving a team rule').locator('.text-foreground-2')).toHaveText('On')
+      await expect(row(admin, 'Require approval for all team rules').locator('.text-foreground-2')).toHaveText('On')
       await setSwitch(request, adminActor, 'brand', 'm:ask', false)
       await admin.reload()
       await ready(admin)
       await settingsPage(admin, 'Team settings', 'Team memory')
-      await expect(row(admin, 'Ask before saving a team rule').locator('.text-foreground-2')).toHaveText('Off')
+      await expect(row(admin, 'Require approval for all team rules').locator('.text-foreground-2')).toHaveText('Off')
     } else {
-      const ask = switchOf(admin, 'Ask before saving a team rule')
+      const ask = switchOf(admin, 'Require approval for all team rules')
       await expect(ask).toBeEnabled()
       await expect(ask).toBeChecked()
-      await expect(row(admin, 'Ask before saving a team rule')).not.toContainText(/\b(Act|Run)\b/)
+      await expect(row(admin, 'Require approval for all team rules')).not.toContainText(/\b(Act|Run)\b/)
       const saved = admin.waitForResponse(r => r.request().method() === 'PUT' && decodeURIComponent(r.url()).endsWith('/api/settings/brand/m:ask') && r.status() === 200)
       await ask.click()
       await saved

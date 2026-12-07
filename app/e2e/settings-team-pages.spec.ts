@@ -28,7 +28,7 @@ test('Team memory: the lines, rule switch and Teach are available', async ({ fx,
   const forgets = main(page).getByRole('button', { name: 'Forget', exact: true })
   await expect(forgets).toHaveCount(7)
   for (const forget of await forgets.all()) await expect(forget).toBeEnabled()
-  await expect(main(page).getByRole('switch', { name: 'Ask before saving a team rule' })).toBeEnabled()
+  await expect(main(page).getByRole('switch', { name: 'Require approval for all team rules' })).toBeEnabled()
   await expect(main(page).getByRole('button', { name: 'Teach in a chat', exact: true })).toBeEnabled()
 })
 
@@ -36,7 +36,7 @@ test('Team memory: Forget (with Undo) and the rule switch work, survive a reload
   await start(page, fx, '#/settings/team-memory')
   const first = 'Kestrel Supply ships in 14 days.'
   const forgets = main(page).getByRole('button', { name: 'Forget', exact: true })
-  const ask = main(page).getByRole('switch', { name: 'Ask before saving a team rule' })
+  const ask = main(page).getByRole('switch', { name: 'Require approval for all team rules' })
   await expect(forgets).toHaveCount(7)
   await expect(ask).toBeChecked()
 

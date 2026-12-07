@@ -92,3 +92,15 @@ describe("the alerts channel's row (failure 4)", () => {
     expect(rows.find(r => r.title === 'Agent messages')!.desc).toContain('unless auto-approval is on')
   })
 })
+
+describe('the demo (failure 6)', () => {
+  it("says what the product says, for every posting state, permission and viewer: the product's disclosure, the limit and the way to Auto-approvals", () => {
+    const words = (l: List, role: Me['role'], product: boolean) => page(view(l), role, product).rows.map(r => [r.title, r.desc, r.kind, r.value, r.confirm?.('#general') ?? null])
+    for (const posting of [ON, OFF]) for (const permission of [false, true]) for (const role of ['admin', 'member'] as const) {
+      expect(words(list(posting, permission), role, false), `${posting.on} ${permission} ${role}`).toEqual(words(list(posting, permission), role, true))
+    }
+    const { rows } = page(view(list(ON, true)), 'admin', false)
+    expect(rows.find(r => r.title === 'Alerts channel')!.desc).toContain('up to 20 messages a day')
+    expect(rows.find(r => r.title === 'Auto-approval')!.value).toBe('Open auto-approvals')
+  })
+})

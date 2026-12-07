@@ -213,7 +213,7 @@ test('Library: sort by name, delete from a row menu with Undo, step the viewer w
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
-test('Settings: removing Admin asks first and Cancel keeps it; a wrong Monthly cap shows why and isn\'t saved', async ({ fx, page }) => {
+test('Settings: removing Admin asks first and Cancel keeps it; a wrong Monthly spending limit shows why and isn\'t saved', async ({ fx, page }) => {
   await page.clock.install() // time keeps flowing; runFor adds app time on top, so no real sleep
   await start(page, fx, '#/settings/team-members')
   await page.getByRole('combobox', { name: 'Sam Mercer: Admin' }).click()
@@ -238,8 +238,8 @@ test('Settings: removing Admin asks first and Cancel keeps it; a wrong Monthly c
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByRole('combobox', { name: 'Leo Park: Admin' })).toBeVisible()
 
-  await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: 'Spending cap' }).click()
-  const cap = page.getByRole('textbox', { name: 'Monthly cap' })
+  await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: 'Spending limits' }).click()
+  const cap = page.getByRole('textbox', { name: 'Monthly spending limit' })
   const before = await cap.inputValue()
   await cap.fill('lots')
   await cap.blur()
@@ -248,20 +248,20 @@ test('Settings: removing Admin asks first and Cancel keeps it; a wrong Monthly c
   await expect(toast(page, 'Saved')).toHaveCount(0)
   await shot(page, 'settings-cap-error')
   await page.reload()
-  await expect(page.getByRole('textbox', { name: 'Monthly cap' })).toHaveValue(before)
-  await page.getByRole('textbox', { name: 'Monthly cap' }).fill('-5')
-  await page.getByRole('textbox', { name: 'Monthly cap' }).blur()
+  await expect(page.getByRole('textbox', { name: 'Monthly spending limit' })).toHaveValue(before)
+  await page.getByRole('textbox', { name: 'Monthly spending limit' }).fill('-5')
+  await page.getByRole('textbox', { name: 'Monthly spending limit' }).blur()
   await expect(page.getByText('Enter an amount above $0, like $300.')).toBeVisible()
-  await page.getByRole('textbox', { name: 'Monthly cap' }).fill('320')
+  await page.getByRole('textbox', { name: 'Monthly spending limit' }).fill('320')
   await expect(page.getByText('Enter an amount above $0, like $300.')).toHaveCount(0)
-  await page.getByRole('textbox', { name: 'Monthly cap' }).blur()
+  await page.getByRole('textbox', { name: 'Monthly spending limit' }).blur()
   await expect(toast(page, 'Saved')).toBeVisible()
-  await expect(page.getByRole('textbox', { name: 'Monthly cap' })).toHaveValue('$320')
+  await expect(page.getByRole('textbox', { name: 'Monthly spending limit' })).toHaveValue('$320')
   await page.reload()
-  await expect(page.getByRole('textbox', { name: 'Monthly cap' })).toHaveValue('$320')
+  await expect(page.getByRole('textbox', { name: 'Monthly spending limit' })).toHaveValue('$320')
 
   // Exponents, hex and absurd amounts are refused; Enter saves like leaving the field, in a tidy two-decimal form.
-  const field = page.getByRole('textbox', { name: 'Monthly cap' })
+  const field = page.getByRole('textbox', { name: 'Monthly spending limit' })
   for (const bad of ['1e3', '0x10', '300.555']) {
     await field.fill(bad)
     await field.press('Enter')
@@ -276,11 +276,11 @@ test('Settings: removing Admin asks first and Cancel keeps it; a wrong Monthly c
   await expect(field).toBeFocused()
   await expect(toast(page, 'Saved')).toBeVisible()
   await page.reload()
-  await expect(page.getByRole('textbox', { name: 'Monthly cap' })).toHaveValue('$1300.50')
+  await expect(page.getByRole('textbox', { name: 'Monthly spending limit' })).toHaveValue('$1300.50')
 
   // A plain field's "Saved" waits for typing to stop, and doesn't follow the person off the page.
   await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: 'Inhouse agent' }).click()
-  await page.getByRole('textbox', { name: 'Signs emails as' }).fill('Sam at Northline')
+  await page.getByRole('textbox', { name: 'Brand name' }).fill('Northline Trail')
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /Today/ }).click()
   await page.clock.runFor(1000) // past the 600 ms typing pause, when "Saved" would show
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(/need you/) // Today is drawn

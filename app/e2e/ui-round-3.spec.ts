@@ -100,7 +100,7 @@ test("A skill's page: Try in a chat starts a chat holding the skill; one of ours
   await expect(side(page).getByRole('button', { name: 'Skills', exact: true })).toHaveAttribute('aria-current', 'page')
   await expect(page.getByRole('article', { name: 'Instructions' })).toContainText('When to use')
   const rail = page.getByRole('complementary', { name: 'About this skill' })
-  await expect(rail).toContainText('Who can change itInhouse team')
+  await expect(rail).toContainText('Who can change itInhouse')
   await expect(rail.getByRole('heading', { name: 'Versions' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Edit in a chat' })).toHaveCount(0)
   await page.getByRole('button', { name: 'More for Reorder check' }).click()
@@ -164,12 +164,12 @@ test('Settings: five sections in order, each announced, and no lock for an Admin
   await expect(groups).toHaveCount(5)
   const sections: [string, string[]][] = [
     // The demo's own pages (Notifications, Who approves what, Run limits, Stage and plan) left with its stages (decision
-    // A13); Always allowed came in with its permissions, and What the agent can do (the demo catch-up's PR 3).
-    ['You', ['General', 'Memory', 'Always allowed']],
-    ['Agent', ['Inhouse agent', 'Models', 'Team memory', 'What the agent can do']],
-    ['Spending', ['Spending cap']],
-    ['Team', ['Members', 'Slack notices']],
-    ['Workspace', ['Data and access', 'Audit log']],
+    // A13); Auto-approvals came in with its permissions, and Actions and limits (the demo catch-up's PR 3).
+    ['You', ['General', 'Memory', 'Auto-approvals']],
+    ['Agent', ['Inhouse agent', 'Models', 'Team memory', 'Actions and limits']],
+    ['Spending', ['Spending limits']],
+    ['Team', ['Members', 'Slack notifications']],
+    ['Workspace', ['Data and privacy', 'Audit log']],
   ]
   for (const [i, [label, pages]] of sections.entries()) {
     const group = groups.nth(i)

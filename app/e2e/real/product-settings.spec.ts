@@ -13,7 +13,7 @@ const BRAND = String(SEED_SETTINGS.find(([, key]) => key === 'b:name')![2])
 const SEARCH_SEEDED = SEED_SETTINGS.find(([, key]) => key === 't:websearch')?.[2] === true
 const phone = (w: number | undefined) => (w ?? 1440) < 600
 
-test('General and Data and access leave out Language, Text size, Two-step sign-in and Inhouse team access', async ({ page, context }) => {
+test('General and Data and privacy leave out Language, Text size and Inhouse team access', async ({ page, context }) => {
   await signInAs(context, 'admin')
   const main = page.getByRole('main')
   await open(page, 'admin', '#/settings/you-general')
@@ -21,13 +21,13 @@ test('General and Data and access leave out Language, Text size, Two-step sign-i
   await expect(main.getByText('Theme', { exact: true })).toBeVisible()
   for (const hidden of ['Language', 'Text size']) await expect(main.getByText(hidden, { exact: true })).toHaveCount(0)
   await open(page, 'admin', '#/settings/team-data')
-  await expect(page.getByRole('heading', { level: 1, name: 'Data and access', exact: true })).toBeVisible()
-  await expect(main.getByText('Your team', { exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Data and privacy', exact: true })).toBeVisible()
+  await expect(main.getByText('Team sign-in', { exact: true })).toBeVisible()
   // One door: no support access row on the product either.
-  for (const hidden of ['Inhouse team access', 'Two-step sign-in']) await expect(main.getByText(hidden, { exact: true })).toHaveCount(0)
+  await expect(main.getByText('Inhouse team access', { exact: true })).toHaveCount(0)
 })
 
-test('The Inhouse agent page shows the seeded brand name and leaves out Tone and Signs emails as', async ({ page, context }) => {
+test('The Inhouse agent page shows the seeded brand name', async ({ page, context }) => {
   await signInAs(context, 'admin')
   const main = page.getByRole('main')
   await open(page, 'admin', '#/settings/team-agent')
@@ -39,18 +39,17 @@ test('The Inhouse agent page shows the seeded brand name and leaves out Tone and
     await expect(main.getByRole('textbox', { name: 'Brand name', exact: true })).toHaveValue(BRAND)
     await expect(page.getByRole('complementary', { name: 'Sidebar' }).getByText(BRAND, { exact: true })).toBeVisible()
   }
-  for (const hidden of ['Tone', 'Signs emails as']) await expect(main.getByText(hidden, { exact: true })).toHaveCount(0)
 })
 
-test('Spending cap holds Pause Inhouse agent, and the menu has no Who approves what, Run limits or Notifications', async ({ page, context }) => {
+test('Spending limits holds Pause Inhouse agent, and the menu has no Who approves what, Run limits or Notifications', async ({ page, context }) => {
   await signInAs(context, 'admin')
   await open(page, 'admin', '#/settings/team-spend')
-  await expect(page.getByRole('heading', { level: 1, name: 'Spending cap', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Spending limits', exact: true })).toBeVisible()
   // The product's view is pinned to Act: the button is offered. no-stages.spec.ts clicks it.
   await expect(page.getByRole('main').getByRole('button', { name: 'Pause Inhouse agent', exact: true })).toBeEnabled()
   if (phone(page.viewportSize()?.width)) await page.getByRole('button', { name: 'Back to settings' }).click()
   const nav = page.getByRole('navigation', { name: 'Settings' })
-  await expect(nav.getByRole('button', { name: 'Spending cap', exact: true })).toBeVisible()
+  await expect(nav.getByRole('button', { name: 'Spending limits', exact: true })).toBeVisible()
   for (const gone of ['Who approves what', 'Run limits', 'Notifications']) await expect(nav.getByRole('button', { name: gone, exact: true })).toHaveCount(0)
 })
 
@@ -88,7 +87,7 @@ test('An Admin flips Search the web and Read web pages, and they stay after a re
   expect(SEARCH_SEEDED, 'the seed stores search on').toBe(true)
   await expect(search).toBeChecked()
   await expect(read).toBeChecked()
-  await expect(main.getByRole('region', { name: 'Websites it may read', exact: true })).toContainText('example.com')
+  await expect(main.getByRole('region', { name: 'Allowed websites', exact: true })).toContainText('example.com')
   try {
     await Promise.all([savedBrand(page, 't:websearch'), search.click()])
     await expect(search).not.toBeChecked()
@@ -105,13 +104,13 @@ test('An Admin flips Search the web and Read web pages, and they stay after a re
   }
 })
 
-test('An Admin sets the job budget between $0.25 and $100 next to the one Monthly cap', async ({ page, context }) => {
+test('An Admin sets the job budget between $0.25 and $100 next to the one Monthly spending limit', async ({ page, context }) => {
   test.skip(phone(page.viewportSize()?.width), 'a phone reads team settings as text')
   await signInAs(context, 'admin')
   const main = page.getByRole('main')
   await open(page, 'admin', '#/settings/team-spend')
-  await expect(main.getByRole('textbox', { name: 'Monthly cap', exact: true })).toHaveCount(1)
-  const job = main.getByRole('textbox', { name: 'Job budget', exact: true })
+  await expect(main.getByRole('textbox', { name: 'Monthly spending limit', exact: true })).toHaveCount(1)
+  const job = main.getByRole('textbox', { name: 'Per-job limit', exact: true })
   await expect(job).toHaveValue('$25')
   let moved = false
   try {
@@ -147,10 +146,10 @@ test('A Member reads the web switches and both spend fields as text, with no con
     await expect(main.getByRole('switch', { name, exact: true })).toHaveCount(0)
   }
   await open(page, 'dana', '#/settings/team-spend')
-  await expect(page.getByRole('heading', { level: 1, name: 'Spending cap', exact: true })).toBeVisible()
-  await expect(main.getByText('Job budget', { exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Spending limits', exact: true })).toBeVisible()
+  await expect(main.getByText('Per-job limit', { exact: true })).toBeVisible()
   await expect(main.getByText('$25', { exact: true })).toBeVisible()
-  for (const name of ['Monthly cap', 'Job budget']) await expect(main.getByRole('textbox', { name, exact: true })).toHaveCount(0)
+  for (const name of ['Monthly spending limit', 'Per-job limit']) await expect(main.getByRole('textbox', { name, exact: true })).toHaveCount(0)
 })
 
 // A2 (Stage 2, mockup 2B): an Admin adds and removes websites in a list. A pasted link shows the name it adds, a name the agent
@@ -162,7 +161,7 @@ test('An Admin adds and removes websites in the list, and a pasted link adds onl
   await signInAs(context, 'admin')
   const main = page.getByRole('main')
   await open(page, 'admin', '#/settings/team-agent')
-  const sites = main.getByRole('region', { name: 'Websites it may read', exact: true })
+  const sites = main.getByRole('region', { name: 'Allowed websites', exact: true })
   const field = sites.getByRole('textbox', { name: 'Add a website', exact: true })
   const saved = () => page.waitForResponse(r => r.request().method() === 'PUT' && decodeURIComponent(new URL(r.url()).pathname).endsWith('/t:webfetch')).then(r => { expect(r.status()).toBe(200) })
   // The seeded brand has a list saved: only that website.

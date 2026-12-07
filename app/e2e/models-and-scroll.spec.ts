@@ -11,7 +11,7 @@ async function start(page: Page, hash = '#/today') {
 const out = process.env.VERIFY_DIR ?? 'e2e-artifacts'
 const keep = async (page: Page, name: string, fullPage = false) => { await atRest(page); await page.screenshot({ path: `${out}/${name}.png`, fullPage }) }
 const picker = (page: Page, label: string) => page.getByRole('button', { name: `Model: ${label}` })
-const effort = (page: Page, mode: string, value: string) => page.getByRole('combobox', { name: `How hard it thinks: ${mode}: ${value}` })
+const effort = (page: Page, mode: string, value: string) => page.getByRole('combobox', { name: `Thinking effort: ${mode}: ${value}` })
 const modeSwitch = (page: Page, mode: string) => page.getByRole('switch', { name: `${mode}: the team can use this model` })
 const box = async (loc: ReturnType<Page['locator']>) => { const b = await loc.boundingBox(); expect(b).not.toBeNull(); return b! }
 
@@ -89,11 +89,11 @@ test('Models: Max, Smart, Fast and Instant with Smart default and no add-on; swi
   await expect(page.getByRole('combobox', { name: 'Default model: Smart' })).toBeVisible()
 })
 
-test('Settings search finds Models by its name, effort, How hard it thinks and each mode label', async ({ page }) => {
+test('Settings search finds Models by its name, effort, Thinking effort and each mode label', async ({ page }) => {
   await start(page, '#/settings/you-general')
   const search = page.getByRole('searchbox', { name: 'Search settings' })
   const menu = page.getByRole('navigation', { name: 'Settings' })
-  for (const q of ['Models', 'effort', 'How hard it thinks', 'Max', 'Smart', 'Fast', 'Instant']) {
+  for (const q of ['Models', 'effort', 'Thinking effort', 'Max', 'Smart', 'Fast', 'Instant']) {
     await search.fill(q)
     await expect(menu.getByRole('button', { name: /Models/ }), q).toBeVisible()
   }
@@ -124,7 +124,7 @@ test('Scrolling at 1440: the settings menu, the Library places panel and the sid
   // Each settings page keeps its own scroll position.
   await nav.getByRole('button', { name: 'Audit log' }).click()
   await expect.poll(() => content.evaluate(el => el.scrollTop)).toBe(0)
-  await nav.getByRole('button', { name: 'Data and access' }).click()
+  await nav.getByRole('button', { name: 'Data and privacy' }).click()
   await expect.poll(() => content.evaluate(el => el.scrollTop)).toBeGreaterThan(200)
 
   // Library: the places panel and the title row stay, the files scroll.

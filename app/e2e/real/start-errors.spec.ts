@@ -21,11 +21,11 @@ test('the first read in flight shows the neutral loading screen, then the app', 
   try {
     await expect(loadingScreen(page)).toBeVisible()
     await expect(loadingHeading(page)).toBeAttached()
-    await expect(page.getByRole('heading', { name: 'Data and access', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'Data and privacy', exact: true })).toHaveCount(0)
   } finally {
     release()
   }
-  await expect(page.getByRole('heading', { level: 1, name: 'Data and access', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Data and privacy', exact: true })).toBeVisible()
   await expect(loadingScreen(page)).toHaveCount(0)
   await expect(loadingHeading(page)).toHaveCount(0)
 })
@@ -115,6 +115,6 @@ test('a 503 on the first read shows the load error, and Retry lands in the app',
   await expect(loadingScreen(page)).toHaveCount(0)
   await expect(loadingHeading(page)).toHaveCount(0)
   release()
-  await expect(page.getByRole('heading', { level: 1, name: 'Data and access', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Data and privacy', exact: true })).toBeVisible()
   expect(loads).toEqual([])
 })

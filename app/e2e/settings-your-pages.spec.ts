@@ -1,6 +1,6 @@
 // Settings > Memory (your own page), at 1440. Each control does what it says; the picks survive a reload and Reset demo
 // clears them. The Notifications page left the demo with its stages (decision A13, option B), as it left the product;
-// Always allowed is e2e/real/actions-ui.spec.ts's, and src/agent/mock.asking.test.ts's for the demo. The phone twin is settings-pages-phone.spec.ts.
+// Auto-approvals is e2e/real/actions-ui.spec.ts's, and src/agent/mock.asking.test.ts's for the demo. The phone twin is settings-pages-phone.spec.ts.
 import { expect, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
 

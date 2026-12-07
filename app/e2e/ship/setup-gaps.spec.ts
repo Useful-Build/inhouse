@@ -61,28 +61,28 @@ test('S2: Memory: forget a personal memory line, Undo brings it back', async ({ 
   await expect(forgets).toHaveCount(3)
 })
 
-test('S3: Inhouse agent: change the tone, then Open memory goes to Team memory', async ({ fx, page }) => {
+test('S3: Inhouse agent: change which websites it can read, then Open team memory goes to Team memory', async ({ fx, page }) => {
   await start(page, fx)
   await accountItem(page, 'Team settings')
   await pickPage(page, 'Inhouse agent')
   if (phone()) {
-    // Team pages are read-only on a phone: the tone shows as text.
+    // Team pages are read-only on a phone: the reach shows as text.
     await expect(page.getByRole('note')).toContainText('Change these on a computer.')
-    await expect(main(page).getByText('Friendly and short')).toBeVisible()
+    await expect(main(page).getByText('Only the listed websites')).toBeVisible()
   } else {
-    await combo(page, 'Tone: Friendly and short').click()
-    await page.getByRole('option', { name: 'Formal and brief' }).click()
-    await expect(combo(page, 'Tone: Formal and brief')).toBeVisible()
+    await combo(page, 'Which websites it can read: Only the listed websites').click()
+    await page.getByRole('option', { name: 'Any public website' }).click()
+    await expect(combo(page, 'Which websites it can read: Any public website')).toBeVisible()
   }
-  await main(page).getByRole('button', { name: 'Open memory', exact: true }).click()
+  await main(page).getByRole('button', { name: 'Open team memory', exact: true }).click()
   await expect(h1(page, 'Team memory')).toBeVisible()
   await expect(page).toHaveURL(/#\/settings\/team-memory$/)
 })
 
-test('S4: Data and access: change how long chats are kept; the delete row names Inhouse support as plain text', async ({ fx, page }) => {
+test('S4: Data and privacy: change how long chats are kept; the delete row names Inhouse support as plain text', async ({ fx, page }) => {
   await start(page, fx)
   await accountItem(page, 'Team settings')
-  await pickPage(page, 'Data and access')
+  await pickPage(page, 'Data and privacy')
   if (phone()) {
     // Retention reads as text on a phone.
     await expect(page.getByRole('note')).toContainText('Change these on a computer.')
@@ -96,15 +96,15 @@ test('S4: Data and access: change how long chats are kept; the delete row names 
     await expect(combo(page, 'Chats: 6 months')).toBeVisible()
   }
   // Deleting is Inhouse support's: the row names them and their address as plain text, with nothing to send.
-  await expect(main(page)).toContainText('Inhouse support does it for you.')
-  await expect(main(page).getByText('wasim@usefulbuild.com', { exact: true })).toBeVisible()
+  await expect(main(page)).toContainText('Contact Inhouse support to request deletion.')
+  await expect(main(page).getByText('Inhouse support · wasim@usefulbuild.com', { exact: true })).toBeVisible()
   await expect(main(page).getByRole('button', { name: 'Ask the team' })).toHaveCount(0)
 })
 
 test('S5: Audit log: pause the Inhouse agent, the audit log shows it at the top; resume', async ({ fx, page }) => {
   await start(page, fx)
   await accountItem(page, 'Team settings')
-  await pickPage(page, 'Spending cap')
+  await pickPage(page, 'Spending limits')
   await main(page).getByRole('button', { name: 'Pause Inhouse agent', exact: true }).click()
   await expect(toast(page, 'Your Inhouse agent is paused.')).toBeVisible()
   // The top bar's pill shows on every desktop page; on a phone only on Today.
@@ -116,7 +116,7 @@ test('S5: Audit log: pause the Inhouse agent, the audit log shows it at the top;
   await expect(seeded).toBeVisible()
   const top = async (l: typeof paused) => (await l.boundingBox())!.y
   expect(await top(paused)).toBeLessThan(await top(seeded))
-  await pickPage(page, 'Spending cap')
+  await pickPage(page, 'Spending limits')
   await main(page).getByRole('button', { name: 'Resume Inhouse agent', exact: true }).click()
   await expect(toast(page, 'Your Inhouse agent is running again')).toBeVisible()
   await pickPage(page, 'Audit log')

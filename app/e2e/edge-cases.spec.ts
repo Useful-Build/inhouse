@@ -101,7 +101,7 @@ test('A photo that cannot be saved is told and reverted, and a failure that is n
 // The Removed tag on Who approves what's rules left with that page (decision A13: the demo has no stages, as the product).
 test('Members: Invite adds a person, Remove asks first and names them, and says nothing about approval rules', async ({ page }) => {
   await start(page, '#/settings/team-members')
-  await main(page).getByRole('button', { name: 'Invite', exact: true }).click()
+  await main(page).getByRole('button', { name: 'Invite member', exact: true }).click()
   const invite = page.getByRole('dialog', { name: 'Invite someone' })
   await invite.getByRole('textbox', { name: 'Name' }).fill('Robin Lee')
   await invite.getByRole('textbox', { name: 'Work email' }).fill('robin@example.test')
@@ -109,7 +109,7 @@ test('Members: Invite adds a person, Remove asks first and names them, and says 
   await expect(invite).toHaveCount(0)
   await expect(page.getByRole('combobox', { name: 'Robin Lee: Member' })).toBeVisible()
   // The same email again is refused, with a plain line.
-  await main(page).getByRole('button', { name: 'Invite', exact: true }).click()
+  await main(page).getByRole('button', { name: 'Invite member', exact: true }).click()
   await invite.getByRole('textbox', { name: 'Name' }).fill('Robin Again')
   await invite.getByRole('textbox', { name: 'Work email' }).fill('Robin@Example.test')
   await invite.getByRole('button', { name: 'Invite', exact: true }).click()
@@ -138,8 +138,8 @@ test('Members: Invite adds a person, Remove asks first and names them, and says 
 
 test("Usage: a saved cap below this month's spend shows the capped state, and there's no month picker", async ({ page }) => {
   await start(page, '#/settings/team-spend')
-  await page.getByRole('textbox', { name: 'Monthly cap' }).fill('$50')
-  await page.getByRole('textbox', { name: 'Monthly cap' }).blur()
+  await page.getByRole('textbox', { name: 'Monthly spending limit' }).fill('$50')
+  await page.getByRole('textbox', { name: 'Monthly spending limit' }).blur()
   await page.goto('/?demo#/usage')
   await expect(page.getByText('$78.40 of $50', { exact: true })).toBeVisible()
   await expect(page.getByText('Cap reached with 14 days of the month left')).toBeVisible()

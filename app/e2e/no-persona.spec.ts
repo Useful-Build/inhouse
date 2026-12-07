@@ -18,9 +18,9 @@ type Scenario = typeof SCENARIOS[number]
 const dayOne = (s: Scenario) => s === 'First day' || s === 'Setup hidden'
 
 const SETTINGS: [string, string][] = [
-  ['you-general', 'General'], ['you-memory', 'Memory'], ['you-permissions', 'Always allowed'],
+  ['you-general', 'General'], ['you-memory', 'Memory'], ['you-permissions', 'Auto-approvals'],
   ['team-agent', 'Inhouse agent'], ['team-modes', 'Models'], ['team-memory', 'Team memory'], ['team-members', 'Members'],
-  ['team-spend', 'Spending cap'], ['team-data', 'Data and access'], ['team-audit', 'Audit log'],
+  ['team-spend', 'Spending limits'], ['team-data', 'Data and privacy'], ['team-audit', 'Audit log'],
 ]
 /** Each route with the marker that proves that route has rendered (not the page before it). */
 const ROUTES: [string, (p: Page) => Locator][] = [
@@ -115,7 +115,7 @@ for (const size of SIZES) {
 
         // Every button in Settings that opens a window: the Members page's own Invite window.
         for (const [id, title, button, window] of [
-          ['team-members', 'Members', 'Invite', 'Invite someone'],
+          ['team-members', 'Members', 'Invite member', 'Invite someone'],
         ]) {
           await go(page, `#/settings/${id}`)
           await expect(page.getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible()

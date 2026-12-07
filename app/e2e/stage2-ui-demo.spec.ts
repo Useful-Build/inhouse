@@ -82,7 +82,7 @@ test('Spending cap: the bar shows this month against the cap alone, and a new ca
   await expect(bar).toContainText('spent in November')
   await expect(bar).toContainText(/Your cap\s*\$250/)
   await expect(bar.getByRole('progressbar')).toHaveAttribute('aria-valuetext', /spent of your \$250 cap$/)
-  const cap = main(page).getByRole('textbox', { name: 'Monthly cap', exact: true })
+  const cap = main(page).getByRole('textbox', { name: 'Monthly spending limit', exact: true })
   await cap.fill('$5000')
   await cap.blur()
   await expect(bar).toContainText(/Your cap\s*\$5,000/)

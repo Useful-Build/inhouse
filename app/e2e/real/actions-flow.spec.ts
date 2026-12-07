@@ -211,7 +211,7 @@ test('Always allow skips the next card: the next action is approved with no ques
   await expect(toast(page, "Allowed. Your Inhouse agent won't ask next time.")).toBeVisible()
   // Taken back in its hold: the permission stays, and this one sends nothing.
   await first.getByRole('button', { name: `Undo: ${TITLE}` }).click()
-  await expect(first).toContainText('Always allow stays on. Remove it in Settings, Always allowed.')
+  await expect(first).toContainText('Always allow stays on. Remove it in Settings > Auto-approvals.')
 
   // The permission covers the first card's exact tag, so another tag still asks.
   const other = await propose(request, newTag(), 'waiting')
@@ -241,7 +241,7 @@ test('a permission removed during the hold stops the send: the card asks again a
   await first.getByRole('button', { name: `Undo: ${TITLE}` }).click()
   await expect(first).toContainText('You took it back. Nothing went out.')
 
-  // The Always allowed page is open first, so the removal lands well inside the next action's 10 s hold.
+  // The Auto-approvals page is open first, so the removal lands well inside the next action's 10 s hold.
   await open(page, 'dana', '#/settings/you-permissions')
   const rows = page.locator('[data-permission]').filter({ hasText: 'Shopify' })
   await expect(rows).toHaveCount(1)

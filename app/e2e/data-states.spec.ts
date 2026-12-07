@@ -121,7 +121,7 @@ test('A $50 cap shows the cap banner and never changes what was spent', async ({
   await expect(page.locator('main')).toContainText('$78.40')
   await expect(page.getByText('Spending cap reached.')).toHaveCount(0)
   await go(page, '#/settings/team-spend')
-  const cap = page.getByRole('textbox', { name: 'Monthly cap' })
+  const cap = page.getByRole('textbox', { name: 'Monthly spending limit' })
   await cap.fill('$50')
   await cap.press('Enter')
   await expect(cap).toHaveValue('$50')

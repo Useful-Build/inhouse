@@ -49,7 +49,7 @@ export const STATES: UiState[] = [
   page_('act-settings-general', 'Normal', '#/settings/you-general', 'Profile', true),
   page_('act-settings-memory', 'Normal', '#/settings/team-memory', 'Suppliers'),
   page_('act-settings-audit', 'Normal', '#/settings/team-audit', 'Audit log'),
-  page_('act-settings-data', 'Normal', '#/settings/team-data', 'Where your data stays'),
+  page_('act-settings-data', 'Normal', '#/settings/team-data', 'Data storage'),
   page_('act-first-day', 'First day', '#/today', "Let's get your agent ready."),
   // Today redesign, build 1: day one with the checklist hidden, the quiet day's figures, and a check that didn't finish.
   page_('act-setup-hidden', 'Setup hidden', '#/today', 'Finish setup', true),
@@ -199,7 +199,7 @@ export const STATES: UiState[] = [
       await other.click()
       await expect(other).toHaveAttribute('aria-checked', 'false')
       await pointerAway(page)
-      await page.getByRole('combobox', { name: /^How hard it thinks: Smart/ }).focus()
+      await page.getByRole('combobox', { name: /^Thinking effort: Smart/ }).focus()
       await page.keyboard.press('Tab')
       await expect(page.getByRole('switch', { name: 'Smart: the team can use this model' })).toBeFocused()
       await expect(page.getByRole('tooltip').filter({ hasText: 'This is the default model' }).first()).toBeVisible()
@@ -276,13 +276,13 @@ export const STATES: UiState[] = [
   page_('act-approvals-loading', 'Loading', '#/approvals', 'Answer questions and review actions', true),
   page_('act-channel-slack', 'Normal', '#/tools/slack', 'Connected · Nov 2', true),
   // The demo catch-up's PR 1: the ask cards in their chat (a Needs a check, Allow once and Always allow, Always allow
-  // first), and Settings > Always allowed with the seeded permissions.
+  // first), and Settings > Auto-approvals with the seeded permissions.
   page_('act-chat-order-tags', 'Normal', '#/chats/order-tags', 'Post to #ops-alerts in Slack', true),
   page_('act-settings-permissions', 'Normal', '#/settings/you-permissions', 'Done without asking', true),
-  // The demo catch-up's PR 3: What the agent can do, the Slack page with its disclosure, the chats for the other write
+  // The demo catch-up's PR 3: Actions and limits, the Slack page with its disclosure, the chats for the other write
   // cards (a batch that partly went out, a draft order, a refused stock call with its reduction, an order note).
   // Approvals above now carries the two questions; the member's view is checked in src/agent/mock.questions-ceiling.test.ts.
-  page_('act-settings-ceiling', 'Normal', '#/settings/team-ceiling', 'Actions in your tools', true),
+  page_('act-settings-ceiling', 'Normal', '#/settings/team-ceiling', 'Add tags to orders', true),
   page_('act-settings-slack', 'Normal', '#/settings/team-slack', 'Alerts channel', true),
   // Stage 2 (A1, A2, A3; mockups 1B, 2B, 3A + 3C). A skill's page with the sharing switch (an admin reading Priya's private
   // skill), the question before sharing it, the Inhouse agent page with its websites list and a pasted link, and the Spending
@@ -312,7 +312,7 @@ export const STATES: UiState[] = [
     },
   },
   {
-    name: 'act-settings-websites', scenario: 'Normal', hash: '#/settings/team-agent', ready: 'Websites it may read', a11y: true,
+    name: 'act-settings-websites', scenario: 'Normal', hash: '#/settings/team-agent', ready: 'Allowed websites', a11y: true,
     settings: { 't:webfetch': 'northlineoutdoor.com\nups.com\nfedex.com\noutdoorretailer.com' },
     act: async page => {
       const field = page.getByRole('main').getByRole('textbox', { name: 'Add a website', exact: true })
@@ -328,7 +328,7 @@ export const STATES: UiState[] = [
     name: 'act-settings-spend', scenario: 'Normal', hash: '#/settings/team-spend', ready: 'spent in', a11y: true,
     settings: { 's:cap': '$250' },
     act: async page => {
-      const cap = page.getByRole('main').getByRole('textbox', { name: 'Monthly cap', exact: true })
+      const cap = page.getByRole('main').getByRole('textbox', { name: 'Monthly spending limit', exact: true })
       if (!(await cap.count())) return
       await cap.fill('$400')
       await cap.blur()

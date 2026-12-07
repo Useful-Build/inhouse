@@ -9,7 +9,7 @@
 //    is open when the last 3 calls arrive, and "Approve all 447" approves the 447 shown while the 3 wait on a new card;
 //  - a Pause in the middle of that batch's send recalled what had gone out, sent anything after it, or left the rest
 //    anywhere but a new card that needs a fresh OK (and says why); or that card, approved after Resume, didn't send them;
-//  - a permission removed on Settings, Always allowed, during a batch's hold (4 orders run under it) let any of it out,
+//  - a permission removed on Settings > Auto-approvals, during a batch's hold (4 orders run under it) let any of it out,
 //    or the batch didn't come back as a card that needs a fresh OK.
 // Counted from the outbox's own states (cards and their item lists), never from the fake store's log, so the spec reads
 // the same on the sandbox deploy. The agent's own loop through a real container is e2e/api/write-loop.spec.ts
@@ -217,9 +217,9 @@ test('a Pause in the middle of the batch\'s send: what went out stays out, the r
   expect((await itemsOf(request, dana, restId)).every(i => i.state === 'pending')).toBe(true)
 })
 
-test('a permission removed on Always allowed during a batch\'s hold: nothing goes out, and the batch comes back for a fresh OK', async ({ page, request }) => {
+test('a permission removed on Auto-approvals during a batch\'s hold: nothing goes out, and the batch comes back for a fresh OK', async ({ page, request }) => {
   test.setTimeout(120_000)
-  // Leo's own permission (Dana's day is used up by the loop), and his Always allowed page open first, so the removal
+  // Leo's own permission (Dana's day is used up by the loop), and his Auto-approvals page open first, so the removal
   // lands well inside the batch's 10 s hold.
   const leoId = (await me(request, leo)).memberId
   // On the tag the batch below carries, the one exact tag set his permission covers.

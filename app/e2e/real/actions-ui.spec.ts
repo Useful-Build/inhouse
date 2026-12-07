@@ -3,7 +3,7 @@
 //  - Approvals didn't list a waiting card, the sidebar's badge didn't count it (or still did once answered), offered a button the viewer's `can` doesn't allow (an admin answering a
 //    member's card, N15), or the card's answer didn't reach the server;
 //  - Allow once showed no hold, or Undo in the hold didn't take it back;
-//  - Always allow left nothing under Settings > Always allowed, Remove there (after asking) didn't take it away, or
+//  - Always allow left nothing under Settings > Auto-approvals, Remove there (after asking) didn't take it away, or
 //    Activity's "Stop allowing this" didn't;
 //  - a send whose result is unclear didn't come back as "Needs a check" with both answers, or the answer didn't land;
 //  - a routine's card (Stage 2 S-41, #912: a real routine run's ask, made by the hook) didn't offer "Always allow for this routine" with its line above the buttons, or a
@@ -143,7 +143,7 @@ test("An admin sees a member's card with its facts but no button to answer it (N
   await expect(card.getByRole('button')).toHaveCount(0)
 })
 
-test('Always allow lists the permission under Settings > Always allowed, and Remove there takes it away', async ({ page, context, request }) => {
+test('Always allow lists the permission under Settings > Auto-approvals, and Remove there takes it away', async ({ page, context, request }) => {
   const tag = await seed(request, 'admin')
   await signedIn(page, context, 'admin', '#/approvals')
   const card = cardOf(page, tag)
@@ -152,11 +152,11 @@ test('Always allow lists the permission under Settings > Always allowed, and Rem
   // Taken back in the hold: the permission stays (the card and the toast say so), and nothing is sent.
   await card.getByRole('button', { name: `Undo: ${TITLE}` }).click()
   await expect(card).toContainText('You took it back. Nothing went out.')
-  await expect(card).toContainText('Always allow stays on. Remove it in Settings, Always allowed.')
+  await expect(card).toContainText('Always allow stays on. Remove it in Settings > Auto-approvals.')
   await expect(page.locator('[data-toast]').filter({ hasText: 'Taken back. Nothing went out. Always allow stays on.' })).toBeVisible()
 
   await open(page, 'admin', '#/settings/you-permissions')
-  await expect(page.getByRole('heading', { level: 1, name: 'Always allowed' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Auto-approvals' })).toBeVisible()
   const rows = page.locator('[data-permission]')
   await expect(rows).toHaveCount(1)
   await expect(rows.first()).toContainText('Shopify')
