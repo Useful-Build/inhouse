@@ -83,7 +83,7 @@ export function connectionDoor(api: ConnectionApi) {
       const binding = a.key !== undefined
         ? { transport: 'https', path: 'key', destinations: { mcp: addressUrl(spec.address), ...NO_ADDRESSES }, key: { header: 'X-Api-Key', prefix: '' }, settings: {} }
         : { transport: 'https', path: 'none', destinations: { mcp: addressUrl(spec.address), ...NO_ADDRESSES }, settings: {} }
-      need(await api('POST', '/api/tools/connections', { slug, name: ROLE_NAMES[spec.role] ?? `Eval ${spec.role}`, about: 'Any-tool eval fixture', adminMaySignIn: false, binding }), [201], 'prepare (161)')
+      need(await api('POST', '/api/tools/connections', { slug, name: ROLE_NAMES[spec.role] ?? `Eval ${spec.role}`, about: 'Any-tool eval fixture', binding }), [201], 'prepare (161)')
       // Prepared: from here a failure removes the connection before it is thrown, so no repeat leaks one.
       try {
         return await finish(spec, id, slug)

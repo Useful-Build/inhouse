@@ -24,7 +24,7 @@ test.describe.configure({ mode: 'serial' })
 const unique = () => `e2e${crypto.randomUUID().replaceAll('-', '').slice(0, 20)}`
 const CHANGING = `https://${HOSTS.modern}/changing/mcp`
 const body = (slug: string) => ({
-  slug, name: 'Notes desk', about: 'Team notes', adminMaySignIn: false,
+  slug, name: 'Notes desk', about: 'Team notes',
   binding: { transport: 'https', path: 'none', destinations: { mcp: CHANGING, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }, settings: {} },
 })
 const toolsVersion = async (request: APIRequestContext, version: 1 | 2) => {
@@ -120,7 +120,6 @@ test('who reads and who confirms; a confirm for another generation or hash chang
     const s = await snapshot(request, id, admin)
     expectError(await call(request, member, 'GET', `/api/tools/connections/${id}/tools`), 403, 'forbidden')
     const json = { generation: s.generation, ifRev: s.rev, tools: [{ name: 'notes_read', defHash: toolOf(s, 'notes_read').defHash, mode: 'read' }] }
-    expectError(await call(request, admin, 'PUT', `/api/tools/connections/${id}/tools`, { json }), 403, 'forbidden', 'admin_read_only')
     expectError(await call(request, member, 'PUT', `/api/tools/connections/${id}/tools`, { json }), 403, 'forbidden')
     expectError(await call(request, inhouse, 'PUT', `/api/tools/connections/${id}/tools`, { json: { ...json, generation: s.generation + 1 } }), 409, 'conflict')
     expectError(await call(request, inhouse, 'PUT', `/api/tools/connections/${id}/tools`, { json: { ...json, tools: [{ ...json.tools[0], defHash: 'f'.repeat(64) }] } }), 409, 'conflict')

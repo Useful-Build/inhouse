@@ -62,8 +62,8 @@ function world(fx: McpFixtures = fixtures()): World {
   return { w, fx }
 }
 
-async function prep(w: ConnWorld, slug: string, d: ConnectionDestinations, opts: { adminMaySignIn?: boolean } = {}): Promise<string> {
-  const r = await prepareConnection(w.deps(), server, { actor: inhouse, slug, adminMaySignIn: opts.adminMaySignIn ?? false, binding: { transport: 'https', path: 'signin', destinations: d, settings: {} } })
+async function prep(w: ConnWorld, slug: string, d: ConnectionDestinations): Promise<string> {
+  const r = await prepareConnection(w.deps(), server, { actor: inhouse, slug, binding: { transport: 'https', path: 'signin', destinations: d, settings: {} } })
   expect(r.ok, JSON.stringify(r)).toBe(true)
   return `mcp:${slug}`
 }
@@ -359,34 +359,30 @@ describe('the record moving during a pending sign-in', () => {
 describe('who signs in, and where they come back', () => {
   it('the return address is the hub\'s own by actor kind: the Inhouse team\'s host, an Admin the brand\'s', async () => {
     const { w } = world()
-    const id = await prep(w, 'byactor', signinDestinations('std'), { adminMaySignIn: true })
+    const id = await prep(w, 'byactor', signinDestinations('std'))
     expect(new URL(started(await start(w, id, inhouse)).authorizeUrl).searchParams.get('redirect_uri')).toBe(RETURN.inhouse)
     expect(new URL(started(await start(w, id, admin)).authorizeUrl).searchParams.get('redirect_uri')).toBe(RETURN.brand)
     expect(returnAddressFor('inhouse', RETURN)).toBe(RETURN.inhouse)
     expect(returnAddressFor('admin', { inhouse: RETURN.inhouse, brand: 'http://brand.example.com/api/connect/callback' })).toBeNull()
   })
 
-  it('an Admin only while adminMaySignIn is on and the connection waits for a login, at the start and at the return', async () => {
+  it('an Admin signs in, start to return, as the Inhouse team does; the state binds the kind that started it', async () => {
     const { w, fx } = world()
-    const off = await prep(w, 'adminoff', signinDestinations('std'))
-    expect(codeOf(await start(w, off, admin))).toBe('invalid_args')
-    const on = await prep(w, 'adminon', signinDestinations('std'), { adminMaySignIn: true })
-    await signIn(w, fx, on, admin)
-    expect(raw(w, on).state).toBe('needs_review')
-    // It no longer waits for a login: an Admin can't start another.
-    expect(codeOf(await start(w, on, admin))).toBe('invalid_args')
-    // Turned off between the start and the return: the return is refused, nothing saved.
-    const late = await prep(w, 'adminlate', signinDestinations('std'), { adminMaySignIn: true })
-    const cb = await authorize(fx, started(await start(w, late, admin)).authorizeUrl)
-    await w.core(late).updateConnection({ accountId: late, ifRev: raw(w, late).policyRev, adminMaySignIn: false })
-    expect(codeOf(await complete(w, late, cb, { memberId: admin.memberId, actorKind: 'admin' }))).toBe('invalid_args')
-    expect(raw(w, late).token).toBeNull()
+    const id = await prep(w, 'adminsignin', signinDestinations('std'))
+    await signIn(w, fx, id, admin)
+    expect(raw(w, id).state).toBe('needs_review')
+    expect(raw(w, id).token).not.toBeNull()
+    // An Admin's start finished as another kind spends the state and saves nothing.
+    const other = await prep(w, 'adminkind', signinDestinations('std'))
+    const cb = await authorize(fx, started(await start(w, other, admin)).authorizeUrl)
+    expect(codeOf(await complete(w, other, cb, { memberId: admin.memberId, actorKind: 'inhouse' }))).toBe('state_invalid')
+    expect(raw(w, other).token).toBeNull()
   })
 
   it('no brand return address configured: an Admin can\'t start, and our ID page isn\'t offered', async () => {
     const { w, fx } = world()
     w.connectReturn = { inhouse: RETURN.inhouse, brand: null }
-    const id = await prep(w, 'nobrand', signinDestinations('std'), { adminMaySignIn: true })
+    const id = await prep(w, 'nobrand', signinDestinations('std'))
     expect(await start(w, id, admin)).toEqual({ ok: false, error: { code: 'not_configured', message: expect.stringContaining('return_address') } })
     // std offers registration too: with no ID page, the start registers.
     started(await start(w, id, inhouse))
@@ -580,7 +576,7 @@ describe('done when: the notes fixture connects on the new path from a pasted ad
     const found = await w.deps().hooks.detectConnection({ deps: w.deps() }, { actor: inhouse, url })
     expect(found.ok && found.value.outcome, JSON.stringify(found)).toBe('signin')
     if (!found.ok) return
-    const prepared = await prepareConnection(w.deps(), server, { actor: inhouse, slug: 'notes', adminMaySignIn: false, binding: { transport: 'https', path: 'signin', destinations: found.value.destinations, settings: {} } })
+    const prepared = await prepareConnection(w.deps(), server, { actor: inhouse, slug: 'notes', binding: { transport: 'https', path: 'signin', destinations: found.value.destinations, settings: {} } })
     expect(prepared.ok, JSON.stringify(prepared)).toBe(true)
     const id = 'mcp:notes'
     const s = started(await start(w, id))
@@ -706,20 +702,6 @@ describe('#795 round 1: what a review found', () => {
     w.upstream = async req => (req.url.includes('/.well-known/oauth-protected-resource/') ? Response.json({ resource: ENDPOINT('std'), pad: 'x'.repeat(70_000) }) : base(req))
     expect(refusedWith(await start(w, id))).toBe('answer_too_large')
     expect(fx.log.entries.filter(e => e.host === HOSTS.login)).toEqual([])
-  })
-
-  it('an Admin\'s right withdrawn during the return stops the code exchange before it leaves', async () => {
-    const { w, fx } = world()
-    const id = await prep(w, 'adminmid', signinDestinations('std'), { adminMaySignIn: true })
-    const cb = await authorize(fx, started(await start(w, id, admin)).authorizeUrl)
-    const resolve = w.resolvePublic
-    w.resolvePublic = async (host, signal) => {
-      if (host === HOSTS.login && raw(w, id).adminMaySignIn) await w.core(id).updateConnection({ accountId: id, ifRev: raw(w, id).policyRev, adminMaySignIn: false })
-      return resolve(host, signal)
-    }
-    expect(codeOf(await complete(w, id, cb, { memberId: admin.memberId, actorKind: 'admin' }))).toBe('connect_stale')
-    expect(fx.as.tokenRequests).toEqual([])
-    expect(raw(w, id).token).toBeNull()
   })
 
   it('a token too big for the record is refused answer_too_large and dropped, never a thrown write', async () => {

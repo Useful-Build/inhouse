@@ -2,15 +2,14 @@
 // can fail, written first (each a planted break):
 //  1. a state naming a connection the index doesn't list wakes that connection's object (one object per made-up slug);
 //  2. deps that can't say whether a connection is listed let the return through (it must fail closed);
-//  3. an admin-kind return on a state that isn't a connection's (Slack's) reaches Slack's object, where it could finish
-//     Slack's connect or spend the Inhouse team's pending state; and Slack's own object (defense in depth) takes one.
+//  3. a return on Slack's state misses Slack's object, or its member binding lets another person finish it.
 // A spy stands in for the objects and the index; the real Slack connector is the registry's.
 import { describe, expect, it } from 'vitest'
 import { slackConnector } from '../connectors/mcp/slack/route'
 import { buildRegistry } from '../registry/registry'
 import type { CallerScope, HubResult } from '../index/contract'
 import * as G from './gateway'
-import { MEMBER as KIT_MEMBER, SLACK, world } from './testing/kit'
+import { BRAND_REDIRECT_URI, MEMBER as KIT_MEMBER, SLACK, world } from './testing/kit'
 import { mintTestCode } from '../../test/upstreams/mcp/server'
 
 const server: CallerScope = { kind: 'server', job: 'test', requestId: 'req-routed' }
@@ -59,28 +58,40 @@ describe('a sign-in return at the gateway', () => {
     expect(f.woken).toEqual([])
   })
 
-  it('an admin-kind return on Slack\'s state is refused (actor) before Slack\'s object; the Inhouse team\'s reaches it (failure 3)', async () => {
+  it('a return on Slack\'s state reaches Slack\'s object, whoever started it (failure 3)', async () => {
     const f = deps([])
-    expect(await complete(f.d, 'slack:workspace', 'admin')).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: actor' } })
-    expect(await fail(f.d, 'slack:workspace', 'admin')).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: actor' } })
-    expect(f.woken).toEqual([])
+    await complete(f.d, 'slack:workspace', 'admin')
+    await fail(f.d, 'slack:workspace', 'admin')
     await complete(f.d, 'slack:workspace', 'inhouse')
-    expect(f.woken).toEqual(['slack:workspace'])
+    expect(f.woken).toEqual(['slack:workspace', 'slack:workspace', 'slack:workspace'])
     // Slack isn't a connection: the index is never asked for it.
     expect(f.asked).toEqual([])
   })
 })
 
-describe('Slack\'s object refuses an admin-kind return on its own (defense in depth, failure 3)', () => {
-  it('complete and fail as `admin` answer actor and spend nothing; the Inhouse team\'s return then completes', async () => {
+describe('Slack\'s object: an Admin\'s connect comes back to the brand\'s host, bound to the member who started it (failure 3)', () => {
+  it('the start names the brand\'s return address, another member\'s return spends the state and saves nothing, and the Admin\'s own return completes', async () => {
     const w = world()
-    const started = await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: KIT_MEMBER })
-    if (!started.ok) throw new Error(JSON.stringify(started))
-    const { code, state } = await mintTestCode(started.value.authorizeUrl)
-    const actor = { ok: false, error: { code: 'invalid_args', message: 'invalid arguments: actor' } }
-    expect(await w.core(SLACK).completeConnect({ state, code, memberId: KIT_MEMBER, actorKind: 'admin', iss: null })).toEqual(actor)
-    expect(await w.core(SLACK).failConnect({ state, memberId: KIT_MEMBER, actorKind: 'admin', iss: null })).toEqual(actor)
-    expect(await w.core(SLACK).completeConnect({ state, code, memberId: KIT_MEMBER, actorKind: 'inhouse', iss: null })).toEqual({ ok: true, value: { accountId: SLACK } })
+    const start = async () => {
+      const started = await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: KIT_MEMBER, actorKind: 'admin' })
+      if (!started.ok) throw new Error(JSON.stringify(started))
+      expect(new URL(started.value.authorizeUrl).searchParams.get('redirect_uri')).toBe(BRAND_REDIRECT_URI)
+      return mintTestCode(started.value.authorizeUrl)
+    }
+    const first = await start()
+    expect(await w.core(SLACK).completeConnect({ state: first.state, code: first.code, memberId: 'mem_someone_else', actorKind: 'admin', iss: null })).toEqual({ ok: false, error: expect.objectContaining({ code: 'state_invalid' }) })
+    expect(await w.core(SLACK).completeConnect({ state: first.state, code: first.code, memberId: KIT_MEMBER, actorKind: 'admin', iss: null })).toEqual({ ok: false, error: expect.objectContaining({ code: 'state_invalid' }) })
+    const second = await start()
+    expect(await w.core(SLACK).completeConnect({ state: second.state, code: second.code, memberId: KIT_MEMBER, actorKind: 'admin', iss: null })).toEqual({ ok: true, value: { accountId: SLACK } })
+  })
+
+  it('an actor kind the hub doesn\'t know, or no brand return address, refuses the start before anything is written', async () => {
+    const w = world()
+    expect(await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: KIT_MEMBER, actorKind: 'member' as never })).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: actorKind' } })
+    delete w.env.CONNECT_REDIRECT_URI_BRAND
+    expect(await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: KIT_MEMBER, actorKind: 'admin' })).toMatchObject({ ok: false, error: { code: 'not_configured' } })
+    // The Inhouse team's own address is still set: its start goes on.
+    expect((await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: KIT_MEMBER, actorKind: 'inhouse' })).ok).toBe(true)
   })
 })
 

@@ -120,7 +120,7 @@ describe('WriteGateway through Worker exports (workerd)', () => {
   })
 
   it('executes slack.channel.post against FakeSlackWeb through postToSlack', async () => {
-    const started = await gw.ConnectGateway.startConnect(serverScope, { accountId: 'slack:workspace', memberId: 'mem_test_0001' })
+    const started = await gw.ConnectGateway.startConnect(serverScope, { accountId: 'slack:workspace', memberId: 'mem_test_0001', actorKind: 'inhouse' })
     if (!started.ok) throw new Error(started.error.code)
     const { code, state } = await mintTestCode(started.value.authorizeUrl)
     const done = await gw.ConnectGateway.completeConnect(serverScope, { state, code, memberId: 'mem_test_0001', actorKind: 'inhouse', iss: null })
@@ -209,7 +209,7 @@ describe('WriteGateway through Worker exports (workerd)', () => {
     expect(await gate.runAction(post(1, 1))).toMatchObject({ ok: false, error: { code: 'not_configured' }, sent: 'no' })
     expect((await fakesState()).web.posts).toEqual([])
 
-    const started = await gw.ConnectGateway.startConnect(serverScope, { accountId: 'slack:workspace', memberId: 'mem_test_0001' })
+    const started = await gw.ConnectGateway.startConnect(serverScope, { accountId: 'slack:workspace', memberId: 'mem_test_0001', actorKind: 'inhouse' })
     if (!started.ok) throw new Error(started.error.code)
     const { code, state } = await mintTestCode(started.value.authorizeUrl)
     expect((await gw.ConnectGateway.completeConnect(serverScope, { state, code, memberId: 'mem_test_0001', actorKind: 'inhouse', iss: null })).ok).toBe(true)

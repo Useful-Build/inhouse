@@ -3,7 +3,7 @@
 //  1. a tool is listed that the hub didn't return, or one it says isn't configured;
 //  2. an abandoned `connecting` row (past the 10-minute TTL) sticks in `beingConnected`;
 //  3. a failed account or one that needs a reconnect reads as healthy; `connection` names a tool not in `connected`;
-//  4. an Admin or Member reaches the hub on D or E; Shopify is disconnected; an audit line is written for a refused write
+//  4. a Member reaches the hub on D or E, or an Admin can't; Shopify is disconnected; an audit line is written for a refused write
 //     or goes missing for a made one; `revoked: false` is hidden.
 import fc from 'fast-check'
 import { describe, expect, it, vi } from 'vitest'
@@ -313,12 +313,12 @@ const errBody = async (res: Response) => ((await res.json()) as { error: { code:
 describe('the matrix rows (the lines in the PR body) refuse before the handler', () => {
   const rows = [
     { method: 'GET', pattern: '/api/tools', class: 'technical', allow: ['member', 'admin', 'inhouse'] },
-    { method: 'PUT', pattern: '/api/tools/:accountId/paused', class: 'technical', allow: ['inhouse'] },
-    { method: 'POST', pattern: '/api/tools/:accountId/disconnect', class: 'technical', allow: ['inhouse'] },
+    { method: 'PUT', pattern: '/api/tools/:accountId/paused', class: 'technical', allow: ['admin', 'inhouse'] },
+    { method: 'POST', pattern: '/api/tools/:accountId/disconnect', class: 'technical', allow: ['admin', 'inhouse'] },
   ] as const
-  it('an Admin and a Member are refused on D and E, and may read C; Inhouse passes all three', () => {
+  it('a Member is refused on D and E, and may read C; an Admin and Inhouse pass all three', () => {
     const decide = (p: Principal, i: number) => 'ok' in checkAccess(p, rows[i]!, undefined, NOW)
-    expect([0, 1, 2].map(i => decide(admin, i))).toEqual([true, false, false])
+    expect([0, 1, 2].map(i => decide(admin, i))).toEqual([true, true, true])
     expect([0, 1, 2].map(i => decide(member, i))).toEqual([true, false, false])
     expect([0, 1, 2].map(i => decide(inhouse, i))).toEqual([true, true, true])
   })
@@ -334,15 +334,15 @@ describe('the matrix rows (the lines in the PR body) refuse before the handler',
 // in the catalog or as a channel; a sync that can't read the hub is hidden behind a page that looks complete.
 describe('route C: tools connected by address (Stage 1 M4-R2)', () => {
   const runtime = (id: string, over: Partial<RuntimeConnection> = {}): RuntimeConnection => ({
-    id, name: 'Help desk', about: 'Tickets and replies', state: 'sign_in_again', path: 'signin', trusted: false, adminMaySignIn: true, paused: true, changed: 2, ...over,
+    id, name: 'Help desk', about: 'Tickets and replies', state: 'sign_in_again', path: 'signin', trusted: false, paused: true, changed: 2, ...over,
   })
   it('each is in details by its account id with the hub\'s word, and nowhere else', () => {
-    const d = buildToolsData({ accounts: [acct('shopify:store', { connectedAt: inst(NOW - MIN) })], rows: [], nowMs: NOW, connections: [runtime('mcp:desk'), runtime('mcp:notes', { state: 'live', path: 'none', paused: false, trusted: true, adminMaySignIn: false, changed: 0, name: 'notes', about: '' })] })
+    const d = buildToolsData({ accounts: [acct('shopify:store', { connectedAt: inst(NOW - MIN) })], rows: [], nowMs: NOW, connections: [runtime('mcp:desk'), runtime('mcp:notes', { state: 'live', path: 'none', paused: false, trusted: true, changed: 0, name: 'notes', about: '' })] })
     expect(d.details['mcp:desk']).toEqual({
       accountId: 'mcp:desk', name: 'Help desk', desc: 'Tickets and replies', ex: [], read: '', draft: '', run: '', conn: '', site: '', paused: true,
-      connection: { id: 'mcp:desk', state: 'sign_in_again', path: 'signin', trusted: false, adminMaySignIn: true, changed: 2 },
+      connection: { id: 'mcp:desk', state: 'sign_in_again', path: 'signin', trusted: false, changed: 2 },
     })
-    expect(d.details['mcp:notes']!.connection).toEqual({ id: 'mcp:notes', state: 'live', path: 'none', trusted: true, adminMaySignIn: false, changed: 0 })
+    expect(d.details['mcp:notes']!.connection).toEqual({ id: 'mcp:notes', state: 'live', path: 'none', trusted: true, changed: 0 })
     expect(d.connected).toEqual(['shopify'])
     expect(d.beingConnected).toEqual([])
     expect(d.catalog).toEqual([])
@@ -474,13 +474,14 @@ describe('route D handler', () => {
     await put(resume, inhouse, 'slack:workspace', { paused: false })
     expect(resume.lines.map(l => l.line)).toEqual([{ action: 'tools.pause', accountId: 'slack:workspace', paused: false }])
   })
-  it('an Admin or Member that reached the handler is refused with no hub call and no line', async () => {
-    for (const p of [admin, member]) {
-      const f = fake()
-      expect((await put(f, p, 'slack:workspace', { paused: true })).status).toBe(403)
-      expect(f.hubCalls).toEqual([])
-      expect(f.lines).toEqual([])
-    }
+  it('a Member that reached the handler is refused with no hub call and no line; an Admin pauses as the Inhouse team does', async () => {
+    const f = fake()
+    expect((await put(f, member, 'slack:workspace', { paused: true })).status).toBe(403)
+    expect(f.hubCalls).toEqual([])
+    expect(f.lines).toEqual([])
+    const byAdmin = fake()
+    expect((await put(byAdmin, admin, 'slack:workspace', { paused: true })).status).toBe(200)
+    expect(byAdmin.lines.map(l => l.line)).toEqual([{ action: 'tools.pause', accountId: 'slack:workspace', paused: true }])
   })
   it('a connector key or unknown id is 404, a bad body is 400, a hub failure writes no line', async () => {
     const f = fake()
@@ -568,13 +569,14 @@ describe('route E handler', () => {
     const first = fake({ revoked: true, slack: { revokeFailedAt: inst(NOW - 5 * MIN) } })
     expect(await (await post(first, inhouse, 'slack:workspace')).json()).toEqual({ revoked: true })
   })
-  it('an Admin or Member is refused, a key or unknown id is 404, a hub failure changes nothing', async () => {
-    for (const p of [admin, member]) {
-      const f = fake()
-      expect((await post(f, p, 'slack:workspace')).status).toBe(403)
-      expect(f.hubCalls).toEqual([])
-      expect(f.lines).toEqual([])
-    }
+  it('a Member is refused, an Admin disconnects, a key or unknown id is 404, a hub failure changes nothing', async () => {
+    const refused = fake()
+    expect((await post(refused, member, 'slack:workspace')).status).toBe(403)
+    expect(refused.hubCalls).toEqual([])
+    expect(refused.lines).toEqual([])
+    const byAdmin = fake()
+    expect((await post(byAdmin, admin, 'slack:workspace')).status).toBe(200)
+    expect(byAdmin.lines.map(l => l.line)).toEqual([{ action: 'tools.disconnect', accountId: 'slack:workspace', revoked: true }])
     const f = fake()
     expect((await post(f, inhouse, 'zendesk:main')).status).toBe(404)
     expect((await post(f, inhouse, 'slack')).status).toBe(404)
@@ -586,14 +588,14 @@ describe('route E handler', () => {
   })
 })
 
-// Routes D and E take a connection's id (`mcp:<slug>`), Inhouse team only. Ways it can fail:
+// Routes D and E take a connection's id (`mcp:<slug>`), an Admin or the Inhouse team. Ways it can fail:
 // the "before" state read from anywhere but the hub's record (a line for a change that didn't happen, or none for one
-// that did); a connection with no credential "disconnected"; an Admin getting through; an unknown connection reaching
+// that did); a connection with no credential "disconnected"; an Admin read as the Inhouse team; an unknown connection reaching
 // the hub's write; a hub that can't read connections treated as one that can.
 describe('routes D and E on a connection (Stage 1 M4-T)', () => {
   const view = (over: Partial<ConnectionView> = {}): ConnectionView => ({
     accountId: 'mcp:notes', slug: 'notes', generation: 1, policyRev: 2, transport: 'https', path: 'key', connector: null, destinations: null,
-    era: 'modern', settings: {}, trusted: false, adminMaySignIn: false, paused: false, state: 'live', list: null, ...over,
+    era: 'modern', settings: {}, trusted: false, paused: false, state: 'live', list: null, ...over,
   })
   function connFake(v: ConnectionView | null, opts: { noGet?: boolean } = {}) {
     const f = fake()
@@ -637,15 +639,16 @@ describe('routes D and E on a connection (Stage 1 M4-T)', () => {
     }
   })
 
-  it('an unknown connection is 404 and nothing is written; an Admin is refused before anything is read', async () => {
+  it('an unknown connection is 404 and nothing is written; an Admin pauses and disconnects, read as an Admin', async () => {
     const none = connFake(null)
     expect((await put(none, inhouse, { paused: true })).status).toBe(404)
     expect((await post(none, inhouse)).status).toBe(404)
     expect(none.hubCalls).toEqual([])
     const f = connFake(view())
-    expect((await put(f, admin, { paused: true })).status).toBe(403)
-    expect((await post(f, admin)).status).toBe(403)
-    expect([f.reads, f.hubCalls, f.lines]).toEqual([[], [], []])
+    expect((await put(f, admin, { paused: true })).status).toBe(200)
+    expect((await post(f, admin)).status).toBe(200)
+    expect(f.reads).toEqual([{ actor: { kind: 'admin', memberId: 'm_admin1' }, accountId: 'mcp:notes' }, { actor: { kind: 'admin', memberId: 'm_admin1' }, accountId: 'mcp:notes' }])
+    expect(f.hubCalls).toEqual(['pause:mcp:notes:true', 'disconnect:mcp:notes'])
   })
 
   it('a gateway that can\'t read connections refuses a connection id (404), never acts on it blind', async () => {

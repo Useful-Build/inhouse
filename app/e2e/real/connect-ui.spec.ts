@@ -4,7 +4,7 @@
 // a quiet notice with one plain reason. Every state is checked with axe in light and dark, scrolls no sideways, and is saved as a
 // named screenshot in the run's artifact. Each test makes its own `mcp:<unique>` connection and removes it.
 // It would fail if:
-//  - the entry shows to an Admin or a Member, or a link to the page gives either of them a field;
+//  - the entry or the field doesn't show to an Admin as it does to the Inhouse team, or shows to a Member (or a link gives one a field);
 //  - a refusal (a private address, a firewall page, a redirect, a hostile metadata address) shows anything but its one sentence of ours
 //    from the fixed list, or the page leaves the address to fix;
 //  - the sign-in step doesn't name the login page's host before the button, or the button goes to anywhere but the address the
@@ -86,22 +86,24 @@ async function nameIt(page: Page): Promise<string> {
   await page.getByLabel('Name', { exact: true }).fill(name)
   return name
 }
-const detailOf = async (request: APIRequestContext, id: string) => (await call(request, inhouse, 'GET', `/api/tools/connections/${id}`)).json as { state: string; adminMaySignIn: boolean; name: string }
+const detailOf = async (request: APIRequestContext, id: string) => (await call(request, inhouse, 'GET', `/api/tools/connections/${id}`)).json as { state: string; name: string }
 
 test.describe('who sees it', () => {
-  test('the Inhouse team gets "Connect by address" (and no Request a tool, U-12), and it opens the page; a Member gets neither the button nor a field', async ({ page, context }) => {
-    await signedIn(page, context, 'inhouse', '#/tools')
-    // A request to the Inhouse team is a brand person's (U-12, row 81): the team's own Tools page has none.
-    await expect(main(page).getByRole('button', { name: 'Connect by address' })).toBeVisible()
-    await expect(main(page).getByRole('button', { name: 'Request a tool' })).toHaveCount(0)
-    await main(page).getByRole('button', { name: 'Connect by address' }).click()
-    await expect(page.getByRole('heading', { level: 1, name: 'Connect a tool' })).toBeVisible()
-    expect(new URL(page.url()).hash).toBe('#/tools/connect')
-    await expect(page.getByLabel('Address', { exact: true })).toBeVisible()
-    await main(page).getByRole('button', { name: 'Tools' }).first().click()
-    await expect(main(page).getByRole('button', { name: 'Connect by address' })).toBeVisible()
+  test('the Inhouse team and an Admin get "Connect by address" (and no Request a tool, U-12), and it opens the page; a Member gets neither the button nor a field', async ({ page, context }) => {
+    // An Admin connects tools as the Inhouse team does: the same entry, the same field.
+    for (const who of ['inhouse', 'admin'] as const) {
+      await signedIn(page, context, who, '#/tools')
+      // A request to the Inhouse team is a brand person's (U-12, row 81): the team's own Tools page has none.
+      await expect(main(page).getByRole('button', { name: 'Connect by address' }), `${who} sees the entry`).toBeVisible()
+      await expect(main(page).getByRole('button', { name: 'Request a tool' })).toHaveCount(0)
+      await main(page).getByRole('button', { name: 'Connect by address' }).click()
+      await expect(page.getByRole('heading', { level: 1, name: 'Connect a tool' })).toBeVisible()
+      expect(new URL(page.url()).hash).toBe('#/tools/connect')
+      await expect(page.getByLabel('Address', { exact: true })).toBeVisible()
+      await main(page).getByRole('button', { name: 'Tools' }).first().click()
+      await expect(main(page).getByRole('button', { name: 'Connect by address' })).toBeVisible()
+    }
 
-    // An Admin holds the technical right now (row 12), so the Admin's Tools page is the next change's to settle.
     for (const who of ['dana'] as const) {
       await signedIn(page, context, who, '#/tools')
       await expect(main(page).getByRole('heading', { level: 1, name: 'Tools' })).toBeVisible()
@@ -328,7 +330,6 @@ test.describe('a sign-in', () => {
     // The host comes first in the words and is on the button; no sign-in has been started and nothing is prepared yet.
     expect(((await body.locator('p').first().textContent()) ?? '').startsWith(`${HOSTS.login} is where you sign in.`), 'the words begin with the host').toBe(true)
     await expect(body.getByRole('button', { name: `Sign in at ${HOSTS.login}` })).toBeVisible()
-    await expect(body.getByRole('button', { name: 'Let the Admin sign in' })).toBeVisible()
     expect(made).toEqual([])
     const name = await nameIt(page)
     await checkBothThemes(page, 'connect-signin')
@@ -336,10 +337,10 @@ test.describe('a sign-in', () => {
     await page.waitForURL(AUTHORIZE)
     const slug = slugOf(name)
     expect(made).toEqual([`mcp:${slug}`])
-    expect(await detailOf(request, `mcp:${slug}`)).toMatchObject({ state: 'waiting_signin', adminMaySignIn: false })
+    expect(await detailOf(request, `mcp:${slug}`)).toMatchObject({ state: 'waiting_signin' })
 
     // The callback returns to `/tools/mcp` (it names a connector by what comes before the colon): the page finds its connection, and
-    // since M4-U2a lands on the tool's own page (tool-page-ui.spec.ts proves the Admin's side); the team's ladder is a button away.
+    // since M4-U2a lands on the tool's own page; the team's ladder is a button away.
     await page.goto(`${originFor('inhouse')}/tools/mcp?connected=1`)
     await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
     expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe('/')
@@ -348,20 +349,6 @@ test.describe('a sign-in', () => {
     await expect(page.locator('[data-tool-setup]')).toContainText(`Finish connecting ${name}`)
     await page.getByRole('button', { name: 'Continue connecting' }).click()
     await expect(stepOf(page, 'signin')).toHaveAttribute('data-state', 'now')
-  })
-
-  test('Let the Admin sign in prepares it for them and starts no sign-in; the step says it waits', async ({ page, context, request }) => {
-    trackMade(page)
-    let started = 0
-    await page.route('**/api/tools/connections/*/signin/start', async route => { started++; await route.abort() })
-    await signedIn(page, context, 'inhouse', '#/tools/connect')
-    await paste(page, `${MODERN}/mcp`)
-    const name = await nameIt(page)
-    await stepOf(page, 'signin').getByRole('button', { name: 'Let the Admin sign in' }).click()
-    await expect(stepOf(page, 'signin')).toContainText('Waiting for your Admin to sign in.')
-    expect(await detailOf(request, `mcp:${slugOf(name)}`)).toMatchObject({ state: 'waiting_signin', adminMaySignIn: true })
-    expect(started).toBe(0)
-    await checkBothThemes(page, 'connect-admin-asked')
   })
 
   test('a login server that needs a registered app asks for its ID and secret, write-only', async ({ page, context }) => {

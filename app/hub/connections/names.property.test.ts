@@ -29,7 +29,7 @@ const listed = (name: string): ListedTool => ({ tool: { name, description: '', i
 const recordOf = (slug: string, tools: ConnectionToolRecord[] = []): ConnectionRecord => ({
   v: 3, kind: 'mcp_runtime', accountId: `mcp:${slug}`, slug, removed: false, generation: 1, policyRev: 1,
   binding: { transport: 'https', path: 'none', connector: null, destinations: null, key: null, era: null, settings: {} },
-  key: null, client: null, token: null, refresh: null, tools, list: null, trusted: false, adminMaySignIn: false, paused: false,
+  key: null, client: null, token: null, refresh: null, tools, list: null, trusted: false, paused: false,
   state: 'needs_review', preparedBy: 'm', preparedAtMs: 0, lastError: null, listed: true,
 })
 

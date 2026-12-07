@@ -7,14 +7,13 @@ import { ConnectionIdSchema, ConnectionPathSchema, ConnectionStateSchema } from 
 /**
  * A tool connected by address, as its page
  * reads it. `state`: the hub's word ("Sign in again", "Needs a new key"). `changed`: how many of its confirmed tools
- * are hidden because they changed ("Tools changed"). `adminMaySignIn` with a waiting state: an Admin's step.
+ * are hidden because they changed ("Tools changed").
  */
 export const ToolConnectionDetailSchema = z.object({
   id: ConnectionIdSchema,
   state: ConnectionStateSchema,
   path: ConnectionPathSchema,
   trusted: z.boolean(),
-  adminMaySignIn: z.boolean(),
   changed: z.number().int().min(0),
 })
 export type ToolConnectionDetail = z.infer<typeof ToolConnectionDetailSchema>

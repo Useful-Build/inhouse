@@ -42,7 +42,7 @@ const ceiling = async (request: APIRequestContext, enabled: boolean) => {
 async function connect(request: APIRequestContext, slug: string): Promise<string> {
   const id = `mcp:${slug}`
   const made = await call(request, inhouse, 'POST', '/api/tools/connections', { json: {
-    slug, name: 'Notes desk', about: 'Team notes', adminMaySignIn: false,
+    slug, name: 'Notes desk', about: 'Team notes',
     binding: { transport: 'https', path: 'none', destinations: { mcp: OPEN, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }, settings: {} },
   } })
   expect(made.status, made.text).toBe(201)
@@ -153,7 +153,7 @@ test('the same on a tool connected with an API key: the key is given, `ticket_re
   const id = `mcp:${slug}`
   const text = `reply ${slug}`
   const made = await call(request, inhouse, 'POST', '/api/tools/connections', { json: {
-    slug, name: 'Help desk', about: 'Tickets', adminMaySignIn: false,
+    slug, name: 'Help desk', about: 'Tickets',
     binding: { transport: 'https', path: 'key', destinations: { mcp: HELPDESK, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }, key: { header: 'X-Api-Key', prefix: '' }, settings: {} },
   } })
   expect(made.status, made.text).toBe(201)
@@ -202,7 +202,7 @@ test('the same on a built connector: `order_note_add` is marked write in code an
   const id = `mcp:${slug}`
   const text = `note ${slug}`
   const made = await call(request, inhouse, 'POST', '/api/tools/connections', { json: {
-    slug, name: 'Back office', about: 'Orders', adminMaySignIn: false,
+    slug, name: 'Back office', about: 'Orders',
     binding: { transport: 'connector', connector: 'fixture-rest', settings: {} },
   } })
   expect(made.status, made.text).toBe(201)

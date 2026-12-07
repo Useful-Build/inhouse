@@ -74,7 +74,6 @@ async function liveStdWorld(slug = 'ren') {
   const prepped = await prepareConnection(w.deps(), server, {
     actor: inhouse,
     slug,
-    adminMaySignIn: false,
     binding: { transport: 'https', path: 'signin', destinations: stdDestinations(), settings: {} },
   })
   expect(prepped.ok).toBe(true)

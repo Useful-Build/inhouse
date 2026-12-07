@@ -16,7 +16,7 @@ const NO_ADDRESSES = { metadata: [], issuer: null, authorize: null, token: null,
 const DETECT = { outcome: 'key', reason: null, era: null, connector: null, destinations: { mcp: 'https://mcp.ledgerline.io/mcp', ...NO_ADDRESSES } }
 const DETAIL = {
   id: 'mcp:ledgerline', slug: 'ledgerline', name: 'Ledgerline', about: '', generation: 1, rev: 1, transport: 'https', path: 'key', connector: null, destinations: DETECT.destinations,
-  era: null, settings: {}, trusted: false, adminMaySignIn: false, paused: false, state: 'waiting_key', list: null,
+  era: null, settings: {}, trusted: false, paused: false, state: 'waiting_key', list: null,
 }
 const HASH = 'a'.repeat(64)
 
@@ -43,7 +43,7 @@ describe('each route', () => {
   })
   test('161 posts the prepare body, and 162 reads a connection at its escaped id', async () => {
     const s = server(201, DETAIL)
-    const input = { slug: 'ledgerline', name: 'Ledgerline', about: '', adminMaySignIn: false, binding: { transport: 'https' as const, path: 'key' as const, destinations: DETECT.destinations, key: { header: 'X-Api-Key', prefix: '' }, settings: {} } }
+    const input = { slug: 'ledgerline', name: 'Ledgerline', about: '', binding: { transport: 'https' as const, path: 'key' as const, destinations: DETECT.destinations, key: { header: 'X-Api-Key', prefix: '' }, settings: {} } }
     expect(await prepareConnection(s.transport, input)).toEqual(DETAIL)
     expect(s.calls[0]).toEqual({ method: 'POST', path: '/api/tools/connections', body: input })
     const r = server(200, DETAIL)
@@ -82,7 +82,7 @@ describe('a body the shared schema refuses is never sent', () => {
     await expect(detectAddress(s.transport, 'http://mcp.example.com/mcp')).rejects.toThrow()
     await expect(giveConnectionCredential(s.transport, 'mcp:ledgerline', { kind: 'key', key: 'two words' })).rejects.toThrow()
     await expect(prepareConnection(s.transport, {
-      slug: 'ledgerline', name: 'Ledgerline', about: '', adminMaySignIn: false,
+      slug: 'ledgerline', name: 'Ledgerline', about: '',
       binding: { transport: 'https', path: 'key', destinations: DETECT.destinations, key: { header: 'X Api Key', prefix: '' }, settings: {} },
     })).rejects.toThrow()
     await expect(confirmConnectionTools(s.transport, 'mcp:ledgerline', { generation: 1, ifRev: 1, tools: [{ name: 'a', defHash: HASH, mode: 'read' }, { name: 'a', defHash: HASH, mode: 'write' }] })).rejects.toThrow()

@@ -40,7 +40,7 @@ const text = (v: unknown): string => JSON.stringify(v)
 beforeAll(async () => {
   // Other files may swap the host for their own fake; this file reads the seam's own instance.
   testUpstreams.set('mcp.slack.com', slackMcp.fetch)
-  const started = await gw.ConnectGateway.startConnect(server, { accountId: 'slack:workspace', memberId: 'mem_test_0001' })
+  const started = await gw.ConnectGateway.startConnect(server, { accountId: 'slack:workspace', memberId: 'mem_test_0001', actorKind: 'inhouse' })
   if (!started.ok) throw new Error(`start: ${started.error.code}`)
   const { code, state } = await mintTestCode(started.value.authorizeUrl)
   const done = await gw.ConnectGateway.completeConnect(server, { state, code, memberId: 'mem_test_0001', actorKind: 'inhouse', iss: null })

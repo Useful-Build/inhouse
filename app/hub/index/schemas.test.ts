@@ -249,7 +249,7 @@ describe('schemas.ts mirrors contract.ts', () => {
       expect(DetectRequestSchema.safeParse({ actor, url }).success, url).toBe(false)
     for (const kind of ['member', 'system']) expect(ConnectionActorSchema.safeParse({ kind, memberId: 'm_1' }).success, kind).toBe(false)
     const binding = { transport: 'https', path: 'key', destinations, key: { header: 'Authorization', prefix: 'Bearer ' }, settings: {} }
-    const prepare = { actor, slug: 'helpdesk', adminMaySignIn: false, binding }
+    const prepare = { actor, slug: 'helpdesk', binding }
     expect(PrepareConnectionRequestSchema.safeParse(prepare).success).toBe(true)
     expect(PrepareConnectionRequestSchema.safeParse({ ...prepare, binding: { transport: 'connector', connector: 'rest-fixture', settings: {} } }).success).toBe(true)
     for (const slug of ['shopify', 'slack', 'code', 'inhouse', 'member', 'index', 'Help', 'help-desk', 'h', '1help', 'a'.repeat(25)])
@@ -271,12 +271,12 @@ describe('schemas.ts mirrors contract.ts', () => {
     expect(ConfirmToolsRequestSchema.safeParse({ ...confirm, tools: [confirm.tools[0], confirm.tools[0]] }).success).toBe(false)
     expect(ConfirmToolsRequestSchema.safeParse({ ...confirm, tools: [{ ...confirm.tools[0], mode: 'new' }] }).success).toBe(false)
     expect(ConfirmToolsRequestSchema.safeParse({ ...confirm, tools: [] }).success).toBe(false)
-    expect(UpdateConnectionRequestSchema.safeParse({ actor, accountId: 'mcp:helpdesk', ifRev: 1, adminMaySignIn: true }).success).toBe(true)
+    expect(UpdateConnectionRequestSchema.safeParse({ actor, accountId: 'mcp:helpdesk', ifRev: 1 }).success).toBe(true)
     expect(UpdateConnectionRequestSchema.safeParse({ actor, accountId: 'mcp:helpdesk', ifRev: 1, trusted: true }).success).toBe(false)
     expect(SetTrustedRequestSchema.safeParse({ actor, accountId: 'mcp:helpdesk', trusted: true, ifRev: 2 }).success).toBe(true)
     const view = {
       accountId: 'mcp:helpdesk', slug: 'helpdesk', generation: 1, policyRev: 1, transport: 'https', path: 'signin', connector: null, destinations, era: 'modern',
-      settings: {}, trusted: false, adminMaySignIn: true, paused: false, state: 'waiting_signin', list: null,
+      settings: {}, trusted: false, paused: false, state: 'waiting_signin', list: null,
     }
     expect(ConnectionViewSchema.safeParse(view).success).toBe(true)
     expect(ConnectionViewSchema.safeParse({ ...view, key: 'sk_live_abc' }).success).toBe(false)

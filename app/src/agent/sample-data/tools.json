@@ -189,7 +189,6 @@
         "state": "live",
         "path": "signin",
         "trusted": false,
-        "adminMaySignIn": true,
         "changed": 1
       }
     },
@@ -209,7 +208,6 @@
         "state": "waiting_signin",
         "path": "signin",
         "trusted": false,
-        "adminMaySignIn": true,
         "changed": 0
       }
     }

@@ -1,7 +1,7 @@
 // Connect a tool by address: the Inhouse team pastes a tool's address and the
 // step ladder takes it from there, address, sign in or key, review the tools, connected. Its own page (`#/tools/connect`, and
 // `#/tools/connect/<slug>` for a connection already prepared, which is where a sign-in's return lands). Lazy-loaded (App.tsx).
-// The team only: the access matrix refuses everyone else, and a Member or an Admin who finds the page is told so.
+// An Admin or the Inhouse team only: the access matrix refuses a Member, who is told so on finding the page.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { agent, demo } from '../../../agent'
 import type { ConnectionDetail, ConnectionToolsAnswer, DetectAnswer, PrepareConnectionInput } from '../../../agent/types'
@@ -10,7 +10,7 @@ import { useUi } from '../../../state/store'
 import { Button, EmptyState, Icon, Page, PageHeader } from '../../../ui'
 import { AddressStep } from './AddressStep'
 import { ConnectedStep } from './ConnectedStep'
-import { AppBody, ConnectorBody, Details, KeyBody, OpenBody, SignInBody, WaitingForAdmin } from './FoundStep'
+import { AppBody, ConnectorBody, Details, KeyBody, OpenBody, SignInBody } from './FoundStep'
 import { Ladder, Step } from './Ladder'
 import type { StepState } from './Ladder'
 import { NoticeCard } from './NoticeCard'
@@ -150,13 +150,13 @@ export function ConnectTool() {
       const nm = nameOfHost(hostOf(a.url)) || 'Tool'
       setChecked(found); setName(nm); setAbout(''); setNeedsApp(kind === 'app')
       // An address that needs no sign-in goes straight to the review; if its name can't be saved, the step opens to fix it.
-      if (kind === 'open' && detailsOk(nm, '')) { const c = await prepare(found, nm, '', false, 'open'); if (c !== null) enter(c) }
+      if (kind === 'open' && detailsOk(nm, '')) { const c = await prepare(found, nm, '', 'open'); if (c !== null) enter(c) }
     } catch (e) { if (alive.current) say('address', e, 'detect') }
     finally { if (alive.current) setBusy(b => (b === 'detect' ? null : b)) }
   }
 
   /** Prepares the connection from what was found: the binding is the destinations detect read, the settings a known server's. Null when refused (told). */
-  async function prepare(found: { url: string; detect: DetectAnswer }, nm: string, ab: string, admin: boolean, kind: Found): Promise<ConnectionDetail | null> {
+  async function prepare(found: { url: string; detect: DetectAnswer }, nm: string, ab: string, kind: Found): Promise<ConnectionDetail | null> {
     const settings = settingsFor(found.detect.destinations.mcp)
     const slug = slugOfName(nm)
     // A built connector is the one detect named, never one made from the tool's name (the id has hyphens a slug can't). It takes no
@@ -166,8 +166,8 @@ export function ConnectTool() {
       : { transport: 'https', path: kind === 'open' ? 'none' : kind === 'key' ? 'key' : 'signin', destinations: found.detect.destinations, ...(kind === 'key' ? { key: { header: place.header.trim(), prefix: place.prefix } } : {}), settings }
     setBusy('prepare')
     try {
-      const c = await agent.connections.prepare({ slug, name: nm.trim(), about: ab.trim(), adminMaySignIn: admin, binding })
-      if (alive.current) void agent.retry('tools') // the Tools list shows it now (an Admin's row says "Waiting for you")
+      const c = await agent.connections.prepare({ slug, name: nm.trim(), about: ab.trim(), binding })
+      if (alive.current) void agent.retry('tools') // the Tools list shows it now
       return alive.current ? c : null
     } catch (e) {
       if (alive.current) { say('signin', e, kind === 'connector' ? 'connector' : 'prepare'); setBusy(null) }
@@ -197,12 +197,11 @@ export function ConnectTool() {
     }
   }
 
-  async function signIn(admin: boolean): Promise<void> {
+  async function signIn(): Promise<void> {
     if (conn !== null) { if (!(await beginSignIn(conn))) setBusy(null); return }
     if (checked === null) return
-    const c = await prepare(checked, name, about, admin, foundOf(checked.detect))
+    const c = await prepare(checked, name, about, foundOf(checked.detect))
     if (c === null) return
-    if (admin) { enter(c); return }
     connRef.current = c
     setConn(c); go('connect', { connectKey: c.slug })
     if (!(await beginSignIn(c))) setBusy(null)
@@ -212,7 +211,7 @@ export function ConnectTool() {
     let c = conn
     if (c === null) {
       if (checked === null) return
-      c = await prepare(checked, name, about, false, 'app')
+      c = await prepare(checked, name, about, 'app')
       if (c === null) return
       connRef.current = c
       setConn(c); go('connect', { connectKey: c.slug })
@@ -229,7 +228,7 @@ export function ConnectTool() {
     let c = conn
     if (c === null) {
       if (checked === null) return
-      c = await prepare(checked, name, about, false, 'key')
+      c = await prepare(checked, name, about, 'key')
       if (c === null) return
       connRef.current = c
       setConn(c); go('connect', { connectKey: c.slug })
@@ -244,24 +243,18 @@ export function ConnectTool() {
     finally { if (alive.current) setBusy(b => (b === 'credential' ? null : b)) }
   }
 
-  async function askAdmin(): Promise<void> {
-    if (checked === null) return
-    const c = await prepare(checked, name, about, true, foundOf(checked.detect))
-    if (c !== null) enter(c)
-  }
-
   /** A tool with no MCP server that detect found a built connector for: prepares it by that connector's id; a refusal is told in the step. */
   async function startConnector(): Promise<void> {
     if (checked === null) return
     // Only a connector detect named is ever started; the choice isn't offered otherwise, so this is a state that shouldn't happen: told, never thrown.
     if (checked.detect.connector === null) { say('signin', new Error('no connector named'), 'connector'); return }
-    const c = await prepare(checked, name, about, false, 'connector')
+    const c = await prepare(checked, name, about, 'connector')
     if (c !== null) enter(c)
   }
 
   async function continueOpen(): Promise<void> {
     if (checked === null) return
-    const c = await prepare(checked, name, about, false, 'open')
+    const c = await prepare(checked, name, about, 'open')
     if (c !== null) enter(c)
   }
 
@@ -334,8 +327,6 @@ export function ConnectTool() {
   // Before the connection exists its name and about line must be savable: the first action saves them.
   const held = working || (conn === null && checked !== null && !detailsOk(name, about))
   const here = (id: StepId) => (notice !== null && notice.at === id ? <NoticeCard notice={notice.n} host={mcpHost ?? (asked.ok ? hostOf(asked.url) : null)} /> : null)
-  const adminState = conn === null ? 'offer' as const : 'none' as const
-  const waiting = conn !== null && stepOfState(conn.state) === 'signin'
   const stepTwo = kind === 'key' ? 'Add the key' : kind === 'connector' ? 'Built connector' : 'Sign in'
   const stepTwoDone = kind === 'key' ? `Key saved. It's sent only to ${builtKey ? 'the tool' : mcpHost ?? 'the tool'}.` : kind === 'open' ? 'No sign-in needed.' : loginHost !== null ? `Signed in at ${loginHost}.` : 'Signed in.'
 
@@ -356,14 +347,13 @@ export function ConnectTool() {
           {kind === 'open' && checked !== null && conn === null && !working && (
             <OpenBody name={name} host={mcpHost ?? ''} busy={held} onContinue={() => { void continueOpen() }} />
           )}
-          {kind === 'signin' && <SignInBody name={shownName ?? name} host={loginHost} busy={held} admin={adminState} onSignIn={a => { void signIn(a) }} />}
+          {kind === 'signin' && <SignInBody name={shownName ?? name} host={loginHost} busy={held} onSignIn={() => { void signIn() }} />}
           {kind === 'app' && <AppBody name={shownName ?? name} host={loginHost} busy={held} onSave={(id, secret) => { void saveApp(id, secret) }} />}
           {kind === 'key' && (mcpHost !== null || builtKey) && (
-            <KeyBody name={shownName ?? name} host={builtKey ? null : mcpHost} busy={held} admin={adminState}
-              place={conn === null ? place : undefined} onPlace={conn === null ? setPlace : undefined} onSave={k => { void saveKey(k) }} onAdmin={() => { void askAdmin() }} />
+            <KeyBody name={shownName ?? name} host={builtKey ? null : mcpHost} busy={held}
+              place={conn === null ? place : undefined} onPlace={conn === null ? setPlace : undefined} onSave={k => { void saveKey(k) }} />
           )}
           {kind === 'connector' && conn === null && <ConnectorBody name={name} busy={held} onStart={() => { void startConnector() }} onNotNow={() => { setChecked(null); setNotice(null) }} />}
-          {conn !== null && waiting && conn.adminMaySignIn && <WaitingForAdmin what={kind === 'key' ? 'add the key' : 'sign in'} />}
           {checked !== null && conn === null && !(kind === 'open' && working) && (
             <Details name={name} about={about} onChange={(n, a) => { setName(n); setAbout(a) }} />
           )}

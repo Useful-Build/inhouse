@@ -153,15 +153,19 @@ describe('route E: the row change and its line are one batch', () => {
     expect(await linesSince(db, before)).toHaveLength(1)
   })
 
-  it('an Admin and a Member never reach the hub on D or E', async () => {
-    for (const role of ['admin', 'member'] as const) {
-      const p = personPrincipal(await person(stores, { email: `t-${uniq()}@example.test`, subject: `st-${uniq()}`, role }), role)
-      const h = hub()
-      const t = handlers(h.gateway, stores)
-      expect((await t.setToolPaused(call(stores, p, 'PUT', `/api/tools/${SLACK}/paused`, { accountId: SLACK }, { paused: true }))).status).toBe(403)
-      expect((await t.disconnectTool(call(stores, p, 'POST', `/api/tools/${SLACK}/disconnect`, { accountId: SLACK }, {}))).status).toBe(403)
-      expect(h.calls).toEqual([])
-    }
+  it('a Member never reaches the hub on D or E; an Admin pauses and disconnects, the row naming them', async () => {
+    const m = personPrincipal(await person(stores, { email: `t-${uniq()}@example.test`, subject: `st-${uniq()}`, role: 'member' }), 'member')
+    const refused = hub()
+    const t = handlers(refused.gateway, stores)
+    expect((await t.setToolPaused(call(stores, m, 'PUT', `/api/tools/${SLACK}/paused`, { accountId: SLACK }, { paused: true }))).status).toBe(403)
+    expect((await t.disconnectTool(call(stores, m, 'POST', `/api/tools/${SLACK}/disconnect`, { accountId: SLACK }, {}))).status).toBe(403)
+    expect(refused.calls).toEqual([])
+    const a = personPrincipal(await person(stores, { email: `t-${uniq()}@example.test`, subject: `st-${uniq()}`, role: 'admin' }), 'admin')
+    const h = hub()
+    const res = await handlers(h.gateway, stores).disconnectTool(call(stores, a, 'POST', `/api/tools/${SLACK}/disconnect`, { accountId: SLACK }, {}))
+    expect(res.status).toBe(200)
+    expect(h.calls).toEqual([`disconnect:${SLACK}`])
+    expect(await stores.connectors.get(SLACK)).toMatchObject({ lastState: 'disconnected', disconnectedBy: (a as { memberId: string }).memberId })
   })
 })
 
@@ -195,7 +199,7 @@ describe('route C with the real connections copy (Stage 1 M4-R2)', () => {
     const id = `mcp:${s}`
     const tool = (name: string, hidden: 'changed' | null) => ({ name, hubName: `${s}_${name}`, defHash: 'b'.repeat(64), mode: 'read', hidden })
     const summary = {
-      accountId: id, slug: s, generation: 1, policyRev: 2, transport: 'https', path: 'key', connector: null, trusted: false, adminMaySignIn: true,
+      accountId: id, slug: s, generation: 1, policyRev: 2, transport: 'https', path: 'key', connector: null, trusted: false,
       paused: false, state: 'needs_key', list: null, tools: [tool('a', 'changed'), tool('b', 'changed'), tool('c', null)],
     }
     await db.prepare(`INSERT INTO tool_connections (account_id, slug, name, about, transport, path, state, trusted, admin_may_sign_in, paused, generation, policy_rev, synced_at_ms, req_id)
@@ -206,7 +210,7 @@ describe('route C with the real connections copy (Stage 1 M4-R2)', () => {
     const res = await h.listTools(call(stores, p, 'GET', '/api/tools', {}))
     expect(res.status).toBe(200)
     const details = ((await res.json()) as { details: Record<string, unknown> }).details
-    expect(details[id]).toMatchObject({ name: 'Billing', desc: 'Invoices', paused: false, connection: { id, state: 'needs_key', path: 'key', trusted: false, adminMaySignIn: true, changed: 2 } })
-    expect(await stores.toolConnections.get(id)).toMatchObject({ state: 'needs_key', trusted: 0, admin_may_sign_in: 1, policy_rev: 2, name: 'Billing' })
+    expect(details[id]).toMatchObject({ name: 'Billing', desc: 'Invoices', paused: false, connection: { id, state: 'needs_key', path: 'key', trusted: false, changed: 2 } })
+    expect(await stores.toolConnections.get(id)).toMatchObject({ state: 'needs_key', trusted: 0, admin_may_sign_in: 0, policy_rev: 2, name: 'Billing' })
   })
 })

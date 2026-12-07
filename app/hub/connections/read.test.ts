@@ -49,7 +49,7 @@ const later = (ms: number) => {
   w.clock.ms += ms
 }
 async function prepare(slug: string, url: string, settings: Record<string, string> = {}) {
-  const p = await G.prepareConnection(w.deps(), server, { actor: inhouse, slug, adminMaySignIn: false, binding: binding(url, { settings }) })
+  const p = await G.prepareConnection(w.deps(), server, { actor: inhouse, slug, binding: binding(url, { settings }) })
   expect(p.ok, JSON.stringify(p)).toBe(true)
   // Route 168: the first list, stored whole.
   const t = await G.listConnectionTools(w.deps(), server, { actor: inhouse, accountId: id(slug) })
@@ -114,7 +114,7 @@ describe('only confirmed, unhidden read tools of a live, unpaused connection are
     const base = {
       v: 3, kind: 'mcp_runtime', accountId: 'mcp:x', slug: 'x', removed: false, generation: 2, policyRev: 3,
       binding: { transport: 'https', path: 'none', connector: null, destinations: { mcp: `${MODERN}/open/mcp`, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }, key: null, era: null, settings: {} },
-      key: null, client: null, token: null, refresh: null, list: null, trusted: false, adminMaySignIn: false, paused: false, state: 'live',
+      key: null, client: null, token: null, refresh: null, list: null, trusted: false, paused: false, state: 'live',
       preparedBy: 'm', preparedAtMs: 0, lastError: null, listed: true,
     } as const
     const tool = (over: Partial<ConnectionRecord['tools'][number]>) => ({ name: 't', hubName: 'x_t', title: null, description: 'd', inputSchema: {}, readOnlyHint: null, defHash: 'a'.repeat(64), mode: 'read', confirmedHash: 'a'.repeat(64), confirmedGen: 2, hidden: null, ...over }) as ConnectionRecord['tools'][number]

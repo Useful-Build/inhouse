@@ -45,7 +45,7 @@ type Tool = { name: string; defHash: string; mode: string; readOnlyHint: boolean
 
 async function prepare(request: APIRequestContext, slug: string) {
   const r = noted(await call(request, inhouse, 'POST', '/api/tools/connections', { json: {
-    slug, name: 'Back office', about: 'Orders', adminMaySignIn: false,
+    slug, name: 'Back office', about: 'Orders',
     binding: { transport: 'connector', connector: CONNECTOR, settings: {} },
   } }))
   expect(r.status, r.text).toBe(201)
@@ -91,7 +91,7 @@ test('a built connector becomes a connected tool from its id alone: prepare, a w
   try {
     expect(prepared).toMatchObject({ id, transport: 'connector', connector: CONNECTOR, destinations: null, state: 'waiting_key', generation: 1 })
     // A connector this deployment doesn't carry is `not_built`, nothing recorded.
-    const other = noted(await call(request, inhouse, 'POST', '/api/tools/connections', { json: { slug: unique(), name: 'X', about: 'Y', adminMaySignIn: false, binding: { transport: 'connector', connector: 'no-such-connector', settings: {} } } }))
+    const other = noted(await call(request, inhouse, 'POST', '/api/tools/connections', { json: { slug: unique(), name: 'X', about: 'Y', binding: { transport: 'connector', connector: 'no-such-connector', settings: {} } } }))
     expectError(other, 503, 'unavailable', 'not_built')
 
     // A wrong key: the connector's own check() asked the service and was refused; nothing saved; the control is the right key.

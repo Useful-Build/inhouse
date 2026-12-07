@@ -58,7 +58,7 @@ const markLines = async (request: APIRequestContext, after: number) =>
 async function connect(request: APIRequestContext, slug: string, name: string): Promise<string> {
   const id = `mcp:${slug}`
   const made = await call(request, inhouse, 'POST', '/api/tools/connections', { json: {
-    slug, name, about: 'Team notes', adminMaySignIn: false,
+    slug, name, about: 'Team notes',
     binding: { transport: 'https', path: 'none', destinations: { mcp: OPEN, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }, settings: {} },
   } })
   expect(made.status, made.text).toBe(201)

@@ -14,7 +14,7 @@ import {
 import { binding } from './testing/kit'
 
 const T = 1_800_000_000_000
-const fresh = (): ConnectionRecord => ({ ...preparedRecord({ slug: 'helpdesk', input: binding(), adminMaySignIn: false, memberId: 'mem_test_inhouse', nowMs: T, after: null }), listed: true })
+const fresh = (): ConnectionRecord => ({ ...preparedRecord({ slug: 'helpdesk', input: binding(), memberId: 'mem_test_inhouse', nowMs: T, after: null }), listed: true })
 const tool = (name: string, over: Partial<Tool> = {}): Tool => ({ name, description: `${name} does a thing`, inputSchema: { type: 'object', properties: { id: { type: 'string' } } }, ...over } as Tool)
 const props = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`p${i}`, { type: 'string' }]))
 /** A schema `levels` levels deep (the root is level 1). */

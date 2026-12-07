@@ -16,7 +16,7 @@ function world() {
 }
 
 async function prep(w: ConnWorld) {
-  const r = await G.prepareConnection(w.deps(), server, { actor: inhouse, slug: SLUG, adminMaySignIn: false, binding: binding() })
+  const r = await G.prepareConnection(w.deps(), server, { actor: inhouse, slug: SLUG, binding: binding() })
   expect(r.ok).toBe(true)
   return r
 }
@@ -63,14 +63,12 @@ describe('hub setTrusted hook (M4-L, N49)', () => {
     expect(read).toMatchObject({ ok: true, value: { paused: true, trusted: true, policyRev: 3 } })
   })
 
-  it('refuses Admin actor, run scope, missing connections, and removed connections', async () => {
+  it('takes an Admin as the Inhouse team; refuses run scope, missing connections, and removed connections', async () => {
     const w = world()
     await prep(w)
 
-    expect(await G.setTrusted(w.deps(), server, { actor: admin, accountId: ID, trusted: true, ifRev: 1 })).toEqual({
-      ok: false,
-      error: { code: 'invalid_args', message: 'invalid arguments: actor' },
-    })
+    expect(await G.setTrusted(w.deps(), server, { actor: admin, accountId: ID, trusted: true, ifRev: 1 })).toEqual({ ok: true, value: { trusted: true, policyRev: 2 } })
+    expect(await G.setTrusted(w.deps(), server, { actor: admin, accountId: ID, trusted: false, ifRev: 2 })).toEqual({ ok: true, value: { trusted: false, policyRev: 3 } })
     expect(await G.setTrusted(w.deps(), run, { actor: inhouse, accountId: ID, trusted: true, ifRev: 1 })).toEqual({
       ok: false,
       error: { code: 'invalid_args', message: 'invalid arguments: scope' },
@@ -85,9 +83,9 @@ describe('hub setTrusted hook (M4-L, N49)', () => {
       ok: false,
       error: { code: 'unknown_tool', message: 'unknown tool' },
     })
-    // Guard against direct op bypass: Admin is also refused inside the object op.
-    await G.prepareConnection(w.deps(), server, { actor: inhouse, slug: 'second', adminMaySignIn: false, binding: binding() })
-    expect(await w.core('mcp:second').connectionOp('mcp:second', 'setTrusted', { actor: admin, trusted: true, ifRev: 1 })).toEqual({
+    // Inside the object op too, an actor must be one the hub knows.
+    await G.prepareConnection(w.deps(), server, { actor: inhouse, slug: 'second', binding: binding() })
+    expect(await w.core('mcp:second').connectionOp('mcp:second', 'setTrusted', { actor: { kind: 'member', memberId: 'mem_1' }, trusted: true, ifRev: 1 })).toEqual({
       ok: false,
       error: { code: 'invalid_args', message: 'invalid arguments: actor' },
     })

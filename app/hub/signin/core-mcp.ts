@@ -1,10 +1,12 @@
 // SignInCore, part 3 of 4: the OAuth connect, the OAuth disconnect and the MCP proxy. core.ts is the entry.
-import type { HubErrorCode, HubResult } from '../index/contract'
+import type { ConnectionActorKind, HubErrorCode, HubResult } from '../index/contract'
 import type { McpConnectorModule, McpToolResult } from '../registry/registry'
 import { requestedScopes } from '../registry/registry'
 import { LEGACY_PINNED, reviewedCall } from '../connectors/mcp/reviewed-call'
 import { authorizeUrl, challengeFor, discover, exchangeCode, newState, newVerifier, pinnedEndpoints, register, revokeToken, stateAccount, STATE_TTL_MS, type Endpoints } from '../oauth/protocol'
 import { err, ok } from '../index/errors'
+import { ConnectionActorKindSchema } from '../index/schemas'
+import { returnAddresses, returnAddressFor } from '../oauth/flow'
 import { log } from '../index/log'
 import { open, seal } from '../crypto/envelope'
 import type { KeyRing } from '../crypto/keyring'
@@ -14,11 +16,17 @@ import { SignInCoreConnections } from './core-connections'
 export class SignInCoreMcp extends SignInCoreConnections {
   // ---------- connect ----------
 
-  /** Connect start (section 5). Writes a pending item, never the record, except a dynamic client's registration. */
-  async beginConnect(req: { accountId: string; memberId: string }): Promise<HubResult<{ authorizeUrl: string; expiresAtMs: number }>> {
+  /**
+   * Connect start (section 5). Writes a pending item, never the record, except a dynamic client's registration. The
+   * return address is the hub's own for who acts (oauth/flow.ts `returnAddressFor`), as a connection's sign-in does, so
+   * the person comes back to the host they started on.
+   */
+  async beginConnect(req: { accountId: string; memberId: string; actorKind: ConnectionActorKind }): Promise<HubResult<{ authorizeUrl: string; expiresAtMs: number }>> {
     if (typeof req !== 'object' || req === null || typeof req.accountId !== 'string' || typeof req.memberId !== 'string' || req.memberId.length === 0) {
       return err('invalid_args')
     }
+    const kind = ConnectionActorKindSchema.safeParse(req.actorKind)
+    if (!kind.success) return err('invalid_args', 'actorKind')
     const { accountId, memberId } = req
     // A connection's sign-in is M4-O1a's (connections/hooks.ts), never this flow.
     if (isConnectionAccount(accountId)) return err('not_configured')
@@ -30,6 +38,9 @@ export class SignInCoreMcp extends SignInCoreConnections {
     const ring = await this.d.keyring()
     if (!ring.ok) return err('key_unavailable')
     const c = p.connector
+    const back = this.d.connectReturn?.() ?? { inhouse: null, brand: null }
+    const redirectUri = returnAddressFor(kind.data, back)
+    if (redirectUri === null) return err('not_configured', 'return_address')
 
     let endpoints: Endpoints
     let clientId: string
@@ -44,7 +55,9 @@ export class SignInCoreMcp extends SignInCoreConnections {
       endpoints = found.endpoints
       let client = await this.clientCreds(accountId, ring.ring, p, r0)
       if (!client || (client.expiresAtMs !== null && this.d.now() >= client.expiresAtMs - EXPIRY_MARGIN_MS)) {
-        const reg = await register(upstream, c, endpoints, p.clientConfig.redirectUri)
+        // Both return addresses, so the client serves whoever starts next.
+        const addresses = returnAddresses(back)
+        const reg = await register(upstream, c, endpoints, [addresses.inhouse, addresses.brand].filter((u): u is string => u !== null))
         if (!reg.ok) return err(reg.code)
         client = reg.client
         const sealed = await seal(ring.ring, accountId, 'client', JSON.stringify(client))
@@ -73,7 +86,7 @@ export class SignInCoreMcp extends SignInCoreConnections {
       memberId,
       pkce,
       scopes,
-      redirectUri: p.clientConfig.redirectUri,
+      redirectUri,
       resource: c.mcp.resource,
       epochAtStart,
       startedAtMs: this.d.now(),
@@ -82,7 +95,7 @@ export class SignInCoreMcp extends SignInCoreConnections {
     if (!put.ok) return put
     // H0 sweeps pending items only in alarm(); a non-rotating account never sets one otherwise.
     await this.ensureSweepAlarm(accountId)
-    const url = authorizeUrl(c, endpoints, { clientId, redirectUri: p.clientConfig.redirectUri, scopes, state, challenge, teamId: p.clientConfig.teamId })
+    const url = authorizeUrl(c, endpoints, { clientId, redirectUri, scopes, state, challenge, teamId: p.clientConfig.teamId })
     log('connect_start', { accountId, memberId })
     return ok({ authorizeUrl: url, expiresAtMs: put.value.expiresAtMs })
   }
@@ -103,8 +116,6 @@ export class SignInCoreMcp extends SignInCoreConnections {
   async completeConnect(req: { state: string; code: string; memberId: string; actorKind?: unknown; iss?: unknown }): Promise<HubResult<{ accountId: string }>> {
     if (typeof req !== 'object' || req === null || typeof req.code !== 'string' || req.code.length === 0) return err('invalid_args')
     if (typeof req.state === 'string' && isConnectionAccount(stateAccount(req.state))) return this.completeConnection(req)
-    // An Admin's return is only ever a connection's; never take a connector's state for one.
-    if (req.actorKind === 'admin') return err('invalid_args', 'actor')
     const item = await this.#takeConnect(req.state, req.memberId)
     if (!item) {
       log('connect_complete', { code: 'state_invalid' })
@@ -236,7 +247,6 @@ export class SignInCoreMcp extends SignInCoreConnections {
   async failConnect(req: { state: string; memberId: string; actorKind?: unknown; iss?: unknown }): Promise<HubResult<{ accountId: string | null }>> {
     if (typeof req !== 'object' || req === null) return err('invalid_args')
     if (typeof req.state === 'string' && isConnectionAccount(stateAccount(req.state))) return this.failConnection(req)
-    if (req.actorKind === 'admin') return err('invalid_args', 'actor')
     const item = await this.#takeConnect(req.state, req.memberId)
     if (!item) {
       log('connect_complete', { code: 'state_invalid' })

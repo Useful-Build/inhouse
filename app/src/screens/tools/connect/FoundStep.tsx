@@ -68,12 +68,9 @@ export function Details({ name, about, onChange }: { name: string; about: string
   )
 }
 
-/** Whether the Admin may be asked to sign in or add the key: offered before the connection exists, not after. */
-type Admin = 'offer' | 'none'
-
 /** A sign-in. `host` is the login page's, named before the button and on it. */
-export function SignInBody({ name, host, busy, admin, onSignIn, children }: {
-  name: string; host: string | null; busy: boolean; admin: Admin; onSignIn: (admin: boolean) => void; children?: ReactNode
+export function SignInBody({ name, host, busy, onSignIn, children }: {
+  name: string; host: string | null; busy: boolean; onSignIn: () => void; children?: ReactNode
 }) {
   return (
     <div>
@@ -83,8 +80,7 @@ export function SignInBody({ name, host, busy, admin, onSignIn, children }: {
       </p>
       {children}
       <div className="mt-3.5 flex flex-wrap gap-2.5">
-        <Button size="lg" className={LONG_LABEL} disabled={busy} onClick={() => onSignIn(false)}>{host !== null ? `Sign in at ${host}` : 'Sign in'}</Button>
-        {admin === 'offer' && <Button variant="outline" size="lg" disabled={busy} onClick={() => onSignIn(true)}>Let the Admin sign in</Button>}
+        <Button size="lg" className={LONG_LABEL} disabled={busy} onClick={onSignIn}>{host !== null ? `Sign in at ${host}` : 'Sign in'}</Button>
       </div>
     </div>
   )
@@ -120,12 +116,12 @@ export function AppBody({ name, host, busy, onSave }: {
 }
 
 /** An API key: write-only, checked with the tool before it's saved. Where it goes is shown, and the team can change it before the first save. */
-export function KeyBody({ name, host, busy, admin, place, onPlace, onSave, onAdmin }: {
+export function KeyBody({ name, host, busy, place, onPlace, onSave }: {
   /** `host`: where the key goes. Null for a built connector, whose hosts are its own reviewed config and not the screen's to name. */
-  name: string; host: string | null; busy: boolean; admin: Admin
+  name: string; host: string | null; busy: boolean
   /** The header and prefix the key goes in. `onPlace` is absent once the connection exists (the hub holds where it goes). */
   place?: { header: string; prefix: string }; onPlace?: (p: { header: string; prefix: string }) => void
-  onSave: (key: string) => void; onAdmin?: () => void
+  onSave: (key: string) => void
 }) {
   const [key, setKey] = useState('')
   const [editing, setEditing] = useState(false)
@@ -165,7 +161,6 @@ export function KeyBody({ name, host, busy, admin, place, onPlace, onSave, onAdm
       )}
       <div className="mt-3.5 flex flex-wrap gap-2.5">
         <Button type="submit" size="lg" disabled={busy || key === '' || bad !== null || keyBad !== null}>Check and save key</Button>
-        {admin === 'offer' && onAdmin && <Button variant="outline" size="lg" disabled={busy || bad !== null} onClick={() => { setKey(''); onAdmin() }}>Let the Admin add it</Button>}
       </div>
     </form>
   )
@@ -187,11 +182,6 @@ export function ConnectorBody({ name, busy, onStart, onNotNow }: { name: string;
       </div>
     </div>
   )
-}
-
-/** The Admin was asked (the "Let the Admin ..." buttons): this step now waits for them. */
-export function WaitingForAdmin({ what }: { what: 'sign in' | 'add the key' }) {
-  return <p className={SUB}>Waiting for your Admin to {what}. They'll find it on the Tools page, and you'll be told when it's done. You can {what} yourself in the meantime.</p>
 }
 
 /** A tool that answers with no sign-in (the review needs a name first only when the automatic setup was refused). */

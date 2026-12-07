@@ -28,7 +28,7 @@ type LogLine = { host: string; path: string; rpc?: string; tool?: string; args?:
 type CodeAnswer = { result?: unknown; error?: string; calls: number; outside?: true; sources?: string[]; note?: string }
 
 const body = (slug: string, mcp: string) => ({
-  slug, name: 'Notes desk', about: 'Team notes', adminMaySignIn: false,
+  slug, name: 'Notes desk', about: 'Team notes',
   binding: { transport: 'https', path: 'none', destinations: { mcp, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }, settings: {} },
 })
 

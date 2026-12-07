@@ -163,8 +163,8 @@ export async function discover(upstream: Upstream, c: McpConnectorModule): Promi
 /** The client the hub authenticates as. A dynamic one is sealed in the SignIn record (`client` envelope) as JSON. */
 export type ClientCreds = { clientId: string; clientSecret: string | null; authMethod: 'client_secret_post' | 'client_secret_basic' | 'none'; expiresAtMs: number | null }
 
-/** RFC 7591 registration: `client_name` Inhouse, our redirect URI, code and refresh grants, client_secret_post preferred. */
-export async function register(upstream: Upstream, c: McpConnectorModule, endpoints: Endpoints, redirectUri: string): Promise<{ ok: true; client: ClientCreds } | Refused> {
+/** RFC 7591 registration: `client_name` Inhouse, our redirect URIs, code and refresh grants, client_secret_post preferred. */
+export async function register(upstream: Upstream, c: McpConnectorModule, endpoints: Endpoints, redirectUris: readonly string[]): Promise<{ ok: true; client: ClientCreds } | Refused> {
   if (!endpoints.registration) return { ok: false, code: 'connect_refused' }
   const prefer = ['client_secret_post', 'client_secret_basic', 'none'] as const
   const authMethod = prefer.find(m => endpoints.authMethods.includes(m))
@@ -172,7 +172,7 @@ export async function register(upstream: Upstream, c: McpConnectorModule, endpoi
   const sent = await send(upstream, endpoints.registration, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ client_name: 'Inhouse', redirect_uris: [redirectUri], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: authMethod }),
+    body: JSON.stringify({ client_name: 'Inhouse', redirect_uris: [...redirectUris], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: authMethod }),
   }, { allowedHosts: c.mcp.allowedHosts, timeoutMs: TOKEN_TIMEOUT_MS, maxBytes: TOKEN_MAX_BYTES })
   if (sent.kind === 'blocked') return { ok: false, code: 'connect_refused' }
   if (sent.kind !== 'response' || sent.status >= 500) return { ok: false, code: 'upstream_unavailable' }

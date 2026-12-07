@@ -58,7 +58,7 @@ beforeEach(async () => {
     mcpFixtures.reset()
   })
   // Slack connected through ConnectGateway with the fake's code, as a person would.
-  const started = await gw.ConnectGateway.startConnect(server, { accountId: 'slack:workspace', memberId: 'mem_test_0001' })
+  const started = await gw.ConnectGateway.startConnect(server, { accountId: 'slack:workspace', memberId: 'mem_test_0001', actorKind: 'inhouse' })
   if (!started.ok) throw new Error(`slack start: ${started.error.code}`)
   const { code, state } = await mintTestCode(started.value.authorizeUrl)
   const done = await gw.ConnectGateway.completeConnect(server, { state, code, memberId: 'mem_test_0001', actorKind: 'inhouse', iss: null })
@@ -77,7 +77,7 @@ const destinations = (mcp: string) => ({ mcp, metadata: [], issuer: null, author
 async function connect(url: string, reads: string[], trusted: boolean): Promise<string> {
   const slug = unique()
   const accountId = `mcp:${slug}`
-  const prepared = await gw.ConnectGateway.prepareConnection(server, { actor, slug, adminMaySignIn: false, binding: { transport: 'https', path: 'none', destinations: destinations(url), settings: {} } })
+  const prepared = await gw.ConnectGateway.prepareConnection(server, { actor, slug, binding: { transport: 'https', path: 'none', destinations: destinations(url), settings: {} } })
   expect(prepared.ok, JSON.stringify(prepared)).toBe(true)
   const listed = await gw.ConnectGateway.listConnectionTools(server, { actor, accountId })
   expect(listed.ok, JSON.stringify(listed)).toBe(true)

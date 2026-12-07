@@ -15,8 +15,6 @@ export interface Design {
   class: 'open' | 'baseline' | 'brand_data' | 'personal' | 'technical' | 'report' | 'webhook'
   allow: readonly Role[]
   services: readonly ('monitor' | 'smoke' | 'release')[]
-  /** Stage 1 M4-X, rows 165 and 166: an Admin may write only through the connection step rule (the handler's object check). */
-  adminStep: boolean
   /** A chat read, each object one member's (p3-design section 3). */
   ownerObject: boolean
 }
@@ -37,9 +35,7 @@ export interface RouteCase {
 const NO_MEMBER = 'm_e2e_nobody'
 const NO_GRANT = 'g_e2e_nobody'
 
-const d = (cls: Design['class'], allow: Role[], services: Design['services'] = [], ownerObject = false, adminStep = false): Design => ({ class: cls, allow, services, adminStep, ownerObject })
-/** Stage 1 M4-X's two `adminStep` rows (165 and 166). */
-const step = (): Design => d('technical', ['admin', 'inhouse'], [], false, true)
+const d = (cls: Design['class'], allow: Role[], services: Design['services'] = [], ownerObject = false): Design => ({ class: cls, allow, services, ownerObject })
 /** P3's chat reads (p3-design section 3): `ownerObject`. */
 const owned = (allow: Role[], services: Design['services'] = []): Design => d('brand_data', allow, services, true)
 const NO_CHAT = 'c_e2e_nobody'
@@ -162,14 +158,14 @@ export const CASES: Record<string, RouteCase> = {
   // P5 W1, routes 68 and 69. The start names an account no connector has, so the hub answers unknown_tool (404) and
   // nothing is written; the callback with no code or state redirects to /tools?connect_error=state_invalid (303) and
   // writes nothing (connect.test.ts proves both).
-  'POST /api/connect/:accountId/start': { design: d('technical', ['inhouse']), path: '/api/connect/nothing:here/start', json: {}, passes: 404 },
+  'POST /api/connect/:accountId/start': { design: d('technical', ['admin', 'inhouse']), path: '/api/connect/nothing:here/start', json: {}, passes: 404 },
   // An Admin also returns here from a connection's sign-in; with no state, a 303 like the Inhouse team's.
   'GET /api/connect/callback': { design: d('technical', ['admin', 'inhouse']), path: '/api/connect/callback', passes: 303 },
   // P5 W3, routes 70 to 72. The read answers 200 from the hub's account list; the writes name an account no connector has, so
   // they are 404 before any hub call and nothing is written (tools.test.ts proves it).
   'GET /api/tools': { design: d('technical', ALL), path: '/api/tools', passes: 200 },
-  'PUT /api/tools/:accountId/paused': { design: d('technical', ['inhouse']), path: '/api/tools/nothing:here/paused', json: { paused: true }, passes: 404 },
-  'POST /api/tools/:accountId/disconnect': { design: d('technical', ['inhouse']), path: '/api/tools/nothing:here/disconnect', json: {}, passes: 404 },
+  'PUT /api/tools/:accountId/paused': { design: d('technical', ['admin', 'inhouse']), path: '/api/tools/nothing:here/paused', json: { paused: true }, passes: 404 },
+  'POST /api/tools/:accountId/disconnect': { design: d('technical', ['admin', 'inhouse']), path: '/api/tools/nothing:here/disconnect', json: {}, passes: 404 },
   // P5 W4, routes 73 to 75. The list reads 200; the picker reaches the test hub, where Slack isn't connected (503
   // slack_not_connected); the save's empty body is 400 before any hub call or write (routes.test.ts proves the rest).
   'GET /api/notify/channels': { design: d('baseline', ALL), path: '/api/notify/channels', passes: 200 },
@@ -227,19 +223,19 @@ export const CASES: Record<string, RouteCase> = {
   // Stage 1 M4 (section 6; M4-R2, M4-D, M4-L), rows 160 to 169 and 171: a tool connected by address. Connections are on in
   // the test build. Prepare, edit and detect empty bodies are 400 before any hub call or write; a connection id
   // nobody has is 404 to read, check, trust (M4-L, valid body, nothing written), and remove.
-  'POST /api/tools/connections/detect': { design: d('technical', ['inhouse']), path: '/api/tools/connections/detect', json: {}, passes: 400 },
-  'POST /api/tools/connections': { design: d('technical', ['inhouse']), path: '/api/tools/connections', json: {}, passes: 400 },
+  'POST /api/tools/connections/detect': { design: d('technical', ['admin', 'inhouse']), path: '/api/tools/connections/detect', json: {}, passes: 400 },
+  'POST /api/tools/connections': { design: d('technical', ['admin', 'inhouse']), path: '/api/tools/connections', json: {}, passes: 400 },
   'GET /api/tools/connections/:id': { design: d('technical', ['admin', 'inhouse']), path: `/api/tools/connections/${NO_CONNECTION}`, passes: 404 },
-  'PUT /api/tools/connections/:id': { design: d('technical', ['inhouse']), path: `/api/tools/connections/${NO_CONNECTION}`, json: {}, passes: 400 },
-  'PUT /api/tools/connections/:id/trusted': { design: d('technical', ['inhouse']), path: `/api/tools/connections/${NO_CONNECTION}/trusted`, json: { trusted: true, ifRev: 1 }, passes: 404 },
+  'PUT /api/tools/connections/:id': { design: d('technical', ['admin', 'inhouse']), path: `/api/tools/connections/${NO_CONNECTION}`, json: {}, passes: 400 },
+  'PUT /api/tools/connections/:id/trusted': { design: d('technical', ['admin', 'inhouse']), path: `/api/tools/connections/${NO_CONNECTION}/trusted`, json: { trusted: true, ifRev: 1 }, passes: 404 },
   // A connection nobody has is 404 to a sign-in's start (an Admin's object check never runs: there is no connection);
   // an empty credential body is 400 before any hub call, for an Admin too.
-  'POST /api/tools/connections/:id/signin/start': { design: step(), path: `/api/tools/connections/${NO_CONNECTION}/signin/start`, json: {}, passes: 404 },
-  'PUT /api/tools/connections/:id/credential': { design: step(), path: `/api/tools/connections/${NO_CONNECTION}/credential`, json: {}, passes: 400 },
-  'POST /api/tools/connections/:id/check': { design: d('technical', ['inhouse']), path: `/api/tools/connections/${NO_CONNECTION}/check`, json: {}, passes: 404 },
+  'POST /api/tools/connections/:id/signin/start': { design: d('technical', ['admin', 'inhouse']), path: `/api/tools/connections/${NO_CONNECTION}/signin/start`, json: {}, passes: 404 },
+  'PUT /api/tools/connections/:id/credential': { design: d('technical', ['admin', 'inhouse']), path: `/api/tools/connections/${NO_CONNECTION}/credential`, json: {}, passes: 400 },
+  'POST /api/tools/connections/:id/check': { design: d('technical', ['admin', 'inhouse']), path: `/api/tools/connections/${NO_CONNECTION}/check`, json: {}, passes: 404 },
   'GET /api/tools/connections/:id/tools': { design: d('technical', ['admin', 'inhouse']), path: `/api/tools/connections/${NO_CONNECTION}/tools`, passes: 404 },
-  'PUT /api/tools/connections/:id/tools': { design: d('technical', ['inhouse']), path: `/api/tools/connections/${NO_CONNECTION}/tools`, json: {}, passes: 400 },
-  'DELETE /api/tools/connections/:id': { design: d('technical', ['inhouse']), path: `/api/tools/connections/${NO_CONNECTION}`, passes: 404 },
+  'PUT /api/tools/connections/:id/tools': { design: d('technical', ['admin', 'inhouse']), path: `/api/tools/connections/${NO_CONNECTION}/tools`, json: {}, passes: 400 },
+  'DELETE /api/tools/connections/:id': { design: d('technical', ['admin', 'inhouse']), path: `/api/tools/connections/${NO_CONNECTION}`, passes: 404 },
   // Row 170: the public client ID page, outside sign-in (a `webhook`-class row, so no principal passes it through
   // sign-in). It needs no caller: every caller, a JWT or none, gets the same 200 document (connect-signin.spec.ts reads it).
   'GET /oauth/client.json': { design: d('webhook', []), path: '/oauth/client.json', passes: 200 },

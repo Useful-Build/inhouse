@@ -1,7 +1,7 @@
 // Ship spec for P5 Connectors (the plan's browser scenarios S1 to S7, docs/plans/2026-11-19-p5-connectors.md): connecting Slack, a
 // question that needs Slack and Shopify, a question over the whole store answered by a code mode script, an alert that reaches
 // the bell and never Slack (Stage 1 M2-N: a listed channel's post follows the Slack post rule, and while the operation is off,
-// as in this build, the notice reaches the bell, whatever stage is stored), pausing, disconnecting, and the Admin's read-only Tools page, as real people on the TEST BUILD with the hub, the fake
+// as in this build, the notice reaches the bell, whatever stage is stored), pausing, disconnecting, and an Admin's Tools page with the Inhouse team's controls, as real people on the TEST BUILD with the hub, the fake
 // Slack and the recorded Shopify. Desktop (1440x900) and phone (390x844). Each test is titled `S<n>: ...` (the card before its clip).
 //
 // What runs where. S2, S3 and S4 run turns in a container, which only the sandbox deployment has: they call `needsContainer()`
@@ -31,7 +31,7 @@ import { needsContainer } from '../api/chat-kit.ts'
 import {
   CHANNEL, connectSlack, ensureDisconnected, fakeReset, fakeState, hubCall, hubToolNames, readTools, setListedChannels, setStage, SLACK_ACCOUNT, turnPrompt,
 } from '../api/fakes-kit.ts'
-import { actor, call, endLiveGrants, expectError, putSetting } from '../api/kit.ts'
+import { actor, call, endLiveGrants, putSetting } from '../api/kit.ts'
 import { originFor, signInAs } from '../support/clients/real.js'
 import type { Who } from '../support/clients/real.js'
 import { expect, test } from '../support/test-build/index.js'
@@ -52,7 +52,6 @@ const UNLISTED_ANSWER = "I couldn't send that: #design isn't one of the channels
 const NOTIFY_TOOL = 'mcp__inhouse__notification_send'
 const NOTICE_TEXT = 'The Fern mug is almost out. Restock it this week.'
 const CONNECTED_TOAST = 'The tool is connected.'
-const ADMIN_LINE = 'Your Inhouse team manages tools.'
 
 /** Waits for menus and windows to finish their finite animations, then attaches a screenshot named by the item. */
 async function shot(page: Page, name: string) {
@@ -440,34 +439,31 @@ test('S6: Disconnect the tool and the agent is told it is not connected and what
   }
 })
 
-// ---------- S7: the Admin's read-only Tools ----------
+// ---------- S7: the Admin's Tools controls ----------
 
-test('S7: As an Admin the Tools page is read-only', async ({ context, page, request }) => {
+test('S7: As an Admin the Tools page has the controls the Inhouse team has', async ({ context, page, request }) => {
   test.setTimeout(180_000)
   await ensureConnected(request)
   await openAs(context, page, 'admin', '#/tools')
-  // A positive first: the list has loaded and shows Slack connected, so "no Connect button" below isn't an unloaded page.
   await expect(main(page).getByRole('heading', { level: 2, name: /^Connected/ })).toBeVisible()
   await expect(main(page).getByRole('button', { name: /^Slack Team conversations/ })).toBeVisible()
-  await expect(main(page).getByRole('button', { name: 'Connect', exact: true })).toHaveCount(0)
   await shot(page, 'S7-admin-tools-list')
   await goTo(page, '#/tools/slack')
   await expect(main(page)).toContainText('Slack')
-  await expect(main(page).getByText(ADMIN_LINE)).toBeVisible()
-  for (const name of ['Pause access', 'Resume access', 'Disconnect', 'Connect', 'Reconnect']) {
-    await expect(main(page).getByRole('button', { name, exact: true }), `no "${name}" button for an Admin`).toHaveCount(0)
+  for (const name of ['Pause access', 'Disconnect']) {
+    await expect(main(page).getByRole('button', { name, exact: true }), `"${name}" for an Admin`).toBeVisible()
   }
-  // The Connection card is below the fold on a phone: bring it (its Admin line) into view so the shot shows the missing buttons.
-  await main(page).getByText(ADMIN_LINE).scrollIntoViewIfNeeded()
-  await shot(page, 'S7-admin-slack-read-only')
-  // And the server agrees: an Admin's write is refused, and nothing changed.
-  const refused = await api(page, 'PUT', `/api/tools/${encodeURIComponent(SLACK_ACCOUNT)}/paused`, { paused: true })
-  expect(refused.status).toBe(403)
-  expect(refused.json).toEqual({ error: { code: 'forbidden', reason: 'admin_read_only' } })
-  const gone = await api(page, 'POST', `/api/tools/${encodeURIComponent(SLACK_ACCOUNT)}/disconnect`, {})
-  expect(gone.status).toBe(403)
+  await main(page).getByRole('button', { name: 'Disconnect', exact: true }).scrollIntoViewIfNeeded()
+  await shot(page, 'S7-admin-slack-controls')
+  // And the server agrees: an Admin pauses and resumes; Slack ends as it began.
+  try {
+    const paused = await api(page, 'PUT', `/api/tools/${encodeURIComponent(SLACK_ACCOUNT)}/paused`, { paused: true })
+    expect([paused.status, paused.json]).toEqual([200, { paused: true }])
+  } finally {
+    const resumed = await api(page, 'PUT', `/api/tools/${encodeURIComponent(SLACK_ACCOUNT)}/paused`, { paused: false })
+    expect(resumed.status).toBe(200)
+  }
   const t = await readTools(request)
   expect(t.connected).toContain('slack')
   expect(t.details.slack?.paused).toBe(false)
-  expectError(await call(request, actor('admin'), 'POST', `/api/connect/${encodeURIComponent(SLACK_ACCOUNT)}/start`, { json: {} }), 403, 'forbidden', 'admin_read_only')
 })

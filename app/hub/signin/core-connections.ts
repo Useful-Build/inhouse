@@ -94,6 +94,12 @@ export class SignInCoreConnections extends SignInCoreRecord {
       log('hub_internal', { accountId, code: 'account_mismatch' })
       throw new Error("another account's connection record")
     }
+    // A record written before the Admin's hand-off went still holds its right; dropped on read, so the strict check on
+    // the next write passes. The record schema no longer has the key.
+    if (!raw.removed && 'adminMaySignIn' in raw) {
+      const { adminMaySignIn: _old, ...rest } = raw as ConnectionRecord & { adminMaySignIn?: unknown }
+      return rest
+    }
     return raw
   }
 
@@ -133,18 +139,18 @@ export class SignInCoreConnections extends SignInCoreRecord {
    * The same request on a record that already exists answers it again (so a prepare that crashed before its index write
    * can be retried); another request is refused. A removed slug is never prepared again.
    */
-  async prepareConnection(req: { accountId: string; slug: string; adminMaySignIn: boolean; binding: ConnectionBindingInput; memberId: string }): Promise<HubResult<{ view: ConnectionView; fresh: boolean }>> {
+  async prepareConnection(req: { accountId: string; slug: string; binding: ConnectionBindingInput; memberId: string }): Promise<HubResult<{ view: ConnectionView; fresh: boolean }>> {
     if (typeof req !== 'object' || req === null || !isConnectionAccount(req.accountId) || req.accountId !== `mcp:${req.slug}`) return err('invalid_args', 'accountId')
-    if (typeof req.memberId !== 'string' || req.memberId.length === 0 || typeof req.adminMaySignIn !== 'boolean') return err('invalid_args')
+    if (typeof req.memberId !== 'string' || req.memberId.length === 0) return err('invalid_args')
     if (this.#holdsOtherRecord()) return err('invalid_args', 'account')
     const stored = this.#stored(req.accountId)
     if (stored && !stored.removed) {
       const asked = bindingOf(req.binding)
-      const same = sameBinding(stored.binding, asked) && stored.adminMaySignIn === req.adminMaySignIn && JSON.stringify(stored.binding.settings) === JSON.stringify(asked.settings)
+      const same = sameBinding(stored.binding, asked) && JSON.stringify(stored.binding.settings) === JSON.stringify(asked.settings)
       return same ? ok({ view: viewOf(stored), fresh: false }) : err('invalid_args', 'exists')
     }
     if (stored?.removed && stored.reason === 'removed') return err('invalid_args', 'slug_removed')
-    const r = preparedRecord({ slug: req.slug, input: req.binding, adminMaySignIn: req.adminMaySignIn, memberId: req.memberId, nowMs: this.d.now(), after: stored })
+    const r = preparedRecord({ slug: req.slug, input: req.binding, memberId: req.memberId, nowMs: this.d.now(), after: stored })
     this.#putConnection(r)
     return ok({ view: viewOf(r), fresh: true })
   }
@@ -182,14 +188,14 @@ export class SignInCoreConnections extends SignInCoreRecord {
   }
 
   /** Route 163's object half: against the `policyRev` the caller last read; any change bumps it. */
-  async updateConnection(req: { accountId: string; ifRev: number; adminMaySignIn?: boolean; settings?: Record<string, string> }): Promise<HubResult<ConnectionView>> {
+  async updateConnection(req: { accountId: string; ifRev: number; settings?: Record<string, string> }): Promise<HubResult<ConnectionView>> {
     if (typeof req !== 'object' || req === null) return err('invalid_args')
     const r = this.#connection(req.accountId)
     if (!r) return err('unknown_tool')
     if (r.policyRev !== req.ifRev) return err('connect_stale', 'ifRev')
     // A built connector has no known-server settings (prepare refuses them too, gateway.ts): none are taken later either.
     if (r.binding.transport === 'connector' && req.settings !== undefined && Object.keys(req.settings).length > 0) return err('invalid_args', 'settings')
-    const next = withPolicy(r, { ...(req.adminMaySignIn !== undefined ? { adminMaySignIn: req.adminMaySignIn } : {}), ...(req.settings !== undefined ? { settings: req.settings } : {}) })
+    const next = withPolicy(r, req.settings !== undefined ? { settings: req.settings } : {})
     if (next !== r) this.#putConnection(next)
     return ok(viewOf(next))
   }

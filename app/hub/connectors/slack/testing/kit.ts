@@ -56,6 +56,7 @@ export function deliveryWorld(): DeliveryWorld {
     kindFor: async id => kindFor(registry, id),
     random: counterRandom(1),
     appOrigin: () => origin.value,
+    connectReturn: () => ({ inhouse: env.CONNECT_REDIRECT_URI, brand: env.CONNECT_REDIRECT_URI_BRAND }),
   })
   const stub: DeliveryStub = {
     slackPost: (a, r) => core.slackPost(a, r),
@@ -67,7 +68,7 @@ export function deliveryWorld(): DeliveryWorld {
 
 /** Connects the Slack account as the fake AS would (no browser). */
 export async function connectSlack(w: DeliveryWorld): Promise<void> {
-  const started = await w.core.beginConnect({ accountId: SLACK, memberId: 'm_test_0001' })
+  const started = await w.core.beginConnect({ accountId: SLACK, memberId: 'm_test_0001', actorKind: 'inhouse' })
   if (!started.ok) throw new Error(`connect start failed: ${started.error.code}`)
   const { code, state } = await mintTestCode(started.value.authorizeUrl, { nowMs: w.clock.ms })
   const done = await w.core.completeConnect({ state, code, memberId: 'm_test_0001' })

@@ -47,13 +47,8 @@ function verdict(row: Row, who: Principal): Verdict {
   }
   // A person: the design's allow list names the role.
   const role = who === 'admin' ? 'admin' : 'member'
-  // P5 W1 (route 68, the first technical write that doesn't list admin): an Admin's technical write is refused as
-  // read-only, whether or not the row lists admin (p2-design section 3: Member and Admin GET technical rows only).
-  if (design.class === 'technical' && !read && role === 'admin' && !design.allow.includes('admin')) return { allowed: false, reason: 'admin_read_only' }
   if (!design.allow.includes(role)) return { allowed: false }
-  // An Admin writes a technical row that lists admin. M4-X's `adminStep` rows (165, 166) let the Admin through to the
-  // handler, whose object check (the connection step) refuses on a real connection; the case's connection names nothing,
-  // so the handler answers before that check.
+  // An Admin writes a technical row that lists admin; a Member never writes technical.
   if (design.class === 'technical' && !read && role === 'member') return { allowed: false }
   return { allowed: true }
 }

@@ -6,7 +6,7 @@
 // - A record is written whole, by one put: every field below is present on every write (the strict schema).
 // - `generation` is new on prepare and on any binding or credential change, and never reused after a remove: a remove
 //   leaves a tombstone holding the last generation, and a removed slug is never prepared again (contract.ts).
-// - `policyRev` only rises: a confirm, a trust flip, pause, a settings or Admin-right change.
+// - `policyRev` only rises: a confirm, a trust flip, pause or a settings change.
 // - A changed binding drops every credential (a key, a sign-in's tokens, a client) and never widens what was confirmed:
 //   confirms are pinned to the generation they were made in (`confirmedGen`), so a new generation needs a new confirm.
 // - The caps (CONNECTION_CAPS): 200 tools in a snapshot, 100 confirmed tools. The index holds the 20 a brand.
@@ -73,7 +73,6 @@ export type ConnectionRecord = {
   tools: ConnectionToolRecord[]
   list: ConnectionListFreshness | null
   trusted: boolean
-  adminMaySignIn: boolean
   paused: boolean
   state: ConnectionState
   preparedBy: string
@@ -156,7 +155,6 @@ export const ConnectionRecordSchema = z.strictObject({
   tools: z.array(ToolSchema).max(CONNECTION_CAPS.snapshotTools),
   list: ConnectionListFreshnessSchema.nullable(),
   trusted: z.boolean(),
-  adminMaySignIn: z.boolean(),
   paused: z.boolean(),
   state: ConnectionStateSchema,
   preparedBy: MemberIdSchema,
@@ -204,10 +202,10 @@ export function checkRecord(r: StoredConnection): RecordCheck {
   return { ok: true }
 }
 
-/** What a policy change compares: trust, pause, the Admin's right, the settings, and every reviewed tool. */
+/** What a policy change compares: trust, pause, the settings, and every reviewed tool. */
 const policyKey = (r: ConnectionRecord) =>
   JSON.stringify([
-    r.trusted, r.paused, r.adminMaySignIn, sortedEntries(r.binding.settings),
+    r.trusted, r.paused, sortedEntries(r.binding.settings),
     r.tools.filter(t => t.mode !== 'new' || t.confirmedHash !== null).map(t => [t.name, t.mode, t.confirmedHash, t.confirmedGen]).sort(([a], [b]) => (String(a) < String(b) ? -1 : 1)),
   ])
 
@@ -219,7 +217,7 @@ const holdsCredential = (r: ConnectionRecord) => r.key !== null || r.client !== 
  * replaces a tombstone (an abandoned prepare's) has a newer generation; a listed record never becomes unlisted. An
  * object that holds a v1 or v2 record takes no connection record. Between two live records: a changed
  * binding comes with a newer generation and no credential at all (a new binding never keeps the old one's), and a
- * changed policy (trust, pause, the Admin's right, the settings, a tool's mode or confirm) with a newer `policyRev`, so
+ * changed policy (trust, pause, the settings, a tool's mode or confirm) with a newer `policyRev`, so
  * a write pinned to the old one is stopped.
  */
 export function checkTransition(prev: unknown, next: StoredConnection): RecordCheck {
@@ -276,7 +274,7 @@ const bindingKey = (b: ConnectionBinding) =>
 export const sameBinding = (a: ConnectionBinding, b: ConnectionBinding): boolean => bindingKey(a) === bindingKey(b)
 
 /** A new connection: the first generation after any earlier one (an abandoned prepare's), untrusted, no credential. */
-export function preparedRecord(p: { slug: string; input: ConnectionBindingInput; adminMaySignIn: boolean; memberId: string; nowMs: number; after: ConnectionTombstone | null }): ConnectionRecord {
+export function preparedRecord(p: { slug: string; input: ConnectionBindingInput; memberId: string; nowMs: number; after: ConnectionTombstone | null }): ConnectionRecord {
   const binding = bindingOf(p.input)
   return {
     v: 3,
@@ -294,7 +292,6 @@ export function preparedRecord(p: { slug: string; input: ConnectionBindingInput;
     tools: [],
     list: null,
     trusted: false,
-    adminMaySignIn: p.adminMaySignIn,
     paused: false,
     state: waitingState(binding),
     preparedBy: p.memberId,
@@ -340,16 +337,15 @@ export function withoutCredential(r: ConnectionRecord): ConnectionRecord {
   return { ...r, key: null, client: null, token: null, refresh: null, generation: r.generation + 1, list: null, state: waitingState(r.binding), lastError: null }
 }
 
-/** A policy change: pause, trust, the Admin's right or the settings. Bumps `policyRev` only when something changed. */
-export function withPolicy(r: ConnectionRecord, change: { paused?: boolean; trusted?: boolean; adminMaySignIn?: boolean; settings?: Record<string, string> }): ConnectionRecord {
+/** A policy change: pause, trust or the settings. Bumps `policyRev` only when something changed. */
+export function withPolicy(r: ConnectionRecord, change: { paused?: boolean; trusted?: boolean; settings?: Record<string, string> }): ConnectionRecord {
   const next: ConnectionRecord = {
     ...r,
     paused: change.paused ?? r.paused,
     trusted: change.trusted ?? r.trusted,
-    adminMaySignIn: change.adminMaySignIn ?? r.adminMaySignIn,
     binding: change.settings ? { ...r.binding, settings: { ...change.settings } } : r.binding,
   }
-  const changed = next.paused !== r.paused || next.trusted !== r.trusted || next.adminMaySignIn !== r.adminMaySignIn || JSON.stringify(sortedEntries(next.binding.settings)) !== JSON.stringify(sortedEntries(r.binding.settings))
+  const changed = next.paused !== r.paused || next.trusted !== r.trusted || JSON.stringify(sortedEntries(next.binding.settings)) !== JSON.stringify(sortedEntries(r.binding.settings))
   return changed ? { ...next, policyRev: r.policyRev + 1 } : r
 }
 
@@ -382,7 +378,6 @@ export function viewOf(r: ConnectionRecord): ConnectionView {
     era: b.era,
     settings: { ...b.settings },
     trusted: r.trusted,
-    adminMaySignIn: r.adminMaySignIn,
     paused: r.paused,
     state: r.state,
     list: r.list ? { ...r.list } : null,

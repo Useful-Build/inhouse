@@ -61,7 +61,7 @@ const toolCalls = (url: string, tool?: string) => {
 
 /** Prepares a connection on `url`, stores its first list, confirms `reads` as reads and sets its trust. */
 async function connect(slug: string, url: string, reads: string[], trusted: boolean): Promise<void> {
-  expect((await G.prepareConnection(w.deps(), server, { actor: inhouse, slug, adminMaySignIn: false, binding: binding(url) })).ok).toBe(true)
+  expect((await G.prepareConnection(w.deps(), server, { actor: inhouse, slug, binding: binding(url) })).ok).toBe(true)
   expect((await G.listConnectionTools(w.deps(), server, { actor: inhouse, accountId: id(slug) })).ok).toBe(true)
   const r = record(slug)
   const confirmed = await G.confirmConnectionTools(w.deps(), server, {

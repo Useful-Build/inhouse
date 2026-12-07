@@ -16,7 +16,7 @@ const binding = { transport: 'https', path: 'none', destinations: { mcp: OPEN, m
 
 describe('routes 168 and 169 through the gateway', () => {
   it('the stored snapshot, a confirm, a stale confirm refused, and the sync\'s read', async () => {
-    expect((await connect.prepareConnection!(server, { actor, slug: 'wksnap', adminMaySignIn: false, binding })).ok).toBe(true)
+    expect((await connect.prepareConnection!(server, { actor, slug: 'wksnap', binding })).ok).toBe(true)
     const ref = { actor, accountId: 'mcp:wksnap' }
     const first = (await connect.listConnectionTools!(server, ref)) as HubResult<ConnectionTools>
     expect(first.ok).toBe(true)

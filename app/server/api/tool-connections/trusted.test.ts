@@ -1,6 +1,6 @@
 // Route 164: `PUT /api/tools/connections/:id/trusted`, on real D1 migrations with a stateful
 // fake hub. Ways it can fail, written down first:
-//  1. a Member or an Admin flips trust (matrix refuses first; handler refuses again with no hub call or audit line);
+//  1. a Member flips trust (matrix refuses first; handler refuses again with no hub call or audit line), or an Admin can't;
 //  2. trust is read from D1 instead of the hub: when D1 disagrees with the hub, D1 wins;
 //  3. a flip does not bump `rev` (`policyRev`), does not update the copy, or writes no `connection.trusted` audit line;
 //  4. a no-op trust write emits a duplicate audit line, or a stale `ifRev` does not return 409 with `{ current }`;
@@ -29,7 +29,7 @@ const linesFor = async (since: number, id: string) => (await linesSince(db, sinc
 const destinations = (s: string) => ({ mcp: `https://${s}.example.com/mcp`, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null })
 const view = (s: string, over: Partial<ConnectionView> = {}): ConnectionView => ({
   accountId: `mcp:${s}`, slug: s, generation: 1, policyRev: 1, transport: 'https', path: 'none', connector: null,
-  destinations: destinations(s), era: null, settings: {}, trusted: false, adminMaySignIn: false, paused: false, state: 'needs_review', list: null, ...over,
+  destinations: destinations(s), era: null, settings: {}, trusted: false, paused: false, state: 'needs_review', list: null, ...over,
 })
 
 function fakeHub(refuseSetTrusted?: { code: string; message: string }) {
@@ -79,10 +79,10 @@ const call = (hub: unknown, p: Principal, id: string, body: unknown) => {
 }
 
 describe('Route 164 PUT /api/tools/connections/:id/trusted (M4-L, N49)', () => {
-  it('matrix and handler refuse Member and Admin with 403, no hub call, no audit line', async () => {
+  it('matrix and handler refuse a Member with 403, no hub call, no audit line', async () => {
     const row164 = accessMatrix.find(x => x.method === 'PUT' && x.pattern === '/api/tools/connections/:id/trusted')!
     expect(checkAccess(member, row164, undefined, T)).toEqual({ refused: 'forbidden' })
-    expect(checkAccess(admin, row164, undefined, T)).toEqual({ refused: 'forbidden', reason: 'admin_read_only' })
+    expect(checkAccess(admin, row164, undefined, T)).toEqual({ ok: true })
     expect(checkAccess(inhouse, row164, undefined, T)).toEqual({ ok: true })
 
     const f = fakeHub()
@@ -91,13 +91,25 @@ describe('Route 164 PUT /api/tools/connections/:id/trusted (M4-L, N49)', () => {
     f.held.set(id, view(s))
     const since = await lastLineId(db)
 
-    for (const p of [member, admin]) {
+    for (const p of [member]) {
       const r = await setConnectionTrusted(call(f.hub, p, id, { trusted: true, ifRev: 1 }))
       expect(r.status).toBe(403)
       expect(await json(r)).toEqual({ error: { code: 'forbidden' } })
     }
     expect(f.calls).toEqual([])
     expect(await linesSince(db, since)).toEqual([])
+  })
+
+  it('an Admin flips trust as the Inhouse team does: the hub is told an Admin acts, and the line names them', async () => {
+    const f = fakeHub()
+    const s = slug()
+    const id = `mcp:${s}`
+    f.held.set(id, view(s))
+    const since = await lastLineId(db)
+    const r = await setConnectionTrusted(call(f.hub, admin, id, { trusted: true, ifRev: 1 }))
+    expect(r.status).toBe(200)
+    expect(f.calls.filter(c => c.method === 'setTrusted').map(c => (c.req as { actor: unknown }).actor)).toEqual([{ kind: 'admin', memberId: mid(admin) }])
+    expect(await linesFor(since, id)).toEqual([['connection.trusted', mid(admin), { accountId: id, trusted: true, policyRev: 2 }]])
   })
 
   it('flips trust via hub, bumps rev, updates copy, writes audit line; same-value write does not add another line', async () => {
@@ -151,7 +163,7 @@ describe('Route 164 PUT /api/tools/connections/:id/trusted (M4-L, N49)', () => {
         code: 'conflict',
         current: {
           id, slug: s, name: 'Tampered', about: 'Local copy', generation: 1, rev: 2, transport: 'https', path: 'none', connector: null,
-          destinations: destinations(s), era: null, settings: {}, trusted: false, adminMaySignIn: false, paused: false, state: 'needs_review', list: null,
+          destinations: destinations(s), era: null, settings: {}, trusted: false, paused: false, state: 'needs_review', list: null,
         },
       },
     })
