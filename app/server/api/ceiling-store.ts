@@ -3,7 +3,9 @@
 // sandbox seed imports them in plain Node).
 //
 // One change is one batch: the `ceiling.changed` audit line, then the row, both under the same "still as read"
-// condition (permissions/ceiling.ts `ceilingAtRev`), so a stale change writes neither. The row goes through the
+// condition (permissions/ceiling.ts `ceilingAtRev`) and only while the writer is still an active Admin or the Inhouse
+// team (`BRAND_WRITER`, as settings writes read it), so a stale change, or one whose writer lost the role on the way,
+// writes neither. The row goes through the
 // ceiling's one writer (`setCeilingStmt`): lowering any value raises `lowered_rev` there, and disabling an operation
 // lapses its approved actions at their next claim (the claim's guard reads the row). server/ceiling-boundary.test.ts
 // checks nothing else writes the table, and that only the route calls `set`.
@@ -21,6 +23,7 @@ import { operationData } from '../../shared/packs/installed.ts'
 import { auditInsert } from '../db/audit.ts'
 import type { AuditHook } from '../db/audit.ts'
 import type { At } from '../db/members.ts'
+import { BRAND_WRITER } from '../db/settings.ts'
 import { all, first, runBatch, stmt } from '../db/sql.ts'
 import { ACCOUNT_IDS } from '../outbox/facts.ts'
 import { OPERATION_KEYS, operationEntry } from '../outbox/operations/index.ts'
@@ -142,15 +145,21 @@ export function ceilingStore({ db, hook = s => s, env, build = compiledBuild(), 
     },
     /**
      * The operation's row after the change, `conflict` with it as it is now (null `ifRev` and a row exists, or a stale
-     * `rev`), or `writesOff` (nothing read or written) while editing is off in this build.
+     * `rev`), `writesOff` (nothing read or written) while editing is off in this build, or `notWriter` (nothing written,
+     * no row shown) once the caller is no longer an active Admin or the Inhouse team: a demotion or removal that commits
+     * after the route let the request through stops the change, read in the change's own statements as settings do.
      */
-    async set(change: CeilingChange, at: At): Promise<{ ok: CeilingRow } | { conflict: CeilingRow } | { writesOff: true }> {
+    async set(change: CeilingChange, at: At): Promise<{ ok: CeilingRow } | { conflict: CeilingRow } | { writesOff: true } | { notWriter: true }> {
       if (!editOn()) return { writesOff: true }
       const { operation, ifRev, ...values } = change
-      const [before, currency] = await Promise.all([read(operation), shopCurrency()])
+      const writer = { sql: `EXISTS (SELECT 1 FROM members bw WHERE bw.id = ? AND ${BRAND_WRITER})`, params: [at.actorId] }
+      const stillWriter = async () => (await first<{ one: number }>(db, stmt(`SELECT ${writer.sql} AS one`, ...writer.params)))?.one === 1
+      const [before, currency, writes] = await Promise.all([read(operation), shopCurrency(), stillWriter()])
+      if (!writes) return { notWriter: true }
       const stale = ifRev === null ? before !== null : before === null || before.rev !== ifRev
       if (stale) return { conflict: rowOf(operation, before ?? undefined, currency) }
-      const guard = ceilingAtRev(operation, ifRev)
+      const rev = ceilingAtRev(operation, ifRev)
+      const guard = { sql: `${rev.sql} AND ${writer.sql}`, params: [...rev.params, ...writer.params] }
       // The line first, under the same condition as the row's write: both in one batch, so both apply or neither.
       // `auditInsert` checks the line against the audit schema; its values are the line's columns in order.
       const plain = auditInsert({
@@ -158,7 +167,8 @@ export function ceilingStore({ db, hook = s => s, env, build = compiledBuild(), 
         args: { action: 'ceiling.changed', operation, old: before ? valuesOf(before) : null, new: values },
       }, null)
       const line = hook(stmt(`${AUDIT_COLUMNS} SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${guard.sql}`, ...plain.params, ...guard.params))
-      const results = await runBatch(db, [line, setCeilingStmt({ operation, ...values, ifRev, actorId: at.actorId, nowMs: at.nowMs })])
+      const results = await runBatch(db, [line, setCeilingStmt({ operation, ...values, ifRev, actorId: at.actorId, nowMs: at.nowMs, also: writer })])
+      if (results[1]!.meta.changes !== 1 && !(await stillWriter())) return { notWriter: true }
       const after = await read(operation)
       if (results[1]!.meta.changes !== 1) return { conflict: rowOf(operation, after ?? undefined, currency) }
       if (!after) throw new Error(`ceiling: ${operation} has no row after its change`)

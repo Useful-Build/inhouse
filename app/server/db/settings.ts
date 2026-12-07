@@ -19,7 +19,7 @@ import type { Stmt } from './sql.ts'
 export const BRAND_OWNER = 'brand'
 
 /** Who may write a brand or technical setting, as a condition on `members bw`: an active Admin or the Inhouse team. */
-const BRAND_WRITER = "bw.status = 'active' AND (bw.kind = 'inhouse' OR (bw.kind = 'person' AND bw.role = 'admin'))"
+export const BRAND_WRITER = "bw.status = 'active' AND (bw.kind = 'inhouse' OR (bw.kind = 'person' AND bw.role = 'admin'))"
 
 export const SETTING_DAYS = {
   '3 months': 90,

@@ -262,6 +262,13 @@ describe('the Inhouse team holds every Admin control but the Admin role, each wr
       [who.inhouse, 'member.invited', { memberId: id, role: 'admin' }],
       [who.inhouse, 'member.removed', { memberId: id }],
     ])
+    // The brand's sole active Admin is the one the Inhouse team can't remove: 409 last_admin, nothing changed, no line.
+    expect(await db.prepare("SELECT id FROM members WHERE kind = 'person' AND role = 'admin' AND status = 'active'").all()).toMatchObject({ results: [{ id: who.admin }] })
+    const rev = await memberRev(who.admin)
+    const refused = await mark()
+    expect(await asInhouse(`/api/members/${who.admin}?ifRev=${rev}`, { method: 'DELETE' })).toEqual({ status: 409, body: { error: { code: 'conflict', reason: 'last_admin' } } })
+    expect(await linesAfter(refused)).toEqual([])
+    expect(await memberRev(who.admin)).toBe(rev)
   })
   it('edits a brand setting without a grant, audited as the Inhouse member', async () => {
     const before = await mark()

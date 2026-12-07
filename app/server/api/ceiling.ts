@@ -27,7 +27,7 @@ export function ceilingHandlers(): { get: Handler; put: Handler } {
     },
     /**
      * Route 151: the operation's whole row at `ifRev`. 403 `writes_off` while editing is off; 404 for a key that names
-     * no operation; 409 with the row as it is now when stale.
+     * no operation; 403 once the caller is no longer an Admin or the Inhouse team; 409 with the row as it is now when stale.
      */
     async put(c) {
       // The matrix lets only an Admin or the Inhouse team through (row 151); anything else here is a wiring bug.
@@ -40,6 +40,7 @@ export function ceilingHandlers(): { get: Handler; put: Handler } {
       const { ifRev, ...values } = body.ok
       const done = await storesOf(c).ceiling.set({ operation, ifRev, ...values }, writer(c))
       if ('writesOff' in done) return apiError('forbidden', { reason: 'writes_off' })
+      if ('notWriter' in done) return apiError('forbidden')
       if ('conflict' in done) return apiError('conflict', { current: done.conflict })
       return apiJson(done.ok)
     },

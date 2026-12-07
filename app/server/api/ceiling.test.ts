@@ -12,7 +12,9 @@
 //     operation added to the table without its words here fails the whole read, or a money
 //     operation's limit isn't said in the connected shop's currency;
 //  7. two changes racing at one `rev` both apply: the writer's own `ifRev` guard, inside the statement, is all that
-//     holds once the store's read has passed.
+//     holds once the store's read has passed;
+//  8. an Admin demoted or removed while a change is on its way still changes a row, writes its line, or is shown the
+//     row as it is now (a 409) instead of a plain refusal.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { CeilingListSchema, CeilingRowSchema } from '../../shared/contract/ceiling.ts'
@@ -69,7 +71,8 @@ const ceilingLines = async (since: number) => (await linesSince(db, since)).filt
 beforeEach(async () => {
   await resetPermissions(db)
   await db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'inhouse', NULL, 'active', 'Inhouse', 0) ON CONFLICT (id) DO NOTHING").bind(IH).run()
-  await db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', 'admin', 'active', 'Admin', 0) ON CONFLICT (id) DO NOTHING").bind(AD).run()
+  // Upserted back to an active Admin: a test below demotes or removes them.
+  await db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', 'admin', 'active', 'Admin', 0) ON CONFLICT (id) DO UPDATE SET role = 'admin', status = 'active'").bind(AD).run()
 })
 
 describe('who reaches the routes (failure 1)', () => {
@@ -335,4 +338,52 @@ describe("the writer's own rev guard (failure 7, #521)", () => {
     expect(await dbRow()).toMatchObject({ per_day_max: 150, rev: 2 })
     expect(await ceilingLines(since)).toEqual([])
   })
+})
+
+describe('the writer is still an Admin or the Inhouse team when the change lands (failure 8)', () => {
+  const LOSES = [
+    ['demoted', "UPDATE members SET role = 'member' WHERE id = ?"],
+    ['removed', "UPDATE members SET status = 'removed' WHERE id = ?"],
+  ] as const
+  for (const [how, sql] of LOSES) {
+    it(`an Admin ${how} since the matrix let them through is refused 403 at the matching and a stale rev; no row changes and no line`, async () => {
+      expect((await put(inhouse, { ...values(), ifRev: null })).status).toBe(200)
+      const before = await dbRow()
+      const since = await lastLineId(db)
+      await db.prepare(sql).bind(AD).run()
+      for (const ifRev of [1, 7, null]) {
+        expect(await put(admin, { ...values({ perDayMax: 999 }), ifRev }), String(ifRev)).toEqual({ status: 403, body: { error: { code: 'forbidden' } } })
+      }
+      expect(await dbRow()).toEqual(before)
+      expect(await ceilingLines(since)).toEqual([])
+    })
+
+    it(`an Admin ${how} between the store's read and its batch: the statements themselves write neither the row nor the line`, async () => {
+      expect((await put(inhouse, { ...values(), ifRev: null })).status).toBe(200)
+      const before = await dbRow()
+      const since = await lastLineId(db)
+      let lost = false
+      const losing = new Proxy(db, {
+        get(target, key) {
+          if (key !== 'batch') {
+            const v = Reflect.get(target, key, target) as unknown
+            return typeof v === 'function' ? v.bind(target) : v
+          }
+          return async (stmts: D1PreparedStatement[]) => {
+            if (!lost) {
+              lost = true
+              await target.prepare(sql).bind(AD).run()
+            }
+            return target.batch(stmts)
+          }
+        },
+      })
+      const store = ceilingStore({ db: losing, env: { INHOUSE_TEST_BUILD: '1' }, build: ON })
+      const done = await store.set({ operation: TAG, ifRev: 1, ...values({ perDayMax: 999 }) }, { actorId: AD, requestId: `r-${how}`, nowMs: NOW })
+      expect(lost).toBe(true)
+      expect(done).toEqual({ notWriter: true })
+      expect(await dbRow()).toEqual(before)
+      expect(await ceilingLines(since)).toEqual([])
+    })
+  }
 })
