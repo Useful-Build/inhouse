@@ -274,6 +274,7 @@ describe('an Admin\'s export holds a routine run\'s ids only where route 33 show
       const item = `p_${who}${tag}`
       await db.batch([
         recordActivity(db, { template: 'morning_check_ran', fields: { items: 1 }, kind: 'read', trace: ids.run, atMs: BASE }, { source: 'routine-slot', key: slot.slot_key }),
+        recordActivity(db, { template: 'routine_lost', fields: {}, kind: 'problem', trace: ids.run, atMs: BASE }, { source: 'routine-slot', key: `${slot.slot_key}|lost` }),
         db.prepare("INSERT INTO today_items (id, key, local_date, slot_key, claimed_at_ms, run_id, item_json, created_at_ms) VALUES (?, 'late-orders', '2097-01-01', ?, ?, ?, ?, ?)")
           .bind(item, slot.slot_key, BASE, ids.run, JSON.stringify({ id: item, title: `Item ${who}`, routineRun: ids.run }), BASE),
       ])
@@ -301,6 +302,9 @@ describe('an Admin\'s export holds a routine run\'s ids only where route 33 show
       expect(item(own.item)).toMatchObject({ run_id: own.run })
       expect(JSON.parse(item(own.item)!.item_json as string)).toMatchObject({ routineRun: own.run })
     }
+    // A lost run's line (keyed `<slot_key>|lost`) is matched by its trace, as route 33 matches it.
+    expect(x.rows('activity_lines').find(r => r.source_key === `${mine.slotKey}|lost`)).toMatchObject({ trace: mine.run })
+    expect(x.rows('activity_lines').find(r => r.source_key === `${theirs.slotKey}|lost`)).toMatchObject({ template: 'routine_lost', trace: null })
     // The computed column never goes out.
     for (const store of ['activity_lines', 'today_items']) expect(x.rows(store).some(r => 'trace_creator' in r), store).toBe(false)
   })

@@ -31,16 +31,15 @@ export interface RowFilter {
   params: SqlValue[]
 }
 
+type Project = (row: Record<string, unknown>, caller: ExportCaller) => Record<string, unknown>
+
 export type CallerPolicy =
   | { kind: 'whole'; why: string }
-  | {
-    kind: 'rows'
-    why: string
-    where: (caller: ExportCaller) => RowFilter | null
-    /** Extra SELECT columns (SQL, no parameters) computed per row for `project` to read; it must drop them. */
-    columns?: string
-    project?: (row: Record<string, unknown>, caller: ExportCaller) => Record<string, unknown>
-  }
+  | ({ kind: 'rows'; why: string; where: (caller: ExportCaller) => RowFilter | null } & (
+    | { columns?: undefined; project?: Project }
+    /** Extra SELECT columns (SQL, no parameters) computed per row: only with a `project`, which reads and drops them. */
+    | { columns: string; project: Project }
+  ))
   | { kind: 'own_objects'; why: string }
   | { kind: 'own_chat_files'; why: string }
 
@@ -62,9 +61,12 @@ const mayReadRun = (creator: unknown, c: ExportCaller): boolean => {
   if (creator !== null && typeof creator !== 'string') throw new Error(`export: a routine run's creator is ${typeof creator}`)
   return person(c) && creator !== null && mayReadRoutineTrace(creator, { memberId: c.memberId, admin: true })
 }
-/** A `trace_creator` column: the creator of the routine whose run `match` finds, as route 33 looks it up (in the routine principal's chat). */
-const runCreator = (match: string) =>
-  `(SELECT s.creator_id FROM routine_slots s JOIN chats c ON c.id = s.chat_id WHERE c.owner_id = 'm_system' AND ${match} LIMIT 1) AS trace_creator`
+/**
+ * A `trace_creator` column: the creator of the routine whose run (or turn) id is the SQL `id`, as route 33 looks it up
+ * (`routineRunCreator`: a slot in the routine principal's chat); NULL when none.
+ */
+const runCreator = (id: string) =>
+  `(SELECT s.creator_id FROM routine_slots s JOIN chats c ON c.id = s.chat_id WHERE c.owner_id = 'm_system' AND (s.run_id = ${id} OR s.turn_id = ${id}) LIMIT 1) AS trace_creator`
 
 /** One policy per `export: true` registry entry, by name. */
 export const BRAND_FOR_CALLER: Readonly<Record<string, CallerPolicy>> = {
@@ -131,7 +133,7 @@ export const BRAND_FOR_CALLER: Readonly<Record<string, CallerPolicy>> = {
     kind: 'rows',
     why: "route 59: brand data; a routine run's trace only for whoever route 33 lets read it",
     where: everyRow,
-    columns: runCreator("activity_lines.source = 'routine-slot' AND s.slot_key = activity_lines.source_key"),
+    columns: runCreator('activity_lines.trace'),
     project: ({ trace_creator: creator, ...row }, c) => (row.trace === null || mayReadRun(creator, c) ? row : { ...row, trace: null }),
   },
   // Route 52: brand data. The chat a routine was made in is its creator's only (one door).
@@ -156,7 +158,7 @@ export const BRAND_FOR_CALLER: Readonly<Record<string, CallerPolicy>> = {
     kind: 'rows',
     why: "route 57: brand data; an item's run only for whoever route 33 lets read it",
     where: everyRow,
-    columns: runCreator('(s.run_id = today_items.run_id OR s.turn_id = today_items.run_id)'),
+    columns: runCreator('today_items.run_id'),
     project: ({ trace_creator: creator, ...row }, c) => {
       if (mayReadRun(creator, c)) return row
       const { routineRun: _run, ...item } = JSON.parse(row.item_json as string) as Record<string, unknown>

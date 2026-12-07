@@ -238,4 +238,18 @@ describe('Activity: a routine run\'s Steps (failure 7)', () => {
     expect(await traces(WHO.admin)).toEqual({ [t(1)]: null, [t(2)]: null, [t(3)]: lines.m_system.runId, [t(4)]: null })
     expect(await traces(person(ADMIN2, 'admin'))).toEqual({ [t(1)]: null, [t(2)]: lines[ADMIN2].runId, [t(3)]: lines.m_system.runId, [t(4)]: null })
   })
+
+  it('a lost run\'s line (keyed `<slot_key>|lost`) still offers its creator Steps, and nobody else', async () => {
+    const r = await insertRoutine(routine({ creator_id: A, checked_until_ms: NOW }))
+    const chatId = `rc_ablost${Math.random().toString(36).slice(2, 10)}`
+    await db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, 'm_system', 'A routine run', 0, 0)").bind(chatId).run()
+    const runId = `r_ablost${Math.random().toString(36).slice(2, 10)}`.padEnd(24, 'A')
+    const slot = await insertSlot({ routine_id: r.id, local_date: '2026-06-02', claimed_at_ms: NOW, creator_id: A, chat_id: chatId, run_id: runId, state: 'lost' })
+    await db.batch([recordActivity(db, { template: 'routine_lost', fields: {}, kind: 'problem', trace: runId, atMs: NOW + 10 }, { source: 'routine-slot', key: `${slot.slot_key}|lost` })])
+    const lost = async (p: Principal) => ((await send(p, 'GET', '/api/activity')).body.items as { result: string; trace?: string }[])
+      .filter(l => l.result === 'Its result was not saved').map(l => l.trace ?? null)
+    expect(await lost(WHO.a)).toEqual([runId])
+    expect(await lost(WHO.b)).toEqual([null])
+    expect(await lost(WHO.admin)).toEqual([null])
+  })
 })

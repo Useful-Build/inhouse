@@ -4,8 +4,9 @@ import { all, stmt } from '../db/sql.ts'
 import type { LineRow } from './render.ts'
 
 /**
- * A line as read, with the creator of the routine whose run its trace is (a `routine-slot` line whose slot still names a
- * run in the routine principal's chat, as route 33 looks it up), else null.
+ * A line as read, with the creator of the routine whose run its trace is, looked up by the trace as route 33 does
+ * (`routineRunCreator`: a slot naming that run or turn in the routine principal's chat), else null. By the trace, not the
+ * line's key: a lost run's line is keyed `<slot_key>|lost`.
  */
 export type ReadLine = LineRow & { trace_creator: string | null }
 
@@ -25,7 +26,7 @@ export function activityReader({ db }: { db: D1Database }) {
       const found = await all<ReadLine>(db, stmt(
         `SELECT a.n, a.id, a.at_ms, a.kind, a.min_stage, a.template, a.fields_json, a.actor_id, a.subject_id, a.trace,
            (SELECT s.creator_id FROM routine_slots s JOIN chats c ON c.id = s.chat_id
-             WHERE a.source = 'routine-slot' AND s.slot_key = a.source_key AND c.owner_id = 'm_system') AS trace_creator
+             WHERE c.owner_id = 'm_system' AND (s.run_id = a.trace OR s.turn_id = a.trace) LIMIT 1) AS trace_creator
          FROM activity_lines a
          WHERE a.at_ms < ? OR (a.at_ms = ? AND a.n < ?) ORDER BY a.at_ms DESC, a.n DESC LIMIT ?`,
         b.atMs, b.atMs, b.n, page.limit + 1,
