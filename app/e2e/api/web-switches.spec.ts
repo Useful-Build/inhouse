@@ -1,6 +1,6 @@
 // M1-F (N7 and Wasim's added scope, 2026-11-26) on the test build: the brand's web switches and the two spend fields.
 // It would fail if a Member could flip a web switch or change a spend field, an Admin couldn't, an Admin could list a
-// WebFetch host (only the Inhouse team widens what the agent may read), the job budget took a value over the $100
+// WebFetch host (only an Admin widens what the agent may read), the job budget took a value over the $100
 // ceiling or under the $0.25 start hold, or a web search value stored while it was a technical setting were lost or
 // read differently once it became a brand setting. Each test puts back what it changed.
 import { expect, test } from '@playwright/test'
@@ -10,7 +10,6 @@ import { readSql, writeSql } from './db.ts'
 
 const admin = actor('admin')
 const dana = actor('memberA')
-const inhouse = actor('inhouse')
 
 /** A brand setting as an Admin reads it (route 9), or undefined when it was never set. */
 const brandValue = async (request: APIRequestContext, key: string): Promise<{ value: unknown; rev: number } | undefined> =>
@@ -31,9 +30,7 @@ test('an Admin flips web search and reading web pages; a Member gets 403 and cha
       expectError(await call(request, dana, 'PUT', `/api/settings/brand/${encodeURIComponent(key)}`, { json: { value: false, ifRev: before!.rev } }), 403, 'forbidden')
       expect(await brandValue(request, key)).toEqual(before)
       // Neither is a technical setting any more: route 12 doesn't take them, from anyone.
-      expectError(await call(request, inhouse, 'PUT', `/api/settings/technical/${encodeURIComponent(key)}`, { json: { value: true, ifRev: 0 } }), 404, 'not_found', 'wrong_scope')
-      // The Inhouse team flips them too (it can do what an Admin can).
-      expect((await putSetting(request, inhouse, 'brand', key, false)).status).toBe(200)
+      expectError(await call(request, admin, 'PUT', `/api/settings/technical/${encodeURIComponent(key)}`, { json: { value: true, ifRev: 0 } }), 404, 'not_found', 'wrong_scope')
     }
   } finally {
     for (const key of ['t:websearch', 't:webfetch_on'] as const) expect((await putSetting(request, admin, 'brand', key, prior[key]?.value ?? null)).status).toBe(200)
@@ -62,7 +59,7 @@ test('an Admin lists WebFetch hosts as a brand setting and saves the mode that o
 })
 
 test('a web search value stored while it was a technical setting survives the move: same value and rev, now a brand setting an Admin writes', async ({ request }) => {
-  // As the Inhouse team's technical write stored it before M1-F (rows are keyed by owner and key, never by scope).
+  // As a technical write stored it before M1-F (rows are keyed by owner and key, never by scope).
   const prior = readSql<{ value_json: string; rev: number }>("SELECT value_json, rev FROM settings WHERE owner = 'brand' AND key = 't:websearch'")
   writeSql("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 't:websearch', 'true', 7, 1, 'm_inhouse_before', 'r-before') ON CONFLICT (owner, key) DO UPDATE SET value_json = 'true', rev = 7")
   try {

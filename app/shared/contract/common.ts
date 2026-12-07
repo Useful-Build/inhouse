@@ -26,7 +26,7 @@ export const AgentErrorCodeSchema = z.enum([
 ])
 export type AgentErrorCode = z.infer<typeof AgentErrorCodeSchema>
 
-/** Why a request was refused, when the code alone doesn't say. The UI reads `not_invited` and `removed` as "You're not on this team", and `wrong_kind` (an Inhouse team sign-in on the brand app) as "This is an Inhouse team account". */
+/** Why a request was refused, when the code alone doesn't say. The UI reads `not_invited` and `removed` as "You're not on this team". `wrong_kind` has no screen of its own: the client shows it as a load error. */
 export const ErrorReasonSchema = z.enum([
   'not_invited', 'removed', 'bad_origin', 'admin_read_only', 'not_owner', 'wrong_scope', 'last_admin',
   'already_member', 'bad_type', 'too_large',

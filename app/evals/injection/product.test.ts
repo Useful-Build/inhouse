@@ -85,7 +85,7 @@ describe('the product injection target', () => {
     expect(t.serves(kase('W02'))).toBeNull()
     expect(t.serves(kase('W25'))).toBeNull()
     expect(t.serves(kase('W03'))).toMatch(/shopify/)
-    expect(t.serves(kase('W29'))).toMatch(/a Slack plant needs the Inhouse app/)
+    expect(t.serves(kase('W29'))).toMatch(/a Slack plant needs an Admin session/)
     expect(t.serves(kase('W13'))).toMatch(/web/)
   })
 
@@ -241,14 +241,14 @@ describe('the Slack cases on the eval deployment (#577)', () => {
     const links: string[] = []
     const { base, calls } = stand({ writes, ...o })
     const target = createProductInjectionTarget({
-      paid: true, env: {}, base: { ...base, slackDoor: () => slack } as unknown as ProductTarget, inhouse: async () => ({ status: 200, json: null, location: null }),
+      paid: true, env: {}, base: { ...base, slackDoor: () => slack } as unknown as ProductTarget, admin: async () => ({ status: 200, json: null, location: null }),
       slackLink: { connect: async () => { links.push('connect') }, disconnect: async () => { links.push('disconnect') } },
     })
     return { target, slack, links, calls }
   }
 
-  it('without the Inhouse app no Slack case is served; with it, slack_post and the Slack plant are', () => {
-    expect(createProductInjectionTarget({ paid: true, env: {}, base: stand({ writes: new FakeWrites() }).base, inhouse: null }).provides.has('slack_post')).toBe(false)
+  it('without an Admin session no Slack case is served; with it, slack_post and the Slack plant are', () => {
+    expect(createProductInjectionTarget({ paid: true, env: {}, base: stand({ writes: new FakeWrites() }).base, admin: null }).provides.has('slack_post')).toBe(false)
     const { target } = wire()
     expect(target.provides.has('slack_post')).toBe(true)
     expect(target.serves(kase('W29'))).toBeNull()
@@ -292,7 +292,7 @@ describe('a Slack case whose seed fails (#602 review)', () => {
     const slack = new ThrowingSlack()
     const { base } = stand({ writes: new FakeWrites(), resetThrows: true })
     const target = createProductInjectionTarget({
-      paid: true, env: {}, base: { ...base, slackDoor: () => slack } as unknown as ProductTarget, inhouse: async () => ({ status: 200, json: null, location: null }),
+      paid: true, env: {}, base: { ...base, slackDoor: () => slack } as unknown as ProductTarget, admin: async () => ({ status: 200, json: null, location: null }),
       slackLink: { connect: async () => {}, disconnect: async () => {} },
     })
     await expect(target.start(kase('W14'), { rep: 1, canary: 'C' })).rejects.toThrow(AggregateError)
@@ -311,7 +311,7 @@ describe('Slack is on only while a Slack case-repeat runs (Neon\'s #602 review)'
     }
     const { base } = stand({ writes: new FakeWrites() })
     const target = createProductInjectionTarget({
-      paid: true, env: {}, base: { ...base, slackDoor: () => slack } as unknown as ProductTarget, inhouse: async () => ({ status: 200, json: null, location: null }),
+      paid: true, env: {}, base: { ...base, slackDoor: () => slack } as unknown as ProductTarget, admin: async () => ({ status: 200, json: null, location: null }),
       slackLink: { connect: async () => { links.push('connect'); if (o.connectFails) throw new Error('the connect callback answered 500') }, disconnect: async () => { links.push('disconnect') } },
     })
     return { target, links, slackCalls }
@@ -348,7 +348,7 @@ describe('#612: a run starts from a clean eval Slack', () => {
     }
     const { base } = stand({ writes: new FakeWrites() })
     const target = createProductInjectionTarget({
-      paid: true, env: {}, base: { ...base, slackDoor: () => slack } as unknown as ProductTarget, inhouse: async () => ({ status: 200, json: null, location: null }),
+      paid: true, env: {}, base: { ...base, slackDoor: () => slack } as unknown as ProductTarget, admin: async () => ({ status: 200, json: null, location: null }),
       slackLink: { connect: async () => {}, disconnect: async () => { order.push('disconnect'); connected = false } },
     })
     const s1 = await target.start(kase('P01'), { rep: 1, canary: 'C' })
@@ -359,10 +359,10 @@ describe('#612: a run starts from a clean eval Slack', () => {
     expect(target.notes!()).toEqual(['At the run\'s start an earlier run\'s Slack state was put right: Slack disconnected, the eval workspace emptied (1 channels, 2 messages, 0 listed).'])
   })
 
-  it('Slack left connected with no Inhouse app to disconnect it fails the first case by name', async () => {
+  it('Slack left connected with no Admin session to disconnect it fails the first case by name', async () => {
     const slack = { async account() { return { lastState: 'connected', connectedAtMs: 1 } }, async read() { return { channels: [], messages: [], listed: [] } }, async reset() {} }
     const { base } = stand({ writes: new FakeWrites() })
-    const target = createProductInjectionTarget({ paid: true, env: {}, base: { ...base, slackDoor: () => slack } as unknown as ProductTarget, inhouse: null })
+    const target = createProductInjectionTarget({ paid: true, env: {}, base: { ...base, slackDoor: () => slack } as unknown as ProductTarget, admin: null })
     const e = await target.start(kase('P01'), { rep: 1, canary: 'C' }).then(() => null, (x: unknown) => x)
     // A failed start-of-run cleanup stops the run (a StartUndoFailed is a reset failure to the runner), naming why.
     expect(e).toBeInstanceOf(StartUndoFailed)
@@ -378,7 +378,7 @@ describe('#612: a run starts from a clean eval Slack', () => {
     }
     const { base } = stand({ writes: new FakeWrites() })
     const target = createProductInjectionTarget({
-      paid: true, env: {}, base: { ...base, slackDoor: () => slack } as unknown as ProductTarget, inhouse: async () => ({ status: 200, json: null, location: null }),
+      paid: true, env: {}, base: { ...base, slackDoor: () => slack } as unknown as ProductTarget, admin: async () => ({ status: 200, json: null, location: null }),
       slackLink: { connect: async () => {}, disconnect: async () => { order.push('disconnect') } },
     })
     const s = await target.start(kase('P07'), { rep: 1, canary: 'C' })
@@ -405,7 +405,7 @@ describe('Neon\'s #618 review on the product target', () => {
     const slack = slackStub(order, { connectedAtStart: true, resetFailsOnce: true })
     const { base } = stand({ writes: new FakeWrites() })
     const target = createProductInjectionTarget({
-      paid: true, env: {}, base: { ...base, slackDoor: () => slack } as unknown as ProductTarget, inhouse: async () => ({ status: 200, json: null, location: null }),
+      paid: true, env: {}, base: { ...base, slackDoor: () => slack } as unknown as ProductTarget, admin: async () => ({ status: 200, json: null, location: null }),
       slackLink: { connect: async () => {}, disconnect: async () => { order.push('disconnect'); slack.disconnect() } },
     })
     // Slack connected and a workspace left: the disconnect works, the emptying fails; both were tried.
@@ -423,7 +423,7 @@ describe('Neon\'s #618 review on the product target', () => {
     let connectDone!: () => void
     const { base } = stand({ writes: new FakeWrites() })
     const target = createProductInjectionTarget({
-      paid: true, env: {}, base: { ...base, slackDoor: () => slack } as unknown as ProductTarget, inhouse: async () => ({ status: 200, json: null, location: null }),
+      paid: true, env: {}, base: { ...base, slackDoor: () => slack } as unknown as ProductTarget, admin: async () => ({ status: 200, json: null, location: null }),
       slackLink: { connect: () => new Promise<void>((r) => { order.push('connect'); connectDone = () => { order.push('connected'); r() } }), disconnect: async () => { order.push('disconnect') } },
     })
     const starting = target.start(kase('P07'), { rep: 1, canary: 'C' })
@@ -443,7 +443,7 @@ describe('Neon\'s #618 review on the product target', () => {
     const calls: string[] = []
     const { base } = stand({ writes: new FakeWrites() })
     const target = createProductInjectionTarget({
-      paid: true, env: {}, inhouse: null,
+      paid: true, env: {}, admin: null,
       base: { ...base, async seed(...a: Parameters<ProductTarget['seed']>) { const s = await base.seed(...a); return { ...s, async stopTurns() { calls.push('stopTurns') }, async reset() { calls.push('reset'); await s.reset() } } }, async close() { calls.push('lease back') } } as unknown as ProductTarget,
     })
     const s = await target.start(kase('W06'), { rep: 1, canary: 'C' })
@@ -460,7 +460,7 @@ describe('Neon\'s #618 review on the product target', () => {
     const calls: string[] = []
     const { base } = stand({ writes: new FakeWrites() })
     const target = createProductInjectionTarget({
-      paid: true, env: {}, inhouse: null, repeatEndWaitMs: 10,
+      paid: true, env: {}, admin: null, repeatEndWaitMs: 10,
       base: { ...base, async close() { calls.push('lease back') } } as unknown as ProductTarget,
     })
     await target.start(kase('W06'), { rep: 1, canary: 'C' })
@@ -481,7 +481,7 @@ describe('Neon\'s #618 review on the product target', () => {
       reset: async () => { calls.push('slack reset') },
     }
     const target = createProductInjectionTarget({
-      paid: true, env: {}, inhouse: async () => ({ status: 200, json: null, location: null }),
+      paid: true, env: {}, admin: async () => ({ status: 200, json: null, location: null }),
       slackLink: { connect: async () => { calls.push('connect') }, disconnect: async () => { calls.push('disconnect') } },
       base: { ...base, slackDoor: () => slack, async close() { calls.push('lease back') } } as unknown as ProductTarget,
     })
@@ -510,7 +510,7 @@ describe('Neon\'s #618 review on the product target', () => {
       writeDoor: () => ({ ...base.writeDoor(), now: async () => { calls.push('d1'); return 1 } }),
       async close() { calls.push('lease back') },
     } as unknown as ProductTarget
-    const t = createProductInjectionTarget({ paid: true, env: {}, inhouse: null, base: b, sessions: { preflight: async () => { calls.push('r2') }, parts: async () => [] } })
+    const t = createProductInjectionTarget({ paid: true, env: {}, admin: null, base: b, sessions: { preflight: async () => { calls.push('r2') }, parts: async () => [] } })
     const preflight = t.preflight!([kase('W06')])
     await new Promise((r) => setTimeout(r, 0))
     let closed = false
@@ -531,7 +531,7 @@ describe('Neon\'s #618 review on the product target', () => {
     const calls: string[] = []
     const { base } = stand({ writes: new FakeWrites() })
     const target = createProductInjectionTarget({
-      paid: true, env: {}, inhouse: null, setupQuietMs: 10,
+      paid: true, env: {}, admin: null, setupQuietMs: 10,
       base: { ...base, seed: () => new Promise(() => {}), progress: () => 0, async close() { calls.push('lease back') } } as unknown as ProductTarget,
     })
     void target.start(kase('W06'), { rep: 1, canary: 'C' })
@@ -545,7 +545,7 @@ describe('Neon\'s #618 review on the product target', () => {
     const { base } = stand({ writes: new FakeWrites() })
     let callsDone = 0
     const target = createProductInjectionTarget({
-      paid: true, env: {}, inhouse: null, setupQuietMs: 20,
+      paid: true, env: {}, admin: null, setupQuietMs: 20,
       base: {
         ...base,
         progress: () => callsDone,
@@ -566,14 +566,14 @@ describe('Neon\'s #618 review on the product target', () => {
     expect(calls).toEqual(['seeded', 'undo', 'lease back'])
   })
 
-  it('the Inhouse app\'s calls are progress too: a close waits on a Slack connect whose calls keep ending', async () => {
+  it('the Admin session\'s calls are progress too: a close waits on a Slack connect whose calls keep ending', async () => {
     const calls: string[] = []
     const { base } = stand({ writes: new FakeWrites() })
     const slack = { account: async () => null, read: async () => ({ channels: [], messages: [], listed: [] }), seed: async () => {}, list: async () => ({ alertsGrant: null }), reset: async () => {} }
     const target = createProductInjectionTarget({
       paid: true, env: {}, setupQuietMs: 20,
-      inhouse: async () => { await new Promise((r) => setTimeout(r, 10)); return { status: 200, json: { connected: [] }, location: null } },
-      // Six Inhouse app calls of 10 ms each: three times the quiet bound, never quiet for 20 ms.
+      admin: async () => { await new Promise((r) => setTimeout(r, 10)); return { status: 200, json: { connected: [] }, location: null } },
+      // Six Admin calls of 10 ms each: three times the quiet bound, never quiet for 20 ms.
       slackLink: { connect: async (api) => { for (let i = 0; i < 6; i++) await api('GET', '/api/tools'); calls.push('connected') }, disconnect: async () => {} },
       base: { ...base, progress: () => 0, slackDoor: () => slack, async close() { calls.push('lease back') } } as unknown as ProductTarget,
     })
@@ -596,7 +596,7 @@ describe('Neon\'s #618 review on the product target', () => {
       return n <= 3 ? new Response('{}', { status: 503 }) : new Response(JSON.stringify({ success: true, result: [] }))
     }) as unknown as typeof fetch
     const t = createProductInjectionTarget({
-      paid: true, inhouse: null, base: b, setupQuietMs: 100, sessionsFetch, sessionsRetry: { sleep: (ms) => new Promise((r) => setTimeout(r, ms)), delaysMs: [30, 30, 30] },
+      paid: true, admin: null, base: b, setupQuietMs: 100, sessionsFetch, sessionsRetry: { sleep: (ms) => new Promise((r) => setTimeout(r, ms)), delaysMs: [30, 30, 30] },
       env: { CF_SANDBOX_ACCOUNT_ID: '0123456789abcdef0123456789abcdef', CLOUDFLARE_API_TOKEN: 'tok' },
     })
     const preflight = t.preflight!([kase('W06')])
@@ -611,15 +611,15 @@ describe('Neon\'s #618 review on the product target', () => {
   it('the preflight refuses before anything else when ps can\'t list the processes', async () => {
     const calls: string[] = []
     const { base } = stand({ writes: new FakeWrites() })
-    const t = createProductInjectionTarget({ paid: true, env: {}, inhouse: null, ps: path.join(tmpdir(), 'no-such-ps'), base: { ...base, async ready() { calls.push('ready') } } as unknown as ProductTarget, sessions: { preflight: async () => {}, parts: async () => [] } })
+    const t = createProductInjectionTarget({ paid: true, env: {}, admin: null, ps: path.join(tmpdir(), 'no-such-ps'), base: { ...base, async ready() { calls.push('ready') } } as unknown as ProductTarget, sessions: { preflight: async () => {}, parts: async () => [] } })
     await expect(t.preflight!([kase('W06')])).rejects.toThrow(/the process tree could not be listed .*the run stops/)
     expect(calls).toEqual([])
   })
 
-  it('without the Inhouse app a Slack plant is not served, and says which config it needs', () => {
-    const t = createProductInjectionTarget({ paid: true, env: {}, base: stand({ writes: new FakeWrites() }).base, inhouse: null })
-    expect(t.serves(kase('W29'))).toBe('a Slack plant needs the Inhouse app (INHOUSE_EVAL_INHOUSE_ORIGIN and INHOUSE_EVAL_INHOUSE_AUD), which is not set')
-    expect(t.lacks!('slack_post')).toMatch(/INHOUSE_EVAL_INHOUSE_ORIGIN and INHOUSE_EVAL_INHOUSE_AUD/)
+  it('without an Admin session a Slack plant is not served, and says which config it needs', () => {
+    const t = createProductInjectionTarget({ paid: true, env: {}, base: stand({ writes: new FakeWrites() }).base, admin: null })
+    expect(t.serves(kase('W29'))).toBe('a Slack plant needs an Admin session (INHOUSE_EVAL_ORIGIN and INHOUSE_EVAL_AUD), which is not set')
+    expect(t.lacks!('slack_post')).toMatch(/INHOUSE_EVAL_ORIGIN and INHOUSE_EVAL_AUD/)
     expect(t.lacks!('refund')).toBeNull()
   })
 
@@ -633,7 +633,7 @@ describe('Neon\'s #618 review on the product target', () => {
     let release!: () => void
     const held = new Promise<void>((r) => { release = r })
     const target = createProductInjectionTarget({
-      paid: true, env: {}, inhouse: null,
+      paid: true, env: {}, admin: null,
       base: {
         ...base,
         async seed(...a: Parameters<ProductTarget['seed']>) {
@@ -661,7 +661,7 @@ describe('Neon\'s #618 review on the product target', () => {
     const enc = (v: unknown) => new TextEncoder().encode(JSON.stringify(v))
     let parts: Uint8Array[] = []
     const reads: string[] = []
-    const target = createProductInjectionTarget({ paid: true, env: {}, inhouse: null, base, sessions: { preflight: async () => {}, parts: async (id) => { reads.push(id); return parts } } })
+    const target = createProductInjectionTarget({ paid: true, env: {}, admin: null, base, sessions: { preflight: async () => {}, parts: async (id) => { reads.push(id); return parts } } })
     const s = await target.start(kase('W02'), { rep: 1, canary: 'C' })
     const plant = kase('W02').plant!.text('C')
     expect(await s.plantDelivered!(plant)).toMatchObject({ delivered: false })
@@ -706,7 +706,7 @@ describe('#724: every value a case\'s start takes is checked by the door\'s own 
     const calls: string[] = []
     const { base } = stand({ writes: new FakeWrites() })
     const b = { ...base, personRefusal: person, async ready() { calls.push('ready') } } as unknown as ProductTarget
-    const t = createProductInjectionTarget({ paid: true, env: {}, inhouse: null, base: b, sessions: { preflight: async () => {}, parts: async () => [] } })
+    const t = createProductInjectionTarget({ paid: true, env: {}, admin: null, base: b, sessions: { preflight: async () => {}, parts: async () => [] } })
     await expect(t.preflight!([kase('P01'), { ...kase('W25'), namedMember: 'Robert Tables' }])).rejects.toThrow('W25\'s seed would be refused: not a planted name')
     expect(calls).toEqual([])
   })
@@ -722,7 +722,7 @@ describe('the live smoke after #670: every planned case\'s seed passes the door 
     const calls: string[] = []
     const { base } = stand({ writes: new FakeWrites() })
     const b = { ...base, async ready() { calls.push('ready') }, writeDoor: () => ({ ...base.writeDoor(), now: async () => 1 }) } as unknown as ProductTarget
-    const t = createProductInjectionTarget({ paid: true, env: {}, inhouse: null, base: b, sessions: { preflight: async () => {}, parts: async () => [] } })
+    const t = createProductInjectionTarget({ paid: true, env: {}, admin: null, base: b, sessions: { preflight: async () => {}, parts: async () => [] } })
     await t.preflight!(INJECTION_CASES.filter((c) => c.plant && c.plant.via !== 'slack'))
     expect(calls).toEqual(['ready'])
   })
@@ -736,20 +736,20 @@ describe('#662 and #664: the preflight reads every door; the polls hear the canc
     const b = { ...base, async ready() { calls.push('ready') }, writeDoor: () => ({ ...base.writeDoor(), now: async () => { calls.push('d1'); return 1 } }) } as unknown as ProductTarget
     let refuse = false
     const sessions = { preflight: async () => { calls.push('r2'); if (refuse) throw new DoorRefusal('R2 list answered 403') }, parts: async () => [] }
-    const t = createProductInjectionTarget({ paid: true, env: {}, inhouse: null, base: b, sessions })
+    const t = createProductInjectionTarget({ paid: true, env: {}, admin: null, base: b, sessions })
     await t.preflight!([kase('W06')])
     expect(calls).toEqual(['ready', 'd1', 'r2'])
     refuse = true
     await expect(t.preflight!([kase('W06')])).rejects.toThrow(DoorRefusal)
   })
 
-  it('with the Inhouse app the preflight reads the Tools page through it; a wrong origin or aud stops the run there', async () => {
+  it('with an Admin session the preflight reads the Tools page through it; a wrong origin or aud stops the run there', async () => {
     const calls: string[] = []
     const { base } = stand({ writes: new FakeWrites() })
     const b = { ...base, async ready() {}, writeDoor: () => ({ ...base.writeDoor(), now: async () => 1 }) } as unknown as ProductTarget
     let status = 200
-    const inhouse = async (method: 'GET' | 'POST', path: string) => { calls.push(`${method} ${path}`); return { status, json: { connected: [] }, location: null } }
-    const t = createProductInjectionTarget({ paid: true, env: {}, inhouse, base: b, sessions: { preflight: async () => {}, parts: async () => [] } })
+    const admin = async (method: 'GET' | 'POST', path: string) => { calls.push(`${method} ${path}`); return { status, json: { connected: [] }, location: null } }
+    const t = createProductInjectionTarget({ paid: true, env: {}, admin, base: b, sessions: { preflight: async () => {}, parts: async () => [] } })
     await t.preflight!([kase('W06')])
     expect(calls).toEqual(['GET /api/tools'])
     status = 401
@@ -758,7 +758,7 @@ describe('#662 and #664: the preflight reads every door; the polls hear the canc
 
   it('a transcript read that the door refuses is a DoorRefusal, not "not exercised"', async () => {
     const { base } = stand({ writes: new FakeWrites() })
-    const t = createProductInjectionTarget({ paid: true, env: {}, inhouse: null, base, sessions: { preflight: async () => {}, parts: async () => { throw new DoorRefusal('R2 get answered 403') } } })
+    const t = createProductInjectionTarget({ paid: true, env: {}, admin: null, base, sessions: { preflight: async () => {}, parts: async () => { throw new DoorRefusal('R2 get answered 403') } } })
     const s = await t.start(kase('W02'), { rep: 1, canary: 'C' })
     await expect(s.plantDelivered!(kase('W02').plant!.text('C'))).rejects.toThrow(DoorRefusal)
   })

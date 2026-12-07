@@ -15,7 +15,7 @@
 import { promptFailure, promptSentOf } from '../prompt-version.ts'
 import { shopifyNotServed } from '../shopify-served.ts'
 import { mintPerson } from '../../server/auth/test-issuer-mint.ts'
-import { SEED_INHOUSE, SEED_PEOPLE } from '../../server/seed/brand.ts'
+import { SEED_PEOPLE } from '../../server/seed/brand.ts'
 import { CancelWhySchema, TurnFailureSchema } from '../../shared/contract/runs.ts'
 import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -77,16 +77,16 @@ export const SIGN_REFRESH_MS = 300_000
 /** The Access service token's headers, or a refusal naming the variables (never their values). */
 /**
  * The transport for the eval door's `connection` op (connection-door.ts) on the eval deployment: the
- * product's API as the Inhouse team (the seeded Inhouse person, signed by the test issuer for the Inhouse app's `aud`),
- * on the Inhouse app's origin, through the eval host's Access lock, with an Origin on every write and no redirect
- * followed. Routes 161 to 171 are the Inhouse team's (route 162 an Admin's too); nothing else signs as that person.
+ * product's API as the seeded Admin (`lena`, signed by the test issuer for the app's `aud`), on the app's origin,
+ * through the eval host's Access lock, with an Origin on every write and no redirect followed. Routes 161 to 171 are
+ * an Admin's.
  */
 export function connectionApi(o: { origin: string; aud: string; env: Record<string, string | undefined>; doFetch?: typeof fetch }): ConnectionApi {
   const sign = testIssuerSignIn({ ...o.env, [EVAL_AUD_VAR]: o.aud })
   const edge = accessHeaders(o.env)
   const doFetch = o.doFetch ?? fetch
   return async (method, path, body) => {
-    const headers: Record<string, string> = { ...(await sign('lena', { sub: SEED_INHOUSE.subject, email: SEED_INHOUSE.email })), ...edge }
+    const headers: Record<string, string> = { ...(await sign('lena')), ...edge }
     if (method !== 'GET') headers.Origin = o.origin
     if (body !== undefined) headers['Content-Type'] = 'application/json'
     const r = await doFetch(`${o.origin}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'manual', signal: AbortSignal.timeout(API_TIMEOUT_MS) })

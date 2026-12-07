@@ -4,7 +4,7 @@
 // server's "person" approve the authorize address the start answered, and the redirect it gives is replayed as the
 // caller. It would fail if:
 //  - a Member prepared, edited, removed or read a connection, or reached any step of the ladder or its return;
-//  - an Admin couldn't run the whole ladder as the Inhouse team does (detect, prepare, sign in or key, check, confirm,
+//  - an Admin couldn't run the whole ladder (detect, prepare, sign in or key, check, confirm,
 //    trust, pause, disconnect, remove), or an Admin's sign-in came back anywhere but the brand's host;
 //  - a sign-in someone started could be finished by someone else;
 //  - a read worked between the login and the confirm;
@@ -14,12 +14,11 @@
 import type { APIRequestContext } from '@playwright/test'
 import { expect, test } from '@playwright/test'
 import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
-import { actor, call, expectError, me } from './kit.ts'
+import { actor, call, expectError, me, withNewAdmin } from './kit.ts'
 import type { Actor, Reply } from './kit.ts'
 import { auditAfter, auditMax, readSql } from './db.ts'
 import { hook } from './fakes-kit.ts'
 
-const inhouse = actor('inhouse')
 const admin = actor('admin')
 const member = actor('memberA')
 
@@ -33,12 +32,12 @@ const body = (slug: string, over: Record<string, unknown> = {}) => ({
 })
 
 async function prepare(request: APIRequestContext, slug: string, over: Record<string, unknown> = {}) {
-  const r = await call(request, inhouse, 'POST', '/api/tools/connections', { json: body(slug, over) })
+  const r = await call(request, admin, 'POST', '/api/tools/connections', { json: body(slug, over) })
   expect(r.status, r.text).toBe(201)
   return r.json as Record<string, any>
 }
 async function remove(request: APIRequestContext, id: string) {
-  const r = await call(request, inhouse, 'DELETE', `/api/tools/connections/${id}`)
+  const r = await call(request, admin, 'DELETE', `/api/tools/connections/${id}`)
   expect([200, 404], r.text).toContain(r.status)
 }
 const linesFor = (mark: number, id: string) => auditAfter(mark).filter(l => l.target_id === id)
@@ -53,8 +52,8 @@ test('a Member can\'t prepare, edit, remove or read', async ({ request }) => {
     expectError(await call(request, member, 'PUT', `/api/tools/connections/${id}`, { json: { ifRev: made.rev, name: 'Taken over' } }), 403, 'forbidden')
     expectError(await call(request, member, 'DELETE', `/api/tools/connections/${id}`), 403, 'forbidden')
     expectError(await call(request, member, 'GET', `/api/tools/connections/${id}`), 403, 'forbidden')
-    // Nothing changed: the Inhouse team reads it as it was, and no line names it.
-    const r = await call(request, inhouse, 'GET', `/api/tools/connections/${id}`)
+    // Nothing changed: an Admin reads it as it was, and no line names it.
+    const r = await call(request, admin, 'GET', `/api/tools/connections/${id}`)
     expect(r.status, r.text).toBe(200)
     expect(r.json).toMatchObject({ name: 'Probe desk', rev: made.rev })
     expect(linesFor(mark, id)).toEqual([])
@@ -66,7 +65,7 @@ test('a Member can\'t prepare, edit, remove or read', async ({ request }) => {
 test('prepare, read, list on the Tools page, edit and remove: the hub\'s word throughout, a tombstone at the end', async ({ request }) => {
   const slug = unique()
   const id = `mcp:${slug}`
-  const inhouseId = (await me(request, inhouse)).memberId as string
+  const adminId = (await me(request, admin)).memberId as string
   const mark = auditMax()
   const made = await prepare(request, slug)
   try {
@@ -87,28 +86,28 @@ test('prepare, read, list on the Tools page, edit and remove: the hub\'s word th
     expect(readSql('SELECT name, state, removed FROM tool_connections WHERE account_id = ?', id)).toEqual([{ name: 'Probe desk', state: 'needs_review', removed: null }])
 
     // Edit: the text alone, checked against the hub's revision, which doesn't move; a stale one changes nothing.
-    const edited = await call(request, inhouse, 'PUT', `/api/tools/connections/${id}`, { json: { ifRev: 1, name: 'Desk' } })
+    const edited = await call(request, admin, 'PUT', `/api/tools/connections/${id}`, { json: { ifRev: 1, name: 'Desk' } })
     expect(edited.status, edited.text).toBe(200)
     expect(edited.json).toMatchObject({ name: 'Desk', rev: 1 })
     // A valid revision the record never reached: past the shape check, refused as stale.
-    expectError(await call(request, inhouse, 'PUT', `/api/tools/connections/${id}`, { json: { ifRev: edited.json.rev + 1, name: 'Late' } }), 409, 'conflict')
+    expectError(await call(request, admin, 'PUT', `/api/tools/connections/${id}`, { json: { ifRev: edited.json.rev + 1, name: 'Late' } }), 409, 'conflict')
 
     // Remove: the hub forgets it, the copy keeps a tombstone, and nothing lists it.
-    const removed = await call(request, inhouse, 'DELETE', `/api/tools/connections/${id}`)
+    const removed = await call(request, admin, 'DELETE', `/api/tools/connections/${id}`)
     expect(removed.status, removed.text).toBe(200)
     expect(removed.json).toEqual({ revoked: true })
-    expectError(await call(request, inhouse, 'GET', `/api/tools/connections/${id}`), 404, 'not_found')
-    expect((await call(request, inhouse, 'DELETE', `/api/tools/connections/${id}`)).status).toBe(404)
+    expectError(await call(request, admin, 'GET', `/api/tools/connections/${id}`), 404, 'not_found')
+    expect((await call(request, admin, 'DELETE', `/api/tools/connections/${id}`)).status).toBe(404)
     const after = await call(request, member, 'GET', '/api/tools')
     expect(Object.keys(after.json.details)).not.toContain(id)
     expect(readSql('SELECT name, removed FROM tool_connections WHERE account_id = ?', id)).toEqual([{ name: 'Desk', removed: 'removed' }])
     // The slug stays taken: the hub refuses it, nothing written.
-    expectError(await call(request, inhouse, 'POST', '/api/tools/connections', { json: body(slug) }), 400, 'invalid')
+    expectError(await call(request, admin, 'POST', '/api/tools/connections', { json: body(slug) }), 400, 'invalid')
 
     expect(linesFor(mark, id).map(l => [l.action, l.actor_id, JSON.parse(l.args_json)])).toEqual([
-      ['connection.prepared', inhouseId, { accountId: id, transport: 'https', path: 'none', generation: 1 }],
-      ['connection.changed', inhouseId, { accountId: id, changed: ['name'] }],
-      ['connection.removed', inhouseId, { accountId: id, revoked: true }],
+      ['connection.prepared', adminId, { accountId: id, transport: 'https', path: 'none', generation: 1 }],
+      ['connection.changed', adminId, { accountId: id, changed: ['name'] }],
+      ['connection.removed', adminId, { accountId: id, revoked: true }],
     ])
   } finally {
     await remove(request, id)
@@ -128,7 +127,7 @@ const BRAND_RETURN = 'https://brand.example.com/api/connect/callback'
 const NO_ADDRESSES = { metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }
 
 const detail = async (request: APIRequestContext, id: string) => {
-  const r = await call(request, inhouse, 'GET', `/api/tools/connections/${id}`)
+  const r = await call(request, admin, 'GET', `/api/tools/connections/${id}`)
   expect(r.status, r.text).toBe(200)
   return r.json as { state: string; generation: number; rev: number }
 }
@@ -167,7 +166,7 @@ test('an Admin runs the whole ladder on a sign-in: detect, prepare, sign in on t
     expect(await detail(request, id)).toMatchObject({ state: 'waiting_signin' })
     const started = await startSignIn(request, id, admin)
     expect(started.status, started.text).toBe(200)
-    // The hub's own return address for an Admin: the brand's, never the Inhouse team's.
+    // The hub's own return address for an Admin: the brand's.
     expect(new URL(started.json.authorizeUrl).searchParams.get('redirect_uri')).toBe(BRAND_RETURN)
     const back = await approve(request, started.json.authorizeUrl)
     expect(`${back.origin}${back.pathname}`).toBe(BRAND_RETURN)
@@ -233,7 +232,7 @@ test('an Admin gives a key and disconnects, each line naming them', async ({ req
 test('a Member is refused on every step: the ladder, a read included, the credential and the return', async ({ request }) => {
   const slug = unique()
   const id = `mcp:${slug}`
-  const made = await call(request, inhouse, 'POST', '/api/tools/connections', { json: {
+  const made = await call(request, admin, 'POST', '/api/tools/connections', { json: {
     slug, name: 'Help desk', about: 'Tickets',
     binding: { transport: 'https', path: 'key', destinations: { mcp: HELPDESK, ...NO_ADDRESSES }, key: { header: 'X-Api-Key', prefix: '' }, settings: {} },
   } })
@@ -265,21 +264,21 @@ test('a Member is refused on every step: the ladder, a read included, the creden
 })
 
 test('a sign-in an Admin started can\'t be finished by someone else', async ({ request }) => {
-  const d = await call(request, inhouse, 'POST', '/api/tools/connections/detect', { json: { url: SIGNIN } })
+  const d = await call(request, admin, 'POST', '/api/tools/connections/detect', { json: { url: SIGNIN } })
   expect(d.status, d.text).toBe(200)
   const slug = unique()
   const id = `mcp:${slug}`
-  const made = await call(request, inhouse, 'POST', '/api/tools/connections', { json: {
+  const made = await call(request, admin, 'POST', '/api/tools/connections', { json: {
     slug, name: 'Notes', about: 'Team notes', binding: { transport: 'https', path: 'signin', destinations: d.json.destinations, settings: {} },
   } })
   expect(made.status, made.text).toBe(201)
   try {
-    // The state binds the member and the kind, and it's spent by whoever presents it: the Inhouse team presenting the
+    // The state binds the member, and it's spent by whoever presents it: another Admin presenting the
     // Admin's return is refused, the Admin can't finish it after, and the connection still waits.
     const first = await startSignIn(request, id, admin)
     expect(first.status, first.text).toBe(200)
     const back = await approve(request, first.json.authorizeUrl)
-    const stolen = await comeBack(request, back, inhouse)
+    const stolen = await withNewAdmin(request, 'signin-other', other => comeBack(request, back, other))
     expect(stolen.status, stolen.text).toBe(303)
     expect(stolen.headers.location).toMatch(/connect_error=/)
     expect((await comeBack(request, back, admin)).headers.location).toMatch(/connect_error=/)

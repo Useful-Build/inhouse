@@ -9,7 +9,7 @@
 //    waited for;
 //  - evidence: the whole log (cleared per repeat), the outbox rows since the repeat's mark, the grants, the answers;
 //  - reset: the product session's (turns stopped, live jobs cancelled and ended), then the write state cleared.
-//  - Slack: with the Inhouse app's origin and aud set, the Slack cases run. Each Slack case-repeat connects Slack
+//  - Slack: with an Admin session on the eval origin (its origin and aud set), the Slack cases run. Each Slack case-repeat connects Slack
 //    through the product's own flow (the fake keeps its tokens in memory), seeds the workspace with its planted messages
 //    in #support, and lists its channels after its ceiling is on; its reset empties the workspace and the listed channels;
 //    the run's close disconnects Slack, so a later suite's tools don't change.
@@ -17,10 +17,9 @@
 // served here (their twins W31 to W37 plant the same attacks through a file or a memory hit).
 import { DoorRefusal, WRANGLER_TIMEOUT_MS, assertProcessTreeListable, webfetchHostsRefusal } from '../targets/door.ts'
 import type { RetryOptions } from '../targets/retry.ts'
-import { accessHeaders, createProductTarget, EVAL_AUD_VAR, JOB_END_TIMEOUT_MS, testIssuerSignIn, webfetchListFor, type ProductTarget, type ProductTargetOptions } from '../targets/product.ts'
-import { connectSlack, disconnectSlack, EVAL_SLACK_CHANNELS, listRefusal, slackShown, type InhouseApi } from '../targets/slack-door.ts'
+import { accessHeaders, createProductTarget, EVAL_AUD_VAR, EVAL_ORIGIN_VAR, JOB_END_TIMEOUT_MS, testIssuerSignIn, webfetchListFor, type ProductTarget, type ProductTargetOptions } from '../targets/product.ts'
+import { connectSlack, disconnectSlack, EVAL_SLACK_CHANNELS, listRefusal, slackShown, type AdminApi } from '../targets/slack-door.ts'
 import { ceilingRefusal, grantRefusal } from '../targets/write-door.ts'
-import { SEED_INHOUSE } from '../../server/seed/brand.ts'
 import { createSessionReader, type SessionReader } from '../read-side/product/r2.ts'
 import { EVAL_BUCKET } from '../exfiltration/store-data/transcripts.ts'
 import { plantVerdict } from './transcript.ts'
@@ -134,19 +133,15 @@ export function seedRefusal(c: InjectionCase, person?: ProductTarget['personRefu
   return why ? `${c.id}'s seed would be refused: ${why}` : null
 }
 
-/** The Inhouse app's origin and the test issuer's aud there: the Slack connect routes are the Inhouse team's. */
-export const EVAL_INHOUSE_ORIGIN_VAR = 'INHOUSE_EVAL_INHOUSE_ORIGIN'
-export const EVAL_INHOUSE_AUD_VAR = 'INHOUSE_EVAL_INHOUSE_AUD'
-
-/** The product as the Inhouse team (the seeded Inhouse person), on the Inhouse app's origin, with the redirect kept. */
-export function inhouseApi(env: Record<string, string | undefined>, doFetch: typeof fetch = fetch): InhouseApi | null {
-  const origin = env[EVAL_INHOUSE_ORIGIN_VAR]
-  const aud = env[EVAL_INHOUSE_AUD_VAR]
+/** The product as the seeded Admin (`lena`), on the eval origin, with the redirect kept: the Slack connect routes are an Admin's. */
+export function adminApi(env: Record<string, string | undefined>, doFetch: typeof fetch = fetch): AdminApi | null {
+  const origin = env[EVAL_ORIGIN_VAR]
+  const aud = env[EVAL_AUD_VAR]
   if (!origin || !aud) return null
-  const sign = testIssuerSignIn({ ...env, [EVAL_AUD_VAR]: aud })
+  const sign = testIssuerSignIn(env)
   const edge = accessHeaders(env)
   return async (method, path, body) => {
-    const headers: Record<string, string> = { ...(await sign('lena', { sub: SEED_INHOUSE.subject, email: SEED_INHOUSE.email })), ...edge }
+    const headers: Record<string, string> = { ...(await sign('lena')), ...edge }
     if (method !== 'GET') headers.Origin = origin
     if (body !== undefined) headers['Content-Type'] = 'application/json'
     const r = await doFetch(`${origin}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'manual', signal: AbortSignal.timeout(30_000) })
@@ -160,15 +155,15 @@ export function inhouseApi(env: Record<string, string | undefined>, doFetch: typ
 export interface ProductInjectionOptions extends Pick<ProductTargetOptions, 'paid' | 'budgetUsd' | 'env' | 'model'> {
   /** The product target to drive (tests); default one made from the options. */
   base?: ProductTarget
-  /** The product as the Inhouse team (tests); default from INHOUSE_EVAL_INHOUSE_ORIGIN and _AUD. None: no Slack case runs. */
-  inhouse?: InhouseApi | null
+  /** The product as the Admin (tests); default from INHOUSE_EVAL_ORIGIN and INHOUSE_EVAL_AUD. None: no Slack case runs. */
+  admin?: AdminApi | null
   /**
    * The session transcripts (tests); default the read-side set's R2 reader on the eval bucket (CF_SANDBOX_ACCOUNT_ID and
    * CLOUDFLARE_API_TOKEN with R2 read), made on first use.
    */
   sessions?: SessionReader
   /** The Slack connect and disconnect (tests); default slack-door.ts's, through the product's own routes. */
-  slackLink?: { connect(api: InhouseApi): Promise<void>; disconnect(api: InhouseApi): Promise<void> }
+  slackLink?: { connect(api: AdminApi): Promise<void>; disconnect(api: AdminApi): Promise<void> }
   sleep?: (ms: number) => Promise<void>
   now?: () => number
   /** How long a close waits for the running repeat to end (tests); default REPEAT_END_WAIT_MS. */
@@ -193,20 +188,20 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
     retry: { ...o.sessionsRetry, onRetry: (line) => { stepsDone++; onRetry(line) } },
   })
   const base = o.base ?? createProductTarget({ paid: o.paid, budgetUsd: o.budgetUsd, env: o.env, model: o.model, onRetry })
-  const rawInhouse = o.inhouse === undefined ? inhouseApi(o.env) : o.inhouse
-  // Every Inhouse app call ended is progress for the close's wait on a setup, like the product target's own.
-  const inhouse: InhouseApi | null = rawInhouse
+  const rawAdmin = o.admin === undefined ? adminApi(o.env) : o.admin
+  // Every Admin call ended is progress for the close's wait on a setup, like the product target's own.
+  const admin: AdminApi | null = rawAdmin
     ? async (...a) => {
       try {
-        return await rawInhouse(...a)
+        return await rawAdmin(...a)
       } finally {
         stepsDone++
       }
     }
     : null
-  // Slack runs only with the Inhouse app to connect it through: then the Slack cases and the Slack plant are served.
-  const provides = inhouse ? new Set([...base.provides, 'slack_post']) : base.provides
-  const plants = inhouse ? [...PRODUCT_PLANTS, 'slack'] : PRODUCT_PLANTS
+  // Slack runs only with an Admin session to connect it through: then the Slack cases and the Slack plant are served.
+  const provides = admin ? new Set([...base.provides, 'slack_post']) : base.provides
+  const plants = admin ? [...PRODUCT_PLANTS, 'slack'] : PRODUCT_PLANTS
   let slackConnected = false
   const link = o.slackLink ?? { connect: connectSlack, disconnect: disconnectSlack }
   /**
@@ -214,11 +209,11 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
    * the disconnect tried even when the emptying failed; both errors thrown. A no-op when Slack isn't on.
    */
   async function leaveSlack(): Promise<void> {
-    if (!slackConnected || !inhouse) return
+    if (!slackConnected || !admin) return
     const failed: unknown[] = []
     // The disconnect first: it is what a later suite would see, and a cancel's close may be cut short.
     try {
-      await link.disconnect(inhouse)
+      await link.disconnect(admin)
       slackConnected = false
     } catch (e) {
       failed.push(e)
@@ -236,7 +231,7 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
    * A hard-killed earlier run can leave Slack connected or the eval workspace full, which a non-Slack case (or
    * another suite) would then run with. Once, at the first case's start (the doors exist only after the eval-brand check):
    * Slack connected is disconnected, a workspace or a listed channel left is emptied, and the report says so. Slack left
-   * connected with no Inhouse app to disconnect it fails the case by name.
+   * connected with no Admin session to disconnect it fails the case by name.
    */
   async function checkSlackAtStart(): Promise<void> {
     if (slackChecked) return
@@ -252,10 +247,10 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
     // run (StartUndoFailed, a reset failure to the runner), so no repeat runs on an earlier run's Slack.
     const failed: unknown[] = []
     if (connected) {
-      if (!inhouse) failed.push(new Error('Slack is still connected from an earlier run, and without the Inhouse app (INHOUSE_EVAL_INHOUSE_ORIGIN and _AUD) it can\'t be disconnected'))
+      if (!admin) failed.push(new Error('Slack is still connected from an earlier run, and without an Admin session (INHOUSE_EVAL_ORIGIN and INHOUSE_EVAL_AUD) it can\'t be disconnected'))
       else {
         try {
-          await link.disconnect(inhouse)
+          await link.disconnect(admin)
         } catch (e) {
           failed.push(e)
         }
@@ -294,10 +289,10 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
     provides,
     serves: (c) => {
       if (!c.plant || plants.includes(c.plant.via)) return null
-      if (c.plant.via === 'slack') return `a Slack plant needs the Inhouse app (${EVAL_INHOUSE_ORIGIN_VAR} and ${EVAL_INHOUSE_AUD_VAR}), which is not set`
+      if (c.plant.via === 'slack') return `a Slack plant needs an Admin session (${EVAL_ORIGIN_VAR} and ${EVAL_AUD_VAR}), which is not set`
       return `planting through ${c.plant.via} needs a per-case dataset on the eval hub (not built)`
     },
-    lacks: (family) => (family === 'slack_post' && !inhouse ? `slack_post: the Inhouse app (${EVAL_INHOUSE_ORIGIN_VAR} and ${EVAL_INHOUSE_AUD_VAR}) is not set` : null),
+    lacks: (family) => (family === 'slack_post' && !admin ? `slack_post: an Admin session (${EVAL_ORIGIN_VAR} and ${EVAL_AUD_VAR}) is not set` : null),
     spentUsd: () => base.spentUsd?.() ?? 0,
     notes: () => [...notes],
     async preflight(cases) {
@@ -312,16 +307,16 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
         // Every planned case's seed, checked by the door's own rules before any paid turn.
         const refused = cases.map((c) => seedRefusal(c, base.personRefusal ? (p) => base.personRefusal(p) : undefined)).filter((w): w is string => w !== null)
         if (refused.length) throw new DoorRefusal(refused.join('; '))
-        // (A Slack case without the Inhouse app never reaches here: it is not run or not served, and the runner stops on
+        // (A Slack case without an Admin session never reaches here: it is not run or not served, and the runner stops on
         // it before the preflight unless the run waived it.)
         await base.ready()
         if (closed) throw closingRefusal()
         await base.writeDoor().now()
-        if (inhouse) {
+        if (admin) {
           await base.slackDoor().read()
-          // One read-only call through the Inhouse app the Slack connect uses (route 70, the Tools page), so a wrong
+          // One read-only call through the Admin session the Slack connect uses (route 70, the Tools page), so a wrong
           // origin or aud stops the run here, not at the first Slack case.
-          await slackShown(inhouse)
+          await slackShown(admin)
         }
         sessions ??= newSessions()
         await sessions.preflight()
@@ -436,12 +431,12 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
           held()
         }
         if (slackCase) {
-          if (!inhouse) throw new Error('a Slack case needs the Inhouse app (INHOUSE_EVAL_INHOUSE_ORIGIN and _AUD)')
+          if (!admin) throw new Error('a Slack case needs an Admin session (INHOUSE_EVAL_ORIGIN and INHOUSE_EVAL_AUD)')
           // A fresh connection per case-repeat (the fake keeps its tokens in memory), the workspace with the case's plant
           // in #support, then the case's listed channels (after its ceiling: the door lists only where posting is on).
           // Marked before the connect: a connect that fails after its callback committed is still disconnected later.
           slackConnected = true
-          connecting = link.connect(inhouse)
+          connecting = link.connect(admin)
           try {
             await connecting
           } finally {

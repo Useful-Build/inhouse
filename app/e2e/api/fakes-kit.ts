@@ -15,7 +15,7 @@ export const SHOPIFY_ACCOUNT = 'shopify:store'
 /** The five scopes the Slack app asks for (P5 plan, "Decisions that bind this phase"). Literal, never read from the code under test. */
 export const SLACK_SCOPES = ['channels:history', 'channels:read', 'chat:write', 'search:read.public', 'users:read'] as const
 
-export const inhouse = actor('inhouse')
+export const admin = actor('admin')
 export const release = actor('release')
 
 export interface McpLogEntry { host: string; path: string; method: string; rpc?: string; tool?: string; session?: string | null }
@@ -122,7 +122,7 @@ export interface Connected {
 
 /** Route A, `mintTestCode` on its authorize URL, then route B: a full Slack connect with no browser. */
 export async function connectSlack(request: APIRequestContext, o: ConnectOptions = {}): Promise<Connected> {
-  const starter = o.starter ?? inhouse
+  const starter = o.starter ?? admin
   const start = await call(request, starter, 'POST', `/api/connect/${encodeURIComponent(o.account ?? SLACK_ACCOUNT)}/start`, { json: {} })
   expect(start.status, start.text).toBe(200)
   const authorizeUrl = start.json.authorizeUrl as string
@@ -132,7 +132,7 @@ export async function connectSlack(request: APIRequestContext, o: ConnectOptions
 }
 
 /** Route B with a callback URL's path and query (its host is the configured redirect URI's, not the test build's). */
-export function callbackOf(request: APIRequestContext, callbackUrl: string, who: Actor = inhouse): Promise<Reply> {
+export function callbackOf(request: APIRequestContext, callbackUrl: string, who: Actor = admin): Promise<Reply> {
   const u = new URL(callbackUrl)
   return call(request, who, 'GET', `${u.pathname}${u.search}`)
 }
@@ -147,7 +147,7 @@ export interface ToolsRead {
   channels: { key: string }[]
 }
 
-export async function readTools(request: APIRequestContext, who: Actor = inhouse): Promise<ToolsRead> {
+export async function readTools(request: APIRequestContext, who: Actor = admin): Promise<ToolsRead> {
   const r = await call(request, who, 'GET', '/api/tools')
   expect(r.status, r.text).toBe(200)
   return r.json as ToolsRead
@@ -157,7 +157,7 @@ export async function readTools(request: APIRequestContext, who: Actor = inhouse
 export async function ensureDisconnected(request: APIRequestContext): Promise<void> {
   const t = await readTools(request)
   if (!t.connected.includes('slack')) return
-  const r = await call(request, inhouse, 'POST', `/api/tools/${encodeURIComponent(SLACK_ACCOUNT)}/disconnect`, { json: {} })
+  const r = await call(request, admin, 'POST', `/api/tools/${encodeURIComponent(SLACK_ACCOUNT)}/disconnect`, { json: {} })
   expect(r.status, r.text).toBe(200)
 }
 
@@ -218,15 +218,15 @@ export const requestAction = async (
  * changes nothing. Slack posts follow the permission path (M2-N, Q3 = A), whatever stage is stored.
  */
 export async function setStage(request: APIRequestContext, stage: 'Watch' | 'Act' | 'Run'): Promise<void> {
-  const r = await putSetting(request, inhouse, 'technical', 'stage', stage)
+  const r = await putSetting(request, admin, 'technical', 'stage', stage)
   expect(r.status, r.text).toBe(200)
 }
 
 /** Lists exactly these channels for notices (Slack must be connected: each added one is checked at Slack). The first of `ids` is the alerts channel when `alerts` is true. */
 export async function setListedChannels(request: APIRequestContext, ids: string[], alerts = false): Promise<void> {
-  const cur = await call(request, inhouse, 'GET', '/api/notify/channels')
+  const cur = await call(request, admin, 'GET', '/api/notify/channels')
   expect(cur.status, cur.text).toBe(200)
-  const r = await call(request, inhouse, 'PUT', '/api/notify/channels', { json: { channelIds: ids, ...(alerts && ids[0] ? { alertsChannelId: ids[0] } : {}), ifRev: cur.json.rev } })
+  const r = await call(request, admin, 'PUT', '/api/notify/channels', { json: { channelIds: ids, ...(alerts && ids[0] ? { alertsChannelId: ids[0] } : {}), ifRev: cur.json.rev } })
   expect(r.status, r.text).toBe(200)
 }
 

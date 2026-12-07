@@ -16,7 +16,6 @@ import { Composer } from '../components/Composer'
 import { daysBefore, fmtCount, fmtMoney, hasAmount, majorOf, partOfDay, type Display } from '../lib/format'
 import { display, nowOf } from '../state/display'
 import { FIRST_DAY_LISTS, flags, listState, todayListsRead } from '../state/derive'
-import { useCan } from '../state/can'
 import { useCtx, useUi } from '../state/store'
 import { FIGURE_QUESTIONS, type SampleSet } from '../state/sample-questions'
 import { useClearDoneSetup, useSetupHidden, setSetupHidden } from '../state/setup-hidden'
@@ -37,7 +36,6 @@ import { TAP } from '../ui/fields'
 import { ListGate } from '../ui/list-state'
 import { isUrgent } from '../ui/severity'
 import { gateOf } from './list-gate'
-import { CHAT_FORBIDDEN } from './chat/notes'
 import { prefersReducedMotion } from './chat/reveal'
 
 /** What each of Today's lists holds, for its error. */
@@ -49,7 +47,6 @@ export function Today() {
   const ctx = useCtx()
   const phone = useUi(s => s.phone)
   const scenario = useUi(s => s.scenario)
-  const canChat = useCan('chat')
   const d = display()
   const now = nowOf()
   const f = flags(ctx)
@@ -127,9 +124,7 @@ export function Today() {
     for (const el of all) el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(0.2, 0, 0, 1)' })
   }, [setupHidden, topPx, settled])
 
-  const composer = canChat
-    ? <Composer variant="today" showToolsLabel={!phone} docked={docked} />
-    : <p data-no-chat role="note" className="m-0 box-border w-full max-w-chat-column rounded-2xl border border-border bg-card px-4.5 py-3.5 text-left text-base text-foreground-3">{CHAT_FORBIDDEN}</p>
+  const composer = <Composer variant="today" showToolsLabel={!phone} docked={docked} />
 
   const box = 'mx-auto box-border w-full max-w-page-wide flex-none px-(--app-pad-x)'
   return (
@@ -153,7 +148,7 @@ export function Today() {
         </div>
       </div>
       <div data-today-part className={cn(box, docked ? 'pb-4' : 'order-4', phone && 'pb-14')}>
-        <TodayContent kind={kind} failing={failing} findings={findings} steps={steps} connects={connects} setupHidden={setupHidden} onHide={() => toggleSetup(true)} summary={summary} canChat={canChat} now={now} d={d} />
+        <TodayContent kind={kind} failing={failing} findings={findings} steps={steps} connects={connects} setupHidden={setupHidden} onHide={() => toggleSetup(true)} summary={summary} now={now} d={d} />
       </div>
       {/* The page fades out under the docked composer; toasts stack above it (data-bottom-dock). */}
       <div data-today-part data-bottom-dock={docked ? '' : undefined}
@@ -223,9 +218,9 @@ function FinishSetup({ left, onShow }: { left: number; onShow: () => void }) {
   )
 }
 
-function TodayContent({ kind, failing, findings, steps, connects, setupHidden, onHide, summary, canChat, now, d }: {
+function TodayContent({ kind, failing, findings, steps, connects, setupHidden, onHide, summary, now, d }: {
   kind: TodayKind; failing: typeof FIRST_DAY_LISTS[number] | null; findings: Problem[]; steps: SetupStep[]; connects: boolean; setupHidden: boolean; onHide: () => void; summary: TodaySummary | null
-  canChat: boolean; now: number; d: Display
+  now: number; d: Display
 }) {
   const ctx = useCtx()
   const { ask, newChat } = useUi.getState()
@@ -241,10 +236,10 @@ function TodayContent({ kind, failing, findings, steps, connects, setupHidden, o
   // claim made from the unread list.
   if (kind === 'cards') return <>
     {failing && <div className={cn(COLUMN, 'mt-7')}><ListGate {...gateOf(ctx.data, failing)} what={LIST_WORDS[failing]} /></div>}
-    <FindingCards findings={findings} canChat={canChat} />
+    <FindingCards findings={findings} />
   </>
 
-  const tryAsking = canChat && <TryAsking samples={samples} onAsk={q => { void ask(q) }} onRoutine={t => newChat(t)} />
+  const tryAsking = <TryAsking samples={samples} onAsk={q => { void ask(q) }} onRoutine={t => newChat(t)} />
   if (kind === 'setup') {
     return <>
       {!setupHidden && <div className={cn(COLUMN, 'mt-7')}><Checklist steps={steps} connects={connects} onHide={onHide} /></div>}
@@ -255,7 +250,7 @@ function TodayContent({ kind, failing, findings, steps, connects, setupHidden, o
   // agent has them; else the sample questions. Never an empty figure, a zero or an "unavailable" box.
   return <>
     {aside > 0 && <div className={cn(COLUMN, 'mt-7')}><EmptyState>Every card is set aside for today. Activity lists them, each with Undo.</EmptyState></div>}
-    {summary && canChat
+    {summary
       ? <Figures summary={summary} samples={samples} now={now} d={d} onAsk={q => { void ask(q) }} onRoutine={t => newChat(t)} />
       : tryAsking}
   </>
@@ -295,7 +290,7 @@ function Loading({ checking }: { checking: boolean }) {
 }
 
 /** What the morning check found: one list, urgent first, then newest. Ask Inhouse asks about the finding's own facts. */
-function FindingCards({ findings, canChat }: { findings: Problem[]; canChat: boolean }) {
+function FindingCards({ findings }: { findings: Problem[] }) {
   const phone = useUi(s => s.phone)
   const { openProblem, ask, setAside } = useUi.getState()
   const tap = phone ? TAP : undefined
@@ -369,7 +364,7 @@ function FindingCards({ findings, canChat }: { findings: Problem[]; canChat: boo
                 <span className="min-w-0 flex-1 text-pretty">Suggested: {p.next}</span>
               </div>
               {/* Ink marks the cards that can't wait (the Urgent ones): the rest take the outline button, so the page says where to start. */}
-              {canChat && <Button variant={urgent ? 'primary' : 'outline'} className={cn('relative z-raised', phone && 'self-start', tap)} aria-label={`Ask Inhouse about ${p.title}`} onClick={askAbout}>Ask Inhouse</Button>}
+              <Button variant={urgent ? 'primary' : 'outline'} className={cn('relative z-raised', phone && 'self-start', tap)} aria-label={`Ask Inhouse about ${p.title}`} onClick={askAbout}>Ask Inhouse</Button>
             </div>
           </article>
         )

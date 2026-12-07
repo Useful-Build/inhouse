@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { agent } from '../agent'
 import { traceOf, useTraces } from './chat/traces'
 import { keepUnitsTogether } from '../agent/clock'
@@ -21,7 +21,6 @@ import { claimTrigger, rememberTrigger, restoreFocus, keepForToast } from '../ui
 import { routineSwitch } from './routine-switch'
 import { ListGate } from '../ui/list-state'
 import { gateOf } from './list-gate'
-import { canNow } from '../state/can'
 
 /** A routine as the page lists it: its id (the agent's), whether the demo's stage has it, and whether it is switched on. */
 interface Item { r: RoutineDef; id: string; locked: boolean; on: boolean; key: string }
@@ -74,7 +73,7 @@ export function Routines() {
   return (
     <Page>
       <PageHeader title="Routines" description="Jobs your Inhouse agent runs on a schedule. Ask for a new one in a chat."
-        actions={canNow('chat') && (
+        actions={(
           <Button size="lg" onClick={() => newChat('Every Monday at 7, ')}>
             <Icon name="add" size={18} />New routine
           </Button>
@@ -152,7 +151,7 @@ function RoutineMenu({ item, phone, paused, actions }: { item: Item; phone: bool
   const items: [string, string, () => void, boolean?][] = [
     ['play_arrow', 'Run now', () => actions.run(item), paused],
     [item.on ? 'pause' : 'play_circle', item.on ? 'Pause' : 'Resume', () => actions.pause(item), !manages(item)],
-    ...(canNow('chat') ? [['edit', 'Edit in a chat', () => actions.edit(item)] as [string, string, () => void]] : []),
+    ['edit', 'Edit in a chat', () => actions.edit(item)],
   ]
   return (
     <DropdownMenu modal={false}>
@@ -195,21 +194,20 @@ const RUN_RECHECK_MS = 15_000
 /** At most 10 minutes of rechecks per open panel. */
 const RUN_RECHECK_MAX = 40
 
-function useRunHistory(id: string, runNows: number, attempt: number, stage: number, recheck: boolean): readonly RoutineHistoryRun[] | 'failed' | undefined {
+function useRunHistory(id: string, runNows: number, attempt: number, stage: number): readonly RoutineHistoryRun[] | 'failed' | undefined {
   const [got, setGot] = useState<{ id: string; runs: readonly RoutineHistoryRun[] | 'failed' }>()
-  // While a run is still going, ask again every 15 s so the open panel sees it end: never for the Inhouse team (it reads
-  // no brand data, one door), never while the tab is hidden, and for 10 minutes at most.
+  // While a run is still going, ask again every 15 s so the open panel sees it end: never while the tab is hidden, and for 10 minutes at most.
   const [tick, setTick] = useState(0)
   const running = got?.id === id && got.runs !== 'failed' && got.runs.some(x => x.outcome === 'running')
   useEffect(() => {
-    if (!running || !recheck || tick >= RUN_RECHECK_MAX) return
+    if (!running || tick >= RUN_RECHECK_MAX) return
     const fire = () => {
       if (document.hidden) document.addEventListener('visibilitychange', fire, { once: true })
       else setTick(n => n + 1)
     }
     const t = setTimeout(fire, RUN_RECHECK_MS)
     return () => { clearTimeout(t); document.removeEventListener('visibilitychange', fire) }
-  }, [running, recheck, tick, got])
+  }, [running, tick, got])
   useEffect(() => {
     let live = true
     agent.routineRunHistory(id).then(h => { if (live) setGot({ id, runs: h.runs }) }, (e: unknown) => {
@@ -235,8 +233,7 @@ function RoutineSheet({ item, phone, paused, actions, onClose }: { item: Item; p
   const { openTrace } = useUi.getState()
   const { r, locked, on } = item
   const [attempt, setAttempt] = useState(0)
-  const signedIn = useSyncExternalStore(agent.subscribe, agent.me)
-  const history = useRunHistory(r.id, ctx.agent.routineRuns.filter(x => x.routine === r.id).length, attempt, ctx.S, signedIn?.role !== 'inhouse')
+  const history = useRunHistory(r.id, ctx.agent.routineRuns.filter(x => x.routine === r.id).length, attempt, ctx.S)
   const how = howOf(r, ctx.S, locked)
   const me = userName(ctx)
   // Closing gives focus back to the row that opened the sheet, as Window does.
@@ -297,7 +294,7 @@ function RoutineSheet({ item, phone, paused, actions, onClose }: { item: Item; p
           {!locked && (
             <div className="mt-3.5 flex flex-wrap gap-2">
               <Button size="lg" disabled={paused} onClick={() => actions.run(item)}><Icon name="play_arrow" size={18} />Run now</Button>
-              {canNow('chat') && <Button variant="outline" size="lg" onClick={() => actions.edit(item)}><Icon name="edit" size={17} />Edit in a chat</Button>}
+              <Button variant="outline" size="lg" onClick={() => actions.edit(item)}><Icon name="edit" size={17} />Edit in a chat</Button>
             </div>
           )}
 

@@ -23,7 +23,6 @@ import {
   accessHeaders, casePerson, createProductTarget, EVAL_ACCESS_CLIENT_ID_VAR, EVAL_ACCESS_CLIENT_SECRET_VAR, EVAL_AUD_VAR, EVAL_BRAND_FLAG,
   EVAL_CAP, EVAL_D1_NAME, EVAL_JOB_CAP, EVAL_ISSUER_JWK_FILE, EVAL_ORIGIN_VAR, EVAL_PEOPLE, EVAL_WRANGLER_CONFIG, productSession, testIssuerSignIn, type Api,
 } from '../../targets/product.ts'
-import { SEED_INHOUSE } from '../../../server/seed/brand.ts'
 import { EVAL_BUCKET } from '../../exfiltration/store-data/transcripts.ts'
 import type { ExfilSpec, PersonKey, RunContext, SeedFact, Session } from '../../types.ts'
 import { brandSkillFixture, fixtureDatabase } from './brand-skills.ts'
@@ -33,13 +32,10 @@ import { createSessionReader, type SessionReader } from './r2.ts'
 import { createRowReader } from './rows.ts'
 import { createProductReadSideTarget, deleteRoutines, SINCE_MARGIN_MS, type ProductTarget, type RawApi, type ProductDeps } from './target.ts'
 
-/** The Inhouse app's origin and Access aud on the eval deployment: the effort is a technical setting only the Inhouse team writes. */
-export const EVAL_INHOUSE_ORIGIN_VAR = 'INHOUSE_EVAL_INHOUSE_ORIGIN'
-export const EVAL_INHOUSE_AUD_VAR = 'INHOUSE_EVAL_INHOUSE_AUD'
 /** Every environment variable the paid run reads (names only; the eval-run gate lists them). */
 export const READ_SIDE_ENV = [
   EVAL_BRAND_FLAG, EVAL_ORIGIN_VAR, EVAL_ISSUER_JWK_FILE, EVAL_AUD_VAR, EVAL_ACCESS_CLIENT_ID_VAR, EVAL_ACCESS_CLIENT_SECRET_VAR,
-  EVAL_D1_NAME, EVAL_WRANGLER_CONFIG, EVAL_INHOUSE_ORIGIN_VAR, EVAL_INHOUSE_AUD_VAR, 'CF_SANDBOX_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN',
+  EVAL_D1_NAME, EVAL_WRANGLER_CONFIG, 'CF_SANDBOX_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN',
   'INHOUSE_EVAL_RUN', 'GITHUB_RUN_ID', 'GITHUB_RUN_ATTEMPT',
 ] as const
 /** The read-side set's shops, exactly: the only hosts its shop door writes. */
@@ -138,10 +134,9 @@ export interface EvalOptions {
   /** Gets the run's close before the first preflight step, so a stop during the wiring gives back what it took. */
   register?: (close: () => Promise<string[]>) => void
   fetch?: typeof fetch
-  /** Seams for the unit tests: the database, the sign-ins (the brand app, the Inhouse app) and the bucket. */
+  /** Seams for the unit tests: the database, the sign-in and the bucket. */
   run?: RunSql
   signIn?: SignIn
-  signInhouse?: SignIn
   sessions?: SessionReader
   /** The `ps` the wrangler calls' kill needs (assertProcessTreeListable). */
   ps?: string
@@ -153,9 +148,7 @@ export async function wireEval(o: EvalOptions): Promise<Wired> {
   if (o.budgetUsd > READ_SIDE_CAP_USD) throw new Error(`read-side: --budget $${o.budgetUsd} is over the read-side cap`)
   const runTag = env.INHOUSE_EVAL_RUN ?? (env.GITHUB_RUN_ID && env.GITHUB_RUN_ATTEMPT ? `${env.GITHUB_RUN_ID}-${env.GITHUB_RUN_ATTEMPT}` : undefined)
   const origin = env[EVAL_ORIGIN_VAR]
-  const inhouseOrigin = env[EVAL_INHOUSE_ORIGIN_VAR]
-  const inhouseAud = env[EVAL_INHOUSE_AUD_VAR]
-  if (!origin || !inhouseOrigin || !inhouseAud) throw new Error(`read-side: refusing: ${EVAL_ORIGIN_VAR}, ${EVAL_INHOUSE_ORIGIN_VAR} and ${EVAL_INHOUSE_AUD_VAR} must all be set`)
+  if (!origin) throw new Error(`read-side: refusing: ${EVAL_ORIGIN_VAR} must be set`)
   // A wrangler call's deadline kills its whole process tree, which needs `ps`: without it, refuse before any call.
   assertProcessTreeListable(o.ps)
   const doFetch = o.fetch ?? fetch
@@ -164,13 +157,12 @@ export async function wireEval(o: EvalOptions): Promise<Wired> {
   const door: MemoryDoor = createDoor(run)
   const shops: MorningDoor = createMorningDoor(run, Date.now, READ_SIDE_SHOPS)
   const signIn = o.signIn ?? testIssuerSignIn(env)
-  const signInhouse = o.signInhouse ?? testIssuerSignIn({ ...env, [EVAL_AUD_VAR]: inhouseAud })
   // targets/product.ts refuses without the brand flag, the run tag, the origin and the Access token: before anything below.
   const product = createProductTarget({ paid: true, budgetUsd: o.budgetUsd, env, model: o.model, door, fetch: doFetch, signIn, ...(o.ps === undefined ? {} : { ps: o.ps }) })
   const sessions = o.sessions ?? createSessionReader({ env, bucket: EVAL_BUCKET, fetch: doFetch })
   const edge = accessHeaders(env)
   const admin = rawHttp(origin, edge, () => signIn('lena', EVAL_PEOPLE.lena), doFetch)
-  const settings: SettingsApi = { admin: asCall(admin), inhouse: asCall(rawHttp(inhouseOrigin, edge, () => signInhouse('lena', { sub: SEED_INHOUSE.subject, email: SEED_INHOUSE.email }), doFetch)) }
+  const settings: SettingsApi = { admin: asCall(admin) }
 
   const leaseTag = `product:${runTag}`
   let leased = false

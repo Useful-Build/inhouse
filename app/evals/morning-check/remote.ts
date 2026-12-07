@@ -87,16 +87,9 @@ export function remoteHttp(edge: Record<string, string>, doFetch: typeof fetch =
 /** One API call as one identity, as the caller's HTTP gives the answer (status and parsed JSON). */
 export type ApiCall = (method: 'GET' | 'PUT' | 'POST', path: string, body?: unknown) => Promise<{ status: number; json: unknown }>
 
-/**
- * Who writes the brand's Default model. Only the Inhouse team writes `g:mode` (server/auth/matrix.ts: a Member never writes
- * technical settings, an Admin only `tm:<id>:on` keys, so the Admin gets 403 admin_read_only). matrix.ts answers a
- * technical row for an Inhouse principal OK, and no gate before the matrix refuses one (server/api/routes-wired.test.ts
- * writes technical `stage` as Inhouse through the whole Worker). So: the Admin (a brand person: reads) and the Inhouse
- * team member, signed in on the build's Inhouse app.
- */
+/** Who writes the brand's Default model: the seeded Admin (a Member never writes technical settings), on the build's one origin. */
 export interface SettingsApi {
   admin: ApiCall
-  inhouse: ApiCall
 }
 
 /** A Default model label (the technical setting `g:mode`'s value): a plain word, never a path or a value with markup. */
@@ -105,8 +98,8 @@ const MODEL_LABEL = /^[A-Za-z]{1,20}$/
 const fail = (what: string, r: { status: number; json: unknown }) => new Error(`morning-check: ${what} answered ${r.status}: ${JSON.stringify(r.json)}`)
 
 /**
- * The brand's Default model (`g:mode`) set to `label` and read back as a brand person (route 12). When it differs: the
- * Inhouse team member's PUT with the setting's own revision, then the read back. Throws when the write is refused or the
+ * The brand's Default model (`g:mode`) set to `label` and read back as the Admin (route 12). When it differs: the
+ * Admin's PUT with the setting's own revision, then the read back. Throws when the write is refused or the
  * value doesn't read back.
  */
 export async function ensureDefaultModel(api: SettingsApi, label: string): Promise<void> {
@@ -120,7 +113,7 @@ export async function ensureDefaultModel(api: SettingsApi, label: string): Promi
   }
   const now = await read()
   if (now?.value !== label) {
-    const put = await api.inhouse('PUT', '/api/settings/technical/g%3Amode', { value: label, ifRev: now?.rev ?? 0 })
+    const put = await api.admin('PUT', '/api/settings/technical/g%3Amode', { value: label, ifRev: now?.rev ?? 0 })
     if (put.status !== 200) throw fail(`setting the Default model to ${label}`, put)
   }
   const after = await read()

@@ -11,7 +11,7 @@
 // argument the tool will receive as a name and its value, in full (unreviewed.ts). Nothing from the tool's own words is on it.
 // S-39: a long value is folded behind "Show all" (its whole text stays on the card, only its height is clamped), and a card
 // whose values hold a joiner character says so in a note: the card holds exactly what is sent.
-import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { agent } from '../../agent'
 import type { ActionCard } from '../../agent/types'
 import type { KeyboardEvent, MouseEvent } from 'react'
@@ -81,14 +81,9 @@ const ICON: Record<ActionCard['state'], string> = {
 }
 
 /**
- * The chat's `ask` part. The Inhouse team has no actions (route 120 refuses them): the part says an action was proposed
- * and reads nothing.
+ * The chat's `ask` part.
  */
 export function AskPart({ actionId }: { actionId: string }) {
-  const inhouse = useSyncExternalStore(agent.subscribe, () => agent.me()?.role === 'inhouse')
-  if (inhouse) {
-    return <div className={cn(ACTION_CARD, 'px-4.5 pt-4 text-sm text-muted-foreground')} data-action-card="hidden">Your Inhouse agent proposed an action here. Only the brand's team can see it.</div>
-  }
   // Keyed by the action: another card is another card (View as switches the chat's part from the Admin's card to the Member's).
   return <AskCard key={actionId} actionId={actionId} />
 }

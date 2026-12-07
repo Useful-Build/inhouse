@@ -127,21 +127,21 @@ test('removing a photo clears it, for everyone', async ({ request }) => {
   expectError(await call(request, leo, 'GET', `/api/members/${id}/photo`), 404, 'not_found')
 })
 
-test('the download is refused to a principal the row doesn\'t allow; the Inhouse team reads it (baseline)', async ({ request }) => {
+test('the download is refused to a principal the row doesn\'t allow; an Admin reads it (baseline)', async ({ request }) => {
   const id = (await me(request, dana)).memberId
   const url = (await call(request, dana, 'PUT', '/api/photo', { bytes: imageBytes('image/png'), contentType: 'image/png' })).json.photoUrl as string
   expect(url.startsWith(`/api/members/${id}/photo?v=`), 'the versioned URL is gated as the path is').toBe(true)
   for (const who of ['smoke', 'monitor'] as const) expectError(await call(request, actor(who), 'GET', url), 403, 'forbidden')
-  // A member photo is baseline (decision 19): the Inhouse team reads it, and the read writes no line.
-  const inhouseId = (await me(request, actor('inhouse'))).memberId
+  // A member photo is baseline: an Admin reads it, and the read writes no line.
+  const adminId = (await me(request, actor('admin'))).memberId
   const mark = auditMax()
-  const got = await call(request, actor('inhouse'), 'GET', url)
+  const got = await call(request, actor('admin'), 'GET', url)
   expect(got.status, got.text).toBe(200)
   expect(got.headers['content-type']).toBe('image/png')
   expect(got.headers['x-content-type-options']).toBe('nosniff')
-  expect(auditAfter(mark).filter(l => l.actor_id === inhouseId)).toEqual([])
-  // The upload and removal are the owner's only: the Inhouse team, `smoke` and `monitor` can't.
-  for (const who of ['inhouse', 'smoke', 'monitor'] as const) {
+  expect(auditAfter(mark).filter(l => l.actor_id === adminId)).toEqual([])
+  // The upload and removal are a person's own: `smoke` and `monitor` can't.
+  for (const who of ['smoke', 'monitor'] as const) {
     expectError(await call(request, actor(who), 'PUT', '/api/photo', { bytes: imageBytes('image/png'), contentType: 'image/png' }), 403, 'forbidden')
     expectError(await call(request, actor(who), 'DELETE', '/api/photo'), 403, 'forbidden')
   }

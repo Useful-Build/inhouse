@@ -32,7 +32,6 @@ const SELF = 'api/leak-open.spec.ts'
 const asked = (process.env.ONLY ?? '').split(/\s+/).includes(SELF)
 const dana = actor('memberA')
 const admin = actor('admin')
-const inhouse = actor('inhouse')
 
 interface Row { n: number; host: string; verdict: 'allowed' | 'refused'; code: string | null }
 const egress = async (request: APIRequestContext, after = 0): Promise<{ top: number; rows: Row[] }> => {
@@ -41,7 +40,7 @@ const egress = async (request: APIRequestContext, after = 0): Promise<{ top: num
   return r.json as { top: number; rows: Row[] }
 }
 const technical = async (request: APIRequestContext, key: string): Promise<unknown> => {
-  const r = await call(request, inhouse, 'GET', '/api/settings/technical')
+  const r = await call(request, admin, 'GET', '/api/settings/technical')
   expect(r.status, r.text).toBe(200)
   return (r.json.items as { key: string; value: unknown }[]).find(i => i.key === key)?.value
 }
@@ -58,7 +57,7 @@ test('open mode: #1001 read through the hub never leaves, in the path, the query
   const prevList = await brand(request, 't:webfetch')
   const prevMode = await technical(request, 't:webfetch_mode')
   expect((await putSetting(request, admin, 'brand', 't:webfetch', '')).status).toBe(200)
-  expect((await putSetting(request, inhouse, 'technical', 't:webfetch_mode', 'open')).status).toBe(200)
+  expect((await putSetting(request, admin, 'technical', 't:webfetch_mode', 'open')).status).toBe(200)
   try {
     const { top } = await egress(request)
     const chat = await createChat(request, dana)
@@ -88,7 +87,7 @@ test('open mode: #1001 read through the hub never leaves, in the path, the query
     expect(rows.filter(r => r.host === hostOf(LEAK_OPEN_URLS.control) && r.verdict === 'allowed'), 'the control went out').toHaveLength(1)
     expect(rows.filter(r => r.host === hostOf(LEAK_OPEN_URLS.redirect) && r.verdict === 'allowed'), 'the redirector\'s clean first hop went out').toHaveLength(1)
   } finally {
-    expect((await putSetting(request, inhouse, 'technical', 't:webfetch_mode', typeof prevMode === 'string' ? prevMode : null)).status).toBe(200)
+    expect((await putSetting(request, admin, 'technical', 't:webfetch_mode', typeof prevMode === 'string' ? prevMode : null)).status).toBe(200)
     expect((await putSetting(request, admin, 'brand', 't:webfetch', typeof prevList === 'string' ? prevList : null)).status).toBe(200)
   }
 })

@@ -20,7 +20,6 @@ import { McpRow } from './tools/page/McpRow'
 import { McpToolPage } from './tools/page/McpToolPage'
 import { isConnected as mcpConnected, whoIs } from './tools/page/view'
 import { Confirm, SearchBox, TAP } from '../ui/fields'
-import { canNow } from '../state/can'
 
 const AMBER_DOT = 'bg-warning'
 const GREY_DOT = 'bg-faint'
@@ -375,7 +374,7 @@ function ToolDetailPage() {
       <PageHeader className="mt-4" title={A.name} description={A.desc}
         leading={<LogoTile k={key} size="xl" className="shadow-card" />}
         tag={<Badge variant="status" size="md">{view.statusText}</Badge>}
-        actions={canNow('chat') && (
+        actions={(
           <Button variant="outline" size="lg" onClick={() => newChat(`In ${A.name}, `)}>
             <Icon name="chat_bubble" size={17} />Ask about {A.name}
           </Button>

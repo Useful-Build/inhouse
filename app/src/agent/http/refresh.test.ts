@@ -11,7 +11,7 @@
 import { describe, expect, test } from 'vitest'
 import { HttpAgent } from './client'
 import type { SocketLike } from './stream/socket'
-import { chatRow, iso, me, reads, server } from './testing/fake-server'
+import { chatRow, iso, reads, server } from './testing/fake-server'
 import type { Routes } from './testing/fake-server'
 
 const NOW = 10_000
@@ -121,16 +121,6 @@ describe('a list page opened reads its list again', () => {
     release()
     await Promise.all([early.whenLoaded(), opened])
     expect(countReads(s.calls, '/api/library?limit=100')).toBe(1)
-  })
-
-  test('the Inhouse team is never asked for a page it opens (one door): the list reads as empty (U-06)', async () => {
-    const { w, routes } = world()
-    w.library = [file('made')]
-    const bare = await loaded({ ...routes, 'GET /api/me': { body: me({ role: 'inhouse' }) } })
-    await bare.agent.refresh('library')
-    expect(countReads(bare.calls, '/api/library?limit=100')).toBe(0)
-    expect(bare.agent.read().resources.library).toEqual({ status: 'ready' })
-    expect(bare.agent.listFiles()).toEqual([])
   })
 })
 
@@ -324,16 +314,6 @@ describe('a refresh never undoes a write, never turns a list into an error, neve
     expect(countReads(h.calls, '/api/library?limit=100')).toBe(3)
     expect(agent.listFiles().map(f => f.id)).toEqual([F('made')])
   })
-
-  test('the Inhouse team: none of the four read on start, its bell never, nor a page it opens (one door)', async () => {
-    const { routes } = world()
-    const { agent, calls } = await loaded({ ...routes, 'GET /api/me': { body: me({ role: 'inhouse' }) } })
-    const four = ['/api/library?limit=100', '/api/today', '/api/activity?limit=100', '/api/notifications']
-    expect(calls.filter(c => four.includes(c.path))).toEqual([])
-    await agent.refresh('notifications')
-    await agent.refresh('library')
-    expect(calls.filter(c => four.includes(c.path))).toEqual([])
-  })
 })
 
 class FakeSocket implements SocketLike {
@@ -394,13 +374,5 @@ describe('a run\'s end reads the lists its work fills', () => {
     const after = calls.slice(before).map(c => c.path)
     expect(after.filter(p => ['/api/library?limit=100', '/api/today', '/api/activity?limit=100', '/api/skills'].includes(p))).toEqual([])
     expect(after.filter(p => p === '/api/notifications')).toHaveLength(1)
-  })
-
-  test('the Inhouse team isn\'t read on a run\'s end it didn\'t ask for', async () => {
-    const { routes } = world()
-    const { calls, sockets } = await attached({ ...routes, 'GET /api/me': { body: me({ role: 'inhouse' }) } })
-    sockets[0].say(finished)
-    await settle(); await settle(); await settle()
-    expect(calls.filter(c => ['/api/library?limit=100', '/api/today', '/api/activity?limit=100', '/api/notifications'].includes(c.path))).toEqual([])
   })
 })

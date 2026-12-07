@@ -12,7 +12,7 @@ import { describe, expect, test } from 'vitest'
 import type { AgentNotice } from '../types'
 import { AgentError } from '../types'
 import { HttpAgent } from './client'
-import { ALL_MODELS, ME_ID, chatRow, iso, me, reads, record, refusal, server, usage } from './testing/fake-server'
+import { ALL_MODELS, ME_ID, chatRow, iso, reads, record, refusal, server, usage } from './testing/fake-server'
 import type { Routes } from './testing/fake-server'
 
 const TURN = 't_AAAAAAAAAAAAAAAAAAAAAA'
@@ -40,14 +40,6 @@ describe('the chat list', () => {
     expect(agent.allChatIds()).toEqual(['c_new', 'c_old', 'c_gone'])
     expect(agent.getSnapshot()).toMatchObject({ chatTitles: { c_new: 'My title' }, chatPinned: { c_new: true }, chatDeleted: { c_gone: true } })
     expect(agent.read().resources.chat).toEqual({ status: 'ready' })
-  })
-
-  test('the Inhouse team is never asked for chats, even on a retry (one door)', async () => {
-    const staff = await loaded({ ...reads({ chats: [chatRow('c1')] }), 'GET /api/me': { body: me({ role: 'inhouse' }) } })
-    await staff.agent.retry('chat')
-    expect(staff.calls.map(c => c.path)).not.toContain('/api/chats?limit=50')
-    expect(staff.agent.allChatIds()).toEqual([])
-    expect(staff.agent.read().resources.chat).toEqual({ status: 'ready' })
   })
 
   test('a 403 on the list is nothing to show, not an error', async () => {
@@ -321,17 +313,6 @@ describe('send, interrupt and stop', () => {
     // The app asks at start, before the first read answers (store.ts).
     expect(await agent.activeRuns()).toEqual([])
     expect(s.calls.map(c => c.path)).toEqual(['/api/me'])
-  })
-
-  // U-12: the Inhouse team's sign-in can't chat, so there is no answer of its own to follow, and route 32 refuses it
-  // without a support grant (a 403 on every page, e2e/real/inhouse-no-chat.spec.ts).
-  test("the run replay is never read for the Inhouse team: it can't chat", async () => {
-    const run = { runId: RUN, chatId: 'c1', lastSeq: 4, live: true }
-    const s = server({ ...reads({ chats: [chatRow('c1')] }), 'GET /api/me': { body: me({ role: 'inhouse' }) }, 'GET /api/runs/active': { body: { runs: [run] } } })
-    const agent = new HttpAgent({ fetch: s.fetch })
-    expect(await agent.activeRuns()).toEqual([])
-    expect(agent.read().resources.meta.status).toBe('ready')
-    expect(s.calls.map(c => c.path)).not.toContain('/api/runs/active')
   })
 
   test('the trace route answers a trace or null for a 404', async () => {

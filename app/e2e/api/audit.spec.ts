@@ -19,7 +19,6 @@ const pages = async (request: APIRequestContext) => (await allPages<Line>(reques
 test('every kind of write adds one line, by a member id, with no name or email in it', async ({ request }) => {
   const adminId = (await me(request, admin)).memberId
   const danaMe = await me(request, dana)
-  const alexId = (await me(request, alex)).memberId
   const who = newIdentity('audit')
 
   let mark = auditMax()
@@ -79,8 +78,8 @@ test('every kind of write adds one line, by a member id, with no name or email i
   const techKey = someKey('technical', 'redacted')
   const techText = 'Signed, Audit Team'
   mark = auditMax()
-  expect((await putSetting(request, alex, 'technical', techKey, techText)).status).toBe(200)
-  expect(JSON.parse(expectOneLine(mark, 'setting.changed', alexId, [techText]).args_json)).toMatchObject({ scope: 'technical', key: techKey, redacted: { len: techText.length } })
+  expect((await putSetting(request, admin, 'technical', techKey, techText)).status).toBe(200)
+  expect(JSON.parse(expectOneLine(mark, 'setting.changed', adminId, [techText]).args_json)).toMatchObject({ scope: 'technical', key: techKey, redacted: { len: techText.length } })
 
   mark = auditMax()
   expect((await call(request, dana, 'PUT', '/api/photo', { bytes: imageBytes('image/png'), contentType: 'image/png' })).status).toBe(200)

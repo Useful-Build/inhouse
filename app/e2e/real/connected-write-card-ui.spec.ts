@@ -18,7 +18,6 @@ import { createChat } from '../api/chat-kit.ts'
 import { hook } from '../api/fakes-kit.ts'
 import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
 
-const inhouse = actor('inhouse')
 const admin = actor('admin')
 const dana = actor('memberA')
 const OPEN = `https://${HOSTS.modern}/open/mcp`
@@ -37,15 +36,15 @@ let danaChat = ''
 /** A connection on the open address with `notes_write` confirmed as a write; its id. */
 async function connect(request: APIRequestContext, slug: string): Promise<string> {
   const id = `mcp:${slug}`
-  const made = await call(request, inhouse, 'POST', '/api/tools/connections', { json: {
+  const made = await call(request, admin, 'POST', '/api/tools/connections', { json: {
     slug, name: 'Notes desk', about: 'Team notes',
     binding: { transport: 'https', path: 'none', destinations: { mcp: OPEN, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }, settings: {} },
   } })
   expect(made.status, made.text).toBe(201)
-  const snap = await call(request, inhouse, 'GET', `/api/tools/connections/${id}/tools`)
+  const snap = await call(request, admin, 'GET', `/api/tools/connections/${id}/tools`)
   expect(snap.status, snap.text).toBe(200)
   const write = (snap.json.tools as { name: string; defHash: string }[]).find(t => t.name === 'notes_write')!
-  const confirmed = await call(request, inhouse, 'PUT', `/api/tools/connections/${id}/tools`, { json: {
+  const confirmed = await call(request, admin, 'PUT', `/api/tools/connections/${id}/tools`, { json: {
     generation: snap.json.generation, ifRev: snap.json.rev, tools: [{ name: 'notes_write', defHash: write.defHash, mode: 'write' }],
   } })
   expect(confirmed.status, confirmed.text).toBe(200)
@@ -126,6 +125,6 @@ test('a big connected write: the admin\'s card shows every value, folds the draf
     expect(sent).toHaveLength(1)
     expect(JSON.stringify(sent[0]!.args)).toBe(JSON.stringify(args))
   } finally {
-    expect([200, 404]).toContain((await call(request, inhouse, 'DELETE', `/api/tools/connections/${id}`)).status)
+    expect([200, 404]).toContain((await call(request, admin, 'DELETE', `/api/tools/connections/${id}`)).status)
   }
 })

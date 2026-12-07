@@ -428,7 +428,7 @@ export function settingsPage(tab: string, env: Env): Page {
       { label: team.length === 1 ? '1 member' : `${team.length} members`, rows: [...team.map(m => {
         const first = m.name.split(' ')[0]
         return withAvatar({ ...SEL(m.name, [m.email, m.title].filter(Boolean).join(' · '), `p:${m.id}`, m.role === 'admin' ? 'Admin' : 'Member', ['Admin', 'Member']), tag: m.status === 'invited' ? 'Invited' : undefined, tagVariant: 'muted', can: 'changeRole', save: v => env.setRole(m.id, v === 'Admin' ? 'admin' : 'member'), confirm: v => removesAdmin(m, v),
-          remove: m.id === me.id || (env.me?.role === 'inhouse' && m.role === 'admin') ? undefined : { label: `Remove ${m.name}`, title: `Remove ${m.name}?`, text: `${first} will lose access to Inhouse. Their past actions stay in the audit log.`, action: 'Remove', go: () => env.removeMember(m.id) } }, m.id)
+          remove: m.id === me.id ? undefined : { label: `Remove ${m.name}`, title: `Remove ${m.name}?`, text: `${first} will lose access to Inhouse. Their past actions stay in the audit log.`, action: 'Remove', go: () => env.removeMember(m.id) } }, m.id)
       }), { ...R('Invite a member', 'New members sign in with their work email.', 'button', 'Invite member', 0, undefined, undefined, env.invite), can: 'invite' }] },
     ] },
     'team-spend': { title: 'Spending limits', sections: [

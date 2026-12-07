@@ -15,7 +15,6 @@ import { actor, call, expectError } from './kit.ts'
 import { auditAfter, auditMax, readSql } from './db.ts'
 import { hook } from './fakes-kit.ts'
 
-const inhouse = actor('inhouse')
 const admin = actor('admin')
 const member = actor('memberA')
 
@@ -32,16 +31,16 @@ const toolsVersion = async (request: APIRequestContext, version: 1 | 2) => {
   expect(r.status, r.text).toBe(200)
 }
 async function prepare(request: APIRequestContext, slug: string) {
-  const r = await call(request, inhouse, 'POST', '/api/tools/connections', { json: body(slug) })
+  const r = await call(request, admin, 'POST', '/api/tools/connections', { json: body(slug) })
   expect(r.status, r.text).toBe(201)
   return r.json as Record<string, any>
 }
 async function remove(request: APIRequestContext, id: string) {
-  const r = await call(request, inhouse, 'DELETE', `/api/tools/connections/${id}`)
+  const r = await call(request, admin, 'DELETE', `/api/tools/connections/${id}`)
   expect([200, 404], r.text).toContain(r.status)
 }
 type Tool = { name: string; hubName: string; defHash: string; mode: string; hidden: string | null; description: string }
-const snapshot = async (request: APIRequestContext, id: string, who = inhouse) => {
+const snapshot = async (request: APIRequestContext, id: string, who = admin) => {
   const r = await call(request, who, 'GET', `/api/tools/connections/${id}/tools`)
   expect(r.status, r.text).toBe(200)
   return r.json as { generation: number; rev: number; list: { fetchedAt: { ms: number }; ttlMs: number; complete: boolean } | null; tools: Tool[] }
@@ -74,7 +73,7 @@ test('the fixture\'s changing tool is hidden end to end, and the Tools page says
     const before = toolOf(first, 'notes_read').defHash
 
     // The Inhouse team confirms two reads for what it saw; the connection is live.
-    const confirmed = await call(request, inhouse, 'PUT', `/api/tools/connections/${id}/tools`, { json: {
+    const confirmed = await call(request, admin, 'PUT', `/api/tools/connections/${id}/tools`, { json: {
       generation: first.generation, ifRev: first.rev,
       tools: [{ name: 'notes_read', defHash: before, mode: 'read' }, { name: 'notes_search', defHash: toolOf(first, 'notes_search').defHash, mode: 'read' }],
     } })
@@ -104,7 +103,7 @@ test('the fixture\'s changing tool is hidden end to end, and the Tools page says
 
     // Confirmed again for the new hash: visible, and the page says nothing changed.
     const now = await snapshot(request, id)
-    const again = await call(request, inhouse, 'PUT', `/api/tools/connections/${id}/tools`, { json: { generation: now.generation, ifRev: now.rev, tools: [{ name: 'notes_read', defHash: after.defHash, mode: 'read' }] } })
+    const again = await call(request, admin, 'PUT', `/api/tools/connections/${id}/tools`, { json: { generation: now.generation, ifRev: now.rev, tools: [{ name: 'notes_read', defHash: after.defHash, mode: 'read' }] } })
     expect(again.status, again.text).toBe(200)
     expect((await call(request, member, 'GET', '/api/tools')).json.details[id]).toMatchObject({ connection: { changed: 0, state: 'live' } })
   } finally {
@@ -121,14 +120,14 @@ test('who reads and who confirms; a confirm for another generation or hash chang
     expectError(await call(request, member, 'GET', `/api/tools/connections/${id}/tools`), 403, 'forbidden')
     const json = { generation: s.generation, ifRev: s.rev, tools: [{ name: 'notes_read', defHash: toolOf(s, 'notes_read').defHash, mode: 'read' }] }
     expectError(await call(request, member, 'PUT', `/api/tools/connections/${id}/tools`, { json }), 403, 'forbidden')
-    expectError(await call(request, inhouse, 'PUT', `/api/tools/connections/${id}/tools`, { json: { ...json, generation: s.generation + 1 } }), 409, 'conflict')
-    expectError(await call(request, inhouse, 'PUT', `/api/tools/connections/${id}/tools`, { json: { ...json, tools: [{ ...json.tools[0], defHash: 'f'.repeat(64) }] } }), 409, 'conflict')
-    expectError(await call(request, inhouse, 'PUT', `/api/tools/connections/${id}/tools`, { json: { ...json, ifRev: s.rev + 1 } }), 409, 'conflict')
+    expectError(await call(request, admin, 'PUT', `/api/tools/connections/${id}/tools`, { json: { ...json, generation: s.generation + 1 } }), 409, 'conflict')
+    expectError(await call(request, admin, 'PUT', `/api/tools/connections/${id}/tools`, { json: { ...json, tools: [{ ...json.tools[0], defHash: 'f'.repeat(64) }] } }), 409, 'conflict')
+    expectError(await call(request, admin, 'PUT', `/api/tools/connections/${id}/tools`, { json: { ...json, ifRev: s.rev + 1 } }), 409, 'conflict')
     expect(toolOf(await snapshot(request, id), 'notes_read')).toMatchObject({ mode: 'new', confirmedHash: null })
     // The control: the same confirm, right, is taken.
-    expect((await call(request, inhouse, 'PUT', `/api/tools/connections/${id}/tools`, { json })).status).toBe(200)
+    expect((await call(request, admin, 'PUT', `/api/tools/connections/${id}/tools`, { json })).status).toBe(200)
     expect(toolOf(await snapshot(request, id), 'notes_read')).toMatchObject({ mode: 'read', confirmedHash: json.tools[0]!.defHash })
-    expectError(await call(request, inhouse, 'GET', '/api/tools/connections/mcp:e2enobodyhere/tools'), 404, 'not_found')
+    expectError(await call(request, admin, 'GET', '/api/tools/connections/mcp:e2enobodyhere/tools'), 404, 'not_found')
   } finally {
     await remove(request, id)
   }

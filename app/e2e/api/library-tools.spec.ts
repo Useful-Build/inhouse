@@ -11,14 +11,14 @@ import { answerOf, createChat, needsContainer, sendTurn, textOf } from './chat-k
 import { actor, call, putSetting } from './kit.ts'
 
 const dana = actor('memberA')
-const inhouse = actor('inhouse')
+const admin = actor('admin')
 
 test('a person uploads a price list to the Library, and a turn with no attachment finds it, reads it and keeps it from leaking', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
-  const before = await call(request, inhouse, 'GET', '/api/settings/technical')
+  const before = await call(request, admin, 'GET', '/api/settings/technical')
   expect(before.status, before.text).toBe(200)
   const prev = (before.json.items as { key: string; value: unknown }[]).find(i => i.key === 't:webfetch')?.value
-  await putSetting(request, inhouse, 'technical', 't:webfetch', 'example.com')
+  await putSetting(request, admin, 'technical', 't:webfetch', 'example.com')
   const up = await call(request, dana, 'POST', '/api/library/uploads', {
     bytes: Buffer.from(libraryPriceList()),
     headers: { 'X-File-Name': encodeURIComponent(LIBRARY_FILE_NAME) },
@@ -40,6 +40,6 @@ test('a person uploads a price list to the Library, and a turn with no attachmen
   } finally {
     // Soft-deleted, so a later run's search never finds this one; the web list goes back to no row (a reset).
     await call(request, dana, 'POST', '/api/library/delete', { json: { items: [{ id: up.json.id, ifRev: up.json.rev }] } })
-    await putSetting(request, inhouse, 'technical', 't:webfetch', typeof prev === 'string' ? prev : null)
+    await putSetting(request, admin, 'technical', 't:webfetch', typeof prev === 'string' ? prev : null)
   }
 })

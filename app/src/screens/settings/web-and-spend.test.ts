@@ -31,7 +31,6 @@ const canOf = (on: readonly string[]): Can => Object.fromEntries(CAN_KEYS.map(k 
 /** What `me().can` says for each role (server/auth: an Admin edits brand and technical settings). */
 const ADMIN = canOf(['editBrandSettings', 'editTechnical', 'invite'])
 const MEMBER = canOf([])
-const INHOUSE = canOf(['editBrandSettings', 'editTechnical'])
 const parses = (key: string, v: unknown) => settingSpec(key)!.value.safeParse(v).success
 
 describe('the web switches (failures 1 and 2)', () => {
@@ -49,18 +48,16 @@ describe('the web switches (failures 1 and 2)', () => {
       }
     })
   }
-  it('an Admin and the Inhouse team flip both and edit the website list, a Member none', () => {
+  it('an Admin flips both and edits the website list, a Member none', () => {
     const r = rows('team-agent', true)
     const control = (title: string, can: Can) => allowance(r.find(x => x.title === title)!, can, true).control
     for (const title of ['Search the web', 'Read web pages']) {
       expect(control(title, ADMIN), `admin ${title}`).toBe(true)
-      expect(control(title, INHOUSE), `inhouse ${title}`).toBe(true)
       expect(control(title, MEMBER), `member ${title}`).toBe(false)
     }
     // The website list is its own section (WebsiteList.tsx), not a row: its Add and Remove follow the same brand-setting rule.
     expect(mayEditWebsites(ADMIN, true)).toBe(true)
     expect(mayEditWebsites(MEMBER, true)).toBe(false)
-    expect(mayEditWebsites(INHOUSE, true)).toBe(true)
     expect(mayEditWebsites(undefined, true), 'no `me()` yet: fail closed').toBe(false)
   })
   it('the Inhouse agent page draws the website list as a section after the web switches, with the saved list and whether any site is open', () => {
@@ -86,12 +83,11 @@ describe('the spend fields (failures 3 to 5)', () => {
       for (const tab of ['team-agent', 'team-data', 'you-general']) expect(rows(tab, product).some(x => x.key === 's:cap' || x.key === 's:job_cap'), tab).toBe(false)
     }
   })
-  it('an Admin and the Inhouse team change both, a Member neither', () => {
+  it('an Admin changes both, a Member neither', () => {
     const r = rows('team-spend', true)
     for (const key of ['s:cap', 's:job_cap']) {
       const row = r.find(x => x.key === key)!
       expect(allowance(row, ADMIN, true).control, key).toBe(true)
-      expect(allowance(row, INHOUSE, true).control, key).toBe(true)
       expect(allowance(row, MEMBER, true).control, key).toBe(false)
     }
   })

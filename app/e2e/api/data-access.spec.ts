@@ -22,7 +22,7 @@ const lines = (text: string) => text.trimEnd().split('\n').map(l => JSON.parse(l
 
 test('retention: everyone reads the periods; an Admin changes them, a Member can\'t', async ({ request }) => {
   // `d:steps`, not `d:chats`: revisions-paging.spec.ts needs `d:chats` never written.
-  for (const who of [admin, dana, alex]) {
+  for (const who of [admin, dana]) {
     const r = await call(request, who, 'GET', '/api/settings/technical')
     expect(r.status, r.text).toBe(200)
   }

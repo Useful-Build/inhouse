@@ -136,10 +136,10 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
   // Read after the first reads, so the chats the runs belong to are known when the app follows them.
   activeRuns = async (): Promise<Awaited<ReturnType<AgentClient['activeRuns']>>> => {
     await this.whenLoaded()
-    // The first read was refused (signed out, not on the team, an Inhouse team account): `whenLoaded` resolves then too,
+    // The first read was refused (signed out, not on the team): `whenLoaded` resolves then too,
     // and the start screen is up, so nothing more is asked.
     if (this.s.res.meta.status !== 'ready') return []
-    // Only a brand's people chat (U-12): the Inhouse team has no answer of its own to follow, and route 32 refuses it.
+    // Only a brand's people chat (U-12): route 32 refuses any other role.
     if (!(BRAND_PERSON_ROLES as readonly string[]).includes(this.s.me?.role ?? '')) return []
     // A run of a chat the first page didn't hold is followed when that chat opens (route 24 names it in `runs`).
     return readActiveRuns(this.http)

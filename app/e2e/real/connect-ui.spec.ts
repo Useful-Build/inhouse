@@ -4,7 +4,7 @@
 // a quiet notice with one plain reason. Every state is checked with axe in light and dark, scrolls no sideways, and is saved as a
 // named screenshot in the run's artifact. Each test makes its own `mcp:<unique>` connection and removes it.
 // It would fail if:
-//  - the entry or the field doesn't show to an Admin as it does to the Inhouse team, or shows to a Member (or a link gives one a field);
+//  - the entry or the field doesn't show to an Admin, or shows to a Member (or a link gives one a field);
 //  - a refusal (a private address, a firewall page, a redirect, a hostile metadata address) shows anything but its one sentence of ours
 //    from the fixed list, or the page leaves the address to fix;
 //  - the sign-in step doesn't name the login page's host before the button, or the button goes to anywhere but the address the
@@ -59,7 +59,7 @@ async function signedIn(page: Page, context: Parameters<typeof signInAs>[0], who
   await open(page, who, hash)
 }
 
-const inhouse = actor('inhouse')
+const admin = actor('admin')
 /** The connections each test made (read off the prepare answer), removed after it. */
 const made: string[] = []
 function trackMade(page: Page) {
@@ -70,7 +70,7 @@ function trackMade(page: Page) {
 }
 test.afterEach(async ({ request }) => {
   for (const id of made.splice(0)) {
-    const r = await call(request, inhouse, 'DELETE', `/api/tools/connections/${id}`)
+    const r = await call(request, admin, 'DELETE', `/api/tools/connections/${id}`)
     expect([200, 404], r.text).toContain(r.status)
   }
 })
@@ -86,23 +86,18 @@ async function nameIt(page: Page): Promise<string> {
   await page.getByLabel('Name', { exact: true }).fill(name)
   return name
 }
-const detailOf = async (request: APIRequestContext, id: string) => (await call(request, inhouse, 'GET', `/api/tools/connections/${id}`)).json as { state: string; name: string }
+const detailOf = async (request: APIRequestContext, id: string) => (await call(request, admin, 'GET', `/api/tools/connections/${id}`)).json as { state: string; name: string }
 
 test.describe('who sees it', () => {
-  test('the Inhouse team and an Admin get "Connect a tool" (and no Request a tool, U-12), and it opens the page; a Member gets neither the button nor a field', async ({ page, context }) => {
-    // An Admin connects tools as the Inhouse team does: the same entry, the same field.
-    for (const who of ['inhouse', 'admin'] as const) {
-      await signedIn(page, context, who, '#/tools')
-      // A request to the Inhouse team is a brand person's (U-12, row 81): the team's own Tools page has none.
-      await expect(main(page).getByRole('button', { name: 'Connect a tool' }), `${who} sees the entry`).toBeVisible()
-      await expect(main(page).getByRole('button', { name: 'Request a tool' })).toHaveCount(0)
-      await main(page).getByRole('button', { name: 'Connect a tool' }).click()
-      await expect(page.getByRole('heading', { level: 1, name: 'Connect a tool' })).toBeVisible()
-      expect(new URL(page.url()).hash).toBe('#/tools/connect')
-      await expect(page.getByLabel('Address', { exact: true })).toBeVisible()
-      await main(page).getByRole('button', { name: 'Tools' }).first().click()
-      await expect(main(page).getByRole('button', { name: 'Connect a tool' })).toBeVisible()
-    }
+  test('an Admin gets "Connect a tool", and it opens the page; a Member gets neither the button nor a field', async ({ page, context }) => {
+    await signedIn(page, context, 'admin', '#/tools')
+    await expect(main(page).getByRole('button', { name: 'Connect a tool' }), 'admin sees the entry').toBeVisible()
+    await main(page).getByRole('button', { name: 'Connect a tool' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Connect a tool' })).toBeVisible()
+    expect(new URL(page.url()).hash).toBe('#/tools/connect')
+    await expect(page.getByLabel('Address', { exact: true })).toBeVisible()
+    await main(page).getByRole('button', { name: 'Tools' }).first().click()
+    await expect(main(page).getByRole('button', { name: 'Connect a tool' })).toBeVisible()
 
     for (const who of ['dana'] as const) {
       await signedIn(page, context, who, '#/tools')
@@ -118,8 +113,8 @@ test.describe('who sees it', () => {
   })
 
   test('the tools by address couldn\'t be read: the page says so plainly, and says nothing when they were read', async ({ page, context }) => {
-    await signInAs(context, 'inhouse')
-    await open(page, 'inhouse', '#/tools')
+    await signInAs(context, 'admin')
+    await open(page, 'admin', '#/tools')
     await expect(main(page).getByRole('heading', { level: 1, name: 'Tools' })).toBeVisible()
     await expect(page.locator('[data-connections-unreadable]'), 'control: a normal read says nothing').toHaveCount(0)
     await page.route('**/api/tools', async route => {
@@ -150,7 +145,7 @@ test.describe('the address step', () => {
 
   test('one quiet line while it checks, then each refusal as one plain sentence of ours, and the address stays to fix', async ({ page, context }) => {
     await watch(page) // before the first open(): an init script only applies to later navigations
-    await signedIn(page, context, 'inhouse', '#/tools/connect')
+    await signedIn(page, context, 'admin', '#/tools/connect')
     await checkBothThemes(page, 'connect-address')
 
     // The first screen's own refusals, before anything is asked.
@@ -190,7 +185,7 @@ test.describe('the address step', () => {
   })
 
   test('an address with no MCP server is offered the built connector choice, and Not now goes back', async ({ page, context }) => {
-    await signedIn(page, context, 'inhouse', '#/tools/connect')
+    await signedIn(page, context, 'admin', '#/tools/connect')
     await paste(page, `https://${HOSTS.rest}/api/v1`)
     await expect(stepOf(page, 'signin')).toHaveAttribute('data-state', 'now')
     await expect(page.getByText(/has no MCP server\./)).toBeVisible()
@@ -207,7 +202,7 @@ test.describe('a key', () => {
     trackMade(page)
     const sent: { url: string; method: string; body: string | null }[] = []
     page.on('request', r => sent.push({ url: r.url(), method: r.method(), body: r.postData() }))
-    await signedIn(page, context, 'inhouse', '#/tools/connect')
+    await signedIn(page, context, 'admin', '#/tools/connect')
     await paste(page, HELPDESK)
 
     // The key step: the ladder shows the whole road; the field is dots with no reveal; where the key goes is shown and editable.
@@ -240,7 +235,7 @@ test.describe('a key', () => {
     expect(await detailOf(request, `mcp:${slug}`)).toMatchObject({ state: 'needs_review' })
 
     // The review: the server's own hints make the two lists; a row opens to the stored words, word for word.
-    const stored = (await call(request, inhouse, 'GET', `/api/tools/connections/mcp:${slug}/tools`)).json as { tools: { name: string; description: string; readOnlyHint: boolean | null }[] }
+    const stored = (await call(request, admin, 'GET', `/api/tools/connections/mcp:${slug}/tools`)).json as { tools: { name: string; description: string; readOnlyHint: boolean | null }[] }
     const reads = stored.tools.filter(t => t.readOnlyHint === true).map(t => t.name).sort()
     const writes = stored.tools.filter(t => t.readOnlyHint !== true).map(t => t.name).sort()
     expect(reads.length + writes.length, 'the helpdesk fixture lists its four tools').toBe(4)
@@ -264,7 +259,7 @@ test.describe('a key', () => {
     await expect(stepOf(page, 'connected')).toContainText(`${writes.length + 1} writes will ask an admin each time.`)
     await expect(page.locator('[data-step]')).toHaveCount(4)
     await checkBothThemes(page, 'connect-connected')
-    const now = (await call(request, inhouse, 'GET', `/api/tools/connections/mcp:${slug}/tools`)).json as { tools: { name: string; mode: string }[] }
+    const now = (await call(request, admin, 'GET', `/api/tools/connections/mcp:${slug}/tools`)).json as { tools: { name: string; mode: string }[] }
     expect(Object.fromEntries(now.tools.map(t => [t.name, t.mode]))).toEqual(Object.fromEntries(stored.tools.map(t => [t.name, reads.includes(t.name) && t.name !== lastRead ? 'read' : 'write'])))
     expect(await detailOf(request, `mcp:${slug}`)).toMatchObject({ state: 'live', name })
     // Nothing of the key anywhere, still.
@@ -284,7 +279,7 @@ test.describe('no sign-in needed', () => {
     // Each project's run takes the connection's default name from the host, and a removed name is never taken again: the phone's
     // run uses the other open server. If the name is taken anyway, the step opens to fix it, and the spec fixes it.
     const address = phone(page) ? `https://${HOSTS.legacy}/mcp` : `${MODERN}/open/mcp`
-    await signedIn(page, context, 'inhouse', '#/tools/connect')
+    await signedIn(page, context, 'admin', '#/tools/connect')
     await paste(page, address)
     const review = stepOf(page, 'review')
     const fix = page.getByRole('button', { name: 'Continue to the tools' })
@@ -323,7 +318,7 @@ test.describe('a sign-in', () => {
   test('the step names the login page\'s host first, Sign in goes to the address the API gave, and the return lands on the tool\'s own page', async ({ page, context, request }) => {
     trackMade(page)
     await stubSignIn(page)
-    await signedIn(page, context, 'inhouse', '#/tools/connect')
+    await signedIn(page, context, 'admin', '#/tools/connect')
     await paste(page, `${MODERN}/mcp`)
     const body = stepOf(page, 'signin')
     await expect(body).toHaveAttribute('data-state', 'now')
@@ -340,8 +335,8 @@ test.describe('a sign-in', () => {
     expect(await detailOf(request, `mcp:${slug}`)).toMatchObject({ state: 'waiting_signin' })
 
     // The callback returns to `/tools/mcp` (it names a connector by what comes before the colon): the page finds its connection, and
-    // since M4-U2a lands on the tool's own page; the team's ladder is a button away.
-    await page.goto(`${originFor('inhouse')}/tools/mcp?connected=1`)
+    // since M4-U2a lands on the tool's own page; the ladder is a button away.
+    await page.goto(`${originFor('admin')}/tools/mcp?connected=1`)
     await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
     expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe('/')
     expect(new URL(page.url()).hash).toBe(`#/tools/mcp:${slug}`)
@@ -352,7 +347,7 @@ test.describe('a sign-in', () => {
   })
 
   test('a login server that needs a registered app asks for its ID and secret, write-only', async ({ page, context }) => {
-    await signedIn(page, context, 'inhouse', '#/tools/connect')
+    await signedIn(page, context, 'admin', '#/tools/connect')
     await paste(page, `${MODERN}/as/noreg/mcp`)
     await expect(stepOf(page, 'signin')).toHaveAttribute('data-state', 'now')
     await expect(page.getByLabel('Client secret', { exact: true })).toHaveAttribute('type', 'password')

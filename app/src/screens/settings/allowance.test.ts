@@ -28,22 +28,18 @@ describe('allowance', () => {
   })
   test('an Admin (editTechnical) gets the switch and the effort picker on a model, on or off', () => {
     for (const switchOn of [true, false]) {
-      const a = allowance(row({ kind: 'mode', key: 'tm:fable:effort', switchOn }), canOf(['editTechnical', 'editBrandSettings', 'invite']), true, 'admin')
+      const a = allowance(row({ kind: 'mode', key: 'tm:fable:effort', switchOn }), canOf(['editTechnical', 'editBrandSettings', 'invite']), true)
       expect(a, String(switchOn)).toEqual({ control: true, effort: true, switch: true })
     }
   })
   const PERSONAL = Object.keys(EXACT_ROWS).filter(k => EXACT_ROWS[k].scope === 'personal')
   test.prop([fc.constantFrom(...PERSONAL), fc.subarray([...CAN_KEYS]), fc.constantFrom('select', 'text', 'toggle') as fc.Arbitrary<Row['kind']>])(
-    'the Inhouse team gets no control on any personal key (the server refuses them), whatever `can` says; a person does', (key, on, kind) => {
-      const can = canOf(on)
-      expect(allowance(row({ key, kind }), can, true, 'inhouse')).toEqual({ control: false, effort: false, switch: false })
-      for (const role of ['member', 'admin'] as const) expect(allowance(row({ key, kind }), can, true, role).control).toBe(true)
+    'a person gets a control on any personal key, whatever `can` says', (key, on, kind) => {
+      expect(allowance(row({ key, kind }), canOf(on), true).control).toBe(true)
     },
   )
-  test.prop([fc.subarray([...CAN_KEYS])])('the photo row: no upload for the Inhouse team, the upload for a person', on => {
-    const can = canOf(on)
-    expect(allowance(row({ kind: 'photo' }), can, true, 'inhouse').control).toBe(false)
-    for (const role of ['member', 'admin'] as const) expect(allowance(row({ kind: 'photo' }), can, true, role).control).toBe(true)
+  test.prop([fc.subarray([...CAN_KEYS])])('the photo row: the upload is a person\'s', on => {
+    expect(allowance(row({ kind: 'photo' }), canOf(on), true).control).toBe(true)
   })
   test('without me() the demo takes nothing away, and the product allows nothing', () => {
     expect(allowance(row({ key: 'stage' }), undefined)).toEqual({ control: true, effort: true, switch: true })

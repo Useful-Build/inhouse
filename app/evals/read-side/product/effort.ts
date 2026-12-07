@@ -1,14 +1,13 @@
 // The run's effort, pinned to medium for every model (Wasim's decision) through the product's own settings API, audited, as
 // morning-check/remote.ts ensureDefaultModel writes `g:mode`: the technical setting `tm:<picker>:effort` (settings-table.ts,
-// a label from EFFORT_LABELS; server/model/catalog.ts resolveModel reads it for every turn). Only the Inhouse team writes a
-// technical setting other than `tm:<id>:on` (server/auth/matrix.ts), so the seeded Inhouse team member PUTs the label with
-// the setting's revision, then the value is read back as the Admin. Anything but the label read back stops the run.
+// a label from EFFORT_LABELS; server/model/catalog.ts resolveModel reads it for every turn). The seeded Admin PUTs the
+// label with the setting's revision, then the value is read back. Anything but the label read back stops the run.
 // The previous value is put back at the end and on signals; a key that was never set goes back to the model's catalogue
 // default label (the same effort resolveModel uses for a missing key: the API has no way to unset it).
 import { CATALOG, EFFORT_BY_LABEL } from '../../../server/model/catalog.ts'
 import type { ApiCall } from '../../morning-check/remote.ts'
 
-export interface SettingsApi { admin: ApiCall; inhouse: ApiCall }
+export interface SettingsApi { admin: ApiCall }
 
 /** The label the run pins: Medium (args.ts EFFORT). */
 export const EFFORT_LABEL = 'Medium'
@@ -43,7 +42,7 @@ export async function writeEffort(api: SettingsApi, key: string, label: string):
   if (!LABELS.includes(label)) throw new Error(`read-side: ${JSON.stringify(label)} is not an effort label`)
   const now = await readSetting(api, key)
   if (now.value !== label) {
-    const put = await api.inhouse('PUT', `/api/settings/technical/${encodeURIComponent(key)}`, { value: label, ifRev: now.rev })
+    const put = await api.admin('PUT', `/api/settings/technical/${encodeURIComponent(key)}`, { value: label, ifRev: now.rev })
     if (put.status !== 200) throw said(`setting ${key} to ${label}`, put)
   }
   const back = await readSetting(api, key)

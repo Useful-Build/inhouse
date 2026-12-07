@@ -14,7 +14,6 @@ import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
 import { actor, call, expectError } from './kit.ts'
 import { fakeState, hook } from './fakes-kit.ts'
 
-const inhouse = actor('inhouse')
 const admin = actor('admin')
 
 const MODERN = `https://${HOSTS.modern}`
@@ -34,12 +33,12 @@ const body = (slug: string, mcp: string) => ({
 async function connect(request: APIRequestContext, mcp: string, modes: Record<string, 'read' | 'write' | 'off'>): Promise<{ slug: string; id: string }> {
   const slug = unique()
   const id = `mcp:${slug}`
-  const p = await call(request, inhouse, 'POST', '/api/tools/connections', { json: body(slug, mcp) })
+  const p = await call(request, admin, 'POST', '/api/tools/connections', { json: body(slug, mcp) })
   expect(p.status, p.text).toBe(201)
-  const s = await call(request, inhouse, 'GET', `/api/tools/connections/${id}/tools`)
+  const s = await call(request, admin, 'GET', `/api/tools/connections/${id}/tools`)
   expect(s.status, s.text).toBe(200)
   const tools = s.json.tools as Tool[]
-  const c = await call(request, inhouse, 'PUT', `/api/tools/connections/${id}/tools`, { json: {
+  const c = await call(request, admin, 'PUT', `/api/tools/connections/${id}/tools`, { json: {
     generation: s.json.generation, ifRev: s.json.rev,
     tools: Object.entries(modes).map(([name, mode]) => ({ name, defHash: tools.find(t => t.name === name)!.defHash, mode })),
   } })
@@ -47,7 +46,7 @@ async function connect(request: APIRequestContext, mcp: string, modes: Record<st
   return { slug, id }
 }
 async function remove(request: APIRequestContext, id: string) {
-  const r = await call(request, inhouse, 'DELETE', `/api/tools/connections/${id}`)
+  const r = await call(request, admin, 'DELETE', `/api/tools/connections/${id}`)
   expect([200, 404], r.text).toContain(r.status)
 }
 
@@ -151,11 +150,11 @@ test('routes 71 and 72 take the connection\'s id: a pause hides its tools until 
     expect([paused.status, paused.json]).toEqual([200, { paused: true }])
     expect(await names()).toEqual([])
     expect(await hub(request, { method: 'callTool', name: `${slug}_notes_search`, args: { query: 'fern' } })).toMatchObject({ ok: false, refusedBy: 'egress' })
-    const resumed = await call(request, inhouse, 'PUT', `/api/tools/${id}/paused`, { json: { paused: false } })
+    const resumed = await call(request, admin, 'PUT', `/api/tools/${id}/paused`, { json: { paused: false } })
     expect([resumed.status, resumed.json]).toEqual([200, { paused: false }])
     expect(await names()).toEqual([`${slug}_notes_search`])
-    expectError(await call(request, inhouse, 'POST', `/api/tools/${id}/disconnect`, { json: {} }), 409, 'conflict', 'not_disconnectable')
-    expectError(await call(request, inhouse, 'PUT', '/api/tools/mcp:e2enobodyhere/paused', { json: { paused: true } }), 404, 'not_found')
+    expectError(await call(request, admin, 'POST', `/api/tools/${id}/disconnect`, { json: {} }), 409, 'conflict', 'not_disconnectable')
+    expectError(await call(request, admin, 'PUT', '/api/tools/mcp:e2enobodyhere/paused', { json: { paused: true } }), 404, 'not_found')
   } finally {
     await remove(request, id)
   }

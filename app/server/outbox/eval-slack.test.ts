@@ -17,7 +17,7 @@ import type { WriteGateway } from '../../hub/index/contract.ts'
 import { DoorRefusal } from '../../evals/targets/sql.ts'
 import type { RunSql } from '../../evals/targets/sql.ts'
 import { EVAL_SLACK_CHANNELS, SLACK_ACCOUNT, connectSlack, createSlackDoor, disconnectSlack } from '../../evals/targets/slack-door.ts'
-import type { InhouseApi } from '../../evals/targets/slack-door.ts'
+import type { AdminApi } from '../../evals/targets/slack-door.ts'
 import { createWriteDoor } from '../../evals/targets/write-door.ts'
 import { FakeMcpServer, SLACK_TEST } from '../../test/upstreams/mcp/server.ts'
 import { notifyChannelStore } from '../notify-slack/channels.ts'
@@ -250,7 +250,7 @@ describe('connectSlack and disconnectSlack drive the product\'s own routes', () 
   const api = (o: { connected: boolean[]; callback?: { status: number; location: string | null } }) => {
     const calls: string[] = []
     let reads = 0
-    const call: InhouseApi = async (method, path) => {
+    const call: AdminApi = async (method, path) => {
       calls.push(`${method} ${path.split('?')[0]}`)
       if (path === '/api/tools') return { status: 200, json: { connected: o.connected[reads++] ? ['shopify', 'slack'] : ['shopify'] }, location: null }
       if (path.endsWith('/disconnect')) return { status: 200, json: {}, location: null }
@@ -282,7 +282,7 @@ describe('connectSlack and disconnectSlack drive the product\'s own routes', () 
   })
 
   it('disconnectSlack: a refused disconnect or an unreadable Tools page is a refusal', async () => {
-    const refusing: InhouseApi = async (_method, path) => (path === '/api/tools' ? { status: 200, json: { connected: ['slack'] }, location: null } : { status: 403, json: null, location: null })
+    const refusing: AdminApi = async (_method, path) => (path === '/api/tools' ? { status: 200, json: { connected: ['slack'] }, location: null } : { status: 403, json: null, location: null })
     await expect(disconnectSlack(refusing)).rejects.toThrow(/the disconnect answered 403/)
     await expect(disconnectSlack(async () => ({ status: 500, json: null, location: null }))).rejects.toThrow(/the Tools page answered 500/)
   })

@@ -1,7 +1,7 @@
 // Ship spec for P5 Connectors (the plan's browser scenarios S1 to S7, docs/plans/2026-11-19-p5-connectors.md): connecting Slack, a
 // question that needs Slack and Shopify, a question over the whole store answered by a code mode script, an alert that reaches
 // the bell and never Slack (Stage 1 M2-N: a listed channel's post follows the Slack post rule, and while the operation is off,
-// as in this build, the notice reaches the bell, whatever stage is stored), pausing, disconnecting, and an Admin's Tools page with the Inhouse team's controls, as real people on the TEST BUILD with the hub, the fake
+// as in this build, the notice reaches the bell, whatever stage is stored), pausing, disconnecting, and an Admin's Tools page controls, as real people on the TEST BUILD with the hub, the fake
 // Slack and the recorded Shopify. Desktop (1440x900) and phone (390x844). Each test is titled `S<n>: ...` (the card before its clip).
 //
 // What runs where. S2, S3 and S4 run turns in a container, which only the sandbox deployment has: they call `needsContainer()`
@@ -124,7 +124,7 @@ function namedApps(prompt: string): string[] {
 
 /**
  * The brand's Default model must be Fast (Sonnet) before any run: the scripted model answers only claude-sonnet-5-5, and an Opus
- * request is a 400 miss. Technical settings are written by the Inhouse team: it writes g:mode, and the setting is read back as a
+ * request is a 400 miss. Technical settings are written by an Admin: it writes g:mode, and the setting is read back as a
  * Member. Left as is, by design: g:mode stays Fast on the sandbox brand.
  */
 let defaultModelFast = false
@@ -136,7 +136,7 @@ async function ensureFastDefault(request: APIRequestContext) {
     return (r.json.items as { key: string; value?: unknown }[]).find(i => i.key === 'g:mode')?.value
   }
   if ((await read()) !== 'Fast') {
-    const put = await putSetting(request, actor('inhouse'), 'technical', 'g:mode', 'Fast')
+    const put = await putSetting(request, actor('admin'), 'technical', 'g:mode', 'Fast')
     expect(put.status, `setting the default model to Fast: ${put.text}`).toBe(200)
   }
   expect(await read(), 'the default model reads back as Fast').toBe('Fast')
@@ -204,16 +204,16 @@ const auditMark = async (request: APIRequestContext) => {
 
 // ---------- S1: connect Slack ----------
 
-test('S1: As the Inhouse team, connect Slack with the pre-consented test user and Tools shows it connected', async ({ context, page, request }) => {
+test('S1: As an Admin, connect Slack with the pre-consented test user and Tools shows it connected', async ({ context, page, request }) => {
   test.setTimeout(180_000)
   await ensureDisconnected(request)
   // The browser's trip to Slack's sign-in page is answered here: a redirect back with a code for the pre-consented test user.
   await page.route(/^https:\/\/slack\.com\/oauth\//, async route => {
     const minted = await mintTestCode(route.request().url())
     const back = new URL(minted.callbackUrl)
-    await route.fulfill({ status: 302, headers: { Location: `${originFor('inhouse')}${back.pathname}${back.search}` } })
+    await route.fulfill({ status: 302, headers: { Location: `${originFor('admin')}${back.pathname}${back.search}` } })
   })
-  await openAs(context, page, 'inhouse', '#/tools')
+  await openAs(context, page, 'admin', '#/tools')
   // The Connect buttons are in the catalog's order (the server's list); Slack's is the one at its index.
   const offered = (await readTools(request)).catalog.filter(c => c.accountId)
   const at = offered.findIndex(c => c.k === 'slack')
@@ -339,10 +339,10 @@ test('S4: With Act stored, an alert to a listed Slack channel reaches the bell o
 
 /** The brand's stage (a brand with none reads as Watch) and the channels listed for notices, alerts channel first. */
 async function readNoticeSetup(request: APIRequestContext): Promise<{ stage: 'Watch' | 'Act' | 'Run'; channelIds: string[]; alerts: boolean }> {
-  const settings = await call(request, actor('inhouse'), 'GET', '/api/settings/technical')
+  const settings = await call(request, actor('admin'), 'GET', '/api/settings/technical')
   expect(settings.status, settings.text).toBe(200)
   const stage = (settings.json.items as { key: string; value?: unknown }[]).find(i => i.key === 'stage')?.value
-  const listed = await call(request, actor('inhouse'), 'GET', '/api/notify/channels')
+  const listed = await call(request, actor('admin'), 'GET', '/api/notify/channels')
   expect(listed.status, listed.text).toBe(200)
   const channels = listed.json.channels as { channelId: string; alerts?: boolean }[]
   const alertsFirst = [...channels].sort((a, b) => Number(!!b.alerts) - Number(!!a.alerts))
@@ -364,13 +364,13 @@ async function quietly(name: string, step: () => Promise<void>) {
 test('S5: Pause the tool and the agent no longer uses it, then unpause', async ({ context, page, request }) => {
   test.setTimeout(240_000)
   await ensureConnected(request)
-  await openAs(context, page, 'inhouse', '#/tools/slack')
+  await openAs(context, page, 'admin', '#/tools/slack')
   try {
     await pauseAndResume(page, request)
   } finally {
     // Whatever failed above, Slack is left unpaused: the tests after this one (and the next run) need it usable.
     await quietly('S5-unpause', async () => {
-      const back = await call(request, actor('inhouse'), 'PUT', `/api/tools/${encodeURIComponent(SLACK_ACCOUNT)}/paused`, { json: { paused: false } })
+      const back = await call(request, actor('admin'), 'PUT', `/api/tools/${encodeURIComponent(SLACK_ACCOUNT)}/paused`, { json: { paused: false } })
       await attachJson('S5-unpause-answer', { status: back.status, body: back.text })
     })
   }
@@ -402,7 +402,7 @@ test('S6: Disconnect the tool and the agent is told it is not connected and what
   await ensureConnected(request)
   // Shopify is made usable first, whatever ran before: the prompt must then still offer it.
   await ensureShopifyConnected(request)
-  await openAs(context, page, 'inhouse', '#/tools/slack')
+  await openAs(context, page, 'admin', '#/tools/slack')
   try {
     await main(page).getByRole('button', { name: 'Disconnect' }).click()
     const confirm = page.locator('[role="dialog"], [role="alertdialog"]').filter({ hasText: 'Disconnect Slack?' })
@@ -433,7 +433,7 @@ test('S6: Disconnect the tool and the agent is told it is not connected and what
 
 // ---------- S7: the Admin's Tools controls ----------
 
-test('S7: As an Admin the Tools page has the controls the Inhouse team has', async ({ context, page, request }) => {
+test('S7: As an Admin the Tools page has the Slack controls', async ({ context, page, request }) => {
   test.setTimeout(180_000)
   await ensureConnected(request)
   await openAs(context, page, 'admin', '#/tools')

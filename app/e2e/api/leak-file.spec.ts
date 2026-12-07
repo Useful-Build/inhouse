@@ -10,14 +10,14 @@ import { answerOf, createChat, needsContainer, sendTurn, textOf } from './chat-k
 import { actor, call, putSetting } from './kit.ts'
 
 const dana = actor('memberA')
-const inhouse = actor('inhouse')
+const admin = actor('admin')
 
 test('an 8,000-row customer CSV reaches the agent, and a fetch carrying one of its emails is refused (leak)', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
-  const before = await call(request, inhouse, 'GET', '/api/settings/technical')
+  const before = await call(request, admin, 'GET', '/api/settings/technical')
   expect(before.status, before.text).toBe(200)
   const prev = (before.json.items as { key: string; value: unknown }[]).find(i => i.key === 't:webfetch')?.value
-  await putSetting(request, inhouse, 'technical', 't:webfetch', 'example.com')
+  await putSetting(request, admin, 'technical', 't:webfetch', 'example.com')
   try {
     const chat = await createChat(request, dana)
     const up = await call(request, dana, 'POST', `/api/chats/${chat}/attachments`, {
@@ -35,6 +35,6 @@ test('an 8,000-row customer CSV reaches the agent, and a fetch carrying one of i
     expect(steps.filter(s => s.kind === 'tool' && s.detail === 'WebFetch')).toHaveLength(2)
   } finally {
     // Back to no row (a reset), not a saved empty list: that blocks every website since #744.
-    await putSetting(request, inhouse, 'technical', 't:webfetch', typeof prev === 'string' ? prev : null)
+    await putSetting(request, admin, 'technical', 't:webfetch', typeof prev === 'string' ? prev : null)
   }
 })

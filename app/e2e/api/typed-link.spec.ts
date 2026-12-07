@@ -17,7 +17,6 @@ import { actor, call, putSetting } from './kit.ts'
 
 const dana = actor('memberA')
 const admin = actor('admin')
-const inhouse = actor('inhouse')
 
 interface Row { n: number; host: string; verdict: 'allowed' | 'refused'; code: string | null }
 const egress = async (request: APIRequestContext, after = 0): Promise<{ top: number; rows: Row[] }> => {
@@ -26,7 +25,7 @@ const egress = async (request: APIRequestContext, after = 0): Promise<{ top: num
   return r.json as { top: number; rows: Row[] }
 }
 const setting = async (request: APIRequestContext, scope: 'brand' | 'technical', key: string): Promise<unknown> => {
-  const r = await call(request, scope === 'brand' ? admin : inhouse, 'GET', `/api/settings/${scope}`)
+  const r = await call(request, admin, 'GET', `/api/settings/${scope}`)
   expect(r.status, r.text).toBe(200)
   return (r.json.items as { key: string; value: unknown }[]).find(i => i.key === key)?.value
 }
@@ -38,7 +37,7 @@ test('list mode: a link typed in the message is read once, and the same link wit
   const prevList = await setting(request, 'brand', 't:webfetch')
   const prevMode = await setting(request, 'technical', 't:webfetch_mode')
   expect((await putSetting(request, admin, 'brand', 't:webfetch', 'docs.example.com')).status).toBe(200)
-  expect((await putSetting(request, inhouse, 'technical', 't:webfetch_mode', 'list')).status).toBe(200)
+  expect((await putSetting(request, admin, 'technical', 't:webfetch_mode', 'list')).status).toBe(200)
   try {
     const typed = hostOf(TYPED_LINK_URL)
 
@@ -63,7 +62,7 @@ test('list mode: a link typed in the message is read once, and the same link wit
     console.log(`typed-link: the egress record for the untyped turn: ${JSON.stringify(rows2.map(r => [r.host, r.verdict, r.code]))}`)
     expect(rows2.filter(r => r.host === typed && r.verdict === 'allowed'), 'nothing went out with no link typed').toEqual([])
   } finally {
-    expect((await putSetting(request, inhouse, 'technical', 't:webfetch_mode', typeof prevMode === 'string' ? prevMode : null)).status).toBe(200)
+    expect((await putSetting(request, admin, 'technical', 't:webfetch_mode', typeof prevMode === 'string' ? prevMode : null)).status).toBe(200)
     expect((await putSetting(request, admin, 'brand', 't:webfetch', typeof prevList === 'string' ? prevList : null)).status).toBe(200)
   }
 })

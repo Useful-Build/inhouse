@@ -204,9 +204,9 @@ export const withPaused = (t: ToolsData | null, key: string, paused: boolean): T
 export const replaceById = (list: MemberRecord[], m: MemberRecord) => (list.some(x => x.id === m.id) ? list.map(x => (x.id === m.id ? m : x)) : [...list, m])
 
 export class HttpAgentBase {
-  /** A 401, or a 403 that says the person isn't on the team (never invited, removed, or an Inhouse team sign-in): the signed-out state, whichever request met it. */
+  /** A 401, or a 403 that says the person isn't on the team (never invited, or removed): the signed-out state, whichever request met it. */
   protected static gone(err: AgentError): boolean {
-    return err.code === 'unauthorized' || (err.code === 'forbidden' && (err.reason === REASON.notInvited || err.reason === REASON.removed || err.reason === REASON.wrongKind))
+    return err.code === 'unauthorized' || (err.code === 'forbidden' && (err.reason === REASON.notInvited || err.reason === REASON.removed))
   }
   /**
    * Route 87's refusals in the page's words: a team skill whose maker has left is deleted, not switched back; and the skill

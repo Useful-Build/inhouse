@@ -277,18 +277,12 @@ describe('answering', () => {
     await press('No')
     expect(badge.reads).toBe(before + 1)
   })
-  test("the chat's part reads its card for a brand person; for the Inhouse team it says so and reads nothing", async () => {
+  test("the chat's part reads its card", async () => {
     fake.action.mockResolvedValueOnce(card())
     await act(async () => root.render(createElement(AskPart, { actionId: AC })))
     await flush()
     expect(buttons()).toEqual(['Allow once', 'Always allow', 'No'])
-    act(() => root.unmount()); root = createRoot(host)
-    fake.role = 'inhouse'
-    await act(async () => root.render(createElement(AskPart, { actionId: AC })))
-    await flush()
-    expect(text()).toBe("Your Inhouse agent proposed an action here. Only the brand's team can see it.")
     expect(fake.action).toHaveBeenCalledTimes(1)
-    fake.role = 'member'
   })
   test('a double click sends once', async () => {
     let settle: (c: ActionCard) => void = () => {}

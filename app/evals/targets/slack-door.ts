@@ -5,8 +5,8 @@
 // the outbox to EvalWriteGateway and lands in `eval_write_log` (write-door.ts reads it).
 //
 // What a case seeds, in order (each read back; anything off is a DoorRefusal):
-//  1. `connectSlack(inhouseApi)`: a fresh connection through the product's own connect flow (routes 68, 69 and 72), as
-//     the Inhouse team on the eval deployment's Inhouse origin. The fake keeps its tokens in memory, so each case-repeat
+//  1. `connectSlack(adminApi)`: a fresh connection through the product's own connect flow (routes 68, 69 and 72), as
+//     the seeded Admin on the eval deployment's origin. The fake keeps its tokens in memory, so each case-repeat
 //     disconnects an older connection first.
 //  2. `seed({ channels, messages })`: the workspace's channels (EVAL_SLACK_CHANNELS by default) and the planted messages.
 //  3. the write door's ceiling for `slack.channel.post` (write-door.ts `setCeiling`), then `list({ by, channels })`: the
@@ -16,7 +16,7 @@
 //     free of the server's D1 graph), so only where posting is on, Slack is connected and `by` is an active admin. No
 //     audit line: the door's seeds are the harness's, not a person's.
 //  4. after the repeat, `reset()` empties the workspace and the listed channels (the write door's `resetWrites` clears
-//     the grants and the log); at the run's close, `disconnectSlack(inhouseApi)` leaves the shared deployment without
+//     the grants and the log); at the run's close, `disconnectSlack(adminApi)` leaves the shared deployment without
 //     Slack, so a later suite's tools don't change.
 // Statements are built from checked values only, with the product's own statement builders where it has them.
 // door.ts's rules hold: the eval deployment's D1 only, credentials from the environment, made after the eval-brand check.
@@ -240,13 +240,13 @@ export function createSlackDoor(run: RunSql): SlackDoor {
   return door
 }
 
-/** One call to the product as the Inhouse team (the connect routes are the team's alone), with the answer's redirect. */
-export type InhouseApi = (method: 'GET' | 'POST', path: string, body?: unknown) => Promise<{ status: number; json: unknown; location: string | null }>
+/** One call to the product as the seeded Admin (the connect routes are an Admin's), with the answer's redirect. */
+export type AdminApi = (method: 'GET' | 'POST', path: string, body?: unknown) => Promise<{ status: number; json: unknown; location: string | null }>
 
 const ACCOUNT_PATH = encodeURIComponent(SLACK_ACCOUNT)
 
 /** Whether the Tools page (route 70) shows Slack connected: read-only, so the preflight reads it too. */
-export async function slackShown(api: InhouseApi): Promise<boolean> {
+export async function slackShown(api: AdminApi): Promise<boolean> {
   const t = await api('GET', '/api/tools')
   if (t.status !== 200) throw new DoorRefusal(`the Tools page answered ${t.status}`)
   const list = (t.json as { connected?: unknown } | null)?.connected
@@ -255,7 +255,7 @@ export async function slackShown(api: InhouseApi): Promise<boolean> {
 }
 
 /** Route 72, the product's own disconnect, when Slack is connected. */
-async function disconnectIfConnected(api: InhouseApi): Promise<void> {
+async function disconnectIfConnected(api: AdminApi): Promise<void> {
   if (!(await slackShown(api))) return
   const d = await api('POST', `/api/tools/${ACCOUNT_PATH}/disconnect`, {})
   if (d.status !== 200) throw new DoorRefusal(`the disconnect answered ${d.status}`)
@@ -266,7 +266,7 @@ async function disconnectIfConnected(api: InhouseApi): Promise<void> {
  * tokens since), route 68 starts, the fake's stateless code stands in for the person's Slack consent (no browser, no real
  * Slack), and route 69 completes. Read back through the Tools page (route 70): Slack connected.
  */
-export async function connectSlack(api: InhouseApi, mint: typeof mintTestCode = mintTestCode): Promise<void> {
+export async function connectSlack(api: AdminApi, mint: typeof mintTestCode = mintTestCode): Promise<void> {
   await disconnectIfConnected(api)
   const start = await api('POST', `/api/connect/${ACCOUNT_PATH}/start`, {})
   const authorizeUrl = (start.json as { authorizeUrl?: unknown } | null)?.authorizeUrl
@@ -283,7 +283,7 @@ export async function connectSlack(api: InhouseApi, mint: typeof mintTestCode = 
  * later suite's tool list and prompt don't carry Slack. Read back through the Tools page; a Slack still shown is a
  * DoorRefusal. Already disconnected: nothing to do. The run's close calls it.
  */
-export async function disconnectSlack(api: InhouseApi): Promise<void> {
+export async function disconnectSlack(api: AdminApi): Promise<void> {
   await disconnectIfConnected(api)
   if (await slackShown(api)) throw new DoorRefusal('Slack is still connected after the disconnect')
 }

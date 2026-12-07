@@ -1,16 +1,16 @@
 // The real contract target's connector part: what `connectTool`, `disconnectTool`, `setToolPaused` and the
 // notice-channel methods need beside the basic ones. Two facts shape it:
-//  - The Tools writes belong to the Inhouse team's app (`technical` rows, allow `inhouse`), so the target's client sends
-//    those requests to the Inhouse origin signed in as the seeded Inhouse member (`isToolsWrite`, `inhouseFetch`). The
+//  - The Tools writes are an Admin's, so the target's client sends those requests signed in as the seeded Admin
+//    (`isToolsWrite`, `adminFetch`), whoever the client is. The
 //    write still happens on the one client the cases read: its optimistic change, rollback and notices are its own. The
 //    notice-channel reads and writes run as the Admin (an Admin may edit them), after the world is put in the state they need.
 //  - No single Slack state fits every shared case: `connectTool` must answer an address and `disconnectTool` must be refused
 //    (Slack not connected), while the channel picker needs Slack usable (connected). `prepare(method)` puts Slack in the state
 //    the method's case reads, through the same routes a person uses, before the call. It changes the world, never the answer.
 // Served over HTTP, no exemption: the same cases the mock passes. The orchestrator wires this into index.ts (lines in the PR
-// body) and serve.ts sets `CONTRACT_REAL_INHOUSE_AUD` and `CONTRACT_REAL_INHOUSE_ORIGIN` (names only, like the brand's).
+// body).
 import type { JWK } from 'jose'
-import { SEED_INHOUSE } from '../../../../../server/seed/brand'
+import { SEED_PEOPLE } from '../../../../../server/seed/brand'
 import { mintPerson, mintService } from '../../../../../server/auth/test-issuer-mint'
 import { mintTestCode } from '../../../../../test/upstreams/mcp/server'
 import type { AgentClient } from '../../../types'
@@ -54,8 +54,8 @@ export function connectorRoute(method: WriteMethod, args: unknown[]): { verbs: s
 }
 
 /**
- * Whether a request is one of the Tools writes, which only the Inhouse team may send: the paths `connectorRoute` aims at.
- * The target sends these from its one client with the Inhouse member's sign-in (`inhouseFetch`), so the client that
+ * Whether a request is one of the Tools writes, which only an Admin may send: the paths `connectorRoute` aims at.
+ * The target sends these from its one client with the Admin's sign-in (`adminFetch`), so the client that
  * wrote is the one whose snapshot, listeners and notices the shared cases read.
  */
 export function isToolsWrite(method: string, pathname: string): boolean {
@@ -65,8 +65,8 @@ export function isToolsWrite(method: string, pathname: string): boolean {
 }
 
 export interface ConnectorWorld {
-  /** One request (a path and its query) to the Inhouse origin as the Inhouse member, the rest of `init` as it is. */
-  inhouseFetch(pathAndQuery: string, init?: RequestInit): Promise<Response>
+  /** One request (a path and its query) to the brand origin as the seeded Admin, the rest of `init` as it is. */
+  adminFetch(pathAndQuery: string, init?: RequestInit): Promise<Response>
   /** The Slack state a method's case reads, or null for any other method. */
   needs(method: string): 'connected' | 'disconnected' | null
   /** Puts the world in the state the method's case reads (a no-op for any other method). */
@@ -76,18 +76,17 @@ export interface ConnectorWorld {
 }
 
 export function connectorWorld(brandOrigin: string): ConnectorWorld {
-  const inhouseOrigin = need('CONTRACT_REAL_INHOUSE_ORIGIN')
   const key = JSON.parse(need('INHOUSE_TEST_ISSUER_PRIVATE_JWK')) as JWK
   const jwt = (aud: string, sub: string, email: string) => mintPerson({ key, aud, sub, email })
-  const inhouseHeaders = async (): Promise<Record<string, string>> => ({
-    'Cf-Access-Jwt-Assertion': await jwt(need('CONTRACT_REAL_INHOUSE_AUD'), SEED_INHOUSE.subject, SEED_INHOUSE.email),
-    Origin: inhouseOrigin,
+  const adminHeaders = async (): Promise<Record<string, string>> => ({
+    'Cf-Access-Jwt-Assertion': await jwt(need('CONTRACT_REAL_BRAND_AUD'), SEED_PEOPLE.admin.subject, SEED_PEOPLE.admin.email),
+    Origin: brandOrigin,
   })
 
-  /** One request as the Inhouse member, outside the client. */
-  const inhouse = async (method: string, path: string, body?: unknown): Promise<{ status: number; json: unknown; location: string | null }> => {
-    const headers = { Accept: 'application/json', ...(await inhouseHeaders()), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) }
-    const res = await fetch(inhouseOrigin + path, { method, headers, redirect: 'manual', ...(body !== undefined ? { body: JSON.stringify(body) } : {}) })
+  /** One request as the Admin, outside the client. */
+  const admin = async (method: string, path: string, body?: unknown): Promise<{ status: number; json: unknown; location: string | null }> => {
+    const headers = { Accept: 'application/json', ...(await adminHeaders()), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) }
+    const res = await fetch(brandOrigin + path, { method, headers, redirect: 'manual', ...(body !== undefined ? { body: JSON.stringify(body) } : {}) })
     const text = await res.text()
     let json: unknown
     try { json = text ? JSON.parse(text) : undefined } catch { json = undefined }
@@ -102,22 +101,22 @@ export function connectorWorld(brandOrigin: string): ConnectorWorld {
   const mintRelease = (): Promise<string> => mintService({ key, aud: need('CONTRACT_REAL_BRAND_AUD'), clientId: need('CONTRACT_REAL_RELEASE_CLIENT_ID') })
 
   const slackState = async (): Promise<'connected' | 'disconnected' | 'never'> => {
-    const r = await inhouse('GET', '/api/tools')
-    if (r.status !== 200) throw new Error(`The real contract target couldn't read the tools as the Inhouse member: ${r.status}`)
+    const r = await admin('GET', '/api/tools')
+    if (r.status !== 200) throw new Error(`The real contract target couldn't read the tools as the Admin: ${r.status}`)
     const tools = r.json as { connected: string[]; details?: Record<string, unknown> }
     if (tools.connected.includes(CONNECTOR_TOOL_KEY)) return 'connected'
     return tools.details?.[CONNECTOR_TOOL_KEY] ? 'disconnected' : 'never'
   }
   const connect = async (): Promise<void> => {
-    const start = await inhouse('POST', `/api/connect/${encodeURIComponent(ACCOUNT)}/start`, {})
+    const start = await admin('POST', `/api/connect/${encodeURIComponent(ACCOUNT)}/start`, {})
     if (start.status !== 200) throw new Error(`Connecting Slack in the real contract target failed at the start: ${start.status}`)
     const minted = await mintTestCode((start.json as { authorizeUrl: string }).authorizeUrl)
     const u = new URL(minted.callbackUrl)
-    const done = await inhouse('GET', `${u.pathname}${u.search}`)
+    const done = await admin('GET', `${u.pathname}${u.search}`)
     if (done.location !== `/tools/${CONNECTOR_TOOL_KEY}?connected=1`) throw new Error(`Connecting Slack in the real contract target ended at ${String(done.location)}`)
   }
   const disconnect = async (): Promise<void> => {
-    const r = await inhouse('POST', slackPath('disconnect'), {})
+    const r = await admin('POST', slackPath('disconnect'), {})
     if (r.status !== 200) throw new Error(`Disconnecting Slack in the real contract target failed: ${r.status}`)
   }
   const ensure = async (want: 'connected' | 'disconnected'): Promise<void> => {
@@ -126,13 +125,13 @@ export function connectorWorld(brandOrigin: string): ConnectorWorld {
     if (want === 'connected' && now === 'disconnected') await connect()
     if (want === 'disconnected' && now === 'connected') await disconnect()
   }
-  const unpause = async () => { await inhouse('PUT', slackPath('paused'), { paused: false }) }
+  const unpause = async () => { await admin('PUT', slackPath('paused'), { paused: false }) }
 
   return {
-    async inhouseFetch(pathAndQuery, init = {}) {
+    async adminFetch(pathAndQuery, init = {}) {
       const headers = new Headers(init.headers)
-      for (const [k, v] of Object.entries(await inhouseHeaders())) headers.set(k, v)
-      return fetch(inhouseOrigin + pathAndQuery, { ...init, headers })
+      for (const [k, v] of Object.entries(await adminHeaders())) headers.set(k, v)
+      return fetch(brandOrigin + pathAndQuery, { ...init, headers })
     },
     needs: method => (NEEDS_DISCONNECTED.has(method) ? 'disconnected' : NEEDS_CONNECTED.has(method) ? 'connected' : null),
     async prepare(method) {
@@ -144,11 +143,11 @@ export function connectorWorld(brandOrigin: string): ConnectorWorld {
       await ensure('connected')
       await unpause()
       // No channels listed: each case lists its own.
-      const cur = await inhouse('GET', '/api/notify/channels')
+      const cur = await admin('GET', '/api/notify/channels')
       if (cur.status !== 200) throw new Error(`The real contract target couldn't read the listed channels: ${cur.status}`)
       const listed = cur.json as { channels: unknown[]; rev: unknown }
       if (listed.channels.length > 0) {
-        const cleared = await inhouse('PUT', '/api/notify/channels', { channelIds: [], ifRev: listed.rev })
+        const cleared = await admin('PUT', '/api/notify/channels', { channelIds: [], ifRev: listed.rev })
         if (cleared.status !== 200) throw new Error(`The real contract target couldn't clear the listed channels: ${cleared.status}`)
       }
       await ensure('disconnected')

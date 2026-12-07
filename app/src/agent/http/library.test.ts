@@ -9,7 +9,7 @@ import { describe, expect, test } from 'vitest'
 import { HttpAgent } from './client'
 import { readLibrary } from './library'
 import { Transport } from './transport'
-import { iso, me, reads, refusal, server } from './testing/fake-server'
+import { iso, reads, refusal, server } from './testing/fake-server'
 import type { Routes } from './testing/fake-server'
 
 /** A file id as the server makes them (`f_` + 22): `F('1')` is `f_1xxxxxxxxxxxxxxxxxxxxx`. */
@@ -40,11 +40,6 @@ describe('reading the Library', () => {
     expect(agent.listFiles(), 'stable between changes').toBe(agent.listFiles())
     expect(agent.read().library.places.map(p => p.id)).toEqual(['chats', 'routines', 'approvals', 'uploads'])
     expect(agent.read().resources.library).toEqual({ status: 'ready' })
-    const staff = await loaded({ ...reads({ library: [file('f1', 1)] }), 'GET /api/me': { body: me({ role: 'inhouse' }) } })
-    await staff.agent.retry('library')
-    expect(staff.calls.map(c => c.path)).not.toContain('/api/library?limit=100')
-    expect(staff.agent.listFiles()).toEqual([])
-    expect(staff.agent.read().resources.library).toEqual({ status: 'ready' })
   })
 })
 

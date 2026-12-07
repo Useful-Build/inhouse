@@ -151,9 +151,9 @@ export const routineRow = (id: string) =>
 
 export const memberIdOf = async (request: APIRequestContext, who: Actor): Promise<string> => (await me(request, who)).memberId
 
-/** The brand's stage, set as the Inhouse team (the technical scope's writer). */
+/** The brand's stage, set as the Admin. */
 export async function setStage(request: APIRequestContext, stage: 'Watch' | 'Act' | 'Run'): Promise<void> {
-  const done = await putSetting(request, actor('inhouse'), 'technical', 'stage', stage)
+  const done = await putSetting(request, actor('admin'), 'technical', 'stage', stage)
   expect(done.status, done.text).toBe(200)
 }
 
