@@ -243,10 +243,27 @@ describe('refusals write nothing (failure 3)', () => {
     expect(text(r)).toBe(ACTION_WORDS.unknownTool)
     // The CLI hands the model `structuredContent` in place of the text, so the words are in it too.
     expect(r.structuredContent).toEqual({ error: 'unknown_operation', message: ACTION_WORDS.unknownTool })
-    // Only the hub's write tools are read (is it a connected tool's write? One-door slice 4: no ceiling row stands in
-    // for that any more); never an admission.
-    expect(methods(w.rpc)).toEqual(['writeTools'])
+    // No connection in the brand's copy: the hub isn't even asked for its write tools (one-door slice 4: the cheap D1
+    // read stands where the ceiling row's did), and there's never an admission.
+    expect(methods(w.rpc)).toEqual([])
     expect(await count()).toBe(0)
+  })
+
+  it('with a connection in the copy, an unknown tool reads the hub\'s write tools once, still before any admission', async () => {
+    await env.DB.prepare(
+      `INSERT INTO tool_connections (account_id, slug, name, about, transport, path, connector, state, trusted, admin_may_sign_in, paused,
+         generation, policy_rev, synced_at_ms, removed, removed_at_ms, req_id)
+       VALUES ('mcp:unknownt', 'unknownt', 'Notes desk', '', 'https', 'none', NULL, 'live', 0, 0, 0, 1, 1, 1, NULL, NULL, 'req_test')`,
+    ).run()
+    try {
+      const w = setup()
+      const r = await call(w, {}, 'shopify_order_delete')
+      expect(r).toMatchObject({ isError: true, structuredContent: { error: 'unknown_operation' } })
+      expect(methods(w.rpc)).toEqual(['writeTools'])
+      expect(await count()).toBe(0)
+    } finally {
+      await env.DB.prepare("DELETE FROM tool_connections WHERE account_id = 'mcp:unknownt'").run()
+    }
   })
 
   it('a call admission refuses (a helper\'s, a hand-made one, other arguments, a fenced turn): refused, nothing written', async () => {

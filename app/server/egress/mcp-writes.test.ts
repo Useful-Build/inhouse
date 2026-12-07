@@ -29,7 +29,7 @@ import { claimStmt, whyRefused } from '../outbox/claim.ts'
 import { outboxFacts } from '../outbox/facts.ts'
 import { argsHaveFormatChars, argsHaveReservedKeys, argsOverCaps, argumentLines, MCP_ARGS_CAPS, mcpArgsRefusal, McpCallArgsSchema } from '../outbox/operations/mcp-tool-call.ts'
 import { openOutbox } from '../outbox/store.ts'
-import { ADMIN, ASKER, HUB_FACTS, OTHER, fresh, requestCtx, rowOf, sendNow, world } from '../outbox/test-support.ts'
+import { ADMIN, ASKER, HUB_FACTS, OTHER, copiedConnection, fresh, requestCtx, rowOf, sendNow, world } from '../outbox/test-support.ts'
 import { ceiling, leftoverSwitchRow, membersApproveSetting } from '../permissions/test-support.ts'
 import { runBatch } from '../db/sql.ts'
 import { ACTION_WORDS, callAction, handleActions } from './actions.ts'
@@ -79,6 +79,8 @@ const list = async (deps: ActionsRouteDeps) => {
 
 beforeEach(async () => {
   await world(db)
+  // A connection in the brand's copy, so the routes ask the fake hub for its write tools at all.
+  await copiedConnection(db, 'mcp:notes')
 })
 
 /**

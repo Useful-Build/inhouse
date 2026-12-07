@@ -26,7 +26,7 @@
 // The daily count isn't a fact here: the outbox's reservation (uses.ts) decides it atomically, and a `run` whose
 // reservation fails becomes `exact` `count`. `claimGuardSql` (claim-guard.ts) states the same rules in SQL for the
 // outbox's claim; a differential property test keeps the two equal.
-import { isCeilingOperation } from '../../shared/packs/installed.ts'
+import { CONNECTED_TOOL_OPERATION, isCeilingOperation } from '../../shared/packs/installed.ts'
 import { membersMayApprove } from './members-approve.ts'
 import { NUDGE_AFTER, POLICY_REV } from './policy.ts'
 import type { Asker, CeilingFacts, DecideCtx, DecideFacts, GrantFacts, Guardrail, Resolved, RoutineRef, Verdict } from './types.ts'
@@ -81,8 +81,11 @@ export function guardrailOf(r: Pick<Resolved, 'effects' | 'records'>, ceiling: P
 export function decideCore(f: DecideFacts, ctx: DecideCtx, r: Resolved): Verdict {
   // The connected tools' write has no ceiling row: steps 1 and 2 don't apply, whatever `f.ceiling` holds for it, and no
   // grant covers it (a grant is made under a ceiling). Its tool's mode is the hub's to check; its `unreviewed` flag
-  // makes every call an exact card at step 4 or 5.
-  const ceiling = isCeilingOperation(r.operation) ? (Object.hasOwn(f.ceiling, r.operation) ? f.ceiling[r.operation] : undefined) : null
+  // makes every call an exact card at step 4 or 5. Only that one key is allowed past the ceiling: any other key that
+  // names no ceiling operation reads as no row and fails closed (`over_ceiling`), as the claim guard does.
+  const ceiling = r.operation === CONNECTED_TOOL_OPERATION
+    ? null
+    : (isCeilingOperation(r.operation) && Object.hasOwn(f.ceiling, r.operation) ? f.ceiling[r.operation] : undefined)
   if (ceiling !== null) {
     if (!ceiling || !ceiling.enabled) return { verdict: 'refuse', reason: 'over_ceiling' }
     if (r.units > ceiling.unitsMax) return { verdict: 'refuse', reason: 'over_limit' }

@@ -25,7 +25,7 @@ import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import type { ConnectionWriteTools } from '../do/brand-agent/write-tools.ts'
 import { POLICY_REV } from '../permissions/policy.ts'
 import { ceiling, insertGrant } from '../permissions/test-support.ts'
-import { ASKER, HUB_FACTS, SHOP_GEN, fresh, tagKey, world } from '../outbox/test-support.ts'
+import { ASKER, HUB_FACTS, SHOP_GEN, copiedConnection, fresh, tagKey, world } from '../outbox/test-support.ts'
 import { timing } from '../outbox/timing.ts'
 import { handleHub, type ReadGatewayLike } from './hub.ts'
 import { ACTION_WORDS } from './actions.ts'
@@ -154,6 +154,8 @@ const logged: Record<string, unknown>[] = []
 beforeEach(async () => {
   logged.length = 0
   await world(db)
+  // A connection in the brand's copy, so the leg asks the fake hub for its write tools at all.
+  await copiedConnection(db, 'mcp:notes')
 })
 
 // The store's facts are never lost on the way through the stub: no test here sees a failed hop to BrandAgent.
@@ -343,6 +345,16 @@ describe('not admitted, or nothing to propose, proposes nothing (failure 5)', ()
     await trusted.run()
     expect(trusted.rpc.calls.filter(c => c.method === 'admitAction')).toHaveLength(1)
     expect(await rows()).toEqual([expect.objectContaining({ operation: 'mcp.tool.call', approver_kind: 'admins', state: 'waiting', tool_use_id: `${trusted.toolUseId}#1` })])
+  })
+
+  it('no operation on and no connection in the copy: the hub is never asked for its write tools, and nothing is admitted', async () => {
+    await ceiling(db, 'shopify.order.tag_add', { enabled: false, perDayMax: 50, loweredRev: 2 })
+    await copiedConnection(db, null)
+    const s = setup([{ data: 1, proposals: [{ tool: 'notes_notes_write', args: { folder: 'ops', text: 'restock' } }] }], { connections: [NOTES(true)] })
+    await s.run()
+    expect(s.rpc.calls.filter(c => c.method === 'writeTools' || c.method === 'admitAction')).toEqual([])
+    expect(s.calls).toEqual([{ name: 'code_run', options: undefined }])
+    expect(await rows()).toEqual([])
   })
 
   it('a script that timed out after a proposal (the hub hands none over) proposes nothing', async () => {

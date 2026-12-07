@@ -24,6 +24,7 @@ import { auditInputSha256 } from '../../shared/protocol/index.ts'
 import type { Admitted, StoredScriptRun } from '../do/brand-agent/invocations.ts'
 import { CODE_RUN_TOOL } from '../do/brand-agent/invocations.ts'
 import { actionsOn, d1Reports, waiterGaveUp } from '../do/brand-agent/asks.ts'
+import { anyToolConnection } from '../db/tool-connections.ts'
 import type { BrandAgentRpc } from '../do/brand-agent/ports.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { itemState } from '../outbox/card.ts'
@@ -66,9 +67,11 @@ export type ScriptLeg =
  * Whether a script may propose a write now: an operation on the ceiling is on, or a trusted connection has a write tool
  * the hub lists now. One-door slice 4: a connected tool's write has no ceiling row, so its own listing stands for it
  * (before, its `mcp.tool.call` row did); a script never reaches an untrusted connection, so only a trusted one counts.
+ * With no connection in the brand's copy the hub isn't asked: a plain read (`anyToolConnection`).
  */
 async function mayPropose(d: ScriptRouteDeps): Promise<boolean> {
   if (await actionsOn(d.db)) return true
+  if (!(await anyToolConnection(d.db))) return false
   return (await d.rpc.writeTools()).some(c => c.trusted && c.writeTools.length > 0)
 }
 

@@ -337,6 +337,20 @@ describe('connected writes and script writes in the Actions line', () => {
     expect((await turnSystemPrompt(prod(['shopify:store'], { connections: true }, false), 't_w_hub_none_2')).actions).toBe(false)
   })
 
+  it('no connection in the copy: the hub is never asked for its write tools, and actions stays false', async () => {
+    let asked = 0
+    const hub = { listWriteTools: async () => { asked++; return { ok: true, value: [DESK_REPLY] } } }
+    const deps: TurnPromptDeps = { ...turnPromptDeps({ DB: env.DB, HUB_CONNECT: hub }, { connections: true }), gateway: accounts('shopify:store') }
+    const p = await turnSystemPrompt(deps, 't_w_no_copy')
+    expect(asked).toBe(0)
+    expect(p.actions).toBe(false)
+    expect(p.text).not.toContain(CONNECTED_WRITES_HEAD)
+    // A connection removed for good counts as none too.
+    await connection({ slug: 'desk', name: 'Help desk', removed: 'removed' })
+    await turnSystemPrompt(deps, 't_w_removed')
+    expect(asked).toBe(0)
+  })
+
   it('a compiled operation on: the script-write words, and no connected-write words without a connected write', async () => {
     const p = await turnSystemPrompt({ ...prod(['shopify:store']), operations: async () => ['shopify.order.tag_add'] }, 't_w_ops')
     expect(p.actions).toBe(true)

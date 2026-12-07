@@ -28,6 +28,7 @@ import { outboxFacts } from '../outbox/facts.ts'
 import { factsView } from '../outbox/detail.ts'
 import type { CardFactsReader } from '../outbox/detail.ts'
 import { operationForTool, OPERATIONS } from '../outbox/operations/index.ts'
+import { anyToolConnection } from '../db/tool-connections.ts'
 import { MCP_ARGS_CAPS, mcpArgsRefusal } from '../outbox/operations/mcp-tool-call.ts'
 import { isCapRefusal, type McpArgsRefusal } from '../../shared/mcp-args-guard.ts'
 import type { ConnectionWriteTools, ListedWriteTool } from '../do/brand-agent/write-tools.ts'
@@ -248,9 +249,11 @@ async function enabledOperations(db: D1Database): Promise<CeilingOperationKey[]>
 /**
  * The connected tools' writes the agent may ask for now: each write tool an Admin confirmed `write` at its pinned hash,
  * of each live, unpaused connection, from the hub now. A name that clashes with a compiled tool is left out (a
- * connection's slug can't be `shopify` or `slack`, so none should).
+ * connection's slug can't be `shopify` or `slack`, so none should). With no connection in the brand's copy, the hub
+ * isn't asked: there are none (`anyToolConnection`).
  */
 async function connectedWrites(d: ActionsRouteDeps): Promise<ConnectionWriteTools[]> {
+  if (!(await anyToolConnection(d.db))) return []
   const compiled = new Set(Object.values(OPERATIONS).map(e => e.tool))
   return (await d.rpc.writeTools()).map(c => ({ ...c, writeTools: c.writeTools.filter(t => !compiled.has(t.hubName)) }))
 }

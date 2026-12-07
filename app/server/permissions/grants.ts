@@ -348,9 +348,12 @@ export function permissionStore({ db, hook = s => s }: { db: D1Database; hook?: 
     : all<ListRow>(db, stmt(`${LIST} AND g.holder = ? ORDER BY g.granted_at_ms DESC, g.id DESC`, POLICY_REV, memberHolder(viewer.memberId))))
 
   return {
-    /** The operations enabled for the brand (N2: none in a deployable build in M1 and M2), for the Tools page. */
+    /**
+     * The operations enabled for the brand (N2: none in a deployable build in M1 and M2), for the Tools page. Only the
+     * ceiling's own: a row left over for the connected tools' write (one-door slice 4: it has none) never comes back.
+     */
     async enabledOperations(): Promise<string[]> {
-      return (await all<{ operation: string }>(db, stmt('SELECT operation FROM permission_ceiling WHERE enabled = 1 ORDER BY operation'))).map(r => r.operation)
+      return (await all<{ operation: string }>(db, stmt('SELECT operation FROM permission_ceiling WHERE enabled = 1 ORDER BY operation'))).map(r => r.operation).filter(isCeilingOperation)
     },
 
     /** This person's live grants; for an admin, every live grant of the brand. Newest first. */

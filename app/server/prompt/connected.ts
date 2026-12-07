@@ -44,6 +44,7 @@ import { withTestShopConnect } from '@test-shop'
 import { plainAnswer } from '../../shared/rpc-answer.ts'
 import { ConnectionAboutSchema, ConnectionNameSchema, ConnectionSlugSchema } from '../../shared/contract/connections.ts'
 import { compiledConnectionsBuild, connectionsOn } from '../api/tool-connections/switch.ts'
+import { anyToolConnection } from '../db/tool-connections.ts'
 import { hubWriteTools } from '../do/brand-agent/write-tools.ts'
 
 export const NO_APPS_LINE = 'No apps are connected yet.'
@@ -227,9 +228,10 @@ export function turnPromptDeps(
   // Whether connected tools' writes can be asked for now: the hub lists at least one write tool an Admin confirmed
   // `write`, on a live, unpaused connection (BrandAgent's own read, do/brand-agent/write-tools.ts), the same read the
   // `actions` server lists them from, so the prompt never names a write it won't list. No binding, or an answer that
-  // can't be read: none.
+  // can't be read: none. No connection in the brand's copy: the hub isn't asked (one cheap read on every turn).
   const connect = (env.HUB_CONNECT as Pick<ConnectGateway, 'listWriteTools'> | undefined) ?? null
   const hubWrites = async () => connect !== null
+    && (await anyToolConnection(env.DB))
     && (await hubWriteTools({ connect, db: env.DB, requestId: `prompt-${crypto.randomUUID()}`, log: entry => console.warn(entry) })).length > 0
   return {
     // In the test and eval builds only, the account read carries the test shop override the reads carry (`@test-shop`,
