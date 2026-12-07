@@ -15,9 +15,8 @@ The block below is generated from the table registry (`app/ops/tables`) by `data
 <!-- stores:start -->
 | Store | Kind | Holds | Personal data | Retention | Export | Deletion | Backup | Accepted keep |
 |---|---|---|---|---|---|---|---|---|
-| `members` | D1 table | Team members (each a Member or an Admin) and service accounts; a row of the retired team sign-in stays, signing no one in, until a later release removes it | Name, email, title, sign-in subject, photo key | Kept while the deployment lives | Yes | Name and email removed; the member id stays | Nightly, exact |  |
+| `members` | D1 table | Team members (each a Member or an Admin) and service accounts; a row of the retired team sign-in is kept as a removed Admin with no email or sign-in, so old lines still name it | Name, email, title, sign-in subject, photo key | Kept while the deployment lives | Yes | Name and email removed; the member id stays | Nightly, exact |  |
 | `settings` | D1 table | Brand and personal settings | Personal settings; an approver setting names a member id | Kept while the deployment lives | Yes | Rows that belong to the person deleted | Nightly, exact |  |
-| `support_grants` | D1 table | Support access the brand granted | Member ids of who granted and ended it | Kept while the deployment lives | Yes | Kept: the access history keeps the member id, which no longer names anyone | Nightly, exact |  |
 | `audit_log` | D1 table | The audit log | Member ids only | Never shortened | Yes | Kept: the audit log is never shortened or edited | Nightly, exact (rows only added) |  |
 | `photos/` | R2 prefix | Member photos | Photo bytes | Replaced on upload; deleted with the person | Yes | Objects that belong to the person deleted | Not backed up |  |
 | `chats` | D1 table | Chats | Owner id, titles | Chats setting (default 12 months) from last activity; deleted chats 30 days after deletion | Yes | Deleted with all of the person's own chats, deleted ones included | Nightly, copied in pages (may lag the snapshot by minutes) |  |
@@ -63,7 +62,6 @@ The block below is generated from the table registry (`app/ops/tables`) by `data
 | `SignIn` | Durable Object | The connector hub’s sealed tokens and pending OAuth state | Member ids of who connected or started connecting | Credentials kept while connected. Pending items expire | No | The brand connection stays. Member ids no longer identify the deleted person | Not restored: reconnect |  |
 | `ShopifyWriteSignIn` | Durable Object | The connector hub’s sealed token for the separate Shopify write app | None | Kept while the write app is configured | No | Kept: no personal data | Not restored: granted again on the next write |  |
 | `privacy_requests` | D1 table | Shopify privacy requests and their status | Shopify customer and order IDs while open | Request record kept while the deployment lives; customer and order IDs cleared on close | No | Kept: no team member ID | Nightly, exact |  |
-| `team_requests` | D1 table | Requests to the support team | Requester id, request text and subject | Kept while the deployment lives or until the requester is deleted | Yes | Rows that belong to the person deleted | Nightly, copied in pages (may lag the snapshot by minutes) |  |
 | `brand_skills` | D1 table | Skills written by the brand | Maker and editor ids, skill description and instructions | Kept until the skill is deleted | Yes | A skill only the deleted member used is deleted; a skill shared with the team stays, with their maker and editor links cleared | Nightly, exact | Skill description and instructions |
 | `permission_ceiling` | D1 table | Which actions the agent may take at all, and their daily limits | Member ID of who last changed it | Kept while the deployment lives | Yes | Kept: the member ID no longer identifies the deleted person | Nightly, exact |  |
 | `permission_grants` | D1 table | "Always allow" permissions, live and ended | Member IDs of the holder and of who granted and ended it | Kept while the deployment lives | Yes | The person's own permissions are deleted. Others keep who granted or ended them, which no longer identifies the deleted person | Nightly, exact |  |
@@ -92,16 +90,13 @@ The block below is generated from the table registry (`app/ops/tables`) by `data
   leaves them within that window.
 - **Export**: "Export workspace data" (Data and privacy, route 95, Admins only) holds the stores marked yes, for the Admin asking: the
   brand's shared data whole (the audit log, the deletion log, usage, activity, routines, Today, the Library,
-  brand skills, and the retired tables below) and only the brand's own part of the rest: brand settings and memory (active or
+  brand skills) and only the brand's own part of the rest: brand settings and memory (active or
   waiting), and the caller's own personal settings, memories, photo and chats (with their messages, tool calls, files
   and file bytes). Never another person's personal rows. `members` holds person rows only, with the Members page's
   fields (no sign-in subject, no service row). Admins are not an exception: nobody gets another person's chats or
   personal rows. Each store's rule is in `app/ops/export/brand-for-caller.ts` (interim default, standing decision 10
   of the [2026-11-22 master plan](history/2026-11-22-master-plan.md)). The ops CLI's brand export holds every store marked yes, whole. A person's export
   holds what names them.
-- **Retired tables**: the app no longer uses `support_grants` or `team_requests`, but the backup, person deletion and
-  the export still carry them until Release 2 drops the tables and their `app/ops/` entries (decision
-  [0032](decisions/0032-one-door-two-roles.md)). Their lines leave this map with the migration.
 - **Deletion**: a person's deletion pseudonymises their member row (the id stays, so the audit log keeps naming them by
   id only), removes what they own and keeps references to their id. The accepted keeps say where free text that may
   name them stays, and why.

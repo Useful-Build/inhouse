@@ -126,7 +126,7 @@ describe('the run refuses what it can\'t finish (failures 5 and 6)', () => {
     if (!('ok' in r)) throw new Error(`plan refused: ${r.refused}`)
     expect(Object.keys(r.ok.counts).sort()).toEqual(['members', 'photos/', 'settings'])
     await expect(planPersonDeletion(deps({ registry, rules: { ...deletionRules, memories_fts: { action: 'keep', why: 'x' } } }), { memberId: seeded.members.dana })).rejects.toThrow(/memories_fts is derived/)
-    await expect(planPersonDeletion(deps({ registry: [...coreTables, ...p8Tables], rules: { ...deletionRules, support_grants: { action: 'derived', why: 'x' } } }), { memberId: seeded.members.dana })).rejects.toThrow(/support_grants/)
+    await expect(planPersonDeletion(deps({ registry: [...coreTables, ...p8Tables], rules: { ...deletionRules, settings: { action: 'derived', why: 'x' } } }), { memberId: seeded.members.dana })).rejects.toThrow(/settings/)
   })
 })
 

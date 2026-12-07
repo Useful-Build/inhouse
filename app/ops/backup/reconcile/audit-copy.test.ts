@@ -23,7 +23,7 @@ const e = env as Env & { RESTORE_DB: D1Database; TEST_MIGRATIONS: D1Migration[] 
 const T = 1_800_000_000_000
 const at = (nowMs: number) => ({ actorId: SYSTEM_MEMBER_ID, requestId: `req-copy-${nowMs}`, nowMs })
 // No deletion is logged here, so the replay has nothing to do; the BrandAgent is left out (no recovery time to record).
-const registry = tables.filter(t => ['members', 'settings', 'support_grants', 'audit_log', 'photos/', 'backups/', 'restore/', 'deletion-log/'].includes(t.name))
+const registry = tables.filter(t => ['members', 'settings', 'audit_log', 'photos/', 'backups/', 'restore/', 'deletion-log/'].includes(t.name))
 let record: RestoreRecord
 let backupMaxId: number
 let copied: Record<string, unknown>[]

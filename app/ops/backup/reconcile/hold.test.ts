@@ -47,7 +47,7 @@ const B = T + 3_600_000
 /** The live BrandAgent's pause generation at the backup: the backup's gate holds it. */
 const LIVE_GEN = 4
 const at = (nowMs: number, actorId = SYSTEM_MEMBER_ID) => ({ actorId, requestId: `req-hold-${nowMs}`, nowMs })
-const registry = tables.filter(t => ['members', 'settings', 'support_grants', 'audit_log', 'photos/', 'backups/', 'restore/', 'deletion-log/'].includes(t.name))
+const registry = tables.filter(t => ['members', 'settings', 'audit_log', 'photos/', 'backups/', 'restore/', 'deletion-log/'].includes(t.name))
 const ME = { memberId: ASKER, role: 'member' as const }
 
 let now = T

@@ -3,8 +3,8 @@
 //  1. the health route's list of shipped migrations misses a file (its migration signal would pass with one unapplied);
 //  2. the audit log can be edited or shortened: an UPDATE or a DELETE, from a handler or a migration-shaped statement;
 //  3. the service rows are missing or have no fixed ids;
-//  4. the members table takes a row the design forbids (a person with no role, a service row with no name, two open
-//     rows for one email).
+//  4. the members table takes a row the design forbids (a person with no role, a service row with no name, a row of the
+//     retired team kind, two open rows for one email).
 import { env } from 'cloudflare:workers'
 import type { D1Migration } from 'cloudflare:test'
 import { describe, expect, it } from 'vitest'
@@ -79,9 +79,10 @@ describe('the service rows (failure 3)', () => {
 describe('the members table refuses what the design forbids (failure 4)', () => {
   const insert = (cols: string, values: string) => db.prepare(`INSERT INTO members (${cols}, created_at_ms) VALUES (${values}, 1)`).run()
 
-  it('a person needs a role, an inhouse row has none, a service row needs its name', async () => {
+  it('a person needs a role, a service row needs its name, and the retired team kind is refused', async () => {
     await expect(insert('id, kind, status', "'m_p1', 'person', 'invited'")).rejects.toThrow(/CHECK/)
-    await expect(insert('id, kind, role, status', "'m_i1', 'inhouse', 'admin', 'active'")).rejects.toThrow(/CHECK/)
+    await expect(insert('id, kind, status', "'m_i1', 'inhouse', 'active'")).rejects.toThrow(/CHECK/)
+    await expect(insert('id, kind, role, status', "'m_i2', 'inhouse', 'admin', 'active'")).rejects.toThrow(/CHECK/)
     await expect(insert('id, kind, status', "'m_s1', 'service', 'active'")).rejects.toThrow(/CHECK/)
     await expect(insert('id, kind, role, status, service_name', "'m_s2', 'service', 'member', 'active', 'smoke'")).rejects.toThrow(/UNIQUE/)
   })

@@ -41,10 +41,11 @@ const uniq = () => `${++u}x${Math.random().toString(36).slice(2, 8)}`
 const runId = () => `r_${uniq().padEnd(22, 'A').slice(0, 22)}`
 const turnId = () => `t_${uniq().padEnd(22, 'B').slice(0, 22)}`
 
+/** A person, or a retired team row as migration 0902 left it (a removed Admin with no email). */
 async function member(kind: 'person' | 'inhouse' = 'person', status = 'active'): Promise<string> {
   const id = `m_${uniq()}`
-  await db.prepare('INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, ?, ?, ?, ?, 1)')
-    .bind(id, kind, kind === 'person' ? 'member' : null, status, `Name ${id}`).run()
+  await db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', ?, ?, ?, 1)")
+    .bind(id, kind === 'person' ? 'member' : 'admin', kind === 'person' ? status : 'removed', `Name ${id}`).run()
   return id
 }
 async function chat(owner: string): Promise<string> {

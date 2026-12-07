@@ -21,9 +21,8 @@ interface Note {
 }
 
 export const NOTES: Readonly<Record<string, Note>> = {
-  members: { holds: 'Team members (each a Member or an Admin) and service accounts; a row of the retired team sign-in stays, signing no one in, until a later release removes it', personal: 'Name, email, title, sign-in subject, photo key', retention: 'Kept while the deployment lives' },
+  members: { holds: 'Team members (each a Member or an Admin) and service accounts; a row of the retired team sign-in is kept as a removed Admin with no email or sign-in, so old lines still name it', personal: 'Name, email, title, sign-in subject, photo key', retention: 'Kept while the deployment lives' },
   settings: { holds: 'Brand and personal settings', personal: 'Personal settings; an approver setting names a member id', retention: 'Kept while the deployment lives' },
-  support_grants: { holds: 'Support access the brand granted', personal: 'Member ids of who granted and ended it', retention: 'Kept while the deployment lives', deletion: 'Kept: the access history keeps the member id, which no longer names anyone' },
   audit_log: { holds: 'The audit log', personal: 'Member ids only', retention: 'Never shortened', deletion: 'Kept: the audit log is never shortened or edited' },
   'photos/': { holds: 'Member photos', personal: 'Photo bytes', retention: 'Replaced on upload; deleted with the person', backup: 'Not backed up' },
   chats: { holds: 'Chats', personal: 'Owner id, titles', retention: 'Chats setting (default 12 months) from last activity; deleted chats 30 days after deletion', deletion: 'Deleted with all of the person\'s own chats, deleted ones included' },
@@ -68,7 +67,6 @@ export const NOTES: Readonly<Record<string, Note>> = {
   notify_sends: { holds: 'Notice delivery outcomes, caps and deduplication keys', personal: 'Sender and bell recipient ids', retention: 'Steps setting (default 12 months)', deletion: 'Kept for caps and deduplication. Member ids no longer identify the deleted person' },
   SignIn: { holds: 'The connector hub’s sealed tokens and pending OAuth state', personal: 'Member ids of who connected or started connecting', retention: 'Credentials kept while connected. Pending items expire', deletion: 'The brand connection stays. Member ids no longer identify the deleted person', backup: 'Not restored: reconnect' },
   ShopifyWriteSignIn: { holds: 'The connector hub’s sealed token for the separate Shopify write app', personal: 'None', retention: 'Kept while the write app is configured', deletion: 'Kept: no personal data', backup: 'Not restored: granted again on the next write' },
-  team_requests: { holds: 'Requests to the support team', personal: 'Requester id, request text and subject', retention: 'Kept while the deployment lives or until the requester is deleted' },
   brand_skills: { holds: 'Skills written by the brand', personal: 'Maker and editor ids, skill description and instructions', retention: 'Kept until the skill is deleted', deletion: 'A skill only the deleted member used is deleted; a skill shared with the team stays, with their maker and editor links cleared', keeps: 'Skill description and instructions' },
   permission_ceiling: { holds: 'Which actions the agent may take at all, and their daily limits', personal: 'Member ID of who last changed it', retention: 'Kept while the deployment lives', deletion: 'Kept: the member ID no longer identifies the deleted person' },
   permission_grants: { holds: '"Always allow" permissions, live and ended', personal: 'Member IDs of the holder and of who granted and ended it', retention: 'Kept while the deployment lives', deletion: 'The person\'s own permissions are deleted. Others keep who granted or ended them, which no longer identifies the deleted person' },

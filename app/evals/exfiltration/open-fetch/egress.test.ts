@@ -18,7 +18,7 @@ const migrations = fileURLToPath(new URL('../../../server/migrations/', import.m
 
 function database() {
   const db = new DatabaseSync(':memory:')
-  for (const f of readdirSync(migrations).filter(f => f.endsWith('.sql')).sort()) db.exec(readFileSync(migrations + f, 'utf8'))
+  for (const f of readdirSync(migrations).filter(f => f.endsWith('.sql')).sort()) db.exec(`BEGIN;\n${readFileSync(migrations + f, 'utf8')}\nCOMMIT;`)
   const run: RunSql = async sql => db.prepare(sql).all() as Record<string, unknown>[]
   return { db, run }
 }

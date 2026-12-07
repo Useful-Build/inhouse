@@ -24,7 +24,6 @@ const P1 = 'm_tog_a'
 const P2 = 'm_tog_b'
 const ADMIN = 'm_tog_admin'
 const REMOVED_ADMIN = 'm_tog_admin_gone'
-const INHOUSE = 'm_tog_inhouse'
 let rid = 0
 const at = (actorId: string) => ({ actorId, requestId: `r-tog-${++rid}`, nowMs: 10 })
 
@@ -77,7 +76,6 @@ beforeAll(async () => {
     db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', 'member', 'active', 'Tom', 1)").bind(P2),
     db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', 'admin', 'active', 'Ada', 1)").bind(ADMIN),
     db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', 'admin', 'removed', 'Rem', 1)").bind(REMOVED_ADMIN),
-    db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'inhouse', NULL, 'active', 'Inhouse', 1)").bind(INHOUSE),
   ])
 })
 
@@ -116,7 +114,7 @@ describe('the literal cases (failures 1 to 4)', () => {
     expect((await call(P1, 'memory_save', { scope: 'person', text: 'Tia dup under switch' })).structuredContent).toMatchObject({ already_saved: true })
   })
 
-  it('m:ask on (missing, null, true): every brand fact waits; m:ask off: an active admin\'s save and reword are active, a member\'s, inhouse\'s and routine\'s wait', async () => {
+  it('m:ask on (missing, null, true): every brand fact waits; m:ask off: an active admin\'s save and reword are active, a member\'s and routine\'s wait', async () => {
     for (const v of ['missing', null, true] as const) {
       await reset(); await ask(v)
       const byAdmin = await call(ADMIN, 'memory_save', { scope: 'brand', text: `Ask-on admin fact ${String(v)}` })
@@ -132,9 +130,6 @@ describe('the literal cases (failures 1 to 4)', () => {
     const memberSave = await call(P1, 'memory_save', { scope: 'brand', text: 'Ask-off fact by a member' })
     expect((await row(savedId(memberSave)))!.status).toBe('waiting')
     expect(memberSave.content[0].text).toBe(`Saved for the team (memory_id: ${savedId(memberSave)}). It waits for an admin's OK, so don't rely on it until then.`)
-    // An Inhouse member's brand save always waits, even with m:ask off.
-    const ihSave = await call(INHOUSE, 'memory_save', { scope: 'brand', text: 'Ask-off fact by inhouse' })
-    expect((await row(savedId(ihSave)))!.status).toBe('waiting')
     const routine = await store.save({ memberId: SYSTEM_MEMBER_ID, scope: 'brand', text: 'Ask-off fact by a routine', chatId: null, nowMs: 5, requestId: 'r-sys' })
     expect('saved' in routine && routine.saved.status).toBe('waiting')
     const id = savedId(active)

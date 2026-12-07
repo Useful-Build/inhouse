@@ -134,7 +134,7 @@ describe('what retention refuses (failures 2, 4, 6)', () => {
     const both = { retention_fixture: 30, [FIXTURE_PREFIX]: 30 }
     const before = await snapshotAll(db, bucket)
     await expect(planRetention(deps(BASE), { periods: { ...both, audit_log: 30 } })).rejects.toThrow(/audit_log/)
-    for (const s of ['members', 'settings', 'support_grants', 'photos/', 'backups/', 'deletion-log/']) await expect(planRetention(deps(BASE), { periods: { ...both, [s]: 30 } })).rejects.toThrow(s)
+    for (const s of ['members', 'settings', 'photos/', 'backups/', 'deletion-log/']) await expect(planRetention(deps(BASE), { periods: { ...both, [s]: 30 } })).rejects.toThrow(s)
     await expect(planRetention(deps(BASE), { periods: { ...both, nowhere: 30 } })).rejects.toThrow(/nowhere/)
     await expect(planRetention(deps(BASE), { periods: { retention_fixture: 30 } })).rejects.toThrow(FIXTURE_PREFIX)
     await expect(planRetention(deps(BASE), { periods: { ...both, retention_fixture: 0 } })).rejects.toThrow(/retention_fixture/)

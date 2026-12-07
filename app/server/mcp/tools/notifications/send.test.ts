@@ -283,7 +283,7 @@ describe('a post to a listed channel follows the same rule as any Slack post (M2
   it("an Inhouse member's deleted chat: refused chat_deleted, not the admins' bell", async () => {
     const { scope } = await setup()
     const IH = 'm_ns_inhouse_del'
-    await db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'inhouse', NULL, 'active', 'I', 1) ON CONFLICT (id) DO NOTHING").bind(IH).run()
+    await db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', 'admin', 'removed', 'I', 1) ON CONFLICT (id) DO NOTHING").bind(IH).run()
     const chatId = `c_${uniq()}`
     await db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms, deleted_at_ms) VALUES (?, ?, 'T', 1, 1, 5)").bind(chatId, IH).run()
     const r = await send({ to: { channels: ['ops-alerts'] }, title: 'T', text: 'inhouse deleted', format: 'message' }, { ...scope, memberId: IH, chatId }, wiring().deps)
@@ -294,7 +294,7 @@ describe('a post to a listed channel follows the same rule as any Slack post (M2
   it("an Inhouse member's chat (no one to ask): the admins' bell, never a card", async () => {
     const { scope } = await setup()
     const IH = 'm_ns_inhouse'
-    await db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'inhouse', NULL, 'active', 'I', 1) ON CONFLICT (id) DO NOTHING").bind(IH).run()
+    await db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', 'admin', 'removed', 'I', 1) ON CONFLICT (id) DO NOTHING").bind(IH).run()
     const chatId = `c_${uniq()}`
     await db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, ?, 'T', 1, 1)").bind(chatId, IH).run()
     const r = await send({ to: { channels: ['ops-alerts'] }, title: 'T', text: 'inhouse chat', format: 'message' }, { ...scope, memberId: IH, chatId }, wiring().deps)

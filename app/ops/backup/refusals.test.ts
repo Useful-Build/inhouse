@@ -142,13 +142,13 @@ describe('a backup that is wrong (failures 1, 3)', () => {
     await expectRefused(await copyBackup({ manifest: m => ({ ...m, tables: m.tables.map(t => (t.name === 'settings' ? { ...t, columns: [...t.columns, 'extra'] } : t)) }) }), /^columns_mismatch: settings/)
   })
   it('refuses a backup that lacks a canonical table', async () => {
-    await expectRefused(await copyBackup({ manifest: m => ({ ...m, tables: m.tables.filter(t => t.name !== 'support_grants') }) }), /^tables_mismatch/)
+    await expectRefused(await copyBackup({ manifest: m => ({ ...m, tables: m.tables.filter(t => t.name !== 'settings') }) }), /^tables_mismatch/)
   })
   it('refuses a backup whose derived tables differ from the target\'s', async () => {
     await expectRefused(await copyBackup({ manifest: m => ({ ...m, derived: [{ name: 'search_q', from: ['settings'] }] }) }), /^tables_mismatch: derived/)
   })
   it('refuses a backup that names a table the target has no entry for', async () => {
-    await expectRefused(await copyBackup({ manifest: m => ({ ...m, tables: [...m.tables, { ...m.tables[1], name: 'ghost_table' }] }) }), /^tables_mismatch: backup \[members, settings, support_grants, audit_log, [a-z_, ]+, ghost_table\]/)
+    await expectRefused(await copyBackup({ manifest: m => ({ ...m, tables: [...m.tables, { ...m.tables[1], name: 'ghost_table' }] }) }), /^tables_mismatch: backup \[members, settings, audit_log, [a-z_, ]+, ghost_table\]/)
   })
   it('refuses a part whose lines aren\'t rows of its table, even when its sha256 matches', async () => {
     const settings = good.tables.find(t => t.name === 'settings')

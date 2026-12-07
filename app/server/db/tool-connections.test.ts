@@ -68,7 +68,7 @@ describe('the sync copies the hub (failure 1)', () => {
     expect(r).toMatchObject({ ok: true, writes: 1, listed: [{ hub: { accountId: `mcp:${a}` }, text: { name: a, about: '' } }] })
     expect(await rowsOf([`mcp:${a}`])).toMatchObject([{
       account_id: `mcp:${a}`, slug: a, name: a, about: '', transport: 'https', path: 'none', connector: null, state: 'live', trusted: 1,
-      admin_may_sign_in: 0, paused: 0, generation: 1, policy_rev: 1, list_fetched_at_ms: T - 5, list_ttl_ms: 60_000, list_complete: 1,
+      paused: 0, generation: 1, policy_rev: 1, list_fetched_at_ms: T - 5, list_ttl_ms: 60_000, list_complete: 1,
       prepared_generation: null, synced_at_ms: T, removed: null, removed_at_ms: null, rev: 1,
     }])
     expect(await sync({ ok: true, value: [conn(a, { state: 'live', trusted: true, list: { fetchedAtMs: T - 5, ttlMs: 60_000, complete: true } })] })).toMatchObject({ ok: true, writes: 0 })
@@ -81,9 +81,9 @@ describe('the sync copies the hub (failure 1)', () => {
     await sync({ ok: true, value: [conn(a, { list })] })
     // The copy is tampered with: trusted, live, unpaused, another list's freshness. The hub still says otherwise. (The
     // list's fetch time orders writes like the generation and revision, so the tampered one is older.)
-    await db.prepare("UPDATE tool_connections SET trusted = 1, state = 'live', admin_may_sign_in = 1, list_fetched_at_ms = 1, list_ttl_ms = 1, list_complete = 0 WHERE account_id = ?").bind(`mcp:${a}`).run()
+    await db.prepare("UPDATE tool_connections SET trusted = 1, state = 'live', list_fetched_at_ms = 1, list_ttl_ms = 1, list_complete = 0 WHERE account_id = ?").bind(`mcp:${a}`).run()
     expect(await sync({ ok: true, value: [conn(a, { paused: true, list })] })).toMatchObject({ ok: true, writes: 1 })
-    expect(await rowsOf([`mcp:${a}`])).toMatchObject([{ trusted: 0, state: 'needs_review', admin_may_sign_in: 0, paused: 1, list_fetched_at_ms: T - 5, list_ttl_ms: 60_000, list_complete: 1 }])
+    expect(await rowsOf([`mcp:${a}`])).toMatchObject([{ trusted: 0, state: 'needs_review', paused: 1, list_fetched_at_ms: T - 5, list_ttl_ms: 60_000, list_complete: 1 }])
   })
 
   it('reads with a server scope and keeps the name and about line a prepare wrote', async () => {
@@ -442,7 +442,7 @@ describe('the routes\' writes', () => {
     await store.changed(view(a, { policyRev: 2, settings: { region: 'eu' } }), {}, [], at())
     const lines = (await linesSince(db, since)).filter(l => l.target_id === `mcp:${a}`)
     expect(lines.map(l => [l.action, JSON.parse(l.args_json)])).toEqual([['connection.changed', { accountId: `mcp:${a}`, changed: ['about', 'settings'] }]])
-    expect(await rowsOf([`mcp:${a}`])).toMatchObject([{ name: 'Notes', about: 'Shared notes', admin_may_sign_in: 0, policy_rev: 2 }])
+    expect(await rowsOf([`mcp:${a}`])).toMatchObject([{ name: 'Notes', about: 'Shared notes', policy_rev: 2 }])
   })
 
   it('route 163\'s write on an absent tombstone takes it back; an older revision keeps the facts but the text and line land', async () => {
@@ -485,7 +485,7 @@ describe('the routes\' writes', () => {
 describe('no connection notices', () => {
   const mark = async () => (await db.prepare('SELECT coalesce(max(rowid), 0) AS n FROM notices').first<{ n: number }>())!.n
 
-  it('routes 161 and 163 write no notice, whatever the connection waits for; the old hand-off column is written 0', async () => {
+  it('routes 161 and 163 write no notice, whatever the connection waits for', async () => {
     const since = await mark()
     const ids: string[] = []
     for (const state of ['waiting_signin', 'waiting_key'] as const) {
@@ -496,6 +496,6 @@ describe('no connection notices', () => {
       await store.changed(view(a, { policyRev: 2, state, path, settings: { region: 'eu' } }), {}, ['settings'], at())
     }
     expect((await db.prepare('SELECT count(*) AS n FROM notices WHERE rowid > ?').bind(since).first<{ n: number }>())!.n).toBe(0)
-    expect((await rowsOf(ids)).map(r => r.admin_may_sign_in)).toEqual([0, 0])
+    expect((await rowsOf(ids)).map(r => r.state)).toEqual(['waiting_signin', 'waiting_key'])
   })
 })

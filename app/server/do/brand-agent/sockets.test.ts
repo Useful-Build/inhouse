@@ -24,7 +24,6 @@ import type { Refusal } from './ports.ts'
 import { hashRunToken } from './tokens.ts'
 import type { FakeSocket } from './testing/fake-socket.ts'
 import { runAuthoritySweep } from './authority.ts'
-import { createAgentTables } from './schema.ts'
 
 const HOUR = 60 * MIN
 const owner: SocketPrincipal = { kind: 'person', memberId: MEMBER, role: 'member', expMs: T0 + 2 * HOUR }
@@ -359,26 +358,8 @@ describe('the authority sweep (4.10, D1)', () => {
   const inSet = (h: Harness, kind: string) => h.sql.exec<{ id: string }>('SELECT id FROM authority WHERE kind = ? ORDER BY id', kind).toArray().map(r => r.id)
   const sweepDue = (h: Harness) => h.dueTasks().find(t => t.id === 'authority-sweep')?.due_at_ms ?? null
 
-  // One door (plan 5.3): an object made before keeps its old CHECK and may hold ended-grant rows and `grant-expiry`
-  // tasks (a task of a kind the registry no longer knows would be quarantined and turn the runs signal red).
-  it('an object made before one door loses its grant rows and grant-expiry tasks at start, every start; members stay', () => inAgent(async h => {
-    expect(() => h.sql.exec("INSERT INTO authority (kind, id, at_ms) VALUES ('grant', 'g_new', 0)"), 'a new object has no grant set').toThrow()
-    h.sql.exec('DROP TABLE authority')
-    h.sql.exec(`CREATE TABLE authority (kind TEXT NOT NULL CHECK (kind IN ('member', 'grant')), id TEXT NOT NULL,
-      at_ms INTEGER NOT NULL, PRIMARY KEY (kind, id))`)
-    const seed = () => {
-      h.sql.exec("INSERT OR IGNORE INTO authority (kind, id, at_ms) VALUES ('grant', 'g_old', ?), ('member', 'm_gone', ?)", T0, T0)
-      h.sql.exec(`INSERT OR IGNORE INTO due_tasks (id, kind, gen, due_at_ms, attempts, state) VALUES
-        ('grant-expiry:g_old', 'grant-expiry', 1, ?, 0, 'ready'), ('grant-expiry:g_q', 'grant-expiry', 1, ?, 10, 'quarantined')`, T0 + HOUR, T0)
-    }
-    const authority = () => h.sql.exec<{ kind: string; id: string }>('SELECT kind, id FROM authority ORDER BY kind, id').toArray()
-    const grantTasks = () => h.sql.exec<{ id: string }>("SELECT id FROM due_tasks WHERE kind = 'grant-expiry'").toArray()
-    for (let start = 0; start < 2; start++) {
-      seed()
-      createAgentTables(h.sql)
-      expect(authority(), `start ${start}`).toEqual([{ kind: 'member', id: 'm_gone' }])
-      expect(grantTasks(), `start ${start}`).toEqual([])
-    }
+  it('the authority set holds members only', () => inAgent(async h => {
+    expect(() => h.sql.exec("INSERT INTO authority (kind, id, at_ms) VALUES ('grant', 'g_new', 0)")).toThrow(/CHECK/)
   }))
 
   it('a lost onMemberRemoved is repaired by the sweep: the socket closes 4401, the turn is fenced', () => inAgent(async h => {

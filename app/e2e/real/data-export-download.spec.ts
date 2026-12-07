@@ -46,7 +46,7 @@ test('Export downloads the brand\'s own export as one NDJSON file, says it is on
   const stores = header.stores as { name: string; export: boolean }[]
   const end = lines.at(-1)!
   expect(end.end).toBe(true)
-  for (const name of ['members', 'settings', 'chats', 'activity_lines', 'team_requests', 'audit_log']) {
+  for (const name of ['members', 'settings', 'chats', 'activity_lines', 'brand_skills', 'audit_log']) {
     expect(stores.find(s => s.name === name), `${name} is named in the header`).toMatchObject({ export: true })
     expect(end.counts[name], `${name}'s count in the end line`).toBe(lines.filter(l => l.store === name).length)
   }

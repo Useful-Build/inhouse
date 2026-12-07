@@ -45,7 +45,7 @@ const member = (_id: string) => {}
 beforeEach(() => {
   sqlite = new DatabaseSync(':memory:')
   sqlite.exec('PRAGMA foreign_keys = OFF')
-  for (const f of readdirSync(migrations).filter(f => f.endsWith('.sql')).sort()) sqlite.exec(readFileSync(migrations + f, 'utf8'))
+  for (const f of readdirSync(migrations).filter(f => f.endsWith('.sql')).sort()) sqlite.exec(`BEGIN;\n${readFileSync(migrations + f, 'utf8')}\nCOMMIT;`)
 })
 
 describe('read-only', () => {

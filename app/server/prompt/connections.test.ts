@@ -46,9 +46,9 @@ type Tool = { slug: string; name: string; tool: string; mode: 'new' | 'read' | '
 
 async function connection(r: Row): Promise<void> {
   await env.DB.prepare(
-    `INSERT INTO tool_connections (account_id, slug, name, about, transport, path, connector, state, trusted, admin_may_sign_in, paused,
+    `INSERT INTO tool_connections (account_id, slug, name, about, transport, path, connector, state, trusted, paused,
        generation, policy_rev, synced_at_ms, removed, removed_at_ms, req_id)
-     VALUES (?, ?, ?, ?, 'https', 'none', NULL, ?, ?, 0, ?, ?, 1, 1, ?, ?, 'req_test')`,
+     VALUES (?, ?, ?, ?, 'https', 'none', NULL, ?, ?, ?, ?, 1, 1, ?, ?, 'req_test')`,
   ).bind(`mcp:${r.slug}`, r.slug, r.name ?? 'Help desk', r.about ?? '', r.state ?? 'live', r.trusted ? 1 : 0, r.paused ? 1 : 0, r.generation ?? 1,
     r.removed ?? null, r.removed ? 1 : null).run()
 }

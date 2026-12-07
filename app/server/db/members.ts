@@ -23,7 +23,6 @@ export interface At {
 
 export interface MemberRow {
   id: string
-  /** A stored row may still carry the retired kind `inhouse` until its migration; no query here reads one as a person. */
   kind: 'person' | 'service'
   role: MemberRole | null
   status: MemberStatus

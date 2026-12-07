@@ -102,11 +102,6 @@ export async function addSetting(db: D1Database, owner: string, value: unknown, 
     .bind(owner, `k:${token()}`, JSON.stringify(value), nowMs, updatedBy, `req-${token()}`).run()
 }
 
-export async function addGrant(db: D1Database, createdBy: string, endedBy: string | null, nowMs: number): Promise<void> {
-  await db.prepare('INSERT INTO support_grants (id, created_by, created_at_ms, ends_at_ms, ended_at_ms, ended_by, req_id) VALUES (?, ?, ?, ?, ?, ?, ?)')
-    .bind(`g_${token()}`, createdBy, nowMs, nowMs + 3_600_000, endedBy === null ? null : nowMs + 1, endedBy, `req-${token()}`).run()
-}
-
 export async function addLine(db: D1Database, actorId: string, targetId: string | null, args: Record<string, unknown>, nowMs: number): Promise<void> {
   await db.prepare('INSERT INTO audit_log (at_ms, actor_id, action, target_kind, target_id, args_json, req_id) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .bind(nowMs, actorId, 'test.line', targetId === null ? null : 'member', targetId, JSON.stringify(args), `req-${token()}`).run()

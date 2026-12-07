@@ -20,7 +20,8 @@ const migrations = import.meta.glob<string>('../../server/migrations/*.sql', { q
 // from the same empty, freshly migrated state (the audit log's triggers refuse a DELETE, but not a rollback).
 const db = new DatabaseSync(':memory:')
 db.exec('PRAGMA foreign_keys = ON')
-for (const file of Object.keys(migrations).sort()) db.exec(migrations[file])
+// Each migration in one transaction, as D1 runs it (a migration that defers its foreign key checks settles them there).
+for (const file of Object.keys(migrations).sort()) db.exec(`BEGIN;\n${migrations[file]}\nCOMMIT;`)
 const people = () => db.prepare("SELECT id FROM members WHERE kind = 'person'").all()
 const lines = () => db.prepare('SELECT id FROM audit_log').all()
 

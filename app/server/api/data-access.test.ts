@@ -9,8 +9,8 @@
 //     line for an export that never started);
 //  6. a failure mid-download logs a storage message, or ends the file as if it were whole;
 //  7. Data and access's next cleanup isn't the time the retention task schedules itself for;
-//  8. the download holds what the matrix wouldn't show its caller: a sign-in subject, a retired team row's email, another
-//     member's personal memory or setting, or another member's chat;
+//  8. the download holds what the matrix wouldn't show its caller: a sign-in subject, a retired team row as anything but
+//     the removed Admin it is, another member's personal memory or setting, or another member's chat;
 //  9. a brand too big for one request starts a 200 that stops part way (with an audit line) instead of a plain refusal;
 // 10. route 96 (the page's check) writes an audit line of its own, or answers differently from route 95.
 import { env } from 'cloudflare:workers'
@@ -31,17 +31,16 @@ import { tables } from '../../ops/tables/index.ts'
 import { nextDaily } from '../ops/backup-handlers.ts'
 import { RETENTION_AT } from '../ops/retention-handlers.ts'
 import { nextCleanupMs } from '../../shared/contract/data-access.ts'
-import { retiredKindRow } from '../testing/retired-kind.ts'
+import { retiredTeamRow } from '../testing/retired-team-row.ts'
 
 const db = env.DB
 const NOW = Date.parse('2026-11-24T12:00:00Z')
 const ADMIN = 'm_dx_admin'
 const MEMBER = 'm_dx_member'
-/** An active row of the retired `inhouse` kind: never in the export. */
+/** A retired team row: in the export only as the removed Admin it is, with no email. */
 let IH = ''
 const SECRET_TITLE = 'Refund plan for Dana'
 const FILE_KEY = 'library/dx/report.csv'
-const IH_EMAIL = 'ian@inhouse.example'
 const MEMBER_FACT = 'Dana prefers decaf'
 const MEMBER_SETTING = 'MEMBERSETTINGVALUE'
 const ADMIN_CHAT = 'Admin weekly plan'
@@ -61,7 +60,7 @@ beforeAll(async () => {
   vi.setSystemTime(NOW)
   await addPerson(ADMIN, 'admin')
   await addPerson(MEMBER)
-  IH = await retiredKindRow(db, { subject: 's-ih', email: IH_EMAIL, nowMs: 1 })
+  IH = await retiredTeamRow(db, { name: 'Inhouse team', nowMs: 1 })
   await db.prepare("UPDATE members SET subject = 's-' || id, email_norm = id || '@brand.example' WHERE id IN (?, ?)").bind(ADMIN, MEMBER).run()
   await db.prepare('INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING').bind('c_dx_one', MEMBER, SECRET_TITLE, NOW - 1000, NOW - 1000).run()
   await db.prepare('INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING').bind('c_dx_admin', ADMIN, ADMIN_CHAT, NOW - 1000, NOW - 1000).run()
@@ -133,13 +132,14 @@ describe('an Admin downloads everything (failures 2 and 3)', () => {
 describe('what the download never holds (failure 8)', () => {
   it.each([
     ['an Admin', () => person(ADMIN, 'admin')],
-  ] as const)('%s gets no subject, no retired team row or its email, and no other member\'s memory, setting or chat', async (_, who) => {
+  ] as const)('%s gets no subject, a retired team row only as a removed Admin with no email, and no other member\'s memory, setting or chat', async (_, who) => {
     const res = await send(who())
     expect(res.status).toBe(200)
     const text = new TextDecoder().decode(await res.arrayBuffer())
-    for (const secret of ['s-ih', `s-${ADMIN}`, `s-${MEMBER}`, IH_EMAIL, MEMBER_FACT, MEMBER_SETTING, SECRET_TITLE]) expect(text.includes(secret), secret).toBe(false)
+    for (const secret of [`s-${ADMIN}`, `s-${MEMBER}`, MEMBER_FACT, MEMBER_SETTING, SECRET_TITLE]) expect(text.includes(secret), secret).toBe(false)
     const lines = text.trimEnd().split('\n').map(l => JSON.parse(l) as Record<string, any>)
-    expect(lines.filter(l => l.store === 'members').every(l => l.row.id !== IH && !('subject' in l.row))).toBe(true)
+    expect(lines.filter(l => l.store === 'members').every(l => !('subject' in l.row))).toBe(true)
+    expect(lines.find(l => l.store === 'members' && l.row.id === IH)?.row).toMatchObject({ name: 'Inhouse team', email: null, role: 'admin', status: 'removed' })
     // The Members page's fields, so the Admin and the member are there with their emails as route 3 shows them.
     expect(lines.find(l => l.store === 'members' && l.row.id === MEMBER)?.row).toMatchObject({ id: MEMBER, email: `${MEMBER}@brand.example`, role: 'member' })
   })

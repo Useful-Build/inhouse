@@ -167,9 +167,11 @@ function hubConnect(answer: (op: unknown) => unknown) {
 const envWith = (over: Partial<TestFakesEnv>): TestFakesEnv => ({ DB: db, ...over })
 let n = 0
 const uniq = () => `${Date.now().toString(36)}${++n}`
+/** A person, or a retired team row as migration 0902 left it (a removed Admin). */
 async function person_(status: 'active' | 'removed' = 'active', kind: 'person' | 'inhouse' = 'person'): Promise<string> {
   const id = `m_${uniq()}`
-  await db.prepare('INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, ?, ?, ?, ?, 1)').bind(id, kind, kind === 'person' ? 'member' : null, status, 'Test Person').run()
+  await db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', ?, ?, 'Test Person', 1)")
+    .bind(id, kind === 'person' ? 'member' : 'admin', kind === 'person' ? status : 'removed').run()
   return id
 }
 

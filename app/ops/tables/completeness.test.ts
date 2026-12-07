@@ -72,18 +72,21 @@ const sources = (): Record<TableEntry['kind'], string[]> => ({ d1: d1Tables(), d
 
 describe('the table registry', () => {
   it('finds the stores it checks (the parsers still read the files)', () => {
-    expect(d1Tables()).toEqual(expect.arrayContaining(['members', 'settings', 'support_grants', 'audit_log']))
+    expect(d1Tables()).toEqual(expect.arrayContaining(['members', 'settings', 'audit_log']))
     expect(R2_PREFIXES).toContain('photos/')
   })
 
   it('records retention and export for the stores added by the P6a migrations', () => {
     const p6aMigrations = Object.fromEntries(Object.entries(migrations).filter(([file]) => /\/047[0-9]_/.test(file)))
-    const registered = registry.filter(entry => entry.kind === 'd1' && d1Tables(p6aMigrations).includes(entry.name))
+    // team_requests was one; 0902 drops it, and its entry with it.
+    const kept = d1Tables(p6aMigrations).filter(name => d1Tables().includes(name))
+    const registered = registry.filter(entry => entry.kind === 'd1' && kept.includes(entry.name))
     expect(registered.map(entry => [entry.name, entry.retention, entry.export]).sort()).toEqual([
       ['brand_skills', 'config', true],
-      ['team_requests', 'config', true],
     ])
-    expect(d1Tables(p6aMigrations).sort()).toEqual(registered.map(entry => entry.name).sort())
+    expect(kept.sort()).toEqual(registered.map(entry => entry.name).sort())
+    expect(d1Tables()).not.toContain('team_requests')
+    expect(registry.some(entry => entry.name === 'team_requests')).toBe(false)
   })
 
   it('reads Durable Object classes from a config that has them (the reader is proven, not vacuous)', () => {

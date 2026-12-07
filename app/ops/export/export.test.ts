@@ -14,10 +14,9 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { SYSTEM_MEMBER_ID } from '../../server/db/ids.ts'
 import { openStores } from '../../server/db/stores.ts'
 import { seedBrand } from '../../server/seed/seed.ts'
-import { retiredKindRow } from '../../server/testing/retired-kind.ts'
 import type { Seeded } from '../../server/seed/seed.ts'
 import { newRunId, writeLogEntry } from '../delete/log.ts'
-import { addGrant, addLine, addPerson, addPhoto, addSetting, readLines, recordingDb, snapshotAll, token, writesAudit } from '../delete/test-support.ts'
+import { addLine, addPerson, addPhoto, addSetting, readLines, recordingDb, snapshotAll, token, writesAudit } from '../delete/test-support.ts'
 import type { Snapshot } from '../delete/test-support.ts'
 import { tables } from '../tables/index.ts'
 import type { TableEntry } from '../tables/types.ts'
@@ -113,7 +112,6 @@ const worldArb = fc.record({
   people: fc.array(fc.constantFrom('invited' as const, 'active' as const, 'removed' as const), { minLength: 1, maxLength: 3 }),
   personal: fc.array(fc.nat(), { maxLength: 4 }),
   brand: fc.array(fc.tuple(fc.nat(), fc.nat(), fc.boolean()), { maxLength: 3 }),
-  grants: fc.array(fc.tuple(fc.nat(), fc.option(fc.nat(), { nil: null })), { maxLength: 2 }),
   lines: fc.array(fc.tuple(fc.nat(), fc.nat(), fc.nat(), fc.nat()), { maxLength: 4 }),
   photos: fc.array(fc.nat(), { maxLength: 3 }),
   pick: fc.nat(),
@@ -199,7 +197,6 @@ describe('export completeness (failures 1 to 4, property)', () => {
     const at = (n: number) => ids[n % ids.length]
     for (const n of w.personal) await addSetting(db, at(n), 'Dark', at(n), BASE)
     for (const [a, b, approver] of w.brand) await addSetting(db, 'brand', approver ? at(a) : 'USD', at(b), BASE)
-    for (const [a, b] of w.grants) await addGrant(db, at(a), b === null ? null : at(b), BASE)
     for (const [a, b, c, e] of w.lines) await addLine(db, at(a), at(b), { memberId: at(c), replaces: at(e), value: at(a) }, BASE)
     for (const n of w.photos) await addPhoto(db, bucket, at(n))
     const before = await snapshotAll(db, bucket)
@@ -269,8 +266,6 @@ describe('what export refuses (failure 5)', () => {
     expect(await planExport(d(), { kind: 'person', memberId: 'photos/' })).toEqual({ refused: 'bad_id' })
     expect(await planExport(d(), { kind: 'person', memberId: 'm_nobody' })).toEqual({ refused: 'not_found' })
     expect(await planExport(d(), { kind: 'person', memberId: SYSTEM_MEMBER_ID })).toEqual({ refused: 'not_person' })
-    const retired = await retiredKindRow(db, { subject: 'retired-team-sub', email: 'retired-team@example.test', nowMs: BASE })
-    expect(await planExport(d(), { kind: 'person', memberId: retired })).toEqual({ refused: 'not_person' })
   })
 
   it('throws by name on a store it has no reader for, and runs only from its own plan', async () => {
