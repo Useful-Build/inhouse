@@ -20,12 +20,12 @@ export function SpendBar({ info }: { info: SpendInfo }) {
         <span className="text-base text-muted-foreground">spent in {info.month}</span>
       </div>
       <div role="progressbar" aria-label="Spent this month against your monthly limit" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(meter.fill)}
-        aria-valuetext={`${info.spent} spent of your ${info.cap} cap`}
+        aria-valuetext={`${info.spent} spent of your ${info.cap} monthly limit`}
         className="relative mt-4 h-2 rounded-full bg-fill">
         <i data-spend-fill className={cn('absolute inset-y-0 left-0 block rounded-full', meter.reached ? 'bg-destructive' : 'bg-brand')} style={{ width: `${meter.fill}%` }} />
       </div>
       <dl className="m-0 mt-2.5 flex flex-wrap justify-between gap-x-5 gap-y-1 text-sm text-muted-foreground">
-        <div className="flex gap-1.5"><dt>Your cap</dt><dd className="m-0 font-semibold text-foreground tabular-nums">{info.cap}</dd></div>
+        <div className="flex gap-1.5"><dt>Monthly limit</dt><dd className="m-0 font-semibold text-foreground tabular-nums">{info.cap}</dd></div>
       </dl>
     </div>
   )

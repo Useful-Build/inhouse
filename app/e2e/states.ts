@@ -332,7 +332,7 @@ export const STATES: UiState[] = [
       if (!(await cap.count())) return
       await cap.fill('$400')
       await cap.blur()
-      await expect(page.getByRole('main').locator('[data-spend-bar]')).toContainText(/Your cap\s*\$400/)
+      await expect(page.getByRole('main').locator('[data-spend-bar]')).toContainText(/Monthly limit\s*\$400/)
     },
   },
   page_('act-chat-loyalty-tags', 'Normal', '#/chats/loyalty-tags', 'Sent. 447 of 450 went out', true),

@@ -50,6 +50,6 @@ test('Websites on a phone: an admin adds and removes sites, and it fits', async 
 test('Spending cap on a phone: the bar shows the cap', async ({ fx, page }) => {
   await start(page, fx, '#/settings/team-spend', { 's:cap': '$250' })
   const bar = main(page).locator('[data-spend-bar]')
-  await expect(bar).toContainText(/Your cap\s*\$250/)
+  await expect(bar).toContainText(/Monthly limit\s*\$250/)
   await noSidewaysScroll(page)
 })
