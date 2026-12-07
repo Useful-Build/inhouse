@@ -1,5 +1,5 @@
 // The demo's sample data as the mock serves it: people by member id, each scenario's snapshot and the notices.
-import { activityFixed, auditLog, chatList, chatScript, helpGuides, defaultModel, library, memory, meta as sampleMeta, models, notifications, people, problemById, checkFailedSummary, problems, quietDaySummary, routines, scenarios, seedRoutine, seedTable, skillSuggestions, skillSuggestionsTitle, skills, traces, tools as sampleTools, usage, usageAtCap, usageHistory } from './data'
+import { activityFixed, auditLog, chatList, chatScript, helpGuides, defaultModel, library, memory, meta as sampleMeta, models, people, problemById, checkFailedSummary, problems, quietDaySummary, routines, scenarios, seedRoutine, seedTable, skillSuggestions, skillSuggestionsTitle, skills, traces, tools as sampleTools, usage, usageAtCap, usageHistory } from './data'
 import { draftTimes, routineIdOf, sampleAt } from './data'
 import type { ProblemSeed, TraceKey } from './data'
 import type { ApprovalRule, AuditLine, MemberRecord, ResourceKey, ResourceStatus, AgentData, AgentNotification, AgentState, ChatThread, Instant, MessagePart, NoticePage, RoutineDef, Scenario, SeedTurn, StageIndex, TablePart, ToolSetup, ToolsData, UsageData } from './types'
@@ -100,8 +100,8 @@ const DEMO_SETTINGS: Readonly<Record<string, string>> = { 't:webfetch': SAMPLE_W
 
 export const initialState = (): AgentState => ({
   approved: {}, sent: {}, undone: {}, edits: {}, paused: null, toggles: { 't:websearch': true },
-  routinesExtra: [], skillsExtra: [], requestedTools: {}, requestedSkills: {}, toolPaused: {},
-  forgot: {}, settings: { ...DEMO_SETTINGS }, teamRequests: [], readNotices: {}, libraryDeleted: {},
+  routinesExtra: [], skillsExtra: [], toolPaused: {},
+  forgot: {}, settings: { ...DEMO_SETTINGS }, readNotices: {}, libraryDeleted: {},
   setAside: {},
   routinesDeleted: {}, routineRuns: [],
   // managing chats
@@ -213,7 +213,6 @@ export const DATA: AgentData = {
   memory,
   auditLog: AUDIT_LINES,
   activity: ACTIVITY,
-  notifications: { teamRequests: notifications.teamRequests },
   models,
   defaultModel,
   library: { places: library.places },

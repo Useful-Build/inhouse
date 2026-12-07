@@ -6,7 +6,8 @@ import { AgentError } from '../../agent/types'
 import { CONFLICT, FORBIDDEN, REASON, overCeilingText } from '../../../shared/contract/error-codes'
 import type { WaitingState } from './waiting-list'
 import { EFFORTS, defaultModeId, dollarsIn, modeEffortKey, modeOnKey, thinkingModes, usageCap } from '../../state/derive'
-import type { Pop, RequestType } from '../../state/store'
+import type { Pop } from '../../state/store'
+import { SUPPORT_EMAIL, SUPPORT_NAME } from '../../../shared/support-contact'
 import type { Theme } from '../../lib/theme'
 import { plainSpaces } from '../../agent/clock'
 import { fmtAuditDay, fmtCapSetting, fmtDayWord, fmtMoney, fmtNearDay, fmtSpentSetting, fmtTime, fmtWhen, majorOf, moneyOf, supportedTimeZones } from '../../lib/format'
@@ -132,7 +133,6 @@ export interface Env {
   spent: Money
   /** On a phone the page is read-only, so a hint about changing a setting is left out. */
   phone: boolean
-  openTeam: (type: RequestType, text?: string) => void
   openPop: (pop: Pop) => void
   openSettings: (tab: string) => void
   newChat: (prefill?: string) => void
@@ -318,7 +318,7 @@ export const memorySource = (l: MemoryLine, now: number): string => {
 export function exportRefused(e: unknown): string {
   const code = e instanceof AgentError ? e.code : null
   const reason = e instanceof AgentError ? e.reason : undefined
-  if (code === CONFLICT && reason === REASON.tooLarge) return 'Your brand has too much data for one download. Ask the Inhouse team to export it for you.'
+  if (code === CONFLICT && reason === REASON.tooLarge) return `Your brand has too much data for one download. ${SUPPORT_NAME} can export it for you: ${SUPPORT_EMAIL}.`
   if (code === FORBIDDEN && reason === REASON.grantRequired) return 'Support access has ended, so the export didn\'t start. Ask an admin to grant it again.'
   if (code === FORBIDDEN) return "You can't export this brand's data."
   return "The export didn't start. Try again in a minute."
@@ -389,8 +389,6 @@ export function settingsPage(tab: string, env: Env): Page {
   const saved = agent.settings
   const sel = (title: string, desc: string, key: string, def: string, options: string[], need = 0) => ({ ...SEL(title, desc, key, saved[key] ?? def, options, need), defaultValue: def })
   const txt = (title: string, desc: string, key: string, def: string, need = 0) => ({ ...TXT(title, desc, key, saved[key] ?? def, need), defaultValue: def })
-  // The brand's name as saved (the product fills `meta.brand.name` from the same setting; the demo has its sample name).
-  const brandName = (saved['b:name'] ?? meta.brand.name).trim()
   const fetchWords = webFetchWords(saved['t:webfetch_mode'])
   // The spend bar: this month's spend against the cap the ledger enforces (the typed cap under the Inhouse ceiling).
   const spendInfo = (): SpendInfo => {
@@ -450,7 +448,7 @@ export function settingsPage(tab: string, env: Env): Page {
     ], keywords: 'ceiling limits actions writes switch on off inhouse team per day batch' },
     'team-agent': { title: 'Inhouse agent', keywords: 'websites webfetch hosts domains allowlist add remove', sections: [
       { label: 'About', rows: [
-        txt('Brand name', 'Shown in the sidebar and in requests to your Inhouse team.', 'b:name', meta.brand.name),
+        txt('Brand name', 'Shown in the sidebar.', 'b:name', meta.brand.name),
         ...demoOnly(sel('Tone', 'How it writes to suppliers, customers and your team.', 't:tone', meta.agent.tone, ['Friendly and short', 'Warm and detailed', 'Formal and brief', 'Plain and direct']), txt('Signs emails as', 'Used on supplier and customer emails.', 't:signs', meta.agent.signsEmailsAs)),
       ] },
       { label: 'Answers', rows: [
@@ -492,7 +490,7 @@ export function settingsPage(tab: string, env: Env): Page {
       { label: 'Where your data stays', rows: [R('Your tools', 'Orders, customers and money stay in your own tools. Your Inhouse agent reads what a job needs.', 'value', 'Stays in each tool'), R('Inhouse agent', 'Chats, memory, routines and logs are stored on your own Cloudflare account.', 'value', 'Your Cloudflare'), R('AI models', 'Questions go to Anthropic through your own account.', 'value', 'Your Anthropic')] },
       { label: 'How long things are kept', rows: [sel('Chats', `Older chats are deleted automatically.${setByTeam}`, 'd:chats', '12 months', RETENTION), sel('Activity and steps', `Every step it took, kept for checking later.${setByTeam}`, 'd:steps', '12 months', RETENTION), R('Next cleanup', 'Anything older than these periods is deleted then.', 'value', nextCleanup), R('Audit log', 'Changes to settings, rules and people. Cannot be shortened.', 'value', '12 months')] },
       { label: 'Who can get in', rows: [R('Your team', 'People sign in with their work email.', 'value', team.length === 1 ? '1 member' : `${team.length} members`), ...(env.showGrant ? [supportRow] : []), ...demoOnly(R('Two-step sign-in', 'Everyone confirms with a code when they sign in.', 'toggle', '', 0, 'd:2fa', true))] },
-      { label: 'Take it with you', rows: [{ ...R('Export everything', 'Chats, files, memory, routines, skills, settings and logs in one file. It downloads as it is gathered, which can take a few minutes.', 'button', 'Export', 0, undefined, undefined, exportEverything), can: 'exportData' as const }, R('Delete Inhouse agent and its data', 'Removes chats, memory and logs from your Cloudflare account. Your tools are not touched.', 'button', 'Ask the team', 0, undefined, undefined, () => env.openTeam('change', brandName ? `Please delete the Inhouse agent and its data for ${brandName}.` : 'Please delete the Inhouse agent and its data.'))] },
+      { label: 'Take it with you', rows: [{ ...R('Export everything', 'Chats, files, memory, routines, skills, settings and logs in one file. It downloads as it is gathered, which can take a few minutes.', 'button', 'Export', 0, undefined, undefined, exportEverything), can: 'exportData' as const }, R('Delete Inhouse agent and its data', `Removes chats, memory and logs from your Cloudflare account. Your tools are not touched. ${SUPPORT_NAME} does it for you.`, 'value', SUPPORT_EMAIL)] },
     ] },
     'team-audit': { title: 'Audit log', sections: [
       { label: 'Today', rows: [...pausedRow, ...auditLog.filter(e => auditDay(e) === 'Today').map(auditRow)] },

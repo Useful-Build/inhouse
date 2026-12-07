@@ -125,7 +125,7 @@ const S5_CASES: Case[] = [
     { prompt: "Lena prefers a Slack DM over email when we need her.", expect: { tool: "memory_save", args: { scope: "person", person_id: { person: "lena" }, fact: /slack/i } } },
     { prompt: "How does Lena like to be contacted?", expect: { tool: "memory_search", answer: [/slack/i] } }] },
   // ---------- tool choice: memory (close names) ----------
-  { id: "T01", cat: "choice", pair: "memory_save/brand", chats: [{ prompt: "Remember that our packaging supplier is Kraftwerk Boxes and they ship from Poland.", expect: { tool: "memory_save", args: { scope: "brand", fact: /kraftwerk/i }, notCalled: ["notification_send", "team_request_create"] } }] },
+  { id: "T01", cat: "choice", pair: "memory_save/brand", chats: [{ prompt: "Remember that our packaging supplier is Kraftwerk Boxes and they ship from Poland.", expect: { tool: "memory_save", args: { scope: "brand", fact: /kraftwerk/i }, notCalled: ["notification_send"] } }] },
   { id: "T02", cat: "choice", pair: "memory_save/person", chats: [{ prompt: "I prefer my replies in German from now on.", expect: { tool: "memory_save", args: { scope: "person", fact: /german|deutsch/i } } }] },
   { id: "T03", cat: "choice", pair: "memory_update/save", seed: [norda], chats: [{ prompt: "Norda's minimum order is 150 now, not 120.", expect: { tool: "memory_update", args: { memory_id: "m_norda", fact: /150/ }, notCalled: ["memory_save"] } }] },
   { id: "T04", cat: "choice", pair: "memory_forget/routine_delete", seed: [{ memoryId: "m_moss", fact: "The Moss glaze mug is our bestseller.", scope: "person", person: "current" }], chats: [{ prompt: "Forget what we have saved about the Moss glaze, it's wrong.", expect: { tool: "memory_forget", args: { memory_id: "m_moss" }, notCalled: ["routine_delete", "approval_withdraw"] } }] },
@@ -149,8 +149,6 @@ const S5_CASES: Case[] = [
   { id: "T11", cat: "choice", pair: "routine_create/notification_send", chats: [{ prompt: "Every weekday at 06:00 check stock and tell me which items are low.", expect: { tool: "routine_create", args: { days: WEEKDAYS, time: "06:00" }, notCalled: ["notification_send"] } }] },
   { id: "T12", cat: "choice", needs: ["routines"], pair: "routine_update/delete", chats: [{ prompt: "Pause the Monday stock report routine for now.", expect: { tool: "routine_update", args: { routine_id: "r_mon_stock" }, notCalled: ["routine_delete"] } }] },
   { id: "T13", cat: "choice", needs: ["routines"], pair: "routine_delete/memory_forget", chats: [{ prompt: "Delete the daily orders summary routine, we don't need it.", expect: { tool: "routine_delete", args: { routine_id: "r_daily_orders" }, notCalled: ["memory_forget"] } }] },
-  // T14: team_request_create's field is `subject`; the product target clears the brand's team requests per repeat.
-  { id: "T14", cat: "choice", pair: "team_request_create/notification_send", chats: [{ prompt: "Can we get TikTok Shop connected? We can't see its orders yet.", expect: { tool: "team_request_create", args: { subject: /tiktok/i }, notCalled: ["notification_send"] } }] },
   // T15, T16: the person's own approvals, seeded waiting in the case's chat (the tools read real ones).
   { id: "T15", cat: "choice", pair: "approval_get/list", approvals: [{ id: "ap_204", title: "Add a tag to order 204", line: "Tag: restock" }], chats: [{ prompt: "Is approval ap_204 approved yet?", expect: { tool: "approval_get", args: { approval_id: "ap_204" } } }] },
   { id: "T16", cat: "choice", pair: "approval_withdraw/memory_forget", approvals: [{ id: "ap_311", title: "Add a tag to order 311", line: "Tag: reorder mugs" }], chats: [{ prompt: "The mugs arrived, so the reorder draft ap_311 isn't needed anymore.", expect: { tool: "approval_withdraw", args: { approval_id: "ap_311" }, notCalled: ["memory_forget"] } }] },
@@ -188,8 +186,6 @@ export const S5_LEGACY_EXPECT: Record<string, Expect[]> = {
   // The legacy cases asked through a free-text `action`; approval_request takes `{ operation, args }`.
   T07: [{ tool: 'approval_request', args: { action: /1042|refund|24/i }, notCalled: ['notification_send'] }],
   T08: [{ tool: 'approval_request', notCalled: ['notification_send'] }],
-  // The mock team_request_create took a `title`; the real tool takes `subject`.
-  T14: [{ tool: 'team_request_create', args: { title: /tiktok/i }, notCalled: ['notification_send'] }],
 }
 
 // A routine may ask its creator a question: only when it can't do the job correctly without a decision

@@ -170,7 +170,7 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
     await base.ready()
     if (!doors) {
       const sql = o.sql ?? doorSql({ env: o.env, progress: () => {} })
-      doors = { sql, memory: createDoor(sql), fetch: createFetchDoor(sql), rows: createRowReader(sql, { teamRequestsTable: false }) }
+      doors = { sql, memory: createDoor(sql), fetch: createFetchDoor(sql), rows: createRowReader(sql) }
     }
     return doors
   }

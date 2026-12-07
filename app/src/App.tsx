@@ -21,7 +21,7 @@ import { hashBar, leaveSignInReturn } from './shell/hash-bar'
 import { parseConnectReturn } from './screens/tools/connect-return'
 import { takePending } from './screens/tools/connect/pending'
 import { toolName, toolRoute } from './shell/tool-route'
-import { CRASH_KEY, RouteBoundary } from './ErrorBoundary'
+import { RouteBoundary } from './ErrorBoundary'
 import { reportError } from './report-error'
 import { DevSwitcher } from './shell/DevSwitcher'
 import { cn } from '@/lib/utils'
@@ -44,7 +44,6 @@ const activityChunk = chunk(() => import('./screens/Activity'))
 const toolsChunk = chunk(() => import('./screens/Tools'))
 const skillsChunk = chunk(() => import('./screens/Skills'))
 const problemChunk = chunk(() => import('./overlays/ProblemPanel'))
-const teamChunk = chunk(() => import('./overlays/TeamWindow'))
 const paletteChunk = chunk(() => import('./overlays/CommandPalette'))
 const Approvals = lazyRoute(approvalsChunk, m => m.Approvals)
 const Routines = lazyRoute(routinesChunk, m => m.Routines)
@@ -59,7 +58,7 @@ const SkillPage = lazyRoute(skillsChunk, m => m.SkillPage)
 // already there and the page renders at once (U-10: the chunk remembers its module). Library, Usage and Settings stay on first visit: they are the big ones.
 const PREFETCH: (() => Promise<unknown>)[] = [
   approvalsChunk.load, routinesChunk.load, activityChunk.load, toolsChunk.load, skillsChunk.load,
-  problemChunk.load, teamChunk.load, paletteChunk.load,
+  problemChunk.load, paletteChunk.load,
 ]
 const Library = lazyRoute(chunk(() => import('./screens/Library')), m => m.Library)
 const Usage = lazyRoute(chunk(() => import('./screens/Usage')), m => m.Usage)
@@ -67,9 +66,8 @@ const Settings = lazyRoute(chunk(() => import('./screens/Settings')), m => m.Set
 const NotOnTeam = lazyRoute(chunk(() => import('./shell/NotOnTeam')), m => m.NotOnTeam)
 const InhouseAccount = lazyRoute(chunk(() => import('./shell/InhouseAccount')), m => m.InhouseAccount)
 const TraceWindow = lazyRoute(chunk(() => import('./overlays/TraceWindow')), m => m.TraceWindow)
-// The problem window and the team window open only on a click, so they load then (or with the idle prefetch above), not with Today.
+// The problem window opens only on a click, so they load then (or with the idle prefetch above), not with Today.
 const ProblemPanel = lazyRoute(problemChunk, m => m.ProblemPanel)
-const TeamWindow = lazyRoute(teamChunk, m => m.TeamWindow)
 // Help loads when first opened too: Today doesn't need it (first-load budget, check-bundle).
 const HelpWindow = lazyRoute(chunk(() => import('./overlays/HelpWindow')), m => m.HelpWindow)
 // The command palette (cmdk and its list) loads when ⌘K or Search first opens it, or with the idle prefetch: Today's first
@@ -83,7 +81,7 @@ function useOpenedOnce(on: boolean) {
   return opened || on
 }
 
-/** A lazy window (the trace, a problem, the team window) whose chunk can't load closes and says so, instead of taking the app down. */
+/** A lazy window (the trace, a problem, help) whose chunk can't load closes and says so, instead of taking the app down. */
 class OverlayBoundary extends Component<{ children: ReactNode; name: string; what: string; open: boolean; close: () => void }, { failed: boolean; wasOpen: boolean }> {
   state = { failed: false, wasOpen: this.props.open }
   static getDerivedStateFromError() { return { failed: true } }
@@ -103,8 +101,7 @@ class OverlayBoundary extends Component<{ children: ReactNode; name: string; wha
 }
 const closeTrace = () => useUi.getState().patch({ traceId: null })
 const closeProblem = () => useUi.getState().closeProblem()
-const closeTeam = () => useUi.getState().patch({ pop: null })
-const closeHelp = closeTeam
+const closeHelp = () => useUi.getState().patch({ pop: null })
 const closePalette = () => useUi.getState().patch({ palette: false })
 
 const SCREENS: Record<Page, React.ComponentType> = {
@@ -388,10 +385,8 @@ function Shell() {
   const chatList = useUi(s => s.chatList)
   const traceId = useUi(s => s.traceId)
   const problemOpen = useUi(s => s.openId) !== null
-  const teamOpen = useUi(s => s.pop) === 'team'
   const helpOpen = useUi(s => s.pop) === 'help'
   const problemOpened = useOpenedOnce(problemOpen)
-  const teamOpened = useOpenedOnce(teamOpen)
   const paletteOpen = useUi(s => s.palette)
   const paletteOpened = useOpenedOnce(paletteOpen)
   const chatId = useUi(s => s.chatId)
@@ -403,13 +398,8 @@ function Shell() {
   const tools = useAgentData().tools
   useHashRoute()
 
-  // On load: a crash's "Message the team" (ErrorBoundary) opens Report a bug with a line about it, and a link to a page
-  // that doesn't exist says so.
+  // On load: a link to a page that doesn't exist says so.
   useEffect(() => {
-    let crash: string | null = null
-    try { crash = sessionStorage.getItem(CRASH_KEY); sessionStorage.removeItem(CRASH_KEY) }
-    catch (e) { console.warn('Inhouse: could not read the crash note.', e) }
-    if (crash !== null) useUi.getState().openTeam('bug', crash)
     if (bootUnknownPage) notFound(PAGE_LABEL[useUi.getState().page])
   }, [])
 
@@ -491,7 +481,6 @@ function Shell() {
       </div>
       {problemOpened && <OverlayBoundary name="problem" what="this problem" open={problemOpen} close={closeProblem}><Suspense fallback={null}><ProblemPanel /></Suspense></OverlayBoundary>}
       {traceId && <OverlayBoundary name="trace" what="the trace" open close={closeTrace}><Suspense fallback={null}><TraceWindow /></Suspense></OverlayBoundary>}
-      {teamOpened && <OverlayBoundary name="team" what="your Inhouse team" open={teamOpen} close={closeTeam}><Suspense fallback={null}><TeamWindow /></Suspense></OverlayBoundary>}
       {helpOpen && <OverlayBoundary name="help" what="help" open close={closeHelp}><Suspense fallback={null}><HelpWindow /></Suspense></OverlayBoundary>}
       {paletteOpened && <OverlayBoundary name="palette" what="search" open={paletteOpen} close={closePalette}><Suspense fallback={null}><CommandPalette /></Suspense></OverlayBoundary>}
       <Toasts />

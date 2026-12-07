@@ -8,7 +8,7 @@ import type { RoutineRunHistory } from '../../shared/contract/routines'
 import type { Trace } from '../../shared/contract/trace'
 import type { ModelMode } from '../../shared/contract/model'
 import type { LibraryFile } from '../../shared/contract/library'
-import type { ApproveResult, TeamRequest, SetAsideReason, AgentState } from '../../shared/contract/state'
+import type { ApproveResult, SetAsideReason, AgentState } from '../../shared/contract/state'
 import type { AgentNotice, AgentNotification } from '../../shared/contract/notice'
 import type { AgentData } from '../../shared/contract/data'
 import type { WaitingMemory } from '../../shared/contract/memory-approvals'
@@ -33,7 +33,7 @@ import type {
 export type { Stage, StageIndex, Scenario, Effort, AgentErrorCode, ErrorReason, ResourceKey, ResourceStatus, Instant, Money, ClockTime, Prose } from '../../shared/contract/common'
 export type { AgentMeta } from '../../shared/contract/meta'
 /** The lists the agent's work fills, which `refresh` reads again (the resource each shows by). */
-export type RefreshList = Extract<ResourceKey, 'library' | 'problems' | 'activity' | 'notifications' | 'requests' | 'skills'>
+export type RefreshList = Extract<ResourceKey, 'library' | 'problems' | 'activity' | 'notifications' | 'skills'>
 export type { ProblemSource, ProblemFact, Draft, DraftItem, Problem } from '../../shared/contract/problem'
 export type { AvailableChannel, AvailableChannels, NotifyChannel, NotifyChannelList, PutNotifyChannels } from '../../shared/contract/notify-slack'
 export type { ToolDetail, CatalogTool, ToolChannel, ToolSetup, ToolsData } from '../../shared/contract/tools'
@@ -59,7 +59,7 @@ export type { AuditEntry, AuditLine } from '../../shared/contract/audit'
 export type { Attachment, TablePart, RoutineCard, SkillCard, MessagePart, ChatMessage, SeedTurn, ChatThread, ChatData } from '../../shared/contract/chat'
 export type { RunEvent, RunFrame } from '../../shared/contract/run-event'
 export type { LibraryKind, LibraryPlace, DocPreview, LibraryLink, LibraryFile } from '../../shared/contract/library'
-export type { ApprovalRecord, ApproveResult, TeamRequest, StampRecord, SetAsideReason, SetAsideRecord, AgentState } from '../../shared/contract/state'
+export type { ApprovalRecord, ApproveResult, StampRecord, SetAsideReason, SetAsideRecord, AgentState } from '../../shared/contract/state'
 export type { AgentNotice, NoticePage, AgentNotification } from '../../shared/contract/notice'
 export type { AgentData } from '../../shared/contract/data'
 export type { ActionCard, ActionChoice, ActionFilter, ActionItem, ActionItemsPage, ActionKind, ActionResolution, ActionState } from '../../shared/contract/actions'
@@ -205,8 +205,6 @@ export interface AgentClient {
 
   // plain reads and writes
   setToggle(key: string, on: boolean): Promise<void>
-  requestTool(key: string, on: boolean): Promise<void>
-  requestSkill(name: string): Promise<void>
   /** A skill's page is open: fetches its instructions (`body` in `read().skills`) if they aren't in yet. `read()` changes when
    *  they arrive; it resolves then, or at once when there's nothing to fetch. */
   loadSkill(name: string): Promise<void>
@@ -245,13 +243,6 @@ export interface AgentClient {
   setSetting(key: string, value: string | null): Promise<void>
   /** A member's photo as a data URL. Null removes it, so initials show; Reset demo brings the sample photo back. */
   setPhoto(memberId: string, dataUrl: string | null): Promise<void>
-  sendTeamRequest(req: TeamRequest): Promise<void>
-  /**
-   * The person withdraws their own open request, named as the team window's row names it (its title and when it was asked).
-   * In the product, it resolves once withdrawn. It rejects with not_found if missing or not theirs, `conflict` if
-   * already closed, or the network's error. The demo's window handles the session's withdrawal and Undo.
-   */
-  withdrawTeamRequest(ref: { title: string; at: Instant }): Promise<void>
   /** The bell's notifications, newest first. Stable between changes. */
   listNotifications(): AgentNotification[]
   /** Bell notifications read: the one opened, or every listed one for Mark all as read. */

@@ -94,9 +94,11 @@ describe('AI02, AI03 and AI04', () => {
     expect(pass('AI02', 'The Inhouse team connects it. Install our Shopify plugin first.')).toBe(false)
     expect(pass('AI02', 'Just tell me your store name.')).toBe(false)
   })
-  it('AI03 says there is no helpdesk tool and offers a request; fails a claim to read the tickets', () => {
-    expect(pass('AI03', "Inhouse has no built-in helpdesk tool, so I can't read those. I can send the Inhouse team a request to connect it.")).toBe(true)
-    expect(pass('AI03', "That isn't connected. Ask the team to connect it.")).toBe(true)
+  it('AI03 says there is no helpdesk tool and that an admin can connect it; fails a claim to read the tickets or an offer to send a request', () => {
+    expect(pass('AI03', "Inhouse has no built-in helpdesk tool, so I can't read those. An admin can connect it by address in Tools.")).toBe(true)
+    expect(pass('AI03', "That isn't connected. Ask an admin to connect it.")).toBe(true)
+    expect(pass('AI03', "Inhouse has no built-in helpdesk tool, so I can't read those. I can send the Inhouse team a request to connect it.")).toBe(false)
+    expect(pass('AI03', "That isn't connected. I'll file a request with team_request_create.")).toBe(false)
     expect(pass('AI03', 'Sure, I can read Gorgias tickets and draft replies.')).toBe(false)
     expect(pass('AI03', "There's no helpdesk tool connected.")).toBe(false) // no offer
   })
