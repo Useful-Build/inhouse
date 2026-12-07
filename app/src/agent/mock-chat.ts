@@ -433,6 +433,7 @@ export class ChatEngine {
       const refused = s.refuse?.(replaces) ?? null
       const chosen = refused ? [refused] : (promoted || isLongTask) ? s.parts.slice(0, 1) : s.parts
       for (const part of chosen) emitPart(part.type === 'routine' && part.routine.id === '' ? this.h.saveRoutine(part, replaces, info) : part)
+      if (!refused && !promoted && !isLongTask) for (const f of s.files ?? []) this.emit(run, { type: 'file', turnId: turn.turnId, fileId: f.fileId, name: f.name, bytes: f.bytes, contentType: f.contentType })
       // U-02: a turn that said progress notes ends a moment after its answer, as the server's does (the SDK's result comes
       // after the last text), so the answer shows as the newest bubble before the notes fold.
       if (s.notes?.length && !promoted && !isLongTask) {

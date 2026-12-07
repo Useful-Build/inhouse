@@ -24,6 +24,7 @@ import type { SentBack, HandedOver, RawNotification } from './mock-data'
 import { WAITING_REFUSED, DECIDING_REFUSED, isRole } from './mock-saved'
 import type { Server } from './mock-saved'
 import { MockAgentCore } from './mock-core'
+import { demoFile } from './demo-files'
 
 export class MockAgentRecords extends MockAgentCore {
 
@@ -335,7 +336,8 @@ export class MockAgentRecords extends MockAgentCore {
   }
 
   uploadFiles = (_files: File[]): Promise<LibraryFile[]> => this.rejected('unavailable', "Uploads aren't connected in this demo.", true)
-  fileDownloadUrl = (_id: string): string | null => null
+  fileDownloadUrl = (id: string): string | null => demoFile(id)?.path ?? null
+  filePreviewUrl = (id: string): string | null => demoFile(id)?.path ?? null
 
   setAside(id: string, reason: SetAsideReason | null) {
     problemOf(id)

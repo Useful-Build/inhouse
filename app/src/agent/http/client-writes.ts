@@ -4,7 +4,7 @@ import { NOT_FOUND, REASON } from '../../../shared/contract/error-codes'
 import { meetsRule, settingRow } from '../../../shared/contract/settings-table'
 import { AgentError } from '../types'
 import type { AgentClient, ConnectionsClient, BatchCovers, AgentErrorCode, ErrorReason, LibraryFile, MemberRecord, MemoryLine, WaitingMemory, RoutineDef } from '../types'
-import { libraryDownloadPath, uploadLibraryFile } from './library'
+import { libraryDownloadPath, libraryPreviewPath, uploadLibraryFile } from './library'
 import { findMemoryLine, forgetMemoryLine, readWaitingMemory, reviewLanded, reviewMemoryLine } from './memory'
 import { setRoutineToggle } from './routines'
 import { checkDataExport, dataExportUrl as dataExportPath } from './data-access'
@@ -472,6 +472,7 @@ export class HttpAgentWrites extends HttpAgentReads {
   }
   /** Row 64, on this page's origin. */
   fileDownloadUrl = (id: string): string | null => `${this.origin}${libraryDownloadPath(id)}`
+  filePreviewUrl = (id: string): string | null => `${this.origin}${libraryPreviewPath(id)}`
   undoHandled = (_id: string) => this.refuse<string>()
   redoHandled = (_id: string) => this.refuse()
   private lastOf(s: Slices, id: string): RoutineDef['last'] {

@@ -13,6 +13,7 @@ import { emptyToolsNote, listNames, readingTools, toolDetail } from '../state/de
 import { todaySamples } from '../state/today'
 import { cn } from '@/lib/utils'
 import { isStoppedNote, openAnswering, openChatKey, openRun, useCtx, useUi } from '../state/store'
+import { panelKind } from '../state/side-panel'
 import type { QueuedMsg } from '../state/store'
 import { Confirm, TAP } from '../ui/fields'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -53,7 +54,15 @@ function Rate({ icon, label, on, onClick }: { icon: string; label: string; on: b
 
 export function Chats() {
   const chatList = useUi(s => s.chatList)
-  return chatList ? <ChatList /> : <Thread />
+  // The side panel shows only beside its own chat, on a desktop.
+  const panel = useUi(s => (s.phone || s.sidePanel.open === null || s.sidePanel.open.chatId !== openChatKey(s, agent.read()) ? null : s.sidePanel.open.file))
+  if (chatList) return <ChatList />
+  return (
+    <div className="flex min-h-0 flex-1">
+      <Thread />
+      {panel && <Suspense fallback={null}><SidePanel file={panel} /></Suspense>}
+    </div>
+  )
 }
 
 type UserMsg = Extract<ChatMessage, { role: 'user' }>
@@ -112,6 +121,11 @@ const JobStatus = lazy(async () => {
   const m = await import('./chat/JobStatus')
   return m === undefined ? new Promise<never>(() => {}) : { default: m.JobStatus }
 })
+// The side panel loads with the first file it shows (its page frame and sheet are the Library's, outside Today's first load).
+const SidePanel = lazy(async () => {
+  const m = await import('./chat/panel/SidePanel')
+  return m === undefined ? new Promise<never>(() => {}) : { default: m.SidePanel }
+})
 // The fold's hold loads with the first chat too (it renders from the thread's first paint, long before a turn ends).
 const FoldHold = lazy(async () => {
   const m = await import('../ui/agent/fold-hold')
@@ -133,7 +147,7 @@ function Thread() {
   const link = useSyncExternalStore(agent.onLink, agent.link)
   const thinkingText = statusText(thinking, view)
   const editingId = useUi(s => s.editMsg?.id)
-  const { ask, patch, showToast, regenerate, rateAnswer, go, deleteMessages, startEdit, unqueue, sendQueuedNow, rowKeyOf, newChat } = useUi.getState()
+  const { ask, patch, showToast, regenerate, rateAnswer, go, deleteMessages, startEdit, unqueue, sendQueuedNow, rowKeyOf, newChat, openSidePanel } = useUi.getState()
   const [menuId, setMenuId] = useState<string | null>(null)
   // Edit of a queued message over a draft asks first.
   const [replacing, setReplacing] = useState<QueuedMsg | null>(null)
@@ -394,7 +408,7 @@ function Thread() {
   ) : null
 
   return (
-    <div className={cn('relative flex min-h-0 flex-1 flex-col', isBlank && 'overflow-auto')}>
+    <div className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col', isBlank && 'overflow-auto')}>
       {isBlank ? (
         <div className="flex grow shrink-0 flex-col justify-end px-(--app-pad-x) pt-8">
           <div className="mx-auto flex w-full max-w-today-column flex-col items-center text-center">
@@ -551,7 +565,8 @@ function Thread() {
                             </div>
                           )}
                           <div className="mt-1.5 flex flex-wrap gap-1.5 self-start">
-                            {files.map(f => <FileChip key={f.fileId} fileId={f.fileId} icon={fileIcon(f.name)} name={f.name} meta={fileSize(f.bytes)} tap={phone} />)}
+                            {files.map(f => <FileChip key={f.fileId} fileId={f.fileId} icon={fileIcon(f.name)} name={f.name} meta={fileSize(f.bytes)} tap={phone}
+                              onOpen={!phone && openId !== null && panelKind(f.contentType) !== null ? () => openSidePanel(openId, f) : undefined} />)}
                           </div>
                         </>
                       )
