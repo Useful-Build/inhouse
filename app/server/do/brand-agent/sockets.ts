@@ -103,6 +103,9 @@ export class SocketHub {
 
   /** Why this socket may no longer hold data, as its close code, or null while it may. */
   verdict(att: SocketAttachment, now: number): number | null {
+    // Only a person or the smoke member holds a socket (one door). An attachment written before that (an old Inhouse
+    // socket that outlived a deploy) is closed, whatever else it says.
+    if (att.p.kind !== 'person' && att.p.kind !== 'smoke') return CLOSE_REAUTH
     if (this.removed(att.p.memberId)) return CLOSE_REAUTH
     if (now >= att.leaseEndsMs) return CLOSE_REAUTH
     return null

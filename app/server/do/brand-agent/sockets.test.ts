@@ -320,6 +320,19 @@ describe('revocation (4.10)', () => {
     expect(ws.closed).toEqual({ code: 4401, reason: 'reauth' })
   }))
 
+  it('an attachment of an old Inhouse socket (one door) closes 4401 at its next frame, and no frame is sent', () => inAgent(async h => {
+    const a = await liveRun(h)
+    const ws = accepted(h, owner)
+    await attach(h, ws, a.runId, 3)
+    ws.take()
+    // As a socket accepted before one door would carry it: the attachment the runtime kept, hand-written.
+    const att = ws.deserializeAttachment() as Record<string, unknown>
+    ws.serializeAttachment({ ...att, p: { kind: 'inhouse', memberId: 'm_inhouse', role: null, expMs: T0 + 2 * HOUR } })
+    h.push(a.turnId, ev.text('not for the team'))
+    expect(ws.out).toEqual([])
+    expect(ws.closed).toEqual({ code: 4401, reason: 'reauth' })
+  }))
+
   it('the smoke member\'s socket closes 4401 at 15 minutes with no traffic (the sweep wakes at the lease end)', () => inAgent(async h => {
     const ws = accepted(h, smoke)
     await h.tick(15 * MIN - 1)

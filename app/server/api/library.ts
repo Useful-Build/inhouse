@@ -1,5 +1,5 @@
 // The Library's routes: rows 62 to 66. All `brand_data`; the matrix and the request path decide
-// who reaches a route (members and Admins; the Inhouse team under a live grant, except the upload). Every person check
+// who reaches a route (members and Admins; the matrix refuses the Inhouse team). Every person check
 // is on the object: each id resolves to a listed file first (server/files/store.ts), and anything else answers 404,
 // never 403, so ids can't be probed; a batch with one such id changes nothing.
 import { FileIdSchema } from '../../shared/contract/chat-ids.ts'

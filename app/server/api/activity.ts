@@ -1,6 +1,6 @@
 // Route 59: `GET /api/activity?cursor&limit`, the Activity page's lines, newest first, rendered at read time from
 // their template, fields and member ids (names from the members table; a former member reads "A former member").
-// brand_data: members, Admins and the Inhouse team under a live grant (the matrix and the request path decide).
+// brand_data: members and Admins; the matrix refuses the Inhouse team.
 import { ActivityPageSchema } from '../../shared/contract/activity.ts'
 import { apiError, apiJson } from '../http.ts'
 import { encodeCursor, readPage, storesOf } from '../db/handler-kit.ts'

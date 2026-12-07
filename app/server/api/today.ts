@@ -1,7 +1,7 @@
 // Today's routes. Row 57 `GET /api/today`: the cards to show and the set-aside records.
 // Row 58 `PUT /api/today/:id/aside` `{ reason, ifRev }`: a snooze, a dismissal or an Undo (null), audited
-// (`today.set_aside`) and, for a set-aside, an Activity line from a fixed template. Both are brand_data: members, Admins
-// and the Inhouse team under a live grant (the matrix and the request path decide).
+// (`today.set_aside`) and, for a set-aside, an Activity line from a fixed template. Both are brand_data: members and
+// Admins; the matrix refuses the Inhouse team.
 import { TodayItemIdSchema } from '../../shared/contract/audit.ts'
 import { SetAsideBodySchema, TodayAnswerSchema } from '../../shared/contract/today.ts'
 import { apiError, apiJson } from '../http.ts'

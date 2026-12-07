@@ -30,7 +30,7 @@ const db = env.DB
 /** A member row's rev, read back: what a photo answer must carry. */
 const memberRev = async (id: string) => (await db.prepare('SELECT rev FROM members WHERE id = ?').bind(id).first<number>('rev'))!
 /** What sign-in itself calls; anything else is a handler's store call. */
-const AUTH_CALLS = new Set(['resolvePerson', 'resolveInhouse', 'serviceMember', 'active', 'supportAccess'])
+const AUTH_CALLS = new Set(['resolvePerson', 'resolveInhouse', 'serviceMember'])
 
 let good: Issuer
 let calls: string[] = []

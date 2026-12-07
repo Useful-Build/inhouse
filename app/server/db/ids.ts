@@ -1,9 +1,8 @@
-// Ids from random bytes (never from a name or an email): a member id is 'm_' + 128 random bits, a grant id 'g_' + 128.
+// Ids from random bytes (never from a name or an email): a member id is 'm_' + 128 random bits.
 
 const base64url = (bytes: Uint8Array): string => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
 
 export const newMemberId = (): string => `m_${base64url(crypto.getRandomValues(new Uint8Array(16)))}`
-export const newGrantId = (): string => `g_${base64url(crypto.getRandomValues(new Uint8Array(16)))}`
 
 /**
  * What one write stamps on the row it changes (`req_id`): the request id plus a per-write suffix. The audit insert's

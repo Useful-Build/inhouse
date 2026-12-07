@@ -78,7 +78,7 @@ describe('who reaches the routes (failure 1)', () => {
     expect(checkAccess(admin, get, undefined, NOW)).toEqual({ ok: true })
     expect(checkAccess(member, get, undefined, NOW)).toMatchObject({ refused: 'forbidden' })
   })
-  it('only the Inhouse team writes, with no support grant needed; an admin and a member are refused', () => {
+  it('only the Inhouse team writes; an admin and a member are refused', () => {
     const w = row('PUT', '/api/ceiling/:operation')
     expect(checkAccess(inhouse, w, undefined, NOW)).toEqual({ ok: true })
     expect(checkAccess(admin, w, undefined, NOW)).toMatchObject({ refused: 'forbidden' })

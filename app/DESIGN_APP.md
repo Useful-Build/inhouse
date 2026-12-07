@@ -175,5 +175,4 @@ To add a shadcn component, follow `DESIGN_SYSTEM.md` (`npx shadcn@4.23.0 add <na
 - Stop, Enter-queues and the sidebar's answering dot follow the turn (`isAnswering`), not the run: they end at
   `turn.finished`, while the runner still releases the run.
 - A list a page shows says "nothing here" only once it is read and empty; while it is read the page shows a quiet
-  skeleton (`ListGate`, `src/ui/list-state.tsx`), after a failed read "Couldn't load …" with Retry, and for a list the
-  Inhouse team's client didn't read, "Not shown. Reading this needs support access from the brand."
+  skeleton (`ListGate`, `src/ui/list-state.tsx`) and after a failed read "Couldn't load …" with Retry.
