@@ -7,6 +7,14 @@
 //   "ticket one two people"           ->  "ticket one two people" (two words: a quantity)
 // A run that another number word follows ("order one two three twenty", "... hundred", "... oh", "double") might be part
 // of a longer number said in words, so the whole run is left alone rather than half converted.
+//
+// Whisper also writes a spoken id as digit groups joined by hyphens ("order 104-42", "#844-75", "order 9-1-2-3-4"). Those
+// are joined too, but only right after "order", "ticket", "invoice" (or "order number" and so on), after "hash" or as a
+// "#" token, and never when the groups read as something else:
+//   "Refund order 104-42, please."  ->  "Refund order 10442, please."
+//   "order number 9-1-2-3-4"        ->  "order number 91234"
+//   "order 2026-12-05"              ->  unchanged (a date)     "number 555-1234"  ->  unchanged (a phone number)
+//   "SKU 12-345"                    ->  unchanged (SKUs are hyphenated on purpose, so "sku" is not an id word here)
 
 const DIGITS: Readonly<Record<string, string>> = { zero: '0', one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9' }
 const ID_WORDS = new Set(['order', 'number', 'sku', 'invoice', 'ticket', 'id'])
@@ -27,9 +35,52 @@ const continuesNumber = (token: string): boolean => {
   return NUMBERISH.test(head!) || (rest.length > 0 && head! in DIGITS)
 }
 
+/** Words after which hyphenated digit groups are one id. Not "sku" (hyphenated by design) and not a bare "number" (phone numbers). */
+const GROUP_ID_WORDS = new Set(['order', 'ticket', 'invoice'])
+const MIN_GROUP_DIGITS = 4
+/** "104-42", "9-1-2-3-4", with an optional "#" in front and sentence punctuation after. Every group is 1 to 6 digits. */
+const GROUPED = /^(#?)(\d{1,6}(?:-\d{1,6})+)([.,;:!?]*)$/
+
+/** Groups that read as a date (2026-12-05, 12-05-2026, 05-12-26) or a phone number (555-1234, 555-123-4567, 1-555-123-4567), so they are not an id. */
+function looksLikeDateOrPhone(groups: readonly string[]): boolean {
+  const lens = groups.map(g => g.length).join(',')
+  if (lens === '3,4' || lens === '3,3,4' || lens === '1,3,3,4') return true
+  if (groups.length !== 3) return false
+  const [a, b, c] = groups.map(Number) as [number, number, number]
+  const shape = /^(?:4,[12],[12]|[12],[12],(?:2|4))$/.test(lens)
+  // A month and a day are both in 1..31 and one of them is a month; a year (4 digits, or 2 at the end) is left over.
+  const monthDay = (x: number, y: number) => x >= 1 && y >= 1 && x <= 31 && y <= 31 && (x <= 12 || y <= 12)
+  return shape && (groups[0]!.length === 4 ? monthDay(b, c) : monthDay(a, b))
+}
+
+/** The hyphenated token at `i` as plain digits (with the "#" or the spoken "hash" before it), or null when it must stay as written. */
+function joinedGroups(parts: string[], i: number): { value: string; from: number } | null {
+  const m = GROUPED.exec(parts[i]!)
+  if (!m) return null
+  const groups = m[2]!.split('-')
+  if (groups.join('').length < MIN_GROUP_DIGITS || looksLikeDateOrPhone(groups)) return null
+  // After the groups only a plain single space then a word can be a number word (a punctuation mark ends them).
+  const next = m[3] === '' && parts[i + 1] === ' ' ? parts[i + 2] : undefined
+  if (next !== undefined && continuesNumber(next)) return null
+  const digits = groups.join('')
+  if (m[1] === '#') return { value: `#${digits}${m[3]}`, from: i }
+  const prev = parts[i - 1] === ' ' ? word(parts[i - 2] ?? '') : null
+  if (!prev || prev.trail !== '') return null
+  if (prev.core === HASH) return { value: `#${digits}${m[3]}`, from: i - 2 }
+  const orderNumber = prev.core === 'number' && parts[i - 3] === ' ' && GROUP_ID_WORDS.has(word(parts[i - 4] ?? '')?.core ?? '')
+  return GROUP_ID_WORDS.has(prev.core) || orderNumber ? { value: `${parts[i - 2]} ${digits}${m[3]}`, from: i - 2 } : null
+}
+
 export function cleanDictation(text: string): string {
   // Odd entries are the whitespace between words (kept as it was); even entries are the words.
   const parts = text.split(/(\s+)/)
+  // Hyphenated digit groups first. Joining only ever blanks the entries it replaces, so the word/space alternation stays.
+  for (let i = 0; i < parts.length; i += 2) {
+    const joined = joinedGroups(parts, i)
+    if (!joined) continue
+    for (let k = joined.from; k < i; k++) parts[k] = ''
+    parts[i] = joined.value
+  }
   const out: string[] = []
   let i = 0
   while (i < parts.length) {
