@@ -61,7 +61,6 @@ async function prep(w: ConnWorld, slug: string, p: ProfileId): Promise<string> {
   const r = await prepareConnection(w.deps(), server, {
     actor: inhouse,
     slug,
-    adminMaySignIn: false,
     binding: { transport: 'https', path: 'signin', destinations: destinationsFor(p), settings: {} },
   })
   expect(r.ok, JSON.stringify(r)).toBe(true)

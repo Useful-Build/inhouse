@@ -68,7 +68,7 @@ test('Act: Undo in the toast during the hold cancels the send', async ({ fx, pag
   await expect(card(page, POST)).not.toContainText('Approved by Sam')
 })
 
-// Pause lives on the Spending cap page (the demo has no Run stage, whose top bar had it, since decision A13).
+// Pause lives on the Spending limits page (the demo has no Run stage, whose top bar had it, since decision A13).
 test('Pause, then Undo in the toast, puts Inhouse agent back to running', async ({ fx, page }) => {
   await start(page, fx, 'Normal', '#/settings/team-spend')
   await page.locator('main').getByRole('button', { name: 'Pause Inhouse agent', exact: true }).click()

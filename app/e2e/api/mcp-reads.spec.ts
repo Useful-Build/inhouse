@@ -26,7 +26,7 @@ type LogLine = { host: string; path: string; rpc?: string; tool?: string; args?:
 type Listed = { name: string; description: string; source?: string; trust?: string }
 
 const body = (slug: string, mcp: string) => ({
-  slug, name: 'Notes desk', about: 'Team notes', adminMaySignIn: false,
+  slug, name: 'Notes desk', about: 'Team notes',
   binding: { transport: 'https', path: 'none', destinations: { mcp, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }, settings: {} },
 })
 
@@ -146,8 +146,8 @@ test('routes 71 and 72 take the connection\'s id: a pause hides its tools until 
   try {
     const names = async () => (await listed(request)).map(t => t.name).filter(n => n.startsWith(`${slug}_`))
     expect(await names()).toEqual([`${slug}_notes_search`])
-    expectError(await call(request, admin, 'PUT', `/api/tools/${id}/paused`, { json: { paused: true } }), 403, 'forbidden', 'admin_read_only')
-    const paused = await call(request, inhouse, 'PUT', `/api/tools/${id}/paused`, { json: { paused: true } })
+    // An Admin pauses as the Inhouse team does (route 71 lists both).
+    const paused = await call(request, admin, 'PUT', `/api/tools/${id}/paused`, { json: { paused: true } })
     expect([paused.status, paused.json]).toEqual([200, { paused: true }])
     expect(await names()).toEqual([])
     expect(await hub(request, { method: 'callTool', name: `${slug}_notes_search`, args: { query: 'fern' } })).toMatchObject({ ok: false, refusedBy: 'egress' })

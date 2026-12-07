@@ -1,8 +1,9 @@
 // The hub's `setTrusted` hook: flips whether an untrusted runtime connection is trusted,
-// inside the connection's own SignIn object, checking actor (Inhouse only) and `policyRev` (`ifRev`), bumping
+// inside the connection's own SignIn object, checking the actor's shape and `policyRev` (`ifRev`), bumping
 // `policyRev` on any change.
 import type { ConnectionActor, HubResult } from '../index/contract'
 import { err, ok } from '../index/errors'
+import { ConnectionActorSchema } from '../index/schemas'
 import { settledAnswer } from '../../shared/rpc-answer'
 import type { MethodHookContext, ObjectOpContext } from './hooks'
 import { withPolicy } from './record'
@@ -31,9 +32,7 @@ export async function setTrustedMethod(
 export async function setTrustedOp(ctx: ObjectOpContext, rawReq: unknown): Promise<HubResult<SetTrustedResult>> {
   if (typeof rawReq !== 'object' || rawReq === null) return err('invalid_args', 'req')
   const { actor, trusted, ifRev } = rawReq as { actor?: unknown; trusted?: unknown; ifRev?: unknown }
-  if (typeof actor !== 'object' || actor === null || (actor as { kind?: unknown }).kind !== 'inhouse') {
-    return err('invalid_args', 'actor')
-  }
+  if (!ConnectionActorSchema.safeParse(actor).success) return err('invalid_args', 'actor')
   if (typeof trusted !== 'boolean' || typeof ifRev !== 'number' || !Number.isSafeInteger(ifRev) || ifRev < 1) {
     return err('invalid_args', 'req')
   }

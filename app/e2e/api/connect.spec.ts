@@ -3,7 +3,7 @@
 // under test. The fake's logs come from the test-fakes hook. Ways it can fail, written first:
 //  1. a token, code or verifier shows up in any answer, header or log line;
 //  2. a state that is wrong, reused or another member's is accepted, or stores a token;
-//  3. an Admin or Member reaches the hub from route A or B;
+//  3. a Member reaches the hub from route A or B, or an Admin's sign-in comes back to the Inhouse team's host;
 //  4. a refused connect (another workspace, a wider grant) leaves the received token live at Slack;
 //  5. a refresh that races a disconnect brings a token back;
 //  6. the hub's answers grow a field beyond the contract.
@@ -91,22 +91,23 @@ test("another member's state is refused: Inhouse member X starts, Inhouse member
   expect((await fakeState(request)).mcp.issuedTokens, 'no code was exchanged for the wrong member').toEqual(before.mcp.issuedTokens)
 })
 
-// Changed for Stage 1 M4-X: route B also takes an Admin back from a connection's sign-in (connections-admin.spec.ts),
-// so an Admin with Slack's (or any non-connection) state gets a 303 `state_invalid` there, still before any hub call.
-test('Admin and Member get 403 on route A, a Member on route B, and an Admin\'s non-connection return reaches no hub', async ({ request }) => {
+test('a Member gets 403 on routes A and B, and reaches no hub', async ({ request }) => {
   const before = await fakeState(request)
   const tools = await readTools(request)
-  // The access matrix (server/auth/matrix.ts): an Admin's write on a technical row is `forbidden` with reason `admin_read_only` (the
-  // Inhouse team holds every Admin control); any Member is a bare `forbidden`.
-  expectError(await call(request, admin, 'POST', START, { json: {} }), 403, 'forbidden', 'admin_read_only')
-  const back = await call(request, admin, 'GET', '/api/connect/callback?code=x&state=y')
-  expect(back.status, back.text).toBe(303)
-  expect(back.headers.location).toBe('/tools?connect_error=state_invalid')
   expectError(await call(request, dana, 'POST', START, { json: {} }), 403, 'forbidden')
   expectError(await call(request, dana, 'GET', '/api/connect/callback?code=x&state=y'), 403, 'forbidden')
   const after = await fakeState(request)
   expect(after.mcp.requests, 'no request reached the fake Slack').toEqual(before.mcp.requests)
   expect(await readTools(request)).toEqual(tools)
+})
+
+/** The test hub's brand return address (wrangler.hub.test.jsonc), written out by hand. */
+const BRAND_RETURN = 'https://brand.example.com/api/connect/callback'
+
+test('an Admin connects Slack: the sign-in comes back to the brand\'s host, and the connect ends active', async ({ request }) => {
+  const c = await freshConnect(request, { starter: admin })
+  expect(new URL(c.authorizeUrl).searchParams.get('redirect_uri')).toBe(BRAND_RETURN)
+  expect((await readTools(request)).connected).toContain('slack')
 })
 
 test('workspace_mismatch: the fake answers another team, the connect is refused and the received token is revoked', async ({ request }) => {

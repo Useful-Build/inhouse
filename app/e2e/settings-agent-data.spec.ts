@@ -124,7 +124,7 @@ test('Audit log: pausing the agent adds a row at the top that survives a reload,
   await expect(seeded).toBeVisible()
   await expect(paused).toHaveCount(0)
 
-  // Pause from Spending cap: the log gets a row above the seeded one.
+  // Pause from Spending limits: the log gets a row above the seeded one.
   await goTo(page, 'team-spend')
   await main(page).getByRole('button', { name: 'Pause Inhouse agent', exact: true }).click()
   await expect(page.getByRole('status', { name: 'Inhouse agent is paused' })).toBeVisible()

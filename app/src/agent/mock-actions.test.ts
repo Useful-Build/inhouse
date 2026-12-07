@@ -58,7 +58,7 @@ const CLOSE = 'Use larkdesk_close_ticket in Larkdesk'
 const SENT_TEXT = 'Sent.'
 const FAILED_TEXT = 'It didn’t go out.'
 const NEEDS_CHECK_TEXT = 'It isn’t clear whether this went out. Check in the tool, then say whether it did.'
-const LAPSE_TEXT = { paused: 'The agent was paused, so this needs your approval again.', permission_removed: 'The permission was removed, so this needs your approval again.', channel_not_listed: 'The channel isn’t listed any more, so this needs your approval again.' }
+const LAPSE_TEXT = { paused: 'Your Inhouse agent was paused, so this needs your approval again.', permission_removed: 'The auto-approval was removed, so this needs your approval again.', channel_not_listed: 'The channel isn’t listed any more, so this needs your approval again.' }
 const refused = (run: () => unknown) => { try { run() } catch (e) { return e as AgentError } throw new Error('not refused') }
 
 describe('the demo actions', () => {

@@ -25,21 +25,19 @@
 //   (the connector kit follows this). A call can't tell a revoked key (the connector decides what an answer means), so a built
 //   connector's key is never turned `needs_key` by a call. Route 167 (connector-check.ts) runs the same `check()` with the
 //   key held: a connector's own `{ ok: false }` ends the key as an address's 401 does ("Needs a new key"); a throw proves nothing.
-// - The Admin's right: an Admin may give a key only while `adminMaySignIn` is on and the connection
-//   waits for one (`waiting_key` or `needs_key`); the Inhouse team may replace a key in any state. The hub decides this in
-//   the connection's own object, the same turn it saves, whatever the product checked.
+// - Who may give a key is the product's access matrix (an Admin or the Inhouse team); a key may be replaced in any state.
 //
-// The hand-registered app (`kind: 'client'`, the Inhouse team only, a sign-in connection only): its id and secret go into
+// The hand-registered app (`kind: 'client'`, a sign-in connection only): its id and secret go into
 // the `client` envelope's `app` slot (oauth/flow.ts `StoredClientsSchema`), beside any dynamic registration, which is kept.
 // It is taken only while the connection waits for a login (`waiting_signin` or `sign_in_again`), so it never changes a login
 // that works, and it is not checked (only a sign-in can use it: `no_client` or a refused exchange says so then).
 //
 // A disconnect drops the app too. `withoutCredential` (record.ts) sets `client: null`, and that stays. A
 // disconnect is the answer to a leaked or doubted credential, and a client secret is one: keeping it behind a "disconnected"
-// connection would leave a secret nobody can see or re-read. The cost is one re-entry of an id and secret the Inhouse team
+// connection would leave a secret nobody can see or re-read. The cost is one re-entry of an id and secret the brand
 // holds at the provider. A rebind drops it for another reason: it belongs to one issuer.
 import { z } from 'zod'
-import type { ConnectionActorKind, HubErrorCode, HubResult, ConnectionState } from '../index/contract'
+import type { HubErrorCode, HubResult, ConnectionState } from '../index/contract'
 import { err, hubError, ok } from '../index/errors'
 import { log } from '../index/log'
 import { ConnectionActorSchema, ConnectionCredentialSchema, ConnectionKeyPlaceSchema } from '../index/schemas'
@@ -84,14 +82,7 @@ export function keyCredential(place: { header: string; prefix: string }, key: st
   return validCredential(credential) ? credential : null
 }
 
-const waitsForKey = (r: Pick<ConnectionRecord, 'state'>) => r.state === 'waiting_key' || r.state === 'needs_key'
 const waitsForLogin = (r: Pick<ConnectionRecord, 'state'>) => r.state === 'waiting_signin' || r.state === 'sign_in_again'
-
-/** The hub's own Admin rule for a key: only while `adminMaySignIn` is on and the connection waits for a key. */
-export function keyActorRefusal(r: Pick<ConnectionRecord, 'adminMaySignIn' | 'state'>, kind: ConnectionActorKind): HubResult<never> | null {
-  if (kind === 'inhouse') return null
-  return r.adminMaySignIn && waitsForKey(r) ? null : err('invalid_args', 'actor')
-}
 
 // ---------- the `credentialFor` hook ----------
 
@@ -164,12 +155,11 @@ export async function setCredentialMethod(ctx: MethodHookContext, req: { actor: 
 export async function setCredentialOp(ctx: ObjectOpContext, raw: unknown): Promise<Saved> {
   const parsed = RequestSchema.safeParse(raw)
   if (!parsed.success) return err('invalid_args', 'req')
-  const { actor, credential } = parsed.data
+  const { credential } = parsed.data
   const r0 = ctx.read()
   if (!r0) return err('not_configured')
-  // A hand-registered app is the Inhouse team's only; the gateway says so too.
-  if (credential.kind === 'client') return actor.kind === 'inhouse' ? setApp(ctx, r0, credential) : err('invalid_args', 'actor')
-  return setKey(ctx, r0, actor.kind, credential.key)
+  if (credential.kind === 'client') return setApp(ctx, r0, credential)
+  return setKey(ctx, r0, credential.key)
 }
 
 async function sealingRing(ctx: ObjectOpContext): Promise<HubResult<KeyRing>> {
@@ -178,11 +168,9 @@ async function sealingRing(ctx: ObjectOpContext): Promise<HubResult<KeyRing>> {
 }
 
 /** A key's check, then its save. Nothing is written unless the check passed with the record unmoved. */
-async function setKey(ctx: ObjectOpContext, r0: ConnectionRecord, kind: ConnectionActorKind, key: string): Promise<Saved> {
+async function setKey(ctx: ObjectOpContext, r0: ConnectionRecord, key: string): Promise<Saved> {
   const b = r0.binding
   if (b.path !== 'key') return err('invalid_args', 'path')
-  const denied = keyActorRefusal(r0, kind)
-  if (denied) return denied
   // Nothing leaves a paused connection (a check is a request to the server).
   if (r0.paused) return err('paused')
   const fence = { generation: r0.generation, policyRev: r0.policyRev, state: r0.state }

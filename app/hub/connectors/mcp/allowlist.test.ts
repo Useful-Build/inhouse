@@ -199,7 +199,7 @@ describe('test 13: listAccounts and the gateway rules', () => {
   it('a run scope is refused on every ConnectGateway method', async () => {
     const d = connectDeps(world())
     const results = [
-      await G.startConnect(d, RUN, { accountId: SLACK, memberId: MEMBER }),
+      await G.startConnect(d, RUN, { accountId: SLACK, memberId: MEMBER, actorKind: 'inhouse' }),
       await G.completeConnect(d, RUN, { state: 'x.y', code: 'c', memberId: MEMBER , actorKind: 'inhouse', iss: null }),
       await G.failConnect(d, RUN, { state: 'x.y', memberId: MEMBER, error: 'access_denied', actorKind: 'inhouse', iss: null }),
       await G.disconnect(d, RUN, SLACK),
@@ -211,10 +211,10 @@ describe('test 13: listAccounts and the gateway rules', () => {
 
   it('start names a configured oauth_mcp connector, else unknown_tool or not_configured', async () => {
     const w = world({ modules: [slackConnector, shopifyA] })
-    expect(codeOf(await G.startConnect(connectDeps(w), SERVER, { accountId: 'shopify:store', memberId: MEMBER }))).toBe('unknown_tool')
-    expect(codeOf(await G.startConnect(connectDeps(w), SERVER, { accountId: 'nothing:here', memberId: MEMBER }))).toBe('unknown_tool')
+    expect(codeOf(await G.startConnect(connectDeps(w), SERVER, { accountId: 'shopify:store', memberId: MEMBER, actorKind: 'inhouse' }))).toBe('unknown_tool')
+    expect(codeOf(await G.startConnect(connectDeps(w), SERVER, { accountId: 'nothing:here', memberId: MEMBER, actorKind: 'inhouse' }))).toBe('unknown_tool')
     w.env.SLACK_CLIENT_SECRET = ''
-    expect(codeOf(await G.startConnect(connectDeps(w), SERVER, { accountId: SLACK, memberId: MEMBER }))).toBe('not_configured')
+    expect(codeOf(await G.startConnect(connectDeps(w), SERVER, { accountId: SLACK, memberId: MEMBER, actorKind: 'inhouse' }))).toBe('not_configured')
     expect(await listReadyTools(readyDeps(w))).toEqual([{ name: 'orders_list', connector: 'shopify', description: 'Lists orders.', inputSchema: expect.any(Object), source: 'shopify:store', trust: 'own' }])
   })
 

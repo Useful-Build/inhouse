@@ -4,7 +4,7 @@
 //  1. a page, the Settings menu or the command palette shows a stage word ("Watch", "Act", "Run", "stage") or a stage tag
 //     (a lock badge whose screen reader text says "included in a later stage");
 //  2. Stage and plan is still in the Settings menu, or a link to it still opens it;
-//  3. the view follows the stored Watch: Approvals shows the "In Act, ..." block, or Spending cap's Pause button is
+//  3. the view follows the stored Watch: Approvals shows the "In Act, ..." block, or Spending limits' Pause button is
 //     locked (it works from Act), or a click on it doesn't pause and resume the brand;
 //  4. a skill's page still shows the stage it works from.
 // The audit log is not walked: it is history, and lines written before the retirement keep their words.

@@ -45,7 +45,7 @@ const HubToolNameSchema = z.string().regex(/^[a-z][a-z0-9_]{0,49}$/)
 const IfRevSchema = z.number().int().min(1).max(999_999_999)
 const SettingsSchema = z.record(z.string().regex(/^[a-z][a-z0-9_]{0,39}$/), z.string().max(200)).refine(r => Object.keys(r).length <= 20, 'At most 20 settings')
 
-/** Every address a connection may reach, by purpose. The screen names them for the Inhouse team to confirm. */
+/** Every address a connection may reach, by purpose. The screen names them for the person connecting to confirm. */
 export const ConnectionDestinationsSchema = z.object({
   mcp: AddressSchema,
   metadata: z.array(AddressSchema).max(4),
@@ -80,12 +80,10 @@ export const ConnectionBindingSchema = z.discriminatedUnion('transport', [
   z.object({ transport: z.literal('connector'), connector: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/), settings: SettingsSchema }).strict(),
 ])
 export type ConnectionBinding = z.infer<typeof ConnectionBindingSchema>
-/** `adminMaySignIn`: "an Admin may give the login": an Admin may sign in or give the key while it waits for one. */
 export const PrepareConnectionInputSchema = z.object({
   slug: ConnectionSlugSchema,
   name: ConnectionNameSchema,
   about: ConnectionAboutSchema,
-  adminMaySignIn: z.boolean(),
   binding: ConnectionBindingSchema,
 }).strict()
 export type PrepareConnectionInput = z.infer<typeof PrepareConnectionInputSchema>
@@ -110,7 +108,6 @@ export const ConnectionDetailSchema = z.object({
   era: ConnectionEraSchema.nullable(),
   settings: SettingsSchema,
   trusted: z.boolean(),
-  adminMaySignIn: z.boolean(),
   paused: z.boolean(),
   state: ConnectionStateSchema,
   list: ListFreshnessSchema.nullable(),
@@ -122,11 +119,10 @@ export const UpdateConnectionInputSchema = z.object({
   ifRev: IfRevSchema,
   name: ConnectionNameSchema.optional(),
   about: ConnectionAboutSchema.optional(),
-  adminMaySignIn: z.boolean().optional(),
   settings: SettingsSchema.optional(),
 }).strict()
 
-// ---- Route 164: `PUT /api/tools/connections/:id/trusted`, Inhouse team only ----
+// ---- Route 164: `PUT /api/tools/connections/:id/trusted` ----
 export const ConnectionTrustedInputSchema = z.object({ trusted: z.boolean(), ifRev: IfRevSchema }).strict()
 export const ConnectionTrustedResultSchema = z.object({ trusted: z.boolean(), rev: z.number().int().min(1) })
 
@@ -136,7 +132,7 @@ export const ConnectionSignInStartSchema = z.object({ authorizeUrl: z.string().m
 export type ConnectionSignInStart = z.infer<typeof ConnectionSignInStartSchema>
 
 // ---- Route 166: `PUT /api/tools/connections/:id/credential`: write-only, answered 204 ----
-/** The body is never logged, audited or echoed. `client` (a hand-registered app) is the Inhouse team's only. */
+/** The body is never logged, audited or echoed. `client`: a hand-registered app. */
 export const ConnectionCredentialInputSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('key'), key: z.string().min(1).max(4096).regex(/^[\x21-\x7e]+$/) }).strict(),
   z.object({ kind: z.literal('client'), clientId: z.string().min(1).max(512).regex(/^[\x21-\x7e]+$/), clientSecret: z.string().min(1).max(4096).regex(/^[\x21-\x7e]+$/).nullable() }).strict(),
@@ -169,7 +165,7 @@ export const ConnectionToolsAnswerSchema = z.object({
 })
 export type ConnectionToolsAnswer = z.infer<typeof ConnectionToolsAnswerSchema>
 
-// ---- Route 169: `PUT /api/tools/connections/:id/tools`, Inhouse team only ----
+// ---- Route 169: `PUT /api/tools/connections/:id/tools` ----
 export const ConfirmToolsInputSchema = z.object({
   generation: z.number().int().min(1),
   ifRev: IfRevSchema,
@@ -180,7 +176,7 @@ export type ConfirmToolsInput = z.infer<typeof ConfirmToolsInputSchema>
 export const ConfirmToolsResultSchema = z.object({ rev: z.number().int().min(1) })
 export type ConfirmToolsResult = z.infer<typeof ConfirmToolsResultSchema>
 
-// ---- Route 171: `DELETE /api/tools/connections/:id`, Inhouse team only ----
+// ---- Route 171: `DELETE /api/tools/connections/:id` ----
 /** `revoked: false`: the login couldn't be revoked at its source (the team removes the app there too). */
 export const RemoveConnectionResultSchema = z.object({ revoked: z.boolean() })
 

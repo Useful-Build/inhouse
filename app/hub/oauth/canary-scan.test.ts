@@ -159,7 +159,6 @@ describe('canary scan: no secret or raw upstream body leaks through sign-in, ren
       const r = await prepareConnection(w.deps(), server, {
         actor: inhouse,
         slug,
-        adminMaySignIn: false,
         binding: { transport: 'https', path: 'signin', destinations: destinationsFor(p), settings: {} },
       })
       apiAnswers.push(r)

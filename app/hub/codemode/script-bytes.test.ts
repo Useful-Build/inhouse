@@ -48,7 +48,7 @@ const record = (slug: string): ConnectionRecord => w.raw(id(slug)) as Connection
 const toolCalls = () => fx.log.for(HOSTS.modern, '/open/mcp').filter(e => e.rpc === 'tools/call')
 
 async function connect(slug = 'opn'): Promise<void> {
-  expect((await G.prepareConnection(w.deps(), server, { actor: inhouse, slug, adminMaySignIn: false, binding: binding(OPEN) })).ok).toBe(true)
+  expect((await G.prepareConnection(w.deps(), server, { actor: inhouse, slug, binding: binding(OPEN) })).ok).toBe(true)
   expect((await G.listConnectionTools(w.deps(), server, { actor: inhouse, accountId: id(slug) })).ok).toBe(true)
   const r = record(slug)
   expect((await G.confirmConnectionTools(w.deps(), server, { actor: inhouse, accountId: id(slug), generation: r.generation, ifRev: r.policyRev, tools: [{ name: 'notes_search', defHash: r.tools.find(t => t.name === 'notes_search')!.defHash, mode: 'read' }] })).ok).toBe(true)

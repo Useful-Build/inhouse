@@ -35,7 +35,7 @@ function world(upstream?: Upstream, fx: McpFixtures = createMcpFixtures()) {
   return { w, fx }
 }
 const prep = async (w: ConnWorld, slug: string, b = binding()) => {
-  const r = await prepareConnection(w.deps(), server, { actor: inhouse, slug, adminMaySignIn: false, binding: b })
+  const r = await prepareConnection(w.deps(), server, { actor: inhouse, slug, binding: b })
   expect(r.ok, JSON.stringify(r)).toBe(true)
   return `mcp:${slug}`
 }

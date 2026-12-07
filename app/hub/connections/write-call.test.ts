@@ -42,7 +42,7 @@ const reached = (url: string) => fx.log.for(new URL(url).host, new URL(url).path
 const toolCalls = (url: string) => reached(url).filter(e => e.rpc === 'tools/call').length
 
 async function prepareAndConfirm(url: string) {
-  expect((await G.prepareConnection(w.deps(), server, { actor: inhouse, slug: 'helpdesk', adminMaySignIn: false, binding: binding(url, { path: 'none' }) })).ok).toBe(true)
+  expect((await G.prepareConnection(w.deps(), server, { actor: inhouse, slug: 'helpdesk', binding: binding(url, { path: 'none' }) })).ok).toBe(true)
   expect((await G.listConnectionTools(w.deps(), server, { actor: inhouse, accountId: ID })).ok).toBe(true)
   const r = record()
   const hash = (name: string) => r.tools.find(t => t.name === name)!.defHash

@@ -1,6 +1,6 @@
 // What a tool connected by address shows its people: status by the name and one notice.
 // The pure rules, apart from React so a test can pin each: who is looking, what the status says, which one notice shows and what it
-// asks of the person, and who may do the credential step. Every line is ours, from the hub's state word; nothing the tool says.
+// asks of the person. Every line is ours, from the hub's state word; nothing the tool says.
 import type { ConnectionTool } from '../../../agent/types'
 import type { ToolConnectionDetail } from '../../../../shared/contract/tools'
 
@@ -30,19 +30,8 @@ const STATE: Record<State, { waits: 'signin' | 'key' | null; worked: boolean; lo
   unavailable: { waits: null, worked: true, lost: 'down', review: false, first: false },
 }
 
-/** Which credential the connection waits for now, or null when it waits for none (a path with no login never does, and a key never waits for a sign-in). */
-export function waitingFor(c: Pick<ToolConnectionDetail, 'state' | 'path'>): 'signin' | 'key' | null {
-  const w = STATE[c.state].waits
-  return w !== null && c.path === w ? w : null
-}
-
-/** Whether this person may do the step now: an Admin only on a connection prepared for them, while it waits (the hub refuses otherwise). */
-export const adminSteps = (who: Who, c: Pick<ToolConnectionDetail, 'state' | 'path' | 'adminMaySignIn'>): boolean =>
-  who === 'admin' && c.adminMaySignIn && waitingFor(c) !== null
-
-/** A state the person has to hear about: something was working, or is waiting on them, and now isn't. */
-export const needsAttention = (who: Who, c: Pick<ToolConnectionDetail, 'state' | 'path' | 'adminMaySignIn'>): boolean =>
-  STATE[c.state].lost !== null || adminSteps(who, c)
+/** A state the person has to hear about: something was working and now isn't. */
+export const needsAttention = (c: Pick<ToolConnectionDetail, 'state'>): boolean => STATE[c.state].lost !== null
 
 /** The Tools list puts a tool that has worked under Connected, and one still being set up under Being connected. */
 export const isConnected = (state: State): boolean => STATE[state].worked
@@ -54,18 +43,18 @@ export const lostOf = (state: State): 'login' | 'key' | 'down' | null => STATE[s
 export const isReview = (state: State): boolean => STATE[state].review
 
 /** The tag by the name. */
-export function statusOf(who: Who, c: Pick<ToolConnectionDetail, 'state' | 'path' | 'adminMaySignIn'>, paused: boolean): string {
+export function statusOf(who: Who, c: Pick<ToolConnectionDetail, 'state'>, paused: boolean): string {
   const s = STATE[c.state]
   if (s.lost === 'login') return 'Sign in again'
   if (s.lost === 'key') return 'Needs a new key'
   if (s.lost === 'down') return 'Unavailable'
   if (s.worked) return paused ? 'Access paused' : 'Connected'
   if (s.review) return who === 'admin' ? 'Needs review' : 'Being connected'
-  return adminSteps(who, c) ? 'Waiting for you' : 'Being connected'
+  return 'Being connected'
 }
 
-/** What a notice asks of the person. `credential` is the Admin's own step (the sign-in or the key, here on the page); `admin` opens the Admin's connect ladder. */
-export type Ask = 'credential' | 'admin' | 'none'
+/** What a notice asks of the person. `admin` opens the Admin's connect ladder. */
+export type Ask = 'admin' | 'none'
 
 export interface Notice {
   /** The icon, from the app's set. */
@@ -74,7 +63,7 @@ export interface Notice {
   text: string
   /** What the person does about it: the words on the button, or a plain line when it isn't theirs to do. */
   ask: Ask
-  /** The button's words (for `credential` and `team`). */
+  /** The button's words (for `admin`). */
   action: string | null
   /** When it isn't theirs: who does, in a plain line. */
   who: string | null
@@ -83,15 +72,12 @@ export interface Notice {
 const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many)
 
 /**
- * The one notice the page shows, or null when all is well (a connected tool says nothing). The Admin's first step is a card of its own
- * (`yourStep`), not a notice. Words: what stopped, what it means for the agent, what to do; no dates the page doesn't hold.
+ * The one notice the page shows, or null when all is well (a connected tool says nothing). Words: what stopped, what it means for
+ * the agent, what to do; no dates the page doesn't hold.
  */
-export function noticeOf(who: Who, c: Pick<ToolConnectionDetail, 'state' | 'path' | 'adminMaySignIn' | 'changed'>, name: string): Notice | null {
-  const mine = adminSteps(who, c)
+export function noticeOf(who: Who, c: Pick<ToolConnectionDetail, 'state' | 'changed'>, name: string): Notice | null {
   const askFor = (action: string): Pick<Notice, 'ask' | 'action' | 'who'> =>
-    mine ? { ask: 'credential', action, who: null }
-      : who === 'admin' ? { ask: 'admin', action, who: null }
-        : { ask: 'none', action: null, who: 'Ask an admin.' }
+    who === 'admin' ? { ask: 'admin', action, who: null } : { ask: 'none', action: null, who: 'Ask an admin.' }
   const lost = STATE[c.state].lost
   if (lost === 'login') return { icon: 'link_off', title: `${name}'s sign-in ended`, text: `Your Inhouse agent can't read ${name} until someone signs in again. It picks up where it left off.`, ...askFor('Sign in again') }
   if (lost === 'key') return { icon: 'shield_lock', title: `${name} stopped accepting the saved key`, text: `Your Inhouse agent can't read ${name} until there's a new key. Add one from ${name}'s settings and it picks up where it left off.`, ...askFor('Add a new key') }
@@ -108,8 +94,8 @@ export function noticeOf(who: Who, c: Pick<ToolConnectionDetail, 'state' | 'path
   return null
 }
 
-/** What the page says while the connection is being set up and nothing is the viewer's to do. Null when a step or a notice speaks instead. */
-export function settingUp(who: Who, c: Pick<ToolConnectionDetail, 'state' | 'path' | 'adminMaySignIn'>, name: string): { title: string; text: string } | null {
+/** What the page says while the connection is being set up. Null when a notice speaks instead. */
+export function settingUp(who: Who, c: Pick<ToolConnectionDetail, 'state'>, name: string): { title: string; text: string } | null {
   const s = STATE[c.state]
   if (s.review) {
     return who === 'admin'
@@ -117,7 +103,6 @@ export function settingUp(who: Who, c: Pick<ToolConnectionDetail, 'state' | 'pat
       : { title: 'An admin reviews its tools next', text: `${name} is signed in. Your Inhouse agent reads nothing until an admin has checked what each tool does.` }
   }
   if (s.first) {
-    if (adminSteps(who, c)) return null
     return who === 'admin'
       ? { title: `Finish connecting ${name}`, text: s.waits === 'key' ? 'It waits for its API key.' : 'It waits for a sign-in.' }
       : { title: 'An admin is setting this up', text: "It shows here as connected when it's ready. There's nothing for you to do." }

@@ -32,12 +32,6 @@ export function actorOf(c: Pick<ApiCtx, 'principal'>): ConnectionActor | null {
   return null
 }
 
-/** The Inhouse team's actor; null for anyone else. */
-export function inhouseActor(c: Pick<ApiCtx, 'principal'>): ConnectionActor | null {
-  const a = actorOf(c)
-  return a?.kind === 'inhouse' ? a : null
-}
-
 /**
  * A hub refusal as this API's answer, by its code alone (the hub's message is never read or echoed). `invalid_args`
  * covers every refusal of the request itself: a destination the hub won't take, a slug another connection holds or
@@ -63,7 +57,7 @@ export function detailOf(v: ConnectionView, text: ConnectionText): ConnectionDet
   return ConnectionDetailSchema.parse({
     id: v.accountId, slug: v.slug, name: text.name, about: text.about, generation: v.generation, rev: v.policyRev,
     transport: v.transport, path: v.path, connector: v.connector, destinations: v.destinations, era: v.era, settings: v.settings,
-    trusted: v.trusted, adminMaySignIn: v.adminMaySignIn, paused: v.paused, state: v.state,
+    trusted: v.trusted, paused: v.paused, state: v.state,
     list: v.list === null ? null : { fetchedAt: instant(v.list.fetchedAtMs), ttlMs: v.list.ttlMs, complete: v.list.complete },
   } satisfies ConnectionDetail)
 }

@@ -29,7 +29,7 @@ export const REFUSAL_TEXT: Readonly<Record<OutboxRefuseReason, string>> = {
 
 /** Why an approval lapsed, as the card says it. */
 export const LAPSE_TEXT: Readonly<Record<LapseReason, string>> = {
-  paused: 'The agent was paused, so this needs your approval again.',
+  paused: 'Your Inhouse agent was paused, so this needs your approval again.',
   restore_hold: 'The brand’s data was being restored, so this needs your approval again.',
   expired: 'No one answered in 7 days.',
   over_ceiling: 'This kind of action was turned off, so this needs your approval again.',
@@ -38,7 +38,7 @@ export const LAPSE_TEXT: Readonly<Record<LapseReason, string>> = {
   asker_removed: 'The person who asked left the team.',
   approver_not_allowed: 'The approver can no longer approve this, so it needs approval again.',
   channel_not_listed: 'The channel isn’t listed any more, so this needs your approval again.',
-  permission_removed: 'The permission was removed, so this needs your approval again.',
+  permission_removed: 'The auto-approval was removed, so this needs your approval again.',
   count: 'Today’s allowance for this permission is used up, so this needs your approval.',
   stale_approval: 'It wasn’t sent in time after approval, so it needs your approval again.',
   chat_deleted: 'The chat it was asked in was deleted.',
@@ -103,7 +103,7 @@ export const batchTitle = (items: number, label: string): string => `${items} ${
 
 /**
  * Stage 1 M3-B (#501): a batch that stopped before any of it went out, every item moved to a new card, as its card says
- * it ("Nothing here went out. Its changes moved to a new card. The agent was paused, so this needs your approval again.").
+ * it ("Nothing here went out. Its changes moved to a new card. Your Inhouse agent was paused, so this needs your approval again.").
  */
 export const batchMovedText = (why: string): string => `Nothing here went out. Its changes moved to a new card. ${why}`
 

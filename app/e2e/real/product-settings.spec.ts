@@ -1,7 +1,7 @@
 // The product's Settings on the test build (the product bundle, a signed-in Admin): what it leaves out because nothing reads
 // it yet, where Pause and the Brand name live, and where a link to a page the product doesn't have lands. It would fail if
 // the product showed Language, Text size or Two-step sign-in again, kept Who approves what or Run limits reachable by a
-// link, lost the Pause button from the Spending cap page, or showed an empty brand name (the sidebar's subtitle and the
+// link, lost the Pause button from the Spending limits page, or showed an empty brand name (the sidebar's subtitle and the
 // Brand name row come from the seeded `b:name` setting).
 import { expect, test } from '../support/test-build/index.js'
 import type { Page } from '@playwright/test'
@@ -62,7 +62,7 @@ for (const tab of ['team-approvals', 'team-limits', 'you-notif']) {
   })
 }
 
-// The web switches (Inhouse agent page) and the two spend fields (Spending cap page). An Admin changes them on a
+// The web switches (Inhouse agent page) and the two spend fields (Spending limits page). An Admin changes them on a
 // computer, a Member reads them as text, and the job budget field holds the $100 ceiling and the $0.25 start hold. It
 // would fail if an Admin's switch didn't save or come back after a reload, a Member got a control, an Admin got a
 // control over which websites it may open, or the job budget saved a value outside $0.25 to $100.

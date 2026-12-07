@@ -23,7 +23,7 @@ const fresh = () => { store.clear(); return new MockAgent() }
 const WHOLESALE = 'ac_demoWholesaleTag000000'
 const errorOf = (p: Promise<unknown>) => p.then(() => 'resolved', (e: unknown) => e)
 // The server's words (sample-data/actions.json; server/outbox/demo-parity.test.ts holds them equal).
-const LAPSE = { paused: 'The agent was paused, so this needs your approval again.', channel: 'The channel isn’t listed any more, so this needs your approval again.' }
+const LAPSE = { paused: 'Your Inhouse agent was paused, so this needs your approval again.', channel: 'The channel isn’t listed any more, so this needs your approval again.' }
 const POSTS = ['payout', 'stuck']
 const post = (a: InstanceType<typeof MockAgent>, id: string) => a.read().problems.find(p => p.id === id)!
 /** Slack notices with #ops-alerts taken off the list. */
@@ -60,7 +60,7 @@ describe('the mock: asking first and Always allow', () => {
       await a.pause()
       await vi.advanceTimersByTimeAsync(0)
       const back = await a.action(WHOLESALE)
-      expect(back).toMatchObject({ state: 'waiting', rev: once.rev + 1, lapsed: 'The agent was paused, so this needs your approval again.' })
+      expect(back).toMatchObject({ state: 'waiting', rev: once.rev + 1, lapsed: 'Your Inhouse agent was paused, so this needs your approval again.' })
       expect(heard).toEqual([{ actionId: WHOLESALE, rev: back.rev }])
       const note = a.listNotifications()[0]!
       expect(note).toMatchObject({ text: 'Approval sent back', who: 'Inhouse', unread: true, waiting: true, link: { to: 'page', page: 'approvals' } })

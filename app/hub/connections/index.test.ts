@@ -13,7 +13,7 @@ import { isStoredConnection } from './record'
 import { binding, ConnWorld, deferred, inhouse, server } from './testing/kit'
 
 const world = () => new ConnWorld(createMcpFixtures().fetch)
-const prep = (w: ConnWorld, slug: string, b = binding()) => prepareConnection(w.deps(), server, { actor: inhouse, slug, adminMaySignIn: false, binding: b })
+const prep = (w: ConnWorld, slug: string, b = binding()) => prepareConnection(w.deps(), server, { actor: inhouse, slug, binding: b })
 const remove = (w: ConnWorld, slug: string) => removeConnection(w.deps(), server, { actor: inhouse, accountId: `mcp:${slug}` })
 const listedIds = (w: ConnWorld) => (w.core(INDEX_OBJECT).indexList() as Promise<{ ok: true; value: { accountId: string }[] }>).then(r => r.value.map(e => e.accountId))
 const liveIds = (w: ConnWorld) => [...w.stores.keys()].filter(id => id !== INDEX_OBJECT).filter(id => {
@@ -356,7 +356,7 @@ describe('Neon round 3: the stale branch never leaves a live listed record out o
     h.p1aMark.release.resolve()
     await h.p1aUnlist.at.promise
     // A newer prepare writes gen 3 (its own index write comes later).
-    expect(await w.core('mcp:foo').prepareConnection({ accountId: 'mcp:foo', slug: 'foo', adminMaySignIn: false, binding: binding(), memberId: 'm' })).toMatchObject({ ok: true, value: { view: { generation: 3 } } })
+    expect(await w.core('mcp:foo').prepareConnection({ accountId: 'mcp:foo', slug: 'foo', binding: binding(), memberId: 'm' })).toMatchObject({ ok: true, value: { view: { generation: 3 } } })
     // P1 finds gen 3 live and settles it; then P1a's unlisting runs.
     h.p1Mark.release.resolve()
     expect(await p1).toMatchObject({ ok: false, error: { code: 'connect_stale' } })

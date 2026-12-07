@@ -30,7 +30,7 @@ const inhouse = actor('inhouse')
 const MODERN = `https://${HOSTS.modern}`
 const LEGACY = `https://${HOSTS.legacy}`
 const HELPDESK = `https://${HOSTS.helpdesk}/mcp`
-/** A login fixture that offers registration (no ID page), so the hub registers with both return addresses (as connections-admin.spec.ts). */
+/** A login fixture that offers registration (no ID page), so the hub registers with both return addresses (as connections.spec.ts). */
 const SIGNIN = `${MODERN}/as/reg-only/mcp`
 /** The fixtures' invented key, written out here (test/upstreams/mcp/helpdesk.ts): the spec doesn't import the code it checks. */
 const HELPDESK_KEY = 'test-only-helpdesk-key-8a2c'
@@ -279,7 +279,7 @@ async function signInWith(request: APIRequestContext, tamper: (back: URL) => voi
   const slug = rand()
   const id = `mcp:${slug}`
   const p = await call(request, inhouse, 'POST', '/api/tools/connections', { json: {
-    slug, name: 'Notes', about: 'Team notes', adminMaySignIn: false,
+    slug, name: 'Notes', about: 'Team notes',
     binding: { transport: 'https', path: 'signin', destinations: d.json.destinations, settings: {} },
   } })
   expect(p.status, p.text).toBe(201)
@@ -330,7 +330,7 @@ test('an `input_required` answer with a question is refused with one request; on
   const slug = rand()
   const id = `mcp:${slug}`
   const p = await call(request, inhouse, 'POST', '/api/tools/connections', { json: {
-    slug, name: 'Asking desk', about: 'A server that asks questions', adminMaySignIn: false,
+    slug, name: 'Asking desk', about: 'A server that asks questions',
     binding: { transport: 'https', path: 'none', destinations: { mcp: `${MODERN}/input/mcp`, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }, settings: {} },
   } })
   expect(p.status, p.text).toBe(201)
@@ -364,7 +364,7 @@ async function connectTrustedNotes(request: APIRequestContext): Promise<{ slug: 
   const slug = rand()
   const id = `mcp:${slug}`
   const p = await call(request, inhouse, 'POST', '/api/tools/connections', { json: {
-    slug, name: 'Notes desk', about: 'Team notes', adminMaySignIn: false,
+    slug, name: 'Notes desk', about: 'Team notes',
     binding: { transport: 'https', path: 'none', destinations: { mcp: `${MODERN}/open/mcp`, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }, settings: {} },
   } })
   expect(p.status, p.text).toBe(201)

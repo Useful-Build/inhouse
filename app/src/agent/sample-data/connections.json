@@ -26,7 +26,6 @@
         "era": "modern",
         "settings": {},
         "trusted": false,
-        "adminMaySignIn": true,
         "paused": false,
         "state": "live",
         "list": {
@@ -172,7 +171,6 @@
         "era": "modern",
         "settings": {},
         "trusted": false,
-        "adminMaySignIn": true,
         "paused": false,
         "state": "waiting_signin",
         "list": null

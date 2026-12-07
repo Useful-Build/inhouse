@@ -1,4 +1,4 @@
-// Settings > Team memory and Spending cap's Pause (desktop: on a phone these team pages are read-only). Each control does
+// Settings > Team memory and Spending limits' Pause (desktop: on a phone these team pages are read-only). Each control does
 // what it says; the picks the app keeps (forgotten lines, the rule switch, pause) survive a reload and Reset demo clears
 // them. Stage and plan and Run limits left the demo with its stages (decision A13, option B), as they left the product.
 import { expect, test, type Fx } from './support/fx.js'

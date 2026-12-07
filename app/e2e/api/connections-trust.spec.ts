@@ -25,7 +25,7 @@ const open = `https://${HOSTS.modern}/open/mcp`
 async function prepare(request: APIRequestContext, slug: string) {
   const r = await call(request, inhouse, 'POST', '/api/tools/connections', {
     json: {
-      slug, name: 'Trust desk', about: 'Audit trust flips', adminMaySignIn: false,
+      slug, name: 'Trust desk', about: 'Audit trust flips',
       binding: { transport: 'https', path: 'none', destinations: { mcp: open, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }, settings: {} },
     },
   })
@@ -79,15 +79,13 @@ test('Inhouse flips trusted true/false (bumps rev, updates reads, writes audit l
   }
 })
 
-test('Member and Admin cannot flip trust (403, zero side effects)', async ({ request }) => {
+test('a Member cannot flip trust (403, zero side effects)', async ({ request }) => {
   const slug = unique()
   const id = `mcp:${slug}`
   const made = await prepare(request, slug)
   try {
     const mark = remote ? 0 : auditMax()
-    for (const [who, reason] of [[member, undefined], [admin, 'admin_read_only']] as const) {
-      expectError(await call(request, who, 'PUT', `/api/tools/connections/${id}/trusted`, { json: { trusted: true, ifRev: made.rev } }), 403, 'forbidden', reason)
-    }
+    expectError(await call(request, member, 'PUT', `/api/tools/connections/${id}/trusted`, { json: { trusted: true, ifRev: made.rev } }), 403, 'forbidden')
     const read = await call(request, inhouse, 'GET', `/api/tools/connections/${id}`)
     expect(read.status, read.text).toBe(200)
     expect(read.json).toMatchObject({ id, trusted: false, rev: made.rev })

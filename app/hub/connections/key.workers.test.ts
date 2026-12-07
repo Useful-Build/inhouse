@@ -61,7 +61,7 @@ async function world() {
   w.cores.set(ID, core)
   // `prepare` still answers `not_built` for a connector's binding (gateway.ts; the catalog's first entry lifts it),
   // so the record is the one a prepare would write.
-  const base = preparedRecord({ slug: 'orders', input: { transport: 'connector', connector: CONNECTOR.id, settings: {} }, adminMaySignIn: false, memberId: 'mem_test_inhouse', nowMs: w.clock.ms, after: null })
+  const base = preparedRecord({ slug: 'orders', input: { transport: 'connector', connector: CONNECTOR.id, settings: {} }, memberId: 'mem_test_inhouse', nowMs: w.clock.ms, after: null })
   w.store(ID).put('record', { ...base, listed: true })
   const outputs: unknown[] = []
   const raw = () => w.raw(ID) as ConnectionRecord

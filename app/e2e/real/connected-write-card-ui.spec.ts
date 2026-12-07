@@ -38,7 +38,7 @@ let danaChat = ''
 async function connect(request: APIRequestContext, slug: string): Promise<string> {
   const id = `mcp:${slug}`
   const made = await call(request, inhouse, 'POST', '/api/tools/connections', { json: {
-    slug, name: 'Notes desk', about: 'Team notes', adminMaySignIn: false,
+    slug, name: 'Notes desk', about: 'Team notes',
     binding: { transport: 'https', path: 'none', destinations: { mcp: OPEN, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }, settings: {} },
   } })
   expect(made.status, made.text).toBe(201)

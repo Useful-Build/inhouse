@@ -6,7 +6,7 @@
 // server's setting reaches the wire. Each test prepares and removes its own `mcp:<unique>` connection. The fixtures'
 // log is shared by every spec running in parallel, so each claim reads only the hosts and paths no other spec uses
 // (the redirecting, firewall, key and code-mode addresses). It would fail if:
-//  - an Admin or a Member detected or checked;
+//  - a Member detected or checked, or an Admin couldn't;
 //  - an address that is a firewall page, a redirect or a REST API was read as a tool, or a redirect was followed;
 //  - a metadata address at a private address was asked, or answered as anything but `metadata_address_refused`;
 //  - a refusal reached the API as something other than 400 `invalid` with one reason from the fixed list;
@@ -135,19 +135,18 @@ test('every refusal reaches the API as 400 `invalid` with one reason from the fi
   for (const url of ['http://tool.example.com/mcp', `${MODERN}/mcp?x=1`, `https://user:pw@${HOSTS.modern}/mcp`]) expect((await detect(request, url)).status, url).toBe(400)
 })
 
-test('only the Inhouse team detects or checks; a Member and an Admin are refused', async ({ request }) => {
+test('the Inhouse team and an Admin detect and check; a Member is refused', async ({ request }) => {
   const id = 'mcp:e2enobody'
-  for (const who of [member, admin]) {
-    expect((await detect(request, DETECT_ADDRESSES.open, who)).status, who.app).toBe(403)
-    expect((await call(request, who, 'POST', `/api/tools/connections/${id}/check`, { json: {} })).status, who.app).toBe(403)
-  }
-  expectError(await call(request, inhouse, 'POST', `/api/tools/connections/${id}/check`, { json: {} }), 404, 'not_found')
+  expect((await detect(request, DETECT_ADDRESSES.open, member)).status).toBe(403)
+  expect((await call(request, member, 'POST', `/api/tools/connections/${id}/check`, { json: {} })).status).toBe(403)
+  expect((await detect(request, DETECT_ADDRESSES.open, admin)).status).toBe(200)
+  for (const who of [inhouse, admin]) expectError(await call(request, who, 'POST', `/api/tools/connections/${id}/check`, { json: {} }), 404, 'not_found')
 })
 
 test('the check on the `none` path lists and calls nothing, and a known server\'s setting reaches the wire', async ({ request }) => {
   const settings = { plain_tools: 'mode=tools' }
   const bodyFor = (slug: string, path: string, over: Record<string, unknown> = {}) => ({
-    slug, name: 'Code mode desk', about: 'A server with its own code mode', adminMaySignIn: false,
+    slug, name: 'Code mode desk', about: 'A server with its own code mode',
     binding: { transport: 'https', path: 'none', destinations: { mcp: `${MODERN}${path}`, ...NO_ADDRESSES }, settings: {}, ...over },
   })
   const made: string[] = []
@@ -199,7 +198,7 @@ test('a setting that isn\'t one name=value pair refuses the check with one liste
   const slug = unique()
   const id = `mcp:${slug}`
   const prepare = (over: Record<string, unknown>) => call(request, inhouse, 'POST', '/api/tools/connections', {
-    json: { slug, name: 'Desk', about: 'x', adminMaySignIn: false, binding: { transport: 'https', path: 'none', destinations: { mcp: `${MODERN}/open/mcp`, ...NO_ADDRESSES }, settings: {}, ...over } },
+    json: { slug, name: 'Desk', about: 'x', binding: { transport: 'https', path: 'none', destinations: { mcp: `${MODERN}/open/mcp`, ...NO_ADDRESSES }, settings: {}, ...over } },
   })
   expect((await prepare({ settings: { plain_tools: 'mode=tools&x=1' } })).status).toBe(201)
   try {

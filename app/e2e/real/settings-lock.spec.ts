@@ -4,7 +4,7 @@
 import { expect, test } from '../support/test-build/index.js'
 import { open, signInAs } from '../support/clients/real.js'
 
-// The product's limits section holds only the Spending cap and Pause, so it is called Spending (the demo keeps "Approvals and limits").
+// The product's limits section holds only the Spending limits and Pause, so it is called Spending (the demo keeps "Approvals and limits").
 const TEAM_SECTIONS = ['Agent', 'Spending', 'Team', 'Workspace']
 const phone = (w: number | undefined) => (w ?? 1440) < 600
 

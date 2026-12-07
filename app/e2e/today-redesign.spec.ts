@@ -231,7 +231,7 @@ test("Check failed: the amber line with its fix, the last full check's figures, 
   await expect(page.locator('[data-toast]').filter({ hasText: 'The morning check is running now' })).toBeVisible()
 })
 
-test('Approvals: Needs your answer, Needs your OK and Waiting on your team; their counts are the badge', async ({ fx, page }) => {
+test('Approvals: Needs your answer, Needs your approval and Waiting on your team; their counts are the badge', async ({ fx, page }) => {
   await open(page, fx, 'Normal', '#/approvals')
   await expect(page.locator('main')).toContainText('Answer questions and review actions your Inhouse agent wants to take. Nothing changes until someone says yes.')
   const count = async (id: string) => Number((await page.locator(`#${id}`).innerText()).match(/·\s*(\d+)/)![1])

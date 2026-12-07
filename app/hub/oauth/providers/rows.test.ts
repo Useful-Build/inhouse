@@ -89,7 +89,7 @@ function world(profiles: readonly ProviderProfile[] | undefined = FIXTURE_PROFIL
 }
 
 async function prep(w: ConnWorld, slug: string, d: ConnectionDestinations): Promise<string> {
-  const r = await prepareConnection(w.deps(), server, { actor: inhouse, slug, adminMaySignIn: false, binding: { transport: 'https', path: 'signin', destinations: d, settings: {} } })
+  const r = await prepareConnection(w.deps(), server, { actor: inhouse, slug, binding: { transport: 'https', path: 'signin', destinations: d, settings: {} } })
   expect(r.ok, JSON.stringify(r)).toBe(true)
   return `mcp:${slug}`
 }
@@ -285,7 +285,7 @@ describe('E8 over the fixture login server (a template issuer, Microsoft-like)',
   it('negative control: a connection naming no concrete tenant (the shared name, the template) never starts', async () => {
     const { w, fx } = world()
     // The template itself isn't even an address prepare takes.
-    const asIs = await prepareConnection(w.deps(), server, { actor: inhouse, slug: 'tpltemplate', adminMaySignIn: false, binding: { transport: 'https', path: 'signin', destinations: templateDestinations('e8', issuerOf('e8')), settings: {} } })
+    const asIs = await prepareConnection(w.deps(), server, { actor: inhouse, slug: 'tpltemplate', binding: { transport: 'https', path: 'signin', destinations: templateDestinations('e8', issuerOf('e8')), settings: {} } })
     expect(asIs).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
     // No profile matches these, so the SDK's echo check stands and refuses the published template.
     for (const [slug, issuer] of [['tplcommon', `${LOGIN}/e8/common/v2.0`], ['tplencoded', `${LOGIN}/e8/%7Btenantid%7D/v2.0`], ['tplnotguid', `${LOGIN}/e8/contoso/v2.0`]] as const) {

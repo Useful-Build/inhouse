@@ -1,6 +1,6 @@
 // Routes 161 to 171, on the real migrations, with a fake ConnectGateway.
 // Every expected value is written by hand. Ways they can fail, written down first:
-//  1. a Member or an Admin prepares, edits or removes a connection (the matrix refuses first; each handler again);
+//  1. a Member prepares, edits or removes a connection (the matrix refuses first; each handler again), or an Admin can't;
 //  2. with the kill switch off (`CONNECTIONS_ON` false), a prepare runs in a product build, whatever its env says, or
 //     reads its body first; or with it on (its value in the source), a product build still refuses;
 //  3. the copy, the hub call or the audit line don't follow each other: a line for a refused call, a second line for a
@@ -33,10 +33,10 @@ const TEST_ENV = { INHOUSE_TEST_BUILD: '1' }
 const destinations = (s: string) => ({ mcp: `https://${s}.example.com/mcp`, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null })
 const view = (s: string, over: Partial<ConnectionView> = {}): ConnectionView => ({
   accountId: `mcp:${s}`, slug: s, generation: 1, policyRev: 1, transport: 'https', path: 'none', connector: null, destinations: destinations(s),
-  era: null, settings: {}, trusted: false, adminMaySignIn: false, paused: false, state: 'needs_review', list: null, ...over,
+  era: null, settings: {}, trusted: false, paused: false, state: 'needs_review', list: null, ...over,
 })
 const prepareBody = (s: string, over: Record<string, unknown> = {}) => ({
-  slug: s, name: 'Help desk', about: 'Tickets and replies', adminMaySignIn: false,
+  slug: s, name: 'Help desk', about: 'Tickets and replies',
   binding: { transport: 'https', path: 'none', destinations: destinations(s), settings: {} }, ...over,
 })
 
@@ -55,7 +55,7 @@ function fakeHub(init: { refuse?: Partial<Record<keyof ConnectionsGateway, { cod
       const r = refused<ConnectionView>('prepareConnection')
       if (r) return r
       const id = `mcp:${req.slug}`
-      const v = held.get(id) ?? view(req.slug, { adminMaySignIn: req.adminMaySignIn })
+      const v = held.get(id) ?? view(req.slug)
       held.set(id, v)
       return { ok: true, value: v }
     },
@@ -73,7 +73,7 @@ function fakeHub(init: { refuse?: Partial<Record<keyof ConnectionsGateway, { cod
       const v = held.get(req.accountId)
       if (!v) return { ok: false, error: { code: 'unknown_tool', message: 'unknown tool' } }
       if (v.policyRev !== req.ifRev) return { ok: false, error: { code: 'connect_stale', message: 'stale: ifRev' } }
-      const next = { ...v, ...(req.adminMaySignIn !== undefined ? { adminMaySignIn: req.adminMaySignIn } : {}), ...(req.settings !== undefined ? { settings: req.settings } : {}) }
+      const next = { ...v, ...(req.settings !== undefined ? { settings: req.settings } : {}) }
       const changed = JSON.stringify(next) !== JSON.stringify(v)
       const out = changed ? { ...next, policyRev: v.policyRev + 1 } : v
       held.set(req.accountId, out)
@@ -116,25 +116,25 @@ const json = async (r: Response) => (await r.json()) as Record<string, any>
 const linesFor = async (since: number, id: string) => (await linesSince(db, since)).filter(l => l.target_id === id).map(l => [l.action, l.actor_id, JSON.parse(l.args_json)])
 const row = async (id: string) => db.prepare('SELECT * FROM tool_connections WHERE account_id = ?').bind(id).first<Record<string, unknown>>()
 
-describe('a Member and an Admin never prepare, edit or remove (failure 1)', () => {
+describe('a Member never prepares, edits or removes; an Admin does, as the Inhouse team (failure 1)', () => {
   const writes = [
     ['POST', '/api/tools/connections'], ['PUT', '/api/tools/connections/:id'], ['DELETE', '/api/tools/connections/:id'],
   ] as const
-  it('the matrix refuses them first: a Member outright, an Admin as read-only', () => {
+  it('the matrix refuses a Member first and lets an Admin through as the Inhouse team', () => {
     for (const [method, pattern] of writes) {
       const r = accessMatrix.find(x => x.method === method && x.pattern === pattern)!
       expect(checkAccess(member, r, undefined, T), `${method} ${pattern}`).toEqual({ refused: 'forbidden' })
-      expect(checkAccess(admin, r, undefined, T), `${method} ${pattern}`).toEqual({ refused: 'forbidden', reason: 'admin_read_only' })
+      expect(checkAccess(admin, r, undefined, T), `${method} ${pattern}`).toEqual({ ok: true })
       expect(checkAccess(inhouse, r, undefined, T), `${method} ${pattern}`).toEqual({ ok: true })
     }
   })
-  it('and each handler refuses them again: 403, no hub call, nothing written', async () => {
+  it('and each handler refuses a Member again: 403, no hub call, nothing written', async () => {
     const h = registryHandlers(ON)
     const f = fakeHub()
     const s = slug()
     f.held.set(`mcp:${s}`, view(s))
     const since = await lastLineId(db)
-    for (const p of [member, admin]) {
+    for (const p of [member]) {
       const responses = [
         await h.prepareConnection(call(f.hub, p, { method: 'POST', path: '/api/tools/connections', body: prepareBody(slug()) })),
         await h.updateConnection(call(f.hub, p, { method: 'PUT', path: `/api/tools/connections/mcp:${s}`, params: { id: `mcp:${s}` }, body: { ifRev: 1, name: 'Mine now' } })),
@@ -148,6 +148,24 @@ describe('a Member and an Admin never prepare, edit or remove (failure 1)', () =
     expect(f.calls).toEqual([])
     expect(await linesSince(db, since)).toEqual([])
     expect(await row(`mcp:${s}`)).toBeNull()
+  })
+  it('an Admin prepares, renames and removes one: the hub is told an Admin acts, and each line names them', async () => {
+    const h = registryHandlers(ON)
+    const f = fakeHub()
+    const s = slug()
+    const id = `mcp:${s}`
+    const since = await lastLineId(db)
+    expect((await h.prepareConnection(call(f.hub, admin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))).status).toBe(201)
+    expect((await h.updateConnection(call(f.hub, admin, { method: 'PUT', path: '', params: { id }, body: { ifRev: 1, name: 'Desk', settings: { region: 'eu' } } }))).status).toBe(200)
+    expect((await h.removeConnection(call(f.hub, admin, { method: 'DELETE', path: '', params: { id } }))).status).toBe(200)
+    const actor = { kind: 'admin', memberId: mid(admin) }
+    expect(f.calls.map(c => [c.method, (c.req as { actor: unknown }).actor])).toEqual([
+      ['prepareConnection', actor], ['getConnection', actor], ['updateConnection', actor], ['getConnection', actor], ['removeConnection', actor],
+    ])
+    expect((await linesFor(since, id)).map(([action, who]) => [action, who])).toEqual([
+      ['connection.prepared', mid(admin)], ['connection.changed', mid(admin)], ['connection.removed', mid(admin)],
+    ])
+    expect(await row(id)).toMatchObject({ name: 'Desk', admin_may_sign_in: 0 })
   })
   it('a Member can\'t read one; an Admin reads it as the Inhouse team does', async () => {
     const h = registryHandlers(ON)
@@ -205,22 +223,22 @@ describe('the routes (failure 3)', () => {
     const f = fakeHub()
     const s = slug()
     const since = await lastLineId(db)
-    const r = await h.prepareConnection(call(f.hub, inhouse, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s, { adminMaySignIn: true }) }))
+    const r = await h.prepareConnection(call(f.hub, inhouse, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
     expect(r.status).toBe(201)
     const body = await json(r)
     expect(ConnectionDetailSchema.parse(body)).toEqual({
       id: `mcp:${s}`, slug: s, name: 'Help desk', about: 'Tickets and replies', generation: 1, rev: 1, transport: 'https', path: 'none', connector: null,
-      destinations: destinations(s), era: null, settings: {}, trusted: false, adminMaySignIn: true, paused: false, state: 'needs_review', list: null,
+      destinations: destinations(s), era: null, settings: {}, trusted: false, paused: false, state: 'needs_review', list: null,
     })
     expect(f.calls).toEqual([{
       method: 'prepareConnection', scope: { kind: 'server', job: 'tool_connections.prepare', requestId: expect.any(String) },
-      req: { actor: { kind: 'inhouse', memberId: mid(inhouse) }, slug: s, adminMaySignIn: true, binding: prepareBody(s).binding },
+      req: { actor: { kind: 'inhouse', memberId: mid(inhouse) }, slug: s, binding: prepareBody(s).binding },
     }])
     expect(await linesFor(since, `mcp:${s}`)).toEqual([['connection.prepared', mid(inhouse), { accountId: `mcp:${s}`, transport: 'https', path: 'none', generation: 1 }]])
-    expect(await row(`mcp:${s}`)).toMatchObject({ name: 'Help desk', about: 'Tickets and replies', admin_may_sign_in: 1, prepared_generation: 1, removed: null })
+    expect(await row(`mcp:${s}`)).toMatchObject({ name: 'Help desk', about: 'Tickets and replies', admin_may_sign_in: 0, prepared_generation: 1, removed: null })
 
     // A retry (the hub answers its same record again): 201 again, no second line.
-    const again = await h.prepareConnection(call(f.hub, inhouse, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s, { adminMaySignIn: true }) }))
+    const again = await h.prepareConnection(call(f.hub, inhouse, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
     expect(again.status).toBe(201)
     expect(await linesFor(since, `mcp:${s}`)).toHaveLength(1)
   })
@@ -269,7 +287,7 @@ describe('the routes (failure 3)', () => {
     }
   })
 
-  it('163: the text in D1, the Admin\'s right through the hub at `ifRev`; one line naming what changed; a stale ifRev changes nothing', async () => {
+  it('163: the text in D1, the settings through the hub at `ifRev`; one line naming what changed; a stale ifRev changes nothing', async () => {
     const h = registryHandlers(ON)
     const f = fakeHub()
     const s = slug()
@@ -283,11 +301,11 @@ describe('the routes (failure 3)', () => {
     expect(named.status).toBe(200)
     expect(await json(named)).toMatchObject({ name: 'Desk', about: 'Tickets and replies', rev: 1 })
     expect(f.calls.filter(c => c.method === 'updateConnection')).toEqual([])
-    // The Admin's right and settings: through the hub, which bumps the revision.
-    const right = await put({ ifRev: 1, adminMaySignIn: true, settings: { region: 'eu' }, about: 'Tickets and replies' })
-    expect(await json(right)).toMatchObject({ adminMaySignIn: true, settings: { region: 'eu' }, rev: 2 })
+    // The settings: through the hub, which bumps the revision.
+    const right = await put({ ifRev: 1, settings: { region: 'eu' }, about: 'Tickets and replies' })
+    expect(await json(right)).toMatchObject({ settings: { region: 'eu' }, rev: 2 })
     expect(f.calls.filter(c => c.method === 'updateConnection').map(c => c.req)).toEqual([
-      { actor: { kind: 'inhouse', memberId: mid(inhouse) }, accountId: id, ifRev: 1, adminMaySignIn: true, settings: { region: 'eu' } },
+      { actor: { kind: 'inhouse', memberId: mid(inhouse) }, accountId: id, ifRev: 1, settings: { region: 'eu' } },
     ])
     // Nothing that differs: no line.
     expect((await put({ ifRev: 2, name: 'Desk' })).status).toBe(200)
@@ -297,9 +315,9 @@ describe('the routes (failure 3)', () => {
     expect((await json(stale)).error).toMatchObject({ code: 'conflict', current: { name: 'Desk', rev: 2 } })
     expect(await linesFor(since, id)).toEqual([
       ['connection.changed', mid(inhouse), { accountId: id, changed: ['name'] }],
-      ['connection.changed', mid(inhouse), { accountId: id, changed: ['admin_may_sign_in', 'settings'] }],
+      ['connection.changed', mid(inhouse), { accountId: id, changed: ['settings'] }],
     ])
-    expect(await row(id)).toMatchObject({ name: 'Desk', about: 'Tickets and replies', admin_may_sign_in: 1, policy_rev: 2 })
+    expect(await row(id)).toMatchObject({ name: 'Desk', about: 'Tickets and replies', admin_may_sign_in: 0, policy_rev: 2 })
     // An empty or unknown body, or a connection nobody has.
     expect((await put({})).status).toBe(400)
     expect((await put({ ifRev: 2, trusted: true })).status).toBe(400)
@@ -313,7 +331,7 @@ describe('the routes (failure 3)', () => {
     await h.prepareConnection(call(f.hub, inhouse, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
     const since = await lastLineId(db)
     const racing: ConnectionsGateway = { ...f.hub, updateConnection: async () => ({ ok: false, error: { code: 'connect_stale', message: 'stale: ifRev' } }) }
-    const r = await h.updateConnection(call(racing, inhouse, { method: 'PUT', path: '', params: { id: `mcp:${s}` }, body: { ifRev: 1, adminMaySignIn: true, name: 'Lost' } }))
+    const r = await h.updateConnection(call(racing, inhouse, { method: 'PUT', path: '', params: { id: `mcp:${s}` }, body: { ifRev: 1, settings: { region: 'eu' }, name: 'Lost' } }))
     expect(r.status).toBe(409)
     expect(await linesSince(db, since)).toEqual([])
     expect(await row(`mcp:${s}`)).toMatchObject({ name: 'Help desk' })

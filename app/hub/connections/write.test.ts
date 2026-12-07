@@ -62,7 +62,6 @@ async function prepareAndConfirm(
   const p = await G.prepareConnection(w.deps(), server, {
     actor: inhouse,
     slug,
-    adminMaySignIn: false,
     binding: binding(url, { path }),
   })
   expect(p.ok, JSON.stringify(p)).toBe(true)
@@ -631,7 +630,6 @@ describe('listWriteTools (N46)', () => {
       }],
       list: null,
       trusted: false,
-      adminMaySignIn: false,
       paused: false,
       state: 'live',
       preparedBy: 'mem_test',
@@ -794,7 +792,6 @@ describe('exhaustive matrix and properties (fast-check)', () => {
             tools,
             list: null,
             trusted,
-            adminMaySignIn: false,
             paused,
             state,
             preparedBy: 'mem_test',

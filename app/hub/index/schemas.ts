@@ -288,7 +288,6 @@ export const ConnectionBindingInputSchema = z.discriminatedUnion('transport', [
 export const PrepareConnectionRequestSchema = z.strictObject({
   actor: ConnectionActorSchema,
   slug: z.string().regex(CONNECTION_SLUG).refine(s => !(RESERVED_CONNECTION_SLUGS as readonly string[]).includes(s), 'A reserved slug'),
-  adminMaySignIn: z.boolean(),
   binding: ConnectionBindingInputSchema,
 })
 export const ConnectionRefRequestSchema = z.strictObject({ actor: ConnectionActorSchema, accountId: ConnectionAccountIdSchema })
@@ -296,7 +295,6 @@ export const UpdateConnectionRequestSchema = z.strictObject({
   actor: ConnectionActorSchema,
   accountId: ConnectionAccountIdSchema,
   ifRev,
-  adminMaySignIn: z.boolean().optional(),
   settings: settings.optional(),
 })
 export const SetTrustedRequestSchema = z.strictObject({ actor: ConnectionActorSchema, accountId: ConnectionAccountIdSchema, trusted: z.boolean(), ifRev })
@@ -318,7 +316,6 @@ export const ConnectionViewSchema = z.strictObject({
   era: ConnectionEraSchema.nullable(),
   settings,
   trusted: z.boolean(),
-  adminMaySignIn: z.boolean(),
   paused: z.boolean(),
   state: ConnectionStateSchema,
   list: ConnectionListFreshnessSchema.nullable(),

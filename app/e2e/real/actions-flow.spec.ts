@@ -259,7 +259,7 @@ test('a permission removed during the hold stops the send: the card asks again a
   await open(page, 'dana', '#/approvals')
   const card = page.locator(`[data-action-id="${row.id}"]`)
   await expect(card).toHaveAttribute('data-action-card', 'waiting', { timeout: 60_000 })
-  await expect(card).toContainText('The permission was removed, so this needs your approval again.')
+  await expect(card).toContainText('The auto-approval was removed, so this needs your approval again.')
   await expectAskAnswers(card)
   expect(await writesOf(request, firstTag)).toEqual([])
   // Cleaned up: Dana says no.
@@ -284,7 +284,7 @@ test('Pause during the hold returns the card to waiting; nothing can be allowed 
 
   // Back to waiting, with the reason, on the person's screen.
   await expect(card).toHaveAttribute('data-action-card', 'waiting', { timeout: 60_000 })
-  await expect(card).toContainText('The agent was paused, so this needs your approval again.')
+  await expect(card).toContainText('Your Inhouse agent was paused, so this needs your approval again.')
   // Allowing it again while paused is refused, and the card says so.
   await card.getByRole('button', { name: 'Allow once' }).click()
   await expect(card.getByRole('alert')).toBeVisible()

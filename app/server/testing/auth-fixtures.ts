@@ -155,14 +155,13 @@ export const DESIGN_ROWS: readonly AccessRow[] = [
   { method: 'POST', pattern: '/api/routines/:id/run', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   { method: 'POST', pattern: '/api/routines/:id/delete', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   { method: 'POST', pattern: '/api/routines/:id/restore', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
-  // Routes 68 and 69: connect start and the OAuth callback, the Inhouse team alone. An
-  // Admin also comes back to route 69, on the brand's host, from a connection's sign-in they started.
-  { method: 'POST', pattern: '/api/connect/:accountId/start', class: 'technical', allow: ['inhouse'] },
+  // Routes 68 and 69: connect start and the OAuth callback, an Admin or the Inhouse team.
+  { method: 'POST', pattern: '/api/connect/:accountId/start', class: 'technical', allow: ['admin', 'inhouse'] },
   { method: 'GET', pattern: '/api/connect/callback', class: 'technical', allow: ['admin', 'inhouse'] },
-  // Routes 70 to 72: the Tools page; everyone reads, the Inhouse team alone writes.
+  // Routes 70 to 72: the Tools page; everyone reads, an Admin or the Inhouse team writes.
   { method: 'GET', pattern: '/api/tools', class: 'technical', allow: ['member', 'admin', 'inhouse'] },
-  { method: 'PUT', pattern: '/api/tools/:accountId/paused', class: 'technical', allow: ['inhouse'] },
-  { method: 'POST', pattern: '/api/tools/:accountId/disconnect', class: 'technical', allow: ['inhouse'] },
+  { method: 'PUT', pattern: '/api/tools/:accountId/paused', class: 'technical', allow: ['admin', 'inhouse'] },
+  { method: 'POST', pattern: '/api/tools/:accountId/disconnect', class: 'technical', allow: ['admin', 'inhouse'] },
   // Routes 73 to 75: the notice channel list; everyone reads, an Admin or the Inhouse team picks and saves.
   { method: 'GET', pattern: '/api/notify/channels', class: 'baseline', allow: ['member', 'admin', 'inhouse'] },
   { method: 'GET', pattern: '/api/notify/channels/available', class: 'baseline', allow: ['admin', 'inhouse'] },
@@ -207,19 +206,18 @@ export const DESIGN_ROWS: readonly AccessRow[] = [
   // The ceiling (rows 150 and 151).
   { method: 'GET', pattern: '/api/ceiling', class: 'technical', allow: ['admin', 'inhouse'] },
   { method: 'PUT', pattern: '/api/ceiling/:operation', class: 'technical', allow: ['admin', 'inhouse'] },
-  // A tool connected by address (rows 160 to 169 and 171).
-  { method: 'POST', pattern: '/api/tools/connections/detect', class: 'technical', allow: ['inhouse'] },
-  { method: 'POST', pattern: '/api/tools/connections', class: 'technical', allow: ['inhouse'] },
+  // A tool connected by address (rows 160 to 169 and 171): an Admin or the Inhouse team.
+  { method: 'POST', pattern: '/api/tools/connections/detect', class: 'technical', allow: ['admin', 'inhouse'] },
+  { method: 'POST', pattern: '/api/tools/connections', class: 'technical', allow: ['admin', 'inhouse'] },
   { method: 'GET', pattern: '/api/tools/connections/:id', class: 'technical', allow: ['admin', 'inhouse'] },
-  { method: 'PUT', pattern: '/api/tools/connections/:id', class: 'technical', allow: ['inhouse'] },
-  { method: 'PUT', pattern: '/api/tools/connections/:id/trusted', class: 'technical', allow: ['inhouse'] },
-  // Rows 165 and 166: an Admin's write only through the connection step rule (`adminStep`).
-  { method: 'POST', pattern: '/api/tools/connections/:id/signin/start', class: 'technical', allow: ['admin', 'inhouse'], adminStep: true },
-  { method: 'PUT', pattern: '/api/tools/connections/:id/credential', class: 'technical', allow: ['admin', 'inhouse'], adminStep: true },
-  { method: 'POST', pattern: '/api/tools/connections/:id/check', class: 'technical', allow: ['inhouse'] },
+  { method: 'PUT', pattern: '/api/tools/connections/:id', class: 'technical', allow: ['admin', 'inhouse'] },
+  { method: 'PUT', pattern: '/api/tools/connections/:id/trusted', class: 'technical', allow: ['admin', 'inhouse'] },
+  { method: 'POST', pattern: '/api/tools/connections/:id/signin/start', class: 'technical', allow: ['admin', 'inhouse'] },
+  { method: 'PUT', pattern: '/api/tools/connections/:id/credential', class: 'technical', allow: ['admin', 'inhouse'] },
+  { method: 'POST', pattern: '/api/tools/connections/:id/check', class: 'technical', allow: ['admin', 'inhouse'] },
   { method: 'GET', pattern: '/api/tools/connections/:id/tools', class: 'technical', allow: ['admin', 'inhouse'] },
-  { method: 'PUT', pattern: '/api/tools/connections/:id/tools', class: 'technical', allow: ['inhouse'] },
-  { method: 'DELETE', pattern: '/api/tools/connections/:id', class: 'technical', allow: ['inhouse'] },
+  { method: 'PUT', pattern: '/api/tools/connections/:id/tools', class: 'technical', allow: ['admin', 'inhouse'] },
+  { method: 'DELETE', pattern: '/api/tools/connections/:id', class: 'technical', allow: ['admin', 'inhouse'] },
   // Row 170: the public Client ID Metadata Document, outside sign-in.
   { method: 'GET', pattern: '/oauth/client.json', class: 'webhook', allow: [] },
 ]

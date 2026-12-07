@@ -199,7 +199,7 @@ test('a Pause in the middle of the batch\'s send: what went out stays out, the r
   const moved = (await cardsAs(request, dana, `states=waiting&chatId=${chatId}`)).filter(c => c.id !== restId)
   expect(moved.map(c => c.batch?.itemCount)).toEqual([SHOWN - sent])
   const movedId = moved[0]!.id
-  expect(moved[0]!.lapsed).toBe('The agent was paused, so this needs your approval again.')
+  expect(moved[0]!.lapsed).toBe('Your Inhouse agent was paused, so this needs your approval again.')
   expect((await itemsOf(request, dana, movedId)).every(i => i.state === 'pending')).toBe(true)
 
   // The new card on the screen says why and asks again; it can be answered only once the agent runs again.
@@ -207,7 +207,7 @@ test('a Pause in the middle of the batch\'s send: what went out stays out, the r
   await signedIn(page, 'dana', '#/approvals')
   const card = page.locator(`[data-action-id="${movedId}"]`)
   await expect(card).toHaveAttribute('data-action-card', 'waiting')
-  await expect(card).toContainText('The agent was paused, so this needs your approval again.')
+  await expect(card).toContainText('Your Inhouse agent was paused, so this needs your approval again.')
   await card.getByRole('button', { name: `Approve all ${SHOWN - sent}` }).click()
   await expect(toast(page, `Approved ${SHOWN - sent}. They start going out in a few seconds.`)).toBeVisible()
   await expect.poll(async () => (await cardAs(request, dana, movedId)).state, { timeout: 600_000, intervals: [2_000] }).toBe('sent')
@@ -246,7 +246,7 @@ test('a permission removed on Auto-approvals during a batch\'s hold: nothing goe
   expect((await itemsOf(request, leo, b.action.id)).map(i => i.state)).toEqual(['pending', 'pending', 'pending', 'pending'])
   await open(page, 'leo', '#/approvals')
   const card = page.locator(`[data-action-id="${b.action.id}"]`)
-  await expect(card).toContainText('The permission was removed, so this needs your approval again.')
+  await expect(card).toContainText('The auto-approval was removed, so this needs your approval again.')
   await expect(card.locator('[data-card-actions] button')).toHaveText(['Approve all 4', 'No'])
   await card.getByRole('button', { name: 'No', exact: true }).click()
   await expect.poll(async () => (await cardAs(request, leo, b.action.id)).state, { timeout: 15_000 }).toBe('denied')

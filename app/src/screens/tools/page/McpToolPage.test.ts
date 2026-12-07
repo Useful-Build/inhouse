@@ -1,11 +1,9 @@
 // @vitest-environment jsdom
 // The page of a tool connected by address, rendered. Ways it could break, written first:
-//  - a Member (or an Admin it wasn't prepared for) gets a field, a sign-in or a key button, or the page reads the connection for them;
-//  - the Admin's sign-in leaves for a page that isn't https, or that isn't the host the card named, or leaves no id for the return;
-//  - the key field can be revealed, keeps what was typed after it's sent, or the key is on the page after it was saved or refused;
+//  - a Member gets a field, a sign-in or a key button, or the page reads the connection for them;
 //  - "Needs a new key", "Sign in again" and "Tools changed" show nothing, show the wrong notice, or leave the person with no next step;
 //  - a connected tool with nothing wrong shows a notice;
-//  - an Admin it wasn't prepared for isn't sent to the connect ladder at this connection.
+//  - an Admin's button doesn't open the ladder at this connection, or one tool's answers show under another.
 // The one connected tool members may approve (`t:mcp_member_approve`):
 //  - an Admin gets no switch, or the switch writes another key or value, or doesn't take the mark off; a Member gets a switch,
 //    or no plain words for where it stands; a tool marked elsewhere doesn't say turning it on moves it here; a tool that
@@ -18,8 +16,8 @@ import { AgentError } from '../../../agent/types'
 
 type Can = { editTechnical: boolean; editBrandSettings: boolean }
 const fake = vi.hoisted(() => ({
-  read: vi.fn(), tools: vi.fn(), startSignIn: vi.fn(), giveCredential: vi.fn(), retry: vi.fn(), setToolPaused: vi.fn(), disconnectTool: vi.fn(),
-  leave: vi.fn(), go: vi.fn(), newChat: vi.fn(), toast: vi.fn(), setSetting: vi.fn(),
+  read: vi.fn(), tools: vi.fn(), retry: vi.fn(), setToolPaused: vi.fn(), disconnectTool: vi.fn(),
+  go: vi.fn(), newChat: vi.fn(), toast: vi.fn(), setSetting: vi.fn(),
   me: null as { name: string; can: Can; role?: string } | null,
   settings: {} as Record<string, string>,
   details: {} as Record<string, { name: string; connection?: unknown }>,
@@ -32,12 +30,11 @@ vi.mock('../../../agent', () => ({
     getSnapshot: () => fake.memo(fake.settings, () => ({ settings: fake.settings })),
     read: () => fake.memo(fake.details, () => ({ tools: { details: fake.details } })),
     setSetting: fake.setSetting,
-    connections: { read: fake.read, tools: fake.tools, startSignIn: fake.startSignIn, giveCredential: fake.giveCredential },
+    connections: { read: fake.read, tools: fake.tools },
   },
   demo: null,
   now: () => Date.now(),
 }))
-vi.mock('../connect/leave', () => ({ leaveFor: fake.leave }))
 vi.mock('../../../state/store', () => {
   const state = { go: fake.go, newChat: fake.newChat, showToast: fake.toast, clearToast: vi.fn(), phone: false }
   return { useUi: <T>(sel: (s: typeof state) => T): T => sel(state) }
@@ -52,12 +49,11 @@ const ADMIN: Can = { editTechnical: true, editBrandSettings: true }
 const MEMBER: Can = { editTechnical: false, editBrandSettings: false }
 const hash = (n: number): string => n.toString(16).padStart(64, '0')
 const SIGNIN = { mcp: 'https://mcp.kestreldesk.com/mcp', metadata: [], issuer: 'https://id.kestreldesk.com', authorize: 'https://auth.kestreldesk.com/authorize', token: 'https://auth.kestreldesk.com/token', registration: null, revoke: null }
-const KEYED = { mcp: 'https://mcp.ledgerline.io/mcp', metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }
 const NOW = Date.now()
 const list = { fetchedAt: { iso: new Date(NOW).toISOString(), ms: NOW }, ttlMs: 60_000, complete: true }
 const detailOf = (o: Partial<ConnectionDetail> = {}): ConnectionDetail => ({
   id: 'mcp:kestreldesk', slug: 'kestreldesk', name: 'Kestrel Desk', about: 'Helpdesk tickets and customers', generation: 1, rev: 1, transport: 'https', path: 'signin', connector: null,
-  destinations: SIGNIN, era: null, settings: {}, trusted: false, adminMaySignIn: true, paused: false, state: 'waiting_signin', list: null, ...o,
+  destinations: SIGNIN, era: null, settings: {}, trusted: false, paused: false, state: 'waiting_signin', list: null, ...o,
 })
 const tool = (name: string, o: Partial<ConnectionTool> = {}): ConnectionTool => ({
   name, hubName: `kd_${name}`, title: null, description: `Does ${name}.`, inputSchema: {}, defHash: hash(name.length), mode: 'read', confirmedHash: hash(name.length), hidden: null, readOnlyHint: true, ...o,
@@ -66,22 +62,21 @@ const snapshot = (tools: ConnectionTool[]): ConnectionToolsAnswer => ({ generati
 
 /** What route C says of the connection: the page's status and notice follow it. */
 const detailFor = (c: Partial<NonNullable<ToolDetail['connection']>>, name = 'Kestrel Desk', about = 'Helpdesk tickets and customers'): { detail: ToolDetail; connection: NonNullable<ToolDetail['connection']> } => {
-  const connection = { id: 'mcp:kestreldesk' as `mcp:${string}`, state: 'waiting_signin' as const, path: 'signin' as const, trusted: false, adminMaySignIn: true, changed: 0, ...c }
+  const connection = { id: 'mcp:kestreldesk' as `mcp:${string}`, state: 'waiting_signin' as const, path: 'signin' as const, trusted: false, changed: 0, ...c }
   return { detail: { name, desc: about, ex: [], read: '', draft: '', run: '', conn: '', site: '', accountId: connection.id, connection }, connection }
 }
 
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
 beforeEach(() => {
-  for (const f of [fake.read, fake.tools, fake.startSignIn, fake.giveCredential, fake.retry, fake.setToolPaused, fake.disconnectTool, fake.leave, fake.go, fake.newChat, fake.toast, fake.setSetting]) f.mockReset()
+  for (const f of [fake.read, fake.tools, fake.retry, fake.setToolPaused, fake.disconnectTool, fake.go, fake.newChat, fake.toast, fake.setSetting]) f.mockReset()
   fake.setSetting.mockResolvedValue(undefined)
   fake.settings = {}
   fake.details = {}
   fake.retry.mockResolvedValue(undefined)
   fake.read.mockResolvedValue(detailOf())
   fake.tools.mockResolvedValue(snapshot([]))
-  fake.me = { name: 'Dana', can: ADMIN }
-  sessionStorage.clear()
+  fake.me = { name: 'Dana', role: 'admin', can: ADMIN }
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
 })
 afterEach(() => { act(() => root.unmount()); host.remove() })
@@ -108,23 +103,14 @@ const press = async (name: string | RegExp) => {
   await act(async () => { b.click() })
   await flush()
 }
-const field = (): HTMLInputElement => host.querySelector<HTMLInputElement>('#your-step-key')!
-const fill = async (value: string) => {
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), value)
-    field().dispatchEvent(new Event('input', { bubbles: true }))
-  })
-}
 const status = () => host.querySelector('[data-tool-status]')?.textContent
 const noticeBox = () => host.querySelector('[data-tool-notice]')
-const stepBox = () => host.querySelector('[data-your-step]')
 
 describe('a Member', () => {
   test('sees the status and nothing to do: no card, no field, no button; the connection is not even read', async () => {
     fake.me = { name: 'Max', can: MEMBER }
     await show({ state: 'waiting_signin' })
     expect(status()).toBe('Being connected')
-    expect(stepBox()).toBeNull()
     expect(host.querySelector('input')).toBeNull()
     expect(text()).toContain('An admin is setting this up')
     expect([...host.querySelectorAll('button')].map(label).filter(t => /sign in|key|continue|review/i.test(t))).toEqual([])
@@ -138,7 +124,6 @@ describe('a Member', () => {
     expect(noticeBox()!.textContent).toContain('Kestrel Desk stopped accepting the saved key')
     expect(noticeBox()!.textContent).toContain('Ask an admin.')
     expect(noticeBox()!.querySelector('button')).toBeNull()
-    expect(stepBox()).toBeNull()
   })
   test('on a live tool sees "Connected" and no notice; the changed tools are said once', async () => {
     fake.me = { name: 'Max', can: MEMBER }
@@ -152,138 +137,27 @@ describe('a Member', () => {
   })
 })
 
-describe('an Admin it was prepared for: a sign-in', () => {
-  test('the card names the login page\'s host, offers the sign-in at it, and says what comes after; the Tools tag says "Waiting for you"', async () => {
-    await show({ state: 'waiting_signin' })
-    expect(status()).toBe('Waiting for you')
-    const card = stepBox()!
-    expect(card.getAttribute('data-your-step')).toBe('signin')
-    expect(card.querySelector('h2')?.textContent).toBe('Sign in to finish connecting')
-    expect(card.textContent).toContain('auth.kestreldesk.com')
-    expect(card.textContent).toContain('Your Inhouse team set this up')
-    expect([...card.querySelectorAll('button')].map(label)).toEqual(['Sign in at auth.kestreldesk.com'])
-    expect(fake.read).toHaveBeenCalledWith('mcp:kestreldesk')
-  })
-  test('Sign in starts it for this connection, leaves an id for the return, and goes to the address the hub gave', async () => {
-    fake.startSignIn.mockResolvedValue({ authorizeUrl: 'https://auth.kestreldesk.com/authorize?x=1', host: 'auth.kestreldesk.com', expiresAt: { iso: '', ms: 0 } })
-    await show({ state: 'waiting_signin' })
-    await press('Sign in at auth.kestreldesk.com')
-    expect(fake.startSignIn).toHaveBeenCalledWith('mcp:kestreldesk')
-    expect(sessionStorage.getItem('inhouse.connect-pending')).toBe('mcp:kestreldesk')
-    expect(fake.leave).toHaveBeenCalledWith('https://auth.kestreldesk.com/authorize?x=1')
-  })
-  test('it never goes to a page that is not https, or not the host the card named, and leaves no id behind', async () => {
-    for (const [url, host_] of [['http://auth.kestreldesk.com/authorize', 'auth.kestreldesk.com'], ['https://evil.example/authorize', 'evil.example'], ['https://auth.kestreldesk.com/a', 'evil.example']] as const) {
-      fake.startSignIn.mockResolvedValue({ authorizeUrl: url, host: host_, expiresAt: { iso: '', ms: 0 } })
-      await show({ state: 'waiting_signin' })
-      await press('Sign in at auth.kestreldesk.com')
-      expect(fake.leave, url).not.toHaveBeenCalled()
-      expect(sessionStorage.getItem('inhouse.connect-pending'), url).toBeNull()
-      expect(host.querySelector('[data-your-step-problem]')?.textContent, url).toBe("We couldn't start the sign-in. Try again.")
+describe('an Admin', () => {
+  test('gets the connect ladder: sent to it at this connection to finish, to review, to sign in again, for a new key and to review a change', async () => {
+    const cases: [Parameters<typeof detailFor>[0], string][] = [
+      [{ state: 'waiting_signin' }, 'Continue connecting'], [{ state: 'needs_review' }, 'Review the tools'],
+      [{ state: 'sign_in_again' }, 'Sign in again'], [{ state: 'needs_key', path: 'key' }, 'Add a new key'], [{ state: 'live', changed: 2 }, 'Review the change'],
+    ]
+    for (const [c, action] of cases) {
+      fake.go.mockReset()
+      await show(c)
+      await press(action)
+      expect(fake.go, action).toHaveBeenCalledWith('connect', { connectKey: 'kestreldesk' })
     }
-  })
-  test('a refused start says why in a sentence of ours and leaves the button to try again; a login server that needs an app says so', async () => {
-    fake.startSignIn.mockRejectedValueOnce(new AgentError('unavailable', 'The service is unavailable.'))
-    await show({ state: 'waiting_signin' })
-    await press('Sign in at auth.kestreldesk.com')
-    expect(host.querySelector('[data-your-step-problem]')).not.toBeNull()
-    expect(button('Sign in at auth.kestreldesk.com')!.disabled).toBe(false)
-    expect(sessionStorage.getItem('inhouse.connect-pending')).toBeNull()
-    fake.startSignIn.mockRejectedValueOnce(new AgentError('invalid', 'x', { reason: 'no_client' }))
-    await press('Sign in at auth.kestreldesk.com')
-    expect(host.querySelector('[data-your-step-problem]')?.textContent).toContain("login server doesn't accept Inhouse yet")
-  })
-  test('"Sign in again" is the same card with its own title, and the button says so', async () => {
-    await show({ state: 'sign_in_again' })
-    expect(status()).toBe('Sign in again')
-    expect(stepBox()!.getAttribute('data-again')).toBe('')
-    expect(stepBox()!.querySelector('h2')?.textContent).toBe("Kestrel Desk's sign-in ended")
-    expect(stepBox()!.textContent).toContain("can't read Kestrel Desk")
-    expect(stepBox()!.textContent).toContain('auth.kestreldesk.com')
-    expect(button('Sign in again')).toBeDefined()
-    expect(noticeBox(), 'one card, not a card and a notice').toBeNull()
-  })
-})
-
-describe('an Admin it was prepared for: a key', () => {
-  const keyed = async (c: Parameters<typeof detailFor>[0] = {}) => {
-    fake.read.mockResolvedValue(detailOf({ id: 'mcp:kestreldesk', path: 'key', destinations: KEYED, state: 'waiting_key' }))
-    await show({ state: 'waiting_key', path: 'key', ...c }, { name: 'Ledgerline' })
-  }
-  test('the field is write-only (dots, no reveal, nothing a browser keeps), and where the key goes is named', async () => {
-    await keyed()
-    expect(status()).toBe('Waiting for you')
-    expect(stepBox()!.querySelector('h2')?.textContent).toBe("Add Ledgerline's API key")
-    expect(field().type).toBe('password')
-    expect(field().autocomplete).toBe('new-password')
-    expect(host.querySelector('[data-write-only]')).toBe(field())
-    expect([...host.querySelectorAll('button')].map(label).filter(t => /show|reveal|view/i.test(t))).toEqual([])
-    expect(stepBox()!.textContent).toContain('mcp.ledgerline.io')
-    expect(stepBox()!.textContent).toContain('no one can view it after that')
-  })
-  test('Check and save key sends it once to the credential route, empties the field, and reads the tools again; the key is on the page nowhere', async () => {
-    fake.giveCredential.mockResolvedValue(undefined)
-    await keyed()
-    await fill('sk-test-key-1234')
-    expect(button('Check and save key')!.disabled).toBe(false)
-    await press('Check and save key')
-    expect(fake.giveCredential).toHaveBeenCalledTimes(1)
-    expect(fake.giveCredential).toHaveBeenCalledWith('mcp:kestreldesk', { kind: 'key', key: 'sk-test-key-1234' })
-    expect(fake.retry).toHaveBeenCalledWith('tools')
-    expect(field().value).toBe('')
-    expect(host.innerHTML).not.toContain('sk-test-key-1234')
-  })
-  test('a key the tool refuses says so in one sentence, clears the field, and the key stays off the page', async () => {
-    fake.giveCredential.mockRejectedValue(new AgentError('invalid', 'x', { reason: 'credential_rejected' }))
-    await keyed()
-    await fill('wrong-key-5678')
-    await press('Check and save key')
-    expect(host.querySelector('[data-your-step-problem]')?.textContent).toContain('Check you copied all of it')
-    expect(field().value).toBe('')
-    expect(host.innerHTML).not.toContain('wrong-key-5678')
-    expect(fake.retry).not.toHaveBeenCalled()
-  })
-  test('a key with a space, or none, can not be sent', async () => {
-    await keyed()
-    expect(button('Check and save key')!.disabled).toBe(true)
-    await fill('has space')
-    expect(button('Check and save key')!.disabled).toBe(true)
-    expect(host.querySelector('#your-step-key-problem')).not.toBeNull()
-    expect(fake.giveCredential).not.toHaveBeenCalled()
-  })
-  test('"Needs a new key": the notice is the card, its button opens the field, and the new key goes in the same way', async () => {
-    fake.giveCredential.mockResolvedValue(undefined)
-    await keyed({ state: 'needs_key' })
-    expect(status()).toBe('Needs a new key')
-    expect(stepBox()!.querySelector('h2')?.textContent).toBe('Ledgerline stopped accepting the saved key')
-    expect(stepBox()!.textContent).toContain("can't read Ledgerline")
-    expect(field()).toBeNull()
-    await press('Add a new key')
-    expect(field().type).toBe('password')
-    await fill('new-key-9999')
-    await press('Check and save key')
-    expect(fake.giveCredential).toHaveBeenCalledWith('mcp:kestreldesk', { kind: 'key', key: 'new-key-9999' })
-  })
-})
-
-describe('an Admin it was not prepared for (the connect ladder)', () => {
-  test('gets no step on a waiting tool, and is sent to the connect ladder on a lost login', async () => {
-    fake.read.mockResolvedValue(detailOf({ adminMaySignIn: false }))
-    await show({ state: 'waiting_signin', adminMaySignIn: false })
-    expect(status()).toBe('Being connected')
-    expect(stepBox()).toBeNull()
-    expect(text()).toContain('Finish connecting Kestrel Desk')
-    await show({ state: 'sign_in_again', adminMaySignIn: false })
-    expect(stepBox()).toBeNull()
-    expect(noticeBox()!.textContent).toContain("Kestrel Desk's sign-in ended")
-    expect(noticeBox()!.querySelector('button')!.textContent).toBe('Sign in again')
-  })
-  test('after a login was given, is told to review the tools next', async () => {
     await show({ state: 'needs_review' })
-    expect(status()).toBe('Needs review')
-    expect(stepBox()).toBeNull()
-    expect(text()).toContain('Review the tools to finish')
-    expect(text()).toContain('reads nothing until you do')
+    expect(status(), 'the review is theirs too').toBe('Needs review')
+  })
+  test('reads the connection, and has Pause access and Disconnect on a connected tool', async () => {
+    await show({ state: 'live' })
+    expect(fake.read).toHaveBeenCalledWith('mcp:kestreldesk')
+    expect(button('Pause access')).toBeDefined()
+    expect(button('Disconnect')).toBeDefined()
+    expect(text()).toContain('Signed in at auth.kestreldesk.com')
   })
 })
 
@@ -319,16 +193,14 @@ describe('what the agent can do', () => {
 })
 
 describe('an Admin on the connect ladder', () => {
-  beforeEach(() => { fake.me = { name: 'Sam', role: 'admin', can: ADMIN } })
   test('is sent to the ladder at this connection: to finish, to review, to sign in again and to review a change', async () => {
     const cases: [Parameters<typeof detailFor>[0], string][] = [
-      [{ state: 'waiting_signin', adminMaySignIn: false }, 'Continue connecting'], [{ state: 'needs_review' }, 'Review the tools'],
-      [{ state: 'sign_in_again', adminMaySignIn: false }, 'Sign in again'], [{ state: 'needs_key', path: 'key', adminMaySignIn: false }, 'Add a new key'], [{ state: 'live', changed: 2 }, 'Review the change'],
+      [{ state: 'waiting_signin' }, 'Continue connecting'], [{ state: 'needs_review' }, 'Review the tools'],
+      [{ state: 'sign_in_again' }, 'Sign in again'], [{ state: 'needs_key', path: 'key' }, 'Add a new key'], [{ state: 'live', changed: 2 }, 'Review the change'],
     ]
     for (const [c, action] of cases) {
       fake.go.mockReset()
       await show(c)
-      expect(stepBox(), action).toBeNull()
       await press(action)
       expect(fake.go, action).toHaveBeenCalledWith('connect', { connectKey: 'kestreldesk' })
     }
@@ -359,64 +231,28 @@ describe('an Admin on the connect ladder', () => {
 })
 
 describe('switching to another tool (review round 1)', () => {
-  const LEDGER = detailOf({ id: 'mcp:ledgerline', slug: 'ledgerline', name: 'Ledgerline', path: 'key', destinations: KEYED, state: 'waiting_key' })
-  test('nothing of the first tool shows under the second, and its sign-in is never started, when the second one\'s read fails', async () => {
-    await show({ state: 'waiting_signin' })
+  test('nothing of the first tool shows under the second when the second one\'s read fails', async () => {
+    await show({ state: 'live' })
     expect(text()).toContain('auth.kestreldesk.com')
     fake.read.mockRejectedValue(new AgentError('unavailable', 'x'))
-    await showTool('mcp:toolb', 'Tool B', { state: 'waiting_signin' })
+    await showTool('mcp:toolb', 'Tool B', { state: 'live' })
     expect(host.querySelector('h1')?.textContent).toBe('Tool B')
     expect(text()).not.toContain('auth.kestreldesk.com')
-    expect(button(/^Sign in/)?.disabled ?? true, 'no sign-in to press while the host is unknown').toBe(true)
-    await press(/^Sign in/).catch(() => undefined)
-    expect(fake.startSignIn).not.toHaveBeenCalled()
-  })
-  test('while the second tool\'s read is still on its way, the first one\'s host is not shown and its sign-in is not offered', async () => {
-    await show({ state: 'waiting_signin' })
-    expect(button('Sign in at auth.kestreldesk.com')).toBeDefined()
-    fake.read.mockReturnValue(new Promise(() => undefined))
-    await showTool('mcp:toolb', 'Tool B', { state: 'waiting_signin' })
-    expect(text()).not.toContain('auth.kestreldesk.com')
-    expect(button('Sign in at auth.kestreldesk.com')).toBeUndefined()
-    expect(button(/^Sign in/)!.disabled).toBe(true)
   })
   test('a late answer for the first tool is not shown under the second', async () => {
     let late!: (c: ConnectionDetail) => void
     fake.read.mockReturnValueOnce(new Promise<ConnectionDetail>(r => { late = r }))
-    await show({ state: 'waiting_signin' })
+    await show({ state: 'live' })
     fake.read.mockResolvedValue(detailOf({ id: 'mcp:toolb', slug: 'toolb', name: 'Tool B', destinations: { ...SIGNIN, authorize: 'https://auth.toolb.example/authorize' } }))
-    await showTool('mcp:toolb', 'Tool B', { state: 'waiting_signin' })
+    await showTool('mcp:toolb', 'Tool B', { state: 'live' })
     await act(async () => late(detailOf())); await flush()
     expect(text()).toContain('auth.toolb.example')
     expect(text()).not.toContain('auth.kestreldesk.com')
   })
-  test('a connection read whose id is not this tool\'s is not used (the sign-in goes to the page\'s own connection)', async () => {
+  test('a connection read whose id is not this tool\'s is not used', async () => {
     fake.read.mockResolvedValue(detailOf()) // answers the first tool's connection for any id
-    await showTool('mcp:toolb', 'Tool B', { state: 'waiting_signin' })
+    await showTool('mcp:toolb', 'Tool B', { state: 'live' })
     expect(text()).not.toContain('auth.kestreldesk.com')
-    expect(fake.startSignIn).not.toHaveBeenCalled()
-  })
-  test('a key typed on one tool never carries over to the next', async () => {
-    fake.read.mockResolvedValue(LEDGER)
-    await show({ state: 'waiting_key', path: 'key' }, { name: 'Ledgerline' })
-    await fill('typed-on-the-first')
-    expect(field().value).toBe('typed-on-the-first')
-    fake.read.mockResolvedValue({ ...LEDGER, id: 'mcp:toolb', slug: 'toolb', name: 'Tool B' })
-    await showTool('mcp:toolb', 'Tool B', { state: 'waiting_key', path: 'key' })
-    expect(field().value).toBe('')
-    expect(host.innerHTML).not.toContain('typed-on-the-first')
-    expect(button('Check and save key')!.disabled).toBe(true)
-    expect(fake.giveCredential).not.toHaveBeenCalled()
-  })
-  test('the page that unmounts while the sign-in starts never leaves for the login page', async () => {
-    let started!: (s: unknown) => void
-    fake.startSignIn.mockReturnValue(new Promise(r => { started = r }))
-    await show({ state: 'waiting_signin' })
-    await press('Sign in at auth.kestreldesk.com')
-    await act(async () => root.render(createElement('div')))
-    await act(async () => started({ authorizeUrl: 'https://auth.kestreldesk.com/authorize?x=1', host: 'auth.kestreldesk.com', expiresAt: { iso: '', ms: 0 } })); await flush()
-    expect(fake.leave).not.toHaveBeenCalled()
-    expect(sessionStorage.getItem('inhouse.connect-pending')).toBeNull()
   })
 })
 
@@ -428,41 +264,10 @@ describe('long names and hosts at a phone\'s width (review round 1)', () => {
     for (const want of ['whitespace-normal', 'h-auto', 'max-w-full', 'text-left', 'wrap-anywhere']) expect(c, want).toContain(want)
     expect(c).not.toContain('whitespace-nowrap')
   }
-  test('the sign-in, the key and the Ask about buttons wrap instead of running past the screen', async () => {
-    fake.read.mockResolvedValue(detailOf({ destinations: { ...SIGNIN, authorize: 'https://a-very-long-login-host-name.identity.kestreldesk-example.com/authorize' } }))
-    await show({ state: 'waiting_signin' }, { name: LONG })
-    wraps(button(/^Sign in at a-very-long/))
-    fake.read.mockResolvedValue(detailOf())
+  test('the Ask about button wraps instead of running past the screen', async () => {
     // Ask about is a brand person's.
-    fake.me = { name: 'Sam', role: 'admin', can: ADMIN }
     await show({ state: 'live' }, { name: LONG })
     wraps(button(/^Ask about/))
-  })
-  test('"Add a new key" and "Check and save key" wrap too', async () => {
-    fake.read.mockResolvedValue(detailOf({ path: 'key', destinations: KEYED }))
-    await show({ state: 'needs_key', path: 'key' }, { name: LONG })
-    wraps(button('Add a new key'))
-  })
-})
-
-describe('after a key is saved (review round 1)', () => {
-  test('a toast says it was saved and what happens next, then the tools are read again', async () => {
-    fake.read.mockResolvedValue(detailOf({ path: 'key', destinations: KEYED, state: 'waiting_key' }))
-    fake.giveCredential.mockResolvedValue(undefined)
-    await show({ state: 'waiting_key', path: 'key' }, { name: 'Ledgerline' })
-    await fill('sk-test-key-1234')
-    await press('Check and save key')
-    expect(fake.toast).toHaveBeenCalledWith('Key saved. Review the tools to finish.')
-    expect(fake.retry).toHaveBeenCalledWith('tools')
-    expect(JSON.stringify(fake.toast.mock.calls)).not.toContain('sk-test-key-1234')
-  })
-  test('a refused key shows no "saved" toast', async () => {
-    fake.read.mockResolvedValue(detailOf({ path: 'key', destinations: KEYED, state: 'waiting_key' }))
-    fake.giveCredential.mockRejectedValue(new AgentError('invalid', 'x', { reason: 'credential_rejected' }))
-    await show({ state: 'waiting_key', path: 'key' }, { name: 'Ledgerline' })
-    await fill('wrong-key')
-    await press('Check and save key')
-    expect(fake.toast).not.toHaveBeenCalled()
   })
 })
 

@@ -42,7 +42,7 @@ const put = (r: ConnectionRecord) => {
 }
 
 async function prepare(url = OPEN, path: 'none' | 'key' = 'none') {
-  const p = await prepareConnection(w.deps(), server, { actor: inhouse, slug: 'helpdesk', adminMaySignIn: false, binding: binding(url, { path }) })
+  const p = await prepareConnection(w.deps(), server, { actor: inhouse, slug: 'helpdesk', binding: binding(url, { path }) })
   expect(p.ok).toBe(true)
   if (path === 'key') w.hooks.credentialFor = KEY_HOOK
 }
@@ -296,7 +296,7 @@ describe('a credential never follows a redirect', () => {
 
   it('a redirect to the login server\'s token address: nothing reaches it', async () => {
     const token = `https://${HOSTS.login}/token`
-    await prepareConnection(w.deps(), server, { actor: inhouse, slug: 'helpdesk', adminMaySignIn: false, binding: binding(KEYED, { path: 'key', extra: { token } }) })
+    await prepareConnection(w.deps(), server, { actor: inhouse, slug: 'helpdesk', binding: binding(KEYED, { path: 'key', extra: { token } }) })
     w.hooks.credentialFor = KEY_HOOK
     w.upstream = async req => (new URL(req.url).host === HOSTS.modern ? new Response(null, { status: 307, headers: { Location: token } }) : fx.fetch(req))
     expect((await w.core(ID).connectionCall(ID, LIST)).ok).toBe(false)
