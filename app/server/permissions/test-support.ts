@@ -67,7 +67,7 @@ export async function leftoverSwitchRow(db: D1Database, valueJson: string | null
     return
   }
   await db.prepare(
-    `INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', '${LEFTOVER_SWITCH_KEY}', ?, 1, 1, 'inhouse', 'r')
+    `INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', '${LEFTOVER_SWITCH_KEY}', ?, 1, 1, 'm_system', 'r')
      ON CONFLICT (owner, key) DO UPDATE SET value_json = excluded.value_json, rev = rev + 1`,
   ).bind(valueJson).run()
 }

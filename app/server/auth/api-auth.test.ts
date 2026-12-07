@@ -1,5 +1,5 @@
 // The /api/* path (server/api.ts) with W1's real sign-in and access parts, a local key set and in-memory stores:
-// an invalid config is 503 on every route, OPTIONS is 405, brand data is closed to the Inhouse team (one door), the
+// an invalid config is 503 on every route, OPTIONS is 405, a request on any host but the app's is 401 before its handler, the
 // object check is enforced from the decision, `me` answers a schema-valid Me, and a handler's WebSocket 101 keeps its socket through withSecurityHeaders.
 import { env as baseEnv } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
@@ -15,7 +15,7 @@ import { MeSchema } from '../../shared/contract/me.ts'
 import { accessMatrix } from '../access-matrix.ts'
 import { reportClientError, routes } from '../routes.ts'
 import { health } from '../ops/health.ts'
-import { BRAND, DESIGN_CAN_ROWS, DESIGN_ROWS, INHOUSE, MONITOR_ID, SMOKE_ID, TEAM, authEnv, fakeStores, issuer } from '../testing/auth-fixtures.ts'
+import { BRAND, DESIGN_CAN_ROWS, DESIGN_ROWS, MONITOR_ID, OTHER_HOST, SMOKE_ID, TEAM, authEnv, fakeStores, issuer } from '../testing/auth-fixtures.ts'
 import type { Issuer } from '../testing/auth-fixtures.ts'
 
 let good: Issuer
@@ -41,8 +41,8 @@ function setup(o: { access?: unknown; stores?: ReturnType<typeof fakeStores>; ha
   const call = (origin: string, path: string, init: RequestInit = {}) => api(parts, new Request(`${origin}${path}`, init), env, ctx, 'req-1')
   return { call, calls: s.calls, parts, env }
 }
-const as = async (who: 'admin' | 'member' | 'inhouse') =>
-  mintPerson({ key: good.key.privateJwk, iss: TEAM, aud: who === 'inhouse' ? INHOUSE.aud : BRAND.aud, sub: who, email: `${who}@example.test` })
+const as = async (who: 'admin' | 'member') =>
+  mintPerson({ key: good.key.privateJwk, iss: TEAM, aud: BRAND.aud, sub: who, email: `${who}@example.test` })
 const concrete = (pattern: string) => pattern.replace(/:[a-z]+/g, 'x1')
 
 describe('the request path', () => {
@@ -94,14 +94,17 @@ describe('the request path', () => {
   })
 })
 
-describe('brand data and the Inhouse team (one door)', () => {
-  it('refuses an Inhouse read of brand data with a bare 403 and never runs the handler', async () => {
+describe('one host', () => {
+  it('refuses a request on any host but the app\'s with 401, an Admin\'s valid token included, and never runs the handler', async () => {
     const handler = vi.fn(ok)
-    const { call } = setup({ handlers: { 'GET /api/audit': handler } })
-    const res = await call(INHOUSE.origin, '/api/audit', { headers: { 'Cf-Access-Jwt-Assertion': await as('inhouse') } })
-    expect(res.status).toBe(403)
-    expect(await res.json()).toEqual({ error: { code: 'forbidden' } })
+    const s = fakeStores({ people: { admin: { role: 'admin' } } })
+    const { call } = setup({ stores: s, handlers: { 'GET /api/audit': handler } })
+    const res = await call(OTHER_HOST, '/api/audit', { headers: { 'Cf-Access-Jwt-Assertion': await as('admin') } })
+    expect(res.status).toBe(401)
     expect(handler).not.toHaveBeenCalled()
+    expect(s.calls.resolvePerson).toEqual([])
+    // The same token on the app's host passes.
+    expect((await call(BRAND.origin, '/api/audit', { headers: { 'Cf-Access-Jwt-Assertion': await as('admin') } })).status).toBe(200)
   })
 })
 
@@ -132,13 +135,14 @@ describe('the object check', () => {
     const { call } = setup({ stores: s, handlers: { 'PUT /api/settings/personal/:key': async c => {
       try { c.access.requireObject(OTHERS) } catch { /* the bug under test */ }
       try {
-        await c.stores!.members.resolveInhouse({ subject: 's', email: 'x@example.test', requestId: c.requestId, nowMs: c.nowMs })
+        await c.stores!.members.resolvePerson({ subject: 's', email: 'x@example.test', requestId: c.requestId, nowMs: c.nowMs })
       } catch (err) { thrown = err }
       return apiJson({ wrote: true })
     } } })
     const res = await call(BRAND.origin, '/api/settings/personal/k', { method: 'PUT', headers: { 'Cf-Access-Jwt-Assertion': await as('admin'), Origin: BRAND.origin } })
     expect(thrown).toBeInstanceOf(StoresClosedError)
-    expect(s.calls.resolveInhouse).toEqual([])
+    // Only the sign-in's own call reached the stores.
+    expect(s.calls.resolvePerson.map(x => x.subject)).toEqual(['admin'])
     expect(res.status).toBe(403)
     expect(await res.json()).toEqual({ error: { code: 'forbidden', reason: 'not_owner' } })
   })
@@ -216,7 +220,6 @@ describe('me', () => {
     const withRows: Parameters<typeof buildMe>[0][] = [
       { kind: 'person', memberId: 'm_member', role: 'member', subject: 's', requestId: 'r', expMs: 4_102_444_800_000 },
       { kind: 'person', memberId: 'm_admin', role: 'admin', subject: 's', requestId: 'r', expMs: 4_102_444_800_000 },
-      { kind: 'inhouse', memberId: 'm_ih', subject: 's', requestId: 'r', expMs: 4_102_444_800_000 },
       { kind: 'service', name: 'smoke', memberId: 'm_smoke', requestId: 'r' },
     ]
     for (const p of withRows) {
@@ -244,12 +247,12 @@ describe('me', () => {
 })
 
 describe('a report row', () => {
-  it('reaches its handler from both hosts with no stores in the context', async () => {
+  it('reaches its handler for a Member and an Admin with no stores in the context', async () => {
     let seen: { stores: AuthStores | undefined; has: boolean } | undefined
     const { call } = setup({ handlers: { 'POST /api/client-error': async c => { seen = { stores: c.stores, has: 'stores' in c && c.stores !== undefined }; return new Response(null, { status: 204 }) } } })
-    for (const [who, origin] of [['member', BRAND.origin], ['inhouse', INHOUSE.origin]] as const) {
+    for (const who of ['member', 'admin'] as const) {
       seen = undefined
-      const res = await call(origin, '/api/client-error', { method: 'POST', body: '{}', headers: { 'Cf-Access-Jwt-Assertion': await as(who), Origin: origin } })
+      const res = await call(BRAND.origin, '/api/client-error', { method: 'POST', body: '{}', headers: { 'Cf-Access-Jwt-Assertion': await as(who), Origin: BRAND.origin } })
       expect(res.status, who).toBe(204)
       expect(seen).toEqual({ stores: undefined, has: false })
     }

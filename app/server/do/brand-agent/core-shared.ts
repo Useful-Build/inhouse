@@ -164,12 +164,10 @@ export const refuse = (code: Refusal['refused']['code'], reason?: Refusal['refus
   ({ refused: reason === undefined ? { code } : { code, reason } })
 
 /**
- * Who may submit (G, and design 5: no Inhouse principal ever submits): a person, the smoke member, or the system member
- * (`m_system`, P4's routine runs, only from inside the object: route 29's `actorOf` never names it). `m_system` only as
- * a service actor, never as a person.
+ * Who may submit: a person, the smoke member, or the system member (`m_system`, P4's routine runs, only from inside the
+ * object: route 29's `actorOf` never names it). `m_system` only as a service actor, never as a person.
  */
-export function actorRefusal(by: Actor): Refusal | null {
-  if (by.kind === 'inhouse') return refuse('forbidden')
+export function submitterRefusal(by: Actor): Refusal | null {
   if (by.memberId === SYSTEM_MEMBER_ID && by.kind !== 'service') return refuse('forbidden')
   return null
 }

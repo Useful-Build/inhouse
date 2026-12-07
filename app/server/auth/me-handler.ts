@@ -11,7 +11,7 @@ import type { AuthStores } from './stores.ts'
 
 /** `Me` for a principal with a member row and its profile. */
 export function buildMe(principal: MemberPrincipal, profile: { name: string; email: string | null; photoKey: string | null }, rows: readonly AccessRow[], canRows: CanRows, nowMs: number): Me {
-  const role = principal.kind === 'inhouse' ? 'inhouse' : principal.kind === 'person' ? principal.role : 'member'
+  const role = principal.kind === 'person' ? principal.role : 'member'
   return {
     memberId: principal.memberId,
     name: profile.name,

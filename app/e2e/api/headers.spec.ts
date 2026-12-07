@@ -28,7 +28,7 @@ for (const row of matrixRows()) {
   test(`${rowKey(row)}: its answers carry the headers (a success or its handler's error, a 403, a 401)`, async ({ request }) => {
     expectSecure(await call(request, admin, row.method, c.path, body), 'signed in as Admin')
     // A caller the row refuses: a Member can't reach most writes and `monitor` reaches nothing but health.
-    expectSecure(await call(request, actor('monitor'), row.method, c.path, { ...body, origin: appOrigin('brand') }), 'monitor')
+    expectSecure(await call(request, actor('monitor'), row.method, c.path, { ...body, origin: appOrigin() }), 'monitor')
     expectSecure(await call(request, admin, row.method, c.path, { ...body, token: null }), 'no sign-in')
   })
 }

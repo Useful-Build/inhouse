@@ -55,9 +55,8 @@ function fakeHub(answers: { complete?: HubResult<{ accountId: string }>; fail?: 
   return { hub, calls }
 }
 
-async function inhouse(s: Stores = stores): Promise<Principal> {
-  const id = await s.members.resolveInhouse({ subject: `ih-${uniq()}`, email: `ih-${uniq()}@example.test`, requestId: reqId(), nowMs: T })
-  return { kind: 'inhouse', memberId: id.memberId, subject: id.subject, requestId: reqId(), expMs: 4_102_444_800_000 }
+async function anAdmin(s: Stores = stores): Promise<Principal> {
+  return personPrincipal(await person(s, { email: `ad-${uniq()}@example.test`, subject: `sad-${uniq()}`, role: 'admin' }), 'admin')
 }
 
 const start = (p: Principal, hub: ConnectBinding, accountId = SLACK) =>
@@ -81,7 +80,7 @@ describe('who may connect (failure 1)', () => {
     expect(await row()).toBeNull()
   })
 
-  it('an Admin starts Slack as `admin` (so the hub sends them back to the brand\'s host) and finishes it on route B as `admin`', async () => {
+  it('an Admin starts Slack and finishes it on route B, the hub told only which member did it', async () => {
     const p = personPrincipal(await person(stores, { email: `c-${uniq()}@example.test`, subject: `sc-${uniq()}`, role: 'admin' }), 'admin')
     const memberId = (p as { memberId: string }).memberId
     const { hub, calls } = fakeHub({ state: 'active' })
@@ -90,13 +89,13 @@ describe('who may connect (failure 1)', () => {
     const back = await callback(p, hub, `code=the-code&state=${STATE}`)
     expect(back.headers.get('Location')).toBe('/tools/slack?connected=1')
     expect(calls.filter(c => c.method !== 'listAccounts').map(c => c.args[1])).toEqual([
-      { accountId: SLACK, memberId, actorKind: 'admin' },
-      { state: STATE, code: 'the-code', memberId, actorKind: 'admin', iss: null },
+      { accountId: SLACK, memberId },
+      { state: STATE, code: 'the-code', memberId, iss: null },
     ])
     expect(await row()).toMatchObject({ last_state: 'connected', connected_by: memberId })
   })
 
-  it('an Admin finishes a connection\'s sign-in as `admin`: the hub decides, and no notice rings', async () => {
+  it('an Admin finishes a connection\'s sign-in: the hub decides, and no notice rings', async () => {
     const CONN = 'mcp:signdesk'
     const state = `${btoa(CONN).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')}.${'C'.repeat(43)}`
     const p = personPrincipal(await person(stores, { email: `c-${uniq()}@example.test`, subject: `sc-${uniq()}`, role: 'admin' }), 'admin')
@@ -107,37 +106,37 @@ describe('who may connect (failure 1)', () => {
     const res = await callback(p, hub, `code=the-code&state=${state}&iss=${encodeURIComponent('https://login.example.com/std')}`)
     expect(res.status).toBe(303)
     expect(res.headers.get('Location')).toBe('/tools/mcp?connected=1')
-    expect(calls).toEqual([{ method: 'completeConnect', args: [expect.anything(), { state, code: 'the-code', memberId, actorKind: 'admin', iss: ['https://login.example.com/std'] }] }])
+    expect(calls).toEqual([{ method: 'completeConnect', args: [expect.anything(), { state, code: 'the-code', memberId, iss: ['https://login.example.com/std'] }] }])
     const lines = (await linesSince(db, before)).filter(l => l.target_id === CONN)
     expect(lines.map(l => [l.action, l.actor_id, JSON.parse(l.args_json)])).toEqual([['tools.connect', memberId, { accountId: CONN, outcome: 'ok' }]])
     const rung = (await db.prepare('SELECT template, audience, person_id FROM notices WHERE rowid > ?').bind(marked).all()).results
     expect(rung).toEqual([])
-    // A refused return (the hub's own rule, say) rings nothing; the AS's error goes to failConnect as `admin` too.
+    // A refused return (the hub's own rule, say) rings nothing; the AS's error goes to failConnect with the same member.
     const refusing = fakeHub({ complete: { ok: false, error: { code: 'invalid_args', message: 'invalid arguments: actor' } }, fail: { ok: true, value: { accountId: CONN } } })
     const after = (await db.prepare('SELECT coalesce(max(rowid), 0) AS n FROM notices').first<{ n: number }>())!.n
     expect((await callback(p, refusing.hub, `code=c&state=${state}`)).headers.get('Location')).toBe('/tools/mcp?connect_error=invalid_args')
     expect((await callback(p, refusing.hub, `error=access_denied&state=${state}`)).headers.get('Location')).toBe('/tools/mcp?connect_error=connect_refused')
-    expect(refusing.calls.filter(c => c.method !== 'listAccounts').map(c => [c.method, (c.args[1] as { actorKind: string }).actorKind])).toEqual([['completeConnect', 'admin'], ['failConnect', 'admin']])
+    expect(refusing.calls.filter(c => c.method !== 'listAccounts').map(c => [c.method, (c.args[1] as { memberId: string }).memberId])).toEqual([['completeConnect', memberId], ['failConnect', memberId]])
     expect((await db.prepare('SELECT count(*) AS n FROM notices WHERE rowid > ?').bind(after).first<{ n: number }>())!.n).toBe(0)
   })
 })
 
 describe('route A', () => {
   it('starts at the hub with the member id, marks the row connecting with one line', async () => {
-    const p = await inhouse()
+    const p = await anAdmin()
     const { hub, calls } = fakeHub()
     const before = await lastLineId(db)
     const res = await start(p, hub)
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ authorizeUrl: 'https://slack.com/oauth/v2_user/authorize?state=x', expiresAt: { iso: new Date(T + 600_000).toISOString(), ms: T + 600_000 } })
-    expect(calls).toEqual([{ method: 'startConnect', args: [{ kind: 'server', job: 'connect', requestId: p.requestId }, { accountId: SLACK, memberId: (p as { memberId: string }).memberId, actorKind: 'inhouse' }] }])
+    expect(calls).toEqual([{ method: 'startConnect', args: [{ kind: 'server', job: 'connect', requestId: p.requestId }, { accountId: SLACK, memberId: (p as { memberId: string }).memberId }] }])
     expect(await row()).toMatchObject({ account_id: SLACK, connector: 'slack', last_state: 'connecting', rev: 1 })
     const lines = await linesSince(db, before)
     expect(lines.map(l => [l.action, l.target_kind, l.target_id, JSON.parse(l.args_json)])).toEqual([['tools.connect_start', 'connector', SLACK, { accountId: SLACK }]])
   })
 
   it('a bad account id is 404 before the hub; a hub refusal writes nothing', async () => {
-    const p = await inhouse()
+    const p = await anAdmin()
     const { hub, calls } = fakeHub()
     expect((await start(p, hub, 'Slack Workspace')).status).toBe(404)
     expect(calls).toEqual([])
@@ -151,7 +150,7 @@ describe('route A', () => {
 
 describe('route B (failures 2 to 4)', () => {
   it('forwards only code and state, answers 303 to the connector, no-store and no-referrer', async () => {
-    const p = await inhouse()
+    const p = await anAdmin()
     const { hub, calls } = fakeHub()
     const res = await callback(p, hub, `code=the-code&state=${STATE}&extra=injected&scope=x`)
     expect(res.status).toBe(303)
@@ -159,14 +158,14 @@ describe('route B (failures 2 to 4)', () => {
     expect(res.headers.get('Cache-Control')).toBe('no-store')
     expect(res.headers.get('Referrer-Policy')).toBe('no-referrer')
     // Who finished it and the return's `iss` always go along (null: the return carried none).
-    expect(calls).toEqual([{ method: 'completeConnect', args: [expect.anything(), { state: STATE, code: 'the-code', memberId: (p as { memberId: string }).memberId, actorKind: 'inhouse', iss: null }] }])
+    expect(calls).toEqual([{ method: 'completeConnect', args: [expect.anything(), { state: STATE, code: 'the-code', memberId: (p as { memberId: string }).memberId, iss: null }] }])
     expect(await row()).toMatchObject({ last_state: 'connected', connected_by: (p as { memberId: string }).memberId, connected_at_ms: T })
   })
 
   // Every `iss` the return carried reaches the hub as it is, in order, a doubled one included,
   // on success and on the AS's error; the hub decides. Nothing else from the query goes along.
-  it('forwards every iss and the actor kind, on success and on error', async () => {
-    const p = await inhouse()
+  it('forwards every iss and the member, on success and on error', async () => {
+    const p = await anAdmin()
     const memberId = (p as { memberId: string }).memberId
     const { hub, calls } = fakeHub()
     await callback(p, hub, `code=the-code&state=${STATE}&iss=${encodeURIComponent('https://slack.com')}`)
@@ -174,10 +173,10 @@ describe('route B (failures 2 to 4)', () => {
     await callback(p, hub, `error=access_denied&state=${STATE}&iss=${encodeURIComponent('https://slack.com')}`)
     await callback(p, hub, `error=access_denied&state=${STATE}`)
     expect(calls.filter(c => c.method === 'completeConnect' || c.method === 'failConnect').map(c => c.args[1])).toEqual([
-      { state: STATE, code: 'the-code', memberId, actorKind: 'inhouse', iss: ['https://slack.com'] },
-      { state: STATE, code: 'the-code', memberId, actorKind: 'inhouse', iss: ['a', 'b'] },
-      { state: STATE, memberId, error: 'access_denied', actorKind: 'inhouse', iss: ['https://slack.com'] },
-      { state: STATE, memberId, error: 'access_denied', actorKind: 'inhouse', iss: null },
+      { state: STATE, code: 'the-code', memberId, iss: ['https://slack.com'] },
+      { state: STATE, code: 'the-code', memberId, iss: ['a', 'b'] },
+      { state: STATE, memberId, error: 'access_denied', iss: ['https://slack.com'] },
+      { state: STATE, memberId, error: 'access_denied', iss: null },
     ])
   })
 
@@ -186,7 +185,7 @@ describe('route B (failures 2 to 4)', () => {
   it('nothing from the query is logged or echoed, on any hub answer (control: the hub got the canary)', async () => {
     const logs = (['log', 'info', 'warn', 'error', 'debug'] as const).map(m => vi.spyOn(console, m).mockImplementation(() => {}))
     const canary = 'CANARY-return-61a9'
-    const p = await inhouse()
+    const p = await anAdmin()
     const before = await lastLineId(db)
     const answers = [
       { complete: { ok: true, value: { accountId: SLACK } } },
@@ -213,7 +212,7 @@ describe('route B (failures 2 to 4)', () => {
 
   // A malformed `iss` is the hub's to judge: the product forwards each as it came, an empty one included.
   it('forwards a malformed iss as it came: empty, doubled and padded values are not trimmed, merged or dropped', async () => {
-    const p = await inhouse()
+    const p = await anAdmin()
     const memberId = (p as { memberId: string }).memberId
     const { hub, calls } = fakeHub()
     await callback(p, hub, `code=c&state=${STATE}&iss=`)
@@ -224,7 +223,7 @@ describe('route B (failures 2 to 4)', () => {
   })
 
   it("the AS's error is never echoed: connect_refused, and the row goes back to the hub's state", async () => {
-    const p = await inhouse()
+    const p = await anAdmin()
     const { hub } = fakeHub({ state: 'active' })
     await start(p, hub)
     const res = await callback(p, hub, `error=access_denied%3Cscript%3E&state=${STATE}`)
@@ -241,7 +240,7 @@ describe('route B (failures 2 to 4)', () => {
     for (const code of accepted) {
       for (const hubState of states) {
         await db.prepare('DELETE FROM connector_accounts').run()
-        const p = await inhouse()
+        const p = await anAdmin()
         const { hub } = fakeHub({ complete: { ok: false, error: { code, message: 'ignored upstream words' } }, state: hubState })
         await start(p, hub)
         const before = await lastLineId(db)
@@ -266,7 +265,7 @@ describe('route B (failures 2 to 4)', () => {
     expect([...PROVEN].sort()).toEqual([...PROVEN_BY_HUB].sort())
     for (const code of HUB_ERROR_CODES) {
       await db.prepare('DELETE FROM connector_accounts').run()
-      const p = await inhouse()
+      const p = await anAdmin()
       const { hub } = fakeHub({ complete: { ok: false, error: { code, message: 'x' } } })
       const before = await lastLineId(db)
       const res = await callback(p, hub, `code=c&state=${STATE}`)
@@ -286,7 +285,7 @@ describe('route B (failures 2 to 4)', () => {
     for (const code of ['internal', 'invalid_args', 'state_invalid'] as const) {
       for (const state of [STATE, FORGED]) {
         await db.prepare('DELETE FROM connector_accounts').run()
-        const p = await inhouse()
+        const p = await anAdmin()
         const { hub } = fakeHub({ complete: { ok: false, error: { code, message: 'x' } } })
         const before = await lastLineId(db)
         const res = await callback(p, hub, `code=c&state=${state}`)
@@ -299,7 +298,7 @@ describe('route B (failures 2 to 4)', () => {
   })
 
   it('a thrown completeConnect or failConnect still redirects (connect_error=internal) and writes nothing', async () => {
-    const p = await inhouse()
+    const p = await anAdmin()
     const { hub } = fakeHub()
     const throwing: ConnectBinding = {
       ...hub,
@@ -321,7 +320,7 @@ describe('route B (failures 2 to 4)', () => {
   })
 
   it('a thrown listAccounts after an accepted failure records failed: the row and its line land, the redirect happens', async () => {
-    const p = await inhouse()
+    const p = await anAdmin()
     const { hub } = fakeHub({ complete: { ok: false, error: { code: 'scope_mismatch', message: 'x' } } })
     await start(p, hub)
     const throwing: ConnectBinding = {
@@ -338,7 +337,7 @@ describe('route B (failures 2 to 4)', () => {
   })
 
   it('a state the hub refuses writes nothing; an unreadable prefix redirects to /tools', async () => {
-    const p = await inhouse()
+    const p = await anAdmin()
     const { hub } = fakeHub({ complete: { ok: false, error: { code: 'state_invalid', message: 'x' } }, fail: { ok: true, value: { accountId: null } } })
     const before = await lastLineId(db)
     expect((await callback(p, hub, `code=c&state=${STATE}`)).headers.get('Location')).toBe('/tools/slack?connect_error=state_invalid')
@@ -350,7 +349,7 @@ describe('route B (failures 2 to 4)', () => {
   })
 
   it('a forged prefix only changes the redirect path, never the outcome or what is written (failure 4)', async () => {
-    const p = await inhouse()
+    const p = await anAdmin()
     const { hub, calls } = fakeHub({ complete: { ok: false, error: { code: 'state_invalid', message: 'x' } } })
     const before = await lastLineId(db)
     const res = await callback(p, hub, `code=c&state=${FORGED}`)
@@ -364,7 +363,7 @@ describe('route B (failures 2 to 4)', () => {
   })
 
   it('a hub code outside the closed list redirects as internal', async () => {
-    const p = await inhouse()
+    const p = await anAdmin()
     const { hub } = fakeHub({ complete: { ok: false, error: { code: '<b>raw</b>' as HubErrorCode, message: '' } } })
     expect((await callback(p, hub, `code=c&state=${STATE}`)).headers.get('Location')).toBe('/tools/slack?connect_error=internal')
   })
@@ -373,14 +372,14 @@ describe('route B (failures 2 to 4)', () => {
 describe('the store writes a change and its line together (failure 5)', () => {
   it('a broken audit insert rolls the row change back', async () => {
     const broken = openStores(env, brokenAudit)
-    const p = await inhouse()
+    const p = await anAdmin()
     const { hub } = fakeHub()
     await expect(callback(p, hub, `code=c&state=${STATE}`, broken)).rejects.toThrow()
     expect(await row()).toBeNull()
   })
 
   it('W3 functions: list, recordPause (line only), recordDisconnect (row and line, rev + 1)', async () => {
-    const p = await inhouse()
+    const p = await anAdmin()
     const at = { actorId: (p as { memberId: string }).memberId, requestId: reqId(), nowMs: T }
     await stores.connectors.connectStarted(SLACK, 'slack', at)
     const before = await lastLineId(db)

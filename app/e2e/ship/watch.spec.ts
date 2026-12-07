@@ -13,7 +13,7 @@
 // share one database: nothing counts what an earlier run left (files are counted before and after, orders are named).
 //
 // Run (the ship workflow or the sandbox recording, with the test issuer key it holds):
-//   E2E_TEST_BUILD_REMOTE=1 SHIP=1 BASE_URL=... TEST_BUILD_INHOUSE_URL=... TEST_ISSUER_PRIVATE_JWK_FILE=...
+//   E2E_TEST_BUILD_REMOTE=1 SHIP=1 BASE_URL=... TEST_ISSUER_PRIVATE_JWK_FILE=...
 //   PHONE=1 npx playwright test e2e/ship/watch.spec.ts --project=ship-desktop --project=ship-phone
 import type { APIRequestContext, Browser, BrowserContext, Page } from '@playwright/test'
 import { needsContainer } from '../api/chat-kit.ts'
@@ -347,7 +347,7 @@ test('S6: Library shows a file the agent made, it downloads, and deleting and re
   expect(fileId, `the download's URL is a Library file's download route: ${saved.url()}`).toBeTruthy()
   const listed = ((await api(page, 'GET', '/api/library?limit=100')).json?.items ?? []) as { id: string; name: string }[]
   expect(listed.find(f => f.id === fileId)?.name, 'the downloaded file is the table.csv the Library lists').toBe(FILE)
-  const served = await page.request.get(saved.url(), { headers: await signIn(people.dana.subject, 'brand') })
+  const served = await page.request.get(saved.url(), { headers: await signIn(people.dana.subject) })
   const body = await served.text()
   const disposition = served.headers()['content-disposition'] ?? ''
   await attachJson('S6-download', {

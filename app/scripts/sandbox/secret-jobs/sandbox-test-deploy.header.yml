@@ -3,8 +3,8 @@
 #   gh workflow run sandbox-test-deploy -f pr=<N> -f sha=<the PR's head SHA>                 (agent set on the container)
 #   gh workflow run sandbox-test-deploy -f pr=<N> -f sha=<head> -f only="api/runs.spec.ts"  (narrower)
 #   gh workflow run sandbox-test-deploy -f pr=<N> -f sha=<head> -f full=true                (every api and real spec)
-# PR N gets Worker inhouse-sbx-pr<N> (and its hub inhouse-sbx-pr<N>-hub) on https://inhouse-sbx-pr<N>-brand.<zone> and
-# -team.<zone>, its own D1, R2 and container application, all named by app/scripts/sandbox/names.mjs perPrNames(N). A
+# PR N gets Worker inhouse-sbx-pr<N> (and its hub inhouse-sbx-pr<N>-hub) on https://inhouse-sbx-pr<N>-brand.<zone>,
+# its own D1, R2 and container application, all named by app/scripts/sandbox/names.mjs perPrNames(N). A
 # redeploy of the same PR tears the old one down first; sandbox-test-deploy-cleanup.yml deletes it when the PR closes.
 # Runs of different PRs go in parallel (they share no deployment); runs of one PR queue (concurrency below): the
 # whole run, deploy and specs, holds PR N's group, so a second dispatch waits until the first has finished. `queue: max`

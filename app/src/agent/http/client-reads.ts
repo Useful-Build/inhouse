@@ -219,7 +219,6 @@ export class HttpAgentReads extends HttpAgentBase {
   }
 
   private async loadMembers() {
-    if (this.s.me && !this.s.me.can.viewMembers) return this.setStatus('members', { status: 'ready' })
     try {
       const page = await this.http.call({ method: 'GET', path: '/api/members', schema: 'members' })
       const items = page.items.map(this.newest)
@@ -229,7 +228,6 @@ export class HttpAgentReads extends HttpAgentBase {
   }
 
   private async loadAudit() {
-    if (this.s.me && !this.s.me.can.viewAudit) return this.setStatus('audit', { status: 'ready' })
     try {
       const page = await this.http.call({ method: 'GET', path: '/api/audit', schema: 'audit' })
       this.patch({ audit: page.items, auditNext: page.nextCursor, res: { ...this.s.res, audit: { status: 'ready' } } })

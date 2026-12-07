@@ -20,9 +20,6 @@ export const SEED_PEOPLE = {
 /** An invite nobody has accepted yet (no subject: signing in with this email binds it). */
 export const SEED_INVITE = { email: 'priya@example.test', name: 'Priya Shah', title: 'Marketing', role: 'member' } as const
 
-/** An Inhouse team member (signs in on the Inhouse app; the row is made at the first sign-in). */
-export const SEED_INHOUSE = { subject: 'seed-subject-alex', email: 'alex@inhouse.example.test' } as const
-
 /** The settings the seed writes: [scope, key, value, who writes it]. */
 export const SEED_SETTINGS = [
   ['brand', 'b:name', 'Northline Outdoor', 'admin'],
@@ -32,8 +29,8 @@ export const SEED_SETTINGS = [
   ['brand', 's:currency', 'USD ($)', 'admin'],
   // WebFetch reaches only listed hosts, which an Admin lists: the test build's WebFetch scenario reads example.com (IANA's example domain).
   ['brand', 't:webfetch', 'example.com', 'admin'],
-  ['technical', 'stage', 'Watch', 'inhouse'],
-  ['technical', 'tm:fable:effort', 'High', 'inhouse'],
+  ['technical', 'stage', 'Watch', 'admin'],
+  ['technical', 'tm:fable:effort', 'High', 'admin'],
   ['personal', 'g:theme', 'Dark', 'dana'],
   ['personal', 'm:learn', true, 'dana'],
 ] as const

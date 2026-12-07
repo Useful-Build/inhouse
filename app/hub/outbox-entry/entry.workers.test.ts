@@ -120,10 +120,10 @@ describe('WriteGateway through Worker exports (workerd)', () => {
   })
 
   it('executes slack.channel.post against FakeSlackWeb through postToSlack', async () => {
-    const started = await gw.ConnectGateway.startConnect(serverScope, { accountId: 'slack:workspace', memberId: 'mem_test_0001', actorKind: 'inhouse' })
+    const started = await gw.ConnectGateway.startConnect(serverScope, { accountId: 'slack:workspace', memberId: 'mem_test_0001' })
     if (!started.ok) throw new Error(started.error.code)
     const { code, state } = await mintTestCode(started.value.authorizeUrl)
-    const done = await gw.ConnectGateway.completeConnect(serverScope, { state, code, memberId: 'mem_test_0001', actorKind: 'inhouse', iss: null })
+    const done = await gw.ConnectGateway.completeConnect(serverScope, { state, code, memberId: 'mem_test_0001', iss: null })
     expect(done.ok).toBe(true)
 
     const statusRes = (await env.SIGNIN.get(env.SIGNIN.idFromName('slack:workspace')).status('slack:workspace')) as HubResult<AccountStatus>
@@ -209,10 +209,10 @@ describe('WriteGateway through Worker exports (workerd)', () => {
     expect(await gate.runAction(post(1, 1))).toMatchObject({ ok: false, error: { code: 'not_configured' }, sent: 'no' })
     expect((await fakesState()).web.posts).toEqual([])
 
-    const started = await gw.ConnectGateway.startConnect(serverScope, { accountId: 'slack:workspace', memberId: 'mem_test_0001', actorKind: 'inhouse' })
+    const started = await gw.ConnectGateway.startConnect(serverScope, { accountId: 'slack:workspace', memberId: 'mem_test_0001' })
     if (!started.ok) throw new Error(started.error.code)
     const { code, state } = await mintTestCode(started.value.authorizeUrl)
-    expect((await gw.ConnectGateway.completeConnect(serverScope, { state, code, memberId: 'mem_test_0001', actorKind: 'inhouse', iss: null })).ok).toBe(true)
+    expect((await gw.ConnectGateway.completeConnect(serverScope, { state, code, memberId: 'mem_test_0001', iss: null })).ok).toBe(true)
     const statusRes = (await env.SIGNIN.get(env.SIGNIN.idFromName('slack:workspace')).status('slack:workspace')) as HubResult<AccountStatus>
     if (!statusRes.ok || !statusRes.value.connectedAt) throw new Error('expected slack connectedAt')
     const res = await gate.runAction(post(statusRes.value.connectedAt.ms, 2))

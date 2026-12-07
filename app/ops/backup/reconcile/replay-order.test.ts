@@ -182,7 +182,7 @@ it('pending unflushed turn stops on busy before chats is deleted, so the flush r
     expect(sql.exec('SELECT COUNT(*) AS n FROM runs WHERE owner_id = ?', members.dana).one().n).toBe(0)
     expect(sql.exec('SELECT COUNT(*) AS n FROM turns WHERE owner_id = ?', members.dana).one().n).toBe(0)
 
-    const confirmed = await confirmRestore({ bucket: e.FILES, target: e.RESTORE_DB, restoreId: record.restoreId, at: at(B + 50, members.inhouse), approvedBy: members.admin })
+    const confirmed = await confirmRestore({ bucket: e.FILES, target: e.RESTORE_DB, restoreId: record.restoreId, at: at(B + 50, members.admin), approvedBy: members.admin })
     expect(confirmed).toMatchObject({ ok: { status: 'restored' } })
   })
 })

@@ -5,7 +5,7 @@
 //  2. a Durable Object a deletion reaches has no recorded recovery time, and the replay guesses one;
 //  3. the record schema takes `restored` without each step, or `reconciled: true` without `restored`;
 //  4. a deletion logged after the replay read the log is lost because the confirm doesn't look;
-//  5. a member who isn't an active Admin confirms;
+//  5. a member who isn't an active Admin confirms or approves (a retired `inhouse` row included);
 //  6. the reconcile goes on (or appends audit lines) when the FTS rebuild, its first step, didn't rebuild;
 //  7. (review M1) a run a `refused` entry stopped is replayed (here: pseudonymising the last Admin);
 //  8. (review L2) a record write lands over a record another run wrote since it was read;
@@ -19,6 +19,7 @@ import { deletionLogKey, restoreKey } from '../../../server/db/r2-keys.ts'
 import { openStores } from '../../../server/db/stores.ts'
 import type { PersonDataAnswer } from '../../../server/do/brand-agent/ports.ts'
 import { seedBrand } from '../../../server/seed/seed.ts'
+import { retiredKindRow } from '../../../server/testing/retired-kind.ts'
 import { newRunId, writeLogEntry } from '../../delete/log.ts'
 import { planPersonDeletion, runPersonDeletion } from '../../delete/person.ts'
 import { tables } from '../../tables/index.ts'
@@ -35,7 +36,7 @@ const T = 1_800_000_000_000
 const at = (nowMs: number, actorId = SYSTEM_MEMBER_ID) => ({ actorId, requestId: `req-refuse-${nowMs}`, nowMs })
 const NAMES = ['members', 'settings', 'support_grants', 'audit_log', 'photos/', 'backups/', 'restore/', 'deletion-log/']
 const runners = () => ({ BrandAgent: brandAgentRunner(e.BRAND_AGENT.getByName('refusals') as unknown as { personData(p: { personId: string; mode: 'count' | 'delete' }): Promise<PersonDataAnswer> }) })
-let ids: { admin: string; dana: string; inhouse: string }
+let ids: { admin: string; dana: string; retired: string }
 let record: RestoreRecord
 const refusedRun = newRunId()
 const row = (id: string) => e.RESTORE_DB.prepare('SELECT * FROM members WHERE id = ?').bind(id).first()
@@ -46,7 +47,7 @@ const confirm = (nowMs: number, actorId: string, approvedBy: string) => confirmR
 beforeAll(async () => {
   await applyD1Migrations(e.RESTORE_DB, e.TEST_MIGRATIONS)
   const { members } = await seedBrand(e.DB, openStores(e), T)
-  ids = { admin: members.admin, dana: members.dana, inhouse: members.inhouse }
+  ids = { admin: members.admin, dana: members.dana, retired: await retiredKindRow(e.DB, { subject: 'sub-retired', email: 'ops@inhouse.example.test', nowMs: T }) }
   const manifest = await backup({ db: e.DB, bucket: e.FILES, nowMs: T + 10 })
   const deps = { db: e.DB, bucket: e.FILES, at: at(T + 20), clock: () => T + 20, registry: tables.filter(t => NAMES.includes(t.name)) }
   const plan = await planPersonDeletion(deps, { memberId: ids.dana })
@@ -90,7 +91,7 @@ it('refuses by name when the recovered BrandAgent person runner is missing and w
   expect(out).toMatchObject({ refused: refusal })
   expect(await stored()).toMatchObject({ status: 'restored_unreconciled', reconciled: false, reconcile: { audit: null, replay: null, refusal } })
   expect(await row(ids.dana)).toEqual(before)
-  expect(await confirm(T + 45, ids.inhouse, ids.admin)).toMatchObject({ refused: 'not_reconciled: audit' })
+  expect(await confirm(T + 45, ids.admin, ids.admin)).toMatchObject({ refused: 'not_reconciled: audit' })
 })
 
 it('refuses a Durable Object a deletion reaches with no recorded recovery time', async () => {
@@ -119,7 +120,7 @@ it('refuses a record from before the reconcile by name, and a write over a recor
 it('the record schema refuses restored without every step, with a refusal, or with an index not rebuilt', () => {
   const steps = {
     fts: 'rebuilt', audit: { source: 'snapshot', afterId: 1, throughId: 1, appended: 0, gap: null, placeholders: [] }, members: { removed: [], roles: [] }, outbox: { held: [], revoked: [], closed: [] },
-    replay: { watermarkMs: T, throughKey: null, runs: [], skippedRefused: [] }, confirm: { actorId: ids.inhouse, approvedBy: ids.admin, atMs: T, auditId: 2 }, refusal: null,
+    replay: { watermarkMs: T, throughKey: null, runs: [], skippedRefused: [] }, confirm: { actorId: ids.admin, approvedBy: ids.admin, atMs: T, auditId: 2 }, refusal: null,
   } as const
   const base = { ...record, status: 'restored', reconciled: true, d1: { ...record.d1, derived: record.d1.derived.map(d => ({ ...d, state: 'rebuilt' })) } }
   expect(record.d1.derived.length).toBeGreaterThan(0)
@@ -166,12 +167,18 @@ it('skips a refused run (the Admin stays as restored), refuses a deletion logged
   expect(ok.ok.reconcile?.replay).toMatchObject({ skippedRefused: [refusedRun] })
   expect(ok.ok.reconcile?.replay?.runs.map(r => r.kind)).toEqual(['person'])
   expect(await row(ids.admin)).toEqual(adminBefore)
-  expect(await confirm(T + 61, ids.inhouse, ids.dana)).toMatchObject({ refused: 'not_admin' })
+  // While an Admin is active, the actor and the approver must each be one: a deleted person, a retired `inhouse` row or
+  // the service row is refused either way round.
+  for (const other of [ids.dana, ids.retired, SYSTEM_MEMBER_ID]) {
+    expect(await confirm(T + 61, other, ids.admin), other).toMatchObject({ refused: 'not_admin' })
+    expect(await confirm(T + 61, ids.admin, other), other).toMatchObject({ refused: 'not_admin' })
+  }
   await writeLogEntry(e.FILES, { format: 1, runId: '00000000000000aa', step: 0, phase: 'start', kind: 'retention', atMs: T + 62, actorId: SYSTEM_MEMBER_ID, cutoffs: [] })
-  expect(await confirm(T + 63, ids.inhouse, ids.admin)).toMatchObject({ refused: 'replay_stale' })
+  expect(await confirm(T + 63, ids.admin, ids.admin)).toMatchObject({ refused: 'replay_stale' })
   expect((await stored()).status).toBe('restored_unreconciled')
   const again = await reconcile({ ...deps, at: at(T + 64) })
   if (!('ok' in again)) throw new Error(again.refused)
   expect(again.ok.reconcile?.replay?.runs.map(r => r.kind)).toEqual(['person', 'retention'])
-  expect(await confirm(T + 65, ids.inhouse, ids.admin)).toMatchObject({ ok: { status: 'restored', reconcile: { confirm: { actorId: ids.inhouse, approvedBy: ids.admin } } } })
+  // One Admin may both run and approve it.
+  expect(await confirm(T + 65, ids.admin, ids.admin)).toMatchObject({ ok: { status: 'restored', reconcile: { confirm: { actorId: ids.admin, approvedBy: ids.admin } } } })
 })

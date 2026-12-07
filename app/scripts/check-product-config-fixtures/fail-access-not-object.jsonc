@@ -1,0 +1,13 @@
+// check-product-config fixture: refused, rule "access-not-object".
+{
+	"compatibility_flags": ["global_fetch_strictly_public"],
+	"services": [{ "binding": "HUB", "service": "inhouse-hub", "entrypoint": "ReadGateway" }, { "binding": "HUB_CONNECT", "service": "inhouse-hub", "entrypoint": "ConnectGateway" }, { "binding": "HUB_DELIVERY", "service": "inhouse-hub", "entrypoint": "DeliveryGateway" }, { "binding": "HUB_WRITE", "service": "inhouse-hub", "entrypoint": "WriteGateway" }],
+	"name": "inhouse-product",
+	"main": "server/index.ts",
+	"vars": {
+		"INHOUSE_ACCESS": "null"
+	},
+	"version_metadata": { "binding": "CF_VERSION_METADATA" },
+	"workers_dev": false,
+	"preview_urls": false
+}

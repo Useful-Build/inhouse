@@ -5,7 +5,7 @@
 //  3. a stale `ifRev` changes anything, or two alerts channels exist at once;
 //  4. a change lands without its one audit line, or a no-op save writes a line;
 //  5. (Stage 1 M2-N, Q3 = A) marking a channel for alerts doesn't give the brand's grant to post there, gives it when it
-//     mustn't (the operation off, Slack not connected, the Inhouse team's save, a re-save that doesn't move the mark),
+//     mustn't (the operation off, Slack not connected, a re-save that doesn't move the mark),
 //     or moving the mark off doesn't take it back; the list doesn't show the grant with its scope and daily limit.
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
@@ -55,10 +55,6 @@ async function admin(): Promise<Principal> {
 async function memberP(): Promise<Principal> {
   return personPrincipal(await person(stores, { email: `m-${uniq()}@example.test`, subject: `m-${uniq()}`, role: 'member' }), 'member')
 }
-async function inhouse(): Promise<Principal> {
-  const id = await stores.members.resolveInhouse({ subject: `ih-${uniq()}`, email: `ih-${uniq()}@example.test`, requestId: reqId(), nowMs: 1 })
-  return { kind: 'inhouse', memberId: id.memberId, subject: id.subject, requestId: reqId(), expMs: 4_102_444_800_000 }
-}
 
 function routeCtx(p: Principal, hub: ChannelsBinding, init: { method?: string; path: string; body?: unknown }): NotifyRouteCtx {
   return { ...ctx(stores, p, init).c, env: { HUB_DELIVERY: hub as unknown as Service } } as NotifyRouteCtx
@@ -94,16 +90,16 @@ describe('routes F, G and H', () => {
     expect(calls).toEqual(['list:server'])
   })
 
-  it('an Admin and the Inhouse team save; a stale ifRev conflicts with the current list; one audit line per change', async () => {
+  it('two Admins save; a stale ifRev conflicts with the current list; one audit line per change', async () => {
     const { hub, calls } = fakeHub()
     const before = (await lines()).length
     const r0 = await rev()
     const a = await json(await put(await admin(), hub, { channelIds: ['C0TEST0001', 'C0TEST0002'], alertsChannelId: 'C0TEST0001', ifRev: r0 }))
     expect(a).toEqual({ status: 200, body: { rev: r0 + 1, channels: [{ channelId: 'C0TEST0002', name: 'general', alerts: false }, { channelId: 'C0TEST0001', name: 'ops-alerts', alerts: true }], posting: OFF } })
     expect(calls).toEqual(['check:server:C0TEST0001', 'check:server:C0TEST0002'])
-    const stale = await json(await put(await inhouse(), hub, { channelIds: ['C0TEST0002'], ifRev: r0 }))
+    const stale = await json(await put(await admin(), hub, { channelIds: ['C0TEST0002'], ifRev: r0 }))
     expect([stale.status, (stale.body.error as { reason?: string }).reason, ((stale.body.error as { current: { rev: number } }).current.rev)]).toEqual([409, undefined, r0 + 1])
-    const b = await json(await put(await inhouse(), hub, { channelIds: ['C0TEST0002'], alertsChannelId: 'C0TEST0002', ifRev: r0 + 1 }))
+    const b = await json(await put(await admin(), hub, { channelIds: ['C0TEST0002'], alertsChannelId: 'C0TEST0002', ifRev: r0 + 1 }))
     expect(b.body).toEqual({ rev: r0 + 2, channels: [{ channelId: 'C0TEST0002', name: 'general', alerts: true }], posting: OFF })
     // A no-op save bumps the rev and writes no line.
     await put(await admin(), hub, { channelIds: ['C0TEST0002'], alertsChannelId: 'C0TEST0002', ifRev: r0 + 2 })
@@ -253,12 +249,11 @@ describe('routes F, G and H', () => {
       ])
     })
 
-    it('no grant without the operation on, without Slack connected, or from the Inhouse team; the list shows none', async () => {
+    it('no grant without the operation on or without Slack connected; the list shows none', async () => {
       const { hub } = fakeHub()
       for (const [why, setup, p] of [
         ['the operation is off', { ceiling: false }, await admin()],
         ['Slack is not connected', { slack: false }, await admin()],
-        ['the Inhouse team saved it', {}, await inhouse()],
       ] as const) {
         await brand(setup)
         await db.prepare('DELETE FROM notify_channels').run()

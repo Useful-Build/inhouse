@@ -22,13 +22,12 @@ import { b64url, FIXTURE_EPOCH_MS, HOSTS, json, s256 } from './wire'
 
 const LOGIN = `https://${HOSTS.login}`
 
-/** Where the Inhouse team's (and a brand's) sign-in return lands in the test build. Invented. */
+/** Where a brand's sign-in return lands in the test build: the one return address. Invented. */
 export const FIXTURE_REDIRECT_URIS = [
-  'https://inhouse.example.com/api/connect/callback',
   'https://brand.example.com/api/connect/callback',
 ] as const
 
-/** The app the Inhouse team "registered in the service's developer settings", known at every issuer. Invented. */
+/** The app an Admin "registered in the service's developer settings", known at every issuer. Invented. */
 export const FIXTURE_APP = {
   clientId: 'fixture-app-0001',
   clientSecret: 'test-only-fixture-app-secret-6e0b',

@@ -10,11 +10,10 @@
 //     secret-like name (ends in SECRET, TOKEN, PASSWORD, PRIVATE or _KEY, any case): secrets are set with
 //     `wrangler secret put`, never in the config;
 //   - `version_metadata` has no `binding` name (the Worker reads its release from that binding);
-//   - INHOUSE_ACCESS is missing or not JSON, or its `teamDomain` isn't `https://<name>.cloudflareaccess.com`;
-//   - INHOUSE_ACCESS.apps isn't exactly one `brand` app and one `inhouse` app;
-//   - an app lacks `origin` or `aud`, an origin isn't a bare `https://` origin, two apps share a hostname (an origin,
-//     or a port-only difference: Access's cookie is per hostname) or an `aud`,
-//     or an `aud` isn't 64 hex;
+//   - INHOUSE_ACCESS is missing, not JSON or not an object, or its `teamDomain` isn't `https://<name>.cloudflareaccess.com`;
+//   - INHOUSE_ACCESS isn't the one app: it holds an `apps` list (the old two-app shape) or a key but `teamDomain`,
+//     `origin`, `aud` and `serviceTokens`, lacks `origin` or `aud`, its origin isn't a bare `https://` origin, or its
+//     `aud` isn't 64 lowercase hex;
 //   - a service token maps to anything but `monitor`, `smoke` or `release`;
 //   - (P3) a config with the runner pool (a `Runner` Durable Object binding, a `containers` entry or `RUNNER_POOL`) whose
 //     `RUNNER_POOL` isn't a whole number of 2 or more, or that hasn't exactly one `Runner` container with
@@ -24,7 +23,7 @@
 //   - (P3) a config with the AI binding or an `AI_GATEWAY_ID` var whose `AI_GATEWAY_ID` is empty or not a gateway id
 //     (the egress calls `env.AI.gateway(AI_GATEWAY_ID)`, p3-design 8.2); the template ships it empty, so only a filled
 //     config (the release's) passes;
-//   - a brand origin is on `workers.dev` (preview URLs live there too: `<version>-<worker>.<subdomain>.workers.dev`);
+//   - the origin is on `workers.dev` (preview URLs live there too: `<version>-<worker>.<subdomain>.workers.dev`);
 //   - `workers_dev` or `preview_urls` isn't explicitly false (wrangler turns both on when they're left out);
 //   - any string anywhere in it (a name, a host, a var) carries `inhouse-sbx-` (a sandbox config never passes as a
 //     product one);
@@ -53,7 +52,7 @@
 // comment-stripping read could hide config from this check that wrangler then applies.) Names come from
 // scripts/sandbox/names.mjs. It refuses a config when:
 //   - per-PR: the Worker, D1, R2, container and image names aren't exactly PR N's (`inhouse-sbx-pr<N>`, `-db`, `-files`)
-//     and every host isn't `inhouse-sbx-pr<N>-brand` or `-team` on SBX_ZONE; candidate: any of them is a per-PR name or
+//     and every host isn't `inhouse-sbx-pr<N>-brand` on SBX_ZONE; candidate: any of them is a per-PR name or
 //     not a sandbox name (a PR's code never binds the candidate's data, and the candidate never binds a PR's);
 //   - any key at any depth is `__proto__`, `constructor` or `prototype`: JSON.parse keeps `__proto__` as an own key, but
 //     wrangler's JSONC parser sets the object's prototype from it, so a value hidden there would pass this check and
@@ -124,13 +123,13 @@
 // harness signs in through it and grades the real model; Q2's one named spend exception). Every sandbox rule above holds,
 // and it refuses a config when:
 //   - a name or host isn't exactly the eval deployment's (scripts/sandbox/names.mjs `evalNames()`: `inhouse-sbx-eval`,
-//     `-db`, `-files`, its hub `-hub`, and hosts `-brand`, `-team` on SBX_ZONE), which no PR and not the candidate can
+//     `-db`, `-files`, its hub `-hub`, and its host `-brand` on SBX_ZONE), which no PR and not the candidate can
 //     carry;
 //   - `ai` isn't exactly `{ binding: <name> }`, or vars.AI_GATEWAY_ID isn't a gateway id;
 //   - a var is a Worker secret or has a secret-like name (the product rule; eval holds the real gateway token, so it has
 //     no test-value exception, AUDIT_HASH_KEY included: both go in with `wrangler secret put`), or is any other
 //     `AI_GATEWAY_*` var than AI_GATEWAY_ID;
-//   - vars.INHOUSE_TEST_BUILD or vars.INHOUSE_EVAL_BRAND isn't "1", or INHOUSE_ACCESS lists no app origins;
+//   - vars.INHOUSE_TEST_BUILD or vars.INHOUSE_EVAL_BRAND isn't "1", or INHOUSE_ACCESS names no origin or holds an apps list;
 //   - vars.TEST_ISSUER_JWKS isn't a JWKS of exactly one public key (no private member: the private half stays in the ops
 //     repo's secret);
 //   - `version_metadata` has no `binding` name (the eval build's version signal, like the test build's, reads green
@@ -202,7 +201,9 @@ export function stripJsonc(text) {
 }
 
 const TEAM_DOMAIN = /^https:\/\/[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.cloudflareaccess\.com$/
-const AUD = /^[0-9a-f]{64}$/i
+const AUD = /^[0-9a-f]{64}$/
+/** INHOUSE_ACCESS's keys: the Worker's AccessConfigSchema is strict, so any other key fails its sign-in. */
+const ACCESS_KEYS = new Set(['teamDomain', 'origin', 'aud', 'serviceTokens'])
 /** The Worker's secrets (wrangler.product.jsonc's required ones), and the names that look like one. */
 const SECRET_VARS = new Set(['AUDIT_HASH_KEY', 'AI_GATEWAY_TOKEN', 'SHOPIFY_WEBHOOK_SECRETS'])
 const SECRET_LIKE = /(SECRET|TOKEN|PASSWORD|PRIVATE|_KEY)$/i
@@ -275,38 +276,26 @@ function productRules(config, { migrationsOnly = false } = {}) {
     failures.push('vars.INHOUSE_ACCESS is missing or not JSON')
     return failures
   }
-  if (typeof access?.teamDomain !== 'string' || !TEAM_DOMAIN.test(access.teamDomain)) {
+  if (access === null || typeof access !== 'object' || Array.isArray(access)) {
+    failures.push('vars.INHOUSE_ACCESS must be a JSON object (the one app: { teamDomain, origin, aud, serviceTokens })')
+    return failures
+  }
+  for (const key of Object.keys(access)) {
+    if (key === 'apps') failures.push('INHOUSE_ACCESS has an apps list (the old two-app shape): it takes the one app { teamDomain, origin, aud } at its top level')
+    else if (!ACCESS_KEYS.has(key)) failures.push(`INHOUSE_ACCESS.${key} is set: it takes only teamDomain, origin, aud and serviceTokens (the Worker refuses any other key)`)
+  }
+  if (typeof access.teamDomain !== 'string' || !TEAM_DOMAIN.test(access.teamDomain)) {
     failures.push('INHOUSE_ACCESS.teamDomain must be https://<name>.cloudflareaccess.com')
   }
-  const apps = Array.isArray(access?.apps) ? access.apps : []
-  const named = name => apps.filter(a => a?.name === name).length
-  if (apps.length !== 2 || named('brand') !== 1 || named('inhouse') !== 1) {
-    failures.push('INHOUSE_ACCESS.apps must be exactly one "brand" app and one "inhouse" app')
+  if (typeof access.origin !== 'string' || !access.origin) failures.push('INHOUSE_ACCESS has no origin')
+  else {
+    let url
+    try { url = new URL(access.origin) } catch { url = null }
+    if (!url || url.protocol !== 'https:' || url.origin !== access.origin) failures.push('INHOUSE_ACCESS.origin must be a bare https:// origin')
+    if (url && /(^|\.)workers\.dev$/i.test(url.hostname)) failures.push('INHOUSE_ACCESS.origin is a workers.dev or preview hostname')
   }
-  const origins = new Map()
-  const auds = new Map()
-  apps.forEach((app, i) => {
-    const label = `INHOUSE_ACCESS.apps[${i}]${typeof app?.name === 'string' ? ` (${app.name})` : ''}`
-    if (typeof app?.origin !== 'string' || !app.origin) failures.push(`${label} has no origin`)
-    else {
-      let url
-      try { url = new URL(app.origin) } catch { url = null }
-      if (!url || url.protocol !== 'https:' || url.origin !== app.origin) failures.push(`${label}.origin must be a bare https:// origin`)
-      // Hostname, not origin: Access's CF_Authorization cookie is per hostname, so a port-only difference shares it.
-      const key = url ? url.hostname : app.origin
-      if (origins.has(key)) failures.push(`${label} shares its hostname with apps[${origins.get(key)}]`)
-      origins.set(key, i)
-      if (app.name === 'brand' && url && /(^|\.)workers\.dev$/i.test(url.hostname)) {
-        failures.push(`${label}.origin is a workers.dev or preview hostname`)
-      }
-    }
-    if (typeof app?.aud !== 'string' || !app.aud) failures.push(`${label} has no aud`)
-    else {
-      if (!AUD.test(app.aud)) failures.push(`${label}.aud must be 64 hex`)
-      if (auds.has(app.aud)) failures.push(`${label} shares its aud with apps[${auds.get(app.aud)}]`)
-      auds.set(app.aud, i)
-    }
-  })
+  if (typeof access.aud !== 'string' || !access.aud) failures.push('INHOUSE_ACCESS has no aud')
+  else if (!AUD.test(access.aud)) failures.push('INHOUSE_ACCESS.aud must be 64 lowercase hex')
   if (config.ai !== undefined || Object.hasOwn(vars, 'AI_GATEWAY_ID')) {
     if (typeof vars.AI_GATEWAY_ID !== 'string' || !GATEWAY_ID.test(vars.AI_GATEWAY_ID)) {
       failures.push('vars.AI_GATEWAY_ID must name the AI Gateway (lowercase letters, digits and dashes): the egress calls the model through it')
@@ -415,12 +404,17 @@ function routesOf(config) {
   return out
 }
 
-/** [where, origin] for INHOUSE_ACCESS's apps, when it parses. */
-function accessOrigins(config) {
+/** INHOUSE_ACCESS as it parses: null when it isn't a JSON object. */
+function accessOf(config) {
   let access
-  try { access = JSON.parse(config.vars?.INHOUSE_ACCESS ?? '') } catch { return [] }
-  const apps = Array.isArray(access?.apps) ? access.apps : []
-  return apps.map((a, i) => [`INHOUSE_ACCESS.apps[${i}].origin`, a?.origin])
+  try { access = JSON.parse(config.vars?.INHOUSE_ACCESS ?? '') } catch { return null }
+  return access !== null && typeof access === 'object' && !Array.isArray(access) ? access : null
+}
+
+/** [where, origin] for INHOUSE_ACCESS's one origin, when it parses and names one. */
+function accessOrigins(config) {
+  const access = accessOf(config)
+  return access && Object.hasOwn(access, 'origin') ? [['INHOUSE_ACCESS.origin', access.origin]] : []
 }
 
 /**
@@ -506,10 +500,9 @@ const CANDIDATE_HUB_VARS = {
   SLACK_TEAM_ID: [v => v === '', 'must be empty: the candidate hub has no Slack (master plan decision 11)'],
   SLACK_PRIVATE_SEARCH: [v => v === 'off', 'must be "off": the candidate hub has no Slack (master plan decision 11)'],
   APP_ORIGIN: [v => v === '', 'must be empty: the candidate hub has no Slack connect flow (master plan decision 11)'],
+  // The one connection return. The candidate rehearses no sign-in (Slack's or a connection's), so it stays empty there,
+  // though connections are on (an Admin's sign-in is refused `not_configured`).
   CONNECT_REDIRECT_URI: [v => v === '', 'must be empty: the candidate hub has no Slack connect flow (master plan decision 11)'],
-  // A connection's sign-in return on the brand's host. The candidate rehearses no connection sign-in, so
-  // it stays empty there, though connections are on (an Admin's sign-in is refused `not_configured`).
-  CONNECT_REDIRECT_URI_BRAND: [v => v === '', 'must be empty: the candidate hub has no connection sign-in (Stage 1 M4)'],
 }
 /**
  * (P4, the morning-check graded run) The one other set of vars the eval hub may carry: exactly app/wrangler.hub.test.jsonc's
@@ -529,9 +522,8 @@ export const EVAL_TEST_HUB_VARS = Object.freeze({
   SLACK_CLIENT_SECRET: 'test-only-slack-client-secret-9f3b',
   SLACK_TEAM_ID: 'T0TEST0001',
   SLACK_PRIVATE_SEARCH: 'off',
-  CONNECT_REDIRECT_URI: 'https://inhouse.example.com/api/connect/callback',
-  // The test config's invented brand-host return (the fixture login server and ID page list both).
-  CONNECT_REDIRECT_URI_BRAND: 'https://brand.example.com/api/connect/callback',
+  // The test config's invented brand-host return, the one (the fixture login server and ID page list it).
+  CONNECT_REDIRECT_URI: 'https://brand.example.com/api/connect/callback',
   APP_ORIGIN: 'https://inhouse.example.com',
   // The test config's invented write-scoped Shopify app (fake upstream in test/upstreams/shopify/write/).
   SHOPIFY_WRITE_SHOP: 'example-write',
@@ -584,7 +576,7 @@ export function checkSandboxConfig(config, { accountId, zone, mode, configDir })
   }
   const hostOk = (where, host) => {
     if (names) {
-      if (host !== `${names.brand}.${zone}` && host !== `${names.team}.${zone}`) fail(`${where}: host ${JSON.stringify(host)} is not ${whose} brand or team host on the sandbox zone`)
+      if (host !== `${names.brand}.${zone}`) fail(`${where}: host ${JSON.stringify(host)} is not ${whose} host on the sandbox zone`)
       return
     }
     try { assertSandboxHost(host, zone, 'candidate') } catch (err) {
@@ -761,7 +753,8 @@ export function checkSandboxConfig(config, { accountId, zone, mode, configDir })
 
   if (perPr) {
     if (config.vars?.INHOUSE_TEST_BUILD !== '1') fail('vars.INHOUSE_TEST_BUILD must be "1" in a per-PR test deployment')
-    if (!hub && accessOrigins(config).length === 0) fail('vars.INHOUSE_ACCESS must list the per-PR hosts as its app origins')
+    if (!hub && accessOrigins(config).length === 0) fail('vars.INHOUSE_ACCESS must name the per-PR host as its origin')
+    if (!hub && Object.hasOwn(accessOf(config) ?? {}, 'apps')) fail('vars.INHOUSE_ACCESS has an apps list (the old two-app shape): a sandbox deployment takes the one app')
     if (Object.hasOwn(config.vars ?? {}, 'INHOUSE_EVAL_BRAND')) fail(EVAL_BRAND_REFUSED)
   } else if (hub) {
     // vars set but not a plain object (a list, a string, null) is refused, so nothing hides behind a shape this loop skips.
@@ -790,7 +783,8 @@ export function checkSandboxConfig(config, { accountId, zone, mode, configDir })
       else if (name.startsWith('AI_GATEWAY') && name !== 'AI_GATEWAY_ID') fail(`vars.${name} is set: of the gateway's settings only AI_GATEWAY_ID is a var`)
     }
     if (!isPublicJwks(config.vars?.TEST_ISSUER_JWKS)) fail('vars.TEST_ISSUER_JWKS must be a JWKS of one public key (the test issuer\'s public half; the private half never leaves the ops repo)')
-    if (accessOrigins(config).length === 0) fail('vars.INHOUSE_ACCESS must list the eval hosts as its app origins')
+    if (accessOrigins(config).length === 0) fail('vars.INHOUSE_ACCESS must name the eval host as its origin')
+    if (Object.hasOwn(accessOf(config) ?? {}, 'apps')) fail('vars.INHOUSE_ACCESS has an apps list (the old two-app shape): a sandbox deployment takes the one app')
     // The eval build's version signal, like the test build's, reads green without version metadata (the test issuer is
     // compiled in), so its deployment must carry the binding to report which version answers.
     const vm = config.version_metadata

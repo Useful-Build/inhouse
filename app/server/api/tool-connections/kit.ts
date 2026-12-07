@@ -24,12 +24,10 @@ export const gatewayOf = (c: ConnectionsCtx): ConnectionsGateway => c.env.HUB_CO
 
 export const scopeOf = (c: Pick<ApiCtx, 'requestId'>, job: string): CallerScope => ({ kind: 'server', job, requestId: c.requestId })
 
-/** Who acts, as the hub's actor: the Inhouse team, or an Admin. Null for anyone else (a Member, a service). */
+/** Who acts, as the hub's actor: an Admin. Null for anyone else (a Member, a service). */
 export function actorOf(c: Pick<ApiCtx, 'principal'>): ConnectionActor | null {
   const p = c.principal
-  if (p.kind === 'inhouse') return { kind: 'inhouse', memberId: p.memberId }
-  if (p.kind === 'person' && p.role === 'admin') return { kind: 'admin', memberId: p.memberId }
-  return null
+  return p.kind === 'person' && p.role === 'admin' ? { memberId: p.memberId } : null
 }
 
 /**

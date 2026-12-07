@@ -9,7 +9,7 @@
 //     `credential_rejected`), or a moved connection isn't a 409;
 //  6. no audit line for a given key, or two, or one carrying the value, or one for a connection the hub doesn't know.
 // An Admin's key or app:
-//  7. an Admin is held to a rule the Inhouse team isn't (a read first, the connection's state, no hand-registered app);
+//  7. an Admin is held to a rule the hub doesn't set (a read first, the connection's state, no hand-registered app);
 //  8. an Admin's saved key has no audit line naming them, or still rings the hand-off's admins notice.
 import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -46,13 +46,12 @@ function fakeHub(answer: HubResult<{ state: string }> | (() => HubResult<{ state
 }
 const refused = (code: HubError['code'], message: string): HubResult<never> => ({ ok: false, error: { code, message } })
 
-let inhouse: Principal
+let firstAdmin: Principal
 let admin: Principal
 let member: Principal
 beforeAll(async () => {
   const s = `ih-cr-${Math.random().toString(36).slice(2, 8)}`
-  const ih = await stores.members.resolveInhouse({ subject: s, email: `${s}@example.test`, requestId: reqId(), nowMs: T })
-  inhouse = { kind: 'inhouse', memberId: ih.memberId, subject: ih.subject, requestId: reqId(), expMs: 4_102_444_800_000 }
+  firstAdmin = personPrincipal(await person(stores, { email: `${s}@example.test`, subject: s, role: 'admin' }), 'admin')
   const k = Math.random().toString(36).slice(2, 8)
   admin = personPrincipal(await person(stores, { email: `a-cr-${k}@example.test`, subject: `a-cr-${k}`, role: 'admin' }), 'admin')
   member = personPrincipal(await person(stores, { email: `m-cr-${k}@example.test`, subject: `m-cr-${k}`, role: 'member' }), 'member')
@@ -72,15 +71,15 @@ async function everywhere(r: Response, since: number): Promise<string> {
 }
 
 describe('route 166, the credential', () => {
-  it('gives the key to the hub once, as the Inhouse team, and answers 204 with no body; one audit line, never the key', async () => {
+  it('gives the key to the hub once, as the Admin, and answers 204 with no body; one audit line, never the key', async () => {
     const f = fakeHub()
     const since = await lastLineId(db)
-    const r = await setConnectionCredential(call(f.hub, inhouse, ID, { kind: 'key', key: KEY }))
+    const r = await setConnectionCredential(call(f.hub, firstAdmin, ID, { kind: 'key', key: KEY }))
     expect(r.status).toBe(204)
     expect(await r.text()).toBe('')
-    expect(f.seen).toEqual([{ scope: { kind: 'server', job: 'tool_connections.credential', requestId: inhouse.requestId }, req: { actor: { kind: 'inhouse', memberId: mid(inhouse) }, accountId: ID, credential: { kind: 'key', key: KEY } } }])
+    expect(f.seen).toEqual([{ scope: { kind: 'server', job: 'tool_connections.credential', requestId: firstAdmin.requestId }, req: { actor: { memberId: mid(firstAdmin) }, accountId: ID, credential: { kind: 'key', key: KEY } } }])
     const lines = (await linesSince(db, since)).filter(l => l.target_id === ID)
-    expect(lines.map(l => [l.action, l.actor_id, JSON.parse(l.args_json)])).toEqual([['connection.credential', mid(inhouse), { accountId: ID, kind: 'key', outcome: 'ok' }]])
+    expect(lines.map(l => [l.action, l.actor_id, JSON.parse(l.args_json)])).toEqual([['connection.credential', mid(firstAdmin), { accountId: ID, kind: 'key', outcome: 'ok' }]])
     // The control above shows the line was written and the hub was asked; now nothing holds the key.
     expect(await everywhere(r.clone(), since)).not.toContain(KEY)
   })
@@ -88,21 +87,21 @@ describe('route 166, the credential', () => {
   it("gives a hand-registered app's id and secret the same way (kind `client`), and never echoes the secret", async () => {
     const f = fakeHub({ ok: true, value: { state: 'waiting_signin' } })
     const since = await lastLineId(db)
-    const r = await setConnectionCredential(call(f.hub, inhouse, ID, { kind: 'client', clientId: 'app-client-1', clientSecret: SECRET }))
+    const r = await setConnectionCredential(call(f.hub, firstAdmin, ID, { kind: 'client', clientId: 'app-client-1', clientSecret: SECRET }))
     expect(r.status).toBe(204)
     expect(f.seen[0]!.req.credential).toEqual({ kind: 'client', clientId: 'app-client-1', clientSecret: SECRET })
     expect((await linesSince(db, since)).filter(l => l.target_id === ID).map(l => JSON.parse(l.args_json))).toEqual([{ accountId: ID, kind: 'client', outcome: 'ok' }])
     expect(await everywhere(r.clone(), since)).not.toContain(SECRET)
     // A public app has no secret.
-    const open = await setConnectionCredential(call(f.hub, inhouse, ID, { kind: 'client', clientId: 'app-client-2', clientSecret: null }))
+    const open = await setConnectionCredential(call(f.hub, firstAdmin, ID, { kind: 'client', clientId: 'app-client-2', clientSecret: null }))
     expect(open.status).toBe(204)
   })
 
-  it('a Member and a service caller are refused (403) and the hub is never asked; an Admin passes as the Inhouse team (failure 2)', async () => {
+  it('a Member and a service caller are refused (403) and the hub is never asked; an Admin passes (failure 2)', async () => {
     const row = accessMatrix.find(x => x.method === 'PUT' && x.pattern === '/api/tools/connections/:id/credential')!
     expect(checkAccess(member, row, undefined, T)).toEqual({ refused: 'forbidden' })
     expect(checkAccess(admin, row, undefined, T)).toEqual({ ok: true })
-    expect(checkAccess(inhouse, row, undefined, T)).toEqual({ ok: true })
+    expect(checkAccess(firstAdmin, row, undefined, T)).toEqual({ ok: true })
     const since = await lastLineId(db)
     for (const p of [member, { kind: 'service', name: 'smoke', memberId: 'mem_smoke', requestId: 'req-s' } as Principal]) {
       const f = fakeHub()
@@ -116,19 +115,19 @@ describe('route 166, the credential', () => {
 
   it('a malformed id is 404 and a malformed body is 400, both before the hub, and neither echoes what was sent (failure 4)', async () => {
     const f = fakeHub()
-    for (const id of ['slack:workspace', 'mcp:Bad', 'mcp:a']) expect((await setConnectionCredential(call(f.hub, inhouse, id, { kind: 'key', key: KEY }))).status, id).toBe(404)
+    for (const id of ['slack:workspace', 'mcp:Bad', 'mcp:a']) expect((await setConnectionCredential(call(f.hub, firstAdmin, id, { kind: 'key', key: KEY }))).status, id).toBe(404)
     const bodies: unknown[] = [
       {}, { kind: 'key' }, { kind: 'key', key: '' }, { kind: 'key', key: 'two words' }, { kind: 'key', key: 'new\nline' }, { kind: 'key', key: `${KEY}é` },
       { kind: 'key', key: 'k'.repeat(4097) }, { kind: 'key', key: KEY, extra: KEY }, { kind: 'token', key: KEY }, { kind: 'client', clientId: 'x' },
       { kind: 'client', clientId: 'x', clientSecret: '' }, { kind: 'client', clientId: 'x', clientSecret: SECRET, key: KEY },
     ]
     for (const body of bodies) {
-      const r = await setConnectionCredential(call(f.hub, inhouse, ID, body))
+      const r = await setConnectionCredential(call(f.hub, firstAdmin, ID, body))
       expect(r.status, JSON.stringify(body)).toBe(400)
       expect(await json(r)).toEqual({ error: { code: 'invalid' } })
     }
     for (const raw of ['', 'null', '[]', '{"kind":"key","key":"CANARY-broken']) {
-      const r = await setConnectionCredential(call(f.hub, inhouse, ID, undefined, raw))
+      const r = await setConnectionCredential(call(f.hub, firstAdmin, ID, undefined, raw))
       expect(r.status, raw).toBe(400)
       expect(await r.text()).not.toContain('CANARY')
     }
@@ -151,7 +150,7 @@ describe('route 166, the credential', () => {
     for (const [answer, status, body] of cases) {
       const since = await lastLineId(db)
       const f = fakeHub(answer)
-      const r = await setConnectionCredential(call(f.hub, inhouse, ID, { kind: 'key', key: KEY }))
+      const r = await setConnectionCredential(call(f.hub, firstAdmin, ID, { kind: 'key', key: KEY }))
       expect(r.status, JSON.stringify(answer)).toBe(status)
       expect(await everywhere(r.clone(), since), JSON.stringify(answer)).not.toContain(KEY)
       expect(await json(r)).toEqual(body)
@@ -164,9 +163,9 @@ describe('route 166, the credential', () => {
   it('records how a refused key ended in its audit line, and writes none for a connection the hub does not know (failure 6)', async () => {
     const since = await lastLineId(db)
     const wrong = fakeHub(refused('connect_refused', 'connect refused by the provider: credential_rejected'))
-    await setConnectionCredential(call(wrong.hub, inhouse, ID, { kind: 'key', key: KEY }))
+    await setConnectionCredential(call(wrong.hub, firstAdmin, ID, { kind: 'key', key: KEY }))
     const unknown = fakeHub(refused('unknown_tool', 'unknown tool'))
-    const r = await setConnectionCredential(call(unknown.hub, inhouse, 'mcp:nobodyhere', { kind: 'key', key: KEY }))
+    const r = await setConnectionCredential(call(unknown.hub, firstAdmin, 'mcp:nobodyhere', { kind: 'key', key: KEY }))
     expect(r.status).toBe(404)
     const lines = await linesSince(db, since)
     expect(lines.map(l => [l.action, l.target_id, JSON.parse(l.args_json).outcome])).toEqual([['connection.credential', ID, 'connect_refused']])
@@ -174,7 +173,7 @@ describe('route 166, the credential', () => {
 
   it('a hub that throws is not caught into a success: the request fails loud, and the error carries no key', async () => {
     const hub = { setConnectionCredential: async () => { throw new Error('hub down') } }
-    await expect(setConnectionCredential(call(hub, inhouse, ID, { kind: 'key', key: KEY }))).rejects.toThrow('hub down')
+    await expect(setConnectionCredential(call(hub, firstAdmin, ID, { kind: 'key', key: KEY }))).rejects.toThrow('hub down')
   })
 })
 
@@ -182,7 +181,7 @@ describe('route 166, an Admin\'s key or app', () => {
   const notices = async (since: number) => (await db.prepare('SELECT template, audience, person_id FROM notices WHERE at_ms = ? AND rowid > ?').bind(T, since).all()).results
   const noticeMark = async () => (await db.prepare('SELECT coalesce(max(rowid), 0) AS n FROM notices').first<{ n: number }>())!.n
 
-  it('an Admin gives a key or a hand-registered app as the Inhouse team does: the hub gets the Admin as actor, one line naming them, no notice (failures 7, 8)', async () => {
+  it('another Admin gives a key or a hand-registered app the same way: the hub gets the Admin as actor, one line naming them, no notice (failures 7, 8)', async () => {
     for (const credential of [{ kind: 'key', key: KEY }, { kind: 'client', clientId: 'app-1', clientSecret: SECRET }] as const) {
       const f = fakeHub()
       const since = await lastLineId(db)
@@ -190,7 +189,7 @@ describe('route 166, an Admin\'s key or app', () => {
       const who = { ...admin, requestId: reqId() }
       const r = await setConnectionCredential(call(f.hub, who, ID, credential))
       expect(r.status, credential.kind).toBe(204)
-      expect(f.seen.map(x => x.req)).toEqual([{ actor: { kind: 'admin', memberId: mid(admin) }, accountId: ID, credential }])
+      expect(f.seen.map(x => x.req)).toEqual([{ actor: { memberId: mid(admin) }, accountId: ID, credential }])
       const lines = (await linesSince(db, since)).filter(l => l.target_id === ID)
       expect(lines.map(l => [l.action, l.actor_id, JSON.parse(l.args_json)])).toEqual([['connection.credential', mid(admin), { accountId: ID, kind: credential.kind, outcome: 'ok' }]])
       expect(await notices(marked)).toEqual([])

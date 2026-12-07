@@ -8,14 +8,14 @@
 //   Object, disposes it).
 // - The connection methods are connections/gateway.ts's, re-exported here; pause and disconnect
 //   (routes 71, 72) also take a connection's account id (`mcp:<slug>`), which no registry module names.
-// - The return's `actorKind` and `iss` are parsed with `ConnectReturnSchema` on every
+// - The return's `iss` is parsed with `ConnectReturnSchema` on every
 //   completeConnect and failConnect, before the state is routed or taken: a missing or malformed one is `invalid_args`,
 //   never read as "none". A connection's state (`mcp:<slug>` prefix) routes to that connection's object, which checks
-//   them against its pending item. Every refusal here comes before the take, so none is one of the product's `PROVEN`.
-import type { AccountStatus, AccountSummary, CallerScope, ConnectionActorKind, ConnectReturn, HubResult, Instant } from '../index/contract'
+//   it against its pending item. Every refusal here comes before the take, so none is one of the product's `PROVEN`.
+import type { AccountStatus, AccountSummary, CallerScope, ConnectReturn, HubResult, Instant } from '../index/contract'
 import { err, ok } from '../index/errors'
 import { log } from '../index/log'
-import { AccountIdSchema, AuthCodeSchema, CallerScopeSchema, ConnectErrorSchema, ConnectionActorKindSchema, ConnectReturnSchema, ConnectStateSchema, MemberIdSchema } from '../index/schemas'
+import { AccountIdSchema, AuthCodeSchema, CallerScopeSchema, ConnectErrorSchema, ConnectReturnSchema, ConnectStateSchema, MemberIdSchema } from '../index/schemas'
 import { isMcpConnector, type HubConnector, type Registry } from '../registry/registry'
 import { stateAccount } from './protocol'
 import { settledAnswer } from '../../shared/rpc-answer'
@@ -28,7 +28,7 @@ export {
 
 /** The SignIn stub methods the gateway calls. */
 export type ConnectStub = {
-  beginConnect(req: { accountId: string; memberId: string; actorKind: ConnectionActorKind }): Promise<HubResult<{ authorizeUrl: string; expiresAtMs: number }>>
+  beginConnect(req: { accountId: string; memberId: string }): Promise<HubResult<{ authorizeUrl: string; expiresAtMs: number }>>
   completeConnect(req: { state: string; code: string; memberId: string } & ConnectReturn): Promise<HubResult<{ accountId: string }>>
   failConnect(req: { state: string; memberId: string } & ConnectReturn): Promise<HubResult<{ accountId: string | null }>>
   disconnect(accountId: string): Promise<HubResult<{ generation: number; revoked?: boolean }>>
@@ -71,16 +71,15 @@ function oauthModule(deps: ConnectDeps, accountId: string): HubConnector | 'unkn
   return deps.isConfigured(m) ? m : 'not_configured'
 }
 
-export async function startConnect(deps: ConnectDeps, scope: CallerScope, req: { accountId: string; memberId: string; actorKind: ConnectionActorKind }): Promise<HubResult<{ authorizeUrl: string; expiresAt: Instant }>> {
+export async function startConnect(deps: ConnectDeps, scope: CallerScope, req: { accountId: string; memberId: string }): Promise<HubResult<{ authorizeUrl: string; expiresAt: Instant }>> {
   if (!serverScope(scope)) return err('invalid_args', 'scope')
   if (typeof req !== 'object' || req === null) return err('invalid_args')
   if (!AccountIdSchema.safeParse(req.accountId).success) return err('invalid_args', 'accountId')
   if (!MemberIdSchema.safeParse(req.memberId).success) return err('invalid_args', 'memberId')
-  if (!ConnectionActorKindSchema.safeParse(req.actorKind).success) return err('invalid_args', 'actorKind')
   const m = oauthModule(deps, req.accountId)
   if (m === 'unknown') return err('unknown_tool')
   if (m === 'not_configured') return err('not_configured', req.accountId)
-  const r = await settledAnswer(deps.signIn(req.accountId).beginConnect({ accountId: req.accountId, memberId: req.memberId, actorKind: req.actorKind }))
+  const r = await settledAnswer(deps.signIn(req.accountId).beginConnect({ accountId: req.accountId, memberId: req.memberId }))
   if (!r.ok) return r
   return ok({ authorizeUrl: r.value.authorizeUrl, expiresAt: instant(r.value.expiresAtMs) })
 }
@@ -97,9 +96,9 @@ async function routedAccount(deps: ConnectDeps, state: unknown): Promise<string 
   return modulesFor(deps, accountId).some(isMcpConnector) ? accountId : null
 }
 
-/** The return's two fields, required: exactly `ConnectReturnSchema`'s, or null. */
-function connectReturnOf(req: { actorKind?: unknown; iss?: unknown }): ConnectReturn | null {
-  const parsed = ConnectReturnSchema.safeParse({ actorKind: req.actorKind, iss: req.iss })
+/** The return's field, required: exactly `ConnectReturnSchema`'s, or null. */
+function connectReturnOf(req: { iss?: unknown }): ConnectReturn | null {
+  const parsed = ConnectReturnSchema.safeParse({ iss: req.iss })
   return parsed.success ? parsed.data : null
 }
 

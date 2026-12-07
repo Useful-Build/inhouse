@@ -153,18 +153,17 @@ export interface ServerGateway {
  * `server` on every method. Nothing here returns a token, code, verifier, client secret or upstream body.
  */
 export interface ConnectGateway {
-  /** `actorKind`: who starts it, so the sign-in returns to that person's own host (the hub's config, never a caller's address). */
-  startConnect(scope: CallerScope, req: { accountId: string; memberId: string; actorKind: ConnectionActorKind }): Promise<HubResult<{ authorizeUrl: string; expiresAt: Instant }>>
+  /** The sign-in returns to the hub's one configured address (`CONNECT_REDIRECT_URI`), never a caller's. */
+  startConnect(scope: CallerScope, req: { accountId: string; memberId: string }): Promise<HubResult<{ authorizeUrl: string; expiresAt: Instant }>>
   /**
-   * `actorKind`, who finished the sign-in (a connection's pending item binds it), and
-   * `iss`, every `iss` value the return carried, in order, or null when it carried none. Both are required and parsed
-   * with `ConnectReturnSchema`: a missing field is refused (`invalid_args`), never read as "none". A connection's sign-in
+   * `iss`, every `iss` value the return carried, in order, or null when it carried none. Required and parsed with
+   * `ConnectReturnSchema`: a missing field is refused (`invalid_args`), never read as "none". A connection's sign-in
    * compares a present `iss` with the issuer it recorded (one value, plain string compare; two values are refused), on
    * success and on error, before anything else is trusted. Every refusal before the state is taken answers
    * `invalid_args`, `state_invalid` or `internal`, so a forged state's prefix never proves an account.
    */
   completeConnect(scope: CallerScope, req: { state: string; code: string; memberId: string } & ConnectReturn): Promise<HubResult<{ accountId: string }>>
-  /** The AS answered `?error=`: consume the state and record it. The error value is never echoed. `actorKind`, `iss`: as `completeConnect`'s. */
+  /** The AS answered `?error=`: consume the state and record it. The error value is never echoed. `iss`: as `completeConnect`'s. */
   failConnect(scope: CallerScope, req: { state: string; memberId: string; error: string } & ConnectReturn): Promise<HubResult<{ accountId: string | null }>>
   disconnect(scope: CallerScope, accountId: string): Promise<HubResult<{ revoked: boolean }>>
   setPaused(scope: CallerScope, accountId: string, paused: boolean): Promise<HubResult<{ paused: boolean }>>
@@ -190,9 +189,8 @@ export interface ConnectGateway {
   cardFacts(scope: CallerScope, req: CardFactsRequest): Promise<HubResult<CardFacts>>
 
   // ---- Each lands as a hook that answers `not_built` until its owner fills it ----
-  // A `server` scope only, as every method here. `req.actor` is who acts, as the product checked them (an Admin or the
-  // Inhouse team: who may call is the product's access matrix). A
-  // refusal from detect or the check is `connect_refused` with one of the fixed reasons after the message's `: `.
+  // A `server` scope only, as every method here. `req.actor` is who acts, as the product checked them (an Admin: who
+  // may call is the product's access matrix). A refusal from detect or the check is `connect_refused` with one of the fixed reasons after the message's `: `.
   // Nothing here returns a credential, a code, a verifier or an upstream body.
 
   /** Route 160: asks the address with no credential. */
@@ -238,14 +236,13 @@ export interface ConnectGateway {
 export const CONNECTION_CAPS = { perBrand: 20, snapshotTools: 200, confirmedTools: 100 } as const
 
 /**
- * What a sign-in's return forwards to the hub, both always: who finished it, and every `iss`
- * value it carried, in order, or null for none. An explicit null, never a missing field.
+ * What a sign-in's return forwards to the hub, always: every `iss` value it carried, in order, or null for none. An
+ * explicit null, never a missing field.
  */
-export type ConnectReturn = { actorKind: ConnectionActorKind; iss: string[] | null }
+export type ConnectReturn = { iss: string[] | null }
 
-/** Who acts on a connection: the Inhouse team or one of the brand's Admins. A Member never reaches the hub. */
-export type ConnectionActorKind = 'inhouse' | 'admin'
-export type ConnectionActor = { kind: ConnectionActorKind; memberId: string }
+/** Who acts on a connection: one of the brand's Admins, by member id. A Member never reaches the hub. */
+export type ConnectionActor = { memberId: string }
 
 /**
  * Where a connection stands, the hub's word. `waiting_signin` and `waiting_key`: prepared, no

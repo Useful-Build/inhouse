@@ -37,7 +37,7 @@ const MODERN = `https://${HOSTS.modern}`
 const run: CallerScope = { kind: 'run', runId: 'run-k1-1', principalId: 'p-1', requestId: 'req-k1' }
 const otherRun: CallerScope = { kind: 'run', runId: 'run-k1-2', principalId: 'p-2', requestId: 'req-k1-2' }
 const server: CallerScope = { kind: 'server', job: 'test', requestId: 'req-k1-s' }
-const actor = { kind: 'inhouse' as const, memberId: 'mem_test_k1' }
+const actor = { memberId: 'mem_test_k1' }
 const gw = exports as unknown as { ReadGateway: ReadGateway; ConnectGateway: ConnectGateway }
 const LOADER = (env as unknown as { LOADER: WorkerLoader }).LOADER
 type ObjectStub = { setPaused(accountId: string, paused: boolean): Promise<unknown> }
@@ -58,10 +58,10 @@ beforeEach(async () => {
     mcpFixtures.reset()
   })
   // Slack connected through ConnectGateway with the fake's code, as a person would.
-  const started = await gw.ConnectGateway.startConnect(server, { accountId: 'slack:workspace', memberId: 'mem_test_0001', actorKind: 'inhouse' })
+  const started = await gw.ConnectGateway.startConnect(server, { accountId: 'slack:workspace', memberId: 'mem_test_0001' })
   if (!started.ok) throw new Error(`slack start: ${started.error.code}`)
   const { code, state } = await mintTestCode(started.value.authorizeUrl)
-  const done = await gw.ConnectGateway.completeConnect(server, { state, code, memberId: 'mem_test_0001', actorKind: 'inhouse', iss: null })
+  const done = await gw.ConnectGateway.completeConnect(server, { state, code, memberId: 'mem_test_0001', iss: null })
   if (!done.ok) throw new Error(`slack complete: ${done.error.code}`)
 })
 afterEach(() => {

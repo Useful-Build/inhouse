@@ -64,23 +64,23 @@ describe('ConnectGateway answers plain data and releases every SignIn answer', (
 
   it('startConnect', async () => {
     const { d, ledger } = setup()
-    const r = await G.startConnect(d, SERVER, { accountId: SLACK, memberId: MEMBER, actorKind: 'inhouse' })
+    const r = await G.startConnect(d, SERVER, { accountId: SLACK, memberId: MEMBER })
     expect(r.ok).toBe(true)
     expectPlain(r, ledger)
   })
 
   it('completeConnect (the SignIn answer, passed on before the fix)', async () => {
     const { d, plain, ledger } = setup()
-    const state = stateOf(await G.startConnect(plain, SERVER, { accountId: SLACK, memberId: MEMBER, actorKind: 'inhouse' }))
-    const r = await G.completeConnect(d, SERVER, { state, code: 'not-a-real-code', memberId: MEMBER , actorKind: 'inhouse', iss: null })
+    const state = stateOf(await G.startConnect(plain, SERVER, { accountId: SLACK, memberId: MEMBER }))
+    const r = await G.completeConnect(d, SERVER, { state, code: 'not-a-real-code', memberId: MEMBER, iss: null })
     expect(r.ok).toBe(false)
     expectPlain(r, ledger)
   })
 
   it('failConnect (the SignIn answer, passed on before the fix)', async () => {
     const { d, plain, ledger } = setup()
-    const state = stateOf(await G.startConnect(plain, SERVER, { accountId: SLACK, memberId: MEMBER, actorKind: 'inhouse' }))
-    const r = await G.failConnect(d, SERVER, { state, memberId: MEMBER, error: 'access_denied', actorKind: 'inhouse', iss: null })
+    const state = stateOf(await G.startConnect(plain, SERVER, { accountId: SLACK, memberId: MEMBER }))
+    const r = await G.failConnect(d, SERVER, { state, memberId: MEMBER, error: 'access_denied', iss: null })
     expect(r).toEqual({ ok: true, value: { accountId: SLACK } })
     expectPlain(r, ledger)
   })

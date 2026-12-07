@@ -122,9 +122,9 @@ jobs:
     # apt here, so stitching is the next job.
     container:
       image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
-      # --add-host: the test build's origins (brand.localhost, inhouse.localhost) must also resolve for Node-side
+      # --add-host: the test build's origin (brand.localhost) must also resolve for Node-side
       # requests in a spec (Chromium maps *.localhost to loopback itself; glibc in this image doesn't). Harmless in demo.
-      options: --user 1001 --ipc=host --add-host brand.localhost:127.0.0.1 --add-host inhouse.localhost:127.0.0.1
+      options: --user 1001 --ipc=host --add-host brand.localhost:127.0.0.1
     defaults:
       run:
         working-directory: app
@@ -256,7 +256,6 @@ jobs:
           fi
           # shellcheck disable=SC2086 # PHONE_PROJECT is one option or empty, from a boolean input
           BASE_URL="http://brand.localhost:$TEST_BUILD_PORT" \
-          TEST_BUILD_INHOUSE_URL="http://inhouse.localhost:$TEST_BUILD_PORT" \
           TEST_ISSUER_PRIVATE_JWK_FILE="$keys/private.jwk.json" \
             npx playwright test "e2e/ship/$SPEC" --project=ship-desktop $PHONE_PROJECT --forbid-only --reporter=list,html,json \
             || { rc=$?; echo "--- wrangler dev log (last 200 lines) ---"; tail -n 200 "$log"; exit "$rc"; }

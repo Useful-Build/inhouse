@@ -1,6 +1,6 @@
 // Route 95, `GET /api/data-access/export` (Export everything), through the real request path (api.ts, the real
 // routes, matrix rows, stores, migrations and R2; sign-in stood in for). Ways it can fail, written down first:
-//  1. a Member, a service token, or the Inhouse team gets the export (one door: no support grant);
+//  1. a Member or a service token gets the export;
 //  2. the download misses a store the registry exports, or the header doesn't name every registry store;
 //  3. the audit line holds content (a store's name, a row, a file name, a chat title) instead of counts, or is missing,
 //     or doesn't match what the export planned;
@@ -9,7 +9,7 @@
 //     line for an export that never started);
 //  6. a failure mid-download logs a storage message, or ends the file as if it were whole;
 //  7. Data and access's next cleanup isn't the time the retention task schedules itself for;
-//  8. the download holds what the matrix wouldn't show its caller: a sign-in subject, an Inhouse team email, another
+//  8. the download holds what the matrix wouldn't show its caller: a sign-in subject, a retired team row's email, another
 //     member's personal memory or setting, or another member's chat;
 //  9. a brand too big for one request starts a 200 that stops part way (with an audit line) instead of a plain refusal;
 // 10. route 96 (the page's check) writes an audit line of its own, or answers differently from route 95.
@@ -31,12 +31,14 @@ import { tables } from '../../ops/tables/index.ts'
 import { nextDaily } from '../ops/backup-handlers.ts'
 import { RETENTION_AT } from '../ops/retention-handlers.ts'
 import { nextCleanupMs } from '../../shared/contract/data-access.ts'
+import { retiredKindRow } from '../testing/retired-kind.ts'
 
 const db = env.DB
 const NOW = Date.parse('2026-11-24T12:00:00Z')
 const ADMIN = 'm_dx_admin'
 const MEMBER = 'm_dx_member'
-const IH = 'm_dx_ih'
+/** An active row of the retired `inhouse` kind: never in the export. */
+let IH = ''
 const SECRET_TITLE = 'Refund plan for Dana'
 const FILE_KEY = 'library/dx/report.csv'
 const IH_EMAIL = 'ian@inhouse.example'
@@ -45,7 +47,7 @@ const MEMBER_SETTING = 'MEMBERSETTINGVALUE'
 const ADMIN_CHAT = 'Admin weekly plan'
 
 const person = (memberId: string, role: 'member' | 'admin'): Principal => ({ kind: 'person', memberId, role, subject: `s-${memberId}`, requestId: `req-${Math.random()}`, expMs: NOW + 600_000 })
-const inhouse = (): Principal => ({ kind: 'inhouse', memberId: IH, subject: 's-ih', requestId: `req-${Math.random()}`, expMs: NOW + 600_000 })
+const smoke = (): Principal => ({ kind: 'service', name: 'smoke', memberId: 'm_smoke', requestId: `req-${Math.random()}` })
 const ctx = { waitUntil: () => {}, passThroughOnException: () => {}, props: {} } as unknown as ExecutionContext
 
 async function send(principal: Principal, files: StoresEnv['FILES'] = env.FILES, path = '/api/data-access/export', over: Partial<Stores> = {}) {
@@ -59,7 +61,7 @@ beforeAll(async () => {
   vi.setSystemTime(NOW)
   await addPerson(ADMIN, 'admin')
   await addPerson(MEMBER)
-  await db.prepare("INSERT INTO members (id, kind, status, name, subject, email_norm, created_at_ms) VALUES (?, 'inhouse', 'active', 'Ian', 's-ih', ?, 1) ON CONFLICT DO NOTHING").bind(IH, IH_EMAIL).run()
+  IH = await retiredKindRow(db, { subject: 's-ih', email: IH_EMAIL, nowMs: 1 })
   await db.prepare("UPDATE members SET subject = 's-' || id, email_norm = id || '@brand.example' WHERE id IN (?, ?)").bind(ADMIN, MEMBER).run()
   await db.prepare('INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING').bind('c_dx_one', MEMBER, SECRET_TITLE, NOW - 1000, NOW - 1000).run()
   await db.prepare('INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING').bind('c_dx_admin', ADMIN, ADMIN_CHAT, NOW - 1000, NOW - 1000).run()
@@ -74,7 +76,7 @@ afterAll(() => {
 describe('who gets the export (failure 1)', () => {
   it.each([
     ['a Member', person(MEMBER, 'member')],
-    ['the Inhouse team', inhouse()],
+    ['the smoke token', smoke()],
   ] as const)('%s is refused, and nothing is logged', async (_, who) => {
     const since = await lastLineId(db)
     const res = await send(who)
@@ -131,7 +133,7 @@ describe('an Admin downloads everything (failures 2 and 3)', () => {
 describe('what the download never holds (failure 8)', () => {
   it.each([
     ['an Admin', () => person(ADMIN, 'admin')],
-  ] as const)('%s gets no subject, no Inhouse team email, and no other member\'s memory, setting or chat', async (_, who) => {
+  ] as const)('%s gets no subject, no retired team row or its email, and no other member\'s memory, setting or chat', async (_, who) => {
     const res = await send(who())
     expect(res.status).toBe(200)
     const text = new TextDecoder().decode(await res.arrayBuffer())
@@ -168,10 +170,10 @@ describe('route 96, the page\'s check (failure 10)', () => {
     await exported.arrayBuffer()
   })
 
-  it('refuses whom route 95 refuses, the Inhouse team included, and writes nothing', async () => {
+  it('refuses whom route 95 refuses, a service token included, and writes nothing', async () => {
     const since = await lastLineId(db)
     expect((await send(person(MEMBER, 'member'), env.FILES, '/api/data-access/export/check')).status).toBe(403)
-    const none = await send(inhouse(), env.FILES, '/api/data-access/export/check')
+    const none = await send(smoke(), env.FILES, '/api/data-access/export/check')
     expect(await none.json()).toEqual({ error: { code: 'forbidden' } })
     expect(await linesSince(db, since)).toEqual([])
   })

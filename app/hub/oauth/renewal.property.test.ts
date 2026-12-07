@@ -16,7 +16,7 @@ import { prepareConnection } from '../connections/gateway'
 import { connectionHooks, objectOps } from '../connections/hooks'
 import type { ConnectionRecord } from '../connections/record'
 import { freshForCall } from '../connections/snapshot'
-import { ConnWorld, inhouse, server } from '../connections/testing/kit'
+import { ConnWorld, firstAdmin, server } from '../connections/testing/kit'
 import { fixtures, MODERN } from '../testing/fixtures/kit'
 import { renewed } from './flow'
 import {
@@ -72,13 +72,13 @@ async function liveStdWorld(slug = 'ren') {
   w.clock.ms = Date.UTC(2026, 10, 29, 9, 0, 0)
   fx.setClock(w.clock.ms)
   const prepped = await prepareConnection(w.deps(), server, {
-    actor: inhouse,
+    actor: firstAdmin,
     slug,
     binding: { transport: 'https', path: 'signin', destinations: stdDestinations(), settings: {} },
   })
   expect(prepped.ok).toBe(true)
   const id = `mcp:${slug}`
-  const started = await w.deps().hooks.startConnectionSignIn({ deps: w.deps() }, { actor: inhouse, accountId: id })
+  const started = await w.deps().hooks.startConnectionSignIn({ deps: w.deps() }, { actor: firstAdmin, accountId: id })
   if (!started.ok) throw new Error('start failed')
   const authRes = await fx.fetch(new Request(started.value.authorizeUrl))
   const cb = new URL(authRes.headers.get('Location')!)
@@ -86,8 +86,7 @@ async function liveStdWorld(slug = 'ren') {
   const done = await w.core(id).completeConnect({
     state: cb.searchParams.get('state')!,
     code: cb.searchParams.get('code')!,
-    memberId: inhouse.memberId,
-    actorKind: 'inhouse',
+    memberId: firstAdmin.memberId,
     iss: iss.length > 0 ? iss : null,
   })
   expect(done.ok).toBe(true)

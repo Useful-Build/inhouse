@@ -11,25 +11,18 @@ export interface SignIn {
 }
 
 /**
- * Why a brand-app sign-in gets no principal: each answers 403 with that `reason`. `wrong_kind` is a subject bound to an
- * `inhouse` or `service` row (P8a P-auth: it was 401, which the client can't tell from an ended session, so it showed
- * "Sign in again" and looped). The answer is the reason alone: no member id, name or email.
+ * Why a sign-in gets no principal: each answers 403 with that `reason` (P8a P-auth: never 401, which the client can't
+ * tell from an ended session). The answer is the reason alone: no member id, name or email.
  */
-export type SignInRefusal = 'not_invited' | 'removed' | 'wrong_kind'
-
-type InhousePrincipal = Extract<Principal, { kind: 'inhouse' }>
+export type SignInRefusal = 'not_invited' | 'removed'
 
 export interface MemberDirectory {
   /**
-   * A person on the brand app (p2-design section 7, "Sign-in binding"): the row bound to `subject`, else binds an open
-   * invite for `email` once (writing `member.bound` in the same batch). Never yields an `inhouse` or `service` principal.
+   * A person (p2-design section 7, "Sign-in binding"): the person row bound to `subject`, else binds an open invite for
+   * `email` once (writing `member.bound` in the same batch). Reads `kind = 'person'` rows only, so it never yields a
+   * `service` principal. `expMs` comes from the token, so `authenticate` adds it.
    */
   resolvePerson(signIn: SignIn): Promise<{ ok: Omit<Extract<Principal, { kind: 'person' }>, 'expMs'> } | { refused: SignInRefusal }>
-  /**
-   * An Inhouse team member (Inhouse app only): the `inhouse` row for `subject`, or a new one with
-   * `inhouse.first_sign_in`. `expMs` (both methods) comes from the token, so `authenticate` adds it.
-   */
-  resolveInhouse(signIn: SignIn): Promise<Omit<InhousePrincipal, 'expMs'>>
   /** The member id of a service's own row (only `smoke` has one; `monitor` has none). */
   serviceMember(name: 'smoke'): Promise<string>
   /** What `GET /api/me` shows of a member, or null when there's no such row. */

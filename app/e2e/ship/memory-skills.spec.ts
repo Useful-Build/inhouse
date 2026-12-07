@@ -20,7 +20,7 @@
 // the test says so in its annotations.
 //
 // Run (the ship workflow or the sandbox recording, with the test issuer key it holds):
-//   E2E_TEST_BUILD_REMOTE=1 SHIP=1 BASE_URL=... TEST_BUILD_INHOUSE_URL=... TEST_ISSUER_PRIVATE_JWK_FILE=...
+//   E2E_TEST_BUILD_REMOTE=1 SHIP=1 BASE_URL=... TEST_ISSUER_PRIVATE_JWK_FILE=...
 //   PHONE=1 npx playwright test e2e/ship/memory-skills.spec.ts --project=ship-desktop --project=ship-phone
 import type { APIRequestContext, Browser, BrowserContext, Page } from '@playwright/test'
 import { needsContainer } from '../api/chat-kit.ts'

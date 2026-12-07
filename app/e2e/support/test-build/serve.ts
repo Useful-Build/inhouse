@@ -1,8 +1,8 @@
 // Run a command against the test build, outside Playwright (in app/, after `npm run build:product-test`):
 //   node e2e/support/test-build/serve.ts -- npx vitest run src/agent/contract
 // Makes this run's test issuer key, prepares a fresh local D1 (prepare.mjs), starts `wrangler dev` on the test build as
-// playwright.config.ts does, runs the command with CONTRACT_REAL_ORIGIN (the brand app's origin) and the issuer key in its
-// environment (and the brand app's `aud`, for the contract suite's real target to sign in), then stops the server and exits with the command's code. CI's contract-suite step uses it.
+// playwright.config.ts does, runs the command with CONTRACT_REAL_ORIGIN (the app's origin) and the issuer key in its
+// environment (and the app's `aud`, for the contract suite's real target to sign in), then stops the server and exits with the command's code. CI's contract-suite step uses it.
 import { execFileSync, spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import { TEST_BUILD_HUB_CONFIG, TEST_BUILD_WORKER_CONFIG, appOrigin, testAccessConfig, testBuildPort, testIssuerJwks } from './issuer.ts'
@@ -65,8 +65,8 @@ child = spawn(command[0], command.slice(1), {
   detached: true,
   env: {
     ...process.env,
-    CONTRACT_REAL_ORIGIN: appOrigin('brand'),
-    CONTRACT_REAL_BRAND_AUD: access.apps.find(a => a.name === 'brand')!.aud,
+    CONTRACT_REAL_ORIGIN: appOrigin(),
+    CONTRACT_REAL_BRAND_AUD: access.aud,
     CONTRACT_REAL_RELEASE_CLIENT_ID: Object.entries(access.serviceTokens).find(([, name]) => name === 'release')![0],
   },
 })

@@ -111,7 +111,7 @@ const TIME_ZONES: Record<string, string> = {
 const THEME_LABELS: Record<Theme, string> = { system: 'System', light: 'Light', dark: 'Dark' }
 const themeFromLabel = (label: string) => (Object.keys(THEME_LABELS) as Theme[]).find(t => THEME_LABELS[t] === label) ?? 'system'
 /** A role as the page names it (the Inhouse team is its own principal, not a member role). */
-const ROLE_NAMES = { admin: 'Admin', member: 'Member', inhouse: 'Inhouse team' } as const
+const ROLE_NAMES = { admin: 'Admin', member: 'Member' } as const
 const RETENTION = ['3 months', '6 months', '12 months', '24 months', 'Until deleted']
 
 export { SECTIONS, SETTINGS_PAGES, hasSlack, menuFor } from './menu'
@@ -435,7 +435,7 @@ export function settingsPage(tab: string, env: Env): Page {
       { label: 'This month', rows: [], spend: spendInfo() },
       { label: 'Limits and currency', rows: [{ ...txt('Monthly spending limit', 'Chats, routines and jobs pause once this limit is reached.', 's:cap', fmtCapSetting(usage.cap, d0)), type: 'money' }, { ...txt('Per-job limit', `Stops a background job once it reaches this amount (may run slightly over). Up to ${fmtMoney(moneyOf(MAX_JOB_BUDGET_USD, FIELD_CURRENCY), d0)}.`, 's:job_cap', fmtMoney(moneyOf(DEFAULT_JOB_BUDGET_USD, FIELD_CURRENCY), d0, { grouping: false })), type: 'jobBudget', keywords: 'job budget per job max cap' }, sel('Spending alert', 'Emails admins when monthly spend reaches this percentage of your limit.', 's:alert', `${usage.alertAt}%`, ['50%', '70%', '80%', '90%', '100%']), sel('Display currency', 'Currency shown for amounts in reports and emails.', 's:currency', 'USD ($)', ['USD ($)', 'GBP (£)', 'EUR (€)', 'CAD ($)', 'AUD ($)'])] },
       // The one stop for everything at once, next to the cap that stops it by itself.
-      // Pause and Resume are Admin and Inhouse team only (access-matrix rows 36 and 37). `editBrandSettings` is the `me().can` key
+      // Pause and Resume are Admin only (access-matrix rows 36 and 37). `editBrandSettings` is the `me().can` key
       // with the same class and allow list (row 10, pause-can.test.ts); a Member sees no button instead of one the server refuses.
       { label: 'Pause', rows: [{ ...R('Pause Inhouse agent', 'Stops every chat, routine and job at once.', 'button', agent.paused ? 'Resume Inhouse agent' : 'Pause Inhouse agent', 1, undefined, undefined, env.togglePause), can: 'editBrandSettings' as const }] },
       { label: 'Billing accounts', rows: [R('AI provider', 'Billed at cost to your Anthropic account.', 'value', 'Anthropic'), R('Hosting', 'Billed at cost to your Cloudflare account.', 'value', 'Cloudflare')] },
@@ -458,7 +458,7 @@ export function settingsPage(tab: string, env: Env): Page {
         const lines = [[...AUDIT_CSV_HEADER], ...auditLog.map(e => [`${auditDay(e)} ${fmtWhen(e.at, now, d0)}`, e.who, e.what, e.detail].map(plainSpaces))]
         env.download('inhouse-audit-log.csv', lines.map(l => l.map(csvCell).join(',')).join('\n') + '\n', 'text/csv')
         env.toast('Audit log downloaded', 4000)
-      }), can: 'exportAudit' }] },
+      }) }] },
     ] },
   }
   // Built only when it's asked for, from what Settings.tsx read.

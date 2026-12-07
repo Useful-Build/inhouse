@@ -283,7 +283,7 @@ export function toolsHandlers(resolve: (c: HandlerContext) => ToolsDeps): { list
   }
 
   /**
-   * Route D, `PUT /api/tools/:accountId/paused` `{ paused }`: an Admin or the Inhouse team. Last write wins, no `ifRev`. A repeat that
+   * Route D, `PUT /api/tools/:accountId/paused` `{ paused }`: an Admin. Last write wins, no `ifRev`. A repeat that
    * changes nothing (the hub already held that state) writes no audit line.
    */
   const setToolPaused: Handler = async c => {
@@ -309,7 +309,7 @@ export function toolsHandlers(resolve: (c: HandlerContext) => ToolsDeps): { list
   }
 
   /**
-   * Route E, `POST /api/tools/:accountId/disconnect`: an Admin or the Inhouse team, OAuth tools only, and only a connected account (an
+   * Route E, `POST /api/tools/:accountId/disconnect`: an Admin, OAuth tools only, and only a connected account (an
    * empty or already disconnected one is 409 `not_connected`, no line). A retry after a failed row write finds the hub
    * `disconnected` and the row not, so it calls the hub again: `disconnect` must be idempotent.
    */

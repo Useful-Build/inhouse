@@ -70,7 +70,7 @@ describe('PR numbers, PR names and the candidate rule (failures 1, 2)', () => {
   test('perPrNames gives PR 12 its literal names, and refuses anything but a PR number', () => {
     expect(perPrNames(12)).toEqual({
       worker: 'inhouse-sbx-pr12', d1: 'inhouse-sbx-pr12-db', r2: 'inhouse-sbx-pr12-files', container: 'inhouse-sbx-pr12',
-      image: 'inhouse-sbx-pr12', brand: 'inhouse-sbx-pr12-brand', team: 'inhouse-sbx-pr12-team', hub: 'inhouse-sbx-pr12-hub',
+      image: 'inhouse-sbx-pr12', brand: 'inhouse-sbx-pr12-brand', hub: 'inhouse-sbx-pr12-hub',
     })
     expect(perPrNames(999999).d1).toBe('inhouse-sbx-pr999999-db')
     for (const pr of [0, -1, 1.5, 1_000_000, '12', NaN, undefined, null]) {
@@ -87,13 +87,13 @@ describe('PR numbers, PR names and the candidate rule (failures 1, 2)', () => {
 })
 
 describe('the eval deployment\'s names (failure 5)', () => {
-  const EVAL = ['inhouse-sbx-eval', 'inhouse-sbx-eval-db', 'inhouse-sbx-eval-files', 'inhouse-sbx-eval-brand', 'inhouse-sbx-eval-team', 'inhouse-sbx-eval-hub']
+  const EVAL = ['inhouse-sbx-eval', 'inhouse-sbx-eval-db', 'inhouse-sbx-eval-files', 'inhouse-sbx-eval-brand', 'inhouse-sbx-eval-hub']
   const NEAR = ['inhouse-sbx-evals', 'inhouse-sbx-evaluation', 'inhouse-sbx-eval-', 'inhouse-sbx-eval-DB', 'inhouse-sbx-eval-db1',
     'inhouse-sbx-eval-db-x', 'xinhouse-sbx-eval', 'inhouse-sbx-eval\n', 'inhouse-sbx-eval.db', 'inhouse-eval', '', 'inhouse-sbx-eval-hubs', 'inhouse-sbx-eval-hub-x']
   test('evalNames gives its literal names', () => {
     expect(evalNames()).toEqual({
       worker: 'inhouse-sbx-eval', d1: 'inhouse-sbx-eval-db', r2: 'inhouse-sbx-eval-files', container: 'inhouse-sbx-eval',
-      image: 'inhouse-sbx-eval', brand: 'inhouse-sbx-eval-brand', team: 'inhouse-sbx-eval-team', hub: 'inhouse-sbx-eval-hub',
+      image: 'inhouse-sbx-eval', brand: 'inhouse-sbx-eval-brand', hub: 'inhouse-sbx-eval-hub',
     })
   })
   test('the eval rule takes the eval names and no near miss', () => {
@@ -112,17 +112,21 @@ describe('the eval deployment\'s names (failure 5)', () => {
       expect(() => assertCandidateName(name), name).toThrow(/eval deployment's name/)
     }
     for (const name of Object.values(perPrNames(12))) expect(isEvalName(name), name).toBe(false)
-    // A near miss isn't the eval's, so the candidate rule keeps it.
+    // A near miss isn't the eval's, so the candidate rule keeps it; a name under the eval's prefix, the retired team host
+    // included, it refuses.
     expect(assertCandidateName('inhouse-sbx-evaluation')).toBe('inhouse-sbx-evaluation')
+    for (const name of ['inhouse-sbx-eval-team', 'inhouse-sbx-eval-db1']) {
+      expect(isEvalName(name), name).toBe(false)
+      expect(() => assertCandidateName(name), name).toThrow(/eval deployment's name/)
+    }
   })
-  test('hosts: the eval rule takes the eval hosts only, and the candidate rule refuses them', () => {
+  test('hosts: the eval rule takes the eval host only, and the candidate rule refuses it', () => {
     expect(assertSandboxHost(`inhouse-sbx-eval-brand.${ZONE}`, ZONE, 'eval')).toBe(`inhouse-sbx-eval-brand.${ZONE}`)
     expect(() => assertSandboxHost(`inhouse-sbx-brand.${ZONE}`, ZONE, 'eval')).toThrow(SandboxNameError)
     expect(() => assertSandboxHost(`inhouse-sbx-eval-brand.other.test`, ZONE, 'eval')).toThrow(SandboxNameError)
-    // #240 review S-L3: only the two host names, never another eval name as a host label.
-    expect(assertSandboxHost(`inhouse-sbx-eval-team.${ZONE}`, ZONE, 'eval')).toBe(`inhouse-sbx-eval-team.${ZONE}`)
-    for (const label of ['inhouse-sbx-eval', 'inhouse-sbx-eval-db', 'inhouse-sbx-eval-files']) {
-      expect(() => assertSandboxHost(`${label}.${ZONE}`, ZONE, 'eval'), label).toThrow(/not one of the eval deployment's hosts/)
+    // Only the one host name, never another eval name (or the retired team host) as a host label.
+    for (const label of ['inhouse-sbx-eval', 'inhouse-sbx-eval-db', 'inhouse-sbx-eval-files', 'inhouse-sbx-eval-team']) {
+      expect(() => assertSandboxHost(`${label}.${ZONE}`, ZONE, 'eval'), label).toThrow(/not the eval deployment's host/)
     }
     expect(() => assertSandboxHost(`inhouse-sbx-eval-brand.${ZONE}`, ZONE, 'candidate')).toThrow(/eval deployment's name/)
   })
@@ -150,8 +154,8 @@ describe('hosts (failure 3)', () => {
   }
   test('accepts the per-PR hosts for their own PR only, and the candidate hosts on the sandbox-wide rule', () => {
     expect(assertSandboxHost('inhouse-sbx-pr12-brand.zone.example.test', ZONE, 'per-pr', 12)).toBe('inhouse-sbx-pr12-brand.zone.example.test')
-    expect(assertSandboxHost('inhouse-sbx-pr12-team.zone.example.test', ZONE, 'per-pr')).toBe('inhouse-sbx-pr12-team.zone.example.test')
-    expect(() => assertSandboxHost('inhouse-sbx-pr12-team.zone.example.test', ZONE, 'per-pr', 13)).toThrow(/belongs to PR 12/)
+    expect(assertSandboxHost('inhouse-sbx-pr12-brand.zone.example.test', ZONE, 'per-pr')).toBe('inhouse-sbx-pr12-brand.zone.example.test')
+    expect(() => assertSandboxHost('inhouse-sbx-pr12-brand.zone.example.test', ZONE, 'per-pr', 13)).toThrow(/belongs to PR 12/)
     expect(assertSandboxHost('inhouse-sbx-brand.zone.example.test', ZONE, 'sandbox')).toBe('inhouse-sbx-brand.zone.example.test')
   })
   test('refuses a zone that is not a lowercase domain', () => {

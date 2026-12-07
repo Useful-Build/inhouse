@@ -1,8 +1,6 @@
-// checkAccess and canFor (p2-design section 3), failure modes as properties over every row and principal: Inhouse
-// never reads or writes brand_data (one door: no support grant), whatever a row lists; nobody but the owner reaches
-// `personal`; an Admin writes a technical row exactly when it lists admin, and a Member never does; canFor agrees with
-// checkAccess. Then every row against every principal, from a table written
-// by hand from decisions 19 and 27a (never read from the rows). Then the matrix invariants, on the design's rows now and on the
+// checkAccess and canFor (p2-design section 3), failure modes as properties over every row and principal: nobody but
+// the owner reaches `personal`; services reach only the rows that list them; canFor agrees with checkAccess. Then every
+// row against every principal, from a table written by hand (never read from the rows). Then the matrix invariants, on the design's rows now and on the
 // committed rows (server/access-matrix.ts), which must equal the design's.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
@@ -22,7 +20,6 @@ const row = fc.constantFrom(...DESIGN_ROWS)
 const memberId = fc.constantFrom('m_a', 'm_b', 'm_smoke')
 const principal: fc.Arbitrary<Principal> = fc.oneof(
   fc.record({ kind: fc.constant('person' as const), memberId, role: fc.constantFrom('member' as const, 'admin' as const), subject: fc.constant('s'), requestId: fc.constant('r'), expMs: fc.constant(NOW + 600_000) }),
-  fc.record({ kind: fc.constant('inhouse' as const), memberId: fc.constant('m_ih'), subject: fc.constant('s'), requestId: fc.constant('r'), expMs: fc.constant(NOW + 600_000) }),
   fc.constant(principals.smoke()),
   fc.constant(principals.monitor()),
   fc.constant(principals.release()),
@@ -31,69 +28,36 @@ const object: fc.Arbitrary<AccessObject | undefined> = fc.option(fc.record({
   ownerId: fc.option(memberId, { nil: undefined }),
 }, { requiredKeys: [] }), { nil: undefined })
 const ok = (d: ReturnType<typeof checkAccess>) => 'ok' in d && !d.objectCheck
-/**
- * Item 19 (2026-11-20): a brand_data write row that lists inhouse (row 45 once the orchestrator lists inhouse on it).
- * Written here as a literal, so the properties below run on a write row whatever the committed rows hold.
- */
-const BRAND_WRITE_ROW: AccessRow = { method: 'PUT', pattern: '/api/memory/brand/:id/forgotten', class: 'brand_data', allow: ['admin', 'inhouse'] }
-const rowOrWrite = fc.constantFrom(...DESIGN_ROWS, BRAND_WRITE_ROW)
-/** A technical write row that lists member, which no row does: a Member is refused on it all the same. */
-const MEMBER_TECHNICAL_ROW: AccessRow = { method: 'PUT', pattern: '/api/tools/:accountId/paused', class: 'technical', allow: ['member', 'admin', 'inhouse'] }
-const rowOrTechnical = fc.constantFrom(...DESIGN_ROWS, MEMBER_TECHNICAL_ROW)
 
 describe('checkAccess properties', () => {
-  // The arbitrary includes a literal brand_data write row that lists inhouse: `allow` never lets Inhouse in.
-  test.prop([rowOrWrite, object, fc.integer({ min: NOW - 2, max: NOW + 2 })])(
-    'Inhouse never reads or writes brand_data, whatever the row lists', (r, o, now) => {
-      fc.pre(r.class === 'brand_data')
-      expect(checkAccess(principals.inhouse(), r, o, now)).toEqual({ refused: 'forbidden' })
-    })
-
-  test.prop([principal, row, object])('nobody but the owner reaches personal, and never Inhouse or monitor', (p, r, o) => {
+  // An Admin included: a chat, its run, trace, socket and input files are their starter's alone.
+  test.prop([principal, row, object])('nobody but the owner reaches personal, and never monitor', (p, r, o) => {
     fc.pre(r.class === 'personal')
     const d = checkAccess(p, r, o, NOW)
     if (!ok(d)) return
-    expect(p.kind === 'inhouse' || (p.kind === 'service' && p.name === 'monitor')).toBe(false)
+    expect(p.kind === 'service' && p.name === 'monitor').toBe(false)
     expect(o?.ownerId).toBe('memberId' in p ? p.memberId : Symbol('none'))
   })
 
-  // A technical write that lists admin lets an Admin through with no object; one that doesn't refuses them. A Member
-  // never writes technical, even on a row that would list member.
-  test.prop([rowOrTechnical, object])('an Admin writes a technical row exactly when it lists admin, with no object needed; a Member never does', (r, o) => {
-    fc.pre(r.class === 'technical' && r.method !== 'GET')
-    expect(checkAccess(principals.admin(), r, o, NOW)).toEqual(r.allow.includes('admin') ? { ok: true } : { refused: 'forbidden' })
-    expect(checkAccess(principals.member(), r, o, NOW)).toEqual({ refused: 'forbidden' })
-  })
-
-  test.prop([principal, object])('rows 12 and 151 let an Admin and the Inhouse team write with no object needed, and nobody else', (p, o) => {
+  test.prop([principal, object])('rows 12 and 151 let an Admin write with no object needed, and nobody else', (p, o) => {
     for (const [method, pattern] of [['PUT', '/api/settings/technical/:key'], ['PUT', '/api/ceiling/:operation']] as const) {
       const x = rowFor(DESIGN_ROWS, method, pattern)!
-      const may = p.kind === 'inhouse' || (p.kind === 'person' && p.role === 'admin')
+      const may = p.kind === 'person' && p.role === 'admin'
       expect(checkAccess(p, x, o, NOW), `${method} ${pattern}`).toEqual(may ? { ok: true } : { refused: 'forbidden' })
     }
   })
 
   // Changed in P3 (p3-design section 3): "smoke only reads" became "smoke only on rows that list it, never open or
-  // report"; release reaches only open rows that list it. Changed for decision 19: Inhouse may write a baseline row
-  // that lists it.
-  test.prop([principal, rowOrWrite, object])('Inhouse never reaches personal or brand_data, and writes a baseline row only where it lists inhouse; monitor only reads open rows; smoke and release only where listed', (p, r, o) => {
+  // report"; release reaches only open rows that list it.
+  test.prop([principal, row, object])('a person reaches a row only when it lists their role; monitor only reads open rows; smoke and release only where listed', (p, r, o) => {
     const d = checkAccess(p, r, o, NOW)
     if (!('ok' in d)) return
-    if (p.kind === 'inhouse') expect(r.method === 'GET' || r.class === 'technical' || r.class === 'report' || (r.class === 'baseline' && r.allow.includes('inhouse'))).toBe(true)
-    if (p.kind === 'inhouse' && (r.class === 'personal' || r.class === 'brand_data')) expect.unreachable(`Inhouse reached a ${r.class} row`)
+    if (p.kind === 'person') expect(r.allow).toContain(p.role)
     if (p.kind === 'service' && p.name === 'monitor') expect(r.class === 'open' && r.method === 'GET').toBe(true)
     if (p.kind === 'service' && p.name === 'release') expect(r.class).toBe('open')
     if (p.kind === 'service' && p.name === 'smoke') expect(r.class !== 'open' && r.class !== 'report').toBe(true)
     if (p.kind === 'service') expect(r.services).toContain(p.name)
     if (r.class === 'open') expect(p.kind).toBe('service')
-  })
-
-  test.prop([principal, row, object])('on an ownerObject row a person (an Admin included) or smoke passes only with its own object; Inhouse never', (p, r, o) => {
-    fc.pre(r.ownerObject === true)
-    const d = checkAccess(p, r, o, NOW)
-    if (!ok(d)) return
-    expect(p.kind).not.toBe('inhouse')
-    expect(o?.ownerId).toBe('memberId' in p ? p.memberId : Symbol('none'))
   })
 
   test.prop([principal, fc.integer({ min: NOW - 2, max: NOW + 2 })])('canFor agrees with checkAccess for every key', (p, now) => {
@@ -108,60 +72,36 @@ describe('checkAccess properties', () => {
 
 describe('checkAccess cases', () => {
   const r = (method: string, pattern: string) => rowFor(DESIGN_ROWS, method, pattern)!
-  it('a brand_data row that lists inhouse refuses Inhouse, read or write, with a bare forbidden; people pass per allow', () => {
-    const forget = BRAND_WRITE_ROW
-    for (const x of [forget, r('GET', '/api/audit'), r('GET', '/api/chats/:id')]) expect(checkAccess(principals.inhouse(), x, undefined, NOW)).toEqual({ refused: 'forbidden' })
-    expect(checkAccess(principals.admin(), forget, undefined, NOW)).toEqual({ ok: true })
-    expect(checkAccess(principals.member(), forget, undefined, NOW)).toEqual({ refused: 'forbidden' })
-    expect(checkAccess(principals.smoke(), forget, undefined, NOW)).toEqual({ refused: 'forbidden' })
-    // A personal write row stays the owner's, even if a row ever listed inhouse.
-    const personalListing: AccessRow = { method: 'PUT', pattern: '/api/memory/personal/:id/forgotten', class: 'personal', allow: ['member', 'admin', 'inhouse'] }
-    expect(checkAccess(principals.inhouse(), personalListing, { ownerId: 'm_ih' }, NOW)).toEqual({ refused: 'forbidden' })
-  })
   it('a personal row asks for the object, then only the owner passes', () => {
     const row7 = r('PUT', '/api/settings/personal/:key')
     expect(checkAccess(principals.member('m_a'), row7, undefined, NOW)).toEqual({ ok: true, objectCheck: 'required' })
     expect(checkAccess(principals.member('m_a'), row7, { ownerId: 'm_a' }, NOW)).toEqual({ ok: true })
     expect(checkAccess(principals.member('m_a'), row7, { ownerId: 'm_b' }, NOW)).toEqual({ refused: 'forbidden', reason: 'not_owner' })
-    expect(checkAccess(principals.inhouse(), row7, { ownerId: 'm_ih' }, NOW)).toEqual({ refused: 'forbidden' })
   })
-  it('a technical write row without admin in allow refuses an Admin, and a Member always', () => {
-    const noAdmin: AccessRow = { method: 'PUT', pattern: '/x', class: 'technical', allow: ['inhouse'] }
-    expect(checkAccess(principals.admin(), noAdmin, undefined, NOW)).toEqual({ refused: 'forbidden' })
-    expect(checkAccess(principals.member(), { ...noAdmin, allow: ['member', 'admin', 'inhouse'] }, undefined, NOW)).toEqual({ refused: 'forbidden' })
-  })
-  it('row 21 (POST /api/client-error, report) lets Inhouse, Members and Admins post, never a service', () => {
+  it('row 21 (POST /api/client-error, report) lets Members and Admins post, never a service', () => {
     const row21 = r('POST', '/api/client-error')
-    for (const p of [principals.inhouse(), principals.member(), principals.admin()]) expect(checkAccess(p, row21, undefined, NOW)).toEqual({ ok: true })
+    for (const p of [principals.member(), principals.admin()]) expect(checkAccess(p, row21, undefined, NOW)).toEqual({ ok: true })
     for (const p of [principals.smoke(), principals.monitor()]) expect(checkAccess(p, row21, undefined, NOW)).toEqual({ refused: 'forbidden' })
   })
   it('a report row answers only POST, and only for the roles in allow', () => {
     for (const method of ['GET', 'PUT', 'DELETE'] as const) {
-      expect(checkAccess(principals.member(), { method, pattern: '/x', class: 'report', allow: ['member', 'admin', 'inhouse'] }, undefined, NOW)).toEqual({ refused: 'forbidden' })
+      expect(checkAccess(principals.member(), { method, pattern: '/x', class: 'report', allow: ['member', 'admin'] }, undefined, NOW)).toEqual({ refused: 'forbidden' })
     }
-    const noInhouse: AccessRow = { method: 'POST', pattern: '/x', class: 'report', allow: ['member'] }
-    expect(checkAccess(principals.inhouse(), noInhouse, undefined, NOW)).toEqual({ refused: 'forbidden' })
-    expect(checkAccess(principals.admin(), noInhouse, undefined, NOW)).toEqual({ refused: 'forbidden' })
+    const memberOnly: AccessRow = { method: 'POST', pattern: '/x', class: 'report', allow: ['member'] }
+    expect(checkAccess(principals.admin(), memberOnly, undefined, NOW)).toEqual({ refused: 'forbidden' })
   })
-  it("can: an Admin edits technical settings; Inhouse has every Admin control but changing a role, and none of the brand's data", () => {
-    const admin = canFor(principals.admin(), DESIGN_ROWS, DESIGN_CAN_ROWS, NOW)
-    expect(admin).toMatchObject({ editTechnical: true, invite: true, approveMemory: true, exportData: true })
-    const member = canFor(principals.member(), DESIGN_ROWS, DESIGN_CAN_ROWS, NOW)
-    expect(Object.values(member).filter(Boolean)).toHaveLength(3) // viewMembers, viewAudit, exportAudit
-    const inhouse = canFor(principals.inhouse(), DESIGN_ROWS, DESIGN_CAN_ROWS, NOW)
-    expect(inhouse).toEqual({
-      invite: true, changeRole: false, remove: true, editBrandSettings: true, editTechnical: true,
-      viewMembers: true, viewAudit: false, exportAudit: false, approveMemory: false, exportData: false,
-    })
+  it('can: an Admin has every control; a Member none', () => {
+    expect(Object.values(canFor(principals.admin(), DESIGN_ROWS, DESIGN_CAN_ROWS, NOW)).every(Boolean)).toBe(true)
+    expect(Object.values(canFor(principals.member(), DESIGN_ROWS, DESIGN_CAN_ROWS, NOW)).some(Boolean)).toBe(false)
   })
   it('P5 W3: the Tools page shows its controls on `can.editTechnical`, which is true exactly for the principals that may write routes 71 and 72', () => {
     const writes = [r('PUT', '/api/tools/:accountId/paused'), r('POST', '/api/tools/:accountId/disconnect')]
-    for (const [who, p] of [['member', principals.member()], ['admin', principals.admin()], ['inhouse', principals.inhouse()]] as const) {
+    for (const [who, p] of [['member', principals.member()], ['admin', principals.admin()]] as const) {
       const mayWrite = writes.every(row => ok(checkAccess(p, row, undefined, NOW)))
       const mayWriteAny = writes.some(row => ok(checkAccess(p, row, undefined, NOW)))
       expect(mayWriteAny, `${who}: the two write rows agree`).toBe(mayWrite)
       expect(canFor(p, accessMatrix, committedCanRows, NOW).editTechnical, who).toBe(mayWrite)
-      // An Admin has the controls, as the Inhouse team does; a Member never.
+      // An Admin has the controls; a Member never.
       expect(mayWrite, who).toBe(who !== 'member')
     }
   })
@@ -169,169 +109,167 @@ describe('checkAccess cases', () => {
 })
 
 /**
- * Every row against every principal, written by hand from decisions 19 and 27a (the Inhouse team holds every Admin
- * control but none of a brand's data: no support grant; personal stays the owner's). Columns: Member, Admin, Inhouse,
- * smoke, monitor, release. `ok` passes; `obj` passes only through requireObject; `no` is a bare forbidden. Rows 22 to
- * 49 are p3-design section 3's table: a person (an Admin included, and smoke where listed) reaches an `ownerObject` or
- * `personal` row only through the owner check; pause and resume are Admin and Inhouse (item 19); drain and warm-up are
- * release's only.
+ * Every row against every principal, written by hand (personal stays the owner's, an Admin included). Columns: Member,
+ * Admin, smoke, monitor, release. `ok` passes; `obj` passes only through requireObject; `no` is a bare forbidden. Rows
+ * 22 to 49 are p3-design section 3's table: a person (and smoke where listed) reaches a `personal` row only through the
+ * owner check; pause and resume are an Admin's; drain and warm-up are release's only.
  */
 type Want = 'ok' | 'obj' | 'no'
-const ORACLE: Record<string, readonly [Want, Want, Want, Want, Want, Want]> = {
-  'GET /api/health': ['no', 'no', 'no', 'no', 'ok', 'no'],
-  'GET /api/me': ['ok', 'ok', 'ok', 'ok', 'no', 'no'],
-  'GET /api/members': ['ok', 'ok', 'ok', 'no', 'no', 'no'],
-  'POST /api/members/invites': ['no', 'ok', 'ok', 'no', 'no', 'no'],
+const ORACLE: Record<string, readonly [Want, Want, Want, Want, Want]> = {
+  'GET /api/health': ['no', 'no', 'no', 'ok', 'no'],
+  'GET /api/me': ['ok', 'ok', 'ok', 'no', 'no'],
+  'GET /api/members': ['ok', 'ok', 'no', 'no', 'no'],
+  'POST /api/members/invites': ['no', 'ok', 'no', 'no', 'no'],
   // Decision 19b: role changes are Admin-only (every change makes or unmakes an Admin).
-  'PUT /api/members/:id/role': ['no', 'ok', 'no', 'no', 'no', 'no'],
-  'DELETE /api/members/:id': ['no', 'ok', 'ok', 'no', 'no', 'no'],
-  'GET /api/settings/personal': ['obj', 'obj', 'no', 'obj', 'no', 'no'],
-  'PUT /api/settings/personal/:key': ['obj', 'obj', 'no', 'no', 'no', 'no'],
-  'GET /api/settings/brand': ['ok', 'ok', 'ok', 'ok', 'no', 'no'],
-  'PUT /api/settings/brand/:key': ['no', 'ok', 'ok', 'no', 'no', 'no'],
-  'GET /api/settings/technical': ['ok', 'ok', 'ok', 'no', 'no', 'no'],
-  'PUT /api/settings/technical/:key': ['no', 'ok', 'ok', 'no', 'no', 'no'],
-  'PUT /api/photo': ['obj', 'obj', 'no', 'no', 'no', 'no'],
-  'DELETE /api/photo': ['obj', 'obj', 'no', 'no', 'no', 'no'],
-  'GET /api/members/:id/photo': ['ok', 'ok', 'ok', 'no', 'no', 'no'],
-  'GET /api/audit': ['ok', 'ok', 'no', 'no', 'no', 'no'],
-  'GET /api/audit/export.csv': ['ok', 'ok', 'no', 'no', 'no', 'no'],
-  'POST /api/client-error': ['ok', 'ok', 'ok', 'no', 'no', 'no'],
+  'PUT /api/members/:id/role': ['no', 'ok', 'no', 'no', 'no'],
+  'DELETE /api/members/:id': ['no', 'ok', 'no', 'no', 'no'],
+  'GET /api/settings/personal': ['obj', 'obj', 'obj', 'no', 'no'],
+  'PUT /api/settings/personal/:key': ['obj', 'obj', 'no', 'no', 'no'],
+  'GET /api/settings/brand': ['ok', 'ok', 'ok', 'no', 'no'],
+  'PUT /api/settings/brand/:key': ['no', 'ok', 'no', 'no', 'no'],
+  'GET /api/settings/technical': ['ok', 'ok', 'no', 'no', 'no'],
+  'PUT /api/settings/technical/:key': ['no', 'ok', 'no', 'no', 'no'],
+  'PUT /api/photo': ['obj', 'obj', 'no', 'no', 'no'],
+  'DELETE /api/photo': ['obj', 'obj', 'no', 'no', 'no'],
+  'GET /api/members/:id/photo': ['ok', 'ok', 'no', 'no', 'no'],
+  'GET /api/audit': ['ok', 'ok', 'no', 'no', 'no'],
+  'GET /api/audit/export.csv': ['ok', 'ok', 'no', 'no', 'no'],
+  'POST /api/client-error': ['ok', 'ok', 'no', 'no', 'no'],
   // P3, rows 22 to 49 (p3-design section 3).
-  'GET /api/chats': ['obj', 'obj', 'no', 'obj', 'no', 'no'],
-  'POST /api/chats': ['obj', 'obj', 'no', 'obj', 'no', 'no'],
-  'GET /api/chats/:id': ['obj', 'obj', 'no', 'obj', 'no', 'no'],
-  'PUT /api/chats/:id/title': ['obj', 'obj', 'no', 'no', 'no', 'no'],
-  'PUT /api/chats/:id/pin': ['obj', 'obj', 'no', 'no', 'no', 'no'],
-  'POST /api/chats/delete': ['obj', 'obj', 'no', 'no', 'no', 'no'],
-  'POST /api/chats/restore': ['obj', 'obj', 'no', 'no', 'no', 'no'],
-  'POST /api/chats/:id/turns': ['obj', 'obj', 'no', 'obj', 'no', 'no'],
-  'POST /api/turns/:turnId/interrupt': ['obj', 'obj', 'no', 'no', 'no', 'no'],
-  'POST /api/turns/:turnId/stop': ['obj', 'obj', 'no', 'no', 'no', 'no'],
-  'GET /api/runs/active': ['obj', 'obj', 'no', 'obj', 'no', 'no'],
-  'GET /api/traces/:id': ['obj', 'obj', 'no', 'no', 'no', 'no'],
-  'GET /api/socket': ['obj', 'obj', 'no', 'obj', 'no', 'no'],
-  'GET /api/pause': ['ok', 'ok', 'ok', 'no', 'no', 'no'],
-  'POST /api/pause': ['no', 'ok', 'ok', 'no', 'no', 'no'],
-  'POST /api/resume': ['no', 'ok', 'ok', 'no', 'no', 'no'],
-  'GET /api/models': ['ok', 'ok', 'ok', 'ok', 'no', 'no'],
-  'POST /api/chats/:id/attachments': ['obj', 'obj', 'no', 'no', 'no', 'no'],
-  'GET /api/chats/:id/files': ['obj', 'obj', 'no', 'no', 'no', 'no'],
-  'GET /api/files/:fileId': ['ok', 'ok', 'no', 'no', 'no', 'no'],
-  'GET /api/usage': ['ok', 'ok', 'ok', 'no', 'no', 'no'],
-  'GET /api/memory': ['ok', 'ok', 'no', 'no', 'no', 'no'],
-  'PUT /api/memory/personal/:id/forgotten': ['obj', 'obj', 'no', 'no', 'no', 'no'],
-  // Row 45: an Admin forgets a team fact; the Inhouse team never (brand data).
-  'PUT /api/memory/brand/:id/forgotten': ['no', 'ok', 'no', 'no', 'no', 'no'],
-  'POST /api/ops/drain': ['no', 'no', 'no', 'no', 'no', 'ok'],
-  'GET /api/ops/drain': ['no', 'no', 'no', 'no', 'no', 'ok'],
+  'GET /api/chats': ['obj', 'obj', 'obj', 'no', 'no'],
+  'POST /api/chats': ['obj', 'obj', 'obj', 'no', 'no'],
+  'GET /api/chats/:id': ['obj', 'obj', 'obj', 'no', 'no'],
+  'PUT /api/chats/:id/title': ['obj', 'obj', 'no', 'no', 'no'],
+  'PUT /api/chats/:id/pin': ['obj', 'obj', 'no', 'no', 'no'],
+  'POST /api/chats/delete': ['obj', 'obj', 'no', 'no', 'no'],
+  'POST /api/chats/restore': ['obj', 'obj', 'no', 'no', 'no'],
+  'POST /api/chats/:id/turns': ['obj', 'obj', 'obj', 'no', 'no'],
+  'POST /api/turns/:turnId/interrupt': ['obj', 'obj', 'no', 'no', 'no'],
+  'POST /api/turns/:turnId/stop': ['obj', 'obj', 'no', 'no', 'no'],
+  'GET /api/runs/active': ['obj', 'obj', 'obj', 'no', 'no'],
+  'GET /api/traces/:id': ['obj', 'obj', 'no', 'no', 'no'],
+  'GET /api/socket': ['obj', 'obj', 'obj', 'no', 'no'],
+  'GET /api/pause': ['ok', 'ok', 'no', 'no', 'no'],
+  'POST /api/pause': ['no', 'ok', 'no', 'no', 'no'],
+  'POST /api/resume': ['no', 'ok', 'no', 'no', 'no'],
+  'GET /api/models': ['ok', 'ok', 'ok', 'no', 'no'],
+  'POST /api/chats/:id/attachments': ['obj', 'obj', 'no', 'no', 'no'],
+  'GET /api/chats/:id/files': ['obj', 'obj', 'no', 'no', 'no'],
+  'GET /api/files/:fileId': ['ok', 'ok', 'no', 'no', 'no'],
+  'GET /api/usage': ['ok', 'ok', 'no', 'no', 'no'],
+  'GET /api/memory': ['ok', 'ok', 'no', 'no', 'no'],
+  'PUT /api/memory/personal/:id/forgotten': ['obj', 'obj', 'no', 'no', 'no'],
+  // Row 45: an Admin forgets a team fact.
+  'PUT /api/memory/brand/:id/forgotten': ['no', 'ok', 'no', 'no', 'no'],
+  'POST /api/ops/drain': ['no', 'no', 'no', 'no', 'ok'],
+  'GET /api/ops/drain': ['no', 'no', 'no', 'no', 'ok'],
   // Route 50, the test build's undrain: release only, like drain; its handler answers 404 outside the test build.
-  'DELETE /api/ops/drain': ['no', 'no', 'no', 'no', 'no', 'ok'],
-  'POST /api/ops/warmup': ['no', 'no', 'no', 'no', 'no', 'ok'],
-  'POST /api/chats/:id/session/reset': ['obj', 'obj', 'no', 'no', 'no', 'no'],
+  'DELETE /api/ops/drain': ['no', 'no', 'no', 'no', 'ok'],
+  'POST /api/ops/warmup': ['no', 'no', 'no', 'no', 'ok'],
+  'POST /api/chats/:id/session/reset': ['obj', 'obj', 'no', 'no', 'no'],
   // Route 51: revive one quarantined due task, release only.
-  'POST /api/ops/tasks/revive': ['no', 'no', 'no', 'no', 'no', 'ok'],
+  'POST /api/ops/tasks/revive': ['no', 'no', 'no', 'no', 'ok'],
   // Route 67 (P4 wave 4): the test build's alarm-now control, release only; its handler answers 404 outside the test build.
-  'POST /api/ops/alarm': ['no', 'no', 'no', 'no', 'no', 'ok'],
-  // Rows 59 to 61: Activity is brand data like Memory; the bell is personal, and the Inhouse team has none.
-  'GET /api/activity': ['ok', 'ok', 'no', 'no', 'no', 'no'],
-  'GET /api/notifications': ['obj', 'obj', 'no', 'no', 'no', 'no'],
-  'POST /api/notifications/read': ['obj', 'obj', 'no', 'no', 'no', 'no'],
+  'POST /api/ops/alarm': ['no', 'no', 'no', 'no', 'ok'],
+  // Rows 59 to 61: Activity is everyone's like Memory; the bell is personal.
+  'GET /api/activity': ['ok', 'ok', 'no', 'no', 'no'],
+  'GET /api/notifications': ['obj', 'obj', 'no', 'no', 'no'],
+  'POST /api/notifications/read': ['obj', 'obj', 'no', 'no', 'no'],
   // Rows 57 and 58: Today is brand data like Activity; setting an item aside is a person's write.
-  'GET /api/today': ['ok', 'ok', 'no', 'no', 'no', 'no'],
-  'PUT /api/today/:id/aside': ['ok', 'ok', 'no', 'no', 'no', 'no'],
+  'GET /api/today': ['ok', 'ok', 'no', 'no', 'no'],
+  'PUT /api/today/:id/aside': ['ok', 'ok', 'no', 'no', 'no'],
   // Rows 62 to 66: the Library is brand data, people only.
-  'GET /api/library': ['ok', 'ok', 'no', 'no', 'no', 'no'],
-  'POST /api/library/uploads': ['ok', 'ok', 'no', 'no', 'no', 'no'],
-  'GET /api/library/:id/download': ['ok', 'ok', 'no', 'no', 'no', 'no'],
-  'POST /api/library/delete': ['ok', 'ok', 'no', 'no', 'no', 'no'],
-  'POST /api/library/restore': ['ok', 'ok', 'no', 'no', 'no', 'no'],
+  'GET /api/library': ['ok', 'ok', 'no', 'no', 'no'],
+  'POST /api/library/uploads': ['ok', 'ok', 'no', 'no', 'no'],
+  'GET /api/library/:id/download': ['ok', 'ok', 'no', 'no', 'no'],
+  'POST /api/library/delete': ['ok', 'ok', 'no', 'no', 'no'],
+  'POST /api/library/restore': ['ok', 'ok', 'no', 'no', 'no'],
   // Row 172: an HTML or SVG file's preview, as the download.
-  'GET /api/library/:id/preview': ['ok', 'ok', 'no', 'no', 'no', 'no'],
+  'GET /api/library/:id/preview': ['ok', 'ok', 'no', 'no', 'no'],
   // Row 173: dictation, a person's own use: the owner check, people only.
-  'POST /api/dictation': ['obj', 'obj', 'no', 'no', 'no', 'no'],
-  // Rows 52 to 56: brand data for every person; never the Inhouse team.
-  'GET /api/routines': ['ok', 'ok', 'no', 'no', 'no', 'no'],
-  'PUT /api/routines/:id/enabled': ['ok', 'ok', 'no', 'no', 'no', 'no'],
-  'POST /api/routines/:id/run': ['ok', 'ok', 'no', 'no', 'no', 'no'],
-  'POST /api/routines/:id/delete': ['ok', 'ok', 'no', 'no', 'no', 'no'],
-  'POST /api/routines/:id/restore': ['ok', 'ok', 'no', 'no', 'no', 'no'],
-  // Routes 68 and 69: an Admin or the Inhouse team; a Member is refused even a GET.
-  'POST /api/connect/:accountId/start': ['no', 'ok', 'ok', 'no', 'no', 'no'],
-  'GET /api/connect/callback': ['no', 'ok', 'ok', 'no', 'no', 'no'],
-  // Routes 70 to 72: everyone reads the Tools page; an Admin or the Inhouse team pauses, resumes and disconnects.
-  'GET /api/tools': ['ok', 'ok', 'ok', 'no', 'no', 'no'],
-  'PUT /api/tools/:accountId/paused': ['no', 'ok', 'ok', 'no', 'no', 'no'],
-  'POST /api/tools/:accountId/disconnect': ['no', 'ok', 'ok', 'no', 'no', 'no'],
+  'POST /api/dictation': ['obj', 'obj', 'no', 'no', 'no'],
+  // Rows 52 to 56: every person's.
+  'GET /api/routines': ['ok', 'ok', 'no', 'no', 'no'],
+  'PUT /api/routines/:id/enabled': ['ok', 'ok', 'no', 'no', 'no'],
+  'POST /api/routines/:id/run': ['ok', 'ok', 'no', 'no', 'no'],
+  'POST /api/routines/:id/delete': ['ok', 'ok', 'no', 'no', 'no'],
+  'POST /api/routines/:id/restore': ['ok', 'ok', 'no', 'no', 'no'],
+  // Routes 68 and 69: an Admin; a Member is refused even a GET.
+  'POST /api/connect/:accountId/start': ['no', 'ok', 'no', 'no', 'no'],
+  'GET /api/connect/callback': ['no', 'ok', 'no', 'no', 'no'],
+  // Routes 70 to 72: everyone reads the Tools page; an Admin pauses, resumes and disconnects.
+  'GET /api/tools': ['ok', 'ok', 'no', 'no', 'no'],
+  'PUT /api/tools/:accountId/paused': ['no', 'ok', 'no', 'no', 'no'],
+  'POST /api/tools/:accountId/disconnect': ['no', 'ok', 'no', 'no', 'no'],
   // Routes 73 to 75: baseline rows, as the members list and the invite (routes 3 and 4).
-  'GET /api/notify/channels': ['ok', 'ok', 'ok', 'no', 'no', 'no'],
-  'GET /api/notify/channels/available': ['no', 'ok', 'ok', 'no', 'no', 'no'],
-  'PUT /api/notify/channels': ['no', 'ok', 'ok', 'no', 'no', 'no'],
-  'POST /api/ops/test-fakes': ['no', 'no', 'no', 'no', 'no', 'ok'],
-  // Rows 77 to 79 (P6a PR0). Team memory approval: Admins only; members and the Inhouse team never. Skills list:
+  'GET /api/notify/channels': ['ok', 'ok', 'no', 'no', 'no'],
+  'GET /api/notify/channels/available': ['no', 'ok', 'no', 'no', 'no'],
+  'PUT /api/notify/channels': ['no', 'ok', 'no', 'no', 'no'],
+  'POST /api/ops/test-fakes': ['no', 'no', 'no', 'no', 'ok'],
+  // Rows 77 to 79 (P6a PR0). Team memory approval: Admins only; members never. Skills list:
   // everyone reads (the text is route 84). Rows 80 to 83 (team requests) are gone.
-  'GET /api/memory/waiting': ['no', 'ok', 'no', 'no', 'no', 'no'],
-  'PUT /api/memory/brand/:id/approved': ['no', 'ok', 'no', 'no', 'no', 'no'],
-  'GET /api/skills': ['ok', 'ok', 'ok', 'no', 'no', 'no'],
-  // Rows 84 and 85 (P6a brand skills): a skill's text is brand data (never the Inhouse team);
-  // people delete a brand skill, and its maker or an admin is the store's rule. The Inhouse team deletes none.
-  'GET /api/skills/:name': ['ok', 'ok', 'no', 'no', 'no', 'no'],
-  'POST /api/skills/brand/:id/delete': ['ok', 'ok', 'no', 'no', 'no', 'no'],
-  // Row 87: people share a brand skill or take it back; its maker or an admin is the store's rule. The
-  // Inhouse team and every token never.
-  'POST /api/skills/brand/:id/sharing': ['ok', 'ok', 'no', 'no', 'no', 'no'],
-  'GET /api/routines/:id/runs': ['ok', 'ok', 'no', 'no', 'no', 'no'],
+  'GET /api/memory/waiting': ['no', 'ok', 'no', 'no', 'no'],
+  'PUT /api/memory/brand/:id/approved': ['no', 'ok', 'no', 'no', 'no'],
+  'GET /api/skills': ['ok', 'ok', 'no', 'no', 'no'],
+  // Rows 84 and 85 (P6a brand skills): everyone reads a skill's text; people delete a brand skill, and its maker or an
+  // admin is the store's rule.
+  'GET /api/skills/:name': ['ok', 'ok', 'no', 'no', 'no'],
+  'POST /api/skills/brand/:id/delete': ['ok', 'ok', 'no', 'no', 'no'],
+  // Row 87: people share a brand skill or take it back; its maker or an admin is the store's rule. Every
+  // token never.
+  'POST /api/skills/brand/:id/sharing': ['ok', 'ok', 'no', 'no', 'no'],
+  'GET /api/routines/:id/runs': ['ok', 'ok', 'no', 'no', 'no'],
   // Rows 91 to 93 (P8a F2): Shopify's privacy webhooks. No principal passes; Shopify's HMAC is their authentication.
-  'POST /api/webhooks/shopify/customers-data-request': ['no', 'no', 'no', 'no', 'no', 'no'],
-  'POST /api/webhooks/shopify/customers-redact': ['no', 'no', 'no', 'no', 'no', 'no'],
-  'POST /api/webhooks/shopify/shop-redact': ['no', 'no', 'no', 'no', 'no', 'no'],
+  'POST /api/webhooks/shopify/customers-data-request': ['no', 'no', 'no', 'no', 'no'],
+  'POST /api/webhooks/shopify/customers-redact': ['no', 'no', 'no', 'no', 'no'],
+  'POST /api/webhooks/shopify/shop-redact': ['no', 'no', 'no', 'no', 'no'],
   // Row 94 (P8a F2): the runbook closes a privacy request, release only.
-  'POST /api/ops/privacy-requests/:id/close': ['no', 'no', 'no', 'no', 'no', 'ok'],
-  // Row 95 (P8a D): Export everything. Admins only; members, the Inhouse team and tokens never.
-  'GET /api/data-access/export': ['no', 'ok', 'no', 'no', 'no', 'no'],
+  'POST /api/ops/privacy-requests/:id/close': ['no', 'no', 'no', 'no', 'ok'],
+  // Row 95 (P8a D): Export everything. Admins only; members and tokens never.
+  'GET /api/data-access/export': ['no', 'ok', 'no', 'no', 'no'],
   // Row 96 (P8a D): Export everything's check, row 95's access.
-  'GET /api/data-access/export/check': ['no', 'ok', 'no', 'no', 'no', 'no'],
+  'GET /api/data-access/export/check': ['no', 'ok', 'no', 'no', 'no'],
   // Stage 1 M2-A, rows 110 and 111: brand people only (the store decides whose permission).
-  'GET /api/permissions': ['ok', 'ok', 'no', 'no', 'no', 'no'],
-  'POST /api/permissions/:id/remove': ['ok', 'ok', 'no', 'no', 'no', 'no'],
+  'GET /api/permissions': ['ok', 'ok', 'no', 'no', 'no'],
+  'POST /api/permissions/:id/remove': ['ok', 'ok', 'no', 'no', 'no'],
   // Rows 100 and 101: a chat's long job and its Cancel, the owner's only (route 49's access).
-  'GET /api/chats/:id/job': ['obj', 'obj', 'no', 'no', 'no', 'no'],
-  'POST /api/jobs/:id/cancel': ['obj', 'obj', 'no', 'no', 'no', 'no'],
+  'GET /api/chats/:id/job': ['obj', 'obj', 'no', 'no', 'no'],
+  'POST /api/jobs/:id/cancel': ['obj', 'obj', 'no', 'no', 'no'],
   // Stage 1 M2-B, rows 120 to 124: brand people only (the outbox decides whose card).
-  'GET /api/actions': ['ok', 'ok', 'no', 'no', 'no', 'no'],
-  'GET /api/actions/:id': ['ok', 'ok', 'no', 'no', 'no', 'no'],
-  'POST /api/actions/:id/answer': ['ok', 'ok', 'no', 'no', 'no', 'no'],
-  'POST /api/actions/:id/undo': ['ok', 'ok', 'no', 'no', 'no', 'no'],
-  'POST /api/actions/:id/resolve': ['ok', 'ok', 'no', 'no', 'no', 'no'],
-  'GET /api/actions/:id/items': ['ok', 'ok', 'no', 'no', 'no', 'no'],
-  'POST /api/actions/:id/withdraw': ['ok', 'ok', 'no', 'no', 'no', 'no'],
+  'GET /api/actions': ['ok', 'ok', 'no', 'no', 'no'],
+  'GET /api/actions/:id': ['ok', 'ok', 'no', 'no', 'no'],
+  'POST /api/actions/:id/answer': ['ok', 'ok', 'no', 'no', 'no'],
+  'POST /api/actions/:id/undo': ['ok', 'ok', 'no', 'no', 'no'],
+  'POST /api/actions/:id/resolve': ['ok', 'ok', 'no', 'no', 'no'],
+  'GET /api/actions/:id/items': ['ok', 'ok', 'no', 'no', 'no'],
+  'POST /api/actions/:id/withdraw': ['ok', 'ok', 'no', 'no', 'no'],
   // Stage 1 M2-Q, rows 140 and 141: brand people only (the question's `asked_of` decides whose).
-  'GET /api/questions': ['ok', 'ok', 'no', 'no', 'no', 'no'],
-  'POST /api/questions/:id/answer': ['ok', 'ok', 'no', 'no', 'no', 'no'],
-  // The ceiling. Admins and the Inhouse team read and change it; members never read it.
-  'GET /api/ceiling': ['no', 'ok', 'ok', 'no', 'no', 'no'],
-  'PUT /api/ceiling/:operation': ['no', 'ok', 'ok', 'no', 'no', 'no'],
-  // Stage 1 M4 (section 6), rows 160 to 169 and 171: a tool connected by address. An Admin or the Inhouse team reads
-  // and writes every step; a Member never.
-  'POST /api/tools/connections/detect': ['no', 'ok', 'ok', 'no', 'no', 'no'],
-  'POST /api/tools/connections': ['no', 'ok', 'ok', 'no', 'no', 'no'],
-  'GET /api/tools/connections/:id': ['no', 'ok', 'ok', 'no', 'no', 'no'],
-  'PUT /api/tools/connections/:id': ['no', 'ok', 'ok', 'no', 'no', 'no'],
-  'PUT /api/tools/connections/:id/trusted': ['no', 'ok', 'ok', 'no', 'no', 'no'],
-  'POST /api/tools/connections/:id/signin/start': ['no', 'ok', 'ok', 'no', 'no', 'no'],
-  'PUT /api/tools/connections/:id/credential': ['no', 'ok', 'ok', 'no', 'no', 'no'],
-  'POST /api/tools/connections/:id/check': ['no', 'ok', 'ok', 'no', 'no', 'no'],
-  'GET /api/tools/connections/:id/tools': ['no', 'ok', 'ok', 'no', 'no', 'no'],
-  'PUT /api/tools/connections/:id/tools': ['no', 'ok', 'ok', 'no', 'no', 'no'],
-  'DELETE /api/tools/connections/:id': ['no', 'ok', 'ok', 'no', 'no', 'no'],
+  'GET /api/questions': ['ok', 'ok', 'no', 'no', 'no'],
+  'POST /api/questions/:id/answer': ['ok', 'ok', 'no', 'no', 'no'],
+  // The ceiling. Admins read and change it; members never read it.
+  'GET /api/ceiling': ['no', 'ok', 'no', 'no', 'no'],
+  'PUT /api/ceiling/:operation': ['no', 'ok', 'no', 'no', 'no'],
+  // Stage 1 M4 (section 6), rows 160 to 169 and 171: a tool connected by address. An Admin reads and
+  // writes every step; a Member never.
+  'POST /api/tools/connections/detect': ['no', 'ok', 'no', 'no', 'no'],
+  'POST /api/tools/connections': ['no', 'ok', 'no', 'no', 'no'],
+  'GET /api/tools/connections/:id': ['no', 'ok', 'no', 'no', 'no'],
+  'PUT /api/tools/connections/:id': ['no', 'ok', 'no', 'no', 'no'],
+  'PUT /api/tools/connections/:id/trusted': ['no', 'ok', 'no', 'no', 'no'],
+  'POST /api/tools/connections/:id/signin/start': ['no', 'ok', 'no', 'no', 'no'],
+  'PUT /api/tools/connections/:id/credential': ['no', 'ok', 'no', 'no', 'no'],
+  'POST /api/tools/connections/:id/check': ['no', 'ok', 'no', 'no', 'no'],
+  'GET /api/tools/connections/:id/tools': ['no', 'ok', 'no', 'no', 'no'],
+  'PUT /api/tools/connections/:id/tools': ['no', 'ok', 'no', 'no', 'no'],
+  'DELETE /api/tools/connections/:id': ['no', 'ok', 'no', 'no', 'no'],
   // Row 170: the public client ID page, outside sign-in. A `webhook` row: no principal passes it through sign-in.
-  'GET /oauth/client.json': ['no', 'no', 'no', 'no', 'no', 'no'],
+  'GET /oauth/client.json': ['no', 'no', 'no', 'no', 'no'],
 }
 const DECISION: Record<Want, ReturnType<typeof checkAccess>> = {
   ok: { ok: true }, obj: { ok: true, objectCheck: 'required' }, no: { refused: 'forbidden' },
 }
 const COLUMNS: readonly [string, () => Principal][] = [
-  ['member', () => principals.member()], ['admin', () => principals.admin()], ['inhouse', () => principals.inhouse()],
+  ['member', () => principals.member()], ['admin', () => principals.admin()],
   ['smoke', principals.smoke], ['monitor', principals.monitor], ['release', principals.release],
 ]
 
@@ -349,16 +287,10 @@ describe('every row against every principal (the hand-written oracle)', () => {
   }
 })
 
-/**
- * The Inhouse team never changes a role (19b: every change makes or unmakes an Admin), and the audit log is never
- * baseline (BD7).
- */
+/** Only an Admin changes a role (19b: every change makes or unmakes an Admin). */
 const ROLE_WRITES = ['PUT /api/members/:id/role']
-const BRAND_DATA_READS = ['GET /api/audit', 'GET /api/audit/export.csv']
-const roleAndAuditProblems = (rows: readonly AccessRow[]) => [
-  ...rows.filter(x => ROLE_WRITES.includes(`${x.method} ${x.pattern}`) && x.allow.includes('inhouse')).map(x => `${x.method} ${x.pattern} lists inhouse`),
-  ...rows.filter(x => BRAND_DATA_READS.includes(`${x.method} ${x.pattern}`) && x.class !== 'brand_data').map(x => `${x.method} ${x.pattern} is ${x.class}`),
-]
+const roleProblems = (rows: readonly AccessRow[]) =>
+  rows.filter(x => ROLE_WRITES.includes(`${x.method} ${x.pattern}`) && (x.class !== 'baseline' || x.allow.join() !== 'admin')).map(x => `${x.method} ${x.pattern} is not an Admin's alone`)
 
 /**
  * Pairs of routes with the same method where one concrete path matches both (equal length, every segment literal-equal
@@ -448,12 +380,11 @@ describe('the invariant checks catch a bad row', () => {
     expect(shadowProblems([{ method: 'GET', pattern: '/api/members/invites' }, { method: 'GET', pattern: '/api/members/:id' }])).toEqual(['GET /api/members/invites / /api/members/:id'])
     expect(shadowProblems([{ method: 'POST', pattern: '/api/members/invites' }, { method: 'GET', pattern: '/api/members/:id' }])).toEqual([])
   })
-  it('the role row listing inhouse, or an audit row that is not brand_data', () => {
+  it('the role row letting a Member in, or no longer baseline', () => {
     const role = rowFor(DESIGN_ROWS, 'PUT', '/api/members/:id/role')!
-    const audit = rowFor(DESIGN_ROWS, 'GET', '/api/audit')!
-    const bad = DESIGN_ROWS.map(r => (r === role ? { ...r, allow: [...r.allow, 'inhouse' as const] } : r === audit ? { ...r, class: 'baseline' as const } : r))
-    expect(roleAndAuditProblems(bad)).toEqual(['PUT /api/members/:id/role lists inhouse', 'GET /api/audit is baseline'])
-    expect(roleAndAuditProblems(DESIGN_ROWS)).toEqual([])
+    expect(roleProblems(DESIGN_ROWS.map(r => (r === role ? { ...r, allow: ['member' as const, 'admin' as const] } : r)))).toEqual(['PUT /api/members/:id/role is not an Admin\'s alone'])
+    expect(roleProblems(DESIGN_ROWS.map(r => (r === role ? { ...r, class: 'personal' as const } : r)))).toEqual(['PUT /api/members/:id/role is not an Admin\'s alone'])
+    expect(roleProblems(DESIGN_ROWS)).toEqual([])
   })
 })
 
@@ -471,20 +402,8 @@ function invariants(name: string, rows: readonly AccessRow[], canRows: CanRows |
     it('the open rows are exactly health, drain and warm-up (a closed list)', () => {
       expect(openProblems(rows)).toEqual([])
     })
-    it('no row lets Inhouse reach brand_data or personal, read or write, and no personal row allows Inhouse', () => {
-      for (const x of rows) {
-        if (x.class === 'brand_data' || x.class === 'personal') expect(ok(checkAccess(principals.inhouse(), x, { ownerId: 'm_ih' }, NOW)), `${x.method} ${x.pattern}`).toBe(false)
-        if (x.class === 'personal') expect(x.allow).not.toContain('inhouse')
-      }
-    })
-    it('Inhouse never changes a role, and the audit log stays brand_data', () => {
-      expect(roleAndAuditProblems(rows)).toEqual([])
-    })
-    it('every technical row allows Inhouse; an Admin writes a technical row with no object exactly when it lists admin', () => {
-      for (const x of rows.filter(y => y.class === 'technical')) {
-        expect(x.allow).toContain('inhouse')
-        if (x.method !== 'GET') expect(ok(checkAccess(principals.admin(), x, undefined, NOW)), `${x.method} ${x.pattern}`).toBe(x.allow.includes('admin'))
-      }
+    it('only an Admin changes a role', () => {
+      expect(roleProblems(rows)).toEqual([])
     })
     it('the report rows are exactly POST /api/client-error (a closed list), naming no service', () => {
       expect(reportProblems(rows)).toEqual([])
@@ -501,9 +420,6 @@ function invariants(name: string, rows: readonly AccessRow[], canRows: CanRows |
         if (x.services?.includes('smoke')) expect(x.class !== 'open' && x.class !== 'report').toBe(true)
         if (x.class === 'open') expect(x.services ?? []).toHaveLength(1)
       }
-    })
-    it('ownerObject only on brand_data rows', () => {
-      for (const x of rows) if (x.ownerObject) expect(x.class, `${x.method} ${x.pattern}`).toBe('brand_data')
     })
     if (canRows) {
       it('every CanKey maps to exactly one existing row', () => {
@@ -562,7 +478,7 @@ describe('canRowsProblems', () => {
 })
 
 // P3 (p3-design section 3), each failure mode against literal rows written here, never read from the matrix.
-describe('P3 auth: release, smoke and ownerObject', () => {
+describe('P3 auth: release, smoke and the chat reads', () => {
   const key = (r: AccessRow) => `${r.method} ${r.pattern}`
   /** The rows the release job may call, and the ones smoke may call, as section 3's table lists them. */
   const RELEASE_ROWS = ['POST /api/ops/drain', 'GET /api/ops/drain', 'DELETE /api/ops/drain', 'POST /api/ops/warmup', 'POST /api/ops/tasks/revive', 'POST /api/ops/alarm', 'POST /api/ops/test-fakes', 'POST /api/ops/privacy-requests/:id/close']
@@ -570,7 +486,8 @@ describe('P3 auth: release, smoke and ownerObject', () => {
     'GET /api/me', 'GET /api/settings/personal', 'GET /api/settings/brand',
     'GET /api/chats', 'POST /api/chats', 'GET /api/chats/:id', 'POST /api/chats/:id/turns', 'GET /api/runs/active', 'GET /api/socket', 'GET /api/models',
   ]
-  const OWNER_OBJECT_ROWS = ['GET /api/chats', 'GET /api/chats/:id', 'GET /api/runs/active', 'GET /api/traces/:id', 'GET /api/socket', 'GET /api/chats/:id/files']
+  /** The chat reads: once their own class, now personal like the chat writes. */
+  const CHAT_READS = ['GET /api/chats', 'GET /api/chats/:id', 'GET /api/runs/active', 'GET /api/traces/:id', 'GET /api/socket', 'GET /api/chats/:id/files']
   const withObject = (p: Principal, r: AccessRow, o?: AccessObject) => {
     const gate = objectGate(p, r, NOW)
     const d = checkAccess(p, r, undefined, NOW)
@@ -585,18 +502,19 @@ describe('P3 auth: release, smoke and ownerObject', () => {
     it(`${name}: a release token reaches exactly drain and warm-up, any method, with no object`, () => {
       expect(rows.filter(r => ok(checkAccess(principals.release(), r, undefined, NOW))).map(key)).toEqual(RELEASE_ROWS)
     })
-    it(`${name}: smoke reaches exactly its rows, and on personal and ownerObject rows only its own object`, () => {
+    it(`${name}: smoke reaches exactly its rows, and on personal rows only its own object`, () => {
       expect(rows.filter(r => withObject(principals.smoke(), r, { ownerId: SMOKE_MEMBER })).map(key)).toEqual(SMOKE_ROWS)
       for (const r of rows.filter(x => SMOKE_ROWS.includes(key(x)))) {
         const d = checkAccess(principals.smoke(), r, undefined, NOW)
-        const owned = r.class === 'personal' || r.ownerObject === true
+        const owned = r.class === 'personal'
         expect(d, key(r)).toEqual(owned ? { ok: true, objectCheck: 'required' } : { ok: true })
         if (owned) expect(checkAccess(principals.smoke(), r, { ownerId: 'm_a' }, NOW), key(r)).toEqual({ refused: 'forbidden', reason: 'not_owner' })
       }
     })
-    it(`${name}: the ownerObject rows are the chat reads, and each asks persons for the object`, () => {
-      expect(rows.filter(r => r.ownerObject).map(key)).toEqual(OWNER_OBJECT_ROWS)
-      for (const r of rows.filter(x => x.ownerObject)) {
+    it(`${name}: the chat reads are personal, and each asks persons for the object`, () => {
+      for (const r of rows.filter(x => CHAT_READS.includes(key(x)))) expect(r.class, key(r)).toBe('personal')
+      expect(rows.filter(x => CHAT_READS.includes(key(x)))).toHaveLength(CHAT_READS.length)
+      for (const r of rows.filter(x => CHAT_READS.includes(key(x)))) {
         for (const p of [principals.member('m_a'), principals.admin('m_a')]) {
           expect(checkAccess(p, r, undefined, NOW), key(r)).toEqual({ ok: true, objectCheck: 'required' })
           expect(checkAccess(p, r, { ownerId: 'm_a' }, NOW), key(r)).toEqual({ ok: true })
@@ -613,24 +531,11 @@ describe('P3 auth: release, smoke and ownerObject', () => {
     expect(withObject(principals.member('m_member'), r, { ownerId: 'm_member' })).toBe(true)
   })
 
-  it('Inhouse never passes an ownerObject row, with or without an owner', () => {
-    for (const rows of [DESIGN_ROWS, accessMatrix]) {
-      for (const r of rows.filter(x => x.ownerObject)) {
-        expect(checkAccess(principals.inhouse(), r, undefined, NOW), key(r)).toEqual({ refused: 'forbidden' })
-        expect(withObject(principals.inhouse(), r, { ownerId: 'm_ih' }), key(r)).toBe(false)
-        expect(withObject(principals.inhouse(), r, { ownerId: 'm_member' }), key(r)).toBe(false)
-      }
-    }
-  })
-
-  // Changed for decision 19 (feat/inhouse-admin-controls): a baseline write listing Inhouse lets it through (pause is
-  // not brand data).
-  it('Inhouse on pause and resume: listed (item 19), allowed', () => {
+  it('pause and resume: an Admin\'s alone', () => {
     for (const rows of [DESIGN_ROWS, accessMatrix]) {
       for (const pattern of ['/api/pause', '/api/resume']) {
         const r = rowFor(rows, 'POST', pattern)!
-        expect(r.allow).toEqual(['admin', 'inhouse'])
-        expect(checkAccess(principals.inhouse(), r, undefined, NOW)).toEqual({ ok: true })
+        expect(r.allow).toEqual(['admin'])
         expect(checkAccess(principals.member(), r, undefined, NOW)).toEqual({ refused: 'forbidden' })
         expect(checkAccess(principals.admin(), r, undefined, NOW)).toEqual({ ok: true })
       }
@@ -639,7 +544,7 @@ describe('P3 auth: release, smoke and ownerObject', () => {
 
   it('release is refused on a row that lists it but isn\'t open (the class guard, not only the services list)', () => {
     // Synthetic rows: no committed row lists release outside `open`, so only these pin the guard.
-    for (const cls of ['brand_data', 'baseline', 'technical', 'personal', 'report'] as const) {
+    for (const cls of ['baseline', 'personal', 'report'] as const) {
       for (const method of ['GET', 'POST'] as const) {
         const r: AccessRow = { method, pattern: '/x', class: cls, allow: ['member', 'admin'], services: ['release'] }
         expect(checkAccess(principals.release(), r, { ownerId: 'm_a' }, NOW), `${method} ${cls}`).toEqual({ refused: 'forbidden' })
@@ -648,22 +553,12 @@ describe('P3 auth: release, smoke and ownerObject', () => {
     expect(checkAccess(principals.release(), { method: 'POST', pattern: '/x', class: 'open', allow: [], services: ['release'] }, undefined, NOW)).toEqual({ ok: true })
   })
 
-  it('release and monitor reach nothing a person does; a person and Inhouse never reach drain or warm-up', () => {
+  it('release and monitor reach nothing a person does; a person never reaches drain or warm-up', () => {
     for (const r of DESIGN_ROWS.filter(x => RELEASE_ROWS.includes(key(x)))) {
-      for (const p of [principals.member(), principals.admin(), principals.inhouse(), principals.smoke(), principals.monitor()]) {
+      for (const p of [principals.member(), principals.admin(), principals.smoke(), principals.monitor()]) {
         expect(checkAccess(p, r, { ownerId: 'memberId' in p ? p.memberId : 'x' }, NOW), `${p.kind} ${key(r)}`).toEqual({ refused: 'forbidden' })
       }
     }
     expect(checkAccess(principals.release(), rowFor(DESIGN_ROWS, 'GET', '/api/health')!, undefined, NOW)).toEqual({ refused: 'forbidden' })
-  })
-})
-
-// The oracle answers row 79 the same whether it is technical or baseline (every principal gets `ok` either way), so its
-// class is pinned here, on both copies of the rows.
-describe('P6a rows whose class the oracle cannot see', () => {
-  it('row 79 is technical', () => {
-    for (const rows of [DESIGN_ROWS, accessMatrix]) {
-      expect(rowFor(rows, 'GET', '/api/skills')?.class).toBe('technical')
-    }
   })
 })

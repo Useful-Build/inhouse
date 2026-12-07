@@ -1,6 +1,6 @@
 // The seed and the first Admin's SQL, on the real migrations. Ways they can fail, written down first:
 //  1. the seed writes rows without their audit lines, or skips a part the test build needs (an Admin, two Members, a
-//     pending invite, an Inhouse person, settings, the smoke row);
+//     pending invite, settings, the smoke row), or writes a row of a kind no one signs in as;
 //  2. the seed runs twice over one database;
 //  3. the first-admin SQL breaks on a value with quotes or other characters, or stores it altered;
 //  4. it runs a value the schema refuses, or invites twice when run twice.
@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest'
 import { resolveTurnSettings } from '../api/runs.ts'
 import { openStores } from '../db/stores.ts'
 import { linesSince, reset } from '../db/test-support.ts'
-import { SEED_INHOUSE, SEED_INVITE, SEED_PEOPLE } from './brand.ts'
+import { SEED_INVITE, SEED_PEOPLE } from './brand.ts'
 import { firstAdminSql } from './first-admin.ts'
 import { seedBrand } from './seed.ts'
 
@@ -27,12 +27,11 @@ describe('the seed (failures 1, 2)', () => {
       expect.objectContaining({ id: seeded.members.leo, role: 'member', status: 'active' }),
       expect.objectContaining({ id: seeded.members.invite, status: 'invited', subject: null, email_norm: SEED_INVITE.email }),
     ]))
-    expect(await stores.members.resolveInhouse({ ...SEED_INHOUSE, requestId: 'r', nowMs: 1 })).toMatchObject({ memberId: seeded.members.inhouse })
+    expect(await db.prepare("SELECT DISTINCT kind FROM members ORDER BY kind").all()).toMatchObject({ results: [{ kind: 'person' }, { kind: 'service' }] })
     expect(seeded.members.smoke).toBe('m_smoke')
     const actions = (await linesSince(db, 0)).map(l => l.action)
     expect(actions.filter(a => a === 'member.invited')).toHaveLength(4)
     expect(actions.filter(a => a === 'member.bound')).toHaveLength(3)
-    expect(actions.filter(a => a === 'inhouse.first_sign_in')).toHaveLength(1)
     expect(actions.filter(a => a === 'setting.changed')).toHaveLength(10)
     expect((await stores.settings.list(seeded.members.dana, 'personal')).map(s => s.key)).toEqual(['g:name', 'g:theme', 'm:learn'])
     // The test build's brand has a spending cap, or every E2E turn is refused cap_reached.

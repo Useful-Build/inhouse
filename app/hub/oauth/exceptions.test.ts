@@ -14,7 +14,7 @@ import type { ConnectionDestinations, HubResult } from '../index/contract'
 import { prepareConnection } from '../connections/gateway'
 import { connectionHooks, objectOps } from '../connections/hooks'
 import type { ConnectionRecord } from '../connections/record'
-import { ConnWorld, inhouse, server } from '../connections/testing/kit'
+import { ConnWorld, firstAdmin, server } from '../connections/testing/kit'
 import { fixtures, MODERN } from '../testing/fixtures/kit'
 import { OAUTH_EXCEPTIONS } from './exceptions'
 import type { StoredClients } from './flow'
@@ -59,7 +59,7 @@ const codeOf = (r: HubResult<unknown>): string => (r.ok ? 'ok' : r.error.code)
 
 async function prep(w: ConnWorld, slug: string, p: ProfileId): Promise<string> {
   const r = await prepareConnection(w.deps(), server, {
-    actor: inhouse,
+    actor: firstAdmin,
     slug,
     binding: { transport: 'https', path: 'signin', destinations: destinationsFor(p), settings: {} },
   })
@@ -68,7 +68,7 @@ async function prep(w: ConnWorld, slug: string, p: ProfileId): Promise<string> {
 }
 
 async function start(w: ConnWorld, id: string): Promise<string> {
-  const r = await w.deps().hooks.startConnectionSignIn({ deps: w.deps() }, { actor: inhouse, accountId: id })
+  const r = await w.deps().hooks.startConnectionSignIn({ deps: w.deps() }, { actor: firstAdmin, accountId: id })
   expect(r.ok, JSON.stringify(r)).toBe(true)
   return (r as { ok: true; value: { authorizeUrl: string } }).value.authorizeUrl
 }
@@ -84,8 +84,7 @@ async function complete(w: ConnWorld, id: string, cb: URL): Promise<HubResult<{ 
   return w.core(id).completeConnect({
     state: cb.searchParams.get('state')!,
     code: cb.searchParams.get('code')!,
-    memberId: inhouse.memberId,
-    actorKind: 'inhouse',
+    memberId: firstAdmin.memberId,
     iss: iss.length > 0 ? iss : null,
   })
 }

@@ -45,16 +45,14 @@
 	"vars": {
 		"SHOPIFY_SHOP": "",
 		"SHOPIFY_CLIENT_ID": "",
-		// Slack (P5): the pre-registered app's client id and the workspace's team id. CONNECT_REDIRECT_URI is the product's
-		// OAuth callback (https://<product host>/api/connect/callback). SLACK_PRIVATE_SEARCH is "off" or "on".
+		// Slack (P5): the pre-registered app's client id and the workspace's team id. SLACK_PRIVATE_SEARCH is "off" or "on".
 		"SLACK_CLIENT_ID": "",
 		"SLACK_TEAM_ID": "",
 		"SLACK_PRIVATE_SEARCH": "off",
+		// The product's one OAuth return, on the brand's host (https://<brand host>/api/connect/callback): every sign-in
+		// (Slack's and a connection's) comes back here, and it names our ID page (https://<brand host>/oauth/client.json).
+		// Empty means no sign-in starts and the ID page isn't offered.
 		"CONNECT_REDIRECT_URI": "",
-		// Stage 1 M4-O1a (N40): a connection's sign-in return on the brand's host (https://<brand host>/api/connect/callback),
-		// used for an Admin's sign-in and to name our ID page (https://<brand host>/oauth/client.json). The Inhouse team's
-		// sign-ins return to CONNECT_REDIRECT_URI. Empty means an Admin can't sign in and the ID page isn't offered.
-		"CONNECT_REDIRECT_URI_BRAND": "",
 		// P5 W4: the brand's product origin (https, no path) for the "Open in Inhouse" link in Slack notices.
 		"APP_ORIGIN": "",
 		// Stage 1 M2-C (N13): the write-scoped Shopify app (separate from the read app). Empty in Stage 1.

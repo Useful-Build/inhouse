@@ -1,6 +1,6 @@
 // Routes 150 and 151 on real D1 in the Workers runtime. Ways they can fail, written down first:
 //  1. a member changes or reads the ceiling (past the matrix too), or an admin can't change it;
-//  2. an admin's or the Inhouse team's change doesn't go through with its line, or the page's `can.edit` says otherwise;
+//  2. an admin's change (either of two) doesn't go through with its line, or the page's `can.edit` says otherwise;
 //  3. a change made against a stale `rev` (or a "create" for a row that exists) changes anything or writes a line;
 //  4. lowering a value doesn't raise `lowered_rev`, or raising one does (an old grant would come back to life);
 //  5. a change and its `ceiling.changed` line don't land together (one without the other), or the line's old and new
@@ -31,8 +31,9 @@ import { ceilingStore } from './ceiling-store.ts'
 
 const db = env.DB
 const NOW = 1_800_000_000_000
-const IH = 'm_ceiling_ih'
-const inhouse: Principal = { kind: 'inhouse', memberId: IH, subject: 's_ih', requestId: 'r', expMs: 4_102_444_800_000 }
+/** A second Admin, who stays one while the tests below demote or remove the first. */
+const AD2 = 'm_ceiling_admin2'
+const admin2 = personPrincipal(AD2, 'admin')
 const AD = 'm_ceiling_admin'
 const admin = personPrincipal(AD, 'admin')
 const member = personPrincipal('m_ceiling_member', 'member')
@@ -55,67 +56,67 @@ const ceilingLines = async (since: number) => (await linesSince(db, since)).filt
 
 beforeEach(async () => {
   await resetPermissions(db)
-  await db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'inhouse', NULL, 'active', 'Inhouse', 0) ON CONFLICT (id) DO NOTHING").bind(IH).run()
+  await db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', 'admin', 'active', 'Admin Two', 0) ON CONFLICT (id) DO NOTHING").bind(AD2).run()
   // Upserted back to an active Admin: a test below demotes or removes them.
   await db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', 'admin', 'active', 'Admin', 0) ON CONFLICT (id) DO UPDATE SET role = 'admin', status = 'active'").bind(AD).run()
 })
 
 describe('who reaches the routes (failure 1)', () => {
   const row = (method: string, pattern: string) => accessMatrix.find(r => r.method === method && r.pattern === pattern)!
-  it('the Inhouse team and admins read; a member is refused', () => {
+  it('admins read; a member is refused', () => {
     const get = row('GET', '/api/ceiling')
-    expect(checkAccess(inhouse, get, undefined, NOW)).toEqual({ ok: true })
+    expect(checkAccess(admin2, get, undefined, NOW)).toEqual({ ok: true })
     expect(checkAccess(admin, get, undefined, NOW)).toEqual({ ok: true })
     expect(checkAccess(member, get, undefined, NOW)).toMatchObject({ refused: 'forbidden' })
   })
-  it('admins and the Inhouse team write, with no support grant or object needed; a member is refused plain forbidden', () => {
+  it('admins write, with no object needed; a member is refused plain forbidden', () => {
     const w = row('PUT', '/api/ceiling/:operation')
-    expect(checkAccess(inhouse, w, undefined, NOW)).toEqual({ ok: true })
+    expect(checkAccess(admin2, w, undefined, NOW)).toEqual({ ok: true })
     expect(checkAccess(admin, w, undefined, NOW)).toEqual({ ok: true })
     expect(checkAccess(member, w, undefined, NOW)).toEqual({ refused: 'forbidden' })
   })
   it('a person who got past the matrix by a wiring bug fails loud and writes nothing', async () => {
-    await expect(put(member, { ...values(), ifRev: null })).rejects.toThrow(/only an Admin or the Inhouse team/)
+    await expect(put(member, { ...values(), ifRev: null })).rejects.toThrow(/only an Admin reaches route 151/)
     expect(await dbRow()).toBeNull()
   })
 })
 
-describe('an admin and the Inhouse team change it (failure 2)', () => {
-  it("an admin's change and the Inhouse team's each go through with their line; the list offers both the edit", async () => {
+describe('admins change it (failure 2)', () => {
+  it("two admins' changes each go through with their line; the list offers both the edit", async () => {
     const since = await lastLineId(db)
     const made = await put(admin, { ...values(), ifRev: null })
     expect(made.status).toBe(200)
     expect(await dbRow()).toMatchObject({ enabled: 1, per_day_max: 200, rev: 1, updated_by: AD })
-    expect((await put(inhouse, { ...values({ perDayMax: 150 }), ifRev: 1 })).status).toBe(200)
-    expect(await dbRow()).toMatchObject({ per_day_max: 150, rev: 2, updated_by: IH })
-    expect((await ceilingLines(since)).map(l => l.actor_id)).toEqual([AD, IH])
-    for (const who of [admin, inhouse]) expect((await json(await call(who, {}))).body).toMatchObject({ can: { edit: true } })
+    expect((await put(admin2, { ...values({ perDayMax: 150 }), ifRev: 1 })).status).toBe(200)
+    expect(await dbRow()).toMatchObject({ per_day_max: 150, rev: 2, updated_by: AD2 })
+    expect((await ceilingLines(since)).map(l => l.actor_id)).toEqual([AD, AD2])
+    for (const who of [admin, admin2]) expect((await json(await call(who, {}))).body).toMatchObject({ can: { edit: true } })
   })
 })
 
 describe('a change (failures 3 to 5)', () => {
   it('creates a row with ifRev null, then changes it at its rev; each change has its line with the old and new values', async () => {
     const since = await lastLineId(db)
-    const made = await put(inhouse, { ...values(), ifRev: null })
+    const made = await put(admin2, { ...values(), ifRev: null })
     expect(made.status).toBe(200)
-    expect(CeilingRowSchema.parse(made.body)).toMatchObject({ ...values(), operation: TAG, rev: 1, updatedBy: IH, updatedAt: { ms: NOW } })
-    expect(await dbRow()).toMatchObject({ enabled: 1, per_day_max: 200, units_max: 100, lowered_rev: 1, rev: 1, updated_by: IH })
-    const raised = await put(inhouse, { ...values({ perDayMax: 300 }), ifRev: 1 })
+    expect(CeilingRowSchema.parse(made.body)).toMatchObject({ ...values(), operation: TAG, rev: 1, updatedBy: AD2, updatedAt: { ms: NOW } })
+    expect(await dbRow()).toMatchObject({ enabled: 1, per_day_max: 200, units_max: 100, lowered_rev: 1, rev: 1, updated_by: AD2 })
+    const raised = await put(admin2, { ...values({ perDayMax: 300 }), ifRev: 1 })
     expect(raised.status).toBe(200)
     expect(raised.body).toMatchObject({ perDayMax: 300, rev: 2 })
     const lines = await ceilingLines(since)
     expect(lines.map(l => [l.actor_id, JSON.parse(l.args_json)])).toEqual([
-      [IH, { operation: TAG, old: null, new: values() }],
-      [IH, { operation: TAG, old: values(), new: values({ perDayMax: 300 }) }],
+      [AD2, { operation: TAG, old: null, new: values() }],
+      [AD2, { operation: TAG, old: values(), new: values({ perDayMax: 300 }) }],
     ])
   })
 
   it('a stale rev, or a create for a row that exists, changes nothing, writes no line and answers the row as it is', async () => {
-    await put(inhouse, { ...values(), ifRev: null })
+    await put(admin2, { ...values(), ifRev: null })
     const before = await dbRow()
     const since = await lastLineId(db)
     for (const ifRev of [null, 2, 7]) {
-      const r = await put(inhouse, { ...values({ enabled: false }), ifRev })
+      const r = await put(admin2, { ...values({ enabled: false }), ifRev })
       expect(r.status, String(ifRev)).toBe(409)
       expect((r.body.error as { code: string; current: CeilingRow }).code).toBe('conflict')
       expect(CeilingRowSchema.parse((r.body.error as { current: unknown }).current)).toMatchObject({ enabled: true, rev: 1 })
@@ -125,18 +126,18 @@ describe('a change (failures 3 to 5)', () => {
   })
 
   it('a rev given for an operation with no row is a conflict too, and creates nothing', async () => {
-    const r = await put(inhouse, { ...values(), ifRev: 1 })
+    const r = await put(admin2, { ...values(), ifRev: 1 })
     expect(r.status).toBe(409)
     expect((r.body.error as { current: CeilingRow }).current).toMatchObject({ enabled: false, rev: null })
     expect(await dbRow()).toBeNull()
   })
 
   it('lowering any value raises lowered_rev once per change; raising or keeping one never does (failure 4)', async () => {
-    await put(inhouse, { ...values(), ifRev: null })
+    await put(admin2, { ...values(), ifRev: null })
     const lowered = async () => ((await dbRow()) as { lowered_rev: number }).lowered_rev
     let rev = 1
     const change = async (v: CeilingValues) => {
-      const r = await put(inhouse, { ...v, ifRev: rev })
+      const r = await put(admin2, { ...v, ifRev: rev })
       expect(r.status, JSON.stringify(v)).toBe(200)
       rev += 1
     }
@@ -154,18 +155,18 @@ describe('a change (failures 3 to 5)', () => {
   })
 
   it('a change whose line fails rolls back with it (failure 5)', async () => {
-    await expect(put(inhouse, { ...values(), ifRev: null }, brokenAudit)).rejects.toThrow()
+    await expect(put(admin2, { ...values(), ifRev: null }, brokenAudit)).rejects.toThrow()
     expect(await dbRow()).toBeNull()
   })
 
   it('refuses a key that names no operation (404) and values outside the bounds (400), writing nothing', async () => {
-    const nobody = await json(await call(inhouse, { method: 'PUT', operation: 'shopify.order.delete_all', body: { ...values(), ifRev: null } }))
+    const nobody = await json(await call(admin2, { method: 'PUT', operation: 'shopify.order.delete_all', body: { ...values(), ifRev: null } }))
     expect(nobody.status).toBe(404)
     // The connected-tool write is a write operation with no place on the ceiling (one-door slice 4): 404, no row written.
-    expect((await json(await call(inhouse, { method: 'PUT', operation: 'mcp.tool.call', body: { ...values({ unitsMax: 1 }), ifRev: null } }))).status).toBe(404)
+    expect((await json(await call(admin2, { method: 'PUT', operation: 'mcp.tool.call', body: { ...values({ unitsMax: 1 }), ifRev: null } }))).status).toBe(404)
     expect(await db.prepare("SELECT COUNT(*) AS n FROM permission_ceiling WHERE operation = 'mcp.tool.call'").first<number>('n')).toBe(0)
     for (const bad of [{ ...values({ bulkThreshold: 6 }), ifRev: null }, { ...values({ batchMax: 501 }), ifRev: null }, { ...values({ perDayMax: 0 }), ifRev: null }, { ...values(), ifRev: null, extra: 1 }, values()]) {
-      expect((await put(inhouse, bad)).status, JSON.stringify(bad)).toBe(400)
+      expect((await put(admin2, bad)).status, JSON.stringify(bad)).toBe(400)
     }
     expect(await dbRow()).toBeNull()
   })
@@ -185,7 +186,7 @@ describe('the list (failure 6)', () => {
   })
 
   it('reads 200 with every operation in the table, each with its own title, words and measure, as each viewer who may read', async () => {
-    for (const who of [admin, inhouse]) {
+    for (const who of [admin, admin2]) {
       const r = await json(await call(who, {}))
       expect(r.status, JSON.stringify(r.body)).toBe(200)
       const list = CeilingListSchema.parse(r.body)
@@ -214,22 +215,22 @@ describe('the list (failure 6)', () => {
     expect((await refund()).measure).toEqual({ kind: 'money', currency: null })
   })
 
-  it('shows a row as it is, and offers editing to an admin and the Inhouse team', async () => {
-    await put(inhouse, { ...values({ perDayMax: 120 }), ifRev: null })
+  it('shows a row as it is, and offers editing to each admin', async () => {
+    await put(admin2, { ...values({ perDayMax: 120 }), ifRev: null })
     const forAdmin = CeilingListSchema.parse((await json(await call(admin, {}))).body)
     expect(forAdmin.items.find(i => i.operation === TAG)).toMatchObject({ enabled: true, perDayMax: 120, rev: 1 })
     expect(forAdmin.can.edit).toBe(true)
-    const forTeam = CeilingListSchema.parse((await json(await call(inhouse, {}))).body)
-    expect(forTeam.can.edit).toBe(true)
+    const forOther = CeilingListSchema.parse((await json(await call(admin2, {}))).body)
+    expect(forOther.can.edit).toBe(true)
   })
 })
 
 describe("the writer's own rev guard (failure 7, #521)", () => {
-  const at = { actorId: IH, nowMs: NOW }
+  const at = { actorId: AD2, nowMs: NOW }
   /** The route's batch for a change at `ifRev`: the line under `ceilingAtRev`, then the row, as the store sends them. */
   const batch = (ifRev: number | null, v: CeilingValues) => {
     const guard = ceilingAtRev(TAG, ifRev)
-    const line = stmt(`INSERT INTO audit_log (at_ms, actor_id, action, target_kind, target_id, args_json, req_id) SELECT ?, ?, 'ceiling.changed', NULL, NULL, '{}', 'r-guard' WHERE ${guard.sql}`, NOW, IH, ...guard.params)
+    const line = stmt(`INSERT INTO audit_log (at_ms, actor_id, action, target_kind, target_id, args_json, req_id) SELECT ?, ?, 'ceiling.changed', NULL, NULL, '{}', 'r-guard' WHERE ${guard.sql}`, NOW, AD2, ...guard.params)
     return db.batch([line, setCeilingStmt({ operation: TAG, ...v, ifRev, ...at })].map(s => db.prepare(s.sql).bind(...s.params)))
   }
 
@@ -256,7 +257,7 @@ describe("the writer's own rev guard (failure 7, #521)", () => {
   })
 
   it("two saves racing at one rev: the one that lands second (after the store's read) changes nothing and writes no line", async () => {
-    await put(inhouse, { ...values(), ifRev: null })
+    await put(admin2, { ...values(), ifRev: null })
     const since = await lastLineId(db)
     // A D1 whose batch first lets another save at the same rev land, as a race between the store's read and its batch.
     let raced = false
@@ -270,7 +271,7 @@ describe("the writer's own rev guard (failure 7, #521)", () => {
         return async (stmts: D1PreparedStatement[]) => {
           if (!raced) {
             raced = true
-            const other = setCeilingStmt({ operation: TAG, ...values({ perDayMax: 150 }), ifRev: 1, actorId: IH, nowMs: NOW })
+            const other = setCeilingStmt({ operation: TAG, ...values({ perDayMax: 150 }), ifRev: 1, actorId: AD2, nowMs: NOW })
             expect((await target.prepare(other.sql).bind(...other.params).run()).meta.changes).toBe(1)
           }
           return target.batch(stmts)
@@ -278,7 +279,7 @@ describe("the writer's own rev guard (failure 7, #521)", () => {
       },
     })
     const store = ceilingStore({ db: racing })
-    const done = await store.set({ operation: TAG, ifRev: 1, ...values({ perDayMax: 120 }) }, { actorId: IH, requestId: 'r-race', nowMs: NOW })
+    const done = await store.set({ operation: TAG, ifRev: 1, ...values({ perDayMax: 120 }) }, { actorId: AD2, requestId: 'r-race', nowMs: NOW })
     expect(raced).toBe(true)
     expect(done).toMatchObject({ conflict: { perDayMax: 150, rev: 2 } })
     expect(await dbRow()).toMatchObject({ per_day_max: 150, rev: 2 })
@@ -286,14 +287,14 @@ describe("the writer's own rev guard (failure 7, #521)", () => {
   })
 })
 
-describe('the writer is still an Admin or the Inhouse team when the change lands (failure 8)', () => {
+describe('the writer is still an Admin when the change lands (failure 8)', () => {
   const LOSES = [
     ['demoted', "UPDATE members SET role = 'member' WHERE id = ?"],
     ['removed', "UPDATE members SET status = 'removed' WHERE id = ?"],
   ] as const
   for (const [how, sql] of LOSES) {
     it(`an Admin ${how} since the matrix let them through is refused 403 at the matching and a stale rev; no row changes and no line`, async () => {
-      expect((await put(inhouse, { ...values(), ifRev: null })).status).toBe(200)
+      expect((await put(admin2, { ...values(), ifRev: null })).status).toBe(200)
       const before = await dbRow()
       const since = await lastLineId(db)
       await db.prepare(sql).bind(AD).run()
@@ -305,7 +306,7 @@ describe('the writer is still an Admin or the Inhouse team when the change lands
     })
 
     it(`an Admin ${how} between the store's read and its batch: the statements themselves write neither the row nor the line`, async () => {
-      expect((await put(inhouse, { ...values(), ifRev: null })).status).toBe(200)
+      expect((await put(admin2, { ...values(), ifRev: null })).status).toBe(200)
       const before = await dbRow()
       const since = await lastLineId(db)
       let lost = false

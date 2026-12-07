@@ -20,10 +20,10 @@ import { servePublic } from '../../public/serve.ts'
 import { clientIdDocument } from './client-id-doc.ts'
 
 const BRAND = 'https://brand.example.com'
-const INHOUSE = 'https://inhouse.example.com'
 const CONFIG = JSON.stringify({
   teamDomain: 'https://example-team.cloudflareaccess.com',
-  apps: [{ name: 'brand', origin: BRAND, aud: 'a1'.repeat(32) }, { name: 'inhouse', origin: INHOUSE, aud: 'b2'.repeat(32) }],
+  origin: BRAND,
+  aud: 'a1'.repeat(32),
   serviceTokens: {},
 })
 const URL_OF_PAGE = `${BRAND}/oauth/client.json`
@@ -31,7 +31,7 @@ const URL_OF_PAGE = `${BRAND}/oauth/client.json`
 const WANT = {
   client_id: 'https://brand.example.com/oauth/client.json',
   client_name: 'Inhouse',
-  redirect_uris: ['https://inhouse.example.com/api/connect/callback', 'https://brand.example.com/api/connect/callback'],
+  redirect_uris: ['https://brand.example.com/api/connect/callback'],
   grant_types: ['authorization_code', 'refresh_token'],
   response_types: ['code'],
   token_endpoint_auth_method: 'none',
@@ -44,16 +44,16 @@ const spyLogs = () => (['log', 'info', 'warn', 'error', 'debug'] as const).map(m
 afterEach(() => { vi.restoreAllMocks() })
 
 describe('the document', () => {
-  it('is JSON with its own address as client_id and both return addresses, a public client', async () => {
+  it('is JSON with its own address as client_id and its one return address, a public client', async () => {
     const res = await get(URL_OF_PAGE)
     expect(res.status).toBe(200)
     expect(res.headers.get('Content-Type')).toMatch(/^application\/json/)
     expect(await res.json()).toEqual(WANT)
   })
-  it('is built from the two app origins and nothing else (the shape function)', () => {
-    expect(clientIdDocument('https://b.example.org', 'https://i.example.org')).toEqual({
+  it('is built from the app origin and nothing else (the shape function)', () => {
+    expect(clientIdDocument('https://b.example.org')).toEqual({
       ...WANT, client_id: 'https://b.example.org/oauth/client.json',
-      redirect_uris: ['https://i.example.org/api/connect/callback', 'https://b.example.org/api/connect/callback'],
+      redirect_uris: ['https://b.example.org/api/connect/callback'],
     })
   })
   it('sets no cookie, redirects nowhere, and carries the security headers', async () => {
@@ -70,7 +70,7 @@ describe('the document', () => {
     const variants: [string, RequestInit][] = [
       ['https://evil.example.net/oauth/client.json', {}],
       ['http://localhost:8787/oauth/client.json', {}],
-      [`${INHOUSE}/oauth/client.json`, {}],
+      ['https://team.example.com/oauth/client.json', {}],
       [URL_OF_PAGE, { headers: { Host: 'evil.example.net', 'X-Forwarded-Host': 'evil.example.net', 'X-Forwarded-Proto': 'http', Forwarded: 'host=evil.example.net', Origin: 'https://evil.example.net' } }],
       [URL_OF_PAGE, { headers: { Authorization: 'Bearer not-a-token', 'Cf-Access-Jwt-Assertion': 'junk', Cookie: 'a=b' } }],
       [`${URL_OF_PAGE}?client_id=https://evil.example.net/x&redirect_uri=https://evil.example.net/cb&host=evil.example.net`, {}],
@@ -95,7 +95,7 @@ describe('the document', () => {
 })
 
 describe('an unreadable access config', () => {
-  it.each([undefined, '', 'not json', '{}', JSON.stringify({ teamDomain: 'https://t.example.com', apps: [], serviceTokens: {} })])('answers 503, never a document (%s)', async access => {
+  it.each([undefined, '', 'not json', '{}', JSON.stringify({ teamDomain: 'https://t.example.com', apps: [{ name: 'brand', origin: BRAND, aud: 'a1'.repeat(32) }], serviceTokens: {} })])('answers 503, never a document (%s)', async access => {
     spyLogs()
     const res = await get(URL_OF_PAGE, {}, access)
     expect(res.status).toBe(503)

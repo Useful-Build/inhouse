@@ -75,7 +75,7 @@ export class Tab {
 
   static async open(who: Actor, o: { origin?: string; v?: number } = {}): Promise<Tab> {
     const tab = new Tab()
-    const base = appOrigin(who.app)
+    const base = appOrigin()
     const token = await mint(who)
     await new Promise<void>((resolve, reject) => {
       const ws = new SocketCtor(`${base.replace(/^http/, 'ws')}/api/socket?v=${o.v ?? 1}`, { headers: { 'Cf-Access-Jwt-Assertion': token, Origin: o.origin ?? base } })

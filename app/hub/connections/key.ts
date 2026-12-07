@@ -25,7 +25,7 @@
 //   (the connector kit follows this). A call can't tell a revoked key (the connector decides what an answer means), so a built
 //   connector's key is never turned `needs_key` by a call. Route 167 (connector-check.ts) runs the same `check()` with the
 //   key held: a connector's own `{ ok: false }` ends the key as an address's 401 does ("Needs a new key"); a throw proves nothing.
-// - Who may give a key is the product's access matrix (an Admin or the Inhouse team); a key may be replaced in any state.
+// - Who may give a key is the product's access matrix (an Admin); a key may be replaced in any state.
 //
 // The hand-registered app (`kind: 'client'`, a sign-in connection only): its id and secret go into
 // the `client` envelope's `app` slot (oauth/flow.ts `StoredClientsSchema`), beside any dynamic registration, which is kept.

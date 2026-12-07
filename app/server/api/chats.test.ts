@@ -1,7 +1,7 @@
 // Routes 22 to 28 (p3-design sections 2, 3 and 4.8) through their handlers, on the real migrations and the real
 // BrandAgent. Expected values are literals written from the design. Ways they can fail, written down first:
 //  1. another person's chat is listed, read or changed, or answers anything but 404, or reaches `requireObject` first;
-//     an Admin sees another person's chat (a Member's or another Admin's) or a routine run's chat; Inhouse reads any;
+//     an Admin sees another person's chat (a Member's or another Admin's) or a routine run's chat;
 //  2. paging skips or repeats a chat or a message (keyset `(last_at_ms DESC, id DESC)` and `pos DESC`);
 //  3. a stale `ifRev` changes anything, or answers without `current`;
 //  4. a delete or restore with one id not the caller's changes any chat (all-or-nothing), or 51 ids pass;
@@ -59,7 +59,6 @@ const summary = (id: string, o: Partial<{ title: string; customTitle: string | n
   id, title: o.title ?? o.customTitle ?? 'A chat', customTitle: o.customTitle ?? null, pinned: o.pinned ?? false, deleted: o.deleted ?? false,
   at: instant(o.at ?? 2_000), rev: o.rev ?? 1, running: o.running ?? false,
 })
-const inhouse = (): Principal => ({ kind: 'inhouse', memberId: admin, subject: 'sub-ih', requestId: `r-${uniq()}`, expMs: 4_102_444_800_000 })
 const smoke: Principal = { kind: 'service', name: 'smoke', memberId: 'm_smoke', requestId: 'r-smoke' }
 const me = (who: string, role: 'member' | 'admin' = 'member') => personPrincipal(who, role)
 
@@ -97,7 +96,7 @@ describe('route 22: list (failures 1, 2, 7)', () => {
     expect(ids(await list(me(bob)))).toEqual([`${p}-e`])
   })
 
-  it('an Admin lists only their own chats, never a Member\'s, another Admin\'s or a routine run\'s; the Inhouse team none', async () => {
+  it('an Admin lists only their own chats, never a Member\'s, another Admin\'s or a routine run\'s', async () => {
     const p = `c-${uniq()}`
     // Far ahead of every other test's chats, so the first page is these.
     await chat(`${p}-a`, alice, { lastAt: 8_000_000_000_000_003 })
@@ -109,8 +108,6 @@ describe('route 22: list (failures 1, 2, 7)', () => {
     expect(ids(r)).toEqual([`${p}-d`])
     expect(ids(await list(me(admin2, 'admin'), '?limit=10'))).toEqual([`${p}-d2`])
     expect(ids(await list(me(alice), '?limit=10'))).toEqual([`${p}-a`])
-    // One door: no support grant, so nobody reads every chat.
-    expect(await list(inhouse(), '?limit=2')).toMatchObject({ status: 403, body: { error: { code: 'forbidden' } }, objects: [] })
   })
 
   it('smoke lists only its own chats', async () => {
@@ -168,13 +165,12 @@ describe('route 24: one chat and its history (failures 1, 2, 7)', () => {
     ])
   })
 
-  it('another member and an Admin get 404 before the object check; the Inhouse team is refused; a deleted chat still reads', async () => {
+  it('another member and an Admin get 404 before the object check; a deleted chat still reads', async () => {
     const id = `c-${uniq()}`
     await chat(id, alice, { deleted: true })
     for (const p of [me(bob), me(admin, 'admin')]) expect(await get(p, id)).toMatchObject({ status: 404, objects: [] })
     expect(await get(me(alice), 'c-none')).toMatchObject({ status: 404, objects: [] })
     expect(await get(me(alice), 'bad id!')).toMatchObject({ status: 404, objects: [] })
-    expect(await get(inhouse(), id)).toMatchObject({ status: 403, body: { error: { code: 'forbidden' } }, objects: [] })
     const own = await get(me(alice), id)
     expect(own).toMatchObject({ status: 200, objects: [{ ownerId: alice }] })
     expect(own.body.chat).toEqual(summary(id, { deleted: true }))

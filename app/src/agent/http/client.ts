@@ -4,7 +4,6 @@
 // each record's last `rev` and sends it as `ifRev`; a `conflict` puts `current` into the snapshot.
 // It imports nothing from the mock or the sample data.
 import { instantOf } from '../../lib/format'
-import { BRAND_PERSON_ROLES } from '../../../shared/contract/keys'
 import { NOT_FOUND, REASON } from '../../../shared/contract/error-codes'
 import { AgentError, CHAT_TITLE_MAX } from '../types'
 import type { AgentClient, AgentNotification, LinkState, Instant, LibraryFile, PauseState, RefreshList, RoutineRun, BrandSkillVisibility, SkillDef, Trace } from '../types'
@@ -139,8 +138,6 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
     // The first read was refused (signed out, not on the team): `whenLoaded` resolves then too,
     // and the start screen is up, so nothing more is asked.
     if (this.s.res.meta.status !== 'ready') return []
-    // Only a brand's people chat (U-12): route 32 refuses any other role.
-    if (!(BRAND_PERSON_ROLES as readonly string[]).includes(this.s.me?.role ?? '')) return []
     // A run of a chat the first page didn't hold is followed when that chat opens (route 24 names it in `runs`).
     return readActiveRuns(this.http)
   }

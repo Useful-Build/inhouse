@@ -4,18 +4,18 @@
 
 /** The document's path on the brand's host. */
 export const CLIENT_ID_PATH = '/oauth/client.json'
-/** The return address's path on each app (route 69). */
+/** The return address's path (route 69). */
 export const CONNECT_RETURN_PATH = '/api/connect/callback'
 
 /**
- * The document for these two app origins (bare `https://host`). `client_id` is its own address (the draft requires them
- * equal); the return addresses are the Inhouse team's and the brand's. A public client: no secret, no auth method.
+ * The document for the app's origin (bare `https://host`). `client_id` is its own address (the draft requires them
+ * equal); the one return address is on the same host. A public client: no secret, no auth method.
  */
-export function clientIdDocument(brandOrigin: string, inhouseOrigin: string): Record<string, unknown> {
+export function clientIdDocument(origin: string): Record<string, unknown> {
   return {
-    client_id: `${brandOrigin}${CLIENT_ID_PATH}`,
+    client_id: `${origin}${CLIENT_ID_PATH}`,
     client_name: 'Inhouse',
-    redirect_uris: [`${inhouseOrigin}${CONNECT_RETURN_PATH}`, `${brandOrigin}${CONNECT_RETURN_PATH}`],
+    redirect_uris: [`${origin}${CONNECT_RETURN_PATH}`],
     grant_types: ['authorization_code', 'refresh_token'],
     response_types: ['code'],
     token_endpoint_auth_method: 'none',

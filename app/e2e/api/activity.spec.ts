@@ -1,6 +1,6 @@
 // Activity (P4 W4 route 59, p4-w4.md sections 1 and 3): the append-only line store served as lines rendered at read time from
-// a template, its fields and member ids. Written from the brief's tables: who may read (every Member and the Admin, never the
-// Inhouse team: one door), what a line says for each template (the fixed texts below, written out here, not read from the code),
+// a template, its fields and member ids. Written from the brief's tables: who may read (every Member and the
+// Admin), what a line says for each template (the fixed texts below, written out here, not read from the code),
 // newest first with every line once across pages, a table that never changes a line, and no member name stored. Lines are
 // seeded into the test build's local D1 (no route writes one: the producers are the routines, Today and the Library).
 // The fixture instants are inside the retention window and older than activity produced during the spec. Skips anywhere but the local build.
@@ -15,7 +15,6 @@ import { caseFor } from './cases.ts'
 const dana = actor('memberA')
 const leo = actor('memberB')
 const admin = actor('admin')
-const inhouse = actor('inhouse')
 test.describe.configure({ mode: 'serial' })
 
 const run = randomBytes(6).toString('hex')
@@ -82,7 +81,7 @@ test('without a JWT, or with a garbage one, route 59 is 401 unauthorized', async
   for (const token of [null, 'not-a-jwt']) expectError(await call(request, dana, 'GET', c.path, { token }), 401, 'unauthorized')
 })
 
-test('every Member and the Admin read the same feed, a routine run\'s trace only for its creator; the Inhouse team is refused (one door)', async ({ request }) => {
+test('every Member and the Admin read the same feed, a routine run\'s trace only for its creator', async ({ request }) => {
   const forDana = await walk(request, dana, 100)
   const forLeo = await walk(request, leo, 100)
   const forAdmin = await walk(request, admin, 100)
@@ -91,7 +90,6 @@ test('every Member and the Admin read the same feed, a routine run\'s trace only
   const noSteps = forDana.seeded.map(({ trace: _t, ...l }) => l)
   expect(forLeo.seeded).toEqual(noSteps)
   expect(forAdmin.seeded).toEqual(noSteps)
-  expectError(await call(request, inhouse, 'GET', '/api/activity'), 403, 'forbidden')
 })
 
 test('each template reads as its fixed words, with the member named from the members table at read time', async ({ request }) => {

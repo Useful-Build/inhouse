@@ -153,7 +153,7 @@ test('A Member reads the web switches and both spend fields as text, with no con
 })
 
 // A2 (Stage 2, mockup 2B): an Admin adds and removes websites in a list. A pasted link shows the name it adds, a name the agent
-// can never reach is refused under the field, and only the Inhouse team can save the mode that opens every public website, so
+// can never reach is refused under the field, and the page offers no control for the mode that opens every public website, so
 // the list is always what decides. It would fail if an Admin couldn't save the list (Inhouse-only before A2), if a link added
 // its path, or if a refusal only showed as a toast.
 test('An Admin adds and removes websites in the list, and a pasted link adds only the site', async ({ page, context }) => {

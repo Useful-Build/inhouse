@@ -6,20 +6,18 @@ import type { Principal } from './principal.ts'
 import type { Method } from '../routes.ts'
 
 /**
- * - `brand_data`: persons per `allow`, never Inhouse: a brand's data is its people's (one door: there is no support
- *   grant), whatever `allow` lists. A brand's chats, memory and audit log are `brand_data`, never `baseline`.
- * - `baseline`: per `allow`, Inhouse included, reads and writes (decision 19: the Inhouse team holds every Admin control).
- * - `technical`: Inhouse reads and writes; a Member GET only; an Admin writes a row that lists `admin`.
- * - `personal`: only the owner (`object.ownerId === principal.memberId`), never Inhouse.
+ * - `baseline`: per `allow`, reads and writes. The row's role list decides.
+ * - `personal`: per `allow`, and only the owner (`object.ownerId === principal.memberId`), an Admin included: a chat,
+ *   its run, trace, socket and input files are their starter's alone.
  * - `open`: the closed list: `GET /api/health` for `monitor`, and P3's drain and warm-up rows for `release`. No person
- *   and no Inhouse principal reaches an `open` row.
- * - `report`: POST only, per `allow` (Inhouse included: the error reporter posts from both hosts); never a
- *   service token. Its handler gets no stores (api.ts), so it can only log. No `CanKey` points at one.
+ *   reaches an `open` row.
+ * - `report`: POST only, per `allow`; never a service token. Its handler gets no stores (api.ts), so it can only log.
+ *   No `CanKey` points at one.
  * - `webhook`: the closed list of Shopify's privacy webhooks (P8a F2, routes 91 to 93): no principal ever reaches one
  *   through api.ts (`checkAccess` refuses them all). server/index.ts serves them before sign-in, authenticated by
  *   Shopify's HMAC instead (server/webhooks/shopify-privacy). `allow` and `services` are empty.
  */
-export type RouteClass = 'brand_data' | 'baseline' | 'technical' | 'personal' | 'open' | 'report' | 'webhook'
+export type RouteClass = 'baseline' | 'personal' | 'open' | 'report' | 'webhook'
 
 /** One row per route. `method` and `pattern` match the route's own (server/routes.ts) exactly. */
 export interface AccessRow {
@@ -28,26 +26,21 @@ export interface AccessRow {
   readonly pattern: string
   readonly class: RouteClass
   /** Which roles the row lets through, before the class rules narrow it. */
-  readonly allow: readonly ('member' | 'admin' | 'inhouse')[]
+  readonly allow: readonly ('member' | 'admin')[]
   /**
    * Service tokens the row lets through: `monitor` only on `open` GET rows, `release` only on `open` rows (any method),
-   * `smoke` on the rows that list it (P3: POST included), never `open` or `report`, and on a `personal` or
-   * `ownerObject` row only its own objects.
-   */
-  readonly services?: readonly ('monitor' | 'smoke' | 'release')[]
-  /**
-   * P3 (p3-design section 3): a `brand_data` row whose objects each belong to one member (a chat). Persons and `smoke`
-   * get `objectCheck: 'required'` and pass only on their own object (`requireObject({ ownerId })`), an Admin included.
-   * The handler answers another member's object 404 before calling
+   * `smoke` on the rows that list it (P3: POST included), never `open` or `report`, and on a `personal` row only its
+   * own objects. On a `personal` row persons and `smoke` get `objectCheck: 'required'` and pass only on their own
+   * object (`requireObject({ ownerId })`); the handler answers another member's object 404 before calling
    * `requireObject` (a caught refusal is still a 403), and a list calls `requireObject({ ownerId: self })` after
    * filtering by owner.
    */
-  readonly ownerObject?: true
+  readonly services?: readonly ('monitor' | 'smoke' | 'release')[]
 }
 
 /** What the handler is about to touch, for the rows whose rule depends on it. */
 export interface AccessObject {
-  /** `personal` and `ownerObject`: the member id that owns the record. */
+  /** `personal`: the member id that owns the record. */
   ownerId?: string
 }
 
@@ -55,7 +48,7 @@ export interface AccessObject {
 export type ForbiddenReason = 'not_owner'
 
 /**
- * - `objectCheck: 'required'`: the row's rule needs the object (a `personal` or `ownerObject` row) and
+ * - `objectCheck: 'required'`: the row's rule needs the object (a `personal` row) and
  *   none was given; api.ts hands the handler `requireObject` and records each call's outcome: any refusal answers 403
  *   whatever the handler returned, and a 2xx needs at least one passing call (none: 500 and one log line). The 403
  *   only fixes the answer: it can't undo a write the handler committed after swallowing a refusal, so a handler must
@@ -109,9 +102,6 @@ const OK: AccessDecision = { ok: true }
 const NO: AccessDecision = { refused: 'forbidden' }
 const OBJECT_REQUIRED: AccessDecision = { ok: true, objectCheck: 'required' }
 
-/** A row whose object belongs to one member: `personal`, or a `brand_data` row flagged `ownerObject`. */
-const ownedRow = (row: AccessRow) => row.class === 'personal' || (row.class === 'brand_data' && row.ownerObject === true)
-
 const owner = (object: AccessObject | undefined, memberId: string): AccessDecision =>
   object === undefined ? OBJECT_REQUIRED : object.ownerId === memberId ? OK : { refused: 'forbidden', reason: 'not_owner' }
 
@@ -125,29 +115,12 @@ export const checkAccess: CheckAccess = (principal, row, object) => {
     if (principal.name === 'release') return row.class === 'open' ? OK : NO
     // smoke: the rows that list it, any method, never open or report, and only its own objects.
     if (row.class === 'open' || row.class === 'report') return NO
-    return ownedRow(row) ? owner(object, principal.memberId) : OK
+    return row.class === 'personal' ? owner(object, principal.memberId) : OK
   }
   if (row.class === 'open') return NO
-  if (row.class === 'report') {
-    const who = principal.kind === 'inhouse' ? 'inhouse' : principal.role
-    return row.method === 'POST' && row.allow.includes(who) ? OK : NO
-  }
-
-  if (principal.kind === 'inhouse') {
-    if (!row.allow.includes('inhouse')) return NO
-    switch (row.class) {
-      case 'brand_data': return NO
-      case 'baseline': return OK
-      case 'technical': return OK
-      case 'personal': return NO
-    }
-  }
-
-  const role = principal.role
-  if (!row.allow.includes(role)) return NO
-  // A Member never writes technical, even on a row that would list it; an Admin writes a row that lists `admin`.
-  if (row.class === 'technical' && !read && role !== 'admin') return NO
-  return ownedRow(row) ? owner(object, principal.memberId) : OK
+  if (!row.allow.includes(principal.role)) return NO
+  if (row.class === 'report') return row.method === 'POST' ? OK : NO
+  return row.class === 'personal' ? owner(object, principal.memberId) : OK
 }
 
 /** What `requireObject` throws: api.ts answers 403 `forbidden` with its reason. */

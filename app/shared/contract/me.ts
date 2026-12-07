@@ -4,15 +4,14 @@
 import { z } from 'zod'
 import { CAN_KEYS } from './keys.ts'
 
-/** The three roles (decision log, "Roles"). Approver is not a role: approving is a job per rule, by member id. */
-export const RoleSchema = z.enum(['member', 'admin', 'inhouse'])
+/** The two roles (decision log, "Roles"). Approver is not a role: approving is a job per rule, by member id. */
+export const RoleSchema = z.enum(['member', 'admin'])
 export type Role = z.infer<typeof RoleSchema>
 
 /**
  * The closed list of actions the UI asks about, each tied to one access-matrix row:
  * `invite` (row 4), `changeRole` (5), `remove` (6), `editBrandSettings` (10), `editTechnical` (12: every technical key),
- * `viewMembers` (3), `viewAudit` (19),
- * `exportAudit` (20), `approveMemory` (78), `exportData` (95: Export everything).
+ * `approveMemory` (78), `exportData` (95: Export everything).
  */
 export const CanKeySchema = z.enum(CAN_KEYS)
 export type CanKey = z.infer<typeof CanKeySchema>

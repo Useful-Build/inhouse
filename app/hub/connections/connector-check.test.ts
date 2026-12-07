@@ -17,7 +17,7 @@ import type { ConnectorRequest, ConnectorResult } from './connector'
 import * as G from './gateway'
 import { objectOps } from './hooks'
 import { preparedRecord, type ConnectionRecord } from './record'
-import { ConnWorld, inhouse, server } from './testing/kit'
+import { ConnWorld, firstAdmin, server } from './testing/kit'
 import { shopifyReadProvider } from '../packs/ecommerce-shopify/read-provider'
 
 const ID = 'mcp:orders'
@@ -46,14 +46,14 @@ async function setup(verdict: Verdict = () => okCheck({ ok: true })) {
     connectionHooks: w.hooks, objectOps: w.ops, resolvePublic: (h, s) => w.resolvePublic(h, s), callTimeoutMs: w.timeoutMs, connectReturn: () => w.connectReturn, connectors: t,
   })
   w.cores.set(ID, core)
-  const base = preparedRecord({ slug: 'orders', input: { transport: 'connector', connector: CONNECTOR.id, settings: {} }, memberId: 'mem_test_inhouse', nowMs: w.clock.ms, after: null })
+  const base = preparedRecord({ slug: 'orders', input: { transport: 'connector', connector: CONNECTOR.id, settings: {} }, memberId: 'mem_test_first_admin', nowMs: w.clock.ms, after: null })
   w.store(ID).put('record', { ...base, listed: true })
   const record = () => w.raw(ID) as ConnectionRecord
   const ring = await parseKeyRing(w.ringJson)
   if (!ring.ok) throw new Error('ring')
   /** A key and two confirmed tools, as the hub's own steps leave a live connection. */
   const goLive = async () => w.store(ID).put('record', { ...record(), generation: 2, key: await seal(ring.ring, ID, 'key', KEY), state: 'live', tools: [tool('a'), tool('b')], list: { fetchedAtMs: w.clock.ms, ttlMs: 300_000, complete: true } })
-  const check = () => G.checkConnection(w.deps(), server, { actor: inhouse, accountId: ID })
+  const check = () => G.checkConnection(w.deps(), server, { actor: firstAdmin, accountId: ID })
   return { w, core, record, goLive, check, asked, t }
 }
 const REFUSED = { ok: false, error: { code: 'connect_refused', message: 'connect refused by the provider: credential_rejected' } }
@@ -147,7 +147,7 @@ describe('route 163 for a built connector', () => {
 
 describe('prepare for a built connector', () => {
   const prep = (w: ConnWorld, over: Partial<G.ConnectionGatewayDeps>, binding: unknown = { transport: 'connector', connector: CONNECTOR.id, settings: {} }) =>
-    G.prepareConnection({ ...w.deps(), ...over }, server, { actor: inhouse, slug: 'orders', binding } as never)
+    G.prepareConnection({ ...w.deps(), ...over }, server, { actor: firstAdmin, slug: 'orders', binding } as never)
   const carried = { find: (id: string) => (id === CONNECTOR.id ? CONNECTOR : null), forHost: (host: string) => (CONNECTOR.hosts.includes(host) ? CONNECTOR : null) }
 
   it('records a connector this deployment carries (a key path, no addresses), and nothing for one it does not or for settings', async () => {

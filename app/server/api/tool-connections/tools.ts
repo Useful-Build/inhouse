@@ -39,7 +39,7 @@ export function toolsAnswerOf(t: ConnectionTools): ConnectionToolsAnswer {
   } satisfies ConnectionToolsAnswer)
 }
 
-/** Route 168, `GET /api/tools/connections/:id/tools`: the Inhouse team and Admins. */
+/** Route 168, `GET /api/tools/connections/:id/tools`: Admins. */
 export async function listConnectionTools(c: ConnectionsCtx): Promise<Response> {
   const actor = actorOf(c)
   if (!actor) return apiError('forbidden')
@@ -50,7 +50,7 @@ export async function listConnectionTools(c: ConnectionsCtx): Promise<Response> 
   return apiJson(toolsAnswerOf(r.value))
 }
 
-/** Route 169, `PUT /api/tools/connections/:id/tools`: the Inhouse team and Admins. */
+/** Route 169, `PUT /api/tools/connections/:id/tools`: Admins. */
 export async function confirmConnectionTools(c: ConnectionsCtx): Promise<Response> {
   const actor = actorOf(c)
   if (!actor) return apiError('forbidden')

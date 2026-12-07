@@ -136,10 +136,10 @@ describe('state (failure 2)', () => {
 
 describe('state: tokens and the Shopify log (failure 2)', () => {
   it('issuedTokens lists every token the fake issued, liveTokens drops a revoked one; shopify logs the store\'s requests', async () => {
-    const started = await gw.ConnectGateway.startConnect(server, { accountId: NOTES_ACCOUNT, memberId: 'mem_test_0001', actorKind: 'inhouse' })
+    const started = await gw.ConnectGateway.startConnect(server, { accountId: NOTES_ACCOUNT, memberId: 'mem_test_0001' })
     if (!started.ok) throw new Error(started.error.code)
     const { code, state } = await mintTestCode(started.value.authorizeUrl)
-    await gw.ConnectGateway.completeConnect(server, { state, code, memberId: 'mem_test_0001', actorKind: 'inhouse', iss: null })
+    await gw.ConnectGateway.completeConnect(server, { state, code, memberId: 'mem_test_0001', iss: null })
     const s1 = await value<{ notes: { issuedTokens: string[]; liveTokens: string[] } }>({ op: 'state' })
     const token = s1.notes.issuedTokens.at(-1)!
     expect(token).toMatch(/^notes-at-/)
@@ -208,7 +208,7 @@ describe('reset (failure 4)', () => {
 
 describe('var (failure 5)', () => {
   const scopesAsked = async () => {
-    const r = (await gw.ConnectGateway.startConnect(server, { accountId: 'slack:workspace', memberId: 'mem_test_0001', actorKind: 'inhouse' })) as HubResult<{ authorizeUrl: string }>
+    const r = (await gw.ConnectGateway.startConnect(server, { accountId: 'slack:workspace', memberId: 'mem_test_0001' })) as HubResult<{ authorizeUrl: string }>
     if (!r.ok) throw new Error(r.error.code)
     return (new URL(r.value.authorizeUrl).searchParams.get('scope') ?? '').split(/[ ,]/).sort()
   }
@@ -225,10 +225,10 @@ describe('var (failure 5)', () => {
 describe('alarm (failure 6)', () => {
   it('runs the account\'s alarm once: a due rotating token is refreshed at the fake', async () => {
     await value({ op: 'set', mcp: { profile: 'notes', rotation: true } })
-    const started = await gw.ConnectGateway.startConnect(server, { accountId: NOTES_ACCOUNT, memberId: 'mem_test_0001', actorKind: 'inhouse' })
+    const started = await gw.ConnectGateway.startConnect(server, { accountId: NOTES_ACCOUNT, memberId: 'mem_test_0001' })
     if (!started.ok) throw new Error(started.error.code)
     const { code, state } = await mintTestCode(started.value.authorizeUrl)
-    expect(await gw.ConnectGateway.completeConnect(server, { state, code, memberId: 'mem_test_0001', actorKind: 'inhouse', iss: null })).toEqual({ ok: true, value: { accountId: NOTES_ACCOUNT } })
+    expect(await gw.ConnectGateway.completeConnect(server, { state, code, memberId: 'mem_test_0001', iss: null })).toEqual({ ok: true, value: { accountId: NOTES_ACCOUNT } })
     const stub = env.SIGNIN.get(env.SIGNIN.idFromName(NOTES_ACCOUNT))
     await runInDurableObject(stub, (_i, s) => {
       const r = s.storage.kv.get<SignInRecord>('record')!
@@ -243,10 +243,10 @@ describe('alarm (failure 6)', () => {
   for (const letGo of [{ op: 'set', mcp: { profile: 'notes', holdRefresh: false } }, { op: 'reset' }] as const) {
     it(`a held refresh answers the alarm only after ${letGo.op === 'set' ? 'holdRefresh: false' : 'reset'}`, async () => {
       await value({ op: 'set', mcp: { profile: 'notes', rotation: true } })
-      const started = await gw.ConnectGateway.startConnect(server, { accountId: NOTES_ACCOUNT, memberId: 'mem_test_0001', actorKind: 'inhouse' })
+      const started = await gw.ConnectGateway.startConnect(server, { accountId: NOTES_ACCOUNT, memberId: 'mem_test_0001' })
       if (!started.ok) throw new Error(started.error.code)
       const { code, state } = await mintTestCode(started.value.authorizeUrl)
-      expect(await gw.ConnectGateway.completeConnect(server, { state, code, memberId: 'mem_test_0001', actorKind: 'inhouse', iss: null })).toEqual({ ok: true, value: { accountId: NOTES_ACCOUNT } })
+      expect(await gw.ConnectGateway.completeConnect(server, { state, code, memberId: 'mem_test_0001', iss: null })).toEqual({ ok: true, value: { accountId: NOTES_ACCOUNT } })
       await runInDurableObject(env.SIGNIN.get(env.SIGNIN.idFromName(NOTES_ACCOUNT)), (_i, s) => {
         const r = s.storage.kv.get<SignInRecord>('record')!
         const now = Date.now()
@@ -268,7 +268,7 @@ describe('alarm (failure 6)', () => {
 describe('logs (failure 7)', () => {
   it('answers the hub\'s own log lines from `since` on', async () => {
     const before = await value<{ lines: string[]; next: number }>({ op: 'logs' })
-    await gw.ConnectGateway.startConnect(server, { accountId: 'slack:workspace', memberId: 'mem_test_0001', actorKind: 'inhouse' })
+    await gw.ConnectGateway.startConnect(server, { accountId: 'slack:workspace', memberId: 'mem_test_0001' })
     const after = await value<{ lines: string[]; next: number }>({ op: 'logs', since: before.next })
     expect(after.lines.length).toBeGreaterThan(0)
     expect(after.lines.every(l => typeof l === 'string' && JSON.parse(l).event)).toBe(true)
@@ -314,10 +314,10 @@ describe('seed and the rest of state (failure 8)', () => {
   })
 
   it('connect.bodies holds each ConnectGateway answer as JSON, not the hook\'s own; accounts lists a connected account\'s scopes', async () => {
-    const started = await gw.ConnectGateway.startConnect(server, { accountId: NOTES_ACCOUNT, memberId: 'mem_test_0001', actorKind: 'inhouse' })
+    const started = await gw.ConnectGateway.startConnect(server, { accountId: NOTES_ACCOUNT, memberId: 'mem_test_0001' })
     if (!started.ok) throw new Error(started.error.code)
     const { code, state } = await mintTestCode(started.value.authorizeUrl)
-    const done = await gw.ConnectGateway.completeConnect(server, { state, code, memberId: 'mem_test_0001', actorKind: 'inhouse', iss: null })
+    const done = await gw.ConnectGateway.completeConnect(server, { state, code, memberId: 'mem_test_0001', iss: null })
     const s = await value<{ connect: { bodies: string[] }; accounts: { accountId: string; scopes: string[] }[] }>({ op: 'state' })
     expect(s.connect.bodies).toEqual([JSON.stringify(started), JSON.stringify(done)])
     const notes = s.accounts.find(a => a.accountId === NOTES_ACCOUNT)
@@ -344,10 +344,10 @@ describe('singleton test-fakes DO isolation', () => {
   })
 
   it('a fake upstream throw tunnels back as TypeError without crashing the singleton DO', async () => {
-    const started = await gw.ConnectGateway.startConnect(server, { accountId: 'slack:workspace', memberId: 'mem_test_0001', actorKind: 'inhouse' })
+    const started = await gw.ConnectGateway.startConnect(server, { accountId: 'slack:workspace', memberId: 'mem_test_0001' })
     if (!started.ok) throw new Error(started.error.code)
     const { code, state } = await mintTestCode(started.value.authorizeUrl)
-    expect(await gw.ConnectGateway.completeConnect(server, { state, code, memberId: 'mem_test_0001', actorKind: 'inhouse', iss: null })).toEqual({ ok: true, value: { accountId: 'slack:workspace' } })
+    expect(await gw.ConnectGateway.completeConnect(server, { state, code, memberId: 'mem_test_0001', iss: null })).toEqual({ ok: true, value: { accountId: 'slack:workspace' } })
     await value({ op: 'set', web: { throwNextPost: true } })
     const upstream = await upstreamFor(env)
     await expect(upstream(new Request('https://slack.com/api/chat.postMessage', {
@@ -407,7 +407,7 @@ describe('test log flush and answer recording (non-throwing, loud)', () => {
   it('a ConnectGateway method still returns a HubResult when recording its answer fails, and says so', async () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
     const gate = new ConnectGatewayClass(createExecutionContext(), failingEnv())
-    const r = await gate.startConnect(run, { accountId: 'slack:workspace', memberId: 'mem_test_0001', actorKind: 'inhouse' })
+    const r = await gate.startConnect(run, { accountId: 'slack:workspace', memberId: 'mem_test_0001' })
     expect(r).toMatchObject({ ok: false })
     const msgs = spy.mock.calls.map(c => String(c[0]))
     expect(msgs.some(m => /recording a ConnectGateway answer failed/.test(m) && /TypeError/.test(m))).toBe(true)

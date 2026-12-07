@@ -6,7 +6,7 @@
 import { safeError } from '../../server/safe-error'
 import { WorkerEntrypoint } from 'cloudflare:workers'
 import type {
-  AccountSummary, CallToolOptions, CallerScope, CardFacts, CardFactsRequest, ConfirmToolsRequest, ConnectGateway as ConnectApi, ConnectReturn, ConnectionActor, ConnectionActorKind,
+  AccountSummary, CallToolOptions, CallerScope, CardFacts, CardFactsRequest, ConfirmToolsRequest, ConnectGateway as ConnectApi, ConnectReturn, ConnectionActor,
   ConnectionCredential, ConnectionListEntry, ConnectionState, ConnectionTools, ConnectionView, DetectResult, HubResult, Instant, PrepareConnectionRequest,
   UpdateConnectionRequest, WriteToolInfo,
 } from '../index/contract'
@@ -104,7 +104,7 @@ export async function connectionDeps(env: Env): Promise<ConnectionGatewayDeps> {
 }
 
 export class ConnectGateway extends WorkerEntrypoint<Env> implements ConnectApi {
-  async startConnect(scope: CallerScope, req: { accountId: string; memberId: string; actorKind: ConnectionActorKind }): Promise<HubResult<{ authorizeUrl: string; expiresAt: Instant }>> {
+  async startConnect(scope: CallerScope, req: { accountId: string; memberId: string }): Promise<HubResult<{ authorizeUrl: string; expiresAt: Instant }>> {
     return answered(this.env, async () => G.startConnect(await deps(this.env), scope, req))
   }
   async completeConnect(scope: CallerScope, req: { state: string; code: string; memberId: string } & ConnectReturn): Promise<HubResult<{ accountId: string }>> {

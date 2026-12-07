@@ -5,7 +5,7 @@
 //  3. the dry run writes something, or counts other than what the run then removes;
 //  4. it acts on a plan made before a change (a new setting or photo nobody counted), or without a plan;
 //  5. a run that fails half way can't be finished, or a re-run changes anything more;
-//  6. it deletes the last active Admin, an Inhouse or service row, an unknown id, or puts a malformed id into a key;
+//  6. it deletes the last active Admin, a retired team row or a service row, an unknown id, or puts a malformed id into a key;
 //  7. any statement writes the audit log;
 //  8. a deletion isn't in the log, or the log holds a name, an email or content, or can't be listed after a watermark;
 //  9. a store registered later is skipped silently (no rule).
@@ -17,6 +17,7 @@ import { FORMER_MEMBER } from '../../server/db/members.ts'
 import { openStores } from '../../server/db/stores.ts'
 import { seedBrand } from '../../server/seed/seed.ts'
 import type { Seeded } from '../../server/seed/seed.ts'
+import { retiredKindRow } from '../../server/testing/retired-kind.ts'
 import { planExport, runExport } from '../export/export.ts'
 import { coreTables } from '../tables/core.ts'
 import { tables } from '../tables/index.ts'
@@ -40,9 +41,11 @@ let wall = BASE + 1_000_000_000
 const p2AndP8 = [...coreTables, ...p8Tables]
 const deps = (over: Partial<DeletionDeps> = {}): DeletionDeps => ({ db, bucket, at: { actorId: SYSTEM_MEMBER_ID, requestId: `req-${token()}`, nowMs: (clock += 1000) }, clock: () => ++wall, registry: p2AndP8, ...over })
 let seeded: Seeded
+let retired: string
 
 beforeAll(async () => {
   seeded = await seedBrand(db, openStores(env), BASE)
+  retired = await retiredKindRow(db, { subject: 'retired-team-sub', email: 'retired-team@example.test', nowMs: BASE })
   // Something in the backup set and an earlier deletion-log entry, both of which must never change.
   await bucket.put('backups/d1/b1/manifest.json', '{"tables":[]}')
   await bucket.put('restore/r1/record.json', '{}')
@@ -63,11 +66,11 @@ const oracleCounts = (s: Snapshot, memberId: string) => ({
 })
 
 describe('refusals (failure 6)', () => {
-  it('refuses at plan, writing nothing: the last active Admin, Inhouse and service rows, unknown and malformed ids', async () => {
+  it('refuses at plan, writing nothing: the last active Admin, a retired team row and service rows, unknown and malformed ids', async () => {
     const before = await snapshotAll(db, bucket)
     const cases: [string, string][] = [
       [seeded.members.admin, 'last_admin'],
-      [seeded.members.inhouse, 'not_person'],
+      [retired, 'not_person'],
       [SYSTEM_MEMBER_ID, 'not_person'],
       ['m_smoke', 'not_person'],
       ['m_nobodyhasthisid', 'not_found'],
@@ -123,7 +126,7 @@ type WorldSpec = typeof worldArb extends fc.Arbitrary<infer T> ? T : never
 async function build(w: WorldSpec): Promise<World> {
   const people = []
   for (const spec of w.people) people.push(await addPerson(db, spec, seeded.members.admin, clock))
-  const ids = [...people.map(p => p.id), seeded.members.dana, seeded.members.leo, seeded.members.invite, seeded.members.admin, seeded.members.inhouse]
+  const ids = [...people.map(p => p.id), seeded.members.dana, seeded.members.leo, seeded.members.invite, seeded.members.admin, retired]
   const at = (n: number) => ids[n % ids.length]
   for (const n of w.personal) await addSetting(db, at(n), 'Dark', at(n), clock)
   for (const [a, b, approver] of w.brand) await addSetting(db, 'brand', approver ? at(a) : 'USD', at(b), clock)
@@ -138,7 +141,7 @@ describe('one person, nothing else (failures 1, 2, 3, 7, 8)', () => {
   test.prop([worldArb], { numRuns: 25 })('removes exactly the person\'s data and logs it', async w => {
     const world = await build(w)
     // Any person but the seeded Admin (the last active Admin: refused, tested above).
-    const candidates = world.ids.filter(id => id !== seeded.members.admin && id !== seeded.members.inhouse)
+    const candidates = world.ids.filter(id => id !== seeded.members.admin && id !== retired)
     const P = candidates[w.pick % candidates.length]
     const before = await snapshotAll(db, bucket)
     const formerRow = before.d1.members.find(r => r.id === P)!

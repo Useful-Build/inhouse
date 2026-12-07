@@ -13,7 +13,6 @@ import { readSql, writeSql } from './db.ts'
 const dana = actor('memberA')
 const leo = actor('memberB')
 const admin = actor('admin')
-const inhouse = actor('inhouse')
 test.describe.configure({ mode: 'serial' })
 
 const mid = () => `mem_${randomBytes(16).toString('base64url')}`
@@ -68,10 +67,6 @@ test('GET /api/memory shows active team facts and the caller\'s own, never waiti
   // A line carries its scope and rev.
   const line = (await read(request, dana)).personal.find((x: { key: string }) => x.key === ids.danaActive)
   expect(line).toMatchObject({ text: 'E2E Dana prefers a table.', scope: 'person', rev: 1 })
-})
-
-test('the Inhouse team is refused the memory page (one door)', async ({ request }) => {
-  expectError(await call(request, inhouse, 'GET', '/api/memory'), 403, 'forbidden')
 })
 
 test('a member forgets their own fact, it leaves the page, and undoing brings it back at once', async ({ request }) => {

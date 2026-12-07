@@ -205,14 +205,13 @@ async function prefixesOf(db: D1Database, entry: TableEntry, scope: ExportScope,
   switch (p.kind) {
     case 'whole': return [entry.name]
     case 'own_objects': {
-      if (caller.kind !== 'person') return []
       const prefix = personPrefix(entry, caller.memberId)
       if (prefix === null) throw new Error(`export: ${entry.name} is own_objects but has no <memberId> pattern`)
       return [prefix]
     }
     case 'own_chat_files':
       if (entry.name !== 'files/') throw new Error(`export: ${entry.name} is own_chat_files but isn't files/`)
-      return caller.kind === 'person' ? ownChatPrefixes(db, caller.memberId, m) : []
+      return ownChatPrefixes(db, caller.memberId, m)
     case 'rows': throw new Error(`export: ${entry.name} is an R2 store with a rows policy`)
   }
 }
@@ -244,7 +243,7 @@ function share(entry: TableEntry, caller: ExportCaller): 'all' | 'part' | 'none'
   switch (p.kind) {
     case 'whole': return 'all'
     case 'rows': return p.where(caller) === null ? 'none' : 'part'
-    case 'own_objects': case 'own_chat_files': return caller.kind === 'person' ? 'part' : 'none'
+    case 'own_objects': case 'own_chat_files': return 'part'
   }
 }
 

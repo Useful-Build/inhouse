@@ -7,7 +7,7 @@
 //  4. a pause or resume writes no line, or a line by someone else; resume starts anything;
 //  5. a run token on `/api/*` authorises anything (no handler or auth file reads it);
 //  6. routes 32 and 33: a person (an Admin too) sees another person's run or trace (a Member's or another Admin's), or
-//     reaches `requireObject` with it; Inhouse reads any run; the smoke member sees others' runs.
+//     reaches `requireObject` with it; the smoke member sees others' runs.
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -137,7 +137,7 @@ describe('route 29: send a turn', () => {
     expect(await turnRow(r.body.turnId as string)).toMatchObject({ max_turns: 50, web_fetch_json: '[]', web_search: null })
   })
 
-  it('an empty t:webfetch with the mode set to list is no host ([]): the Inhouse team can still keep a brand to none (P8a S)', async () => {
+  it('an empty t:webfetch with the mode set to list is no host ([]): an Admin can still keep a brand to none (P8a S)', async () => {
     await setting('t:webfetch', '')
     await setting('t:webfetch_mode', 'list')
     const id = `c-${uniq()}`
@@ -155,7 +155,7 @@ describe('route 29: send a turn', () => {
   })
 
   it("the brand's t:websearch switch (an Admin's since M1-F) reaches the turn", async () => {
-    await db.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 't:websearch', 'true', 1, ?, 'm_inhouse', 'r')").bind(T).run()
+    await db.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 't:websearch', 'true', 1, ?, 'm_admin', 'r')").bind(T).run()
     const id = `c-${uniq()}`
     await chat(id, alice)
     const r = await send(sendPriced, alice, id, { clientTurnKey: key(), text: 'hi', model: 'haiku' })
@@ -199,12 +199,6 @@ describe('routes 35-37: pause and resume (failure 4)', () => {
     expect(await lines()).toEqual([{ actor_id: admin, action: 'agent.paused' }, { actor_id: admin, action: 'agent.resumed' }])
   })
 
-  it('an Inhouse emergency pause is audited with the Inhouse member as the actor (item 19)', async () => {
-    const inhouse: Principal = { kind: 'inhouse', memberId: admin, subject: 'sub-ih', requestId: 'req-ih', expMs: 4_102_444_800_000 }
-    expect((await call(pauseAgent, inhouse, { method: 'POST', path: '/api/pause', body: {} })).body).toMatchObject({ paused: true, by: admin })
-    expect(await lines()).toEqual([{ actor_id: admin, action: 'agent.paused' }])
-  })
-
   it('a body is refused', async () => {
     expect((await call(pauseAgent, personPrincipal(admin, 'admin'), { method: 'POST', path: '/api/pause', body: { paused: true } })).status).toBe(400)
     expect(await lines()).toEqual([])
@@ -231,10 +225,9 @@ describe('a run token never authorises /api/* (failure 5)', () => {
 })
 
 describe('routes 32 and 33: active runs and traces (failure 6)', () => {
-  const inhouse: Principal = { kind: 'inhouse', memberId: admin, subject: 'sub-ih', requestId: 'req-ih', expMs: 4_102_444_800_000 }
   const runsOf = (r: { body: Record<string, unknown> }) => (r.body.runs as { runId: string }[]).map(x => x.runId)
 
-  it("each person sees their own runs only, an Admin included; the Inhouse team none; smoke its own", async () => {
+  it("each person sees their own runs only, an Admin included; smoke its own", async () => {
     // A monthly cap, so each turn reserves and its run stays live: an ended run whose turns are in D1 isn't active
     // (the projection flushes them; without a cap every turn ends `cap_reached` at once).
     await setting('s:cap', '$320')
@@ -260,14 +253,13 @@ describe('routes 32 and 33: active runs and traces (failure 6)', () => {
     const asAdmin2 = await call(activeRuns, personPrincipal(admin2, 'admin'), { path: '/api/runs/active' })
     expect(runsOf(asAdmin2)).toContain(ids.e)
     expect(runsOf(asAdmin2)).not.toContain(ids.d)
-    expect(await call(activeRuns, inhouse, { path: '/api/runs/active' })).toEqual({ status: 403, body: { error: { code: 'forbidden' } }, objects: [] })
     const smoke: Principal = { kind: 'service', name: 'smoke', memberId: alice, requestId: 'req-smoke' }
     const asSmoke = await call(activeRuns, smoke, { path: '/api/runs/active' })
     expect(runsOf(asSmoke)).toContain(ids.a)
     expect(runsOf(asSmoke)).not.toContain(ids.b)
   })
 
-  it("a trace is its owner's alone (another person's is 404 before the object check); the Inhouse team is refused", async () => {
+  it("a trace is its owner's alone (another person's is 404 before the object check)", async () => {
     const id = `c-${uniq()}`
     await chat(id, alice)
     const sent = await send(sendPriced, alice, id, { clientTurnKey: key(), text: 'what sold best?', model: 'sonnet' })
@@ -284,7 +276,6 @@ describe('routes 32 and 33: active runs and traces (failure 6)', () => {
       expect(other.objects).toEqual([])
     }
     expect((await call(getTrace, personPrincipal(alice, 'member'), { path: '/api/traces/c1', params: { id: 'c1' } })).status).toBe(404)
-    expect(await call(getTrace, inhouse, { path: `/api/traces/${runId}`, params: { id: runId } })).toEqual({ status: 403, body: { error: { code: 'forbidden' } }, objects: [] })
   })
 
   // One door (plan 2.5): an Admin gets the same refusal as a Member on another person's run and trace, a Member's or

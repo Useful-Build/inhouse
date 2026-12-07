@@ -7,9 +7,9 @@
 // - Everything in it comes from the Worker's own access config (`INHOUSE_ACCESS`), never from the request: not the
 //   `Host`, not a header, not the query. So it is the same whatever the caller says, and an unreadable config is a 503,
 //   not a document built from a guess. The query is never read, logged or echoed.
-// - `client_id` is the document's own address on the brand's host (the draft requires them equal); the two return
-//   addresses are the Inhouse team's and the brand's (`/api/connect/callback` on each), which the hub's two configured
-//   addresses (`CONNECT_REDIRECT_URI`, `CONNECT_REDIRECT_URI_BRAND`) must match exactly. A public client: no secret.
+// - `client_id` is the document's own address on the app's host (the draft requires them equal); the one return
+//   address is `/api/connect/callback` there, which the hub's configured address (`CONNECT_REDIRECT_URI`) must match
+//   exactly. A public client: no secret.
 // - No cookie and no redirect, on any path through here.
 import { loadAccessConfig } from '../../auth/config.ts'
 import { apiError, apiJson } from '../../http.ts'
@@ -25,8 +25,6 @@ export interface PublicContext {
 /** Route 170. A missing or invalid access config is 503 `unavailable` (`loadAccessConfig` logs the failing paths once). */
 export async function getClientId(c: PublicContext): Promise<Response> {
   const config = loadAccessConfig(c.env.INHOUSE_ACCESS)
-  const brand = config?.apps.find(a => a.name === 'brand')
-  const inhouse = config?.apps.find(a => a.name === 'inhouse')
-  if (!brand || !inhouse) return apiError('unavailable')
-  return apiJson(clientIdDocument(brand.origin, inhouse.origin))
+  if (!config) return apiError('unavailable')
+  return apiJson(clientIdDocument(config.origin))
 }

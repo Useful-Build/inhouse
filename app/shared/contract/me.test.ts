@@ -1,4 +1,4 @@
-// MeSchema's failure modes first: an unknown CanKey, a missing CanKey and a role outside the three must all fail.
+// MeSchema's failure modes first: an unknown CanKey, a missing CanKey and a role outside the two must all fail.
 import { describe, expect, it } from 'vitest'
 import { fc, test } from '@fast-check/vitest'
 import { CanKeySchema, MeSchema, RoleSchema } from './me.ts'
@@ -17,7 +17,7 @@ const valid = {
 describe('MeSchema', () => {
   it('accepts a whole Me', () => {
     expect(MeSchema.safeParse(valid).success).toBe(true)
-    expect(MeSchema.safeParse({ ...valid, role: 'inhouse' }).success).toBe(true)
+    expect(MeSchema.safeParse({ ...valid, role: 'member' }).success).toBe(true)
   })
 
   test.prop([fc.string().filter(s => !(keys as readonly string[]).includes(s) && s !== '__proto__')])(
@@ -32,12 +32,15 @@ describe('MeSchema', () => {
   })
 
   test.prop([fc.string().filter(s => !(RoleSchema.options as readonly string[]).includes(s))])(
-    'rejects a role outside the three', role => {
+    'rejects a role outside the two', role => {
       expect(MeSchema.safeParse({ ...valid, role }).success).toBe(false)
     })
 
   it('rejects approver as a role (approving is a job, not a role)', () => {
     expect(MeSchema.safeParse({ ...valid, role: 'approver' }).success).toBe(false)
+  })
+  it('rejects the retired team role', () => {
+    expect(MeSchema.safeParse({ ...valid, role: 'inhouse' }).success).toBe(false)
   })
 
   it('rejects wrong shapes of photoUrl and email', () => {
@@ -46,6 +49,6 @@ describe('MeSchema', () => {
   })
   it('rejects an unknown top-level key, the old support grant included', () => {
     expect(MeSchema.safeParse({ ...valid, isAdmin: true }).success).toBe(false)
-    for (const role of ['member', 'admin', 'inhouse']) expect(MeSchema.safeParse({ ...valid, role, grant: null }).success).toBe(false)
+    for (const role of ['member', 'admin']) expect(MeSchema.safeParse({ ...valid, role, grant: null }).success).toBe(false)
   })
 })

@@ -32,24 +32,19 @@ let u = 0
 const uniq = () => `${++u}-${Math.random().toString(36).slice(2, 7)}`
 let admin: string
 let member: string
-let inhouse: string
 
 beforeEach(async () => {
   await reset(db)
   const k = uniq()
   admin = await person(stores, { email: `adm-${k}@example.test`, subject: `sadm-${k}`, role: 'admin' })
   member = await person(stores, { email: `mem-${k}@example.test`, subject: `smem-${k}`, role: 'member' })
-  inhouse = (await stores.members.resolveInhouse({ subject: `sinh-${k}`, email: `inh-${k}@example.test`, requestId: `r-${k}`, nowMs: 1_800_000_000_000 })).memberId
 })
 
 const put = (scope: SettingScope, key: string, body: unknown, who = admin, role: 'member' | 'admin' = 'admin', s: Stores = stores) => {
   const { c, objects } = ctx(s, personPrincipal(who, role), { method: 'PUT', path: `/api/settings/${scope}/${encodeURIComponent(key)}`, params: { key }, body })
   return { res: PUT[scope](c), objects }
 }
-const inhousePut = (key: string, body: unknown, s: Stores = stores) => {
-  const { c, objects } = ctx(s, { kind: 'inhouse', memberId: inhouse, subject: 'sub-inhouse', requestId: `r-${uniq()}`, expMs: 4_102_444_800_000 }, { method: 'PUT', path: `/api/settings/technical/${key}`, params: { key }, body })
-  return { res: putTechnicalSetting(c), objects }
-}
+const techPut = (key: string, body: unknown, s: Stores = stores) => put('technical', key, body, admin, 'admin', s)
 const json = async (r: Response | Promise<Response>) => {
   const res = await r
   return { status: res.status, body: (await res.json()) as Record<string, unknown> }
@@ -71,9 +66,9 @@ describe('scopes (failure 1)', () => {
     },
   )
   it('refuses an unknown key, a model or job id nobody knows (failure 7) with 404', async () => {
-    for (const key of ['nope', 'tm:gpt-x:on', 'l:unknownjob', 'r:daily']) expect((await json(inhousePut(key, { value: 'off', ifRev: 0 }).res)).status).toBe(404)
-    expect((await json(inhousePut('tm:fable:on', { value: 'off', ifRev: 0 }).res)).status).toBe(200)
-    expect((await json(inhousePut('l:returns', { value: true, ifRev: 0 }).res)).status).toBe(200)
+    for (const key of ['nope', 'tm:gpt-x:on', 'l:unknownjob', 'r:daily']) expect((await json(techPut(key, { value: 'off', ifRev: 0 }).res)).status).toBe(404)
+    expect((await json(techPut('tm:fable:on', { value: 'off', ifRev: 0 }).res)).status).toBe(200)
+    expect((await json(techPut('l:returns', { value: true, ifRev: 0 }).res)).status).toBe(200)
   })
 })
 
@@ -111,7 +106,7 @@ describe('with the real object gate (failure 2)', () => {
     return { run: () => PUT[scope](c), gate }
   }
   it('the host list is the brand\'s (an Admin saves it on route 10, a Member can\'t, route 12 has no such key); the mode that opens every host is a technical key', async () => {
-    expect((await json(inhousePut('t:webfetch', { value: 'docs.example.com', ifRev: 0 }).res)).body).toEqual({ error: { code: 'not_found', reason: 'wrong_scope' } })
+    expect((await json(techPut('t:webfetch', { value: 'docs.example.com', ifRev: 0 }).res)).body).toEqual({ error: { code: 'not_found', reason: 'wrong_scope' } })
     expect((await put('brand', 't:webfetch', { value: 'docs.example.com\nshop.example.com', ifRev: 0 }).res).status).toBe(200)
     expect((await put('brand', 't:webfetch', { value: 'not a host!', ifRev: 1 }).res).status).toBe(400)
     // The mode is not a brand key (wrong scope on route 10); route 12 takes it.
@@ -120,7 +115,7 @@ describe('with the real object gate (failure 2)', () => {
   })
   it('web search and reading web pages are brand switches: an Admin flips them on route 10, only a switch value is taken, and route 12 has neither', async () => {
     for (const key of ['t:websearch', 't:webfetch_on']) {
-      expect((await json(inhousePut(key, { value: true, ifRev: 0 }).res)).body, key).toEqual({ error: { code: 'not_found', reason: 'wrong_scope' } })
+      expect((await json(techPut(key, { value: true, ifRev: 0 }).res)).body, key).toEqual({ error: { code: 'not_found', reason: 'wrong_scope' } })
       expect((await put('brand', key, { value: true, ifRev: 0 }).res).status, key).toBe(200)
       expect((await put('brand', key, { value: 'on', ifRev: 1 }).res).status, key).toBe(400)
       expect((await put('brand', key, { value: false, ifRev: 1 }).res).status, key).toBe(200)
@@ -166,7 +161,7 @@ describe('the mark "members can approve", t:mcp_member_approve (Stage 2 S-40, PR
     const before = await snapshot(db)
     expect(await json(put('personal', KEY, { value: 'mcp:notes', ifRev: 0 }, member, 'member').res)).toEqual({ status: 404, body: { error: { code: 'not_found', reason: 'wrong_scope' } } })
     expect(await json(put('personal', KEY, { value: 'mcp:notes', ifRev: 0 }, admin, 'admin').res)).toEqual({ status: 404, body: { error: { code: 'not_found', reason: 'wrong_scope' } } })
-    expect(await json(inhousePut(KEY, { value: 'mcp:notes', ifRev: 0 }).res)).toEqual({ status: 404, body: { error: { code: 'not_found', reason: 'wrong_scope' } } })
+    expect(await json(techPut(KEY, { value: 'mcp:notes', ifRev: 0 }).res)).toEqual({ status: 404, body: { error: { code: 'not_found', reason: 'wrong_scope' } } })
     expect(await snapshot(db)).toEqual(before)
   })
   it("an Admin's change writes one setting.changed line by the Admin, with the tool's id as it is (audit-safe); a bad value writes nothing", async () => {
@@ -212,9 +207,9 @@ describe('a demotion between the route\'s check and the write (failure 8, PR #91
     })
   }
 
-  it('an Admin still in role, and the Inhouse team, write as before', async () => {
+  it('an Admin still in role writes brand and technical settings as before', async () => {
     expect((await json(put('brand', 'g:tz', { value: 'Europe/Paris', ifRev: 0 }).res)).status).toBe(200)
-    expect((await json(inhousePut('tm:opus:on', { value: 'off', ifRev: 0 }).res)).status).toBe(200)
+    expect((await json(techPut('tm:opus:on', { value: 'off', ifRev: 0 }).res)).status).toBe(200)
   })
 })
 
@@ -253,7 +248,7 @@ describe('redaction (failure 4)', () => {
     expect(settingSpec(key)!.auditSafe).toBe(false)
     const before = await lastLineId(db)
     const ifRev = key === 'g:name' ? (await stores.members.get(member))!.rev : (await stores.settings.list('brand', scope)).find(r => r.key === key)?.rev ?? 0
-    const res = scope === 'personal' ? put(scope, key, { value: raw, ifRev }, member, 'member').res : inhousePut(key, { value: raw, ifRev }).res
+    const res = scope === 'personal' ? put(scope, key, { value: raw, ifRev }, member, 'member').res : techPut(key, { value: raw, ifRev }).res
     const out = await json(res)
     expect(out.status).toBe(200)
     const value = out.body.value as string
@@ -301,7 +296,7 @@ describe('one transaction (failure 6)', () => {
       () => put('brand', 's:alert', { value: '90%', ifRev: 1 }, admin, 'admin', broken).res,
       () => put('brand', 'g:tz', { value: 'Europe/Paris', ifRev: 0 }, admin, 'admin', broken).res,
       () => put('personal', 'g:name', { value: 'Never Example', ifRev: 2 }, member, 'member', broken).res,
-      () => inhousePut('stage', { value: 'Run', ifRev: 0 }, broken).res,
+      () => techPut('stage', { value: 'Run', ifRev: 0 }, broken).res,
     ]
     for (const run of cases) {
       const before = await snapshot(db)
@@ -323,7 +318,7 @@ describe('approvers (failure 7)', () => {
 describe('reads', () => {
   it('brand and technical share an owner but list only their own scope', async () => {
     await put('brand', 'g:tz', { value: 'Europe/Paris', ifRev: 0 }).res
-    await inhousePut('stage', { value: 'Act', ifRev: 0 }).res
+    await techPut('stage', { value: 'Act', ifRev: 0 }).res
     const brand = await json(GET.brand(ctx(stores, personPrincipal(member, 'member'), { path: '/api/settings/brand' }).c))
     const tech = await json(GET.technical(ctx(stores, personPrincipal(member, 'member'), { path: '/api/settings/technical' }).c))
     expect((brand.body.items as { key: string }[]).map(i => i.key)).toEqual(['g:tz'])

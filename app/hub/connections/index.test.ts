@@ -10,11 +10,11 @@ import { createMcpFixtures } from '../../test/upstreams/mcp/index'
 import { getConnection, listConnections, prepareConnection, removeConnection } from './gateway'
 import { INDEX_OBJECT } from './index'
 import { isStoredConnection } from './record'
-import { binding, ConnWorld, deferred, inhouse, server } from './testing/kit'
+import { binding, ConnWorld, deferred, firstAdmin, server } from './testing/kit'
 
 const world = () => new ConnWorld(createMcpFixtures().fetch)
-const prep = (w: ConnWorld, slug: string, b = binding()) => prepareConnection(w.deps(), server, { actor: inhouse, slug, binding: b })
-const remove = (w: ConnWorld, slug: string) => removeConnection(w.deps(), server, { actor: inhouse, accountId: `mcp:${slug}` })
+const prep = (w: ConnWorld, slug: string, b = binding()) => prepareConnection(w.deps(), server, { actor: firstAdmin, slug, binding: b })
+const remove = (w: ConnWorld, slug: string) => removeConnection(w.deps(), server, { actor: firstAdmin, accountId: `mcp:${slug}` })
 const listedIds = (w: ConnWorld) => (w.core(INDEX_OBJECT).indexList() as Promise<{ ok: true; value: { accountId: string }[] }>).then(r => r.value.map(e => e.accountId))
 const liveIds = (w: ConnWorld) => [...w.stores.keys()].filter(id => id !== INDEX_OBJECT).filter(id => {
   const raw = w.raw(id)
@@ -40,7 +40,7 @@ describe('prepare, list, remove', () => {
     expect(removeOrder).toEqual(['mcp:helpdesk.removeConnection', `${INDEX_OBJECT}.indexRemove`])
     expect(await listConnections(w.deps(), server)).toEqual({ ok: true, value: [] })
     expect(w.raw('mcp:helpdesk')).toMatchObject({ v: 3, removed: true, reason: 'removed', generation: 2 })
-    expect(await getConnection(w.deps(), server, { actor: inhouse, accountId: 'mcp:helpdesk' })).toMatchObject({ ok: false, error: { code: 'unknown_tool' } })
+    expect(await getConnection(w.deps(), server, { actor: firstAdmin, accountId: 'mcp:helpdesk' })).toMatchObject({ ok: false, error: { code: 'unknown_tool' } })
   })
 
   it('a removed slug is never prepared again, and its generation never goes back', async () => {
@@ -193,7 +193,7 @@ describe('a crash between record and index', () => {
       }
       await everyListedHasARecord(w)
       for (const id of await listedIds(w)) {
-        expect(await removeConnection(w.deps(), server, { actor: inhouse, accountId: id })).toMatchObject({ ok: true })
+        expect(await removeConnection(w.deps(), server, { actor: firstAdmin, accountId: id })).toMatchObject({ ok: true })
       }
       expect(await listedIds(w)).toEqual([])
       // A remove that crashed is finished by the next; a prepare that crashed before its index write leaves at most an

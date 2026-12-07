@@ -6,7 +6,7 @@
 //     requireObject: api.ts must turn that into 500, so the wiring can't pass with a skipped check;
 //  4. such a handler reads or writes a store before its requireObject (harmless while the owner is the caller, but a
 //     later owner-from-input change would read another person's data before the refusal);
-//  5. an Inhouse principal reads brand data at all (one door: there is no support grant), or its refusal writes a line;
+//  5. (retired: one actor signs in, a person or a service);
 //  6. the photo route's stricter CSP and caching are lost in api.ts's wrap, or another handler can loosen the site's.
 import { env as baseEnv } from 'cloudflare:workers'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -17,7 +17,7 @@ import { authenticate, checkAccess, checkOrigin } from '../auth/index.ts'
 import { mintPerson, mintService } from '../auth/test-issuer-mint.ts'
 import { routes } from '../routes.ts'
 import type { Handler, Route } from '../routes.ts'
-import { BRAND, INHOUSE, MONITOR_ID, SMOKE_ID, TEAM, authEnv, issuer } from '../testing/auth-fixtures.ts'
+import { BRAND, MONITOR_ID, SMOKE_ID, TEAM, authEnv, issuer } from '../testing/auth-fixtures.ts'
 import type { Issuer } from '../testing/auth-fixtures.ts'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import { openStores } from '../db/stores.ts'
@@ -30,12 +30,12 @@ const db = env.DB
 /** A member row's rev, read back: what a photo answer must carry. */
 const memberRev = async (id: string) => (await db.prepare('SELECT rev FROM members WHERE id = ?').bind(id).first<number>('rev'))!
 /** What sign-in itself calls; anything else is a handler's store call. */
-const AUTH_CALLS = new Set(['resolvePerson', 'resolveInhouse', 'serviceMember'])
+const AUTH_CALLS = new Set(['resolvePerson', 'serviceMember'])
 
 let good: Issuer
 let calls: string[] = []
 let k = 0
-let who: { admin: string; member: string; inhouse: string }
+let who: { admin: string; member: string }
 
 /** The stores with every method call recorded by name. */
 function recorded(s: Stores): Stores {
@@ -66,11 +66,11 @@ const call = async (path: string, init: Parameters<typeof send>[1]) => {
   const res = await send(path, init)
   return { status: res.status, body: (await res.json()) as Record<string, unknown> }
 }
-const token = (role: 'admin' | 'member' | 'inhouse') =>
-  mintPerson({ key: good.key.privateJwk, iss: TEAM, aud: role === 'inhouse' ? INHOUSE.aud : BRAND.aud, sub: `${role}-${k}`, email: `${role}-${k}@example.test` })
+const token = (role: 'admin' | 'member') =>
+  mintPerson({ key: good.key.privateJwk, iss: TEAM, aud: BRAND.aud, sub: `${role}-${k}`, email: `${role}-${k}@example.test` })
 const handlerCalls = () => calls.filter(c => !AUTH_CALLS.has(c))
 
-let tokens: { admin: string; member: string; inhouse: string; smoke: string }
+let tokens: { admin: string; member: string; smoke: string }
 
 beforeAll(async () => { good = await issuer() })
 beforeEach(async () => {
@@ -82,13 +82,12 @@ beforeEach(async () => {
     if (!('ok' in r)) throw new Error('invite')
   }
   tokens = {
-    admin: await token('admin'), member: await token('member'), inhouse: await token('inhouse'),
+    admin: await token('admin'), member: await token('member'),
     smoke: await mintService({ key: good.key.privateJwk, iss: TEAM, aud: BRAND.aud, clientId: SMOKE_ID }),
   }
-  // First requests bind the invites and make the Inhouse row.
+  // First requests bind the invites.
   const ids = await Promise.all((['admin', 'member'] as const).map(async r => (await stores.members.resolvePerson({ subject: `${r}-${k}`, email: `${r}-${k}@example.test`, requestId: 'r', nowMs: Date.now() })) as { ok: { memberId: string } }))
-  const ih = await stores.members.resolveInhouse({ subject: `inhouse-${k}`, email: `inhouse-${k}@example.test`, requestId: 'r', nowMs: Date.now() })
-  who = { admin: ids[0].ok.memberId, member: ids[1].ok.memberId, inhouse: ih.memberId }
+  who = { admin: ids[0].ok.memberId, member: ids[1].ok.memberId }
   calls = []
 })
 
@@ -109,7 +108,7 @@ describe('each wired route runs its handler (failure 1)', () => {
     expect((await call('/api/settings/personal', { token: tokens.smoke })).status).toBe(200)
     expect(await call('/api/settings/brand/g:tz', { method: 'PUT', token: tokens.admin, body: { value: 'Europe/Paris', ifRev: 0 } })).toMatchObject({ status: 200 })
     expect((await call('/api/settings/brand', { token: tokens.smoke })).body.items).toEqual([expect.objectContaining({ key: 'g:tz', value: 'Europe/Paris' })])
-    expect(await call('/api/settings/technical/stage', { method: 'PUT', token: tokens.inhouse, origin: INHOUSE.origin, body: { value: 'Act', ifRev: 0 } })).toMatchObject({ status: 200, body: { updatedBy: who.inhouse } })
+    expect(await call('/api/settings/technical/stage', { method: 'PUT', token: tokens.admin, body: { value: 'Act', ifRev: 0 } })).toMatchObject({ status: 200, body: { updatedBy: who.admin } })
     expect(await call('/api/settings/technical/tm:fable:on', { method: 'PUT', token: tokens.admin, body: { value: 'off', ifRev: 0 } })).toMatchObject({ status: 200 })
     expect((await call('/api/settings/technical', { token: tokens.member })).body.items).toEqual([
       expect.objectContaining({ key: 'stage', value: 'Act' }), expect.objectContaining({ key: 'tm:fable:on', value: 'off' }),
@@ -119,12 +118,9 @@ describe('each wired route runs its handler (failure 1)', () => {
 
 describe('a refused principal gets the access error before any store call (failure 2)', () => {
   const cases: [string, string, () => string, unknown, string?, string?][] = [
-    ['GET', '/api/audit/export.csv', () => tokens.inhouse, undefined, INHOUSE.origin],
     ['POST', '/api/members/invites', () => tokens.member, { name: 'X Example', email: 'x@example.test', role: 'admin' }],
     ['PUT', '/api/members/m_x/role', () => tokens.member, { role: 'admin', ifRev: 1 }],
     ['DELETE', '/api/members/m_x?ifRev=1', () => tokens.member, undefined],
-    ['GET', '/api/settings/personal', () => tokens.inhouse, undefined, INHOUSE.origin],
-    ['PUT', '/api/settings/personal/g:theme', () => tokens.inhouse, { value: 'Dark', ifRev: 0 }, INHOUSE.origin],
     ['PUT', '/api/settings/brand/g:tz', () => tokens.member, { value: 'Europe/Paris', ifRev: 0 }],
     ['GET', '/api/settings/technical', () => tokens.smoke, undefined],
     ['PUT', '/api/settings/technical/stage', () => tokens.member, { value: 'Run', ifRev: 0 }],
@@ -207,82 +203,6 @@ describe('routes 1 and 13 to 20 run their handlers (failure 1)', () => {
   })
 })
 
-describe('the Inhouse team never reads brand data (failure 5, one door)', () => {
-  it('routes 19 and 20 through api() on D1 are refused with no line and no store call; route 3 (baseline) still opens', async () => {
-    const before = (await db.prepare('SELECT COALESCE(MAX(id), 0) AS n FROM audit_log').first<number>('n'))!
-    expect(await call('/api/audit', { token: tokens.inhouse, origin: INHOUSE.origin })).toEqual({ status: 403, body: { error: { code: 'forbidden' } } })
-    expect((await send('/api/audit/export.csv', { token: tokens.inhouse, origin: INHOUSE.origin })).status).toBe(403)
-    expect(handlerCalls()).toEqual([])
-    const lines = (await db.prepare('SELECT actor_id, action FROM audit_log WHERE id > ? ORDER BY id').bind(before).all<{ actor_id: string; action: string }>()).results
-    expect(lines).toEqual([])
-    const list = await call('/api/members', { token: tokens.inhouse, origin: INHOUSE.origin })
-    expect(list.status).toBe(200)
-    expect((list.body.items as { id: string }[]).map(m => m.id)).toEqual(expect.arrayContaining([who.admin, who.member]))
-  })
-})
-
-describe('the Inhouse team holds every Admin control but the Admin role, each write audited as its own (decisions 19, 19b)', () => {
-  const mark = async () => (await db.prepare('SELECT COALESCE(MAX(id), 0) AS n FROM audit_log').first<number>('n'))!
-  const linesAfter = async (id: number) =>
-    (await db.prepare('SELECT actor_id, action, args_json FROM audit_log WHERE id > ? ORDER BY id').bind(id).all<{ actor_id: string; action: string; args_json: string }>()).results
-      .map(l => [l.actor_id, l.action, JSON.parse(l.args_json)])
-  const asInhouse = (path: string, init: Omit<Parameters<typeof send>[1], 'token' | 'origin'> = {}) => call(path, { ...init, token: tokens.inhouse, origin: INHOUSE.origin })
-
-  it('invites and removes a Member, and each line names the Inhouse member', async () => {
-    const before = await mark()
-    const invited = await asInhouse('/api/members/invites', { method: 'POST', body: { name: 'New Example', email: `ih-new-${k}@example.test`, role: 'member' } })
-    expect(invited).toMatchObject({ status: 201, body: { status: 'invited', role: 'member' } })
-    const id = invited.body.id as string
-    expect(await asInhouse(`/api/members/${id}?ifRev=1`, { method: 'DELETE' })).toMatchObject({ status: 200, body: { status: 'removed' } })
-    expect(await linesAfter(before)).toEqual([
-      [who.inhouse, 'member.invited', { memberId: id, role: 'member' }],
-      [who.inhouse, 'member.removed', { memberId: id }],
-    ])
-  })
-
-  it('invites and removes an Admin too, and each line names the Inhouse member', async () => {
-    const before = await mark()
-    const invited = await asInhouse('/api/members/invites', { method: 'POST', body: { name: 'New Example', email: `ih-adm-${k}@example.test`, role: 'admin' } })
-    expect(invited).toMatchObject({ status: 201, body: { status: 'invited', role: 'admin' } })
-    const id = invited.body.id as string
-    expect(await asInhouse(`/api/members/${id}?ifRev=1`, { method: 'DELETE' })).toMatchObject({ status: 200, body: { status: 'removed' } })
-    expect(await linesAfter(before)).toEqual([
-      [who.inhouse, 'member.invited', { memberId: id, role: 'admin' }],
-      [who.inhouse, 'member.removed', { memberId: id }],
-    ])
-    // The brand's sole active Admin is the one the Inhouse team can't remove: 409 last_admin, nothing changed, no line.
-    expect(await db.prepare("SELECT id FROM members WHERE kind = 'person' AND role = 'admin' AND status = 'active'").all()).toMatchObject({ results: [{ id: who.admin }] })
-    const rev = await memberRev(who.admin)
-    const refused = await mark()
-    expect(await asInhouse(`/api/members/${who.admin}?ifRev=${rev}`, { method: 'DELETE' })).toEqual({ status: 409, body: { error: { code: 'conflict', reason: 'last_admin' } } })
-    expect(await linesAfter(refused)).toEqual([])
-    expect(await memberRev(who.admin)).toBe(rev)
-  })
-  it('edits a brand setting, audited as the Inhouse member', async () => {
-    const before = await mark()
-    expect(await asInhouse('/api/settings/brand/g:tz', { method: 'PUT', body: { value: 'Europe/Paris', ifRev: 0 } })).toMatchObject({ status: 200, body: { key: 'g:tz', value: 'Europe/Paris', updatedBy: who.inhouse } })
-    const lines = await linesAfter(before)
-    expect(lines).toHaveLength(1)
-    expect(lines[0].slice(0, 2)).toEqual([who.inhouse, 'setting.changed'])
-    expect(lines[0][2]).toMatchObject({ scope: 'brand', key: 'g:tz' })
-  })
-  it('the role change is refused by the matrix, before any store call; an Admin still invites, promotes, demotes and removes an Admin', async () => {
-    const rev = await memberRev(who.admin)
-    expect(await asInhouse(`/api/members/${who.admin}/role`, { method: 'PUT', body: { role: 'member', ifRev: rev } })).toEqual({ status: 403, body: { error: { code: 'forbidden' } } })
-    expect(handlerCalls()).toEqual([])
-    const invited = await call('/api/members/invites', { method: 'POST', token: tokens.admin, body: { name: 'Second Example', email: `adm2-${k}@example.test`, role: 'admin' } })
-    expect(invited).toMatchObject({ status: 201, body: { role: 'admin' } })
-    const id = invited.body.id as string
-    expect(await call(`/api/members/${id}/role`, { method: 'PUT', token: tokens.admin, body: { role: 'member', ifRev: 1 } })).toMatchObject({ status: 200, body: { role: 'member' } })
-    expect(await call(`/api/members/${id}/role`, { method: 'PUT', token: tokens.admin, body: { role: 'admin', ifRev: 2 } })).toMatchObject({ status: 200, body: { role: 'admin' } })
-    expect(await call(`/api/members/${id}?ifRev=3`, { method: 'DELETE', token: tokens.admin })).toMatchObject({ status: 200, body: { status: 'removed' } })
-  })
-  it('never reads the audit log (brand data, one door)', async () => {
-    expect(await asInhouse('/api/audit')).toEqual({ status: 403, body: { error: { code: 'forbidden' } } })
-    expect(handlerCalls()).toEqual([])
-  })
-})
-
 describe('an Admin writes any technical setting (route 12)', () => {
   it('a model switch, a reset, its effort and another key all pass, each by the Admin; a Member is refused before any store call', async () => {
     expect(await call('/api/settings/technical/stage', { method: 'PUT', token: tokens.member, body: { value: 'Run', ifRev: 0 } })).toEqual({ status: 403, body: { error: { code: 'forbidden' } } })
@@ -299,17 +219,11 @@ describe('refused before any store call: routes 1 and 13 to 20 (failure 2)', () 
   const cases: [string, string, () => string, unknown, string?][] = [
     ['GET', '/api/health', () => tokens.member, undefined],
     ['GET', '/api/members/m_x/photo', () => tokens.smoke, undefined],
-    ['GET', '/api/audit', () => tokens.inhouse, undefined, INHOUSE.origin],
     ['GET', '/api/audit/export.csv', () => tokens.smoke, undefined],
   ]
   it.each(cases)('%s %s', async (method, path, tok, body, origin) => {
     const res = await call(path, { method, token: tok(), body, origin })
     expect(res.status).toBe(403)
-    expect(handlerCalls()).toEqual([])
-  })
-  it('PUT and DELETE /api/photo for Inhouse are 403 before any store call', async () => {
-    expect((await call('/api/photo', { method: 'PUT', token: tokens.inhouse, origin: INHOUSE.origin, raw: PNG, type: 'image/png' })).status).toBe(403)
-    expect((await call('/api/photo', { method: 'DELETE', token: tokens.inhouse, origin: INHOUSE.origin })).status).toBe(403)
     expect(handlerCalls()).toEqual([])
   })
 })

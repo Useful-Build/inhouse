@@ -10,7 +10,7 @@ import { HOSTS } from '../../test/upstreams/mcp/wire'
 const server: CallerScope = { kind: 'server', job: 'test', requestId: 'req-h' }
 type Method = (scope: CallerScope, req?: unknown) => Promise<HubResult<unknown>>
 const connect = (exports as unknown as Record<'ConnectGateway', Record<string, Method>>).ConnectGateway
-const actor = { kind: 'inhouse', memberId: 'mem_test_h' }
+const actor = { memberId: 'mem_test_h' }
 const OPEN = `https://${HOSTS.modern}/open/mcp`
 const binding = { transport: 'https', path: 'none', destinations: { mcp: OPEN, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }, settings: {} }
 

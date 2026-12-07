@@ -22,8 +22,8 @@ export type AuditEntry = z.infer<typeof AuditEntrySchema>
 /** Every action the log records. Closed: a new one is a contract change. */
 export const AuditActionSchema = z.enum([
   'member.invited', 'member.reinvited', 'member.bound', 'member.restored', 'member.role_changed', 'member.removed',
-  'inhouse.first_sign_in', 'setting.changed', 'photo.changed', 'photo.removed',
-  // An Admin's or the Inhouse team's pause and resume.
+  'setting.changed', 'photo.changed', 'photo.removed',
+  // An Admin's pause and resume.
   'agent.paused', 'agent.resumed',
   // An Admin forgets a team fact, or undoes that.
   'memory.forgotten', 'memory.restored',
@@ -241,7 +241,6 @@ const otherLines = [
   line('member.restored', member),
   line('member.role_changed', { ...member, from: MemberRoleSchema, to: MemberRoleSchema }),
   line('member.removed', member),
-  line('inhouse.first_sign_in', member),
   line('photo.changed', { type: PhotoTypeSchema, size: z.number().int().min(1).max(1024 * 1024) }),
   line('photo.removed', {}),
   line('agent.paused', {}),

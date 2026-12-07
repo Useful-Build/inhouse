@@ -20,13 +20,13 @@ import type { ReturnConfig } from '../../oauth/flow'
 import type { ProviderProfile } from '../../oauth/providers'
 import { shopifyReadProvider } from '../../packs/ecommerce-shopify/read-provider'
 
-/** The two return addresses the fixture login server and our ID page list (test/upstreams/mcp/as.ts). */
-export const RETURN: ReturnConfig = { inhouse: 'https://inhouse.example.com/api/connect/callback', brand: 'https://brand.example.com/api/connect/callback' }
+/** The one return address the fixture login server and our ID page list (test/upstreams/mcp/as.ts). */
+export const RETURN = 'https://brand.example.com/api/connect/callback'
 
 export const server: CallerScope = { kind: 'server', job: 'test', requestId: 'req-conn' }
 export const run: CallerScope = { kind: 'run', runId: 'run-1', principalId: 'p-1', requestId: 'req-conn' }
-export const inhouse: ConnectionActor = { kind: 'inhouse', memberId: 'mem_test_inhouse' }
-export const admin: ConnectionActor = { kind: 'admin', memberId: 'mem_test_admin' }
+export const firstAdmin: ConnectionActor = { memberId: 'mem_test_first_admin' }
+export const admin: ConnectionActor = { memberId: 'mem_test_admin' }
 
 export const OPEN = `${MODERN}/open/mcp`
 export const KEYED = `${MODERN}/key/mcp`
@@ -61,8 +61,8 @@ export class ConnWorld {
   around: Around = (_a, _m, call) => call()
   /** A connection call's per-request deadline (cores built after a change take it). */
   timeoutMs = 2_000
-  /** The hub's two return addresses; a test may unset either. */
-  connectReturn: ReturnConfig = { ...RETURN }
+  /** The hub's return address; a test may unset it. */
+  connectReturn: ReturnConfig = RETURN
   /** The named provider profiles; unset, the shipped list. A test pins one to the fixture login server. */
   providerProfiles: readonly ProviderProfile[] | undefined = undefined
   /** Every object and index call, in order. */

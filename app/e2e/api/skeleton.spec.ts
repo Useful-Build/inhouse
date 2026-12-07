@@ -5,7 +5,7 @@ import { appOrigin } from '../support/test-build/index.js'
 
 for (const [method, path] of [['GET', '/api/me'], ['GET', '/api/no-such-route'], ['POST', '/api/members/invites']] as const) {
   test(`${method} ${path} without a JWT is 401 unauthorized`, async ({ request }) => {
-    const res = await request.fetch(`${appOrigin('brand')}${path}`, { method, failOnStatusCode: false })
+    const res = await request.fetch(`${appOrigin()}${path}`, { method, failOnStatusCode: false })
     expect(res.status()).toBe(401)
     expect(await res.json()).toEqual({ error: { code: 'unauthorized' } })
     const headers = res.headers()

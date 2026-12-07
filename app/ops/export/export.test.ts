@@ -14,6 +14,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { SYSTEM_MEMBER_ID } from '../../server/db/ids.ts'
 import { openStores } from '../../server/db/stores.ts'
 import { seedBrand } from '../../server/seed/seed.ts'
+import { retiredKindRow } from '../../server/testing/retired-kind.ts'
 import type { Seeded } from '../../server/seed/seed.ts'
 import { newRunId, writeLogEntry } from '../delete/log.ts'
 import { addGrant, addLine, addPerson, addPhoto, addSetting, readLines, recordingDb, snapshotAll, token, writesAudit } from '../delete/test-support.ts'
@@ -268,7 +269,8 @@ describe('what export refuses (failure 5)', () => {
     expect(await planExport(d(), { kind: 'person', memberId: 'photos/' })).toEqual({ refused: 'bad_id' })
     expect(await planExport(d(), { kind: 'person', memberId: 'm_nobody' })).toEqual({ refused: 'not_found' })
     expect(await planExport(d(), { kind: 'person', memberId: SYSTEM_MEMBER_ID })).toEqual({ refused: 'not_person' })
-    expect(await planExport(d(), { kind: 'person', memberId: seeded.members.inhouse })).toEqual({ refused: 'not_person' })
+    const retired = await retiredKindRow(db, { subject: 'retired-team-sub', email: 'retired-team@example.test', nowMs: BASE })
+    expect(await planExport(d(), { kind: 'person', memberId: retired })).toEqual({ refused: 'not_person' })
   })
 
   it('throws by name on a store it has no reader for, and runs only from its own plan', async () => {

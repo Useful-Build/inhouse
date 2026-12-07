@@ -12,8 +12,8 @@ describe('notOnTeam', () => {
   })
   it('is false for any other failure, reason or state', () => {
     expect(notOnTeam(at({ status: 'error', error: 'forbidden' }))).toBe(false)
-    // A refusal for the wrong kind of account isn't "You're not on this team".
-    expect(notOnTeam(at({ status: 'error', error: 'forbidden', reason: 'wrong_kind' }))).toBe(false)
+    // A refusal for any other reason isn't "You're not on this team".
+    expect(notOnTeam(at({ status: 'error', error: 'forbidden', reason: 'bad_origin' }))).toBe(false)
     expect(notOnTeam(at({ status: 'error', error: 'offline', reason: 'not_invited' }))).toBe(false)
     expect(notOnTeam(at({ status: 'loading' }))).toBe(false)
     expect(notOnTeam(at({ status: 'ready' }))).toBe(false)

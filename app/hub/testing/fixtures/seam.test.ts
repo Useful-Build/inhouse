@@ -32,7 +32,7 @@ describe('the seam', () => {
   it('the login server fetches a Client ID Metadata Document through the seam (a test serves one by registering its host)', async () => {
     const url = `https://${BRAND}/oauth/client.json`
     const { challenge } = await pkcePair('seam')
-    const authorize = () => testUpstreamFetch(new Request(`https://login.mcp-fixtures.example.com/std/authorize?${new URLSearchParams({ response_type: 'code', client_id: url, redirect_uri: FIXTURE_REDIRECT_URIS[1], code_challenge: challenge, code_challenge_method: 'S256' })}`))
+    const authorize = () => testUpstreamFetch(new Request(`https://login.mcp-fixtures.example.com/std/authorize?${new URLSearchParams({ response_type: 'code', client_id: url, redirect_uri: FIXTURE_REDIRECT_URIS[0], code_challenge: challenge, code_challenge_method: 'S256' })}`))
     // Unregistered: the seam's 599 is a failed fetch, a refused path.
     expect((await authorize()).status).toBe(400)
     testUpstreams.set(BRAND, async req => (new URL(req.url).pathname === '/oauth/client.json' ? Response.json(clientDocument(url)) : new Response('no', { status: 404 })))

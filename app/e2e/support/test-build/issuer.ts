@@ -4,8 +4,8 @@
 // The private key never leaves the test runner. The token itself comes from server/auth/test-issuer-mint.ts, the
 // one minting helper the seed and the unit tests use too, so every test token has the same claims.
 // The `ship` workflow's test-build mode (SHIP=1) starts the test build itself: it makes the key pair and passes the
-// private JWK as a file (TEST_ISSUER_PRIVATE_JWK_FILE) and the origins as BASE_URL (brand) and TEST_BUILD_INHOUSE_URL
-// (inhouse). Those win when set, so `signIn` works there with no key from playwright.config.ts.
+// private JWK as a file (TEST_ISSUER_PRIVATE_JWK_FILE) and the app's one origin as BASE_URL. Those win when set, so
+// `signIn` works there with no key from playwright.config.ts.
 import { generateKeyPairSync, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type { JWK } from 'jose'
@@ -22,14 +22,14 @@ export const TEST_BUILD_WORKER_CONFIG = 'dist-product-test/inhouse_product/wrang
  * https://developers.cloudflare.com/workers/development-testing/multi-workers/ (read 2026-11-21)
  */
 export const TEST_BUILD_HUB_CONFIG = 'wrangler.hub.test.jsonc'
-/** The test build's port: its origins (`http://brand.localhost:<port>`) carry it. 8787 by default, as in wrangler.test.jsonc. */
+/** The test build's port: its origin (`http://brand.localhost:<port>`) carries it. 8787 by default, as in wrangler.test.jsonc. */
 export const testBuildPort = () => Number(process.env.E2E_TEST_BUILD_PORT ?? 8787)
 
 const PRIVATE_ENV = 'INHOUSE_TEST_ISSUER_PRIVATE_JWK'
 /** A file holding this run's private JWK (with `kid` and `alg`), made by whoever started the test build (`ship.yml`). */
 const PRIVATE_FILE_ENV = 'TEST_ISSUER_PRIVATE_JWK_FILE'
-/** Each app's origin, when the test build runs somewhere this process didn't configure (`ship.yml`). */
-const ORIGIN_ENV: Record<AppName, string> = { brand: 'BASE_URL', inhouse: 'TEST_BUILD_INHOUSE_URL' }
+/** The app's origin, when the test build runs somewhere this process didn't configure (`ship.yml`). */
+const ORIGIN_ENV = 'BASE_URL'
 const JWKS_ENV = 'INHOUSE_TEST_ISSUER_JWKS'
 
 /** The public JWKS (JSON text) for this run, making the key pair on the first call in the main process. */
@@ -45,8 +45,8 @@ export function testIssuerJwks(): string {
   return process.env[JWKS_ENV]!
 }
 
-export type AppName = 'brand' | 'inhouse'
-type AccessConfig = { teamDomain: string; apps: { name: AppName; origin: string; aud: string }[]; serviceTokens: Record<string, string> }
+/** The one Access app (server/auth/config.ts): its team domain, origin, audience and service tokens. */
+type AccessConfig = { teamDomain: string; origin: string; aud: string; serviceTokens: Record<string, string> }
 
 /** The test build's config source, relative to app/. The build copies its vars into TEST_BUILD_WORKER_CONFIG unchanged. */
 export const TEST_BUILD_CONFIG_SOURCE = 'wrangler.test.jsonc'
@@ -74,7 +74,7 @@ export function stripJsonc(text: string): string {
 }
 
 /**
- * INHOUSE_ACCESS for this run: the test build's own (from wrangler.test.jsonc, so it needs no build), with each origin
+ * INHOUSE_ACCESS for this run: the test build's own (from wrangler.test.jsonc, so it needs no build), with its origin
  * on the port the run uses.
  */
 export function testAccessConfig(): AccessConfig {
@@ -83,25 +83,18 @@ export function testAccessConfig(): AccessConfig {
   const raw = config.vars?.INHOUSE_ACCESS
   if (typeof raw !== 'string' || !raw) throw new Error(`${TEST_BUILD_CONFIG_SOURCE} has no INHOUSE_ACCESS var.`)
   const access = JSON.parse(raw) as AccessConfig
-  const port = String(testBuildPort())
-  for (const app of access.apps) {
-    const url = new URL(app.origin)
-    url.port = port
-    app.origin = url.origin
+  if (typeof access.origin !== 'string' || typeof access.aud !== 'string' || 'apps' in access) {
+    throw new Error(`${TEST_BUILD_CONFIG_SOURCE}'s INHOUSE_ACCESS is not the one app ({ teamDomain, origin, aud }, no apps list).`)
   }
-  return access
+  const url = new URL(access.origin)
+  url.port = String(testBuildPort())
+  return { ...access, origin: url.origin }
 }
 
-const app = (name: AppName) => {
-  const found = testAccessConfig().apps.find(a => a.name === name)
-  if (!found) throw new Error(`The test build's INHOUSE_ACCESS has no "${name}" app.`)
-  return found
-}
-
-/** The app's origin in this run, e.g. `http://brand.localhost:8787`: BASE_URL (brand) or TEST_BUILD_INHOUSE_URL (inhouse) when set. */
-export const appOrigin = (name: AppName) => {
-  const given = process.env[ORIGIN_ENV[name]]
-  return given ? new URL(given).origin : app(name).origin
+/** The app's origin in this run, e.g. `http://brand.localhost:8787`: BASE_URL when set. */
+export const appOrigin = (): string => {
+  const given = process.env[ORIGIN_ENV]
+  return given ? new URL(given).origin : testAccessConfig().origin
 }
 
 /** This run's private key: TEST_ISSUER_PRIVATE_JWK_FILE when set, else the one playwright.config.ts made. */
@@ -115,11 +108,12 @@ function privateJwk(): JWK {
 }
 
 /**
- * The header Access would set for this person on this app: `Cf-Access-Jwt-Assertion` with a JWT from the test issuer.
- * `memberKey` is the seeded person's subject (W2's seed names them; its email is `<memberKey>@example.test`).
+ * The header Access would set for this person on the app: `Cf-Access-Jwt-Assertion` with a JWT from the test issuer.
+ * `memberKey` is the seeded person's subject (W2's seed names them; its email is `<memberKey>@example.test`). `aud` is
+ * the app's unless a spec asks for another Access application's (a token the Worker must refuse).
  */
-export async function signIn(memberKey: string, appName: AppName): Promise<Record<string, string>> {
+export async function signIn(memberKey: string, aud = testAccessConfig().aud): Promise<Record<string, string>> {
   const jwk = privateJwk()
-  const jwt = await mintPerson({ key: jwk, aud: app(appName).aud, sub: memberKey, email: `${memberKey}@example.test` })
+  const jwt = await mintPerson({ key: jwk, aud, sub: memberKey, email: `${memberKey}@example.test` })
   return { 'Cf-Access-Jwt-Assertion': jwt }
 }

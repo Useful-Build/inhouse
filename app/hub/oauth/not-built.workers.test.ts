@@ -14,7 +14,7 @@ const run: CallerScope = { kind: 'run', runId: 'run-1', principalId: 'p-1', requ
 const gateway = exports as unknown as Record<'ConnectGateway', Record<string, (scope: CallerScope, req?: unknown) => Promise<HubResult<unknown>>>>
 
 /** Each hooked method, with a well-formed request. The list is typed so a method missing here fails the typecheck. */
-const actor = { kind: 'inhouse', memberId: 'mem_test_0001' }
+const actor = { memberId: 'mem_test_0001' }
 // The describes below cover detect and the check, setTrusted, listConnectionTools and confirmConnectionTools,
 // listWriteTools, startConnectionSignIn and setConnectionCredential. Every connection
 // method is built now: this describe pins the scope and shape refusals of the last one, and a connection never prepared.
@@ -30,7 +30,7 @@ describe('ConnectGateway: setConnectionCredential (M4-B) refuses a malformed req
     expect(await gateway.ConnectGateway[method]!(run, CREDENTIAL)).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: scope' } })
     expect(await gateway.ConnectGateway[method]!(server, { ...CREDENTIAL, actor: { kind: 'member', memberId: 'mem_test_0002' } })).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: req' } })
     // An Admin's hand-registered app reaches the connection's object, as the Inhouse team's does.
-    const app = { ...CREDENTIAL, actor: { kind: 'admin', memberId: 'mem_test_0002' }, credential: { kind: 'client', clientId: 'c', clientSecret: 's' } }
+    const app = { ...CREDENTIAL, actor: { memberId: 'mem_test_0002' }, credential: { kind: 'client', clientId: 'c', clientSecret: 's' } }
     expect(await gateway.ConnectGateway[method]!(server, app)).toMatchObject({ ok: false, error: { code: 'unknown_tool' } })
   })
 })

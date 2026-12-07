@@ -18,7 +18,7 @@ import { auditInsert } from './audit.ts'
 import { SYSTEM_MEMBER_ID } from './ids.ts'
 import { stmt } from './sql.ts'
 import { NOTICE_INSERT_SQL } from '../notices/store.ts'
-import { lastLineId, linesSince, reqId } from './test-support.ts'
+import { lastLineId, linesSince, person, reqId } from './test-support.ts'
 import { openStores } from './stores.ts'
 import { syncConnections, toolConnectionStore } from './tool-connections.ts'
 import type { HubConnection, SyncExtension, ToolConnectionRow } from './tool-connections.ts'
@@ -47,13 +47,13 @@ const sync = (answer: unknown, extra: Partial<Parameters<typeof syncConnections>
   syncConnections({ db, ...hubOf(answer), requestId: reqId(), now: () => T, log: () => {}, ...extra })
 const rowsOf = async (ids: readonly string[]): Promise<ToolConnectionRow[]> =>
   (await db.prepare(`SELECT * FROM tool_connections WHERE account_id IN (${ids.map(() => '?').join(', ')}) ORDER BY account_id`).bind(...ids).all<ToolConnectionRow>()).results
-/** An Inhouse team member (the routes' writer). */
-let inhouseId = ''
-const at = (nowMs = T) => ({ actorId: inhouseId, requestId: reqId(), nowMs })
+/** An Admin (the routes' writer). */
+let adminId = ''
+const at = (nowMs = T) => ({ actorId: adminId, requestId: reqId(), nowMs })
 
 beforeAll(async () => {
-  const s = `ih-r2-${Math.random().toString(36).slice(2, 8)}`
-  inhouseId = (await openStores(env).members.resolveInhouse({ subject: s, email: `${s}@example.test`, requestId: reqId(), nowMs: T })).memberId
+  const s = `ad-r2-${Math.random().toString(36).slice(2, 8)}`
+  adminId = await person(openStores(env), { email: `${s}@example.test`, subject: s, role: 'admin' })
 })
 
 beforeEach(async () => {
@@ -428,8 +428,8 @@ describe('the routes\' writes', () => {
     await store.prepared(view(b), { name: 'Desk', about: 'Help' }, at())
     const lines = (await linesSince(db, since)).filter(l => [`mcp:${a}`, `mcp:${b}`].includes(l.target_id ?? ''))
     expect(lines.map(l => [l.action, l.target_id, l.actor_id, JSON.parse(l.args_json)])).toEqual([
-      ['connection.prepared', `mcp:${a}`, inhouseId, { accountId: `mcp:${a}`, transport: 'https', path: 'none', generation: 1 }],
-      ['connection.prepared', `mcp:${b}`, inhouseId, { accountId: `mcp:${b}`, transport: 'https', path: 'none', generation: 1 }],
+      ['connection.prepared', `mcp:${a}`, adminId, { accountId: `mcp:${a}`, transport: 'https', path: 'none', generation: 1 }],
+      ['connection.prepared', `mcp:${b}`, adminId, { accountId: `mcp:${b}`, transport: 'https', path: 'none', generation: 1 }],
     ])
     expect(await rowsOf([`mcp:${a}`, `mcp:${b}`])).toMatchObject([{ name: 'Notes', prepared_generation: 1 }, { name: 'Desk', about: 'Help', prepared_generation: 1 }])
   })

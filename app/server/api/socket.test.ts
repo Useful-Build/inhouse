@@ -5,7 +5,7 @@
 //  2. a plain GET answers 2xx (the route only upgrades) or reaches the object;
 //  3. a principal header the browser sent reaches the object (a socket for someone else's runs);
 //  4. a version this build doesn't speak streams anything (must close `4409`);
-//  5. the Inhouse team gets a socket at all (one door: there is no support grant);
+//  5. an upgrade on any host but the app's gets a socket, or reaches a store (must be 401 first);
 //  6. an Admin's socket follows a run that isn't theirs (a Member's, another Admin's or a routine's, owned by the routine
 //     principal), or is refused differently from a Member's.
 import { runInDurableObject } from 'cloudflare:test'
@@ -17,7 +17,7 @@ import { routes } from '../routes.ts'
 import { accessMatrix } from '../access-matrix.ts'
 import { authenticate, checkAccess, checkOrigin } from '../auth/index.ts'
 import { mintPerson } from '../auth/test-issuer-mint.ts'
-import { BRAND, INHOUSE, TEAM, authEnv, fakeStores, issuer } from '../testing/auth-fixtures.ts'
+import { BRAND, OTHER_HOST, TEAM, authEnv, fakeStores, issuer } from '../testing/auth-fixtures.ts'
 import type { Issuer } from '../testing/auth-fixtures.ts'
 import { brandAgent } from '../do/brand-agent/client.ts'
 import { PRINCIPAL_HEADER } from '../do/brand-agent/sockets.ts'
@@ -37,8 +37,8 @@ function setup() {
     api(parts, new Request(`${origin}${path}`, { headers }), env, ctx, 'req-sock')
   return { call, calls: s.calls }
 }
-const jwt = (who: 'member' | 'admin' | 'admin2' | 'inhouse') =>
-  mintPerson({ key: good.key.privateJwk, iss: TEAM, aud: who === 'inhouse' ? INHOUSE.aud : BRAND.aud, sub: who, email: `${who}@example.test` })
+const jwt = (who: 'member' | 'admin' | 'admin2') =>
+  mintPerson({ key: good.key.privateJwk, iss: TEAM, aud: BRAND.aud, sub: who, email: `${who}@example.test` })
 const upgrade = { Upgrade: 'websocket' }
 const quiet = () => {
   vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -75,7 +75,7 @@ describe('route 34 (4.10)', () => {
     const signedIn = { ...upgrade, 'Cf-Access-Jwt-Assertion': await jwt('member') }
     for (const headers of [
       signedIn,
-      { ...signedIn, Origin: INHOUSE.origin },
+      { ...signedIn, Origin: OTHER_HOST },
       { ...signedIn, Origin: `${BRAND.origin}/` },
       { ...signedIn, Origin: BRAND.origin, 'Sec-Fetch-Site': 'cross-site' },
       { ...signedIn, Origin: BRAND.origin, 'Sec-Fetch-Site': 'same-site' },
@@ -118,12 +118,13 @@ describe('route 34 (4.10)', () => {
     expect(await closed).toEqual({ close: 4409 })
   })
 
-  it('the Inhouse team is 403 forbidden: no socket (one door)', async () => {
+  it("an upgrade on any host but the app's is 401 before any store call: no socket", async () => {
     quiet()
-    const { call } = setup()
-    const refused = await call(INHOUSE.origin, '/api/socket?v=1', { ...upgrade, Origin: INHOUSE.origin, 'Cf-Access-Jwt-Assertion': await jwt('inhouse') })
-    expect(refused.status).toBe(403)
-    expect(await refused.json()).toEqual({ error: { code: 'forbidden' } })
+    const { call, calls } = setup()
+    const refused = await call(OTHER_HOST, '/api/socket?v=1', { ...upgrade, Origin: OTHER_HOST, 'Cf-Access-Jwt-Assertion': await jwt('member') })
+    expect(refused.status).toBe(401)
+    expect(refused.webSocket).toBeNull()
+    expect(calls.resolvePerson).toEqual([])
     vi.restoreAllMocks()
   })
 

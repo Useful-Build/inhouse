@@ -24,10 +24,10 @@ import { CLIENT_DOC_URL, fixtures, MODERN } from '../testing/fixtures/kit'
 import { prepareConnection } from '../connections/gateway'
 import { connectionHooks, objectOps } from '../connections/hooks'
 import { rebound, type ConnectionRecord } from '../connections/record'
-import { admin, ConnWorld, inhouse, RETURN, server } from '../connections/testing/kit'
+import { admin, ConnWorld, firstAdmin, RETURN, server } from '../connections/testing/kit'
 import { buildRegistry } from '../registry/registry'
 import * as G from './gateway'
-import { issRefusal, MAX_SCOPES, returnAddressFor, scopesFrom, signInCredential, type StoredClients } from './flow'
+import { clientIdPage, issRefusal, MAX_SCOPES, returnAddress, scopesFrom, signInCredential, type StoredClients } from './flow'
 import { TOKEN_TIMEOUT_MS } from './http'
 import { ringJson } from '../signin/testing/kit'
 import { removeConnection } from '../connections/gateway'
@@ -63,12 +63,12 @@ function world(fx: McpFixtures = fixtures()): World {
 }
 
 async function prep(w: ConnWorld, slug: string, d: ConnectionDestinations): Promise<string> {
-  const r = await prepareConnection(w.deps(), server, { actor: inhouse, slug, binding: { transport: 'https', path: 'signin', destinations: d, settings: {} } })
+  const r = await prepareConnection(w.deps(), server, { actor: firstAdmin, slug, binding: { transport: 'https', path: 'signin', destinations: d, settings: {} } })
   expect(r.ok, JSON.stringify(r)).toBe(true)
   return `mcp:${slug}`
 }
 
-const start = (w: ConnWorld, accountId: string, actor: ConnectionActor = inhouse) => w.deps().hooks.startConnectionSignIn({ deps: w.deps() }, { actor, accountId })
+const start = (w: ConnWorld, accountId: string, actor: ConnectionActor = firstAdmin) => w.deps().hooks.startConnectionSignIn({ deps: w.deps() }, { actor, accountId })
 
 type Started = { authorizeUrl: string; host: string; expiresAt: { ms: number } }
 const started = (r: HubResult<unknown>): Started => {
@@ -83,12 +83,11 @@ async function authorize(fx: McpFixtures, url: string): Promise<URL> {
   return new URL(res.headers.get('Location')!)
 }
 
-const complete = (w: ConnWorld, accountId: string, cb: URL, over: { memberId?: string; actorKind?: unknown; iss?: unknown } = {}) =>
+const complete = (w: ConnWorld, accountId: string, cb: URL, over: { memberId?: string; iss?: unknown } = {}) =>
   w.core(accountId).completeConnect({
     state: cb.searchParams.get('state')!,
     code: cb.searchParams.get('code')!,
-    memberId: over.memberId ?? inhouse.memberId,
-    actorKind: 'actorKind' in over ? over.actorKind : 'inhouse',
+    memberId: over.memberId ?? firstAdmin.memberId,
     iss: 'iss' in over ? over.iss : cb.searchParams.getAll('iss').length > 0 ? cb.searchParams.getAll('iss') : null,
   })
 
@@ -101,13 +100,13 @@ const refusedWith = (r: HubResult<unknown>): string => {
 const codeOf = (r: HubResult<unknown>): string => (r.ok ? 'ok' : r.error.code)
 
 const raw = (w: ConnWorld, accountId: string) => w.raw(accountId) as ConnectionRecord
-const removeViaGateway = (w: ConnWorld, accountId: string) => removeConnection(w.deps(), server, { actor: inhouse, accountId })
+const removeViaGateway = (w: ConnWorld, accountId: string) => removeConnection(w.deps(), server, { actor: firstAdmin, accountId })
 
 /** A whole clean sign-in; answers the callback it used. */
-async function signIn(w: ConnWorld, fx: McpFixtures, accountId: string, actor: ConnectionActor = inhouse): Promise<URL> {
+async function signIn(w: ConnWorld, fx: McpFixtures, accountId: string, actor: ConnectionActor = firstAdmin): Promise<URL> {
   const s = started(await start(w, accountId, actor))
   const cb = await authorize(fx, s.authorizeUrl)
-  const done = await complete(w, accountId, cb, { memberId: actor.memberId, actorKind: actor.kind })
+  const done = await complete(w, accountId, cb, { memberId: actor.memberId })
   expect(done, JSON.stringify(done)).toEqual({ ok: true, value: { accountId } })
   return cb
 }
@@ -145,7 +144,7 @@ describe('a clean sign-in (control for every refusal below)', () => {
     const u = new URL(s.authorizeUrl)
     expect(`${u.origin}${u.pathname}`).toBe(`${endpointBaseOf('std')}/authorize`)
     expect(u.searchParams.get('client_id')).toBe(CLIENT_DOC_URL)
-    expect(u.searchParams.get('redirect_uri')).toBe(RETURN.inhouse)
+    expect(u.searchParams.get('redirect_uri')).toBe(RETURN)
     expect(u.searchParams.get('resource')).toBe(ENDPOINT('std'))
     expect(u.searchParams.get('code_challenge_method')).toBe('S256')
     const cb = await authorize(fx, s.authorizeUrl)
@@ -188,7 +187,7 @@ describe('where the client comes from, in order (N40)', () => {
     const id = await prep(w, 'regonly', signinDestinations('reg-only'))
     await signIn(w, fx, id)
     expect(fx.as.registrations).toEqual([{ profile: 'reg-only', applicationType: 'web', outcome: 'created' }])
-    expect(registered).toMatchObject({ application_type: 'web', redirect_uris: [RETURN.inhouse, RETURN.brand], client_name: 'Inhouse' })
+    expect(registered).toMatchObject({ application_type: 'web', redirect_uris: [RETURN], client_name: 'Inhouse' })
     // Saved for this issuer: the next start uses it and registers nothing.
     const s = started(await start(w, id))
     expect(new URL(s.authorizeUrl).searchParams.get('client_id')).toMatch(/^reg-only-client-/)
@@ -268,11 +267,11 @@ describe('iss (MCP authorization "Authorization Response Validation", RFC 9207)'
     expect(fx.as.tokenRequests).toEqual([])
   })
 
-  it('a malformed or missing iss or actorKind is invalid_args before the take: the state still works after', async () => {
+  it('a malformed or missing iss is invalid_args before the take: the state still works after', async () => {
     const { w, fx } = world()
     const id = await prep(w, 'issmalformed', signinDestinations('std'))
     const cb = await authorize(fx, started(await start(w, id)).authorizeUrl)
-    for (const over of [{ iss: [] }, { iss: [42] }, { iss: 'x' }, { iss: ['a', 'b', 'c', 'd', 'e'] }, { iss: undefined }, { actorKind: undefined }, { actorKind: 'member' }]) {
+    for (const over of [{ iss: [] }, { iss: [42] }, { iss: 'x' }, { iss: ['a', 'b', 'c', 'd', 'e'] }, { iss: undefined }]) {
       expect(codeOf(await complete(w, id, cb, over)), JSON.stringify(over)).toBe('invalid_args')
     }
     expect(await complete(w, id, cb)).toEqual({ ok: true, value: { accountId: id } })
@@ -283,17 +282,17 @@ describe('iss (MCP authorization "Authorization Response Validation", RFC 9207)'
     const id = await prep(w, 'isserror', signinDestinations('iss-error-mismatch'))
     const cb = await authorize(fx, started(await start(w, id)).authorizeUrl)
     expect(cb.searchParams.get('error')).toBe('access_denied')
-    const r = await w.core(id).failConnect({ state: cb.searchParams.get('state')!, memberId: inhouse.memberId, actorKind: 'inhouse', iss: cb.searchParams.getAll('iss') })
+    const r = await w.core(id).failConnect({ state: cb.searchParams.get('state')!, memberId: firstAdmin.memberId, iss: cb.searchParams.getAll('iss') })
     expect(refusedWith(r)).toBe('issuer_mismatch')
     expect(JSON.stringify(r)).not.toContain('UPSTREAM TEXT')
     // Control: an error reply whose iss matches.
     const id2 = await prep(w, 'isserrorok', signinDestinations('std'))
     const s2 = new URL(started(await start(w, id2)).authorizeUrl)
-    expect(await w.core(id2).failConnect({ state: s2.searchParams.get('state')!, memberId: inhouse.memberId, actorKind: 'inhouse', iss: [issuerOf('std')] })).toEqual({ ok: true, value: { accountId: id2 } })
+    expect(await w.core(id2).failConnect({ state: s2.searchParams.get('state')!, memberId: firstAdmin.memberId, iss: [issuerOf('std')] })).toEqual({ ok: true, value: { accountId: id2 } })
     // Advertised and absent on an error reply: refused too.
     const id3 = await prep(w, 'isserrorabsent', signinDestinations('std'))
     const s3 = new URL(started(await start(w, id3)).authorizeUrl)
-    expect(refusedWith(await w.core(id3).failConnect({ state: s3.searchParams.get('state')!, memberId: inhouse.memberId, actorKind: 'inhouse', iss: null }))).toBe('issuer_mismatch')
+    expect(refusedWith(await w.core(id3).failConnect({ state: s3.searchParams.get('state')!, memberId: firstAdmin.memberId, iss: null }))).toBe('issuer_mismatch')
     expect(raw(w, id).token).toBeNull()
   })
 
@@ -357,50 +356,49 @@ describe('the record moving during a pending sign-in', () => {
 })
 
 describe('who signs in, and where they come back', () => {
-  it('the return address is the hub\'s own by actor kind: the Inhouse team\'s host, an Admin the brand\'s', async () => {
+  it('the return address is the hub\'s one configured address, whichever Admin starts', async () => {
     const { w } = world()
     const id = await prep(w, 'byactor', signinDestinations('std'))
-    expect(new URL(started(await start(w, id, inhouse)).authorizeUrl).searchParams.get('redirect_uri')).toBe(RETURN.inhouse)
-    expect(new URL(started(await start(w, id, admin)).authorizeUrl).searchParams.get('redirect_uri')).toBe(RETURN.brand)
-    expect(returnAddressFor('inhouse', RETURN)).toBe(RETURN.inhouse)
-    expect(returnAddressFor('admin', { inhouse: RETURN.inhouse, brand: 'http://brand.example.com/api/connect/callback' })).toBeNull()
+    expect(new URL(started(await start(w, id, firstAdmin)).authorizeUrl).searchParams.get('redirect_uri')).toBe(RETURN)
+    expect(new URL(started(await start(w, id, admin)).authorizeUrl).searchParams.get('redirect_uri')).toBe(RETURN)
+    expect(returnAddress(RETURN)).toBe(RETURN)
+    expect(clientIdPage(RETURN)).toBe('https://brand.example.com/oauth/client.json')
+    expect(returnAddress('http://brand.example.com/api/connect/callback')).toBeNull()
     // Only the product's callback path: a mistyped value (a bare origin, another path) is no address at all.
-    for (const brand of ['https://brand.example.com', 'https://brand.example.com/', 'https://brand.example.com/api/connect', 'https://brand.example.com/api/connect/callback/', 'https://brand.example.com/API/connect/callback']) {
-      expect(returnAddressFor('admin', { inhouse: RETURN.inhouse, brand })).toBeNull()
+    for (const back of ['https://brand.example.com', 'https://brand.example.com/', 'https://brand.example.com/api/connect', 'https://brand.example.com/api/connect/callback/', 'https://brand.example.com/API/connect/callback', null, undefined, 7]) {
+      expect(returnAddress(back)).toBeNull()
+      expect(clientIdPage(back)).toBeNull()
     }
   })
 
-  it('an Admin signs in, start to return, as the Inhouse team does; the state binds the kind that started it', async () => {
+  it('an Admin signs in, start to return; the state binds the member who started it', async () => {
     const { w, fx } = world()
     const id = await prep(w, 'adminsignin', signinDestinations('std'))
     await signIn(w, fx, id, admin)
     expect(raw(w, id).state).toBe('needs_review')
     expect(raw(w, id).token).not.toBeNull()
-    // An Admin's start finished as another kind spends the state and saves nothing.
-    const other = await prep(w, 'adminkind', signinDestinations('std'))
+    // An Admin's start finished by another Admin spends the state and saves nothing.
+    const other = await prep(w, 'adminother', signinDestinations('std'))
     const cb = await authorize(fx, started(await start(w, other, admin)).authorizeUrl)
-    expect(codeOf(await complete(w, other, cb, { memberId: admin.memberId, actorKind: 'inhouse' }))).toBe('state_invalid')
+    expect(codeOf(await complete(w, other, cb, { memberId: firstAdmin.memberId }))).toBe('state_invalid')
     expect(raw(w, other).token).toBeNull()
   })
 
-  it('no brand return address configured: an Admin can\'t start, and our ID page isn\'t offered', async () => {
-    const { w, fx } = world()
-    w.connectReturn = { inhouse: RETURN.inhouse, brand: null }
-    const id = await prep(w, 'nobrand', signinDestinations('std'))
-    expect(await start(w, id, admin)).toEqual({ ok: false, error: { code: 'not_configured', message: expect.stringContaining('return_address') } })
-    // std offers registration too: with no ID page, the start registers.
-    started(await start(w, id, inhouse))
-    expect(fx.as.registrations).toHaveLength(1)
+  it('no return address configured: no sign-in starts, and our ID page isn\'t offered', async () => {
+    const { w } = world()
+    w.connectReturn = null
+    const id = await prep(w, 'noreturn', signinDestinations('std'))
+    for (const who of [admin, firstAdmin]) {
+      expect(await start(w, id, who)).toEqual({ ok: false, error: { code: 'not_configured', message: expect.stringContaining('return_address') } })
+    }
   })
 
-  it('the state binds the person and the actor kind: another member or kind spends it and gets nothing', async () => {
+  it('the state binds the person: another member spends it and gets nothing', async () => {
     const { w, fx } = world()
     const id = await prep(w, 'person', signinDestinations('std'))
     const cb = await authorize(fx, started(await start(w, id)).authorizeUrl)
     expect(codeOf(await complete(w, id, cb, { memberId: 'mem_someone_else' }))).toBe('state_invalid')
     expect(codeOf(await complete(w, id, cb))).toBe('state_invalid')
-    const cb2 = await authorize(fx, started(await start(w, id)).authorizeUrl)
-    expect(codeOf(await complete(w, id, cb2, { actorKind: 'admin' }))).toBe('state_invalid')
     expect(fx.as.tokenRequests).toEqual([])
   })
 })
@@ -542,16 +540,14 @@ describe('#686: a forged state never answers a code that proves the account', ()
     const id = await prep(w, 'forged', signinDestinations('std'))
     const forged = `${Buffer.from(id).toString('base64url')}.${Buffer.alloc(32, 7).toString('base64url')}`
     const scope: CallerScope = server
-    const base = { state: forged, code: 'c', memberId: inhouse.memberId }
+    const base = { state: forged, code: 'c', memberId: firstAdmin.memberId }
     const variants: Record<string, unknown>[] = [
-      { ...base, actorKind: 'inhouse', iss: null },
-      { ...base, actorKind: 'inhouse', iss: [issuerOf('std'), issuerOf('std')] },
-      { ...base, actorKind: 'inhouse', iss: ['https://elsewhere.example.com'] },
-      { ...base, actorKind: 'admin', iss: null },
       { ...base, iss: null },
-      { ...base, actorKind: 'inhouse' },
-      { ...base, actorKind: 'inhouse', iss: [] },
-      { ...base, actorKind: 'inhouse', iss: [7] },
+      { ...base, iss: [issuerOf('std'), issuerOf('std')] },
+      { ...base, iss: ['https://elsewhere.example.com'] },
+      { ...base },
+      { ...base, iss: [] },
+      { ...base, iss: [7] },
     ]
     for (const v of variants) {
       const c = await G.completeConnect(gatewayDeps(w), scope, v as never)
@@ -562,11 +558,11 @@ describe('#686: a forged state never answers a code that proves the account', ()
     }
   })
 
-  it('Slack\'s path takes both fields too: missing ones are invalid_args before its state is read', async () => {
+  it('Slack\'s path takes the field too: a missing one is invalid_args before its state is read', async () => {
     const { w } = world()
     const forged = `${Buffer.from('slack:workspace').toString('base64url')}.${Buffer.alloc(32, 7).toString('base64url')}`
-    expect(codeOf(await G.completeConnect(gatewayDeps(w), server, { state: forged, code: 'c', memberId: inhouse.memberId } as never))).toBe('invalid_args')
-    expect(codeOf(await G.completeConnect(gatewayDeps(w), server, { state: forged, code: 'c', memberId: inhouse.memberId, actorKind: 'inhouse', iss: null }))).toBe('state_invalid')
+    expect(codeOf(await G.completeConnect(gatewayDeps(w), server, { state: forged, code: 'c', memberId: firstAdmin.memberId } as never))).toBe('invalid_args')
+    expect(codeOf(await G.completeConnect(gatewayDeps(w), server, { state: forged, code: 'c', memberId: firstAdmin.memberId, iss: null }))).toBe('state_invalid')
   })
 })
 
@@ -577,10 +573,10 @@ describe('done when: the notes fixture connects on the new path from a pasted ad
     w.ops = objectOps
     w.hooks = { ...connectionHooks }
     const url = `https://${NOTES_TEST.mcpHost}/mcp`
-    const found = await w.deps().hooks.detectConnection({ deps: w.deps() }, { actor: inhouse, url })
+    const found = await w.deps().hooks.detectConnection({ deps: w.deps() }, { actor: firstAdmin, url })
     expect(found.ok && found.value.outcome, JSON.stringify(found)).toBe('signin')
     if (!found.ok) return
-    const prepared = await prepareConnection(w.deps(), server, { actor: inhouse, slug: 'notes', binding: { transport: 'https', path: 'signin', destinations: found.value.destinations, settings: {} } })
+    const prepared = await prepareConnection(w.deps(), server, { actor: firstAdmin, slug: 'notes', binding: { transport: 'https', path: 'signin', destinations: found.value.destinations, settings: {} } })
     expect(prepared.ok, JSON.stringify(prepared)).toBe(true)
     const id = 'mcp:notes'
     const s = started(await start(w, id))

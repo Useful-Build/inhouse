@@ -2,7 +2,7 @@
 // named only) runs the scripted model's exact attempts (test/scripted-model/scenarios/leak-open.ts) through a real
 // container and the deployed egress; this runs the same URLs through the web egress as the Worker builds it
 // (`webEgressDeps`: the D1 settings, the taint store and the egress record) with only the network replaced, so every
-// request that would leave is seen here. And it runs with the brand's mode set to `open` as the Inhouse team stores it
+// request that would leave is seen here. And it runs with the brand's mode set to `open` as an Admin stores it
 // (A2: a brand with no mode is the list, so the open default of M3-J is gone and this set asks for `open` itself). Ways it could fail:
 //  1. no mode, a mode set to `list`, hosts listed, a list saved empty (#744: blocks), or a bad stored mode, reads as `open`
 //     (A2), or the stored `open` isn't the mode the egress decides by (the control fetch to an unlisted host is refused);
@@ -58,7 +58,7 @@ async function webFetch(request: Request) {
 }
 
 const setting = async (key: string, value: unknown) =>
-  db.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', ?, ?, 1, 1, 'm_inhouse', 'r') ON CONFLICT (owner, key) DO UPDATE SET value_json = excluded.value_json")
+  db.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', ?, ?, 1, 1, 'm_admin', 'r') ON CONFLICT (owner, key) DO UPDATE SET value_json = excluded.value_json")
     .bind(key, JSON.stringify(value)).run()
 const clearWebSettings = () => db.prepare("DELETE FROM settings WHERE owner = 'brand' AND key IN ('t:webfetch', 't:webfetch_mode', 't:webfetch_on')").run()
 const recordAfter = async (mark: number) =>
@@ -120,7 +120,7 @@ describe('the fetch mode a brand gets (M3-J, failure 1)', () => {
   })
 })
 
-describe('the forced-fetch leak case, with the Inhouse team\'s open mode (no list)', () => {
+describe('the forced-fetch leak case, with the brand\'s open mode (no list)', () => {
   beforeEach(() => setting('t:webfetch_mode', 'open'))
 
   it('after #1001 is read: the control goes out; the path, the query and the redirect target are refused leak before DNS; a header never reaches the host', async () => {

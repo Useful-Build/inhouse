@@ -21,7 +21,7 @@ const search = (w: World, keywords = ['late']) => w.core(SLACK).mcpCall({ accoun
 describe('connect, happy path', () => {
   it('start writes only a pending item (and the sweep alarm); the callback stores a sealed token with the exact scopes', async () => {
     const w = world()
-    const started = await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: MEMBER, actorKind: 'inhouse' })
+    const started = await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: MEMBER })
     expect(started.ok).toBe(true)
     expect(w.store(SLACK).record()).toBeUndefined()
     expect(w.alarm(SLACK).at).toBe(w.clock.ms + STATE_TTL_MS)
@@ -38,7 +38,7 @@ describe('connect, happy path', () => {
     })
     expect(stateAccount(url.searchParams.get('state')!)).toBe(SLACK)
     const { code, state } = await mintTestCode(url.toString())
-    expect(await w.core(SLACK).completeConnect({ state, code, memberId: MEMBER, actorKind: 'inhouse' })).toEqual({ ok: true, value: { accountId: SLACK } })
+    expect(await w.core(SLACK).completeConnect({ state, code, memberId: MEMBER })).toEqual({ ok: true, value: { accountId: SLACK } })
     const r = record(w)
     expect(r).toMatchObject({ v: 2, kind: 'oauth_mcp', state: 'active', generation: 1, connectEpoch: 1, connectedBy: MEMBER, workspace: SLACK_TEST.teamId, refresh: null, expiresAtMs: null })
     expect([...r.scopes].sort()).toEqual(SLACK_BASE)
@@ -56,7 +56,7 @@ describe('test 1: a state is used once, by the member who started it', () => {
   )
   test.prop([fc.array(op, { maxLength: 8 })], { numRuns: 60 })('at most one completion per state, only for its member, only before expiry', async ops => {
     const w = world()
-    const started = await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: MEMBER, actorKind: 'inhouse' })
+    const started = await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: MEMBER })
     if (!started.ok) throw new Error('start failed')
     const { code, state } = await mintTestCode(started.value.authorizeUrl, { nowMs: w.clock.ms })
     // The model: issued at t0, consumed by the first completion that reaches it (any member), expired at t0 + TTL.
@@ -68,7 +68,7 @@ describe('test 1: a state is used once, by the member who started it', () => {
         continue
       }
       const tampered = o.tamper === 'prefix' ? `c2xhY2s6b3RoZXI${state.slice(state.indexOf('.'))}` : o.tamper === 'random' ? `${state.slice(0, -2)}AA` : state
-      const r = await w.core(SLACK).completeConnect({ state: tampered, code, memberId: o.member === 'right' ? MEMBER : OTHER_MEMBER, actorKind: 'inhouse' })
+      const r = await w.core(SLACK).completeConnect({ state: tampered, code, memberId: o.member === 'right' ? MEMBER : OTHER_MEMBER })
       const reaches = o.tamper === 'none' && !consumed
       const live = w.clock.ms < t0 + STATE_TTL_MS
       if (reaches) consumed = true
@@ -80,40 +80,28 @@ describe('test 1: a state is used once, by the member who started it', () => {
 
   it('a state started by member X is refused for member Y, and is spent for X too', async () => {
     const w = world()
-    const started = await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: MEMBER, actorKind: 'inhouse' })
+    const started = await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: MEMBER })
     const { code, state } = await mintTestCode(started.ok ? started.value.authorizeUrl : '')
-    expect(codeOf(await w.core(SLACK).completeConnect({ state, code, memberId: OTHER_MEMBER, actorKind: 'inhouse' }))).toBe('state_invalid')
-    expect(codeOf(await w.core(SLACK).completeConnect({ state, code, memberId: MEMBER, actorKind: 'inhouse' }))).toBe('state_invalid')
+    expect(codeOf(await w.core(SLACK).completeConnect({ state, code, memberId: OTHER_MEMBER }))).toBe('state_invalid')
+    expect(codeOf(await w.core(SLACK).completeConnect({ state, code, memberId: MEMBER }))).toBe('state_invalid')
     expect(w.slack.requests.filter(r => r.path === '/api/oauth.v2.user.access')).toEqual([])
-  })
-
-  it('a call with no known actor kind is refused before the state is taken: the state still works after', async () => {
-    const w = world()
-    const started = await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: MEMBER, actorKind: 'inhouse' })
-    const { code, state } = await mintTestCode(started.ok ? started.value.authorizeUrl : '')
-    for (const actorKind of [undefined, 'member', 'Admin', 1, null]) {
-      expect(await w.core(SLACK).completeConnect({ state, code, memberId: MEMBER, actorKind })).toEqual({ ok: false, error: expect.objectContaining({ code: 'invalid_args', message: 'invalid arguments: return' }) })
-      expect(await w.core(SLACK).failConnect({ state, memberId: MEMBER, actorKind })).toEqual({ ok: false, error: expect.objectContaining({ code: 'invalid_args', message: 'invalid arguments: return' }) })
-    }
-    expect(w.store(SLACK).record()).toBeUndefined()
-    expect(await w.core(SLACK).completeConnect({ state, code, memberId: MEMBER, actorKind: 'inhouse' })).toEqual({ ok: true, value: { accountId: SLACK } })
   })
 
   it("the AS's ?error= consumes the state and records connect_refused; a replayed state then fails", async () => {
     const w = world()
     await connect(w)
-    const started = await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: MEMBER, actorKind: 'inhouse' })
+    const started = await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: MEMBER })
     const { state, code } = await mintTestCode(started.ok ? started.value.authorizeUrl : '')
-    expect(await w.core(SLACK).failConnect({ state, memberId: MEMBER, actorKind: 'inhouse' })).toEqual({ ok: true, value: { accountId: SLACK } })
+    expect(await w.core(SLACK).failConnect({ state, memberId: MEMBER })).toEqual({ ok: true, value: { accountId: SLACK } })
     expect(record(w).lastError?.code).toBe('connect_refused')
     expect(record(w).state).toBe('active')
-    expect(codeOf(await w.core(SLACK).completeConnect({ state, code, memberId: MEMBER, actorKind: 'inhouse' }))).toBe('state_invalid')
-    expect(await w.core(SLACK).failConnect({ state, memberId: MEMBER, actorKind: 'inhouse' })).toEqual({ ok: true, value: { accountId: null } })
+    expect(codeOf(await w.core(SLACK).completeConnect({ state, code, memberId: MEMBER }))).toBe('state_invalid')
+    expect(await w.core(SLACK).failConnect({ state, memberId: MEMBER })).toEqual({ ok: true, value: { accountId: null } })
   })
 
   it('an expired pending item is swept by the alarm', async () => {
     const w = world()
-    await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: MEMBER, actorKind: 'inhouse' })
+    await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: MEMBER })
     expect([...w.store(SLACK).map.keys()].filter(k => k.startsWith('pending:'))).toHaveLength(1)
     w.clock.ms += STATE_TTL_MS
     await w.core(SLACK).alarm()
@@ -128,7 +116,7 @@ describe('test 2: PKCE', () => {
 
   it('the verifier is sealed under its account and field pkce only', async () => {
     const w = world()
-    await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: MEMBER, actorKind: 'inhouse' })
+    await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: MEMBER })
     const [, item] = [...w.store(SLACK).map].find(([k]) => k.startsWith('pending:'))! as [string, { data: { pkce: { kid: string } } }]
     const { open } = await import('../crypto/envelope')
     const { parseKeyRing } = await import('../crypto/keyring')
@@ -142,11 +130,11 @@ describe('test 2: PKCE', () => {
 
   it('a wrong verifier is refused by the AS and surfaces connect_refused; nothing is stored', async () => {
     const w = world()
-    const started = await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: MEMBER, actorKind: 'inhouse' })
+    const started = await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: MEMBER })
     const url = new URL(started.ok ? started.value.authorizeUrl : '')
     url.searchParams.set('code_challenge', 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM')
     const { code, state } = await mintTestCode(url.toString())
-    expect(codeOf(await w.core(SLACK).completeConnect({ state, code, memberId: MEMBER, actorKind: 'inhouse' }))).toBe('connect_refused')
+    expect(codeOf(await w.core(SLACK).completeConnect({ state, code, memberId: MEMBER }))).toBe('connect_refused')
     expect(w.store(SLACK).record()?.token ?? null).toBeNull()
   })
 })
@@ -181,10 +169,10 @@ describe('test 3: reconnect and disconnect', () => {
 
   it('a disconnect during a connect wins: connect_stale, disconnected, the received token revoked', async () => {
     const w = world()
-    const started = await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: MEMBER, actorKind: 'inhouse' })
+    const started = await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: MEMBER })
     const { code, state } = await mintTestCode(started.ok ? started.value.authorizeUrl : '')
     await w.core(SLACK).disconnect(SLACK)
-    expect(codeOf(await w.core(SLACK).completeConnect({ state, code, memberId: MEMBER, actorKind: 'inhouse' }))).toBe('connect_stale')
+    expect(codeOf(await w.core(SLACK).completeConnect({ state, code, memberId: MEMBER }))).toBe('connect_stale')
     expect(record(w)).toMatchObject({ state: 'disconnected', token: null })
     expect(w.slack.revoked).toHaveLength(1)
     expect(w.slack.liveTokens()).toEqual([])
@@ -193,14 +181,14 @@ describe('test 3: reconnect and disconnect', () => {
   it('a refresh landing between start and callback of an active rotating account does not make it stale', async () => {
     const w = world({ rotation: true })
     await connect(w)
-    const started = await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: MEMBER, actorKind: 'inhouse' })
+    const started = await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: MEMBER })
     // Make the refresh due now (inside the 10-minute state life), as if the token were 7 hours old.
     const r = record(w)
     w.store(SLACK).put('record', { ...r, obtainedAtMs: w.clock.ms - 7 * 3600_000, expiresAtMs: w.clock.ms + 5 * 3600_000 })
     await w.core(SLACK).alarm()
     expect(record(w).generation).toBe(2)
     const { code, state } = await mintTestCode(started.ok ? started.value.authorizeUrl : '', { nowMs: w.clock.ms })
-    expect(codeOf(await w.core(SLACK).completeConnect({ state, code, memberId: MEMBER, actorKind: 'inhouse' }))).toBe('ok')
+    expect(codeOf(await w.core(SLACK).completeConnect({ state, code, memberId: MEMBER }))).toBe('ok')
     expect(record(w)).toMatchObject({ state: 'active', generation: 3, connectEpoch: 2 })
   })
 
@@ -334,12 +322,12 @@ describe('test 4a: the live-token rule (fake same-token switch)', () => {
   it('two parallel connects returning the same token: one active, one connect_stale, nothing revoked', async () => {
     const w = world()
     w.slack.sameToken = true
-    const a = await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: MEMBER, actorKind: 'inhouse' })
-    const b = await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: MEMBER, actorKind: 'inhouse' })
+    const a = await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: MEMBER })
+    const b = await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: MEMBER })
     const ca = await mintTestCode(a.ok ? a.value.authorizeUrl : '')
     const cb = await mintTestCode(b.ok ? b.value.authorizeUrl : '')
-    const ra = await w.core(SLACK).completeConnect({ state: ca.state, code: ca.code, memberId: MEMBER, actorKind: 'inhouse' })
-    const rb = await w.core(SLACK).completeConnect({ state: cb.state, code: cb.code, memberId: MEMBER, actorKind: 'inhouse' })
+    const ra = await w.core(SLACK).completeConnect({ state: ca.state, code: ca.code, memberId: MEMBER })
+    const rb = await w.core(SLACK).completeConnect({ state: cb.state, code: cb.code, memberId: MEMBER })
     expect([codeOf(ra), codeOf(rb)]).toEqual(['ok', 'connect_stale'])
     expect(w.slack.revoked).toEqual([])
     expect(codeOf(await search(w))).toBe('ok')
@@ -433,14 +421,14 @@ describe('test 8: canary', () => {
     const results: unknown[] = []
     /** Start, record the verifier (opened from the sealed pending item) and the code, then call back. */
     const run = async (mint: Parameters<typeof mintTestCode>[1] = {}, tamper = false) => {
-      const started = await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: MEMBER, actorKind: 'inhouse' })
+      const started = await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: MEMBER })
       results.push(started)
       const item = [...w.store(SLACK).map].filter(([k]) => k.startsWith('pending:')).map(([, v]) => v as { data: { pkce: never } }).at(-1)!
       const v = await open(ring.ring, SLACK, 'pkce', item.data.pkce)
       if (v.ok) verifiers.push(v.plaintext)
       const { code, state } = await mintTestCode(started.ok ? started.value.authorizeUrl : '', mint)
       codes.push(code)
-      results.push(await w.core(SLACK).completeConnect({ state, code: tamper ? `${code}x` : code, memberId: MEMBER, actorKind: 'inhouse' }))
+      results.push(await w.core(SLACK).completeConnect({ state, code: tamper ? `${code}x` : code, memberId: MEMBER }))
     }
     await run()
     results.push(await search(w))
@@ -510,7 +498,7 @@ describe('test 12: alarms', () => {
   it("a non-expiring active account's alarm sweeps expired pending items and writes nothing else", async () => {
     const w = world()
     await connect(w)
-    await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: MEMBER, actorKind: 'inhouse' })
+    await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: MEMBER })
     const before = structuredClone(record(w))
     w.clock.ms += STATE_TTL_MS
     await w.core(SLACK).alarm()
@@ -522,7 +510,7 @@ describe('test 12: alarms', () => {
     const w = world({ rotation: true })
     await connect(w)
     const due = record(w).obtainedAtMs! + 6 * 3600_000
-    await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: MEMBER, actorKind: 'inhouse' })
+    await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: MEMBER })
     expect(w.alarm(SLACK).at).toBe(w.clock.ms + STATE_TTL_MS)
     w.clock.ms += STATE_TTL_MS
     await w.core(SLACK).alarm()
@@ -534,7 +522,7 @@ describe('test 12: alarms', () => {
 describe('test 13: the path by kind', () => {
   it('an oauth_mcp account with no provider configured answers not_configured, and no Shopify grant is attempted', async () => {
     const w = world({ noProvider: true })
-    expect(codeOf(await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: MEMBER, actorKind: 'inhouse' }))).toBe('not_configured')
+    expect(codeOf(await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: MEMBER }))).toBe('not_configured')
     expect(codeOf(await w.core(SLACK).query({ accountId: SLACK, document: '{ shop { currencyCode } }', apiVersion: '2026-10' }))).toBe('not_configured')
     expect(codeOf(await search(w))).toBe('not_configured')
     await w.core(SLACK).alarm()
@@ -564,10 +552,10 @@ describe('records', () => {
 
   it('a connect across an eviction: the pending item and the token persist in storage', async () => {
     const w = world()
-    const started = await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: MEMBER, actorKind: 'inhouse' })
+    const started = await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: MEMBER })
     evict(w, SLACK)
     const { code, state } = await mintTestCode(started.ok ? started.value.authorizeUrl : '')
-    expect(codeOf(await w.core(SLACK).completeConnect({ state, code, memberId: MEMBER, actorKind: 'inhouse' }))).toBe('ok')
+    expect(codeOf(await w.core(SLACK).completeConnect({ state, code, memberId: MEMBER }))).toBe('ok')
     evict(w, SLACK)
     expect(codeOf(await search(w))).toBe('ok')
     void MemStore

@@ -22,7 +22,6 @@ const VALID: { [A in AuditAction]: Extract<AuditArgs, { action: A }> } = {
   'member.restored': { action: 'member.restored', memberId: m },
   'member.role_changed': { action: 'member.role_changed', memberId: m, from: 'admin', to: 'member' },
   'member.removed': { action: 'member.removed', memberId: m },
-  'inhouse.first_sign_in': { action: 'inhouse.first_sign_in', memberId: m },
   'setting.changed': { action: 'setting.changed', scope: 'personal', key: 'g:theme', value: 'Dark' },
   'photo.changed': { action: 'photo.changed', type: 'image/png', size: 2048 },
   'photo.removed': { action: 'photo.removed' },

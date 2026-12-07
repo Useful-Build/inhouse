@@ -1,4 +1,4 @@
-// Routes 161 to 163 and 171: an Admin or the Inhouse team prepares a tool connected
+// Routes 161 to 163 and 171: an Admin prepares a tool connected
 // by address, reads it, edits it and removes it. Every row is `technical` and allows an Admin and the Inhouse team, and
 // each handler checks the caller again. The hub decides and records (prepare, update and remove are its own); D1 gets
 // the copy, the typed name and about line, and the audit line, after the hub answered (db/tool-connections.ts). A D1

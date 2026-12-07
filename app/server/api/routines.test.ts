@@ -1,8 +1,7 @@
 // Routes 52 to 56 and route 33's routine-trace rule through the real
 // request path (api.ts, the real routes, matrix rows, stores and migrations; sign-in and the BrandAgent stood in for).
 // Ways it can fail, written down first:
-//  1. a person switches, deletes or restores a routine that isn't theirs (not an Admin); an Admin can't; the Inhouse
-//     team gets in (one door: there is no support grant);
+//  1. a person switches, deletes or restores a routine that isn't theirs (not an Admin); an Admin can't;
 //  2. a stale ifRev writes, or answers anything but conflict with the routine as it is now;
 //  3. Run now isn't idempotent by clientKey, opens a second run for one routine, runs a deleted routine, a team routine
 //     with a legacy Watch setting, or refuses a disabled one; a clientKey with a "." gets in;
@@ -17,7 +16,7 @@
 //  7. route 86: a routine's runs leak another routine's, come back oldest first or past the cap, show a run id other than
 //     as the steps link, a failure code or a timing; the steps link shows to a viewer route 33 would refuse, or not to
 //     one it would show; a routine with no runs isn't an empty list; an unknown (another brand's), deleted or malformed
-//     id answers anything but 404; the Inhouse team reads it.
+//     id answers anything but 404.
 import { env } from 'cloudflare:workers'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { accessMatrix } from '../access-matrix.ts'
@@ -36,10 +35,8 @@ const ALEX = 'm_rt_alex'
 const SAM = 'm_rt_sam'
 const ADMIN = 'm_rt_admin'
 const ADMIN2 = 'm_rt_admin2'
-const IH = 'm_rt_ih'
 
 const person = (memberId: string, role: 'member' | 'admin' = 'member'): Principal => ({ kind: 'person', memberId, role, subject: `s-${memberId}`, requestId: `req-${Math.random()}`, expMs: NOW + 600_000 })
-const inhouse = (): Principal => ({ kind: 'inhouse', memberId: IH, subject: 's-ih', requestId: `req-${Math.random()}`, expMs: NOW + 600_000 })
 
 /** The BrandAgent stand-in: counts pokes, and answers traces by scope (a routine turn for `m_system`, Alex's own for Alex). */
 let pokes = 0
@@ -79,7 +76,6 @@ beforeAll(async () => {
   await addPerson(SAM)
   await addPerson(ADMIN, 'admin')
   await addPerson(ADMIN2, 'admin')
-  await db.prepare("INSERT INTO members (id, kind, status, name, subject, created_at_ms) VALUES (?, 'inhouse', 'active', 'Ian', 's-ih', 1) ON CONFLICT DO NOTHING").bind(IH).run()
 })
 afterAll(() => {
   vi.useRealTimers()
@@ -130,12 +126,6 @@ describe('route 52: the list', () => {
     expect(seen.deleted.map(r => r.id)).toEqual(ids.slice(1).reverse())
   })
 
-  it('the Inhouse team is refused the list (one door), with no line', async () => {
-    await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW }))
-    const before = await lastLineId(db)
-    expect(await send(inhouse(), 'GET', '/api/routines')).toEqual({ status: 403, body: { error: { code: 'forbidden' } } })
-    expect(await linesSince(db, before)).toEqual([])
-  })
 })
 
 describe('routes 53, 55 and 56: switch, delete and restore', () => {
@@ -143,14 +133,13 @@ describe('routes 53, 55 and 56: switch, delete and restore', () => {
   const routineLines = async (id: string) =>
     (await db.prepare("SELECT template, actor_id, fields_json FROM activity_lines WHERE source = 'routine' AND source_key LIKE ? ORDER BY source_key").bind(`${id}|%`).all()).results
 
-  it('the creator and an Admin may; another member and the Inhouse team may not, and a refusal writes nothing', async () => {
+  it('the creator and an Admin may; another member may not, and a refusal writes nothing', async () => {
     const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW - 3 * 86_400_000 }))
     // The marker before the refused attempts: they must leave no audit or Activity line.
     const before = await lastLineId(db)
     const no = await send(person(SAM), 'PUT', `/api/routines/${r.id}/enabled`, { on: false, ifRev: 1 })
     expect(no).toEqual({ status: 403, body: { error: { code: 'forbidden', reason: 'not_owner' } } })
     expect((await send(person(SAM), 'POST', `/api/routines/${r.id}/delete`, { ifRev: 1 })).status).toBe(403)
-    expect(await send(inhouse(), 'PUT', `/api/routines/${r.id}/enabled`, { on: false, ifRev: 1 })).toEqual({ status: 403, body: { error: { code: 'forbidden' } } })
     expect(await row(r.id)).toMatchObject({ rev: 1, enabled: 1, deleted_at_ms: null })
     expect(await actions(before)).toEqual([])
     expect(await routineLines(r.id)).toEqual([])
@@ -161,7 +150,6 @@ describe('routes 53, 55 and 56: switch, delete and restore', () => {
     expect(off.body).toMatchObject({ routine: { id: r.id, rev: 2, canManage: true }, enabled: false })
     const del = await send(person(ADMIN, 'admin'), 'POST', `/api/routines/${r.id}/delete`, { ifRev: 2 })
     expect(del.body).toMatchObject({ routine: { rev: 3 }, enabled: false })
-    expect((await send(inhouse(), 'POST', `/api/routines/${r.id}/restore`, { ifRev: 3 })).status).toBe(403)
     const back = await send(person(ALEX), 'POST', `/api/routines/${r.id}/restore`, { ifRev: 3 })
     expect(back.body).toMatchObject({ routine: { rev: 4 } })
     expect(await row(r.id)).toMatchObject({ rev: 4, enabled: 0, deleted_at_ms: null, checked_until_ms: NOW })
@@ -219,9 +207,8 @@ describe('routes 53, 55 and 56: switch, delete and restore', () => {
     expect((await send(person(ALEX), 'POST', `/api/routines/${r.id}/delete`, { ifRev: 1 })).body.error.current.routine.last).toEqual(last)
   })
 
-  it('the Inhouse team is refused before the handler; a stale ifRev is conflict with the routine and its switch as they are now', async () => {
+  it('a stale ifRev is conflict with the routine and its switch as they are now', async () => {
     const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW }))
-    expect((await send(inhouse(), 'PUT', `/api/routines/${r.id}/enabled`, { on: false, ifRev: 1 })).body).toEqual({ error: { code: 'forbidden' } })
     await send(person(ALEX), 'PUT', `/api/routines/${r.id}/enabled`, { on: false, ifRev: 1 })
     const stale = await send(person(ALEX), 'PUT', `/api/routines/${r.id}/enabled`, { on: true, ifRev: 1 })
     expect(stale.status).toBe(409)
@@ -382,10 +369,4 @@ describe('route 86: a routine\'s runs', () => {
     expect((await runs(person(ALEX), r.id, '?limit=50')).body).toEqual({ error: { code: 'invalid' } })
   })
 
-  it('the Inhouse team is refused (one door), with no line', async () => {
-    const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW }))
-    const before = await lastLineId(db)
-    expect(await runs(inhouse(), r.id)).toEqual({ status: 403, body: { error: { code: 'forbidden' } } })
-    expect(await linesSince(db, before)).toEqual([])
-  })
 })

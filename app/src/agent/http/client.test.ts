@@ -147,17 +147,17 @@ describe('reads', () => {
     expect(seen.filter(x => x.startsWith('ready'))).not.toContain('ready:no-me')
   })
 
-  test('a Member is not asked for what they may not view', async () => {
-    const member1 = await loaded(reads({ me: me({ role: 'member', can: { ...can(false), viewMembers: true } }) }))
-    expect(member1.calls.map(c => c.path), 'the audit log is not asked for a viewer who may not view it').not.toContain('/api/audit')
+  test('a Member reads the team and the audit log as an Admin does', async () => {
+    const member1 = await loaded(reads({ me: me({ role: 'member', can: can(false) }) }))
+    expect(member1.calls.map(c => c.path)).toEqual(expect.arrayContaining(['/api/members', '/api/audit']))
     expect(member1.agent.read().resources.audit.status).toBe('ready')
+    expect(member1.agent.read().resources.members.status).toBe('ready')
   })
 
   test.each([
     ['a 401', refusal(401, 'unauthorized'), { status: 'error', error: 'unauthorized' }],
     ['a 403 not invited', refusal(403, 'forbidden', { reason: 'not_invited' }), { status: 'error', error: 'forbidden', reason: 'not_invited' }],
     ['a 403 removed', refusal(403, 'forbidden', { reason: 'removed' }), { status: 'error', error: 'forbidden', reason: 'removed' }],
-    ['a 403 Inhouse team account', refusal(403, 'forbidden', { reason: 'wrong_kind' }), { status: 'error', error: 'forbidden', reason: 'wrong_kind' }],
   ])('%s on me() is the signed-out state: meta says so and nothing else is read', async (_n, answer, meta) => {
     const { agent, calls } = await loaded({ 'GET /api/me': answer })
     expect(agent.read().resources.meta).toEqual(meta)

@@ -4,7 +4,7 @@
 // write, `mcp.tool.call`, which has no ceiling row):
 //  1. the operation isn't enabled in the ceiling: refuse `over_ceiling`;
 //  2. the call's units are past the ceiling's `units_max` (the largest single call, whatever approves it): refuse
-//     `over_limit` ("over the limit the Inhouse team set");
+//     `over_limit` ("over the limit set in Settings", the limit an Admin sets);
 //  3. no one to ask (a system routine): refuse `no_one_to_ask`;
 //  4. a member asks for an operation their role can't approve (`memberMay: false`, a refund): `exact` with approver
 //     `admins`, a card any active admin answers, first answer wins. Its guardrail is the effect's (or

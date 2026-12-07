@@ -13,7 +13,7 @@ import { accessMatrix } from '../../access-matrix.ts'
 import { checkAccess } from '../../auth/matrix.ts'
 import type { Principal } from '../../auth/principal.ts'
 import { openStores } from '../../db/stores.ts'
-import { ctx, lastLineId, linesSince, person, personPrincipal, reqId } from '../../db/test-support.ts'
+import { ctx, lastLineId, linesSince, person, personPrincipal } from '../../db/test-support.ts'
 import { ConnectionDetailSchema } from '../../../shared/contract/connections.ts'
 import type { ConnectionsGateway } from './kit.ts'
 import { getConnection, prepareConnection, removeConnection, updateConnection } from './registry.ts'
@@ -90,13 +90,12 @@ function fakeHub(init: { refuse?: Partial<Record<keyof ConnectionsGateway, { cod
 
 /** A principal's member id. */
 const mid = (p: Principal): string => ('memberId' in p ? p.memberId : '')
-let inhouse: Principal
+let firstAdmin: Principal
 let admin: Principal
 let member: Principal
 beforeAll(async () => {
   const s = `ih-${Math.random().toString(36).slice(2, 8)}`
-  const ih = await stores.members.resolveInhouse({ subject: s, email: `${s}@example.test`, requestId: reqId(), nowMs: T })
-  inhouse = { kind: 'inhouse', memberId: ih.memberId, subject: ih.subject, requestId: reqId(), expMs: 4_102_444_800_000 }
+  firstAdmin = personPrincipal(await person(stores, { email: `${s}@example.test`, subject: s, role: 'admin' }), 'admin')
   const k = Math.random().toString(36).slice(2, 8)
   admin = personPrincipal(await person(stores, { email: `a-${k}@example.test`, subject: `a-${k}`, role: 'admin' }), 'admin')
   member = personPrincipal(await person(stores, { email: `m-${k}@example.test`, subject: `m-${k}`, role: 'member' }), 'member')
@@ -110,16 +109,16 @@ const json = async (r: Response) => (await r.json()) as Record<string, any>
 const linesFor = async (since: number, id: string) => (await linesSince(db, since)).filter(l => l.target_id === id).map(l => [l.action, l.actor_id, JSON.parse(l.args_json)])
 const row = async (id: string) => db.prepare('SELECT * FROM tool_connections WHERE account_id = ?').bind(id).first<Record<string, unknown>>()
 
-describe('a Member never prepares, edits or removes; an Admin does, as the Inhouse team (failure 1)', () => {
+describe('a Member never prepares, edits or removes; an Admin does (failure 1)', () => {
   const writes = [
     ['POST', '/api/tools/connections'], ['PUT', '/api/tools/connections/:id'], ['DELETE', '/api/tools/connections/:id'],
   ] as const
-  it('the matrix refuses a Member first and lets an Admin through as the Inhouse team', () => {
+  it('the matrix refuses a Member first and lets an Admin through', () => {
     for (const [method, pattern] of writes) {
       const r = accessMatrix.find(x => x.method === method && x.pattern === pattern)!
       expect(checkAccess(member, r, undefined, T), `${method} ${pattern}`).toEqual({ refused: 'forbidden' })
       expect(checkAccess(admin, r, undefined, T), `${method} ${pattern}`).toEqual({ ok: true })
-      expect(checkAccess(inhouse, r, undefined, T), `${method} ${pattern}`).toEqual({ ok: true })
+      expect(checkAccess(firstAdmin, r, undefined, T), `${method} ${pattern}`).toEqual({ ok: true })
     }
   })
   it('and each handler refuses a Member again: 403, no hub call, nothing written', async () => {
@@ -150,7 +149,7 @@ describe('a Member never prepares, edits or removes; an Admin does, as the Inhou
     expect((await prepareConnection(call(f.hub, admin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))).status).toBe(201)
     expect((await updateConnection(call(f.hub, admin, { method: 'PUT', path: '', params: { id }, body: { ifRev: 1, name: 'Desk', settings: { region: 'eu' } } }))).status).toBe(200)
     expect((await removeConnection(call(f.hub, admin, { method: 'DELETE', path: '', params: { id } }))).status).toBe(200)
-    const actor = { kind: 'admin', memberId: mid(admin) }
+    const actor = { memberId: mid(admin) }
     expect(f.calls.map(c => [c.method, (c.req as { actor: unknown }).actor])).toEqual([
       ['prepareConnection', actor], ['getConnection', actor], ['updateConnection', actor], ['getConnection', actor], ['removeConnection', actor],
     ])
@@ -159,7 +158,7 @@ describe('a Member never prepares, edits or removes; an Admin does, as the Inhou
     ])
     expect(await row(id)).toMatchObject({ name: 'Desk', admin_may_sign_in: 0 })
   })
-  it('a Member can\'t read one; an Admin reads it as the Inhouse team does', async () => {
+  it('a Member can\'t read one; an Admin reads it', async () => {
     const f = fakeHub()
     const s = slug()
     f.held.set(`mcp:${s}`, view(s))
@@ -168,16 +167,16 @@ describe('a Member never prepares, edits or removes; an Admin does, as the Inhou
     expect((await getConnection(call(f.hub, member, { method: 'GET', path: '', params: { id: `mcp:${s}` } }))).status).toBe(403)
     const read = await getConnection(call(f.hub, admin, { method: 'GET', path: '', params: { id: `mcp:${s}` } }))
     expect(read.status).toBe(200)
-    expect(f.calls.map(c => [c.method, (c.req as { actor: unknown }).actor])).toEqual([['getConnection', { kind: 'admin', memberId: mid(admin) }]])
+    expect(f.calls.map(c => [c.method, (c.req as { actor: unknown }).actor])).toEqual([['getConnection', { memberId: mid(admin) }]])
   })
 })
 
 describe('the routes (failure 3)', () => {
-  it('161: the hub prepares (Inhouse actor, the binding as typed), then the copy and one line; 201 with the detail', async () => {
+  it('161: the hub prepares (the Admin as actor, the binding as typed), then the copy and one line; 201 with the detail', async () => {
     const f = fakeHub()
     const s = slug()
     const since = await lastLineId(db)
-    const r = await prepareConnection(call(f.hub, inhouse, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
+    const r = await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
     expect(r.status).toBe(201)
     const body = await json(r)
     expect(ConnectionDetailSchema.parse(body)).toEqual({
@@ -186,13 +185,13 @@ describe('the routes (failure 3)', () => {
     })
     expect(f.calls).toEqual([{
       method: 'prepareConnection', scope: { kind: 'server', job: 'tool_connections.prepare', requestId: expect.any(String) },
-      req: { actor: { kind: 'inhouse', memberId: mid(inhouse) }, slug: s, binding: prepareBody(s).binding },
+      req: { actor: { memberId: mid(firstAdmin) }, slug: s, binding: prepareBody(s).binding },
     }])
-    expect(await linesFor(since, `mcp:${s}`)).toEqual([['connection.prepared', mid(inhouse), { accountId: `mcp:${s}`, transport: 'https', path: 'none', generation: 1 }]])
+    expect(await linesFor(since, `mcp:${s}`)).toEqual([['connection.prepared', mid(firstAdmin), { accountId: `mcp:${s}`, transport: 'https', path: 'none', generation: 1 }]])
     expect(await row(`mcp:${s}`)).toMatchObject({ name: 'Help desk', about: 'Tickets and replies', admin_may_sign_in: 0, prepared_generation: 1, removed: null })
 
     // A retry (the hub answers its same record again): 201 again, no second line.
-    const again = await prepareConnection(call(f.hub, inhouse, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
+    const again = await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
     expect(again.status).toBe(201)
     expect(await linesFor(since, `mcp:${s}`)).toHaveLength(1)
   })
@@ -201,7 +200,7 @@ describe('the routes (failure 3)', () => {
     const since = await lastLineId(db)
     const f = fakeHub()
     for (const body of [{}, prepareBody('shopify'), prepareBody(slug(), { name: '<b>x</b>' }), { ...prepareBody(slug()), extra: 1 }]) {
-      const r = await prepareConnection(call(f.hub, inhouse, { method: 'POST', path: '/api/tools/connections', body }))
+      const r = await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body }))
       expect(r.status).toBe(400)
     }
     expect(f.calls).toEqual([])
@@ -215,7 +214,7 @@ describe('the routes (failure 3)', () => {
     ]
     for (const [code, message, status, error] of cases) {
       const s = slug()
-      const r = await prepareConnection(call(fakeHub({ refuse: { prepareConnection: { code, message } } }).hub, inhouse, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
+      const r = await prepareConnection(call(fakeHub({ refuse: { prepareConnection: { code, message } } }).hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
       expect(r.status, code).toBe(status)
       expect(await json(r), message).toEqual({ error })
       expect(await row(`mcp:${s}`)).toBeNull()
@@ -226,15 +225,15 @@ describe('the routes (failure 3)', () => {
   it('162: the hub\'s word with the copy\'s text; the slug and an empty about line without a copy; 404 for nothing', async () => {
     const f = fakeHub()
     const s = slug()
-    await prepareConnection(call(f.hub, inhouse, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
+    await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
     f.held.set(`mcp:${s}`, view(s, { state: 'live', policyRev: 3, trusted: true }))
-    const read = await json(await getConnection(call(f.hub, inhouse, { method: 'GET', path: '', params: { id: `mcp:${s}` } })))
+    const read = await json(await getConnection(call(f.hub, firstAdmin, { method: 'GET', path: '', params: { id: `mcp:${s}` } })))
     expect(read).toMatchObject({ id: `mcp:${s}`, name: 'Help desk', about: 'Tickets and replies', state: 'live', rev: 3, trusted: true })
     const bare = slug()
     f.held.set(`mcp:${bare}`, view(bare))
-    expect(await json(await getConnection(call(f.hub, inhouse, { method: 'GET', path: '', params: { id: `mcp:${bare}` } })))).toMatchObject({ name: bare, about: '' })
+    expect(await json(await getConnection(call(f.hub, firstAdmin, { method: 'GET', path: '', params: { id: `mcp:${bare}` } })))).toMatchObject({ name: bare, about: '' })
     for (const id of ['mcp:nobodyhere', 'slack:workspace', 'mcp:Bad', 'mcp:shopify:x']) {
-      const r = await getConnection(call(f.hub, inhouse, { method: 'GET', path: '', params: { id } }))
+      const r = await getConnection(call(f.hub, firstAdmin, { method: 'GET', path: '', params: { id } }))
       expect(r.status, id).toBe(404)
     }
   })
@@ -243,9 +242,9 @@ describe('the routes (failure 3)', () => {
     const f = fakeHub()
     const s = slug()
     const id = `mcp:${s}`
-    await prepareConnection(call(f.hub, inhouse, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
+    await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
     const since = await lastLineId(db)
-    const put = (body: unknown) => updateConnection(call(f.hub, inhouse, { method: 'PUT', path: '', params: { id }, body }))
+    const put = (body: unknown) => updateConnection(call(f.hub, firstAdmin, { method: 'PUT', path: '', params: { id }, body }))
 
     // The name alone: checked against the hub's revision, the hub isn't asked to change anything.
     const named = await put({ ifRev: 1, name: 'Desk' })
@@ -256,7 +255,7 @@ describe('the routes (failure 3)', () => {
     const right = await put({ ifRev: 1, settings: { region: 'eu' }, about: 'Tickets and replies' })
     expect(await json(right)).toMatchObject({ settings: { region: 'eu' }, rev: 2 })
     expect(f.calls.filter(c => c.method === 'updateConnection').map(c => c.req)).toEqual([
-      { actor: { kind: 'inhouse', memberId: mid(inhouse) }, accountId: id, ifRev: 1, settings: { region: 'eu' } },
+      { actor: { memberId: mid(firstAdmin) }, accountId: id, ifRev: 1, settings: { region: 'eu' } },
     ])
     // Nothing that differs: no line.
     expect((await put({ ifRev: 2, name: 'Desk' })).status).toBe(200)
@@ -265,23 +264,23 @@ describe('the routes (failure 3)', () => {
     expect(stale.status).toBe(409)
     expect((await json(stale)).error).toMatchObject({ code: 'conflict', current: { name: 'Desk', rev: 2 } })
     expect(await linesFor(since, id)).toEqual([
-      ['connection.changed', mid(inhouse), { accountId: id, changed: ['name'] }],
-      ['connection.changed', mid(inhouse), { accountId: id, changed: ['settings'] }],
+      ['connection.changed', mid(firstAdmin), { accountId: id, changed: ['name'] }],
+      ['connection.changed', mid(firstAdmin), { accountId: id, changed: ['settings'] }],
     ])
     expect(await row(id)).toMatchObject({ name: 'Desk', about: 'Tickets and replies', admin_may_sign_in: 0, policy_rev: 2 })
     // An empty or unknown body, or a connection nobody has.
     expect((await put({})).status).toBe(400)
     expect((await put({ ifRev: 2, trusted: true })).status).toBe(400)
-    expect((await updateConnection(call(f.hub, inhouse, { method: 'PUT', path: '', params: { id: 'mcp:nobodyhere' }, body: { ifRev: 1, name: 'x' } }))).status).toBe(404)
+    expect((await updateConnection(call(f.hub, firstAdmin, { method: 'PUT', path: '', params: { id: 'mcp:nobodyhere' }, body: { ifRev: 1, name: 'x' } }))).status).toBe(404)
   })
 
   it('163: the hub refusing a stale revision between the read and the change answers 409, nothing written', async () => {
     const f = fakeHub()
     const s = slug()
-    await prepareConnection(call(f.hub, inhouse, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
+    await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
     const since = await lastLineId(db)
     const racing: ConnectionsGateway = { ...f.hub, updateConnection: async () => ({ ok: false, error: { code: 'connect_stale', message: 'stale: ifRev' } }) }
-    const r = await updateConnection(call(racing, inhouse, { method: 'PUT', path: '', params: { id: `mcp:${s}` }, body: { ifRev: 1, settings: { region: 'eu' }, name: 'Lost' } }))
+    const r = await updateConnection(call(racing, firstAdmin, { method: 'PUT', path: '', params: { id: `mcp:${s}` }, body: { ifRev: 1, settings: { region: 'eu' }, name: 'Lost' } }))
     expect(r.status).toBe(409)
     expect(await linesSince(db, since)).toEqual([])
     expect(await row(`mcp:${s}`)).toMatchObject({ name: 'Help desk' })
@@ -291,19 +290,19 @@ describe('the routes (failure 3)', () => {
     const f = fakeHub()
     const s = slug()
     const id = `mcp:${s}`
-    await prepareConnection(call(f.hub, inhouse, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
+    await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
     const since = await lastLineId(db)
-    const del = () => removeConnection(call(f.hub, inhouse, { method: 'DELETE', path: '', params: { id } }))
+    const del = () => removeConnection(call(f.hub, firstAdmin, { method: 'DELETE', path: '', params: { id } }))
     const r = await del()
     expect(r.status).toBe(200)
     expect(await json(r)).toEqual({ revoked: true })
     expect(await row(id)).toMatchObject({ removed: 'removed', removed_at_ms: T })
-    expect(await linesFor(since, id)).toEqual([['connection.removed', mid(inhouse), { accountId: id, revoked: true }]])
+    expect(await linesFor(since, id)).toEqual([['connection.removed', mid(firstAdmin), { accountId: id, revoked: true }]])
     expect((await del()).status).toBe(404)
-    expect((await getConnection(call(f.hub, inhouse, { method: 'GET', path: '', params: { id } }))).status).toBe(404)
+    expect((await getConnection(call(f.hub, firstAdmin, { method: 'GET', path: '', params: { id } }))).status).toBe(404)
     // A connection the hub and the copy never held: the hub's remove still runs (a lost record's index entry goes), 404.
     const before = f.calls.length
-    const none = await removeConnection(call(f.hub, inhouse, { method: 'DELETE', path: '', params: { id: 'mcp:nobodyhere' } }))
+    const none = await removeConnection(call(f.hub, firstAdmin, { method: 'DELETE', path: '', params: { id: 'mcp:nobodyhere' } }))
     expect(none.status).toBe(404)
     expect(f.calls.slice(before).map(c => c.method)).toEqual(['getConnection', 'removeConnection'])
     expect(await linesFor(since, 'mcp:nobodyhere')).toEqual([])
@@ -314,11 +313,11 @@ describe('the routes (failure 3)', () => {
     const f = fakeHub()
     const s = slug()
     const id = `mcp:${s}`
-    await prepareConnection(call(f.hub, inhouse, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
+    await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
     // The hub removed it; the copy's write never landed.
     f.held.delete(id)
     const since = await lastLineId(db)
-    const r = await removeConnection(call(f.hub, inhouse, { method: 'DELETE', path: '', params: { id } }))
+    const r = await removeConnection(call(f.hub, firstAdmin, { method: 'DELETE', path: '', params: { id } }))
     expect(r.status).toBe(200)
     expect(await row(id)).toMatchObject({ removed: 'removed' })
     expect(await linesFor(since, id)).toHaveLength(1)
@@ -338,7 +337,7 @@ describe('the routes stamp their rows with the clock after the hub answered (#78
       return r
     }
     try {
-      const r = await prepareConnection(call(f.hub, inhouse, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
+      const r = await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
       expect(r.status).toBe(201)
     } finally {
       vi.restoreAllMocks()

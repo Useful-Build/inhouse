@@ -3,13 +3,13 @@
 // sandbox seed imports them in plain Node).
 //
 // One change is one batch: the `ceiling.changed` audit line, then the row, both under the same "still as read"
-// condition (permissions/ceiling.ts `ceilingAtRev`) and only while the writer is still an active Admin or the Inhouse
-// team (`BRAND_WRITER`, as settings writes read it), so a stale change, or one whose writer lost the role on the way,
+// condition (permissions/ceiling.ts `ceilingAtRev`) and only while the writer is still an active Admin
+// (`BRAND_WRITER`, as settings writes read it), so a stale change, or one whose writer lost the role on the way,
 // writes neither. The row goes through the
 // ceiling's one writer (`setCeilingStmt`): lowering any value raises `lowered_rev` there, and disabling an operation
 // lapses its approved actions at their next claim (the claim's guard reads the row). server/ceiling-boundary.test.ts
-// checks nothing else writes the table, and that only the route calls `set`. Who may change it (an Admin or the
-// Inhouse team) is the route's check, where the caller is known.
+// checks nothing else writes the table, and that only the route calls `set`. Who may change it (an Admin) is the
+// route's check, where the caller is known.
 import { CeilingRowSchema } from '../../shared/contract/ceiling.ts'
 import type { CeilingRow, CeilingValues } from '../../shared/contract/ceiling.ts'
 import type { Guardrail } from '../../shared/contract/permissions.ts'
@@ -100,7 +100,7 @@ export function ceilingStore({ db, hook = s => s }: { db: D1Database; hook?: Aud
     /**
      * The operation's row after the change, `conflict` with it as it is now (null `ifRev` and a row exists, or a stale
      * `rev`), or `notWriter` (nothing written,
-     * no row shown) once the caller is no longer an active Admin or the Inhouse team: a demotion or removal that commits
+     * no row shown) once the caller is no longer an active Admin: a demotion or removal that commits
      * after the route let the request through stops the change, read in the change's own statements as settings do.
      */
     async set(change: CeilingChange, at: At): Promise<{ ok: CeilingRow } | { conflict: CeilingRow } | { notWriter: true }> {

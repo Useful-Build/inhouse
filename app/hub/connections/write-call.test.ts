@@ -19,7 +19,7 @@ import { mcpWriteVia, runWriteAction, type WriteGatewayDeps } from '../outbox-en
 import * as G from './gateway'
 import { objectOps } from './hooks'
 import type { ConnectionRecord } from './record'
-import { binding, ConnWorld, inhouse, server } from './testing/kit'
+import { binding, ConnWorld, firstAdmin, server } from './testing/kit'
 import type { McpWriteInput } from './write-call'
 
 const MODERN_OPEN = `https://${HOSTS.modern}/open/mcp`
@@ -42,12 +42,12 @@ const reached = (url: string) => fx.log.for(new URL(url).host, new URL(url).path
 const toolCalls = (url: string) => reached(url).filter(e => e.rpc === 'tools/call').length
 
 async function prepareAndConfirm(url: string) {
-  expect((await G.prepareConnection(w.deps(), server, { actor: inhouse, slug: 'helpdesk', binding: binding(url, { path: 'none' }) })).ok).toBe(true)
-  expect((await G.listConnectionTools(w.deps(), server, { actor: inhouse, accountId: ID })).ok).toBe(true)
+  expect((await G.prepareConnection(w.deps(), server, { actor: firstAdmin, slug: 'helpdesk', binding: binding(url, { path: 'none' }) })).ok).toBe(true)
+  expect((await G.listConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: ID })).ok).toBe(true)
   const r = record()
   const hash = (name: string) => r.tools.find(t => t.name === name)!.defHash
   const confirmed = await G.confirmConnectionTools(w.deps(), server, {
-    actor: inhouse, accountId: ID, generation: r.generation, ifRev: r.policyRev,
+    actor: firstAdmin, accountId: ID, generation: r.generation, ifRev: r.policyRev,
     tools: [{ name: 'notes_write', defHash: hash('notes_write'), mode: 'write' }, { name: 'notes_search', defHash: hash('notes_search'), mode: 'read' }],
   })
   expect(confirmed.ok).toBe(true)
@@ -99,12 +99,12 @@ describe.each([{ era: 'modern', url: MODERN_OPEN }, { era: 'legacy', url: LEGACY
     for (const [why, i] of cases) expect(await via(i), why).toMatchObject({ ok: false, sent: 'no' })
     expect(reached(url), 'nothing reached the server, not even a list').toEqual([])
     // A trust flip during the hold bumps policyRev: the pins approved before it send nothing.
-    expect((await G.setTrusted(w.deps(), server, { actor: inhouse, accountId: ID, trusted: true, ifRev: record().policyRev })).ok).toBe(true)
+    expect((await G.setTrusted(w.deps(), server, { actor: firstAdmin, accountId: ID, trusted: true, ifRev: record().policyRev })).ok).toBe(true)
     expect(await via(now)).toEqual({ ok: false, error: expect.objectContaining({ code: 'definition_changed' }), sent: 'no' })
     // A new confirm of the same tools also moves policyRev.
     const r = record()
     const again = await G.confirmConnectionTools(w.deps(), server, {
-      actor: inhouse, accountId: ID, generation: r.generation, ifRev: r.policyRev,
+      actor: firstAdmin, accountId: ID, generation: r.generation, ifRev: r.policyRev,
       tools: r.tools.filter(t => t.mode !== 'new').map(t => ({ name: t.name, defHash: t.defHash, mode: t.mode as 'read' | 'write' })),
     })
     expect(again.ok).toBe(true)
@@ -189,7 +189,7 @@ describe('a stale list is listed again first', () => {
   it('pins that no longer hold send nothing at all, not even the list a stale write would make first', async () => {
     await prepareAndConfirm(MODERN_OPEN)
     const old = input()
-    expect((await G.setTrusted(w.deps(), server, { actor: inhouse, accountId: ID, trusted: true, ifRev: record().policyRev })).ok).toBe(true)
+    expect((await G.setTrusted(w.deps(), server, { actor: firstAdmin, accountId: ID, trusted: true, ifRev: record().policyRev })).ok).toBe(true)
     w.clock.ms += LIST_TTL_MS + 1
     expect(await via(old)).toMatchObject({ ok: false, error: { code: 'definition_changed' }, sent: 'no' })
     expect(reached(MODERN_OPEN)).toEqual([])

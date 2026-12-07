@@ -5,7 +5,7 @@
 import { z } from 'zod'
 import { InstantSchema } from './common.ts'
 import type {
-  ConnectionActorKind, ConnectionEra, ConnectionPath, ConnectionState, ConnectionToolHidden, ConnectionToolMode, ConnectionTransport, DetectOutcome,
+  ConnectionEra, ConnectionPath, ConnectionState, ConnectionToolHidden, ConnectionToolMode, ConnectionTransport, DetectOutcome,
 } from '../../hub/index/contract.ts'
 
 /** A connection's account id, `mcp:<slug>` (the hub's `CONNECTION_ACCOUNT_ID`): the `:id` of routes 162 to 171. */
@@ -31,8 +31,6 @@ export const ConnectionEraSchema = z.enum(['modern', 'legacy'])
 export const DetectOutcomeSchema = z.enum(['open', 'signin', 'signin_needs_app', 'key', 'blocked', 'not_mcp'])
 export const ConnectionToolModeSchema = z.enum(['new', 'read', 'write', 'off'])
 export const ConnectionToolHiddenSchema = z.enum(['changed', 'gone', 'rejected'])
-/** Who acts: the Inhouse team or an Admin. A Member never reaches these routes. */
-export const ConnectionActorKindSchema = z.enum(['inhouse', 'admin'])
 
 /** An exact https address: no user part, query or fragment. Whether it's public is the hub's check. */
 const AddressSchema = z.string().max(2048).regex(/^https:\/\/[A-Za-z0-9.-]{1,253}(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?$/)
@@ -177,7 +175,7 @@ export const ConfirmToolsResultSchema = z.object({ rev: z.number().int().min(1) 
 export type ConfirmToolsResult = z.infer<typeof ConfirmToolsResultSchema>
 
 // ---- Route 171: `DELETE /api/tools/connections/:id` ----
-/** `revoked: false`: the login couldn't be revoked at its source (the team removes the app there too). */
+/** `revoked: false`: the login couldn't be revoked at its source (an Admin removes the app there too). */
 export const RemoveConnectionResultSchema = z.object({ revoked: z.boolean() })
 
 // ---- The closed lists equal the hub's, both ways (a typecheck failure otherwise) ----
@@ -190,6 +188,5 @@ const sameLists: [
   Same<z.infer<typeof DetectOutcomeSchema>, DetectOutcome>,
   Same<z.infer<typeof ConnectionToolModeSchema>, ConnectionToolMode>,
   Same<z.infer<typeof ConnectionToolHiddenSchema>, ConnectionToolHidden>,
-  Same<z.infer<typeof ConnectionActorKindSchema>, ConnectionActorKind>,
-] = [true, true, true, true, true, true, true, true]
+] = [true, true, true, true, true, true, true]
 void sameLists

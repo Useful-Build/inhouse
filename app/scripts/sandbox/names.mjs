@@ -6,9 +6,9 @@
 //   - sandbox-wide rule: `inhouse-sbx-<lowercase letters, digits, hyphens>`. Admits the per-PR names and the shared
 //     sandbox resources (the candidate Worker, its D1 and R2), never a live product's name.
 //   - eval rule (p3-eval-observability rev 2, rec 2): exactly the eval deployment's names, `inhouse-sbx-eval` and
-//     `inhouse-sbx-eval-<db|files|brand|team|hub>` (`-hub`: the eval deployment's own connector hub). Disjoint from the per-PR rule (no `pr<N>`) and refused by the candidate
-//     rule, so neither a PR's deploy or cleanup nor the candidate ever names the eval brand's resources. Its host rule
-//     takes only the two host names (`-brand`, `-team`).
+//     `inhouse-sbx-eval-<db|files|brand|hub>` (`-hub`: the eval deployment's own connector hub). Disjoint from the per-PR rule (no `pr<N>`) and refused by the candidate
+//     rule (with every other `inhouse-sbx-eval-` name, the retired `-team` host among them), so neither a PR's deploy or
+//     cleanup nor the candidate ever names the eval brand's resources. Its host rule takes only its one host (`-brand`).
 //   - host rule: `<name>.<zone>`, where <name> passes the rule asked for and <zone> is exactly the sandbox zone (one
 //     label; a deeper host, the bare zone or another zone fails).
 // JavaScript's `$` (no `m` flag) matches only at the very end, so a trailing newline fails; tests pin that.
@@ -35,13 +35,13 @@ export const isSandboxName = name => typeof name === 'string' && SANDBOX_WIDE.te
 export function evalNames() {
   const worker = EVAL_WORKER
   // (P4) hub: the eval deployment's own connector hub, never the candidate's or a PR's (line A, the eval hub).
-  return { worker, d1: `${worker}-db`, r2: `${worker}-files`, container: worker, image: worker, brand: `${worker}-brand`, team: `${worker}-team`, hub: `${worker}-hub` }
+  return { worker, d1: `${worker}-db`, r2: `${worker}-files`, container: worker, image: worker, brand: `${worker}-brand`, hub: `${worker}-hub` }
 }
 export const isEvalName = name => typeof name === 'string' && Object.values(evalNames()).includes(name)
 
 /** Throws unless `name` is one of the eval deployment's names. Returns the name. */
 export function assertEvalName(name) {
-  if (!isEvalName(name)) throw new SandboxNameError(`${show(name)} is not one of the eval deployment's names (${EVAL_WORKER}[-db|-files|-brand|-team|-hub])`)
+  if (!isEvalName(name)) throw new SandboxNameError(`${show(name)} is not one of the eval deployment's names (${EVAL_WORKER}[-db|-files|-brand|-hub])`)
   return name
 }
 
@@ -70,7 +70,7 @@ export function assertPrNumber(pr) {
 export function perPrNames(pr) {
   assertPrNumber(pr)
   const worker = `inhouse-sbx-pr${pr}`
-  return { worker, d1: `${worker}-db`, r2: `${worker}-files`, container: worker, image: worker, brand: `${worker}-brand`, team: `${worker}-team`, hub: `${worker}-hub` }
+  return { worker, d1: `${worker}-db`, r2: `${worker}-files`, container: worker, image: worker, brand: `${worker}-brand`, hub: `${worker}-hub` }
 }
 
 /** The candidate's connector hub: the one shared sandbox hub name (the product's `services[0].service` and the hub config's `name`). */
@@ -80,7 +80,7 @@ export const CANDIDATE_HUB = 'inhouse-sbx-hub'
 export function assertCandidateName(name) {
   assertSandboxName(name)
   if (isPerPrName(name)) throw new SandboxNameError(`${show(name)} is a per-PR name, not the candidate's`)
-  if (isEvalName(name)) throw new SandboxNameError(`${show(name)} is the eval deployment's name, not the candidate's`)
+  if (isEvalName(name) || name.startsWith(`${EVAL_WORKER}-`)) throw new SandboxNameError(`${show(name)} is the eval deployment's name, not the candidate's`)
   return name
 }
 
@@ -98,8 +98,8 @@ export function assertZone(zone) {
 
 /**
  * Throws unless `host` is `<name>.<zone>` with <name> passing `rule` ('per-pr', optionally for PR `pr`; 'sandbox';
- * 'candidate', a sandbox name that is no PR's and not the eval deployment's; or 'eval', the eval deployment's brand or
- * team host name).
+ * 'candidate', a sandbox name that is no PR's and not the eval deployment's; or 'eval', the eval deployment's brand
+ * host name).
  * Returns the host.
  */
 export function assertSandboxHost(host, zone, rule, pr) {
@@ -112,8 +112,8 @@ export function assertSandboxHost(host, zone, rule, pr) {
     else if (rule === 'sandbox') assertSandboxName(label)
     else if (rule === 'candidate') assertCandidateName(label)
     else if (rule === 'eval') {
-      const { brand, team } = evalNames()
-      if (label !== brand && label !== team) throw new SandboxNameError(`${show(label)} is not one of the eval deployment's hosts (${brand}, ${team})`)
+      const { brand } = evalNames()
+      if (label !== brand) throw new SandboxNameError(`${show(label)} is not the eval deployment's host (${brand})`)
     }
     else throw new Error(`assertSandboxHost: unknown rule ${show(rule)}`)
   } catch (err) {

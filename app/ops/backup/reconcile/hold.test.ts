@@ -54,7 +54,7 @@ let now = T
 const clock = () => now
 let record: RestoreRecord
 let ids: {
-  admin: string; inhouse: string; approved: string; sending: string; later: string; waiting: string; grant: string; revokedLater: string
+  admin: string; approved: string; sending: string; later: string; waiting: string; grant: string; revokedLater: string
   denied: string; withdrawn: string; expired: string
 }
 let closedAt: { denied: number; withdrawn: number; expired: number }
@@ -117,7 +117,7 @@ beforeAll(async () => {
   for (const [id, state] of [[denied.id, 'denied'], [withdrawn.id, 'withdrawn'], [expired.id, 'expired']] as const) expect(await rowOf(e.DB, id), state).toMatchObject({ state })
   closedAt = { denied: B + 11, withdrawn: B + 12, expired: B + 14 }
   ids = {
-    admin: seeded.members.admin, inhouse: seeded.members.inhouse, approved: approved.id, sending: sending.id, later: later.id, waiting: waiting.id, grant, revokedLater,
+    admin: seeded.members.admin, approved: approved.id, sending: sending.id, later: later.id, waiting: waiting.id, grant, revokedLater,
     denied: denied.id, withdrawn: withdrawn.id, expired: expired.id,
   }
   record = await restore({ bucket: e.FILES, target: e.RESTORE_DB, live: e.DB, backupId: manifest.backupId, at: at(B + 50), durableObjects: [{ name: 'BrandAgent', recoveredAtMs: B }] })
@@ -129,7 +129,7 @@ it('a reconcile stopped before step 4 holds nothing and the confirm refuses (fai
   expect((await readRecord(e.FILES, record.restoreId)).record.reconcile).toMatchObject({ outbox: null })
   expect(await readGate(e.RESTORE_DB)).toMatchObject({ restore_hold: 0, do_gen: LIVE_GEN })
   expect(await holdLines()).toEqual([])
-  expect(await confirmRestore({ bucket: e.FILES, target: e.RESTORE_DB, restoreId: record.restoreId, at: at(B + 55, ids.inhouse), approvedBy: ids.admin }))
+  expect(await confirmRestore({ bucket: e.FILES, target: e.RESTORE_DB, restoreId: record.restoreId, at: at(B + 55, ids.admin), approvedBy: ids.admin }))
     .toMatchObject({ refused: 'not_reconciled: audit' })
 })
 
@@ -190,7 +190,7 @@ it('a scheduler pass in a fresh BrandAgent sends nothing; a Pause and a Resume r
 })
 
 it('the confirm lifts the hold; in the runbook order the first claim waits for a sync, then an approval is claimed (failures 4, 4b)', async () => {
-  const done = await confirmRestore({ bucket: e.FILES, target: e.RESTORE_DB, restoreId: record.restoreId, at: at(B + 130_000, ids.inhouse), approvedBy: ids.admin })
+  const done = await confirmRestore({ bucket: e.FILES, target: e.RESTORE_DB, restoreId: record.restoreId, at: at(B + 130_000, ids.admin), approvedBy: ids.admin })
   if (!('ok' in done)) throw new Error(done.refused)
   expect(done.ok).toMatchObject({ status: 'restored', reconcile: { outbox: { held: [ids.approved, ids.later, ids.sending].sort() } } })
   // The release sets do_gen back to -1: the syncs made before the confirm count for nothing.

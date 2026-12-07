@@ -27,7 +27,7 @@ async function deployDir(pr = 12) {
       assets: { binding: 'ASSETS', directory: '../client' },
       d1_databases: [{ binding: 'DB', database_name: 'inhouse-test', database_id: '00000000-0000-4000-8000-000000000001', migrations_dir: '../../server/migrations' }],
       r2_buckets: [{ binding: 'FILES', bucket_name: 'inhouse-test-files' }],
-      vars: { INHOUSE_TEST_BUILD: '1', AUDIT_HASH_KEY: 'test-only', INHOUSE_ACCESS: JSON.stringify({ teamDomain: 'https://test-issuer.invalid', apps: [{ name: 'brand', origin: 'http://brand.localhost:8787', aud: 'b'.repeat(64) }, { name: 'inhouse', origin: 'http://inhouse.localhost:8787', aud: 'c'.repeat(64) }], serviceTokens: {} }) },
+      vars: { INHOUSE_TEST_BUILD: '1', AUDIT_HASH_KEY: 'test-only', INHOUSE_ACCESS: JSON.stringify({ teamDomain: 'https://test-issuer.invalid', origin: 'http://brand.localhost:8787', aud: 'b'.repeat(64), serviceTokens: {} }) },
       workers_dev: false, preview_urls: false,
     }),
     'dist/inhouse_product/index.js': 'export default {}',
@@ -186,7 +186,7 @@ const HUB_ENTRY = { binding: 'HUB', service: 'inhouse-hub', entrypoint: 'ReadGat
 async function hubDeployDir({ pr = 12 } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'hub-deploy-test-'))
   const art = join(root, 'artifact')
-  const access = JSON.stringify({ teamDomain: 'https://test-issuer.invalid', apps: [{ name: 'brand', origin: 'http://brand.localhost:8787', aud: 'b'.repeat(64) }, { name: 'inhouse', origin: 'http://inhouse.localhost:8787', aud: 'c'.repeat(64) }], serviceTokens: {} })
+  const access = JSON.stringify({ teamDomain: 'https://test-issuer.invalid', origin: 'http://brand.localhost:8787', aud: 'b'.repeat(64), serviceTokens: {} })
   const product = {
     name: 'inhouse-product', main: 'index.js', compatibility_date: '2026-11-13', compatibility_flags: ['enable_request_signal', 'global_fetch_strictly_public'],
     d1_databases: [{ binding: 'DB', database_name: 'inhouse' }], r2_buckets: [{ binding: 'FILES', bucket_name: 'inhouse-files' }],

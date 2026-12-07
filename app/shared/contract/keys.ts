@@ -10,15 +10,8 @@ export const RESOURCE_KEYS = [
 
 /** The actions the UI asks `me().can` about, each tied to one access-matrix row. */
 export const CAN_KEYS = [
-  'invite', 'changeRole', 'remove', 'editBrandSettings', 'editTechnical',
-  'viewMembers', 'viewAudit', 'exportAudit', 'approveMemory', 'exportData',
+  'invite', 'changeRole', 'remove', 'editBrandSettings', 'editTechnical', 'approveMemory', 'exportData',
 ] as const
-
-/**
- * The roles a chat, the bell and an upload allow (rows 23, 29, 60, 63 and 100): the
- * client offers each to exactly these (U-12, src/state/can.ts; build-support/can-roles.test.ts pins the rows to it).
- */
-export const BRAND_PERSON_ROLES = ['member', 'admin'] as const
 
 /** The most live (not deleted) team routines a brand may have System routines don't count. */
 export const MAX_TEAM_ROUTINES = 50
