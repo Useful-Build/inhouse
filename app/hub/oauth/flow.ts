@@ -308,12 +308,19 @@ export function mcpUpstream(send: GuardedSend, cls: CredentialClass, lastCheck: 
 
 // ---------- config ----------
 
-/** An https address with no user part, query or fragment, or null. */
+/** The product's callback path: the only path a return address may have. */
+const CALLBACK_PATH = '/api/connect/callback'
+
+/**
+ * An https address at the product's callback path, with no user part, query or fragment, or null. A mistyped value
+ * (a bare origin, another path) is no address, so a start fails closed as `not_configured` rather than sending the
+ * person back somewhere the product doesn't take the code.
+ */
 function httpsAddress(v: unknown): string | null {
   if (typeof v !== 'string' || v.length === 0 || v.length > 2048) return null
   try {
     const u = new URL(v)
-    return u.protocol === 'https:' && u.username === '' && u.password === '' && u.search === '' && u.hash === '' ? u.href : null
+    return u.protocol === 'https:' && u.username === '' && u.password === '' && u.pathname === CALLBACK_PATH && u.search === '' && u.hash === '' ? u.href : null
   } catch {
     return null
   }
@@ -560,7 +567,7 @@ async function chooseClient(ctx: ObjectOpContext, r0: ConnectionRecord, md: Auth
   if (typeof md.registration_endpoint === 'string') {
     const method = registrationMethod(md.token_endpoint_auth_methods_supported)
     const back = returnAddresses(ctx.connectReturn())
-    const uris = [back.inhouse, back.brand].filter((u): u is string => u !== null)
+    const uris = [...new Set([back.inhouse, back.brand])].filter((u): u is string => u !== null)
     if (method !== null && uris.length > 0) {
       const seen = { status: 0 }
       try {

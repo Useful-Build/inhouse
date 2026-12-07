@@ -13,6 +13,7 @@ import { MemStore, ringJson } from '../signin/testing/kit'
 import * as G from './gateway'
 import { setPaused as gatewaySetPaused, disconnect as gatewayDisconnect } from '../oauth/gateway'
 import { INDEX_OBJECT } from './index'
+import { objectOps } from './hooks'
 import { checkRecord, checkTransition, ConnectionRecordSchema, ConnectionTombstoneSchema, isStoredConnection, type ConnectionRecord } from './record'
 import { admin, binding, ConnWorld, inhouse, KEYED, run, server } from './testing/kit'
 import { notesConnector } from '../connectors/mcp/testing/notes-connector'
@@ -425,5 +426,50 @@ describe('round 1 fixes', () => {
     w.store(ID).put('record', v1)
     await w.core(ID).alarm()
     expect(w.raw(ID)).toEqual(v1)
+  })
+})
+
+describe('a record stored before the Admin\'s hand-off went (it holds `adminMaySignIn`) still loads and writes', () => {
+  /** A prepared record, then stored again with one extra key, as an older hub wrote it. */
+  async function withExtra(extra: Record<string, unknown>): Promise<ConnWorld> {
+    const w = world()
+    w.ops = { ...objectOps }
+    await prep(w)
+    w.store(ID).put('record', { ...(w.raw(ID) as ConnectionRecord), ...extra })
+    return w
+  }
+  const reseed = (w: ConnWorld) => w.store(ID).put('record', { ...(w.raw(ID) as ConnectionRecord), adminMaySignIn: true })
+
+  it('the view omits it; pause, settings, trust and remove succeed, policyRev moves, and the key is gone once written', async () => {
+    const w = await withExtra({ adminMaySignIn: true })
+    const view = await G.getConnection(w.deps(), server, { actor: inhouse, accountId: ID })
+    expect(view).toMatchObject({ ok: true, value: { accountId: ID, policyRev: 1 } })
+    expect(view.ok && view.value).not.toHaveProperty('adminMaySignIn')
+
+    expect(await w.core(ID).setPaused(ID, true)).toEqual({ ok: true, value: { paused: true } })
+    expect(w.raw(ID)).toMatchObject({ paused: true, policyRev: 2 })
+    expect(w.raw(ID)).not.toHaveProperty('adminMaySignIn')
+
+    reseed(w)
+    expect(await w.core(ID).updateConnection({ accountId: ID, ifRev: 2, settings: { plain_tools: 'yes' } })).toMatchObject({ ok: true, value: { policyRev: 3 } })
+    expect(w.raw(ID)).not.toHaveProperty('adminMaySignIn')
+
+    reseed(w)
+    expect(await G.setTrusted(w.deps(), server, { actor: inhouse, accountId: ID, trusted: true, ifRev: 3 })).toEqual({ ok: true, value: { trusted: true, policyRev: 4 } })
+    expect(w.raw(ID)).toMatchObject({ trusted: true, policyRev: 4 })
+    expect(w.raw(ID)).not.toHaveProperty('adminMaySignIn')
+
+    reseed(w)
+    expect(await w.core(ID).removeConnection(ID)).toMatchObject({ ok: true, value: { revoked: true, generation: 2 } })
+    expect(w.raw(ID)).toMatchObject({ removed: true, reason: 'removed', policyRev: 5 })
+    expect(checkRecord(w.raw(ID) as ConnectionRecord)).toEqual({ ok: true })
+  })
+
+  it('any other unexpected key is still refused on write, the stored record untouched', async () => {
+    const w = await withExtra({ adminMayDelete: true })
+    const before = w.raw(ID)
+    await expect(w.core(ID).setPaused(ID, true)).rejects.toThrow('failed its check')
+    await expect(w.core(ID).updateConnection({ accountId: ID, ifRev: 1, settings: { plain_tools: 'yes' } })).rejects.toThrow('failed its check')
+    expect(w.raw(ID)).toEqual(before)
   })
 })

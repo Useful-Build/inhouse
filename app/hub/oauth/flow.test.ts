@@ -364,6 +364,10 @@ describe('who signs in, and where they come back', () => {
     expect(new URL(started(await start(w, id, admin)).authorizeUrl).searchParams.get('redirect_uri')).toBe(RETURN.brand)
     expect(returnAddressFor('inhouse', RETURN)).toBe(RETURN.inhouse)
     expect(returnAddressFor('admin', { inhouse: RETURN.inhouse, brand: 'http://brand.example.com/api/connect/callback' })).toBeNull()
+    // Only the product's callback path: a mistyped value (a bare origin, another path) is no address at all.
+    for (const brand of ['https://brand.example.com', 'https://brand.example.com/', 'https://brand.example.com/api/connect', 'https://brand.example.com/api/connect/callback/', 'https://brand.example.com/API/connect/callback']) {
+      expect(returnAddressFor('admin', { inhouse: RETURN.inhouse, brand })).toBeNull()
+    }
   })
 
   it('an Admin signs in, start to return, as the Inhouse team does; the state binds the kind that started it', async () => {

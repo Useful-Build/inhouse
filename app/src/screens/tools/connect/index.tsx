@@ -1,4 +1,4 @@
-// Connect a tool by address: the Inhouse team pastes a tool's address and the
+// Connect a tool by address: an Admin or the Inhouse team pastes a tool's address and the
 // step ladder takes it from there, address, sign in or key, review the tools, connected. Its own page (`#/tools/connect`, and
 // `#/tools/connect/<slug>` for a connection already prepared, which is where a sign-in's return lands). Lazy-loaded (App.tsx).
 // An Admin or the Inhouse team only: the access matrix refuses a Member, who is told so on finding the page.

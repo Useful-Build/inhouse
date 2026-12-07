@@ -71,6 +71,6 @@ export async function connectSlack(w: DeliveryWorld): Promise<void> {
   const started = await w.core.beginConnect({ accountId: SLACK, memberId: 'm_test_0001', actorKind: 'inhouse' })
   if (!started.ok) throw new Error(`connect start failed: ${started.error.code}`)
   const { code, state } = await mintTestCode(started.value.authorizeUrl, { nowMs: w.clock.ms })
-  const done = await w.core.completeConnect({ state, code, memberId: 'm_test_0001' })
+  const done = await w.core.completeConnect({ state, code, memberId: 'm_test_0001', actorKind: 'inhouse' })
   if (!done.ok) throw new Error(`connect failed: ${done.error.code}`)
 }

@@ -91,8 +91,8 @@ test('prepare, read, list on the Tools page, edit and remove: the hub\'s word th
     const edited = await call(request, inhouse, 'PUT', `/api/tools/connections/${id}`, { json: { ifRev: 1, name: 'Desk' } })
     expect(edited.status, edited.text).toBe(200)
     expect(edited.json).toMatchObject({ name: 'Desk', rev: 1 })
-    const stale = await call(request, inhouse, 'PUT', `/api/tools/connections/${id}`, { json: { ifRev: 0, name: 'Late' } })
-    expect(stale.status, stale.text).toBe(409)
+    // A valid revision the record never reached: past the shape check, refused as stale.
+    expectError(await call(request, inhouse, 'PUT', `/api/tools/connections/${id}`, { json: { ifRev: edited.json.rev + 1, name: 'Late' } }), 409, 'conflict')
 
     // Remove: the hub forgets it, the copy keeps a tombstone, and nothing lists it.
     const removed = await call(request, inhouse, 'DELETE', `/api/tools/connections/${id}`)

@@ -162,7 +162,7 @@ export async function connect(w: World, accountId = SLACK, member = MEMBER, mint
   const started = await w.core(accountId).beginConnect({ accountId, memberId: member, actorKind })
   if (!started.ok) return { started, completed: null }
   const { code, state } = await mintTestCode(started.value.authorizeUrl, { nowMs: w.clock.ms, ...mint })
-  const completed = await w.core(accountId).completeConnect({ state, code, memberId: member })
+  const completed = await w.core(accountId).completeConnect({ state, code, memberId: member, actorKind: 'inhouse' })
   return { started, completed, state, code }
 }
 

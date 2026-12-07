@@ -93,5 +93,14 @@ describe('Slack\'s object: an Admin\'s connect comes back to the brand\'s host, 
     // The Inhouse team's own address is still set: its start goes on.
     expect((await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: KIT_MEMBER, actorKind: 'inhouse' })).ok).toBe(true)
   })
+
+  it('a brand return address that isn\'t the product\'s callback (a bare origin, another path) fails closed as not configured', async () => {
+    for (const mistyped of ['https://brand.example.com', 'https://brand.example.com/', 'https://brand.example.com/api/connect', 'https://brand.example.com/api/connect/callback/']) {
+      const w = world()
+      w.env.CONNECT_REDIRECT_URI_BRAND = mistyped
+      expect(await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: KIT_MEMBER, actorKind: 'admin' })).toEqual({ ok: false, error: expect.objectContaining({ code: 'not_configured', message: expect.stringContaining('return_address') }) })
+      expect(w.store(SLACK).record()).toBeUndefined()
+    }
+  })
 })
 

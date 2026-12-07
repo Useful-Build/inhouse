@@ -70,8 +70,8 @@ describe('item 2: the inner live-token guard under interleaving', () => {
       const cb = await mintTestCode(b.ok ? b.value.authorizeUrl : '', { user: 'U0TEST0009' })
       scheduleDecrypts(s)
       const done = Promise.all([
-        w.core(SLACK).completeConnect({ state: ca.state, code: ca.code, memberId: MEMBER }),
-        w.core(SLACK).completeConnect({ state: cb.state, code: cb.code, memberId: MEMBER }),
+        w.core(SLACK).completeConnect({ state: ca.state, code: ca.code, memberId: MEMBER, actorKind: 'inhouse' }),
+        w.core(SLACK).completeConnect({ state: cb.state, code: cb.code, memberId: MEMBER, actorKind: 'inhouse' }),
       ])
       await s.waitFor(done)
       unscheduleCrypto()
@@ -95,8 +95,8 @@ describe('item 3: the same-token failed-check write checks the generation', () =
     const cb = await mintTestCode(b.ok ? b.value.authorizeUrl : '', { user: 'U0TEST0002' })
     scheduleDecrypts(s)
     const done = Promise.all([
-      w.core(SLACK).completeConnect({ state: ca.state, code: ca.code, memberId: MEMBER }),
-      w.core(SLACK).completeConnect({ state: cb.state, code: cb.code, memberId: MEMBER }),
+      w.core(SLACK).completeConnect({ state: ca.state, code: ca.code, memberId: MEMBER, actorKind: 'inhouse' }),
+      w.core(SLACK).completeConnect({ state: cb.state, code: cb.code, memberId: MEMBER, actorKind: 'inhouse' }),
     ])
     await s.waitFor(done)
     unscheduleCrypto()

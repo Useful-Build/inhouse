@@ -57,7 +57,7 @@ export class SignInCoreMcp extends SignInCoreConnections {
       if (!client || (client.expiresAtMs !== null && this.d.now() >= client.expiresAtMs - EXPIRY_MARGIN_MS)) {
         // Both return addresses, so the client serves whoever starts next.
         const addresses = returnAddresses(back)
-        const reg = await register(upstream, c, endpoints, [addresses.inhouse, addresses.brand].filter((u): u is string => u !== null))
+        const reg = await register(upstream, c, endpoints, [...new Set([addresses.inhouse, addresses.brand])].filter((u): u is string => u !== null))
         if (!reg.ok) return err(reg.code)
         client = reg.client
         const sealed = await seal(ring.ring, accountId, 'client', JSON.stringify(client))
@@ -116,6 +116,8 @@ export class SignInCoreMcp extends SignInCoreConnections {
   async completeConnect(req: { state: string; code: string; memberId: string; actorKind?: unknown; iss?: unknown }): Promise<HubResult<{ accountId: string }>> {
     if (typeof req !== 'object' || req === null || typeof req.code !== 'string' || req.code.length === 0) return err('invalid_args')
     if (typeof req.state === 'string' && isConnectionAccount(stateAccount(req.state))) return this.completeConnection(req)
+    // Checked before the take, so a call with no known kind never spends the state.
+    if (!ConnectionActorKindSchema.safeParse(req.actorKind).success) return err('invalid_args', 'return')
     const item = await this.#takeConnect(req.state, req.memberId)
     if (!item) {
       log('connect_complete', { code: 'state_invalid' })
@@ -247,6 +249,7 @@ export class SignInCoreMcp extends SignInCoreConnections {
   async failConnect(req: { state: string; memberId: string; actorKind?: unknown; iss?: unknown }): Promise<HubResult<{ accountId: string | null }>> {
     if (typeof req !== 'object' || req === null) return err('invalid_args')
     if (typeof req.state === 'string' && isConnectionAccount(stateAccount(req.state))) return this.failConnection(req)
+    if (!ConnectionActorKindSchema.safeParse(req.actorKind).success) return err('invalid_args', 'return')
     const item = await this.#takeConnect(req.state, req.memberId)
     if (!item) {
       log('connect_complete', { code: 'state_invalid' })
