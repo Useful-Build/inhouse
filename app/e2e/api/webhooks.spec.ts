@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
 import { actor, appOrigin, call, expectError, fetchRaw } from './kit.ts'
+import { SUPPORT_EMAIL, SUPPORT_NAME } from '../../shared/support-contact.ts'
 import { auditAfter, auditMax, readSql } from './db.ts'
 
 test.describe.configure({ mode: 'serial' })
@@ -86,7 +87,7 @@ test('a signed customers/redact: 200, recorded once across retries, audited by i
   const bell = await call(request, actor('admin'), 'GET', '/api/notifications')
   expect(bell.status, bell.text).toBe(200)
   expect(bell.json.items.filter((n: { id: string }) => n.id === `privacy-${id}`).map((n: { text: string }) => n.text)).toEqual([
-    "Shopify asked to erase a customer's data. The Inhouse team will handle it within 30 days",
+    `Shopify asked to erase a customer's data. ${SUPPORT_NAME} (${SUPPORT_EMAIL}) will handle it within 30 days`,
   ])
   const memberBell = await call(request, actor('memberA'), 'GET', '/api/notifications')
   expect(memberBell.json.items.some((n: { id: string }) => n.id === `privacy-${id}`), 'admins only').toBe(false)

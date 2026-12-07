@@ -14,7 +14,7 @@
 import type { APIRequestContext } from '@playwright/test'
 import { expect, test } from '@playwright/test'
 import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
-import { actor, call, expectError, me, withNewAdmin } from './kit.ts'
+import { actor, call, expectConflict, expectError, me, withNewAdmin } from './kit.ts'
 import type { Actor, Reply } from './kit.ts'
 import { auditAfter, auditMax, readSql } from './db.ts'
 import { hook } from './fakes-kit.ts'
@@ -90,7 +90,8 @@ test('prepare, read, list on the Tools page, edit and remove: the hub\'s word th
     expect(edited.status, edited.text).toBe(200)
     expect(edited.json).toMatchObject({ name: 'Desk', rev: 1 })
     // A valid revision the record never reached: past the shape check, refused as stale.
-    expectError(await call(request, admin, 'PUT', `/api/tools/connections/${id}`, { json: { ifRev: edited.json.rev + 1, name: 'Late' } }), 409, 'conflict')
+    // The 409 carries the record as it is now: the edit above, never the refused name.
+    expect(expectConflict(await call(request, admin, 'PUT', `/api/tools/connections/${id}`, { json: { ifRev: edited.json.rev + 1, name: 'Late' } }))).toMatchObject({ id, name: 'Desk', rev: 1 })
 
     // Remove: the hub forgets it, the copy keeps a tombstone, and nothing lists it.
     const removed = await call(request, admin, 'DELETE', `/api/tools/connections/${id}`)

@@ -20,7 +20,7 @@ for (const who of ['admin', 'memberA', 'memberB'] as Who[]) {
     expect(skills.slice(0, BUILT_INS.length)).toEqual(builtIns)
     for (const s of builtIns) {
       expect(s.need, `${s.n} shows no stage tag at Watch`).toBe(0)
-      expect(s.by).toBe('Inhouse team')
+      expect(s.by).toBe('Inhouse')
       expect(s).not.toHaveProperty('mine')
       expect(s.d.length, `${s.n} has a description`).toBeGreaterThan(0)
       expect(s.icon.length, `${s.n} has an icon`).toBeGreaterThan(0)

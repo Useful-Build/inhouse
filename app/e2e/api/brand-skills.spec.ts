@@ -58,10 +58,10 @@ test.describe('routes (seeded in the local D1)', () => {
     for (const [who, may] of [[dana, true], [leo, false], [admin, true]] as const) {
       const skills = await list(request, who)
       expect(skills.slice(0, OURS.length).map(s => s.n)).toEqual(OURS)
-      for (const s of skills.slice(0, OURS.length)) expect([s.by, s.mine]).toEqual(['Inhouse team', undefined])
+      for (const s of skills.slice(0, OURS.length)) expect([s.by, s.mine]).toEqual(['Inhouse', undefined])
       const mine = skills.find(s => s.n === 'e2e-list-skill')
       expect(mine).toMatchObject({ mine: true, canChange: may, rev: 1, visibility: 'team' })
-      expect(mine!.by).not.toBe('Inhouse team')
+      expect(mine!.by).not.toBe('Inhouse')
     }
     const page = await call(request, leo, 'GET', '/api/skills/e2e-list-skill')
     expect(page.status, page.text).toBe(200)

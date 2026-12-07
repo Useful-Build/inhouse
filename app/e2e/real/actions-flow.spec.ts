@@ -249,9 +249,9 @@ test('a permission removed during the hold stops the send: the card asks again a
   await expect(rows.first()).toContainText(`tag “${firstTag}”`)
   const row = await propose(request, firstTag, 'approved', undefined, OTHER_ORDER)
   await rows.first().getByRole('button', { name: /^Remove: / }).click()
-  const ask = page.getByRole('dialog', { name: 'Stop allowing this?' }).or(page.getByRole('alertdialog', { name: 'Stop allowing this?' }))
+  const ask = page.getByRole('dialog', { name: 'Remove this auto-approval?' }).or(page.getByRole('alertdialog', { name: 'Remove this auto-approval?' }))
   await ask.getByRole('button', { name: 'Remove', exact: true }).click()
-  await expect(toast(page, 'Removed. Your Inhouse agent will ask first from now on.')).toBeVisible()
+  await expect(toast(page, 'Auto-approval removed. Your Inhouse agent will ask before doing this again.')).toBeVisible()
   expect(row.send_at_ms, 'approved with a hold').not.toBeNull()
   expect((await cardAs(request, dana, row.id)).serverNow.ms, 'removed inside the hold').toBeLessThan(row.send_at_ms!)
 

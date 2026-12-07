@@ -93,7 +93,8 @@ test.describe('Actions and limits', () => {
     // Lowering: the editor says what it ends before the save.
     await row.getByRole('button', { name: `Edit limits: ${TITLE}` }).click()
     await row.getByRole('textbox', { name: /^Daily auto-approval limit/ }).fill('10')
-    await expect(row.getByRole('note')).toHaveText('Lowering a limit or turning this off removes existing auto-approvals for this action. People will be asked again.')
+    // The note opens with its warning icon (a Material Symbols ligature, so its name is in the text), then the line.
+    await expect(row.getByRole('note')).toHaveText(/^error\s*Lowering a limit or turning this off removes existing auto-approvals for this action\. People will be asked again\.$/)
     await row.getByRole('button', { name: 'Save changes' }).click()
     await expect(row).toContainText('10 draft orders a day')
 
