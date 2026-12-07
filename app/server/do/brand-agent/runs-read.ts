@@ -1,6 +1,6 @@
 // Reads over the BrandAgent's SQLite: route 32's active runs, route 33's trace and the runs signal (p3-design 3, 4.1;
-// p3-w1.md "Runs signal"). Synchronous, no writes. Scope: a person's own runs (`owner`), or every chat's (Inhouse under
-// a live grant; the API checks the grant before asking).
+// p3-w1.md "Runs signal"). Synchronous, no writes. Scope: always one principal's own runs (`owner`); route 24's
+// `running` reads the chats the route already resolved as the caller's (`chatRuns`).
 //
 // CHOICES (the design names the sources, not the shapes):
 // - Route 32 lists live runs and ended runs with a turn not yet in D1 (`d1_flushed = 0`; PR 3's projection flushes
@@ -41,25 +41,36 @@ interface TurnRead {
   created_at_ms: number; started_at_ms: number | null; ended_at_ms: number | null; prompt_version: number | null; prompt_apps: string | null
 }
 
-const inScope = (owner: string, scope: RunScope) => ('all' in scope ? scope.all === true : owner === scope.owner)
+const inScope = (owner: string, scope: RunScope) => owner === scope.owner
 
-/** `chatIds`: only these chats' runs (route 24); omitted, every chat's. */
-export function activeRuns(sql: SqlStorage, scope: RunScope, chatIds?: string[]): ActiveRun[] {
+/** Live runs and ended ones with a turn not yet in D1; `chatIds`: only these chats' (route 24), omitted, every chat's. */
+function openRuns(sql: SqlStorage, chatIds?: string[]): RunRow[] {
   if (chatIds?.length === 0) return []
   const chats = chatIds === undefined ? '' : `r.chat_id IN (${chatIds.map(() => '?').join(', ')}) AND `
-  const rows = sql.exec<RunRow>(
+  return sql.exec<RunRow>(
     `SELECT * FROM runs r WHERE ${chats}(r.state = 'live'
       OR EXISTS (SELECT 1 FROM turns t WHERE t.run_id = r.run_id AND t.d1_flushed = 0))
       ORDER BY r.started_at_ms, r.rowid`, ...(chatIds ?? [])).toArray()
-  return rows.filter(r => inScope(r.owner_id, scope)).map(r => ({ runId: r.run_id, chatId: r.chat_id, lastSeq: r.last_seq, live: r.state === 'live' }))
+}
+
+const asActive = (r: RunRow): ActiveRun => ({ runId: r.run_id, chatId: r.chat_id, lastSeq: r.last_seq, live: r.state === 'live' })
+
+/** Route 32: the scope's open runs. */
+export function activeRuns(sql: SqlStorage, scope: RunScope): ActiveRun[] {
+  return openRuns(sql).filter(r => inScope(r.owner_id, scope)).map(asActive)
+}
+
+/** Route 24's `running`: the open runs of chats the route already resolved as the caller's. */
+export function chatRuns(sql: SqlStorage, chatIds: string[]): ActiveRun[] {
+  return openRuns(sql, chatIds).map(asActive)
 }
 
 const fmtTokens = (n: number) => (n < 1000 ? String(n) : n < 1_000_000 ? `${(n / 1000).toFixed(1)}k` : `${(n / 1_000_000).toFixed(1)}M`)
 
 /**
  * A run's (`r_…`) or a turn's (`t_…`) trace, or null when it isn't there or isn't in the scope. `evalIo`: the eval build
- * (core.ts passes it), where a `tool` step carries its call's kept input (`io`) for the run's owner only, never for
- * Inhouse's `all` scope (BD7, BD11; p3-eval-observability rev 2 rec 5), and `io.denied` when a hook denied that call
+ * (core.ts passes it), where a `tool` step carries its call's kept input (`io`) for the run's owner (the only scope;
+ * BD7, BD11; p3-eval-observability rev 2 rec 5), and `io.denied` when a hook denied that call
  * (rec 6: the eval harness's WebFetch refusal, matched by tool_use id, not by name).
  */
 export function traceOf(sql: SqlStorage, id: string, scope: RunScope, nowMs: number, evalIo = false): Trace | null {
@@ -86,7 +97,7 @@ export function traceOf(sql: SqlStorage, id: string, scope: RunScope, nowMs: num
   const sum: TraceUsage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0 }
   let closed = false
   const steps: TraceStep[] = []
-  const withIo = evalIo && 'owner' in scope
+  const withIo = evalIo
   for (const t of turns) {
     micro += callsMicro(sql, t.turn_id)
     // A call's kept input may be recorded before or after its step (the audit post and the SDK message race), so the

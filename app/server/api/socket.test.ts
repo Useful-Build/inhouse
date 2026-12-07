@@ -5,7 +5,9 @@
 //  2. a plain GET answers 2xx (the route only upgrades) or reaches the object;
 //  3. a principal header the browser sent reaches the object (a socket for someone else's runs);
 //  4. a version this build doesn't speak streams anything (must close `4409`);
-//  5. Inhouse without a live grant gets a socket.
+//  5. the Inhouse team gets a socket at all (one door: there is no support grant);
+//  6. an Admin's socket follows a run that isn't theirs (a Member's, another Admin's or a routine's, owned by the routine
+//     principal), or is refused differently from a Member's.
 import { runInDurableObject } from 'cloudflare:test'
 import { env as baseEnv } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
@@ -24,8 +26,8 @@ let good: Issuer
 beforeAll(async () => { good = await issuer() })
 const ctx = { waitUntil: () => {}, passThroughOnException: () => {}, props: {} } as unknown as ExecutionContext
 
-function setup(o: { grant?: boolean } = {}) {
-  const s = fakeStores({ people: { member: { role: 'member' } }, grant: o.grant ? { id: 'g_sock', endsAtMs: Date.now() + 3_600_000 } : null })
+function setup() {
+  const s = fakeStores({ people: { member: { role: 'member' }, admin: { role: 'admin' }, admin2: { role: 'admin' } } })
   const parts: ApiParts = {
     authenticate: (r, e, st, n, id) => authenticate(r, e, st, n, id, good.keys),
     checkOrigin, checkAccess, stores: () => s.stores, routes, accessMatrix,
@@ -35,7 +37,7 @@ function setup(o: { grant?: boolean } = {}) {
     api(parts, new Request(`${origin}${path}`, { headers }), env, ctx, 'req-sock')
   return { call, calls: s.calls }
 }
-const jwt = (who: 'member' | 'inhouse') =>
+const jwt = (who: 'member' | 'admin' | 'admin2' | 'inhouse') =>
   mintPerson({ key: good.key.privateJwk, iss: TEAM, aud: who === 'inhouse' ? INHOUSE.aud : BRAND.aud, sub: who, email: `${who}@example.test` })
 const upgrade = { Upgrade: 'websocket' }
 const quiet = () => {
@@ -94,7 +96,7 @@ describe('route 34 (4.10)', () => {
     await runInDurableObject(brandAgent(baseEnv), async (_i, state) => {
       state.storage.sql.exec("INSERT OR IGNORE INTO runs (run_id, chat_id, owner_id, state, last_seq, started_at_ms) VALUES (?, 'c_spoof', 'm_spoofed', 'ended', 0, 0)", runId)
     })
-    const spoof = JSON.stringify({ kind: 'person', memberId: 'm_spoofed', role: 'member', grantId: null, grantEndsAtMs: null, expMs: Date.now() + 3_600_000, requestId: 'x' })
+    const spoof = JSON.stringify({ kind: 'person', memberId: 'm_spoofed', role: 'member', expMs: Date.now() + 3_600_000 })
     const { call } = setup()
     const res = await call(BRAND.origin, '/api/socket?v=1', { ...upgrade, Origin: BRAND.origin, 'Cf-Access-Jwt-Assertion': await jwt('member'), [PRINCIPAL_HEADER]: spoof })
     expect(res.status).toBe(101)
@@ -116,18 +118,47 @@ describe('route 34 (4.10)', () => {
     expect(await closed).toEqual({ close: 4409 })
   })
 
-  it('Inhouse without a live grant is 403 grant_required; with one it gets a socket, its support.access line first', async () => {
+  it('the Inhouse team is 403 forbidden: no socket (one door)', async () => {
     quiet()
-    const none = setup({ grant: false })
-    const refused = await none.call(INHOUSE.origin, '/api/socket?v=1', { ...upgrade, Origin: INHOUSE.origin, 'Cf-Access-Jwt-Assertion': await jwt('inhouse') })
+    const { call } = setup()
+    const refused = await call(INHOUSE.origin, '/api/socket?v=1', { ...upgrade, Origin: INHOUSE.origin, 'Cf-Access-Jwt-Assertion': await jwt('inhouse') })
     expect(refused.status).toBe(403)
-    expect(await refused.json()).toEqual({ error: { code: 'forbidden', reason: 'grant_required' } })
-    const live = setup({ grant: true })
-    const res = await live.call(INHOUSE.origin, '/api/socket?v=1', { ...upgrade, Origin: INHOUSE.origin, 'Cf-Access-Jwt-Assertion': await jwt('inhouse') })
-    expect(res.status).toBe(101)
-    expect(live.calls.supportAccess).toEqual([expect.objectContaining({ method: 'GET', route: '/api/socket' })])
-    res.webSocket!.accept()
-    res.webSocket!.close(1000)
+    expect(await refused.json()).toEqual({ error: { code: 'forbidden' } })
     vi.restoreAllMocks()
+  })
+
+  // One door (plan 2.5): an Admin's socket gets the same refusal as a Member's on a run that isn't theirs, a Member's,
+  // another Admin's or a routine's (`m_system`'s); each socket still follows its own principal's run.
+  it("an Admin's socket is refused a Member's run, another Admin's run and a routine's run exactly as a Member's is", async () => {
+    const tag = Math.random().toString(36).slice(2, 8).padEnd(6, 'x')
+    const run = (who: string) => `r_${`${who}${tag}`.padEnd(22, 'P').slice(0, 22)}`
+    await runInDurableObject(brandAgent(baseEnv), async (_i, state) => {
+      for (const who of ['member', 'admin', 'admin2', 'system']) {
+        state.storage.sql.exec("INSERT OR IGNORE INTO runs (run_id, chat_id, owner_id, state, last_seq, started_at_ms) VALUES (?, ?, ?, 'ended', 0, 0)", run(who), `c_${who}`, `m_${who}`)
+      }
+    })
+    const { call } = setup()
+    const open = async (who: 'member' | 'admin' | 'admin2') => {
+      const res = await call(BRAND.origin, '/api/socket?v=1', { ...upgrade, Origin: BRAND.origin, 'Cf-Access-Jwt-Assertion': await jwt(who) })
+      expect(res.status, who).toBe(101)
+      res.webSocket!.accept()
+      return res.webSocket!
+    }
+    const attach = async (ws: WebSocket, runId: string) => {
+      const answer = next(ws)
+      ws.send(JSON.stringify({ type: 'attach', runId, fromSeq: 0 }))
+      return answer
+    }
+    const asMember = await open('member')
+    const asAdmin = await open('admin')
+    for (const other of [run('admin2'), run('admin'), run('system')]) {
+      expect(await attach(asMember, other), `member on ${other}`).toEqual({ message: { type: 'refused', runId: other, code: 'not_found' } })
+    }
+    for (const other of [run('member'), run('admin2'), run('system')]) {
+      expect(await attach(asAdmin, other), `admin on ${other}`).toEqual({ message: { type: 'refused', runId: other, code: 'not_found' } })
+    }
+    expect(await attach(asAdmin, run('admin'))).toEqual({ message: { type: 'attached', runId: run('admin'), lastSeq: 0, live: false } })
+    asMember.close(1000)
+    asAdmin.close(1000)
   })
 })

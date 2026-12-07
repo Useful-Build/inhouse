@@ -3,7 +3,7 @@
 // handler names who the socket is for in `x-inhouse-principal` (any copy the request brought is dropped: only the
 // fields set here reach the object) and hands the upgrade to the BrandAgent, which holds the socket (sockets.ts).
 // Every attach is checked there against the run's owner, so a person's or the smoke member's socket is their own
-// object (`requireObject` with themselves, like a list); Inhouse needs a live grant.
+// object (`requireObject` with themselves, like a list), an Admin's too. Nobody else gets a socket (one door).
 import { apiError } from '../http.ts'
 import { brandAgent } from '../do/brand-agent/client.ts'
 import { PRINCIPAL_HEADER } from '../do/brand-agent/sockets.ts'
@@ -15,15 +15,11 @@ function socketPrincipal(c: HandlerContext): SocketPrincipal | Response {
   const p = c.principal
   if (p.kind === 'person') {
     c.access.requireObject({ ownerId: p.memberId })
-    return { kind: 'person', memberId: p.memberId, role: p.role, grantId: null, grantEndsAtMs: null, expMs: p.expMs, requestId: p.requestId }
-  }
-  if (p.kind === 'inhouse') {
-    if (!p.grant || p.grant.endsAtMs <= c.nowMs) return apiError('forbidden', { reason: 'grant_required' })
-    return { kind: 'inhouse', memberId: p.memberId, role: null, grantId: p.grant.id, grantEndsAtMs: p.grant.endsAtMs, expMs: p.expMs, requestId: p.requestId }
+    return { kind: 'person', memberId: p.memberId, role: p.role, expMs: p.expMs }
   }
   if (p.kind === 'service' && p.name === 'smoke') {
     c.access.requireObject({ ownerId: p.memberId })
-    return { kind: 'smoke', memberId: p.memberId, role: null, grantId: null, grantEndsAtMs: null, expMs: null, requestId: p.requestId }
+    return { kind: 'smoke', memberId: p.memberId, role: null, expMs: null }
   }
   return apiError('forbidden')
 }

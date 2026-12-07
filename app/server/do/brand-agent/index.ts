@@ -42,10 +42,8 @@ import { testControlsOn } from '../../ops/test-switch.ts'
 import { POKE_ID, TICK_KIND } from '../../routines/tick.ts'
 import { createRunTokens } from './tokens.ts'
 import { PRINCIPAL_HEADER, SocketHub } from './sockets.ts'
-import type { HubSocket, SocketPrincipal } from './sockets.ts'
+import type { HubSocket } from './sockets.ts'
 import { SWEEP_EVERY_MS, sweepBy } from './authority.ts'
-import { auditInsert } from '../../db/audit.ts'
-import { runBatch } from '../../db/sql.ts'
 import type { EgressRoute, RunGrant, TokenRefusal } from './tokens.ts'
 import { doPauseState, lagSince } from '../../outbox/gate.ts'
 import type { Lag } from '../../ops/signals/needs-check.ts'
@@ -96,7 +94,6 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
       this.hub = new SocketHub({
         sql, now,
         sockets: () => ctx.getWebSockets() as HubSocket[],
-        auditAttach: (p, runId) => supportAttachLine(env.DB, p, runId, now()),
         wakeBy: atMs => sweepBy(sql, sched, Math.min(atMs, now() + SWEEP_EVERY_MS)),
       })
       this.core = new AgentCore({
@@ -364,12 +361,6 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   async onMemberRemoved(memberId: string): Promise<void> {
     this.core.onMemberRemoved(memberId)
   }
-  async onGrantEnded(grantId: string): Promise<void> {
-    this.core.onGrantEnded(grantId)
-  }
-  async onGrantCreated(grantId: string, endsAtMs: number): Promise<void> {
-    this.core.onGrantCreated(grantId, endsAtMs)
-  }
 
   // ---------- the pool ----------
   async containerExited(runner: string, gen: number, cameUp: boolean): Promise<void> {
@@ -444,13 +435,4 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   async questionResume(chatId: string, questionId: string): Promise<SendTurnResult | Refusal> {
     return this.core.resumeDeferred(chatId, 'allow', questionId)
   }
-}
-
-/** The `support.attach` line (4.10): written, and awaited, before any frame of the run goes to the Inhouse socket. */
-async function supportAttachLine(db: D1Database, p: SocketPrincipal, runId: string, atMs: number): Promise<void> {
-  if (p.kind !== 'inhouse' || p.grantId === null) throw new Error('support.attach for a principal without a grant')
-  await runBatch(db, [auditInsert({
-    atMs, actorId: p.memberId, args: { action: 'support.attach', grantId: p.grantId, runId },
-    target: { kind: 'grant', id: p.grantId }, requestId: p.requestId,
-  }, null)])
 }

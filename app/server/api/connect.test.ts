@@ -57,7 +57,7 @@ function fakeHub(answers: { complete?: HubResult<{ accountId: string }>; fail?: 
 
 async function inhouse(s: Stores = stores): Promise<Principal> {
   const id = await s.members.resolveInhouse({ subject: `ih-${uniq()}`, email: `ih-${uniq()}@example.test`, requestId: reqId(), nowMs: T })
-  return { kind: 'inhouse', memberId: id.memberId, subject: id.subject, grant: null, requestId: reqId(), expMs: 4_102_444_800_000 }
+  return { kind: 'inhouse', memberId: id.memberId, subject: id.subject, requestId: reqId(), expMs: 4_102_444_800_000 }
 }
 
 const start = (p: Principal, hub: ConnectBinding, accountId = SLACK) =>

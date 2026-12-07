@@ -175,7 +175,7 @@ export async function wireEval(o: EvalOptions): Promise<Wired> {
   const leaseTag = `product:${runTag}`
   let leased = false
   let restoreEffort: (() => Promise<void>) | null = null
-  /** The pin while it runs: a stop waits for it, so a pin cut short by a signal still has its effort put back and its grant ended. */
+  /** The pin while it runs: a stop waits for it, so a pin cut short by a signal still has its effort put back. */
   let pinning: Promise<() => Promise<void>> | null = null
   let target: ProductTarget | null = null
   /** The run's start on D1's clock and the routines it deleted: a stop sweeps every routine made since, as each case's end does. */
@@ -191,7 +191,7 @@ export async function wireEval(o: EvalOptions): Promise<Wired> {
     if (runStart !== null) errors.push(...(target ? await target.sweep(runStart) : await deleteRoutines(createRowReader(run), admin, runStart, deleted)))
     shops.close()
     await step('the test shop override could not be cleared', () => shops.clearShop())
-    // A pin that failed put its own effort back and ended its grant (effort.ts), and its error is the wiring's to report.
+    // A pin that failed put its own effort back (effort.ts), and its error is the wiring's to report.
     if (pinning) restoreEffort = await pinning.catch(() => null)
     if (restoreEffort) await step('the effort could not be put back', restoreEffort)
     await step('the eval lease could not be given back', async () => {

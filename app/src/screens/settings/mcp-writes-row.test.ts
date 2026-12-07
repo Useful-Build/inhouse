@@ -20,8 +20,8 @@ const noop = () => {}
 const env = (product: boolean, me: Me | null): Env => ({
   agent: agent.getSnapshot(), data: agent.read(), spent: agent.read().usage.total, phone: false,
   openPop: noop, openSettings: noop, newChat: noop, goSkills: noop, togglePause: noop,
-  theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop, setSupport: noop,
-  me, invite: noop, removeMember: noop, grantUi: product, product, showGrant: true, loadingMore: false, loadMore: noop, exportFromServer: null,
+  theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop,
+  me, invite: noop, removeMember: noop, product, loadingMore: false, loadMore: noop, exportFromServer: null,
   exportDataFromServer: null,
   notify: { status: 'idle', list: null, available: null, pickerError: null, pickerLoading: false, truncated: false, canEdit: false, busy: false, add: noop, remove: noop, setAlerts: noop, retry: noop },
 })
@@ -29,7 +29,7 @@ const env = (product: boolean, me: Me | null): Env => ({
 const viewer = (role: Me['role'], on: readonly string[]): Me => ({
   ...agent.me()!, role, can: Object.fromEntries(CAN_KEYS.map(k => [k, on.includes(k)])) as Can,
 })
-const ADMIN = viewer('admin', ['invite', 'changeRole', 'remove', 'editBrandSettings', 'switchModel', 'grantSupport', 'viewMembers', 'viewAudit', 'exportAudit', 'approveMemory', 'exportData'])
+const ADMIN = viewer('admin', ['invite', 'changeRole', 'remove', 'editBrandSettings', 'switchModel', 'viewMembers', 'viewAudit', 'exportAudit', 'approveMemory', 'exportData'])
 const MEMBER = viewer('member', ['viewMembers', 'viewAudit', 'exportAudit'])
 const INHOUSE = viewer('inhouse', ['invite', 'remove', 'editBrandSettings', 'editTechnical', 'switchModel', 'viewMembers'])
 const rowsOf = (product: boolean, me: Me | null) => settingsPage('team-ceiling', env(product, me)).sections.flatMap(s => s.rows)

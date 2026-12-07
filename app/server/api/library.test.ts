@@ -39,7 +39,7 @@ const A = 'm_lib_a'
 const B = 'm_lib_b'
 const C = 'm_lib_c'
 const INH = 'm_lib_inhouse'
-const inhouse: Principal = { kind: 'inhouse', memberId: INH, subject: 's-lib-inh', grant: { id: 'g_x', endsAtMs: 4_102_444_800_000 }, requestId: 'r-lib-inh', expMs: 4_102_444_800_000 }
+const inhouse: Principal = { kind: 'inhouse', memberId: INH, subject: 's-lib-inh', requestId: 'r-lib-inh', expMs: 4_102_444_800_000 }
 const viewers: [string, Principal][] = [
   ['A, member', personPrincipal(A, 'member')], ['B, admin', personPrincipal(B, 'admin')], ['C, member', personPrincipal(C, 'member')], ['Inhouse', inhouse],
 ]

@@ -46,7 +46,7 @@ const call = (s: Stores, p: Principal, method: string, path: string, params: Rec
 
 async function inhouse(): Promise<Principal> {
   const id = await stores.members.resolveInhouse({ subject: `ih-${uniq()}`, email: `ih-${uniq()}@example.test`, requestId: reqId(), nowMs: T })
-  return { kind: 'inhouse', memberId: id.memberId, subject: id.subject, grant: null, requestId: reqId(), expMs: 4_102_444_800_000 }
+  return { kind: 'inhouse', memberId: id.memberId, subject: id.subject, requestId: reqId(), expMs: 4_102_444_800_000 }
 }
 const row = () => db.prepare('SELECT * FROM connector_accounts WHERE account_id = ?').bind(SLACK).first<Record<string, unknown>>()
 

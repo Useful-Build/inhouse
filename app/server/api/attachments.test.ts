@@ -1,8 +1,9 @@
 // Routes 39 to 41 on the real migrations, D1 and R2. Expected headers are literals. Ways they can
 // fail, written down first:
 //  1. an upload to another person's chat is kept, or answers anything but 404; a bad name or type is kept;
-//  2. a person lists another's chat files; Inhouse under a grant can't;
-//  3. an input downloads to someone who isn't its chat's owner (or Inhouse); an output doesn't download to a colleague;
+//  2. a person lists another's chat files (an Admin a Member's or another Admin's); Inhouse lists any;
+//  3. an input downloads to someone who isn't its chat's owner (an Admin included, Inhouse included); an output doesn't
+//     download to a colleague;
 //  4. a download goes out without `attachment`, the sandbox CSP or `private, no-store`, or with a sniffed type, or the
 //     API's wrap drops one of them.
 import { fc, test } from '@fast-check/vitest'
@@ -27,11 +28,13 @@ let n = 0
 const uniq = () => `${++n}-${Math.random().toString(36).slice(2, 8)}`
 const OWNER = 'm_att_owner'
 const OTHER = 'm_att_other'
-const inhouse: Principal = { kind: 'inhouse', memberId: 'm_att_inhouse', subject: 's-inh', grant: null, requestId: 'r-inh', expMs: 4_102_444_800_000 }
+const ADMIN = 'm_att_admin'
+const ADMIN2 = 'm_att_admin2'
+const inhouse: Principal = { kind: 'inhouse', memberId: 'm_att_inhouse', subject: 's-inh', requestId: 'r-inh', expMs: 4_102_444_800_000 }
 
 beforeAll(async () => {
-  for (const [id, email] of [[OWNER, 'att-owner@example.com'], [OTHER, 'att-other@example.com']]) {
-    await db.prepare("INSERT OR IGNORE INTO members (id, kind, role, status, name, email_norm, created_at_ms) VALUES (?, 'person', 'member', 'active', 'Pat', ?, 1)").bind(id, email).run()
+  for (const [id, email, role] of [[OWNER, 'att-owner@example.com', 'member'], [OTHER, 'att-other@example.com', 'member'], [ADMIN, 'att-admin@example.com', 'admin'], [ADMIN2, 'att-admin2@example.com', 'admin']]) {
+    await db.prepare("INSERT OR IGNORE INTO members (id, kind, role, status, name, email_norm, created_at_ms) VALUES (?, 'person', ?, 'active', 'Pat', ?, 1)").bind(id, role, email).run()
   }
 })
 const newChat = async (owner = OWNER) => {
@@ -43,8 +46,6 @@ const newChat = async (owner = OWNER) => {
 /** A handler call with a raw body and headers (ctx's JSON body doesn't fit an upload). */
 const call = async (handler: typeof getFile, principal: Principal, init: { method: string; path: string; params: Record<string, string>; bytes?: string; name?: string }, s: typeof stores = stores) => {
   const { c } = ctx(s, principal, { method: init.method, path: init.path, params: init.params })
-  // ctx's gate applies the owner rule to everyone; the matrix passes Inhouse under a grant (its own tests prove that).
-  if (principal.kind === 'inhouse') c.access = { requireObject: () => undefined }
   const headers = new Headers()
   if (init.name !== undefined) headers.set('X-File-Name', init.name)
   const body = init.bytes === undefined ? undefined : enc.encode(init.bytes)
@@ -53,7 +54,7 @@ const call = async (handler: typeof getFile, principal: Principal, init: { metho
   return handler({ ...c, request } as never)
 }
 const upload = (chatId: string, bytes: string, name: string, who = OWNER) =>
-  call(uploadAttachment, personPrincipal(who, 'member'), { method: 'POST', path: `/api/chats/${chatId}/attachments`, params: { id: chatId }, bytes, name })
+  call(uploadAttachment, personPrincipal(who, who === ADMIN || who === ADMIN2 ? 'admin' : 'member'), { method: 'POST', path: `/api/chats/${chatId}/attachments`, params: { id: chatId }, bytes, name })
 
 describe('route 39 (failure 1)', () => {
   it("keeps an attachment in the owner's chat; another person's chat is 404; bad names and types are 400", async () => {
@@ -116,7 +117,7 @@ describe('route 39: a # in the name (S-14)', () => {
 })
 
 describe('route 40 (failure 2)', () => {
-  it("the owner's list; another person's is 404; Inhouse under a grant passes", async () => {
+  it("the owner's list; another person's is 404; the Inhouse team is refused too", async () => {
     const chatId = await newChat()
     await upload(chatId, '# a', 'a.md')
     const list = (p: Principal) => call(listChatFiles, p, { method: 'GET', path: `/api/chats/${chatId}/files`, params: { id: chatId } })
@@ -124,7 +125,22 @@ describe('route 40 (failure 2)', () => {
     expect(own.status).toBe(200)
     expect(((await own.json()) as { items: { name: string }[] }).items.map(i => i.name)).toEqual(['a.md'])
     expect((await list(personPrincipal(OTHER, 'admin'))).status).toBe(404)
-    expect((await list(inhouse)).status).toBe(200)
+    expect((await list(inhouse)).status).toBe(404)
+  })
+
+  // One door (plan 2.5): an Admin gets the same 404 as a Member on a Member's chat files and on another Admin's.
+  it("an Admin gets the same refusal as a Member on a Member's chat files and on another Admin's", async () => {
+    for (const owner of [OWNER, ADMIN2]) {
+      const chatId = await newChat(owner)
+      expect((await upload(chatId, '# a', 'a.md', owner)).status).toBe(201)
+      const list = async (p: Principal) => {
+        const res = await call(listChatFiles, p, { method: 'GET', path: `/api/chats/${chatId}/files`, params: { id: chatId } })
+        return { status: res.status, body: await res.json() }
+      }
+      const asMember = await list(personPrincipal(OTHER, 'member'))
+      expect(asMember, owner).toEqual({ status: 404, body: { error: { code: 'not_found' } } })
+      expect(await list(personPrincipal(ADMIN, 'admin')), owner).toEqual(asMember)
+    }
   })
 })
 
@@ -139,14 +155,14 @@ const expectDownloadHeaders = (res: Response) => {
 }
 
 describe('route 41 (failures 3, 4)', () => {
-  it('an input to its owner and Inhouse only; an output to any person on the brand; literal download headers', async () => {
+  it('an input to its owner only; an output to any person on the brand; literal download headers', async () => {
     const chatId = await newChat()
     const upRes = await upload(chatId, 'sku,qty\n', encodeURIComponent('stock "Q1".csv'))
     expect(upRes.status).toBe(201)
     const up = (await upRes.json()) as { fileId: string }
     const get = (p: Principal, fileId: string) => call(getFile, p, { method: 'GET', path: `/api/files/${fileId}`, params: { fileId } })
     expect((await get(personPrincipal(OTHER, 'admin'), up.fileId)).status).toBe(404)
-    expect((await get(inhouse, up.fileId)).status).toBe(200)
+    expect((await get(inhouse, up.fileId)).status).toBe(404)
     const res = await get(personPrincipal(OWNER, 'member'), up.fileId)
     expect(res.status).toBe(200)
     expect(Object.fromEntries(res.headers)).toEqual({
@@ -174,6 +190,65 @@ describe('route 41 (failures 3, 4)', () => {
     expectDownloadHeaders(colleague)
     expect(await colleague.text()).toBe('r,1\n')
     expect((await get(personPrincipal(OWNER, 'member'), 'f_not_a_real_id')).status).toBe(404)
+  })
+})
+
+// One door (plan 2.5): a chat input file is its chat owner's alone; outputs stay brand-wide.
+describe('route 41: an Admin and a chat input file (one door)', () => {
+  it("an Admin gets the same 404 as a Member on a Member's input file and on another Admin's", async () => {
+    for (const owner of [OWNER, ADMIN2]) {
+      const chatId = await newChat(owner)
+      const upRes = await upload(chatId, 'sku,qty\n', 'stock.csv', owner)
+      expect(upRes.status).toBe(201)
+      const { fileId } = (await upRes.json()) as { fileId: string }
+      const read = async (p: Principal) => {
+        const res = await call(getFile, p, { method: 'GET', path: `/api/files/${fileId}`, params: { fileId } })
+        return { status: res.status, body: await res.text() }
+      }
+      const asMember = await read(personPrincipal(OTHER, 'member'))
+      expect(asMember, owner).toEqual({ status: 404, body: JSON.stringify({ error: { code: 'not_found' } }) })
+      expect(await read(personPrincipal(ADMIN, 'admin')), owner).toEqual(asMember)
+      expect((await read(personPrincipal(owner, owner === ADMIN2 ? 'admin' : 'member'))).status, owner).toBe(200)
+    }
+  })
+})
+
+// One door: a routine run's chat is the routine principal's (`m_system`), so no person, an Admin included, lists its
+// files or reads its input. The same input written into a person's chat reads for its owner (the row is a real one).
+describe("routes 40 and 41: a routine run's chat (one door)", () => {
+  it("an Admin gets the same 404 as a Member on a routine run's chat files and on its input file", async () => {
+    const inputIn = async (chatId: string, by: string) => {
+      const fileId = newFileId()
+      const r2Key = `files/${chatId}/${fileId}`
+      const bytes = enc.encode('sku,qty\n') as Uint8Array<ArrayBuffer>
+      const sha = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(x => x.toString(16).padStart(2, '0')).join('')
+      await files.putBytes(r2Key, bytes, sha, 'text/csv')
+      await db.prepare(`INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, created_by, created_at_ms)
+        VALUES (?, ?, 'input', ?, 'stock.csv', 'text/csv', ?, ?, ?, 'saved', ?, 1)`).bind(fileId, chatId, `inputs/${fileId}-stock.csv`, bytes.length, sha, r2Key, by).run()
+      return fileId
+    }
+    const ask = (chatId: string, fileId: string) => ({
+      list: async (p: Principal) => {
+        const res = await call(listChatFiles, p, { method: 'GET', path: `/api/chats/${chatId}/files`, params: { id: chatId } })
+        return { status: res.status, body: await res.json() }
+      },
+      read: async (p: Principal) => {
+        const res = await call(getFile, p, { method: 'GET', path: `/api/files/${fileId}`, params: { fileId } })
+        return { status: res.status, body: await res.text() }
+      },
+    })
+    const ownChat = await newChat(OWNER)
+    const own = ask(ownChat, await inputIn(ownChat, OWNER))
+    expect((await own.list(personPrincipal(OWNER, 'member'))).status).toBe(200)
+    expect(await own.read(personPrincipal(OWNER, 'member'))).toEqual({ status: 200, body: 'sku,qty\n' })
+    const routineChat = await newChat('m_system')
+    const routine = ask(routineChat, await inputIn(routineChat, 'm_system'))
+    for (const what of ['list', 'read'] as const) {
+      const asMember = await routine[what](personPrincipal(OTHER, 'member'))
+      expect(asMember.status, what).toBe(404)
+      expect(await routine[what](personPrincipal(ADMIN, 'admin')), what).toEqual(asMember)
+      expect(await routine[what](personPrincipal(ADMIN2, 'admin')), what).toEqual(asMember)
+    }
   })
 })
 
@@ -337,7 +412,7 @@ describe('route 41: a Library delete withdraws an output (P4 W5, line A answer 4
     expect((await get(colleague, other)).status).toBe(200)
     await db.prepare('UPDATE library_marks SET deleted_at_ms = NULL, deleted_by = NULL, rev = 3 WHERE file_id = ?').bind(id).run()
     expect((await get(colleague, id)).status).toBe(200)
-    expect((await get(inhouse, id)).status).toBe(200)
+    expect((await get(inhouse, id)).status, 'the Inhouse team never reads a file (one door)').toBe(404)
   })
 })
 

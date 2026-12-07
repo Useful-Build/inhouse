@@ -91,7 +91,7 @@ let inhouse: Principal
 beforeAll(async () => {
   const s = `ih-cs-${Math.random().toString(36).slice(2, 8)}`
   const ih = await stores.members.resolveInhouse({ subject: s, email: `${s}@example.test`, requestId: reqId(), nowMs: T })
-  inhouse = { kind: 'inhouse', memberId: ih.memberId, subject: ih.subject, grant: null, requestId: reqId(), expMs: 4_102_444_800_000 }
+  inhouse = { kind: 'inhouse', memberId: ih.memberId, subject: ih.subject, requestId: reqId(), expMs: 4_102_444_800_000 }
 })
 beforeEach(async () => {
   await db.prepare('DELETE FROM tool_connection_tools').run()

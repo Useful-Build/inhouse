@@ -1,11 +1,11 @@
 // Team memory approval (P6a acceptance 4 to 6, routes 77 and 78). A waiting team fact becomes active only when an Admin
-// (or the Inhouse team under a live grant) approves that exact revision; rejecting makes it forgotten. Oracles are the
+// approves that exact revision (never the Inhouse team: one door); rejecting makes it forgotten. Oracles are the
 // plan's text, written out here and never read from the server's rows: the fixtures are seeded into D1 against migration
 // 0140's columns (no route makes a fact), and every expected status, rev and audit detail is a literal. The spec runs on
 // the local test build; the one case that needs the agent to reword a fact also needs containers (E2E_WATCH_BUILD).
 import { randomBytes } from 'node:crypto'
 import { expect, test } from '@playwright/test'
-import { actor, call, endLiveGrants, expectConflict, expectError, me, putSetting } from './kit.ts'
+import { actor, call, expectConflict, expectError, me, putSetting } from './kit.ts'
 import type { Actor, Reply } from './kit.ts'
 import { auditAfter, auditMax, expectOneLine, readSql, writeSql } from './db.ts'
 import { answerOf, createChat, send } from './chat-kit.ts'
@@ -53,7 +53,6 @@ const forbidden = (r: Reply): void => expect([r.status, r.json?.error?.code], r.
 test.beforeAll(async ({ request }) => {
   holder = request
   needsLocalD1()
-  await endLiveGrants(request)
   expect((await putSetting(request, admin, 'brand', 'm:ask', null)).status).toBe(200)
   danaId = (await me(request, dana)).memberId
   adminId = (await me(request, admin)).memberId
@@ -68,9 +67,8 @@ test.beforeAll(async ({ request }) => {
   seed(ids.gone, 'brand', null, T.gone, 'forgotten', danaId, now + 8)
   seed(ids.person, 'person', danaId, T.person, 'active', danaId, now + 9)
 })
-test.afterAll(async ({ request }) => {
+test.afterAll(() => {
   if (process.env.E2E_TEST_BUILD_REMOTE) return
-  await endLiveGrants(request)
   for (const id of [...Object.values(ids), MEMORY_REWORD_TEAM_ID]) writeSql('DELETE FROM memories WHERE id = ?', id)
 })
 
@@ -178,37 +176,13 @@ test('a person\'s fact, an unknown id and a malformed id are 404; a body that is
   expect(row(ids.w1)).toMatchObject({ status: 'waiting', rev: 1 })
 })
 
-test('the Inhouse team is refused without a grant, and under one reads the list and approves, each with its support.access line', async ({ request }) => {
+test('the Inhouse team is refused the list and an approval, and nothing changes or is logged (one door)', async ({ request }) => {
   holder = request
-  expectError(await call(request, inhouse, 'GET', '/api/memory/waiting'), 403, 'forbidden', 'grant_required')
-  expectError(await approve(inhouse, ids.w5, true, 1), 403, 'forbidden', 'grant_required')
+  const mark = auditMax()
+  expectError(await call(request, inhouse, 'GET', '/api/memory/waiting'), 403, 'forbidden')
+  expectError(await approve(inhouse, ids.w5, true, 1), 403, 'forbidden')
   expect(row(ids.w5)).toMatchObject({ status: 'waiting', rev: 1 })
-  const grant = await call(request, admin, 'POST', '/api/grants', { json: { hours: 1 } })
-  expect(grant.status, grant.text).toBe(201)
-  try {
-    const mark = auditMax()
-    expect((await waiting(inhouse)).facts.map(f => f.key)).toContain(ids.w5)
-    const r = await approve(inhouse, ids.w5, true, 1)
-    expect(r.status, r.text).toBe(200)
-    expect(row(ids.w5)).toMatchObject({ status: 'active', rev: 2 })
-    const lines = auditAfter(mark)
-    expect(lines.map(l => l.action).sort()).toEqual(['memory.approved', 'support.access', 'support.access'])
-    const access = lines.filter(l => l.action === 'support.access').map(l => JSON.parse(l.args_json))
-    expect(access).toEqual([
-      { grantId: grant.json.id, method: 'GET', route: '/api/memory/waiting' },
-      { grantId: grant.json.id, method: 'PUT', route: '/api/memory/brand/:id/approved' },
-    ])
-    const decided = lines.find(l => l.action === 'memory.approved')!
-    expect(decided.actor_id, 'the Inhouse team\'s own member id').toBe((await me(request, inhouse)).memberId)
-    expect([decided.target_kind, decided.target_id]).toEqual(['memory', ids.w5])
-    expect(JSON.parse(decided.args_json)).toEqual({ memoryId: ids.w5, rev: 1 })
-    expect(decided.args_json).not.toContain(T.w5)
-  } finally {
-    await endLiveGrants(request)
-  }
-  // The grant ended: refused again.
-  expectError(await approve(inhouse, ids.w1, true, 1), 403, 'forbidden', 'grant_required')
-  expect(row(ids.w1)).toMatchObject({ status: 'waiting', rev: 1 })
+  expect(auditAfter(mark)).toEqual([])
 })
 
 test('an agent\'s reword sends an approved team fact back to waiting; approving the old revision is a conflict that shows the new wording', async ({ request }) => {

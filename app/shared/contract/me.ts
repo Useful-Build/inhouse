@@ -2,7 +2,6 @@
 // in `GET /api/me` (server/auth/me-handler.ts) from the verified principal; `can` comes from the same access-matrix rows
 // that `checkAccess` reads, so the UI never offers an action the server refuses.
 import { z } from 'zod'
-import { InstantSchema } from './common.ts'
 import { CAN_KEYS } from './keys.ts'
 
 /** The three roles (decision log, "Roles"). Approver is not a role: approving is a job per rule, by member id. */
@@ -12,7 +11,7 @@ export type Role = z.infer<typeof RoleSchema>
 /**
  * The closed list of actions the UI asks about, each tied to one access-matrix row:
  * `invite` (row 4), `changeRole` (5), `remove` (6), `editBrandSettings` (10), `editTechnical` (12: every technical key),
- * `grantSupport` (17), `viewMembers` (3), `viewAudit` (19),
+ * `viewMembers` (3), `viewAudit` (19),
  * `exportAudit` (20), `approveMemory` (78), `exportData` (95: Export everything).
  */
 export const CanKeySchema = z.enum(CAN_KEYS)
@@ -24,10 +23,7 @@ export const CanSchema = z.strictObject(
 )
 export type Can = z.infer<typeof CanSchema>
 
-/** A live support grant, shown to the Inhouse team only. */
-export const MeGrantSchema = z.strictObject({ id: z.string().min(1), endsAt: InstantSchema })
-
-/** Strict: an unknown key fails. `grant` is null unless `role` is `inhouse`. */
+/** Strict: an unknown key fails. */
 export const MeSchema = z.strictObject({
   memberId: z.string().min(1),
   name: z.string(),
@@ -42,7 +38,5 @@ export const MeSchema = z.strictObject({
    * `INHOUSE_EVAL_BRAND === '1'`, a deploy-time fact, never data. The eval harness refuses a brand without it.
    */
   evalBrand: z.literal(true).optional(),
-  /** The live support grant for an Inhouse principal; always null for anyone else. */
-  grant: MeGrantSchema.nullable(),
-}).refine(m => m.grant === null || m.role === 'inhouse', { path: ['grant'], message: 'only the Inhouse team sees a grant' })
+})
 export type Me = z.infer<typeof MeSchema>

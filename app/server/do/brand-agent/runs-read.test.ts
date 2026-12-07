@@ -38,7 +38,6 @@ describe('route 32: active runs', () => {
       { runId: b.runId, chatId: 'c-b', lastSeq: 6, live: false },
     ])
     expect(h.core.activeRuns({ owner: OTHER })).toEqual([{ runId: o.runId, chatId: 'c-o', lastSeq: 3, live: true }])
-    expect(h.core.activeRuns({ all: true }).map(r => r.runId)).toEqual([a.runId, b.runId, o.runId])
   }))
 })
 
@@ -71,9 +70,9 @@ describe('route 33: the trace', () => {
       ],
     }
     expect(h.core.readTrace(a.turnId, { owner: MEMBER })).toEqual({ id: a.turnId, ...want })
-    expect(h.core.readTrace(a.runId, { all: true })).toEqual({ id: a.runId, ...want })
+    expect(h.core.readTrace(a.runId, { owner: MEMBER })).toEqual({ id: a.runId, ...want })
     expect(h.core.readTrace(a.turnId, { owner: OTHER })).toBeNull()
-    expect(h.core.readTrace('t_AAAAAAAAAAAAAAAAAAAAAA', { all: true })).toBeNull()
+    expect(h.core.readTrace('t_AAAAAAAAAAAAAAAAAAAAAA', { owner: MEMBER })).toBeNull()
   }))
 
   // Q2 on a sandbox deploy: calls the model service refused (closed at zero) and calls still open both read

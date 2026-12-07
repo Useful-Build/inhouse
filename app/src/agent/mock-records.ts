@@ -4,7 +4,6 @@ import { routineIdOf, sampleAt, sampleRuns } from './data'
 import type { ResourceKey, AgentErrorCode, AgentNotification, AgentState, LibraryFile, RoutineRun, Scenario, SetAsideReason, WaitingMemory } from './types'
 import { AgentError } from './types'
 import type { BatchCovers, ConnectionDetail, ConnectionsClient, ConnectionToolsAnswer } from './types'
-import { demoNow } from './demo-clock'
 import { instantOf } from '../lib/format'
 import { NOT_FOUND, REASON } from '../../shared/contract/error-codes'
 import { ROUTINE_RUNS_MAX } from '../../shared/contract/keys'
@@ -209,7 +208,7 @@ export class MockAgentRecords extends MockAgentCore {
   }
 
   /** Test hook (the contract suite's `writeElsewhere`): change a record behind this client, as another session would, so its next write is stale. */
-  changeElsewhere(ref: { kind: 'setting'; key: string } | { kind: 'member'; id: string } | { kind: 'grant'; id: string } | { kind: 'routine' | 'memory' | 'file' | 'chat'; id: string }, value?: string | boolean): void {
+  changeElsewhere(ref: { kind: 'setting'; key: string } | { kind: 'member'; id: string } | { kind: 'routine' | 'memory' | 'file' | 'chat'; id: string }, value?: string | boolean): void {
     const rec = ref.kind === 'setting' ? `setting:${ref.key}` : ref.kind === 'memory' ? `memory:${ref.id}` : `${ref.kind}:${ref.id}`
     const base = ref.kind === 'setting' ? 0 : 1
     this.seen[rec] ??= this.rev(rec, base)
@@ -220,7 +219,6 @@ export class MockAgentRecords extends MockAgentCore {
       if (typeof value === 'boolean') state = { ...state, toggles: { ...state.toggles, [ref.key]: value } }
       else if (typeof value === 'string') state = { ...state, settings: { ...state.settings, [ref.key]: value } }
     } else if (ref.kind === 'member' && isRole(value)) server = { ...server, roles: { ...server.roles, [ref.id]: value } }
-    else if (ref.kind === 'grant' && value === 'end' && this.server.grant) server = { ...server, grant: { ...this.server.grant, endedAt: instantOf(demoNow(this.startedAt).getTime()), endedBy: ME_ID } }
     this.state = state
     this.commit(ref.kind === 'routine' ? this.routineNext([ref.id], {}) : {}, false, server)
   }
@@ -371,7 +369,10 @@ export class MockAgentRecords extends MockAgentCore {
     }))
     const need = 'need' in r ? r.need : 1
     const sample = 'last' in r && r.last && DEMO_VIEW >= need ? sampleRuns[r.name] ?? [] : []
+    // One door, as route 86: the steps link only for whoever may read them (`mayReadSteps`), so nobody else is offered Steps.
+    const steps = this.mayReadSteps('by' in r ? r.by : undefined)
     const runs = [...now, ...sample].sort((a, b) => b.at.ms - a.at.ms).slice(0, ROUTINE_RUNS_MAX)
+      .map(({ trace, ...run }) => (steps && trace ? { ...run, trace } : run))
     return Promise.resolve({ runs })
   }
   deleteRoutine(id: string) {

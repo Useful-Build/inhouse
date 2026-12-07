@@ -1,5 +1,4 @@
-// Team memory approval: routes 77 and 78. Who may call each is the matrix's (Admins, and the Inhouse team
-// under a live grant, already audited as `support.access`); the rules on the fact (brand, waiting, its rev) are the
+// Team memory approval: routes 77 and 78. Who may call each is the matrix's (Admins); the rules on the fact (brand, waiting, its rev) are the
 // store's, in its one guarded statement, with the decision's audit line in the same batch.
 import { MemoryIdSchema } from '../../shared/contract/memory.ts'
 import { MemoryApproveInputSchema } from '../../shared/contract/memory-approvals.ts'

@@ -207,7 +207,7 @@ export function Library() {
   }
 
   const filterCount = Number(sort !== 'Newest') + Number(tab !== 'all')
-  // The Library's own list (U-03): its skeleton while read, its error or not-read line, its empty words only once read.
+  // The Library's own list (U-03): its skeleton while read, its error, its empty words only once read.
   const gate = gateOf(data, 'library')
   const loading = gate.state === 'loading'
   // No files at all (first day): the controls have nothing to act on, so they aren't shown.

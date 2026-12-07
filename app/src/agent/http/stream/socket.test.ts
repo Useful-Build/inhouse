@@ -2,8 +2,7 @@
 // down before the tests:
 //  - a re-attach from the last frame seen instead of the last contiguous seq (a hole stays for ever, or a frame shows twice);
 //  - a re-attach loop: `attached` that says "more" when nothing new can come, or an unreadable frame that asks again;
-//  - a close code that does the wrong thing: 4401 that doesn't ask the sign-in, 4403 that reconnects (its data must stay
-//    dropped), 4409 that reconnects (it would loop on a server this build can't read), 1012 that doesn't hold and reconnect;
+//  - a close code that does the wrong thing: 4401 that doesn't ask the sign-in, 4409 that reconnects (it would loop on a server this build can't read), 1012 that doesn't hold and reconnect;
 //  - a socket that is left open after the last run is detached, or after sign out, or that reconnects after either;
 //  - a refused run that keeps being followed.
 import { describe, expect, test } from 'vitest'
@@ -45,14 +44,12 @@ const parts: SocketParts = {
 function rig(o: { reauth?: () => Promise<boolean> } = {}) {
   const sockets: FakeSocket[] = []
   const timers: { fn: () => void; ms: number }[] = []
-  const grantEnded: number[] = []
   const reauths: number[] = []
   const links: LinkState[] = []
   const socket = new ChatSocket({
     open: () => { const s = new FakeSocket(); sockets.push(s); return s },
     parts: () => Promise.resolve(parts),
     onReauth: () => { reauths.push(1); return o.reauth ? o.reauth() : Promise.resolve(true) },
-    onGrantEnded: () => { grantEnded.push(1) },
     after: (fn, ms) => { timers.push({ fn, ms }); return timers.length },
     cancel: () => undefined,
   })
@@ -61,7 +58,7 @@ function rig(o: { reauth?: () => Promise<boolean> } = {}) {
   const attach = (fromSeq = 0, onRefused?: (c: string) => void) => socket.attach(RUN, (f: RunFrame) => got.push(f.seq), fromSeq, onRefused as never)
   /** Lets the chunk load and the socket open. */
   const settle = () => new Promise<void>(r => setTimeout(r, 0))
-  return { socket, sockets, timers, grantEnded, reauths, links, got, attach, settle }
+  return { socket, sockets, timers, reauths, links, got, attach, settle }
 }
 
 describe('following a run', () => {
@@ -282,20 +279,6 @@ describe('what each close code does (design 4.10)', () => {
     t.sockets[0].drop(4401)
     await t.settle()
     expect(t.timers).toEqual([])
-    expect(t.sockets).toHaveLength(1)
-  })
-
-  test('4403 drops every run, tells the client to drop the grant\'s data, shows grantEnded and never reconnects', async () => {
-    const t = rig()
-    t.attach(0)
-    await t.settle()
-    t.sockets[0].open()
-    t.sockets[0].drop(4403)
-    expect(t.socket.link()).toBe('grantEnded')
-    expect(t.grantEnded).toHaveLength(1)
-    expect(t.timers).toEqual([])
-    t.attach(0)
-    await t.settle()
     expect(t.sockets).toHaveLength(1)
   })
 

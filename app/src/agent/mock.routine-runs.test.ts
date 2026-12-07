@@ -15,6 +15,8 @@ const { routineIdOf } = await import('./data')
 
 const MORNING = routineIdOf('Morning check')
 const PAYOUT = routineIdOf('Amazon payout check')
+/** Dana Kim's, with recorded steps: never the demo viewer's (Sam Mercer). */
+const WEEKLY = routineIdOf('Weekly numbers report')
 const fresh = () => { store.clear(); return new MockAgent() }
 
 describe('the demo: a routine\'s runs', () => {
@@ -53,6 +55,29 @@ describe('the demo: a routine\'s runs', () => {
     agent.setDemo({ scenario: 'First day' })
     await agent.runRoutine(MORNING)
     expect((await agent.routineRunHistory(MORNING)).runs).toEqual([expect.objectContaining({ outcome: 'done', result: 'It finished', manual: true, trace: 'morning' })])
+  })
+
+  // One door, as route 86: a team routine's steps go to an Admin, a person's to its maker; nobody else is offered Steps.
+  test('the steps link: a team routine\'s for an Admin, not a Member; another person\'s routine never', async () => {
+    const agent = fresh()
+    agent.setDemo({ scenario: 'Normal' })
+    const traces = async (id: string) => (await agent.routineRunHistory(id)).runs.map(x => x.trace)
+    expect(await traces(MORNING)).toEqual(['morning', 'morning', 'morning'])
+    expect(await traces(WEEKLY)).toEqual([undefined])
+    agent.setDemo({ scenario: 'Normal', viewAs: 'member' })
+    expect(await traces(MORNING)).toEqual([undefined, undefined, undefined])
+    await agent.runRoutine(MORNING)
+    expect((await agent.routineRunHistory(MORNING)).runs.every(x => !('trace' in x))).toBe(true)
+  })
+
+  // As route 59: Activity's lines offer a routine run's steps only to whoever route 33 lets read them; other steps stay.
+  test('Activity\'s steps: the team routine\'s for an Admin, not a Member; another person\'s routine\'s never', () => {
+    const agent = fresh()
+    const traces = () => { const { today, earlier } = agent.read().activity; return [...today, ...earlier].flatMap(l => (l.trace === undefined ? [] : [l.trace])) }
+    agent.setDemo({ scenario: 'Normal' })
+    expect(new Set(traces())).toEqual(new Set(['morning', 'draft']))
+    agent.setDemo({ scenario: 'Normal', viewAs: 'member' })
+    expect(traces()).toEqual(['draft'])
   })
 
   test('an unknown or deleted routine rejects as not found', async () => {

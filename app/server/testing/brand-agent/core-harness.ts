@@ -74,11 +74,9 @@ export interface Harness {
   modelCheck: { throws: boolean }
   /** D1's chat read (`chatGone`) waits for `gate` when set: a barrier inside a resume's await. */
   chatCheck: { gate: Promise<void> | null }
-  /** The socket hub, its sockets (kept across a restart, as hibernated sockets are) and its audit write. */
+  /** The socket hub and its sockets (kept across a restart, as hibernated sockets are). */
   hub: SocketHub
   sockets: FakeSocket[]
-  /** `support.attach` writes: each one's run id; `gate` holds the write open, `fails` makes it throw. */
-  attachAudit: { lines: string[]; gate: Promise<void> | null; fails: boolean }
   /** Route 34's upgrade for this principal: the socket when accepted, else the answer. */
   connect(p: SocketPrincipal, v?: string | null): { ws: FakeSocket | null; answer: OpenAnswer }
   /** The browser sends a message on the socket (an attach is answered before this resolves). */
@@ -125,7 +123,6 @@ export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: nu
     const modelCheck = { throws: false }
     const chatCheck: Harness['chatCheck'] = { gate: null }
     const sockets: FakeSocket[] = []
-    const attachAudit: Harness['attachAudit'] = { lines: [], gate: null, fails: false }
     const build = (): Harness => {
       createAgentTables(sql)
       const now = () => clock.now
@@ -140,11 +137,6 @@ export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: nu
       hub = new SocketHub({
         sql, now, burst: o.burst,
         sockets: () => sockets.filter(ws => !ws.gone),
-        auditAttach: async (_p, runId) => {
-          attachAudit.lines.push(runId)
-          if (attachAudit.gate) await attachAudit.gate
-          if (attachAudit.fails) throw new Error('audit write failed')
-        },
         wakeBy: atMs => sweepBy(sql, sched, Math.min(atMs, now() + SWEEP_EVERY_MS)),
       })
       core = new AgentCore({
@@ -172,7 +164,7 @@ export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: nu
         brandSkills: ownerId => skillFiles(env.DB, ownerId),
       })
       const h: Harness = {
-        core, sql, clock, pool, nextRunner, usage, files, tokens, sched, modelsOff, modelCheck, chatCheck, registry, hub, sockets, attachAudit,
+        core, sql, clock, pool, nextRunner, usage, files, tokens, sched, modelsOff, modelCheck, chatCheck, registry, hub, sockets,
         connect(p, v = '1') {
           const answer = hub.open(JSON.stringify(p), v)
           if (!('accept' in answer)) return { ws: null, answer }

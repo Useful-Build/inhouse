@@ -60,7 +60,7 @@ describe("the turn's system prompt", () => {
       expect(h.core.readTrace(a.turnId, { owner: MEMBER })!.promptVersions).toEqual([SYSTEM_PROMPT_VERSION])
       expect(h.core.readTrace(a.turnId, { owner: MEMBER })!.promptApps).toEqual([['Slack']])
       expect(h.core.readTrace(b.runId, { owner: MEMBER })!.promptApps).toEqual([[]])
-      expect(h.core.readTrace(a.runId, { all: true })!.promptVersions).toEqual([SYSTEM_PROMPT_VERSION])
+      expect(h.core.readTrace(a.runId, { owner: MEMBER })!.promptVersions).toEqual([SYSTEM_PROMPT_VERSION])
       expect(h.core.readTrace(c.runId, { owner: MEMBER })!.promptVersions).toEqual([2])
       expect(h.core.readTrace(c.runId, { owner: MEMBER })!.promptApps).toEqual([null])
       expect(h.placed()).toEqual([a.turnId, b.turnId, c.turnId])

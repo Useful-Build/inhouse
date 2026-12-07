@@ -19,13 +19,8 @@ const sample: Record<AuditArgs['action'], AuditArgs> = {
   'setting.changed': { action: 'setting.changed', scope: 'brand', key: 'g:tz', value: 'Europe/Paris' },
   'photo.changed': { action: 'photo.changed', type: 'image/png', size: 10 },
   'photo.removed': { action: 'photo.removed' },
-  'grant.created': { action: 'grant.created', grantId: 'g_1', hours: 4 },
-  'grant.ended': { action: 'grant.ended', grantId: 'g_1' },
-  'grant.expired': { action: 'grant.expired', grantId: 'g_1' },
-  'support.access': { action: 'support.access', grantId: 'g_1', method: 'GET', route: '/api/audit' },
   'agent.paused': { action: 'agent.paused' },
   'agent.resumed': { action: 'agent.resumed' },
-  'support.attach': { action: 'support.attach', grantId: 'g_1', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA' },
   'memory.forgotten': { action: 'memory.forgotten', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA' },
   'memory.restored': { action: 'memory.restored', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA' },
   'ops_task_revive': { action: 'ops_task_revive', kind: 'deferred-hook', id: 'deferred-hook:q_AAAAAAAAAAAAAAAAAAAAAA', result: 'revived', by: 'release' },
@@ -120,44 +115,25 @@ describe('setting names and values under the registry as it is now (fix round 1)
   })
 })
 
-describe('P3 lines (W1 first PR: the support.access routes of p3-design section 3, pause and socket attach)', () => {
-  const access = (route: string) => auditText({ action: 'support.access', grantId: 'g_1', method: 'GET', route } as AuditArgs, names)
-  it('names each P3 brand_data read', () => {
-    const expected: [string, string][] = [
-      ['/api/chats', 'The chat list'], ['/api/chats/:id', 'A chat'], ['/api/runs/active', 'The running answers'],
-      ['/api/traces/:id', "An answer's steps"], ['/api/socket', 'A live answer'], ['/api/chats/:id/files', "A chat's files"],
-      ['/api/files/:fileId', 'A file'], ['/api/memory', 'Memory'],
-    ]
-    for (const [route, detail] of expected) expect(access(route), route).toEqual({ what: 'looked at brand data', detail })
-  })
-  it('says what a pause, a resume and a socket attach did, with no id in the text', () => {
+describe('P3 lines (W1 first PR): pause and resume', () => {
+  it('says what a pause and a resume did, with no id in the text', () => {
     expect(auditText({ action: 'agent.paused' }, names)).toEqual({ what: 'paused the agent', detail: '' })
     expect(auditText({ action: 'agent.resumed' }, names)).toEqual({ what: 'resumed the agent', detail: '' })
-    const t = auditText({ action: 'support.attach', grantId: 'g_1', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA' }, names)
-    expect(t).toEqual({ what: 'watched a live answer', detail: '' })
   })
 })
 
 describe('P3 memory lines (W6, item 19)', () => {
-  it('says what happened to a team fact, and an Inhouse forget reads as a change, not a look', () => {
+  it('says what happened to a team fact', () => {
     expect(auditText({ action: 'memory.forgotten', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA' }, names)).toEqual({ what: 'forgot a team memory', detail: '' })
     expect(auditText({ action: 'memory.restored', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA' }, names)).toEqual({ what: 'brought back a team memory', detail: 'It waits for an admin’s OK' })
     expect(auditText({ action: 'ops_task_revive', kind: 'deferred-hook', id: 'deferred-hook:q_A', result: 'revived', by: 'release' }, names)).toEqual({ what: 'restarted a stuck background task', detail: 'deferred-hook: restarted (release job)' })
     expect(auditText({ action: 'ops_task_revive', kind: 'routine-end', id: 'x', result: 'not_quarantined', by: 'release' }, names)).toEqual({ what: 'restarted a stuck background task', detail: 'routine-end: wasn’t stuck (release job)' })
-    expect(auditText({ action: 'support.access', grantId: 'g_1', method: 'PUT', route: '/api/memory/brand/:id/forgotten' }, names)).toEqual({ what: 'changed brand data', detail: 'Team memory' })
-    expect(auditText({ action: 'support.access', grantId: 'g_1', method: 'GET', route: '/api/memory' }, names)).toEqual({ what: 'looked at brand data', detail: 'Memory' })
   })
 })
 
 describe('P4 lines (wave-4 PR0): literal texts, and no id in any of them', () => {
   const rt = 'rt_AAAAAAAAAAAAAAAAAAAAAA'
   const f = 'f_AAAAAAAAAAAAAAAAAAAAAA'
-  it('names each P4 brand_data read', () => {
-    for (const [route, detail] of [
-      ['/api/routines', 'Routines'], ['/api/today', 'Today'], ['/api/activity', 'Activity'], ['/api/library', 'The Library'],
-      ['/api/library/:id/download', 'A Library file'], ['/api/routines/:id/runs', "A routine's runs"],
-    ] as const) expect(auditText({ action: 'support.access', grantId: 'g_1', method: 'GET', route }, names), route).toEqual({ what: 'looked at brand data', detail })
-  })
   it('says what happened to a routine', () => {
     expect(auditText({ action: 'routine.created', routineId: rt }, names)).toEqual({ what: 'set up a routine', detail: '' })
     expect(auditText({ action: 'routine.created', routineId: rt, need: 0 }, names)).toEqual({ what: 'set up a routine', detail: 'Needs the Watch stage' })
@@ -191,17 +167,6 @@ describe('P4 lines (wave-4 PR0): literal texts, and no id in any of them', () =>
       const t = auditText(sample[action], names)
       expect(`${t.what} ${t.detail}`, action).not.toMatch(/rt_|f_A|p_A|now\|/)
     }
-  })
-})
-
-describe('support.access writes (P4 review fold): a write reads as a change, never a look', () => {
-  it('names each P4 write route', () => {
-    for (const [method, route, detail] of [
-      ['PUT', '/api/routines/:id/enabled', 'A routine'], ['POST', '/api/routines/:id/run', 'A routine'],
-      ['POST', '/api/routines/:id/delete', 'A routine'], ['POST', '/api/routines/:id/restore', 'A routine'],
-      ['PUT', '/api/today/:id/aside', 'An item on Today'],
-      ['POST', '/api/library/delete', 'The Library'], ['POST', '/api/library/restore', 'The Library'],
-    ] as const) expect(auditText({ action: 'support.access', grantId: 'g_1', method, route }, names), `${method} ${route}`).toEqual({ what: 'changed brand data', detail })
   })
 })
 
@@ -250,7 +215,7 @@ describe('M2-F: a listed channel that reached the bell, old rows and new', () =>
 })
 
 // Ways it can fail, written down first: a line of this set has no text or the wrong one; a text shows an id, a
-// revision number or an em dash (the house voice); the waiting list or the approve route reads as the raw pattern.
+// revision number or an em dash (the house voice).
 describe('P6a lines (PR0): literal texts, no id and no em dash', () => {
   const mem = 'mem_AAAAAAAAAAAAAAAAAAAAAA'
   it('says what happened to a waiting team fact', () => {
@@ -262,23 +227,16 @@ describe('P6a lines (PR0): literal texts, no id and no em dash', () => {
     expect(unreadable).toBe(true)
     expect(auditText(args, names)).toEqual({ what: 'made a change this version no longer describes', detail: 'team_request.created' })
   })
-  it('names the waiting list and the approve route in support.access', () => {
-    expect(auditText({ action: 'support.access', grantId: 'g_1', method: 'GET', route: '/api/memory/waiting' }, names)).toEqual({ what: 'looked at brand data', detail: 'Team memory waiting for an OK' })
-    expect(auditText({ action: 'support.access', grantId: 'g_1', method: 'PUT', route: '/api/memory/brand/:id/approved' }, names)).toEqual({ what: 'changed brand data', detail: 'Team memory' })
-  })
-  it("says what happened to a brand skill, never which one, and names the skill route in support.access", () => {
+  it('says what happened to a brand skill, never which one', () => {
     expect(auditText(sample['brand_skill.created'], names)).toEqual({ what: 'made a skill in a chat', detail: '' })
     expect(auditText(sample['brand_skill.changed'], names)).toEqual({ what: 'changed a skill in a chat', detail: '' })
     expect(auditText(sample['brand_skill.deleted'], names)).toEqual({ what: 'deleted a skill', detail: '' })
     expect(auditText(sample['brand_skill.shared'], names)).toEqual({ what: 'shared a skill with the whole team', detail: '' })
     expect(auditText(sample['brand_skill.unshared'], names)).toEqual({ what: 'stopped sharing a skill with the team', detail: '' })
-    expect(auditText({ action: 'support.access', grantId: 'g_1', method: 'GET', route: '/api/skills/:name' }, names)).toEqual({ what: 'looked at brand data', detail: 'A skill' })
   })
-  it('says an export happened and how big it was, and names routes 95 and 96 in support.access (P8a D)', () => {
+  it('says an export happened and how big it was (P8a D)', () => {
     expect(auditText(sample['data.exported'], names)).toEqual({ what: 'downloaded all brand data', detail: '1,234 items' })
     expect(auditText({ action: 'data.exported', scope: 'brand', stores: 24, items: 1 }, names)).toEqual({ what: 'downloaded all brand data', detail: '1 item' })
-    expect(auditText({ action: 'support.access', grantId: 'g_1', method: 'GET', route: '/api/data-access/export' }, names)).toEqual({ what: 'looked at brand data', detail: 'Export everything' })
-    expect(auditText({ action: 'support.access', grantId: 'g_1', method: 'GET', route: '/api/data-access/export/check' }, names)).toEqual({ what: 'looked at brand data', detail: 'The size of Export everything' })
   })
   it('never shows an id, a revision or an em dash', () => {
     for (const action of ['memory.approved', 'memory.rejected', 'brand_skill.created', 'brand_skill.changed', 'brand_skill.deleted', 'brand_skill.shared', 'brand_skill.unshared'] as const) {
@@ -368,5 +326,23 @@ describe('parseStoredAuditArgs (#863): the row\'s kind wins over an args_json ac
     const r = parseStoredAuditArgs('memory.forgotten', JSON.stringify({ action: 'memory.restored', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA' }))
     expect(r.unreadable).toBe(false)
     expect(r.args.action).toBe('memory.forgotten')
+  })
+})
+
+// One door (slice 1): the support grant is gone, but audit_log keeps the lines it wrote. Each still reads, fail-soft, as
+// a change this version no longer describes; none is dropped, and none reads as a live action.
+describe('old support grant lines (one door): stored rows still read', () => {
+  it('a stored grant or support line reads as unreadable and unknown, naming only its action', () => {
+    for (const [action, args] of [
+      ['grant.created', { grantId: 'g_0123456789abcdef', hours: 4 }],
+      ['grant.ended', { grantId: 'g_0123456789abcdef' }],
+      ['grant.expired', { grantId: 'g_0123456789abcdef' }],
+      ['support.access', { grantId: 'g_0123456789abcdef', method: 'GET', route: '/api/chats/:id' }],
+      ['support.attach', { grantId: 'g_0123456789abcdef', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA' }],
+    ] as const) {
+      const r = parseStoredAuditArgs(action, JSON.stringify({ action, ...args }))
+      expect(r, action).toEqual({ args: { action: 'unreadable', storedAction: action, known: false }, unreadable: true })
+      expect(auditText(r.args, names), action).toEqual({ what: 'made a change this version no longer describes', detail: action })
+    }
   })
 })

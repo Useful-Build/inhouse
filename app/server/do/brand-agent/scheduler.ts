@@ -1,6 +1,6 @@
 // The BrandAgent's due-task scheduler (p3-design section 6): the one owner of the object's alarm (BD10: timers are
 // Durable Object alarms). Tasks live in `due_tasks`; after every change the alarm is set to the earliest `ready` task
-// (quarantined tasks never count). A pass runs up to 20 tasks or 10 s, `grant-expiry` and `authority-sweep` first,
+// (quarantined tasks never count). A pass runs up to 20 tasks or 10 s, `authority-sweep` first,
 // then by due time. A handler's result commits only while the task's generation is the one it started with, so a
 // reschedule or a cancel during the handler's await wins. Alarms can be late and run at least once (docs): handlers are
 // idempotent by task id, and nothing relies on alarm timing for authority. Passes never overlap in the product: the
@@ -85,8 +85,6 @@ export interface AgentTasks {
   flushTurn(turnId: string): Promise<boolean>
   /** The `authority-sweep` task (authority.ts). */
   authoritySweep(): Promise<TaskResult>
-  /** A `grant-expiry:<grantId>` task, by its task id (authority.ts). */
-  grantExpiry(taskId: string): Promise<TaskResult>
   /** A `deferred-hook:<questionId>` task: P6's `onDeferred` (PR 6, core.ts). */
   deferredHook(task: DueTask, ctx: TaskContext): Promise<TaskResult>
   /** A `deferred-resume:<questionId>` task: a resume that waited out a pause, a drain or a full queue. */
@@ -132,7 +130,7 @@ export const alarmPort = (storage: DurableObjectStorage): AlarmPort => ({
 })
 
 /** Kinds a pass runs before any other due task. */
-export const FIRST_KINDS: readonly string[] = ['grant-expiry', 'authority-sweep']
+export const FIRST_KINDS: readonly string[] = ['authority-sweep']
 export const PASS_MAX_TASKS = 20
 export const PASS_MAX_MS = 10_000
 /** A task that failed this many times is quarantined. */

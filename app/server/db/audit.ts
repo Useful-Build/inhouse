@@ -7,7 +7,7 @@ import type { AuditArgs } from '../../shared/contract/audit.ts'
 import { stmt } from './sql-statement.ts'
 import type { SqlValue, Stmt } from './sql-statement.ts'
 
-export type TargetKind = 'member' | 'setting' | 'grant' | 'memory'
+export type TargetKind = 'member' | 'setting' | 'memory'
   | 'connector'
   | 'channel'
   // Brand skills (`brand_skills`).
@@ -23,7 +23,7 @@ export interface LineInput {
 
 /** The row the change touched, found by `where` (with `params`) and the write's `stamp` on its `req_id`. */
 export interface Guard {
-  table: 'members' | 'settings' | 'support_grants' | 'memories' | 'today_aside' | 'privacy_requests'
+  table: 'members' | 'settings' | 'memories' | 'today_aside' | 'privacy_requests'
     | 'connector_accounts'
     | 'notify_channels'
     // Brand skills (0471_brand_skills.sql).
