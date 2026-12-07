@@ -49,13 +49,21 @@ export async function withNewAdmin<T>(request: APIRequestContext, label: string,
   expect(invited.status, invited.text).toBe(201)
   const second = personActor(i)
   expect((await me(request, second)).memberId).toBe(invited.json.id)
+  let result: T
   try {
-    return await run(second)
-  } finally {
-    const { items } = await allPages<{ id: string; rev: number }>(request, first, '/api/members', 100)
-    const row = items.find(m => m.id === invited.json.id)
-    if (row) expect((await call(request, first, 'DELETE', `/api/members/${row.id}?ifRev=${row.rev}`)).status).toBe(200)
+    result = await run(second)
+  } catch (error) {
+    await removeMember(request, first, invited.json.id).catch(cleanupError => console.error('withNewAdmin: cleanup failed after the run failed', cleanupError))
+    throw error
   }
+  await removeMember(request, first, invited.json.id)
+  return result
+}
+
+async function removeMember(request: APIRequestContext, by: Actor, id: string): Promise<void> {
+  const { items } = await allPages<{ id: string; rev: number }>(request, by, '/api/members', 100)
+  const row = items.find(m => m.id === id)
+  if (row) expect((await call(request, by, 'DELETE', `/api/members/${row.id}?ifRev=${row.rev}`)).status).toBe(200)
 }
 
 /** This run's private test-issuer key (playwright.config.ts made it, or `ship.yml` wrote it to a file). */

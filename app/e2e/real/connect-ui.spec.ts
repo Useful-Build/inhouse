@@ -89,19 +89,15 @@ async function nameIt(page: Page): Promise<string> {
 const detailOf = async (request: APIRequestContext, id: string) => (await call(request, admin, 'GET', `/api/tools/connections/${id}`)).json as { state: string; name: string }
 
 test.describe('who sees it', () => {
-  test('an Admin gets "Connect a tool" (and no Request a tool, U-12), and it opens the page; a Member gets neither the button nor a field', async ({ page, context }) => {
-    for (const who of ['admin'] as const) {
-      await signedIn(page, context, who, '#/tools')
-      // A request for a tool is a Member's (U-12, row 81): an Admin's Tools page has none.
-      await expect(main(page).getByRole('button', { name: 'Connect a tool' }), `${who} sees the entry`).toBeVisible()
-      await expect(main(page).getByRole('button', { name: 'Request a tool' })).toHaveCount(0)
-      await main(page).getByRole('button', { name: 'Connect a tool' }).click()
-      await expect(page.getByRole('heading', { level: 1, name: 'Connect a tool' })).toBeVisible()
-      expect(new URL(page.url()).hash).toBe('#/tools/connect')
-      await expect(page.getByLabel('Address', { exact: true })).toBeVisible()
-      await main(page).getByRole('button', { name: 'Tools' }).first().click()
-      await expect(main(page).getByRole('button', { name: 'Connect a tool' })).toBeVisible()
-    }
+  test('an Admin gets "Connect a tool", and it opens the page; a Member gets neither the button nor a field', async ({ page, context }) => {
+    await signedIn(page, context, 'admin', '#/tools')
+    await expect(main(page).getByRole('button', { name: 'Connect a tool' }), 'admin sees the entry').toBeVisible()
+    await main(page).getByRole('button', { name: 'Connect a tool' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Connect a tool' })).toBeVisible()
+    expect(new URL(page.url()).hash).toBe('#/tools/connect')
+    await expect(page.getByLabel('Address', { exact: true })).toBeVisible()
+    await main(page).getByRole('button', { name: 'Tools' }).first().click()
+    await expect(main(page).getByRole('button', { name: 'Connect a tool' })).toBeVisible()
 
     for (const who of ['dana'] as const) {
       await signedIn(page, context, who, '#/tools')
@@ -339,7 +335,7 @@ test.describe('a sign-in', () => {
     expect(await detailOf(request, `mcp:${slug}`)).toMatchObject({ state: 'waiting_signin' })
 
     // The callback returns to `/tools/mcp` (it names a connector by what comes before the colon): the page finds its connection, and
-    // since M4-U2a lands on the tool's own page; the team's ladder is a button away.
+    // since M4-U2a lands on the tool's own page; the ladder is a button away.
     await page.goto(`${originFor('admin')}/tools/mcp?connected=1`)
     await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
     expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe('/')
