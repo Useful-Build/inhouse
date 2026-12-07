@@ -2,6 +2,8 @@
 
 Final plan after the second-planner pass, 2026-12-06. Checked against app `main` at 3d8621640, ops `main` (with #64) and the docs repo. House hosts are named only by their ops variables (`HOUSE_BRAND_ORIGIN`, `HOUSE_TEAM_ORIGIN`), never by value.
 
+**Status, 2026-12-07:** PRs 1 to 8 and 10 merged to main together as #1038 (6b1bdd3), and PR 9 merged as ops #65 (7f43f96) in the same sitting. Next is the house cut-over (section 5.4), then PR 11 (Release 2).
+
 ## 1. Goal and decided rules
 
 One app, one host, one sign-in per brand. Two roles: Member and Admin. The Inhouse team actor and everything built only for it is removed, front and back, with nothing parked.
