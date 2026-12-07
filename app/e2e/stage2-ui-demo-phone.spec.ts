@@ -33,7 +33,7 @@ test('Skills on a phone: the tags and the sharing switch fit', async ({ fx, page
 
 test('Websites on a phone: an admin adds and removes sites, and it fits', async ({ fx, page }) => {
   await start(page, fx, '#/settings/team-agent')
-  const sites = main(page).getByRole('region', { name: 'Websites it may read', exact: true })
+  const sites = main(page).getByRole('region', { name: 'Allowed websites', exact: true })
   await expect(sites).toContainText('northlineoutdoor.com')
   await noSidewaysScroll(page)
   await sites.getByRole('textbox', { name: 'Add a website', exact: true }).fill('https://kestrelsupply.com/wholesale')
@@ -50,6 +50,6 @@ test('Websites on a phone: an admin adds and removes sites, and it fits', async 
 test('Spending cap on a phone: the bar shows the cap', async ({ fx, page }) => {
   await start(page, fx, '#/settings/team-spend', { 's:cap': '$250' })
   const bar = main(page).locator('[data-spend-bar]')
-  await expect(bar).toContainText(/Your cap\s*\$250/)
+  await expect(bar).toContainText(/Monthly limit\s*\$250/)
   await noSidewaysScroll(page)
 })

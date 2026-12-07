@@ -106,30 +106,28 @@ const notice = () => host.querySelector('[data-connect-notice]')
 const step = (id: string) => host.querySelector(`[data-step="${id}"]`)!
 
 describe('who sees it', () => {
-  test('nothing before it knows who is looking; a Member is told the team connects tools and gets no field', async () => {
+  test('nothing before it knows who is looking; a Member is told to ask an admin and gets no field', async () => {
     fake.me = null
     await show()
     expect(host.innerHTML).toBe('')
-    for (const can of [{ editTechnical: false }]) {
-      fake.me = { name: 'Dana', can }
-      await act(async () => root.unmount()); root = createRoot(host)
-      await show()
-      expect(text()).toContain('Your Inhouse team connects tools.')
-      expect(host.querySelector('input')).toBeNull()
-      expect(fake.detect).not.toHaveBeenCalled()
-    }
+    fake.me = { name: 'Dana', can: { editTechnical: false } }
+    await act(async () => root.unmount()); root = createRoot(host)
+    await show()
+    expect(text()).toContain('Ask an admin to connect tools.')
+    expect(host.querySelector('input')).toBeNull()
+    expect(fake.detect).not.toHaveBeenCalled()
   })
-  test("the demo shows only what a brand's people see: even a sample Admin with the technical right is told the team connects tools (D3)", async () => {
+  test("the demo has no connect ladder: even a sample Admin is told it isn't part of the demo (D3)", async () => {
     fake.demo = {}
     try {
       fake.me = { name: 'Sam', can: { editTechnical: true } }
       await show()
-      expect(text()).toContain('Your Inhouse team connects tools.')
+      expect(text()).toContain("Connecting a tool isn't part of this demo.")
       expect(host.querySelector('input')).toBeNull()
       expect(host.querySelector('[data-step]')).toBeNull()
     } finally { fake.demo = null }
   })
-  test('the team gets the ladder with its four steps, the address step current and the rest waiting', async () => {
+  test('an Admin gets the ladder with its four steps, the address step current and the rest waiting', async () => {
     await show()
     const steps = [...host.querySelectorAll('[data-step]')].map(s => [s.getAttribute('data-step'), s.getAttribute('data-state')])
     expect(steps).toEqual([['address', 'now'], ['signin', 'todo'], ['review', 'todo'], ['connected', 'todo']])

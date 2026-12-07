@@ -1,4 +1,4 @@
-// What Settings > Always allowed and Activity's rows say about a permission. Permissions.tsx draws them.
+// What Settings > Auto-approvals and Activity's rows say about a permission. Permissions.tsx draws them.
 import type { Permission } from '../../agent/types'
 import { AgentError } from '../../agent/types'
 import { NOT_FOUND } from '../../../shared/contract/error-codes'
@@ -13,11 +13,11 @@ import { unitsText } from '../chat/ask-card'
  */
 export function permissionDesc(p: Permission, meId: string | undefined, nameOf: (id: string) => string | undefined): string {
   const { effectivePerDay, unitsMax, unitsLabel } = p.limits
-  const parts = [p.tool.label, p.scope, `Up to ${unitsText(effectivePerDay, unitsLabel)} a day, ${fmtCount(unitsMax, display())} at a time, within the team's daily limit`]
+  const parts = [p.tool.label, p.scope, `Up to ${unitsText(effectivePerDay, unitsLabel)} a day, ${fmtCount(unitsMax, display())} per action (within the team's daily limit)`]
   // A routine grant covers that routine's runs only.
-  if (p.routine) parts.push(`Only in the routine “${p.routine.name}”`)
-  if (p.holder.kind === 'brand') parts.push('For the whole team')
-  else if (p.holder.memberId !== meId) parts.push(`For ${nameOf(p.holder.memberId) ?? 'a teammate'}`)
+  if (p.routine) parts.push(`Only in “${p.routine.name}” routine`)
+  if (p.holder.kind === 'brand') parts.push('Whole team')
+  else if (p.holder.memberId !== meId) parts.push(nameOf(p.holder.memberId) ?? 'A teammate')
   return parts.join(' · ')
 }
 

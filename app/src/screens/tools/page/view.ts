@@ -4,13 +4,12 @@
 import type { ConnectionTool } from '../../../agent/types'
 import type { ToolConnectionDetail } from '../../../../shared/contract/tools'
 
-/** Who is looking: the team connects and reviews (an Admin or the Inhouse team), a person who edits only the brand's settings reads its addresses, a Member reads. */
-export type Who = 'team' | 'admin' | 'member'
+/** Who is looking: an Admin connects and reviews, a Member reads. */
+export type Who = 'admin' | 'member'
 
-/** The person from what the server says they may do (`can`), never a role's name: the technical right is the connection rows' own answer. */
-export function whoIs(can: { editTechnical: boolean; editBrandSettings: boolean } | null | undefined): Who {
-  if (!can) return 'member'
-  return can.editTechnical ? 'team' : can.editBrandSettings ? 'admin' : 'member'
+/** The person from what the server says they may do (`can`), not from a role's name (the Tools page's own rule). */
+export function whoIs(can: { editTechnical: boolean } | null | undefined): Who {
+  return can?.editTechnical === true ? 'admin' : 'member'
 }
 
 export type State = ToolConnectionDetail['state']
@@ -19,7 +18,7 @@ export type State = ToolConnectionDetail['state']
  * What each state of the hub means for the page. (A table, not comparisons: the app's icon check reads every quoted word with an
  * underscore as an icon name, and a state word isn't one.)
  * `waits`: the credential it waits for on that path. `worked`: it has been connected, so the Tools list files it under Connected.
- * `lost`: it worked and now doesn't (the one notice). `review`: signed in, the Inhouse team confirms the tools next.
+ * `lost`: it worked and now doesn't (the one notice). `review`: signed in, an Admin confirms the tools next.
  */
 const STATE: Record<State, { waits: 'signin' | 'key' | null; worked: boolean; lost: 'login' | 'key' | 'down' | null; review: boolean; first: boolean }> = {
   waiting_signin: { waits: 'signin', worked: false, lost: null, review: false, first: true },
@@ -40,7 +39,7 @@ export const isConnected = (state: State): boolean => STATE[state].worked
 /** How a tool that worked stopped: its login ended, its key was refused, or its tools can't be read now. Null while it works or was never connected. */
 export const lostOf = (state: State): 'login' | 'key' | 'down' | null => STATE[state].lost
 
-/** Signed in, and the Inhouse team confirms its tools next. */
+/** Signed in, and an Admin confirms its tools next. */
 export const isReview = (state: State): boolean => STATE[state].review
 
 /** The tag by the name. */
@@ -50,11 +49,12 @@ export function statusOf(who: Who, c: Pick<ToolConnectionDetail, 'state'>, pause
   if (s.lost === 'key') return 'Needs a new key'
   if (s.lost === 'down') return 'Unavailable'
   if (s.worked) return paused ? 'Access paused' : 'Connected'
-  return s.review && who === 'team' ? 'Needs review' : 'Being connected'
+  if (s.review) return who === 'admin' ? 'Needs review' : 'Being connected'
+  return 'Being connected'
 }
 
-/** What a notice asks of the person. `team` opens the team's ladder. */
-export type Ask = 'team' | 'none'
+/** What a notice asks of the person. `admin` opens the Admin's connect ladder. */
+export type Ask = 'admin' | 'none'
 
 export interface Notice {
   /** The icon, from the app's set. */
@@ -63,7 +63,7 @@ export interface Notice {
   text: string
   /** What the person does about it: the words on the button, or a plain line when it isn't theirs to do. */
   ask: Ask
-  /** The button's words (for `team`). */
+  /** The button's words (for `admin`). */
   action: string | null
   /** When it isn't theirs: who does, in a plain line. */
   who: string | null
@@ -77,20 +77,18 @@ const plural = (n: number, one: string, many: string): string => (n === 1 ? one 
  */
 export function noticeOf(who: Who, c: Pick<ToolConnectionDetail, 'state' | 'changed'>, name: string): Notice | null {
   const askFor = (action: string): Pick<Notice, 'ask' | 'action' | 'who'> =>
-    who === 'team' ? { ask: 'team', action, who: null }
-      // An Admin may sign in again or add the key, so a Member asks one.
-      : { ask: 'none', action: null, who: who === 'member' ? 'Ask an admin.' : 'Ask your Inhouse team.' }
+    who === 'admin' ? { ask: 'admin', action, who: null } : { ask: 'none', action: null, who: 'Ask an admin.' }
   const lost = STATE[c.state].lost
-  if (lost === 'login') return { icon: 'link_off', title: `${name}'s sign-in ended`, text: `Your agent can't read ${name} until someone signs in again. It picks up where it left off.`, ...askFor('Sign in again') }
-  if (lost === 'key') return { icon: 'shield_lock', title: `${name} stopped accepting the saved key`, text: `Your agent can't read ${name} until there's a new key. Add one from ${name}'s settings and it picks up where it left off.`, ...askFor('Add a new key') }
-  if (lost === 'down') return { icon: 'hourglass_empty', title: `${name} isn't answering`, text: `Your agent can't use ${name} until its tools can be read again. We try again each time the agent needs it.`, ask: 'none', action: null, who: null }
+  if (lost === 'login') return { icon: 'link_off', title: `${name}'s sign-in ended`, text: `Your Inhouse agent can't read ${name} until someone signs in again. It picks up where it left off.`, ...askFor('Sign in again') }
+  if (lost === 'key') return { icon: 'shield_lock', title: `${name} stopped accepting the saved key`, text: `Your Inhouse agent can't read ${name} until there's a new key. Add one from ${name}'s settings and it picks up where it left off.`, ...askFor('Add a new key') }
+  if (lost === 'down') return { icon: 'hourglass_empty', title: `${name} isn't answering`, text: `Your Inhouse agent can't use ${name} until its tools can be read again. We try again each time the agent needs it.`, ask: 'none', action: null, who: null }
   if (c.state === 'live' && c.changed > 0) {
     const n = c.changed
     return {
       icon: 'block',
       title: `${n === 1 ? 'One tool' : `${n} tools`} changed, so ${n === 1 ? "it's" : "they're"} hidden`,
-      text: `${name} changed ${plural(n, 'how a tool works', 'how some tools work')}. Your agent won't use ${plural(n, 'it', 'them')} until your Inhouse team checks the change. Everything else works as before.`,
-      ...(who === 'team' ? { ask: 'team' as const, action: 'Review the change', who: null } : { ask: 'none' as const, action: null, who: 'Ask your Inhouse team to review it.' }),
+      text: `${name} changed ${plural(n, 'how a tool works', 'how some tools work')}. Your Inhouse agent won't use ${plural(n, 'it', 'them')} until an admin checks the change. Everything else works as before.`,
+      ...(who === 'admin' ? { ask: 'admin' as const, action: 'Review the change', who: null } : { ask: 'none' as const, action: null, who: 'Ask an admin to review it.' }),
     }
   }
   return null
@@ -100,14 +98,14 @@ export function noticeOf(who: Who, c: Pick<ToolConnectionDetail, 'state' | 'chan
 export function settingUp(who: Who, c: Pick<ToolConnectionDetail, 'state'>, name: string): { title: string; text: string } | null {
   const s = STATE[c.state]
   if (s.review) {
-    return who === 'team'
-      ? { title: 'Review the tools to finish', text: `${name} is signed in. Check what each tool does and mark the reads. Your agent reads nothing until you do.` }
-      : { title: 'Your Inhouse team reviews its tools next', text: `${name} is signed in. Your agent reads nothing until the team has checked what each tool does.` }
+    return who === 'admin'
+      ? { title: 'Review the tools to finish', text: `${name} is signed in. Check what each tool does and mark the reads. Your Inhouse agent reads nothing until you do.` }
+      : { title: 'An admin reviews its tools next', text: `${name} is signed in. Your Inhouse agent reads nothing until an admin has checked what each tool does.` }
   }
   if (s.first) {
-    return who === 'team'
+    return who === 'admin'
       ? { title: `Finish connecting ${name}`, text: s.waits === 'key' ? 'It waits for its API key.' : 'It waits for a sign-in.' }
-      : { title: 'Your Inhouse team is setting this up', text: "It shows here as connected when it's ready. There's nothing for you to do." }
+      : { title: 'An admin is setting this up', text: "It shows here as connected when it's ready. There's nothing for you to do." }
   }
   return null
 }
@@ -119,7 +117,7 @@ export interface AbilityRow { name: string; title: string; text: string; icon: s
 /** What a row's tag says while the connection can't be read: the tool is held, not off. */
 const HELD: Record<'login' | 'key' | 'down', string> = { login: 'Waiting for a sign-in', key: 'Waiting for a new key', down: 'Unavailable now' }
 
-/** The rows of "what your agent can do", in the order a person reads them: reads, then writes that ask first, then what's held back. */
+/** The rows of "what your Inhouse agent can do", in the order a person reads them: reads, then writes that ask first, then what's held back. */
 export function abilityRows(tools: readonly ConnectionTool[], state: State): AbilityRow[] {
   const lost = STATE[state].lost
   const held = lost !== null ? HELD[lost] : null
@@ -127,7 +125,7 @@ export function abilityRows(tools: readonly ConnectionTool[], state: State): Abi
     const text = t.description.trim() !== '' ? t.description : t.title ?? ''
     const title = t.title !== null && t.title.trim() !== '' ? t.title : t.name
     const base = { name: t.name, title, text, held }
-    if (t.hidden === 'changed') return { ...base, icon: 'block', tag: 'Hidden', order: 3, text: 'Hidden since it changed. Your Inhouse team checks it first.', held: null }
+    if (t.hidden === 'changed') return { ...base, icon: 'block', tag: 'Hidden', order: 3, text: 'Hidden since it changed. An admin checks it first.', held: null }
     if (t.hidden === 'gone') return { ...base, icon: 'block', tag: 'Not used', order: 4, text: "The tool isn't offered any more.", held: null }
     if (t.hidden === 'rejected') return { ...base, icon: 'block', tag: 'Not used', order: 4, text: "We can't use this tool as it's written.", held: null }
     if (t.mode === 'read') return { ...base, icon: 'visibility', tag: 'On', order: 0 }
@@ -146,7 +144,7 @@ export function initialsOf(name: string): string {
 }
 
 /**
- * The tool page's one approvals row, in words. An Admin (or the Inhouse team) may mark one tool connected by
+ * The tool page's one approvals row, in words. An Admin may mark one tool connected by
  * address "members can approve" (`t:mcp_member_approve`); a Member reads where it stands. Either way each change still shows
  * its card, every time. `elsewhere` is the name of another connected tool that holds the mark now (turning it on here moves
  * it), or null.
@@ -162,5 +160,5 @@ export function membersApproveWords(name: string, on: boolean, mayChange: boolea
   }
   return on
     ? { title: 'You can approve changes', text: `You approve your own changes in ${name}. Each one still shows its card first.` }
-    : { title: 'An admin approves changes', text: `Each change in ${name} waits for an admin's OK.` }
+    : { title: 'An admin approves changes', text: `Each change in ${name} waits for an admin's approval.` }
 }

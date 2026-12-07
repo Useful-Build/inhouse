@@ -7,7 +7,7 @@
   "routines": [
     {
       "name": "Morning check",
-      "by": "Inhouse team",
+      "by": "Inhouse",
       "what": "Reads every tool and updates Today.",
       "freq": "Daily",
       "day": "Weekdays",
@@ -23,7 +23,7 @@
     },
     {
       "name": "Monday reorder list",
-      "by": "Inhouse team",
+      "by": "Inhouse",
       "what": "Flags anything with under 21 days of stock and suggests a reorder.",
       "freq": "Weekly",
       "day": "Monday",

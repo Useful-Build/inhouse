@@ -23,7 +23,7 @@ const fresh = () => { store.clear(); return new MockAgent() }
 const WHOLESALE = 'ac_demoWholesaleTag000000'
 const errorOf = (p: Promise<unknown>) => p.then(() => 'resolved', (e: unknown) => e)
 // The server's words (sample-data/actions.json; server/outbox/demo-parity.test.ts holds them equal).
-const LAPSE = { paused: 'The agent was paused, so this needs your OK again.', channel: 'The channel isn’t listed any more, so this needs your OK again.' }
+const LAPSE = { paused: 'Your Inhouse agent was paused, so this needs your approval again.', channel: 'The channel isn’t listed any more, so this needs your approval again.' }
 const POSTS = ['payout', 'stuck']
 const post = (a: InstanceType<typeof MockAgent>, id: string) => a.read().problems.find(p => p.id === id)!
 /** Slack notices with #ops-alerts taken off the list. */
@@ -32,7 +32,7 @@ const unlist = async (a: InstanceType<typeof MockAgent>) => { const l = await a.
 describe('the mock: asking first and Always allow', () => {
   it('lists the seeded permissions in the Normal scenario only', async () => {
     const a = fresh()
-    expect((await a.permissions()).map(p => p.title)).toEqual(['Post messages to a channel', 'Post messages to a channel', 'Add stock'])
+    expect((await a.permissions()).map(p => p.title)).toEqual(['Post messages to Slack', 'Post messages to Slack', 'Add stock'])
     a.setDemo({ scenario: 'Cap reached' })
     expect(await a.permissions()).toEqual([])
     expect(await a.actions()).toEqual([])
@@ -60,7 +60,7 @@ describe('the mock: asking first and Always allow', () => {
       await a.pause()
       await vi.advanceTimersByTimeAsync(0)
       const back = await a.action(WHOLESALE)
-      expect(back).toMatchObject({ state: 'waiting', rev: once.rev + 1, lapsed: 'The agent was paused, so this needs your OK again.' })
+      expect(back).toMatchObject({ state: 'waiting', rev: once.rev + 1, lapsed: 'Your Inhouse agent was paused, so this needs your approval again.' })
       expect(heard).toEqual([{ actionId: WHOLESALE, rev: back.rev }])
       const note = a.listNotifications()[0]!
       expect(note).toMatchObject({ text: 'Approval sent back', who: 'Inhouse', unread: true, waiting: true, link: { to: 'page', page: 'approvals' } })

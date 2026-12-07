@@ -45,7 +45,7 @@ describe('a refusal with no reason', () => {
     expect(noticeOf(new AgentError('unavailable', 'x', { reason: 'not_built' }), 'signin').text).toBe("Signing in from here isn't ready yet.")
     expect(noticeOf(new AgentError('unavailable', 'x', { reason: 'not_built' }), 'connector').text).toBe("This deployment doesn't carry that connector.")
     expect(noticeOf(new AgentError('unavailable', 'x', { reason: 'not_built' }), 'prepare').text).toBe("That part isn't ready yet.")
-    expect(noticeOf(new AgentError('forbidden', 'raw words'), 'prepare').text).toBe('Only the Inhouse team can connect tools.')
+    expect(noticeOf(new AgentError('forbidden', 'raw words'), 'prepare').text).toBe('Only admins can connect tools.')
     expect(noticeOf(new AgentError('not_found', 'raw words'), 'load').text).toBe("We can't find that connection. It may have been removed.")
     expect(noticeOf(new AgentError('conflict', 'raw words'), 'confirm').text).toBe("The tool's list changed while you were reviewing it. It's been read again.")
     expect(noticeOf(new AgentError('conflict', 'raw words'), 'prepare').text).toBe('Someone changed this first. Read it again and try once more.')

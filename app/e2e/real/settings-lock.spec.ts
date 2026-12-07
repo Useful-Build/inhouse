@@ -4,7 +4,7 @@
 import { expect, test } from '../support/test-build/index.js'
 import { open, signInAs } from '../support/clients/real.js'
 
-// The product's limits section holds only the Spending cap and Pause, so it is called Spending (the demo keeps "Approvals and limits").
+// The product's limits section holds only the Spending limits and Pause, so it is called Spending (the demo keeps "Approvals and limits").
 const TEAM_SECTIONS = ['Agent', 'Spending', 'Team', 'Workspace']
 const phone = (w: number | undefined) => (w ?? 1440) < 600
 
@@ -14,13 +14,13 @@ test('A Member sees a lock with "Admins change these" on every team section, and
   await open(page, 'dana', phone(page.viewportSize()?.width) ? '#/settings' : '#/settings/you-general')
   const nav = page.getByRole('navigation', { name: 'Settings' })
   await expect(nav.getByRole('group', { name: 'You' })).toBeVisible()
-  await expect(nav.getByRole('group', { name: 'You' }).getByRole('button', { name: 'Admins change these' })).toHaveCount(0)
+  await expect(nav.getByRole('group', { name: 'You' }).getByRole('button', { name: 'Only admins can change these. Ask an admin.' })).toHaveCount(0)
   for (const name of TEAM_SECTIONS) {
-    await expect(nav.getByRole('group', { name }).getByRole('button', { name: 'Admins change these' })).toHaveCount(1)
+    await expect(nav.getByRole('group', { name }).getByRole('button', { name: 'Only admins can change these. Ask an admin.' })).toHaveCount(1)
   }
   if (!phone(page.viewportSize()?.width)) {
-    await nav.getByRole('group', { name: 'Agent' }).getByRole('button', { name: 'Admins change these' }).hover()
-    await expect(page.getByRole('tooltip')).toHaveText('Admins change these')
+    await nav.getByRole('group', { name: 'Agent' }).getByRole('button', { name: 'Only admins can change these. Ask an admin.' }).hover()
+    await expect(page.getByRole('tooltip')).toHaveText('Only admins can change these. Ask an admin.')
   }
 })
 
@@ -29,5 +29,5 @@ test('An Admin sees no lock in the Settings menu', async ({ page, context }) => 
   await open(page, 'admin', phone(page.viewportSize()?.width) ? '#/settings' : '#/settings/you-general')
   const nav = page.getByRole('navigation', { name: 'Settings' })
   await expect(nav.getByRole('group', { name: 'Workspace' })).toBeVisible()
-  await expect(nav.getByRole('button', { name: 'Admins change these' })).toHaveCount(0)
+  await expect(nav.getByRole('button', { name: 'Only admins can change these. Ask an admin.' })).toHaveCount(0)
 })

@@ -18,10 +18,9 @@
 import actionsRaw from '@sample/actions.json'
 import routinesRaw from '@sample/routines.json'
 import { routineIdOf } from './data'
-import type { ActionCard, ActionChoice, ActionFilter, ActionItem, ActionItemsPage, ActionResolution, BatchCovers, CeilingList, CeilingRow, MessagePart, Permission, Question, StoredMessage } from './types'
+import type { ActionCard, ActionChoice, ActionFilter, ActionItem, ActionItemsPage, ActionResolution, BatchCovers, CeilingList, CeilingRow, CeilingValues, MessagePart, Permission, Question, StoredMessage, UpdateCeilingInput } from './types'
 import { AgentError } from './types'
-import { FORBIDDEN, NOT_FOUND, REASON, TOTALS_CHANGED } from '../../shared/contract/error-codes'
-import { ADMIN_READ_ONLY } from '../../shared/contract/ceiling-codes'
+import { CONFLICT, FORBIDDEN, INVALID, NOT_FOUND, REASON, TOTALS_CHANGED } from '../../shared/contract/error-codes'
 import { NEEDS_CHECK } from '../../shared/contract/action-states'
 import { demoAt } from './demo-clock'
 import { instantOf as instant } from '../lib/format'
@@ -98,8 +97,6 @@ export const FIRST_LINES = 10
 const scoped = (session: string, id: string): string => `${id.slice(0, 2)}${session.padEnd(12, '0').slice(0, 12)}${id.slice(-9).padStart(10, '0')}`
 /** How long after a card settles (or a question is answered) the agent picks its chat up again. */
 const RESUME_AFTER_MS = 3_000
-/** The client's words for any 403 whose body has no message of its own (src/agent/http/schemas.ts), as an admin's refused ceiling change reads. */
-const FORBIDDEN_TEXT = "You can't do that."
 /** The demo's hold, as the product's. */
 export const DEMO_HOLD_MS = 10_000
 /** The card a routine's run asks (`routineAsk`): one id, as the sample cards' are. */
@@ -124,8 +121,9 @@ export interface MockActionsHost {
   hasTool(tool: ToolKey): boolean
   /** The Slack channels the brand lists now (Settings > Slack notices, mock-notify.ts), by name. */
   listedChannels(): readonly string[]
-  /** The signed-in person's member id, and a member id for a sample person. */
+  /** The signed-in person's member id and name, and a member id for a sample person. */
   meId: string
+  meName(): string
   memberId(sampleId: string): string
   /** What the signed-in person is now (the demo's "View as"): an admin sees everyone's cards, a member only their own. */
   role(): 'admin' | 'member'
@@ -310,14 +308,14 @@ function grantOf(operation: string): { perDay: number; unitsMax: number } {
   if (perDay === null || unitsMax === null) throw new Error(`Sample data: "${operation}" has no grant, so no permission can name it.`)
   return { perDay, unitsMax }
 }
-/** The most a grant lets through in a day: the grant's own count under the Inhouse team's ceiling. */
-const effectivePerDay = (operation: string): number => Math.min(grantOf(operation).perDay, operationOf(operation).ceilingPerDay)
-function permissionOf(g: Grant, admin: boolean): Permission {
+/** The most a grant lets through in a day: the grant's own count under the ceiling an Admin set (`ceiling`, the operation's now). */
+const effectivePerDay = (operation: string, ceiling: { perDay: number }): number => Math.min(grantOf(operation).perDay, ceiling.perDay)
+function permissionOf(g: Grant, admin: boolean, ceiling: { perDay: number; unitsMax: number }): Permission {
   const op = operationOf(g.operation)
   return {
     id: g.id, rev: g.rev, holder: g.holder === BRAND ? { kind: 'brand' } : { kind: 'member', memberId: g.holder }, operation: g.operation, title: op.title, tool: raw.tools[op.tool],
     scope: scopeOf(g), perDay: grantOf(g.operation).perDay,
-    limits: { perDay: grantOf(g.operation).perDay, unitsMax: Math.min(grantOf(g.operation).unitsMax, op.ceilingUnitsMax), unitsLabel: op.unitsLabel, effectivePerDay: effectivePerDay(g.operation) },
+    limits: { perDay: grantOf(g.operation).perDay, unitsMax: Math.min(grantOf(g.operation).unitsMax, ceiling.unitsMax), unitsLabel: op.unitsLabel, effectivePerDay: effectivePerDay(g.operation, ceiling) },
     grantedBy: g.grantedBy, grantedAt: instant(g.grantedAt), ...(g.routine ? { routine: g.routine } : {}),
     // An admin may remove anyone's, a member only their own, and the brand's is an admin's to remove.
     can: { remove: admin || g.holder !== BRAND },
@@ -325,7 +323,9 @@ function permissionOf(g: Grant, admin: boolean): Permission {
 }
 
 /** What a reload keeps of the demo's actions (`snapshot`). */
-export interface ActionsSnapshot { v: 1; rows: { card: ActionCard; sendAtMs: number | null; finalAtMs?: number; markMoved?: true }[]; grants: Grant[]; granted: number; questions: Question[] }
+/** One operation's limits as an Admin saved them (Settings > Actions and limits): the values, the new revision, who and when. */
+export type CeilingEdit = CeilingValues & { rev: number; by: string; atMs: number }
+export interface ActionsSnapshot { v: 1; rows: { card: ActionCard; sendAtMs: number | null; finalAtMs?: number; markMoved?: true }[]; grants: Grant[]; granted: number; questions: Question[]; ceiling?: Record<string, CeilingEdit> }
 const CARD_STATES: string[] = ['waiting', 'approved', 'sending', 'sent', 'failed', NEEDS_CHECK, 'undone', 'denied', 'withdrawn', 'expired']
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 /** A saved snapshot, hand-checked (the demo's bundle can't carry zod): only the shapes the demo wrote. */
@@ -335,6 +335,8 @@ function isSnapshot(v: unknown): v is ActionsSnapshot {
     && v.grants.every(g => isObj(g) && typeof g.id === 'string' && typeof g.operation === 'string' && typeof g.holder === 'string' && typeof g.rev === 'number' && typeof g.grantedAt === 'number' && Object.hasOwn(raw.operations, g.operation as string)
       && (g.routine === undefined || (isObj(g.routine) && typeof g.routine.id === 'string' && typeof g.routine.name === 'string')))
     && v.questions.every(q => isObj(q) && typeof q.id === 'string' && (q.state === 'answered' || q.state === 'expired' || q.state === 'closed') && typeof q.answer !== 'undefined')
+    && (v.ceiling === undefined || (isObj(v.ceiling) && Object.entries(v.ceiling).every(([op, e]) => raw.ceiling.some(c => c.operation === op) && isObj(e) && typeof e.rev === 'number' && typeof e.by === 'string' && typeof e.atMs === 'number'
+      && typeof e.enabled === 'boolean' && ['perDayMax', 'unitsMax', 'bulkThreshold', 'batchMax'].every(k => Number.isInteger(e[k])))))
 }
 
 /** A question as the agent holds it: what it asked, and the answer once there is one. */
@@ -344,6 +346,8 @@ export class MockActions {
   private rows: Row[]
   private grants: Grant[]
   private asked: QRow[]
+  /** The limits an Admin changed, by operation; an operation not here has the sample's values at revision 1. */
+  private ceilingEdits = new Map<string, CeilingEdit>()
   /** How many permissions Always allow has made, for their ids. */
   private granted = 0
   private h: MockActionsHost
@@ -406,6 +410,7 @@ export class MockActions {
         .map(r => ({ card: r.card, sendAtMs: r.sendAtMs, ...(r.finalAtMs !== undefined ? { finalAtMs: r.finalAtMs } : {}), ...(r.markMoved ? { markMoved: true as const } : {}) })),
       grants: this.grants.filter(g => g.holder !== BRAND), granted: this.granted,
       questions: this.asked.filter(r => r.q.state !== 'open').map(r => r.q),
+      ...(this.ceilingEdits.size > 0 ? { ceiling: Object.fromEntries(this.ceilingEdits) } : {}),
     }
   }
   /** Takes a saved snapshot back; an entry that names no card, or a card state the demo doesn't have, is left as the sample has it. */
@@ -425,9 +430,10 @@ export class MockActions {
     this.grants = snap.grants.slice()
     this.granted = snap.granted
     for (const q of snap.questions) { const row = this.asked.find(r => r.q.id === q.id); if (row) row.q = q }
+    this.ceilingEdits = new Map(Object.entries(snap.ceiling ?? {}))
   }
   /** Reset demo: every card waits again, and only the seeded permissions stand. */
-  reset() { this.rows = this.fresh(); this.grants = this.freshGrants(); this.asked = this.freshQuestions(); this.granted = 0 }
+  reset() { this.rows = this.fresh(); this.grants = this.freshGrants(); this.asked = this.freshQuestions(); this.granted = 0; this.ceilingEdits.clear() }
 
   /** The row, sent once its hold has passed on the demo clock (the send itself takes no time here). */
   private settled(row: Row): Row {
@@ -610,7 +616,7 @@ export class MockActions {
   /** An admin's view: everyone's permissions and the brand's; a member's: their own. Newest first. */
   permissions(): Permission[] {
     const admin = this.h.role() === 'admin'
-    return this.presentGrants().sort((a, b) => b.grantedAt - a.grantedAt).map(g => permissionOf(g, admin))
+    return this.presentGrants().sort((a, b) => b.grantedAt - a.grantedAt).map(g => permissionOf(g, admin, this.ceilingOf(g.operation)))
   }
   private presentGrants(): Grant[] {
     if (!this.h.shown()) return []
@@ -639,8 +645,8 @@ export class MockActions {
     const g = this.presentGrants().find(x => x.id === id)
     if (!g) throw new AgentError(NOT_FOUND, 'This permission was already removed.')
     const admin = this.h.role() === 'admin'
-    if (g.rev !== ifRev) throw new AgentError('conflict', 'This permission changed first.', { current: permissionOf(g, admin) as unknown as Record<string, unknown> })
-    if (!permissionOf(g, admin).can.remove) throw new AgentError(FORBIDDEN, "You can't remove this permission.")
+    if (g.rev !== ifRev) throw new AgentError('conflict', 'This permission changed first.', { current: permissionOf(g, admin, this.ceilingOf(g.operation)) as unknown as Record<string, unknown> })
+    if (!permissionOf(g, admin, this.ceilingOf(g.operation)).can.remove) throw new AgentError(FORBIDDEN, "You can't remove this permission.")
     this.endGrant(g)
     return this.permissions()
   }
@@ -676,7 +682,7 @@ export class MockActions {
   /** The alerts channel's standing permission as the channel list names it (`NotifyChannel.permission`), or none. */
   alertsPermission(channel: string): { id: string; scope: string; perDay: number } | undefined {
     const g = this.grants.find(x => x.operation === POST && x.holder === BRAND && scopeOf(x) === `#${channel}`)
-    return g && this.h.shown() ? { id: g.id, scope: scopeOf(g), perDay: effectivePerDay(POST) } : undefined
+    return g && this.h.shown() ? { id: g.id, scope: scopeOf(g), perDay: effectivePerDay(POST, this.ceilingOf(POST)) } : undefined
   }
 
   // ---------- questions (Approvals' "Questions for you") ----------
@@ -741,23 +747,50 @@ export class MockActions {
     return late.sort((a, b) => a.at - b.at).flatMap(l => l.list)
   }
 
-  // ---------- the Inhouse ceiling (Settings > What the agent can do) ----------
+  // ---------- the ceiling (Settings > Actions and limits) ----------
 
-  /**
-   * Every operation's row, as an admin reads them (the demo is the admin's view): the Inhouse team's values, read-only for
-   * an admin (`can.edit` the Inhouse team's alone). Only admins and the Inhouse team read it (route 150): a member is
-   * refused.
-   */
-  ceiling(): CeilingList {
-    if (this.h.role() === 'member') throw new AgentError(FORBIDDEN, 'Only admins and the Inhouse team can see this.')
-    const at = demoAt(raw.ceilingSetAt)
-    return {
-      items: raw.ceiling.map((r): CeilingRow => ({ ...r, rev: 1, updatedAt: at, updatedBy: 'Inhouse team' })),
-      can: { edit: false },
-    }
+  /** The limits an operation's permissions sit under now: an Admin's edit, else the sample's. */
+  private ceilingOf(operation: string): { perDay: number; unitsMax: number } {
+    const e = this.ceilingEdits.get(operation)
+    const op = operationOf(operation)
+    return e ? { perDay: e.perDayMax, unitsMax: e.unitsMax } : { perDay: op.ceilingPerDay, unitsMax: op.ceilingUnitsMax }
   }
-  /** An admin's change is refused as the server refuses it (route 151 is the Inhouse team's alone): a 403 whose reason is the access matrix's "admin is read-only" (`ADMIN_READ_ONLY`). A member never gets this far: the read is refused. */
-  setCeiling(): never {
-    throw new AgentError(FORBIDDEN, FORBIDDEN_TEXT, { reason: ADMIN_READ_ONLY })
+
+  private ceilingRow(r: RawCeiling): CeilingRow {
+    const e = this.ceilingEdits.get(r.operation)
+    return e
+      ? { ...r, enabled: e.enabled, perDayMax: e.perDayMax, unitsMax: e.unitsMax, bulkThreshold: e.bulkThreshold, batchMax: e.batchMax, rev: e.rev, updatedAt: instant(e.atMs), updatedBy: e.by }
+      : { ...r, rev: 1, updatedAt: demoAt(raw.ceilingSetAt), updatedBy: null }
+  }
+
+  /** Every operation's row, as an Admin reads and edits them (route 150 lets only admins read: a member is refused). */
+  ceiling(): CeilingList {
+    if (this.h.role() === 'member') throw new AgentError(FORBIDDEN, 'Only admins can see this.')
+    return { items: raw.ceiling.map(r => this.ceilingRow(r)), can: { edit: true } }
+  }
+  /**
+   * An Admin's change to one operation, as the server takes it: the whole row at the revision read (a stale one is refused with
+   * the row as it is now), each limit a whole number within the server's bounds.
+   */
+  setCeiling(operation: string, input: UpdateCeilingInput): CeilingRow {
+    if (this.h.role() === 'member') throw new AgentError(FORBIDDEN, 'Only admins can change action limits.')
+    const base = raw.ceiling.find(c => c.operation === operation)
+    if (!base) throw new AgentError(NOT_FOUND, 'No such action.')
+    const now = this.ceilingRow(base)
+    const rev = this.ceilingEdits.get(operation)?.rev ?? 1
+    if (input.ifRev !== rev) throw new AgentError(CONFLICT, 'Someone changed this first.', { current: { ...now } })
+    // The server's bounds (shared/contract/ceiling.ts), as plain numbers: that file carries zod, which the demo's bundle doesn't.
+    const within = (v: number, max: number) => Number.isSafeInteger(v) && v >= 1 && v <= max
+    if (!within(input.perDayMax, 1_000_000_000) || !within(input.unitsMax, 1_000_000_000) || !within(input.bulkThreshold, 5) || !within(input.batchMax, 500)) {
+      throw new AgentError(INVALID, 'A limit is outside what is allowed.')
+    }
+    const { enabled, perDayMax, unitsMax, bulkThreshold, batchMax } = input
+    this.ceilingEdits.set(operation, { enabled, perDayMax, unitsMax, bulkThreshold, batchMax, rev: rev + 1, by: this.h.meName(), atMs: this.h.now() })
+    // As the server does when a limit is lowered: lowering any limit, or switching the action off, ends every auto-approval for it (a card in its
+    // hold under one waits for an OK again), so people are asked again.
+    if ((now.enabled && !enabled) || perDayMax < now.perDayMax || unitsMax < now.unitsMax || bulkThreshold < now.bulkThreshold || batchMax < now.batchMax) {
+      for (const g of this.grants.filter(x => x.operation === operation)) this.endGrant(g)
+    }
+    return this.ceilingRow(base)
   }
 }

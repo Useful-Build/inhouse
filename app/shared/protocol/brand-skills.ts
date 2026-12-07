@@ -30,7 +30,7 @@ export function brandSkillNameProblem(name: string): string | null {
   if (name.length === 0 || name.length > BRAND_SKILL_NAME_MAX) return `A skill name is 1 to ${BRAND_SKILL_NAME_MAX} characters.`
   if (FRONTMATTER_CONTROL.test(name) || !NAME.test(name)) return 'A skill name uses lower-case letters and digits, with single hyphens between words (for example "weekly-stock-report").'
   if (name.includes('anthropic') || name.includes('claude')) return 'A skill name can\'t contain "anthropic" or "claude".'
-  if (RESERVED_SKILL_NAMES.includes(name)) return `"${name}" is the name of one of the Inhouse team's skills. Pick another name.`
+  if (RESERVED_SKILL_NAMES.includes(name)) return `"${name}" is the name of a built-in skill from Inhouse. Pick another name.`
   return null
 }
 

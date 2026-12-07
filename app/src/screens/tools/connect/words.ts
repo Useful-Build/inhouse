@@ -37,7 +37,7 @@ const TITLE: Record<Where, string> = {
 /** One fixed sentence for the codes that carry no reason. */
 function byCode(e: AgentError, at: Where): string {
   switch (e.code) {
-    case 'forbidden': return 'Only the Inhouse team can connect tools.'
+    case 'forbidden': return 'Only admins can connect tools.'
     case NOT_FOUND: return "We can't find that connection. It may have been removed."
     case 'conflict': return at === 'confirm' ? "The tool's list changed while you were reviewing it. It's been read again." : 'Someone changed this first. Read it again and try once more.'
     case 'invalid': return at === 'connector'

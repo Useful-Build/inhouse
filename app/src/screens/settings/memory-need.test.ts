@@ -25,7 +25,7 @@ function rows() {
 it('the five memory rows need no stage', () => {
   const all = rows()
   const named = ['m:learn', 'm:ask'].map(k => all.find(r => r.key === k))
-  const titled = ['Teach it something', 'Team memory'].map(t => all.find(r => r.title === t))
+  const titled = ['Add a team rule', 'Team memory'].map(t => all.find(r => r.title === t))
   for (const r of [...named, ...titled]) { expect(r).toBeDefined(); expect(r!.need, r!.title).toBe(0) }
   const forget = all.filter(r => r.kind === 'button' && r.value === 'Forget')
   expect(forget.length, 'the Forget rows exist').toBeGreaterThan(0)

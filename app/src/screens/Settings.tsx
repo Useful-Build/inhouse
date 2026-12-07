@@ -147,11 +147,11 @@ function Control({ row, locked, on, onToggle, onAsk, readOnly, denied, effortOk,
     case 'mode':
       return (
         <div className="flex flex-wrap items-center gap-4.5 @xl:flex-nowrap">
-          {/* The visible words are in the name ("How hard it thinks: Smart"), so a voice command by label works. */}
+          {/* The visible words are in the name ("Thinking effort: Smart"), so a voice command by label works. */}
           <div className="flex flex-col gap-1.5">
             {/* Below the card's @xl width the rows wrap and the section's top caption is hidden, so the first picker carries it. */}
             {caption && <span className="text-xs text-muted-foreground @xl:hidden">{caption}</span>}
-            <Select label={`How hard it thinks: ${row.title}`} value={row.value} options={row.options ?? []} onChange={v => tell(agent.setSetting(row.key!, v), row)} disabled={!effortOk} />
+            <Select label={`Thinking effort: ${row.title}`} value={row.value} options={row.options ?? []} onChange={v => tell(agent.setSetting(row.key!, v), row)} disabled={!effortOk} />
           </div>
           {/* The switch's visible label: whether the team can use this model. */}
           <span className="inline-flex h-9.5 items-center gap-2">
@@ -240,7 +240,7 @@ export function Settings() {
     toast: (text, ms, icon) => ui.showToast(text, { ms, icon }),
     forget: key => {
       agent.forgetMemory(key, true)
-      ui.showToast('Forgotten. Your Inhouse agent will no longer use this.', { undo: () => { agent.forgetMemory(key, false); ui.clearToast() } })
+      ui.showToast("Forgotten. Your Inhouse agent won't use this any more.", { undo: () => { agent.forgetMemory(key, false); ui.clearToast() } })
     },
     download,
     setRole: (id, role) => { tell(agent.setMemberRole(id, role)) },
@@ -303,11 +303,11 @@ export function Settings() {
                 {lockedForMe && (
                   <Tooltip>
                     <TooltipTrigger asChild>
-                      <button type="button" aria-label="Admins change these" className="flex rounded-xs text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                      <button type="button" aria-label="Only admins can change these. Ask an admin." className="flex rounded-xs text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                         <Icon name="lock" size={14} />
                       </button>
                     </TooltipTrigger>
-                    <TooltipContent>Admins change these</TooltipContent>
+                    <TooltipContent>Only admins can change these. Ask an admin.</TooltipContent>
                   </Tooltip>
                 )}
               </div>
@@ -343,7 +343,7 @@ export function Settings() {
           ))}
           {hidesControls && (
             <p role="note" className="mt-3 flex items-center gap-2 text-sm text-foreground-3">
-              <Icon name="desktop_windows" size={16} className="flex-none" />Change these on a computer.
+              <Icon name="desktop_windows" size={16} className="flex-none" />Open Inhouse on a computer to change these settings.
             </p>
           )}
           {/* Always allowed draws itself (content.ts names it for the search). */}

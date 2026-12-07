@@ -27,9 +27,9 @@ export const CONNECT_REASON_TEXT = {
   open_without_credential: "The tool answers without any credential, so it isn't protected. We didn't connect it.",
   anonymous_unproven: "We couldn't confirm that the tool refuses requests with no credential.",
   settings_invalid: "This connection's settings aren't valid.",
-  signin_changed: "The tool's sign-in details changed since it was set up. The Inhouse team needs to set it up again.",
+  signin_changed: "The tool's sign-in details changed since it was set up. An admin needs to set it up again.",
   issuer_mismatch: "The sign-in came back from a different login server than the one we started with, so we didn't use it.",
-  no_client: "The tool's login server doesn't accept Inhouse yet. The Inhouse team can register an app for it.",
+  no_client: "The tool's login server doesn't accept Inhouse yet. An admin can register an app for it.",
   signin_refused: "The tool's login server refused the sign-in. Try signing in again.",
 } as const satisfies Record<ConnectReason, string>
 

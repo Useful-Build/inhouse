@@ -91,7 +91,7 @@ describe('the full list', () => {
     serve(453)
     await show({ card: batch(453), opened: batch(450) })
     expect(rows()).toHaveLength(450)
-    expect(sheet().querySelector('[data-more-arrived]')?.textContent).toBe('3 more arrived while you looked. They wait for their own OK.')
+    expect(sheet().querySelector('[data-more-arrived]')?.textContent).toBe('3 more arrived while you looked. They wait for their own approval.')
     expect(sheetButtons()).toEqual(['Approve all 450', 'No'])
     await click('Approve all 450')
     expect(calls.answers).toEqual(['Approve all 450'])

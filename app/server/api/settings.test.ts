@@ -219,7 +219,7 @@ describe('a demotion between the route\'s check and the write (failure 8, PR #91
 })
 
 describe('ifRev (failure 3)', () => {
-  test.prop([fc.constantFrom(['brand', 's:alert', '80%', '90%'] as const, ['personal', 'n:channel', '#ops', '#all'] as const, ['personal', 'g:name', 'Ann Example', 'Bo Example'] as const)], { numRuns: 6 })(
+  test.prop([fc.constantFrom(['brand', 's:alert', '80%', '90%'] as const, ['personal', 'g:name', 'Ann Example', 'Bo Example'] as const)], { numRuns: 6 })(
     'two writes with the same ifRev: one applies, the other is a conflict with the current record', async ([scope, key, a, b]) => {
       const who = scope === 'personal' ? member : admin
       const role = scope === 'personal' ? 'member' : 'admin'
@@ -246,13 +246,13 @@ describe('ifRev (failure 3)', () => {
 })
 
 describe('redaction (failure 4)', () => {
-  const redactedKeys = [['personal', 'g:name'], ['personal', 'n:channel'], ['technical', 't:signs'], ['technical', 'g:mode']] as const
+  const redactedKeys = [['personal', 'g:name'], ['technical', 'g:mode']] as const
   const valueArb = fc.oneof(fc.string({ minLength: 1, maxLength: 80 }), fc.emailAddress().filter(e => e.length <= 80), fc.constantFrom('Dana Kim', 'dana@northline.example'))
     .filter(v => v.trim().length > 0)
   test.prop([fc.constantFrom(...redactedKeys), valueArb], { numRuns: 60 })('a key that is not audit-safe keeps only its length and hash', async ([scope, key], raw) => {
     expect(settingSpec(key)!.auditSafe).toBe(false)
     const before = await lastLineId(db)
-    const ifRev = key === 'g:name' ? (await stores.members.get(member))!.rev : (await stores.settings.list(scope === 'personal' ? member : 'brand', scope)).find(r => r.key === key)?.rev ?? 0
+    const ifRev = key === 'g:name' ? (await stores.members.get(member))!.rev : (await stores.settings.list('brand', scope)).find(r => r.key === key)?.rev ?? 0
     const res = scope === 'personal' ? put(scope, key, { value: raw, ifRev }, member, 'member').res : inhousePut(key, { value: raw, ifRev }).res
     const out = await json(res)
     expect(out.status).toBe(200)
@@ -277,7 +277,7 @@ describe('one write, one line (failure 5)', () => {
   type W = { scope: SettingScope; key: string; value: unknown; stale: boolean; as: 'admin' | 'member' }
   const writeArb: fc.Arbitrary<W> = fc.oneof(
     fc.record({ scope: fc.constant('brand' as const), key: fc.constantFrom('m:ask', 's:alert', 'a:0'), value: fc.constantFrom<unknown>(true, '80%', 'anyone', 'm_nobody', null, 'bad'), stale: fc.boolean(), as: fc.constantFrom('admin' as const, 'member' as const) }),
-    fc.record({ scope: fc.constant('personal' as const), key: fc.constantFrom('g:theme', 'n:channel', 'g:name'), value: fc.constantFrom<unknown>('Dark', '#ops', 'Lee Example', null, 7), stale: fc.boolean(), as: fc.constant('member' as const) }),
+    fc.record({ scope: fc.constant('personal' as const), key: fc.constantFrom('g:theme', 'g:name'), value: fc.constantFrom<unknown>('Dark', '#ops', 'Lee Example', null, 7), stale: fc.boolean(), as: fc.constant('member' as const) }),
   )
   test.prop([fc.array(writeArb, { minLength: 1, maxLength: 10 })], { numRuns: 40 })('the log grows by one line per change that applied, none otherwise; the actor is the writer', async writes => {
     for (const w of writes) {

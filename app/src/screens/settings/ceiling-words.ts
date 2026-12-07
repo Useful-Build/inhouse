@@ -1,5 +1,5 @@
-// What Settings > What the agent can do says about each operation, and the checks its Change window
-// runs before it saves. Ceiling.tsx draws them. Plain words only: the page is technical, but a person reads it.
+// What Settings > Actions and limits says about each action, and the checks its editor runs before it saves. Ceiling.tsx
+// draws them. Plain words only: the page is technical, but a person reads it.
 import type { CeilingRow, CeilingValues } from '../../agent/types'
 import { AgentError } from '../../agent/types'
 import { CONFLICT, FORBIDDEN } from '../../../shared/contract/error-codes'
@@ -18,7 +18,7 @@ export const CEILING_BOUNDS = { limit: 1_000_000_000, bulkThreshold: 5, batch: 5
 
 /**
  * `v` of the operation's units, as a person reads it: "1 order", "200 orders" (every count label is a plural ending in
- * "s"); a money operation's as money in the shop's currency ("$500"), its units being the currency's minor units
+ * "s"); a money operation's as money in the shop's currency ("$500"), its units being the currency's minor units.
  * While no connected store names its currency the amount can't be shown as money, so it says what it counts.
  */
 function amount(r: CeilingRow, v: number): string {
@@ -27,13 +27,17 @@ function amount(r: CeilingRow, v: number): string {
   return `${n(v)} in the smallest unit of the shop's currency`
 }
 
-/** The limits in force, one line each, only the ones that apply. Off: one line that says so. */
-export function limitLines(r: CeilingRow): string[] {
-  if (!r.enabled) return ["Off. Your Inhouse agent can't do this."]
+/**
+ * The limits in force, the parts of one quiet line ("Up to 200 orders a day with auto-approval, across the team", "Up to 100
+ * orders per action", "More than 5 at once needs approval each time, up to 500 per batch"), only the ones that apply. A
+ * refund's single limit is its largest.
+ */
+export function limitParts(r: CeilingRow): string[] {
+  const perRequest = r.measure.kind === 'money' ? `${amount(r, r.unitsMax)} largest refund` : `Up to ${amount(r, r.unitsMax)} per action`
   return [
-    ...(r.applies.perDay ? [`Up to ${amount(r, r.perDayMax)} a day through Always allow, across the team`] : []),
-    `Up to ${amount(r, r.unitsMax)} in one go`,
-    ...(r.applies.batch ? [`More than ${n(r.bulkThreshold)} at once needs an exact OK, and up to ${n(r.batchMax)} in one batch`] : []),
+    ...(r.applies.perDay ? [`Up to ${amount(r, r.perDayMax)} a day with auto-approval, across the team`] : []),
+    perRequest,
+    ...(r.applies.batch ? [`More than ${n(r.bulkThreshold)} at once needs approval each time, up to ${n(r.batchMax)} per batch`] : []),
   ]
 }
 
@@ -46,18 +50,32 @@ export const GUARDRAIL_WORDS: Readonly<Record<Exclude<Guardrail, 'bulk' | 'count
   unreviewed: "it isn't reviewed yet",
 }
 
-/** Who approves it and which guardrail applies, in one line. */
-export function approvalLine(r: CeilingRow): string {
+/** Why an action always asks, from its guardrails ("it moves money and it reaches a customer"), or null when none applies. */
+function whyOf(r: CeilingRow): string | null {
   const why = r.guardrails.map(g => (Object.hasOwn(GUARDRAIL_WORDS, g) ? GUARDRAIL_WORDS[g as keyof typeof GUARDRAIL_WORDS] : '')).filter(Boolean)
-  const who = r.approverKind === 'admins' ? 'An admin approves it' : 'The person who asked approves it'
-  if (why.length > 0) return `${who} exactly, every time, because ${why.join(' and ')}.`
-  return `${who} first, or chooses Always allow.`
+  return why.length > 0 ? why.join(' and ') : null
 }
 
-/** One field of the Change window: what it sets, its label, its bounds, how the stored value shows in it and reads back. */
+/**
+ * Who approves it, a fact the server fixes per action and the page never offers as a control. `short` is the quiet tag on the
+ * row (null when the ordinary rule holds); `long` is the line the editor shows.
+ */
+export function approvalFact(r: CeilingRow): { short: string | null; long: string } {
+  const why = whyOf(r)
+  const because = why === null ? '.' : ` because ${why}.`
+  if (r.approverKind === 'admins') return { short: 'Admin approves each one', long: `An admin must approve this every time${because}` }
+  if (why !== null) return { short: 'Approval each time', long: `The person who asked must approve this every time${because}` }
+  return { short: null, long: 'The person who asked approves it first or turns on auto-approval.' }
+}
+
+/** One field of an action's editor: what it sets, its label and help, its bounds, how the stored value shows in it and reads back. */
 export interface CeilingField {
   key: Exclude<keyof CeilingValues, 'enabled'>
   label: string
+  /** The line under the field: what it limits, said once. */
+  help: string
+  /** The words after the input ("orders", "at once", "items"), or null. */
+  suffix: string | null
   /** The most it takes, as stored (a count, or minor currency units). */
   max: number
   /** The stored value as the field shows it (a money limit in the currency's major unit: "500" for $500.00). */
@@ -93,11 +111,15 @@ const whole = (max: number) => ({
 })
 
 /** A limit's field: a count as a whole number; money in its currency's major unit, with that currency's decimals at most. */
-function limitField(r: CeilingRow, key: 'perDayMax' | 'unitsMax', what: string): CeilingField {
+function limitField(r: CeilingRow, key: 'perDayMax' | 'unitsMax'): CeilingField {
   const max = CEILING_BOUNDS.limit
-  if (r.measure.kind === 'count') return { key, label: `Most ${r.measure.label} ${what}`, max, ...whole(max) }
+  const refund = r.measure.kind === 'money' && key === 'unitsMax'
+  const units = r.measure.kind === 'count' ? r.measure.label : 'amount'
+  const label = key === 'perDayMax' ? `Daily auto-approval limit (${units}, whole team)` : refund ? 'Largest refund' : `Max ${units} per action`
+  const help = key === 'perDayMax' ? 'Most a day with auto-approval, for the whole team.' : refund ? 'Any refund over this is refused.' : "Most in one action, however it's approved."
+  if (r.measure.kind === 'count') return { key, label, help, suffix: r.measure.label, max, ...whole(max) }
   const currency = r.measure.currency
-  if (!currency) return { key, label: `Most ${what}, in the smallest unit of the shop's currency`, max, ...whole(max) }
+  if (!currency) return { key, label, help, suffix: "in the smallest unit of the shop's currency", max, ...whole(max) }
   const read = (raw: string) => {
     if (!/^\d+(\.\d+)?$/.test(raw)) return null
     const minor = moneyOf(Number(raw), currency).minor
@@ -105,7 +127,7 @@ function limitField(r: CeilingRow, key: 'perDayMax' | 'unitsMax', what: string):
     return String(majorOf({ minor, currency })) === String(Number(raw)) ? minor : null
   }
   return {
-    key, label: `Most ${what} (${currency})`, max,
+    key, label, help, suffix: currency, max,
     shown: v => String(majorOf({ minor: v, currency })),
     read,
     preview: raw => {
@@ -118,36 +140,36 @@ function limitField(r: CeilingRow, key: 'perDayMax' | 'unitsMax', what: string):
   }
 }
 
-/** The fields the Change window offers for this operation, with their bounds. */
+/** The fields the editor offers for this action, with their bounds. */
 export function fieldsOf(r: CeilingRow): CeilingField[] {
   return [
-    ...(r.applies.perDay ? [limitField(r, 'perDayMax', 'a day through Always allow, across the team')] : []),
-    limitField(r, 'unitsMax', 'in one go'),
+    ...(r.applies.perDay ? [limitField(r, 'perDayMax')] : []),
+    limitField(r, 'unitsMax'),
     ...(r.applies.batch ? [
-      { key: 'bulkThreshold' as const, label: 'Exact OK when more than this at once', max: CEILING_BOUNDS.bulkThreshold, ...whole(CEILING_BOUNDS.bulkThreshold) },
-      { key: 'batchMax' as const, label: 'Most in one batch', max: CEILING_BOUNDS.batch, ...whole(CEILING_BOUNDS.batch) },
+      { key: 'bulkThreshold' as const, label: 'Require approval above this count', help: 'More than this at once always needs approval, even with auto-approval.', suffix: 'at once', max: CEILING_BOUNDS.bulkThreshold, ...whole(CEILING_BOUNDS.bulkThreshold) },
+      { key: 'batchMax' as const, label: 'Max per batch', help: 'Most items one approval can hold.', suffix: 'items', max: CEILING_BOUNDS.batch, ...whole(CEILING_BOUNDS.batch) },
     ] : []),
   ]
 }
 
 /** The typed values, or what's wrong with the first field that isn't a value in its bounds. */
-export function readValues(r: CeilingRow, enabled: boolean, typed: Partial<Record<keyof CeilingValues, string>>): { ok: CeilingValues } | { error: string } {
+export function readValues(r: CeilingRow, enabled: boolean, typed: Partial<Record<keyof CeilingValues, string>>): { ok: CeilingValues } | { error: string; key: keyof CeilingValues } {
   const out: CeilingValues = { enabled, perDayMax: r.perDayMax, unitsMax: r.unitsMax, bulkThreshold: r.bulkThreshold, batchMax: r.batchMax }
   for (const f of fieldsOf(r)) {
     const typedText = typed[f.key]
     const plain = typedText === undefined ? null : plainNumber(typedText)
-    if (typedText !== undefined && /^[+-]/.test(typedText.trim())) return { error: `${f.label}: enter ${f.hint}, with no + or - sign.` }
+    if (typedText !== undefined && /^[+-]/.test(typedText.trim())) return { error: `${f.label}: enter ${f.hint}, with no + or - sign.`, key: f.key }
     if (typedText !== undefined && plain === null && typedText.includes(',')) {
-      return { error: `${f.label}: enter ${f.hint}. Use a comma only between thousands, as in 1,500.` }
+      return { error: `${f.label}: enter ${f.hint}. Use a comma only between thousands, as in 1,500.`, key: f.key }
     }
     const v = typedText === undefined ? r[f.key] : plain === null ? null : f.read(plain)
-    if (v === null || !Number.isSafeInteger(v) || v < 1 || v > f.max) return { error: `${f.label}: enter ${f.hint}.` }
+    if (v === null || !Number.isSafeInteger(v) || v < 1 || v > f.max) return { error: `${f.label}: enter ${f.hint}.`, key: f.key }
     out[f.key] = v
   }
   return { ok: out }
 }
 
-/** Whether `next` takes anything away from `prev`: switching off, or any smaller limit (it ends every Always allow under it). */
+/** Whether `next` takes anything away from `prev`: switching off, or any smaller limit (it removes every auto-approval under it). */
 export const lowers = (prev: CeilingValues, next: CeilingValues): boolean =>
   (prev.enabled && !next.enabled) || next.perDayMax < prev.perDayMax || next.unitsMax < prev.unitsMax || next.bulkThreshold < prev.bulkThreshold || next.batchMax < prev.batchMax
 
@@ -158,6 +180,6 @@ export const changes = (prev: CeilingValues, next: CeilingValues): boolean =>
 /** What a refused change says. A stale one shows the row as it is now. */
 export function changeRefusal(e: unknown): string {
   if (e instanceof AgentError && e.code === CONFLICT) return 'Someone changed this first. It shows the latest now.'
-  if (e instanceof AgentError && e.code === FORBIDDEN) return 'Only the Inhouse team can change this.'
+  if (e instanceof AgentError && e.code === FORBIDDEN) return 'Only admins can change action limits.'
   return e instanceof AgentError ? e.message : 'Something went wrong. Try again.'
 }

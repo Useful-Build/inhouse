@@ -95,8 +95,8 @@ describe('historyMessages: a stored end row in the live words', () => {
     expect(liveMessages.filter(m => m.role === 'agent')).toEqual([shown[1], shown[3]])
     const words = shown.flatMap(m => (m.role === 'agent' && m.part.type === 'error' ? [m.part.text] : []))
     expect(words).toEqual([
-      "There isn't enough left of this month's spending cap for this model, so this answer stopped. Pick a cheaper model, like Instant, and ask again, or an Admin can raise the monthly cap in Settings.",
-      "There isn't enough left of this month's spending cap, so this answer stopped. An Admin can raise the monthly cap in Settings.",
+      "There isn't enough left of this month's spending limit for this model, so this answer stopped. Pick a cheaper model, like Instant, and ask again, or an admin can raise the monthly spending limit in Settings.",
+      "There isn't enough left of this month's spending limit, so this answer stopped. An admin can raise the monthly spending limit in Settings.",
     ])
   })
 

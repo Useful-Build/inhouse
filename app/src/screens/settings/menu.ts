@@ -22,23 +22,23 @@ export const SECTIONS: SettingsSection[] = [
   { id: 'you', label: 'You', team: false, pages: [
     { id: 'you-general', icon: 'person', label: 'General' },
     { id: 'you-memory', icon: 'person_book', label: 'Memory' },
-    { id: 'you-permissions', icon: 'task_alt', label: 'Always allowed' },
+    { id: 'you-permissions', icon: 'task_alt', label: 'Auto-approvals' },
   ] },
   { id: 'agent', label: 'Agent', team: true, pages: [
     { id: 'team-agent', icon: 'badge', label: 'Inhouse agent' },
     { id: 'team-modes', icon: 'auto_awesome', label: 'Models' },
     { id: 'team-memory', icon: 'bookmarks', label: 'Team memory' },
-    { id: 'team-ceiling', icon: 'tune', label: 'What the agent can do' },
+    { id: 'team-ceiling', icon: 'tune', label: 'Actions and limits' },
   ] },
   { id: 'limits', label: 'Spending', team: true, pages: [
-    { id: 'team-spend', icon: 'account_balance_wallet', label: 'Spending cap' },
+    { id: 'team-spend', icon: 'account_balance_wallet', label: 'Spending limits' },
   ] },
   { id: 'team', label: 'Team', team: true, pages: [
     { id: 'team-members', icon: 'group', label: 'Members' },
-    { id: 'team-slack', icon: 'campaign', label: 'Slack notices' },
+    { id: 'team-slack', icon: 'campaign', label: 'Slack notifications' },
   ] },
   { id: 'workspace', label: 'Workspace', team: true, pages: [
-    { id: 'team-data', icon: 'shield_lock', label: 'Data and access' },
+    { id: 'team-data', icon: 'shield_lock', label: 'Data and privacy' },
     { id: 'team-audit', icon: 'receipt_long', label: 'Audit log' },
   ] },
 ]
@@ -49,14 +49,14 @@ export const SETTINGS_PAGES: SettingsPage[] = SECTIONS.flatMap(s => s.pages)
 /** The tools data the menu reads: the tools the agent reads and the channels it talks on. */
 type SlackSignals = { connected: readonly string[]; channels: readonly { key: string }[] }
 
-/** Whether the brand has Slack connected (a tool it reads, or its chat channel). Slack notices shows only then. */
+/** Whether the brand has Slack connected (a tool it reads, or its chat channel). Slack notifications shows only then. */
 export const hasSlack = (tools: SlackSignals): boolean => tools.connected.includes('slack') || tools.channels.some(c => c.key === 'slack')
 
 /**
  * The pages only the product offers: none. The demo has no pages of its own and leaves none out: it shows what the
  * product does, so Who approves what, Run limits, Notifications and Stage and plan are gone
  * from both (the stored `a:<n>`, `l:*` and `stage` settings stay, unread by any page), and
- * What the agent can do is in both (read-only, as in a deployable build).
+ * Actions and limits is in both (an Admin edits it, as in the product).
  */
 const PRODUCT_ONLY_PAGES: readonly string[] = []
 /** Whether a page is offered: the demo leaves out the product-only pages. */
@@ -66,14 +66,14 @@ export const TEAM_SETTINGS_TAB = 'team-agent'
 /** The ids a `#/settings/<id>` link may name. */
 export const settingsTabs = (product: boolean): string[] => SETTINGS_PAGES.filter(p => pageShown(p.id, product)).map(p => p.id)
 
-/** The pages only a brand person has (the Inhouse team has no permissions: route 110 refuses them). */
+/** The pages only a brand person has (the Inhouse team has no permissions: route 110 refuses them; slice 7 removes this role). */
 const BRAND_PERSON_PAGES: readonly string[] = ['you-permissions']
 
 /**
- * The menu as this brand sees it: Slack notices only with Slack connected, and in the demo (`product` false) no
+ * The menu as this brand sees it: Slack notifications only with Slack connected, and in the demo (`product` false) no
  * product-only pages (there are none now).
  * `role`: the viewer's (unknown while signing in): the Inhouse team has no Always allowed page, and a member
- * no What the agent can do (route 150 lets only admins and the Inhouse team read it).
+ * no Actions and limits (route 150 lets only admins and the Inhouse team read it).
  */
 export const menuFor = (tools: SlackSignals, product = false, role?: string | null): SettingsSection[] => {
   const slack = hasSlack(tools)

@@ -24,7 +24,7 @@
       },
       {
         "text": "Sign customer replies \"The Northline team\".",
-        "source": "Set up by your Inhouse team",
+        "source": "Added during setup",
         "used": "used on every reply it writes"
       }
     ],
@@ -37,7 +37,7 @@
       },
       {
         "text": "Reorder when a product has under 21 days of stock.",
-        "source": "Set up by your Inhouse team",
+        "source": "Added during setup",
         "used": "used every Monday"
       },
       {

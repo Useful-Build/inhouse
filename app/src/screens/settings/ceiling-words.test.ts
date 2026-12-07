@@ -1,9 +1,9 @@
-// Settings > What the agent can do: its words and its Change window's checks. Ways it can fail:
+// Settings > Actions and limits: its words and its editor's checks. Ways it can fail:
 //  1. the window's bounds drift from the server's, so it offers a value the server refuses (or refuses one it takes);
 //  2. a value that doesn't apply to the operation (a daily count where no grant can cover it, a batch size where calls
 //     never collect) shows or gets checked;
-//  3. the window's "this ends every Always allow" note disagrees with the server's rule for raising `lowered_rev`;
-//  4. the menu offers the page to a member (route 150 refuses them) or in the demo.
+//  3. the window's "removes existing auto-approvals" note disagrees with the server's rule for raising `lowered_rev`;
+//  4. the menu offers the page to a member (route 150 refuses them).
 import fc from 'fast-check'
 import { describe, expect, it, vi } from 'vitest'
 import { BULK_THRESHOLD_MAX, LIMIT_MAX } from '../../../shared/contract/ceiling'
@@ -11,11 +11,11 @@ import type { CeilingRow, CeilingValues } from '../../../shared/contract/ceiling
 import { BATCH_ITEMS_MAX } from '../../../shared/contract/actions'
 
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
-const { CEILING_BOUNDS, GUARDRAIL_WORDS, approvalLine, changes, fieldsOf, limitLines, lowers, readValues } = await import('./ceiling-words')
+const { CEILING_BOUNDS, GUARDRAIL_WORDS, approvalFact, changes, fieldsOf, limitParts, lowers, readValues } = await import('./ceiling-words')
 const { menuFor } = await import('./menu')
 
 const row = (o: Partial<CeilingRow> = {}): CeilingRow => ({
-  operation: 'shopify.order.tag_add', title: 'Add tags to orders', description: 'Adds 1 to 5 tags to orders in the connected store.', tool: 'Shopify',
+  operation: 'shopify.order.tag_add', title: 'Add tags to orders', description: 'Add 1 to 5 tags to orders in Shopify.', tool: 'Shopify',
   measure: { kind: 'count', label: 'orders' }, applies: { perDay: true, batch: true }, guardrails: [], approverKind: 'person',
   suggested: { perDayMax: 200, unitsMax: 100 }, rev: 3, updatedAt: null, updatedBy: null,
   enabled: true, perDayMax: 200, unitsMax: 100, bulkThreshold: 5, batchMax: 500, ...o,
@@ -34,7 +34,7 @@ describe('bounds (failure 1)', () => {
     }))
     expect(readValues(r, true, { perDayMax: '1,200' })).toEqual({ ok: { enabled: true, perDayMax: 1200, unitsMax: 100, bulkThreshold: 5, batchMax: 500 } })
     for (const bad of ['', ' ', '1.5', '1e3', '-1', 'ten']) expect('error' in readValues(r, true, { unitsMax: bad }), bad).toBe(true)
-    expect(readValues(r, true, { bulkThreshold: '6' })).toEqual({ error: 'Exact OK when more than this at once: enter a whole number from 1 to 5.' })
+    expect(readValues(r, true, { bulkThreshold: '6' })).toEqual({ error: 'Require approval above this count: enter a whole number from 1 to 5.', key: 'bulkThreshold' })
   })
 })
 
@@ -42,24 +42,24 @@ describe('what applies (failure 2)', () => {
   it('a post shows no batch values; an exact-only operation no daily count', () => {
     const post = row({ applies: { perDay: true, batch: false }, measure: { kind: 'count', label: 'posts' }, unitsMax: 1 })
     expect(fieldsOf(post).map(f => f.key)).toEqual(['perDayMax', 'unitsMax'])
-    expect(limitLines(post)).toEqual(['Up to 200 posts a day through Always allow, across the team', 'Up to 1 post in one go'])
+    expect(limitParts(post)).toEqual(['Up to 200 posts a day with auto-approval, across the team', 'Up to 1 post per action'])
     const refund = row({ applies: { perDay: false, batch: false }, measure: { kind: 'money', currency: 'USD' }, guardrails: ['money', 'customer'], approverKind: 'admins', unitsMax: 50_000 })
     expect(fieldsOf(refund).map(f => f.key)).toEqual(['unitsMax'])
-    expect(approvalLine(refund)).toBe('An admin approves it exactly, every time, because it moves money and it reaches a customer.')
+    expect(approvalFact(refund)).toEqual({ short: 'Admin approves each one', long: 'An admin must approve this every time because it moves money and it reaches a customer.' })
     // A value that doesn't apply is kept as the row holds it, whatever is typed.
     expect(readValues(post, true, { batchMax: '0' })).toEqual({ ok: { enabled: true, perDayMax: 200, unitsMax: 1, bulkThreshold: 5, batchMax: 500 } })
   })
-  it('an operation that is off says only that', () => {
-    expect(limitLines(row({ enabled: false }))).toEqual(["Off. Your Inhouse agent can't do this."])
-    expect(limitLines(row())).toEqual(['Up to 200 orders a day through Always allow, across the team', 'Up to 100 orders in one go', 'More than 5 at once needs an exact OK, and up to 500 in one batch'])
-    expect(approvalLine(row())).toBe('The person who asked approves it first, or chooses Always allow.')
+  it('says the limits in force as short parts, and who approves as a fact', () => {
+    expect(limitParts(row())).toEqual(['Up to 200 orders a day with auto-approval, across the team', 'Up to 100 orders per action', 'More than 5 at once needs approval each time, up to 500 per batch'])
+    expect(approvalFact(row())).toEqual({ short: null, long: 'The person who asked approves it first or turns on auto-approval.' })
+    expect(approvalFact(row({ guardrails: ['customer'] })).short).toBe('Approval each time')
   })
   // Every guardrail an operation's effects can apply has its words (the server's list is checked
   // against `Effects` in server/contract-coverage.test.ts), so an unreviewed tool's write says why it's exact.
   it('says every effect guardrail, unreviewed included', () => {
     expect(Object.keys(GUARDRAIL_WORDS)).toEqual(['money', 'customer', 'destructive', 'access', 'unreviewed'])
     const mcp = row({ applies: { perDay: false, batch: false }, guardrails: ['unreviewed'], approverKind: 'admins', tool: 'A connected tool' })
-    expect(approvalLine(mcp)).toBe("An admin approves it exactly, every time, because it isn't reviewed yet.")
+    expect(approvalFact(mcp).long).toBe("An admin must approve this every time because it isn't reviewed yet.")
   })
 })
 
@@ -69,15 +69,15 @@ describe('money limits (issue 515)', () => {
     guardrails: ['money', 'customer'], approverKind: 'admins', unitsMax,
   })
   it("read as money in the shop's currency, never as a count", () => {
-    expect(limitLines(refund('USD'))).toEqual(['Up to $500 in one go'])
-    expect(limitLines(refund('USD', 50_050))).toEqual(['Up to $500.50 in one go'])
-    expect(limitLines(refund('JPY', 50_000))).toEqual(['Up to ¥50,000 in one go'])
+    expect(limitParts(refund('USD'))).toEqual(['$500 largest refund'])
+    expect(limitParts(refund('USD', 50_050))).toEqual(['$500.50 largest refund'])
+    expect(limitParts(refund('JPY', 50_000))).toEqual(['¥50,000 largest refund'])
     // No connected store names its currency yet: the amount can't be money, so it says what it counts.
-    expect(limitLines(refund(null))).toEqual(["Up to 50,000 in the smallest unit of the shop's currency in one go"])
+    expect(limitParts(refund(null))).toEqual(["50,000 in the smallest unit of the shop's currency largest refund"])
   })
   it("are typed in the currency's major unit, with its decimals at most, and stored in minor units", () => {
     const [f] = fieldsOf(refund('USD'))
-    expect([f!.label, f!.shown(50_000), f!.shown(50_050)]).toEqual(['Most in one go (USD)', '500', '500.5'])
+    expect([f!.label, f!.shown(50_000), f!.shown(50_050)]).toEqual(['Largest refund', '500', '500.5'])
     expect(readValues(refund('USD'), true, { unitsMax: '750.25' })).toMatchObject({ ok: { unitsMax: 75_025 } })
     expect(readValues(refund('USD'), true, { unitsMax: '1,000' })).toMatchObject({ ok: { unitsMax: 100_000 } })
     for (const bad of ['0', '0.001', '12.345', '-5', 'ten', '']) expect('error' in readValues(refund('USD'), true, { unitsMax: bad }), bad).toBe(true)
@@ -139,7 +139,7 @@ describe('money limits (issue 515)', () => {
     // Untouched, the stored value goes back as it was.
     expect(readValues(refund('USD', 50_050), true, {})).toMatchObject({ ok: { unitsMax: 50_050 } })
     const [none] = fieldsOf(refund(null))
-    expect([none!.label, none!.shown(50_000)]).toEqual(["Most in one go, in the smallest unit of the shop's currency", '50000'])
+    expect([none!.label, none!.shown(50_000)]).toEqual(['Largest refund', '50000'])
   })
 })
 
@@ -162,7 +162,7 @@ describe('lowering (failure 3)', () => {
 
 describe('the menu (failure 4)', () => {
   const ids = (product: boolean, role?: 'admin' | 'member' | 'inhouse') => menuFor({ connected: [], channels: [] }, product, role).flatMap(s => s.pages).map(p => p.id)
-  it('offers What the agent can do to admins and the Inhouse team, in the product and the demo, never to a member', () => {
+  it('offers Actions and limits to admins, in the product and the demo, never to a member', () => {
     expect(ids(true, 'admin')).toContain('team-ceiling')
     expect(ids(true, 'inhouse')).toContain('team-ceiling')
     expect(ids(true, 'member')).not.toContain('team-ceiling')

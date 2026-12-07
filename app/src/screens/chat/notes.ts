@@ -13,8 +13,8 @@ export const RUN_FAILED = "Your Inhouse agent couldn't finish this answer. Nothi
 export const NOTICE_TEXT = {
   [NOTICE.mirrorError]: "This chat's memory couldn't be saved, so it can't go on. Start it fresh to keep asking.",
   [NOTICE.sessionDamaged]: "This chat's memory couldn't be saved, so it can't go on. Start it fresh to keep asking.",
-  [NOTICE.capReached]: 'Your team has reached its spending cap.',
-  [NOTICE.budgetBusy]: "You're close to your spending cap, so this answer is waiting for others to finish",
+  [NOTICE.capReached]: 'Your team has reached its spending limit.',
+  [NOTICE.budgetBusy]: "You're close to your spending limit, so this answer is waiting for others to finish",
   [NOTICE.paused]: "Your Inhouse agent is paused, so it can't answer questions until an Admin resumes it.",
   [NOTICE.poolBusy]: 'Your Inhouse agent is busy, so this answer starts in a moment.',
 } as const

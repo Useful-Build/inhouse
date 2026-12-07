@@ -173,11 +173,11 @@ async function pickZone(page: Page, zone: Zone, status = 200) {
 
 /** Opens the Invite window and sends it. */
 async function invite(page: Page, who: { name: string; email: string }) {
-  await main(page).getByRole('button', { name: 'Invite', exact: true }).click()
-  const win = page.getByRole('dialog', { name: 'Invite someone' })
+  await main(page).getByRole('button', { name: 'Invite member', exact: true }).click()
+  const win = page.getByRole('dialog', { name: 'Invite a member' })
   await win.getByLabel('Name', { exact: true }).fill(who.name)
   await win.getByLabel('Work email').fill(who.email)
-  await win.getByRole('button', { name: 'Invite', exact: true }).click()
+  await win.getByRole('button', { name: 'Send invite', exact: true }).click()
   await expect(toast(page, `Invited ${who.name}.`)).toBeVisible()
 }
 
@@ -285,19 +285,19 @@ test('S5: As a Member, the team pages are read-only and an admin-only action isn
   await settingsPage(page, 'Your settings', 'General')
   await expect(main(page).getByRole('textbox', { name: 'Name', exact: true })).toBeEnabled()
   await expect(zoneBox(page)).toHaveCount(0)
-  await settingsPage(page, 'Team settings', 'Spending cap')
-  await expect(main(page).getByText('Monthly cap', { exact: true })).toBeVisible()
-  await expect(main(page).getByRole('textbox', { name: 'Monthly cap' })).toHaveCount(0)
+  await settingsPage(page, 'Team settings', 'Spending limits')
+  await expect(main(page).getByText('Monthly spending limit', { exact: true })).toBeVisible()
+  await expect(main(page).getByRole('textbox', { name: 'Monthly spending limit' })).toHaveCount(0)
   // The admin-only actions aren't offered: Invite, Remove and the support grant.
   await settingsPage(page, 'Team settings', 'Members')
   // First prove the list loaded (the seeded Admin and the Member themself are on it, and nothing failed), so the absences below mean something.
   await expect(main(page).getByText(people.admin.name, { exact: true })).toBeVisible()
   await expect(main(page).getByText(people.dana.name, { exact: true })).toBeVisible()
   await expect(page.getByRole('alert')).toHaveCount(0)
-  await expect(main(page).getByRole('button', { name: 'Invite', exact: true })).toHaveCount(0)
+  await expect(main(page).getByRole('button', { name: 'Invite member', exact: true })).toHaveCount(0)
   await expect(main(page).getByRole('button', { name: /^Remove / })).toHaveCount(0)
-  await settingsPage(page, 'Team settings', 'Data and access')
-  await expect(main(page).getByText('Where your data stays', { exact: true })).toBeVisible()
+  await settingsPage(page, 'Team settings', 'Data and privacy')
+  await expect(main(page).getByText('Data storage', { exact: true })).toBeVisible()
   await expect(main(page).getByText('Inhouse team access', { exact: true })).toHaveCount(0)
   // The audit log is brand data a Member may read and export (access matrix rows 19 and 20), so its download is offered.
   await settingsPage(page, 'Team settings', 'Audit log')
@@ -331,7 +331,7 @@ test('S6: Two tabs edit the same setting; the second save shows a conflict with 
 
 test('S7: The Inhouse team never sees the audit log (one door): the Admin has no support access to give, the log is refused, the technical settings still load', async ({ browser, context, page, request }) => {
   await openAs(context, page, 'admin')
-  await settingsPage(page, 'Team settings', 'Data and access')
+  await settingsPage(page, 'Team settings', 'Data and privacy')
   await expect(main(page)).not.toContainText('Inhouse team access')
 
   // The Inhouse team member, on the Inhouse app and in their own browser.
@@ -346,7 +346,7 @@ test('S7: The Inhouse team never sees the audit log (one door): the Admin has no
   // The Inhouse agent page reads the technical settings, and the seeded host shows (Stage 1 M2-I: the product has no Stage
   // and plan page). The list of websites shows it on any screen.
   await settingsPage(alex, 'Team settings', 'Inhouse agent')
-  await expect(main(alex).getByRole('region', { name: 'Websites it may read', exact: true })).toContainText('example.com')
+  await expect(main(alex).getByRole('region', { name: 'Allowed websites', exact: true })).toContainText('example.com')
   const sign = await signIn(inhouse.subject, 'inhouse')
   const at = (path: string) => request.get(`${appOrigin('inhouse')}${path}`, { headers: sign })
   expect((await at('/api/audit')).status()).toBe(403)

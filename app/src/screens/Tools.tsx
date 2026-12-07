@@ -39,15 +39,13 @@ const LABEL = 'mt-7 mb-2.5'
 const CARD = 'rounded-2xl border border-border bg-card'
 
 /**
- * Who may change a tool here. An Admin or the Inhouse team connects, pauses and disconnects (the server refuses a Member, and
- * `me().can.editTechnical` is its row's answer); a person who edits only the brand's settings sees no controls and a line saying
- * so; a Member reads it. The demo follows `me().can` too.
+ * Who may change a tool here: an Admin connects, pauses and disconnects (`me().can.editTechnical` is the server's answer for
+ * that row); a Member reads the page. The demo follows `me().can` too: its sample Admin has the controls, and its "View as"
+ * Member has none, as in the product.
  */
 function useToolControls() {
   const me = useSyncExternalStore(agent.subscribe, agent.me)
-  const manage = !!me?.can.editTechnical
-  // The Admin's line: a person who edits the brand's settings but not the technical ones (`can`, never the role's name).
-  return { manage, adminLine: !manage && !!me?.can.editBrandSettings }
+  return { manage: !!me?.can.editTechnical }
 }
 
 /**
@@ -112,8 +110,7 @@ export function Tools() {
   // Where the team hears from the agent (Slack, from Act): connected, but not a tool it reads.
   const channels = tools.channels.filter(c => hit(c.name, c.desc))
   const { manage } = useToolControls()
-  // The Inhouse team connects a tool by its address (its own page). Never for an Admin or a Member, and not in the
-  // demo, which shows only what a brand's people see.
+  // An Admin connects a tool by its address (its own page). A Member never sees the button, and the demo has no connect ladder.
   const byAddress = manage && demo === null
   const [connecting, setConnecting] = useState<string | null>(null)
   useResetOnRestore(() => setConnecting(null))
@@ -127,7 +124,7 @@ export function Tools() {
         <SearchBox value={query} onChange={setQuery} placeholder="Search tools" label="Search tools" className={byAddress ? 'basis-55' : undefined} />
         {byAddress && (
           <Button variant="outline" size="lg" onClick={() => go('connect', { connectKey: '' })}>
-            <Icon name="link" size={18} />Connect by address
+            <Icon name="link" size={18} />Connect a tool
           </Button>
         )}
       </div>
@@ -136,7 +133,7 @@ export function Tools() {
       {/* The connections by address couldn't be read just now: the list below is the built-in tools only, and says so. */}
       {tools.connectionsUnreadable === true && (
         <p role="status" data-connections-unreadable className="mb-4.5 text-sm text-pretty text-warning-text">
-          {"We couldn't read the tools connected by address, so they aren't listed here. Reload to try again."}
+          {"We couldn't read your custom tools, so they aren't listed here. Reload to try again."}
         </p>
       )}
 
@@ -329,7 +326,7 @@ function ToolDetailPage() {
   const clearToast = useUi(s => s.clearToast)
   const tap = useUi(s => s.phone) ? TAP : undefined
   const A = toolDetail(data, key)
-  const { manage, adminLine } = useToolControls()
+  const { manage } = useToolControls()
   const [confirming, setConfirming] = useState(false)
   const [signingIn, setSigningIn] = useState(false)
   useResetOnRestore(() => setSigningIn(false))
@@ -434,7 +431,6 @@ function ToolDetailPage() {
             {A.canDisconnect && <Button variant="outline" size="lg" className={tap} onClick={() => setConfirming(true)}>Disconnect</Button>}
           </div>
         )}
-        {adminLine && <div className={`basis-full ${DESC}`}>Your Inhouse team manages tools.</div>}
         {bad && manage && A.canDisconnect && <div className={`basis-full ${DESC}`}>If Reconnect doesn't work, disconnect it, then connect again.</div>}
         {A.revokeFailed && <div className="basis-full text-sm text-pretty text-warning-text">{`${A.name}'s access wasn't removed on its side when it was last disconnected. Remove the app there too.`}</div>}
       </div>

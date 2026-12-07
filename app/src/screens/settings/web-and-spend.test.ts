@@ -79,9 +79,9 @@ describe('the spend fields (failures 3 to 5)', () => {
   it('the Spending cap page holds one Monthly cap and the Job budget, $25 by default; no other page has either', () => {
     for (const product of [true, false]) {
       const r = rows('team-spend', product)
-      expect(r.filter(x => x.key === 's:cap').map(x => [x.title, x.type])).toEqual([['Monthly cap', 'money']])
+      expect(r.filter(x => x.key === 's:cap').map(x => [x.title, x.type])).toEqual([['Monthly spending limit', 'money']])
       const job = r.filter(x => x.key === 's:job_cap')
-      expect(job.map(x => [x.title, x.kind, x.type, x.defaultValue])).toEqual([['Job budget', 'text', 'jobBudget', '$25']])
+      expect(job.map(x => [x.title, x.kind, x.type, x.defaultValue])).toEqual([['Per-job limit', 'text', 'jobBudget', '$25']])
       expect(job[0].desc).not.toMatch(/[–—]/)
       for (const tab of ['team-agent', 'team-data', 'you-general']) expect(rows(tab, product).some(x => x.key === 's:cap' || x.key === 's:job_cap'), tab).toBe(false)
     }

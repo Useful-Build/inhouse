@@ -46,9 +46,9 @@ describe('saved names (N76), product Worker side', () => {
 
   it('the privacy store writes privacy_requests for each topic, and each notice carries its template, the source shopify-privacy and its words', async () => {
     const NOTICES = {
-      'customers/data_request': ['privacy_data_request', 'Shopify sent a customer data request. The Inhouse team will answer it within 30 days'],
-      'customers/redact': ['privacy_customer_redact', "Shopify asked to erase a customer's data. The Inhouse team will handle it within 30 days"],
-      'shop/redact': ['privacy_shop_redact', "Shopify asked to erase this store's data. The Inhouse team will follow up with you"],
+      'customers/data_request': ['privacy_data_request', 'Shopify sent a customer data request. Inhouse support (wasim@usefulbuild.com) will answer it within 30 days'],
+      'customers/redact': ['privacy_customer_redact', "Shopify asked to erase a customer's data. Inhouse support (wasim@usefulbuild.com) will handle it within 30 days"],
+      'shop/redact': ['privacy_shop_redact', "Shopify asked to erase this store's data. Inhouse support (wasim@usefulbuild.com) will follow up with you"],
     } as const
     const stores = openStores(env)
     for (const [topic, [template, text]] of Object.entries(NOTICES) as [keyof typeof NOTICES, (typeof NOTICES)[keyof typeof NOTICES]][]) {

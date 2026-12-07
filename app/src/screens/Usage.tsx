@@ -33,7 +33,7 @@ export function Usage() {
   const month = usageMonths[monthIdx] ?? usageMonths[0] ?? ctx.data.usage
   // No months read yet (the real client before route 42 answers): the stand-in is this month.
   const thisMonth = usageMonths.length === 0 || month === usageMonths[0]
-  // The cap and alert level saved in Settings (Spending cap) apply to this month only. Finished months keep the ones
+  // The cap and alert level saved in Settings (Monthly spending limit) apply to this month only. Finished months keep the ones
   // recorded for them. A cap never changes what was spent: only "reached" compares the two.
   const status = capStatus(ctx)
   const usage = thisMonth ? { ...month, cap: status.cap, alertAt: status.alertAt } : month
@@ -126,10 +126,10 @@ export function Usage() {
           <div className="mt-1.5 text-display leading-figure font-semibold tracking-display tabular-nums">{money(total)}</div>
           <div className="mt-1.5 text-sm text-muted-foreground">{hint}</div>
           <div className="mt-5.5 flex justify-between gap-3 text-sm">
-            <span className="font-strong whitespace-nowrap">Spending cap</span>
+            <span className="font-strong whitespace-nowrap">Monthly spending limit</span>
             <span className="whitespace-nowrap text-muted-foreground">{fmtSpentOfCap(usage.total, usage.cap, d0)}</span>
           </div>
-          <div role="progressbar" aria-label="Spending cap used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={parseInt(pct)} className="mt-2 h-2 overflow-hidden rounded-full bg-fill">
+          <div role="progressbar" aria-label="Monthly spending limit used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={parseInt(pct)} className="mt-2 h-2 overflow-hidden rounded-full bg-fill">
             <i className={`block h-full rounded-full ${cap || over ? 'bg-destructive' : 'bg-chart-2'}`} style={{ width: pct }} />
           </div>
           <div className="mt-2 text-xs text-muted-foreground">{capNote}</div>

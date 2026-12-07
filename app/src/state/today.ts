@@ -146,7 +146,7 @@ export function setupSteps(ctx: Ctx, opts: { now: number; d: Display; admin: boo
       note: connecting ? setupDue(ctx.data, STORE) ?? 'Being connected' : null, optional: false,
     },
     {
-      key: 'check', title: 'First check of your store', text: 'Your agent reads orders, stock and refunds, then lists what needs you.',
+      key: 'check', title: 'First check of your store', text: 'Your Inhouse agent reads orders, stock and refunds, then lists what needs you.',
       state: checked ? 'done' : connected ? 'waiting' : 'todo',
       note: checked ? null : connected ? (routine && routine.next.ms > opts.now ? `Due at ${fmtTime(routine.next, opts.d)}` : 'Due soon') : `After ${storeName}`,
       optional: false,
@@ -178,7 +178,7 @@ export const stepsLeftText = (n: number): string => `${n} ${n === 1 ? 'step' : '
 export function approvalsLine(count: number, forYou: number): string | null {
   if (!Number.isInteger(count) || count < 0 || !Number.isInteger(forYou) || forYou < 0) throw new Error(`approvalsLine: counts must be whole numbers, got ${count} and ${forYou}`)
   if (count === 0) return null
-  return `${count} waiting for ${forYou > 0 ? 'you' : 'your OK'}`
+  return `${count} waiting for ${forYou > 0 ? 'you' : 'your approval'}`
 }
 
 // ---------- the page ----------
@@ -206,7 +206,7 @@ export interface TodayHead { greeting: string; headline: string; sub: string | n
  */
 export function todayHead(ctx: Ctx, input: { kind: TodayKind; cards: number; now: number; d: Display; setupHidden: boolean; partOfDay: string; waiting: number; waitingReady: boolean }): TodayHead {
   const first = firstName(userName(ctx))
-  if (input.kind === 'setup') return { greeting: `Welcome, ${first}.`, headline: input.setupHidden ? 'Start with a question.' : "Let's get your agent ready.", sub: null }
+  if (input.kind === 'setup') return { greeting: `Welcome, ${first}.`, headline: input.setupHidden ? 'Start with a question.' : "Let's get your Inhouse agent ready.", sub: null }
   const greeting = `Good ${input.partOfDay}, ${first}.`
   if (input.kind === 'loading' || input.kind === 'error') return { greeting, headline: ' ', sub: null }
   if (input.kind === 'cards') return { greeting, headline: `${input.cards} ${input.cards === 1 ? 'thing needs' : 'things need'} you today.`, sub: null }

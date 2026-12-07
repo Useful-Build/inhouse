@@ -302,7 +302,8 @@ test('the C1 formatters write exactly the golden strings for every time, amount,
     // 896: added the sample HTML dashboard to the Library (its list date and viewer date).
     // 905: added the late purchase orders trace (9), the demo's answer with a table between its notes.
     // 915: added the demo's Library answer trace (10) to the 905.
-    expect(Object.keys(out).length).toBe(915)
+    // 913: the demo's audit log lost the support sign-in entry (its time and its duration).
+    expect(Object.keys(out).length).toBe(913)
     expect(out).toEqual(golden)
   } finally {
     vi.useRealTimers()

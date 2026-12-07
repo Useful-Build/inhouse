@@ -8,15 +8,15 @@ pagesPolish(test, 'phone')
 test('Phone: team settings read as text with a note, your own settings keep their controls, Activity rows fit', async ({ page, fx }) => {
   await fx.seed({})
   await page.goto('/?demo#/settings/team-spend')
-  await expect(page.getByRole('note')).toContainText('Change these on a computer.')
-  await expect(page.getByRole('textbox', { name: 'Monthly cap' })).toHaveCount(0)
+  await expect(page.getByRole('note')).toContainText('Open Inhouse on a computer to change these settings.')
+  await expect(page.getByRole('textbox', { name: 'Monthly spending limit' })).toHaveCount(0)
   await expect(page.getByRole('combobox')).toHaveCount(0)
   await expect(page.locator('main')).toContainText('$250')
   await page.evaluate(() => { location.hash = '#/settings/team-members' })
   await expect(page.getByRole('heading', { level: 1, name: 'Members' })).toBeVisible()
   // A button opens something, so it keeps working on a phone (D4 is for controls that change a value).
-  await expect(page.getByRole('button', { name: 'Invite' })).toBeVisible()
-  // Pause lives on the page that keeps Spending cap (it moved off Run limits); a button opens or does something, so it stays on a phone.
+  await expect(page.getByRole('button', { name: 'Invite member' })).toBeVisible()
+  // Pause lives on the page that keeps Spending limits (it moved off Run limits); a button opens or does something, so it stays on a phone.
   await page.evaluate(() => { location.hash = '#/settings/team-spend' })
   await expect(page.getByRole('button', { name: /^(Pause|Resume) Inhouse agent$/ })).toBeVisible()
   // Your own settings keep their controls.

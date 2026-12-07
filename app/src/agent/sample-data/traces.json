@@ -1424,7 +1424,7 @@
           "detail": "One card with 450 changes"
         },
         {
-          "label": "Waits for your OK",
+          "label": "Waits for your approval",
           "kind": "approval",
           "startSeconds": 3.1,
           "endSeconds": 3.2,
@@ -1526,7 +1526,7 @@
           "detail": "One card with 450 changes"
         },
         {
-          "label": "Waits for your OK",
+          "label": "Waits for your approval",
           "kind": "approval",
           "startSeconds": 3.2,
           "endSeconds": 3.3,
@@ -1593,7 +1593,7 @@
           "detail": "Asks first"
         },
         {
-          "label": "Waits for your OK",
+          "label": "Waits for your approval",
           "kind": "approval",
           "startSeconds": 2.7,
           "endSeconds": 2.8,
@@ -1687,7 +1687,7 @@
           "detail": "Needs an exact approval"
         },
         {
-          "label": "Waits for your OK",
+          "label": "Waits for your approval",
           "kind": "approval",
           "startSeconds": 1.1,
           "endSeconds": 1.2,
@@ -1789,7 +1789,7 @@
           "detail": "Asks first"
         },
         {
-          "label": "Waits for your OK",
+          "label": "Waits for your approval",
           "kind": "approval",
           "startSeconds": 1.8,
           "endSeconds": 1.9,
@@ -1848,7 +1848,7 @@
           "detail": "Asks first"
         },
         {
-          "label": "Waits for your OK",
+          "label": "Waits for your approval",
           "kind": "approval",
           "startSeconds": 1.9,
           "endSeconds": 2,
@@ -1899,7 +1899,7 @@
           "detail": "Asks first"
         },
         {
-          "label": "Waits for your OK",
+          "label": "Waits for your approval",
           "kind": "approval",
           "startSeconds": 1,
           "endSeconds": 1.1,

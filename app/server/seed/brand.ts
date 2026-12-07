@@ -35,5 +35,5 @@ export const SEED_SETTINGS = [
   ['technical', 'stage', 'Watch', 'inhouse'],
   ['technical', 'tm:fable:effort', 'High', 'inhouse'],
   ['personal', 'g:theme', 'Dark', 'dana'],
-  ['personal', 'n:weekly', true, 'dana'],
+  ['personal', 'm:learn', true, 'dana'],
 ] as const

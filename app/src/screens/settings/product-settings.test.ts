@@ -42,8 +42,6 @@ const noTools = { connected: [], channels: [] }
 describe('rows only the demo shows (failure 1)', () => {
   const cases: [string, string[]][] = [
     ['you-general', ['Language', 'Text size']],
-    ['team-agent', ['Tone', 'Signs emails as']],
-    ['team-data', ['Two-step sign-in']],
   ]
   for (const [tab, hidden] of cases) {
     it(`${tab}: the product leaves out ${hidden.join(', ')}; the demo keeps them`, () => {
@@ -55,12 +53,11 @@ describe('rows only the demo shows (failure 1)', () => {
   }
   it('the product keeps the rest of each page; no build has the Notifications page or its chat-app switch', () => {
     expect(titles('you-general', env(true))).toEqual(expect.arrayContaining(['Photo', 'Name', 'Email', 'Role', 'Theme', 'Time zone']))
-    expect(titles('team-data', env(true))).toEqual(expect.arrayContaining(['Your team', 'Export everything']))
+    expect(titles('team-data', env(true))).toEqual(expect.arrayContaining(['Team sign-in', 'Export workspace data']))
     expect(titles('team-data', env(true)), 'one door: no support access row').not.toContain('Inhouse team access')
     // A link to the Notifications page renders the default page, never its rows.
     for (const product of [true, false]) {
       expect(titles('you-notif', env(product))).toEqual(titles('you-general', env(product)))
-      expect(rows('you-notif', env(product)).some(r => r.key === 'n:slack')).toBe(false)
     }
   })
 })
@@ -153,8 +150,8 @@ describe('a page no build has (failure 6)', () => {
         expect(settingsPage(id, env(product)).title, id).toBe(settingsPage('you-general', env(product)).title)
       }
     }
-    expect(settingsPage('team-ceiling', env(true)).title).toBe('What the agent can do')
-    expect(settingsPage('team-ceiling', env(false)).title).toBe('What the agent can do')
+    expect(settingsPage('team-ceiling', env(true)).title).toBe('Actions and limits')
+    expect(settingsPage('team-ceiling', env(false)).title).toBe('Actions and limits')
   })
 })
 
@@ -203,8 +200,7 @@ describe('Brand name (failure 5)', () => {
     expect(rows('team-agent', e).find(r => r.title === 'Brand name')!.value).toBe(name)
     const del = rows('team-data', e).find(r => r.title === 'Delete Inhouse agent and its data')!
     expect(del.kind).toBe('value')
-    expect(del.desc).toContain(SUPPORT_NAME)
-    expect(del.value).toBe(SUPPORT_EMAIL)
+    expect(del.value).toBe(`${SUPPORT_NAME} · ${SUPPORT_EMAIL}`)
     expect(del.onClick).toBeUndefined()
   })
 })

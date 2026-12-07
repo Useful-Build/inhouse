@@ -20,7 +20,7 @@ export const REFUSAL_TEXT: Readonly<Record<OutboxRefuseReason, string>> = {
   invocation_conflict: 'That call was already made with other details, so nothing new was asked or sent.',
   chat_deleted: 'This chat was deleted, so nothing was asked or sent.',
   // Stage 1 M3-A (N23, N22, N26): nothing returns these before M3-L, M3-B and M3-C.
-  over_limit: 'That’s over the limit the Inhouse team set for this kind of action, so nothing was asked or sent.',
+  over_limit: 'That’s over the limit set in Settings for this kind of action, so nothing was asked or sent.',
   batch_full: 'The waiting list for this kind of action is full, so nothing was asked or sent. Wait for an answer on it first.',
   too_many_waiting: 'Five of these are already waiting for an answer in this chat, so nothing was asked or sent. Wait for an answer first.',
   busy: 'Many changes like this one arrived at once, so this one wasn’t added. Nothing was asked or sent; try it once more.',
@@ -28,21 +28,21 @@ export const REFUSAL_TEXT: Readonly<Record<OutboxRefuseReason, string>> = {
 
 /** Why an approval lapsed, as the card says it. */
 export const LAPSE_TEXT: Readonly<Record<LapseReason, string>> = {
-  paused: 'The agent was paused, so this needs your OK again.',
-  restore_hold: 'The brand’s data was being restored, so this needs your OK again.',
+  paused: 'Your Inhouse agent was paused, so this needs your approval again.',
+  restore_hold: 'The brand’s data was being restored, so this needs your approval again.',
   expired: 'No one answered in 7 days.',
-  over_ceiling: 'This kind of action was turned off, so this needs your OK again.',
-  policy_changed: 'The rules changed, so this needs your OK again.',
-  account_changed: 'The tool’s connection changed, so this needs your OK again.',
+  over_ceiling: 'This kind of action was turned off, so this needs your approval again.',
+  policy_changed: 'The rules changed, so this needs your approval again.',
+  account_changed: 'The tool’s connection changed, so this needs your approval again.',
   asker_removed: 'The person who asked left the team.',
-  approver_not_allowed: 'The approver can no longer approve this, so it needs an OK again.',
-  channel_not_listed: 'The channel isn’t listed any more, so this needs your OK again.',
-  permission_removed: 'The permission was removed, so this needs your OK again.',
-  count: 'Today’s allowance for this permission is used up, so this needs your OK.',
-  stale_approval: 'It wasn’t sent in time after the OK, so it needs your OK again.',
+  approver_not_allowed: 'The approver can no longer approve this, so it needs approval again.',
+  channel_not_listed: 'The channel isn’t listed any more, so this needs your approval again.',
+  permission_removed: 'The auto-approval was removed, so this needs your approval again.',
+  count: 'Today’s allowance for this permission is used up, so this needs your approval.',
+  stale_approval: 'It wasn’t sent in time after approval, so it needs your approval again.',
   chat_deleted: 'The chat it was asked in was deleted.',
   // Stage 1 M3-A (N23): nothing lapses for it before M3-L.
-  over_limit: 'It’s over the limit the Inhouse team set now, so it can’t be approved as it is.',
+  over_limit: 'It’s over the limit set in Settings now, so it can’t be approved as it is.',
 }
 
 /**
@@ -54,7 +54,7 @@ export const WITHDRAWN_TEXT: Readonly<Partial<Record<LapseReason, string>>> = {
   policy_changed: 'The rules changed, so this was withdrawn. Ask the agent to propose it again.',
   asker_removed: 'The person who asked left the team, so this was withdrawn.',
   chat_deleted: 'The chat it was asked in was deleted, so this was withdrawn.',
-  over_limit: 'It’s over the limit the Inhouse team set now, so this was withdrawn. Ask the agent to propose it again within the limit.',
+  over_limit: 'It’s over the limit set in Settings now, so this was withdrawn. Ask the agent to propose it again within the limit.',
 }
 
 /** A needs-check row's words on its card. */
@@ -102,7 +102,7 @@ export const batchTitle = (items: number, label: string): string => `${items} ${
 
 /**
  * Stage 1 M3-B (#501): a batch that stopped before any of it went out, every item moved to a new card, as its card says
- * it ("Nothing here went out. Its changes moved to a new card. The agent was paused, so this needs your OK again.").
+ * it ("Nothing here went out. Its changes moved to a new card. Your Inhouse agent was paused, so this needs your approval again.").
  */
 export const batchMovedText = (why: string): string => `Nothing here went out. Its changes moved to a new card. ${why}`
 

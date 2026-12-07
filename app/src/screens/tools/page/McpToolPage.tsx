@@ -1,6 +1,6 @@
 // The page of a tool connected by address. Status sits by the name and the page
 // says one thing at a time: one notice when a working tool lost its login, key or tools, and nothing at all when all is well.
-// A Member reads the status. An Admin or the Inhouse team gets the controls the other tools have and a way into the connect
+// A Member reads the status. An Admin gets the controls the other tools have and a way into the connect
 // ladder, where every credential step is done. Words are ours, from the hub's state word.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
@@ -56,7 +56,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   const alive = useRef(true)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
 
-  // The connection's addresses (to name the login page's host and where a key goes) and what the agent can do. An Admin or the team
+  // The connection's addresses (to name the login page's host and where a key goes) and what the agent can do. An Admin
   // reads them (routes 162 and 168); a Member's page has the status alone. Read again whenever the hub's word changes.
   const reads = who !== 'member'
   const listed = isConnected(connection.state)
@@ -95,7 +95,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
 
   const rows = listed && snap !== null ? abilityRows(snap.tools, connection.state) : []
   const shown = all ? rows : rows.slice(0, FIRST_ROWS)
-  const goTeam = () => go('connect', { connectKey: slug })
+  const goConnect = () => go('connect', { connectKey: slug })
 
   const tag = <Badge variant={attention ? 'warning' : 'status'} size="md" data-tool-status>{status}</Badge>
   const checkedAt = snap?.list ?? conn?.list ?? null
@@ -107,7 +107,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
     if (conn.destinations !== null) info.push([connection.path === 'key' ? 'Only sent to' : 'Address', <span key="a" className="font-mono">{connection.path === 'key' ? hostOf(conn.destinations.mcp) : shortAddress(conn.destinations.mcp)}</span>])
     if (checkedAt !== null) info.push(['Tools checked', `${fmtDayWord(checkedAt.fetchedAt, openedAt, display())} at ${fmtTime(checkedAt.fetchedAt, display())}`])
   }
-  const controls = who === 'team' && (listed || isReview(connection.state))
+  const controls = who === 'admin' && (listed || isReview(connection.state))
 
   return (
     <Page className="pt-4.5" data-mcp-tool={toolKey}>
@@ -133,7 +133,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
               {notice.who !== null && <p className="mt-1 text-sm text-pretty text-muted-foreground">{notice.who}</p>}
             </div>
           </div>
-          {notice.ask === 'team' && notice.action !== null && <div className="mt-3.5"><Button size="lg" onClick={goTeam}>{notice.action}</Button></div>}
+          {notice.ask === 'admin' && notice.action !== null && <div className="mt-3.5"><Button size="lg" onClick={goConnect}>{notice.action}</Button></div>}
         </section>
       )}
 
@@ -141,7 +141,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
         <section data-tool-setup className={cn(CARD, 'mt-6 px-5.5 py-5')} aria-label="Being connected">
           <h2 className="text-md font-strong text-pretty">{setup.title}</h2>
           <p className="mt-0.5 text-sm text-pretty text-foreground-2">{setup.text}</p>
-          {who === 'team' && <div className="mt-3.5"><Button size="lg" onClick={goTeam}>{isReview(connection.state) ? 'Review the tools' : 'Continue connecting'}</Button></div>}
+          {who === 'admin' && <div className="mt-3.5"><Button size="lg" onClick={goConnect}>{isReview(connection.state) ? 'Review the tools' : 'Continue connecting'}</Button></div>}
         </section>
       )}
 
