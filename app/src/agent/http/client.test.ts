@@ -113,13 +113,13 @@ describe('reads', () => {
   })
 
   test('the first reads: me first, one fetch per resource, same origin, no cookie leaving it, and read() stays stable', async () => {
-    const { agent, calls } = await loaded(reads({ settings: { personal: [record('g:theme', 'Dark', 3), record('n:weekly', true, 2)], brand: [record('g:tz', 'Europe/London', 1)] } }))
+    const { agent, calls } = await loaded(reads({ settings: { personal: [record('g:theme', 'Dark', 3), record('m:learn', true, 2)], brand: [record('g:tz', 'Europe/London', 1)] } }))
     expect(calls[0].path).toBe('/api/me')
     expect(calls.map(c => `${c.method} ${c.path}`).sort()).toEqual(Object.keys(reads()).sort())
     for (const c of calls) { expect(c.credentials).toBe('same-origin'); expect(c.path.startsWith('/api/')).toBe(true) }
     expect(AgentDataSchema.parse(agent.read())).toMatchObject({ status: 'ready', people: { members: [{ id: ME_ID }, { id: 'm_dana' }] }, meta: { currentUser: { id: ME_ID, role: 'Admin', initials: 'SM' } } })
     expect(MeSchema.parse(agent.me()).memberId).toBe(ME_ID)
-    expect(agent.getSnapshot()).toMatchObject({ settings: { 'g:theme': 'Dark', 'g:tz': 'Europe/London' }, toggles: { 'n:weekly': true } })
+    expect(agent.getSnapshot()).toMatchObject({ settings: { 'g:theme': 'Dark', 'g:tz': 'Europe/London' }, toggles: { 'm:learn': true } })
     expect(Object.values(agent.read().resources).every(r => r.status === 'ready')).toBe(true)
     expect(agent.read()).toBe(agent.read())
     expect(agent.auditExportUrl()).toBe('/api/audit/export.csv')
@@ -255,23 +255,23 @@ describe('writes', () => {
     const { agent, heard } = await loaded({
       ...reads({ settings: { personal: [record('g:theme', 'Dark', 3)] } }),
       [put('g:theme')]: r => { seen = r; return { body: record('g:theme', 'Light', 4) } },
-      [put('n:weekly')]: r => { seen = r; return { body: record('n:weekly', true, 1) } },
+      [put('m:learn')]: r => { seen = r; return { body: record('m:learn', true, 1) } },
     })
     const p = agent.setSetting('g:theme', 'Light')
     expect(agent.getSnapshot().settings['g:theme'], 'applied before the answer').toBe('Light')
     await p
     expect(JSON.parse(seen!.body!)).toEqual({ value: 'Light', ifRev: 3 })
     expect(seen!.headers['Content-Type']).toBe('application/json')
-    await agent.setToggle('n:weekly', true)
+    await agent.setToggle('m:learn', true)
     expect(JSON.parse(seen!.body!)).toEqual({ value: true, ifRev: 0 })
-    expect(agent.getSnapshot().toggles['n:weekly']).toBe(true)
+    expect(agent.getSnapshot().toggles['m:learn']).toBe(true)
     expect(heard).toEqual([])
   })
 
   test('a setting or a switch leaves read() as it was (nothing it carries changed), and a member change does not', async () => {
-    const { agent } = await loaded({ ...reads(), [put('n:slack')]: { body: record('n:slack', true, 1) }, 'PUT /api/members/m_dana/role': { body: member('m_dana', { role: 'admin', rev: 2 }) } })
+    const { agent } = await loaded({ ...reads(), [put('m:ask', 'brand')]: { body: record('m:ask', true, 1) }, 'PUT /api/members/m_dana/role': { body: member('m_dana', { role: 'admin', rev: 2 }) } })
     const data = agent.read()
-    await agent.setToggle('n:slack', true)
+    await agent.setToggle('m:ask', true)
     expect(agent.read()).toBe(data)
     await agent.setMemberRole('m_dana', 'admin')
     expect(agent.read()).not.toBe(data)
@@ -295,10 +295,10 @@ describe('writes', () => {
       ...reads(),
       [put('g:tz', 'brand')]: r => { paths.push(r.path); return all('g:tz', 'Europe/Paris') },
       [put('stage', 'technical')]: r => { paths.push(r.path); return all('stage', 'Act') },
-      [put('n:channel')]: r => { paths.push(r.path); return all('n:channel', 'ops') },
+      [put('g:name')]: r => { paths.push(r.path); return all('g:name', 'ops') },
     })
-    await agent.setSetting('g:tz', 'Europe/Paris'); await agent.setSetting('stage', 'Act'); await agent.setSetting('n:channel', 'ops')
-    expect(paths).toEqual(['/api/settings/brand/g:tz', '/api/settings/technical/stage', '/api/settings/personal/n:channel'])
+    await agent.setSetting('g:tz', 'Europe/Paris'); await agent.setSetting('stage', 'Act'); await agent.setSetting('g:name', 'ops')
+    expect(paths).toEqual(['/api/settings/brand/g:tz', '/api/settings/technical/stage', '/api/settings/personal/g:name'])
   })
 
   test('a failed write is taken back with the very objects it had, and tells once', async () => {
@@ -330,7 +330,7 @@ describe('writes', () => {
     const snap = agent.getSnapshot()
     const n = calls.length
     for (const run of [
-      () => agent.setSetting('no:such', 'x'), () => agent.setSetting('g:theme', 'Neon'), () => agent.setSetting('n:slack', 'yes'), () => agent.setToggle('g:theme', true),
+      () => agent.setSetting('no:such', 'x'), () => agent.setSetting('g:theme', 'Neon'), () => agent.setSetting('m:ask', 'yes'), () => agent.setToggle('g:theme', true),
       () => agent.setSetting(`p:${ME_ID}`, 'Admin'), () => agent.setSetting('d:support', 'on'), () => agent.setSetting(`photo:${ME_ID}`, 'data:image/png;base64,AAAA'),
     ]) expect(((await errorOf(run())) as AgentError).code).toBe('invalid')
     expect(agent.getSnapshot()).toBe(snap)
@@ -465,24 +465,24 @@ function revved(key: string, first: { value: unknown; rev: number }, refuse?: (n
 
 describe('writes to one record go one at a time', () => {
   test('two overlapping toggles on one key: the second sends the rev the first answered with, both save, no notice, the last value stays', async () => {
-    const k = revved('n:weekly', { value: true, rev: 2 })
-    const { agent, heard } = await loaded({ ...reads({ settings: { personal: [record('n:weekly', true, 2)] } }), 'PUT /api/settings/personal/n:weekly': k.answer })
-    const first = agent.setToggle('n:weekly', false)
-    const second = agent.setToggle('n:weekly', true)
-    expect(agent.getSnapshot().toggles['n:weekly'], 'the change shows at once').toBe(true)
+    const k = revved('m:learn', { value: true, rev: 2 })
+    const { agent, heard } = await loaded({ ...reads({ settings: { personal: [record('m:learn', true, 2)] } }), 'PUT /api/settings/personal/m:learn': k.answer })
+    const first = agent.setToggle('m:learn', false)
+    const second = agent.setToggle('m:learn', true)
+    expect(agent.getSnapshot().toggles['m:learn'], 'the change shows at once').toBe(true)
     await Promise.all([first, second])
     expect(k.sent).toEqual([2, 3])
     expect(heard).toEqual([])
-    expect(agent.getSnapshot().toggles['n:weekly']).toBe(true)
+    expect(agent.getSnapshot().toggles['m:learn']).toBe(true)
     expect(k.rec).toEqual({ value: true, rev: 4 })
   })
 
   test('the screen shows the second change throughout, not the first answer', async () => {
-    const k = revved('n:weekly', { value: true, rev: 2 })
-    const { agent } = await loaded({ ...reads({ settings: { personal: [record('n:weekly', true, 2)] } }), 'PUT /api/settings/personal/n:weekly': k.answer })
+    const k = revved('m:learn', { value: true, rev: 2 })
+    const { agent } = await loaded({ ...reads({ settings: { personal: [record('m:learn', true, 2)] } }), 'PUT /api/settings/personal/m:learn': k.answer })
     const seen: unknown[] = []
-    agent.subscribe(() => seen.push(agent.getSnapshot().toggles['n:weekly']))
-    await Promise.all([agent.setToggle('n:weekly', false), agent.setToggle('n:weekly', true)])
+    agent.subscribe(() => seen.push(agent.getSnapshot().toggles['m:learn']))
+    await Promise.all([agent.setToggle('m:learn', false), agent.setToggle('m:learn', true)])
     expect(seen.at(-1)).toBe(true)
     // After the second change was applied, the value never goes back to the first write's.
     const second = seen.indexOf(true, 1)
@@ -528,32 +528,32 @@ describe('writes to one record go one at a time', () => {
   })
 
   test('the first of two overlapping writes refused: only it is taken back, and the second still saves at the rev the refusal gave', async () => {
-    const k = revved('n:weekly', { value: true, rev: 2 }, n => (n === 1 ? refusal(409, 'conflict', { current: record('n:weekly', true, 5) }) : undefined))
+    const k = revved('m:learn', { value: true, rev: 2 }, n => (n === 1 ? refusal(409, 'conflict', { current: record('m:learn', true, 5) }) : undefined))
     // The refusal's `current` rev is the one the second must send, so the fake holds the record at 5.
     k.rec.rev = 5
-    const { agent, heard } = await loaded({ ...reads({ settings: { personal: [record('n:weekly', true, 2)] } }), 'PUT /api/settings/personal/n:weekly': k.answer })
-    const first = errorOf(agent.setToggle('n:weekly', false))
-    const second = agent.setToggle('n:weekly', true)
+    const { agent, heard } = await loaded({ ...reads({ settings: { personal: [record('m:learn', true, 2)] } }), 'PUT /api/settings/personal/m:learn': k.answer })
+    const first = errorOf(agent.setToggle('m:learn', false))
+    const second = agent.setToggle('m:learn', true)
     expect(((await first) as AgentError).code).toBe('conflict')
     await second
     expect(k.sent).toEqual([2, 5])
     expect(heard).toHaveLength(1)
-    expect(agent.getSnapshot().toggles['n:weekly']).toBe(true)
+    expect(agent.getSnapshot().toggles['m:learn']).toBe(true)
   })
 
   test('a refusal on one of two writes to different keys takes back only its own change', async () => {
     const { agent, heard } = await loaded({
       ...reads(),
-      'PUT /api/settings/personal/n:weekly': refusal(503, 'unavailable'),
-      'PUT /api/settings/personal/n:slack': { body: record('n:slack', true, 1) },
+      'PUT /api/settings/personal/m:learn': refusal(503, 'unavailable'),
+      'PUT /api/settings/brand/m:ask': { body: record('m:ask', true, 1) },
     })
-    const refused = errorOf(agent.setToggle('n:weekly', true))
-    const kept = agent.setToggle('n:slack', true)
-    expect(agent.getSnapshot().toggles).toMatchObject({ 'n:weekly': true, 'n:slack': true })
+    const refused = errorOf(agent.setToggle('m:learn', true))
+    const kept = agent.setToggle('m:ask', true)
+    expect(agent.getSnapshot().toggles).toMatchObject({ 'm:learn': true, 'm:ask': true })
     expect(((await refused) as AgentError).code).toBe('unavailable')
     await kept
-    expect(agent.getSnapshot().toggles['n:weekly']).toBeUndefined()
-    expect(agent.getSnapshot().toggles['n:slack']).toBe(true)
+    expect(agent.getSnapshot().toggles['m:learn']).toBeUndefined()
+    expect(agent.getSnapshot().toggles['m:ask']).toBe(true)
     expect(heard).toHaveLength(1)
   })
 })

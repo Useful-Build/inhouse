@@ -123,7 +123,7 @@ export class MockAgentRecords extends MockAgentCore {
   // The Inhouse ceiling, as the product serves an admin: every operation's row, read-only (the Inhouse
   // team changes them, `CEILING_EDIT_ON` is on); a member is refused. Its rows live with the demo's actions (mock-actions.ts).
   ceiling(): Promise<CeilingList> { return this.acted(a => a.ceiling()) }
-  setCeiling(_operation: string, _input: UpdateCeilingInput): Promise<CeilingRow> { return this.acted(a => a.setCeiling()) }
+  setCeiling(operation: string, input: UpdateCeilingInput): Promise<CeilingRow> { return this.acted(a => a.setCeiling(operation, input)) }
 
   waitingMemory(): Promise<WaitingMemory[]> {
     if (!this.me()?.can.approveMemory) return this.rejected('forbidden', WAITING_REFUSED, false)

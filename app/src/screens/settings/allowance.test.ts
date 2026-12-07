@@ -9,7 +9,7 @@ import { nowIs } from './now-is'
 
 const row = (r: Partial<Row>): Row => ({ title: 't', desc: '', kind: 'select', value: '', need: 0, ...r })
 const canOf = (on: readonly string[]): Can => Object.fromEntries(CAN_KEYS.map(k => [k, on.includes(k)])) as Can
-const KEYS = ['g:name', 'g:tz', 's:cap', 'm:ask', 't:tone', 'l:daily', 'd:chats', 'tm:fable:effort', 'a:0']
+const KEYS = ['g:name', 'g:tz', 's:cap', 'm:ask', 't:webfetch_mode', 'l:daily', 'd:chats', 'tm:fable:effort', 'a:0']
 
 describe('allowance', () => {
   test.prop([fc.constantFrom(...KEYS), fc.subarray([...CAN_KEYS])])('a control is allowed exactly when its scope key is', (key, on) => {
@@ -46,8 +46,8 @@ describe('allowance', () => {
     for (const role of ['member', 'admin'] as const) expect(allowance(row({ kind: 'photo' }), can, true, role).control).toBe(true)
   })
   test('without me() the demo takes nothing away, and the product allows nothing', () => {
-    expect(allowance(row({ key: 't:tone' }), undefined)).toEqual({ control: true, effort: true, switch: true })
-    expect(allowance(row({ key: 't:tone' }), undefined, true)).toEqual({ control: false, effort: false, switch: false })
+    expect(allowance(row({ key: 'stage' }), undefined)).toEqual({ control: true, effort: true, switch: true })
+    expect(allowance(row({ key: 'stage' }), undefined, true)).toEqual({ control: false, effort: false, switch: false })
   })
 })
 

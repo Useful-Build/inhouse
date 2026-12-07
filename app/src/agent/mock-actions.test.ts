@@ -33,7 +33,7 @@ function world(o: { marked?: string | null } = {}) {
   // The demo starts with Larkdesk marked "members can approve" (mock.ts `DEMO_SETTINGS`).
   let marked: string | null = o.marked === undefined ? 'mcp:larkdesk' : o.marked
   const a = new MockActions({
-    now: () => now, shown: () => shown, hasTool: t => t !== 'slack' || slack, listedChannels: () => listed, meId: 'm_sam', memberId: id => `m_${id}`, role: () => role, session: 'testsession0', paused: () => paused,
+    now: () => now, shown: () => shown, hasTool: t => t !== 'slack' || slack, listedChannels: () => listed, meId: 'm_sam', meName: () => 'Sam', memberId: id => `m_${id}`, role: () => role, session: 'testsession0', paused: () => paused,
     membersApprove: () => marked,
     changed: u => { changed.push(u) }, sentBack: u => { sentBack.push(u) }, handedOver: u => { handedOver.push(u) },
   })

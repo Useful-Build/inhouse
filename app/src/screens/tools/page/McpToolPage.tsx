@@ -1,6 +1,6 @@
 // The page of a tool connected by address. Status sits by the name and the page
 // says one thing at a time: the Admin's own step when a prepared tool waits for them, one notice when a working tool lost its
-// login, key or tools, and nothing at all when all is well. A Member reads the status and sees no credential step. The Inhouse team
+// login, key or tools, and nothing at all when all is well. A Member reads the status and sees no credential step. An Admin
 // gets the controls the other tools have and a way into the review (the connect ladder). Words are ours, from the hub's state word.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
@@ -16,14 +16,13 @@ import { Confirm, TAP } from '../../../ui/fields'
 import { forgetPending, rememberPending } from '../connect/pending'
 import { leaveFor } from '../connect/leave'
 import { hostOf, shortAddress, signInHost } from '../connect/flow'
-import { needsClient, noticeOf as refusalOf } from '../connect/words'
+import { noticeOf as refusalOf } from '../connect/words'
 import type { Where } from '../connect/words'
 import { LONG_LABEL } from '../long-label'
 import { MembersApprove } from './MembersApprove'
 import { ToolMark } from './ToolMark'
 import { YourStep } from './YourStep'
 import { abilityRows, adminSteps, isConnected, isReview, lostOf, needsAttention, noticeOf, settingUp, statusOf, waitingFor, whoIs } from './view'
-import type { Who } from './view'
 import { canNow } from '../../../state/can'
 
 const CARD = 'rounded-2xl border border-border bg-card'
@@ -45,9 +44,8 @@ function useStopOnRestore(stop: () => void) {
   })
 }
 
-/** A refusal as one plain line. An Admin can't register an app, so a login server that needs one is the team's to set up first. */
-function problemOf(e: unknown, at: Where, who: Who): Problem {
-  if (needsClient(e) && who !== 'team') return { text: 'This tool needs one more setup step from your Inhouse team first.', advice: null }
+/** A refusal as one plain line. */
+function problemOf(e: unknown, at: Where): Problem {
   const n = refusalOf(e, at)
   return { text: n.text, advice: n.advice }
 }
@@ -59,7 +57,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   const clearToast = useUi(s => s.clearToast)
   const phone = useUi(s => s.phone)
   const me = useSyncExternalStore(agent.subscribe, agent.me)
-  const who = whoIs(me?.can, me?.role)
+  const who = whoIs(me?.can)
   const name = detail.name
   const paused = detail.paused === true
   const slug = connection.id.slice('mcp:'.length)
@@ -83,7 +81,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
   useStopOnRestore(() => setBusy(false))
 
-  // The connection's addresses (to name the login page's host and where a key goes) and what the agent can do. An Admin or the team
+  // The connection's addresses (to name the login page's host and where a key goes) and what the agent can do. An Admin
   // reads them (routes 162 and 168); a Member's page has the status alone. Read again whenever the hub's word changes.
   const reads = who !== 'member'
   const listed = isConnected(connection.state)
@@ -127,7 +125,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
       // On its way: stay still.
     } catch (e) {
       forgetPending()
-      if (alive.current) { setProblem(problemOf(e, 'signin', who)); setBusy(false) }
+      if (alive.current) { setProblem(problemOf(e, 'signin')); setBusy(false) }
     }
   }
 
@@ -135,11 +133,11 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
     setBusy(true); setProblem(null)
     try {
       await agent.connections.giveCredential(connection.id, { kind: 'key', key })
-      showToast('Key saved. Your Inhouse team reviews the tools next.')
+      showToast('Key saved. Review the tools to finish.')
       // The page's status follows the tools read: read it again, and the card gives way to what happens next.
       await agent.retry('tools')
     } catch (e) {
-      if (alive.current) setProblem(problemOf(e, 'credential', who))
+      if (alive.current) setProblem(problemOf(e, 'credential'))
     } finally { if (alive.current) setBusy(false) }
   }
 
@@ -160,7 +158,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
 
   const rows = listed && snap !== null ? abilityRows(snap.tools, connection.state) : []
   const shown = all ? rows : rows.slice(0, FIRST_ROWS)
-  const goTeam = () => go('connect', { connectKey: slug })
+  const goConnect = () => go('connect', { connectKey: slug })
 
   const tag = <Badge variant={attention ? 'warning' : 'status'} size="md" data-tool-status>{status}</Badge>
   const checkedAt = snap?.list ?? conn?.list ?? null
@@ -172,7 +170,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
     if (conn.destinations !== null) info.push([connection.path === 'key' ? 'Only sent to' : 'Address', <span key="a" className="font-mono">{connection.path === 'key' ? hostOf(conn.destinations.mcp) : shortAddress(conn.destinations.mcp)}</span>])
     if (checkedAt !== null) info.push(['Tools checked', `${fmtDayWord(checkedAt.fetchedAt, openedAt, display())} at ${fmtTime(checkedAt.fetchedAt, display())}`])
   }
-  const controls = who === 'team' && (listed || isReview(connection.state))
+  const controls = who === 'admin' && (listed || isReview(connection.state))
 
   return (
     <Page className="pt-4.5" data-mcp-tool={toolKey}>
@@ -203,7 +201,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
               {notice.who !== null && <p className="mt-1 text-sm text-pretty text-muted-foreground">{notice.who}</p>}
             </div>
           </div>
-          {notice.ask === 'team' && notice.action !== null && <div className="mt-3.5"><Button size="lg" onClick={goTeam}>{notice.action}</Button></div>}
+          {notice.ask === 'admin' && notice.action !== null && <div className="mt-3.5"><Button size="lg" onClick={goConnect}>{notice.action}</Button></div>}
         </section>
       )}
 
@@ -211,7 +209,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
         <section data-tool-setup className={cn(CARD, 'mt-6 px-5.5 py-5')} aria-label="Being connected">
           <h2 className="text-md font-strong text-pretty">{setup.title}</h2>
           <p className="mt-0.5 text-sm text-pretty text-foreground-2">{setup.text}</p>
-          {who === 'team' && <div className="mt-3.5"><Button size="lg" onClick={goTeam}>{isReview(connection.state) ? 'Review the tools' : 'Continue connecting'}</Button></div>}
+          {who === 'admin' && <div className="mt-3.5"><Button size="lg" onClick={goConnect}>{isReview(connection.state) ? 'Review the tools' : 'Continue connecting'}</Button></div>}
         </section>
       )}
 

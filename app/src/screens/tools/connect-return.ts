@@ -15,7 +15,7 @@ const MESSAGE: Record<string, string> = {
 const FALLBACK = "We couldn't connect the tool. Try again."
 const CONNECTED = 'The tool is connected.'
 // A tool connected by address is signed in at this point, not yet connected: its page says what happens next, by who is
-// looking (the Inhouse team reviews its tools; an Admin or a Member waits for that), so this line says only what happened.
+// looking (an Admin reviews its tools; a Member waits for that), so this line says only what happened.
 const SIGNED_IN = 'Signed in.'
 // What a connection by address says where the Slack line would say something else: a sign-in that granted less than was asked.
 const MCP_MESSAGE: Record<string, string> = {

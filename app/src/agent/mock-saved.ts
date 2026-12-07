@@ -97,13 +97,13 @@ export interface Server {
   skillsSharing: Record<string, BrandSkillVisibility>
 }
 /** What the mock says to someone without `approveMemory` (the server's matrix refuses routes 77 and 78 the same way). */
-export const WAITING_REFUSED = 'Only admins and the Inhouse team can see what waits for an OK.'
+export const WAITING_REFUSED = 'Only admins can see what waits for approval.'
 /** What the mock says to a Member who picks or saves Slack channels (the server's matrix refuses routes 74 and 75 the same way). */
-export const NOTIFY_REFUSED = 'Only admins and the Inhouse team can change the channel list.'
-/** What the mock says to a "View as" Member for a write the server's matrix lets only an admin (or the Inhouse team) make. */
-export const ADMIN_OR_TEAM_ONLY = 'Only admins and the Inhouse team can do this.'
+export const NOTIFY_REFUSED = 'Only admins can change the channel list.'
+/** What the mock says to a "View as" Member for a write the server's matrix lets only an admin make. */
+export const ADMIN_OR_TEAM_ONLY = 'Only admins can do this.'
 export const ADMIN_ONLY = 'Only admins can do this.'
-export const DECIDING_REFUSED = 'Only admins and the Inhouse team can decide on what waits for an OK.'
+export const DECIDING_REFUSED = 'Only admins can decide on what waits for approval.'
 /** A saved team line (hand-checked, so the mock doesn't carry zod's runtime; memory.ts holds the schema). */
 const isTeamLine = (l: unknown): l is MemoryLine =>
   isRec(l) && str(l.key) && l.key.length > 0 && str(l.text) && l.text.length > 0 && str(l.source)

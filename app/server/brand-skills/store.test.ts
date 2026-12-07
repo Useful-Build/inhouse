@@ -443,7 +443,7 @@ describe('routes 79, 84 and 85', () => {
     expect(dataviz.status).toBe(404)
     const read = (p: Parameters<typeof ctx>[1]) => route(readSkill, p, { path: '/api/skills/weekly-report', params: { name: 'weekly-report' } })
     const page = { status: 200, body: { body: `Read the orders.\n\n${SECRET}`, updatedAt: { ms: NOW }, id: s.id, rev: 1, description: 'Writes the weekly-report.', visibility: 'private' } }
-    // Private: its maker and an admin read it; another member and the Inhouse team (even under a grant) get 404.
+    // Private: its maker and an admin read it; another member and the Inhouse team get 404.
     expect(await read(personPrincipal(DANA, 'member'))).toMatchObject(page)
     expect(await read(personPrincipal(ADMIN, 'admin'))).toMatchObject(page)
     for (const p of [personPrincipal(LEO, 'member'), inhouse]) {

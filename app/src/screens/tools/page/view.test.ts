@@ -13,21 +13,15 @@ import type { State, Who } from './view'
 
 const STATES: State[] = ['waiting_signin', 'waiting_key', 'needs_review', 'live', 'sign_in_again', 'needs_key', 'unavailable']
 const PATHS = ['none', 'signin', 'key'] as const
-const WHO: Who[] = ['team', 'admin', 'member']
+const WHO: Who[] = ['admin', 'member']
 const conn = (state: State, path: (typeof PATHS)[number], adminMaySignIn: boolean, changed = 0) => ({ state, path, adminMaySignIn, changed })
 
 describe('who is looking', () => {
-  test('from what the server says they may do (a known role other than the Inhouse team\'s never makes a person the team); nothing known is a Member', () => {
-    expect(whoIs({ editTechnical: true, editBrandSettings: true })).toBe('team')
-    expect(whoIs({ editTechnical: false, editBrandSettings: true })).toBe('admin')
-    expect(whoIs({ editTechnical: false, editBrandSettings: false })).toBe('member')
+  test('from what the server says they may do: the technical right makes an Admin; nothing known is a Member', () => {
+    expect(whoIs({ editTechnical: true })).toBe('admin')
+    expect(whoIs({ editTechnical: false })).toBe('member')
     expect(whoIs(null)).toBe('member')
     expect(whoIs(undefined)).toBe('member')
-    // The demo's sample Admin may do everything, the technical right too, and is still an Admin.
-    expect(whoIs({ editTechnical: true, editBrandSettings: true }, 'admin')).toBe('admin')
-    expect(whoIs({ editTechnical: true, editBrandSettings: true }, 'inhouse')).toBe('team')
-    expect(whoIs({ editTechnical: false, editBrandSettings: true }, 'inhouse')).toBe('admin')
-    expect(whoIs({ editTechnical: true, editBrandSettings: false }, 'member')).toBe('member')
   })
 })
 
@@ -43,9 +37,9 @@ describe('the Admin\'s step', () => {
     }
     expect(new Set(rows)).toEqual(new Set(['waiting_signin signin', 'sign_in_again signin', 'waiting_key key', 'needs_key key']))
   })
-  test('a Member and the Inhouse team are never given the Admin\'s credential step, and a Member is never asked to do anything', () => {
+  test('a Member is never given the Admin\'s credential step or asked to do anything', () => {
     for (const state of STATES) for (const path of PATHS) for (const may of [true, false]) {
-      for (const who of ['member', 'team'] as const) expect(adminSteps(who, conn(state, path, may)), `${who} ${state} ${path}`).toBe(false)
+      expect(adminSteps('member', conn(state, path, may)), `member ${state} ${path}`).toBe(false)
       expect(noticeOf('member', conn(state, path, may, 1), 'Kestrel Desk')?.ask ?? 'none', `member ${state}`).toBe('none')
       expect(noticeOf('admin', conn(state, path, false, 1), 'Kestrel Desk')?.ask ?? 'none', `admin not prepared ${state}`).not.toBe('credential')
     }
@@ -66,14 +60,13 @@ describe('the status by the name', () => {
     expect(say('member', 'live', 'signin', true, true)).toBe('Access paused')
     expect(say('admin', 'sign_in_again')).toBe('Sign in again')
     expect(say('member', 'needs_key', 'key')).toBe('Needs a new key')
-    expect(say('team', 'unavailable')).toBe('Unavailable')
-    expect(say('team', 'needs_review')).toBe('Needs review')
-    expect(say('admin', 'needs_review')).toBe('Being connected')
+    expect(say('admin', 'unavailable')).toBe('Unavailable')
+    expect(say('admin', 'needs_review')).toBe('Needs review')
+    expect(say('member', 'needs_review')).toBe('Being connected')
     expect(say('admin', 'waiting_signin')).toBe('Waiting for you')
     expect(say('admin', 'waiting_key', 'key')).toBe('Waiting for you')
     expect(say('admin', 'waiting_signin', 'signin', false), 'an Admin it was not prepared for').toBe('Being connected')
     expect(say('member', 'waiting_signin')).toBe('Being connected')
-    expect(say('team', 'waiting_key', 'key')).toBe('Being connected')
   })
   test('a tool that worked is under Connected, one being set up is not; the amber ones are those that need someone', () => {
     expect(STATES.filter(isConnected)).toEqual(['live', 'sign_in_again', 'needs_key', 'unavailable'])
@@ -97,23 +90,20 @@ describe('the one notice', () => {
     expect(n).toMatchObject({ title: "Ledgerline's sign-in ended", ask: 'credential', action: 'Sign in again' })
     expect(n.text).toContain('until someone signs in again')
   })
-  test('a Member is told who to ask, and an Admin it was not prepared for is told to ask the Inhouse team', () => {
+  test('a Member is told who to ask, and an Admin it was not prepared for gets the Admin\'s ladder', () => {
     expect(noticeOf('member', conn('needs_key', 'key', true), name)).toMatchObject({ ask: 'none', action: null, who: 'Ask an admin.' })
-    expect(noticeOf('member', conn('needs_key', 'key', false), name)).toMatchObject({ ask: 'none', who: 'Ask your Inhouse team.' })
-    expect(noticeOf('admin', conn('sign_in_again', 'signin', false), name)).toMatchObject({ ask: 'none', who: 'Ask your Inhouse team.' })
+    expect(noticeOf('member', conn('needs_key', 'key', false), name)).toMatchObject({ ask: 'none', who: 'Ask an admin.' })
+    expect(noticeOf('admin', conn('sign_in_again', 'signin', false), name)).toMatchObject({ ask: 'admin', action: 'Sign in again' })
+    expect(noticeOf('admin', conn('needs_key', 'key', false), name)).toMatchObject({ ask: 'admin', action: 'Add a new key' })
   })
-  test('the Inhouse team is sent to its own ladder, with the same words on the button', () => {
-    expect(noticeOf('team', conn('sign_in_again', 'signin', false), name)).toMatchObject({ ask: 'team', action: 'Sign in again' })
-    expect(noticeOf('team', conn('needs_key', 'key', false), name)).toMatchObject({ ask: 'team', action: 'Add a new key' })
-  })
-  test('"Tools changed" holds back only what changed, counts it, and says who checks it; the team gets "Review the change"', () => {
-    const one = noticeOf('admin', conn('live', 'signin', true, 1), 'Kestrel Desk')!
+  test('"Tools changed" holds back only what changed, counts it, and says who checks it; an Admin gets "Review the change"', () => {
+    const one = noticeOf('member', conn('live', 'signin', true, 1), 'Kestrel Desk')!
     expect(one.title).toBe("One tool changed, so it's hidden")
-    expect(one.text).toContain("Your agent won't use it until your Inhouse team checks the change")
+    expect(one.text).toContain("Your agent won't use it until an admin checks the change")
     expect(one.text).toContain('Everything else works as before')
-    expect(one).toMatchObject({ ask: 'none', who: 'Ask your Inhouse team to review it.' })
+    expect(one).toMatchObject({ ask: 'none', who: 'Ask an admin to review it.' })
     expect(noticeOf('member', conn('live', 'signin', true, 3), 'Kestrel Desk')!.title).toBe("3 tools changed, so they're hidden")
-    expect(noticeOf('team', conn('live', 'signin', true, 2), 'Kestrel Desk')).toMatchObject({ ask: 'team', action: 'Review the change' })
+    expect(noticeOf('admin', conn('live', 'signin', true, 2), 'Kestrel Desk')).toMatchObject({ ask: 'admin', action: 'Review the change' })
   })
   test('a connected tool with nothing changed says nothing, and so does every state still being set up', () => {
     for (const who of WHO) {
@@ -134,13 +124,13 @@ describe('the one notice', () => {
 })
 
 describe('while it is being set up', () => {
-  test('an Admin it was prepared for gets the step, not a line; everyone else is told what happens, and the team how to go on', () => {
+  test('an Admin it was prepared for gets the step, not a line; everyone else is told what happens', () => {
     expect(settingUp('admin', conn('waiting_signin', 'signin', true), 'Kestrel Desk')).toBeNull()
-    expect(settingUp('admin', conn('waiting_signin', 'signin', false), 'Kestrel Desk')!.title).toBe('Your Inhouse team is setting this up')
+    expect(settingUp('admin', conn('waiting_key', 'key', false), 'Kestrel Desk')).toMatchObject({ title: 'Finish connecting Kestrel Desk', text: 'It waits for its API key.' })
+    expect(settingUp('member', conn('waiting_key', 'key', true), 'Kestrel Desk')).toMatchObject({ title: 'An admin is setting this up' })
     expect(settingUp('member', conn('waiting_key', 'key', true), 'Kestrel Desk')!.text).toContain('nothing for you to do')
-    expect(settingUp('team', conn('waiting_key', 'key', false), 'Kestrel Desk')).toMatchObject({ title: 'Finish connecting Kestrel Desk', text: 'It waits for its API key.' })
-    expect(settingUp('team', conn('needs_review', 'signin', false), 'Kestrel Desk')!.title).toBe('Review the tools to finish')
-    expect(settingUp('admin', conn('needs_review', 'signin', true), 'Kestrel Desk')!.title).toBe('Your Inhouse team reviews its tools next')
+    expect(settingUp('admin', conn('needs_review', 'signin', false), 'Kestrel Desk')!.title).toBe('Review the tools to finish')
+    expect(settingUp('member', conn('needs_review', 'signin', true), 'Kestrel Desk')!.title).toBe('An admin reviews its tools next')
     expect(settingUp('member', conn('live', 'signin', true), 'Kestrel Desk')).toBeNull()
   })
 })

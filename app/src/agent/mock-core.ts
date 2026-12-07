@@ -497,6 +497,7 @@ export class MockAgentCore {
       hasTool: tool => { const t = this.read().tools; return tool !== 'slack' || t.connected.includes('slack') || t.channels.some(c => c.key === 'slack') },
       listedChannels: () => this.slackListed,
       meId: ME_ID,
+      meName: () => this.meName(),
       memberId: memberIdOf,
       session: SESSION,
       role: () => (this.demo.viewAs === 'member' ? 'member' : 'admin'),

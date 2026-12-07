@@ -5,7 +5,7 @@
 //  - the key field can be revealed, keeps what was typed after it's sent, or the key is on the page after it was saved or refused;
 //  - "Needs a new key", "Sign in again" and "Tools changed" show nothing, show the wrong notice, or leave the person with no next step;
 //  - a connected tool with nothing wrong shows a notice;
-//  - the Inhouse team's button doesn't open its own ladder at this connection.
+//  - an Admin it wasn't prepared for isn't sent to the connect ladder at this connection.
 // The one connected tool members may approve (`t:mcp_member_approve`):
 //  - an Admin gets no switch, or the switch writes another key or value, or doesn't take the mark off; a Member gets a switch,
 //    or no plain words for where it stands; a tool marked elsewhere doesn't say turning it on moves it here; a tool that
@@ -48,8 +48,7 @@ const { McpToolPage } = await import('./McpToolPage')
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
-const TEAM: Can = { editTechnical: true, editBrandSettings: true }
-const ADMIN: Can = { editTechnical: false, editBrandSettings: true }
+const ADMIN: Can = { editTechnical: true, editBrandSettings: true }
 const MEMBER: Can = { editTechnical: false, editBrandSettings: false }
 const hash = (n: number): string => n.toString(16).padStart(64, '0')
 const SIGNIN = { mcp: 'https://mcp.kestreldesk.com/mcp', metadata: [], issuer: 'https://id.kestreldesk.com', authorize: 'https://auth.kestreldesk.com/authorize', token: 'https://auth.kestreldesk.com/token', registration: null, revoke: null }
@@ -127,7 +126,7 @@ describe('a Member', () => {
     expect(status()).toBe('Being connected')
     expect(stepBox()).toBeNull()
     expect(host.querySelector('input')).toBeNull()
-    expect(text()).toContain('Your Inhouse team is setting this up')
+    expect(text()).toContain('An admin is setting this up')
     expect([...host.querySelectorAll('button')].map(label).filter(t => /sign in|key|continue|review/i.test(t))).toEqual([])
     expect(fake.read).not.toHaveBeenCalled()
     expect(fake.tools).not.toHaveBeenCalled()
@@ -149,7 +148,7 @@ describe('a Member', () => {
     await show({ state: 'live', changed: 1 })
     expect(status()).toBe('Connected')
     expect(noticeBox()!.textContent).toContain("One tool changed, so it's hidden")
-    expect(noticeBox()!.textContent).toContain('Ask your Inhouse team to review it.')
+    expect(noticeBox()!.textContent).toContain('Ask an admin to review it.')
   })
 })
 
@@ -183,7 +182,7 @@ describe('an Admin it was prepared for: a sign-in', () => {
       expect(host.querySelector('[data-your-step-problem]')?.textContent, url).toBe("We couldn't start the sign-in. Try again.")
     }
   })
-  test('a refused start says why in a sentence of ours and leaves the button to try again; a login server that needs an app is the team\'s to set up', async () => {
+  test('a refused start says why in a sentence of ours and leaves the button to try again; a login server that needs an app says so', async () => {
     fake.startSignIn.mockRejectedValueOnce(new AgentError('unavailable', 'The service is unavailable.'))
     await show({ state: 'waiting_signin' })
     await press('Sign in at auth.kestreldesk.com')
@@ -192,7 +191,7 @@ describe('an Admin it was prepared for: a sign-in', () => {
     expect(sessionStorage.getItem('inhouse.connect-pending')).toBeNull()
     fake.startSignIn.mockRejectedValueOnce(new AgentError('invalid', 'x', { reason: 'no_client' }))
     await press('Sign in at auth.kestreldesk.com')
-    expect(host.querySelector('[data-your-step-problem]')?.textContent).toBe('This tool needs one more setup step from your Inhouse team first.')
+    expect(host.querySelector('[data-your-step-problem]')?.textContent).toContain("login server doesn't accept Inhouse yet")
   })
   test('"Sign in again" is the same card with its own title, and the button says so', async () => {
     await show({ state: 'sign_in_again' })
@@ -267,25 +266,24 @@ describe('an Admin it was prepared for: a key', () => {
   })
 })
 
-describe('an Admin it was not prepared for', () => {
-  test('gets no step on a waiting tool, and is told to ask the Inhouse team on a lost login', async () => {
+describe('an Admin it was not prepared for (the connect ladder)', () => {
+  test('gets no step on a waiting tool, and is sent to the connect ladder on a lost login', async () => {
     fake.read.mockResolvedValue(detailOf({ adminMaySignIn: false }))
     await show({ state: 'waiting_signin', adminMaySignIn: false })
     expect(status()).toBe('Being connected')
     expect(stepBox()).toBeNull()
-    expect(text()).toContain('Your Inhouse team is setting this up')
+    expect(text()).toContain('Finish connecting Kestrel Desk')
     await show({ state: 'sign_in_again', adminMaySignIn: false })
     expect(stepBox()).toBeNull()
     expect(noticeBox()!.textContent).toContain("Kestrel Desk's sign-in ended")
-    expect(noticeBox()!.textContent).toContain('Ask your Inhouse team.')
-    expect(noticeBox()!.querySelector('button')).toBeNull()
+    expect(noticeBox()!.querySelector('button')!.textContent).toBe('Sign in again')
   })
-  test('after a login was given, hears the team reviews the tools next', async () => {
+  test('after a login was given, is told to review the tools next', async () => {
     await show({ state: 'needs_review' })
-    expect(status()).toBe('Being connected')
+    expect(status()).toBe('Needs review')
     expect(stepBox()).toBeNull()
-    expect(text()).toContain('Your Inhouse team reviews its tools next')
-    expect(text()).toContain('reads nothing until the team has checked')
+    expect(text()).toContain('Review the tools to finish')
+    expect(text()).toContain('reads nothing until you do')
   })
 })
 
@@ -320,12 +318,12 @@ describe('what the agent can do', () => {
   })
 })
 
-describe('the Inhouse team', () => {
-  beforeEach(() => { fake.me = { name: 'Sam', role: 'inhouse', can: TEAM } })
-  test('is sent to its own ladder at this connection: to finish, to review, to sign in again and to review a change', async () => {
+describe('an Admin on the connect ladder', () => {
+  beforeEach(() => { fake.me = { name: 'Sam', role: 'admin', can: ADMIN } })
+  test('is sent to the ladder at this connection: to finish, to review, to sign in again and to review a change', async () => {
     const cases: [Parameters<typeof detailFor>[0], string][] = [
-      [{ state: 'waiting_signin' }, 'Continue connecting'], [{ state: 'needs_review' }, 'Review the tools'],
-      [{ state: 'sign_in_again' }, 'Sign in again'], [{ state: 'needs_key', path: 'key' }, 'Add a new key'], [{ state: 'live', changed: 2 }, 'Review the change'],
+      [{ state: 'waiting_signin', adminMaySignIn: false }, 'Continue connecting'], [{ state: 'needs_review' }, 'Review the tools'],
+      [{ state: 'sign_in_again', adminMaySignIn: false }, 'Sign in again'], [{ state: 'needs_key', path: 'key', adminMaySignIn: false }, 'Add a new key'], [{ state: 'live', changed: 2 }, 'Review the change'],
     ]
     for (const [c, action] of cases) {
       fake.go.mockReset()
@@ -335,13 +333,10 @@ describe('the Inhouse team', () => {
       expect(fake.go, action).toHaveBeenCalledWith('connect', { connectKey: 'kestreldesk' })
     }
   })
-  test('has Pause access and Disconnect on a connected tool, and a live tool offers Ask about to a brand person (U-12: not the Inhouse team)', async () => {
+  test('has Pause access and Disconnect on a connected tool, and a live tool offers Ask about', async () => {
     await show({ state: 'live' })
     expect(button('Pause access')).toBeDefined()
     expect(button('Disconnect')).toBeDefined()
-    expect(button(/^Ask about/), 'the Inhouse team never chats').toBeUndefined()
-    fake.me = { name: 'Sam', role: 'admin', can: ADMIN }
-    await show({ state: 'live' })
     await press(/^Ask about/)
     expect(fake.newChat).toHaveBeenCalledWith('In Kestrel Desk, ')
   })
@@ -356,7 +351,7 @@ describe('the Inhouse team', () => {
     await act(async () => { await Promise.resolve() })
     expect(fake.toast).toHaveBeenCalledWith(expect.stringMatching(/^Access paused/), expect.anything())
   })
-  test('a tool that needs nothing from the team says nothing: connected, no notice', async () => {
+  test('a tool that needs nothing says nothing: connected, no notice', async () => {
     await show({ state: 'live' })
     expect(noticeBox()).toBeNull()
     expect(host.querySelector('[data-tool-setup]')).toBeNull()
@@ -457,7 +452,7 @@ describe('after a key is saved (review round 1)', () => {
     await show({ state: 'waiting_key', path: 'key' }, { name: 'Ledgerline' })
     await fill('sk-test-key-1234')
     await press('Check and save key')
-    expect(fake.toast).toHaveBeenCalledWith('Key saved. Your Inhouse team reviews the tools next.')
+    expect(fake.toast).toHaveBeenCalledWith('Key saved. Review the tools to finish.')
     expect(fake.retry).toHaveBeenCalledWith('tools')
     expect(JSON.stringify(fake.toast.mock.calls)).not.toContain('sk-test-key-1234')
   })

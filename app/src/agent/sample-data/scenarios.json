@@ -43,7 +43,7 @@
         "sev": "#b97a14",
         "title": "The 6:00 AM check didn't finish",
         "sub": "Nothing from that run was saved.",
-        "next": "Ask the Inhouse team to check the Shopify connection"
+        "next": "Check the Shopify connection in Tools"
       },
       "summary": {
         "asOf": "-3d 06:00",

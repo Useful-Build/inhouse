@@ -14,10 +14,10 @@ const nameOf = (id: string) => (id === 'm_other' ? 'Invented Teammate' : undefin
 
 describe('permissionDesc', () => {
   test("a routine grant names its routine; a person's names none", () => {
-    expect(permissionDesc(base, 'm_me', nameOf)).toBe('Slack · #ops-alerts · Up to 50 posts a day, 1 at a time, within the team\'s daily limit')
+    expect(permissionDesc(base, 'm_me', nameOf)).toBe('Slack · #ops-alerts · Up to 50 posts a day, 1 per action (within the team\'s daily limit)')
     const routine = { ...base, routine: { id: 'rt_wordsAAAAAAAAAAAAAAAAA', name: 'Weekly stock note' } }
-    expect(permissionDesc(routine, 'm_me', nameOf)).toBe('Slack · #ops-alerts · Up to 50 posts a day, 1 at a time, within the team\'s daily limit · Only in the routine “Weekly stock note”')
+    expect(permissionDesc(routine, 'm_me', nameOf)).toBe('Slack · #ops-alerts · Up to 50 posts a day, 1 per action (within the team\'s daily limit) · Only in “Weekly stock note” routine')
     expect(permissionDesc({ ...routine, holder: { kind: 'member', memberId: 'm_other' } }, 'm_me', nameOf))
-      .toBe('Slack · #ops-alerts · Up to 50 posts a day, 1 at a time, within the team\'s daily limit · Only in the routine “Weekly stock note” · For Invented Teammate')
+      .toBe('Slack · #ops-alerts · Up to 50 posts a day, 1 per action (within the team\'s daily limit) · Only in “Weekly stock note” routine · Invented Teammate')
   })
 })

@@ -276,7 +276,7 @@
     ],
     "trace": "generic"
   },
-  "firstDay": "I can't see any of your tools yet. Your Inhouse team is connecting Shopify today, and I'll have answers after the first morning check.",
+  "firstDay": "I can't see any of your tools yet. Inhouse support is connecting Shopify today, and I'll have answers after the first morning check.",
   "firstDayTrace": "first-day",
   "loading": "I'm still reading your tools. The morning check takes about two minutes, so ask me again once your list is on Today.",
   "loadingTrace": "loading"

@@ -21,7 +21,7 @@ describe('turn outcomes, each with its own words', () => {
     // No cheaper mode named: the turn was already on the cheapest, or it was a routine's or a job's (no picker).
     ['cap_reached', "There isn't enough left of this month's spending cap, so this answer stopped. An Admin can raise the monthly cap in Settings."],
     ['budget_busy', "This answer waited for others to finish and didn't get its turn. Try again in a minute."],
-    ['max_turns', 'This answer needed more steps than one answer may take, so it stopped. Ask again to carry on, or ask the Inhouse team to raise the limit.'],
+    ['max_turns', 'This answer needed more steps than one answer may take, so it stopped. Ask again to carry on, or ask an admin to raise the limit.'],
     ['pool_full', 'Your Inhouse agent is busy right now. Try again in a moment.'],
     ['timeout', 'This answer took too long, so your Inhouse agent stopped it. Nothing was changed.'],
   ]

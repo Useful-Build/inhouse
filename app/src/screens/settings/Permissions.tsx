@@ -1,4 +1,4 @@
-// Settings > Always allowed: what the Inhouse agent may do without asking, each with Remove.
+// Settings > Auto-approvals: what the Inhouse agent may do without asking, each with Remove.
 // A member sees their own permissions; an admin sees everyone's, each named by whose it is. Remove shows only where the
 // permission's own `can.remove` says so (display only: the server checks again) and asks first. The demo lists its
 // sample permissions and those its Always allow makes (mock-actions.ts).
@@ -38,7 +38,7 @@ export function Permissions() {
     setRefusal(null)
     agent.removePermission(p.id, p.rev).then(items => {
       setList({ status: 'ready', items })
-      showToast('Removed. Your Inhouse agent will ask first from now on.', { icon: 'check', ms: 4000 })
+      showToast('Auto-approval removed. Your Inhouse agent will ask before doing this again.', { icon: 'check', ms: 4000 })
     }, (e: unknown) => {
       setRefusal(removeRefusal(e))
       read()
@@ -46,14 +46,14 @@ export function Permissions() {
   }
 
   if (!brandPerson) return null
-  if (list.status === 'loading') return <p role="status" className="mt-6 text-sm text-muted-foreground">Loading what your Inhouse agent may do.</p>
-  if (list.status === 'error') return <LoadError what="what your Inhouse agent may do" error={list.error} onRetry={() => { setList({ status: 'loading' }); read() }} />
+  if (list.status === 'loading') return <p role="status" className="mt-6 text-sm text-muted-foreground">Loading auto-approvals.</p>
+  if (list.status === 'error') return <LoadError what="auto-approvals" error={list.error} onRetry={() => { setList({ status: 'loading' }); read() }} />
   return (
     <section aria-labelledby="always-allowed">
-      <SectionHeader id="always-allowed" title="Done without asking" className="mt-6 mb-2.5" />
+      <SectionHeader id="always-allowed" title="Allowed without asking" className="mt-6 mb-2.5" />
       {refusal && <p role="alert" className="m-0 mb-2.5 text-sm text-destructive-text">{refusal}</p>}
       {list.items.length === 0
-        ? <EmptyState>Nothing yet. When you choose Always allow on an action, it shows here.</EmptyState>
+        ? <EmptyState>No auto-approvals yet. When you choose Always allow on an action, it appears here.</EmptyState>
         : (
           <ul className="m-0 list-none rounded-2xl border border-border bg-card px-5.5 py-0">
             {list.items.map((p, i) => (
@@ -70,8 +70,8 @@ export function Permissions() {
           </ul>
         )}
       {asking && (
-        <Confirm label="Stop allowing this?" title="Stop allowing this?" action="Remove" onCancel={() => setAsking(null)} onConfirm={() => { const p = asking; setAsking(null); remove(p) }}>
-          {`${asking.title}. Your Inhouse agent will ask before it does this again.`}
+        <Confirm label="Remove this auto-approval?" title="Remove this auto-approval?" action="Remove" onCancel={() => setAsking(null)} onConfirm={() => { const p = asking; setAsking(null); remove(p) }}>
+          {`${asking.title}. Your Inhouse agent will ask for approval before doing this again.`}
         </Confirm>
       )}
     </section>

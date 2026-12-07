@@ -94,7 +94,7 @@ const needOf = (what: string, need: unknown): StageIndex => {
 }
 
 // The file's own notes (`note`, `fixedClock`) document the sample data: the agent returns only who the brand, agent and person are.
-export const meta = { brand: metaJson.brand, agent: metaJson.agent, currentUser: metaJson.currentUser }
+export const meta = { brand: metaJson.brand, currentUser: metaJson.currentUser }
 /** A problem as the sample data has it: the mock adds `draftedAt` from `draftTimes` (see `DATA` in mock.ts). */
 export type ProblemSeed = Omit<Problem, 'draftedAt'>
 type RawProblem = Omit<ProblemSeed, 'cost' | 'done' | 'draft'> & { cost: unknown; done?: unknown; draft: Omit<Draft, 'doneNote'> & { doneNote?: unknown }; draftedAt: unknown }

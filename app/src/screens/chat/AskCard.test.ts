@@ -253,8 +253,8 @@ describe('answering', () => {
     await show({ actionId: AC, initial: card() })
     await press('Always allow')
     await press('Undo')
-    expect(fake.toasts).toEqual(["Allowed. Your Inhouse agent won't ask next time.", 'Taken back. Nothing went out. Always allow stays on. Remove it in Settings, Always allowed.'])
-    expect(text()).toContain('You took it back. Nothing went out.Always allow stays on. Remove it in Settings, Always allowed.')
+    expect(fake.toasts).toEqual(["Allowed. Your Inhouse agent won't ask next time.", 'Taken back. Nothing went out. Always allow stays on. Remove it in Settings > Auto-approvals.'])
+    expect(text()).toContain('You took it back. Nothing went out.Always allow stays on. Remove it in Settings > Auto-approvals.')
   })
   test('a card gone while it settles stops saying it goes out, and offers nothing', async () => {
     fake.action.mockRejectedValueOnce(new AgentError('not_found', 'x'))
@@ -606,7 +606,7 @@ describe('a write on a tool nobody has reviewed (Stage 1 M4-U2b, N46)', () => {
     await show({ actionId: AC, initial: write() })
     expect(host.querySelector('h3')?.textContent).toBe('Use kestreldesk_close_ticket in Kestrel Desk')
     expect(host.querySelector('[data-card-subtitle]')?.textContent).toBe("Kestrel Desk · Needs an admin's approval")
-    expect(host.querySelector('[data-card-unreviewed]')?.textContent).toBe("Your Inhouse team hasn't reviewed this tool yet, so an admin approves each use.")
+    expect(host.querySelector('[data-card-unreviewed]')?.textContent).toBe("Inhouse hasn't reviewed this custom tool yet, so an admin approves each use.")
     expect(args()).toEqual([['Ticket id', '4821'], ['Status', 'solved'], ['Customer note', NOTE], ['Notify customer', 'Yes']])
     // The generic risk line gives way to the sentence, and the buttons are an admin's.
     expect(host.querySelector('[data-card-risk]')).toBeNull()
@@ -623,7 +623,7 @@ describe('a write on a tool nobody has reviewed (Stage 1 M4-U2b, N46)', () => {
   test('a card its asker answers says each use needs its own OK, with Approve and No', async () => {
     await show({ actionId: AC, initial: write({ approverKind: 'person' }) })
     expect(host.querySelector('[data-card-subtitle]')?.textContent).toBe('Kestrel Desk · Needs your approval')
-    expect(host.querySelector('[data-card-unreviewed]')?.textContent).toBe("Your Inhouse team hasn't reviewed this tool yet, so each use needs its own OK.")
+    expect(host.querySelector('[data-card-unreviewed]')?.textContent).toBe("Inhouse hasn't reviewed this custom tool yet, so each use needs its own approval.")
     expect(args()).toHaveLength(4)
     expect(buttons()).toEqual(['Approve', 'No'])
   })

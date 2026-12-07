@@ -83,8 +83,8 @@ describe('auditText', () => {
     for (const action of AuditActionSchema.options) expect(auditText(sample[action], names).what, action).not.toBe('')
   })
   it('never shows a redacted value (failure 2)', () => {
-    const t = auditText({ action: 'setting.changed', scope: 'personal', key: 'n:channel', redacted: { len: 9, hash: 'ab'.repeat(16) } }, names)
-    expect(t.detail).toBe('Send alerts to: changed (not shown)')
+    const t = auditText({ action: 'setting.changed', scope: 'personal', key: 'g:name', redacted: { len: 9, hash: 'ab'.repeat(16) } }, names)
+    expect(t.detail).toBe('Name: changed (not shown)')
     expect(JSON.stringify(t)).not.toContain('ab'.repeat(16))
   })
   it('names members by current name, else "Former member", never by id (failure 3)', () => {
@@ -96,18 +96,18 @@ describe('auditText', () => {
   it("shows an approver's name, and anyone as it is (failure 4)", () => {
     expect(auditText({ action: 'setting.changed', scope: 'brand', key: 'a:0', value: 'm_a' }, names).detail).toBe('Approver for rule 1: Ada Example')
     expect(auditText({ action: 'setting.changed', scope: 'brand', key: 'a:0', value: 'anyone' }, names).detail).toBe('Approver for rule 1: anyone')
-    expect(auditText({ action: 'setting.changed', scope: 'brand', key: 'm:ask', value: null }, names).detail).toBe('Ask before saving a team rule: reset')
+    expect(auditText({ action: 'setting.changed', scope: 'brand', key: 'm:ask', value: null }, names).detail).toBe('Require approval for all team rules: reset')
   })
 })
 
 describe('setting names and values under the registry as it is now (fix round 1)', () => {
   it("uses the page's label where the key has one, the raw key otherwise", () => {
-    expect(auditText({ action: 'setting.changed', scope: 'brand', key: 'm:ask', value: true }, names).detail).toBe('Ask before saving a team rule: on')
+    expect(auditText({ action: 'setting.changed', scope: 'brand', key: 'm:ask', value: true }, names).detail).toBe('Require approval for all team rules: on')
     expect(auditText({ action: 'setting.changed', scope: 'technical', key: 'tm:fable:effort', value: 'High' }, names).detail).toBe('Effort for fable: High')
     expect(auditText({ action: 'setting.changed', scope: 'brand', key: 'x:gone', value: null }, names).detail).toBe('x:gone: reset')
   })
   it('shows no value for a key the registry no longer knows or no longer marks audit-safe', () => {
-    for (const key of ['x:gone', 'n:channel']) {
+    for (const key of ['x:gone', 'n:channel', 't:signs']) {
       const t = auditText({ action: 'setting.changed', scope: 'personal', key, value: 'Secret Value' }, names)
       expect(t.detail).toMatch(/: changed \(not shown\)$/)
       expect(JSON.stringify(t)).not.toContain('Secret')
@@ -289,7 +289,7 @@ describe('Stage 1 M3 lines (N25, N26)', () => {
   })
   it('reads a lapse over the limit', () => {
     expect(auditText({ action: 'action.lapsed', actionId: 'ac_AAAAAAAAAAAAAAAAAAAAAA', reason: 'over_limit', released: true }, names))
-      .toEqual({ what: 'an approval lapsed', detail: 'it’s over the limit the Inhouse team set' })
+      .toEqual({ what: 'an approval lapsed', detail: 'it’s over the limit set in Settings' })
   })
   it('reads an answer the same with or without who could answer it', () => {
     expect(auditText({ action: 'action.answered', actionId: 'ac_AAAAAAAAAAAAAAAAAAAAAA', choice: 'always', permissionId: 'pg_AAAAAAAAAAAAAAAAAAAAAA', approverKind: 'admins' }, names)).toEqual(auditText(sample['action.answered'], names))

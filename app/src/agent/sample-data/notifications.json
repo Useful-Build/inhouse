@@ -12,7 +12,7 @@
     },
     {
       "text": "Klaviyo is being connected. It goes live by Fri, Nov 20.",
-      "who": "Inhouse team",
+      "who": "Inhouse",
       "at": "0d 07:30",
       "unread": true,
       "opens": "tool page: klaviyo"
@@ -46,7 +46,7 @@
       "opens": "Approvals"
     },
     {
-      "text": "A connected tool changed. Your agent won't use it until the Inhouse team reviews it",
+      "text": "A connected tool changed. Your agent won't use it until an admin reviews it",
       "who": "Inhouse",
       "at": "-1d 08:20",
       "unread": false,

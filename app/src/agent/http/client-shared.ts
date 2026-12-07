@@ -66,7 +66,6 @@ export const EMPTY_DATA: AgentData = {
   status: 'loading',
   meta: {
     brand: { name: '', staff: 0, sells: '', emailDomain: '' },
-    agent: { tone: '', signsEmailsAs: '' },
     currentUser: { id: '', name: '', initials: '', email: '', title: '', role: '' },
   },
   problems: [],

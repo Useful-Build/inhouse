@@ -19,8 +19,8 @@ export const FAILURE_TEXT: Record<TurnFailure, string> = {
   [FAIL.files]: "Your Inhouse agent couldn't save a file it made, so it stopped. Nothing was changed.",
   [FAIL.timeout]: 'This answer took too long, so your Inhouse agent stopped it. Nothing was changed.',
   [FAIL.sdkError]: RUN_FAILED,
-  // U-20: the step limit is the Inhouse team's setting (`t:max_turns`), not one a brand's people can change.
-  [FAIL.maxTurns]: 'This answer needed more steps than one answer may take, so it stopped. Ask again to carry on, or ask the Inhouse team to raise the limit.',
+  // U-20: the step limit is an admin's setting (`t:max_turns`).
+  [FAIL.maxTurns]: 'This answer needed more steps than one answer may take, so it stopped. Ask again to carry on, or ask an admin to raise the limit.',
   [FAIL.turnBudget]: 'This answer reached the spending limit for one answer, so it stopped.',
   // Only the model gate fails a turn for the cap (S-45): its next step's worst case didn't fit what's left this month, or
   // the answer was cut short at it. These words name no model: `failureText` adds the cheaper mode when the server named

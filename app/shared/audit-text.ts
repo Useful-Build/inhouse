@@ -39,7 +39,7 @@ function size(bytes: number): string {
 /** A connector account as the log names it: its connector's name. */
 const CONNECTOR: Record<string, string> = { slack: 'Slack', shopify: 'Shopify' }
 /**
- * A connection by address (`mcp:<slug>`) is named by its slug, which the Inhouse team chose (the line holds
+ * A connection by address (`mcp:<slug>`) is named by its slug, which an Admin chose (the line holds
  * no name the brand typed).
  */
 const connectorName = (accountId: string) => (accountId.startsWith('mcp:') ? `Connected tool ${accountId.slice(4)}` : CONNECTOR[accountId.split(':')[0]!] ?? accountId)
@@ -124,7 +124,7 @@ const LAPSED: Record<string, string> = {
   channel_not_listed: 'the channel isn’t listed any more', permission_removed: 'the permission was removed', count: 'today’s allowance is used up',
   stale_approval: 'it wasn’t sent in time after the OK',
   chat_deleted: 'the chat it was asked in was deleted',
-  over_limit: 'it’s over the limit the Inhouse team set',
+  over_limit: 'it’s over the limit set in Settings',
 }
 const NEEDS_CHECK: Record<string, string> = {
   timeout: 'no answer in time', unknown: 'the tool couldn’t say whether it went out', thrown: 'the call broke off',

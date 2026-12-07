@@ -1,7 +1,7 @@
-// Connect a tool by address: the Inhouse team pastes a tool's address and the
+// Connect a tool by address: an Admin pastes a tool's address and the
 // step ladder takes it from there, address, sign in or key, review the tools, connected. Its own page (`#/tools/connect`, and
 // `#/tools/connect/<slug>` for a connection already prepared, which is where a sign-in's return lands). Lazy-loaded (App.tsx).
-// The team only: the access matrix refuses everyone else, and a Member or an Admin who finds the page is told so.
+// Admins only: the access matrix refuses a Member, who is told so if they find the page.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { agent, demo } from '../../../agent'
 import type { ConnectionDetail, ConnectionToolsAnswer, DetectAnswer, PrepareConnectionInput } from '../../../agent/types'
@@ -69,7 +69,7 @@ export function ConnectTool() {
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
   useStopOnRestore(() => setBusy(null))
 
-  // Never in the demo, which shows only what a brand's people see: its sample Admin has the technical right, the page is the Inhouse team's.
+  // The demo has no connect ladder (no address to check, no sign-in to make), so its sample Admin gets a line saying so.
   const manage = !!me?.can.editTechnical && demo === null
   const working = busy !== null
   const say = (at: StepId | 'page', error: unknown, where: Where) => setNotice({ at, n: noticeOf(error, where) })
@@ -298,11 +298,11 @@ export function ConnectTool() {
       <Page className="pt-4.5">
         {back}
         <PageHeader className="mt-4" title="Connect a tool" />
-        <EmptyState className="mt-6" variant="inline">Your Inhouse team connects tools.</EmptyState>
+        <EmptyState className="mt-6" variant="inline">{me.can.editTechnical ? "Connecting a tool isn't part of this demo." : 'Ask an admin to connect tools.'}</EmptyState>
       </Page>
     )
   }
-  // A link to a connection the page can't open (removed, or not the team's): the link stays, and the page says why.
+  // A link to a connection the page can't open (removed, or not found): the link stays, and the page says why.
   if (connectKey !== '' && conn === null) {
     return (
       <Page className="pt-4.5">

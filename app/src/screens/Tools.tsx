@@ -39,16 +39,13 @@ const LABEL = 'mt-7 mb-2.5'
 const CARD = 'rounded-2xl border border-border bg-card'
 
 /**
- * Who may change a tool here. The Inhouse team alone connects, pauses and disconnects (the server refuses every other role,
- * and `me().can.editTechnical` is its row's answer); an Admin sees the page with no controls and a line saying so; a Member
- * reads it. The demo follows `me().can` too: its sample Admin may do everything, so it has the controls, and its "View as" Member
- * has none, as in the product.
+ * Who may change a tool here: an Admin connects, pauses and disconnects (`me().can.editTechnical` is the server's answer for
+ * that row); a Member reads the page. The demo follows `me().can` too: its sample Admin has the controls, and its "View as"
+ * Member has none, as in the product.
  */
 function useToolControls() {
   const me = useSyncExternalStore(agent.subscribe, agent.me)
-  const manage = !!me?.can.editTechnical
-  // The Admin's line: a person who edits the brand's settings but not the technical ones (`can`, never the role's name).
-  return { manage, adminLine: !manage && !!me?.can.editBrandSettings }
+  return { manage: !!me?.can.editTechnical }
 }
 
 /**
@@ -101,7 +98,7 @@ export function Tools() {
   const counts = toolCounts(ctx)
   // The tools connected by address (route C lists them in `details` with the hub's word, never in `connected`).
   const me = useSyncExternalStore(agent.subscribe, agent.me)
-  const who = whoIs(me?.can, me?.role)
+  const who = whoIs(me?.can)
   const byConnection = Object.keys(tools.details).filter(k => tools.details[k]!.connection !== undefined && hit(tools.details[k]!.name, tools.details[k]!.desc))
   const mcpWorked = byConnection.filter(k => mcpConnected(tools.details[k]!.connection!.state))
   const mcpSetUp = byConnection.filter(k => !mcpConnected(tools.details[k]!.connection!.state))
@@ -113,8 +110,7 @@ export function Tools() {
   // Where the team hears from the agent (Slack, from Act): connected, but not a tool it reads.
   const channels = tools.channels.filter(c => hit(c.name, c.desc))
   const { manage } = useToolControls()
-  // The Inhouse team connects a tool by its address (its own page). Never for an Admin or a Member, and not in the
-  // demo, which shows only what a brand's people see.
+  // An Admin connects a tool by its address (its own page). A Member never sees the button, and the demo has no connect ladder.
   const byAddress = manage && demo === null
   const [connecting, setConnecting] = useState<string | null>(null)
   useResetOnRestore(() => setConnecting(null))
@@ -128,7 +124,7 @@ export function Tools() {
         <SearchBox value={query} onChange={setQuery} placeholder="Search tools" label="Search tools" className={byAddress ? 'basis-55' : undefined} />
         {byAddress && (
           <Button variant="outline" size="lg" onClick={() => go('connect', { connectKey: '' })}>
-            <Icon name="link" size={18} />Connect by address
+            <Icon name="link" size={18} />Connect a tool
           </Button>
         )}
       </div>
@@ -330,7 +326,7 @@ function ToolDetailPage() {
   const clearToast = useUi(s => s.clearToast)
   const tap = useUi(s => s.phone) ? TAP : undefined
   const A = toolDetail(data, key)
-  const { manage, adminLine } = useToolControls()
+  const { manage } = useToolControls()
   const [confirming, setConfirming] = useState(false)
   const [signingIn, setSigningIn] = useState(false)
   useResetOnRestore(() => setSigningIn(false))
@@ -435,7 +431,6 @@ function ToolDetailPage() {
             {A.canDisconnect && <Button variant="outline" size="lg" className={tap} onClick={() => setConfirming(true)}>Disconnect</Button>}
           </div>
         )}
-        {adminLine && <div className={`basis-full ${DESC}`}>Your Inhouse team manages tools.</div>}
         {bad && manage && A.canDisconnect && <div className={`basis-full ${DESC}`}>If Reconnect doesn't work, disconnect it, then connect again.</div>}
         {A.revokeFailed && <div className="basis-full text-sm text-pretty text-warning-text">{`${A.name}'s access wasn't removed on its side when it was last disconnected. Remove the app there too.`}</div>}
       </div>

@@ -8,6 +8,7 @@
 //  5b. the product says the export is downloading before its check (route 96) passed, or a refusal (too big, a grant
 //     that ended, storage down) shows nothing, or raw text, instead of a plain sentence;
 //  6. the demo's sample isn't the product export's shape: no header first, no end line last, or counts that disagree.
+import { SUPPORT_EMAIL, SUPPORT_NAME } from '../../../shared/support-contact'
 import { describe, expect, it, vi } from 'vitest'
 import { fc, test } from '@fast-check/vitest'
 import { CAN_KEYS } from '../../../shared/contract/keys'
@@ -49,15 +50,15 @@ const MEMBER = viewer('member', ['viewMembers', 'viewAudit', 'exportAudit'])
 const INHOUSE = viewer('inhouse', ['invite', 'remove', 'editBrandSettings', 'editTechnical', 'viewMembers'])
 
 describe('the retention row', () => {
-  it('a Member reads both periods as text, told who sets them', () => {
-    for (const title of ['Chats', 'Activity and steps']) {
+  it('a Member reads both periods as text', () => {
+    for (const title of ['Chats', 'Activity history']) {
       const r = row(env({ me: MEMBER }), title)
       expect(allowance(r, MEMBER.can, true, 'member').control, title).toBe(false)
-      expect(r.desc, title).toMatch(/ The Inhouse team sets this\.$/)
+      expect(r.desc, title).not.toMatch(/sets this/)
     }
   })
-  it.each([['an Admin', ADMIN], ['the Inhouse team', INHOUSE]] as const)('%s gets both dropdowns, with the five periods, and no "sets this" line', (_, me) => {
-    for (const title of ['Chats', 'Activity and steps']) {
+  it.each([['an Admin', ADMIN], ['the Inhouse team', INHOUSE]] as const)('%s gets both dropdowns, with the five periods', (_, me) => {
+    for (const title of ['Chats', 'Activity history']) {
       const r = row(env({ me }), title)
       expect(allowance(r, me.can, true, me.role).control, title).toBe(true)
       expect(r.options).toEqual(['3 months', '6 months', '12 months', '24 months', 'Until deleted'])
@@ -74,9 +75,9 @@ describe('the retention row', () => {
   })
 })
 
-describe('Export everything', () => {
+describe('Export workspace data', () => {
   it('is offered to an Admin and the Inhouse team under a grant, never to a Member', () => {
-    const r = row(env(), 'Export everything')
+    const r = row(env(), 'Export workspace data')
     expect(r.can).toBe('exportData')
     expect(allowance(r, ADMIN.can, true, 'admin').control).toBe(true)
     expect(allowance(r, MEMBER.can, true, 'member').control).toBe(false)
@@ -86,7 +87,7 @@ describe('Export everything', () => {
   it('in the product, starts the server download and says it can take a while once it has started; nothing is built here', async () => {
     let started!: () => void
     const server = vi.fn(() => new Promise<void>(r => { started = r })), download = vi.fn(), toast = vi.fn()
-    row(env({ exportDataFromServer: server, download, toast }), 'Export everything').onClick!()
+    row(env({ exportDataFromServer: server, download, toast }), 'Export workspace data').onClick!()
     expect(server).toHaveBeenCalledOnce()
     expect(download).not.toHaveBeenCalled()
     // The check hasn't answered yet: nothing claims a download.
@@ -97,20 +98,20 @@ describe('Export everything', () => {
     expect(toast.mock.calls[0][0]).toBe('Your export is downloading. Big brands can take a few minutes.')
   })
   it.each([
-    ['too big for one download', new AgentError('conflict', 'x', { reason: 'too_large' }), 'Your brand has too much data for one download. Inhouse support can export it for you: wasim@usefulbuild.com.'],
+    ['too big for one download', new AgentError('conflict', 'x', { reason: 'too_large' }), `Your workspace has too much data for a single download. Email ${SUPPORT_NAME} at ${SUPPORT_EMAIL} to request an export.`],
     ['a refusal', new AgentError('forbidden', 'x'), "You can't export this brand's data."],
     ['storage down', new AgentError('unavailable', 'x'), "The export didn't start. Try again in a minute."],
     ['no connection', new AgentError('offline', 'x'), "The export didn't start. Try again in a minute."],
   ])('in the product, a check refused as %s says so plainly and never that it is downloading', async (_, err, text) => {
     const toast = vi.fn()
-    row(env({ exportDataFromServer: () => Promise.reject(err), toast }), 'Export everything').onClick!()
+    row(env({ exportDataFromServer: () => Promise.reject(err), toast }), 'Export workspace data').onClick!()
     await vi.waitFor(() => expect(toast).toHaveBeenCalledOnce())
     expect(toast.mock.calls[0][0]).toBe(text)
     expect(exportRefused(err)).toBe(text)
   })
   it('in the demo, downloads an invented sample in the export\'s shape and says so', () => {
     const download = vi.fn(), toast = vi.fn()
-    row(env({ download, toast }), 'Export everything').onClick!()
+    row(env({ download, toast }), 'Export workspace data').onClick!()
     expect(download).toHaveBeenCalledOnce()
     const [file, text, type] = download.mock.calls[0] as [string, string, string]
     expect(file).toMatch(/^inhouse-export-\d{4}-\d{2}-\d{2}\.ndjson$/)

@@ -80,12 +80,12 @@ export interface MemoryStore {
   /** Route 44: the owner forgets their person fact (`true`), or undoes that, at `ifRev`. */
   setPersonForgotten(input: { id: string; ownerId: string; forgotten: boolean; ifRev: number }, at: At): Promise<SetForgottenResult>
   /**
-   * Route 45: an Admin (or the Inhouse team under a grant) forgets a team fact, active or waiting (`true`), or undoes
+   * Route 45: an Admin forgets a team fact, active or waiting (`true`), or undoes
    * that (it waits for an admin's OK again), at `ifRev`. Writes `memory.forgotten` or `memory.restored`, by `at.actorId`.
    */
   setBrandForgotten(input: { id: string; forgotten: boolean; ifRev: number }, at: At): Promise<SetForgottenResult>
   /**
-   * Route 78: an Admin (or the Inhouse team under a grant) approves a waiting team fact (`active`) or rejects
+   * Route 78: an Admin approves a waiting team fact (`active`) or rejects
    * it (`forgotten`), at `ifRev`. Only from `waiting`. Writes `memory.approved` or `memory.rejected` with the revision
    * decided, by `at.actorId`, in the same batch.
    */

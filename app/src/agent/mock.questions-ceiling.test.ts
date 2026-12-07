@@ -9,7 +9,7 @@
 //  3. the batch that partly went out lists every item as sent, or hides the failed ones from the full list, or says another count;
 //  4. as a member the person sees a teammate's card, can answer the admins card they asked, or can't take it back; as an
 //     admin the refund isn't a teammate's, theirs to answer; a member reads the ceiling or others' permissions;
-//  5. What the agent can do is editable in the demo, lists fewer than the seven operations, or a change goes through;
+//  5. Actions and limits isn't editable by an admin in the demo, lists fewer than the seven operations, or a change loses its revision check;
 //  6. an admin's alerts mark gives no standing permission (or the Inhouse team's/a member's does), moving it leaves the old one,
 //     or Always allowed doesn't list it for the whole team;
 //  7. a seeded chat's card, step or refusal names something the demo doesn't have;
@@ -249,12 +249,12 @@ describe('View as: Admin and Member (B6)', () => {
   })
 })
 
-describe('What the agent can do (B9)', () => {
-  it('lists all seven operations on, read-only for an admin, as the product serves them (editing is on in the build, so writesOff is false)', async () => {
+describe('Actions and limits (B9)', () => {
+  it('lists all seven operations on, editable by an admin, as the product serves them (writesOff is false)', async () => {
     const a = fresh()
     const list = await a.ceiling()
     CeilingListSchema.parse(list)
-    expect(list).toMatchObject({ can: { edit: false }, writesOff: false })
+    expect(list).toMatchObject({ can: { edit: true }, writesOff: false })
     expect(list.items.map(r => [r.title, r.enabled, r.approverKind])).toEqual([
       ['Add tags to orders', true, 'person'], ['Post messages to a channel', true, 'person'], ['Remove tags from orders', true, 'person'], ['Create draft orders', true, 'person'],
       ['Add stock', true, 'person'], ['Remove stock', true, 'person'], ['Refund orders', true, 'admins'],
@@ -265,15 +265,33 @@ describe('What the agent can do (B9)', () => {
     expect(list.items.find(r => r.operation === 'shopify.inventory.reduce')).toMatchObject({ guardrails: ['destructive'], applies: { perDay: false, batch: false } })
   })
 
-  it("an admin's change is refused as the product refuses it (the access matrix: 403 admin_read_only, not writes_off), nothing changed", async () => {
+  const VALUES = { enabled: true, perDayMax: 200, unitsMax: 100, bulkThreshold: 5, batchMax: 500 }
+  it('an admin changes a row: the whole row at the revision read saves, the revision moves, the admin is named, and it survives a reload', async () => {
     const a = fresh()
-    const e = await errorOf(a.setCeiling('shopify.order.tag_add', { enabled: false, perDayMax: 200, unitsMax: 100, bulkThreshold: 5, batchMax: 500, ifRev: 1 }))
-    expect(e).toBeInstanceOf(AgentError)
-    expect(e).toMatchObject({ code: 'forbidden', reason: 'admin_read_only' })
-    expect((await a.ceiling()).items.every(r => r.enabled)).toBe(true)
+    const saved = await a.setCeiling('shopify.order.tag_add', { ...VALUES, enabled: false, perDayMax: 50, ifRev: 1 })
+    expect(saved).toMatchObject({ operation: 'shopify.order.tag_add', enabled: false, perDayMax: 50, rev: 2, updatedBy: 'Sam Mercer' })
+    CeilingListSchema.parse(await a.ceiling())
+    expect((await a.ceiling()).items.find(r => r.operation === 'shopify.order.tag_add')).toMatchObject({ enabled: false, perDayMax: 50, rev: 2 })
+    expect((await a.ceiling()).items.filter(r => r.enabled)).toHaveLength(6)
+    const reloaded = new MockAgent()
+    expect((await reloaded.ceiling()).items.find(r => r.operation === 'shopify.order.tag_add')).toMatchObject({ enabled: false, perDayMax: 50, rev: 2 })
+  })
+  it('a stale change is refused with the row as it is now; a value out of bounds or an unknown action is refused; nothing changes', async () => {
+    const a = fresh()
+    await a.setCeiling('shopify.order.tag_add', { ...VALUES, perDayMax: 60, ifRev: 1 })
+    const stale = await errorOf(a.setCeiling('shopify.order.tag_add', { ...VALUES, perDayMax: 70, ifRev: 1 }))
+    expect(stale).toMatchObject({ code: 'conflict', current: { rev: 2, perDayMax: 60 } })
+    expect(await errorOf(a.setCeiling('shopify.order.tag_add', { ...VALUES, bulkThreshold: 6, ifRev: 2 }))).toMatchObject({ code: 'invalid' })
+    expect(await errorOf(a.setCeiling('nope.nope', { ...VALUES, ifRev: 1 }))).toMatchObject({ code: 'not_found' })
+    expect((await a.ceiling()).items.find(r => r.operation === 'shopify.order.tag_add')).toMatchObject({ perDayMax: 60, rev: 2 })
+  })
+  it('a member can neither read nor change it', async () => {
+    const a = fresh()
+    a.setDemo({ scenario: 'Normal', viewAs: 'member' })
+    expect(await errorOf(a.setCeiling('shopify.order.tag_add', { ...VALUES, ifRev: 1 }))).toMatchObject({ code: 'forbidden' })
   })
 
-  it('shows in every scenario: it is the Inhouse team\'s, not a tool\'s', async () => {
+  it('shows in every scenario: it is the brand\'s, not a tool\'s', async () => {
     const a = fresh()
     a.setDemo({ scenario: 'First day' })
     expect((await a.ceiling()).items).toHaveLength(7)
@@ -359,7 +377,7 @@ describe('the seeded chats for the other write cards (B7, B8, B11, B12)', () => 
     const a = fresh()
     const turns = chat(a, 'stock-fixes').turns
     const refusal = turns.flatMap(t => (t.role === 'agent' ? t.parts : [])).find(p => p.type === 'text')
-    expect(refusal && refusal.type === 'text' ? refusal.text : '').toMatch(/over the limit the Inhouse team set[^.]*500 units[^.]*nothing was asked or sent/)
+    expect(refusal && refusal.type === 'text' ? refusal.text : '').toMatch(/over the limit set in Settings[^.]*500 units[^.]*nothing was asked or sent/)
     expect(askIds(a, 'stock-fixes')).toEqual(['ac_demoStockReduce0000000'])
     const reduced = await a.action('ac_demoStockReduce0000000')
     expect(reduced).toMatchObject({ kind: 'exact', state: 'sent', guardrail: 'destructive', reversible: false, title: 'Remove 40 units of stock from item 8012' })
