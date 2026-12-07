@@ -6,7 +6,7 @@ import fc from 'fast-check'
  * trip compares with must not share the rules it checks.
  */
 const ORACLE_TABLES: readonly [string, string][] = [
-  ['members', 'id'], ['settings', 'owner, key'], ['support_grants', 'id'], ['audit_log', 'id'],
+  ['members', 'id'], ['settings', 'owner, key'], ['audit_log', 'id'],
   ['connector_accounts', 'account_id'], ['notify_channels', 'channel_id'], ['notify_channel_list', 'id'], ['notify_sends', 'id'],
 ]
 
@@ -61,11 +61,10 @@ export const intArb = fc.oneof(fc.constantFrom(0, -1, 1, Number.MAX_SAFE_INTEGER
 export interface Generated {
   members: Record<string, string | number | null>[]
   settings: Record<string, string | number | null>[]
-  grants: Record<string, string | number | null>[]
   audit: Record<string, string | number | null>[]
 }
 
-/** Rows for every canonical table: members (some pseudonymised, some with a photo key), settings, grants, audit lines. */
+/** Rows for P2's canonical tables: members (some pseudonymised, some with a photo key), settings, audit lines. */
 export function generatedArb(existingMembers: readonly string[]): fc.Arbitrary<Generated> {
   const memberArb = fc.record({
     name: fc.option(textArb, { nil: null }), title: fc.option(textArb, { nil: null }), pseudonymised: fc.boolean(),
@@ -91,18 +90,13 @@ export function generatedArb(existingMembers: readonly string[]): fc.Arbitrary<G
       value: fc.jsonValue({ maxDepth: 3 }), rev: fc.integer({ min: 1, max: 1_000_000 }), at: fc.nat(), by: who, req: textArb,
     }), { selector: s => JSON.stringify([s.owner, s.key]), maxLength: 40 })
       .map(ss => ss.map(s => ({ owner: s.owner, key: s.key, value_json: JSON.stringify(s.value) ?? 'null', rev: s.rev, updated_at_ms: s.at, updated_by: s.by, req_id: s.req })))
-    const grants = fc.uniqueArray(fc.record({ id: fc.stringMatching(/^[A-Za-z0-9_-]{22}$/), by: who, created: fc.nat({ max: 1_900_000_000_000 }), span: fc.integer({ min: 1, max: 1_000_000_000 }), ended: fc.boolean(), req: fc.option(textArb, { nil: null }) }), { selector: g => g.id, maxLength: 15 })
-      .map(gs => gs.map(g => ({
-        id: `g_${g.id}`, created_by: g.by, created_at_ms: g.created, ends_at_ms: g.created + g.span,
-        ended_at_ms: g.ended ? g.created + 1 : null, ended_by: g.ended ? g.by : null, expiry_logged: g.ended ? 1 : 0, rev: 1, req_id: g.req,
-      })))
     // More than one read page's worth of lines (5,000 a page, so 6 parts of 1,000), each a line the audit reader parses.
     const audit = fc.array(fc.record({ actor: who, target: who, role: fc.constantFrom('member', 'admin'), at: fc.nat(), req: textArb }), { minLength: 5_001, maxLength: 5_400 })
       .map(ls => ls.map(l => ({
         at_ms: l.at, actor_id: l.actor, action: 'member.invited', target_kind: 'member', target_id: l.target,
         args_json: JSON.stringify({ memberId: l.target, role: l.role }), req_id: l.req,
       })))
-    return fc.record({ members: fc.constant(members), settings, grants, audit })
+    return fc.record({ members: fc.constant(members), settings, audit })
   })
 }
 

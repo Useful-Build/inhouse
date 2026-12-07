@@ -23,10 +23,9 @@ import { questionTables } from './questions.ts'
 import { poolTables } from './pool.ts'
 import { privacyTables } from './privacy.ts'
 import { routineTables } from './routines.ts'
-import { teamRequestTables } from './team-requests.ts'
 import { todayTables } from './today.ts'
 import { toolConnectionTables } from './tool-connections.ts'
 import type { TableEntry } from './types.ts'
 import { usageTables } from './usage.ts'
 
-export const tables: readonly TableEntry[] = [...coreTables, ...chatTables, ...filesTables, ...usageTables, ...memoryTables, ...poolTables, ...activityTables, ...noticeTables, ...routineTables, ...libraryTables, ...todayTables, ...connectorTables, ...notifyTables, ...p8Tables, ...egressTables, ...hubTables, ...privacyTables, ...teamRequestTables, ...brandSkillTables, ...permissionTables, ...outboxTables, ...questionTables, ...evalTables, ...toolConnectionTables, ...dictationTables]
+export const tables: readonly TableEntry[] = [...coreTables, ...chatTables, ...filesTables, ...usageTables, ...memoryTables, ...poolTables, ...activityTables, ...noticeTables, ...routineTables, ...libraryTables, ...todayTables, ...connectorTables, ...notifyTables, ...p8Tables, ...egressTables, ...hubTables, ...privacyTables, ...brandSkillTables, ...permissionTables, ...outboxTables, ...questionTables, ...evalTables, ...toolConnectionTables, ...dictationTables]

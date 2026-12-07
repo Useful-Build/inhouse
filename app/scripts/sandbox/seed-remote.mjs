@@ -35,9 +35,12 @@ import { R2_PROBE_BODY, R2_PROBE_KEY } from '../../evals/r2-probe.ts'
 const appDir = fileURLToPath(new URL('../../', import.meta.url))
 const MIGRATIONS = join(appDir, 'server/migrations')
 
-/** The migrations as wrangler applies them: every .sql file in file-name order. */
+/**
+ * The migrations as wrangler applies them: every .sql file in file-name order, each in one transaction, as D1 runs
+ * every query (a migration that defers its foreign key checks settles them at its commit).
+ */
 export function applyMigrations(db) {
-  for (const file of readdirSync(MIGRATIONS).filter(f => f.endsWith('.sql')).sort()) db.exec(readFileSync(join(MIGRATIONS, file), 'utf8'))
+  for (const file of readdirSync(MIGRATIONS).filter(f => f.endsWith('.sql')).sort()) db.exec(`BEGIN;\n${readFileSync(join(MIGRATIONS, file), 'utf8')}\nCOMMIT;`)
 }
 
 /** A fresh in-memory SQLite with foreign keys on, as D1 has them. */

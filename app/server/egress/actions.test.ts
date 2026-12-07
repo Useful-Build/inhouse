@@ -251,9 +251,9 @@ describe('refusals write nothing (failure 3)', () => {
 
   it('with a connection in the copy, an unknown tool reads the hub\'s write tools once, still before any admission', async () => {
     await env.DB.prepare(
-      `INSERT INTO tool_connections (account_id, slug, name, about, transport, path, connector, state, trusted, admin_may_sign_in, paused,
+      `INSERT INTO tool_connections (account_id, slug, name, about, transport, path, connector, state, trusted, paused,
          generation, policy_rev, synced_at_ms, removed, removed_at_ms, req_id)
-       VALUES ('mcp:unknownt', 'unknownt', 'Notes desk', '', 'https', 'none', NULL, 'live', 0, 0, 0, 1, 1, 1, NULL, NULL, 'req_test')`,
+       VALUES ('mcp:unknownt', 'unknownt', 'Notes desk', '', 'https', 'none', NULL, 'live', 0, 0, 1, 1, 1, NULL, NULL, 'req_test')`,
     ).run()
     try {
       const w = setup()

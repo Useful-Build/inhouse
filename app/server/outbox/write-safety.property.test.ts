@@ -762,10 +762,10 @@ async function setup(o: World): Promise<void> {
     db.prepare("INSERT INTO connector_accounts (account_id, connector, last_state, last_state_at_ms, connected_at_ms, shop, currency) VALUES (?, 'shopify', 'connected', 1, ?, ?, 'USD')").bind(SHOP, T0 - 2_000, SHOPIFY_WRITE_SHOP),
     db.prepare("INSERT INTO connector_accounts (account_id, connector, last_state, last_state_at_ms, connected_at_ms) VALUES (?, 'slack', 'connected', 1, ?)").bind(SLACK, T0 - 1_000),
   ])
-  // An old team row (kind 'inhouse', retired by one door and inert): its alerts mark gives no grant (D4).
+  // An old team row as migration 0902 retired it (a removed Admin with no email): its alerts mark gives no grant (D4).
   await db.prepare(
-    `INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'inhouse', NULL, 'active', 'Inhouse person', 1)
-     ON CONFLICT (id) DO UPDATE SET status = 'active', removed_at_ms = NULL`,
+    `INSERT INTO members (id, kind, role, status, name, created_at_ms, removed_at_ms) VALUES (?, 'person', 'admin', 'removed', 'Inhouse person', 1, 1)
+     ON CONFLICT (id) DO UPDATE SET status = 'removed', removed_at_ms = 1`,
   ).bind(INHOUSE).run()
   await channel(db, CHANNEL_ID, 'ops', 'm_ws_d')
   if (o.ceiling && o.m3) {

@@ -8,12 +8,11 @@ import { SYSTEM_MEMBER_ID } from './ids.ts'
 import type { Stores } from './stores.ts'
 import type { Stmt } from './sql.ts'
 
-/** Every person removed, every setting and grant gone. Member rows stay (the audit log names them). */
+/** Every person removed, every setting gone. Member rows stay (the audit log names them). */
 export async function reset(db: D1Database): Promise<void> {
   await db.batch([
     db.prepare("UPDATE members SET status = 'removed' WHERE kind = 'person' AND status <> 'removed'"),
     db.prepare('DELETE FROM settings'),
-    db.prepare('DELETE FROM support_grants'),
   ])
 }
 
@@ -36,7 +35,7 @@ export const linesSince = async (db: D1Database, id: number): Promise<LineRow[]>
 /** Everything a write can change, as rows, to compare before and after. */
 export async function snapshot(db: D1Database): Promise<unknown[]> {
   const out: unknown[] = []
-  for (const t of ['members', 'settings', 'support_grants', 'audit_log']) out.push((await db.prepare(`SELECT * FROM ${t} ORDER BY 1, 2`).all()).results)
+  for (const t of ['members', 'settings', 'audit_log']) out.push((await db.prepare(`SELECT * FROM ${t} ORDER BY 1, 2`).all()).results)
   return out
 }
 

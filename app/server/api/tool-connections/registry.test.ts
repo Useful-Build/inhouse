@@ -156,7 +156,7 @@ describe('a Member never prepares, edits or removes; an Admin does (failure 1)',
     expect((await linesFor(since, id)).map(([action, who]) => [action, who])).toEqual([
       ['connection.prepared', mid(admin)], ['connection.changed', mid(admin)], ['connection.removed', mid(admin)],
     ])
-    expect(await row(id)).toMatchObject({ name: 'Desk', admin_may_sign_in: 0 })
+    expect(await row(id)).toMatchObject({ name: 'Desk' })
   })
   it('a Member can\'t read one; an Admin reads it', async () => {
     const f = fakeHub()
@@ -188,7 +188,7 @@ describe('the routes (failure 3)', () => {
       req: { actor: { memberId: mid(firstAdmin) }, slug: s, binding: prepareBody(s).binding },
     }])
     expect(await linesFor(since, `mcp:${s}`)).toEqual([['connection.prepared', mid(firstAdmin), { accountId: `mcp:${s}`, transport: 'https', path: 'none', generation: 1 }]])
-    expect(await row(`mcp:${s}`)).toMatchObject({ name: 'Help desk', about: 'Tickets and replies', admin_may_sign_in: 0, prepared_generation: 1, removed: null })
+    expect(await row(`mcp:${s}`)).toMatchObject({ name: 'Help desk', about: 'Tickets and replies', prepared_generation: 1, removed: null })
 
     // A retry (the hub answers its same record again): 201 again, no second line.
     const again = await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
@@ -267,7 +267,7 @@ describe('the routes (failure 3)', () => {
       ['connection.changed', mid(firstAdmin), { accountId: id, changed: ['name'] }],
       ['connection.changed', mid(firstAdmin), { accountId: id, changed: ['settings'] }],
     ])
-    expect(await row(id)).toMatchObject({ name: 'Desk', about: 'Tickets and replies', admin_may_sign_in: 0, policy_rev: 2 })
+    expect(await row(id)).toMatchObject({ name: 'Desk', about: 'Tickets and replies', policy_rev: 2 })
     // An empty or unknown body, or a connection nobody has.
     expect((await put({})).status).toBe(400)
     expect((await put({ ifRev: 2, trusted: true })).status).toBe(400)

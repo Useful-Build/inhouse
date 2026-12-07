@@ -18,7 +18,7 @@ const PERSON = 'm_case'
 function world() {
   const db = new DatabaseSync(':memory:')
   db.exec('PRAGMA foreign_keys = ON')
-  for (const f of readdirSync(migrations).filter(f => f.endsWith('.sql')).sort()) db.exec(readFileSync(migrations + f, 'utf8'))
+  for (const f of readdirSync(migrations).filter(f => f.endsWith('.sql')).sort()) db.exec(`BEGIN;\n${readFileSync(migrations + f, 'utf8')}\nCOMMIT;`)
   db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', 'member', 'active', 'Case person', 1)").run(PERSON)
   const run: RunSql = async sql => db.prepare(sql).all() as Record<string, unknown>[]
   /** The door's clear at D1 time `at`. */

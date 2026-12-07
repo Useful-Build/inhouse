@@ -14,8 +14,8 @@ const dana = actor('memberA')
 test.describe.configure({ mode: 'serial' })
 
 /** The registry's stores, by name, as the export's header lists them, and which of them it includes. */
-const P2_TO_P6A = ['members', 'settings', 'support_grants', 'audit_log', 'photos/', 'chats', 'chat_messages', 'tool_calls', 'chat_files', 'files/', 'memories', 'usage_months', 'usage_turns',
-  'activity_lines', 'today_items', 'today_aside', 'library_uploads', 'library_marks', 'library/', 'routines', 'routine_slots', 'team_requests', 'brand_skills', 'connector_accounts', 'notify_channels', 'notify_channel_list']
+const P2_TO_P6A = ['members', 'settings', 'audit_log', 'photos/', 'chats', 'chat_messages', 'tool_calls', 'chat_files', 'files/', 'memories', 'usage_months', 'usage_turns',
+  'activity_lines', 'today_items', 'today_aside', 'library_uploads', 'library_marks', 'library/', 'routines', 'routine_slots', 'brand_skills', 'connector_accounts', 'notify_channels', 'notify_channel_list']
 
 const lines = (text: string) => text.trimEnd().split('\n').map(l => JSON.parse(l) as Record<string, any>)
 

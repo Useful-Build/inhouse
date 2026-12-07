@@ -73,10 +73,10 @@ describe('the tables (failure 2)', () => {
       const allowed = new Set([...Object.keys(t.fields), 'person'])
       for (const s of slotsOfRow([t.text, t.who])) expect(allowed.has(s), `${id} slot ${s}`).toBe(true)
     }
-    for (const id of ['morning_check_found', 'check_found_later', 'routine_failed', 'privacy_customer_redact', 'privacy_data_request', 'privacy_shop_redact', 'job_finished', 'connection_tool_changed', 'connection_admin_step', 'connection_login_given']) expect(NOTICE_TEMPLATES[id]!.body, id).toBeUndefined()
+    for (const id of ['morning_check_found', 'check_found_later', 'routine_failed', 'privacy_customer_redact', 'privacy_data_request', 'privacy_shop_redact', 'job_finished', 'connection_tool_changed']) expect(NOTICE_TEMPLATES[id]!.body, id).toBeUndefined()
     // The eleven rows that carry a body; its own test checks them against a hand-copied list.
     expect(Object.keys(NOTICE_TEMPLATES).sort()).toEqual([
-      'approval_expired', 'approval_failed', 'approval_lapsed', 'approval_sent', 'approval_waiting', 'check_found_later', 'connection_admin_step', 'connection_login_given', 'connection_tool_changed', 'job_finished', 'job_stopped', 'morning_check_found',
+      'approval_expired', 'approval_failed', 'approval_lapsed', 'approval_sent', 'approval_waiting', 'check_found_later', 'connection_tool_changed', 'job_finished', 'job_stopped', 'morning_check_found',
       'needs_check', 'notify_chat_message', 'notify_chat_report', 'notify_message', 'notify_report', 'notify_routine_message', 'notify_routine_report', 'privacy_customer_redact', 'privacy_data_request', 'privacy_shop_redact', 'question_closed', 'question_waiting', 'restore_reconciled', 'routine_failed',
     ])
   })

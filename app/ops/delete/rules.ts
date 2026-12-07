@@ -31,7 +31,6 @@ export const deletionRules: Readonly<Record<string, DeletionRule>> = {
   // Personal settings only (owner = the member). A brand setting they changed (`updated_by`) or that names them as an
   // approver (`value_json`) keeps the id, which is pseudonymous once their row is.
   settings: { action: 'delete_rows', column: 'owner', kept: ['updated_by', 'value_json'] },
-  support_grants: { action: 'keep', why: 'the brand access history: created_by and ended_by keep the pseudonymous id', kept: ['created_by', 'ended_by'] },
   audit_log: { action: 'keep', why: 'decision Q3: never shortened or edited', kept: ['actor_id', 'target_id', 'args_json:$.memberId', 'args_json:$.replaces', 'args_json:$.value', 'args_json:$.approvedBy'] },
   'photos/': { action: 'delete_objects' },
   'backups/': { action: 'keep', why: 'kept 30 days by the R2 lifecycle rule (Q3)' },
@@ -72,8 +71,6 @@ export const deletionRules: Readonly<Record<string, DeletionRule>> = {
   memories: { action: 'delete_rows', column: 'owner_id', kept: ['created_by'] },
   memories_fts: { action: 'derived', why: 'rebuilt from memories; its triggers follow the deletes' },
   chat_messages_fts: { action: 'derived', why: 'rebuilt from chat_messages; its triggers follow the deletes' },
-  // Remove the requester’s text; skills stay after memberStore.pseudonymise clears the member links.
-  team_requests: { action: 'delete_rows', column: 'requested_by' },
   // memberStore.pseudonymise deletes the person's private ("Just me") skills in the same batch.
   brand_skills: { action: 'keep', why: 'the brand keeps a team skill; member pseudonymisation deletes the person\'s private skills and clears a team skill\'s maker and editor links', clearedByPseudonymise: ['created_by', 'updated_by'] },
   // Routines run on after their creator is removed (Wasim, 2026-11-19).

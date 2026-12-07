@@ -44,7 +44,6 @@ export interface TableRule {
 export const TABLE_RULES: readonly TableRule[] = [
   { name: 'members', orderBy: ['id'], mode: 'snapshot', r2KeyColumns: ['photo_key'] },
   { name: 'settings', orderBy: ['owner', 'key'], mode: 'snapshot' },
-  { name: 'support_grants', orderBy: ['id'], mode: 'snapshot' },
   // `actor_id` references members(id), and D1 enforces foreign keys.
   { name: 'audit_log', orderBy: ['id'], mode: 'append_only', after: ['members'] },
   // P3 and P4's tables. `after` comes from each table's foreign keys (tables.test.ts reads them from the
@@ -67,7 +66,6 @@ export const TABLE_RULES: readonly TableRule[] = [
   { name: 'notify_channels', orderBy: ['channel_id'], mode: 'snapshot', after: ['members'] },
   { name: 'notify_channel_list', orderBy: ['id'], mode: 'snapshot' },
   { name: 'notify_sends', orderBy: ['id'], mode: 'paged', createdColumn: 'at_ms' },
-  { name: 'team_requests', orderBy: ['id'], mode: 'paged', createdColumn: 'created_at_ms', after: ['members'] },
   { name: 'brand_skills', orderBy: ['id'], mode: 'snapshot', after: ['members'] },
   { name: 'memories', orderBy: ['n'], mode: 'snapshot', after: ['members'] },
   { name: 'routines', orderBy: ['id'], mode: 'snapshot', after: ['members'] },

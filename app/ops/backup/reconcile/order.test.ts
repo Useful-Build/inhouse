@@ -14,7 +14,7 @@ import { memberStore } from '../../../server/db/members.ts'
 import { openStores } from '../../../server/db/stores.ts'
 import type { PersonDataAnswer } from '../../../server/do/brand-agent/ports.ts'
 import { seedBrand } from '../../../server/seed/seed.ts'
-import { retiredKindRow } from '../../../server/testing/retired-kind.ts'
+import { retiredTeamRow } from '../../../server/testing/retired-team-row.ts'
 import { planPersonDeletion, runPersonDeletion } from '../../delete/person.ts'
 import { addPerson } from '../../delete/test-support.ts'
 import { tables } from '../../tables/index.ts'
@@ -30,7 +30,7 @@ const e = env as Env & { RESTORE_DB: D1Database; TEST_MIGRATIONS: D1Migration[] 
 const T = 1_800_000_000_000
 const B = T + 3_600_000
 const at = (nowMs: number, actorId = SYSTEM_MEMBER_ID) => ({ actorId, requestId: `req-order-${nowMs}`, nowMs })
-const registry = tables.filter(t => ['members', 'settings', 'support_grants', 'audit_log', 'photos/', 'backups/', 'restore/', 'deletion-log/'].includes(t.name))
+const registry = tables.filter(t => ['members', 'settings', 'audit_log', 'photos/', 'backups/', 'restore/', 'deletion-log/'].includes(t.name))
 const rev = async (id: string) => (await e.DB.prepare('SELECT rev FROM members WHERE id = ?').bind(id).first<{ rev: number }>())?.rev as number
 const row = (id: string) => e.RESTORE_DB.prepare('SELECT status, role, pseudonymised_at_ms FROM members WHERE id = ?').bind(id).first()
 
@@ -55,8 +55,8 @@ beforeAll(async () => {
   expect(await store.remove({ id: members.leo, ifRev: await rev(members.leo) }, at(T + 1, members.admin))).toHaveProperty('ok')
   // Dana is deleted 30 s before the backup's point: inside the skew margin.
   marginRun = await deletePerson(members.dana, B - 30_000)
-  // An active row of the retired `inhouse` kind, restored with the rest: never an Admin.
-  const retired = await retiredKindRow(e.DB, { subject: 'sub-retired', email: 'ops@inhouse.example.test', nowMs: B - 10 })
+  // A retired team row (a removed Admin since 0902), restored with the rest: never an Admin who can act.
+  const retired = await retiredTeamRow(e.DB, { name: 'Inhouse team', nowMs: B - 10 })
   const manifest = await backup({ db: e.DB, bucket: e.FILES, nowMs: B })
   // After the backup: Yan joins as an Admin (no row in the restored database), removes the seed's only Admin, who is
   // then deleted.
@@ -102,7 +102,7 @@ it('with no active Admin left, the service row runs and approves it; the removed
 })
 
 it('applies SKEW_MARGIN_MS to BrandAgent recoveredAtMs and watermarkMs when recoveredAtMs < d1Point', async () => {
-  const doRegistry = tables.filter(t => ['members', 'settings', 'support_grants', 'audit_log', 'photos/', 'backups/', 'restore/', 'deletion-log/', 'BrandAgent'].includes(t.name))
+  const doRegistry = tables.filter(t => ['members', 'settings', 'audit_log', 'photos/', 'backups/', 'restore/', 'deletion-log/', 'BrandAgent'].includes(t.name))
   const liveAgent = e.BRAND_AGENT.getByName('skew-do-live')
   const recAgent = e.BRAND_AGENT.getByName('skew-do-rec')
   // Reset RESTORE_DB for this independent backup -> delete -> restore flow.

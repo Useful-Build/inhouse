@@ -429,7 +429,7 @@ describe('round 1 fixes', () => {
   })
 })
 
-describe('a record stored before the Admin\'s hand-off went (it holds `adminMaySignIn`) still loads and writes', () => {
+describe('a stored record with a key the record schema doesn\'t have', () => {
   /** A prepared record, then stored again with one extra key, as an older hub wrote it. */
   async function withExtra(extra: Record<string, unknown>): Promise<ConnWorld> {
     const w = world()
@@ -438,35 +438,10 @@ describe('a record stored before the Admin\'s hand-off went (it holds `adminMayS
     w.store(ID).put('record', { ...(w.raw(ID) as ConnectionRecord), ...extra })
     return w
   }
-  const reseed = (w: ConnWorld) => w.store(ID).put('record', { ...(w.raw(ID) as ConnectionRecord), adminMaySignIn: true })
 
-  it('the view omits it; pause, settings, trust and remove succeed, policyRev moves, and the key is gone once written', async () => {
-    const w = await withExtra({ adminMaySignIn: true })
-    const view = await G.getConnection(w.deps(), server, { actor: firstAdmin, accountId: ID })
-    expect(view).toMatchObject({ ok: true, value: { accountId: ID, policyRev: 1 } })
-    expect(view.ok && view.value).not.toHaveProperty('adminMaySignIn')
-
-    expect(await w.core(ID).setPaused(ID, true)).toEqual({ ok: true, value: { paused: true } })
-    expect(w.raw(ID)).toMatchObject({ paused: true, policyRev: 2 })
-    expect(w.raw(ID)).not.toHaveProperty('adminMaySignIn')
-
-    reseed(w)
-    expect(await w.core(ID).updateConnection({ accountId: ID, ifRev: 2, settings: { plain_tools: 'yes' } })).toMatchObject({ ok: true, value: { policyRev: 3 } })
-    expect(w.raw(ID)).not.toHaveProperty('adminMaySignIn')
-
-    reseed(w)
-    expect(await G.setTrusted(w.deps(), server, { actor: firstAdmin, accountId: ID, trusted: true, ifRev: 3 })).toEqual({ ok: true, value: { trusted: true, policyRev: 4 } })
-    expect(w.raw(ID)).toMatchObject({ trusted: true, policyRev: 4 })
-    expect(w.raw(ID)).not.toHaveProperty('adminMaySignIn')
-
-    reseed(w)
-    expect(await w.core(ID).removeConnection(ID)).toMatchObject({ ok: true, value: { revoked: true, generation: 2 } })
-    expect(w.raw(ID)).toMatchObject({ removed: true, reason: 'removed', policyRev: 5 })
-    expect(checkRecord(w.raw(ID) as ConnectionRecord)).toEqual({ ok: true })
-  })
-
-  it('any other unexpected key is still refused on write, the stored record untouched', async () => {
-    const w = await withExtra({ adminMayDelete: true })
+  // `adminMaySignIn` is the retired Admin hand-off's key: no load drops it any more.
+  it.each(['adminMaySignIn', 'adminMayDelete'])('is refused on write (%s), the stored record untouched', async key => {
+    const w = await withExtra({ [key]: true })
     const before = w.raw(ID)
     await expect(w.core(ID).setPaused(ID, true)).rejects.toThrow('failed its check')
     await expect(w.core(ID).updateConnection({ accountId: ID, ifRev: 1, settings: { plain_tools: 'yes' } })).rejects.toThrow('failed its check')

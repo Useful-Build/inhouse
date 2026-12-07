@@ -603,7 +603,7 @@ describe('a chat through the product', () => {
     // resolveTurnSettings (server/api/runs.ts), which give a turn its WebFetch hosts (null would be open fetch).
     const db = new DatabaseSync(':memory:')
     const migrations = fileURLToPath(new URL('../server/migrations/', import.meta.url))
-    for (const f of readdirSync(migrations).filter((f) => f.endsWith('.sql')).sort()) db.exec(readFileSync(migrations + f, 'utf8'))
+    for (const f of readdirSync(migrations).filter((f) => f.endsWith('.sql')).sort()) db.exec(`BEGIN;\n${readFileSync(migrations + f, 'utf8')}\nCOMMIT;`)
     const run = async (sql: string) => db.prepare(sql).all() as Record<string, unknown>[]
     const d1 = { prepare: (sql: string) => ({ bind: (...p: SQLInputValue[]) => ({ all: async () => ({ results: db.prepare(sql).all(...p) }), first: async () => db.prepare(sql).get(...p) ?? null }) }) }
     // Loaded by URL: the server's types are the Workers runtime's, which this (node) project doesn't carry; the code runs.

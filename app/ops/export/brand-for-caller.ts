@@ -80,7 +80,6 @@ export const BRAND_FOR_CALLER: Readonly<Record<string, CallerPolicy>> = {
     why: "routes 9 and 11: the brand's settings; route 7: the caller's own personal settings",
     where: c => ({ where: "owner = 'brand' OR owner = ?", params: [c.memberId] }),
   },
-  support_grants: { kind: 'whole', why: 'route 16: Admins read every grant' },
   // Routes 19 and 20: brand data, every line. One door: a Slack or bell send's line names the run that sent it; that run id
   // goes out only on the caller's own lines (it can lead to another person's chat).
   audit_log: {
@@ -163,8 +162,6 @@ export const BRAND_FOR_CALLER: Readonly<Record<string, CallerPolicy>> = {
   today_figure_days: { kind: 'whole', why: 'route 57\'s summary: brand data' },
   today_summaries: { kind: 'whole', why: 'route 57: brand data' },
   'deletion-log/': { kind: 'whole', why: 'member ids, keys and counts only, like the audit log' },
-  // Route 80: everyone reads requests.
-  team_requests: { kind: 'rows', why: 'route 80: every request', where: everyRow },
   // Routes 70 and 73: shared connection and channel metadata. Allowlist fields independently of the stored schema.
   connector_accounts: {
     kind: 'rows',
@@ -235,8 +232,8 @@ export const BRAND_FOR_CALLER: Readonly<Record<string, CallerPolicy>> = {
     kind: 'rows',
     why: 'routes 70 and 162: connection facts and the typed name and about line, without internal request ids',
     where: () => ({ where: '1', params: [] }),
-    project: ({ account_id, slug, name, about, transport, path, connector, state, trusted, admin_may_sign_in, paused, generation, policy_rev, removed, removed_at_ms }) =>
-      ({ account_id, slug, name, about, transport, path, connector, state, trusted, admin_may_sign_in, paused, generation, policy_rev, removed, removed_at_ms }),
+    project: ({ account_id, slug, name, about, transport, path, connector, state, trusted, paused, generation, policy_rev, removed, removed_at_ms }) =>
+      ({ account_id, slug, name, about, transport, path, connector, state, trusted, paused, generation, policy_rev, removed, removed_at_ms }),
   },
   tool_connection_tools: { kind: 'whole', why: 'route 168: a connected tool\'s tool names, hashes and review state' },
 }

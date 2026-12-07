@@ -82,8 +82,8 @@ describe('the registry guard (failure 2)', () => {
     expect(await code(backup({ db: env.DB, bucket: env.FILES, nowMs: T }))).toEqual(['unregistered_table', 'backup: unregistered_table (stray_table: in no registry entry)'])
   }))
   it('throws by name on a canonical table whose entry is gone', async () => {
-    const registry = realRegistry.filter(r => r.name !== 'support_grants')
-    expect(await code(backup({ db: env.DB, bucket: env.FILES, nowMs: T, registry }))).toEqual(['unregistered_table', 'backup: unregistered_table (support_grants: in no registry entry)'])
+    const registry = realRegistry.filter(r => r.name !== 'settings')
+    expect(await code(backup({ db: env.DB, bucket: env.FILES, nowMs: T, registry }))).toEqual(['unregistered_table', 'backup: unregistered_table (settings: in no registry entry)'])
   })
   it('throws by name on a rule for a derived table', () => withTable('CREATE VIRTUAL TABLE search_r USING fts5(body)', 'search_r', async () => {
     const rule = { name: 'search_r', orderBy: ['rowid'], mode: 'snapshot' as const }

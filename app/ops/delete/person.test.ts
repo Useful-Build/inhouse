@@ -1,11 +1,11 @@
 // Person deletion and the deletion log (P8 acceptance 3, decision Q3). Ways it can fail, written down first:
-//  1. it removes or changes anything of another person's, a brand setting or grant that only references the person,
+//  1. it removes or changes anything of another person's, a brand setting that only references the person,
 //     an audit line, the service rows, a backup or an earlier deletion-log entry;
 //  2. it leaves the person's name, email, title, subject, personal settings or photo objects (an orphan included);
 //  3. the dry run writes something, or counts other than what the run then removes;
 //  4. it acts on a plan made before a change (a new setting or photo nobody counted), or without a plan;
 //  5. a run that fails half way can't be finished, or a re-run changes anything more;
-//  6. it deletes the last active Admin, a retired team row or a service row, an unknown id, or puts a malformed id into a key;
+//  6. it deletes the last active Admin or a service row, an unknown id, or puts a malformed id into a key;
 //  7. any statement writes the audit log;
 //  8. a deletion isn't in the log, or the log holds a name, an email or content, or can't be listed after a watermark;
 //  9. a store registered later is skipped silently (no rule).
@@ -17,7 +17,7 @@ import { FORMER_MEMBER } from '../../server/db/members.ts'
 import { openStores } from '../../server/db/stores.ts'
 import { seedBrand } from '../../server/seed/seed.ts'
 import type { Seeded } from '../../server/seed/seed.ts'
-import { retiredKindRow } from '../../server/testing/retired-kind.ts'
+import { retiredTeamRow } from '../../server/testing/retired-team-row.ts'
 import { planExport, runExport } from '../export/export.ts'
 import { coreTables } from '../tables/core.ts'
 import { tables } from '../tables/index.ts'
@@ -27,7 +27,7 @@ import { planPersonDeletion, runPersonDeletion } from './person.ts'
 import type { DeletionDeps, PersonDeletionPlan } from './person.ts'
 import { deletionRules } from './rules.ts'
 import { deleteKeys, listAll } from './r2.ts'
-import { addGrant, addLine, addPerson, addPhoto, addSetting, readLines, recordingDb, snapshotAll, token, withoutLog, writesAudit } from './test-support.ts'
+import { addLine, addPerson, addPhoto, addSetting, readLines, recordingDb, snapshotAll, token, withoutLog, writesAudit } from './test-support.ts'
 import type { Snapshot } from './test-support.ts'
 
 const db = env.DB
@@ -45,7 +45,7 @@ let retired: string
 
 beforeAll(async () => {
   seeded = await seedBrand(db, openStores(env), BASE)
-  retired = await retiredKindRow(db, { subject: 'retired-team-sub', email: 'retired-team@example.test', nowMs: BASE })
+  retired = await retiredTeamRow(db, { name: 'Inhouse team', nowMs: BASE })
   // Something in the backup set and an earlier deletion-log entry, both of which must never change.
   await bucket.put('backups/d1/b1/manifest.json', '{"tables":[]}')
   await bucket.put('restore/r1/record.json', '{}')
@@ -66,11 +66,10 @@ const oracleCounts = (s: Snapshot, memberId: string) => ({
 })
 
 describe('refusals (failure 6)', () => {
-  it('refuses at plan, writing nothing: the last active Admin, a retired team row and service rows, unknown and malformed ids', async () => {
+  it('refuses at plan, writing nothing: the last active Admin and service rows, unknown and malformed ids', async () => {
     const before = await snapshotAll(db, bucket)
     const cases: [string, string][] = [
       [seeded.members.admin, 'last_admin'],
-      [retired, 'not_person'],
       [SYSTEM_MEMBER_ID, 'not_person'],
       ['m_smoke', 'not_person'],
       ['m_nobodyhasthisid', 'not_found'],
@@ -108,12 +107,11 @@ describe('refusals (failure 6)', () => {
   })
 })
 
-/** Generated people, with personal and brand settings, grants, audit lines and photos that reference them. */
+/** Generated people, with personal and brand settings, audit lines and photos that reference them, and a retired team row. */
 const worldArb = fc.record({
   people: fc.array(fc.record({ role: fc.constantFrom('member' as const, 'admin' as const), status: fc.constantFrom('invited' as const, 'active' as const, 'removed' as const) }), { minLength: 1, maxLength: 4 }),
   personal: fc.array(fc.nat(), { maxLength: 6 }),
   brand: fc.array(fc.tuple(fc.nat(), fc.nat(), fc.boolean()), { maxLength: 4 }),
-  grants: fc.array(fc.tuple(fc.nat(), fc.option(fc.nat(), { nil: null })), { maxLength: 3 }),
   lines: fc.array(fc.tuple(fc.nat(), fc.nat(), fc.nat()), { maxLength: 4 }),
   photos: fc.array(fc.nat(), { maxLength: 4 }),
   pick: fc.nat(),
@@ -130,7 +128,6 @@ async function build(w: WorldSpec): Promise<World> {
   const at = (n: number) => ids[n % ids.length]
   for (const n of w.personal) await addSetting(db, at(n), 'Dark', at(n), clock)
   for (const [a, b, approver] of w.brand) await addSetting(db, 'brand', approver ? at(a) : 'USD', at(b), clock)
-  for (const [a, b] of w.grants) await addGrant(db, at(a), b === null ? null : at(b), clock)
   for (const [a, b, c] of w.lines) await addLine(db, at(a), at(b), { memberId: at(c), value: at(a) }, clock)
   const markers: Record<string, string[]> = {}
   for (const n of w.photos) (markers[at(n)] ??= []).push((await addPhoto(db, bucket, at(n))).marker)

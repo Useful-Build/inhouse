@@ -4,8 +4,8 @@
 //  2. a person's export holds another person's personal memories, personal settings, photo or chats (their messages,
 //     tool calls, files and file bytes);
 //  3. (retired: one actor signs in, so every export is a person's);
-//  4. `members` holds a sign-in subject, a retired team row or a service row, or a field the Members page (route 3,
-//     `memberRecord`) doesn't show;
+//  4. `members` holds a sign-in subject or a service row, or a field the Members page (route 3, `memberRecord`) doesn't
+//     show, or a retired team row as anything but the removed Admin with no email it is;
 //  5. the caller's own data or the brand's shared data is missing;
 //  6. the header doesn't say how much of each store the caller got;
 //  7. (Stage 2 A1) an Admin's export misses a member's private skill (routes 79, 84);
@@ -25,7 +25,7 @@ import { recordActivity } from '../../server/activity/store.ts'
 import { insertRoutine, insertSlot, routine } from '../../server/routines/test-kit.ts'
 import { seedBrand } from '../../server/seed/seed.ts'
 import type { Seeded } from '../../server/seed/seed.ts'
-import { retiredKindRow } from '../../server/testing/retired-kind.ts'
+import { retiredTeamRow } from '../../server/testing/retired-team-row.ts'
 import { addPhoto, addSetting, readLines, token } from '../delete/test-support.ts'
 import { tables } from '../tables/index.ts'
 import { BRAND_FOR_CALLER, P5_EXPORT_EXCLUSIONS } from './brand-for-caller.ts'
@@ -35,9 +35,9 @@ import { planExport, runExport } from './export.ts'
 const db = env.DB
 const bucket = env.FILES as R2Bucket
 const BASE = 1_800_000_000_000
-const RETIRED_EMAIL = 'retired-team@example.test'
 const d = () => ({ db, bucket, at: { actorId: 'm_system', requestId: `req-${token()}`, nowMs: BASE } })
 let seeded: Seeded
+let retired: string
 
 /** One person's private things, each marked with a text no one else's holds. */
 interface Private { chat: string; memory: string; setting: string; photo: string; fileKey: string; mark: string }
@@ -64,19 +64,17 @@ async function addPrivate(memberId: string): Promise<Private> {
 const BRAND_FACT = `BRANDFACT${token()}`
 const WAITING_FACT = `WAITINGFACT${token()}`
 const FORGOTTEN_FACT = `FORGOTTENFACT${token()}`
-const REQUEST = `REQUEST${token()}`
 const PRIVATE_SKILL = `PRIVATESKILL${token()}`
 const TEAM_SKILL = `TEAMSKILL${token()}`
 
 beforeAll(async () => {
   seeded = await seedBrand(db, openStores(env), BASE)
-  await retiredKindRow(db, { subject: 'retired-team-sub', email: RETIRED_EMAIL, nowMs: BASE })
+  retired = await retiredTeamRow(db, { name: 'Inhouse team', nowMs: BASE })
   for (const id of [seeded.members.admin, seeded.members.dana, seeded.members.leo]) own[id] = await addPrivate(id)
   const fact = (text: string, status: string) => db.prepare("INSERT INTO memories (id, scope, owner_id, text, status, created_by, created_at_ms, updated_at_ms) VALUES (?, 'brand', NULL, ?, ?, ?, ?, ?)")
     .bind(`mem_${token()}`, text, status, seeded.members.dana, BASE, BASE)
   await db.batch([
     fact(BRAND_FACT, 'active'), fact(WAITING_FACT, 'waiting'), fact(FORGOTTEN_FACT, 'forgotten'),
-    db.prepare("INSERT INTO team_requests (id, kind, text, requested_by, status, created_at_ms, updated_at_ms) VALUES (?, 'tool', ?, ?, 'open', ?, ?)").bind(`tr_${token()}`, REQUEST, seeded.members.dana, BASE, BASE),
     ...([[PRIVATE_SKILL, 'private'], [TEAM_SKILL, 'team']] as const).map(([body, visibility]) => db.prepare(
       "INSERT INTO brand_skills (id, name, description, body, created_by, created_at_ms, updated_by, updated_at_ms, visibility) VALUES (?, ?, 'Invented skill', ?, ?, ?, ?, ?, ?)",
     ).bind(`bs_${token()}`, `skill-${token().toLowerCase()}`, body, seeded.members.dana, BASE, seeded.members.dana, BASE, visibility)),
@@ -134,12 +132,12 @@ describe('every exported store declares how (failure 1)', () => {
 
   // A connection's copy goes to the caller with its facts and text, never the internal request id.
   it('exports the tools connected by address without the request id', async () => {
-    await db.prepare(`INSERT OR REPLACE INTO tool_connections (account_id, slug, name, about, transport, path, state, trusted, admin_may_sign_in, paused, generation, policy_rev, synced_at_ms, req_id)
-      VALUES ('mcp:exportdesk', 'exportdesk', 'Desk', 'Tickets', 'https', 'key', 'live', 0, 1, 0, 2, 3, ?, 'connection-request-marker')`).bind(BASE).run()
+    await db.prepare(`INSERT OR REPLACE INTO tool_connections (account_id, slug, name, about, transport, path, state, trusted, paused, generation, policy_rev, synced_at_ms, req_id)
+      VALUES ('mcp:exportdesk', 'exportdesk', 'Desk', 'Tickets', 'https', 'key', 'live', 0, 0, 2, 3, ?, 'connection-request-marker')`).bind(BASE).run()
     const { rows, text } = await exportFor({ kind: 'person', memberId: seeded.members.admin })
     expect(rows('tool_connections').find(r => r.account_id === 'mcp:exportdesk')).toEqual({
       account_id: 'mcp:exportdesk', slug: 'exportdesk', name: 'Desk', about: 'Tickets', transport: 'https', path: 'key', connector: null, state: 'live',
-      trusted: 0, admin_may_sign_in: 1, paused: 0, generation: 2, policy_rev: 3, removed: null, removed_at_ms: null,
+      trusted: 0, paused: 0, generation: 2, policy_rev: 3, removed: null, removed_at_ms: null,
     })
     expect(text).not.toContain('request-marker')
   })
@@ -164,7 +162,6 @@ describe('an Admin\'s export (failures 2, 4, 5 and 6)', () => {
     expect(x.keys('photos/')).toEqual([mine.photo])
     expect(x.rows('memories').map(r => r.text)).toEqual(expect.arrayContaining([mine.memory, BRAND_FACT, WAITING_FACT]))
     expect(x.rows('settings').map(r => JSON.parse(r.value_json as string))).toEqual(expect.arrayContaining([mine.setting, 'BRANDSETTING']))
-    expect(x.rows('team_requests').find(r => r.text === REQUEST)).toMatchObject({ requested_by: seeded.members.dana })
     // 7: every skill, a member's private one included, as routes 79 and 84 show an Admin.
     expect(x.rows('brand_skills').map(r => r.body)).toEqual(expect.arrayContaining([PRIVATE_SKILL, TEAM_SKILL]))
     // 2: never another person's.
@@ -176,12 +173,12 @@ describe('an Admin\'s export (failures 2, 4, 5 and 6)', () => {
     const people = (await db.prepare("SELECT * FROM members WHERE kind = 'person' ORDER BY id").all<MemberRow>()).results
     expect(x.rows('members')).toEqual(people.map(memberRecord))
     expect(x.rows('members').some(r => 'subject' in r)).toBe(false)
-    // No one's sign-in subject; no retired team row or service row, so no retired row's email.
+    // No one's sign-in subject; no service row; the retired team row only as a removed Admin with no email.
     const subjects = (await db.prepare('SELECT subject FROM members WHERE subject IS NOT NULL').all<{ subject: string }>()).results
     expect(subjects.length).toBeGreaterThan(0)
     for (const s of subjects) expect(x.text.includes(`"${s.subject}"`), s.subject).toBe(false)
-    expect(await db.prepare('SELECT kind FROM members WHERE email_norm = ?').bind(RETIRED_EMAIL).first('kind')).toBe('inhouse')
-    expect(x.text.includes(RETIRED_EMAIL)).toBe(false)
+    expect(x.rows('members').some(r => r.id === 'm_system' || r.id === 'm_smoke')).toBe(false)
+    expect(x.rows('members').find(r => r.id === retired)).toEqual({ id: retired, name: 'Inhouse team', email: null, title: null, role: 'admin', status: 'removed', photo: null, rev: 1 })
     // 6: the header marks each store.
     const marks = Object.fromEntries((x.lines[0].stores as { name: string; included: string }[]).map(s => [s.name, s.included]))
     expect(x.lines[0]).toMatchObject({ format: 1, kind: 'brandForCaller', memberId: me })

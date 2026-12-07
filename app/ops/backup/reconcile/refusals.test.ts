@@ -5,7 +5,7 @@
 //  2. a Durable Object a deletion reaches has no recorded recovery time, and the replay guesses one;
 //  3. the record schema takes `restored` without each step, or `reconciled: true` without `restored`;
 //  4. a deletion logged after the replay read the log is lost because the confirm doesn't look;
-//  5. a member who isn't an active Admin confirms or approves (a retired `inhouse` row included);
+//  5. a member who isn't an active Admin confirms or approves (a retired team row included);
 //  6. the reconcile goes on (or appends audit lines) when the FTS rebuild, its first step, didn't rebuild;
 //  7. (review M1) a run a `refused` entry stopped is replayed (here: pseudonymising the last Admin);
 //  8. (review L2) a record write lands over a record another run wrote since it was read;
@@ -19,7 +19,7 @@ import { deletionLogKey, restoreKey } from '../../../server/db/r2-keys.ts'
 import { openStores } from '../../../server/db/stores.ts'
 import type { PersonDataAnswer } from '../../../server/do/brand-agent/ports.ts'
 import { seedBrand } from '../../../server/seed/seed.ts'
-import { retiredKindRow } from '../../../server/testing/retired-kind.ts'
+import { retiredTeamRow } from '../../../server/testing/retired-team-row.ts'
 import { newRunId, writeLogEntry } from '../../delete/log.ts'
 import { planPersonDeletion, runPersonDeletion } from '../../delete/person.ts'
 import { tables } from '../../tables/index.ts'
@@ -34,7 +34,7 @@ import { readRecord, writeRecord } from './record.ts'
 const e = env as Env & { RESTORE_DB: D1Database; TEST_MIGRATIONS: D1Migration[] }
 const T = 1_800_000_000_000
 const at = (nowMs: number, actorId = SYSTEM_MEMBER_ID) => ({ actorId, requestId: `req-refuse-${nowMs}`, nowMs })
-const NAMES = ['members', 'settings', 'support_grants', 'audit_log', 'photos/', 'backups/', 'restore/', 'deletion-log/']
+const NAMES = ['members', 'settings', 'audit_log', 'photos/', 'backups/', 'restore/', 'deletion-log/']
 const runners = () => ({ BrandAgent: brandAgentRunner(e.BRAND_AGENT.getByName('refusals') as unknown as { personData(p: { personId: string; mode: 'count' | 'delete' }): Promise<PersonDataAnswer> }) })
 let ids: { admin: string; dana: string; retired: string }
 let record: RestoreRecord
@@ -47,7 +47,7 @@ const confirm = (nowMs: number, actorId: string, approvedBy: string) => confirmR
 beforeAll(async () => {
   await applyD1Migrations(e.RESTORE_DB, e.TEST_MIGRATIONS)
   const { members } = await seedBrand(e.DB, openStores(e), T)
-  ids = { admin: members.admin, dana: members.dana, retired: await retiredKindRow(e.DB, { subject: 'sub-retired', email: 'ops@inhouse.example.test', nowMs: T }) }
+  ids = { admin: members.admin, dana: members.dana, retired: await retiredTeamRow(e.DB, { name: 'Inhouse team', nowMs: T }) }
   const manifest = await backup({ db: e.DB, bucket: e.FILES, nowMs: T + 10 })
   const deps = { db: e.DB, bucket: e.FILES, at: at(T + 20), clock: () => T + 20, registry: tables.filter(t => NAMES.includes(t.name)) }
   const plan = await planPersonDeletion(deps, { memberId: ids.dana })
@@ -167,7 +167,7 @@ it('skips a refused run (the Admin stays as restored), refuses a deletion logged
   expect(ok.ok.reconcile?.replay).toMatchObject({ skippedRefused: [refusedRun] })
   expect(ok.ok.reconcile?.replay?.runs.map(r => r.kind)).toEqual(['person'])
   expect(await row(ids.admin)).toEqual(adminBefore)
-  // While an Admin is active, the actor and the approver must each be one: a deleted person, a retired `inhouse` row or
+  // While an Admin is active, the actor and the approver must each be one: a deleted person, a retired team row or
   // the service row is refused either way round.
   for (const other of [ids.dana, ids.retired, SYSTEM_MEMBER_ID]) {
     expect(await confirm(T + 61, other, ids.admin), other).toMatchObject({ refused: 'not_admin' })

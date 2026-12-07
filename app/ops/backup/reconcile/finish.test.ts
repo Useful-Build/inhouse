@@ -26,7 +26,7 @@ import { openStores } from '../../../server/db/stores.ts'
 import type { PersonDataAnswer } from '../../../server/do/brand-agent/ports.ts'
 import { memberStore } from '../../../server/db/members.ts'
 import { seedBrand } from '../../../server/seed/seed.ts'
-import { retiredKindRow } from '../../../server/testing/retired-kind.ts'
+import { retiredTeamRow } from '../../../server/testing/retired-team-row.ts'
 import { writeLogEntry } from '../../delete/log.ts'
 import { planPersonDeletion, runPersonDeletion } from '../../delete/person.ts'
 import { addLine, addPerson, addPhoto, addSetting } from '../../delete/test-support.ts'
@@ -45,7 +45,7 @@ const T = 1_800_000_000_000
 const B = T + 3_600_000
 const at = (nowMs: number, actorId = SYSTEM_MEMBER_ID) => ({ actorId, requestId: `req-finish-${nowMs}`, nowMs })
 /** P2's stores and the BrandAgent: what G2's person deletion runs on today (C1's runners for the rest aren't built). */
-const NAMES = ['members', 'settings', 'support_grants', 'audit_log', 'photos/', 'backups/', 'restore/', 'deletion-log/']
+const NAMES = ['members', 'settings', 'audit_log', 'photos/', 'backups/', 'restore/', 'deletion-log/']
 const g2Registry = tables.filter(t => NAMES.includes(t.name))
 const replayRegistry = tables.filter(t => [...NAMES, 'BrandAgent'].includes(t.name))
 /** The target's audit lines past the backup, this restore's own placeholder lines aside. */
@@ -90,7 +90,7 @@ beforeAll(async () => {
   // Ana and Kai are Admins at the backup; after it Ana is removed and Kai demoted.
   const ana = (await addPerson(e.DB, { role: 'admin', status: 'active' }, seeded.members.admin, T)).id
   const kai = (await addPerson(e.DB, { role: 'admin', status: 'active' }, seeded.members.admin, T)).id
-  ids = { admin: seeded.members.admin, dana: seeded.members.dana, leo: seeded.members.leo, retired: await retiredKindRow(e.DB, { subject: 'sub-retired', email: 'ops@inhouse.example.test', nowMs: T }), ana, kai }
+  ids = { admin: seeded.members.admin, dana: seeded.members.dana, leo: seeded.members.leo, retired: await retiredTeamRow(e.DB, { name: 'Inhouse team', nowMs: T }), ana, kai }
   for (const id of [ids.dana, ids.leo]) {
     await addSetting(e.DB, id, 'mine', id, T)
     await agentRows(id)

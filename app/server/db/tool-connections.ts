@@ -46,7 +46,6 @@ export interface ToolConnectionRow {
   connector: string | null
   state: z.infer<typeof ConnectionStateSchema>
   trusted: 0 | 1
-  admin_may_sign_in: 0 | 1
   paused: 0 | 1
   generation: number
   policy_rev: number
@@ -154,14 +153,13 @@ export function sameFacts(row: ToolConnectionRow, c: ConnectionFacts): boolean {
 }
 
 const FACT_COLUMNS = [
-  'transport', 'path', 'connector', 'state', 'trusted', 'admin_may_sign_in', 'paused', 'generation', 'policy_rev',
+  'transport', 'path', 'connector', 'state', 'trusted', 'paused', 'generation', 'policy_rev',
   'list_fetched_at_ms', 'list_ttl_ms', 'list_complete', 'synced_at_ms',
 ] as const
 /** Each fact column set from the incoming facts only where they are FRESH; otherwise kept. */
 const freshFacts = () => FACT_COLUMNS.map(k => `${k} = CASE WHEN ${FRESH} THEN excluded.${k} ELSE tool_connections.${k} END`).join(', ')
-// `admin_may_sign_in` is always 0: the Admin's hand-off is gone, and the column (NOT NULL, no default) stays until its drop.
 const factValues = (c: ConnectionFacts, nowMs: number) => [
-  c.transport, c.path, c.connector, c.state, bit(c.trusted), 0, bit(c.paused), c.generation, c.policyRev,
+  c.transport, c.path, c.connector, c.state, bit(c.trusted), bit(c.paused), c.generation, c.policyRev,
   c.list?.fetchedAtMs ?? null, c.list?.ttlMs ?? null, c.list === null ? null : bit(c.list.complete), nowMs,
 ]
 

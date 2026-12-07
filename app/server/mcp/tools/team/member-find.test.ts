@@ -31,14 +31,13 @@ async function call(args: Record<string, unknown>, s = scope(), deps: ToolDeps =
 const people = (r: ToolResult) => dataOf(r).people as FoundPerson[]
 
 let joined = 0
-type Row = { id: string; name: string | null; kind?: 'person' | 'inhouse'; role?: 'member' | 'admin' | null; status?: 'invited' | 'active' | 'removed'; email?: string; title?: string }
+type Row = { id: string; name: string | null; role?: 'member' | 'admin' | null; status?: 'invited' | 'active' | 'removed'; email?: string; title?: string }
 async function add(r: Row): Promise<void> {
-  const kind = r.kind ?? 'person'
   await db.prepare(
     `INSERT INTO members (id, kind, role, status, name, title, email_norm, created_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (id) DO UPDATE SET kind = excluded.kind, role = excluded.role, status = excluded.status, name = excluded.name,
         title = excluded.title, email_norm = excluded.email_norm, created_at_ms = excluded.created_at_ms`,
-  ).bind(r.id, kind, kind === 'person' ? (r.role ?? 'member') : null, r.status ?? 'active', r.name, r.title ?? null, r.email ?? null, ++joined).run()
+  ).bind(r.id, 'person', r.role ?? 'member', r.status ?? 'active', r.name, r.title ?? null, r.email ?? null, ++joined).run()
 }
 
 // Storage is this file's own (not per test): each test starts from a team of the asker only, and `add` overwrites a row.
@@ -64,7 +63,7 @@ describe('member_find', () => {
     await add({ id: 'm_m3t_five', name: 'María de los Ángeles García' })
     await add({ id: 'm_m3t_inv', name: 'Ivy Invited', status: 'invited' })
     await add({ id: 'm_m3t_gone', name: 'Rex Removed', status: 'removed' })
-    await add({ id: 'm_m3t_team', name: 'Inhouse Helper', kind: 'inhouse' })
+    await add({ id: 'm_m3t_team', name: 'Inhouse Helper', role: 'admin', status: 'removed' })
     const r = await call({})
     expect(r.isError).toBeUndefined()
     expect(people(r)).toEqual([

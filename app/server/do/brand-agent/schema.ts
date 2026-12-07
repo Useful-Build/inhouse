@@ -145,14 +145,6 @@ export function createAgentTables(sql: SqlStorage): void {
     json TEXT NOT NULL, PRIMARY KEY (turn_id, n))`)
   sql.exec(`CREATE TABLE IF NOT EXISTS authority (kind TEXT NOT NULL CHECK (kind IN ('member')), id TEXT NOT NULL,
     at_ms INTEGER NOT NULL, PRIMARY KEY (kind, id))`)
-  // One door (plan 5.3): the support grant is gone. An object made before keeps its old CHECK (it allows 'grant' too) and
-  // may hold ended-grant rows and `grant-expiry` tasks; both go here, once each start (idempotent). A task of a kind the
-  // registry no longer knows would be quarantined and turn the runs signal red. `due_tasks` is the scheduler's table
-  // (absent on a new object until the scheduler makes it). PR 11 deletes these lines.
-  sql.exec("DELETE FROM authority WHERE kind = 'grant'")
-  if (sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'due_tasks'").toArray().length > 0) {
-    sql.exec("DELETE FROM due_tasks WHERE kind = 'grant-expiry'")
-  }
   sql.exec(`CREATE TABLE IF NOT EXISTS model_calls (turn_id TEXT NOT NULL, call_id TEXT NOT NULL, n INTEGER NOT NULL,
     model TEXT NOT NULL, input_tokens INTEGER NOT NULL, max_tokens INTEGER NOT NULL, modifiers_json TEXT NOT NULL,
     worst_micro INTEGER NOT NULL,

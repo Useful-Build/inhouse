@@ -43,7 +43,6 @@ it('restores the seeded brand plus generated rows exactly, and the target works 
   const gen = fc.sample(generatedArb(Object.values(seeded.members)), { seed, numRuns: 1 })[0]
   await insertRows(e.DB, 'members', gen.members)
   await insertRows(e.DB, 'settings', gen.settings)
-  await insertRows(e.DB, 'support_grants', gen.grants)
   await insertRows(e.DB, 'audit_log', gen.audit)
   // Half the photo keys have their object; the other half are reported missing.
   const photoKeys = gen.members.map(m => m.photo_key).filter((k): k is string => typeof k === 'string').sort()

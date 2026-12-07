@@ -18,7 +18,7 @@ let u = 0
 
 const row = (s: string, r: { generation: number; policyRev: number; fetchedAtMs: number | null; syncedAtMs: number; removed: 'removed' | 'absent' | null }): ToolConnectionRow => ({
   account_id: `mcp:${s}`, slug: s, name: s, about: '', transport: 'https', path: 'none', connector: null, state: 'live', trusted: 0,
-  admin_may_sign_in: 0, paused: 0, generation: r.generation, policy_rev: r.policyRev, list_fetched_at_ms: r.fetchedAtMs, list_ttl_ms: r.fetchedAtMs === null ? null : 60_000,
+  paused: 0, generation: r.generation, policy_rev: r.policyRev, list_fetched_at_ms: r.fetchedAtMs, list_ttl_ms: r.fetchedAtMs === null ? null : 60_000,
   list_complete: r.fetchedAtMs === null ? null : 1, prepared_generation: null, synced_at_ms: r.syncedAtMs, removed: r.removed, removed_at_ms: r.removed === null ? null : T,
   req_id: 'seeded', rev: 1,
 })

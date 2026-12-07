@@ -5,8 +5,8 @@
 //  3. two first sign-ins at once both bind;
 //  4. some sequence of role changes and removals leaves no active Admin;
 //  5. a change applies while its audit line fails (not one transaction);
-//  6. a sign-in yields a service principal, or an old row of the retired `inhouse` kind blocks the same person (or
-//     takes the place of their invite);
+//  6. a sign-in yields a service principal, or a retired team row (a removed Admin since 0902) takes an invite, a
+//     sign-in or the place of a person's invite;
 //  7. pseudonymising loses the id or edits the audit log, or keeps the Access subject (the same identity, invited again,
 //     would then be refused as removed instead of binding the new invite).
 import { fc, test } from '@fast-check/vitest'
@@ -16,7 +16,7 @@ import { SYSTEM_MEMBER_ID } from './ids.ts'
 import { memberStore } from './members.ts'
 import { stmt, type Stmt } from './sql.ts'
 import { openStores } from './stores.ts'
-import { retiredKindRow } from '../testing/retired-kind.ts'
+import { retiredTeamRow } from '../testing/retired-team-row.ts'
 import { at, brokenAudit, lastLineId, linesSince, person, reqId, reset, snapshot } from './test-support.ts'
 
 const db = env.DB
@@ -74,10 +74,10 @@ describe('sign-in binding (failures 1, 2, 6)', () => {
     expect(bound.map(l => JSON.parse(l.args_json))).toEqual([{ memberId: other.ok.memberId, replaces: id }])
   })
 
-  it('a person whose subject sits on an old `inhouse` row binds an Admin invite, and the old row stays as it was', async () => {
+  it('a retired team row takes no invite and no sign-in: an Admin invite gets a new row and binds, and the old row stays as it was', async () => {
     const email = `d${uniq()}@example.test`
     const subject = `si-${email}`
-    const old = await retiredKindRow(db, { subject, email, nowMs: T - 1 })
+    const old = await retiredTeamRow(db, { name: 'Inhouse team', nowMs: T - 1 })
     const kept = await row(old)
     // With no invite the old row lets nobody in.
     expect(await signIn(subject, email)).toEqual({ refused: 'not_invited' })
@@ -86,11 +86,10 @@ describe('sign-in binding (failures 1, 2, 6)', () => {
     const bound = await signIn(subject, email)
     expect(bound).toEqual({ ok: { kind: 'person', memberId: invited.ok.id, role: 'admin', subject, requestId: expect.any(String) } })
     expect(await signIn(subject, email)).toMatchObject({ ok: { memberId: invited.ok.id } })
+    expect(invited.ok.id).not.toBe(old)
     expect(await row(old)).toEqual(kept)
-    // The members list holds the person once and never the old row.
-    const listed = (await stores.members.list({ limit: 100, afterId: null })).items.map(m => m.id)
-    expect(listed).toContain(invited.ok.id)
-    expect(listed).not.toContain(old)
+    // History still names the old row, as the removed Admin it is.
+    expect(await stores.members.get(old)).toMatchObject({ name: 'Inhouse team', email: null, role: 'admin', status: 'removed' })
   })
 })
 

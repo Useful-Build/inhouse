@@ -94,12 +94,6 @@ export class SignInCoreConnections extends SignInCoreRecord {
       log('hub_internal', { accountId, code: 'account_mismatch' })
       throw new Error("another account's connection record")
     }
-    // A record written before the Admin's hand-off went still holds its right; dropped on read, so the strict check on
-    // the next write passes. The record schema no longer has the key.
-    if (!raw.removed && 'adminMaySignIn' in raw) {
-      const { adminMaySignIn: _old, ...rest } = raw as ConnectionRecord & { adminMaySignIn?: unknown }
-      return rest
-    }
     return raw
   }
 
