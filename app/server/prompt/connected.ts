@@ -231,7 +231,6 @@ export function turnPromptDeps(env: { DB: D1Database; HUB_CONNECT?: unknown; HUB
     delivery: env.HUB_DELIVERY !== undefined,
     channels: async () => (await listedChannels(env.DB)).map(c => c.name),
     operations: () => enabledOperations(env.DB),
-    // N51: off in this build, the hub lists no connection, so the copy (which the sync no longer refreshes) names none.
     connections: async () => promptConnections(env.DB, await hubWrites()),
   }
 }

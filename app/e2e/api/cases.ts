@@ -217,7 +217,7 @@ export const CASES: Record<string, RouteCase> = {
     json: { enabled: false, perDayMax: 1, unitsMax: 1, bulkThreshold: 1, batchMax: 1, ifRev: null }, passes: 404,
   },
   // Stage 1 M4 (section 6; M4-R2, M4-D, M4-L), rows 160 to 169 and 171: a tool connected by address. Connections are on in
-  // the test build. Prepare, edit and detect empty bodies are 400 before any hub call or write; a connection id
+  // every build. Prepare, edit and detect empty bodies are 400 before any hub call or write; a connection id
   // nobody has is 404 to read, check, trust (M4-L, valid body, nothing written), and remove.
   'POST /api/tools/connections/detect': { design: d('technical', ['admin', 'inhouse']), path: '/api/tools/connections/detect', json: {}, passes: 400 },
   'POST /api/tools/connections': { design: d('technical', ['admin', 'inhouse']), path: '/api/tools/connections', json: {}, passes: 400 },

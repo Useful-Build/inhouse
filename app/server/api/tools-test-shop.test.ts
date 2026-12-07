@@ -32,8 +32,8 @@ beforeEach(async () => {
 })
 
 describe('route 70 and the turn prompt read the same account', () => {
-  // The Tools route's precheck and a turn's prompt resolve the same account. With the build switched on
-  // and a row set, both reads reach HUB_CONNECT with the same override; with none, neither carries one. The writes (pause,
+  // The Tools route's precheck and a turn's prompt resolve the same account. With a row
+  // set, both reads reach HUB_CONNECT with the same override; with none, neither carries one. The writes (pause,
   // disconnect) are the binding's own.
   it('route 70\'s gateway and the turn prompt\'s deps both carry the override to HUB_CONNECT (the same account)', async () => {
     const { gateway, calls } = recordingConnect()
