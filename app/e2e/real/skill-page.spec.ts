@@ -103,5 +103,5 @@ test("A skill's page says only the skill's own words and the page's fixed labels
   // The list line is the file's description, word for word.
   expect(words).toContain(descriptionOf('pdf'))
   // "Made by" is said once: in the side rail, not again under the title.
-  expect(words.filter(w => /made by|by the inhouse team/i.test(w))).toEqual(['Made by'])
+  expect(words.filter(w => /made by|by inhouse/i.test(w))).toEqual(['Made by'])
 })

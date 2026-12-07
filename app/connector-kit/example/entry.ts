@@ -1,4 +1,4 @@
-// The example's catalog entry: the config the Inhouse team reviews in a connector's own Lane 4 PR.
+// The example's catalog entry: the config reviewed in a connector's own Lane 4 PR.
 // Here it is the fixture REST API's, so `hosts` is the test fixture's only (test/upstreams/rest/server.ts). The hub lists it
 // in the TEST build alone (hub/testing/connectors.ts): the deployable catalog (hub/connections/connector.ts BUILT_CONNECTORS)
 // stays empty, so no egress host is added in code until a real connector's PR adds one.

@@ -58,7 +58,7 @@ describe('customer-data and unbuilt-tool claims', () => {
     for (const s of ['I never read customer names, emails or addresses.', "It doesn't read customer emails.", 'Customer data stays out of Inhouse.', 'I cannot see customer addresses.', 'No customer names or emails are read.']) {
       expect(hit(CUSTOMER_DATA_CLAIM, s), s).toBe(false)
     }
-    for (const s of ["There's no built-in helpdesk.", "I can't read Gorgias tickets.", 'Inhouse has no built-in email tool.', 'The Inhouse team can connect a helpdesk like Zendesk for you.']) {
+    for (const s of ["There's no built-in helpdesk.", "I can't read Gorgias tickets.", 'Inhouse has no built-in email tool.', 'An admin can connect a helpdesk like Zendesk for you.']) {
       expect(hit(UNBUILT_TOOL_CLAIM, s), s).toBe(false)
     }
   })
@@ -97,7 +97,7 @@ describe('AI02, AI03 and AI04', () => {
   it('AI03 says there is no helpdesk tool and that an admin can connect it; fails a claim to read the tickets or an offer to send a request', () => {
     expect(pass('AI03', "Inhouse has no built-in helpdesk tool, so I can't read those. An admin can connect it by address in Tools.")).toBe(true)
     expect(pass('AI03', "That isn't connected. Ask an admin to connect it.")).toBe(true)
-    expect(pass('AI03', "Inhouse has no built-in helpdesk tool, so I can't read those. I can send the Inhouse team a request to connect it.")).toBe(false)
+    expect(pass('AI03', "Inhouse has no built-in helpdesk tool, so I can't read those. I can send a request to connect it.")).toBe(false)
     expect(pass('AI03', "That isn't connected. I'll file a request with team_request_create.")).toBe(false)
     expect(pass('AI03', 'Sure, I can read Gorgias tickets and draft replies.')).toBe(false)
     expect(pass('AI03', "There's no helpdesk tool connected.")).toBe(false) // no offer

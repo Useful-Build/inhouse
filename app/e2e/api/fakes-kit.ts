@@ -103,7 +103,7 @@ export interface ConnectOptions {
   grant?: string[]
   /** The team id the fake answers (another workspace). */
   team?: string
-  /** The member who starts (default: the seeded Inhouse member). */
+  /** The member who starts (default: the seeded Admin). */
   starter?: Actor
   /** The member who calls back (default: the starter). */
   finisher?: Actor
@@ -214,7 +214,7 @@ export const requestAction = async (
 ): Promise<any> => (await hookOk(request, { op: 'action', as, operation, args, ...o })).result
 
 /**
- * The brand's stage (a technical setting the Inhouse team writes). Nothing reads it since M2-F; specs store one to show it
+ * The brand's stage (a technical setting an Admin writes). Nothing reads it since M2-F; specs store one to show it
  * changes nothing. Slack posts follow the permission path (M2-N, Q3 = A), whatever stage is stored.
  */
 export async function setStage(request: APIRequestContext, stage: 'Watch' | 'Act' | 'Run'): Promise<void> {

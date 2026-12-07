@@ -87,10 +87,10 @@ The block below is generated from the table registry (`app/ops/tables`) by `data
 
 ## Terms
 
-- **Retention**: `chats` and `steps` follow the brand's Data and access settings (default 12 months). The audit log and
+- **Retention**: `chats` and `steps` follow the brand's Data and privacy settings (default 12 months). The audit log and
   the deletion log are never shortened. Backups are kept 30 days by the bucket's lifecycle rule, so a deleted person
   leaves them within that window.
-- **Export**: "Export everything" (Data and access, route 95, Admins only) holds the stores marked yes, for the Admin asking: the
+- **Export**: "Export workspace data" (Data and privacy, route 95, Admins only) holds the stores marked yes, for the Admin asking: the
   brand's shared data whole (the audit log, the deletion log, usage, activity, routines, Today, the Library,
   brand skills, and the retired tables below) and only the brand's own part of the rest: brand settings and memory (active or
   waiting), and the caller's own personal settings, memories, photo and chats (with their messages, tool calls, files
@@ -100,7 +100,7 @@ The block below is generated from the table registry (`app/ops/tables`) by `data
   master plan standing decision 10). The ops CLI's brand export holds every store marked yes, whole. A person's export
   holds what names them.
 - **Retired tables**: the app no longer uses `support_grants` or `team_requests`, but the backup, person deletion and
-  "Export everything" still carry them until Release 2 drops the tables and their `app/ops/` entries (decision
+  the export still carry them until Release 2 drops the tables and their `app/ops/` entries (decision
   [0032](decisions/0032-one-door-two-roles.md)). Their lines leave this map with the migration.
 - **Deletion**: a person's deletion pseudonymises their member row (the id stays, so the audit log keeps naming them by
   id only), removes what they own and keeps references to their id. The accepted keeps say where free text that may

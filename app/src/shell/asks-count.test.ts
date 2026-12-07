@@ -2,7 +2,7 @@
 // The sidebar's Approvals badge, its part for the agent's actions and questions. Ways it could break, written first:
 //  - it counts a card the viewer can't act on (an admin's view of a member's card), one in its hold or settled, or a
 //    question that is no longer open; or it misses a waiting card or a "Needs a check" its viewer may resolve;
-//  - it reads for the Inhouse team (routes 120 and 140 refuse them) or before `me()` is in;
+//  - it reads before `me()` is in;
 //  - a failed read of one list zeroes the other's number;
 //  - an `action.updated`, a focus or an answer doesn't read again;
 //  - an answer that lands while a read is out is counted from that older read (the badge keeps the old number);

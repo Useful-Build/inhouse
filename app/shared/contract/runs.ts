@@ -166,6 +166,6 @@ export type ActiveRun = z.infer<typeof ActiveRunSchema>
 export const ActiveRunsSchema = z.object({ runs: z.array(ActiveRunSchema) })
 export type ActiveRuns = z.infer<typeof ActiveRunsSchema>
 
-/** Whether the brand's agent is paused (`GET /api/pause`). `by` is a member id: an Admin's, or an Inhouse member's. */
+/** Whether the brand's agent is paused (`GET /api/pause`). `by` is the id of the Admin who paused it. */
 export const PauseStateSchema = z.object({ paused: z.boolean(), at: InstantSchema.nullable(), by: MemberIdSchema.nullable() })
 export type PauseState = z.infer<typeof PauseStateSchema>

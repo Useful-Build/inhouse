@@ -1,6 +1,6 @@
 // Routes A and B: an Admin connects an OAuth tool (Slack) through the hub's
-// ConnectGateway (binding `HUB_CONNECT`, product server code only). Both rows are `technical` and allow `admin` and
-// `inhouse`, so a Member gets 403 from the matrix before any hub call; each handler checks the principal again.
+// ConnectGateway (binding `HUB_CONNECT`, product server code only). Both rows are `baseline` and allow `admin` only,
+// so a Member gets 403 from the matrix before any hub call; each handler checks the principal again.
 // - No token, code or verifier is logged by our code, stored in D1 or returned. Route B reads only `code`, `state` and
 //   `error` from its query and forwards nothing else; the AS's `error` value is never echoed.
 // - Route B is a GET (the AS redirects the browser), so the Origin check doesn't apply: the state's member binding at

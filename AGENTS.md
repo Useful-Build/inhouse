@@ -55,6 +55,7 @@ Work end to end without check-ins on routine steps. Use one strong model by defa
 ## 6. Repo invariants (do not break)
 
 - Auth boundary: every `/api/*` route passes through Access JWT, Origin check, `server/routes.ts`, and `server/access-matrix.ts`.
+- One door, two roles (decision 0032): one host and one Access app per brand, and a person is a Member or an Admin. No other actor, role, host or sign-in exists. Chats are private to each person, Admins included; our own people are ordinary Admins.
 - Build isolation: import the test issuer only as `@test-issuer`, eval trace only as `@eval-trace`, and test controls only as `@test-controls`. Never import them by file path.
 - Comments: explain why, not what. No PR numbers, review rounds, plan item ids or audit section references in code or test comments; they belong in the commit message. Licences and tool pragmas stay.
 - Secrets and environment: keep account IDs, hosts, store logins, and secrets out of this repo. Never run bare `env`, `printenv`, or `set` in shell commands (pass env vars inline instead so session tokens never print to logs).

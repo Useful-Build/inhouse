@@ -52,7 +52,7 @@ describe('report on the S5 replay equals S5\'s own summary', () => {
     expect(report.toolChoiceStrict).toMatchObject({ pass: 55, n: 60 })
   })
 
-  // S5's 1.5731 less T14's three chats (0.0527), which left the fixture with requests to the Inhouse team.
+  // S5's 1.5731 less T14's three chats (0.0527), which left the fixture with team requests.
   it('cost per conversation covers 126 case-repeats and totals 1.5204', () => {
     expect(report.costPerConversation.n).toBe(126)
     expect(report.costPerConversation.total).toBeCloseTo(1.5204245, 6)

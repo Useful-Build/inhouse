@@ -3,7 +3,6 @@
 //    the split reading the device's zone instead of `g:tz`;
 //  - the bell's read state lost on a reload, or kept on screen after the server refused it, or a refusal putting back a
 //    notice a later read made unread again;
-//  - the Inhouse team asked for the bell (it has none) or for Activity on start (a grant would log every read);
 //  - a page that repeats or drops a line when the next is read with its cursor.
 import { describe, expect, test } from 'vitest'
 import { HttpAgent } from './client'

@@ -1,5 +1,5 @@
 // Route 94, `POST /api/ops/privacy-requests/:id/close` (P8a F2): the `release` service token only (class `open`, like
-// revive): the runbook's step once the Inhouse team has answered a Shopify privacy request (sent the merchant what Inhouse
+// revive): the runbook's step once Inhouse support has answered a Shopify privacy request (sent the merchant what Inhouse
 // holds, erased what it found, or recorded why nothing was held). Clears the Shopify ids the request named and writes
 // `privacy.closed` (actor `m_system`). An unknown id is 404 and writes no line; a closed one answers `already_closed`.
 import { PrivacyRequestIdSchema } from '../../../../shared/contract/audit.ts'

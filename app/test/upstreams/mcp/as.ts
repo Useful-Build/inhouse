@@ -12,7 +12,7 @@
 // - basic/authorization/client-registration: a Client ID Metadata Document is really fetched (through
 //   `fetchClientDocument`), its `client_id` must equal the URL exactly and the redirect URI must be listed in it;
 //   Dynamic Client Registration (deprecated, kept for compatibility) needs an `application_type`; a pre-registered app
-//   (the Inhouse team's) is known per issuer, so a client from one issuer isn't valid at another.
+//   (an Admin's) is known per issuer, so a client from one issuer isn't valid at another.
 // - The known exceptions of real sign-in servers and their flaws: one profile per row (SIGNIN_VECTORS below).
 //
 // The "person" never sees a page: GET on the authorize endpoint approves at once and answers the redirect, so a test
@@ -235,7 +235,7 @@ export class FixtureLoginServer {
     for (const id of PROFILE_IDS) this.registerApp(id, { id: FIXTURE_APP.clientId, secret: FIXTURE_APP.clientSecret, redirectUris: [...FIXTURE_REDIRECT_URIS] })
   }
 
-  /** Registers an app at one issuer (what the Inhouse team does in a service's developer settings). */
+  /** Registers an app at one issuer (what an Admin does in a service's developer settings). */
   registerApp(profile: ProfileId, app: { id: string; secret: string; redirectUris: string[] }): void {
     const map = this.clients.get(profile) ?? new Map<string, Client>()
     map.set(app.id, { id: app.id, secret: app.secret, redirectUris: [...app.redirectUris], authMethod: 'client_secret_basic', kind: 'preregistered' })

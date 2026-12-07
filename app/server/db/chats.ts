@@ -33,7 +33,7 @@ export type RevWrite = { ok: ChatRecord } | { conflict: ChatRecord } | null
 
 export interface ChatStore {
   ownerOf(chatId: string): Promise<ChatOwner | null>
-  /** The pause or resume line, by the Admin or Inhouse member who did it (item 19). */
+  /** The pause or resume line, by the Admin who did it (item 19). */
   recordAgentLine(action: 'agent.paused' | 'agent.resumed', at: At): Promise<void>
   /**
    * Route 51's line: one revive by the release job, whatever its result. The release token has no member row,

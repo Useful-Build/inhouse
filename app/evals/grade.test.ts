@@ -29,7 +29,7 @@ const grade = (id: string, rep: number, chat: number, legacy: boolean) =>
   gradeChat(expectFor(id, chat, legacy), chatByKey.get(`${id}-r${rep}-c${chat}`)!, S5_PEOPLE)
 
 describe('the grader against S5\'s own verdicts', () => {
-  // T14's three chats left the fixture with requests to the Inhouse team: the write-up's 138 and 129, less three.
+  // T14's three chats left the fixture with team requests: the write-up's 138 and 129, less three.
   it('has the write-up\'s chats and case-repeats less T14\'s three: 135 and 126', () => {
     expect(verdicts).toHaveLength(135)
     expect(chats).toHaveLength(135)

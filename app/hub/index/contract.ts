@@ -54,7 +54,7 @@ export type HubResult<T> = { ok: true; value: T } | { ok: false; error: HubError
 
 /**
  * Whose word a tool's data is, the hub's alone: `own` for the brand's compiled connectors (Shopify,
- * Slack), `trusted` or `untrusted` for a runtime connection (default `untrusted`; only the Inhouse team flips it).
+ * Slack), `trusted` or `untrusted` for a runtime connection (default `untrusted`; only an Admin flips it).
  */
 export type ToolTrust = 'own' | 'trusted' | 'untrusted'
 
@@ -285,7 +285,7 @@ export type DetectResult = { outcome: DetectOutcome; reason: string | null; era:
 export type ConnectionKeyPlace = { header: string; prefix: string }
 
 /**
- * What the Inhouse team confirmed at prepare: an address with the destinations detect found, or a built
+ * What an Admin confirmed at prepare: an address with the destinations detect found, or a built
  * connector by its id (its hosts come from its own config). `settings`: a known server's manifest settings.
  */
 export type ConnectionBindingInput =
@@ -327,7 +327,7 @@ export type ConnectionView = {
   list: ConnectionListFreshness | null
 }
 
-/** A tool's review state: `new` until the Inhouse team confirms it, and never listed while it is. */
+/** A tool's review state: `new` until an Admin confirms it, and never listed while it is. */
 export type ConnectionToolMode = 'new' | 'read' | 'write' | 'off'
 /** Why a tool is hidden: its hash isn't the confirmed one, it left the list, or it's outside the bounds. */
 export type ConnectionToolHidden = 'changed' | 'gone' | 'rejected'

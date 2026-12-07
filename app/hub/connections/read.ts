@@ -1,7 +1,7 @@
 // Reads from a connection, live. What the ReadGateway lists and runs for a tool connected
 // by address, alongside the compiled connectors (registry.ts `listReadyTools`, `callReadyTool`).
 //
-// - Listed: only a `read` tool the Inhouse team confirmed for its hash in this generation, not hidden, of a connection
+// - Listed: only a `read` tool an Admin confirmed for its hash in this generation, not hidden, of a connection
 //   that is listed in the index, not paused, on an address or a built connector, and `live` or `unavailable` (see "Decided" below). A `new`,
 //   `write`, `off`, changed, gone or rejected tool is never listed. The text listed is the stored, confirmed text (the
 //   snapshot), never a live answer's; listing never calls the server.

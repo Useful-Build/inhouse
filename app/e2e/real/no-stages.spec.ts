@@ -63,7 +63,7 @@ test('No page an Admin opens names a stage or shows a stage tag', async ({ page,
 test("A skill's page and a routine's panel don't say which stage they work from", async ({ page, context }) => {
   await signInAs(context, 'admin')
   await open(page, 'admin', '#/skills')
-  // The Inhouse team's PDF skill, which the server always lists (server/skills/list.ts).
+  // Inhouse's built-in PDF skill, which the server always lists (server/skills/list.ts).
   await page.getByRole('main').getByRole('button', { name: 'pdf', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'pdf', exact: true })).toBeVisible()
   await expect(page.getByRole('main').getByText('Who can change it', { exact: true })).toBeVisible()

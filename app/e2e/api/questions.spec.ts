@@ -98,8 +98,8 @@ test('a question beside another call is not asked; the agent asks again on its o
 
 /**
  * A routine's turn takes the brand's default model, which nothing seeds (so Opus), and the scripted model answers only the
- * harness's chat model: the default must be Fast first. As e2e/ship/watch.spec.ts does it: technical settings are the
- * Inhouse team's to write. Left Fast.
+ * harness's chat model: the default must be Fast first. As e2e/ship/watch.spec.ts does it: an Admin writes the
+ * technical settings. Left Fast.
  */
 async function ensureFastDefault(request: APIRequestContext): Promise<void> {
   const read = async () => {

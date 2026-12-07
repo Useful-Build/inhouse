@@ -51,7 +51,7 @@ export const ErrorReasonSchema = z.enum([
   'no_owner',
   // Route 87: sharing or taking back a skill past a cap (25 shared, 10 private each, 384 KiB for a run's skills).
   'team_skill_limit', 'private_skill_limit', 'skills_run_limit', 'skills_too_large',
-  // An answer past the largest call the Inhouse team allows now (a ceiling lowered since the card was made); a batch
+  // An answer past the largest call the ceiling allows now (a ceiling lowered since the card was made); a batch
   // answer whose totals aren't those of its items 1 to `upTo` (409, with the card as `current`).
   'over_limit', 'totals_changed',
   // A route landed before the package that fills it (503).

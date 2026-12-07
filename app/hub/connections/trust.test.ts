@@ -1,5 +1,5 @@
 // Hub `setTrusted` tests: trust flips bump `policyRev`, respect `ifRev`, keep `generation` and
-// `paused`, refuse non-Inhouse actors and `run` scopes, and never apply to missing or removed connections.
+// `paused`, take an Admin, refuse `run` scopes, and never apply to missing or removed connections.
 import { describe, expect, it } from 'vitest'
 import { createMcpFixtures } from '../../test/upstreams/mcp/index'
 import * as G from './gateway'
@@ -63,7 +63,7 @@ describe('hub setTrusted hook (M4-L, N49)', () => {
     expect(read).toMatchObject({ ok: true, value: { paused: true, trusted: true, policyRev: 3 } })
   })
 
-  it('takes an Admin as the Inhouse team; refuses run scope, missing connections, and removed connections', async () => {
+  it('takes an Admin; refuses run scope, missing connections, and removed connections', async () => {
     const w = world()
     await prep(w)
 

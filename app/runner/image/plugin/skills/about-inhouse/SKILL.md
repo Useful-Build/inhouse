@@ -17,7 +17,7 @@ Inhouse is a team agent for an online store. People work with it in:
 - **Activity:** what happened and when.
 - **Library:** files the team uploads and files you make.
 - **Routines:** jobs you run on a schedule.
-- **Skills:** how you do jobs, from the Inhouse team and from the team itself.
+- **Skills:** how you do jobs, Inhouse's built-in ones and the team's own.
 - **Memory:** notes about how the brand runs.
 
 ## What is connected

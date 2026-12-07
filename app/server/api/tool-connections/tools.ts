@@ -1,5 +1,5 @@
 // Routes 168 and 169: a connection's stored tool snapshot, and confirming its tools. Both
-// `technical`; both allow an Admin and the Inhouse team, and each handler checks the caller again.
+// `baseline`; both allow an Admin, and each handler checks the caller again.
 // - 168 answers the hub's stored snapshot: exactly the text the model reads, never a live list. When it is stale the hub
 //   refreshes it first (through connectionCall, so pause, the fence and the destination rule hold) and answers what it
 //   stored; a refresh that fails answers the snapshot as it was, with its stale `list`.

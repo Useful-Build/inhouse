@@ -22,7 +22,7 @@ export const RoutineDefSchema = z.strictObject({
   last: z.object({ at: InstantSchema, result: z.string() }).optional(),
   /** Made in a sample chat (the stuck orders chat): listed only from the stage it needs, since below it the chat couldn't make it. */
   inChat: z.boolean().optional(),
-  /** Who made it, as shown ("Inhouse team", a member's name). Absent: the panel leaves its "Made by" line out. */
+  /** Who made it, as shown ("Inhouse", a member's name). Absent: the panel leaves its "Made by" line out. */
   by: z.string().optional(),
   /** Whether the signed-in person may switch, run or delete it. Absent means yes (the demo, and a server that doesn't say). */
   canManage: z.boolean().optional(),

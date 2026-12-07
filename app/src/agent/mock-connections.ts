@@ -1,5 +1,5 @@
 // The demo's tools connected by address: what the Admin's page reads for them (routes 162 and 168) on the
-// invented data in sample-data/connections.json. The demo shows only what a brand's people see, so there is no Inhouse team view here:
+// invented data in sample-data/connections.json. The demo shows only what a brand's people see, so there is no view for anyone else here:
 // no detect, no prepare, no confirming of tools, and the Admin's own step (a sign-in, a key) is a refusing stub in mock.ts. It loads with
 // the first read of a connection (its module and sample data), outside Today's first load (check-bundle). The list the person sees
 // (tools.json details) says the same state; mock.connections.test.ts holds the two equal.

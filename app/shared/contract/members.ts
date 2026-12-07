@@ -10,7 +10,7 @@ import { MEMBER_ID_PATTERN } from './settings-table.ts'
 export const MemberIdSchema = z.string().regex(MEMBER_ID_PATTERN)
 export type MemberId = z.infer<typeof MemberIdSchema>
 
-/** A person's role. Approving is a job per rule, not a role; the Inhouse team is its own principal, never a member role. */
+/** A person's role. Approving is a job per rule, not a role; there are two roles, Member and Admin. */
 export const MemberRoleSchema = z.enum(['member', 'admin'])
 export type MemberRole = z.infer<typeof MemberRoleSchema>
 

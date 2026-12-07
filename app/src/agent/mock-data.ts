@@ -234,7 +234,7 @@ const NOTHING_YET = {
   chat: { ...DATA.chat, chats: [] },
 } satisfies Partial<AgentData>
 const SETUP_DUE: ToolSetup['due'][] = ['today', 'tomorrow', 'this-week']
-/** Day one's setup list (scenarios.json): each of `being` (the tools being connected) the Inhouse team is setting up, by key, with when it should connect. Bad data stops the app. */
+/** Day one's setup list (scenarios.json): each of `being` (the tools being connected) an Admin is setting up, by key, with when it should connect. Bad data stops the app. */
 function firstDaySetup(being: string[]): ToolsData['setup'] {
   const out: ToolsData['setup'] = {}
   for (const [key, when] of Object.entries(scenarios['First day'].today.setup)) {
@@ -250,7 +250,7 @@ const FIRST_DAY_TOOLS = [...tools.connected, ...tools.beingConnected.filter(k =>
 /**
  * Day one, before the agent has read anything: no tools or channels connected yet (the six are being connected, per
  * scenarios.json), nothing found, asked or run, no Library files and no notifications (see `listFiles` and
- * `listNotifications`). The routines and skills are the ones the Inhouse team sets up (none made in a chat), not run or
+ * `listNotifications`). The routines and skills are the ones set up with the brand (none made in a chat), not run or
  * used yet. Every screen reads these from here, so none shows another day's data.
  */
 const FIRST_DAY: AgentData = {

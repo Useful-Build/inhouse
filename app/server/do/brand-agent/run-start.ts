@@ -25,7 +25,7 @@ export interface StartInput {
   effort: RunStart['effort']
   maxTurns: number
   /**
-   * null: any public host (M3-F, N29: open mode, set only by the Inhouse team), sent as null. A turn stored before P8a S (SQL NULL)
+   * null: any public host (M3-F, N29: open mode, set only by an Admin), sent as null. A turn stored before P8a S (SQL NULL)
    * reaches here as `[]` (`webFetchOf`). The egress decides every request by the brand's live mode and list.
    */
   webFetchDomains: string[] | null

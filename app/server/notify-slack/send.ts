@@ -11,7 +11,7 @@
 //   admin-marked alerts channel directly, through the hub's DeliveryGateway (`HUB_DELIVERY`), whose Slack SignIn
 //   re-checks, escapes once and posts with fixed parameters. The alerts copy is fixed here, in the sender: the kind's
 //   template title and `NO_BODY_TEXT`, never a caller's `body` (that reaches the bell only).
-// - A member id reaches the bell only: never Slack in any form. An Inhouse member, a service row or anyone not an
+// - A member id reaches the bell only: never Slack in any form. A service row or anyone not an
 //   active person is `unknown_member`, so the agent is never told "sent" for a bell nobody reads.
 // - Model text goes only in the bell's `body`, the hub's title and text and the outbox's action arguments; never a
 //   template, `fields`, a link, a log, an audit line or a D1 table we own besides the action (`notify_sends` keeps a hash).
@@ -120,8 +120,8 @@ export const channelKey = (name: string): string => name.replace(/^#/, '').toLow
 
 /**
  * Whose bell a listed channel's notice reaches while `slack.channel.post` is off (Stage 1 M2-N, the orchestrator's
- * decision; as before M2-N, OC-W4-2): the chat's owner when that's an active brand person, else the admins (an Inhouse
- * member's test chat, a routine whose creator is gone, an unknown chat).
+ * decision; as before M2-N, OC-W4-2): the chat's owner when that's an active brand person, else the admins (a chat whose
+ * owner has since left, a routine whose creator is gone, an unknown chat).
  */
 export async function runPerson(db: D1Database, chatId: string): Promise<string | 'admins'> {
   const row = await first<{ id: string; kind: string; status: string }>(db, stmt(
@@ -145,7 +145,7 @@ export const TO_BELL_INSTEAD: Readonly<Record<string, { reason: string; text: st
   over_ceiling: { reason: 'slack_off', text: SLACK_OFF_TEXT },
   // Slack isn't connected, is paused, or the hub couldn't be read.
   account_unavailable: { reason: 'slack_unavailable', text: 'Slack isn’t connected or is paused right now, so it went to the bell, not Slack.' },
-  // No one to approve it: an Inhouse member's chat, a removed owner, a system routine.
+  // No one to approve it: a removed owner, a system routine.
   no_one_to_ask: { reason: 'no_one_to_ask', text: 'There’s no one here to approve a Slack post, so it went to the bell, not Slack.' },
 }
 

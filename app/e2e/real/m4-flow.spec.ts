@@ -272,7 +272,7 @@ async function approve(request: APIRequestContext, authorizeUrl: string): Promis
   return new URL(r.json.location as string)
 }
 
-/** Prepares the sign-in address, starts a sign-in as the team and gets the login server's return, which `tamper` may change before it comes back. */
+/** Prepares the sign-in address, starts a sign-in as an Admin and gets the login server's return, which `tamper` may change before it comes back. */
 async function signInWith(request: APIRequestContext, tamper: (back: URL) => void): Promise<{ id: string; slug: string; back: URL; location: string | undefined; status: number }> {
   const d = await call(request, admin, 'POST', '/api/tools/connections/detect', { json: { url: SIGNIN } })
   expect(d.status, d.text).toBe(200)

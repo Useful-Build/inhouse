@@ -498,7 +498,7 @@ const webScript = (h: ScriptHost, q: string): Script | null => {
   if (!urlMatch && !webAsk) return null
   const searchOn = webSearchOn(h.state.toggles['t:websearch'])
   const fetchOn = h.state.toggles['t:webfetch_on'] !== false
-  // The product's own rule (webFetchMode): only the Inhouse team's `open` mode is any public website; otherwise the Admins' list decides, and none is none.
+  // The product's own rule (webFetchMode): only the `open` mode is any public website; otherwise the Admins' list decides, and none is none.
   const open = webFetchMode(h.state.settings['t:webfetch_mode']) === 'open'
   const listed = (h.state.settings['t:webfetch'] ?? '')
     .split('\n')
@@ -705,7 +705,7 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
     const found = p.found.map(([t]) => t).join('')
     return { thinking: s.thinking, delayMs: s.delayMs, trace: 'generic', parts: [text(`${found} Suggested next step: ${p.next}.`)] }
   }
-  // A skill's page's "Edit in a chat": the brand's own skill is changed (dated now); ours are the Inhouse team's to change.
+  // A skill's page's "Edit in a chat": the brand's own skill is changed (dated now); ours are Inhouse's to change.
   const edit = /^change the "([^"]+)" skill\b/i.exec(q.trim())
   if (edit) {
     const name = edit[1]!

@@ -24,7 +24,7 @@ export function ActionRows({ needle, onCount }: { needle: string; onCount?: (n: 
   const [actions, setActions] = useState<ActionCard[] | null>(null)
   const [permissions, setPermissions] = useState<Permission[]>([])
   const { data } = useCtx()
-  // Only a brand person has actions and permissions (routes 110 and 120): the Inhouse team reads nothing here.
+  // Only a brand person has actions and permissions (routes 110 and 120): nothing is read until `me()` is in.
   const brandPerson = useBrandPerson()
   const [asking, setAsking] = useState<{ permission: Permission; whose: Whose } | null>(null)
   const [refusal, setRefusal] = useState<string | null>(null)

@@ -145,7 +145,7 @@ test('routes 71 and 72 take the connection\'s id: a pause hides its tools until 
   try {
     const names = async () => (await listed(request)).map(t => t.name).filter(n => n.startsWith(`${slug}_`))
     expect(await names()).toEqual([`${slug}_notes_search`])
-    // An Admin pauses as the Inhouse team does (route 71 lists both).
+    // An Admin pauses (route 71).
     const paused = await call(request, admin, 'PUT', `/api/tools/${id}/paused`, { json: { paused: true } })
     expect([paused.status, paused.json]).toEqual([200, { paused: true }])
     expect(await names()).toEqual([])

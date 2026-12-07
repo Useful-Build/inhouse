@@ -18,7 +18,7 @@ import { MEMBERS_APPROVE_SETTING, membersApproveTool } from '../../shared/contra
 import { skillMaker } from '../state/derive'
 import { chats, ME_ID, SESSION, FINISHED, THINKING_STEP_MS, tools, traceKey, STORAGE_KEY, initialState, SAVE_FAILED, DATA_FOR, meta, SAMPLE_MEMBERS, APPROVAL_RULES, isSlackPost, channelOf, asFinding, RUNS_KEY, ACTIONS_KEY, DATA_OVERRIDE_KEY, SEND_HOLD_MS, problemOf, TOO_LATE, memberIdOf, isNoData, ID_BY_NAME } from './mock-data'
 import type { SentBack, HandedOver } from './mock-data'
-import { MOCK_MARKER, loadRunInfo, sanitize, defaultServer, ADMIN_ONLY, ADMIN_OR_TEAM_ONLY } from './mock-saved'
+import { MOCK_MARKER, loadRunInfo, sanitize, defaultServer, ADMIN_ONLY } from './mock-saved'
 import type { Server, EndedJobRecord, MockRun, ScriptedTurn, Loaded } from './mock-saved'
 
 /** Each sample routine run's recorded steps (its trace key), to who made the routine: one routine per key. */
@@ -466,12 +466,12 @@ export class MockAgentCore {
 
   private isMember = () => this.me()?.role === 'member'
   /**
-   * The demo's "View as" Member: the server's access matrix lets only an admin (or the Inhouse team) make these writes (rows 4,
-   * 6, 10, 12, 36, 37, 45 and 75; rows 5, 17 and 18 an admin alone, `adminOnly`), so the mock refuses a member the same way
+   * The demo's "View as" Member: the server's access matrix lets only an admin make these writes (rows 4 to 6,
+   * 10, 12, 36, 37, 45 and 75), so the mock refuses a member the same way
    * before it changes anything. Null when the person may.
    */
-  protected refuseMember<T>(adminOnly = false): Promise<T> | null {
-    return this.isMember() ? this.rejected('forbidden', adminOnly ? ADMIN_ONLY : ADMIN_OR_TEAM_ONLY, true) : null
+  protected refuseMember<T>(): Promise<T> | null {
+    return this.isMember() ? this.rejected('forbidden', ADMIN_ONLY, true) : null
   }
   // The demo's actions, permissions, questions and ceiling are the real
   // agent's cards, Always allowed list, "Questions for you" and "What the agent can do" on sample data (mock-actions.ts), in

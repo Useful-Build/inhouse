@@ -79,7 +79,7 @@ describe('properties', () => {
     else expect(out, `${iss.v} ${aud.v} ${host.v} ${alg}`).toEqual({ refused: 'unauthorized' })
   }
 
-  // A host this deployment once served (the retired team host) or never did: the app's own valid token, a person's or a
+  // A host this deployment never served (the old team host is one): the app's own valid token, a person's or a
   // service's, is refused there before any store call.
   test.prop([fc.domain(), fc.constantFrom('person', MONITOR_ID, SMOKE_ID, RELEASE_ID), fc.boolean()])(
     'a request on any host but the one app\'s is refused, before any store call', async (host, who, known) => {

@@ -278,7 +278,7 @@ describe('Stage 1 M2 lines (N18)', () => {
 })
 
 describe('Stage 1 M3 lines (N25, N26)', () => {
-  it('says what the Inhouse team changed in plain words, with no key, code or em dash', () => {
+  it('says what an admin changed in plain words, with no key, code or em dash', () => {
     expect(auditText(sample['ceiling.changed'], names)).toEqual({
       what: 'changed what the agent can do',
       detail: 'Add tags to orders in Shopify: on, up to 1,200 a day, 100 at most in one call, an exact approval past 5 at once, up to 500 in one batch',

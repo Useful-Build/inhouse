@@ -32,7 +32,7 @@ export type PermissionHolder = z.infer<typeof PermissionHolderSchema>
 /**
  * A permission's limits, in the person's words. `perDay`: the grant's own daily count;
  * `unitsMax`: the largest single call it lets through; `unitsLabel`: what both count ("orders", "stock units", "posts");
- * `effectivePerDay`: what the day really allows, the smaller of `perDay` and the Inhouse team's ceiling for the operation.
+ * `effectivePerDay`: what the day really allows, the smaller of `perDay` and the ceiling for the operation.
  */
 export const PermissionLimitsSchema = z.object({
   perDay: z.number().int().min(1),

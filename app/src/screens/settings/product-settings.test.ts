@@ -11,7 +11,7 @@
 //     support, or the demo's
 //     sidebar ignores a saved Brand name (the product reads it from `b:name`, the demo must too);
 //  6. a product deep link to a page the product leaves out renders that page for a frame before the redirect;
-//  7. a Member sees an enabled Pause button the server refuses (POST /api/pause and /api/resume: Admin and Inhouse team only).
+//  7. a Member sees an enabled Pause button the server refuses (POST /api/pause and /api/resume: Admin only).
 import { describe, expect, it, vi } from 'vitest'
 import type { Can } from '../../agent/types'
 import { SUPPORT_EMAIL, SUPPORT_NAME } from '../../../shared/support-contact'

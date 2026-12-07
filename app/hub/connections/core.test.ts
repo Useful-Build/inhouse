@@ -223,7 +223,7 @@ describe('the new methods: scope and actor', () => {
     expect(await G.setTrusted(w.deps(), server, { junk: true } as never)).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: req' } })
   })
 
-  it('an Admin is taken as the Inhouse team is: prepares, reads, changes and removes a connection (who may call is the product\'s matrix)', async () => {
+  it('an Admin prepares, reads, changes and removes a connection (who may call is the product\'s matrix)', async () => {
     const w = world()
     const asAdmin = { actor: admin, accountId: 'mcp:other' }
     expect(await G.prepareConnection(w.deps(), server, { actor: admin, slug: 'other', binding: binding() })).toMatchObject({ ok: true, value: { accountId: 'mcp:other' } })

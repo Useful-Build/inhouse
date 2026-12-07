@@ -180,14 +180,14 @@ export const EXACT_ROWS: Record<string, SettingRow> = {
   'd:chats': safe('technical', oneOf(RETENTION)),
   'd:steps': safe('technical', oneOf(RETENTION)),
   't:max_turns': safe('technical', oneOf(MAX_TURNS)),
-  // How far reading web pages reaches, the Inhouse team's: `list` (only `t:webfetch`'s hosts) or `open` (any
+  // How far reading web pages reaches, an Admin's: `list` (only `t:webfetch`'s hosts) or `open` (any
   // public host, every other check kept). Missing: `list` (`webFetchMode`).
   't:webfetch_mode': safe('technical', oneOf(WEBFETCH_MODES)),
 }
 
 /**
  * How far reading web pages reaches, from `t:webfetch_mode` as stored. Pass `undefined` for a setting with no row:
- *  - the mode set to `open` is `open`: only the Inhouse team can store it (the mode is a technical setting);
+ *  - the mode set to `open` is `open`: only an Admin can store it (the mode is a technical setting);
  *  - anything else is `list`: no mode, a reset (null), `list`, or a value that isn't a mode (fail closed). The brand's
  *    Admins then decide the hosts (`t:webfetch`); a brand with no host listed reaches none.
  * `open` keeps every other check of the egress: the off switch, scheme, port, the address block and the leak check

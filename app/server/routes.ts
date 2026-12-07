@@ -60,7 +60,7 @@ import { setConnectionCredential } from './api/tool-connections/credential.ts'
 import { getClientId } from './api/tool-connections/client-id.ts'
 import type { PublicContext } from './api/tool-connections/client-id.ts'
 import { confirmConnectionTools, listConnectionTools } from './api/tool-connections/tools.ts'
-// P5 (p5-w1 section 9): the Inhouse team connects an OAuth tool through the hub's ConnectGateway.
+// P5 (p5-w1 section 9): an Admin connects an OAuth tool through the hub's ConnectGateway.
 import { connectCallback, startConnect } from './api/connect.ts'
 import { toolsConnectionsOf, toolsDepsOf, toolsHandlers } from './api/tools.ts'
 import { toolsAccounts } from './api/tools-accounts.ts'
@@ -245,7 +245,7 @@ export const routes: readonly Route[] = [
   /* 87 */ { method: 'POST', pattern: '/api/skills/brand/:id/sharing', handler: setBrandSkillSharing },
   // Master plan decision 8: a routine's own recent runs.
   /* 86 */ { method: 'GET', pattern: '/api/routines/:id/runs', handler: listRoutineRuns },
-  // P8a F2: the runbook closes a Shopify privacy request once the Inhouse team has acted on it (release only).
+  // P8a F2: the runbook closes a Shopify privacy request once Inhouse support has acted on it (release only).
   /* 94 */ { method: 'POST', pattern: '/api/ops/privacy-requests/:id/close', handler: closePrivacyRequest },
   // P8a D: Data and access's Export everything, the brand's whole export as one streamed download.
   /* 95 */ { method: 'GET', pattern: '/api/data-access/export', handler: exportEverything },

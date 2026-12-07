@@ -1,5 +1,4 @@
-// Team memory approval. A brand fact the agent saved or reworded waits (`waiting`) until an Admin, or the
-// Inhouse team under a live grant, approves that exact revision (`active`) or rejects it (`forgotten`).
+// Team memory approval. A brand fact the agent saved or reworded waits (`waiting`) until an Admin approves that exact revision (`active`) or rejects it (`forgotten`).
 import { z } from 'zod'
 import { MemoryForgetInputSchema, MemoryLineSchema } from './memory.ts'
 

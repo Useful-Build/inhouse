@@ -4,7 +4,6 @@
 //  - a write that sends a rev it doesn't hold (the first sends 0, the next the record's rev, even before the first answers);
 //  - a conflict that loses the server's record, or a stale card that stays after the server says it's hidden;
 //  - `declined` or a card the client doesn't hold sent to the server;
-//  - the Inhouse team asked on start (a grant logs every read);
 //  - the hidden cards' records not in `state.setAside`, or a card whose snooze ended counted as hidden.
 import { describe, expect, test } from 'vitest'
 import { HttpAgent } from './client'

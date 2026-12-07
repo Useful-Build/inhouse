@@ -2,8 +2,8 @@
 // `origin`. targets.ts appends these when CONTRACT_REAL_ORIGIN is set. One file
 // per resource group beside this one holds what is particular to it (me.ts signs in, members.ts resets the team, ...).
 //
-// It serves the members, settings and similar methods and the connector methods (connectors.ts: the Tools write requests go to the Inhouse origin as
-// the Inhouse member from this one client, and Slack is put in the state each case reads before the call).
+// It serves the members, settings and similar methods and the connector methods (connectors.ts: the Tools write requests go to the brand origin as
+// the seeded Admin from this one client, and Slack is put in the state each case reads before the call).
 //
 // Its client is the product's `HttpAgent` with two additions a browser doesn't need: the test issuer's sign-in header and
 // an `Origin` on every request (Node sends neither by itself), and a clock the suite can move on (`advance`), which only

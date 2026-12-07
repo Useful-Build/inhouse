@@ -1,7 +1,7 @@
 // The Tools page's server side: route C reads the tools (the hub's accounts, the product's
 // `connector_accounts` rows and the catalog, merged, never inventing a tool), route D pauses or resumes one, route E
 // disconnects an OAuth one. Routes D and E take the hub's account id (`:accountId`), as route A does. Connect is
-// in `api/connect.ts`, not here. Technical routes: an Admin and the Inhouse team write, a Member reads (the composer
+// in `api/connect.ts`, not here. Writes are an Admin's; a Member reads (the composer
 // needs the list).
 //
 // The gateway and the D1 side arrive as ports (`ToolsDeps`), built per request by the wiring
@@ -193,7 +193,7 @@ export function buildToolsData(input: { accounts: readonly AccountSummary[]; row
     if (connecting) beingConnected.push(e.key)
 
     // Details for a tool with a history: connected, being connected, or that has an account row or a hub state of its own
-    // (failed or refused first connect, disconnected, a failed revoke). A tool the Inhouse team never touched has none: it
+    // (failed or refused first connect, disconnected, a failed revoke). A tool nobody has connected has none: it
     // is a catalog entry only, and the UI has no page for it.
     if (!isConnected && !connecting && s.state === 'empty' && row === undefined) continue
     const d: ToolDetail = { accountId: e.accountId, name: e.name, desc: e.desc, ex: e.ex, read: e.read, draft: e.draft, run: e.run, conn: e.conn, site: e.site }

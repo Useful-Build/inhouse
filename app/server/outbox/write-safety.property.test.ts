@@ -762,7 +762,7 @@ async function setup(o: World): Promise<void> {
     db.prepare("INSERT INTO connector_accounts (account_id, connector, last_state, last_state_at_ms, connected_at_ms, shop, currency) VALUES (?, 'shopify', 'connected', 1, ?, ?, 'USD')").bind(SHOP, T0 - 2_000, SHOPIFY_WRITE_SHOP),
     db.prepare("INSERT INTO connector_accounts (account_id, connector, last_state, last_state_at_ms, connected_at_ms) VALUES (?, 'slack', 'connected', 1, ?)").bind(SLACK, T0 - 1_000),
   ])
-  // An Inhouse team member: they may save the channel list (decision 19), but their alerts mark gives no grant (D4).
+  // An old team row (kind 'inhouse', retired by one door and inert): its alerts mark gives no grant (D4).
   await db.prepare(
     `INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'inhouse', NULL, 'active', 'Inhouse person', 1)
      ON CONFLICT (id) DO UPDATE SET status = 'active', removed_at_ms = NULL`,
@@ -1964,7 +1964,7 @@ describe('the write-safety gate (M2-S): no outside write without a live grant or
       { k: 'tick', ms: 11_000, alarm: { crash: null, flipAt: 0, latePermit: false, binding: 'ok' } },
     ], { ceiling: true })
     expect([noGrant.problems, noGrant.admitted, noGrant.effects]).toEqual([[], 2, 0])
-    // The mark taken back takes the grant with it; the Inhouse team's mark gives none. Neither notice goes out on its own.
+    // The mark taken back takes the grant with it; an old team row's mark gives none. Neither notice goes out on its own.
     const takenBack = await runSequence([
       { k: 'alerts', marked: true, by: 2 },
       { k: 'alerts', marked: false, by: 2 },

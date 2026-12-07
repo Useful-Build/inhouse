@@ -1,6 +1,5 @@
 // Permissions (Stage 1 M2-A, routes 110 and 111; N10, N15). Oracles are the plan's words, written out here: a member
-// sees and removes only their own "Always allow" permissions; an admin sees and removes any; the Inhouse team gets none
-// (the matrix sweep checks its 403); a stale `ifRev` is 409 with the permission as it is; an id the caller can't see,
+// sees and removes only their own "Always allow" permissions; an admin sees and removes any; a stale `ifRev` is 409 with the permission as it is; an id the caller can't see,
 // or one already removed, is 404; a removal leaves one `permission.revoked` line that holds ids and codes only. No
 // route creates a permission (the outbox's "Always allow" does, M2-B), so the grants are written to the local D1.
 // The list shows only current grants (an enabled ceiling at the grant's revision, the account on the grant's

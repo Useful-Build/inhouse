@@ -1,13 +1,13 @@
 // The WebFetch egress (HTTPS catch-all, p3-design 8.8 and 6.2): a session's web reads, best effort. GET and HEAD only,
 // no body, cookies or authorization forwarded, port 443 only. Two modes (M3-F, N29), resolved by `webFetchMode` from the
-// Inhouse team's `t:webfetch_mode` (only `open` stored reads as open):
+// Admins' `t:webfetch_mode` (only `open` stored reads as open):
 //  - `list`: only an exact host on the brand's `t:webfetch` list, which its Admins edit (an empty or missing list is no
 //    host, #744); the default since Stage 2 A2;
-//  - `open`: any public host name (a valid DNS name of two or more labels, never an address literal), only when the
-//    Inhouse team stored it. Every other check stays: the off switch, scheme, port, the leak check before
+//  - `open`: any public host name (a valid DNS name of two or more labels, never an address literal), only when an
+//    Admin stored it. Every other check stays: the off switch, scheme, port, the leak check before
 //    DNS, DNS and the private-address block, on every hop.
 // Every host is resolved first through DNS over HTTPS to a pinned resolver, and any non-public answer refuses it; address
-// literals are judged directly. Inhouse's own hosts (the brand's and the Inhouse team's app, and the Access team domain,
+// literals are judged directly. Inhouse's own hosts (the brand's app and the Access team domain,
 // from `INHOUSE_ACCESS`) are refused in every mode, a typed link included (#883 (b)): a page fetched from inside the
 // product is never a page of the web. Redirects: at most 5 (S-28: http to https to www to a locale or consent page),
 // never back to a URL the chain already sent (#919 round 1), each hop checked the same way (the off switch, the static

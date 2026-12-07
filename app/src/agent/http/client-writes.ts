@@ -1,4 +1,4 @@
-// HttpAgent, part 2 of 3: the writes (settings, photo, the team, support access, memory, actions, files).
+// HttpAgent, part 2 of 3: the writes (settings, photo, the team, memory, actions, files).
 import { isSupportedTimeZone } from '../../lib/format'
 import { NOT_FOUND, REASON } from '../../../shared/contract/error-codes'
 import { meetsRule, settingRow } from '../../../shared/contract/settings-table'

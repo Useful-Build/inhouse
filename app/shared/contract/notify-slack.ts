@@ -7,7 +7,7 @@ import { PermissionIdSchema } from './permissions.ts'
 /**
  * The brand's grant to post to the alerts channel: an admin marking a channel for alerts gives it. Its
  * scope in plain words ("#ops-alerts") and the daily limit a post meets now. Absent while there is none (the operation
- * is off, Slack isn't connected, or the mark was set by the Inhouse team or before the grant existed).
+ * is off, Slack isn't connected, or the mark was set before the grant existed).
  */
 export const AlertsPermissionSchema = z.object({ id: PermissionIdSchema, scope: z.string().min(1).max(81), perDay: z.number().int().min(1) })
 

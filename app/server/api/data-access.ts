@@ -1,7 +1,7 @@
 // Route 95, `GET /api/data-access/export`: Data and access's "Export everything". The brand's export for the
 // caller (ops/export/export.ts, `brandForCaller` scope: the brand's shared data and the caller's own, never another
 // person's personal rows; a header line naming every store and how much of it is included) as one NDJSON download,
-// streamed as it's read. Admins only (the matrix refuses the Inhouse team: brand data). The plan is made before the answer starts, so a storage failure is a 503 and not a cut-off file, and a brand
+// streamed as it's read. Admins only (the matrix). The plan is made before the answer starts, so a storage failure is a 503 and not a cut-off file, and a brand
 // too big for one request is a 409 `too_large`, with no `data.exported` line; the store writes that line (counts only)
 // before the stream is handed back.
 //

@@ -107,7 +107,7 @@ export function Routines() {
                 {!phone && <div className="text-xs text-muted-foreground">Next run<span className={`block text-sm font-medium ${locked ? 'text-foreground-3' : 'text-foreground'}`}>{next}</span></div>}
                 <div className="flex items-center gap-1.5">
                   {!locked && <RoutineMenu item={it} phone={phone} paused={paused} actions={actions} />}
-                  {/* The server says who may switch it (`canManage`: its creator, an Admin, the Inhouse team); absent means yes. */}
+                  {/* The server says who may switch it (`canManage`: its creator or an Admin); absent means yes. */}
                   {/* The routine's own setting, paused or not: the pause shows as "Paused" beside it. */}
                   <Switch on={routineSwitch(it, paused).on} label={`${r.name} on or off`} onChange={locked || !manages(it) ? undefined : () => agent.setToggle(it.key, routineSwitch(it, paused).turnsTo)} />
                 </div>
@@ -144,7 +144,7 @@ const modeOf = (r: RoutineDef, S: number, locked: boolean) =>
 
 type Actions = Record<'run' | 'pause' | 'edit' | 'remove', (it: Item) => void>
 
-/** Whether this person may switch or delete it: the server's `canManage` (its creator, an Admin, the Inhouse team); absent means yes. */
+/** Whether this person may switch or delete it: the server's `canManage` (its creator or an Admin); absent means yes. */
 const manages = (it: Item) => it.r.canManage !== false
 
 function RoutineMenu({ item, phone, paused, actions }: { item: Item; phone: boolean; paused: boolean; actions: Actions }) {

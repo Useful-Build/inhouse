@@ -63,8 +63,8 @@ export type RefuseReason =
   | 'not_listed'
   | 'needs_admin'
   | 'no_one_to_ask'
-  // Stage 1 M3. `over_limit`: one call's units are past the ceiling's `units_max` ("over the limit the
-  // Inhouse team set"). `batch_full`: the open batch for this kind holds `batch_max` items. `too_many_waiting`: a 6th
+  // Stage 1 M3. `over_limit`: one call's units are past the ceiling's `units_max` ("over the limit an
+  // admin set"). `batch_full`: the open batch for this kind holds `batch_max` items. `too_many_waiting`: a 6th
   // waiting card of an operation that never collects (money, destructive) in one chat.
   | 'over_limit'
   | 'batch_full'

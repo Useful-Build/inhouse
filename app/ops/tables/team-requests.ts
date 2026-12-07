@@ -1,4 +1,4 @@
-// P6a W3's registry entry: requests to the Inhouse team (0470_team_requests.sql). `requested_by` is a person key; the
+// P6a W3's registry entry: team requests, a feature since removed (0470_team_requests.sql). `requested_by` is a person key; the
 // text is deleted with the requester. The store has no age rule and is exported with the brand's data.
 import type { TableEntry } from './types.ts'
 

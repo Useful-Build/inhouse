@@ -10,8 +10,8 @@
 // - nothing goes to `metadata`, `issuer`, `authorize` or `registration`: those are asked with no credential, ever.
 // Every hop is https to a public address and never follows a redirect (oauth/http.ts `mcpFetch` and `send` both use
 // `redirect: 'manual'`; a 3xx comes back with its Location removed). No caller's auth or forwarding header rides along.
-// A changed metadata answer or endpoint never widens the binding: only a new prepare or a new confirm by the Inhouse
-// team changes it (record.ts `rebound`, a new generation).
+// A changed metadata answer or endpoint never widens the binding: only a new prepare or a new confirm by an Admin
+// changes it (record.ts `rebound`, a new generation).
 //
 // The address check (the product's WebFetch rule, server/egress/ip.ts; p3-design 8.8): an address literal must be public;
 // a name must be a DNS name of two or more labels, not `localhost`, and every A and AAAA answer from the pinned DNS over
