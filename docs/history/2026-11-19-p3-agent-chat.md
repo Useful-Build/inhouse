@@ -1,8 +1,10 @@
 # P3: agent chat (`fleet/agent-chat`)
 
+> **Status (2026-12-07):** Done: built and merged in #211. What's current: [docs/README.md](../README.md).
+
 Status: locked and approved by Wasim, 2026-11-19. Build state (2026-11-21): every wave and the ship-gate fixes are merged into `fleet/agent-chat`;
 the final PR into `main` is open as a draft (#211); the third ship recording, the QA gate and the ship packet are next, then Wasim's approval of the exact SHA. Phase plan under the backend plan
-(`docs/plans/2026-11-19-backend.md`). Common rules are in its "Phase schedule (waves)" section. P0 records:
+(`docs/history/2026-11-19-backend.md`). Common rules are in its "Phase schedule (waves)" section. P0 records:
 [S1](../decisions/p0-s1-runner.md), [S2](../decisions/p0-s2-container-guards.md),
 [S3](../decisions/p0-s3-previews.md), [S5](../decisions/p0-s5-memory-tool-choice.md).
 

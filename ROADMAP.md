@@ -1,0 +1,44 @@
+# Roadmap
+
+Rough themes, in order. Not plans: when we pick one up, it gets a plan in `docs/plans/`, then a build. Small deferred
+fixes and bugs live in [docs/backlog.md](docs/backlog.md). When a theme's build lands, mark it Done here with its plan
+and merge PR.
+
+## Now: tools, connect and chat
+
+Every MCP tool available, one-click tool catalog, connect from chat, side panel for rich output, asks in the chat, the
+chat scroll fix, and the rest of the Phase 9 list.
+
+- Plan: TODO (`docs/plans/2026-12-07-*`, being written).
+
+## Next: fast, reliable and correct
+
+Make Inhouse feel fast and never surprise the user.
+
+- **Speed: 10x faster navigation.** Opening a chat, switching between chats, loading old chats and moving between pages should feel instant. Measure today's times, target 10x faster, and guard the budgets so they can't regress.
+- **Efficiency.** Fewer model calls and tokens per answer, lighter bundles, cheaper backend work.
+- **Product behaviour.** Walk every main flow as an Admin and a Member and fix whatever surprises.
+- **Bugs.** A full sweep, each fix with a test that would have caught it.
+- **Quality bar.** Every fix proven by real checks (E2E, evals, perf budgets), not by looking right once.
+
+## Later
+
+- **One door, Release 2.** The database clean-up, after Release 1's second-person checks
+  ([plan](docs/plans/2026-12-06-one-door-two-roles.md)).
+- **Catalog, round two.** Tools that need a registered app, added per client and then reused.
+- **Connection, the rest.** Live Shopify writes and Slack on the house, the Shopify events webhook with a queue, and
+  M6's house acceptance set ([master plan](docs/plans/2026-11-24-master-plan.md) section 8).
+- **Proving it live.** The full paid eval sweep, a house soak with writes, a long job and a container kill, a restore
+  drill and runbook rehearsals, and a fresh-account install (master plan section 9).
+- **Operator tools.** One place to see every brand's health, spend, errors, agent quality and grants, and to roll fixes
+  out safely (master plan section 10).
+
+## Done
+
+- **Stage 1: one powerful agent.** M1 to M4, M7 and M6's lab half ([master plan](docs/plans/2026-11-24-master-plan.md)
+  section 7; M6 write-up [here](app/evals/results/2026-12-02-m6-capability.md)).
+- **Phase 9 fixes, packages P1a to P13** (merged between #929 and #953), and the codebase health round (CH items,
+  merged between #955 and #999).
+- **Today redesign** (#936, #939, #946) and **dictation** in the composer (#933).
+- **One door, Release 1.** One sign-in, two roles ([plan](docs/plans/2026-12-06-one-door-two-roles.md),
+  [decision 0032](docs/decisions/0032-one-door-two-roles.md), #1038).

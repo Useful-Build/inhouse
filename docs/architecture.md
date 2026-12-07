@@ -17,14 +17,19 @@ app/src/state/    selectors (derive.ts) and the UI store (zustand)
 app/src/screens/  one file per page
 app/src/shell/    sidebar, top bar, toasts, demo switcher
 app/src/ui/       the app's components on top of the base's (app/src/components/ui/)
-app/worker/       the Worker
+app/worker/       the demo build's Worker
+app/server/       the product Worker (auth, D1, API handlers, Durable Objects, migrations, prompts)
+app/shared/       zod schemas and types the client and server share
+app/hub/          the connector hub, its own package
+app/runner/       the container runner, its own package
 ```
 
 ### One seam: AgentClient
 
 Every screen reads and writes through one interface, `AgentClient` in `app/src/agent/types.ts`.
-`app/src/agent/index.ts` is the one place that picks the implementation, and today it picks `MockAgent`. No screen,
-store or selector reads the sample data directly.
+`app/src/agent/index.ts` is the one place that picks the implementation: it imports `@client`, which Vite resolves by
+build mode (`vite.config.ts`) to `client.demo.ts` (`MockAgent`) or `client.product.ts` (`HttpAgent`). No screen, store
+or selector reads the sample data directly.
 
 The contract is shaped like a real agent:
 
@@ -36,7 +41,8 @@ The contract is shaped like a real agent:
 
 The demo uses the deterministic `MockAgent`. Answers come from a script in `sample-data/`, timed against one
 demo clock ([0005](decisions/0005-us-formats-one-demo-clock.md)). The product uses `HttpAgent` to talk to the Worker
-through the same `AgentClient` interface. The shared contract suite runs against both clients.
+through the same `AgentClient` interface. The shared contract suite (`app/src/agent/contract/`) runs against both
+clients.
 
 ### State and persistence
 
@@ -49,9 +55,9 @@ through the same `AgentClient` interface. The shared contract suite runs against
   screen shows the same fact.
 - In the demo build, open `?demo` to use Reset demo. It clears the demo state and restores the starting state.
 
-## The Worker
+## The demo Worker
 
-One Worker, `inhouse-app` (`app/wrangler.jsonc`), with static assets. Cloudflare serves the built files before the
+The demo build runs on one Worker, `inhouse-app` (`app/wrangler.jsonc`), with static assets. Cloudflare serves the built files before the
 Worker runs, and `not_found_handling: single-page-application` answers any other path with `index.html`. Headers come
 from `app/public/_headers`.
 
@@ -65,19 +71,21 @@ security headers as the pages.
 Two rulesets, kept as JSON in `.github/rulesets/`, guard `main` and `fleet/**`
 ([0013](decisions/0013-rulesets-as-committed-json.md)), with no bypass. `main` requires a PR and three checks, `ci`, `pr-gates` and `gate`, and merges through a merge queue that tests each PR on top of `main` and the PRs ahead of it ([0028](decisions/0028-merge-lanes-and-merge-queue.md)); `fleet/**` requires `ci` and `pr-gates`:
 
-- **`ci`** (`.github/workflows/ci.yml`): type check, lint (oxlint plus the design token rules), the Vitest and
-  fast-check property tests, a production build and every default Playwright project (desktop, phone-smoke, visual, accessibility; the phone projects are frozen, see decision 0031),
-  in a digest-pinned Playwright image so screenshots render the same every run. The browser suite is split across four `e2e` jobs, a
-  docs-only PR skips the suites, and a final job named `ci` passes only if every job that event runs did. That full suite runs on PRs into `main`
-  and on each push to `fleet/**`; a PR into `fleet/**` runs only the fast checks (type check, lint, unit, the builds
-  and their guards, the fresh-install migrations, the runner's tests), phase batching (Wasim, 2026-11-21).
+- **`ci`** (`.github/workflows/ci.yml`): type check and lint (oxlint plus the design token rules), the `unit` job
+  (Vitest and fast-check property tests), four `e2e` jobs that build the app and run every default Playwright project
+  (desktop, phone-smoke, visual, accessibility; `e2e (3/4)` also the product builds and the `product` project; the
+  phone projects are frozen, see decision 0031) in a
+  digest-pinned Playwright image so screenshots render the same every run, the two `test-build` legs, the `hub`,
+  `runner`, `ignore-scripts` and `inventory` jobs. A docs-only PR skips the suites, and a final job named `ci` passes
+  only if every job that event runs did. A draft PR, or a PR into `fleet/**`, runs only the fast set (`VERIFY.md` §4);
+  the full suite runs on a ready PR into `main`, in the merge queue and on each push to `fleet/**`.
 - **`pr-gates`**: every commit carries a `Verified:` trailer saying how it was checked, and a change to an existing
   check (a spec, a baseline, a property test, a lint script, a workflow) is flagged so the PR has to explain it.
 - **`gate`** (`.github/workflows/gate.yml`, run from `main`'s code): reports the PR's merge lane, fails a Lane 4
   item until Wasim's yes is recorded, and fails ledger items until both reviewers confirm them (`REVIEW.md`).
 
-The visual suite compares Linux baselines in light and dark: about half desktop, half phone, and the phone half is frozen (decision 0031). A change meant to
-show commits new baselines, so the image diff is part of the PR.
+The visual suite compares Linux baselines in light and dark, desktop and phone; the phone half is frozen (decision
+0031). A change meant to show commits new baselines, so the image diff is part of the PR.
 
 ## Previews
 
@@ -135,18 +143,18 @@ flowchart TD
 Small changes skip the integration branch and go straight into `main` through the same checks. How the agents work
 inside this flow is in [how-we-build.md](how-we-build.md).
 
-## Product Worker, connector hub, and Watch backend (P2-P5)
+## Product Worker and connector hub
 
-The product build (`app/server/`, entry `server/index.ts`) replaces `MockAgent` with `HttpAgent` (`app/src/agent/http/`) and runs behind a Cloudflare Worker with D1, R2, Durable Objects, a container runner (`app/runner/`), and an isolated connector hub (`app/hub/`).
+The product build (`app/server/`, entry `server/index.ts`) replaces `MockAgent` with `HttpAgent` (`app/src/agent/http/`) and runs behind a Cloudflare Worker with D1, R2, Durable Objects (`BrandAgent` and `Runner`, `server/do/`), a container runner (`app/runner/`) and an isolated connector hub (`app/hub/`).
 
-- **Request pipeline:** every `/api/*` request passes through Cloudflare Access JWT authentication (`server/auth/`), the `Origin` check, route dispatch (`server/routes.ts`), its row in `server/access-matrix.ts` (`checkAccess`), and the handler. Each brand has one host and one Access application, and a person is a Member or an Admin (decision [0032](decisions/0032-one-door-two-roles.md)). Every answer carries the security headers (`shared/security-headers.ts`, synced from `app/public/_headers`). Number new routes with plain integers (`/* N */`) so `e2e/api/kit.ts` parses them.
-- **Configs and builds:** `app/wrangler.product.jsonc` is a secret-free template (filled by the private ops repo at release). `app/wrangler.test.jsonc` is the local/sandbox test build (`npm run build:product-test`, never deployed); `scripts/check-product-config.mjs` exits `0` for a deployable config, `1` for refused configs (CI requires `1` on `wrangler.test.jsonc`), and `2` on usage/crash. `app/wrangler.eval.jsonc` (`npm run build:product-eval`) compiles the eval trace (`@eval-trace`) with real models through the gateway (no scripted model) and deploys only to the sandbox from `main`.
-- **Compile-time seams:** import the test issuer only as `@test-issuer` (resolves to `issuer-off.ts` outside `product-test`/`product-eval`), eval trace only as `@eval-trace` (`off.ts` outside `product-eval`), and the test-only RPC methods (BrandAgent's `testRunAlarm`, `testStopAfterBatch`, `testSeedCursor` and `testSetTimings`, and Runner's `testKillRunner`; add no others) only as `@test-controls` (`test-controls-off.ts` outside `product-test`). `scripts/check-product-build.mjs` proves their modules and canaries are absent from the deployable bundle.
-- **Migrations and storage registry:** `app/server/migrations/` is forward-only (never rename or drop a column in the release that stops using it). Numbering reserves 100-wide blocks per phase: P2 `0001`-`0099`, P3 `0100`-`0199`, P4 `0200`-`0299`, P5 `0300`-`0399`, P6 `0400`-`0499` (P6a reserves `0470`-`0479`), P7 `0500`-`0599`, P8 `0600`-`0699`. Register every D1 table, Durable Object store, and R2 prefix in `app/ops/tables/`.
-- **Connector hub (`app/hub/`):** standalone package (`app/wrangler.hub.jsonc` template, `app/wrangler.hub.test.jsonc` test config) with no public route (`check-hub-config.mjs` rejects public routes and secrets in `vars`; `check-hub-build.mjs` scans bundles). Connectors live in `app/hub/connectors/<tool>/route.ts` and register in `app/hub/connectors/index.ts`. In the test build, the product Worker and hub run together under one `wrangler dev` joined by service bindings (`HUB` / `ReadGateway`, `HUB_CONNECT` / `ConnectGateway`, `HUB_DELIVERY` / `DeliveryGateway`, `HUB_WRITE` / `WriteGateway`, the last bound only by the outbox dispatcher and refusing every write outside the test build in Stage 1), backed by recorded Shopify fixtures (`app/test/upstreams/shopify/`, no npm imports allowed because CI installs only `app/hub/node_modules`) plus fake OAuth/MCP/Slack upstreams. The write-scoped Shopify app keeps its token in its own `ShopifyWriteSignIn` Durable Object (`SHOPIFY_WRITE_SIGNIN`, migration `v2`). Includes OAuth connect (`app/hub/oauth/`), Slack web delivery (`app/hub/connectors/slack/`), and MCP / code-mode (`app/hub/connectors/mcp/`, `app/hub/codemode/`).
-- **Watch routes, tables, and routines (P4):** routes 52-56 Routines, 57-58 Today, 59 Activity, 60-61 bell notices, 62-66 Library (downloads send `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox`), 67 test-build alarm-now control (404 elsewhere), and 86 routine run history. Tables: `routines`, `routine_slots`, `routine_alerts`, `today_items`, `today_aside`, `activity_lines`, `notices`, `notice_reads`, `library_uploads`, `library_marks`, plus R2 prefix `library/` (migrations `0200`-`0240`). Routines execute as the shared `m_system` service member (`server/routines/render.ts`) and read brand memory only, never personal memory.
-- **Connectors, Slack, and prompt v3 (P5):** routes 68-69 OAuth connect start and callback, 70-72 Tools list/pause/disconnect, 73-75 Slack notice channels, and 76 test-build test-fakes hook (404 elsewhere). Tables: `connector_accounts`, `notify_channels`, `notify_sends` (migrations `0300`-`0311`). `BrandAgent` builds the per-turn system prompt with the v3 builder, sent as version 4 since the links rule (shipped with Stage 1 M1-P; `app/server/prompt/connected.ts`) and falls back to `SYSTEM_PROMPT_V2` when accounts cannot be read.
-- **Sandbox deploys:** container-backed features (chats, routines, evals) cannot run Bash locally, so per-PR test-build deploys (`inhouse-sbx-pr<N>`, guarded by `scripts/sandbox/names.mjs`) run in the separate sandbox Cloudflare account via `inhouse-ops` and are exercised with `E2E_TEST_BUILD_REMOTE=1`. Brand releases run exclusively from the private ops repo.
+- **Request pipeline:** every `/api/*` request passes through Cloudflare Access JWT authentication (`server/auth/`), the `Origin` check, route dispatch (`server/routes.ts`), its row in `server/access-matrix.ts` (`checkAccess`), and the handler. Each brand has one host and one Access application, and a person is a Member or an Admin (decision [0032](decisions/0032-one-door-two-roles.md)). Every answer carries the security headers (`shared/security-headers.ts`, synced from `app/public/_headers`). Number new routes with plain integers (`/* N */`) so `e2e/api/kit.ts` parses them. The route list and each route's access class live only in those two files.
+- **Configs and builds:** `app/wrangler.product.jsonc` is a secret-free template (filled by the private ops repo at release). `app/wrangler.test.jsonc` is the local and sandbox test build (`npm run build:product-test`, never deployed); `scripts/check-product-config.mjs` exits `0` for a deployable config, `1` for refused configs (CI requires `1` on `wrangler.test.jsonc`), and `2` on usage or a crash. `app/wrangler.eval.jsonc` (`npm run build:product-eval`) compiles the eval trace (`@eval-trace`) with real models through the gateway (no scripted model) and deploys only to the sandbox.
+- **Compile-time seams:** import the test issuer only as `@test-issuer` (resolves to `server/auth/issuer-off.ts` outside `product-test` and `product-eval`), the eval trace only as `@eval-trace` (`server/eval-trace/off.ts` outside `product-eval`), and the test build's controls only as `@test-controls` (`server/ops/test-controls-off.ts` outside `product-test`). `scripts/check-product-build.mjs` proves their modules and canaries are absent from the deployable bundle.
+- **Migrations and storage registry:** `app/server/migrations/` is forward-only (never rename or drop a column in the release that stops using it). Register every D1 table, Durable Object store and R2 prefix in `app/ops/tables/`; [data-map.md](data-map.md) lists them with their privacy and retention rules.
+- **Connector hub (`app/hub/`):** a standalone package (`app/wrangler.hub.jsonc` template, `app/wrangler.hub.test.jsonc` test config) with no public route (`check-hub-config.mjs` rejects public routes and secrets in `vars`; `check-hub-build.mjs` scans bundles). The product Worker reaches it only through service bindings: `HUB` (`ReadGateway`), `HUB_CONNECT` (`ConnectGateway`), `HUB_DELIVERY` (`DeliveryGateway`) and `HUB_WRITE` (`WriteGateway`, for the outbox dispatcher only). Sign-in and OAuth connect live in `app/hub/signin/` and `app/hub/oauth/`, Slack delivery in `app/hub/connectors/slack/`, any MCP server and code mode in `app/hub/connectors/mcp/` and `app/hub/codemode/`, and the Shopify pack under `app/hub/packs/` (below). In the test build the product Worker and the hub run together under one `wrangler dev`, on recorded Shopify fixtures (`app/test/upstreams/shopify/`, no npm imports allowed because CI installs only `app/hub/node_modules`) plus fake OAuth, MCP and Slack upstreams.
+- **Prompt:** `BrandAgent` builds each turn's system prompt in `server/prompt/connected.ts` (`SYSTEM_PROMPT_VERSION` in `server/prompt/system.ts`) and falls back to `SYSTEM_PROMPT_V2` when the connected accounts can't be read.
+- **Routines** run as the shared `m_system` service member (`server/routines/tick.ts`) and end through `routine-end` (`server/routines/end.ts`).
+- **Sandbox deploys:** container-backed features (chats, routines, evals) can't run Bash locally, so per-PR test-build deploys (`inhouse-sbx-pr<N>`, names guarded by `scripts/sandbox/names.mjs`) run in the separate sandbox Cloudflare account through this repo's `sandbox-test-deploy.yml` and are exercised with `E2E_TEST_BUILD_REMOTE=1` (`VERIFY.md` §3). Brand releases run only from the private ops repo.
 
 ## Packs (Stage 1 M7)
 

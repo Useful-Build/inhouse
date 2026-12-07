@@ -44,14 +44,14 @@ tracker's.
 | [0032](0032-one-door-two-roles.md) | One door, two roles: the Inhouse team actor is removed (amends the team parts of 0025, 0027 and 0030) | Wasim, 2026-12-06 |
 
 `PD` ids are the [production plan](../plans/2026-11-19-production.md#decisions)'s. The
-[backend plan](../plans/2026-11-19-backend.md#decisions)'s `BD1` to `BD13` don't collide and stay in that plan until
-its phases land; each becomes a record here then.
+[backend plan](../history/2026-11-19-backend.md#decisions)'s `BD1` to `BD13` don't collide. That plan was retired (0026)
+before it turned them into records, so they stay in it as history: read them for why, not as current decisions.
 
 ## Backend spike and phase records
 
 The backend's spike and phase results are records too, named by the phase that made them rather than numbered, because
 the phase plans link them by name. Each states what was tested, the numbers, the verdict and what it changed in the
-[backend plan](../plans/2026-11-19-backend.md).
+[backend plan](../history/2026-11-19-backend.md).
 
 | Record | What it settled |
 |---|---|

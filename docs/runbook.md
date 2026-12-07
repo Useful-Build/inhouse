@@ -1,6 +1,9 @@
 # Incident and rollback runbook
 
-Use this when the live site is broken or looks wrong. Read it top to bottom. Roll back first, find the cause later.
+Use this when the live demo site is broken or looks wrong. It covers the demo Worker, `inhouse-app`, which `deploy.yml`
+ships on every merge into `main`. A brand's backend (the product Worker, the hub and their data) is released from the
+private ops repo, and its operations are in [runbook-backend.md](runbook-backend.md). Read this top to bottom. Roll back
+first, find the cause later.
 
 ## What alerts exist
 
@@ -68,8 +71,8 @@ If the workflow itself is broken, run this by hand in `app/`, with the Cloudflar
 
 ### What rollback can't undo
 
-- **Backend data.** Rollback swaps the Worker version (code, config and static assets), not stored data. Any data a future backend has written stays as it is. Before you roll
-  back past a change that altered stored data, check that the older code can still read it.
+- **Stored data.** Rollback swaps the Worker version (code, config and static assets), not stored data. The demo Worker
+  stores none; the demo keeps its state in the browser.
 - **Bindings and migrations.** Cloudflare may refuse a rollback across a change to bindings or migrations (see
   [Cloudflare's rollback docs](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/)). If it
   does, fix forward.
@@ -94,14 +97,3 @@ Within a day, open an issue that holds:
 - The test or check that would have caught it before it shipped. Write that test, or file it as its own issue.
 
 Then revert or fix the bad commit on a branch and let the normal change loop ship it.
-
-## Rotate `HUB_TOKEN_KEYS` (connector hub)
-
-Rotate the connector hub's token encryption keys without downtime:
-
-1. Add the new key to `keys` in `HUB_TOKEN_KEYS`, keeping `current` unchanged. Set it with `wrangler secret put HUB_TOKEN_KEYS` (through a secret card; this deploys a new version).
-2. Update `current` to the new `kid` and put again. New envelopes seal under the new key while old envelopes still decrypt.
-3. Wait for scheduled refreshes to re-seal existing records (Shopify refreshes about every 12 h; reads also re-seal lazily), or call `ServerGateway.reencrypt(scope, accountId)` per account. Connections by address (`mcp:<slug>`) are never refreshed into a new key: call `ServerGateway.reencryptConnections(scope)`, which walks the connections index and answers each connection's `kid` (or its error code).
-4. Once `ServerGateway.status` shows the new `kid` for every account, and `reencryptConnections` shows it for every connection, remove the old key from `keys` and put again.
-
-Removing a key still in use marks that record `key_unavailable`: a client-credentials account discards it and re-grants (`signin_key_missing`); an OAuth account requires a reconnect.

@@ -1,7 +1,7 @@
 # P0 S4: connector hub
 
 Date: 2026-11-19. **Status: final.** Slack included.
-Backend plan open test 6. Plan: `docs/plans/2026-11-19-backend.md`.
+Backend plan open test 6. Plan: `docs/history/2026-11-19-backend.md`.
 
 ## Decision
 
