@@ -5,7 +5,8 @@ import type { Question } from '../../agent/types'
 export function questionOutcome(q: Question, mine: boolean): string | null {
   switch (q.state) {
     case 'open': return null
-    case 'answered': return mine ? `You answered: ${q.answer ?? ''}` : `Someone answered first: ${q.answer ?? ''}`
+    // An answer made elsewhere reaches a card as the state alone (`question.updated`): no option to name.
+    case 'answered': return mine ? `You answered: ${q.answer ?? ''}` : q.answer === null ? 'This question was answered.' : `Someone answered first: ${q.answer}`
     case 'expired': return 'No one answered in 7 days, so your Inhouse agent stopped waiting.'
     case 'closed': return 'Your Inhouse agent stopped waiting for this answer.'
   }

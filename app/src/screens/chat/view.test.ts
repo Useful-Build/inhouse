@@ -387,3 +387,11 @@ describe('the starting turn and the status line (U-01)', () => {
     }))
   })
 })
+
+describe('a question.updated event', () => {
+  test('is for the question card to read, so the thread is exactly as it was', () => {
+    const before = run(queued, { type: 'turn.started', turnId: T, model: 'sonnet' })
+    const after = reduce(before, { type: 'question.updated', questionId: 'q_Cccccccccccccccccccccc', state: 'answered' }, AT, 'r_Rrrrrrrrrrrrrrrrrrrrrr')
+    expect(after).toEqual(before)
+  })
+})

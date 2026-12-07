@@ -132,6 +132,17 @@ describe('the chat: the ask part and action.updated (failure 2)', () => {
     expect(eventsOf(h, turnId).filter(e => e.type === 'part' && e.part.type === 'ask')).toHaveLength(1)
   }))
 
+  it("a routine card the agent made goes in the open turn as its next part, after the ask part's number, and none once it has ended", () => inAgent(async h => {
+    const { turnId, chat } = await liveTurn(h)
+    const card = { id: 'rt_AAAAAAAAAAAAAAAAAAAAAA', name: 'Stock check', freq: 'Daily', day: 'Daily', time: { hour: 6, minute: 0 }, next: { iso: '2030-01-01T06:00:00.000Z', ms: Date.parse('2030-01-01T06:00:00.000Z') }, note: '', change: 'created' as const }
+    expect(asks(h).noted(turnId, await action(h, turnId, chat))).toBe(true)
+    expect(h.core.addPart(turnId, { type: 'routine', routine: card })).toBe(true)
+    expect(eventsOf(h, turnId).flatMap(e => (e.type === 'part' ? [[e.messageId, e.part.type]] : []))).toEqual([[`${turnId}.0`, 'ask'], [`${turnId}.1`, 'routine']])
+    h.push(turnId, ev.started(), ev.success(), ev.released(null, false))
+    await settle()
+    expect(h.core.addPart(turnId, { type: 'routine', routine: card })).toBe(false)
+  }))
+
   it('the deliver task emits action.updated for each new revision, once', () => inAgent(async h => {
     const { turnId, chat } = await liveTurn(h)
     const id = await action(h, turnId, chat)

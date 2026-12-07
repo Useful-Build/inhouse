@@ -9,6 +9,7 @@
 // runtime's and may overlap it: commits stay generation-guarded, but a retry result can apply twice and `degraded` is
 // shared between the two passes.
 // https://developers.cloudflare.com/durable-objects/api/alarms/ and /api/sqlite-storage-api/ (read 2026-11-20)
+import type { QuestionState } from '../../../shared/contract/questions.ts'
 import type { SendTurnResult } from '../../../shared/contract/runs.ts'
 import type { BrandAgentPorts, ChatStatus, DeferDecision, InternalSubmit, Refusal } from './ports.ts'
 import type { RunTokens } from './tokens.ts'
@@ -89,6 +90,9 @@ export interface AgentTasks {
   deferredHook(task: DueTask, ctx: TaskContext): Promise<TaskResult>
   /** A `deferred-resume:<questionId>` task: a resume that waited out a pause, a drain or a full queue. */
   deferredResume(task: DueTask): Promise<TaskResult>
+  /** A question was asked (its card in the asking turn, once) or settled: the chat's `question.updated` (core-state.ts). */
+  questionAsked(turnId: string, chatId: string, questionId: string): void
+  questionUpdated(chatId: string, questionId: string, state: QuestionState): void
   /** Stage 1 M1-B (jobs/engine.ts): a job's next step, its 8-hour cap, and its ledger close and notice. */
   jobStep(task: DueTask): Promise<TaskResult>
   jobDeadline(task: DueTask): Promise<TaskResult>

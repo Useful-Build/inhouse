@@ -12,7 +12,7 @@ import { StoreUnavailableError } from '../../db/sql.ts'
 import { ALWAYS_LOAD_META_KEY, INHOUSE_TOOLS } from '../registry.ts'
 import { TOOL_HANDLERS } from '../tools/index.ts'
 import { refusal } from './tool.ts'
-import type { ToolScope } from './tool.ts'
+import type { ToolDeps, ToolScope } from './tool.ts'
 import type { ApprovalsWiring } from '../tools/approvals/index.ts'
 import type { NotifyDeps } from '../tools/notifications/deps.ts'
 
@@ -35,6 +35,8 @@ export interface McpDeps {
   approvals?: ApprovalsWiring
   /** The files bucket, passed on to the Library tools as it is. */
   bucket?: KeyedBucket
+  /** A routine the agent made or changed, passed on to the routine tools as it is. */
+  routineCard?: ToolDeps['routineCard']
   /** Epoch ms; the real clock by default (tests pass their own). */
   now?: () => number
 }
@@ -134,7 +136,7 @@ export async function handleMcp(request: Request, scope: McpScope, deps: McpDeps
       const toolUseId = toolUseIdOf(params?._meta)
       const call: ToolScope = { ...scope, nowMs: now(), requestId: `mcp-${crypto.randomUUID()}`, ...(toolUseId ? { toolUseId } : {}) }
       try {
-        return rpcResult(id, await impl.call(parsed.data, call, { db: deps.db, ...(deps.notify ? { notify: deps.notify } : {}), ...(deps.approvals ? { approvals: deps.approvals } : {}), ...(deps.bucket ? { bucket: deps.bucket } : {}) }))
+        return rpcResult(id, await impl.call(parsed.data, call, { db: deps.db, ...(deps.notify ? { notify: deps.notify } : {}), ...(deps.approvals ? { approvals: deps.approvals } : {}), ...(deps.bucket ? { bucket: deps.bucket } : {}), ...(deps.routineCard ? { routineCard: deps.routineCard } : {}) }))
       } catch (err) {
         if (err instanceof StoreUnavailableError) {
           console.error({ event: 'mcp_store_unavailable', tool: name, error: safeError(err) })

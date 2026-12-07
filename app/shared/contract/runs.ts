@@ -10,6 +10,7 @@ import { MemberIdSchema } from './members.ts'
 import { SendPrioritySchema } from './requests.ts'
 import { JobIdSchema, JobOutcomeSchema } from './jobs.ts'
 import { ActionIdSchema, ActionStateSchema } from './actions.ts'
+import { QuestionIdSchema, QuestionStateSchema } from './questions.ts'
 
 export { FileIdSchema, MessageIdSchema, RunIdSchema, StepIdSchema, TurnIdSchema }
 export type { RunId, TurnId } from './chat-ids.ts'
@@ -93,6 +94,8 @@ export const ChatEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('job.ended'), jobId: JobIdSchema, outcome: JobOutcomeSchema, durationMs: z.number().int().min(0), cost: MoneySchema }),
   // An action of this chat changed; the card reloads `action(id)`.
   z.object({ type: z.literal('action.updated'), actionId: ActionIdSchema, rev: z.number().int().min(1), state: ActionStateSchema }),
+  // A question of this chat was asked or settled (answered, expired, withdrawn); its card reads the list again.
+  z.object({ type: z.literal('question.updated'), questionId: QuestionIdSchema, state: QuestionStateSchema }),
 ])
 export type ChatEvent = z.infer<typeof ChatEventSchema>
 

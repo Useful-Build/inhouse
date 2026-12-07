@@ -321,6 +321,9 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
     // Stage 1 M2-H: the card reads itself again (AskCard, through the client's `onActionUpdated`); the thread is unchanged.
     case 'action.updated':
       return v
+    // The question's card reads itself again (ChatQuestion, through the client's `onQuestionUpdated`); the thread is unchanged.
+    case 'question.updated':
+      return v
   }
 }
 
