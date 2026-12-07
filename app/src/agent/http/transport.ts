@@ -33,7 +33,7 @@ export const MESSAGE: Record<AgentErrorCode, string> = {
   unknown: 'Something went wrong. Try again.',
   unauthorized: 'Your sign-in has ended. Sign in again.',
   [RATE_LIMITED]: 'Too many requests. Try again in a moment.',
-  cap_reached: 'The monthly cap is reached.',
+  cap_reached: 'The monthly spending limit is reached.',
   invalid: "That isn't allowed. Check it and try again.",
   bad_answer: "The tool's server sent an answer Inhouse can't read.",
 }

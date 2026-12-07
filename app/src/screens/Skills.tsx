@@ -30,7 +30,7 @@ import { gateOf } from './list-gate'
 import { useCan } from '../state/can'
 
 const SECTION_HEAD = 'mb-1.5'
-const TABS: [SkillTab, string][] = [['all', 'All'], ['team', 'By Inhouse team'], ['mine', 'By your team']]
+const TABS: [SkillTab, string][] = [['all', 'All'], ['team', 'Built-in'], ['mine', 'By your team']]
 /** What a new chat starts with to make a skill: the agent's Skill Creator takes it from there. */
 export const CREATE_SKILL_PROMPT = 'Create a skill that '
 /** What a brand skill's "Edit in a chat" starts with. */
@@ -76,7 +76,7 @@ export function Skills() {
 
   return (
     <Page>
-      <PageHeader title="Skills" description="Instructions that teach your Inhouse agent a job. Make your own in a chat, or use the ones your Inhouse team writes."
+      <PageHeader title="Skills" description="Instructions that teach your Inhouse agent a job. Make your own in a chat, or use the built-in ones from Inhouse."
         actions={<Segmented label="Show skills" value={tab} options={TABS} onChange={v => patch({ skillTab: v })} className={cn(phone && '*:min-h-11')} />} />
       <div className="mt-5.5 flex gap-2.5">
         <SearchBox value={query} onChange={setQuery} placeholder="Search skills" label="Search skills" />
@@ -156,7 +156,7 @@ export function skillFacts(s: SkillDef): [string, string][] {
   const maker = s.by.replace(/, in a chat$/, '')
   facts.push(['Made by', s.mine ? maker : s.by])
   // A brand skill: its maker and admins change it in a chat, or admins only once the maker's data is deleted. The Inhouse team's: only the Inhouse team.
-  facts.push(['Who can change it', s.mine ? (maker === 'a former member' ? 'Admins' : `${maker} and admins`) : 'Inhouse team'])
+  facts.push(['Who can change it', s.mine ? (maker === 'a former member' ? 'Admins' : `${maker} and admins`) : 'Inhouse'])
   if (s.used) facts.push(['Used', s.used])
   return facts
 }

@@ -16,7 +16,7 @@ export const PACKS = [ECOMMERCE_SHOPIFY] as const satisfies readonly PackData[]
 
 /** The core's own operation on the ceiling: a post to a listed Slack channel. */
 export const CORE_OPERATIONS = [
-  { key: 'slack.channel.post', order: 2, title: 'Post messages to a channel', toolLabel: 'Slack', limits: { perDay: true, batch: false, money: false } },
+  { key: 'slack.channel.post', order: 2, title: 'Post messages to Slack', toolLabel: 'Slack', limits: { perDay: true, batch: false, money: false } },
 ] as const satisfies readonly OperationData[]
 
 /**

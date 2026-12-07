@@ -39,7 +39,7 @@ function size(bytes: number): string {
 /** A connector account as the log names it: its connector's name. */
 const CONNECTOR: Record<string, string> = { slack: 'Slack', shopify: 'Shopify' }
 /**
- * A connection by address (`mcp:<slug>`) is named by its slug, which the Inhouse team chose (the line holds
+ * A connection by address (`mcp:<slug>`) is named by its slug, which an Admin chose (the line holds
  * no name the brand typed).
  */
 const connectorName = (accountId: string) => (accountId.startsWith('mcp:') ? `Connected tool ${accountId.slice(4)}` : CONNECTOR[accountId.split(':')[0]!] ?? accountId)
@@ -95,11 +95,11 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
  */
 const CONNECTED_TOOL_WORDS = 'Use a write tool in a connected tool'
 const CONNECTED_TOOL_LIMITS = { perDay: false, batch: false, money: false } as const
-/** What an operation does and in which tool, as the audit line says it (its title from the operation's data). */
+/** What an operation does and in which tool, as the audit line says it (its title from the operation's data). A title that already ends with its tool ("Post messages to Slack") isn't said twice. */
 const operation = (op: WriteOperationKey) => {
   if (!isCeilingOperation(op)) return CONNECTED_TOOL_WORDS
   const d = operationData(op)
-  return `${d.title} in ${d.toolLabel}`
+  return d.title.endsWith(d.toolLabel) ? d.title : `${d.title} in ${d.toolLabel}`
 }
 /** Every reason but `removed` (a person removed it, said as its own `what`). Typed so a new reason fails the typecheck. */
 const REVOKED: Readonly<Record<Exclude<RevokeReason, 'removed'>, string>> = {
@@ -124,7 +124,7 @@ const LAPSED: Record<string, string> = {
   channel_not_listed: 'the channel isn’t listed any more', permission_removed: 'the permission was removed', count: 'today’s allowance is used up',
   stale_approval: 'it wasn’t sent in time after the OK',
   chat_deleted: 'the chat it was asked in was deleted',
-  over_limit: 'it’s over the limit the Inhouse team set',
+  over_limit: 'it’s over the limit set in Settings',
 }
 const NEEDS_CHECK: Record<string, string> = {
   timeout: 'no answer in time', unknown: 'the tool couldn’t say whether it went out', thrown: 'the call broke off',

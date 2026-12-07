@@ -150,7 +150,7 @@ function ActivitySheet({ row: r, day, onClose }: { row: ActivityRow; day: string
             <div className="mt-7 border-t border-divider pt-5">
               <Button variant="ghost" aria-expanded={stepsOpen} aria-controls="activity-steps" onClick={() => setStepsOpen(o => !o)}
                 className={cn('-ml-2.5 gap-1 px-2.5 font-medium text-foreground', tap)}>
-                How your agent worked it out<Icon name={stepsOpen ? 'expand_less' : 'expand_more'} size={18} className="text-muted-foreground" />
+                How your Inhouse agent worked it out<Icon name={stepsOpen ? 'expand_less' : 'expand_more'} size={18} className="text-muted-foreground" />
               </Button>
               {stepsOpen && (
                 <ol id="activity-steps" className="m-0 mt-3 flex list-decimal flex-col gap-2 pl-5 text-base leading-normal text-foreground-2">

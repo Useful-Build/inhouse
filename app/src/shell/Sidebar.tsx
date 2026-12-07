@@ -147,7 +147,7 @@ export function Sidebar() {
       <IconButton icon="search" label="Search" shortcut={SHORTCUTS.palette} size={20} onClick={() => patch({ palette: true })} variant="chrome" className={canChat ? 'mt-1 ml-1' : 'mt-1.75 ml-1'} />
       <nav aria-label="Main" className="mt-4.5 flex flex-col items-center gap-px">
         {DAILY.map(n => navItem(n, true))}
-        <div role="group" aria-label="Your agent" className="mt-1.5 flex flex-col items-center gap-px border-t border-divider pt-1.5">
+        <div role="group" aria-label="Inhouse agent" className="mt-1.5 flex flex-col items-center gap-px border-t border-divider pt-1.5">
           {AGENT.map(n => navItem(n, true))}
         </div>
       </nav>
@@ -199,7 +199,7 @@ export function Sidebar() {
           <nav aria-label="Main" className="flex flex-col gap-px">
             {DAILY.map(n => navItem(n, false))}
             <div role="group" aria-labelledby="side-agent" className="flex flex-col gap-px">
-              <div id="side-agent" className={label}>Your agent</div>
+              <div id="side-agent" className={label}>Inhouse agent</div>
               {AGENT.map(n => navItem(n, false))}
             </div>
           </nav>

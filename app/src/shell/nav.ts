@@ -9,7 +9,7 @@ export const DAILY: NavDef[] = [
   { icon: 'history', label: 'Activity', key: 'activity', need: 0 },
   { icon: 'folder_open', label: 'Library', key: 'library', need: 0 },
 ]
-/** The sidebar's second group, "Your agent": what the agent runs on. */
+/** The sidebar's second group, "Inhouse agent": what the agent runs on. */
 export const AGENT: NavDef[] = [
   { icon: 'event_repeat', label: 'Routines', key: 'routines', need: 1 },
   { icon: 'menu_book', label: 'Skills', key: 'skills', need: 0 },

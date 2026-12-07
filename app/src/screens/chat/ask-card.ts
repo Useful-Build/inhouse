@@ -251,7 +251,7 @@ export function itemStatus(item: Pick<ActionItem, 'state'>): string | null {
 
 /** Items that arrived after the card that was opened (or answered): "12 more arrived while you looked. They wait for their own OK." */
 export function moreArrivedText(n: number): string {
-  return `${fmtCount(n, display())} more arrived while you looked. ${n === 1 ? 'It waits' : 'They wait'} for ${n === 1 ? 'its' : 'their'} own OK.`
+  return `${fmtCount(n, display())} more arrived while you looked. ${n === 1 ? 'It waits' : 'They wait'} for ${n === 1 ? 'its' : 'their'} own approval.`
 }
 
 /**
@@ -286,7 +286,7 @@ export function alwaysCoversOf(card: ActionCard, buttons: readonly CardButton[])
 export const alwaysLabel = (card: Pick<ActionCard, 'alwaysForRoutine'>): string => (card.alwaysForRoutine ? 'Always allow for this routine' : 'Always allow')
 
 /** What Undo after "Always allow" adds: Undo takes back this action only, and the permission stays. */
-export const ALWAYS_STAYS = 'Always allow stays on. Remove it in Settings, Always allowed.'
+export const ALWAYS_STAYS = 'Always allow stays on. Remove it in Settings > Auto-approvals.'
 
 /** A card whose state will change by itself soon (the hold ending, the send): read again until it settles. */
 export const settling = (card: ActionCard): boolean => card.state === 'approved' || card.state === 'sending'

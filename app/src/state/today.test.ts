@@ -167,7 +167,7 @@ describe('the Approvals line', () => {
     const questions = Math.min(q, count)
     const line = approvalsLine(count, questions)
     if (count === 0) { expect(line).toBeNull(); return }
-    expect(line).toBe(`${count} waiting for ${questions > 0 ? 'you' : 'your OK'}`)
+    expect(line).toBe(`${count} waiting for ${questions > 0 ? 'you' : 'your approval'}`)
   })
 
   test('a count that is not a whole number stops loudly', () => {
@@ -214,7 +214,7 @@ describe("day one's checklist", () => {
   test('the greeting says what day one is for, or asks for a question once setup is hidden', () => {
     const ctx = firstDay()
     const head = (setupHidden: boolean) => todayHead(ctx, { kind: 'setup', cards: 0, now: NOW, d: D, setupHidden, partOfDay: 'morning', waiting: 0, waitingReady: true })
-    expect(head(false)).toEqual({ greeting: 'Welcome, Sam.', headline: "Let's get your agent ready.", sub: null })
+    expect(head(false)).toEqual({ greeting: 'Welcome, Sam.', headline: "Let's get your Inhouse agent ready.", sub: null })
     expect(head(true).headline).toBe('Start with a question.')
   })
 })

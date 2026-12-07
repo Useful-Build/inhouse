@@ -123,7 +123,7 @@ export class MockAgentRecords extends MockAgentCore {
   // The Inhouse ceiling, as the product serves an admin: every operation's row, read-only (the Inhouse
   // team changes them, `CEILING_EDIT_ON` is on); a member is refused. Its rows live with the demo's actions (mock-actions.ts).
   ceiling(): Promise<CeilingList> { return this.acted(a => a.ceiling()) }
-  setCeiling(_operation: string, _input: UpdateCeilingInput): Promise<CeilingRow> { return this.acted(a => a.setCeiling()) }
+  setCeiling(operation: string, input: UpdateCeilingInput): Promise<CeilingRow> { return this.acted(a => a.setCeiling(operation, input)) }
 
   waitingMemory(): Promise<WaitingMemory[]> {
     if (!this.me()?.can.approveMemory) return this.rejected('forbidden', WAITING_REFUSED, false)
@@ -137,7 +137,7 @@ export class MockAgentRecords extends MockAgentCore {
   reviewMemory(key: string, approved: boolean) {
     if (!this.me()?.can.approveMemory) return this.rejected('forbidden', DECIDING_REFUSED, true)
     const line = this.server.memoryWaiting.find(l => l.key === key)
-    if (!line) return this.rejected(NOT_FOUND, 'That rule no longer waits for an OK.', true)
+    if (!line) return this.rejected(NOT_FOUND, 'That rule no longer waits for approval.', true)
     const rec = `memory:${key}`
     const stale = this.conflict(rec, line.rev, () => ({ ...line, rev: this.rev(rec, line.rev), waiting: true }))
     if (stale) return stale

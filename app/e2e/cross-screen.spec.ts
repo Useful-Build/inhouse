@@ -130,10 +130,10 @@ test('Settings reach other screens: model, spending cap, alert level and member 
   await expect(page.getByRole('button', { name: 'Model: Max' })).toBeVisible()
 
   await page.goto('/?demo#/settings/team-spend')
-  const cap = page.getByRole('textbox', { name: 'Monthly cap' })
+  const cap = page.getByRole('textbox', { name: 'Monthly spending limit' })
   await cap.fill('$300')
   await cap.blur()
-  await page.getByRole('combobox', { name: 'Alert at: 80%' }).click()
+  await page.getByRole('combobox', { name: 'Spending alert: 80%' }).click()
   await page.getByRole('option', { name: '90%' }).click()
   await page.goto('/?demo#/usage')
   await expect(page.getByText('$78.40 of $300')).toBeVisible()
@@ -141,11 +141,11 @@ test('Settings reach other screens: model, spending cap, alert level and member 
 
   // A low cap: this month's spend is already above it, so it shows the capped state.
   await page.goto('/?demo#/settings/team-spend')
-  await page.getByRole('textbox', { name: 'Monthly cap' }).fill('$50')
-  await page.getByRole('textbox', { name: 'Monthly cap' }).blur()
+  await page.getByRole('textbox', { name: 'Monthly spending limit' }).fill('$50')
+  await page.getByRole('textbox', { name: 'Monthly spending limit' }).blur()
   await page.goto('/?demo#/usage')
   await expect(page.getByText('$78.40 of $50', { exact: true })).toBeVisible()
-  await expect(page.getByText('Cap reached with 14 days of the month left')).toBeVisible()
+  await expect(page.getByText('Spending limit reached with 14 days of the month left')).toBeVisible()
   await expect(page.getByText(/On track/)).toHaveCount(0)
   await keep(page, 'usage-1440', true)
   // November is the first month with spend (the first tool was connected on Nov 2), the only one: no month picker.

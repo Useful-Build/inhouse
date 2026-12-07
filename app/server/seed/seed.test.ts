@@ -34,7 +34,7 @@ describe('the seed (failures 1, 2)', () => {
     expect(actions.filter(a => a === 'member.bound')).toHaveLength(3)
     expect(actions.filter(a => a === 'inhouse.first_sign_in')).toHaveLength(1)
     expect(actions.filter(a => a === 'setting.changed')).toHaveLength(10)
-    expect((await stores.settings.list(seeded.members.dana, 'personal')).map(s => s.key)).toEqual(['g:name', 'g:theme', 'n:weekly'])
+    expect((await stores.settings.list(seeded.members.dana, 'personal')).map(s => s.key)).toEqual(['g:name', 'g:theme', 'm:learn'])
     // The test build's brand has a spending cap, or every E2E turn is refused cap_reached.
     expect(await db.prepare("SELECT value_json FROM settings WHERE key = 's:cap'").first('value_json')).toBe('"$320"')
     // A newly seeded brand seeds t:websearch = true and uses 50 default steps; an explicit false turns search off.

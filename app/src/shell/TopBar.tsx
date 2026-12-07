@@ -119,7 +119,7 @@ export function Banner() {
   const b = lost
     ? { cls: 'bg-warning-tint text-warning-on-tint', icon: 'link_off', title: `${lostName} is disconnected.`, text: `The login expired at ${fmtTime(lost.since, display())}. Your Inhouse agent can't read ${lostName} until it's reconnected.`, cta: 'Reconnect', go: () => openTool(lost.key) }
     : f.cap
-      ? { cls: 'bg-destructive-tint text-destructive-text', icon: 'savings', title: 'Spending cap reached.', text: capStatus(ctx).bannerText, cta: 'Raise the cap', go: () => openSettings('team-spend') }
+      ? { cls: 'bg-destructive-tint text-destructive-text', icon: 'savings', title: 'Spending limit reached.', text: capStatus(ctx).bannerText, cta: 'Raise spending limit', go: () => openSettings('team-spend') }
       : null
   if (!b) return null
   return (

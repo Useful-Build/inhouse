@@ -59,7 +59,6 @@ export const WAIT_ALERTS = ['Right away', 'Once an hour', 'Once a day'] as const
 export const ALERT_AT = ['50%', '70%', '80%', '90%', '100%'] as const
 export const CURRENCIES = ['USD ($)', 'GBP (£)', 'EUR (€)', 'CAD ($)', 'AUD ($)'] as const
 export const STAGES = ['Watch', 'Act', 'Run'] as const
-export const TONES = ['Friendly and short', 'Warm and detailed', 'Formal and brief', 'Plain and direct'] as const
 export const EFFORT_LABELS = ['Low', 'Medium', 'High', 'Extra high', 'Highest'] as const
 export const DAILY_LIMITS = ['10 actions', '25 actions', '50 actions', '100 actions', '200 actions'] as const
 export const RESTOCK_LIMITS = ['25 units', '50 units', '100 units', '250 units', '500 units'] as const
@@ -146,10 +145,6 @@ export const EXACT_ROWS: Record<string, SettingRow> = {
   'g:lang': safe('personal', oneOf(LANGUAGES)),
   'g:size': safe('personal', oneOf(TEXT_SIZES)),
   'n:wait': safe('personal', oneOf(WAIT_ALERTS)),
-  // Free text until the server holds a closed list of channel names (a later phase makes it an enum): redacted in the log.
-  'n:channel': spec('personal', text(1, 80)),
-  'n:slack': safe('personal', bool),
-  'n:weekly': safe('personal', bool),
   'm:learn': safe('personal', bool),
   // brand
   // The brand's name (the sidebar, the delete request): free text an Admin writes, so it is redacted in the log.
@@ -178,15 +173,12 @@ export const EXACT_ROWS: Record<string, SettingRow> = {
   't:mcp_member_approve': safe('brand', { t: 'connection' }),
   // technical
   'stage': safe('technical', oneOf(STAGES)),
-  't:tone': safe('technical', oneOf(TONES)),
-  't:signs': spec('technical', text(1, 80)),
   // Free text until the server holds a closed list of model mode labels (a later phase makes it an enum): redacted in the log.
   'g:mode': spec('technical', text(1, 80)),
   'l:daily': safe('technical', oneOf(DAILY_LIMITS)),
   'l:restock': safe('technical', oneOf(RESTOCK_LIMITS)),
   'd:chats': safe('technical', oneOf(RETENTION)),
   'd:steps': safe('technical', oneOf(RETENTION)),
-  'd:2fa': safe('technical', bool),
   't:max_turns': safe('technical', oneOf(MAX_TURNS)),
   // How far reading web pages reaches, the Inhouse team's: `list` (only `t:webfetch`'s hosts) or `open` (any
   // public host, every other check kept). Missing: `list` (`webFetchMode`).

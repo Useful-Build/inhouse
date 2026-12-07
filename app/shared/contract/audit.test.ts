@@ -108,12 +108,11 @@ describe('setting.changed (failure 3)', () => {
   const redacted = { len: 9, hash }
   /**
    * Every key whose value isn't a closed list of options or a switch: free text, the money field, an approver. The
-   * free-text ones must be redacted; the others must refuse a name or an email by their value schema. `n:channel` and
-   * `g:mode` stay redacted until the server holds closed lists for them.
+   * free-text ones must be redacted; the others must refuse a name or an email by their value schema. `g:mode` stays redacted until the server holds a closed list for it.
    */
-  const NON_ENUM = ['g:name', 'n:channel', 't:signs', 'g:mode', 's:cap', 'a:0'] as const
-  it('covers the four free-text keys, all redacted', () => {
-    for (const k of ['g:name', 'n:channel', 't:signs', 'g:mode'] as const) {
+  const NON_ENUM = ['g:name', 'g:mode', 's:cap', 'a:0'] as const
+  it('covers the free-text keys, all redacted', () => {
+    for (const k of ['g:name', 'g:mode'] as const) {
       expect(NON_ENUM, k).toContain(k)
       expect(settingSpec(k)!.auditSafe, k).toBe(false)
     }
@@ -125,15 +124,15 @@ describe('setting.changed (failure 3)', () => {
   })
   test.prop([fc.oneof(personal, fc.string({ minLength: 1, maxLength: 80 }))])('a key that is not audit-safe keeps no value, only its length and hash', v => {
     expect(ok({ action: 'setting.changed', scope: 'personal', key: 'g:name', value: v })).toBe(false)
-    expect(ok({ action: 'setting.changed', scope: 'technical', key: 't:signs', value: v })).toBe(false)
+    expect(ok({ action: 'setting.changed', scope: 'technical', key: 'g:mode', value: v })).toBe(false)
     expect(ok({ action: 'setting.changed', scope: 'personal', key: 'g:name', value: v, redacted })).toBe(false)
   })
   it('records a reset of any key as null, with no length or hash', () => {
-    expect(ok({ action: 'setting.changed', scope: 'technical', key: 't:signs', value: null })).toBe(true)
+    expect(ok({ action: 'setting.changed', scope: 'technical', key: 'g:mode', value: null })).toBe(true)
     expect(ok({ action: 'setting.changed', scope: 'personal', key: 'g:name', value: null })).toBe(true)
-    expect(ok({ action: 'setting.changed', scope: 'technical', key: 't:signs', value: null, redacted })).toBe(false)
-    expect(ok({ action: 'setting.changed', scope: 'technical', key: 't:signs', value: 'Sam' })).toBe(false)
-    expect(ok({ action: 'setting.changed', scope: 'technical', key: 't:signs' })).toBe(false)
+    expect(ok({ action: 'setting.changed', scope: 'technical', key: 'g:mode', value: null, redacted })).toBe(false)
+    expect(ok({ action: 'setting.changed', scope: 'technical', key: 'g:mode', value: 'Sam' })).toBe(false)
+    expect(ok({ action: 'setting.changed', scope: 'technical', key: 'g:mode' })).toBe(false)
   })
   it('takes the length and hash for a key that is not audit-safe, and not for one that is', () => {
     expect(ok({ action: 'setting.changed', scope: 'personal', key: 'g:name', redacted })).toBe(true)

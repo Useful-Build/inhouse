@@ -7,7 +7,7 @@ import type { JobNotice } from './types.ts'
 
 /** Why a job stopped, in the person's words. No em dashes, no names, no model text. */
 export const JOB_STOPPED_BODY: Readonly<Record<Exclude<JobOutcome, 'done'>, string>> = {
-  budget: 'It reached the most a job may spend. An admin can raise the job budget in Settings, then ask again.',
+  budget: 'It reached the most a job may spend. An admin can raise the per-job limit in Settings, then ask again.',
   time: 'It reached the 8-hour limit for one job.',
   stuck: 'It stopped making progress, so it was stopped.',
   failed: 'Something went wrong, so it stopped. You can ask again in the chat.',
@@ -16,7 +16,7 @@ export const JOB_STOPPED_BODY: Readonly<Record<Exclude<JobOutcome, 'done'>, stri
 }
 
 /** A `budget` end the brand's monthly cap caused: the job's own budget had room. */
-export const MONTH_CAP_BODY = 'The brand reached its monthly spending cap. An admin can raise the monthly cap in Settings, then ask again.'
+export const MONTH_CAP_BODY = 'The brand reached its monthly spending limit. An admin can raise the monthly spending limit in Settings, then ask again.'
 
 export const jobNoticeId = (jobId: string): string => `job_${jobId}`
 

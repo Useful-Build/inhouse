@@ -89,29 +89,29 @@ async function nameIt(page: Page): Promise<string> {
 const detailOf = async (request: APIRequestContext, id: string) => (await call(request, inhouse, 'GET', `/api/tools/connections/${id}`)).json as { state: string; name: string }
 
 test.describe('who sees it', () => {
-  test('the Inhouse team and an Admin get "Connect by address" (and no Request a tool, U-12), and it opens the page; a Member gets neither the button nor a field', async ({ page, context }) => {
+  test('the Inhouse team and an Admin get "Connect a tool" (and no Request a tool, U-12), and it opens the page; a Member gets neither the button nor a field', async ({ page, context }) => {
     // An Admin connects tools as the Inhouse team does: the same entry, the same field.
     for (const who of ['inhouse', 'admin'] as const) {
       await signedIn(page, context, who, '#/tools')
       // A request to the Inhouse team is a brand person's (U-12, row 81): the team's own Tools page has none.
-      await expect(main(page).getByRole('button', { name: 'Connect by address' }), `${who} sees the entry`).toBeVisible()
+      await expect(main(page).getByRole('button', { name: 'Connect a tool' }), `${who} sees the entry`).toBeVisible()
       await expect(main(page).getByRole('button', { name: 'Request a tool' })).toHaveCount(0)
-      await main(page).getByRole('button', { name: 'Connect by address' }).click()
+      await main(page).getByRole('button', { name: 'Connect a tool' }).click()
       await expect(page.getByRole('heading', { level: 1, name: 'Connect a tool' })).toBeVisible()
       expect(new URL(page.url()).hash).toBe('#/tools/connect')
       await expect(page.getByLabel('Address', { exact: true })).toBeVisible()
       await main(page).getByRole('button', { name: 'Tools' }).first().click()
-      await expect(main(page).getByRole('button', { name: 'Connect by address' })).toBeVisible()
+      await expect(main(page).getByRole('button', { name: 'Connect a tool' })).toBeVisible()
     }
 
     for (const who of ['dana'] as const) {
       await signedIn(page, context, who, '#/tools')
       await expect(main(page).getByRole('heading', { level: 1, name: 'Tools' })).toBeVisible()
       await expect(main(page).getByRole('button', { name: 'Request a tool' })).toHaveCount(0)
-      await expect(main(page).getByRole('button', { name: 'Connect by address' }), `${who} sees the entry`).toHaveCount(0)
+      await expect(main(page).getByRole('button', { name: 'Connect a tool' }), `${who} sees the entry`).toHaveCount(0)
       await open(page, who, '#/tools/connect')
       await expect(page.getByRole('heading', { level: 1, name: 'Connect a tool' })).toBeVisible()
-      await expect(main(page).getByText('Your Inhouse team connects tools.')).toBeVisible()
+      await expect(main(page).getByText('Ask an admin to connect tools.')).toBeVisible()
       await expect(main(page).getByRole('textbox')).toHaveCount(0)
       await checkBothThemes(page, `connect-not-yours-${who}`)
     }
@@ -128,7 +128,7 @@ test.describe('who sees it', () => {
     })
     // A reload, not another goto: the address differs by its hash alone, so a goto would not read the tools again.
     await page.reload()
-    await expect(page.locator('[data-connections-unreadable]')).toHaveText("We couldn't read the tools connected by address, so they aren't listed here. Reload to try again.")
+    await expect(page.locator('[data-connections-unreadable]')).toHaveText("We couldn't read your custom tools, so they aren't listed here. Reload to try again.")
     await checkBothThemes(page, 'tools-unreadable')
   })
 })

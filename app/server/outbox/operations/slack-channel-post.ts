@@ -57,7 +57,7 @@ export const slackChannelPost: OperationEntry<PostArgs> & { key: 'slack.channel.
   tool: 'slack_channel_post',
   description: 'Post a message to one Slack channel the brand listed for notices. Links are removed and mentions stay silent. A person approves it first unless they chose "Always allow".',
   promptWords: 'post a message in a Slack channel the brand listed for notices',
-  pageLine: 'Posts a message to a Slack channel the brand listed for notices. Links are removed and mentions stay silent.',
+  pageLine: "Post a message to a listed Slack channel. Links are removed and mentions don't trigger notifications.",
   args: PostArgsSchema,
   connector: 'slack',
   scope(a, f): Record<string, string> | { refuse: 'not_listed' } {

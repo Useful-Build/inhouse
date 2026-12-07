@@ -3,7 +3,7 @@
 //  - a Member gets a field, a sign-in or a key button, or the page reads the connection for them;
 //  - "Needs a new key", "Sign in again" and "Tools changed" show nothing, show the wrong notice, or leave the person with no next step;
 //  - a connected tool with nothing wrong shows a notice;
-//  - an Admin's or the Inhouse team's button doesn't open the ladder at this connection, or one tool's answers show under another.
+//  - an Admin's button doesn't open the ladder at this connection, or one tool's answers show under another.
 // The one connected tool members may approve (`t:mcp_member_approve`):
 //  - an Admin gets no switch, or the switch writes another key or value, or doesn't take the mark off; a Member gets a switch,
 //    or no plain words for where it stands; a tool marked elsewhere doesn't say turning it on moves it here; a tool that
@@ -45,7 +45,6 @@ const { McpToolPage } = await import('./McpToolPage')
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
-const TEAM: Can = { editTechnical: true, editBrandSettings: true }
 const ADMIN: Can = { editTechnical: true, editBrandSettings: true }
 const MEMBER: Can = { editTechnical: false, editBrandSettings: false }
 const hash = (n: number): string => n.toString(16).padStart(64, '0')
@@ -113,7 +112,7 @@ describe('a Member', () => {
     await show({ state: 'waiting_signin' })
     expect(status()).toBe('Being connected')
     expect(host.querySelector('input')).toBeNull()
-    expect(text()).toContain('Your Inhouse team is setting this up')
+    expect(text()).toContain('An admin is setting this up')
     expect([...host.querySelectorAll('button')].map(label).filter(t => /sign in|key|continue|review/i.test(t))).toEqual([])
     expect(fake.read).not.toHaveBeenCalled()
     expect(fake.tools).not.toHaveBeenCalled()
@@ -134,12 +133,12 @@ describe('a Member', () => {
     await show({ state: 'live', changed: 1 })
     expect(status()).toBe('Connected')
     expect(noticeBox()!.textContent).toContain("One tool changed, so it's hidden")
-    expect(noticeBox()!.textContent).toContain('Ask your Inhouse team to review it.')
+    expect(noticeBox()!.textContent).toContain('Ask an admin to review it.')
   })
 })
 
 describe('an Admin', () => {
-  test('gets the team\'s page: sent to the ladder at this connection to finish, to review, to sign in again, for a new key and to review a change', async () => {
+  test('gets the connect ladder: sent to it at this connection to finish, to review, to sign in again, for a new key and to review a change', async () => {
     const cases: [Parameters<typeof detailFor>[0], string][] = [
       [{ state: 'waiting_signin' }, 'Continue connecting'], [{ state: 'needs_review' }, 'Review the tools'],
       [{ state: 'sign_in_again' }, 'Sign in again'], [{ state: 'needs_key', path: 'key' }, 'Add a new key'], [{ state: 'live', changed: 2 }, 'Review the change'],
@@ -193,9 +192,8 @@ describe('what the agent can do', () => {
   })
 })
 
-describe('the Inhouse team', () => {
-  beforeEach(() => { fake.me = { name: 'Sam', role: 'inhouse', can: TEAM } })
-  test('is sent to its own ladder at this connection: to finish, to review, to sign in again and to review a change', async () => {
+describe('an Admin on the connect ladder', () => {
+  test('is sent to the ladder at this connection: to finish, to review, to sign in again and to review a change', async () => {
     const cases: [Parameters<typeof detailFor>[0], string][] = [
       [{ state: 'waiting_signin' }, 'Continue connecting'], [{ state: 'needs_review' }, 'Review the tools'],
       [{ state: 'sign_in_again' }, 'Sign in again'], [{ state: 'needs_key', path: 'key' }, 'Add a new key'], [{ state: 'live', changed: 2 }, 'Review the change'],
@@ -207,13 +205,10 @@ describe('the Inhouse team', () => {
       expect(fake.go, action).toHaveBeenCalledWith('connect', { connectKey: 'kestreldesk' })
     }
   })
-  test('has Pause access and Disconnect on a connected tool, and a live tool offers Ask about to a brand person (U-12: not the Inhouse team)', async () => {
+  test('has Pause access and Disconnect on a connected tool, and a live tool offers Ask about', async () => {
     await show({ state: 'live' })
     expect(button('Pause access')).toBeDefined()
     expect(button('Disconnect')).toBeDefined()
-    expect(button(/^Ask about/), 'the Inhouse team never chats').toBeUndefined()
-    fake.me = { name: 'Sam', role: 'admin', can: ADMIN }
-    await show({ state: 'live' })
     await press(/^Ask about/)
     expect(fake.newChat).toHaveBeenCalledWith('In Kestrel Desk, ')
   })
@@ -228,7 +223,7 @@ describe('the Inhouse team', () => {
     await act(async () => { await Promise.resolve() })
     expect(fake.toast).toHaveBeenCalledWith(expect.stringMatching(/^Access paused/), expect.anything())
   })
-  test('a tool that needs nothing from the team says nothing: connected, no notice', async () => {
+  test('a tool that needs nothing says nothing: connected, no notice', async () => {
     await show({ state: 'live' })
     expect(noticeBox()).toBeNull()
     expect(host.querySelector('[data-tool-setup]')).toBeNull()
@@ -312,7 +307,7 @@ describe('who approves its changes (Stage 2 S-40)', () => {
     fake.me = { name: 'Max', can: MEMBER }
     await show({ state: 'live' })
     expect(sw()).toBeNull()
-    expect(row()!.textContent).toBe("An admin approves changesEach change in Kestrel Desk waits for an admin's OK.")
+    expect(row()!.textContent).toBe("An admin approves changesEach change in Kestrel Desk waits for an admin's approval.")
     fake.settings = { 't:mcp_member_approve': 'mcp:kestreldesk' }
     await show({ state: 'live' })
     expect(row()!.textContent).toBe('You can approve changesYou approve your own changes in Kestrel Desk. Each one still shows its card first.')

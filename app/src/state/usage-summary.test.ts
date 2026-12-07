@@ -11,8 +11,8 @@ describe('usageSummary', () => {
     expect(emptyThisMonth.hint).not.toContain('NaN')
 
     const zeroCapClosed = usageSummary({ monthKey: '2026-10', total: usd(0), cap: usd(0), alertAt: 80, daily: [] }, false, false)
-    expect(zeroCapClosed.hint).toBe('Finished under your $0 cap')
-    expect(zeroCapClosed.capNote).toBe('Closed at 0% of the cap. Nothing was paused.')
+    expect(zeroCapClosed.hint).toBe('Finished under your $0 limit')
+    expect(zeroCapClosed.capNote).toBe('Closed at 0% of the limit. Nothing was paused.')
   })
 
   test('uses real month lengths from monthKey and defaults to 30 when absent', () => {
@@ -32,6 +32,6 @@ describe('usageSummary', () => {
 
   test('never reports negative days left when cap is reached on day 31', () => {
     const dec31 = usageSummary({ monthKey: '2026-12', total: usd(500), cap: usd(500), alertAt: 80, daily: Array(31).fill(usd(16)) }, true, true)
-    expect(dec31.hint).toBe('Cap reached with 0 days of the month left')
+    expect(dec31.hint).toBe('Spending limit reached with 0 days of the month left')
   })
 })

@@ -66,11 +66,11 @@ function card(input: number, output: number, cacheWrite5m: number, cacheWrite1h:
 
 /** Strongest first. The picker ids and labels are the ones the client's models.json names. */
 export const CATALOG: readonly CatalogModel[] = [
-  { id: 'fable', label: 'Max', name: 'Fable 5.2', sub: 'Hardest problems and long jobs · costs most', apiId: 'claude-fable-5-2', defaultEffort: 'high', price: card(usd(8), usd(40), usd(10), usd(16), usd(0.2)) },
-  { id: 'opus', label: 'Smart', name: 'Opus 5.5', sub: 'Best for most work', apiId: 'claude-opus-5-5', defaultEffort: 'medium', price: card(usd(4), usd(20), usd(5), usd(8), usd(0.2)) },
-  { id: 'sonnet', label: 'Fast', name: 'Sonnet 5.5', sub: 'Quick answers, still thinks well · half the cost', apiId: 'claude-sonnet-5-5', defaultEffort: 'medium', price: card(usd(2), usd(10), usd(2.5), usd(4), usd(0.1)) },
+  { id: 'fable', label: 'Max', name: 'Fable 5.2', sub: 'Complex problems and long jobs · Highest cost', apiId: 'claude-fable-5-2', defaultEffort: 'high', price: card(usd(8), usd(40), usd(10), usd(16), usd(0.2)) },
+  { id: 'opus', label: 'Smart', name: 'Opus 5.5', sub: 'Best for everyday work', apiId: 'claude-opus-5-5', defaultEffort: 'medium', price: card(usd(4), usd(20), usd(5), usd(8), usd(0.2)) },
+  { id: 'sonnet', label: 'Fast', name: 'Sonnet 5.5', sub: 'Quick, reliable answers · Lower cost', apiId: 'claude-sonnet-5-5', defaultEffort: 'medium', price: card(usd(2), usd(10), usd(2.5), usd(4), usd(0.1)) },
   {
-    id: 'haiku', label: 'Instant', name: 'Haiku 5.5', sub: 'Simple lookups and sorting · costs least', apiId: 'claude-haiku-5-5', defaultEffort: 'low',
+    id: 'haiku', label: 'Instant', name: 'Haiku 5.5', sub: 'Simple lookups and sorting · Lowest cost', apiId: 'claude-haiku-5-5', defaultEffort: 'low',
     price: {
       tiers: [
         { uptoInputTokens: 100_000, input: usd(0.1), output: usd(0.5), cacheWrite5m: usd(0.125), cacheWrite1h: usd(0.2), cacheRead: usd(0.01) },

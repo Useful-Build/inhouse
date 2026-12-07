@@ -57,7 +57,7 @@ describe('route C: the merge', () => {
   it('a configured account the Inhouse team has not connected is in the catalog, not in connected', () => {
     const d = buildToolsData({ accounts: [acct('slack:workspace', { state: 'empty' })], rows: [], nowMs: NOW })
     expect(d.connected).toEqual([])
-    expect(d.catalog).toEqual([{ k: 'slack', name: 'Slack', desc: 'Team conversations in the channels your agent can see', need: 0, accountId: 'slack:workspace' }])
+    expect(d.catalog).toEqual([{ k: 'slack', name: 'Slack', desc: 'Team conversations in the channels your Inhouse agent can see', need: 0, accountId: 'slack:workspace' }])
     expect(d.channels).toEqual([])
     // A catalog tool has no details (the UI's rule: details are for tools connected or being connected).
     expect(d.details).toEqual({})

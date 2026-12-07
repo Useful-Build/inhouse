@@ -185,11 +185,11 @@ test('Dark, by keyboard: a Settings dropdown gives focus back, and a locked swit
   // shows in a tooltip, and Space doesn't turn it off.
   await open(page, fx, '#/settings/team-modes', 'Models')
   const locked = page.getByRole('switch', { name: 'Smart: the team can use this model' })
-  await press(page.getByRole('combobox', { name: /^How hard it thinks: Smart/ }), 'Tab')
+  await press(page.getByRole('combobox', { name: /^Thinking effort: Smart/ }), 'Tab')
   await expect(locked).toBeFocused()
   await expect(locked).toHaveAttribute('aria-disabled', 'true')
   await expect(locked).toHaveAttribute('aria-checked', 'true')
-  await expect(tip(page, 'This is the default model').first()).toBeVisible()
+  await expect(tip(page, 'Choose another default model').first()).toBeVisible()
   await attach(page, 'locked-switch-reason')
   await page.keyboard.press('Space')
   await expect(locked).toHaveAttribute('aria-checked', 'true')

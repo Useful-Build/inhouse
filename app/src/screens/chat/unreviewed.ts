@@ -10,12 +10,12 @@ import type { ActionCard } from '../../agent/types'
 import { ALLOWED_INVISIBLE_ALL, JOINER } from '../../../shared/mcp-args-guard'
 
 /** The one sentence the card says about the tool. Ours: nothing from the tool's own text reaches a card (N44). */
-export const UNREVIEWED_TEXT = "Your Inhouse team hasn't reviewed this tool yet, so an admin approves each use."
+export const UNREVIEWED_TEXT = "Inhouse hasn't reviewed this custom tool yet, so an admin approves each use."
 /**
  * Stage 2 S-40: the sentence on a card its own asker answers: an admin's own write, or a member's write to the one tool an
- * admin marked "members can approve". Still an OK for each use, every time.
+ * admin marked "members can approve". Still an approval for each use, every time.
  */
-export const UNREVIEWED_OWN_TEXT = "Your Inhouse team hasn't reviewed this tool yet, so each use needs its own OK."
+export const UNREVIEWED_OWN_TEXT = "Inhouse hasn't reviewed this custom tool yet, so each use needs its own approval."
 
 /** The card's sentence: an admins card says an admin approves; a card its asker answers says each use needs its OK. */
 export const unreviewedText = (card: Pick<ActionCard, 'approverKind'>): string => (card.approverKind === 'admins' ? UNREVIEWED_TEXT : UNREVIEWED_OWN_TEXT)

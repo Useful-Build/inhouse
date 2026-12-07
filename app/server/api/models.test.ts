@@ -28,10 +28,10 @@ describe('route 38', () => {
     expect(body).toEqual({
       default: 'opus',
       modes: [
-        { id: 'fable', label: 'Max', model: 'Fable 5.2', sub: 'Hardest problems and long jobs · costs most', effort: 'high' },
-        { id: 'opus', label: 'Smart', model: 'Opus 5.5', sub: 'Best for most work', effort: 'medium' },
-        { id: 'sonnet', label: 'Fast', model: 'Sonnet 5.5', sub: 'Quick answers, still thinks well · half the cost', effort: 'medium' },
-        { id: 'haiku', label: 'Instant', model: 'Haiku 5.5', sub: 'Simple lookups and sorting · costs least', effort: 'low' },
+        { id: 'fable', label: 'Max', model: 'Fable 5.2', sub: 'Complex problems and long jobs · Highest cost', effort: 'high' },
+        { id: 'opus', label: 'Smart', model: 'Opus 5.5', sub: 'Best for everyday work', effort: 'medium' },
+        { id: 'sonnet', label: 'Fast', model: 'Sonnet 5.5', sub: 'Quick, reliable answers · Lower cost', effort: 'medium' },
+        { id: 'haiku', label: 'Instant', model: 'Haiku 5.5', sub: 'Simple lookups and sorting · Lowest cost', effort: 'low' },
       ],
     })
   })

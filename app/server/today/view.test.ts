@@ -282,7 +282,7 @@ describe('the Problem mapping', () => {
     ])
     expect(cardProblem(cards[5], 'p_x', 'USD').sub).toBe("The store check can't read your store.")
     expect(cardProblem(cards[6], 'p_x', 'USD').next).toBe('The store check is off. Turn it on in Routines.')
-    expect(cardProblem(cards[3], 'p_x', 'USD').next).toBe('Ask the Inhouse team to check the Shopify connection')
+    expect(cardProblem(cards[3], 'p_x', 'USD').next).toBe('Ask an admin to check the Shopify connection')
   })
 })
 

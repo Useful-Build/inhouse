@@ -449,7 +449,7 @@ describe('the list and remove (failure 5)', () => {
     expect(forA[0]).toMatchObject({ id: a.id, title: 'Add tags to orders', tool: { accountId: 'shopify:store', label: 'Shopify' }, scope: 'store-b, tags “VIP” and “Wholesale”', can: { remove: true } })
     const forAdmin = await stores.permissions.list({ memberId: 'm_list_admin', role: 'admin' })
     expect(forAdmin.map(p => p.id)[0]).toBe(b.id)
-    expect(forAdmin[0]).toMatchObject({ title: 'Post messages to a channel', tool: { label: 'Slack' }, scope: '#ops', can: { remove: true } })
+    expect(forAdmin[0]).toMatchObject({ title: 'Post messages to Slack', tool: { label: 'Slack' }, scope: '#ops', can: { remove: true } })
 
     expect(await stores.permissions.remove({ id: b.id, ifRev: 1 }, { memberId: 'm_list_a', role: 'member' }, at('m_list_a', NOW))).toEqual({ refused: 'not_found' })
     expect((await revokedOf(b.id))?.revoked_at_ms).toBeNull()

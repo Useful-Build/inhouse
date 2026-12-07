@@ -29,8 +29,8 @@ describe('sharing words', () => {
 
   test('a team skill reads "Whole team" for everyone; the Inhouse team\'s skills have none', () => {
     expect(sharingLabel(skill({ visibility: 'team' }))).toBe('Whole team')
-    expect(sharingLabel(skill({ mine: undefined, visibility: undefined, by: 'Inhouse team' }))).toBeNull()
-    expect(sharingHelp(skill({ mine: undefined, visibility: undefined, by: 'Inhouse team' }))).toBeNull()
+    expect(sharingLabel(skill({ mine: undefined, visibility: undefined, by: 'Inhouse' }))).toBeNull()
+    expect(sharingHelp(skill({ mine: undefined, visibility: undefined, by: 'Inhouse' }))).toBeNull()
   })
 
   test('never "Just me", and no em dash, in any label, help or question, for anyone', () => {

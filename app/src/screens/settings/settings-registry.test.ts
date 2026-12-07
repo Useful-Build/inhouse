@@ -47,9 +47,9 @@ describe('the page and the registry (failures 1 to 3)', () => {
   it('sees every kind of key, so the checks below are not empty', () => {
     // Notifications (`n:`), Run limits (`l:`) and Who approves what (`a:`) left every build: their keys
     // stay in the registry, unread by any page.
-    for (const k of ['g:name', 'g:tz', 'tm:fable:effort', 'tm:fable:on', 'd:2fa', 'p:m_sam']) expect(keys).toContain(k)
+    for (const k of ['g:name', 'g:tz', 'tm:fable:effort', 'tm:fable:on', 't:webfetch_mode', 'p:m_sam']) expect(keys).toContain(k)
     // The support switch (`d:support`) left with support grants (one door); the key stays refused as a setting.
-    for (const k of ['n:slack', 'n:channel', 'l:returns', 'l:daily', 'a:0', 'd:support']) expect(keys).not.toContain(k)
+    for (const k of ['n:slack', 'n:channel', 'n:weekly', 't:tone', 't:signs', 'd:2fa', 'l:returns', 'l:daily', 'a:0', 'd:support']) expect(keys).not.toContain(k)
   })
 
   it('has a spec for every key the page saves, and none for a role or a grant', () => {
@@ -84,21 +84,19 @@ describe('the page and the registry (failures 1 to 3)', () => {
 
   it('puts each key in the scope section 6 names', () => {
     const scope = (k: string) => settingSpec(k)?.scope
-    expect(['g:name', 'g:theme', 'n:channel', 'm:learn'].map(scope)).toEqual(['personal', 'personal', 'personal', 'personal'])
+    expect(['g:name', 'g:theme', 'n:wait', 'm:learn'].map(scope)).toEqual(['personal', 'personal', 'personal', 'personal'])
     expect(['g:tz', 'm:ask', 's:cap', 'a:3'].map(scope)).toEqual(['brand', 'brand', 'brand', 'brand'])
-    expect(['stage', 't:signs', 'g:mode', 'tm:x:on', 'l:x', 'd:chats'].map(scope)).toEqual(['technical', 'technical', 'technical', 'technical', 'technical', 'technical'])
-    expect(['g:name', 't:signs'].map(k => settingSpec(k)!.auditSafe)).toEqual([false, false])
+    expect(['stage', 't:webfetch_mode', 'g:mode', 'tm:x:on', 'l:x', 'd:chats'].map(scope)).toEqual(['technical', 'technical', 'technical', 'technical', 'technical', 'technical'])
+    expect(['g:name', 'g:mode'].map(k => settingSpec(k)!.auditSafe)).toEqual([false, false])
   })
 
   it('redacts the free-text choices, and still takes every option the page offers for them', () => {
-    // `n:channel` (alert channels) and `g:mode` (model modes) are free text until the server holds closed lists. No page
-    // offers `n:channel` (its Notifications page is gone), so only the registry is checked for it.
-    for (const key of ['n:channel', 'g:mode']) {
+    // `g:mode` (model modes) is free text until the server holds a closed list.
+    for (const key of ['g:mode']) {
       expect(settingSpec(key)!.auditSafe, key).toBe(false)
       expect(parses(key, ''), `${key} empty`).toBe(false)
       expect(parses(key, 'x'.repeat(81)), `${key} too long`).toBe(false)
     }
-    expect(parses('n:channel', 'Email and #ops-alerts')).toBe(true)
     const row = rows.find(r => r.key === 'g:mode')
     expect(row?.options?.length).toBeGreaterThan(0)
     for (const o of [...row!.options!, row!.value]) expect(parses('g:mode', o), `g:mode ${o}`).toBe(true)

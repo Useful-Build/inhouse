@@ -15,9 +15,9 @@ import { hostFromInput, hostsOf, withHost, withoutHost, withSite } from './websi
 import { tell } from './write'
 
 const KEY = 't:webfetch'
-export const WEBSITES_TITLE = 'Websites it may read'
-const NOTE = 'It reads pages only on these. For anything else it tells you it can’t and asks an admin to add the website.'
-const OPEN_NOTE = 'Set by the Inhouse team: any public website, so this list isn’t used.'
+export const WEBSITES_TITLE = 'Allowed websites'
+const NOTE = 'Your Inhouse agent only opens pages on these websites. For any other site, it stops so you can ask an admin to add it.'
+const OPEN_NOTE = 'Set to any public website, so this list isn’t used.'
 
 export function WebsiteList({ saved, editable, open }: { saved: string; editable: boolean; open: boolean }) {
   const hosts = hostsOf(saved)
@@ -77,7 +77,7 @@ export function WebsiteList({ saved, editable, open }: { saved: string; editable
       <p className="m-0 mb-2.5 px-0.5 text-sm text-pretty text-muted-foreground">{keepUnitsTogether(open ? OPEN_NOTE : NOTE)}</p>
       {!open && (
         <div className="rounded-2xl border border-border bg-card">
-          {hosts.length === 0 && <EmptyState variant="inline">No websites yet, so it can{'’'}t read any page.</EmptyState>}
+          {hosts.length === 0 && <EmptyState variant="inline">{editable ? 'No websites listed yet. Add a website below to let your Inhouse agent read it.' : 'No websites listed yet. Ask an admin to add websites.'}</EmptyState>}
           <ul className="m-0 list-none p-0">
             {hosts.map((h, i) => (
               <li key={h} className={cn('flex items-center gap-3 px-5.5 py-2.75', i > 0 && 'border-t border-divider')}>
@@ -89,7 +89,7 @@ export function WebsiteList({ saved, editable, open }: { saved: string; editable
           {editable && (
             <form className={cn('flex flex-wrap items-start gap-3 px-5.5 py-3.5', hosts.length > 0 && 'border-t border-divider')} onSubmit={e => { e.preventDefault(); void add() }}>
               <div className="min-w-0 flex-1 basis-60">
-                <Input type="text" inputMode="url" aria-label="Add a website" placeholder="Paste a link, or type a name like example.com" value={draft} disabled={busy}
+                <Input type="text" inputMode="url" aria-label="Add a website" placeholder="Paste a link or type a website, like example.com" value={draft} disabled={busy}
                   autoComplete="off" spellCheck={false} autoCapitalize="none" aria-invalid={problem ? true : undefined} aria-describedby={helpId}
                   className="box-border h-9.5 w-full rounded-lg bg-card px-3.25 text-base text-foreground shadow-none focus-visible:border-foreground/45 focus-visible:shadow-halo focus-visible:ring-0 md:text-base"
                   onChange={e => { setDraft(e.target.value); setRefused(null) }} />

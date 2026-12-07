@@ -202,11 +202,11 @@ export class MockAgentCore {
 
   protected rev(rec: string, base: number) { return this.server.revs[rec] ?? base }
   /**
-   * One door, as route 33: who may read a routine run's steps, by who made the routine. A team routine's ("Inhouse team",
+   * One door, as route 33: who may read a routine run's steps, by who made the routine. A built-in routine's ("Inhouse",
    * the system's), an Admin; a person's, its maker; one made in this session's chat (no "Made by"), the viewer.
    */
   protected mayReadSteps(by: string | undefined): boolean {
-    return by === 'Inhouse team' ? this.demo.viewAs !== 'member' : by === undefined || by === this.meName()
+    return by === 'Inhouse' ? this.demo.viewAs !== 'member' : by === undefined || by === this.meName()
   }
   /** An Activity line as this viewer gets it: a routine run's trace only when they may read its steps (route 59). */
   private lineSteps<L extends { trace?: string }>(line: L): L {
@@ -497,6 +497,7 @@ export class MockAgentCore {
       hasTool: tool => { const t = this.read().tools; return tool !== 'slack' || t.connected.includes('slack') || t.channels.some(c => c.key === 'slack') },
       listedChannels: () => this.slackListed,
       meId: ME_ID,
+      meName: () => this.meName(),
       memberId: memberIdOf,
       session: SESSION,
       role: () => (this.demo.viewAs === 'member' ? 'member' : 'admin'),

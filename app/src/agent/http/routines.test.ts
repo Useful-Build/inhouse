@@ -54,7 +54,7 @@ describe('the client: routines', () => {
   })
 
   test('a settings reload keeps the routines\' switches', async () => {
-    const { agent } = await loaded({ ...reads({ routines: LIST }), 'GET /api/settings/technical': { body: { items: [record('t:tone', 'Plain and direct', 1)] } } })
+    const { agent } = await loaded({ ...reads({ routines: LIST }), 'GET /api/settings/technical': { body: { items: [record('stage', 'Watch', 1)] } } })
     await agent.retry('meta')
     expect(agent.getSnapshot().toggles).toMatchObject({ 'r:rt_a': true, 'r:rt_b': false })
   })

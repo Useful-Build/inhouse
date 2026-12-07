@@ -50,6 +50,14 @@ test('Palette: open a chat and a settings page, run New chat, Escape gives focus
   await expect.poll(() => hash(page)).toBe('#/settings/team-members')
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Members')
 
+  // A page is still found by the name it had: each earlier name leads to its renamed page.
+  for (const [old, now] of [['always allowed', 'Auto-approvals'], ['ceiling', 'Actions and limits'], ['budget', 'Spending limits'], ['access', 'Data and privacy']] as const) {
+    await page.keyboard.press('ControlOrMeta+k')
+    await paletteInput(page).fill(old)
+    await expect(palette(page).getByRole('option', { name: now })).toBeVisible()
+    await page.keyboard.press('Escape')
+  }
+
   // Run New chat from its Actions.
   await page.keyboard.press('ControlOrMeta+k')
   await paletteInput(page).fill('new chat')
@@ -204,8 +212,8 @@ test('Sidebar: collapse to the rail, move through it by its tooltips, stay colla
   await approvals.click()
   await expect.poll(() => hash(page)).toBe('#/approvals')
   await expect(approvals).toHaveAttribute('aria-current', 'page')
-  // Usage left the rail for the account menu; Tools, in the "Your agent" group, takes its place in this check.
-  const tools = side(page).getByRole('group', { name: 'Your agent' }).getByRole('button', { name: 'Tools' })
+  // Usage left the rail for the account menu; Tools, in the "Inhouse agent" group, takes its place in this check.
+  const tools = side(page).getByRole('group', { name: 'Inhouse agent' }).getByRole('button', { name: 'Tools' })
   // Radix can skip the first move onto a trigger right after another tooltip closed; move again until it opens.
   await expect(async () => {
     await away()
@@ -267,7 +275,7 @@ test('Sidebar sections: Today, Approvals, Activity and Library first, then the "
     return (c.textContent ?? '').replace(/\d+$/, '').trim()
   }))
   // The label names the group for a screen reader.
-  const agentGroup = nav.getByRole('group', { name: 'Your agent' })
+  const agentGroup = nav.getByRole('group', { name: 'Inhouse agent' })
   await expect(agentGroup).toBeVisible()
   expect(await names(agentGroup)).toEqual(['Routines', 'Skills', 'Tools'])
   expect(await names(nav)).toEqual(['Today', 'Approvals', 'Activity', 'Library', 'Routines', 'Skills', 'Tools'])

@@ -1,4 +1,4 @@
-// The demo catch-up's PR 3 on a phone (390px), in both themes: Approvals' "Questions for you", What the agent can do, the
+// The demo catch-up's PR 3 on a phone (390px), in both themes: Approvals' "Questions for you", Actions and limits, the
 // batch that partly went out in its chat and its full list, and Approvals as a member. It would fail if a question, a
 // ceiling row, a card or the sheet scrolled sideways or clipped, an answer didn't close its question, the full list didn't
 // mark the items that didn't go out, or axe (WCAG 2.1 A and AA) found anything. Desktop: src/agent/mock.questions-ceiling.test.ts and e2e/real/ceiling-ui.spec.ts.
@@ -49,10 +49,10 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.locator('[data-question="answered"]')).toContainText('You answered: Every wholesale order')
   })
 
-  test(`What the agent can do fits a phone: seven rows, none editable (${theme})`, async ({ page }) => {
+  test(`Actions and limits fits a phone: seven rows, each with Edit (${theme})`, async ({ page }) => {
     await start(page, '#/settings/team-ceiling', theme)
     await expect(page.locator('main [data-ceiling]')).toHaveCount(7)
-    await expect(page.locator('main').getByRole('button', { name: /^Change: / })).toHaveCount(0)
+    await expect(page.locator('main').getByRole('button', { name: /^Edit limits: / })).toHaveCount(7)
     await fits(page, 'main [data-ceiling]')
     await checked(page, `demo-ceiling-phone-${theme}`)
   })

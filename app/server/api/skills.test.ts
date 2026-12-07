@@ -22,8 +22,8 @@ describe('route 79', () => {
     const { status, body } = await get('/api/skills')
     expect(status).toBe(200)
     expect((body as { n: string; need: number; by: string }[]).map(s => [s.n, s.need, s.by])).toEqual([
-      ['pdf', 0, 'Inhouse team'], ['word', 0, 'Inhouse team'], ['spreadsheet', 0, 'Inhouse team'],
-      ['slides', 0, 'Inhouse team'], ['skill-creator', 0, 'Inhouse team'], ['about-inhouse', 0, 'Inhouse team'],
+      ['pdf', 0, 'Inhouse'], ['word', 0, 'Inhouse'], ['spreadsheet', 0, 'Inhouse'],
+      ['slides', 0, 'Inhouse'], ['skill-creator', 0, 'Inhouse'], ['about-inhouse', 0, 'Inhouse'],
     ])
   })
   it("sends each one's date and the file's own description, the same date its page sends (U-07, U-08)", async () => {
