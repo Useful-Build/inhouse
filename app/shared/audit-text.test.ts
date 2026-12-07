@@ -256,15 +256,15 @@ describe('Stage 1 M2 lines (N18)', () => {
     }
   })
   it('says what the permission was for and why it ended', () => {
-    expect(auditText(sample['permission.granted'], names)).toEqual({ what: 'let the agent act without asking', detail: 'Post messages to a channel in Slack' })
+    expect(auditText(sample['permission.granted'], names)).toEqual({ what: 'let the agent act without asking', detail: 'Post messages to Slack' })
     expect(auditText(sample['permission.revoked'], names)).toEqual({ what: 'a permission ended', detail: 'Add tags to orders in Shopify: its holder left the team' })
     expect(auditText({ action: 'permission.revoked', permissionId: 'pg_AAAAAAAAAAAAAAAAAAAAAA', operation: 'slack.channel.post', reason: 'removed' }, names))
-      .toEqual({ what: 'removed a permission', detail: 'Post messages to a channel in Slack' })
+      .toEqual({ what: 'removed a permission', detail: 'Post messages to Slack' })
   })
   it('says why a permission ended for the two round 1 reasons', () => {
     const ended = (reason: 'superseded' | 'channel_unlisted') => auditText({ action: 'permission.revoked', permissionId: 'pg_AAAAAAAAAAAAAAAAAAAAAA', operation: 'slack.channel.post', reason }, names)
-    expect(ended('superseded')).toEqual({ what: 'a permission ended', detail: 'Post messages to a channel in Slack: the rules or the tool’s connection changed, and a new one took its place' })
-    expect(ended('channel_unlisted')).toEqual({ what: 'a permission ended', detail: 'Post messages to a channel in Slack: the channel was taken off the list' })
+    expect(ended('superseded')).toEqual({ what: 'a permission ended', detail: 'Post messages to Slack: the rules or the tool’s connection changed, and a new one took its place' })
+    expect(ended('channel_unlisted')).toEqual({ what: 'a permission ended', detail: 'Post messages to Slack: the channel was taken off the list' })
   })
   it('says an action needs an exact approval and why, and names whom a question asked', () => {
     expect(auditText(sample['action.requested'], names)).toEqual({ what: 'the agent asked for an approval', detail: 'Add tags to orders in Shopify: needs an exact approval, it changes more than 5 records' })
@@ -280,12 +280,12 @@ describe('Stage 1 M3 lines (N25, N26)', () => {
       detail: 'Add tags to orders in Shopify: on, up to 1,200 a day, 100 at most in one call, an exact approval past 5 at once, up to 500 in one batch',
     })
     const off = auditText({ action: 'ceiling.changed', operation: 'slack.channel.post', old: { enabled: true, perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 500 }, new: { enabled: false, perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 500 } }, names)
-    expect(off).toEqual({ what: 'changed what the agent can do', detail: 'Post messages to a channel in Slack: off (was on, up to 50 a day, 1 at most in one call)' })
+    expect(off).toEqual({ what: 'changed what the agent can do', detail: 'Post messages to Slack: off (was on, up to 50 a day, 1 at most in one call)' })
     expect(`${off.what} ${off.detail}`).not.toMatch(/\.tag_add|\.post|_|—/)
   })
   it('names only the limits that apply to the operation (posts never batch)', () => {
     const on = auditText({ action: 'ceiling.changed', operation: 'slack.channel.post', old: null, new: { enabled: true, perDayMax: 200, unitsMax: 1, bulkThreshold: 5, batchMax: 500 } }, names)
-    expect(on.detail).toBe('Post messages to a channel in Slack: on, up to 200 a day, 1 at most in one call')
+    expect(on.detail).toBe('Post messages to Slack: on, up to 200 a day, 1 at most in one call')
   })
   it('reads a lapse over the limit', () => {
     expect(auditText({ action: 'action.lapsed', actionId: 'ac_AAAAAAAAAAAAAAAAAAAAAA', reason: 'over_limit', released: true }, names))

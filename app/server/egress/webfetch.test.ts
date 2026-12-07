@@ -456,7 +456,7 @@ describe('what the agent reads when a fetch is refused (S-46)', () => {
     method: 'Only a plain GET or HEAD request can fetch a page. Fetch the page without sending anything.',
     scheme: 'Only https links work, and a link can’t carry a user name or password. This link, or a redirect the page sent, didn’t meet that. Ask the person for the plain https link.',
     port: 'Only the standard https port works. Use the link without a port number.',
-    not_listed: 'That website isn’t on the list of websites the Inhouse team set for this brand. Tell the person it can’t be opened, and that they can ask the Inhouse team to add it.',
+    not_listed: 'That website isn’t on the list of allowed websites for this brand. Tell the person it can’t be opened, and that they can ask an admin to add it in Settings.',
     address: 'Inhouse only fetches public websites by name, never by an IP address or an internal address. Use the website’s public address, or tell the person it can’t be fetched.',
     dns: 'That website’s name didn’t lead to a public address, so nothing was fetched. Check the link for a typo, or tell the person the site may be down.',
     redirects: 'The page sent the fetch on through too many redirects, or back to a page it had already sent it to. Try the link it finally leads to, or tell the person.',

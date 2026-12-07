@@ -19,7 +19,7 @@ export const CEILING_BOUNDS = { limit: 1_000_000_000, bulkThreshold: 5, batch: 5
 
 /**
  * `v` of the operation's units, as a person reads it: "1 order", "200 orders" (every count label is a plural ending in
- * "s"); a money operation's as money in the shop's currency ("$500"), its units being the currency's minor units
+ * "s"); a money operation's as money in the shop's currency ("$500"), its units being the currency's minor units.
  * While no connected store names its currency the amount can't be shown as money, so it says what it counts.
  */
 function amount(r: CeilingRow, v: number): string {
@@ -29,17 +29,16 @@ function amount(r: CeilingRow, v: number): string {
 }
 
 /**
- * The limits in force, the parts of one quiet line ("200 orders a day", "100 per action", "approval above 5", "500 per batch"),
- * only the ones that apply. A refund's single limit is its largest.
+ * The limits in force, the parts of one quiet line ("Up to 200 orders a day with auto-approval, across the team", "Up to 100
+ * orders per action", "More than 5 at once needs approval each time, up to 500 per batch"), only the ones that apply. A
+ * refund's single limit is its largest.
  */
 export function limitParts(r: CeilingRow): string[] {
-  const perRequest = r.measure.kind === 'money'
-    ? `${amount(r, r.unitsMax)} largest refund`
-    : `${r.applies.perDay ? n(r.unitsMax) : amount(r, r.unitsMax)} per action`
+  const perRequest = r.measure.kind === 'money' ? `${amount(r, r.unitsMax)} largest refund` : `Up to ${amount(r, r.unitsMax)} per action`
   return [
-    ...(r.applies.perDay ? [`${amount(r, r.perDayMax)} a day`] : []),
+    ...(r.applies.perDay ? [`Up to ${amount(r, r.perDayMax)} a day with auto-approval, across the team`] : []),
     perRequest,
-    ...(r.applies.batch ? [`approval above ${n(r.bulkThreshold)}`, `${n(r.batchMax)} per batch`] : []),
+    ...(r.applies.batch ? [`More than ${n(r.bulkThreshold)} at once needs approval each time, up to ${n(r.batchMax)} per batch`] : []),
   ]
 }
 

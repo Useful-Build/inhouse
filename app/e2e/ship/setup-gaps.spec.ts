@@ -96,7 +96,7 @@ test('S4: Data and privacy: change how long chats are kept; the delete row names
     await expect(combo(page, 'Chats: 6 months')).toBeVisible()
   }
   // Deleting is Inhouse support's: the row names them and their address as plain text, with nothing to send.
-  await expect(main(page)).toContainText('Contact Inhouse support to request deletion.')
+  await expect(main(page)).toContainText('Email Inhouse support at wasim@usefulbuild.com to request deletion.')
   await expect(main(page).getByText('Inhouse support · wasim@usefulbuild.com', { exact: true })).toBeVisible()
   await expect(main(page).getByRole('button', { name: 'Ask the team' })).toHaveCount(0)
 })

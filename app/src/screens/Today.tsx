@@ -301,7 +301,7 @@ function FindingCards({ findings, canChat }: { findings: Problem[]; canChat: boo
   const tap = phone ? TAP : undefined
   const ids = findings.map(p => p.id)
   return (
-    <div className={cn(COLUMN, 'flex flex-col gap-3', phone ? 'mt-5' : 'mt-7')}>
+    <div className={cn(COLUMN, 'flex flex-col', phone ? 'mt-5 gap-4' : 'mt-7 gap-3')}>
       {findings.map(p => {
         const urgent = isUrgent(p.sev)
         const amount = hasAmount(p.cost) ? fmtMoney(p.cost, display()) : null

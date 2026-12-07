@@ -12,7 +12,7 @@ export const shopifyInventoryReduce: OperationEntry<ReduceArgs> & { key: 'shopif
   tool: 'shopify_inventory_reduce',
   description: 'Lower the available stock of one inventory item at one location in the connected Shopify store by a number of units, with a reason. A person approves every one exactly.',
   promptWords: 'remove stock of an item at a location in the Shopify store',
-  pageLine: "Lowers the available stock of one product at one location in the connected store. It can't be undone.",
+  pageLine: "Reduce available stock for one product at one location in Shopify. Can't be undone.",
   args: ReduceArgsSchema,
   connector: 'shopify',
   scope: (_a, f) => shopScope('shopify.inventory.reduce', f),

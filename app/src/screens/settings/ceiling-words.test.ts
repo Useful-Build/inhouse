@@ -15,7 +15,7 @@ const { CEILING_BOUNDS, GUARDRAIL_WORDS, approvalFact, changes, fieldsOf, limitP
 const { menuFor } = await import('./menu')
 
 const row = (o: Partial<CeilingRow> = {}): CeilingRow => ({
-  operation: 'shopify.order.tag_add', title: 'Add tags to orders', description: 'Adds 1 to 5 tags to orders in the connected store.', tool: 'Shopify',
+  operation: 'shopify.order.tag_add', title: 'Add tags to orders', description: 'Add 1 to 5 tags to orders in Shopify.', tool: 'Shopify',
   measure: { kind: 'count', label: 'orders' }, applies: { perDay: true, batch: true }, guardrails: [], approverKind: 'person',
   suggested: { perDayMax: 200, unitsMax: 100 }, rev: 3, updatedAt: null, updatedBy: null,
   enabled: true, perDayMax: 200, unitsMax: 100, bulkThreshold: 5, batchMax: 500, ...o,
@@ -42,7 +42,7 @@ describe('what applies (failure 2)', () => {
   it('a post shows no batch values; an exact-only operation no daily count', () => {
     const post = row({ applies: { perDay: true, batch: false }, measure: { kind: 'count', label: 'posts' }, unitsMax: 1 })
     expect(fieldsOf(post).map(f => f.key)).toEqual(['perDayMax', 'unitsMax'])
-    expect(limitParts(post)).toEqual(['200 posts a day', '1 per action'])
+    expect(limitParts(post)).toEqual(['Up to 200 posts a day with auto-approval, across the team', 'Up to 1 post per action'])
     const refund = row({ applies: { perDay: false, batch: false }, measure: { kind: 'money', currency: 'USD' }, guardrails: ['money', 'customer'], approverKind: 'admins', unitsMax: 50_000 })
     expect(fieldsOf(refund).map(f => f.key)).toEqual(['unitsMax'])
     expect(approvalFact(refund)).toEqual({ short: 'Admin approves each one', long: 'An admin must approve this every time because it moves money and it reaches a customer.' })
@@ -50,7 +50,7 @@ describe('what applies (failure 2)', () => {
     expect(readValues(post, true, { batchMax: '0' })).toEqual({ ok: { enabled: true, perDayMax: 200, unitsMax: 1, bulkThreshold: 5, batchMax: 500 } })
   })
   it('says the limits in force as short parts, and who approves as a fact', () => {
-    expect(limitParts(row())).toEqual(['200 orders a day', '100 per action', 'approval above 5', '500 per batch'])
+    expect(limitParts(row())).toEqual(['Up to 200 orders a day with auto-approval, across the team', 'Up to 100 orders per action', 'More than 5 at once needs approval each time, up to 500 per batch'])
     expect(approvalFact(row())).toEqual({ short: null, long: 'The person who asked approves it first or turns on auto-approval.' })
     expect(approvalFact(row({ guardrails: ['customer'] })).short).toBe('Approval each time')
   })

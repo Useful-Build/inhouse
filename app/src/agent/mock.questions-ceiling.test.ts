@@ -233,10 +233,10 @@ describe('View as: Admin and Member (B6)', () => {
   it('as a member: only their own permissions, none of the brand\'s; no ceiling', async () => {
     const a = fresh()
     a.setDemo({ scenario: 'Normal', viewAs: 'member' })
-    expect((await a.permissions()).map(p => p.title)).toEqual(['Post messages to a channel', 'Add stock'])
+    expect((await a.permissions()).map(p => p.title)).toEqual(['Post messages to Slack', 'Add stock'])
     expect(await errorOf(a.ceiling())).toMatchObject({ code: 'forbidden' })
     a.setDemo({ scenario: 'Normal', viewAs: 'admin' })
-    expect((await a.permissions()).map(p => p.title)).toEqual(['Post messages to a channel', 'Post messages to a channel', 'Add stock'])
+    expect((await a.permissions()).map(p => p.title)).toEqual(['Post messages to Slack', 'Post messages to Slack', 'Add stock'])
     expect((await a.ceiling()).items).toHaveLength(7)
   })
 
@@ -256,7 +256,7 @@ describe('Actions and limits (B9)', () => {
     CeilingListSchema.parse(list)
     expect(list).toMatchObject({ can: { edit: true }, writesOff: false })
     expect(list.items.map(r => [r.title, r.enabled, r.approverKind])).toEqual([
-      ['Add tags to orders', true, 'person'], ['Post messages to a channel', true, 'person'], ['Remove tags from orders', true, 'person'], ['Create draft orders', true, 'person'],
+      ['Add tags to orders', true, 'person'], ['Post messages to Slack', true, 'person'], ['Remove tags from orders', true, 'person'], ['Create draft orders', true, 'person'],
       ['Add stock', true, 'person'], ['Remove stock', true, 'person'], ['Refund orders', true, 'admins'],
     ])
     // One-door slice 4: a connected tool's writes have no row; the confirmed tool and its own OK decide.
@@ -291,6 +291,35 @@ describe('Actions and limits (B9)', () => {
     expect(await errorOf(a.setCeiling('shopify.order.tag_add', { ...VALUES, ifRev: 1 }))).toMatchObject({ code: 'forbidden' })
   })
 
+  it('lowering a limit or switching an action off ends its auto-approvals, as the server does; raising keeps them; Reset demo brings them back', async () => {
+    const a = fresh()
+    const OP = 'shopify.inventory.restock'
+    const STOCK = { enabled: true, perDayMax: 1000, unitsMax: 500, bulkThreshold: 5, batchMax: 500 }
+    const mine = async (op: string) => (await a.permissions()).filter(p => p.operation === op).length
+    const others = async () => (await a.permissions()).filter(p => p.operation !== OP).length
+    const had = await mine(OP)
+    const othersHad = await others()
+    expect(had).toBeGreaterThan(0)
+    await a.setCeiling(OP, { ...STOCK, perDayMax: 2000, ifRev: 1 })
+    expect(await mine(OP)).toBe(had)
+    await a.setCeiling(OP, { ...STOCK, perDayMax: 1500, ifRev: 2 })
+    expect(await mine(OP)).toBe(0)
+    expect(await others()).toBe(othersHad)
+    a.reset()
+    expect(await mine(OP)).toBe(had)
+    expect((await a.ceiling()).items.find(r => r.operation === OP)).toMatchObject({ rev: 1, perDayMax: 1000 })
+    // Switching off ends them too.
+    await a.setCeiling(OP, { ...STOCK, enabled: false, ifRev: 1 })
+    expect(await mine(OP)).toBe(0)
+  })
+  it('a permission made under an edited ceiling reads the smaller of its own limit and the ceiling', async () => {
+    const a = fresh()
+    await a.setCeiling('slack.channel.post', { ...VALUES, perDayMax: 20, unitsMax: 1, ifRev: 1 })
+    const start = await a.listNotifyChannels()
+    await a.saveNotifyChannels({ channelIds: ['C0DEMO0001'], alertsChannelId: 'C0DEMO0001', ifRev: start.rev })
+    expect((await a.listNotifyChannels()).channels.find(c => c.alerts)!.permission).toMatchObject({ perDay: 20 })
+  })
+
   it('shows in every scenario: it is the brand\'s, not a tool\'s', async () => {
     const a = fresh()
     a.setDemo({ scenario: 'First day' })
@@ -309,7 +338,7 @@ describe('the alerts channel\'s standing permission (B10)', () => {
     const marked = (await alerts(a))!
     expect(marked.permission).toMatchObject({ scope: '#ops-alerts', perDay: 50 })
     const held = (await a.permissions()).find(p => p.id === marked.permission!.id)!
-    expect(held).toMatchObject({ title: 'Post messages to a channel', holder: { kind: 'brand' }, scope: '#ops-alerts', limits: { effectivePerDay: 50 }, can: { remove: true } })
+    expect(held).toMatchObject({ title: 'Post messages to Slack', holder: { kind: 'brand' }, scope: '#ops-alerts', limits: { effectivePerDay: 50 }, can: { remove: true } })
     await a.removePermission(held.id, held.rev)
     expect((await alerts(a))!.permission).toBeUndefined()
   })
@@ -416,7 +445,7 @@ describe('a reload keeps what was answered, as the rest of the demo\'s state (a 
     expect(await b.action(WHOLESALE)).toMatchObject({ state: 'sent', result: 'Sent.' })
     expect(await b.action(POST)).toMatchObject({ state: 'denied' })
     expect((await b.questions()).map(q => q.id)).toEqual([ROUTINE_Q])
-    expect((await b.permissions()).map(p => p.title).sort()).toEqual(['Add tags to orders', 'Post messages to a channel', 'Post messages to a channel'])
+    expect((await b.permissions()).map(p => p.title).sort()).toEqual(['Add tags to orders', 'Post messages to Slack', 'Post messages to Slack'])
     const texts = (await lines(b)).map(textOf)
     expect(texts).toContain('Done. Order 4512 has the Wholesale tag.')
     expect(texts).toContain('Understood. I won’t post to #ops-alerts.')
@@ -635,7 +664,7 @@ describe('ids are made per page load, and a reset is at once (a review of the de
     const [card, list, perms] = await Promise.all([a.action(WHOLESALE), a.listNotifyChannels(), a.permissions()])
     expect(card.state).toBe('waiting')
     expect(list).toMatchObject({ rev: 0, channels: [{ name: 'ops-alerts', alerts: false }] })
-    expect(perms.map(p => p.title)).toEqual(['Post messages to a channel', 'Post messages to a channel', 'Add stock'])
+    expect(perms.map(p => p.title)).toEqual(['Post messages to Slack', 'Post messages to Slack', 'Add stock'])
   })
 
   it('two demos in one page keep two channel lists', async () => {

@@ -32,7 +32,7 @@ const unlist = async (a: InstanceType<typeof MockAgent>) => { const l = await a.
 describe('the mock: asking first and Always allow', () => {
   it('lists the seeded permissions in the Normal scenario only', async () => {
     const a = fresh()
-    expect((await a.permissions()).map(p => p.title)).toEqual(['Post messages to a channel', 'Post messages to a channel', 'Add stock'])
+    expect((await a.permissions()).map(p => p.title)).toEqual(['Post messages to Slack', 'Post messages to Slack', 'Add stock'])
     a.setDemo({ scenario: 'Cap reached' })
     expect(await a.permissions()).toEqual([])
     expect(await a.actions()).toEqual([])

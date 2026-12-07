@@ -308,14 +308,14 @@ function grantOf(operation: string): { perDay: number; unitsMax: number } {
   if (perDay === null || unitsMax === null) throw new Error(`Sample data: "${operation}" has no grant, so no permission can name it.`)
   return { perDay, unitsMax }
 }
-/** The most a grant lets through in a day: the grant's own count under the Inhouse team's ceiling. */
-const effectivePerDay = (operation: string): number => Math.min(grantOf(operation).perDay, operationOf(operation).ceilingPerDay)
-function permissionOf(g: Grant, admin: boolean): Permission {
+/** The most a grant lets through in a day: the grant's own count under the ceiling an Admin set (`ceiling`, the operation's now). */
+const effectivePerDay = (operation: string, ceiling: { perDay: number }): number => Math.min(grantOf(operation).perDay, ceiling.perDay)
+function permissionOf(g: Grant, admin: boolean, ceiling: { perDay: number; unitsMax: number }): Permission {
   const op = operationOf(g.operation)
   return {
     id: g.id, rev: g.rev, holder: g.holder === BRAND ? { kind: 'brand' } : { kind: 'member', memberId: g.holder }, operation: g.operation, title: op.title, tool: raw.tools[op.tool],
     scope: scopeOf(g), perDay: grantOf(g.operation).perDay,
-    limits: { perDay: grantOf(g.operation).perDay, unitsMax: Math.min(grantOf(g.operation).unitsMax, op.ceilingUnitsMax), unitsLabel: op.unitsLabel, effectivePerDay: effectivePerDay(g.operation) },
+    limits: { perDay: grantOf(g.operation).perDay, unitsMax: Math.min(grantOf(g.operation).unitsMax, ceiling.unitsMax), unitsLabel: op.unitsLabel, effectivePerDay: effectivePerDay(g.operation, ceiling) },
     grantedBy: g.grantedBy, grantedAt: instant(g.grantedAt), ...(g.routine ? { routine: g.routine } : {}),
     // An admin may remove anyone's, a member only their own, and the brand's is an admin's to remove.
     can: { remove: admin || g.holder !== BRAND },
@@ -616,7 +616,7 @@ export class MockActions {
   /** An admin's view: everyone's permissions and the brand's; a member's: their own. Newest first. */
   permissions(): Permission[] {
     const admin = this.h.role() === 'admin'
-    return this.presentGrants().sort((a, b) => b.grantedAt - a.grantedAt).map(g => permissionOf(g, admin))
+    return this.presentGrants().sort((a, b) => b.grantedAt - a.grantedAt).map(g => permissionOf(g, admin, this.ceilingOf(g.operation)))
   }
   private presentGrants(): Grant[] {
     if (!this.h.shown()) return []
@@ -645,8 +645,8 @@ export class MockActions {
     const g = this.presentGrants().find(x => x.id === id)
     if (!g) throw new AgentError(NOT_FOUND, 'This permission was already removed.')
     const admin = this.h.role() === 'admin'
-    if (g.rev !== ifRev) throw new AgentError('conflict', 'This permission changed first.', { current: permissionOf(g, admin) as unknown as Record<string, unknown> })
-    if (!permissionOf(g, admin).can.remove) throw new AgentError(FORBIDDEN, "You can't remove this permission.")
+    if (g.rev !== ifRev) throw new AgentError('conflict', 'This permission changed first.', { current: permissionOf(g, admin, this.ceilingOf(g.operation)) as unknown as Record<string, unknown> })
+    if (!permissionOf(g, admin, this.ceilingOf(g.operation)).can.remove) throw new AgentError(FORBIDDEN, "You can't remove this permission.")
     this.endGrant(g)
     return this.permissions()
   }
@@ -682,7 +682,7 @@ export class MockActions {
   /** The alerts channel's standing permission as the channel list names it (`NotifyChannel.permission`), or none. */
   alertsPermission(channel: string): { id: string; scope: string; perDay: number } | undefined {
     const g = this.grants.find(x => x.operation === POST && x.holder === BRAND && scopeOf(x) === `#${channel}`)
-    return g && this.h.shown() ? { id: g.id, scope: scopeOf(g), perDay: effectivePerDay(POST) } : undefined
+    return g && this.h.shown() ? { id: g.id, scope: scopeOf(g), perDay: effectivePerDay(POST, this.ceilingOf(POST)) } : undefined
   }
 
   // ---------- questions (Approvals' "Questions for you") ----------
@@ -749,6 +749,13 @@ export class MockActions {
 
   // ---------- the ceiling (Settings > Actions and limits) ----------
 
+  /** The limits an operation's permissions sit under now: an Admin's edit, else the sample's. */
+  private ceilingOf(operation: string): { perDay: number; unitsMax: number } {
+    const e = this.ceilingEdits.get(operation)
+    const op = operationOf(operation)
+    return e ? { perDay: e.perDayMax, unitsMax: e.unitsMax } : { perDay: op.ceilingPerDay, unitsMax: op.ceilingUnitsMax }
+  }
+
   private ceilingRow(r: RawCeiling): CeilingRow {
     const e = this.ceilingEdits.get(r.operation)
     return e
@@ -779,6 +786,11 @@ export class MockActions {
     }
     const { enabled, perDayMax, unitsMax, bulkThreshold, batchMax } = input
     this.ceilingEdits.set(operation, { enabled, perDayMax, unitsMax, bulkThreshold, batchMax, rev: rev + 1, by: this.h.meName(), atMs: this.h.now() })
+    // As the server does when a limit is lowered: lowering any limit, or switching the action off, ends every auto-approval for it (a card in its
+    // hold under one waits for an OK again), so people are asked again.
+    if ((now.enabled && !enabled) || perDayMax < now.perDayMax || unitsMax < now.unitsMax || bulkThreshold < now.bulkThreshold || batchMax < now.batchMax) {
+      for (const g of this.grants.filter(x => x.operation === operation)) this.endGrant(g)
+    }
     return this.ceilingRow(base)
   }
 }

@@ -174,10 +174,10 @@ async function pickZone(page: Page, zone: Zone, status = 200) {
 /** Opens the Invite window and sends it. */
 async function invite(page: Page, who: { name: string; email: string }) {
   await main(page).getByRole('button', { name: 'Invite member', exact: true }).click()
-  const win = page.getByRole('dialog', { name: 'Invite someone' })
+  const win = page.getByRole('dialog', { name: 'Invite a member' })
   await win.getByLabel('Name', { exact: true }).fill(who.name)
   await win.getByLabel('Work email').fill(who.email)
-  await win.getByRole('button', { name: 'Invite', exact: true }).click()
+  await win.getByRole('button', { name: 'Send invite', exact: true }).click()
   await expect(toast(page, `Invited ${who.name}.`)).toBeVisible()
 }
 

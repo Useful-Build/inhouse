@@ -29,7 +29,7 @@ export const TOOL_CATALOG: readonly CatalogEntry[] = [
     ex: ['Which products will run out before Black Friday?', 'Show me orders stuck over 3 days.', "What were last week's best sellers?"],
     read: 'Orders, products, inventory, refunds and returns',
     draft: 'Tag orders, create draft orders, adjust stock and refund orders, each needing approval',
-    run: 'Tag orders, create draft orders and add stock with Always allow, within the limits an admin sets',
+    run: 'Tag orders, create draft orders and add stock with Always allow, within the limits set in Settings > Actions and limits',
     conn: 'Custom app on your Shopify store',
   },
   {
@@ -37,7 +37,7 @@ export const TOOL_CATALOG: readonly CatalogEntry[] = [
     ex: ['What did the team say about the supplier delay this week?', 'Find the thread where we picked the new courier.', 'Who has talked about the returns backlog?'],
     read: 'Messages in public channels, channel names and the people in them',
     draft: 'Messages to the channels your admin lists, each needing approval',
-    run: 'Messages to the channels your admin lists, with Always allow, within the limits an admin sets',
+    run: 'Messages to the channels your admin lists, with Always allow, within the limits set in Settings > Actions and limits',
     conn: 'An app in your Slack workspace',
   },
 ]

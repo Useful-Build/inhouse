@@ -465,7 +465,7 @@ export function todayCopy(ctx: Ctx): TodayCopy {
   let headSub = copy.headSub, headline = copy.headline
   if (f.paused) headSub = 'Your Inhouse agent is paused, so chats, routines and jobs are stopped until an admin resumes it. Waiting drafts can still be approved.'
   if (f.cap) headSub = 'Chats, routines and jobs are paused until next month or until an admin raises the spending limit. Drafts already waiting can still be approved.'
-  if (f.isFirst) { headline = "We're setting up your Inhouse agent."; headSub = 'Inhouse support connects each tool for you. There is nothing to install.' }
+  if (f.isFirst) { headline = "We're setting up your Inhouse agent."; headSub = "Your admins connect each tool. There's nothing to install." }
   // The demo's Loading scenario is the morning check; in the product only the lists are being read: no claim, and
   // the line keeps its height.
   if (f.isLoading) {

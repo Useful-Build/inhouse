@@ -95,11 +95,11 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
  */
 const CONNECTED_TOOL_WORDS = 'Use a write tool in a connected tool'
 const CONNECTED_TOOL_LIMITS = { perDay: false, batch: false, money: false } as const
-/** What an operation does and in which tool, as the audit line says it (its title from the operation's data). */
+/** What an operation does and in which tool, as the audit line says it (its title from the operation's data). A title that already ends with its tool ("Post messages to Slack") isn't said twice. */
 const operation = (op: WriteOperationKey) => {
   if (!isCeilingOperation(op)) return CONNECTED_TOOL_WORDS
   const d = operationData(op)
-  return `${d.title} in ${d.toolLabel}`
+  return d.title.endsWith(d.toolLabel) ? d.title : `${d.title} in ${d.toolLabel}`
 }
 /** Every reason but `removed` (a person removed it, said as its own `what`). Typed so a new reason fails the typecheck. */
 const REVOKED: Readonly<Record<Exclude<RevokeReason, 'removed'>, string>> = {

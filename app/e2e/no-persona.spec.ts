@@ -115,7 +115,7 @@ for (const size of SIZES) {
 
         // Every button in Settings that opens a window: the Members page's own Invite window.
         for (const [id, title, button, window] of [
-          ['team-members', 'Members', 'Invite member', 'Invite someone'],
+          ['team-members', 'Members', 'Invite member', 'Invite a member'],
         ]) {
           await go(page, `#/settings/${id}`)
           await expect(page.getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible()

@@ -18,6 +18,8 @@ import { approvalFact, changeRefusal, changes, fieldsOf, limitParts, lowers, rea
 
 type ListState = { status: 'loading' } | { status: 'error'; error: AgentErrorCode } | { status: 'ready'; list: CeilingList }
 
+const editButtonId = (operation: string) => `ceiling-edit-button-${operation}`
+
 const valuesOf = (r: CeilingRow): CeilingValues => ({ enabled: r.enabled, perDayMax: r.perDayMax, unitsMax: r.unitsMax, bulkThreshold: r.bulkThreshold, batchMax: r.batchMax })
 
 /** The rows grouped by the tool they write to, in the order the server lists them. */
@@ -41,6 +43,13 @@ export function Ceiling() {
   const [editing, setEditing] = useState<string | null>(null)
   const [turningOff, setTurningOff] = useState<CeilingRow | null>(null)
   const [busy, setBusy] = useState(false)
+  // The row whose editor just closed: its Edit button takes the focus back once the editor is gone.
+  const returnTo = useRef<string | null>(null)
+  const closeEditor = (operation: string) => { returnTo.current = operation; setEditing(null) }
+  useEffect(() => {
+    if (editing === null && returnTo.current !== null) document.getElementById(editButtonId(returnTo.current))?.focus()
+    returnTo.current = null
+  }, [editing])
 
   const read = useCallback(() => {
     agent.ceiling().then(list => setState({ status: 'ready', list }), (e: unknown) => setState({ status: 'error', error: e instanceof AgentError ? e.code : 'unknown' }))
@@ -60,7 +69,9 @@ export function Ceiling() {
       return true
     } catch (e) {
       const current = e instanceof AgentError && e.code === CONFLICT && e.current ? (e.current as unknown as CeilingRow) : null
+      // A stale save without the row as it is now: read the list again, so the page never keeps the old values.
       if (current) put(current)
+      else if (e instanceof AgentError && e.code === CONFLICT) read()
       showToast(changeRefusal(e), { icon: 'info', ms: 5000 })
       return false
     } finally { setBusy(false) }
@@ -104,7 +115,7 @@ export function Ceiling() {
                         </div>
                       </div>
                       {editable && (
-                        <Button variant="ghost" size="sm" aria-expanded={open} aria-label={`Edit limits: ${r.title}`} onClick={() => setEditing(open ? null : r.operation)}>
+                        <Button variant="ghost" size="sm" id={editButtonId(r.operation)} aria-expanded={open} aria-controls={open ? `ceiling-edit-${r.operation}` : undefined} aria-label={`Edit limits: ${r.title}`} onClick={() => setEditing(open ? null : r.operation)}>
                           <Icon name="edit" size={16} />Edit limits
                         </Button>
                       )}
@@ -113,7 +124,7 @@ export function Ceiling() {
                         else void save(r, { ...valuesOf(r), enabled: true }, `${r.title} is on.`)
                       } : undefined} />
                     </div>
-                    {open && <Editor key={`${r.operation}|${r.rev}`} row={r} busy={busy} onClose={() => setEditing(null)} onSave={next => save(r, next, `Saved changes to ${r.title}.`).then(ok => { if (ok) setEditing(null) })} />}
+                    {open && <Editor key={`${r.operation}|${r.rev}`} row={r} busy={busy} onClose={() => closeEditor(r.operation)} onSave={next => save(r, next, `Saved changes to ${r.title}.`).then(ok => { if (ok) closeEditor(r.operation) })} />}
                   </li>
                 )
               })}
@@ -165,14 +176,14 @@ function Editor({ row, busy, onClose, onSave }: { row: CeilingRow; busy: boolean
               <Label htmlFor={`ceiling-${row.operation}-${f.key}`} className="text-sm font-strong text-foreground-2">{f.label}</Label>
               <div className="flex items-center gap-2">
                 <Input ref={i === 0 ? first : undefined} id={`ceiling-${row.operation}-${f.key}`} inputMode={f.decimals ? 'decimal' : 'numeric'} autoComplete="off" spellCheck={false} value={text}
-                  aria-invalid={bad ? true : undefined} aria-describedby={`ceiling-${row.operation}-${f.key}-help`}
+                  aria-invalid={bad ? true : undefined} aria-describedby={bad ? `ceiling-${row.operation}-${f.key}-error ceiling-${row.operation}-${f.key}-help` : `ceiling-${row.operation}-${f.key}-help`}
                   onChange={e => { setTyped(t => ({ ...t, [f.key]: e.target.value })); setError(null) }}
                   className="box-border h-9.5 w-32 rounded-lg bg-card px-3.25 text-base shadow-none md:text-base" />
                 {f.suffix && <span className="text-sm text-muted-foreground">{f.suffix}</span>}
               </div>
               <p id={`ceiling-${row.operation}-${f.key}-help`} className="m-0 text-sm text-pretty text-muted-foreground">{f.help}</p>
               {preview && <p aria-live="polite" className="m-0 text-sm text-foreground-3">{preview}</p>}
-              {bad && <p role="alert" className="m-0 text-sm text-destructive-text">{error.text}</p>}
+              {bad && <p id={`ceiling-${row.operation}-${f.key}-error`} role="alert" className="m-0 text-sm text-destructive-text">{error.text}</p>}
             </div>
           )
         })}
@@ -180,7 +191,7 @@ function Editor({ row, busy, onClose, onSave }: { row: CeilingRow; busy: boolean
       <p className="m-0 flex items-start gap-2 text-sm text-pretty text-foreground-3"><Icon name="info" size={16} className="mt-0.5 flex-none" />{fact.long}</p>
       <div className="flex flex-wrap items-center justify-end gap-2">
         {'ok' in next && lowers(prev, next.ok) && (
-          <p role="note" className="m-0 mr-auto flex items-start gap-2 text-sm text-pretty text-foreground-3"><Icon name="error" size={16} className="mt-0.5 flex-none" />Lowering a limit removes existing auto-approvals for this action. People will be asked again.</p>
+          <p role="note" className="m-0 mr-auto flex items-start gap-2 text-sm text-pretty text-foreground-3"><Icon name="error" size={16} className="mt-0.5 flex-none" />Lowering a limit or turning this off removes existing auto-approvals for this action. People will be asked again.</p>
         )}
         <Button variant="outline" size="lg" type="button" onClick={onClose}>Cancel</Button>
         <Button size="lg" type="submit" disabled={busy || ('ok' in next && !changed)}>Save changes</Button>

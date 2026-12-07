@@ -333,7 +333,7 @@ describe('asking first and Always allow (the demo catch-up, PR 1)', () => {
     // The nudged Slack post makes the Slack one (beside the Monday reorder list's, which covers that routine only); a second Always allow for an operation already granted makes no other.
     const post = byTitle(a, POST)
     a.answer(post.id, post.rev, 'always')
-    expect(a.permissions().filter(p => p.holder.kind === 'member' && p.holder.memberId === 'm_sam').map(p => p.title).sort()).toEqual(['Add stock', 'Add tags to orders', 'Post messages to a channel', 'Post messages to a channel'])
+    expect(a.permissions().filter(p => p.holder.kind === 'member' && p.holder.memberId === 'm_sam').map(p => p.title).sort()).toEqual(['Add stock', 'Add tags to orders', 'Post messages to Slack', 'Post messages to Slack'])
     a.reset()
     expect(a.permissions().map(p => p.id)).toEqual(['pg_demoReorderListPost000', 'pg_demoDanaOpsAlerts00000', 'pg_demoAddStock0000000000'])
   })
@@ -363,8 +363,8 @@ describe('asking first and Always allow (the demo catch-up, PR 1)', () => {
     const list = a.permissions()
     for (const p of list) PermissionSchema.parse(p)
     expect(list.map(p => [p.title, p.scope, p.holder.kind === 'member' ? p.holder.memberId : null, p.limits.effectivePerDay, p.limits.unitsMax, p.limits.unitsLabel])).toEqual([
-      ['Post messages to a channel', '#ops-alerts', 'm_sam', 50, 1, 'posts'],
-      ['Post messages to a channel', '#ops-alerts', 'm_dana', 50, 1, 'posts'],
+      ['Post messages to Slack', '#ops-alerts', 'm_sam', 50, 1, 'posts'],
+      ['Post messages to Slack', '#ops-alerts', 'm_dana', 50, 1, 'posts'],
       ['Add stock', 'northline-outdoor', 'm_sam', 200, 50, 'stock units'],
     ])
     // The first is a routine grant, and names its routine; the others are people's.

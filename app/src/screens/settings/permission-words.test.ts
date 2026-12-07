@@ -5,7 +5,7 @@ import type { Permission } from '../../agent/types'
 import { permissionDesc } from './permission-words'
 
 const base: Permission = {
-  id: 'pg_wordsAAAAAAAAAAAAAAAAA', rev: 1, holder: { kind: 'member', memberId: 'm_me' }, operation: 'slack.channel.post', title: 'Post messages to a channel',
+  id: 'pg_wordsAAAAAAAAAAAAAAAAA', rev: 1, holder: { kind: 'member', memberId: 'm_me' }, operation: 'slack.channel.post', title: 'Post messages to Slack',
   tool: { accountId: 'slack:demo', label: 'Slack' }, scope: '#ops-alerts', perDay: 50,
   limits: { perDay: 50, unitsMax: 1, unitsLabel: 'posts', effectivePerDay: 50 },
   grantedBy: 'm_me', grantedAt: { ms: 0, iso: '1970-01-01T00:00:00.000Z' }, can: { remove: true },
