@@ -13,7 +13,7 @@
 // - `chat_state.checkpoint_last_uuid_index`: R3's `lastUuidIndex`, passed back in `expect`;
 // - `turn_effects`: 4.2.6's awaited side effects (file confirms), one at a time per turn, keyed `(turn_id, seq)`;
 // - `turn_trace`: audit and step records for the trace (route 33), never parts;
-// - `authority`: the object's removed-member and ended-grant sets (4.3, 4.10);
+// - `authority`: the object's removed-member set (4.3, 4.10);
 // - `turn_rows`: a final turn's D1 rows, fixed at its end (4.8, projection.ts), so a retry replays the same ones;
 // - `chat_deletion`: each chat route 27 deleted or route 28 restored, with a D1 rev the chat had while deleted (the
 //   delete's own, or the one the restore read; a newer delete or a restore at least as new replaces it): `submitTurn`
@@ -143,8 +143,16 @@ export function createAgentTables(sql: SqlStorage): void {
     json TEXT NOT NULL, PRIMARY KEY (turn_id, seq))`)
   sql.exec(`CREATE TABLE IF NOT EXISTS turn_trace (turn_id TEXT NOT NULL, n INTEGER NOT NULL, at_ms INTEGER NOT NULL,
     json TEXT NOT NULL, PRIMARY KEY (turn_id, n))`)
-  sql.exec(`CREATE TABLE IF NOT EXISTS authority (kind TEXT NOT NULL CHECK (kind IN ('member', 'grant')), id TEXT NOT NULL,
+  sql.exec(`CREATE TABLE IF NOT EXISTS authority (kind TEXT NOT NULL CHECK (kind IN ('member')), id TEXT NOT NULL,
     at_ms INTEGER NOT NULL, PRIMARY KEY (kind, id))`)
+  // One door (plan 5.3): the support grant is gone. An object made before keeps its old CHECK (it allows 'grant' too) and
+  // may hold ended-grant rows and `grant-expiry` tasks; both go here, once each start (idempotent). A task of a kind the
+  // registry no longer knows would be quarantined and turn the runs signal red. `due_tasks` is the scheduler's table
+  // (absent on a new object until the scheduler makes it). PR 11 deletes these lines.
+  sql.exec("DELETE FROM authority WHERE kind = 'grant'")
+  if (sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'due_tasks'").toArray().length > 0) {
+    sql.exec("DELETE FROM due_tasks WHERE kind = 'grant-expiry'")
+  }
   sql.exec(`CREATE TABLE IF NOT EXISTS model_calls (turn_id TEXT NOT NULL, call_id TEXT NOT NULL, n INTEGER NOT NULL,
     model TEXT NOT NULL, input_tokens INTEGER NOT NULL, max_tokens INTEGER NOT NULL, modifiers_json TEXT NOT NULL,
     worst_micro INTEGER NOT NULL,

@@ -1,28 +1,11 @@
-// The pure parts: a grant's status text, the busy guard, the stale-save words, Retry, Sign out, the avatar's photo and the request line.
+// The pure parts: the busy guard, the stale-save words, Retry, Sign out, the avatar's photo and the request line.
 import { describe, expect, it, vi } from 'vitest'
 import { fc, test } from '@fast-check/vitest'
-import { grantStatus } from './grant-status'
 import { single } from './single'
 import { nowIs } from './now-is'
 import { canRetry } from '../../ui/retry-rule'
 import { signOutAction } from '../../overlays/account'
 import { pickPhoto } from '../../ui/photo'
-import { instantOf } from '../../lib/format'
-import type { Display } from '../../lib/format'
-
-const D: Display = { timeZone: 'America/New_York', locale: 'en-US' }
-const at = (iso: string) => instantOf(Date.parse(iso))
-const grant = (endsAt: string, live: boolean, endedAt: string | null = null) => ({ id: 'g_x', createdBy: 'm_a', createdAt: at('2026-11-16T12:00:00Z'), endsAt: at(endsAt), endedAt: endedAt ? at(endedAt) : null, endedBy: null, rev: 1, live })
-const NOW = Date.parse('2026-11-16T17:00:00Z')
-
-describe('grantStatus', () => {
-  it('says Off with no grant', () => expect(grantStatus(null, NOW, D)).toBe('Off'))
-  it('gives only the time when it is today', () => expect(grantStatus(grant('2026-11-16T20:00:00Z', true), NOW, D)).toBe('Live until 3:00 PM'))
-  it('names the day when it is not today', () => {
-    expect(grantStatus(grant('2026-11-18T20:00:00Z', true), NOW, D)).toBe('Live until Wed, Nov 18, 3:00 PM')
-    expect(grantStatus(grant('2026-11-16T20:00:00Z', false, '2026-11-14T20:00:00Z'), NOW, D)).toBe('Ended Sat, Nov 14, 3:00 PM')
-  })
-})
 
 describe('single', () => {
   it('runs one request at a time and frees the guard when it settles, even on failure', async () => {

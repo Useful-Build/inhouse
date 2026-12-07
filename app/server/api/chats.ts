@@ -2,9 +2,8 @@
 //
 // A chat is its owner's: a member (a person, or the smoke check on its own chat) reads and changes only their
 // own, and another person's chat answers 404 before `requireObject` (a caught refusal would be a 403); a list filters
-// by owner, then `requireObject({ ownerId: self })`. Inhouse reads (22, 24) pass under a live grant without an owner
-// (api.ts checked the grant and wrote the `support.access` line). Whether a chat is `running`, and the runs a reload
-// attaches to, come from the BrandAgent (`chatRuns`).
+// by owner, then `requireObject({ ownerId: self })`. An Admin is no exception, and nobody reads every chat (one door).
+// Whether a chat is `running`, and the runs a reload attaches to, come from the BrandAgent (`chatRuns`).
 import { z } from 'zod'
 import { ChatIdsInputSchema, ChatPinInputSchema, ChatRenameInputSchema } from '../../shared/contract/chats.ts'
 import type { ChatSummary, StoredMessage } from '../../shared/contract/chats.ts'
@@ -28,9 +27,8 @@ const ListQuerySchema = z.object({
 }).strict()
 const HistoryQuerySchema = z.object({ cursor: CursorSchema.optional() }).strict()
 
-/** Who reads: a member reads their own chats; Inhouse (under the grant api.ts checked) any; nobody else. */
-function reader(c: HandlerContext): { ownerId: string } | { inhouse: true } | null {
-  if (c.principal.kind === 'inhouse') return { inhouse: true }
+/** Who reads: a member (an Admin included) or the smoke member reads their own chats; nobody else. */
+function reader(c: HandlerContext): { ownerId: string } | null {
   const by = actorOf(c.principal)
   return by ? { ownerId: by.memberId } : null
 }
@@ -69,9 +67,8 @@ export const listChats: Handler = async c => {
   if ('error' in q) return q.error
   const after = chatKey(q.ok.cursor)
   if (after === undefined) return apiError('invalid')
-  const ownerId = 'ownerId' in who ? who.ownerId : null
-  const rows = await storesOf(c).chats.list({ ownerId, deleted: q.ok.deleted === 'true', limit: q.ok.limit + 1, after })
-  if (ownerId !== null) c.access.requireObject({ ownerId })
+  const rows = await storesOf(c).chats.list({ ownerId: who.ownerId, deleted: q.ok.deleted === 'true', limit: q.ok.limit + 1, after })
+  c.access.requireObject({ ownerId: who.ownerId })
   const page = rows.slice(0, q.ok.limit)
   const last = page.at(-1)
   return apiJson({ items: await summaries(c, page), nextCursor: rows.length > q.ok.limit && last ? encodeCursor(`${last.at.ms}:${last.id}`) : null })
@@ -108,8 +105,8 @@ export const getChat: Handler = async c => {
   }
   const stores = storesOf(c)
   const chat = await stores.chats.get(chatId.data)
-  if (!chat || ('ownerId' in who && chat.ownerId !== who.ownerId)) return apiError('not_found')
-  if ('ownerId' in who) c.access.requireObject({ ownerId: chat.ownerId })
+  if (!chat || chat.ownerId !== who.ownerId) return apiError('not_found')
+  c.access.requireObject({ ownerId: chat.ownerId })
   // The runs before the history: a turn whose flush lands between the two reads is then in one or both
   // (the client keys messages by id, so both is fine); read the other way round, it could be in neither.
   const runs = await brandAgent(c.env).chatRuns([chatId.data])

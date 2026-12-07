@@ -76,8 +76,6 @@ describe('the effort pin', () => {
       admin: async (method, path, body) => {
         log.push(`admin ${method} ${path}`)
         if (path === '/api/settings/technical') return { status: 200, json: { items: value === undefined ? [] : [{ key, value, rev }] } }
-        if (path === '/api/grants' && method === 'GET') return { status: 200, json: { items: [{ id: 'g1', rev: 1, live: true }] } }
-        if (path === '/api/grants') return { status: 201, json: {} }
         return { status: 200, json: body ?? {} }
       },
       inhouse: async (method, path, body) => {
@@ -88,13 +86,12 @@ describe('the effort pin', () => {
     }
     return { api, log, now: () => value, setKey: (k: string) => { key = k } }
   }
-  it('writes Medium as the Inhouse team under a grant, reads it back, and puts the old value back', async () => {
+  it('writes Medium as the Inhouse team, reads it back, and puts the old value back', async () => {
     const s = settings('High')
     s.setKey('tm:opus:effort')
     const restore = await pinEffort(s.api, 'claude-opus-5-5')
     expect(s.now()).toBe('Medium')
     expect(s.log).toContain('inhouse PUT /api/settings/technical/tm%3Aopus%3Aeffort {"value":"Medium","ifRev":3}')
-    expect(s.log.filter((l) => l.startsWith('admin POST /api/grants/g1/end')).length).toBe(2)
     await restore()
     expect(s.now()).toBe('High')
   })
@@ -225,7 +222,6 @@ function fakeEval(failAt: string | null, holdPut?: Promise<void>, onPut?: () => 
   let jobCap: string | null = null
   let effort: string | undefined = 'High'
   let effortRev = 2
-  const grants = new Map<string, boolean>()
   const run: RunSql = async (q) => {
     sql.push(q)
     if (q.includes('sqlite_master')) {
@@ -258,10 +254,6 @@ function fakeEval(failAt: string | null, holdPut?: Promise<void>, onPut?: () => 
     if (url.pathname === '/api/me') return failAt === 'me' ? j(500, {}) : j(200, { evalBrand: true, memberId: 'm_lena' })
     if (url.pathname === '/api/usage') return j(200, { total: { minor: failAt === 'room' ? 4900 : 100 }, cap: { minor: 5000 } })
     if (url.pathname === '/api/settings/technical') return j(200, { items: effort === undefined ? [] : [{ key: 'tm:sonnet:effort', value: effort, rev: effortRev }] })
-    if (url.pathname === '/api/grants' && method === 'GET') return j(200, { items: [...grants].map(([id, live]) => ({ id, rev: 1, live })) })
-    if (url.pathname === '/api/grants') { grants.set(`g${grants.size + 1}`, true); return j(201, {}) }
-    const end = /^\/api\/grants\/(.+)\/end$/.exec(url.pathname)
-    if (end) { grants.set(end[1]!, false); return j(200, {}) }
     if (url.host === 'inhouse.example.test' && method === 'PUT') {
       if (failAt === 'effort') return j(403, {})
       if (holdPut && effort !== 'Medium') { onPut?.(); await holdPut }
@@ -277,7 +269,7 @@ function fakeEval(failAt: string | null, holdPut?: Promise<void>, onPut?: () => 
   }
   const sessions = { async preflight() { if (failAt === 'r2') throw new DoorRefusal('R2 preflight answered 403') }, async parts() { return [] } }
   const signIn = async () => ({ 'Cf-Access-Jwt-Assertion': 'jwt' })
-  return { run, doFetch, env, sessions, signIn, sql, http, state: () => ({ leaseHeld, effort, liveGrants: [...grants.values()].filter(Boolean).length }) }
+  return { run, doFetch, env, sessions, signIn, sql, http, state: () => ({ leaseHeld, effort }) }
 }
 const env0 = { CF_SANDBOX_ACCOUNT_ID: ACCOUNT, CLOUDFLARE_API_TOKEN: 'tok' }
 
@@ -286,15 +278,15 @@ describe('wireEval', () => {
     env: f.env, model: 'claude-sonnet-5-5', budgetUsd: 10, cases: READ_SIDE_CASES, pageOrigin: 'https://pages.example.test', note: () => {},
     fetch: f.doFetch, run: f.run, signIn: f.signIn, signInhouse: f.signIn, sessions: f.sessions, ...(register ? { register } : {}),
   })
-  it('passes its preflight, pins Medium, and its close puts the effort back, ends grants and gives the lease back, once however often it is called', async () => {
+  it('passes its preflight, pins Medium, and its close puts the effort back and gives the lease back, once however often it is called', async () => {
     const f = fakeEval(null)
     const w = await wire(f)
-    expect(f.state()).toMatchObject({ leaseHeld: true, effort: 'Medium', liveGrants: 0 })
+    expect(f.state()).toMatchObject({ leaseHeld: true, effort: 'Medium' })
     expect(f.sql.some((q) => q.startsWith('SELECT text FROM memories') && q.endsWith('LIMIT 0'))).toBe(true)
     const [a, b] = [w.close(), w.close()]
     expect(a).toBe(b)
     expect(await a).toEqual([])
-    expect(f.state()).toMatchObject({ leaseHeld: false, effort: 'High', liveGrants: 0 })
+    expect(f.state()).toMatchObject({ leaseHeld: false, effort: 'High' })
     expect(f.http.filter((h) => h.startsWith('PUT inhouse')).length).toBe(2)
   })
   it('refuses before any call when ps can\'t list the processes: a wrangler call\'s deadline could not stop its tree', async () => {
@@ -307,7 +299,7 @@ describe('wireEval', () => {
     expect(f.http).toEqual([])
     expect(f.state().leaseHeld).toBe(false)
   })
-  it('a stop while the effort is being pinned waits for the pin, then puts the effort back and ends the grant', async () => {
+  it('a stop while the effort is being pinned waits for the pin, then puts the effort back', async () => {
     let release!: () => void
     const hold = new Promise<void>((r) => { release = r })
     let putting!: () => void
@@ -316,20 +308,19 @@ describe('wireEval', () => {
     let close!: () => Promise<string[]>
     const wiring = wire(f, (c) => { close = c }).then((w) => w, (e: unknown) => e)
     await inPut
-    expect(f.state().liveGrants).toBe(1)
     const stopping = close()
     release()
     expect(await stopping).toEqual([])
     await wiring
-    expect(f.state()).toMatchObject({ leaseHeld: false, effort: 'High', liveGrants: 0 })
+    expect(f.state()).toMatchObject({ leaseHeld: false, effort: 'High' })
   })
   for (const failAt of ['me', 'tables', 'probe', 'r2', 'page', 'lease', 'shop', 'room', 'effort']) {
-    it(`a refusal at ${failAt} stops before any spend and leaves no lease, effort or grant behind`, async () => {
+    it(`a refusal at ${failAt} stops before any spend and leaves no lease or effort behind`, async () => {
       const f = fakeEval(failAt)
       let registered = false
       await expect(wire(f, () => { registered = true })).rejects.toThrow()
       expect(registered).toBe(true)
-      expect(f.state()).toMatchObject({ leaseHeld: false, effort: 'High', liveGrants: 0 })
+      expect(f.state()).toMatchObject({ leaseHeld: false, effort: 'High' })
       expect(f.http.some((h) => h.includes('/turns'))).toBe(false)
     })
   }

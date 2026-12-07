@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The whole app as the Inhouse team sees it on the product (U-12, U-06): signed in with the `inhouse` role, the lists it
-// doesn't read marked not read, and the product's menus (no demo, so no Help and guides). The demo's sample data stands in
+// doesn't read empty (one door), and the product's menus (no demo, so no Help and guides). The demo's sample data stands in
 // for the brand's. It would fail if any page or the shell threw for this role (on CI's test build every Inhouse-host page
 // broke at load: the account menu's middle group was left empty and its key read `items[0]`), or if the account menu
 // offered the team its own "Your Inhouse team" entry.
@@ -11,13 +11,13 @@ import { expect, test, vi } from 'vitest'
 vi.mock('../agent', async orig => {
   const m = await orig<typeof import('../agent')>()
   const real = m.agent
-  const NOT_READ = { status: 'ready', notRead: true }
+  const EMPTY = { status: 'ready' }
   // The same data in, the same object out: React reads it through useSyncExternalStore.
   const seen = new WeakMap<object, ReturnType<typeof real.read>>()
   const read = () => {
     const d = real.read()
     if (!seen.has(d)) {
-      seen.set(d, { ...d, chats: [], problems: [], resources: { ...d.resources, problems: NOT_READ, chat: NOT_READ, activity: NOT_READ, library: NOT_READ, routines: NOT_READ, memory: NOT_READ } } as ReturnType<typeof real.read>)
+      seen.set(d, { ...d, chats: [], problems: [], resources: { ...d.resources, problems: EMPTY, chat: EMPTY, activity: EMPTY, library: EMPTY, routines: EMPTY, memory: EMPTY } } as ReturnType<typeof real.read>)
     }
     return seen.get(d)!
   }
@@ -44,7 +44,6 @@ test('every page renders for the Inhouse team on the product, and its account me
   const { default: App } = await import('../App')
   const { TooltipProvider } = await import('@/components/ui/tooltip')
   const { useUi } = await import('../state/store')
-  const { NOT_READ_TEXT } = await import('../ui/list-state')
   const host = document.createElement('div')
   document.body.append(host)
   const root = createRoot(host, { onCaughtError: e => { errors.push(e) }, onUncaughtError: e => { errors.push(e) } })
@@ -66,8 +65,6 @@ test('every page renders for the Inhouse team on the product, and its account me
   for (const page of ['#/today', '#/chats', '#/approvals', '#/activity', '#/routines', '#/skills', '#/tools', '#/library', '#/usage', '#/settings']) {
     await show(page, before)
     before = heading()
-    // A list the team didn't read says so.
-    if (['#/activity', '#/routines', '#/library'].includes(page)) expect(host.textContent, page).toContain(NOT_READ_TEXT)
   }
   // The account menu, from Today (Settings has its own sidebar).
   await show('#/today', before)

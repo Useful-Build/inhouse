@@ -95,16 +95,6 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     else showToast(n.text, { icon: 'info' })
   })
 
-  let historyEpoch = 0
-  // A support grant ended (close 4403): what the grant showed is dropped, the chats' messages and runs with it. The agent client
-  // already dropped its own copy and detached every run.
-  agent.onLink(state => {
-    if (state !== 'grantEnded') return
-    // A history read still on its way when the grant ended must not write what it read back.
-    historyEpoch++
-    set({ runs: {}, views: {}, history: {}, extras: [], hidden: {}, stash: {}, queued: {}, started: [] })
-  })
-
   // ---------- runs ----------
   /** One writer for a chat's additions: `extras`/`hidden` when it is open, else its stash entry (see `stashed`). */
   const updateChat = (chatId: string, fn: (c: ChatAdds) => ChatAdds) => set(s => {
@@ -600,10 +590,8 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       const have = own(get().history, chatId)
       if (have?.state === 'loading' || (have && have.state !== 'error' && !more) || (more && (!have || have.next === null))) return
       const cursor = more ? have?.next ?? undefined : undefined
-      const epoch = historyEpoch
       set(s => ({ history: { ...s.history, [chatId]: { messages: have?.messages ?? [], next: have?.next ?? null, state: 'loading' } } }))
       agent.getChat(chatId, cursor).then(async page => {
-        if (epoch !== historyEpoch) return
         // `runs`: the live run and any ended run whose turns aren't all stored yet (route 24). Each is replayed from its first event;
         // what the history already holds shows once (stable ids).
         void followRuns(page.runs).catch(logFailure('could not follow the answers being written'))
@@ -611,14 +599,12 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
         // the words the live stream used (they load with the chat code, as at a send).
         const sorted = [...page.messages].sort((a, b) => a.pos - b.pos)
         const older: ChatMessage[] = sorted.some(m => m.role === 'event' && m.end !== undefined) ? (await loadChat()).historyMessages(sorted) : sorted
-        if (epoch !== historyEpoch) return
         set(s => {
           const cur = own(s.history, chatId)
           return { history: { ...s.history, [chatId]: { messages: more ? [...older, ...(cur?.messages ?? [])] : older, next: page.nextCursor, state: 'ready' } } }
         })
       }).catch((e: unknown) => {
         // The read failed, or the chat code for the page's end rows didn't load: either way the page isn't shown.
-        if (epoch !== historyEpoch) return
         // A chat this tab just started whose save failed (or never reached the agent) has no history: it reads as empty, not as an error.
         if (e instanceof AgentError && e.code === NOT_FOUND && get().started.some(c => c.id === chatId)) {
           set(s => ({ history: { ...s.history, [chatId]: { messages: [], next: null, state: 'ready' } } }))

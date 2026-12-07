@@ -22,9 +22,6 @@ export const accessMatrix: readonly AccessRow[] = [
   /* 13 */ { method: 'PUT', pattern: '/api/photo', class: 'personal', allow: ['member', 'admin'] },
   /* 14 */ { method: 'DELETE', pattern: '/api/photo', class: 'personal', allow: ['member', 'admin'] },
   /* 15 */ { method: 'GET', pattern: '/api/members/:id/photo', class: 'baseline', allow: ['member', 'admin', 'inhouse'] },
-  /* 16 */ { method: 'GET', pattern: '/api/grants', class: 'baseline', allow: ['admin', 'inhouse'] },
-  /* 17 */ { method: 'POST', pattern: '/api/grants', class: 'baseline', allow: ['admin'] },
-  /* 18 */ { method: 'POST', pattern: '/api/grants/:id/end', class: 'baseline', allow: ['admin'] },
   /* 19 */ { method: 'GET', pattern: '/api/audit', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   /* 20 */ { method: 'GET', pattern: '/api/audit/export.csv', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   /* 21 */ { method: 'POST', pattern: '/api/client-error', class: 'report', allow: ['member', 'admin', 'inhouse'] },
@@ -67,7 +64,7 @@ export const accessMatrix: readonly AccessRow[] = [
   /* 59 */ { method: 'GET', pattern: '/api/activity', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   /* 60 */ { method: 'GET', pattern: '/api/notifications', class: 'personal', allow: ['member', 'admin'] },
   /* 61 */ { method: 'POST', pattern: '/api/notifications/read', class: 'personal', allow: ['member', 'admin'] },
-  // P4 W3 (p4-w3.md section 5): Today is brand data; setting an item aside is a write the Inhouse team may make under a live grant (audited; INHOUSE_BRAND_WRITES).
+  // P4 W3 (p4-w3.md section 5): Today is brand data; setting an item aside is a person's write.
   /* 57 */ { method: 'GET', pattern: '/api/today', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   /* 58 */ { method: 'PUT', pattern: '/api/today/:id/aside', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   // P4 W5 (p4-w5.md section 3, OC 4): the Library is brand data; the upload is people only.
@@ -80,8 +77,7 @@ export const accessMatrix: readonly AccessRow[] = [
   /* 172 */ { method: 'GET', pattern: '/api/library/:id/preview', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   // Dictation: a person's own clip to text. Personal (their own use), people only; the Inhouse team and services have none.
   /* 173 */ { method: 'POST', pattern: '/api/dictation', class: 'personal', allow: ['member', 'admin'] },
-  // P4 W2 (p4-w2.md section 9, OC 5): the Routines page is brand data; the Inhouse team writes under a live grant
-  // (support.access pairs these with audit.ts's PUT and POST lists). Who may switch, delete or restore is the handler's.
+  // P4 W2 (p4-w2.md section 9, OC 5): the Routines page is brand data. Who may switch, delete or restore is the handler's.
   /* 52 */ { method: 'GET', pattern: '/api/routines', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   /* 53 */ { method: 'PUT', pattern: '/api/routines/:id/enabled', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   /* 54 */ { method: 'POST', pattern: '/api/routines/:id/run', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
@@ -107,12 +103,11 @@ export const accessMatrix: readonly AccessRow[] = [
   /* 76 */ { method: 'POST', pattern: '/api/ops/test-fakes', class: 'open', allow: [], services: ['release'] },
   // P6a PR0 (docs/plans/2026-11-22-p6a-memory-skills.md). Rows 68 to 76 are P5's (fleet/connectors), so P6a holds 77 to 85 and 87 to 89 (86 is main's
   // routine runs, master plan decision 8).
-  // Team memory approval (W2): brand data, admins and the Inhouse team; the Inhouse team's approve is a write under a
-  // live grant (support.access PUT, INHOUSE_BRAND_WRITES). Members are refused here.
+  // Team memory approval (W2): brand data, admins only. Members are refused here.
   /* 77 */ { method: 'GET', pattern: '/api/memory/waiting', class: 'brand_data', allow: ['admin', 'inhouse'] },
   /* 78 */ { method: 'PUT', pattern: '/api/memory/brand/:id/approved', class: 'brand_data', allow: ['admin', 'inhouse'] },
   // Skills (W3): `technical`, everyone reads (names and short summaries aren't sensitive). A skill's full text (84) is
-  // brand data, read by the Inhouse team only under a live grant; people delete a brand skill (85), and who may (its
+  // brand data; people delete a brand skill (85), and who may (its
   // maker or an admin, or admins only after the maker's data is deleted) is the store's, in its statement.
   /* 79 */ { method: 'GET', pattern: '/api/skills', class: 'technical', allow: ['member', 'admin', 'inhouse'] },
   // Rows 80 to 83 are gone: requests to the Inhouse team were removed, and their numbers aren't reused.
@@ -133,7 +128,7 @@ export const accessMatrix: readonly AccessRow[] = [
   // P8a F2: the runbook closes a privacy request, release only like revive.
   /* 94 */ { method: 'POST', pattern: '/api/ops/privacy-requests/:id/close', class: 'open', allow: [], services: ['release'] },
   // P8a D: Data and access's "Export everything", the brand's whole export (ops/export, brand scope) as one download.
-  // Brand data: Admins, and the Inhouse team only under a live grant (support.access). Members never.
+  // Brand data: Admins only. Members never.
   /* 95 */ { method: 'GET', pattern: '/api/data-access/export', class: 'brand_data', allow: ['admin', 'inhouse'] },
   // P8a D: the check the page makes before route 95 (its plan only: the size or the `too_large` refusal). Row 95's access.
   /* 96 */ { method: 'GET', pattern: '/api/data-access/export/check', class: 'brand_data', allow: ['admin', 'inhouse'] },
@@ -194,7 +189,6 @@ export const canRows: CanRows = {
   remove: { method: 'DELETE', pattern: '/api/members/:id' },
   editBrandSettings: { method: 'PUT', pattern: '/api/settings/brand/:key' },
   editTechnical: { method: 'PUT', pattern: '/api/settings/technical/:key' },
-  grantSupport: { method: 'POST', pattern: '/api/grants' },
   viewMembers: { method: 'GET', pattern: '/api/members' },
   viewAudit: { method: 'GET', pattern: '/api/audit' },
   exportAudit: { method: 'GET', pattern: '/api/audit/export.csv' },

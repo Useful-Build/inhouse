@@ -15,41 +15,6 @@ const ROLE = { member: 'Member', admin: 'Admin' } as const
 const REVIVE = { revived: 'restarted', not_quarantined: 'wasn’t stuck', not_found: 'not found' } as const
 const PRIVACY_TOPIC = { 'customers/data_request': 'A customer asked for their data', 'customers/redact': 'A customer asked to be erased', 'shop/redact': 'The store asked to be erased' } as const
 
-const ROUTE: Record<string, string> = {
-  '/api/members': 'The team',
-  '/api/members/:id/photo': "A member's photo",
-  '/api/audit': 'The audit log',
-  '/api/audit/export.csv': 'The audit log export',
-  '/api/chats': 'The chat list',
-  '/api/chats/:id': 'A chat',
-  '/api/runs/active': 'The running answers',
-  '/api/traces/:id': "An answer's steps",
-  '/api/socket': 'A live answer',
-  '/api/chats/:id/files': "A chat's files",
-  '/api/files/:fileId': 'A file',
-  '/api/memory': 'Memory',
-  '/api/memory/brand/:id/forgotten': 'Team memory',
-  '/api/routines': 'Routines',
-  '/api/today': 'Today',
-  '/api/activity': 'Activity',
-  '/api/library': 'The Library',
-  '/api/library/:id/download': 'A Library file',
-  '/api/library/:id/preview': 'A Library file',
-  '/api/routines/:id/runs': "A routine's runs",
-  '/api/routines/:id/enabled': 'A routine',
-  '/api/routines/:id/run': 'A routine',
-  '/api/routines/:id/delete': 'A routine',
-  '/api/routines/:id/restore': 'A routine',
-  '/api/today/:id/aside': 'An item on Today',
-  '/api/library/delete': 'The Library',
-  '/api/library/restore': 'The Library',
-  '/api/memory/waiting': 'Team memory waiting for an OK',
-  '/api/memory/brand/:id/approved': 'Team memory',
-  '/api/skills/:name': 'A skill',
-  '/api/data-access/export': 'Export everything',
-  '/api/data-access/export/check': 'The size of Export everything',
-}
-
 /** What a routine edit changed, in a fixed order whatever order the line lists them. */
 const CHANGED = { instruction: 'instructions', schedule: 'schedule', missed: 'missed runs' } as const
 const CHANGED_ORDER = ['instruction', 'schedule', 'missed'] as const
@@ -123,8 +88,6 @@ const TOOL_CHANGE = {
   rejected: 'a connected tool offered a tool Inhouse can’t take',
 } as const
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
-
-const hours = (h: number) => (h === 1 ? '1 hour' : `${h} hours`)
 
 /**
  * An operation's tool in the audit line's words: its data's label, but `mcp.tool.call`'s, which the
@@ -218,13 +181,8 @@ export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: st
     }
     case 'photo.changed': return { what: 'changed their photo', detail: '' }
     case 'photo.removed': return { what: 'removed their photo', detail: '' }
-    case 'grant.created': return { what: 'gave the Inhouse team access', detail: hours(args.hours) }
-    case 'grant.ended': return { what: 'ended the Inhouse team’s access', detail: '' }
-    case 'grant.expired': return { what: 'Inhouse team access ended', detail: 'Its time ran out' }
-    case 'support.access': return { what: args.method === 'GET' ? 'looked at brand data' : 'changed brand data', detail: ROUTE[args.route] ?? args.route }
     case 'agent.paused': return { what: 'paused the agent', detail: '' }
     case 'agent.resumed': return { what: 'resumed the agent', detail: '' }
-    case 'support.attach': return { what: 'watched a live answer', detail: '' }
     case 'memory.forgotten': return { what: 'forgot a team memory', detail: '' }
     case 'memory.restored': return { what: 'brought back a team memory', detail: 'It waits for an admin’s OK' }
     case 'ops_task_revive': return { what: 'restarted a stuck background task', detail: `${args.kind}: ${REVIVE[args.result]} (release job)` }

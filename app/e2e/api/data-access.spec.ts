@@ -2,23 +2,17 @@
 // - Retention: everyone reads `d:chats` and `d:steps` (route 11); an Admin writes them (route 12). A Member is refused
 //   `forbidden`, and the refusal writes no line.
 // - Export everything: one NDJSON download naming every store in the registry and including the exportable P2 to P6a stores. Admins get
-//   it; the Inhouse team only under a live grant (its support.access line first); Members and service tokens never. Its
+//   it; the Inhouse team (one door), Members and service tokens never. Its
 //   audit line holds counts, never a store's rows.
 // Stored audit arguments aren't in any API answer, so they're read from the test build's local D1 (db.ts).
 import { expect, test } from '@playwright/test'
-import { actor, call, endLiveGrants, expectError, me, putSetting, settingRev } from './kit.ts'
+import { actor, call, expectError, me, putSetting, settingRev } from './kit.ts'
 import { auditAfter, auditMax } from './db.ts'
 
 const admin = actor('admin')
 const dana = actor('memberA')
 const alex = actor('inhouse')
 test.describe.configure({ mode: 'serial' })
-test.beforeAll(async ({ request }) => {
-  await endLiveGrants(request)
-  // A grant expiry not yet logged is written by the first audit read; flush it so no test sees it as a stray line.
-  await call(request, admin, 'GET', '/api/audit')
-})
-test.afterAll(async ({ request }) => { await endLiveGrants(request) })
 
 /** The registry's stores, by name, as the export's header lists them, and which of them it includes. */
 const P2_TO_P6A = ['members', 'settings', 'support_grants', 'audit_log', 'photos/', 'chats', 'chat_messages', 'tool_calls', 'chat_files', 'files/', 'memories', 'usage_months', 'usage_turns',
@@ -49,10 +43,10 @@ test('retention: everyone reads the periods; an Admin changes them, a Member can
   expect(reset.status, reset.text).toBe(200)
 })
 
-test('Export everything: a Member, a service token and the Inhouse team without a grant are refused, and nothing is logged', async ({ request }) => {
+test('Export everything: a Member, a service token and the Inhouse team are refused, and nothing is logged', async ({ request }) => {
   const mark = auditMax()
   expectError(await call(request, dana, 'GET', '/api/data-access/export'), 403, 'forbidden')
-  expectError(await call(request, alex, 'GET', '/api/data-access/export'), 403, 'forbidden', 'grant_required')
+  expectError(await call(request, alex, 'GET', '/api/data-access/export'), 403, 'forbidden')
   expectError(await call(request, actor('smoke'), 'GET', '/api/data-access/export'), 403, 'forbidden')
   expect(auditAfter(mark)).toEqual([])
 })
@@ -92,19 +86,6 @@ test('Export everything: an Admin downloads one file holding every P2 to P6a sto
   expect(Object.keys(args).sort()).toEqual(['items', 'scope', 'stores'])
   expect(args.scope).toBe('brand')
   expect(args.stores).toBe(named.filter(s => s.export).length)
-})
-
-test('Export everything: the Inhouse team under a live grant gets it, its support.access line first', async ({ request }) => {
-  const alexId = (await me(request, alex)).memberId
-  const grant = await call(request, admin, 'POST', '/api/grants', { json: { hours: 1 } })
-  expect(grant.status, grant.text).toBe(201)
-  const mark = auditMax()
-  const r = await call(request, alex, 'GET', '/api/data-access/export')
-  expect(r.status, r.text.slice(0, 200)).toBe(200)
-  expect(lines(r.text).at(-1)).toMatchObject({ end: true })
-  const logged = auditAfter(mark)
-  expect(logged.map(l => [l.action, l.actor_id])).toEqual([['support.access', alexId], ['data.exported', alexId]])
-  expect(JSON.parse(logged[0].args_json)).toMatchObject({ method: 'GET', route: '/api/data-access/export' })
 })
 
 test('Export everything\'s check (route 96): its size for an Admin, nothing written; refused like route 95', async ({ request }) => {

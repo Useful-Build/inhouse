@@ -8,7 +8,6 @@ import { ActivityPageSchema } from '../../../shared/contract/activity'
 import { LibraryFilesSchema, LibraryPageSchema, LibraryWriteSchema } from '../../../shared/contract/files'
 import { LibraryFileSchema } from '../../../shared/contract/library'
 import { AuditPageSchema } from '../../../shared/contract/audit'
-import { GrantCreateInputSchema, GrantEndInputSchema, GrantsListSchema, SupportGrantSchema } from '../../../shared/contract/grants'
 import { MeSchema } from '../../../shared/contract/me'
 import { InviteInputSchema, MemberRecordSchema, MemberRoleSchema, PhotoResultSchema, RoleChangeInputSchema } from '../../../shared/contract/members'
 import { MemoryDataSchema, MemoryForgetInputSchema, MemoryLineSchema } from '../../../shared/contract/memory'
@@ -67,7 +66,7 @@ export const TodayAnswerReadSchema: z.ZodType<TodayAnswer> = z.object({
 /** What each route answers with. */
 export const ANSWERS = {
   me: MeSchema, settings: SettingsListSchema, setting: SettingRecordSchema, members: pageOf(MemberRecordSchema), member: MemberRecordSchema,
-  audit: AuditPageSchema, grants: GrantsListSchema, grant: SupportGrantSchema, photo: PhotoResultSchema, usage: UsageDataSchema,
+  audit: AuditPageSchema, photo: PhotoResultSchema, usage: UsageDataSchema,
   // Routes 43 to 45.
   memory: MemoryDataSchema, memoryLine: MemoryLineSchema,
   // The waiting team facts (route 77; route 78 answers `memoryLine`).
@@ -108,8 +107,7 @@ export const ANSWERS = {
 
 /** What each write sends. */
 export const BODIES = {
-  invite: InviteInputSchema, role: MemberRoleSchema, roleChange: RoleChangeInputSchema, grantCreate: GrantCreateInputSchema,
-  grantEnd: GrantEndInputSchema, settingWrite: SettingWriteInputSchema,
+  invite: InviteInputSchema, role: MemberRoleSchema, roleChange: RoleChangeInputSchema, settingWrite: SettingWriteInputSchema,
   memoryForget: MemoryForgetInputSchema,
   memoryApprove: MemoryApproveInputSchema,
   notificationsRead: NotificationsReadInputSchema,

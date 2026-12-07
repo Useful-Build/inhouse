@@ -50,7 +50,7 @@ describe('admission (4.3)', () => {
     // A fixed prompt carries no version: only a versioned builder records one (#337 review).
     expect(h.turn(a.turnId).prompt_version).toBeNull()
     expect(h.turn(a.turnId).prompt_apps).toBeNull()
-    expect(h.core.readTrace(a.turnId, { all: true })).not.toHaveProperty('promptVersions')
+    expect(h.core.readTrace(a.turnId, { owner: MEMBER })).not.toHaveProperty('promptVersions')
     expect(a.position).toBe('starting')
     expect(typesOf(h.events(a.runId))).toEqual(['run.started', 'turn.queued', 'turn.started'])
     expect(h.turn(a.turnId).state).toBe('live')

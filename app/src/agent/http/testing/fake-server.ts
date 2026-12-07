@@ -6,7 +6,7 @@ export const iso = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
 const can = (on: boolean) => Object.fromEntries(CAN_KEYS.map(k => [k, on]))
 // Capital S: a quoted snake_case name in src/ reads as an icon name to scripts/check-icons.mjs (test files are skipped, this one isn't).
 export const ME_ID = 'm_Sam'
-export const me = (o: Record<string, unknown> = {}) => ({ memberId: ME_ID, name: 'Sam Mercer', email: 'sam@example.test', role: 'admin', can: can(true), photoUrl: null, grant: null, ...o })
+export const me = (o: Record<string, unknown> = {}) => ({ memberId: ME_ID, name: 'Sam Mercer', email: 'sam@example.test', role: 'admin', can: can(true), photoUrl: null, ...o })
 export const record = (key: string, value: unknown, rev: number) => ({ key, value, rev, updatedAt: null, updatedBy: null })
 
 export type Req = { method: string; path: string; headers: Record<string, string>; body: string | undefined }
@@ -47,7 +47,6 @@ export const reads = (o: { chats?: unknown[]; models?: unknown; usage?: unknown;
   'GET /api/settings/brand': { body: { items: [] } },
   'GET /api/settings/technical': { body: { items: [] } },
   'GET /api/members': { body: { items: [], nextCursor: null } },
-  'GET /api/grants': { body: { items: [] } },
   'GET /api/audit': { body: { items: [], nextCursor: null } },
   'GET /api/memory': { body: { team: [], personal: [] } },
   'GET /api/activity?limit=100': { body: { items: o.activity ?? [], nextCursor: null } },

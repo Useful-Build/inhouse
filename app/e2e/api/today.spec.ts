@@ -15,7 +15,7 @@
 // the brief.
 import { randomBytes } from 'node:crypto'
 import { expect, test } from '@playwright/test'
-import { actor, call, endLiveGrants, expectConflict, expectError, me } from './kit.ts'
+import { actor, call, expectConflict, expectError, me } from './kit.ts'
 import { auditWhere, readSql, writeSql } from './db.ts'
 import { BRAND_TZ, alarmControl, needsLocalD1, needsWatchBuild, slotWhere } from './watch-kit.ts'
 import { caseFor } from './cases.ts'
@@ -32,8 +32,6 @@ const NO_ITEM = 'p_e2eNobodyAAAAAAAAAAAAA'
 
 test.describe('routes 57 and 58 without a run', () => {
   test.describe.configure({ mode: 'serial' })
-  test.beforeAll(async ({ request }) => { await endLiveGrants(request) })
-  test.afterAll(async ({ request }) => { await endLiveGrants(request) })
 
   test('without a JWT, or with a garbage one, both routes are 401', async ({ request }) => {
     for (const key of [{ method: 'GET', pattern: '/api/today' }, { method: 'PUT', pattern: '/api/today/:id/aside' }]) {
@@ -42,7 +40,7 @@ test.describe('routes 57 and 58 without a run', () => {
     }
   })
 
-  test('every Member and the Admin read the same Today, shaped { items, aside }; Inhouse needs a live grant; a query string is invalid', async ({ request }) => {
+  test('every Member and the Admin read the same Today, shaped { items, aside }; the Inhouse team is refused (one door); a query string is invalid', async ({ request }) => {
     const reads = []
     for (const who of [dana, leo, admin]) {
       const r = await call(request, who, 'GET', '/api/today')
@@ -53,11 +51,7 @@ test.describe('routes 57 and 58 without a run', () => {
     }
     expect(reads[1]).toEqual(reads[0])
     expect(reads[2]).toEqual(reads[0])
-    expectError(await call(request, inhouse, 'GET', '/api/today'), 403, 'forbidden', 'grant_required')
-    expect((await call(request, admin, 'POST', '/api/grants', { json: { hours: 1 } })).status).toBe(201)
-    const read = await call(request, inhouse, 'GET', '/api/today')
-    expect(read.status, `a 503 here means support.access lacks the route pattern (PR0 #237): ${read.text}`).toBe(200)
-    await endLiveGrants(request)
+    expectError(await call(request, inhouse, 'GET', '/api/today'), 403, 'forbidden')
     const bad = await call(request, dana, 'GET', '/api/today?x=1')
     expect(bad.status).toBe(400)
     expect(bad.json.error.code).toBe('invalid')
@@ -84,7 +78,7 @@ test.describe('routes 57 and 58 without a run', () => {
   test('setting aside: an id that names nothing is 404 for every role that may write; a body that is not exactly { reason, ifRev } is 400; `declined` is not Today\'s', async ({ request }) => {
     for (const who of [dana, leo, admin]) expectError(await call(request, who, 'PUT', `/api/today/${NO_ITEM}/aside`, { json: { reason: 'snoozed', ifRev: 0 } }), 404, 'not_found')
     expectError(await call(request, dana, 'PUT', '/api/today/not-an-id/aside', { json: { reason: 'snoozed', ifRev: 0 } }), 404, 'not_found')
-    expectError(await call(request, inhouse, 'PUT', `/api/today/${NO_ITEM}/aside`, { json: { reason: 'snoozed', ifRev: 0 } }), 403, 'forbidden', 'grant_required')
+    expectError(await call(request, inhouse, 'PUT', `/api/today/${NO_ITEM}/aside`, { json: { reason: 'snoozed', ifRev: 0 } }), 403, 'forbidden')
     for (const json of [{}, { reason: 'snoozed' }, { ifRev: 0 }, { reason: 'declined', ifRev: 0 }, { reason: 'later', ifRev: 0 }, { reason: 'snoozed', ifRev: -1 }, { reason: 'snoozed', ifRev: 0, extra: 1 }]) {
       const r = await call(request, dana, 'PUT', `/api/today/${NO_ITEM}/aside`, { json })
       expect(r.status, JSON.stringify(json)).toBe(400)
@@ -101,10 +95,8 @@ test.describe('the morning check fills Today (S1, server side)', () => {
   let danaId: string
 
   test.beforeAll(async ({ request }) => {
-    await endLiveGrants(request)
     danaId = (await me(request, dana)).memberId as string
   })
-  test.afterAll(async ({ request }) => { await endLiveGrants(request) })
 
   test('Run now on the morning check ends, and Today holds the scripted item with its sources, the same for every person', async ({ request }) => {
     const key = randomBytes(16).toString('hex')
@@ -191,7 +183,6 @@ test.describe('the morning check fills Today (S1, server side)', () => {
 test.describe('the store check reads the figures (Today build 2, PR 3)', () => {
   needsWatchBuild()
   test.describe.configure({ mode: 'serial', timeout: 900_000 })
-  test.beforeAll(async ({ request }) => { await endLiveGrants(request) })
   test.afterEach(() => { writeSql('DELETE FROM settings WHERE owner = ? AND key = ?', TEST_SHOP_OWNER, TEST_SHOP_KEY) })
 
   interface Money { minor: number; currency: string }

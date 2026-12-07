@@ -1,7 +1,7 @@
 // Data and access: "Export everything". Route 95 streams the brand's export for the caller as one NDJSON file
 // with its own `Content-Disposition`, so the page navigates to it (as the audit log's CSV, route 20) and the browser
 // saves it as it arrives: the file never sits in the page's memory. Before it navigates, the page asks route 96 whether
-// the export would start (a brand too big for one request, a grant that ended, storage down): navigating to a refusal
+// the export would start (a brand too big for one request, storage down): navigating to a refusal
 // would replace the app with its JSON. Relative paths: the browser sends them to its own origin, with its sign-in. The
 // retention row reads and writes `d:chats` and `d:steps` as settings (client.ts).
 import { DATA_EXPORT_CHECK_PATH, DATA_EXPORT_PATH } from '../../../shared/contract/data-access'

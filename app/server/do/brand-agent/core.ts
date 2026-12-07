@@ -28,10 +28,10 @@ import { typedBudget } from '../../../shared/typed-links-text.ts'
 import { backoffMs } from './scheduler.ts'
 import { noteCountTokens } from './count-tokens.ts'
 import { ensureUsageTasks } from '../../usage/seeds.ts'
-import { activeRuns } from './runs-read.ts'
+import { chatRuns } from './runs-read.ts'
 import { ioRecord } from '@eval-trace'
 import type { ActiveRun } from '../../../shared/contract/runs.ts'
-import { ensureGrantExpiry, runAuthoritySweep, runGrantExpiry, sweepBy } from './authority.ts'
+import { runAuthoritySweep, sweepBy } from './authority.ts'
 import type { AuthorityDeps } from './authority.ts'
 import { safeError } from '../../safe-error.ts'
 import type { Job } from '../../../shared/contract/jobs.ts'
@@ -312,7 +312,7 @@ export class AgentCore extends AgentCoreIngest {
    * The runs of these chats a reload attaches to (route 24): route 32's read narrowed to them (the live run, and every
    * ended run with a turn whose rows aren't in D1 yet). The route has checked the reader's access to each chat.
    */
-  chatRuns(chatIds: string[]): ActiveRun[] { return activeRuns(this.sql, { all: true }, chatIds) }
+  chatRuns(chatIds: string[]): ActiveRun[] { return chatRuns(this.sql, chatIds) }
 
   /**
    * Applies route 27's or 28's change for each chat unless a newer one is already applied. `rev` is a D1 rev the chat
@@ -491,27 +491,14 @@ export class AgentCore extends AgentCoreIngest {
     this.jobs.endWhere('owner_id = ?', [memberId], 'cancelled')
   }
 
-  /** A grant ended (by hand, or its `grant-expiry`): into the ended set, its sockets closed `4403`. */
-  onGrantEnded(grantId: string) {
-    this.sql.exec("INSERT INTO authority (kind, id, at_ms) VALUES ('grant', ?, ?) ON CONFLICT DO NOTHING", grantId, this.d.now())
-    this.d.sockets?.closeGrant(grantId)
-  }
-
-  /** Route 17 made a grant: its `grant-expiry` task at its end. */
-  onGrantCreated(grantId: string, endsAtMs: number) {
-    ensureGrantExpiry(this.d.scheduler, grantId, endsAtMs)
-  }
-
   private authorityDeps(): AuthorityDeps {
     return {
       sql: this.sql, db: this.d.db, scheduler: this.d.scheduler, now: this.d.now, sockets: this.d.sockets,
-      onMemberRemoved: id => this.onMemberRemoved(id), onGrantEnded: id => this.onGrantEnded(id),
+      onMemberRemoved: id => this.onMemberRemoved(id),
     }
   }
   /** The `authority-sweep` task (authority.ts). */
   authoritySweep(): Promise<TaskResult> { return runAuthoritySweep(this.authorityDeps()) }
-  /** A `grant-expiry:<grantId>` task (authority.ts). */
-  grantExpiry(taskId: string): Promise<TaskResult> { return runGrantExpiry(this.authorityDeps(), taskId) }
 
   /** A Runner's container exited: its turns (once per generation) end `session_crashed`; one still placing goes back. */
   containerExited(runner: string, gen: number, cameUp: boolean) {
@@ -763,7 +750,7 @@ export class AgentCore extends AgentCoreIngest {
     }
     this.gate.seeds()
     this.jobs.seeds()
-    // The authority sweep at once: it seeds `grant-expiry` for each live grant from D1 (authority.ts).
+    // The authority sweep at once (authority.ts).
     sweepBy(this.sql, this.d.scheduler, now)
     // W4's usage tasks: the hourly sweep and today's audit copy (ensure: never moves one that exists).
     ensureUsageTasks(this.d.scheduler, now)

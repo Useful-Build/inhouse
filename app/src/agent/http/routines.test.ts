@@ -225,13 +225,14 @@ describe('the client: routines', () => {
     expect(agent.getSnapshot().toggles['r:rt_b']).toBe(true)
   })
 
-  test('the Inhouse team is not asked on start; a 403 without a grant is nothing to show', async () => {
+  test('the Inhouse team is never asked, even on a retry (one door): its list is empty; a 403 is nothing to show', async () => {
     const staff = await loaded({ ...reads({ routines: LIST }), 'GET /api/me': { body: me({ role: 'inhouse' }) } })
+    await staff.agent.retry('routines')
     expect(staff.calls.map(c => c.path)).not.toContain('/api/routines')
-    const refused = await loaded({ ...reads(), 'GET /api/me': { body: me({ role: 'inhouse' }) }, 'GET /api/routines': refusal(403, 'forbidden', { reason: 'grant_required' }) })
-    expect(staff.agent.read().resources.routines, 'not read: the page says so (U-06)').toEqual({ status: 'ready', notRead: true })
-    await refused.agent.retry('routines')
-    expect(refused.agent.read().resources.routines).toEqual({ status: 'ready', notRead: true })
+    expect(staff.agent.read().routines).toEqual([])
+    expect(staff.agent.read().resources.routines).toEqual({ status: 'ready' })
+    const refused = await loaded({ ...reads(), 'GET /api/routines': refusal(403, 'forbidden') })
+    expect(refused.agent.read().resources.routines).toEqual({ status: 'ready' })
   })
 
   test('route 86: a routine\'s runs as the server said them; a refusal, or an answer off the schema, rejects', async () => {

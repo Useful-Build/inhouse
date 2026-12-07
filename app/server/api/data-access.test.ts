@@ -1,7 +1,6 @@
 // Route 95, `GET /api/data-access/export` (Export everything), through the real request path (api.ts, the real
 // routes, matrix rows, stores, migrations and R2; sign-in stood in for). Ways it can fail, written down first:
-//  1. a Member, a service token, or the Inhouse team without a live grant gets the export; Inhouse with a grant gets it
-//     without its support.access line first;
+//  1. a Member, a service token, or the Inhouse team gets the export (one door: no support grant);
 //  2. the download misses a store the registry exports, or the header doesn't name every registry store;
 //  3. the audit line holds content (a store's name, a row, a file name, a chat title) instead of counts, or is missing,
 //     or doesn't match what the export planned;
@@ -38,7 +37,6 @@ const NOW = Date.parse('2026-11-24T12:00:00Z')
 const ADMIN = 'm_dx_admin'
 const MEMBER = 'm_dx_member'
 const IH = 'm_dx_ih'
-const GRANT = 'g_dxtest'
 const SECRET_TITLE = 'Refund plan for Dana'
 const FILE_KEY = 'library/dx/report.csv'
 const IH_EMAIL = 'ian@inhouse.example'
@@ -47,7 +45,7 @@ const MEMBER_SETTING = 'MEMBERSETTINGVALUE'
 const ADMIN_CHAT = 'Admin weekly plan'
 
 const person = (memberId: string, role: 'member' | 'admin'): Principal => ({ kind: 'person', memberId, role, subject: `s-${memberId}`, requestId: `req-${Math.random()}`, expMs: NOW + 600_000 })
-const inhouse = (live: boolean): Principal => ({ kind: 'inhouse', memberId: IH, subject: 's-ih', grant: live ? { id: GRANT, endsAtMs: NOW + 60_000 } : null, requestId: `req-${Math.random()}`, expMs: NOW + 600_000 })
+const inhouse = (): Principal => ({ kind: 'inhouse', memberId: IH, subject: 's-ih', requestId: `req-${Math.random()}`, expMs: NOW + 600_000 })
 const ctx = { waitUntil: () => {}, passThroughOnException: () => {}, props: {} } as unknown as ExecutionContext
 
 async function send(principal: Principal, files: StoresEnv['FILES'] = env.FILES, path = '/api/data-access/export', over: Partial<Stores> = {}) {
@@ -63,7 +61,6 @@ beforeAll(async () => {
   await addPerson(MEMBER)
   await db.prepare("INSERT INTO members (id, kind, status, name, subject, email_norm, created_at_ms) VALUES (?, 'inhouse', 'active', 'Ian', 's-ih', ?, 1) ON CONFLICT DO NOTHING").bind(IH, IH_EMAIL).run()
   await db.prepare("UPDATE members SET subject = 's-' || id, email_norm = id || '@brand.example' WHERE id IN (?, ?)").bind(ADMIN, MEMBER).run()
-  await db.prepare('INSERT INTO support_grants (id, created_by, created_at_ms, ends_at_ms) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING').bind(GRANT, ADMIN, NOW - 1000, NOW + 60_000).run()
   await db.prepare('INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING').bind('c_dx_one', MEMBER, SECRET_TITLE, NOW - 1000, NOW - 1000).run()
   await db.prepare('INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING').bind('c_dx_admin', ADMIN, ADMIN_CHAT, NOW - 1000, NOW - 1000).run()
   await db.prepare("INSERT INTO memories (id, scope, owner_id, text, status, created_by, created_at_ms, updated_at_ms) VALUES ('mem_dx_member', 'person', ?, ?, 'active', ?, ?, ?) ON CONFLICT DO NOTHING").bind(MEMBER, MEMBER_FACT, MEMBER, NOW, NOW).run()
@@ -76,25 +73,14 @@ afterAll(() => {
 
 describe('who gets the export (failure 1)', () => {
   it.each([
-    ['a Member', person(MEMBER, 'member'), undefined],
-    ['the Inhouse team without a grant', inhouse(false), 'grant_required'],
-  ] as const)('%s is refused, and nothing is logged', async (_, who, reason) => {
+    ['a Member', person(MEMBER, 'member')],
+    ['the Inhouse team', inhouse()],
+  ] as const)('%s is refused, and nothing is logged', async (_, who) => {
     const since = await lastLineId(db)
     const res = await send(who)
     expect(res.status).toBe(403)
-    expect(await res.json()).toEqual({ error: { code: 'forbidden', ...(reason ? { reason } : {}) } })
+    expect(await res.json()).toEqual({ error: { code: 'forbidden' } })
     expect(await linesSince(db, since)).toEqual([])
-  })
-
-  it('the Inhouse team under a live grant gets it, after its support.access line', async () => {
-    const since = await lastLineId(db)
-    const res = await send(inhouse(true))
-    expect(res.status).toBe(200)
-    const lines = await ndjson(res)
-    expect(lines.at(-1)).toMatchObject({ end: true })
-    const logged = await linesSince(db, since)
-    expect(logged.map(l => [l.action, l.actor_id])).toEqual([['support.access', IH], ['data.exported', IH]])
-    expect(JSON.parse(logged[0].args_json)).toEqual({ grantId: GRANT, method: 'GET', route: '/api/data-access/export' })
   })
 })
 
@@ -145,7 +131,6 @@ describe('an Admin downloads everything (failures 2 and 3)', () => {
 describe('what the download never holds (failure 8)', () => {
   it.each([
     ['an Admin', () => person(ADMIN, 'admin')],
-    ['the Inhouse team under a grant', () => inhouse(true)],
   ] as const)('%s gets no subject, no Inhouse team email, and no other member\'s memory, setting or chat', async (_, who) => {
     const res = await send(who())
     expect(res.status).toBe(200)
@@ -183,13 +168,12 @@ describe('route 96, the page\'s check (failure 10)', () => {
     await exported.arrayBuffer()
   })
 
-  it('refuses whom route 95 refuses; the Inhouse team under a grant gets only its support.access line', async () => {
-    expect((await send(person(MEMBER, 'member'), env.FILES, '/api/data-access/export/check')).status).toBe(403)
-    const none = await send(inhouse(false), env.FILES, '/api/data-access/export/check')
-    expect(await none.json()).toEqual({ error: { code: 'forbidden', reason: 'grant_required' } })
+  it('refuses whom route 95 refuses, the Inhouse team included, and writes nothing', async () => {
     const since = await lastLineId(db)
-    expect((await send(inhouse(true), env.FILES, '/api/data-access/export/check')).status).toBe(200)
-    expect((await linesSince(db, since)).map(l => l.action)).toEqual(['support.access'])
+    expect((await send(person(MEMBER, 'member'), env.FILES, '/api/data-access/export/check')).status).toBe(403)
+    const none = await send(inhouse(), env.FILES, '/api/data-access/export/check')
+    expect(await none.json()).toEqual({ error: { code: 'forbidden' } })
+    expect(await linesSince(db, since)).toEqual([])
   })
 })
 

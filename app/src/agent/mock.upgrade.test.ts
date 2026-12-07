@@ -143,13 +143,14 @@ describe('loading an old shape does not write it back (failure 5)', () => {
   })
 })
 
-// A demo saved with people by name, roles, photos and the support switch as settings. Ways it can fail:
-//  1. a role, a photo or the support switch saved as a setting stays in `settings` (so a privilege is a setting) or is lost;
+// A demo saved with people by name, roles, photos and the old support switch as settings. Ways it can fail:
+//  1. a role or a photo saved as a setting stays in `settings` (so a privilege is a setting) or is lost, or the support
+//     switch (one door took it out) stays;
 //  2. an approver saved by name stops naming a member, or a name nobody has is kept as an approver;
 //  3. a name in a record (`by`) is kept as text, so the UI can't find the member;
 //  4. the stored-demo fixture (before the seam) stops loading.
-describe('a demo saved before C2 and C9 loads with ids, roles, photos and the grant on the server', () => {
-  test('roles, photos and the support switch leave the settings and land where the server keeps them', () => {
+describe('a demo saved before C2 and C9 loads with ids, roles and photos on the server', () => {
+  test('roles and photos leave the settings and land where the server keeps them; the old support switch is dropped', () => {
     const photo = 'data:image/png;base64,AAAA'
     const agent = load({ settings: { 'p:dana': 'Admin', 'p:priya': 'Approver', 'photo:sam': photo, 'photo:leo': '', 'g:tz': 'America/Chicago' }, toggles: { 'd:support': false, 'r:Morning check': false } })
     const state = agent.getSnapshot()
@@ -160,7 +161,6 @@ describe('a demo saved before C2 and C9 loads with ids, roles, photos and the gr
     expect([by('m_dana').role, by('m_priya').role, by('m_sam').role], 'Approver is not a role').toEqual(['admin', 'member', 'admin'])
     expect(by('m_sam').photo).toBe(photo)
     expect(by('m_leo').photo, 'a removed photo stays removed').toBeNull()
-    expect(agent.read().people.supportGrant?.live, 'the switch was off').toBe(false)
     expect(warn).not.toHaveBeenCalled()
   })
 
@@ -171,10 +171,9 @@ describe('a demo saved before C2 and C9 loads with ids, roles, photos and the gr
     expect(warned()).toContain('settings.a:2')
   })
 
-  test('the pre-seam fixture loads: its old reorder approval is gone (issue 747), the grant is live and nothing is warned', () => {
+  test('the pre-seam fixture loads: its old reorder approval is gone (issue 747) and nothing is warned', () => {
     const agent = load({})
     expect(agent.getSnapshot().approved).toEqual({})
-    expect(agent.read().people.supportGrant?.live).toBe(true)
     expect(agent.me()?.memberId).toBe('m_sam')
     expect(warn).not.toHaveBeenCalled()
   })

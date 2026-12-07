@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
 import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
-import { actor, call, endLiveGrants, me, putSetting } from './kit.ts'
+import { actor, call, me, putSetting } from './kit.ts'
 import type { Actor, Reply } from './kit.ts'
 import { readSql, writeSql } from './db.ts'
 import { localClock } from '../support/watch-pure.ts'
@@ -151,14 +151,10 @@ export const routineRow = (id: string) =>
 
 export const memberIdOf = async (request: APIRequestContext, who: Actor): Promise<string> => (await me(request, who)).memberId
 
-/** The brand's stage, set as the Inhouse team under a live grant (the technical scope's writer), and the grant ended after. */
+/** The brand's stage, set as the Inhouse team (the technical scope's writer). */
 export async function setStage(request: APIRequestContext, stage: 'Watch' | 'Act' | 'Run'): Promise<void> {
-  await endLiveGrants(request)
-  const grant = await call(request, actor('admin'), 'POST', '/api/grants', { json: { hours: 1 } })
-  expect(grant.status, grant.text).toBe(201)
   const done = await putSetting(request, actor('inhouse'), 'technical', 'stage', stage)
   expect(done.status, done.text).toBe(200)
-  await endLiveGrants(request)
 }
 
 /** Every P4 route (access rows 52 to 66) as `<method> <pattern>`: the specs' 401 sweep keys on these, with cases.ts's requests. */

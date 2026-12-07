@@ -136,7 +136,7 @@ export interface MemberStoreDeps {
 }
 
 type PersonPrincipal = Omit<Extract<Principal, { kind: 'person' }>, 'expMs'>
-type InhouseIdentity = Omit<Extract<Principal, { kind: 'inhouse' }>, 'grant' | 'expMs'>
+type InhouseIdentity = Omit<Extract<Principal, { kind: 'inhouse' }>, 'expMs'>
 
 export function memberStore({ db, hook = s => s }: MemberStoreDeps) {
   /** The batch with every audit insert passed through the test hook (the identity outside tests). */

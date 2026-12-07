@@ -46,8 +46,8 @@ export async function forgetPersonalMemory(c: ApiCtx): Promise<Response> {
 }
 
 /**
- * Route 45, `PUT /api/memory/brand/:id/forgotten` `{ forgotten, ifRev }`: an Admin (or the Inhouse team under
- * a live grant, already audited as `support.access`) forgets a team fact or undoes that; the store writes its own line.
+ * Route 45, `PUT /api/memory/brand/:id/forgotten` `{ forgotten, ifRev }`: an Admin forgets a team fact or undoes that;
+ * the store writes its own line.
  */
 export async function forgetBrandMemory(c: ApiCtx): Promise<Response> {
   const id = MemoryIdSchema.safeParse(c.params.id)

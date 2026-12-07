@@ -33,7 +33,7 @@ const ctx = { waitUntil: () => {}, passThroughOnException: () => {}, props: {} }
  * for `__INHOUSE_EVAL_BUILD__`.
  */
 function setup(mode?: { compiled: boolean; flag: string | undefined; eval?: boolean }) {
-  const s = fakeStores({ people: { member: { role: 'member' }, admin: { role: 'admin' } }, grant: null })
+  const s = fakeStores({ people: { member: { role: 'member' }, admin: { role: 'admin' } } })
   const table: readonly Route[] = mode === undefined ? routes
     : routes.map(r => (r.method === 'POST' && r.pattern === '/api/ops/alarm' ? { ...r, handler: alarmNowHandler(mode.compiled, mode.eval ?? false) } : r))
   const parts: ApiParts = {

@@ -81,8 +81,8 @@ const ICON: Record<ActionCard['state'], string> = {
 }
 
 /**
- * The chat's `ask` part. The Inhouse team (reading a chat under a support grant) has no actions (route 120 refuses
- * them): the part says an action was proposed and reads nothing.
+ * The chat's `ask` part. The Inhouse team has no actions (route 120 refuses them): the part says an action was proposed
+ * and reads nothing.
  */
 export function AskPart({ actionId }: { actionId: string }) {
   const inhouse = useSyncExternalStore(agent.subscribe, () => agent.me()?.role === 'inhouse')

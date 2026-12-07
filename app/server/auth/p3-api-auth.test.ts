@@ -5,7 +5,7 @@
 //  3. `smoke` writes or reads a chat that isn't its own;
 //  4. on an `ownerObject` row, another member's chat answers anything but 404 when the handler prefilters by owner, or
 //     a handler that skips `requireObject` answers 2xx (must be 500), or one that passes another owner answers 2xx (403);
-//  5. Inhouse under a live grant can't read an `ownerObject` row without naming an owner, or reads it without a grant.
+//  5. the Inhouse team reads an `ownerObject` row at all (one door: there is no support grant).
 // Expected rows and statuses are literals here, never read from the matrix.
 import { env as baseEnv } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
@@ -32,13 +32,13 @@ const CHAT_OWNER: Record<string, string> = { c_member: 'm_member', c_admin: 'm_a
 const prefiltered: Handler = async ({ params, principal, access }) => {
   const owner = CHAT_OWNER[params.id]
   const self = 'memberId' in principal ? principal.memberId : null
-  if (owner === undefined || (principal.kind !== 'inhouse' && owner !== self)) return apiError('not_found')
+  if (owner === undefined || owner !== self) return apiError('not_found')
   access.requireObject({ ownerId: owner })
   return apiJson({ id: params.id })
 }
 
-function setup(o: { table?: readonly Route[]; rows?: typeof DESIGN_ROWS; handlers?: Partial<Record<string, Handler>>; grant?: boolean } = {}) {
-  const s = fakeStores({ people: { member: { role: 'member' }, admin: { role: 'admin' } }, grant: o.grant ? { id: 'g_1', endsAtMs: Date.now() + 3_600_000 } : null })
+function setup(o: { table?: readonly Route[]; rows?: typeof DESIGN_ROWS; handlers?: Partial<Record<string, Handler>> } = {}) {
+  const s = fakeStores({ people: { member: { role: 'member' }, admin: { role: 'admin' } } })
   const rows = o.rows ?? DESIGN_ROWS
   const table = o.table ?? rows.map(r => ({ method: r.method, pattern: r.pattern, handler: o.handlers?.[`${r.method} ${r.pattern}`] ?? ok }))
   const parts: ApiParts = {
@@ -160,29 +160,27 @@ describe('ownerObject rows (failures 4 and 5)', () => {
     vi.restoreAllMocks()
   })
 
-  it('Inhouse under a live grant reads any member\'s chat with its support.access line; without a grant never', async () => {
+  it('the Inhouse team never reads a member\'s chat: a bare 403 before the handler (one door)', async () => {
     quiet()
-    const live = setup({ grant: true, handlers: { 'GET /api/chats/:id': prefiltered } })
-    const h = { 'Cf-Access-Jwt-Assertion': await person('inhouse') }
-    expect((await live.call(INHOUSE.origin, '/api/chats/c_member', { headers: h })).status).toBe(200)
-    expect(live.calls.supportAccess).toEqual([expect.objectContaining({ method: 'GET', route: '/api/chats/:id' })])
-    const none = setup({ grant: false, handlers: { 'GET /api/chats/:id': prefiltered } })
-    const res = await none.call(INHOUSE.origin, '/api/chats/c_member', { headers: h })
+    const handler = vi.fn(prefiltered)
+    const { call } = setup({ handlers: { 'GET /api/chats/:id': handler } })
+    const res = await call(INHOUSE.origin, '/api/chats/c_member', { headers: { 'Cf-Access-Jwt-Assertion': await person('inhouse') } })
     expect(res.status).toBe(403)
-    expect(await bodyOf(res)).toEqual({ error: { code: 'forbidden', reason: 'grant_required' } })
+    expect(await bodyOf(res)).toEqual({ error: { code: 'forbidden' } })
+    expect(handler).not.toHaveBeenCalled()
     vi.restoreAllMocks()
   })
 })
 
-describe('the built chat reads refuse Inhouse without a grant (failure 5)', () => {
-  it('routes 22 and 24, as routed, answer 403 grant_required before their handlers', async () => {
+describe('the built chat reads refuse the Inhouse team (failure 5, one door)', () => {
+  it('routes 22 and 24, as routed, answer a bare 403 before their handlers', async () => {
     quiet()
-    const { call } = setup({ table: routes, rows: accessMatrix, grant: false })
+    const { call } = setup({ table: routes, rows: accessMatrix })
     const h = { 'Cf-Access-Jwt-Assertion': await person('inhouse') }
     for (const path of ['/api/chats', '/api/chats/c_member']) {
       const res = await call(INHOUSE.origin, path, { headers: h })
       expect(res.status, path).toBe(403)
-      expect(await bodyOf(res), path).toEqual({ error: { code: 'forbidden', reason: 'grant_required' } })
+      expect(await bodyOf(res), path).toEqual({ error: { code: 'forbidden' } })
     }
     vi.restoreAllMocks()
   })

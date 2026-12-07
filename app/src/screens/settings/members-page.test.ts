@@ -16,8 +16,8 @@ const noop = () => {}
 const env = (over: Partial<Env> = {}): Env => ({
   agent: agent.getSnapshot(), data: agent.read(), spent: agent.read().usage.total, phone: false,
   openPop: noop, openSettings: noop, newChat: noop, goSkills: noop, togglePause: noop,
-  theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop, setSupport: noop,
-  me: agent.me(), invite: noop, removeMember: noop, grantUi: false, product: false, showGrant: true, loadingMore: false, loadMore: noop, exportFromServer: null, exportDataFromServer: null,
+  theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop,
+  me: agent.me(), invite: noop, removeMember: noop, product: false, loadingMore: false, loadMore: noop, exportFromServer: null, exportDataFromServer: null,
   notify: { status: 'idle', list: null, available: null, pickerError: null, pickerLoading: false, truncated: false, canEdit: false, busy: false, add: noop, remove: noop, setAlerts: noop, retry: noop },
   ...over,
 })
@@ -54,16 +54,10 @@ describe('a member as text', () => {
   })
 })
 
-describe('Data and access for a viewer who cannot see the grant', () => {
-  it('reads no grant and shows no grant row', () => {
-    expect(pageResources('team-data', false)).toEqual(['members'])
-    expect(pageResources('team-data', true)).toEqual(['grants', 'members'])
-    expect(rows('team-data', env({ showGrant: false })).some(r => r.title === 'Inhouse team access')).toBe(false)
-  })
-  it('keeps the demo switch (and the product grant row) for an Admin', () => {
-    const demo = rows('team-data', env()).find(r => r.title === 'Inhouse team access')!
-    expect(demo.kind).toBe('toggle')
-    expect(rows('team-data', env({ grantUi: true })).find(r => r.title === 'Inhouse team access')!.kind).toBe('grant')
+describe('Data and access (one door)', () => {
+  it('reads only the members and has no Inhouse team access row, in the demo or the product', () => {
+    expect(pageResources('team-data')).toEqual(['members'])
+    for (const product of [false, true]) expect(rows('team-data', env({ product })).some(r => r.title === 'Inhouse team access'), `product ${product}`).toBe(false)
   })
 })
 

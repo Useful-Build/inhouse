@@ -71,13 +71,14 @@ describe('the client: Activity', () => {
     expect(agent.read().activity.earlier.map(l => l.text)).toEqual(['old day'])
     expect(agent.read().resources.activity).toEqual({ status: 'ready' })
   })
-  test('the Inhouse team is not asked on start; asked once its page does; a 403 is nothing to show', async () => {
+  test('the Inhouse team is never asked, even on a retry (one door); a 403 is nothing to show', async () => {
     const staff = await loaded({ ...reads({ activity: [line(MIDNIGHT)] }), 'GET /api/me': { body: me({ role: 'inhouse' }) } })
+    await staff.agent.retry('activity')
     expect(staff.calls.map(c => c.path)).not.toContain('/api/activity?limit=100')
     expect(staff.calls.map(c => c.path)).not.toContain('/api/notifications')
-    await staff.agent.retry('activity')
-    expect(staff.agent.read().activity.today.length + staff.agent.read().activity.earlier.length).toBe(1)
-    const refused = await loaded({ ...reads(), 'GET /api/activity?limit=100': refusal(403, 'forbidden', { reason: 'grant_required' }) })
+    expect(staff.agent.read().activity.today.length + staff.agent.read().activity.earlier.length).toBe(0)
+    expect(staff.agent.read().resources.activity).toEqual({ status: 'ready' })
+    const refused = await loaded({ ...reads(), 'GET /api/activity?limit=100': refusal(403, 'forbidden') })
     expect(refused.agent.read().resources.activity).toEqual({ status: 'ready' })
   })
 })

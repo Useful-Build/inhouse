@@ -55,8 +55,9 @@ test('the first sign-in binds the invite and lands as a Member with the invited 
   const mark = auditMax()
   const signedIn = await me(request, personActor(who))
   expectOneLine(mark, 'member.bound', invited.id, [who.name])
-  expect(signedIn).toMatchObject({ memberId: invited.id, name: who.name, email: who.email, role: 'member', grant: null })
-  expect(signedIn.can).toMatchObject({ invite: false, changeRole: false, remove: false, grantSupport: false })
+  expect(signedIn).toMatchObject({ memberId: invited.id, name: who.name, email: who.email, role: 'member' })
+  expect(signedIn).not.toHaveProperty('grant')
+  expect(signedIn.can).toMatchObject({ invite: false, changeRole: false, remove: false })
   expect(await find(request, invited.id)).toMatchObject({ status: 'active', role: 'member', name: who.name })
   // Signing in again is the same member: no second row, no second bind.
   expect((await me(request, personActor(who))).memberId).toBe(invited.id)
@@ -69,7 +70,7 @@ test('an invited Admin lands as an Admin', async ({ request }) => {
   try {
     const signedIn = await me(request, personActor(who))
     expect(signedIn).toMatchObject({ memberId: invited.id, role: 'admin' })
-    expect(signedIn.can).toMatchObject({ invite: true, changeRole: true, remove: true, grantSupport: true })
+    expect(signedIn.can).toMatchObject({ invite: true, changeRole: true, remove: true })
   } finally {
     await remove(request, invited.id)
   }

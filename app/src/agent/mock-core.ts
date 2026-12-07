@@ -1,5 +1,5 @@
 // MockAgent, part 1 of 3: state plumbing, approvals, pause and the member refusals. mock.ts is the entry: the class is split in layers, each extending the one before.
-import { problems } from './data'
+import { problems, routines as sampleRoutines, sampleRuns } from './data'
 import { loadSkillBodies, sampleAt } from './data'
 import type { ProblemSeed } from './data'
 import type { ApprovalRule, MemberRecord, Me, ResourceKey, ResourceStatus, AgentData, AgentErrorCode, AgentNotice, AgentState, ApproveResult, LinkState, StoredMessage, DemoContext, Instant, BrandSkillVisibility, Problem, SkillDef, StampRecord } from './types'
@@ -9,7 +9,6 @@ import { demoNow } from './demo-clock'
 import { instantOf } from '../lib/format'
 import { REASON } from '../../shared/contract/error-codes'
 import type { ErrorReason } from '../../shared/contract/common'
-import type { SupportGrant } from '../../shared/contract/grants'
 import { CAN_KEYS, RESOURCE_KEYS } from '../../shared/contract/keys'
 import type { Can } from '../../shared/contract/me'
 import type { MockActions } from './mock-actions'
@@ -22,10 +21,23 @@ import type { SentBack, HandedOver } from './mock-data'
 import { MOCK_MARKER, loadRunInfo, sanitize, defaultServer, ADMIN_ONLY, ADMIN_OR_TEAM_ONLY } from './mock-saved'
 import type { Server, EndedJobRecord, MockRun, ScriptedTurn, Loaded } from './mock-saved'
 
+/** Each sample routine run's recorded steps (its trace key), to who made the routine: one routine per key. */
+const ROUTINE_TRACE_BY: ReadonlyMap<string, string | undefined> = (() => {
+  const m = new Map<string, string | undefined>()
+  for (const r of sampleRoutines) {
+    for (const run of sampleRuns[r.name] ?? []) {
+      if (run.trace === undefined) continue
+      if (m.has(run.trace) && m.get(run.trace) !== r.by) throw new Error(`Sample data: the steps "${run.trace}" belong to routines made by different people.`)
+      m.set(run.trace, r.by)
+    }
+  }
+  return m
+})()
+
 export class MockAgentCore {
   readonly marker = MOCK_MARKER
   protected state: AgentState
-  /** What the server would keep (members, photos, the grant, every record's rev), saved beside the state. */
+  /** What the server would keep (members, photos, every record's rev), saved beside the state. */
   protected server: Server
   /** The `rev` of each record as this client last saw it: what a write sends as `ifRev`. A record with no entry is at its current rev. */
   protected seen: Record<string, number> = {}
@@ -89,7 +101,7 @@ export class MockAgentCore {
     } catch (e) {
       console.warn('Inhouse demo: could not read saved state, starting fresh.', e)
       const startedAt = Date.now()
-      return { state: initialState(), server: defaultServer(startedAt), startedAt, started: false, endedJobs: {} }
+      return { state: initialState(), server: defaultServer(), startedAt, started: false, endedJobs: {} }
     }
   }
 
@@ -175,13 +187,12 @@ export class MockAgentCore {
   }
 
   getSnapshot = () => this.state
-  /** `read()` with what the server holds laid over the scenario's data: members, rules, grant, revs, resource status. Rebuilt only when one of those changes. */
+  /** `read()` with what the server holds laid over the scenario's data: members, rules, revs, resource status. Rebuilt only when one of those changes. */
   /** The last few views by what they were built from, so a write taken back reads the very object it read before. */
   private views: { base: AgentData; key: unknown[]; v: AgentData }[] = []
   read = (): AgentData => {
     const base = DATA_FOR[this.demo.scenario]
-    // Whether the grant is live changes with the clock alone, so it is part of what a view is built from.
-    const key = [this.server, this.state.settings, this.failed, this.grantNow()?.live, this.skillBodies, this.slackListed, this.lapsed, this.state.sent, this.demo.viewAs]
+    const key = [this.server, this.state.settings, this.failed, this.skillBodies, this.slackListed, this.lapsed, this.state.sent, this.demo.viewAs]
     const hit = this.views.find(x => x.base === base && x.key.every((k, i) => k === key[i]))
     if (hit) return hit.v
     const v = this.overlay(base)
@@ -190,6 +201,19 @@ export class MockAgentCore {
   }
 
   protected rev(rec: string, base: number) { return this.server.revs[rec] ?? base }
+  /**
+   * One door, as route 33: who may read a routine run's steps, by who made the routine. A team routine's ("Inhouse team",
+   * the system's), an Admin; a person's, its maker; one made in this session's chat (no "Made by"), the viewer.
+   */
+  protected mayReadSteps(by: string | undefined): boolean {
+    return by === 'Inhouse team' ? this.demo.viewAs !== 'member' : by === undefined || by === this.meName()
+  }
+  /** An Activity line as this viewer gets it: a routine run's trace only when they may read its steps (route 59). */
+  private lineSteps<L extends { trace?: string }>(line: L): L {
+    if (line.trace === undefined || !ROUTINE_TRACE_BY.has(line.trace) || this.mayReadSteps(ROUTINE_TRACE_BY.get(line.trace))) return line
+    const { trace: _trace, ...rest } = line
+    return rest as L
+  }
   protected meName() { return this.state.settings['g:name']?.trim() || meta.currentUser.name }
   /** The team as the server serves it: the sample people and the ones invited, with their role, photo, status and rev. */
   protected members(): MemberRecord[] {
@@ -206,12 +230,6 @@ export class MockAgentCore {
       status: s.removed[m.id] ? 'removed' as const : m.status,
       rev: this.rev(`member:${m.id}`, m.rev),
     }))
-  }
-  protected grantNow(): SupportGrant | null {
-    const g = this.server.grant
-    if (!g) return null
-    const now = demoNow(this.startedAt).getTime()
-    return { ...g, rev: this.rev(`grant:${g.id}`, 1), live: g.endedAt === null && g.endsAt.ms > now }
   }
   private overlay(base: AgentData): AgentData {
     const failed = this.failed
@@ -242,9 +260,9 @@ export class MockAgentCore {
         ...base.people,
         members: failed.members ? [] : this.members(),
         approvalRules: APPROVAL_RULES.map((r, i) => ({ ...r, approver: this.approverOf(i, r.approver), rev: revs[`setting:a:${i}`] ?? 0 })),
-        supportGrant: failed.grants ? null : this.grantNow(),
       },
       routines: base.routines.map(r => ({ ...r, rev: revs[`routine:${r.id}`] ?? r.rev })),
+      activity: { today: base.activity.today.map(l => this.lineSteps(l)), earlier: base.activity.earlier.map(l => this.lineSteps(l)) },
       memory: {
         team: this.withApproved(base.memory.team).map(g => ({ ...g, lines: g.lines.map(l => ({ ...l, rev: revs[`memory:${l.key}`] ?? l.rev })) })),
         personal: base.memory.personal.map(l => ({ ...l, rev: revs[`memory:${l.key}`] ?? l.rev })),
@@ -304,7 +322,7 @@ export class MockAgentCore {
     const m = this.members().find(x => x.id === ME_ID)!
     const admin = m.role === 'admin'
     const can = Object.fromEntries(CAN_KEYS.map(k => [k, k === 'viewMembers' || k === 'viewAudit' || k === 'exportAudit' ? true : admin])) as Can
-    const me: Me = { memberId: ME_ID, name: m.name, email: m.email, role: m.role, can, photoUrl: m.photo, grant: null }
+    const me: Me = { memberId: ME_ID, name: m.name, email: m.email, role: m.role, can, photoUrl: m.photo }
     this.meSnap = { key, me }
     return me
   }
@@ -345,7 +363,7 @@ export class MockAgentCore {
     this.seen = {}
     this.failed = {}
     this.endedJobs = {}
-    this.commit(initialState(), false, defaultServer(this.startedAt))
+    this.commit(initialState(), false, defaultServer())
     if (this.jobsInstance) {
       this.jobsInstance.reset()
       this.jobRev++

@@ -57,7 +57,7 @@ async function memberP(): Promise<Principal> {
 }
 async function inhouse(): Promise<Principal> {
   const id = await stores.members.resolveInhouse({ subject: `ih-${uniq()}`, email: `ih-${uniq()}@example.test`, requestId: reqId(), nowMs: 1 })
-  return { kind: 'inhouse', memberId: id.memberId, subject: id.subject, grant: null, requestId: reqId(), expMs: 4_102_444_800_000 }
+  return { kind: 'inhouse', memberId: id.memberId, subject: id.subject, requestId: reqId(), expMs: 4_102_444_800_000 }
 }
 
 function routeCtx(p: Principal, hub: ChannelsBinding, init: { method?: string; path: string; body?: unknown }): NotifyRouteCtx {

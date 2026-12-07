@@ -31,7 +31,7 @@ import { needsContainer } from '../api/chat-kit.ts'
 import {
   CHANNEL, connectSlack, ensureDisconnected, fakeReset, fakeState, hubCall, hubToolNames, readTools, setListedChannels, setStage, SLACK_ACCOUNT, turnPrompt,
 } from '../api/fakes-kit.ts'
-import { actor, call, endLiveGrants, expectError, putSetting } from '../api/kit.ts'
+import { actor, call, expectError, putSetting } from '../api/kit.ts'
 import { originFor, signInAs } from '../support/clients/real.js'
 import type { Who } from '../support/clients/real.js'
 import { expect, test } from '../support/test-build/index.js'
@@ -125,9 +125,8 @@ function namedApps(prompt: string): string[] {
 
 /**
  * The brand's Default model must be Fast (Sonnet) before any run: the scripted model answers only claude-sonnet-5-5, and an Opus
- * request is a 400 miss. Technical settings are written by the Inhouse team, under a live grant the Admin gives: the Admin grants,
- * the Inhouse team writes g:mode at its current rev, the grant ends (also when a step fails), and the setting is read back as a
- * Member. Left as is, by design: g:mode stays Fast on the sandbox brand. `endLiveGrants` ends every live grant on the brand.
+ * request is a 400 miss. Technical settings are written by the Inhouse team: it writes g:mode, and the setting is read back as a
+ * Member. Left as is, by design: g:mode stays Fast on the sandbox brand.
  */
 let defaultModelFast = false
 async function ensureFastDefault(request: APIRequestContext) {
@@ -138,15 +137,8 @@ async function ensureFastDefault(request: APIRequestContext) {
     return (r.json.items as { key: string; value?: unknown }[]).find(i => i.key === 'g:mode')?.value
   }
   if ((await read()) !== 'Fast') {
-    await endLiveGrants(request)
-    try {
-      const grant = await call(request, actor('admin'), 'POST', '/api/grants', { json: { hours: 1 } })
-      expect(grant.status, grant.text).toBe(201)
-      const put = await putSetting(request, actor('inhouse'), 'technical', 'g:mode', 'Fast')
-      expect(put.status, `setting the default model to Fast: ${put.text}`).toBe(200)
-    } finally {
-      await endLiveGrants(request)
-    }
+    const put = await putSetting(request, actor('inhouse'), 'technical', 'g:mode', 'Fast')
+    expect(put.status, `setting the default model to Fast: ${put.text}`).toBe(200)
   }
   expect(await read(), 'the default model reads back as Fast').toBe('Fast')
   defaultModelFast = true

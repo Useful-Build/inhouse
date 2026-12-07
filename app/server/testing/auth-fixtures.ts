@@ -6,7 +6,7 @@ import { newTestIssuerKey } from '../auth/test-issuer-mint.ts'
 import type { TestIssuerKey } from '../auth/test-issuer-mint.ts'
 import type { AccessConfigSchema } from '../auth/config.ts'
 import type { z } from 'zod'
-import type { ActiveGrant, Principal } from '../auth/principal.ts'
+import type { Principal } from '../auth/principal.ts'
 import type { AuthStores, SignIn, SignInRefusal } from '../auth/stores.ts'
 import type { AccessRow, CanRows } from '../auth/matrix.ts'
 
@@ -33,8 +33,8 @@ export async function issuer(): Promise<Issuer> {
 }
 
 /** In-memory stores. `people` maps a subject to its outcome on the brand app; calls are recorded. */
-export function fakeStores(opts: { people?: Record<string, { role: 'member' | 'admin' } | SignInRefusal>; grant?: ActiveGrant | null; auditFails?: boolean; fail?: boolean } = {}) {
-  const calls = { resolvePerson: [] as SignIn[], resolveInhouse: [] as SignIn[], active: [] as { nowMs: number; requestId: string }[], supportAccess: [] as { method: string; route: string; nowMs: number }[] }
+export function fakeStores(opts: { people?: Record<string, { role: 'member' | 'admin' } | SignInRefusal>; fail?: boolean } = {}) {
+  const calls = { resolvePerson: [] as SignIn[], resolveInhouse: [] as SignIn[] }
   const boom = () => { if (opts.fail) throw new Error('D1 down') }
   const stores: AuthStores = {
     members: {
@@ -53,13 +53,6 @@ export function fakeStores(opts: { people?: Record<string, { role: 'member' | 'a
       async serviceMember() { boom(); return SMOKE_MEMBER },
       async profile(id) { boom(); return { name: `Name ${id}`, email: `${id}@example.test`, photoKey: null } },
     },
-    grants: { async active(at) { boom(); calls.active.push(at); return opts.grant ?? null } },
-    audit: {
-      async supportAccess(_p, at) {
-        if (opts.auditFails) throw new Error('audit write failed')
-        calls.supportAccess.push(at)
-      },
-    },
   }
   return { stores, calls }
 }
@@ -73,7 +66,7 @@ export const FIXTURE_EXP_MS = Date.parse('2026-11-20T11:00:00.000Z')
 export const principals = {
   member: (memberId = 'm_member'): Principal => ({ kind: 'person', memberId, role: 'member', subject: 's_m', requestId: 'r', expMs: FIXTURE_EXP_MS }),
   admin: (memberId = 'm_admin'): Principal => ({ kind: 'person', memberId, role: 'admin', subject: 's_a', requestId: 'r', expMs: FIXTURE_EXP_MS }),
-  inhouse: (grant: ActiveGrant | null = null): Principal => ({ kind: 'inhouse', memberId: 'm_ih', subject: 's_i', grant, requestId: 'r', expMs: FIXTURE_EXP_MS }),
+  inhouse: (): Principal => ({ kind: 'inhouse', memberId: 'm_ih', subject: 's_i', requestId: 'r', expMs: FIXTURE_EXP_MS }),
   smoke: (): Principal => ({ kind: 'service', name: 'smoke', memberId: SMOKE_MEMBER, requestId: 'r' }),
   monitor: (): Principal => ({ kind: 'service', name: 'monitor', requestId: 'r' }),
   release: (): Principal => ({ kind: 'service', name: 'release', requestId: 'r' }),
@@ -101,9 +94,6 @@ export const DESIGN_ROWS: readonly AccessRow[] = [
   { method: 'PUT', pattern: '/api/photo', class: 'personal', allow: ['member', 'admin'] },
   { method: 'DELETE', pattern: '/api/photo', class: 'personal', allow: ['member', 'admin'] },
   { method: 'GET', pattern: '/api/members/:id/photo', class: 'baseline', allow: ['member', 'admin', 'inhouse'] },
-  { method: 'GET', pattern: '/api/grants', class: 'baseline', allow: ['admin', 'inhouse'] },
-  { method: 'POST', pattern: '/api/grants', class: 'baseline', allow: ['admin'] },
-  { method: 'POST', pattern: '/api/grants/:id/end', class: 'baseline', allow: ['admin'] },
   { method: 'GET', pattern: '/api/audit', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   { method: 'GET', pattern: '/api/audit/export.csv', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   // Its own class: the reporter posts from both hosts, and its handler gets no stores.
@@ -146,7 +136,7 @@ export const DESIGN_ROWS: readonly AccessRow[] = [
   { method: 'GET', pattern: '/api/activity', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   { method: 'GET', pattern: '/api/notifications', class: 'personal', allow: ['member', 'admin'] },
   { method: 'POST', pattern: '/api/notifications/read', class: 'personal', allow: ['member', 'admin'] },
-  // Rows 57 and 58: Today is brand data; the set-aside write is open to the Inhouse team under a live grant.
+  // Rows 57 and 58: Today is brand data; setting an item aside is a person's write.
   { method: 'GET', pattern: '/api/today', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   { method: 'PUT', pattern: '/api/today/:id/aside', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   // Rows 62 to 66: the Library is brand data; the upload is people only.
@@ -159,7 +149,7 @@ export const DESIGN_ROWS: readonly AccessRow[] = [
   { method: 'GET', pattern: '/api/library/:id/preview', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   // Row 173: dictation, a person's own use.
   { method: 'POST', pattern: '/api/dictation', class: 'personal', allow: ['member', 'admin'] },
-  // Rows 52 to 56: the Routines page, brand data; Inhouse writes under a live grant.
+  // Rows 52 to 56: the Routines page, brand data.
   { method: 'GET', pattern: '/api/routines', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   { method: 'PUT', pattern: '/api/routines/:id/enabled', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   { method: 'POST', pattern: '/api/routines/:id/run', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
@@ -179,8 +169,8 @@ export const DESIGN_ROWS: readonly AccessRow[] = [
   { method: 'PUT', pattern: '/api/notify/channels', class: 'baseline', allow: ['admin', 'inhouse'] },
   // The test build's test-fakes hook, release only like route 67.
   { method: 'POST', pattern: '/api/ops/test-fakes', class: 'open', allow: [], services: ['release'] },
-  // Rows 77 to 79. Team memory approval: brand data, admins and the Inhouse team
-  // (the PUT under a live grant, INHOUSE_BRAND_WRITES). Skills: technical, everyone reads (names only, no instructions).
+  // Rows 77 to 79. Team memory approval: brand data, admins only. Skills: technical, everyone reads (names only, no
+  // instructions).
   { method: 'GET', pattern: '/api/memory/waiting', class: 'brand_data', allow: ['admin', 'inhouse'] },
   { method: 'PUT', pattern: '/api/memory/brand/:id/approved', class: 'brand_data', allow: ['admin', 'inhouse'] },
   { method: 'GET', pattern: '/api/skills', class: 'technical', allow: ['member', 'admin', 'inhouse'] },
@@ -195,7 +185,7 @@ export const DESIGN_ROWS: readonly AccessRow[] = [
   { method: 'POST', pattern: '/api/webhooks/shopify/customers-redact', class: 'webhook', allow: [] },
   { method: 'POST', pattern: '/api/webhooks/shopify/shop-redact', class: 'webhook', allow: [] },
   { method: 'POST', pattern: '/api/ops/privacy-requests/:id/close', class: 'open', allow: [], services: ['release'] },
-  // Export everything (row 95): brand data, Admins and the Inhouse team under a live grant.
+  // Export everything (row 95): brand data, Admins only.
   { method: 'GET', pattern: '/api/data-access/export', class: 'brand_data', allow: ['admin', 'inhouse'] },
   // Export everything's check (row 96): row 95's access.
   { method: 'GET', pattern: '/api/data-access/export/check', class: 'brand_data', allow: ['admin', 'inhouse'] },
@@ -241,7 +231,6 @@ export const DESIGN_CAN_ROWS: CanRows = {
   remove: { method: 'DELETE', pattern: '/api/members/:id' },
   editBrandSettings: { method: 'PUT', pattern: '/api/settings/brand/:key' },
   editTechnical: { method: 'PUT', pattern: '/api/settings/technical/:key' },
-  grantSupport: { method: 'POST', pattern: '/api/grants' },
   viewMembers: { method: 'GET', pattern: '/api/members' },
   viewAudit: { method: 'GET', pattern: '/api/audit' },
   exportAudit: { method: 'GET', pattern: '/api/audit/export.csv' },
@@ -257,6 +246,4 @@ const unwired = () => Promise.reject(new Error('stores not wired'))
  */
 export const unwiredStores: AuthStores = {
   members: { resolvePerson: unwired, resolveInhouse: unwired, serviceMember: unwired, profile: unwired },
-  grants: { active: unwired },
-  audit: { supportAccess: unwired },
 }
