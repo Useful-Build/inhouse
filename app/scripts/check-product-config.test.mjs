@@ -182,6 +182,18 @@ describe('check-product-config', () => {
     expect(lines).toEqual(['  - vars.INHOUSE_ACCESS is missing or not JSON'])
   })
 
+  // An Access path covers its sub-paths, so under the two paths Access opens without a sign-in (the client ID page and
+  // the diagram frame's script) the SPA fallback would serve the app's page past Access: the Worker must see those
+  // sub-paths (it answers 404, server/index.ts). The script itself must stay a static asset, or its _headers block
+  // (its own cache rule) would not apply.
+  test('every product Worker config sends /api/*, the client ID page and the paths under both open paths to the Worker', () => {
+    for (const name of ['wrangler.product.jsonc', 'wrangler.test.jsonc', 'wrangler.eval.jsonc']) {
+      const config = JSON.parse(stripJsonc(readFileSync(fileURLToPath(new URL(`../${name}`, import.meta.url)), 'utf8')))
+      expect(config.assets.not_found_handling, name).toBe('single-page-application')
+      expect([...config.assets.run_worker_first].sort(), name).toEqual(['/api/*', '/diagram-frame.js/*', '/oauth/client.json', '/oauth/client.json/*'])
+    }
+  })
+
   test('refuses wrangler.test.jsonc with exit 1, listing every reason', () => {
     const r = run(fileURLToPath(new URL('../wrangler.test.jsonc', import.meta.url)))
     expect(r.status).toBe(1)
