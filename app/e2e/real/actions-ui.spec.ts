@@ -165,12 +165,12 @@ test('Always allow lists the permission under Settings > Auto-approvals, and Rem
   await expect(rows.first()).toContainText('a day')
   await checkBothThemes(page, 'settings-always-allowed')
   await rows.first().getByRole('button', { name: /^Remove: / }).click()
-  const ask = page.getByRole('dialog', { name: 'Stop allowing this?' }).or(page.getByRole('alertdialog', { name: 'Stop allowing this?' }))
-  await expect(ask).toContainText('Your Inhouse agent will ask before it does this again.')
+  const ask = page.getByRole('dialog', { name: 'Remove this auto-approval?' }).or(page.getByRole('alertdialog', { name: 'Remove this auto-approval?' }))
+  await expect(ask).toContainText('Your Inhouse agent will ask for approval before doing this again.')
   await ask.getByRole('button', { name: 'Remove', exact: true }).click()
-  await expect(page.locator('[data-toast]').filter({ hasText: 'Removed. Your Inhouse agent will ask first from now on.' })).toBeVisible()
+  await expect(page.locator('[data-toast]').filter({ hasText: 'Auto-approval removed. Your Inhouse agent will ask before doing this again.' })).toBeVisible()
   await expect(rows).toHaveCount(0)
-  await expect(page.getByText('Nothing yet. When you choose Always allow on an action, it shows here.')).toBeVisible()
+  await expect(page.getByText('No auto-approvals yet. When you choose Always allow on an action, it appears here.')).toBeVisible()
 })
 
 test('Activity lists the action, and "Stop allowing this" removes the permission behind it', async ({ page, context, request }) => {

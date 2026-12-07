@@ -131,7 +131,7 @@ test('A $50 cap shows the cap banner and never changes what was spent', async ({
   await go(page, '#/usage')
   // Spend, the cost per conversation and the peak day are what was spent; only "reached" moves with the cap.
   await expect(page.locator('main')).toContainText('$78.40 of $50')
-  await expect(page.locator('main')).toContainText('Cap reached')
+  await expect(page.locator('main')).toContainText('Spending limit reached with')
   await expect(page.locator('main')).toContainText('$0.19')
   await shot(page, 'cap-50-usage')
 })

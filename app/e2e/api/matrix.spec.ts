@@ -6,7 +6,7 @@
 import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
 import { caseFor } from './cases.ts'
-import { actor, appOrigin, call, expectError, isPublicRow, matrixRows, me, rowKey, someKey } from './kit.ts'
+import { actor, appOrigin, call, expectError, isPublicRow, matrixRows, me, rowKey, sampleValue, someKey } from './kit.ts'
 import type { CallOptions, Row, Who } from './kit.ts'
 import { auditMax, auditAfter } from './db.ts'
 
@@ -105,12 +105,16 @@ test.describe('what the rows alone do not say', () => {
     const before = await read(a)
     // B writes a personal key: A's copy of it doesn't move. B's own list shows B's value, A's shows A's.
     const bBefore = await read(b)
-    const key = someKey('personal', 'redacted')
-    const set = await call(request, b, 'PUT', `/api/settings/personal/${encodeURIComponent(key)}`, { json: { value: 'Only for B', ifRev: bBefore[key]?.rev ?? 0 } })
+    // A choice, set to the one of its first two values B doesn't hold now, so the write is a real change.
+    const key = someKey('personal', 'enum')
+    const onlyB = sampleValue(key, bBefore[key]?.value === sampleValue(key, 0) ? 1 : 0)
+    const set = await call(request, b, 'PUT', `/api/settings/personal/${encodeURIComponent(key)}`, { json: { value: onlyB, ifRev: bBefore[key]?.rev ?? 0 } })
     expect(set.status, set.text).toBe(200)
     const after = await read(a)
     expect(after[key]?.value ?? null, 'B\'s write must not show in A\'s settings').toBe(before[key]?.value ?? null)
-    expect((await read(b))[key].value).toBe('Only for B')
+    // The rev too: when A already holds the value B wrote, only the rev can show a leak.
+    expect(after[key]?.rev ?? 0, 'B\'s write must not move A\'s rev').toBe(before[key]?.rev ?? 0)
+    expect((await read(b))[key].value).toBe(onlyB)
     // There is no path that names another member's personal settings: a member id in the key is not a key.
     const aimed = await call(request, b, 'PUT', `/api/settings/personal/${aMe.memberId}`, { json: { value: 'x', ifRev: 0 } })
     expect(aimed.status).toBe(404)
