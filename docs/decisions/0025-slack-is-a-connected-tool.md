@@ -1,5 +1,7 @@
 # 0025. Slack is a connected tool the agent reads, and a channel from Act
 
+> **Superseded in part by [0032](0032-one-door-two-roles.md), 2026-12-06.** An Admin connects Slack from the brand app, and Admins see and edit every Tools control. The Inhouse team no longer connects tools and "Admins see the Tools page read-only" no longer holds. The record below is kept as it was.
+
 - Status: accepted, 2026-11-22
 - Supersedes: [0006](0006-slack-is-a-connected-channel.md)
 - Plan: [P5, connectors](../plans/2026-11-19-p5-connectors.md) (Scope, Inputs and gates)
