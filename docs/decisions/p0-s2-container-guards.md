@@ -1,6 +1,6 @@
 # P0 S2: container guards, built-in tools, PDF and spreadsheet
 
-Date: 2026-11-19. Status: final. Backend plan open tests 2 and 5. Plan: `docs/plans/2026-11-19-backend.md`.
+Date: 2026-11-19. Status: final. Backend plan open tests 2 and 5. Plan: `docs/history/2026-11-19-backend.md`.
 
 ## What was tested
 

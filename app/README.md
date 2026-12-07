@@ -1,8 +1,8 @@
 # Inhouse web app
 
-The brand team's app: Today, Library, Approvals, Routines, Activity, Tools, Skills, Usage and Settings, plus chats from the sidebar (New chat, Recent chats, See all), at the stages Watch, Act and Run.
+The brand team's app: Today, Library, Approvals, Routines, Activity, Tools, Skills, Usage and Settings, plus chats from the sidebar (New chat, Recent chats, See all).
 
-**Two builds.** The demo (`npm run build`) runs on invented sample data through a deterministic mock agent; nothing real is connected. The product build talks to the product Worker (`server/`): members, settings and the audit log (P2), and chats that a real model answers in a sandboxed runner container (P3).
+**Two builds.** The demo (`npm run build`) runs on invented sample data through a deterministic mock agent; nothing real is connected. The product build talks to the product Worker (`server/`): members, settings, the audit log, and chats that a real model answers in a sandboxed runner container.
 
 ## Stack
 
@@ -35,15 +35,15 @@ Two builds share one source tree. `npm run build` (and `npm run dev`) is the dem
 
 **The scripted model (test builds only).** `test/scripted-model/` is a fake Messages endpoint keyed by scenario and turn, so chat specs and the runner's container job run with no real model call. A turn it has no script for fails loud with a named miss. `check-product-build.mjs` fails the product build on its canary.
 
-**The sandbox deploy.** A per-PR deploy of the test build to a separate sandbox account (done by the private ops repo, names checked by `scripts/sandbox/names.mjs`) runs the container, so the chat specs run there: drain, then warm-up (route 48, `server/ops/warmup.ts`: retry after each 503, abort after 10 minutes), then the ops workflow runs `E2E_TEST_BUILD_REMOTE=1 npx playwright test --project=api` (and the `real-*` projects) with that deploy's origins and test issuer key. The local test build has no container, so specs that need a real run belong to that deploy.
+**The sandbox deploy.** A per-PR deploy of the test build to a separate sandbox account (`.github/workflows/sandbox-test-deploy.yml`, names checked by `scripts/sandbox/names.mjs`; `VERIFY.md` §3) runs the container, so the chat specs run there: drain, then warm-up (route 48, `server/ops/warmup.ts`; `scripts/sandbox/warm.mjs` retries while it answers 503), then the workflow runs the `api` and `real-*` specs that need a container with `E2E_TEST_BUILD_REMOTE=1`, that deploy's origin and its test issuer key. The local test build has no container, so specs that need a real run belong to that deploy.
 
 **The product Worker and the test build (P2).** The product's server is `server/` (entry `server/index.ts`): Access sign-in, members, settings, the audit log and the photo, on D1 and R2. The test build is that Worker with a test issuer compiled in (`npm run build:product-test`, config `wrangler.test.jsonc`, made-up values only, never deployed). CI's `test-build` job runs it (not Wasim's laptop): `npm run test-build:migrate`, then `E2E_TEST_BUILD=1 npx playwright test --project=api` (Playwright's web server seeds the database and starts `wrangler dev` itself on port 8787). The test issuer makes a fresh RS256 key per run and gives the Worker only the public half; specs sign in by minting a JWT for a seeded member (`e2e/support/test-build/issuer.ts`, `e2e/api/kit.ts`). The seeded members are an Admin and two Members (`server/seed/brand.ts`); the `smoke` service member comes from a migration. The read-only release smoke is `--project=smoke` (`e2e/smoke/product.spec.ts`), also run by the `test-build` job.
 
-Open any build with `?demo` to show the demo switcher (stage, scenario, dot sweep, the agent's mark, Reset demo). State changes are kept in local storage until you press Reset demo.
+Open any build with `?demo` to show the demo switcher (Scenario, View as Admin or Member, Dot sweep, Animate the agent's mark, Reset demo). State changes are kept in local storage until you press Reset demo.
 
 ## UI regression suite
 
-Two specs guard the look and the basics of accessibility. Both read the states they cover from `e2e/states.ts`: every page, stage, scenario and pop-up from the tour, plus the problem panel, the trace window, a Settings dropdown, the Library and See all.
+Two specs guard the look and the basics of accessibility. Both read the states they cover from `e2e/states.ts`: every page, scenario and pop-up from the tour, plus the problem panel, the trace window, a Settings dropdown, the Library and See all.
 
 CI runs both in the `e2e (1/4)` to `e2e (4/4)` jobs. CI runs the whole suite sharded (`npx playwright test --fully-parallel --shard=n/4`), which includes these projects. The commands below run them on their own, in CI or a cloud runner, never on Wasim's laptop:
 

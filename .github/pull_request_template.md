@@ -16,7 +16,7 @@ pr-gates flags them. Write "None" if there are none. -->
 
 ## Screenshots
 
-<!-- For a UI change: before and after, light and dark, desktop (1440x900) and phone (390x844).
+<!-- For a UI change: before and after, light and dark, at desktop width (1440x900). Phone is frozen (decision 0031).
 Changed visual baselines show in the diff; say why each one moved. Delete this section for a change with no UI. -->
 
 ## Verification & live QA
@@ -31,6 +31,6 @@ No other text goes in that paragraph, or git won't read it as trailers and `pr-g
 ```
 fix(app): keep the draft when a chat is renamed
 
-Verified: chats-manage.spec.ts on desktop and phone; tsc, lint
+Verified: chats-manage.spec.ts; tsc, lint
 Co-Authored-By: Name <email>
 ```

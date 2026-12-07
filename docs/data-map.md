@@ -96,8 +96,8 @@ The block below is generated from the table registry (`app/ops/tables`) by `data
   waiting), and the caller's own personal settings, memories, photo and chats (with their messages, tool calls, files
   and file bytes). Never another person's personal rows. `members` holds person rows only, with the Members page's
   fields (no sign-in subject, no service row). Admins are not an exception: nobody gets another person's chats or
-  personal rows. Each store's rule is in `app/ops/export/brand-for-caller.ts` (interim default,
-  master plan standing decision 10). The ops CLI's brand export holds every store marked yes, whole. A person's export
+  personal rows. Each store's rule is in `app/ops/export/brand-for-caller.ts` (interim default, standing decision 10
+  of the [2026-11-22 master plan](history/2026-11-22-master-plan.md)). The ops CLI's brand export holds every store marked yes, whole. A person's export
   holds what names them.
 - **Retired tables**: the app no longer uses `support_grants` or `team_requests`, but the backup, person deletion and
   the export still carry them until Release 2 drops the tables and their `app/ops/` entries (decision
