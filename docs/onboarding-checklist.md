@@ -65,7 +65,7 @@ Set these in the brand's settings before anyone chats.
 - [ ] **WebSearch default.** `t:websearch` is on by default for new brands (S-42), bounded by the brand's monthly cap; an Admin can turn it off in Settings. Existing brands keep their stored setting.
 - [ ] **Every model's `tm:<id>:on` is `off`** unless that model passed the read-side eval set (decision 2). Turn on
       only the models that passed, one at a time, and record the eval run id beside each.
-- [ ] Every row on Settings, Actions and limits stays off until the brand asks for it, so the agent can't change anything in a tool, and notices reach the bell.
+- [ ] Every row on Settings, Actions and limits stays off until the brand asks for it, so the agent can't change anything in a tool, and notices reach the bell. The one exception: once an Admin confirms a write tool on a tool connected by address, the agent proposes writes there and each call waits for its own OK.
 
 ## 5. The soak canary
 

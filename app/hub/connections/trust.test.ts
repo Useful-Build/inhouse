@@ -1,5 +1,5 @@
 // Hub `setTrusted` tests: trust flips bump `policyRev`, respect `ifRev`, keep `generation` and
-// `paused`, refuse non-Inhouse actors and `run` scopes, and never apply to missing or removed connections.
+// `paused`, take an Admin, refuse `run` scopes, and never apply to missing or removed connections.
 import { describe, expect, it } from 'vitest'
 import { createMcpFixtures } from '../../test/upstreams/mcp/index'
 import * as G from './gateway'

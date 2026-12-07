@@ -103,7 +103,7 @@ export interface ConnectOptions {
   grant?: string[]
   /** The team id the fake answers (another workspace). */
   team?: string
-  /** The member who starts (default: the seeded Inhouse member). */
+  /** The member who starts (default: the seeded Admin). */
   starter?: Actor
   /** The member who calls back (default: the starter). */
   finisher?: Actor

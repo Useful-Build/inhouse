@@ -1617,7 +1617,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
   })
 
   // ---------- Who is signed in, the team, revisions, settings, paging and retry ----------
-  describe('P2: members, revisions, settings and support access', () => {
+  describe('P2: members, revisions and settings', () => {
     const members = () => t.client.read().people.members
     const member = (id: string) => members().find(m => m.id === id)
     /** The rejection a call makes, which must be an AgentError. */

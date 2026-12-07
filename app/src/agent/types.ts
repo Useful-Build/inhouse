@@ -374,14 +374,14 @@ export interface AgentClient {
    */
   answerQuestion(id: string, choice: string): Promise<Question>
 
-  // ---------- The Inhouse ceiling, "What the agent can do" ----------
-  // Plain calls like the ones above. The demo is the admin's view: the list is read-only for them and a change is refused.
-  /** Route 150: every write operation with its limits. Admins only (a member is refused). */
+  // ---------- Actions and limits ----------
+  // Plain calls like the ones above. Admins read and change them; a member is refused both (`forbidden`).
+  /** Route 150: every write operation with its limits. Admins only (a member gets `forbidden`). */
   ceiling(): Promise<CeilingList>
   /**
-   * Route 151: sets one operation's whole row at the `rev` it was read at (null for one with no row yet). The Inhouse
-   * team only (else `forbidden`, for an admin its reason saying the row is read-only). Resolves to the row after it. A
-   * stale rev: `conflict` with the row as it is now in `current`.
+   * Route 151: sets one operation's whole row at the `rev` it was read at (null for one with no row yet). Admins only
+   * (`allow: ['admin']`; a member gets `forbidden`). Resolves to the row after it. A stale rev: `conflict` with the row as it
+   * is now in `current`.
    */
   setCeiling(operation: string, input: UpdateCeilingInput): Promise<CeilingRow>
 

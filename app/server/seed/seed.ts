@@ -1,6 +1,6 @@
 // Writes the invented brand (brand.ts) through the data layer, so every row comes with its audit line, as a request
-// would write it: the first Admin's invite (by the system row), sign-ins that bind, the Admin's invites, an Inhouse
-// first sign-in and settings. Refuses a database that already has people (it never seeds twice).
+// would write it: the first Admin's invite (by the system row), sign-ins that bind, the Admin's invites and
+// settings. Refuses a database that already has people (it never seeds twice).
 import { settingSpec } from '../../shared/contract/settings.ts'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import type { At } from '../db/members.ts'

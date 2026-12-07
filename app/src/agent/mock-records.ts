@@ -120,8 +120,8 @@ export class MockAgentRecords extends MockAgentCore {
       return this.rejected(e.code, e.message, false, { ...(e.reason ? { reason: e.reason } : {}), ...(e.current ? { current: e.current } : {}) })
     }
   }
-  // The Inhouse ceiling, as the product serves an admin: every operation's row, read-only (the Inhouse
-  // team changes them); a member is refused. Its rows live with the demo's actions (mock-actions.ts).
+  // Actions and limits, as the product serves an Admin: every operation's row, and an Admin changes them; a member is
+  // refused both. Its rows live with the demo's actions (mock-actions.ts).
   ceiling(): Promise<CeilingList> { return this.acted(a => a.ceiling()) }
   setCeiling(operation: string, input: UpdateCeilingInput): Promise<CeilingRow> { return this.acted(a => a.setCeiling(operation, input)) }
 
