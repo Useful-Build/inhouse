@@ -9,6 +9,7 @@ import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
 import { SUPPORT_EMAIL, SUPPORT_NAME } from '../../shared/support-contact.ts'
 import { actor, appOrigin, call, expectError, fetchRaw } from './kit.ts'
+import { SUPPORT_EMAIL, SUPPORT_NAME } from '../../shared/support-contact.ts'
 import { auditAfter, auditMax, readSql } from './db.ts'
 
 test.describe.configure({ mode: 'serial' })

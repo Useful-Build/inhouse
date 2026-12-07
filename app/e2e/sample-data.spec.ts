@@ -125,9 +125,10 @@ test('Settings: search filters the menu to matching pages and rows', async ({ pa
   await expect(menu).toHaveCount(1)
   await expect(menu.filter({ hasText: /General/ })).toContainText('Time zone')
 
-  // Matches on a row's text, across pages.
+  // Matches on a row's text, across pages: "retention" is in Next cleanup's line (the locked wording), on Data and privacy only.
   await search.fill('retention')
-  await expect(menu).toHaveCount(0)
+  await expect(menu).toHaveCount(1)
+  await expect(menu.filter({ hasText: /Data and privacy/ })).toContainText('Next cleanup')
   await search.fill('Chats older than this')
   await expect(menu.filter({ hasText: /Data and privacy/ })).toContainText('Chats')
   await menu.filter({ hasText: /Data and privacy/ }).click()

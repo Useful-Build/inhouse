@@ -29,7 +29,7 @@ test('Team memory: the lines, rule switch and Teach are available', async ({ fx,
   await expect(forgets).toHaveCount(7)
   for (const forget of await forgets.all()) await expect(forget).toBeEnabled()
   await expect(main(page).getByRole('switch', { name: 'Require approval for all team rules' })).toBeEnabled()
-  await expect(main(page).getByRole('button', { name: 'Teach in a chat', exact: true })).toBeEnabled()
+  await expect(main(page).getByRole('button', { name: 'Add in chat', exact: true })).toBeEnabled()
 })
 
 test('Team memory: Forget (with Undo) and the rule switch work, survive a reload and Reset demo clears them; Teach in a chat opens a chat', async ({ fx, page }) => {
@@ -60,7 +60,7 @@ test('Team memory: Forget (with Undo) and the rule switch work, survive a reload
   await expect(main(page).getByText(first)).toHaveCount(0)
   await expect(ask).not.toBeChecked()
   await goTo(page, 'team-agent')
-  await expect(main(page).getByText('Supplier, customer and stock rules the whole team shares. 6 things remembered.')).toBeVisible()
+  await expect(main(page).getByText('Shared rules for suppliers, customers and stock. 6 saved.')).toBeVisible()
 
   // Reset demo brings every line and the switch back.
   await resetDemo(page)
@@ -72,8 +72,8 @@ test('Team memory: Forget (with Undo) and the rule switch work, survive a reload
   await expect(forgets).toHaveCount(7)
   await expect(ask).toBeChecked()
 
-  // Teach in a chat opens a new chat with the start of a rule in the field.
-  await main(page).getByRole('button', { name: 'Teach in a chat', exact: true }).click()
+  // Add in chat (the Add a team rule row) opens a new chat with the start of a rule in the field.
+  await main(page).getByRole('button', { name: 'Add in chat', exact: true }).click()
   await expect(page.getByRole('textbox', { name: /^(Ask|Message) Inhouse$/ })).toHaveValue('Remember that ')
 })
 

@@ -93,13 +93,15 @@ test.describe('Actions and limits', () => {
     // Lowering: the editor says what it ends before the save.
     await row.getByRole('button', { name: `Edit limits: ${TITLE}` }).click()
     await row.getByRole('textbox', { name: /^Daily auto-approval limit/ }).fill('10')
-    await expect(row.getByRole('note')).toHaveText('Lowering a limit or turning this off removes existing auto-approvals for this action. People will be asked again.')
+    // The note opens with its warning icon (a Material Symbols ligature, so its name is in the text), then the line.
+    await expect(row.getByRole('note')).toHaveText(/^error\s*Lowering a limit or turning this off removes existing auto-approvals for this action\. People will be asked again\.$/)
     await row.getByRole('button', { name: 'Save changes' }).click()
     await expect(row).toContainText('10 draft orders a day')
 
     // Turning it off asks first.
     await row.getByRole('switch', { name: TITLE }).click()
-    await page.getByRole('alertdialog', { name: `Turn off “${TITLE}”?` }).getByRole('button', { name: 'Turn off' }).click()
+    const off = `Turn off “${TITLE}”?`
+    await page.getByRole('dialog', { name: off }).or(page.getByRole('alertdialog', { name: off })).getByRole('button', { name: 'Turn off' }).click()
     await expect(page.locator('[data-toast]').filter({ hasText: `${TITLE} is off.` })).toBeVisible()
   })
 

@@ -129,7 +129,7 @@ test('Members: Invite adds a person, Remove asks first and names them, and says 
 
   // Dana is named on an approval rule: removing her says nothing about it (no note, no toast), and the rule keeps her name with a tag.
   await main(page).getByRole('button', { name: 'Remove Dana Kim' }).click()
-  await expect(page.getByRole('dialog', { name: 'Remove Dana Kim?' })).toContainText('Dana loses access to Inhouse. The audit log keeps what Dana did.')
+  await expect(page.getByRole('dialog', { name: 'Remove Dana Kim?' })).toContainText('Dana will lose access to Inhouse. Their past actions stay in the audit log.')
   await expect(page.getByRole('dialog', { name: 'Remove Dana Kim?' })).not.toContainText(/approval rule|approver/i)
   await page.getByRole('dialog', { name: 'Remove Dana Kim?' }).getByRole('button', { name: 'Remove', exact: true }).click()
   await expect(page.getByRole('combobox', { name: 'Dana Kim: Member' })).toHaveCount(0)

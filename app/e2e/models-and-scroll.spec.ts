@@ -118,7 +118,7 @@ test('Scrolling at 1440: the settings menu, the Library places panel and the sid
   expect(await page.locator('main').evaluate(el => el.scrollTop)).toBe(0)
   expect(await page.evaluate(() => document.documentElement.scrollTop)).toBe(0)
   await expect(first).toBeInViewport()
-  await expect(page.getByText('wasim@usefulbuild.com', { exact: true })).toBeInViewport()
+  await expect(page.getByText('Inhouse support · wasim@usefulbuild.com', { exact: true })).toBeInViewport()
   await keep(page, '1440-settings-scrolled')
 
   // Each settings page keeps its own scroll position.

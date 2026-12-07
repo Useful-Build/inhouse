@@ -166,7 +166,7 @@ describe('the host picks the app', () => {
     expect((await run(await person(), OTHER_HOST)).out).toEqual({ refused: 'unauthorized' })
   })
   it('refuses the app\'s host on another port or scheme, and takes it in any letter case', async () => {
-    for (const origin of ['https://brand.example.test:8443', 'http://brand.example.test:443']) expect((await run(await person(), origin)).out, origin).toEqual({ refused: 'unauthorized' })
+    for (const origin of ['https://brand.example.test:8443', 'http://brand.example.test:443', 'http://brand.example.test']) expect((await run(await person(), origin)).out, origin).toEqual({ refused: 'unauthorized' })
     expect(principalOf((await run(await person(), 'https://BRAND.example.test')).out)?.kind).toBe('person')
   })
 })

@@ -30,6 +30,12 @@ const RULE_TEXT = {
   'origin-not-https': 'must be a bare https:// origin',
   'aud-not-hex': 'aud must be 64 lowercase hex',
   'service-token-role': 'maps a token to "admin"',
+  // The Worker's schema requires serviceTokens as a record with non-empty keys, so a config without one never boots.
+  'service-tokens-missing': 'INHOUSE_ACCESS.serviceTokens must be an object',
+  'service-tokens-null': 'INHOUSE_ACCESS.serviceTokens must be an object',
+  'service-tokens-array': 'INHOUSE_ACCESS.serviceTokens must be an object',
+  'service-tokens-string': 'INHOUSE_ACCESS.serviceTokens must be an object',
+  'service-token-empty-id': 'INHOUSE_ACCESS.serviceTokens has an empty token client id',
   'brand-workers-dev': 'workers.dev or preview hostname',
   'brand-preview-host': 'workers.dev or preview hostname',
   'workers-dev-true': 'workers_dev must be false',

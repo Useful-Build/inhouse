@@ -55,8 +55,8 @@ function refuse<T extends Exclude<AuthOutcome, { principal: Principal }>>(outcom
   return outcome
 }
 
-/** Whether the request came to the one app's host (any other host is 401). */
-export const onAppHost = (config: AccessConfig, request: Request): boolean => new URL(request.url).host === new URL(config.origin).host
+/** Whether the request came to the one app's origin: scheme, host and port (anything else is 401). */
+export const onAppHost = (config: AccessConfig, request: Request): boolean => new URL(request.url).origin === config.origin
 
 /** A key-set problem (outage, timeout, bad JWKS): 503. Everything else jose throws is a bad token: 401. */
 function isKeySetFailure(err: unknown): boolean {

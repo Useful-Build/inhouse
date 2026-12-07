@@ -370,7 +370,7 @@ export function settingsPage(tab: string, env: Env): Page {
   const defaultMode = modes.find(m => m.id === defaultModeId(data, saved))?.label ?? modeLabels[0]
   const modeRows = modes.map((m): Row => ({
     title: m.label, desc: `${m.model} · ${m.sub}${m.label === defaultMode ? ' · Default model' : ''}`, kind: 'mode', need: 0, key: modeEffortKey(m.id), value: EFFORTS.find(([e]) => e === m.effort)![1], options: EFFORTS.map(([, label]) => label),
-    switchKey: modeOnKey(m.id), switchOn: m.on, switchTip: m.label === defaultMode ? 'Choose another default model before turning this one off.' : undefined, keywords: 'effort thinking how hard it thinks',
+    switchKey: modeOnKey(m.id), switchOn: m.on, switchTip: m.label === defaultMode ? 'Choose another default model before turning this one off.' : undefined, keywords: 'thinking effort how hard it thinks',
   }))
   // A member is an Admin or a Member. Approving is a job per rule, by member id, so the Members page says nothing about rules.
   const team = people.members.filter(m => m.status !== 'removed')

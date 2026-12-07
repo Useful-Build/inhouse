@@ -81,7 +81,8 @@ test('Data and privacy: retention is saved, survive a reload and Reset demo clea
   await expect(combo(page, 'Activity history: Until deleted')).toBeVisible()
   // The audit log's own retention is a fact, not a choice: its row shows 12 months as text.
   // The row: the innermost block holding its label and the 12 months (no styling classes), not the card around every row.
-  const audit = main(page).locator('div').filter({ has: page.getByText('Audit log', { exact: true }) }).filter({ hasText: '12 months' }).last()
+  // (Its line says "12 months" too, so the row is the block holding the value itself, not just the words.)
+  const audit = main(page).locator('div').filter({ has: page.getByText('Audit log', { exact: true }) }).filter({ has: page.getByText('12 months', { exact: true }) }).last()
   await expect(audit).not.toContainText('Chats')
   await expect(audit).toContainText('Record of changes to settings, rules and members. Always kept for 12 months.')
   await expect(audit.getByText('12 months', { exact: true })).toBeVisible()

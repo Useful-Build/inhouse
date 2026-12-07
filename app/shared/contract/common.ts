@@ -28,7 +28,7 @@ export type AgentErrorCode = z.infer<typeof AgentErrorCodeSchema>
 
 /** Why a request was refused, when the code alone doesn't say. The UI reads `not_invited` and `removed` as "You're not on this team". */
 export const ErrorReasonSchema = z.enum([
-  'not_invited', 'removed', 'bad_origin', 'admin_read_only', 'not_owner', 'wrong_scope', 'last_admin',
+  'not_invited', 'removed', 'bad_origin', 'not_owner', 'wrong_scope', 'last_admin',
   'already_member', 'bad_type', 'too_large',
   // Chat refusals.
   'paused', 'draining', 'model_off', 'turn_ended', 'provider_changed', 'queue_full', 'key_reused', 'session_damaged',
