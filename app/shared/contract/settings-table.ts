@@ -191,9 +191,6 @@ export const EXACT_ROWS: Record<string, SettingRow> = {
   // How far reading web pages reaches, the Inhouse team's: `list` (only `t:webfetch`'s hosts) or `open` (any
   // public host, every other check kept). Missing: `list` (`webFetchMode`).
   't:webfetch_mode': safe('technical', oneOf(WEBFETCH_MODES)),
-  // The most any brand's monthly cap can be, the Inhouse team's alone (an Admin reads it, the cap screen says it). Unset:
-  // no extra limit. The ledger holds `s:cap` down to it (`CAP_MICRO_SQL`) and a save of `s:cap` above it is refused.
-  's:cap_ceiling': safe('technical', { t: 'cap' }),
   // The product half of the master switch for writes in tools connected by address
   // (`mcp.tool.call`), the Inhouse team's. Missing, a reset or true: on; false or anything else: off (`mcpWritesSwitchOn`).
   't:mcp_writes': safe('technical', bool),

@@ -9,8 +9,8 @@ import type { Method } from '../routes.ts'
  * - `brand_data`: persons per `allow`, never Inhouse: a brand's data is its people's (one door: there is no support
  *   grant), whatever `allow` lists. A brand's chats, memory and audit log are `brand_data`, never `baseline`.
  * - `baseline`: per `allow`, Inhouse included, reads and writes (decision 19: the Inhouse team holds every Admin control).
- * - `technical`: Inhouse reads and writes; Member and Admin GET only; an Admin write only on an `adminWrite` row whose
- *   object check passes, or on an `adminStep` row whose connection step check passes.
+ * - `technical`: Inhouse reads and writes; a Member GET only; an Admin writes a row that lists `admin` (an `adminStep`
+ *   row only when its connection step check passes), and is refused `admin_read_only` on a write that doesn't list it.
  * - `personal`: only the owner (`object.ownerId === principal.memberId`), never Inhouse.
  * - `open`: the closed list: `GET /api/health` for `monitor`, and P3's drain and warm-up rows for `release`. No person
  *   and no Inhouse principal reaches an `open` row.
@@ -37,12 +37,6 @@ export interface AccessRow {
    */
   readonly services?: readonly ('monitor' | 'smoke' | 'release')[]
   /**
-   * A `technical` row an Admin may write, but only through the object rule (`tm:<id>:on` set to `'on'` or `'off'`). Such a row
-   * lists `admin` in `allow` too (row 12: `allow: ['inhouse', 'admin'], adminWrite: true`); `allow` alone never lets
-   * an Admin write it.
-   */
-  readonly adminWrite?: true
-  /**
    * A `technical` row an Admin may write only through the connection step rule: the connection was
    * prepared with "an Admin may give the login" on, it waits for a credential now, and the Admin gives exactly the kind it
    * waits for (a sign-in or a key; never a hand-registered app). Rows 165 and 166 only. Such a row lists `admin` in `allow`
@@ -64,10 +58,6 @@ export interface AccessRow {
 export interface AccessObject {
   /** `personal` and `ownerObject`: the member id that owns the record. */
   ownerId?: string
-  /** `adminWrite`: the setting key being written. */
-  settingKey?: string
-  /** `adminWrite`: the value being written. */
-  value?: unknown
   /**
    * `adminStep`: the connection as the hub answered it just now, and what the Admin gives. `waitsFor` is the
    * credential the connection waits for (`signin` in `waiting_signin` or `sign_in_again` on a sign-in path, `key` in
@@ -87,7 +77,7 @@ export interface ConnectionStep {
 export type ForbiddenReason = 'admin_read_only' | 'not_owner'
 
 /**
- * - `objectCheck: 'required'`: the row's rule needs the object (a `personal` row, an Admin on an `adminWrite` row) and
+ * - `objectCheck: 'required'`: the row's rule needs the object (a `personal` row, an Admin on an `adminStep` row) and
  *   none was given; api.ts hands the handler `requireObject` and records each call's outcome: any refusal answers 403
  *   whatever the handler returned, and a 2xx needs at least one passing call (none: 500 and one log line). The 403
  *   only fixes the answer: it can't undo a write the handler committed after swallowing a refusal, so a handler must
@@ -115,16 +105,12 @@ export interface AccessRefused extends Error {
   readonly reason?: ForbiddenReason
 }
 
-/**
- * Each `CanKey`'s row (the values live beside the rows in server/access-matrix.ts). `as: 'adminWrite'` evaluates the
- * row with an object an Admin's allowed write has (`{ settingKey: 'tm:<id>:on', value: 'off' }`).
- */
-export type CanRows = Record<CanKey, { readonly method: Method; readonly pattern: string; readonly as?: 'adminWrite' }>
+/** Each `CanKey`'s row (the values live beside the rows in server/access-matrix.ts). */
+export type CanRows = Record<CanKey, { readonly method: Method; readonly pattern: string }>
 
 /**
- * `me().can`: each `CanKey` evaluated through `checkAccess` on its row. A decision still marked
- * `objectCheck: 'required'` counts as **false**: only `as: 'adminWrite'` supplies an object, so an Admin gets
- * `editTechnical` false and `switchModel` true on row 12, as the server answers.
+ * `me().can`: each `CanKey` evaluated through `checkAccess` on its row, with no object. A decision still marked
+ * `objectCheck: 'required'` counts as **false**.
  */
 export type CanFor = (principal: Principal, rows: readonly AccessRow[], canRows: CanRows, nowMs: number) => Record<CanKey, boolean>
 
@@ -145,12 +131,6 @@ const OK: AccessDecision = { ok: true }
 const NO: AccessDecision = { refused: 'forbidden' }
 const OBJECT_REQUIRED: AccessDecision = { ok: true, objectCheck: 'required' }
 
-/** The only technical write an Admin may make: switching a model off or back on (decision 27a). */
-const ADMIN_WRITE_KEY = /^tm:[^:]+:on$/
-
-/** The values an Admin may write to an `ADMIN_WRITE_KEY` key. */
-const ADMIN_WRITE_VALUES: readonly unknown[] = ['on', 'off']
-
 /**
  * The connection step rule (`adminStep`, N40): the right is on, the connection waits for a credential, and the Admin
  * gives exactly that kind. Checked by value (`=== true`), so a missing or odd field refuses.
@@ -160,9 +140,6 @@ export function adminStepAllowed(step: unknown): boolean {
   const s = step as Partial<Record<keyof ConnectionStep, unknown>>
   return s.adminMaySignIn === true && (s.gives === 'signin' || s.gives === 'key') && s.waitsFor === s.gives
 }
-
-/** An object an Admin's allowed `adminWrite` write has, for `canFor` (`as: 'adminWrite'`). */
-export const ADMIN_WRITE_OBJECT: AccessObject = { settingKey: 'tm:any:on', value: 'off' }
 
 /** A row whose object belongs to one member: `personal`, or a `brand_data` row flagged `ownerObject`. */
 const ownedRow = (row: AccessRow) => row.class === 'personal' || (row.class === 'brand_data' && row.ownerObject === true)
@@ -201,17 +178,13 @@ export const checkAccess: CheckAccess = (principal, row, object) => {
   const role = principal.role
   if (!row.allow.includes(role)) return row.class === 'technical' && !read && role === 'admin' ? { refused: 'forbidden', reason: 'admin_read_only' } : NO
   if (row.class === 'technical' && !read) {
-    // A Member never writes technical; an Admin only on an `adminWrite` or `adminStep` row, and only through the object rule.
+    // A Member never writes technical; an Admin writes a row that lists it, an `adminStep` row only through the step rule.
     if (role !== 'admin') return NO
     if (row.adminStep) {
       if (object === undefined) return OBJECT_REQUIRED
       return adminStepAllowed(object.step) ? OK : { refused: 'forbidden', reason: 'admin_read_only' }
     }
-    if (!row.adminWrite) return { refused: 'forbidden', reason: 'admin_read_only' }
-    if (object === undefined) return OBJECT_REQUIRED
-    return typeof object.settingKey === 'string' && ADMIN_WRITE_KEY.test(object.settingKey) && ADMIN_WRITE_VALUES.includes(object.value)
-      ? OK
-      : { refused: 'forbidden', reason: 'admin_read_only' }
+    return OK
   }
   return ownedRow(row) ? owner(object, principal.memberId) : OK
 }
@@ -260,7 +233,7 @@ export const canFor: CanFor = (principal, rows, canRows, nowMs) => {
   for (const key of Object.keys(canRows) as CanKey[]) {
     const want = canRows[key]
     const row = rowFor(rows, want.method, want.pattern)
-    const d = row && checkAccess(principal, row, want.as === 'adminWrite' ? ADMIN_WRITE_OBJECT : undefined, nowMs)
+    const d = row && checkAccess(principal, row, undefined, nowMs)
     out[key] = !!d && 'ok' in d && !d.objectCheck
   }
   return out

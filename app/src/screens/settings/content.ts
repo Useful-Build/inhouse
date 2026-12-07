@@ -3,9 +3,9 @@ import type { AvailableChannel, NotifyChannelList } from '../../agent/types'
 import type { NotifyChannel, NotifyPosting } from '../../../shared/contract/notify-slack'
 import type { AgentData, AgentState, AuditLine, CanKey, Me, MemberRecord, MemberRole, MemoryLine, Money } from '../../agent/types'
 import { AgentError } from '../../agent/types'
-import { CONFLICT, FORBIDDEN, REASON, overCeilingText } from '../../../shared/contract/error-codes'
+import { CONFLICT, FORBIDDEN, REASON } from '../../../shared/contract/error-codes'
 import type { WaitingState } from './waiting-list'
-import { EFFORTS, defaultModeId, dollarsIn, modeEffortKey, modeOnKey, thinkingModes, usageCap } from '../../state/derive'
+import { EFFORTS, defaultModeId, modeEffortKey, modeOnKey, thinkingModes, usageCap } from '../../state/derive'
 import type { Pop } from '../../state/store'
 import { SUPPORT_EMAIL, SUPPORT_NAME } from '../../../shared/support-contact'
 import type { Theme } from '../../lib/theme'
@@ -13,12 +13,12 @@ import { plainSpaces } from '../../agent/clock'
 import { fmtAuditDay, fmtCapSetting, fmtDayWord, fmtMoney, fmtNearDay, fmtSpentSetting, fmtTime, fmtWhen, majorOf, moneyOf, supportedTimeZones } from '../../lib/format'
 import { display, nowOf } from '../../state/display'
 import { AUDIT_CSV_HEADER, csvCell } from '../../../shared/csv'
-import { DEFAULT_JOB_BUDGET_USD, MAX_JOB_BUDGET_USD, MAX_TURNS, MIN_JOB_BUDGET_USD, capOk, webFetchMode } from '../../../shared/contract/settings-table'
+import { DEFAULT_JOB_BUDGET_USD, MAX_JOB_BUDGET_USD, MAX_TURNS, MIN_JOB_BUDGET_USD, webFetchMode } from '../../../shared/contract/settings-table'
 import type { WebFetchMode } from '../../../shared/contract/settings-table'
 import { dataExportFileName, nextCleanupMs } from '../../../shared/contract/data-access'
 import { demoExport } from './demo-export'
 import type { SpendInfo } from './SpendBar'
-import { ceilingDollars, spendMeter } from './spend-meter'
+import { spendMeter } from './spend-meter'
 
 export type RowKind = 'select' | 'text' | 'value' | 'button' | 'toggle' | 'mode' | 'photo'
 export interface Row {
@@ -55,8 +55,6 @@ export interface Row {
   avatar?: { who: string; at: 'row' | 'control' }
   /** A `text` row's kind of value: checked when the field loses focus, and not saved while it is wrong. */
   type?: FieldType
-  /** A `money` row's most, as money text: the Inhouse ceiling on the monthly cap. The field refuses a bigger amount under itself. */
-  limit?: string
   /** A `select` row saved some way other than a setting (a member's role is its own call): runs instead of `setSetting(key, value)`. */
   save?: (value: string) => void
   /** A `select` row: the question to ask before saving this value, or null to save it straight away. */
@@ -75,8 +73,8 @@ export interface Row {
 
 /** `jobBudget` is a money field held between the ledger's start hold and the Inhouse ceiling (`s:job_cap`). */
 export type FieldType = 'money' | 'jobBudget' | 'email'
-/** What's wrong with a typed field's value, or the value to save. `limit` is the most a money field takes when the Inhouse team set one (the monthly cap's ceiling). */
-export function checkField(type: FieldType, raw: string, limit?: string): { error: string } | { value: string } {
+/** What's wrong with a typed field's value, or the value to save. */
+export function checkField(type: FieldType, raw: string): { error: string } | { value: string } {
   const v = raw.trim()
   if (type === 'email') return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? { value: v } : { error: 'Enter an email address, like name@company.com.' }
   const usd = (n: number) => fmtMoney(moneyOf(n, FIELD_CURRENCY), display())
@@ -88,9 +86,6 @@ export function checkField(type: FieldType, raw: string, limit?: string): { erro
   if (!(n > 0)) return { error: wrong }
   if (job && (n < MIN_JOB_BUDGET_USD || n > MAX_JOB_BUDGET_USD)) return { error: wrong }
   if (n > MONEY_MAX) return { error: `Enter an amount up to ${usd(MONEY_MAX)}.` }
-  // A cap above the Inhouse ceiling is refused here, under the field, in the words the server's refusal uses.
-  const most = limit !== undefined && capOk(limit) ? dollarsIn(limit) : null
-  if (type === 'money' && most !== null && n > most) return { error: overCeilingText(limit, true) }
   // Whole dollars stay whole ("$320"); cents always show two digits ("$300.50"); no thousands separator.
   return { value: fmtMoney(moneyOf(n, FIELD_CURRENCY), display(), { grouping: false }) }
 }
@@ -102,7 +97,7 @@ const MONEY_MAX = 100_000
 export interface Section { label: string; rows: Row[]; caption?: string; empty?: string
   /** The Websites list (WebsiteList.tsx) draws this section: the saved list, and whether the Inhouse team set any public website. */
   websites?: { saved: string; open: boolean }
-  /** The spend bar (SpendBar.tsx) draws this section: this month's spend against the cap and the Inhouse ceiling. */
+  /** The spend bar (SpendBar.tsx) draws this section: this month's spend against the cap. */
   spend?: SpendInfo }
 /** `keywords`: what the settings search matches on a page drawn by its own component (no rows to match). */
 export interface Page { title: string; sections: Section[]; keywords?: string }
@@ -313,9 +308,6 @@ export function exportRefused(e: unknown): string {
   return "The export didn't start. Try again in a minute."
 }
 
-/** The cap row's extra words when the Inhouse team set a spending ceiling (`s:cap_ceiling`): nothing when it is unset or isn't money. */
-export const capCeilingWords = (ceiling: string | undefined): string =>
-  ceiling !== undefined && capOk(ceiling) ? ` Your plan allows up to ${ceiling} a month.` : ''
 
 /**
  * What the Read web pages row says (the default is the list), from the Inhouse team's
@@ -379,14 +371,13 @@ export function settingsPage(tab: string, env: Env): Page {
   const sel = (title: string, desc: string, key: string, def: string, options: string[], need = 0) => ({ ...SEL(title, desc, key, saved[key] ?? def, options, need), defaultValue: def })
   const txt = (title: string, desc: string, key: string, def: string, need = 0) => ({ ...TXT(title, desc, key, saved[key] ?? def, need), defaultValue: def })
   const fetchWords = webFetchWords(saved['t:webfetch_mode'])
-  // The spend bar: this month's spend against the cap the ledger enforces (the typed cap under the Inhouse ceiling).
+  // The spend bar: this month's spend against the cap the ledger enforces.
   const spendInfo = (): SpendInfo => {
     const cap = usageCap({ agent, data })
-    const ceiling = ceilingDollars(saved['s:cap_ceiling'])
     return {
-      month: usage.month, spent: fmtSpentSetting(env.spent, d0), cap: fmtMoney(cap, d0), ceiling: ceiling === null ? null : fmtMoney(moneyOf(ceiling, cap.currency), d0),
+      month: usage.month, spent: fmtSpentSetting(env.spent, d0), cap: fmtMoney(cap, d0),
       // The server's capReached counts only for the cap it read (a cap changed since is the bar's own arithmetic).
-      meter: spendMeter(majorOf(env.spent), majorOf(cap), ceiling, dollarsIn(saved['s:cap']),
+      meter: spendMeter(majorOf(env.spent), majorOf(cap),
         usage.capReached === true && usage.cap.minor === cap.minor && usage.cap.currency === cap.currency),
     }
   }
@@ -466,7 +457,7 @@ export function settingsPage(tab: string, env: Env): Page {
     ] },
     'team-spend': { title: 'Spending cap', sections: [
       { label: 'This month so far', rows: [], spend: spendInfo() },
-      { label: 'This month', rows: [{ ...txt('Monthly cap', `Chats, routines and jobs pause when the cap is reached.${capCeilingWords(saved['s:cap_ceiling'])}`, 's:cap', fmtCapSetting(usage.cap, d0)), type: 'money', ...(capOk(saved['s:cap_ceiling'] ?? '') ? { limit: saved['s:cap_ceiling'] } : {}) }, { ...txt('Job budget', `A long job stops once it has spent this. It can go a little over. Up to ${fmtMoney(moneyOf(MAX_JOB_BUDGET_USD, FIELD_CURRENCY), d0)}.`, 's:job_cap', fmtMoney(moneyOf(DEFAULT_JOB_BUDGET_USD, FIELD_CURRENCY), d0, { grouping: false })), type: 'jobBudget', keywords: 'job budget per job max' }, sel('Alert at', 'Admins get an email.', 's:alert', `${usage.alertAt}%`, ['50%', '70%', '80%', '90%', '100%']), sel('Show amounts in', 'The currency used for amounts in reports and emails.', 's:currency', 'USD ($)', ['USD ($)', 'GBP (£)', 'EUR (€)', 'CAD ($)', 'AUD ($)'])] },
+      { label: 'This month', rows: [{ ...txt('Monthly cap', 'Chats, routines and jobs pause when the cap is reached.', 's:cap', fmtCapSetting(usage.cap, d0)), type: 'money' }, { ...txt('Job budget', `A long job stops once it has spent this. It can go a little over. Up to ${fmtMoney(moneyOf(MAX_JOB_BUDGET_USD, FIELD_CURRENCY), d0)}.`, 's:job_cap', fmtMoney(moneyOf(DEFAULT_JOB_BUDGET_USD, FIELD_CURRENCY), d0, { grouping: false })), type: 'jobBudget', keywords: 'job budget per job max' }, sel('Alert at', 'Admins get an email.', 's:alert', `${usage.alertAt}%`, ['50%', '70%', '80%', '90%', '100%']), sel('Show amounts in', 'The currency used for amounts in reports and emails.', 's:currency', 'USD ($)', ['USD ($)', 'GBP (£)', 'EUR (€)', 'CAD ($)', 'AUD ($)'])] },
       // The one stop for everything at once, next to the cap that stops it by itself.
       // Pause and Resume are Admin and Inhouse team only (access-matrix rows 36 and 37). `editBrandSettings` is the `me().can` key
       // with the same class and allow list (row 10, pause-can.test.ts); a Member sees no button instead of one the server refuses.

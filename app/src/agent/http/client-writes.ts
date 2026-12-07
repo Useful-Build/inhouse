@@ -128,7 +128,6 @@ export class HttpAgentWrites extends HttpAgentReads {
         // Read when it is sent: after the write before it in the queue has answered. The name's rev is the member row's latest known one.
         const ifRev = key === 'g:name' && meId ? this.revOfRow(meId) : this.s.revs[key] ?? 0
         return this.http.call({ method: 'PUT', path: `/api/settings/${row.scope}/${encodeURIComponent(key)}`, schema: 'setting', json: k.BODIES.settingWrite.parse({ value, ifRev }) })
-          .catch((e: unknown) => { throw HttpAgent.settingRefusal(e, this.s.state.settings['s:cap_ceiling']) })
       },
       done: (s, rec, others) => (others || this.valueOf(s, key) === value ? put(s, rec, others) : { ...s, revs: { ...s.revs, [key]: rec.rev } }),
       undo: (s, _before, others) => (others || this.valueOf(s, key) !== value ? s : this.withValue(s, key, (this.confirmed.get(record) ?? null) as SettingValue)),
@@ -138,7 +137,7 @@ export class HttpAgentWrites extends HttpAgentReads {
       },
       // The name is on the member's record too: its rev and the account menu's name moved.
       after: key === 'g:name' ? async () => { await Promise.all([this.refreshMembers(), this.refreshMe()]) }
-        : key === 's:cap' || key === 's:alert' || key === 's:cap_ceiling' ? () => this.refreshUsage()
+        : key === 's:cap' || key === 's:alert' ? () => this.refreshUsage()
           // A model's switch or effort changes what route 38 lists.
           : /^tm:[^:]+:(on|effort)$/.test(key) ? () => this.refreshModels() : undefined,
     })

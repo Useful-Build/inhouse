@@ -1,9 +1,9 @@
-// Stage 1 M3-C on the test build: routes 150 and 151, the Inhouse ceiling, through the real Worker and its
+// Stage 1 M3-C on the test build: routes 150 and 151, the ceiling, through the real Worker and its
 // access matrix. The test build is the one build that compiles the ceiling's edit switch in and turns it on; the
 // product-shaped refusal (`writes_off`) is proven in server/api/ceiling.test.ts, where the build can be stood in for.
 // It would fail if:
-//  - a member read the ceiling, or an admin or a member changed it;
-//  - the Inhouse team's change didn't land at its `rev`, a stale one changed anything, or a change left no line;
+//  - a member read or changed the ceiling, or an admin couldn't change it;
+//  - an admin's or the Inhouse team's change didn't land at its `rev`, a stale one changed anything, or a change left no line;
 //  - lowering a value didn't raise `lowered_rev`, or raising one did;
 //  - the Slack channel list didn't say whether posting is on, or showed a limit other than the smaller of the alerts
 //    grant's own (50 a day) and the ceiling's daily maximum.
@@ -42,7 +42,7 @@ async function rowOf(request: APIRequestContext, operation: string, who = inhous
 const put = (request: APIRequestContext, who: ReturnType<typeof actor>, operation: string, body: unknown) =>
   call(request, who, 'PUT', `/api/ceiling/${operation}`, { json: body })
 
-test('the Inhouse team and admins read every operation; a member is refused', async ({ request }) => {
+test('the Inhouse team and admins read every operation, each offered the edit; a member is refused', async ({ request }) => {
   const team = await call(request, inhouse, 'GET', '/api/ceiling')
   expect(team.status, team.text).toBe(200)
   expect(team.json).toMatchObject({ can: { edit: true }, writesOff: false })
@@ -50,16 +50,27 @@ test('the Inhouse team and admins read every operation; a member is refused', as
   expect(ops).toEqual(expect.arrayContaining([OP, POST, 'shopify.order.tag_add', 'shopify.order.tag_remove']))
   const forAdmin = await call(request, admin, 'GET', '/api/ceiling')
   expect(forAdmin.status, forAdmin.text).toBe(200)
-  expect(forAdmin.json).toMatchObject({ can: { edit: false }, writesOff: false })
+  expect(forAdmin.json).toMatchObject({ can: { edit: true }, writesOff: false })
   expectError(await call(request, member, 'GET', '/api/ceiling'), 403, 'forbidden')
 })
 
-test('an admin and a member are refused a change, and nothing changes', async ({ request }) => {
+test('a member is refused a change, and nothing changes', async ({ request }) => {
   const before = await rowOf(request, OP)
-  // A technical route: an admin reads it, so a write is refused as read-only; a member is refused outright.
-  expectError(await put(request, admin, OP, { ...values(), ifRev: before.rev }), 403, 'forbidden', 'admin_read_only')
   expectError(await put(request, member, OP, { ...values(), ifRev: before.rev }), 403, 'forbidden')
   expect(await rowOf(request, OP)).toEqual(before)
+})
+
+test('an admin changes one operation at its rev, with its line, and puts it back', async ({ request }) => {
+  const { memberId } = (await call(request, admin, 'GET', '/api/me')).json as { memberId: string }
+  const start = await rowOf(request, OP, admin)
+  const mark = auditMax()
+  const on = await put(request, admin, OP, { ...values({ perDayMax: 20 }), ifRev: start.rev })
+  expect(on.status, on.text).toBe(200)
+  expect(on.json).toMatchObject({ operation: OP, enabled: true, perDayMax: 20, rev: start.rev! + 1, updatedBy: memberId })
+  const back = await put(request, admin, OP, { ...values({ enabled: false }), ifRev: on.json.rev })
+  expect(back.status, back.text).toBe(200)
+  const lines = auditAfter(mark).filter(l => l.action === 'ceiling.changed')
+  expect(lines.map(l => [l.actor_id, JSON.parse(l.args_json).operation, JSON.parse(l.args_json).new.enabled])).toEqual([[memberId, OP, true], [memberId, OP, false]])
 })
 
 test('the Inhouse team changes one operation at its rev; a stale rev changes nothing; each change has its line', async ({ request }) => {

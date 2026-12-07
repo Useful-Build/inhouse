@@ -106,10 +106,13 @@ describe('brand data and the Inhouse team (one door)', () => {
 })
 
 describe('the object check', () => {
+  // A personal row, as the Admin: their own object passes, another member's is refused `not_owner`.
   const put = async (handler: Handler) => {
-    const { call } = setup({ handlers: { 'PUT /api/settings/technical/:key': handler } })
-    return call(BRAND.origin, '/api/settings/technical/tm:gpt:on', { method: 'PUT', headers: { 'Cf-Access-Jwt-Assertion': await as('admin'), Origin: BRAND.origin } })
+    const { call } = setup({ handlers: { 'PUT /api/settings/personal/:key': handler } })
+    return call(BRAND.origin, '/api/settings/personal/k', { method: 'PUT', headers: { 'Cf-Access-Jwt-Assertion': await as('admin'), Origin: BRAND.origin } })
   }
+  const OTHERS = { ownerId: 'm_member' }
+  const OWN = { ownerId: 'm_admin' }
   it('turns a 2xx from a handler that never called requireObject into 500', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     expect((await put(ok)).status).toBe(500)
@@ -117,31 +120,31 @@ describe('the object check', () => {
   })
   it('answers 403 when the handler swallows a refusal and writes anyway', async () => {
     const res = await put(async c => {
-      try { c.access.requireObject({ settingKey: c.params.key, value: 'maybe' }) } catch { /* the bug under test */ }
+      try { c.access.requireObject(OTHERS) } catch { /* the bug under test */ }
       return apiJson({ wrote: true })
     })
     expect(res.status).toBe(403)
-    expect(await res.json()).toEqual({ error: { code: 'forbidden', reason: 'admin_read_only' } })
+    expect(await res.json()).toEqual({ error: { code: 'forbidden', reason: 'not_owner' } })
   })
   it('closes the stores at the refusal: a handler that swallows it and then writes stores nothing', async () => {
     const s = fakeStores({ people: { admin: { role: 'admin' } } })
     let thrown: unknown
-    const { call } = setup({ stores: s, handlers: { 'PUT /api/settings/technical/:key': async c => {
-      try { c.access.requireObject({ settingKey: c.params.key, value: 'maybe' }) } catch { /* the bug under test */ }
+    const { call } = setup({ stores: s, handlers: { 'PUT /api/settings/personal/:key': async c => {
+      try { c.access.requireObject(OTHERS) } catch { /* the bug under test */ }
       try {
         await c.stores!.members.resolveInhouse({ subject: 's', email: 'x@example.test', requestId: c.requestId, nowMs: c.nowMs })
       } catch (err) { thrown = err }
       return apiJson({ wrote: true })
     } } })
-    const res = await call(BRAND.origin, '/api/settings/technical/tm:gpt:on', { method: 'PUT', headers: { 'Cf-Access-Jwt-Assertion': await as('admin'), Origin: BRAND.origin } })
+    const res = await call(BRAND.origin, '/api/settings/personal/k', { method: 'PUT', headers: { 'Cf-Access-Jwt-Assertion': await as('admin'), Origin: BRAND.origin } })
     expect(thrown).toBeInstanceOf(StoresClosedError)
     expect(s.calls.resolveInhouse).toEqual([])
     expect(res.status).toBe(403)
-    expect(await res.json()).toEqual({ error: { code: 'forbidden', reason: 'admin_read_only' } })
+    expect(await res.json()).toEqual({ error: { code: 'forbidden', reason: 'not_owner' } })
   })
   it('answers 403, not 500, when the closed store throws out of the handler', async () => {
     const res = await put(async c => {
-      try { c.access.requireObject({ settingKey: c.params.key, value: 'maybe' }) } catch { /* the bug under test */ }
+      try { c.access.requireObject(OTHERS) } catch { /* the bug under test */ }
       await c.stores!.members.profile('m_x')
       return apiJson({})
     })
@@ -150,17 +153,17 @@ describe('the object check', () => {
   it('a spread of the stores still reaches a method, and still closes at the refusal', async () => {
     const s = fakeStores({ people: { admin: { role: 'admin' } } })
     let seen: { keys: string[]; has: boolean; before: unknown; after: unknown } | undefined
-    const { call } = setup({ stores: s, handlers: { 'PUT /api/settings/technical/:key': async c => {
+    const { call } = setup({ stores: s, handlers: { 'PUT /api/settings/personal/:key': async c => {
       const spread = { ...c.stores! }
       const members = { ...spread.members }
       const before = await members.profile('m_x')
-      try { c.access.requireObject({ settingKey: c.params.key, value: 'maybe' }) } catch { /* the bug under test */ }
+      try { c.access.requireObject(OTHERS) } catch { /* the bug under test */ }
       let after: unknown
       try { await members.profile('m_y') } catch (err) { after = err }
       seen = { keys: Object.keys(c.stores!).sort(), has: 'members' in c.stores!, before, after }
       return apiJson({})
     } } })
-    const res = await call(BRAND.origin, '/api/settings/technical/tm:gpt:on', { method: 'PUT', headers: { 'Cf-Access-Jwt-Assertion': await as('admin'), Origin: BRAND.origin } })
+    const res = await call(BRAND.origin, '/api/settings/personal/k', { method: 'PUT', headers: { 'Cf-Access-Jwt-Assertion': await as('admin'), Origin: BRAND.origin } })
     expect(res.status).toBe(403)
     expect(seen?.keys).toEqual(['members'])
     expect(seen?.has).toBe(true)
@@ -170,7 +173,7 @@ describe('the object check', () => {
   it('leaves the stores open while no check has refused', async () => {
     const res = await put(async c => {
       const before = await c.stores!.members.profile('m_x')
-      c.access.requireObject({ settingKey: c.params.key, value: 'off' })
+      c.access.requireObject(OWN)
       return apiJson({ before, after: await c.stores!.members.profile('m_y') })
     })
     expect(res.status).toBe(200)
@@ -191,11 +194,11 @@ describe('the object check', () => {
     }
     vi.restoreAllMocks()
   })
-  it('answers 403 admin_read_only when the object fails, and 200 when it passes', async () => {
-    const refused = await put(async c => { c.access.requireObject({ settingKey: c.params.key, value: 'maybe' }); return apiJson({}) })
+  it('answers 403 not_owner when the object fails, and 200 when it passes', async () => {
+    const refused = await put(async c => { c.access.requireObject(OTHERS); return apiJson({}) })
     expect(refused.status).toBe(403)
-    expect(await refused.json()).toEqual({ error: { code: 'forbidden', reason: 'admin_read_only' } })
-    expect((await put(async c => { c.access.requireObject({ settingKey: c.params.key, value: 'off' }); return apiJson({}) })).status).toBe(200)
+    expect(await refused.json()).toEqual({ error: { code: 'forbidden', reason: 'not_owner' } })
+    expect((await put(async c => { c.access.requireObject(OWN); return apiJson({}) })).status).toBe(200)
   })
   it('lets only the owner through a personal row', async () => {
     const handler: Handler = async c => { c.access.requireObject({ ownerId: 'm_member' }); return apiJson({}) }
@@ -297,7 +300,7 @@ describe('the committed route table (server/routes.ts)', () => {
     const res = await committed()(BRAND.origin, '/api/me', { headers: { 'Cf-Access-Jwt-Assertion': await as('admin') } })
     expect(res.status).toBe(200)
     const me = MeSchema.parse(await res.json())
-    expect(me).toMatchObject({ memberId: 'm_admin', role: 'admin', can: { invite: true, switchModel: true, editTechnical: false } })
+    expect(me).toMatchObject({ memberId: 'm_admin', role: 'admin', can: { invite: true, editTechnical: true } })
   })
   it('refuses a Member on an admin row with 403 before its handler (every route has its handler now: W2 PR 2 and PR 3)', async () => {
     const call = committed()

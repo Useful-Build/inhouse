@@ -15,8 +15,6 @@ export interface Design {
   class: 'open' | 'baseline' | 'brand_data' | 'personal' | 'technical' | 'report' | 'webhook'
   allow: readonly Role[]
   services: readonly ('monitor' | 'smoke' | 'release')[]
-  /** Row 12 only: an Admin may write, through the object rule. */
-  adminWrite: boolean
   /** Stage 1 M4-X, rows 165 and 166: an Admin may write only through the connection step rule (the handler's object check). */
   adminStep: boolean
   /** A chat read, each object one member's (p3-design section 3). */
@@ -38,11 +36,11 @@ export interface RouteCase {
 
 const NO_MEMBER = 'm_e2e_nobody'
 
-const d = (cls: Design['class'], allow: Role[], services: Design['services'] = [], adminWrite = false, ownerObject = false, adminStep = false): Design => ({ class: cls, allow, services, adminWrite, adminStep, ownerObject })
+const d = (cls: Design['class'], allow: Role[], services: Design['services'] = [], ownerObject = false, adminStep = false): Design => ({ class: cls, allow, services, adminStep, ownerObject })
 /** Stage 1 M4-X's two `adminStep` rows (165 and 166). */
-const step = (): Design => d('technical', ['admin', 'inhouse'], [], false, false, true)
+const step = (): Design => d('technical', ['admin', 'inhouse'], [], false, true)
 /** P3's chat reads (p3-design section 3): `ownerObject`. */
-const owned = (allow: Role[], services: Design['services'] = []): Design => d('brand_data', allow, services, false, true)
+const owned = (allow: Role[], services: Design['services'] = []): Design => d('brand_data', allow, services, true)
 const NO_CHAT = 'c_e2e_nobody'
 /**
  * A memory id of the right shape (`mem_` + 22) that names nothing. Sent with a valid body, routes 44 and 45 get past the
@@ -80,7 +78,7 @@ export const CASES: Record<string, RouteCase> = {
   'GET /api/settings/brand': { design: d('baseline', ALL, ['smoke']), path: '/api/settings/brand', passes: 200 },
   'PUT /api/settings/brand/:key': { design: d('baseline', ['admin', 'inhouse']), path: '/api/settings/brand/g:tz', json: {}, passes: 400 },
   'GET /api/settings/technical': { design: d('technical', ALL), path: '/api/settings/technical', passes: 200 },
-  'PUT /api/settings/technical/:key': { design: d('technical', ['inhouse', 'admin'], [], true), path: '/api/settings/technical/stage', json: {}, passes: 400 },
+  'PUT /api/settings/technical/:key': { design: d('technical', ['inhouse', 'admin']), path: '/api/settings/technical/stage', json: {}, passes: 400 },
   'PUT /api/photo': { design: d('personal', PEOPLE), path: '/api/photo', bytes: { content: Buffer.from('not an image'), contentType: 'image/png' }, passes: 400 },
   'DELETE /api/photo': { design: d('personal', PEOPLE), path: '/api/photo', passes: 200 },
   'POST /api/dictation': { design: d('personal', PEOPLE), path: '/api/dictation', bytes: { content: Buffer.from('not a wav'), contentType: 'audio/wav' }, passes: 400 },
@@ -215,11 +213,11 @@ export const CASES: Record<string, RouteCase> = {
   // Brand people only. An answer to a question nobody asked: 404, nothing written.
   'GET /api/questions': { design: d('baseline', PEOPLE), path: '/api/questions', passes: 200 },
   'POST /api/questions/:id/answer': { design: d('baseline', PEOPLE), path: `/api/questions/${NO_QUESTION}/answer`, json: { choice: 'Yes' }, passes: 404 },
-  // The Inhouse team and admins read; the Inhouse team alone writes (editing is on in the test build).
+  // Admins and the Inhouse team read and write (editing is on in the test build).
   // A whole valid row for a key that names no operation: 404, nothing written.
   'GET /api/ceiling': { design: d('technical', ['admin', 'inhouse']), path: '/api/ceiling', passes: 200 },
   'PUT /api/ceiling/:operation': {
-    design: d('technical', ['inhouse']), path: '/api/ceiling/e2e.nobody',
+    design: d('technical', ['admin', 'inhouse']), path: '/api/ceiling/e2e.nobody',
     json: { enabled: false, perDayMax: 1, unitsMax: 1, bulkThreshold: 1, batchMax: 1, ifRev: null }, passes: 404,
   },
   // Stage 1 M4 (section 6; M4-R2, M4-D, M4-L), rows 160 to 169 and 171: a tool connected by address. Connections are on in

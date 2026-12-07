@@ -28,7 +28,7 @@ const FIXED_UNDER_100 = {
   'server/api/audit.test.ts': 1,
   'server/api/members.test.ts': 2,
   'server/api/photo.test.ts': 1,
-  'server/api/settings.test.ts': 4,
+  'server/api/settings.test.ts': 3,
   'server/api/tool-connections/credential.property.test.ts': 1,
   'server/brand-skills/skill-caps.property.test.ts': 1,
   'server/db/members.test.ts': 3,

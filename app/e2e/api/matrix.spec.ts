@@ -42,17 +42,15 @@ function verdict(row: Row, who: Principal): Verdict {
       default: return { allowed: false } // personal: never Inhouse
     }
   }
-  // A person: the design's allow list names the role. Admin's technical write goes on to the object rule (adminWrite).
+  // A person: the design's allow list names the role.
   const role = who === 'admin' ? 'admin' : 'member'
   // P5 W1 (route 68, the first technical write that doesn't list admin): an Admin's technical write is refused as
   // read-only, whether or not the row lists admin (p2-design section 3: Member and Admin GET technical rows only).
   if (design.class === 'technical' && !read && role === 'admin' && !design.allow.includes('admin')) return { allowed: false, reason: 'admin_read_only' }
   if (!design.allow.includes(role)) return { allowed: false }
-  // A technical write that lists admin but is neither `adminWrite` nor `adminStep` is refused as read-only too
-  // (p2-design section 3: an Admin writes technical only through an object rule). M4-X's `adminStep` rows (165, 166) let
-  // the Admin through to the handler, whose object check (the connection step) refuses on a real connection; the case's
-  // connection names nothing, so the handler answers before that check.
-  if (design.class === 'technical' && !read && role === 'admin' && !design.adminWrite && !design.adminStep) return { allowed: false, reason: 'admin_read_only' }
+  // An Admin writes a technical row that lists admin. M4-X's `adminStep` rows (165, 166) let the Admin through to the
+  // handler, whose object check (the connection step) refuses on a real connection; the case's connection names nothing,
+  // so the handler answers before that check.
   if (design.class === 'technical' && !read && role === 'member') return { allowed: false }
   return { allowed: true }
 }
@@ -123,26 +121,25 @@ test.describe('what the rows alone do not say', () => {
     expect(aimed.status).toBe(404)
   })
 
-  // `stage` and `tm:fable:on` are literals on purpose: the spec is about them (a technical key, and the one an Admin may switch).
-  test('an Admin can\'t write a technical key, except switching a model off and back on', async ({ request }) => {
+  // `stage` and `tm:fable:on` are literals on purpose: a technical key, and a model's switch. Each is put back after.
+  test('an Admin writes any technical key; a Member writes none', async ({ request }) => {
     const admin = actor('admin')
     const tech = async () => Object.fromEntries((await call(request, admin, 'GET', '/api/settings/technical')).json.items.map((i: { key: string; value: unknown; rev: number }) => [i.key, i])) as Record<string, { value: unknown; rev: number }>
     const before = await tech()
     const stage = await call(request, admin, 'PUT', '/api/settings/technical/stage', { json: { value: 'Act', ifRev: before.stage?.rev ?? 0 } })
-    expectError(stage, 403, 'forbidden', 'admin_read_only')
-    // Clearing the key is neither 'on' nor 'off': refused.
-    const cleared = await call(request, admin, 'PUT', '/api/settings/technical/tm:fable:on', { json: { value: null, ifRev: before['tm:fable:on']?.rev ?? 0 } })
-    expectError(cleared, 403, 'forbidden', 'admin_read_only')
-    expect((await tech()).stage?.value, 'a refused write changes nothing').toBe(before.stage?.value)
+    expect(stage.status, stage.text).toBe(200)
+    expect(stage.json.value).toBe('Act')
+    const restored = await call(request, admin, 'PUT', '/api/settings/technical/stage', { json: { value: before.stage?.value ?? null, ifRev: stage.json.rev } })
+    expect(restored.status, restored.text).toBe(200)
     const off = await call(request, admin, 'PUT', '/api/settings/technical/tm:fable:on', { json: { value: 'off', ifRev: before['tm:fable:on']?.rev ?? 0 } })
     expect(off.status, off.text).toBe(200)
-    expect(off.json.value).toBe('off')
-    // The Admin switches it back on (decision 27a).
     const back = await call(request, admin, 'PUT', '/api/settings/technical/tm:fable:on', { json: { value: 'on', ifRev: off.json.rev } })
     expect(back.status, back.text).toBe(200)
     expect(back.json.value).toBe('on')
-    // A member can't write a technical key at all, not even switching off.
+    // A member can't write a technical key at all, and the refusal changes nothing.
+    expectError(await call(request, actor('memberA'), 'PUT', '/api/settings/technical/stage', { json: { value: 'Run', ifRev: restored.json.rev } }), 403, 'forbidden')
     expectError(await call(request, actor('memberA'), 'PUT', '/api/settings/technical/tm:fable:on', { json: { value: 'off', ifRev: back.json.rev } }), 403, 'forbidden')
+    expect((await tech()).stage?.value ?? null, 'a refused write changes nothing').toBe(before.stage?.value ?? null)
   })
 
   test('the Inhouse team reads baseline routes and technical settings, and no brand data, with no line for any of it (one door)', async ({ request }) => {

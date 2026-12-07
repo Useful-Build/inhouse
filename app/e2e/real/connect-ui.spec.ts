@@ -89,7 +89,7 @@ async function nameIt(page: Page): Promise<string> {
 const detailOf = async (request: APIRequestContext, id: string) => (await call(request, inhouse, 'GET', `/api/tools/connections/${id}`)).json as { state: string; adminMaySignIn: boolean; name: string }
 
 test.describe('who sees it', () => {
-  test('the Inhouse team gets "Connect by address" (and no Request a tool, U-12), and it opens the page; an Admin and a Member get neither the button nor a field', async ({ page, context }) => {
+  test('the Inhouse team gets "Connect by address" (and no Request a tool, U-12), and it opens the page; a Member gets neither the button nor a field', async ({ page, context }) => {
     await signedIn(page, context, 'inhouse', '#/tools')
     // A request to the Inhouse team is a brand person's (U-12, row 81): the team's own Tools page has none.
     await expect(main(page).getByRole('button', { name: 'Connect by address' })).toBeVisible()
@@ -101,7 +101,8 @@ test.describe('who sees it', () => {
     await main(page).getByRole('button', { name: 'Tools' }).first().click()
     await expect(main(page).getByRole('button', { name: 'Connect by address' })).toBeVisible()
 
-    for (const who of ['admin', 'dana'] as const) {
+    // An Admin holds the technical right now (row 12), so the Admin's Tools page is the next change's to settle.
+    for (const who of ['dana'] as const) {
       await signedIn(page, context, who, '#/tools')
       await expect(main(page).getByRole('heading', { level: 1, name: 'Tools' })).toBeVisible()
       await expect(main(page).getByRole('button', { name: 'Request a tool' })).toHaveCount(0)

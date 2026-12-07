@@ -1,14 +1,11 @@
 // @vitest-environment jsdom
 // A typed settings field (the Monthly cap), rendered. Ways it could break, written first:
-//  - the server's over-the-limit refusal is wiped by the agent's rollback of the optimistic value: the message or the
-//    typed amount goes;
-//  - a refused write still says "Saved";
+//  - a refused write still says "Saved", or the agent's rollback wipes what was typed since;
 //  - a saved write, or a change made somewhere else, doesn't show in the field.
 import { act, createElement, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { AgentError } from '../../agent/types'
-import { REASON, overCeilingText } from '../../../shared/contract/error-codes'
 import type { Row } from './content'
 
 const fake = vi.hoisted(() => ({ setSetting: vi.fn(), toast: vi.fn() }))
@@ -23,9 +20,7 @@ const { TypedField } = await import('./TypedField')
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
-const CAP: Row = { title: 'Monthly cap', desc: '', kind: 'text', value: '$200', need: 0, key: 'monthlyCap', type: 'money', limit: '$500' }
-// The server's ceiling was lowered to $300 after the page read $500, so the field's own check lets $450 through.
-const REFUSAL = overCeilingText('$300', true)
+const CAP: Row = { title: 'Monthly cap', desc: '', kind: 'text', value: '$200', need: 0, key: 'monthlyCap', type: 'money' }
 
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
@@ -59,66 +54,6 @@ const refusedWrite = (rejectWith: AgentError) => (key: string, value: string) =>
   store(value)
   return (async () => { await Promise.resolve(); store(CAP.value); throw rejectWith })()
 }
-const overCeiling = new AgentError('invalid', REFUSAL, { reason: REASON.overCeiling })
-
-describe('the server refuses a cap over the plan limit', () => {
-  const expectRefusalKept = () => {
-    expect(message()).toContain(REFUSAL)
-    expect(input().value).toBe('$450')
-    expect(input().getAttribute('aria-invalid')).toBe('true')
-    expect(savedToasts()).toBe(0)
-  }
-
-  test('the rollback and the refusal land in one render: the message and the typed cap stay', async () => {
-    fake.setSetting.mockImplementation(refusedWrite(overCeiling))
-    await type('$450')
-    await act(async () => { enter(); await Promise.resolve(); await Promise.resolve(); await Promise.resolve() })
-    expect(fake.setSetting).toHaveBeenCalledTimes(1)
-    expectRefusalKept()
-  })
-
-  test('the optimistic value shows first, then the rollback and the refusal: the field still holds the typed cap', async () => {
-    let refuse!: () => void
-    fake.setSetting.mockImplementation((_key: string, value: string) => {
-      store(value)
-      return new Promise<void>((_, reject) => { refuse = () => { store(CAP.value); reject(overCeiling) } })
-    })
-    await type('$450')
-    await act(async () => { enter() })
-    expect(input().value).toBe('$450')
-    await act(async () => { refuse(); await Promise.resolve(); await Promise.resolve() })
-    expectRefusalKept()
-  })
-
-  test('leaving the field again after the refusal doesn\'t send the same cap again', async () => {
-    fake.setSetting.mockImplementation(refusedWrite(overCeiling))
-    await type('$450')
-    await act(async () => { enter(); await Promise.resolve(); await Promise.resolve() })
-    await act(async () => { input().dispatchEvent(new FocusEvent('focusout', { bubbles: true })); await Promise.resolve() })
-    expect(fake.setSetting).toHaveBeenCalledTimes(1)
-    expect(message()).toContain(REFUSAL)
-  })
-
-  test('a change made somewhere else after the refusal shows, and the refusal goes', async () => {
-    fake.setSetting.mockImplementation(refusedWrite(overCeiling))
-    await type('$450')
-    await act(async () => { enter(); await Promise.resolve(); await Promise.resolve() })
-    expect(message()).toContain(REFUSAL)
-    await act(async () => store('$275'))
-    expect(input().value).toBe('$275')
-    expect(message()).toBeNull()
-  })
-
-  test('typing again clears the refusal', async () => {
-    fake.setSetting.mockImplementation(refusedWrite(overCeiling))
-    await type('$450')
-    await act(async () => { enter(); await Promise.resolve(); await Promise.resolve() })
-    await type('$250')
-    expect(message()).toBeNull()
-    expect(input().value).toBe('$250')
-  })
-})
-
 describe('other outcomes', () => {
   test('a saved write says "Saved" once it is saved, and the field shows the saved value', async () => {
     let done!: () => void

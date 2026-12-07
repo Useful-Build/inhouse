@@ -2,7 +2,7 @@
 // on desktop and phone. It would fail if:
 //  - the Inhouse team couldn't switch an operation on and set its limits from the page (the test build turns editing on),
 //    the page didn't show the new values after the save, or lowering a limit didn't warn that Always allow ends;
-//  - an admin got a Change button (the page is read-only for them), or a member found the page in the menu;
+//  - an admin got no Change button (they change it like the Inhouse team), or a member found the page in the menu;
 //  - marking a channel for alerts while posting is on didn't say, before the save, that it lets the agent post there
 //    without asking up to the effective daily limit, or the alerts channel's row didn't then say a standing permission
 //    exists, with a way to Always allowed where it is removed;
@@ -84,16 +84,13 @@ test.describe('What the agent can do', () => {
     await expect(row).toContainText('Up to 10 draft orders a day through Always allow, across the team')
   })
 
-  test('an admin reads it with no way to change it', async ({ page, context, request }) => {
+  test('an admin is offered the change on every operation, with no note that someone else sets them', async ({ page, context, request }) => {
     await ceiling(request, OP, true, 30)
     await signedIn(page, context, 'admin', '#/settings/team-ceiling')
     await expect(page.getByRole('heading', { level: 1, name: 'What the agent can do', exact: true })).toBeVisible()
-    await expect(main(page).getByText('The Inhouse team sets these.', { exact: true })).toBeVisible()
+    await expect(main(page).getByText('The Inhouse team sets these.', { exact: true })).toHaveCount(0)
     await expect(rowOf(page, OP)).toContainText('Up to 30 draft orders a day through Always allow, across the team')
-    await expect(main(page).getByRole('button', { name: /^Change: / })).toHaveCount(0)
-    // The master switch for connected tools' writes is the Inhouse team's: an admin reads it, with no switch.
-    await expect(main(page).getByText('Changes in connected tools', { exact: true })).toBeVisible()
-    await expect(main(page).getByRole('switch')).toHaveCount(0)
+    await expect(rowOf(page, OP).getByRole('button', { name: `Change: ${TITLE}` })).toBeVisible()
     await checkBothThemes(page, 'ceiling-admin')
   })
 

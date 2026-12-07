@@ -1,9 +1,9 @@
 // Routes 150 and 151 on real D1 in the Workers runtime. Ways they can fail, written down first:
-//  1. someone other than the Inhouse team changes the ceiling (an admin or a member past the matrix, or a member reading it);
+//  1. a member changes or reads the ceiling (past the matrix too), or an admin can't change it;
 //  2. a change goes through while the kill switch is off (`CEILING_EDIT_ON` false: the test build's switch not compiled in,
 //     or compiled in but not switched on, or the eval build, which runs with the switch on), through the route or
-//     straight through the store; or, with the constant on, the Inhouse team can't change the
-//     ceiling in a deployable build, or an admin or the page's `can.edit` says they can;
+//     straight through the store; or, with the constant on, an admin or the Inhouse team can't change the
+//     ceiling in a deployable build, or the page's `can.edit` says otherwise;
 //  3. a change made against a stale `rev` (or a "create" for a row that exists) changes anything or writes a line;
 //  4. lowering a value doesn't raise `lowered_rev`, or raising one does (an old grant would come back to life);
 //  5. a change and its `ceiling.changed` line don't land together (one without the other), or the line's old and new
@@ -12,7 +12,9 @@
 //     operation added to the table without its words here fails the whole read, or a money
 //     operation's limit isn't said in the connected shop's currency;
 //  7. two changes racing at one `rev` both apply: the writer's own `ifRev` guard, inside the statement, is all that
-//     holds once the store's read has passed.
+//     holds once the store's read has passed;
+//  8. an Admin demoted or removed while a change is on its way still changes a row, writes its line, or is shown the
+//     row as it is now (a 409) instead of a plain refusal.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { CeilingListSchema, CeilingRowSchema } from '../../shared/contract/ceiling.ts'
@@ -37,7 +39,8 @@ const stores = openStores(env)
 const NOW = 1_800_000_000_000
 const IH = 'm_ceiling_ih'
 const inhouse: Principal = { kind: 'inhouse', memberId: IH, subject: 's_ih', requestId: 'r', expMs: 4_102_444_800_000 }
-const admin = personPrincipal('m_ceiling_admin', 'admin')
+const AD = 'm_ceiling_admin'
+const admin = personPrincipal(AD, 'admin')
 const member = personPrincipal('m_ceiling_member', 'member')
 
 /** A build as compiled (the defines the store reads), its env's switch, and `constant` standing in for `CEILING_EDIT_ON` (unset: the real one). */
@@ -68,6 +71,8 @@ const ceilingLines = async (since: number) => (await linesSince(db, since)).filt
 beforeEach(async () => {
   await resetPermissions(db)
   await db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'inhouse', NULL, 'active', 'Inhouse', 0) ON CONFLICT (id) DO NOTHING").bind(IH).run()
+  // Upserted back to an active Admin: a test below demotes or removes them.
+  await db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', 'admin', 'active', 'Admin', 0) ON CONFLICT (id) DO UPDATE SET role = 'admin', status = 'active'").bind(AD).run()
 })
 
 describe('who reaches the routes (failure 1)', () => {
@@ -78,20 +83,15 @@ describe('who reaches the routes (failure 1)', () => {
     expect(checkAccess(admin, get, undefined, NOW)).toEqual({ ok: true })
     expect(checkAccess(member, get, undefined, NOW)).toMatchObject({ refused: 'forbidden' })
   })
-  it('only the Inhouse team writes; an admin and a member are refused', () => {
+  it('admins and the Inhouse team write, with no support grant or object needed; a member is refused plain forbidden', () => {
     const w = row('PUT', '/api/ceiling/:operation')
     expect(checkAccess(inhouse, w, undefined, NOW)).toEqual({ ok: true })
-    expect(checkAccess(admin, w, undefined, NOW)).toMatchObject({ refused: 'forbidden' })
-    expect(checkAccess(member, w, undefined, NOW)).toMatchObject({ refused: 'forbidden' })
+    expect(checkAccess(admin, w, undefined, NOW)).toEqual({ ok: true })
+    expect(checkAccess(member, w, undefined, NOW)).toEqual({ refused: 'forbidden' })
   })
   it('a person who got past the matrix by a wiring bug fails loud and writes nothing', async () => {
-    for (const p of [admin, member]) await expect(put(p, { ...values(), ifRev: null })).rejects.toThrow(/only the Inhouse team/)
+    await expect(put(member, { ...values(), ifRev: null })).rejects.toThrow(/only an Admin or the Inhouse team/)
     expect(await dbRow()).toBeNull()
-  })
-  it("an admin's change is refused by the matrix as `admin_read_only` (a technical row), a member's as plain `forbidden`: the reasons the demo's refusal repeats", () => {
-    const w = row('PUT', '/api/ceiling/:operation')
-    expect(checkAccess(admin, w, undefined, NOW)).toEqual({ refused: 'forbidden', reason: 'admin_read_only' })
-    expect(checkAccess(member, w, undefined, NOW)).toEqual({ refused: 'forbidden' })
   })
 })
 
@@ -108,15 +108,15 @@ describe('editing is on in every build since M3-J (failure 2)', () => {
     ['the test build', ON],
   ]
   for (const [name, build] of ANY) {
-    it(`${name}: the Inhouse team's change goes through with its line; the list offers them the edit, an admin only the read`, async () => {
+    it(`${name}: an admin's change and the Inhouse team's each go through with their line; the list offers both the edit`, async () => {
       const since = await lastLineId(db)
-      const made = await put(inhouse, { ...values(), ifRev: null }, build)
+      const made = await put(admin, { ...values(), ifRev: null }, build)
       expect(made.status).toBe(200)
-      expect(await dbRow()).toMatchObject({ enabled: 1, per_day_max: 200, rev: 1, updated_by: IH })
-      expect(await ceilingLines(since)).toHaveLength(1)
-      expect((await json(await call(inhouse, {}, build))).body).toMatchObject({ can: { edit: true }, writesOff: false })
-      // What the demo's admin view repeats (src/agent/mock-actions.ts `ceiling`): no edit for an admin, and not switched off.
-      expect((await json(await call(admin, {}, build))).body).toMatchObject({ can: { edit: false }, writesOff: false })
+      expect(await dbRow()).toMatchObject({ enabled: 1, per_day_max: 200, rev: 1, updated_by: AD })
+      expect((await put(inhouse, { ...values({ perDayMax: 150 }), ifRev: 1 }, build)).status).toBe(200)
+      expect(await dbRow()).toMatchObject({ per_day_max: 150, rev: 2, updated_by: IH })
+      expect((await ceilingLines(since)).map(l => l.actor_id)).toEqual([AD, IH])
+      for (const who of [admin, inhouse]) expect((await json(await call(who, {}, build))).body).toMatchObject({ can: { edit: true }, writesOff: false })
     })
   }
 })
@@ -131,13 +131,14 @@ describe('the kill switch: `CEILING_EDIT_ON` false refuses every change in a pro
   for (const [name, build] of OFF) {
     it(`${name}: refused writes_off, nothing written, no line; the list says so and offers no edit`, async () => {
       const since = await lastLineId(db)
-      const r = await put(inhouse, { ...values(), ifRev: null }, build)
-      expect(r.status).toBe(403)
-      expect(r.body).toEqual({ error: { code: 'forbidden', reason: 'writes_off' } })
+      for (const who of [admin, inhouse]) {
+        const r = await put(who, { ...values(), ifRev: null }, build)
+        expect(r.status).toBe(403)
+        expect(r.body).toEqual({ error: { code: 'forbidden', reason: 'writes_off' } })
+        expect((await json(await call(who, {}, build))).body).toMatchObject({ can: { edit: false }, writesOff: true })
+      }
       expect(await dbRow()).toBeNull()
       expect(await ceilingLines(since)).toEqual([])
-      const list = await json(await call(inhouse, {}, build))
-      expect(list.body).toMatchObject({ can: { edit: false }, writesOff: true })
     })
     it(`${name}: the store itself refuses, for any caller holding the stores (#520)`, async () => {
       const since = await lastLineId(db)
@@ -267,11 +268,11 @@ describe('the list (failure 6)', () => {
     expect((await refund()).measure).toEqual({ kind: 'money', currency: null })
   })
 
-  it('shows a row as it is, and offers editing to the Inhouse team only, only while editing is on', async () => {
+  it('shows a row as it is, and offers editing to an admin and the Inhouse team while editing is on', async () => {
     await put(inhouse, { ...values({ perDayMax: 120 }), ifRev: null })
     const forAdmin = CeilingListSchema.parse((await json(await call(admin, {}))).body)
     expect(forAdmin.items.find(i => i.operation === TAG)).toMatchObject({ enabled: true, perDayMax: 120, rev: 1 })
-    expect([forAdmin.can.edit, forAdmin.writesOff]).toEqual([false, false])
+    expect([forAdmin.can.edit, forAdmin.writesOff]).toEqual([true, false])
     const forTeam = CeilingListSchema.parse((await json(await call(inhouse, {}))).body)
     expect([forTeam.can.edit, forTeam.writesOff]).toEqual([true, false])
   })
@@ -337,4 +338,52 @@ describe("the writer's own rev guard (failure 7, #521)", () => {
     expect(await dbRow()).toMatchObject({ per_day_max: 150, rev: 2 })
     expect(await ceilingLines(since)).toEqual([])
   })
+})
+
+describe('the writer is still an Admin or the Inhouse team when the change lands (failure 8)', () => {
+  const LOSES = [
+    ['demoted', "UPDATE members SET role = 'member' WHERE id = ?"],
+    ['removed', "UPDATE members SET status = 'removed' WHERE id = ?"],
+  ] as const
+  for (const [how, sql] of LOSES) {
+    it(`an Admin ${how} since the matrix let them through is refused 403 at the matching and a stale rev; no row changes and no line`, async () => {
+      expect((await put(inhouse, { ...values(), ifRev: null })).status).toBe(200)
+      const before = await dbRow()
+      const since = await lastLineId(db)
+      await db.prepare(sql).bind(AD).run()
+      for (const ifRev of [1, 7, null]) {
+        expect(await put(admin, { ...values({ perDayMax: 999 }), ifRev }), String(ifRev)).toEqual({ status: 403, body: { error: { code: 'forbidden' } } })
+      }
+      expect(await dbRow()).toEqual(before)
+      expect(await ceilingLines(since)).toEqual([])
+    })
+
+    it(`an Admin ${how} between the store's read and its batch: the statements themselves write neither the row nor the line`, async () => {
+      expect((await put(inhouse, { ...values(), ifRev: null })).status).toBe(200)
+      const before = await dbRow()
+      const since = await lastLineId(db)
+      let lost = false
+      const losing = new Proxy(db, {
+        get(target, key) {
+          if (key !== 'batch') {
+            const v = Reflect.get(target, key, target) as unknown
+            return typeof v === 'function' ? v.bind(target) : v
+          }
+          return async (stmts: D1PreparedStatement[]) => {
+            if (!lost) {
+              lost = true
+              await target.prepare(sql).bind(AD).run()
+            }
+            return target.batch(stmts)
+          }
+        },
+      })
+      const store = ceilingStore({ db: losing, env: { INHOUSE_TEST_BUILD: '1' }, build: ON })
+      const done = await store.set({ operation: TAG, ifRev: 1, ...values({ perDayMax: 999 }) }, { actorId: AD, requestId: `r-${how}`, nowMs: NOW })
+      expect(lost).toBe(true)
+      expect(done).toEqual({ notWriter: true })
+      expect(await dbRow()).toEqual(before)
+      expect(await ceilingLines(since)).toEqual([])
+    })
+  }
 })

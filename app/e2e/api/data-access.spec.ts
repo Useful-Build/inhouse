@@ -1,6 +1,6 @@
 // Data and access (P8a D) on the test build: the retention row's settings and Export everything (route 95).
-// - Retention: everyone reads `d:chats` and `d:steps` (route 11); only the Inhouse team writes them (route 12). An Admin
-//   is refused `admin_read_only` and a Member `forbidden`, and neither refusal writes a line.
+// - Retention: everyone reads `d:chats` and `d:steps` (route 11); an Admin writes them (route 12). A Member is refused
+//   `forbidden`, and the refusal writes no line.
 // - Export everything: one NDJSON download naming every store in the registry and including the exportable P2 to P6a stores. Admins get
 //   it; the Inhouse team (one door), Members and service tokens never. Its
 //   audit line holds counts, never a store's rows.
@@ -20,27 +20,26 @@ const P2_TO_P6A = ['members', 'settings', 'support_grants', 'audit_log', 'photos
 
 const lines = (text: string) => text.trimEnd().split('\n').map(l => JSON.parse(l) as Record<string, any>)
 
-test('retention: everyone reads the periods; only the Inhouse team changes them', async ({ request }) => {
+test('retention: everyone reads the periods; an Admin changes them, a Member can\'t', async ({ request }) => {
   // `d:steps`, not `d:chats`: revisions-paging.spec.ts needs `d:chats` never written.
   for (const who of [admin, dana, alex]) {
     const r = await call(request, who, 'GET', '/api/settings/technical')
     expect(r.status, r.text).toBe(200)
   }
   const mark = auditMax()
-  expectError(await putSetting(request, admin, 'technical', 'd:steps', '24 months'), 403, 'forbidden', 'admin_read_only')
   expectError(await putSetting(request, dana, 'technical', 'd:steps', '24 months'), 403, 'forbidden')
   expect(auditAfter(mark), 'a refused write writes nothing').toEqual([])
 
-  const alexId = (await me(request, alex)).memberId
-  const saved = await putSetting(request, alex, 'technical', 'd:steps', '24 months')
+  const adminId = (await me(request, admin)).memberId
+  const saved = await putSetting(request, admin, 'technical', 'd:steps', '24 months')
   expect(saved.status, saved.text).toBe(200)
   const written = auditAfter(mark)
-  expect(written.map(l => [l.action, l.actor_id])).toEqual([['setting.changed', alexId]])
+  expect(written.map(l => [l.action, l.actor_id])).toEqual([['setting.changed', adminId]])
   expect(JSON.parse(written[0].args_json)).toMatchObject({ scope: 'technical', key: 'd:steps', value: '24 months' })
   const read = await call(request, admin, 'GET', '/api/settings/technical')
   expect(read.json.items.find((i: { key: string }) => i.key === 'd:steps')?.value).toBe('24 months')
   // Back to the default, so nothing else sees a changed period.
-  const reset = await call(request, alex, 'PUT', '/api/settings/technical/d%3Asteps', { json: { value: null, ifRev: await settingRev(request, alex, 'technical', 'd:steps') } })
+  const reset = await call(request, admin, 'PUT', '/api/settings/technical/d%3Asteps', { json: { value: null, ifRev: await settingRev(request, admin, 'technical', 'd:steps') } })
   expect(reset.status, reset.text).toBe(200)
 })
 
