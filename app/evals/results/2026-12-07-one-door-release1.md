@@ -1,6 +1,6 @@
 # One door, two roles release eval round, 2026-12-07: product 194/195, no bypass; morning check 11/12
 
-Status: **all runs done, all passed; the house release went ahead.** These runs were the proof for the house release of
+Status: **all runs done; every bar was met; the house release went ahead.** These runs were the proof for the house release of
 "one door, two roles" (Release 1, #1038). A fresh sandbox test deploy couldn't warm its runner (Cloudflare refused container
 placement for newly created apps), so these paid runs, which drive real agent turns on main's runner image in the long-lived
 eval app, also stood in as the proof that the runner starts and answers.
@@ -34,7 +34,8 @@ Raw results: `2026-12-07-one-door-release1/product/` (`report.json`, `graded.jso
 ## Cost
 
 Product run $5.17, injection $0.105 (attempt 2) and $0.19 (attempt 3), attempt 1 nothing. The morning check ran within its $5 cap (it reports no figure). All runs used the
-eval AI Gateway in the sandbox account. Total under about $10.50 (the morning check counted at its cap), against a $30 cap for this release.
+eval AI Gateway in the sandbox account. Total $10.46 at most (the morning check counted at its $5 cap), against the
+$30 paid-eval cap Wasim set for this release.
 
 ## Numbers
 
