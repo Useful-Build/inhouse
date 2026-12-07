@@ -50,6 +50,15 @@ function atPin(vp: HTMLElement, question: HTMLElement, log: HTMLElement): boolea
 const inField = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || !!t.closest('input, textarea, select'))
 
 /**
+ * Message Scroller hears the reader take over as a wheel on its viewport (it has no public call for it). `own` marks the
+ * wheel as FollowGate's, so FollowGate's own listener doesn't take it for the reader's.
+ */
+function tell(vp: HTMLElement, own: { current: boolean }) {
+  own.current = true
+  try { vp.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true })) } finally { own.current = false }
+}
+
+/**
  * Rendered inside the thread's scroll frame. `setFollow` turns Message Scroller's following on and off: off when `hold`
  * comes on (an answer live or its words still coming), and off at rest when the reader takes over (a wheel or touch, or
  * `holdView` when something opens, so the view holds instead of following it down); on again when, at rest, the view is
@@ -62,6 +71,7 @@ export function FollowGate({ hold, viewport, setFollow }: { hold: boolean; viewp
   const holding = useRef(hold)
   const was = useRef(hold)
   const mountedLive = useRef(hold)
+  const own = useRef(false)
   useLayoutEffect(() => {
     holding.current = hold
     const rose = hold && !was.current, fell = !hold && was.current
@@ -76,7 +86,9 @@ export function FollowGate({ hold, viewport, setFollow }: { hold: boolean; viewp
       setFollow(false)
       // Following left on from before the answer (the reader was at the end) is Message Scroller's mode, not its prop:
       // the reader-takes-over signal ends it without moving the view. A question just pinned (its room held) is left be.
-      if (!pinned(vp)) vp.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true }))
+      // It is not the reader's: a send's question lands in this same commit and is pinned after it, and the reader hasn't
+      // let it go (taken as theirs, the answer's first line gave its room back and released the pin).
+      if (!pinned(vp)) tell(vp, own)
     }
     if (fell && atEndOf(vp)) setFollow(true)
   }, [hold, viewport, setFollow])
@@ -88,17 +100,13 @@ export function FollowGate({ hold, viewport, setFollow }: { hold: boolean; viewp
     let question: HTMLElement | null = null
     let scrolled = false
     let handOver = mountedLive.current
-    let own = false
+    /** The view's height when the last look found it at the pin, or null: a move off the pin is only read from there. */
+    let pinnedAt: number | null = null
     let frame = 0, look = 0
     // At rest the browser's anchoring keeps the reader's place when rows above grow (diagrams drawing, lazy images,
     // earlier messages rendering after Message Scroller's one-shot restore). Back on with the reader's own input (wheel,
-    // touch, key, pointer); FollowGate's own wheel on rise comes while `holding` and leaves it off.
+    // touch, key, pointer); FollowGate's own wheels are not the reader's and leave it off.
     const resume = () => { if (!holding.current) vp.style.overflowAnchor = '' }
-    /** Message Scroller hears the reader take over as a wheel on its viewport (it has no public call for it). */
-    const tell = () => {
-      own = true
-      try { vp.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true })) } finally { own = false }
-    }
     const newest = () => vp.querySelector<HTMLElement>('[data-scroll-anchor="true"]')
     /** `heard`: Message Scroller heard it itself (a wheel or touch on its viewport). */
     const takeOver = (heard: boolean) => {
@@ -107,7 +115,7 @@ export function FollowGate({ hold, viewport, setFollow }: { hold: boolean; viewp
       // The question pinned now is the one let go, even when it came in this same frame.
       question = newest()
       theirs = true
-      if (!heard) tell()
+      if (!heard) tell(vp, own)
       later()
     }
     /**
@@ -123,22 +131,28 @@ export function FollowGate({ hold, viewport, setFollow }: { hold: boolean; viewp
       const offset = question.getBoundingClientRect().top - vp.getBoundingClientRect().top + vp.scrollTop
       const padStart = parseFloat(getComputedStyle(log).paddingTop) || 0
       scrollToMessage(id, { align: 'start', behavior: 'auto', scrollMargin: offset - padStart - vp.scrollTop })
-      tell()
+      tell(vp, own)
     }
-    // In an animation frame: after Message Scroller's own, which pins the question again after a resize.
+    // In an animation frame, asked for by a resize before Message Scroller asks for its own (its observers are made after
+    // FollowGate's): the view may not show yet how Message Scroller follows the end or pins the question again after it.
     const check = () => {
       look = 0
       const moved = scrolled
       scrolled = false
       const now = newest()
       // A new question: Message Scroller pins it.
-      if (now !== question) { question = now; theirs = false }
+      if (now !== question) { question = now; theirs = false; pinnedAt = null }
       const log = spacerOf(vp)?.parentElement
       if (!question || !log || vp.hasAttribute('data-pending-scroll')) return
       // Opened with its answer live: Message Scroller's default scroll pinned the question, not the reader.
       if (handOver) { handOver = false; takeOver(false); return }
       if (theirs) { giveBack(log); return }
-      if (!moved || atPin(vp, question, log)) return
+      const was = pinnedAt
+      pinnedAt = atPin(vp, question, log) ? vp.clientHeight : null
+      // Only a move away from the pin, at the view's same height, is the reader's. Off it before (following the end, or
+      // a question not pinned yet), the move is Message Scroller's own catching up with a resize; a view that changed
+      // height (the composer grew or shrank) is clamped by the browser and pinned again by Message Scroller.
+      if (!moved || pinnedAt !== null || was !== vp.clientHeight) return
       // Moved off the pin by something Message Scroller didn't hear: the next line of the answer would pin it back. At
       // rest at the very end, the reader is following the end instead.
       if (!holding.current && atEndOf(vp)) scrollToEnd()
@@ -149,7 +163,7 @@ export function FollowGate({ hold, viewport, setFollow }: { hold: boolean; viewp
     // again once the frame has painted. A wheel up that has not moved the view yet is left off (it is the reader leaving); a sideways one (no deltaY) moves
     // nothing vertically, so it counts like a wheel down.
     const wheel = (e: Event) => {
-      if (own) return
+      if (own.current) return
       takeOver(true)
       if (!(e instanceof WheelEvent) || e.deltaY < 0 || holding.current) return
       frame = requestAnimationFrame(() => { frame = 0; if (!holding.current && atEndOf(vp)) setFollow(true) })

@@ -14,7 +14,11 @@
 //    view with blank room still under it, and following never comes back (the room counts as not at the end);
 //  - a move Message Scroller doesn't hear as the reader's (a scrollbar drag, a script, a scroll key with the focus outside
 //    its viewport) leaves the question pinned, so each new line of the answer snaps the view back to it;
-//  - a chat that mounts with its answer live is pinned by Message Scroller's default scroll and never released.
+//  - a chat that mounts with its answer live is pinned by Message Scroller's default scroll and never released;
+//  - the reader-takes-over signal sent as an answer goes live is taken for the reader's own, so a send's new question
+//    (pinned after that signal) gives its room back with the answer's first line and lets go of the pin;
+//  - Message Scroller's own catching up with a resize (following the end, or pinning again after the composer changed
+//    the view's height) is read as the reader moving the view off the pin, and following or the pin is dropped.
 import { createElement } from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -52,10 +56,12 @@ const ASKED_AT = 1000
 /** Where Message Scroller pins the newest question: the view scrolled so the turn before peeks above it. */
 const PIN = ASKED_AT - 64
 let vp: HTMLDivElement, log: HTMLDivElement, scrollTop = 0, height = 0, spacerHeight = 0, wheels = 0
+/** The view's height: `CLIENT` until the composer changes it. */
+let client = CLIENT
 const following = () => scroller.autoScroll.at(-1)
 /** The reader's (or Message Scroller's) scroll, with its event. */
 const scrollTo = (top: number) => act(() => { scrollTop = top; vp.dispatchEvent(new Event('scroll')) })
-const toEnd = () => scrollTo(Math.max(0, height + spacerHeight - CLIENT))
+const toEnd = () => scrollTo(Math.max(0, height + spacerHeight - client))
 /** Animation frames, run by `flush` (each may ask for another). */
 let frames: (FrameRequestCallback | null)[] = []
 const flush = () => act(() => { for (let n = 0; n < 20 && frames.some(Boolean); n++) frames.splice(0).forEach(cb => cb?.(0)) })
@@ -74,10 +80,10 @@ function ask() {
   height = ASKED_AT + 100
 }
 /** Message Scroller pins the question: near the top, with room held under it to the view's bottom. */
-const pinned = () => { scrollTop = PIN; spacerHeight = Math.max(0, Math.ceil(PIN + CLIENT - height)) }
+const pinned = () => { scrollTop = PIN; spacerHeight = Math.max(0, Math.ceil(PIN + client - height)) }
 
 beforeEach(() => {
-  scrollTop = 0; height = 400; spacerHeight = 0; wheels = 0
+  scrollTop = 0; height = 400; spacerHeight = 0; wheels = 0; client = CLIENT
   scroller.autoScroll = []; scroller.peek = []
   frames = []; resizes = []
   vi.spyOn(window, 'requestAnimationFrame').mockImplementation(cb => frames.push(cb))
@@ -85,14 +91,14 @@ beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { resizes.push(cb) } observe() {} disconnect() {} })
   // Message Scroller's calls on the stand-in: `scrollToMessage` lines the question up `scrollMargin` below the top and
   // sizes the room under the thread to end at the view's bottom; `scrollToEnd` drops the room and goes to the end.
-  scroller.api.scrollToMessage = (_id, o) => { scrollTop = ASKED_AT - o.scrollMargin; spacerHeight = Math.max(0, Math.ceil(scrollTop + CLIENT - height)) }
-  scroller.api.scrollToEnd = () => { spacerHeight = 0; scrollTop = Math.max(0, height - CLIENT) }
+  scroller.api.scrollToMessage = (_id, o) => { scrollTop = ASKED_AT - o.scrollMargin; spacerHeight = Math.max(0, Math.ceil(scrollTop + client - height)) }
+  scroller.api.scrollToEnd = () => { spacerHeight = 0; scrollTop = Math.max(0, height - client) }
   vp = document.createElement('div')
   Object.defineProperty(vp, 'scrollTop', { get: () => scrollTop })
-  Object.defineProperty(vp, 'scrollHeight', { get: () => Math.max(height + spacerHeight, CLIENT) })
-  Object.defineProperty(vp, 'clientHeight', { get: () => CLIENT })
+  Object.defineProperty(vp, 'scrollHeight', { get: () => Math.max(height + spacerHeight, client) })
+  Object.defineProperty(vp, 'clientHeight', { get: () => client })
   Object.defineProperty(vp, 'clientWidth', { get: () => 588 })
-  vp.getBoundingClientRect = () => ({ top: 0, bottom: CLIENT, left: 0, right: 600, width: 600, height: CLIENT, x: 0, y: 0, toJSON: () => ({}) })
+  vp.getBoundingClientRect = () => ({ top: 0, bottom: client, left: 0, right: 600, width: 600, height: client, x: 0, y: 0, toJSON: () => ({}) })
   log = document.createElement('div')
   const spacer = document.createElement('div')
   spacer.setAttribute('data-message-scroller-spacer', '')
@@ -330,4 +336,77 @@ test('a pointer down in the scrollbar or a scroll key outside a field takes over
   expect(wheels, 'a scroll key on the page').toBe(2)
   act(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'a' })) })
   expect(wheels, 'not a scroll key').toBe(2)
+})
+
+test('a send: its question and the live answer land in one commit, and the pin holds as the answer grows until the reader takes over', () => {
+  // The reader at the end of a short chat, following, nothing pinned.
+  const f = mount(false)
+  toEnd()
+  flush()
+  // The send: the question's row and the live answer in one commit. Following left on is ended (the signal) before
+  // Message Scroller pins the new question.
+  act(() => { ask() })
+  f.set(true)
+  expect(wheels, 'following left on is ended').toBe(1)
+  act(() => { pinned() })
+  scrollTo(PIN)
+  flush()
+  const room = spacerHeight
+  expect(room, 'room held under the question').toBeGreaterThan(0)
+  const lines = vi.fn(scroller.api.scrollToMessage)
+  scroller.api.scrollToMessage = lines
+  // The answer's first lines: Message Scroller keeps the question pinned, nothing gives its room back.
+  grow(1)
+  grow(40)
+  expect(lines, 'the room is not given back').not.toHaveBeenCalled()
+  expect(wheels, 'the signal was not the reader letting go').toBe(1)
+  expect(scrollTop, 'the view holds at the pin').toBe(PIN)
+  // The reader takes over: from then on the room goes as the answer fills it.
+  act(() => { vp.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: -40 })) })
+  flush()
+  const left = spacerHeight
+  grow(100)
+  expect(spacerHeight, 'the room shrinks by what the answer filled').toBe(left - 100)
+  expect(scrollTop).toBe(PIN)
+})
+
+test('at rest, a chat open at its end that grows in back-to-back frames keeps following: Message Scroller catching up is not the reader', () => {
+  ask()
+  height = ASKED_AT + 900
+  mount(false)
+  toEnd()
+  flush()
+  expect(following()).toBe(true)
+  // A frame: the thread grows, and Message Scroller follows it to the end after FollowGate has looked.
+  act(() => { height += 200; resizes.forEach(cb => cb()) })
+  toEnd()
+  // The next frame: it grows again before FollowGate looks, so the view is just short of the end.
+  act(() => { height += 200; resizes.forEach(cb => cb()) })
+  flush()
+  expect(following(), 'still following').toBe(true)
+  expect(wheels, 'no take-over told').toBe(0)
+})
+
+test('the composer changing the view\'s height while the question is pinned keeps the pin; a move off it after does not', () => {
+  ask()
+  const f = mount(false)
+  act(() => { pinned() })
+  scrollTo(PIN)
+  f.set(true)
+  flush()
+  expect(wheels, 'at the pin').toBe(0)
+  // The composer shrinks: the view grows 100 px, and the browser clamps the scroll to the thread's new end.
+  act(() => { client = CLIENT + 100 })
+  scrollTo(height + spacerHeight - client)
+  resized()
+  expect(wheels, 'the clamp is not the reader').toBe(0)
+  // Message Scroller pins the question again, with the room sized to the taller view.
+  act(() => { pinned() })
+  scrollTo(PIN)
+  flush()
+  expect(wheels, 'pinned again').toBe(0)
+  scrollTo(PIN - 200)
+  flush()
+  expect(wheels, 'a move off the pin at the same height is the reader taking over').toBeGreaterThan(0)
+  expect(scrollTop, 'the view holds').toBe(PIN - 200)
 })

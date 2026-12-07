@@ -200,6 +200,16 @@ const dragBy = (page: Page, by: number) => log(page).evaluate((el, d) => {
   v.scrollTop += d
   return v.scrollTop
 }, by)
+/**
+ * How far the newest question (it must be `q`) sits from where Message Scroller's pin puts it: the log's top padding plus
+ * the turn before peeking above it (its default 64 px, `PIN_PEEK_PX`). 0 when pinned.
+ */
+const offPin = (page: Page, q: string) => log(page).evaluate((el, asked) => {
+  const v = el.closest('[data-slot=message-scroller-viewport]') as HTMLElement
+  const row = [...el.querySelectorAll<HTMLElement>('[data-scroll-anchor="true"]')].at(-1)
+  if (!row?.textContent?.includes(asked)) throw new Error(`the newest question is not "${asked}"`)
+  return Math.abs(row.getBoundingClientRect().top - v.getBoundingClientRect().top - parseFloat(getComputedStyle(el).paddingTop) - 64)
+}, q)
 /** Blank under the last row once the view is at the very end of the thread, past the log's own bottom padding. */
 async function blankAtEnd(page: Page): Promise<number> {
   await log(page).evaluate(el => { const v = el.closest('[data-slot=message-scroller-viewport]') as HTMLElement; v.scrollTop = v.scrollHeight })
@@ -261,6 +271,9 @@ test('a chat opened again while its answer is live: a drag holds, the answer doe
   for (let i = 0; i < SETTLE_FRAMES; i++) await page.clock.runFor(50)
   const opened = await state(page)
   expect(opened.stop, 'still live when opened again').toBe(true)
+  // Opened at its question, pinned: the drag below moves it off the pin, not from somewhere the answer never pins.
+  expect(await offPin(page, PO_Q), 'opened with the question where the pin puts it').toBeLessThanOrEqual(2)
+  expect(opened.below, 'the answer runs on below the view').toBeGreaterThan(120)
   const moved = await dragBy(page, -120)
   // The fold at the turn's end may move it up; nothing moves it down.
   const after = await toRest(page)
