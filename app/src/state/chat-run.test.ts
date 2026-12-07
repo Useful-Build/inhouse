@@ -436,16 +436,6 @@ describe('a send into a run that is only ending', () => {
   })
 })
 
-describe('the chat controls while the demo loads', () => {
-  test("the Loading scenario: a brand admin still has them (me() is still being read, the role isn't unknown)", async () => {
-    const l = await load()
-    const { canNow } = await import('./can')
-    expect(canNow('chat'), 'Normal').toBe(true)
-    l.mock.setDemo({ ...(l.mock as unknown as { demo: Parameters<MockAgent['setDemo']>[0] }).demo, scenario: 'Loading' })
-    expect(canNow('chat'), 'Loading').toBe(true)
-  })
-})
-
 // A success toast only once the write was taken. Ways it fails: "paused" shows, then the refusal's notice says it
 // wasn't (a green tick followed by an error for the same click).
 describe('toasts follow the write (U-17)', () => {

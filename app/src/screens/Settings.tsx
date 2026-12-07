@@ -351,7 +351,7 @@ export function Settings() {
           {/* What the agent can do draws itself too. */}
           {setTab === 'team-ceiling' && <Ceiling />}
           {page.sections.filter(sec => sec.rows.length > 0 || sec.empty || sec.websites || sec.spend).map((sec, si) => sec.spend ? <SpendBar key={`${si}|${sec.label}`} info={sec.spend} /> : sec.websites ? (
-            <WebsiteList key={`${si}|${sec.label}`} saved={sec.websites.saved} open={sec.websites.open} editable={mayEditWebsites(me?.can, demo === null, me?.role)} />
+            <WebsiteList key={`${si}|${sec.label}`} saved={sec.websites.saved} open={sec.websites.open} editable={mayEditWebsites(me?.can, demo === null)} />
           ) : (
             <section key={`${si}|${sec.label}`} className={sec.label ? undefined : 'mt-4.5'}>
               {sec.label && <SectionHeader title={sec.label} className="mt-6 mb-2.5" />}
@@ -370,7 +370,7 @@ export function Settings() {
                   const locked = stageLocked(ctx, row.need)
                   const on = !locked && (st.toggles[row.key ?? ''] ?? row.def ?? false)
                   // A value shown as text (a team page on a phone) sits under the description, in the title's column.
-                  const al = allowance(row, me?.can, demo === null, me?.role)
+                  const al = allowance(row, me?.can, demo === null)
                   const denied = !al.control
                   const asText = (readOnly || denied) && row.kind !== 'button' && row.kind !== 'photo'
                   return (
@@ -397,7 +397,7 @@ export function Settings() {
         </div>
       </div>
       )}
-      {inviting && <InviteDialog onClose={() => setInviting(false)} memberOnly={me?.role === 'inhouse'} />}
+      {inviting && <InviteDialog onClose={() => setInviting(false)} />}
       {ask && !ask.gives && (
         <Confirm label={ask.title} title={ask.title} action={ask.action} onCancel={() => setAsk(null)} onConfirm={() => { ask.go(); setAsk(null) }}>
           {ask.text}

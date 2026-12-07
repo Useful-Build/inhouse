@@ -195,8 +195,7 @@ export class HttpAgentReads extends HttpAgentBase {
     try {
       const me = await this.http.call({ method: 'GET', path: '/api/me', schema: 'me' })
       this.takeMe(me)
-      // Personal settings belong to a member; the Inhouse team has none.
-      const scopes = me.role === 'inhouse' ? ['brand', 'technical'] : ['personal', 'brand', 'technical']
+      const scopes = ['personal', 'brand', 'technical']
       const lists = await Promise.all(scopes.map(scope => this.http.call({ method: 'GET', path: `/api/settings/${scope}`, schema: 'settings' })))
       const settings: Record<string, string> = {}
       const toggles: Record<string, boolean> = {}
@@ -265,23 +264,19 @@ export class HttpAgentReads extends HttpAgentBase {
   private loadList(list: RefreshList): Promise<void> {
     return { library: () => this.loadLibrary(true), problems: () => this.loadProblems(true), activity: () => this.loadActivity(true), notifications: () => this.loadNotifications(true), skills: () => this.loadSkills(true, true) }[list]()
   }
-  /** A run ended: what its work fills may have changed. The Inhouse team isn't read for it (it reads no brand data). */
   /**
    * After a run (U-15): usage and the bell always; any other list only when the run's events touched it (`touchedBy`). A
    * plain answer reads two things, not seven; a list the run didn't touch is read again when its page opens (App.tsx).
    */
   protected afterRun(touched: ReadonlySet<RefreshList>) {
     void this.refreshUsage()
-    if (this.s.me?.role === 'inhouse') return
     for (const list of REFRESH_LISTS) if (list === 'notifications' || touched.has(list)) void this.refreshList(list, true)
   }
 
   /**
-   * Route 43. The Inhouse team isn't asked: it reads no brand data (one door), so its memory is empty. A 403 that isn't
-   * "left the team" is nothing to show, not an error.
+   * Route 43. A 403 that isn't "left the team" is nothing to show, not an error.
    */
   private async loadMemory() {
-    if (this.s.me?.role === 'inhouse') return this.setStatus('memory', { status: 'ready' })
     try {
       const memory = await readMemory(this.http)
       this.patch({ memory, res: { ...this.s.res, memory: { status: 'ready' } } })
@@ -291,9 +286,8 @@ export class HttpAgentReads extends HttpAgentBase {
     }
   }
 
-  /** Route 22, the first page. Like memory, the Inhouse team isn't asked: its chats are empty. */
+  /** Route 22, the first page. */
   private async loadChats() {
-    if (this.s.me?.role === 'inhouse') return this.setStatus('chat', { status: 'ready' })
     try {
       const page = await readChats(this.http, { limit: CHAT_PAGE })
       this.patch({ chats: this.mergeChats(page.items), chatsNext: page.nextCursor, res: { ...this.s.res, chat: { status: 'ready' } } })
@@ -315,9 +309,8 @@ export class HttpAgentReads extends HttpAgentBase {
     return [...list].sort(byRecent)
   }
 
-  /** Route 59, the first page. Like memory and chats, the Inhouse team isn't asked: its Activity is empty. */
+  /** Route 59, the first page. */
   private async loadActivity(refresh = false) {
-    if (this.s.me?.role === 'inhouse') return this.setStatus('activity', { status: 'ready' })
     try {
       const page = await readActivityPage(this.http, { limit: ACTIVITY_PAGE })
       this.patch({ activity: page.items, res: { ...this.s.res, activity: { status: 'ready' } } })
@@ -328,9 +321,8 @@ export class HttpAgentReads extends HttpAgentBase {
     }
   }
 
-  /** Route 62, every page. As Activity: the Inhouse team isn't asked. */
+  /** Route 62, every page. */
   protected async loadLibrary(refresh = false) {
-    if (this.s.me?.role === 'inhouse') return this.setStatus('library', { status: 'ready' })
     try {
       let files: LibraryFile[] | null = null
       // A read a Library write overtook (it finished, or is still on its way, after the read began) may predate it: its
@@ -353,9 +345,8 @@ export class HttpAgentReads extends HttpAgentBase {
     }
   }
 
-  /** Route 52. Like Activity, the Inhouse team isn't asked. */
+  /** Route 52. */
   protected async loadRoutines() {
-    if (this.s.me?.role === 'inhouse') return this.setStatus('routines', { status: 'ready' })
     try {
       const list = await readRoutines(this.http)
       this.commit(this.withRoutines(this.s, list.routines, list.deleted, list.enabled))
@@ -389,11 +380,10 @@ export class HttpAgentReads extends HttpAgentBase {
   }
 
   /**
-   * Route 57. As Activity: the Inhouse team isn't asked.
+   * Route 57.
    * The cards come as the server lists them (set aside ones left out); `state.setAside` holds the records of the hidden ones.
    */
   protected async loadProblems(refresh = false) {
-    if (this.s.me?.role === 'inhouse') return this.setStatus('problems', { status: 'ready' })
     try {
       // A read a card's write overlapped may predate it (the card back, its Undo lost): read again once the writes are done.
       // Every try overlapped: a refresh keeps what is shown; a first read or a Retry takes one more read as it comes, so
@@ -418,9 +408,8 @@ export class HttpAgentReads extends HttpAgentBase {
     return { ...s, problems, aside, asideStash, state: { ...s.state, setAside } }
   }
 
-  /** Route 60. The Inhouse team has no bell (the route is the brand team's), so it isn't asked. */
+  /** Route 60. */
   private async loadNotifications(refresh = false) {
-    if (this.s.me?.role === 'inhouse') return this.setStatus('notifications', { status: 'ready' })
     try {
       // As Today: a read that a mark-read overlapped would put the dots back.
       const notifications = (await this.unraced('notifications', () => readNotifications(this.http))) ?? (refresh || this.s.res.notifications.status === 'ready' ? null : await this.plainRead('notifications', () => readNotifications(this.http)))

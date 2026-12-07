@@ -58,8 +58,7 @@ await new Promise<void>((resolve, reject) => {
   process.exit(1)
 })
 
-// The Inhouse host and the release token too (P5 W5's connector cases: the Tools writes are Inhouse-only, and the
-// target reaches the test-fakes hook as the release service).
+// The release token too (the connector cases reach the test-fakes hook as the release service).
 const access = testAccessConfig()
 child = spawn(command[0], command.slice(1), {
   stdio: 'inherit',
@@ -68,8 +67,6 @@ child = spawn(command[0], command.slice(1), {
     ...process.env,
     CONTRACT_REAL_ORIGIN: appOrigin('brand'),
     CONTRACT_REAL_BRAND_AUD: access.apps.find(a => a.name === 'brand')!.aud,
-    CONTRACT_REAL_INHOUSE_ORIGIN: appOrigin('inhouse'),
-    CONTRACT_REAL_INHOUSE_AUD: access.apps.find(a => a.name === 'inhouse')!.aud,
     CONTRACT_REAL_RELEASE_CLIENT_ID: Object.entries(access.serviceTokens).find(([, name]) => name === 'release')![0],
   },
 })

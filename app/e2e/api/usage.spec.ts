@@ -15,7 +15,6 @@ import { writeSql } from './db.ts'
 const dana = actor('memberA')
 const leo = actor('memberB')
 const admin = actor('admin')
-const inhouse = actor('inhouse')
 const smoke = actor('smoke')
 test.describe.configure({ mode: 'serial' })
 
@@ -113,9 +112,9 @@ test('no chat data: the answer holds no chat or turn id', async ({ request }) =>
   for (const id of [ROUTINE.chat, ROUTINE.slotKey, ...TURNS]) expect(routine.text).not.toContain(id)
 })
 
-test('every member, the Admin and Inhouse (no grant needed) read the same page; smoke does not', async ({ request }) => {
+test('every member and the Admin read the same page; smoke does not', async ({ request }) => {
   const base = (await usage(request, dana, '2025-01')).json
-  for (const who of [leo, admin, inhouse]) expect((await usage(request, who, '2025-01')).json).toEqual(base)
+  for (const who of [leo, admin]) expect((await usage(request, who, '2025-01')).json).toEqual(base)
   expectError(await call(request, smoke, 'GET', '/api/usage?month=2025-01'), 403, 'forbidden')
 })
 

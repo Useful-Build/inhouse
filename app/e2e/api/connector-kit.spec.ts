@@ -20,7 +20,7 @@ import type { Reply } from './kit.ts'
 import { auditAfter, auditMax, readSql } from './db.ts'
 import { fakeState, hook, logMark, workerLogs } from './fakes-kit.ts'
 
-const inhouse = actor('inhouse')
+const admin = actor('admin')
 
 test.describe.configure({ mode: 'serial' })
 
@@ -44,7 +44,7 @@ const rest = async (request: APIRequestContext): Promise<RestState> => ((await f
 type Tool = { name: string; defHash: string; mode: string; readOnlyHint: boolean | null }
 
 async function prepare(request: APIRequestContext, slug: string) {
-  const r = noted(await call(request, inhouse, 'POST', '/api/tools/connections', { json: {
+  const r = noted(await call(request, admin, 'POST', '/api/tools/connections', { json: {
     slug, name: 'Back office', about: 'Orders',
     binding: { transport: 'connector', connector: CONNECTOR, settings: {} },
   } }))
@@ -53,23 +53,23 @@ async function prepare(request: APIRequestContext, slug: string) {
   return r.json as Record<string, any>
 }
 const remove = async (request: APIRequestContext, id: string) => {
-  const r = await call(request, inhouse, 'DELETE', `/api/tools/connections/${id}`)
+  const r = await call(request, admin, 'DELETE', `/api/tools/connections/${id}`)
   expect([200, 404], r.text).toContain(r.status)
 }
-const giveKey = async (request: APIRequestContext, id: string, key: string) => noted(await call(request, inhouse, 'PUT', `/api/tools/connections/${id}/credential`, { json: { kind: 'key', key } }))
+const giveKey = async (request: APIRequestContext, id: string, key: string) => noted(await call(request, admin, 'PUT', `/api/tools/connections/${id}/credential`, { json: { kind: 'key', key } }))
 const detail = async (request: APIRequestContext, id: string) => {
-  const r = noted(await call(request, inhouse, 'GET', `/api/tools/connections/${id}`))
+  const r = noted(await call(request, admin, 'GET', `/api/tools/connections/${id}`))
   expect(r.status, r.text).toBe(200)
   return r.json as { generation: number; rev: number; state: string; transport: string; connector: string | null; destinations: unknown }
 }
 const snapshot = async (request: APIRequestContext, id: string) => {
-  const r = noted(await call(request, inhouse, 'GET', `/api/tools/connections/${id}/tools`))
+  const r = noted(await call(request, admin, 'GET', `/api/tools/connections/${id}/tools`))
   expect(r.status, r.text).toBe(200)
   return r.json as { generation: number; rev: number; tools: Tool[] }
 }
 const confirm = async (request: APIRequestContext, id: string, modes: Record<string, 'read' | 'write' | 'off'>) => {
   const s = await snapshot(request, id)
-  return noted(await call(request, inhouse, 'PUT', `/api/tools/connections/${id}/tools`, { json: {
+  return noted(await call(request, admin, 'PUT', `/api/tools/connections/${id}/tools`, { json: {
     generation: s.generation, ifRev: s.rev, tools: Object.entries(modes).map(([name, mode]) => ({ name, defHash: s.tools.find(t => t.name === name)!.defHash, mode })),
   } }))
 }
@@ -91,7 +91,7 @@ test('a built connector becomes a connected tool from its id alone: prepare, a w
   try {
     expect(prepared).toMatchObject({ id, transport: 'connector', connector: CONNECTOR, destinations: null, state: 'waiting_key', generation: 1 })
     // A connector this deployment doesn't carry is `not_built`, nothing recorded.
-    const other = noted(await call(request, inhouse, 'POST', '/api/tools/connections', { json: { slug: unique(), name: 'X', about: 'Y', binding: { transport: 'connector', connector: 'no-such-connector', settings: {} } } }))
+    const other = noted(await call(request, admin, 'POST', '/api/tools/connections', { json: { slug: unique(), name: 'X', about: 'Y', binding: { transport: 'connector', connector: 'no-such-connector', settings: {} } } }))
     expectError(other, 503, 'unavailable', 'not_built')
 
     // A wrong key: the connector's own check() asked the service and was refused; nothing saved; the control is the right key.
@@ -116,7 +116,7 @@ test('a built connector becomes a connected tool from its id alone: prepare, a w
     expect(ok.status, ok.text).toBe(200)
     expect(await detail(request, id)).toMatchObject({ state: 'live' })
     // The check (route 167) runs the connector's own check() with the key held.
-    const checked = noted(await call(request, inhouse, 'POST', `/api/tools/connections/${id}/check`))
+    const checked = noted(await call(request, admin, 'POST', `/api/tools/connections/${id}/check`))
     expect(checked.status, checked.text).toBe(200)
     expect(checked.json).toEqual({ listed: 3 })
   } finally {

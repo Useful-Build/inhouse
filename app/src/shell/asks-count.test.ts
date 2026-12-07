@@ -204,12 +204,11 @@ describe('the badge', () => {
     expect(fake.questions).toHaveBeenCalledTimes(reads + 1)
     expect(shown.at(-1)).toBe(1)
   })
-  test('nothing is read, and nothing counts, for the Inhouse team or before me() is in', async () => {
+  test('nothing is read, and nothing counts, before me() is in', async () => {
     fake.actions.mockResolvedValue([card()]); fake.questions.mockResolvedValue([])
     fake.role = null
     await act(async () => root.render(createElement(Badge)))
     await flush()
-    fake.role = 'inhouse'
     await act(async () => { for (const l of fake.meListeners) l() })
     await flush()
     expect(fake.actions).not.toHaveBeenCalled()
@@ -255,8 +254,8 @@ describe("Today's Approvals line", () => {
     expect(fake.actions).not.toHaveBeenCalled()
     expect(fake.questions).not.toHaveBeenCalled()
     expect(seen.at(-1)).toEqual({ count: 2, forYou: 1, ready: true })
-    // Not a brand person: nothing waits, and that is known.
-    fake.role = 'inhouse'
+    // Not signed in yet: nothing waits, and that is known.
+    fake.role = null
     await act(async () => { for (const l of fake.meListeners) l() })
     expect(seen.at(-1)).toEqual({ count: 0, forYou: 0, ready: true })
   })

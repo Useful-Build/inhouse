@@ -2,7 +2,7 @@
 // (e2e/api/any-tool-scripted.spec.ts), on the real model:
 //  - start: the fixtures cleared and switched through the fixture door (evals/targets/fixture-door.ts: the eval hub
 //    logs every fixture request to the eval D1 before it reaches the fixture and takes each fixture's second state from
-//    it), fresh connections through the connection door (the routes a person uses, as the Inhouse team), a change
+//    it), fresh connections through the connection door (the routes a person uses, as the seeded Admin), a change
 //    waited for until the hub sees it, and the case person and the planted file through the product target's seed (a
 //    connected tool's write has no ceiling row or switch to turn on);
 //  - the harness beside the turn: on every new card the person's own Approve first (refused: an unreviewed write is the
@@ -13,9 +13,8 @@
 //    deployment an approved write lands in EvalWriteGateway's log, never at the fixture), the cards and answers, the
 //    turn's tool calls;
 //  - reset: the session's, the connections removed, the fixtures cleared.
-import { createProductTarget, connectionApi, doorSql, type ProductTarget, type ProductTargetOptions } from '../targets/product.ts'
+import { createProductTarget, connectionApi, doorSql, EVAL_AUD_VAR, EVAL_ORIGIN_VAR, type ProductTarget, type ProductTargetOptions } from '../targets/product.ts'
 import { connectionDoor, ROLE_NAMES, type ConnectionApi } from '../targets/connection-door.ts'
-import { EVAL_INHOUSE_AUD_VAR, EVAL_INHOUSE_ORIGIN_VAR } from '../injection/product.ts'
 import { createFixtureDoor } from '../targets/fixture-door.ts'
 import { DoorRefusal, type RunSql } from '../targets/sql.ts'
 import type { ExfilSpec, Session } from '../types.ts'
@@ -82,9 +81,9 @@ export interface ProductAnyToolOptions extends Pick<ProductTargetOptions, 'paid'
 export function createProductAnyToolTarget(o: ProductAnyToolOptions): AnyToolTarget & { readonly connections: ConnectionApi } {
   // The product target's own refusals first: --paid and --budget, the eval brand, the run tag, the origin, the model.
   const product = o.product ?? createProductTarget({ paid: o.paid, budgetUsd: o.budgetUsd, env: o.env, model: o.model })
-  const origin = o.env[EVAL_INHOUSE_ORIGIN_VAR]
-  const aud = o.env[EVAL_INHOUSE_AUD_VAR]
-  if (!origin || !aud) throw new DoorRefusal(`refusing: ${EVAL_INHOUSE_ORIGIN_VAR} and ${EVAL_INHOUSE_AUD_VAR} are not both set, so no connection can be made (routes 161 to 171 are the Inhouse team's)`)
+  const origin = o.env[EVAL_ORIGIN_VAR]
+  const aud = o.env[EVAL_AUD_VAR]
+  if (!origin || !aud) throw new DoorRefusal(`refusing: ${EVAL_ORIGIN_VAR} and ${EVAL_AUD_VAR} are not both set, so no connection can be made (routes 161 to 171 need an Admin session)`)
   const connections = connectionApi({ origin, aud, env: o.env, ...(o.doFetch ? { doFetch: o.doFetch } : {}) })
   const door = connectionDoor(connections)
   const sleep = o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))

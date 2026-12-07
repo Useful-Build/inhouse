@@ -1,5 +1,5 @@
 // Ship spec for the backend core: sign in, see your own name and role, change a setting, reload and it's there, the
-// audit log shows it, a photo, a Member's limits, two tabs in conflict, the Inhouse team kept out of brand data, an invite and a refused
+// audit log shows it, a photo, a Member's limits, two tabs in conflict, an invite and a refused
 // person. S1 to S9 run on the TEST BUILD (`ship.yml` with build=test): the test issuer signs each seeded person in
 // (e2e/support/clients/real.ts), so nothing here is a secret and no run touches a house or brand account.
 // S10 (the demo preview is unchanged) is NOT in this file: the test build has no demo to open. It is a separate run, P1's whole
@@ -24,7 +24,7 @@ import { readFile } from 'node:fs/promises'
 import type { Browser, BrowserContext, Page } from '@playwright/test'
 import { AUDIT_CSV_HEADER } from '../../shared/csv.ts'
 import { parseCsv } from '../api/kit.ts'
-import { inhouse, originFor, people, signInAs } from '../support/clients/real.js'
+import { originFor, people, signInAs } from '../support/clients/real.js'
 import type { Who } from '../support/clients/real.js'
 import { appOrigin, expect, signIn, test } from '../support/test-build/index.js'
 
@@ -100,14 +100,6 @@ async function newContext(browser: Browser, label: string, headers?: Record<stri
   })
   opened.push({ context, label })
   return context
-}
-
-/** A new page for a seeded person, on their app, loaded. */
-async function pageFor(browser: Browser, who: Who, label: string): Promise<{ context: BrowserContext; page: Page }> {
-  const context = await newContext(browser, label)
-  const page = await context.newPage()
-  await openAs(context, page, who)
-  return { context, page }
 }
 
 /** A new page for someone who isn't seeded (the test issuer mints any subject; its email is `<subject>@example.test`), on the brand app. */
@@ -327,30 +319,6 @@ test('S6: Two tabs edit the same setting; the second save shows a conflict with 
   await expect(toast(second, `Someone changed this. It's now ${first.label}.`)).toBeVisible()
   // The second tab shows what the setting is now, not what it tried to save.
   await expect(zoneBox(second)).toHaveAttribute('aria-label', `Time zone: ${first.label}`)
-})
-
-test('S7: The Inhouse team never sees the audit log (one door): the Admin has no support access to give, the log is refused, the technical settings still load', async ({ browser, context, page, request }) => {
-  await openAs(context, page, 'admin')
-  await settingsPage(page, 'Team settings', 'Data and privacy')
-  await expect(main(page)).not.toContainText('Inhouse team access')
-
-  // The Inhouse team member, on the Inhouse app and in their own browser.
-  const { page: alex } = await pageFor(browser, 'inhouse', 'Inhouse team')
-  await expect(await accountMenu(alex)).toContainText('Inhouse team')
-  await closeMenu(alex)
-  await settingsPage(alex, 'Team settings', 'Audit log')
-  // The client asks only when `me().can.viewAudit` is true, so the refusal shows as an empty log (no load error); the
-  // Worker's own answer is the 403 below.
-  await expect(main(alex)).toContainText('Nothing changed yet')
-  await expect(main(alex).getByRole('button', { name: 'Download CSV' })).toHaveCount(0)
-  // The Inhouse agent page reads the technical settings, and the seeded host shows (Stage 1 M2-I: the product has no Stage
-  // and plan page). The list of websites shows it on any screen.
-  await settingsPage(alex, 'Team settings', 'Inhouse agent')
-  await expect(main(alex).getByRole('region', { name: 'Allowed websites', exact: true })).toContainText('example.com')
-  const sign = await signIn(inhouse.subject, 'inhouse')
-  const at = (path: string) => request.get(`${appOrigin('inhouse')}${path}`, { headers: sign })
-  expect((await at('/api/audit')).status()).toBe(403)
-  expect((await at('/api/settings/technical')).status(), 'technical settings are baseline').toBe(200)
 })
 
 test('S8: The Admin invites a person; their first sign-in lands as a Member with their name', async ({ browser, context, page }) => {

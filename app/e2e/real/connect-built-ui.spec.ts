@@ -21,7 +21,7 @@ import { fakeState, hook } from '../api/fakes-kit.ts'
 import { open, signInAs } from '../support/clients/real.js'
 import { expect, test } from '../support/test-build/index.js'
 
-const inhouse = actor('inhouse')
+const admin = actor('admin')
 const stepOf = (page: Page, id: 'address' | 'signin' | 'review' | 'connected') => page.locator(`[data-step="${id}"]`)
 /** The fixture's invented key and the connector's id, written out here (test/upstreams/rest/server.ts, connector-kit/example/entry.ts): the spec doesn't import the code it checks. */
 const REST_KEY = 'test-only-rest-key-5c9d'
@@ -32,7 +32,7 @@ const unique = () => `E2e ${crypto.randomUUID().replaceAll('-', '').slice(0, 10)
 const made: string[] = []
 test.afterEach(async ({ request }) => {
   for (const id of made.splice(0)) {
-    const r = await call(request, inhouse, 'DELETE', `/api/tools/connections/${id}`)
+    const r = await call(request, admin, 'DELETE', `/api/tools/connections/${id}`)
     expect([200, 404], r.text).toContain(r.status)
   }
 })
@@ -43,8 +43,8 @@ test('from the pasted address to a read: the connector detect named, its key, it
   const prepares: unknown[] = []
   page.on('request', r => { if (r.method() === 'POST' && new URL(r.url()).pathname.endsWith('/api/tools/connections')) prepares.push(JSON.parse(r.postData() ?? 'null')) })
 
-  await signInAs(context, 'inhouse')
-  await open(page, 'inhouse', '#/tools/connect')
+  await signInAs(context, 'admin')
+  await open(page, 'admin', '#/tools/connect')
   await page.getByLabel('Address', { exact: true }).fill(`https://${HOSTS.rest}/api/v1`)
   await page.getByRole('button', { name: 'Check address' }).click()
 
@@ -60,7 +60,7 @@ test('from the pasted address to a read: the connector detect named, its key, it
   // The binding carries the id detect named: never the slug made from the name (which can't hold the hyphen).
   await expect(stepOf(page, 'signin').getByRole('heading', { name: /Add the key/ })).toBeVisible()
   expect(prepares).toEqual([expect.objectContaining({ slug, binding: { transport: 'connector', connector: CONNECTOR, settings: {} } })])
-  const prepared = (await call(request, inhouse, 'GET', `/api/tools/connections/mcp:${slug}`)).json as { transport: string; connector: string | null; state: string }
+  const prepared = (await call(request, admin, 'GET', `/api/tools/connections/mcp:${slug}`)).json as { transport: string; connector: string | null; state: string }
   expect(prepared).toMatchObject({ transport: 'connector', connector: CONNECTOR, state: 'waiting_key' })
   expect(new URL(page.url()).hash).toBe(`#/tools/connect/${slug}`)
 
@@ -78,7 +78,7 @@ test('from the pasted address to a read: the connector detect named, its key, it
   await expect(page.locator('[data-connect-notice]')).toBeVisible()
   await expect(stepOf(page, 'signin')).toHaveAttribute('data-state', 'now')
   await expect(stepOf(page, 'review')).not.toHaveAttribute('data-state', 'now')
-  expect(((await call(request, inhouse, 'GET', `/api/tools/connections/mcp:${slug}`)).json as { state: string }).state).toBe('waiting_key')
+  expect(((await call(request, admin, 'GET', `/api/tools/connections/mcp:${slug}`)).json as { state: string }).state).toBe('waiting_key')
 
   // The key: to the credential route once, nowhere else. On to the review.
   await key.fill(REST_KEY)
@@ -98,7 +98,7 @@ test('from the pasted address to a read: the connector detect named, its key, it
   await expect(stepOf(page, 'connected')).toHaveAttribute('data-state', 'now')
   await expect(stepOf(page, 'connected')).toContainText(`Your Inhouse agent can read ${name} now.`)
   await expect(stepOf(page, 'connected')).toContainText('1 write will ask an admin each time.')
-  expect(await call(request, inhouse, 'GET', `/api/tools/connections/mcp:${slug}`).then(r => r.json)).toMatchObject({ state: 'live', transport: 'connector', connector: CONNECTOR, name })
+  expect(await call(request, admin, 'GET', `/api/tools/connections/mcp:${slug}`).then(r => r.json)).toMatchObject({ state: 'live', transport: 'connector', connector: CONNECTOR, name })
 
   // A reload on the connection's own link opens it where it stands.
   await page.reload()

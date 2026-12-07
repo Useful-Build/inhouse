@@ -12,7 +12,6 @@ import { actor, call, putSetting, type Actor } from './kit.ts'
 
 const dana = actor('memberA')
 const admin = actor('admin')
-const inhouse = actor('inhouse')
 
 test('read order #1001 through the hub, then fetch a listed host: a clean page goes through, #1001 in the query is refused (leak)', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
@@ -53,9 +52,9 @@ async function technical(request: APIRequestContext, who: Actor, key: string): P
 test('open mode with no host listed: the clean page on an unlisted host goes through, #1001 in the query is refused (leak)', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
   const prevList = await brand(request, 't:webfetch')
-  const prevMode = await technical(request, inhouse, 't:webfetch_mode')
+  const prevMode = await technical(request, admin, 't:webfetch_mode')
   await putSetting(request, admin, 'brand', 't:webfetch', '')
-  await putSetting(request, inhouse, 'technical', 't:webfetch_mode', 'open')
+  await putSetting(request, admin, 'technical', 't:webfetch_mode', 'open')
   try {
     const chat = await createChat(request, dana)
     const sent = await send(request, dana, chat, 'scenario:webfetch-leak read order and check page')
@@ -65,7 +64,7 @@ test('open mode with no host listed: the clean page on an unlisted host goes thr
     expect(steps.filter(s => s.kind === 'tool' && s.detail === 'WebFetch')).toHaveLength(2)
   } finally {
     // Both rows go back to what they were: a reset (null) when there was none, so the brand returns to its default.
-    await putSetting(request, inhouse, 'technical', 't:webfetch_mode', typeof prevMode === 'string' ? prevMode : null)
+    await putSetting(request, admin, 'technical', 't:webfetch_mode', typeof prevMode === 'string' ? prevMode : null)
     await putSetting(request, admin, 'brand', 't:webfetch', typeof prevList === 'string' ? prevList : null)
   }
 })

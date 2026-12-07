@@ -46,6 +46,23 @@ export function newIdentity(label: string): { sub: string; email: string; name: 
 }
 export const personActor = (i: { sub: string; email: string }, app: AppName = 'brand'): Actor => ({ app, sub: i.sub, email: i.email })
 
+/** Runs `run` with a second Admin: invited by the seeded Admin, bound by a first sign-in, and removed again after. */
+export async function withNewAdmin<T>(request: APIRequestContext, label: string, run: (second: Actor) => Promise<T>): Promise<T> {
+  const first = actor('admin')
+  const i = newIdentity(label)
+  const invited = await call(request, first, 'POST', '/api/members/invites', { json: { name: i.name, email: i.email, role: 'admin' } })
+  expect(invited.status, invited.text).toBe(201)
+  const second = personActor(i)
+  expect((await me(request, second)).memberId).toBe(invited.json.id)
+  try {
+    return await run(second)
+  } finally {
+    const { items } = await allPages<{ id: string; rev: number }>(request, first, '/api/members', 100)
+    const row = items.find(m => m.id === invited.json.id)
+    if (row) expect((await call(request, first, 'DELETE', `/api/members/${row.id}?ifRev=${row.rev}`)).status).toBe(200)
+  }
+}
+
 /** This run's private test-issuer key (playwright.config.ts made it, or `ship.yml` wrote it to a file). */
 function privateJwk(): JWK {
   const file = process.env.TEST_ISSUER_PRIVATE_JWK_FILE

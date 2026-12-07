@@ -22,7 +22,6 @@ import { createChat } from './chat-kit.ts'
 import { hook, turnPrompt } from './fakes-kit.ts'
 import { actor, call, expectError, me } from './kit.ts'
 
-const inhouse = actor('inhouse')
 const admin = actor('admin')
 const dana = actor('memberA')
 const OPEN = `https://${HOSTS.modern}/open/mcp`
@@ -37,22 +36,22 @@ let danaChat = ''
 /** A connection on the open address with `notes_write` confirmed as a write; its id. */
 async function connect(request: APIRequestContext, slug: string): Promise<string> {
   const id = `mcp:${slug}`
-  const made = await call(request, inhouse, 'POST', '/api/tools/connections', { json: {
+  const made = await call(request, admin, 'POST', '/api/tools/connections', { json: {
     slug, name: 'Notes desk', about: 'Team notes',
     binding: { transport: 'https', path: 'none', destinations: { mcp: OPEN, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }, settings: {} },
   } })
   expect(made.status, made.text).toBe(201)
-  const snap = await call(request, inhouse, 'GET', `/api/tools/connections/${id}/tools`)
+  const snap = await call(request, admin, 'GET', `/api/tools/connections/${id}/tools`)
   expect(snap.status, snap.text).toBe(200)
   const write = (snap.json.tools as { name: string; defHash: string }[]).find(t => t.name === 'notes_write')!
-  const confirmed = await call(request, inhouse, 'PUT', `/api/tools/connections/${id}/tools`, { json: {
+  const confirmed = await call(request, admin, 'PUT', `/api/tools/connections/${id}/tools`, { json: {
     generation: snap.json.generation, ifRev: snap.json.rev, tools: [{ name: 'notes_write', defHash: write.defHash, mode: 'write' }],
   } })
   expect(confirmed.status, confirmed.text).toBe(200)
   return id
 }
 const remove = async (request: APIRequestContext, id: string) => {
-  const r = await call(request, inhouse, 'DELETE', `/api/tools/connections/${id}`)
+  const r = await call(request, admin, 'DELETE', `/api/tools/connections/${id}`)
   expect([200, 404], r.text).toContain(r.status)
 }
 /** The fixture's write log for this test's own text. */
@@ -121,9 +120,9 @@ test('a trust flip during the hold stops the send: nothing reaches the tool, and
     const actionId = (await ask(request, slug, text)).action.id as string
     const ok = await answer(request, admin, actionId, (await card(request, actionId)).rev)
     expect(ok.status, ok.text).toBe(200)
-    const view = await call(request, inhouse, 'GET', `/api/tools/connections/${id}`)
+    const view = await call(request, admin, 'GET', `/api/tools/connections/${id}`)
     expect(view.status, view.text).toBe(200)
-    const flipped = await call(request, inhouse, 'PUT', `/api/tools/connections/${id}/trusted`, { json: { trusted: true, ifRev: view.json.rev } })
+    const flipped = await call(request, admin, 'PUT', `/api/tools/connections/${id}/trusted`, { json: { trusted: true, ifRev: view.json.rev } })
     expect(flipped.status, flipped.text).toBe(200)
     await until(request, actionId, 'failed')
     expect(await writesOf(request, text)).toEqual([])
@@ -140,18 +139,18 @@ test('the same on a tool connected with an API key: the key is given, `ticket_re
   const slug = unique()
   const id = `mcp:${slug}`
   const text = `reply ${slug}`
-  const made = await call(request, inhouse, 'POST', '/api/tools/connections', { json: {
+  const made = await call(request, admin, 'POST', '/api/tools/connections', { json: {
     slug, name: 'Help desk', about: 'Tickets',
     binding: { transport: 'https', path: 'key', destinations: { mcp: HELPDESK, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }, key: { header: 'X-Api-Key', prefix: '' }, settings: {} },
   } })
   expect(made.status, made.text).toBe(201)
   try {
-    const given = await call(request, inhouse, 'PUT', `/api/tools/connections/${id}/credential`, { json: { kind: 'key', key: HELPDESK_KEY } })
+    const given = await call(request, admin, 'PUT', `/api/tools/connections/${id}/credential`, { json: { kind: 'key', key: HELPDESK_KEY } })
     expect(given.status, given.text).toBe(204)
-    const snap = await call(request, inhouse, 'GET', `/api/tools/connections/${id}/tools`)
+    const snap = await call(request, admin, 'GET', `/api/tools/connections/${id}/tools`)
     expect(snap.status, snap.text).toBe(200)
     const reply = (snap.json.tools as { name: string; defHash: string }[]).find(t => t.name === 'ticket_reply')!
-    const confirmed = await call(request, inhouse, 'PUT', `/api/tools/connections/${id}/tools`, { json: {
+    const confirmed = await call(request, admin, 'PUT', `/api/tools/connections/${id}/tools`, { json: {
       generation: snap.json.generation, ifRev: snap.json.rev, tools: [{ name: 'ticket_reply', defHash: reply.defHash, mode: 'write' }],
     } })
     expect(confirmed.status, confirmed.text).toBe(200)
@@ -187,19 +186,19 @@ test('the same on a built connector: `order_note_add` is marked write in code an
   const slug = unique()
   const id = `mcp:${slug}`
   const text = `note ${slug}`
-  const made = await call(request, inhouse, 'POST', '/api/tools/connections', { json: {
+  const made = await call(request, admin, 'POST', '/api/tools/connections', { json: {
     slug, name: 'Back office', about: 'Orders',
     binding: { transport: 'connector', connector: 'fixture-rest', settings: {} },
   } })
   expect(made.status, made.text).toBe(201)
   try {
-    const given = await call(request, inhouse, 'PUT', `/api/tools/connections/${id}/credential`, { json: { kind: 'key', key: CONNECTOR_KEY } })
+    const given = await call(request, admin, 'PUT', `/api/tools/connections/${id}/credential`, { json: { kind: 'key', key: CONNECTOR_KEY } })
     expect(given.status, given.text).toBe(204)
-    const snap = await call(request, inhouse, 'GET', `/api/tools/connections/${id}/tools`)
+    const snap = await call(request, admin, 'GET', `/api/tools/connections/${id}/tools`)
     expect(snap.status, snap.text).toBe(200)
     const note = (snap.json.tools as { name: string; defHash: string; readOnlyHint: boolean }[]).find(t => t.name === 'order_note_add')!
     expect(note.readOnlyHint).toBe(false)
-    const confirmed = await call(request, inhouse, 'PUT', `/api/tools/connections/${id}/tools`, { json: {
+    const confirmed = await call(request, admin, 'PUT', `/api/tools/connections/${id}/tools`, { json: {
       generation: snap.json.generation, ifRev: snap.json.rev, tools: [{ name: 'order_note_add', defHash: note.defHash, mode: 'write' }],
     } })
     expect(confirmed.status, confirmed.text).toBe(200)

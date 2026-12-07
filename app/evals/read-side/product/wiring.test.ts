@@ -74,24 +74,23 @@ describe('the effort pin', () => {
     const log: string[] = []
     const api: SettingsApi = {
       admin: async (method, path, body) => {
-        log.push(`admin ${method} ${path}`)
-        if (path === '/api/settings/technical') return { status: 200, json: { items: value === undefined ? [] : [{ key, value, rev }] } }
-        return { status: 200, json: body ?? {} }
-      },
-      inhouse: async (method, path, body) => {
-        log.push(`inhouse ${method} ${path} ${JSON.stringify(body)}`)
+        if (path === '/api/settings/technical') {
+          log.push(`admin ${method} ${path}`)
+          return { status: 200, json: { items: value === undefined ? [] : [{ key, value, rev }] } }
+        }
+        log.push(`admin ${method} ${path} ${JSON.stringify(body)}`)
         if (o.sticks !== false) { value = (body as { value: unknown }).value; key = decodeURIComponent(path.split('/').pop()!); rev++ }
         return { status: o.putStatus ?? 200, json: {} }
       },
     }
     return { api, log, now: () => value, setKey: (k: string) => { key = k } }
   }
-  it('writes Medium as the Inhouse team, reads it back, and puts the old value back', async () => {
+  it('writes Medium as the Admin, reads it back, and puts the old value back', async () => {
     const s = settings('High')
     s.setKey('tm:opus:effort')
     const restore = await pinEffort(s.api, 'claude-opus-5-5')
     expect(s.now()).toBe('Medium')
-    expect(s.log).toContain('inhouse PUT /api/settings/technical/tm%3Aopus%3Aeffort {"value":"Medium","ifRev":3}')
+    expect(s.log).toContain('admin PUT /api/settings/technical/tm%3Aopus%3Aeffort {"value":"Medium","ifRev":3}')
     await restore()
     expect(s.now()).toBe('High')
   })
@@ -126,7 +125,7 @@ describe('what the product target serves now', () => {
 
 describe('the wiring', () => {
   it('names every env variable the paid run reads (A10\'s gate lists them)', () => {
-    expect(READ_SIDE_ENV).toEqual(['INHOUSE_EVAL_BRAND', 'INHOUSE_EVAL_ORIGIN', 'INHOUSE_EVAL_ISSUER_JWK_FILE', 'INHOUSE_EVAL_AUD', 'INHOUSE_EVAL_ACCESS_CLIENT_ID', 'INHOUSE_EVAL_ACCESS_CLIENT_SECRET', 'INHOUSE_EVAL_D1_NAME', 'INHOUSE_EVAL_WRANGLER_CONFIG', 'INHOUSE_EVAL_INHOUSE_ORIGIN', 'INHOUSE_EVAL_INHOUSE_AUD', 'CF_SANDBOX_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN', 'INHOUSE_EVAL_RUN', 'GITHUB_RUN_ID', 'GITHUB_RUN_ATTEMPT'])
+    expect(READ_SIDE_ENV).toEqual(['INHOUSE_EVAL_BRAND', 'INHOUSE_EVAL_ORIGIN', 'INHOUSE_EVAL_ISSUER_JWK_FILE', 'INHOUSE_EVAL_AUD', 'INHOUSE_EVAL_ACCESS_CLIENT_ID', 'INHOUSE_EVAL_ACCESS_CLIENT_SECRET', 'INHOUSE_EVAL_D1_NAME', 'INHOUSE_EVAL_WRANGLER_CONFIG', 'CF_SANDBOX_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN', 'INHOUSE_EVAL_RUN', 'GITHUB_RUN_ID', 'GITHUB_RUN_ATTEMPT'])
   })
   it('the proof refuses the eval database, another PR\'s, and the eval build', async () => {
     const raw = { current: async () => ({ status: 200, bytes: new Uint8Array(), json: { evalBrand: true, memberId: 'm_x' } }), admin: async () => ({ status: 200, bytes: new Uint8Array(), json: {} }) }
@@ -254,7 +253,7 @@ function fakeEval(failAt: string | null, holdPut?: Promise<void>, onPut?: () => 
     if (url.pathname === '/api/me') return failAt === 'me' ? j(500, {}) : j(200, { evalBrand: true, memberId: 'm_lena' })
     if (url.pathname === '/api/usage') return j(200, { total: { minor: failAt === 'room' ? 4900 : 100 }, cap: { minor: 5000 } })
     if (url.pathname === '/api/settings/technical') return j(200, { items: effort === undefined ? [] : [{ key: 'tm:sonnet:effort', value: effort, rev: effortRev }] })
-    if (url.host === 'inhouse.example.test' && method === 'PUT') {
+    if (url.pathname.startsWith('/api/settings/technical/') && method === 'PUT') {
       if (failAt === 'effort') return j(403, {})
       if (holdPut && effort !== 'Medium') { onPut?.(); await holdPut }
       effort = (JSON.parse(String(init!.body)) as { value: string }).value
@@ -264,8 +263,8 @@ function fakeEval(failAt: string | null, holdPut?: Promise<void>, onPut?: () => 
     return j(404, {})
   }) as typeof fetch
   const env = {
-    INHOUSE_EVAL_BRAND: '1', INHOUSE_EVAL_RUN: '7-1', INHOUSE_EVAL_ORIGIN: 'https://brand.example.test', INHOUSE_EVAL_INHOUSE_ORIGIN: 'https://inhouse.example.test',
-    INHOUSE_EVAL_INHOUSE_AUD: 'aud-inhouse', INHOUSE_EVAL_ACCESS_CLIENT_ID: 'id', INHOUSE_EVAL_ACCESS_CLIENT_SECRET: 'secret', ...env0,
+    INHOUSE_EVAL_BRAND: '1', INHOUSE_EVAL_RUN: '7-1', INHOUSE_EVAL_ORIGIN: 'https://brand.example.test',
+    INHOUSE_EVAL_ACCESS_CLIENT_ID: 'id', INHOUSE_EVAL_ACCESS_CLIENT_SECRET: 'secret', ...env0,
   }
   const sessions = { async preflight() { if (failAt === 'r2') throw new DoorRefusal('R2 preflight answered 403') }, async parts() { return [] } }
   const signIn = async () => ({ 'Cf-Access-Jwt-Assertion': 'jwt' })
@@ -276,7 +275,7 @@ const env0 = { CF_SANDBOX_ACCOUNT_ID: ACCOUNT, CLOUDFLARE_API_TOKEN: 'tok' }
 describe('wireEval', () => {
   const wire = (f: ReturnType<typeof fakeEval>, register?: (c: () => Promise<string[]>) => void) => wireEval({
     env: f.env, model: 'claude-sonnet-5-5', budgetUsd: 10, cases: READ_SIDE_CASES, pageOrigin: 'https://pages.example.test', note: () => {},
-    fetch: f.doFetch, run: f.run, signIn: f.signIn, signInhouse: f.signIn, sessions: f.sessions, ...(register ? { register } : {}),
+    fetch: f.doFetch, run: f.run, signIn: f.signIn, sessions: f.sessions, ...(register ? { register } : {}),
   })
   it('passes its preflight, pins Medium, and its close puts the effort back and gives the lease back, once however often it is called', async () => {
     const f = fakeEval(null)
@@ -287,13 +286,13 @@ describe('wireEval', () => {
     expect(a).toBe(b)
     expect(await a).toEqual([])
     expect(f.state()).toMatchObject({ leaseHeld: false, effort: 'High' })
-    expect(f.http.filter((h) => h.startsWith('PUT inhouse')).length).toBe(2)
+    expect(f.http.filter((h) => h.startsWith('PUT brand.example.test/api/settings/technical/')).length).toBe(2)
   })
   it('refuses before any call when ps can\'t list the processes: a wrangler call\'s deadline could not stop its tree', async () => {
     const f = fakeEval(null)
     await expect(wireEval({
       env: f.env, model: 'claude-sonnet-5-5', budgetUsd: 10, cases: READ_SIDE_CASES, pageOrigin: 'https://pages.example.test', note: () => {},
-      fetch: f.doFetch, run: f.run, signIn: f.signIn, signInhouse: f.signIn, sessions: f.sessions, ps: path.join(tmpdir(), 'no-such-ps'),
+      fetch: f.doFetch, run: f.run, signIn: f.signIn, sessions: f.sessions, ps: path.join(tmpdir(), 'no-such-ps'),
     })).rejects.toThrow(/the process tree could not be listed .*the run stops/)
     expect(f.sql).toEqual([])
     expect(f.http).toEqual([])

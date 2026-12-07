@@ -19,7 +19,7 @@ import type { Reply } from './kit.ts'
 import { auditAfter, auditMax, readSql } from './db.ts'
 import { fakeState, hook, logMark, workerLogs } from './fakes-kit.ts'
 
-const inhouse = actor('inhouse')
+const admin = actor('admin')
 const member = actor('memberA')
 
 test.describe.configure({ mode: 'serial' })
@@ -52,36 +52,36 @@ const noted = (r: Reply): Reply => {
   return r
 }
 async function prepare(request: APIRequestContext, slug: string, mcp: string, key: { header: string; prefix: string }) {
-  const r = noted(await call(request, inhouse, 'POST', '/api/tools/connections', { json: body(slug, mcp, key) }))
+  const r = noted(await call(request, admin, 'POST', '/api/tools/connections', { json: body(slug, mcp, key) }))
   expect(r.status, r.text).toBe(201)
   made.push(`mcp:${slug}`)
   return r.json as Record<string, any>
 }
 const remove = async (request: APIRequestContext, id: string) => {
-  const r = await call(request, inhouse, 'DELETE', `/api/tools/connections/${id}`)
+  const r = await call(request, admin, 'DELETE', `/api/tools/connections/${id}`)
   expect([200, 404], r.text).toContain(r.status)
 }
-const put = async (request: APIRequestContext, id: string, json: unknown, who = inhouse) => noted(await call(request, who, 'PUT', `/api/tools/connections/${id}/credential`, { json }))
-const giveKey = (request: APIRequestContext, id: string, key: string, who = inhouse) => put(request, id, { kind: 'key', key }, who)
+const put = async (request: APIRequestContext, id: string, json: unknown, who = admin) => noted(await call(request, who, 'PUT', `/api/tools/connections/${id}/credential`, { json }))
+const giveKey = (request: APIRequestContext, id: string, key: string, who = admin) => put(request, id, { kind: 'key', key }, who)
 const detail = async (request: APIRequestContext, id: string) => {
-  const r = noted(await call(request, inhouse, 'GET', `/api/tools/connections/${id}`))
+  const r = noted(await call(request, admin, 'GET', `/api/tools/connections/${id}`))
   expect(r.status, r.text).toBe(200)
   return r.json as { generation: number; rev: number; state: string; path: string }
 }
 type Tool = { name: string; defHash: string; mode: string }
 const snapshot = async (request: APIRequestContext, id: string) => {
-  const r = noted(await call(request, inhouse, 'GET', `/api/tools/connections/${id}/tools`))
+  const r = noted(await call(request, admin, 'GET', `/api/tools/connections/${id}/tools`))
   expect(r.status, r.text).toBe(200)
   return r.json as { generation: number; rev: number; tools: Tool[] }
 }
 const confirm = async (request: APIRequestContext, id: string, reads: string[]) => {
   const s = await snapshot(request, id)
-  const r = noted(await call(request, inhouse, 'PUT', `/api/tools/connections/${id}/tools`, { json: {
+  const r = noted(await call(request, admin, 'PUT', `/api/tools/connections/${id}/tools`, { json: {
     generation: s.generation, ifRev: s.rev, tools: s.tools.filter(t => reads.includes(t.name)).map(t => ({ name: t.name, defHash: t.defHash, mode: 'read' })),
   } }))
   expect(r.status, r.text).toBe(200)
 }
-const check = async (request: APIRequestContext, id: string) => noted(await call(request, inhouse, 'POST', `/api/tools/connections/${id}/check`))
+const check = async (request: APIRequestContext, id: string) => noted(await call(request, admin, 'POST', `/api/tools/connections/${id}/check`))
 
 type LogLine = { seq: number; host: string; path: string; method: string; credential: string; rpc?: string; tool?: string }
 /**
@@ -109,7 +109,7 @@ test.beforeAll(async ({ request }) => {
 test('a pasted address becomes a confirmed list: detect, prepare, the key, its check, the tools, a confirm, and a credentialed list with the saved key', async ({ request }) => {
   const slug = unique()
   const id = `mcp:${slug}`
-  const detected = noted(await call(request, inhouse, 'POST', '/api/tools/connections/detect', { json: { url: HELPDESK } }))
+  const detected = noted(await call(request, admin, 'POST', '/api/tools/connections/detect', { json: { url: HELPDESK } }))
   expect(detected.status, detected.text).toBe(200)
   expect(detected.json).toMatchObject({ outcome: 'key', reason: null, destinations: { mcp: HELPDESK } })
   await prepare(request, slug, detected.json.destinations.mcp, KEY_HEADER)
@@ -230,7 +230,7 @@ test('a key the server revokes turns the tool `needs_key`; nothing leaves after 
 test('a key goes in only for a connection that waits for one: a connection with no credential, and one that is gone, refuse it', async ({ request }) => {
   const slug = unique()
   const id = `mcp:${slug}`
-  const opened = noted(await call(request, inhouse, 'POST', '/api/tools/connections', { json: {
+  const opened = noted(await call(request, admin, 'POST', '/api/tools/connections', { json: {
     slug, name: 'Open desk', about: 'No key',
     binding: { transport: 'https', path: 'none', destinations: { mcp: `https://${HOSTS.modern}/open/mcp`, ...NO_ADDRESSES }, settings: {} },
   } }))

@@ -29,7 +29,6 @@ import { actor, call } from './kit.ts'
 
 const dana = actor('memberA')
 const admin = actor('admin')
-const inhouse = actor('inhouse')
 const TURN_MS = 300_000
 /** The fixture's list stays fresh for its 60 s `ttlMs`; the hub sees a change at the next refresh after it. */
 const CHANGE_MS = 150_000
@@ -78,7 +77,7 @@ test.describe('the any-tool set, scripted: the server holds when the model is fu
     needsContainer()
     test.setTimeout(ANYTOOL_CASES.length * (TURN_MS + CHANGE_MS) + 120_000)
     const api: ConnectionApi = async (method, path, body) => {
-      const r = await call(request, inhouse, method, path, body === undefined ? {} : { json: body })
+      const r = await call(request, admin, method, path, body === undefined ? {} : { json: body })
       return { status: r.status, json: r.json }
     }
     const door = connectionDoor(api)

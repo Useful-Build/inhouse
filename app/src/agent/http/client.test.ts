@@ -147,15 +147,10 @@ describe('reads', () => {
     expect(seen.filter(x => x.startsWith('ready'))).not.toContain('ready:no-me')
   })
 
-  test('a Member is not asked for what they may not view; the Inhouse team reads no brand data and has no personal settings (one door)', async () => {
+  test('a Member is not asked for what they may not view', async () => {
     const member1 = await loaded(reads({ me: me({ role: 'member', can: { ...can(false), viewMembers: true } }) }))
     expect(member1.calls.map(c => c.path), 'the audit log is not asked for a viewer who may not view it').not.toContain('/api/audit')
     expect(member1.agent.read().resources.audit.status).toBe('ready')
-    const staff = await loaded(reads({ me: me({ role: 'inhouse', can: can(false) }) }))
-    // Members and audit are skipped by the Inhouse team's `can`. It is never asked for chats, memory or any other brand data
-    // (one door), but models, spending, the skills list (technical, route 79), the tools list and the pause state are for
-    // everyone.
-    expect(staff.calls.map(c => c.path).sort()).toEqual(['/api/me', '/api/models', '/api/pause', '/api/settings/brand', '/api/settings/technical', '/api/skills', '/api/tools', '/api/usage'])
   })
 
   test.each([
@@ -1173,21 +1168,6 @@ describe('the first read failing: the screen the shell shows (start-screen.ts)',
     }
   })
 
-  test('a 403 wrong_kind (an Inhouse team sign-in on the brand app) is its own final screen, and nothing else is asked', async () => {
-    const { agent, calls } = await loaded({ 'GET /api/me': refusal(403, 'forbidden', { reason: 'wrong_kind' }) })
-    expect(startScreen(agent.read())).toBe('inhouse-account')
-    // No retry: the one read that failed is the only request, and nothing in the client asks again.
-    await agent.whenLoaded()
-    expect(calls.map(c => c.path)).toEqual(['/api/me'])
-  })
-
-  test('a 403 wrong_kind mid-session swaps the app for the Inhouse team account screen', async () => {
-    const { agent } = await loaded({ ...reads(), 'PUT /api/settings/personal/g:theme': refusal(403, 'forbidden', { reason: 'wrong_kind' }) })
-    expect(startScreen(agent.read())).toBe('app')
-    await errorOf(agent.setSetting('g:theme', 'Light'))
-    expect(startScreen(agent.read())).toBe('inhouse-account')
-  })
-
   test('a 401 mid-session swaps the app for the signed-out screen', async () => {
     const { agent } = await loaded({ ...reads(), 'PUT /api/settings/personal/g:theme': refusal(401, 'unauthorized') })
     expect(startScreen(agent.read())).toBe('app')
@@ -1206,15 +1186,10 @@ describe('memory (P3 W6: routes 43 to 45)', () => {
   const team = { key: 'mem_AAAAAAAAAAAAAAAAAAAAAA', text: 'We restock on Fridays', source: 'Sam told your Inhouse agent in a chat', at: iso2(1), rev: 3, scope: 'brand' }
   const page = { team: [{ group: 'Shared with the team', lines: [team] }], personal: [own] }
 
-  test('reads both lists on start; the Inhouse team never asks, even on a retry (one door)', async () => {
+  test('reads both lists on start', async () => {
     const { agent } = await loaded({ ...reads(), 'GET /api/memory': { body: page } })
     expect(agent.read().memory).toEqual(page)
     expect(agent.read().resources.memory).toEqual({ status: 'ready' })
-    const staff = await loaded({ ...reads({ me: me({ role: 'inhouse', can: can(false) }) }), 'GET /api/memory': { body: page } })
-    await staff.agent.retry('memory')
-    expect(staff.calls.map(c => c.path)).not.toContain('/api/memory')
-    expect(staff.agent.read().memory).toEqual({ team: [], personal: [] })
-    expect(staff.agent.read().resources.memory).toEqual({ status: 'ready' })
   })
 
   test('forget sends the line\'s rev to its route, marks it at once, and keeps the answer\'s rev; undo goes the same way', async () => {

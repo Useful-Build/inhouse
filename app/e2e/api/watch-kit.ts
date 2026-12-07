@@ -153,7 +153,7 @@ export const memberIdOf = async (request: APIRequestContext, who: Actor): Promis
 
 /** The brand's stage, set as the Inhouse team (the technical scope's writer). */
 export async function setStage(request: APIRequestContext, stage: 'Watch' | 'Act' | 'Run'): Promise<void> {
-  const done = await putSetting(request, actor('inhouse'), 'technical', 'stage', stage)
+  const done = await putSetting(request, actor('admin'), 'technical', 'stage', stage)
   expect(done.status, done.text).toBe(200)
 }
 

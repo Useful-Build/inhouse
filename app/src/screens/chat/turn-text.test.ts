@@ -14,14 +14,14 @@ describe('sendFailureText', () => {
   })
 })
 
-// U-12: a plain refusal for the role (the Inhouse team's send) says so, and offers no Try again (it could never work).
+// A plain refusal with no reason says so, and offers no Try again (it could never work).
 describe('a send the role may not make', () => {
-  test('a forbidden with no reason is the Inhouse team line, and not retryable', () => {
-    expect(sendFailureText({ code: 'forbidden' })).toBe("You're viewing this brand as the Inhouse team. Only its members can chat with the agent.")
+  test('a forbidden with no reason is the plain refusal, and not retryable', () => {
+    expect(sendFailureText({ code: 'forbidden' })).toBe("You can't send messages in this brand.")
     expect(sendRetryable({ code: 'forbidden' })).toBe(false)
   })
   test('a forbidden with a reason keeps its own words and stays retryable', () => {
-    expect(sendFailureText({ code: 'forbidden', reason: 'paused' })).not.toMatch(/Inhouse team\./)
+    expect(sendFailureText({ code: 'forbidden', reason: 'paused' })).not.toBe("You can't send messages in this brand.")
     expect(sendRetryable({ code: 'forbidden', reason: 'paused' })).toBe(true)
     expect(sendRetryable({ code: 'offline' })).toBe(true)
   })

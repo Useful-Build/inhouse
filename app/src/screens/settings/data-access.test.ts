@@ -1,8 +1,8 @@
 // Data and access: the retention row and Export everything, as each kind of viewer sees them. Ways it can fail:
 //  1. a Member gets a retention dropdown, or isn't told who sets the periods;
-//  2. an Admin or the Inhouse team gets the periods as text;
+//  2. an Admin gets the periods as a dropdown;
 //  3. Next cleanup isn't the nightly cleanup's time (03:30 UTC) shown in the brand's time, or shows a past time;
-//  4. a Member is offered Export everything (route 95 is Admins and the Inhouse team under a grant);
+//  4. a Member is offered Export everything (route 95 is Admins);
 //  5. the product's Export builds a file in the page instead of starting the server's download, or the demo's reaches a
 //     server or holds no sample;
 //  5b. the product says the export is downloading before its check (route 96) passed, or a refusal (too big, a grant
@@ -47,20 +47,20 @@ const viewer = (role: Me['role'], on: readonly string[]): Me => ({
 })
 const ADMIN = viewer('admin', ['invite', 'changeRole', 'remove', 'editBrandSettings', 'editTechnical', 'viewMembers', 'viewAudit', 'exportAudit', 'approveMemory', 'exportData'])
 const MEMBER = viewer('member', ['viewMembers', 'viewAudit', 'exportAudit'])
-const INHOUSE = viewer('inhouse', ['invite', 'remove', 'editBrandSettings', 'editTechnical', 'viewMembers'])
 
 describe('the retention row', () => {
   it('a Member reads both periods as text', () => {
     for (const title of ['Chats', 'Activity history']) {
       const r = row(env({ me: MEMBER }), title)
-      expect(allowance(r, MEMBER.can, true, 'member').control, title).toBe(false)
+      expect(allowance(r, MEMBER.can, true).control, title).toBe(false)
       expect(r.desc, title).not.toMatch(/sets this/)
     }
   })
-  it.each([['an Admin', ADMIN], ['the Inhouse team', INHOUSE]] as const)('%s gets both dropdowns, with the five periods', (_, me) => {
+  it('an Admin gets both dropdowns, with the five periods', () => {
+    const me = ADMIN
     for (const title of ['Chats', 'Activity history']) {
       const r = row(env({ me }), title)
-      expect(allowance(r, me.can, true, me.role).control, title).toBe(true)
+      expect(allowance(r, me.can, true).control, title).toBe(true)
       expect(r.options).toEqual(['3 months', '6 months', '12 months', '24 months', 'Until deleted'])
       expect(r.desc).not.toContain('Inhouse team')
     }
@@ -76,13 +76,11 @@ describe('the retention row', () => {
 })
 
 describe('Export workspace data', () => {
-  it('is offered to an Admin and the Inhouse team under a grant, never to a Member', () => {
+  it('is offered to an Admin, never to a Member', () => {
     const r = row(env(), 'Export workspace data')
     expect(r.can).toBe('exportData')
-    expect(allowance(r, ADMIN.can, true, 'admin').control).toBe(true)
-    expect(allowance(r, MEMBER.can, true, 'member').control).toBe(false)
-    expect(allowance(r, viewer('inhouse', ['exportData']).can, true, 'inhouse').control).toBe(true)
-    expect(allowance(r, INHOUSE.can, true, 'inhouse').control).toBe(false)
+    expect(allowance(r, ADMIN.can, true).control).toBe(true)
+    expect(allowance(r, MEMBER.can, true).control).toBe(false)
   })
   it('in the product, starts the server download and says it can take a while once it has started; nothing is built here', async () => {
     let started!: () => void

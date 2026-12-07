@@ -6,7 +6,6 @@ import { auditMax, readSql } from './db.ts'
 
 const admin = actor('admin')
 const dana = actor('memberA')
-const alex = actor('inhouse')
 test.describe.configure({ mode: 'serial' })
 
 test.describe('ifRev on a setting', () => {
@@ -19,7 +18,7 @@ test.describe('ifRev on a setting', () => {
   const cases = [
     make('a personal switch', dana, 'personal', 'bool'),
     make('a brand choice', admin, 'brand', 'enum'),
-    make('a technical choice', alex, 'technical', 'enum'),
+    make('a technical choice', admin, 'technical', 'enum'),
   ]
   for (const c of cases) {
     test(`${c.name}: a stale ifRev is 409 with the current record, and the first write stands`, async ({ request }) => {
@@ -50,14 +49,14 @@ test.describe('ifRev on a setting', () => {
   test('a key never set starts at rev 0, and ifRev 0 sets it once', async ({ request }) => {
     // `d:chats` is written by no other spec, and not by the seed: it must be absent from the list (never set, rev 0).
     const key = 'd:chats'
-    const listed = (await call(request, alex, 'GET', '/api/settings/technical')).json.items.map((i: { key: string }) => i.key)
+    const listed = (await call(request, admin, 'GET', '/api/settings/technical')).json.items.map((i: { key: string }) => i.key)
     expect(listed, 'a key never set is not listed').not.toContain(key)
     const path = `/api/settings/technical/${encodeURIComponent(key)}`
-    expectConflict(await call(request, alex, 'PUT', path, { json: { value: '6 months', ifRev: 1 } }))
-    const first = await call(request, alex, 'PUT', path, { json: { value: '6 months', ifRev: 0 } })
+    expectConflict(await call(request, admin, 'PUT', path, { json: { value: '6 months', ifRev: 1 } }))
+    const first = await call(request, admin, 'PUT', path, { json: { value: '6 months', ifRev: 0 } })
     expect(first.status, first.text).toBe(200)
     expect(first.json.rev).toBe(1)
-    expectConflict(await call(request, alex, 'PUT', path, { json: { value: '12 months', ifRev: 0 } }))
+    expectConflict(await call(request, admin, 'PUT', path, { json: { value: '12 months', ifRev: 0 } }))
   })
 })
 

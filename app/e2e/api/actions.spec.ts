@@ -25,7 +25,7 @@ import { ToolsDataSchema } from '../../shared/contract/tools.ts'
 import { actor, call, expectConflict, expectError, me, newIdentity, personActor } from './kit.ts'
 import { Tab } from './chat-kit.ts'
 import { auditMax, readSql } from './db.ts'
-import { CHANNEL, ensureDisconnected, fakeState, freshConnect, hook, hubCall, inhouse, requestAction, setCeiling, setListedChannels, SHOPIFY_ACCOUNT, sourcesUnder } from './fakes-kit.ts'
+import { CHANNEL, ensureDisconnected, fakeState, freshConnect, hook, hubCall, requestAction, setCeiling, setListedChannels, SHOPIFY_ACCOUNT, sourcesUnder } from './fakes-kit.ts'
 
 const dana = actor('memberA')
 const leo = actor('memberB')
@@ -157,7 +157,7 @@ test('a request copies the hub\'s connect date and write store into D1, and the 
   await setCeiling(request, TAG_ADD, true)
   const t = tag()
   const id = await ask(request, t)
-  const since = ToolsDataSchema.parse((await call(request, inhouse, 'GET', '/api/tools')).json).details.shopify?.since?.ms
+  const since = ToolsDataSchema.parse((await call(request, admin, 'GET', '/api/tools')).json).details.shopify?.since?.ms
   expect(since, 'the hub gives the Shopify account a connect date').toBeDefined()
   expect(readSql('SELECT last_state, connected_at_ms, shop FROM connector_accounts WHERE account_id = ?', SHOPIFY_ACCOUNT))
     .toEqual([{ last_state: 'connected', connected_at_ms: since, shop: SHOP }])

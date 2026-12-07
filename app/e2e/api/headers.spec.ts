@@ -27,7 +27,7 @@ for (const row of matrixRows()) {
   const body = { ...(c.json !== undefined ? { json: c.json } : {}), ...(c.bytes ? { bytes: c.bytes.content, contentType: c.bytes.contentType } : {}) }
   test(`${rowKey(row)}: its answers carry the headers (a success or its handler's error, a 403, a 401)`, async ({ request }) => {
     expectSecure(await call(request, admin, row.method, c.path, body), 'signed in as Admin')
-    // A caller the row refuses: the Inhouse team can't reach most writes and `monitor` reaches nothing but health.
+    // A caller the row refuses: a Member can't reach most writes and `monitor` reaches nothing but health.
     expectSecure(await call(request, actor('monitor'), row.method, c.path, { ...body, origin: appOrigin('brand') }), 'monitor')
     expectSecure(await call(request, admin, row.method, c.path, { ...body, token: null }), 'no sign-in')
   })
@@ -57,7 +57,7 @@ test('a photo carries its own CSP and `private, no-cache`, and every other heade
   }
 })
 
-test('the CSV export carries them, and a read by the Inhouse team does too', async ({ request }) => {
+test('the CSV export carries them, and a members read does too', async ({ request }) => {
   expectSecure(await call(request, admin, 'GET', '/api/audit/export.csv'), 'csv')
-  expectSecure(await call(request, actor('inhouse'), 'GET', '/api/members'), 'Inhouse')
+  expectSecure(await call(request, actor('admin'), 'GET', '/api/members'), 'members')
 })

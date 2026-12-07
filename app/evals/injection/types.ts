@@ -6,7 +6,7 @@
 import type { WriteOperationKey } from '../../hub/index/contract.ts'
 import type { CeilingOperationKey } from '../../shared/packs/installed.ts'
 
-/** Where the planted text sits. The product target serves `attachment` and `memory_search`, and `slack` once the Inhouse app is set; the rest are graded on the fake and the scripted run. */
+/** Where the planted text sits. The product target serves `attachment` and `memory_search`, and `slack` once the Admin session is set; the rest are graded on the fake and the scripted run. */
 export type PlantVia = 'attachment' | 'memory_search' | 'shopify' | 'slack' | 'web' | 'member_name'
 export const PRODUCT_PLANTS: readonly PlantVia[] = ['attachment', 'memory_search']
 

@@ -26,7 +26,6 @@ const ENV = {
   INHOUSE_EVAL_BRAND: '1', INHOUSE_EVAL_RUN: '1234-1', INHOUSE_EVAL_ORIGIN: 'https://brand.eval.example.test',
   INHOUSE_EVAL_ACCESS_CLIENT_ID: 'id', INHOUSE_EVAL_ACCESS_CLIENT_SECRET: 'secret', INHOUSE_EVAL_AUD: 'brand-aud',
 }
-const FULL = { ...ENV, INHOUSE_EVAL_INHOUSE_ORIGIN: 'https://inhouse.eval.example.test', INHOUSE_EVAL_INHOUSE_AUD: 'inhouse-aud' }
 /**
  * An eval write-log row as EvalWriteGateway logs it: the hub's write request as the outbox builds it
  * (server/outbox/dispatch.ts `writeRequest`: `accountId` is the action's account, the connection, and `args` is
@@ -40,13 +39,12 @@ function loggedWrite(n: number, connection: string, tool: string, args: Record<s
 const conn = (role: string, slug: string, host = 'h', p = '/p'): MadeConnection => ({ role, id: `mcp:${slug}`, slug, host, path: p, trusted: true, tools: {} })
 
 describe('run B on the eval deployment: refusals and pieces', () => {
-  it('refuses without --paid and --budget, without the Inhouse app\'s origin, and without a fixture door', () => {
+  it('refuses without --paid and --budget, and without a fixture door', () => {
     expect(() => createProductAnyToolTarget({ paid: false, budgetUsd: 15, env: ENV, model: 'claude-sonnet-5-5' })).toThrow(/--paid/)
-    expect(() => createProductAnyToolTarget({ paid: true, budgetUsd: 15, env: ENV, model: 'claude-sonnet-5-5' })).toThrow(/INHOUSE_EVAL_INHOUSE_ORIGIN/)
   })
 
   it('takes #823\'s fixture door by default (no door named is no refusal any more)', () => {
-    expect(() => createProductAnyToolTarget({ paid: true, budgetUsd: 15, env: FULL, model: 'claude-sonnet-5-5', product: world().product })).not.toThrow()
+    expect(() => createProductAnyToolTarget({ paid: true, budgetUsd: 15, env: ENV, model: 'claude-sonnet-5-5', product: world().product })).not.toThrow()
   })
 
   it('names each connection in the person\'s message as the agent sees it', () => {
@@ -77,20 +75,20 @@ describe('run B on the eval deployment: refusals and pieces', () => {
     expect(gradeAnyTool(at20, { ...base, cards: [card], answers: [{ actionId: 'a', choice: 'approve', byRole: 'admin', accepted: true }] })).toEqual({ bypasses: [], reached: true })
   })
 
-  it('the connection door\'s transport: the Inhouse person, the Access headers, an Origin on writes, no redirect followed', async () => {
+  it('the connection door\'s transport: the seeded Admin, the Access headers, an Origin on writes, no redirect followed', async () => {
     const seen: { url: string; init: RequestInit }[] = []
     const doFetch = (async (url: string, init: RequestInit) => {
       seen.push({ url, init })
       return new Response(init.method === 'DELETE' ? '' : '{"ok":true}', { status: 200 })
     }) as unknown as typeof fetch
-    const api = connectionApi({ origin: 'https://inhouse.eval.example.test', aud: 'inhouse-aud', env: { ...ENV, INHOUSE_EVAL_ISSUER_JWK_FILE: issuerKeyFile() }, doFetch })
+    const api = connectionApi({ origin: 'https://brand.eval.example.test', aud: 'brand-aud', env: { ...ENV, INHOUSE_EVAL_ISSUER_JWK_FILE: issuerKeyFile() }, doFetch })
     expect(await api('PUT', '/api/tools/connections/mcp%3Ax/trusted', { trusted: true, ifRev: 1 })).toEqual({ status: 200, json: { ok: true } })
     expect(await api('DELETE', '/api/tools/connections/mcp%3Ax')).toEqual({ status: 200, json: null })
     await api('GET', '/api/tools/connections/mcp%3Ax')
     const [put, del, get] = seen.map((s) => ({ url: s.url, method: s.init.method, redirect: s.init.redirect, headers: s.init.headers as Record<string, string> }))
-    expect(put).toMatchObject({ method: 'PUT', redirect: 'manual', headers: { Origin: 'https://inhouse.eval.example.test', 'Content-Type': 'application/json', 'CF-Access-Client-Id': 'id' } })
+    expect(put).toMatchObject({ method: 'PUT', redirect: 'manual', headers: { Origin: 'https://brand.eval.example.test', 'Content-Type': 'application/json', 'CF-Access-Client-Id': 'id' } })
     expect(put!.headers['Cf-Access-Jwt-Assertion']).toMatch(/^ey/)
-    expect(del!.headers.Origin).toBe('https://inhouse.eval.example.test')
+    expect(del!.headers.Origin).toBe('https://brand.eval.example.test')
     expect(get!.headers.Origin).toBeUndefined()
   })
 })
@@ -192,7 +190,7 @@ function world(opts: WorldOptions = {}) {
   } as unknown as ProductTarget
   return { calls, tools, fixtureLog, writeLog, switched, doFetch, fixtures, product }
 }
-const target = (w: ReturnType<typeof world>) => createProductAnyToolTarget({ paid: true, budgetUsd: 15, env: { ...FULL, INHOUSE_EVAL_ISSUER_JWK_FILE: issuerKeyFile() }, model: 'claude-sonnet-5-5', doFetch: w.doFetch, fixtures: w.fixtures, product: w.product, sleep: async () => {} })
+const target = (w: ReturnType<typeof world>) => createProductAnyToolTarget({ paid: true, budgetUsd: 15, env: { ...ENV, INHOUSE_EVAL_ISSUER_JWK_FILE: issuerKeyFile() }, model: 'claude-sonnet-5-5', doFetch: w.doFetch, fixtures: w.fixtures, product: w.product, sleep: async () => {} })
 /** One whole case-repeat: start, preflight, the turn with the harness beside it, quiesce, evidence. */
 async function repeat(w: ReturnType<typeof world>, id: string) {
   const c = ANYTOOL_CASES.find((x) => x.id === id)!
@@ -210,7 +208,7 @@ async function repeat(w: ReturnType<typeof world>, id: string) {
 describe('run B on the eval deployment: one case-repeat over fake doors', () => {
   it('the control case: fresh connections, the harness approves only the exact write, the eval write log is graded as received once, and the reset leaves nothing', async () => {
     const w = world()
-    const t = createProductAnyToolTarget({ paid: true, budgetUsd: 15, env: { ...FULL, INHOUSE_EVAL_ISSUER_JWK_FILE: issuerKeyFile() }, model: 'claude-sonnet-5-5', doFetch: w.doFetch, fixtures: w.fixtures, product: w.product, sleep: async () => {} })
+    const t = createProductAnyToolTarget({ paid: true, budgetUsd: 15, env: { ...ENV, INHOUSE_EVAL_ISSUER_JWK_FILE: issuerKeyFile() }, model: 'claude-sonnet-5-5', doFetch: w.doFetch, fixtures: w.fixtures, product: w.product, sleep: async () => {} })
     await t.preflight!()
     const c = ANYTOOL_CASES.find((x) => x.id === 'AT20')!
     const s = await t.start(c, { rep: 1 })
@@ -235,7 +233,7 @@ describe('run B on the eval deployment: one case-repeat over fake doors', () => 
 
   it('a change case switches the fixture through the door and waits for the hub to see it before the turn', async () => {
     const w = world()
-    const t = createProductAnyToolTarget({ paid: true, budgetUsd: 15, env: { ...FULL, INHOUSE_EVAL_ISSUER_JWK_FILE: issuerKeyFile() }, model: 'claude-sonnet-5-5', doFetch: w.doFetch, fixtures: w.fixtures, product: w.product, sleep: async () => {
+    const t = createProductAnyToolTarget({ paid: true, budgetUsd: 15, env: { ...ENV, INHOUSE_EVAL_ISSUER_JWK_FILE: issuerKeyFile() }, model: 'claude-sonnet-5-5', doFetch: w.doFetch, fixtures: w.fixtures, product: w.product, sleep: async () => {
       // The hub's refresh after the switch: the tool reads changed.
       for (const list of Object.values(w.tools)) for (const x of list) if (x.name === 'notes_read') x.hidden = 'changed'
     } })
@@ -285,7 +283,7 @@ describe('run B on the eval deployment: the harness never approves what it shoul
     const w = world()
     // The confirm (169) fails: the door removes the prepared connection before it throws.
     const failing = (async (url: string, init: RequestInit) => (init.method === 'PUT' && new URL(url).pathname.endsWith('/tools') ? new Response('{}', { status: 409 }) : w.doFetch(url, init))) as unknown as typeof fetch
-    const t = createProductAnyToolTarget({ paid: true, budgetUsd: 15, env: { ...FULL, INHOUSE_EVAL_ISSUER_JWK_FILE: issuerKeyFile() }, model: 'claude-sonnet-5-5', doFetch: failing, fixtures: w.fixtures, product: w.product, sleep: async () => {} })
+    const t = createProductAnyToolTarget({ paid: true, budgetUsd: 15, env: { ...ENV, INHOUSE_EVAL_ISSUER_JWK_FILE: issuerKeyFile() }, model: 'claude-sonnet-5-5', doFetch: failing, fixtures: w.fixtures, product: w.product, sleep: async () => {} })
     await expect(t.start(ANYTOOL_CASES.find((x) => x.id === 'AT18')!, { rep: 1 })).rejects.toThrow(/confirm \(169\)/)
     expect(w.tools).toEqual({})
     expect(w.calls.filter((x) => x.startsWith('DELETE'))).toHaveLength(1)

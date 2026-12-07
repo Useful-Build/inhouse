@@ -5,7 +5,7 @@ import type { FileRefusalReason } from '../../../shared/contract/attachments'
 import type { StoredMessage } from '../../../shared/contract/chats'
 import type { ChatMessage } from '../../agent/types'
 import { CANCEL, FAIL, NOTICE } from '../../../shared/contract/chat-codes'
-import { CHAT_FORBIDDEN, MODEL_OFF_FAILED, MODEL_OFF_REFUSED, NOTICE_TEXT, RUN_FAILED, STOPPED_NOTE } from './notes'
+import { SEND_FORBIDDEN, MODEL_OFF_FAILED, MODEL_OFF_REFUSED, NOTICE_TEXT, RUN_FAILED, STOPPED_NOTE } from './notes'
 import { FILE_REFUSAL, RATE_LIMITED, REASON } from '../../../shared/contract/error-codes'
 import { keptTypesText } from '../../../shared/files/kept-types'
 import { badNameWhy } from '../../lib/file-name-words'
@@ -138,7 +138,7 @@ export function sendFailureText(e: { code: string; reason?: string }): string {
     case REASON.draining: return 'Inhouse is restarting. Ask again in a minute.'
     case REASON.removed: return "You're no longer on this team."
     case REASON.badName: return BAD_NAME_TEXT
-    default: return e.code === RATE_LIMITED ? 'Too many messages at once. Ask again in a minute.' : !sendRetryable(e) ? CHAT_FORBIDDEN : RUN_FAILED
+    default: return e.code === RATE_LIMITED ? 'Too many messages at once. Ask again in a minute.' : !sendRetryable(e) ? SEND_FORBIDDEN : RUN_FAILED
   }
 }
 

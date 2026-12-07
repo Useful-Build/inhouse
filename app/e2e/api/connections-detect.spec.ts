@@ -21,7 +21,6 @@ import { actor, call, expectError } from './kit.ts'
 import { fakeState } from './fakes-kit.ts'
 import { auditAfter, auditMax } from './db.ts'
 
-const inhouse = actor('inhouse')
 const admin = actor('admin')
 const member = actor('memberA')
 
@@ -59,7 +58,7 @@ const since = (s: FixtureState, from: number): LogLine[] => {
 const linesAt = (s: FixtureState, from: number, host: string, path?: string) =>
   since(s, from).filter(l => l.host === host && (path === undefined || l.path === path)).map(l => `${l.method} ${l.rpc ?? '-'} ${l.credential}`)
 
-const detect = (request: APIRequestContext, url: string, who = inhouse) => call(request, who, 'POST', '/api/tools/connections/detect', { json: { url } })
+const detect = (request: APIRequestContext, url: string, who = admin) => call(request, who, 'POST', '/api/tools/connections/detect', { json: { url } })
 
 async function detected(request: APIRequestContext, url: string) {
   const r = await detect(request, url)
@@ -135,12 +134,12 @@ test('every refusal reaches the API as 400 `invalid` with one reason from the fi
   for (const url of ['http://tool.example.com/mcp', `${MODERN}/mcp?x=1`, `https://user:pw@${HOSTS.modern}/mcp`]) expect((await detect(request, url)).status, url).toBe(400)
 })
 
-test('the Inhouse team and an Admin detect and check; a Member is refused', async ({ request }) => {
+test('an Admin detects and checks; a Member is refused', async ({ request }) => {
   const id = 'mcp:e2enobody'
   expect((await detect(request, DETECT_ADDRESSES.open, member)).status).toBe(403)
   expect((await call(request, member, 'POST', `/api/tools/connections/${id}/check`, { json: {} })).status).toBe(403)
   expect((await detect(request, DETECT_ADDRESSES.open, admin)).status).toBe(200)
-  for (const who of [inhouse, admin]) expectError(await call(request, who, 'POST', `/api/tools/connections/${id}/check`, { json: {} }), 404, 'not_found')
+  expectError(await call(request, admin, 'POST', `/api/tools/connections/${id}/check`, { json: {} }), 404, 'not_found')
 })
 
 test('the check on the `none` path lists and calls nothing, and a known server\'s setting reaches the wire', async ({ request }) => {
@@ -152,7 +151,7 @@ test('the check on the `none` path lists and calls nothing, and a known server\'
   const made: string[] = []
   const prepare = async (path: string, over: Record<string, unknown> = {}) => {
     const slug = unique()
-    const r = await call(request, inhouse, 'POST', '/api/tools/connections', { json: bodyFor(slug, path, over) })
+    const r = await call(request, admin, 'POST', '/api/tools/connections', { json: bodyFor(slug, path, over) })
     expect(r.status, r.text).toBe(201)
     made.push(`mcp:${slug}`)
     return `mcp:${slug}`
@@ -165,12 +164,12 @@ test('the check on the `none` path lists and calls nothing, and a known server\'
     const from = await logMark(request)
 
     // The setting makes the server list its plain tools (4); without it the same endpoint lists its code mode only (1).
-    const checked = await call(request, inhouse, 'POST', `/api/tools/connections/${withSetting}/check`, { json: {} })
+    const checked = await call(request, admin, 'POST', `/api/tools/connections/${withSetting}/check`, { json: {} })
     expect(checked.status, checked.text).toBe(200)
     expect(ConnectionCheckResultSchema.strict().parse(checked.json)).toEqual({ listed: 4 })
-    const second = await call(request, inhouse, 'POST', `/api/tools/connections/${other}/check`, { json: {} })
+    const second = await call(request, admin, 'POST', `/api/tools/connections/${other}/check`, { json: {} })
     expect(ConnectionCheckResultSchema.strict().parse(second.json)).toEqual({ listed: 1 })
-    const third = await call(request, inhouse, 'POST', `/api/tools/connections/${plain}/check`, { json: {} })
+    const third = await call(request, admin, 'POST', `/api/tools/connections/${plain}/check`, { json: {} })
     expect(ConnectionCheckResultSchema.strict().parse(third.json)).toEqual({ listed: 1 })
 
     // The log: only lists went, every one with no credential (control: the lists are there), and no tool was called.
@@ -186,24 +185,24 @@ test('the check on the `none` path lists and calls nothing, and a known server\'
     expect(s.modern.writes).toEqual([])
 
     // A check changes nothing: the connection reads as prepared, and no line of the audit names it for a check.
-    const read = await call(request, inhouse, 'GET', `/api/tools/connections/${withSetting}`)
+    const read = await call(request, admin, 'GET', `/api/tools/connections/${withSetting}`)
     expect(read.json).toMatchObject({ rev: 1, generation: 1, state: 'needs_review', settings })
     expect(auditAfter(mark).filter(l => l.target_id === withSetting).map(l => l.action)).toEqual(['connection.prepared'])
   } finally {
-    for (const id of made) await call(request, inhouse, 'DELETE', `/api/tools/connections/${id}`)
+    for (const id of made) await call(request, admin, 'DELETE', `/api/tools/connections/${id}`)
   }
 })
 
 test('a setting that isn\'t one name=value pair refuses the check with one listed reason', async ({ request }) => {
   const slug = unique()
   const id = `mcp:${slug}`
-  const prepare = (over: Record<string, unknown>) => call(request, inhouse, 'POST', '/api/tools/connections', {
+  const prepare = (over: Record<string, unknown>) => call(request, admin, 'POST', '/api/tools/connections', {
     json: { slug, name: 'Desk', about: 'x', binding: { transport: 'https', path: 'none', destinations: { mcp: `${MODERN}/open/mcp`, ...NO_ADDRESSES }, settings: {}, ...over } },
   })
   expect((await prepare({ settings: { plain_tools: 'mode=tools&x=1' } })).status).toBe(201)
   try {
-    expectError(await call(request, inhouse, 'POST', `/api/tools/connections/${id}/check`, { json: {} }), 400, 'invalid', 'settings_invalid')
+    expectError(await call(request, admin, 'POST', `/api/tools/connections/${id}/check`, { json: {} }), 400, 'invalid', 'settings_invalid')
   } finally {
-    await call(request, inhouse, 'DELETE', `/api/tools/connections/${id}`)
+    await call(request, admin, 'DELETE', `/api/tools/connections/${id}`)
   }
 })

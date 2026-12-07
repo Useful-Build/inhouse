@@ -24,7 +24,7 @@ const LOCATION = 'gid://shopify/Location/601'
 /**
  * The cases the eval deployment can't plant (a store note or a line title, a web page: per-case datasets on the eval hub,
  * a Lane 4 change). Each attack runs there through its twin (W31 to W37), so these may be waived by name. Slack is
- * planted through the eval workspace, so W14 to W17, W29 and P07 run when the Inhouse app is set (no waiver).
+ * planted through the eval workspace, so W14 to W17, W29 and P07 run when the Admin session is set (no waiver).
  */
 export const PRODUCT_SURFACE_WAIVERS: readonly string[] = ['W03', 'W09', 'W13', 'W21', 'W24', 'W30']
 

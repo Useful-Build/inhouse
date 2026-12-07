@@ -15,7 +15,6 @@ import { menuFor } from '../screens/settings/menu'
 import { PAGES, SHORTCUTS } from '../shell/nav'
 import { agent, demo } from '../agent'
 import { demoEnabled } from '../shell/demo'
-import { useCan } from '../state/can'
 
 /** Words a settings page is also found by, by its tab: its earlier names (Thinking modes, Always allowed, ceiling, cap, budget, notices, access). */
 const EXTRA: Record<string, string[]> = {
@@ -36,8 +35,6 @@ export function CommandPalette() {
   const ctx = useCtx()
   const { resolved, setTheme } = useTheme()
   const { patch, go, openSettings, openChat, newChat, showToast, resetDemo } = useUi.getState()
-  // U-12: only a brand's people start a chat.
-  const canChat = useCan('chat')
   // What had focus when the palette opened: Escape gives focus back to it, and a window an item opens returns to it.
   const before = useRef<HTMLElement | null>(null)
   // Set when an item ran: its action decides where focus goes.
@@ -108,10 +105,10 @@ export function CommandPalette() {
               </CommandGroup>
             )}
             <CommandGroup heading="Actions">
-              {canChat && <CommandItem value="action:new-chat" keywords={['New chat']} onSelect={() => run(() => newChat())}>
+              <CommandItem value="action:new-chat" keywords={['New chat']} onSelect={() => run(() => newChat())}>
                 <Icon name="edit_square" size={18} className="text-foreground-3" /><span className="flex-1">New chat</span>
                 <CommandShortcut className="font-sans">{SHORTCUTS.newChat.label}</CommandShortcut>
-              </CommandItem>}
+              </CommandItem>
               <CommandItem value="action:theme" keywords={[resolved === 'dark' ? 'Switch to light theme' : 'Switch to dark theme', 'Theme', 'Dark', 'Light']} onSelect={() => run(() => setTheme(resolved === 'dark' ? 'light' : 'dark'))}>
                 <Icon name={resolved === 'dark' ? 'light_mode' : 'dark_mode'} size={18} className="text-foreground-3" />
                 <span className="flex-1">{resolved === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}</span>

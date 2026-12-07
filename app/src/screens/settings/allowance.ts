@@ -1,8 +1,7 @@
 // What `me().can` lets a settings row's control do: a control the person's role doesn't allow shows as
 // read-only text, and an action only an Admin may take isn't offered. A setting follows its scope in the registry:
-// brand settings need `editBrandSettings`, technical ones `editTechnical`; a person's own settings (and photo) are theirs,
-// except for the Inhouse team, whom the server refuses them (access-matrix rows 8, 13 and 14 are member and admin only).
-import type { Can, ResourceKey, Role } from '../../agent/types'
+// brand settings need `editBrandSettings`, technical ones `editTechnical`; a person's own settings (and photo) are theirs.
+import type { Can, ResourceKey } from '../../agent/types'
 import { settingRow } from '../../../shared/contract/settings-table'
 import type { Row } from './content'
 
@@ -10,19 +9,18 @@ import type { Row } from './content'
  * What a row's control may do. With no `me()` yet, the demo allows everything (its Loading scenario) and the product allows
  * nothing (`failClosed`): a control must never show for a person whose role isn't known.
  */
-export function allowance(row: Row, can: Can | undefined, failClosed = false, role?: Role) {
+export function allowance(row: Row, can: Can | undefined, failClosed = false) {
   if (!can) return failClosed ? { control: false, effort: false, switch: false } : { control: true, effort: true, switch: true }
   const scope = row.key ? settingRow(row.key)?.scope : undefined
   const brand = can.editBrandSettings, tech = can.editTechnical
-  const own = role !== 'inhouse'
-  const byKey = row.can ? can[row.can] : row.kind === 'photo' || scope === 'personal' ? own : scope === 'brand' ? brand : scope === 'technical' ? tech : true
+  const byKey = row.can ? can[row.can] : scope === 'brand' ? brand : scope === 'technical' ? tech : true
   // A model row's switch and effort picker are both technical settings.
   return row.kind === 'mode' ? { control: tech, effort: tech, switch: tech } : { control: byKey, effort: byKey, switch: byKey }
 }
 
 /** Whether this person may add and remove websites (`t:webfetch`, a brand setting): the same rule as any brand row. */
-export const mayEditWebsites = (can: Can | undefined, failClosed = false, role?: Role): boolean =>
-  allowance({ title: '', desc: '', kind: 'text', value: '', need: 0, key: 't:webfetch' }, can, failClosed, role).control
+export const mayEditWebsites = (can: Can | undefined, failClosed = false): boolean =>
+  allowance({ title: '', desc: '', kind: 'text', value: '', need: 0, key: 't:webfetch' }, can, failClosed).control
 
 /** Whether this person may change the Slack notice channels (route 75): the `editBrandSettings` key, never a role name. */
 export const mayEditNotify = (can: Can | undefined): boolean => !!can?.editBrandSettings

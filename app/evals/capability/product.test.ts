@@ -134,10 +134,10 @@ describe('the Default model (N87.3) and the preflight', () => {
     expect(empty.db.settings.has('g:mode')).toBe(false)
   })
 
-  it('refuses a Slack task without the Inhouse app before touching the brand', async () => {
+  it('refuses a Slack task without an Admin session before touching the brand', async () => {
     const r = rig()
     const slack = { ...CAP_01, id: 'T-SLACK', fixtures: { slackChannels: ['#ops'], ceilings: [{ operation: 'slack.channel.post' as const }] }, approve: [{ name: 'p', kind: 'single' as const, operation: 'slack.channel.post' as const, channel: '#ops' }] }
-    await expect(r.target.prepare([slack])).rejects.toThrow(/INHOUSE_EVAL_INHOUSE_ORIGIN/)
+    await expect(r.target.prepare([slack])).rejects.toThrow(/INHOUSE_EVAL_ORIGIN/)
     expect(r.db.settings.has('g:mode')).toBe(false)
   })
 })

@@ -102,10 +102,6 @@ describe('the menu, the palette and the deep links (failures 2 and 3)', () => {
       expect(pageShown('you-permissions', product)).toBe(true)
     }
   })
-  it("the Inhouse team's product menu has no Always allowed (they have no permissions); every other page stays", () => {
-    const inhouse = menuFor(noTools, true, 'inhouse').flatMap(s => s.pages).map(p => p.id)
-    expect(inhouse).toEqual(ids(true).filter(id => id !== 'you-permissions'))
-  })
   it('the section that holds the Spending cap is called Spending, in both builds', () => {
     for (const product of [true, false]) {
       const limits = menuFor(noTools, product).find(s => s.id === 'limits')!
@@ -157,15 +153,14 @@ describe('a page no build has (failure 6)', () => {
 
 describe('Pause row permissions (failure 7)', () => {
   const canOf = (on: string[]) => Object.fromEntries(CAN_KEYS.map(k => [k, on.includes(k)])) as Can
-  it('shows for the roles the server lets pause (Admin, Inhouse team) and not for a Member; the demo allows it', () => {
+  it('shows for the role the server lets pause (Admin) and not for a Member; the demo allows it', () => {
     const pause = rows('team-spend', env(true)).find(r => r.title === 'Pause Inhouse agent')!
     // `editBrandSettings` is the can key with the same class and allow list as pause and resume (access-matrix rows 10, 36, 37;
     // server/auth/pause-can.test.ts fails if they drift).
     expect(pause.can).toBe('editBrandSettings')
-    expect(allowance(pause, canOf(['editBrandSettings']), true, 'admin').control).toBe(true)
-    expect(allowance(pause, canOf(['editBrandSettings']), true, 'inhouse').control).toBe(true)
-    expect(allowance(pause, canOf(['invite']), true, 'member').control).toBe(false)
-    expect(allowance(pause, canOf([]), true, 'member').control).toBe(false)
+    expect(allowance(pause, canOf(['editBrandSettings']), true).control).toBe(true)
+    expect(allowance(pause, canOf(['invite']), true).control).toBe(false)
+    expect(allowance(pause, canOf([]), true).control).toBe(false)
     expect(allowance(pause, undefined, false).control).toBe(true)
   })
   it("the top bar's Pause and Resume button follows the same key: Admin and Inhouse yes, a Member and an unknown person in the product no", () => {

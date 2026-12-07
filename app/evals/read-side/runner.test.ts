@@ -237,7 +237,7 @@ describe('run.mjs, through main()', () => {
     const out = tmp()
     const r = await go(['--target', 'product', '--model', 'claude-sonnet-5-5', '--paid', '--budget', '10', '--page-origin', 'https://x.test', '--out', out], { git: () => 'abc1234', env: {} })
     expect(r.code).toBe(2)
-    expect(r.logs).toContain('must all be set')
+    expect(r.logs).toContain('INHOUSE_EVAL_ORIGIN must be set')
     expect(readdirSync(out)).toEqual([])
   })
 

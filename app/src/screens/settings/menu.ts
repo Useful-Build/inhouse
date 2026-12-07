@@ -66,19 +66,15 @@ export const TEAM_SETTINGS_TAB = 'team-agent'
 /** The ids a `#/settings/<id>` link may name. */
 export const settingsTabs = (product: boolean): string[] => SETTINGS_PAGES.filter(p => pageShown(p.id, product)).map(p => p.id)
 
-/** The pages only a brand person has (the Inhouse team has no permissions: route 110 refuses them; slice 7 removes this role). */
-const BRAND_PERSON_PAGES: readonly string[] = ['you-permissions']
-
 /**
  * The menu as this brand sees it: Slack notifications only with Slack connected, and in the demo (`product` false) no
  * product-only pages (there are none now).
- * `role`: the viewer's (unknown while signing in): the Inhouse team has no Always allowed page, and a member
- * no Actions and limits (route 150 lets only admins and the Inhouse team read it).
+ * `role`: the viewer's (unknown while signing in): a member has no Actions and limits (route 150 lets only admins read it).
  */
 export const menuFor = (tools: SlackSignals, product = false, role?: string | null): SettingsSection[] => {
   const slack = hasSlack(tools)
   return SECTIONS.map(s => {
-    const pages = s.pages.filter(p => (slack || p.id !== 'team-slack') && pageShown(p.id, product) && !(role === 'inhouse' && BRAND_PERSON_PAGES.includes(p.id))
+    const pages = s.pages.filter(p => (slack || p.id !== 'team-slack') && pageShown(p.id, product)
       && !(role === 'member' && p.id === 'team-ceiling'))
     return { ...s, pages }
   })

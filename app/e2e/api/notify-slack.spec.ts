@@ -21,7 +21,7 @@ import { actor, call, me } from './kit.ts'
 import { auditAfter, auditMax, readSql } from './db.ts'
 import { createChat } from './chat-kit.ts'
 import {
-  CHANNEL, ensureDisconnected, expectNoRunnerPathToDelivery, fakeReset, fakeSet, fakeState, freshConnect, hook, hubCall, inhouse, newRun, notifySend, setCeiling,
+  CHANNEL, ensureDisconnected, expectNoRunnerPathToDelivery, fakeReset, fakeSet, fakeState, freshConnect, hook, hubCall, newRun, notifySend, setCeiling,
   setListedChannels, setStage,
 } from './fakes-kit.ts'
 
@@ -290,7 +290,7 @@ test("the alerts channel shared, archived, private or no longer a member since i
   await fakeReset(request)
 })
 
-test('a member id reaches the bell and never Slack; the stored text has no URL or Slack syntax; an Inhouse member id is unknown_member', async ({ request }) => {
+test('a member id reaches the bell and never Slack; the stored text has no URL or Slack syntax; an unknown member id is unknown_member', async ({ request }) => {
   await fakeReset(request)
   const marker = `Bell notice ${uniq()}`
   const known = new Set((await bell(request)).map(i => i.id))
@@ -315,8 +315,7 @@ test('a member id reaches the bell and never Slack; the stored text has no URL o
   expect(mine!.body).not.toMatch(/https?:|www\.|evil\.test/)
   expect(mine!.body, 'the link became the fixed marker').toContain('[link removed]')
 
-  const inhouseId = (await me(request, inhouse)).memberId as string
-  expect(asText(await notifySend(request, newRun(owner), msg({ to: { members: [inhouseId] } })))).toContain('unknown_member')
+  expect(asText(await notifySend(request, newRun(owner), msg({ to: { members: ['m_e2e_nobody'] } })))).toContain('unknown_member')
 })
 
 test('[static] the runner has no path to the delivery binding', async () => {

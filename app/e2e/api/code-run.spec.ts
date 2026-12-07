@@ -19,7 +19,7 @@ import { fakeState, hook } from './fakes-kit.ts'
 import { createChat } from './chat-kit.ts'
 import { readSql } from './db.ts'
 
-const inhouse = actor('inhouse')
+const admin = actor('admin')
 const MODERN = `https://${HOSTS.modern}`
 const unique = () => `e2e${crypto.randomUUID().replaceAll('-', '').slice(0, 20)}`
 
@@ -36,12 +36,12 @@ const body = (slug: string, mcp: string) => ({
 async function connect(request: APIRequestContext, mcp: string, reads: string[], trusted: boolean): Promise<{ slug: string; id: string }> {
   const slug = unique()
   const id = `mcp:${slug}`
-  const p = await call(request, inhouse, 'POST', '/api/tools/connections', { json: body(slug, mcp) })
+  const p = await call(request, admin, 'POST', '/api/tools/connections', { json: body(slug, mcp) })
   expect(p.status, p.text).toBe(201)
-  const s = await call(request, inhouse, 'GET', `/api/tools/connections/${id}/tools`)
+  const s = await call(request, admin, 'GET', `/api/tools/connections/${id}/tools`)
   expect(s.status, s.text).toBe(200)
   const tools = s.json.tools as Tool[]
-  const c = await call(request, inhouse, 'PUT', `/api/tools/connections/${id}/tools`, { json: {
+  const c = await call(request, admin, 'PUT', `/api/tools/connections/${id}/tools`, { json: {
     generation: s.json.generation, ifRev: s.json.rev,
     tools: reads.map(name => ({ name, defHash: tools.find(t => t.name === name)!.defHash, mode: 'read' })),
   } })
@@ -50,13 +50,13 @@ async function connect(request: APIRequestContext, mcp: string, reads: string[],
   return { slug, id }
 }
 async function setTrusted(request: APIRequestContext, id: string, trusted: boolean): Promise<void> {
-  const read = await call(request, inhouse, 'GET', `/api/tools/connections/${id}`)
+  const read = await call(request, admin, 'GET', `/api/tools/connections/${id}`)
   expect(read.status, read.text).toBe(200)
-  const r = await call(request, inhouse, 'PUT', `/api/tools/connections/${id}/trusted`, { json: { trusted, ifRev: read.json.rev } })
+  const r = await call(request, admin, 'PUT', `/api/tools/connections/${id}/trusted`, { json: { trusted, ifRev: read.json.rev } })
   expect(r.status, r.text).toBe(200)
 }
 async function remove(request: APIRequestContext, id: string) {
-  const r = await call(request, inhouse, 'DELETE', `/api/tools/connections/${id}`)
+  const r = await call(request, admin, 'DELETE', `/api/tools/connections/${id}`)
   expect([200, 404], r.text).toContain(r.status)
 }
 

@@ -1,6 +1,5 @@
-// U-12: the client offers a chat, the bell and Upload to exactly the roles the server's rows allow. All three
-// follow the role (shared/contract/keys.ts `BRAND_PERSON_ROLES`, read by src/state/can.ts); the rows for a turn, a new
-// chat, the bell and a chat's job must allow exactly those. Read from the matrix file's text (build-support doesn't
+// The client offers a chat, the bell and Upload to every signed-in person, so the server rows for them allow exactly the brand roles.
+// (shared/contract/keys.ts `BRAND_PERSON_ROLES`): the rows for a turn, a new chat, the bell and a chat's job must allow exactly those. Read from the matrix file's text (build-support doesn't
 // load the Worker's code).
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'

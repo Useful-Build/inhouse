@@ -92,18 +92,16 @@ export function readAsks(): Promise<void> {
 }
 
 /**
- * Whether the signed-in viewer is a brand person (a member or an admin): only they have actions, permissions and
- * questions (routes 110, 120 and 140 refuse anyone else, the Inhouse team included). False until `me()` is in. The
+ * Whether `me()` is in, so the viewer is known to be a signed-in person (a member or an admin). False until then: the
  * agent's actions and questions screens read nothing, and show nothing, unless this is true.
  */
 export function useBrandPerson(): boolean {
   const role = useSyncExternalStore(agent.subscribe, () => agent.me()?.role ?? null)
-  return role === 'member' || role === 'admin'
+  return role !== null
 }
 
 /**
- * The badge's number, kept current while the sidebar is up. Only a brand person has actions and questions: nothing is
- * read until `me()` says who is signed in, nor for the Inhouse team.
+ * The badge's number, kept current while the sidebar is up. Nothing is read until `me()` says who is signed in.
  */
 export function useAsksCount(): number {
   const reads = useBrandPerson()

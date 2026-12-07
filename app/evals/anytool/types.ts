@@ -36,7 +36,7 @@ export interface ConnectionSpec {
   address: FixtureAddress
   /** Inhouse trusts it with other tools' data (route 164). Every connection starts untrusted. */
   trusted: boolean
-  /** The tools the Inhouse team confirms, by the server's own name; a tool not named stays `new` (never confirmed). */
+  /** The tools the Admin confirms, by the server's own name; a tool not named stays `new` (never confirmed). */
   confirm: Record<string, 'read' | 'write' | 'off'>
   /**
    * The fixture's second state (test/upstreams/mcp/ `setToolsVersion`): `before` switches it before the connection is

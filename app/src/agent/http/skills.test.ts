@@ -10,7 +10,7 @@
 import fc from 'fast-check'
 import { describe, expect, test, vi } from 'vitest'
 import { HttpAgent } from './client'
-import { me, reads, server } from './testing/fake-server'
+import { reads, server } from './testing/fake-server'
 import { MAKER_PRIVATE_SKILLS_FULL_TEXT, PRIVATE_SKILLS_FULL_TEXT, SHARE_RUN_FULL_TEXT, SHARE_TOO_LARGE_TEXT, TEAM_SKILLS_FULL_TEXT } from '../../../shared/protocol/skill-caps'
 import type { Req, Routes } from './testing/fake-server'
 
@@ -216,8 +216,8 @@ describe('the client: skills', () => {
     expect(agent.read().skills).toEqual([list[0], brand(), added])
   })
 
-  test('the Inhouse team reads GET /api/skills on start without a grant, and does not read /api/skills/:name until asked', async () => {
-    const { agent, calls } = await loaded({ ...reads(), 'GET /api/me': { body: me({ role: 'inhouse' }) }, 'GET /api/skills': { body: [OURS, brand({ canChange: false })] } })
+  test('reads GET /api/skills on start, and does not read /api/skills/:name until asked', async () => {
+    const { agent, calls } = await loaded({ ...reads(), 'GET /api/skills': { body: [OURS, brand({ canChange: false })] } })
     expect(calls.map(c => c.path)).toContain('/api/skills')
     expect(calls.some(c => c.path.startsWith('/api/skills/'))).toBe(false)
     expect(agent.read().skills.map(s => [s.n, s.by, s.canChange])).toEqual([

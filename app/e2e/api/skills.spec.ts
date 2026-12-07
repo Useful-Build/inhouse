@@ -10,7 +10,7 @@ import type { Who } from './kit.ts'
 const CURRENT = { 'X-Inhouse-Skill-Page': '2' }
 const BUILT_INS = ['pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse']
 
-for (const who of ['admin', 'memberA', 'memberB', 'inhouse'] as Who[]) {
+for (const who of ['admin', 'memberA', 'memberB'] as Who[]) {
   test(`${who} gets all seven built-in skills first, none with a stage`, async ({ request }) => {
     const r = await call(request, actor(who), 'GET', '/api/skills')
     expect(r.status, r.text).toBe(200)

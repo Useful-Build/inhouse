@@ -10,7 +10,6 @@ import { ChatRow } from '../ui/chat'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { AGENT, DAILY, mac, SHORTCUTS } from './nav'
 import type { NavDef } from './nav'
-import { useCan } from '../state/can'
 import { TAP } from '../ui/fields'
 
 // The account row while its menu is open: it holds its hover look (open is hover, never selected).
@@ -71,8 +70,6 @@ export function Sidebar() {
     return () => { delete document.documentElement.dataset.side }
   }, [side])
   const { go, newChat, openChat, openChatList, patch, toggleSidebar } = useUi.getState()
-  // Only a brand's people chat; the Inhouse team's sidebar has no New chat.
-  const canChat = useCan('chat')
   // A blank new chat is the New chat row's page: the row is selected, and the marker glides to it.
   const newChatOpen = page === 'chats' && !chatList && fresh
   // The marker's line. It mounts with its tree (the rail, the full sidebar, or the drawer's content a commit after the
@@ -143,8 +140,8 @@ export function Sidebar() {
         <InhouseMark size={22} />
       </span>
       {/* New chat first, as in the full sidebar; Search under it. */}
-      {canChat && <IconButton data-new-chat icon="edit_square" label="New chat" shortcut={SHORTCUTS.newChat} size={18} onClick={() => newChat()} variant="chrome" aria-current={newChatOpen ? 'page' : undefined} className="mt-1.75 ml-1" />}
-      <IconButton icon="search" label="Search" shortcut={SHORTCUTS.palette} size={20} onClick={() => patch({ palette: true })} variant="chrome" className={canChat ? 'mt-1 ml-1' : 'mt-1.75 ml-1'} />
+      <IconButton data-new-chat icon="edit_square" label="New chat" shortcut={SHORTCUTS.newChat} size={18} onClick={() => newChat()} variant="chrome" aria-current={newChatOpen ? 'page' : undefined} className="mt-1.75 ml-1" />
+      <IconButton icon="search" label="Search" shortcut={SHORTCUTS.palette} size={20} onClick={() => patch({ palette: true })} variant="chrome" className="mt-1 ml-1" />
       <nav aria-label="Main" className="mt-4.5 flex flex-col items-center gap-px">
         {DAILY.map(n => navItem(n, true))}
         <div role="group" aria-label="Inhouse agent" className="mt-1.5 flex flex-col items-center gap-px border-t border-divider pt-1.5">
@@ -186,16 +183,14 @@ export function Sidebar() {
         </div>
 
         <div className="mt-1.5 flex flex-col gap-px">
-          {canChat && (
-            // The keys show only while the pointer is on the row or a keyboard focus ring is (`group/new`): the row is clean at rest.
-            <NavItem data-new-chat marked hush={!phone} className={cn('group/new', phone && TAP)} icon="edit_square" label="New chat" active={newChatOpen} aria-keyshortcuts={SHORTCUTS.newChat.aria}
-              onClick={() => newChat()}
-              trailing={!phone && (
-                <span aria-hidden="true" data-new-chat-keys className={cn('invisible text-xs text-muted-foreground group-hover/new:visible group-focus-visible/new:visible', mac && 'inline-flex items-center gap-0.75')}>
-                  {mac ? <><span>⌘</span><span>⇧</span><span>O</span></> : SHORTCUTS.newChat.label}
-                </span>
-              )} />
-          )}
+          {/* The keys show only while the pointer is on the row or a keyboard focus ring is (`group/new`): the row is clean at rest. */}
+          <NavItem data-new-chat marked hush={!phone} className={cn('group/new', phone && TAP)} icon="edit_square" label="New chat" active={newChatOpen} aria-keyshortcuts={SHORTCUTS.newChat.aria}
+            onClick={() => newChat()}
+            trailing={!phone && (
+              <span aria-hidden="true" data-new-chat-keys className={cn('invisible text-xs text-muted-foreground group-hover/new:visible group-focus-visible/new:visible', mac && 'inline-flex items-center gap-0.75')}>
+                {mac ? <><span>⌘</span><span>⇧</span><span>O</span></> : SHORTCUTS.newChat.label}
+              </span>
+            )} />
           <nav aria-label="Main" className="flex flex-col gap-px">
             {DAILY.map(n => navItem(n, false))}
             <div role="group" aria-labelledby="side-agent" className="flex flex-col gap-px">

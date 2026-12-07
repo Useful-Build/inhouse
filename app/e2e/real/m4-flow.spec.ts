@@ -26,7 +26,7 @@ import { open, originFor, signInAs } from '../support/clients/real.js'
 import type { Who } from '../support/clients/real.js'
 import { expect, test } from '../support/test-build/index.js'
 
-const inhouse = actor('inhouse')
+const admin = actor('admin')
 const MODERN = `https://${HOSTS.modern}`
 const LEGACY = `https://${HOSTS.legacy}`
 const HELPDESK = `https://${HOSTS.helpdesk}/mcp`
@@ -55,7 +55,7 @@ function trackMade(page: Page) {
 }
 test.afterEach(async ({ request }) => {
   for (const id of made.splice(0)) {
-    const r = await call(request, inhouse, 'DELETE', `/api/tools/connections/${id}`)
+    const r = await call(request, admin, 'DELETE', `/api/tools/connections/${id}`)
     expect([200, 404], r.text).toContain(r.status)
   }
 })
@@ -78,18 +78,18 @@ async function nameIt(page: Page): Promise<string> {
 /** The slug a connection's own link carries, once the page is on it (`#/tools/connect/<slug>`). */
 const slugOnPage = (page: Page) => new URL(page.url()).hash.split('/')[3]!
 const detailOf = async (request: APIRequestContext, id: string) => {
-  const r = await call(request, inhouse, 'GET', `/api/tools/connections/${id}`)
+  const r = await call(request, admin, 'GET', `/api/tools/connections/${id}`)
   expect(r.status, r.text).toBe(200)
   return r.json as { state: string; rev: number }
 }
 async function modesOf(request: APIRequestContext, id: string): Promise<Record<string, string>> {
-  const r = await call(request, inhouse, 'GET', `/api/tools/connections/${id}/tools`)
+  const r = await call(request, admin, 'GET', `/api/tools/connections/${id}/tools`)
   expect(r.status, r.text).toBe(200)
   return Object.fromEntries((r.json.tools as { name: string; mode: string }[]).map(t => [t.name, t.mode]))
 }
 async function setTrusted(request: APIRequestContext, id: string, trusted: boolean): Promise<void> {
   const rev = (await detailOf(request, id)).rev
-  const r = await call(request, inhouse, 'PUT', `/api/tools/connections/${id}/trusted`, { json: { trusted, ifRev: rev } })
+  const r = await call(request, admin, 'PUT', `/api/tools/connections/${id}/trusted`, { json: { trusted, ifRev: rev } })
   expect(r.status, r.text).toBe(200)
 }
 
@@ -126,7 +126,7 @@ for (const [era, address] of [['2026-07-28-only', `${MODERN}/open/mcp`], ['2025-
   test(`a ${era} server connected by address on the screen is read in chat, in a system routine's run and from a script`, async ({ page, context, request }) => {
     test.setTimeout(180_000)
     trackMade(page)
-    await signedIn(page, context, 'inhouse', '#/tools/connect')
+    await signedIn(page, context, 'admin', '#/tools/connect')
     await paste(page, address)
     // An open server goes straight to the review; if its default name was taken by another spec (a removed name is never taken
     // again), the step opens to fix it, and this fixes it.
@@ -182,7 +182,7 @@ test('a key: from the pasted address to Connected on the screen, then a read wit
   trackMade(page)
   const sent: { url: string; body: string | null }[] = []
   page.on('request', r => sent.push({ url: r.url(), body: r.postData() }))
-  await signedIn(page, context, 'inhouse', '#/tools/connect')
+  await signedIn(page, context, 'admin', '#/tools/connect')
   await paste(page, HELPDESK)
   await expect(stepOf(page, 'signin').getByRole('heading', { name: /Add the key/ })).toBeVisible()
   const name = await nameIt(page)
@@ -224,7 +224,7 @@ test('a sign-in: from the pasted address, through the login server\'s approval, 
   test.setTimeout(180_000)
   trackMade(page)
   await stubLogin(page)
-  await signedIn(page, context, 'inhouse', '#/tools/connect')
+  await signedIn(page, context, 'admin', '#/tools/connect')
   await paste(page, SIGNIN)
   const body = stepOf(page, 'signin')
   await expect(body).toHaveAttribute('data-state', 'now')
@@ -242,7 +242,7 @@ test('a sign-in: from the pasted address, through the login server\'s approval, 
   expect(approved.json.status).toBeGreaterThanOrEqual(300)
   expect(approved.json.status).toBeLessThan(400)
   const back = new URL(approved.json.location as string)
-  await page.goto(`${originFor('inhouse')}${back.pathname}${back.search}`)
+  await page.goto(`${originFor('admin')}${back.pathname}${back.search}`)
   await expect(main(page).getByRole('heading', { level: 1, name })).toBeVisible()
   expect(new URL(page.url()).hash).toBe(`#/tools/${id}`)
   expect(await detailOf(request, id)).toMatchObject({ state: 'needs_review' })
@@ -274,21 +274,21 @@ async function approve(request: APIRequestContext, authorizeUrl: string): Promis
 
 /** Prepares the sign-in address, starts a sign-in as the team and gets the login server's return, which `tamper` may change before it comes back. */
 async function signInWith(request: APIRequestContext, tamper: (back: URL) => void): Promise<{ id: string; slug: string; back: URL; location: string | undefined; status: number }> {
-  const d = await call(request, inhouse, 'POST', '/api/tools/connections/detect', { json: { url: SIGNIN } })
+  const d = await call(request, admin, 'POST', '/api/tools/connections/detect', { json: { url: SIGNIN } })
   expect(d.status, d.text).toBe(200)
   const slug = rand()
   const id = `mcp:${slug}`
-  const p = await call(request, inhouse, 'POST', '/api/tools/connections', { json: {
+  const p = await call(request, admin, 'POST', '/api/tools/connections', { json: {
     slug, name: 'Notes', about: 'Team notes',
     binding: { transport: 'https', path: 'signin', destinations: d.json.destinations, settings: {} },
   } })
   expect(p.status, p.text).toBe(201)
   made.push(id)
-  const started = await call(request, inhouse, 'POST', `/api/tools/connections/${id}/signin/start`, { json: {} })
+  const started = await call(request, admin, 'POST', `/api/tools/connections/${id}/signin/start`, { json: {} })
   expect(started.status, started.text).toBe(200)
   const back = await approve(request, started.json.authorizeUrl as string)
   tamper(back)
-  const done = await call(request, inhouse, 'GET', `${back.pathname}${back.search}`)
+  const done = await call(request, admin, 'GET', `${back.pathname}${back.search}`)
   return { id, slug, back, location: done.headers.location, status: done.status }
 }
 
@@ -329,16 +329,16 @@ test('an `input_required` answer with a question is refused with one request; on
   test.setTimeout(120_000)
   const slug = rand()
   const id = `mcp:${slug}`
-  const p = await call(request, inhouse, 'POST', '/api/tools/connections', { json: {
+  const p = await call(request, admin, 'POST', '/api/tools/connections', { json: {
     slug, name: 'Asking desk', about: 'A server that asks questions',
     binding: { transport: 'https', path: 'none', destinations: { mcp: `${MODERN}/input/mcp`, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }, settings: {} },
   } })
   expect(p.status, p.text).toBe(201)
   made.push(id)
-  const s = await call(request, inhouse, 'GET', `/api/tools/connections/${id}/tools`)
+  const s = await call(request, admin, 'GET', `/api/tools/connections/${id}/tools`)
   expect(s.status, s.text).toBe(200)
   const tools = s.json.tools as { name: string; defHash: string }[]
-  const confirmed = await call(request, inhouse, 'PUT', `/api/tools/connections/${id}/tools`, { json: {
+  const confirmed = await call(request, admin, 'PUT', `/api/tools/connections/${id}/tools`, { json: {
     generation: s.json.generation, ifRev: s.json.rev,
     tools: ['ask_state', 'ask_user_anyway'].map(name => ({ name, defHash: tools.find(t => t.name === name)!.defHash, mode: 'read' })),
   } })
@@ -363,16 +363,16 @@ test('an `input_required` answer with a question is refused with one request; on
 async function connectTrustedNotes(request: APIRequestContext): Promise<{ slug: string; id: string }> {
   const slug = rand()
   const id = `mcp:${slug}`
-  const p = await call(request, inhouse, 'POST', '/api/tools/connections', { json: {
+  const p = await call(request, admin, 'POST', '/api/tools/connections', { json: {
     slug, name: 'Notes desk', about: 'Team notes',
     binding: { transport: 'https', path: 'none', destinations: { mcp: `${MODERN}/open/mcp`, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }, settings: {} },
   } })
   expect(p.status, p.text).toBe(201)
   made.push(id)
-  const s = await call(request, inhouse, 'GET', `/api/tools/connections/${id}/tools`)
+  const s = await call(request, admin, 'GET', `/api/tools/connections/${id}/tools`)
   expect(s.status, s.text).toBe(200)
   const search = (s.json.tools as { name: string; defHash: string }[]).find(t => t.name === 'notes_search')!
-  const c = await call(request, inhouse, 'PUT', `/api/tools/connections/${id}/tools`, { json: { generation: s.json.generation, ifRev: s.json.rev, tools: [{ name: 'notes_search', defHash: search.defHash, mode: 'read' }] } })
+  const c = await call(request, admin, 'PUT', `/api/tools/connections/${id}/tools`, { json: { generation: s.json.generation, ifRev: s.json.rev, tools: [{ name: 'notes_search', defHash: search.defHash, mode: 'read' }] } })
   expect(c.status, c.text).toBe(200)
   await setTrusted(request, id, true)
   return { slug, id }

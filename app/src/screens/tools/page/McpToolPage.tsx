@@ -18,7 +18,6 @@ import { LONG_LABEL } from '../long-label'
 import { MembersApprove } from './MembersApprove'
 import { ToolMark } from './ToolMark'
 import { abilityRows, isConnected, isReview, lostOf, needsAttention, noticeOf, settingUp, statusOf, whoIs } from './view'
-import { canNow } from '../../../state/can'
 
 const CARD = 'rounded-2xl border border-border bg-card'
 const NAME = 'text-md font-strong'
@@ -117,7 +116,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
       <PageHeader className="mt-4" title={name} description={detail.desc !== '' ? detail.desc : undefined}
         leading={<ToolMark name={name} size="xl" className="shadow-card" />}
         tag={tag}
-        actions={live && !paused && canNow('chat') ? (
+        actions={live && !paused ? (
           <Button variant="outline" size="lg" className={LONG_LABEL} onClick={() => newChat(`In ${name}, `)}>
             <Icon name="chat_bubble" size={17} />Ask about {name}
           </Button>

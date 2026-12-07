@@ -108,7 +108,7 @@ async function ensureFastDefault(request: APIRequestContext): Promise<void> {
     return (r.json.items as { key: string; value?: unknown }[]).find(i => i.key === 'g:mode')?.value
   }
   if ((await read()) !== 'Fast') {
-    const put = await putSetting(request, actor('inhouse'), 'technical', 'g:mode', 'Fast')
+    const put = await putSetting(request, actor('admin'), 'technical', 'g:mode', 'Fast')
     expect(put.status, `setting the default model to Fast: ${put.text}`).toBe(200)
   }
   expect(await read(), 'the default model reads back as Fast').toBe('Fast')

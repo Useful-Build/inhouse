@@ -11,7 +11,6 @@ import { Notifications, useNotices } from '../overlays/Menus'
 import { DemoButton } from './DevSwitcher'
 import { ChatMenu, ChatTitleInput } from '../ui/chat'
 import { TAP } from '../ui/fields'
-import { useCan } from '../state/can'
 
 export function TopBar() {
   const ctx = useCtx()
@@ -25,8 +24,6 @@ export function TopBar() {
   const phone = useUi(s => s.phone)
   const sideOpen = useUi(s => s.sideOpen)
   const { patch, togglePause, renameChat, showToast, newChat } = useUi.getState()
-  const canChat = useCan('chat')
-  const canBell = useCan('notifications')
   // The chat whose title is being edited in the bar, so moving to another chat ends it.
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const titleArea = useRef<HTMLDivElement>(null)
@@ -34,7 +31,7 @@ export function TopBar() {
   const refocus = useRef(false)
   const f = flags(ctx)
   const me = useSyncExternalStore(agent.subscribe, agent.me)
-  // Pause and Resume are Admin and Inhouse team only (the server refuses a Member); everyone still sees the status.
+  // Pause and Resume are Admin only (the server refuses a Member); everyone still sees the status.
   const canPause = mayPause(me?.can, demo === null)
   const paused = !!agentState.paused
   const openKey = openChatKey({ fresh, chatId }, ctx.data)
@@ -91,16 +88,15 @@ export function TopBar() {
         </div>
       )}
       {/* U-11 (Wasim's pick): on a phone, New chat is one tap from any chat page. */}
-      {phone && page === 'chats' && canChat && (
+      {phone && page === 'chats' && (
         <IconButton data-new-chat icon="edit_square" label="New chat" variant="chrome" size={19} box="icon-sm" onClick={() => newChat()} className={cn('flex-none', TAP)} />
       )}
-      {/* The bell is a brand person's (U-12, row 60): the Inhouse team has none. */}
-      {canBell && <div className="relative flex-none">
+      <div className="relative flex-none">
         <Notifications>
           <IconButton icon="notifications" label={unread ? `Notifications, ${unread} unread` : 'Notifications'} variant="chrome" size={19} box={phone ? 'icon-sm' : undefined} aria-expanded={pop === 'notif'} className={cn('aria-expanded:bg-accent', phone && TAP)} />
         </Notifications>
         {unread > 0 && <i aria-hidden="true" className="pointer-events-none absolute top-1.5 right-1.75 size-2 rounded-full border-hairline border-background bg-brand" />}
-      </div>}
+      </div>
       <DemoButton />
     </header>
   )

@@ -50,7 +50,7 @@ const Routines = lazyRoute(routinesChunk, m => m.Routines)
 const Activity = lazyRoute(activityChunk, m => m.Activity)
 const Tools = lazyRoute(toolsChunk, m => m.Tools)
 const ToolPage = lazyRoute(toolsChunk, m => m.ToolPage)
-// Connecting a tool by address (the Inhouse team's page). Loads on first use; Today's first load never carries it.
+// Connecting a tool by address (an Admin's page). Loads on first use; Today's first load never carries it.
 const ConnectTool = lazyRoute(chunk(() => import('./screens/tools/connect')), m => m.ConnectTool)
 const Skills = lazyRoute(skillsChunk, m => m.Skills)
 const SkillPage = lazyRoute(skillsChunk, m => m.SkillPage)
@@ -64,7 +64,6 @@ const Library = lazyRoute(chunk(() => import('./screens/Library')), m => m.Libra
 const Usage = lazyRoute(chunk(() => import('./screens/Usage')), m => m.Usage)
 const Settings = lazyRoute(chunk(() => import('./screens/Settings')), m => m.Settings)
 const NotOnTeam = lazyRoute(chunk(() => import('./shell/NotOnTeam')), m => m.NotOnTeam)
-const InhouseAccount = lazyRoute(chunk(() => import('./shell/InhouseAccount')), m => m.InhouseAccount)
 const TraceWindow = lazyRoute(chunk(() => import('./overlays/TraceWindow')), m => m.TraceWindow)
 // The problem window opens only on a click, so they load then (or with the idle prefetch above), not with Today.
 const ProblemPanel = lazyRoute(problemChunk, m => m.ProblemPanel)
@@ -361,7 +360,6 @@ function Shell() {
   const viewAs = useUi(s => s.viewAs)
   // A list page reads its list again when it opens, and the bell its notices: what the agent made since the first read
   // (a file a chat saved, the cards a Run now found) isn't in it. Not the page the app starts on: the first reads cover it.
-  // The client never reads brand data or the bell for the Inhouse team (one door).
   // Compared with the start page, not "has this effect run": StrictMode runs it twice on mount in development.
   const startPage = useRef(page)
   const moved = useRef(false)
@@ -491,7 +489,7 @@ function Shell() {
 
 /**
  * The product build shows one screen in place of the pages until its first read (`meta`) is in (start-screen.ts): a neutral
- * loading screen while it loads, "You're not on this team", "This is an Inhouse team account", the signed-out screen, or the load error with Retry. The
+ * loading screen while it loads, "You're not on this team", the signed-out screen, or the load error with Retry. The
  * demo has `demo` set and never shows them.
  */
 export default function App() {
@@ -505,7 +503,6 @@ export default function App() {
   const error = retrying ? last.error : data.resources.meta.error
   if (shown !== last.screen || error !== last.error) setLast({ screen: shown, error })
   if (shown === 'not-on-team') return <Suspense fallback={null}><NotOnTeam /></Suspense>
-  if (shown === 'inhouse-account') return <Suspense fallback={null}><InhouseAccount /></Suspense>
   if (shown === 'signed-out') return <SignedOut />
   if (shown === 'load-error') return <StartError error={error} retrying={retrying} />
   if (shown === 'not-connected') return <NotConnected />

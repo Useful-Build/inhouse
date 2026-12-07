@@ -1,16 +1,16 @@
-// Stage 1 M4-U2a on the test build (CI's `test-build`, no container): what the Inhouse team, an Admin and a Member see of a tool
+// Stage 1 M4-U2a on the test build (CI's `test-build`, no container): what an Admin and a Member see of a tool
 // connected by address, on desktop and phone, through the real Worker, its access matrix, the test hub's SignIn objects and M4-F's
-// fixtures. An Admin gets the Inhouse team's page: the same notices with the same buttons, each opening the team's own ladder. The
+// fixtures. An Admin gets the notices with their buttons, each opening the ladder. The
 // page's states say one thing at a time with the status by the name. Every state is checked with axe in light and dark, scrolls no
 // sideways, and is saved as a named screenshot in the run's artifact. Each test prepares its own `mcp:<unique>` connection through the
-// API (as the Inhouse team) and removes it. A state the hub reaches only after a server's own change (a key it revoked, a login it
+// API (as an Admin) and removes it. A state the hub reaches only after a server's own change (a key it revoked, a login it
 // ended, a tool it changed) is set at the browser, on the real connection's answers, because the fixtures that revoke a key or a
 // login are shared by every other spec.
 // It would fail if:
-//  - "Needs a new key", "Sign in again" or "Tools changed" shows no notice, the wrong words or no way on (the team's button for the
-//    Inhouse team and an Admin, "Ask an admin" for a Member), or the page says something while all is well;
+//  - "Needs a new key", "Sign in again" or "Tools changed" shows no notice, the wrong words or no way on (the ladder's button for
+//    an Admin, "Ask an admin" for a Member), or the page says something while all is well;
 //  - a Member gets a credential step or a button, or a Member's page reads the connection;
-//  - the Inhouse team or an Admin isn't sent to the team's ladder (finish, review, sign in again, a new key, review the change), or
+//  - an Admin isn't sent to the ladder (finish, review, sign in again, a new key, review the change), or
 //    "Open" after Connected doesn't open the tool's page;
 //  - a sign-in that granted less doesn't come back to the tool's own page saying to sign in again;
 //  - any state fails axe (WCAG 2.1 A and AA) in light or dark, or scrolls sideways.
@@ -55,25 +55,25 @@ async function signedIn(page: Page, context: Parameters<typeof signInAs>[0], who
   await open(page, who, hash)
 }
 
-const inhouse = actor('inhouse')
+const admin = actor('admin')
 /** The connections each test made, removed after it. */
 const made: string[] = []
 test.afterEach(async ({ request }) => {
   for (const id of made.splice(0)) {
-    const r = await call(request, inhouse, 'DELETE', `/api/tools/connections/${id}`)
+    const r = await call(request, admin, 'DELETE', `/api/tools/connections/${id}`)
     expect([200, 404], r.text).toContain(r.status)
   }
 })
 
 interface Prepared { id: string; slug: string; name: string; /** The host of the login page, from the connection's own addresses. */ loginHost: string }
 
-/** The Inhouse team detects and prepares a sign-in connection. */
+/** An Admin detects and prepares a sign-in connection. */
 async function prepareSignIn(request: APIRequestContext): Promise<Prepared> {
-  const d = await call(request, inhouse, 'POST', '/api/tools/connections/detect', { json: { url: SIGNIN } })
+  const d = await call(request, admin, 'POST', '/api/tools/connections/detect', { json: { url: SIGNIN } })
   expect(d.status, d.text).toBe(200)
   const name = unique()
   const slug = slugOf(name)
-  const r = await call(request, inhouse, 'POST', '/api/tools/connections', { json: {
+  const r = await call(request, admin, 'POST', '/api/tools/connections', { json: {
     slug, name, about: 'Notes and tickets', binding: { transport: 'https', path: 'signin', destinations: d.json.destinations, settings: {} },
   } })
   expect(r.status, r.text).toBe(201)
@@ -84,7 +84,7 @@ async function prepareSignIn(request: APIRequestContext): Promise<Prepared> {
 async function prepareKey(request: APIRequestContext): Promise<Prepared> {
   const name = unique()
   const slug = slugOf(name)
-  const r = await call(request, inhouse, 'POST', '/api/tools/connections', { json: {
+  const r = await call(request, admin, 'POST', '/api/tools/connections', { json: {
     slug, name, about: 'Tickets and customers',
     binding: { transport: 'https', path: 'key', destinations: { mcp: HELPDESK, ...NO_ADDRESSES }, key: { header: 'X-Api-Key', prefix: '' }, settings: {} },
   } })
@@ -213,7 +213,7 @@ test.describe('a tool that lost its login, its key or a tool', () => {
     await checkBothThemes(page, 'tool-page-tools-changed-member')
 
     // The button opens the team's own ladder at the review, with the changed tool in it.
-    for (const who of ['admin', 'inhouse'] as const) {
+    for (const who of ['admin'] as const) {
       await signedIn(page, context, who, `#/tools/${id}`)
       await expect(status(page)).toHaveText('Connected')
       await expect(notice.getByRole('button', { name: 'Review the change' })).toBeVisible()
@@ -262,8 +262,7 @@ test.describe('who sees what', () => {
     await checkBothThemes(page, 'tool-page-waiting-member')
   })
 
-  // An Admin finishes it as the Inhouse team does: the same page, the same ladder, the same controls once connected.
-  for (const who of ['inhouse', 'admin'] as const) test(`${who === 'inhouse' ? 'the Inhouse team' : 'an Admin'} finishes a prepared tool on the team's ladder and, once it is connected, opens its page from there`, async ({ page, context, request }) => {
+  for (const who of ['admin'] as const) test(`an Admin finishes a prepared tool on the team's ladder and, once it is connected, opens its page from there`, async ({ page, context, request }) => {
     const { id, name, slug } = await prepareKey(request)
     await signedIn(page, context, who, `#/tools/${id}`)
     await expect(main(page).getByRole('heading', { level: 1, name })).toBeVisible()

@@ -7,7 +7,7 @@
 //  - route 86's answer taken in without its schema (a run id or an outcome off the list gets through).
 import { describe, expect, test } from 'vitest'
 import { HttpAgent } from './client'
-import { me, reads, record, refusal, server } from './testing/fake-server'
+import { reads, record, refusal, server } from './testing/fake-server'
 import type { Req, Routes } from './testing/fake-server'
 
 const NOW = Date.UTC(2026, 5, 1, 12)
@@ -225,12 +225,7 @@ describe('the client: routines', () => {
     expect(agent.getSnapshot().toggles['r:rt_b']).toBe(true)
   })
 
-  test('the Inhouse team is never asked, even on a retry (one door): its list is empty; a 403 is nothing to show', async () => {
-    const staff = await loaded({ ...reads({ routines: LIST }), 'GET /api/me': { body: me({ role: 'inhouse' }) } })
-    await staff.agent.retry('routines')
-    expect(staff.calls.map(c => c.path)).not.toContain('/api/routines')
-    expect(staff.agent.read().routines).toEqual([])
-    expect(staff.agent.read().resources.routines).toEqual({ status: 'ready' })
+  test('a 403 on the routines list is nothing to show', async () => {
     const refused = await loaded({ ...reads(), 'GET /api/routines': refusal(403, 'forbidden') })
     expect(refused.agent.read().resources.routines).toEqual({ status: 'ready' })
   })

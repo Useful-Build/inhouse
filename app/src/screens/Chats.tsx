@@ -5,7 +5,7 @@ import { Fragment, Suspense, lazy, useCallback, useEffect, useLayoutEffect, useM
 import { agent, demo } from '../agent'
 import { showLocalAnswerControls, showSendToChannel } from '../lib/product-flow'
 import { traceOf, useTraces } from './chat/traces'
-import { CHAT_FORBIDDEN, CONNECTION_TEXT, NOTICE_TEXT, historyWanted } from './chat/notes'
+import { CONNECTION_TEXT, NOTICE_TEXT, historyWanted } from './chat/notes'
 import type { ChatMessage } from '../agent/types'
 import { Composer, PHONE_QUERY } from '../components/Composer'
 import { fileIcon, fileSize } from '@/lib/file-meta'
@@ -28,7 +28,6 @@ import { useOpenChatMessages } from './chat/open-messages'
 import { FileChip, INLINE_IMAGE_TYPES, OutputImage } from './chat/FileChip'
 import { filesOfTurns } from './chat/view'
 import { statusText } from './chat/status'
-import { useCan } from '../state/can'
 import { NOTICE } from '../../shared/contract/chat-codes'
 import { ChatList } from './chat/ChatList'
 import { copyText } from './chat/copy'
@@ -130,7 +129,6 @@ function Thread() {
   // From the view, not the run's life: the run outlives its last turn, and Regenerate, Edit and the status line
   // are back to normal the moment the turn ends.
   const thinking = useUi(openAnswering)
-  const canChat = useCan('chat')
   const view = useUi(s => { const k = openChatKey(s, agent.read()); return k !== null && Object.hasOwn(s.views, k) ? s.views[k] : undefined })
   const link = useSyncExternalStore(agent.onLink, agent.link)
   const thinkingText = statusText(thinking, view)
@@ -294,7 +292,7 @@ function Thread() {
     // A stopped turn's note goes with it when it is asked again.
     const tail = next?.role === 'event' ? [next.id] : []
     const turnIds = b.ms.map(x => x.id)
-    const again = canChat && question && (() => regenerate([question.id, ...(ask0?.between ?? []), ...turnIds, ...tail], { text: question.text, quote: question.quote, atts: question.atts }))
+    const again = question && (() => regenerate([question.id, ...(ask0?.between ?? []), ...turnIds, ...tail], { text: question.text, quote: question.quote, atts: question.atts }))
     const S = ctx.S
     // The send is a demo stub; the product has none.
     const sendChannel = showSendToChannel(demo !== null) ? ctx.data.tools.channels[0] : undefined
@@ -303,7 +301,7 @@ function Thread() {
       // A phone's row keeps Copy, the steps and "···": the rest of the row moves into the menu, the thumbs as a
       // radio pair after these.
       ...(phone ? [
-        ...(canChat ? [{ icon: 'reply', t: 'Reply', go: () => patch({ replyTo: txt.slice(0, 140) }) }] : []),
+        { icon: 'reply', t: 'Reply', go: () => patch({ replyTo: txt.slice(0, 140) }) },
         ...(again ? [{ icon: 'refresh', t: 'Regenerate', go: again, disabled: thinking }] : []),
       ] : []),
       ...(sendChannel ? [{ icon: 'tag', t: `Send to ${sendChannel.name}`, sep: phone, go: () => { if (S >= sendChannel.need) showToast(`Send to ${sendChannel.name} isn't connected in this demo.`, { icon: 'info', ms: 4000 }) }, locked: S < sendChannel.need }] : []),
@@ -356,7 +354,7 @@ function Thread() {
     return (
       <div data-on={on} className="relative mt-1.5 flex flex-wrap items-center gap-0.5 self-start rounded-md pl-1 text-sm text-foreground-3">
         <span data-on={on} data-answer-actions className={cn('flex flex-wrap items-center gap-0.5', REVEAL)}>
-          {canChat && <IconButton icon="reply" label="Reply" size={17} variant="action" box="icon-sm" onClick={() => patch({ replyTo: txt.slice(0, 140) })} />}
+          <IconButton icon="reply" label="Reply" size={17} variant="action" box="icon-sm" onClick={() => patch({ replyTo: txt.slice(0, 140) })} />
           {copyBtn}
           {again && <IconButton icon="refresh" label="Regenerate" size={17} variant="action" box="icon-sm" disabled={thinking} onClick={again} />}
           {localControls && <Rate icon="thumb_up" label="Good answer" on={feedback[turnId] === 'up'} onClick={() => rateAnswer(turnId, 'up')} />}
@@ -446,7 +444,7 @@ function Thread() {
                         <div data-on={phone ? '1' : undefined} className={cn(phone ? 'mt-1' : 'absolute right-full bottom-0 mr-1.5 pointer-coarse:static pointer-coarse:mr-0 pointer-coarse:mt-1', 'flex items-center gap-0.5 rounded-md px-0.5 text-foreground-3', REVEAL)}>
                           <IconButton icon="content_copy" label="Copy message" size={17} variant="action" box="icon-sm" onClick={() => copy(m.text)} />
                           {/* Editing sends the new question in place of this one and its answer, so not while one is being written. */}
-                          {canChat && <IconButton icon="edit" label="Edit message" size={17} variant="action" box="icon-sm" disabled={thinking} onClick={() => startEdit(m, [m.id, ...answerOf(b.at)])} />}
+                          <IconButton icon="edit" label="Edit message" size={17} variant="action" box="icon-sm" disabled={thinking} onClick={() => startEdit(m, [m.id, ...answerOf(b.at)])} />
                         </div>
                       }>
                         {m.quote && (
@@ -478,7 +476,7 @@ function Thread() {
                       {marks(m.id)}
                       <NoteMarker>
                         <span>{m.text}</span>
-                        {stopped && canChat && (
+                        {stopped && (
                           <Button variant="soft" size="sm" disabled={thinking} className={cn('-my-0.5', phone && TAP)}
                             onClick={() => regenerate([stopped.q.id, ...stopped.between, m.id], { text: stopped.q.text, quote: stopped.q.quote, atts: stopped.q.atts })}>
                             <Icon name="refresh" size={16} />Retry
@@ -600,15 +598,14 @@ function Thread() {
           {notices}
           {/* Always there, so a screen reader hears each change to the queue. */}
           <div role="status" className="sr-only">{queueStatus}</div>
-          {/* Only a brand's people chat; the Inhouse team sees one quiet line in the composer's place. */}
-          {canChat ? <Composer variant="chat" showToolsLabel={isBlank && !phone} /> : <p data-no-chat role="note" className="m-0 box-border w-full rounded-2xl border border-border bg-card px-4.5 py-3.5 text-base text-foreground-3">{CHAT_FORBIDDEN}</p>}
+          <Composer variant="chat" showToolsLabel={isBlank && !phone} />
         </div>
       </div>
 
       {isBlank && (
         <div className="flex grow shrink-0 flex-col px-(--app-pad-x) pt-5 pb-8">
           <div className="mx-auto w-full max-w-today-column">
-            {canChat && <PromptBentoSlot {...todaySamples(ctx, nowOf(), display())} onAsk={q => { void ask(q) }} onRoutine={t => newChat(t)} />}
+            <PromptBentoSlot {...todaySamples(ctx, nowOf(), display())} onAsk={q => { void ask(q) }} onRoutine={t => newChat(t)} />
           </div>
         </div>
       )}

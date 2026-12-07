@@ -111,8 +111,8 @@ function realTarget(origin: string): ContractTarget {
         if ((READ_PATH[resource] ?? WATCH_READ_PATH[resource] ?? MS_READ_PATH[resource]) === url.pathname) { armedReads.delete(resource); return fetch(origin + FORBIDDEN_PATH, init) }
       }
     }
-    // The Tools writes: Inhouse-only routes, sent from this client as the Inhouse member (after the refusals above).
-    if (isToolsWrite(method, url.pathname)) return world.inhouseFetch(url.pathname + url.search, init)
+    // The Tools writes: Admin-only routes, sent from this client as the seeded Admin (after the refusals above).
+    if (isToolsWrite(method, url.pathname)) return world.adminFetch(url.pathname + url.search, init)
     return fetch(input, init)
   }
   const hanging: typeof fetch = () => new Promise<Response>(() => undefined)
