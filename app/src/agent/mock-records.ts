@@ -1,7 +1,7 @@
 // MockAgent, part 2 of 3: plain reads and writes, records with a rev, notifications and the library.
 import { library, notifications } from './data'
 import { routineIdOf, sampleAt, sampleRuns } from './data'
-import type { ResourceKey, AgentErrorCode, AgentNotification, AgentState, Instant, LibraryFile, RoutineRun, Scenario, SetAsideReason, TeamRequest, WaitingMemory } from './types'
+import type { ResourceKey, AgentErrorCode, AgentNotification, AgentState, LibraryFile, RoutineRun, Scenario, SetAsideReason, WaitingMemory } from './types'
 import { AgentError } from './types'
 import type { BatchCovers, ConnectionDetail, ConnectionsClient, ConnectionToolsAnswer } from './types'
 import { instantOf } from '../lib/format'
@@ -39,12 +39,6 @@ export class MockAgentRecords extends MockAgentCore {
     if (stale) return stale
     return this.writeRecs([[rec, 0]], { toggles: { ...this.state.toggles, [key]: on } })
   }
-  requestTool(key: string, on: boolean) {
-    const requestedTools = { ...this.state.requestedTools }
-    if (on) requestedTools[key] = true; else delete requestedTools[key]
-    return this.write({ requestedTools })
-  }
-  requestSkill(name: string) { return this.write({ requestedSkills: { ...this.state.requestedSkills, [name]: true } }) }
   setToolPaused(key: string, paused: boolean) {
     const toolPaused = { ...this.state.toolPaused }
     if (paused) toolPaused[key] = true; else delete toolPaused[key]
@@ -235,9 +229,6 @@ export class MockAgentRecords extends MockAgentCore {
     this.failed = failed
     this.listeners.forEach(l => l())
   }
-  sendTeamRequest(req: TeamRequest) { return this.write({ teamRequests: [req, ...this.state.teamRequests] }) }
-  /** The demo keeps nothing to withdraw on a server: the window shows the request as withdrawn for the session (its `teamWithdrawn`), and an Undo puts it back. */
-  withdrawTeamRequest(_ref: { title: string; at: Instant }) { return Promise.resolve() }
   markNoticesRead(ids: string[]) {
     const fresh = ids.filter(id => !this.state.readNotices[id])
     return fresh.length ? this.write({ readNotices: { ...this.state.readNotices, ...Object.fromEntries(fresh.map(id => [id, true as const])) } }) : Promise.resolve()

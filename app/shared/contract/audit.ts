@@ -47,8 +47,8 @@ export const AuditActionSchema = z.enum([
   // A Shopify privacy webhook arrived (Shopify's signature checked), and the release job closed one once the
   // Inhouse team had acted on it. Our request id and the topic only: never a Shopify customer id, email or phone.
   'privacy.requested', 'privacy.closed',
-  // An admin approves or rejects a waiting team fact; a person sends the Inhouse team a request, and its status changes.
-  'memory.approved', 'memory.rejected', 'team_request.created', 'team_request.status',
+  // An admin approves or rejects a waiting team fact.
+  'memory.approved', 'memory.rejected',
   // Brand skills: a person's agent saves a brand skill (new or changed), and its
   // maker or an admin deletes it. Its maker or an admin shares it with the whole team or takes it back.
   'brand_skill.created', 'brand_skill.changed', 'brand_skill.deleted', 'brand_skill.shared', 'brand_skill.unshared',
@@ -156,15 +156,9 @@ export const NotifyDetailSchema = z.enum([
   'app_origin_missing',
 ])
 
-// ---------- Argument shapes for team facts, requests and brand skills: ids, a revision and closed lists; never a fact's or a request's text ----------
+// ---------- Argument shapes for team facts and brand skills: ids, a revision and closed lists; never a fact's text ----------
 /** The revision a team fact was decided at (memory.ts `MemoryForgetInputSchema`'s `ifRev` bounds). */
 const MemoryRevSchema = z.number().int().min(1).max(999_999_999)
-/** A team request: `tr_` + 128 random bits (the request store makes it). */
-export const TeamRequestIdSchema = z.string().regex(new RegExp(`^tr_${RANDOM}$`))
-/** The Inhouse team window's request types (src/state/store.ts `RequestType`); "Request a skill" is `job`. */
-export const TeamRequestKindSchema = z.enum(['tool', 'job', 'change', 'bug', 'feedback'])
-/** Where a status change can move a request: it's created `open`, and only leaves it. */
-export const TeamRequestStatusChangeSchema = z.enum(['done', 'declined', 'withdrawn'])
 /** A brand skill: `bs_` + 128 random bits (the brand skills store makes it). Never its name, description or text. */
 export const BrandSkillIdSchema = z.string().regex(new RegExp(`^bs_${RANDOM}$`))
 
@@ -325,8 +319,6 @@ const otherLines = [
   // `rev`: the revision the admin decided (the one the fact had while it waited).
   line('memory.approved', { memoryId: MemoryIdArgSchema, rev: MemoryRevSchema }),
   line('memory.rejected', { memoryId: MemoryIdArgSchema, rev: MemoryRevSchema }),
-  line('team_request.created', { requestId: TeamRequestIdSchema, kind: TeamRequestKindSchema }),
-  line('team_request.status', { requestId: TeamRequestIdSchema, status: TeamRequestStatusChangeSchema }),
   line('brand_skill.created', { skillId: BrandSkillIdSchema }),
   line('brand_skill.changed', { skillId: BrandSkillIdSchema }),
   line('brand_skill.deleted', { skillId: BrandSkillIdSchema }),

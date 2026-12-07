@@ -15,7 +15,6 @@ async function start(page: Page, fx: Fx) {
 const main = (page: Page) => page.getByRole('main')
 const h1 = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true })
 const combo = (page: Page, name: string) => main(page).getByRole('combobox', { name, exact: true })
-const team = (page: Page) => page.getByRole('dialog', { name: 'Your Inhouse team' })
 const toast = (page: Page, text: string) => page.locator('[data-toast]').filter({ hasText: text })
 
 /** Opens an account menu item; on a phone the sidebar is a drawer behind the Menu button. */
@@ -80,7 +79,7 @@ test('S3: Inhouse agent: change the tone, then Open memory goes to Team memory',
   await expect(page).toHaveURL(/#\/settings\/team-memory$/)
 })
 
-test('S4: Data and access: change how long chats are kept; Ask the team opens with the delete request written', async ({ fx, page }) => {
+test('S4: Data and access: change how long chats are kept; the delete row names Inhouse support as plain text', async ({ fx, page }) => {
   await start(page, fx)
   await accountItem(page, 'Team settings')
   await pickPage(page, 'Data and access')
@@ -96,10 +95,10 @@ test('S4: Data and access: change how long chats are kept; Ask the team opens wi
     await page.getByRole('option', { name: '6 months' }).click()
     await expect(combo(page, 'Chats: 6 months')).toBeVisible()
   }
-  await main(page).getByRole('button', { name: 'Ask the team', exact: true }).click()
-  await expect(team(page)).toBeVisible()
-  await expect(team(page).getByRole('radio', { name: /Change something/ })).toBeChecked()
-  await expect(team(page).getByRole('textbox', { name: 'Details' })).toHaveValue('Please delete the Inhouse agent and its data for Northline Outdoor.')
+  // Deleting is Inhouse support's: the row names them and their address as plain text, with nothing to send.
+  await expect(main(page)).toContainText('Inhouse support does it for you.')
+  await expect(main(page).getByText('wasim@usefulbuild.com', { exact: true })).toBeVisible()
+  await expect(main(page).getByRole('button', { name: 'Ask the team' })).toHaveCount(0)
 })
 
 test('S5: Audit log: pause the Inhouse agent, the audit log shows it at the top; resume', async ({ fx, page }) => {
@@ -124,7 +123,7 @@ test('S5: Audit log: pause the Inhouse agent, the audit log shows it at the top;
   await expect(paused).toHaveCount(0)
 })
 
-test('S6: Help and guides: open a guide, then ask the team a question and see it listed', async ({ fx, page }) => {
+test('S6: Help and guides: open a guide, and the support line names Inhouse support as plain text', async ({ fx, page }) => {
   await start(page, fx)
   await accountItem(page, 'Help and guides')
   const help = page.getByRole('dialog', { name: 'Help and guides' })
@@ -133,16 +132,6 @@ test('S6: Help and guides: open a guide, then ask the team a question and see it
   await guide.click()
   await expect(guide).toHaveAttribute('aria-expanded', 'true')
   await expect(help).toContainText('never spends money or messages a customer on its own')
-  await help.getByRole('button', { name: 'Ask the team' }).click()
-  await expect(team(page)).toBeVisible()
-  const question = 'I have a question: can a routine run twice a day?'
-  await team(page).getByRole('textbox', { name: 'Details' }).fill(question)
-  await team(page).getByRole('button', { name: 'Send to the team' }).click()
-  await expect(team(page)).toHaveCount(0)
-  await expect(toast(page, 'Request sent. Your Inhouse team replies within one working day.')).toBeVisible()
-  if (phone()) await page.getByRole('button', { name: 'Menu' }).click()
-  // The team lives in the account menu: "Your Inhouse team", with its open requests counted.
-  await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: /account and settings/i }).click()
-  await page.getByRole('menu', { name: 'Account' }).getByRole('menuitem', { name: /^Your Inhouse team/ }).click()
-  await expect(team(page).getByText(question, { exact: true })).toBeVisible()
+  await expect(help.locator('[data-support-line]')).toHaveText("Can't find it? Write to Inhouse support at wasim@usefulbuild.com.")
+  await expect(help.getByRole('button', { name: 'Ask the team' })).toHaveCount(0)
 })

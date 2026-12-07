@@ -41,7 +41,7 @@ export const ALL_MODELS = [
 
 export const chatRow = (id: string, o: Record<string, unknown> = {}) => ({ id, title: `Chat ${id}`, customTitle: null, pinned: false, deleted: false, at: iso(1000), rev: 1, running: false, ...o })
 
-export const reads = (o: { chats?: unknown[]; models?: unknown; usage?: unknown; pause?: unknown; activity?: unknown[]; notifications?: unknown[]; library?: unknown[]; routines?: unknown; today?: unknown; requests?: unknown[] } = {}): Record<string, Answer> => ({
+export const reads = (o: { chats?: unknown[]; models?: unknown; usage?: unknown; pause?: unknown; activity?: unknown[]; notifications?: unknown[]; library?: unknown[]; routines?: unknown; today?: unknown } = {}): Record<string, Answer> => ({
   'GET /api/me': { body: me() },
   'GET /api/settings/personal': { body: { items: [] } },
   'GET /api/settings/brand': { body: { items: [] } },
@@ -62,5 +62,4 @@ export const reads = (o: { chats?: unknown[]; models?: unknown; usage?: unknown;
   'GET /api/today': { body: o.today ?? { items: [], aside: {}, newAt: {}, check: { lastAt: null, nextAt: null }, summary: null } },
   // Routes 79 and 80.
   'GET /api/skills': { body: [] },
-  'GET /api/team-requests?view=window': { body: { items: o.requests ?? [] } },
 })

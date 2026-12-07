@@ -233,7 +233,7 @@ export function Settings() {
     agent: st, data,
     spent: usage.total,
     phone,
-    openTeam: ui.openTeam, openPop: ui.openPop, openSettings: ui.openSettings, newChat: ui.newChat,
+    openPop: ui.openPop, openSettings: ui.openSettings, newChat: ui.newChat,
     goSkills: () => ui.go('skills'),
     togglePause: ui.togglePause,
     theme, setTheme,

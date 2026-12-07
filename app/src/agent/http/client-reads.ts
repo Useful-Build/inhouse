@@ -6,14 +6,12 @@ import type { ChatSummary } from '../../../shared/contract/chats'
 import type { Problem } from '../../../shared/contract/problem'
 import type { SetAsideRecord } from '../../../shared/contract/state'
 import type { TodayAside } from '../../../shared/contract/today'
-import type { TeamRequestRecord } from '../../../shared/contract/team-requests'
 import { readChats } from './chats'
 import { ACTIVITY_PAGE, readActivityPage, splitActivity } from './activity'
 import { readNotifications } from './bell'
 import { PLACES, readLibrary } from './library'
 import { readToday } from './today'
 import { readSkills } from './skills'
-import { fromRequests, readTeamRequests } from './team-requests'
 import { readMemory } from './memory'
 import { readRoutines } from './routines'
 import { listedModels, readModels } from './models'
@@ -35,7 +33,7 @@ export class HttpAgentReads extends HttpAgentBase {
   protected readonly now: () => number
   protected s: Slices = {
     me: null, members: [], membersNext: null, audit: [], auditNext: null, memory: EMPTY_DATA.memory, chats: [], chatsNext: null, served: null, modelList: [],
-    usage: null, usageMonths: [], tools: null, pause: { paused: false, at: null, by: null }, activity: [], notifications: [], files: NO_FILES, gone: {}, routines: [], routinesGone: [], skills: [], requests: [], problems: [], aside: {}, todaySummary: null, asideStash: {}, revs: {}, state: EMPTY_STATE, res: EMPTY_DATA.resources,
+    usage: null, usageMonths: [], tools: null, pause: { paused: false, at: null, by: null }, activity: [], notifications: [], files: NO_FILES, gone: {}, routines: [], routinesGone: [], skills: [], problems: [], aside: {}, todaySummary: null, asideStash: {}, revs: {}, state: EMPTY_STATE, res: EMPTY_DATA.resources,
   }
   protected readonly socket: ChatSocket
   protected readonly origin: string
@@ -182,7 +180,7 @@ export class HttpAgentReads extends HttpAgentBase {
 
   private async loadAll() {
     if (!(await this.loadMeta())) return
-    await Promise.all([this.loadMembers(), this.loadAudit(), this.loadMemory(), this.loadChats(), this.loadModels(), this.loadUsage(), this.loadPause(), this.loadActivity(), this.loadNotifications(), this.loadLibrary(), this.loadRoutines(), this.loadSkills(), this.loadTeamRequests(), this.loadProblems(), this.loadTools()])
+    await Promise.all([this.loadMembers(), this.loadAudit(), this.loadMemory(), this.loadChats(), this.loadModels(), this.loadUsage(), this.loadPause(), this.loadActivity(), this.loadNotifications(), this.loadLibrary(), this.loadRoutines(), this.loadSkills(), this.loadProblems(), this.loadTools()])
   }
 
   private setStatus(k: ResourceKey, status: ResourceStatus) { this.patch({ res: { ...this.s.res, [k]: status } }) }
@@ -228,8 +226,6 @@ export class HttpAgentReads extends HttpAgentBase {
       const items = page.items.map(this.newest)
       items.forEach(this.confirmMember)
       this.patch({ members: items, membersNext: page.nextCursor, res: { ...this.s.res, members: { status: 'ready' } } })
-      // The requests' "sent by <name>" lines use the names just read.
-      this.commit(this.withRequests(this.s, this.s.requests))
     } catch (e) { this.failStatus('members', e) }
   }
 
@@ -267,7 +263,7 @@ export class HttpAgentReads extends HttpAgentBase {
     return p
   }
   private loadList(list: RefreshList): Promise<void> {
-    return { library: () => this.loadLibrary(true), problems: () => this.loadProblems(true), activity: () => this.loadActivity(true), notifications: () => this.loadNotifications(true), requests: () => this.loadTeamRequests(true), skills: () => this.loadSkills(true, true) }[list]()
+    return { library: () => this.loadLibrary(true), problems: () => this.loadProblems(true), activity: () => this.loadActivity(true), notifications: () => this.loadNotifications(true), skills: () => this.loadSkills(true, true) }[list]()
   }
   /** A run ended: what its work fills may have changed. The Inhouse team isn't read for it (it reads no brand data). */
   /**
@@ -370,24 +366,6 @@ export class HttpAgentReads extends HttpAgentBase {
     }
   }
 
-  /** Route 80: the open and recently closed requests. */
-  private async loadTeamRequests(asked = false) {
-    try {
-      const read = () => readTeamRequests(this.http)
-      const list = await this.unraced('requests', read) ?? (asked ? null : await this.plainRead('requests', read))
-      if (!list) return
-      const { items } = list
-      this.commit(this.withRequests({ ...this.s, res: { ...this.s.res, requests: { status: 'ready' } } }, items))
-    } catch (e) {
-      // A refresh that fails leaves what is shown (the window's list); the first read and Retry show it.
-      if (!asked || this.s.res.requests.status !== 'ready') this.failStatus('requests', e)
-    }
-  }
-  /** The team window's list and the "Requested" marks, all from the same records. */
-  protected withRequests(s: Slices, requests: TeamRequestRecord[]): Slices {
-    const name = (id: string) => s.members.find(m => m.id === id)?.name ?? null
-    return { ...s, requests, state: { ...s.state, ...fromRequests(requests, name) } }
-  }
   /**
    * Route 79: the skills the agent has, ours then the brand's own (technical: everyone reads it; route 84's full text is
    * brand data). A skill's instructions already read stay while the list still names the same version. `quiet` (a
@@ -492,7 +470,7 @@ export class HttpAgentReads extends HttpAgentBase {
    * the same resource is under way joins it, so two clicks make one read and a late answer can't undo an earlier one.
    */
   retry = (resource: ResourceKey): Promise<void> => {
-    const load = { meta: () => this.reloadMeta(), members: () => this.loadMembers(), audit: () => this.loadAudit(), memory: () => this.loadMemory(), usage: () => this.loadUsage(), models: () => this.loadModels(), chat: () => this.loadChats(), activity: () => this.loadActivity(), notifications: () => this.loadNotifications(), library: () => this.loadLibrary(), routines: () => this.loadRoutines(), skills: () => this.loadSkills(true), requests: () => this.loadTeamRequests(true), problems: () => this.loadProblems(), tools: () => this.loadTools() }[resource as Loaded] as (() => Promise<unknown>) | undefined
+    const load = { meta: () => this.reloadMeta(), members: () => this.loadMembers(), audit: () => this.loadAudit(), memory: () => this.loadMemory(), usage: () => this.loadUsage(), models: () => this.loadModels(), chat: () => this.loadChats(), activity: () => this.loadActivity(), notifications: () => this.loadNotifications(), library: () => this.loadLibrary(), routines: () => this.loadRoutines(), skills: () => this.loadSkills(true), problems: () => this.loadProblems(), tools: () => this.loadTools() }[resource as Loaded] as (() => Promise<unknown>) | undefined
     if (!load) return Promise.resolve()
     const running = this.retrying.get(resource)
     if (running) return running
@@ -502,7 +480,7 @@ export class HttpAgentReads extends HttpAgentBase {
     return p
   }
   private async reloadMeta() {
-    if (await this.loadMeta()) await Promise.all([this.loadMembers(), this.loadAudit(), this.loadMemory(), this.loadChats(), this.loadModels(), this.loadUsage(), this.loadPause(), this.loadActivity(), this.loadNotifications(), this.loadLibrary(), this.loadRoutines(), this.loadSkills(), this.loadTeamRequests(), this.loadProblems(), this.loadTools()])
+    if (await this.loadMeta()) await Promise.all([this.loadMembers(), this.loadAudit(), this.loadMemory(), this.loadChats(), this.loadModels(), this.loadUsage(), this.loadPause(), this.loadActivity(), this.loadNotifications(), this.loadLibrary(), this.loadRoutines(), this.loadSkills(), this.loadProblems(), this.loadTools()])
   }
 
   /** The next page of a list. A second call while one is in flight for the same list does nothing. */

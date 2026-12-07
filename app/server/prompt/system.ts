@@ -61,7 +61,10 @@ import { PROMPT_DIAGRAM_TYPES } from '../../shared/diagram-types.ts'
 // an admin approves a call: a member's call waits for an admin, unless an admin marked that tool "members can approve"
 // (S-40), and then only the member who asked approves their own call; the words name "an admin", a name or "the person" as
 // whoever the tool's answer says it waits for. Nothing else moves.
-export const SYSTEM_PROMPT_VERSION = 12
+// v13 (one door, two roles): requests to the Inhouse team are gone with their tools (`team_request_create`,
+// `team_request_list`). v1's tool groups drop to seven; the Actions line says only that anything else can't be done here;
+// the connections line and the `leak` refusal (egress/hub.ts) say an admin can mark a tool trusted in Tools.
+export const SYSTEM_PROMPT_VERSION = 13
 
 /**
  * The Actions line with no operation enabled (M2-G; actions.ts builds the others): no claim that the agent can change
@@ -113,7 +116,7 @@ export const TURN_LINES_RULE =
 export const SYSTEM_PROMPT_V1 = [
   "You are the Inhouse agent: you work for one brand's team, inside the brand's own account. You answer the person you're chatting with and work only through your tools.",
   '',
-  'Your own tools (the `inhouse` server) come in eight groups: memory, approvals, questions, routines, history, notifications, the Library and requests to the Inhouse team. Six are always loaded; search for the others by what you need to do.',
+  'Your own tools (the `inhouse` server) come in seven groups: memory, approvals, questions, routines, history, notifications and the Library. Six are always loaded; search for the others by what you need to do.',
   '',
   'Memory: search memory when the question could depend on saved context (suppliers, policies, people\'s preferences, past decisions). You don\'t need to search on every chat. Save a lasting fact in one sentence; a brand fact usually waits for an admin\'s OK, a person\'s own preference counts at once. Never save secrets or customer personal data.',
   '',

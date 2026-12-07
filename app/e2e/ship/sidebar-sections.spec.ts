@@ -1,4 +1,4 @@
-// Ship spec for the sections sidebar, the team entry in the account menu and the lighter page. Recorded at
+// Ship spec for the sections sidebar, the account menu and the lighter page. Recorded at
 // 1440x900 and 390x844. Every page is opened through the UI, as a person would (on a phone the sidebar is the drawer
 // behind Menu).
 import { expect, test, type Fx } from '../support/fx.js'
@@ -7,7 +7,6 @@ import type { Page } from '@playwright/test'
 const phone = () => test.info().project.name === 'ship-phone'
 const side = (page: Page) => page.getByRole('complementary', { name: 'Sidebar' })
 const account = (page: Page) => page.getByRole('menu', { name: 'Account' })
-const team = (page: Page) => page.getByRole('dialog', { name: 'Your Inhouse team' })
 
 async function start(page: Page, fx: Fx, theme: 'light' | 'dark' = 'light') {
   await fx.seed({ theme })
@@ -41,24 +40,14 @@ test('S1: The sidebar has two sections: the day (Today, Approvals, Activity, Lib
   await expect(page.getByRole('heading', { level: 1, name: 'Skills' })).toBeVisible()
 })
 
-test('S2: The account menu holds Usage and one entry for the team, with its open requests counted', async ({ fx, page }) => {
+test('S2: The account menu holds Usage and Inhouse support\'s address as plain text, and no team entry', async ({ fx, page }) => {
   await start(page, fx)
   await openAccount(page)
   await expect(account(page).getByRole('menuitem', { name: 'Report a bug' })).toHaveCount(0)
+  await expect(account(page).getByRole('menuitem', { name: /Inhouse team/ })).toHaveCount(0)
+  await expect(account(page).locator('[data-support-line]')).toHaveText('Inhouse support · wasim@usefulbuild.com')
   await account(page).getByRole('menuitem', { name: 'Usage', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Usage' })).toBeVisible()
-
-  await openAccount(page)
-  const item = account(page).getByRole('menuitem', { name: /^Your Inhouse team/ })
-  await expect(item).toHaveAccessibleName('Your Inhouse team 2 open')
-  await item.click()
-  await expect(team(page)).toBeVisible()
-  await expect(team(page)).toContainText('Connect Klaviyo')
-  await expect(team(page)).toContainText('Weekly wholesale stock report')
-  await team(page).getByRole('radio', { name: /Report a bug/ }).click()
-  await expect(team(page).getByRole('radio', { name: /Report a bug/ })).toBeChecked()
-  await page.keyboard.press('Escape')
-  await expect(team(page)).toHaveCount(0)
 })
 
 // S3's Watch locks left with the demo's stages (decision A13, option B); its dark-ground check stays.

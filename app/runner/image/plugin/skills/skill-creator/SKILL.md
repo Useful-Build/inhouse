@@ -130,7 +130,7 @@ The person might want to change one of the brand's skills rather than make a new
 - **Start from what it says now.** If the skill is in your list, use it to read its current instructions. If it isn't, ask the person to paste them, or open the skill's page and choose "Edit in a chat".
 - Show the person what you'll change, try it as above if it helps, then save.
 
-The Inhouse team's own skills (`pdf`, `word`, `spreadsheet`, `slides` and this one) can't be changed from a chat. If the person wants one of them changed, offer to send the Inhouse team a request.
+The Inhouse team's own skills (`pdf`, `word`, `spreadsheet`, `slides` and this one) can't be changed from a chat. If the person wants one changed, offer to make a new skill of their own that does it.
 
 ---
 

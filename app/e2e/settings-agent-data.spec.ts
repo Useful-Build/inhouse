@@ -17,7 +17,6 @@ const goTo = (page: Page, tab: string) => page.evaluate(t => { location.hash = `
 const h1 = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true })
 const combo = (page: Page, name: string) => main(page).getByRole('combobox', { name, exact: true })
 const sw = (page: Page, name: string) => main(page).getByRole('switch', { name, exact: true })
-const team = (page: Page) => page.getByRole('dialog', { name: 'Your Inhouse team' })
 
 /** Reset demo (Act and Normal come back, Today opens). */
 async function resetDemo(page: Page) {
@@ -109,15 +108,12 @@ test('Data and access: retention and access switches are saved, survive a reload
   expect(sample.at(-1)).toMatchObject({ end: true })
   await expect(toast(page, 'Sample export downloaded. The demo uses invented data.')).toBeVisible()
   await expect(h1(page, 'Data and access')).toBeVisible()
-  await expect(team(page)).toHaveCount(0)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
 
-  // Deleting goes through the team: the window opens on "Change something" with the request written.
-  await main(page).getByRole('button', { name: 'Ask the team', exact: true }).click()
-  await expect(team(page)).toBeVisible()
-  await expect(team(page).getByRole('radio', { name: /Change something/ })).toBeChecked()
-  await expect(team(page).getByRole('textbox', { name: 'Details' })).toHaveValue('Please delete the Inhouse agent and its data for Northline Outdoor.')
-  await page.keyboard.press('Escape')
-  await expect(team(page)).toHaveCount(0)
+  // Deleting is Inhouse support's: the row names them and their address as plain text, with nothing to send.
+  await expect(main(page)).toContainText('Inhouse support does it for you.')
+  await expect(main(page).getByText('wasim@usefulbuild.com', { exact: true })).toBeVisible()
+  await expect(main(page).getByRole('button', { name: 'Ask the team' })).toHaveCount(0)
 
   await resetDemo(page)
   await goTo(page, 'team-data')

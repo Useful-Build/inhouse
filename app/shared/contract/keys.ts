@@ -4,7 +4,7 @@
 
 /** One per list in `AgentData` (C3). `members` and `audit` also page. */
 export const RESOURCE_KEYS = [
-  'meta', 'problems', 'tools', 'routines', 'skills', 'usage', 'members', 'rules', 'memory', 'audit', 'activity', 'notifications', 'requests',
+  'meta', 'problems', 'tools', 'routines', 'skills', 'usage', 'members', 'rules', 'memory', 'audit', 'activity', 'notifications',
   'models', 'chat', 'library',
 ] as const
 
@@ -15,13 +15,10 @@ export const CAN_KEYS = [
 ] as const
 
 /**
- * The roles a chat, the bell, an upload and a request to the Inhouse team allow (rows 23, 29, 60, 63, 81 and 100): the
+ * The roles a chat, the bell and an upload allow (rows 23, 29, 60, 63 and 100): the
  * client offers each to exactly these (U-12, src/state/can.ts; build-support/can-roles.test.ts pins the rows to it).
  */
 export const BRAND_PERSON_ROLES = ['member', 'admin'] as const
-
-/** The longest request to the Inhouse team, in characters (the server's bound; the team window's counter). */
-export const TEAM_REQUEST_TEXT_MAX = 1000
 
 /** The most live (not deleted) team routines a brand may have System routines don't count. */
 export const MAX_TEAM_ROUTINES = 50

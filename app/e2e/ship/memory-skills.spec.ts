@@ -3,8 +3,8 @@
 // phone (390x844). Each test is titled `S<n>: ...` (the card before its clip).
 //
 // What runs where. A chat turn runs in a container, which only the sandbox deployment has: each test that asks the agent
-// something calls `needsContainer()` (E2E_TEST_BUILD_REMOTE) and skips elsewhere. S6 (the Skills page) and S8 (the Tools
-// page's Request) run no turn.
+// something calls `needsContainer()` (E2E_TEST_BUILD_REMOTE) and skips elsewhere. S6 (the Skills page) runs no turn.
+// S7 and S8 were requests to the Inhouse team, which went with the requests.
 //
 // What the agent does is scripted (app/test/scripted-model/scenarios.ts), named in the message (`scenario:<name>`):
 // `memory-save-learning`, `memory-save-team-ref`, `memory-recall-team-ref`, `memory-reword-team-ref` and `skill-save`. A team
@@ -42,7 +42,6 @@ const h1 = (page: Page) => page.getByRole('heading', { level: 1 })
 const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })
 const side = (page: Page) => page.getByRole('complementary', { name: 'Sidebar' })
 const toast = (page: Page, text: string) => page.locator('[data-toast]').filter({ hasText: text })
-const teamWindow = (page: Page) => page.getByRole('dialog', { name: 'Your Inhouse team' })
 const uid = () => crypto.randomUUID().slice(0, 8)
 /** A fresh reference for a team fact: what the scripted memory scenarios read from the message. */
 const newRef = () => `fx${crypto.randomUUID().replaceAll('-', '').slice(0, 8)}`
@@ -421,90 +420,6 @@ test('S6: The Skills page lists PDF, Word, Spreadsheet, Slides, Skill Creator an
   }
   await expect(main(page)).not.toContainText(/\b(Watch|Act|Run)\b/)
   await shot(page, 'S6-ours-no-stage-tag')
-})
-
-// ---------- S7 and S8: requests to the Inhouse team ----------
-
-test('S7: Request a skill from the Skills page; it shows in the team window, and once the Inhouse team marks it done the requester sees it closed', async ({ context, page, request }) => {
-  await openAs(context, page, 'dana', '#/skills')
-  const title = `Skill for wholesale invoices ${uid()}`
-  await main(page).getByRole('button', { name: 'Request a skill', exact: true }).click()
-  await expect(teamWindow(page)).toBeVisible()
-  // It opens on a job.
-  await expect(teamWindow(page).getByRole('radio', { name: /New job/ })).toBeChecked()
-  await teamWindow(page).getByRole('textbox', { name: 'Title' }).fill(title)
-  await teamWindow(page).getByRole('textbox', { name: 'Details' }).fill('Turn a wholesale order into an invoice PDF with our terms.')
-  await shot(page, 'S7-the-request')
-  await teamWindow(page).getByRole('button', { name: 'Send to the team' }).click()
-  await expect(toast(page, 'Request sent to your Inhouse team.')).toBeVisible()
-  await expect(teamWindow(page)).toHaveCount(0)
-  // It shows in the window's list of your requests, open.
-  await accountItem(page, /^Your Inhouse team/)
-  await teamWindow(page).getByRole('radio', { name: /^Your requests/ }).click()
-  const openList = teamWindow(page).getByRole('list', { name: 'Open requests' })
-  await expect(openList.getByRole('listitem').filter({ hasText: title })).toContainText('With the team')
-  await shot(page, 'S7-open-in-the-team-window')
-  await page.keyboard.press('Escape')
-  await expect(teamWindow(page)).toHaveCount(0)
-  // The Inhouse team marks it done (route 82, its own app).
-  const found = await api(page, 'GET', '/api/team-requests?status=open')
-  expect(found.status).toBe(200)
-  const mine = (found.json.items as { id: string; text: string; rev: number; mine: boolean }[]).find(r => r.mine && r.text.startsWith(title))
-  expect(mine, 'the request is open for its requester').toBeDefined()
-  const done = await call(request, actor('inhouse'), 'PUT', `/api/team-requests/${mine!.id}/status`, { json: { status: 'done', ifRev: mine!.rev } })
-  expect(done.status, done.text).toBe(200)
-  // The requester sees the team's answer in Closed after opening the window again.
-  await accountItem(page, /^Your Inhouse team/)
-  await teamWindow(page).getByRole('radio', { name: /^Your requests/ }).click()
-  await expect(openList.getByRole('listitem').filter({ hasText: title })).toHaveCount(0)
-  await teamWindow(page).getByRole('radio', { name: /^Closed/ }).click()
-  const row = teamWindow(page).getByRole('list', { name: 'Closed requests' }).getByRole('listitem').filter({ hasText: title })
-  await expect(row.getByText('Done', { exact: true })).toBeVisible()
-  await shot(page, 'S7-done-in-closed-requests')
-})
-
-test('S8: Request a tool from the Tools page; "Request sent" says so, it stays open after a reload, and Withdraw takes it back', async ({ context, page }) => {
-  // "Request a tool" opens the team window on a free-text tool request (for a tool the catalogue doesn't list). Since
-  // P5 the product's Tools page can also show a catalogue (route 70) whenever a tool isn't connected; requesting a
-  // catalogue tool is e2e/real/tools-catalogue-request.spec.ts's, so this test doesn't depend on what is connected.
-  await openAs(context, page, 'dana', '#/tools')
-  const title = `Connect our Faire account ${uid()}`
-  const openRequests = () => teamWindow(page).getByRole('list', { name: 'Open requests' }).getByRole('listitem').filter({ hasText: title })
-  const openYourRequests = async () => {
-    await accountItem(page, /^Your Inhouse team/)
-    await teamWindow(page).getByRole('radio', { name: /^Your requests/ }).click()
-  }
-  try {
-    await main(page).getByRole('button', { name: 'Request a tool', exact: true }).click()
-    await expect(teamWindow(page)).toBeVisible()
-    await expect(teamWindow(page).getByRole('radio', { name: /New tool/ })).toBeChecked()
-    await teamWindow(page).getByRole('textbox', { name: 'Title' }).fill(title)
-    await shot(page, 'S8-the-tool-request')
-    await teamWindow(page).getByRole('button', { name: 'Send to the team' }).click()
-    await expect(toast(page, 'Request sent to your Inhouse team.')).toBeVisible()
-    await expect(teamWindow(page)).toHaveCount(0)
-    // It stays open after a reload.
-    await page.reload()
-    await ready(page)
-    await openYourRequests()
-    await expect(openRequests()).toContainText('With the team')
-    await shot(page, 'S8-still-open-after-a-reload')
-    // Withdraw takes it back: it leaves the open list, and stays gone after another reload.
-    await openRequests().getByRole('button').first().click()
-    await teamWindow(page).getByRole('button', { name: 'Withdraw request', exact: true }).click()
-    await expect(toast(page, 'Request withdrawn.')).toBeVisible()
-    await expect(openRequests()).toHaveCount(0)
-    await page.reload()
-    await ready(page)
-    await openYourRequests()
-    await expect(openRequests()).toHaveCount(0)
-  } finally {
-    // Leave no open tool request of this person's behind (the team caps open requests at 50 a brand).
-    const open = await api(page, 'GET', '/api/team-requests?status=open')
-    for (const r of ((open.json?.items ?? []) as { id: string; kind: string; mine: boolean; rev: number }[]).filter(x => x.mine && x.kind === 'tool')) {
-      await api(page, 'PUT', `/api/team-requests/${r.id}/withdrawn`, { ifRev: r.rev })
-    }
-  }
 })
 
 // ---------- S9 and S10: brand skills ----------

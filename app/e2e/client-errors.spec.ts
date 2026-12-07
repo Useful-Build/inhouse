@@ -48,12 +48,9 @@ test('A screen that throws shows its own boundary, keeps the shell and sends one
   expect(r.message).toMatch(/on https:\/\/inhouse\.example\/p$/)
   expectScrubbed(r)
 
-  // "Message the team" opens the team window in place, on Report a bug, with a line about the crash.
-  await boundary.getByRole('button', { name: 'Message the team' }).click()
-  const team = page.getByRole('dialog', { name: 'Your Inhouse team' })
-  await expect(team).toBeVisible()
-  await expect(team.getByRole('radio', { name: /Report a bug/ })).toBeChecked()
-  await expect(team.getByRole('textbox', { name: 'Details' })).toHaveValue(/The Today screen crashed/)
+  // The boundary says where to write, as plain text: no button sends anything to anyone.
+  await expect(boundary.locator('[data-support-line]')).toHaveText('Write to Inhouse support at wasim@usefulbuild.com.')
+  await expect(boundary.getByRole('button', { name: 'Message the team' })).toHaveCount(0)
 
   // Still one report: the same error isn't sent twice.
   expect(reports).toHaveLength(1)

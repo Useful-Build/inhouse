@@ -10,7 +10,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 const fake = vi.hoisted(() => ({ setSetting: vi.fn(), getSnapshot: vi.fn(), toast: vi.fn() }))
 vi.mock('../../agent', () => ({ agent: { setSetting: fake.setSetting, getSnapshot: fake.getSnapshot }, demo: null, now: () => Date.now() }))
 vi.mock('../../state/store', () => {
-  const state = { showToast: fake.toast, openTeam: vi.fn(), clearToast: vi.fn(), phone: false }
+  const state = { showToast: fake.toast, clearToast: vi.fn(), phone: false }
   return { useUi: Object.assign(<T>(sel: (s: typeof state) => T): T => sel(state), { getState: () => state }) }
 })
 

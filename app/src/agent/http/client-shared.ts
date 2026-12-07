@@ -10,7 +10,6 @@ import type { ActivityLine, AgentData, AgentNotification, AgentState, AuditLine,
 import type { ChatSummary } from '../../../shared/contract/chats'
 import type { Problem } from '../../../shared/contract/problem'
 import type { TodayAside, TodaySummary } from '../../../shared/contract/today'
-import type { TeamRequestRecord } from '../../../shared/contract/team-requests'
 import type { ServedModels } from './models'
 import type { SocketLike } from './stream/socket'
 import type { TransportOptions } from './transport'
@@ -18,8 +17,8 @@ import type { TransportOptions } from './transport'
 export const UNAVAILABLE = 'Not connected yet.'
 
 /** The resources this client reads. Every other key has no read yet, so it reads as ready and empty. */
-export type Loaded = 'meta' | 'members' | 'audit' | 'memory' | 'usage' | 'models' | 'chat' | 'activity' | 'notifications' | 'library' | 'routines' | 'skills' | 'requests' | 'problems' | 'tools'
-const LOADED: readonly ResourceKey[] = ['meta', 'members', 'audit', 'memory', 'usage', 'models', 'chat', 'activity', 'notifications', 'library', 'routines', 'skills', 'requests', 'problems', 'tools'] satisfies readonly Loaded[]
+export type Loaded = 'meta' | 'members' | 'audit' | 'memory' | 'usage' | 'models' | 'chat' | 'activity' | 'notifications' | 'library' | 'routines' | 'skills' | 'problems' | 'tools'
+const LOADED: readonly ResourceKey[] = ['meta', 'members', 'audit', 'memory', 'usage', 'models', 'chat', 'activity', 'notifications', 'library', 'routines', 'skills', 'problems', 'tools'] satisfies readonly Loaded[]
 /** The lists the agent's work fills: read again when their page opens and when a run ends. */
 // `skills`: a chat's run may have saved a brand skill (skill_save).
 export const REFRESH_LISTS: readonly RefreshList[] = ['library', 'problems', 'activity', 'notifications', 'skills']
@@ -84,7 +83,6 @@ export const EMPTY_DATA: AgentData = {
   memory: { team: [], personal: [] },
   auditLog: [],
   activity: { today: [], earlier: [] },
-  notifications: { teamRequests: [] },
   models: [],
   defaultModel: '',
   chat: { chats: [], recentCount: 0 },
@@ -97,8 +95,8 @@ export const EMPTY_DATA: AgentData = {
 /** Nothing done yet. */
 export const EMPTY_STATE: AgentState = {
   approved: {}, sent: {}, undone: {}, edits: {}, paused: null, toggles: {},
-  routinesExtra: [], skillsExtra: [], requestedTools: {}, requestedSkills: {}, toolPaused: {},
-  forgot: {}, settings: {}, teamRequests: [], readNotices: {}, libraryDeleted: {},
+  routinesExtra: [], skillsExtra: [], toolPaused: {},
+  forgot: {}, settings: {}, readNotices: {}, libraryDeleted: {},
   setAside: {}, routinesDeleted: {}, routineRuns: [],
   chatTitles: {}, chatPinned: {}, chatDeleted: {},
 }
@@ -175,8 +173,6 @@ export interface Slices {
   routinesGone: RoutineDef[]
   /** Route 79: the skills the agent has. */
   skills: SkillDef[]
-  /** Route 80: the brand's open and recently closed requests. */
-  requests: TeamRequestRecord[]
   /** Route 57: Today's cards (set aside ones left out), the records of every card of the shown run (their `rev` is what the next set-aside sends), and the cards this client set aside (out of `problems` until put back). */
   problems: Problem[]
   aside: Record<string, TodayAside>
@@ -235,11 +231,6 @@ export class HttpAgentBase {
     }
     return e
   }
-  /** Route 81's cap refusal in the page's words. */
-  protected static requestRefusal(e: unknown): unknown {
-    if (e instanceof AgentError && e.code === 'forbidden' && e.reason === REASON.requestLimit) return new AgentError('forbidden', 'Your Inhouse team already has 50 open requests. Wait for an answer, or take back one of yours.', { reason: e.reason })
-    return e
-  }
   /**
    * Whether the instructions held for a skill are still the list's version of it. A brand skill is its `id` at its `rev`: a
    * body is held only for exactly that version (an edit that leaves the date equal or earlier still moves the rev, and a
@@ -269,17 +260,16 @@ export class HttpAgentBase {
    * The very objects come back only for a write that found nothing queued before it and saw nothing change since.
    */
   /**
-   * Writes to Today's cards, the bell and team requests, and how many have finished: what `unraced`
+   * Writes to Today's cards and the bell, and how many have finished: what `unraced`
    * checks. `queued` holds each from its call, `inFlight` only once the write ahead of it in its lane is done (it is
    * sending). A write counts as finished once its answer (or refusal) is in, before its `after`, which may read.
    */
   protected listWrites = {
     problems: { queued: new Set<Promise<void>>(), inFlight: new Set<Promise<void>>(), done: 0, dirty: false },
     notifications: { queued: new Set<Promise<void>>(), inFlight: new Set<Promise<void>>(), done: 0, dirty: false },
-    requests: { queued: new Set<Promise<void>>(), inFlight: new Set<Promise<void>>(), done: 0, dirty: false },
   }
-  protected static guardedList(lane: string | undefined): 'problems' | 'notifications' | 'requests' | null {
-    return lane?.startsWith('today:') ? 'problems' : lane === 'notices' ? 'notifications' : lane === 'requests' ? 'requests' : null
+  protected static guardedList(lane: string | undefined): 'problems' | 'notifications' | null {
+    return lane?.startsWith('today:') ? 'problems' : lane === 'notices' ? 'notifications' : null
   }
   protected static readonly SKILL_READS_MAX = 5
   protected static readKey = (s: SkillDef) => JSON.stringify([s.n, s.id ?? null, s.rev ?? null])

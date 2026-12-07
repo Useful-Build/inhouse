@@ -10,13 +10,12 @@ const { agent } = await import('../../agent')
 const { settingsPage } = await import('./content')
 const { readParts } = await import('./read-text')
 const { pageResources } = await import('./allowance')
-const { teamRequestLine } = await import('../../state/derive')
 type Env = Parameters<typeof settingsPage>[1]
 
 const noop = () => {}
 const env = (over: Partial<Env> = {}): Env => ({
   agent: agent.getSnapshot(), data: agent.read(), spent: agent.read().usage.total, phone: false,
-  openTeam: noop, openPop: noop, openSettings: noop, newChat: noop, goSkills: noop, togglePause: noop,
+  openPop: noop, openSettings: noop, newChat: noop, goSkills: noop, togglePause: noop,
   theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop,
   me: agent.me(), invite: noop, removeMember: noop, product: false, loadingMore: false, loadMore: noop, exportFromServer: null, exportDataFromServer: null,
   notify: { status: 'idle', list: null, available: null, pickerError: null, pickerLoading: false, truncated: false, canEdit: false, busy: false, add: noop, remove: noop, setAlerts: noop, retry: noop },
@@ -68,14 +67,5 @@ describe('an invited member', () => {
     const members = rows('team-members', env({ data: agent.read(), agent: agent.getSnapshot() })).filter(r => r.key?.startsWith('p:'))
     expect(members.find(r => r.title === 'Robin Lee')?.tag).toBe('Invited')
     expect(members.filter(r => r.tag === 'Invited')).toHaveLength(1)
-  })
-})
-
-describe('a sent team request (TeamWindow passes `demo !== null` as sentHere)', () => {
-  const now = Date.parse('2026-11-16T17:00:00Z')
-  const q = { title: 't', sub: 'New tool · sent by Sam', at: { iso: '2026-11-16T12:00:00.000Z', ms: Date.parse('2026-11-16T12:00:00Z') }, status: 'Sent' }
-  it('says just now in the demo and how long ago in the product', () => {
-    expect(teamRequestLine(q, now, true).sub).toBe('New tool · sent by Sam, just now')
-    expect(teamRequestLine(q, now, false).sub).not.toContain('just now')
   })
 })

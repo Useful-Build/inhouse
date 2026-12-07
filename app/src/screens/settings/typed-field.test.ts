@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // A typed settings field (the Monthly cap), rendered. Ways it could break, written first:
-//  - the server's over-the-limit refusal is wiped by the agent's rollback of the optimistic value: the message, its
-//    "Ask to raise it" button or the typed amount goes, so the ask names the old cap;
+//  - the server's over-the-limit refusal is wiped by the agent's rollback of the optimistic value: the message or the
+//    typed amount goes;
 //  - a refused write still says "Saved";
 //  - a saved write, or a change made somewhere else, doesn't show in the field.
 import { act, createElement, useState } from 'react'
@@ -11,10 +11,10 @@ import { AgentError } from '../../agent/types'
 import { REASON, overCeilingText } from '../../../shared/contract/error-codes'
 import type { Row } from './content'
 
-const fake = vi.hoisted(() => ({ setSetting: vi.fn(), toast: vi.fn(), openTeam: vi.fn() }))
+const fake = vi.hoisted(() => ({ setSetting: vi.fn(), toast: vi.fn() }))
 vi.mock('../../agent', () => ({ agent: { subscribe: () => () => undefined, setSetting: fake.setSetting }, demo: null, now: () => Date.now() }))
 vi.mock('../../state/store', () => {
-  const state = { showToast: fake.toast, openTeam: fake.openTeam, clearToast: vi.fn(), phone: false }
+  const state = { showToast: fake.toast, clearToast: vi.fn(), phone: false }
   return { useUi: Object.assign(<T>(sel: (s: typeof state) => T): T => sel(state), { getState: () => state }) }
 })
 
@@ -51,7 +51,6 @@ const type = (text: string) => act(() => {
 })
 const enter = () => input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
 const message = () => host.querySelector('p')?.textContent ?? null
-const ask = () => [...host.querySelectorAll('button')].find(b => b.textContent === 'Ask to raise it') ?? null
 const savedToasts = () => fake.toast.mock.calls.filter(c => c[0] === 'Saved').length
 
 /** The agent's write: applies the value at once, then on the server's refusal takes it back and rejects. */
@@ -67,14 +66,10 @@ describe('the server refuses a cap over the plan limit', () => {
     expect(message()).toContain(REFUSAL)
     expect(input().value).toBe('$450')
     expect(input().getAttribute('aria-invalid')).toBe('true')
-    const button = ask()
-    expect(button).not.toBeNull()
-    act(() => button!.click())
-    expect(fake.openTeam).toHaveBeenCalledWith('change', "Please raise our plan's monthly limit. We'd like a cap of $450.")
     expect(savedToasts()).toBe(0)
   }
 
-  test('the rollback and the refusal land in one render: the message, its button and the typed cap stay', async () => {
+  test('the rollback and the refusal land in one render: the message and the typed cap stay', async () => {
     fake.setSetting.mockImplementation(refusedWrite(overCeiling))
     await type('$450')
     await act(async () => { enter(); await Promise.resolve(); await Promise.resolve(); await Promise.resolve() })
@@ -82,7 +77,7 @@ describe('the server refuses a cap over the plan limit', () => {
     expectRefusalKept()
   })
 
-  test('the optimistic value shows first, then the rollback and the refusal: the ask still names the typed cap', async () => {
+  test('the optimistic value shows first, then the rollback and the refusal: the field still holds the typed cap', async () => {
     let refuse!: () => void
     fake.setSetting.mockImplementation((_key: string, value: string) => {
       store(value)

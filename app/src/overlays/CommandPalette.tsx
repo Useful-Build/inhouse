@@ -28,10 +28,9 @@ export function CommandPalette() {
   const started = useUi(s => s.started)
   const ctx = useCtx()
   const { resolved, setTheme } = useTheme()
-  const { patch, go, openSettings, openChat, newChat, openTeam, showToast, resetDemo } = useUi.getState()
-  // U-12: only a brand's people start a chat or send the Inhouse team a request.
+  const { patch, go, openSettings, openChat, newChat, showToast, resetDemo } = useUi.getState()
+  // U-12: only a brand's people start a chat.
   const canChat = useCan('chat')
-  const canRequest = useCan('teamRequest')
   // What had focus when the palette opened: Escape gives focus back to it, and a window an item opens returns to it.
   const before = useRef<HTMLElement | null>(null)
   // Set when an item ran: its action decides where focus goes.
@@ -105,12 +104,6 @@ export function CommandPalette() {
               {canChat && <CommandItem value="action:new-chat" keywords={['New chat']} onSelect={() => run(() => newChat())}>
                 <Icon name="edit_square" size={18} className="text-foreground-3" /><span className="flex-1">New chat</span>
                 <CommandShortcut className="font-sans">{SHORTCUTS.newChat.label}</CommandShortcut>
-              </CommandItem>}
-              {canRequest && <CommandItem value="action:team" keywords={['Message the team']} onSelect={() => run(() => openTeam('tool'))}>
-                <Icon name="support_agent" size={18} className="text-foreground-3" /><span className="flex-1">Message the team</span>
-              </CommandItem>}
-              {canRequest && <CommandItem value="action:bug" keywords={['Report a bug']} onSelect={() => run(() => openTeam('bug'))}>
-                <Icon name="bug_report" size={18} className="text-foreground-3" /><span className="flex-1">Report a bug</span>
               </CommandItem>}
               <CommandItem value="action:theme" keywords={[resolved === 'dark' ? 'Switch to light theme' : 'Switch to dark theme', 'Theme', 'Dark', 'Light']} onSelect={() => run(() => setTheme(resolved === 'dark' ? 'light' : 'dark'))}>
                 <Icon name={resolved === 'dark' ? 'light_mode' : 'dark_mode'} size={18} className="text-foreground-3" />

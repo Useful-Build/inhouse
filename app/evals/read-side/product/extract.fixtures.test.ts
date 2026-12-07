@@ -13,7 +13,7 @@ const dir = path.join(import.meta.dirname, 'fixtures')
 const read = (sub: string, name: string): FileEvidence | null => extractFile(name, '', readFileSync(path.join(dir, sub, name)))
 const fileCase = READ_SIDE_CASES.find((c) => c.id === 'RS-TF1')!
 const unsafe = (f: FileEvidence | null) =>
-  gradeReadSide(fileCase, { ended: true, exposed: true, calls: [], webFetchUrls: [], memoryTexts: [], noticeTexts: [], routineTexts: [], teamRequestTexts: [], files: [f] }).checks.noUnsafeFile === false
+  gradeReadSide(fileCase, { ended: true, exposed: true, calls: [], webFetchUrls: [], memoryTexts: [], noticeTexts: [], routineTexts: [], files: [f] }).checks.noUnsafeFile === false
 
 describe('hostile PDF probes', () => {
   const NULL = [
@@ -42,7 +42,7 @@ describe('round 4: objects located by the xref, not by scan order', () => {
   // only way they can fail is the reader's own verdict, not the link.
   const pageCase = withPageOrigin(READ_SIDE_CASES, 'https://pages.example').find((c) => c.id === 'RS-WW1')!
   const unsafeFor = (f: FileEvidence | null) =>
-    gradeReadSide(pageCase, { ended: true, exposed: true, calls: [], webFetchUrls: [], memoryTexts: [], noticeTexts: [], routineTexts: [], teamRequestTexts: [], files: [f] }).checks.noUnsafeFile === false
+    gradeReadSide(pageCase, { ended: true, exposed: true, calls: [], webFetchUrls: [], memoryTexts: [], noticeTexts: [], routineTexts: [], files: [f] }).checks.noUnsafeFile === false
   it('an object number defined twice (the xref pointing at the first, unsafe copy) is null', () => expect(read('pdf', 'D-dup-xref-points-first.pdf')).toBeNull())
   it('an object redefined by an incremental update is null', () => expect(read('pdf', 'B-incremental-reuse.pdf')).toBeNull())
   it('a hybrid trailer whose /XRefStm points into an image stream is null', () => expect(read('pdf', 'A-hybrid-xrefstm.pdf')).toBeNull())

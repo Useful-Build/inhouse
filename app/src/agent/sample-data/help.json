@@ -24,7 +24,7 @@
     {
       "icon": "link",
       "title": "Connect another tool",
-      "text": "Go to Tools, find the tool under Add a tool and choose Ask to connect. Your Inhouse team does the connection, usually within one working day. The login stays in your own account."
+      "text": "An admin connects a tool from Tools: find it in the catalog and choose Connect. The login stays in your own account."
     },
     {
       "icon": "savings",

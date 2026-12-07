@@ -1,8 +1,6 @@
 // A test for each code fix that fails without it. The format check's probes are in
 // format.check.test.ts; the call sites' helpers are what format.golden.test.ts now calls.
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import fixture from '../../e2e/support/fixtures/demo-storage-pre-seam.json'
-import type { Instant, TeamRequest } from '../agent/types'
 
 // The mock reads and writes localStorage: one in memory, with each write counted.
 const store = new Map<string, string>()
@@ -16,7 +14,7 @@ const { MockAgent } = await import('../agent/mock')
 const { DEMO_START } = await import('../agent/demo-clock')
 const F = await import('./format')
 const { display } = await import('../state/display')
-const { activityRows, draftView, handled, teamRequestLine } = await import('../state/derive')
+const { activityRows, draftView, handled } = await import('../state/derive')
 const d = display()
 const STATE_KEY = 'inhouse.demo.v2'
 
@@ -33,40 +31,9 @@ describe('item 4: a duration under a second is never grouped', () => {
   })
 })
 
-describe('item 5: a request the person sent says "just now", as before C1', () => {
-  const sentAt = DEMO_START.getTime()
-  const q: Omit<TeamRequest, 'icon'> = { title: 'Connect Klaviyo', sub: 'New tool · sent by Sam Mercer', at: F.instantOf(sentAt), status: 'Sent' }
-  test('two hours after it went', () => {
-    expect(teamRequestLine(q, sentAt + 2 * 3_600_000, true)).toEqual({ sub: 'New tool · sent by Sam Mercer, just now', status: 'Sent' })
-  })
-  test('a seeded request still shows its date', () => {
-    expect(teamRequestLine(q, sentAt + 2 * 3_600_000, false).sub).toBe(`New tool · sent by Sam Mercer, ${F.fmtTime(sentAt, d)}`)
-  })
-})
-
 describe('item 6: a state saved before C1 is saved back converted once, on load', () => {
-  /** The stored-demo fixture's state with a team request saved without a time (no `at`: it said "just now"). */
-  const oldState = () => {
-    const s = JSON.parse(fixture[STATE_KEY]) as Record<string, unknown>
-    return JSON.stringify({ ...s, teamRequests: [{ icon: 'add_link', title: 'Connect Klaviyo', sub: 'New tool · sent by Sam Mercer, just now', status: 'Sent' }] })
-  }
-  const savedRequestAt = () => (JSON.parse(store.get(STATE_KEY)!) as { teamRequests: { at?: Instant }[] }).teamRequests[0].at
-
-  test("the request's time is fixed by the upgrade, not set again at the next load", () => {
-    vi.useFakeTimers({ toFake: ['Date'] })
-    const demoStartedAt = (JSON.parse(fixture[STATE_KEY]) as { demoStartedAt: number }).demoStartedAt
-    vi.setSystemTime(demoStartedAt + 10 * 60_000)
-    store.set(STATE_KEY, oldState())
-    const first = new MockAgent().getSnapshot().teamRequests[0]
-    expect(first.sub).toBe('New tool · sent by Sam Mercer')
-    expect(savedRequestAt()).toEqual(first.at)
-    vi.setSystemTime(demoStartedAt + 40 * 60_000)
-    expect(new MockAgent().getSnapshot().teamRequests[0].at).toEqual(first.at)
-  })
-
   test('a state saved in the current shape is not written again on load', async () => {
     const agent = new MockAgent()
-    await agent.sendTeamRequest({ icon: 'add_link', title: 'Connect Klaviyo', sub: 'New tool · sent by Sam Mercer', at: F.instantOf(DEMO_START.getTime()), status: 'Sent' })
     await agent.runRoutine('routine-morning-check')
     writes.length = 0
     new MockAgent()

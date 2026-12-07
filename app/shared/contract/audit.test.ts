@@ -53,8 +53,6 @@ const VALID: { [A in AuditAction]: Extract<AuditArgs, { action: A }> } = {
   'notify.channels': { action: 'notify.channels', added: ['C0TEST0001'], removed: [], alerts: null },
   'memory.approved': { action: 'memory.approved', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA', rev: 3 },
   'memory.rejected': { action: 'memory.rejected', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA', rev: 1 },
-  'team_request.created': { action: 'team_request.created', requestId: 'tr_AAAAAAAAAAAAAAAAAAAAAA', kind: 'tool' },
-  'team_request.status': { action: 'team_request.status', requestId: 'tr_AAAAAAAAAAAAAAAAAAAAAA', status: 'done' },
   'brand_skill.created': { action: 'brand_skill.created', skillId: 'bs_AAAAAAAAAAAAAAAAAAAAAA' },
   'brand_skill.changed': { action: 'brand_skill.changed', skillId: 'bs_AAAAAAAAAAAAAAAAAAAAAA' },
   'brand_skill.deleted': { action: 'brand_skill.deleted', skillId: 'bs_AAAAAAAAAAAAAAAAAAAAAA' },
@@ -360,15 +358,12 @@ describe('P5 (p5-w4): notice lines carry ids, closed codes, a length and a hash 
   })
 })
 
-// Team memory, request and skill lines. Ways it can fail, written down first:
+// Team memory and skill lines. Ways it can fail, written down first:
 //  9. memory.approved or memory.rejected takes the fact's text, a person, or a revision out of bounds, or no revision
 //     (the line must say which wording was decided);
-// 10. a team_request line takes the request's text or subject, a kind or status outside the closed lists, or `open`
-//     as a status change (a request is created open; a change only moves it to done, declined or withdrawn);
 // 12. the block lands anywhere but after the routine block's, or in another order.
 describe('P6a lines (PR0)', () => {
   const mem = 'mem_AAAAAAAAAAAAAAAAAAAAAA'
-  const tr = 'tr_AAAAAAAAAAAAAAAAAAAAAA'
 
   it('memory.approved and memory.rejected name a memory id and the revision decided, never the text (failure 9)', () => {
     for (const action of ['memory.approved', 'memory.rejected']) {
@@ -380,22 +375,6 @@ describe('P6a lines (PR0)', () => {
       expect(ok({ action, memoryId: mem, rev: 1, text: 'We restock on Fridays' })).toBe(false)
       expect(ok({ action, memoryId: mem, rev: 1, memberId: m })).toBe(false)
     }
-  })
-
-  it('team_request.created takes a request id and a closed kind, never the text or subject (failure 10)', () => {
-    for (const kind of ['tool', 'job', 'change', 'bug', 'feedback']) expect(ok({ action: 'team_request.created', requestId: tr, kind }), kind).toBe(true)
-    for (const kind of ['skill', 'Tool', '', null]) expect(ok({ action: 'team_request.created', requestId: tr, kind }), String(kind)).toBe(false)
-    for (const requestId of ['Connect our wholesale tool', 'tr_short', `tr_${'A'.repeat(23)}`, 'rt_AAAAAAAAAAAAAAAAAAAAAA', '']) {
-      expect(ok({ action: 'team_request.created', requestId, kind: 'job' }), requestId).toBe(false)
-    }
-    expect(ok({ action: 'team_request.created', requestId: tr, kind: 'tool', subject: 'shopify' })).toBe(false)
-    expect(ok({ action: 'team_request.created', requestId: tr, kind: 'tool', text: 'Please connect it' })).toBe(false)
-  })
-
-  it('team_request.status takes done, declined or withdrawn only (failure 10)', () => {
-    for (const status of ['done', 'declined', 'withdrawn']) expect(ok({ action: 'team_request.status', requestId: tr, status }), status).toBe(true)
-    for (const status of ['open', 'Done', 'closed', '', null]) expect(ok({ action: 'team_request.status', requestId: tr, status }), String(status)).toBe(false)
-    expect(ok({ action: 'team_request.status', requestId: tr, status: 'done', text: 'Done, connected' })).toBe(false)
   })
 
   it('brand skill lines take the skill id only, never its name or text', () => {
@@ -413,9 +392,7 @@ describe('P6a lines (PR0)', () => {
     const all = AuditActionSchema.options
     const at = all.indexOf('memory.approved')
     expect(at).toBeGreaterThan(all.indexOf('today.set_aside'))
-    expect(all.slice(at, at + 4)).toEqual([
-      'memory.approved', 'memory.rejected', 'team_request.created', 'team_request.status',
-    ])
+    expect(all.slice(at, at + 2)).toEqual(['memory.approved', 'memory.rejected'])
   })
 })
 

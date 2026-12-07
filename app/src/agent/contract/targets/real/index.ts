@@ -18,7 +18,7 @@ import type { Seeded, Signer } from './me'
 import { resetTeam } from './members'
 import { resetSettings, setSettingElsewhere, settingFixtures } from './settings'
 import { CONNECTOR_METHODS, CONNECTOR_TOOL_KEY, connectorRoute, connectorWorld, isToolsWrite } from './connectors'
-import { MS_EXEMPT, MS_READ_PATH, MS_SERVED, changeMemoryElsewhere, memorySkillsRoute, resetOpenRequests, resetWaitingMemory, seedWaitingMemory } from './memory-skills'
+import { MS_READ_PATH, MS_SERVED, changeMemoryElsewhere, memorySkillsRoute, resetWaitingMemory, seedWaitingMemory } from './memory-skills'
 import { ACTIONS_SERVED, actionWorld } from './actions'
 import { WATCH_READ_PATH, WATCH_SERVED, changeRoutineElsewhere, settleRuns, WATCH_EXEMPT, WATCH_ONLY_ON_WATCH_BUILD, watchBuild, watchRoute } from './watch'
 
@@ -32,12 +32,11 @@ const SERVED: ReadonlySet<keyof AgentClient> = new Set<keyof AgentClient>([
   // The Library.
   // (`deleteFiles` and `restoreFiles` are in WATCH_EXEMPT: the real client's writes don't fill the state the shared cases observe.)
   'listFiles', 'uploadFiles', 'fileDownloadUrl',
-  'withdrawTeamRequest',
   // (watch.ts): the routines, the bell and Today's set-aside.
   ...WATCH_SERVED,
   // (connectors.ts): connect, disconnect and pause a tool; the notice channels.
   ...CONNECTOR_METHODS,
-  // (memory-skills.ts): the Team memory page's two methods and the Request buttons.
+  // (memory-skills.ts): the Team memory page's two methods.
   ...MS_SERVED,
   // (actions.ts): the actions, the permissions and the questions.
   ...ACTIONS_SERVED,
@@ -46,14 +45,13 @@ const SERVED: ReadonlySet<keyof AgentClient> = new Set<keyof AgentClient>([
 ])
 
 const WRITES: ReadonlySet<string> = new Set<WriteMethod>([
-  'approve', 'undo', 'editDraft', 'undoHandled', 'redoHandled', 'createChat', 'pause', 'resume', 'setToggle', 'requestTool', 'requestSkill', 'setToolPaused', 'connectTool', 'disconnectTool',
-  'forgetMemory', 'setSetting', 'setPhoto', 'sendTeamRequest', 'markNoticesRead', 'deleteFiles', 'restoreFiles', 'setAside', 'runRoutine', 'deleteRoutine',
-  'withdrawTeamRequest',
+  'approve', 'undo', 'editDraft', 'undoHandled', 'redoHandled', 'createChat', 'pause', 'resume', 'setToggle', 'setToolPaused', 'connectTool', 'disconnectTool',
+  'forgetMemory', 'setSetting', 'setPhoto', 'markNoticesRead', 'deleteFiles', 'restoreFiles', 'setAside', 'runRoutine', 'deleteRoutine',
   'restoreRoutine', 'reviewMemory', 'renameChat', 'pinChat', 'deleteChats', 'restoreChats', 'inviteMember', 'setMemberRole', 'removeMember',
   'saveNotifyChannels',
 ])
 
-/** The verbs and path for a served write. Withdrawal's id is resolved by the client from the displayed title and instant. */
+/** The verbs and path for a served write. */
 function routeOf(method: WriteMethod, args: unknown[]): { verbs: string[]; path: string | RegExp } | null {
   const enc = (v: unknown) => encodeURIComponent(String(v))
   switch (method) {
@@ -67,7 +65,6 @@ function routeOf(method: WriteMethod, args: unknown[]): { verbs: string[]; path:
     case 'removeMember': return { verbs: ['DELETE'], path: `/api/members/${enc(args[0])}` }
     case 'deleteFiles': return { verbs: ['POST'], path: '/api/library/delete' }
     case 'restoreFiles': return { verbs: ['POST'], path: '/api/library/restore' }
-    case 'withdrawTeamRequest': return { verbs: ['PUT'], path: /^\/api\/team-requests\/tr_[A-Za-z0-9_-]{22}\/withdrawn$/ }
     default: return watchRoute(method, args) ?? connectorRoute(method, args) ?? memorySkillsRoute(method, args)
   }
 }
@@ -82,7 +79,7 @@ const PNG_1X1 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfF
 
 function realTarget(origin: string): ContractTarget {
   // Said once per target: the Watch methods whose shared cases can't hold against the real client, and the one that needs containers.
-  for (const [method, why] of Object.entries({ ...WATCH_EXEMPT, ...MS_EXEMPT })) console.warn(`CONTRACT METHOD NOT SERVED on the real target: ${method}: ${why}`)
+  for (const [method, why] of Object.entries(WATCH_EXEMPT)) console.warn(`CONTRACT METHOD NOT SERVED on the real target: ${method}: ${why}`)
   if (!watchBuild()) console.warn('CONTRACT METHOD NOT SERVED on the real target: setAside: it needs a morning check run (a container): set E2E_WATCH_BUILD=1 on the multi-config build')
   const s: Signer = signer(origin)
   const world = connectorWorld(origin)
@@ -189,7 +186,6 @@ function realTarget(origin: string): ContractTarget {
       },
       // Slack, the one OAuth tool the test build connects (connectors.ts).
       toolKey: CONNECTOR_TOOL_KEY,
-      skillName: 'Stock check',
       memoryKey: 'some-line',
       ...settingFixtures,
       // Filled in by `reset()`, from the seed: an id is random, so no test names one.
@@ -201,7 +197,6 @@ function realTarget(origin: string): ContractTarget {
       photoDataUrl: PNG_1X1,
       // Filled in by `reset()` with the Admin's photo URL.
       photoAfterSet: '',
-      teamRequest: { icon: 'build', title: 'Connect Klaviyo', sub: 'From Settings', at: { iso: '2026-11-19T14:04:00.000Z', ms: Date.UTC(2026, 10, 19, 14, 4) }, status: 'Requested' },
       newChat: { id: 'contract-chat-1', title: 'A new chat' },
       paddedTitle: '  Padded   title  ',
       paddedTitleTrimmed: 'Padded title',
@@ -227,7 +222,6 @@ function realTarget(origin: string): ContractTarget {
       await world.reset()
       slack = 'disconnected'
       await resetWaitingMemory(s)
-      await resetOpenRequests(s)
       await actionsWorld.reset(s)
       // Only a build with containers can end a Run now: a containerless one (CI's contract step) would wait out the deadline.
       if (watchBuild()) await settleRuns()

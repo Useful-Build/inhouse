@@ -169,16 +169,11 @@ export const DESIGN_ROWS: readonly AccessRow[] = [
   { method: 'PUT', pattern: '/api/notify/channels', class: 'baseline', allow: ['admin', 'inhouse'] },
   // The test build's test-fakes hook, release only like route 67.
   { method: 'POST', pattern: '/api/ops/test-fakes', class: 'open', allow: [], services: ['release'] },
-  // Rows 77 to 83. Team memory approval: brand data, admins only. Skills: technical, everyone reads (names only, no
-  // instructions). Team requests: baseline, since a request is addressed to the Inhouse team, which reads it and alone
-  // marks it done or declined; withdrawing is personal, the requester's own.
+  // Rows 77 to 79. Team memory approval: brand data, admins only. Skills: technical, everyone reads (names only, no
+  // instructions).
   { method: 'GET', pattern: '/api/memory/waiting', class: 'brand_data', allow: ['admin', 'inhouse'] },
   { method: 'PUT', pattern: '/api/memory/brand/:id/approved', class: 'brand_data', allow: ['admin', 'inhouse'] },
   { method: 'GET', pattern: '/api/skills', class: 'technical', allow: ['member', 'admin', 'inhouse'] },
-  { method: 'GET', pattern: '/api/team-requests', class: 'baseline', allow: ['member', 'admin', 'inhouse'] },
-  { method: 'POST', pattern: '/api/team-requests', class: 'baseline', allow: ['member', 'admin'] },
-  { method: 'PUT', pattern: '/api/team-requests/:id/status', class: 'baseline', allow: ['inhouse'] },
-  { method: 'PUT', pattern: '/api/team-requests/:id/withdrawn', class: 'personal', allow: ['member', 'admin'] },
   // Brand skills (rows 84 and 85): a skill's full text is brand data; people delete one, the store decides whose.
   { method: 'GET', pattern: '/api/skills/:name', class: 'brand_data', allow: ['member', 'admin', 'inhouse'] },
   { method: 'POST', pattern: '/api/skills/brand/:id/delete', class: 'brand_data', allow: ['member', 'admin'] },

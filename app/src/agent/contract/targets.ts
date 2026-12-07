@@ -3,7 +3,7 @@
 // its target goes through it: time (`advance`), seeding, resets, forced failures, injected errors and every id, name and
 // scripted question (`fixtures`). Every method that touches the client's world is async: a real target talks over HTTP.
 import { inject, vi } from 'vitest'
-import type { AgentClient, AgentErrorCode, AgentNotice, AgentState, DemoContext, InviteInput, ResourceKey, TeamRequest } from '../types'
+import type { AgentClient, AgentErrorCode, AgentNotice, AgentState, DemoContext, InviteInput, ResourceKey } from '../types'
 import { AgentError } from '../types'
 import type { MockAgent, ScriptedTurn } from '../mock'
 import { ME_ID, memberIdOf } from '../mock'
@@ -12,8 +12,7 @@ import { realTargets } from './targets/real/index'
 /** Every client method that writes and returns a promise: the ones `injectError` can fail. */
 export type WriteMethod =
   | 'approve' | 'undo' | 'editDraft' | 'undoHandled' | 'redoHandled' | 'createChat' | 'pause' | 'resume' | 'setToggle'
-  | 'requestTool' | 'requestSkill' | 'setToolPaused' | 'connectTool' | 'disconnectTool' | 'forgetMemory' | 'setSetting' | 'setPhoto' | 'sendTeamRequest'
-  | 'withdrawTeamRequest'
+  | 'setToolPaused' | 'connectTool' | 'disconnectTool' | 'forgetMemory' | 'setSetting' | 'setPhoto'
   | 'markNoticesRead' | 'deleteFiles' | 'restoreFiles' | 'setAside' | 'runRoutine' | 'deleteRoutine' | 'restoreRoutine'
   | 'renameChat' | 'pinChat' | 'deleteChats' | 'restoreChats'
   | 'inviteMember' | 'setMemberRole' | 'removeMember' | 'reviewMemory'
@@ -50,7 +49,6 @@ export interface Fixtures {
   }
   toggleKey: string
   toolKey: string
-  skillName: string
   memoryKey: string
   settingKey: string
   settingValue: string
@@ -71,7 +69,6 @@ export interface Fixtures {
   photoDataUrl: string
   /** What a member's `photo` reads as after `setPhoto(personId, photoDataUrl)`: the demo keeps the picture as sent, the product serves it from `/api/members/<id>/photo?v=<the photo's version>` (a pattern: the version is the server's). */
   photoAfterSet: string | RegExp
-  teamRequest: TeamRequest
   newChat: { id: string; title: string }
   /** The picker's model id a send names (`sonnet`). A target that names none uses `sonnet`. */
   model?: string
@@ -185,9 +182,8 @@ await mockAgent.preload()
 const MOCK_STORAGE_KEY = 'inhouse.demo.v2'
 
 const WRITE_METHODS: ReadonlySet<string> = new Set<WriteMethod>([
-  'approve', 'undo', 'editDraft', 'undoHandled', 'redoHandled', 'createChat', 'pause', 'resume', 'setToggle', 'requestTool',
-  'requestSkill', 'setToolPaused', 'connectTool', 'disconnectTool', 'forgetMemory', 'setSetting', 'setPhoto', 'sendTeamRequest', 'markNoticesRead', 'deleteFiles',
-  'withdrawTeamRequest',
+  'approve', 'undo', 'editDraft', 'undoHandled', 'redoHandled', 'createChat', 'pause', 'resume', 'setToggle',
+  'setToolPaused', 'connectTool', 'disconnectTool', 'forgetMemory', 'setSetting', 'setPhoto', 'markNoticesRead', 'deleteFiles',
   'restoreFiles', 'setAside', 'runRoutine', 'deleteRoutine', 'restoreRoutine', 'renameChat', 'pinChat', 'deleteChats', 'restoreChats',
   'inviteMember', 'setMemberRole', 'removeMember', 'reviewMemory',
   'saveNotifyChannels',
@@ -287,7 +283,6 @@ function mockTarget(): ContractTarget {
       },
       toggleKey: 'r:Morning check',
       toolKey: 'klaviyo',
-      skillName: 'Stock check',
       memoryKey: 'some-line',
       settingKey: 'g:name',
       settingValue: 'Sam Example',
@@ -300,7 +295,6 @@ function mockTarget(): ContractTarget {
       choices: { key: 'g:tz', values: ['Europe/London', 'America/Chicago', 'Australia/Sydney'] },
       photoDataUrl: 'data:image/png;base64,AAAA',
       photoAfterSet: 'data:image/png;base64,AAAA',
-      teamRequest: { icon: 'build', title: 'Connect Klaviyo', sub: 'From Settings', at: { iso: '2026-11-19T14:04:00.000Z', ms: Date.UTC(2026, 10, 19, 14, 4) }, status: 'Requested' },
       newChat: { id: 'contract-chat-1', title: 'A new chat' },
       model: 'sonnet',
       paddedTitle: '  Padded   title  ',

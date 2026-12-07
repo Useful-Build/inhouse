@@ -23,7 +23,7 @@ import { toastHelpers } from './store-toasts'
 import { sidebar, navigation } from './store-navigation'
 import { approvals } from './store-approvals'
 export { skillSlug, skillSlugs, skillBySlug, chatEntries, newestChat, isAnswering, chatAnswering, openAnswering, defaultChatId, openChatKey, openRun } from './store-types'
-export type { Page, Pop, RequestType, Ambient, ActivityFilter, UsageTab, SkillTab, ChatEntry, Toast, QueuedMsg, EditingMsg, LibraryView, ChatHistory, UiState, UiActions, ComposerDraft } from './store-types'
+export type { Page, Pop, Ambient, ActivityFilter, UsageTab, SkillTab, ChatEntry, Toast, QueuedMsg, EditingMsg, LibraryView, ChatHistory, UiState, UiActions, ComposerDraft } from './store-types'
 export { isStoppedNote } from './store-helpers'
 export { SESSION_KEY } from './store-session'
 export { useLibraryFiles, useAgentState, useAgentData, useCtx } from './store-hooks'
@@ -700,11 +700,10 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       }
       showToast('Asking again', { icon: 'refresh', undo })
     },
-    rateAnswer: (id, rating, answerText) => {
+    rateAnswer: (id, rating) => {
       const feedback = { ...get().feedback }
       if (feedback[id] === rating) delete feedback[id]; else feedback[id] = rating
       set({ feedback })
-      if (feedback[id] === 'down') get().openTeam('bug', 'This answer looks wrong: "' + answerText.slice(0, 120) + '"')
     },
   }
 })

@@ -10,8 +10,6 @@ import type { SqlValue, Stmt } from './sql-statement.ts'
 export type TargetKind = 'member' | 'setting' | 'memory'
   | 'connector'
   | 'channel'
-  // A request to the Inhouse team (`team_requests`).
-  | 'team_request'
   // Brand skills (`brand_skills`).
   | 'brand_skill'
 
@@ -28,8 +26,6 @@ export interface Guard {
   table: 'members' | 'settings' | 'memories' | 'today_aside' | 'privacy_requests'
     | 'connector_accounts'
     | 'notify_channels'
-    // The team requests table (0470_team_requests.sql).
-    | 'team_requests'
     // Brand skills (0471_brand_skills.sql).
     | 'brand_skills'
     // Questions (0740_questions.sql).

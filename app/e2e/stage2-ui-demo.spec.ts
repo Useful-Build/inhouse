@@ -85,17 +85,13 @@ test('Spending cap: the bar shows this month against the cap and the plan limit,
   await expect(bar.getByRole('progressbar')).toHaveAttribute('aria-valuetext', /spent of your \$250 cap, and your plan allows up to \$500/)
 
   const cap = main(page).getByRole('textbox', { name: 'Monthly cap', exact: true })
-  // It says so as it's typed, before the field loses focus, and offers a way to ask for more.
+  // It says so as it's typed, before the field loses focus.
   await cap.fill('$800')
   await expect(main(page)).toContainText("That's over your plan's $500, so it isn't saved.")
   await expect(cap).toHaveAttribute('aria-invalid', 'true')
   await cap.blur()
   await expect(main(page)).toContainText("That's over your plan's $500, so it isn't saved.")
-  await main(page).getByRole('button', { name: 'Ask to raise it', exact: true }).click()
-  const team = page.getByRole('dialog', { name: 'Your Inhouse team' })
-  await expect(team.getByRole('textbox', { name: 'Details' })).toHaveValue("Please raise our plan's monthly limit. We'd like a cap of $800.")
-  await page.keyboard.press('Escape')
-  await expect(team).toHaveCount(0)
+  await expect(main(page).getByRole('button', { name: 'Ask to raise it' })).toHaveCount(0)
   // Nothing was saved: the bar still reads the old cap.
   await expect(bar).toContainText(/Your cap\s*\$250/)
   await cap.fill('$400')

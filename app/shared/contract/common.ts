@@ -49,8 +49,6 @@ export const ErrorReasonSchema = z.enum([
   'not_configured', 'not_disconnectable', 'not_connected',
   // The notice channel list's refusals (route 75 conflicts, route 74 while Slack can't be used).
   'shared_channel', 'archived', 'not_public', 'not_member', 'not_found', 'name_taken', 'slack_not_connected',
-  // A request to the Inhouse team past 50 open ones.
-  'request_limit',
   // Route 87: taking a team skill back to Just me when its maker's data is deleted (it would load for nobody).
   'no_owner',
   // Route 87: sharing or taking back a skill past a cap (25 shared, 10 private each, 384 KiB for a run's skills).

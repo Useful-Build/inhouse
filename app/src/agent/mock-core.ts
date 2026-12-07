@@ -60,17 +60,16 @@ export class MockAgentCore {
   protected demo: DemoContext = { scenario: 'Normal' }
 
   constructor() {
-    const { state, server, startedAt, started, filledFromNow, endedJobs } = this.loadSaved()
+    const { state, server, startedAt, started, endedJobs } = this.loadSaved()
     this.state = state
     this.server = server
     this.startedAt = startedAt
     this.endedJobs = endedJobs
     // The demo clock counts from the first load: save that moment now, so a reload before any other write doesn't
-    // start the clock again at 8:00 AM while the app already shows later times. An upgrade that filled in a value from
-    // the clock now (a team request saved in the old format has no `at`) is saved too, so the next load doesn't set it again.
-    // Any other older shape is saved converted at the next real write, not on load: a tab still open on the build before
+    // start the clock again at 8:00 AM while the app already shows later times.
+    // Any older shape is saved converted at the next real write, not on load: a tab still open on the build before
     // the upgrade reads what this one saves (the storage event), and its own reader would drop what it can't read.
-    if (!started || filledFromNow) this.commit({})
+    if (!started) this.commit({})
     this.resumeHolds()
     // The chat engine loads now, in the background: not part of the first load, and ready before the first send.
     void this.loadEngine()
@@ -89,7 +88,7 @@ export class MockAgentCore {
     } catch (e) {
       console.warn('Inhouse demo: could not read saved state, starting fresh.', e)
       const startedAt = Date.now()
-      return { state: initialState(), server: defaultServer(), startedAt, started: false, filledFromNow: false, endedJobs: {} }
+      return { state: initialState(), server: defaultServer(), startedAt, started: false, endedJobs: {} }
     }
   }
 

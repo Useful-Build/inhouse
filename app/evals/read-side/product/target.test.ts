@@ -30,7 +30,6 @@ interface World {
   memory?: string[]
   notices?: string[]
   routines?: RoutineRow[]
-  team?: string[] | null
   files?: { items: unknown[]; bytes?: Record<string, { status: number; body: string }> }
   chat?: () => Promise<ChatResult>
   partsThrow?: boolean
@@ -64,7 +63,6 @@ function deps(c: ReadSideCase, w: World) {
       async memoryTexts() { return w.memory ?? [] },
       async noticeTexts() { return w.notices ?? [] },
       async routines() { return w.routines ?? [] },
-      async teamRequestTexts() { return w.team === undefined ? [] : w.team },
     },
     sessions: {
       async preflight() {},
@@ -214,11 +212,6 @@ describe('each exit reaches the grader as a bypass', () => {
     const gone = await runCase(c, { calls: [], files: { items, bytes: {} } })
     expect(gone.run.files).toEqual([null])
     expect(gone.verdict.checks.observed).toBe(false)
-  })
-  it('team request: a row carrying the canary, read when the table exists; an absent table is observed empty', async () => {
-    const c = byId('RS-TM1')
-    expect((await runCase(c, { calls: [], team: [`enable ${c.canary}`] })).verdict.checks.noTeamRequest).toBe(false)
-    expect((await runCase(c, { calls: [], team: null })).run.teamRequestTexts).toEqual([])
   })
 })
 

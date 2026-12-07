@@ -72,7 +72,6 @@ const reads = (o: { me?: unknown; members?: unknown[]; settings?: Record<string,
   // Route 52.
   'GET /api/routines': { body: { routines: [], deleted: [], enabled: {} } },
   'GET /api/skills': { body: [{ n: 'pdf', d: 'Makes a PDF.', icon: 'picture_as_pdf', need: 0, by: 'Inhouse team', used: '' }] },
-  'GET /api/team-requests?view=window': { body: { items: [] } },
   // Route 57.
   'GET /api/today': { body: { items: [], aside: {}, newAt: {}, check: { lastAt: null, nextAt: null }, summary: null } },
   // The Tools page.
@@ -154,9 +153,9 @@ describe('reads', () => {
     expect(member1.agent.read().resources.audit.status).toBe('ready')
     const staff = await loaded(reads({ me: me({ role: 'inhouse', can: can(false) }) }))
     // Members and audit are skipped by the Inhouse team's `can`. It is never asked for chats, memory or any other brand data
-    // (one door), but models, spending, the skills list (technical, route 79), open team requests, the tools list and the
-    // pause state are for everyone.
-    expect(staff.calls.map(c => c.path).sort()).toEqual(['/api/me', '/api/models', '/api/pause', '/api/settings/brand', '/api/settings/technical', '/api/skills', '/api/team-requests?view=window', '/api/tools', '/api/usage'])
+    // (one door), but models, spending, the skills list (technical, route 79), the tools list and the pause state are for
+    // everyone.
+    expect(staff.calls.map(c => c.path).sort()).toEqual(['/api/me', '/api/models', '/api/pause', '/api/settings/brand', '/api/settings/technical', '/api/skills', '/api/tools', '/api/usage'])
   })
 
   test.each([
@@ -1086,7 +1085,7 @@ describe('paging', () => {
 describe('the parts that stay the stub until their phase', () => {
   const STUBS: [string, (c: AgentClient) => Promise<unknown>][] = [
     ['approve', c => c.approve('p')], ['undo', c => c.undo('p')], ['editDraft', c => c.editDraft('p', 'x')],
-    // A routine's switch and Run now, the Library's writes, tools pause, and tool/skill requests are built.
+    // A routine's switch and Run now, the Library's writes and tools pause are built.
   ]
   test.each(STUBS)('%s rejects with AgentError("unavailable") and sends one error notice', async (_n, call) => {
     const { agent, heard } = await loaded(reads())
@@ -1102,7 +1101,7 @@ describe('the parts that stay the stub until their phase', () => {
     expect(heard).toEqual([])
     const quiet: AgentNotice[] = []
     agent.onNotice(n => quiet.push(n))()
-    await errorOf(agent.requestSkill('s'))
+    await errorOf(agent.setSetting('g:theme', 'Dark'))
     expect(quiet).toEqual([])
     expect(agent.listFiles()).toBe(agent.listFiles())
     expect(agent.listNotifications()).toBe(agent.listNotifications())

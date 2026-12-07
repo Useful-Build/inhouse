@@ -27,8 +27,6 @@ export const REASON = {
   wrongKind: 'wrong_kind',
   // The Tools routes' refusals.
   notConfigured: 'not_configured', notDisconnectable: 'not_disconnectable', notConnected: 'not_connected',
-  // A request to the Inhouse team past 50 open ones.
-  requestLimit: 'request_limit',
   // A monthly cap above the Inhouse team's ceiling.
   overCeiling: 'over_ceiling',
   // Route 87: a team skill whose maker has left can't go back to private.
@@ -68,7 +66,7 @@ export const BRAND_SKILL_NO_OWNER_TEXT = 'The person who made this skill has lef
 
 /**
  * A monthly cap above the Inhouse team's ceiling, in plain words: the refusal under the cap field and the one route 10
- * gives (`over_ceiling`) say the same. The page puts "Ask to raise it" after it. `ceiling` is money text ("$500"), named only when it is.
+ * gives (`over_ceiling`) say the same. `ceiling` is money text ("$500"), named only when it is.
  */
 export const overCeilingText = (ceiling: string | undefined, valid: boolean): string =>
   `That's over your plan's ${ceiling !== undefined && valid ? ceiling : 'limit'}, so it isn't saved.`

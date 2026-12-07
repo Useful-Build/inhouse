@@ -89,10 +89,6 @@ const TOOL_CHANGE = {
 } as const
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 
-/** A team request's kind, as the Inhouse team window names it. */
-const REQUEST_KIND = { tool: 'New tool', job: 'New job', change: 'Change something', bug: 'Bug report', feedback: 'Feedback' } as const
-const REQUEST_STATUS = { done: 'marked a request done', declined: 'declined a request', withdrawn: 'withdrew a request' } as const
-
 /**
  * An operation's tool in the audit line's words: its data's label, but `mcp.tool.call`'s, which the
  * audit line says in lower case ("a connected tool"; the permissions list's is "A connected tool").
@@ -231,8 +227,6 @@ export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: st
     // Never the fact's or the request's text, and no revision number: the line keeps those for the record.
     case 'memory.approved': return { what: 'approved a team memory', detail: '' }
     case 'memory.rejected': return { what: 'rejected a team memory', detail: '' }
-    case 'team_request.created': return { what: 'sent the Inhouse team a request', detail: REQUEST_KIND[args.kind] }
-    case 'team_request.status': return { what: REQUEST_STATUS[args.status], detail: '' }
     // Never the skill's name, description or instructions.
     case 'brand_skill.created': return { what: 'made a skill in a chat', detail: '' }
     case 'brand_skill.changed': return { what: 'changed a skill in a chat', detail: '' }
