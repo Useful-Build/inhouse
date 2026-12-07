@@ -4,6 +4,7 @@ import type { HubErrorCode } from '../../index/contract'
 import { err } from '../../index/errors'
 import { buildRegistry, callReadTool, listReadTools, MAX_DESCRIPTION } from '../../registry/registry'
 import { checkGrantedScopes } from '../../scope/scopes'
+import { ECOMMERCE_SHOPIFY } from '../../../shared/packs/ecommerce-shopify/pack.ts'
 import { SHOPIFY_READ_SCOPES } from './documents'
 import { shopifyConnector } from './route'
 import { call, ctxFor, dataClient, fakeClient, MAXIMAL, signInClient, TOOLS, handDataset } from './test-kit'
@@ -32,6 +33,12 @@ describe('registration', () => {
     // Without a server scope the three server-only tools aren't listed (figures-tools.test.ts has the rest).
     expect(listed).toHaveLength(6)
     for (const t of listed) expect(t.inputSchema).toMatchObject({ type: 'object', additionalProperties: false })
+  })
+
+  it('the reads the Tools page lists (the pack\'s data) are exactly the agent\'s read tools', () => {
+    const registry = buildRegistry([shopifyConnector])
+    const agentReads = [...registry.tools.values()].filter(t => t.audience === undefined).map(t => t.name)
+    expect(ECOMMERCE_SHOPIFY.reads.map(r => r.key).sort()).toEqual([...agentReads].sort())
   })
 
   it('say customer data is never available where a tool returns order data', () => {

@@ -55,16 +55,16 @@ for (const scenario of ['First day', 'Loading']) {
 
 const toolsCount = (page: Page) => page.getByRole('heading', { name: /^Connected/ })
 const toolRow = (page: Page, name: string) => page.locator('[data-tool-row]').filter({ hasText: name })
-const ability = (page: Page, key: 'read' | 'draft' | 'run') => page.locator(`[data-ability="${key}"]`)
+const ability = (page: Page, key: string) => page.locator(`[data-ability="${key}"]`)
 const composerTools = (page: Page) => page.getByRole('button', { name: /^Tools read in this chat:/ })
 
 test('Tools: pausing a tool and a disconnected tool change the count, the tool page and the composer alike', async ({ page }) => {
   await start(page, 'Normal', '#/tools/shopify')
   await page.getByRole('button', { name: 'Pause access' }).click()
-  // The tool page: paused, Read and Draft say so, no suggested questions.
+  // The tool page: paused, its reads say so and its changes keep the limits an admin set, no suggested questions.
   await expect(page.locator('main')).toContainText('Access paused')
-  await expect(ability(page, 'read')).toContainText('Paused')
-  await expect(ability(page, 'draft')).toContainText('Paused')
+  await expect(ability(page, 'orders_search')).toContainText('Paused')
+  await expect(ability(page, 'shopify.order.tag_add')).toContainText('Up to')
   await expect(page.locator('[data-tool-example]')).toHaveCount(0)
   await shot(page, 'tool-paused-page')
   // Tools: six of seven read now (Larkdesk, connected by address, is the seventh; Stage 1 M4-U2b), Shopify's row says paused.

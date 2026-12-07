@@ -767,6 +767,10 @@ export class MockActions {
     if (this.h.role() === 'member') throw new AgentError(FORBIDDEN, 'Only admins can see this.')
     return { items: raw.ceiling.map(r => this.ceilingRow(r)), can: { edit: true } }
   }
+  /** The rows of some operations, as route 152 serves them: a member reads them too (`edit` false) and may not change one. */
+  ceilingOnly(keys: ReadonlySet<string>): { items: CeilingRow[]; edit: boolean } {
+    return { items: raw.ceiling.filter(r => keys.has(r.operation)).map(r => this.ceilingRow(r)), edit: this.h.role() !== 'member' }
+  }
   /**
    * An Admin's change to one operation, as the server takes it: the whole row at the revision read (a stale one is refused with
    * the row as it is now), each limit a whole number within the server's bounds.

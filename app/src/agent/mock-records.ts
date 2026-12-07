@@ -14,6 +14,8 @@ import type { MockConnections } from './mock-connections'
 import type { MockJobs } from './mock-jobs'
 import type { Permission } from '../../shared/contract/permissions'
 import type { CeilingList, CeilingRow, UpdateCeilingInput } from '../../shared/contract/ceiling'
+import type { ToolList } from '../../shared/contract/tools'
+import { packOfConnector } from '../../shared/packs/installed'
 import type { Question } from '../../shared/contract/questions'
 import type { Job } from '../../shared/contract/jobs'
 import { MEMBERS_APPROVE_SETTING, meetsRule, settingRow } from '../../shared/contract/settings-table'
@@ -124,6 +126,12 @@ export class MockAgentRecords extends MockAgentCore {
   // refused both. Its rows live with the demo's actions (mock-actions.ts).
   ceiling(): Promise<CeilingList> { return this.acted(a => a.ceiling()) }
   setCeiling(operation: string, input: UpdateCeilingInput): Promise<CeilingRow> { return this.acted(a => a.setCeiling(operation, input)) }
+  shopifyTools(): Promise<ToolList> {
+    const pack = packOfConnector('shopify')
+    if (pack === undefined) throw new Error('demo: no installed pack owns the shopify connector')
+    const keys = new Set(pack.operations.map(o => o.key))
+    return this.acted(a => { const { items, edit } = a.ceilingOnly(keys); return { reads: [...pack.reads], writes: items, can: { edit } } })
+  }
 
   waitingMemory(): Promise<WaitingMemory[]> {
     if (!this.me()?.can.approveMemory) return this.rejected('forbidden', WAITING_REFUSED, false)

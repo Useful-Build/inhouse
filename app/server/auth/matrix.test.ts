@@ -249,6 +249,8 @@ const ORACLE: Record<string, readonly [Want, Want, Want, Want, Want]> = {
   // The ceiling. Admins read and change it; members never read it.
   'GET /api/ceiling': ['no', 'ok', 'no', 'no', 'no'],
   'PUT /api/ceiling/:operation': ['no', 'ok', 'no', 'no', 'no'],
+  // Row 152: Shopify's tool list is read only, so a member reads it too.
+  'GET /api/tools/shopify/tools': ['ok', 'ok', 'no', 'no', 'no'],
   // Stage 1 M4 (section 6), rows 160 to 169 and 171: a tool connected by address. An Admin reads and
   // writes every step; a Member never.
   'POST /api/tools/connections/detect': ['no', 'ok', 'no', 'no', 'no'],
