@@ -2,13 +2,13 @@
 // index, so the Node project tests them without workerd. oauth/gateway.ts re-exports them; oauth/entry.ts is the
 // WorkerEntrypoint over them.
 // - `scope.kind` must be `server` on every method (the runner's `run` scope is refused before anything is read).
-// - Every request is parsed strictly (index/schemas.ts); the actor rule is the hub's own: the Inhouse team only, except
-//   where the contract lets an Admin in (read a connection, its tools, a sign-in, a key). The product checks first too.
+// - Every request is parsed strictly (index/schemas.ts), its actor an Admin or the Inhouse team. Who may call which method
+//   is the product's access matrix; the hub takes either actor on every method.
 // - Prepare writes the record, then the index; remove tombstones the record, then takes the index entry out (index.ts).
 // - The methods later packages own delegate to `hooks.ts`'s `methodHooks`, which answer `not_built` until filled.
 // - Every object answer is read through `settledAnswer` (copied as plain data and released).
 import type {
-  CallerScope, ConfirmToolsRequest, ConnectionActor, ConnectionActorKind, ConnectionCredential, ConnectionListEntry, ConnectionState, ConnectionSummary, ConnectionTools,
+  CallerScope, ConfirmToolsRequest, ConnectionActor, ConnectionCredential, ConnectionListEntry, ConnectionState, ConnectionSummary, ConnectionTools,
   ConnectionView, DetectResult, HubResult, Instant, PrepareConnectionRequest, UpdateConnectionRequest, WriteToolInfo,
 } from '../index/contract'
 import { CONNECTION_CAPS } from '../index/contract'
@@ -28,9 +28,9 @@ import type { IndexAdd, IndexEntry } from './index'
 
 /** A connection's own SignIn object, as the gateway calls it. */
 export type ConnectionObjectStub = {
-  prepareConnection(req: { accountId: string; slug: string; adminMaySignIn: boolean; binding: PrepareConnectionRequest['binding']; memberId: string }): Promise<HubResult<{ view: ConnectionView; fresh: boolean }>>
+  prepareConnection(req: { accountId: string; slug: string; binding: PrepareConnectionRequest['binding']; memberId: string }): Promise<HubResult<{ view: ConnectionView; fresh: boolean }>>
   getConnection(accountId: string): Promise<HubResult<ConnectionView>>
-  updateConnection(req: { accountId: string; ifRev: number; adminMaySignIn?: boolean; settings?: Record<string, string> }): Promise<HubResult<ConnectionView>>
+  updateConnection(req: { accountId: string; ifRev: number; settings?: Record<string, string> }): Promise<HubResult<ConnectionView>>
   removeConnection(accountId: string): Promise<HubResult<{ revoked: boolean; generation: number }>>
   markListed(accountId: string, generation: number): Promise<HubResult<{ listed: boolean }>>
   abandonConnection(accountId: string, generation: number): Promise<HubResult<{ abandoned: boolean }>>
@@ -68,27 +68,22 @@ const serverScope = (scope: unknown): boolean => {
   return parsed.success && parsed.data.kind === 'server'
 }
 
-/** The scope, the request's shape and the actor's kind, in that order. Null when all hold. */
-function refusal<T>(scope: unknown, schema: { safeParse(v: unknown): { success: true; data: T } | { success: false } }, req: unknown, actors: readonly ConnectionActorKind[]): { ok: false; error: HubResult<never> } | { ok: true; req: T } {
+/** The scope, then the request's shape (its actor included), in that order. */
+function refusal<T>(scope: unknown, schema: { safeParse(v: unknown): { success: true; data: T } | { success: false } }, req: unknown): { ok: false; error: HubResult<never> } | { ok: true; req: T } {
   if (!serverScope(scope)) return { ok: false, error: err('invalid_args', 'scope') }
   const parsed = schema.safeParse(req)
   if (!parsed.success) return { ok: false, error: err('invalid_args', 'req') }
-  const actor = (parsed.data as { actor: ConnectionActor }).actor
-  if (!actors.includes(actor.kind)) return { ok: false, error: err('invalid_args', 'actor') }
   return { ok: true, req: parsed.data }
 }
-
-const INHOUSE: readonly ConnectionActorKind[] = ['inhouse']
-const ADMIN_OR_INHOUSE: readonly ConnectionActorKind[] = ['admin', 'inhouse']
 
 /** A compiled connector's id or account names the slug (the reserved slugs; the schema holds the hub's own names). */
 const reservedByRegistry = (registry: Registry, slug: string) => registry.modules.some(m => m.id === slug || m.accountId === slug || m.accountId.split(':')[0] === slug)
 
 /** Route 161: the record (a new generation, untrusted, no credential), then the index. */
 export async function prepareConnection(deps: ConnectionGatewayDeps, scope: CallerScope, req: PrepareConnectionRequest): Promise<HubResult<ConnectionView>> {
-  const r = refusal(scope, PrepareConnectionRequestSchema, req, INHOUSE)
+  const r = refusal(scope, PrepareConnectionRequestSchema, req)
   if (!r.ok) return r.error
-  const { slug, binding, adminMaySignIn, actor } = r.req
+  const { slug, binding, actor } = r.req
   if (reservedByRegistry(deps.registry, slug)) return err('invalid_args', 'slug')
   if (binding.transport === 'connector') {
     // A built connector: only one this deployment carries (its hosts and key place are its own reviewed config, so
@@ -106,7 +101,7 @@ export async function prepareConnection(deps: ConnectionGatewayDeps, scope: Call
   if (!listed.ok) return listed
   if (listed.value.length >= CONNECTION_CAPS.perBrand && !listed.value.some(e => e.accountId === accountId)) return err('invalid_args', 'connections_cap')
   const object = deps.object(accountId)
-  const prepared = await settledAnswer(object.prepareConnection({ accountId, slug, adminMaySignIn, binding, memberId: actor.memberId }))
+  const prepared = await settledAnswer(object.prepareConnection({ accountId, slug, binding, memberId: actor.memberId }))
   if (!prepared.ok) return prepared
   const generation = prepared.value.view.generation
   const added = await settledAnswer(deps.index().indexAdd({ accountId, slug, generation }))
@@ -183,22 +178,22 @@ async function settleMovedRecord(deps: ConnectionGatewayDeps, object: Connection
 
 /** Route 162. */
 export async function getConnection(deps: ConnectionGatewayDeps, scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<ConnectionView>> {
-  const r = refusal(scope, ConnectionRefRequestSchema, req, ADMIN_OR_INHOUSE)
+  const r = refusal(scope, ConnectionRefRequestSchema, req)
   if (!r.ok) return r.error
   return settledAnswer(deps.object(r.req.accountId).getConnection(r.req.accountId))
 }
 
-/** Route 163: the settings and the Admin's right, against the `policyRev` last read. */
+/** Route 163: the settings, against the `policyRev` last read. */
 export async function updateConnection(deps: ConnectionGatewayDeps, scope: CallerScope, req: UpdateConnectionRequest): Promise<HubResult<ConnectionView>> {
-  const r = refusal(scope, UpdateConnectionRequestSchema, req, INHOUSE)
+  const r = refusal(scope, UpdateConnectionRequestSchema, req)
   if (!r.ok) return r.error
-  const { accountId, ifRev, adminMaySignIn, settings } = r.req
-  return settledAnswer(deps.object(accountId).updateConnection({ accountId, ifRev, ...(adminMaySignIn !== undefined ? { adminMaySignIn } : {}), ...(settings !== undefined ? { settings } : {}) }))
+  const { accountId, ifRev, settings } = r.req
+  return settledAnswer(deps.object(accountId).updateConnection({ accountId, ifRev, ...(settings !== undefined ? { settings } : {}) }))
 }
 
 /** Route 171: revokes what it can and tombstones the record, then takes the index entry out. */
 export async function removeConnection(deps: ConnectionGatewayDeps, scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ revoked: boolean }>> {
-  const r = refusal(scope, ConnectionRefRequestSchema, req, INHOUSE)
+  const r = refusal(scope, ConnectionRefRequestSchema, req)
   if (!r.ok) return r.error
   return removeOne(deps, r.req.accountId)
 }
@@ -255,40 +250,38 @@ export async function listConnections(deps: ConnectionGatewayDeps, scope: Caller
 // ---- The methods later packages own (contract.ts names each); each delegates to its hook ----
 
 export async function detectConnection(deps: ConnectionGatewayDeps, scope: CallerScope, req: { actor: ConnectionActor; url: string }): Promise<HubResult<DetectResult>> {
-  const r = refusal(scope, DetectRequestSchema, req, INHOUSE)
+  const r = refusal(scope, DetectRequestSchema, req)
   return r.ok ? deps.hooks.detectConnection({ deps }, r.req) : r.error
 }
 
 export async function setTrusted(deps: ConnectionGatewayDeps, scope: CallerScope, req: { actor: ConnectionActor; accountId: string; trusted: boolean; ifRev: number }): Promise<HubResult<{ trusted: boolean; policyRev: number }>> {
-  const r = refusal(scope, SetTrustedRequestSchema, req, INHOUSE)
+  const r = refusal(scope, SetTrustedRequestSchema, req)
   return r.ok ? deps.hooks.setTrusted({ deps }, r.req) : r.error
 }
 
 export async function startConnectionSignIn(deps: ConnectionGatewayDeps, scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ authorizeUrl: string; host: string; expiresAt: Instant }>> {
-  const r = refusal(scope, ConnectionRefRequestSchema, req, ADMIN_OR_INHOUSE)
+  const r = refusal(scope, ConnectionRefRequestSchema, req)
   return r.ok ? deps.hooks.startConnectionSignIn({ deps }, r.req) : r.error
 }
 
-/** A hand-registered app (`kind: 'client'`) is the Inhouse team's only. */
 export async function setConnectionCredential(deps: ConnectionGatewayDeps, scope: CallerScope, req: { actor: ConnectionActor; accountId: string; credential: ConnectionCredential }): Promise<HubResult<{ state: ConnectionState }>> {
-  const r = refusal(scope, SetCredentialRequestSchema, req, ADMIN_OR_INHOUSE)
+  const r = refusal(scope, SetCredentialRequestSchema, req)
   if (!r.ok) return r.error
-  if (r.req.credential.kind === 'client' && r.req.actor.kind !== 'inhouse') return err('invalid_args', 'actor')
   return deps.hooks.setConnectionCredential({ deps }, r.req)
 }
 
 export async function checkConnection(deps: ConnectionGatewayDeps, scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ listed: number }>> {
-  const r = refusal(scope, ConnectionRefRequestSchema, req, INHOUSE)
+  const r = refusal(scope, ConnectionRefRequestSchema, req)
   return r.ok ? deps.hooks.checkConnection({ deps }, r.req) : r.error
 }
 
 export async function listConnectionTools(deps: ConnectionGatewayDeps, scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<ConnectionTools>> {
-  const r = refusal(scope, ConnectionRefRequestSchema, req, ADMIN_OR_INHOUSE)
+  const r = refusal(scope, ConnectionRefRequestSchema, req)
   return r.ok ? deps.hooks.listConnectionTools({ deps }, r.req) : r.error
 }
 
 export async function confirmConnectionTools(deps: ConnectionGatewayDeps, scope: CallerScope, req: ConfirmToolsRequest): Promise<HubResult<{ policyRev: number }>> {
-  const r = refusal(scope, ConfirmToolsRequestSchema, req, INHOUSE)
+  const r = refusal(scope, ConfirmToolsRequestSchema, req)
   return r.ok ? deps.hooks.confirmConnectionTools({ deps }, r.req) : r.error
 }
 

@@ -1,5 +1,5 @@
 // Routes 160 and 167: detect an address, and the connection check.
-// Inhouse team only, each `technical`. The hub does the asking and the deciding; the handler checks the caller again,
+// An Admin or the Inhouse team, each `technical`. The hub does the asking and the deciding; the handler checks the caller again,
 // refuses while the build switch is off (switch.ts: no deployable build asks the open internet or lists a tool
 // until the switch is on), reads the body (160) and answers what the hub said.
 // - 160 asks the address with no credential and answers an outcome, one reason when it refuses, the era it found and the
@@ -15,7 +15,7 @@ import { settledAnswer } from '../../../shared/rpc-answer.ts'
 import type { ConnectGateway, HubError } from '../../../hub/index/contract.ts'
 import { apiError, apiJson } from '../../http.ts'
 import { readBody } from '../../db/handler-kit.ts'
-import { actorOf, connectionFailure, inhouseActor, scopeOf } from './kit.ts'
+import { actorOf, connectionFailure, scopeOf } from './kit.ts'
 import type { ConnectionsCtx } from './kit.ts'
 import { compiledConnectionsBuild, connectionsOn } from './switch.ts'
 import type { ConnectionsBuild } from './switch.ts'
@@ -52,7 +52,7 @@ export function checkFailure(error: HubError): Response {
 export function detectHandlers(build: ConnectionsBuild = compiledConnectionsBuild()) {
   /** Route 160, `POST /api/tools/connections/detect`. */
   async function detect(c: ConnectionsCtx): Promise<Response> {
-    const actor = inhouseActor(c)
+    const actor = actorOf(c)
     if (!actor) return apiError('forbidden')
     if (!connectionsOn(build, c.env)) return apiError('forbidden', { reason: 'connections_off' })
     const body = await readBody(c.request, DetectInputSchema)
@@ -67,7 +67,7 @@ export function detectHandlers(build: ConnectionsBuild = compiledConnectionsBuil
   /** Route 167, `POST /api/tools/connections/:id/check`. */
   async function check(c: ConnectionsCtx): Promise<Response> {
     const actor = actorOf(c)
-    if (!actor || actor.kind !== 'inhouse') return apiError('forbidden')
+    if (!actor) return apiError('forbidden')
     if (!connectionsOn(build, c.env)) return apiError('forbidden', { reason: 'connections_off' })
     const id = ConnectionIdSchema.safeParse(c.params.id)
     if (!id.success) return apiError('not_found')

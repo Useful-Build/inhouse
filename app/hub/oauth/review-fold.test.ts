@@ -64,14 +64,14 @@ describe('item 2: the inner live-token guard under interleaving', () => {
       const w = world()
       await connect(w)
       w.slack.sameToken = true
-      const a = await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: MEMBER })
-      const b = await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: MEMBER })
+      const a = await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: MEMBER, actorKind: 'inhouse' })
+      const b = await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: MEMBER, actorKind: 'inhouse' })
       const ca = await mintTestCode(a.ok ? a.value.authorizeUrl : '', { user: 'U0TEST0009' })
       const cb = await mintTestCode(b.ok ? b.value.authorizeUrl : '', { user: 'U0TEST0009' })
       scheduleDecrypts(s)
       const done = Promise.all([
-        w.core(SLACK).completeConnect({ state: ca.state, code: ca.code, memberId: MEMBER }),
-        w.core(SLACK).completeConnect({ state: cb.state, code: cb.code, memberId: MEMBER }),
+        w.core(SLACK).completeConnect({ state: ca.state, code: ca.code, memberId: MEMBER, actorKind: 'inhouse' }),
+        w.core(SLACK).completeConnect({ state: cb.state, code: cb.code, memberId: MEMBER, actorKind: 'inhouse' }),
       ])
       await s.waitFor(done)
       unscheduleCrypto()
@@ -89,14 +89,14 @@ describe('item 3: the same-token failed-check write checks the generation', () =
     const w = world()
     await connect(w)
     w.slack.sameToken = true
-    const a = await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: MEMBER })
-    const b = await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: MEMBER })
+    const a = await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: MEMBER, actorKind: 'inhouse' })
+    const b = await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: MEMBER, actorKind: 'inhouse' })
     const ca = await mintTestCode(a.ok ? a.value.authorizeUrl : '', { scope: [...SLACK_BASE, 'files:read'] })
     const cb = await mintTestCode(b.ok ? b.value.authorizeUrl : '', { user: 'U0TEST0002' })
     scheduleDecrypts(s)
     const done = Promise.all([
-      w.core(SLACK).completeConnect({ state: ca.state, code: ca.code, memberId: MEMBER }),
-      w.core(SLACK).completeConnect({ state: cb.state, code: cb.code, memberId: MEMBER }),
+      w.core(SLACK).completeConnect({ state: ca.state, code: ca.code, memberId: MEMBER, actorKind: 'inhouse' }),
+      w.core(SLACK).completeConnect({ state: cb.state, code: cb.code, memberId: MEMBER, actorKind: 'inhouse' }),
     ])
     await s.waitFor(done)
     unscheduleCrypto()

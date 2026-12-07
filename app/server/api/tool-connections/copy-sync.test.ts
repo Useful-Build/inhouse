@@ -38,7 +38,7 @@ type Held = { view: ConnectionView; tools: HubTool[] }
 const viewOf = (s: string, over: Partial<ConnectionView> = {}): ConnectionView => ({
   accountId: `mcp:${s}`, slug: s, generation: 1, policyRev: 1, transport: 'https', path: 'none', connector: null,
   destinations: { mcp: `https://${s}.example.com/mcp`, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null },
-  era: null, settings: {}, trusted: false, adminMaySignIn: false, paused: false, state: 'live',
+  era: null, settings: {}, trusted: false, paused: false, state: 'live',
   list: { fetchedAtMs: T - 1000, ttlMs: 60_000, complete: true }, ...over,
 })
 const toolsOf = (s: string): HubTool[] => [

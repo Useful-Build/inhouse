@@ -1,6 +1,6 @@
 // One tool connected by address in the Tools list: its tile, name, what it's for and its status by the same rule as
 // its page. A tool that has worked sits under Connected and says what's wrong in amber; one still being set up sits under Being
-// connected with a quiet tag, and an Admin sees "Waiting for you" on the one prepared for them.
+// connected with a quiet tag.
 import { Badge } from '@/components/ui/badge'
 import type { ToolDetail } from '../../../agent/types'
 import { Dot, Icon } from '../../../ui'
@@ -12,7 +12,7 @@ const ROW = 'flex w-full items-center gap-3.5 rounded-xl p-3 text-left transitio
 
 export function McpRow({ detail, connection, who, onOpen }: { detail: ToolDetail; connection: NonNullable<ToolDetail['connection']>; who: Who; onOpen: () => void }) {
   const status = statusOf(who, connection, detail.paused === true)
-  const attention = needsAttention(who, connection)
+  const attention = needsAttention(connection)
   const worked = isConnected(connection.state)
   return (
     <button type="button" data-tool-row data-mcp-row={connection.id} onClick={onOpen} className={ROW}>

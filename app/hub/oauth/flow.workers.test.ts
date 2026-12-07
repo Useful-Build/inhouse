@@ -27,7 +27,7 @@ const destinations = {
 
 describe('a connection\'s sign-in starts through the gateway', () => {
   it('the authorize address is the binding\'s, the return address the hub\'s own by actor, the client our ID page', async () => {
-    const prepared = await connect.prepareConnection!(server, { actor: inhouse, slug: 'wksignin', adminMaySignIn: true, binding: { transport: 'https', path: 'signin', destinations, settings: {} } })
+    const prepared = await connect.prepareConnection!(server, { actor: inhouse, slug: 'wksignin', binding: { transport: 'https', path: 'signin', destinations, settings: {} } })
     expect(prepared).toMatchObject({ ok: true, value: { state: 'waiting_signin' } })
     const byInhouse = await connect.startConnectionSignIn!(server, { actor: inhouse, accountId: 'mcp:wksignin' })
     expect(byInhouse, JSON.stringify(byInhouse)).toMatchObject({ ok: true, value: { host: HOSTS.login } })

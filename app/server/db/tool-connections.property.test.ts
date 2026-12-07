@@ -25,7 +25,7 @@ const row = (s: string, r: { generation: number; policyRev: number; fetchedAtMs:
 // The incoming facts always differ from the row's (the state), so a write the guard lets through always moves it.
 const incoming = (s: string, c: { generation: number; policyRev: number; fetchedAtMs: number | null }): HubConnection => ({
   accountId: `mcp:${s}`, slug: s, generation: c.generation, policyRev: c.policyRev, transport: 'https', path: 'none', connector: null,
-  trusted: false, adminMaySignIn: false, paused: false, state: 'needs_review',
+  trusted: false, paused: false, state: 'needs_review',
   list: c.fetchedAtMs === null ? null : { fetchedAtMs: c.fetchedAtMs, ttlMs: 60_000, complete: true }, tools: [],
 })
 

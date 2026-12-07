@@ -61,7 +61,7 @@ test.prop({ target: fc.constantFrom(0, 1), others: othersArb, wrong: fc.array(ke
       registration: addr(others.registration, 'register'), revoke: addr(others.revoke, 'revoke'),
     }
     const input = { ...binding(t.mcp, { path: 'key' }), destinations: d, key: { ...t.place } }
-    const prepared = await G.prepareConnection(w.deps(), server, { actor: inhouse, slug: 'propkey', adminMaySignIn: false, binding: input })
+    const prepared = await G.prepareConnection(w.deps(), server, { actor: inhouse, slug: 'propkey', binding: input })
     // A binding prepare refuses (an address two purposes share) has nothing to prove here.
     fc.pre(prepared.ok)
     const id = 'mcp:propkey'

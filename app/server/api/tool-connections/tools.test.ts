@@ -1,7 +1,7 @@
 // Routes 168 and 169, on the real migrations, with a fake ConnectGateway. Every expected value is
 // written by hand. Ways they can fail, written down first:
-//  1. a Member reads a connection's tools, or anyone but the Inhouse team confirms them (the matrix refuses first; each
-//     handler again, before the hub is asked);
+//  1. a Member reads or confirms a connection's tools (the matrix refuses first; each handler again, before the hub is
+//     asked), or an Admin can't;
 //  2. the answer isn't the hub's stored snapshot as the contract shapes it (a field dropped, renamed or added);
 //  3. a confirm the hub refused writes a line, or one it took writes none, or the wrong counts;
 //  4. a hub refusal leaks its message, or reads as success.
@@ -72,26 +72,26 @@ const json = async (r: Response) => (await r.json()) as Record<string, any>
 const body = (over: Record<string, unknown> = {}) => ({ generation: 2, ifRev: 5, tools: [{ name: 'notes_write', defHash: H2, mode: 'write' }, { name: 'notes_read', defHash: H1, mode: 'off' }], ...over })
 
 describe('who may read and confirm (failure 1)', () => {
-  it('the matrix: 168 for the Inhouse team and Admins, 169 for the Inhouse team only', () => {
+  it('the matrix: 168 and 169 for the Inhouse team and Admins, never a Member', () => {
     const list = accessMatrix.find(x => x.method === 'GET' && x.pattern === '/api/tools/connections/:id/tools')!
     const confirm = accessMatrix.find(x => x.method === 'PUT' && x.pattern === '/api/tools/connections/:id/tools')!
     expect(checkAccess(member, list, undefined, T)).toEqual({ refused: 'forbidden' })
     expect(checkAccess(admin, list, undefined, T)).toEqual({ ok: true })
     expect(checkAccess(inhouse, list, undefined, T)).toEqual({ ok: true })
     expect(checkAccess(member, confirm, undefined, T)).toEqual({ refused: 'forbidden' })
-    expect(checkAccess(admin, confirm, undefined, T)).toMatchObject({ refused: 'forbidden' })
+    expect(checkAccess(admin, confirm, undefined, T)).toEqual({ ok: true })
     expect(checkAccess(inhouse, confirm, undefined, T)).toEqual({ ok: true })
   })
 
-  it('each handler refuses again before the hub is asked: a Member reads nothing, an Admin confirms nothing', async () => {
+  it('each handler refuses a Member again before the hub is asked; an Admin reads and confirms as an Admin', async () => {
     const f = fakeHub()
     expect((await listConnectionTools(call(f.hub, member, { method: 'GET' }))).status).toBe(403)
     expect((await confirmConnectionTools(call(f.hub, member, { method: 'PUT', body: body() }))).status).toBe(403)
-    expect((await confirmConnectionTools(call(f.hub, admin, { method: 'PUT', body: body() }))).status).toBe(403)
     expect(f.calls).toEqual([])
-    // The control: an Admin reads.
     expect((await listConnectionTools(call(f.hub, admin, { method: 'GET' }))).status).toBe(200)
-    expect(f.calls).toEqual([{ method: 'listConnectionTools', req: { actor: { kind: 'admin', memberId: 'memberId' in admin ? admin.memberId : '' }, accountId: 'mcp:helpdesk' } }])
+    expect((await confirmConnectionTools(call(f.hub, admin, { method: 'PUT', body: body() }))).status).toBe(200)
+    const actor = { kind: 'admin', memberId: 'memberId' in admin ? admin.memberId : '' }
+    expect(f.calls.filter(c => c.req !== null).map(c => [c.method, (c.req as { actor: unknown }).actor])).toEqual([['listConnectionTools', actor], ['confirmConnectionTools', actor]])
   })
 
   it('an id that names no connection is 404 and asks nothing', async () => {

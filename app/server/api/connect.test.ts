@@ -1,7 +1,7 @@
 // Routes A and B and the connector_accounts store, on the real migrations, with a fake ConnectGateway. Ways
 // they can fail, written down first:
-//  1. a Member, or an Admin on route A, reaches the hub (the matrix refuses first; the handler refuses again); an Admin
-//     reaches the hub at route B with anything but a connection's state, or as anything but `admin`;
+//  1. a Member reaches the hub (the matrix refuses first; the handler refuses again); an Admin reaches it as anything
+//     but `admin` (the hub would send their sign-in back to the wrong host);
 //  2. the callback forwards something besides `code` and `state`, or echoes the AS's `error`, or redirects with text
 //     that isn't a closed-list code;
 //  3. a row sticks on `connecting` after a refused or failed connect, or the row and its line aren't written exactly
@@ -72,31 +72,31 @@ beforeEach(async () => {
 afterEach(() => { vi.restoreAllMocks() })
 
 describe('who may connect (failure 1)', () => {
-  // An Admin comes back to route B from a connection's sign-in (the next test); a Member
-  // never reaches the hub, and an Admin never at route A or with Slack's state.
-  it('a Member never reaches the hub; an Admin never at route A, nor at route B with a state that is not a connection\'s', async () => {
-    for (const role of ['admin', 'member'] as const) {
-      const p = personPrincipal(await person(stores, { email: `c-${uniq()}@example.test`, subject: `sc-${uniq()}`, role }), role)
-      const { hub, calls } = fakeHub()
-      expect((await start(p, hub)).status).toBe(403)
-      const back = await callback(p, hub, `code=c&state=${STATE}`)
-      if (role === 'member') expect(back.status).toBe(403)
-      else {
-        // Slack's state (and a forged or missing one) from an Admin: state_invalid, before the hub, nothing written.
-        expect(back.status).toBe(303)
-        expect(back.headers.get('Location')).toBe('/tools?connect_error=state_invalid')
-        // A state whose prefix only looks like a connection's (`mcp`, `mcp:a-b`, a one-letter slug) too.
-        const like = (id: string) => `${btoa(id).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')}.${'D'.repeat(43)}`
-        for (const q of [`error=access_denied&state=${STATE}`, `code=c&state=${FORGED}`, 'code=c&state=nodot', 'code=c', `code=c&state=${like('mcp')}`, `code=c&state=${like('mcp:a-b')}`, `code=c&state=${like('mcp:a')}`]) {
-          expect((await callback(p, hub, q)).headers.get('Location'), q).toBe('/tools?connect_error=state_invalid')
-        }
-      }
-      expect(calls).toEqual([])
-    }
+  it('a Member never reaches the hub on route A or B', async () => {
+    const p = personPrincipal(await person(stores, { email: `c-${uniq()}@example.test`, subject: `sc-${uniq()}`, role: 'member' }), 'member')
+    const { hub, calls } = fakeHub()
+    expect((await start(p, hub)).status).toBe(403)
+    expect((await callback(p, hub, `code=c&state=${STATE}`)).status).toBe(403)
+    expect(calls).toEqual([])
     expect(await row()).toBeNull()
   })
 
-  it('an Admin finishes a connection\'s sign-in as `admin`: the hub decides, and a saved login rings the admins\' bell', async () => {
+  it('an Admin starts Slack as `admin` (so the hub sends them back to the brand\'s host) and finishes it on route B as `admin`', async () => {
+    const p = personPrincipal(await person(stores, { email: `c-${uniq()}@example.test`, subject: `sc-${uniq()}`, role: 'admin' }), 'admin')
+    const memberId = (p as { memberId: string }).memberId
+    const { hub, calls } = fakeHub({ state: 'active' })
+    expect((await start(p, hub)).status).toBe(200)
+    expect(await row()).toMatchObject({ last_state: 'connecting' })
+    const back = await callback(p, hub, `code=the-code&state=${STATE}`)
+    expect(back.headers.get('Location')).toBe('/tools/slack?connected=1')
+    expect(calls.filter(c => c.method !== 'listAccounts').map(c => c.args[1])).toEqual([
+      { accountId: SLACK, memberId, actorKind: 'admin' },
+      { state: STATE, code: 'the-code', memberId, actorKind: 'admin', iss: null },
+    ])
+    expect(await row()).toMatchObject({ last_state: 'connected', connected_by: memberId })
+  })
+
+  it('an Admin finishes a connection\'s sign-in as `admin`: the hub decides, and no notice rings', async () => {
     const CONN = 'mcp:signdesk'
     const state = `${btoa(CONN).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')}.${'C'.repeat(43)}`
     const p = personPrincipal(await person(stores, { email: `c-${uniq()}@example.test`, subject: `sc-${uniq()}`, role: 'admin' }), 'admin')
@@ -111,7 +111,7 @@ describe('who may connect (failure 1)', () => {
     const lines = (await linesSince(db, before)).filter(l => l.target_id === CONN)
     expect(lines.map(l => [l.action, l.actor_id, JSON.parse(l.args_json)])).toEqual([['tools.connect', memberId, { accountId: CONN, outcome: 'ok' }]])
     const rung = (await db.prepare('SELECT template, audience, person_id FROM notices WHERE rowid > ?').bind(marked).all()).results
-    expect(rung).toEqual([{ template: 'connection_login_given', audience: 'admins', person_id: null }])
+    expect(rung).toEqual([])
     // A refused return (the hub's own rule, say) rings nothing; the AS's error goes to failConnect as `admin` too.
     const refusing = fakeHub({ complete: { ok: false, error: { code: 'invalid_args', message: 'invalid arguments: actor' } }, fail: { ok: true, value: { accountId: CONN } } })
     const after = (await db.prepare('SELECT coalesce(max(rowid), 0) AS n FROM notices').first<{ n: number }>())!.n
@@ -130,7 +130,7 @@ describe('route A', () => {
     const res = await start(p, hub)
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ authorizeUrl: 'https://slack.com/oauth/v2_user/authorize?state=x', expiresAt: { iso: new Date(T + 600_000).toISOString(), ms: T + 600_000 } })
-    expect(calls).toEqual([{ method: 'startConnect', args: [{ kind: 'server', job: 'connect', requestId: p.requestId }, { accountId: SLACK, memberId: (p as { memberId: string }).memberId }] }])
+    expect(calls).toEqual([{ method: 'startConnect', args: [{ kind: 'server', job: 'connect', requestId: p.requestId }, { accountId: SLACK, memberId: (p as { memberId: string }).memberId, actorKind: 'inhouse' }] }])
     expect(await row()).toMatchObject({ account_id: SLACK, connector: 'slack', last_state: 'connecting', rev: 1 })
     const lines = await linesSince(db, before)
     expect(lines.map(l => [l.action, l.target_kind, l.target_id, JSON.parse(l.args_json)])).toEqual([['tools.connect_start', 'connector', SLACK, { accountId: SLACK }]])

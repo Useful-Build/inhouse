@@ -7,7 +7,7 @@ import { DurableObject } from 'cloudflare:workers'
 import { safeError } from '../../server/safe-error'
 import { settledAnswer } from '../../shared/rpc-answer'
 import { connectors } from '../connectors/index'
-import type { ConnectReturn, HubResult } from '../index/contract'
+import type { ConnectionActorKind, ConnectReturn, HubResult } from '../index/contract'
 import { err } from '../index/errors'
 import { drainPendingTestLogs, log } from '../index/log'
 import { keyRingFor } from '../crypto/keyring'
@@ -352,7 +352,7 @@ export class SignIn extends DurableObject<Env> {
   setPaused(accountId: string, paused: boolean) {
     return this.#guard(() => this.#core.setPaused(accountId, paused))
   }
-  beginConnect(req: { accountId: string; memberId: string }) {
+  beginConnect(req: { accountId: string; memberId: string; actorKind: ConnectionActorKind }) {
     return this.#guard(() => this.#core.beginConnect(req))
   }
   completeConnect(req: { state: string; code: string; memberId: string } & Partial<ConnectReturn>) {
@@ -389,7 +389,7 @@ export class SignIn extends DurableObject<Env> {
   #forAccount<T>(accountId: unknown, fn: () => Promise<HubResult<T>> | HubResult<T>): Promise<HubResult<T>> {
     return this.#guard(() => (this.#isObjectFor(accountId) ? fn() : err('invalid_args', 'accountId')))
   }
-  prepareConnection(req: { accountId: string; slug: string; adminMaySignIn: boolean; binding: ConnectionBindingInput; memberId: string }) {
+  prepareConnection(req: { accountId: string; slug: string; binding: ConnectionBindingInput; memberId: string }) {
     return this.#forAccount(req?.accountId, () => this.#core.prepareConnection(req))
   }
   markListed(accountId: string, generation: number) {
@@ -404,7 +404,7 @@ export class SignIn extends DurableObject<Env> {
   connectionSummary(accountId: string) {
     return this.#forAccount(accountId, () => this.#core.connectionSummary(accountId))
   }
-  updateConnection(req: { accountId: string; ifRev: number; adminMaySignIn?: boolean; settings?: Record<string, string> }) {
+  updateConnection(req: { accountId: string; ifRev: number; settings?: Record<string, string> }) {
     return this.#forAccount(req?.accountId, () => this.#core.updateConnection(req))
   }
   removeConnection(accountId: string) {

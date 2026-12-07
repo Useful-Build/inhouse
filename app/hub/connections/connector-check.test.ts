@@ -46,7 +46,7 @@ async function setup(verdict: Verdict = () => okCheck({ ok: true })) {
     connectionHooks: w.hooks, objectOps: w.ops, resolvePublic: (h, s) => w.resolvePublic(h, s), callTimeoutMs: w.timeoutMs, connectReturn: () => w.connectReturn, connectors: t,
   })
   w.cores.set(ID, core)
-  const base = preparedRecord({ slug: 'orders', input: { transport: 'connector', connector: CONNECTOR.id, settings: {} }, adminMaySignIn: false, memberId: 'mem_test_inhouse', nowMs: w.clock.ms, after: null })
+  const base = preparedRecord({ slug: 'orders', input: { transport: 'connector', connector: CONNECTOR.id, settings: {} }, memberId: 'mem_test_inhouse', nowMs: w.clock.ms, after: null })
   w.store(ID).put('record', { ...base, listed: true })
   const record = () => w.raw(ID) as ConnectionRecord
   const ring = await parseKeyRing(w.ringJson)
@@ -140,14 +140,14 @@ describe('route 163 for a built connector', () => {
     expect(await core.updateConnection({ accountId: ID, ifRev: rev, settings: { plain_tools: 'a=b' } })).toMatchObject({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: settings' } })
     expect(record().binding.settings).toEqual({})
     expect(record().policyRev).toBe(rev)
-    // The control: the Admin's right on the same record still changes (a settings-free update is taken), and empty settings are fine.
-    expect(await core.updateConnection({ accountId: ID, ifRev: rev, adminMaySignIn: true, settings: {} })).toMatchObject({ ok: true, value: { adminMaySignIn: true, policyRev: rev + 1 } })
+    // The control: empty settings are taken, and change nothing.
+    expect(await core.updateConnection({ accountId: ID, ifRev: rev, settings: {} })).toMatchObject({ ok: true, value: { policyRev: rev } })
   })
 })
 
 describe('prepare for a built connector', () => {
   const prep = (w: ConnWorld, over: Partial<G.ConnectionGatewayDeps>, binding: unknown = { transport: 'connector', connector: CONNECTOR.id, settings: {} }) =>
-    G.prepareConnection({ ...w.deps(), ...over }, server, { actor: inhouse, slug: 'orders', adminMaySignIn: false, binding } as never)
+    G.prepareConnection({ ...w.deps(), ...over }, server, { actor: inhouse, slug: 'orders', binding } as never)
   const carried = { find: (id: string) => (id === CONNECTOR.id ? CONNECTOR : null), forHost: (host: string) => (CONNECTOR.hosts.includes(host) ? CONNECTOR : null) }
 
   it('records a connector this deployment carries (a key path, no addresses), and nothing for one it does not or for settings', async () => {

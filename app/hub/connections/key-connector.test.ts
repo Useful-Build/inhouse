@@ -53,7 +53,7 @@ async function setup(t: ConnectorTransport | undefined, onKeyring?: () => Promis
     connectionHooks: w.hooks, objectOps: w.ops, resolvePublic: (h, s) => w.resolvePublic(h, s), callTimeoutMs: w.timeoutMs, connectReturn: () => w.connectReturn, ...(t ? { connectors: t } : {}),
   })
   w.cores.set(ID, core)
-  const base = preparedRecord({ slug: 'orders', input: { transport: 'connector', connector: CONNECTOR.id, settings: {} }, adminMaySignIn: false, memberId: 'mem_test_inhouse', nowMs: w.clock.ms, after: null })
+  const base = preparedRecord({ slug: 'orders', input: { transport: 'connector', connector: CONNECTOR.id, settings: {} }, memberId: 'mem_test_inhouse', nowMs: w.clock.ms, after: null })
   w.store(ID).put('record', { ...base, listed: true })
   const record = () => w.raw(ID) as ConnectionRecord
   const ring = await parseKeyRing(w.ringJson)

@@ -48,7 +48,7 @@ const toolCalls = (url: string) => {
 
 /** Prepares a connection on `url`, lists it, confirms `reads` and `writes`, and sets its trust. */
 async function connect(slug: string, url: string, o: { reads?: string[]; writes?: string[]; trusted: boolean }): Promise<void> {
-  expect((await G.prepareConnection(w.deps(), server, { actor: inhouse, slug, adminMaySignIn: false, binding: binding(url) })).ok).toBe(true)
+  expect((await G.prepareConnection(w.deps(), server, { actor: inhouse, slug, binding: binding(url) })).ok).toBe(true)
   expect((await G.listConnectionTools(w.deps(), server, { actor: inhouse, accountId: id(slug) })).ok).toBe(true)
   const r = record(slug)
   const pick = (name: string, mode: 'read' | 'write') => ({ name, defHash: r.tools.find(t => t.name === name)!.defHash, mode })

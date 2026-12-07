@@ -31,12 +31,12 @@ const slug = () => `t${++u}${Math.random().toString(36).slice(2, 7)}`
 
 const conn = (s: string, over: Partial<HubConnection> = {}): HubConnection => ({
   accountId: `mcp:${s}`, slug: s, generation: 1, policyRev: 1, transport: 'https', path: 'none', connector: null, trusted: false,
-  adminMaySignIn: false, paused: false, state: 'needs_review', list: null, tools: [], ...over,
+  paused: false, state: 'needs_review', list: null, tools: [], ...over,
 })
 const view = (s: string, over: Partial<ConnectionView> = {}): ConnectionView => ({
   accountId: `mcp:${s}`, slug: s, generation: 1, policyRev: 1, transport: 'https', path: 'none', connector: null,
   destinations: { mcp: `https://${s}.example.com/mcp`, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null },
-  era: null, settings: {}, trusted: false, adminMaySignIn: false, paused: false, state: 'needs_review', list: null, ...over,
+  era: null, settings: {}, trusted: false, paused: false, state: 'needs_review', list: null, ...over,
 })
 /** A hub whose list answers `value` (or the given result), recording each scope it was asked with. */
 const hubOf = (answer: unknown) => {
@@ -438,11 +438,11 @@ describe('the routes\' writes', () => {
     const a = slug()
     await store.prepared(view(a), { name: 'Notes', about: '' }, at())
     const since = await lastLineId(db)
-    await store.changed(view(a, { policyRev: 2, adminMaySignIn: true }), { about: 'Shared notes' }, ['about', 'admin_may_sign_in'], at())
-    await store.changed(view(a, { policyRev: 2, adminMaySignIn: true }), {}, [], at())
+    await store.changed(view(a, { policyRev: 2, settings: { region: 'eu' } }), { about: 'Shared notes' }, ['about', 'settings'], at())
+    await store.changed(view(a, { policyRev: 2, settings: { region: 'eu' } }), {}, [], at())
     const lines = (await linesSince(db, since)).filter(l => l.target_id === `mcp:${a}`)
-    expect(lines.map(l => [l.action, JSON.parse(l.args_json)])).toEqual([['connection.changed', { accountId: `mcp:${a}`, changed: ['about', 'admin_may_sign_in'] }]])
-    expect(await rowsOf([`mcp:${a}`])).toMatchObject([{ name: 'Notes', about: 'Shared notes', admin_may_sign_in: 1, policy_rev: 2 }])
+    expect(lines.map(l => [l.action, JSON.parse(l.args_json)])).toEqual([['connection.changed', { accountId: `mcp:${a}`, changed: ['about', 'settings'] }]])
+    expect(await rowsOf([`mcp:${a}`])).toMatchObject([{ name: 'Notes', about: 'Shared notes', admin_may_sign_in: 0, policy_rev: 2 }])
   })
 
   it('route 163\'s write on an absent tombstone takes it back; an older revision keeps the facts but the text and line land', async () => {
@@ -481,54 +481,21 @@ describe('the routes\' writes', () => {
   })
 })
 
-// The Admin's step on the admins' bell. Ways it can fail: a notice for a connection not prepared for an
-// Admin or not waiting for a credential; two for one prepare (a retry) or one flip; none when the right is switched on
-// while it waits; one over a removed tombstone; a "given" notice that carries any text or a person.
-describe('the Admin\'s step notices (M4-X)', () => {
-  const noticesOf = async (since: number) =>
-    (await db.prepare('SELECT template, audience, person_id, fields_json, body, link_json FROM notices WHERE rowid > ? ORDER BY rowid').bind(since).all()).results
+// The Admin's hand-off is gone: nothing rings the admins' bell for a connection that waits for a credential.
+describe('no connection notices', () => {
   const mark = async () => (await db.prepare('SELECT coalesce(max(rowid), 0) AS n FROM notices').first<{ n: number }>())!.n
-  // The notice opens the tool's own page: its link names the connection.
-  const step = (id: string, template = 'connection_admin_step') => ({ template, audience: 'admins', person_id: null, fields_json: '{}', body: null, link_json: JSON.stringify({ to: 'tool', key: id }) })
 
-  it('route 161: one notice when it is prepared for an Admin and waits for a login or a key; a retry writes no second; otherwise none', async () => {
+  it('routes 161 and 163 write no notice, whatever the connection waits for; the old hand-off column is written 0', async () => {
     const since = await mark()
     const ids: string[] = []
     for (const state of ['waiting_signin', 'waiting_key'] as const) {
       const a = slug()
       ids.push(`mcp:${a}`)
-      await store.prepared(view(a, { adminMaySignIn: true, state, path: state === 'waiting_key' ? 'key' : 'signin' }), { name: 'Desk', about: '' }, at())
-      await store.prepared(view(a, { adminMaySignIn: true, state, path: state === 'waiting_key' ? 'key' : 'signin' }), { name: 'Desk', about: '' }, at())
+      const path = state === 'waiting_key' ? 'key' : 'signin'
+      await store.prepared(view(a, { state, path }), { name: 'Desk', about: '' }, at())
+      await store.changed(view(a, { policyRev: 2, state, path, settings: { region: 'eu' } }), {}, ['settings'], at())
     }
-    // Not for them, or not waiting: none.
-    await store.prepared(view(slug(), { adminMaySignIn: false, state: 'waiting_signin', path: 'signin' }), { name: 'Desk', about: '' }, at())
-    await store.prepared(view(slug(), { adminMaySignIn: true, state: 'needs_review', path: 'none' }), { name: 'Open', about: '' }, at())
-    expect(await noticesOf(since)).toEqual(ids.map(id => step(id)))
-  })
-
-  it('route 163: one notice when the right is switched on while it waits; none for another change, a flip with no wait, or a removed row', async () => {
-    const a = slug()
-    await store.prepared(view(a, { state: 'waiting_key', path: 'key' }), { name: 'Desk', about: '' }, at())
-    const since = await mark()
-    await store.changed(view(a, { policyRev: 2, adminMaySignIn: true, state: 'waiting_key', path: 'key' }), {}, ['admin_may_sign_in'], at())
-    await store.changed(view(a, { policyRev: 2, adminMaySignIn: true, state: 'waiting_key', path: 'key' }), {}, ['admin_may_sign_in'], at())
-    await store.changed(view(a, { policyRev: 3, adminMaySignIn: true, state: 'waiting_key', path: 'key' }), { about: 'x' }, ['about'], at())
-    const b = slug()
-    await store.prepared(view(b, { state: 'live', path: 'key' }), { name: 'Desk', about: '' }, at())
-    await store.changed(view(b, { policyRev: 2, adminMaySignIn: true, state: 'live', path: 'key' }), {}, ['admin_may_sign_in'], at())
-    const c = slug()
-    await store.prepared(view(c, { state: 'waiting_signin', path: 'signin' }), { name: 'Desk', about: '' }, at())
-    await store.removed(`mcp:${c}`, true, at())
-    await store.changed(view(c, { policyRev: 2, adminMaySignIn: true, state: 'waiting_signin', path: 'signin' }), {}, ['admin_may_sign_in'], at())
-    expect(await noticesOf(since)).toEqual([step(`mcp:${a}`)])
-  })
-
-  it('an Admin gave the login: one notice to the admins per request, nothing else in it', async () => {
-    const since = await mark()
-    const a = slug()
-    const by = { ...at(), actorId: inhouseId }
-    await store.adminGaveLogin(`mcp:${a}`, 'signin', by)
-    await store.adminGaveLogin(`mcp:${a}`, 'signin', by)
-    expect(await noticesOf(since)).toEqual([step(`mcp:${a}`, 'connection_login_given')])
+    expect((await db.prepare('SELECT count(*) AS n FROM notices WHERE rowid > ?').bind(since).first<{ n: number }>())!.n).toBe(0)
+    expect((await rowsOf(ids)).map(r => r.admin_may_sign_in)).toEqual([0, 0])
   })
 })

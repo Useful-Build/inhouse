@@ -20,7 +20,6 @@ import { auditAfter, auditMax, readSql } from './db.ts'
 import { fakeState, hook, logMark, workerLogs } from './fakes-kit.ts'
 
 const inhouse = actor('inhouse')
-const admin = actor('admin')
 const member = actor('memberA')
 
 test.describe.configure({ mode: 'serial' })
@@ -42,7 +41,7 @@ let auditMark = 0
 let logsMark: { product: number; hub: number } = { product: 0, hub: 0 }
 
 const body = (slug: string, mcp: string, key: { header: string; prefix: string }) => ({
-  slug, name: 'Help desk', about: 'Tickets', adminMaySignIn: false,
+  slug, name: 'Help desk', about: 'Tickets',
   binding: { transport: 'https', path: 'key', destinations: { mcp, ...NO_ADDRESSES }, key, settings: {} },
 })
 const KEY_HEADER = { header: 'X-Api-Key', prefix: '' }
@@ -117,8 +116,8 @@ test('a pasted address becomes a confirmed list: detect, prepare, the key, its c
   try {
     expect(await detail(request, id)).toMatchObject({ state: 'waiting_key', generation: 1, path: 'key' })
 
-    // Who may give it: the Inhouse team; an Admin and a Member are refused before the hub, a malformed body never reaches it.
-    expectError(await giveKey(request, id, HELPDESK_KEY, admin), 403, 'forbidden', 'admin_read_only')
+    // Who may give it: an Admin or the Inhouse team (connections.spec.ts runs an Admin's ladder); a Member is refused
+    // before the hub, a malformed body never reaches it.
     expectError(await giveKey(request, id, HELPDESK_KEY, member), 403, 'forbidden')
     for (const bad of [{}, { kind: 'key' }, { kind: 'key', key: 'two words' }, { kind: 'key', key: HELPDESK_KEY, extra: 1 }, { kind: 'token', key: HELPDESK_KEY }]) {
       expectError(await put(request, id, bad), 400, 'invalid')
@@ -232,7 +231,7 @@ test('a key goes in only for a connection that waits for one: a connection with 
   const slug = unique()
   const id = `mcp:${slug}`
   const opened = noted(await call(request, inhouse, 'POST', '/api/tools/connections', { json: {
-    slug, name: 'Open desk', about: 'No key', adminMaySignIn: false,
+    slug, name: 'Open desk', about: 'No key',
     binding: { transport: 'https', path: 'none', destinations: { mcp: `https://${HOSTS.modern}/open/mcp`, ...NO_ADDRESSES }, settings: {} },
   } }))
   expect(opened.status, opened.text).toBe(201)

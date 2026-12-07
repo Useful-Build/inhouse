@@ -50,7 +50,7 @@ const destinations = (mcp: string) => ({ mcp, metadata: [], issuer: null, author
 async function connect(url: string, reads: string[], writes: string[]): Promise<string> {
   const slug = unique()
   const accountId = `mcp:${slug}`
-  const prepared = await gw.ConnectGateway.prepareConnection(server, { actor, slug, adminMaySignIn: false, binding: { transport: 'https', path: 'none', destinations: destinations(url), settings: {} } })
+  const prepared = await gw.ConnectGateway.prepareConnection(server, { actor, slug, binding: { transport: 'https', path: 'none', destinations: destinations(url), settings: {} } })
   expect(prepared.ok, JSON.stringify(prepared)).toBe(true)
   const listed = await gw.ConnectGateway.listConnectionTools(server, { actor, accountId })
   if (!listed.ok) throw new Error(listed.error.code)

@@ -39,10 +39,9 @@ const LABEL = 'mt-7 mb-2.5'
 const CARD = 'rounded-2xl border border-border bg-card'
 
 /**
- * Who may change a tool here. The Inhouse team alone connects, pauses and disconnects (the server refuses every other role,
- * and `me().can.editTechnical` is its row's answer); an Admin sees the page with no controls and a line saying so; a Member
- * reads it. The demo follows `me().can` too: its sample Admin may do everything, so it has the controls, and its "View as" Member
- * has none, as in the product.
+ * Who may change a tool here. An Admin or the Inhouse team connects, pauses and disconnects (the server refuses a Member, and
+ * `me().can.editTechnical` is its row's answer); a person who edits only the brand's settings sees no controls and a line saying
+ * so; a Member reads it. The demo follows `me().can` too.
  */
 function useToolControls() {
   const me = useSyncExternalStore(agent.subscribe, agent.me)
@@ -101,7 +100,7 @@ export function Tools() {
   const counts = toolCounts(ctx)
   // The tools connected by address (route C lists them in `details` with the hub's word, never in `connected`).
   const me = useSyncExternalStore(agent.subscribe, agent.me)
-  const who = whoIs(me?.can, me?.role)
+  const who = whoIs(me?.can)
   const byConnection = Object.keys(tools.details).filter(k => tools.details[k]!.connection !== undefined && hit(tools.details[k]!.name, tools.details[k]!.desc))
   const mcpWorked = byConnection.filter(k => mcpConnected(tools.details[k]!.connection!.state))
   const mcpSetUp = byConnection.filter(k => !mcpConnected(tools.details[k]!.connection!.state))

@@ -1,6 +1,6 @@
 // Routes 160 and 167 with a fake ConnectGateway. The handlers touch no D1 row, so nothing here
 // opens a store. Every expected value is written by hand. Ways they can fail, written first:
-//  1. an Admin, a Member or a service caller reaches the hub (the matrix refuses first; each handler again);
+//  1. a Member or a service caller reaches the hub (the matrix refuses first; each handler again), or an Admin can't;
 //  2. a build with the switch off asks the hub anything, or reads the body first;
 //  3. a hub refusal reaches the API as something other than one listed reason: a reason the list doesn't hold, or the
 //     hub's message (what a server said) echoed;
@@ -65,15 +65,19 @@ describe('route 160, detect', () => {
     expect(f.seen).toEqual([{ method: 'detectConnection', scope: { kind: 'server', job: 'tool_connections.detect', requestId: 'req-test' }, req: { actor: { kind: 'inhouse', memberId: 'mem_ih_1' }, url: 'https://tool.example.com/mcp' } }])
   })
 
-  it('an Admin, a Member and a service caller are refused (403) and the hub is never asked (failure 1)', async () => {
+  it('a Member and a service caller are refused (403) and the hub is never asked; an Admin asks it as an Admin (failure 1)', async () => {
     const h = detectHandlers(ON)
-    for (const p of [admin, member, smoke]) {
+    for (const p of [member, smoke]) {
       const f = fakeHub()
       const r = await h.detect(call(f.hub, p, { body: { url: 'https://tool.example.com/mcp' } }))
       expect(r.status, p.kind).toBe(403)
       expect(await json(r)).toEqual({ error: { code: 'forbidden' } })
       expect(f.seen).toEqual([])
     }
+    const f = fakeHub()
+    const r = await h.detect(call(f.hub, admin, { body: { url: 'https://tool.example.com/mcp' } }))
+    expect(r.status).toBe(200)
+    expect(f.seen.map(x => (x.req as { actor: unknown }).actor)).toEqual([{ kind: 'admin', memberId: 'mem_admin_1' }])
   })
 
   it('a build with the switch off refuses first: 403 `connections_off`, the body unread, the hub unasked (failure 2)', async () => {
@@ -132,12 +136,15 @@ describe('route 167, the connection check', () => {
     expect(f.seen).toEqual([{ method: 'checkConnection', scope: { kind: 'server', job: 'tool_connections.check', requestId: 'req-test' }, req: { actor: { kind: 'inhouse', memberId: 'mem_ih_1' }, accountId: ID } }])
   })
 
-  it('an Admin, a Member and a service caller are refused (403), and a build with the switch off first of all', async () => {
-    for (const p of [admin, member, smoke]) {
+  it('a Member and a service caller are refused (403), and a build with the switch off first of all; an Admin checks as an Admin', async () => {
+    for (const p of [member, smoke]) {
       const f = fakeHub()
       expect((await detectHandlers(ON).check(call(f.hub, p, { params: { id: ID } }))).status, p.kind).toBe(403)
       expect(f.seen).toEqual([])
     }
+    const byAdmin = fakeHub()
+    expect((await detectHandlers(ON).check(call(byAdmin.hub, admin, { params: { id: ID } }))).status).toBe(200)
+    expect(byAdmin.seen.map(x => (x.req as { actor: unknown }).actor)).toEqual([{ kind: 'admin', memberId: 'mem_admin_1' }])
     const f = fakeHub()
     const r = await detectHandlers(OFF).check(call(f.hub, inhouse, { params: { id: ID } }, {}))
     expect(r.status).toBe(403)

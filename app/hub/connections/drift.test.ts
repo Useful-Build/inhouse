@@ -42,7 +42,7 @@ const reached = (url: string) => {
 const count = (url: string, rpc: string) => reached(url).filter(e => e.rpc === rpc).length
 
 async function prepare(url: string, path: 'none' | 'key' = 'none') {
-  const p = await G.prepareConnection(w.deps(), server, { actor: inhouse, slug: 'helpdesk', adminMaySignIn: false, binding: binding(url, { path }) })
+  const p = await G.prepareConnection(w.deps(), server, { actor: inhouse, slug: 'helpdesk', binding: binding(url, { path }) })
   expect(p.ok, JSON.stringify(p)).toBe(true)
   if (path === 'key') w.hooks.credentialFor = KEY_HOOK
 }
