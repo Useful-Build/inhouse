@@ -46,7 +46,7 @@
       "opens": "Approvals"
     },
     {
-      "text": "A connected tool changed. Your agent won't use it until an admin reviews it",
+      "text": "A connected tool changed. Your Inhouse agent won't use it until an admin reviews it",
       "who": "Inhouse",
       "at": "-1d 08:20",
       "unread": false,

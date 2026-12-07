@@ -29,17 +29,17 @@ function amount(r: CeilingRow, v: number): string {
 }
 
 /**
- * The limits in force, the parts of one quiet line ("200 orders a day", "100 per request", "asks above 5", "500 per batch"),
+ * The limits in force, the parts of one quiet line ("200 orders a day", "100 per action", "approval above 5", "500 per batch"),
  * only the ones that apply. A refund's single limit is its largest.
  */
 export function limitParts(r: CeilingRow): string[] {
   const perRequest = r.measure.kind === 'money'
     ? `${amount(r, r.unitsMax)} largest refund`
-    : `${r.applies.perDay ? n(r.unitsMax) : amount(r, r.unitsMax)} per request`
+    : `${r.applies.perDay ? n(r.unitsMax) : amount(r, r.unitsMax)} per action`
   return [
     ...(r.applies.perDay ? [`${amount(r, r.perDayMax)} a day`] : []),
     perRequest,
-    ...(r.applies.batch ? [`asks above ${n(r.bulkThreshold)}`, `${n(r.batchMax)} per batch`] : []),
+    ...(r.applies.batch ? [`approval above ${n(r.bulkThreshold)}`, `${n(r.batchMax)} per batch`] : []),
   ]
 }
 
@@ -64,10 +64,10 @@ function whyOf(r: CeilingRow): string | null {
  */
 export function approvalFact(r: CeilingRow): { short: string | null; long: string } {
   const why = whyOf(r)
-  const because = why === null ? '' : ` Because ${why}.`
-  if (r.approverKind === 'admins') return { short: 'Admin approves each one', long: `An admin approves every one.${because}` }
-  if (why !== null) return { short: 'Asks every time', long: `The person who asked approves every one.${because}` }
-  return { short: null, long: 'The person who asked approves it, or picks Always allow.' }
+  const because = why === null ? '.' : ` because ${why}.`
+  if (r.approverKind === 'admins') return { short: 'Admin approves each one', long: `An admin must approve this every time${because}` }
+  if (why !== null) return { short: 'Approval each time', long: `The person who asked must approve this every time${because}` }
+  return { short: null, long: 'The person who asked approves it first or turns on auto-approval.' }
 }
 
 /** One field of an action's editor: what it sets, its label and help, its bounds, how the stored value shows in it and reads back. */
@@ -116,8 +116,9 @@ const whole = (max: number) => ({
 function limitField(r: CeilingRow, key: 'perDayMax' | 'unitsMax'): CeilingField {
   const max = CEILING_BOUNDS.limit
   const refund = r.measure.kind === 'money' && key === 'unitsMax'
-  const label = key === 'perDayMax' ? 'Daily limit' : refund ? 'Largest refund' : 'Per request'
-  const help = key === 'perDayMax' ? 'Most a day under Always allow, for the whole team.' : refund ? 'Any refund over this is refused.' : "Most in one request, however it's approved."
+  const units = r.measure.kind === 'count' ? r.measure.label : 'amount'
+  const label = key === 'perDayMax' ? `Daily auto-approval limit (${units}, whole team)` : refund ? 'Largest refund' : `Max ${units} per action`
+  const help = key === 'perDayMax' ? 'Most a day with auto-approval, for the whole team.' : refund ? 'Any refund over this is refused.' : "Most in one action, however it's approved."
   if (r.measure.kind === 'count') return { key, label, help, suffix: r.measure.label, max, ...whole(max) }
   const currency = r.measure.currency
   if (!currency) return { key, label, help, suffix: "in the smallest unit of the shop's currency", max, ...whole(max) }
@@ -147,8 +148,8 @@ export function fieldsOf(r: CeilingRow): CeilingField[] {
     ...(r.applies.perDay ? [limitField(r, 'perDayMax')] : []),
     limitField(r, 'unitsMax'),
     ...(r.applies.batch ? [
-      { key: 'bulkThreshold' as const, label: 'Always ask above', help: 'More than this at once always asks first, even with Always allow.', suffix: 'at once', max: CEILING_BOUNDS.bulkThreshold, ...whole(CEILING_BOUNDS.bulkThreshold) },
-      { key: 'batchMax' as const, label: 'Batch size', help: 'Most items one approval can hold.', suffix: 'items', max: CEILING_BOUNDS.batch, ...whole(CEILING_BOUNDS.batch) },
+      { key: 'bulkThreshold' as const, label: 'Require approval above this count', help: 'More than this at once always needs approval, even with auto-approval.', suffix: 'at once', max: CEILING_BOUNDS.bulkThreshold, ...whole(CEILING_BOUNDS.bulkThreshold) },
+      { key: 'batchMax' as const, label: 'Max per batch', help: 'Most items one approval can hold.', suffix: 'items', max: CEILING_BOUNDS.batch, ...whole(CEILING_BOUNDS.batch) },
     ] : []),
   ]
 }
@@ -170,7 +171,7 @@ export function readValues(r: CeilingRow, enabled: boolean, typed: Partial<Recor
   return { ok: out }
 }
 
-/** Whether `next` takes anything away from `prev`: switching off, or any smaller limit (it ends every Always allow under it). */
+/** Whether `next` takes anything away from `prev`: switching off, or any smaller limit (it removes every auto-approval under it). */
 export const lowers = (prev: CeilingValues, next: CeilingValues): boolean =>
   (prev.enabled && !next.enabled) || next.perDayMax < prev.perDayMax || next.unitsMax < prev.unitsMax || next.bulkThreshold < prev.bulkThreshold || next.batchMax < prev.batchMax
 

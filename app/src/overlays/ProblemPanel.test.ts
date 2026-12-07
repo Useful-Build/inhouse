@@ -72,7 +72,7 @@ describe('an Approve the agent refuses while it is paused', () => {
       await vi.advanceTimersByTimeAsync(0)
     } finally { vi.useRealTimers() }
     await open('stuck')
-    expect(document.body.textContent).toContain('The agent was paused, so this needs your OK again.')
+    expect(document.body.textContent).toContain('The agent was paused, so this needs your approval again.')
     expect(button('Approve and post')).not.toBeNull()
   })
 })

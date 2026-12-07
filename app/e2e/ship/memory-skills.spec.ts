@@ -370,7 +370,7 @@ test('S5: An Admin turns "Require approval for all team rules" off and a team fa
       // A team page is read-only on a phone ("Change these on a computer"): the switch is shown as its value, so the
       // phone run shows that, and turns the setting off as the API does (the desktop run clicks the switch).
       await expect(switchOf(admin, 'Require approval for all team rules')).toHaveCount(0)
-      await expect(main(admin).getByRole('note')).toContainText('Change these on a computer.')
+      await expect(main(admin).getByRole('note')).toContainText('Open Inhouse on a computer to change these settings.')
       await expect(row(admin, 'Require approval for all team rules').locator('.text-foreground-2')).toHaveText('On')
       await setSwitch(request, adminActor, 'brand', 'm:ask', false)
       await admin.reload()

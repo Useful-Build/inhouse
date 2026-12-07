@@ -286,7 +286,7 @@ test('Usage: the month picker lists this month, the chart ends today; Today sort
   // One bar a day up to today, Mon, Nov 16, and the projection follows them: $78.40 over 16 days is about $147.
   await expect(page.locator('[data-usage-bar]')).toHaveCount(16)
   await expect(page.locator('[data-usage-bar]').last()).toHaveAccessibleName('Nov 16: $2.40')
-  await expect(page.getByText('On track for about $147 this month, under your cap')).toBeVisible()
+  await expect(page.getByText('On track for about $147 this month, under your limit')).toBeVisible()
   // November is the first month with spend, the only one: a picker with one month offers no choice, so there is none.
   await expect(page.getByRole('combobox', { name: /^Month/ })).toHaveCount(0)
   await shot(page, 'usage-november')

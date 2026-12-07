@@ -25,7 +25,7 @@ export const FAILURE_TEXT: Record<TurnFailure, string> = {
   // Only the model gate fails a turn for the cap (S-45): its next step's worst case didn't fit what's left this month, or
   // the answer was cut short at it. These words name no model: `failureText` adds the cheaper mode when the server named
   // one. A turn refused at the cap itself is cancelled instead (CANCELLED_TEXT).
-  [FAIL.capReached]: "There isn't enough left of this month's spending cap, so this answer stopped. An Admin can raise the monthly cap in Settings.",
+  [FAIL.capReached]: "There isn't enough left of this month's spending limit, so this answer stopped. An admin can raise the monthly spending limit in Settings.",
   [FAIL.budgetBusy]: "This answer waited for others to finish and didn't get its turn. Try again in a minute.",
   [FAIL.poolFull]: 'Your Inhouse agent is busy right now. Try again in a moment.',
   [FAIL.unknown]: RUN_FAILED,
@@ -42,7 +42,7 @@ export const FAILURE_TEXT: Record<TurnFailure, string> = {
  */
 export function failureText(reason: TurnFailure, cheaper: string | undefined): string {
   if (reason === FAIL.capReached && cheaper !== undefined) {
-    return `There isn't enough left of this month's spending cap for this model, so this answer stopped. Pick a cheaper model, like ${cheaper}, and ask again, or an Admin can raise the monthly cap in Settings.`
+    return `There isn't enough left of this month's spending limit for this model, so this answer stopped. Pick a cheaper model, like ${cheaper}, and ask again, or an admin can raise the monthly spending limit in Settings.`
   }
   return FAILURE_TEXT[reason] ?? RUN_FAILED
 }
@@ -83,7 +83,7 @@ export const CANCELLED_TEXT: Record<(typeof CANCEL)[keyof typeof CANCEL], string
   [CANCEL.paused]: 'Your Inhouse agent was paused, so this question was not asked.',
   [CANCEL.removed]: null,
   [CANCEL.deleted]: null,
-  [CANCEL.capReached]: "Your team has reached its spending cap, so this answer didn't run.",
+  [CANCEL.capReached]: "Your team has reached its spending limit, so this answer didn't run.",
   [CANCEL.poolFull]: FAILURE_TEXT[FAIL.poolFull],
   [CANCEL.sessionUnusable]: "This chat's memory couldn't be saved, so this question was not asked.",
   // Only a job's turn is cancelled for its job budget (Stage 1, N5); the job's own end says why. Jobs are off until M1-P.

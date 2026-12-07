@@ -145,7 +145,7 @@ test('Settings reach other screens: model, spending cap, alert level and member 
   await page.getByRole('textbox', { name: 'Monthly spending limit' }).blur()
   await page.goto('/?demo#/usage')
   await expect(page.getByText('$78.40 of $50', { exact: true })).toBeVisible()
-  await expect(page.getByText('Cap reached with 14 days of the month left')).toBeVisible()
+  await expect(page.getByText('Spending limit reached with 14 days of the month left')).toBeVisible()
   await expect(page.getByText(/On track/)).toHaveCount(0)
   await keep(page, 'usage-1440', true)
   // November is the first month with spend (the first tool was connected on Nov 2), the only one: no month picker.

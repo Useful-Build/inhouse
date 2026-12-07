@@ -16,7 +16,7 @@ import type { Req, Routes } from './testing/fake-server'
 
 const NOW = Date.UTC(2026, 5, 1, 12)
 const at = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
-const OURS = { n: 'pdf', d: 'Makes a PDF.', icon: 'picture_as_pdf', need: 0, by: 'Inhouse team', used: '' }
+const OURS = { n: 'pdf', d: 'Makes a PDF.', icon: 'picture_as_pdf', need: 0, by: 'Inhouse', used: '' }
 const brand = (o: Record<string, unknown> = {}) => ({
   n: 'weekly-report', d: 'Writes the weekly report.', icon: 'menu_book', need: 0, by: 'Dana Example', used: '', mine: true,
   updatedAt: at(NOW - 60_000), id: 'bs_AAAAAAAAAAAAAAAAAAAAAA', rev: 2, canChange: true, ...o,
@@ -221,7 +221,7 @@ describe('the client: skills', () => {
     expect(calls.map(c => c.path)).toContain('/api/skills')
     expect(calls.some(c => c.path.startsWith('/api/skills/'))).toBe(false)
     expect(agent.read().skills.map(s => [s.n, s.by, s.canChange])).toEqual([
-      ['pdf', 'Inhouse team', undefined],
+      ['pdf', 'Inhouse', undefined],
       ['weekly-report', 'Dana Example', false],
     ])
   })

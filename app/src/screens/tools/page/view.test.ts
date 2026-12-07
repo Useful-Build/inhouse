@@ -99,7 +99,7 @@ describe('the one notice', () => {
   test('"Tools changed" holds back only what changed, counts it, and says who checks it; an Admin gets "Review the change"', () => {
     const one = noticeOf('member', conn('live', 'signin', true, 1), 'Kestrel Desk')!
     expect(one.title).toBe("One tool changed, so it's hidden")
-    expect(one.text).toContain("Your agent won't use it until an admin checks the change")
+    expect(one.text).toContain("Your Inhouse agent won't use it until an admin checks the change")
     expect(one.text).toContain('Everything else works as before')
     expect(one).toMatchObject({ ask: 'none', who: 'Ask an admin to review it.' })
     expect(noticeOf('member', conn('live', 'signin', true, 3), 'Kestrel Desk')!.title).toBe("3 tools changed, so they're hidden")

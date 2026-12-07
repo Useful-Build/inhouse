@@ -69,7 +69,7 @@ export const NOTICE_TEMPLATES: Readonly<Record<string, NoticeTemplate>> = {
   // A connected tool an Admin confirmed changed, left the list or broke its bounds, so the
   // hub hides it. To the admins, once per change (the sync, db/tool-connections.ts). Nothing from the server's text.
   connection_tool_changed: {
-    source: 'connections', text: "A connected tool changed. Your agent won't use it until an admin reviews it", who: 'Inhouse', fields: {},
+    source: 'connections', text: "A connected tool changed. Your Inhouse agent won't use it until an admin reviews it", who: 'Inhouse', fields: {},
   },
   // The Admin's credential step. To the admins: a tool the Inhouse team prepared waits for an admin's
   // sign-in or key; and an admin gave it, so the Inhouse team reviews its tools next (db/tool-connections.ts).

@@ -220,7 +220,7 @@ test("Phone: Usage shows the capped state for a low saved cap, and there's no mo
   await page.setViewportSize({ width: 390, height: 844 })
   await page.evaluate(() => { location.hash = '#/usage' })
   await expect(page.getByText('$78.40 of $50', { exact: true })).toBeVisible()
-  await expect(page.getByText('Cap reached with 14 days of the month left')).toBeVisible()
+  await expect(page.getByText('Spending limit reached with 14 days of the month left')).toBeVisible()
   // November is the first month with spend (the first tool was connected on Nov 2), the only one: no month picker.
   await expect(page.getByRole('combobox', { name: /^Month/ })).toHaveCount(0)
   await noSidewaysScroll(page)

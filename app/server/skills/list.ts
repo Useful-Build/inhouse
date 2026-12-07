@@ -34,7 +34,7 @@ export function changedAtMs(name: string, changes: Readonly<Record<string, { cha
 /** One of our skills in the page's list shape, from what its file says. */
 export const skillDefOf = (s: { name: string; description: string }, changes?: Readonly<Record<string, { changedOn: string }>>): SkillDef => {
   const ms = changedAtMs(s.name, changes)
-  return { n: s.name, d: s.description, icon: Object.hasOwn(ICONS, s.name) ? ICONS[s.name]! : DEFAULT_ICON, need: 0, by: 'Inhouse team', used: '', updatedAt: { iso: new Date(ms).toISOString(), ms } }
+  return { n: s.name, d: s.description, icon: Object.hasOwn(ICONS, s.name) ? ICONS[s.name]! : DEFAULT_ICON, need: 0, by: 'Inhouse', used: '', updatedAt: { iso: new Date(ms).toISOString(), ms } }
 }
 
 export const SKILLS: readonly SkillDef[] = BUILT_IN_SKILLS.map(s => skillDefOf(s))

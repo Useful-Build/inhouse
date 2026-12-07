@@ -76,7 +76,7 @@
       ],
       "read": "Orders, products, inventory, customers and discounts",
       "draft": "Tag orders, add or remove stock, draft orders and refunds",
-      "run": "Nothing. Every change waits for your OK.",
+      "run": "Nothing. Every change waits for your approval.",
       "acts": true,
       "conn": "Custom app on your Shopify store, built for you by Inhouse support",
       "site": "shopify.com",

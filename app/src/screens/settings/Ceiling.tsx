@@ -105,7 +105,7 @@ export function Ceiling() {
                       </div>
                       {editable && (
                         <Button variant="ghost" size="sm" aria-expanded={open} aria-label={`Edit limits: ${r.title}`} onClick={() => setEditing(open ? null : r.operation)}>
-                          <Icon name="edit" size={16} />Edit
+                          <Icon name="edit" size={16} />Edit limits
                         </Button>
                       )}
                       <Switch on={r.enabled} label={r.title} onChange={editable && !busy ? () => {
@@ -128,7 +128,7 @@ export function Ceiling() {
       {turningOff && (
         <Confirm label={`Turn off “${turningOff.title}”?`} title={`Turn off “${turningOff.title}”?`} action="Turn off" onCancel={() => setTurningOff(null)}
           onConfirm={() => { const r = turningOff; setTurningOff(null); void save(r, { ...valuesOf(r), enabled: false }, `${r.title} is off.`) }}>
-          {`Your Inhouse agent stops doing this and nothing waiting for approval goes out.${approvalFact(turningOff).short === null ? ' Every Always allow for it ends.' : ''}`}
+          {`Your Inhouse agent stops doing this and nothing waiting for approval goes out.${approvalFact(turningOff).short === null ? ' Existing auto-approvals for it are removed. People will be asked again.' : ''}`}
         </Confirm>
       )}
     </div>
@@ -180,7 +180,7 @@ function Editor({ row, busy, onClose, onSave }: { row: CeilingRow; busy: boolean
       <p className="m-0 flex items-start gap-2 text-sm text-pretty text-foreground-3"><Icon name="info" size={16} className="mt-0.5 flex-none" />{fact.long}</p>
       <div className="flex flex-wrap items-center justify-end gap-2">
         {'ok' in next && lowers(prev, next.ok) && (
-          <p role="note" className="m-0 mr-auto flex items-start gap-2 text-sm text-pretty text-foreground-3"><Icon name="error" size={16} className="mt-0.5 flex-none" />Lowering a limit ends every Always allow for this action.</p>
+          <p role="note" className="m-0 mr-auto flex items-start gap-2 text-sm text-pretty text-foreground-3"><Icon name="error" size={16} className="mt-0.5 flex-none" />Lowering a limit removes existing auto-approvals for this action. People will be asked again.</p>
         )}
         <Button variant="outline" size="lg" type="button" onClick={onClose}>Cancel</Button>
         <Button size="lg" type="submit" disabled={busy || ('ok' in next && !changed)}>Save changes</Button>

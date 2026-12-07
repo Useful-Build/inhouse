@@ -58,7 +58,7 @@ const CLOSE = 'Use larkdesk_close_ticket in Larkdesk'
 const SENT_TEXT = 'Sent.'
 const FAILED_TEXT = 'It didn’t go out.'
 const NEEDS_CHECK_TEXT = 'It isn’t clear whether this went out. Check in the tool, then say whether it did.'
-const LAPSE_TEXT = { paused: 'The agent was paused, so this needs your OK again.', permission_removed: 'The permission was removed, so this needs your OK again.', channel_not_listed: 'The channel isn’t listed any more, so this needs your OK again.' }
+const LAPSE_TEXT = { paused: 'The agent was paused, so this needs your approval again.', permission_removed: 'The permission was removed, so this needs your approval again.', channel_not_listed: 'The channel isn’t listed any more, so this needs your approval again.' }
 const refused = (run: () => unknown) => { try { run() } catch (e) { return e as AgentError } throw new Error('not refused') }
 
 describe('the demo actions', () => {
@@ -241,7 +241,7 @@ describe('the write on an unreviewed tool (M4-U2b)', () => {
       a.handOver()
       expect(a.get(mine.id)).toMatchObject({ state: 'approved', approverKind: 'person' })
       tick(DEMO_HOLD_MS)
-      expect(a.get(mine.id)).toMatchObject({ state: 'waiting', lapsed: 'The approver can no longer approve this, so it needs an OK again.', approverKind: 'admins', waitingFor: 'an admin', can: { approve: false, withdraw: true } })
+      expect(a.get(mine.id)).toMatchObject({ state: 'waiting', lapsed: 'The approver can no longer approve this, so it needs approval again.', approverKind: 'admins', waitingFor: 'an admin', can: { approve: false, withdraw: true } })
       mark('mcp:larkdesk')
       expect(a.get(mine.id)).toMatchObject({ approverKind: 'admins' })
     }
@@ -255,7 +255,7 @@ describe('the write on an unreviewed tool (M4-U2b)', () => {
       mark('mcp:larkdesk')
       a.handOver()
       tick(DEMO_HOLD_MS)
-      expect(a.get(mine.id)).toMatchObject({ state: 'waiting', lapsed: 'The approver can no longer approve this, so it needs an OK again.', approverKind: 'admins' })
+      expect(a.get(mine.id)).toMatchObject({ state: 'waiting', lapsed: 'The approver can no longer approve this, so it needs approval again.', approverKind: 'admins' })
     }
   })
   test('the same tool saved again while it waits is a new revision: it goes to the admins (PR #915 GPT H2)', () => {

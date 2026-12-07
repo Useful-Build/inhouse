@@ -1,4 +1,4 @@
-// "How your agent worked it out": a run's steps as plain sentences for the Activity sheet. A brand operator reads what
+// "How your Inhouse agent worked it out": a run's steps as plain sentences for the Activity sheet. A brand operator reads what
 // the agent did, never how: no timings, costs, token counts or model names (DESIGN.md, "Who it's for").
 import type { Trace, TraceStep } from '../../agent/types'
 import { isWrite, splitStep } from '../chat/step-data'

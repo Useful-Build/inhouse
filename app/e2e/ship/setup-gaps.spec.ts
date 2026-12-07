@@ -54,7 +54,7 @@ test('S2: Memory: forget a personal memory line, Undo brings it back', async ({ 
   await forgets.first().click()
   await expect(line).toHaveCount(0)
   await expect(forgets).toHaveCount(2)
-  const forgotten = toast(page, 'Forgotten. Your Inhouse agent will no longer use this.')
+  const forgotten = toast(page, "Forgotten. Your Inhouse agent won't use this any more.")
   await expect(forgotten).toBeVisible()
   await forgotten.getByRole('button', { name: 'Undo' }).click()
   await expect(line).toBeVisible()
@@ -67,7 +67,7 @@ test('S3: Inhouse agent: change which websites it can read, then Open team memor
   await pickPage(page, 'Inhouse agent')
   if (phone()) {
     // Team pages are read-only on a phone: the reach shows as text.
-    await expect(page.getByRole('note')).toContainText('Change these on a computer.')
+    await expect(page.getByRole('note')).toContainText('Open Inhouse on a computer to change these settings.')
     await expect(main(page).getByText('Only the listed websites')).toBeVisible()
   } else {
     await combo(page, 'Which websites it can read: Only the listed websites').click()
@@ -85,7 +85,7 @@ test('S4: Data and privacy: change how long chats are kept; the delete row names
   await pickPage(page, 'Data and privacy')
   if (phone()) {
     // Retention reads as text on a phone.
-    await expect(page.getByRole('note')).toContainText('Change these on a computer.')
+    await expect(page.getByRole('note')).toContainText('Open Inhouse on a computer to change these settings.')
     // The Chats row: the innermost block holding both its label and a retention value (no styling classes).
     const chatsRow = main(page).locator('div').filter({ has: page.getByText('Chats', { exact: true }) }).filter({ hasText: /\d+ months|Until deleted/ }).last()
     await expect(chatsRow).not.toContainText('Audit log') // the row itself, not the card around every row

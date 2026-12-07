@@ -502,7 +502,7 @@ describe('who approves its changes (Stage 2 S-40)', () => {
     fake.me = { name: 'Max', can: MEMBER }
     await show({ state: 'live' })
     expect(sw()).toBeNull()
-    expect(row()!.textContent).toBe("An admin approves changesEach change in Kestrel Desk waits for an admin's OK.")
+    expect(row()!.textContent).toBe("An admin approves changesEach change in Kestrel Desk waits for an admin's approval.")
     fake.settings = { 't:mcp_member_approve': 'mcp:kestreldesk' }
     await show({ state: 'live' })
     expect(row()!.textContent).toBe('You can approve changesYou approve your own changes in Kestrel Desk. Each one still shows its card first.')

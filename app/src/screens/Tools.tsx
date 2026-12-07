@@ -133,7 +133,7 @@ export function Tools() {
       {/* The connections by address couldn't be read just now: the list below is the built-in tools only, and says so. */}
       {tools.connectionsUnreadable === true && (
         <p role="status" data-connections-unreadable className="mb-4.5 text-sm text-pretty text-warning-text">
-          {"We couldn't read the tools connected by address, so they aren't listed here. Reload to try again."}
+          {"We couldn't read your custom tools, so they aren't listed here. Reload to try again."}
         </p>
       )}
 

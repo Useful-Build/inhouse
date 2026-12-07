@@ -70,7 +70,7 @@ test.describe('Actions and limits', () => {
     await expect(row.getByRole('switch', { name: TITLE })).toBeChecked()
 
     await row.getByRole('button', { name: `Edit limits: ${TITLE}` }).click()
-    const daily = row.getByRole('textbox', { name: 'Daily limit' })
+    const daily = row.getByRole('textbox', { name: /^Daily auto-approval limit/ })
     await expect(row.getByRole('button', { name: 'Save changes' })).toBeDisabled()
     await daily.fill('20')
     await checkBothThemes(page, 'ceiling-edit')
@@ -81,8 +81,8 @@ test.describe('Actions and limits', () => {
 
     // Lowering: the editor says what it ends before the save.
     await row.getByRole('button', { name: `Edit limits: ${TITLE}` }).click()
-    await row.getByRole('textbox', { name: 'Daily limit' }).fill('10')
-    await expect(row.getByRole('note')).toHaveText('Lowering a limit ends every Always allow for this action.')
+    await row.getByRole('textbox', { name: /^Daily auto-approval limit/ }).fill('10')
+    await expect(row.getByRole('note')).toHaveText('Lowering a limit removes existing auto-approvals for this action. People will be asked again.')
     await row.getByRole('button', { name: 'Save changes' }).click()
     await expect(row).toContainText('10 draft orders a day')
 

@@ -71,7 +71,7 @@ const reads = (o: { me?: unknown; members?: unknown[]; settings?: Record<string,
   'GET /api/library?limit=100': { body: { items: [], nextCursor: null } },
   // Route 52.
   'GET /api/routines': { body: { routines: [], deleted: [], enabled: {} } },
-  'GET /api/skills': { body: [{ n: 'pdf', d: 'Makes a PDF.', icon: 'picture_as_pdf', need: 0, by: 'Inhouse team', used: '' }] },
+  'GET /api/skills': { body: [{ n: 'pdf', d: 'Makes a PDF.', icon: 'picture_as_pdf', need: 0, by: 'Inhouse', used: '' }] },
   // Route 57.
   'GET /api/today': { body: { items: [], aside: {}, newAt: {}, check: { lastAt: null, nextAt: null }, summary: null } },
   // The Tools page.

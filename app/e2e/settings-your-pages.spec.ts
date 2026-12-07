@@ -53,7 +53,7 @@ test('Memory: Forget (with Undo) and the learn switch work, survive a reload and
   await forgets.first().click()
   await expect(main(page).getByText(PERSONAL[0], { exact: true })).toHaveCount(0)
   await expect(forgets).toHaveCount(2)
-  const forgotten = toast(page, 'Forgotten. Your Inhouse agent will no longer use this.')
+  const forgotten = toast(page, "Forgotten. Your Inhouse agent won't use this any more.")
   await expect(forgotten).toBeVisible()
   await forgotten.getByRole('button', { name: 'Undo' }).click()
   await expect(main(page).getByText(PERSONAL[0], { exact: true })).toBeVisible()

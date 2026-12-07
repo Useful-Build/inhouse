@@ -40,7 +40,7 @@ export function Approvals() {
     patch({ editing: id })
   }
   const { noData, isLoading } = flags(ctx)
-  // The drafts are the demo's drafted fixes (the product's server cards have none), from Act: they wait under Needs your OK.
+  // The drafts are the demo's drafted fixes (the product's server cards have none), from Act: they wait under Needs your approval.
   const draftsGate = gateOf(ctx.data, 'problems')
   const draftsShown = ctx.S >= 1 && !noData && draftsGate.state === 'ready'
   const drafts = draftsShown ? pending : []
@@ -58,7 +58,7 @@ export function Approvals() {
 
   return (
     <Page>
-      <PageHeader title="Approvals" description="Answer questions and review actions your agent wants to take. Nothing changes until someone says yes." />
+      <PageHeader title="Approvals" description="Answer questions and review actions your Inhouse agent wants to take. Nothing changes until someone says yes." />
       <AskSections asks={asks} draftCount={drafts.length} okActions={drafts.length > 0 && phone ? approveAll || undefined : undefined}
         drafts={drafts.length > 0 && <>
         {!phone && approveAll && <div data-approve-all className="flex justify-end">{approveAll}</div>}
@@ -169,7 +169,7 @@ export function Approvals() {
       {nothing && (
         <div role="status" data-approvals-empty className="mt-7.5 flex flex-col items-center rounded-2xl border border-border bg-card px-5.5 py-14 text-center">
           <h2 className="text-xl font-semibold tracking-card">Nothing is waiting for you.</h2>
-          <p className="m-0 mt-2 max-w-reading-measure text-base text-pretty text-foreground-3">When your agent wants to change something, or needs an answer, it asks here first.</p>
+          <p className="m-0 mt-2 max-w-reading-measure text-base text-pretty text-foreground-3">When your Inhouse agent wants to change something, or needs an answer, it asks here first.</p>
           <Button variant="outline" size="lg" className={cn('mt-5', tap)} onClick={() => go('today')}>Back to Today</Button>
         </div>
       )}

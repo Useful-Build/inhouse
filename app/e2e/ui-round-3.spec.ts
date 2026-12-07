@@ -178,7 +178,7 @@ test('Settings: five sections in order, each announced, and no lock for an Admin
     await expect(rows).toHaveCount(pages.length)
     for (const [j, p] of pages.entries()) await expect(rows.nth(j)).toHaveAccessibleName(p)
   }
-  await expect(nav.getByRole('button', { name: 'Admins change these' })).toHaveCount(0)
+  await expect(nav.getByRole('button', { name: 'Only admins can change these. Ask an admin.' })).toHaveCount(0)
 })
 
 test("Account menu and sidebar: the role is a badge beside the name; the collapse button sits in the sidebar's bottom row", async ({ fx, page }) => {

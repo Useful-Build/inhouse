@@ -19,7 +19,7 @@ describe('turn outcomes, each with its own words', () => {
   const CASES: [Extract<ChatEvent, { type: 'turn.finished' }>['reason'], string][] = [
     ['turn_budget', 'This answer reached the spending limit for one answer, so it stopped.'],
     // No cheaper mode named: the turn was already on the cheapest, or it was a routine's or a job's (no picker).
-    ['cap_reached', "There isn't enough left of this month's spending cap, so this answer stopped. An Admin can raise the monthly cap in Settings."],
+    ['cap_reached', "There isn't enough left of this month's spending limit, so this answer stopped. An admin can raise the monthly spending limit in Settings."],
     ['budget_busy', "This answer waited for others to finish and didn't get its turn. Try again in a minute."],
     ['max_turns', 'This answer needed more steps than one answer may take, so it stopped. Ask again to carry on, or ask an admin to raise the limit.'],
     ['pool_full', 'Your Inhouse agent is busy right now. Try again in a moment.'],
@@ -35,7 +35,7 @@ describe('turn outcomes, each with its own words', () => {
   })
   test('cap_reached names the cheaper mode only when the server says there is one', () => {
     const v = run(queued, { type: 'turn.started', turnId: T, model: 'sonnet' }, { type: 'turn.finished', turnId: T, outcome: 'failed', reason: 'cap_reached', cheaper: 'Instant' })
-    expect(lastText(v)).toBe("There isn't enough left of this month's spending cap for this model, so this answer stopped. Pick a cheaper model, like Instant, and ask again, or an Admin can raise the monthly cap in Settings.")
+    expect(lastText(v)).toBe("There isn't enough left of this month's spending limit for this model, so this answer stopped. Pick a cheaper model, like Instant, and ask again, or an admin can raise the monthly spending limit in Settings.")
   })
   test('a turn that fails before it starts still shows what was asked', () => {
     const v = run(queued, { type: 'turn.finished', turnId: T, outcome: 'failed', reason: 'cap_reached' })
@@ -48,7 +48,7 @@ describe('budget_busy waits, it does not fail', () => {
   test('the notice says why and the turn is waiting, not failed', () => {
     const v = run(queued, busy)
     expect(v.budgetWait).toBe(true)
-    expect(v.notice?.text).toBe("You're close to your spending cap, so this answer is waiting for others to finish")
+    expect(v.notice?.text).toBe("You're close to your spending limit, so this answer is waiting for others to finish")
     expect(v.turns[T].state).toBe('queued')
     // U-01: it is the turn that starts next (nothing ahead of it), so its question already shows, once, and it is no chip.
     expect(v.starting).toBe(T)
@@ -67,7 +67,7 @@ describe('budget_busy waits, it does not fail', () => {
 
 describe('notices', () => {
   test('cap_reached and paused say what they are', () => {
-    expect(run({ type: 'notice', code: 'cap_reached' }).notice?.text).toBe('Your team has reached its spending cap.')
+    expect(run({ type: 'notice', code: 'cap_reached' }).notice?.text).toBe('Your team has reached its spending limit.')
     expect(run({ type: 'notice', code: 'paused' }).notice?.text).toBe("Your Inhouse agent is paused, so it can't answer questions until an Admin resumes it.")
   })
   test('a damaged session stays damaged through the run ending and keeps its notice', () => {
@@ -349,7 +349,7 @@ describe('the starting turn and the status line (U-01)', () => {
   })
 
   test('the notices that hold a turn back are said in the status line', () => {
-    expect(statusText(true, run(queued, { type: 'notice', code: 'budget_busy' }))).toBe("You're close to your spending cap, so this answer is waiting for others to finish")
+    expect(statusText(true, run(queued, { type: 'notice', code: 'budget_busy' }))).toBe("You're close to your spending limit, so this answer is waiting for others to finish")
     expect(statusText(true, run(queued, { type: 'notice', code: 'pool_busy' }))).toBe('Your Inhouse agent is busy, so this answer starts in a moment.')
     // A job's own turn: the job's line, from the event's source.
     const job: ChatEvent = { type: 'turn.queued', turnId: T2, messageId: `${T2}.u`, text: '', attachments: [], priority: 'next', by: 'm_sam', source: 'job' }
@@ -366,7 +366,7 @@ describe('the starting turn and the status line (U-01)', () => {
       fc.record({ k: fc.constant('step' as const), t: fc.constantFrom(...turns), label: fc.constantFrom('Searching memory', 'Reading Shopify', 'Using a tool') }),
       fc.record({ k: fc.constant('notice' as const), code: fc.constantFrom('budget_busy' as const, 'pool_busy' as const, 'cap_reached' as const) }),
     )
-    const NOTICES = new Set(["You're close to your spending cap, so this answer is waiting for others to finish", 'Your Inhouse agent is busy, so this answer starts in a moment.'])
+    const NOTICES = new Set(["You're close to your spending limit, so this answer is waiting for others to finish", 'Your Inhouse agent is busy, so this answer starts in a moment.'])
     fc.assert(fc.property(fc.array(ev, { maxLength: 30 }), list => {
       let v = emptyView()
       let n = 0

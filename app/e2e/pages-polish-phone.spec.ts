@@ -8,7 +8,7 @@ pagesPolish(test, 'phone')
 test('Phone: team settings read as text with a note, your own settings keep their controls, Activity rows fit', async ({ page, fx }) => {
   await fx.seed({})
   await page.goto('/?demo#/settings/team-spend')
-  await expect(page.getByRole('note')).toContainText('Change these on a computer.')
+  await expect(page.getByRole('note')).toContainText('Open Inhouse on a computer to change these settings.')
   await expect(page.getByRole('textbox', { name: 'Monthly spending limit' })).toHaveCount(0)
   await expect(page.getByRole('combobox')).toHaveCount(0)
   await expect(page.locator('main')).toContainText('$250')

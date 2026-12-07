@@ -251,7 +251,7 @@ export function itemStatus(item: Pick<ActionItem, 'state'>): string | null {
 
 /** Items that arrived after the card that was opened (or answered): "12 more arrived while you looked. They wait for their own OK." */
 export function moreArrivedText(n: number): string {
-  return `${fmtCount(n, display())} more arrived while you looked. ${n === 1 ? 'It waits' : 'They wait'} for ${n === 1 ? 'its' : 'their'} own OK.`
+  return `${fmtCount(n, display())} more arrived while you looked. ${n === 1 ? 'It waits' : 'They wait'} for ${n === 1 ? 'its' : 'their'} own approval.`
 }
 
 /**

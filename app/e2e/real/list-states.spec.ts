@@ -1,5 +1,5 @@
 // Lists being read, and lists whose read failed, on the test build (U-03, U-04). The pages are real; the test holds or
-// fails one route at a time with `page.route`. It would fail if: Today showed the day-one screen ("Let's get your agent ready")
+// fails one route at a time with `page.route`. It would fail if: Today showed the day-one screen ("Let's get your Inhouse agent ready")
 // while its lists were still read; a page said "nothing here" while its list was read or after its read failed; a failed
 // read offered no Retry, or Retry didn't load the list; Today drew centred while its lists were read when it last settled
 // docked here, or a layout change remounted the composer (losing its text and focus); or opening a stored chat showed a
@@ -25,7 +25,7 @@ test('Today never shows the day-one screen while its lists are read: the skeleto
   await page.addInitScript(() => {
     const w = window as unknown as { sawSetup: boolean }
     w.sawSetup = false
-    new MutationObserver(() => { if (document.body?.textContent?.includes("Let's get your agent ready")) w.sawSetup = true })
+    new MutationObserver(() => { if (document.body?.textContent?.includes("Let's get your Inhouse agent ready")) w.sawSetup = true })
       .observe(document, { subtree: true, childList: true, characterData: true })
   })
   await open(page, 'admin', '#/today')
@@ -33,7 +33,7 @@ test('Today never shows the day-one screen while its lists are read: the skeleto
     await expect(page.locator('[data-list-loading]').first()).toBeAttached()
     // Read while the lists are still held: once they're in, the test brand (store connected, first check not run yet)
     // rightly shows its checklist (Today redesign, build 1).
-    expect(await page.evaluate(() => (window as unknown as { sawSetup: boolean }).sawSetup), "\"Let's get your agent ready\" showed while the lists were read").toBe(false)
+    expect(await page.evaluate(() => (window as unknown as { sawSetup: boolean }).sawSetup), "\"Let's get your Inhouse agent ready\" showed while the lists were read").toBe(false)
   } finally { releases.forEach(r => r()) }
   await expect(page.locator('[data-list-loading]')).toHaveCount(0)
 })

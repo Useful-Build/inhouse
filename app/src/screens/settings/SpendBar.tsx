@@ -19,7 +19,7 @@ export function SpendBar({ info }: { info: SpendInfo }) {
         <span className="text-2xl font-semibold tracking-stat tabular-nums">{info.spent}</span>
         <span className="text-base text-muted-foreground">spent in {info.month}</span>
       </div>
-      <div role="progressbar" aria-label="Spent this month against your cap" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(meter.fill)}
+      <div role="progressbar" aria-label="Spent this month against your monthly limit" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(meter.fill)}
         aria-valuetext={`${info.spent} spent of your ${info.cap} cap`}
         className="relative mt-4 h-2 rounded-full bg-fill">
         <i data-spend-fill className={cn('absolute inset-y-0 left-0 block rounded-full', meter.reached ? 'bg-destructive' : 'bg-brand')} style={{ width: `${meter.fill}%` }} />

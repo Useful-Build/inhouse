@@ -126,7 +126,7 @@ test.describe('who sees it', () => {
     })
     // A reload, not another goto: the address differs by its hash alone, so a goto would not read the tools again.
     await page.reload()
-    await expect(page.locator('[data-connections-unreadable]')).toHaveText("We couldn't read the tools connected by address, so they aren't listed here. Reload to try again.")
+    await expect(page.locator('[data-connections-unreadable]')).toHaveText("We couldn't read your custom tools, so they aren't listed here. Reload to try again.")
     await checkBothThemes(page, 'tools-unreadable')
   })
 })

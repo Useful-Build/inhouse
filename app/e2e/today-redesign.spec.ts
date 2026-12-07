@@ -48,7 +48,7 @@ async function centreShare(page: Page) {
 
 test('First day: the checklist, no-tools questions with no routine, and "Message Inhouse"', async ({ fx, page }) => {
   await open(page, fx, 'First day')
-  await expect(h1(page)).toContainText("Let's get your agent ready.")
+  await expect(h1(page)).toContainText("Let's get your Inhouse agent ready.")
   const setup = page.locator('[data-setup]')
   await expect(setup).toBeVisible()
   await expect(setup.locator('[data-setup-step]')).toHaveCount(3)
@@ -93,7 +93,7 @@ test('Hide setup: "Start with a question.", lasts through a reload, and both way
   await show.getByRole('button', { name: 'Show setup' }).click()
   await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/today')
   await expect(page.locator('[data-setup]')).toBeVisible()
-  await expect(h1(page)).toContainText("Let's get your agent ready.")
+  await expect(h1(page)).toContainText("Let's get your Inhouse agent ready.")
 
   // And the line under the greeting.
   await page.locator('[data-hide-setup]').click()
@@ -233,14 +233,14 @@ test("Check failed: the amber line with its fix, the last full check's figures, 
 
 test('Approvals: Needs your answer, Needs your OK and Waiting on your team; their counts are the badge', async ({ fx, page }) => {
   await open(page, fx, 'Normal', '#/approvals')
-  await expect(page.locator('main')).toContainText('Answer questions and review actions your agent wants to take. Nothing changes until someone says yes.')
+  await expect(page.locator('main')).toContainText('Answer questions and review actions your Inhouse agent wants to take. Nothing changes until someone says yes.')
   const count = async (id: string) => Number((await page.locator(`#${id}`).innerText()).match(/·\s*(\d+)/)![1])
   await expect(page.locator('#agent-questions')).toContainText('Needs your answer')
-  await expect(page.locator('#agent-actions')).toContainText('Needs your OK')
+  await expect(page.locator('#agent-actions')).toContainText('Needs your approval')
   await expect(page.locator('#agent-team-actions')).toContainText('Waiting on your team')
   const yours = await count('agent-questions') + await count('agent-actions')
   await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /Approvals/ })).toContainText(String(yours))
-  // The demo's drafts sit in Needs your OK, each naming its finding; the About row opens it.
+  // The demo's drafts sit in Needs your approval, each naming its finding; the About row opens it.
   const about = page.locator('section[aria-labelledby=agent-actions] [data-about]')
   await expect(about).toHaveCount(3)
   await about.first().click()

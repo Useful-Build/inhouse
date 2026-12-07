@@ -50,16 +50,16 @@ export const STATES: UiState[] = [
   page_('act-settings-memory', 'Normal', '#/settings/team-memory', 'Suppliers'),
   page_('act-settings-audit', 'Normal', '#/settings/team-audit', 'Audit log'),
   page_('act-settings-data', 'Normal', '#/settings/team-data', 'Data storage'),
-  page_('act-first-day', 'First day', '#/today', "Let's get your agent ready."),
+  page_('act-first-day', 'First day', '#/today', "Let's get your Inhouse agent ready."),
   // Today redesign, build 1: day one with the checklist hidden, the quiet day's figures, and a check that didn't finish.
   page_('act-setup-hidden', 'Setup hidden', '#/today', 'Finish setup', true),
   page_('act-quiet-day', 'Quiet day', '#/today', 'Orders waiting to ship', true),
   page_('act-check-failed', 'Check failed', '#/today', 'Run the check again', true),
   page_('act-loading', 'Loading', '#/today', 'Reading your tools'),
-  page_('act-cap-today', 'Cap reached', '#/today', 'Spending cap reached.'),
+  page_('act-cap-today', 'Cap reached', '#/today', 'Spending limit reached.'),
   page_('act-today', 'Normal', '#/today', '3 things need you today.', true),
-  // The agent's action cards (the demo's batch and a teammate's refund) sit above the drafts, under Needs your OK.
-  page_('act-approvals', 'Normal', '#/approvals', 'Needs your OK', true),
+  // The agent's action cards (the demo's batch and a teammate's refund) sit above the drafts, under Needs your approval.
+  page_('act-approvals', 'Normal', '#/approvals', 'Needs your approval', true),
   // Nothing waits: one line and the way back to Today.
   page_('act-approvals-empty', 'Quiet day', '#/approvals', 'Nothing is waiting for you.', true),
   page_('act-library', 'Normal', '#/library', 'All files', true),
@@ -129,7 +129,7 @@ export const STATES: UiState[] = [
     },
   },
   {
-    name: 'pop-problem-panel', scenario: 'Normal', hash: '#/approvals', ready: 'Needs your OK', a11y: true,
+    name: 'pop-problem-panel', scenario: 'Normal', hash: '#/approvals', ready: 'Needs your approval', a11y: true,
     act: async page => {
       // The payout's post to #ops-alerts in Slack, from its draft's About row on Approvals (drafts left Today in its redesign).
       await page.locator('main [data-about]').filter({ hasText: 'Amazon paid out $1,240 less than expected' }).click()
@@ -147,7 +147,7 @@ export const STATES: UiState[] = [
     // Today once every draft is approved and sent: every card muted (text-done). The approvals are made on the
     // Approvals page under a paused clock, which then runs past the 10-second send hold and its notices, so no toast
     // or "going out" line is left to race the screenshot.
-    name: 'act-today-approved', scenario: 'Normal', hash: '#/approvals', ready: 'Needs your OK', a11y: true,
+    name: 'act-today-approved', scenario: 'Normal', hash: '#/approvals', ready: 'Needs your approval', a11y: true,
     act: async page => {
       // A fixed, believable stamp on every run: the demo clock reads 8:00 AM plus the time since the demo started
       // (saved at the first load). The page clock is set back to that moment and held, so every approval says

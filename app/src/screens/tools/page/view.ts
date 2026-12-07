@@ -93,15 +93,15 @@ export function noticeOf(who: Who, c: Pick<ToolConnectionDetail, 'state' | 'path
       : who === 'admin' ? { ask: 'admin', action, who: null }
         : { ask: 'none', action: null, who: 'Ask an admin.' }
   const lost = STATE[c.state].lost
-  if (lost === 'login') return { icon: 'link_off', title: `${name}'s sign-in ended`, text: `Your agent can't read ${name} until someone signs in again. It picks up where it left off.`, ...askFor('Sign in again') }
-  if (lost === 'key') return { icon: 'shield_lock', title: `${name} stopped accepting the saved key`, text: `Your agent can't read ${name} until there's a new key. Add one from ${name}'s settings and it picks up where it left off.`, ...askFor('Add a new key') }
-  if (lost === 'down') return { icon: 'hourglass_empty', title: `${name} isn't answering`, text: `Your agent can't use ${name} until its tools can be read again. We try again each time the agent needs it.`, ask: 'none', action: null, who: null }
+  if (lost === 'login') return { icon: 'link_off', title: `${name}'s sign-in ended`, text: `Your Inhouse agent can't read ${name} until someone signs in again. It picks up where it left off.`, ...askFor('Sign in again') }
+  if (lost === 'key') return { icon: 'shield_lock', title: `${name} stopped accepting the saved key`, text: `Your Inhouse agent can't read ${name} until there's a new key. Add one from ${name}'s settings and it picks up where it left off.`, ...askFor('Add a new key') }
+  if (lost === 'down') return { icon: 'hourglass_empty', title: `${name} isn't answering`, text: `Your Inhouse agent can't use ${name} until its tools can be read again. We try again each time the agent needs it.`, ask: 'none', action: null, who: null }
   if (c.state === 'live' && c.changed > 0) {
     const n = c.changed
     return {
       icon: 'block',
       title: `${n === 1 ? 'One tool' : `${n} tools`} changed, so ${n === 1 ? "it's" : "they're"} hidden`,
-      text: `${name} changed ${plural(n, 'how a tool works', 'how some tools work')}. Your agent won't use ${plural(n, 'it', 'them')} until an admin checks the change. Everything else works as before.`,
+      text: `${name} changed ${plural(n, 'how a tool works', 'how some tools work')}. Your Inhouse agent won't use ${plural(n, 'it', 'them')} until an admin checks the change. Everything else works as before.`,
       ...(who === 'admin' ? { ask: 'admin' as const, action: 'Review the change', who: null } : { ask: 'none' as const, action: null, who: 'Ask an admin to review it.' }),
     }
   }
@@ -113,8 +113,8 @@ export function settingUp(who: Who, c: Pick<ToolConnectionDetail, 'state' | 'pat
   const s = STATE[c.state]
   if (s.review) {
     return who === 'admin'
-      ? { title: 'Review the tools to finish', text: `${name} is signed in. Check what each tool does and mark the reads. Your agent reads nothing until you do.` }
-      : { title: 'An admin reviews its tools next', text: `${name} is signed in. Your agent reads nothing until an admin has checked what each tool does.` }
+      ? { title: 'Review the tools to finish', text: `${name} is signed in. Check what each tool does and mark the reads. Your Inhouse agent reads nothing until you do.` }
+      : { title: 'An admin reviews its tools next', text: `${name} is signed in. Your Inhouse agent reads nothing until an admin has checked what each tool does.` }
   }
   if (s.first) {
     if (adminSteps(who, c)) return null
@@ -132,7 +132,7 @@ export interface AbilityRow { name: string; title: string; text: string; icon: s
 /** What a row's tag says while the connection can't be read: the tool is held, not off. */
 const HELD: Record<'login' | 'key' | 'down', string> = { login: 'Waiting for a sign-in', key: 'Waiting for a new key', down: 'Unavailable now' }
 
-/** The rows of "what your agent can do", in the order a person reads them: reads, then writes that ask first, then what's held back. */
+/** The rows of "what your Inhouse agent can do", in the order a person reads them: reads, then writes that ask first, then what's held back. */
 export function abilityRows(tools: readonly ConnectionTool[], state: State): AbilityRow[] {
   const lost = STATE[state].lost
   const held = lost !== null ? HELD[lost] : null
@@ -175,5 +175,5 @@ export function membersApproveWords(name: string, on: boolean, mayChange: boolea
   }
   return on
     ? { title: 'You can approve changes', text: `You approve your own changes in ${name}. Each one still shows its card first.` }
-    : { title: 'An admin approves changes', text: `Each change in ${name} waits for an admin's OK.` }
+    : { title: 'An admin approves changes', text: `Each change in ${name} waits for an admin's approval.` }
 }

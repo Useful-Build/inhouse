@@ -122,13 +122,13 @@ describe('Approvals: questions and actions', () => {
   test('Needs your OK counts only the cards this person can act on: their own card with nothing to press is listed, not counted', async () => {
     fake.actions.mockResolvedValue([card(), card({ id: 'ac_HHHHHHHHHHHHHHHHHHHHHH', title: 'Tag order 8', can: NONE })]); fake.questions.mockResolvedValue([])
     await show(createElement(AgentAsks))
-    expect(host.querySelector('#agent-actions')?.textContent).toMatch(/^Needs your OK\W+1$/)
+    expect(host.querySelector('#agent-actions')?.textContent).toMatch(/^Needs your approval\W+1$/)
     expect(host.querySelector('[aria-labelledby="agent-actions"]')?.textContent).toContain('Tag order 8')
   })
   test("an admin sees a member's card apart, under Waiting on your team, saying whose it is", async () => {
     fake.actions.mockResolvedValue([card(), card({ id: 'ac_GGGGGGGGGGGGGGGGGGGGGG', askedBy: 'm_Dana', title: 'Tag order 7', can: NONE })]); fake.questions.mockResolvedValue([])
     await show(createElement(AgentAsks))
-    expect(host.querySelector('#agent-actions')?.textContent).toMatch(/^Needs your OK\W+1$/)
+    expect(host.querySelector('#agent-actions')?.textContent).toMatch(/^Needs your approval\W+1$/)
     expect(host.querySelector('#agent-team-actions')?.textContent).toMatch(/^Waiting on your team\W+1$/)
     const team = host.querySelector('[aria-labelledby="agent-team-actions"]')!
     expect(team.textContent).toContain('Waiting for Dana Kim')
@@ -174,7 +174,7 @@ describe('Approvals: questions and actions', () => {
     fake.actions.mockResolvedValue([card()]); fake.questions.mockResolvedValue([question()])
     await show(createElement(AgentAsks))
     expect(host.querySelector('#agent-questions')?.textContent).toContain('Needs your answer')
-    expect(host.querySelector('#agent-actions')?.textContent).toContain('Needs your OK')
+    expect(host.querySelector('#agent-actions')?.textContent).toContain('Needs your approval')
     // What Approvals read goes to the sidebar's badge too.
     expect(badge.published.at(-1)).toEqual([1, 1])
     expect(host.querySelectorAll('[data-question]')).toHaveLength(1)

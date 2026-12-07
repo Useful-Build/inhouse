@@ -96,7 +96,7 @@ test('S1: Icons draw the same after the font was cut to 84 KB: Today, sidebar, L
   await accountItem(page, 'Your settings')
   await pickPage(page, 'Memory')
   await main(page).getByRole('button', { name: 'Forget', exact: true }).first().click()
-  const forgotten = toast(page, 'Forgotten. Your Inhouse agent will no longer use this.')
+  const forgotten = toast(page, "Forgotten. Your Inhouse agent won't use this any more.")
   await expect(forgotten).toBeVisible()
   // Pointing at the toast holds it, as it would for a person reading it, so it stays while it's checked.
   await forgotten.hover()

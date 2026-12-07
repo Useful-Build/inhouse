@@ -44,7 +44,7 @@ test('Team memory: Forget (with Undo) and the rule switch work, survive a reload
   await forgets.first().click()
   await expect(main(page).getByText(first)).toHaveCount(0)
   await expect(forgets).toHaveCount(6)
-  const forgotten = toast(page, 'Forgotten. Your Inhouse agent will no longer use this.')
+  const forgotten = toast(page, "Forgotten. Your Inhouse agent won't use this any more.")
   await expect(forgotten).toBeVisible()
   await forgotten.getByRole('button', { name: 'Undo' }).click()
   await expect(main(page).getByText(first)).toBeVisible()

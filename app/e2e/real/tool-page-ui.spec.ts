@@ -337,7 +337,7 @@ test.describe('a tool that lost its login, its key or a tool', () => {
     await expect(status(page)).toHaveText('Connected')
     const notice = page.locator('[data-tool-notice]')
     await expect(notice.getByRole('heading', { level: 2, name: "One tool changed, so it's hidden" })).toBeVisible()
-    await expect(notice).toContainText("Your agent won't use it until your Inhouse team checks the change")
+    await expect(notice).toContainText("Your Inhouse agent won't use it until your Inhouse team checks the change")
     await expect(notice).toContainText('Everything else works as before')
     await expect(notice).toContainText('Ask your Inhouse team to review it.')
     await expect(notice.getByRole('button')).toHaveCount(0)

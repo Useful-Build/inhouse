@@ -25,7 +25,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const STEPS: SetupStep[] = [
   { key: 'store', title: 'Connect your store', text: 'Shopify connects from Tools. There is nothing to install.', state: 'todo', note: null, optional: false },
-  { key: 'check', title: 'First check of your store', text: 'Your agent reads orders, stock and refunds, then lists what needs you.', state: 'todo', note: 'After Shopify', optional: false },
+  { key: 'check', title: 'First check of your store', text: 'Your Inhouse agent reads orders, stock and refunds, then lists what needs you.', state: 'todo', note: 'After Shopify', optional: false },
 ]
 
 let root: ReturnType<typeof createRoot> | null = null

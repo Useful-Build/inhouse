@@ -2,7 +2,7 @@
 //  1. the window's bounds drift from the server's, so it offers a value the server refuses (or refuses one it takes);
 //  2. a value that doesn't apply to the operation (a daily count where no grant can cover it, a batch size where calls
 //     never collect) shows or gets checked;
-//  3. the window's "this ends every Always allow" note disagrees with the server's rule for raising `lowered_rev`;
+//  3. the window's "removes existing auto-approvals" note disagrees with the server's rule for raising `lowered_rev`;
 //  4. the menu offers the page to a member (route 150 refuses them).
 import fc from 'fast-check'
 import { describe, expect, it, vi } from 'vitest'
@@ -34,7 +34,7 @@ describe('bounds (failure 1)', () => {
     }))
     expect(readValues(r, true, { perDayMax: '1,200' })).toEqual({ ok: { enabled: true, perDayMax: 1200, unitsMax: 100, bulkThreshold: 5, batchMax: 500 } })
     for (const bad of ['', ' ', '1.5', '1e3', '-1', 'ten']) expect('error' in readValues(r, true, { unitsMax: bad }), bad).toBe(true)
-    expect(readValues(r, true, { bulkThreshold: '6' })).toEqual({ error: 'Always ask above: enter a whole number from 1 to 5.', key: 'bulkThreshold' })
+    expect(readValues(r, true, { bulkThreshold: '6' })).toEqual({ error: 'Require approval above this count: enter a whole number from 1 to 5.', key: 'bulkThreshold' })
   })
 })
 
@@ -42,24 +42,24 @@ describe('what applies (failure 2)', () => {
   it('a post shows no batch values; an exact-only operation no daily count', () => {
     const post = row({ applies: { perDay: true, batch: false }, measure: { kind: 'count', label: 'posts' }, unitsMax: 1 })
     expect(fieldsOf(post).map(f => f.key)).toEqual(['perDayMax', 'unitsMax'])
-    expect(limitParts(post)).toEqual(['200 posts a day', '1 per request'])
+    expect(limitParts(post)).toEqual(['200 posts a day', '1 per action'])
     const refund = row({ applies: { perDay: false, batch: false }, measure: { kind: 'money', currency: 'USD' }, guardrails: ['money', 'customer'], approverKind: 'admins', unitsMax: 50_000 })
     expect(fieldsOf(refund).map(f => f.key)).toEqual(['unitsMax'])
-    expect(approvalFact(refund)).toEqual({ short: 'Admin approves each one', long: 'An admin approves every one. Because it moves money and it reaches a customer.' })
+    expect(approvalFact(refund)).toEqual({ short: 'Admin approves each one', long: 'An admin must approve this every time because it moves money and it reaches a customer.' })
     // A value that doesn't apply is kept as the row holds it, whatever is typed.
     expect(readValues(post, true, { batchMax: '0' })).toEqual({ ok: { enabled: true, perDayMax: 200, unitsMax: 1, bulkThreshold: 5, batchMax: 500 } })
   })
   it('says the limits in force as short parts, and who approves as a fact', () => {
-    expect(limitParts(row())).toEqual(['200 orders a day', '100 per request', 'asks above 5', '500 per batch'])
-    expect(approvalFact(row())).toEqual({ short: null, long: 'The person who asked approves it, or picks Always allow.' })
-    expect(approvalFact(row({ guardrails: ['customer'] })).short).toBe('Asks every time')
+    expect(limitParts(row())).toEqual(['200 orders a day', '100 per action', 'approval above 5', '500 per batch'])
+    expect(approvalFact(row())).toEqual({ short: null, long: 'The person who asked approves it first or turns on auto-approval.' })
+    expect(approvalFact(row({ guardrails: ['customer'] })).short).toBe('Approval each time')
   })
   // Every guardrail an operation's effects can apply has its words (the server's list is checked
   // against `Effects` in server/contract-coverage.test.ts), so an unreviewed tool's write says why it's exact.
   it('says every effect guardrail, unreviewed included', () => {
     expect(Object.keys(GUARDRAIL_WORDS)).toEqual(['money', 'customer', 'destructive', 'access', 'unreviewed'])
     const mcp = row({ applies: { perDay: false, batch: false }, guardrails: ['unreviewed'], approverKind: 'admins', tool: 'A connected tool' })
-    expect(approvalFact(mcp).long).toBe("An admin approves every one. Because it isn't reviewed yet.")
+    expect(approvalFact(mcp).long).toBe("An admin must approve this every time because it isn't reviewed yet.")
   })
 })
 

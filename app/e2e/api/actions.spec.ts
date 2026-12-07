@@ -237,7 +237,7 @@ test('Pause sends an approved card back to waiting; nothing is approved while pa
   const p = await call(request, admin, 'POST', '/api/pause', { json: {} })
   expect(p.status, p.text).toBe(200)
   await until(request, id, 'waiting')
-  expect((await card(request, id)).lapsed).toBe('The agent was paused, so this needs your OK again.')
+  expect((await card(request, id)).lapsed).toBe('The agent was paused, so this needs your approval again.')
   const whilePaused = await answer(request, dana, id, 'once', (await card(request, id)).rev)
   expect(whilePaused.status, whilePaused.text).toBe(409)
   expect(whilePaused.json.error).toMatchObject({ code: 'conflict', reason: 'paused' })
@@ -312,7 +312,7 @@ test('"Always allow" makes a permission and the next request runs under it; remo
   const removed = await call(request, dana, 'POST', `/api/permissions/${grant!.id}/remove`, { json: { ifRev: grant!.rev } })
   expect(removed.status, removed.text).toBe(200)
   await until(request, r.action.id, 'waiting')
-  expect((await card(request, r.action.id)).lapsed).toBe('The permission was removed, so this needs your OK again.')
+  expect((await card(request, r.action.id)).lapsed).toBe('The permission was removed, so this needs your approval again.')
   // Only the first card's write carries its tag: the one under the removed permission never went out.
   expect(await writesOf(request, firstTag)).toHaveLength(1)
   // And the next request on the same tag asks.
@@ -327,7 +327,7 @@ test('turning the operation off refuses the next request and lapses an approval 
   await allowOnce(request, id)
   await setCeiling(request, TAG_ADD, false)
   await until(request, id, 'waiting')
-  expect((await card(request, id)).lapsed).toBe('This kind of action was turned off, so this needs your OK again.')
+  expect((await card(request, id)).lapsed).toBe('This kind of action was turned off, so this needs your approval again.')
   expect(await requestAction(request, { memberId: danaId }, TAG_ADD, tagArgs(tag()))).toMatchObject({ outcome: 'refused', reason: 'over_ceiling' })
   expect(await writesOf(request, offTag)).toEqual([])
 })

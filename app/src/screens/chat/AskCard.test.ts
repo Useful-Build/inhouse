@@ -486,7 +486,7 @@ describe('batches (Stage 1 M3-U)', () => {
     await flush()
     expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'approve', { upTo: 450, totals: { records: 450, units: 450 } })
     // The 10 that joined meanwhile are named, and where they wait.
-    expect(host.querySelector('[data-left-over]')?.textContent).toBe("10 more arrived while you looked. They wait for their own OK. They're in Approvals.")
+    expect(host.querySelector('[data-left-over]')?.textContent).toBe("10 more arrived while you looked. They wait for their own approval. They're in Approvals.")
   })
   test('Space on Approve: the press begins at keydown, so items joining before the keyup click are not covered', async () => {
     fake.action.mockResolvedValue(batch(453))
