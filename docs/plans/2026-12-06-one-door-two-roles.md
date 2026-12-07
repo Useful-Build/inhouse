@@ -2,7 +2,7 @@
 
 Final plan after the second-planner pass, 2026-12-06. Checked against app `main` at 3d8621640, ops `main` (with #64) and the docs repo. House hosts are named only by their ops variables (`HOUSE_BRAND_ORIGIN`, `HOUSE_TEAM_ORIGIN`), never by value.
 
-**Status, 2026-12-07:** PRs 1 to 8 and 10 merged to main together as #1038 (6b1bdd3), and PR 9 merged as ops #65 (7f43f96) in the same sitting. Next is the house cut-over (section 5.4), then PR 11 (Release 2).
+**Status, 2026-12-07:** PRs 1 to 8 and 10 merged to main together as #1038 (6b1bdd3), and PR 9 merged as ops #65 (7f43f96) in the same sitting. The house cut-over (section 5.4) followed: the eval round passed (`app/evals/results/2026-12-07-one-door-release1.md`), house-release 47895177057 went out at 19:07 UTC, the owner-as-Admin live checks of step 11 passed, and the step 13 teardown is done (team domain, DNS, the `inhouse-house-team` and `inhouse-sbx-team` Access apps, and the team origin variables). Still open: step 11's second-Admin checks and step 12's Member checks (they need a second signed-in person), the Slack redirect clean-up and step 14's Slack reconnect (owner), and the eval Access app's stale `-eval-team` destination. Next is PR 11 (Release 2).
 
 ## 1. Goal and decided rules
 
