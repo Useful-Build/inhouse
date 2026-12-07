@@ -11,7 +11,10 @@
 //  6. the header doesn't say how much of each store the caller got;
 //  7. (Stage 2 A1) the Inhouse team's export holds a member's private skill, or an Admin's misses one (routes 79, 84);
 //  8. (one door) an Admin's export holds the id of another person's chat, or of a run or turn in it, or of a routine's run
-//     chat (in usage turns, facts, routines, cards, questions or a send's audit line), or misses their own.
+//     chat (in usage turns, facts, routines, cards, questions or a send's audit line), or misses their own;
+//  9. (one door) an Admin's export holds a routine run's ids (a slot's chat, run and turn, an Activity line's trace, a
+//     Today item's run) that route 33 wouldn't show them: another person's routine's; or misses their own or a system
+//     routine's.
 import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { memberRecord } from '../../server/db/members.ts'
@@ -19,7 +22,8 @@ import type { MemberRow } from '../../server/db/members.ts'
 import { chatFilesPrefix } from '../../server/db/r2-keys.ts'
 import { openStores } from '../../server/db/stores.ts'
 import { person } from '../../server/db/test-support.ts'
-import { insertRoutine, routine } from '../../server/routines/test-kit.ts'
+import { recordActivity } from '../../server/activity/store.ts'
+import { insertRoutine, insertSlot, routine } from '../../server/routines/test-kit.ts'
 import { seedBrand } from '../../server/seed/seed.ts'
 import type { Seeded } from '../../server/seed/seed.ts'
 import { addPhoto, addSetting, readLines, token } from '../delete/test-support.ts'
@@ -180,7 +184,10 @@ describe('an Admin\'s export (failures 2, 4, 5 and 6)', () => {
     // 6: the header marks each store.
     const marks = Object.fromEntries((x.lines[0].stores as { name: string; included: string }[]).map(s => [s.name, s.included]))
     expect(x.lines[0]).toMatchObject({ format: 1, kind: 'brandForCaller', memberId: me })
-    expect(marks).toMatchObject({ audit_log: 'part', chats: 'part', 'photos/': 'part', members: 'part', 'backups/': 'none', BrandAgent: 'none' })
+    expect(marks).toMatchObject({
+      audit_log: 'part', chats: 'part', 'photos/': 'part', members: 'part', routine_slots: 'part', activity_lines: 'part', today_items: 'part',
+      'backups/': 'none', BrandAgent: 'none',
+    })
     expect(x.lines.at(-1)).toEqual({ end: true, counts: x.plan.counts })
   })
 })
@@ -248,6 +255,54 @@ describe('an Admin\'s export holds no other person\'s chat, run or turn ids (one
     expect(x.rows('outbox_actions').find(r => r.id === `ac_mine${tag}`)).toMatchObject({ chat_id: mine.chat, run_id: mine.run, turn_id: mine.turn, tool_use_id: mine.tool, job_id: mine.job })
     expect(x.rows('questions').find(r => r.id === myQuestion)).toMatchObject({ chat_id: mine.chat, turn_id: mine.turn, tool_use_id: mine.tool })
     expect(JSON.parse(x.rows('audit_log').find(r => r.target_id === `n_mine${tag}`)!.args_json as string)).toEqual({ action: 'notify.send', runId: mine.run })
+  })
+})
+
+// One door, as route 33: a routine run's ids (the slot's chat, run and turn, the Activity line's trace, the Today item's
+// run) go to the routine's creator, and a system routine's to an Admin. A second Admin's routine proves the role buys
+// nothing.
+describe('an Admin\'s export holds a routine run\'s ids only where route 33 shows them (one door, failure 9)', () => {
+  it('cuts another Admin\'s routine\'s run ids from slots, Activity and Today; keeps the caller\'s own and the system routine\'s', async () => {
+    const me = seeded.members.admin
+    const other = await person(openStores(env), { email: `admin2-${token()}@example.test`, subject: `admin2-${token()}`, role: 'admin' })
+    const tag = token()
+    const runOf = async (who: string, creator: string) => {
+      const r = await insertRoutine(routine({ creator_id: creator, checked_until_ms: BASE }))
+      const ids = { chat: `rc_${who}${tag}`, run: `r_${who}${tag}`, turn: `t_${who}${tag}` }
+      await db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, 'm_system', 'A routine run', ?, ?)").bind(ids.chat, BASE, BASE).run()
+      const slot = await insertSlot({ routine_id: r.id, local_date: '2097-01-01', claimed_at_ms: BASE, creator_id: creator, chat_id: ids.chat, run_id: ids.run, turn_id: ids.turn })
+      const item = `p_${who}${tag}`
+      await db.batch([
+        recordActivity(db, { template: 'morning_check_ran', fields: { items: 1 }, kind: 'read', trace: ids.run, atMs: BASE }, { source: 'routine-slot', key: slot.slot_key }),
+        db.prepare("INSERT INTO today_items (id, key, local_date, slot_key, claimed_at_ms, run_id, item_json, created_at_ms) VALUES (?, 'late-orders', '2097-01-01', ?, ?, ?, ?, ?)")
+          .bind(item, slot.slot_key, BASE, ids.run, JSON.stringify({ id: item, title: `Item ${who}`, routineRun: ids.run }), BASE),
+      ])
+      return { ...ids, slotKey: slot.slot_key, item }
+    }
+    const mine = await runOf('MINE', me)
+    const theirs = await runOf('THEIRS', other)
+    const system = await runOf('SYSTEM', 'm_system')
+
+    const x = await exportFor({ kind: 'person', memberId: me })
+    for (const id of [theirs.chat, theirs.run, theirs.turn]) expect(x.text.includes(id), id).toBe(false)
+    const slot = (k: string) => x.rows('routine_slots').find(r => r.slot_key === k)
+    const line = (k: string) => x.rows('activity_lines').find(r => r.source_key === k)
+    const item = (id: string) => x.rows('today_items').find(r => r.id === id)
+    // Another Admin's routine's run: there, with what happened, without its ids.
+    expect(slot(theirs.slotKey)).toMatchObject({ creator_id: other, state: 'ended', outcome: 'done' })
+    for (const col of ['chat_id', 'run_id', 'turn_id']) expect(slot(theirs.slotKey)).not.toHaveProperty(col)
+    expect(line(theirs.slotKey)).toMatchObject({ template: 'morning_check_ran', trace: null })
+    expect(item(theirs.item)).not.toHaveProperty('run_id')
+    expect(JSON.parse(item(theirs.item)!.item_json as string)).toEqual({ id: theirs.item, title: 'Item THEIRS' })
+    // The caller's own and the system routine's keep every id.
+    for (const own of [mine, system]) {
+      expect(slot(own.slotKey)).toMatchObject({ chat_id: own.chat, run_id: own.run, turn_id: own.turn })
+      expect(line(own.slotKey)).toMatchObject({ trace: own.run })
+      expect(item(own.item)).toMatchObject({ run_id: own.run })
+      expect(JSON.parse(item(own.item)!.item_json as string)).toMatchObject({ routineRun: own.run })
+    }
+    // The computed column never goes out.
+    for (const store of ['activity_lines', 'today_items']) expect(x.rows(store).some(r => 'trace_creator' in r), store).toBe(false)
   })
 })
 

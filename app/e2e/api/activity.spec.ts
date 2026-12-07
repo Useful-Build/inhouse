@@ -9,7 +9,7 @@ import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
 import { actor, allPages, call, expectError, me } from './kit.ts'
 import { readSql, writeSql } from './db.ts'
-import { P4_ROUTES } from './watch-kit.ts'
+import { BRAND_TZ, P4_ROUTES, retireRoutines, seedRoutine } from './watch-kit.ts'
 import { caseFor } from './cases.ts'
 
 const dana = actor('memberA')
@@ -33,11 +33,24 @@ function seed(i: number, template: string, source: string, kind: string, fields:
   )
 }
 
+const TRACE = 'r_e2eTraceAAAAAAAAAAAAAA'
+const RUN_CHAT = `rc_e2eAct${run}`
+
 test.beforeAll(async ({ request }) => {
   danaId = (await me(request, dana)).memberId
   leoId = (await me(request, leo)).memberId
+  // Line 1 is a run of Dana's routine: its slot (keyed as the line is) names the run, in the routine principal's chat.
+  // One door: only Dana, the routine's creator, is given its trace (route 33's rule).
+  const routineId = seedRoutine({ creatorId: danaId, hour: 6, minute: 0, instruction: 'scenario:hello E2E activity', need: 0 })
+  writeSql('UPDATE routines SET enabled = 0 WHERE id = ?', routineId)
+  writeSql("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, 'm_system', 'E2E activity run', ?, ?)", RUN_CHAT, AT(1), AT(1))
+  writeSql(
+    `INSERT INTO routine_slots (slot_key, routine_id, kind, local_date, local_time, tz, due_at_ms, deadline_ms, state, chat_id, client_key, prompt_text, submit_json, routine_rev, creator_id, claimed_at_ms, started_at_ms, ended_at_ms, run_id, outcome)
+     VALUES (?, ?, 'scheduled', '2026-06-01', '06:00', ?, ?, ?, 'ended', ?, ?, 'x', '{}', 1, ?, ?, ?, ?, ?, 'done')`,
+    `e2e-${run}-1`, routineId, BRAND_TZ, AT(1), AT(1) + 600_000, RUN_CHAT, `rs_e2eact${run}`, danaId, AT(1), AT(1), AT(1) + 60_000, TRACE,
+  )
   seed(0, 'routine_made', 'routine', 'change', {}, danaId)
-  seed(1, 'routine_ran', 'routine-slot', 'read', {}, null, 'r_e2eTraceAAAAAAAAAAAAAA')
+  seed(1, 'routine_ran', 'routine-slot', 'read', {}, null, TRACE)
   seed(2, 'library_uploaded', 'library', 'change', { files: 2 }, leoId)
   seed(3, 'library_uploaded', 'library', 'change', { files: 1 }, danaId)
   seed(4, 'routine_failed', 'routine-slot', 'problem', { code: 'run_failed' }, null)
@@ -47,6 +60,9 @@ test.beforeAll(async ({ request }) => {
 test.afterAll(() => {
   if (process.env.E2E_TEST_BUILD_REMOTE) return // nothing was seeded there
   writeSql('DELETE FROM activity_lines WHERE id LIKE ?', `al_e2e_${run}_%`)
+  writeSql('DELETE FROM routine_slots WHERE slot_key = ?', `e2e-${run}-1`)
+  writeSql('DELETE FROM chats WHERE id = ?', RUN_CHAT)
+  retireRoutines()
 })
 
 const page = async (request: APIRequestContext, who: typeof dana, query = '') => {
@@ -66,20 +82,22 @@ test('without a JWT, or with a garbage one, route 59 is 401 unauthorized', async
   for (const token of [null, 'not-a-jwt']) expectError(await call(request, dana, 'GET', c.path, { token }), 401, 'unauthorized')
 })
 
-test('every Member and the Admin read the same feed; the Inhouse team is refused (one door)', async ({ request }) => {
+test('every Member and the Admin read the same feed, a routine run\'s trace only for its creator; the Inhouse team is refused (one door)', async ({ request }) => {
   const forDana = await walk(request, dana, 100)
   const forLeo = await walk(request, leo, 100)
   const forAdmin = await walk(request, admin, 100)
   expect(forDana.seeded.map(l => l.at.ms)).toEqual([6, 5, 4, 3, 2, 1, 0].map(AT))
-  expect(forLeo.seeded).toEqual(forDana.seeded)
-  expect(forAdmin.seeded).toEqual(forDana.seeded)
+  expect(forDana.seeded.find(l => l.at.ms === AT(1))?.trace).toBe(TRACE)
+  const noSteps = forDana.seeded.map(({ trace: _t, ...l }) => l)
+  expect(forLeo.seeded).toEqual(noSteps)
+  expect(forAdmin.seeded).toEqual(noSteps)
   expectError(await call(request, inhouse, 'GET', '/api/activity'), 403, 'forbidden')
 })
 
 test('each template reads as its fixed words, with the member named from the members table at read time', async ({ request }) => {
   const byAt = new Map((await walk(request, dana, 100)).seeded.map(l => [l.at.ms, l]))
   expect(byAt.get(AT(0))).toMatchObject({ kind: 'change', text: 'Dana Kim set up a routine', who: 'Dana Kim', why: 'Dana Kim asked for it', result: 'It runs on its schedule', actorId: danaId })
-  expect(byAt.get(AT(1))).toMatchObject({ kind: 'read', text: 'Ran a routine', who: 'Your Inhouse agent', why: 'Its time came', result: 'It finished', trace: 'r_e2eTraceAAAAAAAAAAAAAA' })
+  expect(byAt.get(AT(1))).toMatchObject({ kind: 'read', text: 'Ran a routine', who: 'Your Inhouse agent', why: 'Its time came', result: 'It finished', trace: TRACE })
   expect(byAt.get(AT(1))?.actorId).toBeUndefined()
   expect(byAt.get(AT(2))).toMatchObject({ text: 'Leo Park added 2 files to the Library', who: 'Leo Park', actorId: leoId })
   expect(byAt.get(AT(3))).toMatchObject({ text: 'Dana Kim added 1 file to the Library' })

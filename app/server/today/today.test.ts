@@ -7,7 +7,9 @@
 //     store call counts as complete;
 //  4. dismissing one status card hides a later, different one; a snooze or dismissal outlives or undershoots its day;
 //  5. a stale `ifRev` overwrites, a role that shouldn't reach route 58 does, the Inhouse team reaches Today at all (one door);
-//  6. the migration's routine row is missing (an INSERT OR IGNORE that skipped silently) or lets the check run at a stage.
+//  6. the migration's routine row is missing (an INSERT OR IGNORE that skipped silently) or lets the check run at a stage;
+//  7. (one door) an item offers its run's trace (the Steps link) to a viewer route 33 refuses: a Member on the system
+//     routine's run, an Admin on a run its creator isn't, anyone when the run's chat is gone.
 import { env } from 'cloudflare:workers'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { ToolInfo } from '../../hub/index/contract.ts'
@@ -460,6 +462,27 @@ describe('the routes (rows 57 and 58), every role', () => {
     expect(stale.status).toBe(409)
     expect(stale.body).toMatchObject({ error: { code: 'conflict', current: { reason: 'snoozed', rev: 1 } } })
     expect((await send(p, 'GET', '/api/today?x=1')).status).toBe(400)
+  })
+
+  it('an item\'s trace goes only where route 33 shows it: the morning check\'s to an Admin, a person\'s run\'s to its creator (failure 7)', async () => {
+    const claimed = Date.now() - 1000
+    const s = await addSlot({ claimed, kind: 'manual', localDate: intlZone('America/New_York')(claimed).date })
+    await deliver(s, result(['a']), Date.now())
+    const traceFor = async (p: Principal) => {
+      const r = await send(p, 'GET', '/api/today')
+      expect(r.status).toBe(200)
+      const [it] = r.body.items as { trace?: string }[]
+      return it.trace ?? null
+    }
+    // The run's chat isn't the routine principal's (none here): no viewer is given the trace.
+    expect([await traceFor(person(MEMBER, 'member')), await traceFor(person(ADMIN, 'admin'))]).toEqual([null, null])
+    const chatId = (await db.prepare('SELECT chat_id FROM routine_slots WHERE slot_key = ?').bind(s.key).first<string>('chat_id'))!
+    await db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, 'm_system', 'Morning check', 0, 0)").bind(chatId).run()
+    expect([await traceFor(person(MEMBER, 'member')), await traceFor(person(ADMIN, 'admin')), await traceFor(person('m_today_admin2', 'admin'))])
+      .toEqual([null, s.runId, s.runId])
+    await db.prepare('UPDATE routine_slots SET creator_id = ? WHERE slot_key = ?').bind(MEMBER, s.key).run()
+    expect([await traceFor(person(MEMBER, 'member')), await traceFor(person(ADMIN, 'admin'))]).toEqual([s.runId, null])
+    await db.prepare('DELETE FROM chats WHERE id = ?').bind(chatId).run()
   })
 
   it('the answer lists the records of every card, set aside or not, and leaves the set aside ones out of items', async () => {

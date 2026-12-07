@@ -6,7 +6,8 @@
 // Every `export: true` store in the registry declares here how this scope reads it (brand-for-caller.test.ts fails on a store
 // with no policy, or a policy for a store that isn't exported), and `planExport` refuses a store it finds none for:
 // - `whole`: every row or object; brand data the matrix shows every caller of route 95.
-// - `rows`: D1 rows matching `where` (null: none for this caller), each optionally cut by `project`.
+// - `rows`: D1 rows matching `where` (null: none for this caller), each optionally cut by `project` (which reads and
+//   drops any `columns` the policy adds to the row).
 // - `own_objects`: R2 objects under the caller's own `<memberId>` pattern; a person only (the Inhouse team has none).
 // - `own_chat_files`: R2 objects of the caller's own chats (`files/<chatId>/`); a person only.
 //
@@ -17,6 +18,7 @@
 import { memberRecord } from '../../server/db/members.ts'
 import type { MemberRow } from '../../server/db/members.ts'
 import type { SqlValue } from '../../server/db/sql.ts'
+import { mayReadRoutineTrace } from '../../server/routines/store.ts'
 
 /** Who asked: a person (an Admin) or the Inhouse team under a grant. Route 95's matrix row lets no one else through. */
 export interface ExportCaller {
@@ -35,6 +37,8 @@ export type CallerPolicy =
     kind: 'rows'
     why: string
     where: (caller: ExportCaller) => RowFilter | null
+    /** Extra SELECT columns (SQL, no parameters) computed per row for `project` to read; it must drop them. */
+    columns?: string
     project?: (row: Record<string, unknown>, caller: ExportCaller) => Record<string, unknown>
   }
   | { kind: 'own_objects'; why: string }
@@ -49,6 +53,18 @@ const everyRow = (): RowFilter => ({ where: '1', params: [] })
 /** The row without the named columns (one door: another person's chat, run and turn ids stay out of an Admin's export). */
 const without = (row: Record<string, unknown>, cols: readonly string[]): Record<string, unknown> =>
   Object.fromEntries(Object.entries(row).filter(([k]) => !cols.includes(k)))
+/**
+ * Whether the caller may have a routine run's ids, by its routine's creator: route 33's rule (`mayReadRoutineTrace`), a
+ * person's routine's run its creator only, a system routine's an Admin (route 95's only person). The Inhouse team none;
+ * nobody when the run's routine can't be found (null).
+ */
+const mayReadRun = (creator: unknown, c: ExportCaller): boolean => {
+  if (creator !== null && typeof creator !== 'string') throw new Error(`export: a routine run's creator is ${typeof creator}`)
+  return person(c) && creator !== null && mayReadRoutineTrace(creator, { memberId: c.memberId, admin: true })
+}
+/** A `trace_creator` column: the creator of the routine whose run `match` finds, as route 33 looks it up (in the routine principal's chat). */
+const runCreator = (match: string) =>
+  `(SELECT s.creator_id FROM routine_slots s JOIN chats c ON c.id = s.chat_id WHERE c.owner_id = 'm_system' AND ${match} LIMIT 1) AS trace_creator`
 
 /** One policy per `export: true` registry entry, by name. */
 export const BRAND_FOR_CALLER: Readonly<Record<string, CallerPolicy>> = {
@@ -110,7 +126,14 @@ export const BRAND_FOR_CALLER: Readonly<Record<string, CallerPolicy>> = {
       : { where: "scope = 'brand' AND status IN ('active', 'waiting')", params: [] }),
     project: (row, c) => (row.created_by === c.memberId ? row : without(row, ['source_chat_id'])),
   },
-  activity_lines: { kind: 'whole', why: 'route 59: brand data' },
+  // Route 59: brand data. A line's trace is a routine run's, and goes only where route 59 shows it (one door).
+  activity_lines: {
+    kind: 'rows',
+    why: "route 59: brand data; a routine run's trace only for whoever route 33 lets read it",
+    where: everyRow,
+    columns: runCreator("activity_lines.source = 'routine-slot' AND s.slot_key = activity_lines.source_key"),
+    project: ({ trace_creator: creator, ...row }, c) => (row.trace === null || mayReadRun(creator, c) ? row : { ...row, trace: null }),
+  },
   // Route 52: brand data. The chat a routine was made in is its creator's only (one door).
   routines: {
     kind: 'rows',
@@ -118,11 +141,28 @@ export const BRAND_FOR_CALLER: Readonly<Record<string, CallerPolicy>> = {
     where: everyRow,
     project: (row, c) => (row.creator_id === c.memberId ? row : without(row, ['source_chat_id'])),
   },
-  routine_slots: { kind: 'whole', why: 'route 86: brand data' },
+  // Route 86: brand data. A run's chat, run and turn ids go only to whoever route 33 lets read the run (one door).
+  routine_slots: {
+    kind: 'rows',
+    why: "route 86: brand data; a run's chat, run and turn ids only for whoever route 33 lets read it",
+    where: everyRow,
+    project: (row, c) => (mayReadRun(row.creator_id, c) ? row : without(row, ['chat_id', 'run_id', 'turn_id'])),
+  },
   library_uploads: { kind: 'whole', why: 'route 62: brand data' },
   library_marks: { kind: 'whole', why: 'route 62: brand data' },
   'library/': { kind: 'whole', why: 'route 64: brand data' },
-  today_items: { kind: 'whole', why: 'route 57: brand data' },
+  // Route 57: brand data. An item's run (its trace) goes only where route 57 shows it (one door).
+  today_items: {
+    kind: 'rows',
+    why: "route 57: brand data; an item's run only for whoever route 33 lets read it",
+    where: everyRow,
+    columns: runCreator('(s.run_id = today_items.run_id OR s.turn_id = today_items.run_id)'),
+    project: ({ trace_creator: creator, ...row }, c) => {
+      if (mayReadRun(creator, c)) return row
+      const { routineRun: _run, ...item } = JSON.parse(row.item_json as string) as Record<string, unknown>
+      return { ...without(row, ['run_id']), item_json: JSON.stringify(item) }
+    },
+  },
   today_aside: { kind: 'whole', why: 'route 57: brand data' },
   today_figure_days: { kind: 'whole', why: 'route 57\'s summary: brand data' },
   today_summaries: { kind: 'whole', why: 'route 57: brand data' },

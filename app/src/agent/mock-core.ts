@@ -1,5 +1,5 @@
 // MockAgent, part 1 of 3: state plumbing, approvals, pause and the member refusals. mock.ts is the entry: the class is split in layers, each extending the one before.
-import { problems } from './data'
+import { problems, routines as sampleRoutines, sampleRuns } from './data'
 import { loadSkillBodies, sampleAt } from './data'
 import type { ProblemSeed } from './data'
 import type { ApprovalRule, MemberRecord, Me, ResourceKey, ResourceStatus, AgentData, AgentErrorCode, AgentNotice, AgentState, ApproveResult, LinkState, StoredMessage, DemoContext, Instant, BrandSkillVisibility, Problem, SkillDef, StampRecord } from './types'
@@ -20,6 +20,19 @@ import { chats, ME_ID, SESSION, FINISHED, THINKING_STEP_MS, tools, traceKey, STO
 import type { SentBack, HandedOver } from './mock-data'
 import { MOCK_MARKER, loadRunInfo, sanitize, defaultServer, ADMIN_ONLY, ADMIN_OR_TEAM_ONLY } from './mock-saved'
 import type { Server, EndedJobRecord, MockRun, ScriptedTurn, Loaded } from './mock-saved'
+
+/** Each sample routine run's recorded steps (its trace key), to who made the routine: one routine per key. */
+const ROUTINE_TRACE_BY: ReadonlyMap<string, string | undefined> = (() => {
+  const m = new Map<string, string | undefined>()
+  for (const r of sampleRoutines) {
+    for (const run of sampleRuns[r.name] ?? []) {
+      if (run.trace === undefined) continue
+      if (m.has(run.trace) && m.get(run.trace) !== r.by) throw new Error(`Sample data: the steps "${run.trace}" belong to routines made by different people.`)
+      m.set(run.trace, r.by)
+    }
+  }
+  return m
+})()
 
 export class MockAgentCore {
   readonly marker = MOCK_MARKER
@@ -188,6 +201,19 @@ export class MockAgentCore {
   }
 
   protected rev(rec: string, base: number) { return this.server.revs[rec] ?? base }
+  /**
+   * One door, as route 33: who may read a routine run's steps, by who made the routine. A team routine's ("Inhouse team",
+   * the system's), an Admin; a person's, its maker; one made in this session's chat (no "Made by"), the viewer.
+   */
+  protected mayReadSteps(by: string | undefined): boolean {
+    return by === 'Inhouse team' ? this.demo.viewAs !== 'member' : by === undefined || by === this.meName()
+  }
+  /** An Activity line as this viewer gets it: a routine run's trace only when they may read its steps (route 59). */
+  private lineSteps<L extends { trace?: string }>(line: L): L {
+    if (line.trace === undefined || !ROUTINE_TRACE_BY.has(line.trace) || this.mayReadSteps(ROUTINE_TRACE_BY.get(line.trace))) return line
+    const { trace: _trace, ...rest } = line
+    return rest as L
+  }
   protected meName() { return this.state.settings['g:name']?.trim() || meta.currentUser.name }
   /** The team as the server serves it: the sample people and the ones invited, with their role, photo, status and rev. */
   protected members(): MemberRecord[] {
@@ -236,6 +262,7 @@ export class MockAgentCore {
         approvalRules: APPROVAL_RULES.map((r, i) => ({ ...r, approver: this.approverOf(i, r.approver), rev: revs[`setting:a:${i}`] ?? 0 })),
       },
       routines: base.routines.map(r => ({ ...r, rev: revs[`routine:${r.id}`] ?? r.rev })),
+      activity: { today: base.activity.today.map(l => this.lineSteps(l)), earlier: base.activity.earlier.map(l => this.lineSteps(l)) },
       memory: {
         team: this.withApproved(base.memory.team).map(g => ({ ...g, lines: g.lines.map(l => ({ ...l, rev: revs[`memory:${l.key}`] ?? l.rev })) })),
         personal: base.memory.personal.map(l => ({ ...l, rev: revs[`memory:${l.key}`] ?? l.rev })),

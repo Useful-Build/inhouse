@@ -158,6 +158,13 @@ type Row = Record<string, unknown>
 /** Shared connector config may match the caller through either attribution column. */
 export const PERSON_EXPORT_SHARED_CONFIG = ['connector_accounts', 'notify_channels'] as const
 
+/** The extra SELECT columns a brandForCaller policy computes for its `project` (`, <sql>`), or none. */
+function columnsOf(entry: TableEntry, scope: ExportScope): string {
+  if (scope.kind !== 'brandForCaller') return ''
+  const p = policyOf(entry)
+  return p.kind === 'rows' && p.columns !== undefined ? `, ${p.columns}` : ''
+}
+
 /** What a D1 row becomes in this scope's export. */
 function projectOf(entry: TableEntry, scope: ExportScope, pkCols: readonly string[]): (row: Row) => Row {
   if (scope.kind === 'person' && entry.name === 'members') {
@@ -395,7 +402,7 @@ async function* chunks(deps: JobDeps, plan: ExportPlan, pageSize: number): Async
       if (filter === null) continue
       const pk = await primaryKey(db, entry.name)
       const project = projectOf(entry, scope, pk.cols)
-      const select = pk.rowid ? `SELECT rowid AS ${ROWID}, *` : 'SELECT *'
+      const select = `${pk.rowid ? `SELECT rowid AS ${ROWID}, *` : 'SELECT *'}${columnsOf(entry, scope)}`
       const order = pk.cols.join(', ')
       let last: SqlValue[] | null = null
       for (;;) {

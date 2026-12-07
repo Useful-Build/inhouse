@@ -10,7 +10,9 @@
 //  6. a stored body of astral-plane characters (counted in code points by the writer and the table) makes the list's
 //     response check throw, so route 60 answers 500 for that notice's whole audience;
 //  5. a name is read from a stored row instead of the members table: a pseudonymised member still shows their name, an
-//     UPDATE of the append-only table is needed to remove it, or a raw dump of either table holds a member's name.
+//     UPDATE of the append-only table is needed to remove it, or a raw dump of either table holds a member's name;
+//  7. (one door) a routine run's line offers its trace (the Steps link) to a viewer route 33 refuses: another Member or
+//     an Admin on a person's routine, a Member on a system routine; or to nobody when the slot is gone.
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -24,6 +26,7 @@ import { lastLineId, linesSince } from '../db/test-support.ts'
 import { routes } from '../routes.ts'
 import { recordActivity } from '../activity/store.ts'
 import { addNotice } from '../notices/store.ts'
+import { insertRoutine, insertSlot, routine } from '../routines/test-kit.ts'
 
 const db = env.DB
 const NOW = 1_800_000_000_000
@@ -206,5 +209,33 @@ describe('names render at read, from ids (failure 5)', () => {
     await db.batch([recordActivity(db, { template: 'routine_deleted', fields: {}, kind: 'change', actorId: D, atMs: NOW }, { source: 'routine', key: 'del-d' })])
     await db.prepare("UPDATE members SET status = 'removed', removed_at_ms = ? WHERE id = ?").bind(NOW, D).run()
     expect(((await send(WHO.a, 'GET', '/api/activity')).body.items as { who: string }[])[0].who).toBe(NAMES[D])
+  })
+})
+
+// One door: a line's trace is a routine run's, and goes only where route 33 would show it (`mayReadRoutineTrace`): a
+// person's routine's to its creator, a system routine's to an Admin; a line whose slot is gone keeps none.
+describe('Activity: a routine run\'s Steps (failure 7)', () => {
+  it('the creator sees the trace and another Member or Admin doesn\'t; a system routine\'s goes to an Admin only', async () => {
+    const ADMIN2 = 'm_ab_admin2'
+    await db.prepare("INSERT OR IGNORE INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', 'admin', 'active', 'Ed Fixture-Five', 1)").bind(ADMIN2).run()
+    const lineOf = async (creator: string, items: number) => {
+      const r = await insertRoutine(routine({ creator_id: creator, checked_until_ms: NOW }))
+      const chatId = `rc_ab_${items}_${Math.random().toString(36).slice(2, 10)}`
+      await db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, 'm_system', 'A routine run', 0, 0)").bind(chatId).run()
+      const runId = `r_ab${String(items).padStart(2, '0')}${Math.random().toString(36).slice(2, 10)}`.padEnd(24, 'A')
+      const slot = await insertSlot({ routine_id: r.id, local_date: '2026-06-01', claimed_at_ms: NOW, creator_id: creator, chat_id: chatId, run_id: runId })
+      await db.batch([recordActivity(db, { template: 'morning_check_ran', fields: { items }, kind: 'read', trace: runId, atMs: NOW + items }, { source: 'routine-slot', key: slot.slot_key })])
+      return { runId, slotKey: slot.slot_key }
+    }
+    const lines = { [A]: await lineOf(A, 1), [ADMIN2]: await lineOf(ADMIN2, 2), m_system: await lineOf('m_system', 3) }
+    const gone = await lineOf(A, 4)
+    await db.prepare('DELETE FROM routine_slots WHERE slot_key = ?').bind(gone.slotKey).run()
+    const traces = async (p: Principal) => Object.fromEntries(((await send(p, 'GET', '/api/activity')).body.items as { result: string; trace?: string }[])
+      .map(l => [l.result, l.trace ?? null]))
+    const t = (n: number) => `Found ${n}`
+    expect(await traces(WHO.a)).toEqual({ [t(1)]: lines[A].runId, [t(2)]: null, [t(3)]: null, [t(4)]: null })
+    expect(await traces(WHO.b)).toEqual({ [t(1)]: null, [t(2)]: null, [t(3)]: null, [t(4)]: null })
+    expect(await traces(WHO.admin)).toEqual({ [t(1)]: null, [t(2)]: null, [t(3)]: lines.m_system.runId, [t(4)]: null })
+    expect(await traces(person(ADMIN2, 'admin'))).toEqual({ [t(1)]: null, [t(2)]: lines[ADMIN2].runId, [t(3)]: lines.m_system.runId, [t(4)]: null })
   })
 })

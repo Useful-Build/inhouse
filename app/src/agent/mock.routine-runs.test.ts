@@ -70,6 +70,16 @@ describe('the demo: a routine\'s runs', () => {
     expect((await agent.routineRunHistory(MORNING)).runs.every(x => !('trace' in x))).toBe(true)
   })
 
+  // As route 59: Activity's lines offer a routine run's steps only to whoever route 33 lets read them; other steps stay.
+  test('Activity\'s steps: the team routine\'s for an Admin, not a Member; another person\'s routine\'s never', () => {
+    const agent = fresh()
+    const traces = () => { const { today, earlier } = agent.read().activity; return [...today, ...earlier].flatMap(l => (l.trace === undefined ? [] : [l.trace])) }
+    agent.setDemo({ scenario: 'Normal' })
+    expect(new Set(traces())).toEqual(new Set(['morning', 'draft']))
+    agent.setDemo({ scenario: 'Normal', viewAs: 'member' })
+    expect(traces()).toEqual(['draft'])
+  })
+
   test('an unknown or deleted routine rejects as not found', async () => {
     const agent = fresh()
     agent.setDemo({ scenario: 'Normal' })

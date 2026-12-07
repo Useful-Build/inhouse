@@ -134,10 +134,11 @@ test.describe('no token or secret leaves the hub (acceptance 4: the canary sweep
     const envText = (await call(request, dana, 'GET', `/api/files/${envFile!.fileId}`)).text
     expect(envText.length, 'the environment file has content').toBeGreaterThan(0)
 
-    // The run's events: the trace route's text for the morning check's run and for the env run.
-    const events = [slot.run_id, env.runId].map(id => ({ id: id!, text: '' }))
+    // The run's events: the trace route's text for the morning check's run and for the env run. One door: the morning
+    // check is a system routine, so an Admin reads its run; the env run is Dana's chat, so only Dana reads it.
+    const events = [{ id: slot.run_id!, who: admin }, { id: env.runId, who: dana }].map(e => ({ ...e, text: '' }))
     for (const e of events) {
-      const r = await call(request, admin, 'GET', `/api/traces/${e.id}`)
+      const r = await call(request, e.who, 'GET', `/api/traces/${e.id}`)
       expect(r.status, r.text).toBe(200)
       e.text = r.text
     }
