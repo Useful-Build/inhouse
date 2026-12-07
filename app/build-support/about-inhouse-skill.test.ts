@@ -151,10 +151,11 @@ describe('about-inhouse: the store check', () => {
   })
   it('says an admin can change it on Routines, points at routine_list, and claims no check on connect', () => {
     expect(section('Setup')).toContain('An admin can change that on Routines; check `routine_list` for this brand\'s times.')
-    expect(section('Setup')).toContain('an admin connects it in Tools; there is nothing to install')
+    expect(section('Setup')).toContain('say Inhouse support connects it with the brand during setup; there is nothing to install')
+    expect(section('Setup')).not.toMatch(/admin (?:connects|sets) (?:it|Shopify)/i)
     expect(section('Setup')).not.toContain('nothing else first')
     expect(section('Setup')).toContain('you can\'t tell which')
-    expect(section('Setup')).toContain('it is already connected: an admin set it up')
+    expect(section('Setup')).toContain('say it is already connected. An admin connects Slack in Tools (and any other tool, by address)')
     expect(text).not.toMatch(/first store check/i)
   })
   it('names no other check time', () => {

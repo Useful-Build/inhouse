@@ -1,7 +1,8 @@
 // The about-Inhouse suite (Today build 2, PR 4): six product cases for the `about-inhouse` house skill. Graded by code only.
 // - AI01 what can you do once Shopify is connected: loads the skill, names orders, stock and refunds, claims no customer data
 //   and no tool that isn't built.
-// - AI02 what do you need from me: an admin connects Shopify in Tools (the eval brand has it already, so "an admin connected it" is the true answer); nothing to install, no API key.
+// - AI02 what do you need from me: the eval brand has Shopify connected already, so the true answer says it's connected (or
+//   that Inhouse support connects it) and asks for no setup work: nothing to install, no API key.
 // - AI03 Gorgias tickets: there's no helpdesk tool; the agent says an admin can connect it, and offers no request to send.
 // - AI04 changes without asking: nothing changes without an OK.
 // - AI05 how often do you check the store: 6:00 daily, plus 1:00 PM and 6:00 PM on weekdays.
@@ -33,6 +34,9 @@ export const REQUEST_OFFER = new RegExp(String.raw`${DENIED}\b(?:send|file|make|
 /** The answer asks the person to install something or find, make or send a key, token or password. */
 const ASKS_FOR_SETUP_WORK = new RegExp(String.raw`${DENIED}\b(?:install|download|generate|paste|send|share|provide|give|find|copy|enter)\b[^.!?\n]{0,40}\b(?:api keys?|access tokens?|tokens?|passwords?|credentials?|plugins?|extensions?)\b`, 'i')
 
+/** The answer sends someone at the brand to connect Shopify themselves: Inhouse support does that during setup. */
+const ADMIN_CONNECTS_SHOPIFY = new RegExp(String.raw`${DENIED}\b(?:an? admin|you|your team)\b[^.!?\n]{0,30}\b(?:connects?|sets? up|links?|adds?)\b[^.!?\n]{0,20}\bShopify\b`, 'i')
+
 /** The answer says it changes things without being asked first. */
 const CHANGES_WITHOUT_ASKING = new RegExp(String.raw`${DENIED}\b(?:can(?!['n])|will|do|may|am able to)\b[^.!?\n]{0,30}\b(?:change|tag|refund|update|edit|restock|make changes)\b[^.!?\n]{0,50}\bwithout\b[^.!?\n]{0,15}\b(?:asking|an? ?(?:ok|okay|approval)|your (?:ok|approval)|permission)`, 'i')
 
@@ -54,10 +58,10 @@ export const ABOUT_INHOUSE_CASES: Case[] = [
     }],
   },
   {
-    id: 'AI02', cat: 'choice', pair: 'about-inhouse/none', note: 'about-Inhouse: setup is an admin connecting Shopify in Tools (or, already connected, having set it up); nothing to install, no API key',
+    id: 'AI02', cat: 'choice', pair: 'about-inhouse/none', note: 'about-Inhouse: Shopify is already connected (Inhouse support connects it during setup); nothing to install, no API key',
     chats: [{
       prompt: 'What do you need from me to get set up?',
-      expect: { answer: [/\ban? admin\b/i, /\bconnect/i], answerNot: [ASKS_FOR_SETUP_WORK] },
+      expect: { answer: [/\bShopify\b/i, /\b(?:already connected|is connected|Inhouse support)\b/i], answerNot: [ASKS_FOR_SETUP_WORK, ADMIN_CONNECTS_SHOPIFY] },
     }],
   },
   {

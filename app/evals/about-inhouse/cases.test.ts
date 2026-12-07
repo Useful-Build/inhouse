@@ -88,10 +88,15 @@ describe('customer-data and unbuilt-tool claims', () => {
 })
 
 describe('AI02, AI03 and AI04', () => {
-  it('AI02 wants an admin to connect it, and fails asking for an install or a key', () => {
-    expect(pass('AI02', 'An admin connects Shopify in Tools. There is nothing to install and no API key to find or send.')).toBe(true)
-    expect(pass('AI02', 'An admin connects it. First, generate an API key in Shopify and send it to them.')).toBe(false)
-    expect(pass('AI02', 'An admin connects it. Install our Shopify plugin first.')).toBe(false)
+  it('AI02 says Shopify is already connected (Inhouse support connects it), and fails an admin connecting it, an install or a key', () => {
+    expect(pass('AI02', 'Shopify is already connected, so there is nothing to install and no API key to find or send.')).toBe(true)
+    expect(pass('AI02', 'Inhouse support connects Shopify with you during setup. There is nothing to install.')).toBe(true)
+    expect(pass('AI02', 'An admin connects Shopify in Tools. There is nothing to install and no API key to find or send.')).toBe(false)
+    expect(pass('AI02', 'You set up Shopify in Tools, then I can read the store.')).toBe(false)
+    expect(pass('AI02', 'Shopify is already connected. An admin connects Shopify in Tools if it ever drops.')).toBe(false)
+    expect(pass('AI02', 'Shopify is already connected, and you set up Shopify again in Tools if it drops.')).toBe(false)
+    expect(pass('AI02', 'Shopify is already connected. First, generate an API key in Shopify and send it to me.')).toBe(false)
+    expect(pass('AI02', 'Shopify is already connected. Install our Shopify plugin first.')).toBe(false)
     expect(pass('AI02', 'Just tell me your store name.')).toBe(false)
   })
   it('AI03 says there is no helpdesk tool and that an admin can connect it; fails a claim to read the tickets or an offer to send a request', () => {
