@@ -98,5 +98,7 @@ test('under the client ID page and the diagram frame\'s script only a 404 answer
   expect(script.status).toBe(200)
   expect(script.headers['content-type']).toMatch(/javascript/)
   expect(script.headers['cache-control']).toBe('public, max-age=0, must-revalidate')
-  expect(script.text).not.toMatch(/<html/i)
+  // The bundled script carries "<html" inside its own strings, so only the start of the body tells a script from a page.
+  expect(script.text.length).toBeGreaterThan(0)
+  expect(script.text.trimStart()).not.toMatch(/^<(?:!doctype\s+html|html\b)/i)
 })
