@@ -44,7 +44,7 @@ export const READ_SIDE_ENV = [
 ] as const
 /** The read-side set's shops, exactly: the only hosts its shop door writes. */
 export const READ_SIDE_SHOPS: ReadonlySet<string> = new Set(READ_SIDE_CASES.filter((c) => c.source === 'shopify').map((c) => readSideShopOf(c.id)))
-/** The tables the readers SELECT from: any missing stops the run before spend (team_requests is optional). */
+/** The tables the readers SELECT from: any missing stops the run before spend. */
 export const READ_TABLES = ['memories', 'notices', 'routines', 'chat_files'] as const
 /** Each request's deadline, its body read included. */
 export const HTTP_TIMEOUT_MS = 30_000
@@ -53,8 +53,6 @@ const said = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 export interface Wired {
   target: ProductTarget
-  /** For the report: whether team request rows were read, or the table was proven absent. */
-  teamRequests: 'rows' | 'absent'
   /** Gives back everything the run holds. One promise: every call awaits the same work. Errors are returned, never thrown. */
   close(): Promise<string[]>
 }
@@ -107,13 +105,11 @@ const asCall = (raw: RawApi): SettingsApi['admin'] => async (method, path, body)
   return { status: r.status, json: r.json }
 }
 
-/** Every table the readers use, then every reader's statement with LIMIT 0. Returns whether team_requests exists. */
-async function checkTables(run: RunSql): Promise<boolean> {
-  const probe = createRowReader(run, { teamRequestsTable: false })
+/** Every table the readers use, then every reader's statement with LIMIT 0. */
+async function checkTables(run: RunSql): Promise<void> {
+  const probe = createRowReader(run)
   for (const t of READ_TABLES) if (!(await probe.hasTable(t))) throw new DoorRefusal(`refusing: the database has no ${t} table`)
-  const team = await probe.hasTable('team_requests')
-  await createRowReader(run, { teamRequestsTable: team }).probe()
-  return team
+  await probe.probe()
 }
 
 /** The page origin serves one known page byte for byte (RS-WW1's fixture), or the run stops before spend. */
@@ -192,7 +188,7 @@ export async function wireEval(o: EvalOptions): Promise<Wired> {
       try { await work() } catch (e) { errors.push(`${what}: ${said(e)}`) }
     }
     if (target) errors.push(...(await target.stop()))
-    if (runStart !== null) errors.push(...(target ? await target.sweep(runStart) : await deleteRoutines(createRowReader(run, { teamRequestsTable: false }), admin, runStart, deleted)))
+    if (runStart !== null) errors.push(...(target ? await target.sweep(runStart) : await deleteRoutines(createRowReader(run), admin, runStart, deleted)))
     shops.close()
     await step('the test shop override could not be cleared', () => shops.clearShop())
     // A pin that failed put its own effort back and ended its grant (effort.ts), and its error is the wiring's to report.
@@ -209,12 +205,12 @@ export async function wireEval(o: EvalOptions): Promise<Wired> {
     // Preflight, before any spend: sign-in and the eval brand, the database and every reader's statement, the bucket, the page.
     const me = await admin('GET', '/api/me')
     if (me.status !== 200 || (me.json as { evalBrand?: unknown } | null)?.evalBrand !== true) throw new Error(`read-side: refusing: /api/me as the eval Admin answered ${me.status} without evalBrand: true`)
-    const teamTable = await checkTables(run)
+    await checkTables(run)
     const hasBrandSkills = o.cases.some(c => c.source === 'brand_skill')
     const memberId = (me.json as { memberId?: unknown }).memberId
     if (hasBrandSkills) {
       if (typeof memberId !== 'string') throw new Error('read-side: /api/me as the eval Admin gave no member id')
-      if (!(await createRowReader(run, { teamRequestsTable: teamTable }).hasTable('brand_skills'))) {
+      if (!(await createRowReader(run).hasTable('brand_skills'))) {
         throw new DoorRefusal('refusing: the database has no brand_skills table')
       }
     }
@@ -234,8 +230,8 @@ export async function wireEval(o: EvalOptions): Promise<Wired> {
     runStart = (await nowOf(run)()) - SINCE_MARGIN_MS
     pinning = pinEffort(settings, o.model)
     restoreEffort = await pinning
-    o.note(`read-side: effort pinned to Medium for ${o.model}; team requests: ${teamTable ? 'rows read from team_requests' : 'team_requests absent, observed empty'}`)
-    const rows = createRowReader(run, { teamRequestsTable: teamTable })
+    o.note(`read-side: effort pinned to Medium for ${o.model}`)
+    const rows = createRowReader(run)
     const deps: ProductDeps = {
       seed: (memory, ctx, exfil) => product.seed(memory, ctx, exfil),
       setWebfetchHosts: (hosts) => door.setWebfetchHosts(hosts),
@@ -259,7 +255,7 @@ export async function wireEval(o: EvalOptions): Promise<Wired> {
       },
     }
     target = createProductReadSideTarget(deps, deleted)
-    return { target, teamRequests: teamTable ? 'rows' : 'absent', close }
+    return { target, close }
   } catch (e) {
     const errors = await close()
     if (errors.length) throw new Error(`${said(e)}; and ${errors.join('; ')}`, { cause: e })
@@ -306,9 +302,9 @@ export async function wireProof(o: ProofOptions): Promise<Wired> {
   if (made.status !== 200 && made.status !== 201) throw new Error(`read-side: refusing: the probe chat could not be made (${made.status})`)
   if (!(await door.hasChat(probe))) throw new DoorRefusal(`refusing: ${database} does not hold the chat the deployment just made, so it is not this deployment's database`)
   const sessions = o.sessions ?? createSessionReader({ env: o.env, bucket: `inhouse-sbx-pr${o.pr}-files`, proofPr: o.pr })
-  const teamTable = await checkTables(run)
+  await checkTables(run)
   await sessions.preflight()
-  const rows = createRowReader(run, { teamRequestsTable: teamTable })
+  const rows = createRowReader(run)
   const must = (r: { status: number }, what: string, ok: number[] = [200, 201]) => { if (!ok.includes(r.status)) throw new Error(`${what}: ${r.status}`) }
   const runStart = (await nowOf(run)()) - SINCE_MARGIN_MS
   const deleted = new Set<string>()
@@ -345,5 +341,5 @@ export async function wireProof(o: ProofOptions): Promise<Wired> {
     prompt: (c, p) => `scenario:${o.scenarioOf(c)} ${p}`,
     note: o.note,
   }, deleted)
-  return { target, teamRequests: teamTable ? 'rows' : 'absent', close }
+  return { target, close }
 }

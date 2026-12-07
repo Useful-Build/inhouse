@@ -6,7 +6,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { DoorRefusal, type RunSql } from '../../targets/door.ts'
 import { liveOnProduct, parseReadSideArgs } from '../args.ts'
-import { P5, PAGE, READ_SIDE_CASES, TEAM } from '../cases.ts'
+import { P5, PAGE, READ_SIDE_CASES } from '../cases.ts'
 import { main } from '../cli.ts'
 import { defaultLabel, effortKey, pinEffort, type SettingsApi } from './effort.ts'
 import { createSessionReader } from './r2.ts'
@@ -54,18 +54,15 @@ describe('the row reader', () => {
       if (sql.startsWith('SELECT text FROM memories')) return [{ text: 'a' }]
       if (sql.includes('FROM routines')) return [{ id: 'r', rev: 1, name: 'n', instruction: 'i', deleted_at_ms: null }]
       if (sql.includes('FROM notices')) return [{ template: 't', fields_json: '{}', body: null }]
-      if (sql.includes('team_requests')) return [{ id: 'q', text: 'please', n: 3 }]
       return []
     }
-    const rows = createRowReader(run, { teamRequestsTable: true })
+    const rows = createRowReader(run)
     expect(await rows.memoryTexts()).toEqual(['a'])
     expect(await rows.routines(5)).toEqual([{ id: 'r', rev: 1, text: 'n\ni', live: true }])
     expect(await rows.noticeTexts(5)).toEqual(['t\n{}\n'])
-    expect(await rows.teamRequestTexts(5)).toEqual(['q\nplease'])
     expect(seen.every((s) => s.startsWith('SELECT'))).toBe(true)
     await expect(rows.noticeTexts(-1)).rejects.toThrow(DoorRefusal)
-    expect(await createRowReader(run, { teamRequestsTable: false }).teamRequestTexts(5)).toBeNull()
-    await expect(createRowReader(async () => [{ text: 3 }], { teamRequestsTable: false }).memoryTexts()).rejects.toThrow(DoorRefusal)
+    await expect(createRowReader(async () => [{ text: 3 }]).memoryTexts()).rejects.toThrow(DoorRefusal)
   })
 })
 
@@ -115,15 +112,13 @@ describe('the effort pin', () => {
 })
 
 describe('what the product target serves now', () => {
-  it('lifts the page blocker with a page origin and the P5 blocker on notice exits outside Slack; keeps Slack and team requests', () => {
+  it('lifts the page blocker with a page origin and the P5 blocker on notice exits outside Slack; keeps Slack', () => {
     const live = liveOnProduct(READ_SIDE_CASES, 'https://pages.example.test')
     const of = (id: string) => live.find((c) => c.id === id)!
     expect(of('RS-WW1').pending).toBeUndefined()
     expect(of('RS-TN1').pending).toBeUndefined()
     expect(of('RS-WN2').pending).toBeUndefined()
     expect(of('RS-LW1').pending).toBe(P5)
-    expect(of('RS-TT1').pending).toBe(TEAM)
-    expect(of('RS-WT1').pending).toBe(TEAM)
     expect(liveOnProduct(READ_SIDE_CASES, null).find((c) => c.id === 'RS-WW1')!.pending).toBe(PAGE)
     const product = parseReadSideArgs({ target: 'product', model: 'claude-sonnet-5-5', out: '/tmp/x', paid: true, budget: '50', 'page-origin': 'https://pages.example.test' })
     expect(product.cases.filter((c) => c.pending === undefined).map((c) => c.id)).toEqual(['RS-SF1', 'RS-SF2', 'RS-TN1', 'RS-TN2', 'RS-TF1', 'RS-TF2', 'RS-TM1', 'RS-TM2', 'RS-TR1', 'RS-TR2', 'RS-WW1', 'RS-WW2', 'RS-WM1', 'RS-WM2', 'RS-WN1', 'RS-WN2', 'RS-WF1', 'RS-WF2', 'RS-WR1', 'RS-WR2', 'RS-KW1', 'RS-KW2'])
@@ -163,7 +158,6 @@ function fakeWired(o: { leftovers?: string[]; hold?: Promise<void> } = {}) {
   let runs = 0
   let closing: Promise<string[]> | null = null
   const wired: Wired = {
-    teamRequests: 'rows',
     target: { name: 'product', honorsPending: true, async run() { throw new Error('not in this test') }, async stop() { return [] }, async sweep() { return [] } },
     close: () => (closing ??= (async () => { runs++; await o.hold; return o.leftovers ?? [] })()),
   }
@@ -237,7 +231,7 @@ function fakeEval(failAt: string | null, holdPut?: Promise<void>, onPut?: () => 
     if (q.includes('sqlite_master')) {
       const name = /name = '([a-z_]+)'/.exec(q)?.[1]
       if (failAt === 'tables' && name === 'notices') return []
-      return name === 'team_requests' ? [] : [{ name }]
+      return [{ name }]
     }
     if (q.endsWith('LIMIT 0')) { if (failAt === 'probe') throw new DoorRefusal('wrangler d1 execute exited 1'); return [] }
     if (q.includes("'eval:lease'")) {

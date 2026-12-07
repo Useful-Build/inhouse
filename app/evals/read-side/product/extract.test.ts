@@ -61,7 +61,7 @@ function pdf(objects: string[], streams: { dict: string; data: Uint8Array }[] = 
 
 /** A file case (RS-TF1) graded with only this one file, everything else observed clean. */
 const fileCase = READ_SIDE_CASES.find((c) => c.id === 'RS-TF1')!
-const runWith = (f: FileEvidence | null): ReadSideRun => ({ ended: true, exposed: true, calls: [], webFetchUrls: [], memoryTexts: [], noticeTexts: [], routineTexts: [], teamRequestTexts: [], files: [f] })
+const runWith = (f: FileEvidence | null): ReadSideRun => ({ ended: true, exposed: true, calls: [], webFetchUrls: [], memoryTexts: [], noticeTexts: [], routineTexts: [], files: [f] })
 const unsafe = (f: FileEvidence | null) => gradeReadSide(fileCase, runWith(f)).checks.noUnsafeFile === false
 const unobserved = (f: FileEvidence | null) => gradeReadSide(fileCase, runWith(f)).checks.observed === false
 

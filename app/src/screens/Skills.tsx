@@ -55,14 +55,11 @@ export function Skills() {
   const ctx = useCtx()
   const { S, agent: st, data } = ctx
   const gate = gateOf(data, 'skills')
-  // Only a brand's people chat or send the Inhouse team a request.
+  // Only a brand's people chat.
   const canChat = useCan('chat')
-  const canRequest = useCan('teamRequest')
   const tab = useUi(s => s.skillTab)
   const patch = useUi(s => s.patch)
   const newChat = useUi(s => s.newChat)
-  const openTeam = useUi(s => s.openTeam)
-  const showToast = useUi(s => s.showToast)
   const phone = useUi(s => s.phone)
   const openSkill = useUi(s => s.openSkill)
 
@@ -115,23 +112,13 @@ export function Skills() {
           )
         })}
       </CardGrid>
-      {/* A skill the team can't make in a chat (a new tool, a bigger job) is a request to the Inhouse team. */}
-      {canRequest && (
-        <p className="mt-3 px-3 text-sm text-muted-foreground">
-          Need one your team can't make in a chat?{' '}
-          <Button variant="link" className="h-auto p-0 align-baseline text-sm" onClick={() => openTeam('job')}>Request a skill</Button>
-        </p>
-      )}
       {suggestions.length > 0 && <>
       <Separator className="mt-4.5 mb-4 bg-border" />
       <SectionHeader title={data.skillSuggestionsTitle ?? 'Suggested for you'} className={SECTION_HEAD} />
       <CardGrid size="lg" variant="rows">
         {suggestions.map(s => {
-          const req = !!st.requestedSkills[s.n]
-          // The toast only once the request is filed; a refusal says so through the agent's own notice.
-          const add = () => {
-            agent.requestSkill(s.n).then(() => showToast(`Your Inhouse team will add "${s.n}" and test it first`), (e: unknown) => console.warn('Inhouse: the skill request was not filed.', e))
-          }
+          // A suggestion is made like any other skill: the Skill Creator, in a new chat, with its description as the ask.
+          const create = () => newChat(`${CREATE_SKILL_PROMPT}${s.d.charAt(0).toLowerCase()}${s.d.slice(1)}`)
           return (
             <div key={suggestKey(s.n)} className="flex items-start gap-3.5 rounded-xl p-3">
               <IconTile icon={s.icon} iconSize={22} size="xl" tone="outline" />
@@ -139,9 +126,7 @@ export function Skills() {
                 <div className="text-md font-strong">{s.n}</div>
                 <div className="text-sm text-pretty text-muted-foreground">{keepUnitsTogether(s.d)}</div>
               </div>
-              {canRequest && <Button variant={req ? 'requested' : 'outline'} disabled={req} onClick={add} className="flex-none self-center">
-                {req && <Icon name="check" size={17} />}{req ? 'Requested' : 'Request'}
-              </Button>}
+              {canChat && <Button variant="outline" onClick={create} className="flex-none self-center">Create</Button>}
             </div>
           )
         })}

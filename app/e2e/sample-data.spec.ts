@@ -358,26 +358,8 @@ test('Activity: every time sits on one line', async ({ page, fx }) => {
   await shot(page, 'activity-times')
 })
 
-test('The Klaviyo request shows its status, never a date, and hides on First day; a finding has no approver to ask; the audit CSV has plain spaces', async ({ page, fx }) => {
+test('A finding has no approver to ask; the audit CSV has plain spaces', async ({ page, fx }) => {
   await start(fx)
-  const team = page.getByRole('dialog', { name: 'Your Inhouse team' })
-  /** The team window, from the account menu's "Your Inhouse team", once the item counts `open` requests. */
-  const openTeam = async (open: number) => {
-    await side(page).getByRole('button', { name: /account and settings/i }).click()
-    const item = page.getByRole('menu', { name: 'Account' }).getByRole('menuitem', { name: /^Your Inhouse team/ })
-    await expect(item).toHaveAccessibleName(`Your Inhouse team ${open} open`)
-    await item.click()
-  }
-  // Two open requests: the Klaviyo connection and the weekly wholesale job.
-  await openTeam(2)
-  await team.getByRole('radio', { name: /^Your requests/ }).click()
-  const openList = team.getByRole('list', { name: 'Open requests' })
-  await expect(openList.getByRole('listitem')).toHaveCount(2)
-  await expect(openList.getByRole('listitem').filter({ hasText: 'Connect Klaviyo' })).toContainText('With the team')
-  await expect(openList).not.toContainText(/Live by|Call on/)
-  await page.keyboard.press('Escape')
-  await expect(team).toHaveCount(0)
-
   // The oversell is a finding since #726 (the product has no approver note), so its window names no approver to ask.
   await page.getByRole('article', { name: 'Trail Shell Jacket (M, Olive) is oversold by 5' }).click({ position: { x: 12, y: 12 } })
   const panel = page.getByRole('dialog')
@@ -392,18 +374,4 @@ test('The Klaviyo request shows its status, never a date, and hides on First day
   const csv = readFileSync(await download.path(), 'utf8')
   expect(csv).toMatch(/\d [AP]M/)
   expect(csv).not.toContain(' ')
-
-  // First day: nothing is being connected yet, so the menu counts one request fewer.
-  await page.getByRole('button', { name: /^Demo switches:/ }).click()
-  await page.getByRole('dialog', { name: 'Demo switches' }).getByRole('button', { name: 'First day', exact: true }).click()
-  await page.getByRole('button', { name: 'Close demo switches' }).click()
-  // The Klaviyo request is no longer listed or counted.
-  await openTeam(1)
-  await expect(team).toBeVisible()
-  await team.getByRole('radio', { name: /^Your requests/ }).click()
-  const firstDay = team.getByRole('list', { name: 'Open requests' })
-  await expect(firstDay.getByRole('listitem')).toHaveCount(1)
-  await expect(firstDay).toContainText('Weekly wholesale stock report')
-  await expect(firstDay).not.toContainText('Connect Klaviyo')
-  await shot(page, 'team-window-first-day')
 })

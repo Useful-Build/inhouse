@@ -5,7 +5,6 @@ import { agent } from '../../agent'
 import { AgentError } from '../../agent/types'
 import { REASON, overCeilingText } from '../../../shared/contract/error-codes'
 import { useUi } from '../../state/store'
-import { Button } from '../../ui'
 import { Input } from '@/components/ui/input'
 import { checkField } from './content'
 import type { FieldType, Row } from './content'
@@ -49,7 +48,7 @@ export function TypedField({ row, type, disabled }: { row: Row; type: FieldType;
   }
   const common = fieldProps(row, disabled)
   const errorId = `field-error-${row.key}`
-  // A cap over the plan's limit shows as it's typed, with a way to ask the Inhouse team to raise it.
+  // A cap over the plan's limit shows as it's typed.
   const over = row.limit !== undefined ? overCeilingText(row.limit, true) : null
   const commit = () => {
     // Refused and not changed since: leaving the field doesn't send the same value again.
@@ -101,8 +100,6 @@ export function TypedField({ row, type, disabled }: { row: Row; type: FieldType;
       {error && (
         <p id={errorId} className="mx-0 mt-1.5 mb-0 w-55 max-w-full text-sm text-pretty text-destructive-text">
           {error}
-          {(error === over || refusedOver !== null) && <> <Button variant="link" className="h-auto p-0 align-baseline text-sm" onMouseDown={e => e.preventDefault()}
-            onClick={() => useUi.getState().openTeam('change', `Please raise our plan's monthly limit. We'd like a cap of ${draft.trim()}.`)}>Ask to raise it</Button></>}
         </p>
       )}
       </div>

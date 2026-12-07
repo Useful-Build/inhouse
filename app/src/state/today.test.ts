@@ -89,7 +89,7 @@ describe('the status cards', () => {
   test("a store that disconnects after its first check says so in amber, not day one's welcome", () => {
     const ctx = ctxOf({ tools: { ...EMPTY.tools, connected: [], readDone: 1, details: { shopify: tool('Shopify') } } })
     expect(storeDisconnected(ctx)).toBe(true)
-    expect(setupOpen(setupSteps(ctx, { now: NOW, d: D, admin: true, requested: false }))).toBe(false)
+    expect(setupOpen(setupSteps(ctx, { now: NOW, d: D, admin: true }))).toBe(false)
     expect(todayKind(ctx, { loading: false, error: false, setup: false, findings: 0 })).toBe('check-failed')
     expect(checkLine(ctx, NOW, D, null)).toEqual({ amber: true, text: "Shopify isn't connected.", fix: { kind: 'tools', label: 'Open Tools' } })
     const head = todayHead(ctx, { kind: 'check-failed', cards: 0, now: NOW, d: D, setupHidden: false, partOfDay: 'morning', waiting: 0, waitingReady: true })
@@ -179,7 +179,7 @@ describe('the Approvals line', () => {
 
 describe("day one's checklist", () => {
   const firstDay = (over: Partial<AgentData> = {}) => ctxOf({ tools: { ...EMPTY.tools, connected: [], details: { shopify: tool('Shopify') } }, routines: [morning()], ...over })
-  const opts = (o: Partial<Parameters<typeof setupSteps>[1]> = {}) => ({ now: NOW, d: D, admin: false, requested: false, ...o })
+  const opts = (o: Partial<Parameters<typeof setupSteps>[1]> = {}) => ({ now: NOW, d: D, admin: false, ...o })
 
   test('connect the store, then its first check; an admin also sees the optional team step', () => {
     const steps = setupSteps(firstDay(), opts({ admin: true }))
@@ -190,8 +190,7 @@ describe("day one's checklist", () => {
     expect(setupSteps(firstDay(), opts()).map(s => s.key)).toEqual(['store', 'check'])
   })
 
-  test('asked for, then being connected, then connected and due', () => {
-    expect(setupSteps(firstDay(), opts({ requested: true }))[0]!.state).toBe('requested')
+  test('being connected, then connected and due', () => {
     const connecting = setupSteps(firstDay({ tools: { ...EMPTY.tools, connected: [], beingConnected: ['shopify'], details: { shopify: tool('Shopify') } } }), opts())
     expect([connecting[0]!.state, connecting[0]!.note]).toEqual(['connecting', 'Being connected'])
     // With a setup date, the same words as its row on Tools.

@@ -2,7 +2,7 @@
 import { problems, traces } from './data'
 import { madeSkillBody } from './made-skill'
 import type { TraceKey } from './data'
-import type { MemberRecord, MemberRole, AgentState, ChatSendInput, RunFrame, ClockTime, Instant, MessagePart, RoutineCard, RoutineRun, SetAsideReason, SetAsideRecord, BrandSkillVisibility, SkillDef, StampRecord, TeamRequest, MemoryLine } from './types'
+import type { MemberRecord, MemberRole, AgentState, ChatSendInput, RunFrame, ClockTime, Instant, MessagePart, RoutineCard, RoutineRun, SetAsideReason, SetAsideRecord, BrandSkillVisibility, SkillDef, StampRecord, MemoryLine } from './types'
 import { CHAT_TITLE_MAX } from './types'
 import { shownClock, shownDateTimeIn, shownTimeOn } from './upgrade-times'
 import { DEMO_START, demoDayAt, demoNow } from './demo-clock'
@@ -53,16 +53,6 @@ const savedRoutine = (r: unknown): RoutineCard | null => {
   const times = Array.isArray(r.times) ? r.times.map(savedClock) : []
   const more = times.length > 1 && times.length <= 6 && times.every(t => t !== null) ? { times: times as ClockTime[] } : {}
   return time && next ? { id: r.id as string, name: r.name as string, freq: r.freq as string, day: r.day as string, time, ...more, next, note: r.note as string, what: r.what as string, ...(typeof r.rev === 'number' && Number.isInteger(r.rev) && r.rev >= 1 ? { rev: r.rev } : {}) } : null
-}
-/** A request to the Inhouse team, saved now or in the old format ("New tool · sent by Sam, just now", sent in that session: now). */
-const savedRequest = (r: unknown, now: Instant): TeamRequest | null => {
-  if (!hasStrs(r, ['icon', 'title', 'sub', 'status'])) return null
-  // In the order `sendTeamRequest` writes them, so a state saved now loads as it was saved.
-  const sub = isInstant(r.at) ? r.sub as string : (r.sub as string).replace(/, just now$/, '')
-  return {
-    icon: r.icon as string, title: r.title as string, sub, at: isInstant(r.at) ? r.at : now, status: r.status as string,
-    ...(typeof r.text === 'string' ? { text: r.text } : {}),
-  }
 }
 /** A stamp (when and who), saved now or in the old format. */
 const savedStamp = (x: unknown, idOf: (by: string) => string): StampRecord | null => {
@@ -183,8 +173,6 @@ export interface Loaded {
   startedAt: number
   /** Whether the saved demo carried its own start. False: the clock starts now and isn't saved yet. */
   started: boolean
-  /** Whether the upgrade filled in a value from the clock now (a team request saved in the old format has no `at`). */
-  filledFromNow: boolean
   /** Seeded jobs ended by Pause, Delete or Cancel, saved beside the state so reload keeps them stopped without changing Server/read(). */
   endedJobs: Record<string, EndedJobRecord>
 }
@@ -194,7 +182,7 @@ export interface Loaded {
  * in one console warning; an entry that names a routine that no longer exists is dropped on purpose, without one.
  */
 export const sanitize = (raw: unknown): Loaded => {
-  if (!isRec(raw)) { const startedAt = Date.now(); return { state: initialState(), server: defaultServer(startedAt), startedAt, started: false, filledFromNow: false, endedJobs: {} } }
+  if (!isRec(raw)) { const startedAt = Date.now(); return { state: initialState(), server: defaultServer(startedAt), startedAt, started: false, endedJobs: {} } }
   const started = typeof raw.demoStartedAt === 'number' && Number.isFinite(raw.demoStartedAt)
   const demoStartedAt = started ? raw.demoStartedAt as number : Date.now()
   const dropped: string[] = []
@@ -217,7 +205,6 @@ export const sanitize = (raw: unknown): Loaded => {
     .filter((r, i, all) => all.findIndex(x => x.id === r.id) === i)
   // Routine entries and runs that name no routine are dropped.
   const known = (id: string) => DATA.routines.some(r => r.id === id) || routinesExtra.some(r => r.id === id)
-  const now = instantOf(demoNow(demoStartedAt).getTime())
   const paused = savedPause(raw.paused)
   if (paused === null && raw.paused !== null && raw.paused !== undefined) drop('paused')
   // Earlier a role (`p:<id>`), a photo (`photo:<id>`) and the support switch (`d:support`) were settings: they move to the server.
@@ -256,12 +243,9 @@ export const sanitize = (raw: unknown): Loaded => {
     routinesExtra,
     // A chat's own skill is the viewer's (`madeByMe`), also one saved before the flag came in, and it has instructions to show, also one saved before they came in.
     skillsExtra: listConv('skillsExtra', raw.skillsExtra, r => (hasStrs(r, ['n', 'd', 'icon', 'by', 'used']) && !!(r.by as string).trim() && [0, 1, 2].includes(r.need as number) ? { madeByMe: true, ...r, body: typeof r.body === 'string' ? r.body : madeSkillBody(r.d as string) } as SkillDef : null)),
-    requestedTools: flagsOf(raw.requestedTools),
-    requestedSkills: flagsOf(raw.requestedSkills),
     toolPaused: flagsOf(raw.toolPaused),
     forgot: flagsOf(raw.forgot),
     settings,
-    teamRequests: listConv('teamRequests', raw.teamRequests, r => savedRequest(r, now)),
     // The old notificationsRead / notificationRead flags are dropped: their notifications show unread once more.
     readNotices: flagsOf(raw.readNotices),
     libraryDeleted: flagsOf(raw.libraryDeleted),
@@ -285,10 +269,8 @@ export const sanitize = (raw: unknown): Loaded => {
   }
   for (const n of unknownBy) dropped.push(`a person named "${n}" (taken as the signed-in person)`)
   if (dropped.length) console.warn(`Inhouse demo: dropped saved entries it could not read: ${dropped.join(', ')}.`)
-  // Only a request saved without its time gets `now` itself.
-  const filledFromNow = state.teamRequests.some(r => r.at === now)
   const endedJobs = recOf(raw.endedJobs, isEndedJobRecord)
-  return { state, server, startedAt: demoStartedAt, started, filledFromNow, endedJobs }
+  return { state, server, startedAt: demoStartedAt, started, endedJobs }
 }
 
 

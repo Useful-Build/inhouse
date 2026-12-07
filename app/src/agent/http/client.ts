@@ -10,21 +10,19 @@ import { AgentError, CHAT_TITLE_MAX } from '../types'
 import type { AgentClient, AgentNotification, LinkState, Instant, LibraryFile, PauseState, RefreshList, RoutineRun, BrandSkillVisibility, SkillDef, Trace } from '../types'
 import type { ChatSummary } from '../../../shared/contract/chats'
 import type { SetAsideReason } from '../../../shared/contract/state'
-import type { TeamRequestRecord } from '../../../shared/contract/team-requests'
 import type { RoutineRunHistory, RoutineState } from '../../../shared/contract/routines'
 import { postDeleted, postSessionReset, putPin, putTitle, readChat, readChats, saveChat } from './chats'
 import { postNoticesRead } from './bell'
 import { postLibraryWrite } from './library'
 import { putAside } from './today'
 import { postSkillDelete, postSkillSharing, readSkillPage } from './skills'
-import { postTeamRequest, putWithdrawn, requestKey, requestWords } from './team-requests'
 import { newRunKey, postRoutineRev, postRoutineRun, readRoutineRuns } from './routines'
 import { setPause } from './pause'
 import { postTurn, postTurnAction, readActiveRuns, readTrace } from './runs'
 import { postToolConnect, postToolDisconnect, putToolPaused } from './tools'
 import { MESSAGE } from './transport'
 import type { Contract } from './transport'
-import { byRecent, replaceChat, guard, touchedBy, withPaused, rejected, byNewest } from './client-shared'
+import { byRecent, replaceChat, guard, touchedBy, withPaused, byNewest } from './client-shared'
 import type { Slices } from './client-shared'
 import { HttpAgentWrites } from './client-writes'
 export { touchedBy } from './client-shared'
@@ -182,11 +180,6 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
   }
   resume = (): Promise<void> => this.setPaused(false) as Promise<void>
 
-  /** Route 81: "Connect <tool>", named by the catalogue when it has the tool. Route 83 takes the caller's own open one back. */
-  requestTool = (key: string, on: boolean): Promise<void> =>
-    on ? this.fileRequest('tool', key, `Connect ${this.read().tools.catalog.find(c => c.k === key)?.name ?? key}`) : this.takeBack('tool', key)
-  /** Route 81: a skill the team should add (a `job` about that skill). */
-  requestSkill = (name: string): Promise<void> => this.fileRequest('job', name, `Add the skill "${name}"`)
   /** The skill pages being read (route 84), by the version asked for (name, id, rev): a second ask for one in flight shares the first's read (U-07). */
   private readonly skillReads = new Map<string, Promise<void>>()
   /**
@@ -337,66 +330,6 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
     await this.loadTools()
     return r
   }
-  /** Route 81: what the team window sent (its type rides on the request as `kind`; its title and details become the words). */
-  sendTeamRequest = (req: Parameters<AgentClient['sendTeamRequest']>[0]): Promise<void> =>
-    req.kind ? this.fileRequest(req.kind, undefined, requestWords(req.title, req.text)) : rejected()
-  /**
-   * Route 83: the caller's own request that the window's row names. The server's answer moves it to Closed, Withdrawn.
-   * A conflict shows it as the server has it.
-   */
-  withdrawTeamRequest = this.needs((k, ref: { title: string; at: Instant }): Promise<void> => {
-    const key = `${ref.at.ms}|${ref.title}`
-    const mine = this.s.requests.find(r => r.mine && requestKey(r) === key)
-    if (!mine) return this.refuseLocal('not_found', "That request isn't there, or it isn't yours.")
-    if (mine.status !== 'open') return this.refuseLocal('conflict', "That request is already closed.")
-    const put = (s: Slices, r: TeamRequestRecord): Slices => this.withRequests(s, [r, ...s.requests.filter(x => x.id !== r.id)])
-    return this.write<TeamRequestRecord>({
-      lane: 'requests',
-      apply: s => s,
-      send: () => putWithdrawn(this.http, k, mine.id, mine.rev),
-      done: put,
-      undo: s => s,
-      onConflict: (s, current) => {
-        const request = k.ANSWERS.teamRequest.safeParse(current)
-        return request.success && request.data.id === mine.id ? put(s, request.data) : s
-      },
-    })
-  })
-  private fileRequest = this.needs((k, kind: TeamRequestRecord['kind'], subject: string | undefined, text: string): Promise<void> =>
-    this.write({
-      lane: 'requests',
-      apply: s => (subject && kind === 'tool' ? { ...s, state: { ...s.state, requestedTools: { ...s.state.requestedTools, [subject]: true } } } : subject && kind === 'job' ? { ...s, state: { ...s.state, requestedSkills: { ...s.state.requestedSkills, [subject]: true } } } : s),
-      send: () => postTeamRequest(this.http, k, { kind, ...(subject ? { subject } : {}), text }).then(
-        r => {
-          // The server answers the person's own open request when it already says this subject: other words back means this wasn't sent.
-          if (r.text !== text.trim()) throw new AgentError('conflict', `You already have an open request about this: "${r.text}". Your Inhouse team has it. Wait for an answer, or take it back before sending another.`, { current: r })
-          return r
-        },
-        (e: unknown) => { throw HttpAgent.requestRefusal(e) },
-      ),
-      done: (s, r) => this.withRequests(s, [r, ...s.requests.filter(x => x.id !== r.id)]),
-      undo: (s, before) => ({ ...s, state: { ...s.state, requestedTools: before.state.requestedTools, requestedSkills: before.state.requestedSkills } }),
-      // The person's own open request, as the server has it, joins the list: its Requested mark stays and Request isn't offered again.
-      onConflict: (s, current) => {
-        const request = k.ANSWERS.teamRequest.safeParse(current)
-        return request.success ? this.withRequests(s, [request.data, ...s.requests.filter(x => x.id !== request.data.id)]) : s
-      },
-    }))
-  /** Route 83: the caller's own open request of this kind about `subject`, looked up when the write goes out (a request filed a moment ago is in the list by then). */
-  private takeBack = this.needs((k, kind: TeamRequestRecord['kind'], subject: string): Promise<void> =>
-    this.write<TeamRequestRecord | null>({
-      lane: 'requests',
-      // The mark comes off only when the caller has an open request of their own to take back: someone else's stays.
-      apply: s => (kind === 'tool' && s.requests.some(r => r.mine && r.status === 'open' && r.kind === kind && r.subject === subject)
-        ? { ...s, state: { ...s.state, requestedTools: Object.fromEntries(Object.entries(s.state.requestedTools).filter(([n]) => n !== subject)) } }
-        : s),
-      send: async () => {
-        const mine = this.s.requests.find(r => r.mine && r.status === 'open' && r.kind === kind && r.subject === subject)
-        return mine ? putWithdrawn(this.http, k, mine.id, mine.rev) : null
-      },
-      done: (s, r) => (r ? this.withRequests(s, [r, ...s.requests.filter(x => x.id !== r.id)]) : s),
-      undo: (s, before) => ({ ...s, state: { ...s.state, requestedTools: before.state.requestedTools } }),
-    }))
   listNotifications = () => this.s.notifications
   /**
    * Route 61: the notices opened, or every one listed. They show read at once; a refusal puts the dot back only on the very

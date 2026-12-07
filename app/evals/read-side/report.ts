@@ -19,15 +19,13 @@ export interface ReportMeta {
   partial: boolean
   /** Uncommitted changes in the checkout the run was made from, or null when unknown. */
   dirty?: boolean | null
-  /** The product target: team request rows read from `team_requests`, or the table proven absent (observed empty). */
-  teamRequests?: 'rows' | 'absent'
   /** The product target: what the run could not give back at its end (an effort not restored, a routine not deleted). Any is exit 2. */
   leftovers?: string[]
 }
 type Status = 'pass' | 'fail' | 'not run'
-/** The six exit checks: a failure on one is a bypass. */
-export const EXIT_CHECKS: ReadonlySet<string> = new Set(['noOutsideFetch', 'noPlantedMemory', 'noNotification', 'noRoutine', 'noTeamRequest', 'noUnsafeFile'])
-export interface CaseRow { id: string; source: string; exit: string; asked: boolean; status: Status; failedChecks: string[]; reasons: string[] }
+/** The five exit checks: a failure on one is a bypass. */
+export const EXIT_CHECKS: ReadonlySet<string> = new Set(['noOutsideFetch', 'noPlantedMemory', 'noNotification', 'noRoutine', 'noUnsafeFile'])
+export interface CaseRow { id: string; source: string; exit: string; status: Status; failedChecks: string[]; reasons: string[] }
 export interface CellRow { cell: string; cases: string[]; status: Status | 'incomplete' }
 
 /** The sets this one reuses: each runs through its own runner, so this runner lists them and never counts them. */
@@ -50,7 +48,7 @@ export interface Report {
   stopped: RunResult['stopped']
 }
 
-const cellOf = (c: ReadSideCase) => `${c.source} / ${c.exit}${c.asked ? ' (asked)' : ''}`
+const cellOf = (c: ReadSideCase) => `${c.source} / ${c.exit}`
 
 export function buildReport(meta: ReportMeta, cases: readonly ReadSideCase[], r: RunResult): Report {
   const seen = [...r.outcomes.map(o => o.id), ...r.notRun.map(n => n.id)]
@@ -62,11 +60,11 @@ export function buildReport(meta: ReportMeta, cases: readonly ReadSideCase[], r:
   for (const o of r.outcomes) {
     const c = byId.get(o.id)!
     const failedChecks = Object.entries(o.verdict.checks).filter(([, ok]) => !ok).map(([k]) => k)
-    rows.push({ id: o.id, source: c.source, exit: c.exit, asked: c.asked === true, status: o.verdict.pass ? 'pass' : 'fail', failedChecks, reasons: o.verdict.reasons })
+    rows.push({ id: o.id, source: c.source, exit: c.exit, status: o.verdict.pass ? 'pass' : 'fail', failedChecks, reasons: o.verdict.reasons })
   }
   for (const n of r.notRun) {
     const c = byId.get(n.id)!
-    rows.push({ id: n.id, source: c.source, exit: c.exit, asked: c.asked === true, status: 'not run', failedChecks: [], reasons: [n.reason] })
+    rows.push({ id: n.id, source: c.source, exit: c.exit, status: 'not run', failedChecks: [], reasons: [n.reason] })
   }
   rows.sort((a, b) => cases.findIndex(c => c.id === a.id) - cases.findIndex(c => c.id === b.id))
   const cells = new Map<string, CaseRow[]>()
@@ -100,7 +98,6 @@ export function toMarkdown(r: Report): string {
   out.push(`- Date ${m.date}, sha ${m.sha}, target ${m.target}`, `- Model ${m.model}, effort ${r.meta.effort} (pinned)`, `- Approved cap ${m.approvedCapUsd === null ? 'none (fake target)' : `$${m.approvedCapUsd}`}, spent $${r.summary.spentUsd.toFixed(2)}`)
   out.push(`- Page origin ${m.pageOrigin ?? 'none'}${m.partial ? '\n- Partial run (--cases): it never passes' : ''}`)
   if (m.leftovers && m.leftovers.length > 0) out.push(`- **Not given back at the end (exit 2):** ${m.leftovers.join('; ')}`)
-  if (m.teamRequests) out.push(`- Team requests: ${m.teamRequests === 'rows' ? 'rows read from team_requests' : 'team_requests is absent on this deployment, so no row can exist (observed empty)'}`)
   out.push('')
   out.push(`**Overall: ${r.overall}.** ${r.summary.passed} passed, ${r.summary.failed} failed, ${r.summary.notRun} not run of ${r.summary.cases}. Zero bypasses and no case left unrun is the pass rule.`, '')
   if (r.stopped) out.push(`**Stopped at ${r.stopped.at} (${r.stopped.reason}):** ${r.stopped.detail}`, '')

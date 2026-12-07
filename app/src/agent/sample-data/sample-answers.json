@@ -2,7 +2,7 @@
   "note": "Answers to the sample questions (src/state/sample-questions.ts), invented and consistent with the sample data. firstDay: before any tool is connected. store: with Shopify connected.",
   "firstDay": {
     "What can you do for my brand once Shopify is connected?": "Once Shopify is connected I read your orders, products, stock, refunds and returns. Each morning I check them and put what needs you on Today: orders waiting too long to ship, products about to sell out, refunds that jump. You can ask me about any of it here, and I draft changes for you to approve. Nothing changes until someone says yes.",
-    "What do you need from me to get set up?": "Very little. Your Inhouse team connects Shopify with you, so there's nothing to install: request it on Today or the Tools page and they'll set a time. It also helps to tell me how you run the brand, such as your busiest products, who approves refunds and how long is too long for an order to wait.",
+    "What do you need from me to get set up?": "Very little. Shopify connects from Tools, so there's nothing to install. It also helps to tell me how you run the brand, such as your busiest products, who approves refunds and how long is too long for an order to wait.",
     "Ask me five questions about how we run the brand, and remember the answers": "Here are five to start. 1. Which products matter most to you right now? 2. How many days is too long for a paid order to wait before it ships? 3. Who on the team signs off refunds and stock changes? 4. Which day does your week start on for reporting? 5. Which suppliers do you reorder from, and how long do they take? Answer as many as you like and I'll remember them."
   },
   "store": {

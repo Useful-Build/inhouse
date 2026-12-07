@@ -1,5 +1,5 @@
 // UI plan 3 at 1440, the flows no older spec walks: the review window's queue stepping, an Activity line's Review the
-// draft, the team window's Withdraw (Closed tab, Undo, the account menu's count), a skill page's Try in a chat, a brand
+// draft, a skill page's Try in a chat, a brand
 // skill's Edit in a chat and Delete (P6a brand skills), the Settings menu's five sections, the account menu's role badge and the sidebar's collapse button in its
 // bottom row. The member's lock on Settings is in real/settings-lock.spec.ts (the demo has no member).
 import { expect, test, type Fx } from './support/fx.js'
@@ -13,15 +13,6 @@ async function start(page: Page, fx: Fx, hash: string) {
 }
 const side = (page: Page) => page.getByRole('complementary', { name: 'Sidebar' })
 const toast = (page: Page, text: string) => page.locator('[data-toast]').filter({ hasText: text })
-const team = (page: Page) => page.getByRole('dialog', { name: 'Your Inhouse team' })
-
-async function accountItem(page: Page, name: string | RegExp) {
-  const menu = page.getByRole('menu', { name: 'Account' })
-  await expect(menu).toHaveCount(0)
-  await side(page).getByRole('button', { name: /account and settings/i }).click()
-  await expect(menu).toBeVisible()
-  await menu.getByRole('menuitem', typeof name === 'string' ? { name, exact: true } : { name }).click()
-}
 
 test('Review window: Previous and Next step through the cards that need you, in the order Today shows them', async ({ fx, page }) => {
   await start(page, fx, '#/today')
@@ -59,7 +50,7 @@ test('Review window: Previous and Next step through the cards that need you, in 
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
-test('At 800 wide with the sidebar open, the review window stacks its brief over the draft and the team window keeps clear of the sidebar', async ({ fx, page }) => {
+test('At 800 wide with the sidebar open, the review window stacks its brief over the draft', async ({ fx, page }) => {
   await page.setViewportSize({ width: 800, height: 900 })
   await start(page, fx, '#/approvals')
   const sidebarRight = async () => { const b = (await page.locator('#sidebar').boundingBox())!; return b.x + b.width }
@@ -76,11 +67,6 @@ test('At 800 wide with the sidebar open, the review window stacks its brief over
   expect(d.width).toBeGreaterThan(w.width * 0.75)
   await page.keyboard.press('Escape')
   await expect(win).toHaveCount(0)
-
-  await accountItem(page, /^Your Inhouse team/)
-  const t = (await team(page).boundingBox())!
-  expect(t.x, 'the team window sits right of the sidebar').toBeGreaterThanOrEqual(await sidebarRight())
-  expect(t.x + t.width).toBeLessThanOrEqual(800)
 })
 
 test("Activity: a line that needs you opens a side sheet whose Review the draft opens that draft's review window", async ({ fx, page }) => {
@@ -105,38 +91,6 @@ test("Activity: a line that needs you opens a side sheet whose Review the draft 
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(row).toBeFocused()
-})
-
-test('Team window: Withdraw moves your open request to Closed with an Undo, and the account menu counts it', async ({ fx, page }) => {
-  await start(page, fx, '#/today')
-  const subject = 'Connect our Faire wholesale account'
-  await accountItem(page, /^Your Inhouse team/)
-  await team(page).getByRole('textbox', { name: 'Title' }).fill(subject)
-  await team(page).getByRole('button', { name: 'Send to the team' }).click()
-  await expect(team(page)).toHaveCount(0)
-  await expect(toast(page, 'Request sent. Your Inhouse team replies within one working day.')).toBeVisible()
-
-  await accountItem(page, /^Your Inhouse team/)
-  await team(page).getByRole('radio', { name: /^Your requests/ }).click()
-  const openList = team(page).getByRole('list', { name: 'Open requests' })
-  const openCount = await openList.getByRole('listitem').count()
-  const mine = openList.getByRole('listitem').filter({ hasText: subject })
-  await mine.getByRole('button', { name: new RegExp(subject) }).click()
-  await mine.getByRole('button', { name: 'Withdraw request', exact: true }).click()
-  await expect(toast(page, 'Request withdrawn.')).toBeVisible()
-  await expect(openList.getByRole('listitem')).toHaveCount(openCount - 1)
-  await team(page).getByRole('radio', { name: /^Closed/ }).click()
-  const closed = team(page).getByRole('list', { name: 'Closed requests' }).getByRole('listitem').filter({ hasText: subject })
-  await expect(closed).toContainText('Withdrawn')
-
-  // Undo puts it back among the open ones.
-  await toast(page, 'Request withdrawn.').getByRole('button', { name: 'Undo', exact: true }).click()
-  await expect(closed).toHaveCount(0)
-  await team(page).getByRole('radio', { name: /^Open/ }).click()
-  await expect(openList.getByRole('listitem').filter({ hasText: subject })).toHaveCount(1)
-  await page.keyboard.press('Escape')
-  await side(page).getByRole('button', { name: /account and settings/i }).click()
-  await expect(page.getByRole('menu', { name: 'Account' }).getByRole('menuitem', { name: /^Your Inhouse team/ })).toContainText(`${openCount} open`)
 })
 
 test("A skill's page: Try in a chat starts a chat holding the skill; one of ours has no Edit, Delete or Versions", async ({ fx, page }) => {
@@ -256,21 +210,4 @@ test("Account menu and sidebar: the role is a badge beside the name; the collaps
   const b = (await badge.boundingBox())!, n = (await name.boundingBox())!
   expect(Math.abs((b.y + b.height / 2) - (n.y + n.height / 2)), 'the badge sits on the name line').toBeLessThanOrEqual(3)
   await expect(label).not.toContainText('·')
-})
-
-test('Sidebar: the Inhouse team button sits between the account row and the collapse button and opens the team window', async ({ fx, page }) => {
-  await start(page, fx, '#/today')
-  const team = side(page).getByRole('button', { name: 'Your Inhouse team', exact: true })
-  const account = side(page).getByRole('button', { name: /account and settings/i })
-  const toggle = side(page).getByRole('button', { name: 'Sidebar', exact: true })
-  const t = (await team.boundingBox())!, a = (await account.boundingBox())!, g = (await toggle.boundingBox())!
-  expect(Math.abs((t.y + t.height / 2) - (a.y + a.height / 2)), 'beside the account row').toBeLessThanOrEqual(4)
-  expect(t.x).toBeGreaterThan(a.x + a.width - 1)
-  expect(g.x).toBeGreaterThan(t.x + t.width - 1)
-  await team.click()
-  const dialog = page.getByRole('dialog', { name: 'Your Inhouse team' })
-  await expect(dialog).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(dialog).toBeHidden()
-  await expect(team).toBeFocused()
 })

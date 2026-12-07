@@ -37,7 +37,7 @@ function page(v: View, role: Me['role'], product = true) {
   const opened: string[] = []
   const e: Env = {
     agent: agent.getSnapshot(), data: { ...agent.read(), tools: { ...agent.read().tools, connected: ['slack'] } }, spent: agent.read().usage.total, phone: false,
-    openTeam: noop, openPop: noop, openSettings: t => opened.push(t), newChat: noop, goSkills: noop, togglePause: noop,
+    openPop: noop, openSettings: t => opened.push(t), newChat: noop, goSkills: noop, togglePause: noop,
     theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop, setSupport: noop,
     me: meAs(role), invite: noop, removeMember: noop, grantUi: false, product, showGrant: true, loadingMore: false, loadMore: noop, exportFromServer: null, exportDataFromServer: null, notify: v,
   }

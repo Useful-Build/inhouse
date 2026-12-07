@@ -109,7 +109,7 @@ describe('what opens only on a click loads then, not with Today', () => {
     expect(read('src/agent/data.ts')).toContain("await import('@sample/skill-bodies.json')")
     for (const file of files('src')) expect(runtimeImports(read(file)).filter(i => /skill-bodies/.test(i)), `${file} imports the skill bodies up front`).toEqual([])
   })
-  for (const name of ['ProblemPanel', 'TeamWindow']) {
+  for (const name of ['ProblemPanel']) {
     it(`${name} is a lazy route in App.tsx and prefetched, and imported at run time nowhere else`, () => {
       const app = read('src/App.tsx')
       const c = chunkName(`./overlays/${name}`)

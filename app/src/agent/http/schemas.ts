@@ -18,7 +18,6 @@ import { pageOf } from '../../../shared/contract/paging'
 import { SettingRecordSchema, SettingWriteInputSchema, SettingsListSchema } from '../../../shared/contract/settings'
 import { UsageDataSchema } from '../../../shared/contract/usage'
 import { BrandSkillDeleteInputSchema, BrandSkillSharingInputSchema, SkillDefSchema, SkillPageSchema } from '../../../shared/contract/skill'
-import { TeamRequestCreateInputSchema, TeamRequestRecordSchema, TeamRequestWithdrawInputSchema, TeamRequestsListSchema } from '../../../shared/contract/team-requests'
 import { RoutineEnabledInputSchema, RoutineRevInputSchema, RoutineRunAnswerSchema, RoutineRunHistorySchema, RoutineRunInputSchema, RoutineStateSchema, RoutinesListSchema } from '../../../shared/contract/routines'
 import { SetAsideBodySchema, TodayAnswerSchema, TodayAsideSchema, TodaySummarySchema } from '../../../shared/contract/today'
 import type { TodayAnswer, TodayAside, TodaySummary } from '../../../shared/contract/today'
@@ -92,8 +91,6 @@ export const ANSWERS = {
   notifyChannels: NotifyChannelListSchema, availableChannels: AvailableChannelsSchema,
   // The skills list (route 79); a skill's instructions (route 84) and a deleted brand skill (route 85).
   skills: z.array(SkillDefSchema), skillPage: SkillPageSchema, skill: SkillDefSchema,
-  // Requests to the Inhouse team (routes 80, 81 and 83).
-  teamRequests: TeamRequestsListSchema, teamRequest: TeamRequestRecordSchema,
   // Export everything's check (route 96).
   dataExportCheck: DataExportCheckSchema,
   // The actions (routes 120 to 124), the permissions (110 and 111) and the questions (140 and 141).
@@ -118,7 +115,6 @@ export const BODIES = {
   notificationsRead: NotificationsReadInputSchema,
   libraryWrite: LibraryWriteSchema,
   todayAside: SetAsideBodySchema,
-  teamRequestCreate: TeamRequestCreateInputSchema, teamRequestWithdraw: TeamRequestWithdrawInputSchema,
   routineEnabled: RoutineEnabledInputSchema, routineRun: RoutineRunInputSchema, routineRev: RoutineRevInputSchema,
   skillDelete: BrandSkillDeleteInputSchema, skillSharing: BrandSkillSharingInputSchema,
   createChat: CreateChatInputSchema, chatRename: ChatRenameInputSchema, chatPin: ChatPinInputSchema, chatIds: ChatIdsInputSchema, sendTurn: SendTurnInputSchema,

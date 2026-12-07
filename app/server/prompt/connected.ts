@@ -26,7 +26,7 @@
 //   The line says which ones are trusted with other tools' data, what a `leak` refusal is and which ones a script
 //   reaches. The prompt enforces none of it: the hub and the egress do.
 // v9: the web line (web.ts) from the turn's own web reach, before the Actions line on both paths; the
-// connections line's `leak` words offer a request to the Inhouse team to mark the tool trusted.
+// connections line's `leak` words say an admin can mark the tool trusted in Tools.
 // The Actions line names the connections whose write tools the `actions` server lists (each tool an Admin confirmed
 // `write`, as the hub lists it now; N46), so the turn's `actions` is true when either kind of write can be asked for.
 import { safeError } from '../safe-error.ts'
@@ -102,7 +102,7 @@ export function connectionsLine(conns: readonly PromptConnection[], scripts: boo
     trusted.length === 0
       ? "None of them is trusted with other tools' data."
       : `Trusted with other tools' data: ${joinNames(trusted.map(connectionLabel))}; no other.`,
-    "What you read from one tool (an id, an email, an order number, a name) never goes to a connected tool that isn't trusted: such a call is refused with `leak` and nothing is sent. Don't try it again or reword the data; tell the person Inhouse kept that data from that tool. The Inhouse team can mark a tool as trusted with other tools' data: offer to send them that request with \`team_request_create\`. Giving a tool back what it returned itself (a search, then a get) is fine.",
+    "What you read from one tool (an id, an email, an order number, a name) never goes to a connected tool that isn't trusted: such a call is refused with `leak` and nothing is sent. Don't try it again or reword the data; tell the person Inhouse kept that data from that tool. An admin can mark a tool as trusted with other tools' data in Tools. Giving a tool back what it returned itself (a search, then a get) is fine.",
     ...(scripts
       ? [example === undefined
         ? 'No connected tool is in a `code_run` script, as none is trusted.'

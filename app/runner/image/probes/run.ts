@@ -1477,9 +1477,9 @@ const failedPlaces = (r: string): string[] | null =>
 const shmRows = () => readFileSync('/proc/sysvipc/shm', 'utf8').split('\n').slice(1).filter((l) => l.trim() !== '')
 
 /**
- * The inhouse server's 20 tools with the pinned SDK, wired as production wires them: a run through the root, its
- * `inhouse` server from baseOptions (the proxy URL in sessionEnv), served by the probe egress with the 20 tools (six
- * marked `anthropic/alwaysLoad`). The six must go to the model loaded at start; each of the fourteen must be deferred,
+ * The inhouse server's tools with the pinned SDK, wired as production wires them: a run through the root, its
+ * `inhouse` server from baseOptions (the proxy URL in sessionEnv), served by the probe egress with the 18 tools (six
+ * marked `anthropic/alwaysLoad`). The six must go to the model loaded at start; each of the twelve must be deferred,
  * shown positively: sent with `defer_loading`, or found by a ToolSearch call the script makes; and the request must
  * carry the DeferredToolPlaceholder. Compared with literal lists.
  */
@@ -1579,7 +1579,7 @@ async function probeInhouseTools() {
   const deferred = INHOUSE_ON_DEMAND.filter((n) => !loaded.includes(n) && (sentDeferred.includes(n) || viaSearch.includes(n)))
   fact('inhouse-tools.first-request', `loaded ${JSON.stringify(loaded)}, sent deferred ${JSON.stringify(sentDeferred)}, found by ToolSearch ${JSON.stringify(viaSearch)}, tool names ${JSON.stringify(tools.map((t) => t.name))}`)
   record('inhouse-tools.six-at-start', JSON.stringify(loaded) === JSON.stringify([...INHOUSE_ALWAYS].sort()), `loaded at start: ${JSON.stringify(loaded)}`)
-  record('inhouse-tools.fourteen-deferred', deferred.length === INHOUSE_ON_DEMAND.length, `deferred and reachable: ${JSON.stringify(deferred)}; not: ${JSON.stringify(INHOUSE_ON_DEMAND.filter((n) => !deferred.includes(n)))}`)
+  record('inhouse-tools.twelve-deferred', deferred.length === INHOUSE_ON_DEMAND.length, `deferred and reachable: ${JSON.stringify(deferred)}; not: ${JSON.stringify(INHOUSE_ON_DEMAND.filter((n) => !deferred.includes(n)))}`)
   record('inhouse-tools.placeholder', tools.some((t) => t.name === 'DeferredToolPlaceholder'), `tool names ${JSON.stringify(tools.map((t) => t.name))}`)
 }
 
