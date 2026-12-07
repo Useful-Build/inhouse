@@ -122,15 +122,6 @@ export const STATES: UiState[] = [
     },
   },
   {
-    name: 'pop-team-bug', scenario: 'Normal', hash: '#/today', ready: 'Good morning, Sam.', a11y: true,
-    act: async page => {
-      // Report a bug left the account menu; the palette keeps it, and the window opens on that type.
-      await page.keyboard.press('ControlOrMeta+k')
-      await page.getByRole('dialog', { name: 'Search' }).getByRole('option', { name: 'Report a bug' }).click()
-      await expect(page.getByText('Your Inhouse team')).toBeVisible()
-    },
-  },
-  {
     name: 'chat-empty', scenario: 'Normal', hash: '#/today', ready: 'Good morning, Sam.',
     act: async page => {
       await (await sidebar(page)).getByRole('button', { name: 'New chat' }).click()

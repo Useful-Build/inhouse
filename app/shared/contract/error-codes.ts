@@ -27,8 +27,6 @@ export const REASON = {
   wrongKind: 'wrong_kind',
   // The Tools routes' refusals.
   notConfigured: 'not_configured', notDisconnectable: 'not_disconnectable', notConnected: 'not_connected',
-  // A request to the Inhouse team past 50 open ones.
-  requestLimit: 'request_limit',
   // Export everything's check refused the Inhouse team once its grant ended.
   grantRequired: 'grant_required',
   // Route 87: a team skill whose maker has left can't go back to private.

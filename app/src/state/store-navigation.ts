@@ -24,7 +24,7 @@ export function sidebar(set: SetUi, get: GetUi): Pick<UiState & UiActions, 'pale
   }
 }
 
-export function navigation(set: SetUi): Pick<UiActions, 'go' | 'openTool' | 'openSkill' | 'openSettings' | 'openProblem' | 'stepProblem' | 'closeProblem' | 'openPop' | 'openTeam' | 'closeOverlays'> {
+export function navigation(set: SetUi): Pick<UiActions, 'go' | 'openTool' | 'openSkill' | 'openSettings' | 'openProblem' | 'stepProblem' | 'closeProblem' | 'openPop' | 'closeOverlays'> {
   return {
     go: (page, extra) => set({ page, openId: null, pop: null, sideOpen: false, ...extra }),
     openTool: key => set({ page: 'app', appKey: key, pop: null, openId: null, sideOpen: false }),
@@ -37,8 +37,7 @@ export function navigation(set: SetUi): Pick<UiActions, 'go' | 'openTool' | 'ope
     // On a phone the drawer sits above these, so opening one closes the drawer.
     // Only pops that are focus-managed dialogs remember their trigger; the account menu is not one.
     // The account menu opens from the phone drawer, so it leaves the drawer open; every other pop-up closes it.
-    openPop: pop => { if (pop === 'team' || pop === 'help') rememberTrigger(); set(pop === 'me' ? { pop } : { pop, sideOpen: false }) },
-    openTeam: (type, text = '') => { rememberTrigger(); set({ pop: 'team', team: { type, title: '', text, shot: true }, sideOpen: false }) },
+    openPop: pop => { if (pop === 'help') rememberTrigger(); set(pop === 'me' ? { pop } : { pop, sideOpen: false }) },
     closeOverlays: () => set({ openId: null, pop: null, traceId: null, sideOpen: false, editing: null }),
   }
 }

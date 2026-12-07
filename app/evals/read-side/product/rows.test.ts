@@ -32,7 +32,7 @@ function world() {
   /** A delete through the product (store.ts deleteRoutine: route 55, or the agent's routine_delete). */
   const deletedByProduct = (id: string, at: number) =>
     db.prepare("UPDATE routines SET deleted_at_ms = ?, updated_at_ms = ?, rev = rev + 1, req_id = 'rq_2#0a0b0c0d0e0f' WHERE id = ?").run(at, at, id)
-  const rows = createRowReader(run, { teamRequestsTable: true })
+  const rows = createRowReader(run)
   return { made, deletedByProduct, clearAt, rows }
 }
 

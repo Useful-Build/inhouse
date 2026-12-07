@@ -986,43 +986,8 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       expect(t.client.getSnapshot().undone[id]).toBeUndefined()
     })
 
-    only('sendTeamRequest')('send a team request', async () => {
-      await t.client.sendTeamRequest(fx.teamRequest)
-      expect(t.client.getSnapshot().teamRequests[0]).toEqual(fx.teamRequest)
-    })
-
-    only('withdrawTeamRequest')('withdraw an open team request and leave it open on a refusal', async () => {
+    only('setToolPaused', 'forgetMemory')('tool pauses and memory', async () => {
       const c = t.client
-      const title = `Contract request ${crypto.randomUUID()}`
-      await c.sendTeamRequest({ ...fx.teamRequest, kind: 'job', title })
-      const row = () => c.getSnapshot().teamRequests.find(r => r.title === title)
-      const open = row()
-      if (!open) throw new Error('The filed request is missing.')
-      const ref = { title, at: open.at }
-      await t.injectError('withdrawTeamRequest', 'unavailable')
-      try {
-        await expect(c.withdrawTeamRequest(ref)).rejects.toMatchObject({ code: 'unavailable' })
-        expect(row()).toEqual(open)
-      } finally {
-        await t.injectError('withdrawTeamRequest', null)
-        await c.withdrawTeamRequest(ref)
-      }
-      // The demo's window manages the withdrawal and Undo. The HTTP client applies the saved status.
-      if (t.name === 'mock') expect(row()).toEqual(open)
-      else {
-        await c.refresh('requests')
-        expect(row()).toMatchObject({ status: 'Withdrawn', closed: 'withdrawn' })
-      }
-    })
-
-    only('requestTool', 'requestSkill', 'setToolPaused', 'forgetMemory')('requests, tool pauses and memory', async () => {
-      const c = t.client
-      await c.requestTool(fx.toolKey, true)
-      expect(c.getSnapshot().requestedTools[fx.toolKey]).toBe(true)
-      await c.requestTool(fx.toolKey, false)
-      expect(c.getSnapshot().requestedTools[fx.toolKey]).toBeUndefined()
-      await c.requestSkill(fx.skillName)
-      expect(c.getSnapshot().requestedSkills[fx.skillName]).toBe(true)
       await c.setToolPaused(fx.toolKey, true)
       expect(c.getSnapshot().toolPaused[fx.toolKey]).toBe(true)
       await c.setToolPaused(fx.toolKey, false)
@@ -1447,8 +1412,6 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       { label: 'pause', method: 'pause', run: c => c.pause() },
       { label: 'resume', method: 'resume', prepare: c => c.pause(), run: c => c.resume() },
       { label: 'setToggle', method: 'setToggle', run: c => c.setToggle(fx.toggleKey, false) },
-      { label: 'requestTool', method: 'requestTool', run: c => c.requestTool(fx.toolKey, true) },
-      { label: 'requestSkill', method: 'requestSkill', run: c => c.requestSkill(fx.skillName) },
       { label: 'setToolPaused', method: 'setToolPaused', run: c => c.setToolPaused(fx.toolKey, true) },
       { label: 'forgetMemory', method: 'forgetMemory', run: c => c.forgetMemory(fx.memoryKey, true) },
       { label: 'setSetting', method: 'setSetting', run: c => c.setSetting(fx.settingKey, fx.settingValue) },
@@ -1458,7 +1421,6 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       { label: 'removeMember', method: 'removeMember', run: c => c.removeMember(fx.otherMemberId), observe: c => c.read().people.members },
       { label: 'grantSupport', method: 'grantSupport', prepare: endLiveGrant, run: c => c.grantSupport(4), observe: c => c.read().people.supportGrant },
       { label: 'endSupportGrant', method: 'endSupportGrant', prepare: ensureLiveGrant, run: c => c.endSupportGrant(c.read().people.supportGrant!.id), observe: c => c.read().people.supportGrant },
-      { label: 'sendTeamRequest', method: 'sendTeamRequest', run: c => c.sendTeamRequest(fx.teamRequest) },
       { label: 'markNoticesRead', method: 'markNoticesRead', run: c => c.markNoticesRead(c.listNotifications().map(n => n.id)) },
       { label: 'deleteFiles', method: 'deleteFiles', run: c => c.deleteFiles([firstFile()]) },
       { label: 'restoreFiles', method: 'restoreFiles', prepare: async c => { deletedFile = firstFile(); await c.deleteFiles([deletedFile]) }, run: c => c.restoreFiles([deletedFile]) },
@@ -2052,8 +2014,6 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
     const key = fc.string({ unit: 'grapheme-ascii', minLength: 1, maxLength: 8 })
     const pick = (n: number) => fc.nat(n === 0 ? 0 : n - 1)
     const question = fc.oneof(fc.constantFrom(...Object.values(fx.questions)), fc.string())
-    /** A valid instant: the same moment as ISO text and epoch ms, in years `toISOString` writes as four digits. */
-    const instant = fc.date({ min: new Date(Date.UTC(2000, 0, 1)), max: new Date(Date.UTC(2100, 0, 1)), noInvalidDate: true }).map(d => ({ iso: d.toISOString(), ms: d.getTime() }))
 
     type Ids = ReturnType<typeof ids>
     /** `forSave`: the step is there to be failed by a save, so it skips what a client would refuse for another reason (undo of nothing approved). */
@@ -2074,8 +2034,6 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       fc.boolean().map(p => step('pause', c => (p ? c.pause() : c.resume()))),
       // A switch is a routine or skill switch (`r:`, `s:`) or a registry switch; any other key is `invalid` (the tests below), not a save failure.
       fc.tuple(key, fc.boolean()).map(([k, b]) => step('setToggle', c => c.setToggle(`r:${k}`, b))),
-      fc.tuple(key, fc.boolean()).map(([k, b]) => step('requestTool', c => c.requestTool(k, b))),
-      key.map(k => step('requestSkill', c => c.requestSkill(k))),
       fc.tuple(key, fc.boolean()).map(([k, b]) => step('setToolPaused', c => c.setToolPaused(k, b))),
       fc.tuple(key, fc.boolean()).map(([k, b]) => step('forgetMemory', c => c.forgetMemory(k, b))),
     ]
@@ -2096,7 +2054,6 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       })),
     ]
     const laterWriteOps: fc.Arbitrary<Step>[] = [
-      fc.tuple(fc.string(), fc.string(), fc.string(), instant, fc.string()).map(([icon, title, sub, at, status]) => step('sendTeamRequest', c => c.sendTeamRequest({ icon, title, sub, at, status }))),
       fc.boolean().map(all => step('markNoticesRead', c => {
         const fresh = c.listNotifications().filter(n => n.unread).map(n => n.id)
         const wanted = all ? fresh : fresh.slice(0, 1)

@@ -107,7 +107,7 @@ export type Step = { tool: string; input: Record<string, unknown> }
 export type HelperScript = { steps: (() => Step | Step[])[]; finalText?: string; hold?: (state: ScriptState) => Promise<void> }
 /**
  * A run's script: each step is a tool call, or several in one turn (built when its turn is asked for), then one closing
- * answer. `mcp20`: the run's `inhouse` server (through the root's proxy, as production wires it) serves the 20 tools.
+ * answer. `mcp20`: the run's `inhouse` server (through the root's proxy, as production wires it) serves the 18 tools.
  * `helpers`: the helpers' scripts, by marker key. `resumed`: the run resumes a session, so its conversation already holds
  * the earlier runs' turns; the script counts its steps from the first turn this run is asked for.
  */
@@ -301,17 +301,17 @@ export const SLOW_TOOL = 'probe_slow'
 export const SLOW_TOOL_MS = 150_000
 export const SLOW_TOOL_ANSWER = 'slow-done'
 
-/** The 20 `inhouse` tools (docs/product/agent-tools.md): the six always loaded, then the fourteen found on demand. */
+/** The 18 `inhouse` tools the probe serves: the six always loaded, then the twelve found on demand. */
 export const INHOUSE_ALWAYS = ['memory_search', 'memory_save', 'approval_request', 'question_ask', 'history_search', 'notification_send'] as const
 export const INHOUSE_ON_DEMAND = [
   'memory_update', 'memory_forget', 'memory_list',
   'approval_get', 'approval_list', 'approval_withdraw',
   'routine_create', 'routine_list', 'routine_update', 'routine_delete', 'routine_run_now',
-  'history_read', 'team_request_create', 'team_request_list',
+  'history_read',
 ] as const
 
 /**
- * The stub with the 20 tools, the six marked always-load the way the MCP docs say a remote server marks one
+ * The stub with the 18 tools, the six marked always-load the way the MCP docs say a remote server marks one
  * (`_meta: { "anthropic/alwaysLoad": true }`).
  */
 function mcp20(calls: string[], message: { jsonrpc?: string; id?: unknown; method?: string; params?: { protocolVersion?: string } }): unknown {

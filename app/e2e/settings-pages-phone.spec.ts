@@ -119,7 +119,6 @@ test('Phone: Help opens from the account menu, a guide opens and the window fits
   const box = (await help.boundingBox())!
   expect(box.x).toBeGreaterThanOrEqual(0)
   expect(box.x + box.width).toBeLessThanOrEqual(390)
-  await help.getByRole('button', { name: 'Ask the team' }).click()
-  await expect(page.getByRole('dialog', { name: 'Your Inhouse team' })).toBeVisible()
-  await expect(help).toHaveCount(0)
+  await expect(help.locator('[data-support-line]')).toHaveText("Can't find it? Write to Inhouse support at wasim@usefulbuild.com.")
+  await expect(help.getByRole('button', { name: 'Ask the team' })).toHaveCount(0)
 })

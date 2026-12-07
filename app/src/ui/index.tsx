@@ -36,10 +36,10 @@ export function Icon({ name, ...rest }: Omit<ComponentProps<typeof BaseIcon>, 'n
   return <BaseIcon name={known ? name : 'circle'} {...rest} />
 }
 
-type BtnVariant = 'primary' | 'secondary' | 'outline' | 'surface' | 'inverse' | 'soft' | 'ghost' | 'link' | 'quiet' | 'requested' | 'destructive'
+type BtnVariant = 'primary' | 'secondary' | 'outline' | 'surface' | 'inverse' | 'soft' | 'ghost' | 'link' | 'quiet' | 'destructive'
 // `null` is an app-only look: the ui-base Button adds no variant classes, and APP_BTN supplies them.
 const BTN_VARIANT = {
-  primary: 'default', secondary: 'secondary', outline: 'outline', surface: null, inverse: null, soft: 'soft', ghost: 'ghost', link: 'link', quiet: null, requested: 'secondary', destructive: null,
+  primary: 'default', secondary: 'secondary', outline: 'outline', surface: null, inverse: null, soft: 'soft', ghost: 'ghost', link: 'link', quiet: null, destructive: null,
 } as const
 const APP_BTN: Partial<Record<BtnVariant, string>> = {
   // A card-coloured button with no border, for a tinted or dark strip (a banner, the status pill).
@@ -57,8 +57,7 @@ const SIZE_HAS_RADIUS = new Set<string | undefined>(['xs', 'lg', 'icon-sm'])
 const NO_DISABLED_FADE = 'disabled:opacity-100'
 
 /**
- * A button. `requested` is the quiet, already-asked state of a request button.
- * Sizes: `sm` 28px (a small action in a row), `default` 32px (actions on a card or in a list row), `lg` 38px (a page or
+ * A button. Sizes: `sm` 28px (a small action in a row), `default` 32px (actions on a card or in a list row), `lg` 38px (a page or
  * window's main actions, next to fields), `xs` 22px pill (Pause and Resume in the status pill), `icon-sm` 28px square.
  * Pick a size; don't set a height, radius or padding on the call. `surface` is a borderless card-coloured button for a
  * tinted strip; `inverse` is for the dark toast, `quiet` for a back link.
@@ -67,7 +66,7 @@ export function Button({ variant = 'primary', size, className, type = 'button', 
   variant?: BtnVariant; size?: 'default' | 'sm' | 'lg' | 'xs' | 'icon-sm'
 }) {
   return <UiButton type={type} variant={BTN_VARIANT[variant]} size={size}
-    className={cn(APP_BTN[variant], variant === 'quiet' && !SIZE_HAS_RADIUS.has(size) && 'rounded-xs', variant !== 'primary' && NO_DISABLED_FADE, variant === 'requested' && 'text-foreground-3', className)} {...rest} />
+    className={cn(APP_BTN[variant], variant === 'quiet' && !SIZE_HAS_RADIUS.has(size) && 'rounded-xs', variant !== 'primary' && NO_DISABLED_FADE, className)} {...rest} />
 }
 
 // The app's frame (top bar, sidebar header): a faint fill on hover and while its pop-up is open.
@@ -387,14 +386,12 @@ export function SkyspaceBackground({ mode = 'hero', offset = 'none' }: { mode?: 
 const windowVariants = cva('left-window-center flex max-w-none bg-window-surface -translate-x-1/2 translate-y-0 flex-col gap-0 overflow-hidden p-0 sm:max-w-none', {
   variants: {
     /**
-     * sm 420px (a question, a short notice, set lower on the screen), md 600px (Help), form 720px (the team window: its
-     * five kind tiles sit in one row), lg 960px (the file
+     * sm 420px (a question, a short notice, set lower on the screen), md 600px (Help), lg 960px (the file
      * viewer), wide 960px set lower for a short window (the review window), xl 1120px (the trace).
      */
     size: {
       sm: 'top-window-sm max-h-window-max w-window-sm',
       md: 'top-window max-h-window-max w-window-md',
-      form: 'top-window max-h-window-max w-window-form',
       lg: 'top-window-lg max-h-window-max-lg w-window-lg',
       wide: 'top-window-wide max-h-window-max-wide w-window-lg',
       xl: 'top-window max-h-window-max w-window-xl',

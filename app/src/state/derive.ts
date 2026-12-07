@@ -1,7 +1,7 @@
 // Pure selectors: stage + agent state + agent data -> what the screens show. The demo's scenario switch isn't an input:
 // what a scenario changes on screen is in the agent's data.
-import type { AgentData, AgentState, ChatMessage, ClockTime, Instant, Money, ResourceKey, ToolChannel, Effort, Problem, Prose, RoutineHistoryRun, RoutineRunOutcome, StageIndex, TeamRequest, ThinkingMode, ToolDetail, ToolSetup } from '../agent/types'
-import { calendarOf, daysBefore, fmtAgo, fmtClock, fmtDay, fmtDayWord, fmtMoney, fmtProse, fmtTime, fmtWeekday, majorOf, moneyOf, partOfDay, type Display } from '../lib/format'
+import type { AgentData, AgentState, ChatMessage, ClockTime, Instant, Money, ResourceKey, ToolChannel, Effort, Problem, Prose, RoutineHistoryRun, RoutineRunOutcome, StageIndex, ThinkingMode, ToolDetail, ToolSetup } from '../agent/types'
+import { calendarOf, daysBefore, fmtClock, fmtDay, fmtDayWord, fmtMoney, fmtProse, fmtTime, fmtWeekday, majorOf, moneyOf, partOfDay, type Display } from '../lib/format'
 import { display, nowOf } from './display'
 
 export const STAGE_TAGS = ['Watch', 'Act', 'Run'] as const
@@ -133,72 +133,6 @@ export const goingLive = (ctx: Ctx): { name: string; by: string } | null => {
     if (d.liveBy && toolState(ctx, key) === 'connecting') return { name: d.name, by: fmtWeekday(d.liveBy, display()) }
   }
   return null
-}
-export interface OpenRequest { icon: string; title: string; sub: string; status: string; /** A seeded request's place in the data, for its badge look; null for one the person sent here. */ seed: number | null }
-
-/** A request in the team window: its kind and who asked ("New tool", "Priya" or "You"), when, the full text, and how it stands. */
-export interface TeamRow extends OpenRequest {
-  /** Stable while the request exists: its title and when it was asked. */
-  key: string
-  /** When it was asked: with `title`, what `withdrawTeamRequest` names it by. */
-  at: Instant
-  kind: string
-  who: string
-  when: string
-  text?: string
-  /** The signed-in person asked it, so they may withdraw it while it's open. */
-  mine: boolean
-  closed?: 'done' | 'declined' | 'withdrawn'
-}
-
-/** A request's key, what `withdrawn` holds: its instant and title, so two requests never share one. */
-export const teamRequestKey = (q: { title: string; at: Instant }) => `${q.at.ms}|${q.title}`
-
-/**
- * The team window's requests, open and closed. Open: what the person sent here, then the seeded ones, with "Connect
- * <tool>" listed only while that tool is going live (so on First day it isn't). The account menu counts the open ones,
- * so the two always agree. `withdrawn` holds the keys of requests the person withdrew this session (closed as
- * "Withdrawn"). `sentHereJustNow`: the demo says "just now" for what was sent here; the product says how long ago.
- */
-export const teamRequests = (ctx: Ctx, now: number, sentHereJustNow: boolean, withdrawn: readonly string[] = []): { open: TeamRow[]; closed: TeamRow[] } => {
-  const live = goingLive(ctx)
-  const me = userName(ctx)
-  const row = (q: Omit<TeamRequest, 'icon'> & { icon?: string }, sentHere: boolean, seed: number | null): TeamRow => {
-    const line = teamRequestLine(q, now, sentHere && sentHereJustNow)
-    const [kind, asker = ''] = q.sub.split(' · ')
-    // "asked by Priya" and "sent by Sam Mercer": requests saved before the window said just the name.
-    const name = asker.replace(/^(asked|sent) by /, '')
-    const mine = q.mine ?? (sentHere || name === me || name === me.split(' ')[0])
-    const withdrew = !q.closed && withdrawn.includes(teamRequestKey(q))
-    return {
-      key: teamRequestKey(q), at: q.at, icon: q.icon ?? KIND_ICON[kind] ?? 'add_link', title: q.title, kind, who: mine ? 'You' : name,
-      when: line.sub.slice(q.sub.length + 2), sub: line.sub, text: q.text, mine, seed,
-      status: withdrew ? 'Withdrawn' : line.status, closed: withdrew ? 'withdrawn' : q.closed,
-    }
-  }
-  const seeded = ctx.data.notifications.teamRequests.flatMap((q, i): TeamRow[] => {
-    const tool = /^Connect (.+)$/.exec(q.title)?.[1]
-    if (!q.closed && tool && live?.name !== tool) return []
-    return [row(q, false, i)]
-  })
-  const all = [...ctx.agent.teamRequests.map(q => row(q, true, null)), ...seeded]
-  return { open: all.filter(r => !r.closed), closed: all.filter(r => r.closed) }
-}
-
-/** The kind of a seeded request, by the first part of its line ("New tool · Priya"). */
-const KIND_ICON: Record<string, string> = { 'New tool': 'add_link', 'New job': 'work', 'Change something': 'tune', 'Report a bug': 'bug_report', Feedback: 'campaign' }
-
-/** The open requests: what the account menu counts. */
-export const openRequests = (ctx: Ctx, now: number, sentHereJustNow: boolean, withdrawn: readonly string[] = []): TeamRow[] =>
-  teamRequests(ctx, now, sentHereJustNow, withdrawn).open
-
-/**
- * A request to the Inhouse team as listed: "New tool · asked by Priya, Nov 9", with its status as it is, never a date. One the person
- * sent (`sentHere`) says "just now" however long ago it went, as it always did; the product shows `fmtAgo` from its instant.
- */
-export const teamRequestLine = (q: Omit<TeamRequest, 'icon'>, now: number, sentHere: boolean): { sub: string; status: string } => {
-  const d0 = display()
-  return { sub: `${q.sub}, ${sentHere ? 'just now' : fmtAgo(q.at, now, d0)}`, status: q.status }
 }
 /** When a tool being set up should connect, as Today's setup list and its row on Tools say it. */
 const SETUP_DUE: Record<ToolSetup['due'], string> = { today: 'Connecting today', tomorrow: 'Tomorrow', 'this-week': 'This week' }

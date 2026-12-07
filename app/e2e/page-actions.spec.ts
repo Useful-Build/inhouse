@@ -1,6 +1,6 @@
 // Page actions: Approvals edit, don't send, approve all low-risk and sort; Today snooze and dismiss (findings) with counts
 // that agree everywhere, survive a reload and clear on Reset demo; approving a set-aside problem anywhere clears it, and Activity logs
-// each set-aside; Tools requests open the team window; Usage bars by keyboard.
+// each set-aside; Tools has nothing to request; Usage bars by keyboard.
 import { expect, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
 
@@ -164,16 +164,11 @@ test('Today: snooze one finding and dismiss another; Today, the Approvals line a
   await expect(badge(page)).toContainText(String(3 + ASKS))
 })
 
-test('Tools: Request a tool opens the team window; a disconnected tool has its own Reconnect; Pause access has Undo', async ({ fx, page }) => {
+test('Tools: nothing to request; a disconnected tool has its own Reconnect; Pause access has Undo', async ({ fx, page }) => {
   await start(page, fx, 'Tool disconnected', '#/tools')
-  await page.getByRole('button', { name: 'Request a tool' }).click()
-  const team = page.getByRole('dialog', { name: /Your Inhouse team/ })
-  await expect(team).toBeVisible()
-  await shot(page, 'tools-request-team-window')
-  await page.keyboard.press('Escape')
-  await expect(team).toHaveCount(0)
-  // One way to ask for a tool: there is no second "Ask the team" button on the page.
-  await expect(page.getByRole('button', { name: /Ask the team/ })).toHaveCount(0)
+  await expect(page.getByRole('heading', { level: 1, name: 'Tools' })).toBeVisible()
+  // Requests to the Inhouse team are gone: no Request a tool and no Ask the team button.
+  await expect(page.getByRole('button', { name: /Request a tool|Ask the team|^Request$/ })).toHaveCount(0)
 
   await page.goto('/?demo#/tools/gorgias')
   // The page's own Reconnect sits beside Pause access, apart from the one in the disconnected banner.

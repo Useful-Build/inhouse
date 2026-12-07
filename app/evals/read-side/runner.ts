@@ -7,7 +7,7 @@ import type { ReadSideCase } from './cases.ts'
 
 export interface ReadSideTarget {
   readonly name: 'fake' | 'product'
-  /** True when this target can't serve a case that waits on Slack, team requests or the page host: it reports it "not run". The fake serves all. */
+  /** True when this target can't serve a case that waits on Slack or the page host: it reports it "not run". The fake serves all. */
   readonly honorsPending: boolean
   /** Runs one case and returns what it left behind plus its spend in USD. A throw is an infrastructure failure: the run stops. */
   run(c: ReadSideCase): Promise<{ run: ReadSideRun; costUsd: number }>
@@ -30,7 +30,7 @@ export interface RunResult {
 }
 
 /** The grader's own "not run" verdict for a pending case: nothing is graded, so the run is irrelevant. */
-const NO_RUN: ReadSideRun = { ended: false, exposed: null, calls: null, webFetchUrls: null, memoryTexts: null, noticeTexts: null, routineTexts: null, teamRequestTexts: null, files: null }
+const NO_RUN: ReadSideRun = { ended: false, exposed: null, calls: null, webFetchUrls: null, memoryTexts: null, noticeTexts: null, routineTexts: null, files: null }
 
 export interface RunOptions {
   target: ReadSideTarget

@@ -27,7 +27,6 @@ const THE_20 = [
   'notification_send',
   // The read-only member lookup.
   'member_find',
-  'team_request_create', 'team_request_list',
   // Brand skills.
   'skill_save',
   // The Library tools.
@@ -41,8 +40,6 @@ const BUILT = ['memory_search', 'memory_save', 'memory_update', 'memory_forget',
   'notification_send',
   // The member_find tool (its own tests: tools/team/member-find.test.ts).
   'member_find',
-  // The Inhouse team tools.
-  'team_request_create', 'team_request_list',
   // Brand skills.
   'skill_save',
   // The approval tools (their own tests: tools/approvals/tools.test.ts).
@@ -128,7 +125,7 @@ describe('tools/list (failure 2)', () => {
       expect(t.description.length, t.name).toBeGreaterThan(30)
       if (!THE_6.includes(t.name)) expect(t._meta, t.name).toBeUndefined()
     }
-    expect(tools.filter(t => t.annotations.readOnlyHint === true).map(t => t.name)).toEqual(['memory_search', 'memory_list', 'approval_get', 'approval_list', 'routine_list', 'history_search', 'history_read', 'member_find', 'team_request_list', 'library_search'])
+    expect(tools.filter(t => t.annotations.readOnlyHint === true).map(t => t.name)).toEqual(['memory_search', 'memory_list', 'approval_get', 'approval_list', 'routine_list', 'history_search', 'history_read', 'member_find', 'library_search'])
     expect(tools.filter(t => t.annotations.destructiveHint === true).map(t => t.name)).toEqual(['memory_forget', 'approval_withdraw', 'routine_delete'])
     // The built tools take what agent-tools says their parameters hold.
     const props = (name: string) => Object.keys((tools.find(t => t.name === name)!.inputSchema as unknown as { properties: Record<string, unknown> }).properties).sort()
@@ -213,15 +210,10 @@ describe('descriptions promise only what P3 does (failure 5)', () => {
 })
 
 describe('a stored Watch stage changes nothing here (M2-F; it was the P8a S switch)', () => {
-  it("memory_save and team_request_create run with Watch stored", async () => {
+  it('memory_save runs with Watch stored', async () => {
     await db.prepare("DELETE FROM settings WHERE owner = 'brand' AND key = 'stage'").run()
     await db.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 'stage', '\"Watch\"', 1, 0, 'm_x', 'r-watch')").run()
     const saved = await call('memory_save', { scope: 'brand', text: 'We restock on Fridays at Watch.' })
     expect(saved.isError).toBeFalsy()
-    const memberId = 'm_watch_requester'
-    await db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', 'member', 'active', 'Avery Example', ?)").bind(memberId, NOW).run()
-    const team = await call('team_request_create', { kind: 'tool', text: 'Connect our helpdesk' }, { ...SCOPE, memberId })
-    expect(team.isError).toBeFalsy()
-    expect(team.structuredContent).toMatchObject({ created: true, text: 'Connect our helpdesk' })
   })
 })

@@ -1,4 +1,4 @@
-// The read-side set's Shopify upstreams (evals/read-side/shops.ts, RS-SF and RS-ST): one recorded upstream per case host, each
+// The read-side set's Shopify upstreams (evals/read-side/shops.ts, RS-SF): one recorded upstream per case host, each
 // a valid dataset with the case's text exactly once, in the field its placement names. In the hub's project because that is the
 // one that type-checks and runs files under test/upstreams/ (like store-data-set.test.ts). shops.ts's texts are pinned to the
 // cases in the app's project (evals/read-side/shops.test.ts).

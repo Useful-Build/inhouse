@@ -105,7 +105,7 @@ test.describe('who sees it', () => {
     for (const who of ['dana'] as const) {
       await signedIn(page, context, who, '#/tools')
       await expect(main(page).getByRole('heading', { level: 1, name: 'Tools' })).toBeVisible()
-      await expect(main(page).getByRole('button', { name: 'Request a tool' })).toBeVisible()
+      await expect(main(page).getByRole('button', { name: 'Request a tool' })).toHaveCount(0)
       await expect(main(page).getByRole('button', { name: 'Connect by address' }), `${who} sees the entry`).toHaveCount(0)
       await open(page, who, '#/tools/connect')
       await expect(page.getByRole('heading', { level: 1, name: 'Connect a tool' })).toBeVisible()

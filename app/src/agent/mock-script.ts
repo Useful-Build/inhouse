@@ -717,7 +717,7 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
         after: () => h.k.changeSkill(name),
       }
     }
-    if (skill) return { thinking: fb.thinking.slice(0, 1), delayMs: fb.delayMs, trace: 'generic', parts: [text(`"${name}" is one of the Inhouse team's skills, so it can't be changed from a chat. I can send them a request to change it.`)] }
+    if (skill) return { thinking: fb.thinking.slice(0, 1), delayMs: fb.delayMs, trace: 'generic', parts: [text(`"${name}" is one of the Inhouse team's skills, so it can't be changed from a chat.`)] }
   }
   // The same guard as routines: "Any new skill ideas?" is a question, not a request to make one.
   if (isRequest(q) && /\b(create|make|build|add|new|teach)\b.{0,14}\bskill\b/i.test(q)) {

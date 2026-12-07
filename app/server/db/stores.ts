@@ -51,8 +51,6 @@ import { connectorAccountStore } from './connector-accounts.ts'
 import type { ConnectorAccountStore } from './connector-accounts.ts'
 import { notifyChannelStore } from '../notify-slack/channels.ts'
 import type { NotifyChannelStore } from '../notify-slack/channels.ts'
-import { teamRequestStore } from '../team-requests/store.ts'
-import type { TeamRequestStore } from '../team-requests/store.ts'
 import { brandSkillStore } from '../brand-skills/store.ts'
 import type { BrandSkillStore } from '../brand-skills/store.ts'
 // The data export's slot.
@@ -128,8 +126,6 @@ export interface Stores extends AuthStores {
   dataHealth: DataHealth
   /** Shopify's privacy requests: route 94's close and the `privacy_requests` signal (the webhooks write their own). */
   privacyRequests: PrivacyRequestStore
-  /** Requests to the Inhouse team (routes 80 to 83 and the `team_request_*` tools). */
-  teamRequests: TeamRequestStore
 
   /** The brand's own skills (routes 79, 84 and 85, the `skill_save` tool and each run's start). */
   brandSkills: BrandSkillStore
@@ -226,7 +222,6 @@ export function openStores(env: StoresEnv, hook?: AuditHook, testing: { beforePh
     // The health signals' slot.
     dataHealth: dataHealth({ db, bucket: env.FILES }),
     privacyRequests: privacyRequestStore(db),
-    teamRequests: teamRequestStore({ db }),
 
     brandSkills: brandSkillStore({ db }),
 

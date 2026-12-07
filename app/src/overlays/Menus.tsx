@@ -4,8 +4,8 @@ import { agent, demo } from '../agent'
 import type { AgentNotification } from '../agent'
 import { showHelpAndGuides } from '../lib/product-flow'
 import { TEAM_SETTINGS_TAB } from '../screens/settings/menu'
-import { useAgentData, useAgentState, useCtx, useUi } from '../state/store'
-import { listState, openRequests, userName } from '../state/derive'
+import { useAgentData, useAgentState, useUi } from '../state/store'
+import { listState, userName } from '../state/derive'
 import { fmtWhen } from '../lib/format'
 import { display, nowOf } from '../state/display'
 import { Avatar, EmptyState, Icon, IconTile, MenuItem } from '../ui'
@@ -15,7 +15,7 @@ import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { PHONE_QUERY } from '../components/Composer'
 import { signOutAction } from './account'
-import { canNow } from '../state/can'
+import { SUPPORT_EMAIL, SUPPORT_NAME } from '../../shared/support-contact'
 
 type Notice = AgentNotification & { go: () => void }
 /** A role as the menu names it. */
@@ -96,7 +96,6 @@ export function AccountMenu({ children }: { children: ReactNode }) {
   const pop = useUi(s => s.pop)
   const patch = useUi(s => s.patch)
   const openSettings = useUi(s => s.openSettingsMenu)
-  const openTeam = useUi(s => s.openTeam)
   const openPop = useUi(s => s.openPop)
   const showToast = useUi(s => s.showToast)
   const data = useAgentData()
@@ -108,21 +107,15 @@ export function AccountMenu({ children }: { children: ReactNode }) {
   const role = me ? ROLE_NAMES[me.role] : meta.role
   const email = me ? me.email ?? '' : meta.email
   const go = useUi(s => s.go)
-  // The count beside "Your Inhouse team" is the team window's "Open requests" list, counted the same way.
-  const open = openRequests(useCtx(), nowOf(), false, useUi(s => s.teamWithdrawn)).length
   type Item = [icon: string, label: string, run: () => void, trailing?: ReactNode]
   // A window an item opens gives focus back to the button that opened this menu, not to the menu item about to close:
   // focus that button first, so the window remembers it as its trigger.
   const focusTrigger = () => document.querySelector<HTMLElement>('button[aria-haspopup="menu"][aria-expanded="true"]')?.focus()
-  // Report a bug and Send feedback are request types in the team window, so the menu has one entry for the team.
   const groups: Item[][] = [[
     ['person', 'Your settings', () => openSettings('you-general')],
     ['admin_panel_settings', 'Team settings', () => openSettings(TEAM_SETTINGS_TAB)],
     ['monitoring', 'Usage', () => go('usage')],
   ], [
-    // A brand person's way to the Inhouse team (U-12, row 81): not the Inhouse team's own menu.
-    ...(canNow('teamRequest') ? [['support_agent', 'Your Inhouse team', () => { focusTrigger(); openTeam('tool') },
-      open > 0 ? <span className="ml-auto text-xs text-muted-foreground tabular-nums">{open} open</span> : undefined] as Item] : []),
     ...(showHelpAndGuides(demo !== null) ? [['menu_book', 'Help and guides', () => { focusTrigger(); openPop('help') }] as Item] : []),
   ], [
     // The product signs out through Access (`signOutUrl()`); the demo has no sign-in.
@@ -133,7 +126,7 @@ export function AccountMenu({ children }: { children: ReactNode }) {
       patch({ pop: null, sideOpen: false }); showToast("Sign out isn't connected in this demo.", { icon: 'info', ms: 4000 })
     }],
   ]]
-  // The pop only clears if it is still 'me': an item may have opened another one (Help, the team window) already.
+  // The pop only clears if it is still 'me': an item may have opened another one (Help) already.
   // Where the menu opened: an item that moves to another page leaves focus there (the page focuses its heading).
   const openedOn = useRef('')
   // What RouteFocus (App.tsx `focusKey`) treats as a route: the page, plus a tool's key, plus the phone Settings menu.
@@ -150,7 +143,7 @@ export function AccountMenu({ children }: { children: ReactNode }) {
   // the drawer. Otherwise it returns to the Settings button.
   const onCloseAutoFocus = (e: Event) => {
     const { pop: p, sideOpen } = useUi.getState()
-    if (p === 'help' || p === 'team' || focusSlug() !== openedOn.current) { e.preventDefault(); return }
+    if (p === 'help' || focusSlug() !== openedOn.current) { e.preventDefault(); return }
     // The drawer may still be animating out here, so its state says whether the Settings button is going away.
     if (inDrawer.current && !sideOpen) {
       e.preventDefault()
@@ -173,7 +166,7 @@ export function AccountMenu({ children }: { children: ReactNode }) {
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator className="mx-1.5 mt-0" />
-        {/* A group with nothing in it goes (the Inhouse team's product menu has neither its own team nor Help and guides). */}
+        {/* A group with nothing in it goes (the product's menu has no Help and guides). */}
         {groups.filter(items => items.length > 0).map((items, g) => (
           <Fragment key={items[0][1]}>
             {g > 0 && <DropdownMenuSeparator className="mx-1.5" />}
@@ -184,6 +177,9 @@ export function AccountMenu({ children }: { children: ReactNode }) {
             ))}
           </Fragment>
         ))}
+        {/* Where to write when the app can't help: plain text, nothing to click. */}
+        <DropdownMenuSeparator className="mx-1.5" />
+        <p data-support-line className="px-2.5 pt-1.5 pb-1 text-xs text-muted-foreground">{SUPPORT_NAME} · {SUPPORT_EMAIL}</p>
       </DropdownMenuContent>
     </DropdownMenu>
   )

@@ -47,7 +47,7 @@ test('a chat answer\'s menu has no send-to-channel item without a channel', asyn
   const answer = page.locator('[data-chat-msg]').filter({ has: page.getByRole('button', { name: 'More', exact: true }) }).first()
   await answer.getByRole('button', { name: 'More', exact: true }).click()
   const menu = page.getByRole('menu', { name: 'Message actions' })
-  const names = ['Report a wrong answer', 'Delete']
+  const names = ['Delete']
   await expect(menu.getByRole('menuitem')).toHaveCount(names.length)
   for (const [i, n] of names.entries()) await expect(menu.getByRole('menuitem').nth(i)).toHaveAccessibleName(n)
   await expect(menu).not.toContainText('Slack')
@@ -61,7 +61,7 @@ test('Today on the first day names no sample brand', async ({ page }) => {
   await expect(setup).toBeVisible()
   await expect(setup).not.toContainText('Northline')
   await expect(page.getByRole('heading', { level: 1 })).not.toContainText('Northline')
-  await expect(setup.locator('[data-setup-step=store]')).toContainText('Your Inhouse team connects Shopify with you.')
+  await expect(setup.locator('[data-setup-step=store]')).toContainText('Shopify connects from Tools. There is nothing to install.')
 })
 
 test('the sample brand still shows its own name and channel', async ({ page }) => {
