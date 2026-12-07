@@ -21,7 +21,7 @@ import type { ConnectionDestinations, HubResult } from '../index/contract'
 import { prepareConnection, removeConnection } from '../connections/gateway'
 import { connectionHooks, objectOps } from '../connections/hooks'
 import type { ConnectionRecord } from '../connections/record'
-import { ConnWorld, inhouse, server } from '../connections/testing/kit'
+import { ConnWorld, firstAdmin, server } from '../connections/testing/kit'
 import { fixtures, MODERN } from '../testing/fixtures/kit'
 
 const CANARY = {
@@ -157,7 +157,7 @@ describe('canary scan: no secret or raw upstream body leaks through sign-in, ren
 
     const prep = async (slug: string, p: ProfileId = 'reg-only') => {
       const r = await prepareConnection(w.deps(), server, {
-        actor: inhouse,
+        actor: firstAdmin,
         slug,
         binding: { transport: 'https', path: 'signin', destinations: destinationsFor(p), settings: {} },
       })
@@ -167,7 +167,7 @@ describe('canary scan: no secret or raw upstream body leaks through sign-in, ren
     }
 
     const startAndAuth = async (id: string) => {
-      const s = await w.deps().hooks.startConnectionSignIn({ deps: w.deps() }, { actor: inhouse, accountId: id })
+      const s = await w.deps().hooks.startConnectionSignIn({ deps: w.deps() }, { actor: firstAdmin, accountId: id })
       apiAnswers.push(s)
       if (!s.ok) throw new Error('start failed')
       const authRes = await fx.fetch(new Request(s.value.authorizeUrl))
@@ -179,8 +179,7 @@ describe('canary scan: no secret or raw upstream body leaks through sign-in, ren
       const r = await w.core(id).completeConnect({
         state: cb.searchParams.get('state')!,
         code: codeOverride ?? cb.searchParams.get('code')!,
-        memberId: inhouse.memberId,
-        actorKind: 'inhouse',
+        memberId: firstAdmin.memberId,
         iss: iss.length > 0 ? iss : null,
       })
       apiAnswers.push(r)
@@ -193,8 +192,7 @@ describe('canary scan: no secret or raw upstream body leaks through sign-in, ren
     apiAnswers.push(
       await w.core(idErr).failConnect({
         state: cbErr.searchParams.get('state')!,
-        memberId: inhouse.memberId,
-        actorKind: 'inhouse',
+        memberId: firstAdmin.memberId,
         iss: [issuerOf('reg-only')],
       }),
     )
@@ -203,8 +201,7 @@ describe('canary scan: no secret or raw upstream body leaks through sign-in, ren
       await w.core(idErr).completeConnect({
         state: cbWrongIss.searchParams.get('state')!,
         code: CANARY.code,
-        memberId: inhouse.memberId,
-        actorKind: 'inhouse',
+        memberId: firstAdmin.memberId,
         iss: [`https://evil.example/${CANARY.rawBody}`],
       }),
     )
@@ -262,7 +259,7 @@ describe('canary scan: no secret or raw upstream body leaks through sign-in, ren
       apiAnswers.push(await w.core(id).connectionCall(id, { kind: 'list' }))
       apiAnswers.push(await w.core(id).accountStatus(id))
       tokenOverride = null
-      apiAnswers.push(await removeConnection(w.deps(), server, { actor: inhouse, accountId: id }))
+      apiAnswers.push(await removeConnection(w.deps(), server, { actor: firstAdmin, accountId: id }))
     }
 
     // Controls: real hub code actually handled the verifiers, client_secret canary, and tokens.

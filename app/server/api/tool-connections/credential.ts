@@ -4,7 +4,7 @@
 // - The hub checks it before it saves it (a key: a list with it, then one without, which must be refused) and does the
 //   saving, in the connection's own object. A refusal is a listed reason (`invalid`, reason: `credential_rejected`...), a
 //   connection that moved is `conflict`; nothing the server or the hub said is carried (detect.ts `checkFailure`).
-// - An Admin or the Inhouse team. A Member never reaches this handler (the matrix), and the handler refuses anyone else
+// - An Admin. A Member never reaches this handler (the matrix), and the handler refuses anyone else
 //   as well.
 // - One audit line per answer the hub gave: `connection.credential`, who and which kind and how it ended (never the value).
 //   A connection the hub doesn't know writes none. KNOWN GAP: the line is written after the hub has answered, so a failed D1

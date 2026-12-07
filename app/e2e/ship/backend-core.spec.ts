@@ -14,7 +14,7 @@
 // Run (the ship workflow builds and serves the test build itself):
 //   gh workflow run ship.yml -f pr=<number> -f spec=backend-core.spec.ts -f build=test
 // Locally, after `npm run build:product-test` (heavy lock), with the test build served as ship.yml serves it:
-//   SHIP=1 BASE_URL=http://brand.localhost:8787 TEST_BUILD_INHOUSE_URL=http://inhouse.localhost:8787 TEST_ISSUER_PRIVATE_JWK_FILE=<key file>
+//   SHIP=1 BASE_URL=http://brand.localhost:8787 TEST_ISSUER_PRIVATE_JWK_FILE=<key file>
 //   PHONE=1 npx playwright test e2e/ship/backend-core.spec.ts --project=ship-desktop --project=ship-phone
 //
 // The desktop and the phone project share one local database, so every scenario starts from whatever the last one left:
@@ -104,9 +104,9 @@ async function newContext(browser: Browser, label: string, headers?: Record<stri
 
 /** A new page for someone who isn't seeded (the test issuer mints any subject; its email is `<subject>@example.test`), on the brand app. */
 async function pageForSubject(browser: Browser, subject: string, label: string): Promise<Page> {
-  const context = await newContext(browser, label, await signIn(subject, 'brand'))
+  const context = await newContext(browser, label, await signIn(subject))
   const page = await context.newPage()
-  await page.goto(`${appOrigin('brand')}/`)
+  await page.goto(`${appOrigin()}/`)
   return page
 }
 
@@ -370,7 +370,7 @@ test('S9: A person who wasn\'t invited sees "You\'re not on this team". A remove
   }
 
   // Their very next request is refused, and the page says so.
-  expect((await request.get(`${appOrigin('brand')}/api/me`, { headers: await signIn(leaver.subject, 'brand') })).status()).toBe(403)
+  expect((await request.get(`${appOrigin()}/api/me`, { headers: await signIn(leaver.subject) })).status()).toBe(403)
   await theirs.reload()
   await expect(h1(theirs)).toHaveText("You're not on this team")
 })

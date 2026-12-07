@@ -45,8 +45,8 @@ const row = (e: Env, title: string) => {
 const viewer = (role: Me['role'], on: readonly string[]): Me => ({
   ...agent.me()!, role, can: Object.fromEntries(CAN_KEYS.map(k => [k, on.includes(k)])) as Can,
 })
-const ADMIN = viewer('admin', ['invite', 'changeRole', 'remove', 'editBrandSettings', 'editTechnical', 'viewMembers', 'viewAudit', 'exportAudit', 'approveMemory', 'exportData'])
-const MEMBER = viewer('member', ['viewMembers', 'viewAudit', 'exportAudit'])
+const ADMIN = viewer('admin', ['invite', 'changeRole', 'remove', 'editBrandSettings', 'editTechnical', 'approveMemory', 'exportData'])
+const MEMBER = viewer('member', [])
 
 describe('the retention row', () => {
   it('a Member reads both periods as text', () => {

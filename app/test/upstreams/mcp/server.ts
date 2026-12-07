@@ -23,7 +23,7 @@ export const SLACK_TEST = {
   teamId: 'T0TEST0001',
   otherTeamId: 'T0TEST0002',
   user: 'U0TEST0001',
-  redirectUri: 'https://inhouse.example.com/api/connect/callback',
+  redirectUri: 'https://brand.example.com/api/connect/callback',
 } as const
 
 export const NOTES_TEST = { mcpHost: 'notes.example.com', authHost: 'auth.notes.example.com', user: 'U0TEST0001' } as const

@@ -5,7 +5,7 @@
 //     (app/test/scripted-model/scenarios.ts): the answer, the trace, the idempotent send, who may read a trace, a stop or
 //     interrupt on an ended turn, and a WebFetch through the sandbox (allowed and refused). No real model is called.
 // Every refusal is asserted on its whole body, `{ error: { code, reason? } }` (p2-design section 4: a 400 carries no reason).
-// Oracles: design section 3's table (owner 404 before the object check, the Inhouse team never: one door), 4.3 (the same
+// Oracles: design section 3's table (owner 404 before the object check), 4.3 (the same
 // `(chatId, clientTurnKey)` and payload answers the original turn; another payload is `conflict`/`key_reused`; an ended or
 // stale turn is `conflict`/`turn_ended`) and 4.5's step labels (`Reading a web page` for WebFetch).
 import { expect, test } from '@playwright/test'
@@ -15,14 +15,12 @@ import { answerOf, createChat, needsContainer, newChatId, send, sendTurn, textOf
 const dana = actor('memberA')
 const leo = actor('memberB')
 const admin = actor('admin')
-const inhouse = actor('inhouse')
 test.describe.configure({ mode: 'serial' })
 
 const RUN_ID = /^r_[A-Za-z0-9_-]{22}$/
 const TURN_ID = /^t_[A-Za-z0-9_-]{22}$/
 const NO_TURN = 't_AAAAAAAAAAAAAAAAAAAAAA'
 const NO_RUN = 'r_AAAAAAAAAAAAAAAAAAAAAA'
-
 
 test('a member with nothing running sees an empty runs list (the Admin sends nothing in these specs)', async ({ request }) => {
   const r = await call(request, admin, 'GET', '/api/runs/active')
@@ -94,14 +92,13 @@ test('the same key and payload answers the same turn; the same key with another 
   expect(users).toHaveLength(1)
 })
 
-test('a trace is its owner\'s: other members and an Admin get 404, the Inhouse team 403 (one door)', { tag: '@remote' }, async ({ request }) => {
+test('a trace is its owner\'s: other members and an Admin get 404', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
   const chat = await createChat(request, dana)
   const sent = await send(request, dana, chat, 'scenario:hello trace me')
   await answerOf(request, dana, chat, sent.turnId)
   for (const id of [sent.turnId, sent.runId]) {
     for (const other of [leo, admin]) expectError(await call(request, other, 'GET', `/api/traces/${id}`), 404, 'not_found')
-    expectError(await call(request, inhouse, 'GET', `/api/traces/${id}`), 403, 'forbidden')
   }
 })
 

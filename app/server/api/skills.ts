@@ -6,8 +6,8 @@
 // a skill is the store's, in its statement.
 //
 // Which brand skills a reader sees (routes 79 and 84, and a refusal's `current`): a member the team's and their own; an
-// admin every one, each with its owner (`by`) and `visibility`; the Inhouse team the team's only. A private skill is
-// its maker's until a person shares it, so the Inhouse team never reads one.
+// admin every one, each with its owner (`by`) and `visibility`. A private skill is its maker's until a person shares it.
+// The matrix lets only people reach these routes; any other caller is read as seeing the team's only, changing none.
 import { BrandSkillIdSchema } from '../../shared/contract/audit.ts'
 import { BrandSkillDeleteInputSchema, BrandSkillSharingInputSchema, SkillDefSchema, SkillPageSchema, SkillPageV1Schema } from '../../shared/contract/skill.ts'
 import type { SkillReference } from '../../shared/contract/skill.ts'
@@ -27,21 +27,21 @@ import { ourSkillPage, ourSkillVersion } from '../skills/pages.ts'
 const SkillsAnswerSchema = z.array(SkillDefSchema)
 const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
 
-/** Who may change a brand skill: a person who made it, or an admin (when its maker's data is cleared, only admins). The Inhouse team reads them, and changes none. */
+/** Who may change a brand skill: a person who made it, or an admin (when its maker's data is cleared, only admins). */
 const changerOf = (c: ApiCtx): ((s: BrandSkillListed) => boolean) => {
   const p = c.principal
   if (p.kind !== 'person') return () => false
   return s => p.role === 'admin' || s.created_by === p.memberId
 }
 
-/** Whose brand skills the caller sees: an admin every one; a member the team's and their own; the Inhouse team the team's. */
+/** Whose brand skills the caller sees: an admin every one; a member the team's and their own. */
 const readerOf = (c: ApiCtx): SkillReader => {
   const p = c.principal
   if (p.kind !== 'person') return { all: false, ownerId: null }
   return p.role === 'admin' ? { all: true } : { all: false, ownerId: p.memberId }
 }
 
-/** The caller's member id, or null for the Inhouse team: `madeByMe` compares ids, never names (two people can share a name). */
+/** The caller's member id, or null for a caller that isn't a person: `madeByMe` compares ids, never names (two people can share a name). */
 const memberIdOf = (c: ApiCtx): string | null => (c.principal.kind === 'person' ? c.principal.memberId : null)
 
 /** A brand skill as the Skills page lists it: its owner (`by`), whether the reader made it, its sharing and its rev. */

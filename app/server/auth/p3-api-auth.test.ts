@@ -1,11 +1,10 @@
 // P3's auth changes through the whole /api/* path (server/api.ts) with the real sign-in, a local key set and in-memory
 // stores (p3-design section 3). Ways it can fail, written down first:
 //  1. a `release` token reaches a route other than drain and warm-up, or a write without the brand `Origin`;
-//  2. `release` signs in on the Inhouse host;
+//  2. `release`, or anyone, signs in on a host that isn't the app's;
 //  3. `smoke` writes or reads a chat that isn't its own;
-//  4. on an `ownerObject` row, another member's chat answers anything but 404 when the handler prefilters by owner, or
+//  4. on a personal chat read, another member's chat answers anything but 404 when the handler prefilters by owner, or
 //     a handler that skips `requireObject` answers 2xx (must be 500), or one that passes another owner answers 2xx (403);
-//  5. the Inhouse team reads an `ownerObject` row at all (one door: there is no support grant).
 // Expected rows and statuses are literals here, never read from the matrix.
 import { env as baseEnv } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
@@ -17,7 +16,7 @@ import { accessMatrix } from '../access-matrix.ts'
 import { apiError, apiJson } from '../http.ts'
 import { authenticate, checkAccess, checkOrigin } from './index.ts'
 import { mintPerson, mintService } from './test-issuer-mint.ts'
-import { BRAND, DESIGN_ROWS, INHOUSE, RELEASE_ID, SMOKE_ID, SMOKE_MEMBER, TEAM, authEnv, fakeStores, issuer } from '../testing/auth-fixtures.ts'
+import { BRAND, DESIGN_ROWS, OTHER_HOST, RELEASE_ID, SMOKE_ID, SMOKE_MEMBER, TEAM, authEnv, fakeStores, issuer } from '../testing/auth-fixtures.ts'
 import type { Issuer } from '../testing/auth-fixtures.ts'
 
 let good: Issuer
@@ -49,8 +48,8 @@ function setup(o: { table?: readonly Route[]; rows?: typeof DESIGN_ROWS; handler
   const call = (origin: string, path: string, init: RequestInit = {}) => api(parts, new Request(`${origin}${path}`, init), env, ctx, 'req-1')
   return { call, calls: s.calls }
 }
-const person = (who: 'admin' | 'member' | 'inhouse') =>
-  mintPerson({ key: good.key.privateJwk, iss: TEAM, aud: who === 'inhouse' ? INHOUSE.aud : BRAND.aud, sub: who, email: `${who}@example.test` })
+const person = (who: 'admin' | 'member') =>
+  mintPerson({ key: good.key.privateJwk, iss: TEAM, aud: BRAND.aud, sub: who, email: `${who}@example.test` })
 const service = (clientId: string, aud: string = BRAND.aud) => mintService({ key: good.key.privateJwk, iss: TEAM, aud, clientId })
 const quiet = () => {
   vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -67,7 +66,7 @@ describe('the release token (failures 1 and 2)', () => {
     expect((await call(BRAND.origin, '/api/ops/drain', { method: 'POST', headers: { ...h, Origin: BRAND.origin } })).status).toBe(200)
     expect((await call(BRAND.origin, '/api/ops/warmup', { method: 'POST', headers: { ...h, Origin: BRAND.origin } })).status).toBe(200)
     expect((await call(BRAND.origin, '/api/ops/drain', { headers: h })).status).toBe(200)
-    for (const origin of [undefined, INHOUSE.origin, 'https://evil.example.test', `${BRAND.origin}/`]) {
+    for (const origin of [undefined, OTHER_HOST, 'https://evil.example.test', `${BRAND.origin}/`]) {
       const res = await call(BRAND.origin, '/api/ops/drain', { method: 'POST', headers: origin === undefined ? h : { ...h, Origin: origin } })
       expect(res.status, String(origin)).toBe(403)
       expect(await bodyOf(res)).toEqual({ error: { code: 'forbidden', reason: 'bad_origin' } })
@@ -93,10 +92,10 @@ describe('the release token (failures 1 and 2)', () => {
     vi.restoreAllMocks()
   })
 
-  it('is refused on the Inhouse host (401) before any route', async () => {
+  it('is refused on a host that isn\'t the app\'s (401) before any route', async () => {
     quiet()
     const { call } = setup()
-    const res = await call(INHOUSE.origin, '/api/ops/drain', { method: 'POST', headers: { 'Cf-Access-Jwt-Assertion': await service(RELEASE_ID, INHOUSE.aud), Origin: INHOUSE.origin } })
+    const res = await call(OTHER_HOST, '/api/ops/drain', { method: 'POST', headers: { 'Cf-Access-Jwt-Assertion': await service(RELEASE_ID), Origin: OTHER_HOST } })
     expect(res.status).toBe(401)
     vi.restoreAllMocks()
   })
@@ -131,7 +130,7 @@ describe('smoke on its own chat (failure 3)', () => {
   })
 })
 
-describe('ownerObject rows (failures 4 and 5)', () => {
+describe('the personal chat reads (failure 4)', () => {
   it('another member\'s chat is 404 for a Member and an Admin alike; their own is 200', async () => {
     quiet()
     const { call } = setup({ handlers: { 'GET /api/chats/:id': prefiltered } })
@@ -144,7 +143,7 @@ describe('ownerObject rows (failures 4 and 5)', () => {
     vi.restoreAllMocks()
   })
 
-  it('a handler that skips requireObject answers 500, and one that names another owner 403, on every ownerObject row', async () => {
+  it('a handler that skips requireObject answers 500, and one that names another owner 403, on every personal chat read', async () => {
     quiet()
     const ownerRows = ['/api/chats', '/api/chats/:id', '/api/runs/active', '/api/traces/:id', '/api/socket', '/api/chats/:id/files']
     const skipped: Handler = async () => apiJson({ leaked: true })
@@ -160,28 +159,14 @@ describe('ownerObject rows (failures 4 and 5)', () => {
     vi.restoreAllMocks()
   })
 
-  it('the Inhouse team never reads a member\'s chat: a bare 403 before the handler (one door)', async () => {
-    quiet()
-    const handler = vi.fn(prefiltered)
-    const { call } = setup({ handlers: { 'GET /api/chats/:id': handler } })
-    const res = await call(INHOUSE.origin, '/api/chats/c_member', { headers: { 'Cf-Access-Jwt-Assertion': await person('inhouse') } })
-    expect(res.status).toBe(403)
-    expect(await bodyOf(res)).toEqual({ error: { code: 'forbidden' } })
-    expect(handler).not.toHaveBeenCalled()
-    vi.restoreAllMocks()
-  })
 })
 
-describe('the built chat reads refuse the Inhouse team (failure 5, one door)', () => {
-  it('routes 22 and 24, as routed, answer a bare 403 before their handlers', async () => {
+describe('the built chat reads on another host (failure 2)', () => {
+  it('routes 22 and 24, as routed, answer 401 to an Admin\'s valid token on a host that isn\'t the app\'s', async () => {
     quiet()
     const { call } = setup({ table: routes, rows: accessMatrix })
-    const h = { 'Cf-Access-Jwt-Assertion': await person('inhouse') }
-    for (const path of ['/api/chats', '/api/chats/c_member']) {
-      const res = await call(INHOUSE.origin, path, { headers: h })
-      expect(res.status, path).toBe(403)
-      expect(await bodyOf(res), path).toEqual({ error: { code: 'forbidden' } })
-    }
+    const h = { 'Cf-Access-Jwt-Assertion': await person('admin') }
+    for (const path of ['/api/chats', '/api/chats/c_member']) expect((await call(OTHER_HOST, path, { headers: h })).status, path).toBe(401)
     vi.restoreAllMocks()
   })
 })

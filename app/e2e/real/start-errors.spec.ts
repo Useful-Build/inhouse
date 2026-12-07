@@ -54,8 +54,8 @@ test('a link followed while the loading screen shows opens that page, not the fi
 })
 
 test('a token for another app (wrong audience) shows that the sign-in ended, and Sign in again reloads the page', async ({ page, context }) => {
-  // The Inhouse app's token on the brand app: the Worker answers 401, as it does when the Access session has expired.
-  await context.setExtraHTTPHeaders(await signIn(people.admin.subject, 'inhouse'))
+  // Another Access application's token on the app: the Worker answers 401, as it does when the Access session has expired.
+  await context.setExtraHTTPHeaders(await signIn(people.admin.subject, '0f'.repeat(32)))
   await open(page, 'admin')
   await expect(page.getByRole('heading', { level: 1, name: 'Your sign-in ended', exact: true })).toBeVisible()
   await expect(loadingScreen(page)).toHaveCount(0)

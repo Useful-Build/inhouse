@@ -170,7 +170,6 @@ export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: st
     case 'member.restored': return { what: 'rejoined the team', detail: '' }
     case 'member.role_changed': return { what: 'changed a role', detail: `${who(args.memberId)}: ${ROLE[args.from]} → ${ROLE[args.to]}` }
     case 'member.removed': return { what: 'removed a member', detail: who(args.memberId) }
-    case 'inhouse.first_sign_in': return { what: 'signed in for the first time', detail: 'Inhouse team' }
     case 'setting.changed': {
       let value: string
       if (args.value === null) value = 'reset'

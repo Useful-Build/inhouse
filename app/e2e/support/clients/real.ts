@@ -8,20 +8,18 @@ import type { BrowserContext, Page, Response } from '@playwright/test'
 import { SEED_PEOPLE } from '../../../server/seed/brand.ts'
 import { appOrigin, signIn } from '../test-build/issuer.js'
 
-export type { AppName } from '../test-build/issuer.js'
-
-/** The seeded people on the brand app, with the names and emails the seed gave them: an Admin and two Members. */
+/** The seeded people on the app, with the names and emails the seed gave them: an Admin and two Members. */
 export const people = SEED_PEOPLE
 
 export type Who = keyof typeof SEED_PEOPLE
 
 /** Signs the context in as `who`: every request it makes from now on carries their token. Replaces an earlier sign-in. */
 export async function signInAs(context: BrowserContext, who: Who): Promise<void> {
-  await context.setExtraHTTPHeaders(await signIn(SEED_PEOPLE[who].subject, 'brand'))
+  await context.setExtraHTTPHeaders(await signIn(SEED_PEOPLE[who].subject))
 }
 
 /** Where the app is: `http://brand.localhost:<port>`. */
-export const originFor = (_who: Who): string => appOrigin('brand')
+export const originFor = (_who: Who): string => appOrigin()
 
 /** Opens the app as `who` at a route ("#/settings"). The context must be signed in as them (`signInAs`). */
 export function open(page: Page, who: Who, hash = ''): Promise<Response | null> {

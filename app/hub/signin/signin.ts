@@ -7,7 +7,7 @@ import { DurableObject } from 'cloudflare:workers'
 import { safeError } from '../../server/safe-error'
 import { settledAnswer } from '../../shared/rpc-answer'
 import { connectors } from '../connectors/index'
-import type { ConnectionActorKind, ConnectReturn, HubResult } from '../index/contract'
+import type { ConnectReturn, HubResult } from '../index/contract'
 import { err } from '../index/errors'
 import { drainPendingTestLogs, log } from '../index/log'
 import { keyRingFor } from '../crypto/keyring'
@@ -277,8 +277,8 @@ export class SignIn extends DurableObject<Env> {
       resolvePublic: resolverFor(hubEnv),
       // The built connectors, run in Dynamic Workers over the hub's own loader.
       connectors: { find: id => builtConnector(id, [...BUILT_CONNECTORS, ...this.#testConnectors]), call: (host, req) => connectorCall({ ...host, loader: env.LOADER }, req) },
-      // The two return addresses a connection's sign-in may use, from hub config only.
-      connectReturn: () => ({ inhouse: (env as HubEnv & { CONNECT_REDIRECT_URI?: unknown }).CONNECT_REDIRECT_URI, brand: (env as HubEnv & { CONNECT_REDIRECT_URI_BRAND?: unknown }).CONNECT_REDIRECT_URI_BRAND }),
+      // The one return address a sign-in may use, from hub config only.
+      connectReturn: () => (env as HubEnv & { CONNECT_REDIRECT_URI?: unknown }).CONNECT_REDIRECT_URI,
     })
   }
 
@@ -352,7 +352,7 @@ export class SignIn extends DurableObject<Env> {
   setPaused(accountId: string, paused: boolean) {
     return this.#guard(() => this.#core.setPaused(accountId, paused))
   }
-  beginConnect(req: { accountId: string; memberId: string; actorKind: ConnectionActorKind }) {
+  beginConnect(req: { accountId: string; memberId: string }) {
     return this.#guard(() => this.#core.beginConnect(req))
   }
   completeConnect(req: { state: string; code: string; memberId: string } & Partial<ConnectReturn>) {

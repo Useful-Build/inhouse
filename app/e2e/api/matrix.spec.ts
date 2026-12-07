@@ -1,5 +1,5 @@
-// The access matrix, from outside: every row against every principal (Admin, Member A, Member B, the Inhouse team,
-// `smoke`, `monitor`, and P3's `release`). The expectation is worked out here from the design's classes
+// The access matrix, from outside: every row against every principal (Admin, Member A, Member B, `smoke`, `monitor`,
+// and P3's `release`). The expectation is worked out here from the design's classes
 // (p2-design section 3), not by the Worker's own `checkAccess`, so the two can disagree and fail. The requests change
 // nothing (cases.ts): a caller the matrix lets through gets the handler's expected status, a refused one 403 before it.
 // Rows come from access-matrix.ts, so a new row is swept as soon as it has a case, and routes.spec.ts fails until it has.
@@ -8,14 +8,13 @@ import type { APIRequestContext } from '@playwright/test'
 import { caseFor } from './cases.ts'
 import { actor, appOrigin, call, expectError, isPublicRow, matrixRows, me, rowKey, sampleValue, someKey } from './kit.ts'
 import type { CallOptions, Row, Who } from './kit.ts'
-import { auditMax, auditAfter } from './db.ts'
 
 // The matrix POSTs /api/pause (route 36): resume after this file so the test build's agent isn't left paused for later
 // specs (#153 round 1, L7; approved exception to the orchestrator-owned specs, this hook only).
 test.afterAll(async ({ request }) => { await call(request, actor('admin'), 'POST', '/api/resume', { json: {} }) })
 
 type Principal = Who
-const PRINCIPALS: Principal[] = ['admin', 'memberA', 'memberB', 'inhouse', 'smoke', 'monitor', 'release']
+const PRINCIPALS: Principal[] = ['admin', 'memberA', 'memberB', 'smoke', 'monitor', 'release']
 const rows = matrixRows()
 
 type Verdict = { allowed: true } | { allowed: false; reason?: string }
@@ -23,31 +22,13 @@ type Verdict = { allowed: true } | { allowed: false; reason?: string }
 /** The design's rule for one route and one principal, from the case's `design` (cases.ts), never from the server's row. */
 function verdict(row: Row, who: Principal): Verdict {
   const design = caseFor(row).design
-  const read = row.method === 'GET'
   if (who === 'smoke' || who === 'monitor' || who === 'release') {
     // A service token reaches only the rows that name it: monitor and release `open` rows, smoke its own chat rows.
     return { allowed: design.services.includes(who) }
   }
   if (design.class === 'open') return { allowed: false }
-  if (who === 'inhouse') {
-    if (!design.allow.includes('inhouse')) return { allowed: false }
-    switch (design.class) {
-      // One door (2026-12-06): there is no support grant, so a brand_data row is a bare 403 for the Inhouse team even
-      // where it still lists inhouse (the lists lose it in a later slice).
-      case 'brand_data': return { allowed: false }
-      // Decision 19: the Inhouse team holds every Admin control, so a baseline row it is listed on lets it read and write.
-      case 'baseline': return { allowed: true }
-      case 'technical': return { allowed: true }
-      case 'report': return { allowed: true }
-      default: return { allowed: false } // personal: never Inhouse
-    }
-  }
   // A person: the design's allow list names the role.
-  const role = who === 'admin' ? 'admin' : 'member'
-  if (!design.allow.includes(role)) return { allowed: false }
-  // An Admin writes a technical row that lists admin; a Member never writes technical.
-  if (design.class === 'technical' && !read && role === 'member') return { allowed: false }
-  return { allowed: true }
+  return { allowed: design.allow.includes(who === 'admin' ? 'admin' : 'member') }
 }
 
 async function sweep(request: APIRequestContext, row: Row, who: Principal): Promise<void> {
@@ -67,9 +48,6 @@ async function sweep(request: APIRequestContext, row: Row, who: Principal): Prom
   if (v.allowed) expect([c.passes, ...(c.alsoPasses ?? [])], `${who} ${rowKey(row)}: ${r.status} ${r.text}`).toContain(r.status)
   else expectError(r, 403, 'forbidden', v.reason)
 }
-
-/** The GET rows of these design classes (cases.ts) the Inhouse team may call, by the design's own table. */
-const designGets = (...classes: string[]) => rows.filter(r => r.method === 'GET' && classes.includes(caseFor(r).design.class) && caseFor(r).design.allow.includes('inhouse'))
 
 test.describe.configure({ mode: 'serial' })
 
@@ -141,18 +119,6 @@ test.describe('what the rows alone do not say', () => {
     expect((await tech()).stage?.value ?? null, 'a refused write changes nothing').toBe(before.stage?.value ?? null)
   })
 
-  test('the Inhouse team reads baseline routes and technical settings, and no brand data, with no line for any of it (one door)', async ({ request }) => {
-    const alex = actor('inhouse')
-    const mark = auditMax()
-    const alexId = (await me(request, alex)).memberId
-    for (const row of designGets('baseline', 'technical')) {
-      expect((await call(request, alex, 'GET', caseFor(row).path)).status, row.pattern).toBe(caseFor(row).passes)
-    }
-    for (const row of designGets('brand_data')) expectError(await call(request, alex, 'GET', caseFor(row).path), 403, 'forbidden')
-    expect(await me(request, alex)).not.toHaveProperty('grant')
-    expect(auditAfter(mark).filter(l => l.actor_id === alexId)).toEqual([])
-  })
-
   test('`monitor` reaches only health, and health refuses everyone else', async ({ request }) => {
     const monitor = actor('monitor')
     const health = await call(request, monitor, 'GET', '/api/health')
@@ -163,13 +129,13 @@ test.describe('what the rows alone do not say', () => {
     expect(health.status, `red: ${red.join(', ') || 'none'}`).toBe(red.length > 0 ? 503 : 200)
     expect(health.json.ok).toBe(red.length === 0)
     expect(health.json.signals.map((s: { name: string }) => s.name)).toEqual(expect.arrayContaining(['d1', 'migrations']))
-    for (const who of ['admin', 'memberA', 'memberB', 'inhouse', 'smoke', 'release'] as const) {
+    for (const who of ['admin', 'memberA', 'memberB', 'smoke', 'release'] as const) {
       expectError(await call(request, actor(who), 'GET', '/api/health'), 403, 'forbidden')
     }
     // P8a F2's webhook rows answer 401 to anyone without Shopify's signature (the sweep checks them).
     for (const row of rows.filter(r => r.pattern !== '/api/health' && r.class !== 'webhook')) {
       const c = caseFor(row)
-      const r = await call(request, monitor, row.method, c.path, { origin: appOrigin('brand'), ...(c.json !== undefined ? { json: c.json } : {}) })
+      const r = await call(request, monitor, row.method, c.path, { origin: appOrigin(), ...(c.json !== undefined ? { json: c.json } : {}) })
       expect(r.status, `monitor ${rowKey(row)}`).toBe(403)
     }
   })

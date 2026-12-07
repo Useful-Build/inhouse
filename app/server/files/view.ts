@@ -13,8 +13,8 @@ import type { LibraryRow } from './store.ts'
 const AGENT = 'Inhouse agent'
 const FORMER = 'a former member'
 
-/** The member id of whoever views (a person or the Inhouse team), or null for a service. */
-export const viewerOf = (p: Principal): string | null => (p.kind === 'person' || p.kind === 'inhouse' ? p.memberId : null)
+/** The member id of whoever views (a person), or null for a service. */
+export const viewerOf = (p: Principal): string | null => (p.kind === 'person' ? p.memberId : null)
 
 /** `preview` is the file's text preview, if any (`cut`: only its start); a deleted file (`deleted_at_ms`) never carries one, nor an image `src`. */
 export function libraryFile(row: LibraryRow, viewerId: string | null, preview: { text: string; cut: boolean } | undefined): LibraryFile {

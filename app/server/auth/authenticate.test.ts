@@ -1,7 +1,7 @@
 // Sign-in's failure modes (p2-design sections 1 and 2), in the Workers runtime with a local key set (no network).
-// Properties: no token outside the configured issuer, aud, host and RS256 yields a principal; a brand-host token never
-// yields Inhouse; a service token never yields a person or Inhouse and never works on the Inhouse host; a request other
-// than GET and HEAD without the exact Origin is refused. Then the unit cases the brief lists.
+// Properties: no token outside the configured issuer, aud, host and RS256 yields a principal; a request on any host but
+// the one app's is refused before any store call; a service token never yields a person; a request other than GET and
+// HEAD without the exact Origin is refused. Then the unit cases the brief lists.
 import { fc, test } from '@fast-check/vitest'
 import { SignJWT, UnsecuredJWT, createLocalJWKSet, importJWK } from 'jose'
 import type { JWTVerifyGetKey } from 'jose'
@@ -10,7 +10,7 @@ import { authenticate, checkOrigin, remoteKeys, testAssertion, testIssuerBranch 
 import * as issuerOff from './issuer-off.ts'
 import type { AuthOutcome } from './authenticate.ts'
 import { TEST_ISSUER, mintPerson, mintService } from './test-issuer-mint.ts'
-import { BRAND, INHOUSE, MONITOR_ID, RELEASE_ID, SMOKE_ID, SMOKE_MEMBER, TEAM, authEnv, config, fakeStores, issuer, req } from '../testing/auth-fixtures.ts'
+import { BRAND, MONITOR_ID, OTHER_HOST, RELEASE_ID, SMOKE_ID, SMOKE_MEMBER, TEAM, authEnv, config, fakeStores, issuer, req } from '../testing/auth-fixtures.ts'
 import type { Issuer } from '../testing/auth-fixtures.ts'
 
 const NOW = Date.parse('2026-11-20T10:00:00.000Z')
@@ -33,7 +33,9 @@ const person = (o: Partial<Parameters<typeof mintPerson>[0]> = {}) =>
   mintPerson({ key: good.key.privateJwk, aud: BRAND.aud, iss: TEAM, sub: 'sub-1', email: 'Person@Example.test ', nowMs: NOW, ...o })
 const service = (clientId: string, o: Partial<Parameters<typeof mintService>[0]> = {}) =>
   mintService({ key: good.key.privateJwk, aud: BRAND.aud, iss: TEAM, clientId, nowMs: NOW, ...o })
-const people = { 'sub-1': { role: 'admin' as const }, 'sub-gone': 'removed' as const, 'sub-ih': 'wrong_kind' as const }
+const people = { 'sub-1': { role: 'admin' as const }, 'sub-gone': 'removed' as const }
+/** Another Access application's audience: a valid token for it is no token for this app. */
+const OTHER_AUD = 'b2'.repeat(32)
 
 async function run(token: string | null, origin: string = BRAND.origin, o: { now?: number; stores?: ReturnType<typeof fakeStores>; env?: object; keys?: Issuer['keys'] | null; testBuild?: boolean } = {}) {
   const s = o.stores ?? fakeStores({ people })
@@ -48,7 +50,7 @@ const principalOf = (out: AuthOutcome) => ('principal' in out ? out.principal : 
 describe('properties', () => {
   // Each axis has one right value and several wrong ones; any wrong axis must refuse.
   const ISSUERS = [{ ok: true, v: TEAM }, { ok: false, v: 'https://other-team.cloudflareaccess.com' }, { ok: false, v: 'https://test-issuer.invalid' }]
-  const AUDS = [{ ok: true, v: BRAND.aud }, { ok: false, v: INHOUSE.aud }, { ok: false, v: 'c3'.repeat(32) }]
+  const AUDS = [{ ok: true, v: BRAND.aud }, { ok: false, v: OTHER_AUD }, { ok: false, v: 'c3'.repeat(32) }]
   const HOSTS = [{ ok: true, v: BRAND.origin }, { ok: false, v: 'https://elsewhere.example.test' }, { ok: false, v: 'https://brand.example.test:8443' }]
   const ALGS = ['RS256', 'RS384', 'PS256', 'HS256', 'none', 'other-key']
 
@@ -77,24 +79,28 @@ describe('properties', () => {
     else expect(out, `${iss.v} ${aud.v} ${host.v} ${alg}`).toEqual({ refused: 'unauthorized' })
   }
 
-  test.prop([fc.string({ minLength: 1 }), fc.emailAddress(), fc.boolean()])('a brand-host token never yields Inhouse', async (sub, email, known) => {
-    const s = fakeStores({ people: known ? { [sub]: { role: 'member' } } : {} })
-    const { out, calls } = await run(await person({ sub, email }), BRAND.origin, { stores: s })
-    expect(principalOf(out)?.kind).not.toBe('inhouse')
-    expect(calls.resolveInhouse).toHaveLength(0)
-  })
-
-  test.prop([fc.constantFrom(MONITOR_ID, SMOKE_ID, 'unknown.access', '__proto__', 'constructor'), fc.constantFrom(BRAND, INHOUSE)])(
-    'a service token never yields a person or Inhouse, and never works on the Inhouse host', async (clientId, app) => {
-      const { out, calls } = await run(await service(clientId, { aud: app.aud }), app.origin)
-      const p = principalOf(out)
-      if (p) expect(p.kind).toBe('service')
-      if (app === INHOUSE || !(clientId === MONITOR_ID || clientId === SMOKE_ID)) expect(out).toEqual({ refused: 'unauthorized' })
+  // A host this deployment once served (the retired team host) or never did: the app's own valid token, a person's or a
+  // service's, is refused there before any store call.
+  test.prop([fc.domain(), fc.constantFrom('person', MONITOR_ID, SMOKE_ID, RELEASE_ID), fc.boolean()])(
+    'a request on any host but the one app\'s is refused, before any store call', async (host, who, known) => {
+      fc.pre(host !== new URL(BRAND.origin).hostname)
+      const s = fakeStores({ people: known ? { 'sub-1': { role: 'admin' } } : {} })
+      const token = who === 'person' ? await person() : await service(who)
+      const { out, calls } = await run(token, `https://${host}`, { stores: s })
+      expect(out).toEqual({ refused: 'unauthorized' })
       expect(calls.resolvePerson).toHaveLength(0)
-      expect(calls.resolveInhouse).toHaveLength(0)
     })
 
-  test.prop([fc.constantFrom('POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'), fc.option(fc.oneof(fc.webUrl(), fc.string(), fc.constantFrom(`${BRAND.origin}/`, BRAND.origin.toUpperCase(), INHOUSE.origin, 'null')), { nil: undefined })])(
+  test.prop([fc.constantFrom(MONITOR_ID, SMOKE_ID, 'unknown.access', '__proto__', 'constructor'), fc.constantFrom(BRAND.origin, OTHER_HOST)])(
+    'a service token never yields a person, and works only on the app\'s host', async (clientId, origin) => {
+      const { out, calls } = await run(await service(clientId), origin)
+      const p = principalOf(out)
+      if (p) expect(p.kind).toBe('service')
+      if (origin === OTHER_HOST || !(clientId === MONITOR_ID || clientId === SMOKE_ID)) expect(out).toEqual({ refused: 'unauthorized' })
+      expect(calls.resolvePerson).toHaveLength(0)
+    })
+
+  test.prop([fc.constantFrom('POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'), fc.option(fc.oneof(fc.webUrl(), fc.string(), fc.constantFrom(`${BRAND.origin}/`, BRAND.origin.toUpperCase(), OTHER_HOST, 'null')), { nil: undefined })])(
     'a request other than GET and HEAD without the exact Origin is always refused', (method, origin) => {
       fc.pre(origin !== BRAND.origin)
       const headers: Record<string, string> = origin === undefined ? {} : { Origin: origin }
@@ -136,8 +142,7 @@ describe('the token', () => {
     expect((await run(await person({ key: { ...other.key.privateJwk, kid: 'not-in-the-set' } }))).out).toEqual({ refused: 'unauthorized' })
   })
   it("refuses the other app's valid token on this host", async () => {
-    expect((await run(await person({ aud: INHOUSE.aud }), BRAND.origin)).out).toEqual({ refused: 'unauthorized' })
-    expect((await run(await person({ aud: BRAND.aud }), INHOUSE.origin)).out).toEqual({ refused: 'unauthorized' })
+    expect((await run(await person({ aud: OTHER_AUD }), BRAND.origin)).out).toEqual({ refused: 'unauthorized' })
   })
   it('refuses a token with both common_name and email, or neither shape', async () => {
     expect((await run(await person({ extra: { common_name: SMOKE_ID } }))).out).toEqual({ refused: 'unauthorized' })
@@ -147,7 +152,7 @@ describe('the token', () => {
   })
   it('logs one line per refusal with no token, sub, email or claims', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const t = await person({ aud: INHOUSE.aud, sub: 'secret-sub', email: 'secret@example.test' })
+    const t = await person({ aud: OTHER_AUD, sub: 'secret-sub', email: 'secret@example.test' })
     await run(t)
     expect(warn).toHaveBeenCalledTimes(1)
     const line = JSON.stringify(warn.mock.calls[0])
@@ -157,14 +162,12 @@ describe('the token', () => {
 })
 
 describe('the host picks the app', () => {
-  it('signs an Inhouse person in only through resolveInhouse, with no grant (one door)', async () => {
-    const { out, calls } = await run(await person({ aud: INHOUSE.aud }), INHOUSE.origin)
-    expect(principalOf(out)).toEqual({ kind: 'inhouse', memberId: 'm_ih_sub-1', subject: 'sub-1', requestId: 'req-1', expMs: Date.parse('2026-11-20T10:10:00.000Z') })
-    expect(calls.resolvePerson).toHaveLength(0)
-    expect(calls.resolveInhouse).toHaveLength(1)
-  })
   it('refuses a host that is no app (401)', async () => {
-    expect((await run(await person(), 'https://other.example.test')).out).toEqual({ refused: 'unauthorized' })
+    expect((await run(await person(), OTHER_HOST)).out).toEqual({ refused: 'unauthorized' })
+  })
+  it('refuses the app\'s host on another port or scheme, and takes it in any letter case', async () => {
+    for (const origin of ['https://brand.example.test:8443', 'http://brand.example.test:443', 'http://brand.example.test']) expect((await run(await person(), origin)).out, origin).toEqual({ refused: 'unauthorized' })
+    expect(principalOf((await run(await person(), 'https://BRAND.example.test')).out)?.kind).toBe('person')
   })
 })
 
@@ -173,26 +176,24 @@ describe('service tokens', () => {
     expect(principalOf((await run(await service(MONITOR_ID))).out)).toEqual({ kind: 'service', name: 'monitor', requestId: 'req-1' })
     expect(principalOf((await run(await service(SMOKE_ID))).out)).toEqual({ kind: 'service', name: 'smoke', memberId: SMOKE_MEMBER, requestId: 'req-1' })
   })
-  it('refuses an unknown client id and any service token on the Inhouse host', async () => {
+  it('refuses an unknown client id, and a known one on another app\'s audience', async () => {
     expect((await run(await service('unknown.access'))).out).toEqual({ refused: 'unauthorized' })
-    expect((await run(await service(SMOKE_ID, { aud: INHOUSE.aud }), INHOUSE.origin)).out).toEqual({ refused: 'unauthorized' })
-    expect((await run(await service(RELEASE_ID, { aud: INHOUSE.aud }), INHOUSE.origin)).out).toEqual({ refused: 'unauthorized' })
+    expect((await run(await service(SMOKE_ID, { aud: OTHER_AUD }))).out).toEqual({ refused: 'unauthorized' })
+    expect((await run(await service(RELEASE_ID, { aud: OTHER_AUD }))).out).toEqual({ refused: 'unauthorized' })
   })
   it('maps release (P3) to its own principal: no member row, no store call, no expMs', async () => {
     const { out, calls } = await run(await service(RELEASE_ID))
     expect(principalOf(out)).toEqual({ kind: 'service', name: 'release', requestId: 'req-1' })
-    expect(calls).toEqual({ resolvePerson: [], resolveInhouse: [] })
+    expect(calls).toEqual({ resolvePerson: [] })
   })
 })
 
 describe('expMs (P3): the sign-in window ends at the token\'s exp', () => {
-  it('carries exp exactly for a person and an Inhouse member, whatever the token\'s life', async () => {
+  it('carries exp exactly for a person, whatever the token\'s life', async () => {
     const short = await run(await person({ lifetimeS: 60 }))
     expect(principalOf(short.out)).toMatchObject({ kind: 'person', expMs: Date.parse('2026-11-20T10:01:00.000Z') })
     const long = await run(await person({ lifetimeS: 86_400 }))
     expect(principalOf(long.out)).toMatchObject({ kind: 'person', expMs: Date.parse('2026-11-21T10:00:00.000Z') })
-    const ih = await run(await person({ aud: INHOUSE.aud, lifetimeS: 3600 }), INHOUSE.origin)
-    expect(principalOf(ih.out)).toMatchObject({ kind: 'inhouse', expMs: Date.parse('2026-11-20T11:00:00.000Z') })
   })
   it('closes the window: past exp (beyond the 30 s tolerance) the same token signs nobody in', async () => {
     const token = await person({ lifetimeS: 60 })
@@ -202,12 +203,9 @@ describe('expMs (P3): the sign-in window ends at the token\'s exp', () => {
 })
 
 describe('binding (through in-memory stores)', () => {
-  it('answers not_invited, removed and wrong_kind with 403 and their reason, never a principal', async () => {
+  it('answers not_invited and removed with 403 and their reason, never a principal', async () => {
     expect((await run(await person({ sub: 'sub-new' }))).out).toEqual({ refused: 'forbidden', reason: 'not_invited' })
     expect((await run(await person({ sub: 'sub-gone' }))).out).toEqual({ refused: 'forbidden', reason: 'removed' })
-    // P8a P-auth: an Inhouse team identity on the brand app is told apart from an ended session (401), so the client can
-    // show a final screen instead of "Sign in again" (a reload loop). The answer is the reason alone: no member id or name.
-    expect((await run(await person({ sub: 'sub-ih' }))).out).toEqual({ refused: 'forbidden', reason: 'wrong_kind' })
   })
   it('answers 503 with no principal when the stores fail', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -258,9 +256,11 @@ describe('the test-issuer gate (the compiled-in flag through the seam; vitest de
 describe('the access config', () => {
   const bad = [
     'not json', '', JSON.stringify({}),
-    JSON.stringify({ ...config, apps: [config.apps[0]] }),
-    JSON.stringify({ ...config, apps: [config.apps[0], { ...config.apps[1], origin: config.apps[0].origin }] }),
-    JSON.stringify({ ...config, apps: [config.apps[0], { ...config.apps[1], aud: config.apps[0].aud }] }),
+    // The retired two-app shape, a missing origin or audience, and a field the one-app shape doesn't have.
+    JSON.stringify({ teamDomain: TEAM, apps: [{ name: 'brand', ...BRAND }, { name: 'team', origin: OTHER_HOST, aud: OTHER_AUD }], serviceTokens: {} }),
+    JSON.stringify({ ...config, origin: undefined }),
+    JSON.stringify({ ...config, aud: undefined }),
+    JSON.stringify({ ...config, apps: [] }),
     JSON.stringify({ ...config, teamDomain: 'http://example-team.cloudflareaccess.com' }),
     JSON.stringify({ ...config, serviceTokens: { x: 'admin' } }),
   ]
@@ -341,7 +341,7 @@ describe('X-Inhouse-Test-Assertion (test and eval builds behind Access)', () => 
   it('test build: a bad token in the new header is refused, never replaced by Cf-Access-Jwt-Assertion (3)', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     const good2 = await testToken()
-    for (const bad of ['not-a-jwt', await testToken({ iss: TEAM }), await testToken({ aud: INHOUSE.aud }), await mintPerson({ key: other.key.privateJwk, aud: BRAND.aud, iss: TEST_ISSUER, sub: 'sub-1', email: 'p@example.test', nowMs: NOW })]) {
+    for (const bad of ['not-a-jwt', await testToken({ iss: TEAM }), await testToken({ aud: OTHER_AUD }), await mintPerson({ key: other.key.privateJwk, aud: BRAND.aud, iss: TEST_ISSUER, sub: 'sub-1', email: 'p@example.test', nowMs: NOW })]) {
       expect(await runWith({ [HEADER]: bad, 'Cf-Access-Jwt-Assertion': good2 }, { testBuild: true }), bad.slice(0, 12)).toEqual({ refused: 'unauthorized' })
     }
   })

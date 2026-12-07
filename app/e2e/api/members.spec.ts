@@ -5,7 +5,7 @@ import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
 import { actor, allPages, call, expectConflict, expectError, me, newIdentity, personActor } from './kit.ts'
 import type { Actor } from './kit.ts'
-import { auditAfter, auditMax, expectOneLine } from './db.ts'
+import { auditMax, expectOneLine } from './db.ts'
 
 const admin = actor('admin')
 test.describe.configure({ mode: 'serial' })
@@ -74,17 +74,6 @@ test('an invited Admin lands as an Admin', async ({ request }) => {
   } finally {
     await remove(request, invited.id)
   }
-})
-
-test('an Inhouse person\'s first sign-in makes one member row and one inhouse.first_sign_in line, and a second adds none', async ({ request }) => {
-  const who = newIdentity('inhouse')
-  const mark = auditMax()
-  const first = await me(request, personActor(who, 'inhouse'))
-  expect(first.role).toBe('inhouse')
-  expectOneLine(mark, 'inhouse.first_sign_in', first.memberId, [who.email])
-  const again = auditMax()
-  expect((await me(request, personActor(who, 'inhouse'))).memberId).toBe(first.memberId)
-  expect(auditMax()).toBe(again)
 })
 
 test('an uninvited identity is 403 not_invited, on any route, and makes no member', async ({ request }) => {
@@ -190,25 +179,4 @@ test('a role change and a removal need their rev, and a stale one is 409 with th
   expect(auditMax(), 'no refused write added a line').toBe(mark)
   await me(request, personActor(who))
   await remove(request, invited.id)
-})
-
-test('the Inhouse team invites and removes an Admin like any member, and never changes a role', async ({ request }) => {
-  const alex = actor('inhouse')
-  const memberTarget = await invite(request, newIdentity('ih-member-target'), 'member')
-  // Signed in before the mark, so a first sign-in's own line can't land inside it.
-  const alexId = (await me(request, alex)).memberId
-  const mark = auditMax()
-  // The role change is Admin-only in the matrix (row 5): 403 forbidden, nothing written, no line.
-  expectError(await call(request, alex, 'PUT', `/api/members/${memberTarget.id}/role`, { json: { role: 'admin', ifRev: memberTarget.rev } }), 403, 'forbidden')
-  expect(auditAfter(mark), 'a refusal writes no line').toEqual([])
-  expect(await find(request, memberTarget.id)).toMatchObject({ role: 'member', rev: memberTarget.rev })
-  // Allowed: an Admin invited and removed, each line naming the Inhouse member.
-  const wantAdmin = newIdentity('ih-invite-admin')
-  const made = await call(request, alex, 'POST', '/api/members/invites', { json: { name: wantAdmin.name, email: wantAdmin.email, role: 'admin' } })
-  expect(made.status, made.text).toBe(201)
-  expect(made.json).toMatchObject({ role: 'admin', status: 'invited' })
-  const gone = await call(request, alex, 'DELETE', `/api/members/${made.json.id}?ifRev=${made.json.rev}`)
-  expect(gone.status, gone.text).toBe(200)
-  expect(auditAfter(mark).map(l => [l.actor_id, l.action])).toEqual([[alexId, 'member.invited'], [alexId, 'member.removed']])
-  await remove(request, memberTarget.id)
 })

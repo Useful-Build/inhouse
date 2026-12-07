@@ -1,5 +1,5 @@
 // A built connector from the Tools screen to a read, on the test build (CI's `test-build`, no container). The
-// Inhouse team pastes the REST fixture's address (it has no MCP server, and the example connector lists its host), starts the
+// Admin pastes the REST fixture's address (it has no MCP server, and the example connector lists its host), starts the
 // built connector, gives its key, reviews its tools, confirms, and the confirmed read tool then reads through the egress `/hub/`
 // handler (the test-fakes hook's `hub` op runs it with a run's grant, as chat's tool call does), reaching M4-F's REST fixture with
 // the key. The API half is e2e/api/connector-kit.spec.ts; this is the screen half, which sent the tool's name as the connector's id.

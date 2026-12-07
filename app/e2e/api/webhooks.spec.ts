@@ -38,7 +38,7 @@ async function deliver(request: APIRequestContext, o: { webhookId: string; body?
   const signature = o.signature === undefined ? sign(body, o.secret ?? READ) : o.signature
   if (signature !== null) headers['X-Shopify-Hmac-Sha256'] = signature
   // No Access JWT and no Origin: Shopify sends neither.
-  return fetchRaw(request, 'POST', `${appOrigin('brand')}/api/webhooks/shopify/customers-redact`, headers, o.send ?? body)
+  return fetchRaw(request, 'POST', `${appOrigin()}/api/webhooks/shopify/customers-redact`, headers, o.send ?? body)
 }
 
 const privacySignal = async (request: APIRequestContext) => {

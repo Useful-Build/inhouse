@@ -119,7 +119,7 @@ export type SignInDeps = {
   /** A connection call's per-request deadline (the SDK's default when absent). */
   callTimeoutMs?: number
   // ---- Stage 1 M4-O1a ----
-  /** The hub vars `CONNECT_REDIRECT_URI` and `CONNECT_REDIRECT_URI_BRAND`, raw (oauth/flow.ts validates). Absent: neither. */
+  /** The hub var `CONNECT_REDIRECT_URI`, raw (oauth/flow.ts validates). Absent: none. */
   connectReturn?: () => ReturnConfig
   // ---- Stage 1 M4-O3 ----
   /** The named provider profiles (oauth/providers/). Absent: the shipped list; only tests pass their own. */

@@ -2,7 +2,7 @@
 // in-memory store, a clock, an alarm that answers getAlarm, deterministic randomness and the fake OAuth MCP server.
 import type { KeyRingResult } from '../../crypto/keyring'
 import { parseKeyRing } from '../../crypto/keyring'
-import type { CallerScope, ConnectionActorKind } from '../../index/contract'
+import type { CallerScope } from '../../index/contract'
 import { slackConnector } from '../../connectors/mcp/slack/route'
 import { notesConnector, NOTES_ACCOUNT } from '../../connectors/mcp/testing/notes-connector'
 import { buildRegistry, kindFor, type HubConnector, type McpConnectorModule, type ReadyGatewayDeps } from '../../registry/registry'
@@ -50,7 +50,6 @@ export type Env = {
   SLACK_TEAM_ID?: string
   SLACK_PRIVATE_SEARCH?: string
   CONNECT_REDIRECT_URI?: string
-  CONNECT_REDIRECT_URI_BRAND?: string
 }
 
 export const slackEnv = (): Env => ({
@@ -59,11 +58,7 @@ export const slackEnv = (): Env => ({
   SLACK_TEAM_ID: SLACK_TEST.teamId,
   SLACK_PRIVATE_SEARCH: 'off',
   CONNECT_REDIRECT_URI: SLACK_TEST.redirectUri,
-  CONNECT_REDIRECT_URI_BRAND: BRAND_REDIRECT_URI,
 })
-
-/** The brand host's return address (an Admin's start comes back here); the team host's is `SLACK_TEST.redirectUri`. */
-export const BRAND_REDIRECT_URI = 'https://brand.example.com/api/connect/callback'
 
 export type World = {
   clock: { ms: number }
@@ -142,7 +137,7 @@ export function world(opts: { rotation?: boolean; modules?: HubConnector[]; seed
           provider: async id => w.provider(id),
           kindFor: async id => kindFor(registry, id),
           random,
-          connectReturn: () => ({ inhouse: env.CONNECT_REDIRECT_URI, brand: env.CONNECT_REDIRECT_URI_BRAND }),
+          connectReturn: () => env.CONNECT_REDIRECT_URI,
         })
         this.cores.set(accountId, c)
       }
@@ -157,12 +152,12 @@ export function evict(w: World, accountId: string): void {
   w.cores.delete(accountId)
 }
 
-/** Start, mint a code as the fake AS would, and call back, as the Inhouse team unless `actorKind` says. */
-export async function connect(w: World, accountId = SLACK, member = MEMBER, mint: Parameters<typeof mintTestCode>[1] = {}, actorKind: ConnectionActorKind = 'inhouse') {
-  const started = await w.core(accountId).beginConnect({ accountId, memberId: member, actorKind })
+/** Start, mint a code as the fake AS would, and call back. */
+export async function connect(w: World, accountId = SLACK, member = MEMBER, mint: Parameters<typeof mintTestCode>[1] = {}) {
+  const started = await w.core(accountId).beginConnect({ accountId, memberId: member })
   if (!started.ok) return { started, completed: null }
   const { code, state } = await mintTestCode(started.value.authorizeUrl, { nowMs: w.clock.ms, ...mint })
-  const completed = await w.core(accountId).completeConnect({ state, code, memberId: member, actorKind: 'inhouse' })
+  const completed = await w.core(accountId).completeConnect({ state, code, memberId: member })
   return { started, completed, state, code }
 }
 

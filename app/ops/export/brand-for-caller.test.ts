@@ -3,13 +3,12 @@
 //     or a policy names a store that isn't exported, or doesn't fit its kind;
 //  2. a person's export holds another person's personal memories, personal settings, photo or chats (their messages,
 //     tool calls, files and file bytes);
-//  3. the Inhouse team's export holds any member's chats, personal memories, personal settings or photos, or a
-//     requester's id;
-//  4. `members` holds a sign-in subject, an Inhouse team or service row, or a field the Members page (route 3,
+//  3. (retired: one actor signs in, so every export is a person's);
+//  4. `members` holds a sign-in subject, a retired team row or a service row, or a field the Members page (route 3,
 //     `memberRecord`) doesn't show;
 //  5. the caller's own data or the brand's shared data is missing;
 //  6. the header doesn't say how much of each store the caller got;
-//  7. (Stage 2 A1) the Inhouse team's export holds a member's private skill, or an Admin's misses one (routes 79, 84);
+//  7. (Stage 2 A1) an Admin's export misses a member's private skill (routes 79, 84);
 //  8. (one door) an Admin's export holds the id of another person's chat, or of a run or turn in it, or of a routine's run
 //     chat (in usage turns, facts, routines, cards, questions or a send's audit line), or misses their own;
 //  9. (one door) an Admin's export holds a routine run's ids (a slot's chat, run and turn, an Activity line's trace, a
@@ -26,6 +25,7 @@ import { recordActivity } from '../../server/activity/store.ts'
 import { insertRoutine, insertSlot, routine } from '../../server/routines/test-kit.ts'
 import { seedBrand } from '../../server/seed/seed.ts'
 import type { Seeded } from '../../server/seed/seed.ts'
+import { retiredKindRow } from '../../server/testing/retired-kind.ts'
 import { addPhoto, addSetting, readLines, token } from '../delete/test-support.ts'
 import { tables } from '../tables/index.ts'
 import { BRAND_FOR_CALLER, P5_EXPORT_EXCLUSIONS } from './brand-for-caller.ts'
@@ -35,6 +35,7 @@ import { planExport, runExport } from './export.ts'
 const db = env.DB
 const bucket = env.FILES as R2Bucket
 const BASE = 1_800_000_000_000
+const RETIRED_EMAIL = 'retired-team@example.test'
 const d = () => ({ db, bucket, at: { actorId: 'm_system', requestId: `req-${token()}`, nowMs: BASE } })
 let seeded: Seeded
 
@@ -69,6 +70,7 @@ const TEAM_SKILL = `TEAMSKILL${token()}`
 
 beforeAll(async () => {
   seeded = await seedBrand(db, openStores(env), BASE)
+  await retiredKindRow(db, { subject: 'retired-team-sub', email: RETIRED_EMAIL, nowMs: BASE })
   for (const id of [seeded.members.admin, seeded.members.dana, seeded.members.leo]) own[id] = await addPrivate(id)
   const fact = (text: string, status: string) => db.prepare("INSERT INTO memories (id, scope, owner_id, text, status, created_by, created_at_ms, updated_at_ms) VALUES (?, 'brand', NULL, ?, ?, ?, ?, ?)")
     .bind(`mem_${token()}`, text, status, seeded.members.dana, BASE, BASE)
@@ -112,14 +114,14 @@ describe('every exported store declares how (failure 1)', () => {
     }
   })
 
-  it.each(['person', 'inhouse'] as const)('exports shared P5 configuration for %s with only safe fields', async kind => {
+  it('exports shared P5 configuration with only safe fields', async () => {
     await db.batch([
       db.prepare("INSERT OR REPLACE INTO connector_accounts (account_id, connector, last_state, last_state_at_ms, connected_by, connected_at_ms, req_id) VALUES ('slack:workspace', 'slack', 'connected', ?, ?, ?, 'connector-request-marker')").bind(BASE, seeded.members.dana, BASE),
       db.prepare("INSERT OR REPLACE INTO notify_channels (channel_id, name, added_by, added_at_ms, req_id) VALUES ('CEXPORT1', 'ops-example', ?, ?, 'channel-request-marker')").bind(seeded.members.dana, BASE),
       db.prepare("INSERT OR REPLACE INTO notify_channels (channel_id, name, added_by, added_at_ms, removed_at_ms) VALUES ('CEXPORT2', 'removed-example', ?, ?, ?)").bind(seeded.members.dana, BASE, BASE),
       db.prepare('INSERT OR REPLACE INTO notify_channel_list (id, rev, updated_at_ms) VALUES (1, 2, ?)').bind(BASE),
     ])
-    const { rows, lines, text } = await exportFor({ kind, memberId: seeded.members.admin })
+    const { rows, lines, text } = await exportFor({ kind: 'person', memberId: seeded.members.admin })
     expect(rows('connector_accounts').find(r => r.account_id === 'slack:workspace')).toEqual({
       account_id: 'slack:workspace', connector: 'slack', last_state: 'connected', last_state_at_ms: BASE, connected_at_ms: BASE, disconnected_at_ms: null,
     })
@@ -131,10 +133,10 @@ describe('every exported store declares how (failure 1)', () => {
   })
 
   // A connection's copy goes to the caller with its facts and text, never the internal request id.
-  it.each(['person', 'inhouse'] as const)('exports the tools connected by address for %s without the request id', async kind => {
+  it('exports the tools connected by address without the request id', async () => {
     await db.prepare(`INSERT OR REPLACE INTO tool_connections (account_id, slug, name, about, transport, path, state, trusted, admin_may_sign_in, paused, generation, policy_rev, synced_at_ms, req_id)
       VALUES ('mcp:exportdesk', 'exportdesk', 'Desk', 'Tickets', 'https', 'key', 'live', 0, 1, 0, 2, 3, ?, 'connection-request-marker')`).bind(BASE).run()
-    const { rows, text } = await exportFor({ kind, memberId: seeded.members.admin })
+    const { rows, text } = await exportFor({ kind: 'person', memberId: seeded.members.admin })
     expect(rows('tool_connections').find(r => r.account_id === 'mcp:exportdesk')).toEqual({
       account_id: 'mcp:exportdesk', slug: 'exportdesk', name: 'Desk', about: 'Tickets', transport: 'https', path: 'key', connector: null, state: 'live',
       trusted: 0, admin_may_sign_in: 1, paused: 0, generation: 2, policy_rev: 3, removed: null, removed_at_ms: null,
@@ -174,13 +176,12 @@ describe('an Admin\'s export (failures 2, 4, 5 and 6)', () => {
     const people = (await db.prepare("SELECT * FROM members WHERE kind = 'person' ORDER BY id").all<MemberRow>()).results
     expect(x.rows('members')).toEqual(people.map(memberRecord))
     expect(x.rows('members').some(r => 'subject' in r)).toBe(false)
-    // No one's sign-in subject; no Inhouse team or service row, so no Inhouse team email.
+    // No one's sign-in subject; no retired team row or service row, so no retired row's email.
     const subjects = (await db.prepare('SELECT subject FROM members WHERE subject IS NOT NULL').all<{ subject: string }>()).results
     expect(subjects.length).toBeGreaterThan(0)
     for (const s of subjects) expect(x.text.includes(`"${s.subject}"`), s.subject).toBe(false)
-    const inhouse = await db.prepare('SELECT email_norm FROM members WHERE id = ?').bind(seeded.members.inhouse).first<string>('email_norm')
-    expect(inhouse).toBeTruthy()
-    expect(x.text.includes(inhouse!)).toBe(false)
+    expect(await db.prepare('SELECT kind FROM members WHERE email_norm = ?').bind(RETIRED_EMAIL).first('kind')).toBe('inhouse')
+    expect(x.text.includes(RETIRED_EMAIL)).toBe(false)
     // 6: the header marks each store.
     const marks = Object.fromEntries((x.lines[0].stores as { name: string; included: string }[]).map(s => [s.name, s.included]))
     expect(x.lines[0]).toMatchObject({ format: 1, kind: 'brandForCaller', memberId: me })
@@ -307,26 +308,5 @@ describe('an Admin\'s export holds a routine run\'s ids only where route 33 show
     expect(x.rows('activity_lines').find(r => r.source_key === `${theirs.slotKey}|lost`)).toMatchObject({ template: 'routine_lost', trace: null })
     // The computed column never goes out.
     for (const store of ['activity_lines', 'today_items']) expect(x.rows(store).some(r => 'trace_creator' in r), store).toBe(false)
-  })
-})
-
-describe('the Inhouse team\'s export (failures 3 and 4)', () => {
-  it('holds no member\'s chats, personal memories, personal settings or photos, and no requester id', async () => {
-    const x = await exportFor({ kind: 'inhouse', memberId: seeded.members.inhouse })
-    for (const store of ['chats', 'chat_messages', 'tool_calls', 'chat_files', 'files/', 'photos/']) expect(x.plan.counts[store], store).toBe(0)
-    for (const theirs of Object.values(own)) expect(x.text.includes(theirs.mark)).toBe(false)
-    expect(x.rows('memories').every(r => r.scope === 'brand')).toBe(true)
-    expect(x.rows('memories').map(r => r.text)).toEqual(expect.arrayContaining([BRAND_FACT, WAITING_FACT]))
-    expect(x.rows('settings').every(r => r.owner === 'brand')).toBe(true)
-    const request = x.rows('team_requests').find(r => r.text === REQUEST)
-    expect(request).toBeDefined()
-    expect(request).not.toHaveProperty('requested_by')
-    // 7: the team's skills only, never a member's private one.
-    expect(x.rows('brand_skills').map(r => r.body)).toContain(TEAM_SKILL)
-    expect(x.rows('brand_skills').every(r => r.visibility === 'team')).toBe(true)
-    expect(x.text.includes(PRIVATE_SKILL)).toBe(false)
-    expect(x.rows('members').every(r => !('subject' in r))).toBe(true)
-    const marks = Object.fromEntries((x.lines[0].stores as { name: string; included: string }[]).map(s => [s.name, s.included]))
-    expect(marks).toMatchObject({ chats: 'none', 'files/': 'none', 'photos/': 'none', audit_log: 'part' })
   })
 })

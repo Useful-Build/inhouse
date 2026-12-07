@@ -23,7 +23,7 @@ import { MAX_RESULT_BYTES } from '../registry/registry'
 import { MCP_READ_TIMEOUT_MS, MCP_TIMEOUT_MS } from '../oauth/http'
 import type { ConnectionRecord } from './record'
 import { freshForCall, LIST_TTL } from './snapshot'
-import { binding, ConnWorld, deferred, inhouse, server } from './testing/kit'
+import { binding, ConnWorld, deferred, firstAdmin, server } from './testing/kit'
 
 const MODERN = `https://${HOSTS.modern}`
 const LEGACY = `https://${HOSTS.legacy}`
@@ -49,15 +49,15 @@ const later = (ms: number) => {
   w.clock.ms += ms
 }
 async function prepare(slug: string, url: string, settings: Record<string, string> = {}) {
-  const p = await G.prepareConnection(w.deps(), server, { actor: inhouse, slug, binding: binding(url, { settings }) })
+  const p = await G.prepareConnection(w.deps(), server, { actor: firstAdmin, slug, binding: binding(url, { settings }) })
   expect(p.ok, JSON.stringify(p)).toBe(true)
   // Route 168: the first list, stored whole.
-  const t = await G.listConnectionTools(w.deps(), server, { actor: inhouse, accountId: id(slug) })
+  const t = await G.listConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: id(slug) })
   expect(t.ok, JSON.stringify(t)).toBe(true)
 }
 const confirm = (slug: string, modes: Record<string, 'read' | 'write' | 'off'>) =>
   G.confirmConnectionTools(w.deps(), server, {
-    actor: inhouse, accountId: id(slug), generation: record(slug).generation, ifRev: record(slug).policyRev,
+    actor: firstAdmin, accountId: id(slug), generation: record(slug).generation, ifRev: record(slug).policyRev,
     tools: Object.entries(modes).map(([name, mode]) => ({ name, defHash: record(slug).tools.find(t => t.name === name)!.defHash, mode })),
   })
 const reads = () => connectionReads(w.deps())
@@ -100,7 +100,7 @@ describe('only confirmed, unhidden read tools of a live, unpaused connection are
     later(LIST_TTL_MS)
     // The server now describes notes_read otherwise; until a list stores that, the listed text is the confirmed one.
     expect((await reads().list('desk_notes_read'))[0]!.description).toBe('Read one note by id.')
-    await G.listConnectionTools(w.deps(), server, { actor: inhouse, accountId: id('desk') })
+    await G.listConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: id('desk') })
     expect(record('desk').tools.find(t => t.name === 'notes_read')!.hidden).toBe('changed')
     expect(await names()).toEqual(['desk_notes_search'])
     const calls = count(url, 'tools/call')

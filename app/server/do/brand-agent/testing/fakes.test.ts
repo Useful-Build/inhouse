@@ -76,9 +76,9 @@ describe('FakeBrandAgentRpc (failure 3)', () => {
   it('pause and resume change what getPause answers', async () => {
     const rpc = new FakeBrandAgentRpc(undefined, () => Date.parse('2026-11-20T10:00:00.000Z'))
     expect(await rpc.getPause()).toEqual({ paused: false, at: null, by: null })
-    await rpc.pause({ kind: 'inhouse', memberId: 'm_ih_1' })
+    await rpc.pause({ kind: 'person', memberId: 'm_admin_1' })
     const at = { iso: '2026-11-20T10:00:00.000Z', ms: Date.parse('2026-11-20T10:00:00.000Z') }
-    expect(await rpc.getPause()).toEqual({ paused: true, at, by: 'm_ih_1' })
+    expect(await rpc.getPause()).toEqual({ paused: true, at, by: 'm_admin_1' })
     await rpc.resume({ kind: 'person', memberId: 'm_admin' })
     expect(await rpc.getPause()).toEqual({ paused: false, at: null, by: null })
   })

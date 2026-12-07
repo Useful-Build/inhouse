@@ -281,14 +281,14 @@ Statements, in this order:
 **Release**
 8. PR 8, then PR 9, merged back to back. Set `SBX_INHOUSE_ACCESS` and the eval access variables to the one-app shape. Sandbox and candidate proof green (PR 8's note). Then PR 10.
 9. Set `HOUSE_INHOUSE_ACCESS` to the one-app shape.
-10. Dispatch `house-release.yml` at the app `main` sha. It runs the locks, applies migrations (none from this plan), deploys the hub, then the Worker, then health and smoke.
+10. Dispatch `house-release.yml` at the app `main` sha. It runs the locks, applies migrations (none from this plan), deploys the hub, then the Worker, then health and smoke. The Worker's deploy names one route, the brand host, with `override_scope: true`, so it removes the team Custom Domain from the house Worker as it deploys.
 
 **Live QA on the brand host**
 11. As the owner (Admin): Tools shows Connect a tool and full controls; change a model, most steps, a retention value and a ceiling row; invite a second Admin, demote and promote them; try to remove yourself as last Admin (refused); audit log opens and old team lines read as "no longer describes"; pause and resume.
 12. As a Member: own chats only; no technical controls; "What the agent can do" hidden; a direct call to another person's chat, run or socket is refused. As the second Admin: the same refusals on the owner's chat.
 
 **Teardown (owner, dashboard and repo variables)**
-13. Detach the team custom domain from the house Worker. Delete the team Access app and any DNS record left for that host. Remove the old redirect URL from the Slack app. Delete the variables `HOUSE_TEAM_ORIGIN`, `SBX_TEAM_ORIGIN`, `HOUSE_MCP_WRITES` and the eval team origin and audience. One sweep of leftover `-team` hosts and Access apps in the sandbox zone.
+13. Check the team custom domain is gone from the house Worker (the Release 1 deploy removed it; detach it if it's still there), then delete the team Access app and any DNS record left for that host. Remove the old redirect URL from the Slack app. Delete the variables `HOUSE_TEAM_ORIGIN`, `SBX_TEAM_ORIGIN`, `HOUSE_MCP_WRITES` and the eval team origin and audience. One sweep of leftover `-team` hosts and Access apps in the sandbox zone.
 
 **Last step**
 14. **The owner reconnects Slack from the brand app as an Admin** (Tools, Slack, Connect). Check that it returns to the brand host, that `connector_accounts.connected_by` is now his Admin row, and that the notice channel picker works.
@@ -297,7 +297,7 @@ Statements, in this order:
 Merge PR 11. Take a fresh backup and note the D1 Time Travel bookmark. Dispatch `house-release.yml` (it applies 0902 before the Worker). Check: `PRAGMA foreign_key_check` empty, member count unchanged, no `inhouse` kind, both tables gone. Take a new backup, then run `house-restore-drill.yml` with the owner's Admin id as operator and approver.
 
 ### 5.6 Rollback
-- **Release 1, before teardown:** roll the Worker and hub back to the noted versions, restore the two-app `HOUSE_INHOUSE_ACCESS`, put the Bypass app's team destination back, then land revert PRs through the queue. D1 is unchanged by this plan in Release 1, so the old code works at once. Two things don't come back by themselves: a connection made on Release 1 must be removed and re-added (its record lacks the old key), and ended grants stay ended.
+- **Release 1, before teardown:** roll the Worker and hub back to the noted versions, then re-attach the team Custom Domain to the house Worker (the Release 1 deploy removed it, and a version rollback doesn't bring a route back), restore the two-app `HOUSE_INHOUSE_ACCESS`, put the Bypass app's team destination back, then land revert PRs through the queue. D1 is unchanged by this plan in Release 1, so the old code works at once. Two things don't come back by themselves: a connection made on Release 1 must be removed and re-added (its record lacks the old key), and ended grants stay ended.
 - **Release 1, after teardown:** fix forward. Re-creating the team Access app and host is the fallback.
 - **Release 2:** migrations are forward-only. Rolling back means restoring the house database from the bookmark or backup taken just before, then rolling the Worker back. Slack reconnect failing is a config fix (redirect URL list, `CONNECT_REDIRECT_URI`), not a rollback.
 

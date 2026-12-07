@@ -35,11 +35,11 @@ afterEach(() => {
 })
 
 async function connectNotes(): Promise<HubResult<{ accountId: string }>> {
-  const started = await gateways.ConnectGateway.startConnect(server, { accountId: NOTES_ACCOUNT, memberId: MEMBER, actorKind: 'inhouse' })
+  const started = await gateways.ConnectGateway.startConnect(server, { accountId: NOTES_ACCOUNT, memberId: MEMBER })
   if (!started.ok) throw new Error(started.error.code)
   const { code, state } = await mintTestCode(started.value.authorizeUrl, { nowMs: Date.now() })
   await evictAllDurableObjects()
-  return gateways.ConnectGateway.completeConnect(server, { state, code, memberId: MEMBER, actorKind: 'inhouse', iss: null })
+  return gateways.ConnectGateway.completeConnect(server, { state, code, memberId: MEMBER, iss: null })
 }
 
 describe('connect on SQLite storage', () => {
@@ -59,7 +59,7 @@ describe('connect on SQLite storage', () => {
 
   it('the alarm sweeps expired pending items on a non-expiring account and writes nothing else', async () => {
     await connectNotes()
-    await gateways.ConnectGateway.startConnect(server, { accountId: NOTES_ACCOUNT, memberId: MEMBER, actorKind: 'inhouse' })
+    await gateways.ConnectGateway.startConnect(server, { accountId: NOTES_ACCOUNT, memberId: MEMBER })
     const before = await record()
     await runInDurableObject(stub(), (_i, state) => {
       for (const [k, v] of state.storage.kv.list<{ expiresAtMs: number }>({ prefix: 'pending:' })) state.storage.kv.put(k, { ...v, expiresAtMs: 0 })

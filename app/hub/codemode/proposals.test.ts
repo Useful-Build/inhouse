@@ -21,7 +21,7 @@ import * as G from '../connections/gateway'
 import { objectOps } from '../connections/hooks'
 import { connectionReads } from '../connections/read'
 import type { ConnectionRecord } from '../connections/record'
-import { binding, ConnWorld, inhouse, server } from '../connections/testing/kit'
+import { binding, ConnWorld, firstAdmin, server } from '../connections/testing/kit'
 import { CODE_CALLS_MESSAGE, DISPATCH_MESSAGE, MAX_PROPOSING_DISPATCHES, ScriptApi } from './api'
 import { MAX_CALLS } from './caps'
 import { COMPILED_WRITE_TOOLS, MAX_PROPOSAL_BYTES, ProposalList, PROPOSALS_BYTES_MESSAGE, PROPOSALS_FULL_MESSAGE, scriptTools } from './tools-binding'
@@ -48,17 +48,17 @@ const toolCalls = (url: string) => {
 
 /** Prepares a connection on `url`, lists it, confirms `reads` and `writes`, and sets its trust. */
 async function connect(slug: string, url: string, o: { reads?: string[]; writes?: string[]; trusted: boolean }): Promise<void> {
-  expect((await G.prepareConnection(w.deps(), server, { actor: inhouse, slug, binding: binding(url) })).ok).toBe(true)
-  expect((await G.listConnectionTools(w.deps(), server, { actor: inhouse, accountId: id(slug) })).ok).toBe(true)
+  expect((await G.prepareConnection(w.deps(), server, { actor: firstAdmin, slug, binding: binding(url) })).ok).toBe(true)
+  expect((await G.listConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: id(slug) })).ok).toBe(true)
   const r = record(slug)
   const pick = (name: string, mode: 'read' | 'write') => ({ name, defHash: r.tools.find(t => t.name === name)!.defHash, mode })
   const confirmed = await G.confirmConnectionTools(w.deps(), server, {
-    actor: inhouse, accountId: id(slug), generation: r.generation, ifRev: r.policyRev,
+    actor: firstAdmin, accountId: id(slug), generation: r.generation, ifRev: r.policyRev,
     tools: [...(o.reads ?? []).map(n => pick(n, 'read')), ...(o.writes ?? []).map(n => pick(n, 'write'))],
   })
   expect(confirmed.ok, JSON.stringify(confirmed)).toBe(true)
   if (o.trusted) {
-    const flipped = await G.setTrusted(w.deps(), server, { actor: inhouse, accountId: id(slug), trusted: true, ifRev: record(slug).policyRev })
+    const flipped = await G.setTrusted(w.deps(), server, { actor: firstAdmin, accountId: id(slug), trusted: true, ifRev: record(slug).policyRev })
     expect(flipped.ok, JSON.stringify(flipped)).toBe(true)
   }
 }
@@ -259,7 +259,7 @@ describe('a connection\'s write in a script (N48, N49)', () => {
     expect(r.ok && r.value.data).toMatchObject({ result: expect.stringMatching(/^unknown_tool: /) })
     expect(r.ok && r.value.proposals).toEqual([])
     expect(toolCalls(url)).toEqual([])
-    const flipped = await G.setTrusted(w.deps(), server, { actor: inhouse, accountId: id('desk'), trusted: true, ifRev: record('desk').policyRev })
+    const flipped = await G.setTrusted(w.deps(), server, { actor: firstAdmin, accountId: id('desk'), trusted: true, ifRev: record('desk').policyRev })
     expect(flipped.ok).toBe(true)
     const again = await codeRun(script, { propose: true })
     expect(again.ok && again.value.proposals).toEqual([{ tool: 'desk_notes_write', args: { text: 'x' } }])

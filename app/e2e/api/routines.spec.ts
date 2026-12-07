@@ -1,7 +1,7 @@
 // Routines (P4 W2 routes 52 to 56, acceptance 1 and 8; p4-w2.md sections 4, 7 and 9, p4-w6.md sections 1 to 3; route 86,
 // master plan decision 8). Five groups:
-//   1. the routes: who may do what to which routine (Dana made it, Leo is another Member, the Admin, the Inhouse team that
-//      reaches none: one door), `ifRev` conflicts answering the current record, Run now idempotent by `clientKey`;
+//   1. the routes: who may do what to which routine (Dana made it, Leo is another Member, the Admin),
+//      `ifRev` conflicts answering the current record, Run now idempotent by `clientKey`;
 //   2. a legacy Watch setting doesn't prevent creating a team routine, scheduling it, or running a routine now;
 //   3. slots against the real scheduler: the BrandAgent's alarm driven through route 67's controls, with routines whose
 //      times are set relative to the spec's own start (the clock can't be moved);
@@ -29,7 +29,6 @@ import { ROUTINE_CREATED_ANSWER } from '../../test/scripted-model/scenarios.ts'
 const dana = actor('memberA')
 const leo = actor('memberB')
 const admin = actor('admin')
-const inhouse = actor('inhouse')
 
 const MORNING_CHECK = 'routine-morning-check'
 const runKey = () => randomBytes(16).toString('hex')
@@ -83,14 +82,6 @@ test.describe('routes 52 to 56: who may do what to which routine', () => {
     }
     // A query string is not part of the route.
     expectError(await call(request, dana, 'GET', '/api/routines?limit=1'), 400, 'invalid')
-  })
-
-  test('the Inhouse team is 403 on every route (one door), and nothing changes', async ({ request }) => {
-    const body = { on: false, ifRev: 1 }
-    expectError(await call(request, inhouse, 'GET', '/api/routines'), 403, 'forbidden')
-    expectError(await call(request, inhouse, 'PUT', `/api/routines/${routine}/enabled`, { json: body }), 403, 'forbidden')
-    expectError(await call(request, inhouse, 'POST', `/api/routines/${routine}/run`, { json: { clientKey: runKey() } }), 403, 'forbidden')
-    expect(routineRow(routine)).toMatchObject({ rev: 1, enabled: 1 })
   })
 
   test('switching off and on: the creator and an Admin may, Leo may not (403 not_owner, nothing changed); each is one audit line', async ({ request }) => {
@@ -269,11 +260,6 @@ test.describe('route 86: a routine\'s own recent runs', () => {
     const id = quietRoutine('route 86 query')
     expectError(await call(request, dana, 'GET', `/api/routines/${id}/runs?limit=50`), 400, 'invalid')
   })
-
-  test('the Inhouse team is 403 (one door)', async ({ request }) => {
-    const id = quietRoutine('route 86 inhouse')
-    expectError(await call(request, inhouse, 'GET', `/api/routines/${id}/runs`), 403, 'forbidden')
-  })
 })
 
 test.describe('routines with a legacy Watch setting', () => {
@@ -385,10 +371,9 @@ test.describe('slots against the real scheduler and binding (acceptance 1)', () 
     expect(turnsInChat(slot.chat_id)).toBe(1)
 
     // Route 33's routine-trace rule (one door): the routine's creator reads its run's trace; another Member and an Admin
-    // get 404; the Inhouse team never; a stranger's run id is 404.
+    // get 404; a stranger's run id is 404.
     expect((await call(request, dana, 'GET', `/api/traces/${slot.run_id}`)).status, `the creator reads the routine's trace`).toBe(200)
     for (const who of [leo, admin]) expectError(await call(request, who, 'GET', `/api/traces/${slot.run_id}`), 404, 'not_found')
-    expectError(await call(request, inhouse, 'GET', `/api/traces/${slot.run_id}`), 403, 'forbidden')
     // A person's own chat trace stays theirs: another Member gets 404 for it.
     const chat = await createChat(request, dana)
     const sent = await send(request, dana, chat, 'scenario:hello a private chat')

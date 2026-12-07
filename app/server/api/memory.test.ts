@@ -1,8 +1,8 @@
 // Routes 43 to 45 through the real request path (api.ts with the real routes, matrix rule, stores and migrations; only
 // sign-in is stood in for). Ways they can fail, written down first:
-//  1. route 43 shows a member another's person facts, or a waiting or forgotten fact; Inhouse reads it at all (one door);
-//  2. route 44 lets anyone but the owner forget a person fact (another member, an Admin, Inhouse), or forgets a team fact;
-//  3. route 45 lets a Member forget a team fact; Inhouse forgets one, even on a row that lists it (brand data);
+//  1. route 43 shows a member another's person facts, or a waiting or forgotten fact;
+//  2. route 44 lets anyone but the owner forget a person fact (another member, an Admin), or forgets a team fact;
+//  3. route 45 lets a Member forget a team fact;
 //  4. a stale ifRev applies, or writes a line; a forget whose answer was lost, sent again, forgets twice or logs twice;
 //  5. an undone team fact counts at once instead of waiting for an admin's OK again.
 import { env } from 'cloudflare:workers'
@@ -21,10 +21,8 @@ const NOW = 1_800_000_000_000
 const A = 'm_mem_a'
 const B = 'm_mem_b'
 const ADMIN = 'm_mem_admin'
-const IH = 'm_mem_ih'
 
 const person = (memberId: string, role: 'member' | 'admin'): Principal => ({ kind: 'person', memberId, role, subject: `s-${memberId}`, requestId: `req-${Math.random()}`, expMs: NOW + 600_000 })
-const inhouse = (): Principal => ({ kind: 'inhouse', memberId: IH, subject: 's-ih', requestId: `req-${Math.random()}`, expMs: NOW + 600_000 })
 
 function parts(principal: Principal, matrix = accessMatrix): ApiParts {
   return {
@@ -63,7 +61,6 @@ beforeAll(async () => {
     db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', 'member', 'active', 'Ada', 1)").bind(A),
     db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', 'member', 'active', 'Bo', 1)").bind(B),
     db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', 'admin', 'active', 'Cy', 1)").bind(ADMIN),
-    db.prepare("INSERT INTO members (id, kind, status, name, subject, created_at_ms) VALUES (?, 'inhouse', 'active', 'Ian', 's-ih', 1)").bind(IH),
   ])
 })
 beforeEach(async () => {
@@ -92,11 +89,6 @@ describe('route 43, GET /api/memory (failure 1)', () => {
       personal: [{ key: F.aOwn, text: 'Ada likes tables sorted by date', source: 'Ada told your Inhouse agent in a chat', at: { iso: '1970-01-01T00:00:00.001Z', ms: 1 }, rev: 1, scope: 'person' }],
     })
   })
-  it('the Inhouse team is refused (one door), with no line', async () => {
-    const before = await lastLineId(db)
-    expect(await send(inhouse(), 'GET', '/api/memory')).toEqual({ status: 403, body: { error: { code: 'forbidden' } } })
-    expect(await linesSince(db, before)).toEqual([])
-  })
 })
 
 describe('route 44, PUT /api/memory/personal/:id/forgotten (failures 2 and 4)', () => {
@@ -114,11 +106,10 @@ describe('route 44, PUT /api/memory/personal/:id/forgotten (failures 2 and 4)', 
     expect(await row(F.aOwn)).toEqual({ status: 'active', rev: 3 })
     expect(await forget(person(A, 'member'), 'personal', F.aOwn, { forgotten: true, ifRev: 2 })).toMatchObject({ status: 409, body: { error: { current: { rev: 3 } } } })
   })
-  it("another member's, an Admin's or a team fact is 404; Inhouse is refused; nothing changes", async () => {
+  it("another member's, an Admin's or a team fact is 404; nothing changes", async () => {
     expect(await forget(person(B, 'member'), 'personal', F.aOwn, { forgotten: true, ifRev: 1 })).toEqual({ status: 404, body: { error: { code: 'not_found' } } })
     expect(await forget(person(ADMIN, 'admin'), 'personal', F.aOwn, { forgotten: true, ifRev: 1 })).toEqual({ status: 404, body: { error: { code: 'not_found' } } })
     expect(await forget(person(A, 'member'), 'personal', F.team, { forgotten: true, ifRev: 1 })).toEqual({ status: 404, body: { error: { code: 'not_found' } } })
-    expect((await forget(inhouse(), 'personal', F.aOwn, { forgotten: true, ifRev: 1 })).status).toBe(403)
     expect(await forget(person(A, 'member'), 'personal', 'mem_nope', { forgotten: true, ifRev: 1 })).toEqual({ status: 404, body: { error: { code: 'not_found' } } })
     for (const body of [{ forgotten: true }, { forgotten: 'yes', ifRev: 1 }, { forgotten: true, ifRev: 0 }, { forgotten: true, ifRev: 1, extra: 1 }]) {
       expect((await forget(person(A, 'member'), 'personal', F.aOwn, body)).status, JSON.stringify(body)).toBe(400)
@@ -163,11 +154,5 @@ describe('route 45, PUT /api/memory/brand/:id/forgotten (failures 3 to 5)', () =
     expect(await forget(person(ADMIN, 'admin'), 'brand', F.aOwn, { forgotten: true, ifRev: 1 })).toEqual({ status: 404, body: { error: { code: 'not_found' } } })
     expect(await row(F.team)).toEqual({ status: 'active', rev: 1 })
     expect(await row(F.aOwn)).toEqual({ status: 'active', rev: 1 })
-  })
-  it('the Inhouse team never forgets a team fact, though row 45 still lists it (brand data, one door)', async () => {
-    const before = await lastLineId(db)
-    expect(await forget(inhouse(), 'brand', F.team, { forgotten: true, ifRev: 1 })).toEqual({ status: 403, body: { error: { code: 'forbidden' } } })
-    expect(await linesSince(db, before)).toEqual([])
-    expect(await row(F.team)).toEqual({ status: 'active', rev: 1 })
   })
 })

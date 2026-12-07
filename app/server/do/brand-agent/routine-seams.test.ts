@@ -11,7 +11,7 @@
 //     the trace or route 33;
 //  4. the hash misses a field the internal caller sent (effort, outputFormat, onEnd: a changed send dedupes) or covers a
 //     server-resolved one (a settings change turns a retry into key_reused);
-//  5. a person (or Inhouse) submits as `m_system`, `m_system` reaches a person's chat or a person reaches its chat, or
+//  5. a person submits as `m_system`, `m_system` reaches a person's chat or a person reaches its chat, or
 //     the internal path admits an attachment named twice, a bad format or an unregistered end kind;
 //  6. route 29's RPC lets a caller set an end task or a format.
 import { runInDurableObject } from 'cloudflare:test'
@@ -345,8 +345,6 @@ describe('G and A: who submits, and what the internal path refuses (failure 5)',
     ok(await h.submit('c-person', 'k-person-2'))
     expect(await submit(h, 'c-person', 'k-sys-0002')).toEqual({ refused: { code: 'not_found' } })
     expect(await submit(h, 'rc-sys2', 'k-sys-0003', { by: { kind: 'person', memberId: 'm_system' } })).toEqual({ refused: { code: 'forbidden' } })
-    expect(await submit(h, 'rc-sys2', 'k-sys-0004', { by: { kind: 'inhouse', memberId: 'm_system' } })).toEqual({ refused: { code: 'forbidden' } })
-    expect(await submit(h, 'rc-sys2', 'k-sys-0005', { by: { kind: 'inhouse', memberId: 'm_inhouse' } })).toEqual({ refused: { code: 'forbidden' } })
     expect(h.turns().map(t => t.owner_id).sort()).toEqual(['m_owner', 'm_system'])
   }))
 

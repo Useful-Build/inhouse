@@ -21,20 +21,20 @@ export class SignInCoreConnections extends SignInCoreRecord {
   // ---------- Stage 1 M4-O1a: a connection's sign-in, the return leg ----------
 
   /**
-   * The return's two fields, parsed: required, never read as "none" when missing. Null when either is absent or
-   * malformed (the caller answers `invalid_args` before the state is taken, #686).
+   * The return's field, parsed: required, never read as "none" when missing. Null when it is absent or malformed (the
+   * caller answers `invalid_args` before the state is taken).
    */
-  #connectReturn(req: { actorKind?: unknown; iss?: unknown }): { actorKind: 'inhouse' | 'admin'; iss: string[] | null } | null {
-    const parsed = ConnectReturnSchema.safeParse({ actorKind: req.actorKind, iss: req.iss })
+  #connectReturn(req: { iss?: unknown }): { iss: string[] | null } | null {
+    const parsed = ConnectReturnSchema.safeParse({ iss: req.iss })
     return parsed.success ? parsed.data : null
   }
 
-  /** Takes a connection's pending item: one use, spent whoever presents it; only its own member and actor kind may use it. */
-  async #takeConnection(state: string, memberId: unknown, actorKind: 'inhouse' | 'admin') {
+  /** Takes a connection's pending item: one use, spent whoever presents it; only its own member may use it. */
+  async #takeConnection(state: string, memberId: unknown) {
     const taken = await this.takePending(state)
     const item = taken.ok ? signInItemOf(taken.value) : null
     if (!item || stateAccount(state) !== item.accountId) return null
-    if (item.memberId !== memberId || item.actorKind !== actorKind) return null
+    if (item.memberId !== memberId) return null
     return item
   }
 
@@ -52,10 +52,10 @@ export class SignInCoreConnections extends SignInCoreRecord {
     }
   }
 
-  protected async completeConnection(req: { state: string; code: string; memberId: string; actorKind?: unknown; iss?: unknown }): Promise<HubResult<{ accountId: string }>> {
+  protected async completeConnection(req: { state: string; code: string; memberId: string; iss?: unknown }): Promise<HubResult<{ accountId: string }>> {
     const back = this.#connectReturn(req)
     if (!back) return err('invalid_args', 'return')
-    const item = await this.#takeConnection(req.state, req.memberId, back.actorKind)
+    const item = await this.#takeConnection(req.state, req.memberId)
     if (!item) {
       log('connect_complete', { code: 'state_invalid' })
       return err('state_invalid')
@@ -65,10 +65,10 @@ export class SignInCoreConnections extends SignInCoreRecord {
     return result
   }
 
-  protected async failConnection(req: { state: string; memberId: string; actorKind?: unknown; iss?: unknown }): Promise<HubResult<{ accountId: string | null }>> {
+  protected async failConnection(req: { state: string; memberId: string; iss?: unknown }): Promise<HubResult<{ accountId: string | null }>> {
     const back = this.#connectReturn(req)
     if (!back) return err('invalid_args', 'return')
-    const item = await this.#takeConnection(req.state, req.memberId, back.actorKind)
+    const item = await this.#takeConnection(req.state, req.memberId)
     if (!item) {
       log('connect_complete', { code: 'state_invalid' })
       return ok({ accountId: null })
@@ -420,7 +420,7 @@ export class SignInCoreConnections extends SignInCoreRecord {
         if (r === null || !transport || connector === null) return null
         return transport.call({ connector, accountId, generation: r.generation, key, upstream: await this.d.upstream(), resolvePublic: this.#resolvePublic(), lastCheck }, { kind: 'check' })
       },
-      // A sign-in's pending item (swept by this object's alarm), its randomness, the return addresses.
+      // A sign-in's pending item (swept by this object's alarm), its randomness, the return address.
       pending: {
         put: async (key, data, ttlMs) => {
           const put = await this.putPending(key, data, ttlMs)
@@ -429,7 +429,7 @@ export class SignInCoreConnections extends SignInCoreRecord {
         },
       },
       random: this.random(),
-      connectReturn: () => this.d.connectReturn?.() ?? { inhouse: null, brand: null },
+      connectReturn: () => this.d.connectReturn?.() ?? null,
       ...(this.d.providerProfiles !== undefined ? { providerProfiles: this.d.providerProfiles } : {}),
     }, req)
   }

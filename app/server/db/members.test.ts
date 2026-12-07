@@ -5,7 +5,8 @@
 //  3. two first sign-ins at once both bind;
 //  4. some sequence of role changes and removals leaves no active Admin;
 //  5. a change applies while its audit line fails (not one transaction);
-//  6. a brand-app sign-in yields an Inhouse or service principal;
+//  6. a sign-in yields a service principal, or an old row of the retired `inhouse` kind blocks the same person (or
+//     takes the place of their invite);
 //  7. pseudonymising loses the id or edits the audit log, or keeps the Access subject (the same identity, invited again,
 //     would then be refused as removed instead of binding the new invite).
 import { fc, test } from '@fast-check/vitest'
@@ -15,6 +16,7 @@ import { SYSTEM_MEMBER_ID } from './ids.ts'
 import { memberStore } from './members.ts'
 import { stmt, type Stmt } from './sql.ts'
 import { openStores } from './stores.ts'
+import { retiredKindRow } from '../testing/retired-kind.ts'
 import { at, brokenAudit, lastLineId, linesSince, person, reqId, reset, snapshot } from './test-support.ts'
 
 const db = env.DB
@@ -72,19 +74,23 @@ describe('sign-in binding (failures 1, 2, 6)', () => {
     expect(bound.map(l => JSON.parse(l.args_json))).toEqual([{ memberId: other.ok.memberId, replaces: id }])
   })
 
-  it('a subject bound to an Inhouse row is wrong_kind on the brand app, even with an open invite for its email', async () => {
+  it('a person whose subject sits on an old `inhouse` row binds an Admin invite, and the old row stays as it was', async () => {
     const email = `d${uniq()}@example.test`
-    await stores.members.resolveInhouse({ subject: `si-${email}`, email, requestId: reqId(), nowMs: T })
-    await stores.members.invite({ name: 'Di Example', email, role: 'admin' }, at(SYSTEM_MEMBER_ID))
-    expect(await signIn(`si-${email}`, email)).toEqual({ refused: 'wrong_kind' })
-  })
-
-  it('an Inhouse first sign-in writes one row and one line, then reuses it', async () => {
-    const email = `e${uniq()}@example.test`
-    const before = await lastLineId(db)
-    const [a, b] = await Promise.all([1, 2].map(() => stores.members.resolveInhouse({ subject: `se-${email}`, email, requestId: reqId(), nowMs: T })))
-    expect(a.memberId).toBe(b.memberId)
-    expect((await linesSince(db, before)).map(l => l.action)).toEqual(['inhouse.first_sign_in'])
+    const subject = `si-${email}`
+    const old = await retiredKindRow(db, { subject, email, nowMs: T - 1 })
+    const kept = await row(old)
+    // With no invite the old row lets nobody in.
+    expect(await signIn(subject, email)).toEqual({ refused: 'not_invited' })
+    const invited = await stores.members.invite({ name: 'Di Example', email, role: 'admin' }, at(SYSTEM_MEMBER_ID))
+    if (!('ok' in invited)) throw new Error('invite refused')
+    const bound = await signIn(subject, email)
+    expect(bound).toEqual({ ok: { kind: 'person', memberId: invited.ok.id, role: 'admin', subject, requestId: expect.any(String) } })
+    expect(await signIn(subject, email)).toMatchObject({ ok: { memberId: invited.ok.id } })
+    expect(await row(old)).toEqual(kept)
+    // The members list holds the person once and never the old row.
+    const listed = (await stores.members.list({ limit: 100, afterId: null })).items.map(m => m.id)
+    expect(listed).toContain(invited.ok.id)
+    expect(listed).not.toContain(old)
   })
 })
 
@@ -200,7 +206,6 @@ describe('one transaction: a failed audit line takes the change with it (failure
       ['bind', () => broken.members.resolvePerson({ subject: `sj2-${k}`, email: `j2-${k}@example.test`, requestId: reqId(), nowMs: T })],
       ['restore', () => broken.members.resolvePerson({ subject: `sj4-${k}`, email: `j4-${k}@example.test`, requestId: reqId(), nowMs: T })],
       ['bind a new identity', () => broken.members.resolvePerson({ subject: `sj4b-${k}`, email: `j4-${k}@example.test`, requestId: reqId(), nowMs: T })],
-      ['inhouse first sign-in', () => broken.members.resolveInhouse({ subject: `sj5-${k}`, email: `j5-${k}@example.test`, requestId: reqId(), nowMs: T })],
       ['role change', async () => broken.members.changeRole({ id: other, role: 'member', ifRev: await rev(other) }, at(admin))],
       ['removal', async () => broken.members.remove({ id: other, ifRev: await rev(other) }, at(admin))],
       ['rename', async () => broken.settings.write({ owner: other, scope: 'personal', key: 'g:name', value: 'Renamed Example', ifRev: await rev(other) }, at(other))],

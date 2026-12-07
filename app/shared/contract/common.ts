@@ -26,14 +26,14 @@ export const AgentErrorCodeSchema = z.enum([
 ])
 export type AgentErrorCode = z.infer<typeof AgentErrorCodeSchema>
 
-/** Why a request was refused, when the code alone doesn't say. The UI reads `not_invited` and `removed` as "You're not on this team". `wrong_kind` has no screen of its own: the client shows it as a load error. */
+/** Why a request was refused, when the code alone doesn't say. The UI reads `not_invited` and `removed` as "You're not on this team". */
 export const ErrorReasonSchema = z.enum([
-  'not_invited', 'removed', 'bad_origin', 'admin_read_only', 'not_owner', 'wrong_scope', 'last_admin',
+  'not_invited', 'removed', 'bad_origin', 'not_owner', 'wrong_scope', 'last_admin',
   'already_member', 'bad_type', 'too_large',
   // Chat refusals.
   'paused', 'draining', 'model_off', 'turn_ended', 'provider_changed', 'queue_full', 'key_reused', 'session_damaged',
   'waiting_answer', 'pool_full', 'budget_busy', 'too_many', 'bad_name',
-  // A monthly cap above the ceiling the Inhouse team set (route 10, 400 `invalid`).
+  // A monthly cap above its ceiling (route 10, 400 `invalid`).
   'over_ceiling',
   // Route 39's refusals (the server sends them as `invalid`; the client tells them apart).
   'type_not_allowed', 'length_required', 'length_mismatch', 'hash',
@@ -43,8 +43,6 @@ export const ErrorReasonSchema = z.enum([
   'routine_limit', 'empty',
   // Dictation (row 173): a clip past 60 seconds.
   'too_long', 'daily_limit',
-  // A brand-app sign-in whose subject is an Inhouse team (or service) member.
-  'wrong_kind',
   // The Tools routes' refusals.
   'not_configured', 'not_disconnectable', 'not_connected',
   // The notice channel list's refusals (route 75 conflicts, route 74 while Slack can't be used).

@@ -195,7 +195,7 @@ export const decode = (b64: string): Uint8Array | null => {
   try { return Uint8Array.from(atob(b64), c => c.charCodeAt(0)) } catch { return null }
 }
 export const initialsOf = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('')
-export const ROLE_LABEL = { member: 'Member', admin: 'Admin', inhouse: 'Inhouse team' } as const
+export const ROLE_LABEL = { member: 'Member', admin: 'Admin' } as const
 /** Which tools a person paused, from the Tools read: the server's `details[k].paused` (route C), the one source of a pause. */
 export const pausedOf = (t: ToolsData | null): Record<string, true> => Object.fromEntries(Object.entries(t?.details ?? {}).filter(([, d]) => d.paused === true).map(([k]) => [k, true as const]))
 /** `t` with tool `key`'s pause set (a tool the read doesn't list is left as it is). */

@@ -9,26 +9,21 @@ import { mintPerson, mintService } from '../../server/auth/test-issuer-mint.ts'
 import type { MintOptions } from '../../server/auth/test-issuer-mint.ts'
 import { EXACT_ROWS } from '../../shared/contract/settings-table.ts'
 import type { SettingRow } from '../../shared/contract/settings-table.ts'
-import { SEED_INHOUSE, SEED_PEOPLE } from '../../server/seed/brand.ts'
+import { SEED_PEOPLE } from '../../server/seed/brand.ts'
 import { appOrigin, testAccessConfig } from '../support/test-build/issuer.ts'
-import type { AppName } from '../support/test-build/issuer.ts'
 
-export type { AppName }
 export { appOrigin }
 
 /** The principals of the design's matrix, with P3's `release` service token. */
-export type Who = 'admin' | 'memberA' | 'memberB' | 'inhouse' | 'smoke' | 'monitor' | 'release'
+export type Who = 'admin' | 'memberA' | 'memberB' | 'smoke' | 'monitor' | 'release'
 
-/** Someone who can sign in: a person's `sub` and email on an app, or a service token's client id. */
-export type Actor =
-  | { app: AppName; sub: string; email: string }
-  | { app: 'brand'; clientId: string }
+/** Someone who can sign in: a person's `sub` and email, or a service token's client id. */
+export type Actor = { sub: string; email: string } | { clientId: string }
 
-const seeded: Record<'admin' | 'memberA' | 'memberB' | 'inhouse', Actor> = {
-  admin: { app: 'brand', sub: SEED_PEOPLE.admin.subject, email: SEED_PEOPLE.admin.email },
-  memberA: { app: 'brand', sub: SEED_PEOPLE.dana.subject, email: SEED_PEOPLE.dana.email },
-  memberB: { app: 'brand', sub: SEED_PEOPLE.leo.subject, email: SEED_PEOPLE.leo.email },
-  inhouse: { app: 'inhouse', sub: SEED_INHOUSE.subject, email: SEED_INHOUSE.email },
+const seeded: Record<'admin' | 'memberA' | 'memberB', Actor> = {
+  admin: { sub: SEED_PEOPLE.admin.subject, email: SEED_PEOPLE.admin.email },
+  memberA: { sub: SEED_PEOPLE.dana.subject, email: SEED_PEOPLE.dana.email },
+  memberB: { sub: SEED_PEOPLE.leo.subject, email: SEED_PEOPLE.leo.email },
 }
 
 const serviceClient = (name: 'smoke' | 'monitor' | 'release'): string => {
@@ -37,14 +32,14 @@ const serviceClient = (name: 'smoke' | 'monitor' | 'release'): string => {
   return found[0]
 }
 
-export const actor = (who: Who): Actor => (who === 'smoke' || who === 'monitor' || who === 'release' ? { app: 'brand', clientId: serviceClient(who) } : seeded[who])
+export const actor = (who: Who): Actor => (who === 'smoke' || who === 'monitor' || who === 'release' ? { clientId: serviceClient(who) } : seeded[who])
 
 /** A person who isn't seeded: fresh subject, email and name per call (the member rows they make stay in the database). */
 export function newIdentity(label: string): { sub: string; email: string; name: string } {
   const id = crypto.randomUUID().slice(0, 8)
   return { sub: `e2e-subject-${label}-${id}`, email: `e2e-${label}-${id}@example.test`, name: `E2E ${label} ${id}` }
 }
-export const personActor = (i: { sub: string; email: string }, app: AppName = 'brand'): Actor => ({ app, sub: i.sub, email: i.email })
+export const personActor = (i: { sub: string; email: string }): Actor => ({ sub: i.sub, email: i.email })
 
 /** Runs `run` with a second Admin: invited by the seeded Admin, bound by a first sign-in, and removed again after. */
 export async function withNewAdmin<T>(request: APIRequestContext, label: string, run: (second: Actor) => Promise<T>): Promise<T> {
@@ -79,15 +74,15 @@ function privateJwk(): JWK {
   return JSON.parse(text) as JWK
 }
 
-export const audOf = (app: AppName): string => {
-  const found = testAccessConfig().apps.find(a => a.name === app)
-  if (!found) throw new Error(`The test build's INHOUSE_ACCESS has no "${app}" app.`)
-  return found.aud
-}
+/** The app's Access audience: the one `aud` every token the Worker accepts carries. */
+export const appAud = (): string => testAccessConfig().aud
+
+/** Another Access application's audience on the same team: a well-formed `aud` the Worker must refuse. */
+export const OTHER_AUD = '0f'.repeat(32)
 
 /** A JWT for `who` as Access would issue it. `o` breaks or changes it (another `aud`, `key`, `nowMs`, ...). */
 export function mint(who: Actor, o: Partial<MintOptions> & { aud?: string } = {}): Promise<string> {
-  const base = { key: privateJwk(), aud: audOf(who.app), ...o }
+  const base = { key: privateJwk(), aud: appAud(), ...o }
   return 'clientId' in who ? mintService({ clientId: who.clientId, ...base }) : mintPerson({ sub: who.sub, email: who.email, ...base })
 }
 
@@ -109,7 +104,7 @@ export interface CallOptions {
   origin?: string | null
   /** A JWT to send in place of `who`'s own (a broken one); `null` sends none. */
   token?: string | null
-  /** The origin to send the request to (default: `who`'s app). */
+  /** The origin to send the request to (default: the app's). */
   to?: string
 }
 
@@ -129,7 +124,7 @@ export async function call(request: APIRequestContext, who: Actor, method: strin
   const headers: Record<string, string> = { ...o.headers }
   const token = o.token === undefined ? await mint(who) : o.token
   if (token !== null) headers['Cf-Access-Jwt-Assertion'] = token
-  const origin = o.origin === undefined ? (isRead(method) ? null : appOrigin(who.app)) : o.origin
+  const origin = o.origin === undefined ? (isRead(method) ? null : appOrigin()) : o.origin
   if (origin !== null) headers.Origin = origin
   let data: Buffer | string | undefined
   if (o.bytes !== undefined) {
@@ -139,7 +134,7 @@ export async function call(request: APIRequestContext, who: Actor, method: strin
     data = JSON.stringify(o.json)
     headers['Content-Type'] = o.contentType ?? 'application/json'
   }
-  return fetchRaw(request, method, `${o.to ?? appOrigin(who.app)}${path}`, headers, data)
+  return fetchRaw(request, method, `${o.to ?? appOrigin()}${path}`, headers, data)
 }
 
 /** An error answer: the status and the body `{ error: { code, reason? } }` and nothing else. */
@@ -187,7 +182,6 @@ export interface Row {
   class: string
   allow: string[]
   services: string[]
-  ownerObject: boolean
 }
 
 const appFile = (rel: string) => readFileSync(new URL(`../../${rel}`, import.meta.url), 'utf8')
@@ -196,9 +190,9 @@ const list = (s: string | undefined) => (s ?? '').split(',').map(x => x.trim().r
 /** `server/access-matrix.ts`'s rows. Fails loud when a line that looks like a row isn't read as one. */
 export function matrixRows(): Row[] {
   const source = appFile('server/access-matrix.ts')
-  const re = /\{ method: '(\w+)', pattern: '([^']+)', class: '(\w+)', allow: \[([^\]]*)\](?:, services: \[([^\]]*)\])?(, ownerObject: true)? \}/g
+  const re = /\{ method: '(\w+)', pattern: '([^']+)', class: '(\w+)', allow: \[([^\]]*)\](?:, services: \[([^\]]*)\])? \}/g
   const rows = [...source.matchAll(re)].map(m => ({
-    method: m[1], pattern: m[2], class: m[3], allow: list(m[4]), services: list(m[5]), ownerObject: m[6] !== undefined,
+    method: m[1], pattern: m[2], class: m[3], allow: list(m[4]), services: list(m[5]),
   }))
   // Every row line, numbered or not (the canRows map has `{ method:` too, but no `class:`).
   const lines = source.split('\n').filter(l => l.includes("{ method: '") && l.includes('class:')).length

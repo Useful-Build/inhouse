@@ -3,4 +3,3 @@
 // with `appOrigin` and `signIn`.
 export { expect, test } from '../../csp.js'
 export { appOrigin, signIn } from './issuer.js'
-export type { AppName } from './issuer.js'

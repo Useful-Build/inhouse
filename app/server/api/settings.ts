@@ -1,7 +1,7 @@
 // Routes 7 to 12: each scope's settings, read and written. The key resolves in the
 // registry (shared/contract/settings.ts); a key of another scope, and `p:`, `photo:` and `d:support`, are 404
 // `wrong_scope`, so no role, photo or grant is ever written through a setting. Personal settings are the caller's own
-// (`requireObject` with the owner); a technical write is an Admin's or the Inhouse team's (the matrix, row 12).
+// (`requireObject` with the owner); a technical write is an Admin's (the matrix, row 12).
 import { SettingKeySchema, SettingWriteInputSchema, settingSpec } from '../../shared/contract/settings.ts'
 import type { SettingScope, SettingValue } from '../../shared/contract/settings.ts'
 import { apiError, apiJson } from '../http.ts'

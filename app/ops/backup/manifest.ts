@@ -135,8 +135,8 @@ export const ReconcileSchema = z.object({
     skippedRefused: z.array(z.string()),
   }).nullable(),
   /**
-   * The confirm, with its audit line's id in the target: `actorId` the Inhouse operator who ran it, `approvedBy` the
-   * brand's Admin whose written approval it carries (an Inhouse operator only when the target has no active Admin).
+   * The confirm, with its audit line's id in the target: `actorId` the active Admin who ran it, `approvedBy` the active
+   * Admin whose written approval it carries (the same person or two; both `m_system` when the target has no active Admin).
    */
   confirm: z.object({ actorId: z.string().min(1), approvedBy: z.string().min(1), atMs: Count, auditId: Count }).nullable(),
   refusal: z.string().nullable(),

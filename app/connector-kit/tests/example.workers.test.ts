@@ -17,7 +17,7 @@ import { EXAMPLE_CONNECTOR } from '../example/entry'
 const server: CallerScope = { kind: 'server', job: 'kit', requestId: 'req-p2' }
 const gw = exports as unknown as { ConnectGateway: Required<ConnectGateway> }
 const connect = gw.ConnectGateway
-const actor = { kind: 'inhouse' as const, memberId: 'mem_test_p2' }
+const actor = { memberId: 'mem_test_p2' }
 const WRONG = 'CANARY-wrong-connector-key-p2-77aa'
 const SLUG = 'kitrest'
 const ID = `mcp:${SLUG}`

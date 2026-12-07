@@ -16,7 +16,7 @@ import { checkConnection, detectConnection, reasonOf } from './detect.ts'
 const T = 1_800_000_000_000
 const REASONS = Object.keys(CONNECT_REASON_TEXT)
 
-const inhouse: Principal = { kind: 'inhouse', memberId: 'mem_ih_1', subject: 'ih-sub', requestId: 'req-ih', expMs: T + 3_600_000 }
+const firstAdmin: Principal = { kind: 'person', memberId: 'mem_ad_1', role: 'admin', subject: 'ad-sub', requestId: 'req-ad', expMs: T + 3_600_000 }
 const admin: Principal = { kind: 'person', memberId: 'mem_admin_1', role: 'admin', subject: 'a-sub', requestId: 'req-a', expMs: T + 3_600_000 }
 const member: Principal = { kind: 'person', memberId: 'mem_member_1', role: 'member', subject: 'm-sub', requestId: 'req-m', expMs: T + 3_600_000 }
 const smoke: Principal = { kind: 'service', name: 'smoke', memberId: 'mem_smoke', requestId: 'req-s' }
@@ -53,12 +53,12 @@ const refused = (message: string, code: HubError['code'] = 'connect_refused'): H
 const ID = 'mcp:helpdesk'
 
 describe('route 160, detect', () => {
-  it('asks the hub for the address as the Inhouse team and answers what it found', async () => {
+  it('asks the hub for the address as the Admin and answers what it found', async () => {
     const f = fakeHub()
-    const r = await detectConnection(call(f.hub, inhouse, { body: { url: 'https://tool.example.com/mcp' } }))
+    const r = await detectConnection(call(f.hub, firstAdmin, { body: { url: 'https://tool.example.com/mcp' } }))
     expect(r.status).toBe(200)
     expect(await json(r)).toEqual(ANSWER)
-    expect(f.seen).toEqual([{ method: 'detectConnection', scope: { kind: 'server', job: 'tool_connections.detect', requestId: 'req-test' }, req: { actor: { kind: 'inhouse', memberId: 'mem_ih_1' }, url: 'https://tool.example.com/mcp' } }])
+    expect(f.seen).toEqual([{ method: 'detectConnection', scope: { kind: 'server', job: 'tool_connections.detect', requestId: 'req-test' }, req: { actor: { memberId: 'mem_ad_1' }, url: 'https://tool.example.com/mcp' } }])
   })
 
   it('a Member and a service caller are refused (403) and the hub is never asked; an Admin asks it as an Admin (failure 1)', async () => {
@@ -72,7 +72,7 @@ describe('route 160, detect', () => {
     const f = fakeHub()
     const r = await detectConnection(call(f.hub, admin, { body: { url: 'https://tool.example.com/mcp' } }))
     expect(r.status).toBe(200)
-    expect(f.seen.map(x => (x.req as { actor: unknown }).actor)).toEqual([{ kind: 'admin', memberId: 'mem_admin_1' }])
+    expect(f.seen.map(x => (x.req as { actor: unknown }).actor)).toEqual([{ memberId: 'mem_admin_1' }])
   })
 
   it('a body that isn\'t an exact https address is 400, and the hub is never asked', async () => {
@@ -81,8 +81,8 @@ describe('route 160, detect', () => {
       undefined, {}, { url: 7 }, { url: 'http://tool.example.com/mcp' }, { url: 'https://tool.example.com/mcp?x=1' }, { url: 'https://user:pw@tool.example.com/mcp' },
       { url: 'https://tool.example.com/mcp#f' }, { url: 'https://tool.example.com/mcp', extra: 1 }, { url: `https://tool.example.com/${'a'.repeat(3000)}` },
     ]
-    for (const body of bad) expect((await detectConnection(call(f.hub, inhouse, body === undefined ? {} : { body }))).status, JSON.stringify(body)).toBe(400)
-    expect((await detectConnection(call(f.hub, inhouse, { raw: '{not json' }))).status).toBe(400)
+    for (const body of bad) expect((await detectConnection(call(f.hub, firstAdmin, body === undefined ? {} : { body }))).status, JSON.stringify(body)).toBe(400)
+    expect((await detectConnection(call(f.hub, firstAdmin, { raw: '{not json' }))).status).toBe(400)
     expect(f.seen).toEqual([])
   })
 
@@ -98,25 +98,25 @@ describe('route 160, detect', () => {
     ]
     for (const value of wrong) {
       const f = fakeHub({ detect: { ok: true, value } as unknown as HubResult<DetectResult> })
-      const r = await detectConnection(call(f.hub, inhouse, { body: { url: 'https://tool.example.com/mcp' } }))
+      const r = await detectConnection(call(f.hub, firstAdmin, { body: { url: 'https://tool.example.com/mcp' } }))
       expect([r.status, await json(r)], JSON.stringify(value).slice(0, 80)).toEqual([400, { error: { code: 'invalid', reason: 'metadata_unreadable' } }])
     }
     // The connector the hub named is passed on as it is (the control for the two plants above).
     const named = fakeHub({ detect: { ok: true, value: { ...ANSWER, outcome: 'not_mcp', reason: 'not_mcp', era: null, connector: 'fixture-rest' } } })
-    expect(await json(await detectConnection(call(named.hub, inhouse, { body: { url: 'https://tool.example.com/mcp' } })))).toMatchObject({ outcome: 'not_mcp', connector: 'fixture-rest' })
+    expect(await json(await detectConnection(call(named.hub, firstAdmin, { body: { url: 'https://tool.example.com/mcp' } })))).toMatchObject({ outcome: 'not_mcp', connector: 'fixture-rest' })
     // A field the contract doesn't name is dropped, never passed on.
     const f = fakeHub({ detect: { ok: true, value: { ...ANSWER, body: 'SECRET_TEXT' } as unknown as DetectResult } })
-    expect(await json(await detectConnection(call(f.hub, inhouse, { body: { url: 'https://tool.example.com/mcp' } })))).toEqual(ANSWER)
+    expect(await json(await detectConnection(call(f.hub, firstAdmin, { body: { url: 'https://tool.example.com/mcp' } })))).toEqual(ANSWER)
   })
 })
 
 describe('route 167, the connection check', () => {
-  it('asks the hub to check the connection as the Inhouse team and answers the count', async () => {
+  it('asks the hub to check the connection as the Admin and answers the count', async () => {
     const f = fakeHub({ check: { ok: true, value: { listed: 7 } } })
-    const r = await checkConnection(call(f.hub, inhouse, { params: { id: ID } }))
+    const r = await checkConnection(call(f.hub, firstAdmin, { params: { id: ID } }))
     expect(r.status).toBe(200)
     expect(await json(r)).toEqual({ listed: 7 })
-    expect(f.seen).toEqual([{ method: 'checkConnection', scope: { kind: 'server', job: 'tool_connections.check', requestId: 'req-test' }, req: { actor: { kind: 'inhouse', memberId: 'mem_ih_1' }, accountId: ID } }])
+    expect(f.seen).toEqual([{ method: 'checkConnection', scope: { kind: 'server', job: 'tool_connections.check', requestId: 'req-test' }, req: { actor: { memberId: 'mem_ad_1' }, accountId: ID } }])
   })
 
   it('a Member and a service caller are refused (403); an Admin checks as an Admin', async () => {
@@ -127,13 +127,13 @@ describe('route 167, the connection check', () => {
     }
     const byAdmin = fakeHub()
     expect((await checkConnection(call(byAdmin.hub, admin, { params: { id: ID } }))).status).toBe(200)
-    expect(byAdmin.seen.map(x => (x.req as { actor: unknown }).actor)).toEqual([{ kind: 'admin', memberId: 'mem_admin_1' }])
+    expect(byAdmin.seen.map(x => (x.req as { actor: unknown }).actor)).toEqual([{ memberId: 'mem_admin_1' }])
   })
 
   it('an id that names no connection is 404, with no hub call', async () => {
     const f = fakeHub()
     for (const id of ['', 'shopify:store', 'mcp:', 'mcp:UPPER', 'mcp:a', 'mcp:ok/../x', `mcp:${'a'.repeat(30)}`]) {
-      expect((await checkConnection(call(f.hub, inhouse, { params: { id } }))).status, id).toBe(404)
+      expect((await checkConnection(call(f.hub, firstAdmin, { params: { id } }))).status, id).toBe(404)
     }
     expect(f.seen).toEqual([])
   })
@@ -141,7 +141,7 @@ describe('route 167, the connection check', () => {
   it('a malformed count is never passed on', async () => {
     for (const value of [{ listed: -1 }, { listed: 'many' }, {}, { listed: 1.5 }]) {
       const f = fakeHub({ check: { ok: true, value } })
-      await expect(checkConnection(call(f.hub, inhouse, { params: { id: ID } }))).rejects.toThrow()
+      await expect(checkConnection(call(f.hub, firstAdmin, { params: { id: ID } }))).rejects.toThrow()
     }
   })
 })
@@ -150,16 +150,16 @@ describe('every refusal reaches the API as one listed reason (failures 3 and 4)'
   it('each listed reason: 400 `invalid` with that reason, for detect and for the check', async () => {
     for (const reason of REASONS) {
       const answer = refused(`connect refused by the provider: ${reason}`)
-      const d = await detectConnection(call(fakeHub({ detect: answer }).hub, inhouse, { body: { url: 'https://tool.example.com/mcp' } }))
+      const d = await detectConnection(call(fakeHub({ detect: answer }).hub, firstAdmin, { body: { url: 'https://tool.example.com/mcp' } }))
       expect([d.status, await json(d)], reason).toEqual([400, { error: { code: 'invalid', reason } }])
-      const c = await checkConnection(call(fakeHub({ check: answer }).hub, inhouse, { params: { id: ID } }))
+      const c = await checkConnection(call(fakeHub({ check: answer }).hub, firstAdmin, { params: { id: ID } }))
       expect([c.status, await json(c)], reason).toEqual([400, { error: { code: 'invalid', reason } }])
     }
   })
 
   it('a refusal that names no listed reason is 500 `unknown`, and nothing it said is echoed', async () => {
     for (const message of ['connect refused by the provider', 'connect refused by the provider: ', 'connect refused by the provider: SECRET_TEXT', 'connect refused by the provider: timed_out and more', 'SECRET_TEXT: timed_out', ': timed_out']) {
-      const r = await detectConnection(call(fakeHub({ detect: refused(message) }).hub, inhouse, { body: { url: 'https://tool.example.com/mcp' } }))
+      const r = await detectConnection(call(fakeHub({ detect: refused(message) }).hub, firstAdmin, { body: { url: 'https://tool.example.com/mcp' } }))
       const text = JSON.stringify(await json(r))
       expect([r.status, text], message).toEqual([500, '{"error":{"code":"unknown"}}'])
     }
@@ -171,7 +171,7 @@ describe('every refusal reaches the API as one listed reason (failures 3 and 4)'
       ['invalid_args', 400, 'invalid'], ['internal', 500, 'unknown'], ['rate_limited', 429, 'rate_limited'], ['upstream_unavailable', 503, 'unavailable'],
     ]
     for (const [code, status, name] of rows) {
-      const r = await checkConnection(call(fakeHub({ check: refused('SECRET_TEXT', code) }).hub, inhouse, { params: { id: ID } }))
+      const r = await checkConnection(call(fakeHub({ check: refused('SECRET_TEXT', code) }).hub, firstAdmin, { params: { id: ID } }))
       expect(r.status, code).toBe(status)
       const body = await json(r)
       expect(body.error.code, code).toBe(name)
@@ -184,8 +184,8 @@ describe('every refusal reaches the API as one listed reason (failures 3 and 4)'
     async (text, code) => {
       const message = `${text}SECRET_TEXT`
       for (const r of [
-        await detectConnection(call(fakeHub({ detect: refused(message, code) }).hub, inhouse, { body: { url: 'https://tool.example.com/mcp' } })),
-        await checkConnection(call(fakeHub({ check: refused(message, code) }).hub, inhouse, { params: { id: ID } })),
+        await detectConnection(call(fakeHub({ detect: refused(message, code) }).hub, firstAdmin, { body: { url: 'https://tool.example.com/mcp' } })),
+        await checkConnection(call(fakeHub({ check: refused(message, code) }).hub, firstAdmin, { params: { id: ID } })),
       ]) {
         const body = await json(r)
         expect(JSON.stringify(body)).not.toContain('SECRET_TEXT')

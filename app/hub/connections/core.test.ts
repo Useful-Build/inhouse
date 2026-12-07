@@ -15,12 +15,12 @@ import { setPaused as gatewaySetPaused, disconnect as gatewayDisconnect } from '
 import { INDEX_OBJECT } from './index'
 import { objectOps } from './hooks'
 import { checkRecord, checkTransition, ConnectionRecordSchema, ConnectionTombstoneSchema, isStoredConnection, type ConnectionRecord } from './record'
-import { admin, binding, ConnWorld, inhouse, KEYED, run, server } from './testing/kit'
+import { admin, binding, ConnWorld, firstAdmin, KEYED, run, server } from './testing/kit'
 import { notesConnector } from '../connectors/mcp/testing/notes-connector'
 
 const ID = 'mcp:helpdesk'
 const world = () => new ConnWorld(createMcpFixtures().fetch)
-const prep = (w: ConnWorld, slug = 'helpdesk', b = binding()) => G.prepareConnection(w.deps(), server, { actor: inhouse, slug, binding: b })
+const prep = (w: ConnWorld, slug = 'helpdesk', b = binding()) => G.prepareConnection(w.deps(), server, { actor: firstAdmin, slug, binding: b })
 
 /** A store that keeps every value put under `record`. */
 class WatchedStore extends MemStore {
@@ -162,11 +162,11 @@ describe('version 1 and 2 records still read, and never mix with a connection\'s
     const core = w.core(ID)
     expect(await core.query({ accountId: ID, document: '{ shop { currencyCode } }', apiVersion: '2026-10' })).toMatchObject({ ok: false, error: { code: 'not_configured' } })
     expect(await core.warm(ID)).toMatchObject({ ok: false, error: { code: 'not_configured' } })
-    expect(await core.beginConnect({ accountId: ID, memberId: 'm', actorKind: 'inhouse' })).toMatchObject({ ok: false, error: { code: 'not_configured' } })
+    expect(await core.beginConnect({ accountId: ID, memberId: 'm' })).toMatchObject({ ok: false, error: { code: 'not_configured' } })
     expect(await core.mcpCall({ accountId: ID, upstream: 'notes_search', args: {} })).toMatchObject({ ok: false, error: { code: 'not_configured' } })
     expect(await core.slackChannelInfo(ID, 'C123')).toMatchObject({ ok: false, error: { code: 'not_configured' } })
     expect(await core.ready(ID)).toEqual({ ok: true, value: { ready: false, code: 'not_configured' } })
-    expect(await core.accountStatus(ID)).toMatchObject({ ok: true, value: { kind: 'mcp_runtime', state: 'active', paused: false, connectedBy: inhouse.memberId } })
+    expect(await core.accountStatus(ID)).toMatchObject({ ok: true, value: { kind: 'mcp_runtime', state: 'active', paused: false, connectedBy: firstAdmin.memberId } })
     expect(w.raw(ID)).toEqual(before)
     // A v1 or v2 path that slipped past its gate fails loud on a v3 record (the object answers internal) and writes nothing.
     w.store('shopify').put('record', before)
@@ -176,10 +176,10 @@ describe('version 1 and 2 records still read, and never mix with a connection\'s
 })
 
 describe('the new methods: scope and actor', () => {
-  const ref = { actor: inhouse, accountId: ID }
+  const ref = { actor: firstAdmin, accountId: ID }
   const CALLS: Record<string, (deps: ReturnType<ConnWorld['deps']>, scope: CallerScope) => Promise<unknown>> = {
-    detectConnection: (d, s) => G.detectConnection(d, s, { actor: inhouse, url: KEYED }),
-    prepareConnection: (d, s) => G.prepareConnection(d, s, { actor: inhouse, slug: 'helpdesk', binding: binding() }),
+    detectConnection: (d, s) => G.detectConnection(d, s, { actor: firstAdmin, url: KEYED }),
+    prepareConnection: (d, s) => G.prepareConnection(d, s, { actor: firstAdmin, slug: 'helpdesk', binding: binding() }),
     getConnection: (d, s) => G.getConnection(d, s, ref),
     updateConnection: (d, s) => G.updateConnection(d, s, { ...ref, ifRev: 1 }),
     setTrusted: (d, s) => G.setTrusted(d, s, { ...ref, trusted: true, ifRev: 1 }),
@@ -246,11 +246,11 @@ describe('the new methods: scope and actor', () => {
   it('prepare refuses a compiled connector\'s name, a private address, a connector transport and a key path with no key place', async () => {
     const w = world()
     w.modules = [...w.modules, notesConnector]
-    expect(await G.prepareConnection(w.deps(), server, { actor: inhouse, slug: 'notes', binding: binding() })).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: slug' } })
+    expect(await G.prepareConnection(w.deps(), server, { actor: firstAdmin, slug: 'notes', binding: binding() })).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: slug' } })
     expect(w.stores.has('mcp:notes')).toBe(false)
-    expect(await G.prepareConnection(w.deps(), server, { actor: inhouse, slug: 'helpdesk', binding: binding('https://10.0.0.7/mcp') })).toMatchObject({ ok: false, error: { message: 'invalid arguments: destination_address' } })
-    expect(await G.prepareConnection(w.deps(), server, { actor: inhouse, slug: 'helpdesk', binding: { transport: 'connector', connector: 'rest-fixture', settings: {} } })).toMatchObject({ ok: false, error: { code: 'not_built' } })
-    expect(await G.prepareConnection(w.deps(), server, { actor: inhouse, slug: 'helpdesk', binding: { ...binding(KEYED, { path: 'key' }), key: undefined } as never })).toMatchObject({ ok: false, error: { message: 'invalid arguments: key' } })
+    expect(await G.prepareConnection(w.deps(), server, { actor: firstAdmin, slug: 'helpdesk', binding: binding('https://10.0.0.7/mcp') })).toMatchObject({ ok: false, error: { message: 'invalid arguments: destination_address' } })
+    expect(await G.prepareConnection(w.deps(), server, { actor: firstAdmin, slug: 'helpdesk', binding: { transport: 'connector', connector: 'rest-fixture', settings: {} } })).toMatchObject({ ok: false, error: { code: 'not_built' } })
+    expect(await G.prepareConnection(w.deps(), server, { actor: firstAdmin, slug: 'helpdesk', binding: { ...binding(KEYED, { path: 'key' }), key: undefined } as never })).toMatchObject({ ok: false, error: { message: 'invalid arguments: key' } })
     expect(w.stores.has(ID)).toBe(false)
   })
 })
@@ -442,7 +442,7 @@ describe('a record stored before the Admin\'s hand-off went (it holds `adminMayS
 
   it('the view omits it; pause, settings, trust and remove succeed, policyRev moves, and the key is gone once written', async () => {
     const w = await withExtra({ adminMaySignIn: true })
-    const view = await G.getConnection(w.deps(), server, { actor: inhouse, accountId: ID })
+    const view = await G.getConnection(w.deps(), server, { actor: firstAdmin, accountId: ID })
     expect(view).toMatchObject({ ok: true, value: { accountId: ID, policyRev: 1 } })
     expect(view.ok && view.value).not.toHaveProperty('adminMaySignIn')
 
@@ -455,7 +455,7 @@ describe('a record stored before the Admin\'s hand-off went (it holds `adminMayS
     expect(w.raw(ID)).not.toHaveProperty('adminMaySignIn')
 
     reseed(w)
-    expect(await G.setTrusted(w.deps(), server, { actor: inhouse, accountId: ID, trusted: true, ifRev: 3 })).toEqual({ ok: true, value: { trusted: true, policyRev: 4 } })
+    expect(await G.setTrusted(w.deps(), server, { actor: firstAdmin, accountId: ID, trusted: true, ifRev: 3 })).toEqual({ ok: true, value: { trusted: true, policyRev: 4 } })
     expect(w.raw(ID)).toMatchObject({ trusted: true, policyRev: 4 })
     expect(w.raw(ID)).not.toHaveProperty('adminMaySignIn')
 

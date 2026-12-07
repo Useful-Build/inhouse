@@ -17,7 +17,7 @@ const run: CallerScope = { kind: 'run', runId: 'run-1', principalId: 'p-1', requ
 type Method = (scope: CallerScope, req?: unknown) => Promise<HubResult<unknown>>
 const gateways = exports as unknown as Record<'ConnectGateway' | 'ServerGateway', Record<string, Method>>
 const connect = gateways.ConnectGateway
-const actor = { kind: 'inhouse', memberId: 'mem_test_r1' }
+const actor = { memberId: 'mem_test_r1' }
 const OPEN = `https://${HOSTS.modern}/open/mcp`
 const destinations = (mcp: string) => ({ mcp, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null })
 const binding = { transport: 'https', path: 'none', destinations: destinations(OPEN), settings: {} }
@@ -32,7 +32,7 @@ describe('a connection is prepared, listed and removed through the gateway', () 
   it('prepare, get, list, update, remove, then the list no longer holds it and the slug stays removed', async () => {
     const prepared = await connect.prepareConnection!(server, { actor, slug: 'wkopen', binding })
     expect(prepared).toMatchObject({ ok: true, value: { accountId: 'mcp:wkopen', slug: 'wkopen', generation: 1, policyRev: 1, trusted: false, paused: false, state: 'needs_review', destinations: destinations(OPEN) } })
-    expect(await connect.getConnection!(server, { actor: { kind: 'admin', memberId: 'mem_admin' }, accountId: 'mcp:wkopen' })).toEqual(prepared)
+    expect(await connect.getConnection!(server, { actor: { memberId: 'mem_admin' }, accountId: 'mcp:wkopen' })).toEqual(prepared)
     const listed = await connect.listConnections!(server)
     expect(listed.ok && (listed.value as ConnectionView[]).map(c => c.accountId)).toContain('mcp:wkopen')
     expect(await connect.updateConnection!(server, { actor, accountId: 'mcp:wkopen', ifRev: 1, settings: { plain_tools: 'on' } })).toMatchObject({ ok: true, value: { policyRev: 2, settings: { plain_tools: 'on' } } })
@@ -103,8 +103,8 @@ describe('a run scope is refused on every new method', () => {
   })
 })
 
-const admin = { kind: 'admin', memberId: 'mem_test_r1_admin' }
-const inhouse = actor
+const admin = { memberId: 'mem_test_r1_admin' }
+const firstAdmin = actor
 const BRAND_RETURN = 'https://brand.example.com/api/connect/callback'
 /** The fixture's invented key (test/upstreams/mcp/helpdesk.ts), written out here. */
 const HELPDESK_KEY = 'test-only-helpdesk-key-8a2c'
@@ -162,10 +162,10 @@ describe('an Admin runs every step, the product bypassed (who may call is the pr
     const id = must<ConnectionView>(await connect.prepareConnection!(server, { actor: admin, slug: 'wkadmintrip', binding: REG_ONLY })).accountId
     const back = await approve(must<{ authorizeUrl: string }>(await connect.startConnectionSignIn!(server, { actor: admin, accountId: id })).authorizeUrl)
     expect(`${back.origin}${back.pathname}`).toBe(BRAND_RETURN)
-    // Another member of the same kind presents it first: refused, and the item is spent.
-    expect(await connect.completeConnect!(server, { state: back.searchParams.get('state')!, code: back.searchParams.get('code')!, memberId: 'mem_test_r1_other', actorKind: 'admin', iss: back.searchParams.getAll('iss') })).toMatchObject({ ok: false })
+    // Another member presents it first: refused, and the item is spent.
+    expect(await connect.completeConnect!(server, { state: back.searchParams.get('state')!, code: back.searchParams.get('code')!, memberId: 'mem_test_r1_other', iss: back.searchParams.getAll('iss') })).toMatchObject({ ok: false })
     const again = await approve(must<{ authorizeUrl: string }>(await connect.startConnectionSignIn!(server, { actor: admin, accountId: id })).authorizeUrl)
-    const done = await connect.completeConnect!(server, { state: again.searchParams.get('state')!, code: again.searchParams.get('code')!, memberId: admin.memberId, actorKind: 'admin', iss: again.searchParams.getAll('iss') })
+    const done = await connect.completeConnect!(server, { state: again.searchParams.get('state')!, code: again.searchParams.get('code')!, memberId: admin.memberId, iss: again.searchParams.getAll('iss') })
     expect(done, JSON.stringify(done)).toEqual({ ok: true, value: { accountId: id } })
     expect(await connect.getConnection!(server, { actor: admin, accountId: id })).toMatchObject({ ok: true, value: { state: 'needs_review', generation: 2 } })
     // The hook takes only the fixture login hosts.
@@ -174,16 +174,14 @@ describe('an Admin runs every step, the product bypassed (who may call is the pr
   })
 
   it('Slack: an Admin\'s start comes back to the brand\'s host, and the Admin\'s return finishes it', async () => {
-    const started = must<{ authorizeUrl: string }>(await connect.startConnect!(server, { accountId: 'slack:workspace', memberId: admin.memberId, actorKind: 'admin' }))
+    const started = must<{ authorizeUrl: string }>(await connect.startConnect!(server, { accountId: 'slack:workspace', memberId: admin.memberId }))
     expect(new URL(started.authorizeUrl).searchParams.get('redirect_uri')).toBe(BRAND_RETURN)
     const { code, state } = await mintTestCode(started.authorizeUrl)
-    expect(await connect.completeConnect!(server, { state, code, memberId: admin.memberId, actorKind: 'admin', iss: null })).toEqual({ ok: true, value: { accountId: 'slack:workspace' } })
+    expect(await connect.completeConnect!(server, { state, code, memberId: admin.memberId, iss: null })).toEqual({ ok: true, value: { accountId: 'slack:workspace' } })
     expect(await connect.disconnect!(server, 'slack:workspace')).toMatchObject({ ok: true })
-    // The Inhouse team's start still comes back to its own host.
-    const team = must<{ authorizeUrl: string }>(await connect.startConnect!(server, { accountId: 'slack:workspace', memberId: actor.memberId, actorKind: 'inhouse' }))
-    expect(new URL(team.authorizeUrl).searchParams.get('redirect_uri')).toBe('https://inhouse.example.com/api/connect/callback')
-    // An actor kind the hub doesn't know is refused before Slack's object.
-    expect(await connect.startConnect!(server, { accountId: 'slack:workspace', memberId: admin.memberId, actorKind: 'member' })).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: actorKind' } })
+    // Another Admin's start comes back to the same one address.
+    const other = must<{ authorizeUrl: string }>(await connect.startConnect!(server, { accountId: 'slack:workspace', memberId: actor.memberId }))
+    expect(new URL(other.authorizeUrl).searchParams.get('redirect_uri')).toBe(BRAND_RETURN)
   })
 })
 
@@ -192,16 +190,16 @@ describe('an Admin runs every step, the product bypassed (who may call is the pr
 describe('a return naming a connection the index doesn\'t list is refused before its object', () => {
   it('state_invalid (complete) and no account (fail) for an unlisted slug; a listed connection\'s forged state still reaches its object', async () => {
     const forged = (id: string) => `${btoa(id).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')}.${'Q'.repeat(43)}`
-    for (const who of [admin, inhouse]) {
-      const back = { memberId: who.memberId, actorKind: who.kind, iss: null }
+    for (const who of [admin, firstAdmin]) {
+      const back = { memberId: who.memberId, iss: null }
       expect(await connect.completeConnect!(server, { state: forged('mcp:wkxnobody'), code: 'c', ...back })).toEqual({ ok: false, error: { code: 'state_invalid', message: expect.any(String) } })
       expect(await connect.failConnect!(server, { state: forged('mcp:wkxnobody'), error: 'access_denied', ...back })).toEqual({ ok: true, value: { accountId: null } })
     }
     // That no object was addressed is oauth/routed.test.ts's (a spy on the objects; this file can't see a wake-up).
     // The control: a listed connection's (forged) state reaches its object, which refuses it there (state_invalid: no item).
-    const id = must<ConnectionView>(await connect.prepareConnection!(server, { actor: inhouse, slug: 'wkxlisted', binding: REG_ONLY })).accountId
-    expect(await connect.completeConnect!(server, { state: forged(id), code: 'c', memberId: admin.memberId, actorKind: 'admin', iss: null })).toMatchObject({ ok: false, error: { code: 'state_invalid' } })
-    await connect.removeConnection!(server, { actor: inhouse, accountId: id })
+    const id = must<ConnectionView>(await connect.prepareConnection!(server, { actor: firstAdmin, slug: 'wkxlisted', binding: REG_ONLY })).accountId
+    expect(await connect.completeConnect!(server, { state: forged(id), code: 'c', memberId: admin.memberId, iss: null })).toMatchObject({ ok: false, error: { code: 'state_invalid' } })
+    await connect.removeConnection!(server, { actor: firstAdmin, accountId: id })
   })
 })
 

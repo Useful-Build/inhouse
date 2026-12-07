@@ -1,4 +1,4 @@
-// Routes A and B: an Admin or the Inhouse team connects an OAuth tool (Slack) through the hub's
+// Routes A and B: an Admin connects an OAuth tool (Slack) through the hub's
 // ConnectGateway (binding `HUB_CONNECT`, product server code only). Both rows are `technical` and allow `admin` and
 // `inhouse`, so a Member gets 403 from the matrix before any hub call; each handler checks the principal again.
 // - No token, code or verifier is logged by our code, stored in D1 or returned. Route B reads only `code`, `state` and
@@ -22,7 +22,7 @@ import type { HandlerEnv } from '../routes.ts'
 import { actorOf } from './tool-connections/kit.ts'
 
 /**
- * The ConnectGateway methods these routes call. The return's `actorKind` and `iss` are required here,
+ * The ConnectGateway methods these routes call. The return's `iss` is required here,
  * so the callback can't forget to forward them (`iss: null` when the return carried none).
  */
 export type ConnectBinding = Pick<ConnectGateway, 'startConnect' | 'listAccounts'> & {
@@ -63,7 +63,7 @@ export async function startConnect(c: ConnectCtx): Promise<Response> {
   if (!actor) return apiError('forbidden')
   const id = ConnectorAccountIdSchema.safeParse(c.params.accountId)
   if (!id.success) return apiError('not_found')
-  const r = await gateway(c).startConnect(scope(c), { accountId: id.data, memberId: actor.memberId, actorKind: actor.kind })
+  const r = await gateway(c).startConnect(scope(c), { accountId: id.data, memberId: actor.memberId })
   if (!r.ok) {
     const code = r.error.code
     return apiError(API_ERROR[code] ?? (code === 'internal' ? 'unknown' : 'conflict'), API_ERROR[code] || code === 'internal' ? {} : { reason: code })
@@ -126,7 +126,7 @@ function redirect(location: string): Response {
 
 /**
  * Route B, `GET /api/connect/callback`: the AS redirects the browser here. `completeConnect` (or `failConnect` on
- * `?error=`) with the signed-in Admin's or Inhouse member's id and actor kind, then `303` to `/tools/<connector>?connected=1`, to
+ * `?error=`) with the signed-in Admin's member id, then `303` to `/tools/<connector>?connected=1`, to
  * `/tools/<connector>?connect_error=<code>` when the account is known, or `/tools?connect_error=<code>`. The code is
  * from the closed list, never upstream text. The row and its `tools.connect` line are written once, and only for a
  * state the hub accepted (a `state_invalid` writes nothing).
@@ -134,15 +134,14 @@ function redirect(location: string): Response {
 export async function connectCallback(c: ConnectCtx): Promise<Response> {
   const actor = actorOf(c)
   if (!actor) return apiError('forbidden')
-  const { memberId, kind: actorKind } = actor
+  const { memberId } = actor
   const q = new URL(c.request.url).searchParams
   const state = q.get('state')
   const code = q.get('code')
   const error = q.get('error')
-  // Every `iss` the return carried, in order (null for none), and who finished it (the caller's
-  // own kind). Forwarded as they are; the hub checks them.
+  // Every `iss` the return carried, in order (null for none), forwarded as they are; the hub checks them.
   const iss = q.getAll('iss')
-  const forwarded: ConnectReturn = { actorKind, iss: iss.length > 0 ? iss : null }
+  const forwarded: ConnectReturn = { iss: iss.length > 0 ? iss : null }
   const hub = gateway(c)
 
   let outcome: ConnectOutcome

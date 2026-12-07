@@ -11,7 +11,7 @@
 //   <out>/migrate/           wrangler.json (the D1 binding only, migrations_dir "migrations") and migrations/*.sql, kept
 //                            out of the bundle's folder so wrangler never uploads them as modules.
 // The config is the generated one with the vite plugin's config paths dropped, and every name, host and the account set
-// for PR N (names.mjs perPrNames): D1 bound by name only, INHOUSE_ACCESS's origins on PR N's two hosts (its test `aud`s
+// for PR N (names.mjs perPrNames): D1 bound by name only, INHOUSE_ACCESS's one origin on PR N's one host (its test `aud`
 // kept, so the specs' test-issuer tokens match), TEST_ISSUER_JWKS from <jwks> (one public key: the private half never
 // leaves the job that made it), and containers (only with --image-tag) on the sandbox registry. Both configs must pass
 // the lock (`--sandbox --per-pr N`, in process) before anything is written, and deploy.mjs runs the lock again on the files.
@@ -186,18 +186,19 @@ export function perPrConfigs(generated, { app, pr, accountId, zone, jwks, imageT
   if (d1.length !== 1 || r2.length !== 1) throw new Refused(`the build binds ${d1.length} D1 databases and ${r2.length} R2 buckets; the sandbox takes one of each`)
   let access
   try { access = JSON.parse(c.vars.INHOUSE_ACCESS) } catch { throw new Refused('the build\'s INHOUSE_ACCESS is not JSON') }
-  const host = { brand: `${names.brand}.${zone}`, inhouse: `${names.team}.${zone}` }
-  for (const a of access.apps ?? []) {
-    if (!host[a.name]) throw new Refused(`INHOUSE_ACCESS has an app named ${JSON.stringify(a.name)}`)
-    a.origin = `https://${host[a.name]}`
+  // The build's one app moves to PR N's one host; its test `aud` stays, so the specs' test-issuer tokens match.
+  if (access === null || typeof access !== 'object' || Array.isArray(access) || Object.hasOwn(access, 'apps')) {
+    throw new Refused('the build\'s INHOUSE_ACCESS is not the one app ({ teamDomain, origin, aud }, no apps list)')
   }
+  const host = `${names.brand}.${zone}`
+  access.origin = `https://${host}`
   c.name = names.worker
   c.account_id = accountId
   c.workers_dev = false
   c.preview_urls = false
   c.d1_databases = [{ binding: d1[0].binding, database_name: names.d1 }]
   c.r2_buckets = [{ binding: r2[0].binding, bucket_name: names.r2 }]
-  c.routes = [{ pattern: host.brand, custom_domain: true }, { pattern: host.inhouse, custom_domain: true }]
+  c.routes = [{ pattern: host, custom_domain: true }]
   c.vars = { ...c.vars, INHOUSE_ACCESS: JSON.stringify(access), TEST_ISSUER_JWKS: jwks }
   if ((c.containers ?? []).length > 0) {
     if (!imageTag) throw new Refused('the build has containers: dispatch with containers=true')

@@ -1,5 +1,5 @@
 // Routes F, G and H (p5-w4.md section 10): the Slack channels the brand's admin lists for notices. Members read the
-// list (F); Admins and the Inhouse team (decision 19) pick from Slack's public channels (G, through the hub's
+// list (F); Admins (decision 19) pick from Slack's public channels (G, through the hub's
 // DeliveryGateway `HUB_DELIVERY`) and save the list (H). The matrix refuses first; each handler checks again. Every
 // added or kept channel is re-checked at Slack on save, its name re-read, and a shared, archived, private or
 // non-member channel refused with its reason. No notice text anywhere here.
@@ -21,7 +21,7 @@ const gateway = (c: NotifyRouteCtx): ChannelsBinding => c.env.HUB_DELIVERY as un
 const scope = (c: ApiCtx) => ({ kind: 'server' as const, job: 'notify-channels', requestId: c.requestId })
 const SLACK = 'slack:workspace' as const
 
-const canEdit = (c: ApiCtx) => c.principal.kind === 'inhouse' || (c.principal.kind === 'person' && c.principal.role === 'admin')
+const canEdit = (c: ApiCtx) => c.principal.kind === 'person' && c.principal.role === 'admin'
 
 /** A hub error on these routes: Slack not usable (paused, needs a reconnect, not connected) or unreachable. */
 function hubError(code: string): Response {

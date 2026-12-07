@@ -218,8 +218,7 @@ const ifRev = z.int().min(1).max(999_999_999)
 const settings = z.record(z.string().regex(/^[a-z][a-z0-9_]{0,39}$/), z.string().max(200)).refine(r => Object.keys(r).length <= 20, 'At most 20 settings')
 
 export const ConnectionAccountIdSchema = z.string().regex(CONNECTION_ACCOUNT_ID)
-export const ConnectionActorKindSchema = z.enum(['inhouse', 'admin'])
-export const ConnectionActorSchema = z.strictObject({ kind: ConnectionActorKindSchema, memberId: MemberIdSchema })
+export const ConnectionActorSchema = z.strictObject({ memberId: MemberIdSchema })
 export const ConnectionStateSchema = z.enum(['waiting_signin', 'waiting_key', 'needs_review', 'live', 'sign_in_again', 'needs_key', 'unavailable'])
 export const ConnectionTransportSchema = z.enum(['https', 'connector'])
 export const ConnectionPathSchema = z.enum(['none', 'signin', 'key'])
@@ -369,5 +368,5 @@ export const WriteToolInfoSchema = z.strictObject({
 })
 /** Every `iss` value a sign-in's return carried, in order, or null for none; two or more is a doubled `iss` (refused by the hub). */
 export const ReturnIssSchema = z.array(z.string().max(2048)).min(1).max(4).nullable()
-/** A return's forwarded fields, both required (contract.ts `ConnectReturn`). */
-export const ConnectReturnSchema = z.strictObject({ actorKind: ConnectionActorKindSchema, iss: ReturnIssSchema })
+/** A return's forwarded field, required (contract.ts `ConnectReturn`). */
+export const ConnectReturnSchema = z.strictObject({ iss: ReturnIssSchema })

@@ -23,8 +23,6 @@ export const REASON = {
   routineLimit: 'routine_limit', empty: 'empty',
   // Dictation (row 173): a clip past 60 seconds.
   tooLong: 'too_long', dailyLimit: 'daily_limit',
-  // An Inhouse team sign-in on the brand app.
-  wrongKind: 'wrong_kind',
   // The Tools routes' refusals.
   notConfigured: 'not_configured', notDisconnectable: 'not_disconnectable', notConnected: 'not_connected',
   // Route 87: a team skill whose maker has left can't go back to private.

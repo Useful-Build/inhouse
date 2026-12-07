@@ -21,7 +21,7 @@ import { fixtures, LOGIN, LOGIN_FOREIGN, MODERN } from '../../testing/fixtures/k
 import { prepareConnection } from '../../connections/gateway'
 import { connectionHooks, objectOps } from '../../connections/hooks'
 import type { ConnectionRecord } from '../../connections/record'
-import { ConnWorld, inhouse, server } from '../../connections/testing/kit'
+import { ConnWorld, firstAdmin, server } from '../../connections/testing/kit'
 import { OAUTH_EXCEPTIONS } from '../exceptions'
 import { omitsResource, PROVIDER_PROFILES, templateIssuerFor, templateIssuerOf, type NoResourceProfile, type ProviderProfile, type TemplateIssuerProfile } from './index'
 import { MICROSOFT_ENTRA_TEMPLATE_ISSUER, MICROSOFT_V2_NO_RESOURCE } from './microsoft'
@@ -89,12 +89,12 @@ function world(profiles: readonly ProviderProfile[] | undefined = FIXTURE_PROFIL
 }
 
 async function prep(w: ConnWorld, slug: string, d: ConnectionDestinations): Promise<string> {
-  const r = await prepareConnection(w.deps(), server, { actor: inhouse, slug, binding: { transport: 'https', path: 'signin', destinations: d, settings: {} } })
+  const r = await prepareConnection(w.deps(), server, { actor: firstAdmin, slug, binding: { transport: 'https', path: 'signin', destinations: d, settings: {} } })
   expect(r.ok, JSON.stringify(r)).toBe(true)
   return `mcp:${slug}`
 }
 
-const start = (w: ConnWorld, accountId: string) => w.deps().hooks.startConnectionSignIn({ deps: w.deps() }, { actor: inhouse, accountId })
+const start = (w: ConnWorld, accountId: string) => w.deps().hooks.startConnectionSignIn({ deps: w.deps() }, { actor: firstAdmin, accountId })
 
 function authorizeUrlOf(r: HubResult<unknown>): URL {
   expect(r.ok, JSON.stringify(r)).toBe(true)
@@ -111,10 +111,10 @@ async function authorize(fx: McpFixtures, url: URL | string): Promise<URL> {
 const issOf = (cb: URL): string[] | null => (cb.searchParams.getAll('iss').length > 0 ? cb.searchParams.getAll('iss') : null)
 
 const complete = (w: ConnWorld, id: string, cb: URL, iss: string[] | null = issOf(cb)) =>
-  w.core(id).completeConnect({ state: cb.searchParams.get('state')!, code: cb.searchParams.get('code')!, memberId: inhouse.memberId, actorKind: 'inhouse', iss })
+  w.core(id).completeConnect({ state: cb.searchParams.get('state')!, code: cb.searchParams.get('code')!, memberId: firstAdmin.memberId, iss })
 
 const fail = (w: ConnWorld, id: string, cb: URL, iss: string[] | null = issOf(cb)) =>
-  w.core(id).failConnect({ state: cb.searchParams.get('state')!, memberId: inhouse.memberId, actorKind: 'inhouse', iss })
+  w.core(id).failConnect({ state: cb.searchParams.get('state')!, memberId: firstAdmin.memberId, iss })
 
 const refusedWith = (r: HubResult<unknown>): string => {
   expect(r.ok, JSON.stringify(r)).toBe(false)
@@ -285,7 +285,7 @@ describe('E8 over the fixture login server (a template issuer, Microsoft-like)',
   it('negative control: a connection naming no concrete tenant (the shared name, the template) never starts', async () => {
     const { w, fx } = world()
     // The template itself isn't even an address prepare takes.
-    const asIs = await prepareConnection(w.deps(), server, { actor: inhouse, slug: 'tpltemplate', binding: { transport: 'https', path: 'signin', destinations: templateDestinations('e8', issuerOf('e8')), settings: {} } })
+    const asIs = await prepareConnection(w.deps(), server, { actor: firstAdmin, slug: 'tpltemplate', binding: { transport: 'https', path: 'signin', destinations: templateDestinations('e8', issuerOf('e8')), settings: {} } })
     expect(asIs).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
     // No profile matches these, so the SDK's echo check stands and refuses the published template.
     for (const [slug, issuer] of [['tplcommon', `${LOGIN}/e8/common/v2.0`], ['tplencoded', `${LOGIN}/e8/%7Btenantid%7D/v2.0`], ['tplnotguid', `${LOGIN}/e8/contoso/v2.0`]] as const) {

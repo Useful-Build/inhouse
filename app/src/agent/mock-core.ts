@@ -321,7 +321,7 @@ export class MockAgentCore {
     if (this.meSnap && key.every((k, i) => k === this.meSnap!.key[i])) return this.meSnap.me
     const m = this.members().find(x => x.id === ME_ID)!
     const admin = m.role === 'admin'
-    const can = Object.fromEntries(CAN_KEYS.map(k => [k, k === 'viewMembers' || k === 'viewAudit' || k === 'exportAudit' ? true : admin])) as Can
+    const can = Object.fromEntries(CAN_KEYS.map(k => [k, admin])) as Can
     const me: Me = { memberId: ME_ID, name: m.name, email: m.email, role: m.role, can, photoUrl: m.photo }
     this.meSnap = { key, me }
     return me

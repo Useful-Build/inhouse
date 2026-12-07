@@ -38,17 +38,14 @@ const uniq = () => `${++n}-${Math.random().toString(36).slice(2, 8)}`
 const A = 'm_lib_a'
 const B = 'm_lib_b'
 const C = 'm_lib_c'
-const INH = 'm_lib_inhouse'
-const inhouse: Principal = { kind: 'inhouse', memberId: INH, subject: 's-lib-inh', requestId: 'r-lib-inh', expMs: 4_102_444_800_000 }
 const viewers: [string, Principal][] = [
-  ['A, member', personPrincipal(A, 'member')], ['B, admin', personPrincipal(B, 'admin')], ['C, member', personPrincipal(C, 'member')], ['Inhouse', inhouse],
+  ['A, member', personPrincipal(A, 'member')], ['B, admin', personPrincipal(B, 'admin')], ['C, member', personPrincipal(C, 'member')],
 ]
 
 beforeAll(async () => {
   for (const [id, name, email] of [[A, 'Ann Lee', 'lib-a@example.com'], [B, 'Bo Kim', 'lib-b@example.com'], [C, 'Cy Park', 'lib-c@example.com']]) {
     await db.prepare("INSERT OR IGNORE INTO members (id, kind, role, status, name, email_norm, created_at_ms) VALUES (?, 'person', 'member', 'active', ?, ?, 1)").bind(id, name, email).run()
   }
-  await db.prepare("INSERT OR IGNORE INTO members (id, kind, role, status, name, subject, created_at_ms) VALUES (?, 'inhouse', NULL, 'active', 'Inhouse support', 's-lib-inh', 1)").bind(INH).run()
 })
 
 const newChat = async (owner: string, title = 'Stuck orders') => {
@@ -346,14 +343,14 @@ describe('delete and restore (test 4)', () => {
       { source_key: `${x}|rev3`, template: 'library_restored', actor_id: A },
     ])
   })
-  it('a restore of a file with no mark answers it as it is; Inhouse may delete; ids twice or over 100 are invalid', async () => {
+  it('a restore of a file with no mark answers it as it is; another member may delete; ids twice or over 100 are invalid', async () => {
     const chat = await newChat(A)
     const x = await output(chat, 'x.csv', 'x,1\n', 'text/csv')
     const res = await restore(personPrincipal(C, 'member'), [{ id: x, ifRev: 1 }])
     expect(((await res.json()) as { items: LibraryFile[] }).items[0].rev).toBe(1)
     expect(await db.prepare('SELECT COUNT(*) AS n FROM library_marks WHERE file_id = ?').bind(x).first<number>('n')).toBe(0)
-    expect((await del(inhouse, [{ id: x, ifRev: 1 }])).status).toBe(200)
-    expect(await db.prepare('SELECT deleted_by FROM library_marks WHERE file_id = ?').bind(x).first<string>('deleted_by')).toBe(INH)
+    expect((await del(personPrincipal(C, 'member'), [{ id: x, ifRev: 1 }])).status).toBe(200)
+    expect(await db.prepare('SELECT deleted_by FROM library_marks WHERE file_id = ?').bind(x).first<string>('deleted_by')).toBe(C)
     expect((await del(personPrincipal(A, 'member'), [{ id: x, ifRev: 2 }, { id: x, ifRev: 2 }])).status).toBe(400)
     const many = Array.from({ length: 101 }, () => ({ id: newFileId(), ifRev: 1 }))
     expect((await del(personPrincipal(A, 'member'), many)).status).toBe(400)
@@ -374,7 +371,7 @@ describe('the chat-title rule (test 5, OC 2)', () => {
     const x = await output(chat, 'x.csv', 'x,1\n', 'text/csv')
     const find = async (p: Principal) => (await listAll(p)).find(f => f.id === x)!
     expect(await find(personPrincipal(A, 'member'))).toMatchObject({ from: 'Chat: Refunds for Ann only', link: { to: 'chat', id: chat }, by: 'Inhouse agent', madeByAgent: true, place: 'chats' })
-    for (const p of [personPrincipal(B, 'admin'), personPrincipal(C, 'member'), inhouse]) {
+    for (const p of [personPrincipal(B, 'admin'), personPrincipal(C, 'member')]) {
       const f = await find(p)
       expect(f.from).toBe('From a chat by Ann Lee')
       expect(f.link).toBeUndefined()

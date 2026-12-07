@@ -15,7 +15,6 @@ const sample: Record<AuditArgs['action'], AuditArgs> = {
   'member.restored': { action: 'member.restored', memberId: 'm_a' },
   'member.role_changed': { action: 'member.role_changed', memberId: 'm_a', from: 'member', to: 'admin' },
   'member.removed': { action: 'member.removed', memberId: 'm_a' },
-  'inhouse.first_sign_in': { action: 'inhouse.first_sign_in', memberId: 'm_a' },
   'setting.changed': { action: 'setting.changed', scope: 'brand', key: 'g:tz', value: 'Europe/Paris' },
   'photo.changed': { action: 'photo.changed', type: 'image/png', size: 10 },
   'photo.removed': { action: 'photo.removed' },
@@ -226,6 +225,11 @@ describe('P6a lines (PR0): literal texts, no id and no em dash', () => {
     const { args, unreadable } = parseStoredAuditArgs('team_request.created', JSON.stringify({ requestId: 'tr_AAAAAAAAAAAAAAAAAAAAAA', kind: 'tool' }))
     expect(unreadable).toBe(true)
     expect(auditText(args, names)).toEqual({ what: 'made a change this version no longer describes', detail: 'team_request.created' })
+  })
+  it('reads a stored first sign-in line of the retired team actor as a change this version no longer describes', () => {
+    const { args, unreadable } = parseStoredAuditArgs('inhouse.first_sign_in', JSON.stringify({ memberId: 'm_a' }))
+    expect(unreadable).toBe(true)
+    expect(auditText(args, names)).toEqual({ what: 'made a change this version no longer describes', detail: 'inhouse.first_sign_in' })
   })
   it('says what happened to a brand skill, never which one', () => {
     expect(auditText(sample['brand_skill.created'], names)).toEqual({ what: 'made a skill in a chat', detail: '' })

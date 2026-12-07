@@ -205,9 +205,9 @@ export type LeaseAnswer = { ok: true } | { gone: true }
  */
 export type RunScope = { owner: string }
 
-/** Who asks, as an API handler passes it on (a person, the smoke member, or Inhouse). */
+/** Who asks, as an API handler passes it on (a person or the smoke member). */
 export interface Actor {
-  kind: 'person' | 'inhouse' | 'service'
+  kind: 'person' | 'service'
   memberId: string
 }
 

@@ -1,8 +1,8 @@
 // Routes 39 to 41 on the real migrations, D1 and R2. Expected headers are literals. Ways they can
 // fail, written down first:
 //  1. an upload to another person's chat is kept, or answers anything but 404; a bad name or type is kept;
-//  2. a person lists another's chat files (an Admin a Member's or another Admin's); Inhouse lists any;
-//  3. an input downloads to someone who isn't its chat's owner (an Admin included, Inhouse included); an output doesn't
+//  2. a person lists another's chat files (an Admin a Member's or another Admin's);
+//  3. an input downloads to someone who isn't its chat's owner (an Admin included); an output doesn't
 //     download to a colleague;
 //  4. a download goes out without `attachment`, the sandbox CSP or `private, no-store`, or with a sniffed type, or the
 //     API's wrap drops one of them.
@@ -30,7 +30,6 @@ const OWNER = 'm_att_owner'
 const OTHER = 'm_att_other'
 const ADMIN = 'm_att_admin'
 const ADMIN2 = 'm_att_admin2'
-const inhouse: Principal = { kind: 'inhouse', memberId: 'm_att_inhouse', subject: 's-inh', requestId: 'r-inh', expMs: 4_102_444_800_000 }
 
 beforeAll(async () => {
   for (const [id, email, role] of [[OWNER, 'att-owner@example.com', 'member'], [OTHER, 'att-other@example.com', 'member'], [ADMIN, 'att-admin@example.com', 'admin'], [ADMIN2, 'att-admin2@example.com', 'admin']]) {
@@ -117,7 +116,7 @@ describe('route 39: a # in the name (S-14)', () => {
 })
 
 describe('route 40 (failure 2)', () => {
-  it("the owner's list; another person's is 404; the Inhouse team is refused too", async () => {
+  it("the owner's list; another person's is 404", async () => {
     const chatId = await newChat()
     await upload(chatId, '# a', 'a.md')
     const list = (p: Principal) => call(listChatFiles, p, { method: 'GET', path: `/api/chats/${chatId}/files`, params: { id: chatId } })
@@ -125,7 +124,6 @@ describe('route 40 (failure 2)', () => {
     expect(own.status).toBe(200)
     expect(((await own.json()) as { items: { name: string }[] }).items.map(i => i.name)).toEqual(['a.md'])
     expect((await list(personPrincipal(OTHER, 'admin'))).status).toBe(404)
-    expect((await list(inhouse)).status).toBe(404)
   })
 
   // One door (plan 2.5): an Admin gets the same 404 as a Member on a Member's chat files and on another Admin's.
@@ -162,7 +160,6 @@ describe('route 41 (failures 3, 4)', () => {
     const up = (await upRes.json()) as { fileId: string }
     const get = (p: Principal, fileId: string) => call(getFile, p, { method: 'GET', path: `/api/files/${fileId}`, params: { fileId } })
     expect((await get(personPrincipal(OTHER, 'admin'), up.fileId)).status).toBe(404)
-    expect((await get(inhouse, up.fileId)).status).toBe(404)
     const res = await get(personPrincipal(OWNER, 'member'), up.fileId)
     expect(res.status).toBe(200)
     expect(Object.fromEntries(res.headers)).toEqual({
@@ -400,7 +397,6 @@ describe('route 41: a Library delete withdraws an output (P4 W5, line A answer 4
     await db.prepare("INSERT INTO library_marks (file_id, source, deleted_at_ms, deleted_by, rev) VALUES (?, 'chat', 10, ?, 2)").bind(id, OTHER).run()
     expect((await get(colleague, id)).status).toBe(404)
     expect((await get(personPrincipal(OTHER, 'admin'), id)).status).toBe(404)
-    expect((await get(inhouse, id)).status).toBe(404)
     const own = await get(owner, id)
     expect(own.status).toBe(200)
     expect(await own.text()).toBe('w,1\n')
@@ -412,7 +408,6 @@ describe('route 41: a Library delete withdraws an output (P4 W5, line A answer 4
     expect((await get(colleague, other)).status).toBe(200)
     await db.prepare('UPDATE library_marks SET deleted_at_ms = NULL, deleted_by = NULL, rev = 3 WHERE file_id = ?').bind(id).run()
     expect((await get(colleague, id)).status).toBe(200)
-    expect((await get(inhouse, id)).status, 'the Inhouse team never reads a file (one door)').toBe(404)
   })
 })
 
@@ -422,6 +417,6 @@ describe("route 41: a routine run's output under a Library delete (P4 W5)", () =
     const id = await savedOutput(chatId, 'outputs/r.csv', 'r,1\n', 'text/csv')
     expect((await get(personPrincipal(OWNER, 'member'), id)).status).toBe(200)
     await db.prepare("INSERT INTO library_marks (file_id, source, deleted_at_ms, deleted_by, rev) VALUES (?, 'chat', 10, ?, 2)").bind(id, OWNER).run()
-    for (const p of [personPrincipal(OWNER, 'member'), personPrincipal(OTHER, 'admin'), inhouse]) expect((await get(p, id)).status).toBe(404)
+    for (const p of [personPrincipal(OWNER, 'member'), personPrincipal(OTHER, 'admin')]) expect((await get(p, id)).status).toBe(404)
   })
 })

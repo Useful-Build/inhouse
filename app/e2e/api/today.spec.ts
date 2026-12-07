@@ -25,7 +25,6 @@ import { TEST_SHOP_KEY, TEST_SHOP_OWNER } from '../../server/egress/test-shop.ts
 const dana = actor('memberA')
 const leo = actor('memberB')
 const admin = actor('admin')
-const inhouse = actor('inhouse')
 
 /** A Today item id of the right shape (`p_` + 22) that names nothing. */
 const NO_ITEM = 'p_e2eNobodyAAAAAAAAAAAAA'
@@ -40,7 +39,7 @@ test.describe('routes 57 and 58 without a run', () => {
     }
   })
 
-  test('every Member and the Admin read the same Today, shaped { items, aside }; the Inhouse team is refused (one door); a query string is invalid', async ({ request }) => {
+  test('every Member and the Admin read the same Today, shaped { items, aside }; a query string is invalid', async ({ request }) => {
     const reads = []
     for (const who of [dana, leo, admin]) {
       const r = await call(request, who, 'GET', '/api/today')
@@ -51,7 +50,6 @@ test.describe('routes 57 and 58 without a run', () => {
     }
     expect(reads[1]).toEqual(reads[0])
     expect(reads[2]).toEqual(reads[0])
-    expectError(await call(request, inhouse, 'GET', '/api/today'), 403, 'forbidden')
     const bad = await call(request, dana, 'GET', '/api/today?x=1')
     expect(bad.status).toBe(400)
     expect(bad.json.error.code).toBe('invalid')
@@ -78,7 +76,6 @@ test.describe('routes 57 and 58 without a run', () => {
   test('setting aside: an id that names nothing is 404 for every role that may write; a body that is not exactly { reason, ifRev } is 400; `declined` is not Today\'s', async ({ request }) => {
     for (const who of [dana, leo, admin]) expectError(await call(request, who, 'PUT', `/api/today/${NO_ITEM}/aside`, { json: { reason: 'snoozed', ifRev: 0 } }), 404, 'not_found')
     expectError(await call(request, dana, 'PUT', '/api/today/not-an-id/aside', { json: { reason: 'snoozed', ifRev: 0 } }), 404, 'not_found')
-    expectError(await call(request, inhouse, 'PUT', `/api/today/${NO_ITEM}/aside`, { json: { reason: 'snoozed', ifRev: 0 } }), 403, 'forbidden')
     for (const json of [{}, { reason: 'snoozed' }, { ifRev: 0 }, { reason: 'declined', ifRev: 0 }, { reason: 'later', ifRev: 0 }, { reason: 'snoozed', ifRev: -1 }, { reason: 'snoozed', ifRev: 0, extra: 1 }]) {
       const r = await call(request, dana, 'PUT', `/api/today/${NO_ITEM}/aside`, { json })
       expect(r.status, JSON.stringify(json)).toBe(400)

@@ -1,16 +1,17 @@
 // The confirm (P8a R; plan "A restore, step by step", end of step 5): the only way a restore becomes `restored`. It
 // refuses unless every reconcile step is done with no refusal (the outbox hold included: a record from before the hold
 // existed says `p8b_pending` and is refused) and nothing was logged in the deletion log since the replay read it. It is
-// also the only thing that clears the outbox's restore hold, in the batch of its audit line. Who (review M3, A10's option i): the actor is the
-// Inhouse operator running it (an active `inhouse` row in the restored database); `approvedBy` is the brand's Admin
-// whose approval the runbook has in writing before the confirm runs, checked as an active Admin person there. Only when
-// the restored database has no active Admin at all (the restore removed or demoted the last one: the deadlock the
-// review's L5 names) may `approvedBy` be an active Inhouse operator instead. It writes one `restore.confirmed` line
+// also the only thing that clears the outbox's restore hold, in the batch of its audit line. Who: the actor and
+// `approvedBy` are each an active Admin in the restored database, the same person or two; the runbook has the
+// approval in writing before the confirm runs. Only when the restored database has no active Admin at all (the restore
+// removed or demoted the last one, which would otherwise deadlock it) are both the service row `m_system`, and ops sends
+// an Admin invite after. It writes one `restore.confirmed` line
 // (`approvedBy` in its arguments; found again by its restore id on a re-run, never written twice), then the record,
 // with the derived indexes marked rebuilt. A refusal is returned, never thrown.
 // An ops step, not a route: the record lives in R2 and the target isn't the live database until the runbook points
 // the deployment at it, after the confirm and `checkBeforeSwitch` (switch.ts).
 import { auditInsert } from '../../../server/db/audit.ts'
+import { SYSTEM_MEMBER_ID } from '../../../server/db/ids.ts'
 import { first, runBatch, stmt } from '../../../server/db/sql.ts'
 import { releaseHoldStmts } from '../../../server/outbox/restore-hold.ts'
 import { listDeletionLog } from '../../delete/log.ts'
@@ -20,7 +21,7 @@ import { readRecord, writeRecord } from './record.ts'
 import { watermarkStart } from './replay.ts'
 import type { ReplayDeps } from './replay.ts'
 
-/** `at.actorId`: the Inhouse operator's member id in the restored database (`target`); `approvedBy`: the approving Admin's. */
+/** `at.actorId` and `approvedBy`: active Admins' member ids in the restored database (`target`), or both `m_system` when it has none. */
 export type ConfirmDeps = Pick<ReplayDeps, 'bucket' | 'target' | 'at'> & { restoreId: string; approvedBy: string }
 
 export type ConfirmResult = { ok: RestoreRecord } | { refused: string; record: RestoreRecord | null }
@@ -48,12 +49,11 @@ export async function confirmRestore(deps: ConfirmDeps): Promise<ConfirmResult> 
   if ((await listDeletionLog(deps.bucket, { after, limit: 1 })).length > 0) return { refused: 'replay_stale', record }
   const count = async (where: string, ...args: string[]) => (await first<{ n: number }>(deps.target, stmt(`SELECT COUNT(*) AS n FROM members WHERE ${where}`, ...args)))?.n ?? 0
   const ACTIVE_ADMIN = "kind = 'person' AND role = 'admin' AND status = 'active'"
-  const ACTIVE_INHOUSE = "kind = 'inhouse' AND status = 'active'"
-  if (await count(`id = ? AND ${ACTIVE_INHOUSE}`, deps.at.actorId) === 0) return { refused: 'not_inhouse', record }
-  if (await count(`id = ? AND ${ACTIVE_ADMIN}`, deps.approvedBy) === 0) {
-    const noAdmin = await count(ACTIVE_ADMIN) === 0
-    if (!noAdmin || await count(`id = ? AND ${ACTIVE_INHOUSE}`, deps.approvedBy) === 0) return { refused: 'not_admin', record }
-  }
+  const who = [deps.at.actorId, deps.approvedBy]
+  const allowed = await count(ACTIVE_ADMIN) === 0
+    ? who.every(id => id === SYSTEM_MEMBER_ID)
+    : (await Promise.all(who.map(id => count(`id = ? AND ${ACTIVE_ADMIN}`, id)))).every(n => n === 1)
+  if (!allowed) return { refused: 'not_admin', record }
 
   // The line, then the hold's release only where this restore's line is (a re-run after a failed record write finds
   // the line and releases the hold if it's still set).

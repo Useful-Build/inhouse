@@ -14,7 +14,7 @@ import type { ConnectionCallRequest } from './call'
 import * as G from './gateway'
 import { objectOps, type ConnectionHooks } from './hooks'
 import { checkRecord, withCredential, type ConnectionRecord, type ConnectionToolRecord } from './record'
-import { binding, ConnWorld, inhouse, run, server } from './testing/kit'
+import { binding, ConnWorld, firstAdmin, run, server } from './testing/kit'
 import { writeResultOf, writeTool, writeToolsOf } from './write'
 
 const MODERN_OPEN = `https://${HOSTS.modern}/open/mcp`
@@ -60,7 +60,7 @@ async function prepareAndConfirm(
   const accountId = `mcp:${slug}`
   const path = opts.path ?? 'none'
   const p = await G.prepareConnection(w.deps(), server, {
-    actor: inhouse,
+    actor: firstAdmin,
     slug,
     binding: binding(url, { path }),
   })
@@ -70,12 +70,12 @@ async function prepareAndConfirm(
     // A keyed connection starts in `waiting_key` until a credential is saved (`needs_review`).
     put(withCredential(record(accountId), 'key', { kid: 'k1', iv: 'aaaaaaaaaaaaaaaa', ct: 'bbbbbbbbbbbbbbbbbbbbbbbb' }, 'needs_review'), accountId)
   }
-  const listed = await G.listConnectionTools(w.deps(), server, { actor: inhouse, accountId })
+  const listed = await G.listConnectionTools(w.deps(), server, { actor: firstAdmin, accountId })
   expect(listed.ok, JSON.stringify(listed)).toBe(true)
   const r = record(accountId)
   const modes = opts.modes ?? { notes_write: 'write', notes_search: 'read' }
   const confirmed = await G.confirmConnectionTools(w.deps(), server, {
-    actor: inhouse,
+    actor: firstAdmin,
     accountId,
     generation: r.generation,
     ifRev: r.policyRev,
@@ -379,7 +379,7 @@ describe.each([
     expect(reached(url)).toEqual([])
 
     // Stale policyRev (e.g. a trust flip during the hold)
-    const flipped = await G.setTrusted(w.deps(), server, { actor: inhouse, accountId: ID, trusted: true, ifRev: record().policyRev })
+    const flipped = await G.setTrusted(w.deps(), server, { actor: firstAdmin, accountId: ID, trusted: true, ifRev: record().policyRev })
     expect(flipped.ok).toBe(true)
     expect(await w.core(ID).connectionCall(ID, valid)).toMatchObject({
       ok: false,
@@ -553,7 +553,7 @@ describe('listWriteTools (N46)', () => {
     expect(fx.log.entries).toEqual([])
 
     // Trust flip updates trusted and policyRev immediately
-    const flipped = await G.setTrusted(w.deps(), server, { actor: inhouse, accountId: id1, trusted: true, ifRev: record(id1).policyRev })
+    const flipped = await G.setTrusted(w.deps(), server, { actor: firstAdmin, accountId: id1, trusted: true, ifRev: record(id1).policyRev })
     expect(flipped.ok).toBe(true)
     const afterTrust = await G.listWriteTools(w.deps(), server)
     expect(afterTrust.ok && afterTrust.value.find(t => t.accountId === id1)).toMatchObject({

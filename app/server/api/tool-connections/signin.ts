@@ -1,5 +1,5 @@
-// Route 165: start a sign-in on a connection that waits for one. An Admin or the Inhouse team.
-// - A Member never reaches this handler (the matrix), and the handler refuses anyone but an Admin or the Inhouse team as
+// Route 165: start a sign-in on a connection that waits for one. An Admin.
+// - A Member never reaches this handler (the matrix), and the handler refuses anyone but an Admin as
 //   well.
 // - The hub picks the return address by who acts (its own config, never a caller's: the Inhouse team's host, or the
 //   brand's for an Admin), holds the authorize address to the binding's confirmed destinations and binds the pending item

@@ -21,7 +21,7 @@ const SHOP_HOST = 'example-fixture.myshopify.com'
 const MODERN = `https://${HOSTS.modern}`
 const run: CallerScope = { kind: 'run', runId: 'run-k3-1', principalId: 'p-1', requestId: 'req-k3' }
 const server: CallerScope = { kind: 'server', job: 'test', requestId: 'req-k3-s' }
-const actor = { kind: 'inhouse' as const, memberId: 'mem_test_k3' }
+const actor = { memberId: 'mem_test_k3' }
 const gw = exports as unknown as { ReadGateway: ReadGateway; ConnectGateway: ConnectGateway }
 
 vi.setConfig({ testTimeout: 15_000 })

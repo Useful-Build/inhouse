@@ -2,7 +2,7 @@
 // - Retention: everyone reads `d:chats` and `d:steps` (route 11); an Admin writes them (route 12). A Member is refused
 //   `forbidden`, and the refusal writes no line.
 // - Export everything: one NDJSON download naming every store in the registry and including the exportable P2 to P6a stores. Admins get
-//   it; the Inhouse team (one door), Members and service tokens never. Its
+//   it; Members and service tokens never. Its
 //   audit line holds counts, never a store's rows.
 // Stored audit arguments aren't in any API answer, so they're read from the test build's local D1 (db.ts).
 import { expect, test } from '@playwright/test'
@@ -11,7 +11,6 @@ import { auditAfter, auditMax } from './db.ts'
 
 const admin = actor('admin')
 const dana = actor('memberA')
-const alex = actor('inhouse')
 test.describe.configure({ mode: 'serial' })
 
 /** The registry's stores, by name, as the export's header lists them, and which of them it includes. */
@@ -43,17 +42,15 @@ test('retention: everyone reads the periods; an Admin changes them, a Member can
   expect(reset.status, reset.text).toBe(200)
 })
 
-test('Export everything: a Member, a service token and the Inhouse team are refused, and nothing is logged', async ({ request }) => {
+test('Export everything: a Member and a service token are refused, and nothing is logged', async ({ request }) => {
   const mark = auditMax()
   expectError(await call(request, dana, 'GET', '/api/data-access/export'), 403, 'forbidden')
-  expectError(await call(request, alex, 'GET', '/api/data-access/export'), 403, 'forbidden')
   expectError(await call(request, actor('smoke'), 'GET', '/api/data-access/export'), 403, 'forbidden')
   expect(auditAfter(mark)).toEqual([])
 })
 
 test('Export everything: an Admin downloads one file holding every P2 to P6a store, with a counts-only line', async ({ request }) => {
   const adminId = (await me(request, admin)).memberId
-  const alexId = (await me(request, alex)).memberId
   const mark = auditMax()
   const r = await call(request, admin, 'GET', '/api/data-access/export')
   expect(r.status, r.text.slice(0, 200)).toBe(200)
@@ -73,11 +70,10 @@ test('Export everything: an Admin downloads one file holding every P2 to P6a sto
     expect(end.counts, store).not.toHaveProperty(store)
   }
   for (const store of P2_TO_P6A) expect(end.counts[store], store).toBe(out.filter(l => l.store === store).length)
-  // The seeded team is in it, as the Members page shows them: no sign-in subject, no Inhouse team row, and no other
+  // The seeded team is in it, as the Members page shows them: no sign-in subject and no other
   // member's chat (P8a D review, option 1).
   expect(out.some(l => l.store === 'members' && l.row.id === adminId)).toBe(true)
   expect(out.filter(l => l.store === 'members').every(l => !('subject' in l.row))).toBe(true)
-  expect(out.filter(l => l.store === 'members').some(l => l.row.id === alexId)).toBe(false)
   expect(out.filter(l => l.store === 'chats').every(l => l.row.owner_id === adminId)).toBe(true)
 
   const logged = auditAfter(mark)

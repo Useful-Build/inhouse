@@ -61,7 +61,7 @@ test('an Admin lists WebFetch hosts as a brand setting and saves the mode that o
 test('a web search value stored while it was a technical setting survives the move: same value and rev, now a brand setting an Admin writes', async ({ request }) => {
   // As a technical write stored it before M1-F (rows are keyed by owner and key, never by scope).
   const prior = readSql<{ value_json: string; rev: number }>("SELECT value_json, rev FROM settings WHERE owner = 'brand' AND key = 't:websearch'")
-  writeSql("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 't:websearch', 'true', 7, 1, 'm_inhouse_before', 'r-before') ON CONFLICT (owner, key) DO UPDATE SET value_json = 'true', rev = 7")
+  writeSql("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 't:websearch', 'true', 7, 1, 'm_admin_before', 'r-before') ON CONFLICT (owner, key) DO UPDATE SET value_json = 'true', rev = 7")
   try {
     expect(await brandValue(request, 't:websearch')).toMatchObject({ key: 't:websearch', value: true, rev: 7 })
     const tech = (await call(request, admin, 'GET', '/api/settings/technical')).json.items.map((i: { key: string }) => i.key)
@@ -77,7 +77,7 @@ test('a web search value stored while it was a technical setting survives the mo
 
 test('a host list stored while it was a technical setting survives the move: same value and rev, now a brand setting an Admin writes', async ({ request }) => {
   const prior = readSql<{ value_json: string; rev: number }>("SELECT value_json, rev FROM settings WHERE owner = 'brand' AND key = 't:webfetch'")
-  writeSql("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 't:webfetch', '\"docs.example.com\"', 9, 1, 'm_inhouse_before', 'r-before') ON CONFLICT (owner, key) DO UPDATE SET value_json = '\"docs.example.com\"', rev = 9")
+  writeSql("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 't:webfetch', '\"docs.example.com\"', 9, 1, 'm_admin_before', 'r-before') ON CONFLICT (owner, key) DO UPDATE SET value_json = '\"docs.example.com\"', rev = 9")
   try {
     expect(await brandValue(request, 't:webfetch')).toMatchObject({ key: 't:webfetch', value: 'docs.example.com', rev: 9 })
     const tech = (await call(request, admin, 'GET', '/api/settings/technical')).json.items.map((i: { key: string }) => i.key)

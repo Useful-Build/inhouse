@@ -18,11 +18,11 @@ import { readQuery, storesOf, writer } from '../db/handler-kit.ts'
 import type { ApiCtx } from '../db/handler-kit.ts'
 import type { ExportCaller } from '../../ops/export/export.ts'
 
-/** Who's asking: a person (an Admin) or the Inhouse team. The matrix rows (95, 96) let no service through. */
+/** Who's asking: a person (an Admin). The matrix rows (95, 96) let no service through. */
 function callerOf(c: ApiCtx): ExportCaller {
   const p = c.principal
-  if (p.kind === 'service') throw new Error('data export: a service reached a route its matrix row refuses')
-  return { kind: p.kind, memberId: p.memberId }
+  if (p.kind !== 'person') throw new Error('data export: a service reached a route its matrix row refuses')
+  return { kind: 'person', memberId: p.memberId }
 }
 
 const TOO_LARGE = () => apiError('conflict', { reason: 'too_large' })

@@ -3,7 +3,8 @@
 //     database's only active Admin when the replay pseudonymises them, so P2's last-Admin guard stops the restore;
 //  2. step 3b applies a re-invite or a restore after a removal, giving a removed member access back;
 //  3. a deletion logged inside the 60 s skew margin before the backup's point isn't replayed;
-//  4. with no active Admin left in the restored database, nobody can confirm (L5), or a removed Admin still can.
+//  4. with no active Admin left in the restored database, nobody can confirm (L5), or a removed Admin still can, or a
+//     retired team row can.
 import { applyD1Migrations, runInDurableObject } from 'cloudflare:test'
 import type { D1Migration } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
@@ -13,6 +14,7 @@ import { memberStore } from '../../../server/db/members.ts'
 import { openStores } from '../../../server/db/stores.ts'
 import type { PersonDataAnswer } from '../../../server/do/brand-agent/ports.ts'
 import { seedBrand } from '../../../server/seed/seed.ts'
+import { retiredKindRow } from '../../../server/testing/retired-kind.ts'
 import { planPersonDeletion, runPersonDeletion } from '../../delete/person.ts'
 import { addPerson } from '../../delete/test-support.ts'
 import { tables } from '../../tables/index.ts'
@@ -41,7 +43,7 @@ async function deletePerson(memberId: string, atMs: number): Promise<string> {
   return done.ok.runId
 }
 
-let ids: { admin: string; dana: string; leo: string; inhouse: string; yan: string }
+let ids: { admin: string; dana: string; leo: string; retired: string; yan: string }
 let record: RestoreRecord
 let marginRun: string
 
@@ -53,11 +55,13 @@ beforeAll(async () => {
   expect(await store.remove({ id: members.leo, ifRev: await rev(members.leo) }, at(T + 1, members.admin))).toHaveProperty('ok')
   // Dana is deleted 30 s before the backup's point: inside the skew margin.
   marginRun = await deletePerson(members.dana, B - 30_000)
+  // An active row of the retired `inhouse` kind, restored with the rest: never an Admin.
+  const retired = await retiredKindRow(e.DB, { subject: 'sub-retired', email: 'ops@inhouse.example.test', nowMs: B - 10 })
   const manifest = await backup({ db: e.DB, bucket: e.FILES, nowMs: B })
   // After the backup: Yan joins as an Admin (no row in the restored database), removes the seed's only Admin, who is
   // then deleted.
   const yan = (await addPerson(e.DB, { role: 'admin', status: 'active' }, members.admin, B + 1)).id
-  ids = { admin: members.admin, dana: members.dana, leo: members.leo, inhouse: members.inhouse, yan }
+  ids = { admin: members.admin, dana: members.dana, leo: members.leo, retired, yan }
   expect(await store.remove({ id: members.admin, ifRev: await rev(members.admin) }, at(B + 2, yan))).toHaveProperty('ok')
   for (const action of ['member.restored', 'member.reinvited'] as const) {
     await e.DB.prepare('INSERT INTO audit_log (at_ms, actor_id, action, target_kind, target_id, args_json, req_id) VALUES (?, ?, ?, ?, ?, ?, ?)')
@@ -87,11 +91,14 @@ it('replays a deletion logged inside the skew margin before the backup\'s point'
   expect(r.reconcile?.replay?.watermarkMs).toBe(B - SKEW_MARGIN_MS)
 })
 
-it('with no active Admin left, an Inhouse operator approves; the removed Admin can\'t (L5)', async () => {
-  const confirm = (approvedBy: string) => confirmRestore({ bucket: e.FILES, target: e.RESTORE_DB, restoreId: record.restoreId, at: at(B + 70, ids.inhouse), approvedBy })
-  expect(await confirm(ids.admin)).toMatchObject({ refused: 'not_admin' })
-  expect(await confirm(ids.yan)).toMatchObject({ refused: 'not_admin' })
-  expect(await confirm(ids.inhouse)).toMatchObject({ ok: { status: 'restored', reconcile: { confirm: { actorId: ids.inhouse, approvedBy: ids.inhouse } } } })
+it('with no active Admin left, the service row runs and approves it; the removed Admin and a retired team row can\'t (L5)', async () => {
+  const confirm = (actorId: string, approvedBy: string) => confirmRestore({ bucket: e.FILES, target: e.RESTORE_DB, restoreId: record.restoreId, at: at(B + 70, actorId), approvedBy })
+  for (const other of [ids.admin, ids.yan, ids.retired]) {
+    expect(await confirm(other, other), other).toMatchObject({ refused: 'not_admin' })
+    expect(await confirm(SYSTEM_MEMBER_ID, other), other).toMatchObject({ refused: 'not_admin' })
+    expect(await confirm(other, SYSTEM_MEMBER_ID), other).toMatchObject({ refused: 'not_admin' })
+  }
+  expect(await confirm(SYSTEM_MEMBER_ID, SYSTEM_MEMBER_ID)).toMatchObject({ ok: { status: 'restored', reconcile: { confirm: { actorId: SYSTEM_MEMBER_ID, approvedBy: SYSTEM_MEMBER_ID } } } })
 })
 
 it('applies SKEW_MARGIN_MS to BrandAgent recoveredAtMs and watermarkMs when recoveredAtMs < d1Point', async () => {
@@ -122,7 +129,7 @@ it('applies SKEW_MARGIN_MS to BrandAgent recoveredAtMs and watermarkMs when reco
 
   const doRecovery = B + 120_000
   const loggedAt = doRecovery - 30_000 // Inside the 60 s skew margin before DO recovery, well before B + 10 min backup.
-  const skewPerson = (await addPerson(e.DB, { role: 'member', status: 'active' }, ids.inhouse, T)).id
+  const skewPerson = (await addPerson(e.DB, { role: 'member', status: 'active' }, ids.yan, T)).id
   const laterBackup = await backup({ db: e.DB, bucket: e.FILES, nowMs: B + 600_000 })
   const runId = await (async () => {
     const plan = await planPersonDeletion({ db: e.DB, bucket: e.FILES, brandAgent: liveAgent as unknown as { personData(p: { personId: string; mode: 'count' | 'delete' }): Promise<PersonDataAnswer> }, at: at(loggedAt), clock: () => loggedAt, registry: doRegistry }, { memberId: skewPerson })

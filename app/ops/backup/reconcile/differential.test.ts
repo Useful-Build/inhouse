@@ -368,7 +368,7 @@ it('backup, live retention and person deletion, restore and replay converge acro
         expect(agentState(state.storage.sql)).toEqual(expectedAgent)
         await assertFts(e.RESTORE_DB, ftsChecks)
       }
-      const confirmed = await confirmRestore({ ...deps, at: at(AFTER + 120, members.inhouse), approvedBy: members.admin })
+      const confirmed = await confirmRestore({ ...deps, at: at(AFTER + 120, members.admin), approvedBy: members.admin })
       expect(confirmed).toMatchObject({ ok: { status: 'restored' } })
     })
   }), { numRuns: 4 })
@@ -432,7 +432,7 @@ it('topology agentPoint > d1Point converges across D1, R2, BrandAgent and FTS', 
     expect(await comparableHeld(e.RESTORE_DB)).toEqual(expected)
     expect(agentState(state.storage.sql)).toEqual(expectedAgent)
     await assertFts(e.RESTORE_DB, { chatKeep: ['c_live'], chatGone: ['c_early', 'c_late'], memGone: ['memearly', 'memlate'] })
-    expect(await confirmRestore({ ...deps, at: at(T2 + 30, members.inhouse), approvedBy: members.admin })).toMatchObject({ ok: { status: 'restored' } })
+    expect(await confirmRestore({ ...deps, at: at(T2 + 30, members.admin), approvedBy: members.admin })).toMatchObject({ ok: { status: 'restored' } })
   })
 })
 
@@ -495,7 +495,7 @@ it('topology Until deleted replays trash-only without deleting old live chats or
       expect(agentState(state.storage.sql)).toEqual(expectedAgent)
       await assertFts(e.RESTORE_DB, { chatKeep: ['cOldLive', 'cTrashEdge', 'cFileTrash'], chatGone: ['cTrashGone'], memGone: ['memFGone'] })
     }
-    expect(await confirmRestore({ ...deps, at: at(AFTER + 70, members.inhouse), approvedBy: members.admin })).toMatchObject({ ok: { status: 'restored' } })
+    expect(await confirmRestore({ ...deps, at: at(AFTER + 70, members.admin), approvedBy: members.admin })).toMatchObject({ ok: { status: 'restored' } })
   })
 })
 
@@ -550,7 +550,7 @@ it('topology busy DO recovery refuses replay_stopped until settled, then converg
     const deps = { bucket, target: e.RESTORE_DB, restoreId: record.restoreId, at: at(AFTER + 60), retentionSql: sql, runners: { BrandAgent: brandAgentRunner(instance) } }
     const refused = await reconcile(deps)
     expect(refused).toMatchObject({ refused: expect.stringMatching(/^replay_stopped: /), record: { status: 'restored_unreconciled' } })
-    expect(await confirmRestore({ ...deps, at: at(AFTER + 65, members.inhouse), approvedBy: members.admin })).toMatchObject({ refused: 'not_reconciled: audit' })
+    expect(await confirmRestore({ ...deps, at: at(AFTER + 65, members.admin), approvedBy: members.admin })).toMatchObject({ refused: 'not_reconciled: audit' })
 
     // Settle the busy chat and flush the ended turn, then re-run reconcile -> converges and confirms.
     sql.exec("UPDATE chat_state SET live_run_id = NULL WHERE chat_id = 'c_ret_busy'")
@@ -560,6 +560,6 @@ it('topology busy DO recovery refuses replay_stopped until settled, then converg
     expect(await comparableHeld(e.RESTORE_DB)).toEqual(expected)
     expect(agentState(sql)).toEqual(expectedAgent)
     await assertFts(e.RESTORE_DB, { chatKeep: ['cRetKeep'], chatGone: ['cRetBusy'] })
-    expect(await confirmRestore({ ...deps, at: at(AFTER + 80, members.inhouse), approvedBy: members.admin })).toMatchObject({ ok: { status: 'restored' } })
+    expect(await confirmRestore({ ...deps, at: at(AFTER + 80, members.admin), approvedBy: members.admin })).toMatchObject({ ok: { status: 'restored' } })
   })
 })

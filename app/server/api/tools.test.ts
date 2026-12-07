@@ -33,7 +33,7 @@ const row = (accountId: string, lastState: ConnectorAccountRow['lastState'], las
 describe('route C: the merge', () => {
   it('Shopify active, Slack active and connected by a member: both connected, Slack also a channel, nothing else', () => {
     const data = buildToolsData({
-      accounts: [acct('shopify:store', { connectedAt: inst(NOW - 3 * 86_400_000) }), acct('slack:workspace', { connectedAt: inst(NOW - 86_400_000), connectedBy: 'm_inhouse1' })],
+      accounts: [acct('shopify:store', { connectedAt: inst(NOW - 3 * 86_400_000) }), acct('slack:workspace', { connectedAt: inst(NOW - 86_400_000), connectedBy: 'm_admin1' })],
       rows: [], nowMs: NOW,
     })
     expect(data.connected).toEqual(['shopify', 'slack'])
@@ -42,7 +42,7 @@ describe('route C: the merge', () => {
     expect(data.catalog).toEqual([])
     expect(data.readDone).toBe(2)
     expect(data.channels.map(c => [c.key, c.since.ms])).toEqual([['slack', NOW - 86_400_000]])
-    expect(data.details.slack).toMatchObject({ accountId: 'slack:workspace', connectedBy: 'm_inhouse1', canDisconnect: true, paused: false, since: inst(NOW - 86_400_000) })
+    expect(data.details.slack).toMatchObject({ accountId: 'slack:workspace', connectedBy: 'm_admin1', canDisconnect: true, paused: false, since: inst(NOW - 86_400_000) })
     expect(data.details.shopify).toMatchObject({ paused: false })
     expect(data.details.shopify!.canDisconnect).toBeUndefined()
     expect(ToolsDataSchema.safeParse(data).success).toBe(true)
@@ -54,7 +54,7 @@ describe('route C: the merge', () => {
     expect(off.details).toEqual({})
     expect(off.catalog).toEqual([])
   })
-  it('a configured account the Inhouse team has not connected is in the catalog, not in connected', () => {
+  it('a configured account nobody has connected is in the catalog, not in connected', () => {
     const d = buildToolsData({ accounts: [acct('slack:workspace', { state: 'empty' })], rows: [], nowMs: NOW })
     expect(d.connected).toEqual([])
     expect(d.catalog).toEqual([{ k: 'slack', name: 'Slack', desc: 'Team conversations in the channels your Inhouse agent can see', need: 0, accountId: 'slack:workspace' }])
@@ -242,7 +242,6 @@ describe('route C: the merge', () => {
 
 // ---- Routes D and E ----
 
-const inhouse: Principal = { kind: 'inhouse', memberId: 'm_inhouse1', subject: 's', requestId: 'req-1', expMs: NOW + MIN }
 const admin: Principal = { kind: 'person', memberId: 'm_admin1', role: 'admin', subject: 's', requestId: 'req-1', expMs: NOW + MIN }
 const member: Principal = { kind: 'person', memberId: 'm_member1', role: 'member', subject: 's', requestId: 'req-1', expMs: NOW + MIN }
 
@@ -312,15 +311,14 @@ const errBody = async (res: Response) => ((await res.json()) as { error: { code:
 
 describe('the matrix rows (the lines in the PR body) refuse before the handler', () => {
   const rows = [
-    { method: 'GET', pattern: '/api/tools', class: 'technical', allow: ['member', 'admin', 'inhouse'] },
-    { method: 'PUT', pattern: '/api/tools/:accountId/paused', class: 'technical', allow: ['admin', 'inhouse'] },
-    { method: 'POST', pattern: '/api/tools/:accountId/disconnect', class: 'technical', allow: ['admin', 'inhouse'] },
+    { method: 'GET', pattern: '/api/tools', class: 'baseline', allow: ['member', 'admin'] },
+    { method: 'PUT', pattern: '/api/tools/:accountId/paused', class: 'baseline', allow: ['admin'] },
+    { method: 'POST', pattern: '/api/tools/:accountId/disconnect', class: 'baseline', allow: ['admin'] },
   ] as const
-  it('a Member is refused on D and E, and may read C; an Admin and Inhouse pass all three', () => {
+  it('a Member is refused on D and E, and may read C; an Admin passes all three', () => {
     const decide = (p: Principal, i: number) => 'ok' in checkAccess(p, rows[i]!, undefined, NOW)
     expect([0, 1, 2].map(i => decide(admin, i))).toEqual([true, true, true])
     expect([0, 1, 2].map(i => decide(member, i))).toEqual([true, false, false])
-    expect([0, 1, 2].map(i => decide(inhouse, i))).toEqual([true, true, true])
   })
   it('the real matrix carries exactly these three rows', () => {
     // The rows under /api/tools/connections are the connection routes' own (auth/matrix.test.ts pins them).
@@ -408,10 +406,10 @@ describe('route C reads the list view; D and E read the binding they act on', ()
     expect(listed.connected).toEqual(['shopify'])
     expect(viewCalls).toEqual(['view'])
     // The binding says Shopify isn't paused (the view says it is): pausing it is a change, so it writes its line.
-    const res = await h.setToolPaused(ctx(inhouse, 'PUT', '/api/tools/shopify:store/paused', { accountId: 'shopify:store' }, { paused: true }))
+    const res = await h.setToolPaused(ctx(admin, 'PUT', '/api/tools/shopify:store/paused', { accountId: 'shopify:store' }, { paused: true }))
     expect(res.status).toBe(200)
     expect(f.lines.map(l => l.line)).toEqual([{ action: 'tools.pause', accountId: 'shopify:store', paused: true }])
-    await h.disconnectTool(ctx(inhouse, 'POST', '/api/tools/slack:workspace/disconnect', { accountId: 'slack:workspace' }, {}))
+    await h.disconnectTool(ctx(admin, 'POST', '/api/tools/slack:workspace/disconnect', { accountId: 'slack:workspace' }, {}))
     expect(viewCalls, 'D and E never read the view').toEqual(['view'])
   })
 })
@@ -454,27 +452,27 @@ describe('route C handler', () => {
 
 describe('route D handler', () => {
   const put = (f: ReturnType<typeof fake>, p: Principal, id: string, body: unknown) => f.handlers.setToolPaused(ctx(p, 'PUT', `/api/tools/${id}/paused`, { accountId: id }, body))
-  it('Inhouse pauses by account id: the hub is called with it, one audit line, the new state answered', async () => {
+  it('an Admin pauses by account id: the hub is called with it, one audit line, the new state answered', async () => {
     const f = fake()
-    const res = await put(f, inhouse, 'slack:workspace', { paused: true })
+    const res = await put(f, admin, 'slack:workspace', { paused: true })
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ paused: true })
     expect(f.hubCalls).toEqual(['pause:slack:workspace:true'])
-    expect(f.lines).toEqual([{ at: { actorId: 'm_inhouse1', requestId: 'req-1', nowMs: NOW }, target: 'slack:workspace', line: { action: 'tools.pause', accountId: 'slack:workspace', paused: true } }])
+    expect(f.lines).toEqual([{ at: { actorId: 'm_admin1', requestId: 'req-1', nowMs: NOW }, target: 'slack:workspace', line: { action: 'tools.pause', accountId: 'slack:workspace', paused: true } }])
   })
   it('a repeat that changes nothing writes no line (pause when paused, resume when running), but still answers the state', async () => {
     const paused = fake({ slack: { paused: true } })
-    const again = await put(paused, inhouse, 'slack:workspace', { paused: true })
+    const again = await put(paused, admin, 'slack:workspace', { paused: true })
     expect([again.status, await again.json()]).toEqual([200, { paused: true }])
     expect(paused.lines).toEqual([])
     const running = fake()
-    expect((await put(running, inhouse, 'slack:workspace', { paused: false })).status).toBe(200)
+    expect((await put(running, admin, 'slack:workspace', { paused: false })).status).toBe(200)
     expect(running.lines).toEqual([])
     const resume = fake({ slack: { paused: true } })
-    await put(resume, inhouse, 'slack:workspace', { paused: false })
+    await put(resume, admin, 'slack:workspace', { paused: false })
     expect(resume.lines.map(l => l.line)).toEqual([{ action: 'tools.pause', accountId: 'slack:workspace', paused: false }])
   })
-  it('a Member that reached the handler is refused with no hub call and no line; an Admin pauses as the Inhouse team does', async () => {
+  it('a Member that reached the handler is refused with no hub call and no line; an Admin pauses', async () => {
     const f = fake()
     expect((await put(f, member, 'slack:workspace', { paused: true })).status).toBe(403)
     expect(f.hubCalls).toEqual([])
@@ -485,13 +483,13 @@ describe('route D handler', () => {
   })
   it('a connector key or unknown id is 404, a bad body is 400, a hub failure writes no line', async () => {
     const f = fake()
-    expect((await put(f, inhouse, 'slack', { paused: true })).status).toBe(404)
-    expect((await put(f, inhouse, 'zendesk:main', { paused: true })).status).toBe(404)
-    expect((await put(f, inhouse, 'slack:workspace', { paused: 'yes' })).status).toBe(400)
-    expect((await put(f, inhouse, 'slack:workspace', { paused: true, ifRev: 1 })).status).toBe(400)
+    expect((await put(f, admin, 'slack', { paused: true })).status).toBe(404)
+    expect((await put(f, admin, 'zendesk:main', { paused: true })).status).toBe(404)
+    expect((await put(f, admin, 'slack:workspace', { paused: 'yes' })).status).toBe(400)
+    expect((await put(f, admin, 'slack:workspace', { paused: true, ifRev: 1 })).status).toBe(400)
     expect(f.hubCalls).toEqual([])
     const bad = fake({ hubFails: { code: 'not_configured', message: 'm' } })
-    const res = await put(bad, inhouse, 'slack:workspace', { paused: true })
+    const res = await put(bad, admin, 'slack:workspace', { paused: true })
     expect([res.status, (await errBody(res)).reason]).toEqual([409, 'not_configured'])
     expect(bad.lines).toEqual([])
   })
@@ -499,10 +497,10 @@ describe('route D handler', () => {
 
 describe('route E handler', () => {
   const post = (f: ReturnType<typeof fake>, p: Principal, id: string, body: unknown = {}) => f.handlers.disconnectTool(ctx(p, 'POST', `/api/tools/${id}/disconnect`, { accountId: id }, body))
-  it('Inhouse disconnects Slack: the hub, the row write and one audit line; revoked is passed through true or false', async () => {
+  it('an Admin disconnects Slack: the hub, the row write and one audit line; revoked is passed through true or false', async () => {
     for (const revoked of [true, false]) {
       const f = fake({ revoked })
-      const res = await post(f, inhouse, 'slack:workspace')
+      const res = await post(f, admin, 'slack:workspace')
       expect(res.status).toBe(200)
       expect(await res.json()).toEqual({ revoked })
       expect(f.hubCalls).toEqual(['disconnect:slack:workspace'])
@@ -512,11 +510,11 @@ describe('route E handler', () => {
   })
   it('a failed login can be disconnected too', async () => {
     const f = fake({ slack: { state: 'failed' } })
-    expect((await post(f, inhouse, 'slack:workspace')).status).toBe(200)
+    expect((await post(f, admin, 'slack:workspace')).status).toBe(200)
   })
   it('Shopify is 409 not_disconnectable before any hub call or line', async () => {
     const f = fake()
-    const res = await post(f, inhouse, 'shopify:store')
+    const res = await post(f, admin, 'shopify:store')
     expect([res.status, (await errBody(res)).reason]).toEqual([409, 'not_disconnectable'])
     expect(f.hubCalls).toEqual([])
     expect(f.lines).toEqual([])
@@ -531,7 +529,7 @@ describe('route E handler', () => {
     ]
     for (const o of cases) {
       const f = fake(o)
-      const res = await post(f, inhouse, 'slack:workspace')
+      const res = await post(f, admin, 'slack:workspace')
       expect([res.status, (await errBody(res)).reason]).toEqual([409, 'not_connected'])
       expect(f.hubCalls).toEqual([])
       expect(f.lines).toEqual([])
@@ -540,12 +538,12 @@ describe('route E handler', () => {
   })
   it('a retry after a failed row write calls the hub again and finishes: the hub is disconnected, the row still says connected', async () => {
     const f = fake({ rowWriteFailsOnce: true })
-    await expect(post(f, inhouse, 'slack:workspace')).rejects.toThrow('D1 batch failed')
+    await expect(post(f, admin, 'slack:workspace')).rejects.toThrow('D1 batch failed')
     expect(f.hubCalls).toEqual(['disconnect:slack:workspace'])
     expect(f.lines).toEqual([])
     // What the hub and D1 hold now: the hub disconnected, the row not yet.
     const retry = fake({ slack: { state: 'disconnected' }, rows: [row('slack:workspace', 'connected', NOW - 5 * MIN)] })
-    const res = await post(retry, inhouse, 'slack:workspace')
+    const res = await post(retry, admin, 'slack:workspace')
     expect([res.status, await res.json()]).toEqual([200, { revoked: true }])
     expect(retry.hubCalls).toEqual(['disconnect:slack:workspace'])
     expect(retry.rowWrites).toEqual([{ accountId: 'slack:workspace', connector: 'slack' }])
@@ -553,21 +551,21 @@ describe('route E handler', () => {
   })
   it('a connecting row (a reconnect in flight) is 409 not_connected: no hub call, no line; a failed row still retries', async () => {
     const mid = fake({ slack: { state: 'disconnected' }, rows: [row('slack:workspace', 'connecting', NOW - MIN)] })
-    const res = await post(mid, inhouse, 'slack:workspace')
+    const res = await post(mid, admin, 'slack:workspace')
     expect([res.status, (await errBody(res)).reason]).toEqual([409, 'not_connected'])
     expect([mid.hubCalls, mid.lines, mid.rowWrites]).toEqual([[], [], []])
     const failed = fake({ slack: { state: 'disconnected' }, rows: [row('slack:workspace', 'failed', NOW - MIN)] })
-    expect((await post(failed, inhouse, 'slack:workspace')).status).toBe(200)
+    expect((await post(failed, admin, 'slack:workspace')).status).toBe(200)
     expect(failed.hubCalls).toEqual(['disconnect:slack:workspace'])
   })
   it('a retry after a failed first revoke records revoked: false, in the line and the answer, though the second hub call says true', async () => {
     const f = fake({ revoked: true, slack: { state: 'disconnected', revokeFailedAt: inst(NOW - 5 * MIN) }, rows: [row('slack:workspace', 'connected', NOW - 6 * MIN)] })
-    const res = await post(f, inhouse, 'slack:workspace')
+    const res = await post(f, admin, 'slack:workspace')
     expect([res.status, await res.json()]).toEqual([200, { revoked: false }])
     expect(f.lines.map(l => l.line)).toEqual([{ action: 'tools.disconnect', accountId: 'slack:workspace', revoked: false }])
     // A first-time disconnect of an account with an old failed revoke flag still reports the hub's answer.
     const first = fake({ revoked: true, slack: { revokeFailedAt: inst(NOW - 5 * MIN) } })
-    expect(await (await post(first, inhouse, 'slack:workspace')).json()).toEqual({ revoked: true })
+    expect(await (await post(first, admin, 'slack:workspace')).json()).toEqual({ revoked: true })
   })
   it('a Member is refused, an Admin disconnects, a key or unknown id is 404, a hub failure changes nothing', async () => {
     const refused = fake()
@@ -578,19 +576,19 @@ describe('route E handler', () => {
     expect((await post(byAdmin, admin, 'slack:workspace')).status).toBe(200)
     expect(byAdmin.lines.map(l => l.line)).toEqual([{ action: 'tools.disconnect', accountId: 'slack:workspace', revoked: true }])
     const f = fake()
-    expect((await post(f, inhouse, 'zendesk:main')).status).toBe(404)
-    expect((await post(f, inhouse, 'slack')).status).toBe(404)
-    expect((await post(f, inhouse, 'slack:workspace', { x: 1 })).status).toBe(400)
+    expect((await post(f, admin, 'zendesk:main')).status).toBe(404)
+    expect((await post(f, admin, 'slack')).status).toBe(404)
+    expect((await post(f, admin, 'slack:workspace', { x: 1 })).status).toBe(400)
     const bad = fake({ hubFails: { code: 'internal', message: 'm' } })
-    expect((await post(bad, inhouse, 'slack:workspace')).status).toBe(500)
+    expect((await post(bad, admin, 'slack:workspace')).status).toBe(500)
     expect(bad.lines).toEqual([])
     expect(bad.rowWrites).toEqual([])
   })
 })
 
-// Routes D and E take a connection's id (`mcp:<slug>`), an Admin or the Inhouse team. Ways it can fail:
+// Routes D and E take a connection's id (`mcp:<slug>`), an Admin's alone. Ways it can fail:
 // the "before" state read from anywhere but the hub's record (a line for a change that didn't happen, or none for one
-// that did); a connection with no credential "disconnected"; an Admin read as the Inhouse team; an unknown connection reaching
+// that did); a connection with no credential "disconnected"; the hub not told which Admin acts; an unknown connection reaching
 // the hub's write; a hub that can't read connections treated as one that can.
 describe('routes D and E on a connection (Stage 1 M4-T)', () => {
   const view = (over: Partial<ConnectionView> = {}): ConnectionView => ({
@@ -611,28 +609,28 @@ describe('routes D and E on a connection (Stage 1 M4-T)', () => {
   const put = (f: ReturnType<typeof fake>, p: Principal, body: unknown) => f.handlers.setToolPaused(ctx(p, 'PUT', '/api/tools/mcp:notes/paused', { accountId: 'mcp:notes' }, body))
   const post = (f: ReturnType<typeof fake>, p: Principal) => f.handlers.disconnectTool(ctx(p, 'POST', '/api/tools/mcp:notes/disconnect', { accountId: 'mcp:notes' }, {}))
 
-  it('pause: the hub\'s record is the before state, read as the Inhouse team; a change writes one line, a repeat none', async () => {
+  it('pause: the hub\'s record is the before state, read as the Admin; a change writes one line, a repeat none', async () => {
     const f = connFake(view())
-    const res = await put(f, inhouse, { paused: true })
+    const res = await put(f, admin, { paused: true })
     expect([res.status, await res.json()]).toEqual([200, { paused: true }])
-    expect(f.reads).toEqual([{ actor: { kind: 'inhouse', memberId: 'm_inhouse1' }, accountId: 'mcp:notes' }])
+    expect(f.reads).toEqual([{ actor: { memberId: 'm_admin1' }, accountId: 'mcp:notes' }])
     expect(f.hubCalls).toEqual(['pause:mcp:notes:true'])
     expect(f.lines.map(l => [l.target, l.line])).toEqual([['mcp:notes', { action: 'tools.pause', accountId: 'mcp:notes', paused: true }]])
     const again = connFake(view({ paused: true }))
-    expect((await put(again, inhouse, { paused: true })).status).toBe(200)
+    expect((await put(again, admin, { paused: true })).status).toBe(200)
     expect(again.lines).toEqual([])
   })
 
   it('disconnect: a connection holding a credential is disconnected, with its row and line; one with none is refused before the hub', async () => {
     const f = connFake(view())
-    const res = await post(f, inhouse)
+    const res = await post(f, admin)
     expect([res.status, await res.json()]).toEqual([200, { revoked: true }])
     expect(f.hubCalls).toEqual(['disconnect:mcp:notes'])
     expect(f.rowWrites).toEqual([{ accountId: 'mcp:notes', connector: 'mcp' }])
     expect(f.lines.map(l => l.line)).toEqual([{ action: 'tools.disconnect', accountId: 'mcp:notes', revoked: true }])
     for (const [over, reason] of [[{ path: 'none' }, 'not_disconnectable'], [{ state: 'waiting_key' }, 'not_connected'], [{ state: 'waiting_signin', path: 'signin' }, 'not_connected']] as const) {
       const g = connFake(view(over))
-      const r = await post(g, inhouse)
+      const r = await post(g, admin)
       expect([r.status, (await errBody(r)).reason], JSON.stringify(over)).toEqual([409, reason])
       expect(g.hubCalls).toEqual([])
       expect(g.lines).toEqual([])
@@ -641,20 +639,20 @@ describe('routes D and E on a connection (Stage 1 M4-T)', () => {
 
   it('an unknown connection is 404 and nothing is written; an Admin pauses and disconnects, read as an Admin', async () => {
     const none = connFake(null)
-    expect((await put(none, inhouse, { paused: true })).status).toBe(404)
-    expect((await post(none, inhouse)).status).toBe(404)
+    expect((await put(none, admin, { paused: true })).status).toBe(404)
+    expect((await post(none, admin)).status).toBe(404)
     expect(none.hubCalls).toEqual([])
     const f = connFake(view())
     expect((await put(f, admin, { paused: true })).status).toBe(200)
     expect((await post(f, admin)).status).toBe(200)
-    expect(f.reads).toEqual([{ actor: { kind: 'admin', memberId: 'm_admin1' }, accountId: 'mcp:notes' }, { actor: { kind: 'admin', memberId: 'm_admin1' }, accountId: 'mcp:notes' }])
+    expect(f.reads).toEqual([{ actor: { memberId: 'm_admin1' }, accountId: 'mcp:notes' }, { actor: { memberId: 'm_admin1' }, accountId: 'mcp:notes' }])
     expect(f.hubCalls).toEqual(['pause:mcp:notes:true', 'disconnect:mcp:notes'])
   })
 
   it('a gateway that can\'t read connections refuses a connection id (404), never acts on it blind', async () => {
     const f = connFake(view(), { noGet: true })
-    expect((await put(f, inhouse, { paused: true })).status).toBe(404)
-    expect((await post(f, inhouse)).status).toBe(404)
+    expect((await put(f, admin, { paused: true })).status).toBe(404)
+    expect((await post(f, admin)).status).toBe(404)
     expect(f.hubCalls).toEqual([])
   })
 })

@@ -1,7 +1,7 @@
 // Route 165: `POST /api/tools/connections/:id/signin/start`, on real D1 migrations with a
 // fake hub and the matrix's real decision on row 165. Every expected value is written by hand. Ways it can
 // fail, written first (each is a planted break):
-//  1. an Admin is refused, or held to a rule the Inhouse team isn't (a read first, a step of their own): the hub alone decides;
+//  1. an Admin is refused, or held to a rule the hub doesn't set (a read first, a step of their own): the hub alone decides;
 //  2. a Member or a service caller reaches the hub;
 //  3. the start is not written as the account's `tools.connect_start` line by who started it, or is written for a refusal;
 //  4. the hub's refusal is answered as success, or its text is echoed; a malformed hub answer is written.
@@ -47,13 +47,12 @@ function fakeHub(v: View | null, answer: HubResult<unknown> = { ok: true, value:
   return { hub, reads, starts }
 }
 
-let inhouse: Principal
+let firstAdmin: Principal
 let admin: () => Principal
 let member: Principal
 beforeAll(async () => {
   const s = `ih-si-${Math.random().toString(36).slice(2, 8)}`
-  const ih = await stores.members.resolveInhouse({ subject: s, email: `${s}@example.test`, requestId: reqId(), nowMs: T })
-  inhouse = { kind: 'inhouse', memberId: ih.memberId, subject: ih.subject, requestId: reqId(), expMs: 4_102_444_800_000 }
+  firstAdmin = personPrincipal(await person(stores, { email: `${s}@example.test`, subject: s, role: 'admin' }), 'admin')
   const k = Math.random().toString(36).slice(2, 8)
   const a = personPrincipal(await person(stores, { email: `a-si-${k}@example.test`, subject: `a-si-${k}`, role: 'admin' }), 'admin')
   admin = () => ({ ...a, requestId: reqId() })
@@ -73,19 +72,19 @@ async function start(hub: unknown, p: Principal, o: { id?: string } = {}) {
 const startLines = async (since: number) => (await linesSince(db, since)).filter(l => l.target_id === ID).map(l => [l.action, l.actor_id, JSON.parse(l.args_json)])
 
 describe('route 165, a connection\'s sign-in start', () => {
-  it('the Inhouse team starts it on any connection the hub takes: the authorize address and host, one start line by them', async () => {
+  it('an Admin starts it on any connection the hub takes: the authorize address and host, one start line by them', async () => {
     const f = fakeHub({ path: 'signin', state: 'live' })
     const since = await lastLineId(db)
-    const r = await start(f.hub, inhouse)
+    const r = await start(f.hub, firstAdmin)
     expect(r.status).toBe(200)
     expect(JSON.parse(r.body!)).toEqual(STARTED)
-    // The Inhouse team's start isn't read first: the hub alone decides.
+    // The start isn't read first: the hub alone decides.
     expect(f.reads).toEqual([])
-    expect(f.starts).toEqual([{ scope: { kind: 'server', job: 'tool_connections.signin', requestId: inhouse.requestId }, req: { actor: { kind: 'inhouse', memberId: mid(inhouse) }, accountId: ID } }])
-    expect(await startLines(since)).toEqual([['tools.connect_start', mid(inhouse), { accountId: ID }]])
+    expect(f.starts).toEqual([{ scope: { kind: 'server', job: 'tool_connections.signin', requestId: firstAdmin.requestId }, req: { actor: { memberId: mid(firstAdmin) }, accountId: ID } }])
+    expect(await startLines(since)).toEqual([['tools.connect_start', mid(firstAdmin), { accountId: ID }]])
   })
 
-  it('an Admin starts it as the Inhouse team does, on any connection the hub takes: not read first, the hub gets the Admin as actor (failure 1)', async () => {
+  it('another Admin starts it on any connection in any state the hub takes: not read first, the hub gets the Admin as actor (failure 1)', async () => {
     for (const v of [{ path: 'signin', state: 'waiting_signin' }, { path: 'signin', state: 'live' }, { path: 'key', state: 'waiting_key' }] as View[]) {
       const f = fakeHub(v)
       const since = await lastLineId(db)
@@ -94,7 +93,7 @@ describe('route 165, a connection\'s sign-in start', () => {
       expect(r.status, JSON.stringify(v)).toBe(200)
       expect(JSON.parse(r.body!)).toEqual(STARTED)
       expect(f.reads).toEqual([])
-      expect(f.starts).toEqual([{ scope: { kind: 'server', job: 'tool_connections.signin', requestId: p.requestId }, req: { actor: { kind: 'admin', memberId: mid(p) }, accountId: ID } }])
+      expect(f.starts).toEqual([{ scope: { kind: 'server', job: 'tool_connections.signin', requestId: p.requestId }, req: { actor: { memberId: mid(p) }, accountId: ID } }])
       expect(await startLines(since)).toEqual([['tools.connect_start', mid(p), { accountId: ID }]])
     }
   })
@@ -116,8 +115,8 @@ describe('route 165, a connection\'s sign-in start', () => {
   it('an unknown or malformed connection is 404; a hub refusal is its listed answer, echoes nothing and writes nothing (failures 3, 4)', async () => {
     const since = await lastLineId(db)
     expect((await start(fakeHub(null, refused('unknown_tool', 'unknown tool')).hub, admin())).status).toBe(404)
-    expect((await start(fakeHub(null, refused('unknown_tool', 'unknown tool')).hub, inhouse)).status).toBe(404)
-    expect((await start(fakeHub(null).hub, inhouse, { id: 'slack:workspace' })).status).toBe(404)
+    expect((await start(fakeHub(null, refused('unknown_tool', 'unknown tool')).hub, firstAdmin)).status).toBe(404)
+    expect((await start(fakeHub(null).hub, firstAdmin, { id: 'slack:workspace' })).status).toBe(404)
     const cases: [HubResult<never>, number, Record<string, unknown>][] = [
       [refused('connect_refused', 'connect refused by the provider: metadata_unreadable'), 400, { error: { code: 'invalid', reason: 'metadata_unreadable' } }],
       [refused('connect_refused', `connect refused by the provider: ${CANARY}`), 500, { error: { code: 'unknown' } }],
@@ -127,7 +126,7 @@ describe('route 165, a connection\'s sign-in start', () => {
       [refused('upstream_unavailable', CANARY), 503, { error: { code: 'unavailable' } }],
     ]
     for (const [answer, status, body] of cases) {
-      for (const p of [inhouse, admin()]) {
+      for (const p of [firstAdmin, admin()]) {
         const r = await start(fakeHub({ path: 'signin', state: 'waiting_signin' }, answer).hub, p)
         expect(r.status, JSON.stringify(answer)).toBe(status)
         expect(JSON.parse(r.body!)).toEqual(body)
@@ -135,7 +134,7 @@ describe('route 165, a connection\'s sign-in start', () => {
       }
     }
     // A malformed hub answer is a failure, never written.
-    await expect(start(fakeHub({ path: 'signin', state: 'waiting_signin' }, { ok: true, value: { authorizeUrl: '' } }).hub, inhouse)).rejects.toThrow()
+    await expect(start(fakeHub({ path: 'signin', state: 'waiting_signin' }, { ok: true, value: { authorizeUrl: '' } }).hub, firstAdmin)).rejects.toThrow()
     expect(await linesSince(db, since)).toEqual([])
   })
 })

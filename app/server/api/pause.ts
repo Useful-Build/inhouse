@@ -11,7 +11,7 @@ import type { Handler, HandlerContext } from '../routes.ts'
 const NoBody = z.object({}).strict()
 
 const actor = (c: HandlerContext): Actor | null =>
-  c.principal.kind === 'person' || c.principal.kind === 'inhouse' ? { kind: c.principal.kind, memberId: c.principal.memberId } : null
+  c.principal.kind === 'person' ? { kind: 'person', memberId: c.principal.memberId } : null
 
 /** Route 35, `GET /api/pause`. */
 export const getPause: Handler = async c => apiJson(await brandAgent(c.env).getPause())

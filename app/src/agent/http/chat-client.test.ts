@@ -306,7 +306,7 @@ describe('send, interrupt and stop', () => {
   test.each([
     ['a 401', refusal(401, 'unauthorized')],
     ['a 403 not invited', refusal(403, 'forbidden', { reason: 'not_invited' })],
-    ['a 403 Inhouse team account', refusal(403, 'forbidden', { reason: 'wrong_kind' })],
+    ['a 403 removed', refusal(403, 'forbidden', { reason: 'removed' })],
   ])('the run replay is not read when the first read was refused (%s): nothing after the refusal', async (_n, answer) => {
     const s = server({ 'GET /api/me': answer, 'GET /api/runs/active': { body: { runs: [] } } })
     const agent = new HttpAgent({ fetch: s.fetch })

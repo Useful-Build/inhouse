@@ -13,8 +13,8 @@ import { confirmed, readList, withList } from './snapshot'
 import { binding } from './testing/kit'
 
 const T = 1_800_000_000_000
-const connectorRecord = (): ConnectionRecord => ({ ...preparedRecord({ slug: 'orders', input: { transport: 'connector', connector: 'fixture-rest', settings: {} }, memberId: 'mem_test_inhouse', nowMs: T, after: null }), listed: true })
-const addressRecord = (): ConnectionRecord => ({ ...preparedRecord({ slug: 'helpdesk', input: binding(), memberId: 'mem_test_inhouse', nowMs: T, after: null }), listed: true })
+const connectorRecord = (): ConnectionRecord => ({ ...preparedRecord({ slug: 'orders', input: { transport: 'connector', connector: 'fixture-rest', settings: {} }, memberId: 'mem_test_first_admin', nowMs: T, after: null }), listed: true })
+const addressRecord = (): ConnectionRecord => ({ ...preparedRecord({ slug: 'helpdesk', input: binding(), memberId: 'mem_test_first_admin', nowMs: T, after: null }), listed: true })
 const tool = (name: string, readOnlyHint: boolean): Tool => ({ name, description: `${name} does a thing`, inputSchema: { type: 'object' }, annotations: { readOnlyHint } }) as Tool
 const stored = async (r: ConnectionRecord, tools: Tool[], marked: boolean) => withList(r, await readList({ tools, excluded: [], ttlMs: 60_000, era: 'modern' }, marked), { era: 'modern', ttlMs: 60_000 }, T)
 const confirmAs = (r: ConnectionRecord, name: string, mode: 'read' | 'write' | 'off') =>

@@ -1,7 +1,7 @@
 // Chat files (p3-design sections 3 and 8.5, routes 39 to 41). The chat is seeded straight into D1 (no route makes one yet:
 // W1's chat routes are still PR0's 503), so these run on the local test build and skip on a deployed one, as db.ts does.
 // Oracles: the matrix and design 8.5 (owner only for an attachment, another member's chat is 404, the Admin is no
-// exception, the Inhouse team never reads one (one door), the download's headers, HTML and SVG are never stored). Outputs (any person on the
+// exception, the download's headers, HTML and SVG are never stored). Outputs (any person on the
 // brand, BD11) need a file a container run saved, so they wait for PR 2 and the Q2 deployment.
 import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
@@ -14,7 +14,6 @@ import { NOT_SAVED_ANSWER, WRITE_OUTSIDE_CONTENT } from '../../test/scripted-mod
 const dana = actor('memberA')
 const leo = actor('memberB')
 const admin = actor('admin')
-const inhouse = actor('inhouse')
 const smoke = actor('smoke')
 test.describe.configure({ mode: 'serial' })
 
@@ -126,16 +125,6 @@ test('a chat that does not exist is 404 for an upload and a list', async ({ requ
   expectError(await upload(request, dana, 'e2e-att-no-such-chat', 'a.csv', 'a,1\n'), 404, 'not_found')
   expectError(await call(request, dana, 'GET', '/api/chats/e2e-att-no-such-chat/files'), 404, 'not_found')
   expectError(await call(request, dana, 'GET', '/api/files/f_AAAAAAAAAAAAAAAAAAAAAA'), 404, 'not_found')
-})
-
-test('the Inhouse team is refused the list, the file and an upload (one door)', async ({ request }) => {
-  const chatId = await seedChat(request, dana)
-  const up = await upload(request, dana, chatId, 'for-support.csv', 'z,3\n')
-  expect(up.status).toBe(201)
-  expectError(await call(request, inhouse, 'GET', `/api/chats/${chatId}/files`), 403, 'forbidden')
-  expectError(await call(request, inhouse, 'GET', `/api/files/${up.json.fileId}`), 403, 'forbidden')
-  // Route 39 is for the two member roles.
-  expectError(await upload(request, inhouse, chatId, 'x.csv', 'x\n'), 403, 'forbidden')
 })
 
 test('HTML is kept with the no-network CSP stamped in and SVG cleaned; a GIF and a bad name are refused', async ({ request }) => {

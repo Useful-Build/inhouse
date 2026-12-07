@@ -158,8 +158,8 @@ export const EXACT_ROWS: Record<string, SettingRow> = {
   // The brand's web switches, an Admin's to flip (a stored row keeps its value, since rows are keyed by owner and key and
   // the scope comes from here). Web search is on only when stored
   // true (`webSearchOn`; new brands seed it on in `server/seed/brand.ts`, so existing brands without a row stay off);
-  // reading web pages is on unless set to false (`webFetchOn`). Which hosts a page may come from stays the
-  // Inhouse team's (`t:webfetch_mode`, which alone can set `open`). The host list `t:webfetch` is an Admin's
+  // reading web pages is on unless set to false (`webFetchOn`). Which hosts a page may come from is a
+  // technical setting (`t:webfetch_mode`, which alone can set `open`), an Admin's on route 12. The host list `t:webfetch` is an Admin's
   // too, since the default is the list (`webFetchMode`) and an Admin adds the sites the brand's agent may read. A row saved
   // earlier keeps its value (rows are keyed by owner and key, so the move needs no migration).
   't:websearch': safe('brand', bool),

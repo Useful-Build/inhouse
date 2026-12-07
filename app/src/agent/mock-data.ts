@@ -44,8 +44,8 @@ export const idOfBy = (by: string, known: ReadonlySet<string>, unknown: (by: str
   unknown(by)
   return ME_ID
 }
-/** The member id of whoever the sample audit log names; an actor that isn't a sample person (the system) is `m_inhouse-team`. */
-const actorIdOf = (who: string) => ID_BY_NAME.get(who) ?? 'm_inhouse-team'
+/** The member id of whoever the sample audit log names; an actor that isn't a sample person (the system) is `m_sample-system`. */
+const actorIdOf = (who: string) => ID_BY_NAME.get(who) ?? 'm_sample-system'
 /** The brand's rules name an approver by member id, or `anyone`. */
 export const APPROVAL_RULES: Omit<ApprovalRule, 'rev'>[] = people.approvalRules.map(r => {
   const approver = r.approver === 'Anyone who approves' ? 'anyone' : ID_BY_NAME.get(r.approver)

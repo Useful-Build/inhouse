@@ -2,17 +2,16 @@
 // `skill_save` tool. Oracles are the decisions' text, written out here and never read from the server's rows:
 //  - a member or an admin makes a skill in a chat; it's theirs alone ("Just me") at once (no approval), listed after
 //    ours with its maker's name, and its frontmatter is dropped;
-//  - a private skill is seen by its maker and admins only (another member and the Inhouse team get nothing of it, not
+//  - a private skill is seen by its maker and admins only (another member gets nothing of it, not
 //    even a 403); a person's click shares it with the team (route 87, at its rev) or takes it back: its maker or an admin;
 //  - only its maker changes it in a chat, and only while it's private; nobody changes a team skill in a chat;
 //  - its maker or an admin deletes it (route 85, at its rev); another member can't;
-//  - the Inhouse team reads the skills list (route 79 is technical) but never a skill's full text (route 84 is brand data,
-//    one door), and changes, shares or deletes none; a token for another brand's app is refused;
+//  - a token for another Access app is refused;
 //  - each write leaves one audit line that holds the skill's id only, never its name or text.
 // The chat part needs containers (the per-PR deployment); the rest seeds its rows in the local D1.
 import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
-import { actor, audOf, call, expectError, mint } from './kit.ts'
+import { actor, call, expectError, mint, OTHER_AUD } from './kit.ts'
 import type { Actor } from './kit.ts'
 import { auditMax, expectOneLine, readSql, writeSql } from './db.ts'
 import { answerOf, createChat, needsContainer, send, textOf } from './chat-kit.ts'
@@ -23,7 +22,6 @@ import { randomBytes } from 'node:crypto'
 const dana = actor('memberA')
 const leo = actor('memberB')
 const admin = actor('admin')
-const inhouse = actor('inhouse')
 test.describe.configure({ mode: 'serial' })
 
 const OURS = ['pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse']
@@ -71,13 +69,10 @@ test.describe('routes (seeded in the local D1)', () => {
     expectError(await call(request, leo, 'GET', '/api/skills/e2e-no-such-skill'), 404, 'not_found')
   })
 
-  test('the Inhouse team reads the list, never a skill\'s text, and deletes nothing; another brand\'s token is refused', async ({ request }) => {
+  test('a token for another Access app is refused on the list, a skill\'s text and a delete', async ({ request }) => {
     const id = seed('e2e-grant-skill', await memberIdOf(request, dana))
-    expect((await list(request, inhouse)).find(s => s.n === 'e2e-grant-skill')).toMatchObject({ canChange: false })
-    expectError(await call(request, inhouse, 'GET', '/api/skills/e2e-grant-skill'), 403, 'forbidden')
-    expectError(await del(request, inhouse, id, 1), 403, 'forbidden')
-    // A token minted for another app's audience (another brand's Access app) never reaches the routes.
-    const foreign = await mint(dana, { aud: audOf('inhouse') })
+    // A token minted for another Access app's audience never reaches the routes.
+    const foreign = await mint(dana, { aud: OTHER_AUD })
     for (const [method, path] of [['GET', '/api/skills'], ['GET', '/api/skills/e2e-grant-skill'], ['POST', `/api/skills/brand/${id}/delete`]] as const) {
       const r = await call(request, dana, method, path, { token: foreign, ...(method === 'POST' ? { json: { ifRev: 1 } } : {}) })
       expect([401, 403], `${method} ${path}`).toContain(r.status)
@@ -105,7 +100,7 @@ test.describe('routes (seeded in the local D1)', () => {
     expect(names).not.toContain('e2e-delete-b')
   })
 
-  test('a private skill is its maker\'s and the admins\' to see; another member and the Inhouse team get nothing of it', async ({ request }) => {
+  test('a private skill is its maker\'s and the admins\' to see; another member gets nothing of it', async ({ request }) => {
     const id = seed('e2e-private-skill', await memberIdOf(request, dana), 'private')
     for (const who of [dana, admin]) {
       expect((await list(request, who)).find(s => s.n === 'e2e-private-skill')).toMatchObject({ visibility: 'private', canChange: true })
@@ -115,18 +110,13 @@ test.describe('routes (seeded in the local D1)', () => {
     expectError(await call(request, leo, 'GET', '/api/skills/e2e-private-skill'), 404, 'not_found')
     expectError(await del(request, leo, id, 1), 404, 'not_found')
     expectError(await share(request, leo, id, 'team', 1), 404, 'not_found')
-    expect((await list(request, inhouse)).map(s => s.n)).not.toContain('e2e-private-skill')
-    const r = await call(request, inhouse, 'GET', '/api/skills/e2e-private-skill')
-    expectError(r, 403, 'forbidden')
-    expect(r.text).not.toContain(SECRET)
   })
 
-  test('sharing (route 87): its maker shares it at the rev they saw, an admin takes it back; each change one line holding the id only; a stale rev is a conflict; the Inhouse team never', async ({ request }) => {
+  test('sharing (route 87): its maker shares it at the rev they saw, an admin takes it back; each change one line holding the id only; a stale rev is a conflict', async ({ request }) => {
     const danaId = await memberIdOf(request, dana)
     const id = seed('e2e-share-skill', danaId, 'private')
     let mark = auditMax()
     expect((await share(request, dana, id, 'team', 9)).status).toBe(409)
-    expectError(await share(request, inhouse, id, 'team', 1), 403, 'forbidden')
     expect(readSql<{ n: number }>("SELECT count(*) AS n FROM audit_log WHERE id > ? AND action LIKE 'brand_skill.%'", mark)[0]!.n).toBe(0)
     const on = await share(request, dana, id, 'team', 1)
     expect(on.status, on.text).toBe(200)

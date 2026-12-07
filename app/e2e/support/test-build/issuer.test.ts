@@ -1,6 +1,6 @@
 // The test issuer's test side under the `ship` workflow's test-build mode (SHIP=1): no key from playwright.config.ts,
-// only TEST_ISSUER_PRIVATE_JWK_FILE, BASE_URL and TEST_BUILD_INHOUSE_URL. Ways it could fail: signing with a key other
-// than the file's, a wrong iss or aud, a token without the file's kid, origins that ignore the environment.
+// only TEST_ISSUER_PRIVATE_JWK_FILE and BASE_URL. Ways it could fail: signing with a key other than the file's, a wrong
+// iss or aud, a token without the file's kid, an origin that ignores the environment, a config still in the two-app shape.
 import { generateKeyPairSync, randomUUID } from 'node:crypto'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -22,39 +22,40 @@ function shipKey(extra: Partial<JWK> = {}) {
 afterEach(() => vi.unstubAllEnvs())
 
 describe('signIn from TEST_ISSUER_PRIVATE_JWK_FILE alone', () => {
-  for (const app of ['brand', 'inhouse'] as const) {
-    test(`signs for ${app} with the file's key, the test issuer and that app's aud`, async () => {
-      const { kid, file, publicJwk } = shipKey()
-      vi.stubEnv('INHOUSE_TEST_ISSUER_PRIVATE_JWK', '')
-      vi.stubEnv('TEST_ISSUER_PRIVATE_JWK_FILE', file)
-      const { 'Cf-Access-Jwt-Assertion': jwt } = await signIn('admin-1', app)
-      const aud = testAccessConfig().apps.find(a => a.name === app)!.aud
-      const { payload } = await jwtVerify(jwt, await importJWK(publicJwk, 'RS256'), { issuer: TEST_ISSUER, audience: aud })
-      expect(payload.email).toBe('admin-1@example.test')
-      expect(decodeProtectedHeader(jwt)).toMatchObject({ alg: 'RS256', kid })
-    })
-  }
+  test("signs with the file's key, the test issuer and the one app's aud", async () => {
+    const { kid, file, publicJwk } = shipKey()
+    vi.stubEnv('INHOUSE_TEST_ISSUER_PRIVATE_JWK', '')
+    vi.stubEnv('TEST_ISSUER_PRIVATE_JWK_FILE', file)
+    const { 'Cf-Access-Jwt-Assertion': jwt } = await signIn('admin-1')
+    const { payload } = await jwtVerify(jwt, await importJWK(publicJwk, 'RS256'), { issuer: TEST_ISSUER, audience: testAccessConfig().aud })
+    expect(payload.email).toBe('admin-1@example.test')
+    expect(decodeProtectedHeader(jwt)).toMatchObject({ alg: 'RS256', kid })
+  })
   test('refuses a JWK file without a kid', async () => {
     const { file } = shipKey({ kid: undefined })
     vi.stubEnv('TEST_ISSUER_PRIVATE_JWK_FILE', file)
-    await expect(signIn('admin-1', 'brand')).rejects.toThrow(/kid/)
+    await expect(signIn('admin-1')).rejects.toThrow(/kid/)
   })
 })
 
 describe('appOrigin', () => {
-  test('takes BASE_URL for brand and TEST_BUILD_INHOUSE_URL for inhouse when set', () => {
+  test('takes BASE_URL when set', () => {
     vi.stubEnv('BASE_URL', 'http://brand.localhost:9999/')
-    vi.stubEnv('TEST_BUILD_INHOUSE_URL', 'http://inhouse.localhost:9998')
-    expect(appOrigin('brand')).toBe('http://brand.localhost:9999')
-    expect(appOrigin('inhouse')).toBe('http://inhouse.localhost:9998')
+    expect(appOrigin()).toBe('http://brand.localhost:9999')
   })
   test("is wrangler.test.jsonc's origin on port 8787 by default", () => {
     vi.stubEnv('BASE_URL', '')
-    vi.stubEnv('TEST_BUILD_INHOUSE_URL', '')
     vi.stubEnv('E2E_TEST_BUILD_PORT', undefined)
-    expect(appOrigin('brand')).toBe('http://brand.localhost:8787')
-    expect(appOrigin('inhouse')).toBe('http://inhouse.localhost:8787')
+    expect(appOrigin()).toBe('http://brand.localhost:8787')
   })
+})
+
+test("testAccessConfig is the one app on this run's port: no apps list", () => {
+  vi.stubEnv('E2E_TEST_BUILD_PORT', '9001')
+  const access = testAccessConfig()
+  expect(Object.keys(access).sort()).toEqual(['aud', 'origin', 'serviceTokens', 'teamDomain'])
+  expect(access.origin).toBe('http://brand.localhost:9001')
+  expect(access.aud).toMatch(/^[0-9a-f]{64}$/)
 })
 
 test('stripJsonc keeps // and /* inside strings and drops comments outside them', () => {

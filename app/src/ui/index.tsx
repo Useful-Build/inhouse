@@ -123,7 +123,7 @@ export function Avatar({ who, size = 24, fontSize = Math.round(size * 0.42), css
   const st = useAgentState()
   const me = userName({ agent: st, data })
   const m = memberFor(data, who, me)
-  // A Member may not list the team (can.viewMembers), so the signed-in person's own photo also comes from `me()`.
+  // The members list may not be read yet, so the signed-in person's own photo also comes from `me()`.
   const photo = pickPhoto(m ? photoOf(data, m.id) : null, !!m && m.id === data.meta.currentUser.id, agent.me()?.photoUrl)
   const name = m ? (m.id === data.meta.currentUser.id ? me : m.name) : who
   return (

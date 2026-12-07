@@ -44,9 +44,8 @@ const handlers = (gateway: ToolsGateway, s: Stores) => toolsHandlers(() => ({ ga
 const call = (s: Stores, p: Principal, method: string, path: string, params: Record<string, string>, body?: unknown) =>
   ({ ...ctx(s, p, { method, path, params, body, nowMs: T }).c }) as unknown as HandlerContext
 
-async function inhouse(): Promise<Principal> {
-  const id = await stores.members.resolveInhouse({ subject: `ih-${uniq()}`, email: `ih-${uniq()}@example.test`, requestId: reqId(), nowMs: T })
-  return { kind: 'inhouse', memberId: id.memberId, subject: id.subject, requestId: reqId(), expMs: 4_102_444_800_000 }
+async function anAdmin(): Promise<Principal> {
+  return personPrincipal(await person(stores, { email: `ad-${uniq()}@example.test`, subject: `sad-${uniq()}`, role: 'admin' }), 'admin')
 }
 const row = () => db.prepare('SELECT * FROM connector_accounts WHERE account_id = ?').bind(SLACK).first<Record<string, unknown>>()
 
@@ -54,7 +53,7 @@ beforeEach(async () => { await db.prepare('DELETE FROM connector_accounts').run(
 
 describe('the adapter on the real store', () => {
   it('list maps the row to the page fields', async () => {
-    const p = await inhouse()
+    const p = await anAdmin()
     const mid = (p as { memberId: string }).memberId
     await stores.connectors.connectEnded(SLACK, 'slack', 'ok', 'connected', { actorId: mid, requestId: reqId(), nowMs: T })
     expect(await toolsAccounts(stores.connectors, stores.permissions).list()).toEqual([
@@ -63,11 +62,11 @@ describe('the adapter on the real store', () => {
   })
 
   it('route C lists a connecting row as being connected, from the real table', async () => {
-    const p = await inhouse()
+    const p = await anAdmin()
     const mid = (p as { memberId: string }).memberId
     await stores.connectors.connectStarted(SLACK, 'slack', { actorId: mid, requestId: reqId(), nowMs: T - 60_000 })
     const h = hub({ state: 'empty' })
-    const res = await handlers(h.gateway, stores).listTools(call(stores, await inhouse(), 'GET', '/api/tools', {}))
+    const res = await handlers(h.gateway, stores).listTools(call(stores, await anAdmin(), 'GET', '/api/tools', {}))
     const data = (await res.json()) as { beingConnected: string[]; catalog: { k: string }[] }
     expect([res.status, data.beingConnected, data.catalog.map(c => c.k)]).toEqual([200, ['slack'], []])
   })
@@ -77,7 +76,7 @@ describe('Stage 1 M2-I: route C says which tools the agent may act on, from the 
   it('Slack acts while slack.channel.post is enabled, and not once it is turned off or before it was ever set', async () => {
     const h = hub()
     const acts = async () => {
-      const res = await handlers(h.gateway, stores).listTools(call(stores, await inhouse(), 'GET', '/api/tools', {}))
+      const res = await handlers(h.gateway, stores).listTools(call(stores, await anAdmin(), 'GET', '/api/tools', {}))
       return ((await res.json()) as { details: Record<string, { acts?: boolean }> }).details.slack?.acts
     }
     const set = (enabled: boolean) => runBatch(db, [setCeilingStmt({ operation: 'slack.channel.post', enabled, perDayMax: 5, actorId: 'm_test', nowMs: T })])
@@ -96,7 +95,7 @@ describe('Stage 1 M2-I: route C says which tools the agent may act on, from the 
 
 describe('route D writes its line and nothing else', () => {
   it('a pause that changes the state writes one tools.pause line on the connector and no row', async () => {
-    const p = await inhouse()
+    const p = await anAdmin()
     const mid = (p as { memberId: string }).memberId
     const h = hub()
     const before = await lastLineId(db)
@@ -110,7 +109,7 @@ describe('route D writes its line and nothing else', () => {
   })
 
   it('a repeat (the hub already paused) writes no line', async () => {
-    const p = await inhouse()
+    const p = await anAdmin()
     const before = await lastLineId(db)
     const res = await handlers(hub({ paused: true }).gateway, stores).setToolPaused(call(stores, p, 'PUT', `/api/tools/${SLACK}/paused`, { accountId: SLACK }, { paused: true }))
     expect(res.status).toBe(200)
@@ -120,7 +119,7 @@ describe('route D writes its line and nothing else', () => {
 
 describe('route E: the row change and its line are one batch', () => {
   it('disconnect upserts the row (disconnected, who, when, rev + 1) and writes one tools.disconnect line', async () => {
-    const p = await inhouse()
+    const p = await anAdmin()
     const mid = (p as { memberId: string }).memberId
     await stores.connectors.connectEnded(SLACK, 'slack', 'ok', 'connected', { actorId: mid, requestId: reqId(), nowMs: T - 1000 })
     const before = await lastLineId(db)
@@ -135,7 +134,7 @@ describe('route E: the row change and its line are one batch', () => {
   })
 
   it('a broken audit insert rolls the row back, and the retry then writes the row and one line once', async () => {
-    const p = await inhouse()
+    const p = await anAdmin()
     const mid = (p as { memberId: string }).memberId
     await stores.connectors.connectEnded(SLACK, 'slack', 'ok', 'connected', { actorId: mid, requestId: reqId(), nowMs: T - 1000 })
     const before = await lastLineId(db)

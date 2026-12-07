@@ -10,7 +10,6 @@ import type { AuditRow } from './db.ts'
 
 const admin = actor('admin')
 const dana = actor('memberA')
-const alex = actor('inhouse')
 test.describe.configure({ mode: 'serial' })
 
 interface Line { id: number; at: { iso: string; ms: number }; actorId: string; who: string; what: string; detail: string }
@@ -115,7 +114,6 @@ test('a write refused or changing nothing leaves no line: a stale ifRev, a bad b
   expectError(await call(request, dana, 'PUT', '/api/settings/personal/stage', { json: { value: 'Act', ifRev: 0 } }), 404, 'not_found', 'wrong_scope')
   // A refusal by role or by owner.
   expectError(await call(request, dana, 'PUT', `/api/settings/brand/${encodeURIComponent(brandKey)}`, { json: { value: true, ifRev: brandRev } }), 403, 'forbidden')
-  expectError(await call(request, alex, 'PUT', `/api/settings/personal/${encodeURIComponent(key)}`, { json: { value: true, ifRev: 0 } }), 403, 'forbidden')
   // Removing a photo that isn't there changes nothing and logs nothing.
   expect((await call(request, dana, 'DELETE', '/api/photo')).status).toBe(200)
   expect((await call(request, dana, 'DELETE', '/api/photo')).status).toBe(200)

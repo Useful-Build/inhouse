@@ -2,7 +2,7 @@
 // index, so the Node project tests them without workerd. oauth/gateway.ts re-exports them; oauth/entry.ts is the
 // WorkerEntrypoint over them.
 // - `scope.kind` must be `server` on every method (the runner's `run` scope is refused before anything is read).
-// - Every request is parsed strictly (index/schemas.ts), its actor an Admin or the Inhouse team. Who may call which method
+// - Every request is parsed strictly (index/schemas.ts), its actor an Admin. Who may call which method
 //   is the product's access matrix; the hub takes either actor on every method.
 // - Prepare writes the record, then the index; remove tombstones the record, then takes the index entry out (index.ts).
 // - The methods later packages own delegate to `hooks.ts`'s `methodHooks`, which answer `not_built` until filled.

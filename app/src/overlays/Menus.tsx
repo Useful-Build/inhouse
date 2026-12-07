@@ -19,7 +19,7 @@ import { SUPPORT_EMAIL, SUPPORT_NAME } from '../../shared/support-contact'
 
 type Notice = AgentNotification & { go: () => void }
 /** A role as the menu names it. */
-const ROLE_NAMES = { admin: 'Admin', member: 'Member', inhouse: 'Inhouse team' } as const
+const ROLE_NAMES = { admin: 'Admin', member: 'Member' } as const
 
 /** The bell's notifications, newest first, as the agent sends them. Opening one marks it read; Mark all as read marks every one listed now. */
 // oxlint-disable-next-line react/only-export-components -- the top bar reads the unread count for the bell's name.

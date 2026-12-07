@@ -23,7 +23,8 @@ export interface At {
 
 export interface MemberRow {
   id: string
-  kind: 'person' | 'inhouse' | 'service'
+  /** A stored row may still carry the retired kind `inhouse` until its migration; no query here reads one as a person. */
+  kind: 'person' | 'service'
   role: MemberRole | null
   status: MemberStatus
   name: string | null
@@ -136,7 +137,6 @@ export interface MemberStoreDeps {
 }
 
 type PersonPrincipal = Omit<Extract<Principal, { kind: 'person' }>, 'expMs'>
-type InhouseIdentity = Omit<Extract<Principal, { kind: 'inhouse' }>, 'expMs'>
 
 export function memberStore({ db, hook = s => s }: MemberStoreDeps) {
   /** The batch with every audit insert passed through the test hook (the identity outside tests). */
@@ -146,7 +146,7 @@ export function memberStore({ db, hook = s => s }: MemberStoreDeps) {
     const r = await row(id)
     return r && r.kind === 'person' ? r : null
   }
-  const bySubject = (kind: 'person' | 'inhouse', subject: string) => first<MemberRow>(db, stmt('SELECT * FROM members WHERE kind = ? AND subject = ?', kind, subject))
+  const bySubject = (subject: string) => first<MemberRow>(db, stmt("SELECT * FROM members WHERE kind = 'person' AND subject = ?", subject))
 
   const personAnswer = (r: MemberRow, requestId: string): { ok: PersonPrincipal } | { refused: SignInRefusal } => {
     if (r.status === 'removed') return { refused: 'removed' }
@@ -156,7 +156,7 @@ export function memberStore({ db, hook = s => s }: MemberStoreDeps) {
 
   /** Answers from the row bound to this subject, read once more (another request may have bound it first). */
   const answerBySubject = async (signIn: SignIn) => {
-    const again = await bySubject('person', signIn.subject)
+    const again = await bySubject(signIn.subject)
     return again ? personAnswer(again, signIn.requestId) : ({ refused: 'not_invited' } as const)
   }
 
@@ -166,7 +166,7 @@ export function memberStore({ db, hook = s => s }: MemberStoreDeps) {
     async resolvePerson(signIn: SignIn): Promise<{ ok: PersonPrincipal } | { refused: SignInRefusal }> {
       const at: At = { actorId: '', requestId: signIn.requestId, nowMs: signIn.nowMs }
       // 1. A person row with this subject.
-      const bound = await bySubject('person', signIn.subject)
+      const bound = await bySubject(signIn.subject)
       if (bound) {
         if (bound.status !== 'invited') return personAnswer(bound, signIn.requestId)
         // Re-invited after removal, the same identity signing in again: restore it.
@@ -177,9 +177,6 @@ export function memberStore({ db, hook = s => s }: MemberStoreDeps) {
         ])
         return answerBySubject(signIn)
       }
-      // 4 (first): a subject bound to an Inhouse or service row never signs in on the brand app.
-      const other = await first<{ id: string }>(db, stmt("SELECT id FROM members WHERE kind <> 'person' AND subject = ?", signIn.subject))
-      if (other) return { refused: 'wrong_kind' }
       const invite = await first<MemberRow>(db, stmt("SELECT * FROM members WHERE kind = 'person' AND status = 'invited' AND email_norm = ?", signIn.email))
       if (!invite) return { refused: 'not_invited' }
       if (invite.subject === null) {
@@ -209,26 +206,6 @@ export function memberStore({ db, hook = s => s }: MemberStoreDeps) {
         auditInsert({ atMs: at.nowMs, actorId: newId, args: { action: 'member.bound', memberId: newId, replaces: invite.id }, target: { kind: 'member', id: newId }, requestId: at.requestId }, memberGuard(newId, newStamp)),
       ])
       return answerBySubject(signIn)
-    },
-
-    async resolveInhouse(signIn: SignIn): Promise<InhouseIdentity> {
-      const found = await bySubject('inhouse', signIn.subject)
-      if (found) return { kind: 'inhouse', memberId: found.id, subject: signIn.subject, requestId: signIn.requestId }
-      const id = newMemberId()
-      const stamp = writeStamp(signIn.requestId)
-      // Use the email local part as the initial display name on first sign-in.
-      const name = signIn.email.split('@')[0].slice(0, 80) || 'Inhouse team'
-      await write([
-        stmt(
-          `INSERT INTO members (id, kind, role, status, name, email_norm, subject, created_at_ms, req_id)
-           SELECT ?, 'inhouse', NULL, 'active', ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM members WHERE kind = 'inhouse' AND subject = ?)`,
-          id, name, signIn.email, signIn.subject, signIn.nowMs, stamp, signIn.subject,
-        ),
-        auditInsert({ atMs: signIn.nowMs, actorId: id, args: { action: 'inhouse.first_sign_in', memberId: id }, target: { kind: 'member', id }, requestId: signIn.requestId }, memberGuard(id, stamp)),
-      ])
-      const now = await bySubject('inhouse', signIn.subject)
-      if (!now) throw new Error('resolveInhouse: no row after the insert')
-      return { kind: 'inhouse', memberId: now.id, subject: signIn.subject, requestId: signIn.requestId }
     },
 
     async serviceMember(name: 'smoke'): Promise<string> {

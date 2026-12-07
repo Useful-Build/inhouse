@@ -1,5 +1,5 @@
 // Team memory approval (P6a acceptance 4 to 6, routes 77 and 78). A waiting team fact becomes active only when an Admin
-// approves that exact revision (never the Inhouse team: one door); rejecting makes it forgotten. Oracles are the
+// approves that exact revision; rejecting makes it forgotten. Oracles are the
 // plan's text, written out here and never read from the server's rows: the fixtures are seeded into D1 against migration
 // 0140's columns (no route makes a fact), and every expected status, rev and audit detail is a literal. The spec runs on
 // the local test build; the one case that needs the agent to reword a fact also needs containers (E2E_WATCH_BUILD).
@@ -15,7 +15,6 @@ import { MEMORY_REWORD_TEAM_ID, MEMORY_REWORD_TEAM_TEXT } from '../../test/scrip
 
 const dana = actor('memberA')
 const admin = actor('admin')
-const inhouse = actor('inhouse')
 test.describe.configure({ mode: 'serial' })
 
 const mid = () => `mem_${randomBytes(16).toString('base64url')}`
@@ -23,7 +22,7 @@ const stamp = Date.now().toString(36)
 const ids = { w1: mid(), w2: mid(), w3: mid(), w4: mid(), w5: mid(), staleWaiting: mid(), active: mid(), gone: mid(), person: mid() }
 const text = (what: string) => `E2E approvals ${what} ${stamp}`
 const T = {
-  w1: text('older waiting'), w2: text('newer waiting'), w3: text('to approve'), w4: text('to reject'), w5: text('for the Inhouse team'),
+  w1: text('older waiting'), w2: text('newer waiting'), w3: text('to approve'), w4: text('to reject'), w5: text('last waiting'),
   staleWaiting: text('stale'), active: text('already active'), gone: text('already forgotten'), person: text('Dana\'s own'),
 }
 const row = (id: string) => readSql<{ status: string; rev: number; text: string }>('SELECT status, rev, text FROM memories WHERE id = ?', id)[0]!
@@ -174,15 +173,6 @@ test('a person\'s fact, an unknown id and a malformed id are 404; a body that is
     expect([r.status, r.json?.error?.code], JSON.stringify(json)).toEqual([400, 'invalid'])
   }
   expect(row(ids.w1)).toMatchObject({ status: 'waiting', rev: 1 })
-})
-
-test('the Inhouse team is refused the list and an approval, and nothing changes or is logged (one door)', async ({ request }) => {
-  holder = request
-  const mark = auditMax()
-  expectError(await call(request, inhouse, 'GET', '/api/memory/waiting'), 403, 'forbidden')
-  expectError(await approve(inhouse, ids.w5, true, 1), 403, 'forbidden')
-  expect(row(ids.w5)).toMatchObject({ status: 'waiting', rev: 1 })
-  expect(auditAfter(mark)).toEqual([])
 })
 
 test('an agent\'s reword sends an approved team fact back to waiting; approving the old revision is a conflict that shows the new wording', async ({ request }) => {

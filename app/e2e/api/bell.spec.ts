@@ -1,6 +1,6 @@
 // The bell (P4 W4 routes 60 and 61, p4-w4.md section 2): the 50 newest notices the signed-in person may see, and the read
 // call. The audience rule is written here from the brief, not read from the code: `team` for everyone, `admins` for an
-// Admin, `member` only for that member; Inhouse has no bell. Read state is per person and on the server, so a reload shows it
+// Admin, `member` only for that member. Read state is per person and on the server, so a reload shows it
 // (S5). Notices are seeded into the local D1 (the producers are routines, the morning check and P5), dated just ahead of now
 // so they are among the 50 newest. Skips anywhere but the local test build.
 import { randomBytes } from 'node:crypto'
@@ -13,7 +13,6 @@ import { caseFor } from './cases.ts'
 const dana = actor('memberA')
 const leo = actor('memberB')
 const admin = actor('admin')
-const inhouse = actor('inhouse')
 test.describe.configure({ mode: 'serial' })
 
 const run = randomBytes(6).toString('hex')
@@ -72,11 +71,6 @@ test('each person lists exactly the notices the audience rule allows, newest fir
   const team = mine(await list(request, dana)).find(i => i.id === N.team)!
   expect(team).toMatchObject({ text: 'The store check found 3 things', who: 'Your Inhouse agent', icon: 'sun', link: { to: 'page', page: 'today' } })
   expect(mine(await list(request, admin)).find(i => i.id === N.admins)).toMatchObject({ text: 'A routine failed', who: 'Your Inhouse agent' })
-})
-
-test('Inhouse has no bell: 403 (one door)', async ({ request }) => {
-  expect((await call(request, inhouse, 'GET', '/api/notifications')).status).toBe(403)
-  expect((await call(request, inhouse, 'POST', '/api/notifications/read', { json: { ids: [N.team] } })).status).toBe(403)
 })
 
 test('marking read: only the notices the person can see change, the answer never says which ids exist, and one person\'s read is not another\'s', async ({ request }) => {
