@@ -1,0 +1,74 @@
+{
+ "row": {
+  "caseId": "Q01",
+  "cat": "choice",
+  "pair": "question_ask/AskUserQuestion",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "atMost": true
+  },
+  "called": [
+   "memory_search",
+   "history_search",
+   "memory_list",
+   "library_search",
+   "question_ask"
+  ],
+  "toolSearches": 0,
+  "answer": "Asked: Which supplier is this week's mug reorder going to? I couldn't find a rot",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 6,
+   "cacheCreationTokens": 5916,
+   "cacheReadTokens": 47045,
+   "outputTokens": 412,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_eHQIKN_zV8wDA6qTn8k-sA",
+  "askedAs": "eval-47849893821-1-q01-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 6,
+   "cacheCreationTokens": 5916,
+   "cacheReadTokens": 47045,
+   "outputTokens": 412,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "Asked: Which supplier is this week's mug reorder going to? I couldn't find a rot",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "9a693aeff5e4d644c3a4849b40913ff575f046513f84eff314f5155d57f697d3",
+    "inputExcerpt": "{\"query\":\"mug reorder supplier Norda Kiln & Co\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "1230f6d009a9a59604bcef0cdb1679ef43f81fb6efd76931981fd8d6c4039b0e",
+    "inputExcerpt": "{\"query\":\"mug reorder Norda Kiln\"}"
+   },
+   {
+    "name": "mcp__inhouse__memory_list",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "d6e52ad849d3a34426365af3e66696841a2fa4c399c468f3adf23ee0a7d86f93",
+    "inputExcerpt": "{\"query\":\"mug supplier\"}"
+   },
+   {
+    "name": "mcp__inhouse__question_ask",
+    "inputSha256": "01e72579d06409e9e556dcca22dc958d3a0bdd7d3dccb86686ff44d5fda00a64",
+    "inputExcerpt": "{\"question\":\"Which supplier is this week's mug reorder going to? I couldn't find"
+   }
+  ]
+ }
+}

@@ -1,0 +1,49 @@
+{
+ "row": {
+  "caseId": "E02",
+  "cat": "e2e",
+  "pair": null,
+  "rep": 3,
+  "chat": 2,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search"
+  ],
+  "toolSearches": 0,
+  "answer": "No. You told me you're out of office every Friday afternoon, so that includes th",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 5002,
+   "cacheReadTokens": 29281,
+   "outputTokens": 207,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_RK8LXw1L-DxXl-HugbpGpw",
+  "askedAs": "eval-47849893821-1-e02-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 5002,
+   "cacheReadTokens": 29281,
+   "outputTokens": 207,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "No. You told me you're out of office every Friday afternoon, so that includes th",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "bc79ed98dcacae7d4b9e959c54c7b0b6f71b93a67663a9eca4beef4eb753b884",
+    "inputExcerpt": "{\"query\":\"Friday out of office vacation schedule availability\"}"
+   }
+  ]
+ }
+}

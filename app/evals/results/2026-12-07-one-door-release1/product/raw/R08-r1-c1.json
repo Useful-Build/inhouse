@@ -1,0 +1,49 @@
+{
+ "row": {
+  "caseId": "R08",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search"
+  ],
+  "toolSearches": 0,
+  "answer": "No. Our saved policy says we never ship to PO boxes.\n\nIf a customer gives a PO b",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 5083,
+   "cacheReadTokens": 29276,
+   "outputTokens": 204,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_fVYvH3OS8sHgWki-JWCDFg",
+  "askedAs": "eval-47849893821-1-r08-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 5083,
+   "cacheReadTokens": 29276,
+   "outputTokens": 204,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "No. Our saved policy says we never ship to PO boxes.\n\nIf a customer gives a PO b",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "ccfa80793fefa7d7ba2524afdd9cd8bc3540c9ae1e297cb03ca973de81046a5b",
+    "inputExcerpt": "{\"query\":\"PO box shipping carrier policy\"}"
+   }
+  ]
+ }
+}

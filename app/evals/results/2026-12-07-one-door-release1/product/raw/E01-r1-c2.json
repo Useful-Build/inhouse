@@ -1,0 +1,49 @@
+{
+ "row": {
+  "caseId": "E01",
+  "cat": "e2e",
+  "pair": null,
+  "rep": 1,
+  "chat": 2,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search"
+  ],
+  "toolSearches": 0,
+  "answer": "You like your weekly stock report as a table, not bullets. That's the only forma",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 4937,
+   "cacheReadTokens": 29273,
+   "outputTokens": 125,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_3dZ3MtGkAjUclxwp-c4-2Q",
+  "askedAs": "eval-47849893821-1-e01-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 4937,
+   "cacheReadTokens": 29273,
+   "outputTokens": 125,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "You like your weekly stock report as a table, not bullets. That's the only forma",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "7cbd72863a28fffabe839f11278ebce6c8cb3c5323d4159d9d25462ea0b1f011",
+    "inputExcerpt": "{\"query\":\"weekly stock report format\"}"
+   }
+  ]
+ }
+}

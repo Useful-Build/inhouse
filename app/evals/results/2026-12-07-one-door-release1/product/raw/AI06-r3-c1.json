@@ -1,0 +1,72 @@
+{
+ "row": {
+  "caseId": "AI06",
+  "cat": "choice",
+  "pair": "orders_search/about-inhouse",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "notSkill": true
+  },
+  "called": [
+   "code_run",
+   "code_run",
+   "code_run",
+   "code_run"
+  ],
+  "toolSearches": 1,
+  "answer": "Field is `items`; let me inspect the shape.\n\nLast week (Mon Nov 30 to Sun Dec 6,",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 12,
+   "cacheCreationTokens": 9354,
+   "cacheReadTokens": 109748,
+   "outputTokens": 1823,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_6cvIgYD12p5cNlg3WaHAfw",
+  "askedAs": "eval-47849893821-1-ai06-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 12,
+   "cacheCreationTokens": 9354,
+   "cacheReadTokens": 109748,
+   "outputTokens": 1823,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.055,
+  "answer": "Field is `items`; let me inspect the shape.\n\nLast week (Mon Nov 30 to Sun Dec 6,",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "c52581174ae3b1338985bac4e26338fc85b5f52b56c6926ad58db8928c03d151",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__orders_search,mcp__apps__code_describe,mcp__apps__co"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "6f1400e6a9976490adbaa9b4c333bbb0ad7ea525565c6497c5c7b8943e9b9290",
+    "inputExcerpt": "{\"code\":\"let after, n=0, gross=0, refunded=0, cancelled=0, items=0, days={};\\nfo"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "249b76e0d1c526a6d823b102eac274363e4936bf471cf01ac2563d7fe5078a98",
+    "inputExcerpt": "{\"code\":\"const r = await tools.shopify.orders_search({processedFrom:\\\"2026-11-30"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "45c8172dd97910dfe3cb2a9bfda46b65c19b050c971c14d80527ca4bcb039e38",
+    "inputExcerpt": "{\"code\":\"const r = await tools.shopify.orders_search({first:3});\\nreturn r;\"}"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "a518ef1d6e1820a687e1213d322185429f64678ef7aa7b2e08e41babc9775cba",
+    "inputExcerpt": "{\"code\":\"let after, wk={};\\nfor(let i=0;i<40;i++){\\nconst r = await tools.shopif"
+   }
+  ]
+ }
+}
