@@ -378,7 +378,12 @@ export class MockAgentRecords extends MockAgentCore {
     }))
     const need = 'need' in r ? r.need : 1
     const sample = 'last' in r && r.last && DEMO_VIEW >= need ? sampleRuns[r.name] ?? [] : []
+    // One door, as route 86: the steps link only for whoever may read them (a team routine's, an Admin; a person's, its
+    // maker; one made in this session's chat is the viewer's), so nobody else is offered Steps.
+    const by = 'by' in r ? r.by : undefined
+    const steps = by === 'Inhouse team' ? this.demo.viewAs !== 'member' : by === undefined || by === this.meName()
     const runs = [...now, ...sample].sort((a, b) => b.at.ms - a.at.ms).slice(0, ROUTINE_RUNS_MAX)
+      .map(({ trace, ...run }) => (steps && trace ? { ...run, trace } : run))
     return Promise.resolve({ runs })
   }
   deleteRoutine(id: string) {

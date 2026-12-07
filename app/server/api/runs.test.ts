@@ -306,33 +306,55 @@ describe('routes 32 and 33: active runs and traces (failure 6)', () => {
   })
 })
 
-// The eval runners read a routine turn's prompt version through route 33 as a person (run.mjs; the
-// routine fallback in runs.ts admits a routine run's trace to any person). Ways it can fail: the handler drops the additive
-// `promptVersions` field, or the routine fallback reads the trace without it.
-describe('route 33: a routine (m_system) turn\'s trace carries promptVersions over HTTP', () => {
-  it('a person reads it through the routine fallback, with the version the turn recorded', async () => {
+// A routine run's trace (one door, decision of 2026-12-07): its chat is the routine principal's (`m_system`), so it is
+// read only by the routine's creator, or, for a system routine (created by `m_system`, like the morning check, whose
+// chat holds no person's words), by an Admin. The eval runners read the morning check's prompt version through route 33
+// as the seeded Admin (run.mjs). Ways it can fail: a person other than the creator (an Admin included) reads a person's
+// routine run; a Member reads a system routine's run; the fallback drops the additive `promptVersions` field.
+describe('route 33: a routine run\'s trace', () => {
+  /** A turn as a routine left it: the routine principal's, with v3 recorded, in a slot of a routine `creator` made. */
+  async function routineTurn(creator: string): Promise<string[]> {
     const id = `c-${uniq()}`
     await chat(id, alice)
     const sent = await send(sendPriced, alice, id, { clientTurnKey: key(), text: 'morning check', model: 'sonnet' })
     const runId = sent.body.runId as string
     const turnId = sent.body.turnId as string
-    // The turn as a routine left it: the routine principal's, with v3 recorded beside its start record.
     await runInDurableObject(brandAgent(env), (_i, st) => {
       st.storage.sql.exec("UPDATE turns SET owner_id = 'm_system', prompt_version = 3 WHERE turn_id = ?", turnId)
       st.storage.sql.exec("UPDATE runs SET owner_id = 'm_system' WHERE run_id = ?", runId)
     })
     await db.prepare("UPDATE chats SET owner_id = 'm_system' WHERE id = ?").bind(id).run()
-    const r = await insertRoutine(routine({ creator_id: alice, checked_until_ms: 0 }))
+    const r = await insertRoutine(routine({ creator_id: creator, checked_until_ms: 0 }))
     await db.prepare(
       `INSERT INTO routine_slots (slot_key, routine_id, kind, local_date, local_time, tz, due_at_ms, deadline_ms, state, chat_id, client_key,
           prompt_text, submit_json, routine_rev, creator_id, claimed_at_ms, run_id, turn_id)
-        VALUES (?, ?, 'manual', '2026-06-01', '06:00', 'America/New_York', 0, 0, 'ended', ?, 'rs_key_prompt', 'x', '{}', 1, ?, 0, ?, ?)`,
-    ).bind(`now|${r.id}|${uniq().replace(/[^A-Za-z0-9]/g, '')}`, r.id, id, alice, runId, turnId).run()
-    for (const traceId of [turnId, runId]) {
-      const got = await call(getTrace, personPrincipal(bob, 'member'), { path: `/api/traces/${traceId}`, params: { id: traceId } })
-      expect(got.status, traceId).toBe(200)
-      expect(TraceSchema.parse(got.body).promptVersions, traceId).toEqual([3])
+        VALUES (?, ?, 'manual', '2026-06-01', '06:00', 'America/New_York', 0, 0, 'ended', ?, ?, 'x', '{}', 1, ?, 0, ?, ?)`,
+    ).bind(`now|${r.id}|${uniq().replace(/[^A-Za-z0-9]/g, '')}`, r.id, id, `rs_${key()}`, creator, runId, turnId).run()
+    return [turnId, runId]
+  }
+  const read = (p: Principal, traceId: string) => call(getTrace, p, { path: `/api/traces/${traceId}`, params: { id: traceId } })
+  const NOT_FOUND = { status: 404, body: { error: { code: 'not_found' } }, objects: [] }
+
+  it("a person's routine run: the creator reads it with its prompt version; an Admin gets the same 404 as a Member, for a Member's routine and another Admin's", async () => {
+    for (const [creator, role] of [[alice, 'member'], [admin2, 'admin']] as const) {
+      for (const traceId of await routineTurn(creator)) {
+        const own = await read(personPrincipal(creator, role), traceId)
+        expect(own.status, `${role} ${traceId}`).toBe(200)
+        expect(TraceSchema.parse(own.body).promptVersions, traceId).toEqual([3])
+        const asMember = await read(personPrincipal(bob, 'member'), traceId)
+        expect(asMember, `${role} ${traceId}`).toEqual(NOT_FOUND)
+        expect(await read(personPrincipal(admin, 'admin'), traceId), `${role} ${traceId}`).toEqual(asMember)
+      }
+    }
+  })
+
+  it('a system routine\'s run (the morning check\'s kind): an Admin reads it with its prompt version; a Member gets 404', async () => {
+    for (const traceId of await routineTurn('m_system')) {
+      const asAdmin = await read(personPrincipal(admin, 'admin'), traceId)
+      expect(asAdmin.status, traceId).toBe(200)
+      expect(TraceSchema.parse(asAdmin.body).promptVersions, traceId).toEqual([3])
+      expect(await read(personPrincipal(bob, 'member'), traceId), traceId).toEqual(NOT_FOUND)
+      expect(await read(personPrincipal(alice, 'member'), traceId), traceId).toEqual(NOT_FOUND)
     }
   })
 })
-

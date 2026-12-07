@@ -6,8 +6,8 @@
 //  3. a principal header the browser sent reaches the object (a socket for someone else's runs);
 //  4. a version this build doesn't speak streams anything (must close `4409`);
 //  5. the Inhouse team gets a socket at all (one door: there is no support grant);
-//  6. an Admin's socket follows a run that isn't theirs (a Member's or another Admin's), or is refused differently
-//     from a Member's.
+//  6. an Admin's socket follows a run that isn't theirs (a Member's, another Admin's or a routine's, owned by the routine
+//     principal), or is refused differently from a Member's.
 import { runInDurableObject } from 'cloudflare:test'
 import { env as baseEnv } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
@@ -127,13 +127,13 @@ describe('route 34 (4.10)', () => {
     vi.restoreAllMocks()
   })
 
-  // One door (plan 2.5): an Admin's socket gets the same refusal as a Member's on a run that isn't theirs, a Member's
-  // or another Admin's; each socket still follows its own principal's run.
-  it("an Admin's socket is refused a Member's run and another Admin's run exactly as a Member's is", async () => {
+  // One door (plan 2.5): an Admin's socket gets the same refusal as a Member's on a run that isn't theirs, a Member's,
+  // another Admin's or a routine's (`m_system`'s); each socket still follows its own principal's run.
+  it("an Admin's socket is refused a Member's run, another Admin's run and a routine's run exactly as a Member's is", async () => {
     const tag = Math.random().toString(36).slice(2, 8).padEnd(6, 'x')
     const run = (who: string) => `r_${`${who}${tag}`.padEnd(22, 'P').slice(0, 22)}`
     await runInDurableObject(brandAgent(baseEnv), async (_i, state) => {
-      for (const who of ['member', 'admin', 'admin2']) {
+      for (const who of ['member', 'admin', 'admin2', 'system']) {
         state.storage.sql.exec("INSERT OR IGNORE INTO runs (run_id, chat_id, owner_id, state, last_seq, started_at_ms) VALUES (?, ?, ?, 'ended', 0, 0)", run(who), `c_${who}`, `m_${who}`)
       }
     })
@@ -151,10 +151,10 @@ describe('route 34 (4.10)', () => {
     }
     const asMember = await open('member')
     const asAdmin = await open('admin')
-    for (const other of [run('admin2'), run('admin')]) {
+    for (const other of [run('admin2'), run('admin'), run('system')]) {
       expect(await attach(asMember, other), `member on ${other}`).toEqual({ message: { type: 'refused', runId: other, code: 'not_found' } })
     }
-    for (const other of [run('member'), run('admin2')]) {
+    for (const other of [run('member'), run('admin2'), run('system')]) {
       expect(await attach(asAdmin, other), `admin on ${other}`).toEqual({ message: { type: 'refused', runId: other, code: 'not_found' } })
     }
     expect(await attach(asAdmin, run('admin'))).toEqual({ message: { type: 'attached', runId: run('admin'), lastSeq: 0, live: false } })

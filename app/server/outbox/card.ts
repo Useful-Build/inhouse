@@ -123,7 +123,9 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
     reachesCustomer: entry.effects.customer,
     reversible: entry.reversible,
     ...(row.guardrail ? { guardrail: row.guardrail } : {}),
-    chatId: asker ? row.chat_id : null,
+    // One door: only the asker's own chat. A routine's ask sits in the routine principal's run chat, which no person opens
+    // (route 24), so its id goes to nobody.
+    chatId: asker && row.origin !== 'routine' ? row.chat_id : null,
     askedBy: row.asked_by,
     askedAt: instant(row.created_at_ms),
     ...(row.state === 'approved' && row.send_at_ms !== null ? { sendAt: instant(row.send_at_ms) } : {}),

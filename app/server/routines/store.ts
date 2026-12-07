@@ -9,7 +9,7 @@ import type { AuditArgs } from '../../shared/contract/audit.ts'
 import type { RoutineRunOutcome } from '../../shared/contract/routines.ts'
 import { recordActivity } from '../activity/store.ts'
 import type { ActivityTemplateId } from '../activity/templates.ts'
-import { writeStamp } from '../db/ids.ts'
+import { SYSTEM_MEMBER_ID, writeStamp } from '../db/ids.ts'
 import { revokeRoutineGrantsStmts } from '../permissions/grants.ts'
 import { brandFacts, submitSettings } from './brand.ts'
 import type { BrandFacts } from './brand.ts'
@@ -296,7 +296,7 @@ export function runOutcome(s: Pick<SlotRow, 'state' | 'failure' | 'outcome' | 'r
 }
 
 /** The fields of a slot route 86 reads. */
-export type RunSlot = Pick<SlotRow, 'kind' | 'state' | 'reason' | 'due_at_ms' | 'started_at_ms' | 'run_id' | 'outcome' | 'failure' | 'result_text'>
+export type RunSlot = Pick<SlotRow, 'kind' | 'state' | 'reason' | 'due_at_ms' | 'started_at_ms' | 'run_id' | 'outcome' | 'failure' | 'result_text' | 'creator_id'>
 
 /**
  * Route 86's read: a routine's own slots, newest first (`(local_date, claimed_at_ms)`, as 0200 orders them), at most
@@ -308,7 +308,7 @@ export async function routineRuns(db: D1Database, id: string, limit: number): Pr
   const [routine, slots] = await db.batch<RunSlot | { ok: number }>([
     db.prepare('SELECT 1 AS ok FROM routines WHERE id = ? AND deleted_at_ms IS NULL').bind(id),
     db.prepare(
-      `SELECT kind, state, reason, due_at_ms, started_at_ms, run_id, outcome, failure, result_text FROM routine_slots
+      `SELECT kind, state, reason, due_at_ms, started_at_ms, run_id, outcome, failure, result_text, creator_id FROM routine_slots
         WHERE routine_id = ? ORDER BY local_date DESC, claimed_at_ms DESC, slot_key DESC LIMIT ?`,
     ).bind(id, limit),
   ])
@@ -350,14 +350,24 @@ export async function allRoutines(db: D1Database): Promise<{ live: ListedRoutine
   return { live: live.results, deleted: deleted.results }
 }
 
-/** Whether a run or turn id is a routine run's: its slot names it and its chat is the routine principal's (route 33). */
-export async function isRoutineRun(db: D1Database, id: string): Promise<boolean> {
-  const hit = await db.prepare(
-    `SELECT 1 AS ok FROM routine_slots s JOIN chats c ON c.id = s.chat_id
+/**
+ * The creator of the routine a run or turn id ran for, when the id is a routine run's: its slot names it and its chat is
+ * the routine principal's (route 33). Null for any other id.
+ */
+export async function routineRunCreator(db: D1Database, id: string): Promise<string | null> {
+  return db.prepare(
+    `SELECT s.creator_id FROM routine_slots s JOIN chats c ON c.id = s.chat_id
       WHERE c.owner_id = 'm_system' AND (s.run_id = ? OR s.turn_id = ?) LIMIT 1`,
-  ).bind(id, id).first()
-  return hit !== null
+  ).bind(id, id).first<string>('creator_id')
 }
+
+/**
+ * Who may read a routine run's trace (one door): a person's routine's run, its creator only; a system routine's run
+ * (created by the routine principal, so its chat holds no person's words), an Admin. Route 33 and route 86's Steps
+ * link both follow it.
+ */
+export const mayReadRoutineTrace = (creatorId: string, reader: { memberId: string; admin: boolean }): boolean =>
+  creatorId === SYSTEM_MEMBER_ID ? reader.admin : creatorId === reader.memberId
 
 type LastFields = Pick<ListedRoutine, 'last_state' | 'last_ended_at_ms' | 'last_result_text' | 'last_failure' | 'last_outcome' | 'last_reason'>
 const NO_LAST: LastFields = { last_state: null, last_ended_at_ms: null, last_result_text: null, last_failure: null, last_outcome: null, last_reason: null }
@@ -397,7 +407,7 @@ export function routineStore({ db }: { db: D1Database }) {
     runNow: (id: string, clientKey: string, at: At) => runNow(db, id, clientKey, at),
     remove: (id: string, ifRev: number, at: At) => withLast(db, id, () => deleteRoutine(db, id, ifRev, at)),
     restore: (id: string, ifRev: number, at: At) => withLast(db, id, () => restoreRoutine(db, id, ifRev, at)),
-    isRoutineRun: (id: string) => isRoutineRun(db, id),
+    routineRunCreator: (id: string) => routineRunCreator(db, id),
     runs: (id: string, limit: number) => routineRuns(db, id, limit),
   }
 }

@@ -168,17 +168,25 @@ describe('attach (4.2.5, 4.10)', () => {
     expect(ws.closed).toEqual({ code: 4401, reason: 'reauth' })
   }))
 
-  // One door (plan 2.5): an Admin's socket is refused exactly as a Member's on a run that isn't theirs, a Member's or
-  // another Admin's, live or ended, with no frame then or later; its own run still streams.
-  it("an Admin's socket gets the same refusal as a Member's on a Member's run and on another Admin's run", () => inAgent(async h => {
+  // One door (plan 2.5): an Admin's socket is refused exactly as a Member's on a run that isn't theirs, a Member's,
+  // another Admin's or a routine's (the routine principal's, `m_system`), live or ended, with no frame then or later; its
+  // own run still streams.
+  it("an Admin's socket gets the same refusal as a Member's on a Member's run, another Admin's run and a routine's run", () => inAgent(async h => {
     const mine = await liveRun(h)
     const theirs = ok(await h.submit('c_adm2', 'key-adm2a', { member: admin2.memberId }))
     await settle()
     h.push(theirs.turnId, ev.started())
+    // A routine's run, as the routine principal leaves it: sent, then owned by `m_system` (the tick submits as it).
+    const routine = ok(await h.submit('rc_routine', 'key-rtn01', { member: 'm_rt_creator' }))
+    await settle()
+    h.sql.exec("UPDATE runs SET owner_id = 'm_system' WHERE run_id = ?", routine.runId)
+    h.sql.exec("UPDATE turns SET owner_id = 'm_system' WHERE turn_id = ?", routine.turnId)
+    h.push(routine.turnId, ev.started())
     const ownAdmin = ok(await h.submit('c_adm1', 'key-adm1a', { member: admin.memberId }))
     await settle()
     h.push(ownAdmin.turnId, ev.started())
-    for (const runId of [mine.runId, theirs.runId]) {
+    const turnOf = new Map([[mine.runId, mine.turnId], [theirs.runId, theirs.turnId], [routine.runId, routine.turnId]])
+    for (const runId of [mine.runId, theirs.runId, routine.runId]) {
       const asMember = accepted(h, other)
       const asAdmin = accepted(h, admin)
       await attach(h, asMember, runId)
@@ -186,7 +194,7 @@ describe('attach (4.2.5, 4.10)', () => {
       const memberSaw = asMember.take()
       expect(memberSaw, runId).toEqual(['refused not_found'])
       expect(asAdmin.take(), runId).toEqual(memberSaw)
-      h.push(runId === mine.runId ? mine.turnId : theirs.turnId, ev.text('private'))
+      h.push(turnOf.get(runId)!, ev.text('private'))
       expect(asMember.take(), runId).toEqual([])
       expect(asAdmin.take(), runId).toEqual([])
     }

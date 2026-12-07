@@ -9,13 +9,17 @@
 //     `memberRecord`) doesn't show;
 //  5. the caller's own data or the brand's shared data is missing;
 //  6. the header doesn't say how much of each store the caller got;
-//  7. (Stage 2 A1) the Inhouse team's export holds a member's private skill, or an Admin's misses one (routes 79, 84).
+//  7. (Stage 2 A1) the Inhouse team's export holds a member's private skill, or an Admin's misses one (routes 79, 84);
+//  8. (one door) an Admin's export holds the id of another person's chat, or of a run or turn in it, or of a routine's run
+//     chat (in usage turns, facts, routines, cards, questions or a send's audit line), or misses their own.
 import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { memberRecord } from '../../server/db/members.ts'
 import type { MemberRow } from '../../server/db/members.ts'
 import { chatFilesPrefix } from '../../server/db/r2-keys.ts'
 import { openStores } from '../../server/db/stores.ts'
+import { person } from '../../server/db/test-support.ts'
+import { insertRoutine, routine } from '../../server/routines/test-kit.ts'
 import { seedBrand } from '../../server/seed/seed.ts'
 import type { Seeded } from '../../server/seed/seed.ts'
 import { addPhoto, addSetting, readLines, token } from '../delete/test-support.ts'
@@ -176,8 +180,74 @@ describe('an Admin\'s export (failures 2, 4, 5 and 6)', () => {
     // 6: the header marks each store.
     const marks = Object.fromEntries((x.lines[0].stores as { name: string; included: string }[]).map(s => [s.name, s.included]))
     expect(x.lines[0]).toMatchObject({ format: 1, kind: 'brandForCaller', memberId: me })
-    expect(marks).toMatchObject({ audit_log: 'all', chats: 'part', 'photos/': 'part', members: 'part', 'backups/': 'none', BrandAgent: 'none' })
+    expect(marks).toMatchObject({ audit_log: 'part', chats: 'part', 'photos/': 'part', members: 'part', 'backups/': 'none', BrandAgent: 'none' })
     expect(x.lines.at(-1)).toEqual({ end: true, counts: x.plan.counts })
+  })
+})
+
+// One door: an Admin's export carries the brand's facts (who spent what, which cards, which questions, which routines)
+// but never the id of a chat that isn't theirs, nor of a run or turn in one (an Admin can't open those, so an id is
+// only a lead to another person's words). A second Admin's rows prove the role buys nothing.
+describe('an Admin\'s export holds no other person\'s chat, run or turn ids (one door, failure 8)', () => {
+  it('cuts them from another Admin\'s usage turns, facts, routines, cards, questions and send lines; keeps the caller\'s own', async () => {
+    const me = seeded.members.admin
+    const other = await person(openStores(env), { email: `admin2-${token()}@example.test`, subject: `admin2-${token()}`, role: 'admin' })
+    const tag = token()
+    const ids = (who: string) => ({ chat: `c_${who}${tag}`, run: `r_${who}${tag}`, turn: `t_${who}${tag}`, tool: `toolu_${who}${tag}`, job: `j_${who}${tag}` })
+    const mine = ids('MINE')
+    const theirs = ids('THEIRS')
+    const routineChat = ids('ROUTINE')
+    const month = `2098-${String(Math.floor(Math.random() * 12) + 1).padStart(2, '0')}`
+    const usage = db.prepare(`INSERT INTO usage_turns (turn_id, run_id, chat_id, member_id, model, month, reserved_micro, settled_micro, final, created_at_ms, settled_at_ms, stamp, job_id)
+      VALUES (?, ?, ?, ?, 'sonnet', ?, 250000, 200000, 1, ?, ?, 'stamp', ?)`)
+    const fact = db.prepare("INSERT INTO memories (id, scope, owner_id, text, status, source_chat_id, created_by, created_at_ms, updated_at_ms) VALUES (?, 'brand', NULL, ?, 'active', ?, ?, ?, ?)")
+    const card = db.prepare(`INSERT INTO outbox_actions (id, rev, state, verdict, origin, via, asked_by, approver, chat_id, run_id, turn_id, tool_use_id, job_id, account_id,
+        account_gen, operation, policy_rev, scope_json, scope_key, args_json, payload_hash, records, units, card_json, expires_at_ms, created_at_ms, updated_at_ms)
+      VALUES (?, 1, 'waiting', 'ask', ?, 'tool', ?, ?, ?, ?, ?, ?, ?, 'shopify:store', 1, 'shopify.order.tag_add', 1, '{}', 'k', '{}', ?, 1, 1, '{"title":"t","lines":[],"label":"Shopify","nudge":false}', 1, 1, 1)`)
+    const question = db.prepare(`INSERT INTO questions (id, chat_id, turn_id, tool_use_id, asked_of, asked_as, question, options_json, state, created_at_ms, expires_at_ms)
+      VALUES (?, ?, ?, ?, ?, ?, 'Which one?', '["A","B"]', 'open', ?, ?)`)
+    const send = db.prepare("INSERT INTO audit_log (at_ms, actor_id, action, target_kind, target_id, args_json, req_id) VALUES (?, ?, 'notify.send', 'notice', ?, ?, ?)")
+    const qid = () => `q_${token().padEnd(22, 'x').slice(0, 22)}`
+    const [myQuestion, theirQuestion, routineQuestion] = [qid(), qid(), qid()]
+    await db.batch([
+      db.prepare('INSERT INTO usage_months (month, cap_micro) VALUES (?, 1000000)').bind(month),
+      usage.bind(mine.turn, mine.run, mine.chat, me, month, BASE, BASE, mine.job),
+      usage.bind(theirs.turn, theirs.run, theirs.chat, other, month, BASE, BASE, theirs.job),
+      fact.bind(`mem_${token()}`, `MYFACT${tag}`, mine.chat, me, BASE, BASE),
+      fact.bind(`mem_${token()}`, `THEIRFACT${tag}`, theirs.chat, other, BASE, BASE),
+      card.bind(`ac_mine${tag}`, 'chat', me, me, mine.chat, mine.run, mine.turn, mine.tool, mine.job, `h_mine${tag}`),
+      card.bind(`ac_theirs${tag}`, 'chat', other, other, theirs.chat, theirs.run, theirs.turn, theirs.tool, theirs.job, `h_theirs${tag}`),
+      // A routine's card the caller is the asker of: its chat is the routine principal's, so its ids still go.
+      card.bind(`ac_routine${tag}`, 'routine', me, me, routineChat.chat, routineChat.run, routineChat.turn, routineChat.tool, null, `h_routine${tag}`),
+      question.bind(myQuestion, mine.chat, mine.turn, mine.tool, me, 'owner', BASE, BASE + 1),
+      question.bind(theirQuestion, theirs.chat, theirs.turn, theirs.tool, 'admins', 'admins', BASE, BASE + 1),
+      question.bind(routineQuestion, routineChat.chat, routineChat.turn, `${routineChat.tool}q`, me, 'creator', BASE, BASE + 1),
+      send.bind(BASE, me, `n_mine${tag}`, JSON.stringify({ action: 'notify.send', runId: mine.run }), `req-${token()}`),
+      send.bind(BASE, other, `n_theirs${tag}`, JSON.stringify({ action: 'notify.send', runId: theirs.run }), `req-${token()}`),
+    ])
+    const mineRoutine = await insertRoutine(routine({ creator_id: me, checked_until_ms: BASE, source_chat_id: mine.chat }))
+    const theirRoutine = await insertRoutine(routine({ creator_id: other, checked_until_ms: BASE, source_chat_id: theirs.chat }))
+
+    const x = await exportFor({ kind: 'person', memberId: me })
+    // Nothing of the other Admin's or of the routine's chat leaks, in any store.
+    for (const id of [...Object.values(theirs), ...Object.values(routineChat), `${routineChat.tool}q`]) expect(x.text.includes(id), id).toBe(false)
+    // Their rows are still there, with who, what and how much.
+    expect(x.rows('usage_turns').find(r => r.member_id === other)).toEqual({ member_id: other, model: 'sonnet', month, reserved_micro: 250000, settled_micro: 200000, final: 1, source: null, runner_cost_micro: null })
+    expect(x.rows('memories').find(r => r.text === `THEIRFACT${tag}`)).not.toHaveProperty('source_chat_id')
+    expect(x.rows('routines').find(r => r.id === theirRoutine.id)).toMatchObject({ creator_id: other })
+    expect(x.rows('routines').find(r => r.id === theirRoutine.id)).not.toHaveProperty('source_chat_id')
+    expect(x.rows('outbox_actions').find(r => r.id === `ac_theirs${tag}`)).toMatchObject({ asked_by: other, operation: 'shopify.order.tag_add' })
+    expect(x.rows('outbox_actions').find(r => r.id === `ac_routine${tag}`)).toMatchObject({ asked_by: me, origin: 'routine' })
+    expect(x.rows('questions').find(r => r.id === theirQuestion)).toMatchObject({ asked_of: 'admins', question: 'Which one?' })
+    expect(x.rows('questions').find(r => r.id === routineQuestion)).toMatchObject({ asked_of: me, asked_as: 'creator' })
+    expect(JSON.parse(x.rows('audit_log').find(r => r.target_id === `n_theirs${tag}`)!.args_json as string)).toEqual({ action: 'notify.send' })
+    // The caller's own keep every id.
+    expect(x.rows('usage_turns').find(r => r.member_id === me && r.turn_id === mine.turn)).toMatchObject({ run_id: mine.run, chat_id: mine.chat, job_id: mine.job, created_at_ms: BASE, settled_at_ms: BASE, stamp: 'stamp' })
+    expect(x.rows('memories').find(r => r.text === `MYFACT${tag}`)).toMatchObject({ source_chat_id: mine.chat })
+    expect(x.rows('routines').find(r => r.id === mineRoutine.id)).toMatchObject({ source_chat_id: mine.chat })
+    expect(x.rows('outbox_actions').find(r => r.id === `ac_mine${tag}`)).toMatchObject({ chat_id: mine.chat, run_id: mine.run, turn_id: mine.turn, tool_use_id: mine.tool, job_id: mine.job })
+    expect(x.rows('questions').find(r => r.id === myQuestion)).toMatchObject({ chat_id: mine.chat, turn_id: mine.turn, tool_use_id: mine.tool })
+    expect(JSON.parse(x.rows('audit_log').find(r => r.target_id === `n_mine${tag}`)!.args_json as string)).toEqual({ action: 'notify.send', runId: mine.run })
   })
 })
 
@@ -198,6 +268,6 @@ describe('the Inhouse team\'s export (failures 3 and 4)', () => {
     expect(x.text.includes(PRIVATE_SKILL)).toBe(false)
     expect(x.rows('members').every(r => !('subject' in r))).toBe(true)
     const marks = Object.fromEntries((x.lines[0].stores as { name: string; included: string }[]).map(s => [s.name, s.included]))
-    expect(marks).toMatchObject({ chats: 'none', 'files/': 'none', 'photos/': 'none', audit_log: 'all' })
+    expect(marks).toMatchObject({ chats: 'none', 'files/': 'none', 'photos/': 'none', audit_log: 'part' })
   })
 })

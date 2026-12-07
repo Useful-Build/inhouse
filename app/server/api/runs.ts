@@ -13,6 +13,7 @@ import { MAX_TURNS, parseHostlist, webFetchMode, webFetchOn, webSearchOn } from 
 import { apiError, apiJson } from '../http.ts'
 import { readCapped, storesOf } from '../db/handler-kit.ts'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
+import { mayReadRoutineTrace } from '../routines/store.ts'
 import { BRAND_OWNER } from '../db/settings.ts'
 import { CATALOG, resolveModel } from '../model/catalog.ts'
 import type { CatalogModel, ModelRefusal, SettingsView } from '../model/catalog.ts'
@@ -202,9 +203,15 @@ export const getTrace: Handler = async (c: HandlerContext) => {
   const id = c.params.id
   if (!RunIdSchema.safeParse(id).success && !TurnIdSchema.safeParse(id).success) return apiError('not_found')
   let trace = await brandAgent(c.env).getTrace(id, scope)
-  // A routine run's trace is the team's. Its chat is the routine principal's (`m_system`), so a person's
-  // scope misses it; admitted only when a routine slot names the id and its chat is `m_system`'s. Another person's chat stays 404.
-  if (!trace && await storesOf(c).routines.isRoutineRun(id)) trace = await brandAgent(c.env).getTrace(id, { owner: SYSTEM_MEMBER_ID })
+  // A routine run's chat is the routine principal's (`m_system`), so a person's scope misses it. One door: it is read
+  // only by the routine's creator, or by an Admin when the routine is a system one (`mayReadRoutineTrace`). Anyone else,
+  // and another person's chat, stays 404.
+  if (!trace && c.principal.kind === 'person') {
+    const creator = await storesOf(c).routines.routineRunCreator(id)
+    if (creator !== null && mayReadRoutineTrace(creator, { memberId: c.principal.memberId, admin: c.principal.role === 'admin' })) {
+      trace = await brandAgent(c.env).getTrace(id, { owner: SYSTEM_MEMBER_ID })
+    }
+  }
   if (!trace) return apiError('not_found')
   c.access.requireObject({ ownerId: scope.owner })
   return apiJson(trace)

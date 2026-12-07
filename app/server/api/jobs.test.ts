@@ -3,7 +3,9 @@
 // own). Ways they can fail, written down first:
 //  1. another person's chat or job answers anything but 404, or reaches `requireObject`; a malformed id isn't 404;
 //  2. a chat with no job doesn't answer `{ job: null }`; the stored job doesn't parse as the contract's `ChatJob`;
-//  3. Cancel leaves the job running, ends it twice, or answers a second Cancel with anything but the ended job.
+//  3. Cancel leaves the job running, ends it twice, or answers a second Cancel with anything but the ended job;
+//  4. (one door) an Admin reads or cancels a job of another person (a Member or another Admin), or is refused differently
+//     from a Member.
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -64,6 +66,30 @@ describe('route 100: GET /api/chats/:id/job', () => {
     const asBob = await call(getChatJob, personPrincipal(bob, 'member'), { path: `/api/chats/${id}/job`, params: { id } })
     expect(asBob).toMatchObject({ status: 404, objects: [] })
     expect((await call(getChatJob, personPrincipal(alice, 'member'), { path: '/api/chats/x/job', params: { id: '../x' } })).status).toBe(404)
+  })
+})
+
+// One door (plan 2.5): an Admin gets the same 404 as a Member on a Member's chat job and on another Admin's, reads
+// nothing and cancels nothing; the owner still reads it running.
+describe('routes 100 and 101: an Admin and another person\'s job (one door)', () => {
+  it("an Admin gets the same 404 as a Member on a Member's job and on another Admin's, for reading and for Cancel", async () => {
+    const admin = await person(stores, { email: `d-${uniq()}@example.test`, subject: `sd-${uniq()}`, role: 'admin' })
+    const admin2 = await person(stores, { email: `e-${uniq()}@example.test`, subject: `se-${uniq()}`, role: 'admin' })
+    for (const [owner, role] of [[alice, 'member'], [admin2, 'admin']] as const) {
+      const id = `c-${uniq()}`
+      await chat(id, owner)
+      const jobId = await job(id, owner)
+      const read = (p: Principal) => call(getChatJob, p, { path: `/api/chats/${id}/job`, params: { id } })
+      const cancel = (p: Principal) => call(cancelJob, p, { method: 'POST', path: `/api/jobs/${jobId}/cancel`, params: { id: jobId }, body: {} })
+      for (const ask of [read, cancel]) {
+        const asMember = await ask(personPrincipal(bob, 'member'))
+        expect(asMember, role).toEqual({ status: 404, body: { error: { code: 'not_found' } }, objects: [] })
+        expect(await ask(personPrincipal(admin, 'admin')), role).toEqual(asMember)
+      }
+      const own = await read(personPrincipal(owner, role))
+      expect(own.status, role).toBe(200)
+      expect(ChatJobSchema.parse(own.body).job, role).toMatchObject({ jobId, state: 'running' })
+    }
   })
 })
 

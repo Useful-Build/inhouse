@@ -213,6 +213,45 @@ describe('route 41: an Admin and a chat input file (one door)', () => {
   })
 })
 
+// One door: a routine run's chat is the routine principal's (`m_system`), so no person, an Admin included, lists its
+// files or reads its input. The same input written into a person's chat reads for its owner (the row is a real one).
+describe("routes 40 and 41: a routine run's chat (one door)", () => {
+  it("an Admin gets the same 404 as a Member on a routine run's chat files and on its input file", async () => {
+    const inputIn = async (chatId: string, by: string) => {
+      const fileId = newFileId()
+      const r2Key = `files/${chatId}/${fileId}`
+      const bytes = enc.encode('sku,qty\n') as Uint8Array<ArrayBuffer>
+      const sha = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(x => x.toString(16).padStart(2, '0')).join('')
+      await files.putBytes(r2Key, bytes, sha, 'text/csv')
+      await db.prepare(`INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, created_by, created_at_ms)
+        VALUES (?, ?, 'input', ?, 'stock.csv', 'text/csv', ?, ?, ?, 'saved', ?, 1)`).bind(fileId, chatId, `inputs/${fileId}-stock.csv`, bytes.length, sha, r2Key, by).run()
+      return fileId
+    }
+    const ask = (chatId: string, fileId: string) => ({
+      list: async (p: Principal) => {
+        const res = await call(listChatFiles, p, { method: 'GET', path: `/api/chats/${chatId}/files`, params: { id: chatId } })
+        return { status: res.status, body: await res.json() }
+      },
+      read: async (p: Principal) => {
+        const res = await call(getFile, p, { method: 'GET', path: `/api/files/${fileId}`, params: { fileId } })
+        return { status: res.status, body: await res.text() }
+      },
+    })
+    const ownChat = await newChat(OWNER)
+    const own = ask(ownChat, await inputIn(ownChat, OWNER))
+    expect((await own.list(personPrincipal(OWNER, 'member'))).status).toBe(200)
+    expect(await own.read(personPrincipal(OWNER, 'member'))).toEqual({ status: 200, body: 'sku,qty\n' })
+    const routineChat = await newChat('m_system')
+    const routine = ask(routineChat, await inputIn(routineChat, 'm_system'))
+    for (const what of ['list', 'read'] as const) {
+      const asMember = await routine[what](personPrincipal(OTHER, 'member'))
+      expect(asMember.status, what).toBe(404)
+      expect(await routine[what](personPrincipal(ADMIN, 'admin')), what).toEqual(asMember)
+      expect(await routine[what](personPrincipal(ADMIN2, 'admin')), what).toEqual(asMember)
+    }
+  })
+})
+
 /** Saves an output named by `path` with these bytes as `type` (bypassing the sniffer: what a stored row could hold). */
 async function savedOutput(chatId: string, path: string, body: string, type: string): Promise<string> {
   const turnId = `t_${uniq()}`
