@@ -76,41 +76,15 @@ test('Skills: your own private skill reads "Only you", keeps "Edit in a chat", a
   await expect(main(page).getByRole('button', { name: 'Edit in a chat' })).toHaveCount(0)
 })
 
-test('Spending cap: the bar shows this month against the cap and the plan limit, and a cap over the limit is refused under the field', async ({ fx, page }) => {
-  await start(page, fx, '#/settings/team-spend', { 's:cap': '$250', 's:cap_ceiling': '$500' })
+test('Spending cap: the bar shows this month against the cap alone, and a new cap shows in it once saved', async ({ fx, page }) => {
+  await start(page, fx, '#/settings/team-spend', { 's:cap': '$250' })
   const bar = main(page).locator('[data-spend-bar]')
   await expect(bar).toContainText('spent in November')
   await expect(bar).toContainText(/Your cap\s*\$250/)
-  await expect(bar).toContainText(/Plan allows\s*\$500/)
-  await expect(bar.getByRole('progressbar')).toHaveAttribute('aria-valuetext', /spent of your \$250 cap, and your plan allows up to \$500/)
-
-  const cap = main(page).getByRole('textbox', { name: 'Monthly cap', exact: true })
-  // It says so as it's typed, before the field loses focus, and offers a way to ask for more.
-  await cap.fill('$800')
-  await expect(main(page)).toContainText("That's over your plan's $500, so it isn't saved.")
-  await expect(cap).toHaveAttribute('aria-invalid', 'true')
-  await cap.blur()
-  await expect(main(page)).toContainText("That's over your plan's $500, so it isn't saved.")
-  await main(page).getByRole('button', { name: 'Ask to raise it', exact: true }).click()
-  const team = page.getByRole('dialog', { name: 'Your Inhouse team' })
-  await expect(team.getByRole('textbox', { name: 'Details' })).toHaveValue("Please raise our plan's monthly limit. We'd like a cap of $800.")
-  await page.keyboard.press('Escape')
-  await expect(team).toHaveCount(0)
-  // Nothing was saved: the bar still reads the old cap.
-  await expect(bar).toContainText(/Your cap\s*\$250/)
-  await cap.fill('$400')
-  await cap.blur()
-  await expect(bar).toContainText(/Your cap\s*\$400/)
-  await expect(main(page)).not.toContainText("That's over your plan")
-})
-
-test('Spending cap: with no ceiling the bar has just the cap, and a cap can be anything', async ({ fx, page }) => {
-  await start(page, fx, '#/settings/team-spend')
-  const bar = main(page).locator('[data-spend-bar]')
-  await expect(bar).toContainText('Your cap')
-  await expect(bar).not.toContainText('Plan allows')
+  await expect(bar.getByRole('progressbar')).toHaveAttribute('aria-valuetext', /spent of your \$250 cap$/)
   const cap = main(page).getByRole('textbox', { name: 'Monthly cap', exact: true })
   await cap.fill('$5000')
   await cap.blur()
-  await expect(main(page)).not.toContainText("That's over your plan")
+  await expect(bar).toContainText(/Your cap\s*\$5,000/)
+  await expect(cap).not.toHaveAttribute('aria-invalid', 'true')
 })

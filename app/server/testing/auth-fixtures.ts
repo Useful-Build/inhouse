@@ -97,7 +97,7 @@ export const DESIGN_ROWS: readonly AccessRow[] = [
   { method: 'GET', pattern: '/api/settings/brand', class: 'baseline', allow: ['member', 'admin', 'inhouse'], services: ['smoke'] },
   { method: 'PUT', pattern: '/api/settings/brand/:key', class: 'baseline', allow: ['admin', 'inhouse'] },
   { method: 'GET', pattern: '/api/settings/technical', class: 'technical', allow: ['member', 'admin', 'inhouse'] },
-  { method: 'PUT', pattern: '/api/settings/technical/:key', class: 'technical', allow: ['inhouse', 'admin'], adminWrite: true },
+  { method: 'PUT', pattern: '/api/settings/technical/:key', class: 'technical', allow: ['inhouse', 'admin'] },
   { method: 'PUT', pattern: '/api/photo', class: 'personal', allow: ['member', 'admin'] },
   { method: 'DELETE', pattern: '/api/photo', class: 'personal', allow: ['member', 'admin'] },
   { method: 'GET', pattern: '/api/members/:id/photo', class: 'baseline', allow: ['member', 'admin', 'inhouse'] },
@@ -220,9 +220,9 @@ export const DESIGN_ROWS: readonly AccessRow[] = [
   { method: 'POST', pattern: '/api/actions/:id/withdraw', class: 'baseline', allow: ['member', 'admin'] },
   { method: 'GET', pattern: '/api/questions', class: 'baseline', allow: ['member', 'admin'] },
   { method: 'POST', pattern: '/api/questions/:id/answer', class: 'baseline', allow: ['member', 'admin'] },
-  // The Inhouse ceiling (rows 150 and 151).
+  // The ceiling (rows 150 and 151).
   { method: 'GET', pattern: '/api/ceiling', class: 'technical', allow: ['admin', 'inhouse'] },
-  { method: 'PUT', pattern: '/api/ceiling/:operation', class: 'technical', allow: ['inhouse'] },
+  { method: 'PUT', pattern: '/api/ceiling/:operation', class: 'technical', allow: ['admin', 'inhouse'] },
   // A tool connected by address (rows 160 to 169 and 171).
   { method: 'POST', pattern: '/api/tools/connections/detect', class: 'technical', allow: ['inhouse'] },
   { method: 'POST', pattern: '/api/tools/connections', class: 'technical', allow: ['inhouse'] },
@@ -247,7 +247,6 @@ export const DESIGN_CAN_ROWS: CanRows = {
   remove: { method: 'DELETE', pattern: '/api/members/:id' },
   editBrandSettings: { method: 'PUT', pattern: '/api/settings/brand/:key' },
   editTechnical: { method: 'PUT', pattern: '/api/settings/technical/:key' },
-  switchModel: { method: 'PUT', pattern: '/api/settings/technical/:key', as: 'adminWrite' },
   grantSupport: { method: 'POST', pattern: '/api/grants' },
   viewMembers: { method: 'GET', pattern: '/api/members' },
   viewAudit: { method: 'GET', pattern: '/api/audit' },

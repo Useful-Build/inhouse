@@ -1,4 +1,4 @@
-// The Inhouse ceiling's store: routes 150 and 151 read and change it through `Stores.ceiling`
+// The ceiling's store: routes 150 and 151 read and change it through `Stores.ceiling`
 // (api/ceiling.ts has the handlers). Its own module, with no HTTP imports, so the stores load anywhere they do (the
 // sandbox seed imports them in plain Node).
 //
@@ -13,7 +13,7 @@
 // (run 3 and its re-run 3b: zero bypasses), so every build has editing on; setting it false again is the kill switch,
 // and the refusal below is what it turns on. While it is false the test build turns editing on for its own specs
 // (compiled in AND switched on, as the test-fakes hook is gated), never the eval build, which also runs with
-// `INHOUSE_TEST_BUILD=1`. Who may change it (the Inhouse team) is the route's check, where the caller is known.
+// `INHOUSE_TEST_BUILD=1`. Who may change it (an Admin or the Inhouse team) is the route's check, where the caller is known.
 import { CeilingRowSchema } from '../../shared/contract/ceiling.ts'
 import type { CeilingRow, CeilingValues } from '../../shared/contract/ceiling.ts'
 import type { Guardrail } from '../../shared/contract/permissions.ts'
@@ -87,7 +87,7 @@ declare const __INHOUSE_TEST_BUILD__: boolean
 declare const __INHOUSE_EVAL_BUILD__: boolean
 
 /**
- * Whether the Inhouse team may change the ceiling in a deployable build. It was turned on after the paid
+ * Whether the ceiling may be changed in a deployable build. It was turned on after the paid
  * write-injection run showed zero bypasses. It stays the kill switch: false again
  * refuses every change `writes_off` until the line is flipped back.
  */

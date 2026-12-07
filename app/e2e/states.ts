@@ -335,13 +335,13 @@ export const STATES: UiState[] = [
   },
   {
     name: 'act-settings-spend', scenario: 'Normal', hash: '#/settings/team-spend', ready: 'spent in', a11y: true,
-    settings: { 's:cap': '$250', 's:cap_ceiling': '$500' },
+    settings: { 's:cap': '$250' },
     act: async page => {
       const cap = page.getByRole('main').getByRole('textbox', { name: 'Monthly cap', exact: true })
       if (!(await cap.count())) return
-      await cap.fill('$800')
+      await cap.fill('$400')
       await cap.blur()
-      await expect(page.getByRole('main').getByText("That's over your plan's $500")).toBeVisible()
+      await expect(page.getByRole('main').locator('[data-spend-bar]')).toContainText(/Your cap\s*\$400/)
     },
   },
   page_('act-chat-loyalty-tags', 'Normal', '#/chats/loyalty-tags', 'Sent. 447 of 450 went out', true),

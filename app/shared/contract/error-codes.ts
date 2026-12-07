@@ -31,8 +31,6 @@ export const REASON = {
   requestLimit: 'request_limit',
   // Export everything's check refused the Inhouse team once its grant ended.
   grantRequired: 'grant_required',
-  // A monthly cap above the Inhouse team's ceiling.
-  overCeiling: 'over_ceiling',
   // Route 87: a team skill whose maker has left can't go back to private.
   noOwner: 'no_owner',
   // Route 87: a skill cap.
@@ -67,10 +65,3 @@ export const CONNECT_REFUSAL = { off: 'connections_off', notBuilt: 'not_built' }
  * would load in nobody's chats).
  */
 export const BRAND_SKILL_NO_OWNER_TEXT = 'The person who made this skill has left, so with sharing off it would be used in nobody\'s chats. If the team shouldn\'t use it any more, delete it instead.'
-
-/**
- * A monthly cap above the Inhouse team's ceiling, in plain words: the refusal under the cap field and the one route 10
- * gives (`over_ceiling`) say the same. The page puts "Ask to raise it" after it. `ceiling` is money text ("$500"), named only when it is.
- */
-export const overCeilingText = (ceiling: string | undefined, valid: boolean): string =>
-  `That's over your plan's ${ceiling !== undefined && valid ? ceiling : 'limit'}, so it isn't saved.`

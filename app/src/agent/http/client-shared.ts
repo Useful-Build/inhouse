@@ -1,9 +1,8 @@
 // The HTTP client's shared parts: its empty data, the slices it holds, small helpers and the class's static members.
 import { instantOf } from '../../lib/format'
 import { MAX_TEAM_ROUTINES, RESOURCE_KEYS } from '../../../shared/contract/keys'
-import { BRAND_SKILL_NO_OWNER_TEXT, REASON, overCeilingText } from '../../../shared/contract/error-codes'
+import { BRAND_SKILL_NO_OWNER_TEXT, REASON } from '../../../shared/contract/error-codes'
 import { MAKER_PRIVATE_SKILLS_FULL_TEXT, PRIVATE_SKILLS_FULL_TEXT, SHARE_RUN_FULL_TEXT, SHARE_TOO_LARGE_TEXT, TEAM_SKILLS_FULL_TEXT } from '../../../shared/protocol/skill-caps'
-import { capOk } from '../../../shared/contract/settings-table'
 import { AgentError } from '../types'
 import type { RunFrame } from '../types'
 import type { ActivityLine, AgentData, AgentNotification, AgentState, AuditLine, LibraryFile, Me, MemberRecord, MemoryData, ModelMode, PauseState, RefreshList, ResourceKey, ResourceStatus, RoutineDef, SkillDef, SupportGrant, ToolsData, UsageData } from '../types'
@@ -218,13 +217,6 @@ export class HttpAgentBase {
   /** A 401, or a 403 that says the person isn't on the team (never invited, removed, or an Inhouse team sign-in): the signed-out state, whichever request met it. */
   protected static gone(err: AgentError): boolean {
     return err.code === 'unauthorized' || (err.code === 'forbidden' && (err.reason === REASON.notInvited || err.reason === REASON.removed || err.reason === REASON.wrongKind))
-  }
-  /** Route 10's refusal of a monthly cap above the Inhouse team's ceiling, in the page's words. */
-  protected static settingRefusal(e: unknown, ceiling: string | undefined): unknown {
-    if (e instanceof AgentError && e.code === 'invalid' && e.reason === REASON.overCeiling) {
-      return new AgentError('invalid', overCeilingText(ceiling, ceiling !== undefined && capOk(ceiling)), { reason: e.reason })
-    }
-    return e
   }
   /**
    * Route 87's refusals in the page's words: a team skill whose maker has left is deleted, not switched back; and the skill

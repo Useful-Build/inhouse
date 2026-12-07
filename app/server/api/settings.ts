@@ -1,7 +1,7 @@
 // Routes 7 to 12: each scope's settings, read and written. The key resolves in the
 // registry (shared/contract/settings.ts); a key of another scope, and `p:`, `photo:` and `d:support`, are 404
 // `wrong_scope`, so no role, photo or grant is ever written through a setting. Personal settings are the caller's own
-// (`requireObject` with the owner); an Admin's technical write passes only through the matrix's object rule.
+// (`requireObject` with the owner); a technical write is an Admin's or the Inhouse team's (the matrix, row 12).
 import { SettingKeySchema, SettingWriteInputSchema, settingSpec } from '../../shared/contract/settings.ts'
 import type { SettingScope, SettingValue } from '../../shared/contract/settings.ts'
 import { apiError, apiJson } from '../http.ts'
@@ -55,12 +55,10 @@ function putSetting(scope: SettingScope) {
     const owner = ownerFor(c, scope)
     // Before any write, never inside a try: a refusal throws to api.ts, which answers 403.
     if (scope === 'personal') c.access.requireObject({ ownerId: owner })
-    if (scope === 'technical') c.access.requireObject({ settingKey: key, value })
 
     const done = await storesOf(c).settings.write({ owner, scope, key, value, ifRev: body.ok.ifRev }, writer(c))
     if ('ok' in done) return apiJson(done.ok)
     if ('conflict' in done) return apiError('conflict', { current: done.conflict })
-    if (done.refused === 'over_ceiling') return apiError('invalid', { reason: 'over_ceiling' })
     // The writer stopped being an active Admin after the route let the request through: the
     // same 403 the route gives a Member.
     if (done.refused === 'not_admin') return apiError('forbidden')

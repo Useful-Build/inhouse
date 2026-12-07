@@ -43,9 +43,9 @@ for (const row of writes) {
   test(`${rowKey(row)} with the right Origin and Sec-Fetch-Site: same-origin gets past the check`, async ({ request }) => {
     // P3's drain and warm-up are the release token's (open rows): it sends the brand Origin like any client. A row the
     // Admin isn't allowed on (P5 W1's route 68, P6a's route 82: the Inhouse team only) goes as the Inhouse team, so the
-    // role check's 403 isn't read as the Origin check's. Stage 1 M4's rows 165 and 166 list admin for M4-X's rule, but a
-    // technical write that isn't `adminWrite` refuses an Admin as read-only, so those go as the Inhouse team too.
-    const adminWrites = row.allow.includes('admin') && (row.class !== 'technical' || row.adminWrite)
+    // role check's 403 isn't read as the Origin check's. Stage 1 M4's rows 165 and 166 list admin for M4-X's rule, but
+    // their connection step check refuses an Admin on a connection that names nothing, so those go as the Inhouse team too.
+    const adminWrites = row.allow.includes('admin') && !row.adminStep
     const who = row.services.includes('release') ? actor('release') : adminWrites ? admin : actor('inhouse')
     const r = await call(request, who, row.method, caseFor(row).path, { ...bodyOf(row), headers: { 'Sec-Fetch-Site': 'same-origin' } })
     expect(r.status, r.text).not.toBe(403)

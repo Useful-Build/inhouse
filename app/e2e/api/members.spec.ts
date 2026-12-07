@@ -191,30 +191,23 @@ test('a role change and a removal need their rev, and a stale one is 409 with th
   await remove(request, invited.id)
 })
 
-test('decision 19b: the Inhouse team invites and removes Members, never an Admin, and never changes a role', async ({ request }) => {
+test('the Inhouse team invites and removes an Admin like any member, and never changes a role', async ({ request }) => {
   const alex = actor('inhouse')
-  const adminTarget = await invite(request, newIdentity('ih-admin-target'), 'admin')
   const memberTarget = await invite(request, newIdentity('ih-member-target'), 'member')
   // Signed in before the mark, so a first sign-in's own line can't land inside it.
   const alexId = (await me(request, alex)).memberId
   const mark = auditMax()
-  // Refused: 403 forbidden, nothing written, no line.
-  const wantAdmin = newIdentity('ih-invite-admin')
-  expectError(await call(request, alex, 'POST', '/api/members/invites', { json: { name: wantAdmin.name, email: wantAdmin.email, role: 'admin' } }), 403, 'forbidden')
-  expectError(await call(request, alex, 'DELETE', `/api/members/${adminTarget.id}?ifRev=${adminTarget.rev}`), 403, 'forbidden')
-  for (const [target, role] of [[memberTarget, 'admin'], [adminTarget, 'member']] as const) {
-    expectError(await call(request, alex, 'PUT', `/api/members/${target.id}/role`, { json: { role, ifRev: target.rev } }), 403, 'forbidden')
-  }
+  // The role change is Admin-only in the matrix (row 5): 403 forbidden, nothing written, no line.
+  expectError(await call(request, alex, 'PUT', `/api/members/${memberTarget.id}/role`, { json: { role: 'admin', ifRev: memberTarget.rev } }), 403, 'forbidden')
   expect(auditAfter(mark), 'a refusal writes no line').toEqual([])
-  expect((await members(request)).some(m => m.email === wantAdmin.email.toLowerCase())).toBe(false)
-  expect(await find(request, adminTarget.id)).toMatchObject({ role: 'admin', status: 'invited', rev: adminTarget.rev })
-  // Allowed: a Member invited and removed, each line naming the Inhouse member.
-  const wantMember = newIdentity('ih-invite-member')
-  const made = await call(request, alex, 'POST', '/api/members/invites', { json: { name: wantMember.name, email: wantMember.email, role: 'member' } })
+  expect(await find(request, memberTarget.id)).toMatchObject({ role: 'member', rev: memberTarget.rev })
+  // Allowed: an Admin invited and removed, each line naming the Inhouse member.
+  const wantAdmin = newIdentity('ih-invite-admin')
+  const made = await call(request, alex, 'POST', '/api/members/invites', { json: { name: wantAdmin.name, email: wantAdmin.email, role: 'admin' } })
   expect(made.status, made.text).toBe(201)
-  const gone = await call(request, alex, 'DELETE', `/api/members/${memberTarget.id}?ifRev=${memberTarget.rev}`)
+  expect(made.json).toMatchObject({ role: 'admin', status: 'invited' })
+  const gone = await call(request, alex, 'DELETE', `/api/members/${made.json.id}?ifRev=${made.json.rev}`)
   expect(gone.status, gone.text).toBe(200)
   expect(auditAfter(mark).map(l => [l.actor_id, l.action])).toEqual([[alexId, 'member.invited'], [alexId, 'member.removed']])
-  await remove(request, made.json.id)
-  await remove(request, adminTarget.id)
+  await remove(request, memberTarget.id)
 })
