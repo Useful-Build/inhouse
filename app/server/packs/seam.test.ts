@@ -2,7 +2,7 @@
 // drives the real builders: `operationTableOf` (outbox/operations/index.ts) and `routineTablesOf` (routines/results.ts),
 // with Shopify plus the toy, with the toy alone, and with bad input. No cast on the seam under test.
 import { describe, expect, it } from 'vitest'
-import { CORE_OPERATIONS, operationsOf, WRITE_OPERATIONS } from '../../shared/packs/installed.ts'
+import { CEILING_OPERATIONS, CORE_OPERATIONS, operationsOf, WRITE_OPERATIONS } from '../../shared/packs/installed.ts'
 import { ECOMMERCE_SHOPIFY } from '../../shared/packs/ecommerce-shopify/pack.ts'
 import type { PackData } from '../../shared/packs/types.ts'
 import { OPERATIONS, operationTableOf } from '../outbox/operations/index.ts'
@@ -40,9 +40,9 @@ describe('the operation table with a toy pack', () => {
   it('Shopify plus the toy: the toy has its entry, every Shopify entry is the same object', () => {
     const keys = operationsOf(CORE_OPERATIONS, [ECOMMERCE_SHOPIFY, TOY]).map(o => o.key)
     const table = operationTableOf(keys, [...coreEntries, ...PACK_OPERATIONS, toyEntry])
-    expect(Object.keys(table)).toEqual([...WRITE_OPERATIONS, 'toy.thing.do'])
+    expect(Object.keys(table)).toEqual([...CEILING_OPERATIONS, 'toy.thing.do'])
     expect(table['toy.thing.do']).toBe(toyEntry)
-    for (const k of WRITE_OPERATIONS) expect(table[k], k).toBe(OPERATIONS[k])
+    for (const k of CEILING_OPERATIONS) expect(table[k], k).toBe(OPERATIONS[k])
   })
 
   it('the toy alone: the table builds from its own key and entry', () => {

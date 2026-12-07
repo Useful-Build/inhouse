@@ -25,7 +25,7 @@ import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import type { ConnectionWriteTools } from '../do/brand-agent/write-tools.ts'
 import { POLICY_REV } from '../permissions/policy.ts'
 import { ceiling, insertGrant } from '../permissions/test-support.ts'
-import { ASKER, HUB_FACTS, SHOP_GEN, fresh, tagKey, world } from '../outbox/test-support.ts'
+import { ASKER, HUB_FACTS, SHOP_GEN, copiedConnection, fresh, tagKey, world } from '../outbox/test-support.ts'
 import { timing } from '../outbox/timing.ts'
 import { handleHub, type ReadGatewayLike } from './hub.ts'
 import { ACTION_WORDS } from './actions.ts'
@@ -154,6 +154,8 @@ const logged: Record<string, unknown>[] = []
 beforeEach(async () => {
   logged.length = 0
   await world(db)
+  // A connection in the brand's copy, so the leg asks the fake hub for its write tools at all.
+  await copiedConnection(db, 'mcp:notes')
 })
 
 // The store's facts are never lost on the way through the stub: no test here sees a failed hop to BrandAgent.
@@ -329,6 +331,32 @@ describe('not admitted, or nothing to propose, proposes nothing (failure 5)', ()
     expect(await rows()).toEqual([])
   })
 
+  it('no operation on, but a trusted connection lists a write tool: admitted, its write an admins card; an untrusted one alone, or a forged ceiling row, admits nothing (one-door slice 4)', async () => {
+    await ceiling(db, 'shopify.order.tag_add', { enabled: false, perDayMax: 50, loweredRev: 2 })
+    const write = { tool: 'notes_notes_write', args: { folder: 'ops', text: 'restock' } }
+    // A connected tool's write has no ceiling row: one forged on, with only an untrusted connection, still isn't a way in.
+    await ceiling(db, 'mcp.tool.call', { enabled: true, perDayMax: 50, loweredRev: 1 })
+    const untrusted = setup([{ data: 1, proposals: [write] }], { connections: [NOTES(false)] })
+    await untrusted.run()
+    expect(untrusted.rpc.calls.filter(c => c.method === 'admitAction')).toEqual([])
+    expect(untrusted.calls).toEqual([{ name: 'code_run', options: undefined }])
+    expect(await rows()).toEqual([])
+    const trusted = setup([{ data: 1, proposals: [write] }], { connections: [NOTES(true)] })
+    await trusted.run()
+    expect(trusted.rpc.calls.filter(c => c.method === 'admitAction')).toHaveLength(1)
+    expect(await rows()).toEqual([expect.objectContaining({ operation: 'mcp.tool.call', approver_kind: 'admins', state: 'waiting', tool_use_id: `${trusted.toolUseId}#1` })])
+  })
+
+  it('no operation on and no connection in the copy: the hub is never asked for its write tools, and nothing is admitted', async () => {
+    await ceiling(db, 'shopify.order.tag_add', { enabled: false, perDayMax: 50, loweredRev: 2 })
+    await copiedConnection(db, null)
+    const s = setup([{ data: 1, proposals: [{ tool: 'notes_notes_write', args: { folder: 'ops', text: 'restock' } }] }], { connections: [NOTES(true)] })
+    await s.run()
+    expect(s.rpc.calls.filter(c => c.method === 'writeTools' || c.method === 'admitAction')).toEqual([])
+    expect(s.calls).toEqual([{ name: 'code_run', options: undefined }])
+    expect(await rows()).toEqual([])
+  })
+
   it('a script that timed out after a proposal (the hub hands none over) proposes nothing', async () => {
     const s = setup([{ data: { error: 'Error: the script ran past 20 s', calls: 1, ms: 20_000 } }])
     const out = await s.run()
@@ -340,7 +368,6 @@ describe('not admitted, or nothing to propose, proposes nothing (failure 5)', ()
 
 describe('resolved as the model\'s own call would be (failure 6)', () => {
   it('an untrusted connection, an unknown tool and `mcp.tool.call` by its key are refused; a trusted one is an admins card', async () => {
-    await ceiling(db, 'mcp.tool.call', { enabled: true, perDayMax: 50, loweredRev: 1 })
     const write = { tool: 'notes_notes_write', args: { folder: 'ops', text: 'restock' } }
     const s = setup([{ data: 1, proposals: [write, { tool: 'nope_tool', args: {} }, { tool: 'mcp.tool.call', args: {} }, { tool: 'shopify_order_tag_add', args: 'x' }] }], { connections: [NOTES(false)] })
     const out = await s.run()
@@ -354,7 +381,6 @@ describe('resolved as the model\'s own call would be (failure 6)', () => {
   })
 
   it('a trusted connected tool proposal with Unicode format characters in a key or value is refused with plain words', async () => {
-    await ceiling(db, 'mcp.tool.call', { enabled: true, perDayMax: 50, loweredRev: 1 })
     const s = setup([{
       data: 1,
       proposals: [
@@ -371,7 +397,6 @@ describe('resolved as the model\'s own call would be (failure 6)', () => {
   })
 
   it('a kind that never collects keeps five-then-too_many_waiting, however many the script proposed', async () => {
-    await ceiling(db, 'mcp.tool.call', { enabled: true, perDayMax: 50, loweredRev: 1 })
     const s = setup([{ data: 1, proposals: Array.from({ length: 6 }, (_, n) => ({ tool: 'notes_notes_write', args: { folder: 'ops', text: `note ${n}` } })) }], { connections: [NOTES(true)] })
     const out = await s.run()
     expect(out.proposals!.proposals.map(p => p.status)).toEqual(['waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'refused'])
@@ -390,7 +415,6 @@ describe('resolved as the model\'s own call would be (failure 6)', () => {
   })
 
   it('two replies to two tickets on a trusted helpdesk, on a real RPC stub, through the egress and its capture: two cards (AT13)', async () => {
-    await ceiling(db, 'mcp.tool.call', { enabled: true, perDayMax: 50, loweredRev: 1 })
     const reply = (ticket: number) => ({ tool: 'desk_ticket_reply', args: { ticket_id: ticket, body: 'We are looking into it.', channel: 'email' } })
     const s = setup([{ data: { a: { proposed: true }, b: { proposed: true } }, proposals: [reply(1001), reply(1002)] }], { connections: [DESK] })
     // The product hands the proposals leg BrandAgent's Durable Object stub, not a plain object: every property read on a

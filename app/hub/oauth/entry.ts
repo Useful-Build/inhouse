@@ -19,7 +19,6 @@ import type { ConnectionGatewayDeps, ConnectionObjectStub, IndexStub } from '../
 import { BUILT_CONNECTORS, builtConnector, builtConnectorForHost } from '../connections/connector'
 import type { BuiltConnector } from '../connections/connector-gate'
 import { guardedSender } from '../connections/send'
-import { hubMcpWritesOn } from '../connections/mcp-writes'
 import { isMcpConnector, type HubConnector } from '../registry/registry'
 import { decideTestShop } from '../index/test-shop'
 import { refuseTestFakes } from './test-gate'
@@ -84,16 +83,6 @@ async function deps(env: Env): Promise<G.ConnectDeps> {
 }
 
 /** The connection methods' deps (connections/gateway.ts): the objects, the index and the hooks. */
-/**
- * The hub's half of the master switch for connected tools' writes in this build, as the WriteGateway reads it
- * (outbox-entry/entry.ts): the `MCP_WRITES` variable (connections/mcp-writes.ts), or the test build compiled in and
- * switched on (written out in full, as `connectionDeps` does, so the deployable bundle drops the branch).
- */
-export function hubWritesOnFor(env: Env): boolean {
-  const hubEnv = env as Env & { INHOUSE_TEST_BUILD?: string; MCP_WRITES?: string }
-  return (__INHOUSE_HUB_TEST__ && hubEnv.INHOUSE_TEST_BUILD === '1') || hubMcpWritesOn(hubEnv)
-}
-
 export async function connectionDeps(env: Env): Promise<ConnectionGatewayDeps> {
   const resolvePublic = resolverFor(env)
   // The built connectors prepare may name. The test build adds the kit's worked example (the guard is
@@ -214,7 +203,7 @@ export class ConnectGateway extends WorkerEntrypoint<Env> implements ConnectApi 
     return answered(this.env, async () => G.listConnections(await connectionDeps(this.env), scope))
   }
   async listWriteTools(scope: CallerScope): Promise<HubResult<WriteToolInfo[]>> {
-    return answered(this.env, async () => G.listWriteTools(await connectionDeps(this.env), scope, hubWritesOnFor(this.env)))
+    return answered(this.env, async () => G.listWriteTools(await connectionDeps(this.env), scope))
   }
   /**
    * TEST BUILD ONLY (contract.ts `testFakes`): refused with `not_configured` outside the test bundle whatever the scope,

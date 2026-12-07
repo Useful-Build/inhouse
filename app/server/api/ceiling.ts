@@ -9,7 +9,7 @@ import { CeilingListSchema, UpdateCeilingInputSchema } from '../../shared/contra
 import type { CeilingList } from '../../shared/contract/ceiling.ts'
 import { readBody, storesOf, writer } from '../db/handler-kit.ts'
 import { apiError, apiJson } from '../http.ts'
-import { operationEntry } from '../outbox/operations/index.ts'
+import { isCeilingOperation } from '../../shared/packs/installed.ts'
 import type { Principal } from '../auth/principal.ts'
 import type { Handler } from '../routes.ts'
 
@@ -27,14 +27,16 @@ export function ceilingHandlers(): { get: Handler; put: Handler } {
     },
     /**
      * Route 151: the operation's whole row at `ifRev`. 403 `writes_off` while editing is off; 404 for a key that names
-     * no operation; 403 once the caller is no longer an Admin or the Inhouse team; 409 with the row as it is now when stale.
+     * no operation on the ceiling; 403 once the caller is no longer an Admin or the Inhouse team; 409 with the row as it
+     * is now when stale.
      */
     async put(c) {
       // The matrix lets only an Admin or the Inhouse team through (row 151); anything else here is a wiring bug.
       if (!mayChange(c.principal)) throw new Error('ceiling: only an Admin or the Inhouse team reaches route 151')
       if (!storesOf(c).ceiling.editOn()) return apiError('forbidden', { reason: 'writes_off' })
-      const operation = operationEntry(c.params.operation ?? '')?.key
-      if (!operation) return apiError('not_found')
+      // Only an operation on the ceiling: `mcp.tool.call` has no row (each tool's mode governs it), so it is not found.
+      const operation = c.params.operation ?? ''
+      if (!isCeilingOperation(operation)) return apiError('not_found')
       const body = await readBody(c.request, UpdateCeilingInputSchema)
       if ('error' in body) return body.error
       const { ifRev, ...values } = body.ok

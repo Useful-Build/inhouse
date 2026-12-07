@@ -12,8 +12,7 @@
 //     (`process.env.HUB_TOKEN_KEYS` too: they're Worker secrets, set through secret cards), or doesn't list the first
 //     two in `secrets.required` (SLACK_CLIENT_SECRET is optional: a dynamic-registration connector has none, OC-W1-9);
 //   - sets a `vars` name outside the known list (the connector settings: Shopify's two, Slack's three and
-//     CONNECT_REDIRECT_URI; P5 W1; CONNECT_REDIRECT_URI_BRAND, Stage 1 M4-O1a; MCP_WRITES, Stage 2 A6);
-//   - sets `vars.MCP_WRITES` to anything but "" or exactly "on" (Stage 2 A6: a typo would quietly keep it off);
+//     CONNECT_REDIRECT_URI; P5 W1; CONNECT_REDIRECT_URI_BRAND, Stage 1 M4-O1a);
 //   - sets `alias`, `no_bundle` or `build` (each swaps a module or skips the esbuild bundle the bundle scan reads);
 //   - lacks the SIGNIN binding to the hub's own SignIn class, or the migration that creates SignIn on SQLite;
 //   - has the SHOPIFY_WRITE_SIGNIN binding without the `v2` migration that creates ShopifyWriteSignIn, or the reverse
@@ -108,8 +107,6 @@ const KNOWN_VARS = ['SHOPIFY_SHOP', 'SHOPIFY_CLIENT_ID', 'SLACK_CLIENT_ID', 'SLA
   'APP_ORIGIN',
   // The separate write-scoped Shopify app (empty in Stage 1).
   'SHOPIFY_WRITE_SHOP', 'SHOPIFY_WRITE_CLIENT_ID',
-  // The hub's half of the master switch for writes in connected tools (on only when exactly "on").
-  'MCP_WRITES',
   // A connection's sign-in return address on the brand's host (an Admin's sign-in, our ID page).
   'CONNECT_REDIRECT_URI_BRAND']
 const PUBLIC_SURFACES = ['assets', 'site']
@@ -167,11 +164,6 @@ export function checkHubConfig(config) {
   }
   for (const key of Object.keys(define).filter(k => [...SECRET_NAMES, ...OPTIONAL_SECRET_NAMES].some(name => k.includes(name)))) {
     fail('secret-in-define', `\`define["${key}"]\` is set; it names a Worker secret, set through a secret card`)
-  }
-  // The hub's half of the master switch is off unless exactly "on"; anything but "" or "on" is a typo that
-  // would quietly keep it off ("On", "true"), so it fails loud here.
-  if (has(vars, 'MCP_WRITES') && vars.MCP_WRITES !== '' && vars.MCP_WRITES !== 'on') {
-    fail('mcp-writes-value', `\`vars.MCP_WRITES\` is ${JSON.stringify(vars.MCP_WRITES)}; it must be "" (off) or exactly "on"`)
   }
   const required = Array.isArray(config.secrets?.required) ? config.secrets.required : []
   const missing = SECRET_NAMES.filter(name => !required.includes(name))

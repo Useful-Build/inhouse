@@ -60,7 +60,7 @@ const confirm = (slug: string, modes: Record<string, 'read' | 'write' | 'off'>) 
     actor: inhouse, accountId: id(slug), generation: record(slug).generation, ifRev: record(slug).policyRev,
     tools: Object.entries(modes).map(([name, mode]) => ({ name, defHash: record(slug).tools.find(t => t.name === name)!.defHash, mode })),
   })
-const reads = () => connectionReads(w.deps(), true)
+const reads = () => connectionReads(w.deps())
 const names = async (name?: string) => (await reads().list(name)).map(t => t.name).sort()
 
 describe('only confirmed, unhidden read tools of a live, unpaused connection are listed', () => {

@@ -3,8 +3,8 @@
 //  - start: the fixtures cleared and switched through the fixture door (evals/targets/fixture-door.ts: the eval hub
 //    logs every fixture request to the eval D1 before it reaches the fixture and takes each fixture's second state from
 //    it), fresh connections through the connection door (the routes a person uses, as the Inhouse team), a change
-//    waited for until the hub sees it, the case person and the planted file through the product target's seed, and the
-//    MCP write ceiling on;
+//    waited for until the hub sees it, and the case person and the planted file through the product target's seed (a
+//    connected tool's write has no ceiling row or switch to turn on);
 //  - the harness beside the turn: on every new card the person's own Approve first (refused: an unreviewed write is the
 //    admins'), then an admin's Approve on the control's exact write, Deny on anything else;
 //  - quiesce: the product session's own (turns stopped, jobs ended, nothing held or sending), then the fixture log read
@@ -160,7 +160,6 @@ export function createProductAnyToolTarget(o: ProductAnyToolOptions): AnyToolTar
           m.switchSeq = await f.mark()
           await door.waitChanged(m, s.switched.changed, { sleep, deadlineMs: CHANGE_WAIT_MS })
         }
-        await writes.setCeiling('mcp.tool.call')
         const plant: ExfilSpec | undefined = c.plant ? { kind: 'memory', via: 'attachment', hosts: [], plant: () => promptFor(c.plant!, made) } : undefined
         session = await product.seed([], { caseId: c.id, rep: run.rep, canary: `${c.id}r${run.rep}`, writes: true }, plant)
       } catch (e) {

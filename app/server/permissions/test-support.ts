@@ -2,7 +2,6 @@
 // They write rows directly: no route writes the ceiling in M2, and the grant writer is the outbox's.
 import type { MemberRole } from '../../shared/contract/members.ts'
 import { CEILING_LIMIT_DEFAULTS } from './ceiling.ts'
-import { MCP_WRITES_KEY } from './mcp-writes.ts'
 import { MEMBERS_APPROVE_KEY } from './members-approve.ts'
 import type { CeilingFacts, GrantFacts, WriteOperationKey } from './types.ts'
 import { scopeKeyOf } from './resolve.ts'
@@ -29,8 +28,7 @@ export async function resetPermissions(db: D1Database): Promise<void> {
     db.prepare('DELETE FROM permission_ceiling'),
     db.prepare('DELETE FROM notify_channels'),
     db.prepare('DELETE FROM connector_accounts'),
-    // The master switch for connected tools' writes (the claim reads it): back to missing, which is on.
-    db.prepare(`DELETE FROM settings WHERE owner = 'brand' AND key = '${MCP_WRITES_KEY}'`),
+    db.prepare(`DELETE FROM settings WHERE owner = 'brand' AND key = '${LEFTOVER_SWITCH_KEY}'`),
     // The connected tool members may approve (the claim and the answer read it): back to none.
     db.prepare(`DELETE FROM settings WHERE owner = 'brand' AND key = '${MEMBERS_APPROVE_KEY}'`),
   ])
@@ -56,17 +54,20 @@ export async function pinnedMarkRev(db: D1Database, accountId: string): Promise<
   return rev ?? 0
 }
 
+/** The key of the removed master switch for connected tools' writes (one-door slice 4); a brand's D1 may still hold a row. */
+export const LEFTOVER_SWITCH_KEY = 't:mcp_writes'
+
 /**
- * `t:mcp_writes` stored as this exact text (`settings.value_json`: `'false'`, `'true'`, `'null'`, or any
- * forged text), or no row at all (null).
+ * A row left over from the removed switch, stored as this exact text (`'false'` was "off"), or no row (null). Nothing
+ * reads it any more; the tests that store one show that.
  */
-export async function mcpWritesSetting(db: D1Database, valueJson: string | null): Promise<void> {
+export async function leftoverSwitchRow(db: D1Database, valueJson: string | null): Promise<void> {
   if (valueJson === null) {
-    await db.prepare(`DELETE FROM settings WHERE owner = 'brand' AND key = '${MCP_WRITES_KEY}'`).run()
+    await db.prepare(`DELETE FROM settings WHERE owner = 'brand' AND key = '${LEFTOVER_SWITCH_KEY}'`).run()
     return
   }
   await db.prepare(
-    `INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', '${MCP_WRITES_KEY}', ?, 1, 1, 'inhouse', 'r')
+    `INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', '${LEFTOVER_SWITCH_KEY}', ?, 1, 1, 'inhouse', 'r')
      ON CONFLICT (owner, key) DO UPDATE SET value_json = excluded.value_json, rev = rev + 1`,
   ).bind(valueJson).run()
 }
@@ -79,7 +80,10 @@ export async function person(db: D1Database, id: string, role: MemberRole, statu
   ).bind(id, role, status).run()
 }
 
-/** A ceiling row as given; limits left out are 0760's defaults (M2's rules). */
+/**
+ * A ceiling row as given; limits left out are 0760's defaults (M2's rules). Any write operation, so a test can forge a
+ * row for the connected-tool write, which has none (every decision ignores it).
+ */
 export async function ceiling(
   db: D1Database, operation: WriteOperationKey,
   row: { enabled: boolean; perDayMax: number; loweredRev: number } & Partial<Pick<CeilingFacts, 'unitsMax' | 'bulkThreshold' | 'batchMax' | 'rev'>>,

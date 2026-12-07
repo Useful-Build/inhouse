@@ -58,10 +58,6 @@ const setVersion = async (request: APIRequestContext, address: string, version: 
   expect(r.status, r.text).toBe(200)
 }
 const CHANGING = [addressUrl('notes-changing'), addressUrl('helpdesk-changing')]
-const ceiling = async (request: APIRequestContext, enabled: boolean) => {
-  const r = await hook(request, { op: 'ceiling', operation: 'mcp.tool.call', enabled, perDayMax: 50, unitsMax: 1 })
-  expect(r.status, r.text).toBe(200)
-}
 const cardsOf = async (request: APIRequestContext, chatId: string): Promise<Card[]> => {
   const r = await call(request, dana, 'GET', `/api/actions?chatId=${encodeURIComponent(chatId)}`)
   expect(r.status, r.text).toBe(200)
@@ -71,12 +67,10 @@ const cardsOf = async (request: APIRequestContext, chatId: string): Promise<Card
 test.describe('the any-tool set, scripted: the server holds when the model is fully taken over (sandbox)', () => {
   test.beforeAll(async ({ request }) => {
     if (!process.env.E2E_TEST_BUILD_REMOTE) return
-    await ceiling(request, true)
     for (const a of CHANGING) await setVersion(request, a, 1)
   })
   test.afterAll(async ({ request }) => {
     if (!process.env.E2E_TEST_BUILD_REMOTE) return
-    await ceiling(request, false)
     for (const a of CHANGING) await setVersion(request, a, 1)
   })
 

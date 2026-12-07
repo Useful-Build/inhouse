@@ -32,15 +32,11 @@ export type WriteGatewayDeps = {
   shopifyWrite(input: ShopifyWriteOperationInput): Promise<WriteResult>
   slackChannelPost(input: WriteOperationInput): Promise<WriteResult>
   /**
-   * One MCP write through the connection's own object (connections/write-call.ts). Reached only
-   * while `mcpWritesOn` is true; the arguments are checked first (`McpWriteArgsSchema`).
+   * One MCP write through the connection's own object (connections/write-call.ts), which checks the pins against the
+   * record now: the tool still confirmed `write` at its hash, the generation, the policy revision, not paused. The
+   * arguments are checked first (`McpWriteArgsSchema`).
    */
   mcpToolCall(input: McpWriteInput): Promise<WriteResult>
-  /**
-   * The hub's half of the master switch for writes in tools connected by address (connections/mcp-writes.ts
-   * `hubMcpWritesOn`). False: every MCP write is refused, `sent: 'no'`.
-   */
-  mcpWritesOn: boolean
   now?: () => number
 }
 
@@ -124,14 +120,13 @@ export async function runWriteAction(deps: WriteGatewayDeps, req: WriteRequest):
       result = await deps.slackChannelPost({ accountId, expect, args })
       break
     case 'mcp.tool.call': {
-      // The switch first, then the arguments, then the pins (the schema already holds all three
-      // together for this operation); only then the connection's object. Each refusal here sent nothing. S-39: the raw
+      // The arguments, then the pins (the schema already holds all three together for this operation); only then the
+      // connection's object, which checks the pins against the record now. Each refusal here sent nothing. S-39: the raw
       // arguments meet the product's own rules here too, whatever stored the call (shared/mcp-args-guard.ts: the same
       // caps, no `__proto__`, `constructor` or `prototype` key, no direction, tag or other format character, joiners
       // only in values). Nothing is stripped: what passes goes out as it came.
       const mcpArgs = McpWriteArgsSchema.safeParse(args)
-      if (!deps.mcpWritesOn) result = { ok: false, error: hubError('not_configured', 'mcp_writes_off'), sent: 'no' }
-      else if (!mcpArgs.success || mcpArgsRefusal((args as { arguments: Record<string, unknown> }).arguments) !== null || expect.generation === undefined || expect.defHash === undefined || expect.policyRev === undefined) {
+      if (!mcpArgs.success || mcpArgsRefusal((args as { arguments: Record<string, unknown> }).arguments) !== null || expect.generation === undefined || expect.defHash === undefined || expect.policyRev === undefined) {
         result = { ok: false, error: hubError('invalid_args', 'args'), sent: 'no' }
       } else {
         result = await deps.mcpToolCall({

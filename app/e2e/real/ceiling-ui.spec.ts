@@ -6,8 +6,7 @@
 //  - marking a channel for alerts while posting is on didn't say, before the save, that it lets the agent post there
 //    without asking up to the effective daily limit, or the alerts channel's row didn't then say a standing permission
 //    exists, with a way to Always allowed where it is removed;
-//  - the Inhouse team couldn't switch writes in connected tools off and back on from the page, the switch
-//    didn't keep its place after a reload, or an admin got a switch for it;
+//  - the page showed a row or a switch for a connected tool's writes (they have none: one-door slice 4);
 //  - any of these screens failed axe (WCAG 2.1 A and AA) in light or dark, or scrolled sideways.
 // The refusal while editing is off in a deployable build is proven in server/api/ceiling.test.ts.
 import AxeBuilder from '@axe-core/playwright'
@@ -15,7 +14,7 @@ import type { APIRequestContext, Page } from '@playwright/test'
 import { expect, test } from '../support/test-build/index.js'
 import { open, signInAs } from '../support/clients/real.js'
 import type { Who } from '../support/clients/real.js'
-import { actor, call, putSetting } from '../api/kit.ts'
+import { actor, call } from '../api/kit.ts'
 import { CHANNEL, ensureDisconnected, fakeReset, freshConnect, hook, setListedChannels } from '../api/fakes-kit.ts'
 
 const OP = 'shopify.draft_order.create'
@@ -91,32 +90,11 @@ test.describe('What the agent can do', () => {
     await expect(main(page).getByText('The Inhouse team sets these.', { exact: true })).toHaveCount(0)
     await expect(rowOf(page, OP)).toContainText('Up to 30 draft orders a day through Always allow, across the team')
     await expect(rowOf(page, OP).getByRole('button', { name: `Change: ${TITLE}` })).toBeVisible()
+    // One-door slice 4: a connected tool's writes have no row and no switch on this page.
+    await expect(rowOf(page, 'mcp.tool.call')).toHaveCount(0)
+    await expect(main(page).getByText('Changes in connected tools', { exact: true })).toHaveCount(0)
+    await expect(main(page).getByRole('switch')).toHaveCount(0)
     await checkBothThemes(page, 'ceiling-admin')
-  })
-
-  test('the Inhouse team switches writes in connected tools off and back on, and the switch keeps its place', async ({ page, context, request }) => {
-    test.skip(phone(page), 'a team setting on a phone is read, not changed (D4)')
-    const inhouse = actor('inhouse')
-    const reset = async () => { const r = await putSetting(request, inhouse, 'technical', 't:mcp_writes', null); expect(r.status, r.text).toBe(200) }
-    await reset()
-    try {
-      await signedIn(page, context, 'inhouse', '#/settings/team-ceiling')
-      await expect(page.getByRole('heading', { level: 1, name: 'What the agent can do', exact: true })).toBeVisible()
-      const sw = main(page).getByRole('switch', { name: 'Changes in connected tools' })
-      // Missing is on.
-      await expect(sw).toBeChecked()
-      await sw.click()
-      await expect(sw).not.toBeChecked()
-      // The server holds it: read back through the API and after a reload.
-      await expect.poll(async () => (await call(request, inhouse, 'GET', '/api/settings/technical')).json.items.find((i: { key: string }) => i.key === 't:mcp_writes')?.value).toBe(false)
-      await page.reload()
-      await expect(main(page).getByRole('switch', { name: 'Changes in connected tools' })).not.toBeChecked()
-      await main(page).getByRole('switch', { name: 'Changes in connected tools' }).click()
-      await expect(main(page).getByRole('switch', { name: 'Changes in connected tools' })).toBeChecked()
-      await expect.poll(async () => (await call(request, inhouse, 'GET', '/api/settings/technical')).json.items.find((i: { key: string }) => i.key === 't:mcp_writes')?.value).toBe(true)
-    } finally {
-      await reset()
-    }
   })
 
   test('a member has no such page in the menu, and a link to it says why it is empty', async ({ page, context }) => {

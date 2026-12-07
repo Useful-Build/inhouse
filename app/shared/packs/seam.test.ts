@@ -3,7 +3,7 @@
 // The toy is typed `satisfies PackData` and handed to the builder with no cast.
 import { describe, expect, it } from 'vitest'
 import { ECOMMERCE_SHOPIFY } from './ecommerce-shopify/pack.ts'
-import { CORE_OPERATIONS, operationData, operationsOf, PACKS, WRITE_OPERATIONS } from './installed.ts'
+import { CEILING_OPERATIONS, CORE_OPERATIONS, operationData, operationsOf, PACKS, WRITE_OPERATIONS } from './installed.ts'
 import type { OperationData, PackData } from './types.ts'
 
 const op = (key: string, order: number): OperationData => ({ key, order, title: `Toy ${key}`, toolLabel: 'Toy', limits: { perDay: true, batch: false, money: false } })
@@ -19,7 +19,7 @@ const keysOf = (all: readonly OperationData[]) => all.map(o => o.key)
 describe('the data seam with a toy pack', () => {
   it('Shopify plus the toy: the toy joins in order, every Shopify and core value is unchanged', () => {
     const all = operationsOf(CORE_OPERATIONS, [ECOMMERCE_SHOPIFY, TOY])
-    expect(keysOf(all)).toEqual([...WRITE_OPERATIONS, 'toy.thing.do'])
+    expect(keysOf(all)).toEqual([...CEILING_OPERATIONS, 'toy.thing.do'])
     expect(all.at(-1)).toEqual(TOY.operations[0])
     for (const o of [...CORE_OPERATIONS, ...ECOMMERCE_SHOPIFY.operations]) {
       expect(all.find(a => a.key === o.key), o.key).toEqual(o)
@@ -28,9 +28,9 @@ describe('the data seam with a toy pack', () => {
   })
 
   it('the toy alone builds: no builder needs Shopify', () => {
-    expect(keysOf(operationsOf(CORE_OPERATIONS, [TOY]))).toEqual(['slack.channel.post', 'mcp.tool.call', 'toy.thing.do'])
+    expect(keysOf(operationsOf(CORE_OPERATIONS, [TOY]))).toEqual(['slack.channel.post', 'toy.thing.do'])
     expect(keysOf(operationsOf([], [TOY]))).toEqual(['toy.thing.do'])
-    expect(keysOf(operationsOf(CORE_OPERATIONS, []))).toEqual(['slack.channel.post', 'mcp.tool.call'])
+    expect(keysOf(operationsOf(CORE_OPERATIONS, []))).toEqual(['slack.channel.post'])
   })
 
   it('the installed packs are the ones the product ships: Shopify, never the toy', () => {
@@ -40,7 +40,7 @@ describe('the data seam with a toy pack', () => {
 
   it('sorts by order, wherever a pack lists its operations', () => {
     const early: PackData = { id: 'early', connectors: ['toy'], operations: [op('toy.b.do', 5), op('toy.a.do', 0)] }
-    expect(keysOf(operationsOf(CORE_OPERATIONS, [early]))).toEqual(['toy.a.do', 'slack.channel.post', 'toy.b.do', 'mcp.tool.call'])
+    expect(keysOf(operationsOf(CORE_OPERATIONS, [early]))).toEqual(['toy.a.do', 'slack.channel.post', 'toy.b.do'])
   })
 })
 
