@@ -41,6 +41,7 @@ tracker's.
 | [0029](0029-reviewers-by-builder-model.md) | Reviewers by the builder's model, Fable for escalation and milestones | Stage 1 build 2026-11-30 and 2026-12-01 |
 | [0030](0030-m6-lab-then-house-and-drop-proactive-mode.md) | M6 "lab, then house", and proactive mode (M5) dropped | Stage 1 build 2026-12-01 and 2026-12-02 |
 | [0031](0031-desktop-first-phone-frozen.md) | Desktop web first, phone frozen | Wasim, 2026-12-05 |
+| [0032](0032-one-door-two-roles.md) | One door, two roles: the Inhouse team actor is removed (replaces the team parts of 0004, 0025, 0027 and 0030) | Wasim, 2026-12-06 |
 
 `PD` ids are the [production plan](../plans/2026-11-19-production.md#decisions)'s. The
 [backend plan](../plans/2026-11-19-backend.md#decisions)'s `BD1` to `BD13` don't collide and stay in that plan until

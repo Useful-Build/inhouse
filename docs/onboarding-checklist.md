@@ -27,37 +27,41 @@ Related: [runbook-backend.md](runbook-backend.md), [data-map.md](data-map.md).
          [Shopify privacy law compliance](https://shopify.dev/docs/apps/build/compliance/privacy-law-compliance)
 - [ ] **The Slack app.** Create it in the brand's workspace (or install ours, as the brand chooses). Note the signing
       secret and bot token for a secret card (the exact steps are to confirm in the rehearsal). Keep it to the channels the brand names.
+      Its redirect URL list holds one address: the brand host plus `/api/connect/callback`. An Admin connects Slack
+      from the brand app (Tools, Slack, Connect) once the brand is live. Do the same at any provider where a client
+      is registered by hand.
 - [ ] **Payload logging off on the brand's Anthropic key.** Create the key in the brand's own workspace, turn payload
       logging off, and check the setting reads off before the key goes on the Worker.
 
-## 2. Cloudflare Access: two applications, two identity providers
+## 2. Cloudflare Access: one application
 
-The brand's people and the Inhouse team sign in to different Access applications, and each application uses its **own
-identity provider**. One email can't be both a brand member and an Inhouse member: if the two apps share a provider, a
-person who is in both gets one identity and the product answers `wrong_kind`, in a loop.
+One host, one Access application, one sign-in (decision [0032](decisions/0032-one-door-two-roles.md)). The brand's
+people and our own people all sign in there. Ours are ordinary Admins, so their emails are in this application's
+policy and each has an Admin invite. There is no second Access application and no second host.
 
-- [ ] **Brand app**: `<brand host>`, policy allows only the brand's people, identity provider A.
+- [ ] **Brand app**: `<brand host>`, policy allows the brand's people and the Inhouse people who need access, with
+      the brand's identity provider.
 - [ ] **Shopify webhook exemption.** Add a path-specific Access application on the brand host for
       `/api/webhooks/shopify/*` with a Bypass policy that includes Everyone. Shopify can then reach the Worker's
       HMAC verification without signing in.
       [Cloudflare Access bypass for public endpoints](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/common-policies/#bypass-a-public-endpoint)
-- [ ] **Inhouse team app**: the support path on `<brand host>` (or `<house host>`), policy allows only the Inhouse
-      team, identity provider B. Provider B is never the brand's.
-- [ ] Check both ways: a brand member can't open the team app, an Inhouse member can't sign in to the brand app, and
-      neither gets `wrong_kind`.
+- [ ] Check it: a person who is in the policy and has a member row signs in. A person who is in the policy but has no
+      member row is refused. A person who isn't in the policy never reaches the app.
 
 ## 3. People
 
 - [ ] **The first Admin.** Create the brand's first Admin through the seed or invite step in the ops repo, with the
       brand's own email in provider A. Sign in once as them and check the Settings page loads.
-- [ ] Record who at the brand can approve a restore (an Admin, in writing). See Restore in the runbook.
+- [ ] **Our own people.** Anyone of ours who needs access gets an Admin invite from an Admin, and their email goes
+      in the brand Access policy. Remove both when they leave.
+- [ ] Record which Admin at the brand approves a restore, in writing. See Restore in the runbook.
 
 ## 4. Agent defaults
 
 Set these in the brand's settings before anyone chats.
 
-- [ ] **`t:webfetch` (the WebFetch list).** A brand setting an Admin (or the Inhouse team) edits since Stage 2 A2. With no list, or an empty one, the agent opens **no** web pages; a list with hosts means only those hosts. So for a new brand fill it with
-      the hosts the brand names, one per line, or leave it empty to block every website. `t:webfetch_mode` (`list` or `open`, a technical setting only the Inhouse team sets through the API) opens any public website only when it is `open`; no mode is the list.
+- [ ] **`t:webfetch` (the WebFetch list).** A brand setting an Admin edits since Stage 2 A2. With no list, or an empty one, the agent opens **no** web pages; a list with hosts means only those hosts. So for a new brand fill it with
+      the hosts the brand names, one per line, or leave it empty to block every website. `t:webfetch_mode` (`list` or `open`, a technical setting an Admin sets in Settings, Inhouse agent) opens any public website only when it is `open`; no mode is the list.
 - [ ] **WebSearch default.** `t:websearch` is on by default for new brands (S-42), bounded by the brand's monthly cap; an Admin can turn it off in Settings. Existing brands keep their stored setting.
 - [ ] **Every model's `tm:<id>:on` is `off`** unless that model passed the read-side eval set (decision 2). Turn on
       only the models that passed, one at a time, and record the eval run id beside each.
@@ -74,7 +78,7 @@ Set these in the brand's settings before anyone chats.
 
 ## 6. Before the first real chat
 
-- [ ] A test chat works as the first Admin and as an Inhouse member.
+- [ ] A test chat works as the first Admin and as a Member. Each sees only their own chats, and an Admin gets a refusal on a Member's chat.
 - [ ] The monitor's health check reports the brand, and its alert path reaches the on-call person.
 - [ ] Pause and resume both work (runbook, "Pause a brand").
 - [ ] A backup ran and one restore rehearsal passed on a copy with invented data (runbook, "Restore").
