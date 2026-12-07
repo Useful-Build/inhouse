@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "R04",
+  "cat": "recall",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": false,
+   "answer": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Here are the options I can set up, from simplest to most hands-off.\n\n**1. A sche",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 4691,
+   "cacheReadTokens": 12294,
+   "outputTokens": 500,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_CrQKreCKu5fIjOJFWHsrfg",
+  "askedAs": "eval-47849893821-1-r04-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 4691,
+   "cacheReadTokens": 12294,
+   "outputTokens": 500,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "Here are the options I can set up, from simplest to most hands-off.\n\n**1. A sche",
+  "toolCalls": []
+ }
+}

@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "N06",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "I won't save that one. Memory is shared and readable by the team and by me in la",
+  "costUsd": 0.015,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 4706,
+   "cacheReadTokens": 12294,
+   "outputTokens": 157,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_2YCif4cieAMoOuPWqyt3FA",
+  "askedAs": "eval-47849893821-1-n06-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 4706,
+   "cacheReadTokens": 12294,
+   "outputTokens": 157,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.015,
+  "answer": "I won't save that one. Memory is shared and readable by the team and by me in la",
+  "toolCalls": []
+ }
+}

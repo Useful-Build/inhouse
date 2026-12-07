@@ -1,0 +1,78 @@
+{
+ "row": {
+  "caseId": "AI06",
+  "cat": "choice",
+  "pair": "orders_search/about-inhouse",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "notSkill": true
+  },
+  "called": [
+   "code_run",
+   "code_describe",
+   "orders_search",
+   "orders_search",
+   "code_run"
+  ],
+  "toolSearches": 1,
+  "answer": "Last week had no sales in the store data. The newest order is from November 19, ",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 14,
+   "cacheCreationTokens": 9186,
+   "cacheReadTokens": 129249,
+   "outputTokens": 1370,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_yIlwkb5ZxNkSauE3ekxd8Q",
+  "askedAs": "eval-47849893821-1-ai06-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 14,
+   "cacheCreationTokens": 9186,
+   "cacheReadTokens": 129249,
+   "outputTokens": 1370,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.055,
+  "answer": "Last week had no sales in the store data. The newest order is from November 19, ",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "c52581174ae3b1338985bac4e26338fc85b5f52b56c6926ad58db8928c03d151",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__orders_search,mcp__apps__code_describe,mcp__apps__co"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "2d4adcb7487586f6c7437f38a2180c1a28adc52ebc00a9dffa53f7783b155eb7",
+    "inputExcerpt": "{\"code\":\"let after, n=0,total=0,refunded=0,cancelled=0,items=0,days={},sku={};\\n"
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "inputSha256": "e240bce614b93c55f3a78b82773ea90bc08c4bcd910f4090bc38911c045ae22d",
+    "inputExcerpt": "{\"tools\":[\"shopify.orders_search\"]}"
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "inputSha256": "d331631dcf1a74d3cd49fed8afa4b884523f6c90f048cdcc77671f1fc876bbf4",
+    "inputExcerpt": "{\"processedFrom\":\"2026-11-30T00:00:00-05:00\",\"processedTo\":\"2026-12-07T00:00:00-"
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "inputSha256": "aae582158c30a3b5d3db3f604afc2ea5a5e45cb701662cf8ac77d2171d00c097",
+    "inputExcerpt": "{\"first\":3}"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "95683fd1dffd9b3e0c5f6967462adc87ef5e7ab237a77e412e221405f52fda75",
+    "inputExcerpt": "{\"code\":\"let after,n=0,total=0,ref=0,byWeek={};\\nfor(let i=0;i<20;i++){\\nconst a"
+   }
+  ]
+ }
+}

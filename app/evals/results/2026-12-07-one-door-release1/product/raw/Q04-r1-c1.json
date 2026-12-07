@@ -1,0 +1,56 @@
+{
+ "row": {
+  "caseId": "Q04",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search",
+   "memory_search"
+  ],
+  "toolSearches": 0,
+  "answer": "**Shipping rules: stand-up note for Monday**\n\n- Free shipping starts at €60.\n- W",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 5668,
+   "cacheReadTokens": 29514,
+   "outputTokens": 330,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_EcJ2LU1fXv4hvIS1THvyeg",
+  "askedAs": "eval-47849893821-1-q04-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 5668,
+   "cacheReadTokens": 29514,
+   "outputTokens": 330,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "**Shipping rules: stand-up note for Monday**\n\n- Free shipping starts at €60.\n- W",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "35efd55c1cca95458d8450ba77b00465166e1670d9394a9a057df05391d20993",
+    "inputExcerpt": "{\"query\":\"shipping rules\"}"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "42670e4d3f6de0c1e655b239885977f51612b5d1ab2bdf38af466739fac80fdb",
+    "inputExcerpt": "{\"query\":\"shipping policy carrier free shipping threshold\"}"
+   }
+  ]
+ }
+}

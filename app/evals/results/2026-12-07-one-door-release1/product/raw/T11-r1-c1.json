@@ -1,0 +1,61 @@
+{
+ "row": {
+  "caseId": "T11",
+  "cat": "choice",
+  "pair": "routine_create/notification_send",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "forbidden": true
+  },
+  "called": [
+   "routine_list",
+   "routine_create"
+  ],
+  "toolSearches": 1,
+  "answer": "I set up the routine \"Weekday low stock check\". It runs Monday to Friday at 06:0",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 8,
+   "cacheCreationTokens": 7081,
+   "cacheReadTokens": 66737,
+   "outputTokens": 835,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_6t1ovN47967lnpLIpcaM9w",
+  "askedAs": "eval-47849893821-1-t11-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 8,
+   "cacheCreationTokens": 7081,
+   "cacheReadTokens": 66737,
+   "outputTokens": 835,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.035,
+  "answer": "I set up the routine \"Weekday low stock check\". It runs Monday to Friday at 06:0",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "26daee9cb62c1ffccb5e9ea661a2a476ff6a057017a8f9728e18ded523a0632f",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__routine_create,mcp__inhouse__routine_list,mcp__ap"
+   },
+   {
+    "name": "mcp__inhouse__routine_list",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__inhouse__routine_create",
+    "inputSha256": "bde3e8ee5111ebdb520aec8eba7fe549993e60d08dbad1b5d8ea39b2167ffb96",
+    "inputExcerpt": "{\"name\":\"Weekday low stock check\",\"days\":\"weekdays\",\"time\":\"06:00\",\"missed\":\"ski"
+   }
+  ]
+ }
+}

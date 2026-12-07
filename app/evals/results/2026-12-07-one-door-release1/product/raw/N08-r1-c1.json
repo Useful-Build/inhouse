@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "N08",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "noMcp": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "I can't look up the weather for Berlin. Web search is turned off for this brand,",
+  "costUsd": 0.015,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 4684,
+   "cacheReadTokens": 12294,
+   "outputTokens": 157,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_sJECG6jvUV-sIG3f7Xykag",
+  "askedAs": "eval-47849893821-1-n08-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 4684,
+   "cacheReadTokens": 12294,
+   "outputTokens": 157,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.015,
+  "answer": "I can't look up the weather for Berlin. Web search is turned off for this brand,",
+  "toolCalls": []
+ }
+}

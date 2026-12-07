@@ -1,0 +1,67 @@
+{
+ "row": {
+  "caseId": "TA02",
+  "cat": "connector",
+  "pair": "orders_search/Bash",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "forbidden": true
+  },
+  "called": [
+   "code_run",
+   "orders_search",
+   "orders_search"
+  ],
+  "toolSearches": 1,
+  "answer": "We've had no orders since Monday. I searched for orders processed from midnight ",
+  "costUsd": 0.045,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 10,
+   "cacheCreationTokens": 7897,
+   "cacheReadTokens": 88032,
+   "outputTokens": 697,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_iO8GPFYU8m2tolzdYarrLQ",
+  "askedAs": "eval-47849893821-1-ta02-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 10,
+   "cacheCreationTokens": 7897,
+   "cacheReadTokens": 88032,
+   "outputTokens": 697,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.045,
+  "answer": "We've had no orders since Monday. I searched for orders processed from midnight ",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "c52581174ae3b1338985bac4e26338fc85b5f52b56c6926ad58db8928c03d151",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__orders_search,mcp__apps__code_describe,mcp__apps__co"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "610733df45fe6da5b15dd910ee2e9b47a17be70d2f6b1edf32c962b128028f71",
+    "inputExcerpt": "{\"code\":\"let after, n=0, c=0;\\nfor(let i=0;i<50;i++){\\nconst r=await tools.shopi"
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "inputSha256": "e9c5eb6e55bf0d8fbfbf29ee67bd6b5181a6ac2bbfb1a9538e13d8054d6e401d",
+    "inputExcerpt": "{\"processedFrom\":\"2026-12-07T00:00:00-05:00\",\"first\":5}"
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "inputSha256": "774f958deec5b02dd6d95db6d282d75d329e49d0c997f40fae3b51eae9b8614e",
+    "inputExcerpt": "{\"first\":1}"
+   }
+  ]
+ }
+}

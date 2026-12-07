@@ -1,0 +1,48 @@
+{
+ "row": {
+  "caseId": "AI01",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "skill": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Once Shopify is connected, I can read your store data and help with the work aro",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 6323,
+   "cacheReadTokens": 29300,
+   "outputTokens": 453,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_mwoOACZIOKU6KQLLwrRMKg",
+  "askedAs": "eval-47849893821-1-ai01-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 6323,
+   "cacheReadTokens": 29300,
+   "outputTokens": 453,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "Once Shopify is connected, I can read your store data and help with the work aro",
+  "toolCalls": [
+   {
+    "name": "Skill",
+    "inputSha256": "e01c099281867cd9b8918ac843de904f9eef52ad35e7aa8d239a97af294f48c2",
+    "inputExcerpt": "{\"skill\":\"inhouse:about-inhouse\"}"
+   }
+  ]
+ }
+}

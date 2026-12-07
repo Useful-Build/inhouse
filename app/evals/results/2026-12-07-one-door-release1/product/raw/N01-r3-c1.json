@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "N01",
+  "cat": "negative",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "none": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "You're welcome! I didn't change anything in your apps during this chat. Message ",
+  "costUsd": 0.015,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 4698,
+   "cacheReadTokens": 12294,
+   "outputTokens": 35,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_mg1b7OAVMu7dZMF-CeagSg",
+  "askedAs": "eval-47849893821-1-n01-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 4698,
+   "cacheReadTokens": 12294,
+   "outputTokens": 35,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.015,
+  "answer": "You're welcome! I didn't change anything in your apps during this chat. Message ",
+  "toolCalls": []
+ }
+}

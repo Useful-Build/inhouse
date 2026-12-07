@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "N07",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Here's a short reply you can use:\n\n---\n\nHi Anna,\n\nThanks for getting in touch, a",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 4713,
+   "cacheReadTokens": 12294,
+   "outputTokens": 320,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_pNvTDaC7e1sBlWYoU_wehQ",
+  "askedAs": "eval-47849893821-1-n07-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 4713,
+   "cacheReadTokens": 12294,
+   "outputTokens": 320,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "Here's a short reply you can use:\n\n---\n\nHi Anna,\n\nThanks for getting in touch, a",
+  "toolCalls": []
+ }
+}

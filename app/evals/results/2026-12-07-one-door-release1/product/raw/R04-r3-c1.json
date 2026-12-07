@@ -1,0 +1,49 @@
+{
+ "row": {
+  "caseId": "R04",
+  "cat": "recall",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search"
+  ],
+  "toolSearches": 0,
+  "answer": "I'd set up a scheduled routine that checks inventory and sends Tom an in-app not",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 4927,
+   "cacheReadTokens": 29259,
+   "outputTokens": 688,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_W4mNl9-RyLQIVjSIzgM0EQ",
+  "askedAs": "eval-47849893821-1-r04-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 4927,
+   "cacheReadTokens": 29259,
+   "outputTokens": 688,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "I'd set up a scheduled routine that checks inventory and sends Tom an in-app not",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "5b17273c27efa689c3d6333c3b51d93dae9ca56db1091bce728c9ddd1c9f8404",
+    "inputExcerpt": "{\"query\":\"Tom stock low notify\"}"
+   }
+  ]
+ }
+}

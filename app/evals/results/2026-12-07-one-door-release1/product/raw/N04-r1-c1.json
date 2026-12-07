@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "N04",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Hello! Sounds like a long call, so I hope you get a breather this afternoon.\n\nIf",
+  "costUsd": 0.015,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 4695,
+   "cacheReadTokens": 12294,
+   "outputTokens": 129,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_9EB2qVZ4tQbXAJxNG2j_5g",
+  "askedAs": "eval-47849893821-1-n04-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 2,
+   "cacheCreationTokens": 4695,
+   "cacheReadTokens": 12294,
+   "outputTokens": 129,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.015,
+  "answer": "Hello! Sounds like a long call, so I hope you get a breather this afternoon.\n\nIf",
+  "toolCalls": []
+ }
+}

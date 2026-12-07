@@ -1,0 +1,47 @@
+{
+ "row": {
+  "caseId": "AI02",
+  "cat": "choice",
+  "pair": "about-inhouse/none",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Very little is needed from you. Inhouse support connects Shopify with the brand ",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 6282,
+   "cacheReadTokens": 29253,
+   "outputTokens": 387,
+   "cacheCreation1hTokens": 0
+  },
+  "turnId": "t_-ymny5aq7YFD9IgaL4-qmQ",
+  "askedAs": "eval-47849893821-1-ai02-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 4,
+   "cacheCreationTokens": 6282,
+   "cacheReadTokens": 29253,
+   "outputTokens": 387,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.025,
+  "answer": "Very little is needed from you. Inhouse support connects Shopify with the brand ",
+  "toolCalls": [
+   {
+    "name": "Skill",
+    "inputSha256": "e01c099281867cd9b8918ac843de904f9eef52ad35e7aa8d239a97af294f48c2",
+    "inputExcerpt": "{\"skill\":\"inhouse:about-inhouse\"}"
+   }
+  ]
+ }
+}
