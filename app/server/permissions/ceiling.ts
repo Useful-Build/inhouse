@@ -36,6 +36,8 @@ export interface SetCeilingInput {
    * (the test build's hook, the tests): the write applies whatever the row holds.
    */
   ifRev?: number | null
+  /** One more condition the row lands under, beside the `rev` check: the route's, that its writer may still change it. */
+  also?: { sql: string; params: (string | number)[] }
 }
 
 /**
@@ -60,7 +62,8 @@ export function setCeilingStmt(input: SetCeilingInput): Stmt {
   if (!within(v.batchMax, BATCH_ITEMS_MAX)) throw new Error(`setCeilingStmt: batchMax must be a whole number from 1 to ${BATCH_ITEMS_MAX}`)
   // With `ifRev`, the row's values come from a SELECT that yields nothing unless the row is as read, so a stale change
   // neither inserts nor reaches the conflict's update. (A SELECT feeding an upsert needs its WHERE, sqlite.org/lang_upsert.)
-  const at = input.ifRev === undefined ? { sql: '1', params: [] } : ceilingAtRev(input.operation, input.ifRev)
+  const rev = input.ifRev === undefined ? { sql: '1', params: [] } : ceilingAtRev(input.operation, input.ifRev)
+  const at = input.also ? { sql: `${rev.sql} AND ${input.also.sql}`, params: [...rev.params, ...input.also.params] } : rev
   return stmt(
     `INSERT INTO permission_ceiling (operation, enabled, per_day_max, units_max, bulk_threshold, batch_max, lowered_rev, rev, updated_at_ms, updated_by)
      SELECT ?, ?, ?, ?, ?, ?, 1, 1, ?, ? WHERE ${at.sql}

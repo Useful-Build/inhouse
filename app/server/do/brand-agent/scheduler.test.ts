@@ -78,7 +78,7 @@ const rows = (stub: Stub) => inObject(stub, s =>
 
 type Outcome = { result: 'done' | 'throw' | { retryIn: number }; during: null | { reschedule: number } | { cancel: true } | { replace: number } | { other: string; dueIn: number } }
 interface RefTask { kind: string; due: number; attempts: number; state: 'ready' | 'quarantined'; gen: number; why?: 'unknown' | 'attempts' }
-const KNOWN = new Set(['a', 'b', 'grant-expiry', 'authority-sweep'])
+const KNOWN = new Set(['a', 'b', 'authority-sweep'])
 
 class Reference {
   tasks = new Map<string, RefTask>()
@@ -103,7 +103,7 @@ class Reference {
     const ran: string[] = []
     const called: string[] = []
     while (ran.length < 20) {
-      const first = (k: string) => (k === 'grant-expiry' || k === 'authority-sweep' ? 0 : 1)
+      const first = (k: string) => (k === 'authority-sweep' ? 0 : 1)
       const due = [...this.tasks].filter(([id, t]) => t.state === 'ready' && t.due <= now && !ran.includes(id))
         .sort(([ia, a], [ib, b]) => first(a.kind) - first(b.kind) || a.due - b.due || (ia < ib ? -1 : ia > ib ? 1 : 0))
       if (due.length === 0) break
@@ -138,7 +138,7 @@ class Reference {
 /** A time offset, often exactly 0 (due now: the case a pass must not run twice). */
 const offset = (max: number) => fc.oneof(fc.constant(0), fc.constant(0), fc.integer({ min: 0, max }))
 const ids = fc.constantFrom('x1', 'x2', 'x3', 'g1')
-const kinds = fc.constantFrom('a', 'b', 'grant-expiry', 'authority-sweep', 'mystery')
+const kinds = fc.constantFrom('a', 'b', 'authority-sweep', 'mystery')
 const op = fc.oneof(
   fc.record({ schedule: ids, kind: kinds, dueIn: offset(300_000) }),
   fc.record({ ensure: ids, kind: kinds, dueIn: offset(300_000) }),
@@ -181,7 +181,7 @@ describe('the scheduler against its reference (failures 1-5)', () => {
         if (o.result === 'throw') throw new Error('handler failed')
         return o.result === 'done' ? { done: true } : { retryAtMs: ctx.nowMs + o.result.retryIn, error: 'try later' }
       }
-      const h = await harness({ handlers: { a: handler, b: handler, 'grant-expiry': handler, 'authority-sweep': handler } })
+      const h = await harness({ handlers: { a: handler, b: handler, 'authority-sweep': handler } })
       sched = h.sched
       for (const o of ops) {
         if ('alarm' in o) {

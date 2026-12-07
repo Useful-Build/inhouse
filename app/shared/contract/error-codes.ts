@@ -10,7 +10,7 @@ export const INVALID = 'invalid' satisfies AgentErrorCode
 export const FORBIDDEN = 'forbidden' satisfies AgentErrorCode
 /** The reasons the client code names (same reason as above: no snake_case string in src/). */
 export const REASON = {
-  badType: 'bad_type', wrongScope: 'wrong_scope', alreadyMember: 'already_member', lastAdmin: 'last_admin', grantLive: 'grant_live', notInvited: 'not_invited', removed: 'removed',
+  badType: 'bad_type', wrongScope: 'wrong_scope', alreadyMember: 'already_member', lastAdmin: 'last_admin', notInvited: 'not_invited', removed: 'removed',
   // The refusals the chat client tells apart.
   paused: 'paused', draining: 'draining', modelOff: 'model_off', turnEnded: 'turn_ended', providerChanged: 'provider_changed',
   queueFull: 'queue_full', keyReused: 'key_reused', sessionDamaged: 'session_damaged', waitingAnswer: 'waiting_answer',
@@ -27,10 +27,6 @@ export const REASON = {
   wrongKind: 'wrong_kind',
   // The Tools routes' refusals.
   notConfigured: 'not_configured', notDisconnectable: 'not_disconnectable', notConnected: 'not_connected',
-  // Export everything's check refused the Inhouse team once its grant ended.
-  grantRequired: 'grant_required',
-  // A monthly cap above the Inhouse team's ceiling.
-  overCeiling: 'over_ceiling',
   // Route 87: a team skill whose maker has left can't go back to private.
   noOwner: 'no_owner',
   // Route 87: a skill cap.
@@ -65,10 +61,3 @@ export const CONNECT_REFUSAL = { off: 'connections_off', notBuilt: 'not_built' }
  * would load in nobody's chats).
  */
 export const BRAND_SKILL_NO_OWNER_TEXT = 'The person who made this skill has left, so with sharing off it would be used in nobody\'s chats. If the team shouldn\'t use it any more, delete it instead.'
-
-/**
- * A monthly cap above the Inhouse team's ceiling, in plain words: the refusal under the cap field and the one route 10
- * gives (`over_ceiling`) say the same. `ceiling` is money text ("$500"), named only when it is.
- */
-export const overCeilingText = (ceiling: string | undefined, valid: boolean): string =>
-  `That's over your plan's ${ceiling !== undefined && valid ? ceiling : 'limit'}, so it isn't saved.`

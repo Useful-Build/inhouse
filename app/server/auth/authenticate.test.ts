@@ -157,13 +157,11 @@ describe('the token', () => {
 })
 
 describe('the host picks the app', () => {
-  it('signs an Inhouse person in only through resolveInhouse, with the live grant', async () => {
-    const grant = { id: 'g_1', endsAtMs: NOW + 3_600_000 }
-    const s = fakeStores({ grant })
-    const { out, calls } = await run(await person({ aud: INHOUSE.aud }), INHOUSE.origin, { stores: s })
-    expect(principalOf(out)).toEqual({ kind: 'inhouse', memberId: 'm_ih_sub-1', subject: 'sub-1', grant, requestId: 'req-1', expMs: Date.parse('2026-11-20T10:10:00.000Z') })
+  it('signs an Inhouse person in only through resolveInhouse, with no grant (one door)', async () => {
+    const { out, calls } = await run(await person({ aud: INHOUSE.aud }), INHOUSE.origin)
+    expect(principalOf(out)).toEqual({ kind: 'inhouse', memberId: 'm_ih_sub-1', subject: 'sub-1', requestId: 'req-1', expMs: Date.parse('2026-11-20T10:10:00.000Z') })
     expect(calls.resolvePerson).toHaveLength(0)
-    expect(calls.active).toEqual([{ nowMs: NOW, requestId: 'req-1' }])
+    expect(calls.resolveInhouse).toHaveLength(1)
   })
   it('refuses a host that is no app (401)', async () => {
     expect((await run(await person(), 'https://other.example.test')).out).toEqual({ refused: 'unauthorized' })
@@ -183,7 +181,7 @@ describe('service tokens', () => {
   it('maps release (P3) to its own principal: no member row, no store call, no expMs', async () => {
     const { out, calls } = await run(await service(RELEASE_ID))
     expect(principalOf(out)).toEqual({ kind: 'service', name: 'release', requestId: 'req-1' })
-    expect(calls).toEqual({ resolvePerson: [], resolveInhouse: [], active: [], supportAccess: [] })
+    expect(calls).toEqual({ resolvePerson: [], resolveInhouse: [] })
   })
 })
 

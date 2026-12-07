@@ -42,7 +42,6 @@ export const NO_MODEL_TEXT = "Your team hasn't turned on a model yet, so there's
 export const CONNECTION_TEXT = {
   held: 'Reconnecting. Your answer keeps going.',
   reload: 'Inhouse has been updated. Reload the page to go on.',
-  grantEnded: "Inhouse support access ended, so this chat is no longer shown.",
 } as const
 
 /** Adds a message, or replaces the one with its id where it stands (a stable id never doubles a message). */

@@ -139,8 +139,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
     // The first read was refused (signed out, not on the team, an Inhouse team account): `whenLoaded` resolves then too,
     // and the start screen is up, so nothing more is asked.
     if (this.s.res.meta.status !== 'ready') return []
-    // Only a brand's people chat (U-12): the Inhouse team has no answer of its own to follow, and route 32 refuses it
-    // without a support grant.
+    // Only a brand's people chat (U-12): the Inhouse team has no answer of its own to follow, and route 32 refuses it.
     if (!(BRAND_PERSON_ROLES as readonly string[]).includes(this.s.me?.role ?? '')) return []
     // A run of a chat the first page didn't hold is followed when that chat opens (route 24 names it in `runs`).
     return readActiveRuns(this.http)
@@ -404,7 +403,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
     const finish = () => {
       for (const id of ids) { const n = (flight.get(id) ?? 1) - 1; if (n > 0) flight.set(id, n); else flight.delete(id) }
       this.libraryWritesDone++
-      if (this.libraryRelist) { this.libraryRelist = false; void this.loadLibrary(true) }
+      if (this.libraryRelist) { this.libraryRelist = false; void this.loadLibrary() }
     }
     void run.then(finish, finish)
     return run
@@ -447,11 +446,11 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
       undo: (s, before, others) => (others ? s : this.withToday(s, before.problems, before.aside)),
       onConflict: (s, current) => {
         const record = k.ANSWERS.todayAside.safeParse(current)
-        void this.loadProblems(true)
+        void this.loadProblems()
         return record.success ? this.withToday(s, s.problems, { ...s.aside, [id]: record.data }) : s
       },
       // An Undo of a card this client doesn't hold (set aside before a reload) brings it back by reading Today again.
-      after: reason === null && !held ? () => this.loadProblems(true) : undefined,
+      after: reason === null && !held ? () => this.loadProblems() : undefined,
     })
   })
 
@@ -500,7 +499,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
       done: (s, st, others) => settle(st === null ? s : this.withRoutine(s, st.routine, what === 'delete'), others, s),
       undo: (s, _before, others) => settle(s, others, s),
       // A restored routine goes back to its place in the server's order (newest first), which only the list knows.
-      after: what === 'restore' ? () => this.loadRoutines(true) : undefined,
+      after: what === 'restore' ? () => this.loadRoutines() : undefined,
       onConflict: (s, current, others) => {
         const st = k.ANSWERS.routineState.safeParse(current)
         // Refused: it's still where it was before this write (deleted for a restore, live for a delete).

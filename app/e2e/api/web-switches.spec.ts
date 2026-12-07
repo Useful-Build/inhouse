@@ -40,7 +40,7 @@ test('an Admin flips web search and reading web pages; a Member gets 403 and cha
   }
 })
 
-test('an Admin lists WebFetch hosts as a brand setting but can never save the mode that opens every host; the Inhouse team can', async ({ request }) => {
+test('an Admin lists WebFetch hosts as a brand setting and saves the mode that opens every host as a technical one', async ({ request }) => {
   const prior = await brandValue(request, 't:webfetch')
   const modeRev = await settingRev(request, admin, 'technical', 't:webfetch_mode')
   try {
@@ -50,9 +50,13 @@ test('an Admin lists WebFetch hosts as a brand setting but can never save the mo
     // The list is no longer a technical key, and the mode is no brand key.
     expectError(await call(request, admin, 'PUT', '/api/settings/technical/t%3Awebfetch', { json: { value: 'docs.example.com', ifRev: 0 } }), 404, 'not_found', 'wrong_scope')
     expectError(await call(request, admin, 'PUT', '/api/settings/brand/t%3Awebfetch_mode', { json: { value: 'open', ifRev: 0 } }), 404, 'not_found', 'wrong_scope')
-    expectError(await call(request, admin, 'PUT', '/api/settings/technical/t%3Awebfetch_mode', { json: { value: 'open', ifRev: modeRev } }), 403, 'forbidden', 'admin_read_only')
-    expect(await settingRev(request, admin, 'technical', 't:webfetch_mode')).toBe(modeRev)
+    const open = await call(request, admin, 'PUT', '/api/settings/technical/t%3Awebfetch_mode', { json: { value: 'open', ifRev: modeRev } })
+    expect(open.status, open.text).toBe(200)
+    expect(open.json).toMatchObject({ key: 't:webfetch_mode', value: 'open', rev: modeRev + 1 })
   } finally {
+    // Back to the list (a reset), so no other spec sees every host open.
+    const rev = await settingRev(request, admin, 'technical', 't:webfetch_mode')
+    if (rev !== modeRev) expect((await call(request, admin, 'PUT', '/api/settings/technical/t%3Awebfetch_mode', { json: { value: null, ifRev: rev } })).status).toBe(200)
     expect((await putSetting(request, admin, 'brand', 't:webfetch', typeof prior?.value === 'string' ? prior.value : null)).status).toBe(200)
   }
 })

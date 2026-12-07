@@ -1,8 +1,8 @@
 // Routes 52 to 56 and route 33's routine-trace rule through the real
 // request path (api.ts, the real routes, matrix rows, stores and migrations; sign-in and the BrandAgent stood in for).
 // Ways it can fail, written down first:
-//  1. a person switches, deletes or restores a routine that isn't theirs (not an Admin); an Admin or Inhouse under a
-//     grant can't; Inhouse without a grant gets in; a grant write leaves no support.access line;
+//  1. a person switches, deletes or restores a routine that isn't theirs (not an Admin); an Admin can't; the Inhouse
+//     team gets in (one door: there is no support grant);
 //  2. a stale ifRev writes, or answers anything but conflict with the routine as it is now;
 //  3. Run now isn't idempotent by clientKey, opens a second run for one routine, runs a deleted routine, a team routine
 //     with a legacy Watch setting, or refuses a disabled one; a clientKey with a "." gets in;
@@ -10,11 +10,14 @@
 //     a routine's text;
 //  5. canManage says yes where the write would refuse (or no where it would pass); the list leaks a deleted routine
 //     into `routines`;
-//  6. route 33: a person can't read a routine run's trace, or can read another person's chat trace, or a chat owned by
-//     the routine principal with no slot row is readable;
+//  6. route 33: a routine's creator can't read its run's trace, or anyone else can (an Admin included); an Admin can't
+//     read a system routine's run trace, or a Member can; a person reads another person's chat trace (an Admin a
+//     Member's or another Admin's), or a chat owned by the routine principal with no slot row is readable; route 24:
+//     anyone reads a routine run's chat, or an Admin gets a different answer from a Member on it;
 //  7. route 86: a routine's runs leak another routine's, come back oldest first or past the cap, show a run id other than
-//     as the steps link, a failure code or a timing; a routine with no runs isn't an empty list; an unknown (another
-//     brand's), deleted or malformed id answers anything but 404; Inhouse reads without a grant or its support.access line.
+//     as the steps link, a failure code or a timing; the steps link shows to a viewer route 33 would refuse, or not to
+//     one it would show; a routine with no runs isn't an empty list; an unknown (another brand's), deleted or malformed
+//     id answers anything but 404; the Inhouse team reads it.
 import { env } from 'cloudflare:workers'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { accessMatrix } from '../access-matrix.ts'
@@ -32,22 +35,25 @@ const NOW = Date.parse('2026-06-01T12:00:00Z')
 const ALEX = 'm_rt_alex'
 const SAM = 'm_rt_sam'
 const ADMIN = 'm_rt_admin'
+const ADMIN2 = 'm_rt_admin2'
 const IH = 'm_rt_ih'
-const GRANT = 'g_rttest'
 
 const person = (memberId: string, role: 'member' | 'admin' = 'member'): Principal => ({ kind: 'person', memberId, role, subject: `s-${memberId}`, requestId: `req-${Math.random()}`, expMs: NOW + 600_000 })
-const inhouse = (live: boolean): Principal => ({ kind: 'inhouse', memberId: IH, subject: 's-ih', grant: live ? { id: GRANT, endsAtMs: NOW + 60_000 } : null, requestId: `req-${Math.random()}`, expMs: NOW + 600_000 })
+const inhouse = (): Principal => ({ kind: 'inhouse', memberId: IH, subject: 's-ih', requestId: `req-${Math.random()}`, expMs: NOW + 600_000 })
 
 /** The BrandAgent stand-in: counts pokes, and answers traces by scope (a routine turn for `m_system`, Alex's own for Alex). */
 let pokes = 0
-const TRACES: Record<string, string> = { r_RoutineRunAAAAAAAAAAAA: 'm_system', t_PersonSlotAAAAAAAAAAAA: ALEX,  t_RoutineTurnAAAAAAAAAAA: 'm_system', t_AlexTurnAAAAAAAAAAAAAA: ALEX, t_OrphanTurnAAAAAAAAAAAA: 'm_system' }
+const TRACES: Record<string, string> = {
+  r_RoutineRunAAAAAAAAAAAA: 'm_system', t_PersonSlotAAAAAAAAAAAA: ALEX, t_RoutineTurnAAAAAAAAAAA: 'm_system', t_AlexTurnAAAAAAAAAAAAAA: ALEX,
+  t_OrphanTurnAAAAAAAAAAAA: 'm_system', t_Admin2TurnAAAAAAAAAAAA: ADMIN2, t_SystemTurnAAAAAAAAAAAA: 'm_system', t_Admin2RtTurnAAAAAAAAAA: 'm_system',
+}
 const agent = {
   poke: async (p: { kind: string; id: string }) => {
     if (p.kind !== 'routine-tick' || p.id !== 'routine-poke') throw new Error('an unexpected poke')
     pokes++
   },
-  getTrace: async (id: string, scope: { owner: string } | { all: true }) =>
-    (Object.hasOwn(TRACES, id) && ('all' in scope || TRACES[id] === scope.owner) ? { id, steps: [] } : null),
+  getTrace: async (id: string, scope: { owner: string }) =>
+    (Object.hasOwn(TRACES, id) && TRACES[id] === scope.owner ? { id, steps: [] } : null),
 }
 const testEnv = { ...env, BRAND_AGENT: { getByName: () => agent } } as unknown as Env
 
@@ -66,15 +72,14 @@ const row = (id: string) => db.prepare('SELECT rev, enabled, deleted_at_ms, chec
 const actions = async (since: number) => (await linesSince(db, since)).map(l => [l.action, l.actor_id])
 
 beforeAll(async () => {
-  // api.ts reads the clock itself (Date.now): fixed here so `next`, the grant and the stamps are literal.
+  // api.ts reads the clock itself (Date.now): fixed here so `next` and the stamps are literal.
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(NOW)
   await addPerson(ALEX)
   await addPerson(SAM)
   await addPerson(ADMIN, 'admin')
+  await addPerson(ADMIN2, 'admin')
   await db.prepare("INSERT INTO members (id, kind, status, name, subject, created_at_ms) VALUES (?, 'inhouse', 'active', 'Ian', 's-ih', 1) ON CONFLICT DO NOTHING").bind(IH).run()
-  // The grant Inhouse writes under (the write's statement checks it is live in the table).
-  await db.prepare('INSERT INTO support_grants (id, created_by, created_at_ms, ends_at_ms) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING').bind(GRANT, ADMIN, NOW - 1000, NOW + 60_000).run()
 })
 afterAll(() => {
   vi.useRealTimers()
@@ -125,14 +130,11 @@ describe('route 52: the list', () => {
     expect(seen.deleted.map(r => r.id)).toEqual(ids.slice(1).reverse())
   })
 
-  it('the Inhouse team reads only under a grant, after a support.access line', async () => {
+  it('the Inhouse team is refused the list (one door), with no line', async () => {
     await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW }))
-    expect((await send(inhouse(false), 'GET', '/api/routines')).body).toEqual({ error: { code: 'forbidden', reason: 'grant_required' } })
     const before = await lastLineId(db)
-    const r = await send(inhouse(true), 'GET', '/api/routines')
-    expect(r.status).toBe(200)
-    expect((r.body.routines as Record<string, any>[]).every(x => x.canManage)).toBe(true)
-    expect((await linesSince(db, before)).map(l => [l.action, JSON.parse(l.args_json)])).toEqual([['support.access', { grantId: GRANT, method: 'GET', route: '/api/routines' }]])
+    expect(await send(inhouse(), 'GET', '/api/routines')).toEqual({ status: 403, body: { error: { code: 'forbidden' } } })
+    expect(await linesSince(db, before)).toEqual([])
   })
 })
 
@@ -141,13 +143,14 @@ describe('routes 53, 55 and 56: switch, delete and restore', () => {
   const routineLines = async (id: string) =>
     (await db.prepare("SELECT template, actor_id, fields_json FROM activity_lines WHERE source = 'routine' AND source_key LIKE ? ORDER BY source_key").bind(`${id}|%`).all()).results
 
-  it('the creator, an Admin and Inhouse under a grant may; another member may not, and a refusal writes nothing', async () => {
+  it('the creator and an Admin may; another member and the Inhouse team may not, and a refusal writes nothing', async () => {
     const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW - 3 * 86_400_000 }))
     // The marker before the refused attempts: they must leave no audit or Activity line.
     const before = await lastLineId(db)
     const no = await send(person(SAM), 'PUT', `/api/routines/${r.id}/enabled`, { on: false, ifRev: 1 })
     expect(no).toEqual({ status: 403, body: { error: { code: 'forbidden', reason: 'not_owner' } } })
     expect((await send(person(SAM), 'POST', `/api/routines/${r.id}/delete`, { ifRev: 1 })).status).toBe(403)
+    expect(await send(inhouse(), 'PUT', `/api/routines/${r.id}/enabled`, { on: false, ifRev: 1 })).toEqual({ status: 403, body: { error: { code: 'forbidden' } } })
     expect(await row(r.id)).toMatchObject({ rev: 1, enabled: 1, deleted_at_ms: null })
     expect(await actions(before)).toEqual([])
     expect(await routineLines(r.id)).toEqual([])
@@ -158,16 +161,17 @@ describe('routes 53, 55 and 56: switch, delete and restore', () => {
     expect(off.body).toMatchObject({ routine: { id: r.id, rev: 2, canManage: true }, enabled: false })
     const del = await send(person(ADMIN, 'admin'), 'POST', `/api/routines/${r.id}/delete`, { ifRev: 2 })
     expect(del.body).toMatchObject({ routine: { rev: 3 }, enabled: false })
-    const back = await send(inhouse(true), 'POST', `/api/routines/${r.id}/restore`, { ifRev: 3 })
+    expect((await send(inhouse(), 'POST', `/api/routines/${r.id}/restore`, { ifRev: 3 })).status).toBe(403)
+    const back = await send(person(ALEX), 'POST', `/api/routines/${r.id}/restore`, { ifRev: 3 })
     expect(back.body).toMatchObject({ routine: { rev: 4 } })
     expect(await row(r.id)).toMatchObject({ rev: 4, enabled: 0, deleted_at_ms: null, checked_until_ms: NOW })
     expect(await actions(before)).toEqual([
-      ['routine.enabled', ALEX], ['routine.deleted', ADMIN], ['support.access', IH], ['routine.restored', IH],
+      ['routine.enabled', ALEX], ['routine.deleted', ADMIN], ['routine.restored', ALEX],
     ])
     expect(await routineLines(r.id)).toEqual([
       { template: 'routine_changed', actor_id: ALEX, fields_json: '{}' },
       { template: 'routine_deleted', actor_id: ADMIN, fields_json: '{}' },
-      { template: 'routine_restored', actor_id: IH, fields_json: '{}' },
+      { template: 'routine_restored', actor_id: ALEX, fields_json: '{}' },
     ])
     // A switch and a restore poke the tick; a delete has nothing for it to do.
     expect(pokes).toBe(2)
@@ -215,39 +219,9 @@ describe('routes 53, 55 and 56: switch, delete and restore', () => {
     expect((await send(person(ALEX), 'POST', `/api/routines/${r.id}/delete`, { ifRev: 1 })).body.error.current.routine.last).toEqual(last)
   })
 
-  it('a grant that ended after the matrix check writes nothing (L6)', async () => {
+  it('the Inhouse team is refused before the handler; a stale ifRev is conflict with the routine and its switch as they are now', async () => {
     const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW }))
-    // The principal still carries the grant as live (the check ran earlier); the table says it ended.
-    await db.prepare('UPDATE support_grants SET ended_at_ms = ?, ended_by = ? WHERE id = ?').bind(NOW - 1, ADMIN, GRANT).run()
-    try {
-      const before = await lastLineId(db)
-      const r1 = await send(inhouse(true), 'PUT', `/api/routines/${r.id}/enabled`, { on: false, ifRev: 1 })
-      expect(r1.status).toBe(403)
-      expect(await row(r.id)).toMatchObject({ rev: 1, enabled: 1 })
-      expect((await actions(before)).filter(([a]) => a !== 'support.access')).toEqual([])
-      expect(await routineLines(r.id)).toEqual([])
-    } finally {
-      await db.prepare('UPDATE support_grants SET ended_at_ms = NULL, ended_by = NULL WHERE id = ?').bind(GRANT).run()
-    }
-  })
-
-  it('a grant that expired but was never ended writes nothing (ends_at_ms past, ended_at_ms NULL)', async () => {
-    const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW }))
-    await db.prepare('UPDATE support_grants SET ends_at_ms = ? WHERE id = ?').bind(NOW - 1, GRANT).run()
-    try {
-      const before = await lastLineId(db)
-      expect((await send(inhouse(true), 'PUT', `/api/routines/${r.id}/enabled`, { on: false, ifRev: 1 })).status).toBe(403)
-      expect(await row(r.id)).toMatchObject({ rev: 1, enabled: 1 })
-      expect((await actions(before)).filter(([a]) => a !== 'support.access')).toEqual([])
-      expect(await routineLines(r.id)).toEqual([])
-    } finally {
-      await db.prepare('UPDATE support_grants SET ends_at_ms = ? WHERE id = ?').bind(NOW + 60_000, GRANT).run()
-    }
-  })
-
-  it('Inhouse without a grant is refused before the handler; a stale ifRev is conflict with the routine and its switch as they are now', async () => {
-    const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW }))
-    expect((await send(inhouse(false), 'PUT', `/api/routines/${r.id}/enabled`, { on: false, ifRev: 1 })).body).toEqual({ error: { code: 'forbidden', reason: 'grant_required' } })
+    expect((await send(inhouse(), 'PUT', `/api/routines/${r.id}/enabled`, { on: false, ifRev: 1 })).body).toEqual({ error: { code: 'forbidden' } })
     await send(person(ALEX), 'PUT', `/api/routines/${r.id}/enabled`, { on: false, ifRev: 1 })
     const stale = await send(person(ALEX), 'PUT', `/api/routines/${r.id}/enabled`, { on: true, ifRev: 1 })
     expect(stale.status).toBe(409)
@@ -293,10 +267,16 @@ describe('route 54: Run now', () => {
 
 describe('route 33: a routine run\'s trace (OC 6)', () => {
   beforeEach(async () => {
-    await db.prepare("DELETE FROM chats WHERE id IN ('rc_trace_routine', 'rc_trace_orphan', 'c_trace_person')").run()
+    await db.prepare("DELETE FROM chats WHERE id IN ('rc_trace_routine', 'rc_trace_orphan', 'c_trace_person', 'rc_trace_system', 'rc_trace_admin2')").run()
     const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW }))
+    const sys = await insertRoutine(routine({ creator_id: 'm_system', checked_until_ms: NOW }))
+    const a2 = await insertRoutine(routine({ creator_id: ADMIN2, checked_until_ms: NOW }))
+    await insertSlot({ routine_id: sys.id, local_date: '2026-06-01', claimed_at_ms: NOW - MIN, chat_id: 'rc_trace_system', creator_id: 'm_system', turn_id: 't_SystemTurnAAAAAAAAAAAA' })
+    await insertSlot({ routine_id: a2.id, local_date: '2026-06-01', claimed_at_ms: NOW - MIN, chat_id: 'rc_trace_admin2', creator_id: ADMIN2, turn_id: 't_Admin2RtTurnAAAAAAAAAA' })
     await db.batch([
       db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES ('rc_trace_routine', 'm_system', 'Check stock, 2026-06-01', 0, 0)"),
+      db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES ('rc_trace_system', 'm_system', 'Morning check, 2026-06-01', 0, 0)"),
+      db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES ('rc_trace_admin2', 'm_system', 'Weekly sales, 2026-06-01', 0, 0)"),
       db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES ('rc_trace_orphan', 'm_system', 'Orphan', 0, 0)"),
       db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES ('c_trace_person', ?, 'Alex chat', 0, 0)").bind(ALEX),
       // A slot row whose chat is a person's (not the routine principal's): the rule must not admit it.
@@ -313,44 +293,72 @@ describe('route 33: a routine run\'s trace (OC 6)', () => {
     ])
   })
 
-  it('any person reads a routine run\'s trace; still not another person\'s; a routine-principal chat with no slot stays 404', async () => {
-    for (const who of [person(SAM), person(ALEX), person(ADMIN, 'admin')]) {
-      expect((await send(who, 'GET', '/api/traces/t_RoutineTurnAAAAAAAAAAA')).status).toBe(200)
+  // One door: a person's routine run trace is its creator's only; a system routine's is an Admin's.
+  it('a routine\'s creator reads its run\'s trace and nobody else does; still not another person\'s chat; a routine-principal chat with no slot stays 404', async () => {
+    const NOT_FOUND = { status: 404, body: { error: { code: 'not_found' } } }
+    for (const id of ['t_RoutineTurnAAAAAAAAAAA', 'r_RoutineRunAAAAAAAAAAAA']) {
+      expect((await send(person(ALEX), 'GET', `/api/traces/${id}`)).status, id).toBe(200)
+      const asMember = await send(person(SAM), 'GET', `/api/traces/${id}`)
+      expect(asMember, id).toEqual(NOT_FOUND)
+      expect(await send(person(ADMIN, 'admin'), 'GET', `/api/traces/${id}`), id).toEqual(asMember)
     }
+    // Another Admin's routine: its creator reads it; an Admin gets the same 404 as a Member.
+    expect((await send(person(ADMIN2, 'admin'), 'GET', '/api/traces/t_Admin2RtTurnAAAAAAAAAA')).status).toBe(200)
+    expect(await send(person(ADMIN, 'admin'), 'GET', '/api/traces/t_Admin2RtTurnAAAAAAAAAA')).toEqual(NOT_FOUND)
+    expect(await send(person(SAM), 'GET', '/api/traces/t_Admin2RtTurnAAAAAAAAAA')).toEqual(NOT_FOUND)
+    // A system routine (the morning check's kind): an Admin reads it, a Member gets 404.
+    expect((await send(person(ADMIN, 'admin'), 'GET', '/api/traces/t_SystemTurnAAAAAAAAAAAA')).status).toBe(200)
+    expect(await send(person(SAM), 'GET', '/api/traces/t_SystemTurnAAAAAAAAAAAA')).toEqual(NOT_FOUND)
+    expect(await send(person(ALEX), 'GET', '/api/traces/t_SystemTurnAAAAAAAAAAAA')).toEqual(NOT_FOUND)
     expect((await send(person(SAM), 'GET', '/api/traces/t_AlexTurnAAAAAAAAAAAAAA')).status).toBe(404)
     expect((await send(person(ALEX), 'GET', '/api/traces/t_AlexTurnAAAAAAAAAAAAAA')).status).toBe(200)
-    expect((await send(person(SAM), 'GET', '/api/traces/t_OrphanTurnAAAAAAAAAAAA')).status).toBe(404)
-    // By its run id too.
-    expect((await send(person(SAM), 'GET', '/api/traces/r_RoutineRunAAAAAAAAAAAA')).status).toBe(200)
+    expect((await send(person(ADMIN, 'admin'), 'GET', '/api/traces/t_OrphanTurnAAAAAAAAAAAA')).status).toBe(404)
     // A slot row naming a person's chat is never admitted for another person.
     expect((await send(person(SAM), 'GET', '/api/traces/t_PersonSlotAAAAAAAAAAAA')).status).toBe(404)
+  })
+
+  // One door (plan 2.5): the routine run's chat itself stays closed to every person, an Admin included; and an Admin
+  // reads neither a Member's chat trace nor another Admin's.
+  it("an Admin gets the same 404 as a Member on a routine run's chat, a Member's chat trace and another Admin's", async () => {
+    for (const path of ['/api/chats/rc_trace_routine', '/api/traces/t_AlexTurnAAAAAAAAAAAAAA', '/api/traces/t_Admin2TurnAAAAAAAAAAAA']) {
+      const asMember = await send(person(SAM), 'GET', path)
+      expect(asMember, path).toEqual({ status: 404, body: { error: { code: 'not_found' } } })
+      expect(await send(person(ADMIN, 'admin'), 'GET', path), path).toEqual(asMember)
+    }
+    expect((await send(person(ADMIN2, 'admin'), 'GET', '/api/traces/t_Admin2TurnAAAAAAAAAAAA')).status).toBe(200)
   })
 })
 
 describe('route 86: a routine\'s runs', () => {
   const runs = async (p: Principal, id: string, query = '') => send(p, 'GET', `/api/routines/${id}/runs${query}`)
 
-  it('answers its own runs newest first: when, outcome, one plain line, a Run now marked, the steps link only', async () => {
+  it('answers its own runs newest first: when, outcome, one plain line, a Run now marked, the steps link only for its creator', async () => {
     const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW }))
     const other = await insertRoutine(routine({ creator_id: SAM, checked_until_ms: NOW }))
-    await insertSlot({ routine_id: other.id, local_date: '2026-06-01', claimed_at_ms: NOW - MIN })
-    await insertSlot({ routine_id: r.id, local_date: '2026-05-30', claimed_at_ms: NOW - 3000 * MIN, state: 'missed', reason: 'late', started_at_ms: null, ended_at_ms: null, outcome: null })
-    await insertSlot({ routine_id: r.id, local_date: '2026-05-31', claimed_at_ms: NOW - 1500 * MIN, outcome: 'failed', failure: 'run_failed', run_id: 'r_FailedRunAAAAAAAAAAAAAA', turn_id: 't_FailedTurnAAAAAAAAAAAAA' })
-    await insertSlot({ routine_id: r.id, local_date: '2026-06-01', claimed_at_ms: NOW - 120 * MIN, started_at_ms: NOW - 119 * MIN, result_text: 'Found 2 low-stock items (fixed: 1 cut)', run_id: 'r_DoneRunAAAAAAAAAAAAAAAA' })
-    await insertSlot({ routine_id: r.id, local_date: '2026-06-01', claimed_at_ms: NOW - MIN, kind: 'manual', slot_key: `now|${r.id}|key-12345678`, state: 'claimed', started_at_ms: null, ended_at_ms: null, outcome: null })
+    const mine = { creator_id: ALEX }
+    await insertSlot({ routine_id: other.id, local_date: '2026-06-01', claimed_at_ms: NOW - MIN, creator_id: SAM })
+    await insertSlot({ ...mine, routine_id: r.id, local_date: '2026-05-30', claimed_at_ms: NOW - 3000 * MIN, state: 'missed', reason: 'late', started_at_ms: null, ended_at_ms: null, outcome: null })
+    await insertSlot({ ...mine, routine_id: r.id, local_date: '2026-05-31', claimed_at_ms: NOW - 1500 * MIN, outcome: 'failed', failure: 'run_failed', run_id: 'r_FailedRunAAAAAAAAAAAAAA', turn_id: 't_FailedTurnAAAAAAAAAAAAA' })
+    await insertSlot({ ...mine, routine_id: r.id, local_date: '2026-06-01', claimed_at_ms: NOW - 120 * MIN, started_at_ms: NOW - 119 * MIN, result_text: 'Found 2 low-stock items (fixed: 1 cut)', run_id: 'r_DoneRunAAAAAAAAAAAAAAAA' })
+    await insertSlot({ ...mine, routine_id: r.id, local_date: '2026-06-01', claimed_at_ms: NOW - MIN, kind: 'manual', slot_key: `now|${r.id}|key-12345678`, state: 'claimed', started_at_ms: null, ended_at_ms: null, outcome: null })
     const iso = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
-    for (const who of [person(SAM), person(ADMIN, 'admin')]) {
-      const res = await runs(who, r.id)
-      expect(res.status).toBe(200)
-      expect(res.body).toEqual({
-        runs: [
-          { at: iso(NOW - MIN), outcome: 'running', result: "It's running", manual: true },
-          { at: iso(NOW - 119 * MIN), outcome: 'done', result: 'Found 2 low-stock items', manual: false, trace: 'r_DoneRunAAAAAAAAAAAAAAAA' },
-          { at: iso(NOW - 1500 * MIN), outcome: 'failed', result: 'It stopped before it finished', manual: false, trace: 'r_FailedRunAAAAAAAAAAAAAA' },
-          { at: iso(NOW - 3000 * MIN), outcome: 'skipped', result: 'It missed its time', manual: false },
-        ],
-      })
-    }
+    const lines = [
+      { at: iso(NOW - MIN), outcome: 'running', result: "It's running", manual: true },
+      { at: iso(NOW - 119 * MIN), outcome: 'done', result: 'Found 2 low-stock items', manual: false, trace: 'r_DoneRunAAAAAAAAAAAAAAAA' },
+      { at: iso(NOW - 1500 * MIN), outcome: 'failed', result: 'It stopped before it finished', manual: false, trace: 'r_FailedRunAAAAAAAAAAAAAA' },
+      { at: iso(NOW - 3000 * MIN), outcome: 'skipped', result: 'It missed its time', manual: false },
+    ]
+    expect(await runs(person(ALEX), r.id)).toEqual({ status: 200, body: { runs: lines } })
+    // Route 33 refuses anyone else this routine's steps (an Admin included), so nobody else is offered the link.
+    const noSteps = lines.map(({ trace: _t, ...line }) => line)
+    for (const who of [person(SAM), person(ADMIN, 'admin')]) expect(await runs(who, r.id)).toEqual({ status: 200, body: { runs: noSteps } })
+  })
+
+  it('a system routine\'s runs offer the steps link to an Admin, not to a Member', async () => {
+    const r = await insertRoutine(routine({ creator_id: 'm_system', checked_until_ms: NOW }))
+    await insertSlot({ routine_id: r.id, local_date: '2026-06-01', claimed_at_ms: NOW - MIN, creator_id: 'm_system', run_id: 'r_SystemRunAAAAAAAAAAAAAA' })
+    expect(((await runs(person(ADMIN, 'admin'), r.id)).body.runs as { trace?: string }[])[0].trace).toBe('r_SystemRunAAAAAAAAAAAAAA')
+    expect(((await runs(person(SAM), r.id)).body.runs as { trace?: string }[])[0]).not.toHaveProperty('trace')
   })
 
   it('a routine with no runs answers an empty list; at most 20 runs come back', async () => {
@@ -374,11 +382,10 @@ describe('route 86: a routine\'s runs', () => {
     expect((await runs(person(ALEX), r.id, '?limit=50')).body).toEqual({ error: { code: 'invalid' } })
   })
 
-  it('the Inhouse team reads only under a grant, after a support.access line naming the route pattern', async () => {
+  it('the Inhouse team is refused (one door), with no line', async () => {
     const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW }))
-    expect((await runs(inhouse(false), r.id)).body).toEqual({ error: { code: 'forbidden', reason: 'grant_required' } })
     const before = await lastLineId(db)
-    expect(await runs(inhouse(true), r.id)).toEqual({ status: 200, body: { runs: [] } })
-    expect((await linesSince(db, before)).map(l => [l.action, JSON.parse(l.args_json)])).toEqual([['support.access', { grantId: GRANT, method: 'GET', route: '/api/routines/:id/runs' }]])
+    expect(await runs(inhouse(), r.id)).toEqual({ status: 403, body: { error: { code: 'forbidden' } } })
+    expect(await linesSince(db, before)).toEqual([])
   })
 })

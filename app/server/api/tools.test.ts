@@ -242,7 +242,7 @@ describe('route C: the merge', () => {
 
 // ---- Routes D and E ----
 
-const inhouse: Principal = { kind: 'inhouse', memberId: 'm_inhouse1', subject: 's', grant: null, requestId: 'req-1', expMs: NOW + MIN }
+const inhouse: Principal = { kind: 'inhouse', memberId: 'm_inhouse1', subject: 's', requestId: 'req-1', expMs: NOW + MIN }
 const admin: Principal = { kind: 'person', memberId: 'm_admin1', role: 'admin', subject: 's', requestId: 'req-1', expMs: NOW + MIN }
 const member: Principal = { kind: 'person', memberId: 'm_member1', role: 'member', subject: 's', requestId: 'req-1', expMs: NOW + MIN }
 

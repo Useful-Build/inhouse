@@ -1,23 +1,21 @@
-// The access matrix, from outside: every row against every principal (Admin, Member A, Member B, Inhouse without a
-// grant, Inhouse with a live grant, `smoke`, `monitor`, and P3's `release`). The expectation is worked out here from the design's classes
+// The access matrix, from outside: every row against every principal (Admin, Member A, Member B, the Inhouse team,
+// `smoke`, `monitor`, and P3's `release`). The expectation is worked out here from the design's classes
 // (p2-design section 3), not by the Worker's own `checkAccess`, so the two can disagree and fail. The requests change
 // nothing (cases.ts): a caller the matrix lets through gets the handler's expected status, a refused one 403 before it.
 // Rows come from access-matrix.ts, so a new row is swept as soon as it has a case, and routes.spec.ts fails until it has.
 import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
-import { auditText } from '../../shared/audit-text.ts'
 import { caseFor } from './cases.ts'
-import { actor, appOrigin, call, endLiveGrants, expectError, isPublicRow, matrixRows, me, rowKey, someKey } from './kit.ts'
+import { actor, appOrigin, call, expectError, isPublicRow, matrixRows, me, rowKey, someKey } from './kit.ts'
 import type { CallOptions, Row, Who } from './kit.ts'
 import { auditMax, auditAfter } from './db.ts'
-import { AuditArgsSchema } from '../../shared/contract/audit.ts'
 
 // The matrix POSTs /api/pause (route 36): resume after this file so the test build's agent isn't left paused for later
 // specs (#153 round 1, L7; approved exception to the orchestrator-owned specs, this hook only).
 test.afterAll(async ({ request }) => { await call(request, actor('admin'), 'POST', '/api/resume', { json: {} }) })
 
-type Principal = Who | 'inhouseGrant'
-const PRINCIPALS: Principal[] = ['admin', 'memberA', 'memberB', 'inhouse', 'inhouseGrant', 'smoke', 'monitor', 'release']
+type Principal = Who
+const PRINCIPALS: Principal[] = ['admin', 'memberA', 'memberB', 'inhouse', 'smoke', 'monitor', 'release']
 const rows = matrixRows()
 
 type Verdict = { allowed: true } | { allowed: false; reason?: string }
@@ -31,13 +29,12 @@ function verdict(row: Row, who: Principal): Verdict {
     return { allowed: design.services.includes(who) }
   }
   if (design.class === 'open') return { allowed: false }
-  if (who === 'inhouse' || who === 'inhouseGrant') {
+  if (who === 'inhouse') {
     if (!design.allow.includes('inhouse')) return { allowed: false }
     switch (design.class) {
-      // Changed for item 19 (2026-11-20): a brand_data row that lists inhouse takes it for reads and writes alike, only
-      // under a live grant (`allow` above already refused every row that doesn't list it).
-      case 'brand_data':
-        return who === 'inhouseGrant' ? { allowed: true } : { allowed: false, reason: 'grant_required' }
+      // One door (2026-12-06): there is no support grant, so a brand_data row is a bare 403 for the Inhouse team even
+      // where it still lists inhouse (the lists lose it in a later slice).
+      case 'brand_data': return { allowed: false }
       // Decision 19: the Inhouse team holds every Admin control, so a baseline row it is listed on lets it read and write.
       case 'baseline': return { allowed: true }
       case 'technical': return { allowed: true }
@@ -45,17 +42,15 @@ function verdict(row: Row, who: Principal): Verdict {
       default: return { allowed: false } // personal: never Inhouse
     }
   }
-  // A person: the design's allow list names the role. Admin's technical write goes on to the object rule (adminWrite).
+  // A person: the design's allow list names the role.
   const role = who === 'admin' ? 'admin' : 'member'
   // P5 W1 (route 68, the first technical write that doesn't list admin): an Admin's technical write is refused as
   // read-only, whether or not the row lists admin (p2-design section 3: Member and Admin GET technical rows only).
   if (design.class === 'technical' && !read && role === 'admin' && !design.allow.includes('admin')) return { allowed: false, reason: 'admin_read_only' }
   if (!design.allow.includes(role)) return { allowed: false }
-  // A technical write that lists admin but is neither `adminWrite` nor `adminStep` is refused as read-only too
-  // (p2-design section 3: an Admin writes technical only through an object rule). M4-X's `adminStep` rows (165, 166) let
-  // the Admin through to the handler, whose object check (the connection step) refuses on a real connection; the case's
-  // connection names nothing, so the handler answers before that check.
-  if (design.class === 'technical' && !read && role === 'admin' && !design.adminWrite && !design.adminStep) return { allowed: false, reason: 'admin_read_only' }
+  // An Admin writes a technical row that lists admin. M4-X's `adminStep` rows (165, 166) let the Admin through to the
+  // handler, whose object check (the connection step) refuses on a real connection; the case's connection names nothing,
+  // so the handler answers before that check.
   if (design.class === 'technical' && !read && role === 'member') return { allowed: false }
   return { allowed: true }
 }
@@ -66,7 +61,7 @@ async function sweep(request: APIRequestContext, row: Row, who: Principal): Prom
     ...(c.json !== undefined ? { json: c.json } : {}),
     ...(c.bytes ? { bytes: c.bytes.content, contentType: c.bytes.contentType } : {}),
   }
-  const r = await call(request, actor(who === 'inhouseGrant' ? 'inhouse' : who), row.method, c.path, options)
+  const r = await call(request, actor(who), row.method, c.path, options)
   // P8a F2: a webhook row takes no sign-in at all; unsigned by Shopify, every caller is 401 (webhooks.spec.ts). M4-O1b's
   // public client ID page (`isPublicRow`) is the one `webhook` row that answers everyone alike, so its case says 200 (connect-signin.spec.ts).
   if (c.design.class === 'webhook') {
@@ -90,24 +85,11 @@ test.afterAll(async ({ request }) => {
   expect(r.status, r.text).toBe(200)
 })
 
-test.describe('without a live grant', () => {
-  test.beforeAll(async ({ request }) => { await endLiveGrants(request) })
+test.describe('every row, every principal', () => {
   for (const row of rows) {
-    for (const who of PRINCIPALS.filter(p => p !== 'inhouseGrant')) {
+    for (const who of PRINCIPALS) {
       test(`${rowKey(row)} as ${who}`, async ({ request }) => { await sweep(request, row, who) })
     }
-  }
-})
-
-test.describe('with a live grant', () => {
-  test.beforeAll(async ({ request }) => {
-    await endLiveGrants(request)
-    const made = await call(request, actor('admin'), 'POST', '/api/grants', { json: { hours: 1 } })
-    expect(made.status, made.text).toBe(201)
-  })
-  test.afterAll(async ({ request }) => { await endLiveGrants(request) })
-  for (const row of rows) {
-    test(`${rowKey(row)} as inhouseGrant`, async ({ request }) => { await sweep(request, row, 'inhouseGrant') })
   }
 })
 
@@ -139,71 +121,37 @@ test.describe('what the rows alone do not say', () => {
     expect(aimed.status).toBe(404)
   })
 
-  // `stage` and `tm:fable:on` are literals on purpose: the spec is about them (a technical key, and the one an Admin may switch).
-  test('an Admin can\'t write a technical key, except switching a model off and back on', async ({ request }) => {
+  // `stage` and `tm:fable:on` are literals on purpose: a technical key, and a model's switch. Each is put back after.
+  test('an Admin writes any technical key; a Member writes none', async ({ request }) => {
     const admin = actor('admin')
     const tech = async () => Object.fromEntries((await call(request, admin, 'GET', '/api/settings/technical')).json.items.map((i: { key: string; value: unknown; rev: number }) => [i.key, i])) as Record<string, { value: unknown; rev: number }>
     const before = await tech()
     const stage = await call(request, admin, 'PUT', '/api/settings/technical/stage', { json: { value: 'Act', ifRev: before.stage?.rev ?? 0 } })
-    expectError(stage, 403, 'forbidden', 'admin_read_only')
-    // Clearing the key is neither 'on' nor 'off': refused.
-    const cleared = await call(request, admin, 'PUT', '/api/settings/technical/tm:fable:on', { json: { value: null, ifRev: before['tm:fable:on']?.rev ?? 0 } })
-    expectError(cleared, 403, 'forbidden', 'admin_read_only')
-    expect((await tech()).stage?.value, 'a refused write changes nothing').toBe(before.stage?.value)
+    expect(stage.status, stage.text).toBe(200)
+    expect(stage.json.value).toBe('Act')
+    const restored = await call(request, admin, 'PUT', '/api/settings/technical/stage', { json: { value: before.stage?.value ?? null, ifRev: stage.json.rev } })
+    expect(restored.status, restored.text).toBe(200)
     const off = await call(request, admin, 'PUT', '/api/settings/technical/tm:fable:on', { json: { value: 'off', ifRev: before['tm:fable:on']?.rev ?? 0 } })
     expect(off.status, off.text).toBe(200)
-    expect(off.json.value).toBe('off')
-    // The Admin switches it back on (decision 27a).
     const back = await call(request, admin, 'PUT', '/api/settings/technical/tm:fable:on', { json: { value: 'on', ifRev: off.json.rev } })
     expect(back.status, back.text).toBe(200)
     expect(back.json.value).toBe('on')
-    // A member can't write a technical key at all, not even switching off.
+    // A member can't write a technical key at all, and the refusal changes nothing.
+    expectError(await call(request, actor('memberA'), 'PUT', '/api/settings/technical/stage', { json: { value: 'Run', ifRev: restored.json.rev } }), 403, 'forbidden')
     expectError(await call(request, actor('memberA'), 'PUT', '/api/settings/technical/tm:fable:on', { json: { value: 'off', ifRev: back.json.rev } }), 403, 'forbidden')
+    expect((await tech()).stage?.value ?? null, 'a refused write changes nothing').toBe(before.stage?.value ?? null)
   })
 
-  test('without a grant the Inhouse team reads baseline routes and technical settings, and no brand data', async ({ request }) => {
-    await endLiveGrants(request)
+  test('the Inhouse team reads baseline routes and technical settings, and no brand data, with no line for any of it (one door)', async ({ request }) => {
     const alex = actor('inhouse')
+    const mark = auditMax()
+    const alexId = (await me(request, alex)).memberId
     for (const row of designGets('baseline', 'technical')) {
       expect((await call(request, alex, 'GET', caseFor(row).path)).status, row.pattern).toBe(caseFor(row).passes)
     }
-    for (const row of designGets('brand_data')) expectError(await call(request, alex, 'GET', caseFor(row).path), 403, 'forbidden', 'grant_required')
-    expect((await me(request, alex)).grant).toBeNull()
-  })
-
-  test('with a live grant the Inhouse team reads brand data, and each request adds one support.access line', async ({ request }) => {
-    await endLiveGrants(request)
-    const made = await call(request, actor('admin'), 'POST', '/api/grants', { json: { hours: 1 } })
-    expect(made.status, made.text).toBe(201)
-    const alex = actor('inhouse')
-    try {
-      const mark = auditMax()
-      // Every brand_data GET route can be named by a support.access line (the audit contract's closed list; P3's chat
-      // reads joined it in W1's first PR), so no Inhouse read is refused 503 for want of a line ("no line, no data",
-      // p3-design section 3). A P3 stub still answers its own 503 `not_built` after the line is written.
-      const logged = (route: string) => AuditArgsSchema.safeParse({ action: 'support.access', grantId: made.json.id, method: 'GET', route }).success
-      expect(designGets('brand_data').filter(r => !logged(r.pattern)).map(r => r.pattern), 'a brand_data read no line can name').toEqual([])
-      const reads = designGets('brand_data')
-      for (const row of reads) {
-        const r = await call(request, alex, 'GET', caseFor(row).path)
-        expect(r.status, `${row.pattern}: ${r.text}`).toBe(caseFor(row).passes)
-      }
-      const lines = auditAfter(mark).filter(l => l.action === 'support.access')
-      expect(lines.map(l => JSON.parse(l.args_json).route)).toEqual(reads.map(r => r.pattern))
-      for (const l of lines) expect(JSON.parse(l.args_json)).toMatchObject({ method: 'GET', grantId: made.json.id })
-      // The route pattern only: never an id.
-      expect(lines.map(l => l.args_json).join('')).not.toContain('m_e2e_nobody')
-      // Baseline and technical reads add no support.access line.
-      const quiet = auditMax()
-      for (const row of designGets('baseline', 'technical')) await call(request, alex, 'GET', caseFor(row).path)
-      expect(auditAfter(quiet).filter(l => l.action === 'support.access')).toEqual([])
-      expect((await me(request, alex)).grant?.id).toBe(made.json.id)
-    } finally {
-      await endLiveGrants(request)
-    }
-    // The page's wording for the line is the shared one.
-    const text = auditText({ action: 'support.access', grantId: made.json.id, method: 'GET', route: '/api/members' }, () => null)
-    expect(text.what).toBe('looked at brand data')
+    for (const row of designGets('brand_data')) expectError(await call(request, alex, 'GET', caseFor(row).path), 403, 'forbidden')
+    expect(await me(request, alex)).not.toHaveProperty('grant')
+    expect(auditAfter(mark).filter(l => l.actor_id === alexId)).toEqual([])
   })
 
   test('`monitor` reaches only health, and health refuses everyone else', async ({ request }) => {

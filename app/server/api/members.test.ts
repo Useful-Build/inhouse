@@ -88,6 +88,52 @@ describe('ifRev (failure 2)', () => {
   })
 })
 
+// All Admins are equal: any Admin invites, promotes, demotes and removes another, and only the last active Admin is kept.
+describe('one Admin over another', () => {
+  const by = (actor: string) => {
+    const p = personPrincipal(actor, 'admin')
+    return {
+      invite: (body: unknown) => json(inviteMember(ctx(stores, p, { method: 'POST', path: '/api/members/invites', body }).c)),
+      role: (id: string, body: unknown) => json(changeMemberRole(ctx(stores, p, { method: 'PUT', path: `/api/members/${id}/role`, params: { id }, body }).c)),
+      remove: (id: string, ifRev: number) =>
+        json(removeMember({ ...ctx(stores, p, { method: 'DELETE', path: `/api/members/${id}?ifRev=${ifRev}`, params: { id } }).c, env: recordingAgent().env })),
+    }
+  }
+  const lines = async (since: number) => (await linesSince(db, since)).map(l => [l.actor_id, l.action, JSON.parse(l.args_json)])
+
+  it('an Admin invites an Admin, and another Admin promotes, demotes and removes an Admin, each with its one line', async () => {
+    const before = await lastLineId(db)
+    const invited = await by(admin).invite({ name: 'Ada Example', email: `ada-${uniq()}@example.test`, role: 'admin' })
+    expect(invited).toMatchObject({ status: 201, body: { role: 'admin', status: 'invited' } })
+    const second = await person(stores, { email: `adm2-${uniq()}@example.test`, subject: `sadm2-${uniq()}`, role: 'admin' })
+    const since = await lastLineId(db)
+    const demoted = await by(second).role(admin, { role: 'member', ifRev: await rev(admin) })
+    expect(demoted).toMatchObject({ status: 200, body: { role: 'member' } })
+    expect(await by(second).role(admin, { role: 'admin', ifRev: await rev(admin) })).toMatchObject({ status: 200, body: { role: 'admin' } })
+    expect(await by(admin).remove(second, await rev(second))).toMatchObject({ status: 200, body: { status: 'removed' } })
+    const id = invited.body.id as string
+    expect((await lines(before)).slice(0, 1)).toEqual([[admin, 'member.invited', { memberId: id, role: 'admin' }]])
+    expect(await lines(since)).toEqual([
+      [second, 'member.role_changed', { memberId: admin, from: 'admin', to: 'member' }],
+      [second, 'member.role_changed', { memberId: admin, from: 'member', to: 'admin' }],
+      [admin, 'member.removed', { memberId: second }],
+    ])
+  })
+  it('the last active Admin is refused on demote and remove, by any Admin, and nothing is written', async () => {
+    const second = await person(stores, { email: `adm3-${uniq()}@example.test`, subject: `sadm3-${uniq()}`, role: 'admin' })
+    expect(await by(admin).remove(second, await rev(second))).toMatchObject({ status: 200 })
+    // An invited Admin who never signed in isn't another active Admin.
+    expect((await by(admin).invite({ name: 'Ina Example', email: `ina-${uniq()}@example.test`, role: 'admin' })).status).toBe(201)
+    const before = await lastLineId(db)
+    const ifRev = await rev(admin)
+    const last = { status: 409, body: { error: { code: 'conflict', reason: 'last_admin' } } }
+    expect(await by(admin).role(admin, { role: 'member', ifRev })).toEqual(last)
+    expect(await by(admin).remove(admin, ifRev)).toEqual(last)
+    expect(await linesSince(db, before)).toEqual([])
+    expect(await stores.members.get(admin)).toMatchObject({ role: 'admin', status: 'active', rev: ifRev })
+  })
+})
+
 describe('one write, one line (failure 3)', () => {
   type Op = { op: 'invite'; email: number } | { op: 'role'; who: number; to: 'member' | 'admin'; stale: boolean } | { op: 'remove'; who: number; stale: boolean }
   const opArb: fc.Arbitrary<Op> = fc.oneof(

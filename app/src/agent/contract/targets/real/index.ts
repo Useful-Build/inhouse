@@ -7,13 +7,12 @@
 //
 // Its client is the product's `HttpAgent` with two additions a browser doesn't need: the test issuer's sign-in header and
 // an `Origin` on every request (Node sends neither by itself), and a clock the suite can move on (`advance`), which only
-// the client's own notion of "now" follows (a grant stops being live at its end).
+// the client's own notion of "now" follows.
 import { settingRow } from '../../../../../shared/contract/settings-table'
 import { HttpAgent } from '../../../http/client'
 import type { AgentClient, AgentErrorCode, ResourceKey } from '../../../types'
 import type { ContractTarget, WriteMethod } from '../../targets'
 import { FORBIDDEN_PATH, READ_PATH, links } from './audit'
-import { endLiveGrant, staleRev } from './grants'
 import { discover, signer } from './me'
 import type { Seeded, Signer } from './me'
 import { resetTeam } from './members'
@@ -28,7 +27,7 @@ const LIBRARY_FILES = 2
 
 /** The members and settings methods, the Watch methods and the connector methods: what this target's client serves over HTTP. */
 const SERVED: ReadonlySet<keyof AgentClient> = new Set<keyof AgentClient>([
-  'me', 'inviteMember', 'setMemberRole', 'removeMember', 'grantSupport', 'endSupportGrant', 'loadMore', 'retry', 'auditExportUrl', 'dataExportUrl', 'signOutUrl',
+  'me', 'inviteMember', 'setMemberRole', 'removeMember', 'loadMore', 'retry', 'auditExportUrl', 'dataExportUrl', 'signOutUrl',
   'setSetting', 'setToggle', 'setPhoto',
   // The Library.
   // (`deleteFiles` and `restoreFiles` are in WATCH_EXEMPT: the real client's writes don't fill the state the shared cases observe.)
@@ -48,7 +47,7 @@ const SERVED: ReadonlySet<keyof AgentClient> = new Set<keyof AgentClient>([
 const WRITES: ReadonlySet<string> = new Set<WriteMethod>([
   'approve', 'undo', 'editDraft', 'undoHandled', 'redoHandled', 'createChat', 'pause', 'resume', 'setToggle', 'setToolPaused', 'connectTool', 'disconnectTool',
   'forgetMemory', 'setSetting', 'setPhoto', 'markNoticesRead', 'deleteFiles', 'restoreFiles', 'setAside', 'runRoutine', 'deleteRoutine',
-  'restoreRoutine', 'reviewMemory', 'renameChat', 'pinChat', 'deleteChats', 'restoreChats', 'inviteMember', 'setMemberRole', 'removeMember', 'grantSupport', 'endSupportGrant',
+  'restoreRoutine', 'reviewMemory', 'renameChat', 'pinChat', 'deleteChats', 'restoreChats', 'inviteMember', 'setMemberRole', 'removeMember',
   'saveNotifyChannels',
 ])
 
@@ -64,8 +63,6 @@ function routeOf(method: WriteMethod, args: unknown[]): { verbs: string[]; path:
     case 'inviteMember': return { verbs: ['POST'], path: '/api/members/invites' }
     case 'setMemberRole': return { verbs: ['PUT'], path: `/api/members/${enc(args[0])}/role` }
     case 'removeMember': return { verbs: ['DELETE'], path: `/api/members/${enc(args[0])}` }
-    case 'grantSupport': return { verbs: ['POST'], path: '/api/grants' }
-    case 'endSupportGrant': return { verbs: ['POST'], path: `/api/grants/${enc(args[0])}/end` }
     case 'deleteFiles': return { verbs: ['POST'], path: '/api/library/delete' }
     case 'restoreFiles': return { verbs: ['POST'], path: '/api/library/restore' }
     default: return watchRoute(method, args) ?? connectorRoute(method, args) ?? memorySkillsRoute(method, args)
@@ -98,7 +95,6 @@ function realTarget(origin: string): ContractTarget {
   let forced: { code: AgentErrorCode; verbs: string[]; path: string | RegExp } | null = null
   const armedErrors = new Map<string, AgentErrorCode>()
   const armedReads = new Set<ResourceKey>()
-  let staleGrantEnd = false
 
   const wire: typeof fetch = async (input, init) => {
     const url = new URL(String(input), origin)
@@ -117,10 +113,6 @@ function realTarget(origin: string): ContractTarget {
     }
     // The Tools writes: Inhouse-only routes, sent from this client as the Inhouse member (after the refusals above).
     if (isToolsWrite(method, url.pathname)) return world.inhouseFetch(url.pathname + url.search, init)
-    if (staleGrantEnd && method === 'POST' && /^\/api\/grants\/[^/]+\/end$/.test(url.pathname) && typeof init?.body === 'string') {
-      staleGrantEnd = false
-      return fetch(input, { ...init, body: JSON.stringify(staleRev(JSON.parse(init.body))) })
-    }
     return fetch(input, init)
   }
   const hanging: typeof fetch = () => new Promise<Response>(() => undefined)
@@ -211,7 +203,7 @@ function realTarget(origin: string): ContractTarget {
       unknownChatId: 'no-such-chat',
       unknownTraceId: 'no-such-trace',
     },
-    // Each property run resets the team, the Admin's grants and the settings the cases write, and makes several HTTP round trips; 20 runs keep a property inside the 25 s timeout.
+    // Each property run resets the team and the settings the cases write, and makes several HTTP round trips; 20 runs keep a property inside the 25 s timeout.
     propertyRuns: 20,
     failedSaveNotice: 'error',
     capabilities: { agentWritesSaveInClient: false, pagesLists: true, adminCanDoEverything: false, keepsFiles: true },
@@ -220,11 +212,10 @@ function realTarget(origin: string): ContractTarget {
     async settle() { await agent.whenLoaded() },
     async advance(ms) { clockOffset += ms; await agent.whenLoaded() },
     async reset() {
-      failAllSaves = false; forced = null; staleGrantEnd = false; clockOffset = 0
+      failAllSaves = false; forced = null; clockOffset = 0
       armedErrors.clear(); armedReads.clear()
       const seeded = await ready()
       await resetTeam(s)
-      await endLiveGrant(s)
       await resetSettings(s)
       // Unknown until the world's reset is through: one that throws leaves no stale state behind.
       slack = 'unknown'
@@ -270,9 +261,6 @@ function realTarget(origin: string): ContractTarget {
         else await other.setSetting(record.key, typeof value === 'string' ? value : null)
       } else if (record.kind === 'member') {
         await other.setMemberRole(record.id, value === 'member' ? 'member' : 'admin')
-      } else if (record.kind === 'grant') {
-        if (value === 'end') await other.endSupportGrant(record.id)
-        else staleGrantEnd = true
       } else if (record.kind === 'file') {
         // A delete and a restore in the other session: the file is as it was, two revisions on.
         await other.deleteFiles([record.id])

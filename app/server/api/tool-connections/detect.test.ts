@@ -20,7 +20,7 @@ const OFF = { testBuild: false, constant: false }
 const TEST_ENV = { INHOUSE_TEST_BUILD: '1' }
 const REASONS = Object.keys(CONNECT_REASON_TEXT)
 
-const inhouse: Principal = { kind: 'inhouse', memberId: 'mem_ih_1', subject: 'ih-sub', grant: null, requestId: 'req-ih', expMs: T + 3_600_000 }
+const inhouse: Principal = { kind: 'inhouse', memberId: 'mem_ih_1', subject: 'ih-sub', requestId: 'req-ih', expMs: T + 3_600_000 }
 const admin: Principal = { kind: 'person', memberId: 'mem_admin_1', role: 'admin', subject: 'a-sub', requestId: 'req-a', expMs: T + 3_600_000 }
 const member: Principal = { kind: 'person', memberId: 'mem_member_1', role: 'member', subject: 'm-sub', requestId: 'req-m', expMs: T + 3_600_000 }
 const smoke: Principal = { kind: 'service', name: 'smoke', memberId: 'mem_smoke', requestId: 'req-s' }

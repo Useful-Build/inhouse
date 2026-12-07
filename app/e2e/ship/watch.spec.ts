@@ -17,7 +17,7 @@
 //   PHONE=1 npx playwright test e2e/ship/watch.spec.ts --project=ship-desktop --project=ship-phone
 import type { APIRequestContext, Browser, BrowserContext, Page } from '@playwright/test'
 import { needsContainer } from '../api/chat-kit.ts'
-import { actor, call, endLiveGrants, putSetting } from '../api/kit.ts'
+import { actor, call, putSetting } from '../api/kit.ts'
 import { originFor, people, signInAs } from '../support/clients/real.js'
 import type { Who } from '../support/clients/real.js'
 import { expect, signIn, test } from '../support/test-build/index.js'
@@ -127,11 +127,9 @@ async function attachRunDiagnostics(page: Page) {
  * The brand's Default model must be Fast (Sonnet) before any run: the routine's turn takes the brand default, which nothing
  * seeds, so it is Opus; the scripted model answers only claude-sonnet-5-5, so an Opus request is a 400 miss and the run ends
  * `sdk_error`. (Its model check is not loosened for this: chats work around it by picking Fast in the composer.) Technical
- * settings are written by the Inhouse team, under a live grant the Admin gives (an Admin may only switch models on or off,
- * a Member never writes them): the Admin grants, the Inhouse team writes g:mode at its current rev, the grant ends (also when
- * a step fails), and the setting is read back as a Member.
- * Left as is, by design: g:mode stays Fast on the sandbox brand for the specs that run after this one. And `endLiveGrants` ends
- * every live grant on the sandbox brand, not only the one this spec made.
+ * settings are written by the Inhouse team (an Admin may only switch models on or off, a Member never writes them): it writes
+ * g:mode, and the setting is read back as a Member.
+ * Left as is, by design: g:mode stays Fast on the sandbox brand for the specs that run after this one.
  */
 let defaultModelFast = false
 async function ensureFastDefault(request: APIRequestContext) {
@@ -142,15 +140,8 @@ async function ensureFastDefault(request: APIRequestContext) {
     return (r.json.items as { key: string; value?: unknown }[]).find(i => i.key === 'g:mode')?.value
   }
   if ((await read()) !== 'Fast') {
-    await endLiveGrants(request)
-    try {
-      const grant = await call(request, actor('admin'), 'POST', '/api/grants', { json: { hours: 1 } })
-      expect(grant.status, grant.text).toBe(201)
-      const put = await putSetting(request, actor('inhouse'), 'technical', 'g:mode', 'Fast')
-      expect(put.status, `setting the default model to Fast: ${put.text}`).toBe(200)
-    } finally {
-      await endLiveGrants(request)
-    }
+    const put = await putSetting(request, actor('inhouse'), 'technical', 'g:mode', 'Fast')
+    expect(put.status, `setting the default model to Fast: ${put.text}`).toBe(200)
   }
   expect(await read(), 'the default model reads back as Fast').toBe('Fast')
   defaultModelFast = true

@@ -1,6 +1,6 @@
 // The /api/* path (server/api.ts) with W1's real sign-in and access parts, a local key set and in-memory stores:
-// an invalid config is 503 on every route, OPTIONS is 405, the audit duty and the object check are enforced from the
-// decision, `me` answers a schema-valid Me, and a handler's WebSocket 101 keeps its socket through withSecurityHeaders.
+// an invalid config is 503 on every route, OPTIONS is 405, brand data is closed to the Inhouse team (one door), the
+// object check is enforced from the decision, `me` answers a schema-valid Me, and a handler's WebSocket 101 keeps its socket through withSecurityHeaders.
 import { env as baseEnv } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { api } from '../api.ts'
@@ -26,7 +26,7 @@ const routeTable = (handlers: Partial<Record<string, Handler>> = {}): Route[] =>
   DESIGN_ROWS.map(r => ({ method: r.method, pattern: r.pattern, handler: handlers[`${r.method} ${r.pattern}`] ?? ok }))
 
 function setup(o: { access?: unknown; stores?: ReturnType<typeof fakeStores>; handlers?: Partial<Record<string, Handler>>; storesThrow?: boolean } = {}) {
-  const s = o.stores ?? fakeStores({ people: { admin: { role: 'admin' }, member: { role: 'member' } }, grant: { id: 'g_1', endsAtMs: Date.now() + 3_600_000 } })
+  const s = o.stores ?? fakeStores({ people: { admin: { role: 'admin' }, member: { role: 'member' } } })
   const parts: ApiParts = {
     authenticate: (r, e, st, n, id) => authenticate(r, e, st, n, id, good.keys),
     checkOrigin, checkAccess,
@@ -94,34 +94,25 @@ describe('the request path', () => {
   })
 })
 
-describe('the audit duty', () => {
-  it('writes support.access before an Inhouse read of brand data, with the request nowMs', async () => {
-    const { call, calls } = setup()
-    const res = await call(INHOUSE.origin, '/api/audit', { headers: { 'Cf-Access-Jwt-Assertion': await as('inhouse') } })
-    expect(res.status).toBe(200)
-    expect(calls.supportAccess).toEqual([{ method: 'GET', route: '/api/audit', nowMs: calls.active[0].nowMs }])
-  })
-  it('answers 503 and never runs the handler when the line cannot be written', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
+describe('brand data and the Inhouse team (one door)', () => {
+  it('refuses an Inhouse read of brand data with a bare 403 and never runs the handler', async () => {
     const handler = vi.fn(ok)
-    const { call } = setup({ stores: fakeStores({ grant: { id: 'g', endsAtMs: Date.now() + 60_000 }, auditFails: true }), handlers: { 'GET /api/audit': handler } })
-    expect((await call(INHOUSE.origin, '/api/audit', { headers: { 'Cf-Access-Jwt-Assertion': await as('inhouse') } })).status).toBe(503)
-    expect(handler).not.toHaveBeenCalled()
-    vi.restoreAllMocks()
-  })
-  it('refuses an Inhouse read of brand data without a grant (403 grant_required)', async () => {
-    const { call } = setup({ stores: fakeStores({ grant: null }) })
+    const { call } = setup({ handlers: { 'GET /api/audit': handler } })
     const res = await call(INHOUSE.origin, '/api/audit', { headers: { 'Cf-Access-Jwt-Assertion': await as('inhouse') } })
     expect(res.status).toBe(403)
-    expect(await res.json()).toEqual({ error: { code: 'forbidden', reason: 'grant_required' } })
+    expect(await res.json()).toEqual({ error: { code: 'forbidden' } })
+    expect(handler).not.toHaveBeenCalled()
   })
 })
 
 describe('the object check', () => {
+  // A personal row, as the Admin: their own object passes, another member's is refused `not_owner`.
   const put = async (handler: Handler) => {
-    const { call } = setup({ handlers: { 'PUT /api/settings/technical/:key': handler } })
-    return call(BRAND.origin, '/api/settings/technical/tm:gpt:on', { method: 'PUT', headers: { 'Cf-Access-Jwt-Assertion': await as('admin'), Origin: BRAND.origin } })
+    const { call } = setup({ handlers: { 'PUT /api/settings/personal/:key': handler } })
+    return call(BRAND.origin, '/api/settings/personal/k', { method: 'PUT', headers: { 'Cf-Access-Jwt-Assertion': await as('admin'), Origin: BRAND.origin } })
   }
+  const OTHERS = { ownerId: 'm_member' }
+  const OWN = { ownerId: 'm_admin' }
   it('turns a 2xx from a handler that never called requireObject into 500', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     expect((await put(ok)).status).toBe(500)
@@ -129,31 +120,31 @@ describe('the object check', () => {
   })
   it('answers 403 when the handler swallows a refusal and writes anyway', async () => {
     const res = await put(async c => {
-      try { c.access.requireObject({ settingKey: c.params.key, value: 'maybe' }) } catch { /* the bug under test */ }
+      try { c.access.requireObject(OTHERS) } catch { /* the bug under test */ }
       return apiJson({ wrote: true })
     })
     expect(res.status).toBe(403)
-    expect(await res.json()).toEqual({ error: { code: 'forbidden', reason: 'admin_read_only' } })
+    expect(await res.json()).toEqual({ error: { code: 'forbidden', reason: 'not_owner' } })
   })
   it('closes the stores at the refusal: a handler that swallows it and then writes stores nothing', async () => {
     const s = fakeStores({ people: { admin: { role: 'admin' } } })
     let thrown: unknown
-    const { call } = setup({ stores: s, handlers: { 'PUT /api/settings/technical/:key': async c => {
-      try { c.access.requireObject({ settingKey: c.params.key, value: 'maybe' }) } catch { /* the bug under test */ }
+    const { call } = setup({ stores: s, handlers: { 'PUT /api/settings/personal/:key': async c => {
+      try { c.access.requireObject(OTHERS) } catch { /* the bug under test */ }
       try {
-        await c.stores!.audit.supportAccess({ kind: 'inhouse', memberId: 'm_x', subject: 's', grant: null, requestId: c.requestId, expMs: 4_102_444_800_000 }, { method: 'PUT', route: '/x', nowMs: c.nowMs })
+        await c.stores!.members.resolveInhouse({ subject: 's', email: 'x@example.test', requestId: c.requestId, nowMs: c.nowMs })
       } catch (err) { thrown = err }
       return apiJson({ wrote: true })
     } } })
-    const res = await call(BRAND.origin, '/api/settings/technical/tm:gpt:on', { method: 'PUT', headers: { 'Cf-Access-Jwt-Assertion': await as('admin'), Origin: BRAND.origin } })
+    const res = await call(BRAND.origin, '/api/settings/personal/k', { method: 'PUT', headers: { 'Cf-Access-Jwt-Assertion': await as('admin'), Origin: BRAND.origin } })
     expect(thrown).toBeInstanceOf(StoresClosedError)
-    expect(s.calls.supportAccess).toEqual([])
+    expect(s.calls.resolveInhouse).toEqual([])
     expect(res.status).toBe(403)
-    expect(await res.json()).toEqual({ error: { code: 'forbidden', reason: 'admin_read_only' } })
+    expect(await res.json()).toEqual({ error: { code: 'forbidden', reason: 'not_owner' } })
   })
   it('answers 403, not 500, when the closed store throws out of the handler', async () => {
     const res = await put(async c => {
-      try { c.access.requireObject({ settingKey: c.params.key, value: 'maybe' }) } catch { /* the bug under test */ }
+      try { c.access.requireObject(OTHERS) } catch { /* the bug under test */ }
       await c.stores!.members.profile('m_x')
       return apiJson({})
     })
@@ -162,19 +153,19 @@ describe('the object check', () => {
   it('a spread of the stores still reaches a method, and still closes at the refusal', async () => {
     const s = fakeStores({ people: { admin: { role: 'admin' } } })
     let seen: { keys: string[]; has: boolean; before: unknown; after: unknown } | undefined
-    const { call } = setup({ stores: s, handlers: { 'PUT /api/settings/technical/:key': async c => {
+    const { call } = setup({ stores: s, handlers: { 'PUT /api/settings/personal/:key': async c => {
       const spread = { ...c.stores! }
       const members = { ...spread.members }
       const before = await members.profile('m_x')
-      try { c.access.requireObject({ settingKey: c.params.key, value: 'maybe' }) } catch { /* the bug under test */ }
+      try { c.access.requireObject(OTHERS) } catch { /* the bug under test */ }
       let after: unknown
       try { await members.profile('m_y') } catch (err) { after = err }
-      seen = { keys: Object.keys(c.stores!).sort(), has: 'audit' in c.stores!, before, after }
+      seen = { keys: Object.keys(c.stores!).sort(), has: 'members' in c.stores!, before, after }
       return apiJson({})
     } } })
-    const res = await call(BRAND.origin, '/api/settings/technical/tm:gpt:on', { method: 'PUT', headers: { 'Cf-Access-Jwt-Assertion': await as('admin'), Origin: BRAND.origin } })
+    const res = await call(BRAND.origin, '/api/settings/personal/k', { method: 'PUT', headers: { 'Cf-Access-Jwt-Assertion': await as('admin'), Origin: BRAND.origin } })
     expect(res.status).toBe(403)
-    expect(seen?.keys).toEqual(['audit', 'grants', 'members'])
+    expect(seen?.keys).toEqual(['members'])
     expect(seen?.has).toBe(true)
     expect(seen?.before).toMatchObject({ name: 'Name m_x' })
     expect(seen?.after).toBeInstanceOf(StoresClosedError)
@@ -182,7 +173,7 @@ describe('the object check', () => {
   it('leaves the stores open while no check has refused', async () => {
     const res = await put(async c => {
       const before = await c.stores!.members.profile('m_x')
-      c.access.requireObject({ settingKey: c.params.key, value: 'off' })
+      c.access.requireObject(OWN)
       return apiJson({ before, after: await c.stores!.members.profile('m_y') })
     })
     expect(res.status).toBe(200)
@@ -203,11 +194,11 @@ describe('the object check', () => {
     }
     vi.restoreAllMocks()
   })
-  it('answers 403 admin_read_only when the object fails, and 200 when it passes', async () => {
-    const refused = await put(async c => { c.access.requireObject({ settingKey: c.params.key, value: 'maybe' }); return apiJson({}) })
+  it('answers 403 not_owner when the object fails, and 200 when it passes', async () => {
+    const refused = await put(async c => { c.access.requireObject(OTHERS); return apiJson({}) })
     expect(refused.status).toBe(403)
-    expect(await refused.json()).toEqual({ error: { code: 'forbidden', reason: 'admin_read_only' } })
-    expect((await put(async c => { c.access.requireObject({ settingKey: c.params.key, value: 'off' }); return apiJson({}) })).status).toBe(200)
+    expect(await refused.json()).toEqual({ error: { code: 'forbidden', reason: 'not_owner' } })
+    expect((await put(async c => { c.access.requireObject(OWN); return apiJson({}) })).status).toBe(200)
   })
   it('lets only the owner through a personal row', async () => {
     const handler: Handler = async c => { c.access.requireObject({ ownerId: 'm_member' }); return apiJson({}) }
@@ -225,15 +216,14 @@ describe('me', () => {
     const withRows: Parameters<typeof buildMe>[0][] = [
       { kind: 'person', memberId: 'm_member', role: 'member', subject: 's', requestId: 'r', expMs: 4_102_444_800_000 },
       { kind: 'person', memberId: 'm_admin', role: 'admin', subject: 's', requestId: 'r', expMs: 4_102_444_800_000 },
-      { kind: 'inhouse', memberId: 'm_ih', subject: 's', grant: { id: 'g', endsAtMs: NOW + 1 }, requestId: 'r', expMs: 4_102_444_800_000 },
-      { kind: 'inhouse', memberId: 'm_ih', subject: 's', grant: null, requestId: 'r', expMs: 4_102_444_800_000 },
+      { kind: 'inhouse', memberId: 'm_ih', subject: 's', requestId: 'r', expMs: 4_102_444_800_000 },
       { kind: 'service', name: 'smoke', memberId: 'm_smoke', requestId: 'r' },
     ]
     for (const p of withRows) {
       const me = buildMe(p, profile, DESIGN_ROWS, DESIGN_CAN_ROWS, NOW)
       expect(MeSchema.safeParse(me).success, p.kind).toBe(true)
       expect(me.photoUrl).toBe(`/api/members/${p.memberId}/photo?v=1`)
-      expect(me.grant !== null).toBe(p.kind === 'inhouse' && p.grant !== null)
+      expect(me, p.kind).not.toHaveProperty('grant')
     }
     expect(buildMe(withRows[0], { ...profile, photoKey: null }, DESIGN_ROWS, DESIGN_CAN_ROWS, NOW).photoUrl).toBeNull()
   })
@@ -244,28 +234,12 @@ describe('me', () => {
     const res = await call(BRAND.origin, '/api/me', { headers: { 'Cf-Access-Jwt-Assertion': await as('member') } })
     expect(res.status).toBe(200)
     const me = MeSchema.parse(await res.json())
-    expect(me).toMatchObject({ memberId: 'm_member', role: 'member', grant: null })
+    expect(me).toMatchObject({ memberId: 'm_member', role: 'member' })
+    expect(me).not.toHaveProperty('grant')
     const smoke = await mintService({ key: good.key.privateJwk, iss: TEAM, aud: BRAND.aud, clientId: SMOKE_ID })
     expect((await call(BRAND.origin, '/api/me', { headers: { 'Cf-Access-Jwt-Assertion': smoke } })).status).toBe(200)
     const monitor = await mintService({ key: good.key.privateJwk, iss: TEAM, aud: BRAND.aud, clientId: MONITOR_ID })
     expect((await call(BRAND.origin, '/api/me', { headers: { 'Cf-Access-Jwt-Assertion': monitor } })).status).toBe(403)
-  })
-})
-
-describe('the clock', () => {
-  it("me reads the request's one nowMs: a grant ending after it but before a later clock read is still live", async () => {
-    const token = await as('inhouse')
-    const T = Date.now()
-    const s = fakeStores({ grant: { id: 'g_1', endsAtMs: T + 1 } })
-    const { call } = setup({ stores: s, handlers: { 'GET /api/me': meHandler({ rows: DESIGN_ROWS, canRows: DESIGN_CAN_ROWS }) } })
-    // api.ts reads the clock once (T); any later read sees T + 10, after the grant ended.
-    vi.spyOn(Date, 'now').mockReturnValueOnce(T).mockReturnValue(T + 10)
-    const res = await call(INHOUSE.origin, '/api/me', { headers: { 'Cf-Access-Jwt-Assertion': token } })
-    vi.restoreAllMocks()
-    expect(res.status).toBe(200)
-    const me = MeSchema.parse(await res.json())
-    expect(me.grant).toEqual({ id: 'g_1', endsAt: { iso: new Date(T + 1).toISOString(), ms: T + 1 } })
-    expect(me.can.viewMembers).toBe(true)
   })
 })
 
@@ -326,12 +300,12 @@ describe('the committed route table (server/routes.ts)', () => {
     const res = await committed()(BRAND.origin, '/api/me', { headers: { 'Cf-Access-Jwt-Assertion': await as('admin') } })
     expect(res.status).toBe(200)
     const me = MeSchema.parse(await res.json())
-    expect(me).toMatchObject({ memberId: 'm_admin', role: 'admin', can: { invite: true, switchModel: true, editTechnical: false } })
+    expect(me).toMatchObject({ memberId: 'm_admin', role: 'admin', can: { invite: true, editTechnical: true } })
   })
   it('refuses a Member on an admin row with 403 before its handler (every route has its handler now: W2 PR 2 and PR 3)', async () => {
     const call = committed()
     const member = await as('member')
-    expect((await call(BRAND.origin, '/api/grants', { method: 'POST', headers: { 'Cf-Access-Jwt-Assertion': member, Origin: BRAND.origin } })).status).toBe(403)
+    expect((await call(BRAND.origin, '/api/members/invites', { method: 'POST', headers: { 'Cf-Access-Jwt-Assertion': member, Origin: BRAND.origin } })).status).toBe(403)
   })
   it('wires POST /api/client-error to the reporter (204, logged as client_error)', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})

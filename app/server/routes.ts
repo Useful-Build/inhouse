@@ -6,7 +6,6 @@ import type { RequireObject } from './auth/matrix.ts'
 import { meHandler } from './auth/me-handler.ts'
 import { changeMemberRole, inviteMember, listMembers, removeMember } from './api/members.ts'
 import { exportAudit, readAudit } from './api/audit.ts'
-import { createGrant, endGrant, listGrants } from './api/grants.ts'
 import { deletePhoto, getMemberPhoto, putPhoto } from './api/photo.ts'
 import { health } from './ops/health.ts'
 import { getBrandSettings, getPersonalSettings, getTechnicalSettings, putBrandSetting, putPersonalSetting, putTechnicalSetting } from './api/settings.ts'
@@ -108,7 +107,7 @@ export interface HandlerContext {
    */
   stores?: AuthStores
   /**
-   * On a row whose rule needs the object (`personal`, an Admin on an `adminWrite` row): call `requireObject` with it
+   * On a row whose rule needs the object (`personal`, an Admin on an `adminStep` row): call `requireObject` with it
    * before acting. It throws on refusal (403); a 2xx without a passing call becomes 500.
    */
   access: { requireObject: RequireObject }
@@ -164,9 +163,6 @@ export const routes: readonly Route[] = [
   /* 13 */ { method: 'PUT', pattern: '/api/photo', handler: putPhoto },
   /* 14 */ { method: 'DELETE', pattern: '/api/photo', handler: deletePhoto },
   /* 15 */ { method: 'GET', pattern: '/api/members/:id/photo', handler: getMemberPhoto },
-  /* 16 */ { method: 'GET', pattern: '/api/grants', handler: listGrants },
-  /* 17 */ { method: 'POST', pattern: '/api/grants', handler: createGrant },
-  /* 18 */ { method: 'POST', pattern: '/api/grants/:id/end', handler: endGrant },
   /* 19 */ { method: 'GET', pattern: '/api/audit', handler: readAudit },
   /* 20 */ { method: 'GET', pattern: '/api/audit/export.csv', handler: exportAudit },
   // A report row, so no stores.

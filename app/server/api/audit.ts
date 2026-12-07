@@ -1,7 +1,6 @@
 // Routes 19 and 20 (p2-design section 8): the audit log, read in keyset pages newest first, and its CSV export. Each
 // line names its actor by their current name and says what happened through app/shared/audit-text.ts, the same text
-// the page and the CSV show. Reading first writes any grant expiry not yet logged (section 9: the first request or audit
-// read that sees it), so the log a reader sees is complete up to now.
+// the page and the CSV show.
 import { auditText } from '../../shared/audit-text.ts'
 import type { AuditLine } from '../../shared/contract/audit.ts'
 import { AUDIT_CSV_HEADER, csvRow } from '../../shared/csv.ts'
@@ -18,8 +17,6 @@ const toLine = (l: StoredLine, names: Record<string, string>): AuditLine => ({
   id: l.id, at: instant(l.atMs), actorId: l.actorId, who: l.who, ...auditText(l.args, id => names[id] ?? null),
 })
 
-const logExpiries = (c: ApiCtx, stores: Stores) => stores.grants.logExpiries({ nowMs: c.nowMs, requestId: c.requestId })
-
 /** Route 19, `GET /api/audit?cursor&limit`: `{ items: AuditLine[], nextCursor }`, newest first. */
 export async function readAudit(c: ApiCtx): Promise<Response> {
   const page = readPage(c.request)
@@ -30,7 +27,6 @@ export async function readAudit(c: ApiCtx): Promise<Response> {
     beforeId = Number(page.ok.after)
   }
   const stores = storesOf(c)
-  if (beforeId === null) await logExpiries(c, stores)
   const { lines, names, lastId } = await stores.audit.page({ limit: page.ok.limit, beforeId })
   return apiJson({ items: lines.map(l => toLine(l, names)), nextCursor: lastId === null ? null : encodeCursor(String(lastId)) })
 }
@@ -47,7 +43,6 @@ export async function exportAudit(c: ApiCtx): Promise<Response> {
   const query = readQuery(c.request, z.object({}).strict())
   if ('error' in query) return query.error
   const stores = storesOf(c)
-  await logExpiries(c, stores)
   let next: Awaited<ReturnType<Stores['audit']['page']>> | null = await stores.audit.page({ limit: EXPORT_PAGE, beforeId: null })
   const encoder = new TextEncoder()
   const body = new ReadableStream<Uint8Array>({

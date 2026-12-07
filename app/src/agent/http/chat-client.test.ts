@@ -42,15 +42,16 @@ describe('the chat list', () => {
     expect(agent.read().resources.chat).toEqual({ status: 'ready' })
   })
 
-  test('the Inhouse team is not asked for chats on start (each read under a grant writes an audit line), only when its page asks', async () => {
+  test('the Inhouse team is never asked for chats, even on a retry (one door)', async () => {
     const staff = await loaded({ ...reads({ chats: [chatRow('c1')] }), 'GET /api/me': { body: me({ role: 'inhouse' }) } })
-    expect(staff.calls.map(c => c.path)).not.toContain('/api/chats?limit=50')
     await staff.agent.retry('chat')
-    expect(staff.agent.allChatIds()).toEqual(['c1'])
+    expect(staff.calls.map(c => c.path)).not.toContain('/api/chats?limit=50')
+    expect(staff.agent.allChatIds()).toEqual([])
+    expect(staff.agent.read().resources.chat).toEqual({ status: 'ready' })
   })
 
-  test('a 403 on the list (no live grant) is nothing to show, not an error', async () => {
-    const { agent } = await loaded({ ...reads(), 'GET /api/chats?limit=50': refusal(403, 'forbidden', { reason: 'grant_required' }) })
+  test('a 403 on the list is nothing to show, not an error', async () => {
+    const { agent } = await loaded({ ...reads(), 'GET /api/chats?limit=50': refusal(403, 'forbidden') })
     expect(agent.read().resources.chat).toEqual({ status: 'ready' })
   })
 

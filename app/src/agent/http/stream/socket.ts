@@ -5,8 +5,8 @@
 //  - after a drop and on every `attached` that says the server holds more than the feed has, the run is attached again
 //    from the feed's last contiguous seq (`RunFeed.reattachFrom()`), never from the last frame seen;
 //  - a re-attach from the seq the last attach started at, which brought nothing, isn't asked again (no loop);
-//  - close codes follow `closeOutcome`: 4401 asks `onReauth` (true: reconnect with the sign-in it holds), 4403 drops
-//    every run and tells `onGrantEnded`, 4409 asks for a reload, 1012 and any other drop reconnect with a growing wait.
+//  - close codes follow `closeOutcome`: 4401 asks `onReauth` (true: reconnect with the sign-in it holds), 4409 asks for a
+//    reload, 1012 and any other drop reconnect with a growing wait.
 import type { AgentErrorCode, LinkState, RunFrame } from '../../types'
 import { closeOutcome } from './close'
 import { RunFeed } from './feed'
@@ -32,8 +32,6 @@ export interface ChatSocketOptions {
   parts: () => Promise<SocketParts>
   /** 4401: the session or the lease ended. Resolves true when the person is still signed in (reconnect), false when not. */
   onReauth: () => Promise<boolean>
-  /** 4403: a support grant ended; the chat's privileged data is to be dropped. */
-  onGrantEnded: () => void
   after?: (fn: () => void, ms: number) => unknown
   cancel?: (timer: unknown) => void
 }
@@ -81,7 +79,7 @@ export class ChatSocket {
   /** Follows a run from after `fromSeq`. A second attach of the same run replaces the first. Returns the detach. */
   attach(runId: string, onFrame: (f: RunFrame) => void, fromSeq = 0, onRefused?: (code: AgentErrorCode) => void): () => void {
     // The page can't read this server: nothing is followed until a reload.
-    if (this.state === 'reload' || this.state === 'grantEnded') return () => undefined
+    if (this.state === 'reload') return () => undefined
     const first = !this.parts
     const sub: Sub = { feed: new RunFeed(runId, { accepts: v => this.parts?.accepts(v) ?? false, parseEvent: r => this.parts?.parseEvent(r) ?? null, logSkip: s => this.parts?.logSkip?.(s) }, fromSeq), onFrame, askedFrom: null }
     if (onRefused) sub.onRefused = onRefused
@@ -203,8 +201,6 @@ export class ChatSocket {
     const out = closeOutcome(code)
     if (this.subs.size === 0) { this.shut(); return }
     switch (out.kind) {
-      case 'grantEnded':
-        this.subs.clear(); this.shut(); this.setLink('grantEnded'); this.o.onGrantEnded(); return
       case 'reload': this.reload(); return
       case 'reauth': this.askSignIn(true); return
       // A close before the socket ever opened may be the upgrade refused for an expired sign-in (a 401 the browser reports as 1006): ask.

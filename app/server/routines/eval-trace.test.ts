@@ -2,7 +2,7 @@
 // routine run for any person through its `m_system` fallback (`getTrace(id, { owner: 'm_system' })`, server/api/runs.ts),
 // and in the eval build that owner scope carries a tool step's kept input. Intended: the person sees it (a routine's
 // steps are the team's). Ways it can fail, written down first: the fallback's scope drops the input; the person's
-// own scope already shows the routine's trace (no fallback needed, the rule untested); Inhouse's `all` scope shows it.
+// own scope already shows the routine's trace (no fallback needed, the rule untested).
 import { describe, expect, it } from 'vitest'
 import type { SendTurnResult } from '../../shared/contract/runs.ts'
 import type { Refusal } from '../do/brand-agent/ports.ts'
@@ -14,7 +14,7 @@ const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
 }
 
 describe('a routine run\'s trace in the eval build', () => {
-  it('the m_system scope route 33 falls back to shows the tool step\'s input; a person\'s own scope misses the run; Inhouse sees no input', () => inAgent(async h => {
+  it('the m_system scope route 33 falls back to shows the tool step\'s input; a person\'s own scope misses the run', () => inAgent(async h => {
     // A routine's turn, as the tick submits it: the routine principal, in its own chat.
     const a = ok(await h.core.submitTurn({
       chatId: 'rc_evaltrace', by: { kind: 'service', memberId: 'm_system' }, model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium',
@@ -35,8 +35,6 @@ describe('a routine run\'s trace in the eval build', () => {
       expect(h.core.readTrace(id, { owner: MEMBER }), id).toBeNull()
       // The fallback's scope: the input shows on the tool step.
       expect(h.core.readTrace(id, { owner: 'm_system' })?.steps.find(s => s.kind === 'tool')?.io, id).toEqual({ input })
-      // Inhouse's all scope: never an input.
-      expect(JSON.stringify(h.core.readTrace(id, { all: true })), id).not.toContain('shop.example.test')
     }
   }, { evalTrace: true }))
 })

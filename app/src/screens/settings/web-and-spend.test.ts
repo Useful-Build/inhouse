@@ -12,7 +12,7 @@ import type { Can } from '../../agent/types'
 
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
 const { agent } = await import('../../agent')
-const { capCeilingWords, checkField, settingsPage } = await import('./content')
+const { checkField, settingsPage } = await import('./content')
 const { allowance, mayEditWebsites } = await import('./allowance')
 const { settingSpec } = await import('../../../shared/contract/settings')
 const { CAN_KEYS } = await import('../../../shared/contract/keys')
@@ -22,16 +22,16 @@ const noop = () => {}
 const env = (product: boolean): Env => ({
   agent: agent.getSnapshot(), data: agent.read(), spent: agent.read().usage.total, phone: false,
   openPop: noop, openSettings: noop, newChat: noop, goSkills: noop, togglePause: noop,
-  theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop, setSupport: noop,
-  me: agent.me(), invite: noop, removeMember: noop, grantUi: product, product, showGrant: true, loadingMore: false, loadMore: noop, exportFromServer: null, exportDataFromServer: null,
+  theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop,
+  me: agent.me(), invite: noop, removeMember: noop, product, loadingMore: false, loadMore: noop, exportFromServer: null, exportDataFromServer: null,
   notify: { status: 'idle', list: null, available: null, pickerError: null, pickerLoading: false, truncated: false, canEdit: false, busy: false, add: noop, remove: noop, setAlerts: noop, retry: noop },
 })
 const rows = (tab: string, product: boolean) => settingsPage(tab, env(product)).sections.flatMap(s => s.rows)
 const canOf = (on: readonly string[]): Can => Object.fromEntries(CAN_KEYS.map(k => [k, on.includes(k)])) as Can
-/** What `me().can` says for each role (server/auth: an Admin edits brand settings, never technical ones). */
-const ADMIN = canOf(['editBrandSettings', 'switchModel', 'invite'])
+/** What `me().can` says for each role (server/auth: an Admin edits brand and technical settings). */
+const ADMIN = canOf(['editBrandSettings', 'editTechnical', 'invite'])
 const MEMBER = canOf([])
-const INHOUSE = canOf(['editBrandSettings', 'editTechnical', 'switchModel'])
+const INHOUSE = canOf(['editBrandSettings', 'editTechnical'])
 const parses = (key: string, v: unknown) => settingSpec(key)!.value.safeParse(v).success
 
 describe('the web switches (failures 1 and 2)', () => {
@@ -95,51 +95,12 @@ describe('the spend fields (failures 3 to 5)', () => {
       expect(allowance(row, MEMBER, true).control, key).toBe(false)
     }
   })
-  it('the cap row says the Inhouse ceiling only when one is set, in its own description and no new row', () => {
-    const withCeiling = (ceiling: string | undefined) => {
-      const e = env(true)
-      const settings = { ...e.agent.settings, ...(ceiling === undefined ? {} : { 's:cap_ceiling': ceiling }) }
-      if (ceiling === undefined) delete (settings as Record<string, string>)['s:cap_ceiling']
-      const page = settingsPage('team-spend', { ...e, agent: { ...e.agent, settings } })
-      return page.sections.flatMap(s => s.rows)
-    }
-    const plain = withCeiling(undefined)
-    const capped = withCeiling('$50')
-    expect(capped.map(x => x.title)).toEqual(plain.map(x => x.title))
-    expect(plain.find(x => x.key === 's:cap')!.desc).toBe('Chats, routines and jobs pause when the cap is reached.')
-    expect(capped.find(x => x.key === 's:cap')!.desc).toBe('Chats, routines and jobs pause when the cap is reached. Your plan allows up to $50 a month.')
-    expect(capped.find(x => x.key === 's:cap_ceiling')).toBeUndefined()
-  })
-  it('a monthly cap over the Inhouse ceiling is refused under the field, in the server\'s words; at or under it saves; no ceiling no limit', () => {
-    expect(checkField('money', '$800', '$500')).toEqual({ error: "That's over your plan's $500, so it isn't saved." })
-    expect(checkField('money', '500', '$500')).toEqual({ value: '$500' })
-    expect(checkField('money', '$499.99', '$500')).toEqual({ value: '$499.99' })
-    expect(checkField('money', '$800', undefined)).toEqual({ value: '$800' })
-    // A ceiling that isn't money limits nothing here (the server closes the cap instead); the job budget has its own limits.
-    expect(checkField('money', '$800', 'lots')).toEqual({ value: '$800' })
-    expect(checkField('jobBudget', '$80', '$50')).toEqual({ value: '$80' })
-    // The page puts the limit on the cap row only when the ceiling is valid money.
-    const cap = (ceiling: string) => {
-      const e = env(true)
-      return settingsPage('team-spend', { ...e, agent: { ...e.agent, settings: { ...e.agent.settings, 's:cap_ceiling': ceiling } } }).sections.flatMap(x => x.rows).find(x => x.key === 's:cap')!.limit
-    }
-    expect(cap('$500')).toBe('$500')
-    expect(cap('lots')).toBeUndefined()
-  })
-  it('the spend bar is the first thing on the Spending cap page: this month\'s spend, the cap, and the ceiling only when set', () => {
-    const page = (ceiling?: string) => {
-      const e = env(true)
-      const settings = { ...e.agent.settings, ...(ceiling ? { 's:cap_ceiling': ceiling } : {}) }
-      if (!ceiling) delete (settings as Record<string, string>)['s:cap_ceiling']
-      return settingsPage('team-spend', { ...e, agent: { ...e.agent, settings } }).sections
-    }
-    const plain = page()[0]!.spend!
+  it('the spend bar is the first thing on the Spending cap page: this month\'s spend and the cap', () => {
+    const page = () => settingsPage('team-spend', env(true)).sections
+    const bar = page()[0]!.spend!
     expect(page()[0]!.rows).toEqual([])
-    expect(plain.ceiling).toBeNull()
-    expect(plain.meter.capAt).toBeNull()
-    const capped = page('$9999')[0]!.spend!
-    expect(capped.ceiling).toBe('$9,999')
-    expect(capped.meter.capAt).not.toBeNull()
+    expect(Object.keys(bar).sort()).toEqual(['cap', 'meter', 'month', 'spent'])
+    expect(Object.keys(bar.meter).sort()).toEqual(['fill', 'reached'])
     // Nothing on the page says "Spent so far" twice: the bar replaced that row.
     expect(page().flatMap(x => x.rows).some(r => r.title === 'Spent so far')).toBe(false)
   })
@@ -147,7 +108,6 @@ describe('the spend fields (failures 3 to 5)', () => {
     const e = env(true)
     const settings = { ...e.agent.settings }
     delete (settings as Record<string, string>)['s:cap']
-    delete (settings as Record<string, string>)['s:cap_ceiling']
     const usage = e.data.usage
     const bar = (capReached: boolean, cap = usage.cap) => settingsPage('team-spend', { ...e, spent: { ...usage.total, minor: 0 }, agent: { ...e.agent, settings }, data: { ...e.data, usage: { ...usage, cap, capReached } } }).sections[0]!.spend!.meter
     expect(bar(false).reached).toBe(false)
@@ -155,11 +115,6 @@ describe('the spend fields (failures 3 to 5)', () => {
     // A cap typed since the read: the read's capReached was about another cap.
     const typed = { ...e, spent: { ...usage.total, minor: 0 }, agent: { ...e.agent, settings: { ...settings, 's:cap': '$9999' } }, data: { ...e.data, usage: { ...usage, capReached: true } } }
     expect(settingsPage('team-spend', typed).sections[0]!.spend!.meter.reached).toBe(false)
-  })
-  it('the ceiling words: nothing for an unset or invalid ceiling, no dash', () => {
-    for (const v of [undefined, '', '$0', '$1,000', '50', '$12.5']) expect(capCeilingWords(v), String(v)).toBe('')
-    expect(capCeilingWords('$300.50')).toBe(' Your plan allows up to $300.50 a month.')
-    expect(capCeilingWords('$300.50')).not.toMatch(/[–—]/)
   })
   test.prop([fc.integer({ min: 1, max: 20_000 })])('the Job budget saves exactly what the server takes: $0.25 to $100', cents => {
     const r = checkField('jobBudget', (cents / 100).toFixed(2))

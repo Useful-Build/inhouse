@@ -4,7 +4,7 @@
 // so they're read from the test build's local D1 (db.ts).
 import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
-import { actor, allPages, call, endLiveGrants, expectConflict, expectError, imageBytes, me, newIdentity, parseCsv, personActor, putSetting, sampleValue, settingRev, someKey } from './kit.ts'
+import { actor, allPages, call, expectConflict, expectError, imageBytes, me, newIdentity, parseCsv, personActor, putSetting, sampleValue, settingRev, someKey } from './kit.ts'
 import { auditMax, expectOneLine, readSql, writeSql } from './db.ts'
 import type { AuditRow } from './db.ts'
 
@@ -12,11 +12,6 @@ const admin = actor('admin')
 const dana = actor('memberA')
 const alex = actor('inhouse')
 test.describe.configure({ mode: 'serial' })
-test.beforeAll(async ({ request }) => {
-  await endLiveGrants(request)
-  // Any grant expiry not yet logged is written by the first audit read; flush it so no test sees it as a stray line.
-  await call(request, admin, 'GET', '/api/audit')
-})
 
 interface Line { id: number; at: { iso: string; ms: number }; actorId: string; who: string; what: string; detail: string }
 const pages = async (request: APIRequestContext) => (await allPages<Line>(request, admin, '/api/audit', 100)).items
@@ -93,14 +88,6 @@ test('every kind of write adds one line, by a member id, with no name or email i
   mark = auditMax()
   expect((await call(request, dana, 'DELETE', '/api/photo')).status).toBe(200)
   expectOneLine(mark, 'photo.removed', danaMe.memberId)
-
-  mark = auditMax()
-  const grant = await call(request, admin, 'POST', '/api/grants', { json: { hours: 1 } })
-  expect(grant.status, grant.text).toBe(201)
-  expectOneLine(mark, 'grant.created', adminId)
-  mark = auditMax()
-  expect((await call(request, admin, 'POST', `/api/grants/${grant.json.id}/end`, { json: { ifRev: grant.json.rev } })).status).toBe(200)
-  expectOneLine(mark, 'grant.ended', adminId)
 })
 
 test('a write refused or changing nothing leaves no line: a stale ifRev, a bad body, a refusal, a removed photo twice', async ({ request }) => {
@@ -135,22 +122,14 @@ test('a write refused or changing nothing leaves no line: a stale ifRev, a bad b
   expect(auditMax(), 'no refused or empty write added a line').toBe(afterFirst)
 })
 
-test('a stale ifRev on a role change, a removal and a grant end leaves no line', async ({ request }) => {
+test('a stale ifRev on a role change and a removal leaves no line', async ({ request }) => {
   const who = newIdentity('stale')
   const invited = await call(request, admin, 'POST', '/api/members/invites', { json: { name: who.name, email: who.email, role: 'member' } })
   expect(invited.status, invited.text).toBe(201)
-  await endLiveGrants(request)
-  const grant = await call(request, admin, 'POST', '/api/grants', { json: { hours: 1 } })
-  expect(grant.status, grant.text).toBe(201)
-  try {
-    const mark = auditMax()
-    expectConflict(await call(request, admin, 'PUT', `/api/members/${invited.json.id}/role`, { json: { role: 'admin', ifRev: invited.json.rev + 20 } }))
-    expectConflict(await call(request, admin, 'DELETE', `/api/members/${invited.json.id}?ifRev=${invited.json.rev + 20}`))
-    expectConflict(await call(request, admin, 'POST', `/api/grants/${grant.json.id}/end`, { json: { ifRev: grant.json.rev + 20 } }))
-    expect(auditMax(), 'no stale write added a line').toBe(mark)
-  } finally {
-    await endLiveGrants(request)
-  }
+  const mark = auditMax()
+  expectConflict(await call(request, admin, 'PUT', `/api/members/${invited.json.id}/role`, { json: { role: 'admin', ifRev: invited.json.rev + 20 } }))
+  expectConflict(await call(request, admin, 'DELETE', `/api/members/${invited.json.id}?ifRev=${invited.json.rev + 20}`))
+  expect(auditMax(), 'no stale write added a line').toBe(mark)
 })
 
 test('the CSV is the page: the same lines in the same order, every cell quoted', async ({ request }) => {

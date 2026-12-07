@@ -136,7 +136,7 @@ export interface MemberStoreDeps {
 }
 
 type PersonPrincipal = Omit<Extract<Principal, { kind: 'person' }>, 'expMs'>
-type InhouseIdentity = Omit<Extract<Principal, { kind: 'inhouse' }>, 'grant' | 'expMs'>
+type InhouseIdentity = Omit<Extract<Principal, { kind: 'inhouse' }>, 'expMs'>
 
 export function memberStore({ db, hook = s => s }: MemberStoreDeps) {
   /** The batch with every audit insert passed through the test hook (the identity outside tests). */
@@ -317,19 +317,15 @@ export function memberStore({ db, hook = s => s }: MemberStoreDeps) {
       return { refused: 'last_admin' }
     },
 
-    /**
-     * Removal: never the last active Admin, checked in the statement. `notAdmin` (the Inhouse team, decision 19b): never
-     * an Admin at all, also in the statement, so a role change racing the removal can't slip an Admin through.
-     */
-    async remove(input: { id: string; ifRev: number; notAdmin?: boolean }, at: At): Promise<Outcome<MemberRecord, 'not_found' | 'last_admin' | 'admin_target'>> {
+    /** Removal: never the last active Admin, checked in the statement. */
+    async remove(input: { id: string; ifRev: number }, at: At): Promise<Outcome<MemberRecord, 'not_found' | 'last_admin'>> {
       const stamp = writeStamp(at.requestId)
       const [change] = await write([
         stmt(
           `UPDATE members SET status = 'removed', removed_at_ms = ?, rev = rev + 1, req_id = ?
            WHERE id = ? AND rev = ? AND kind = 'person' AND ${OPEN}
-             AND (role <> 'admin' OR status <> 'active' OR ${ANOTHER_ADMIN})
-             AND (? = 0 OR role <> 'admin')`,
-          at.nowMs, stamp, input.id, input.ifRev, input.id, input.notAdmin ? 1 : 0,
+             AND (role <> 'admin' OR status <> 'active' OR ${ANOTHER_ADMIN})`,
+          at.nowMs, stamp, input.id, input.ifRev, input.id,
         ),
         auditInsert({ atMs: at.nowMs, actorId: at.actorId, args: { action: 'member.removed', memberId: input.id }, target: { kind: 'member', id: input.id }, requestId: at.requestId }, memberGuard(input.id, stamp)),
         // A removed member's grants end with the removal. A re-invite keeps the id, never the grants.
@@ -338,10 +334,7 @@ export function memberStore({ db, hook = s => s }: MemberStoreDeps) {
       const r = await person(input.id)
       if (change.meta.changes > 0 && r) return { ok: memberRecord(r) }
       if (!r || r.status === 'removed') return { refused: 'not_found' }
-      // A stale ifRev on an Admin target answers 409 before the 403: nothing was written either way, and the 409's
-      // record is one the Inhouse team may already read (the member list is baseline), so the order leaks nothing.
       if (r.rev !== input.ifRev) return { conflict: memberRecord(r) }
-      if (input.notAdmin && r.role === 'admin') return { refused: 'admin_target' }
       return { refused: 'last_admin' }
     },
 

@@ -67,7 +67,7 @@ let member: Principal
 beforeAll(async () => {
   const s = `ih-tr-${Math.random().toString(36).slice(2, 8)}`
   const ih = await stores.members.resolveInhouse({ subject: s, email: `${s}@example.test`, requestId: reqId(), nowMs: T })
-  inhouse = { kind: 'inhouse', memberId: ih.memberId, subject: ih.subject, grant: null, requestId: reqId(), expMs: 4_102_444_800_000 }
+  inhouse = { kind: 'inhouse', memberId: ih.memberId, subject: ih.subject, requestId: reqId(), expMs: 4_102_444_800_000 }
   const k = Math.random().toString(36).slice(2, 8)
   admin = personPrincipal(await person(stores, { email: `a-tr-${k}@example.test`, subject: `a-tr-${k}`, role: 'admin' }), 'admin')
   member = personPrincipal(await person(stores, { email: `m-tr-${k}@example.test`, subject: `m-tr-${k}`, role: 'member' }), 'member')

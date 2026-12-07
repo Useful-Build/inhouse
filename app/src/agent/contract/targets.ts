@@ -15,7 +15,7 @@ export type WriteMethod =
   | 'setToolPaused' | 'connectTool' | 'disconnectTool' | 'forgetMemory' | 'setSetting' | 'setPhoto'
   | 'markNoticesRead' | 'deleteFiles' | 'restoreFiles' | 'setAside' | 'runRoutine' | 'deleteRoutine' | 'restoreRoutine'
   | 'renameChat' | 'pinChat' | 'deleteChats' | 'restoreChats'
-  | 'inviteMember' | 'setMemberRole' | 'removeMember' | 'grantSupport' | 'endSupportGrant' | 'reviewMemory'
+  | 'inviteMember' | 'setMemberRole' | 'removeMember' | 'reviewMemory'
   // The Slack notice channel list.
   | 'saveNotifyChannels'
 
@@ -23,7 +23,6 @@ export type WriteMethod =
 export type RecordRef =
   | { kind: 'setting'; key: string }
   | { kind: 'member'; id: string }
-  | { kind: 'grant'; id: string }
   | { kind: 'routine' | 'memory' | 'file' | 'chat'; id: string }
 
 /** What the suite uses from the world it runs in. A target supplies values that exist there; the tests name none themselves. */
@@ -133,7 +132,7 @@ export interface ContractTarget {
   injectError(method: WriteMethod, code: AgentErrorCode | null): Promise<void>
   /** Whether this target serves a client method. The suite skips (by name) the tests of a method a target doesn't serve; the mock serves all of them. */
   serves(method: keyof AgentClient): boolean
-  /** Change a record behind the client, as another session would, so the client's next write to it is stale and rejects with `conflict` carrying the current record. `value` is the new value (a role, a setting's value; a grant is ended). */
+  /** Change a record behind the client, as another session would, so the client's next write to it is stale and rejects with `conflict` carrying the current record. `value` is the new value (a role, a setting's value). */
   writeElsewhere(record: RecordRef, value?: string | boolean): Promise<void>
   /** Make the next turn of any chat end as `kind` says (a spending cap, a busy budget, a damaged session, a crash). A target that can't script it leaves this out and the suite skips those cases. */
   scriptNextTurn?(kind: ScriptedTurn | null): Promise<void>
@@ -186,14 +185,14 @@ const WRITE_METHODS: ReadonlySet<string> = new Set<WriteMethod>([
   'approve', 'undo', 'editDraft', 'undoHandled', 'redoHandled', 'createChat', 'pause', 'resume', 'setToggle',
   'setToolPaused', 'connectTool', 'disconnectTool', 'forgetMemory', 'setSetting', 'setPhoto', 'markNoticesRead', 'deleteFiles',
   'restoreFiles', 'setAside', 'runRoutine', 'deleteRoutine', 'restoreRoutine', 'renameChat', 'pinChat', 'deleteChats', 'restoreChats',
-  'inviteMember', 'setMemberRole', 'removeMember', 'grantSupport', 'endSupportGrant', 'reviewMemory',
+  'inviteMember', 'setMemberRole', 'removeMember', 'reviewMemory',
   'saveNotifyChannels',
 ])
 
 /** The parts of the mock an injected failure has to undo. Test-only access: the mock has no hook for a server's refusal. */
 interface MockInternals {
   state: AgentState
-  /** The server's side of the mock (members, photos, the grant, every rev), taken back with the state. */
+  /** The server's side of the mock (members, photos, every rev), taken back with the state. */
   server: unknown
   /** What the mock saves under its storage key: the state with the demo's start. */
   saved(): string

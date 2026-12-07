@@ -33,7 +33,7 @@ const ctx = { waitUntil: () => {}, passThroughOnException: () => {}, props: {} }
  * `flag` for the runtime `INHOUSE_TEST_BUILD` var.
  */
 function setup(mode?: { compiled: boolean; flag: string | undefined; eval?: boolean }) {
-  const s = fakeStores({ people: { member: { role: 'member' }, admin: { role: 'admin' } }, grant: null })
+  const s = fakeStores({ people: { member: { role: 'member' }, admin: { role: 'admin' } } })
   const table: readonly Route[] = mode === undefined ? routes
     : routes.map(r => (r.method === 'DELETE' && r.pattern === '/api/ops/drain' ? { ...r, handler: undrainHandler(mode.compiled, mode.eval ?? false) } : r))
   const parts: ApiParts = {

@@ -78,6 +78,17 @@ describe('the routine\'s card (failure 1)', () => {
     expect(cardOf(none, ASKER_ACTOR, now)).toMatchObject({ kind: 'exact', can: { alwaysAllow: false, approve: true } })
     expect(await outbox(db, clock).answer(ASKER_ACTOR, none.id, { choice: 'always', ifRev: 1 })).toEqual({ refused: { code: 'invalid' } })
   })
+
+  // One door: a routine's ask sits in the routine principal's run chat, which no person opens, so its card names no chat,
+  // not even to its asker; a chat's card names the asker's own chat to the asker only.
+  it('names no chat, even to its asker; a chat\'s card names the asker\'s chat', async () => {
+    const fromIt = await card(3)
+    expect(fromIt.chat_id).toBe(`c_rt_${RT}`)
+    expect(cardOf(fromIt, ASKER_ACTOR, now).chatId).toBeNull()
+    const fromChat = await card(4, { origin: 'chat', chatId: 'c_rt_chat' })
+    expect(cardOf(fromChat, ASKER_ACTOR, now).chatId).toBe('c_rt_chat')
+    expect(cardOf(fromChat, { memberId: 'm_someone_else', role: 'admin' }, now).chatId).toBeNull()
+  })
 })
 
 describe('the grant (failures 2 and 3)', () => {

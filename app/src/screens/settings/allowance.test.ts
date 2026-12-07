@@ -22,13 +22,15 @@ describe('allowance', () => {
     const can = canOf(on)
     for (const k of CAN_KEYS) expect(allowance(row({ key: 'p:m_x', can: k }), can).control).toBe(can[k])
   })
-  test.prop([fc.boolean(), fc.boolean(), fc.boolean()])('a model row: effort needs technical; the switch works both ways with technical or switchModel, whether the model is on or off', (tech, sw, on) => {
-    const a = allowance(row({ kind: 'mode', key: 'tm:fable:effort', switchOn: on }), canOf([...(tech ? ['editTechnical'] : []), ...(sw ? ['switchModel'] : [])]))
-    expect(a).toEqual({ control: tech || sw, effort: tech, switch: tech || sw })
+  test.prop([fc.boolean(), fc.boolean()])('a model row: its switch and its effort both follow technical, whether the model is on or off', (tech, on) => {
+    const a = allowance(row({ kind: 'mode', key: 'tm:fable:effort', switchOn: on }), canOf(tech ? ['editTechnical'] : []))
+    expect(a).toEqual({ control: tech, effort: tech, switch: tech })
   })
-  test('an Admin (switchModel, no editTechnical) gets the switch on a model that is off, to turn it back on, and no effort picker', () => {
-    const a = allowance(row({ kind: 'mode', key: 'tm:fable:effort', switchOn: false }), canOf(['switchModel', 'editBrandSettings', 'invite']), true, 'admin')
-    expect(a).toEqual({ control: true, effort: false, switch: true })
+  test('an Admin (editTechnical) gets the switch and the effort picker on a model, on or off', () => {
+    for (const switchOn of [true, false]) {
+      const a = allowance(row({ kind: 'mode', key: 'tm:fable:effort', switchOn }), canOf(['editTechnical', 'editBrandSettings', 'invite']), true, 'admin')
+      expect(a, String(switchOn)).toEqual({ control: true, effort: true, switch: true })
+    }
   })
   const PERSONAL = Object.keys(EXACT_ROWS).filter(k => EXACT_ROWS[k].scope === 'personal')
   test.prop([fc.constantFrom(...PERSONAL), fc.subarray([...CAN_KEYS]), fc.constantFrom('select', 'text', 'toggle') as fc.Arbitrary<Row['kind']>])(
@@ -61,9 +63,9 @@ describe('nowIs', () => {
 
 describe('pageResources: the pages that read memory', () => {
   test('both Memory pages name memory, so each re-reads it when it opens', () => {
-    expect(pageResources('you-memory', false)).toEqual(['memory'])
-    expect(pageResources('team-memory', false)).toEqual(['memory'])
-    expect(pageResources('team-members', false)).not.toContain('memory')
+    expect(pageResources('you-memory')).toEqual(['memory'])
+    expect(pageResources('team-memory')).toEqual(['memory'])
+    expect(pageResources('team-members')).not.toContain('memory')
   })
 })
 

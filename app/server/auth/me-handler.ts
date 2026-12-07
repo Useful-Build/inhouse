@@ -12,9 +12,6 @@ import type { AuthStores } from './stores.ts'
 /** `Me` for a principal with a member row and its profile. */
 export function buildMe(principal: MemberPrincipal, profile: { name: string; email: string | null; photoKey: string | null }, rows: readonly AccessRow[], canRows: CanRows, nowMs: number): Me {
   const role = principal.kind === 'inhouse' ? 'inhouse' : principal.kind === 'person' ? principal.role : 'member'
-  const grant = principal.kind === 'inhouse' && principal.grant && principal.grant.endsAtMs > nowMs
-    ? { id: principal.grant.id, endsAt: { iso: new Date(principal.grant.endsAtMs).toISOString(), ms: principal.grant.endsAtMs } }
-    : null
   return {
     memberId: principal.memberId,
     name: profile.name,
@@ -22,7 +19,6 @@ export function buildMe(principal: MemberPrincipal, profile: { name: string; ema
     role,
     can: canFor(principal, rows, canRows, nowMs),
     photoUrl: profile.photoKey ? photoUrl(principal.memberId, profile.photoKey) : null,
-    grant,
   }
 }
 
@@ -30,7 +26,7 @@ declare const __INHOUSE_EVAL_BUILD__: boolean
 
 /**
  * The route's handler, given the committed rows and their `CanRows` (server/routes.ts wires it). It reads the stores
- * and the clock from its context: `nowMs` is the request's one clock, so `can` and `grant` match what api.ts decided.
+ * and the clock from its context: `nowMs` is the request's one clock, so `can` matches what api.ts decided.
  * `evalBrand: true` only in the eval build (`compiledEval`, the compile-time flag; a seam for the unit tests) on a
  * deployment whose config sets `INHOUSE_EVAL_BRAND = "1"` (p3-eval-observability rev 2, "The eval-brand marker").
  */

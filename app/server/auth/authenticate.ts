@@ -161,12 +161,7 @@ export async function authenticate(request: Request, env: AuthEnv, stores: AuthS
       return refuse({ refused: 'unauthorized' }, 'bad_claims', requestId)
     }
     const signIn = { subject: sub, email: email.trim().toLowerCase(), requestId, nowMs }
-    if (app.name === 'inhouse') {
-      // The one caller of `grants.active`: the grant is read fresh on every Inhouse request.
-      const member = await stores.members.resolveInhouse(signIn)
-      const grant = await stores.grants.active({ nowMs, requestId })
-      return { principal: { ...member, kind: 'inhouse', grant, expMs } }
-    }
+    if (app.name === 'inhouse') return { principal: { ...(await stores.members.resolveInhouse(signIn)), kind: 'inhouse', expMs } }
     const found = await stores.members.resolvePerson(signIn)
     if ('ok' in found) return { principal: { ...found.ok, expMs } }
     return refuse({ refused: 'forbidden', reason: found.refused }, found.refused, requestId)
