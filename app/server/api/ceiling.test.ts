@@ -24,9 +24,8 @@ import type { AuditHook } from '../db/audit.ts'
 import { openStores } from '../db/stores.ts'
 import { brokenAudit, ctx, lastLineId, linesSince, personPrincipal } from '../db/test-support.ts'
 import { stmt } from '../db/sql.ts'
-import { OPERATION_KEYS } from '../outbox/operations/index.ts'
+import { CEILING_OPERATIONS, operationData } from '../../shared/packs/installed.ts'
 import { account, resetPermissions } from '../permissions/test-support.ts'
-import { operationData } from '../../shared/packs/installed.ts'
 import { ceilingAtRev, setCeilingStmt } from '../permissions/ceiling.ts'
 import { ceilingHandlers } from './ceiling.ts'
 import { CEILING_EDIT_ON, ceilingStore } from './ceiling-store.ts'
@@ -217,6 +216,9 @@ describe('a change (failures 3 to 5)', () => {
   it('refuses a key that names no operation (404) and values outside the bounds (400), writing nothing', async () => {
     const nobody = await json(await call(inhouse, { method: 'PUT', operation: 'shopify.order.delete_all', body: { ...values(), ifRev: null } }))
     expect(nobody.status).toBe(404)
+    // The connected-tool write is a write operation with no place on the ceiling (one-door slice 4): 404, no row written.
+    expect((await json(await call(inhouse, { method: 'PUT', operation: 'mcp.tool.call', body: { ...values({ unitsMax: 1 }), ifRev: null } }))).status).toBe(404)
+    expect(await db.prepare("SELECT COUNT(*) AS n FROM permission_ceiling WHERE operation = 'mcp.tool.call'").first<number>('n')).toBe(0)
     for (const bad of [{ ...values({ bulkThreshold: 6 }), ifRev: null }, { ...values({ batchMax: 501 }), ifRev: null }, { ...values({ perDayMax: 0 }), ifRev: null }, { ...values(), ifRev: null, extra: 1 }, values()]) {
       expect((await put(inhouse, bad)).status, JSON.stringify(bad)).toBe(400)
     }
@@ -229,7 +231,7 @@ describe('the list (failure 6)', () => {
     const r = await json(await call(admin, {}))
     expect(r.status).toBe(200)
     const list = CeilingListSchema.parse(r.body)
-    expect(list.items.map(i => i.operation)).toEqual(OPERATION_KEYS)
+    expect(list.items.map(i => i.operation)).toEqual(CEILING_OPERATIONS)
     for (const i of list.items) expect(i, i.operation).toMatchObject({ enabled: false, rev: null, updatedAt: null, updatedBy: null, perDayMax: i.suggested.perDayMax, unitsMax: i.suggested.unitsMax })
     const tag = list.items.find(i => i.operation === TAG)!
     expect(tag).toMatchObject({ title: 'Add tags to orders', tool: 'Shopify', measure: { kind: 'count', label: 'orders' }, applies: { perDay: true, batch: true }, guardrails: [], approverKind: 'person', suggested: { perDayMax: 200, unitsMax: 100 } })
@@ -242,9 +244,9 @@ describe('the list (failure 6)', () => {
       const r = await json(await call(who, {}))
       expect(r.status, JSON.stringify(r.body)).toBe(200)
       const list = CeilingListSchema.parse(r.body)
-      expect(list.items.map(i => i.operation)).toEqual(OPERATION_KEYS)
+      expect(list.items.map(i => i.operation)).toEqual(CEILING_OPERATIONS)
       for (const i of list.items) {
-        const key = i.operation as (typeof OPERATION_KEYS)[number]
+        const key = i.operation as (typeof CEILING_OPERATIONS)[number]
         const data = operationData(key)
         expect(i.title, key).toBe(data.title)
         expect(i.description.length, key).toBeGreaterThan(10)
@@ -253,7 +255,7 @@ describe('the list (failure 6)', () => {
       }
     }
     // Every operation in the table has a row on the page, so none can be missing its words (the typecheck holds the map).
-    expect(OPERATION_KEYS).toEqual(expect.arrayContaining(['shopify.inventory.restock', 'shopify.inventory.reduce', 'shopify.refund.create']))
+    expect(CEILING_OPERATIONS).toEqual(expect.arrayContaining(['shopify.inventory.restock', 'shopify.inventory.reduce', 'shopify.refund.create']))
   })
 
   it("says a money operation's limits in the connected shop's currency, and in none while no store names one", async () => {

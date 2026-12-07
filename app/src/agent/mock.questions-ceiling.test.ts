@@ -237,7 +237,7 @@ describe('View as: Admin and Member (B6)', () => {
     expect(await errorOf(a.ceiling())).toMatchObject({ code: 'forbidden' })
     a.setDemo({ scenario: 'Normal', viewAs: 'admin' })
     expect((await a.permissions()).map(p => p.title)).toEqual(['Post messages to a channel', 'Post messages to a channel', 'Add stock'])
-    expect((await a.ceiling()).items).toHaveLength(8)
+    expect((await a.ceiling()).items).toHaveLength(7)
   })
 
   it('a member\'s questions are still theirs; Reset demo goes back to an admin\'s view only through the switch', async () => {
@@ -250,7 +250,7 @@ describe('View as: Admin and Member (B6)', () => {
 })
 
 describe('What the agent can do (B9)', () => {
-  it('lists all eight operations on, read-only for an admin, as the product serves them (editing is on in the build, so writesOff is false)', async () => {
+  it('lists all seven operations on, read-only for an admin, as the product serves them (editing is on in the build, so writesOff is false)', async () => {
     const a = fresh()
     const list = await a.ceiling()
     CeilingListSchema.parse(list)
@@ -258,9 +258,9 @@ describe('What the agent can do (B9)', () => {
     expect(list.items.map(r => [r.title, r.enabled, r.approverKind])).toEqual([
       ['Add tags to orders', true, 'person'], ['Post messages to a channel', true, 'person'], ['Remove tags from orders', true, 'person'], ['Create draft orders', true, 'person'],
       ['Add stock', true, 'person'], ['Remove stock', true, 'person'], ['Refund orders', true, 'admins'],
-      // A connected tool's writes, listed in every build now (its master switch is a setting of its own).
-      ['Use a write tool', true, 'admins'],
     ])
+    // One-door slice 4: a connected tool's writes have no row; the confirmed tool and its own OK decide.
+    expect(list.items.map(r => r.operation)).not.toContain('mcp.tool.call')
     expect(list.items.find(r => r.operation === 'shopify.refund.create')).toMatchObject({ guardrails: ['money', 'customer'], measure: { kind: 'money', currency: 'USD' } })
     expect(list.items.find(r => r.operation === 'shopify.inventory.reduce')).toMatchObject({ guardrails: ['destructive'], applies: { perDay: false, batch: false } })
   })
@@ -276,7 +276,7 @@ describe('What the agent can do (B9)', () => {
   it('shows in every scenario: it is the Inhouse team\'s, not a tool\'s', async () => {
     const a = fresh()
     a.setDemo({ scenario: 'First day' })
-    expect((await a.ceiling()).items).toHaveLength(8)
+    expect((await a.ceiling()).items).toHaveLength(7)
   })
 })
 

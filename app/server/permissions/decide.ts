@@ -1,6 +1,7 @@
 // `decideCore`: run, ask, exact or refuse, from the ceiling, the asker, the operation's flags,
 // the call's counts and the grants. Pure, and property-tested (decide.property.test.ts, decide.table.test.ts). Its steps,
-// in order:
+// in order (steps 1 and 2, and the grants of 6 to 8, only for an operation on the ceiling: never the connected tools'
+// write, `mcp.tool.call`, which has no ceiling row):
 //  1. the operation isn't enabled in the ceiling: refuse `over_ceiling`;
 //  2. the call's units are past the ceiling's `units_max` (the largest single call, whatever approves it): refuse
 //     `over_limit` ("over the limit the Inhouse team set");
@@ -25,6 +26,7 @@
 // The daily count isn't a fact here: the outbox's reservation (uses.ts) decides it atomically, and a `run` whose
 // reservation fails becomes `exact` `count`. `claimGuardSql` (claim-guard.ts) states the same rules in SQL for the
 // outbox's claim; a differential property test keeps the two equal.
+import { isCeilingOperation } from '../../shared/packs/installed.ts'
 import { membersMayApprove } from './members-approve.ts'
 import { NUDGE_AFTER, POLICY_REV } from './policy.ts'
 import type { Asker, CeilingFacts, DecideCtx, DecideFacts, GrantFacts, Guardrail, Resolved, RoutineRef, Verdict } from './types.ts'
@@ -69,17 +71,22 @@ export function covers(g: GrantFacts, asker: Asker, r: Resolved, ceiling: Ceilin
   return false
 }
 
-/** Step 5: the guardrail this action needs under this ceiling, or null. */
-export function guardrailOf(r: Pick<Resolved, 'effects' | 'records'>, ceiling: Pick<CeilingFacts, 'bulkThreshold'>): Guardrail | null {
+/** Step 5: the guardrail this action needs under this ceiling (null: an operation with none), or null. */
+export function guardrailOf(r: Pick<Resolved, 'effects' | 'records'>, ceiling: Pick<CeilingFacts, 'bulkThreshold'> | null): Guardrail | null {
   const flag = EFFECT_GUARDRAILS.find(k => r.effects[k])
   if (flag) return flag
-  return r.records > ceiling.bulkThreshold ? 'bulk' : null
+  return ceiling !== null && r.records > ceiling.bulkThreshold ? 'bulk' : null
 }
 
 export function decideCore(f: DecideFacts, ctx: DecideCtx, r: Resolved): Verdict {
-  const ceiling = Object.hasOwn(f.ceiling, r.operation) ? f.ceiling[r.operation] : undefined
-  if (!ceiling || !ceiling.enabled) return { verdict: 'refuse', reason: 'over_ceiling' }
-  if (r.units > ceiling.unitsMax) return { verdict: 'refuse', reason: 'over_limit' }
+  // The connected tools' write has no ceiling row: steps 1 and 2 don't apply, whatever `f.ceiling` holds for it, and no
+  // grant covers it (a grant is made under a ceiling). Its tool's mode is the hub's to check; its `unreviewed` flag
+  // makes every call an exact card at step 4 or 5.
+  const ceiling = isCeilingOperation(r.operation) ? (Object.hasOwn(f.ceiling, r.operation) ? f.ceiling[r.operation] : undefined) : null
+  if (ceiling !== null) {
+    if (!ceiling || !ceiling.enabled) return { verdict: 'refuse', reason: 'over_ceiling' }
+    if (r.units > ceiling.unitsMax) return { verdict: 'refuse', reason: 'over_limit' }
+  }
   const asker = ctx.asker
   if (asker === null) return { verdict: 'refuse', reason: 'no_one_to_ask' }
   const guardrail = guardrailOf(r, ceiling)
@@ -88,7 +95,7 @@ export function decideCore(f: DecideFacts, ctx: DecideCtx, r: Resolved): Verdict
   if (asker.role === 'member' && !r.memberMay && !membersMayApprove(f.membersApprove, r.accountId, r.operation)) return { verdict: 'exact', guardrail: guardrail ?? 'access', approver: 'admins' }
   if (guardrail) return { verdict: 'exact', guardrail, approver: 'asker' }
   // The asker's own grant before the brand's, then by id: one answer for the same facts.
-  const covering = f.grants.filter(g => covers(g, asker, r, ceiling, ctx))
+  const covering = ceiling === null ? [] : f.grants.filter(g => covers(g, asker, r, ceiling, ctx))
     .sort((a, b) => Number(a.holder === 'brand') - Number(b.holder === 'brand') || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
   // `units_max` is per call: the first covering grant that admits these units runs it.
   const admits = covering.find(g => r.units <= g.unitsMax)

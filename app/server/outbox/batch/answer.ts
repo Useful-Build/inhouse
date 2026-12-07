@@ -10,7 +10,6 @@
 import type { ActionAnswerTotals, ActionChoice, ActionResolution } from '../../../shared/contract/actions.ts'
 import { stmt } from '../../db/sql.ts'
 import type { Stmt } from '../../db/sql.ts'
-import { MCP_WRITES_ON_SQL } from '../../permissions/mcp-writes.ts'
 import { membersApproveSql } from '../../permissions/members-approve.ts'
 import { releaseItemSql } from '../../permissions/uses.ts'
 import type { OperationEntry } from '../operations/types.ts'
@@ -54,19 +53,19 @@ export function batchAnswerStmts(a: BatchAnswer, hook: (s: Stmt) => Stmt): { stm
   const shown = [a.upTo, a.totals.records, a.upTo, a.totals.units, a.upTo, a.upTo]
   const prefix = (col: 'records' | 'units') => `(SELECT COALESCE(SUM(i.${col}), 0) FROM outbox_items i WHERE i.action_id = outbox_actions.id AND i.n <= ?)`
   // As a single's answer (store.ts): for a connected tool's write, a member's Approve only while the mark covers the row
-  // (PR #915 round 2), and anyone's only while `t:mcp_writes` is on (PR #901 review). No such batch is made today
-  // (`mcp.tool.call` doesn't collect); the claim's guard reads both, so the answer does too.
+  // (PR #915 round 2). No such batch is made (`mcp.tool.call` doesn't collect); the claim's guard reads the mark, so the
+  // answer does too. It has no ceiling row, so no largest call is read for it (a forged row included).
   const mcp = a.entry.connector === 'mcp'
-  const may = `${mayDo('?', a.entry.memberMay, mcp ? membersApproveSql('outbox_actions') : undefined)}${mcp ? ` AND ${MCP_WRITES_ON_SQL}` : ''}`
+  const may = mayDo('?', a.entry.memberMay, mcp ? membersApproveSql('outbox_actions') : undefined)
   const answer = approving
     ? stmt(
       `UPDATE outbox_actions SET state = 'approved', rev = rev + 1, approved_by = ?, approved_rev = rev + 1, approved_at_ms = ?,
          approved_epoch = (SELECT epoch FROM outbox_gate WHERE id = 1), send_at_ms = ?, grant_id = NULL, lapsed_reason = NULL,
          approved_upto = ?, coalesce_key = NULL, items_n = ?, records = ${prefix('records')}, units = ${prefix('units')}, updated_at_ms = ?, stamp = ?
        WHERE id = ? AND rev = ? AND state = 'waiting' AND kind = 'batch' AND approver = ? AND expires_at_ms > ? AND items_n >= ?
-         AND ${may} AND EXISTS (${GATE_OPEN}) AND ${CHAT_NOT_DELETED} AND ${ITEMS_WITHIN_UNITS_MAX} AND ${SHOWN}`,
+         AND ${may} AND EXISTS (${GATE_OPEN}) AND ${CHAT_NOT_DELETED}${mcp ? '' : ` AND ${ITEMS_WITHIN_UNITS_MAX}`} AND ${SHOWN}`,
       a.actorId, nowMs, nowMs + timing().holdMs, a.upTo, a.upTo, a.upTo, a.upTo, nowMs, stamp,
-      before.id, a.ifRev, a.actorId, nowMs, a.upTo, a.actorId, a.upTo, ...shown,
+      before.id, a.ifRev, a.actorId, nowMs, a.upTo, a.actorId, ...(mcp ? [] : [a.upTo]), ...shown,
     )
     : stmt(
       `UPDATE outbox_actions SET state = 'denied', rev = rev + 1, coalesce_key = NULL, items_n = ?, records = ${prefix('records')},

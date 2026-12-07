@@ -292,14 +292,9 @@ export async function confirmConnectionTools(deps: ConnectionGatewayDeps, scope:
   return r.ok ? deps.hooks.confirmConnectionTools({ deps }, r.req) : r.error
 }
 
-/**
- * Every confirmed `write` tool of every live, unpaused connection (`methodHooks.listWriteTools`).
- * `mcpWritesOn` is this hub's half of the master switch (mcp-writes.ts `hubMcpWritesOn`, given by the entry); off, none,
- * with nothing read, so the product never offers a write the WriteGateway would refuse.
- */
-export async function listWriteTools(deps: ConnectionGatewayDeps, scope: CallerScope, mcpWritesOn: boolean): Promise<HubResult<WriteToolInfo[]>> {
+/** Every confirmed `write` tool of every live, unpaused connection (`methodHooks.listWriteTools`). */
+export async function listWriteTools(deps: ConnectionGatewayDeps, scope: CallerScope): Promise<HubResult<WriteToolInfo[]>> {
   if (!serverScope(scope)) return err('invalid_args', 'scope')
-  if (!mcpWritesOn) return ok([])
   return deps.hooks.listWriteTools({ deps })
 }
 

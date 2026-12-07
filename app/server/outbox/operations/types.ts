@@ -34,8 +34,8 @@ export interface GrantDefaults { perDay: number; unitsMax: number }
 
 /**
  * Stage 1 M3 (N24): an operation's suggested limits. `grant`: a new grant's, or null for an operation no grant can cover
- * (any effect flag set, so every call is an exact approval; N24 leaves those blank). `ceiling`: what the Inhouse team's
- * screen suggests for a new ceiling row. Nothing is seeded from either.
+ * (any effect flag set, so every call is an exact approval; N24 leaves those blank). `ceiling`: what the ceiling page
+ * suggests for a new row. Nothing is seeded from either.
  */
 export interface OperationDefaults {
   grant: GrantDefaults | null
@@ -55,11 +55,6 @@ export interface OperationBase<A> {
    * SYSTEM_PROMPT_VERSION with eval results).
    */
   promptWords: string
-  /**
-   * Stage 1 M7-K (N77): its line on the Inhouse team's ceiling page, in plain words (api/ceiling-store.ts; the page's own,
-   * where `description` is the agent's).
-   */
-  pageLine: string
   /** Strict. */
   args: z.ZodType<A>
   connector: OperationConnector
@@ -185,14 +180,20 @@ type ReviewedClass<A> =
   | { effects: Effects & { money: true; destructive: false; unreviewed: false }; memberMay: boolean; reversible: boolean; coalesces: false; amount(a: A, f: ResolveFacts): MoneyAmount; defaults: OperationDefaults & { grant: null } }
   | { effects: Effects & { money: false; destructive: true; unreviewed: false }; memberMay: boolean; reversible: false; coalesces: false; amount?: undefined; defaults: OperationDefaults & { grant: null } }
   | { effects: Effects & { money: true; destructive: true; unreviewed: false }; memberMay: boolean; reversible: false; coalesces: false; amount(a: A, f: ResolveFacts): MoneyAmount; defaults: OperationDefaults & { grant: null } }
+/**
+ * A reviewed operation's row on the ceiling page: `pageLine`, its line there in plain words (api/ceiling-store.ts; the
+ * page's own, where `description` is the agent's), beside its suggested `defaults`.
+ */
+type OnTheCeiling = { pageLine: string }
 // Stage 1 M4 (N46): an unreviewed tool's write (`mcp.tool.call`, M4-W2). Its only flag is `unreviewed` (nothing about
 // the tool is known, so no other effect is claimed or needed), only admins approve it, it never collects into a batch,
-// no grant covers it, and it isn't reversible.
+// no grant covers it, and it isn't reversible. It has no ceiling row, so no page line and no suggested ceiling: the
+// tool's own mode and an OK for each call govern it.
 type UnreviewedClass =
-  { effects: Effects & { money: false; customer: false; destructive: false; access: false; unreviewed: true }; memberMay: false; reversible: false; coalesces: false; amount?: undefined; defaults: OperationDefaults & { grant: null } }
+  { effects: Effects & { money: false; customer: false; destructive: false; access: false; unreviewed: true }; memberMay: false; reversible: false; coalesces: false; amount?: undefined; defaults: { grant: null; ceiling?: undefined }; pageLine?: undefined }
 
 /** The connector goes with the class: a reviewed operation writes to an account connector, an unreviewed one to `mcp`, never the other way. */
-export type OperationClass<A> = (ReviewedClass<A> & { connector: AccountConnector }) | (UnreviewedClass & { connector: 'mcp' })
+export type OperationClass<A> = (ReviewedClass<A> & OnTheCeiling & { connector: AccountConnector }) | (UnreviewedClass & { connector: 'mcp' })
 
 export type OperationEntry<A = unknown> = OperationBase<A> & OperationClass<A>
 

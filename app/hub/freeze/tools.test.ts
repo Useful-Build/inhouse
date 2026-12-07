@@ -86,7 +86,7 @@ function writeDeps(): WriteGatewayDeps {
     // The Shopify handler also says which operation it was asked to run. After the pack refactor each pack handler, built from the real
     // registry, answers its own registry key here.
     shopifyWrite: input => answers(`shopify operation=${input.operation}`)(input),
-    slackChannelPost: answers('slack'), mcpToolCall: answers('mcp'), mcpWritesOn: true, now: () => 0,
+    slackChannelPost: answers('slack'), mcpToolCall: answers('mcp'), now: () => 0,
   }
 }
 

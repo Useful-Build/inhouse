@@ -10,8 +10,8 @@
 //  - Dana (a Member) can change the mark, or her refused try changes it or leaves an audit line; the Admin's change isn't
 //    in the audit log as theirs (read from the log itself);
 //  - (desktop) any state fails axe (WCAG 2.1 A and AA) or scrolls sideways, in light or dark.
-// The ceiling row for `mcp.tool.call` is turned on only through the hook and off again after (and before, in case a killed run
-// left it on), and the mark is cleared after; the test build runs one spec file at a time.
+// No ceiling row or switch stands in for an OK (one-door slice 4); the mark is cleared after, and the test build runs one
+// spec file at a time.
 import AxeBuilder from '@axe-core/playwright'
 import type { APIRequestContext, Page } from '@playwright/test'
 import { expect, test } from '../support/test-build/index.js'
@@ -32,10 +32,6 @@ const unique = (p: string) => `${p}${crypto.randomUUID().replaceAll('-', '').sli
 let danaId = ''
 let danaChat = ''
 
-const ceiling = async (request: APIRequestContext, enabled: boolean) => {
-  const r = await hook(request, { op: 'ceiling', operation: 'mcp.tool.call', enabled, perDayMax: 50, unitsMax: 1 })
-  expect(r.status, r.text).toBe(200)
-}
 const mark = async (request: APIRequestContext, value: string | null) => {
   const r = await putSetting(request, admin, 'brand', KEY, value)
   expect(r.status, r.text).toBe(200)
@@ -99,10 +95,8 @@ async function checkBothThemes(page: Page, name: string) {
 test.beforeAll(async ({ request }) => {
   danaId = (await me(request, dana)).memberId
   danaChat = await createChat(request, dana)
-  await ceiling(request, false)
 })
 test.afterAll(async ({ request }) => {
-  await ceiling(request, false)
   await mark(request, null)
 })
 
@@ -151,7 +145,6 @@ test("Dana approves her own write to the marked tool from its card, and can't ap
   const markedId = await connect(request, marked, 'Notes desk')
   const otherId = await connect(request, other, 'Ops desk')
   try {
-    await ceiling(request, true)
     await mark(request, markedId)
     const mine = await danaWrites(request, marked, `marked ${marked}`)
     expect(mine).toMatchObject({ approver_kind: 'person', guardrail: 'unreviewed' })
@@ -202,7 +195,6 @@ test("Dana approves her own write to the marked tool from its card, and can't ap
     const c = await call(request, dana, 'GET', `/api/actions/${theirs.id}`)
     expect((await call(request, dana, 'POST', `/api/actions/${theirs.id}/withdraw`, { json: { ifRev: c.json.rev } })).status).toBe(200)
   } finally {
-    await ceiling(request, false)
     await mark(request, null)
     await remove(request, markedId)
     await remove(request, otherId)

@@ -1,7 +1,7 @@
 // Stage 1 M2-C Workers runtime tests for WriteGateway through `exports.WriteGateway` on workerd (test config).
 // Verifies end-to-end RPC over ShopifyWriteSignIn DO and SignIn DO against the fake upstreams, plus ReadGateway isolation
 // and Stage 2 A0's deployable mode (INHOUSE_TEST_BUILD off): a configured write runs, an unconfigured one sends nothing.
-// In that mode an MCP write and the write-tool list follow the hub's `MCP_WRITES` variable (on only when "on").
+// In that mode an MCP write goes to its connection's object and the write-tool list holds only confirmed tools.
 import { createExecutionContext, env } from 'cloudflare:test'
 import { exports } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -220,32 +220,21 @@ describe('WriteGateway through Worker exports (workerd)', () => {
     expect((await fakesState()).web.posts).toHaveLength(1)
   })
 
-  // The hub's half of the master switch for connected tools' writes is its `MCP_WRITES` variable.
+  // One-door slice 4: no hub variable stands in front of a connected tool's write. The connection's own object checks it
+  // (a tool confirmed `write` at its hash, the generation, the policy revision, not paused).
   const mcpWrite = (attempt: number): WriteRequest => ({
-    actionId: 'ac_FFFFFFFFFFFFFFFFFFFFFF', attempt, requestId: `req-off-mcp-${attempt}`, accountId: 'mcp:notes',
+    actionId: 'ac_FFFFFFFFFFFFFFFFFFFFFF', attempt, requestId: `req-dep-mcp-${attempt}`, accountId: 'mcp:notes',
     expect: { connectedAtMs: 1, generation: 1, defHash: 'a'.repeat(64), policyRev: 1 },
     operation: 'mcp.tool.call', args: { tool: 'create_note', arguments: { title: 'x' } },
   })
-  const withVar = (value: string | undefined): Env => {
-    const e = deployableEnv(['MCP_WRITES']) as Env & { MCP_WRITES?: string }
-    return (value === undefined ? e : { ...e, MCP_WRITES: value }) as Env
-  }
 
-  it('deployable mode with MCP_WRITES unset (the template\'s default) or anything but "on" refuses every MCP write and lists none', async () => {
-    for (const value of [undefined, '', 'off', 'On', 'ON', ' on', 'true', '1']) {
-      const gate = new WriteGatewayClass(createExecutionContext(), withVar(value))
-      expect(await gate.runAction(mcpWrite(1)), String(value)).toEqual({ ok: false, error: { code: 'not_configured', message: 'connector not configured: mcp_writes_off' }, sent: 'no' })
-      const connect = new ConnectGatewayClass(createExecutionContext(), withVar(value))
-      expect(await connect.listWriteTools(serverScope), String(value)).toEqual({ ok: true, value: [] })
-    }
-    // The scope is still checked first when off.
-    expect(await new ConnectGatewayClass(createExecutionContext(), withVar(undefined)).listWriteTools(runScope)).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
-  })
-
-  it('deployable mode with MCP_WRITES exactly "on" passes the switch and asks the connection, which refuses an unknown one', async () => {
-    const gate = new WriteGatewayClass(createExecutionContext(), withVar('on'))
-    const r = await gate.runAction(mcpWrite(2))
+  it('deployable mode: an MCP write goes to its connection, which refuses one it has no confirmed tool for; the list holds only confirmed tools', async () => {
+    const gate = new WriteGatewayClass(createExecutionContext(), deployableEnv())
+    const r = await gate.runAction(mcpWrite(1))
     expect(r).toMatchObject({ ok: false, sent: 'no' })
-    expect(r.ok === false && r.error.message).not.toBe('connector not configured: mcp_writes_off')
+    expect(WriteResultSchema.safeParse(r).success).toBe(true)
+    const connect = new ConnectGatewayClass(createExecutionContext(), deployableEnv())
+    expect(await connect.listWriteTools(serverScope)).toEqual({ ok: true, value: [] })
+    expect(await connect.listWriteTools(runScope)).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
   })
 })

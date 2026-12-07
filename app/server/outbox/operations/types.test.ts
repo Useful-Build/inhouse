@@ -33,10 +33,10 @@ const refund = { ...tag, key: 'shopify.refund.create' as const, tool: 'shopify_r
 const m3s2 = { 'shopify.inventory.restock': restock, 'shopify.inventory.reduce': reduce, 'shopify.refund.create': refund }
 // Stage 1 M4-W2: a connection's write, a made-up entry of its own class (unreviewed, admins only, exact only).
 const mcpCall: OperationEntry<{ text: string }> & { key: 'mcp.tool.call' } = {
-  key: 'mcp.tool.call', tool: 'mcp.tool.call', description: 'Made up.', promptWords: 'made up', pageLine: 'Made up.', args: z.strictObject({ text: z.string() }), connector: 'mcp',
+  key: 'mcp.tool.call', tool: 'mcp.tool.call', description: 'Made up.', promptWords: 'made up', args: z.strictObject({ text: z.string() }), connector: 'mcp',
   scope: () => ({ connection: 'mcp:notes' }), records: () => 1, units: () => 1, unitsLabel: 'calls', itemLine: a => a.text,
   effects: { money: false, customer: false, destructive: false, access: false, unreviewed: true }, memberMay: false, reversible: false,
-  idempotent: false, coalesces: false, defaults: { grant: null, ceiling: { perDayMax: 1, unitsMax: 1 } }, card: a => ({ title: 'Use', lines: [a.text] }),
+  idempotent: false, coalesces: false, defaults: { grant: null }, card: a => ({ title: 'Use', lines: [a.text] }),
 }
 const m4 = { 'mcp.tool.call': mcpCall }
 
@@ -97,18 +97,21 @@ describe('OperationEntry classes (M3-A)', () => {
   // (its card would name that guardrail instead), or a compiled operation sets `unreviewed`.
   it('takes the unreviewed class only as N46 writes it', () => {
     const unreviewed = { money: false, customer: false, destructive: false, access: false, unreviewed: true } as const
-    const mcp = { ...base, connector: 'mcp' as const }
-    const ok: OperationEntry<Refund> = { ...mcp, effects: unreviewed, memberMay: false, reversible: false, coalesces: false, defaults: exactOnly }
+    // No page line and no ceiling row (one-door slice 4): its listing and its own OK govern it.
+    const { pageLine: _line, ...unlined } = base
+    const mcp = { ...unlined, connector: 'mcp' as const }
+    const noRow = { grant: null }
+    const ok: OperationEntry<Refund> = { ...mcp, effects: unreviewed, memberMay: false, reversible: false, coalesces: false, defaults: noRow }
     // @ts-expect-error: a member never approves it
-    const a: OperationEntry<Refund> = { ...mcp, effects: unreviewed, memberMay: true, reversible: false, coalesces: false, defaults: exactOnly }
+    const a: OperationEntry<Refund> = { ...mcp, effects: unreviewed, memberMay: true, reversible: false, coalesces: false, defaults: noRow }
     // @ts-expect-error: it never collects into a batch
-    const b: OperationEntry<Refund> = { ...mcp, effects: unreviewed, memberMay: false, reversible: false, coalesces: true, defaults: exactOnly }
+    const b: OperationEntry<Refund> = { ...mcp, effects: unreviewed, memberMay: false, reversible: false, coalesces: true, defaults: noRow }
     // @ts-expect-error: no grant covers it
-    const c: OperationEntry<Refund> = { ...mcp, effects: unreviewed, memberMay: false, reversible: false, coalesces: false, defaults: { ...exactOnly, grant: { perDay: 1, unitsMax: 1 } } }
+    const c: OperationEntry<Refund> = { ...mcp, effects: unreviewed, memberMay: false, reversible: false, coalesces: false, defaults: { ...noRow, grant: { perDay: 1, unitsMax: 1 } } }
     // @ts-expect-error: it isn't reversible
-    const d: OperationEntry<Refund> = { ...mcp, effects: unreviewed, memberMay: false, reversible: true, coalesces: false, defaults: exactOnly }
+    const d: OperationEntry<Refund> = { ...mcp, effects: unreviewed, memberMay: false, reversible: true, coalesces: false, defaults: noRow }
     // @ts-expect-error: no other effect beside it
-    const e: OperationEntry<Refund> = { ...mcp, effects: { ...unreviewed, customer: true }, memberMay: false, reversible: false, coalesces: false, defaults: exactOnly }
+    const e: OperationEntry<Refund> = { ...mcp, effects: { ...unreviewed, customer: true }, memberMay: false, reversible: false, coalesces: false, defaults: noRow }
     // @ts-expect-error: a reviewed, harmless operation can't set it
     const f: OperationEntry<Refund> = { ...base, effects: { ...effects, unreviewed: true }, memberMay: true, reversible: true, coalesces: true, defaults: { ...exactOnly, grant: { perDay: 1, unitsMax: 1 } } }
     // @ts-expect-error: nor can money
@@ -119,6 +122,10 @@ describe('OperationEntry classes (M3-A)', () => {
     const i: OperationEntry<Refund> = { ...mcp, effects, memberMay: true, reversible: true, coalesces: true, defaults: { ...exactOnly, grant: { perDay: 1, unitsMax: 1 } } }
     // @ts-expect-error: nor does an mcp entry with any other reviewed class
     const j: OperationEntry<Refund> = { ...mcp, effects: destructive, memberMay: true, reversible: false, coalesces: false, defaults: exactOnly }
-    expect([ok, a, b, c, d, e, f, g, h, i, j]).toHaveLength(11)
+    // @ts-expect-error: it has no ceiling row (one-door slice 4)
+    const k: OperationEntry<Refund> = { ...mcp, effects: unreviewed, memberMay: false, reversible: false, coalesces: false, defaults: exactOnly }
+    // @ts-expect-error: nor a line on the ceiling's page
+    const l: OperationEntry<Refund> = { ...mcp, pageLine: 'Made up.', effects: unreviewed, memberMay: false, reversible: false, coalesces: false, defaults: noRow }
+    expect([ok, a, b, c, d, e, f, g, h, i, j, k, l]).toHaveLength(13)
   })
 })

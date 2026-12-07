@@ -243,7 +243,9 @@ describe('refusals write nothing (failure 3)', () => {
     expect(text(r)).toBe(ACTION_WORDS.unknownTool)
     // The CLI hands the model `structuredContent` in place of the text, so the words are in it too.
     expect(r.structuredContent).toEqual({ error: 'unknown_operation', message: ACTION_WORDS.unknownTool })
-    expect(methods(w.rpc)).toEqual([])
+    // Only the hub's write tools are read (is it a connected tool's write? One-door slice 4: no ceiling row stands in
+    // for that any more); never an admission.
+    expect(methods(w.rpc)).toEqual(['writeTools'])
     expect(await count()).toBe(0)
   })
 

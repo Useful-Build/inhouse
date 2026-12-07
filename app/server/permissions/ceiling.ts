@@ -11,7 +11,7 @@ import { BATCH_ITEMS_MAX } from '../../shared/contract/actions.ts'
 import { BULK_THRESHOLD_MAX, LIMIT_MAX } from '../../shared/contract/ceiling.ts'
 import { stmt } from '../db/sql.ts'
 import type { Stmt } from '../db/sql.ts'
-import type { WriteOperationKey } from './types.ts'
+import type { CeilingOperationKey } from './types.ts'
 
 /**
  * 0760's defaults, M2's rules: one unit per call, more than 5 records is bulk, batches of 500. A caller that names no
@@ -20,7 +20,7 @@ import type { WriteOperationKey } from './types.ts'
 export const CEILING_LIMIT_DEFAULTS = { unitsMax: 1, bulkThreshold: BULK_THRESHOLD_MAX, batchMax: BATCH_ITEMS_MAX } as const
 
 export interface SetCeilingInput {
-  operation: WriteOperationKey
+  operation: CeilingOperationKey
   enabled: boolean
   perDayMax: number
   /** The largest single call, whatever approves it (1 to `LIMIT_MAX`). */
@@ -42,7 +42,7 @@ export interface SetCeilingInput {
  * The row is still as the change was read: at `ifRev`, or absent for `null`. SQL with no free table name, so it
  * fits a statement's `WHERE` whatever table that statement writes.
  */
-export function ceilingAtRev(operation: WriteOperationKey, ifRev: number | null): { sql: string; params: (string | number)[] } {
+export function ceilingAtRev(operation: CeilingOperationKey, ifRev: number | null): { sql: string; params: (string | number)[] } {
   if (ifRev !== null && !Number.isSafeInteger(ifRev)) throw new Error('ceilingAtRev: ifRev must be a whole number or null')
   return ifRev === null
     ? { sql: 'NOT EXISTS (SELECT 1 FROM permission_ceiling WHERE operation = ?)', params: [operation] }

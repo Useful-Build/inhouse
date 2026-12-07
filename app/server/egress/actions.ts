@@ -27,7 +27,7 @@ import { all, first, stmt } from '../db/sql.ts'
 import { outboxFacts } from '../outbox/facts.ts'
 import { factsView } from '../outbox/detail.ts'
 import type { CardFactsReader } from '../outbox/detail.ts'
-import { operationEntry, operationForTool, OPERATIONS } from '../outbox/operations/index.ts'
+import { operationForTool, OPERATIONS } from '../outbox/operations/index.ts'
 import { MCP_ARGS_CAPS, mcpArgsRefusal } from '../outbox/operations/mcp-tool-call.ts'
 import { isCapRefusal, type McpArgsRefusal } from '../../shared/mcp-args-guard.ts'
 import type { ConnectionWriteTools, ListedWriteTool } from '../do/brand-agent/write-tools.ts'
@@ -38,8 +38,8 @@ import { SEND_KIND, sendTaskId } from '../outbox/send-task.ts'
 import { itemState } from '../outbox/card.ts'
 import { FINAL_STATES } from '../outbox/sql.ts'
 import type { OutboxActionRow, OutboxItemRow } from '../outbox/types.ts'
-import { mcpWritesOn } from '../permissions/mcp-writes.ts'
-import type { Asker, Origin, RoutineRef, WriteOperationKey } from '../permissions/types.ts'
+import type { Asker, CeilingOperationKey, Origin, RoutineRef, WriteOperationKey } from '../permissions/types.ts'
+import { isCeilingOperation } from '../../shared/packs/installed.ts'
 import { MCP_PROTOCOL_VERSIONS } from '../mcp/server/index.ts'
 import { ACTIONS_TOOL_PREFIX, APPROVAL_REQUEST_TOOL } from '../do/brand-agent/invocations.ts'
 import type { ApprovalsWiring } from '../mcp/tools/approvals/index.ts'
@@ -237,23 +237,20 @@ const toolAnswer = (text: string, data: Record<string, unknown>, isError = false
 const refused = (code: string, text: string) => ({ content: [{ type: 'text', text }], structuredContent: { error: code, message: text }, isError: true })
 
 /**
- * The operations the brand has on (N2: none in a deployable build, so the list is empty). Stage 1 M4-W2: the compiled
- * ones; `mcp.tool.call` is never listed under its own name (`connectedWrites`).
+ * The compiled operations the brand has on in the ceiling. `mcp.tool.call` has no ceiling row and is never listed under
+ * its own name (`connectedWrites`).
  */
-async function enabledOperations(db: D1Database): Promise<{ compiled: WriteOperationKey[]; mcp: boolean }> {
+async function enabledOperations(db: D1Database): Promise<CeilingOperationKey[]> {
   const rows = await all<{ operation: string }>(db, stmt('SELECT operation FROM permission_ceiling WHERE enabled = 1 ORDER BY operation'))
-  const keys = rows.map(r => r.operation).filter((k): k is WriteOperationKey => operationEntry(k) !== null)
-  return { compiled: keys.filter(k => OPERATIONS[k].connector !== 'mcp'), mcp: keys.some(k => OPERATIONS[k].connector === 'mcp') }
+  return rows.map(r => r.operation).filter((k): k is CeilingOperationKey => isCeilingOperation(k))
 }
 
 /**
- * The connected tools' writes the agent may ask for now: none unless the master switch
- * `t:mcp_writes` is on (Stage 2 A6, read now) and the operation is on in the ceiling; then each confirmed write tool of
- * each live, unpaused connection, from the hub now (none while the hub's own `MCP_WRITES` is off). A name that clashes
- * with a compiled tool is left out (a connection's slug can't be `shopify` or `slack`, so none should).
+ * The connected tools' writes the agent may ask for now: each write tool an Admin confirmed `write` at its pinned hash,
+ * of each live, unpaused connection, from the hub now. A name that clashes with a compiled tool is left out (a
+ * connection's slug can't be `shopify` or `slack`, so none should).
  */
-async function connectedWrites(d: ActionsRouteDeps, mcpOn: boolean): Promise<ConnectionWriteTools[]> {
-  if (!mcpOn || !(await mcpWritesOn(d.db))) return []
+async function connectedWrites(d: ActionsRouteDeps): Promise<ConnectionWriteTools[]> {
   const compiled = new Set(Object.values(OPERATIONS).map(e => e.tool))
   return (await d.rpc.writeTools()).map(c => ({ ...c, writeTools: c.writeTools.filter(t => !compiled.has(t.hubName)) }))
 }
@@ -267,15 +264,14 @@ const listedDescription = (c: ConnectionWriteTools, t: ListedWriteTool) =>
 
 /** `tools/list`: each enabled operation's tool, its strict input schema and its description. Writes, so not read only. */
 async function toolList(d: ActionsRouteDeps) {
-  const enabled = await enabledOperations(d.db)
-  const compiled = enabled.compiled.map(k => {
+  const compiled = (await enabledOperations(d.db)).map(k => {
     const e = OPERATIONS[k]
     return {
       name: e.tool, description: e.description, inputSchema: z.toJSONSchema(e.args, { io: 'input' }),
       annotations: { readOnlyHint: false, destructiveHint: Object.values(e.effects).some(Boolean), idempotentHint: false, openWorldHint: true },
     }
   })
-  const connected = (await connectedWrites(d, enabled.mcp)).flatMap(c => c.writeTools.map(t => ({
+  const connected = (await connectedWrites(d)).flatMap(c => c.writeTools.map(t => ({
     name: t.hubName, description: listedDescription(c, t), inputSchema: t.inputSchema,
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
   })))
@@ -301,7 +297,7 @@ function argsRefused(why: McpArgsRefusal): ReturnType<typeof refused> {
 export async function connectedCall(d: ActionsRouteDeps, name: string, args: Record<string, unknown>): Promise<
   { refused: ReturnType<typeof refused> } | { proposed: { operation: WriteOperationKey; args: Record<string, unknown> }; connections: ConnectionWriteTools[]; target: ConnectionWriteTools } | null
 > {
-  const connections = await connectedWrites(d, (await enabledOperations(d.db)).mcp)
+  const connections = await connectedWrites(d)
   const c = connections.find(x => x.writeTools.some(t => t.hubName === name))
   const t = c?.writeTools.find(x => x.hubName === name)
   if (!c || !t) return null

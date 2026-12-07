@@ -121,9 +121,9 @@ const confirm = (f: ReturnType<typeof fakeHub>, id: string, ifRev: number, tools
   confirmConnectionTools(route(f, 'PUT', id, { generation: 1, ifRev, tools }))
 const WRITE_ON = [{ name: 'notes_read', defHash: H('a'), mode: 'read' as const }, { name: 'notes_write', defHash: H('b'), mode: 'write' as const }]
 
-/** The turn's prompt over this D1 (`t:mcp_writes` missing: on). The accounts read is stubbed (none connected). */
+/** The turn's prompt over this D1. The accounts read is stubbed (none connected). */
 const turnPrompt = (): Promise<{ actions?: boolean; text: string }> => {
-  // The hub lists a write tool now (its own half on), so the prompt's connected-write line follows the copy.
+  // The hub lists a write tool now, so the prompt's connected-write line follows the copy.
   const hub = { listWriteTools: async () => ({ ok: true, value: [{ accountId: 'mcp:notes', name: 'notes_write', hubName: 'notes_notes_write', description: 'Write.', inputSchema: { type: 'object' }, defHash: 'b'.repeat(64), generation: 1, policyRev: 1, trusted: false }] }) }
   const deps: TurnPromptDeps = { ...turnPromptDeps({ DB: db, HUB_CONNECT: hub }, { connections: true }), gateway: { listAccounts: async () => ({ ok: true, value: [] }) } }
   return turnSystemPrompt(deps, 't_copy_sync')

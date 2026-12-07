@@ -57,8 +57,8 @@ export const ErrorReasonSchema = z.enum([
   'team_skill_limit', 'private_skill_limit', 'skills_run_limit', 'skills_too_large',
   // A ceiling change while editing is off in a deployable build (403); an answer past the
   // largest call the Inhouse team allows now (a ceiling lowered since the card was made); a batch answer whose totals
-  // aren't those of its items 1 to `upTo` (409, with the card as `current`). `writes_off` is
-  // also an Approve of a connected tool's write while the Inhouse team has those writes switched off (409, route 122).
+  // aren't those of its items 1 to `upTo` (409, with the card as `current`). Since one-door slice 4 no answer is
+  // refused `writes_off`: the connected-tool write switch it once named is gone.
   'writes_off', 'over_limit', 'totals_changed',
   // Connecting a tool by address is off in this build (route 161, 403); a route landed
   // before the package that fills it (503).

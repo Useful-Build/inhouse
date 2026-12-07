@@ -1,7 +1,7 @@
 // The operation table (N9): the one catalogue of writes, built from `WRITE_OPERATIONS` and the core's and the packs'
 // entries. Drift (a key with no entry, an entry under no key, a repeated key) is caught when this module loads, by
 // `operationTableOf`, which throws; a mis-typed entry still fails the typecheck.
-import { WRITE_OPERATIONS } from '../../../shared/packs/installed.ts'
+import { WRITE_OPERATIONS, type CeilingOperationKey } from '../../../shared/packs/installed.ts'
 import { PACK_OPERATIONS } from '../../packs/operations.ts'
 import { slackChannelPost } from './slack-channel-post.ts'
 import { mcpToolCall } from './mcp-tool-call.ts'
@@ -44,6 +44,17 @@ export const OPERATION_KEYS = Object.keys(OPERATIONS) as WriteOperationKey[]
 /** The entry for a key that may come from outside (a stored row, a cast): null when it names no operation. */
 export function operationEntry(key: string): OperationEntry | null {
   return Object.hasOwn(OPERATIONS, key) ? OPERATIONS[key as WriteOperationKey] : null
+}
+
+/**
+ * The entry of an operation on the ceiling, typed with its suggested ceiling and its line on the ceiling's page. The
+ * connected-tool write has neither (one-door slice 4); its key isn't a `CeilingOperationKey`, so reaching here with it
+ * is a bug, and it fails loud.
+ */
+export function ceilingEntry(key: CeilingOperationKey) {
+  const e = OPERATIONS[key]
+  if (e.connector === 'mcp') throw new Error(`${key}: no ceiling row (a connected tool's write)`)
+  return e
 }
 
 /**

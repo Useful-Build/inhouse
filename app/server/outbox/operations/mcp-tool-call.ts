@@ -12,9 +12,9 @@
 //   format characters (the two joiners are allowed in values), no `__proto__`, `constructor` or `prototype` key, or the
 //   call is refused before any card (shared/mcp-args-guard.ts, the hub holds the same). The card lists every value with
 //   its name (`argumentLines`): nothing is ever cut or stripped, so what goes out is exactly what the card shows.
-// - Behind the two-half master switch (Stage 2 A6): the product's `t:mcp_writes` (permissions/mcp-writes.ts) refuses it
-//   at the listing, the prompt, the request and inside the claim; the hub's `MCP_WRITES` variable at the hub's
-//   `listWriteTools` and WriteGateway. It goes out only while both are on.
+// - No ceiling row and no switch: a call is listed, asked for and claimed only for a tool an Admin confirmed `write` at
+//   its pinned hash, on a live, unpaused connection (the hub's `listWriteTools` now, and its WriteGateway at the send),
+//   and goes out only with its own exact OK. Pausing the tool or the agent stops it.
 import { z } from 'zod'
 import { argsCharProblem, argsHaveFormatChars, argsHaveJoiners, argsHaveReservedKeys, argsOverCaps, cardLines, isCapRefusal, MCP_ARGS_CAPS, mcpArgsRefusal } from '../../../shared/mcp-args-guard.ts'
 import type { ConnectionFacts, ConnectionWriteToolFacts, ResolveFacts } from '../../permissions/types.ts'
@@ -92,7 +92,6 @@ export const mcpToolCall: OperationEntry<McpCallArgs> & { key: 'mcp.tool.call' }
   // Never named by its own tool (the `actions` server lists each connected write tool under its own name); the acting
   // line names it with the connections whose write tools are listed (prompt/actions.ts `connectedChange`).
   promptWords: 'make a change through a write tool of a tool connected by address',
-  pageLine: "Runs a write tool of a tool connected by address, one the Inhouse team confirmed. Inhouse hasn't reviewed what it does, so an admin approves each call, or, on a tool an admin marked \"members can approve\", the member who asked.",
   args: McpCallArgsSchema,
   connector: 'mcp',
   scope(a, f): Record<string, string> | { refuse: 'account_unavailable' } {
@@ -112,7 +111,7 @@ export const mcpToolCall: OperationEntry<McpCallArgs> & { key: 'mcp.tool.call' }
   reversible: false,
   idempotent: false,
   coalesces: false,
-  defaults: { grant: null, ceiling: { perDayMax: 50, unitsMax: 1 } },
+  defaults: { grant: null },
   card(a, f) {
     const { c, t } = named(f, a)
     return { title: MCP_CARD.title(t.hubName, c.label), lines: argumentLines(a.arguments) }

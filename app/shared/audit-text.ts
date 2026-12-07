@@ -4,7 +4,7 @@
 // key audit-safe (a line written under an older registry may hold a value a later one redacts); otherwise none.
 import type { AuditArgs, RevokeReason, StoredAuditArgs } from './contract/audit.ts'
 import { settingLabel, settingSpec } from './contract/settings.ts'
-import { operationData, type WriteOperationKey } from './packs/installed.ts'
+import { isCeilingOperation, operationData, type WriteOperationKey } from './packs/installed.ts'
 
 export interface AuditText {
   what: string
@@ -131,14 +131,16 @@ const REQUEST_STATUS = { done: 'marked a request done', declined: 'declined a re
 const hours = (h: number) => (h === 1 ? '1 hour' : `${h} hours`)
 
 /**
- * An operation's tool in the audit line's words: its data's label, but `mcp.tool.call`'s, which the
- * audit line says in lower case ("a connected tool"; the permissions list's is "A connected tool").
+ * The connected tools' write (`mcp.tool.call`) has no operation data (no ceiling row), so its words are said here, as
+ * every audit line has said them; and its old `ceiling.changed` lines say only the one limit it had.
  */
-const AUDIT_TOOL_LABEL: Readonly<Partial<Record<WriteOperationKey, string>>> = { 'mcp.tool.call': 'a connected tool' }
+const CONNECTED_TOOL_WORDS = 'Use a write tool in a connected tool'
+const CONNECTED_TOOL_LIMITS = { perDay: false, batch: false, money: false } as const
 /** What an operation does and in which tool, as the audit line says it (its title from the operation's data). */
 const operation = (op: WriteOperationKey) => {
+  if (!isCeilingOperation(op)) return CONNECTED_TOOL_WORDS
   const d = operationData(op)
-  return `${d.title} in ${AUDIT_TOOL_LABEL[op] ?? d.toolLabel}`
+  return `${d.title} in ${d.toolLabel}`
 }
 /** Every reason but `removed` (a person removed it, said as its own `what`). Typed so a new reason fails the typecheck. */
 const REVOKED: Readonly<Record<Exclude<RevokeReason, 'removed'>, string>> = {
@@ -187,7 +189,7 @@ type CeilingValues = { enabled: boolean; perDayMax: number; unitsMax: number; bu
 function ceilingWords(op: WriteOperationKey, v: CeilingValues): string {
   if (!v.enabled) return 'off'
   // Which values apply comes from the operation's data (shared/packs).
-  const applies = operationData(op).limits
+  const applies = isCeilingOperation(op) ? operationData(op).limits : CONNECTED_TOOL_LIMITS
   return [
     'on',
     ...(applies.perDay ? [`up to ${thousands(v.perDayMax)} a day`] : []),

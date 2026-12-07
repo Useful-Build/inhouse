@@ -12,7 +12,6 @@ import { WriteToolInfoSchema } from '../index/schemas'
 import { MCP_MAX_BYTES, type Upstream } from '../oauth/http'
 import type { ConnectionCallRequest } from './call'
 import * as G from './gateway'
-import { hubMcpWritesOn } from './mcp-writes'
 import { objectOps, type ConnectionHooks } from './hooks'
 import { checkRecord, withCredential, type ConnectionRecord, type ConnectionToolRecord } from './record'
 import { binding, ConnWorld, inhouse, run, server } from './testing/kit'
@@ -530,11 +529,11 @@ describe('writeTool defense-in-depth when called directly', () => {
 
 describe('listWriteTools (N46)', () => {
   it('empty index answers ok([]) with zero upstream requests; run scope is refused', async () => {
-    expect(await G.listWriteTools(w.deps(), run, true)).toEqual({
+    expect(await G.listWriteTools(w.deps(), run)).toEqual({
       ok: false,
       error: { code: 'invalid_args', message: 'invalid arguments: scope' },
     })
-    expect(await G.listWriteTools(w.deps(), server, true)).toEqual({ ok: true, value: [] })
+    expect(await G.listWriteTools(w.deps(), server)).toEqual({ ok: true, value: [] })
     expect(fx.log.entries).toEqual([])
   })
 
@@ -543,7 +542,7 @@ describe('listWriteTools (N46)', () => {
     const id2 = await prepareAndConfirm(LEGACY_OPEN, { slug: 'legacytwo', modes: { notes_write: 'write', notes_search: 'read' } })
     fx.log.clear()
 
-    const res = await G.listWriteTools(w.deps(), server, true)
+    const res = await G.listWriteTools(w.deps(), server)
     expect(res.ok).toBe(true)
     if (!res.ok) return
     expect(res.value).toHaveLength(2)
@@ -557,7 +556,7 @@ describe('listWriteTools (N46)', () => {
     // Trust flip updates trusted and policyRev immediately
     const flipped = await G.setTrusted(w.deps(), server, { actor: inhouse, accountId: id1, trusted: true, ifRev: record(id1).policyRev })
     expect(flipped.ok).toBe(true)
-    const afterTrust = await G.listWriteTools(w.deps(), server, true)
+    const afterTrust = await G.listWriteTools(w.deps(), server)
     expect(afterTrust.ok && afterTrust.value.find(t => t.accountId === id1)).toMatchObject({
       trusted: true,
       policyRev: record(id1).policyRev,
@@ -565,41 +564,21 @@ describe('listWriteTools (N46)', () => {
 
     // Paused connection is excluded
     await w.core(id1).setPaused(id1, true)
-    const afterPause = await G.listWriteTools(w.deps(), server, true)
+    const afterPause = await G.listWriteTools(w.deps(), server)
     expect(afterPause.ok && afterPause.value.map(t => t.accountId)).toEqual([id2])
 
     // Hidden ('changed') tool is excluded
     const r2 = record(id2)
     put({ ...r2, tools: r2.tools.map(t => (t.name === 'notes_write' ? { ...t, hidden: 'changed' } : t)) }, id2)
-    const afterHide = await G.listWriteTools(w.deps(), server, true)
+    const afterHide = await G.listWriteTools(w.deps(), server)
     expect(afterHide).toEqual({ ok: true, value: [] })
 
     // Restoring hidden and bumping generation invalidates older confirmedGen
     put(withCredential(r2, 'key', { kid: 'k1', iv: 'aaaaaaaaaaaaaaaa', ct: 'bbbbbbbbbbbbbbbbbbbbbbbb' }, 'live'), id2)
-    expect(await G.listWriteTools(w.deps(), server, true)).toEqual({ ok: true, value: [] })
+    expect(await G.listWriteTools(w.deps(), server)).toEqual({ ok: true, value: [] })
 
     // Zero upstream calls across all listWriteTools reads
     expect(fx.log.entries).toEqual([])
-  })
-
-  it('with the hub\'s MCP_WRITES off, none is listed and no connection is read; on, the same tool is', async () => {
-    const id = await prepareAndConfirm(MODERN_OPEN, { slug: 'switchy' })
-    let reads = 0
-    w.around = async (_accountId, method, fn) => {
-      if (method === 'connectionOp') reads++
-      return fn()
-    }
-    for (const value of [undefined, '', 'off', 'On', 'ON', ' on', 'on ', 'true', '1', 'yes']) {
-      expect(hubMcpWritesOn({ MCP_WRITES: value }), String(value)).toBe(false)
-      expect(await G.listWriteTools(w.deps(), server, hubMcpWritesOn({ MCP_WRITES: value })), String(value)).toEqual({ ok: true, value: [] })
-    }
-    expect(reads).toBe(0)
-    // The scope is still checked first when off.
-    expect(await G.listWriteTools(w.deps(), run, false)).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
-    expect(hubMcpWritesOn({ MCP_WRITES: 'on' })).toBe(true)
-    const on = await G.listWriteTools(w.deps(), server, hubMcpWritesOn({ MCP_WRITES: 'on' }))
-    expect(on.ok && on.value.map(t => t.accountId)).toEqual([id])
-    expect(reads).toBe(1)
   })
 
   it('skips a broken connection without failing the list for healthy connections', async () => {
@@ -609,7 +588,7 @@ describe('listWriteTools (N46)', () => {
       if (accountId === id2 && method === 'connectionOp') throw new Error('object crashed')
       return fn()
     }
-    const res = await G.listWriteTools(w.deps(), server, true)
+    const res = await G.listWriteTools(w.deps(), server)
     expect(res.ok).toBe(true)
     if (res.ok) expect(res.value.map(t => t.accountId)).toEqual([id1])
   })

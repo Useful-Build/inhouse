@@ -27,9 +27,8 @@
 //   reaches. The prompt enforces none of it: the hub and the egress do.
 // v9: the web line (web.ts) from the turn's own web reach, before the Actions line on both paths; the
 // connections line's `leak` words offer a request to the Inhouse team to mark the tool trusted.
-// The Actions line names the connections whose write tools the `actions` server lists (Stage 2 A6's master switch
-// `t:mcp_writes` on and `mcp.tool.call` on for the brand, N46), so the turn's `actions` is true when either kind of
-// write can be asked for.
+// The Actions line names the connections whose write tools the `actions` server lists (each tool an Admin confirmed
+// `write`, as the hub lists it now; N46), so the turn's `actions` is true when either kind of write can be asked for.
 import { safeError } from '../safe-error.ts'
 import type { AccountSummary, ConnectGateway } from '../../hub/index/contract.ts'
 import { catalogByAccount } from '../api/tools-catalog.ts'
@@ -45,7 +44,6 @@ import { withTestShopConnect } from '@test-shop'
 import { plainAnswer } from '../../shared/rpc-answer.ts'
 import { ConnectionAboutSchema, ConnectionNameSchema, ConnectionSlugSchema } from '../../shared/contract/connections.ts'
 import { compiledConnectionsBuild, connectionsOn } from '../api/tool-connections/switch.ts'
-import { mcpWritesOn } from '../permissions/mcp-writes.ts'
 import { hubWriteTools } from '../do/brand-agent/write-tools.ts'
 
 export const NO_APPS_LINE = 'No apps are connected yet.'
@@ -80,7 +78,7 @@ export type PromptConnection = {
   trusted: boolean
   /** Confirmed, unhidden read tools in the copy. */
   reads: number
-  /** Confirmed, unhidden write tools the `actions` server lists now: 0 unless MCP writes are on. */
+  /** Confirmed, unhidden write tools the `actions` server lists now: 0 while the hub lists none. */
   writes: number
 }
 
@@ -139,17 +137,6 @@ export async function promptConnections(db: D1Database, writes: boolean): Promis
     if (c.reads + c.writes > 0) list.push(c)
   }
   return { list, dropped }
-}
-
-/**
- * Whether connected tools' writes can be asked for now: the product's master switch `t:mcp_writes` on,
- * `mcp.tool.call` on for the brand, and the hub listing at least one write tool now (`hubWrites`: its own half,
- * `MCP_WRITES`, off answers none), so the prompt never names a write the `actions` server won't list.
- */
-async function connectedWritesOn(db: D1Database, hubWrites: () => Promise<boolean>): Promise<boolean> {
-  if (!(await mcpWritesOn(db))) return false
-  if ((await all<{ one: number }>(db, stmt("SELECT 1 AS one FROM permission_ceiling WHERE operation = 'mcp.tool.call' AND enabled = 1"))).length === 0) return false
-  return hubWrites()
 }
 
 /** Slack's channel name rule. A stored name outside it never reaches the prompt (it could carry prompt text). */
@@ -220,7 +207,7 @@ export type TurnPromptDeps = {
  * The operations enabled for the brand, sorted, each a known one: the `actions` server's own list (egress/actions.ts
  * `enabledOperations`). Empty in every deployable build. Stage 1 M4-W2: never `mcp.tool.call`, which the `actions`
  * server never lists under that name (each connected write tool is listed under its own); M4-G's acting line names those
- * by their connections (`promptConnections`, `connectedWritesOn`).
+ * by their connections (`promptConnections`, with the hub's write tools now).
  */
 export async function enabledOperations(db: D1Database): Promise<WriteOperationKey[]> {
   const rows = await all<{ operation: string }>(db, stmt('SELECT operation FROM permission_ceiling WHERE enabled = 1 ORDER BY operation'))
@@ -229,7 +216,7 @@ export async function enabledOperations(db: D1Database): Promise<WriteOperationK
 
 /**
  * The production deps from the product Worker's env. `switches` stand in for the build's own (N51's `connectionsOn`) in
- * unit tests only; a Worker always passes none. Stage 2 A6: the brand's `t:mcp_writes` is read from D1 on each turn.
+ * unit tests only; a Worker always passes none.
  */
 export function turnPromptDeps(
   env: { DB: D1Database; HUB_CONNECT?: unknown; HUB_DELIVERY?: unknown; INHOUSE_TEST_BUILD?: string },
@@ -237,8 +224,10 @@ export function turnPromptDeps(
 ): TurnPromptDeps {
   const connections = switches.connections ?? connectionsOn(compiledConnectionsBuild(), env)
   const gateway = (env.HUB_CONNECT as Pick<ConnectGateway, 'listAccounts'> | undefined) ?? null
-  // The hub's word on its confirmed write tools now (BrandAgent's own read, do/brand-agent/write-tools.ts).
-  // No binding, or an answer that can't be read: none.
+  // Whether connected tools' writes can be asked for now: the hub lists at least one write tool an Admin confirmed
+  // `write`, on a live, unpaused connection (BrandAgent's own read, do/brand-agent/write-tools.ts), the same read the
+  // `actions` server lists them from, so the prompt never names a write it won't list. No binding, or an answer that
+  // can't be read: none.
   const connect = (env.HUB_CONNECT as Pick<ConnectGateway, 'listWriteTools'> | undefined) ?? null
   const hubWrites = async () => connect !== null
     && (await hubWriteTools({ connect, db: env.DB, requestId: `prompt-${crypto.randomUUID()}`, log: entry => console.warn(entry) })).length > 0
@@ -250,7 +239,7 @@ export function turnPromptDeps(
     channels: async () => (await listedChannels(env.DB)).map(c => c.name),
     operations: () => enabledOperations(env.DB),
     // N51: off in this build, the hub lists no connection, so the copy (which the sync no longer refreshes) names none.
-    connections: async () => (connections ? promptConnections(env.DB, await connectedWritesOn(env.DB, hubWrites)) : { list: [], dropped: 0 }),
+    connections: async () => (connections ? promptConnections(env.DB, await hubWrites()) : { list: [], dropped: 0 }),
   }
 }
 

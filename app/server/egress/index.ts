@@ -202,7 +202,7 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
   const actions: ActionsRouteDeps = {
     db: env.DB, rpc,
     // The leak guard's store (the same one the capture writes) for a write toward an untrusted
-    // connection. Stage 2 A6: whether connected tools may write at all is `t:mcp_writes`, read where each step decides.
+    // connection.
     argGuard: taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()),
     now: () => Date.now(), sleep: ms => new Promise(r => setTimeout(r, ms)), requestId: () => `actions-${crypto.randomUUID()}`,
     log: entry => console.log(entry),
