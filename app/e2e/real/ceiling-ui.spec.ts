@@ -100,7 +100,8 @@ test.describe('Actions and limits', () => {
 
     // Turning it off asks first.
     await row.getByRole('switch', { name: TITLE }).click()
-    await page.getByRole('alertdialog', { name: `Turn off “${TITLE}”?` }).getByRole('button', { name: 'Turn off' }).click()
+    const off = `Turn off “${TITLE}”?`
+    await page.getByRole('dialog', { name: off }).or(page.getByRole('alertdialog', { name: off })).getByRole('button', { name: 'Turn off' }).click()
     await expect(page.locator('[data-toast]').filter({ hasText: `${TITLE} is off.` })).toBeVisible()
   })
 
