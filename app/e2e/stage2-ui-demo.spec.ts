@@ -22,7 +22,7 @@ test('Skills: a tag on each skill names who uses it, and never says "Just me" on
   await expect(tag(page, 'Return reason summary')).toContainText('Only Priya')
   await expect(tag(page, 'Creator code check')).toContainText('Only Leo')
   await expect(main(page)).not.toContainText('Just me')
-  // The Inhouse team's own skills have no tag.
+  // Inhouse's built-in skills have no tag.
   await expect(page.locator('[data-sharing-tag]')).toHaveCount(4)
 })
 

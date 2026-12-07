@@ -4,7 +4,7 @@
 //
 // What runs where. A chat turn runs in a container, which only the sandbox deployment has: each test that asks the agent
 // something calls `needsContainer()` (E2E_TEST_BUILD_REMOTE) and skips elsewhere. S6 (the Skills page) runs no turn.
-// S7 and S8 were requests to the Inhouse team, which went with the requests.
+// S7 and S8 were team requests, which went with the requests.
 //
 // What the agent does is scripted (app/test/scripted-model/scenarios.ts), named in the message (`scenario:<name>`):
 // `memory-save-learning`, `memory-save-team-ref`, `memory-recall-team-ref`, `memory-reword-team-ref` and `skill-save`. A team

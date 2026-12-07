@@ -179,7 +179,7 @@ export const ConnectionTombstoneSchema = z.strictObject({
   revoked: z.boolean(),
 }).refine(r => r.accountId === `mcp:${r.slug}`, 'account and slug')
 
-/** A confirmed tool: a `read` or `write` mode the Inhouse team set for a hash. */
+/** A confirmed tool: a `read` or `write` mode an Admin set for a hash. */
 export function confirmedCount(tools: readonly Pick<ConnectionToolRecord, 'mode' | 'confirmedHash'>[]): number {
   return tools.filter(t => (t.mode === 'read' || t.mode === 'write') && t.confirmedHash !== null).length
 }
@@ -243,7 +243,7 @@ export function waitingState(b: Pick<ConnectionBinding, 'path'>): ConnectionStat
 }
 
 /**
- * The binding the Inhouse team confirmed at prepare. A built connector takes a key (the capability attaches it).
+ * The binding an Admin confirmed at prepare. A built connector takes a key (the capability attaches it).
  */
 export function bindingOf(input: ConnectionBindingInput): ConnectionBinding {
   if (input.transport === 'connector') {

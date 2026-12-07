@@ -11,7 +11,7 @@ export const sharingOf = (s: SkillDef) => (s.mine ? s.visibility : undefined)
 /** The viewer made it: the server's `madeByMe` (by member id), never a name match (two people can share a name). */
 const isOwn = (s: SkillDef) => s.madeByMe === true
 
-/** The tag and the switch's label: "Whole team", "Only you" or "Only Priya". Null for a skill with no sharing (the Inhouse team's). */
+/** The tag and the switch's label: "Whole team", "Only you" or "Only Priya". Null for a skill with no sharing (Inhouse's built-in skills). */
 export function sharingLabel(s: SkillDef): string | null {
   const v = sharingOf(s)
   if (v === undefined) return null

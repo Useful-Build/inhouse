@@ -4,7 +4,7 @@
 // it and no "Always allow" is offered). Every other connected tool, and every built-in operation, keeps its rule.
 //
 // The mark is the brand setting `t:mcp_member_approve` (shared/contract/settings-table.ts): one account id, `mcp:<slug>`,
-// written through route 10 (an active Admin or the Inhouse team, db/settings.ts) with its `setting.changed` audit line.
+// written through route 10 (an active Admin, db/settings.ts) with its `setting.changed` audit line.
 // Every card for a connected tool's write carries the mark's revision when it was made, if the mark named its tool then,
 // else 0, which no revision matches (`outbox_actions.mark_rev`, pinned by 0898's insert trigger when the insert gives no
 // value, so no app insert names it; PR #915 GPT H2). The mark covers a card only while it

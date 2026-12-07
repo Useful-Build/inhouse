@@ -3,7 +3,7 @@
 // schema is data-access-check.ts, which the client loads with its other schemas).
 //
 // The retention periods themselves are the technical settings `d:chats` and `d:steps` (settings-table.ts): the
-// Inhouse team writes them through route 12, Admins and members read them through route 11 and see them as text.
+// Admins write them through route 12; Admins and members read them through route 11 and see them as text.
 
 /** When the nightly cleanup (the `retention` due task, server/ops/retention-handlers.ts) runs: 03:30 UTC every day. */
 export const RETENTION_AT = { hour: 3, minute: 30 } as const
@@ -19,8 +19,7 @@ export function nextCleanupMs(nowMs: number): number {
 /**
  * Route 95, `GET /api/data-access/export`: the brand's export for the caller as one NDJSON download (ops/export/export.ts's
  * format 1, `brandForCaller`: a header line listing every store in the registry, a line per row or file, then
- * `{ end: true, counts }`). The brand's shared data and the caller's own; never another person's personal rows. Admins,
- * and the Inhouse team under a live grant. A brand too big for one request is a 409 `conflict`, reason `too_large`.
+ * `{ end: true, counts }`). The brand's shared data and the caller's own; never another person's personal rows. Admins only. A brand too big for one request is a 409 `conflict`, reason `too_large`.
  */
 export const DATA_EXPORT_PATH = '/api/data-access/export'
 

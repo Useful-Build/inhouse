@@ -3,7 +3,7 @@
 What M4 (Any MCP) said it would do, and what shows it. Two lists: M4's done-when lines (`A1` to `A14`) and the connect plan's acceptance
 checklist (`C1` to `C11`, `docs/plans/2026-11-26-connect-any-tool.md` section 9). Each row names its proof (a spec and test, a results
 file, or a CI run) and the result. Paths are under `app/`. Part 1 (#840) built this index; part 2 adds run B and both paid runs' SHAs (below), and its own
-PRs turn the connections build switch on (#849; one door removed the switch) and set the house hub's `CONNECT_REDIRECT_URI_BRAND` (inhouse-ops #55).
+PRs turn the connections build switch on (#849; one door removed the switch) and set the house hub's second return address (inhouse-ops #55; one door removed it).
 
 **How to read "Result".** Proofs that were on `main` before this PR are green in the CI of the PR that merged them (every merge needs
 `ci`, `pr-gates`, `e2e` and `test-build` to pass, not skipped); the last of them, #820, ran green at its head `45ff60db` (`hub`,
@@ -80,5 +80,5 @@ Each rerun's own gate line says FAIL as a subset, by design.
 - **Proven:** 14 of 14 done-when lines (A1 to A14, with A1 and A4 narrowed as below) and all of C1 to C11 (C10 narrowed as below). The rows marked new run in this PR's CI.
 - **Narrowed:** A1 (a system routine's read is its grant through the egress handler only; the container proof goes to M5-X), A4 (the changed tool in a script: workerd and the sandbox, no test-build spec) and C10 (Pass with one open item, #695: strict content reading kept and pinned, decision deferred to Phase 9).
 - **Not proven:** nothing. A13 (the built connector from the screen to a read) was the one open item in this PR's first version; #841 fixed the screen and `connect-built-ui.spec.ts` proves it. Still open and not part of any line: the built connector card's "How" row copy.
-- **Part 2:** run B above (the paid runs); the connections switch's flip is #849 and the house hub's `CONNECT_REDIRECT_URI_BRAND` is inhouse-ops #55.
+- **Part 2:** run B above (the paid runs); the connections switch's flip is #849 and the house hub's second return address (since removed by one door) is inhouse-ops #55.
 - **No ship reel:** `e2e/ship/` holds recordings for earlier milestones (P-series); M2 and M3 acceptance have none and this follows them.

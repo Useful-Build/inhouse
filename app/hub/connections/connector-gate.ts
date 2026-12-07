@@ -55,7 +55,7 @@ export const CONNECTOR_LIMITS = {
 export const CONNECTOR_WORKER_LIMITS = { cpuMs: 1_000, subRequests: 25 } as const
 
 /**
- * A connector compiled into the hub: its code and the config the Inhouse team reviewed in its PR. `hosts`: the
+ * A connector compiled into the hub: its code and the config reviewed in its PR. `hosts`: the
  * only hosts its capability reaches (and so the only ones that get the key). `key`: where the key goes. `headers`: the
  * request headers it may set besides `accept` and `content-type` (lower case, none by default). `source`: one ES module
  * exporting `listTools()`, `callTool(name, args, out)` and `check(out)`; every outbound goes through `out.fetch`.

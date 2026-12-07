@@ -436,7 +436,7 @@ describe('a key goes only to `mcp`', () => {
   })
 })
 
-describe('an Admin gives a key, as the Inhouse team does (who may is the product\'s access matrix)', () => {
+describe('an Admin gives a key (who may is the product\'s access matrix)', () => {
   it('an Admin gives the key a connection waits for, then replaces the key in use', async () => {
     const x = world()
     const id = await prepKey(x, { slug: 'adminkey' })
@@ -494,7 +494,7 @@ describe('the hand-registered app (kind `client`)', () => {
     expect(started.ok, JSON.stringify(started)).toBe(true)
   })
 
-  it('an Admin gives one as the Inhouse team does', async () => {
+  it('an Admin gives one', async () => {
     const x = world()
     const id = await prepSignin(x, 'adminapp', 'noreg')
     expect(await giveApp(x, id, { clientId: 'admin-app', clientSecret: 'admin-app-secret' }, admin)).toEqual({ ok: true, value: { state: 'waiting_signin' } })

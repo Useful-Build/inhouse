@@ -21,7 +21,7 @@ import { publishAsks, useBrandPerson } from '../../shell/asks-count'
 type Lists = { status: 'loading' } | { status: 'error'; error: AgentErrorCode } | { status: 'ready'; actions: ActionCard[]; questions: Question[] }
 
 export interface AgentAsksRead {
-  /** `off` for anyone with no actions or questions (the Inhouse team): nothing is read and nothing shows. */
+  /** `off` until `me()` is in: nothing is read and nothing shows. */
   state: 'off' | 'loading' | 'error' | 'ready'
   error: AgentErrorCode | null
   retry: () => void
@@ -36,7 +36,7 @@ export interface AgentAsksRead {
 /** Approvals' read of the agent's questions and actions, once when the page opens. */
 export function useAgentAsks(): AgentAsksRead {
   const { data } = useCtx()
-  // Only a brand person has any (routes 120 and 140): for the Inhouse team nothing is read and nothing shows.
+  // Only a brand person has any (routes 120 and 140): before `me()` is in nothing is read and nothing shows.
   const brandPerson = useBrandPerson()
   const [lists, setLists] = useState<Lists>({ status: 'loading' })
   const read = useCallback(() => {

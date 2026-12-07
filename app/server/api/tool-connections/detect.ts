@@ -1,5 +1,5 @@
 // Routes 160 and 167: detect an address, and the connection check.
-// An Admin, each `technical`. The hub does the asking and the deciding; the handler checks the caller again,
+// An Admin, each `baseline`. The hub does the asking and the deciding; the handler checks the caller again,
 // reads the body (160) and answers what the hub said.
 // - 160 asks the address with no credential and answers an outcome, one reason when it refuses, the era it found and the
 //   addresses by purpose. Never a body, a header or a server's text: the hub carries none. An answer that fails the contract

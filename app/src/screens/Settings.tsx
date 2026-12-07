@@ -5,7 +5,7 @@ import { agent, demo } from '../agent'
 import { keepUnitsTogether } from '../agent/clock'
 import { STAGE_TAGS, memberFor, stageLocked, userName } from '../state/derive'
 import { backToSettingsMenu, useCtx, useUi } from '../state/store'
-import { Avatar, Button, EmptyState, Icon, IconButton, InhouseMark, NavItem, PageHeader, SectionHeader, StageTag, Switch, SwitchLook } from '../ui'
+import { Avatar, Button, EmptyState, Icon, IconButton, NavItem, PageHeader, SectionHeader, StageTag, Switch, SwitchLook } from '../ui'
 import { Confirm, SearchBox, Select, TAP } from '../ui/fields'
 import { Badge } from '@/components/ui/badge'
 import { LoadError } from '../ui/retry'
@@ -165,10 +165,6 @@ function Control({ row, locked, on, onToggle, onAsk, readOnly, denied, effortOk,
   }
 }
 
-/** The Inhouse team's mark, round and the size of a person's avatar, for a line the team wrote. */
-const isTeam = (who: string) => who.includes('Inhouse team')
-const TeamMark = () => <span aria-hidden="true" className="flex size-9 items-center justify-center rounded-full bg-fill"><InhouseMark size={16} /></span>
-
 /** Saves a file from the browser. */
 function download(file: string, text: string, type: string) {
   saveBlob(file, new Blob([text], { type }))
@@ -222,7 +218,7 @@ export function Settings() {
     contentRef.current.scrollTop = positions.current.get(setTab) ?? 0
   }, [setTab, phone])
 
-  // The Slack notices page reads its channels while it's open; an Admin or the Inhouse team also reads the picker.
+  // The Slack notices page reads its channels while it's open; an Admin also reads the picker.
   const notify = useNotifyChannels(setTab === 'team-slack' && hasSlack(data.tools), mayEditNotify(me?.can))
   const pick = (k: string) => ui.patch({ setTab: k, setMenu: false })
   const { theme, setTheme } = useTheme()
@@ -376,7 +372,7 @@ export function Settings() {
                   return (
                     <div key={`${row.title}|${i}`} className={cn('flex gap-x-6 gap-y-3 py-4', asText ? 'items-start' : 'flex-wrap items-center', row.kind === 'mode' && '@xl:flex-nowrap', i > 0 && 'border-t border-divider')}>
                       <div className={cn('flex min-w-0 grow items-center gap-3.5', asText ? 'basis-0' : 'basis-65')}>
-                        {row.avatar?.at === 'row' && (memberFor(data, row.avatar.who, userName(ctx)) || isTeam(row.avatar.who)) && <span className={cn('flex flex-none', locked && 'grayscale')}>{isTeam(row.avatar.who) ? <TeamMark /> : <Avatar who={row.avatar.who} size={row.kind === 'photo' ? 48 : 36} />}</span>}
+                        {row.avatar?.at === 'row' && memberFor(data, row.avatar.who, userName(ctx)) && <span className={cn('flex flex-none', locked && 'grayscale')}><Avatar who={row.avatar.who} size={row.kind === 'photo' ? 48 : 36} /></span>}
                         <div className="min-w-0 flex-1">
                           <div className={`flex items-center gap-2 text-md font-strong ${locked ? 'text-foreground-3' : ''}`}>{row.title}{locked && <StageTag tag={STAGE_TAGS[row.need]} />}</div>
                           {row.desc && <div className="mt-0.5 text-sm text-pretty text-muted-foreground">{descNode(row.desc)}</div>}

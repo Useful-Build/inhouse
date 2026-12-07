@@ -326,7 +326,7 @@ describe('review round 1 (#562, #563, #572, #575)', () => {
 
 // Stage 2 A4 (Fable M5, Neon 5): an ask card says what "Always allow" covers, in server words, with the real daily
 // limit. Ways it can fail, written first: the words name other tags than the call's, or say nothing of the rest still
-// asking; the limit is the grant's own when the Inhouse team's ceiling is lower; an exact card or a batch (never covered)
+// asking; the limit is the grant's own when the ceiling is lower; an exact card or a batch (never covered)
 // says what Always allow would cover; the agent's own words (the stored card) carry anything but the operation's.
 describe('"Always allow" says what it covers (Stage 2 A4)', () => {
   it('names the call\'s own tags and the lower of the grant\'s limits and the ceiling\'s, read when the card is', async () => {
@@ -336,7 +336,7 @@ describe('"Always allow" says what it covers (Stage 2 A4)', () => {
     const row = (await latest())!
     expect(JSON.parse(row.card_json).always).toEqual({ what: 'tagging orders “VIP” and “Wholesale”', perCall: { one: 'order', many: 'orders' }, note: 'Other tags still ask.' })
     expect((await cardOf(row.id)).alwaysCovers).toBe('tagging orders “VIP” and “Wholesale”, up to 50 a day, 5 orders at a time. Other tags still ask.')
-    // The Inhouse team lowers the day below the grant's 50 and the largest call below its 5: the card says the real limits.
+    // An Admin lowers the day below the grant's 50 and the largest call below its 5: the card says the real limits.
     await ceiling(db, 'shopify.order.tag_add', { enabled: true, perDayMax: 20, loweredRev: 2, unitsMax: 1 })
     expect((await cardOf(row.id)).alwaysCovers).toBe('tagging orders “VIP” and “Wholesale”, up to 20 a day, 1 order at a time. Other tags still ask.')
   })

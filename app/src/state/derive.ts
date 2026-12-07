@@ -44,7 +44,7 @@ export const toolDetail = (data: AgentData, key: string): ToolDetail => {
 // ---------- tools: connected, paused by a person, disconnected (M17) ----------
 
 /**
- * A tool's state now. `connecting`: the Inhouse team is still connecting it. `disconnected`: its login failed (the agent's
+ * A tool's state now. `connecting`: an Admin is still connecting it. `disconnected`: its login failed (the agent's
 
  * data says so, in `tools.connection`). `paused`: a person paused the agent's access. `connected`: the agent reads it.
  * `off`: the tool has a history here (it was disconnected, or a first connect failed) and nothing is connected or being
@@ -122,7 +122,7 @@ export function emptyToolsNote(data: AgentData): { kind: 'none' | 'unreadable'; 
 }
 
 /**
- * The tool the Inhouse team is connecting now (it has a `liveBy` date), with that date as shown ("Fri, Nov 20"), or null:
+ * The tool an Admin is connecting now (it has a `liveBy` date), with that date as shown ("Fri, Nov 20"), or null:
  * none is, or it's day one, when nothing is live yet and Today lists the setup instead.
  */
 export const goingLive = (ctx: Ctx): { name: string; by: string } | null => {

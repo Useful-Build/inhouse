@@ -78,8 +78,8 @@ export type {
 } from '../../shared/contract/connections'
 
 /**
- * Connecting a tool by address, for the Inhouse team's screens (routes 160 to 169). Plain calls: a
- * refusal rejects with an `AgentError` (its reason one of the fixed plain reasons, or the switch being off, or a route not built yet) and
+ * Connecting a tool by address, for the Admins' Tools screens (routes 160 to 169). Plain calls: a
+ * refusal rejects with an `AgentError` (its reason one of the fixed plain reasons, or a route not built yet) and
  * sends no notice; the screen says it in its own sentence. Nothing here returns a credential: `giveCredential` resolves with
  * nothing. The demo refuses every one (it shows only what a brand's people see).
  */
@@ -209,7 +209,7 @@ export interface AgentClient {
   loadSkill(name: string): Promise<void>
   /**
    * Deletes one of the brand's own skills (`mine`) by name, at the rev last read. Its maker or an
-   * admin may (`canChange`); anyone else, or one of the Inhouse team's skills, is refused. Gone from `read().skills` at
+   * admin may (`canChange`); anyone else, or one of Inhouse's built-in skills, is refused. Gone from `read().skills` at
    * once, and back if the server refuses.
    */
   deleteSkill(name: string): Promise<void>
@@ -222,9 +222,9 @@ export interface AgentClient {
    */
   setSkillSharing(name: string, visibility: BrandSkillVisibility, reviewed?: { id: string; rev: number }): Promise<void>
   setToolPaused(key: string, paused: boolean): Promise<void>
-  /** The Inhouse team connects (or reconnects) a tool: resolves to the address the page navigates to, to sign in at the tool. */
+  /** An Admin connects (or reconnects) a tool: resolves to the address the page navigates to, to sign in at the tool. */
   connectTool(key: string): Promise<{ authorizeUrl: string }>
-  /** The Inhouse team disconnects an OAuth tool. `revoked: false`: its access wasn't removed at the tool, so the team removes the app there too. */
+  /** An Admin disconnects an OAuth tool. `revoked: false`: its access wasn't removed at the tool, so they remove the app there too. */
   disconnectTool(key: string): Promise<{ revoked: boolean }>
   forgetMemory(key: string, forgotten: boolean): Promise<void>
   /**
@@ -279,7 +279,7 @@ export interface AgentClient {
   /** Undo a delete (1 to 50). */
   restoreChats(ids: string[]): Promise<void>
 
-  // ---------- Who is signed in, the team, support access, paging and retry ----------
+  // ---------- Who is signed in, the team, paging and retry ----------
   // Every write to a record sends the record's last `rev` as `ifRev`. A stale one rejects with `conflict` and `current`; the
   // snapshot already holds the current value, so the UI says "Someone changed this. It's now X."
   /** Who is signed in and what they may do. Null while loading. A synchronous snapshot, stable between changes. */
@@ -320,7 +320,7 @@ export interface AgentClient {
   // ---------- The Slack channels listed for notices (Settings, Slack notices) ----------
   /** The listed channels, the alerts mark and the list's `rev`. */
   listNotifyChannels(): Promise<NotifyChannelList>
-  /** One page of the public Slack channels the connected account can list; a shared or non-member one comes `disabled`. Rejects with `unavailable` (its reason says Slack isn't connected) while Slack is paused, needs a reconnect or isn't connected. Admins and the Inhouse team only. */
+  /** One page of the public Slack channels the connected account can list; a shared or non-member one comes `disabled`. Rejects with `unavailable` (its reason says Slack isn't connected) while Slack is paused, needs a reconnect or isn't connected. Admins only. */
   availableNotifyChannels(cursor?: string): Promise<AvailableChannels>
   /** Saves the whole list. Rejects with `conflict` and a reason (REASON's notice channel list in shared/contract/error-codes.ts) for a channel Slack refuses, or with the current list as `current` for a stale `ifRev`. */
   saveNotifyChannels(input: PutNotifyChannels): Promise<NotifyChannelList>
@@ -376,7 +376,7 @@ export interface AgentClient {
 
   // ---------- The Inhouse ceiling, "What the agent can do" ----------
   // Plain calls like the ones above. The demo is the admin's view: the list is read-only for them and a change is refused.
-  /** Route 150: every write operation with its limits. The Inhouse team and admins only (a member is refused). */
+  /** Route 150: every write operation with its limits. Admins only (a member is refused). */
   ceiling(): Promise<CeilingList>
   /**
    * Route 151: sets one operation's whole row at the `rev` it was read at (null for one with no row yet). The Inhouse
@@ -393,7 +393,7 @@ export interface AgentClient {
   cancelJob(jobId: string): Promise<Job>
 
   // ---------- Connecting a tool by address ----------
-  /** The Inhouse team's connect-by-address calls (routes 160 to 169). */
+  /** The Admins' connect-by-address calls (routes 160 to 169). */
   readonly connections: ConnectionsClient
 }
 

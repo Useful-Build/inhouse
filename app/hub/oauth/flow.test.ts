@@ -34,7 +34,7 @@ import { removeConnection } from '../connections/gateway'
 
 const ENDPOINT = (p: ProfileId) => `${MODERN}/as/${p}/mcp`
 
-/** The binding detect would hand the Inhouse team for a fixture profile (its destinations). */
+/** The binding detect would hand an Admin for a fixture profile (its destinations). */
 function signinDestinations(p: ProfileId, over: Partial<ConnectionDestinations> = {}): ConnectionDestinations {
   const ep = endpointBaseOf(p)
   const issuer = issuerOf(p)
@@ -111,7 +111,7 @@ async function signIn(w: ConnWorld, fx: McpFixtures, accountId: string, actor: C
   return cb
 }
 
-/** Seals the `client` envelope as the write-only field would (the app the Inhouse team registered). */
+/** Seals the `client` envelope as the write-only field would (the app an Admin registered). */
 async function storeApp(w: ConnWorld, accountId: string, app = { clientId: FIXTURE_APP.clientId, clientSecret: FIXTURE_APP.clientSecret }): Promise<void> {
   const ring = await parseKeyRing(w.ringJson)
   if (!ring.ok) throw new Error('ring')
@@ -194,7 +194,7 @@ describe('where the client comes from, in order (N40)', () => {
     expect(fx.as.registrations).toHaveLength(1)
   })
 
-  it('a registration offered and refused falls through to the app the Inhouse team registered', async () => {
+  it('a registration offered and refused falls through to the app an Admin registered', async () => {
     const { w, fx } = world()
     const id = await prep(w, 'regrefused', signinDestinations('reg-refused'))
     await storeApp(w, id)

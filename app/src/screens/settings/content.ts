@@ -95,7 +95,7 @@ const FIELD_CURRENCY = 'USD'
 const MONEY_MAX = 100_000
 /** `caption` is one visible label over a column of controls (the effort pickers); `empty` is the muted line a section with no rows shows. */
 export interface Section { label: string; rows: Row[]; caption?: string; empty?: string
-  /** The Websites list (WebsiteList.tsx) draws this section: the saved list, and whether the Inhouse team set any public website. */
+  /** The Websites list (WebsiteList.tsx) draws this section: the saved list, and whether an Admin set any public website. */
   websites?: { saved: string; open: boolean }
   /** The spend bar (SpendBar.tsx) draws this section: this month's spend against the cap. */
   spend?: SpendInfo }
@@ -110,7 +110,7 @@ const TIME_ZONES: Record<string, string> = {
 }
 const THEME_LABELS: Record<Theme, string> = { system: 'System', light: 'Light', dark: 'Dark' }
 const themeFromLabel = (label: string) => (Object.keys(THEME_LABELS) as Theme[]).find(t => THEME_LABELS[t] === label) ?? 'system'
-/** A role as the page names it (the Inhouse team is its own principal, not a member role). */
+/** A role as the page names it (Member or Admin). */
 const ROLE_NAMES = { admin: 'Admin', member: 'Member' } as const
 const RETENTION = ['3 months', '6 months', '12 months', '24 months', 'Until deleted']
 
@@ -171,7 +171,7 @@ export interface Env {
 export interface NotifyView {
   status: 'idle' | 'loading' | 'ready' | 'error'
   list: NotifyChannelList | null
-  /** What the connected Slack account can list (Admins and the Inhouse team); null while unread or unreadable. */
+  /** What the connected Slack account can list (Admins); null while unread or unreadable. */
   available: AvailableChannel[] | null
   /** Why the picker isn't offered: Slack isn't connected (or is paused or needs a reconnect), or it couldn't be reached. */
   pickerError: 'disconnected' | 'unavailable' | null
@@ -179,7 +179,7 @@ export interface NotifyView {
   pickerLoading: boolean
   /** The picker stopped at its page limit (2,000 channels). */
   truncated: boolean
-  /** Whether this person may change the list: an Admin or the Inhouse team. */
+  /** Whether this person may change the list: an Admin. */
   canEdit: boolean
   busy: boolean
   add: (channelId: string) => void

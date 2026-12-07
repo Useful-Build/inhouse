@@ -7,8 +7,7 @@
 //
 // Fail closed, all of it inside the statements: the grant is made only where the operation is enabled in the
 // ceiling (N2: never in a deployable build, so there the mark makes no grant), the Slack account is connected (the
-// grant takes its generation), the actor is an active brand admin (the Inhouse team may save the list, decision 19, but
-// only an admin grants for the brand, D4), and this very write marked the channel (its row carries this write's stamp).
+// grant takes its generation), the actor is an active brand admin (D4), and this very write marked the channel (its row carries this write's stamp).
 // It takes the ceiling's `lowered_rev`, the current policy and the account's generation, so a later change to any of
 // them makes it cover nothing, like every grant. A re-save that doesn't move the mark never makes one: a grant an admin
 // removed in Permissions stays removed until the channel is marked again.

@@ -96,12 +96,12 @@ test("A skill's page says only the skill's own words and the page's fixed labels
   const words = await ownWords(page)
   const allowed: (string | RegExp)[] = [
     'Skills', 'pdf', descriptionOf('pdf'), /^Changed on [A-Z][a-z]{2} \d{1,2}(, \d{4})?\.$/, 'Try in a chat',
-    'Instructions', 'Made by', 'Inhouse team', 'Who can change it',
+    'Instructions', 'Made by', 'Inhouse', 'Who can change it',
   ]
   const stray = words.filter(w => !allowed.some(a => (typeof a === 'string' ? a === w : a.test(w))))
   expect(stray, 'text on the page that is not the skill\'s own words or a fixed label').toEqual([])
   // The list line is the file's description, word for word.
   expect(words).toContain(descriptionOf('pdf'))
   // "Made by" is said once: in the side rail, not again under the title.
-  expect(words.filter(w => /made by|by the inhouse team/i.test(w))).toEqual(['Made by'])
+  expect(words.filter(w => /made by|by inhouse/i.test(w))).toEqual(['Made by'])
 })

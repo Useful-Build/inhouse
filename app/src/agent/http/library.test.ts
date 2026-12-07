@@ -1,5 +1,5 @@
 // The Library over a fake `fetch` (rows 62 to 66). Ways it could show a person the wrong thing, written down first:
-//  - a page dropped or repeated, or the Inhouse team asked on start (a grant logs every read);
+//  - a page dropped or repeated;
 //  - a delete that leaves the file on screen, sends a revision it doesn't hold, or an Undo that sends the revision from
 //    before its delete answered (a 409 on every quick Undo);
 //  - a refusal or conflict that leaves the files where the write put them, or loses the revision a conflict carries;
@@ -34,7 +34,7 @@ describe('reading the Library', () => {
     })
     expect((await readLibrary(new Transport({ fetch: s.fetch }))).map(f => f.id)).toEqual([F('f3'), F('f2'), F('f1')])
   })
-  test('the client lists them and the places; the Inhouse team is never asked, even on a retry (one door)', async () => {
+  test('the client lists them and the places', async () => {
     const { agent } = await loaded(reads({ library: [file('f2', 2), file('f1', 1)] }))
     expect(agent.listFiles().map(f => f.id)).toEqual([F('f2'), F('f1')])
     expect(agent.listFiles(), 'stable between changes').toBe(agent.listFiles())

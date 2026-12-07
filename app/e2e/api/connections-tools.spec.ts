@@ -72,7 +72,7 @@ test('the fixture\'s changing tool is hidden end to end, and the Tools page says
     ])
     const before = toolOf(first, 'notes_read').defHash
 
-    // The Inhouse team confirms two reads for what it saw; the connection is live.
+    // An Admin confirms two reads for what it saw; the connection is live.
     const confirmed = await call(request, admin, 'PUT', `/api/tools/connections/${id}/tools`, { json: {
       generation: first.generation, ifRev: first.rev,
       tools: [{ name: 'notes_read', defHash: before, mode: 'read' }, { name: 'notes_search', defHash: toolOf(first, 'notes_search').defHash, mode: 'read' }],

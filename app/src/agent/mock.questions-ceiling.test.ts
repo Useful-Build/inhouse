@@ -10,13 +10,13 @@
 //  4. as a member the person sees a teammate's card, can answer the admins card they asked, or can't take it back; as an
 //     admin the refund isn't a teammate's, theirs to answer; a member reads the ceiling or others' permissions;
 //  5. Actions and limits isn't editable by an admin in the demo, lists fewer than the seven operations, or a change loses its revision check;
-//  6. an admin's alerts mark gives no standing permission (or the Inhouse team's/a member's does), moving it leaves the old one,
+//  6. an admin's alerts mark gives no standing permission (or a member's does), moving it leaves the old one,
 //     or Always allowed doesn't list it for the whole team;
 //  7. a seeded chat's card, step or refusal names something the demo doesn't have;
 //  8. a reload forgets what was answered (a card, a question, a permission) while the rest of the demo's state stays, or the
 //     follow-up in the chat goes with it, or Reset demo keeps it;
-//  9. as a member the demo lets them pick or save Slack channels, or shows `me().can` that lets a screen offer the Inhouse team
-//     access switch or a tool's controls (the product hides both from a member).
+//  9. as a member the demo lets them pick or save Slack channels, or shows `me().can` that lets a screen offer
+//     a tool's controls (the product hides them from a member).
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ChatPageSchema } from '../../shared/contract/chats'
 import { CeilingListSchema } from '../../shared/contract/ceiling'

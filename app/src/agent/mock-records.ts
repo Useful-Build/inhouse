@@ -48,7 +48,7 @@ export class MockAgentRecords extends MockAgentCore {
   connectTool(key: string): Promise<{ authorizeUrl: string }> { return Promise.resolve({ authorizeUrl: `/tools/${encodeURIComponent(key)}?connected=1` }) }
   disconnectTool(_key: string): Promise<{ revoked: boolean }> { return this.rejected('unavailable', "Disconnecting isn't connected in this demo.", true) }
   /**
-   * The demo shows what a brand's people see, so the Inhouse team's calls (detect, prepare, the tools' confirm)
+   * The demo shows what a brand's people see, so the calls that set a tool up (detect, prepare, the tools' confirm)
    * are refused, with no notice (the screen says it). An Admin or the team reads a connection and its tools on sample data
    * (mock-connections.ts), as the product's routes 162 and 168 answer; a Member is refused, as they are. The Admin's own step is a refusing stub
    * in the demo's style: no sign-in starts and no key is sent or kept.
@@ -73,7 +73,7 @@ export class MockAgentRecords extends MockAgentCore {
     }))
   }
   forgetMemory(key: string, forgotten: boolean) {
-    // A team line is the brand's (row 45: an admin or the Inhouse team); a person's own is theirs to forget (row 44).
+    // A team line is the brand's (row 45: an admin); a person's own is theirs to forget (row 44).
     if (this.read().memory.team.some(g => g.lines.some(l => l.key === key))) { const refused = this.refuseMember<void>(); if (refused) return refused }
     const rec = `memory:${key}`
     const stale = this.conflict(rec, 1, () => ({ key, rev: this.rev(rec, 1) }))

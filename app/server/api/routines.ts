@@ -1,4 +1,4 @@
-// Routes 52 to 56 and 68: the Routines page. brand_data: members and Admins (the matrix decides). Switching, deleting
+// Routes 52 to 56 and 68: the Routines page. `baseline`: members and Admins (the matrix decides). Switching, deleting
 // and restoring is the creator's or an Admin's (part of each write's statement); Run now is anyone's. Every write is one
 // `rev`-guarded batch with its audit and Activity lines (routines/store.ts); a write that the tick must see pokes it.
 import { RoutineIdSchema } from '../../shared/contract/audit.ts'

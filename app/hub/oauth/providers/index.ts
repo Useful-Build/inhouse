@@ -12,7 +12,7 @@
 //   without it.
 // - E11 has no profile: a present `iss` is always compared exactly (plan section 0; oauth/flow.ts `issRefusal`).
 //
-// A profile is matched only from the connection's confirmed issuer (an Inhouse team confirm at prepare), never from a
+// A profile is matched only from the connection's confirmed issuer (an Admin's confirm at prepare), never from a
 // login server's answer. Tests pass profiles pinned to the fixture login server through `SignInCoreDeps.providerProfiles`;
 // a deployment never does (absent: `PROVIDER_PROFILES`).
 import { MICROSOFT_ENTRA_TEMPLATE_ISSUER, MICROSOFT_V2_NO_RESOURCE } from './microsoft'

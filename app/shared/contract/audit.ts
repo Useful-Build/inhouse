@@ -34,9 +34,9 @@ export const AuditActionSchema = z.enum([
   'routine.created', 'routine.updated', 'routine.enabled', 'routine.deleted', 'routine.restored', 'routine.run_now',
   'library.uploaded', 'library.deleted', 'library.restored',
   'today.set_aside',
-  // The Inhouse team starts connecting a tool, and how the connect ended.
+  // An Admin starts connecting a tool, and how the connect ended.
   'tools.connect_start', 'tools.connect',
-  // The Inhouse team pauses, resumes or disconnects a tool.
+  // An Admin pauses, resumes or disconnects a tool.
   'tools.pause', 'tools.disconnect',
   // A notice to one recipient (the agent's or the server's own), and a change to the listed Slack channels.
   'notify.send', 'notify.channels',
@@ -45,7 +45,7 @@ export const AuditActionSchema = z.enum([
   // The restore's audit re-append put back a pseudonymised member row for an actor added after the backup.
   'restore.member_placeholder',
   // A Shopify privacy webhook arrived (Shopify's signature checked), and the release job closed one once the
-  // Inhouse team had acted on it. Our request id and the topic only: never a Shopify customer id, email or phone.
+  // Inhouse support had acted on it. Our request id and the topic only: never a Shopify customer id, email or phone.
   'privacy.requested', 'privacy.closed',
   // An admin approves or rejects a waiting team fact.
   'memory.approved', 'memory.rejected',
@@ -60,7 +60,7 @@ export const AuditActionSchema = z.enum([
   'action.requested', 'action.answered', 'action.undone', 'action.withdrawn', 'action.lapsed', 'action.sent', 'action.failed',
   'action.needs_check', 'action.resolved',
   'question.asked', 'question.answered', 'question.expired',
-  // The Inhouse team changed an operation's ceiling (the test build's fakes hook).
+  // An Admin changed an operation's ceiling (the test build's fakes hook).
   'ceiling.changed',
   // A tool connected by address. Its sign-in, pause and disconnect reuse the `tools.*`
   // lines with the connection's account id (`mcp:<slug>`).
@@ -198,7 +198,7 @@ export const LapseReasonSchema = z.enum([
   'stale_approval',
   // The chat it was asked in was deleted, so its waiting and approved actions are withdrawn.
   'chat_deleted',
-  // The Inhouse team lowered the largest call allowed below this action's (checked at the answer and
+  // An Admin lowered the largest call allowed below this action's (checked at the answer and
   // the claim), so it needs a new OK within the new limit.
   'over_limit',
 ])
@@ -276,7 +276,7 @@ const otherLines = [
   /** `reason: null`: the item was put back (a snooze or a dismissal undone). */
   line('today.set_aside', { itemId: TodayItemIdSchema, reason: z.enum(['snoozed', 'dismissed', 'declined']).nullable() }),
   // The restore's and the backup's ids only (`timeId`: a UTC stamp and 8 hex characters), never a row of either.
-  /** `approvedBy`: the brand's Admin who approved it (an Inhouse operator only when none is left); the actor ran it. */
+  /** `approvedBy`: the brand's Admin who approved it (the service row `m_system` only when none is left); the actor ran it. */
   line('restore.confirmed', { restoreId: RestoreIdSchema, backupId: RestoreIdSchema, approvedBy: MemberIdSchema }),
   /** The member id the placeholder row keeps (its actor's audit lines need it), and the restore that wrote it. */
   line('restore.member_placeholder', { memberId: MemberIdSchema, restoreId: RestoreIdSchema }),
@@ -389,7 +389,7 @@ const otherLines = [
   line('ceiling.changed', { operation: WriteOperationArgSchema, old: CeilingValuesSchema.nullable(), new: CeilingValuesSchema }),
   // The connection's account id, revisions, closed codes and counts only: never an address, a name or
   // about line, a server's text, a key or a secret. `tool` is our own name for a tool, never the server's.
-  /** Route 161: the Inhouse team prepared a connection. */
+  /** Route 161: an Admin prepared a connection. */
   line('connection.prepared', { accountId: ConnectionAccountArgSchema, transport: z.enum(['https', 'connector']), path: z.enum(['none', 'signin', 'key']), generation: CONNECTION_REV }),
   /** Route 163: which parts changed, each once (never the new name or about line). */
   line('connection.changed', {

@@ -3,7 +3,6 @@
 //  - a routine's switch not read from the server (`r:<id>` missing), or lost when the settings reload;
 //  - a switch, a delete or an Undo that the server refused left on screen; a stale rev not taken in from the conflict;
 //  - a write sent with a rev older than the last answer's; a Run now sent with a key the route refuses (a ".");
-//  - the Inhouse team asked for the list on start (a grant would log every read);
 //  - route 86's answer taken in without its schema (a run id or an outcome off the list gets through).
 import { describe, expect, test } from 'vitest'
 import { HttpAgent } from './client'

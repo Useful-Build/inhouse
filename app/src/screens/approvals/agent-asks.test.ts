@@ -9,7 +9,7 @@
 //  - a failed read says nothing, or Activity's reads fail without a word in the console;
 //  - an admin's view of a member's card is listed as the admin's own, or speaks as if it were ("You said no");
 //  - "Stop allowing this" on a member's action offers another member's permission on the same account;
-//  - the Inhouse team (routes 110, 120 and 140 refuse them) gets a read, and so a refusal banner, on any of these screens;
+//  - a read before `me()` is in, and so a refusal banner, on any of these screens;
 //  - a member's admins card that this admin may answer is filed under "Waiting on your team" (as if it
 //    weren't theirs to act on), or doesn't say who asked; a batch answered here leaves the items that joined meanwhile
 //    unseen (the list isn't read again), or the read drops the answered card from the page.
@@ -107,7 +107,7 @@ describe('the demo looks as before', () => {
   })
 })
 
-describe('the Inhouse team', () => {
+describe('before `me()` is in', () => {
   test('Approvals, Always allowed and Activity read nothing and show nothing', async () => {
     badge.brandPerson = false
     for (const el of [createElement(AgentAsks), createElement(Permissions), createElement(ActionRows, { needle: '' })]) {

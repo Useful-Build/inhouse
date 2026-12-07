@@ -57,7 +57,7 @@ export interface ResolvedTurn {
   maxTurns: number
   /**
    * The hosts WebFetch may reach: exactly `t:webfetch`'s list in `list` mode; null (any public host) in `open` mode, which
-   * only the Inhouse team's `t:webfetch_mode` sets (no mode is `list`: the egress
+   * an Admin's `t:webfetch_mode` sets (no mode is `list`: the egress
    * keeps every other check and decides by the live mode); none at all while an Admin has reading web pages off
    * (`t:webfetch_on`).
    */
@@ -97,7 +97,7 @@ export function pickSubagentModel(turn: CatalogModel, settings: SettingsView, ca
  * call: unknown model → `invalid`; switched off or unpriced → `forbidden`/`model_off`; the effort and side model from
  * the catalogue and `tm:<id>:*`; `maxTurns` from `t:max_turns` (else 50); WebFetch's hosts from `t:webfetch` in `list` mode (a
  * stored value that breaks the rule: none, fail closed); any public host, null, in `open` mode (`webFetchMode`: only when
- * stored so, by the Inhouse team; no mode is the list); none while `t:webfetch_on` is off); web search only when
+ * stored so, by an Admin; no mode is the list); none while `t:webfetch_on` is off); web search only when
  * `t:websearch` is stored true (`webSearchOn`; new brands seed it on, missing row stays off); the helpers' model (`pickSubagentModel`). The web switches are brand settings (an
  * Admin's) and the rest technical, so both scopes are read.
  */
@@ -118,7 +118,7 @@ export async function resolveTurnSettings(
   const wrongType = hostSetting !== undefined && hostSetting !== null && typeof hostSetting !== 'string'
   const hosts = typeof hostSetting === 'string' ? parseHostlist(hostSetting) : wrongType ? null : []
   // A stored list that no longer parses (one host a newer rule refuses turns the whole list off) is logged on each
-  // turn it turns off, with its size only (never the hosts), so the Inhouse team sees why a brand's sites stopped working.
+  // turn it turns off, with its size only (never the hosts), so an Admin can see why the brand's sites stopped working.
   if (hosts === null) {
     console.error({ event: 'webfetch_list_unparsed', type: typeof hostSetting, lines: typeof hostSetting === 'string' ? hostSetting.split('\n').length : null })
   }

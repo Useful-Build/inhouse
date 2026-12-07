@@ -25,7 +25,7 @@ export function Permissions() {
   const [refusal, setRefusal] = useState<string | null>(null)
   const me = agent.me()
   const nameOf = (id: string) => data.people.members.find(m => m.id === id)?.name
-  // Only a brand person has permissions (route 110 refuses anyone else): the Inhouse team reads nothing here.
+  // Only a brand person has permissions (route 110): nothing is read until `me()` is in.
   const brandPerson = useBrandPerson()
 
   const read = useCallback(() => {

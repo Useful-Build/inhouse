@@ -6,7 +6,7 @@
 // hub's stored snapshot (never a live list), each with the connection's `generation`, `policyRev` and trust. That answer
 // is the only source of a write's connection, tool, `defHash`, generation and policy revision: the product never
 // takes any of them from a request. The connection's name (`label`) is the one thing read from D1's copy
-// (`tool_connections.name`, the name the Inhouse team typed, our words): display only, never an input to a decision.
+// (`tool_connections.name`, the name an Admin typed, our words): display only, never an input to a decision.
 // An answer that can't be read answers nothing (logged with a fixed code): every MCP write is then refused.
 import { z } from 'zod'
 import type { CallerScope, ConnectGateway } from '../../../hub/index/contract.ts'

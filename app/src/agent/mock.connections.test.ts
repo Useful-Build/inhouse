@@ -1,6 +1,6 @@
 // The demo's tools connected by address (the demo shows only what a brand's people see). Ways it could break,
 // written first:
-//  - the Inhouse team's calls (detect, prepare, confirming tools) resolve in the demo, so a page that finds its way there shows a fake
+//  - the calls that set a tool up (detect, prepare, confirming tools) resolve in the demo, so a page that finds its way there shows a fake
 //    connection, or refuse with a notice the person didn't ask for, or with something the screen can't say in its own words;
 //  - the Admin's own step starts a sign-in, sends or keeps a key, or moves the sample connection on: it must refuse, and leave it as it was;
 //  - the list's summary (tools.json) and the page's read (connections.json) say different states, paths or changed counts, so the row and
@@ -18,7 +18,7 @@ const LARK = 'mcp:larkdesk'
 const LEDGER = 'mcp:ledgerline'
 const sample = connectionsRaw.connections as unknown as Record<string, { detail: { state: string; path: string; trusted: boolean }; tools: { hidden: string | null; mode: string }[] }>
 
-describe('the Inhouse team\'s calls are refused in the demo', () => {
+describe('the calls that set a tool up are refused in the demo', () => {
   it('detect, prepare and confirming tools reject with an unavailable AgentError, and no notice is sent', async () => {
     const a = new MockAgent()
     const sent: unknown[] = []
@@ -76,7 +76,7 @@ describe('the tools connected by address, as an Admin reads them', () => {
     const a = new MockAgent()
     const lark = await a.connections.tools(LARK)
     expect(lark.tools.map(x => [x.name, x.mode, x.hidden])).toEqual([['search_tickets', 'read', null], ['get_customer', 'read', null], ['close_ticket', 'write', null], ['update_ticket', 'write', 'changed']])
-    // The changed one no longer matches what the Inhouse team confirmed; the rest do.
+    // The changed one no longer matches what an Admin confirmed; the rest do.
     expect(lark.tools.map(x => x.confirmedHash === x.defHash)).toEqual([true, true, true, false])
     expect(lark.tools.every(x => /^[0-9a-f]{64}$/.test(x.defHash))).toBe(true)
     const ledger = await a.connections.read(LEDGER)

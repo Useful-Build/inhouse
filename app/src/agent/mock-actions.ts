@@ -11,7 +11,7 @@
 // notice), and no approval while paused. It also covers the agent's questions (Approvals' "Questions for you", an
 // answer closes one and the agent's next line joins its chat), the follow-up the agent adds to a chat once a card it asked
 // is settled (the late answer), a batch that partly went out (its failed items in the full list), a draft order and a
-// stock reduction that went out, the Inhouse ceiling's seven rows (the admin's read-only view, as the product serves it: the Inhouse team changes them),
+// stock reduction that went out, the Inhouse ceiling's seven rows (an admin edits them, as the product serves it),
 // the alerts channel's standing permission (an admin's mark gives it), and the "View as" switch: a Member sees only their
 // own cards, and an admins card of theirs waits for an admin until they withdraw it. Kept across a reload (`inhouse.demo.actions.v1`, `snapshot`
 // and `restore`) and cleared by Reset demo.
@@ -293,7 +293,7 @@ function singleRow(h: MockActionsHost, s: RawSingle): Row {
   }
 }
 
-/** A permission as `permissions()` lists it: the operation's words and its limits under the Inhouse team's ceiling. */
+/** A permission as `permissions()` lists it: the operation's words and its limits under the ceiling. */
 interface Grant { id: string; rev: number; operation: string; holder: string; grantedBy: string; grantedAt: number; scope?: string; routine?: { id: string; name: string } }
 /** The routine a seeded routine grant names: one of the sample routines, else the sample data is wrong and it fails loud. */
 function routineOf(name: string): { id: string; name: string } {
@@ -669,8 +669,7 @@ export class MockActions {
   /**
    * The alerts mark moved ("an admin marking a channel for alerts is the brand's grant for that channel"): the
    * brand's old standing permission to post ends, and an admin's mark onto `channel` (null: off every channel) makes a new
-   * one, for the whole team, at the operation's default limit. The Inhouse team's mark gives none, and neither does a
-   * member's (a member can't mark).
+   * one, for the whole team, at the operation's default limit. A member can't mark, so a member's mark gives none.
    */
   markAlerts(channel: string | null) {
     // A member can't mark (the server's matrix refuses it), so a member's call never takes an admin's permission away.

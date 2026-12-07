@@ -116,7 +116,7 @@ test('a pasted address becomes a confirmed list: detect, prepare, the key, its c
   try {
     expect(await detail(request, id)).toMatchObject({ state: 'waiting_key', generation: 1, path: 'key' })
 
-    // Who may give it: an Admin or the Inhouse team (connections.spec.ts runs an Admin's ladder); a Member is refused
+    // Who may give it: an Admin (connections.spec.ts runs the Admin's ladder); a Member is refused
     // before the hub, a malformed body never reaches it.
     expectError(await giveKey(request, id, HELPDESK_KEY, member), 403, 'forbidden')
     for (const bad of [{}, { kind: 'key' }, { kind: 'key', key: 'two words' }, { kind: 'key', key: HELPDESK_KEY, extra: 1 }, { kind: 'token', key: HELPDESK_KEY }]) {

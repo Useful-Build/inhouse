@@ -1,4 +1,4 @@
-// The connect page is the Inhouse team's and loads on first use: Today's first load has a size budget
+// The connect page is the Admins' and loads on first use: Today's first load has a size budget
 // (scripts/check-bundle.mjs). Ways it could break, written first: the page imported up front (from App or anywhere else), so every
 // visitor's first load carries it; the one file the entry reads for the sign-in's return importing the page's code.
 import { readFileSync, readdirSync } from 'node:fs'

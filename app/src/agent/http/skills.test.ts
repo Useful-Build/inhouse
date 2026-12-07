@@ -5,8 +5,7 @@
 //    that has;
 //  - Delete is sent without the skill's rev, for one of ours, or leaves the skill listed; a refusal leaves it gone;
 //  - sharing (route 87) is sent without the rev of the version the page read, or without the visibility asked for; a refusal leaves
-//    the skill shown as shared; a stale rev doesn't show the skill as the server has it; the no_owner refusal isn't in plain words;
-//  - the Inhouse team cannot read the skills list on start without a grant (route 79 is technical; route 84's text stays grant-gated).
+//    the skill shown as shared; a stale rev doesn't show the skill as the server has it; the no_owner refusal isn't in plain words.
 import fc from 'fast-check'
 import { describe, expect, test, vi } from 'vitest'
 import { HttpAgent } from './client'

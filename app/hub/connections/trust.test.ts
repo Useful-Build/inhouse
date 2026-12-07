@@ -63,7 +63,7 @@ describe('hub setTrusted hook (M4-L, N49)', () => {
     expect(read).toMatchObject({ ok: true, value: { paused: true, trusted: true, policyRev: 3 } })
   })
 
-  it('takes an Admin as the Inhouse team; refuses run scope, missing connections, and removed connections', async () => {
+  it('takes an Admin; refuses run scope, missing connections, and removed connections', async () => {
     const w = world()
     await prep(w)
 

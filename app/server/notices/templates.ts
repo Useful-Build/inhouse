@@ -71,8 +71,8 @@ export const NOTICE_TEMPLATES: Readonly<Record<string, NoticeTemplate>> = {
   connection_tool_changed: {
     source: 'connections', text: "A connected tool changed. Your Inhouse agent won't use it until an admin reviews it", who: 'Inhouse', fields: {},
   },
-  // The Admin's credential step. To the admins: a tool the Inhouse team prepared waits for an admin's
-  // sign-in or key; and an admin gave it, so the Inhouse team reviews its tools next (db/tool-connections.ts).
+  // Retired with the hand-off between the Inhouse team and an Admin (one door): never sent now. Kept, with their
+  // wording made true, so a notice stored before still renders; the clean-up migration deletes them.
   connection_admin_step: { source: 'connections', text: 'A tool is ready for an admin to sign in and finish connecting it', who: 'Inhouse', fields: {} },
-  connection_login_given: { source: 'connections', text: 'An admin gave a tool its login. The Inhouse team reviews its tools next', who: 'Inhouse', fields: {} },
+  connection_login_given: { source: 'connections', text: 'An admin gave a tool its login. An admin reviews its tools next', who: 'Inhouse', fields: {} },
 }

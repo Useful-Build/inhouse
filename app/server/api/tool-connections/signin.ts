@@ -1,9 +1,9 @@
 // Route 165: start a sign-in on a connection that waits for one. An Admin.
 // - A Member never reaches this handler (the matrix), and the handler refuses anyone but an Admin as
 //   well.
-// - The hub picks the return address by who acts (its own config, never a caller's: the Inhouse team's host, or the
-//   brand's for an Admin), holds the authorize address to the binding's confirmed destinations and binds the pending item
-//   to the person and the actor kind, so only the one who started may finish it (route 69).
+// - The hub picks the return address by who acts (its own config, never a caller's: the brand's host),
+//   holds the authorize address to the binding's confirmed destinations and binds the pending item to the person, so
+//   only the one who started may finish it (route 69).
 // - The answer names the authorize address and its host (the screen names the host before the person leaves); nothing
 //   else the hub holds. The start is written as the account's `tools.connect_start` line and its row's `connecting`, by
 //   who started it, as route 68 does for Slack.

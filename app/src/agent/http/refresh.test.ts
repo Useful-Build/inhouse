@@ -4,7 +4,6 @@
 //  - opening the Library, Today or Activity shows the read from the app's start, not what the agent made since;
 //  - a run's end (a chat turn) that leaves those lists and the bell as they were;
 //  - a refresh that shows the page as loading, or reads a list whose first read isn't in yet (two reads for one open);
-//  - the Inhouse team asked for any of these lists at all (one door: it reads no brand data);
 //  - a read that left before a write (a card set aside, a notice read) landing after it and undoing it on screen;
 //  - a refresh that fails turning a list the person was reading into an error;
 //  - a run's end during a page's read lost (the read joined, though it left before the run's work was saved).

@@ -4,7 +4,7 @@
 // - Only a complete list replaces the snapshot: every page, within the caps (200 tools in a snapshot, 100 confirmed). A
 //   failed or partial refresh changes no tool and marks nothing `gone` (drift.ts `listFailed`); the list stays stale, so
 //   calls stay blocked (`upstream_unavailable`) and a live connection shows `unavailable`.
-// - A tool the snapshot hasn't held is `new` and is never listed or called until the Inhouse team confirms it. A tool
+// - A tool the snapshot hasn't held is `new` and is never listed or called until an Admin confirms it. A tool
 //   whose hash isn't the confirmed one is `changed`; one the list no longer names is `gone` (kept only when it was
 //   reviewed: a `new` tool that leaves is dropped); one outside the admission bounds, or that the SDK left out, is
 //   `rejected` and its text isn't stored.

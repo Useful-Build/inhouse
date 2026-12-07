@@ -413,7 +413,7 @@ describe('helper traces and web switches (J6, J7, J8)', () => {
     expect(urlBlocked.labels).not.toContain('Reading a web page')
   })
 
-  test('no list means no website; only the Inhouse team\'s open mode is any public website; a list is exactly its hosts (B13, A2: webFetchMode)', async () => {
+  test('no list means no website; only the open mode is any public website; a list is exactly its hosts (B13, A2: webFetchMode)', async () => {
     const l = await load()
     await l.mock.createChat({ id: 'web-open', title: 'Web open' })
     const ask = async (key: string, text: string) => {
@@ -434,7 +434,7 @@ describe('helper traces and web switches (J6, J7, J8)', () => {
     await l.mock.setSetting('t:webfetch', 'anywhere.example.test')
     const listed = await ask('open-key-00b', 'Check https://anywhere.example.test/bottles')
     expect(listed.labels).toContain('Reading a web page')
-    // The Inhouse team's open mode: a public website no list names opens.
+    // The open mode: a public website no list names opens.
     await l.mock.setSetting('t:webfetch', '')
     await l.mock.setSetting('t:webfetch_mode', 'open')
     const anySite = await ask('open-key-01', 'Check https://anywhere.example.test/bottles')

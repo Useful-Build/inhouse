@@ -29,7 +29,7 @@ describe('ConnectGateway: setConnectionCredential (M4-B) refuses a malformed req
     expect(await gateway.ConnectGateway[method]!(server, { junk: true })).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: req' } })
     expect(await gateway.ConnectGateway[method]!(run, CREDENTIAL)).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: scope' } })
     expect(await gateway.ConnectGateway[method]!(server, { ...CREDENTIAL, actor: { kind: 'member', memberId: 'mem_test_0002' } })).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: req' } })
-    // An Admin's hand-registered app reaches the connection's object, as the Inhouse team's does.
+    // An Admin's hand-registered app reaches the connection's object.
     const app = { ...CREDENTIAL, actor: { memberId: 'mem_test_0002' }, credential: { kind: 'client', clientId: 'c', clientSecret: 's' } }
     expect(await gateway.ConnectGateway[method]!(server, app)).toMatchObject({ ok: false, error: { code: 'unknown_tool' } })
   })

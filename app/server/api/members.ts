@@ -1,5 +1,5 @@
-// Routes 3 to 6: the team list, invite, role change and removal. Access (Admin for every write,
-// the Inhouse team for invite and removal; every signed-in person reads the list) is the matrix's, before
+// Routes 3 to 6: the team list, invite, role change and removal. Access (Admin for every write;
+// every signed-in person reads the list) is the matrix's, before
 // these run. All Admins are equal: any Admin invites, promotes, demotes and removes any other. The rules on the object
 // (already a member, the last Admin, a stale ifRev) are the data layer's, inside its statements.
 import { InviteInputSchema, MemberIdSchema, MemberRemoveQuerySchema, RoleChangeInputSchema } from '../../shared/contract/members.ts'

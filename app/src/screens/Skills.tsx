@@ -152,7 +152,7 @@ export function skillFacts(s: SkillDef): [string, string][] {
   const facts: [string, string][] = []
   const maker = s.by.replace(/, in a chat$/, '')
   facts.push(['Made by', s.mine ? maker : s.by])
-  // A brand skill: its maker and admins change it in a chat, or admins only once the maker's data is deleted. The Inhouse team's: only the Inhouse team.
+  // A brand skill: its maker and admins change it in a chat, or admins only once the maker's data is deleted. Inhouse's built-in skills: only Inhouse changes them.
   facts.push(['Who can change it', s.mine ? (maker === 'a former member' ? 'Admins' : `${maker} and admins`) : 'Inhouse'])
   if (s.used) facts.push(['Used', s.used])
   return facts

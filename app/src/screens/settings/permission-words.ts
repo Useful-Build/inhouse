@@ -8,8 +8,8 @@ import { unitsText } from '../chat/ask-card'
 
 /**
  * The line under a permission's title: the tool, where it applies, its limits and, for someone else's, whose it is. The
- * limits are what really applies: the day's count under the Inhouse team's ceiling, and the largest
- * single call ("Up to 50 orders a day, 5 at a time, within the team's daily limit").
+ * limits are what really applies: the day's count under the ceiling, and the largest
+ * single call ("Up to 50 orders a day, 5 per action (within the team's daily limit)").
  */
 export function permissionDesc(p: Permission, meId: string | undefined, nameOf: (id: string) => string | undefined): string {
   const { effectivePerDay, unitsMax, unitsLabel } = p.limits

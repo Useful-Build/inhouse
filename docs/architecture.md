@@ -1,6 +1,7 @@
 # Architecture
 
-Inhouse is a single-page app on invented sample data, served by one Cloudflare Worker. This page covers how the app is
+Inhouse is a single-page app, served by one Cloudflare Worker: a demo build on invented sample data and a product build
+backed by the product Worker. This page covers how the app is
 put together and how a change travels from a PR to production. Why each piece is the way it is lives in the
 [decision records](decisions/README.md). How to run and test it is in [app/README.md](../app/README.md).
 
@@ -138,7 +139,7 @@ inside this flow is in [how-we-build.md](how-we-build.md).
 
 The product build (`app/server/`, entry `server/index.ts`) replaces `MockAgent` with `HttpAgent` (`app/src/agent/http/`) and runs behind a Cloudflare Worker with D1, R2, Durable Objects, a container runner (`app/runner/`), and an isolated connector hub (`app/hub/`).
 
-- **Request pipeline:** every `/api/*` request passes through Cloudflare Access JWT authentication (`server/auth/`), the `Origin` check, route dispatch (`server/routes.ts`), its row in `server/access-matrix.ts` (`checkAccess`), and the handler. Every answer carries the security headers (`shared/security-headers.ts`, synced from `app/public/_headers`). Number new routes with plain integers (`/* N */`) so `e2e/api/kit.ts` parses them.
+- **Request pipeline:** every `/api/*` request passes through Cloudflare Access JWT authentication (`server/auth/`), the `Origin` check, route dispatch (`server/routes.ts`), its row in `server/access-matrix.ts` (`checkAccess`), and the handler. Each brand has one host and one Access application, and a person is a Member or an Admin (decision [0032](decisions/0032-one-door-two-roles.md)). Every answer carries the security headers (`shared/security-headers.ts`, synced from `app/public/_headers`). Number new routes with plain integers (`/* N */`) so `e2e/api/kit.ts` parses them.
 - **Configs and builds:** `app/wrangler.product.jsonc` is a secret-free template (filled by the private ops repo at release). `app/wrangler.test.jsonc` is the local/sandbox test build (`npm run build:product-test`, never deployed); `scripts/check-product-config.mjs` exits `0` for a deployable config, `1` for refused configs (CI requires `1` on `wrangler.test.jsonc`), and `2` on usage/crash. `app/wrangler.eval.jsonc` (`npm run build:product-eval`) compiles the eval trace (`@eval-trace`) with real models through the gateway (no scripted model) and deploys only to the sandbox from `main`.
 - **Compile-time seams:** import the test issuer only as `@test-issuer` (resolves to `issuer-off.ts` outside `product-test`/`product-eval`), eval trace only as `@eval-trace` (`off.ts` outside `product-eval`), and the test-only RPC methods (BrandAgent's `testRunAlarm`, `testStopAfterBatch`, `testSeedCursor` and `testSetTimings`, and Runner's `testKillRunner`; add no others) only as `@test-controls` (`test-controls-off.ts` outside `product-test`). `scripts/check-product-build.mjs` proves their modules and canaries are absent from the deployable bundle.
 - **Migrations and storage registry:** `app/server/migrations/` is forward-only (never rename or drop a column in the release that stops using it). Numbering reserves 100-wide blocks per phase: P2 `0001`-`0099`, P3 `0100`-`0199`, P4 `0200`-`0299`, P5 `0300`-`0399`, P6 `0400`-`0499` (P6a reserves `0470`-`0479`), P7 `0500`-`0599`, P8 `0600`-`0699`. Register every D1 table, Durable Object store, and R2 prefix in `app/ops/tables/`.

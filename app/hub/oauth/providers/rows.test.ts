@@ -137,7 +137,7 @@ const unadvertised = (p: ProfileId) => (req: Request, f: McpFixtures): Promise<R
   })
 }
 
-/** Marks a signed-in connection live (the Inhouse team's confirm, outside this package). */
+/** Marks a signed-in connection live (an Admin's confirm, outside this package). */
 function goLive(w: ConnWorld, id: string): void {
   w.store(id).put('record', { ...raw(w, id), state: 'live' })
 }

@@ -1,5 +1,5 @@
 // The ceiling's one writer. Writes stay off: an operation exists for a brand only
-// through its `permission_ceiling` row, so only permissions/ceiling.ts may write that table, only the Inhouse team's
+// through its `permission_ceiling` row, so only permissions/ceiling.ts may write that table, only the Admin's
 // route (api/ceiling.ts, through its store), the test build's hook (ops/test-fakes.ts) and the eval door may import
 // that writer, only the route calls the store's `set`, and no migration inserts a row. oxlint has no rule for SQL in a
 // string, so this scans every source file under app/ (the Worker, the hub, the runner, ops, evals, scripts, e2e kits and

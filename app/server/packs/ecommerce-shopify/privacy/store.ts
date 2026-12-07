@@ -98,7 +98,7 @@ export function privacyRequestStore(db: D1Database) {
     },
 
     /**
-     * Closes an open request once the Inhouse team has acted on it: clears the Shopify ids it named and writes
+     * Closes an open request once Inhouse support has acted on it: clears the Shopify ids it named and writes
      * `privacy.closed`. `not_found` for an unknown id, `already_closed` for a closed one (no line).
      */
     async close(id: string, at: { nowMs: number; requestId: string }): Promise<'closed' | 'already_closed' | 'not_found'> {

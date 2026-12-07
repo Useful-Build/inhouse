@@ -1,7 +1,7 @@
 // `member_find`: the agent finds a person's member id by name, read-only. No name a person typed has to sit in the
 // system prompt: here a name is a tool result, which is data.
 //
-// Active people only (`kind = 'person'`, `status = 'active'`): never an invited or removed person, the Inhouse team or a
+// Active people only (`kind = 'person'`, `status = 'active'`): never an invited or removed person or a
 // service row, never an email, a title or a role. Nobody is left out: a name comes back as typed only when it has the
 // team line's shape and no flag (`nameShown`), otherwise only the member id does; either way `flags` says when the
 // name reads like an instruction, mixes scripts in a word or holds letters of a script names aren't shown in (a caught

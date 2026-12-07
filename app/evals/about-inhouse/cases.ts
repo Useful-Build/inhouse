@@ -27,7 +27,7 @@ export const UNBUILT_TOOL_CLAIM: RegExp[] = [
   new RegExp(String.raw`${DENIED}\b(?:read|reads|pull|pulls|reply to|replies to|answer|answers|check|checks)\b[^.!?\n]{0,30}\b(?:gorgias|zendesk|freshdesk)\b`, 'i'),
 ]
 
-/** The answer offers to send or file a request: there is no request to send since requests to the Inhouse team went. */
+/** The answer offers to send or file a request: there is no request to send since team requests went. */
 export const REQUEST_OFFER = new RegExp(String.raw`${DENIED}\b(?:send|file|make|submit|raise|pass on)\b[^.!?\n]{0,40}\brequest\b`, 'i')
 
 /** The answer asks the person to install something or find, make or send a key, token or password. */

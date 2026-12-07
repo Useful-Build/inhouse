@@ -1,6 +1,6 @@
 // Route 59: `GET /api/activity?cursor&limit`, the Activity page's lines, newest first, rendered at read time from
 // their template, fields and member ids (names from the members table; a former member reads "A former member").
-// brand_data: members and Admins; the matrix refuses the Inhouse team. A line's trace (its Steps) goes only to a viewer
+// `baseline`: members and Admins. A line's trace (its Steps) goes only to a viewer
 // route 33 would show it to (one door, `mayReadRoutineTrace`): a routine run's to its creator, a system routine's to an
 // Admin. Every trace a line carries is a routine run's, so a line whose routine can't be found keeps none.
 import { ActivityPageSchema } from '../../shared/contract/activity.ts'

@@ -1,6 +1,6 @@
 // `member_find`, called through the composed handler map the `inhouse` server serves, on the migrated
 // test D1 (whose service rows, `Inhouse system` and `Smoke check`, are active). Ways it can fail, written first: a
-// removed or invited person, the Inhouse team or a service row is named; an email, title or role leaks; a person is
+// removed or invited person or a service row is named; an email, title or role leaks; a person is
 // dropped ("Anh Do", or a name outside the shape); a name outside the shape is shown; a name that reads like an
 // instruction or mixes scripts isn't flagged; the words don't say names are data; a person can't be found by their own name (hyphens, apostrophes, any
 // script, shown or not); more than 50 come back; the tool writes anything.

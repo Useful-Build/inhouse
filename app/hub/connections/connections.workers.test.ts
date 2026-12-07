@@ -2,7 +2,7 @@
 // real SignIn objects, the `__connections__` index and the test seam's fixture servers. Also: a list through
 // connectionCall reaches the open fixture (the address check's test-build resolver takes a seam host), and a `run` scope
 // is refused on every new method of ConnectGateway and ServerGateway through the Worker's exports. And an Admin, called
-// straight through the exports, runs every step the Inhouse team does (who may call is the product's access matrix), a
+// straight through the exports, runs every step an Admin does (who may call is the product's access matrix), a
 // sign-in and Slack's connect coming back to the brand's host.
 import { env, exports } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'

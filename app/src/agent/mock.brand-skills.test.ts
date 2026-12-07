@@ -1,5 +1,5 @@
 // The mock's brand skills. Ways it can fail, written down first:
-//  1. a sample brand skill can't be deleted, one of the Inhouse team's can, or a deleted one comes back on reload;
+//  1. a sample brand skill can't be deleted, one of Inhouse's built-in ones can, or a deleted one comes back on reload;
 //  2. a skill made in a chat this session can't be deleted;
 //  3. a skill changed in a chat (saved `server.skillsChanged`) doesn't show it, or one of ours is marked changed;
 //  4. a brand skill doesn't say the demo's admin may change it, or one of ours does.
@@ -35,7 +35,7 @@ describe('the mock: brand skills', () => {
     for (const s of mine) expect(s.makerLeft).toBe(false)
   })
 
-  it("deletes a sample brand skill (and it stays gone after a reload); refuses one of the Inhouse team's", async () => {
+  it("deletes a sample brand skill (and it stays gone after a reload); refuses one of Inhouse's built-in ones", async () => {
     const a = fresh()
     const ours = a.read().skills.find(s => !s.mine)!.n
     expect(await errorOf(a.deleteSkill(ours))).toMatchObject({ code: 'forbidden' })
@@ -71,7 +71,7 @@ describe('the mock: brand skills', () => {
     expect(vis(a, BRAND)).toBe('private')
   })
 
-  it('shares a skill made in a chat (private until then), and refuses one of the Inhouse team\'s', async () => {
+  it('shares a skill made in a chat (private until then), and refuses one of Inhouse\'s built-in ones', async () => {
     const made = { n: 'Weekly wholesale report', d: 'Writes it.', icon: 'menu_book', need: 0, by: 'Sam Mercer, in a chat', used: 'New today', mine: true, canChange: true, visibility: 'private' }
     const a = fresh({ skillsExtra: [made] })
     await a.setSkillSharing(made.n, 'team')

@@ -20,7 +20,7 @@
 //   are listed exactly then): reach for `code_run` when a question needs many records, `code_describe` for exact types.
 // - The connections line, while a tool connected by address is live, unpaused and has a tool the agent can use. Read
 //   from the product's copy (`tool_connections`, `tool_connection_tools`: N35 keeps it for the prompt). Each
-//   connection is named by the text the Inhouse team typed (its name and about line, N45) and its slug, which starts
+//   connection is named by the text an Admin typed (its name and about line, N45) and its slug, which starts
 //   its tools' names; every one is checked against its shape again here and a row that fails is left out, logged. Nothing a server wrote (its name, its tools' names or descriptions) is read.
 //   The line says which ones are trusted with other tools' data, what a `leak` refusal is and which ones a script
 //   reaches. The prompt enforces none of it: the hub and the egress do.
@@ -71,7 +71,7 @@ export const SCRIPTS_LINE =
 /** A tool connected by address as the prompt names it: our text only, and what the agent can use now. */
 export type PromptConnection = {
   slug: string
-  /** The name and about line the Inhouse team typed (route 161 or 163). */
+  /** The name and about line an Admin typed (route 161 or 163). */
   name: string
   about: string
   trusted: boolean

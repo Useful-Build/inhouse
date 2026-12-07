@@ -150,7 +150,7 @@ const loadChannels = (): ToolChannel[] => {
   return raw.map(c => ({ ...c, since: sampleAt(`the channel "${c.key}"`, c.since) }))
 }
 
-/** Each tool's dates: connected `since`, or `liveBy` while the Inhouse team is connecting it. One or the other, checked. */
+/** Each tool's dates: connected `since`, or `liveBy` while an Admin is connecting it. One or the other, checked. */
 type RawToolDetail = Omit<ToolDetail, 'since' | 'liveBy'> & { since?: string; liveBy?: string }
 const loadDetails = (): Record<string, ToolDetail> => Object.fromEntries(Object.entries(toolsJson.details as Record<string, RawToolDetail>).map(([k, d]) => {
   const { since, liveBy, ...rest } = d

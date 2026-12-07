@@ -1,5 +1,5 @@
-// The Inhouse ceiling, per write operation, as the "What the agent can do" page reads and the Inhouse team sets it.
-// `GET /api/ceiling`: the Inhouse team and admins (members 403). `PUT /api/ceiling/:operation`: the Inhouse team only.
+// The Inhouse ceiling, per write operation, as the "Actions and limits" page reads and an Admin sets it.
+// `GET /api/ceiling` and `PUT /api/ceiling/:operation`: Admins only (members 403).
 // Every word a person reads here is the server's own.
 import { z } from 'zod'
 import { InstantSchema } from './common.ts'

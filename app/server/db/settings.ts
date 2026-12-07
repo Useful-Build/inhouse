@@ -119,7 +119,7 @@ export function settingStore({ db, hashKey, members, hook = s => s }: SettingSto
       const approverGuard = approver === null ? '' : " AND EXISTS (SELECT 1 FROM members WHERE id = ? AND kind = 'person' AND status IN ('invited', 'active'))"
       const approverParams = approver === null ? [] : [approver]
       // A brand or technical setting (routes 10 and 12) lands only while its writer is still an
-      // active Admin or the Inhouse team, read in the write's own statement: a demotion or removal that commits after the
+      // active Admin, read in the write's own statement: a demotion or removal that commits after the
       // route let the request through stops the write (`not_admin`), whichever setting it is.
       const writerGuard = w.owner === BRAND_OWNER ? ` AND EXISTS (SELECT 1 FROM members bw WHERE bw.id = ? AND ${BRAND_WRITER})` : ''
       const writerParams = w.owner === BRAND_OWNER ? [at.actorId] : []

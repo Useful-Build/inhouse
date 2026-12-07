@@ -101,7 +101,6 @@ export const WAITING_REFUSED = 'Only admins can see what waits for approval.'
 /** What the mock says to a Member who picks or saves Slack channels (the server's matrix refuses routes 74 and 75 the same way). */
 export const NOTIFY_REFUSED = 'Only admins can change the channel list.'
 /** What the mock says to a "View as" Member for a write the server's matrix lets only an admin make. */
-export const ADMIN_OR_TEAM_ONLY = 'Only admins can do this.'
 export const ADMIN_ONLY = 'Only admins can do this.'
 export const DECIDING_REFUSED = 'Only admins can decide on what waits for approval.'
 /** A saved team line (hand-checked, so the mock doesn't carry zod's runtime; memory.ts holds the schema). */

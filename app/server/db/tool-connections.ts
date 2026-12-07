@@ -9,7 +9,7 @@
 //   prompt's next read of the copy is current.
 // - Each connection's tool rows (`tool_connection_tools`: the server's name, our name, the hash, the mode
 //   and why it's hidden), in the same batch as the connection's row and guarded on it, with one `connection.tool_changed`
-//   line per (connection, tool, hash, change) and, when a tool the Inhouse team confirmed is now hidden, one notice to
+//   line per (connection, tool, hash, change) and, when a tool an Admin confirmed is now hidden, one notice to
 //   the admins. Each line is guarded on the tool row not already saying that change (so two concurrent syncs can't
 //   both write it), and the rows never go back to an older list (FRESH orders by the hub's list time), so a sync
 //   that read the hub earlier but commits later can't make a change be written twice, while a change that comes back
