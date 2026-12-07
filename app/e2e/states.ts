@@ -202,7 +202,7 @@ export const STATES: UiState[] = [
       await page.getByRole('combobox', { name: /^Thinking effort: Smart/ }).focus()
       await page.keyboard.press('Tab')
       await expect(page.getByRole('switch', { name: 'Smart: the team can use this model' })).toBeFocused()
-      await expect(page.getByRole('tooltip').filter({ hasText: 'This is the default model' }).first()).toBeVisible()
+      await expect(page.getByRole('tooltip').filter({ hasText: 'Choose another default model' }).first()).toBeVisible()
     },
   },
   {
@@ -278,7 +278,7 @@ export const STATES: UiState[] = [
   // The demo catch-up's PR 1: the ask cards in their chat (a Needs a check, Allow once and Always allow, Always allow
   // first), and Settings > Auto-approvals with the seeded permissions.
   page_('act-chat-order-tags', 'Normal', '#/chats/order-tags', 'Post to #ops-alerts in Slack', true),
-  page_('act-settings-permissions', 'Normal', '#/settings/you-permissions', 'Done without asking', true),
+  page_('act-settings-permissions', 'Normal', '#/settings/you-permissions', 'Allowed without asking', true),
   // The demo catch-up's PR 3: Actions and limits, the Slack page with its disclosure, the chats for the other write
   // cards (a batch that partly went out, a draft order, a refused stock call with its reduction, an order note).
   // Approvals above now carries the two questions; the member's view is checked in src/agent/mock.questions-ceiling.test.ts.
@@ -344,15 +344,15 @@ export const STATES: UiState[] = [
   // read the tools connected by address. The Tools list above (act-tools) lists both tools.
   page_('act-tool-larkdesk', 'Normal', '#/tools/mcp:larkdesk', "One tool changed, so it's hidden", true),
   page_('act-tool-ledgerline', 'Normal', '#/tools/mcp:ledgerline', 'Sign in to finish connecting', true),
-  page_('act-chat-ticket-refund', 'Normal', '#/chats/ticket-refund', "hasn't reviewed this tool yet", true),
+  page_('act-chat-ticket-refund', 'Normal', '#/chats/ticket-refund', "hasn't reviewed this custom tool yet", true),
   {
-    name: 'act-chat-ticket-refund-steps', scenario: 'Normal', hash: '#/chats/ticket-refund', ready: "hasn't reviewed this tool yet", a11y: true,
+    name: 'act-chat-ticket-refund-steps', scenario: 'Normal', hash: '#/chats/ticket-refund', ready: "hasn't reviewed this custom tool yet", a11y: true,
     act: async page => {
       await page.getByRole('log', { name: 'Conversation' }).locator('[data-steps] > button').click()
       await expect(page.getByRole('log', { name: 'Conversation' }).locator('[data-steps]')).toContainText('Running a script')
     },
   },
-  page_('act-tool-disconnected-unreadable', 'Tool disconnected', '#/tools', "couldn't read the tools connected by address"),
+  page_('act-tool-disconnected-unreadable', 'Tool disconnected', '#/tools', "couldn't read your custom tools"),
 ]
 
 /** Opens a state from a clean demo: a fixed theme, no agent-mark animation, no dot sweep. */

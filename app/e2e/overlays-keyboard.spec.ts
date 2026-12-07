@@ -189,7 +189,7 @@ test('Dark, by keyboard: a Settings dropdown gives focus back, and a locked swit
   await expect(locked).toBeFocused()
   await expect(locked).toHaveAttribute('aria-disabled', 'true')
   await expect(locked).toHaveAttribute('aria-checked', 'true')
-  await expect(tip(page, 'This is the default model').first()).toBeVisible()
+  await expect(tip(page, 'Choose another default model').first()).toBeVisible()
   await attach(page, 'locked-switch-reason')
   await page.keyboard.press('Space')
   await expect(locked).toHaveAttribute('aria-checked', 'true')
