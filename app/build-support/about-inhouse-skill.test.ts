@@ -155,7 +155,7 @@ describe('about-inhouse: the store check', () => {
     expect(section('Setup')).not.toMatch(/admin (?:connects|sets) (?:it|Shopify)/i)
     expect(section('Setup')).not.toContain('nothing else first')
     expect(section('Setup')).toContain('you can\'t tell which')
-    expect(section('Setup')).toContain('say it is already connected. An admin connects Slack and other tools by address in Tools')
+    expect(section('Setup')).toContain('say it is already connected. An admin connects Slack in Tools (and any other tool, by address)')
     expect(text).not.toMatch(/first store check/i)
   })
   it('names no other check time', () => {
