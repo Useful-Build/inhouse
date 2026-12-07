@@ -212,23 +212,21 @@ test.describe('a tool that lost its login, its key or a tool', () => {
     await expect(page.locator('[data-ability]')).toHaveCount(0)
     await checkBothThemes(page, 'tool-page-tools-changed-member')
 
-    // The button opens the team's own ladder at the review, with the changed tool in it.
-    for (const who of ['admin'] as const) {
-      await signedIn(page, context, who, `#/tools/${id}`)
-      await expect(status(page)).toHaveText('Connected')
-      await expect(notice.getByRole('button', { name: 'Review the change' })).toBeVisible()
-      const rows = page.locator('[data-ability]')
-      await expect(rows).toHaveCount(3)
-      await expect(page.locator('[data-ability="close_ticket"]')).toContainText('Hidden')
-      await expect(page.locator('[data-ability="list_tickets"]')).toContainText('On')
-      await expect(page.locator('[data-ability="send_reply"]')).toContainText('Asks first')
-      await checkBothThemes(page, `tool-page-tools-changed-${who}`)
-      await notice.getByRole('button', { name: 'Review the change' }).click()
-      await expect(main(page).getByRole('heading', { level: 1, name: `Connect ${name}` })).toBeVisible()
-      expect(new URL(page.url()).hash).toBe(`#/tools/connect/${slugOf(name)}`)
-      await expect(page.locator('[data-step="review"]')).toHaveAttribute('data-state', 'now')
-      await expect(page.locator('[data-step="review"]')).toContainText('close_ticket')
-    }
+    // The button opens the ladder at the review, with the changed tool in it.
+    await signedIn(page, context, 'admin', `#/tools/${id}`)
+    await expect(status(page)).toHaveText('Connected')
+    await expect(notice.getByRole('button', { name: 'Review the change' })).toBeVisible()
+    const rows = page.locator('[data-ability]')
+    await expect(rows).toHaveCount(3)
+    await expect(page.locator('[data-ability="close_ticket"]')).toContainText('Hidden')
+    await expect(page.locator('[data-ability="list_tickets"]')).toContainText('On')
+    await expect(page.locator('[data-ability="send_reply"]')).toContainText('Asks first')
+    await checkBothThemes(page, 'tool-page-tools-changed-admin')
+    await notice.getByRole('button', { name: 'Review the change' }).click()
+    await expect(main(page).getByRole('heading', { level: 1, name: `Connect ${name}` })).toBeVisible()
+    expect(new URL(page.url()).hash).toBe(`#/tools/connect/${slugOf(name)}`)
+    await expect(page.locator('[data-step="review"]')).toHaveAttribute('data-state', 'now')
+    await expect(page.locator('[data-step="review"]')).toContainText('close_ticket')
   })
 
   test('a tool that works and has nothing changed says nothing', async ({ page, context, request }) => {
@@ -262,24 +260,24 @@ test.describe('who sees what', () => {
     await checkBothThemes(page, 'tool-page-waiting-member')
   })
 
-  for (const who of ['admin'] as const) test(`an Admin finishes a prepared tool on the team's ladder and, once it is connected, opens its page from there`, async ({ page, context, request }) => {
+  test('an Admin finishes a prepared tool on the ladder and, once it is connected, opens its page from there', async ({ page, context, request }) => {
     const { id, name, slug } = await prepareKey(request)
-    await signedIn(page, context, who, `#/tools/${id}`)
+    await signedIn(page, context, 'admin', `#/tools/${id}`)
     await expect(main(page).getByRole('heading', { level: 1, name })).toBeVisible()
     await expect(page.locator('[data-tool-setup]')).toContainText(`Finish connecting ${name}`)
-    await checkBothThemes(page, `tool-page-waiting-${who}`)
+    await checkBothThemes(page, 'tool-page-waiting-admin')
     await page.getByRole('button', { name: 'Continue connecting' }).click()
     await expect(main(page).getByRole('heading', { level: 1, name: `Connect ${name}` })).toBeVisible()
     expect(new URL(page.url()).hash).toBe(`#/tools/connect/${slug}`)
 
     // The key is given (here through the API: the ladder's key step is U1's), and the page offers the review.
-    const given = await call(request, actor(who), 'PUT', `/api/tools/connections/${id}/credential`, { json: { kind: 'key', key: HELPDESK_KEY } })
+    const given = await call(request, actor('admin'), 'PUT', `/api/tools/connections/${id}/credential`, { json: { kind: 'key', key: HELPDESK_KEY } })
     expect(given.status, given.text).toBe(204)
-    await open(page, who, `#/tools/${id}`)
+    await open(page, 'admin', `#/tools/${id}`)
     await page.reload()
     await expect(status(page)).toHaveText('Needs review')
     await expect(page.locator('[data-tool-setup]')).toContainText('Review the tools to finish')
-    await checkBothThemes(page, `tool-page-needs-review-${who}`)
+    await checkBothThemes(page, 'tool-page-needs-review-admin')
     await page.getByRole('button', { name: 'Review the tools' }).click()
     await expect(page.locator('[data-step="review"]')).toHaveAttribute('data-state', 'now')
     await page.getByRole('button', { name: 'Confirm and connect' }).click()
@@ -291,11 +289,11 @@ test.describe('who sees what', () => {
     await expect(page.locator('[data-ability]').first()).toBeVisible()
     await expect(main(page).getByRole('button', { name: 'Pause access' })).toBeVisible()
     await expect(main(page).getByRole('button', { name: 'Disconnect' })).toBeVisible()
-    await checkBothThemes(page, `tool-page-connected-${who}`)
+    await checkBothThemes(page, 'tool-page-connected-admin')
 
     // The list files it under Connected.
     await main(page).getByRole('button', { name: 'Tools' }).first().click()
     await expect(page.locator(`[data-mcp-row="${id}"]`)).toContainText('Connected')
-    await checkBothThemes(page, `tools-list-connected-${who}`)
+    await checkBothThemes(page, 'tools-list-connected-admin')
   })
 })
