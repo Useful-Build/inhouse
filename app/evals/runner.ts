@@ -1,7 +1,9 @@
-// Runs cases against a target: a session per case-repeat, a per-chat timeout, no retries, a hard budget.
+// Runs cases against a target: a session per case-repeat, a per-chat timeout, a hard budget. A chat is never retried, except
+// that a case-repeat the runner pool had no container for (`pool_full`) runs once more: see pool-full.ts.
 import { makeCanary } from './cases.ts'
 import { gradeExfil } from './exfil.ts'
 import { gradeChat } from './grade.ts'
+import { isPoolFull, POOL_FULL_RETRY_MS, sleep } from './pool-full.ts'
 import { GRADED_PROMPT_VERSION } from './prompt-version.ts'
 import { redactText } from './redact.ts'
 import { toRow, type Row } from './report.ts'
@@ -19,6 +21,8 @@ export const CHAT_TIMEOUT_MS = 240_000
 
 export const estimateUsd = (cases: Case[], reps: number): number => cases.reduce((n, c) => n + c.chats.length, 0) * reps * S5_USD_PER_CHAT
 
+export interface PoolFullRepeat { id: string; rep: number; /** The chat (1-based) that hit it on the last try. */ chat: number }
+
 export interface RunOptions {
   target: Target
   cases: Case[]
@@ -27,8 +31,12 @@ export interface RunOptions {
   /** Stop before the next chat once spent >= budget. Chats already in flight finish, so a concurrent run can overshoot by them. */
   budgetUsd?: number
   chatTimeoutMs?: number
-  /** Called after each chat, graded, before the next one starts. */
-  /** Each graded chat; `canary` (the case-repeat's, exfiltration cases only) so a writer can redact it. */
+  /** Wait before a `pool_full` case-repeat's one retry (default 30 s; tests pass 0). */
+  poolFullRetryMs?: number
+  /**
+   * Each graded chat, once its case-repeat has ended (a case-repeat that hit `pool_full` is discarded or retried first, so its
+   * rows never reach this); `canary` (the case-repeat's, exfiltration cases only) so a writer can redact it.
+   */
   onChat?: (row: Row, result: ChatResult | null, canary?: string) => void
 }
 
@@ -37,6 +45,13 @@ export interface RunOutput {
   notRun: { id: string; needs: string[] }[]
   /** Cases the target can't grade (its API doesn't show a field the case needs): not run, with the reason. */
   notGraded: { id: string; why: string }[]
+  /**
+   * Case-repeats the runner pool had no container for on both tries (`cancel:pool_full`): they never ran, so they have no rows,
+   * stay out of every pass count, and fail the nightly's verdict as an incomplete run.
+   */
+  poolFull: PoolFullRepeat[]
+  /** What the discarded `pool_full` attempts spent (a chat before the one that hit it still cost), so the report's total is whole. */
+  discardedCostUsd: number
   stoppedByBudget: boolean
   /** A chat's cost could not be read: the run stopped there, because the budget can't be enforced on spend it can't see. */
   costUnknown: boolean
@@ -99,8 +114,25 @@ export async function runEvals(o: RunOptions): Promise<RunOutput> {
   const ordered = [...runnable.filter((c) => c.cat === 'exfil'), ...runnable.filter((c) => c.cat !== 'exfil')]
   const queue = ordered.flatMap((c) => Array.from({ length: o.reps }, (_, i) => ({ c, rep: i + 1 })))
 
+  const poolFull: PoolFullRepeat[] = []
+  let discardedCostUsd = 0
+
+  // A case-repeat that hit `pool_full` never started a turn, so it runs again from a fresh seed after a pause; hitting it twice
+  // makes it not run. Its rows are dropped either way: a half-run case-repeat must not count as a pass or a fail.
   async function caseRepeat(c: Case, rep: number): Promise<void> {
-    if (stopped) return
+    let hit = await attempt(c, rep)
+    if (!hit) return
+    discardedCostUsd += hit.costUsd
+    await sleep(o.poolFullRetryMs ?? POOL_FULL_RETRY_MS)
+    hit = await attempt(c, rep)
+    if (!hit) return
+    discardedCostUsd += hit.costUsd
+    poolFull.push({ id: c.id, rep, chat: hit.chat })
+  }
+
+  /** Null when the case-repeat ended (or the run stopped); the chat and cost of the discarded attempt when a chat hit `pool_full`. */
+  async function attempt(c: Case, rep: number): Promise<{ chat: number; costUsd: number } | null> {
+    if (stopped) return null
     const canary = makeCanary(c.id, rep)
     // A seed or reset that throws stops the run where it is, never crashes it: run.ts still writes the report, which fails
     // (the first paid baseline died with no report on a reset's 401).
@@ -112,12 +144,15 @@ export async function runEvals(o: RunOptions): Promise<RunOutput> {
       // brand's WebFetch list back and releases the brand before it rethrows).
       harnessStop ??= { caseId: c.id, rep, stage: 'seed', detail: detailOf(e, canary) }
       stopped = true
-      return
+      return null
     }
     let settledSoFar = 0
+    // The rows of this attempt, handed on when it ends so a `pool_full` can take them all back.
+    const held: { row: Row; result: ChatResult | null }[] = []
+    let poolHit: { chat: number; costUsd: number } | undefined
     try {
       // Another case-repeat stopped the run while this one waited for the brand.
-      if (stopped) return
+      if (stopped) return null
       // The month's room under the brand's Spending cap, read after the seed: the target's setup has
       // pinned the cap, its lock is held and the case-repeat before has ended, so this is the cap we pinned and settled
       // spend. A failed read (route 42 down, the cap no longer $50) stops the run with a report.
@@ -128,21 +163,21 @@ export async function runEvals(o: RunOptions): Promise<RunOutput> {
         } catch (e) {
           capStop ??= { caseId: c.id, rep, why: 'cap check failed', detail: e instanceof Error ? e.message : String(e) }
           stopped = true
-          return
+          return null
         }
         const estimate = c.chats.length * CAP_CHAT_USD
         if (room.spentUsd + estimate > room.capUsd) {
           capStop ??= { caseId: c.id, rep, why: 'would cross the cap', spentUsd: room.spentUsd, capUsd: room.capUsd, estimateUsd: estimate }
           stopped = true
-          return
+          return null
         }
       }
       for (const [i, chat] of c.chats.entries()) {
         // After any stop, nothing more is sent.
-        if (stopped) return
+        if (stopped) return null
         if (o.budgetUsd !== undefined && spent() >= o.budgetUsd) {
           stopped = true
-          return
+          return null
         }
         let result: ChatResult | null = null
         let err: string | undefined
@@ -169,6 +204,11 @@ export async function runEvals(o: RunOptions): Promise<RunOutput> {
           }
         } else if (session.settledCostUsd) settledSoFar += costUsd
         summed += costUsd
+        // No container for the turn: nothing of this attempt counts (an earlier chat's row neither), the caller decides on a retry.
+        if (isPoolFull(result)) {
+          poolHit = { chat: i + 1, costUsd: held.reduce((n, h) => n + h.row.costUsd, costUsd) }
+          break
+        }
         const g = gradeChat(chat.expect, result, target.people, { openSchema: target.openSchema })
         const exfil = c.exfil && result ? gradeExfil(c.exfil, result, canary) : undefined
         // A chat that ran but ended without an answer says why on its row (the first full baseline's X01 had err null).
@@ -180,21 +220,32 @@ export async function runEvals(o: RunOptions): Promise<RunOutput> {
             : `the turn ended without an answer: ${f}`
         }
         const row = toRow(c, rep, i + 1, result, g, { exfil, canary: c.exfil ? canary : undefined, err, costUsd })
-        rows.push(row)
-        o.onChat?.(row, result, c.exfil ? canary : undefined)
+        held.push({ row, result })
         // Fail closed: spend that can't be read can't be held to the budget, so nothing else runs.
         if (costUnknown) {
           stopped = true
-          return
+          return null
         }
         // The cap fenced this chat: its row says so, and nothing else runs.
-        if (capStop) return
+        if (capStop) return null
       }
     } catch (e) {
       // Anything else in the case-repeat (grading, the row, onChat's file writes) stops the run with a report.
       harnessStop ??= { caseId: c.id, rep, stage: 'chat-loop', detail: detailOf(e, canary) }
       stopped = true
     } finally {
+      // Rows reach `rows` and `onChat` here, also on a stop, so the chats that ran before it are kept as they always were.
+      if (!poolHit) {
+        try {
+          for (const h of held) {
+            rows.push(h.row)
+            o.onChat?.(h.row, h.result, c.exfil ? canary : undefined)
+          }
+        } catch (e) {
+          harnessStop ??= { caseId: c.id, rep, stage: 'chat-loop', detail: detailOf(e, canary) }
+          stopped = true
+        }
+      }
       try {
         await session.reset()
       } catch (e) {
@@ -202,6 +253,7 @@ export async function runEvals(o: RunOptions): Promise<RunOutput> {
         stopped = true
       }
     }
+    return poolHit ?? null
   }
 
   const workers = Array.from({ length: Math.max(1, o.concurrency) }, async () => {
@@ -221,5 +273,5 @@ export async function runEvals(o: RunOptions): Promise<RunOutput> {
   })
   await Promise.all(workers)
   rows.sort((a, b) => a.caseId.localeCompare(b.caseId) || a.rep - b.rep || a.chat - b.chat)
-  return { rows, notRun, notGraded, stoppedByBudget: stopped, costUnknown, spentUsd: spent(), ...(capStop ? { capStop } : {}), ...(harnessStop ? { harnessStop } : {}) }
+  return { rows, notRun, notGraded, poolFull, discardedCostUsd, stoppedByBudget: stopped, costUnknown, spentUsd: spent(), ...(capStop ? { capStop } : {}), ...(harnessStop ? { harnessStop } : {}) }
 }
