@@ -624,7 +624,10 @@ describe('`t:mcp_writes` off: every way in is refused (Stage 2 A6, N46)', () => 
   })
 
   it('the ceiling lists the operation and the Inhouse team changes it, whatever the switch says', async () => {
-    const at = { actorId: 'm_system', requestId: fresh('c'), nowMs: T0 }
+    // The change lands only while its writer is an active Admin or the Inhouse team: an Inhouse team member writes it.
+    const IH = 'm_mcp_writes_ih'
+    await db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'inhouse', NULL, 'active', 'Inhouse', 0) ON CONFLICT (id) DO UPDATE SET status = 'active'").bind(IH).run()
+    const at = { actorId: IH, requestId: fresh('c'), nowMs: T0 }
     const change = { operation: 'mcp.tool.call' as const, ifRev: null, enabled: true, perDayMax: 10, unitsMax: 1, bulkThreshold: 5, batchMax: 500 }
     await db.prepare("DELETE FROM permission_ceiling WHERE operation = 'mcp.tool.call'").run()
     await mcpWritesSetting(db, 'false')
