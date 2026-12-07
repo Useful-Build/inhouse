@@ -1,0 +1,79 @@
+// The demo agent asks a question in a chat, as the product's does (a `question` part), and answering it settles it. Ways it can fail:
+//  1. "Ask me ..." makes no question part, or the part names a question the Approvals list doesn't hold;
+//  2. the question stays open once answered, or a second answer isn't refused with the question as it is now;
+//  3. it shows where the demo shows no actions (the other scenarios): an answer there would find nothing;
+//  4. a seeded question changes, or a question is asked unprompted (the seeded chats are visual baselines).
+import { describe, expect, it, vi } from 'vitest'
+import { QuestionIdSchema } from '../../shared/contract/questions'
+
+const store = new Map<string, string>()
+vi.stubGlobal('localStorage', {
+  getItem: (k: string) => store.get(k) ?? null,
+  setItem: (k: string, v: string) => { store.set(k, v) },
+  removeItem: (k: string) => { store.delete(k) },
+})
+const { MockAgent } = await import('./mock')
+const { buildScript } = await import('./mock-script')
+import type { ScriptHost } from './mock-script'
+const fresh = () => { store.clear(); return new MockAgent() }
+type Agent = InstanceType<typeof MockAgent>
+const ASK = 'Ask me before you post the stock summary.'
+const errorOf = (p: Promise<unknown>) => p.then(() => null, (e: unknown) => e)
+
+let sent = 0
+/** Sends the ask and lets the demo turn run to its end; the question parts the chat then holds, oldest first. */
+const asked = async (a: Agent) => {
+  await a.getChat('order-tags') // loads the chat's stores (real I/O) before the fake clock starts
+  vi.useFakeTimers()
+  try {
+    await a.send('order-tags', { clientTurnKey: `ask-turn-${String(++sent).padStart(4, '0')}`, text: ASK, model: 'sonnet' })
+    await vi.advanceTimersByTimeAsync(120_000)
+  } finally { vi.useRealTimers() }
+  return (await a.getChat('order-tags')).messages.flatMap(m => (m.role === 'agent' && m.part.type === 'question' ? [m.part.questionId] : []))
+}
+
+describe('the demo agent asks a question in a chat', () => {
+  it('emits a question part, and the question is open on the Approvals list', async () => {
+    const a = fresh()
+    const ids = await asked(a)
+    expect(ids).toHaveLength(1)
+    expect(QuestionIdSchema.safeParse(ids[0]).success).toBe(true)
+    expect((await a.questions()).find(q => q.id === ids[0])).toMatchObject({ state: 'open', chatId: 'order-tags', options: ['Post it in #ops-alerts', 'Keep it in this chat'] })
+  })
+
+  it('answering it settles it; a second answer is a conflict holding the answered question', async () => {
+    const a = fresh()
+    const [id] = await asked(a)
+    expect(await a.answerQuestion(id!, 'Keep it in this chat')).toMatchObject({ id, state: 'answered', answer: 'Keep it in this chat' })
+    expect((await a.questions()).some(q => q.id === id)).toBe(false)
+    expect(await errorOf(a.answerQuestion(id!, 'Post it in #ops-alerts'))).toMatchObject({ code: 'conflict', current: { id, state: 'answered', answer: 'Keep it in this chat' } })
+  })
+
+  it('refuses an answer that is not one of its options, and the question stays open', async () => {
+    const a = fresh()
+    const [id] = await asked(a)
+    expect(await errorOf(a.answerQuestion(id!, 'Something else'))).toMatchObject({ code: 'invalid' })
+    expect((await a.questions()).find(q => q.id === id)?.state).toBe('open')
+  })
+
+  it('asks again for each ask, with its own id', async () => {
+    const a = fresh()
+    await asked(a)
+    expect(new Set(await asked(a)).size).toBe(2)
+  })
+
+  it('asks nothing unprompted: the seeded questions are the same two', async () => {
+    expect((await fresh().questions()).map(q => q.id)).toEqual(['q_demoWholesaleHeadsUp00', 'q_demoMorningStuckOrders'])
+  })
+
+  it('is planned only where the demo shows the agent\'s actions', () => {
+    const plan = (scenario: string) => {
+      const a = fresh()
+      const priv = a as unknown as { state: ScriptHost['state'] }
+      const host = { demo: { scenario }, get state() { return priv.state }, startedAt: 0, runInfo: new Map(), k: { chats: a.k.chats, tools: a.read().tools, traceKey: a.k.traceKey, meName: () => 'Sam Mercer', changeSkill: () => {} }, read: () => a.read(), commit: () => true } as unknown as ScriptHost
+      return buildScript(host, ASK, 'c1').parts.map(p => p.type)
+    }
+    expect(plan('Normal')).toEqual(['text', 'question'])
+    expect(plan('Cap reached')).not.toContain('question')
+  })
+})
