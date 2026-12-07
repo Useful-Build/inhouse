@@ -8,7 +8,9 @@
 //  6. a sign-in yields a service principal, or an old row of the retired `inhouse` kind blocks the same person (or
 //     takes the place of their invite);
 //  7. pseudonymising loses the id or edits the audit log, or keeps the Access subject (the same identity, invited again,
-//     would then be refused as removed instead of binding the new invite).
+//     would then be refused as removed instead of binding the new invite);
+//  8. an invite, re-invite, role change or removal lands after its caller stopped being an active Admin (demoted or
+//     removed once the route had let the request through), or its refusal reads as another rule's.
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -35,7 +37,8 @@ beforeEach(() => reset(db))
 describe('sign-in binding (failures 1, 2, 6)', () => {
   it('binds an invite to the first subject once; the same email with another subject is not_invited', async () => {
     const email = `a${uniq()}@example.test`
-    await stores.members.invite({ name: 'Ada Example', email, role: 'member' }, at(SYSTEM_MEMBER_ID))
+    const admin = await person(stores, { email: `admin-${email}`, subject: `sa-${email}`, role: 'admin' })
+    await stores.members.invite({ name: 'Ada Example', email, role: 'member' }, at(admin))
     const first = await signIn(`s1-${email}`, email)
     expect('ok' in first).toBe(true)
     const again = await signIn(`s1-${email}`, email)
@@ -45,25 +48,25 @@ describe('sign-in binding (failures 1, 2, 6)', () => {
 
   it('refuses a removed member on the next call', async () => {
     const email = `b${uniq()}@example.test`
-    await person(stores, { email, subject: `s-${email}`, role: 'admin' })
+    const admin = await person(stores, { email, subject: `s-${email}`, role: 'admin' })
     const id = await person(stores, { email: `x${email}`, subject: `sx-${email}`, role: 'member' })
     const r = await row(id)
-    expect(await stores.members.remove({ id, ifRev: r!.rev }, at(SYSTEM_MEMBER_ID))).toMatchObject({ ok: { status: 'removed' } })
+    expect(await stores.members.remove({ id, ifRev: r!.rev }, at(admin))).toMatchObject({ ok: { status: 'removed' } })
     expect(await signIn(`sx-${email}`, `x${email}`)).toEqual({ refused: 'removed' })
   })
 
   it('re-invite: the same subject gets its id back; a different subject gets a new id and the old stays removed', async () => {
     const email = `c${uniq()}@example.test`
-    await person(stores, { email: `admin-${email}`, subject: `sa-${email}`, role: 'admin' })
+    const admin = await person(stores, { email: `admin-${email}`, subject: `sa-${email}`, role: 'admin' })
     const id = await person(stores, { email, subject: `s1-${email}`, role: 'member' })
-    const remove = async (mid: string) => stores.members.remove({ id: mid, ifRev: (await row(mid))!.rev }, at(SYSTEM_MEMBER_ID))
+    const remove = async (mid: string) => stores.members.remove({ id: mid, ifRev: (await row(mid))!.rev }, at(admin))
 
     await remove(id)
-    expect(await stores.members.invite({ name: 'Cy Example', email, role: 'admin' }, at(SYSTEM_MEMBER_ID))).toMatchObject({ ok: { id, status: 'invited', role: 'admin' }, reinvited: true })
+    expect(await stores.members.invite({ name: 'Cy Example', email, role: 'admin' }, at(admin))).toMatchObject({ ok: { id, status: 'invited', role: 'admin' }, reinvited: true })
     expect(await signIn(`s1-${email}`, email)).toMatchObject({ ok: { memberId: id, role: 'admin' } })
 
     await remove(id)
-    await stores.members.invite({ name: 'Cy Example', email, role: 'member' }, at(SYSTEM_MEMBER_ID))
+    await stores.members.invite({ name: 'Cy Example', email, role: 'member' }, at(admin))
     const other = await signIn(`s2-${email}`, email)
     if (!('ok' in other)) throw new Error('expected ok')
     expect(other.ok.memberId).not.toBe(id)
@@ -81,7 +84,8 @@ describe('sign-in binding (failures 1, 2, 6)', () => {
     const kept = await row(old)
     // With no invite the old row lets nobody in.
     expect(await signIn(subject, email)).toEqual({ refused: 'not_invited' })
-    const invited = await stores.members.invite({ name: 'Di Example', email, role: 'admin' }, at(SYSTEM_MEMBER_ID))
+    const admin = await person(stores, { email: `admin-${email}`, subject: `sa-${email}`, role: 'admin' })
+    const invited = await stores.members.invite({ name: 'Di Example', email, role: 'admin' }, at(admin))
     if (!('ok' in invited)) throw new Error('invite refused')
     const bound = await signIn(subject, email)
     expect(bound).toEqual({ ok: { kind: 'person', memberId: invited.ok.id, role: 'admin', subject, requestId: expect.any(String) } })
@@ -98,7 +102,8 @@ describe('concurrent first sign-ins (failure 3)', () => {
   test.prop([fc.integer({ min: 2, max: 6 }), fc.boolean()], { numRuns: 20 })('bind once', async (n, sameSubject) => {
     await reset(db)
     const email = `f${uniq()}@example.test`
-    await stores.members.invite({ name: 'Fi Example', email, role: 'member' }, at(SYSTEM_MEMBER_ID))
+    const admin = await person(stores, { email: `admin-${email}`, subject: `sa-${email}`, role: 'admin' })
+    await stores.members.invite({ name: 'Fi Example', email, role: 'member' }, at(admin))
     const before = await lastLineId(db)
     const results = await Promise.all(Array.from({ length: n }, (_, i) => signIn(sameSubject ? `sf-${email}` : `sf${i}-${email}`, email)))
     const ok = results.filter(r => 'ok' in r)
@@ -119,8 +124,8 @@ describe('binding under any sequence (failures 1 and 2)', () => {
   test.prop([fc.array(opArb, { minLength: 1, maxLength: 12 })], { numRuns: 30 })('an id never changes identity; one open row; removed is refused', async ops => {
     await reset(db)
     const email = `g${uniq()}@example.test`
-    await person(stores, { email: `admin-${email}`, subject: `sa-${email}`, role: 'admin' })
-    await stores.members.invite({ name: 'Gil Example', email, role: 'member' }, at(SYSTEM_MEMBER_ID))
+    const admin = await person(stores, { email: `admin-${email}`, subject: `sa-${email}`, role: 'admin' })
+    await stores.members.invite({ name: 'Gil Example', email, role: 'member' }, at(admin))
     const subjectOf = new Map<string, string>()
     for (const o of ops) {
       if (o.op === 'signIn') {
@@ -136,9 +141,9 @@ describe('binding under any sequence (failures 1 and 2)', () => {
         if (mine === 'removed') expect(r).toEqual({ refused: 'removed' })
       } else if (o.op === 'remove') {
         const open = await db.prepare("SELECT id, rev FROM members WHERE email_norm = ? AND status IN ('invited', 'active')").bind(email).first<{ id: string; rev: number }>()
-        if (open) expect(await stores.members.remove({ id: open.id, ifRev: open.rev }, at(SYSTEM_MEMBER_ID))).toHaveProperty('ok')
+        if (open) expect(await stores.members.remove({ id: open.id, ifRev: open.rev }, at(admin))).toHaveProperty('ok')
       } else {
-        await stores.members.invite({ name: 'Gil Example', email, role: 'member' }, at(SYSTEM_MEMBER_ID))
+        await stores.members.invite({ name: 'Gil Example', email, role: 'member' }, at(admin))
       }
       const open = await db.prepare("SELECT COUNT(*) AS n FROM members WHERE email_norm = ? AND status IN ('invited', 'active')").bind(email).first<number>('n')
       expect(open).toBeLessThanOrEqual(1)
@@ -182,8 +187,44 @@ describe('the last Admin (failure 4)', () => {
       stores.members.changeRole({ id: b, role: 'member', ifRev: (await row(b))!.rev }, at(a)),
     ])
     expect([ra, rb].filter(r => 'ok' in r)).toHaveLength(1)
-    expect([ra, rb].filter(r => 'refused' in r && r.refused === 'last_admin')).toHaveLength(1)
+    // The second to land is refused as its caller: the first just made them a Member.
+    expect([ra, rb].filter(r => 'refused' in r && r.refused === 'not_admin')).toHaveLength(1)
     expect(await activeAdmins()).toBe(1)
+  })
+})
+
+describe('the caller is still an active Admin when the write lands (failure 8)', () => {
+  it('a demoted or removed Admin, a Member or an unknown id: every member write is not_admin and changes nothing', async () => {
+    const k = uniq()
+    const keep = await person(stores, { email: `m0-${k}@example.test`, subject: `sm0-${k}`, role: 'admin' })
+    const demoted = await person(stores, { email: `m1-${k}@example.test`, subject: `sm1-${k}`, role: 'admin' })
+    const removed = await person(stores, { email: `m2-${k}@example.test`, subject: `sm2-${k}`, role: 'admin' })
+    const target = await person(stores, { email: `m3-${k}@example.test`, subject: `sm3-${k}`, role: 'member' })
+    const gone = await person(stores, { email: `m4-${k}@example.test`, subject: `sm4-${k}`, role: 'member' })
+    expect(await stores.members.remove({ id: gone, ifRev: (await row(gone))!.rev }, at(keep))).toHaveProperty('ok')
+    // Each request passed the route as an Admin; another Admin's change committed before its write.
+    expect(await stores.members.changeRole({ id: demoted, role: 'member', ifRev: (await row(demoted))!.rev }, at(keep))).toHaveProperty('ok')
+    expect(await stores.members.remove({ id: removed, ifRev: (await row(removed))!.rev }, at(keep))).toHaveProperty('ok')
+    const rev = (await row(target))!.rev
+    for (const caller of [demoted, removed, target, 'm_nobody']) {
+      const before = await snapshot(db)
+      const writes: [string, Promise<unknown>][] = [
+        ['invite', stores.members.invite({ name: 'New Example', email: `m9-${k}@example.test`, role: 'admin' }, at(caller))],
+        ['re-invite', stores.members.invite({ name: 'Back Example', email: `m4-${k}@example.test`, role: 'admin' }, at(caller))],
+        ['promote', stores.members.changeRole({ id: target, role: 'admin', ifRev: rev }, at(caller))],
+        // The caller's own refusal comes before a stale ifRev or a missing member.
+        ['promote, stale', stores.members.changeRole({ id: target, role: 'admin', ifRev: rev + 5 }, at(caller))],
+        ['remove', stores.members.remove({ id: target, ifRev: rev }, at(caller))],
+        ['remove, no such member', stores.members.remove({ id: 'm_nobody2', ifRev: 1 }, at(caller))],
+      ]
+      for (const [name, w] of writes) expect(await w, `${caller} ${name}`).toEqual({ refused: 'not_admin' })
+      expect(await snapshot(db), caller).toEqual(before)
+    }
+    // The Admin still in place does each.
+    expect(await stores.members.changeRole({ id: target, role: 'admin', ifRev: rev }, at(keep))).toMatchObject({ ok: { role: 'admin' } })
+    expect(await stores.members.invite({ name: 'Back Example', email: `m4-${k}@example.test`, role: 'member' }, at(keep))).toMatchObject({ ok: { id: gone }, reinvited: true })
+    expect(await stores.members.invite({ name: 'New Example', email: `m9-${k}@example.test`, role: 'member' }, at(keep))).toMatchObject({ reinvited: false })
+    expect(await stores.members.remove({ id: target, ifRev: rev + 1 }, at(keep))).toMatchObject({ ok: { status: 'removed' } })
   })
 })
 
@@ -263,7 +304,8 @@ describe('an invite that loses the unique index (P8a P-auth)', () => {
        VALUES (?, 'person', 'member', 'invited', 'Other Example', NULL, ?, ?, ?, ?)`,
       `m_rival${uniq().replace(/[^a-z0-9]/g, '')}`, email, T, SYSTEM_MEMBER_ID, reqId(),
     )
+    const admin = await person(stores, { email: `admin-${email}`, subject: `sa-${email}`, role: 'admin' })
     const store = memberStore({ db, hook: rival })
-    expect(await store.invite({ name: 'Gi Example', email, role: 'member' }, at(SYSTEM_MEMBER_ID))).toEqual({ refused: 'already_member' })
+    expect(await store.invite({ name: 'Gi Example', email, role: 'member' }, at(admin))).toEqual({ refused: 'already_member' })
   })
 })

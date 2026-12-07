@@ -292,6 +292,30 @@ describe('routes 25 and 26: rename and pin with ifRev (failures 1 and 3)', () =>
   })
 })
 
+// One door: Admins are equal and none reads or changes another's chat. A second Admin's writes on the first's chat
+// (a live one and a deleted one) are refused exactly as a Member's would be.
+describe("routes 23, 25 to 28: an Admin on another Admin's chat (failure 1)", () => {
+  it('is 404 before the object check and changes nothing; the owner still can', async () => {
+    const id = `c-${uniq()}`
+    const gone = `c-${uniq()}`
+    await chat(id, admin2)
+    await chat(gone, admin2, { deleted: true })
+    const rows = () => db.prepare('SELECT * FROM chats WHERE id IN (?, ?) ORDER BY id').bind(id, gone).all().then(r => r.results)
+    const before = await rows()
+    const p = me(admin, 'admin')
+    const refused = { status: 404, body: { error: { code: 'not_found' } }, objects: [] }
+    expect(await call(createChat, p, { method: 'POST', path: '/api/chats', body: { id, title: 'Mine' } })).toEqual(refused)
+    expect(await call(renameChat, p, { method: 'PUT', path: `/api/chats/${id}/title`, params: { id }, body: { title: 'Mine', ifRev: 1 } })).toEqual(refused)
+    expect(await call(pinChat, p, { method: 'PUT', path: `/api/chats/${id}/pin`, params: { id }, body: { pinned: true, ifRev: 1 } })).toEqual(refused)
+    expect(await call(deleteChats, p, { method: 'POST', path: '/api/chats/delete', body: { ids: [id] } })).toEqual(refused)
+    expect(await call(restoreChats, p, { method: 'POST', path: '/api/chats/restore', body: { ids: [gone] } })).toEqual(refused)
+    expect(await rows()).toEqual(before)
+    const owner = me(admin2, 'admin')
+    expect(await call(renameChat, owner, { method: 'PUT', path: `/api/chats/${id}/title`, params: { id }, body: { title: 'Theirs', ifRev: 1 } })).toMatchObject({ status: 200, objects: [{ ownerId: admin2 }] })
+    expect(await call(restoreChats, owner, { method: 'POST', path: '/api/chats/restore', body: { ids: [gone] } })).toMatchObject({ status: 200, objects: [{ ownerId: admin2 }] })
+  })
+})
+
 describe('routes 27 and 28: delete and restore, all or nothing (failures 4 and 6)', () => {
   const del = (p: Principal, body: unknown) => call(deleteChats, p, { method: 'POST', path: '/api/chats/delete', body })
   const restore = (p: Principal, body: unknown) => call(restoreChats, p, { method: 'POST', path: '/api/chats/restore', body })
