@@ -39,3 +39,13 @@ export function threadMarkers(msgs: readonly ChatMessage[], d: Display): Map<str
   }
   return out
 }
+
+/**
+ * The model marker for a turn that has started but sent no part yet: the model it runs on, against the answer before (the
+ * rule `threadMarkers` applies once the first part arrives, so the marker doesn't move or change when it does).
+ */
+export function pendingModelMarker(msgs: readonly ChatMessage[], model: string | undefined): ThreadMarker | null {
+  if (model === undefined) return null
+  const before = msgs.findLast(m => m.role === 'agent' && m.model !== undefined)
+  return before?.role === 'agent' && before.model !== model ? { kind: 'model', model } : null
+}

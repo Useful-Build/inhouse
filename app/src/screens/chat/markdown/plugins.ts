@@ -102,12 +102,13 @@ function languageOf(pre: Node): string {
 
 /**
  * Numbers the code blocks and tables of the text in order (`dataMdN`), so each region and Copy button has its own name.
- * A diagram (a mermaid fence) has its own count, so "Diagram 1" does not take a code block's number. The last `pre` is
+ * A diagram (a mermaid fence) has its own count, so "Diagram 1" does not take a code block's number; it goes on from the
+ * diagrams of the chat's earlier texts (`diagramsBefore`). The last `pre` is
  * marked (`dataMdLast`): while an answer streams, it is the only one that can still be open.
  */
-export function rehypeNumberBlocks() {
+export function rehypeNumberBlocks({ diagramsBefore = 0 }: { diagramsBefore?: number } = {}) {
   return (tree: Node) => {
-    let code = 0, table = 0, diagram = 0
+    let code = 0, table = 0, diagram = diagramsBefore
     let last: Node | undefined
     const walk = (node: Node) => {
       if (node.type === 'element' && (node.tagName === 'pre' || node.tagName === 'table')) {

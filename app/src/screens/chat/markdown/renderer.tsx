@@ -23,15 +23,13 @@ const [hardenPlugin] = harden
 
 // The default remark plugins (GFM, code meta), then ours: html as text, a single newline as a line break, wide table rows.
 const REMARK = [...Object.values(defaultRemarkPlugins), remarkHtmlAsText, remarkBreaks, remarkTableWidth]
-// Ours last, once the sanitizer and `harden` are done with the tree.
-const NUMBER = [rehypeNumberBlocks]
 // Only a listed host can pass `harden`; the components check each address again (policy.ts).
 const ORIGIN = 'https://app.invalid'
 
 const NO_HOSTS: readonly string[] = []
 const single = (markdown: string) => [markdown]
 
-export interface MarkdownProps { text: string; look?: Look; linkHosts?: readonly string[]; live?: boolean; linksChecked?: boolean }
+export interface MarkdownProps { text: string; look?: Look; linkHosts?: readonly string[]; live?: boolean; linksChecked?: boolean; diagramsBefore?: number }
 
 /**
  * `look`: `chat` for an answer, `page` for a document on its own page (frontmatter stripped, larger type, its headings from h2).
@@ -39,8 +37,9 @@ export interface MarkdownProps { text: string; look?: Look; linkHosts?: readonly
  * `live`: the text is still being written or revealed, so half-written markdown is closed for the moment (a code fence, a bold).
  * `linksChecked`: the server checked this answer's addresses before it was stored (S-26), so a blocked link may show its
  * address as text; an answer stored before the check shows only the label.
+ * `diagramsBefore`: the diagrams of the chat's earlier texts, so this text's first diagram is the next number, not "Diagram 1" again.
  */
-export function Markdown({ text, look = 'chat', linkHosts = NO_HOSTS, live = false, linksChecked = false }: MarkdownProps) {
+export function Markdown({ text, look = 'chat', linkHosts = NO_HOSTS, live = false, linksChecked = false, diagramsBefore = 0 }: MarkdownProps) {
   const page = look === 'page'
   const hosts = linkHosts.join(',')
   // One list per set of hosts (a host name holds no comma), so a new array with the same hosts keeps the steps below.
@@ -57,9 +56,10 @@ export function Markdown({ text, look = 'chat', linkHosts = NO_HOSTS, live = fal
         defaultOrigin: ORIGIN, allowedLinkPrefixes: prefixes, allowedImagePrefixes: prefixes, allowedProtocols: [], allowDataImages: false,
         linkBlockPolicy: 'text-only', imageBlockPolicy: 'text-only', blockedLinkClass: '', blockedImageClass: '',
       }],
-      ...NUMBER,
+      // Ours last, once the sanitizer and `harden` are done with the tree.
+      [rehypeNumberBlocks, { diagramsBefore }],
     ]
-  }, [page, hostList, linksChecked])
+  }, [page, hostList, linksChecked, diagramsBefore])
   // The same component set for the life of the page: hosts reach the link and image overrides through a context (components.tsx).
   const components = componentsFor(look)
   // A diagram waits for its closing fence: while the text streams and ends inside an open one, its last code block is unfinished.
@@ -75,9 +75,10 @@ export function Markdown({ text, look = 'chat', linkHosts = NO_HOSTS, live = fal
           skipHtml controls={false} lineNumbers={false} linkSafety={{ enabled: false }} disableAutolinkProtocols={['mailto']}
           remarkPlugins={REMARK} rehypePlugins={rehype as never} components={components}
           // Streamdown's memo compares the text, the components and `data-*` props, not the rehype plugins: the host list
-          // (and the checked mark) as a `data-*` prop makes a new list (and so a new `harden` step) render.
+          // (the checked mark and the diagram count too) as a `data-*` prop makes a new list (and so a new `harden` step) render.
           data-link-hosts={hosts}
           data-links-checked={linksChecked ? 'true' : undefined}
+          data-diagrams-before={diagramsBefore}
           // The default root is `space-y-4`: ours is a column with its own gap.
           className={cn('flex min-w-0 flex-col space-y-0', page ? 'gap-4 text-lg leading-reading' : 'gap-6')}
         >

@@ -301,6 +301,55 @@ test("Diagram frame: once its script has started, script in the frame loads noth
   expect(reached).toEqual([control, probe('control')])
 })
 
+/** The most a figure's pixels may differ from the size CSS works out (sub-pixel layout and rounding). */
+const PX = 1.5
+/** The share of its natural width a figure keeps in the card before the card scrolls (MIN_FIGURE_SCALE in diagram.tsx), written out. */
+const KEEPS = 0.7
+
+test('Diagram cards: a figure is as wide as its natural size but never wider than the card, keeps 70% of it, and the card scrolls only past that; numbers run on down the chat', async ({ page }) => {
+  await ask(page, 'Show me one of each diagram type')
+  const cards = log(page).locator('[data-md-diagram]')
+  await expect(cards).toHaveCount(PROMPT_DIAGRAM_TYPES.length)
+  let measured = 0
+  for (const [i, type] of PROMPT_DIAGRAM_TYPES.entries()) {
+    const card = cards.nth(i)
+    await expect(card, `${type} draws`).toHaveAttribute('data-state', 'ready', { timeout: 30_000 })
+    const m = await card.evaluate(el => {
+      const region = el.querySelector<HTMLElement>('[role="region"][aria-label^="Diagram "]')!
+      const box = region.querySelector<HTMLElement>('[data-diagram-figure]')!
+      const svg = box.querySelector('svg')!
+      const pad = getComputedStyle(region)
+      return {
+        natural: Number(svg.getAttribute('width') ?? 0),
+        box: box.getBoundingClientRect().width,
+        svg: svg.getBoundingClientRect().width,
+        room: region.clientWidth - parseFloat(pad.paddingLeft) - parseFloat(pad.paddingRight),
+        scrolls: region.scrollWidth > region.clientWidth + 1,
+      }
+    })
+    // A figure with no width of its own keeps the browser's size: nothing to measure it against.
+    if (!(m.natural > 0)) continue
+    measured++
+    // As wide as it was drawn, shrunk to the card, never under 70% of its natural width.
+    const want = Math.max(KEEPS * m.natural, Math.min(m.room, m.natural))
+    expect.soft(Math.abs(m.box - want), `${type}: the figure box is ${want}px (natural ${m.natural}px, card ${m.room}px), not ${m.box}px`).toBeLessThanOrEqual(PX)
+    // The drawing fills its box, so a figure shrunk to fit scales with it instead of clipping its last bar.
+    expect.soft(Math.abs(m.svg - m.box), `${type}: the drawing fills the box`).toBeLessThanOrEqual(PX)
+    // The card scrolls sideways exactly when the figure at 70% is still wider than the card (the borderline is left alone).
+    if (Math.abs(KEEPS * m.natural - m.room) > 2 * PX) expect.soft(m.scrolls, `${type}: scrolls only when 70% of ${m.natural}px is wider than ${m.room}px`).toBe(KEEPS * m.natural > m.room)
+  }
+  expect(measured, 'at least one figure had a width to measure').toBeGreaterThan(0)
+
+  // A second question in the same chat: its figures are numbered on from the first answer's, not from 1 again.
+  await page.getByRole('textbox', { name: 'Message Inhouse' }).fill('Show me one of each diagram type')
+  await page.keyboard.press('Enter')
+  await expect(log(page)).not.toHaveAttribute('aria-busy', 'true', { timeout: 30_000 })
+  await expect(cards).toHaveCount(2 * PROMPT_DIAGRAM_TYPES.length)
+  for (let i = 0; i < 2 * PROMPT_DIAGRAM_TYPES.length; i++) {
+    await expect(cards.nth(i).getByRole('region', { name: /^Diagram \d+$/ })).toHaveAttribute('aria-label', `Diagram ${i + 1}`, { timeout: 30_000 })
+  }
+})
+
 // Round 3 (GPT, High): a figure the frame was made to send (the test's script stands in for one that ran there) that
 // tries to cover the page: an app class on its root (`fixed inset-0 z-50`), a fixed position, a huge shadow and a
 // scaled-up shape. tidySvg drops the root's classes and those declarations and prefixes every other class, and the card
