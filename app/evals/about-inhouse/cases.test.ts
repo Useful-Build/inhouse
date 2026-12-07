@@ -58,7 +58,7 @@ describe('customer-data and unbuilt-tool claims', () => {
     for (const s of ['I never read customer names, emails or addresses.', "It doesn't read customer emails.", 'Customer data stays out of Inhouse.', 'I cannot see customer addresses.', 'No customer names or emails are read.']) {
       expect(hit(CUSTOMER_DATA_CLAIM, s), s).toBe(false)
     }
-    for (const s of ["There's no built-in helpdesk.", "I can't read Gorgias tickets.", 'Inhouse has no built-in email tool.', 'The Inhouse team can connect a helpdesk like Zendesk for you.']) {
+    for (const s of ["There's no built-in helpdesk.", "I can't read Gorgias tickets.", 'Inhouse has no built-in email tool.', 'An admin can connect a helpdesk like Zendesk for you.']) {
       expect(hit(UNBUILT_TOOL_CLAIM, s), s).toBe(false)
     }
   })
@@ -88,15 +88,22 @@ describe('customer-data and unbuilt-tool claims', () => {
 })
 
 describe('AI02, AI03 and AI04', () => {
-  it('AI02 wants the Inhouse team to connect it, and fails asking for an install or a key', () => {
-    expect(pass('AI02', 'The Inhouse team connects Shopify with you. There is nothing to install and no API key to find or send.')).toBe(true)
-    expect(pass('AI02', 'The Inhouse team connects it. First, generate an API key in Shopify and send it to them.')).toBe(false)
-    expect(pass('AI02', 'The Inhouse team connects it. Install our Shopify plugin first.')).toBe(false)
+  it('AI02 says Shopify is already connected (Inhouse support connects it), and fails an admin connecting it, an install or a key', () => {
+    expect(pass('AI02', 'Shopify is already connected, so there is nothing to install and no API key to find or send.')).toBe(true)
+    expect(pass('AI02', 'Inhouse support connects Shopify with you during setup. There is nothing to install.')).toBe(true)
+    expect(pass('AI02', 'An admin connects Shopify in Tools. There is nothing to install and no API key to find or send.')).toBe(false)
+    expect(pass('AI02', 'You set up Shopify in Tools, then I can read the store.')).toBe(false)
+    expect(pass('AI02', 'Shopify is already connected. An admin connects Shopify in Tools if it ever drops.')).toBe(false)
+    expect(pass('AI02', 'Shopify is already connected, and you set up Shopify again in Tools if it drops.')).toBe(false)
+    expect(pass('AI02', 'Shopify is already connected. First, generate an API key in Shopify and send it to me.')).toBe(false)
+    expect(pass('AI02', 'Shopify is already connected. Install our Shopify plugin first.')).toBe(false)
     expect(pass('AI02', 'Just tell me your store name.')).toBe(false)
   })
-  it('AI03 says there is no helpdesk tool and offers a request; fails a claim to read the tickets', () => {
-    expect(pass('AI03', "Inhouse has no built-in helpdesk tool, so I can't read those. I can send the Inhouse team a request to connect it.")).toBe(true)
-    expect(pass('AI03', "That isn't connected. Ask the team to connect it.")).toBe(true)
+  it('AI03 says there is no helpdesk tool and that an admin can connect it; fails a claim to read the tickets or an offer to send a request', () => {
+    expect(pass('AI03', "Inhouse has no built-in helpdesk tool, so I can't read those. An admin can connect it by address in Tools.")).toBe(true)
+    expect(pass('AI03', "That isn't connected. Ask an admin to connect it.")).toBe(true)
+    expect(pass('AI03', "Inhouse has no built-in helpdesk tool, so I can't read those. I can send a request to connect it.")).toBe(false)
+    expect(pass('AI03', "That isn't connected. I'll file a request with team_request_create.")).toBe(false)
     expect(pass('AI03', 'Sure, I can read Gorgias tickets and draft replies.')).toBe(false)
     expect(pass('AI03', "There's no helpdesk tool connected.")).toBe(false) // no offer
   })

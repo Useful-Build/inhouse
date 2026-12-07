@@ -166,7 +166,6 @@
   --app-window-center: calc(50% + var(--app-side-offset) / 2);
   --app-window-sm: min(420px, calc(100vw - var(--app-side-offset) - 40px));   /* a question (Confirm), a short notice */
   --app-window-md: min(600px, calc(100vw - var(--app-side-offset) - 40px));   /* Help */
-  --app-window-form: min(720px, calc(100vw - var(--app-side-offset) - 32px));  /* a form with a row of tiles (the team window), 16px clear each side */
   --app-window-lg: min(960px, calc(100vw - var(--app-side-offset) - 40px));   /* the file viewer, the review window */
   --app-window-xl: min(1120px, calc(100vw - var(--app-side-offset) - 40px));  /* the trace */
   --app-window-top: 6vh;
@@ -226,7 +225,6 @@
   --app-grid-cards-sm: repeat(auto-fill, minmax(min(216px, 100%), 1fr));   /* Library: 216px keeps main's column count now the page padding is 32px, so names and tiles stay even */
   --app-grid-cards: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
   --app-grid-cards-lg: repeat(auto-fill, minmax(min(360px, 100%), 1fr));   /* Tools, Skills, Usage */
-  --app-grid-cards-wide: repeat(auto-fill, minmax(min(420px, 100%), 1fr)); /* Today's Needs you cards: two columns at page-wide */
   --app-grid-library-list: minmax(0, 2.6fr) 52px minmax(0, 1fr) 72px 136px;
   --app-grid-usage-totals: repeat(auto-fit, minmax(130px, 1fr));
   --app-grid-trace-stats: repeat(auto-fit, minmax(110px, 1fr));
@@ -250,7 +248,6 @@
   /* PR 6: Library */
   --app-card-meta: 2lh;           /* two lines of a file card's "from" line (read off the line's own height) */
   --app-preview-dim: 1;           /* a file preview's brightness: a white page or poster is dimmed in dark */
-  --app-today-status: 2lh;        /* two lines of a Today card's status, so footers line up across a row */
   --app-cite-raise: 2px;          /* a citation chip sits a little above the baseline */
 
   /* type: page and window heads, stats, prose */
@@ -397,7 +394,6 @@
   --container-activity-panel: var(--app-activity-panel);
   --container-window-sm: var(--app-window-sm);
   --container-window-md: var(--app-window-md);
-  --container-window-form: var(--app-window-form);
   --container-window-lg: var(--app-window-lg);
   --container-window-xl: var(--app-window-xl);
   --inset-window: var(--app-window-top);
@@ -445,7 +441,6 @@
   --spacing-viewer-image: var(--app-viewer-image);
   --spacing-card-name: var(--app-card-name);
   --spacing-card-meta: var(--app-card-meta);
-  --spacing-today-status: var(--app-today-status);
   --spacing-safe-bottom: var(--app-safe-bottom);
   --spacing-composer-input: var(--app-composer-input-max);
   --inset-toast: var(--app-toast-bottom);
@@ -453,7 +448,6 @@
   --grid-template-columns-cards-sm: var(--app-grid-cards-sm);
   --grid-template-columns-cards: var(--app-grid-cards);
   --grid-template-columns-cards-lg: var(--app-grid-cards-lg);
-  --grid-template-columns-cards-wide: var(--app-grid-cards-wide);
   --grid-template-columns-library-list: var(--app-grid-library-list);
   --grid-template-columns-usage-totals: var(--app-grid-usage-totals);
   --grid-template-columns-trace-stats: var(--app-grid-trace-stats);

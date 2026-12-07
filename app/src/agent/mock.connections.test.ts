@@ -1,6 +1,6 @@
 // The demo's tools connected by address (the demo shows only what a brand's people see). Ways it could break,
 // written first:
-//  - the Inhouse team's calls (detect, prepare, confirming tools) resolve in the demo, so a page that finds its way there shows a fake
+//  - the calls that set a tool up (detect, prepare, confirming tools) resolve in the demo, so a page that finds its way there shows a fake
 //    connection, or refuse with a notice the person didn't ask for, or with something the screen can't say in its own words;
 //  - the Admin's own step starts a sign-in, sends or keeps a key, or moves the sample connection on: it must refuse, and leave it as it was;
 //  - the list's summary (tools.json) and the page's read (connections.json) say different states, paths or changed counts, so the row and
@@ -16,16 +16,16 @@ const { AgentError } = await import('./types')
 
 const LARK = 'mcp:larkdesk'
 const LEDGER = 'mcp:ledgerline'
-const sample = connectionsRaw.connections as unknown as Record<string, { detail: { state: string; path: string; trusted: boolean; adminMaySignIn: boolean }; tools: { hidden: string | null; mode: string }[] }>
+const sample = connectionsRaw.connections as unknown as Record<string, { detail: { state: string; path: string; trusted: boolean }; tools: { hidden: string | null; mode: string }[] }>
 
-describe('the Inhouse team\'s calls are refused in the demo', () => {
+describe('the calls that set a tool up are refused in the demo', () => {
   it('detect, prepare and confirming tools reject with an unavailable AgentError, and no notice is sent', async () => {
     const a = new MockAgent()
     const sent: unknown[] = []
     a.onNotice(n => sent.push(n))
     const calls: [string, () => Promise<unknown>][] = [
       ['detect', () => a.connections.detect('https://mcp.example.com/mcp')],
-      ['prepare', () => a.connections.prepare({ slug: 'example', name: 'Example', about: '', adminMaySignIn: false, binding: { transport: 'connector', connector: 'example', settings: {} } })],
+      ['prepare', () => a.connections.prepare({ slug: 'example', name: 'Example', about: '', binding: { transport: 'connector', connector: 'example', settings: {} } })],
       ['confirmTools', () => a.connections.confirmTools(LARK, { generation: 1, ifRev: 1, tools: [{ name: 'a', defHash: '0'.repeat(64), mode: 'read' }] })],
     ]
     for (const [name, call] of calls) {
@@ -67,20 +67,20 @@ describe('the tools connected by address, as an Admin reads them', () => {
       const summary = t.details[id]!.connection!
       const read = await a.connections.read(id)
       const hidden = (await a.connections.tools(id)).tools.filter(x => x.hidden === 'changed').length
-      expect([summary.id, summary.state, summary.path, summary.trusted, summary.adminMaySignIn, summary.changed], id)
-        .toEqual([read.id, read.state, read.path, read.trusted, read.adminMaySignIn, hidden])
-      expect([read.state, read.path, read.trusted, read.adminMaySignIn], id).toEqual([sample[id]!.detail.state, sample[id]!.detail.path, sample[id]!.detail.trusted, sample[id]!.detail.adminMaySignIn])
+      expect([summary.id, summary.state, summary.path, summary.trusted, summary.changed], id)
+        .toEqual([read.id, read.state, read.path, read.trusted, hidden])
+      expect([read.state, read.path, read.trusted], id).toEqual([sample[id]!.detail.state, sample[id]!.detail.path, sample[id]!.detail.trusted])
     }
   })
-  it('Larkdesk is live with one changed tool hidden and one write that asks first; Ledgerline waits for an Admin\'s sign-in and has no tools yet', async () => {
+  it('Larkdesk is live with one changed tool hidden and one write that asks first; Ledgerline waits for a sign-in and has no tools yet', async () => {
     const a = new MockAgent()
     const lark = await a.connections.tools(LARK)
     expect(lark.tools.map(x => [x.name, x.mode, x.hidden])).toEqual([['search_tickets', 'read', null], ['get_customer', 'read', null], ['close_ticket', 'write', null], ['update_ticket', 'write', 'changed']])
-    // The changed one no longer matches what the Inhouse team confirmed; the rest do.
+    // The changed one no longer matches what an Admin confirmed; the rest do.
     expect(lark.tools.map(x => x.confirmedHash === x.defHash)).toEqual([true, true, true, false])
     expect(lark.tools.every(x => /^[0-9a-f]{64}$/.test(x.defHash))).toBe(true)
     const ledger = await a.connections.read(LEDGER)
-    expect([ledger.state, ledger.adminMaySignIn, ledger.list]).toEqual(['waiting_signin', true, null])
+    expect([ledger.state, ledger.list]).toEqual(['waiting_signin', null])
     expect((await a.connections.tools(LEDGER)).tools).toEqual([])
     // The login page's host is named before anyone leaves: both are .example, never a real site.
     for (const c of [await a.connections.read(LARK), ledger]) {

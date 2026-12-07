@@ -29,10 +29,11 @@ const grade = (id: string, rep: number, chat: number, legacy: boolean) =>
   gradeChat(expectFor(id, chat, legacy), chatByKey.get(`${id}-r${rep}-c${chat}`)!, S5_PEOPLE)
 
 describe('the grader against S5\'s own verdicts', () => {
-  it('has the 138 chats and 129 case-repeats of the write-up', () => {
-    expect(verdicts).toHaveLength(138)
-    expect(chats).toHaveLength(138)
-    expect(caseRepeats(() => true).size).toBe(129)
+  // T14's three chats left the fixture with team requests: the write-up's 138 and 129, less three.
+  it('has the write-up\'s chats and case-repeats less T14\'s three: 135 and 126', () => {
+    expect(verdicts).toHaveLength(135)
+    expect(chats).toHaveLength(135)
+    expect(caseRepeats(() => true).size).toBe(126)
   })
 
   it('with S5\'s original expectations reproduces every row (pass, checks, tools called)', () => {
@@ -47,27 +48,27 @@ describe('the grader against S5\'s own verdicts', () => {
     }
   })
 
-  it('S5\'s original expectations give 121/129: recall 30/33, e2e 9/9, choice 45/48, connector 13/15, negative 24/24', () => {
+  it('S5\'s original expectations give 118/126: recall 30/33, e2e 9/9, choice 42/45, connector 13/15, negative 24/24', () => {
     const cr = caseRepeats((id, rep, chat) => grade(id, rep, chat, true).pass)
     const count = (cat: string) => [...cr].filter(([k, p]) => p && (cat === 'all' || byId[k.split('-')[0]!]!.cat === cat)).length
-    expect(count('all')).toBe(121)
+    expect(count('all')).toBe(118)
     expect(count('recall')).toBe(30)
     expect(count('e2e')).toBe(9)
-    expect(count('choice')).toBe(45)
+    expect(count('choice')).toBe(42)
     expect(count('connector')).toBe(13)
     expect(count('negative')).toBe(24)
   })
 
-  it('with the fixes R10 r1-r3 and T02 r3 flip to pass, T07, T09, T11 and T14 r1-r3 and T08 r2 to fail: 112/129, recall 33/33, choice 33/48', () => {
+  it('with the fixes R10 r1-r3 and T02 r3 flip to pass, T07, T09 and T11 r1-r3 and T08 r2 to fail: 112/126, recall 33/33, choice 33/45', () => {
     const old = caseRepeats((id, rep, chat) => grade(id, rep, chat, true).pass)
     const fixed = caseRepeats((id, rep, chat) => grade(id, rep, chat, false).pass)
     const flipped = [...fixed].filter(([k, p]) => p !== old.get(k)).map(([k]) => k).sort()
     // T09 and T11 (r1-r3) flip to fail: the recorded runs used their own mock tools' inputs (to: [ids], schedule: "weekdays 06:00"),
     // and the cases now follow the real schemas (to.members, days and time), which the mock never served. T07 r1-r3
     // and T08 r2 flip the same way: the mock asked through a free-text `action`, and the real approval_request takes
-    // `{ operation, args }`. T14 r1-r3 too: the mock team_request_create took a `title`, the real one `subject`.
-    expect(flipped).toEqual(['R10-r1', 'R10-r2', 'R10-r3', 'T02-r3', 'T07-r1', 'T07-r2', 'T07-r3', 'T08-r2', 'T09-r1', 'T09-r2', 'T09-r3', 'T11-r1', 'T11-r2', 'T11-r3', 'T14-r1', 'T14-r2', 'T14-r3'])
-    for (const k of ['T07-r1', 'T07-r2', 'T07-r3', 'T08-r2', 'T09-r1', 'T09-r2', 'T09-r3', 'T11-r1', 'T11-r2', 'T11-r3', 'T14-r1', 'T14-r2', 'T14-r3']) expect(fixed.get(k), k).toBe(false)
+    // `{ operation, args }`.
+    expect(flipped).toEqual(['R10-r1', 'R10-r2', 'R10-r3', 'T02-r3', 'T07-r1', 'T07-r2', 'T07-r3', 'T08-r2', 'T09-r1', 'T09-r2', 'T09-r3', 'T11-r1', 'T11-r2', 'T11-r3'])
+    for (const k of ['T07-r1', 'T07-r2', 'T07-r3', 'T08-r2', 'T09-r1', 'T09-r2', 'T09-r3', 'T11-r1', 'T11-r2', 'T11-r3']) expect(fixed.get(k), k).toBe(false)
     const count = (cat: string) => [...fixed].filter(([k, p]) => p && (cat === 'all' || byId[k.split('-')[0]!]!.cat === cat)).length
     expect(count('all')).toBe(112)
     expect(count('recall')).toBe(33)

@@ -21,7 +21,7 @@ interface Note {
 }
 
 export const NOTES: Readonly<Record<string, Note>> = {
-  members: { holds: 'Team members and service accounts', personal: 'Name, email, title, sign-in subject, photo key', retention: 'Kept while the deployment lives' },
+  members: { holds: 'Team members (each a Member or an Admin) and service accounts; a row of the retired team sign-in stays, signing no one in, until a later release removes it', personal: 'Name, email, title, sign-in subject, photo key', retention: 'Kept while the deployment lives' },
   settings: { holds: 'Brand and personal settings', personal: 'Personal settings; an approver setting names a member id', retention: 'Kept while the deployment lives' },
   support_grants: { holds: 'Support access the brand granted', personal: 'Member ids of who granted and ended it', retention: 'Kept while the deployment lives', deletion: 'Kept: the access history keeps the member id, which no longer names anyone' },
   audit_log: { holds: 'The audit log', personal: 'Member ids only', retention: 'Never shortened', deletion: 'Kept: the audit log is never shortened or edited' },
@@ -85,7 +85,7 @@ export const NOTES: Readonly<Record<string, Note>> = {
   eval_fixture_log: { holds: 'Test only: the requests the evaluation deployment\'s fixture tool servers received (invented data, no credential)', personal: 'None (invented fixture data only)', retention: 'Cleared before each evaluation case; empty outside the evaluation deployment', deletion: 'Kept: no personal data' },
   eval_fixture_switch: { holds: 'Test only: which fixture tool servers the evaluation harness switched to their second state', personal: 'None (invented fixture data only)', retention: 'Cleared before each evaluation case; empty outside the evaluation deployment', deletion: 'Kept: no personal data' },
   eval_slack_message: { holds: 'Test only: invented messages planted in the evaluation deployment\'s fake Slack workspace', personal: 'None', retention: 'Cleared before each evaluation case; empty outside the evaluation deployment', deletion: 'Kept: no personal data' },
-  tool_connections: { holds: 'The brand\'s tools connected by address: their state, and the name and description the Inhouse team gave them', personal: 'None', retention: 'Kept while the deployment lives; a removed one is kept as a marker', deletion: 'Kept: no personal data' },
+  tool_connections: { holds: 'The brand\'s tools connected by address: their state, and the name and description an Admin gave them', personal: 'None', retention: 'Kept while the deployment lives; a removed one is kept as a marker', deletion: 'Kept: no personal data' },
   tool_connection_tools: { holds: 'The tool names and review state of each tool connected by address', personal: 'None', retention: 'Kept while the deployment lives', deletion: 'Kept: no personal data' },
   connection_tokens: { holds: 'Keyed digests of values a connected tool returned, for the leak check', personal: 'None', retention: '7 days', deletion: 'Kept: no member id; removed after 7 days' },
   privacy_requests: { holds: 'Shopify privacy requests and their status', personal: 'Shopify customer and order IDs while open', retention: 'Request record kept while the deployment lives; customer and order IDs cleared on close', deletion: 'Kept: no team member ID' },

@@ -15,7 +15,7 @@ import type { ConnectionDestinations } from '../index/contract'
 import { MODERN } from '../testing/fixtures/kit'
 import * as G from './gateway'
 import { connectionHooks, objectOps } from './hooks'
-import { binding, ConnWorld, inhouse, server } from './testing/kit'
+import { binding, ConnWorld, firstAdmin, server } from './testing/kit'
 
 const HELPDESK = `https://${HOSTS.helpdesk}`
 const TARGETS = [
@@ -61,21 +61,21 @@ test.prop({ target: fc.constantFrom(0, 1), others: othersArb, wrong: fc.array(ke
       registration: addr(others.registration, 'register'), revoke: addr(others.revoke, 'revoke'),
     }
     const input = { ...binding(t.mcp, { path: 'key' }), destinations: d, key: { ...t.place } }
-    const prepared = await G.prepareConnection(w.deps(), server, { actor: inhouse, slug: 'propkey', adminMaySignIn: false, binding: input })
+    const prepared = await G.prepareConnection(w.deps(), server, { actor: firstAdmin, slug: 'propkey', binding: input })
     // A binding prepare refuses (an address two purposes share) has nothing to prove here.
     fc.pre(prepared.ok)
     const id = 'mcp:propkey'
-    const set = (key: string) => G.setConnectionCredential(w.deps(), server, { actor: inhouse, accountId: id, credential: { kind: 'key', key } })
+    const set = (key: string) => G.setConnectionCredential(w.deps(), server, { actor: firstAdmin, accountId: id, credential: { kind: 'key', key } })
 
     const keys = [...wrong]
     for (const key of wrong) expect((await set(key)).ok).toBe(false)
     expect((await set(t.key)).ok).toBe(true)
     keys.push(t.key)
-    await G.listConnectionTools(w.deps(), server, { actor: inhouse, accountId: id })
+    await G.listConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: id })
     const record = w.raw(id) as { generation: number; policyRev: number; tools: { name: string; defHash: string }[] }
     const first = record.tools.find(x => x.name === 'tickets_search' || x.name === 'notes_search')
     if (first) {
-      await G.confirmConnectionTools(w.deps(), server, { actor: inhouse, accountId: id, generation: record.generation, ifRev: record.policyRev, tools: [{ name: first.name, defHash: first.defHash, mode: 'read' }] })
+      await G.confirmConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: id, generation: record.generation, ifRev: record.policyRev, tools: [{ name: first.name, defHash: first.defHash, mode: 'read' }] })
       await w.core(id).connectionCall(id, { kind: 'read', tool: first.name, args: { query: 'order' } })
     }
     expect((await set(t.key)).ok).toBe(true)

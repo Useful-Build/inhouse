@@ -1,5 +1,7 @@
 # 0030. M6 "lab, then house", and proactive mode (M5) dropped
 
+> **Superseded in part by [0032](0032-one-door-two-roles.md), 2026-12-06.** Where it says only the Inhouse team connects a tool, read: an Admin does, because the team actor is gone. The M6 and proactive decisions are unchanged. The record below is kept as it was.
+
 - Status: accepted, 2026-12-02
 - Amends: [0026](0026-one-agent-replaces-watch-act-run.md) (the Proactive switch, the proactive budget and proactive runs are gone; one control is left, permission prompts)
 - Plan: [master plan](../plans/2026-11-24-master-plan.md) sections 4.7, 7 (M5, M6), 8 and 9

@@ -9,8 +9,9 @@
 //  4. the restore reads `restored` before the confirm, or the confirm writes no audit line or two;
 //  5. a line by a member added after the backup (no member row in the restored database) blocks the restore or is
 //     dropped, or its placeholder row can sign in, keeps anything of the person's, or is written (or audited) twice;
-//  6. (review M4) a member removed or demoted after the backup has their old access back, and can approve the confirm;
-//  7. (review M3) the confirm takes a self-asserted actor, or records no approving Admin;
+//  6. (review M4) a member removed or demoted after the backup has their old access back, and can run or approve the
+//     confirm;
+//  7. (review M3) the confirm takes an actor who isn't an active Admin, or records no approving Admin;
 //  8. (review L1) a confirm whose record write failed leaves a line that makes every later reconcile refuse;
 //  9. (review M2) the switch goes ahead after the live database logged a deletion or an audit line the restore missed.
 // The Durable Object's point-in-time recovery doesn't run locally (Cloudflare's PITR API is not supported in local
@@ -25,6 +26,7 @@ import { openStores } from '../../../server/db/stores.ts'
 import type { PersonDataAnswer } from '../../../server/do/brand-agent/ports.ts'
 import { memberStore } from '../../../server/db/members.ts'
 import { seedBrand } from '../../../server/seed/seed.ts'
+import { retiredKindRow } from '../../../server/testing/retired-kind.ts'
 import { writeLogEntry } from '../../delete/log.ts'
 import { planPersonDeletion, runPersonDeletion } from '../../delete/person.ts'
 import { addLine, addPerson, addPhoto, addSetting } from '../../delete/test-support.ts'
@@ -71,7 +73,7 @@ async function deletePerson(memberId: string, atMs: number): Promise<void> {
   expect(await rpc().personData({ personId: memberId, mode: 'delete' })).toHaveProperty('counts')
 }
 
-let ids: { admin: string; dana: string; leo: string; inhouse: string; ana: string; kai: string }
+let ids: { admin: string; dana: string; leo: string; retired: string; ana: string; kai: string }
 let record: RestoreRecord
 let backupMaxId: number
 let laterLines: Record<string, unknown>[]
@@ -88,7 +90,7 @@ beforeAll(async () => {
   // Ana and Kai are Admins at the backup; after it Ana is removed and Kai demoted.
   const ana = (await addPerson(e.DB, { role: 'admin', status: 'active' }, seeded.members.admin, T)).id
   const kai = (await addPerson(e.DB, { role: 'admin', status: 'active' }, seeded.members.admin, T)).id
-  ids = { admin: seeded.members.admin, dana: seeded.members.dana, leo: seeded.members.leo, inhouse: seeded.members.inhouse, ana, kai }
+  ids = { admin: seeded.members.admin, dana: seeded.members.dana, leo: seeded.members.leo, retired: await retiredKindRow(e.DB, { subject: 'sub-retired', email: 'ops@inhouse.example.test', nowMs: T }), ana, kai }
   for (const id of [ids.dana, ids.leo]) {
     await addSetting(e.DB, id, 'mine', id, T)
     await agentRows(id)
@@ -135,7 +137,7 @@ it('imports, then the restored database still holds Dana as she was at the backu
 })
 
 it('a confirm before the reconcile refuses, and the record stays unreconciled', async () => {
-  expect(await confirm(B + 55, ids.inhouse, ids.admin)).toMatchObject({ refused: 'not_reconciled: audit' })
+  expect(await confirm(B + 55, ids.admin, ids.admin)).toMatchObject({ refused: 'not_reconciled: audit' })
   expect((await readRecord(e.FILES, record.restoreId)).record).toMatchObject({ status: 'restored_unreconciled', reconcile: null })
 })
 
@@ -184,29 +186,30 @@ it('reconciles: the audit lines come back once with their ids, and Dana stays go
   expect(await e.RESTORE_DB.prepare('SELECT COUNT(*) AS n FROM members WHERE id = ?').bind(nia).first()).toEqual({ n: 1 })
 })
 
-it('the confirm takes an Inhouse operator as actor and an active Admin as approver, never a removed or demoted one', async () => {
-  // The actor must be an Inhouse operator, not an Admin asserting themselves (M3).
-  expect(await confirm(B + 70, ids.admin, ids.admin)).toMatchObject({ refused: 'not_inhouse' })
-  for (const approver of [ids.dana, ids.ana, ids.kai, nia, ids.inhouse]) expect(await confirm(B + 71, ids.inhouse, approver), approver).toMatchObject({ refused: 'not_admin' })
+it('the confirm takes an active Admin as actor and as approver, never a removed or demoted one or a retired team row', async () => {
+  for (const other of [ids.dana, ids.ana, ids.kai, nia, ids.retired, SYSTEM_MEMBER_ID]) {
+    expect(await confirm(B + 70, other, ids.admin), other).toMatchObject({ refused: 'not_admin' })
+    expect(await confirm(B + 71, ids.admin, other), other).toMatchObject({ refused: 'not_admin' })
+  }
   expect((await readRecord(e.FILES, record.restoreId)).record.status).toBe('restored_unreconciled')
 })
 
 it('a confirm whose record write failed leaves its line, and a re-reconcile and confirm finish with that one line (L1)', async () => {
   // A bucket whose record put fails: the line is written, the record isn't.
   const failingPut = { get: e.FILES.get.bind(e.FILES), list: e.FILES.list.bind(e.FILES), put: () => Promise.reject(new Error('R2 down (test)')) } as unknown as R2Bucket
-  await expect(confirm(B + 72, ids.inhouse, ids.admin, failingPut)).rejects.toThrow('R2 down')
+  await expect(confirm(B + 72, ids.admin, ids.admin, failingPut)).rejects.toThrow('R2 down')
   const lines = async () => (await e.RESTORE_DB.prepare("SELECT id, actor_id, args_json FROM audit_log WHERE action = 'restore.confirmed'").all<{ id: number }>()).results
   expect(await lines()).toHaveLength(1)
   const again = await reconcile(deps())
   expect(again).toHaveProperty('ok')
-  const done = await confirm(B + 80, ids.inhouse, ids.admin)
+  const done = await confirm(B + 80, ids.admin, ids.admin)
   if (!('ok' in done)) throw new Error(done.refused)
-  expect(done.ok).toMatchObject({ status: 'restored', reconciled: true, reconcile: { confirm: { actorId: ids.inhouse, approvedBy: ids.admin } } })
+  expect(done.ok).toMatchObject({ status: 'restored', reconciled: true, reconcile: { confirm: { actorId: ids.admin, approvedBy: ids.admin } } })
   expect(done.ok.d1.derived.every(d => d.state === 'rebuilt')).toBe(true)
   const [line] = await lines()
-  expect(await lines()).toEqual([{ id: done.ok.reconcile?.confirm?.auditId, actor_id: ids.inhouse, args_json: JSON.stringify({ restoreId: record.restoreId, backupId: record.backup.backupId, approvedBy: ids.admin }) }])
+  expect(await lines()).toEqual([{ id: done.ok.reconcile?.confirm?.auditId, actor_id: ids.admin, args_json: JSON.stringify({ restoreId: record.restoreId, backupId: record.backup.backupId, approvedBy: ids.admin }) }])
   expect(line.id).toBe(done.ok.reconcile?.confirm?.auditId)
-  expect(await confirm(B + 90, ids.inhouse, ids.admin)).toEqual(done)
+  expect(await confirm(B + 90, ids.admin, ids.admin)).toEqual(done)
   // A restored record is never reconciled again.
   expect(await reconcile(deps())).toMatchObject({ refused: 'not_reconcilable: restored' })
 })

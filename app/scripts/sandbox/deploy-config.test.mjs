@@ -20,7 +20,7 @@ import { ACCOUNT, APP_DIR, ZONE, app } from './test-support.mjs'
 
 const ENV = { CF_SANDBOX_ACCOUNT_ID: ACCOUNT, SBX_ZONE: ZONE }
 const JWKS = { keys: [{ kty: 'RSA', n: 'abc', e: 'AQAB', kid: '0011223344556677', alg: 'RS256', use: 'sig' }] }
-const TEST_ACCESS = '{"teamDomain":"https://test-issuer.invalid","apps":[{"name":"brand","origin":"http://brand.localhost:8787","aud":"b1a2c3d4e5f60718293a4b5c6d7e8f90b1a2c3d4e5f60718293a4b5c6d7e8f90"},{"name":"inhouse","origin":"http://inhouse.localhost:8787","aud":"0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"}],"serviceTokens":{"monitor-test-client.access":"monitor","smoke-test-client.access":"smoke"}}'
+const TEST_ACCESS = '{"teamDomain":"https://test-issuer.invalid","origin":"http://brand.localhost:8787","aud":"b1a2c3d4e5f60718293a4b5c6d7e8f90b1a2c3d4e5f60718293a4b5c6d7e8f90","serviceTokens":{"monitor-test-client.access":"monitor","smoke-test-client.access":"smoke"}}'
 
 /** The vite plugin's generated wrangler.json for the test build, as `vite build --mode product-test` writes it. */
 const generated = () => ({
@@ -112,7 +112,7 @@ describe('config.mjs writes PR 12\'s deploy folder (failures 2, 4)', () => {
       version_metadata: { binding: 'CF_VERSION_METADATA' },
       vars: {
         INHOUSE_TEST_BUILD: '1',
-        INHOUSE_ACCESS: '{"teamDomain":"https://test-issuer.invalid","apps":[{"name":"brand","origin":"https://inhouse-sbx-pr12-brand.zone.example.test","aud":"b1a2c3d4e5f60718293a4b5c6d7e8f90b1a2c3d4e5f60718293a4b5c6d7e8f90"},{"name":"inhouse","origin":"https://inhouse-sbx-pr12-team.zone.example.test","aud":"0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"}],"serviceTokens":{"monitor-test-client.access":"monitor","smoke-test-client.access":"smoke"}}',
+        INHOUSE_ACCESS: '{"teamDomain":"https://test-issuer.invalid","origin":"https://inhouse-sbx-pr12-brand.zone.example.test","aud":"b1a2c3d4e5f60718293a4b5c6d7e8f90b1a2c3d4e5f60718293a4b5c6d7e8f90","serviceTokens":{"monitor-test-client.access":"monitor","smoke-test-client.access":"smoke"}}',
         AUDIT_HASH_KEY: 'test-only-audit-hash-key-not-a-secret',
         TEST_ISSUER_JWKS: JSON.stringify(JWKS),
       },
@@ -131,7 +131,6 @@ describe('config.mjs writes PR 12\'s deploy folder (failures 2, 4)', () => {
       account_id: ACCOUNT,
       routes: [
         { pattern: 'inhouse-sbx-pr12-brand.zone.example.test', custom_domain: true },
-        { pattern: 'inhouse-sbx-pr12-team.zone.example.test', custom_domain: true },
       ],
     })
     assert.deepEqual(read(join(out, 'migrate/wrangler.json')), {
@@ -206,6 +205,11 @@ describe('config.mjs copies only the exact file list (failure 1)', () => {
 describe('config.mjs and the lock (failures 3, 5)', () => {
   const cases = [
     ['a build that isn\'t the test build', c => { delete c.vars.INHOUSE_TEST_BUILD }, /not a test build/],
+    ['a build whose INHOUSE_ACCESS is the retired two-app shape', c => {
+      const { origin, aud, ...rest } = JSON.parse(c.vars.INHOUSE_ACCESS)
+      c.vars.INHOUSE_ACCESS = JSON.stringify({ ...rest, apps: [{ name: 'brand', origin, aud }] })
+    }, /not the one app/],
+    ['a build whose INHOUSE_ACCESS is not an object', c => { c.vars.INHOUSE_ACCESS = 'null' }, /not the one app/],
     ['a service binding the build added', c => { c.services = [{ binding: 'LIVE', service: 'live-product' }] }, /services is set/],
     ['an AI binding', c => { c.ai = { binding: 'AI' } }, /ai is set/],
     ['two D1 bindings', c => { c.d1_databases.push({ binding: 'DB2', database_name: 'x' }) }, /binds 2 D1 databases/],

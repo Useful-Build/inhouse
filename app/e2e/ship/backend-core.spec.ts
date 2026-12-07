@@ -1,5 +1,5 @@
 // Ship spec for the backend core: sign in, see your own name and role, change a setting, reload and it's there, the
-// audit log shows it, a photo, a Member's limits, two tabs in conflict, the support grant, an invite and a refused
+// audit log shows it, a photo, a Member's limits, two tabs in conflict, an invite and a refused
 // person. S1 to S9 run on the TEST BUILD (`ship.yml` with build=test): the test issuer signs each seeded person in
 // (e2e/support/clients/real.ts), so nothing here is a secret and no run touches a house or brand account.
 // S10 (the demo preview is unchanged) is NOT in this file: the test build has no demo to open. It is a separate run, P1's whole
@@ -8,14 +8,13 @@
 // Recorded at 1440x900 and 390x844. After the first load every page is opened through the UI, as a person would (the
 // account menu, then Settings; on a phone the sidebar is the drawer behind Menu).
 //
-// Phone: team pages are read-only there, so there is no Grant, End now or Remove button. S7's grant and end and S9's
-// removal call the same routes from the Admin's page on `ship-phone`, and every check of what the person then sees is in
-// the browser as on desktop.
+// Phone: team pages are read-only there, so there is no Remove button. S9's removal calls the same route from the Admin's
+// page on `ship-phone`, and every check of what the person then sees is in the browser as on desktop.
 //
 // Run (the ship workflow builds and serves the test build itself):
 //   gh workflow run ship.yml -f pr=<number> -f spec=backend-core.spec.ts -f build=test
 // Locally, after `npm run build:product-test` (heavy lock), with the test build served as ship.yml serves it:
-//   SHIP=1 BASE_URL=http://brand.localhost:8787 TEST_BUILD_INHOUSE_URL=http://inhouse.localhost:8787 TEST_ISSUER_PRIVATE_JWK_FILE=<key file>
+//   SHIP=1 BASE_URL=http://brand.localhost:8787 TEST_ISSUER_PRIVATE_JWK_FILE=<key file>
 //   PHONE=1 npx playwright test e2e/ship/backend-core.spec.ts --project=ship-desktop --project=ship-phone
 //
 // The desktop and the phone project share one local database, so every scenario starts from whatever the last one left:
@@ -25,7 +24,7 @@ import { readFile } from 'node:fs/promises'
 import type { Browser, BrowserContext, Page } from '@playwright/test'
 import { AUDIT_CSV_HEADER } from '../../shared/csv.ts'
 import { parseCsv } from '../api/kit.ts'
-import { inhouse, originFor, people, signInAs } from '../support/clients/real.js'
+import { originFor, people, signInAs } from '../support/clients/real.js'
 import type { Who } from '../support/clients/real.js'
 import { appOrigin, expect, signIn, test } from '../support/test-build/index.js'
 
@@ -103,38 +102,12 @@ async function newContext(browser: Browser, label: string, headers?: Record<stri
   return context
 }
 
-/** A new page for a seeded person, on their app, loaded. */
-async function pageFor(browser: Browser, who: Who, label: string): Promise<{ context: BrowserContext; page: Page }> {
-  const context = await newContext(browser, label)
-  const page = await context.newPage()
-  await openAs(context, page, who)
-  return { context, page }
-}
-
 /** A new page for someone who isn't seeded (the test issuer mints any subject; its email is `<subject>@example.test`), on the brand app. */
 async function pageForSubject(browser: Browser, subject: string, label: string): Promise<Page> {
-  const context = await newContext(browser, label, await signIn(subject, 'brand'))
+  const context = await newContext(browser, label, await signIn(subject))
   const page = await context.newPage()
-  await page.goto(`${appOrigin('brand')}/`)
+  await page.goto(`${appOrigin()}/`)
   return page
-}
-
-/** Every audit line of the three kinds S7 looks for, counted through the API (all pages). */
-async function auditCounts(page: Page) {
-  const counts = { gave: 0, looked: 0, ended: 0 }
-  let cursor: string | null = null
-  do {
-    const r = await api(page, 'GET', `/api/audit?limit=100${cursor === null ? '' : `&cursor=${encodeURIComponent(cursor)}`}`)
-    expect(r.status).toBe(200)
-    for (const line of r.json.items as { what: string; detail: string }[]) {
-      if (line.what === 'gave the Inhouse team access') counts.gave++
-      // Only the reads of the audit log Alex opened (a grant also covers his other reads of brand data).
-      else if (line.what === 'looked at brand data' && line.detail === 'The audit log') counts.looked++
-      else if (/^ended the Inhouse team.s access$/.test(line.what)) counts.ended++
-    }
-    cursor = r.json.nextCursor
-  } while (cursor !== null)
-  return counts
 }
 
 /** Every member, through every page of the list. */
@@ -192,11 +165,11 @@ async function pickZone(page: Page, zone: Zone, status = 200) {
 
 /** Opens the Invite window and sends it. */
 async function invite(page: Page, who: { name: string; email: string }) {
-  await main(page).getByRole('button', { name: 'Invite', exact: true }).click()
-  const win = page.getByRole('dialog', { name: 'Invite someone' })
+  await main(page).getByRole('button', { name: 'Invite member', exact: true }).click()
+  const win = page.getByRole('dialog', { name: 'Invite a member' })
   await win.getByLabel('Name', { exact: true }).fill(who.name)
   await win.getByLabel('Work email').fill(who.email)
-  await win.getByRole('button', { name: 'Invite', exact: true }).click()
+  await win.getByRole('button', { name: 'Send invite', exact: true }).click()
   await expect(toast(page, `Invited ${who.name}.`)).toBeVisible()
 }
 
@@ -304,19 +277,19 @@ test('S5: As a Member, the team pages are read-only and an admin-only action isn
   await settingsPage(page, 'Your settings', 'General')
   await expect(main(page).getByRole('textbox', { name: 'Name', exact: true })).toBeEnabled()
   await expect(zoneBox(page)).toHaveCount(0)
-  await settingsPage(page, 'Team settings', 'Spending cap')
-  await expect(main(page).getByText('Monthly cap', { exact: true })).toBeVisible()
-  await expect(main(page).getByRole('textbox', { name: 'Monthly cap' })).toHaveCount(0)
+  await settingsPage(page, 'Team settings', 'Spending limits')
+  await expect(main(page).getByText('Monthly spending limit', { exact: true })).toBeVisible()
+  await expect(main(page).getByRole('textbox', { name: 'Monthly spending limit' })).toHaveCount(0)
   // The admin-only actions aren't offered: Invite, Remove and the support grant.
   await settingsPage(page, 'Team settings', 'Members')
   // First prove the list loaded (the seeded Admin and the Member themself are on it, and nothing failed), so the absences below mean something.
   await expect(main(page).getByText(people.admin.name, { exact: true })).toBeVisible()
   await expect(main(page).getByText(people.dana.name, { exact: true })).toBeVisible()
   await expect(page.getByRole('alert')).toHaveCount(0)
-  await expect(main(page).getByRole('button', { name: 'Invite', exact: true })).toHaveCount(0)
+  await expect(main(page).getByRole('button', { name: 'Invite member', exact: true })).toHaveCount(0)
   await expect(main(page).getByRole('button', { name: /^Remove / })).toHaveCount(0)
-  await settingsPage(page, 'Team settings', 'Data and access')
-  await expect(main(page).getByText('Where your data stays', { exact: true })).toBeVisible()
+  await settingsPage(page, 'Team settings', 'Data and privacy')
+  await expect(main(page).getByText('Data storage', { exact: true })).toBeVisible()
   await expect(main(page).getByText('Inhouse team access', { exact: true })).toHaveCount(0)
   // The audit log is brand data a Member may read and export (access matrix rows 19 and 20), so its download is offered.
   await settingsPage(page, 'Team settings', 'Audit log')
@@ -346,83 +319,6 @@ test('S6: Two tabs edit the same setting; the second save shows a conflict with 
   await expect(toast(second, `Someone changed this. It's now ${first.label}.`)).toBeVisible()
   // The second tab shows what the setting is now, not what it tried to save.
   await expect(zoneBox(second)).toHaveAttribute('aria-label', `Time zone: ${first.label}`)
-})
-
-test('S7: The Admin grants the Inhouse team support access; the Inhouse principal sees the audit log. After the grant ends, the audit log is refused, the technical settings and grants still load, and the audit log shows the grant and its end', async ({ browser, context, page, request }) => {
-  await openAs(context, page, 'admin')
-  // Start with no grant: one left by a failed run would make "Grant" a 409.
-  const open = await api(page, 'GET', '/api/grants')
-  expect(open.status).toBe(200)
-  for (const g of open.json.items.filter((x: { live: boolean }) => x.live)) expect((await api(page, 'POST', `/api/grants/${g.id}/end`, { ifRev: g.rev })).status).toBe(200)
-  // Earlier runs left their own lines in the log, so each kind is counted now and must grow by this run's.
-  const before = await auditCounts(page)
-  await settingsPage(page, 'Team settings', 'Data and access')
-  const access = row(page, 'Inhouse team access')
-  // Team pages are read-only on a phone, so the grant is given and ended through the same route the buttons call.
-  if (phone()) {
-    expect((await api(page, 'POST', '/api/grants', { hours: 1 })).status).toBe(201)
-    await page.reload()
-    await ready(page)
-    await settingsPage(page, 'Team settings', 'Data and access')
-  } else {
-    await access.getByRole('combobox', { name: /^Give access for/ }).click()
-    await page.getByRole('option', { name: '1 hour', exact: true }).click()
-    await access.getByRole('button', { name: 'Grant', exact: true }).click()
-  }
-  await expect(access).toContainText('Live until')
-
-  // The Inhouse team member, on the Inhouse app and in their own browser: the audit log is open to them while the grant is live.
-  const { context: alexContext, page: alex } = await pageFor(browser, 'inhouse', 'Inhouse team')
-  await expect(await accountMenu(alex)).toContainText('Inhouse team')
-  await closeMenu(alex)
-  await settingsPage(alex, 'Team settings', 'Audit log')
-  await expect(main(alex)).toContainText('gave the Inhouse team access')
-
-  // The Admin ends it (End now; the route the button calls on a phone).
-  if (phone()) {
-    const live = (await api(page, 'GET', '/api/grants')).json.items.find((g: { live: boolean }) => g.live)
-    expect((await api(page, 'POST', `/api/grants/${live.id}/end`, { ifRev: live.rev })).status).toBe(200)
-    await page.reload()
-    await ready(page)
-    await settingsPage(page, 'Team settings', 'Data and access')
-  } else await access.getByRole('button', { name: 'End now', exact: true }).click()
-  await expect(access).toContainText('Ended')
-
-  // The Inhouse team again (a fresh token: the first is minutes old by now): the audit log is refused, what the grant never covered still loads.
-  await signInAs(alexContext, 'inhouse')
-  await alex.reload()
-  await ready(alex)
-  await settingsPage(alex, 'Team settings', 'Audit log')
-  // The same page that listed the grant line a minute ago lists none: the client asks only when `me().can.viewAudit` is true, so the
-  // refusal shows as an empty log (no load error); the Worker's own answer is the 403 below.
-  await expect(main(alex)).toContainText('Nothing changed yet')
-  await expect(main(alex)).not.toContainText('gave the Inhouse team access')
-  await expect(main(alex).getByRole('button', { name: 'Download CSV' })).toHaveCount(0)
-  await settingsPage(alex, 'Team settings', 'Data and access')
-  await expect(row(alex, 'Inhouse team access')).toContainText('Ended')
-  // What the grant never covered still opens: the Inhouse agent page reads the technical settings, and the seeded host shows
-  // (Stage 1 M2-I: the product has no Stage and plan page). The list of websites shows it on any screen.
-  await settingsPage(alex, 'Team settings', 'Inhouse agent')
-  await expect(main(alex).getByRole('region', { name: 'Websites it may read', exact: true })).toContainText('example.com')
-  const sign = await signIn(inhouse.subject, 'inhouse')
-  const at = (path: string) => request.get(`${appOrigin('inhouse')}${path}`, { headers: sign })
-  expect((await at('/api/audit')).status()).toBe(403)
-  expect((await at('/api/grants')).status(), 'the grant list is baseline').toBe(200)
-  expect((await at('/api/settings/technical')).status(), 'technical settings are baseline').toBe(200)
-
-  // The Admin's audit log keeps the whole story: the grant, its use and its end, each one more than before.
-  await signInAs(context, 'admin')
-  await page.reload()
-  await ready(page)
-  const after = await auditCounts(page)
-  expect(after.gave, 'one grant line more').toBe(before.gave + 1)
-  expect(after.ended, 'one end line more').toBe(before.ended + 1)
-  expect(after.looked, 'the Inhouse team\'s opening of the audit log while it was live').toBeGreaterThan(before.looked)
-  await settingsPage(page, 'Team settings', 'Audit log')
-  // On the page: the newest line is the end (nothing else wrote after it), and the grant and its use are on it.
-  await expect(main(page).locator('div.py-4').first()).toContainText(new RegExp(`${people.admin.name} ended the Inhouse team.s access`))
-  await expect(main(page)).toContainText(`${people.admin.name} gave the Inhouse team access`)
-  await expect(main(page)).toContainText('looked at brand data')
 })
 
 test('S8: The Admin invites a person; their first sign-in lands as a Member with their name', async ({ browser, context, page }) => {
@@ -474,7 +370,7 @@ test('S9: A person who wasn\'t invited sees "You\'re not on this team". A remove
   }
 
   // Their very next request is refused, and the page says so.
-  expect((await request.get(`${appOrigin('brand')}/api/me`, { headers: await signIn(leaver.subject, 'brand') })).status()).toBe(403)
+  expect((await request.get(`${appOrigin()}/api/me`, { headers: await signIn(leaver.subject) })).status()).toBe(403)
   await theirs.reload()
   await expect(h1(theirs)).toHaveText("You're not on this team")
 })

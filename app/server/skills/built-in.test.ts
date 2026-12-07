@@ -60,7 +60,7 @@ describe('the built-in list', () => {
     const added = skills.find(s => s.name === 'weekly-stock')!
     expect(added).toEqual({ name: 'weekly-stock', description: 'Counts the stock each week.', body: '# Weekly stock\n\nCount it.', references: [] })
     const changes = { ...OUR_SKILL_CHANGES, 'weekly-stock': { changedOn: '2026-12-05', sha256: 'x' } }
-    expect(skillDefOf(added, changes)).toMatchObject({ n: 'weekly-stock', d: 'Counts the stock each week.', need: 0, by: 'Inhouse team', icon: 'auto_awesome' })
+    expect(skillDefOf(added, changes)).toMatchObject({ n: 'weekly-stock', d: 'Counts the stock each week.', need: 0, by: 'Inhouse', icon: 'auto_awesome' })
     expect(skillDefOf(added, changes)).not.toHaveProperty('mine')
   })
   it('fails loud for a file with no description, a name that is not its folder, a folder with no SKILL.md, or a skill with no date', () => {

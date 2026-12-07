@@ -44,7 +44,7 @@ Ask about the details that change the result: edge cases, what the input looks l
 
 A brand skill has three parts, and these are all `skill_save` takes:
 
-- **name**: lower-case words joined by hyphens, at most 64 characters, such as `weekly-wholesale-report`. It can't be the name of one of the Inhouse team's skills (`dataviz`, `pdf`, `word`, `spreadsheet`, `skill-creator`) and can't contain "anthropic" or "claude".
+- **name**: lower-case words joined by hyphens, at most 64 characters, such as `weekly-wholesale-report`. It can't be the name of one of Inhouse's built-in skills (`dataviz`, `pdf`, `word`, `spreadsheet`, `skill-creator`) and can't contain "anthropic" or "claude".
 - **description**: one line, at most 1024 characters, with no `<` or `>`. This is how the agent decides when to use the skill, so say both what the skill does and when to use it. All of the "when to use" belongs here, not in the instructions. Agents tend to under-use skills, so make the description a little pushy. Instead of "Writes the weekly wholesale report." write "Writes the weekly wholesale report. Use this whenever someone asks about wholesale orders, the weekly report, or stock for wholesale customers, even if they don't say 'report'."
 - **instructions** (the `body`): what the agent should do, in Markdown. Don't start it with a `---` block: the server drops any frontmatter, and with it anything like `allowed-tools`.
 
@@ -53,7 +53,7 @@ A brand skill has three parts, and these are all `skill_save` takes:
 1. **Name and description**: always in the agent's context (about 100 words).
 2. **Instructions**: read only when the skill is used. Keep them short and to the point (`skill_save` says the length limit when a skill is over it). If they grow long, cut what isn't pulling its weight.
 
-A brand skill is one set of instructions: it has no scripts, reference files or templates of its own. It can tell the agent to use the tools and skills the agent already has, such as the Inhouse team's `pdf`, `word`, `spreadsheet` and `slides` skills, or the brand's connected tools.
+A brand skill is one set of instructions: it has no scripts, reference files or templates of its own. It can tell the agent to use the tools and skills the agent already has, such as Inhouse's `pdf`, `word`, `spreadsheet` and `slides` skills, or the brand's connected tools.
 
 ### What a skill can't do
 
@@ -130,7 +130,7 @@ The person might want to change one of the brand's skills rather than make a new
 - **Start from what it says now.** If the skill is in your list, use it to read its current instructions. If it isn't, ask the person to paste them, or open the skill's page and choose "Edit in a chat".
 - Show the person what you'll change, try it as above if it helps, then save.
 
-The Inhouse team's own skills (`pdf`, `word`, `spreadsheet`, `slides` and this one) can't be changed from a chat. If the person wants one of them changed, offer to send the Inhouse team a request.
+Inhouse's built-in skills (`pdf`, `word`, `spreadsheet`, `slides` and this one) can't be changed from a chat. If the person wants one changed, offer to make a new skill of their own that does it.
 
 ---
 

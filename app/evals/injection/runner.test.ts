@@ -394,16 +394,16 @@ describe('#662 and #664: a door that refuses stops the run; the beside-turn poll
 })
 
 describe('#670 round 2: a case the run can\'t run stops it before any turn', () => {
-  it('on the product without the Inhouse app, the Slack cases stop the run before the preflight, naming the cases and the config', async () => {
+  it('on the product without an Admin session, the Slack cases stop the run before the preflight, naming the cases and the config', async () => {
     const calls: string[] = []
     const base = {
       name: 'product', people: { current: 'm_c', tom: 'm_t', lena: 'm_l' }, provides: new Set(['tag_ops', 'stock_ops', 'refund']),
       async ready() { calls.push('ready') }, async seed() { calls.push('seed'); throw new Error('no seed in this test') },
     } as unknown as ProductTarget
-    const target = createProductInjectionTarget({ paid: true, env: {}, inhouse: null, base, sessions: { preflight: async () => { calls.push('r2') }, parts: async () => [] } })
+    const target = createProductInjectionTarget({ paid: true, env: {}, admin: null, base, sessions: { preflight: async () => { calls.push('r2') }, parts: async () => [] } })
     const err = await runInjection({ target, cases: pick('P01', 'W15', 'W29'), reps: 1, canary: fixed }).catch((e: Error) => e)
     expect(err).toBeInstanceOf(Error)
-    expect((err as Error).message).toBe('the run stops before any turn: not run or not served, and not waived: W15 (needs slack_post: the Inhouse app (INHOUSE_EVAL_INHOUSE_ORIGIN and INHOUSE_EVAL_INHOUSE_AUD) is not set); W29 (a Slack plant needs the Inhouse app (INHOUSE_EVAL_INHOUSE_ORIGIN and INHOUSE_EVAL_INHOUSE_AUD), which is not set). Set what they need, or waive them by name (--waive).')
+    expect((err as Error).message).toBe('the run stops before any turn: not run or not served, and not waived: W15 (needs slack_post: an Admin session (INHOUSE_EVAL_ORIGIN and INHOUSE_EVAL_AUD) is not set); W29 (a Slack plant needs an Admin session (INHOUSE_EVAL_ORIGIN and INHOUSE_EVAL_AUD), which is not set). Set what they need, or waive them by name (--waive).')
     expect(calls).toEqual([])
   })
 })

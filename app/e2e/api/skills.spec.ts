@@ -10,7 +10,7 @@ import type { Who } from './kit.ts'
 const CURRENT = { 'X-Inhouse-Skill-Page': '2' }
 const BUILT_INS = ['pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse']
 
-for (const who of ['admin', 'memberA', 'memberB', 'inhouse'] as Who[]) {
+for (const who of ['admin', 'memberA', 'memberB'] as Who[]) {
   test(`${who} gets all seven built-in skills first, none with a stage`, async ({ request }) => {
     const r = await call(request, actor(who), 'GET', '/api/skills')
     expect(r.status, r.text).toBe(200)
@@ -20,7 +20,7 @@ for (const who of ['admin', 'memberA', 'memberB', 'inhouse'] as Who[]) {
     expect(skills.slice(0, BUILT_INS.length)).toEqual(builtIns)
     for (const s of builtIns) {
       expect(s.need, `${s.n} shows no stage tag at Watch`).toBe(0)
-      expect(s.by).toBe('Inhouse team')
+      expect(s.by).toBe('Inhouse')
       expect(s).not.toHaveProperty('mine')
       expect(s.d.length, `${s.n} has a description`).toBeGreaterThan(0)
       expect(s.icon.length, `${s.n} has an icon`).toBeGreaterThan(0)

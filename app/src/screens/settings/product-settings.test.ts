@@ -7,12 +7,14 @@
 //  3. the limits section keeps its "Approvals and limits" name with only the Spending cap left in it;
 //  4. Pause Inhouse agent is missing from the page that keeps the Spending cap (nothing else in the product can pause at
 //     Act or Run), or still sits on Run limits;
-//  5. the Brand name row is missing, writes under another key, or the delete request reads "for ." with no name, or the demo's
+//  5. the Brand name row is missing or writes under another key, the delete row offers a button instead of naming Inhouse
+//     support, or the demo's
 //     sidebar ignores a saved Brand name (the product reads it from `b:name`, the demo must too);
 //  6. a product deep link to a page the product leaves out renders that page for a frame before the redirect;
-//  7. a Member sees an enabled Pause button the server refuses (POST /api/pause and /api/resume: Admin and Inhouse team only).
+//  7. a Member sees an enabled Pause button the server refuses (POST /api/pause and /api/resume: Admin only).
 import { describe, expect, it, vi } from 'vitest'
 import type { Can } from '../../agent/types'
+import { SUPPORT_EMAIL, SUPPORT_NAME } from '../../../shared/support-contact'
 
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
 const { agent } = await import('../../agent')
@@ -27,9 +29,9 @@ type Env = Parameters<typeof settingsPage>[1]
 const noop = () => {}
 const env = (product: boolean, over: Partial<Env> = {}): Env => ({
   agent: agent.getSnapshot(), data: agent.read(), spent: agent.read().usage.total, phone: false,
-  openTeam: noop, openPop: noop, openSettings: noop, newChat: noop, goSkills: noop, togglePause: noop,
-  theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop, setSupport: noop,
-  me: agent.me(), invite: noop, removeMember: noop, grantUi: product, product, showGrant: true, loadingMore: false, loadMore: noop, exportFromServer: null, exportDataFromServer: null,
+  openPop: noop, openSettings: noop, newChat: noop, goSkills: noop, togglePause: noop,
+  theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop,
+  me: agent.me(), invite: noop, removeMember: noop, product, loadingMore: false, loadMore: noop, exportFromServer: null, exportDataFromServer: null,
   notify: { status: 'idle', list: null, available: null, pickerError: null, pickerLoading: false, truncated: false, canEdit: false, busy: false, add: noop, remove: noop, setAlerts: noop, retry: noop },
   ...over,
 })
@@ -40,8 +42,6 @@ const noTools = { connected: [], channels: [] }
 describe('rows only the demo shows (failure 1)', () => {
   const cases: [string, string[]][] = [
     ['you-general', ['Language', 'Text size']],
-    ['team-agent', ['Tone', 'Signs emails as']],
-    ['team-data', ['Two-step sign-in']],
   ]
   for (const [tab, hidden] of cases) {
     it(`${tab}: the product leaves out ${hidden.join(', ')}; the demo keeps them`, () => {
@@ -53,11 +53,11 @@ describe('rows only the demo shows (failure 1)', () => {
   }
   it('the product keeps the rest of each page; no build has the Notifications page or its chat-app switch', () => {
     expect(titles('you-general', env(true))).toEqual(expect.arrayContaining(['Photo', 'Name', 'Email', 'Role', 'Theme', 'Time zone']))
-    expect(titles('team-data', env(true))).toEqual(expect.arrayContaining(['Inhouse team access', 'Your team', 'Export everything']))
+    expect(titles('team-data', env(true))).toEqual(expect.arrayContaining(['Team sign-in', 'Export workspace data']))
+    expect(titles('team-data', env(true)), 'one door: no support access row').not.toContain('Inhouse team access')
     // A link to the Notifications page renders the default page, never its rows.
     for (const product of [true, false]) {
       expect(titles('you-notif', env(product))).toEqual(titles('you-general', env(product)))
-      expect(rows('you-notif', env(product)).some(r => r.key === 'n:slack')).toBe(false)
     }
   })
 })
@@ -101,10 +101,6 @@ describe('the menu, the palette and the deep links (failures 2 and 3)', () => {
       expect(settingsTabs(product)).toContain('you-permissions')
       expect(pageShown('you-permissions', product)).toBe(true)
     }
-  })
-  it("the Inhouse team's product menu has no Always allowed (they have no permissions); every other page stays", () => {
-    const inhouse = menuFor(noTools, true, 'inhouse').flatMap(s => s.pages).map(p => p.id)
-    expect(inhouse).toEqual(ids(true).filter(id => id !== 'you-permissions'))
   })
   it('the section that holds the Spending cap is called Spending, in both builds', () => {
     for (const product of [true, false]) {
@@ -150,22 +146,21 @@ describe('a page no build has (failure 6)', () => {
         expect(settingsPage(id, env(product)).title, id).toBe(settingsPage('you-general', env(product)).title)
       }
     }
-    expect(settingsPage('team-ceiling', env(true)).title).toBe('What the agent can do')
-    expect(settingsPage('team-ceiling', env(false)).title).toBe('What the agent can do')
+    expect(settingsPage('team-ceiling', env(true)).title).toBe('Actions and limits')
+    expect(settingsPage('team-ceiling', env(false)).title).toBe('Actions and limits')
   })
 })
 
 describe('Pause row permissions (failure 7)', () => {
   const canOf = (on: string[]) => Object.fromEntries(CAN_KEYS.map(k => [k, on.includes(k)])) as Can
-  it('shows for the roles the server lets pause (Admin, Inhouse team) and not for a Member; the demo allows it', () => {
+  it('shows for the role the server lets pause (Admin) and not for a Member; the demo allows it', () => {
     const pause = rows('team-spend', env(true)).find(r => r.title === 'Pause Inhouse agent')!
     // `editBrandSettings` is the can key with the same class and allow list as pause and resume (access-matrix rows 10, 36, 37;
     // server/auth/pause-can.test.ts fails if they drift).
     expect(pause.can).toBe('editBrandSettings')
-    expect(allowance(pause, canOf(['editBrandSettings']), true, 'admin').control).toBe(true)
-    expect(allowance(pause, canOf(['editBrandSettings']), true, 'inhouse').control).toBe(true)
-    expect(allowance(pause, canOf(['invite']), true, 'member').control).toBe(false)
-    expect(allowance(pause, canOf([]), true, 'member').control).toBe(false)
+    expect(allowance(pause, canOf(['editBrandSettings']), true).control).toBe(true)
+    expect(allowance(pause, canOf(['invite']), true).control).toBe(false)
+    expect(allowance(pause, canOf([]), true).control).toBe(false)
     expect(allowance(pause, undefined, false).control).toBe(true)
   })
   it("the top bar's Pause and Resume button follows the same key: Admin and Inhouse yes, a Member and an unknown person in the product no", () => {
@@ -193,25 +188,14 @@ describe('Brand name (failure 5)', () => {
       expect(settingRow('b:name')).toMatchObject({ scope: 'brand', rule: { t: 'text', min: 1, max: 80 }, auditSafe: false })
     }
   })
-  it("shows the brand's name, and the delete request names it", () => {
+  it("shows the brand's name, and the delete row names Inhouse support as plain text", () => {
     const e = env(false)
     const name = e.data.meta.brand.name
     expect(name).not.toBe('')
     expect(rows('team-agent', e).find(r => r.title === 'Brand name')!.value).toBe(name)
-    const calls: string[] = []
-    rows('team-data', { ...e, openTeam: (_t, text) => { calls.push(text ?? '') } }).find(r => r.title === 'Delete Inhouse agent and its data')!.onClick!()
-    expect(calls).toEqual([`Please delete the Inhouse agent and its data for ${name}.`])
-  })
-  it('a saved name wins, and with no name the request reads without one (never "for .")', () => {
-    const delRequest = (e: Env) => {
-      const calls: string[] = []
-      rows('team-data', { ...e, openTeam: (_t, text) => { calls.push(text ?? '') } }).find(r => r.title === 'Delete Inhouse agent and its data')!.onClick!()
-      return calls[0]
-    }
-    const base = env(true)
-    const named = { ...base, agent: { ...base.agent, settings: { ...base.agent.settings, 'b:name': 'Trailhead Supply' } } }
-    expect(delRequest(named)).toBe('Please delete the Inhouse agent and its data for Trailhead Supply.')
-    const none = { ...base, data: { ...base.data, meta: { ...base.data.meta, brand: { ...base.data.meta.brand, name: '' } } } }
-    expect(delRequest(none)).toBe('Please delete the Inhouse agent and its data.')
+    const del = rows('team-data', e).find(r => r.title === 'Delete Inhouse agent and its data')!
+    expect(del.kind).toBe('value')
+    expect(del.value).toBe(`${SUPPORT_NAME} · ${SUPPORT_EMAIL}`)
+    expect(del.onClick).toBeUndefined()
   })
 })

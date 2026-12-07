@@ -66,10 +66,10 @@ describe('about-inhouse: the file', () => {
   it('is small enough to load whole', () => {
     expect(text.length).toBeLessThan(5000)
   })
-  it('tells the agent to answer short, not to invent store numbers, and to send pricing to the Inhouse team', () => {
+  it('tells the agent to answer short, not to invent store numbers, and to point pricing to Inhouse support', () => {
     const rules = section('Rules')
     expect(rules).toContain('Never invent a store number')
-    expect(rules).toContain('Pricing, plans and billing questions go to the Inhouse team')
+    expect(rules).toContain("Pricing, plans and billing questions aren't yours to answer: say so and point to Inhouse support")
     expect(rules).toContain('5 to 8 lines')
   })
 })
@@ -81,7 +81,7 @@ describe('about-inhouse: connectors', () => {
   it('every catalog tool is named in the skill, and the skill calls them the only built-in connectors', () => {
     for (const e of TOOL_CATALOG) expect(text, e.name).toContain(e.name)
     expect(section('Other tools')).toContain('Shopify and Slack are the only built-in connectors')
-    expect(section('Other tools')).toContain('connected by the Inhouse team, by address')
+    expect(section('Other tools')).toContain('connected by an admin, by address, in Tools')
   })
   it('names no helpdesk, 3PL, email or ads product, and no other connector', () => {
     for (const name of ['Gorgias', 'Zendesk', 'Freshdesk', 'Intercom', 'ShipBob', 'ShipStation', 'Klaviyo', 'Mailchimp', 'Gmail', 'Meta Ads', 'Google Ads', 'Notion', 'Stripe', 'WooCommerce', 'Amazon']) {
@@ -120,7 +120,7 @@ describe('about-inhouse: what it can change', () => {
     expect(Object.keys(PHRASE).sort()).toEqual(ECOMMERCE_SHOPIFY.operations.map(o => o.key).sort())
     const changes = section('Shopify').split('\n').find(l => l.startsWith('- **Changes, each with an OK:**'))!
     for (const phrase of new Set(Object.values(PHRASE))) expect(changes, phrase).toContain(phrase)
-    expect(changes).toContain('off until the Inhouse team switches it on')
+    expect(changes).toContain('off until an Admin switches it on')
   })
   it('says Slack is read for public channels and that a post goes to a listed channel, only when on, with an OK', () => {
     expect(CORE_OPERATIONS.map(o => o.key)).toContain('slack.channel.post')
@@ -132,10 +132,10 @@ describe('about-inhouse: what it can change', () => {
   it('says nothing changes until a person says yes', () => {
     expect(section('Approvals')).toContain('Nothing changes until a person says yes')
   })
-  it('puts the controls with the right people: the Inhouse team switches kinds on and off, whoever approves can choose Always allow, admins can remove one', () => {
+  it('puts the controls with the right people: an Admin switches kinds on and off, whoever approves can choose Always allow, admins can remove one', () => {
     const a = section('Approvals')
-    expect(a).toContain('Whoever approves a card can choose Always allow for that kind of change, within the limits the Inhouse team set.')
-    expect(a).toContain('Admins can remove a standing OK, and the Inhouse team switches each kind on or off.')
+    expect(a).toContain('Whoever approves a card can choose Always allow for that kind of change, within the limits an Admin set.')
+    expect(a).toContain('Admins can remove a standing OK and switch each kind on or off.')
     expect(a).not.toMatch(/An admin can (?:give|turn)/)
     expect(section('Slack')).toContain('unless someone chose Always allow for that channel')
   })
@@ -151,10 +151,11 @@ describe('about-inhouse: the store check', () => {
   })
   it('says an admin can change it on Routines, points at routine_list, and claims no check on connect', () => {
     expect(section('Setup')).toContain('An admin can change that on Routines; check `routine_list` for this brand\'s times.')
-    expect(section('Setup')).toContain('the Inhouse team connects it; the person\'s part is the OK on the access request the team sends, with nothing to install')
+    expect(section('Setup')).toContain('say Inhouse support connects it with the brand during setup; there is nothing to install')
+    expect(section('Setup')).not.toMatch(/admin (?:connects|sets) (?:it|Shopify)/i)
     expect(section('Setup')).not.toContain('nothing else first')
     expect(section('Setup')).toContain('you can\'t tell which')
-    expect(section('Setup')).toContain('it is already connected: the Inhouse team set it up')
+    expect(section('Setup')).toContain('say it is already connected. An admin connects Slack in Tools (and any other tool, by address)')
     expect(text).not.toMatch(/first store check/i)
   })
   it('names no other check time', () => {
@@ -164,9 +165,9 @@ describe('about-inhouse: the store check', () => {
 })
 
 describe('about-inhouse: the tools it names', () => {
-  it('only names tools the agent has (the one that lists routines, the one that asks the team)', () => {
+  it('only names tools the agent has (the one that lists routines)', () => {
     const named = [...text.matchAll(/`([a-z][a-z0-9_]*)`/g)].map(m => m[1]!)
-    expect([...named].sort()).toEqual(['routine_list', 'team_request_create'])
+    expect([...named].sort()).toEqual(['routine_list'])
     for (const n of named) expect(INHOUSE_TOOLS.map(t => t.name), n).toContain(n)
   })
   it('reads connected apps from the turn, never from itself', () => {

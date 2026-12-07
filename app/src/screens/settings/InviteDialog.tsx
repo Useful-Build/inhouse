@@ -1,4 +1,4 @@
-// Invite someone: name, work email, title and role. Saved through `inviteMember`; a refusal shows here and keeps what was typed.
+// Invite a member: name, work email, job title and role. Saved through `inviteMember`; a refusal shows here and keeps what was typed.
 import { useEffect, useRef, useState } from 'react'
 import { agent } from '../../agent'
 import { AgentError } from '../../agent/types'
@@ -12,8 +12,7 @@ import { checkField } from './content'
 
 const ROLES: [string, MemberRole][] = [['Member', 'member'], ['Admin', 'admin']]
 
-/** `memberOnly`: the Inhouse team invites Members only (decision 19b), so the role picker isn't offered. */
-export function InviteDialog({ onClose, memberOnly = false }: { onClose: () => void; memberOnly?: boolean }) {
+export function InviteDialog({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [title, setTitle] = useState('')
@@ -55,20 +54,20 @@ export function InviteDialog({ onClose, memberOnly = false }: { onClose: () => v
     </div>
   )
   return (
-    <Window onClose={onClose} label="Invite someone" size="sm" initialFocus="input">
-      <WindowHeader title="Invite someone" description="They sign in with their work email." onClose={onClose} />
+    <Window onClose={onClose} label="Invite a member" size="sm" initialFocus="input">
+      <WindowHeader title="Invite a member" description="New members sign in with their work email." onClose={onClose} />
       <form className="flex flex-col gap-3.5 px-5.5 pt-3 pb-5.5" onSubmit={e => { e.preventDefault(); void send() }}>
         {field('invite-name', 'Name', name, setName)}
         {field('invite-email', 'Work email', email, setEmail, { type: 'email' })}
-        {field('invite-title', 'Title', title, setTitle, { hint: 'Optional' })}
+        {field('invite-title', 'Job title', title, setTitle, { hint: 'Optional' })}
         <div className="flex flex-col gap-1.5">
           <span className="text-sm font-strong text-foreground-2">Role</span>
-          {memberOnly ? <span className="text-sm">Member</span> : <Select label="Role" value={role} options={ROLES.map(([l]) => l)} onChange={setRole} align="left" />}
+          <Select label="Role" value={role} options={ROLES.map(([l]) => l)} onChange={setRole} align="left" />
         </div>
         {error && <p role="alert" className="m-0 text-sm text-destructive-text">{error}</p>}
         <div className="mt-1 flex justify-end gap-2">
           <Button variant="outline" size="lg" onClick={onClose}>Cancel</Button>
-          <Button size="lg" type="submit" disabled={busy}>Invite</Button>
+          <Button size="lg" type="submit" disabled={busy}>Send invite</Button>
         </div>
       </form>
     </Window>

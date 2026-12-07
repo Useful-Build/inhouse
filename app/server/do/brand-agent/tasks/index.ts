@@ -5,7 +5,6 @@ import { withSeed } from '../scheduler.ts'
 import { authoritySweep } from './authority-sweep.ts'
 import { callLease } from './call-lease.ts'
 import { flushTurn } from './flush-turn.ts'
-import { grantExpiry } from './grant-expiry.ts'
 import { runAdvance } from './run-advance.ts'
 import { turnWatch } from './turn-watch.ts'
 import { deferredHook } from './deferred-hook.ts'
@@ -36,7 +35,6 @@ declare const __INHOUSE_EVAL_BUILD__: boolean
 export function buildTaskHandlers(evalBuild: boolean): Readonly<Record<string, TaskHandler>> {
   return {
     // W1
-    'grant-expiry': grantExpiry,
     'authority-sweep': authoritySweep,
     'turn-watch': turnWatch,
     'run-advance': runAdvance,

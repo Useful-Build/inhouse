@@ -31,6 +31,9 @@ describe('actionsOn: an operation enabled for the brand (N2)', () => {
     expect(await actionsOn(env.DB)).toBe(false)
     await ceiling(env.DB, 'shopify.order.tag_add', { enabled: false, perDayMax: 50, loweredRev: 1 })
     expect(await actionsOn(env.DB)).toBe(false)
+    // One-door slice 4: a row forged (or left over) for the connected tool's write, which has none, doesn't count.
+    await ceiling(env.DB, 'mcp.tool.call', { enabled: true, perDayMax: 50, loweredRev: 1 })
+    expect(await actionsOn(env.DB)).toBe(false)
     await ceiling(env.DB, 'slack.channel.post', { enabled: true, perDayMax: 50, loweredRev: 1 })
     expect(await actionsOn(env.DB)).toBe(true)
   })

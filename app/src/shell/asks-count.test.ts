@@ -2,7 +2,7 @@
 // The sidebar's Approvals badge, its part for the agent's actions and questions. Ways it could break, written first:
 //  - it counts a card the viewer can't act on (an admin's view of a member's card), one in its hold or settled, or a
 //    question that is no longer open; or it misses a waiting card or a "Needs a check" its viewer may resolve;
-//  - it reads for the Inhouse team (routes 120 and 140 refuse them) or before `me()` is in;
+//  - it reads before `me()` is in;
 //  - a failed read of one list zeroes the other's number;
 //  - an `action.updated`, a focus or an answer doesn't read again;
 //  - an answer that lands while a read is out is counted from that older read (the badge keeps the old number);
@@ -204,12 +204,11 @@ describe('the badge', () => {
     expect(fake.questions).toHaveBeenCalledTimes(reads + 1)
     expect(shown.at(-1)).toBe(1)
   })
-  test('nothing is read, and nothing counts, for the Inhouse team or before me() is in', async () => {
+  test('nothing is read, and nothing counts, before me() is in', async () => {
     fake.actions.mockResolvedValue([card()]); fake.questions.mockResolvedValue([])
     fake.role = null
     await act(async () => root.render(createElement(Badge)))
     await flush()
-    fake.role = 'inhouse'
     await act(async () => { for (const l of fake.meListeners) l() })
     await flush()
     expect(fake.actions).not.toHaveBeenCalled()
@@ -255,8 +254,8 @@ describe("Today's Approvals line", () => {
     expect(fake.actions).not.toHaveBeenCalled()
     expect(fake.questions).not.toHaveBeenCalled()
     expect(seen.at(-1)).toEqual({ count: 2, forYou: 1, ready: true })
-    // Not a brand person: nothing waits, and that is known.
-    fake.role = 'inhouse'
+    // Not signed in yet: nothing waits, and that is known.
+    fake.role = null
     await act(async () => { for (const l of fake.meListeners) l() })
     expect(seen.at(-1)).toEqual({ count: 0, forYou: 0, ready: true })
   })

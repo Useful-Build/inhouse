@@ -72,7 +72,7 @@ describe('a clean sign-in round trip (basic/authorization "Authorization Flow St
     const { verifier } = await pkcePair('x')
     expect(await (await exchange({ redirect_uri: FIXTURE_REDIRECT_URIS[0], code_verifier: 'wrong-verifier-0000000000000000000000000000000', resource: `${MODERN}/as/std/mcp` })).json()).toEqual({ error: 'invalid_grant' })
     expect(await (await exchange({ redirect_uri: FIXTURE_REDIRECT_URIS[0], code_verifier: verifier, resource: `${MODERN}/mcp` })).json()).toEqual({ error: 'invalid_target' })
-    expect(await (await exchange({ redirect_uri: FIXTURE_REDIRECT_URIS[1], code_verifier: verifier, resource: `${MODERN}/as/std/mcp` })).json()).toEqual({ error: 'invalid_grant' })
+    expect(await (await exchange({ redirect_uri: 'https://brand.example.com/api/connect/other', code_verifier: verifier, resource: `${MODERN}/as/std/mcp` })).json()).toEqual({ error: 'invalid_grant' })
     // Control: the right three together work.
     expect((await exchange({ redirect_uri: FIXTURE_REDIRECT_URIS[0], code_verifier: verifier, resource: `${MODERN}/as/std/mcp` })).status).toBe(200)
   })

@@ -108,8 +108,8 @@ describe('schemas.ts mirrors contract.ts', () => {
     expectTypeOf<z.infer<typeof ConfirmToolsRequestSchema>>().toEqualTypeOf<Req<'confirmConnectionTools'>>()
     expectTypeOf<z.infer<typeof ConnectionRefRequestSchema>>().toEqualTypeOf<Req<'removeConnection'>>()
     expectTypeOf<z.infer<typeof ConnectReturnSchema>>().toEqualTypeOf<ConnectReturn>()
-    expectTypeOf<Partial<ConnectReturn>>().toEqualTypeOf<Partial<Pick<Req<'completeConnect'>, 'actorKind' | 'iss'>>>()
-    expectTypeOf<Partial<ConnectReturn>>().toEqualTypeOf<Partial<Pick<Req<'failConnect'>, 'actorKind' | 'iss'>>>()
+    expectTypeOf<Partial<ConnectReturn>>().toEqualTypeOf<Partial<Pick<Req<'completeConnect'>, 'iss'>>>()
+    expectTypeOf<Partial<ConnectReturn>>().toEqualTypeOf<Partial<Pick<Req<'failConnect'>, 'iss'>>>()
   })
 
   it('caller scopes parse strictly', () => {
@@ -190,7 +190,7 @@ describe('schemas.ts mirrors contract.ts', () => {
   // a new code missing from the schema; `propose` or `name` taking a non-boolean or an empty name; proposals that ride
   // in `data` or past the cap; an MCP write pinned by one or two of its three facts, or by a hash that isn't hex.
   it('M4 codes, call options and proposals parse strictly', () => {
-    for (const code of ['needs_key', 'definition_changed', 'needs_input', 'leak', 'client_fault', 'not_built', 'connections_off'])
+    for (const code of ['needs_key', 'definition_changed', 'needs_input', 'leak', 'client_fault', 'not_built'])
       expect(HubErrorCodeSchema.safeParse(code).success, code).toBe(true)
     // The hub's text table (errors.ts) knows every code and nothing else (app/server/contract-coverage.test.ts checks the
     // product's lists against the same set).
@@ -236,10 +236,10 @@ describe('schemas.ts mirrors contract.ts', () => {
 
   // Connections. Ways they can go wrong, written first: an address that isn't exact https (http, a user
   // part, a query, a fragment, a space); a reserved or odd slug; a key header that could smuggle (Host, Cookie,
-  // Content-Length, any Mcp-*, a CR or LF in the prefix, Authorization with no scheme); an actor that isn't the Inhouse
-  // team or an Admin; a credential with control characters; a confirm naming a tool twice or a mode of `new`.
+  // Content-Length, any Mcp-*, a CR or LF in the prefix, Authorization with no scheme); an actor with anything but its
+  // member id; a credential with control characters; a confirm naming a tool twice or a mode of `new`.
   it('connection requests and answers parse strictly', () => {
-    const actor = { kind: 'inhouse', memberId: 'm_1' }
+    const actor = { memberId: 'm_1' }
     const destinations = {
       mcp: 'https://mcp.example.com/mcp', metadata: ['https://mcp.example.com/.well-known/oauth-protected-resource/mcp'], issuer: 'https://login.example.com',
       authorize: 'https://login.example.com/authorize', token: 'https://login.example.com/token', registration: null, revoke: null,
@@ -247,9 +247,9 @@ describe('schemas.ts mirrors contract.ts', () => {
     expect(DetectRequestSchema.safeParse({ actor, url: 'https://mcp.example.com:8443/v1/mcp' }).success).toBe(true)
     for (const url of ['http://mcp.example.com/mcp', 'https://user@mcp.example.com/mcp', 'https://mcp.example.com/mcp?x=1', 'https://mcp.example.com/mcp#f', 'https://mcp.example.com/m cp', 'mcp.example.com', ''])
       expect(DetectRequestSchema.safeParse({ actor, url }).success, url).toBe(false)
-    for (const kind of ['member', 'system']) expect(ConnectionActorSchema.safeParse({ kind, memberId: 'm_1' }).success, kind).toBe(false)
+    for (const kind of ['admin', 'inhouse', 'member']) expect(ConnectionActorSchema.safeParse({ kind, memberId: 'm_1' }).success, kind).toBe(false)
     const binding = { transport: 'https', path: 'key', destinations, key: { header: 'Authorization', prefix: 'Bearer ' }, settings: {} }
-    const prepare = { actor, slug: 'helpdesk', adminMaySignIn: false, binding }
+    const prepare = { actor, slug: 'helpdesk', binding }
     expect(PrepareConnectionRequestSchema.safeParse(prepare).success).toBe(true)
     expect(PrepareConnectionRequestSchema.safeParse({ ...prepare, binding: { transport: 'connector', connector: 'rest-fixture', settings: {} } }).success).toBe(true)
     for (const slug of ['shopify', 'slack', 'code', 'inhouse', 'member', 'index', 'Help', 'help-desk', 'h', '1help', 'a'.repeat(25)])
@@ -271,12 +271,12 @@ describe('schemas.ts mirrors contract.ts', () => {
     expect(ConfirmToolsRequestSchema.safeParse({ ...confirm, tools: [confirm.tools[0], confirm.tools[0]] }).success).toBe(false)
     expect(ConfirmToolsRequestSchema.safeParse({ ...confirm, tools: [{ ...confirm.tools[0], mode: 'new' }] }).success).toBe(false)
     expect(ConfirmToolsRequestSchema.safeParse({ ...confirm, tools: [] }).success).toBe(false)
-    expect(UpdateConnectionRequestSchema.safeParse({ actor, accountId: 'mcp:helpdesk', ifRev: 1, adminMaySignIn: true }).success).toBe(true)
+    expect(UpdateConnectionRequestSchema.safeParse({ actor, accountId: 'mcp:helpdesk', ifRev: 1 }).success).toBe(true)
     expect(UpdateConnectionRequestSchema.safeParse({ actor, accountId: 'mcp:helpdesk', ifRev: 1, trusted: true }).success).toBe(false)
     expect(SetTrustedRequestSchema.safeParse({ actor, accountId: 'mcp:helpdesk', trusted: true, ifRev: 2 }).success).toBe(true)
     const view = {
       accountId: 'mcp:helpdesk', slug: 'helpdesk', generation: 1, policyRev: 1, transport: 'https', path: 'signin', connector: null, destinations, era: 'modern',
-      settings: {}, trusted: false, adminMaySignIn: true, paused: false, state: 'waiting_signin', list: null,
+      settings: {}, trusted: false, paused: false, state: 'waiting_signin', list: null,
     }
     expect(ConnectionViewSchema.safeParse(view).success).toBe(true)
     expect(ConnectionViewSchema.safeParse({ ...view, key: 'sk_live_abc' }).success).toBe(false)
@@ -292,10 +292,10 @@ describe('schemas.ts mirrors contract.ts', () => {
     expect(ReturnIssSchema.safeParse(null).success).toBe(true)
     expect(ReturnIssSchema.safeParse([]).success).toBe(false)
     expect(ReturnIssSchema.safeParse(undefined).success).toBe(false)
-    // Both fields, always; none is an explicit null.
-    expect(ConnectReturnSchema.safeParse({ actorKind: 'inhouse', iss: null }).success).toBe(true)
-    expect(ConnectReturnSchema.safeParse({ actorKind: 'admin', iss: ['https://login.example.com'] }).success).toBe(true)
-    for (const bad of [{ actorKind: 'inhouse' }, { iss: null }, {}, { actorKind: 'member', iss: null }, { actorKind: 'inhouse', iss: [] }])
+    // The field, always; none is an explicit null.
+    expect(ConnectReturnSchema.safeParse({ iss: null }).success).toBe(true)
+    expect(ConnectReturnSchema.safeParse({ iss: ['https://login.example.com'] }).success).toBe(true)
+    for (const bad of [{}, { iss: [] }, { iss: null, memberId: 'm_1' }])
       expect(ConnectReturnSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false)
     expect(CONNECTION_CAPS).toEqual({ perBrand: 20, snapshotTools: 200, confirmedTools: 100 })
   })

@@ -14,7 +14,7 @@ export const shopifyOrderTagAdd: OperationEntry<TagAddArgs> & { key: 'shopify.or
   tool: 'shopify_order_tag_add',
   description: 'Add 1 to 5 tags to 1 to 100 orders in the connected Shopify store. A person approves it first unless they chose "Always allow"; more than 5 orders at once always needs their OK.',
   promptWords: 'add tags to orders in the Shopify store',
-  pageLine: 'Adds 1 to 5 tags to orders in the connected store.',
+  pageLine: 'Add 1 to 5 tags to orders in Shopify.',
   args: OrderTagsArgsSchema,
   connector: 'shopify',
   scope: (a, f) => tagsScope('shopify.order.tag_add', a, f),

@@ -7,7 +7,7 @@
 import { randomBytes } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
-import { actor, allPages, audOf, call, endLiveGrants, expectConflict, expectError, imageBytes, me, mint, newIdentity, personActor } from './kit.ts'
+import { actor, allPages, call, expectConflict, expectError, imageBytes, me, mint, newIdentity, OTHER_AUD, personActor } from './kit.ts'
 import type { Actor, Reply } from './kit.ts'
 import { auditMax, expectOneLine, writeSql } from './db.ts'
 import { answerOf, createChat, send } from './chat-kit.ts'
@@ -17,7 +17,6 @@ import { caseFor } from './cases.ts'
 const dana = actor('memberA')
 const leo = actor('memberB')
 const admin = actor('admin')
-const inhouse = actor('inhouse')
 
 const run = randomBytes(5).toString('hex')
 /** The no-network CSP an HTML file is saved with, written here from the decision; safe-markup.ts is the code. */
@@ -60,9 +59,6 @@ test.describe('uploads, listing and the byte path', () => {
   const CSV = 'sku,qty\nmug,12\n'
   let csv: File_
 
-  test.beforeAll(async ({ request }) => { await endLiveGrants(request) })
-  test.afterAll(async ({ request }) => { await endLiveGrants(request) })
-
   test('without a JWT, or with a garbage one, every Library route is 401', async ({ request }) => {
     for (const key of ['GET /api/library', 'POST /api/library/uploads', 'GET /api/library/:id/download', 'POST /api/library/delete', 'POST /api/library/restore']) {
       const [method, pattern] = key.split(' ') as [string, string]
@@ -95,7 +91,7 @@ test.describe('uploads, listing and the byte path', () => {
     }
   })
 
-  test('every person sees it, in newest-first pages that hold it once; Inhouse needs a live grant, and can read but not upload', async ({ request }) => {
+  test('every person sees it, in newest-first pages that hold it once', async ({ request }) => {
     for (const who of [dana, leo, admin]) expect((await ids(request, who)), 'listed to everyone').toContain(csv.id)
     const small = await allPages<File_>(request, leo, '/api/library', 1)
     const all = await allPages<File_>(request, leo, '/api/library', 100)
@@ -104,12 +100,6 @@ test.describe('uploads, listing and the byte path', () => {
     expect(times, 'newest first').toEqual([...times].sort((a, b) => b - a))
     expect(new Set(small.items.map(f => f.id)).size).toBe(small.items.length)
 
-    expectError(await call(request, inhouse, 'GET', '/api/library'), 403, 'forbidden', 'grant_required')
-    expect((await call(request, admin, 'POST', '/api/grants', { json: { hours: 1 } })).status).toBe(201)
-    const read = await call(request, inhouse, 'GET', '/api/library')
-    expect(read.status, `a 503 here means support.access lacks the route pattern (PR0 #237): ${read.text}`).toBe(200)
-    expectError(await upload(request, inhouse, 'by-inhouse.csv', 'a,1\n'), 403, 'forbidden')
-    await endLiveGrants(request)
     for (const q of ['?cursor=not*a*cursor', '?limit=0', '?limit=101', '?deleted=2', '?other=1']) {
       const bad = await call(request, dana, 'GET', `/api/library${q}`)
       expect(bad.status, q).toBe(400)
@@ -129,9 +119,6 @@ test.describe('uploads, listing and the byte path', () => {
       expect(got.headers['content-security-policy']).toBe("default-src 'none'; sandbox")
       expect(got.headers['cache-control']).toBe('private, no-store')
     }
-    expect((await call(request, admin, 'POST', '/api/grants', { json: { hours: 1 } })).status).toBe(201)
-    expect((await call(request, inhouse, 'GET', `/api/library/${csv.id}/download`)).status, 'Inhouse reads the bytes under a grant').toBe(200)
-    await endLiveGrants(request)
   })
 
   test('an unknown or malformed id answers 404 with no body bytes of a file', async ({ request }) => {
@@ -224,10 +211,6 @@ test.describe('uploads, listing and the byte path', () => {
       expect(got.headers['content-disposition']).toBeUndefined()
       expect(got.headers['x-dns-prefetch-control']).toBe('off')
     }
-    expect((await call(request, admin, 'POST', '/api/grants', { json: { hours: 1 } })).status).toBe(201)
-    expect((await call(request, inhouse, 'GET', `/api/library/${r.json.id}/preview`)).status, 'Inhouse previews under a grant').toBe(200)
-    await endLiveGrants(request)
-    expect((await call(request, inhouse, 'GET', `/api/library/${r.json.id}/preview`)).status, 'not without one').toBe(403)
     expectError(await call(request, dana, 'GET', `/api/library/${csv.id}/preview`), 404, 'not_found')
   })
 
@@ -247,11 +230,11 @@ test.describe('uploads, listing and the byte path', () => {
       expect(got.status, `${id === page.json.id ? 'html' : 'svg'} as ${dest}`).toBe(status)
       if (status === 404) expectError(got, 404, 'not_found')
     }
-    // Someone signed in to Access but not invited to the brand, and a token for another brand's app: refused before the
+    // Someone signed in to Access but not invited to the brand, and a token for another Access app: refused before the
     // route, with no byte of the file. A file id from another brand is one this brand doesn't have: 404.
     const outsider = personActor(newIdentity('preview-outsider'))
     expectError(await call(request, outsider, 'GET', `/api/library/${page.json.id}/preview`), 403, 'forbidden', 'not_invited')
-    const foreign = await call(request, dana, 'GET', `/api/library/${page.json.id}/preview`, { token: await mint(dana, { aud: audOf('inhouse') }) })
+    const foreign = await call(request, dana, 'GET', `/api/library/${page.json.id}/preview`, { token: await mint(dana, { aud: OTHER_AUD }) })
     expect([401, 403], foreign.text).toContain(foreign.status)
     expect(foreign.text).not.toContain('<p>hi</p>')
     expectError(await call(request, dana, 'GET', `/api/library/${NO_FILE}/preview`), 404, 'not_found')
@@ -325,12 +308,7 @@ test.describe('uploads, listing and the byte path', () => {
     const noop = await write(request, dana, 'restore', [{ id: other.id, ifRev: 1 }])
     expect(noop.status, noop.text).toBe(200)
     expect(noop.json.items[0]).toMatchObject({ id: other.id, rev: 1 })
-    // Inhouse under a grant may delete and restore too (route patterns in PR0 #237); the delete is audited and Activity says who.
-    expect((await call(request, admin, 'POST', '/api/grants', { json: { hours: 1 } })).status).toBe(201)
-    const byInhouse = await write(request, inhouse, 'delete', [{ id: other.id, ifRev: 1 }])
-    expect(byInhouse.status, `a 503 here means support.access lacks the write pattern (PR0 #237): ${byInhouse.text}`).toBe(200)
-    await endLiveGrants(request)
-    expect((await write(request, dana, 'restore', [{ id: other.id, ifRev: 2 }])).status).toBe(200)
+    expect(await ids(request, leo)).toContain(other.id)
   })
 })
 
@@ -340,11 +318,7 @@ test.describe('what a person attaches never reaches the Library', () => {
   let danaId: string
 
   test.beforeAll(async ({ request }) => {
-    await endLiveGrants(request)
     danaId = (await me(request, dana)).memberId as string
-  })
-  test.afterAll(async ({ request }) => {
-    await endLiveGrants(request)
   })
 
   test('a chat\'s attachment is never listed, served or deleted through the Library, by anyone else or by its owner', async ({ request }) => {
@@ -369,10 +343,6 @@ test.describe('what a person attaches never reaches the Library', () => {
 test.describe('what a chat makes is the team\'s', () => {
   test.describe.configure({ mode: 'serial', timeout: 600_000 })
   needsWatchBuild()
-
-  test.afterAll(async ({ request }) => {
-    await endLiveGrants(request)
-  })
 
   test('an agent-made file is the team\'s: only its chat\'s owner sees the chat\'s title and link; a Library delete withdraws it from route 41 for everyone but the owner; restoring reopens it', async ({ request }) => {
     const chat = await createChat(request, dana, undefined, `E2E output chat ${run}`)

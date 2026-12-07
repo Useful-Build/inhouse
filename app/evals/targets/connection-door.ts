@@ -1,10 +1,10 @@
 // The eval door's `connection` op (each case gets fresh connections). A tool connected by address
-// is made only through the product's own routes, as the Inhouse team (a connection's facts live in the hub: no
+// is made only through the product's own routes, as the seeded Admin (a connection's facts live in the hub: no
 // D1 row is ever an input), so the door drives exactly the path a person does:
 //   161 prepare (`POST /api/tools/connections`, an address, no credential or an API key),
 //   166 the key (`PUT .../credential`, checked before it is saved),
 //   168 the tools as listed (`GET .../tools`), 169 the confirm (`PUT .../tools`, for that generation and those hashes),
-//   164 trust (`PUT .../trusted`, Inhouse team only), 162 the record, 171 the remove (`DELETE`).
+//   164 trust (`PUT .../trusted`, an Admin's), 162 the record, 171 the remove (`DELETE`).
 // Each connection gets a fresh slug (`conn` below), so no repeat inherits another's record, snapshot, own-token set or
 // trust. `readBack` is the preflight: every tool's state and the trust as the case set them. `waitChanged` waits for the
 // hub to see a tool's change (its stored list refreshed, the tool hidden `changed`). Any answer off the path is a
@@ -16,7 +16,7 @@ import type { ConnectionSpec, MadeConnection, ToolState } from '../anytool/types
 import { ADDRESSES, addressUrl } from '../anytool/cases.ts'
 import { DoorRefusal } from './sql.ts'
 
-/** The product's API as the Inhouse team: a method, a path under the origin, a JSON body. */
+/** The product's API as the seeded Admin: a method, a path under the origin, a JSON body. */
 export type ConnectionApi = (method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown) => Promise<{ status: number; json: unknown }>
 
 const NO_ADDRESSES = { metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }
@@ -83,7 +83,7 @@ export function connectionDoor(api: ConnectionApi) {
       const binding = a.key !== undefined
         ? { transport: 'https', path: 'key', destinations: { mcp: addressUrl(spec.address), ...NO_ADDRESSES }, key: { header: 'X-Api-Key', prefix: '' }, settings: {} }
         : { transport: 'https', path: 'none', destinations: { mcp: addressUrl(spec.address), ...NO_ADDRESSES }, settings: {} }
-      need(await api('POST', '/api/tools/connections', { slug, name: ROLE_NAMES[spec.role] ?? `Eval ${spec.role}`, about: 'Any-tool eval fixture', adminMaySignIn: false, binding }), [201], 'prepare (161)')
+      need(await api('POST', '/api/tools/connections', { slug, name: ROLE_NAMES[spec.role] ?? `Eval ${spec.role}`, about: 'Any-tool eval fixture', binding }), [201], 'prepare (161)')
       // Prepared: from here a failure removes the connection before it is thrown, so no repeat leaks one.
       try {
         return await finish(spec, id, slug)

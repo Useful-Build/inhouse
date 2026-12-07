@@ -12,5 +12,3 @@ rmSync(persist, { recursive: true, force: true })
 const run = script => execFileSync('npm', ['run', script], { cwd: appDir, stdio: 'inherit' })
 run('test-build:migrate')
 run('test-build:seed')
-// One grant that already ended, for the API specs' expiry check (no clock hook on a request path).
-execFileSync('node', ['e2e/support/test-build/expired-grant.ts'], { cwd: appDir, stdio: 'inherit' })

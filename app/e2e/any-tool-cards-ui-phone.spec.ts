@@ -1,11 +1,11 @@
-// Stage 1 M4-U2b in the demo, on a phone (390px), in both themes: the tools connected by address (the list, a changed tool's page, the Admin's
-// step), the card for an unreviewed write (the one that must hold up narrow: admins approve on the go) and a script's step in its chat. The
+// Stage 1 M4-U2b in the demo, on a phone (390px), in both themes: the tools connected by address (the list, a changed tool's page, one being
+// set up), the card for an unreviewed write (the one that must hold up narrow: admins approve on the go) and a script's step in its chat. The
 // behavior is src/agent/mock-actions.test.ts and mock.connections.test.ts, with e2e/real/connect-ui.spec.ts and tool-page-ui.spec.ts. It would fail if:
-//  - any of them scrolled sideways, clipped a word, or ran a control or a long label past the screen (the host in "Sign in at <host>"
-//    wraps; the long note on the card wraps and is on screen whole);
+//  - any of them scrolled sideways, clipped a word, or ran a control or a long label past the screen (the long note on the card wraps
+//    and is on screen whole);
 //  - the card's names didn't stack over their values on a phone, or its two answers didn't both fit (an admin's, and a Member's on the
 //    tool marked "members can approve", Stage 2 S-40); the tool page's approvals row ran past the screen;
-//  - the Admin's step started anything on a tap, or any state failed axe (WCAG 2.1 A and AA) in light or dark.
+//  - any state failed axe (WCAG 2.1 A and AA) in light or dark.
 // Named screenshots of each state go to the run's artifacts.
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
@@ -26,7 +26,7 @@ async function checked(page: Page, name: string) {
   expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`), name).toEqual([])
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${name} scrolls sideways`).toBe(true)
   // A word or a label that runs past its own box is clipped (a long host, an argument's value, a button's words).
-  const clipped = await page.locator('main').evaluate(main => [...main.querySelectorAll<HTMLElement>('h1, h2, h3, button, [data-arg-label], [data-arg-value], [data-card-unreviewed], [data-card-subtitle], [data-tool-notice] p, [data-your-step] p, [data-ability] div')]
+  const clipped = await page.locator('main').evaluate(main => [...main.querySelectorAll<HTMLElement>('h1, h2, h3, button, [data-arg-label], [data-arg-value], [data-card-unreviewed], [data-card-subtitle], [data-tool-notice] p, [data-tool-setup] p, [data-ability] div')]
     .filter(el => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'visible')
     .map(el => `${el.tagName} ${(el.textContent ?? '').slice(0, 40)}`))
   expect(clipped, `${name} has clipped text`).toEqual([])
@@ -45,7 +45,7 @@ for (const theme of ['light', 'dark'] as const) {
   test(`the Tools list holds both tools connected by address, and the changed tool's page says one thing (${theme})`, async ({ page }) => {
     await start(page, '#/tools', theme)
     await expect(page.locator('[data-mcp-row="mcp:larkdesk"]')).toContainText('Connected')
-    await expect(page.locator('[data-mcp-row="mcp:ledgerline"]')).toContainText('Waiting for you')
+    await expect(page.locator('[data-mcp-row="mcp:ledgerline"]')).toContainText('Being connected')
     await inside(page, '[data-mcp-row]')
     await checked(page, `demo-tools-by-address-phone-${theme}`)
 
@@ -57,18 +57,14 @@ for (const theme of ['light', 'dark'] as const) {
     await checked(page, `demo-tool-changed-phone-${theme}`)
   })
 
-  test(`the Admin's step fits a phone: the host in its button wraps, and a tap starts nothing (${theme})`, async ({ page }) => {
+  test(`a tool being set up fits a phone: the Admin gets the team's card and its button (${theme})`, async ({ page }) => {
     await start(page, '#/tools/mcp:ledgerline', theme)
     await expect(h1(page, 'Ledgerline')).toBeVisible()
-    const button = page.locator('[data-your-step="signin"]').getByRole('button', { name: 'Sign in at auth.ledgerline.example' })
-    await expect(button).toBeEnabled()
-    await inside(page, '[data-your-step], [data-your-step] button')
-    await checked(page, `demo-admin-step-phone-${theme}`)
-    const before = page.url()
-    await button.tap()
-    await expect(page.locator('[data-your-step-problem]')).toHaveText("Signing in isn't available in this demo.")
-    expect(page.url()).toBe(before)
-    await checked(page, `demo-admin-step-refused-phone-${theme}`)
+    await expect(page.locator('[data-tool-status]')).toHaveText('Being connected')
+    await expect(page.locator('[data-tool-setup]')).toContainText('Finish connecting Ledgerline')
+    await expect(page.locator('[data-tool-setup]').getByRole('button', { name: 'Continue connecting' })).toBeVisible()
+    await inside(page, '[data-tool-setup], [data-tool-setup] button')
+    await checked(page, `demo-tool-setup-phone-${theme}`)
   })
 
   test(`the card for an unreviewed write fits a phone: names stack over values, the note is whole, and both answers show (${theme})`, async ({ page }) => {

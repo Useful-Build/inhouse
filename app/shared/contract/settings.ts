@@ -64,14 +64,13 @@ export const SETTING_KEY_EXAMPLES: readonly string[] = [...Object.keys(EXACT_ROW
 /** Each exact key's name as the settings page shows it (src/screens/settings/content.ts), for the audit log's text. */
 const SETTING_LABELS: Record<string, string> = {
   'g:name': 'Name', 'b:name': 'Brand name', 'g:theme': 'Theme', 'g:lang': 'Language', 'g:size': 'Text size', 'g:tz': 'Time zone',
-  'n:wait': 'Approvals waiting', 'n:channel': 'Send alerts to', 'n:slack': 'Chat app alerts', 'n:weekly': 'Weekly report',
-  'm:learn': 'Learn from my chats', 'm:ask': 'Ask before saving a team rule', 's:cap': 'Monthly cap', 's:alert': 'Alert at',
-  's:job_cap': 'Job budget', 's:currency': 'Show amounts in', 'stage': 'Stage', 't:tone': 'Tone', 't:signs': 'Signs emails as', 'g:mode': 'Default model',
-  'l:daily': 'Daily limit', 'l:restock': 'Largest restock', 'd:chats': 'Chats', 'd:steps': 'Activity and steps',
-  'd:2fa': 'Two-step sign-in', 't:max_turns': 'Most steps per answer', 't:webfetch': 'Web pages the agent may read',
-  't:websearch': 'Search the web', 't:webfetch_on': 'Read web pages', 't:webfetch_mode': 'Web pages the agent may reach',
-  's:cap_ceiling': 'Spending ceiling',
-  't:mcp_writes': 'Changes in connected tools',
+  'n:wait': 'Approvals waiting',
+  'm:learn': 'Learn from my chats', 'm:ask': 'Require approval for all team rules', 's:cap': 'Monthly spending limit', 's:alert': 'Spending alert',
+  's:job_cap': 'Per-job limit', 's:currency': 'Display currency', 'stage': 'Stage', 'g:mode': 'Default model',
+  'l:daily': 'Daily limit', 'l:restock': 'Largest restock', 'd:chats': 'Chats', 'd:steps': 'Activity history',
+  't:max_turns': 'Max steps per answer', 't:webfetch': 'Web pages the agent may read',
+  't:websearch': 'Search the web', 't:webfetch_on': 'Read web pages', 't:webfetch_mode': 'Which websites it can read',
+  't:mcp_writes': 'Changes in connected tools', // retired with its switch (one-door slice 4): old audit lines still name it
   't:mcp_member_approve': 'Tool members can approve',
 }
 

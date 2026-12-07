@@ -498,7 +498,7 @@ const webScript = (h: ScriptHost, q: string): Script | null => {
   if (!urlMatch && !webAsk) return null
   const searchOn = webSearchOn(h.state.toggles['t:websearch'])
   const fetchOn = h.state.toggles['t:webfetch_on'] !== false
-  // The product's own rule (webFetchMode): only the Inhouse team's `open` mode is any public website; otherwise the Admins' list decides, and none is none.
+  // The product's own rule (webFetchMode): only the `open` mode is any public website; otherwise the Admins' list decides, and none is none.
   const open = webFetchMode(h.state.settings['t:webfetch_mode']) === 'open'
   const listed = (h.state.settings['t:webfetch'] ?? '')
     .split('\n')
@@ -705,7 +705,7 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
     const found = p.found.map(([t]) => t).join('')
     return { thinking: s.thinking, delayMs: s.delayMs, trace: 'generic', parts: [text(`${found} Suggested next step: ${p.next}.`)] }
   }
-  // A skill's page's "Edit in a chat": the brand's own skill is changed (dated now); ours are the Inhouse team's to change.
+  // A skill's page's "Edit in a chat": the brand's own skill is changed (dated now); ours are Inhouse's to change.
   const edit = /^change the "([^"]+)" skill\b/i.exec(q.trim())
   if (edit) {
     const name = edit[1]!
@@ -717,7 +717,7 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
         after: () => h.k.changeSkill(name),
       }
     }
-    if (skill) return { thinking: fb.thinking.slice(0, 1), delayMs: fb.delayMs, trace: 'generic', parts: [text(`"${name}" is one of the Inhouse team's skills, so it can't be changed from a chat. I can send them a request to change it.`)] }
+    if (skill) return { thinking: fb.thinking.slice(0, 1), delayMs: fb.delayMs, trace: 'generic', parts: [text(`"${name}" is one of the built-in skills from Inhouse, so it can't be changed from a chat.`)] }
   }
   // The same guard as routines: "Any new skill ideas?" is a question, not a request to make one.
   if (isRequest(q) && /\b(create|make|build|add|new|teach)\b.{0,14}\bskill\b/i.test(q)) {

@@ -7,7 +7,8 @@ import { all, first, stmt } from '../db/sql.ts'
 import { memberHolder } from '../permissions/decide.ts'
 import { MEMBERS_APPROVE_OPERATION, membersApproveTool } from '../permissions/members-approve.ts'
 import { NUDGE_WINDOW_MS } from '../permissions/policy.ts'
-import type { CeilingFacts, ConnectedAccountFacts, ConnectionFacts, DecideCtx, DecideFacts, GrantFacts, Resolved, ResolveFacts, WriteOperationKey } from '../permissions/types.ts'
+import type { CeilingFacts, CeilingOperationKey, ConnectedAccountFacts, ConnectionFacts, DecideCtx, DecideFacts, GrantFacts, Resolved, ResolveFacts, WriteOperationKey } from '../permissions/types.ts'
+import { isCeilingOperation } from '../../shared/packs/installed.ts'
 import { knownZone } from '../routines/brand.ts'
 import { DEFAULT_TZ } from '../usage/month.ts'
 import type { CardFactsReader, CardFactsView } from './detail.ts'
@@ -44,7 +45,7 @@ export async function brandTimeZone(db: D1Database): Promise<string> {
 
 type AccountRow = { account_id: string; last_state: string; connected_at_ms: number | null; disconnected_at_ms: number | null; shop: string | null; currency: string | null }
 type CeilingRow = {
-  operation: WriteOperationKey; enabled: number; per_day_max: number; lowered_rev: number; units_max: number; bulk_threshold: number; batch_max: number; rev: number
+  operation: string; enabled: number; per_day_max: number; lowered_rev: number; units_max: number; bulk_threshold: number; batch_max: number; rev: number
 }
 type GrantRow = {
   id: string; holder: string; account_id: string; account_gen: number; operation: WriteOperationKey; scope_key: string; per_day: number; units_max: number
@@ -134,8 +135,10 @@ export function outboxFacts(d: {
         // Stage 2 S-40: the connected tool marked "members can approve", read now, and only for the one operation that reads it.
         r.operation === MEMBERS_APPROVE_OPERATION ? membersApproveTool(db) : Promise.resolve(null),
       ])
-      const ceiling: Partial<Record<WriteOperationKey, CeilingFacts>> = {}
+      const ceiling: Partial<Record<CeilingOperationKey, CeilingFacts>> = {}
       for (const c of ceilings) {
+        // Only the operations on the ceiling: a stale row for the connected tools' write (it has none) is never a fact.
+        if (!isCeilingOperation(c.operation)) continue
         ceiling[c.operation] = {
           enabled: c.enabled === 1, perDayMax: c.per_day_max, loweredRev: c.lowered_rev, unitsMax: c.units_max, bulkThreshold: c.bulk_threshold,
           batchMax: c.batch_max, rev: c.rev,

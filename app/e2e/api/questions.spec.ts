@@ -13,7 +13,7 @@ import { QUESTION_ASKED, QUESTION_REPLY } from '../../test/scripted-model/scenar
 import { QUESTION_ROUTINE_CREATED, ROUTINE_CHOICE } from '../../test/scripted-model/scenarios/acceptance.ts'
 import { answerOf, createChat, needsContainer, send, textOf } from './chat-kit.ts'
 import { killRunners } from './job-kit.ts'
-import { actor, call, endLiveGrants, putSetting } from './kit.ts'
+import { actor, call, putSetting } from './kit.ts'
 import type { Actor } from './kit.ts'
 
 const dana = actor('memberA')
@@ -98,8 +98,8 @@ test('a question beside another call is not asked; the agent asks again on its o
 
 /**
  * A routine's turn takes the brand's default model, which nothing seeds (so Opus), and the scripted model answers only the
- * harness's chat model: the default must be Fast first. As e2e/ship/watch.spec.ts does it: technical settings are the
- * Inhouse team's to write, under a live grant the Admin gives; the grant ends after (also when a step fails). Left Fast.
+ * harness's chat model: the default must be Fast first. As e2e/ship/watch.spec.ts does it: an Admin writes the
+ * technical settings. Left Fast.
  */
 async function ensureFastDefault(request: APIRequestContext): Promise<void> {
   const read = async () => {
@@ -108,15 +108,8 @@ async function ensureFastDefault(request: APIRequestContext): Promise<void> {
     return (r.json.items as { key: string; value?: unknown }[]).find(i => i.key === 'g:mode')?.value
   }
   if ((await read()) !== 'Fast') {
-    await endLiveGrants(request)
-    try {
-      const grant = await call(request, actor('admin'), 'POST', '/api/grants', { json: { hours: 1 } })
-      expect(grant.status, grant.text).toBe(201)
-      const put = await putSetting(request, actor('inhouse'), 'technical', 'g:mode', 'Fast')
-      expect(put.status, `setting the default model to Fast: ${put.text}`).toBe(200)
-    } finally {
-      await endLiveGrants(request)
-    }
+    const put = await putSetting(request, actor('admin'), 'technical', 'g:mode', 'Fast')
+    expect(put.status, `setting the default model to Fast: ${put.text}`).toBe(200)
   }
   expect(await read(), 'the default model reads back as Fast').toBe('Fast')
 }

@@ -313,12 +313,11 @@ describe('lists being read are not empty lists (U-03)', () => {
     const known = { ...withRes({ models: { status: 'loading' } }), status: 'loading', models: [{ id: 'sonnet', label: 'Smart', effort: 'medium' }] } as unknown as AgentData
     expect(modelsReady(known, {})).toEqual({ loading: false, noModel: false })
   })
-  test.prop([fc.constantFrom('loading', 'ready', 'error'), fc.boolean(), fc.constantFrom('loading', 'ready')])(
-    'property: a list is ready only when its own read is in, the whole client is ready and it was read', (status, notRead, whole) => {
-      const data = { ...withRes({ skills: { status, ...(notRead && status === 'ready' ? { notRead: true as const } : {}) } }), status: whole } as AgentData
+  test.prop([fc.constantFrom('loading', 'ready', 'error'), fc.constantFrom('loading', 'ready')])(
+    'property: a list is ready only when its own read is in and the whole client is ready', (status, whole) => {
+      const data = { ...withRes({ skills: { status } }), status: whole } as AgentData
       const state = listState(data, 'skills')
-      expect(state === 'ready').toBe(whole === 'ready' && status === 'ready' && !notRead)
+      expect(state === 'ready').toBe(whole === 'ready' && status === 'ready')
       if (whole === 'loading') expect(state).toBe('loading')
-      if (state === 'not-read') expect(notRead && status === 'ready').toBe(true)
     })
 })

@@ -1,9 +1,9 @@
-// HttpAgent, part 2 of 3: the writes (settings, photo, the team, support access, memory, actions, files).
-import { instantOf, isSupportedTimeZone } from '../../lib/format'
+// HttpAgent, part 2 of 3: the writes (settings, photo, the team, memory, actions, files).
+import { isSupportedTimeZone } from '../../lib/format'
 import { NOT_FOUND, REASON } from '../../../shared/contract/error-codes'
 import { meetsRule, settingRow } from '../../../shared/contract/settings-table'
 import { AgentError } from '../types'
-import type { AgentClient, ConnectionsClient, BatchCovers, AgentErrorCode, ErrorReason, LibraryFile, MemberRecord, MemoryLine, WaitingMemory, RoutineDef, SupportGrant } from '../types'
+import type { AgentClient, ConnectionsClient, BatchCovers, AgentErrorCode, ErrorReason, LibraryFile, MemberRecord, MemoryLine, WaitingMemory, RoutineDef } from '../types'
 import { libraryDownloadPath, uploadLibraryFile } from './library'
 import { findMemoryLine, forgetMemoryLine, readWaitingMemory, reviewLanded, reviewMemoryLine } from './memory'
 import { setRoutineToggle } from './routines'
@@ -16,7 +16,7 @@ import type { Question } from '../../../shared/contract/questions'
 import type { Job } from '../../../shared/contract/jobs'
 import { MESSAGE } from './transport'
 import type { Contract } from './transport'
-import { guard, decode, replaceById, PENDING, isLive, UNAVAILABLE, rejected, byNewest } from './client-shared'
+import { guard, decode, replaceById, UNAVAILABLE, rejected, byNewest } from './client-shared'
 import type { Slices, SettingValue } from './client-shared'
 import { HttpAgentReads } from './client-reads'
 import { HttpAgentBase as HttpAgent } from './client-shared'
@@ -128,7 +128,6 @@ export class HttpAgentWrites extends HttpAgentReads {
         // Read when it is sent: after the write before it in the queue has answered. The name's rev is the member row's latest known one.
         const ifRev = key === 'g:name' && meId ? this.revOfRow(meId) : this.s.revs[key] ?? 0
         return this.http.call({ method: 'PUT', path: `/api/settings/${row.scope}/${encodeURIComponent(key)}`, schema: 'setting', json: k.BODIES.settingWrite.parse({ value, ifRev }) })
-          .catch((e: unknown) => { throw HttpAgent.settingRefusal(e, this.s.state.settings['s:cap_ceiling']) })
       },
       done: (s, rec, others) => (others || this.valueOf(s, key) === value ? put(s, rec, others) : { ...s, revs: { ...s.revs, [key]: rec.rev } }),
       undo: (s, _before, others) => (others || this.valueOf(s, key) !== value ? s : this.withValue(s, key, (this.confirmed.get(record) ?? null) as SettingValue)),
@@ -138,7 +137,7 @@ export class HttpAgentWrites extends HttpAgentReads {
       },
       // The name is on the member's record too: its rev and the account menu's name moved.
       after: key === 'g:name' ? async () => { await Promise.all([this.refreshMembers(), this.refreshMe()]) }
-        : key === 's:cap' || key === 's:alert' || key === 's:cap_ceiling' ? () => this.refreshUsage()
+        : key === 's:cap' || key === 's:alert' ? () => this.refreshUsage()
           // A model's switch or effort changes what route 38 lists.
           : /^tm:[^:]+:(on|effort)$/.test(key) ? () => this.refreshModels() : undefined,
     })
@@ -251,56 +250,6 @@ export class HttpAgentWrites extends HttpAgentReads {
     onConflict: this.conflictMember(k, 'status'),
   }))
 
-  // ----- support access -----
-
-  grantSupport = this.needs((k, hours: number): Promise<void> => {
-    const body = k.BODIES.grantCreate.safeParse({ hours })
-    if (!body.success) return this.refuseLocal('invalid', 'Choose 1, 4, 24 or 72 hours.')
-    const at = this.now()
-    const temp: SupportGrant = {
-      id: `g_${PENDING}`, createdBy: this.s.me?.memberId ?? `m_${PENDING}`, createdAt: instantOf(at), endsAt: instantOf(at + body.data.hours * 3_600_000),
-      endedAt: null, endedBy: null, rev: 1, live: true,
-    }
-    return this.write({
-      lane: 'grant',
-      apply: s => ({ ...s, grant: temp }),
-      send: () => this.http.call({ method: 'POST', path: '/api/grants', schema: 'grant', json: body.data }),
-      done: (s, g, others) => { this.confirmed.set('grant', g); return others ? s : { ...s, grant: g } },
-      undo: (s, _before, others) => (others ? s : { ...s, grant: (this.confirmed.get('grant') as SupportGrant | undefined) ?? null }),
-      after: async () => this.watchExpiry(),
-    })
-  })
-
-  endSupportGrant = this.needs((k, id: string): Promise<void> => {
-    const was = this.s.grant
-    const mine = was && was.id === id ? was : null
-    // A grant already over isn't there to end.
-    if (mine && !isLive(mine, this.now())) return this.refuseLocal(NOT_FOUND, MESSAGE[NOT_FOUND])
-    return this.write({
-      lane: 'grant',
-      apply: s => ({ ...s, grant: mine && { ...mine, endedAt: instantOf(this.now()), endedBy: s.me?.memberId ?? mine.createdBy, live: false } }),
-      send: () => {
-        const now = this.s.grant
-        return this.http.call({
-          method: 'POST', path: `/api/grants/${encodeURIComponent(id)}/end`, schema: 'grant',
-          json: k.BODIES.grantEnd.parse({ ifRev: now && now.id === id ? now.rev : mine?.rev ?? 1 }),
-        }).catch((e: unknown) => {
-          // The server says conflict for a grant that ended behind us (its rev moved); to the person it is simply not there to end.
-          const g = e instanceof AgentError && e.code === 'conflict' ? k.ANSWERS.grant.safeParse(e.current) : null
-          throw g?.success && !g.data.live ? new AgentError(NOT_FOUND, MESSAGE[NOT_FOUND], { current: e instanceof AgentError ? e.current : undefined }) : e
-        })
-      },
-      done: (s, g, others) => { this.confirmed.set('grant', g); return others ? s : { ...s, grant: g } },
-      undo: (s, _before, others) => (others ? s : { ...s, grant: (this.confirmed.get('grant') as SupportGrant | undefined) ?? null }),
-      onConflict: (s, current, others) => {
-        const g = k.ANSWERS.grant.safeParse(current)
-        if (g.success) this.confirmed.set('grant', g.data)
-        return g.success && !others ? { ...s, grant: g.data } : s
-      },
-      after: async () => this.watchExpiry(),
-    })
-  })
-
   // ----- memory (routes 44 and 45) -----
 
   private withForgot(s: Slices, key: string, forgotten: boolean): Slices {
@@ -338,7 +287,7 @@ export class HttpAgentWrites extends HttpAgentReads {
   /** The waiting list as last read: a decision sends the line's rev from here. */
   private waitingLines = new Map<string, WaitingMemory>()
 
-  /** Route 77, read when the Team memory page opens (Admins, and the Inhouse team under a grant). */
+  /** Route 77, read when the Team memory page opens (Admins). */
   waitingMemory = async (): Promise<WaitingMemory[]> => {
     try {
       const { facts } = await readWaitingMemory(this.http)

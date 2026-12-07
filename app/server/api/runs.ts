@@ -13,6 +13,7 @@ import { MAX_TURNS, parseHostlist, webFetchMode, webFetchOn, webSearchOn } from 
 import { apiError, apiJson } from '../http.ts'
 import { readCapped, storesOf } from '../db/handler-kit.ts'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
+import { mayReadRoutineTrace } from '../routines/store.ts'
 import { BRAND_OWNER } from '../db/settings.ts'
 import { CATALOG, resolveModel } from '../model/catalog.ts'
 import type { CatalogModel, ModelRefusal, SettingsView } from '../model/catalog.ts'
@@ -56,7 +57,7 @@ export interface ResolvedTurn {
   maxTurns: number
   /**
    * The hosts WebFetch may reach: exactly `t:webfetch`'s list in `list` mode; null (any public host) in `open` mode, which
-   * only the Inhouse team's `t:webfetch_mode` sets (no mode is `list`: the egress
+   * an Admin's `t:webfetch_mode` sets (no mode is `list`: the egress
    * keeps every other check and decides by the live mode); none at all while an Admin has reading web pages off
    * (`t:webfetch_on`).
    */
@@ -96,7 +97,7 @@ export function pickSubagentModel(turn: CatalogModel, settings: SettingsView, ca
  * call: unknown model → `invalid`; switched off or unpriced → `forbidden`/`model_off`; the effort and side model from
  * the catalogue and `tm:<id>:*`; `maxTurns` from `t:max_turns` (else 50); WebFetch's hosts from `t:webfetch` in `list` mode (a
  * stored value that breaks the rule: none, fail closed); any public host, null, in `open` mode (`webFetchMode`: only when
- * stored so, by the Inhouse team; no mode is the list); none while `t:webfetch_on` is off); web search only when
+ * stored so, by an Admin; no mode is the list); none while `t:webfetch_on` is off); web search only when
  * `t:websearch` is stored true (`webSearchOn`; new brands seed it on, missing row stays off); the helpers' model (`pickSubagentModel`). The web switches are brand settings (an
  * Admin's) and the rest technical, so both scopes are read.
  */
@@ -117,7 +118,7 @@ export async function resolveTurnSettings(
   const wrongType = hostSetting !== undefined && hostSetting !== null && typeof hostSetting !== 'string'
   const hosts = typeof hostSetting === 'string' ? parseHostlist(hostSetting) : wrongType ? null : []
   // A stored list that no longer parses (one host a newer rule refuses turns the whole list off) is logged on each
-  // turn it turns off, with its size only (never the hosts), so the Inhouse team sees why a brand's sites stopped working.
+  // turn it turns off, with its size only (never the hosts), so an Admin can see why the brand's sites stopped working.
   if (hosts === null) {
     console.error({ event: 'webfetch_list_unparsed', type: typeof hostSetting, lines: typeof hostSetting === 'string' ? hostSetting.split('\n').length : null })
   }
@@ -176,13 +177,11 @@ export const interruptTurn: Handler = turnAction('interrupt')
 /** Route 31, `POST /api/turns/:turnId/stop`: the hard stop of that turn only. */
 export const stopTurn: Handler = turnAction('stop')
 /**
- * Whose runs a read covers (routes 32 and 33): a person's or the smoke member's own; every chat's for Inhouse, only under
- * a live grant (the matrix already refuses Inhouse without one; refused here too, fail closed).
+ * Whose runs a read covers (routes 32 and 33): a person's or the smoke member's own, an Admin's included. Nobody reads
+ * another person's runs (one door); the matrix already refuses everyone else, refused here too, fail closed.
  */
 function scopeOf(c: HandlerContext): RunScope | Response {
-  const p = c.principal
-  if (p.kind === 'inhouse') return p.grant && p.grant.endsAtMs > c.nowMs ? { all: true } : apiError('forbidden', { reason: 'grant_required' })
-  const by = actorOf(p)
+  const by = actorOf(c.principal)
   return by ? { owner: by.memberId } : apiError('forbidden')
 }
 
@@ -192,7 +191,7 @@ export const activeRuns: Handler = async (c: HandlerContext) => {
   if (scope instanceof Response) return scope
   const runs = await brandAgent(c.env).activeRuns(scope)
   // A list filtered by owner checks the caller's own object.
-  if ('owner' in scope) c.access.requireObject({ ownerId: scope.owner })
+  c.access.requireObject({ ownerId: scope.owner })
   const body: ActiveRuns = { runs }
   return apiJson(body)
 }
@@ -204,10 +203,16 @@ export const getTrace: Handler = async (c: HandlerContext) => {
   const id = c.params.id
   if (!RunIdSchema.safeParse(id).success && !TurnIdSchema.safeParse(id).success) return apiError('not_found')
   let trace = await brandAgent(c.env).getTrace(id, scope)
-  // A routine run's trace is the team's. Its chat is the routine principal's (`m_system`), so a person's
-  // scope misses it; admitted only when a routine slot names the id and its chat is `m_system`'s. Another person's chat stays 404.
-  if (!trace && 'owner' in scope && await storesOf(c).routines.isRoutineRun(id)) trace = await brandAgent(c.env).getTrace(id, { owner: SYSTEM_MEMBER_ID })
+  // A routine run's chat is the routine principal's (`m_system`), so a person's scope misses it. One door: it is read
+  // only by the routine's creator, or by an Admin when the routine is a system one (`mayReadRoutineTrace`). Anyone else,
+  // and another person's chat, stays 404.
+  if (!trace && c.principal.kind === 'person') {
+    const creator = await storesOf(c).routines.routineRunCreator(id)
+    if (creator !== null && mayReadRoutineTrace(creator, { memberId: c.principal.memberId, admin: c.principal.role === 'admin' })) {
+      trace = await brandAgent(c.env).getTrace(id, { owner: SYSTEM_MEMBER_ID })
+    }
+  }
   if (!trace) return apiError('not_found')
-  if ('owner' in scope) c.access.requireObject({ ownerId: scope.owner })
+  c.access.requireObject({ ownerId: scope.owner })
   return apiJson(trace)
 }

@@ -21,7 +21,7 @@ const SHOP_HOST = 'example-fixture.myshopify.com'
 const MODERN = `https://${HOSTS.modern}`
 const run: CallerScope = { kind: 'run', runId: 'run-k3-1', principalId: 'p-1', requestId: 'req-k3' }
 const server: CallerScope = { kind: 'server', job: 'test', requestId: 'req-k3-s' }
-const actor = { kind: 'inhouse' as const, memberId: 'mem_test_k3' }
+const actor = { memberId: 'mem_test_k3' }
 const gw = exports as unknown as { ReadGateway: ReadGateway; ConnectGateway: ConnectGateway }
 
 vi.setConfig({ testTimeout: 15_000 })
@@ -50,7 +50,7 @@ const destinations = (mcp: string) => ({ mcp, metadata: [], issuer: null, author
 async function connect(url: string, reads: string[], writes: string[]): Promise<string> {
   const slug = unique()
   const accountId = `mcp:${slug}`
-  const prepared = await gw.ConnectGateway.prepareConnection(server, { actor, slug, adminMaySignIn: false, binding: { transport: 'https', path: 'none', destinations: destinations(url), settings: {} } })
+  const prepared = await gw.ConnectGateway.prepareConnection(server, { actor, slug, binding: { transport: 'https', path: 'none', destinations: destinations(url), settings: {} } })
   expect(prepared.ok, JSON.stringify(prepared)).toBe(true)
   const listed = await gw.ConnectGateway.listConnectionTools(server, { actor, accountId })
   if (!listed.ok) throw new Error(listed.error.code)

@@ -46,8 +46,6 @@ export type HubErrorCode =
   | 'client_fault'
   /** A route or method that landed before the package that fills it. */
   | 'not_built'
-  /** Connections are switched off in this build (`CONNECTIONS_ON = false`). */
-  | 'connections_off'
 
 /** `message` is a fixed text per code plus safe names. Never an upstream body, header, token, secret or argument. */
 export type HubError = { code: HubErrorCode; message: string; retryAfterMs?: number }
@@ -56,7 +54,7 @@ export type HubResult<T> = { ok: true; value: T } | { ok: false; error: HubError
 
 /**
  * Whose word a tool's data is, the hub's alone: `own` for the brand's compiled connectors (Shopify,
- * Slack), `trusted` or `untrusted` for a runtime connection (default `untrusted`; only the Inhouse team flips it).
+ * Slack), `trusted` or `untrusted` for a runtime connection (default `untrusted`; only an Admin flips it).
  */
 export type ToolTrust = 'own' | 'trusted' | 'untrusted'
 
@@ -155,17 +153,17 @@ export interface ServerGateway {
  * `server` on every method. Nothing here returns a token, code, verifier, client secret or upstream body.
  */
 export interface ConnectGateway {
+  /** The sign-in returns to the hub's one configured address (`CONNECT_REDIRECT_URI`), never a caller's. */
   startConnect(scope: CallerScope, req: { accountId: string; memberId: string }): Promise<HubResult<{ authorizeUrl: string; expiresAt: Instant }>>
   /**
-   * `actorKind`, who finished the sign-in (a connection's pending item binds it), and
-   * `iss`, every `iss` value the return carried, in order, or null when it carried none. Both are required and parsed
-   * with `ConnectReturnSchema`: a missing field is refused (`invalid_args`), never read as "none". A connection's sign-in
+   * `iss`, every `iss` value the return carried, in order, or null when it carried none. Required and parsed with
+   * `ConnectReturnSchema`: a missing field is refused (`invalid_args`), never read as "none". A connection's sign-in
    * compares a present `iss` with the issuer it recorded (one value, plain string compare; two values are refused), on
    * success and on error, before anything else is trusted. Every refusal before the state is taken answers
    * `invalid_args`, `state_invalid` or `internal`, so a forged state's prefix never proves an account.
    */
   completeConnect(scope: CallerScope, req: { state: string; code: string; memberId: string } & ConnectReturn): Promise<HubResult<{ accountId: string }>>
-  /** The AS answered `?error=`: consume the state and record it. The error value is never echoed. `actorKind`, `iss`: as `completeConnect`'s. */
+  /** The AS answered `?error=`: consume the state and record it. The error value is never echoed. `iss`: as `completeConnect`'s. */
   failConnect(scope: CallerScope, req: { state: string; memberId: string; error: string } & ConnectReturn): Promise<HubResult<{ accountId: string | null }>>
   disconnect(scope: CallerScope, accountId: string): Promise<HubResult<{ revoked: boolean }>>
   setPaused(scope: CallerScope, accountId: string, paused: boolean): Promise<HubResult<{ paused: boolean }>>
@@ -191,35 +189,34 @@ export interface ConnectGateway {
   cardFacts(scope: CallerScope, req: CardFactsRequest): Promise<HubResult<CardFacts>>
 
   // ---- Each lands as a hook that answers `not_built` until its owner fills it ----
-  // A `server` scope only, as every method here. `req.actor` is who acts, as the product checked them; the hub enforces
-  // its own part too (an Admin only where `adminMaySignIn` is on and the connection waits for that login). A
-  // refusal from detect or the check is `connect_refused` with one of the fixed reasons after the message's `: `.
+  // A `server` scope only, as every method here. `req.actor` is who acts, as the product checked them (an Admin: who
+  // may call is the product's access matrix). A refusal from detect or the check is `connect_refused` with one of the fixed reasons after the message's `: `.
   // Nothing here returns a credential, a code, a verifier or an upstream body.
 
-  /** Route 160: asks the address with no credential. Inhouse team only. */
+  /** Route 160: asks the address with no credential. */
   detectConnection(scope: CallerScope, req: { actor: ConnectionActor; url: string }): Promise<HubResult<DetectResult>>
-  /** Route 161: writes the record (a new generation, untrusted, no credential), then the index. Inhouse team only. */
+  /** Route 161: writes the record (a new generation, untrusted, no credential), then the index. */
   prepareConnection(scope: CallerScope, req: PrepareConnectionRequest): Promise<HubResult<ConnectionView>>
   /** Route 162. */
   getConnection(scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<ConnectionView>>
-  /** Route 163: the settings and the Admin's right; `ifRev` is the `policyRev` last read. Inhouse team only. */
+  /** Route 163: the settings; `ifRev` is the `policyRev` last read. */
   updateConnection(scope: CallerScope, req: UpdateConnectionRequest): Promise<HubResult<ConnectionView>>
-  /** Route 164: trust, audited, bumps `policyRev`. Inhouse team only. */
+  /** Route 164: trust, audited, bumps `policyRev`. */
   setTrusted(scope: CallerScope, req: { actor: ConnectionActor; accountId: string; trusted: boolean; ifRev: number }): Promise<HubResult<{ trusted: boolean; policyRev: number }>>
   /** Route 165: starts a sign-in on a connection that waits for one. `host`: the authorize address's host, named on the screen first. */
   startConnectionSignIn(scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ authorizeUrl: string; host: string; expiresAt: Instant }>>
   /**
-   * Route 166: a key, or (Inhouse team only) a hand-registered app's id and secret. Checked before it's
+   * Route 166: a key, or a hand-registered app's id and secret. Checked before it's
    * saved; a replacement only after its own check. Never logged, audited or answered.
    */
   setConnectionCredential(scope: CallerScope, req: { actor: ConnectionActor; accountId: string; credential: ConnectionCredential }): Promise<HubResult<{ state: ConnectionState }>>
-  /** Route 167: the connection check, with the credential the record holds. Inhouse team only. */
+  /** Route 167: the connection check, with the credential the record holds. */
   checkConnection(scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ listed: number }>>
   /** Route 168: the stored snapshot, never a live list. */
   listConnectionTools(scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<ConnectionTools>>
-  /** Route 169: each tool by name, hash and generation, with `ifRev`. Inhouse team only. */
+  /** Route 169: each tool by name, hash and generation, with `ifRev`. */
   confirmConnectionTools(scope: CallerScope, req: ConfirmToolsRequest): Promise<HubResult<{ policyRev: number }>>
-  /** Route 171: revokes what it can, removes the record, then the index. Inhouse team only. */
+  /** Route 171: revokes what it can, removes the record, then the index. */
   removeConnection(scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ revoked: boolean }>>
   /**
    * The sync's read: every connection the index lists, each tool by name and hash only. One whose object
@@ -239,14 +236,13 @@ export interface ConnectGateway {
 export const CONNECTION_CAPS = { perBrand: 20, snapshotTools: 200, confirmedTools: 100 } as const
 
 /**
- * What a sign-in's return forwards to the hub, both always: who finished it, and every `iss`
- * value it carried, in order, or null for none. An explicit null, never a missing field.
+ * What a sign-in's return forwards to the hub, always: every `iss` value it carried, in order, or null for none. An
+ * explicit null, never a missing field.
  */
-export type ConnectReturn = { actorKind: ConnectionActorKind; iss: string[] | null }
+export type ConnectReturn = { iss: string[] | null }
 
-/** Who acts on a connection: the Inhouse team or one of the brand's Admins. A Member never reaches the hub. */
-export type ConnectionActorKind = 'inhouse' | 'admin'
-export type ConnectionActor = { kind: ConnectionActorKind; memberId: string }
+/** Who acts on a connection: one of the brand's Admins, by member id. A Member never reaches the hub. */
+export type ConnectionActor = { memberId: string }
 
 /**
  * Where a connection stands, the hub's word. `waiting_signin` and `waiting_key`: prepared, no
@@ -289,7 +285,7 @@ export type DetectResult = { outcome: DetectOutcome; reason: string | null; era:
 export type ConnectionKeyPlace = { header: string; prefix: string }
 
 /**
- * What the Inhouse team confirmed at prepare: an address with the destinations detect found, or a built
+ * What an Admin confirmed at prepare: an address with the destinations detect found, or a built
  * connector by its id (its hosts come from its own config). `settings`: a known server's manifest settings.
  */
 export type ConnectionBindingInput =
@@ -297,12 +293,12 @@ export type ConnectionBindingInput =
   | { transport: 'connector'; connector: string; settings: Record<string, string> }
 
 /** Route 161. `slug` names the account (`mcp:<slug>`) and its tools' `hubName`s; it is never reused after a remove. */
-export type PrepareConnectionRequest = { actor: ConnectionActor; slug: string; adminMaySignIn: boolean; binding: ConnectionBindingInput }
+export type PrepareConnectionRequest = { actor: ConnectionActor; slug: string; binding: ConnectionBindingInput }
 
 /** Route 163. Each field left out stays as it is; any change bumps `policyRev`. */
-export type UpdateConnectionRequest = { actor: ConnectionActor; accountId: string; ifRev: number; adminMaySignIn?: boolean; settings?: Record<string, string> }
+export type UpdateConnectionRequest = { actor: ConnectionActor; accountId: string; ifRev: number; settings?: Record<string, string> }
 
-/** Route 166's credential. `client` is the Inhouse team's only. */
+/** Route 166's credential: a key, or a hand-registered app (a sign-in connection only). */
 export type ConnectionCredential = { kind: 'key'; key: string } | { kind: 'client'; clientId: string; clientSecret: string | null }
 
 /** How fresh the stored list is. Null before a complete list was stored. */
@@ -326,13 +322,12 @@ export type ConnectionView = {
   era: ConnectionEra | null
   settings: Record<string, string>
   trusted: boolean
-  adminMaySignIn: boolean
   paused: boolean
   state: ConnectionState
   list: ConnectionListFreshness | null
 }
 
-/** A tool's review state: `new` until the Inhouse team confirms it, and never listed while it is. */
+/** A tool's review state: `new` until an Admin confirms it, and never listed while it is. */
 export type ConnectionToolMode = 'new' | 'read' | 'write' | 'off'
 /** Why a tool is hidden: its hash isn't the confirmed one, it left the list, or it's outside the bounds. */
 export type ConnectionToolHidden = 'changed' | 'gone' | 'rejected'

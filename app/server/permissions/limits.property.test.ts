@@ -578,7 +578,7 @@ describe('the brand\'s daily count per operation (A5-L2: B1 to B5)', () => {
 })
 
 // Stage 2 A4 (review round 1): per-tag grants multiply the grants one person can hold on an operation, so the brand's
-// daily count is what keeps them under the Inhouse team's ceiling. One holder, two tag grants of 50 a day each
+// daily count is what keeps them under the ceiling. One holder, two tag grants of 50 a day each
 // (VIP and rush), a ceiling of 60: together they take 60, and the use that would pass it is refused, whichever grant asks.
 describe('per-tag grants share the brand\'s day (A4 on A5-L2)', () => {
   it('one holder\'s two tag grants of 50 under a ceiling of 60: the 61st unit is refused on either grant', async () => {

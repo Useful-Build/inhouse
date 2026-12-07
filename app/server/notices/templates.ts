@@ -5,6 +5,7 @@
 // only (`notify_message`, `notify_report` at 3,122; the nine system kinds at 300). The four attributed agent rows
 // (`notify_chat_*` naming `{person}`, `notify_routine_*`) are also at 3,122.
 import type { FieldSpec } from '../activity/fields.ts'
+import { SUPPORT_EMAIL, SUPPORT_NAME } from '../../shared/support-contact.ts'
 
 export interface NoticeTemplate {
   /** The notice's producer: stored in `notices.source`. */
@@ -35,13 +36,13 @@ export const NOTICE_TEMPLATES: Readonly<Record<string, NoticeTemplate>> = {
   },
   // Shopify sent a privacy (compliance) request for this store. To the brand's admins; no field names the customer.
   privacy_data_request: {
-    source: 'shopify-privacy', text: 'Shopify sent a customer data request. The Inhouse team will answer it within 30 days', who: 'Inhouse', fields: {},
+    source: 'shopify-privacy', text: `Shopify sent a customer data request. ${SUPPORT_NAME} (${SUPPORT_EMAIL}) will answer it within 30 days`, who: 'Inhouse', fields: {},
   },
   privacy_customer_redact: {
-    source: 'shopify-privacy', text: "Shopify asked to erase a customer's data. The Inhouse team will handle it within 30 days", who: 'Inhouse', fields: {},
+    source: 'shopify-privacy', text: `Shopify asked to erase a customer's data. ${SUPPORT_NAME} (${SUPPORT_EMAIL}) will handle it within 30 days`, who: 'Inhouse', fields: {},
   },
   privacy_shop_redact: {
-    source: 'shopify-privacy', text: "Shopify asked to erase this store's data. The Inhouse team will follow up with you", who: 'Inhouse', fields: {},
+    source: 'shopify-privacy', text: `Shopify asked to erase this store's data. ${SUPPORT_NAME} (${SUPPORT_EMAIL}) will follow up with you`, who: 'Inhouse', fields: {},
   },
   // The agent's notification_send (title and text in `body`) and the server's own notices (sendSystemNotice;
   // the title is the row's, model text only ever in `body`). `notify_message` and `notify_report` are kept for legacy
@@ -65,13 +66,13 @@ export const NOTICE_TEMPLATES: Readonly<Record<string, NoticeTemplate>> = {
   // (jobs/notice.ts), and for the budget what to raise.
   job_finished: { source: 'jobs', text: 'A long job finished', who: 'Your Inhouse agent', fields: {} },
   job_stopped: { source: 'jobs', text: 'A long job stopped', who: 'Your Inhouse agent', fields: {}, body: { max: 300 } },
-  // A connected tool the Inhouse team confirmed changed, left the list or broke its bounds, so the
+  // A connected tool an Admin confirmed changed, left the list or broke its bounds, so the
   // hub hides it. To the admins, once per change (the sync, db/tool-connections.ts). Nothing from the server's text.
   connection_tool_changed: {
-    source: 'connections', text: "A connected tool changed. Your agent won't use it until the Inhouse team reviews it", who: 'Inhouse', fields: {},
+    source: 'connections', text: "A connected tool changed. Your Inhouse agent won't use it until an admin reviews it", who: 'Inhouse', fields: {},
   },
-  // The Admin's credential step. To the admins: a tool the Inhouse team prepared waits for an admin's
-  // sign-in or key; and an admin gave it, so the Inhouse team reviews its tools next (db/tool-connections.ts).
+  // Retired with the hand-off between the Inhouse team and an Admin (one door): never sent now. Kept, with their
+  // wording made true, so a notice stored before still renders; the clean-up migration deletes them.
   connection_admin_step: { source: 'connections', text: 'A tool is ready for an admin to sign in and finish connecting it', who: 'Inhouse', fields: {} },
-  connection_login_given: { source: 'connections', text: 'An admin gave a tool its login. The Inhouse team reviews its tools next', who: 'Inhouse', fields: {} },
+  connection_login_given: { source: 'connections', text: 'An admin gave a tool its login. An admin reviews its tools next', who: 'Inhouse', fields: {} },
 }

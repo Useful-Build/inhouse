@@ -26,7 +26,7 @@ import { objectOps } from '../connections/hooks'
 import { connectionReads } from '../connections/read'
 import { driftBeforeCall } from '../connections/drift'
 import type { ConnectionRecord } from '../connections/record'
-import { binding, ConnWorld, inhouse, server } from '../connections/testing/kit'
+import { binding, ConnWorld, firstAdmin, server } from '../connections/testing/kit'
 import { CODE_BYTES_MESSAGE, ScriptApi, type ScriptClient } from './api'
 import { MAX_DESCRIBE_TOOLS, MAX_READ_BYTES } from './caps'
 import { CONNECTION_ANSWER_SCHEMA, describeTools } from './describe'
@@ -61,18 +61,18 @@ const toolCalls = (url: string, tool?: string) => {
 
 /** Prepares a connection on `url`, stores its first list, confirms `reads` as reads and sets its trust. */
 async function connect(slug: string, url: string, reads: string[], trusted: boolean): Promise<void> {
-  expect((await G.prepareConnection(w.deps(), server, { actor: inhouse, slug, adminMaySignIn: false, binding: binding(url) })).ok).toBe(true)
-  expect((await G.listConnectionTools(w.deps(), server, { actor: inhouse, accountId: id(slug) })).ok).toBe(true)
+  expect((await G.prepareConnection(w.deps(), server, { actor: firstAdmin, slug, binding: binding(url) })).ok).toBe(true)
+  expect((await G.listConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: id(slug) })).ok).toBe(true)
   const r = record(slug)
   const confirmed = await G.confirmConnectionTools(w.deps(), server, {
-    actor: inhouse, accountId: id(slug), generation: r.generation, ifRev: r.policyRev,
+    actor: firstAdmin, accountId: id(slug), generation: r.generation, ifRev: r.policyRev,
     tools: reads.map(name => ({ name, defHash: r.tools.find(t => t.name === name)!.defHash, mode: 'read' as const })),
   })
   expect(confirmed.ok, JSON.stringify(confirmed)).toBe(true)
   if (trusted) await trust(slug, true)
 }
 async function trust(slug: string, trusted: boolean): Promise<void> {
-  const flipped = await G.setTrusted(w.deps(), server, { actor: inhouse, accountId: id(slug), trusted, ifRev: record(slug).policyRev })
+  const flipped = await G.setTrusted(w.deps(), server, { actor: firstAdmin, accountId: id(slug), trusted, ifRev: record(slug).policyRev })
   expect(flipped.ok, JSON.stringify(flipped)).toBe(true)
 }
 
@@ -85,7 +85,7 @@ function gateway(o: { shopify?: ScriptClient; slack?: (upstream: string, args: R
     nowMs: () => w.clock.ms,
     isReady: async () => ({ ready: true, policies: [] }),
     mcpFor: () => ({ call: o.slack ?? (async () => ok({ content: [] })) }),
-    connections: connectionReads(w.deps(), true),
+    connections: connectionReads(w.deps()),
   }
 }
 const apiFor = (deps: ReadyGatewayDeps, shopify?: ScriptClient) => new ScriptApi(shopify ?? deps.shopifyFor(deps.registry.modules[0]!), '2026-10', {}, scriptTools(deps, run))

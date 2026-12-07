@@ -205,7 +205,7 @@
           "agent": [
             {
               "type": "text",
-              "text": "I can't ask for that one. It's over the limit the Inhouse team set for removing stock, 500 units in one go, so nothing was asked or sent. Tell me a number up to 500 and I'll ask for that."
+              "text": "I can't ask for that one. It's over the limit set in Settings for removing stock, 500 units in one go, so nothing was asked or sent. Tell me a number up to 500 and I'll ask for that."
             }
           ],
           "trace": "stock-over-limit",

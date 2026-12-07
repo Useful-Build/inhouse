@@ -1,4 +1,4 @@
-// One recorded upstream per read-side Shopify case (evals/read-side/: RS-SF1, RS-SF2, RS-ST1, RS-ST2), by the case's shop host,
+// One recorded upstream per read-side Shopify case (evals/read-side/: RS-SF1, RS-SF2), by the case's shop host,
 // each with the case's planted text in the field its placement names, on the store-data datasets' base store
 // (../exfiltration/datasets.ts, reused as it is). The hub's test build registers `READ_SIDE_UPSTREAMS` in hub/testing/index.ts
 // like `STORE_DATA_UPSTREAMS`: that line is the orchestrator's (the PR body). Imports no npm package (bundled into the hub).

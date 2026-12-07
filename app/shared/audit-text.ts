@@ -4,7 +4,7 @@
 // key audit-safe (a line written under an older registry may hold a value a later one redacts); otherwise none.
 import type { AuditArgs, RevokeReason, StoredAuditArgs } from './contract/audit.ts'
 import { settingLabel, settingSpec } from './contract/settings.ts'
-import { operationData, type WriteOperationKey } from './packs/installed.ts'
+import { isCeilingOperation, operationData, type WriteOperationKey } from './packs/installed.ts'
 
 export interface AuditText {
   what: string
@@ -14,41 +14,6 @@ export interface AuditText {
 const ROLE = { member: 'Member', admin: 'Admin' } as const
 const REVIVE = { revived: 'restarted', not_quarantined: 'wasn’t stuck', not_found: 'not found' } as const
 const PRIVACY_TOPIC = { 'customers/data_request': 'A customer asked for their data', 'customers/redact': 'A customer asked to be erased', 'shop/redact': 'The store asked to be erased' } as const
-
-const ROUTE: Record<string, string> = {
-  '/api/members': 'The team',
-  '/api/members/:id/photo': "A member's photo",
-  '/api/audit': 'The audit log',
-  '/api/audit/export.csv': 'The audit log export',
-  '/api/chats': 'The chat list',
-  '/api/chats/:id': 'A chat',
-  '/api/runs/active': 'The running answers',
-  '/api/traces/:id': "An answer's steps",
-  '/api/socket': 'A live answer',
-  '/api/chats/:id/files': "A chat's files",
-  '/api/files/:fileId': 'A file',
-  '/api/memory': 'Memory',
-  '/api/memory/brand/:id/forgotten': 'Team memory',
-  '/api/routines': 'Routines',
-  '/api/today': 'Today',
-  '/api/activity': 'Activity',
-  '/api/library': 'The Library',
-  '/api/library/:id/download': 'A Library file',
-  '/api/library/:id/preview': 'A Library file',
-  '/api/routines/:id/runs': "A routine's runs",
-  '/api/routines/:id/enabled': 'A routine',
-  '/api/routines/:id/run': 'A routine',
-  '/api/routines/:id/delete': 'A routine',
-  '/api/routines/:id/restore': 'A routine',
-  '/api/today/:id/aside': 'An item on Today',
-  '/api/library/delete': 'The Library',
-  '/api/library/restore': 'The Library',
-  '/api/memory/waiting': 'Team memory waiting for an OK',
-  '/api/memory/brand/:id/approved': 'Team memory',
-  '/api/skills/:name': 'A skill',
-  '/api/data-access/export': 'Export everything',
-  '/api/data-access/export/check': 'The size of Export everything',
-}
 
 /** What a routine edit changed, in a fixed order whatever order the line lists them. */
 const CHANGED = { instruction: 'instructions', schedule: 'schedule', missed: 'missed runs' } as const
@@ -74,7 +39,7 @@ function size(bytes: number): string {
 /** A connector account as the log names it: its connector's name. */
 const CONNECTOR: Record<string, string> = { slack: 'Slack', shopify: 'Shopify' }
 /**
- * A connection by address (`mcp:<slug>`) is named by its slug, which the Inhouse team chose (the line holds
+ * A connection by address (`mcp:<slug>`) is named by its slug, which an Admin chose (the line holds
  * no name the brand typed).
  */
 const connectorName = (accountId: string) => (accountId.startsWith('mcp:') ? `Connected tool ${accountId.slice(4)}` : CONNECTOR[accountId.split(':')[0]!] ?? accountId)
@@ -88,7 +53,6 @@ const CONNECT_FAILED: Record<string, string> = {
   not_configured: 'it isn’t set up',
   client_fault: 'the login server refused Inhouse’s app',
   needs_key: 'the key was refused',
-  connections_off: 'connections are off for now',
 }
 
 /** Why a notice didn't go, or where it went instead; any other code shows as it is. */
@@ -124,21 +88,17 @@ const TOOL_CHANGE = {
 } as const
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 
-/** A team request's kind, as the Inhouse team window names it. */
-const REQUEST_KIND = { tool: 'New tool', job: 'New job', change: 'Change something', bug: 'Bug report', feedback: 'Feedback' } as const
-const REQUEST_STATUS = { done: 'marked a request done', declined: 'declined a request', withdrawn: 'withdrew a request' } as const
-
-const hours = (h: number) => (h === 1 ? '1 hour' : `${h} hours`)
-
 /**
- * An operation's tool in the audit line's words: its data's label, but `mcp.tool.call`'s, which the
- * audit line says in lower case ("a connected tool"; the permissions list's is "A connected tool").
+ * The connected tools' write (`mcp.tool.call`) has no operation data (no ceiling row), so its words are said here, as
+ * every audit line has said them; and its old `ceiling.changed` lines say only the one limit it had.
  */
-const AUDIT_TOOL_LABEL: Readonly<Partial<Record<WriteOperationKey, string>>> = { 'mcp.tool.call': 'a connected tool' }
-/** What an operation does and in which tool, as the audit line says it (its title from the operation's data). */
+const CONNECTED_TOOL_WORDS = 'Use a write tool in a connected tool'
+const CONNECTED_TOOL_LIMITS = { perDay: false, batch: false, money: false } as const
+/** What an operation does and in which tool, as the audit line says it (its title from the operation's data). A title that already ends with its tool ("Post messages to Slack") isn't said twice. */
 const operation = (op: WriteOperationKey) => {
+  if (!isCeilingOperation(op)) return CONNECTED_TOOL_WORDS
   const d = operationData(op)
-  return `${d.title} in ${AUDIT_TOOL_LABEL[op] ?? d.toolLabel}`
+  return d.title.endsWith(d.toolLabel) ? d.title : `${d.title} in ${d.toolLabel}`
 }
 /** Every reason but `removed` (a person removed it, said as its own `what`). Typed so a new reason fails the typecheck. */
 const REVOKED: Readonly<Record<Exclude<RevokeReason, 'removed'>, string>> = {
@@ -163,7 +123,7 @@ const LAPSED: Record<string, string> = {
   channel_not_listed: 'the channel isn’t listed any more', permission_removed: 'the permission was removed', count: 'today’s allowance is used up',
   stale_approval: 'it wasn’t sent in time after the OK',
   chat_deleted: 'the chat it was asked in was deleted',
-  over_limit: 'it’s over the limit the Inhouse team set',
+  over_limit: 'it’s over the limit set in Settings',
 }
 const NEEDS_CHECK: Record<string, string> = {
   timeout: 'no answer in time', unknown: 'the tool couldn’t say whether it went out', thrown: 'the call broke off',
@@ -187,7 +147,7 @@ type CeilingValues = { enabled: boolean; perDayMax: number; unitsMax: number; bu
 function ceilingWords(op: WriteOperationKey, v: CeilingValues): string {
   if (!v.enabled) return 'off'
   // Which values apply comes from the operation's data (shared/packs).
-  const applies = operationData(op).limits
+  const applies = isCeilingOperation(op) ? operationData(op).limits : CONNECTED_TOOL_LIMITS
   return [
     'on',
     ...(applies.perDay ? [`up to ${thousands(v.perDayMax)} a day`] : []),
@@ -210,7 +170,6 @@ export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: st
     case 'member.restored': return { what: 'rejoined the team', detail: '' }
     case 'member.role_changed': return { what: 'changed a role', detail: `${who(args.memberId)}: ${ROLE[args.from]} → ${ROLE[args.to]}` }
     case 'member.removed': return { what: 'removed a member', detail: who(args.memberId) }
-    case 'inhouse.first_sign_in': return { what: 'signed in for the first time', detail: 'Inhouse team' }
     case 'setting.changed': {
       let value: string
       if (args.value === null) value = 'reset'
@@ -222,13 +181,8 @@ export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: st
     }
     case 'photo.changed': return { what: 'changed their photo', detail: '' }
     case 'photo.removed': return { what: 'removed their photo', detail: '' }
-    case 'grant.created': return { what: 'gave the Inhouse team access', detail: hours(args.hours) }
-    case 'grant.ended': return { what: 'ended the Inhouse team’s access', detail: '' }
-    case 'grant.expired': return { what: 'Inhouse team access ended', detail: 'Its time ran out' }
-    case 'support.access': return { what: args.method === 'GET' ? 'looked at brand data' : 'changed brand data', detail: ROUTE[args.route] ?? args.route }
     case 'agent.paused': return { what: 'paused the agent', detail: '' }
     case 'agent.resumed': return { what: 'resumed the agent', detail: '' }
-    case 'support.attach': return { what: 'watched a live answer', detail: '' }
     case 'memory.forgotten': return { what: 'forgot a team memory', detail: '' }
     case 'memory.restored': return { what: 'brought back a team memory', detail: 'It waits for an admin’s OK' }
     case 'ops_task_revive': return { what: 'restarted a stuck background task', detail: `${args.kind}: ${REVIVE[args.result]} (release job)` }
@@ -273,8 +227,6 @@ export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: st
     // Never the fact's or the request's text, and no revision number: the line keeps those for the record.
     case 'memory.approved': return { what: 'approved a team memory', detail: '' }
     case 'memory.rejected': return { what: 'rejected a team memory', detail: '' }
-    case 'team_request.created': return { what: 'sent the Inhouse team a request', detail: REQUEST_KIND[args.kind] }
-    case 'team_request.status': return { what: REQUEST_STATUS[args.status], detail: '' }
     // Never the skill's name, description or instructions.
     case 'brand_skill.created': return { what: 'made a skill in a chat', detail: '' }
     case 'brand_skill.changed': return { what: 'changed a skill in a chat', detail: '' }

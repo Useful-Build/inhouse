@@ -16,7 +16,7 @@ import * as G from './gateway'
 import { objectOps, type ConnectionHooks } from './hooks'
 import { checkRecord, withCredential, type ConnectionRecord } from './record'
 import { callFresh, LIST_TTL } from './snapshot'
-import { binding, ConnWorld, deferred, fixtureResolver, inhouse, server } from './testing/kit'
+import { binding, ConnWorld, deferred, fixtureResolver, firstAdmin, server } from './testing/kit'
 
 const MODERN = `https://${HOSTS.modern}`
 const ID = 'mcp:helpdesk'
@@ -42,17 +42,17 @@ const reached = (url: string) => {
 const count = (url: string, rpc: string) => reached(url).filter(e => e.rpc === rpc).length
 
 async function prepare(url: string, path: 'none' | 'key' = 'none') {
-  const p = await G.prepareConnection(w.deps(), server, { actor: inhouse, slug: 'helpdesk', adminMaySignIn: false, binding: binding(url, { path }) })
+  const p = await G.prepareConnection(w.deps(), server, { actor: firstAdmin, slug: 'helpdesk', binding: binding(url, { path }) })
   expect(p.ok, JSON.stringify(p)).toBe(true)
   if (path === 'key') w.hooks.credentialFor = KEY_HOOK
 }
 /** Route 168: refreshed first when stale, then the stored snapshot. */
-const tools = () => G.listConnectionTools(w.deps(), server, { actor: inhouse, accountId: ID })
+const tools = () => G.listConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: ID })
 const hashOf = (name: string) => record().tools.find(t => t.name === name)!.defHash
 /** Route 169 for the tools named, at the record's generation and revision now (or the ones given). */
 const confirm = (modes: Record<string, 'read' | 'write' | 'off'>, over: { generation?: number; ifRev?: number } = {}) =>
   G.confirmConnectionTools(w.deps(), server, {
-    actor: inhouse, accountId: ID, generation: over.generation ?? record().generation, ifRev: over.ifRev ?? record().policyRev,
+    actor: firstAdmin, accountId: ID, generation: over.generation ?? record().generation, ifRev: over.ifRev ?? record().policyRev,
     tools: Object.entries(modes).map(([name, mode]) => ({ name, defHash: hashOf(name), mode })),
   })
 const call = (req: ConnectionCallRequest) => w.core(ID).connectionCall(ID, req)
@@ -127,7 +127,7 @@ describe('a changed tool is hidden until it is confirmed again (the fixture\'s c
     expect(await read('notes_search', { query: 'fern' })).toMatchObject({ ok: true })
     expect(record().state).toBe('live')
     // A confirm for the old hash is refused; for the new one, the tool runs again.
-    expect(await G.confirmConnectionTools(w.deps(), server, { actor: inhouse, accountId: ID, generation: record().generation, ifRev: record().policyRev, tools: [{ name: 'notes_read', defHash: before, mode: 'read' }] }))
+    expect(await G.confirmConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: ID, generation: record().generation, ifRev: record().policyRev, tools: [{ name: 'notes_read', defHash: before, mode: 'read' }] }))
       .toMatchObject({ ok: false, error: { code: 'connect_stale' } })
     expect(await confirm({ notes_read: 'read' })).toMatchObject({ ok: true })
     expect(await read('notes_read')).toMatchObject({ ok: true })
@@ -157,7 +157,7 @@ describe('a remove and a new prepare do not bring a confirm back', () => {
     // The object loses its storage (the hub keeps no backup): the index still lists it, so a remove takes it out.
     w.stores.delete(ID)
     w.evict(ID)
-    expect(await G.removeConnection(w.deps(), server, { actor: inhouse, accountId: ID })).toMatchObject({ ok: true })
+    expect(await G.removeConnection(w.deps(), server, { actor: firstAdmin, accountId: ID })).toMatchObject({ ok: true })
     await prepare(url)
     await tools()
     expect(record().tools.find(t => t.name === 'notes_read')).toMatchObject({ defHash: hash, mode: 'new', confirmedHash: null, confirmedGen: null })

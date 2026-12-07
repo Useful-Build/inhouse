@@ -33,13 +33,13 @@ test('Phone: the Models page fits and reads as text', async ({ page }) => {
   await start(page, '#/settings/team-modes')
   await expect.poll(() => noSideways(page)).toBe(true)
   // Team settings are read on a phone (D4): the values show as text, with no control to change them.
-  await expect(page.getByRole('note')).toContainText('Change these on a computer.')
+  await expect(page.getByRole('note')).toContainText('Open Inhouse on a computer to change these settings.')
   await expect(page.getByRole('switch')).toHaveCount(0)
   await expect(page.getByRole('combobox')).toHaveCount(0)
   await expect(page.locator('main')).toContainText('Instant')
-  await expect(page.locator('main')).toContainText('Low · team can use it')
-  // One "How hard it thinks" caption over the rows, not "Effort:" on each.
-  await expect(page.locator('main').getByText('How hard it thinks', { exact: true })).toHaveCount(1)
+  await expect(page.locator('main')).toContainText('Low · On')
+  // One "Thinking effort" caption over the rows, not "Effort:" on each.
+  await expect(page.locator('main').getByText('Thinking effort', { exact: true })).toHaveCount(1)
   // The last row, the default model, is on the page, and the page's own main is the scroll area.
   await expect(page.locator('main').getByText('Default model', { exact: true })).toBeVisible()
   expect(await page.locator('main').evaluate(el => ['auto', 'scroll'].includes(getComputedStyle(el).overflowY))).toBe(true)
@@ -55,14 +55,14 @@ test('Phone: a model turned off on a computer reads "<Effort> · turned off" on 
   await expect(sw).toHaveAttribute('aria-checked', 'false')
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(page.getByRole('switch')).toHaveCount(0)
-  await expect(page.locator('main')).toContainText('Low · turned off')
+  await expect(page.locator('main')).toContainText('Low · Off')
   await expect.poll(() => noSideways(page)).toBe(true)
 })
 
 test('Phone: a long settings page scrolls with the page (main moves, nothing nested)', async ({ page }) => {
   await start(page, '#/settings/team-data')
   // Settings loads on first visit (its own chunk): measure once the page is in.
-  await expect(page.getByRole('heading', { level: 1, name: 'Data and access' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Data and privacy' })).toBeVisible()
   const main = page.locator('main')
   expect(await main.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true)
   expect(await main.evaluate(el => el.scrollTop)).toBe(0)

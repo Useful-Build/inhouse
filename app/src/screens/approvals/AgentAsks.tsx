@@ -1,9 +1,9 @@
 // Approvals' sections: the questions the agent asked this person ("Needs your answer") and the actions
-// waiting on them, in their hold or needing a check ("Needs your OK"). Each list is read when the page opens. Nothing shows until both are read and
+// waiting on them, in their hold or needing a check ("Needs your approval"). Each list is read when the page opens. Nothing shows until both are read and
 // at least one holds something (the demo's actions are its sample cards, mock-actions.ts). A card answered here stays
 // on the page, showing where it got to, until the page is opened again. An admin also sees members' cards (their facts,
 // no buttons): those are listed apart, under "Waiting on your team", each saying whose it is. A
-// member's admins card that this admin may answer is theirs to act on, so it's listed under "Needs your OK", saying
+// member's admins card that this admin may answer is theirs to act on, so it's listed under "Needs your approval", saying
 // who asked. A batch answered here may leave items that joined while it was open on a new card: the list is read
 // again then, and new cards join the end (the answered ones stay where they were).
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
@@ -21,7 +21,7 @@ import { publishAsks, useBrandPerson } from '../../shell/asks-count'
 type Lists = { status: 'loading' } | { status: 'error'; error: AgentErrorCode } | { status: 'ready'; actions: ActionCard[]; questions: Question[] }
 
 export interface AgentAsksRead {
-  /** `off` for anyone with no actions or questions (the Inhouse team): nothing is read and nothing shows. */
+  /** `off` until `me()` is in: nothing is read and nothing shows. */
   state: 'off' | 'loading' | 'error' | 'ready'
   error: AgentErrorCode | null
   retry: () => void
@@ -36,7 +36,7 @@ export interface AgentAsksRead {
 /** Approvals' read of the agent's questions and actions, once when the page opens. */
 export function useAgentAsks(): AgentAsksRead {
   const { data } = useCtx()
-  // Only a brand person has any (routes 120 and 140): for the Inhouse team nothing is read and nothing shows.
+  // Only a brand person has any (routes 120 and 140): before `me()` is in nothing is read and nothing shows.
   const brandPerson = useBrandPerson()
   const [lists, setLists] = useState<Lists>({ status: 'loading' })
   const read = useCallback(() => {
@@ -70,13 +70,13 @@ export function useAgentAsks(): AgentAsksRead {
   return { state: 'ready', error: null, retry, questions: lists.questions, mine: lists.actions.filter(forMe), team: lists.actions.filter(a => !forMe(a)), whose, onBatchChange }
 }
 
-/** The questions and actions on their own (Approvals adds its drafts to Needs your OK through `AskSections`). */
+/** The questions and actions on their own (Approvals adds its drafts to Needs your approval through `AskSections`). */
 export function AgentAsks() {
   return <AskSections asks={useAgentAsks()} />
 }
 
 /**
- * Needs your answer (questions), Needs your OK (actions, then `drafts`: the demo's drafted fixes) and Waiting on your
+ * Needs your answer (questions), Needs your approval (actions, then `drafts`: the demo's drafted fixes) and Waiting on your
  * team, each with its count. A section with nothing in it isn't shown; a failed read says so, never an empty page.
  */
 export function AskSections({ asks, drafts, draftCount = 0, okActions }: { asks: AgentAsksRead; drafts?: ReactNode; draftCount?: number; okActions?: ReactNode }) {
@@ -97,7 +97,7 @@ export function AskSections({ asks, drafts, draftCount = 0, okActions }: { asks:
       )}
       {ok > 0 && (
         <section aria-labelledby="agent-actions">
-          <SectionHeader id="agent-actions" title="Needs your OK" count={ok} className="mt-7.5 mb-3" actions={okActions} />
+          <SectionHeader id="agent-actions" title="Needs your approval" count={ok} className="mt-7.5 mb-3" actions={okActions} />
           <div className="flex flex-col gap-3">
             {mine.map(a => <AskCard key={a.id} actionId={a.id} initial={a} whose={whose(a)} onOpenChat={openChat} onChange={a.batch ? onBatchChange(a) : undefined} className="w-full" />)}
             {drafts}

@@ -24,12 +24,12 @@
     {
       "icon": "link",
       "title": "Connect another tool",
-      "text": "Go to Tools, find the tool under Add a tool and choose Ask to connect. Your Inhouse team does the connection, usually within one working day. The login stays in your own account."
+      "text": "An admin connects a tool from Tools: find it in the catalog and choose Connect. The login stays in your own account."
     },
     {
       "icon": "savings",
       "title": "Keep an eye on spend",
-      "text": "Usage shows what your Inhouse agent cost this month, by person, job, model and tool. Admins set the monthly cap in Settings. At the cap, your Inhouse agent pauses chats, routines and jobs until next month or until an admin raises the cap. Waiting drafts can still be approved."
+      "text": "Usage shows what your Inhouse agent cost this month, by person, job, model and tool. Admins set the monthly spending limit in Settings. At the limit, your Inhouse agent pauses chats, routines and jobs until next month or until an admin raises the spending limit. Waiting drafts can still be approved."
     }
   ]
 }

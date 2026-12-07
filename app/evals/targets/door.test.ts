@@ -74,12 +74,11 @@ describe('the door clears team routines between case-repeats (Stage 1 M2-G, T11)
     expect(row(db, 'r_made_this_repeat')).toEqual({ deleted_at_ms: 5000, rev: 2, req_id: 'eval' })
   })
 
-  it('also empties memory and team requests, as before', async () => {
+  it('also empties memory, as before', async () => {
     const { db, run } = database()
     db.prepare("INSERT INTO memories (id, scope, owner_id, text, status, created_by, created_at_ms, updated_at_ms) VALUES ('mem_AAAAAAAAAAAAAAAAAAAAAA', 'brand', NULL, 'A fact.', 'active', 'eval', 1, 1)").run()
-    db.prepare("INSERT INTO team_requests (id, kind, subject, text, requested_by, status, created_at_ms, updated_at_ms) VALUES ('tr_1', 'tool', 'TikTok', 'Connect TikTok Shop.', ?, 'open', 1, 1)").run(CASE_PERSON)
     await createDoor(run).clear()
-    expect(db.prepare('SELECT (SELECT COUNT(*) FROM memories) AS m, (SELECT COUNT(*) FROM team_requests) AS t').get()).toEqual({ m: 0, t: 0 })
+    expect(db.prepare('SELECT COUNT(*) AS m FROM memories').get()).toEqual({ m: 0 })
   })
 
   it('a team routine still live after the clear is a loud failure, before memory is touched (failure 4)', async () => {
@@ -87,6 +86,6 @@ describe('the door clears team routines between case-repeats (Stage 1 M2-G, T11)
     // The update is lost: the read-back still finds one live team routine.
     const run: RunSql = async sql => { sqls.push(sql); return sql.startsWith('SELECT id FROM routines') ? [{ id: 'r_stuck' }] : [] }
     await expect(createDoor(run).clear()).rejects.toThrow(DoorRefusal)
-    expect(sqls.some(s => s.includes('memories') || s.includes('team_requests'))).toBe(false)
+    expect(sqls.some(s => s.includes('memories'))).toBe(false)
   })
 })

@@ -10,7 +10,7 @@ export function recordingAgent(o: { onCall?: (c: AgentCall) => Promise<void>; fa
     await o.onCall?.(c)
     if (o.fails) throw new Error('rpc lost')
   }
-  const agent = { onMemberRemoved: record('onMemberRemoved'), onGrantEnded: record('onGrantEnded'), onGrantCreated: record('onGrantCreated') }
+  const agent = { onMemberRemoved: record('onMemberRemoved') }
   const env = { BRAND_AGENT: { getByName: () => agent } } as unknown as Pick<Env, 'BRAND_AGENT'>
   return { calls, env }
 }

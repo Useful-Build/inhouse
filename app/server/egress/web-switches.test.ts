@@ -5,7 +5,7 @@
 //     off: the switch is read once, not before every hop;
 //  3. a failed read of the switch lets the request through (it must refuse);
 //  4. with both switches off, a chat turn or a routine turn still resolves `webSearch: true` or a fetch host; with them
-//     on, the Inhouse team's host list and the search switch no longer reach the turn;
+//     on, the brand's host list and the search switch no longer reach the turn;
 //  5. the model route lets a web search tool reach the model with the switch off, read from the real settings rows;
 //  6. a Member can flip a switch, an Admin can't, or an Admin can widen which hosts are read (`t:webfetch`);
 //  7. a value stored before the switch became a brand setting is lost, or reads differently, after the move.
@@ -43,7 +43,7 @@ async function adminSets(key: string, value: unknown): Promise<Response> {
 }
 /** The brand's host list, written as a stored row (its route and gate are tested in api/settings.test.ts). */
 const listHosts = (hosts: string) =>
-  db.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 't:webfetch', ?, 1, 1, 'inhouse', 'r') ON CONFLICT (owner, key) DO UPDATE SET value_json = excluded.value_json").bind(JSON.stringify(hosts)).run()
+  db.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 't:webfetch', ?, 1, 1, 'm_admin', 'r') ON CONFLICT (owner, key) DO UPDATE SET value_json = excluded.value_json").bind(JSON.stringify(hosts)).run()
 
 /** A network that answers every name as public and every page with 200, and counts each call it gets. */
 function countingNet(onPage: (url: string) => Promise<Response> | Response = () => new Response('page')) {
@@ -158,7 +158,7 @@ describe('what a turn is resolved with (failure 4)', () => {
     expect(await resolveTurnSettings(stores.settings, 'sonnet')).toMatchObject({ webSearch: false, webFetchDomains: [] })
     expect(await submitSettings(db)).toMatchObject({ webSearch: false, webFetchDomains: [] })
   })
-  it('both on: the search switch and the Inhouse team\'s list reach both kinds of turn', async () => {
+  it('both on: the search switch and the brand\'s list reach both kinds of turn', async () => {
     await listHosts('docs.example.com\nexample.com')
     expect((await adminSets('t:websearch', true)).status).toBe(200)
     expect((await adminSets('t:webfetch_on', true)).status).toBe(200)
@@ -231,15 +231,15 @@ describe('the model route reads the brand switch (failure 5)', () => {
 })
 
 describe('who may flip them, and who may widen what is read (failure 6)', () => {
-  it('both are brand settings: route 10 only, which admits Admins and the Inhouse team and never a Member', () => {
+  it('both are brand settings: route 10 only, which admits Admins and never a Member', () => {
     for (const key of ['t:websearch', 't:webfetch_on']) expect(settingSpec(key)!.scope, key).toBe('brand')
     const row = accessMatrix.find(r => r.method === 'PUT' && r.pattern === '/api/settings/brand/:key')!
-    expect([...row.allow].sort()).toEqual(['admin', 'inhouse'])
+    expect([...row.allow].sort()).toEqual(['admin'])
   })
-  it('the host list is a brand setting an Admin saves; the mode that opens every host stays technical, the Inhouse team\'s', async () => {
+  it('the host list is a brand setting an Admin saves; the mode that opens every host stays technical', async () => {
     expect(settingSpec('t:webfetch')!.scope).toBe('brand')
     expect(settingSpec('t:webfetch_mode')!.scope).toBe('technical')
-    // The list: route 10 takes it. The mode: wrong scope on route 10, and on route 12 the Admin's object rule refuses it (api/settings.test.ts).
+    // The list: route 10 takes it. The mode: wrong scope on route 10, and route 12 takes it (api/settings.test.ts).
     const list = ctx(stores, personPrincipal(admin, 'admin'), { method: 'PUT', path: '/api/settings/brand/t:webfetch', params: { key: 't:webfetch' }, body: { value: 'docs.example.com', ifRev: 0 } })
     expect((await putBrandSetting(list.c)).status).toBe(200)
     const { c } = ctx(stores, personPrincipal(admin, 'admin'), { method: 'PUT', path: '/api/settings/brand/t:webfetch_mode', params: { key: 't:webfetch_mode' }, body: { value: 'open', ifRev: 0 } })
@@ -254,8 +254,8 @@ describe('who may flip them, and who may widen what is read (failure 6)', () => 
 
 describe('a value stored before the move (failure 7)', () => {
   it('a t:websearch row written while it was technical keeps its value and rev, lists under brand and drives the turn', async () => {
-    // As the Inhouse team's technical write stored it before M1-F: same owner and key, no scope in the row.
-    await db.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 't:websearch', 'true', 3, 1, 'inhouse', 'r')").run()
+    // As a technical write stored it before M1-F: same owner and key, no scope in the row.
+    await db.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 't:websearch', 'true', 3, 1, 'm_admin', 'r')").run()
     const brand = await stores.settings.list('brand', 'brand')
     expect(brand.find(r => r.key === 't:websearch')).toMatchObject({ value: true, rev: 3 })
     expect((await stores.settings.list('brand', 'technical')).some(r => r.key === 't:websearch')).toBe(false)

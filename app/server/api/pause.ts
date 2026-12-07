@@ -1,6 +1,5 @@
-// Pause and resume: routes 35 to 37. An Admin or, for an
-// emergency, the Inhouse team pauses: every live turn is fenced, every queued one cancelled, nothing new is
-// admitted; resume starts nothing. Each pause and resume writes its audit line, with whoever did it as the actor.
+// Pause and resume: routes 35 to 37. An Admin pauses: every live turn is fenced, every queued one
+// cancelled, nothing new is admitted; resume starts nothing. Each pause and resume writes its audit line, with whoever did it as the actor.
 import { z } from 'zod'
 import { apiError, apiJson } from '../http.ts'
 import { readBody, storesOf, writer } from '../db/handler-kit.ts'
@@ -11,7 +10,7 @@ import type { Handler, HandlerContext } from '../routes.ts'
 const NoBody = z.object({}).strict()
 
 const actor = (c: HandlerContext): Actor | null =>
-  c.principal.kind === 'person' || c.principal.kind === 'inhouse' ? { kind: c.principal.kind, memberId: c.principal.memberId } : null
+  c.principal.kind === 'person' ? { kind: 'person', memberId: c.principal.memberId } : null
 
 /** Route 35, `GET /api/pause`. */
 export const getPause: Handler = async c => apiJson(await brandAgent(c.env).getPause())
@@ -31,7 +30,7 @@ function change(to: 'pause' | 'resume'): Handler {
   }
 }
 
-/** Route 36, `POST /api/pause` (Admin, or Inhouse for an emergency). */
+/** Route 36, `POST /api/pause` (Admin only). */
 export const pauseAgent: Handler = change('pause')
 /** Route 37, `POST /api/resume`. */
 export const resumeAgent: Handler = change('resume')

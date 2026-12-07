@@ -1,10 +1,9 @@
 // MockAgent, part 2 of 3: plain reads and writes, records with a rev, notifications and the library.
 import { library, notifications } from './data'
 import { routineIdOf, sampleAt, sampleRuns } from './data'
-import type { ResourceKey, AgentErrorCode, AgentNotification, AgentState, Instant, LibraryFile, RoutineRun, Scenario, SetAsideReason, TeamRequest, WaitingMemory } from './types'
+import type { ResourceKey, AgentErrorCode, AgentNotification, AgentState, LibraryFile, RoutineRun, Scenario, SetAsideReason, WaitingMemory } from './types'
 import { AgentError } from './types'
 import type { BatchCovers, ConnectionDetail, ConnectionsClient, ConnectionToolsAnswer } from './types'
-import { demoNow } from './demo-clock'
 import { instantOf } from '../lib/format'
 import { NOT_FOUND, REASON } from '../../shared/contract/error-codes'
 import { ROUTINE_RUNS_MAX } from '../../shared/contract/keys'
@@ -40,12 +39,6 @@ export class MockAgentRecords extends MockAgentCore {
     if (stale) return stale
     return this.writeRecs([[rec, 0]], { toggles: { ...this.state.toggles, [key]: on } })
   }
-  requestTool(key: string, on: boolean) {
-    const requestedTools = { ...this.state.requestedTools }
-    if (on) requestedTools[key] = true; else delete requestedTools[key]
-    return this.write({ requestedTools })
-  }
-  requestSkill(name: string) { return this.write({ requestedSkills: { ...this.state.requestedSkills, [name]: true } }) }
   setToolPaused(key: string, paused: boolean) {
     const toolPaused = { ...this.state.toolPaused }
     if (paused) toolPaused[key] = true; else delete toolPaused[key]
@@ -55,7 +48,7 @@ export class MockAgentRecords extends MockAgentCore {
   connectTool(key: string): Promise<{ authorizeUrl: string }> { return Promise.resolve({ authorizeUrl: `/tools/${encodeURIComponent(key)}?connected=1` }) }
   disconnectTool(_key: string): Promise<{ revoked: boolean }> { return this.rejected('unavailable', "Disconnecting isn't connected in this demo.", true) }
   /**
-   * The demo shows what a brand's people see, so the Inhouse team's calls (detect, prepare, the tools' confirm)
+   * The demo shows what a brand's people see, so the calls that set a tool up (detect, prepare, the tools' confirm)
    * are refused, with no notice (the screen says it). An Admin or the team reads a connection and its tools on sample data
    * (mock-connections.ts), as the product's routes 162 and 168 answer; a Member is refused, as they are. The Admin's own step is a refusing stub
    * in the demo's style: no sign-in starts and no key is sent or kept.
@@ -80,7 +73,7 @@ export class MockAgentRecords extends MockAgentCore {
     }))
   }
   forgetMemory(key: string, forgotten: boolean) {
-    // A team line is the brand's (row 45: an admin or the Inhouse team); a person's own is theirs to forget (row 44).
+    // A team line is the brand's (row 45: an admin); a person's own is theirs to forget (row 44).
     if (this.read().memory.team.some(g => g.lines.some(l => l.key === key))) { const refused = this.refuseMember<void>(); if (refused) return refused }
     const rec = `memory:${key}`
     const stale = this.conflict(rec, 1, () => ({ key, rev: this.rev(rec, 1) }))
@@ -127,10 +120,10 @@ export class MockAgentRecords extends MockAgentCore {
       return this.rejected(e.code, e.message, false, { ...(e.reason ? { reason: e.reason } : {}), ...(e.current ? { current: e.current } : {}) })
     }
   }
-  // The Inhouse ceiling, as the product serves an admin: every operation's row, read-only (the Inhouse
-  // team changes them, `CEILING_EDIT_ON` is on); a member is refused. Its rows live with the demo's actions (mock-actions.ts).
+  // Actions and limits, as the product serves an Admin: every operation's row, and an Admin changes them; a member is
+  // refused both. Its rows live with the demo's actions (mock-actions.ts).
   ceiling(): Promise<CeilingList> { return this.acted(a => a.ceiling()) }
-  setCeiling(_operation: string, _input: UpdateCeilingInput): Promise<CeilingRow> { return this.acted(a => a.setCeiling()) }
+  setCeiling(operation: string, input: UpdateCeilingInput): Promise<CeilingRow> { return this.acted(a => a.setCeiling(operation, input)) }
 
   waitingMemory(): Promise<WaitingMemory[]> {
     if (!this.me()?.can.approveMemory) return this.rejected('forbidden', WAITING_REFUSED, false)
@@ -144,7 +137,7 @@ export class MockAgentRecords extends MockAgentCore {
   reviewMemory(key: string, approved: boolean) {
     if (!this.me()?.can.approveMemory) return this.rejected('forbidden', DECIDING_REFUSED, true)
     const line = this.server.memoryWaiting.find(l => l.key === key)
-    if (!line) return this.rejected(NOT_FOUND, 'That rule no longer waits for an OK.', true)
+    if (!line) return this.rejected(NOT_FOUND, 'That rule no longer waits for approval.', true)
     const rec = `memory:${key}`
     const stale = this.conflict(rec, line.rev, () => ({ ...line, rev: this.rev(rec, line.rev), waiting: true }))
     if (stale) return stale
@@ -215,7 +208,7 @@ export class MockAgentRecords extends MockAgentCore {
   }
 
   /** Test hook (the contract suite's `writeElsewhere`): change a record behind this client, as another session would, so its next write is stale. */
-  changeElsewhere(ref: { kind: 'setting'; key: string } | { kind: 'member'; id: string } | { kind: 'grant'; id: string } | { kind: 'routine' | 'memory' | 'file' | 'chat'; id: string }, value?: string | boolean): void {
+  changeElsewhere(ref: { kind: 'setting'; key: string } | { kind: 'member'; id: string } | { kind: 'routine' | 'memory' | 'file' | 'chat'; id: string }, value?: string | boolean): void {
     const rec = ref.kind === 'setting' ? `setting:${ref.key}` : ref.kind === 'memory' ? `memory:${ref.id}` : `${ref.kind}:${ref.id}`
     const base = ref.kind === 'setting' ? 0 : 1
     this.seen[rec] ??= this.rev(rec, base)
@@ -226,7 +219,6 @@ export class MockAgentRecords extends MockAgentCore {
       if (typeof value === 'boolean') state = { ...state, toggles: { ...state.toggles, [ref.key]: value } }
       else if (typeof value === 'string') state = { ...state, settings: { ...state.settings, [ref.key]: value } }
     } else if (ref.kind === 'member' && isRole(value)) server = { ...server, roles: { ...server.roles, [ref.id]: value } }
-    else if (ref.kind === 'grant' && value === 'end' && this.server.grant) server = { ...server, grant: { ...this.server.grant, endedAt: instantOf(demoNow(this.startedAt).getTime()), endedBy: ME_ID } }
     this.state = state
     this.commit(ref.kind === 'routine' ? this.routineNext([ref.id], {}) : {}, false, server)
   }
@@ -237,9 +229,6 @@ export class MockAgentRecords extends MockAgentCore {
     this.failed = failed
     this.listeners.forEach(l => l())
   }
-  sendTeamRequest(req: TeamRequest) { return this.write({ teamRequests: [req, ...this.state.teamRequests] }) }
-  /** The demo keeps nothing to withdraw on a server: the window shows the request as withdrawn for the session (its `teamWithdrawn`), and an Undo puts it back. */
-  withdrawTeamRequest(_ref: { title: string; at: Instant }) { return Promise.resolve() }
   markNoticesRead(ids: string[]) {
     const fresh = ids.filter(id => !this.state.readNotices[id])
     return fresh.length ? this.write({ readNotices: { ...this.state.readNotices, ...Object.fromEntries(fresh.map(id => [id, true as const])) } }) : Promise.resolve()
@@ -380,7 +369,10 @@ export class MockAgentRecords extends MockAgentCore {
     }))
     const need = 'need' in r ? r.need : 1
     const sample = 'last' in r && r.last && DEMO_VIEW >= need ? sampleRuns[r.name] ?? [] : []
+    // One door, as route 86: the steps link only for whoever may read them (`mayReadSteps`), so nobody else is offered Steps.
+    const steps = this.mayReadSteps('by' in r ? r.by : undefined)
     const runs = [...now, ...sample].sort((a, b) => b.at.ms - a.at.ms).slice(0, ROUTINE_RUNS_MAX)
+      .map(({ trace, ...run }) => (steps && trace ? { ...run, trace } : run))
     return Promise.resolve({ runs })
   }
   deleteRoutine(id: string) {

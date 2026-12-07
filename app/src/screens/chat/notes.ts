@@ -13,8 +13,8 @@ export const RUN_FAILED = "Your Inhouse agent couldn't finish this answer. Nothi
 export const NOTICE_TEXT = {
   [NOTICE.mirrorError]: "This chat's memory couldn't be saved, so it can't go on. Start it fresh to keep asking.",
   [NOTICE.sessionDamaged]: "This chat's memory couldn't be saved, so it can't go on. Start it fresh to keep asking.",
-  [NOTICE.capReached]: 'Your team has reached its spending cap.',
-  [NOTICE.budgetBusy]: "You're close to your spending cap, so this answer is waiting for others to finish",
+  [NOTICE.capReached]: 'Your team has reached its spending limit.',
+  [NOTICE.budgetBusy]: "You're close to your spending limit, so this answer is waiting for others to finish",
   [NOTICE.paused]: "Your Inhouse agent is paused, so it can't answer questions until an Admin resumes it.",
   [NOTICE.poolBusy]: 'Your Inhouse agent is busy, so this answer starts in a moment.',
 } as const
@@ -42,7 +42,6 @@ export const NO_MODEL_TEXT = "Your team hasn't turned on a model yet, so there's
 export const CONNECTION_TEXT = {
   held: 'Reconnecting. Your answer keeps going.',
   reload: 'Inhouse has been updated. Reload the page to go on.',
-  grantEnded: "Inhouse support access ended, so this chat is no longer shown.",
 } as const
 
 /** Adds a message, or replaces the one with its id where it stands (a stable id never doubles a message). */
@@ -78,8 +77,8 @@ export const historyWanted = (chats: readonly { id: string; turns: readonly unkn
   return thread !== undefined && thread.turns.length === 0
 }
 
-/** A send the role can't make (U-12): the Inhouse team sees a brand's chats, only its members chat. Said in place of the composer, and as a refused send's words (no Try again). */
-export const CHAT_FORBIDDEN = "You're viewing this brand as the Inhouse team. Only its members can chat with the agent."
+/** A send the server refuses outright, with no reason to say (no Try again: it would be refused again). */
+export const SEND_FORBIDDEN = "You can't send messages in this brand."
 
 /** A chat with nothing in it yet. */
 export const emptyView = (): ChatView => ({ messages: [], queued: [], turns: {}, live: null, starting: null, thinking: null, writing: false, liveSteps: [], turnSteps: {}, notice: null, budgetWait: false, damaged: false, openRuns: [], files: [], job: null, pendingEnd: null })

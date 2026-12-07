@@ -17,7 +17,7 @@
 // downloads it and the file the agent made through the chats' Download buttons (route 41).
 //
 // Run (the Q2 specs job, with the test issuer key it holds):
-//   E2E_TEST_BUILD_REMOTE=1 SHIP=1 BASE_URL=... TEST_BUILD_INHOUSE_URL=... TEST_ISSUER_PRIVATE_JWK_FILE=...
+//   E2E_TEST_BUILD_REMOTE=1 SHIP=1 BASE_URL=... TEST_ISSUER_PRIVATE_JWK_FILE=...
 //   PHONE=1 npx playwright test e2e/ship/agent-chat.spec.ts --project=ship-desktop --project=ship-phone
 // Container-free only (any test build, as ship.yml serves it): the same without E2E_TEST_BUILD_REMOTE; the container tests skip.
 import { readFile } from 'node:fs/promises'
@@ -38,7 +38,7 @@ const side = (page: Page) => page.getByRole('complementary', { name: 'Sidebar' }
 // The words the product says (src/screens/chat/notes.ts and turn-text.ts), copied: a spec reads no product string by import.
 const STOPPED_NOTE = 'You stopped your Inhouse agent. Nothing was changed.'
 const PAUSED_NOTICE = "Your Inhouse agent is paused, so it can't answer questions until an Admin resumes it."
-const CAP_REFUSED = /Your team has reached its spending cap/
+const CAP_REFUSED = /Your team has reached its spending limit/
 // What the scripted scenarios say (app/test/scripted-model/scenarios.ts).
 const HELLO = 'Hello from the scripted model.'
 const WAITING = 'Waiting a while.'
@@ -483,11 +483,11 @@ test('S9: At the cap a new question gets the cap notice, and Usage shows the cap
     await shot(member, 'S9-the-cap-notice')
     await goTo(member, 'Usage')
     await expect(h1(member)).toHaveText('Usage')
-    await expect(main(member).getByRole('progressbar', { name: 'Spending cap used' })).toBeVisible()
+    await expect(main(member).getByRole('progressbar', { name: 'Monthly spending limit used' })).toBeVisible()
     await expect(main(member)).toContainText('$0.01')
     // At the cap (the server reads it so once less than a start hold is left): Usage says so in the words of usageSummary.
-    await expect(main(member)).toContainText(/Cap reached with \d+ days of the month left/)
-    await expect(main(member)).toContainText('Cap reached today. Chats, routines and jobs are paused until next month or until an admin raises the cap.')
+    await expect(main(member)).toContainText(/Spending limit reached with \d+ days of the month left/)
+    await expect(main(member)).toContainText('Spending limit reached today. Chats, routines and jobs are paused until next month or until an admin raises the spending limit.')
     await shot(member, 'S9-usage-shows-the-cap')
   } finally {
     await setCap((before?.value as string | null | undefined) ?? null)

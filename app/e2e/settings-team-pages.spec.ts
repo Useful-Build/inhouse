@@ -1,4 +1,4 @@
-// Settings > Team memory and Spending cap's Pause (desktop: on a phone these team pages are read-only). Each control does
+// Settings > Team memory and Spending limits' Pause (desktop: on a phone these team pages are read-only). Each control does
 // what it says; the picks the app keeps (forgotten lines, the rule switch, pause) survive a reload and Reset demo clears
 // them. Stage and plan and Run limits left the demo with its stages (decision A13, option B), as they left the product.
 import { expect, test, type Fx } from './support/fx.js'
@@ -28,15 +28,15 @@ test('Team memory: the lines, rule switch and Teach are available', async ({ fx,
   const forgets = main(page).getByRole('button', { name: 'Forget', exact: true })
   await expect(forgets).toHaveCount(7)
   for (const forget of await forgets.all()) await expect(forget).toBeEnabled()
-  await expect(main(page).getByRole('switch', { name: 'Ask before saving a team rule' })).toBeEnabled()
-  await expect(main(page).getByRole('button', { name: 'Teach in a chat', exact: true })).toBeEnabled()
+  await expect(main(page).getByRole('switch', { name: 'Require approval for all team rules' })).toBeEnabled()
+  await expect(main(page).getByRole('button', { name: 'Add in chat', exact: true })).toBeEnabled()
 })
 
 test('Team memory: Forget (with Undo) and the rule switch work, survive a reload and Reset demo clears them; Teach in a chat opens a chat', async ({ fx, page }) => {
   await start(page, fx, '#/settings/team-memory')
   const first = 'Kestrel Supply ships in 14 days.'
   const forgets = main(page).getByRole('button', { name: 'Forget', exact: true })
-  const ask = main(page).getByRole('switch', { name: 'Ask before saving a team rule' })
+  const ask = main(page).getByRole('switch', { name: 'Require approval for all team rules' })
   await expect(forgets).toHaveCount(7)
   await expect(ask).toBeChecked()
 
@@ -44,7 +44,7 @@ test('Team memory: Forget (with Undo) and the rule switch work, survive a reload
   await forgets.first().click()
   await expect(main(page).getByText(first)).toHaveCount(0)
   await expect(forgets).toHaveCount(6)
-  const forgotten = toast(page, 'Forgotten. Your Inhouse agent will no longer use this.')
+  const forgotten = toast(page, "Forgotten. Your Inhouse agent won't use this any more.")
   await expect(forgotten).toBeVisible()
   await forgotten.getByRole('button', { name: 'Undo' }).click()
   await expect(main(page).getByText(first)).toBeVisible()
@@ -60,7 +60,7 @@ test('Team memory: Forget (with Undo) and the rule switch work, survive a reload
   await expect(main(page).getByText(first)).toHaveCount(0)
   await expect(ask).not.toBeChecked()
   await goTo(page, 'team-agent')
-  await expect(main(page).getByText('Supplier, customer and stock rules the whole team shares. 6 things remembered.')).toBeVisible()
+  await expect(main(page).getByText('Shared rules for suppliers, customers and stock. 6 saved.')).toBeVisible()
 
   // Reset demo brings every line and the switch back.
   await resetDemo(page)
@@ -72,8 +72,8 @@ test('Team memory: Forget (with Undo) and the rule switch work, survive a reload
   await expect(forgets).toHaveCount(7)
   await expect(ask).toBeChecked()
 
-  // Teach in a chat opens a new chat with the start of a rule in the field.
-  await main(page).getByRole('button', { name: 'Teach in a chat', exact: true }).click()
+  // Add in chat (the Add a team rule row) opens a new chat with the start of a rule in the field.
+  await main(page).getByRole('button', { name: 'Add in chat', exact: true }).click()
   await expect(page.getByRole('textbox', { name: /^(Ask|Message) Inhouse$/ })).toHaveValue('Remember that ')
 })
 

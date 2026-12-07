@@ -56,6 +56,7 @@ export function deliveryWorld(): DeliveryWorld {
     kindFor: async id => kindFor(registry, id),
     random: counterRandom(1),
     appOrigin: () => origin.value,
+    connectReturn: () => env.CONNECT_REDIRECT_URI,
   })
   const stub: DeliveryStub = {
     slackPost: (a, r) => core.slackPost(a, r),

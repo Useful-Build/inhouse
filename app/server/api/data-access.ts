@@ -1,8 +1,7 @@
 // Route 95, `GET /api/data-access/export`: Data and access's "Export everything". The brand's export for the
 // caller (ops/export/export.ts, `brandForCaller` scope: the brand's shared data and the caller's own, never another
 // person's personal rows; a header line naming every store and how much of it is included) as one NDJSON download,
-// streamed as it's read. Admins, and the Inhouse team under a live grant (api.ts writes their support.access line
-// first). The plan is made before the answer starts, so a storage failure is a 503 and not a cut-off file, and a brand
+// streamed as it's read. Admins only (the matrix). The plan is made before the answer starts, so a storage failure is a 503 and not a cut-off file, and a brand
 // too big for one request is a 409 `too_large`, with no `data.exported` line; the store writes that line (counts only)
 // before the stream is handed back.
 //
@@ -19,11 +18,11 @@ import { readQuery, storesOf, writer } from '../db/handler-kit.ts'
 import type { ApiCtx } from '../db/handler-kit.ts'
 import type { ExportCaller } from '../../ops/export/export.ts'
 
-/** Who's asking: a person (an Admin) or the Inhouse team. The matrix rows (95, 96) let no service through. */
+/** Who's asking: a person (an Admin). The matrix rows (95, 96) let no service through. */
 function callerOf(c: ApiCtx): ExportCaller {
   const p = c.principal
-  if (p.kind === 'service') throw new Error('data export: a service reached a route its matrix row refuses')
-  return { kind: p.kind, memberId: p.memberId }
+  if (p.kind !== 'person') throw new Error('data export: a service reached a route its matrix row refuses')
+  return { kind: 'person', memberId: p.memberId }
 }
 
 const TOO_LARGE = () => apiError('conflict', { reason: 'too_large' })

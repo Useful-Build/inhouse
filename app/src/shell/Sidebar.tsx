@@ -10,7 +10,6 @@ import { ChatRow } from '../ui/chat'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { AGENT, DAILY, mac, SHORTCUTS } from './nav'
 import type { NavDef } from './nav'
-import { useCan } from '../state/can'
 import { TAP } from '../ui/fields'
 
 // The account row while its menu is open: it holds its hover look (open is hover, never selected).
@@ -70,10 +69,7 @@ export function Sidebar() {
     document.documentElement.dataset.side = side
     return () => { delete document.documentElement.dataset.side }
   }, [side])
-  const { go, newChat, openChat, openChatList, openTeam, patch, toggleSidebar } = useUi.getState()
-  // Only a brand's people chat; the Inhouse team's sidebar has no New chat.
-  const canChat = useCan('chat')
-  const canRequest = useCan('teamRequest')
+  const { go, newChat, openChat, openChatList, patch, toggleSidebar } = useUi.getState()
   // A blank new chat is the New chat row's page: the row is selected, and the marker glides to it.
   const newChatOpen = page === 'chats' && !chatList && fresh
   // The marker's line. It mounts with its tree (the rail, the full sidebar, or the drawer's content a commit after the
@@ -109,12 +105,6 @@ export function Sidebar() {
       tipSide={rail ? 'right' : undefined} shortcut={SHORTCUTS.sidebar} variant="chrome" size={18} aria-expanded={!rail} aria-controls="sidebar"
       onClick={() => { refocusToggle.current = true; toggleSidebar() }} />
   )
-  // The Inhouse team window, one click from the account row (the account menu keeps its entry too).
-  // Only a brand person sends the Inhouse team a request (U-12, row 81): the Inhouse team's own sidebar has no button.
-  const team = canRequest ? (
-    <IconButton data-team-button icon="support_agent" label="Your Inhouse team" tipSide={rail ? 'right' : undefined}
-      variant="chrome" size={18} onClick={() => openTeam('tool')} />
-  ) : null
   const activeKey = page === 'app' || page === 'connect' ? 'apps' : page === 'skill' ? 'skills' : page
   // The agent's actions and questions waiting on this person count too, so a card never waits unseen.
   const asks = useAsksCount()
@@ -150,17 +140,16 @@ export function Sidebar() {
         <InhouseMark size={22} />
       </span>
       {/* New chat first, as in the full sidebar; Search under it. */}
-      {canChat && <IconButton data-new-chat icon="edit_square" label="New chat" shortcut={SHORTCUTS.newChat} size={18} onClick={() => newChat()} variant="chrome" aria-current={newChatOpen ? 'page' : undefined} className="mt-1.75 ml-1" />}
-      <IconButton icon="search" label="Search" shortcut={SHORTCUTS.palette} size={20} onClick={() => patch({ palette: true })} variant="chrome" className={canChat ? 'mt-1 ml-1' : 'mt-1.75 ml-1'} />
+      <IconButton data-new-chat icon="edit_square" label="New chat" shortcut={SHORTCUTS.newChat} size={18} onClick={() => newChat()} variant="chrome" aria-current={newChatOpen ? 'page' : undefined} className="mt-1.75 ml-1" />
+      <IconButton icon="search" label="Search" shortcut={SHORTCUTS.palette} size={20} onClick={() => patch({ palette: true })} variant="chrome" className="mt-1 ml-1" />
       <nav aria-label="Main" className="mt-4.5 flex flex-col items-center gap-px">
         {DAILY.map(n => navItem(n, true))}
-        <div role="group" aria-label="Your agent" className="mt-1.5 flex flex-col items-center gap-px border-t border-divider pt-1.5">
+        <div role="group" aria-label="Inhouse agent" className="mt-1.5 flex flex-col items-center gap-px border-t border-divider pt-1.5">
           {AGENT.map(n => navItem(n, true))}
         </div>
       </nav>
       <div className="grow shrink-0 basis-3" />
       <div className="flex flex-none flex-col items-center gap-1.5">
-        {team}
         {toggle}
         <AccountMenu>
           <NavItem marked hush rail tone="quiet" label={name} tip={name} aria-label={`${name}, account and settings`} active={meActive} className={OPEN_ROW}
@@ -194,20 +183,18 @@ export function Sidebar() {
         </div>
 
         <div className="mt-1.5 flex flex-col gap-px">
-          {canChat && (
-            // The keys show only while the pointer is on the row or a keyboard focus ring is (`group/new`): the row is clean at rest.
-            <NavItem data-new-chat marked hush={!phone} className={cn('group/new', phone && TAP)} icon="edit_square" label="New chat" active={newChatOpen} aria-keyshortcuts={SHORTCUTS.newChat.aria}
-              onClick={() => newChat()}
-              trailing={!phone && (
-                <span aria-hidden="true" data-new-chat-keys className={cn('invisible text-xs text-muted-foreground group-hover/new:visible group-focus-visible/new:visible', mac && 'inline-flex items-center gap-0.75')}>
-                  {mac ? <><span>⌘</span><span>⇧</span><span>O</span></> : SHORTCUTS.newChat.label}
-                </span>
-              )} />
-          )}
+          {/* The keys show only while the pointer is on the row or a keyboard focus ring is (`group/new`): the row is clean at rest. */}
+          <NavItem data-new-chat marked hush={!phone} className={cn('group/new', phone && TAP)} icon="edit_square" label="New chat" active={newChatOpen} aria-keyshortcuts={SHORTCUTS.newChat.aria}
+            onClick={() => newChat()}
+            trailing={!phone && (
+              <span aria-hidden="true" data-new-chat-keys className={cn('invisible text-xs text-muted-foreground group-hover/new:visible group-focus-visible/new:visible', mac && 'inline-flex items-center gap-0.75')}>
+                {mac ? <><span>⌘</span><span>⇧</span><span>O</span></> : SHORTCUTS.newChat.label}
+              </span>
+            )} />
           <nav aria-label="Main" className="flex flex-col gap-px">
             {DAILY.map(n => navItem(n, false))}
             <div role="group" aria-labelledby="side-agent" className="flex flex-col gap-px">
-              <div id="side-agent" className={label}>Your agent</div>
+              <div id="side-agent" className={label}>Inhouse agent</div>
               {AGENT.map(n => navItem(n, false))}
             </div>
           </nav>
@@ -229,13 +216,12 @@ export function Sidebar() {
         </>}
 
         <div className="grow shrink-0 basis-3" />
-        {/* The account row, the Inhouse team button and on desktop the collapse button, in line with New chat above. */}
+        {/* The account row and on desktop the collapse button, in line with New chat above. */}
         <div className="flex flex-none items-center gap-1 pr-1">
           <AccountMenu>
             <NavItem marked hush={!phone} tone="quiet" avatar label={name} aria-label={`${name}, account and settings`} active={meActive} className={cn(OPEN_ROW, 'min-w-0 flex-1')} leading={<Avatar who={ctx.data.meta.currentUser.id} size={24} fontSize={10} cssInitials />}
               trailing={phone && <Icon name="unfold_more" size={16} className="text-faint" />} />
           </AccountMenu>
-          {team}
           {!phone && toggle}
         </div>
         </div>

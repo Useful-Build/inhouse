@@ -6,7 +6,7 @@ import { TEXT_MAX } from '../../../shared/notify/bound.ts'
 import { auditInputSha256 } from '../../../shared/protocol/index.ts'
 import { resolve } from '../../permissions/resolve.ts'
 import type { ResolveFacts } from '../../permissions/types.ts'
-import { WRITE_OPERATIONS, operationData } from '../../../shared/packs/installed.ts'
+import { CONNECTED_TOOL_OPERATION, WRITE_OPERATIONS, isCeilingOperation, operationData } from '../../../shared/packs/installed.ts'
 import { OPERATIONS, grantDefaults, operationForTool } from './index.ts'
 import { TagAddArgsSchema, type TagAddArgs } from '../../packs/ecommerce-shopify/operations/shopify-order-tag-add.ts'
 import type { OperationEntry } from './types.ts'
@@ -306,9 +306,11 @@ describe('the table keeps the class rules (M3-A)', () => {
         continue
       }
       const g = grantDefaults(e.key)
-      expect(g.perDay, e.key).toBeLessThanOrEqual(e.defaults.ceiling.perDayMax)
-      expect(g.unitsMax, e.key).toBeLessThanOrEqual(e.defaults.ceiling.unitsMax)
-      for (const n of [g.perDay, g.unitsMax, e.defaults.ceiling.perDayMax, e.defaults.ceiling.unitsMax]) expect(Number.isSafeInteger(n) && n >= 1, e.key).toBe(true)
+      const ceiling = e.defaults.ceiling
+      if (!ceiling) throw new Error(`${e.key} has a grant default but no ceiling`)
+      expect(g.perDay, e.key).toBeLessThanOrEqual(ceiling.perDayMax)
+      expect(g.unitsMax, e.key).toBeLessThanOrEqual(ceiling.unitsMax)
+      for (const n of [g.perDay, g.unitsMax, ceiling.perDayMax, ceiling.unitsMax]) expect(Number.isSafeInteger(n) && n >= 1, e.key).toBe(true)
     }
   })
   it('Stage 2 A4: says what "Always allow" covers exactly where a grant can cover it', () => {
@@ -334,6 +336,12 @@ describe('the table keeps the class rules (M3-A)', () => {
   it('says which limits apply as the entry does (its data\'s limits, shared/packs)', () => {
     expect([...WRITE_OPERATIONS].sort()).toEqual(Object.keys(OPERATIONS).sort())
     for (const e of entries) {
+      // One-door slice 4: the connected-tool write has no data and no ceiling row, so no limit applies to it.
+      if (!isCeilingOperation(e.key)) {
+        expect(e.key).toBe(CONNECTED_TOOL_OPERATION)
+        expect(e.defaults.ceiling, e.key).toBeUndefined()
+        continue
+      }
       expect(operationData(e.key).limits, e.key).toEqual({ perDay: !flagged(e), batch: e.coalesces || e.items !== undefined, money: e.effects.money })
     }
   })

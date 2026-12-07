@@ -25,9 +25,9 @@ import type { Upstream } from '../oauth/http'
 import { createRenewalTracker, StoredClientsSchema } from '../oauth/flow'
 import { connectionHooks, objectOps } from './hooks'
 import * as G from './gateway'
-import { keyActorRefusal, keyCredential, keyCredentialFor } from './key'
+import { keyCredential, keyCredentialFor } from './key'
 import type { ConnectionRecord } from './record'
-import { admin, ConnWorld, destinations, fixtureResolver, inhouse, server } from './testing/kit'
+import { admin, ConnWorld, destinations, fixtureResolver, firstAdmin, server } from './testing/kit'
 
 const HELPDESK = `https://${HOSTS.helpdesk}`
 const MCP = `${HELPDESK}/mcp`
@@ -67,9 +67,9 @@ function world(): World {
 const keyBinding = (mcp = MCP, place: { header: string; prefix: string } = { header: 'X-Api-Key', prefix: '' }, extra: Partial<ConnectionDestinations> = {}, settings: Record<string, string> = {}): ConnectionBindingInput =>
   ({ transport: 'https', path: 'key', destinations: destinations(mcp, extra), key: place, settings })
 
-async function prepKey(x: World, o: { binding?: ConnectionBindingInput; slug?: string; adminMaySignIn?: boolean } = {}): Promise<string> {
+async function prepKey(x: World, o: { binding?: ConnectionBindingInput; slug?: string } = {}): Promise<string> {
   const slug = o.slug ?? 'helpdesk'
-  const r = await G.prepareConnection(x.w.deps(), server, { actor: inhouse, slug, adminMaySignIn: o.adminMaySignIn ?? false, binding: o.binding ?? keyBinding() })
+  const r = await G.prepareConnection(x.w.deps(), server, { actor: firstAdmin, slug, binding: o.binding ?? keyBinding() })
   expect(r.ok, JSON.stringify(r)).toBe(true)
   return `mcp:${slug}`
 }
@@ -77,7 +77,7 @@ async function prepKey(x: World, o: { binding?: ConnectionBindingInput; slug?: s
 const raw = (x: World, id = ID) => x.w.raw(id) as ConnectionRecord
 /** Route 166's hub half, through the gateway (its parse and its actor rules), the answer kept for the canary scan. */
 async function setKey(x: World, key: string, over: { actor?: ConnectionActor; id?: string } = {}): Promise<HubResult<{ state: string }>> {
-  const r = await G.setConnectionCredential(x.w.deps(), server, { actor: over.actor ?? inhouse, accountId: over.id ?? ID, credential: { kind: 'key', key } })
+  const r = await G.setConnectionCredential(x.w.deps(), server, { actor: over.actor ?? firstAdmin, accountId: over.id ?? ID, credential: { kind: 'key', key } })
   x.outputs.push(r)
   return r
 }
@@ -89,10 +89,10 @@ const refusedWith = (r: HubResult<unknown>): string => {
 }
 const codeOf = (r: HubResult<unknown>): string => (r.ok ? 'ok' : r.error.code)
 
-const tools = (x: World, id = ID) => G.listConnectionTools(x.w.deps(), server, { actor: inhouse, accountId: id })
+const tools = (x: World, id = ID) => G.listConnectionTools(x.w.deps(), server, { actor: firstAdmin, accountId: id })
 const confirm = (x: World, modes: Record<string, 'read' | 'write' | 'off'>, id = ID) => {
   const r = raw(x, id)
-  return G.confirmConnectionTools(x.w.deps(), server, { actor: inhouse, accountId: id, generation: r.generation, ifRev: r.policyRev, tools: Object.entries(modes).map(([name, mode]) => ({ name, defHash: r.tools.find(t => t.name === name)!.defHash, mode })) })
+  return G.confirmConnectionTools(x.w.deps(), server, { actor: firstAdmin, accountId: id, generation: r.generation, ifRev: r.policyRev, tools: Object.entries(modes).map(([name, mode]) => ({ name, defHash: r.tools.find(t => t.name === name)!.defHash, mode })) })
 }
 const read = (x: World, tool = 'tickets_search', args: Record<string, unknown> = { query: 'order' }, id = ID) => x.w.core(id).connectionCall(id, { kind: 'read', tool, args })
 const list = (x: World, id = ID) => x.w.core(id).connectionCall(id, { kind: 'list' })
@@ -251,9 +251,9 @@ describe('a replacement is saved only after its own check', () => {
         let hit = false
         const land = async () => {
           hit = true
-          if (change === 'policy') expect(await G.updateConnection(x.w.deps(), server, { actor: inhouse, accountId: ID, ifRev: raw(x).policyRev, adminMaySignIn: true })).toMatchObject({ ok: true })
+          if (change === 'policy') expect(await G.updateConnection(x.w.deps(), server, { actor: firstAdmin, accountId: ID, ifRev: raw(x).policyRev, settings: { plain_tools: 'on' } })).toMatchObject({ ok: true })
           else if (change === 'disconnect') expect(await x.w.core(ID).disconnect(ID)).toMatchObject({ ok: true })
-          else expect(await G.removeConnection(x.w.deps(), server, { actor: inhouse, accountId: ID })).toMatchObject({ ok: true })
+          else expect(await G.removeConnection(x.w.deps(), server, { actor: firstAdmin, accountId: ID })).toMatchObject({ ok: true })
         }
         let counting = false
         let asked = 0
@@ -373,13 +373,13 @@ describe('the header rules', () => {
       ['Authorization', ''], ['Authorization', 'Bearer'], ['Authorization', 'Be arer '], ['X-Api-Key', 'a\r\nb'], ['X-Api-Key', 'a\nb'], ['X-Api-Key', 'a\u0000b'],
     ]
     for (const [header, prefix] of bad) {
-      const r = await G.prepareConnection(x.w.deps(), server, { actor: inhouse, slug: 'badplace', adminMaySignIn: false, binding: place(header, prefix) })
+      const r = await G.prepareConnection(x.w.deps(), server, { actor: firstAdmin, slug: 'badplace', binding: place(header, prefix) })
       expect(codeOf(r), JSON.stringify([header, prefix])).toBe('invalid_args')
     }
     expect(x.w.raw('mcp:badplace')).toBeUndefined()
     // The control: a good place is taken.
     for (const [i, [header, prefix]] of ([['X-Api-Key', ''], ['Authorization', 'Bearer '], ['Authorization', 'ApiKey '], ['X-Auth-Token', 'tok_']] as const).entries()) {
-      const r = await G.prepareConnection(x.w.deps(), server, { actor: inhouse, slug: `goodplace${i}`, adminMaySignIn: false, binding: place(header, prefix) })
+      const r = await G.prepareConnection(x.w.deps(), server, { actor: firstAdmin, slug: `goodplace${i}`, binding: place(header, prefix) })
       expect(r.ok, JSON.stringify([header, prefix])).toBe(true)
     }
   })
@@ -436,34 +436,15 @@ describe('a key goes only to `mcp`', () => {
   })
 })
 
-describe('the Admin\'s right to give a key (N40), enforced by the hub', () => {
-  it('an Admin may give a key only while `adminMaySignIn` is on and the connection waits for one; the Inhouse team any time', async () => {
+describe('an Admin gives a key (who may is the product\'s access matrix)', () => {
+  it('an Admin gives the key a connection waits for, then replaces the key in use', async () => {
     const x = world()
-    // Off: refused, nothing sent.
-    const off = await prepKey(x, { slug: 'adminoff', adminMaySignIn: false })
-    expect(codeOf(await setKey(x, HELPDESK_KEY, { actor: admin, id: off }))).toBe('invalid_args')
-    expect(x.seen).toEqual([])
-    // On and waiting: taken (the control).
-    const on = await prepKey(x, { slug: 'adminon', adminMaySignIn: true })
-    expect(await setKey(x, HELPDESK_KEY, { actor: admin, id: on })).toEqual({ ok: true, value: { state: 'needs_review' } })
-    // No longer waiting: refused, and the key in use stays.
-    const held = structuredClone(raw(x, on))
-    expect(codeOf(await setKey(x, HELPDESK_KEY, { actor: admin, id: on }))).toBe('invalid_args')
-    expect(raw(x, on)).toEqual(held)
-    // The Inhouse team may replace it.
-    expect(await setKey(x, HELPDESK_KEY, { id: on })).toMatchObject({ ok: true })
-    // `needs_key` waits for one: an Admin may give it then.
-    expect(keyActorRefusal({ adminMaySignIn: true, state: 'needs_key' }, 'admin')).toBeNull()
-    expect(keyActorRefusal({ adminMaySignIn: true, state: 'waiting_key' }, 'admin')).toBeNull()
-    for (const state of ['needs_review', 'live', 'unavailable', 'waiting_signin', 'sign_in_again'] as const) expect(keyActorRefusal({ adminMaySignIn: true, state }, 'admin'), state).not.toBeNull()
-    expect(keyActorRefusal({ adminMaySignIn: false, state: 'waiting_key' }, 'admin')).not.toBeNull()
-  })
-
-  it('an Admin never gives a hand-registered app, and the hub says so itself', async () => {
-    const x = world()
-    const id = await prepKey(x, { adminMaySignIn: true })
-    expect(codeOf(await G.setConnectionCredential(x.w.deps(), server, { actor: admin, accountId: id, credential: { kind: 'client', clientId: 'c', clientSecret: 's' } }))).toBe('invalid_args')
-    expect(x.seen).toEqual([])
+    const id = await prepKey(x, { slug: 'adminkey' })
+    expect(await setKey(x, HELPDESK_KEY, { actor: admin, id })).toEqual({ ok: true, value: { state: 'needs_review' } })
+    const first = raw(x, id).key
+    expect(first).not.toBeNull()
+    expect(await setKey(x, HELPDESK_KEY, { actor: admin, id })).toMatchObject({ ok: true })
+    expect(raw(x, id).key).not.toEqual(first)
   })
 })
 
@@ -479,12 +460,12 @@ describe('the hand-registered app (kind `client`)', () => {
     }
   }
   async function prepSignin(x: World, slug: string, p: ProfileId): Promise<string> {
-    const r = await G.prepareConnection(x.w.deps(), server, { actor: inhouse, slug, adminMaySignIn: false, binding: { transport: 'https', path: 'signin', destinations: signinDestinations(p), settings: {} } })
+    const r = await G.prepareConnection(x.w.deps(), server, { actor: firstAdmin, slug, binding: { transport: 'https', path: 'signin', destinations: signinDestinations(p), settings: {} } })
     expect(r.ok, JSON.stringify(r)).toBe(true)
     return `mcp:${slug}`
   }
-  const giveApp = (x: World, id: string, app: { clientId: string; clientSecret: string | null } = { clientId: FIXTURE_APP.clientId, clientSecret: FIXTURE_APP.clientSecret }) =>
-    G.setConnectionCredential(x.w.deps(), server, { actor: inhouse, accountId: id, credential: { kind: 'client', ...app } })
+  const giveApp = (x: World, id: string, app: { clientId: string; clientSecret: string | null } = { clientId: FIXTURE_APP.clientId, clientSecret: FIXTURE_APP.clientSecret }, actor = firstAdmin) =>
+    G.setConnectionCredential(x.w.deps(), server, { actor, accountId: id, credential: { kind: 'client', ...app } })
   const clientsOf = async (x: World, id: string) => {
     const ring = await parseKeyRing(x.w.ringJson)
     if (!ring.ok) throw new Error('ring')
@@ -498,7 +479,7 @@ describe('the hand-registered app (kind `client`)', () => {
     x.fx.as.fetchClientDocument = async req => (req.url === CLIENT_DOC_URL ? new Response('{}', { status: 404 }) : new Response('no', { status: 404 }))
     const id = await prepSignin(x, 'noreg', 'noreg')
     // Without an app, the start has no client (the control: this is what the app changes).
-    const none = await x.w.deps().hooks.startConnectionSignIn({ deps: x.w.deps() }, { actor: inhouse, accountId: id })
+    const none = await x.w.deps().hooks.startConnectionSignIn({ deps: x.w.deps() }, { actor: firstAdmin, accountId: id })
     expect(none.ok).toBe(false)
 
     const before = raw(x, id)
@@ -509,8 +490,15 @@ describe('the hand-registered app (kind `client`)', () => {
     expect(JSON.stringify(after)).not.toContain(FIXTURE_APP.clientSecret)
     expect(await clientsOf(x, id)).toEqual({ v: 1, registered: null, app: { clientId: FIXTURE_APP.clientId, clientSecret: FIXTURE_APP.clientSecret } })
 
-    const started = await x.w.deps().hooks.startConnectionSignIn({ deps: x.w.deps() }, { actor: inhouse, accountId: id })
+    const started = await x.w.deps().hooks.startConnectionSignIn({ deps: x.w.deps() }, { actor: firstAdmin, accountId: id })
     expect(started.ok, JSON.stringify(started)).toBe(true)
+  })
+
+  it('an Admin gives one', async () => {
+    const x = world()
+    const id = await prepSignin(x, 'adminapp', 'noreg')
+    expect(await giveApp(x, id, { clientId: 'admin-app', clientSecret: 'admin-app-secret' }, admin)).toEqual({ ok: true, value: { state: 'waiting_signin' } })
+    expect(await clientsOf(x, id)).toEqual({ v: 1, registered: null, app: { clientId: 'admin-app', clientSecret: 'admin-app-secret' } })
   })
 
   it('a second app replaces the first and keeps a registration for its issuer; a public app has no secret', async () => {
@@ -591,7 +579,7 @@ describe('no key in anything, over a whole run (the canary scan)', () => {
     x.outputs.push(await tools(x), await confirm(x, { tickets_search: 'read' }), await read(x))
     x.fx.revokeKey('helpdesk')
     x.outputs.push(await read(x), await read(x), await list(x), await setKey(x, HELPDESK_KEY))
-    x.outputs.push(await G.getConnection(x.w.deps(), server, { actor: inhouse, accountId: ID }))
+    x.outputs.push(await G.getConnection(x.w.deps(), server, { actor: firstAdmin, accountId: ID }))
     // The scan found the key where it was meant to be (the control), and nowhere else; no request could be followed on.
     expect(whereSeen(x.seen, HELPDESK_KEY).length).toBeGreaterThan(0)
     expect(x.seen.every(s => s.redirect === 'manual')).toBe(true)

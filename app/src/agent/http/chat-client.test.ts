@@ -12,7 +12,7 @@ import { describe, expect, test } from 'vitest'
 import type { AgentNotice } from '../types'
 import { AgentError } from '../types'
 import { HttpAgent } from './client'
-import { ALL_MODELS, ME_ID, chatRow, iso, me, reads, record, refusal, server, usage } from './testing/fake-server'
+import { ALL_MODELS, ME_ID, chatRow, iso, reads, record, refusal, server, usage } from './testing/fake-server'
 import type { Routes } from './testing/fake-server'
 
 const TURN = 't_AAAAAAAAAAAAAAAAAAAAAA'
@@ -42,15 +42,8 @@ describe('the chat list', () => {
     expect(agent.read().resources.chat).toEqual({ status: 'ready' })
   })
 
-  test('the Inhouse team is not asked for chats on start (each read under a grant writes an audit line), only when its page asks', async () => {
-    const staff = await loaded({ ...reads({ chats: [chatRow('c1')] }), 'GET /api/me': { body: me({ role: 'inhouse' }) } })
-    expect(staff.calls.map(c => c.path)).not.toContain('/api/chats?limit=50')
-    await staff.agent.retry('chat')
-    expect(staff.agent.allChatIds()).toEqual(['c1'])
-  })
-
-  test('a 403 on the list (no live grant) is nothing to show, not an error', async () => {
-    const { agent } = await loaded({ ...reads(), 'GET /api/chats?limit=50': refusal(403, 'forbidden', { reason: 'grant_required' }) })
+  test('a 403 on the list is nothing to show, not an error', async () => {
+    const { agent } = await loaded({ ...reads(), 'GET /api/chats?limit=50': refusal(403, 'forbidden') })
     expect(agent.read().resources.chat).toEqual({ status: 'ready' })
   })
 
@@ -313,24 +306,13 @@ describe('send, interrupt and stop', () => {
   test.each([
     ['a 401', refusal(401, 'unauthorized')],
     ['a 403 not invited', refusal(403, 'forbidden', { reason: 'not_invited' })],
-    ['a 403 Inhouse team account', refusal(403, 'forbidden', { reason: 'wrong_kind' })],
+    ['a 403 removed', refusal(403, 'forbidden', { reason: 'removed' })],
   ])('the run replay is not read when the first read was refused (%s): nothing after the refusal', async (_n, answer) => {
     const s = server({ 'GET /api/me': answer, 'GET /api/runs/active': { body: { runs: [] } } })
     const agent = new HttpAgent({ fetch: s.fetch })
     // The app asks at start, before the first read answers (store.ts).
     expect(await agent.activeRuns()).toEqual([])
     expect(s.calls.map(c => c.path)).toEqual(['/api/me'])
-  })
-
-  // U-12: the Inhouse team's sign-in can't chat, so there is no answer of its own to follow, and route 32 refuses it
-  // without a support grant (a 403 on every page, e2e/real/inhouse-no-chat.spec.ts).
-  test("the run replay is never read for the Inhouse team: it can't chat", async () => {
-    const run = { runId: RUN, chatId: 'c1', lastSeq: 4, live: true }
-    const s = server({ ...reads({ chats: [chatRow('c1')] }), 'GET /api/me': { body: me({ role: 'inhouse' }) }, 'GET /api/runs/active': { body: { runs: [run] } } })
-    const agent = new HttpAgent({ fetch: s.fetch })
-    expect(await agent.activeRuns()).toEqual([])
-    expect(agent.read().resources.meta.status).toBe('ready')
-    expect(s.calls.map(c => c.path)).not.toContain('/api/runs/active')
   })
 
   test('the trace route answers a trace or null for a 404', async () => {

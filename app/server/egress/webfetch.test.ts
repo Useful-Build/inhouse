@@ -456,7 +456,7 @@ describe('what the agent reads when a fetch is refused (S-46)', () => {
     method: 'Only a plain GET or HEAD request can fetch a page. Fetch the page without sending anything.',
     scheme: 'Only https links work, and a link can’t carry a user name or password. This link, or a redirect the page sent, didn’t meet that. Ask the person for the plain https link.',
     port: 'Only the standard https port works. Use the link without a port number.',
-    not_listed: 'That website isn’t on the list of websites the Inhouse team set for this brand. Tell the person it can’t be opened, and that they can ask the Inhouse team to add it.',
+    not_listed: 'That website isn’t on the list of allowed websites for this brand. Tell the person it can’t be opened, and that they can ask an admin to add it in Settings.',
     address: 'Inhouse only fetches public websites by name, never by an IP address or an internal address. Use the website’s public address, or tell the person it can’t be fetched.',
     dns: 'That website’s name didn’t lead to a public address, so nothing was fetched. Check the link for a typo, or tell the person the site may be down.',
     redirects: 'The page sent the fetch on through too many redirects, or back to a page it had already sent it to. Try the link it finally leads to, or tell the person.',
@@ -611,11 +611,11 @@ describe('a link the person typed (S-29, failure 8)', () => {
 //  - the own-host list can't be read and the fetch goes on anyway;
 //  - a redirect back to a URL the chain already sent is followed (a loop, or a way to fetch one page many times).
 describe('P1a: our own hosts and repeated redirects', () => {
-  const OWN = ['app.brand.example', 'team.inhouse.example', 'team.cloudflareaccess.com']
+  const OWN = ['app.brand.example', 'team.cloudflareaccess.com']
   it('refuses our own hosts when listed, in open mode, as a redirect hop and as a typed link (never claimed)', async () => {
     const pages = {
       'https://app.brand.example/api/x': page(),
-      'https://docs.example.com/a': () => new Response(null, { status: 302, headers: { location: 'https://team.inhouse.example/x' } }),
+      'https://docs.example.com/a': () => new Response(null, { status: 302, headers: { location: 'https://team.cloudflareaccess.com/x' } }),
     }
     const listed = await run('https://app.brand.example/api/x', { list: 'app.brand.example', own: OWN, pages })
     expect(await listed.res.text()).toBe(webRefusalBody('address'))
@@ -638,14 +638,12 @@ describe('P1a: our own hosts and repeated redirects', () => {
     expect(r.fetched.map(f => f.url)).toEqual([])
   })
 
-  it('reads our own hosts from the access config: each app\'s and the team domain\'s; none without a config', () => {
-    const config = JSON.stringify({
-      teamDomain: 'https://team.cloudflareaccess.com',
-      apps: [{ name: 'brand', origin: 'https://app.brand.example', aud: 'a'.repeat(64) }, { name: 'inhouse', origin: 'https://team.inhouse.example:8443', aud: 'b'.repeat(64) }],
-      serviceTokens: {},
-    })
-    expect(ownHosts(config)).toEqual(['app.brand.example', 'team.inhouse.example', 'team.cloudflareaccess.com'])
+  it('reads our own hosts from the access config: the app\'s and the team domain\'s; none without a config or from the retired apps list', () => {
+    const one = { teamDomain: 'https://team.cloudflareaccess.com', origin: 'https://app.brand.example:8443', aud: 'a'.repeat(64), serviceTokens: {} }
+    expect(ownHosts(JSON.stringify(one))).toEqual(['app.brand.example', 'team.cloudflareaccess.com'])
     expect(() => ownHosts('')).toThrow()
+    const { origin: _o, aud: _a, ...rest } = one
+    expect(() => ownHosts(JSON.stringify({ ...rest, apps: [{ name: 'brand', origin: one.origin, aud: one.aud }] }))).toThrow()
   })
 
   it('refuses a redirect back to a URL the chain already sent, a fragment aside', async () => {

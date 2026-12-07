@@ -1,0 +1,510 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Actions, direction A: grouped list</title>
+<style>
+/* Inhouse tokens, copied from app/src/index.css and app/src/ui-base.css (light theme). */
+:root {
+  --font-sans: Geist, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --background: #fafafa;
+  --foreground: #151517;
+  --card: #ffffff;
+  --primary: #151517;
+  --primary-foreground: #fafafa;
+  --muted: #f5f5f6;
+  --muted-foreground: #66666e;
+  --accent: #f3f3f5;
+  --fill: #f0f0f2;
+  --fill-hover: #e7e7ea;
+  --fill-strong: #d8d8dd;
+  --foreground-2: #3a3a3f;
+  --foreground-3: #5a5a62;
+  --faint: #a1a1aa;
+  --border: rgba(0, 0, 0, .072);
+  --border-strong: rgba(0, 0, 0, .18);
+  --divider: #efefef;
+  --input: rgba(0, 0, 0, .105);
+  --ring: #151517;
+  --brand: #1f44a8;
+  --brand-tint: #edf1f9;
+  --brand-text: #1a388c;
+  --destructive: #a83a26;
+  --destructive-tint: #f9e9e6;
+  --destructive-text: #822818;
+  --warning: #a86d18;
+  --warning-tint: #f8efe0;
+  --warning-text: #7a4d08;
+  --success: #1e6b45;
+  --success-tint: #e8f3ec;
+  --success-text: #165435;
+  --dialog: #f7f7f7;
+  --window-surface: var(--dialog);
+  --switch-off: #888888;
+  --side-hover: #ededf0;
+  --side-rule: rgba(15, 15, 20, .09);
+  --scrim: rgba(17, 17, 19, .28);
+  --elevation-xs: 0 1px 2px rgba(0, 0, 0, .08);
+  --elevation-card: 0 1px 2px rgba(23, 23, 23, .04);
+  --elevation-float: 0 .5px 1px rgba(23, 23, 23, .04), 0 3px 16px rgba(23, 23, 23, .07);
+  --elevation-menu: 0 1px 0 rgba(23, 23, 23, .03), 0 24px 48px -20px rgba(23, 23, 23, .3), 0 10px 20px -14px rgba(23, 23, 23, .14);
+  --elevation-window: 0 40px 90px -30px rgba(23, 23, 23, .45);
+  --focus-halo: 0 0 0 3px rgba(23, 23, 23, .06);
+  --radius-sm: 6px; --radius-md: 8px; --radius-lg: 10px; --radius-xl: 12px; --radius-2xl: 16px; --radius-3xl: 20px;
+  --text-2xs: 11px; --text-xs: 12px; --text-sm: 13px; --text-base: 14px; --text-md: 15px; --text-lg: 16px; --text-xl: 18px; --text-3xl: 32px;
+  --w-book: 450; --w-medium: 500; --w-strong: 550; --w-semibold: 600;
+  --pad-x: clamp(16px, 3vw, 32px);
+  --sidebar: 252px;
+  --settings-nav: 274px;
+  --page-narrow: 800px;
+  --panel: min(440px, calc(100vw - 40px));
+  --window-sm: 420px;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  font-family: var(--font-sans); font-size: var(--text-base); line-height: 1.5; color: var(--foreground);
+  background: var(--background); -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+}
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+a { color: inherit; }
+:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.num { font-variant-numeric: tabular-nums; }
+svg.i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+svg.i.s16 { width: 16px; height: 16px; }
+svg.i.s18 { width: 18px; height: 18px; }
+
+/* Shell */
+.app { display: flex; height: 100vh; overflow: hidden; }
+.sidebar { width: var(--sidebar); flex: none; display: flex; flex-direction: column; padding: 0 12px 12px; }
+.side-head { height: 58px; display: flex; align-items: center; justify-content: space-between; padding: 0 2px 0 10px; }
+.brand { display: flex; gap: 10px; align-items: center; font-weight: var(--w-semibold); font-size: var(--text-md); letter-spacing: -.01em; }
+.icon-btn { width: 32px; height: 32px; border: 0; background: none; border-radius: var(--radius-md); display: grid; place-items: center; color: var(--foreground-3); }
+.icon-btn:hover { background: var(--side-hover); color: var(--foreground); }
+.nav-row { display: flex; align-items: center; gap: 11px; height: 36px; padding: 0 10px; border-radius: var(--radius-lg); color: var(--foreground-3); font-size: var(--text-base); border: 0; background: none; width: 100%; text-align: left; }
+.nav-row:hover { background: var(--side-hover); color: var(--foreground); }
+.side-label { font-family: var(--font-mono); font-size: var(--text-2xs); letter-spacing: .05em; text-transform: uppercase; color: var(--muted-foreground); padding: 18px 10px 6px; height: 40px; }
+.side-foot { margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 6px 4px 0 8px; }
+.avatar { width: 28px; height: 28px; border-radius: 50%; background: var(--fill-hover); color: var(--foreground-2); display: grid; place-items: center; font-size: var(--text-2xs); font-weight: var(--w-semibold); flex: none; }
+.side-foot .who { flex: 1; min-width: 0; font-size: var(--text-sm); color: var(--foreground-2); }
+.side-foot .who small { display: block; color: var(--muted-foreground); font-size: var(--text-xs); }
+
+.main { flex: 1; min-width: 0; display: flex; border-left: 1px solid var(--side-rule); }
+.snav { width: var(--settings-nav); flex: none; padding: 14px 14px 30px 24px; overflow-y: auto; }
+.search { height: 38px; border: 1px solid var(--input); border-radius: var(--radius-lg); background: var(--card); display: flex; align-items: center; gap: 8px; padding: 0 12px; color: var(--muted-foreground); font-size: var(--text-base); }
+.snav-label { padding: 20px 12px 6px; font-size: var(--text-xs); font-weight: var(--w-medium); color: var(--muted-foreground); }
+.snav-row { min-height: 36px; padding: 7px 10px; display: flex; gap: 11px; align-items: center; border-radius: var(--radius-lg); font-size: var(--text-base); color: var(--foreground); border: 0; background: none; width: 100%; text-align: left; }
+.snav-row svg { color: var(--foreground-3); }
+.snav-row:hover { background: var(--accent); }
+.snav-row[aria-current="page"] { background: var(--fill-hover); }
+.content { flex: 1; min-width: 0; padding: 14px var(--pad-x) 96px; overflow-y: auto; position: relative; }
+.col { max-width: var(--page-narrow); margin: 0 auto; }
+
+/* Page parts */
+h1 { font-size: var(--text-3xl); line-height: 1.1; font-weight: var(--w-medium); letter-spacing: -.035em; margin: 0 0 4px; }
+.lead { margin: 8px 0 0; font-size: var(--text-md); color: var(--foreground-3); text-wrap: pretty; }
+.sec-head { display: flex; align-items: center; gap: 10px; margin: 28px 0 10px; font-size: var(--text-base); font-weight: var(--w-semibold); }
+.sec-head .count { font-weight: 400; color: var(--muted-foreground); }
+.sec-head .right { margin-left: auto; font-weight: 400; font-size: var(--text-sm); color: var(--muted-foreground); }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-2xl); }
+.foot-note { margin: 22px 0 0; font-size: var(--text-sm); color: var(--foreground-3); display: flex; align-items: center; gap: 6px; }
+.link { color: var(--foreground); font-weight: var(--w-medium); text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; background: none; border: 0; padding: 0; font-size: inherit; }
+.link:hover { text-decoration-color: var(--foreground); }
+
+/* Logo tiles (content art, the tools' own colours) */
+.logo { width: 22px; height: 22px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--card); display: grid; place-items: center; flex: none; }
+.logo svg { width: 14px; height: 14px; }
+.logo.md { width: 32px; height: 32px; border-radius: var(--radius-md); }
+.logo.md svg { width: 18px; height: 18px; }
+
+/* Switch (ui-base default size) */
+.switch { position: relative; display: inline-flex; align-items: center; width: 36px; height: 22px; padding: 3px; border-radius: 999px; border: 0; background: var(--switch-off); flex: none; transition: background-color .15s; }
+.switch::after { content: ""; width: 16px; height: 16px; border-radius: 50%; background: var(--card); box-shadow: var(--elevation-xs); transition: transform .15s; }
+.switch[aria-checked="true"] { background: var(--primary); }
+.switch[aria-checked="true"]::after { transform: translateX(14px); }
+
+/* Buttons */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: var(--radius-md); font-size: var(--text-sm); font-weight: var(--w-strong); border: 1px solid transparent; background: none; white-space: nowrap; }
+.btn.lg { height: 38px; padding: 0 14px; border-radius: var(--radius-lg); }
+.btn.sm { height: 28px; padding: 0 10px; }
+.btn.primary { background: var(--primary); color: var(--primary-foreground); }
+.btn.primary:disabled { opacity: .5; cursor: default; }
+.btn.outline { background: var(--card); border-color: var(--input); }
+.btn.outline:hover { background: var(--accent); }
+.btn.ghost { color: var(--foreground-3); }
+.btn.ghost:hover, .btn.ghost[aria-expanded="true"] { background: var(--accent); color: var(--foreground); }
+.btn.destructive { background: var(--destructive); color: var(--primary-foreground); }
+
+/* Fields */
+.field-label { display: block; font-size: var(--text-sm); font-weight: var(--w-strong); color: var(--foreground-2); }
+.field-help { margin: 4px 0 0; font-size: var(--text-xs); color: var(--muted-foreground); text-wrap: pretty; }
+.field-error { margin: 4px 0 0; font-size: var(--text-xs); color: var(--destructive-text); }
+.input-group { display: flex; align-items: center; height: 38px; border: 1px solid var(--input); border-radius: var(--radius-md); background: var(--card); padding: 0 12px; gap: 6px; }
+.input-group:focus-within { border-color: var(--border-strong); box-shadow: var(--focus-halo); }
+.input-group[data-invalid] { border-color: var(--destructive); }
+.input-group input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; padding: 0; height: 100%; font-size: var(--text-base); font-variant-numeric: tabular-nums; }
+.input-group .affix { color: var(--muted-foreground); font-size: var(--text-sm); white-space: nowrap; }
+
+/* Small facts and notes */
+.pill { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 999px; background: var(--fill); color: var(--foreground-3); font-size: var(--text-xs); font-weight: var(--w-medium); white-space: nowrap; }
+.note { display: flex; gap: 8px; align-items: flex-start; font-size: var(--text-sm); color: var(--foreground-3); margin: 0; }
+.note svg { margin-top: 1px; color: var(--muted-foreground); }
+.note.warn { color: var(--warning-text); }
+.note.warn svg { color: var(--warning); }
+
+/* Tooltip (Radix Tooltip in the app; never a native title) */
+.tip { position: relative; display: inline-grid; place-items: center; width: 18px; height: 18px; border: 0; background: none; padding: 0; color: var(--faint); border-radius: 50%; vertical-align: -4px; }
+.tip:hover, .tip:focus-visible { color: var(--foreground-3); }
+.tip .tip-box { position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); width: max-content; max-width: 240px; padding: 7px 10px; border-radius: var(--radius-md); background: var(--primary); color: var(--primary-foreground); font-size: var(--text-xs); font-weight: 400; line-height: 1.4; text-align: left; white-space: normal; text-transform: none; letter-spacing: 0; opacity: 0; pointer-events: none; transition: opacity .12s; z-index: 20; }
+.tip:hover .tip-box, .tip:focus-visible .tip-box { opacity: 1; }
+
+/* Window (Confirm) and side panel */
+.scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 30; }
+.window { position: fixed; z-index: 31; top: 22vh; left: calc(50% + var(--sidebar) / 2); transform: translateX(-50%); width: var(--window-sm); background: var(--window-surface); border-radius: var(--radius-2xl); box-shadow: var(--elevation-window); padding: 22px; }
+.window h2 { margin: 0; font-size: var(--text-lg); font-weight: var(--w-semibold); letter-spacing: -.01em; }
+.window p { margin: 8px 0 0; color: var(--foreground-3); font-size: var(--text-base); text-wrap: pretty; }
+.window .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+
+/* Toast */
+.toasts { position: fixed; left: calc(50% + var(--sidebar) / 2); bottom: 24px; transform: translateX(-50%); z-index: 60; display: flex; flex-direction: column; gap: 8px; align-items: center; }
+.toast { display: flex; align-items: center; gap: 10px; background: var(--primary); color: var(--primary-foreground); padding: 10px 14px; border-radius: var(--radius-xl); font-size: var(--text-sm); box-shadow: var(--elevation-float); }
+
+.mock-tag { position: fixed; left: 22px; bottom: 64px; z-index: 70; font-family: var(--font-mono); font-size: var(--text-2xs); letter-spacing: .05em; text-transform: uppercase; color: var(--muted-foreground); background: var(--card); border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px; }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
+
+.group-head { display: flex; align-items: center; gap: 10px; margin: 30px 0 10px; }
+.group-head .name { font-weight: var(--w-semibold); margin: 0; font-size: inherit; }
+.group-head .count { color: var(--muted-foreground); }
+.rows { padding: 0 22px; }
+.row { padding: 15px 0; }
+.row + .row { border-top: 1px solid var(--divider); }
+.row-main { display: flex; align-items: center; gap: 14px; }
+.row-text { flex: 1; min-width: 0; }
+.row-title { font-size: var(--text-md); font-weight: var(--w-strong); letter-spacing: -.005em; }
+.row-meta { margin-top: 3px; font-size: var(--text-sm); color: var(--muted-foreground); display: flex; flex-wrap: wrap; align-items: center; row-gap: 4px; }
+.row-meta .v { color: var(--foreground-2); font-weight: var(--w-medium); font-variant-numeric: tabular-nums; }
+.row-meta > span + span:not(.pill)::before { content: "\00b7"; margin: 0 8px; color: var(--faint); }
+.row-meta .pill { margin-left: 10px; }
+.row[data-off] .row-meta .v { color: var(--muted-foreground); font-weight: 400; }
+.row .off-word { color: var(--foreground-3); font-weight: var(--w-medium); }
+.editor { margin-top: 14px; padding: 18px; border-radius: var(--radius-xl); background: var(--muted); }
+.editor-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; }
+.editor-grid .input-group { margin-top: 6px; }
+.fact { margin-top: 16px; }
+.editor-foot { display: flex; align-items: center; gap: 10px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+.editor-foot .grow { flex: 1; min-width: 0; }
+</style>
+</head>
+<body>
+<div class="mock-tag">Mockup A · Grouped list</div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
+    <symbol id="i-new" viewBox="0 0 24 24"><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6"/><path d="M17.5 3.5l3 3L12 15l-4 1 1-4z"/></symbol>
+    <symbol id="i-today" viewBox="0 0 24 24"><path d="M4 17.5h16"/><path d="M7 17.5a5 5 0 0 1 10 0"/><path d="M12 6v2.2"/><path d="M5.6 9.6 7 11"/><path d="M18.4 9.6 17 11"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 12.2l2.4 2.4 4.7-4.9"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v3.8h3.8"/><path d="M12 8.5V12l2.8 1.8"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M17 3.5l3 3-3 3"/><path d="M4 11.5v-2a3 3 0 0 1 3-3h13"/><path d="M7 20.5l-3-3 3-3"/><path d="M20 12.5v2a3 3 0 0 1-3 3H4"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M5 5.5a2 2 0 0 1 2-2h11v14H7a2 2 0 0 0-2 2z"/><path d="M5 19.5a2 2 0 0 0 2 2h11v-4"/></symbol>
+    <symbol id="i-widgets" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><path d="M16.75 3.5l3.25 3.25-3.25 3.25-3.25-3.25z"/></symbol>
+    <symbol id="i-usage" viewBox="0 0 24 24"><path d="M4 20h16"/><path d="M7 16.5v-5"/><path d="M12 16.5V7"/><path d="M17 16.5v-3"/></symbol>
+    <symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></symbol>
+    <symbol id="i-memory" viewBox="0 0 24 24"><path d="M6 4h10a2 2 0 0 1 2 2v14H8a2 2 0 0 1-2-2z"/><circle cx="12" cy="10" r="2"/><path d="M9 15a3 3 0 0 1 6 0"/></symbol>
+    <symbol id="i-badge" viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="13" rx="2"/><path d="M10 6V4.5h4V6"/><circle cx="12" cy="11.5" r="2"/><path d="M8.8 16.2a3.5 3.5 0 0 1 6.4 0"/></symbol>
+    <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 4l1.8 5.2L19 11l-5.2 1.8L12 18l-1.8-5.2L5 11l5.2-1.8z"/></symbol>
+    <symbol id="i-bookmarks" viewBox="0 0 24 24"><path d="M7 4h10v16l-5-3.5L7 20z"/></symbol>
+    <symbol id="i-tune" viewBox="0 0 24 24"><path d="M4 7h8"/><path d="M17 7h3"/><circle cx="14.5" cy="7" r="2.2"/><path d="M4 17h3"/><path d="M12 17h8"/><circle cx="9.5" cy="17" r="2.2"/></symbol>
+    <symbol id="i-wallet" viewBox="0 0 24 24"><rect x="3.5" y="6" width="17" height="13" rx="2.5"/><path d="M3.5 9.5h17"/><path d="M15.5 14h2"/></symbol>
+    <symbol id="i-group" viewBox="0 0 24 24"><circle cx="9" cy="9" r="3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><circle cx="16.5" cy="9.5" r="2.5"/><path d="M16 14.2a4.5 4.5 0 0 1 4.5 4.8"/></symbol>
+    <symbol id="i-campaign" viewBox="0 0 24 24"><path d="M4 10v4h3l6 4V6l-6 4z"/><path d="M16.5 9a4 4 0 0 1 0 6"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.5l7 3v5c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9v-5z"/></symbol>
+    <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M6 3.5h12v17l-2-1.3-2 1.3-2-1.3-2 1.3-2-1.3-2 1.3z"/><path d="M9 8.5h6"/><path d="M9 12.5h6"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11"/><path d="M17.5 6.5l-11 11"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/><path d="M12 8h.01"/></symbol>
+    <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4.5 19.5h4l10-10-4-4-10 10z"/><path d="M13 7l4 4"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M8 16L16 8"/><path d="M9.5 8H16v6.5"/></symbol>
+    <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4.5l8.5 15h-17z"/><path d="M12 10.5v4"/><path d="M12 17h.01"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5.5" y="10.5" width="13" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></symbol>
+    <symbol id="logo-shopify" viewBox="0 0 24 24"><path d="M5.2 7.6h13.6l-1.2 13.2a1.4 1.4 0 0 1-1.4 1.2H7.8a1.4 1.4 0 0 1-1.4-1.2z" fill="#95BF47"/><path d="M9 9.5V6.5a3 3 0 0 1 6 0v3" fill="none" stroke="#5E8E3E" stroke-width="1.8" stroke-linecap="round"/><path d="M13.6 12.3c-.5-.4-1.1-.6-1.8-.6-1 0-1.7.5-1.7 1.3 0 1.6 3.4 1.1 3.4 3 0 .9-.8 1.6-2 1.6-.8 0-1.5-.3-2-.8" fill="none" stroke="#fff" stroke-width="1.3" stroke-linecap="round"/></symbol>
+    <symbol id="logo-slack" viewBox="0 0 24 24"><rect x="8.6" y="2.5" width="3.4" height="10" rx="1.7" fill="#36C5F0"/><rect x="11.5" y="8.6" width="10" height="3.4" rx="1.7" fill="#2EB67D"/><rect x="12" y="11.5" width="3.4" height="10" rx="1.7" fill="#ECB22E"/><rect x="2.5" y="12" width="10" height="3.4" rx="1.7" fill="#E01E5A"/></symbol>
+  </defs>
+</svg>
+<div class="app">
+  <aside class="sidebar" aria-label="Sidebar">
+    <div class="side-head">
+      <span class="brand"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><circle cx="7" cy="8" r="3.2" fill="#151517"/><circle cx="15" cy="8" r="3.2" fill="#151517"/><circle cx="11" cy="15.2" r="3.2" fill="#1f44a8"/></svg>Northline Outdoor</span>
+      <button class="icon-btn" aria-label="Search"><svg class="i s18"><use href="#i-search"/></svg></button>
+    </div>
+    <button class="nav-row"><svg class="i"><use href="#i-new"/></svg>New chat</button>
+    <button class="nav-row"><svg class="i"><use href="#i-today"/></svg>Today</button>
+    <button class="nav-row"><svg class="i"><use href="#i-check"/></svg>Approvals</button>
+    <button class="nav-row"><svg class="i"><use href="#i-history"/></svg>Activity</button>
+    <button class="nav-row"><svg class="i"><use href="#i-folder"/></svg>Library</button>
+    <div class="side-label">Build</div>
+    <button class="nav-row"><svg class="i"><use href="#i-repeat"/></svg>Routines</button>
+    <button class="nav-row"><svg class="i"><use href="#i-book"/></svg>Skills</button>
+    <button class="nav-row"><svg class="i"><use href="#i-widgets"/></svg>Tools</button>
+    <button class="nav-row"><svg class="i"><use href="#i-usage"/></svg>Usage</button>
+    <div class="side-foot">
+      <span class="avatar">SM</span>
+      <span class="who">Sam Mercer<small>Admin</small></span>
+    </div>
+  </aside>
+  <div class="main">
+    <nav class="snav" aria-label="Settings">
+      <div class="search"><svg class="i s16"><use href="#i-search"/></svg>Search settings</div>
+      <div class="snav-label">You</div>
+      <button class="snav-row"><svg class="i"><use href="#i-person"/></svg>General</button>
+      <button class="snav-row"><svg class="i"><use href="#i-memory"/></svg>Memory</button>
+      <button class="snav-row"><svg class="i"><use href="#i-check"/></svg>Always allowed</button>
+      <div class="snav-label">Agent</div>
+      <button class="snav-row"><svg class="i"><use href="#i-badge"/></svg>Inhouse agent</button>
+      <button class="snav-row"><svg class="i"><use href="#i-sparkle"/></svg>Models</button>
+      <button class="snav-row"><svg class="i"><use href="#i-bookmarks"/></svg>Team memory</button>
+      <button class="snav-row" aria-current="page"><svg class="i"><use href="#i-tune"/></svg>Actions</button>
+      <div class="snav-label">Spending</div>
+      <button class="snav-row"><svg class="i"><use href="#i-wallet"/></svg>Spending cap</button>
+      <div class="snav-label">Team</div>
+      <button class="snav-row"><svg class="i"><use href="#i-group"/></svg>Members</button>
+      <button class="snav-row"><svg class="i"><use href="#i-campaign"/></svg>Slack notices</button>
+      <div class="snav-label">Workspace</div>
+      <button class="snav-row"><svg class="i"><use href="#i-shield"/></svg>Data and access</button>
+      <button class="snav-row"><svg class="i"><use href="#i-receipt"/></svg>Audit log</button>
+    </nav>
+    <div class="content" id="content">
+      <div class="col">
+<h1>Actions</h1>
+<p class="lead">What your Inhouse agent may change in Shopify and Slack, and how much.</p>
+<div id="groups"></div>
+<p class="foot-note">Connected tools are set on each tool's page. <button class="link" type="button">Open Tools</button></p>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="toasts" role="status" aria-live="polite" id="toasts"></div>
+
+<script>
+// Sample data: Northline Outdoor, Shopify store in USD and a Slack workspace. Every built-in action the server lists
+// (shared/packs/installed.ts minus mcp.tool.call), with only the values that apply to it (the row's `applies`).
+const TOOLS = {
+  shopify: { name: 'Shopify', logo: 'logo-shopify' },
+  slack: { name: 'Slack', logo: 'logo-slack' },
+};
+
+// perDay: daily limit under Always allow (applies.perDay). perReq: largest single request (unitsMax, every action).
+// askAbove + batch: bulk threshold and batch size (applies.batch). approver/always/why: fixed facts, not controls.
+const ACTIONS = [
+  { id: 'tag_add', tool: 'shopify', title: 'Add tags to orders', line: 'Adds 1 to 5 tags to orders in your store.', unit: 'orders', one: 'order',
+    on: true, perDay: 200, perReq: 100, askAbove: 5, batch: 500, approver: 'person', always: true, changed: 'Nov 10 by Sam Mercer' },
+  { id: 'tag_remove', tool: 'shopify', title: 'Remove tags from orders', line: 'Removes 1 to 5 tags from orders in your store.', unit: 'orders', one: 'order',
+    on: true, perDay: 200, perReq: 100, askAbove: 5, batch: 500, approver: 'person', always: true, changed: 'Nov 10 by Sam Mercer' },
+  { id: 'draft', tool: 'shopify', title: 'Create draft orders', line: 'Creates a draft order with products and a note. It never reaches a customer.', unit: 'draft orders', one: 'draft order',
+    on: true, perDay: 50, perReq: 1, askAbove: 5, batch: 500, approver: 'person', always: true, changed: 'Nov 3 by Priya Shah' },
+  { id: 'restock', tool: 'shopify', title: 'Add stock', line: 'Raises the stock of one product at one location.', unit: 'stock units', one: 'stock unit',
+    on: true, perDay: 1000, perReq: 500, askAbove: 5, batch: 500, approver: 'person', always: true, changed: 'Nov 3 by Priya Shah' },
+  { id: 'reduce', tool: 'shopify', title: 'Remove stock', line: 'Lowers the stock of one product at one location.', unit: 'stock units', one: 'stock unit',
+    on: false, perReq: 500, approver: 'person', always: false, why: "It can't be undone.", changed: 'Nov 3 by Priya Shah' },
+  { id: 'refund', tool: 'shopify', title: 'Refund orders', line: 'Refunds items and shipping on one order. Shopify may email the customer.', money: 'USD',
+    on: true, perReq: 50000, approver: 'admins', always: false, why: 'It moves money and reaches a customer.', changed: 'Nov 3 by Priya Shah' },
+  { id: 'post', tool: 'slack', title: 'Post messages to a channel', line: 'Posts to a channel you listed for notices. Links are removed.', unit: 'posts', one: 'post',
+    on: true, perDay: 200, perReq: 1, approver: 'person', always: true, changed: 'Nov 10 by Sam Mercer' },
+];
+
+// The server's bounds (shared/contract/ceiling.ts LIMIT_MAX, BULK_THRESHOLD_MAX; actions.ts BATCH_ITEMS_MAX).
+const FIELDS = {
+  perDay: { label: 'Daily limit', help: 'Most a day under Always allow, for the whole team.', max: 1e9 },
+  perReq: { label: 'Per request', help: "Most in one request, however it's approved.", max: 1e9 },
+  askAbove: { label: 'Always ask above', help: 'More than this at once always asks first, even with Always allow.', max: 5 },
+  batch: { label: 'Batch size', help: 'Most items one approval can hold.', max: 500 },
+};
+
+const fieldsOf = a => ['perDay', 'perReq', 'askAbove', 'batch'].filter(k => a[k] !== undefined);
+const fieldLabel = (a, k) => (k === 'perReq' && a.money ? 'Largest refund' : FIELDS[k].label);
+const fieldHelp = (a, k) => (k === 'perReq' && a.money ? 'Any refund over this is refused.' : FIELDS[k].help);
+const fmtN = n => new Intl.NumberFormat('en-US').format(n);
+const fmtMoney = minor => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(minor / 100);
+const unitOf = (a, n) => (n === 1 ? a.one : a.unit);
+const amount = (a, n) => (a.money ? fmtMoney(n) : `${fmtN(n)} ${unitOf(a, n)}`);
+const suffixOf = (a, k) => (k === 'askAbove' ? 'at once' : k === 'batch' ? 'items' : a.money ? '' : a.unit);
+const shown = (a, k, v) => (a.money && k === 'perReq' ? String(v / 100) : String(v));
+
+/** Typed text as the stored value, or an error. Commas only between thousands; money keeps at most 2 decimals. */
+function readField(a, k, raw) {
+  const t = raw.trim();
+  const max = FIELDS[k].max;
+  const hint = k === 'perReq' && a.money ? 'an amount from $0.01 to $10,000,000' : `a whole number from 1 to ${fmtN(max)}`;
+  if (!/^([1-9]\d{0,2}(,\d{3})+|\d+)(\.\d+)?$/.test(t)) return { error: `Enter ${hint}.` };
+  const n = Number(t.replace(/,/g, ''));
+  if (a.money && k === 'perReq') {
+    if (!/^\d+(\.\d{1,2})?$/.test(t.replace(/,/g, ''))) return { error: `Enter ${hint}.` };
+    const minor = Math.round(n * 100);
+    return minor >= 1 && minor <= max ? { ok: minor } : { error: `Enter ${hint}.` };
+  }
+  return Number.isInteger(n) && n >= 1 && n <= max ? { ok: n } : { error: `Enter ${hint}.` };
+}
+
+/** Who approves and whether Always allow is offered: fixed per action on the server, shown as a fact. */
+const approvalShort = a => (a.approver === 'admins' ? 'Admin approves each one' : a.always ? null : 'Asks every time');
+const approvalLong = a => (a.approver === 'admins'
+  ? 'An admin approves every refund.'
+  : a.always ? 'The person who asked approves it, or picks Always allow.' : 'The person who asked approves every one.');
+
+const svg = (id, cls = 'i') => `<svg class="${cls}" aria-hidden="true"><use href="#${id}"/></svg>`;
+const logo = (tool, cls = '') => `<span class="logo ${cls}" aria-hidden="true"><svg><use href="#${TOOLS[tool].logo}"/></svg></span>`;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+function toast(text) {
+  const box = document.getElementById('toasts');
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.innerHTML = `${svg('i-check', 'i s16')}<span>${esc(text)}</span>`;
+  box.appendChild(t);
+  setTimeout(() => t.remove(), 3200);
+}
+
+/** Lowering any value or switching off ends that action's Always allows (server/permissions/ceiling.ts lowered_rev). */
+const lowers = (a, next) => (a.on && next.on === false) || fieldsOf(a).some(k => next[k] !== undefined && next[k] < a[k]);
+
+const open = new Set(['restock']);
+const drafts = { restock: { batch: '100' } };
+
+function metaHtml(a) {
+  const parts = [];
+  if (!a.on) parts.push('<span class="off-word">Off</span>');
+  if (a.perDay !== undefined) parts.push(`<span><span class="v">${fmtN(a.perDay)}</span> ${a.unit} a day</span>`);
+  parts.push(a.money
+    ? `<span><span class="v">${fmtMoney(a.perReq)}</span> largest refund</span>`
+    : `<span><span class="v">${fmtN(a.perReq)}</span> ${a.perDay === undefined ? unitOf(a, a.perReq) + ' ' : ''}per request</span>`);
+  if (a.askAbove !== undefined) parts.push(`<span>asks above <span class="v">${a.askAbove}</span></span>`);
+  if (a.batch !== undefined) parts.push(`<span><span class="v">${fmtN(a.batch)}</span> per batch</span>`);
+  const fact = approvalShort(a);
+  return parts.join('') + (fact ? `<span class="pill">${fact}</span>` : '');
+}
+
+function editorHtml(a) {
+  const d = drafts[a.id] || {};
+  const fields = fieldsOf(a).map(k => {
+    const val = d[k] ?? shown(a, k, a[k]);
+    const pre = a.money && k === 'perReq' ? '<span class="affix">$</span>' : '';
+    const suf = suffixOf(a, k);
+    return `<div>
+      <label class="field-label" for="f-${a.id}-${k}">${fieldLabel(a, k)}</label>
+      <div class="input-group" data-g="${k}">${pre}<input id="f-${a.id}-${k}" data-id="${a.id}" data-k="${k}" inputmode="${a.money ? 'decimal' : 'numeric'}" autocomplete="off" value="${esc(val)}" aria-describedby="h-${a.id}-${k}">${suf ? `<span class="affix">${suf}</span>` : ''}</div>
+      <p class="field-help" id="h-${a.id}-${k}">${fieldHelp(a, k)}</p>
+    </div>`;
+  }).join('');
+  return `<div class="editor" id="ed-${a.id}">
+    <div class="editor-grid">${fields}</div>
+    <p class="note fact">${svg('i-info', 'i s16')}<span>${approvalLong(a)}${a.why ? ' ' + a.why : ''}</span></p>
+    <div class="editor-foot">
+      <div class="grow"><p class="note warn" data-lower hidden>${svg('i-warn', 'i s16')}<span>Lowering a limit ends every Always allow for this action.</span></p></div>
+      <button class="btn lg outline" data-cancel="${a.id}">Cancel</button>
+      <button class="btn lg primary" data-save="${a.id}">Save changes</button>
+    </div>
+  </div>`;
+}
+
+function rowHtml(a) {
+  const isOpen = open.has(a.id);
+  return `<div class="row" data-row="${a.id}" ${a.on ? '' : 'data-off'}>
+    <div class="row-main">
+      <div class="row-text">
+        <div class="row-title">${a.title}</div>
+        <div class="row-meta">${metaHtml(a)}</div>
+      </div>
+      <button class="btn sm ghost" data-edit="${a.id}" aria-expanded="${isOpen}" aria-controls="ed-${a.id}" aria-label="Edit limits: ${a.title}">${svg('i-pencil', 'i s16')}Edit</button>
+      <button class="switch" role="switch" aria-checked="${a.on}" aria-label="${a.title}" data-toggle="${a.id}"></button>
+    </div>
+    ${isOpen ? editorHtml(a) : ''}
+  </div>`;
+}
+
+function render() {
+  const html = Object.keys(TOOLS).map(t => {
+    const list = ACTIONS.filter(a => a.tool === t);
+    const on = list.filter(a => a.on).length;
+    return `<section aria-labelledby="g-${t}">
+      <div class="group-head">${logo(t)}<h2 class="name" id="g-${t}">${TOOLS[t].name}</h2><span class="count">${on} of ${list.length} on</span></div>
+      <div class="card rows">${list.map(rowHtml).join('')}</div>
+    </section>`;
+  }).join('');
+  document.getElementById('groups').innerHTML = html;
+  open.forEach(updateFoot);
+}
+
+const byId = id => ACTIONS.find(a => a.id === id);
+
+function parsed(a) {
+  const d = drafts[a.id] || {};
+  const out = {}; const errors = {};
+  for (const k of fieldsOf(a)) {
+    if (d[k] === undefined) continue;
+    const r = readField(a, k, d[k]);
+    if (r.error) errors[k] = r.error; else out[k] = r.ok;
+  }
+  return { out, errors };
+}
+
+function updateFoot(id) {
+  const a = byId(id); const ed = document.getElementById(`ed-${id}`);
+  if (!a || !ed) return;
+  const { out } = parsed(a);
+  const changed = fieldsOf(a).some(k => out[k] !== undefined && out[k] !== a[k]);
+  ed.querySelector('[data-lower]').hidden = !lowers(a, out);
+  ed.querySelector('[data-save]').disabled = !changed;
+}
+
+function showErrors(a, errors) {
+  const ed = document.getElementById(`ed-${a.id}`);
+  ed.querySelectorAll('.field-error').forEach(e => e.remove());
+  ed.querySelectorAll('.input-group').forEach(g => g.removeAttribute('data-invalid'));
+  for (const [k, msg] of Object.entries(errors)) {
+    const g = ed.querySelector(`[data-g="${k}"]`);
+    g.setAttribute('data-invalid', '');
+    const p = document.createElement('p'); p.className = 'field-error'; p.setAttribute('role', 'alert'); p.textContent = msg;
+    g.after(p);
+  }
+}
+
+function confirmOff(a) {
+  const scrim = document.createElement('div'); scrim.className = 'scrim';
+  const w = document.createElement('div'); w.className = 'window'; w.setAttribute('role', 'dialog'); w.setAttribute('aria-modal', 'true'); w.setAttribute('aria-labelledby', 'cf-t');
+  w.innerHTML = `<h2 id="cf-t">Turn off “${a.title}”?</h2>
+    <p>Your Inhouse agent stops doing this and nothing waiting for an OK goes out.${a.always ? ' Every Always allow for it ends.' : ''}</p>
+    <div class="actions"><button class="btn lg outline" data-x>Cancel</button><button class="btn lg primary" data-y>Turn off</button></div>`;
+  const close = () => { scrim.remove(); w.remove(); document.querySelector(`[data-toggle="${a.id}"]`)?.focus(); };
+  scrim.onclick = close; w.querySelector('[data-x]').onclick = close;
+  w.querySelector('[data-y]').onclick = () => { a.on = false; close(); render(); toast(`${a.title} is off.`); document.querySelector(`[data-toggle="${a.id}"]`)?.focus(); };
+  w.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  document.body.append(scrim, w);
+  w.querySelector('[data-x]').focus();
+}
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.edit) { const id = t.dataset.edit; open.has(id) ? (open.delete(id), delete drafts[id]) : open.add(id); render(); document.querySelector(`[data-edit="${id}"]`).focus(); }
+  if (t.dataset.cancel) { open.delete(t.dataset.cancel); delete drafts[t.dataset.cancel]; render(); }
+  if (t.dataset.toggle) { const a = byId(t.dataset.toggle); if (a.on) confirmOff(a); else { a.on = true; render(); toast(`${a.title} is on.`); document.querySelector(`[data-toggle="${a.id}"]`).focus(); } }
+  if (t.dataset.save) {
+    const a = byId(t.dataset.save); const { out, errors } = parsed(a);
+    if (Object.keys(errors).length) return showErrors(a, errors);
+    Object.assign(a, out); open.delete(a.id); delete drafts[a.id]; render(); toast(`Saved changes to ${a.title}.`);
+  }
+});
+document.addEventListener('input', e => {
+  const i = e.target; if (!i.dataset.k) return;
+  (drafts[i.dataset.id] ||= {})[i.dataset.k] = i.value; updateFoot(i.dataset.id);
+});
+render();
+
+</script>
+</body>
+</html>

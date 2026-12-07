@@ -33,22 +33,6 @@ export const ApproveResultSchema = z.object({
 })
 export type ApproveResult = z.infer<typeof ApproveResultSchema>
 
-/**
- * A request to the Inhouse team. `sub` is what and who ("New tool · Priya"), `at` when it was asked; `status`
- * is where it stands ("With the team", "Done", "Declined", "Withdrawn"), never a date. Shown as
- * "New tool · Priya, Nov 9". `text` is the request in full, when there is more than the
- * title; `closed` says how a closed request ended (absent while it's open).
- */
-export const TeamRequestSchema = z.object({
-  icon: z.string(), title: z.string(), sub: z.string(), at: InstantSchema, status: z.string(),
-  /** The product's real client sends `kind` (the team window fills it); the mock ignores it. */
-  kind: z.enum(['tool', 'job', 'change', 'bug', 'feedback']).optional(),
-  /** The product's real client says whether the reader asked it; absent in the demo, where what was sent here is theirs. */
-  mine: z.boolean().optional(),
-  text: z.string().optional(), closed: z.enum(['done', 'declined', 'withdrawn']).optional(),
-})
-export type TeamRequest = z.infer<typeof TeamRequestSchema>
-
 /** When and by whom something was done: `at` on the agent's clock, `by` the member's id. */
 export const StampRecordSchema = z.object({ at: InstantSchema, by: MemberIdSchema })
 export type StampRecord = z.infer<typeof StampRecordSchema>
@@ -83,13 +67,10 @@ export const AgentStateSchema = z.object({
   toggles: z.record(z.string(), z.boolean()),
   routinesExtra: z.array(RoutineCardSchema),
   skillsExtra: z.array(SkillDefSchema),
-  requestedTools: flags,
-  requestedSkills: flags,
   toolPaused: flags,
   forgot: flags,
   /** Settings dropdowns and text fields, by row key. Missing = the page's default. */
   settings: z.record(z.string(), z.string()),
-  teamRequests: z.array(TeamRequestSchema),
   /**
    * Bell notifications read, by id: one a person opened, or every one listed when they chose Mark all as read, so a
    * later notification still arrives unread. A notification whose content changes gets a new id. Phase 2: the agent

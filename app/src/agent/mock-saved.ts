@@ -2,16 +2,15 @@
 import { problems, traces } from './data'
 import { madeSkillBody } from './made-skill'
 import type { TraceKey } from './data'
-import type { MemberRecord, MemberRole, AgentState, ChatSendInput, RunFrame, ClockTime, Instant, MessagePart, RoutineCard, RoutineRun, SetAsideReason, SetAsideRecord, BrandSkillVisibility, SkillDef, StampRecord, TeamRequest, MemoryLine } from './types'
+import type { MemberRecord, MemberRole, AgentState, ChatSendInput, RunFrame, ClockTime, Instant, MessagePart, RoutineCard, RoutineRun, SetAsideReason, SetAsideRecord, BrandSkillVisibility, SkillDef, StampRecord, MemoryLine } from './types'
 import { CHAT_TITLE_MAX } from './types'
 import { shownClock, shownDateTimeIn, shownTimeOn } from './upgrade-times'
-import { DEMO_START, demoDayAt, demoNow } from './demo-clock'
+import { DEMO_START, demoDayAt } from './demo-clock'
 import { instantOf } from '../lib/format'
-import type { SupportGrant } from '../../shared/contract/grants'
 import type { JobOutcome } from '../../shared/contract/jobs'
 import { MEMBER_ID_PATTERN } from '../../shared/contract/settings-table'
 import { hasDraft } from '../state/derive'
-import { ME_ID, memberIdOf, initialState, SAMPLE_MEMBERS, idOfBy, DATA, DEMO_MARK, ID_BY_NAME, isSlackPost, RUNS_KEY } from './mock-data'
+import { memberIdOf, initialState, SAMPLE_MEMBERS, idOfBy, DATA, DEMO_MARK, ID_BY_NAME, isSlackPost, RUNS_KEY } from './mock-data'
 
 // ---------- saved state: keep only known shapes ----------
 
@@ -54,16 +53,6 @@ const savedRoutine = (r: unknown): RoutineCard | null => {
   const more = times.length > 1 && times.length <= 6 && times.every(t => t !== null) ? { times: times as ClockTime[] } : {}
   return time && next ? { id: r.id as string, name: r.name as string, freq: r.freq as string, day: r.day as string, time, ...more, next, note: r.note as string, what: r.what as string, ...(typeof r.rev === 'number' && Number.isInteger(r.rev) && r.rev >= 1 ? { rev: r.rev } : {}) } : null
 }
-/** A request to the Inhouse team, saved now or in the old format ("New tool · sent by Sam, just now", sent in that session: now). */
-const savedRequest = (r: unknown, now: Instant): TeamRequest | null => {
-  if (!hasStrs(r, ['icon', 'title', 'sub', 'status'])) return null
-  // In the order `sendTeamRequest` writes them, so a state saved now loads as it was saved.
-  const sub = isInstant(r.at) ? r.sub as string : (r.sub as string).replace(/, just now$/, '')
-  return {
-    icon: r.icon as string, title: r.title as string, sub, at: isInstant(r.at) ? r.at : now, status: r.status as string,
-    ...(typeof r.text === 'string' ? { text: r.text } : {}),
-  }
-}
 /** A stamp (when and who), saved now or in the old format. */
 const savedStamp = (x: unknown, idOf: (by: string) => string): StampRecord | null => {
   if (!isRec(x) || !str(x.by) || !x.by.trim()) return null
@@ -74,19 +63,18 @@ const savedStamp = (x: unknown, idOf: (by: string) => string): StampRecord | nul
 const recConv = <T,>(v: unknown, conv: (x: unknown) => T | null, onDrop: (key: string) => void): Record<string, T> =>
   isRec(v) ? Object.fromEntries(Object.entries(v).flatMap(([k, x]) => { const c = conv(x); if (c === null) onDrop(k); return c === null ? [] : [[k, c]] })) : {}
 
-// ---------- what the server would keep: members, photos, the support grant and every record's `rev` ----------
+// ---------- what the server would keep: members, photos and every record's `rev` ----------
 
-/** A support grant as saved: `live` and `rev` are worked out when it is read. */
-export type StoredGrant = Omit<SupportGrant, 'live' | 'rev'>
 export type EndedJobRecord = { outcome: JobOutcome; endedAt: Instant; cost: { minor: number; currency: string } }
 const JOB_OUTCOMES: readonly JobOutcome[] = ['done', 'budget', 'cancelled', 'failed']
 const isEndedJobRecord = (x: unknown): x is EndedJobRecord =>
   isRec(x) && JOB_OUTCOMES.includes(x.outcome as JobOutcome) && isInstant(x.endedAt)
   && isRec(x.cost) && typeof x.cost.minor === 'number' && Number.isFinite(x.cost.minor) && str(x.cost.currency)
 /**
- * The mock's stand-in for the Worker's tables, saved beside the state. Roles, photos, removals, invitations and the grant
- * moved out of `AgentState.settings` (`p:`, `photo:`, `d:support`): the contract no longer lets a setting hold them.
- * `revs` is each record's revision, `member:<id>`, `setting:<key>`, `grant:<id>`, `routine:<id>`, `memory:<key>`, `file:<id>`;
+ * The mock's stand-in for the Worker's tables, saved beside the state. Roles, photos, removals and invitations moved out
+ * of `AgentState.settings` (`p:`, `photo:`): the contract no longer lets a setting hold them. A saved support grant (one
+ * door took it out) is dropped when read.
+ * `revs` is each record's revision, `member:<id>`, `setting:<key>`, `routine:<id>`, `memory:<key>`, `file:<id>`;
  * a record with no entry has its first revision (a setting never set has 0).
  */
 export interface Server {
@@ -95,8 +83,6 @@ export interface Server {
   photos: Record<string, string | null>
   removed: Record<string, true>
   invited: MemberRecord[]
-  grant: StoredGrant | null
-  grantSeq: number
   revs: Record<string, number>
   /**
    * Team facts waiting for an OK (the demo has none; the e2e fixtures seed them), and the ones approved since, which
@@ -111,28 +97,22 @@ export interface Server {
   skillsSharing: Record<string, BrandSkillVisibility>
 }
 /** What the mock says to someone without `approveMemory` (the server's matrix refuses routes 77 and 78 the same way). */
-export const WAITING_REFUSED = 'Only admins and the Inhouse team can see what waits for an OK.'
+export const WAITING_REFUSED = 'Only admins can see what waits for approval.'
 /** What the mock says to a Member who picks or saves Slack channels (the server's matrix refuses routes 74 and 75 the same way). */
-export const NOTIFY_REFUSED = 'Only admins and the Inhouse team can change the channel list.'
-/** What the mock says to a "View as" Member for a write the server's matrix lets only an admin (or the Inhouse team) make. */
-export const ADMIN_OR_TEAM_ONLY = 'Only admins and the Inhouse team can do this.'
+export const NOTIFY_REFUSED = 'Only admins can change the channel list.'
+/** What the mock says to a "View as" Member for a write the server's matrix lets only an admin make. */
 export const ADMIN_ONLY = 'Only admins can do this.'
-export const DECIDING_REFUSED = 'Only admins and the Inhouse team can decide on what waits for an OK.'
+export const DECIDING_REFUSED = 'Only admins can decide on what waits for approval.'
 /** A saved team line (hand-checked, so the mock doesn't carry zod's runtime; memory.ts holds the schema). */
 const isTeamLine = (l: unknown): l is MemoryLine =>
   isRec(l) && str(l.key) && l.key.length > 0 && str(l.text) && l.text.length > 0 && str(l.source)
   && typeof l.rev === 'number' && Number.isInteger(l.rev) && l.rev >= 1 && (l.at === undefined || isInstant(l.at))
 /** The saved line with only the fields a team line carries (no forgotten or waiting mark: where it's kept says that). */
 const teamLineOf = (l: MemoryLine): MemoryLine => ({ key: l.key, text: l.text, source: l.source, ...(l.at ? { at: l.at } : {}), rev: l.rev, scope: 'brand' })
-const DEMO_GRANT_HOURS = 72
-/** A first-run server: the sample team, and the live support grant the demo's "Inhouse team access" switch always showed. */
-export const defaultServer = (startedAt: number): Server => {
-  const now = demoNow(startedAt).getTime()
-  return {
-    roles: {}, photos: {}, removed: {}, invited: [], grantSeq: 1, revs: {}, memoryWaiting: [], memoryApproved: [], skillsDeleted: {}, skillsChanged: {}, skillsSharing: {},
-    grant: { id: 'g_demo-1', createdBy: ME_ID, createdAt: instantOf(now), endsAt: instantOf(now + DEMO_GRANT_HOURS * 3_600_000), endedAt: null, endedBy: null },
-  }
-}
+/** A first-run server: the sample team. */
+export const defaultServer = (): Server => ({
+  roles: {}, photos: {}, removed: {}, invited: [], revs: {}, memoryWaiting: [], memoryApproved: [], skillsDeleted: {}, skillsChanged: {}, skillsSharing: {},
+})
 export const isRole = (x: unknown): x is MemberRole => x === 'member' || x === 'admin'
 /** A saved invited member: the shape of a `MemberRecord` (hand-checked, so the mock doesn't carry zod's runtime; members.ts holds the schema). */
 const isMemberRecord = (m: unknown): m is MemberRecord =>
@@ -151,21 +131,14 @@ export const readInvite = (v: unknown): { name: string; email: string; title?: s
 }
 const sampleIdOf = (key: string, prefix: string) => (key.startsWith(prefix) ? memberIdOf(key.slice(prefix.length)) : null)
 /** A saved server, or null for one that isn't (a demo saved in the old format has none: the legacy keys convert in `sanitize`). */
-const savedServer = (v: unknown, startedAt: number): Server => {
-  const out = defaultServer(startedAt)
+const savedServer = (v: unknown): Server => {
+  const out = defaultServer()
   if (!isRec(v)) return out
-  const grant = isRec(v.grant) ? v.grant : null
-  const g = grant && str(grant.id) && isInstant(grant.createdAt) && isInstant(grant.endsAt) && str(grant.createdBy)
-    ? { id: grant.id, createdBy: grant.createdBy, createdAt: grant.createdAt, endsAt: grant.endsAt, endedAt: isInstant(grant.endedAt) ? grant.endedAt : null, endedBy: str(grant.endedBy) ? grant.endedBy : null }
-    : null
   return {
     roles: recOf(v.roles, isRole),
     photos: recOf(v.photos, (x): x is string | null => str(x) || x === null),
     removed: flagsOf(v.removed),
     invited: (isArr(v.invited) ? v.invited : []).filter(isMemberRecord),
-    // A saved `grant: null` is "there never was one"; a missing or unreadable one is the first-run grant.
-    grant: v.grant === null ? null : g ?? out.grant,
-    grantSeq: typeof v.grantSeq === 'number' && Number.isInteger(v.grantSeq) && v.grantSeq >= 1 ? v.grantSeq : 1,
     revs: recOf(v.revs, (x): x is number => typeof x === 'number' && Number.isInteger(x) && x >= 0),
     memoryWaiting: (isArr(v.memoryWaiting) ? v.memoryWaiting : []).filter(isTeamLine).map(teamLineOf),
     memoryApproved: (isArr(v.memoryApproved) ? v.memoryApproved : []).filter(isTeamLine).map(teamLineOf),
@@ -183,8 +156,6 @@ export interface Loaded {
   startedAt: number
   /** Whether the saved demo carried its own start. False: the clock starts now and isn't saved yet. */
   started: boolean
-  /** Whether the upgrade filled in a value from the clock now (a team request saved in the old format has no `at`). */
-  filledFromNow: boolean
   /** Seeded jobs ended by Pause, Delete or Cancel, saved beside the state so reload keeps them stopped without changing Server/read(). */
   endedJobs: Record<string, EndedJobRecord>
 }
@@ -194,7 +165,7 @@ export interface Loaded {
  * in one console warning; an entry that names a routine that no longer exists is dropped on purpose, without one.
  */
 export const sanitize = (raw: unknown): Loaded => {
-  if (!isRec(raw)) { const startedAt = Date.now(); return { state: initialState(), server: defaultServer(startedAt), startedAt, started: false, filledFromNow: false, endedJobs: {} } }
+  if (!isRec(raw)) { const startedAt = Date.now(); return { state: initialState(), server: defaultServer(), startedAt, started: false, endedJobs: {} } }
   const started = typeof raw.demoStartedAt === 'number' && Number.isFinite(raw.demoStartedAt)
   const demoStartedAt = started ? raw.demoStartedAt as number : Date.now()
   const dropped: string[] = []
@@ -202,7 +173,7 @@ export const sanitize = (raw: unknown): Loaded => {
   /** The items of a saved list that `conv` keeps; the index of each it can't is dropped as `field[i]`. */
   const listConv = <T,>(field: string, v: unknown, conv: (x: unknown) => T | null): T[] =>
     (isArr(v) ? v : []).flatMap((x, i) => { const c = conv(x); if (c === null) drop(`${field}[${i}]`); return c === null ? [] : [c] })
-  const server = savedServer(raw.server, demoStartedAt)
+  const server = savedServer(raw.server)
   const knownIds = new Set([...SAMPLE_MEMBERS.map(m => m.id), ...server.invited.map(m => m.id)])
   const unknownBy = new Set<string>()
   const byId = (by: string) => idOfBy(by, knownIds, n => unknownBy.add(n))
@@ -217,18 +188,14 @@ export const sanitize = (raw: unknown): Loaded => {
     .filter((r, i, all) => all.findIndex(x => x.id === r.id) === i)
   // Routine entries and runs that name no routine are dropped.
   const known = (id: string) => DATA.routines.some(r => r.id === id) || routinesExtra.some(r => r.id === id)
-  const now = instantOf(demoNow(demoStartedAt).getTime())
   const paused = savedPause(raw.paused)
   if (paused === null && raw.paused !== null && raw.paused !== undefined) drop('paused')
-  // Earlier a role (`p:<id>`), a photo (`photo:<id>`) and the support switch (`d:support`) were settings: they move to the server.
+  // Earlier a role (`p:<id>`) and a photo (`photo:<id>`) were settings: they move to the server.
   const legacy = recOf(raw.settings, str)
   for (const [k, v] of Object.entries(legacy)) {
     const role = sampleIdOf(k, 'p:'), photo = sampleIdOf(k, 'photo:')
     if (role && !server.roles[role]) server.roles[role] = v === 'Admin' ? 'admin' : 'member'
     if (photo && !(photo in server.photos)) server.photos[photo] = v === '' ? null : v
-  }
-  if (raw.server === undefined && raw.toggles !== undefined && isRec(raw.toggles) && raw.toggles['d:support'] === false && server.grant) {
-    server.grant = { ...server.grant, endedAt: instantOf(demoNow(demoStartedAt).getTime()), endedBy: ME_ID }
   }
   // An approval rule's approver saved by name converts to the member id (or `anyone`).
   const settings: Record<string, string> = raw.settings === undefined ? { ...DEMO_MARK } : {}
@@ -256,12 +223,9 @@ export const sanitize = (raw: unknown): Loaded => {
     routinesExtra,
     // A chat's own skill is the viewer's (`madeByMe`), also one saved before the flag came in, and it has instructions to show, also one saved before they came in.
     skillsExtra: listConv('skillsExtra', raw.skillsExtra, r => (hasStrs(r, ['n', 'd', 'icon', 'by', 'used']) && !!(r.by as string).trim() && [0, 1, 2].includes(r.need as number) ? { madeByMe: true, ...r, body: typeof r.body === 'string' ? r.body : madeSkillBody(r.d as string) } as SkillDef : null)),
-    requestedTools: flagsOf(raw.requestedTools),
-    requestedSkills: flagsOf(raw.requestedSkills),
     toolPaused: flagsOf(raw.toolPaused),
     forgot: flagsOf(raw.forgot),
     settings,
-    teamRequests: listConv('teamRequests', raw.teamRequests, r => savedRequest(r, now)),
     // The old notificationsRead / notificationRead flags are dropped: their notifications show unread once more.
     readNotices: flagsOf(raw.readNotices),
     libraryDeleted: flagsOf(raw.libraryDeleted),
@@ -285,10 +249,8 @@ export const sanitize = (raw: unknown): Loaded => {
   }
   for (const n of unknownBy) dropped.push(`a person named "${n}" (taken as the signed-in person)`)
   if (dropped.length) console.warn(`Inhouse demo: dropped saved entries it could not read: ${dropped.join(', ')}.`)
-  // Only a request saved without its time gets `now` itself.
-  const filledFromNow = state.teamRequests.some(r => r.at === now)
   const endedJobs = recOf(raw.endedJobs, isEndedJobRecord)
-  return { state, server, startedAt: demoStartedAt, started, filledFromNow, endedJobs }
+  return { state, server, startedAt: demoStartedAt, started, endedJobs }
 }
 
 

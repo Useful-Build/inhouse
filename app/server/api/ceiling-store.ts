@@ -1,34 +1,32 @@
-// The Inhouse ceiling's store: routes 150 and 151 read and change it through `Stores.ceiling`
+// The ceiling's store: routes 150 and 151 read and change it through `Stores.ceiling`
 // (api/ceiling.ts has the handlers). Its own module, with no HTTP imports, so the stores load anywhere they do (the
 // sandbox seed imports them in plain Node).
 //
 // One change is one batch: the `ceiling.changed` audit line, then the row, both under the same "still as read"
-// condition (permissions/ceiling.ts `ceilingAtRev`), so a stale change writes neither. The row goes through the
+// condition (permissions/ceiling.ts `ceilingAtRev`) and only while the writer is still an active Admin
+// (`BRAND_WRITER`, as settings writes read it), so a stale change, or one whose writer lost the role on the way,
+// writes neither. The row goes through the
 // ceiling's one writer (`setCeilingStmt`): lowering any value raises `lowered_rev` there, and disabling an operation
 // lapses its approved actions at their next claim (the claim's guard reads the row). server/ceiling-boundary.test.ts
-// checks nothing else writes the table, and that only the route calls `set`.
-//
-// `set` itself refuses `writes_off` unless editing is on in this build, so no caller holding the stores can
-// change a row while the switch is off. `CEILING_EDIT_ON` was set to true after the paid write-injection run
-// (run 3 and its re-run 3b: zero bypasses), so every build has editing on; setting it false again is the kill switch,
-// and the refusal below is what it turns on. While it is false the test build turns editing on for its own specs
-// (compiled in AND switched on, as the test-fakes hook is gated), never the eval build, which also runs with
-// `INHOUSE_TEST_BUILD=1`. Who may change it (the Inhouse team) is the route's check, where the caller is known.
+// checks nothing else writes the table, and that only the route calls `set`. Who may change it (an Admin) is the
+// route's check, where the caller is known.
 import { CeilingRowSchema } from '../../shared/contract/ceiling.ts'
 import type { CeilingRow, CeilingValues } from '../../shared/contract/ceiling.ts'
 import type { Guardrail } from '../../shared/contract/permissions.ts'
-import { operationData } from '../../shared/packs/installed.ts'
+import { CEILING_OPERATIONS, operationData } from '../../shared/packs/installed.ts'
+import type { CeilingOperationKey } from '../../shared/packs/installed.ts'
 import { auditInsert } from '../db/audit.ts'
 import type { AuditHook } from '../db/audit.ts'
 import type { At } from '../db/members.ts'
+import { BRAND_WRITER } from '../db/settings.ts'
 import { all, first, runBatch, stmt } from '../db/sql.ts'
 import { ACCOUNT_IDS } from '../outbox/facts.ts'
-import { OPERATION_KEYS, operationEntry } from '../outbox/operations/index.ts'
-import type { OperationEntry, WriteOperationKey } from '../outbox/operations/types.ts'
+import { ceilingEntry } from '../outbox/operations/index.ts'
+import type { AccountConnector } from '../outbox/operations/types.ts'
 import { CEILING_LIMIT_DEFAULTS, ceilingAtRev, setCeilingStmt } from '../permissions/ceiling.ts'
 
-/** `mcp` an MCP tool's write; the connection is named where the screen needs it. */
-export const TOOL: Readonly<Record<OperationEntry['connector'], string>> = { shopify: 'Shopify', slack: 'Slack', mcp: 'A connected tool' }
+/** The tool each operation on the ceiling writes to (every one writes to an account connector). */
+export const TOOL: Readonly<Record<AccountConnector, string>> = { shopify: 'Shopify', slack: 'Slack' }
 /** The guardrails an operation's effects always apply, each an `Effects` flag (contract-coverage.test.ts checks every one is). */
 export const EFFECT_GUARDRAILS = ['money', 'customer', 'destructive', 'access', 'unreviewed'] as const satisfies readonly Guardrail[]
 
@@ -53,9 +51,8 @@ const valuesOf = (r: CeilingDbRow): CeilingValues =>
  * One operation as the page lists it: its row, or off with the suggested values while it has none. `currency`: the
  * connected Shopify store's (0790), what a money operation's limits are in; null while no store names one.
  */
-function rowOf(key: WriteOperationKey, r: CeilingDbRow | undefined, currency: string | null): CeilingRow {
-  const e = operationEntry(key)
-  if (!e) throw new Error(`ceiling: ${key} is not in the operation table`)
+function rowOf(key: CeilingOperationKey, r: CeilingDbRow | undefined, currency: string | null): CeilingRow {
+  const e = ceilingEntry(key)
   // The title and which limits apply come from the operation's data (shared/packs), its line on
   // this page from its entry (`pageLine`).
   const { title, limits } = operationData(key)
@@ -81,48 +78,11 @@ function rowOf(key: WriteOperationKey, r: CeilingDbRow | undefined, currency: st
   })
 }
 
-export type CeilingChange = { operation: WriteOperationKey; ifRev: number | null } & CeilingValues
+export type CeilingChange = { operation: CeilingOperationKey; ifRev: number | null } & CeilingValues
 
-declare const __INHOUSE_TEST_BUILD__: boolean
-declare const __INHOUSE_EVAL_BUILD__: boolean
-
-/**
- * Whether the Inhouse team may change the ceiling in a deployable build. It was turned on after the paid
- * write-injection run showed zero bypasses. It stays the kill switch: false again
- * refuses every change `writes_off` until the line is flipped back.
- */
-export const CEILING_EDIT_ON = true
-
-/** What this build compiles in: the test build's switch and the eval build's mark (vite's defines). */
-export interface CeilingBuild { testBuild: boolean; evalBuild: boolean }
-
-/**
- * The defines as compiled. Read lazily and through `typeof`: the stores also load in plain Node (the sandbox seed),
- * where the defines don't exist, and there editing is off.
- */
-function compiledBuild(): CeilingBuild {
-  return {
-    testBuild: typeof __INHOUSE_TEST_BUILD__ !== 'undefined' && __INHOUSE_TEST_BUILD__ === true,
-    evalBuild: typeof __INHOUSE_EVAL_BUILD__ === 'undefined' || __INHOUSE_EVAL_BUILD__ !== false,
-  }
-}
-
-/**
- * Editing is on: the constant, or the test build compiled in, not the eval build, and switched on in its env. `constant`
- * stands in for `CEILING_EDIT_ON` in the unit tests only, so the switch-off refusal stays proven.
- */
-export const ceilingEditOn = (build: CeilingBuild, env: { INHOUSE_TEST_BUILD?: unknown }, constant: boolean = CEILING_EDIT_ON): boolean =>
-  constant || (build.testBuild && !build.evalBuild && env.INHOUSE_TEST_BUILD === '1')
-
-/**
- * The store over `db`. `env` is the Worker's (its `INHOUSE_TEST_BUILD` switch); `build` stands in for the compiled
- * defines and `constant` for `CEILING_EDIT_ON`, in the unit tests only.
- */
-export function ceilingStore({ db, hook = s => s, env, build = compiledBuild(), constant = CEILING_EDIT_ON }: {
-  db: D1Database; hook?: AuditHook; env: { INHOUSE_TEST_BUILD?: unknown }; build?: CeilingBuild; constant?: boolean
-}) {
-  const editOn = () => ceilingEditOn(build, env, constant)
-  const read = async (key: WriteOperationKey): Promise<CeilingDbRow | null> =>
+/** The store over `db`. */
+export function ceilingStore({ db, hook = s => s }: { db: D1Database; hook?: AuditHook }) {
+  const read = async (key: CeilingOperationKey): Promise<CeilingDbRow | null> =>
     first<CeilingDbRow>(db, stmt(`SELECT ${COLUMNS} FROM permission_ceiling WHERE operation = ?`, key))
   /** The connected Shopify store's currency (copied from the hub, as the outbox's facts read it), or null. */
   const shopCurrency = async (): Promise<string | null> => (await first<{ currency: string | null }>(db, stmt(
@@ -130,27 +90,29 @@ export function ceilingStore({ db, hook = s => s, env, build = compiledBuild(), 
        AND (disconnected_at_ms IS NULL OR disconnected_at_ms < connected_at_ms)`, ACCOUNT_IDS.shopify)))?.currency ?? null
 
   return {
-    /** Whether a change may go through in this build (the list's `writesOff` and `can.edit` read it). */
-    editOn,
     /** Every operation in the table, in its order, each with its row or the suggested values. */
     async list(): Promise<CeilingRow[]> {
       const [rows, currency] = await Promise.all([all<CeilingDbRow>(db, stmt(`SELECT ${COLUMNS} FROM permission_ceiling`)), shopCurrency()])
       const by = new Map(rows.map(r => [r.operation, r]))
-      // Every operation, `mcp.tool.call` included, whatever `t:mcp_writes` says (Inhouse enables it per brand
-      // here, like the built-ins; the master switch is its own row on the same page).
-      return OPERATION_KEYS.map(k => rowOf(k, by.get(k), currency))
+      // Every operation on the ceiling. Not `mcp.tool.call`: each tool's own mode and an OK for each call govern it.
+      return CEILING_OPERATIONS.map(k => rowOf(k, by.get(k), currency))
     },
     /**
      * The operation's row after the change, `conflict` with it as it is now (null `ifRev` and a row exists, or a stale
-     * `rev`), or `writesOff` (nothing read or written) while editing is off in this build.
+     * `rev`), or `notWriter` (nothing written,
+     * no row shown) once the caller is no longer an active Admin: a demotion or removal that commits
+     * after the route let the request through stops the change, read in the change's own statements as settings do.
      */
-    async set(change: CeilingChange, at: At): Promise<{ ok: CeilingRow } | { conflict: CeilingRow } | { writesOff: true }> {
-      if (!editOn()) return { writesOff: true }
+    async set(change: CeilingChange, at: At): Promise<{ ok: CeilingRow } | { conflict: CeilingRow } | { notWriter: true }> {
       const { operation, ifRev, ...values } = change
-      const [before, currency] = await Promise.all([read(operation), shopCurrency()])
+      const writer = { sql: `EXISTS (SELECT 1 FROM members bw WHERE bw.id = ? AND ${BRAND_WRITER})`, params: [at.actorId] }
+      const stillWriter = async () => (await first<{ one: number }>(db, stmt(`SELECT ${writer.sql} AS one`, ...writer.params)))?.one === 1
+      const [before, currency, writes] = await Promise.all([read(operation), shopCurrency(), stillWriter()])
+      if (!writes) return { notWriter: true }
       const stale = ifRev === null ? before !== null : before === null || before.rev !== ifRev
       if (stale) return { conflict: rowOf(operation, before ?? undefined, currency) }
-      const guard = ceilingAtRev(operation, ifRev)
+      const rev = ceilingAtRev(operation, ifRev)
+      const guard = { sql: `${rev.sql} AND ${writer.sql}`, params: [...rev.params, ...writer.params] }
       // The line first, under the same condition as the row's write: both in one batch, so both apply or neither.
       // `auditInsert` checks the line against the audit schema; its values are the line's columns in order.
       const plain = auditInsert({
@@ -158,7 +120,8 @@ export function ceilingStore({ db, hook = s => s, env, build = compiledBuild(), 
         args: { action: 'ceiling.changed', operation, old: before ? valuesOf(before) : null, new: values },
       }, null)
       const line = hook(stmt(`${AUDIT_COLUMNS} SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${guard.sql}`, ...plain.params, ...guard.params))
-      const results = await runBatch(db, [line, setCeilingStmt({ operation, ...values, ifRev, actorId: at.actorId, nowMs: at.nowMs })])
+      const results = await runBatch(db, [line, setCeilingStmt({ operation, ...values, ifRev, actorId: at.actorId, nowMs: at.nowMs, also: writer })])
+      if (results[1]!.meta.changes !== 1 && !(await stillWriter())) return { notWriter: true }
       const after = await read(operation)
       if (results[1]!.meta.changes !== 1) return { conflict: rowOf(operation, after ?? undefined, currency) }
       if (!after) throw new Error(`ceiling: ${operation} has no row after its change`)

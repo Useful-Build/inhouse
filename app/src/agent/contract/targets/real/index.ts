@@ -2,24 +2,23 @@
 // `origin`. targets.ts appends these when CONTRACT_REAL_ORIGIN is set. One file
 // per resource group beside this one holds what is particular to it (me.ts signs in, members.ts resets the team, ...).
 //
-// It serves the members, settings and similar methods and the connector methods (connectors.ts: the Tools write requests go to the Inhouse origin as
-// the Inhouse member from this one client, and Slack is put in the state each case reads before the call).
+// It serves the members, settings and similar methods and the connector methods (connectors.ts: the Tools write requests go to the brand origin as
+// the seeded Admin from this one client, and Slack is put in the state each case reads before the call).
 //
 // Its client is the product's `HttpAgent` with two additions a browser doesn't need: the test issuer's sign-in header and
 // an `Origin` on every request (Node sends neither by itself), and a clock the suite can move on (`advance`), which only
-// the client's own notion of "now" follows (a grant stops being live at its end).
+// the client's own notion of "now" follows.
 import { settingRow } from '../../../../../shared/contract/settings-table'
 import { HttpAgent } from '../../../http/client'
 import type { AgentClient, AgentErrorCode, ResourceKey } from '../../../types'
 import type { ContractTarget, WriteMethod } from '../../targets'
 import { FORBIDDEN_PATH, READ_PATH, links } from './audit'
-import { endLiveGrant, staleRev } from './grants'
 import { discover, signer } from './me'
 import type { Seeded, Signer } from './me'
 import { resetTeam } from './members'
 import { resetSettings, setSettingElsewhere, settingFixtures } from './settings'
 import { CONNECTOR_METHODS, CONNECTOR_TOOL_KEY, connectorRoute, connectorWorld, isToolsWrite } from './connectors'
-import { MS_EXEMPT, MS_READ_PATH, MS_SERVED, changeMemoryElsewhere, memorySkillsRoute, resetOpenRequests, resetWaitingMemory, seedWaitingMemory } from './memory-skills'
+import { MS_READ_PATH, MS_SERVED, changeMemoryElsewhere, memorySkillsRoute, resetWaitingMemory, seedWaitingMemory } from './memory-skills'
 import { ACTIONS_SERVED, actionWorld } from './actions'
 import { WATCH_READ_PATH, WATCH_SERVED, changeRoutineElsewhere, settleRuns, WATCH_EXEMPT, WATCH_ONLY_ON_WATCH_BUILD, watchBuild, watchRoute } from './watch'
 
@@ -28,17 +27,16 @@ const LIBRARY_FILES = 2
 
 /** The members and settings methods, the Watch methods and the connector methods: what this target's client serves over HTTP. */
 const SERVED: ReadonlySet<keyof AgentClient> = new Set<keyof AgentClient>([
-  'me', 'inviteMember', 'setMemberRole', 'removeMember', 'grantSupport', 'endSupportGrant', 'loadMore', 'retry', 'auditExportUrl', 'dataExportUrl', 'signOutUrl',
+  'me', 'inviteMember', 'setMemberRole', 'removeMember', 'loadMore', 'retry', 'auditExportUrl', 'dataExportUrl', 'signOutUrl',
   'setSetting', 'setToggle', 'setPhoto',
   // The Library.
   // (`deleteFiles` and `restoreFiles` are in WATCH_EXEMPT: the real client's writes don't fill the state the shared cases observe.)
   'listFiles', 'uploadFiles', 'fileDownloadUrl',
-  'withdrawTeamRequest',
   // (watch.ts): the routines, the bell and Today's set-aside.
   ...WATCH_SERVED,
   // (connectors.ts): connect, disconnect and pause a tool; the notice channels.
   ...CONNECTOR_METHODS,
-  // (memory-skills.ts): the Team memory page's two methods and the Request buttons.
+  // (memory-skills.ts): the Team memory page's two methods.
   ...MS_SERVED,
   // (actions.ts): the actions, the permissions and the questions.
   ...ACTIONS_SERVED,
@@ -47,14 +45,13 @@ const SERVED: ReadonlySet<keyof AgentClient> = new Set<keyof AgentClient>([
 ])
 
 const WRITES: ReadonlySet<string> = new Set<WriteMethod>([
-  'approve', 'undo', 'editDraft', 'undoHandled', 'redoHandled', 'createChat', 'pause', 'resume', 'setToggle', 'requestTool', 'requestSkill', 'setToolPaused', 'connectTool', 'disconnectTool',
-  'forgetMemory', 'setSetting', 'setPhoto', 'sendTeamRequest', 'markNoticesRead', 'deleteFiles', 'restoreFiles', 'setAside', 'runRoutine', 'deleteRoutine',
-  'withdrawTeamRequest',
-  'restoreRoutine', 'reviewMemory', 'renameChat', 'pinChat', 'deleteChats', 'restoreChats', 'inviteMember', 'setMemberRole', 'removeMember', 'grantSupport', 'endSupportGrant',
+  'approve', 'undo', 'editDraft', 'undoHandled', 'redoHandled', 'createChat', 'pause', 'resume', 'setToggle', 'setToolPaused', 'connectTool', 'disconnectTool',
+  'forgetMemory', 'setSetting', 'setPhoto', 'markNoticesRead', 'deleteFiles', 'restoreFiles', 'setAside', 'runRoutine', 'deleteRoutine',
+  'restoreRoutine', 'reviewMemory', 'renameChat', 'pinChat', 'deleteChats', 'restoreChats', 'inviteMember', 'setMemberRole', 'removeMember',
   'saveNotifyChannels',
 ])
 
-/** The verbs and path for a served write. Withdrawal's id is resolved by the client from the displayed title and instant. */
+/** The verbs and path for a served write. */
 function routeOf(method: WriteMethod, args: unknown[]): { verbs: string[]; path: string | RegExp } | null {
   const enc = (v: unknown) => encodeURIComponent(String(v))
   switch (method) {
@@ -66,11 +63,8 @@ function routeOf(method: WriteMethod, args: unknown[]): { verbs: string[]; path:
     case 'inviteMember': return { verbs: ['POST'], path: '/api/members/invites' }
     case 'setMemberRole': return { verbs: ['PUT'], path: `/api/members/${enc(args[0])}/role` }
     case 'removeMember': return { verbs: ['DELETE'], path: `/api/members/${enc(args[0])}` }
-    case 'grantSupport': return { verbs: ['POST'], path: '/api/grants' }
-    case 'endSupportGrant': return { verbs: ['POST'], path: `/api/grants/${enc(args[0])}/end` }
     case 'deleteFiles': return { verbs: ['POST'], path: '/api/library/delete' }
     case 'restoreFiles': return { verbs: ['POST'], path: '/api/library/restore' }
-    case 'withdrawTeamRequest': return { verbs: ['PUT'], path: /^\/api\/team-requests\/tr_[A-Za-z0-9_-]{22}\/withdrawn$/ }
     default: return watchRoute(method, args) ?? connectorRoute(method, args) ?? memorySkillsRoute(method, args)
   }
 }
@@ -85,7 +79,7 @@ const PNG_1X1 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfF
 
 function realTarget(origin: string): ContractTarget {
   // Said once per target: the Watch methods whose shared cases can't hold against the real client, and the one that needs containers.
-  for (const [method, why] of Object.entries({ ...WATCH_EXEMPT, ...MS_EXEMPT })) console.warn(`CONTRACT METHOD NOT SERVED on the real target: ${method}: ${why}`)
+  for (const [method, why] of Object.entries(WATCH_EXEMPT)) console.warn(`CONTRACT METHOD NOT SERVED on the real target: ${method}: ${why}`)
   if (!watchBuild()) console.warn('CONTRACT METHOD NOT SERVED on the real target: setAside: it needs a morning check run (a container): set E2E_WATCH_BUILD=1 on the multi-config build')
   const s: Signer = signer(origin)
   const world = connectorWorld(origin)
@@ -101,7 +95,6 @@ function realTarget(origin: string): ContractTarget {
   let forced: { code: AgentErrorCode; verbs: string[]; path: string | RegExp } | null = null
   const armedErrors = new Map<string, AgentErrorCode>()
   const armedReads = new Set<ResourceKey>()
-  let staleGrantEnd = false
 
   const wire: typeof fetch = async (input, init) => {
     const url = new URL(String(input), origin)
@@ -118,12 +111,8 @@ function realTarget(origin: string): ContractTarget {
         if ((READ_PATH[resource] ?? WATCH_READ_PATH[resource] ?? MS_READ_PATH[resource]) === url.pathname) { armedReads.delete(resource); return fetch(origin + FORBIDDEN_PATH, init) }
       }
     }
-    // The Tools writes: Inhouse-only routes, sent from this client as the Inhouse member (after the refusals above).
-    if (isToolsWrite(method, url.pathname)) return world.inhouseFetch(url.pathname + url.search, init)
-    if (staleGrantEnd && method === 'POST' && /^\/api\/grants\/[^/]+\/end$/.test(url.pathname) && typeof init?.body === 'string') {
-      staleGrantEnd = false
-      return fetch(input, { ...init, body: JSON.stringify(staleRev(JSON.parse(init.body))) })
-    }
+    // The Tools writes: Admin-only routes, sent from this client as the seeded Admin (after the refusals above).
+    if (isToolsWrite(method, url.pathname)) return world.adminFetch(url.pathname + url.search, init)
     return fetch(input, init)
   }
   const hanging: typeof fetch = () => new Promise<Response>(() => undefined)
@@ -197,7 +186,6 @@ function realTarget(origin: string): ContractTarget {
       },
       // Slack, the one OAuth tool the test build connects (connectors.ts).
       toolKey: CONNECTOR_TOOL_KEY,
-      skillName: 'Stock check',
       memoryKey: 'some-line',
       ...settingFixtures,
       // Filled in by `reset()`, from the seed: an id is random, so no test names one.
@@ -209,14 +197,13 @@ function realTarget(origin: string): ContractTarget {
       photoDataUrl: PNG_1X1,
       // Filled in by `reset()` with the Admin's photo URL.
       photoAfterSet: '',
-      teamRequest: { icon: 'build', title: 'Connect Klaviyo', sub: 'From Settings', at: { iso: '2026-11-19T14:04:00.000Z', ms: Date.UTC(2026, 10, 19, 14, 4) }, status: 'Requested' },
       newChat: { id: 'contract-chat-1', title: 'A new chat' },
       paddedTitle: '  Padded   title  ',
       paddedTitleTrimmed: 'Padded title',
       unknownChatId: 'no-such-chat',
       unknownTraceId: 'no-such-trace',
     },
-    // Each property run resets the team, the Admin's grants and the settings the cases write, and makes several HTTP round trips; 20 runs keep a property inside the 25 s timeout.
+    // Each property run resets the team and the settings the cases write, and makes several HTTP round trips; 20 runs keep a property inside the 25 s timeout.
     propertyRuns: 20,
     failedSaveNotice: 'error',
     capabilities: { agentWritesSaveInClient: false, pagesLists: true, adminCanDoEverything: false, keepsFiles: true },
@@ -225,18 +212,16 @@ function realTarget(origin: string): ContractTarget {
     async settle() { await agent.whenLoaded() },
     async advance(ms) { clockOffset += ms; await agent.whenLoaded() },
     async reset() {
-      failAllSaves = false; forced = null; staleGrantEnd = false; clockOffset = 0
+      failAllSaves = false; forced = null; clockOffset = 0
       armedErrors.clear(); armedReads.clear()
       const seeded = await ready()
       await resetTeam(s)
-      await endLiveGrant(s)
       await resetSettings(s)
       // Unknown until the world's reset is through: one that throws leaves no stale state behind.
       slack = 'unknown'
       await world.reset()
       slack = 'disconnected'
       await resetWaitingMemory(s)
-      await resetOpenRequests(s)
       await actionsWorld.reset(s)
       // Only a build with containers can end a Run now: a containerless one (CI's contract step) would wait out the deadline.
       if (watchBuild()) await settleRuns()
@@ -276,9 +261,6 @@ function realTarget(origin: string): ContractTarget {
         else await other.setSetting(record.key, typeof value === 'string' ? value : null)
       } else if (record.kind === 'member') {
         await other.setMemberRole(record.id, value === 'member' ? 'member' : 'admin')
-      } else if (record.kind === 'grant') {
-        if (value === 'end') await other.endSupportGrant(record.id)
-        else staleGrantEnd = true
       } else if (record.kind === 'file') {
         // A delete and a restore in the other session: the file is as it was, two revisions on.
         await other.deleteFiles([record.id])

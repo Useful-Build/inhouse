@@ -131,7 +131,7 @@ test('See all reads the 450 in full; items joining while it is open go to a new 
   // Three more calls join the batch while the sheet is open: the card reads itself and the sheet says so, but its
   // Approve still names the 450 it showed.
   for (let k = 456; k <= 458; k++) expect((await requestAction(request, { memberId: danaId, chatId }, TAG_ADD, callArgs(k))).outcome).toBe('collected')
-  await expect(sheet.locator('[data-more-arrived]')).toHaveText('3 more arrived while you looked. They wait for their own OK.', { timeout: 15_000 })
+  await expect(sheet.locator('[data-more-arrived]')).toHaveText('3 more arrived while you looked. They wait for their own approval.', { timeout: 15_000 })
   await expect(sheet.locator('[data-item]')).toHaveCount(450)
   await sheet.getByRole('button', { name: 'Approve all 450' }).click()
   await expect(page.locator('[data-toast]').filter({ hasText: 'Approved 450. They start going out in a few seconds.' })).toBeVisible()

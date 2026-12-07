@@ -11,10 +11,8 @@ import type { AuditAction, AuditArgs, ConnectOutcome } from './audit.ts'
 import type { HubErrorCode } from '../../hub/index/contract.ts'
 import { settingSpec } from './settings.ts'
 import { FILE_CAPS } from '../../server/files-io/caps.ts'
-import { INHOUSE_BRAND_WRITES } from '../../server/testing/inhouse-brand-writes.ts'
 
 const m = 'm_0123456789abcdef0123456789abcdef'
-const g = 'g_0123456789abcdef'
 const hash = '0123456789abcdef0123456789abcdef'
 /** One valid line per action. Typed so a missing action fails the type check. */
 const VALID: { [A in AuditAction]: Extract<AuditArgs, { action: A }> } = {
@@ -24,17 +22,11 @@ const VALID: { [A in AuditAction]: Extract<AuditArgs, { action: A }> } = {
   'member.restored': { action: 'member.restored', memberId: m },
   'member.role_changed': { action: 'member.role_changed', memberId: m, from: 'admin', to: 'member' },
   'member.removed': { action: 'member.removed', memberId: m },
-  'inhouse.first_sign_in': { action: 'inhouse.first_sign_in', memberId: m },
   'setting.changed': { action: 'setting.changed', scope: 'personal', key: 'g:theme', value: 'Dark' },
   'photo.changed': { action: 'photo.changed', type: 'image/png', size: 2048 },
   'photo.removed': { action: 'photo.removed' },
-  'grant.created': { action: 'grant.created', grantId: g, hours: 4 },
-  'grant.ended': { action: 'grant.ended', grantId: g },
-  'grant.expired': { action: 'grant.expired', grantId: g },
-  'support.access': { action: 'support.access', grantId: g, method: 'GET', route: '/api/members/:id/photo' },
   'agent.paused': { action: 'agent.paused' },
   'agent.resumed': { action: 'agent.resumed' },
-  'support.attach': { action: 'support.attach', grantId: g, runId: 'r_AAAAAAAAAAAAAAAAAAAAAA' },
   'memory.forgotten': { action: 'memory.forgotten', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA' },
   'memory.restored': { action: 'memory.restored', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA' },
   'ops_task_revive': { action: 'ops_task_revive', kind: 'deferred-hook', id: 'deferred-hook:q_AAAAAAAAAAAAAAAAAAAAAA', result: 'revived', by: 'release' },
@@ -60,8 +52,6 @@ const VALID: { [A in AuditAction]: Extract<AuditArgs, { action: A }> } = {
   'notify.channels': { action: 'notify.channels', added: ['C0TEST0001'], removed: [], alerts: null },
   'memory.approved': { action: 'memory.approved', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA', rev: 3 },
   'memory.rejected': { action: 'memory.rejected', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA', rev: 1 },
-  'team_request.created': { action: 'team_request.created', requestId: 'tr_AAAAAAAAAAAAAAAAAAAAAA', kind: 'tool' },
-  'team_request.status': { action: 'team_request.status', requestId: 'tr_AAAAAAAAAAAAAAAAAAAAAA', status: 'done' },
   'brand_skill.created': { action: 'brand_skill.created', skillId: 'bs_AAAAAAAAAAAAAAAAAAAAAA' },
   'brand_skill.changed': { action: 'brand_skill.changed', skillId: 'bs_AAAAAAAAAAAAAAAAAAAAAA' },
   'brand_skill.deleted': { action: 'brand_skill.deleted', skillId: 'bs_AAAAAAAAAAAAAAAAAAAAAA' },
@@ -117,12 +107,11 @@ describe('setting.changed (failure 3)', () => {
   const redacted = { len: 9, hash }
   /**
    * Every key whose value isn't a closed list of options or a switch: free text, the money field, an approver. The
-   * free-text ones must be redacted; the others must refuse a name or an email by their value schema. `n:channel` and
-   * `g:mode` stay redacted until the server holds closed lists for them.
+   * free-text ones must be redacted; the others must refuse a name or an email by their value schema. `g:mode` stays redacted until the server holds a closed list for it.
    */
-  const NON_ENUM = ['g:name', 'n:channel', 't:signs', 'g:mode', 's:cap', 'a:0'] as const
-  it('covers the four free-text keys, all redacted', () => {
-    for (const k of ['g:name', 'n:channel', 't:signs', 'g:mode'] as const) {
+  const NON_ENUM = ['g:name', 'g:mode', 's:cap', 'a:0'] as const
+  it('covers the free-text keys, all redacted', () => {
+    for (const k of ['g:name', 'g:mode'] as const) {
       expect(NON_ENUM, k).toContain(k)
       expect(settingSpec(k)!.auditSafe, k).toBe(false)
     }
@@ -134,15 +123,15 @@ describe('setting.changed (failure 3)', () => {
   })
   test.prop([fc.oneof(personal, fc.string({ minLength: 1, maxLength: 80 }))])('a key that is not audit-safe keeps no value, only its length and hash', v => {
     expect(ok({ action: 'setting.changed', scope: 'personal', key: 'g:name', value: v })).toBe(false)
-    expect(ok({ action: 'setting.changed', scope: 'technical', key: 't:signs', value: v })).toBe(false)
+    expect(ok({ action: 'setting.changed', scope: 'technical', key: 'g:mode', value: v })).toBe(false)
     expect(ok({ action: 'setting.changed', scope: 'personal', key: 'g:name', value: v, redacted })).toBe(false)
   })
   it('records a reset of any key as null, with no length or hash', () => {
-    expect(ok({ action: 'setting.changed', scope: 'technical', key: 't:signs', value: null })).toBe(true)
+    expect(ok({ action: 'setting.changed', scope: 'technical', key: 'g:mode', value: null })).toBe(true)
     expect(ok({ action: 'setting.changed', scope: 'personal', key: 'g:name', value: null })).toBe(true)
-    expect(ok({ action: 'setting.changed', scope: 'technical', key: 't:signs', value: null, redacted })).toBe(false)
-    expect(ok({ action: 'setting.changed', scope: 'technical', key: 't:signs', value: 'Sam' })).toBe(false)
-    expect(ok({ action: 'setting.changed', scope: 'technical', key: 't:signs' })).toBe(false)
+    expect(ok({ action: 'setting.changed', scope: 'technical', key: 'g:mode', value: null, redacted })).toBe(false)
+    expect(ok({ action: 'setting.changed', scope: 'technical', key: 'g:mode', value: 'Sam' })).toBe(false)
+    expect(ok({ action: 'setting.changed', scope: 'technical', key: 'g:mode' })).toBe(false)
   })
   it('takes the length and hash for a key that is not audit-safe, and not for one that is', () => {
     expect(ok({ action: 'setting.changed', scope: 'personal', key: 'g:name', redacted })).toBe(true)
@@ -162,34 +151,18 @@ describe('setting.changed (failure 3)', () => {
 })
 
 describe('P3 lines (W1 first PR)', () => {
-  it('take every P3 brand_data GET pattern and nothing concrete', () => {
-    for (const route of ['/api/chats', '/api/chats/:id', '/api/runs/active', '/api/traces/:id', '/api/socket', '/api/chats/:id/files', '/api/files/:fileId', '/api/memory']) {
-      expect(ok({ action: 'support.access', grantId: g, method: 'GET', route }), route).toBe(true)
-    }
-    for (const route of ['/api/chats/c1', '/api/chats?limit=5', '/api/usage', '/api/pause']) expect(ok({ action: 'support.access', grantId: g, method: 'GET', route }), route).toBe(false)
-  })
-  it('support.attach names a grant and a run id only', () => {
-    expect(ok({ action: 'support.attach', grantId: g, runId: 'r_AAAAAAAAAAAAAAAAAAAAAA' })).toBe(true)
-    expect(ok({ action: 'support.attach', grantId: g, runId: 'chat-1' })).toBe(false)
-    expect(ok({ action: 'support.attach', grantId: g, runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', chatId: 'c1' })).toBe(false)
+  it('agent.paused names no actor beyond the line\'s own', () => {
     expect(ok({ action: 'agent.paused', by: m })).toBe(false)
+  })
+  it('a support grant line is no longer written: support.access, support.attach and grant.* have no shape', () => {
+    for (const action of ['support.access', 'support.attach', 'grant.created', 'grant.ended', 'grant.expired']) {
+      expect(AuditActionSchema.safeParse(action).success, action).toBe(false)
+      expect(ok({ action, grantId: 'g_0123456789abcdef', method: 'GET', route: '/api/chats/:id', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', hours: 4 }), action).toBe(false)
+    }
   })
 })
 
 describe('P3 memory lines (W6, item 19)', () => {
-  const GET_ROUTES = ['/api/members', '/api/members/:id/photo', '/api/audit', '/api/audit/export.csv', '/api/chats', '/api/chats/:id', '/api/runs/active', '/api/traces/:id', '/api/socket', '/api/chats/:id/files', '/api/files/:fileId', '/api/memory']
-  const FORGET = '/api/memory/brand/:id/forgotten'
-  it('support.access pairs PUT with the team-fact forget only, and GET with the read routes only', () => {
-    expect(ok({ action: 'support.access', grantId: g, method: 'PUT', route: FORGET })).toBe(true)
-    expect(ok({ action: 'support.access', grantId: g, method: 'GET', route: FORGET })).toBe(false)
-    for (const route of GET_ROUTES) {
-      expect(ok({ action: 'support.access', grantId: g, method: 'GET', route }), route).toBe(true)
-      expect(ok({ action: 'support.access', grantId: g, method: 'PUT', route }), route).toBe(false)
-    }
-    for (const method of ['POST', 'DELETE', 'get', 'PATCH', 1, null]) expect(ok({ action: 'support.access', grantId: g, method, route: FORGET }), String(method)).toBe(false)
-    for (const route of ['/api/memory/brand/mem_x/forgotten', '/api/memory/personal/:id/forgotten', 1, null]) expect(ok({ action: 'support.access', grantId: g, method: 'PUT', route }), String(route)).toBe(false)
-    expect(ok({ action: 'support.access', grantId: g, method: 'PUT', route: FORGET, memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA' })).toBe(false)
-  })
   it('memory.forgotten and memory.restored name a memory id only, never its text or a person', () => {
     for (const action of ['memory.forgotten', 'memory.restored']) {
       expect(ok({ action, memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA' })).toBe(true)
@@ -202,27 +175,14 @@ describe('P3 memory lines (W6, item 19)', () => {
 })
 
 // Routine, Library and Today lines. Ways it can fail, written down first:
-//  5. a brand_data GET pattern is missing (Inhouse under a live grant then gets 503, "no line, no data"), or a
-//     concrete path, a write pattern or a query gets in;
 //  6. a line takes a name, a routine name, an instruction, a file name or an item title where an id, a count or a
 //     closed list belongs (failure 1 covers names and emails; these are the routine, file and item texts);
 //  7. a count or a list goes out of its bounds (need 0 to 2, 1 to 3 changes each once, 1 to 100 files, bytes 1 to the cap);
 //  8. the Library's type list drifts from the chat file type list.
 describe('P4 lines (wave-4 PR0)', () => {
-  const P4_GET = ['/api/routines', '/api/today', '/api/activity', '/api/library', '/api/library/:id/download', '/api/routines/:id/runs']
   const rt = 'rt_AAAAAAAAAAAAAAAAAAAAAA'
   const f = 'f_AAAAAAAAAAAAAAAAAAAAAA'
   const texts = ['Morning check', 'Check refunds every morning and tell me', 'Q3 invoices.pdf', 'Refund spike on order 1001', 'routine morning check']
-
-  it('support.access takes the six P4 read patterns with GET only, and nothing concrete (failure 5)', () => {
-    for (const route of P4_GET) {
-      expect(ok({ action: 'support.access', grantId: g, method: 'GET', route }), route).toBe(true)
-      expect(ok({ action: 'support.access', grantId: g, method: 'PUT', route }), route).toBe(false)
-    }
-    for (const route of ['/api/routines/rt_AAAAAAAAAAAAAAAAAAAAAA', '/api/library/f_AAAAAAAAAAAAAAAAAAAAAA/download', '/api/routines/rt_AAAAAAAAAAAAAAAAAAAAAA/runs', '/api/library?kind=images', '/api/routines/:id', '/api/library/:id', '/api/today/:id/aside']) {
-      expect(ok({ action: 'support.access', grantId: g, method: 'GET', route }), route).toBe(false)
-    }
-  })
 
   it('routine lines take a routine id (rt_ or a system id), never its name or instruction (failure 6)', () => {
     for (const routineId of [rt, 'routine-morning-check']) expect(ok({ action: 'routine.deleted', routineId }), routineId).toBe(true)
@@ -331,47 +291,6 @@ describe('P4 lines (wave-4 PR0)', () => {
   })
 })
 
-// Inhouse writes routine, Library and Today brand data under a live grant, so support.access takes their write rows
-// as closed pairs (PUT with the PUT list, POST with the POST list) or the request answers 503 ("no line, no data").
-describe('support.access write pairs (P4 review fold)', () => {
-  const access = (method: unknown, route: unknown) => ok({ action: 'support.access', grantId: g, method, route })
-  /** Every write pair, written out here: the memory forget, then the routine, Today and Library ones. */
-  const WRITES = [
-    ['PUT', '/api/memory/brand/:id/forgotten'],
-    ['PUT', '/api/routines/:id/enabled'], ['POST', '/api/routines/:id/run'], ['POST', '/api/routines/:id/delete'], ['POST', '/api/routines/:id/restore'],
-    ['PUT', '/api/today/:id/aside'],
-    ['POST', '/api/library/delete'], ['POST', '/api/library/restore'],
-    // Route 78: approving or rejecting a waiting team fact.
-    ['PUT', '/api/memory/brand/:id/approved'],
-  ] as const
-  const READS = ['/api/members', '/api/memory', '/api/routines', '/api/today', '/api/activity', '/api/library', '/api/library/:id/download', '/api/memory/waiting', '/api/routines/:id/runs', '/api/data-access/export', '/api/data-access/export/check']
-
-  it('takes each write pair, and its route with no other method', () => {
-    for (const [method, route] of WRITES) {
-      expect(access(method, route), `${method} ${route}`).toBe(true)
-      for (const other of ['GET', 'PUT', 'POST'].filter(m => m !== method)) expect(access(other, route), `${other} ${route}`).toBe(false)
-    }
-  })
-
-  it('POST pairs with no other route: no read, no PUT route, no upload, no concrete path', () => {
-    for (const route of [...READS, '/api/memory/brand/:id/forgotten', '/api/routines/:id/enabled', '/api/today/:id/aside', '/api/library/uploads', '/api/routines', '/api/routines/rt_AAAAAAAAAAAAAAAAAAAAAA/run', '/api/approvals/:id/check']) {
-      expect(access('POST', route), route).toBe(false)
-    }
-  })
-
-  it('GET and PUT pairings are otherwise unchanged', () => {
-    for (const route of READS) {
-      expect(access('GET', route), route).toBe(true)
-      expect(access('PUT', route), route).toBe(false)
-    }
-    for (const method of ['DELETE', 'PATCH', 'post', null]) expect(access(method, '/api/library/delete'), String(method)).toBe(false)
-  })
-
-  it('INHOUSE_BRAND_WRITES is exactly the write pairs support.access takes', () => {
-    expect([...INHOUSE_BRAND_WRITES].sort()).toEqual(WRITES.map(([m, r]) => `${m} ${r}`).sort())
-  })
-})
-
 describe('P5 (p5-w1): connect lines carry an account id and a closed outcome only', () => {
   it("appends its block after P4's, in this order", () => {
     const all = AuditActionSchema.options
@@ -437,18 +356,12 @@ describe('P5 (p5-w4): notice lines carry ids, closed codes, a length and a hash 
   })
 })
 
-// Team memory, request and skill lines. Ways it can fail, written down first:
+// Team memory and skill lines. Ways it can fail, written down first:
 //  9. memory.approved or memory.rejected takes the fact's text, a person, or a revision out of bounds, or no revision
 //     (the line must say which wording was decided);
-// 10. a team_request line takes the request's text or subject, a kind or status outside the closed lists, or `open`
-//     as a status change (a request is created open; a change only moves it to done, declined or withdrawn);
-// 11. support.access misses the waiting list (GET) or the approve route (PUT): Inhouse under a live grant then gets
-//     503 ("no line, no data"); or pairs either with another method, or takes a concrete path;
 // 12. the block lands anywhere but after the routine block's, or in another order.
 describe('P6a lines (PR0)', () => {
   const mem = 'mem_AAAAAAAAAAAAAAAAAAAAAA'
-  const tr = 'tr_AAAAAAAAAAAAAAAAAAAAAA'
-  const access = (method: unknown, route: unknown) => ok({ action: 'support.access', grantId: g, method, route })
 
   it('memory.approved and memory.rejected name a memory id and the revision decided, never the text (failure 9)', () => {
     for (const action of ['memory.approved', 'memory.rejected']) {
@@ -462,37 +375,7 @@ describe('P6a lines (PR0)', () => {
     }
   })
 
-  it('team_request.created takes a request id and a closed kind, never the text or subject (failure 10)', () => {
-    for (const kind of ['tool', 'job', 'change', 'bug', 'feedback']) expect(ok({ action: 'team_request.created', requestId: tr, kind }), kind).toBe(true)
-    for (const kind of ['skill', 'Tool', '', null]) expect(ok({ action: 'team_request.created', requestId: tr, kind }), String(kind)).toBe(false)
-    for (const requestId of ['Connect our wholesale tool', 'tr_short', `tr_${'A'.repeat(23)}`, 'rt_AAAAAAAAAAAAAAAAAAAAAA', '']) {
-      expect(ok({ action: 'team_request.created', requestId, kind: 'job' }), requestId).toBe(false)
-    }
-    expect(ok({ action: 'team_request.created', requestId: tr, kind: 'tool', subject: 'shopify' })).toBe(false)
-    expect(ok({ action: 'team_request.created', requestId: tr, kind: 'tool', text: 'Please connect it' })).toBe(false)
-  })
-
-  it('team_request.status takes done, declined or withdrawn only (failure 10)', () => {
-    for (const status of ['done', 'declined', 'withdrawn']) expect(ok({ action: 'team_request.status', requestId: tr, status }), status).toBe(true)
-    for (const status of ['open', 'Done', 'closed', '', null]) expect(ok({ action: 'team_request.status', requestId: tr, status }), String(status)).toBe(false)
-    expect(ok({ action: 'team_request.status', requestId: tr, status: 'done', text: 'Done, connected' })).toBe(false)
-  })
-
-  it('support.access pairs GET with the waiting list and PUT with the approve route, and nothing concrete (failure 11)', () => {
-    expect(access('GET', '/api/memory/waiting')).toBe(true)
-    expect(access('PUT', '/api/memory/brand/:id/approved')).toBe(true)
-    for (const method of ['PUT', 'POST']) expect(access(method, '/api/memory/waiting'), method).toBe(false)
-    for (const method of ['GET', 'POST', 'DELETE']) expect(access(method, '/api/memory/brand/:id/approved'), method).toBe(false)
-    for (const route of [`/api/memory/brand/${mem}/approved`, '/api/memory/personal/:id/approved', '/api/memory/waiting?limit=5']) {
-      for (const method of ['GET', 'PUT']) expect(access(method, route), `${method} ${route}`).toBe(false)
-    }
-    // Team requests are baseline (the Inhouse team needs no grant), so no support.access line names them.
-    for (const route of ['/api/team-requests', '/api/team-requests/:id/status']) {
-      for (const method of ['GET', 'PUT', 'POST']) expect(access(method, route), `${method} ${route}`).toBe(false)
-    }
-  })
-
-  it('brand skill lines take the skill id only, never its name or text; support.access names the skill page read (GET only)', () => {
+  it('brand skill lines take the skill id only, never its name or text', () => {
     const bs = 'bs_AAAAAAAAAAAAAAAAAAAAAA'
     for (const action of ['brand_skill.created', 'brand_skill.changed', 'brand_skill.deleted', 'brand_skill.shared', 'brand_skill.unshared']) {
       expect(ok({ action, skillId: bs }), action).toBe(true)
@@ -500,10 +383,6 @@ describe('P6a lines (PR0)', () => {
       expect(ok({ action, skillId: bs, name: 'weekly-report' }), action).toBe(false)
       expect(ok({ action, skillId: bs, body: 'Read the orders.' }), action).toBe(false)
     }
-    expect(access('GET', '/api/skills')).toBe(false)
-    expect(access('GET', '/api/skills/:name')).toBe(true)
-    for (const method of ['PUT', 'POST']) for (const route of ['/api/skills', '/api/skills/:name', '/api/skills/brand/:id/delete', '/api/skills/brand/:id/sharing']) expect(access(method, route), `${method} ${route}`).toBe(false)
-    expect(access('GET', '/api/skills/weekly-report')).toBe(false)
   })
 
   it("appends its block after P4's, in this order (failure 12)", () => {
@@ -511,9 +390,7 @@ describe('P6a lines (PR0)', () => {
     const all = AuditActionSchema.options
     const at = all.indexOf('memory.approved')
     expect(at).toBeGreaterThan(all.indexOf('today.set_aside'))
-    expect(all.slice(at, at + 4)).toEqual([
-      'memory.approved', 'memory.rejected', 'team_request.created', 'team_request.status',
-    ])
+    expect(all.slice(at, at + 2)).toEqual(['memory.approved', 'memory.rejected'])
   })
 })
 

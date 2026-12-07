@@ -13,8 +13,8 @@
 // (`memberStore.pseudonymise`) and a team skill's `created_by` is NULL: only an active admin can delete or share it.
 // Saving needs a person: a routine's own run (`m_system`) is refused by the tool.
 //
-// Who reads what: a member the team's skills and their own; an admin every one, each with its owner and state; the
-// Inhouse team and a run with no person (a routine's, `m_system`) the team's only. A skill the reader can't see answers
+// Who reads what: a member the team's skills and their own; an admin every one, each with its owner and state; a
+// run with no person (a routine's, `m_system`) the team's only. A skill the reader can't see answers
 // as if it weren't there, and the "name taken" refusal says nothing of whose it is.
 import {
   BRAND_PRIVATE_SKILLS_MAX, BRAND_SKILLS_BYTES_MAX, BRAND_SKILLS_RUN_MAX, BRAND_TEAM_SKILLS_MAX, BrandSkillFile, brandSkillBodyProblem, brandSkillBytes, brandSkillDescriptionProblem, brandSkillNameProblem, cleanBody,
@@ -45,7 +45,7 @@ export interface At { actorId: string; requestId: string; nowMs: number }
 export interface SkillInput { name: string; description: string; body: string }
 /**
  * Whose skills a reader sees: `all` (an admin: every skill), or the team's plus `ownerId`'s own (null: the team's only,
- * as the Inhouse team).
+ * as a run with no person).
  */
 export type SkillReader = { all: true } | { all: false; ownerId: string | null }
 

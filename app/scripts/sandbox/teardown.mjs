@@ -31,7 +31,8 @@ export function prsInListing(listing, app) {
  * the hub, so it goes first), its container application, its D1, its R2 bucket (emptied first), then its runner images'
  * tags in the registry, except `keepImageTags` (the deploy keeps the tag it just pushed).
  * Also what was seen but left alone, with why: a per-PR-shaped name this tool never makes, or a domain on a PR's Worker
- * whose hostname isn't one of that PR's two hosts.
+ * whose hostname isn't that PR's brand host or its retired team host (`<worker>-team`, which deployments made before
+ * the one door still carry, so it is detached by that exact name).
  */
 export function planTeardown(listing, prs, { app, zone, keepImageTags = [] }) {
   const deletions = []
@@ -39,9 +40,9 @@ export function planTeardown(listing, prs, { app, zone, keepImageTags = [] }) {
   const wanted = new Set(prs)
   for (const pr of [...wanted].sort((a, b) => a - b)) {
     const names = app.perPrNames(pr)
-    const hosts = new Set([`${names.brand}.${zone}`, `${names.team}.${zone}`])
+    const hosts = prHosts(names, zone)
     for (const d of listing.domains.filter(d => d.service === names.worker)) {
-      if (hosts.has(d.hostname)) deletions.push({ pr, kind: 'domain', name: d.hostname, id: d.id })
+      if (hosts.includes(d.hostname)) deletions.push({ pr, kind: 'domain', name: d.hostname, id: d.id })
       else skipped.push({ name: d.hostname, why: `a custom domain on ${names.worker} that isn't one of PR ${pr}'s hosts` })
     }
     if (listing.workers.includes(names.worker)) deletions.push({ pr, kind: 'worker', name: names.worker })
@@ -66,10 +67,13 @@ export function planTeardown(listing, prs, { app, zone, keepImageTags = [] }) {
   return { deletions, skipped }
 }
 
+/** A PR's hosts: its brand host, and the retired team host by its exact name. */
+const prHosts = (names, zone) => [`${names.brand}.${zone}`, `${names.worker}-team.${zone}`]
+
 /** Throws unless deletion `d` names exactly one of its PR's own resources (and, for an image, a plain tag). */
 function checkDeletion(d, { app, zone }) {
   const names = app.perPrNames(d.pr)
-  const expected = { worker: [names.worker], hub: [names.hub], container: [names.container], image: [names.image], d1: [names.d1], r2: [names.r2], domain: [`${names.brand}.${zone}`, `${names.team}.${zone}`] }[d.kind]
+  const expected = { worker: [names.worker], hub: [names.hub], container: [names.container], image: [names.image], d1: [names.d1], r2: [names.r2], domain: prHosts(names, zone) }[d.kind]
   if (!expected?.includes(d.name)) throw new Error(`refusing to delete ${d.kind} ${JSON.stringify(d.name)}: not PR ${d.pr}'s`)
   if (d.kind !== 'domain') app.assertPerPrName(d.name, d.pr)
   if (d.kind === 'image' && !isPlainImageTag(d.tag)) throw new Error(`refusing to delete image ${d.name}:${JSON.stringify(d.tag)}: not a plain tag`)

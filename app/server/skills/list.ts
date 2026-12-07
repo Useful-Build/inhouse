@@ -20,8 +20,8 @@ export const OUR_SKILL_CHANGES: Readonly<Record<string, { changedOn: string; sha
   word: { changedOn: '2026-12-04', sha256: 'db6e3860e23aa432bb6514a50c1176204948d0c845b2bdfc2ef7edf1e18771f2' },
   spreadsheet: { changedOn: '2026-12-04', sha256: '9890f2ca8c82c24c5849f032af5e06c797e1d606b1806b95e3d7197d922530d9' },
   slides: { changedOn: '2026-12-04', sha256: '63fe18be0779dc1ec938f4d628e737f78a0e9827a38e959ab5e67f5aeaa73655' },
-  'skill-creator': { changedOn: '2026-12-05', sha256: 'cd0814dd1e29d6a56f649e5a16dd5caaef69891aa3f23bfeefea21d9feacb78c' },
-  'about-inhouse': { changedOn: '2026-12-05', sha256: '3d2348aa8d488c89e2cff4962b7e367299c8d348ca4635de45d99bcda1f8489b' },
+  'skill-creator': { changedOn: '2026-12-07', sha256: '80258bc258782ec56b43112dacdb9ac6d6dd53f58a287709ab406c190b3ac3a0' },
+  'about-inhouse': { changedOn: '2026-12-07', sha256: 'b9accf488347c853bd2c079173dd2600873bb4f38ec6fff8814e150dbe265570' },
 }
 
 /** When a skill last changed, in ms; fails loud for a skill with no entry in `OUR_SKILL_CHANGES`. */
@@ -34,7 +34,7 @@ export function changedAtMs(name: string, changes: Readonly<Record<string, { cha
 /** One of our skills in the page's list shape, from what its file says. */
 export const skillDefOf = (s: { name: string; description: string }, changes?: Readonly<Record<string, { changedOn: string }>>): SkillDef => {
   const ms = changedAtMs(s.name, changes)
-  return { n: s.name, d: s.description, icon: Object.hasOwn(ICONS, s.name) ? ICONS[s.name]! : DEFAULT_ICON, need: 0, by: 'Inhouse team', used: '', updatedAt: { iso: new Date(ms).toISOString(), ms } }
+  return { n: s.name, d: s.description, icon: Object.hasOwn(ICONS, s.name) ? ICONS[s.name]! : DEFAULT_ICON, need: 0, by: 'Inhouse', used: '', updatedAt: { iso: new Date(ms).toISOString(), ms } }
 }
 
 export const SKILLS: readonly SkillDef[] = BUILT_IN_SKILLS.map(s => skillDefOf(s))

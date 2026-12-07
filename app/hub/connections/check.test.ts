@@ -21,7 +21,7 @@ import { prepareConnection } from './gateway'
 import { anonymousListing, checkConnection, listingOfHubError, listingOfSdk, runCheck, upstreamOver, type Listing } from './check'
 import { connectionHooks, objectOps } from './hooks'
 import { CONNECT_REASONS } from './reasons'
-import { binding, ConnWorld, inhouse, KEYED, OPEN, server } from './testing/kit'
+import { binding, ConnWorld, firstAdmin, KEYED, OPEN, server } from './testing/kit'
 import { guardedSender, type GuardedSend } from './send'
 import { fixtureResolver } from './testing/kit'
 import { LEGACY, MODERN } from '../testing/fixtures/kit'
@@ -35,7 +35,7 @@ function world(upstream?: Upstream, fx: McpFixtures = createMcpFixtures()) {
   return { w, fx }
 }
 const prep = async (w: ConnWorld, slug: string, b = binding()) => {
-  const r = await prepareConnection(w.deps(), server, { actor: inhouse, slug, adminMaySignIn: false, binding: b })
+  const r = await prepareConnection(w.deps(), server, { actor: firstAdmin, slug, binding: b })
   expect(r.ok, JSON.stringify(r)).toBe(true)
   return `mcp:${slug}`
 }

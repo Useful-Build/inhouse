@@ -12,7 +12,7 @@
 // - basic/authorization/client-registration: a Client ID Metadata Document is really fetched (through
 //   `fetchClientDocument`), its `client_id` must equal the URL exactly and the redirect URI must be listed in it;
 //   Dynamic Client Registration (deprecated, kept for compatibility) needs an `application_type`; a pre-registered app
-//   (the Inhouse team's) is known per issuer, so a client from one issuer isn't valid at another.
+//   (an Admin's) is known per issuer, so a client from one issuer isn't valid at another.
 // - The known exceptions of real sign-in servers and their flaws: one profile per row (SIGNIN_VECTORS below).
 //
 // The "person" never sees a page: GET on the authorize endpoint approves at once and answers the redirect, so a test
@@ -22,13 +22,12 @@ import { b64url, FIXTURE_EPOCH_MS, HOSTS, json, s256 } from './wire'
 
 const LOGIN = `https://${HOSTS.login}`
 
-/** Where the Inhouse team's (and a brand's) sign-in return lands in the test build. Invented. */
+/** Where a brand's sign-in return lands in the test build: the one return address. Invented. */
 export const FIXTURE_REDIRECT_URIS = [
-  'https://inhouse.example.com/api/connect/callback',
   'https://brand.example.com/api/connect/callback',
 ] as const
 
-/** The app the Inhouse team "registered in the service's developer settings", known at every issuer. Invented. */
+/** The app an Admin "registered in the service's developer settings", known at every issuer. Invented. */
 export const FIXTURE_APP = {
   clientId: 'fixture-app-0001',
   clientSecret: 'test-only-fixture-app-secret-6e0b',
@@ -236,7 +235,7 @@ export class FixtureLoginServer {
     for (const id of PROFILE_IDS) this.registerApp(id, { id: FIXTURE_APP.clientId, secret: FIXTURE_APP.clientSecret, redirectUris: [...FIXTURE_REDIRECT_URIS] })
   }
 
-  /** Registers an app at one issuer (what the Inhouse team does in a service's developer settings). */
+  /** Registers an app at one issuer (what an Admin does in a service's developer settings). */
   registerApp(profile: ProfileId, app: { id: string; secret: string; redirectUris: string[] }): void {
     const map = this.clients.get(profile) ?? new Map<string, Client>()
     map.set(app.id, { id: app.id, secret: app.secret, redirectUris: [...app.redirectUris], authMethod: 'client_secret_basic', kind: 'preregistered' })

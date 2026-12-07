@@ -1,7 +1,7 @@
 // Ship spec for P5 Connectors (the plan's browser scenarios S1 to S7, docs/plans/2026-11-19-p5-connectors.md): connecting Slack, a
 // question that needs Slack and Shopify, a question over the whole store answered by a code mode script, an alert that reaches
 // the bell and never Slack (Stage 1 M2-N: a listed channel's post follows the Slack post rule, and while the operation is off,
-// as in this build, the notice reaches the bell, whatever stage is stored), pausing, disconnecting, and the Admin's read-only Tools page, as real people on the TEST BUILD with the hub, the fake
+// as in this build, the notice reaches the bell, whatever stage is stored), pausing, disconnecting, and an Admin's Tools page controls, as real people on the TEST BUILD with the hub, the fake
 // Slack and the recorded Shopify. Desktop (1440x900) and phone (390x844). Each test is titled `S<n>: ...` (the card before its clip).
 //
 // What runs where. S2, S3 and S4 run turns in a container, which only the sandbox deployment has: they call `needsContainer()`
@@ -23,7 +23,7 @@
 // is answered by the test (a redirect to the callback with a code minted for the pre-consented test user, `mintTestCode`).
 //
 // Run (the ship workflow or the sandbox recording, with the test issuer key it holds):
-//   E2E_TEST_BUILD_REMOTE=1 SHIP=1 BASE_URL=... TEST_BUILD_INHOUSE_URL=... TEST_ISSUER_PRIVATE_JWK_FILE=...
+//   E2E_TEST_BUILD_REMOTE=1 SHIP=1 BASE_URL=... TEST_ISSUER_PRIVATE_JWK_FILE=...
 //   PHONE=1 npx playwright test e2e/ship/connectors.spec.ts --project=ship-desktop --project=ship-phone
 import type { APIRequestContext, Page } from '@playwright/test'
 import { mintTestCode } from '../../test/upstreams/mcp/server.ts'
@@ -31,7 +31,7 @@ import { needsContainer } from '../api/chat-kit.ts'
 import {
   CHANNEL, connectSlack, ensureDisconnected, fakeReset, fakeState, hubCall, hubToolNames, readTools, setListedChannels, setStage, SLACK_ACCOUNT, turnPrompt,
 } from '../api/fakes-kit.ts'
-import { actor, call, endLiveGrants, expectError, putSetting } from '../api/kit.ts'
+import { actor, call, putSetting } from '../api/kit.ts'
 import { originFor, signInAs } from '../support/clients/real.js'
 import type { Who } from '../support/clients/real.js'
 import { expect, test } from '../support/test-build/index.js'
@@ -52,7 +52,6 @@ const UNLISTED_ANSWER = "I couldn't send that: #design isn't one of the channels
 const NOTIFY_TOOL = 'mcp__inhouse__notification_send'
 const NOTICE_TEXT = 'The Fern mug is almost out. Restock it this week.'
 const CONNECTED_TOAST = 'The tool is connected.'
-const ADMIN_LINE = 'Your Inhouse team manages tools.'
 
 /** Waits for menus and windows to finish their finite animations, then attaches a screenshot named by the item. */
 async function shot(page: Page, name: string) {
@@ -125,9 +124,8 @@ function namedApps(prompt: string): string[] {
 
 /**
  * The brand's Default model must be Fast (Sonnet) before any run: the scripted model answers only claude-sonnet-5-5, and an Opus
- * request is a 400 miss. Technical settings are written by the Inhouse team, under a live grant the Admin gives: the Admin grants,
- * the Inhouse team writes g:mode at its current rev, the grant ends (also when a step fails), and the setting is read back as a
- * Member. Left as is, by design: g:mode stays Fast on the sandbox brand. `endLiveGrants` ends every live grant on the brand.
+ * request is a 400 miss. Technical settings are written by an Admin: it writes g:mode, and the setting is read back as a
+ * Member. Left as is, by design: g:mode stays Fast on the sandbox brand.
  */
 let defaultModelFast = false
 async function ensureFastDefault(request: APIRequestContext) {
@@ -138,15 +136,8 @@ async function ensureFastDefault(request: APIRequestContext) {
     return (r.json.items as { key: string; value?: unknown }[]).find(i => i.key === 'g:mode')?.value
   }
   if ((await read()) !== 'Fast') {
-    await endLiveGrants(request)
-    try {
-      const grant = await call(request, actor('admin'), 'POST', '/api/grants', { json: { hours: 1 } })
-      expect(grant.status, grant.text).toBe(201)
-      const put = await putSetting(request, actor('inhouse'), 'technical', 'g:mode', 'Fast')
-      expect(put.status, `setting the default model to Fast: ${put.text}`).toBe(200)
-    } finally {
-      await endLiveGrants(request)
-    }
+    const put = await putSetting(request, actor('admin'), 'technical', 'g:mode', 'Fast')
+    expect(put.status, `setting the default model to Fast: ${put.text}`).toBe(200)
   }
   expect(await read(), 'the default model reads back as Fast').toBe('Fast')
   defaultModelFast = true
@@ -213,16 +204,16 @@ const auditMark = async (request: APIRequestContext) => {
 
 // ---------- S1: connect Slack ----------
 
-test('S1: As the Inhouse team, connect Slack with the pre-consented test user and Tools shows it connected', async ({ context, page, request }) => {
+test('S1: As an Admin, connect Slack with the pre-consented test user and Tools shows it connected', async ({ context, page, request }) => {
   test.setTimeout(180_000)
   await ensureDisconnected(request)
   // The browser's trip to Slack's sign-in page is answered here: a redirect back with a code for the pre-consented test user.
   await page.route(/^https:\/\/slack\.com\/oauth\//, async route => {
     const minted = await mintTestCode(route.request().url())
     const back = new URL(minted.callbackUrl)
-    await route.fulfill({ status: 302, headers: { Location: `${originFor('inhouse')}${back.pathname}${back.search}` } })
+    await route.fulfill({ status: 302, headers: { Location: `${originFor('admin')}${back.pathname}${back.search}` } })
   })
-  await openAs(context, page, 'inhouse', '#/tools')
+  await openAs(context, page, 'admin', '#/tools')
   // The Connect buttons are in the catalog's order (the server's list); Slack's is the one at its index.
   const offered = (await readTools(request)).catalog.filter(c => c.accountId)
   const at = offered.findIndex(c => c.k === 'slack')
@@ -348,10 +339,10 @@ test('S4: With Act stored, an alert to a listed Slack channel reaches the bell o
 
 /** The brand's stage (a brand with none reads as Watch) and the channels listed for notices, alerts channel first. */
 async function readNoticeSetup(request: APIRequestContext): Promise<{ stage: 'Watch' | 'Act' | 'Run'; channelIds: string[]; alerts: boolean }> {
-  const settings = await call(request, actor('inhouse'), 'GET', '/api/settings/technical')
+  const settings = await call(request, actor('admin'), 'GET', '/api/settings/technical')
   expect(settings.status, settings.text).toBe(200)
   const stage = (settings.json.items as { key: string; value?: unknown }[]).find(i => i.key === 'stage')?.value
-  const listed = await call(request, actor('inhouse'), 'GET', '/api/notify/channels')
+  const listed = await call(request, actor('admin'), 'GET', '/api/notify/channels')
   expect(listed.status, listed.text).toBe(200)
   const channels = listed.json.channels as { channelId: string; alerts?: boolean }[]
   const alertsFirst = [...channels].sort((a, b) => Number(!!b.alerts) - Number(!!a.alerts))
@@ -373,13 +364,13 @@ async function quietly(name: string, step: () => Promise<void>) {
 test('S5: Pause the tool and the agent no longer uses it, then unpause', async ({ context, page, request }) => {
   test.setTimeout(240_000)
   await ensureConnected(request)
-  await openAs(context, page, 'inhouse', '#/tools/slack')
+  await openAs(context, page, 'admin', '#/tools/slack')
   try {
     await pauseAndResume(page, request)
   } finally {
     // Whatever failed above, Slack is left unpaused: the tests after this one (and the next run) need it usable.
     await quietly('S5-unpause', async () => {
-      const back = await call(request, actor('inhouse'), 'PUT', `/api/tools/${encodeURIComponent(SLACK_ACCOUNT)}/paused`, { json: { paused: false } })
+      const back = await call(request, actor('admin'), 'PUT', `/api/tools/${encodeURIComponent(SLACK_ACCOUNT)}/paused`, { json: { paused: false } })
       await attachJson('S5-unpause-answer', { status: back.status, body: back.text })
     })
   }
@@ -411,7 +402,7 @@ test('S6: Disconnect the tool and the agent is told it is not connected and what
   await ensureConnected(request)
   // Shopify is made usable first, whatever ran before: the prompt must then still offer it.
   await ensureShopifyConnected(request)
-  await openAs(context, page, 'inhouse', '#/tools/slack')
+  await openAs(context, page, 'admin', '#/tools/slack')
   try {
     await main(page).getByRole('button', { name: 'Disconnect' }).click()
     const confirm = page.locator('[role="dialog"], [role="alertdialog"]').filter({ hasText: 'Disconnect Slack?' })
@@ -440,34 +431,31 @@ test('S6: Disconnect the tool and the agent is told it is not connected and what
   }
 })
 
-// ---------- S7: the Admin's read-only Tools ----------
+// ---------- S7: the Admin's Tools controls ----------
 
-test('S7: As an Admin the Tools page is read-only', async ({ context, page, request }) => {
+test('S7: As an Admin the Tools page has the Slack controls', async ({ context, page, request }) => {
   test.setTimeout(180_000)
   await ensureConnected(request)
   await openAs(context, page, 'admin', '#/tools')
-  // A positive first: the list has loaded and shows Slack connected, so "no Connect button" below isn't an unloaded page.
   await expect(main(page).getByRole('heading', { level: 2, name: /^Connected/ })).toBeVisible()
   await expect(main(page).getByRole('button', { name: /^Slack Team conversations/ })).toBeVisible()
-  await expect(main(page).getByRole('button', { name: 'Connect', exact: true })).toHaveCount(0)
   await shot(page, 'S7-admin-tools-list')
   await goTo(page, '#/tools/slack')
   await expect(main(page)).toContainText('Slack')
-  await expect(main(page).getByText(ADMIN_LINE)).toBeVisible()
-  for (const name of ['Pause access', 'Resume access', 'Disconnect', 'Connect', 'Reconnect']) {
-    await expect(main(page).getByRole('button', { name, exact: true }), `no "${name}" button for an Admin`).toHaveCount(0)
+  for (const name of ['Pause access', 'Disconnect']) {
+    await expect(main(page).getByRole('button', { name, exact: true }), `"${name}" for an Admin`).toBeVisible()
   }
-  // The Connection card is below the fold on a phone: bring it (its Admin line) into view so the shot shows the missing buttons.
-  await main(page).getByText(ADMIN_LINE).scrollIntoViewIfNeeded()
-  await shot(page, 'S7-admin-slack-read-only')
-  // And the server agrees: an Admin's write is refused, and nothing changed.
-  const refused = await api(page, 'PUT', `/api/tools/${encodeURIComponent(SLACK_ACCOUNT)}/paused`, { paused: true })
-  expect(refused.status).toBe(403)
-  expect(refused.json).toEqual({ error: { code: 'forbidden', reason: 'admin_read_only' } })
-  const gone = await api(page, 'POST', `/api/tools/${encodeURIComponent(SLACK_ACCOUNT)}/disconnect`, {})
-  expect(gone.status).toBe(403)
+  await main(page).getByRole('button', { name: 'Disconnect', exact: true }).scrollIntoViewIfNeeded()
+  await shot(page, 'S7-admin-slack-controls')
+  // And the server agrees: an Admin pauses and resumes; Slack ends as it began.
+  try {
+    const paused = await api(page, 'PUT', `/api/tools/${encodeURIComponent(SLACK_ACCOUNT)}/paused`, { paused: true })
+    expect([paused.status, paused.json]).toEqual([200, { paused: true }])
+  } finally {
+    const resumed = await api(page, 'PUT', `/api/tools/${encodeURIComponent(SLACK_ACCOUNT)}/paused`, { paused: false })
+    expect(resumed.status).toBe(200)
+  }
   const t = await readTools(request)
   expect(t.connected).toContain('slack')
   expect(t.details.slack?.paused).toBe(false)
-  expectError(await call(request, actor('admin'), 'POST', `/api/connect/${encodeURIComponent(SLACK_ACCOUNT)}/start`, { json: {} }), 403, 'forbidden', 'admin_read_only')
 })

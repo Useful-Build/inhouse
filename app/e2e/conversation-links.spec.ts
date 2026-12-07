@@ -1,4 +1,4 @@
-// An answer's external links follow the brand's WebFetch setting ("Websites it may read", `t:webfetch`), in the browser. A link to
+// An answer's external links follow the brand's WebFetch setting ("Allowed websites", `t:webfetch`), in the browser. A link to
 // a host the setting lists becomes clickable; a host it doesn't list (or lists only as a parent domain) stays text. The demo's
 // markdown answer (MD_Q) ends with `[Amazon orders](https://orders.example.test/)`. The setting is seeded into the demo's own
 // saved state (`fx.seedSaved`), so nothing outside the test's browser is written and nothing needs putting back. Parser and

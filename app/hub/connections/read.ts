@@ -1,7 +1,7 @@
 // Reads from a connection, live. What the ReadGateway lists and runs for a tool connected
 // by address, alongside the compiled connectors (registry.ts `listReadyTools`, `callReadyTool`).
 //
-// - Listed: only a `read` tool the Inhouse team confirmed for its hash in this generation, not hidden, of a connection
+// - Listed: only a `read` tool an Admin confirmed for its hash in this generation, not hidden, of a connection
 //   that is listed in the index, not paused, on an address or a built connector, and `live` or `unavailable` (see "Decided" below). A `new`,
 //   `write`, `off`, changed, gone or rejected tool is never listed. The text listed is the stored, confirmed text (the
 //   snapshot), never a live answer's; listing never calls the server.
@@ -154,12 +154,8 @@ async function readSetOf(deps: ConnectionGatewayDeps, accountId: string): Promis
   return null
 }
 
-/**
- * The ReadGateway's half for connections, over the gateway's deps (the index and each connection's object).
- * `mcpWritesOn` is the hub's half of the master switch for connected tools' writes (oauth/entry.ts `hubWritesOnFor`);
- * off, a script's write proposal names no write tool (`writeTool` answers null, nothing read).
- */
-export function connectionReads(deps: ConnectionGatewayDeps, mcpWritesOn: boolean): ConnectionReads {
+/** The ReadGateway's half for connections, over the gateway's deps (the index and each connection's object). */
+export function connectionReads(deps: ConnectionGatewayDeps): ConnectionReads {
   return {
     async list(name) {
       if (name !== undefined) {
@@ -200,7 +196,6 @@ export function connectionReads(deps: ConnectionGatewayDeps, mcpWritesOn: boolea
     // a script's write proposal names a confirmed write of a live, unpaused connection, read from
     // the one object its slug names (write.ts `writeToolsOp`: the stored snapshot, never upstream). Anything else: null.
     async writeTool(name) {
-      if (!mcpWritesOn) return null
       const slug = slugOfName(name)
       if (slug === null) return null
       const accountId = `mcp:${slug}`

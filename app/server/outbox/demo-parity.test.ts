@@ -10,9 +10,9 @@
 // for the admins, not reversible, never a grant).
 import { env } from 'cloudflare:workers'
 import { describe, expect, test } from 'vitest'
-import { operationData } from '../../shared/packs/installed.ts'
+import { CEILING_OPERATIONS, isCeilingOperation, operationData } from '../../shared/packs/installed.ts'
 import { ceilingStore } from '../api/ceiling-store.ts'
-import { OPERATIONS, OPERATION_KEYS } from './operations/index.ts'
+import { OPERATIONS, ceilingEntry } from './operations/index.ts'
 import { tagsBatchTitle, tagsCard, tagsWhere } from '../packs/ecommerce-shopify/operations/shopify-order-tags.ts'
 import { alwaysCoversText } from './card.ts'
 import { stockCard } from '../packs/ecommerce-shopify/operations/shopify-inventory.ts'
@@ -37,9 +37,10 @@ describe("the demo's actions say what the server says", () => {
   test("each operation's permission title, units, default limits and whether it can be taken back", () => {
     expect(Object.keys(demo.operations).length).toBeGreaterThan(0)
     for (const [key, op] of Object.entries(demo.operations)) {
-      const server = OPERATIONS[key as keyof typeof OPERATIONS]
-      expect(server, key).toBeDefined()
-      expect(op.title, key).toBe(operationData(key as keyof typeof OPERATIONS).title)
+      // Every operation the demo words is on the ceiling (the connected-tool write has no permission or ceiling row).
+      if (!isCeilingOperation(key)) throw new Error(`the demo words ${key}, which has no place on the ceiling`)
+      const server = ceilingEntry(key)
+      expect(op.title, key).toBe(operationData(key).title)
       expect(op.unitsLabel, key).toBe(server.unitsLabel)
       // An operation no grant covers (a stock reduction) has none, and the demo says so.
       expect([op.perDay, op.unitsMax], key).toEqual([server.defaults.grant?.perDay ?? null, server.defaults.grant?.unitsMax ?? null])
@@ -104,12 +105,12 @@ describe("the demo's actions say what the server says", () => {
     expect(demo.resolved.failed).toBe(FAILED_TEXT)
   })
 
-  test("What the agent can do: the demo's eight rows are the server's, in its order, each at the values the server suggests, on", async () => {
-    const server = await ceilingStore({ db: env.DB, env: {}, build: { testBuild: false, evalBuild: false } }).list()
-    // Stage 2 A6: a deployable build lists `mcp.tool.call` too (the build constant is gone; the master switch is its own
-    // setting), so the demo does.
-    const listed = [...OPERATION_KEYS]
-    expect(listed).toHaveLength(8)
+  test("What the agent can do: the demo's seven rows are the server's, in its order, each at the values the server suggests, on", async () => {
+    const server = await ceilingStore({ db: env.DB }).list()
+    // One-door slice 4: the connected-tool write has no row there, on the server or in the demo.
+    const listed = [...CEILING_OPERATIONS]
+    expect(listed).toHaveLength(7)
+    expect(listed).not.toContain('mcp.tool.call')
     expect(server.map(r => r.operation)).toEqual(listed)
     expect(demo.ceiling.map(r => r.operation)).toEqual(listed)
     for (const row of server) {

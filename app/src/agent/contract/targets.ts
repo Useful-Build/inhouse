@@ -3,7 +3,7 @@
 // its target goes through it: time (`advance`), seeding, resets, forced failures, injected errors and every id, name and
 // scripted question (`fixtures`). Every method that touches the client's world is async: a real target talks over HTTP.
 import { inject, vi } from 'vitest'
-import type { AgentClient, AgentErrorCode, AgentNotice, AgentState, DemoContext, InviteInput, ResourceKey, TeamRequest } from '../types'
+import type { AgentClient, AgentErrorCode, AgentNotice, AgentState, DemoContext, InviteInput, ResourceKey } from '../types'
 import { AgentError } from '../types'
 import type { MockAgent, ScriptedTurn } from '../mock'
 import { ME_ID, memberIdOf } from '../mock'
@@ -12,11 +12,10 @@ import { realTargets } from './targets/real/index'
 /** Every client method that writes and returns a promise: the ones `injectError` can fail. */
 export type WriteMethod =
   | 'approve' | 'undo' | 'editDraft' | 'undoHandled' | 'redoHandled' | 'createChat' | 'pause' | 'resume' | 'setToggle'
-  | 'requestTool' | 'requestSkill' | 'setToolPaused' | 'connectTool' | 'disconnectTool' | 'forgetMemory' | 'setSetting' | 'setPhoto' | 'sendTeamRequest'
-  | 'withdrawTeamRequest'
+  | 'setToolPaused' | 'connectTool' | 'disconnectTool' | 'forgetMemory' | 'setSetting' | 'setPhoto'
   | 'markNoticesRead' | 'deleteFiles' | 'restoreFiles' | 'setAside' | 'runRoutine' | 'deleteRoutine' | 'restoreRoutine'
   | 'renameChat' | 'pinChat' | 'deleteChats' | 'restoreChats'
-  | 'inviteMember' | 'setMemberRole' | 'removeMember' | 'grantSupport' | 'endSupportGrant' | 'reviewMemory'
+  | 'inviteMember' | 'setMemberRole' | 'removeMember' | 'reviewMemory'
   // The Slack notice channel list.
   | 'saveNotifyChannels'
 
@@ -24,7 +23,6 @@ export type WriteMethod =
 export type RecordRef =
   | { kind: 'setting'; key: string }
   | { kind: 'member'; id: string }
-  | { kind: 'grant'; id: string }
   | { kind: 'routine' | 'memory' | 'file' | 'chat'; id: string }
 
 /** What the suite uses from the world it runs in. A target supplies values that exist there; the tests name none themselves. */
@@ -51,7 +49,6 @@ export interface Fixtures {
   }
   toggleKey: string
   toolKey: string
-  skillName: string
   memoryKey: string
   settingKey: string
   settingValue: string
@@ -72,7 +69,6 @@ export interface Fixtures {
   photoDataUrl: string
   /** What a member's `photo` reads as after `setPhoto(personId, photoDataUrl)`: the demo keeps the picture as sent, the product serves it from `/api/members/<id>/photo?v=<the photo's version>` (a pattern: the version is the server's). */
   photoAfterSet: string | RegExp
-  teamRequest: TeamRequest
   newChat: { id: string; title: string }
   /** The picker's model id a send names (`sonnet`). A target that names none uses `sonnet`. */
   model?: string
@@ -136,7 +132,7 @@ export interface ContractTarget {
   injectError(method: WriteMethod, code: AgentErrorCode | null): Promise<void>
   /** Whether this target serves a client method. The suite skips (by name) the tests of a method a target doesn't serve; the mock serves all of them. */
   serves(method: keyof AgentClient): boolean
-  /** Change a record behind the client, as another session would, so the client's next write to it is stale and rejects with `conflict` carrying the current record. `value` is the new value (a role, a setting's value; a grant is ended). */
+  /** Change a record behind the client, as another session would, so the client's next write to it is stale and rejects with `conflict` carrying the current record. `value` is the new value (a role, a setting's value). */
   writeElsewhere(record: RecordRef, value?: string | boolean): Promise<void>
   /** Make the next turn of any chat end as `kind` says (a spending cap, a busy budget, a damaged session, a crash). A target that can't script it leaves this out and the suite skips those cases. */
   scriptNextTurn?(kind: ScriptedTurn | null): Promise<void>
@@ -186,18 +182,17 @@ await mockAgent.preload()
 const MOCK_STORAGE_KEY = 'inhouse.demo.v2'
 
 const WRITE_METHODS: ReadonlySet<string> = new Set<WriteMethod>([
-  'approve', 'undo', 'editDraft', 'undoHandled', 'redoHandled', 'createChat', 'pause', 'resume', 'setToggle', 'requestTool',
-  'requestSkill', 'setToolPaused', 'connectTool', 'disconnectTool', 'forgetMemory', 'setSetting', 'setPhoto', 'sendTeamRequest', 'markNoticesRead', 'deleteFiles',
-  'withdrawTeamRequest',
+  'approve', 'undo', 'editDraft', 'undoHandled', 'redoHandled', 'createChat', 'pause', 'resume', 'setToggle',
+  'setToolPaused', 'connectTool', 'disconnectTool', 'forgetMemory', 'setSetting', 'setPhoto', 'markNoticesRead', 'deleteFiles',
   'restoreFiles', 'setAside', 'runRoutine', 'deleteRoutine', 'restoreRoutine', 'renameChat', 'pinChat', 'deleteChats', 'restoreChats',
-  'inviteMember', 'setMemberRole', 'removeMember', 'grantSupport', 'endSupportGrant', 'reviewMemory',
+  'inviteMember', 'setMemberRole', 'removeMember', 'reviewMemory',
   'saveNotifyChannels',
 ])
 
 /** The parts of the mock an injected failure has to undo. Test-only access: the mock has no hook for a server's refusal. */
 interface MockInternals {
   state: AgentState
-  /** The server's side of the mock (members, photos, the grant, every rev), taken back with the state. */
+  /** The server's side of the mock (members, photos, every rev), taken back with the state. */
   server: unknown
   /** What the mock saves under its storage key: the state with the demo's start. */
   saved(): string
@@ -288,7 +283,6 @@ function mockTarget(): ContractTarget {
       },
       toggleKey: 'r:Morning check',
       toolKey: 'klaviyo',
-      skillName: 'Stock check',
       memoryKey: 'some-line',
       settingKey: 'g:name',
       settingValue: 'Sam Example',
@@ -301,7 +295,6 @@ function mockTarget(): ContractTarget {
       choices: { key: 'g:tz', values: ['Europe/London', 'America/Chicago', 'Australia/Sydney'] },
       photoDataUrl: 'data:image/png;base64,AAAA',
       photoAfterSet: 'data:image/png;base64,AAAA',
-      teamRequest: { icon: 'build', title: 'Connect Klaviyo', sub: 'From Settings', at: { iso: '2026-11-19T14:04:00.000Z', ms: Date.UTC(2026, 10, 19, 14, 4) }, status: 'Requested' },
       newChat: { id: 'contract-chat-1', title: 'A new chat' },
       model: 'sonnet',
       paddedTitle: '  Padded   title  ',

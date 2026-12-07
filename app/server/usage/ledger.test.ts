@@ -275,24 +275,6 @@ describe('a changed cap applies at once (failure 5)', () => {
   })
 })
 
-describe('the Inhouse spend ceiling holds every cap at the ledger', () => {
-  it('a cap above the ceiling reserves and extends only up to the ceiling; lowering it refuses at once', async () => {
-    await resetUsage('$320')
-    await setSetting('s:cap_ceiling', '$1')
-    expect(await ledger.reserve(turnIn('t1'))).toEqual({ reservedMicro: 250_000 })
-    expect(await monthRow()).toMatchObject({ cap_micro: 1_000_000 })
-    expect(await ledger.extend('t1', 'c1', 750_000)).toEqual({ ok: true, ledgerHold: 1_000_000 })
-    expect(await ledger.extend('t1', 'c2', 50_000)).toEqual({ refused: 'cap_reached', ledgerHold: 1_000_000 })
-    await setSetting('s:cap_ceiling', '$0.50')
-    // t1 still holds $1, so the refusal is "others' holds" (budget_busy), not an exhausted cap.
-    expect(await ledger.reserve(turnIn('t2'))).toEqual({ refused: 'budget_busy' })
-    expect(await monthRow()).toMatchObject({ cap_micro: 500_000 })
-    await setSetting('s:cap_ceiling', null)
-    expect(await ledger.reserve(turnIn('t2'))).toEqual({ reservedMicro: 250_000 })
-    expect(await monthRow()).toMatchObject({ cap_micro: 320_000_000 })
-  })
-})
-
 describe('a resumed session (failure 6)', () => {
   it('runner costUsd $0.03 then $0.06 (cumulative), tallies $0.03 each: spent $0.06', async () => {
     await resetUsage('$10')

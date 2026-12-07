@@ -11,14 +11,13 @@ import { demoNow } from './demo-clock'
 import { instantOf } from '../lib/format'
 import { INVALID, NOT_FOUND, REASON } from '../../shared/contract/error-codes'
 import { BRAND_PRIVATE_SKILLS_MAX, BRAND_TEAM_SKILLS_MAX, MAKER_PRIVATE_SKILLS_FULL_TEXT, PRIVATE_SKILLS_FULL_TEXT, TEAM_SKILLS_FULL_TEXT } from '../../shared/protocol/skill-caps'
-import { GRANT_HOURS } from '../../shared/contract/keys'
 import type { InviteInput } from '../../shared/contract/members'
 import type { AvailableChannels, NotifyChannelList, PutNotifyChannels } from '../../shared/contract/notify-slack'
 import type { DemoNotify } from './mock-notify'
 import { hasDraft, skillMaker } from '../state/derive'
-import { ME_ID, channelOf, DRAFT_TRACE, RUNS_KEPT, RUNS_KEY, chats, STORAGE_KEY, SAVE_FAILED } from './mock-data'
+import { channelOf, DRAFT_TRACE, RUNS_KEPT, RUNS_KEY, chats, STORAGE_KEY, SAVE_FAILED } from './mock-data'
 import { readInvite, isRole, NOTIFY_REFUSED, nextChatRoutineId } from './mock-saved'
-import type { StoredGrant, RunInfo, ScriptedTurn } from './mock-saved'
+import type { RunInfo, ScriptedTurn } from './mock-saved'
 import { MockAgentRecords } from './mock-records'
 export { dataOverrideActive, memberIdOf, ME_ID } from './mock-data'
 export { MOCK_MARKER } from './mock-saved'
@@ -26,7 +25,7 @@ export type { Script, RunInfo, MockTurn, MockRun, ScriptedTurn } from './mock-sa
 
 export class MockAgent extends MockAgentRecords implements AgentClient {
 
-  // ----- who is signed in, the team, support access, paging and retry -----
+  // ----- who is signed in, the team, paging and retry -----
 
   /** The last Admin guard: true when `id` is an active Admin and nobody else is. */
   private isLastAdmin(id: string) {
@@ -63,7 +62,7 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
   }
 
   setMemberRole(id: string, role: MemberRole): Promise<void> {
-    const refused = this.refuseMember<void>(true)
+    const refused = this.refuseMember<void>()
     if (refused) return refused
     if (!isRole(role)) return this.rejected('invalid', 'A member is an Admin or a Member.', true)
     const m = this.memberToWrite(id)
@@ -85,28 +84,6 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
     if (stale) return stale
     if (this.isLastAdmin(id)) return this.rejected('conflict', "There has to be at least one Admin.", true, { reason: REASON.lastAdmin })
     return this.writeRecs([[rec, 1]], {}, { removed: { ...this.server.removed, [id]: true } })
-  }
-
-  grantSupport(hours: number): Promise<void> {
-    const refused = this.refuseMember<void>(true)
-    if (refused) return refused
-    if (!(GRANT_HOURS as readonly number[]).includes(hours)) return this.rejected('invalid', 'Choose 1, 4, 24 or 72 hours.', true)
-    if (this.grantNow()?.live) return this.rejected('conflict', 'Inhouse team access is already on.', true, { reason: REASON.grantLive })
-    const now = demoNow(this.startedAt).getTime()
-    const seq = this.server.grantSeq + 1
-    const grant: StoredGrant = { id: `g_demo-${seq}`, createdBy: ME_ID, createdAt: instantOf(now), endsAt: instantOf(now + hours * 3_600_000), endedAt: null, endedBy: null }
-    return this.write({}, { ...this.server, grant, grantSeq: seq })
-  }
-
-  endSupportGrant(id: string): Promise<void> {
-    const refused = this.refuseMember<void>(true)
-    if (refused) return refused
-    const g = this.grantNow()
-    if (!g || g.id !== id || !g.live) return this.rejected(NOT_FOUND, 'There is no live grant to end.', true)
-    const rec = `grant:${id}`
-    const stale = this.conflict(rec, 1, () => ({ ...g }))
-    if (stale) return stale
-    return this.writeRecs([[rec, 1]], {}, { grant: { ...this.server.grant!, endedAt: instantOf(demoNow(this.startedAt).getTime()), endedBy: ME_ID } })
   }
 
   /** The demo pages nothing: every list comes whole. */
@@ -149,7 +126,7 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
     return { ...list, channels: list.channels.map(c => { const permission = c.alerts ? a.alertsPermission(c.name) : undefined; return permission ? { ...c, permission } : c }) }
   }
   listNotifyChannels = (): Promise<NotifyChannelList> => this.loadNotify().then(async m => this.withAlertsPermission(await m.list()))
-  /** Routes 74 and 75: an Admin or the Inhouse team picks and saves the list; a Member reads it only (the server's matrix refuses them). */
+  /** Routes 74 and 75: an Admin picks and saves the list; a Member reads it only (the server's matrix refuses them). */
   private mayEditNotify = () => this.me()?.role !== 'member'
   availableNotifyChannels = (): Promise<AvailableChannels> => this.mayEditNotify()
     ? this.loadNotify().then(m => m.available())

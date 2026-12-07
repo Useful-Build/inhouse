@@ -24,18 +24,18 @@ function page(o: Partial<Env> = {}, approve = true) {
   const notify: Env['notify'] = { status: 'idle', list: null, available: null, pickerError: null, pickerLoading: false, truncated: false, canEdit: false, busy: false, add: noop, remove: noop, setAlerts: noop, retry: noop }
   const env: Env = {
     agent: agent.getSnapshot(), data, spent: data.usage.total, phone: false,
-    openTeam: noop, openPop: noop, openSettings: noop, newChat: noop, goSkills: noop, togglePause: noop,
-    theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop, setSupport: noop,
-    me: me && { ...me, can: { ...me.can, approveMemory: approve } }, invite: noop, removeMember: noop, grantUi: false, product: false, showGrant: true,
+    openPop: noop, openSettings: noop, newChat: noop, goSkills: noop, togglePause: noop,
+    theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop,
+    me: me && { ...me, can: { ...me.can, approveMemory: approve } }, invite: noop, removeMember: noop, product: false,
     loadingMore: false, loadMore: noop, exportFromServer: null, exportDataFromServer: null, notify, ...o,
   }
   return settingsPage('team-memory', env)
 }
 
-it('an approver sees "Waiting for your OK" first, one row per fact with its text, who and when, Approve and Reject', () => {
+it('an approver sees "Pending approval" first, one row per fact with its text, who and when, Approve and Reject', () => {
   const decided: [string, boolean][] = []
   const p = page({ waiting: list(WAITING, { decide: (key, approved) => { decided.push([key, approved]) } }) })
-  expect(p.sections[0].label).toBe('Waiting for your OK')
+  expect(p.sections[0].label).toBe('Pending approval')
   const rows = p.sections[0].rows
   expect(rows.map(r => [r.title, r.kind, r.value, r.need, r.can])).toEqual([
     ['Kestrel wants PDFs', 'button', 'Approve', 0, 'approveMemory'],
@@ -54,16 +54,16 @@ it('an approver sees "Waiting for your OK" first, one row per fact with its text
   rows[0].also!.go()
   expect(decided).toEqual([['mem_two', true], ['mem_one', false]])
   // The team's own rules and the switches follow.
-  expect(p.sections.at(-1)?.label).toBe('How your Inhouse agent learns')
+  expect(p.sections.at(-1)?.label).toBe('How team rules are saved')
 })
 
 it('no section with nothing waiting, for someone without approveMemory, or before the list is read', () => {
   const labels = (p: ReturnType<typeof page>) => p.sections.map(s => s.label)
-  expect(labels(page({ waiting: list([]) }))).not.toContain('Waiting for your OK')
-  expect(labels(page({ waiting: list(WAITING) }, false))).not.toContain('Waiting for your OK')
-  expect(labels(page({ waiting: list([], { status: 'refused' }) }))).not.toContain('Waiting for your OK')
-  expect(labels(page({ waiting: list([], { status: 'unread' }) }))).not.toContain('Waiting for your OK')
-  expect(labels(page())).not.toContain('Waiting for your OK')
+  expect(labels(page({ waiting: list([]) }))).not.toContain('Pending approval')
+  expect(labels(page({ waiting: list(WAITING) }, false))).not.toContain('Pending approval')
+  expect(labels(page({ waiting: list([], { status: 'refused' }) }))).not.toContain('Pending approval')
+  expect(labels(page({ waiting: list([], { status: 'unread' }) }))).not.toContain('Pending approval')
+  expect(labels(page())).not.toContain('Pending approval')
 })
 
 it('a row whose decision is on its way waits (busy); the others do not', () => {
@@ -74,8 +74,8 @@ it('a row whose decision is on its way waits (busy); the others do not', () => {
 it('a failed read says so, with Retry, in the section', () => {
   let retried = 0
   const p = page({ waiting: list([], { status: 'failed', retry: () => { retried++ } }) })
-  expect(p.sections[0].label).toBe('Waiting for your OK')
-  expect(p.sections[0].rows.map(r => [r.title, r.kind, r.value, r.can])).toEqual([["Couldn't load what waits for your OK.", 'button', 'Retry', 'approveMemory']])
+  expect(p.sections[0].label).toBe('Pending approval')
+  expect(p.sections[0].rows.map(r => [r.title, r.kind, r.value, r.can])).toEqual([["Couldn't load pending rules.", 'button', 'Retry', 'approveMemory']])
   p.sections[0].rows[0].onClick!()
   expect(retried).toBe(1)
   expect(p.sections[0].rows[0].busy).toBe(false)
@@ -90,5 +90,5 @@ it('a waiting fact with a review note shows the note before the source', () => {
 })
 
 it('the demo page is as before: no waiting section, and the sections are the team groups then the switches', () => {
-  expect(page().sections.map(s => s.label)).toEqual([...agent.read().memory.team.map(g => g.group), 'How your Inhouse agent learns'])
+  expect(page().sections.map(s => s.label)).toEqual([...agent.read().memory.team.map(g => g.group), 'How team rules are saved'])
 })

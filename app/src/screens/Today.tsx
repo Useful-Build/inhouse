@@ -10,14 +10,12 @@
 // Once settled, the space above the group is frozen: a card that arrives mid-visit shows under the composer, so nothing
 // moves while someone types. The phone keeps one top-aligned column.
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { agent, demo, type Instant, type Problem } from '../agent'
+import { agent, type Instant, type Problem } from '../agent'
 import type { TodaySummary } from '../../shared/contract/today'
 import { Composer } from '../components/Composer'
-import { askForTool } from '../lib/product-flow'
 import { daysBefore, fmtCount, fmtMoney, hasAmount, majorOf, partOfDay, type Display } from '../lib/format'
 import { display, nowOf } from '../state/display'
 import { FIRST_DAY_LISTS, flags, listState, todayListsRead } from '../state/derive'
-import { useCan } from '../state/can'
 import { useCtx, useUi } from '../state/store'
 import { FIGURE_QUESTIONS, type SampleSet } from '../state/sample-questions'
 import { useClearDoneSetup, useSetupHidden, setSetupHidden } from '../state/setup-hidden'
@@ -32,13 +30,12 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/compon
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 import { escapeClosesMenuOnly } from '../ui/dialogs'
-import { Button, CardGrid, EmptyState, Icon, IconButton, InhouseMark, LogoTile, MenuItem, SectionHeader } from '../ui'
+import { Button, EmptyState, Icon, IconButton, InhouseMark, LogoTile, MenuItem, SectionHeader } from '../ui'
 import { PromptBento, RoutineCard } from '../ui/PromptBento'
 import { TAP } from '../ui/fields'
 import { ListGate } from '../ui/list-state'
 import { isUrgent } from '../ui/severity'
 import { gateOf } from './list-gate'
-import { CHAT_FORBIDDEN } from './chat/notes'
 import { prefersReducedMotion } from './chat/reveal'
 
 /** What each of Today's lists holds, for its error. */
@@ -50,17 +47,18 @@ export function Today() {
   const ctx = useCtx()
   const phone = useUi(s => s.phone)
   const scenario = useUi(s => s.scenario)
-  const canChat = useCan('chat')
   const d = display()
   const now = nowOf()
   const f = flags(ctx)
   const me = ctx.data.meta.currentUser.id
   const setupHidden = useSetupHidden(me)
   const admin = useSyncExternalStore(agent.subscribe, () => agent.me()?.can.invite === true)
+  // Whoever may connect a tool on Tools (the same answer Tools reads) gets Connect on the store step.
+  const connects = useSyncExternalStore(agent.subscribe, () => agent.me()?.can.editTechnical === true)
   const waiting = useWaiting(ctx)
 
   const findings = todayFindings(ctx)
-  const steps = setupSteps(ctx, { now, d, admin, requested: !!ctx.agent.requestedTools[STORE] })
+  const steps = setupSteps(ctx, { now, d, admin })
   // Today stands on three lists: what the check found, the tools and the routines. One that failed shows its own error
   // (never a quiet day or day one), unless there are findings to show anyway.
   const failing = FIRST_DAY_LISTS.find(k => !['ready', 'loading'].includes(listState(ctx.data, k))) ?? null
@@ -126,9 +124,7 @@ export function Today() {
     for (const el of all) el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(0.2, 0, 0, 1)' })
   }, [setupHidden, topPx, settled])
 
-  const composer = canChat
-    ? <Composer variant="today" showToolsLabel={!phone} docked={docked} />
-    : <p data-no-chat role="note" className="m-0 box-border w-full max-w-chat-column rounded-2xl border border-border bg-card px-4.5 py-3.5 text-left text-base text-foreground-3">{CHAT_FORBIDDEN}</p>
+  const composer = <Composer variant="today" showToolsLabel={!phone} docked={docked} />
 
   const box = 'mx-auto box-border w-full max-w-page-wide flex-none px-(--app-pad-x)'
   return (
@@ -152,7 +148,7 @@ export function Today() {
         </div>
       </div>
       <div data-today-part className={cn(box, docked ? 'pb-4' : 'order-4', phone && 'pb-14')}>
-        <TodayContent kind={kind} failing={failing} findings={findings} steps={steps} setupHidden={setupHidden} onHide={() => toggleSetup(true)} summary={summary} canChat={canChat} now={now} d={d} />
+        <TodayContent kind={kind} failing={failing} findings={findings} steps={steps} connects={connects} setupHidden={setupHidden} onHide={() => toggleSetup(true)} summary={summary} now={now} d={d} />
       </div>
       {/* The page fades out under the docked composer; toasts stack above it (data-bottom-dock). */}
       <div data-today-part data-bottom-dock={docked ? '' : undefined}
@@ -222,9 +218,9 @@ function FinishSetup({ left, onShow }: { left: number; onShow: () => void }) {
   )
 }
 
-function TodayContent({ kind, failing, findings, steps, setupHidden, onHide, summary, canChat, now, d }: {
-  kind: TodayKind; failing: typeof FIRST_DAY_LISTS[number] | null; findings: Problem[]; steps: SetupStep[]; setupHidden: boolean; onHide: () => void; summary: TodaySummary | null
-  canChat: boolean; now: number; d: Display
+function TodayContent({ kind, failing, findings, steps, connects, setupHidden, onHide, summary, now, d }: {
+  kind: TodayKind; failing: typeof FIRST_DAY_LISTS[number] | null; findings: Problem[]; steps: SetupStep[]; connects: boolean; setupHidden: boolean; onHide: () => void; summary: TodaySummary | null
+  now: number; d: Display
 }) {
   const ctx = useCtx()
   const { ask, newChat } = useUi.getState()
@@ -240,13 +236,13 @@ function TodayContent({ kind, failing, findings, steps, setupHidden, onHide, sum
   // claim made from the unread list.
   if (kind === 'cards') return <>
     {failing && <div className={cn(COLUMN, 'mt-7')}><ListGate {...gateOf(ctx.data, failing)} what={LIST_WORDS[failing]} /></div>}
-    <FindingCards findings={findings} canChat={canChat} />
+    <FindingCards findings={findings} />
   </>
 
-  const tryAsking = canChat && <TryAsking samples={samples} onAsk={q => { void ask(q) }} onRoutine={t => newChat(t)} />
+  const tryAsking = <TryAsking samples={samples} onAsk={q => { void ask(q) }} onRoutine={t => newChat(t)} />
   if (kind === 'setup') {
     return <>
-      {!setupHidden && <div className={cn(COLUMN, 'mt-7')}><Checklist steps={steps} onHide={onHide} /></div>}
+      {!setupHidden && <div className={cn(COLUMN, 'mt-7')}><Checklist steps={steps} connects={connects} onHide={onHide} /></div>}
       {tryAsking}
     </>
   }
@@ -254,7 +250,7 @@ function TodayContent({ kind, failing, findings, steps, setupHidden, onHide, sum
   // agent has them; else the sample questions. Never an empty figure, a zero or an "unavailable" box.
   return <>
     {aside > 0 && <div className={cn(COLUMN, 'mt-7')}><EmptyState>Every card is set aside for today. Activity lists them, each with Undo.</EmptyState></div>}
-    {summary && canChat
+    {summary
       ? <Figures summary={summary} samples={samples} now={now} d={d} onAsk={q => { void ask(q) }} onRoutine={t => newChat(t)} />
       : tryAsking}
   </>
@@ -273,14 +269,14 @@ function TryAsking({ samples, onAsk, onRoutine }: { samples: SampleSet; onAsk: (
 function Loading({ checking }: { checking: boolean }) {
   const readDone = useCtx().data.tools
   return (
-    <div className="mt-7">
+    <div className={cn(COLUMN, 'mt-7')}>
       {/* The demo's Loading scenario is the morning check itself; in the product the lists are only being read (U-03). */}
       {checking
         ? <SectionHeader icon={<InhouseMark size={16} />} title="Reading your tools" count={`${readDone.readDone} of ${readDone.connected.length} done`} className="mb-3" />
         : <p role="status" data-list-loading className="sr-only">Loading</p>}
-      <CardGrid size="wide" aria-hidden="true">
+      <div aria-hidden="true" className="flex flex-col gap-3">
         {SKELETON_WIDTHS.map(w => (
-          <div key={w} className="box-border flex min-h-47.5 flex-col gap-2.5 rounded-2xl border border-border bg-card p-4.5">
+          <div key={w} className="box-border flex min-h-38.75 flex-col gap-2.5 rounded-2xl border border-border bg-card pt-3.5 pr-3.5 pb-3 pl-4.5">
             <Skeleton className="h-2.5 w-18 animate-none rounded-sm" />
             <Skeleton className={`h-3.5 animate-none rounded-sm bg-fill-hover ${w}`} />
             <Skeleton className="h-2.5 w-31/50 animate-none rounded-sm" />
@@ -288,19 +284,19 @@ function Loading({ checking }: { checking: boolean }) {
             <Skeleton className="h-4.5 w-21 animate-none rounded-sm bg-fill-hover" />
           </div>
         ))}
-      </CardGrid>
+      </div>
     </div>
   )
 }
 
 /** What the morning check found: one list, urgent first, then newest. Ask Inhouse asks about the finding's own facts. */
-function FindingCards({ findings, canChat }: { findings: Problem[]; canChat: boolean }) {
+function FindingCards({ findings }: { findings: Problem[] }) {
   const phone = useUi(s => s.phone)
   const { openProblem, ask, setAside } = useUi.getState()
   const tap = phone ? TAP : undefined
   const ids = findings.map(p => p.id)
   return (
-    <CardGrid size="wide" className="mt-5">
+    <div className={cn(COLUMN, 'flex flex-col', phone ? 'mt-5 gap-4' : 'mt-7 gap-3')}>
       {findings.map(p => {
         const urgent = isUrgent(p.sev)
         const amount = hasAmount(p.cost) ? fmtMoney(p.cost, display()) : null
@@ -309,9 +305,9 @@ function FindingCards({ findings, canChat }: { findings: Problem[]; canChat: boo
         return (
           // The title is the card's one link: its ::after stretches over the card, and the card's other buttons sit above it.
           <article key={p.id} data-finding={p.id} className="today-card relative flex cursor-pointer flex-col rounded-2xl bg-card shadow-card transition focus-within:shadow-float hover:shadow-float" aria-label={p.title}>
-            <div className="flex flex-1 flex-col pt-4 pr-4 pl-5.5">
-              <div className="flex min-h-7 items-center gap-2">
-                {urgent && <Badge variant="destructive" size="lg">Urgent</Badge>}
+            <div className={cn('flex flex-col', phone ? 'flex-1 pt-4 pr-4 pl-5.5' : 'pt-3.5 pr-3.5 pb-3 pl-4.5')}>
+              <div className={cn('flex items-center gap-2', phone ? 'min-h-7' : 'min-h-6')}>
+                {urgent && <Badge variant="destructive" size={phone ? 'lg' : undefined}>Urgent</Badge>}
                 <span className="flex-1 text-sm font-medium text-foreground-3">{p.area}</span>
                 {p.logos.length > 0 && (
                   <span className="mr-1 flex flex-none">
@@ -334,49 +330,58 @@ function FindingCards({ findings, canChat }: { findings: Problem[]; canChat: boo
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
-              <button type="button" onClick={open}
-                className="mt-3 mr-1.5 block cursor-pointer rounded-xs text-left text-xl leading-snug font-semibold tracking-card after:absolute after:inset-0 after:rounded-2xl">{p.title}</button>
-              <div className="mt-1.5 mr-1.5 text-base text-pretty text-foreground-3">{p.sub}</div>
-              {/* The space sits above the amount, so amounts and bottom blocks line up across a row. */}
-              <div className="min-h-3.5 flex-1" />
-              <div className="flex flex-wrap items-baseline gap-x-2 pb-4">
-                {/* A card with no money at stake (an item the check couldn't put a value on) shows no amount. */}
-                {amount && <span className="text-2xl leading-none font-semibold tracking-stat tabular-nums">{amount}</span>}
-                <span className="text-sm text-pretty text-muted-foreground">{p.costNote}</span>
-              </div>
+              {phone ? (
+                <>
+                  {/* The phone keeps its stacked card: title, sub, then the amount and its note (decision 0031). */}
+                  <button type="button" onClick={open}
+                    className="mt-3 mr-1.5 block cursor-pointer rounded-xs text-left text-xl leading-snug font-semibold tracking-card after:absolute after:inset-0 after:rounded-2xl">{p.title}</button>
+                  <div className="mt-1.5 mr-1.5 text-base text-pretty text-foreground-3">{p.sub}</div>
+                  <div className="min-h-3.5 flex-1" />
+                  <div className="flex flex-wrap items-baseline gap-x-2 pb-4">
+                    {amount && <span className="text-2xl leading-none font-semibold tracking-stat tabular-nums">{amount}</span>}
+                    <span className="text-sm text-pretty text-muted-foreground">{p.costNote}</span>
+                  </div>
+                </>
+              ) : (
+                <div className="mt-1.5 mr-1.5 flex items-baseline gap-6">
+                  <div className="min-w-0 flex-1">
+                    <button type="button" onClick={open}
+                      className="block cursor-pointer rounded-xs text-left text-lg leading-card font-semibold tracking-card after:absolute after:inset-0 after:rounded-2xl">{p.title}</button>
+                    <div className="mt-0.5 text-base text-pretty text-foreground-3">{p.sub}</div>
+                  </div>
+                  <div className="flex max-w-40 flex-none flex-col items-end text-right">
+                    {/* A card with no money at stake (an item the check couldn't put a value on) shows no amount. */}
+                    {amount && <span className="text-xl leading-card font-semibold tracking-stat tabular-nums">{amount}</span>}
+                    <span className="mt-0.5 text-sm text-pretty text-muted-foreground">{p.costNote}</span>
+                  </div>
+                </div>
+              )}
             </div>
-            <div className={cn('mx-2 mb-2 flex gap-3 rounded-xl bg-muted p-3.5', phone ? 'flex-col' : 'items-center')}>
-              {/* At least two lines tall on desktop, so footers in a grid row line up whether the suggestion wraps or not. No
-                  text is cut: a longer suggestion makes the footer taller. */}
-              <div className={cn('flex min-w-0 flex-1 gap-1.5 text-sm text-foreground-3', phone ? 'items-start' : 'min-h-today-status items-center')}>
+            <div className={cn('flex gap-3 bg-muted', phone ? 'mx-2 mb-2 flex-col rounded-xl p-3.5' : 'mx-1.5 mb-1.5 items-center rounded-lg py-2 pr-2 pl-3')}>
+              {/* No text is cut: a suggestion that wraps makes the footer taller. */}
+              <div className={cn('flex min-w-0 flex-1 gap-1.5 text-sm text-foreground-3', phone ? 'items-start' : 'items-center')}>
                 <Icon name="lightbulb" size={15} weight={400} />
                 <span className="min-w-0 flex-1 text-pretty">Suggested: {p.next}</span>
               </div>
               {/* Ink marks the cards that can't wait (the Urgent ones): the rest take the outline button, so the page says where to start. */}
-              {canChat && <Button variant={urgent ? 'primary' : 'outline'} className={cn('relative z-raised', phone && 'self-start', tap)} aria-label={`Ask Inhouse about ${p.title}`} onClick={askAbout}>Ask Inhouse</Button>}
+              <Button variant={urgent ? 'primary' : 'outline'} className={cn('relative z-raised', phone && 'self-start', tap)} aria-label={`Ask Inhouse about ${p.title}`} onClick={askAbout}>Ask Inhouse</Button>
             </div>
           </article>
         )
       })}
-    </CardGrid>
+    </div>
   )
 }
 
 /** Day one: connect the store, its first check, and (for an admin) the team. Hide setup tucks it under the greeting. */
-function Checklist({ steps, onHide }: { steps: SetupStep[]; onHide: () => void }) {
+export function Checklist({ steps, connects, onHide }: { steps: SetupStep[]; connects: boolean; onHide: () => void }) {
   const ctx = useCtx()
-  const { openSettings, showToast, clearToast } = useUi.getState()
+  const { openSettings, openTool } = useUi.getState()
   const current = steps.find(s => s.state !== 'done')?.key
   const storeName = ctx.data.tools.details[STORE]?.name ?? 'Shopify'
-  const canRequest = useCan('teamRequest')
-  const request = () => askForTool({
-    product: demo === null,
-    request: () => agent.requestTool(STORE, true),
-    say: () => showToast(`Request sent to your Inhouse team: connect ${storeName}`, { undo: () => { void agent.requestTool(STORE, false); clearToast() } }),
-  })
+  // Whoever may connect tools does it on the store's Tools page; anyone else is told who can.
   const action = (s: SetupStep): ReactNode => {
-    if (s.key === 'store' && s.state === 'todo') return canRequest ? <Button onClick={request}>Request {storeName}</Button> : null
-    if (s.key === 'store' && s.state === 'requested') return <Button variant="requested" disabled><Icon name="check" size={17} />Requested</Button>
+    if (s.key === 'store' && s.state === 'todo') return connects ? <Button onClick={() => openTool(STORE)}>Connect {storeName}</Button> : null
     if (s.key === 'team' && s.state === 'todo') return <Button variant="outline" onClick={() => openSettings('team-members')}>Invite people</Button>
     return s.note && <span className="text-sm whitespace-nowrap text-muted-foreground">{s.note}</span>
   }
@@ -401,8 +406,7 @@ function Checklist({ steps, onHide }: { steps: SetupStep[]; onHide: () => void }
                 {s.optional && <span className="inline-flex h-5 items-center rounded-full border border-input px-1.75 text-2xs font-strong text-muted-foreground">Optional</span>}
               </span>
               <span className="mt-0.5 block text-sm text-pretty text-muted-foreground">{s.text}</span>
-              {/* A member who may not ask the team has no button here: the way forward is an admin. */}
-              {s.key === 'store' && s.state === 'todo' && !canRequest && <span data-setup-note className="mt-0.5 block text-sm text-foreground-2">Ask an admin to connect {storeName}.</span>}
+              {s.key === 'store' && s.state === 'todo' && !connects && <span data-setup-note className="mt-0.5 block text-sm text-foreground-2">Ask an admin to connect {storeName}.</span>}
             </span>
             {action(s)}
           </li>

@@ -49,17 +49,17 @@ export const STATES: UiState[] = [
   page_('act-settings-general', 'Normal', '#/settings/you-general', 'Profile', true),
   page_('act-settings-memory', 'Normal', '#/settings/team-memory', 'Suppliers'),
   page_('act-settings-audit', 'Normal', '#/settings/team-audit', 'Audit log'),
-  page_('act-settings-data', 'Normal', '#/settings/team-data', 'Where your data stays'),
-  page_('act-first-day', 'First day', '#/today', "Let's get your agent ready."),
+  page_('act-settings-data', 'Normal', '#/settings/team-data', 'Data storage'),
+  page_('act-first-day', 'First day', '#/today', "Let's get your Inhouse agent ready."),
   // Today redesign, build 1: day one with the checklist hidden, the quiet day's figures, and a check that didn't finish.
   page_('act-setup-hidden', 'Setup hidden', '#/today', 'Finish setup', true),
   page_('act-quiet-day', 'Quiet day', '#/today', 'Orders waiting to ship', true),
   page_('act-check-failed', 'Check failed', '#/today', 'Run the check again', true),
   page_('act-loading', 'Loading', '#/today', 'Reading your tools'),
-  page_('act-cap-today', 'Cap reached', '#/today', 'Spending cap reached.'),
+  page_('act-cap-today', 'Cap reached', '#/today', 'Spending limit reached.'),
   page_('act-today', 'Normal', '#/today', '3 things need you today.', true),
-  // The agent's action cards (the demo's batch and a teammate's refund) sit above the drafts, under Needs your OK.
-  page_('act-approvals', 'Normal', '#/approvals', 'Needs your OK', true),
+  // The agent's action cards (the demo's batch and a teammate's refund) sit above the drafts, under Needs your approval.
+  page_('act-approvals', 'Normal', '#/approvals', 'Needs your approval', true),
   // Nothing waits: one line and the way back to Today.
   page_('act-approvals-empty', 'Quiet day', '#/approvals', 'Nothing is waiting for you.', true),
   page_('act-library', 'Normal', '#/library', 'All files', true),
@@ -122,15 +122,6 @@ export const STATES: UiState[] = [
     },
   },
   {
-    name: 'pop-team-bug', scenario: 'Normal', hash: '#/today', ready: 'Good morning, Sam.', a11y: true,
-    act: async page => {
-      // Report a bug left the account menu; the palette keeps it, and the window opens on that type.
-      await page.keyboard.press('ControlOrMeta+k')
-      await page.getByRole('dialog', { name: 'Search' }).getByRole('option', { name: 'Report a bug' }).click()
-      await expect(page.getByText('Your Inhouse team')).toBeVisible()
-    },
-  },
-  {
     name: 'chat-empty', scenario: 'Normal', hash: '#/today', ready: 'Good morning, Sam.',
     act: async page => {
       await (await sidebar(page)).getByRole('button', { name: 'New chat' }).click()
@@ -138,7 +129,7 @@ export const STATES: UiState[] = [
     },
   },
   {
-    name: 'pop-problem-panel', scenario: 'Normal', hash: '#/approvals', ready: 'Needs your OK', a11y: true,
+    name: 'pop-problem-panel', scenario: 'Normal', hash: '#/approvals', ready: 'Needs your approval', a11y: true,
     act: async page => {
       // The payout's post to #ops-alerts in Slack, from its draft's About row on Approvals (drafts left Today in its redesign).
       await page.locator('main [data-about]').filter({ hasText: 'Amazon paid out $1,240 less than expected' }).click()
@@ -156,7 +147,7 @@ export const STATES: UiState[] = [
     // Today once every draft is approved and sent: every card muted (text-done). The approvals are made on the
     // Approvals page under a paused clock, which then runs past the 10-second send hold and its notices, so no toast
     // or "going out" line is left to race the screenshot.
-    name: 'act-today-approved', scenario: 'Normal', hash: '#/approvals', ready: 'Needs your OK', a11y: true,
+    name: 'act-today-approved', scenario: 'Normal', hash: '#/approvals', ready: 'Needs your approval', a11y: true,
     act: async page => {
       // A fixed, believable stamp on every run: the demo clock reads 8:00 AM plus the time since the demo started
       // (saved at the first load). The page clock is set back to that moment and held, so every approval says
@@ -208,10 +199,10 @@ export const STATES: UiState[] = [
       await other.click()
       await expect(other).toHaveAttribute('aria-checked', 'false')
       await pointerAway(page)
-      await page.getByRole('combobox', { name: /^How hard it thinks: Smart/ }).focus()
+      await page.getByRole('combobox', { name: /^Thinking effort: Smart/ }).focus()
       await page.keyboard.press('Tab')
       await expect(page.getByRole('switch', { name: 'Smart: the team can use this model' })).toBeFocused()
-      await expect(page.getByRole('tooltip').filter({ hasText: 'This is the default model' }).first()).toBeVisible()
+      await expect(page.getByRole('tooltip').filter({ hasText: 'Choose another default model' }).first()).toBeVisible()
     },
   },
   {
@@ -285,13 +276,13 @@ export const STATES: UiState[] = [
   page_('act-approvals-loading', 'Loading', '#/approvals', 'Answer questions and review actions', true),
   page_('act-channel-slack', 'Normal', '#/tools/slack', 'Connected · Nov 2', true),
   // The demo catch-up's PR 1: the ask cards in their chat (a Needs a check, Allow once and Always allow, Always allow
-  // first), and Settings > Always allowed with the seeded permissions.
+  // first), and Settings > Auto-approvals with the seeded permissions.
   page_('act-chat-order-tags', 'Normal', '#/chats/order-tags', 'Post to #ops-alerts in Slack', true),
-  page_('act-settings-permissions', 'Normal', '#/settings/you-permissions', 'Done without asking', true),
-  // The demo catch-up's PR 3: What the agent can do, the Slack page with its disclosure, the chats for the other write
+  page_('act-settings-permissions', 'Normal', '#/settings/you-permissions', 'Allowed without asking', true),
+  // The demo catch-up's PR 3: Actions and limits, the Slack page with its disclosure, the chats for the other write
   // cards (a batch that partly went out, a draft order, a refused stock call with its reduction, an order note).
   // Approvals above now carries the two questions; the member's view is checked in src/agent/mock.questions-ceiling.test.ts.
-  page_('act-settings-ceiling', 'Normal', '#/settings/team-ceiling', 'Actions in your tools', true),
+  page_('act-settings-ceiling', 'Normal', '#/settings/team-ceiling', 'Add tags to orders', true),
   page_('act-settings-slack', 'Normal', '#/settings/team-slack', 'Alerts channel', true),
   // Stage 2 (A1, A2, A3; mockups 1B, 2B, 3A + 3C). A skill's page with the sharing switch (an admin reading Priya's private
   // skill), the question before sharing it, the Inhouse agent page with its websites list and a pasted link, and the Spending
@@ -321,7 +312,7 @@ export const STATES: UiState[] = [
     },
   },
   {
-    name: 'act-settings-websites', scenario: 'Normal', hash: '#/settings/team-agent', ready: 'Websites it may read', a11y: true,
+    name: 'act-settings-websites', scenario: 'Normal', hash: '#/settings/team-agent', ready: 'Allowed websites', a11y: true,
     settings: { 't:webfetch': 'northlineoutdoor.com\nups.com\nfedex.com\noutdoorretailer.com' },
     act: async page => {
       const field = page.getByRole('main').getByRole('textbox', { name: 'Add a website', exact: true })
@@ -335,33 +326,33 @@ export const STATES: UiState[] = [
   },
   {
     name: 'act-settings-spend', scenario: 'Normal', hash: '#/settings/team-spend', ready: 'spent in', a11y: true,
-    settings: { 's:cap': '$250', 's:cap_ceiling': '$500' },
+    settings: { 's:cap': '$250' },
     act: async page => {
-      const cap = page.getByRole('main').getByRole('textbox', { name: 'Monthly cap', exact: true })
+      const cap = page.getByRole('main').getByRole('textbox', { name: 'Monthly spending limit', exact: true })
       if (!(await cap.count())) return
-      await cap.fill('$800')
+      await cap.fill('$400')
       await cap.blur()
-      await expect(page.getByRole('main').getByText("That's over your plan's $500")).toBeVisible()
+      await expect(page.getByRole('main').locator('[data-spend-bar]')).toContainText(/Monthly limit\s*\$400/)
     },
   },
   page_('act-chat-loyalty-tags', 'Normal', '#/chats/loyalty-tags', 'Sent. 447 of 450 went out', true),
   page_('act-chat-draft-orders', 'Normal', '#/chats/draft-orders', 'Create a draft order of 12 items', true),
   page_('act-chat-stock-fixes', 'Normal', '#/chats/stock-fixes', 'Remove 40 units of stock from item 8012', true),
   page_('act-chat-order-note', 'Normal', '#/chats/order-note', 'came from the order, not from you', true),
-  // Stage 1 M4-U2b (D3: the demo shows what a brand's people see): the changed tool's page (one notice), the Admin's step, the card for a
+  // Stage 1 M4-U2b (D3: the demo shows what a brand's people see): the changed tool's page (one notice), one being set up, the card for a
   // write on an unreviewed tool in its chat, that chat's steps with a script's step opened, and what the demo says when it couldn't
   // read the tools connected by address. The Tools list above (act-tools) lists both tools.
   page_('act-tool-larkdesk', 'Normal', '#/tools/mcp:larkdesk', "One tool changed, so it's hidden", true),
-  page_('act-tool-ledgerline', 'Normal', '#/tools/mcp:ledgerline', 'Sign in to finish connecting', true),
-  page_('act-chat-ticket-refund', 'Normal', '#/chats/ticket-refund', "hasn't reviewed this tool yet", true),
+  page_('act-tool-ledgerline', 'Normal', '#/tools/mcp:ledgerline', 'Finish connecting Ledgerline', true),
+  page_('act-chat-ticket-refund', 'Normal', '#/chats/ticket-refund', "hasn't reviewed this custom tool yet", true),
   {
-    name: 'act-chat-ticket-refund-steps', scenario: 'Normal', hash: '#/chats/ticket-refund', ready: "hasn't reviewed this tool yet", a11y: true,
+    name: 'act-chat-ticket-refund-steps', scenario: 'Normal', hash: '#/chats/ticket-refund', ready: "hasn't reviewed this custom tool yet", a11y: true,
     act: async page => {
       await page.getByRole('log', { name: 'Conversation' }).locator('[data-steps] > button').click()
       await expect(page.getByRole('log', { name: 'Conversation' }).locator('[data-steps]')).toContainText('Running a script')
     },
   },
-  page_('act-tool-disconnected-unreadable', 'Tool disconnected', '#/tools', "couldn't read the tools connected by address"),
+  page_('act-tool-disconnected-unreadable', 'Tool disconnected', '#/tools', "couldn't read your custom tools"),
 ]
 
 /** Opens a state from a clean demo: a fixed theme, no agent-mark animation, no dot sweep. */

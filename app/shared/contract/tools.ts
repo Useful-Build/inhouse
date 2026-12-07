@@ -7,14 +7,13 @@ import { ConnectionIdSchema, ConnectionPathSchema, ConnectionStateSchema } from 
 /**
  * A tool connected by address, as its page
  * reads it. `state`: the hub's word ("Sign in again", "Needs a new key"). `changed`: how many of its confirmed tools
- * are hidden because they changed ("Tools changed"). `adminMaySignIn` with a waiting state: an Admin's step.
+ * are hidden because they changed ("Tools changed").
  */
 export const ToolConnectionDetailSchema = z.object({
   id: ConnectionIdSchema,
   state: ConnectionStateSchema,
   path: ConnectionPathSchema,
   trusted: z.boolean(),
-  adminMaySignIn: z.boolean(),
   changed: z.number().int().min(0),
 })
 export type ToolConnectionDetail = z.infer<typeof ToolConnectionDetailSchema>
@@ -29,7 +28,7 @@ export const ToolDetailSchema = z.object({
   run: z.string(),
   conn: z.string(),
   site: z.string(),
-  /** When the Inhouse team connected it. Missing while it is being connected. */
+  /** When an Admin connected it. Missing while it is being connected. */
   since: InstantSchema.optional(),
   /** A tool being connected: when it goes live. */
   liveBy: InstantSchema.optional(),
@@ -37,11 +36,11 @@ export const ToolDetailSchema = z.object({
   accountId: z.string().optional(),
   /** The member id of who connected it. */
   connectedBy: z.string().optional(),
-  /** The Inhouse team can disconnect it here (OAuth tools only; a tool set up in the deployment's config can't be). */
+  /** An Admin can disconnect it here (OAuth tools only; a tool set up in the deployment's config can't be). */
   canDisconnect: z.boolean().optional(),
   /** The last disconnect couldn't revoke the tool's access at its source: the team removes the app there too. */
   revokeFailed: z.boolean().optional(),
-  /** The Inhouse team paused it: still connected, not read. */
+  /** An Admin paused it: still connected, not read. */
   paused: z.boolean().optional(),
   /** Its first login failed and it was never connected (so it isn't in `connected`): when, from the hub's error. */
   loginFailedAt: InstantSchema.optional(),
@@ -57,7 +56,7 @@ export type ToolDetail = z.infer<typeof ToolDetailSchema>
 
 export const CatalogToolSchema = z.object({
   k: z.string(), name: z.string(), desc: z.string(), need: StageIndexSchema.optional(),
-  /** The hub's account id, on a tool the Inhouse team can connect here. The client sends it to the connect route. */
+  /** The hub's account id, on a tool an Admin can connect here. The client sends it to the connect route. */
   accountId: z.string().optional(),
 })
 export type CatalogTool = z.infer<typeof CatalogToolSchema>
@@ -85,7 +84,7 @@ export type ToolChannel = z.infer<typeof ToolChannelSchema>
 /** A connected tool the agent can't read now: its login failed (`disconnected`) at `since`. */
 export const ToolConnectionSchema = z.object({ status: z.literal('disconnected'), since: InstantSchema })
 
-/** A tool the Inhouse team is setting up: when it should connect, counted in the brand's days from today. */
+/** A tool an Admin is setting up: when it should connect, counted in the brand's days from today. */
 export const ToolSetupSchema = z.object({ due: z.enum(['today', 'tomorrow', 'this-week']) })
 export type ToolSetup = z.infer<typeof ToolSetupSchema>
 
@@ -107,7 +106,7 @@ export const ToolsDataSchema = z.object({
   /** Connected tools the agent can't read now, by key, with since when. A tool not listed reads as `connected` says. */
   connection: z.record(z.string(), ToolConnectionSchema),
   /**
-   * Before the first tool is live: the tools the Inhouse team is setting up, by key, each with when it should connect.
+   * Before the first tool is live: the tools being set up, by key, each with when it should connect.
    * Every key is in `beingConnected`, which gives their order. Empty once the agent has a tool to read.
    */
   setup: z.record(z.string(), ToolSetupSchema),

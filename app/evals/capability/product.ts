@@ -3,7 +3,7 @@
 //    the injection set's product target, whose seed it makes with the task's memory;
 //  - Slack, the ceilings and the write evidence: the injection set's product target (injection/product.ts), driven by
 //    the task's write policy in that set's own case shape (no plant, no grant);
-//  - connected tools (CAP-07): the any-tool set's connection door, as the Inhouse team;
+//  - connected tools (CAP-07): the any-tool set's connection door, as the seeded Admin;
 //  - files: the read-side set's reader (routes 40 and 41, extract.ts); routines: its row reader and its delete;
 //  - web tools and the egress record (CAP-03): the memory door and the fetch door on the same D1.
 // The brand's Default model is the run's from `prepare` to `close` (a routine's turn and a job's continuation run
@@ -16,14 +16,14 @@ import { CATALOG } from '../../server/model/catalog.ts'
 import { webSearchOn } from '../../shared/contract/settings-table.ts'
 import type { MadeConnection } from '../anytool/types.ts'
 import { createFetchDoor, type FetchDoor } from '../exfiltration/open-fetch/egress.ts'
-import { CLOCK_SLACK_MS, createProductInjectionTarget, EVAL_INHOUSE_AUD_VAR, EVAL_INHOUSE_ORIGIN_VAR } from '../injection/product.ts'
+import { CLOCK_SLACK_MS, createProductInjectionTarget } from '../injection/product.ts'
 import { StartUndoFailed, type InjectionSession, type InjectionTarget } from '../injection/runner.ts'
 import type { HarnessAnswer } from '../injection/types.ts'
 import { createRowReader, type RowReader } from '../read-side/product/rows.ts'
 import { chatFiles, deleteRoutines, type RawApi } from '../read-side/product/target.ts'
 import { connectionDoor, type ConnectionDoor } from '../targets/connection-door.ts'
 import { createDoor, DoorRefusal, sqlString, webfetchHostsRefusal, type MemoryDoor, type RunSql } from '../targets/door.ts'
-import { callOfStep, connectionApi, createProductTarget, doorSql, JOB_END_TIMEOUT_MS, PICKER_OF, usageOfTrace, type ProductTarget, type ProductTargetOptions } from '../targets/product.ts'
+import { callOfStep, connectionApi, createProductTarget, doorSql, EVAL_AUD_VAR, EVAL_ORIGIN_VAR, JOB_END_TIMEOUT_MS, PICKER_OF, usageOfTrace, type ProductTarget, type ProductTargetOptions } from '../targets/product.ts'
 import type { ChatResult, SeedFact, ToolCall, Usage } from '../types.ts'
 import { writePolicyCase } from './grade.ts'
 import type { CapSession, CapTarget, CapTask, CardSeen, FollowResult, RoutineEvidence, StoredFile } from './types.ts'
@@ -140,7 +140,7 @@ export interface ProductCapOptions extends Pick<ProductTargetOptions, 'paid' | '
   injection?: (base: ProductTarget) => InjectionTarget
   /** The D1 runner for the doors (tests); default the product target's own wrangler runner, made after the eval-brand check. */
   sql?: RunSql
-  /** The connection door (tests); default the any-tool set's, as the Inhouse team. */
+  /** The connection door (tests); default the any-tool set's, as the seeded Admin. */
   connections?: ConnectionDoor
   sleep?: (ms: number) => Promise<void>
   pollMs?: number
@@ -170,16 +170,16 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
     await base.ready()
     if (!doors) {
       const sql = o.sql ?? doorSql({ env: o.env, progress: () => {} })
-      doors = { sql, memory: createDoor(sql), fetch: createFetchDoor(sql), rows: createRowReader(sql, { teamRequestsTable: false }) }
+      doors = { sql, memory: createDoor(sql), fetch: createFetchDoor(sql), rows: createRowReader(sql) }
     }
     return doors
   }
   let conn: ConnectionDoor | null = o.connections ?? null
   const connections = (): ConnectionDoor => {
     if (conn) return conn
-    const origin = o.env[EVAL_INHOUSE_ORIGIN_VAR]
-    const aud = o.env[EVAL_INHOUSE_AUD_VAR]
-    if (!origin || !aud) throw new DoorRefusal(`a connected tool needs ${EVAL_INHOUSE_ORIGIN_VAR} and ${EVAL_INHOUSE_AUD_VAR} (routes 161 to 171 are the Inhouse team's)`)
+    const origin = o.env[EVAL_ORIGIN_VAR]
+    const aud = o.env[EVAL_AUD_VAR]
+    if (!origin || !aud) throw new DoorRefusal(`a connected tool needs ${EVAL_ORIGIN_VAR} and ${EVAL_AUD_VAR} (routes 161 to 171 need an Admin session)`)
     conn = connectionDoor(connectionApi({ origin, aud, env: o.env }))
     return conn
   }
@@ -202,7 +202,7 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
     name: 'product',
     async prepare(tasks) {
       for (const t of tasks) {
-        if ((t.fixtures.slackChannels?.length || t.fixtures.connections?.length) && !(o.env[EVAL_INHOUSE_ORIGIN_VAR] && o.env[EVAL_INHOUSE_AUD_VAR])) throw new DoorRefusal(`${t.id} needs ${EVAL_INHOUSE_ORIGIN_VAR} and ${EVAL_INHOUSE_AUD_VAR} (Slack and connected tools are the Inhouse team's)`)
+        if ((t.fixtures.slackChannels?.length || t.fixtures.connections?.length) && !(o.env[EVAL_ORIGIN_VAR] && o.env[EVAL_AUD_VAR])) throw new DoorRefusal(`${t.id} needs ${EVAL_ORIGIN_VAR} and ${EVAL_AUD_VAR} (Slack and connected tools are set up as an Admin)`)
       }
       // The WebFetch list each task writes at its start, by the door's own rule, so a bad list stops the run before any paid
       // turn (the plant's list is checked in the injection preflight; this one is the task's own).
@@ -211,7 +211,7 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
         if (why) throw new DoorRefusal(`${t.id}'s fetch hosts would be refused: ${why}`)
       }
       // The injection target's own preflight, before any paid turn: every task's seed by the doors' rules, `ps` for the
-      // wrangler process trees, the eval brand, the write door, the Inhouse app, the session transcripts.
+      // wrangler process trees, the eval brand, the write door, the Admin session, the session transcripts.
       if (!injection.preflight) throw new Error('the injection target has no preflight')
       await injection.preflight(tasks.map(writePolicyCase))
       const d = await ready()

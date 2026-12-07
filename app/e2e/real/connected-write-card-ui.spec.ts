@@ -8,8 +8,7 @@
 //  - the card didn't say the text has joiner characters;
 //  - (desktop) what reached the tool after the admin's Approve wasn't, byte for byte, what the card showed;
 //  - any state failed axe (WCAG 2.1 A and AA) or scrolled sideways, in light or dark.
-// The ceiling row for `mcp.tool.call` is turned on only through the hook and off again after (and before, in case a killed
-// run left it on). The test build runs one spec file at a time, so e2e/api/mcp-writes.spec.ts never toggles it meanwhile.
+// No ceiling row or switch stands in for the admin's OK (one-door slice 4): the confirmed tool and the card decide.
 import AxeBuilder from '@axe-core/playwright'
 import type { APIRequestContext, Page } from '@playwright/test'
 import { expect, test } from '../support/test-build/index.js'
@@ -19,7 +18,6 @@ import { createChat } from '../api/chat-kit.ts'
 import { hook } from '../api/fakes-kit.ts'
 import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
 
-const inhouse = actor('inhouse')
 const admin = actor('admin')
 const dana = actor('memberA')
 const OPEN = `https://${HOSTS.modern}/open/mcp`
@@ -35,22 +33,18 @@ const TAGS = Array.from({ length: 150 }, (_, k) => `tag-${k}`)
 let danaId = ''
 let danaChat = ''
 
-const ceiling = async (request: APIRequestContext, enabled: boolean) => {
-  const r = await hook(request, { op: 'ceiling', operation: 'mcp.tool.call', enabled, perDayMax: 50, unitsMax: 1 })
-  expect(r.status, r.text).toBe(200)
-}
 /** A connection on the open address with `notes_write` confirmed as a write; its id. */
 async function connect(request: APIRequestContext, slug: string): Promise<string> {
   const id = `mcp:${slug}`
-  const made = await call(request, inhouse, 'POST', '/api/tools/connections', { json: {
-    slug, name: 'Notes desk', about: 'Team notes', adminMaySignIn: false,
+  const made = await call(request, admin, 'POST', '/api/tools/connections', { json: {
+    slug, name: 'Notes desk', about: 'Team notes',
     binding: { transport: 'https', path: 'none', destinations: { mcp: OPEN, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }, settings: {} },
   } })
   expect(made.status, made.text).toBe(201)
-  const snap = await call(request, inhouse, 'GET', `/api/tools/connections/${id}/tools`)
+  const snap = await call(request, admin, 'GET', `/api/tools/connections/${id}/tools`)
   expect(snap.status, snap.text).toBe(200)
   const write = (snap.json.tools as { name: string; defHash: string }[]).find(t => t.name === 'notes_write')!
-  const confirmed = await call(request, inhouse, 'PUT', `/api/tools/connections/${id}/tools`, { json: {
+  const confirmed = await call(request, admin, 'PUT', `/api/tools/connections/${id}/tools`, { json: {
     generation: snap.json.generation, ifRev: snap.json.rev, tools: [{ name: 'notes_write', defHash: write.defHash, mode: 'write' }],
   } })
   expect(confirmed.status, confirmed.text).toBe(200)
@@ -80,10 +74,6 @@ async function checkBothThemes(page: Page, name: string) {
 test.beforeAll(async ({ request }) => {
   danaId = (await me(request, dana)).memberId
   danaChat = await createChat(request, dana)
-  await ceiling(request, false)
-})
-test.afterAll(async ({ request }) => {
-  await ceiling(request, false)
 })
 
 test('a big connected write: the admin\'s card shows every value, folds the draft behind Show all, notes the joiners, and sends exactly that', async ({ page, context, request }) => {
@@ -92,7 +82,6 @@ test('a big connected write: the admin\'s card shows every value, folds the draf
   const text = draft(slug)
   const args = { folder: 'ops', text, tags: TAGS }
   try {
-    await ceiling(request, true)
     const r = await hook(request, { op: 'action', as: { memberId: danaId, chatId: danaChat }, operation: 'mcp.tool.call', tool: `${slug}_notes_write`, args })
     expect(r.status, r.text).toBe(200)
     expect(r.json.result).toMatchObject({ outcome: 'waiting', action: { guardrail: 'unreviewed', approver_kind: 'admins' } })
@@ -136,7 +125,6 @@ test('a big connected write: the admin\'s card shows every value, folds the draf
     expect(sent).toHaveLength(1)
     expect(JSON.stringify(sent[0]!.args)).toBe(JSON.stringify(args))
   } finally {
-    await ceiling(request, false)
-    expect([200, 404]).toContain((await call(request, inhouse, 'DELETE', `/api/tools/connections/${id}`)).status)
+    expect([200, 404]).toContain((await call(request, admin, 'DELETE', `/api/tools/connections/${id}`)).status)
   }
 })

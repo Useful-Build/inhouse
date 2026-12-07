@@ -15,7 +15,6 @@ import { FAIL } from '../../../shared/contract/chat-codes'
 import { cn } from '@/lib/utils'
 import { AgentMark, Button, Icon } from '../../ui'
 import { useOpenChatMessages } from './open-messages'
-import { useCan } from '../../state/can'
 import { cancelFocus, jobShown, takeStored } from './job-status'
 import type { CancelFocus, StoredJob } from './job-status'
 import type { ChatView } from './view'
@@ -51,10 +50,8 @@ export function JobStatus({ chatId, view }: { chatId: string | null; view: ChatV
   const jobKnown = live !== null || (stored?.chatId === chatId && stored.job !== null)
   const limitEnds = view ? Object.values(view.turns).filter(t => t.state === 'interrupted' || (t.state === 'failed' && (t.failure === FAIL.maxTurns || t.failure === FAIL.turnBudget))).length : 0
   const liveKey = jobKnown ? `${live?.jobId ?? ''}:${live?.state ?? ''}:${view?.live ?? ''}:${view?.openRuns.length ?? 0}` : `none:${limitEnds}`
-  // Route 100 is a brand person's (U-12): the Inhouse team's client never asks it.
-  const canRead = useCan('chat')
   useEffect(() => {
-    if (chatId === null || !canRead) return
+    if (chatId === null) return
     let gone = false
     const started = epoch.current
     const fresh = () => !gone && started === epoch.current
@@ -66,7 +63,7 @@ export function JobStatus({ chatId, view }: { chatId: string | null; view: ChatV
       },
     )
     return () => { gone = true }
-  }, [chatId, liveKey, reads, canRead])
+  }, [chatId, liveKey, reads])
 
   const shown = chatId === null ? null : jobShown(live, stored?.chatId === chatId ? stored.job : null, messages)
   const running = shown?.kind === 'running'

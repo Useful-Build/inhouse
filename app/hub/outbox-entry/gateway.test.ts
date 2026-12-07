@@ -108,7 +108,6 @@ function shopifyWorld(opts: {
     shopifyWrite: input => core.run(input),
     slackChannelPost: async () => ({ ok: false, error: { code: 'not_configured', message: 'connector not configured' }, sent: 'no' }),
     mcpToolCall: async () => { throw new Error('no MCP write here') },
-    mcpWritesOn: false,
     now: () => now,
   }
   return { store, fake, core, deps, setNow: (ms: number) => { now = ms } }
@@ -192,7 +191,6 @@ describe('WriteGateway MCP arguments', () => {
       shopifyWrite: async () => { throw new Error('no Shopify write here') },
       slackChannelPost: async () => { throw new Error('no Slack write here') },
       mcpToolCall: async input => { sent.push(input); return { ok: true, value: { summary: 'done' }, sent: 'yes' } as never },
-      mcpWritesOn: true,
     }
     return { sent, deps }
   }
@@ -574,7 +572,6 @@ describe('Slack outbox operation (slack.channel.post)', () => {
       shopifyWrite: async () => ({ ok: false, error: { code: 'not_configured', message: 'connector not configured' }, sent: 'no' }),
       slackChannelPost: input => postSlackOutboxAction(stub, input),
       mcpToolCall: async () => { throw new Error('no MCP write here') },
-      mcpWritesOn: false,
     }
     return { w, stub, deps, connectedAtMs }
   }

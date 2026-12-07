@@ -6,21 +6,21 @@
 // Every `export: true` store in the registry declares here how this scope reads it (brand-for-caller.test.ts fails on a store
 // with no policy, or a policy for a store that isn't exported), and `planExport` refuses a store it finds none for:
 // - `whole`: every row or object; brand data the matrix shows every caller of route 95.
-// - `rows`: D1 rows matching `where` (null: none for this caller), each optionally cut by `project`.
-// - `own_objects`: R2 objects under the caller's own `<memberId>` pattern; a person only (the Inhouse team has none).
-// - `own_chat_files`: R2 objects of the caller's own chats (`files/<chatId>/`); a person only.
+// - `rows`: D1 rows matching `where` (null: none for this caller), each optionally cut by `project` (which reads and
+//   drops any `columns` the policy adds to the row).
+// - `own_objects`: R2 objects under the caller's own `<memberId>` pattern.
+// - `own_chat_files`: R2 objects of the caller's own chats (`files/<chatId>/`).
 //
-// Chats: a person's own only (`ownerObject`: routes 22 and 24 give a person their own chats). The Inhouse team gets no
-// chats here: the matrix lets them open a chat one request at a time under a grant, each one audited, but a bulk copy of
-// every member's chats is more than that, so this export is stricter than the matrix there (and for other members'
-// photos, which route 15 serves one at a time).
+// Chats: a person's own only (routes 22 and 24 are personal: they give a person their own chats). Other members'
+// photos stay out too, though route 15 serves them one at a time.
 import { memberRecord } from '../../server/db/members.ts'
 import type { MemberRow } from '../../server/db/members.ts'
 import type { SqlValue } from '../../server/db/sql.ts'
+import { mayReadRoutineTrace } from '../../server/routines/store.ts'
 
-/** Who asked: a person (an Admin) or the Inhouse team under a grant. Route 95's matrix row lets no one else through. */
+/** Who asked: a person (an Admin). Route 95's matrix row lets no one else through. */
 export interface ExportCaller {
-  kind: 'person' | 'inhouse'
+  kind: 'person'
   memberId: string
 }
 
@@ -29,27 +29,45 @@ export interface RowFilter {
   params: SqlValue[]
 }
 
+type Project = (row: Record<string, unknown>, caller: ExportCaller) => Record<string, unknown>
+
 export type CallerPolicy =
   | { kind: 'whole'; why: string }
-  | {
-    kind: 'rows'
-    why: string
-    where: (caller: ExportCaller) => RowFilter | null
-    project?: (row: Record<string, unknown>, caller: ExportCaller) => Record<string, unknown>
-  }
+  | ({ kind: 'rows'; why: string; where: (caller: ExportCaller) => RowFilter | null } & (
+    | { columns?: undefined; project?: Project }
+    /** Extra SELECT columns (SQL, no parameters) computed per row: only with a `project`, which reads and drops them. */
+    | { columns: string; project: Project }
+  ))
   | { kind: 'own_objects'; why: string }
   | { kind: 'own_chat_files'; why: string }
 
-const person = (c: ExportCaller): boolean => c.kind === 'person'
 /** The caller's own chats, as a subquery on one parameter (their member id). */
 export const OWN_CHATS = 'SELECT id FROM chats WHERE owner_id = ?'
 const ownChatRows = (column: string) => (c: ExportCaller): RowFilter | null =>
-  person(c) ? { where: `${column} IN (${OWN_CHATS})`, params: [c.memberId] } : null
+  ({ where: `${column} IN (${OWN_CHATS})`, params: [c.memberId] })
+const everyRow = (): RowFilter => ({ where: '1', params: [] })
+/** The row without the named columns (one door: another person's chat, run and turn ids stay out of an Admin's export). */
+const without = (row: Record<string, unknown>, cols: readonly string[]): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(row).filter(([k]) => !cols.includes(k)))
+/**
+ * Whether the caller may have a routine run's ids, by its routine's creator: route 33's rule (`mayReadRoutineTrace`), a
+ * person's routine's run its creator only, a system routine's an Admin (route 95's only person); nobody when the run's routine can't be found (null).
+ */
+const mayReadRun = (creator: unknown, c: ExportCaller): boolean => {
+  if (creator !== null && typeof creator !== 'string') throw new Error(`export: a routine run's creator is ${typeof creator}`)
+  return creator !== null && mayReadRoutineTrace(creator, { memberId: c.memberId, admin: true })
+}
+/**
+ * A `trace_creator` column: the creator of the routine whose run (or turn) id is the SQL `id`, as route 33 looks it up
+ * (`routineRunCreator`: a slot in the routine principal's chat); NULL when none.
+ */
+const runCreator = (id: string) =>
+  `(SELECT s.creator_id FROM routine_slots s JOIN chats c ON c.id = s.chat_id WHERE c.owner_id = 'm_system' AND (s.run_id = ${id} OR s.turn_id = ${id}) LIMIT 1) AS trace_creator`
 
 /** One policy per `export: true` registry entry, by name. */
 export const BRAND_FOR_CALLER: Readonly<Record<string, CallerPolicy>> = {
-  // Route 3 (`memberRecord`): person rows only, with the Members page's fields. No sign-in subject, no Inhouse team or
-  // service row.
+  // Route 3 (`memberRecord`): person rows only, with the Members page's fields. No sign-in subject, no service row and
+  // no retired `inhouse` row.
   members: {
     kind: 'rows',
     why: 'route 3: person rows, memberRecord fields only',
@@ -60,53 +78,93 @@ export const BRAND_FOR_CALLER: Readonly<Record<string, CallerPolicy>> = {
   settings: {
     kind: 'rows',
     why: "routes 9 and 11: the brand's settings; route 7: the caller's own personal settings",
-    where: c => (person(c) ? { where: "owner = 'brand' OR owner = ?", params: [c.memberId] } : { where: "owner = 'brand'", params: [] }),
+    where: c => ({ where: "owner = 'brand' OR owner = ?", params: [c.memberId] }),
   },
-  support_grants: { kind: 'whole', why: 'route 16: Admins and the Inhouse team read every grant' },
-  audit_log: { kind: 'whole', why: 'routes 19 and 20: brand data, read whole' },
+  support_grants: { kind: 'whole', why: 'route 16: Admins read every grant' },
+  // Routes 19 and 20: brand data, every line. One door: a Slack or bell send's line names the run that sent it; that run id
+  // goes out only on the caller's own lines (it can lead to another person's chat).
+  audit_log: {
+    kind: 'rows',
+    why: "routes 19 and 20: brand data, every line; a send's run id only on the caller's own lines",
+    where: everyRow,
+    project: (row, c) => {
+      if (row.action !== 'notify.send' || row.actor_id === c.memberId) return row
+      const { runId: _run, ...args } = JSON.parse(row.args_json as string) as Record<string, unknown>
+      return { ...row, args_json: JSON.stringify(args) }
+    },
+  },
   'photos/': { kind: 'own_objects', why: "the caller's own photo only" },
   chats: {
     kind: 'rows',
-    why: "routes 22 and 24 (ownerObject): the caller's own chats; none for the Inhouse team",
-    where: c => (person(c) ? { where: 'owner_id = ?', params: [c.memberId] } : null),
+    why: "routes 22 and 24 (personal): the caller's own chats",
+    where: c => ({ where: 'owner_id = ?', params: [c.memberId] }),
   },
   chat_messages: { kind: 'rows', why: "the caller's own chats' messages", where: ownChatRows('chat_id') },
   tool_calls: { kind: 'rows', why: "the caller's own chats' tool calls", where: ownChatRows('chat_id') },
   chat_files: { kind: 'rows', why: "the caller's own chats' files", where: ownChatRows('chat_id') },
   'files/': { kind: 'own_chat_files', why: "the caller's own chats' file bytes" },
   usage_months: { kind: 'whole', why: 'route 42: the brand\'s spend' },
-  usage_turns: { kind: 'whole', why: "route 42: the brand's spend by member" },
-  // Route 43 shows active brand facts and the caller's own active facts; route 77 shows waiting brand facts to Admins
-  // and the Inhouse team. A forgotten fact no route shows; another person's facts never.
+  // Route 42: the brand's spend by member. One door: another person's turn keeps who, which model and what it cost, never
+  // its chat, run, turn or job ids, or when it ran.
+  usage_turns: {
+    kind: 'rows',
+    why: "route 42: the brand's spend by member; another person's turns without their chat, run, turn or job ids or times",
+    where: everyRow,
+    project: (row, c) => (row.member_id === c.memberId ? row
+      : without(row, ['turn_id', 'run_id', 'chat_id', 'job_id', 'created_at_ms', 'settled_at_ms', 'stamp'])),
+  },
+  // Route 43 shows active brand facts and the caller's own active facts; route 77 shows waiting brand facts to Admins.
+  // A forgotten fact no route shows; another person's facts never.
+  // A brand fact keeps the chat it came from only for the person who saved it (one door).
   memories: {
     kind: 'rows',
-    why: "routes 43 and 77: brand facts (active or waiting) and the caller's own active facts",
-    where: c => (person(c)
-      ? { where: "(scope = 'brand' AND status IN ('active', 'waiting')) OR (scope = 'person' AND owner_id = ? AND status = 'active')", params: [c.memberId] }
-      : { where: "scope = 'brand' AND status IN ('active', 'waiting')", params: [] }),
+    why: "routes 43 and 77: brand facts (active or waiting) and the caller's own active facts; a source chat only the caller's",
+    where: c => ({ where: "(scope = 'brand' AND status IN ('active', 'waiting')) OR (scope = 'person' AND owner_id = ? AND status = 'active')", params: [c.memberId] }),
+    project: (row, c) => (row.created_by === c.memberId ? row : without(row, ['source_chat_id'])),
   },
-  activity_lines: { kind: 'whole', why: 'route 59: brand data' },
-  routines: { kind: 'whole', why: 'route 52: brand data' },
-  routine_slots: { kind: 'whole', why: 'route 86: brand data' },
+  // Route 59: brand data. A line's trace is a routine run's, and goes only where route 59 shows it (one door).
+  activity_lines: {
+    kind: 'rows',
+    why: "route 59: brand data; a routine run's trace only for whoever route 33 lets read it",
+    where: everyRow,
+    columns: runCreator('activity_lines.trace'),
+    project: ({ trace_creator: creator, ...row }, c) => (row.trace === null || mayReadRun(creator, c) ? row : { ...row, trace: null }),
+  },
+  // Route 52: brand data. The chat a routine was made in is its creator's only (one door).
+  routines: {
+    kind: 'rows',
+    why: "route 52: brand data; the chat it was made in only the caller's",
+    where: everyRow,
+    project: (row, c) => (row.creator_id === c.memberId ? row : without(row, ['source_chat_id'])),
+  },
+  // Route 86: brand data. A run's chat, run and turn ids go only to whoever route 33 lets read the run (one door).
+  routine_slots: {
+    kind: 'rows',
+    why: "route 86: brand data; a run's chat, run and turn ids only for whoever route 33 lets read it",
+    where: everyRow,
+    project: (row, c) => (mayReadRun(row.creator_id, c) ? row : without(row, ['chat_id', 'run_id', 'turn_id'])),
+  },
   library_uploads: { kind: 'whole', why: 'route 62: brand data' },
   library_marks: { kind: 'whole', why: 'route 62: brand data' },
   'library/': { kind: 'whole', why: 'route 64: brand data' },
-  today_items: { kind: 'whole', why: 'route 57: brand data' },
+  // Route 57: brand data. An item's run (its trace) goes only where route 57 shows it (one door).
+  today_items: {
+    kind: 'rows',
+    why: "route 57: brand data; an item's run only for whoever route 33 lets read it",
+    where: everyRow,
+    columns: runCreator('today_items.run_id'),
+    project: ({ trace_creator: creator, ...row }, c) => {
+      if (mayReadRun(creator, c)) return row
+      const { routineRun: _run, ...item } = JSON.parse(row.item_json as string) as Record<string, unknown>
+      return { ...without(row, ['run_id']), item_json: JSON.stringify(item) }
+    },
+  },
   today_aside: { kind: 'whole', why: 'route 57: brand data' },
   today_figure_days: { kind: 'whole', why: 'route 57\'s summary: brand data' },
   today_summaries: { kind: 'whole', why: 'route 57: brand data' },
   'deletion-log/': { kind: 'whole', why: 'member ids, keys and counts only, like the audit log' },
-  // Route 80: everyone reads requests; the Inhouse team gets no requester id.
-  team_requests: {
-    kind: 'rows',
-    why: 'route 80: every request; the Inhouse team without the requester id',
-    where: () => ({ where: '1', params: [] }),
-    project: (row, c) => {
-      if (person(c)) return row
-      const { requested_by: _by, ...rest } = row
-      return rest
-    },
-  },
+  // Route 80: everyone reads requests.
+  team_requests: { kind: 'rows', why: 'route 80: every request', where: everyRow },
   // Routes 70 and 73: shared connection and channel metadata. Allowlist fields independently of the stored schema.
   connector_accounts: {
     kind: 'rows',
@@ -127,54 +185,52 @@ export const BRAND_FOR_CALLER: Readonly<Record<string, CallerPolicy>> = {
     where: () => ({ where: '1', params: [] }),
     project: ({ rev, updated_at_ms }) => ({ rev, updated_at_ms }),
   },
-  // Stage 2 A1 (routes 79 and 84): an Admin sees every skill; the Inhouse team the ones shared with the team only.
-  brand_skills: {
-    kind: 'rows',
-    why: 'routes 79 and 84: an Admin sees every skill; the Inhouse team only the team\'s',
-    where: c => (person(c) ? { where: '1', params: [] } : { where: "visibility = 'team'", params: [] }),
-  },
-  // Stage 1 M2-A. The ceiling holds no person's data beyond who changed it. Route 110 shows an Admin every grant and the
-  // Inhouse team none, so the grants go to a person (route 95's only person is an Admin) and not to the Inhouse team.
+  // Stage 2 A1 (routes 79 and 84): an Admin sees every skill.
+  brand_skills: { kind: 'rows', why: 'routes 79 and 84: an Admin sees every skill', where: everyRow },
+  // Stage 1 M2-A. The ceiling holds no person's data beyond who changed it. Route 110 shows an Admin every grant (route 95's
+  // only person is an Admin).
   permission_ceiling: { kind: 'whole', why: 'brand configuration: which writes exist and their daily ceiling' },
   permission_grants: {
     kind: 'rows',
-    why: 'route 110: an Admin sees every grant; the Inhouse team sees none',
-    where: c => (person(c) ? { where: '1', params: [] } : null),
+    why: 'route 110: an Admin sees every grant',
+    where: everyRow,
   },
-  // Stage 1 M2-B. Route 120 shows an Admin every card's facts but never another person's chat, and the Inhouse team none:
-  // another person's action goes without its chat, run, turn and tool call ids.
+  // Stage 1 M2-B. Route 120 shows an Admin every card's facts but never another person's chat:
+  // another person's action goes without its chat, run, turn and tool call ids, and so does a routine's (its chat is the
+  // routine principal's run chat, which no person opens).
   outbox_actions: {
     kind: 'rows',
-    why: "route 120: an Admin sees every card's facts, a chat's ids only for their own; the Inhouse team sees none",
-    where: c => (person(c) ? { where: '1', params: [] } : null),
-    project: (row, c) => {
-      if (row.asked_by === c.memberId) return row
-      const { chat_id: _chat, run_id: _run, turn_id: _turn, tool_use_id: _tool, job_id: _job, ...rest } = row
-      return rest
-    },
+    why: "route 120: an Admin sees every card's facts, a chat's ids only for their own chat's",
+    where: everyRow,
+    project: (row, c) => (row.asked_by === c.memberId && row.origin !== 'routine' ? row
+      : without(row, ['chat_id', 'run_id', 'turn_id', 'tool_use_id', 'job_id'])),
   },
   // Stage 1 M3-B. Route 125 shows a batch's items (position, line, outcome) to whoever sees its card: an Admin every
-  // batch's, the Inhouse team none. An item never carries its chat or call ids out (a collected item's call may be
+  // batch's. An item never carries its chat or call ids out (a collected item's call may be
   // another person's chat; the batch row says whose).
   outbox_items: {
     kind: 'rows',
-    why: "route 125: a batch's items to whoever sees its card, without chat or call ids; the Inhouse team sees none",
-    where: c => (person(c) ? { where: '1', params: [] } : null),
+    why: "route 125: a batch's items to whoever sees its card, without chat or call ids",
+    where: everyRow,
     project: row => {
       const { chat_id: _chat, tool_use_id: _tool, ...rest } = row
       return rest
     },
   },
   // Stage 1 M2-Q. Route 140 shows a person the questions asked of them (and an Admin those asked of every admin); a
-  // question asked of another member is that member's chat. The Inhouse team gets none.
+  // question asked of another member is that member's chat. One door: the chat, turn and
+  // call ids go out only on a question asked in the caller's own chat (asked as its owner); a routine's or every
+  // admin's sits in a chat that isn't theirs.
   questions: {
     kind: 'rows',
-    why: 'route 140: the questions asked of the caller, or of every admin',
-    where: c => (person(c) ? { where: "asked_of = ? OR asked_of = 'admins'", params: [c.memberId] } : null),
+    why: "route 140: the questions asked of the caller, or of every admin; chat ids only for the caller's own chat",
+    where: c => ({ where: "asked_of = ? OR asked_of = 'admins'", params: [c.memberId] }),
+    project: (row, c) => (row.asked_as === 'owner' && row.asked_of === c.memberId ? row
+      : without(row, ['chat_id', 'turn_id', 'tool_use_id'])),
   },
-  // Stage 1 M4-R2. Route 70 shows every caller the brand's tools connected by address, and route 162 an Admin and the
-  // Inhouse team each one: the copy's facts and text, without the internal request id. The tools' names and hashes are
-  // the same connections' (route 168, Admins and the Inhouse team). Neither table holds an address or a secret.
+  // Stage 1 M4-R2. Route 70 shows every caller the brand's tools connected by address, and route 162 an Admin each one:
+  // the copy's facts and text, without the internal request id. The tools' names and hashes are
+  // the same connections' (route 168, Admins). Neither table holds an address or a secret.
   tool_connections: {
     kind: 'rows',
     why: 'routes 70 and 162: connection facts and the typed name and about line, without internal request ids',

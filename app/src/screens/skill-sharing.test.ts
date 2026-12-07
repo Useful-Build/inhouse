@@ -3,7 +3,7 @@
 //  - an admin reading another person's private skill as "Only you", also when the two share a name (by the server's
 //    `madeByMe`, never by name);
 //  - a team skill whose maker has left saying "Off, only a's chats do.";
-//  - the Inhouse team's skills carry a sharing tag;
+//  - Inhouse's built-in skills carry a sharing tag;
 //  - the sharing question doesn't name the saved version, or says "Just me".
 import { describe, expect, test } from 'vitest'
 import fc from 'fast-check'
@@ -27,10 +27,10 @@ describe('sharing words', () => {
     expect(sharingHelp(skill({ visibility: 'team', madeByMe: true }))).toBe("Everyone's chats and routines use it. Off, only your chats do.")
   })
 
-  test('a team skill reads "Whole team" for everyone; the Inhouse team\'s skills have none', () => {
+  test('a team skill reads "Whole team" for everyone; Inhouse\'s built-in skills have none', () => {
     expect(sharingLabel(skill({ visibility: 'team' }))).toBe('Whole team')
-    expect(sharingLabel(skill({ mine: undefined, visibility: undefined, by: 'Inhouse team' }))).toBeNull()
-    expect(sharingHelp(skill({ mine: undefined, visibility: undefined, by: 'Inhouse team' }))).toBeNull()
+    expect(sharingLabel(skill({ mine: undefined, visibility: undefined, by: 'Inhouse' }))).toBeNull()
+    expect(sharingHelp(skill({ mine: undefined, visibility: undefined, by: 'Inhouse' }))).toBeNull()
   })
 
   test('never "Just me", and no em dash, in any label, help or question, for anyone', () => {

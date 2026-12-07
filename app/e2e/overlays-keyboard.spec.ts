@@ -1,4 +1,4 @@
-// Every overlay by keyboard, in dark: the command palette, Help, the team window, the problem panel, the trace window,
+// Every overlay by keyboard, in dark: the command palette, Help, the problem panel, the trace window,
 // a Library file viewer, a confirm question, the notifications pop-up, the account menu and a Settings dropdown each
 // open from a focused trigger and close with Escape, with focus back on that trigger. A window or sheet opens with focus
 // on itself, never with a focus ring or a "Close" tooltip on its Close button (L6). A locked switch says why in a tooltip
@@ -59,7 +59,7 @@ async function escapeTo(page: Page, overlay: Locator, trigger: Locator) {
   await expect(trigger).toBeFocused()
 }
 
-test('Dark, by keyboard: the palette, Help, the team window, the account menu and notifications open and give focus back', async ({ fx, page }) => {
+test('Dark, by keyboard: the palette, Help, the account menu and notifications open and give focus back', async ({ fx, page }) => {
   await open(page, fx, '#/today', 'Good morning, Sam.')
 
   // Command palette, from the sidebar's Search row: the field has focus, Escape gives it back.
@@ -89,8 +89,6 @@ test('Dark, by keyboard: the palette, Help, the team window, the account menu an
   await expect(menu.getByRole('menuitem', { name: 'Usage' })).toBeFocused()
   // The separator is skipped.
   await page.keyboard.press('ArrowDown')
-  await expect(menu.getByRole('menuitem', { name: /^Your Inhouse team/ })).toBeFocused()
-  await page.keyboard.press('ArrowDown')
   await expect(menu.getByRole('menuitem', { name: 'Help and guides' })).toBeFocused()
   await page.keyboard.press('Enter')
   const help = page.getByRole('dialog', { name: 'Help and guides' })
@@ -106,17 +104,6 @@ test('Dark, by keyboard: the palette, Help, the team window, the account menu an
   await expect(help.locator('[data-slot="accordion-content"]').first()).toBeVisible()
   await attach(page, 'help')
   await escapeTo(page, help, account(page))
-
-  // The team window, from the account menu's "Your Inhouse team": it opens quiet and Escape gives focus back to the
-  // account button.
-  await press(account(page))
-  await expect(menu.getByRole('menuitem', { name: 'Your settings' })).toBeFocused()
-  await menu.getByRole('menuitem', { name: /^Your Inhouse team/ }).focus()
-  await page.keyboard.press('Enter')
-  const team = page.getByRole('dialog', { name: 'Your Inhouse team' })
-  await opensQuiet(page, team)
-  await attach(page, 'team-window')
-  await escapeTo(page, team, account(page))
 
   // Notifications, from the bell: Escape closes only the pop-up.
   const bell = header(page).getByRole('button', { name: /^Notifications/ })
@@ -198,11 +185,11 @@ test('Dark, by keyboard: a Settings dropdown gives focus back, and a locked swit
   // shows in a tooltip, and Space doesn't turn it off.
   await open(page, fx, '#/settings/team-modes', 'Models')
   const locked = page.getByRole('switch', { name: 'Smart: the team can use this model' })
-  await press(page.getByRole('combobox', { name: /^How hard it thinks: Smart/ }), 'Tab')
+  await press(page.getByRole('combobox', { name: /^Thinking effort: Smart/ }), 'Tab')
   await expect(locked).toBeFocused()
   await expect(locked).toHaveAttribute('aria-disabled', 'true')
   await expect(locked).toHaveAttribute('aria-checked', 'true')
-  await expect(tip(page, 'This is the default model').first()).toBeVisible()
+  await expect(tip(page, 'Choose another default model').first()).toBeVisible()
   await attach(page, 'locked-switch-reason')
   await page.keyboard.press('Space')
   await expect(locked).toHaveAttribute('aria-checked', 'true')

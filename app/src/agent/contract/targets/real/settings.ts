@@ -1,22 +1,28 @@
 // Settings, for the real targets: the seeded Admin's own and the brand's, as the suite's fixtures name them. The keys are
-// ones the Admin may write (a personal key, the brand's time zone); the technical scope is the Inhouse team's.
+// ones the Admin may write (a personal key, the default model's label, the brand's time zone).
 import type { Fixtures } from '../../targets'
 import { SEED_SETTINGS } from '../../../../../server/seed/brand'
 import type { Signer } from './me'
 
-/** One text setting, one switch, a second text setting, and a key with three values. All personal but the last (brand). */
+/**
+ * One text setting, one switch, a second setting, and a key with three values. The text setting is the default model's label
+ * (`g:mode`, technical, free text): the one free-text key the Admin may write that the seed leaves unset and `read()` never
+ * shows (the brand's name `b:name` is seeded and is `meta.brand.name`). The switch and the second are personal, the last the
+ * brand's.
+ */
 export const settingFixtures = {
-  toggleKey: 'n:weekly',
-  settingKey: 'n:channel',
-  settingValue: 'ops-alerts',
+  toggleKey: 'm:learn',
+  settingKey: 'g:mode',
+  settingValue: 'Ops Alerts Co',
   otherSetting: { key: 'g:lang', value: 'Français' },
   choices: { key: 'g:tz', values: ['Europe/London', 'America/Chicago', 'Australia/Sydney'] as [string, string, string] },
 } satisfies Pick<Fixtures, 'toggleKey' | 'settingKey' | 'settingValue' | 'otherSetting' | 'choices'>
 
 /**
  * Puts what the cases write back: the seeded Admin's personal settings to unset (the name is the member's own and stays),
- * and the brand keys the fixtures use to the seed's value (unset when the seed has none). A case that saved one would
- * otherwise start the next with it. Other brand keys aren't written by any case, so they aren't touched.
+ * the text setting to unset, and the brand key the fixtures use to the seed's value (unset when the seed has none). A case
+ * that saved one would otherwise start the next with it. Other brand and technical keys aren't written by any case, so
+ * they aren't touched.
  */
 export async function resetSettings(s: Signer): Promise<void> {
   const list = (scope: string) => listSettings(s, scope)
@@ -38,6 +44,9 @@ export async function resetSettings(s: Signer): Promise<void> {
   }
   for (const rec of await list('personal')) {
     if (rec.value !== null && rec.key !== 'g:name') await put('personal', rec.key, null, rec.rev)
+  }
+  for (const rec of await list('technical')) {
+    if (rec.key === settingFixtures.settingKey && rec.value !== null) await put('technical', rec.key, null, rec.rev)
   }
   const seeded = (key: string) => SEED_SETTINGS.find(([scope, k]) => scope === 'brand' && k === key)?.[2] ?? null
   for (const rec of await list('brand')) {

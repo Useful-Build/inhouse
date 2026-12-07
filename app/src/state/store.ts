@@ -23,7 +23,7 @@ import { toastHelpers } from './store-toasts'
 import { sidebar, navigation } from './store-navigation'
 import { approvals } from './store-approvals'
 export { skillSlug, skillSlugs, skillBySlug, chatEntries, newestChat, isAnswering, chatAnswering, openAnswering, defaultChatId, openChatKey, openRun } from './store-types'
-export type { Page, Pop, RequestType, Ambient, ActivityFilter, UsageTab, SkillTab, ChatEntry, Toast, QueuedMsg, EditingMsg, LibraryView, ChatHistory, UiState, UiActions, ComposerDraft } from './store-types'
+export type { Page, Pop, Ambient, ActivityFilter, UsageTab, SkillTab, ChatEntry, Toast, QueuedMsg, EditingMsg, LibraryView, ChatHistory, UiState, UiActions, ComposerDraft } from './store-types'
 export { isStoppedNote } from './store-helpers'
 export { SESSION_KEY } from './store-session'
 export { useLibraryFiles, useAgentState, useAgentData, useCtx } from './store-hooks'
@@ -93,16 +93,6 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     // A stale save: the Settings screen follows with what the record is now, in this same toast (key `conflict`).
     else if (n.type === 'error') showToast(n.text, { icon: 'error', ...(n.code === 'conflict' ? { key: 'conflict' } : {}) })
     else showToast(n.text, { icon: 'info' })
-  })
-
-  let historyEpoch = 0
-  // A support grant ended (close 4403): what the grant showed is dropped, the chats' messages and runs with it. The agent client
-  // already dropped its own copy and detached every run.
-  agent.onLink(state => {
-    if (state !== 'grantEnded') return
-    // A history read still on its way when the grant ended must not write what it read back.
-    historyEpoch++
-    set({ runs: {}, views: {}, history: {}, extras: [], hidden: {}, stash: {}, queued: {}, started: [] })
   })
 
   // ---------- runs ----------
@@ -399,9 +389,6 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     openTrace: id => { rememberTrigger(); set({ traceId: id }) },
     // Leaving a chat never stops its answer: the run keeps writing to that chat.
     newChat: (prefill = '') => {
-      // Only a brand's people chat (U-12): the Inhouse team's ⌘⇧O, palette entry and links do nothing.
-      const role = agent.me()?.role
-      if (role !== undefined && role !== 'member' && role !== 'admin') return
       // A new chat has no composer key, like the pages without a composer: its files start empty, never carried over.
       set(s => ({ page: 'chats', chatList: false, openId: null, pop: null, sideOpen: false, stash: stashed(s), fresh: true, extras: [], hidden: {}, chatDraft: prefill, atts: [], replyTo: null, modelSel: null }))
     },
@@ -600,10 +587,8 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       const have = own(get().history, chatId)
       if (have?.state === 'loading' || (have && have.state !== 'error' && !more) || (more && (!have || have.next === null))) return
       const cursor = more ? have?.next ?? undefined : undefined
-      const epoch = historyEpoch
       set(s => ({ history: { ...s.history, [chatId]: { messages: have?.messages ?? [], next: have?.next ?? null, state: 'loading' } } }))
       agent.getChat(chatId, cursor).then(async page => {
-        if (epoch !== historyEpoch) return
         // `runs`: the live run and any ended run whose turns aren't all stored yet (route 24). Each is replayed from its first event;
         // what the history already holds shows once (stable ids).
         void followRuns(page.runs).catch(logFailure('could not follow the answers being written'))
@@ -611,14 +596,12 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
         // the words the live stream used (they load with the chat code, as at a send).
         const sorted = [...page.messages].sort((a, b) => a.pos - b.pos)
         const older: ChatMessage[] = sorted.some(m => m.role === 'event' && m.end !== undefined) ? (await loadChat()).historyMessages(sorted) : sorted
-        if (epoch !== historyEpoch) return
         set(s => {
           const cur = own(s.history, chatId)
           return { history: { ...s.history, [chatId]: { messages: more ? [...older, ...(cur?.messages ?? [])] : older, next: page.nextCursor, state: 'ready' } } }
         })
       }).catch((e: unknown) => {
         // The read failed, or the chat code for the page's end rows didn't load: either way the page isn't shown.
-        if (epoch !== historyEpoch) return
         // A chat this tab just started whose save failed (or never reached the agent) has no history: it reads as empty, not as an error.
         if (e instanceof AgentError && e.code === NOT_FOUND && get().started.some(c => c.id === chatId)) {
           set(s => ({ history: { ...s.history, [chatId]: { messages: [], next: null, state: 'ready' } } }))
@@ -714,11 +697,10 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       }
       showToast('Asking again', { icon: 'refresh', undo })
     },
-    rateAnswer: (id, rating, answerText) => {
+    rateAnswer: (id, rating) => {
       const feedback = { ...get().feedback }
       if (feedback[id] === rating) delete feedback[id]; else feedback[id] = rating
       set({ feedback })
-      if (feedback[id] === 'down') get().openTeam('bug', 'This answer looks wrong: "' + answerText.slice(0, 120) + '"')
     },
   }
 })

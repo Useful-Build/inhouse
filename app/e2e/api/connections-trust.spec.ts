@@ -15,7 +15,6 @@ import { actor, call, expectConflict, expectError, me } from './kit.ts'
 // Read once, by truthiness as the inline checks had it (the sandbox workflow greps specs for the negated form).
 const remote = Boolean(process.env.E2E_TEST_BUILD_REMOTE)
 
-const inhouse = actor('inhouse')
 const admin = actor('admin')
 const member = actor('memberA')
 
@@ -23,9 +22,9 @@ const unique = () => `e2et${crypto.randomUUID().replaceAll('-', '').slice(0, 19)
 const open = `https://${HOSTS.modern}/open/mcp`
 
 async function prepare(request: APIRequestContext, slug: string) {
-  const r = await call(request, inhouse, 'POST', '/api/tools/connections', {
+  const r = await call(request, admin, 'POST', '/api/tools/connections', {
     json: {
-      slug, name: 'Trust desk', about: 'Audit trust flips', adminMaySignIn: false,
+      slug, name: 'Trust desk', about: 'Audit trust flips',
       binding: { transport: 'https', path: 'none', destinations: { mcp: open, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }, settings: {} },
     },
   })
@@ -34,20 +33,20 @@ async function prepare(request: APIRequestContext, slug: string) {
 }
 
 async function remove(request: APIRequestContext, id: string) {
-  const r = await call(request, inhouse, 'DELETE', `/api/tools/connections/${id}`)
+  const r = await call(request, admin, 'DELETE', `/api/tools/connections/${id}`)
   expect([200, 404], r.text).toContain(r.status)
 }
 
-test('Inhouse flips trusted true/false (bumps rev, updates reads, writes audit line); stale ifRev answers 409', async ({ request }) => {
+test('an Admin flips trusted true/false (bumps rev, updates reads, writes audit line); stale ifRev answers 409', async ({ request }) => {
   const slug = unique()
   const id = `mcp:${slug}`
-  const inhouseId = (await me(request, inhouse)).memberId as string
+  const adminId = (await me(request, admin)).memberId as string
   const made = await prepare(request, slug)
   try {
     expect(made).toMatchObject({ id, trusted: false, rev: 1 })
     const mark = remote ? 0 : auditMax()
 
-    const on = await call(request, inhouse, 'PUT', `/api/tools/connections/${id}/trusted`, { json: { trusted: true, ifRev: 1 } })
+    const on = await call(request, admin, 'PUT', `/api/tools/connections/${id}/trusted`, { json: { trusted: true, ifRev: 1 } })
     expect(on.status, on.text).toBe(200)
     expect(on.json).toEqual({ trusted: true, rev: 2 })
 
@@ -60,18 +59,18 @@ test('Inhouse flips trusted true/false (bumps rev, updates reads, writes audit l
     expect(page.json.details[id]?.connection).toMatchObject({ id, trusted: true })
 
     // Stale ifRev is refused 409 with `current`.
-    const current = expectConflict(await call(request, inhouse, 'PUT', `/api/tools/connections/${id}/trusted`, { json: { trusted: false, ifRev: 1 } }))
+    const current = expectConflict(await call(request, admin, 'PUT', `/api/tools/connections/${id}/trusted`, { json: { trusted: false, ifRev: 1 } }))
     expect(current).toMatchObject({ id, trusted: true, rev: 2 })
 
-    const off = await call(request, inhouse, 'PUT', `/api/tools/connections/${id}/trusted`, { json: { trusted: false, ifRev: 2 } })
+    const off = await call(request, admin, 'PUT', `/api/tools/connections/${id}/trusted`, { json: { trusted: false, ifRev: 2 } })
     expect(off.status, off.text).toBe(200)
     expect(off.json).toEqual({ trusted: false, rev: 3 })
 
     if (!remote) {
       const lines = auditAfter(mark).filter(l => l.target_id === id).map(l => ({ action: l.action, actor: l.actor_id, args: JSON.parse(l.args_json) }))
       expect(lines).toEqual([
-        { action: 'connection.trusted', actor: inhouseId, args: { accountId: id, trusted: true, policyRev: 2 } },
-        { action: 'connection.trusted', actor: inhouseId, args: { accountId: id, trusted: false, policyRev: 3 } },
+        { action: 'connection.trusted', actor: adminId, args: { accountId: id, trusted: true, policyRev: 2 } },
+        { action: 'connection.trusted', actor: adminId, args: { accountId: id, trusted: false, policyRev: 3 } },
       ])
     }
   } finally {
@@ -79,16 +78,14 @@ test('Inhouse flips trusted true/false (bumps rev, updates reads, writes audit l
   }
 })
 
-test('Member and Admin cannot flip trust (403, zero side effects)', async ({ request }) => {
+test('a Member cannot flip trust (403, zero side effects)', async ({ request }) => {
   const slug = unique()
   const id = `mcp:${slug}`
   const made = await prepare(request, slug)
   try {
     const mark = remote ? 0 : auditMax()
-    for (const [who, reason] of [[member, undefined], [admin, 'admin_read_only']] as const) {
-      expectError(await call(request, who, 'PUT', `/api/tools/connections/${id}/trusted`, { json: { trusted: true, ifRev: made.rev } }), 403, 'forbidden', reason)
-    }
-    const read = await call(request, inhouse, 'GET', `/api/tools/connections/${id}`)
+    expectError(await call(request, member, 'PUT', `/api/tools/connections/${id}/trusted`, { json: { trusted: true, ifRev: made.rev } }), 403, 'forbidden')
+    const read = await call(request, admin, 'GET', `/api/tools/connections/${id}`)
     expect(read.status, read.text).toBe(200)
     expect(read.json).toMatchObject({ id, trusted: false, rev: made.rev })
     if (!remote) {

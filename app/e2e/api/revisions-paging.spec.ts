@@ -6,7 +6,6 @@ import { auditMax, readSql } from './db.ts'
 
 const admin = actor('admin')
 const dana = actor('memberA')
-const alex = actor('inhouse')
 test.describe.configure({ mode: 'serial' })
 
 test.describe('ifRev on a setting', () => {
@@ -19,7 +18,7 @@ test.describe('ifRev on a setting', () => {
   const cases = [
     make('a personal switch', dana, 'personal', 'bool'),
     make('a brand choice', admin, 'brand', 'enum'),
-    make('a technical choice', alex, 'technical', 'enum'),
+    make('a technical choice', admin, 'technical', 'enum'),
   ]
   for (const c of cases) {
     test(`${c.name}: a stale ifRev is 409 with the current record, and the first write stands`, async ({ request }) => {
@@ -50,39 +49,29 @@ test.describe('ifRev on a setting', () => {
   test('a key never set starts at rev 0, and ifRev 0 sets it once', async ({ request }) => {
     // `d:chats` is written by no other spec, and not by the seed: it must be absent from the list (never set, rev 0).
     const key = 'd:chats'
-    const listed = (await call(request, alex, 'GET', '/api/settings/technical')).json.items.map((i: { key: string }) => i.key)
+    const listed = (await call(request, admin, 'GET', '/api/settings/technical')).json.items.map((i: { key: string }) => i.key)
     expect(listed, 'a key never set is not listed').not.toContain(key)
     const path = `/api/settings/technical/${encodeURIComponent(key)}`
-    expectConflict(await call(request, alex, 'PUT', path, { json: { value: '6 months', ifRev: 1 } }))
-    const first = await call(request, alex, 'PUT', path, { json: { value: '6 months', ifRev: 0 } })
+    expectConflict(await call(request, admin, 'PUT', path, { json: { value: '6 months', ifRev: 1 } }))
+    const first = await call(request, admin, 'PUT', path, { json: { value: '6 months', ifRev: 0 } })
     expect(first.status, first.text).toBe(200)
     expect(first.json.rev).toBe(1)
-    expectConflict(await call(request, alex, 'PUT', path, { json: { value: '12 months', ifRev: 0 } }))
+    expectConflict(await call(request, admin, 'PUT', path, { json: { value: '12 months', ifRev: 0 } }))
   })
 })
 
-test.describe('ifRev on members and grants', () => {
-  test('a missing ifRev is 400 on a role change, a removal and a grant end; a stale one is 409', async ({ request }) => {
+test.describe('ifRev on members', () => {
+  test('a missing ifRev is 400 on a role change and a removal; a stale one is 409', async ({ request }) => {
     const who = newIdentity('rev')
     const invited = await call(request, admin, 'POST', '/api/members/invites', { json: { name: who.name, email: who.email, role: 'member' } })
     expect(invited.status, invited.text).toBe(201)
     const id = invited.json.id as string
-    const grant = await call(request, admin, 'POST', '/api/grants', { json: { hours: 1 } })
-    expect(grant.status, grant.text).toBe(201)
     const mark = auditMax()
     expectError(await call(request, admin, 'PUT', `/api/members/${id}/role`, { json: { role: 'admin' } }), 400, 'invalid')
     expectError(await call(request, admin, 'DELETE', `/api/members/${id}`), 400, 'invalid')
     expectConflict(await call(request, admin, 'PUT', `/api/members/${id}/role`, { json: { role: 'admin', ifRev: 40 } }))
     expectConflict(await call(request, admin, 'DELETE', `/api/members/${id}?ifRev=40`))
-
-    try {
-      expectError(await call(request, admin, 'POST', `/api/grants/${grant.json.id}/end`, { json: {} }), 400, 'invalid')
-      expect(expectConflict(await call(request, admin, 'POST', `/api/grants/${grant.json.id}/end`, { json: { ifRev: 40 } }))).toMatchObject({ id: grant.json.id, live: true })
-      expect(auditMax(), 'no stale or missing ifRev added a line').toBe(mark)
-    } finally {
-      const ended = await call(request, admin, 'POST', `/api/grants/${grant.json.id}/end`, { json: { ifRev: grant.json.rev } })
-      expect(ended.status, ended.text).toBe(200)
-    }
+    expect(auditMax(), 'no stale or missing ifRev added a line').toBe(mark)
     // Tidy: the invitee signs in and is removed, so the team list holds no half-made member from this test.
     expect((await call(request, personActor(who), 'GET', '/api/me')).status).toBe(200)
     const rev = (await allPages<{ id: string; rev: number }>(request, admin, '/api/members', 100)).items.find(m => m.id === id)?.rev

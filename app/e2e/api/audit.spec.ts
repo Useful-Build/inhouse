@@ -4,19 +4,13 @@
 // so they're read from the test build's local D1 (db.ts).
 import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
-import { actor, allPages, call, endLiveGrants, expectConflict, expectError, imageBytes, me, newIdentity, parseCsv, personActor, putSetting, sampleValue, settingRev, someKey } from './kit.ts'
+import { actor, allPages, call, expectConflict, expectError, imageBytes, me, newIdentity, parseCsv, personActor, putSetting, sampleValue, settingRev, someKey } from './kit.ts'
 import { auditMax, expectOneLine, readSql, writeSql } from './db.ts'
 import type { AuditRow } from './db.ts'
 
 const admin = actor('admin')
 const dana = actor('memberA')
-const alex = actor('inhouse')
 test.describe.configure({ mode: 'serial' })
-test.beforeAll(async ({ request }) => {
-  await endLiveGrants(request)
-  // Any grant expiry not yet logged is written by the first audit read; flush it so no test sees it as a stray line.
-  await call(request, admin, 'GET', '/api/audit')
-})
 
 interface Line { id: number; at: { iso: string; ms: number }; actorId: string; who: string; what: string; detail: string }
 const pages = async (request: APIRequestContext) => (await allPages<Line>(request, admin, '/api/audit', 100)).items
@@ -24,7 +18,6 @@ const pages = async (request: APIRequestContext) => (await allPages<Line>(reques
 test('every kind of write adds one line, by a member id, with no name or email in it', async ({ request }) => {
   const adminId = (await me(request, admin)).memberId
   const danaMe = await me(request, dana)
-  const alexId = (await me(request, alex)).memberId
   const who = newIdentity('audit')
 
   let mark = auditMax()
@@ -55,7 +48,8 @@ test('every kind of write adds one line, by a member id, with no name or email i
   expect((await putSetting(request, dana, 'personal', switchKey, false)).status).toBe(200)
   expect(JSON.parse(expectOneLine(mark, 'setting.changed', danaMe.memberId).args_json)).toMatchObject({ scope: 'personal', key: switchKey, value: false })
 
-  // A personal name (about `g:name` itself, so the literal) and a free-text key: only their length and hash are kept.
+  // A personal name (about `g:name` itself, so the literal; since the unread personal keys went it is the one free-text
+  // personal key): only its length and hash are kept.
   const secretText = `Audit Rename ${crypto.randomUUID().slice(0, 8)}`
   const original = (await call(request, dana, 'GET', '/api/me')).json.name as string
   mark = auditMax()
@@ -69,23 +63,23 @@ test('every kind of write adds one line, by a member id, with no name or email i
   } finally {
     expect((await putSetting(request, dana, 'personal', 'g:name', original)).status).toBe(200)
   }
-  const textKey = someKey('personal', 'redacted')
-  const text = 'Audit free text'
-  mark = auditMax()
-  expect((await putSetting(request, dana, 'personal', textKey, text)).status).toBe(200)
-  expect(JSON.parse(expectOneLine(mark, 'setting.changed', danaMe.memberId, [text]).args_json).redacted).toMatchObject({ len: text.length })
-
   const brandKey = someKey('brand', 'enum')
   const brandValue = sampleValue(brandKey, 1)
   mark = auditMax()
   expect((await putSetting(request, admin, 'brand', brandKey, brandValue)).status).toBe(200)
   expect(JSON.parse(expectOneLine(mark, 'setting.changed', adminId).args_json)).toMatchObject({ scope: 'brand', key: brandKey, value: brandValue })
 
+  // A free-text technical key (the default model's label): redacted the same way, then put back as it was.
   const techKey = someKey('technical', 'redacted')
+  const techBefore = (await call(request, admin, 'GET', '/api/settings/technical')).json.items.find((i: { key: string }) => i.key === techKey)?.value ?? null
   const techText = 'Signed, Audit Team'
   mark = auditMax()
-  expect((await putSetting(request, alex, 'technical', techKey, techText)).status).toBe(200)
-  expect(JSON.parse(expectOneLine(mark, 'setting.changed', alexId, [techText]).args_json)).toMatchObject({ scope: 'technical', key: techKey, redacted: { len: techText.length } })
+  expect((await putSetting(request, admin, 'technical', techKey, techText)).status).toBe(200)
+  try {
+    expect(JSON.parse(expectOneLine(mark, 'setting.changed', adminId, [techText]).args_json)).toMatchObject({ scope: 'technical', key: techKey, redacted: { len: techText.length } })
+  } finally {
+    expect((await putSetting(request, admin, 'technical', techKey, techBefore)).status).toBe(200)
+  }
 
   mark = auditMax()
   expect((await call(request, dana, 'PUT', '/api/photo', { bytes: imageBytes('image/png'), contentType: 'image/png' })).status).toBe(200)
@@ -93,14 +87,6 @@ test('every kind of write adds one line, by a member id, with no name or email i
   mark = auditMax()
   expect((await call(request, dana, 'DELETE', '/api/photo')).status).toBe(200)
   expectOneLine(mark, 'photo.removed', danaMe.memberId)
-
-  mark = auditMax()
-  const grant = await call(request, admin, 'POST', '/api/grants', { json: { hours: 1 } })
-  expect(grant.status, grant.text).toBe(201)
-  expectOneLine(mark, 'grant.created', adminId)
-  mark = auditMax()
-  expect((await call(request, admin, 'POST', `/api/grants/${grant.json.id}/end`, { json: { ifRev: grant.json.rev } })).status).toBe(200)
-  expectOneLine(mark, 'grant.ended', adminId)
 })
 
 test('a write refused or changing nothing leaves no line: a stale ifRev, a bad body, a refusal, a removed photo twice', async ({ request }) => {
@@ -128,29 +114,20 @@ test('a write refused or changing nothing leaves no line: a stale ifRev, a bad b
   expectError(await call(request, dana, 'PUT', '/api/settings/personal/stage', { json: { value: 'Act', ifRev: 0 } }), 404, 'not_found', 'wrong_scope')
   // A refusal by role or by owner.
   expectError(await call(request, dana, 'PUT', `/api/settings/brand/${encodeURIComponent(brandKey)}`, { json: { value: true, ifRev: brandRev } }), 403, 'forbidden')
-  expectError(await call(request, alex, 'PUT', `/api/settings/personal/${encodeURIComponent(key)}`, { json: { value: true, ifRev: 0 } }), 403, 'forbidden')
   // Removing a photo that isn't there changes nothing and logs nothing.
   expect((await call(request, dana, 'DELETE', '/api/photo')).status).toBe(200)
   expect((await call(request, dana, 'DELETE', '/api/photo')).status).toBe(200)
   expect(auditMax(), 'no refused or empty write added a line').toBe(afterFirst)
 })
 
-test('a stale ifRev on a role change, a removal and a grant end leaves no line', async ({ request }) => {
+test('a stale ifRev on a role change and a removal leaves no line', async ({ request }) => {
   const who = newIdentity('stale')
   const invited = await call(request, admin, 'POST', '/api/members/invites', { json: { name: who.name, email: who.email, role: 'member' } })
   expect(invited.status, invited.text).toBe(201)
-  await endLiveGrants(request)
-  const grant = await call(request, admin, 'POST', '/api/grants', { json: { hours: 1 } })
-  expect(grant.status, grant.text).toBe(201)
-  try {
-    const mark = auditMax()
-    expectConflict(await call(request, admin, 'PUT', `/api/members/${invited.json.id}/role`, { json: { role: 'admin', ifRev: invited.json.rev + 20 } }))
-    expectConflict(await call(request, admin, 'DELETE', `/api/members/${invited.json.id}?ifRev=${invited.json.rev + 20}`))
-    expectConflict(await call(request, admin, 'POST', `/api/grants/${grant.json.id}/end`, { json: { ifRev: grant.json.rev + 20 } }))
-    expect(auditMax(), 'no stale write added a line').toBe(mark)
-  } finally {
-    await endLiveGrants(request)
-  }
+  const mark = auditMax()
+  expectConflict(await call(request, admin, 'PUT', `/api/members/${invited.json.id}/role`, { json: { role: 'admin', ifRev: invited.json.rev + 20 } }))
+  expectConflict(await call(request, admin, 'DELETE', `/api/members/${invited.json.id}?ifRev=${invited.json.rev + 20}`))
+  expect(auditMax(), 'no stale write added a line').toBe(mark)
 })
 
 test('the CSV is the page: the same lines in the same order, every cell quoted', async ({ request }) => {

@@ -2,7 +2,7 @@
 //  1. a live product's resource, the candidate's, or the shared sandbox's is deleted;
 //  2. an open PR's deployment, or one whose state couldn't be read, is deleted;
 //  3. a per-PR-shaped name this tool never makes (inhouse-sbx-pr15-x) is deleted, by prefix;
-//  4. a custom domain on a PR's Worker but with a foreign hostname is detached;
+//  4. a custom domain on a PR's Worker but with a foreign hostname is detached (the retired `-team` host, by its exact name, is the PR's own);
 //  5. a bucket is deleted before it's empty, a dry run deletes anything, or a deletion isn't logged;
 //  6. a planned name is tampered with between the plan and the call.
 // Oracles: a literal account listing and literal PR states, and the literal deletions they must give; a fake
@@ -141,6 +141,9 @@ describe('runTeardown (failures 5, 6)', () => {
       { pr: 12, kind: 'd1', name: 'inhouse-sbx-db', id: 'u-cand' },
       { pr: 12, kind: 'r2', name: 'inhouse-sbx-pr13-files' },
       { pr: 12, kind: 'domain', name: 'shop.example.test', id: 'dom-live' },
+      { pr: 12, kind: 'domain', name: `inhouse-sbx-pr13-team.${ZONE}`, id: 'dom-13t' },
+      { pr: 12, kind: 'domain', name: `inhouse-sbx-pr12-team.example.test`, id: 'dom-12t' },
+      { pr: 12, kind: 'domain', name: `inhouse-sbx-pr12-teams.${ZONE}`, id: 'dom-12t' },
       { pr: 12, kind: 'unknown', name: 'inhouse-sbx-pr12' },
       { pr: 12, kind: 'container', name: 'inhouse-sbx-product', id: 'c-cand' },
       { pr: 12, kind: 'container', name: 'inhouse-sbx-pr13', id: 'c-13' },

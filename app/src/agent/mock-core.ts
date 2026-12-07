@@ -1,5 +1,5 @@
 // MockAgent, part 1 of 3: state plumbing, approvals, pause and the member refusals. mock.ts is the entry: the class is split in layers, each extending the one before.
-import { problems } from './data'
+import { problems, routines as sampleRoutines, sampleRuns } from './data'
 import { loadSkillBodies, sampleAt } from './data'
 import type { ProblemSeed } from './data'
 import type { ApprovalRule, MemberRecord, Me, ResourceKey, ResourceStatus, AgentData, AgentErrorCode, AgentNotice, AgentState, ApproveResult, LinkState, StoredMessage, DemoContext, Instant, BrandSkillVisibility, Problem, SkillDef, StampRecord } from './types'
@@ -9,7 +9,6 @@ import { demoNow } from './demo-clock'
 import { instantOf } from '../lib/format'
 import { REASON } from '../../shared/contract/error-codes'
 import type { ErrorReason } from '../../shared/contract/common'
-import type { SupportGrant } from '../../shared/contract/grants'
 import { CAN_KEYS, RESOURCE_KEYS } from '../../shared/contract/keys'
 import type { Can } from '../../shared/contract/me'
 import type { MockActions } from './mock-actions'
@@ -19,13 +18,26 @@ import { MEMBERS_APPROVE_SETTING, membersApproveTool } from '../../shared/contra
 import { skillMaker } from '../state/derive'
 import { chats, ME_ID, SESSION, FINISHED, THINKING_STEP_MS, tools, traceKey, STORAGE_KEY, initialState, SAVE_FAILED, DATA_FOR, meta, SAMPLE_MEMBERS, APPROVAL_RULES, isSlackPost, channelOf, asFinding, RUNS_KEY, ACTIONS_KEY, DATA_OVERRIDE_KEY, SEND_HOLD_MS, problemOf, TOO_LATE, memberIdOf, isNoData, ID_BY_NAME } from './mock-data'
 import type { SentBack, HandedOver } from './mock-data'
-import { MOCK_MARKER, loadRunInfo, sanitize, defaultServer, ADMIN_ONLY, ADMIN_OR_TEAM_ONLY } from './mock-saved'
+import { MOCK_MARKER, loadRunInfo, sanitize, defaultServer, ADMIN_ONLY } from './mock-saved'
 import type { Server, EndedJobRecord, MockRun, ScriptedTurn, Loaded } from './mock-saved'
+
+/** Each sample routine run's recorded steps (its trace key), to who made the routine: one routine per key. */
+const ROUTINE_TRACE_BY: ReadonlyMap<string, string | undefined> = (() => {
+  const m = new Map<string, string | undefined>()
+  for (const r of sampleRoutines) {
+    for (const run of sampleRuns[r.name] ?? []) {
+      if (run.trace === undefined) continue
+      if (m.has(run.trace) && m.get(run.trace) !== r.by) throw new Error(`Sample data: the steps "${run.trace}" belong to routines made by different people.`)
+      m.set(run.trace, r.by)
+    }
+  }
+  return m
+})()
 
 export class MockAgentCore {
   readonly marker = MOCK_MARKER
   protected state: AgentState
-  /** What the server would keep (members, photos, the grant, every record's rev), saved beside the state. */
+  /** What the server would keep (members, photos, every record's rev), saved beside the state. */
   protected server: Server
   /** The `rev` of each record as this client last saw it: what a write sends as `ifRev`. A record with no entry is at its current rev. */
   protected seen: Record<string, number> = {}
@@ -61,17 +73,16 @@ export class MockAgentCore {
   protected demo: DemoContext = { scenario: 'Normal' }
 
   constructor() {
-    const { state, server, startedAt, started, filledFromNow, endedJobs } = this.loadSaved()
+    const { state, server, startedAt, started, endedJobs } = this.loadSaved()
     this.state = state
     this.server = server
     this.startedAt = startedAt
     this.endedJobs = endedJobs
     // The demo clock counts from the first load: save that moment now, so a reload before any other write doesn't
-    // start the clock again at 8:00 AM while the app already shows later times. An upgrade that filled in a value from
-    // the clock now (a team request saved in the old format has no `at`) is saved too, so the next load doesn't set it again.
-    // Any other older shape is saved converted at the next real write, not on load: a tab still open on the build before
+    // start the clock again at 8:00 AM while the app already shows later times.
+    // Any older shape is saved converted at the next real write, not on load: a tab still open on the build before
     // the upgrade reads what this one saves (the storage event), and its own reader would drop what it can't read.
-    if (!started || filledFromNow) this.commit({})
+    if (!started) this.commit({})
     this.resumeHolds()
     // The chat engine loads now, in the background: not part of the first load, and ready before the first send.
     void this.loadEngine()
@@ -90,7 +101,7 @@ export class MockAgentCore {
     } catch (e) {
       console.warn('Inhouse demo: could not read saved state, starting fresh.', e)
       const startedAt = Date.now()
-      return { state: initialState(), server: defaultServer(startedAt), startedAt, started: false, filledFromNow: false, endedJobs: {} }
+      return { state: initialState(), server: defaultServer(), startedAt, started: false, endedJobs: {} }
     }
   }
 
@@ -176,13 +187,12 @@ export class MockAgentCore {
   }
 
   getSnapshot = () => this.state
-  /** `read()` with what the server holds laid over the scenario's data: members, rules, grant, revs, resource status. Rebuilt only when one of those changes. */
+  /** `read()` with what the server holds laid over the scenario's data: members, rules, revs, resource status. Rebuilt only when one of those changes. */
   /** The last few views by what they were built from, so a write taken back reads the very object it read before. */
   private views: { base: AgentData; key: unknown[]; v: AgentData }[] = []
   read = (): AgentData => {
     const base = DATA_FOR[this.demo.scenario]
-    // Whether the grant is live changes with the clock alone, so it is part of what a view is built from.
-    const key = [this.server, this.state.settings, this.failed, this.grantNow()?.live, this.skillBodies, this.slackListed, this.lapsed, this.state.sent, this.demo.viewAs]
+    const key = [this.server, this.state.settings, this.failed, this.skillBodies, this.slackListed, this.lapsed, this.state.sent, this.demo.viewAs]
     const hit = this.views.find(x => x.base === base && x.key.every((k, i) => k === key[i]))
     if (hit) return hit.v
     const v = this.overlay(base)
@@ -191,6 +201,19 @@ export class MockAgentCore {
   }
 
   protected rev(rec: string, base: number) { return this.server.revs[rec] ?? base }
+  /**
+   * One door, as route 33: who may read a routine run's steps, by who made the routine. A built-in routine's ("Inhouse",
+   * the system's), an Admin; a person's, its maker; one made in this session's chat (no "Made by"), the viewer.
+   */
+  protected mayReadSteps(by: string | undefined): boolean {
+    return by === 'Inhouse' ? this.demo.viewAs !== 'member' : by === undefined || by === this.meName()
+  }
+  /** An Activity line as this viewer gets it: a routine run's trace only when they may read its steps (route 59). */
+  private lineSteps<L extends { trace?: string }>(line: L): L {
+    if (line.trace === undefined || !ROUTINE_TRACE_BY.has(line.trace) || this.mayReadSteps(ROUTINE_TRACE_BY.get(line.trace))) return line
+    const { trace: _trace, ...rest } = line
+    return rest as L
+  }
   protected meName() { return this.state.settings['g:name']?.trim() || meta.currentUser.name }
   /** The team as the server serves it: the sample people and the ones invited, with their role, photo, status and rev. */
   protected members(): MemberRecord[] {
@@ -207,12 +230,6 @@ export class MockAgentCore {
       status: s.removed[m.id] ? 'removed' as const : m.status,
       rev: this.rev(`member:${m.id}`, m.rev),
     }))
-  }
-  protected grantNow(): SupportGrant | null {
-    const g = this.server.grant
-    if (!g) return null
-    const now = demoNow(this.startedAt).getTime()
-    return { ...g, rev: this.rev(`grant:${g.id}`, 1), live: g.endedAt === null && g.endsAt.ms > now }
   }
   private overlay(base: AgentData): AgentData {
     const failed = this.failed
@@ -243,9 +260,9 @@ export class MockAgentCore {
         ...base.people,
         members: failed.members ? [] : this.members(),
         approvalRules: APPROVAL_RULES.map((r, i) => ({ ...r, approver: this.approverOf(i, r.approver), rev: revs[`setting:a:${i}`] ?? 0 })),
-        supportGrant: failed.grants ? null : this.grantNow(),
       },
       routines: base.routines.map(r => ({ ...r, rev: revs[`routine:${r.id}`] ?? r.rev })),
+      activity: { today: base.activity.today.map(l => this.lineSteps(l)), earlier: base.activity.earlier.map(l => this.lineSteps(l)) },
       memory: {
         team: this.withApproved(base.memory.team).map(g => ({ ...g, lines: g.lines.map(l => ({ ...l, rev: revs[`memory:${l.key}`] ?? l.rev })) })),
         personal: base.memory.personal.map(l => ({ ...l, rev: revs[`memory:${l.key}`] ?? l.rev })),
@@ -304,8 +321,8 @@ export class MockAgentCore {
     if (this.meSnap && key.every((k, i) => k === this.meSnap!.key[i])) return this.meSnap.me
     const m = this.members().find(x => x.id === ME_ID)!
     const admin = m.role === 'admin'
-    const can = Object.fromEntries(CAN_KEYS.map(k => [k, k === 'viewMembers' || k === 'viewAudit' || k === 'exportAudit' ? true : admin])) as Can
-    const me: Me = { memberId: ME_ID, name: m.name, email: m.email, role: m.role, can, photoUrl: m.photo, grant: null }
+    const can = Object.fromEntries(CAN_KEYS.map(k => [k, admin])) as Can
+    const me: Me = { memberId: ME_ID, name: m.name, email: m.email, role: m.role, can, photoUrl: m.photo }
     this.meSnap = { key, me }
     return me
   }
@@ -346,7 +363,7 @@ export class MockAgentCore {
     this.seen = {}
     this.failed = {}
     this.endedJobs = {}
-    this.commit(initialState(), false, defaultServer(this.startedAt))
+    this.commit(initialState(), false, defaultServer())
     if (this.jobsInstance) {
       this.jobsInstance.reset()
       this.jobRev++
@@ -449,12 +466,12 @@ export class MockAgentCore {
 
   private isMember = () => this.me()?.role === 'member'
   /**
-   * The demo's "View as" Member: the server's access matrix lets only an admin (or the Inhouse team) make these writes (rows 4,
-   * 6, 10, 12, 36, 37, 45 and 75; rows 5, 17 and 18 an admin alone, `adminOnly`), so the mock refuses a member the same way
+   * The demo's "View as" Member: the server's access matrix lets only an admin make these writes (rows 4 to 6,
+   * 10, 12, 36, 37, 45 and 75), so the mock refuses a member the same way
    * before it changes anything. Null when the person may.
    */
-  protected refuseMember<T>(adminOnly = false): Promise<T> | null {
-    return this.isMember() ? this.rejected('forbidden', adminOnly ? ADMIN_ONLY : ADMIN_OR_TEAM_ONLY, true) : null
+  protected refuseMember<T>(): Promise<T> | null {
+    return this.isMember() ? this.rejected('forbidden', ADMIN_ONLY, true) : null
   }
   // The demo's actions, permissions, questions and ceiling are the real
   // agent's cards, Always allowed list, "Questions for you" and "What the agent can do" on sample data (mock-actions.ts), in
@@ -480,6 +497,7 @@ export class MockAgentCore {
       hasTool: tool => { const t = this.read().tools; return tool !== 'slack' || t.connected.includes('slack') || t.channels.some(c => c.key === 'slack') },
       listedChannels: () => this.slackListed,
       meId: ME_ID,
+      meName: () => this.meName(),
       memberId: memberIdOf,
       session: SESSION,
       role: () => (this.demo.viewAs === 'member' ? 'member' : 'admin'),

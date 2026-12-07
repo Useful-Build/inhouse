@@ -111,7 +111,7 @@ export async function deploy({ app, pr, dir, accountId, zone, cf, wrangler, seed
     phase('hub deploy')
   }
   wrangler(['deploy', '--config', worker, ROLLOUT])
-  log(`deployed ${names.worker} on https://${names.brand}.${zone} and https://${names.team}.${zone}`)
+  log(`deployed ${names.worker} on https://${names.brand}.${zone}`)
   phase('worker deploy')
 }
 

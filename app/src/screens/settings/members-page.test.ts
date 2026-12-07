@@ -10,15 +10,14 @@ const { agent } = await import('../../agent')
 const { settingsPage } = await import('./content')
 const { readParts } = await import('./read-text')
 const { pageResources } = await import('./allowance')
-const { teamRequestLine } = await import('../../state/derive')
 type Env = Parameters<typeof settingsPage>[1]
 
 const noop = () => {}
 const env = (over: Partial<Env> = {}): Env => ({
   agent: agent.getSnapshot(), data: agent.read(), spent: agent.read().usage.total, phone: false,
-  openTeam: noop, openPop: noop, openSettings: noop, newChat: noop, goSkills: noop, togglePause: noop,
-  theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop, setSupport: noop,
-  me: agent.me(), invite: noop, removeMember: noop, grantUi: false, product: false, showGrant: true, loadingMore: false, loadMore: noop, exportFromServer: null, exportDataFromServer: null,
+  openPop: noop, openSettings: noop, newChat: noop, goSkills: noop, togglePause: noop,
+  theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop,
+  me: agent.me(), invite: noop, removeMember: noop, product: false, loadingMore: false, loadMore: noop, exportFromServer: null, exportDataFromServer: null,
   notify: { status: 'idle', list: null, available: null, pickerError: null, pickerLoading: false, truncated: false, canEdit: false, busy: false, add: noop, remove: noop, setAlerts: noop, retry: noop },
   ...over,
 })
@@ -36,7 +35,7 @@ describe('a member as text', () => {
     const members = rows('team-members', env()).filter(r => r.key?.startsWith('p:'))
     const dana = members.find(r => r.title === 'Dana Kim')!
     expect(dana.remove!.text).not.toMatch(/approv|rule/i)
-    expect(dana.remove!.text).toBe('Dana loses access to Inhouse. The audit log keeps what Dana did.')
+    expect(dana.remove!.text).toBe('Dana will lose access to Inhouse. Their past actions stay in the audit log.')
     for (const r of members) { expect(r.display, r.title).toBeUndefined(); expect(r.tag ?? '', r.title).not.toMatch(/approver/i) }
   })
   it('puts no separator before the role of a person with no job title', () => {
@@ -55,16 +54,10 @@ describe('a member as text', () => {
   })
 })
 
-describe('Data and access for a viewer who cannot see the grant', () => {
-  it('reads no grant and shows no grant row', () => {
-    expect(pageResources('team-data', false)).toEqual(['members'])
-    expect(pageResources('team-data', true)).toEqual(['grants', 'members'])
-    expect(rows('team-data', env({ showGrant: false })).some(r => r.title === 'Inhouse team access')).toBe(false)
-  })
-  it('keeps the demo switch (and the product grant row) for an Admin', () => {
-    const demo = rows('team-data', env()).find(r => r.title === 'Inhouse team access')!
-    expect(demo.kind).toBe('toggle')
-    expect(rows('team-data', env({ grantUi: true })).find(r => r.title === 'Inhouse team access')!.kind).toBe('grant')
+describe('Data and access (one door)', () => {
+  it('reads only the members and has no Inhouse team access row, in the demo or the product', () => {
+    expect(pageResources('team-data')).toEqual(['members'])
+    for (const product of [false, true]) expect(rows('team-data', env({ product })).some(r => r.title === 'Inhouse team access'), `product ${product}`).toBe(false)
   })
 })
 
@@ -74,14 +67,5 @@ describe('an invited member', () => {
     const members = rows('team-members', env({ data: agent.read(), agent: agent.getSnapshot() })).filter(r => r.key?.startsWith('p:'))
     expect(members.find(r => r.title === 'Robin Lee')?.tag).toBe('Invited')
     expect(members.filter(r => r.tag === 'Invited')).toHaveLength(1)
-  })
-})
-
-describe('a sent team request (TeamWindow passes `demo !== null` as sentHere)', () => {
-  const now = Date.parse('2026-11-16T17:00:00Z')
-  const q = { title: 't', sub: 'New tool · sent by Sam', at: { iso: '2026-11-16T12:00:00.000Z', ms: Date.parse('2026-11-16T12:00:00Z') }, status: 'Sent' }
-  it('says just now in the demo and how long ago in the product', () => {
-    expect(teamRequestLine(q, now, true).sub).toBe('New tool · sent by Sam, just now')
-    expect(teamRequestLine(q, now, false).sub).not.toContain('just now')
   })
 })

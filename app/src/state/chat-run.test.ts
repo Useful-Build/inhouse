@@ -85,7 +85,7 @@ describe('what the spending rules say', () => {
     await run(1000)
     const cid = open(l)
     expect(l.ui().views[cid].budgetWait).toBe(true)
-    expect(l.ui().views[cid].notice?.text).toBe("You're close to your spending cap, so this answer is waiting for others to finish")
+    expect(l.ui().views[cid].notice?.text).toBe("You're close to your spending limit, so this answer is waiting for others to finish")
     expect(l.ui().extras.some(m => m.role === 'agent' && m.part.type === 'error'), 'nothing failed').toBe(false)
     expect(l.ui().runs[cid], 'still answering').toBeDefined()
     await run(120_000)
@@ -94,7 +94,7 @@ describe('what the spending rules say', () => {
   })
 
   test.each([
-    ['capReached', "Your team has reached its spending cap, so this answer didn't run."],
+    ['capReached', "Your team has reached its spending limit, so this answer didn't run."],
     ['budgetBusyThenFail', "This answer waited for others to finish and didn't get its turn. Try again in a minute."],
   ] as const)('%s ends with its own words', async (kind, words) => {
     const l = await load()
@@ -433,16 +433,6 @@ describe('a send into a run that is only ending', () => {
     resolve({ runId: RUN, turnId: T2, messageId: `${T2}.u`, position: 'starting' })
     await settle()
     expect(shown()).toEqual(['First question', 'Second question'])
-  })
-})
-
-describe('the chat controls while the demo loads', () => {
-  test("the Loading scenario: a brand admin still has them (me() is still being read, the role isn't unknown)", async () => {
-    const l = await load()
-    const { canNow } = await import('./can')
-    expect(canNow('chat'), 'Normal').toBe(true)
-    l.mock.setDemo({ ...(l.mock as unknown as { demo: Parameters<MockAgent['setDemo']>[0] }).demo, scenario: 'Loading' })
-    expect(canNow('chat'), 'Loading').toBe(true)
   })
 })
 

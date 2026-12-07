@@ -19,7 +19,7 @@ import * as G from './gateway'
 import { objectOps } from './hooks'
 import { MIN_CONNECTOR_KEY } from './key'
 import { preparedRecord, type ConnectionRecord } from './record'
-import { ConnWorld, inhouse, server } from './testing/kit'
+import { ConnWorld, firstAdmin, server } from './testing/kit'
 import { shopifyReadProvider } from '../packs/ecommerce-shopify/read-provider'
 
 const ID = 'mcp:orders'
@@ -53,7 +53,7 @@ async function setup(t: ConnectorTransport | undefined, onKeyring?: () => Promis
     connectionHooks: w.hooks, objectOps: w.ops, resolvePublic: (h, s) => w.resolvePublic(h, s), callTimeoutMs: w.timeoutMs, connectReturn: () => w.connectReturn, ...(t ? { connectors: t } : {}),
   })
   w.cores.set(ID, core)
-  const base = preparedRecord({ slug: 'orders', input: { transport: 'connector', connector: CONNECTOR.id, settings: {} }, adminMaySignIn: false, memberId: 'mem_test_inhouse', nowMs: w.clock.ms, after: null })
+  const base = preparedRecord({ slug: 'orders', input: { transport: 'connector', connector: CONNECTOR.id, settings: {} }, memberId: 'mem_test_first_admin', nowMs: w.clock.ms, after: null })
   w.store(ID).put('record', { ...base, listed: true })
   const record = () => w.raw(ID) as ConnectionRecord
   const ring = await parseKeyRing(w.ringJson)
@@ -130,10 +130,10 @@ describe('a built connector through connectionCall', () => {
   it('a key too short for the connector transport\'s echo check is refused `credential_rejected` before the connector is asked', async () => {
     const calls: Call[] = []
     const { w } = await setup(transport(calls))
-    const short = await G.setConnectionCredential(w.deps(), server, { actor: inhouse, accountId: ID, credential: { kind: 'key', key: 'k'.repeat(MIN_CONNECTOR_KEY - 1) } })
+    const short = await G.setConnectionCredential(w.deps(), server, { actor: firstAdmin, accountId: ID, credential: { kind: 'key', key: 'k'.repeat(MIN_CONNECTOR_KEY - 1) } })
     expect(short).toEqual({ ok: false, error: { code: 'connect_refused', message: 'connect refused by the provider: credential_rejected' } })
     // The control: the shortest accepted key goes through the connector's own check and is saved.
-    const exact = await G.setConnectionCredential(w.deps(), server, { actor: inhouse, accountId: ID, credential: { kind: 'key', key: 'k'.repeat(MIN_CONNECTOR_KEY) } })
+    const exact = await G.setConnectionCredential(w.deps(), server, { actor: firstAdmin, accountId: ID, credential: { kind: 'key', key: 'k'.repeat(MIN_CONNECTOR_KEY) } })
     expect(exact).toEqual({ ok: true, value: { state: 'needs_review' } })
     expect(calls.map(c => [c.req.kind, c.key])).toEqual([['check', 'k'.repeat(MIN_CONNECTOR_KEY)]])
   })
@@ -146,8 +146,8 @@ describe('a built connector through connectionCall', () => {
       remove = null
       await go?.()
     })
-    remove = () => G.removeConnection(w.deps(), server, { actor: inhouse, accountId: ID })
-    const r = await G.setConnectionCredential(w.deps(), server, { actor: inhouse, accountId: ID, credential: { kind: 'key', key: 'k'.repeat(MIN_CONNECTOR_KEY) } })
+    remove = () => G.removeConnection(w.deps(), server, { actor: firstAdmin, accountId: ID })
+    const r = await G.setConnectionCredential(w.deps(), server, { actor: firstAdmin, accountId: ID, credential: { kind: 'key', key: 'k'.repeat(MIN_CONNECTOR_KEY) } })
     expect(r).toMatchObject({ ok: false, error: { code: 'connect_stale' } })
     expect(calls).toEqual([])
   })

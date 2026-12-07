@@ -1,10 +1,10 @@
 // Stage 1 M4-O1b, the done-when: the fixture login server fetches the product's public Client ID Metadata Document
 // and accepts it. The document is built by the product's own (import-free) builder, `clientIdDocument`, from the
-// fixtures' two origins, and served at the page's address through the seam; the login server then checks it the way the
+// app's one origin, and served at the page's address through the seam; the login server then checks it the way the
 // draft says (its `client_id` equals the address, the return address is listed). Ways it fails, written first:
 //  1. the page isn't fetched, or a failed fetch counts as a pass;
 //  2. a return address the page doesn't list is accepted;
-//  3. the page's return addresses drift from the two the hub's config holds (FIXTURE_REDIRECT_URIS stands for them).
+//  3. the page's return address drifts from the one the hub's config holds (FIXTURE_REDIRECT_URIS stands for it).
 import { afterEach, describe, expect, it } from 'vitest'
 import { clientIdDocument } from '../../../server/api/tool-connections/client-id-doc'
 import { FIXTURE_REDIRECT_URIS, pkcePair } from '../../../test/upstreams/mcp/as'
@@ -12,7 +12,7 @@ import { mcpFixtures, testUpstreamFetch, testUpstreams } from '../index'
 
 const BRAND = 'brand.example.com'
 const PAGE = `https://${BRAND}/oauth/client.json`
-const DOC = clientIdDocument(`https://${BRAND}`, 'https://inhouse.example.com')
+const DOC = clientIdDocument(`https://${BRAND}`)
 afterEach(() => {
   testUpstreams.delete(BRAND)
   mcpFixtures.reset()
@@ -25,12 +25,12 @@ async function authorize(redirectUri: string): Promise<Response> {
 }
 
 describe('the product page and the fixture login server', () => {
-  it('the page lists exactly the two return addresses the fixtures stand for, in order', () => {
+  it('the page lists exactly the one return address the fixtures stand for', () => {
     expect(DOC.redirect_uris).toEqual([...FIXTURE_REDIRECT_URIS])
     expect(DOC.client_id).toBe(PAGE)
   })
 
-  it('fetches the page and accepts it, with each of its return addresses', async () => {
+  it('fetches the page and accepts it, with its return address', async () => {
     const fetched: string[] = []
     testUpstreams.set(BRAND, async req => {
       fetched.push(req.url)
@@ -41,8 +41,8 @@ describe('the product page and the fixture login server', () => {
       expect(res.status, back).toBe(302)
       expect(new URL(res.headers.get('Location')!).searchParams.get('code'), 'a code was issued').toBeTruthy()
     }
-    expect(fetched, 'the page was really fetched').toEqual([PAGE, PAGE])
-    expect(mcpFixtures.as.clientDocFetches.map(f => f.outcome)).toEqual(['ok', 'ok'])
+    expect(fetched, 'the page was really fetched').toEqual([PAGE])
+    expect(mcpFixtures.as.clientDocFetches.map(f => f.outcome)).toEqual(['ok'])
   })
 
   it('refuses a return address the page does not list, and a page that cannot be fetched (not a pass)', async () => {

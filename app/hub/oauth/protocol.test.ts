@@ -14,7 +14,7 @@ const client: ClientCreds = { clientId: 'cid', clientSecret: 'csecret', authMeth
 const answering = (make: () => Response) => async () => make()
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } })
 const exchange = (make: () => Response, c: McpConnectorModule = slackConnector) =>
-  exchangeCode(answering(make), c, pinnedEndpoints(slackConnector), client, { code: 'code', verifier: 'v', redirectUri: 'https://inhouse.example.com/api/connect/callback' })
+  exchangeCode(answering(make), c, pinnedEndpoints(slackConnector), client, { code: 'code', verifier: 'v', redirectUri: 'https://brand.example.com/api/connect/callback' })
 
 describe("Slack's token answers", () => {
   const cases: [string, () => Response, string][] = [

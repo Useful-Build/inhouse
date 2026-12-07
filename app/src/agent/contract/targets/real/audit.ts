@@ -5,7 +5,7 @@ import type { ResourceKey } from '../../../types'
 export const links = { auditExport: '/api/audit/export.csv', dataExport: '/api/data-access/export', signOut: '/cdn-cgi/access/logout' }
 
 /** The path the client reads each resource from. A resource the client has nothing to read for (yet) has none. */
-export const READ_PATH: Partial<Record<ResourceKey, string>> = { meta: '/api/me', members: '/api/members', grants: '/api/grants', audit: '/api/audit' }
+export const READ_PATH: Partial<Record<ResourceKey, string>> = { meta: '/api/me', members: '/api/members', audit: '/api/audit' }
 
 /**
  * A route the signed-in person can't read: the health check answers only the monitor. A read sent there comes back 403

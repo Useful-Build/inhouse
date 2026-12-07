@@ -18,7 +18,7 @@ import type { BuiltConnector } from './connector-gate'
 import * as G from './gateway'
 import { objectOps } from './hooks'
 import { preparedRecord, type ConnectionRecord } from './record'
-import { ConnWorld, inhouse, server } from './testing/kit'
+import { ConnWorld, firstAdmin, server } from './testing/kit'
 import { shopifyReadProvider } from '../packs/ecommerce-shopify/read-provider'
 
 const E = env as unknown as { LOADER: WorkerLoader }
@@ -61,12 +61,12 @@ async function world() {
   w.cores.set(ID, core)
   // `prepare` still answers `not_built` for a connector's binding (gateway.ts; the catalog's first entry lifts it),
   // so the record is the one a prepare would write.
-  const base = preparedRecord({ slug: 'orders', input: { transport: 'connector', connector: CONNECTOR.id, settings: {} }, adminMaySignIn: false, memberId: 'mem_test_inhouse', nowMs: w.clock.ms, after: null })
+  const base = preparedRecord({ slug: 'orders', input: { transport: 'connector', connector: CONNECTOR.id, settings: {} }, memberId: 'mem_test_first_admin', nowMs: w.clock.ms, after: null })
   w.store(ID).put('record', { ...base, listed: true })
   const outputs: unknown[] = []
   const raw = () => w.raw(ID) as ConnectionRecord
   const setKey = async (key: string): Promise<HubResult<{ state: string }>> => {
-    const r = await G.setConnectionCredential(w.deps(), server, { actor: inhouse, accountId: ID, credential: { kind: 'key', key } })
+    const r = await G.setConnectionCredential(w.deps(), server, { actor: firstAdmin, accountId: ID, credential: { kind: 'key', key } })
     outputs.push(r)
     return r
   }
@@ -101,10 +101,10 @@ describe("a built connector's key", () => {
     expect(api.requests.at(-1)).toEqual({ method: 'GET', path: '/api/v1/me', query: '', credential: true, status: 200 })
 
     // Snapshot and confirm through the hub's own steps, then a read: the capability attaches the key at the connector's place.
-    const listed = await G.listConnectionTools(w.deps(), server, { actor: inhouse, accountId: ID })
+    const listed = await G.listConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: ID })
     expect(listed.ok, JSON.stringify(listed)).toBe(true)
     const t = raw().tools.find(x => x.name === 'orders_search')!
-    expect(await G.confirmConnectionTools(w.deps(), server, { actor: inhouse, accountId: ID, generation: raw().generation, ifRev: raw().policyRev, tools: [{ name: 'orders_search', defHash: t.defHash, mode: 'read' }] })).toMatchObject({ ok: true })
+    expect(await G.confirmConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: ID, generation: raw().generation, ifRev: raw().policyRev, tools: [{ name: 'orders_search', defHash: t.defHash, mode: 'read' }] })).toMatchObject({ ok: true })
     expect(raw().state).toBe('live')
     const read = await core.connectionCall(ID, { kind: 'read', tool: 'orders_search', args: { query: 'shipped' } })
     expect(read).toMatchObject({ ok: true, value: { kind: 'read' } })
@@ -125,9 +125,9 @@ describe("a built connector's key", () => {
   it('a replacement is saved only after its own check: a refused one leaves the key in use, and the tool still reads', async () => {
     const { api, w, core, raw, setKey } = await world()
     expect(await setKey(REST_KEY)).toMatchObject({ ok: true })
-    await G.listConnectionTools(w.deps(), server, { actor: inhouse, accountId: ID })
+    await G.listConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: ID })
     const t = raw().tools.find(x => x.name === 'orders_search')!
-    expect(await G.confirmConnectionTools(w.deps(), server, { actor: inhouse, accountId: ID, generation: raw().generation, ifRev: raw().policyRev, tools: [{ name: 'orders_search', defHash: t.defHash, mode: 'read' }] })).toMatchObject({ ok: true })
+    expect(await G.confirmConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: ID, generation: raw().generation, ifRev: raw().policyRev, tools: [{ name: 'orders_search', defHash: t.defHash, mode: 'read' }] })).toMatchObject({ ok: true })
     const before = structuredClone(raw())
     expect(refusedWith(await setKey(WRONG))).toBe('credential_rejected')
     expect(raw()).toEqual(before)

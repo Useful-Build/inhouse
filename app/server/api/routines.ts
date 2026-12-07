@@ -1,6 +1,5 @@
-// Routes 52 to 56 and 68: the Routines page. brand_data: members, Admins and the Inhouse team under
-// a live grant (the matrix decides, and writes Inhouse's `support.access` line). Switching, deleting and restoring is the
-// creator's, an Admin's or Inhouse's (part of each write's statement); Run now is anyone's. Every write is one
+// Routes 52 to 56 and 68: the Routines page. `baseline`: members and Admins (the matrix decides). Switching, deleting
+// and restoring is the creator's or an Admin's (part of each write's statement); Run now is anyone's. Every write is one
 // `rev`-guarded batch with its audit and Activity lines (routines/store.ts); a write that the tick must see pokes it.
 import { RoutineIdSchema } from '../../shared/contract/audit.ts'
 import type { AgentErrorCode, Instant } from '../../shared/contract/common.ts'
@@ -15,20 +14,19 @@ import { apiError, apiJson } from '../http.ts'
 import type { HandlerContext } from '../routes.ts'
 import { freqAndDay, parseTime } from '../routines/schedule.ts'
 import { NEXT_WITHIN_MS, nextSlot, timesOf } from '../routines/slots.ts'
-import type { At, ListedOutcome, ListedRoutine, RunSlot } from '../routines/store.ts'
-import { resultWords, runOutcome } from '../routines/store.ts'
+import type { ListedOutcome, ListedRoutine, RunSlot } from '../routines/store.ts'
+import { mayReadRoutineTrace, resultWords, runOutcome } from '../routines/store.ts'
 import type { SlotRow } from '../routines/rows.ts'
 import { systemDescription } from '../routines/prompts.ts'
 
 const instant = (ms: number): Instant => ({ iso: new Date(ms).toISOString(), ms })
 
-/** Who reads: whether they may switch, delete and restore any routine (an Admin, or Inhouse under its grant). */
+/** Who reads: whether they may switch, delete and restore any routine (an Admin). */
 interface Viewer { memberId: string; manageAll: boolean }
 
 function viewerOf(c: Pick<ApiCtx, 'principal'>): Viewer | null {
   const p = c.principal
   if (p.kind === 'person') return { memberId: p.memberId, manageAll: p.role === 'admin' }
-  if (p.kind === 'inhouse') return { memberId: p.memberId, manageAll: true }
   return null
 }
 
@@ -63,11 +61,6 @@ export function routineDef(r: ListedRoutine, tz: string, viewer: Viewer, nowMs: 
 async function zoneOf(c: ApiCtx): Promise<string | Response> {
   const tz = await storesOf(c).routines.zone()
   return typeof tz === 'string' ? tz : apiError('unavailable')
-}
-
-const atOf = (c: ApiCtx): At => {
-  const p = c.principal
-  return { ...writer(c), ...(p.kind === 'inhouse' && p.grant ? { inhouseGrant: p.grant.id } : {}) }
 }
 
 /** Asks the tick to look now. A failure is logged and left: the heartbeat (at most 5 minutes) picks the write up. */
@@ -116,7 +109,7 @@ export async function setRoutineEnabled(c: HandlerContext): Promise<Response> {
   if ('error' in body) return body.error
   const tz = await zoneOf(c)
   if (tz instanceof Response) return tz
-  const o = await storesOf(c).routines.setEnabled(id, body.ok.on, body.ok.ifRev, atOf(c))
+  const o = await storesOf(c).routines.setEnabled(id, body.ok.on, body.ok.ifRev, writer(c))
   if ('ok' in o) await poke(c)
   return answerWrite(o, tz, viewer, c.nowMs)
 }
@@ -132,7 +125,7 @@ function revWrite(which: 'remove' | 'restore') {
     if ('error' in body) return body.error
     const tz = await zoneOf(c)
     if (tz instanceof Response) return tz
-    const o = await storesOf(c).routines[which](id, body.ok.ifRev, atOf(c))
+    const o = await storesOf(c).routines[which](id, body.ok.ifRev, writer(c))
     if ('ok' in o && which === 'restore') await poke(c)
     return answerWrite(o, tz, viewer, c.nowMs)
   }
@@ -151,7 +144,7 @@ export async function runRoutineNow(c: HandlerContext): Promise<Response> {
   if (!id) return apiError('not_found')
   const body = await readBody(c.request, RoutineRunInputSchema)
   if ('error' in body) return body.error
-  const o = await storesOf(c).routines.runNow(id, body.ok.clientKey, atOf(c))
+  const o = await storesOf(c).routines.runNow(id, body.ok.clientKey, writer(c))
   const run = (s: SlotRow): RoutineRun => RoutineRunAnswerSchema.parse({ routine: s.routine_id, at: instant(s.claimed_at_ms) })
   if ('ok' in o) {
     await poke(c)
@@ -163,14 +156,18 @@ export async function runRoutineNow(c: HandlerContext): Promise<Response> {
   return apiError('unavailable')
 }
 
-/** One slot as the panel's run line: when it ran (else was due), how it went, one plain line, and its steps' id. */
-export function historyRun(s: RunSlot): RoutineHistoryRun {
+/**
+ * One slot as the panel's run line: when it ran (else was due), how it went, one plain line, and its steps' id, only for
+ * a viewer route 33 would show those steps to (`mayReadRoutineTrace`), so nobody else is offered Steps.
+ */
+export function historyRun(s: RunSlot, viewer: Viewer): RoutineHistoryRun {
+  const readable = mayReadRoutineTrace(s.creator_id, { memberId: viewer.memberId, admin: viewer.manageAll })
   return {
     at: instant(s.started_at_ms ?? s.due_at_ms),
     outcome: runOutcome(s),
     result: resultWords(s),
     manual: s.kind === 'manual',
-    ...(s.run_id !== null ? { trace: s.run_id } : {}),
+    ...(s.run_id !== null && readable ? { trace: s.run_id } : {}),
   }
 }
 
@@ -180,10 +177,11 @@ export function historyRun(s: RunSlot): RoutineHistoryRun {
  */
 export async function listRoutineRuns(c: HandlerContext): Promise<Response> {
   if (new URL(c.request.url).search !== '') return apiError('invalid')
-  if (!viewerOf(c)) return apiError('forbidden')
+  const viewer = viewerOf(c)
+  if (!viewer) return apiError('forbidden')
   const id = routineIdOf(c)
   if (!id) return apiError('not_found')
   const slots = await storesOf(c).routines.runs(id, ROUTINE_RUNS_MAX)
   if (slots === null) return apiError('not_found')
-  return apiJson(RoutineRunHistorySchema.parse({ runs: slots.map(historyRun) }))
+  return apiJson(RoutineRunHistorySchema.parse({ runs: slots.map(s => historyRun(s, viewer)) }))
 }

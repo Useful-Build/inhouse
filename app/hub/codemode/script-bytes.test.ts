@@ -21,7 +21,7 @@ import * as G from '../connections/gateway'
 import { objectOps } from '../connections/hooks'
 import { connectionReads } from '../connections/read'
 import type { ConnectionRecord } from '../connections/record'
-import { binding, ConnWorld, inhouse, server } from '../connections/testing/kit'
+import { binding, ConnWorld, firstAdmin, server } from '../connections/testing/kit'
 import { CODE_BYTES_MESSAGE, ScriptApi, type ScriptClient } from './api'
 import { MAX_READ_BYTES } from './caps'
 import { scriptTools } from './tools-binding'
@@ -48,11 +48,11 @@ const record = (slug: string): ConnectionRecord => w.raw(id(slug)) as Connection
 const toolCalls = () => fx.log.for(HOSTS.modern, '/open/mcp').filter(e => e.rpc === 'tools/call')
 
 async function connect(slug = 'opn'): Promise<void> {
-  expect((await G.prepareConnection(w.deps(), server, { actor: inhouse, slug, adminMaySignIn: false, binding: binding(OPEN) })).ok).toBe(true)
-  expect((await G.listConnectionTools(w.deps(), server, { actor: inhouse, accountId: id(slug) })).ok).toBe(true)
+  expect((await G.prepareConnection(w.deps(), server, { actor: firstAdmin, slug, binding: binding(OPEN) })).ok).toBe(true)
+  expect((await G.listConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: id(slug) })).ok).toBe(true)
   const r = record(slug)
-  expect((await G.confirmConnectionTools(w.deps(), server, { actor: inhouse, accountId: id(slug), generation: r.generation, ifRev: r.policyRev, tools: [{ name: 'notes_search', defHash: r.tools.find(t => t.name === 'notes_search')!.defHash, mode: 'read' }] })).ok).toBe(true)
-  expect((await G.setTrusted(w.deps(), server, { actor: inhouse, accountId: id(slug), trusted: true, ifRev: record(slug).policyRev })).ok).toBe(true)
+  expect((await G.confirmConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: id(slug), generation: r.generation, ifRev: r.policyRev, tools: [{ name: 'notes_search', defHash: r.tools.find(t => t.name === 'notes_search')!.defHash, mode: 'read' }] })).ok).toBe(true)
+  expect((await G.setTrusted(w.deps(), server, { actor: firstAdmin, accountId: id(slug), trusted: true, ifRev: record(slug).policyRev })).ok).toBe(true)
 }
 
 function apiFor(shopify: ScriptClient = { graphql: async () => ok({ data: null }) }): ScriptApi {
@@ -63,7 +63,7 @@ function apiFor(shopify: ScriptClient = { graphql: async () => ok({ data: null }
     nowMs: () => w.clock.ms,
     isReady: async () => ({ ready: true, policies: [] }),
     mcpFor: () => ({ call: async () => ok({ content: [] }) }),
-    connections: connectionReads(w.deps(), true),
+    connections: connectionReads(w.deps()),
   }
   return new ScriptApi(shopify, '2026-10', {}, scriptTools(deps, run))
 }

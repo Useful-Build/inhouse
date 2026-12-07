@@ -8,7 +8,6 @@ import { ActivityPageSchema } from '../../../shared/contract/activity'
 import { LibraryFilesSchema, LibraryPageSchema, LibraryWriteSchema } from '../../../shared/contract/files'
 import { LibraryFileSchema } from '../../../shared/contract/library'
 import { AuditPageSchema } from '../../../shared/contract/audit'
-import { GrantCreateInputSchema, GrantEndInputSchema, GrantsListSchema, SupportGrantSchema } from '../../../shared/contract/grants'
 import { MeSchema } from '../../../shared/contract/me'
 import { InviteInputSchema, MemberRecordSchema, MemberRoleSchema, PhotoResultSchema, RoleChangeInputSchema } from '../../../shared/contract/members'
 import { MemoryDataSchema, MemoryForgetInputSchema, MemoryLineSchema } from '../../../shared/contract/memory'
@@ -18,7 +17,6 @@ import { pageOf } from '../../../shared/contract/paging'
 import { SettingRecordSchema, SettingWriteInputSchema, SettingsListSchema } from '../../../shared/contract/settings'
 import { UsageDataSchema } from '../../../shared/contract/usage'
 import { BrandSkillDeleteInputSchema, BrandSkillSharingInputSchema, SkillDefSchema, SkillPageSchema } from '../../../shared/contract/skill'
-import { TeamRequestCreateInputSchema, TeamRequestRecordSchema, TeamRequestWithdrawInputSchema, TeamRequestsListSchema } from '../../../shared/contract/team-requests'
 import { RoutineEnabledInputSchema, RoutineRevInputSchema, RoutineRunAnswerSchema, RoutineRunHistorySchema, RoutineRunInputSchema, RoutineStateSchema, RoutinesListSchema } from '../../../shared/contract/routines'
 import { SetAsideBodySchema, TodayAnswerSchema, TodayAsideSchema, TodaySummarySchema } from '../../../shared/contract/today'
 import type { TodayAnswer, TodayAside, TodaySummary } from '../../../shared/contract/today'
@@ -68,7 +66,7 @@ export const TodayAnswerReadSchema: z.ZodType<TodayAnswer> = z.object({
 /** What each route answers with. */
 export const ANSWERS = {
   me: MeSchema, settings: SettingsListSchema, setting: SettingRecordSchema, members: pageOf(MemberRecordSchema), member: MemberRecordSchema,
-  audit: AuditPageSchema, grants: GrantsListSchema, grant: SupportGrantSchema, photo: PhotoResultSchema, usage: UsageDataSchema,
+  audit: AuditPageSchema, photo: PhotoResultSchema, usage: UsageDataSchema,
   // Routes 43 to 45.
   memory: MemoryDataSchema, memoryLine: MemoryLineSchema,
   // The waiting team facts (route 77; route 78 answers `memoryLine`).
@@ -92,8 +90,6 @@ export const ANSWERS = {
   notifyChannels: NotifyChannelListSchema, availableChannels: AvailableChannelsSchema,
   // The skills list (route 79); a skill's instructions (route 84) and a deleted brand skill (route 85).
   skills: z.array(SkillDefSchema), skillPage: SkillPageSchema, skill: SkillDefSchema,
-  // Requests to the Inhouse team (routes 80, 81 and 83).
-  teamRequests: TeamRequestsListSchema, teamRequest: TeamRequestRecordSchema,
   // Export everything's check (route 96).
   dataExportCheck: DataExportCheckSchema,
   // The actions (routes 120 to 124), the permissions (110 and 111) and the questions (140 and 141).
@@ -111,14 +107,12 @@ export const ANSWERS = {
 
 /** What each write sends. */
 export const BODIES = {
-  invite: InviteInputSchema, role: MemberRoleSchema, roleChange: RoleChangeInputSchema, grantCreate: GrantCreateInputSchema,
-  grantEnd: GrantEndInputSchema, settingWrite: SettingWriteInputSchema,
+  invite: InviteInputSchema, role: MemberRoleSchema, roleChange: RoleChangeInputSchema, settingWrite: SettingWriteInputSchema,
   memoryForget: MemoryForgetInputSchema,
   memoryApprove: MemoryApproveInputSchema,
   notificationsRead: NotificationsReadInputSchema,
   libraryWrite: LibraryWriteSchema,
   todayAside: SetAsideBodySchema,
-  teamRequestCreate: TeamRequestCreateInputSchema, teamRequestWithdraw: TeamRequestWithdrawInputSchema,
   routineEnabled: RoutineEnabledInputSchema, routineRun: RoutineRunInputSchema, routineRev: RoutineRevInputSchema,
   skillDelete: BrandSkillDeleteInputSchema, skillSharing: BrandSkillSharingInputSchema,
   createChat: CreateChatInputSchema, chatRename: ChatRenameInputSchema, chatPin: ChatPinInputSchema, chatIds: ChatIdsInputSchema, sendTurn: SendTurnInputSchema,

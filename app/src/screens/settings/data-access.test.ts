@@ -1,13 +1,14 @@
 // Data and access: the retention row and Export everything, as each kind of viewer sees them. Ways it can fail:
-//  1. an Admin or a Member gets a retention dropdown (the Inhouse team sets the periods), or isn't told who sets them;
-//  2. the Inhouse team gets the periods as text;
+//  1. a Member gets a retention dropdown, or isn't told who sets the periods;
+//  2. an Admin gets the periods as a dropdown;
 //  3. Next cleanup isn't the nightly cleanup's time (03:30 UTC) shown in the brand's time, or shows a past time;
-//  4. a Member is offered Export everything (route 95 is Admins and the Inhouse team under a grant);
+//  4. a Member is offered Export everything (route 95 is Admins);
 //  5. the product's Export builds a file in the page instead of starting the server's download, or the demo's reaches a
 //     server or holds no sample;
 //  5b. the product says the export is downloading before its check (route 96) passed, or a refusal (too big, a grant
 //     that ended, storage down) shows nothing, or raw text, instead of a plain sentence;
 //  6. the demo's sample isn't the product export's shape: no header first, no end line last, or counts that disagree.
+import { SUPPORT_EMAIL, SUPPORT_NAME } from '../../../shared/support-contact'
 import { describe, expect, it, vi } from 'vitest'
 import { fc, test } from '@fast-check/vitest'
 import { CAN_KEYS } from '../../../shared/contract/keys'
@@ -27,9 +28,9 @@ type Env = Parameters<typeof settingsPage>[1]
 const noop = () => {}
 const env = (over: Partial<Env> = {}): Env => ({
   agent: agent.getSnapshot(), data: agent.read(), spent: agent.read().usage.total, phone: false,
-  openTeam: noop, openPop: noop, openSettings: noop, newChat: noop, goSkills: noop, togglePause: noop,
-  theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop, setSupport: noop,
-  me: agent.me(), invite: noop, removeMember: noop, grantUi: false, product: false, showGrant: true, loadingMore: false, loadMore: noop, exportFromServer: null,
+  openPop: noop, openSettings: noop, newChat: noop, goSkills: noop, togglePause: noop,
+  theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop,
+  me: agent.me(), invite: noop, removeMember: noop, product: false, loadingMore: false, loadMore: noop, exportFromServer: null,
   exportDataFromServer: null,
   notify: { status: 'idle', list: null, available: null, pickerError: null, pickerLoading: false, truncated: false, canEdit: false, busy: false, add: noop, remove: noop, setAlerts: noop, retry: noop },
   ...over,
@@ -44,22 +45,22 @@ const row = (e: Env, title: string) => {
 const viewer = (role: Me['role'], on: readonly string[]): Me => ({
   ...agent.me()!, role, can: Object.fromEntries(CAN_KEYS.map(k => [k, on.includes(k)])) as Can,
 })
-const ADMIN = viewer('admin', ['invite', 'changeRole', 'remove', 'editBrandSettings', 'switchModel', 'grantSupport', 'viewMembers', 'viewAudit', 'exportAudit', 'approveMemory', 'exportData'])
-const MEMBER = viewer('member', ['viewMembers', 'viewAudit', 'exportAudit'])
-const INHOUSE = viewer('inhouse', ['invite', 'remove', 'editBrandSettings', 'editTechnical', 'switchModel', 'viewMembers'])
+const ADMIN = viewer('admin', ['invite', 'changeRole', 'remove', 'editBrandSettings', 'editTechnical', 'approveMemory', 'exportData'])
+const MEMBER = viewer('member', [])
 
 describe('the retention row', () => {
-  it.each([['an Admin', ADMIN], ['a Member', MEMBER]] as const)('%s reads both periods as text, told the Inhouse team sets them', (_, me) => {
-    for (const title of ['Chats', 'Activity and steps']) {
-      const r = row(env({ me }), title)
-      expect(allowance(r, me.can, true, me.role).control, title).toBe(false)
-      expect(r.desc, title).toMatch(/ The Inhouse team sets this\.$/)
+  it('a Member reads both periods as text', () => {
+    for (const title of ['Chats', 'Activity history']) {
+      const r = row(env({ me: MEMBER }), title)
+      expect(allowance(r, MEMBER.can, true).control, title).toBe(false)
+      expect(r.desc, title).not.toMatch(/sets this/)
     }
   })
-  it('the Inhouse team gets both dropdowns, with the five periods, and no "sets this" line', () => {
-    for (const title of ['Chats', 'Activity and steps']) {
-      const r = row(env({ me: INHOUSE }), title)
-      expect(allowance(r, INHOUSE.can, true, 'inhouse').control, title).toBe(true)
+  it('an Admin gets both dropdowns, with the five periods', () => {
+    const me = ADMIN
+    for (const title of ['Chats', 'Activity history']) {
+      const r = row(env({ me }), title)
+      expect(allowance(r, me.can, true).control, title).toBe(true)
       expect(r.options).toEqual(['3 months', '6 months', '12 months', '24 months', 'Until deleted'])
       expect(r.desc).not.toContain('Inhouse team')
     }
@@ -74,19 +75,17 @@ describe('the retention row', () => {
   })
 })
 
-describe('Export everything', () => {
-  it('is offered to an Admin and the Inhouse team under a grant, never to a Member', () => {
-    const r = row(env(), 'Export everything')
+describe('Export workspace data', () => {
+  it('is offered to an Admin, never to a Member', () => {
+    const r = row(env(), 'Export workspace data')
     expect(r.can).toBe('exportData')
-    expect(allowance(r, ADMIN.can, true, 'admin').control).toBe(true)
-    expect(allowance(r, MEMBER.can, true, 'member').control).toBe(false)
-    expect(allowance(r, viewer('inhouse', ['exportData']).can, true, 'inhouse').control).toBe(true)
-    expect(allowance(r, INHOUSE.can, true, 'inhouse').control).toBe(false)
+    expect(allowance(r, ADMIN.can, true).control).toBe(true)
+    expect(allowance(r, MEMBER.can, true).control).toBe(false)
   })
   it('in the product, starts the server download and says it can take a while once it has started; nothing is built here', async () => {
     let started!: () => void
     const server = vi.fn(() => new Promise<void>(r => { started = r })), download = vi.fn(), toast = vi.fn()
-    row(env({ exportDataFromServer: server, download, toast }), 'Export everything').onClick!()
+    row(env({ exportDataFromServer: server, download, toast }), 'Export workspace data').onClick!()
     expect(server).toHaveBeenCalledOnce()
     expect(download).not.toHaveBeenCalled()
     // The check hasn't answered yet: nothing claims a download.
@@ -97,21 +96,20 @@ describe('Export everything', () => {
     expect(toast.mock.calls[0][0]).toBe('Your export is downloading. Big brands can take a few minutes.')
   })
   it.each([
-    ['too big for one download', new AgentError('conflict', 'x', { reason: 'too_large' }), 'Your brand has too much data for one download. Ask the Inhouse team to export it for you.'],
-    ['a grant that ended', new AgentError('forbidden', 'x', { reason: 'grant_required' }), "Support access has ended, so the export didn't start. Ask an admin to grant it again."],
+    ['too big for one download', new AgentError('conflict', 'x', { reason: 'too_large' }), `Your workspace has too much data for a single download. Email ${SUPPORT_NAME} at ${SUPPORT_EMAIL} to request an export.`],
     ['a refusal', new AgentError('forbidden', 'x'), "You can't export this brand's data."],
     ['storage down', new AgentError('unavailable', 'x'), "The export didn't start. Try again in a minute."],
     ['no connection', new AgentError('offline', 'x'), "The export didn't start. Try again in a minute."],
   ])('in the product, a check refused as %s says so plainly and never that it is downloading', async (_, err, text) => {
     const toast = vi.fn()
-    row(env({ exportDataFromServer: () => Promise.reject(err), toast }), 'Export everything').onClick!()
+    row(env({ exportDataFromServer: () => Promise.reject(err), toast }), 'Export workspace data').onClick!()
     await vi.waitFor(() => expect(toast).toHaveBeenCalledOnce())
     expect(toast.mock.calls[0][0]).toBe(text)
     expect(exportRefused(err)).toBe(text)
   })
   it('in the demo, downloads an invented sample in the export\'s shape and says so', () => {
     const download = vi.fn(), toast = vi.fn()
-    row(env({ download, toast }), 'Export everything').onClick!()
+    row(env({ download, toast }), 'Export workspace data').onClick!()
     expect(download).toHaveBeenCalledOnce()
     const [file, text, type] = download.mock.calls[0] as [string, string, string]
     expect(file).toMatch(/^inhouse-export-\d{4}-\d{2}-\d{2}\.ndjson$/)

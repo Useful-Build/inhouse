@@ -47,10 +47,10 @@ const shown = (page: Page, text: string): Promise<number> =>
 const historyLength = (page: Page): Promise<number> => page.evaluate(() => history.length)
 
 test('the return from a sign-in, with the tools read slow, waits, then lands on the tool page with one toast', async ({ page, context }) => {
-  await signInAs(context, 'inhouse')
+  await signInAs(context, 'admin')
   await recordToasts(page)
   const release = await holdToolsRead(page)
-  await page.goto(`${originFor('inhouse')}/tools/slack?connected=1`)
+  await page.goto(`${originFor('admin')}/tools/slack?connected=1`)
   await expect(page.getByText('Loading your tools.')).toBeVisible()
   await expect(toasts(page, NOT_FOUND), 'no not-found toast while it waits').toHaveCount(0)
   release()
@@ -63,10 +63,10 @@ test('the return from a sign-in, with the tools read slow, waits, then lands on 
 })
 
 test('a deep link to the tool, with the read slow, waits and lands on the tool page with no not-found toast', async ({ page, context }) => {
-  await signInAs(context, 'inhouse')
+  await signInAs(context, 'admin')
   await recordToasts(page)
   const release = await holdToolsRead(page)
-  await open(page, 'inhouse', '#/tools/slack')
+  await open(page, 'admin', '#/tools/slack')
   await expect(page.getByText('Loading your tools.')).toBeVisible()
   release()
   await expect(page.getByRole('main')).toContainText('Slack')
@@ -75,10 +75,10 @@ test('a deep link to the tool, with the read slow, waits and lands on the tool p
 })
 
 test('a connect error lands on the tool page with the fixed copy, once, and the success line is not shown', async ({ page, context }) => {
-  await signInAs(context, 'inhouse')
+  await signInAs(context, 'admin')
   await recordToasts(page)
   const release = await holdToolsRead(page)
-  await page.goto(`${originFor('inhouse')}/tools/slack?connect_error=state_invalid`)
+  await page.goto(`${originFor('admin')}/tools/slack?connect_error=state_invalid`)
   await expect(page.getByText('Loading your tools.')).toBeVisible()
   release()
   await expect(page.getByRole('main')).toContainText('Slack')
@@ -89,17 +89,17 @@ test('a connect error lands on the tool page with the fixed copy, once, and the 
 })
 
 test('a code outside the closed list shows the fallback line, never its own text', async ({ page, context }) => {
-  await signInAs(context, 'inhouse')
-  await page.goto(`${originFor('inhouse')}/tools/slack?connect_error=totally_made_up_code`)
+  await signInAs(context, 'admin')
+  await page.goto(`${originFor('admin')}/tools/slack?connect_error=totally_made_up_code`)
   await expect(toasts(page, "We couldn't connect the tool. Try again.")).toHaveCount(1)
   await expect(page.getByText('totally_made_up_code')).toHaveCount(0)
 })
 
 test('an unknown key bounces once to Tools, after the read answers, replacing the entry rather than adding one', async ({ page, context }) => {
-  await signInAs(context, 'inhouse')
+  await signInAs(context, 'admin')
   await recordToasts(page)
   const release = await holdToolsRead(page)
-  await page.goto(`${originFor('inhouse')}/tools/no-such-tool?connected=1`)
+  await page.goto(`${originFor('admin')}/tools/no-such-tool?connected=1`)
   await expect(page.getByText('Loading your tools.')).toBeVisible()
   expect(await shown(page, NOT_FOUND), 'it waits for the read before judging the key').toBe(0)
   const before = await historyLength(page)

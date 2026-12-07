@@ -1,8 +1,7 @@
 // Pure selectors: stage + agent state + agent data -> what the screens show. The demo's scenario switch isn't an input:
 // what a scenario changes on screen is in the agent's data.
-import type { AgentData, AgentState, ChatMessage, ClockTime, Instant, Money, ResourceKey, ToolChannel, Effort, Problem, Prose, RoutineHistoryRun, RoutineRunOutcome, StageIndex, TeamRequest, ThinkingMode, ToolDetail, ToolSetup } from '../agent/types'
-import { calendarOf, daysBefore, fmtAgo, fmtClock, fmtDay, fmtDayWord, fmtMoney, fmtProse, fmtTime, fmtWeekday, majorOf, moneyOf, partOfDay, type Display } from '../lib/format'
-import { capOk } from '../../shared/contract/settings-table'
+import type { AgentData, AgentState, ChatMessage, ClockTime, Instant, Money, ResourceKey, ToolChannel, Effort, Problem, Prose, RoutineHistoryRun, RoutineRunOutcome, StageIndex, ThinkingMode, ToolDetail, ToolSetup } from '../agent/types'
+import { calendarOf, daysBefore, fmtClock, fmtDay, fmtDayWord, fmtMoney, fmtProse, fmtTime, fmtWeekday, majorOf, moneyOf, partOfDay, type Display } from '../lib/format'
 import { display, nowOf } from './display'
 
 export const STAGE_TAGS = ['Watch', 'Act', 'Run'] as const
@@ -45,7 +44,7 @@ export const toolDetail = (data: AgentData, key: string): ToolDetail => {
 // ---------- tools: connected, paused by a person, disconnected (M17) ----------
 
 /**
- * A tool's state now. `connecting`: the Inhouse team is still connecting it. `disconnected`: its login failed (the agent's
+ * A tool's state now. `connecting`: an Admin is still connecting it. `disconnected`: its login failed (the agent's
 
  * data says so, in `tools.connection`). `paused`: a person paused the agent's access. `connected`: the agent reads it.
  * `off`: the tool has a history here (it was disconnected, or a first connect failed) and nothing is connected or being
@@ -82,15 +81,14 @@ export const FIRST_DAY_LISTS = ['tools', 'problems', 'routines'] as const satisf
 
 /**
  * Where one list a page shows stands: `loading` while its read is under way (or the whole client loads, as in the
- * demo's Loading scenario), `error` when its read failed, `not-read` when the Inhouse team's client didn't read it,
- * else `ready`. A page says "nothing here" only when its own list is `ready` and empty.
+ * demo's Loading scenario), `error` when its read failed, else `ready`. A page says "nothing here" only when its own list
+ * is `ready` and empty.
  */
-export type ListState = 'loading' | 'error' | 'ready' | 'not-read'
+export type ListState = 'loading' | 'error' | 'ready'
 export function listState(data: AgentData, key: ResourceKey): ListState {
   if (data.status === 'loading') return 'loading'
   const r = Object.hasOwn(data.resources, key) ? data.resources[key] : undefined
   if (!r) return 'ready'
-  if (r.status === 'ready' && r.notRead) return 'not-read'
   return r.status
 }
 /** Whether any of Today's lists is still being read: Today shows its skeleton, never the day-one screen. */
@@ -124,7 +122,7 @@ export function emptyToolsNote(data: AgentData): { kind: 'none' | 'unreadable'; 
 }
 
 /**
- * The tool the Inhouse team is connecting now (it has a `liveBy` date), with that date as shown ("Fri, Nov 20"), or null:
+ * The tool an Admin is connecting now (it has a `liveBy` date), with that date as shown ("Fri, Nov 20"), or null:
  * none is, or it's day one, when nothing is live yet and Today lists the setup instead.
  */
 export const goingLive = (ctx: Ctx): { name: string; by: string } | null => {
@@ -134,72 +132,6 @@ export const goingLive = (ctx: Ctx): { name: string; by: string } | null => {
     if (d.liveBy && toolState(ctx, key) === 'connecting') return { name: d.name, by: fmtWeekday(d.liveBy, display()) }
   }
   return null
-}
-export interface OpenRequest { icon: string; title: string; sub: string; status: string; /** A seeded request's place in the data, for its badge look; null for one the person sent here. */ seed: number | null }
-
-/** A request in the team window: its kind and who asked ("New tool", "Priya" or "You"), when, the full text, and how it stands. */
-export interface TeamRow extends OpenRequest {
-  /** Stable while the request exists: its title and when it was asked. */
-  key: string
-  /** When it was asked: with `title`, what `withdrawTeamRequest` names it by. */
-  at: Instant
-  kind: string
-  who: string
-  when: string
-  text?: string
-  /** The signed-in person asked it, so they may withdraw it while it's open. */
-  mine: boolean
-  closed?: 'done' | 'declined' | 'withdrawn'
-}
-
-/** A request's key, what `withdrawn` holds: its instant and title, so two requests never share one. */
-export const teamRequestKey = (q: { title: string; at: Instant }) => `${q.at.ms}|${q.title}`
-
-/**
- * The team window's requests, open and closed. Open: what the person sent here, then the seeded ones, with "Connect
- * <tool>" listed only while that tool is going live (so on First day it isn't). The account menu counts the open ones,
- * so the two always agree. `withdrawn` holds the keys of requests the person withdrew this session (closed as
- * "Withdrawn"). `sentHereJustNow`: the demo says "just now" for what was sent here; the product says how long ago.
- */
-export const teamRequests = (ctx: Ctx, now: number, sentHereJustNow: boolean, withdrawn: readonly string[] = []): { open: TeamRow[]; closed: TeamRow[] } => {
-  const live = goingLive(ctx)
-  const me = userName(ctx)
-  const row = (q: Omit<TeamRequest, 'icon'> & { icon?: string }, sentHere: boolean, seed: number | null): TeamRow => {
-    const line = teamRequestLine(q, now, sentHere && sentHereJustNow)
-    const [kind, asker = ''] = q.sub.split(' · ')
-    // "asked by Priya" and "sent by Sam Mercer": requests saved before the window said just the name.
-    const name = asker.replace(/^(asked|sent) by /, '')
-    const mine = q.mine ?? (sentHere || name === me || name === me.split(' ')[0])
-    const withdrew = !q.closed && withdrawn.includes(teamRequestKey(q))
-    return {
-      key: teamRequestKey(q), at: q.at, icon: q.icon ?? KIND_ICON[kind] ?? 'add_link', title: q.title, kind, who: mine ? 'You' : name,
-      when: line.sub.slice(q.sub.length + 2), sub: line.sub, text: q.text, mine, seed,
-      status: withdrew ? 'Withdrawn' : line.status, closed: withdrew ? 'withdrawn' : q.closed,
-    }
-  }
-  const seeded = ctx.data.notifications.teamRequests.flatMap((q, i): TeamRow[] => {
-    const tool = /^Connect (.+)$/.exec(q.title)?.[1]
-    if (!q.closed && tool && live?.name !== tool) return []
-    return [row(q, false, i)]
-  })
-  const all = [...ctx.agent.teamRequests.map(q => row(q, true, null)), ...seeded]
-  return { open: all.filter(r => !r.closed), closed: all.filter(r => r.closed) }
-}
-
-/** The kind of a seeded request, by the first part of its line ("New tool · Priya"). */
-const KIND_ICON: Record<string, string> = { 'New tool': 'add_link', 'New job': 'work', 'Change something': 'tune', 'Report a bug': 'bug_report', Feedback: 'campaign' }
-
-/** The open requests: what the account menu counts. */
-export const openRequests = (ctx: Ctx, now: number, sentHereJustNow: boolean, withdrawn: readonly string[] = []): TeamRow[] =>
-  teamRequests(ctx, now, sentHereJustNow, withdrawn).open
-
-/**
- * A request to the Inhouse team as listed: "New tool · asked by Priya, Nov 9", with its status as it is, never a date. One the person
- * sent (`sentHere`) says "just now" however long ago it went, as it always did; the product shows `fmtAgo` from its instant.
- */
-export const teamRequestLine = (q: Omit<TeamRequest, 'icon'>, now: number, sentHere: boolean): { sub: string; status: string } => {
-  const d0 = display()
-  return { sub: `${q.sub}, ${sentHere ? 'just now' : fmtAgo(q.at, now, d0)}`, status: q.status }
 }
 /** When a tool being set up should connect, as Today's setup list and its row on Tools say it. */
 const SETUP_DUE: Record<ToolSetup['due'], string> = { today: 'Connecting today', tomorrow: 'Tomorrow', 'this-week': 'This week' }
@@ -294,7 +226,7 @@ export function toolView(ctx: Ctx, key: string): ToolView {
     statusText: failedFirst !== null ? `Disconnected · login expired at ${failedFirst}` : { connecting: 'Being connected', connected: 'Connected', paused: 'Access paused', disconnected: `Disconnected · login expired at ${lostAt}`, off: 'Not connected' }[state],
     // Being connected: on day one, when Today's setup list says it connects; else when it goes live ("Live by Fri, Nov 20").
     listLine: state === 'connecting' ? setup ?? sinceLine(d, d0) : failedFirst !== null ? 'Needs reconnecting' : { connected: hasLastRead ? `Read ${readAt}` : 'Connected', paused: 'Access paused', disconnected: 'Needs reconnecting', off: 'Not connected' }[state],
-    connectedRow: state === 'connecting' ? 'Not yet' : state === 'off' ? 'Not connected' : `${sinceLine(d, d0)}, by your Inhouse team`,
+    connectedRow: state === 'connecting' ? 'Not yet' : state === 'off' ? 'Not connected' : sinceLine(d, d0),
     // The real day of the read: "Today" only when it was today.
     lastRead: state === 'connecting' || state === 'off' || !hasLastRead ? 'Not yet' : state === 'disconnected' ? `${fmtWeekday(lastCheckBefore(lastRead, d0), d0)}, ${readAt}` : `${cap1(fmtDayWord(lastRead, nowOf(), d0))}, ${readAt}`,
     abilities: [
@@ -329,20 +261,10 @@ export const dollarsIn = (v: string | undefined): number | null => {
   const n = Number(v.replace(/[$,\s%]/g, ''))
   return Number.isFinite(n) && n >= 0 ? n : null
 }
-/**
- * A cap held down to the Inhouse team's spending ceiling (`s:cap_ceiling`), as the ledger's `CAP_MICRO_SQL` does: the
- * lower of the two. No ceiling saved: the cap as it is. A ceiling that is saved but not valid money: nothing (the server
- * closes the cap rather than lifting the limit).
- */
-export const capUnderCeiling = (cap: Money, ceiling: string | undefined): Money => {
-  if (ceiling === undefined || ceiling === '') return cap
-  const limit = capOk(ceiling) ? moneyOf(Number(ceiling.slice(1)), cap.currency) : moneyOf(0, cap.currency)
-  return limit.minor < cap.minor ? limit : cap
-}
-/** This month's spending cap: the Monthly cap set in Settings, else the agent's, never above the Inhouse ceiling. */
+/** This month's spending cap: the Monthly cap set in Settings, else the agent's. */
 export const usageCap = (ctx: Pick<Ctx, 'agent' | 'data'>): Money => {
   const typed = dollarsIn(ctx.agent.settings['s:cap'])
-  return capUnderCeiling(typed === null ? ctx.data.usage.cap : moneyOf(typed, ctx.data.usage.cap.currency), ctx.agent.settings['s:cap_ceiling'])
+  return typed === null ? ctx.data.usage.cap : moneyOf(typed, ctx.data.usage.cap.currency)
 }
 /** The alert level, percent of the cap: set in Settings, else the agent's. */
 export const usageAlertAt = (ctx: Ctx) => dollarsIn(ctx.agent.settings['s:alert']) ?? ctx.data.usage.alertAt
@@ -366,7 +288,7 @@ export function capStatus(ctx: Ctx): CapStatus {
     spent, cap, alertAt,
     // The server's own answer when it judged the cap Settings shows now (Usage does the same); else spend against the cap.
     reached: ctx.data.usage.capReached !== undefined && ctx.data.usage.cap.minor === cap.minor ? ctx.data.usage.capReached : spent.minor >= cap.minor,
-    bannerText: `Your Inhouse agent has used ${fmtMoney(spent, display())} of ${fmtMoney(cap, display())} this month, so chats, routines and jobs are paused until next month or until an admin raises the cap. Waiting drafts can still be approved.`,
+    bannerText: `Your Inhouse agent has used ${fmtMoney(spent, display())} of ${fmtMoney(cap, display())} this month, so chats, routines and jobs are paused until next month or until an admin raises the spending limit. Waiting drafts can still be approved.`,
   }
 }
 
@@ -393,17 +315,17 @@ export function usageSummary(m: { monthKey?: string; total: Money; cap: Money; a
   const projected = days > 0 ? total / days * monthLen : 0
   const daysLeft = Math.max(0, monthLen - days)
   const hint = !thisMonth
-    ? over ? `Went over your ${capText} cap` : `Finished under your ${capText} cap`
+    ? over ? `Went over your ${capText} limit` : `Finished under your ${capText} limit`
     : reached
-      ? `Cap reached with ${daysLeft} days of the month left`
+      ? `Spending limit reached with ${daysLeft} days of the month left`
       : days === 0
         ? 'Nothing spent yet this month'
-        : `On track for about ${fmtMoney(moneyOf(Math.round(projected), m.total.currency), d0)} this month, ${projected > cap ? 'over' : 'under'} your cap`
+        : `On track for about ${fmtMoney(moneyOf(Math.round(projected), m.total.currency), d0)} this month, ${projected > cap ? 'over' : 'under'} your limit`
   const capNote = !thisMonth
-    ? over ? `Closed at ${pctNum}% of the cap.` : `Closed at ${pct} of the cap. Nothing was paused.`
+    ? over ? `Closed at ${pctNum}% of the limit.` : `Closed at ${pct} of the limit. Nothing was paused.`
     : reached
-      ? 'Cap reached today. Chats, routines and jobs are paused until next month or until an admin raises the cap.'
-      : `Admins get an email at ${m.alertAt}%. Your Inhouse agent pauses chats, routines and jobs at the cap.`
+      ? 'Spending limit reached today. Chats, routines and jobs are paused until next month or until an admin raises the spending limit.'
+      : `Admins get an email at ${m.alertAt}%. Your Inhouse agent pauses chats, routines and jobs at the limit.`
   return { hint, capNote }
 }
 
@@ -542,8 +464,8 @@ export function todayCopy(ctx: Ctx): TodayCopy {
   ][S]
   let headSub = copy.headSub, headline = copy.headline
   if (f.paused) headSub = 'Your Inhouse agent is paused, so chats, routines and jobs are stopped until an admin resumes it. Waiting drafts can still be approved.'
-  if (f.cap) headSub = 'Chats, routines and jobs are paused until next month or until an admin raises the cap. Drafts already waiting can still be approved.'
-  if (f.isFirst) { headline = "We're setting up your Inhouse agent."; headSub = 'Your Inhouse team connects each tool for you. There is nothing to install.' }
+  if (f.cap) headSub = 'Chats, routines and jobs are paused until next month or until an admin raises the spending limit. Drafts already waiting can still be approved.'
+  if (f.isFirst) { headline = "We're setting up your Inhouse agent."; headSub = "Your admins connect each tool. There's nothing to install." }
   // The demo's Loading scenario is the morning check; in the product only the lists are being read: no claim, and
   // the line keeps its height.
   if (f.isLoading) {

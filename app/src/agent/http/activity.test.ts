@@ -3,13 +3,12 @@
 //    the split reading the device's zone instead of `g:tz`;
 //  - the bell's read state lost on a reload, or kept on screen after the server refused it, or a refusal putting back a
 //    notice a later read made unread again;
-//  - the Inhouse team asked for the bell (it has none) or for Activity on start (a grant would log every read);
 //  - a page that repeats or drops a line when the next is read with its cursor.
 import { describe, expect, test } from 'vitest'
 import { HttpAgent } from './client'
 import { splitActivity, readActivityPage } from './activity'
 import { Transport } from './transport'
-import { iso, me, reads, record, refusal, server } from './testing/fake-server'
+import { iso, reads, record, refusal, server } from './testing/fake-server'
 import type { Routes } from './testing/fake-server'
 
 const NY = { timeZone: 'America/New_York', locale: 'en-US' }
@@ -71,13 +70,8 @@ describe('the client: Activity', () => {
     expect(agent.read().activity.earlier.map(l => l.text)).toEqual(['old day'])
     expect(agent.read().resources.activity).toEqual({ status: 'ready' })
   })
-  test('the Inhouse team is not asked on start; asked once its page does; a 403 is nothing to show', async () => {
-    const staff = await loaded({ ...reads({ activity: [line(MIDNIGHT)] }), 'GET /api/me': { body: me({ role: 'inhouse' }) } })
-    expect(staff.calls.map(c => c.path)).not.toContain('/api/activity?limit=100')
-    expect(staff.calls.map(c => c.path)).not.toContain('/api/notifications')
-    await staff.agent.retry('activity')
-    expect(staff.agent.read().activity.today.length + staff.agent.read().activity.earlier.length).toBe(1)
-    const refused = await loaded({ ...reads(), 'GET /api/activity?limit=100': refusal(403, 'forbidden', { reason: 'grant_required' }) })
+  test('a 403 on the activity list is nothing to show', async () => {
+    const refused = await loaded({ ...reads(), 'GET /api/activity?limit=100': refusal(403, 'forbidden') })
     expect(refused.agent.read().resources.activity).toEqual({ status: 'ready' })
   })
 })
@@ -134,11 +128,5 @@ describe('the client: the bell', () => {
     expect(agent.listNotifications()[0].unread).toBe(false)
     expect(await result).toMatchObject({ code: 'unavailable' })
     expect(agent.listNotifications()[0].unread).toBe(true)
-  })
-  test('the Inhouse team is never asked for the bell, whatever its page does', async () => {
-    const staff = await loaded({ ...reads(), 'GET /api/me': { body: me({ role: 'inhouse' }) } })
-    await staff.agent.retry('notifications')
-    expect(staff.calls.some(c => c.path === '/api/notifications')).toBe(false)
-    expect(staff.agent.listNotifications()).toEqual([])
   })
 })

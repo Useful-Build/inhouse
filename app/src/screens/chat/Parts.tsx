@@ -18,7 +18,6 @@ import { cn } from '@/lib/utils'
 import { SuggestionChip } from '../../ui/chat'
 import { CONFIRMATION_SHEET, Confirmation, ConfirmationButtons, ConfirmationResult } from '../../ui/agent'
 import { AskPart } from './ask-part'
-import { useCan } from '../../state/can'
 
 const OPEN_LINK = 'flex flex-none items-center gap-0.5 text-base text-foreground-3 hover:text-foreground'
 /** A routine or skill inside the answer's card: an inset block a step off the card. */
@@ -106,8 +105,6 @@ export function AgentPart({ part, trace, id, chat, animate = false, streaming = 
   const go = useUi(s => s.go)
   const ask = useUi(s => s.ask)
   const retryAnswer = useUi(s => s.retryAnswer)
-  // Try again sends a turn: only a brand's people may (U-12).
-  const canChat = useCan('chat')
   const openModelMenu = useUi(s => s.openModelMenu)
   const openTrace = useUi(s => s.openTrace)
   const { S, agent } = useCtx()
@@ -203,7 +200,7 @@ export function AgentPart({ part, trace, id, chat, animate = false, streaming = 
           <span className="min-w-0 flex-1">{part.text}</span>
           {MODEL_OFF_TEXTS.includes(part.text) && <Button variant="soft" onClick={() => openModelMenu()}>Pick another model</Button>}
           {/* No question to ask again: the turn was the server's own (a job's or an action's), never the person's words. */}
-          {part.retryQuestion !== '' && canChat && <Button variant="soft" onClick={() => { retryAnswer(id, trace, part.retryQuestion) }}>Try again</Button>}
+          {part.retryQuestion !== '' && <Button variant="soft" onClick={() => { retryAnswer(id, trace, part.retryQuestion) }}>Try again</Button>}
         </div>
       )
 

@@ -18,7 +18,7 @@ import { objectOps } from '../connections/hooks'
 import { connectionReads } from '../connections/read'
 import { LIST_TTL } from '../connections/snapshot'
 import type { ConnectionRecord } from '../connections/record'
-import { binding, ConnWorld, inhouse, server } from '../connections/testing/kit'
+import { binding, ConnWorld, firstAdmin, server } from '../connections/testing/kit'
 import { CODE_BYTES_MESSAGE, ScriptApi } from './api'
 import { scriptTools } from './tools-binding'
 
@@ -41,11 +41,11 @@ const record = (): ConnectionRecord => w.raw(ID) as ConnectionRecord
 const toolCalls = () => fx.log.for(HOSTS.modern, '/open/mcp').filter(e => e.rpc === 'tools/call')
 
 async function connect(): Promise<void> {
-  expect((await G.prepareConnection(w.deps(), server, { actor: inhouse, slug: 'opn', adminMaySignIn: false, binding: binding(OPEN) })).ok).toBe(true)
-  expect((await G.listConnectionTools(w.deps(), server, { actor: inhouse, accountId: ID })).ok).toBe(true)
+  expect((await G.prepareConnection(w.deps(), server, { actor: firstAdmin, slug: 'opn', binding: binding(OPEN) })).ok).toBe(true)
+  expect((await G.listConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: ID })).ok).toBe(true)
   const r = record()
-  expect((await G.confirmConnectionTools(w.deps(), server, { actor: inhouse, accountId: ID, generation: r.generation, ifRev: r.policyRev, tools: [{ name: 'notes_search', defHash: r.tools.find(t => t.name === 'notes_search')!.defHash, mode: 'read' }] })).ok).toBe(true)
-  expect((await G.setTrusted(w.deps(), server, { actor: inhouse, accountId: ID, trusted: true, ifRev: record().policyRev })).ok).toBe(true)
+  expect((await G.confirmConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: ID, generation: r.generation, ifRev: r.policyRev, tools: [{ name: 'notes_search', defHash: r.tools.find(t => t.name === 'notes_search')!.defHash, mode: 'read' }] })).ok).toBe(true)
+  expect((await G.setTrusted(w.deps(), server, { actor: firstAdmin, accountId: ID, trusted: true, ifRev: record().policyRev })).ok).toBe(true)
 }
 
 function apiFor(): ScriptApi {
@@ -57,7 +57,7 @@ function apiFor(): ScriptApi {
     nowMs: () => w.clock.ms,
     isReady: async () => ({ ready: true, policies: [] }),
     mcpFor: () => ({ call: async () => ok({ content: [] }) }),
-    connections: connectionReads(w.deps(), true),
+    connections: connectionReads(w.deps()),
   }
   return new ScriptApi(shopify, '2026-10', {}, scriptTools(deps, run))
 }

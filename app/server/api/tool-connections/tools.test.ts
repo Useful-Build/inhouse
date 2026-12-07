@@ -1,7 +1,7 @@
 // Routes 168 and 169, on the real migrations, with a fake ConnectGateway. Every expected value is
 // written by hand. Ways they can fail, written down first:
-//  1. a Member reads a connection's tools, or anyone but the Inhouse team confirms them (the matrix refuses first; each
-//     handler again, before the hub is asked);
+//  1. a Member reads or confirms a connection's tools (the matrix refuses first; each handler again, before the hub is
+//     asked), or an Admin can't;
 //  2. the answer isn't the hub's stored snapshot as the contract shapes it (a field dropped, renamed or added);
 //  3. a confirm the hub refused writes a line, or one it took writes none, or the wrong counts;
 //  4. a hub refusal leaks its message, or reads as success.
@@ -12,7 +12,7 @@ import { accessMatrix } from '../../access-matrix.ts'
 import { checkAccess } from '../../auth/matrix.ts'
 import type { Principal } from '../../auth/principal.ts'
 import { openStores } from '../../db/stores.ts'
-import { ctx, lastLineId, linesSince, person, personPrincipal, reqId } from '../../db/test-support.ts'
+import { ctx, lastLineId, linesSince, person, personPrincipal } from '../../db/test-support.ts'
 import { ConnectionToolsAnswerSchema } from '../../../shared/contract/connections.ts'
 import { confirmConnectionTools, listConnectionTools } from './tools.ts'
 
@@ -52,13 +52,12 @@ function fakeHub(init: { tools?: HubResult<ConnectionTools>; confirm?: HubResult
   return { hub, calls }
 }
 
-let inhouse: Principal
+let firstAdmin: Principal
 let admin: Principal
 let member: Principal
 beforeAll(async () => {
   const s = `ih-${Math.random().toString(36).slice(2, 8)}`
-  const ih = await stores.members.resolveInhouse({ subject: s, email: `${s}@example.test`, requestId: reqId(), nowMs: T })
-  inhouse = { kind: 'inhouse', memberId: ih.memberId, subject: ih.subject, grant: null, requestId: reqId(), expMs: 4_102_444_800_000 }
+  firstAdmin = personPrincipal(await person(stores, { email: `${s}@example.test`, subject: s, role: 'admin' }), 'admin')
   const k = Math.random().toString(36).slice(2, 8)
   admin = personPrincipal(await person(stores, { email: `a-${k}@example.test`, subject: `a-${k}`, role: 'admin' }), 'admin')
   member = personPrincipal(await person(stores, { email: `m-${k}@example.test`, subject: `m-${k}`, role: 'member' }), 'member')
@@ -72,39 +71,39 @@ const json = async (r: Response) => (await r.json()) as Record<string, any>
 const body = (over: Record<string, unknown> = {}) => ({ generation: 2, ifRev: 5, tools: [{ name: 'notes_write', defHash: H2, mode: 'write' }, { name: 'notes_read', defHash: H1, mode: 'off' }], ...over })
 
 describe('who may read and confirm (failure 1)', () => {
-  it('the matrix: 168 for the Inhouse team and Admins, 169 for the Inhouse team only', () => {
+  it('the matrix: 168 and 169 for every Admin, never a Member', () => {
     const list = accessMatrix.find(x => x.method === 'GET' && x.pattern === '/api/tools/connections/:id/tools')!
     const confirm = accessMatrix.find(x => x.method === 'PUT' && x.pattern === '/api/tools/connections/:id/tools')!
     expect(checkAccess(member, list, undefined, T)).toEqual({ refused: 'forbidden' })
     expect(checkAccess(admin, list, undefined, T)).toEqual({ ok: true })
-    expect(checkAccess(inhouse, list, undefined, T)).toEqual({ ok: true })
+    expect(checkAccess(firstAdmin, list, undefined, T)).toEqual({ ok: true })
     expect(checkAccess(member, confirm, undefined, T)).toEqual({ refused: 'forbidden' })
-    expect(checkAccess(admin, confirm, undefined, T)).toMatchObject({ refused: 'forbidden' })
-    expect(checkAccess(inhouse, confirm, undefined, T)).toEqual({ ok: true })
+    expect(checkAccess(admin, confirm, undefined, T)).toEqual({ ok: true })
+    expect(checkAccess(firstAdmin, confirm, undefined, T)).toEqual({ ok: true })
   })
 
-  it('each handler refuses again before the hub is asked: a Member reads nothing, an Admin confirms nothing', async () => {
+  it('each handler refuses a Member again before the hub is asked; an Admin reads and confirms as an Admin', async () => {
     const f = fakeHub()
     expect((await listConnectionTools(call(f.hub, member, { method: 'GET' }))).status).toBe(403)
     expect((await confirmConnectionTools(call(f.hub, member, { method: 'PUT', body: body() }))).status).toBe(403)
-    expect((await confirmConnectionTools(call(f.hub, admin, { method: 'PUT', body: body() }))).status).toBe(403)
     expect(f.calls).toEqual([])
-    // The control: an Admin reads.
     expect((await listConnectionTools(call(f.hub, admin, { method: 'GET' }))).status).toBe(200)
-    expect(f.calls).toEqual([{ method: 'listConnectionTools', req: { actor: { kind: 'admin', memberId: 'memberId' in admin ? admin.memberId : '' }, accountId: 'mcp:helpdesk' } }])
+    expect((await confirmConnectionTools(call(f.hub, admin, { method: 'PUT', body: body() }))).status).toBe(200)
+    const actor = { memberId: 'memberId' in admin ? admin.memberId : '' }
+    expect(f.calls.filter(c => c.req !== null).map(c => [c.method, (c.req as { actor: unknown }).actor])).toEqual([['listConnectionTools', actor], ['confirmConnectionTools', actor]])
   })
 
   it('an id that names no connection is 404 and asks nothing', async () => {
     const f = fakeHub()
-    expect((await listConnectionTools(call(f.hub, inhouse, { method: 'GET', id: 'helpdesk' }))).status).toBe(404)
-    expect((await confirmConnectionTools(call(f.hub, inhouse, { method: 'PUT', id: 'mcp:', body: body() }))).status).toBe(404)
+    expect((await listConnectionTools(call(f.hub, firstAdmin, { method: 'GET', id: 'helpdesk' }))).status).toBe(404)
+    expect((await confirmConnectionTools(call(f.hub, firstAdmin, { method: 'PUT', id: 'mcp:', body: body() }))).status).toBe(404)
     expect(f.calls).toEqual([])
   })
 })
 
 describe('route 168 answers the hub\'s stored snapshot (failure 2)', () => {
   it('every field, in the API\'s shape (rev is the policy revision, the fetch time an instant)', async () => {
-    const r = await listConnectionTools(call(fakeHub().hub, inhouse, { method: 'GET' }))
+    const r = await listConnectionTools(call(fakeHub().hub, firstAdmin, { method: 'GET' }))
     expect(r.status).toBe(200)
     const got = await json(r)
     expect(ConnectionToolsAnswerSchema.strict().safeParse(got).success).toBe(true)
@@ -119,11 +118,11 @@ describe('route 169 confirms through the hub, then one line (failure 3)', () => 
   it('the hub gets the tools by name, hash and generation with ifRev; one line, counts by mode; the answer is the new rev', async () => {
     const f = fakeHub()
     const since = await lastLineId(db)
-    const r = await confirmConnectionTools(call(f.hub, inhouse, { method: 'PUT', body: body() }))
+    const r = await confirmConnectionTools(call(f.hub, firstAdmin, { method: 'PUT', body: body() }))
     expect(r.status).toBe(200)
     expect(await json(r)).toEqual({ rev: 6 })
     expect(f.calls).toEqual([
-      { method: 'confirmConnectionTools', req: { actor: { kind: 'inhouse', memberId: 'memberId' in inhouse ? inhouse.memberId : '' }, accountId: 'mcp:helpdesk', ...body() } },
+      { method: 'confirmConnectionTools', req: { actor: { memberId: 'memberId' in firstAdmin ? firstAdmin.memberId : '' }, accountId: 'mcp:helpdesk', ...body() } },
       { method: 'listConnections', req: null },
     ])
     const lines = (await linesSince(db, since)).filter(l => l.target_id === 'mcp:helpdesk')
@@ -137,7 +136,7 @@ describe('route 169 confirms through the hub, then one line (failure 3)', () => 
     const { listConnections: _l, ...hub } = f.hub
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
     const since = await lastLineId(db)
-    const r = await confirmConnectionTools(call(hub, inhouse, { method: 'PUT', body: body() }))
+    const r = await confirmConnectionTools(call(hub, firstAdmin, { method: 'PUT', body: body() }))
     expect(r.status).toBe(200)
     expect(await json(r)).toEqual({ rev: 6 })
     expect((await linesSince(db, since)).filter(l => l.target_id === 'mcp:helpdesk').map(l => l.action)).toEqual(['connection.tools_confirmed'])
@@ -151,7 +150,7 @@ describe('route 169 confirms through the hub, then one line (failure 3)', () => 
       body({ tools: [{ name: 'a', defHash: 'xyz', mode: 'read' }] }),
       body({ tools: [{ name: 'a', defHash: H1, mode: 'new' }] }),
       body({ tools: [] }),
-    ]) expect((await confirmConnectionTools(call(f.hub, inhouse, { method: 'PUT', body: b }))).status).toBe(400)
+    ]) expect((await confirmConnectionTools(call(f.hub, firstAdmin, { method: 'PUT', body: b }))).status).toBe(400)
     expect(f.calls).toEqual([])
   })
 })
@@ -167,7 +166,7 @@ describe('a hub refusal (failure 3 and 4)', () => {
     const refusal = { ok: false as const, error: { code, message: 'secret upstream text sk_test_canary' } }
     const f = fakeHub({ tools: refusal, confirm: refusal })
     const since = await lastLineId(db)
-    for (const r of [await listConnectionTools(call(f.hub, inhouse, { method: 'GET' })), await confirmConnectionTools(call(f.hub, inhouse, { method: 'PUT', body: body() }))]) {
+    for (const r of [await listConnectionTools(call(f.hub, firstAdmin, { method: 'GET' })), await confirmConnectionTools(call(f.hub, firstAdmin, { method: 'PUT', body: body() }))]) {
       expect(r.status).toBe(status)
       const text = await r.text()
       expect(JSON.parse(text)).toMatchObject({ error: { code: apiCode } })

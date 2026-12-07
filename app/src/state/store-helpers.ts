@@ -59,7 +59,7 @@ export const unhideIds = (h: Record<string, true>, ids: string[]) => { const n =
 
 export const initialUi = (): Omit<UiState, 'stage' | 'scenario' | 'ambient' | 'animateMark' | 'viewAs' | 'palette' | 'sideCollapsed'> => ({
   demoOpen: false, page: 'today', appKey: 'shopify', connectKey: '', skillKey: '', setTab: 'you-general', openId: null, queue: [], pop: null,
-  team: { type: 'tool', title: '', text: '', shot: true }, teamWithdrawn: [], traceId: null, toasts: [], phone: false, sideOpen: false,
+  traceId: null, toasts: [], phone: false, sideOpen: false,
   editing: null, todayDraft: '', chatDraft: '', atts: [], modelSel: null, toolOff: {},
   chatId: null, chatList: false, fresh: false, extras: [], hidden: {}, stash: {}, started: [], replyTo: null,
   runs: {}, views: {}, history: {}, queued: {}, editMsg: null, libraryView: 'masonry',

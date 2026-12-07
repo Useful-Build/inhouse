@@ -14,7 +14,7 @@
       "d": "Reads every tool at 6:00 AM and ranks what needs you.",
       "icon": "wb_twilight",
       "need": 0,
-      "by": "Inhouse team",
+      "by": "Inhouse",
       "used": "Every weekday",
       "tools": [
         "shopify",
@@ -34,7 +34,7 @@
           "note": "Late means 2 days for wholesale orders."
         },
         {
-          "by": "Inhouse team",
+          "by": "Inhouse",
           "at": "-5d 11:00",
           "note": "Added refund spikes."
         }
@@ -45,7 +45,7 @@
       "d": "Answers in plain English and cites the tool behind each number.",
       "icon": "chat_bubble",
       "need": 0,
-      "by": "Inhouse team",
+      "by": "Inhouse",
       "used": "268 times this month",
       "tools": [
         "shopify",
@@ -58,7 +58,7 @@
       "updatedAt": "-12d 10:00",
       "versions": [
         {
-          "by": "Inhouse team",
+          "by": "Inhouse",
           "at": "-12d 10:00",
           "note": "Answers now lead with the number."
         }
@@ -69,7 +69,7 @@
       "d": "Compares Amazon payouts with what Xero expected.",
       "icon": "payments",
       "need": 1,
-      "by": "Inhouse team",
+      "by": "Inhouse",
       "used": "Daily",
       "tools": [
         "amazon",
@@ -82,7 +82,7 @@
       "updatedAt": "-7d 14:00",
       "versions": [
         {
-          "by": "Inhouse team",
+          "by": "Inhouse",
           "at": "-7d 14:00",
           "note": "Gaps under $5 are left out."
         }
@@ -93,7 +93,7 @@
       "d": "Works out how much to reorder and flags what runs out before a delivery lands.",
       "icon": "inventory_2",
       "need": 1,
-      "by": "Inhouse team",
+      "by": "Inhouse",
       "used": "12 times",
       "tools": [
         "shopify",
@@ -111,7 +111,7 @@
           "note": "Reorder below 21 days of stock, not 14."
         },
         {
-          "by": "Inhouse team",
+          "by": "Inhouse",
           "at": "-20d 11:00",
           "note": "First version."
         }
@@ -122,7 +122,7 @@
       "d": "Finds purchase orders that are late and suggests asking the supplier for a new date.",
       "icon": "schedule",
       "need": 1,
-      "by": "Inhouse team",
+      "by": "Inhouse",
       "used": "7 times",
       "tools": [
         "shipbob"
@@ -131,7 +131,7 @@
       "updatedAt": "-14d 16:10",
       "versions": [
         {
-          "by": "Inhouse team",
+          "by": "Inhouse",
           "at": "-14d 16:10",
           "note": "Counts the days of stock left on the order."
         }
@@ -212,7 +212,7 @@
       "d": "Reads new tickets and says who needs to hear from you first, and what to tell them.",
       "icon": "support_agent",
       "need": 1,
-      "by": "Inhouse team",
+      "by": "Inhouse",
       "used": "41 times",
       "tools": [
         "gorgias",
@@ -228,7 +228,7 @@
           "note": "Offer a refund before a discount."
         },
         {
-          "by": "Inhouse team",
+          "by": "Inhouse",
           "at": "-18d 10:00",
           "note": "First version."
         }
@@ -239,7 +239,7 @@
       "d": "Puts sellable returns back on sale on Shopify.",
       "icon": "assignment_return",
       "need": 2,
-      "by": "Inhouse team",
+      "by": "Inhouse",
       "used": "11 times this week",
       "tools": [
         "shopify",
@@ -249,7 +249,7 @@
       "updatedAt": "-10d 11:20",
       "versions": [
         {
-          "by": "Inhouse team",
+          "by": "Inhouse",
           "at": "-10d 11:20",
           "note": "Unopened returns count as sellable."
         }
@@ -260,7 +260,7 @@
       "d": "Flags a variant when orders pass the stock on hand.",
       "icon": "block",
       "need": 2,
-      "by": "Inhouse team",
+      "by": "Inhouse",
       "used": "Today",
       "tools": [
         "shopify",
@@ -270,7 +270,7 @@
       "updatedAt": "-8d 17:05",
       "versions": [
         {
-          "by": "Inhouse team",
+          "by": "Inhouse",
           "at": "-8d 17:05",
           "note": "Pauses one variant, never a whole product."
         }

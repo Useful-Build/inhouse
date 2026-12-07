@@ -1,5 +1,5 @@
 // The demo's sample data as the mock serves it: people by member id, each scenario's snapshot and the notices.
-import { activityFixed, auditLog, chatList, chatScript, helpGuides, defaultModel, library, memory, meta as sampleMeta, models, notifications, people, problemById, checkFailedSummary, problems, quietDaySummary, routines, scenarios, seedRoutine, seedTable, skillSuggestions, skillSuggestionsTitle, skills, traces, tools as sampleTools, usage, usageAtCap, usageHistory } from './data'
+import { activityFixed, auditLog, chatList, chatScript, helpGuides, defaultModel, library, memory, meta as sampleMeta, models, people, problemById, checkFailedSummary, problems, quietDaySummary, routines, scenarios, seedRoutine, seedTable, skillSuggestions, skillSuggestionsTitle, skills, traces, tools as sampleTools, usage, usageAtCap, usageHistory } from './data'
 import { draftTimes, routineIdOf, sampleAt } from './data'
 import type { ProblemSeed, TraceKey } from './data'
 import type { ApprovalRule, AuditLine, MemberRecord, ResourceKey, ResourceStatus, AgentData, AgentNotification, AgentState, ChatThread, Instant, MessagePart, NoticePage, RoutineDef, Scenario, SeedTurn, StageIndex, TablePart, ToolSetup, ToolsData, UsageData } from './types'
@@ -44,8 +44,8 @@ export const idOfBy = (by: string, known: ReadonlySet<string>, unknown: (by: str
   unknown(by)
   return ME_ID
 }
-/** The Inhouse team's people have member ids too (kind inhouse): the sample audit log names them. */
-const actorIdOf = (who: string) => ID_BY_NAME.get(who) ?? (/\(Inhouse team\)/.test(who) ? `m_${who.replace(/\s*\(.*\)/, '').toLowerCase().replace(/[^a-z0-9]+/g, '_')}` : 'm_inhouse-team')
+/** The member id of whoever the sample audit log names; an actor that isn't a sample person (the system) is `m_sample-system`. */
+const actorIdOf = (who: string) => ID_BY_NAME.get(who) ?? 'm_sample-system'
 /** The brand's rules name an approver by member id, or `anyone`. */
 export const APPROVAL_RULES: Omit<ApprovalRule, 'rev'>[] = people.approvalRules.map(r => {
   const approver = r.approver === 'Anyone who approves' ? 'anyone' : ID_BY_NAME.get(r.approver)
@@ -100,8 +100,8 @@ const DEMO_SETTINGS: Readonly<Record<string, string>> = { 't:webfetch': SAMPLE_W
 
 export const initialState = (): AgentState => ({
   approved: {}, sent: {}, undone: {}, edits: {}, paused: null, toggles: { 't:websearch': true },
-  routinesExtra: [], skillsExtra: [], requestedTools: {}, requestedSkills: {}, toolPaused: {},
-  forgot: {}, settings: { ...DEMO_SETTINGS }, teamRequests: [], readNotices: {}, libraryDeleted: {},
+  routinesExtra: [], skillsExtra: [], toolPaused: {},
+  forgot: {}, settings: { ...DEMO_SETTINGS }, readNotices: {}, libraryDeleted: {},
   setAside: {},
   routinesDeleted: {}, routineRuns: [],
   // managing chats
@@ -209,11 +209,10 @@ export const DATA: AgentData = {
   skillSuggestionsTitle,
   usage,
   usageMonths: [usage, ...usageHistory],
-  people: { members: SAMPLE_MEMBERS, approvalRules: APPROVAL_RULES.map(r => ({ ...r, rev: 0 })), runLimits: people.runLimits, supportGrant: null },
+  people: { members: SAMPLE_MEMBERS, approvalRules: APPROVAL_RULES.map(r => ({ ...r, rev: 0 })), runLimits: people.runLimits },
   memory,
   auditLog: AUDIT_LINES,
   activity: ACTIVITY,
-  notifications: { teamRequests: notifications.teamRequests },
   models,
   defaultModel,
   library: { places: library.places },
@@ -235,7 +234,7 @@ const NOTHING_YET = {
   chat: { ...DATA.chat, chats: [] },
 } satisfies Partial<AgentData>
 const SETUP_DUE: ToolSetup['due'][] = ['today', 'tomorrow', 'this-week']
-/** Day one's setup list (scenarios.json): each of `being` (the tools being connected) the Inhouse team is setting up, by key, with when it should connect. Bad data stops the app. */
+/** Day one's setup list (scenarios.json): each of `being` (the tools being connected) an Admin is setting up, by key, with when it should connect. Bad data stops the app. */
 function firstDaySetup(being: string[]): ToolsData['setup'] {
   const out: ToolsData['setup'] = {}
   for (const [key, when] of Object.entries(scenarios['First day'].today.setup)) {
@@ -251,7 +250,7 @@ const FIRST_DAY_TOOLS = [...tools.connected, ...tools.beingConnected.filter(k =>
 /**
  * Day one, before the agent has read anything: no tools or channels connected yet (the six are being connected, per
  * scenarios.json), nothing found, asked or run, no Library files and no notifications (see `listFiles` and
- * `listNotifications`). The routines and skills are the ones the Inhouse team sets up (none made in a chat), not run or
+ * `listNotifications`). The routines and skills are the ones set up with the brand (none made in a chat), not run or
  * used yet. Every screen reads these from here, so none shows another day's data.
  */
 const FIRST_DAY: AgentData = {

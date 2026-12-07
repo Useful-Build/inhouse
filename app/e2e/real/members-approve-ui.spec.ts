@@ -10,8 +10,8 @@
 //  - Dana (a Member) can change the mark, or her refused try changes it or leaves an audit line; the Admin's change isn't
 //    in the audit log as theirs (read from the log itself);
 //  - (desktop) any state fails axe (WCAG 2.1 A and AA) or scrolls sideways, in light or dark.
-// The ceiling row for `mcp.tool.call` is turned on only through the hook and off again after (and before, in case a killed run
-// left it on), and the mark is cleared after; the test build runs one spec file at a time.
+// No ceiling row or switch stands in for an OK (one-door slice 4); the mark is cleared after, and the test build runs one
+// spec file at a time.
 import AxeBuilder from '@axe-core/playwright'
 import type { APIRequestContext, Page } from '@playwright/test'
 import { expect, test } from '../support/test-build/index.js'
@@ -21,7 +21,6 @@ import { createChat } from '../api/chat-kit.ts'
 import { hook } from '../api/fakes-kit.ts'
 import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
 
-const inhouse = actor('inhouse')
 const admin = actor('admin')
 const dana = actor('memberA')
 const OPEN = `https://${HOSTS.modern}/open/mcp`
@@ -32,10 +31,6 @@ const unique = (p: string) => `${p}${crypto.randomUUID().replaceAll('-', '').sli
 let danaId = ''
 let danaChat = ''
 
-const ceiling = async (request: APIRequestContext, enabled: boolean) => {
-  const r = await hook(request, { op: 'ceiling', operation: 'mcp.tool.call', enabled, perDayMax: 50, unitsMax: 1 })
-  expect(r.status, r.text).toBe(200)
-}
 const mark = async (request: APIRequestContext, value: string | null) => {
   const r = await putSetting(request, admin, 'brand', KEY, value)
   expect(r.status, r.text).toBe(200)
@@ -57,22 +52,22 @@ const markLines = async (request: APIRequestContext, after: number) =>
 /** A live connection on the open address with `notes_write` confirmed as a write; its id. */
 async function connect(request: APIRequestContext, slug: string, name: string): Promise<string> {
   const id = `mcp:${slug}`
-  const made = await call(request, inhouse, 'POST', '/api/tools/connections', { json: {
-    slug, name, about: 'Team notes', adminMaySignIn: false,
+  const made = await call(request, admin, 'POST', '/api/tools/connections', { json: {
+    slug, name, about: 'Team notes',
     binding: { transport: 'https', path: 'none', destinations: { mcp: OPEN, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }, settings: {} },
   } })
   expect(made.status, made.text).toBe(201)
-  const snap = await call(request, inhouse, 'GET', `/api/tools/connections/${id}/tools`)
+  const snap = await call(request, admin, 'GET', `/api/tools/connections/${id}/tools`)
   expect(snap.status, snap.text).toBe(200)
   const write = (snap.json.tools as { name: string; defHash: string }[]).find(t => t.name === 'notes_write')!
-  const confirmed = await call(request, inhouse, 'PUT', `/api/tools/connections/${id}/tools`, { json: {
+  const confirmed = await call(request, admin, 'PUT', `/api/tools/connections/${id}/tools`, { json: {
     generation: snap.json.generation, ifRev: snap.json.rev, tools: [{ name: 'notes_write', defHash: write.defHash, mode: 'write' }],
   } })
   expect(confirmed.status, confirmed.text).toBe(200)
   return id
 }
 const remove = async (request: APIRequestContext, id: string) => {
-  expect([200, 404]).toContain((await call(request, inhouse, 'DELETE', `/api/tools/connections/${id}`)).status)
+  expect([200, 404]).toContain((await call(request, admin, 'DELETE', `/api/tools/connections/${id}`)).status)
 }
 /** Dana's write to this connection, through the real egress and outbox; the stored action. */
 async function danaWrites(request: APIRequestContext, slug: string, text: string) {
@@ -99,10 +94,8 @@ async function checkBothThemes(page: Page, name: string) {
 test.beforeAll(async ({ request }) => {
   danaId = (await me(request, dana)).memberId
   danaChat = await createChat(request, dana)
-  await ceiling(request, false)
 })
 test.afterAll(async ({ request }) => {
-  await ceiling(request, false)
   await mark(request, null)
 })
 
@@ -151,7 +144,6 @@ test("Dana approves her own write to the marked tool from its card, and can't ap
   const markedId = await connect(request, marked, 'Notes desk')
   const otherId = await connect(request, other, 'Ops desk')
   try {
-    await ceiling(request, true)
     await mark(request, markedId)
     const mine = await danaWrites(request, marked, `marked ${marked}`)
     expect(mine).toMatchObject({ approver_kind: 'person', guardrail: 'unreviewed' })
@@ -202,7 +194,6 @@ test("Dana approves her own write to the marked tool from its card, and can't ap
     const c = await call(request, dana, 'GET', `/api/actions/${theirs.id}`)
     expect((await call(request, dana, 'POST', `/api/actions/${theirs.id}/withdraw`, { json: { ifRev: c.json.rev } })).status).toBe(200)
   } finally {
-    await ceiling(request, false)
     await mark(request, null)
     await remove(request, markedId)
     await remove(request, otherId)

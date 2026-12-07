@@ -5,12 +5,14 @@
 //     (the answer must not tell which ids exist); reading twice differs from once;
 //  2. read state is lost on a reload, or one member's reading clears another's dot;
 //  3. Activity paging repeats or drops a line, or isn't newest first, with lines at the same instant;
-//  4. a role that shouldn't reach a route does: Inhouse on the bell with or without a grant, Inhouse on Activity without a
-//     grant, a grant read that writes no support.access line; a bad cursor, limit, body or extra parameter reaches a store;
+//  4. a principal that shouldn't reach a route does (a service token on the bell or on Activity), or a refusal that
+//     writes a line; a bad cursor, limit, body or extra parameter reaches a store;
 //  6. a stored body of astral-plane characters (counted in code points by the writer and the table) makes the list's
 //     response check throw, so route 60 answers 500 for that notice's whole audience;
 //  5. a name is read from a stored row instead of the members table: a pseudonymised member still shows their name, an
-//     UPDATE of the append-only table is needed to remove it, or a raw dump of either table holds a member's name.
+//     UPDATE of the append-only table is needed to remove it, or a raw dump of either table holds a member's name;
+//  7. (one door) a routine run's line offers its trace (the Steps link) to a viewer route 33 refuses: another Member or
+//     an Admin on a person's routine, a Member on a system routine; or to nobody when the slot is gone.
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -24,6 +26,7 @@ import { lastLineId, linesSince } from '../db/test-support.ts'
 import { routes } from '../routes.ts'
 import { recordActivity } from '../activity/store.ts'
 import { addNotice } from '../notices/store.ts'
+import { insertRoutine, insertSlot, routine } from '../routines/test-kit.ts'
 
 const db = env.DB
 const NOW = 1_800_000_000_000
@@ -31,12 +34,10 @@ const A = 'm_ab_a'
 const B = 'm_ab_b'
 const D = 'm_ab_d'
 const ADMIN = 'm_ab_admin'
-const IH = 'm_ab_ih'
-const GRANT = 'g_abtest'
 const NAMES = { [A]: 'Ada Fixture-One', [B]: 'Bo Fixture-Two', [D]: 'Di Fixture-Three', [ADMIN]: 'Cy Fixture-Four' }
 
 const person = (memberId: string, role: 'member' | 'admin'): Principal => ({ kind: 'person', memberId, role, subject: `s-${memberId}`, requestId: `req-${Math.random()}`, expMs: NOW + 600_000 })
-const inhouse = (live: boolean): Principal => ({ kind: 'inhouse', memberId: IH, subject: 's-ih', grant: live ? { id: GRANT, endsAtMs: NOW + 60_000 } : null, requestId: `req-${Math.random()}`, expMs: NOW + 600_000 })
+const monitor = (): Principal => ({ kind: 'service', name: 'monitor', requestId: `req-${Math.random()}` })
 const WHO = { a: person(A, 'member'), b: person(B, 'member'), d: person(D, 'member'), admin: person(ADMIN, 'admin') }
 
 const ctx = { waitUntil: () => {}, passThroughOnException: () => {}, props: {} } as unknown as ExecutionContext
@@ -69,7 +70,6 @@ beforeAll(async () => {
   const m = (id: string, role: 'member' | 'admin') => db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', ?, 'active', ?, 1)").bind(id, role, NAMES[id as keyof typeof NAMES])
   await db.batch([
     m(A, 'member'), m(B, 'member'), m(D, 'member'), m(ADMIN, 'admin'),
-    db.prepare("INSERT INTO members (id, kind, status, name, subject, created_at_ms) VALUES (?, 'inhouse', 'active', 'Ian', 's-ih', 1)").bind(IH),
   ])
 })
 beforeEach(async () => {
@@ -150,22 +150,17 @@ describe('Activity paging (failure 3)', () => {
 })
 
 describe('roles and bad input (failure 4)', () => {
-  it('members and Admins read Activity and the bell; Inhouse reads Activity under a grant, after one support.access line, and never the bell', async () => {
+  it('members and Admins read Activity and the bell; a service token neither, and its refusals write no line', async () => {
     for (const p of [WHO.a, WHO.admin]) {
       expect((await send(p, 'GET', '/api/activity')).status).toBe(200)
       expect((await send(p, 'GET', '/api/notifications')).status).toBe(200)
       expect((await send(p, 'POST', '/api/notifications/read', { ids: ['n_team'] })).status).toBe(200)
     }
     const before = await lastLineId(db)
-    expect(await send(inhouse(false), 'GET', '/api/activity')).toEqual({ status: 403, body: { error: { code: 'forbidden', reason: 'grant_required' } } })
+    expect(await send(monitor(), 'GET', '/api/activity')).toEqual({ status: 403, body: { error: { code: 'forbidden' } } })
+    expect((await send(monitor(), 'GET', '/api/notifications')).status).toBe(403)
+    expect((await send(monitor(), 'POST', '/api/notifications/read', { ids: ['n_team'] })).status).toBe(403)
     expect(await linesSince(db, before)).toEqual([])
-    expect((await send(inhouse(true), 'GET', '/api/activity')).status).toBe(200)
-    expect((await linesSince(db, before)).map(l => [l.action, l.actor_id, JSON.parse(l.args_json)])).toEqual([['support.access', IH, { grantId: GRANT, method: 'GET', route: '/api/activity' }]])
-    for (const live of [false, true]) {
-      expect((await send(inhouse(live), 'GET', '/api/notifications')).status).toBe(403)
-      expect((await send(inhouse(live), 'POST', '/api/notifications/read', { ids: ['n_team'] })).status).toBe(403)
-    }
-    expect(await readRows(IH)).toEqual([])
   })
   it('a bad cursor, limit, body or an extra parameter is 400 and writes nothing', async () => {
     expect((await send(WHO.a, 'GET', '/api/activity?cursor=not-ours')).status).toBe(400)
@@ -211,5 +206,47 @@ describe('names render at read, from ids (failure 5)', () => {
     await db.batch([recordActivity(db, { template: 'routine_deleted', fields: {}, kind: 'change', actorId: D, atMs: NOW }, { source: 'routine', key: 'del-d' })])
     await db.prepare("UPDATE members SET status = 'removed', removed_at_ms = ? WHERE id = ?").bind(NOW, D).run()
     expect(((await send(WHO.a, 'GET', '/api/activity')).body.items as { who: string }[])[0].who).toBe(NAMES[D])
+  })
+})
+
+// One door: a line's trace is a routine run's, and goes only where route 33 would show it (`mayReadRoutineTrace`): a
+// person's routine's to its creator, a system routine's to an Admin; a line whose slot is gone keeps none.
+describe('Activity: a routine run\'s Steps (failure 7)', () => {
+  it('the creator sees the trace and another Member or Admin doesn\'t; a system routine\'s goes to an Admin only', async () => {
+    const ADMIN2 = 'm_ab_admin2'
+    await db.prepare("INSERT OR IGNORE INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', 'admin', 'active', 'Ed Fixture-Five', 1)").bind(ADMIN2).run()
+    const lineOf = async (creator: string, items: number) => {
+      const r = await insertRoutine(routine({ creator_id: creator, checked_until_ms: NOW }))
+      const chatId = `rc_ab_${items}_${Math.random().toString(36).slice(2, 10)}`
+      await db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, 'm_system', 'A routine run', 0, 0)").bind(chatId).run()
+      const runId = `r_ab${String(items).padStart(2, '0')}${Math.random().toString(36).slice(2, 10)}`.padEnd(24, 'A')
+      const slot = await insertSlot({ routine_id: r.id, local_date: '2026-06-01', claimed_at_ms: NOW, creator_id: creator, chat_id: chatId, run_id: runId })
+      await db.batch([recordActivity(db, { template: 'morning_check_ran', fields: { items }, kind: 'read', trace: runId, atMs: NOW + items }, { source: 'routine-slot', key: slot.slot_key })])
+      return { runId, slotKey: slot.slot_key }
+    }
+    const lines = { [A]: await lineOf(A, 1), [ADMIN2]: await lineOf(ADMIN2, 2), m_system: await lineOf('m_system', 3) }
+    const gone = await lineOf(A, 4)
+    await db.prepare('DELETE FROM routine_slots WHERE slot_key = ?').bind(gone.slotKey).run()
+    const traces = async (p: Principal) => Object.fromEntries(((await send(p, 'GET', '/api/activity')).body.items as { result: string; trace?: string }[])
+      .map(l => [l.result, l.trace ?? null]))
+    const t = (n: number) => `Found ${n}`
+    expect(await traces(WHO.a)).toEqual({ [t(1)]: lines[A].runId, [t(2)]: null, [t(3)]: null, [t(4)]: null })
+    expect(await traces(WHO.b)).toEqual({ [t(1)]: null, [t(2)]: null, [t(3)]: null, [t(4)]: null })
+    expect(await traces(WHO.admin)).toEqual({ [t(1)]: null, [t(2)]: null, [t(3)]: lines.m_system.runId, [t(4)]: null })
+    expect(await traces(person(ADMIN2, 'admin'))).toEqual({ [t(1)]: null, [t(2)]: lines[ADMIN2].runId, [t(3)]: lines.m_system.runId, [t(4)]: null })
+  })
+
+  it('a lost run\'s line (keyed `<slot_key>|lost`) still offers its creator Steps, and nobody else', async () => {
+    const r = await insertRoutine(routine({ creator_id: A, checked_until_ms: NOW }))
+    const chatId = `rc_ablost${Math.random().toString(36).slice(2, 10)}`
+    await db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, 'm_system', 'A routine run', 0, 0)").bind(chatId).run()
+    const runId = `r_ablost${Math.random().toString(36).slice(2, 10)}`.padEnd(24, 'A')
+    const slot = await insertSlot({ routine_id: r.id, local_date: '2026-06-02', claimed_at_ms: NOW, creator_id: A, chat_id: chatId, run_id: runId, state: 'lost' })
+    await db.batch([recordActivity(db, { template: 'routine_lost', fields: {}, kind: 'problem', trace: runId, atMs: NOW + 10 }, { source: 'routine-slot', key: `${slot.slot_key}|lost` })])
+    const lost = async (p: Principal) => ((await send(p, 'GET', '/api/activity')).body.items as { result: string; trace?: string }[])
+      .filter(l => l.result === 'Its result was not saved').map(l => l.trace ?? null)
+    expect(await lost(WHO.a)).toEqual([runId])
+    expect(await lost(WHO.b)).toEqual([null])
+    expect(await lost(WHO.admin)).toEqual([null])
   })
 })

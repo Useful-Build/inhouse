@@ -158,6 +158,13 @@ type Row = Record<string, unknown>
 /** Shared connector config may match the caller through either attribution column. */
 export const PERSON_EXPORT_SHARED_CONFIG = ['connector_accounts', 'notify_channels'] as const
 
+/** The extra SELECT columns a brandForCaller policy computes for its `project` (`, <sql>`), or none. */
+function columnsOf(entry: TableEntry, scope: ExportScope): string {
+  if (scope.kind !== 'brandForCaller') return ''
+  const p = policyOf(entry)
+  return p.kind === 'rows' && p.columns !== undefined ? `, ${p.columns}` : ''
+}
+
 /** What a D1 row becomes in this scope's export. */
 function projectOf(entry: TableEntry, scope: ExportScope, pkCols: readonly string[]): (row: Row) => Row {
   if (scope.kind === 'person' && entry.name === 'members') {
@@ -198,14 +205,13 @@ async function prefixesOf(db: D1Database, entry: TableEntry, scope: ExportScope,
   switch (p.kind) {
     case 'whole': return [entry.name]
     case 'own_objects': {
-      if (caller.kind !== 'person') return []
       const prefix = personPrefix(entry, caller.memberId)
       if (prefix === null) throw new Error(`export: ${entry.name} is own_objects but has no <memberId> pattern`)
       return [prefix]
     }
     case 'own_chat_files':
       if (entry.name !== 'files/') throw new Error(`export: ${entry.name} is own_chat_files but isn't files/`)
-      return caller.kind === 'person' ? ownChatPrefixes(db, caller.memberId, m) : []
+      return ownChatPrefixes(db, caller.memberId, m)
     case 'rows': throw new Error(`export: ${entry.name} is an R2 store with a rows policy`)
   }
 }
@@ -237,7 +243,7 @@ function share(entry: TableEntry, caller: ExportCaller): 'all' | 'part' | 'none'
   switch (p.kind) {
     case 'whole': return 'all'
     case 'rows': return p.where(caller) === null ? 'none' : 'part'
-    case 'own_objects': case 'own_chat_files': return caller.kind === 'person' ? 'part' : 'none'
+    case 'own_objects': case 'own_chat_files': return 'part'
   }
 }
 
@@ -395,7 +401,7 @@ async function* chunks(deps: JobDeps, plan: ExportPlan, pageSize: number): Async
       if (filter === null) continue
       const pk = await primaryKey(db, entry.name)
       const project = projectOf(entry, scope, pk.cols)
-      const select = pk.rowid ? `SELECT rowid AS ${ROWID}, *` : 'SELECT *'
+      const select = `${pk.rowid ? `SELECT rowid AS ${ROWID}, *` : 'SELECT *'}${columnsOf(entry, scope)}`
       const order = pk.cols.join(', ')
       let last: SqlValue[] | null = null
       for (;;) {

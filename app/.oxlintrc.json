@@ -407,7 +407,6 @@
         "scripts/check-product-config.sandbox.test.mjs",
         "scripts/gate/lanes.mjs",
         "scripts/gate/lanes.test.mjs",
-        "server/auth/matrix.test.ts",
         "server/do/brand-agent/core.test.ts",
         "server/do/brand-agent/gate.test.ts",
         "server/do/brand-agent/jobs/engine.test.ts",

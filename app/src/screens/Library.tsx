@@ -22,7 +22,6 @@ import { Viewer } from './library/Viewer'
 import { downloadAll } from './library/download'
 import { fmtWhen } from '../lib/format'
 import { display, nowOf } from '../state/display'
-import { canNow } from '../state/can'
 
 type Tab = 'all' | LibraryKind
 const TABS: [Tab, string, string][] = [['all', 'All', 'stacks'], ['images', 'Images', 'image'], ['documents', 'Documents', 'description'], ['code', 'Code', 'code'], ['media', 'Audio and video', 'play_circle'], ['other', 'Other', 'attach_file']]
@@ -207,15 +206,14 @@ export function Library() {
   }
 
   const filterCount = Number(sort !== 'Newest') + Number(tab !== 'all')
-  // The Library's own list (U-03): its skeleton while read, its error or not-read line, its empty words only once read.
+  // The Library's own list (U-03): its skeleton while read, its error, its empty words only once read.
   const gate = gateOf(data, 'library')
   const loading = gate.state === 'loading'
   // No files at all (first day): the controls have nothing to act on, so they aren't shown.
   const empty = !loading && files.length === 0
   // A phone shows one list, whatever view was picked on a desktop.
   const shownView = phone ? 'list' : view
-  // Upload is a brand person's (U-12, row 63): the Inhouse team's Library has none.
-  const mayUpload = demo === null && canNow('upload')
+  const mayUpload = demo === null
   // The input sits outside the header, which swaps its actions when the files arrive: a file picked then isn't lost with a remounted input.
   const uploadInputEl = mayUpload ? (
     <input ref={uploadInput} type="file" multiple hidden aria-label="Files to upload" onChange={e => { void upload([...(e.target.files ?? [])]); e.target.value = '' }} />

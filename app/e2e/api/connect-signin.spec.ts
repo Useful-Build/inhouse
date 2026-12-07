@@ -1,31 +1,30 @@
 // Sign-in, the product half: the public Client ID Metadata Document, from outside, on the test build
 // (and on the sandbox, which runs the same spec). Oracles are literal: the document is written out here from the test
-// build's two app origins, never read from the code under test. Ways it can fail, written first:
+// build's one app origin, never read from the code under test. Ways it can fail, written first:
 //  1. the page needs a sign-in (a login server has none), or answers a cookie or a redirect;
 //  2. it changes with the host, a forwarded host, a token or the query, or echoes any of them;
 //  3. it lists the wrong `client_id` or return addresses (the fixture login server's check, app/hub/testing/fixtures/
 //     client-document.test.ts, is the other half of that);
 //  4. it opens more than itself: another method, a near path, any /api/* path (the return address included) without
 //     a sign-in.
-// What `iss` and the actor kind do on the way to the hub is connect.test.ts's (a fake hub): the test build's hub has no
+// What `iss` and the member do on the way to the hub is connect.test.ts's (a fake hub): the test build's hub has no
 // login server to send one until M4-O1a.
 import { expect, test } from '@playwright/test'
 import { actor, appOrigin, call, expectError, fetchRaw } from './kit.ts'
 
-const brand = appOrigin('brand')
-const inhouse = appOrigin('inhouse')
+const brand = appOrigin()
 const PAGE = '/oauth/client.json'
 /** The document for the test build's origins, written out by hand. */
 const WANT = {
   client_id: `${brand}${PAGE}`,
   client_name: 'Inhouse',
-  redirect_uris: [`${inhouse}/api/connect/callback`, `${brand}/api/connect/callback`],
+  redirect_uris: [`${brand}/api/connect/callback`],
   grant_types: ['authorization_code', 'refresh_token'],
   response_types: ['code'],
   token_endpoint_auth_method: 'none',
 }
 
-test('an unauthenticated fetch reads the document: JSON, its own address as client_id, both return addresses, no cookie, no redirect', async ({ request }) => {
+test('an unauthenticated fetch reads the document: JSON, its own address as client_id, its one return address, no cookie, no redirect', async ({ request }) => {
   const r = await fetchRaw(request, 'GET', `${brand}${PAGE}`, { Accept: 'application/json' })
   expect(r.status, r.text).toBe(200)
   expect(r.headers['content-type']).toMatch(/^application\/json/)
@@ -35,12 +34,11 @@ test('an unauthenticated fetch reads the document: JSON, its own address as clie
   expect(r.headers['x-content-type-options']).toBe('nosniff')
 })
 
-test('it is the same on the other app\'s host, with a token, a forwarded host or a query, and echoes none of them', async ({ request }) => {
+test('it is the same with a token, a forwarded host or a query, and echoes none of them', async ({ request }) => {
   const canary = 'CANARY-client-doc-61a9'
   const base = (await fetchRaw(request, 'GET', `${brand}${PAGE}`, {})).text
   expect(JSON.parse(base)).toEqual(WANT)
   const variants: [string, Record<string, string>][] = [
-    [`${inhouse}${PAGE}`, {}],
     [`${brand}${PAGE}`, { 'X-Forwarded-Host': 'evil.example.net', 'X-Forwarded-Proto': 'http', Forwarded: 'host=evil.example.net', Origin: 'https://evil.example.net' }],
     [`${brand}${PAGE}`, { Cookie: 'CF_Authorization=junk', 'Cf-Access-Jwt-Assertion': 'junk', Authorization: 'Bearer junk' }],
     [`${brand}${PAGE}?code=${canary}&state=${canary}&iss=${canary}&client_id=https://evil.example.net/x`, {}],
@@ -74,8 +72,6 @@ test('every other path stays behind sign-in: the same name under /api, the retur
     expectError(await fetchRaw(request, 'GET', `${brand}${path}`, {}), 401, 'unauthorized')
     expectError(await fetchRaw(request, 'GET', `${brand}${path}`, { 'Cf-Access-Jwt-Assertion': 'not-a-token' }), 401, 'unauthorized')
   }
-  // The return address as the Inhouse team's own app, too (route 69 is that app's, behind its own sign-in).
-  expectError(await fetchRaw(request, 'GET', `${inhouse}/api/connect/callback?code=c&state=s`, {}), 401, 'unauthorized')
 })
 
 test('a near path is not the page: it never answers the document', async ({ request }) => {

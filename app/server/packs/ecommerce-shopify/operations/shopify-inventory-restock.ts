@@ -12,7 +12,7 @@ export const shopifyInventoryRestock: OperationEntry<RestockArgs> & { key: 'shop
   tool: 'shopify_inventory_restock',
   description: 'Raise the available stock of one inventory item at one location in the connected Shopify store by a number of units, with a reason (default restock). A person approves it first unless they chose "Always allow".',
   promptWords: 'add stock of an item at a location in the Shopify store',
-  pageLine: 'Raises the available stock of one product at one location in the connected store.',
+  pageLine: 'Increase available stock for one product at one location in Shopify.',
   args: RestockArgsSchema,
   connector: 'shopify',
   scope: (_a, f) => shopScope('shopify.inventory.restock', f),

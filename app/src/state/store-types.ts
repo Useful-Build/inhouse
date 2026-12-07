@@ -5,8 +5,7 @@ import type { AgentData, AgentState, Attachment, ChatMessage, Instant, Scenario,
 import type { ChatView } from '../screens/chat/view'
 
 export type Page = 'today' | 'library' | 'chats' | 'approvals' | 'routines' | 'activity' | 'apps' | 'app' | 'connect' | 'skills' | 'skill' | 'usage' | 'settings'
-export type Pop = null | 'notif' | 'me' | 'team' | 'help'
-export type RequestType = 'tool' | 'job' | 'change' | 'bug' | 'feedback'
+export type Pop = null | 'notif' | 'me' | 'help'
 export type Ambient = 'When Inhouse agent works' | 'Always' | 'Off'
 export type ActivityFilter = 'all' | 'change' | 'needs'
 export type UsageTab = 'person' | 'job' | 'model' | 'tool'
@@ -14,7 +13,7 @@ export type SkillTab = 'all' | 'team' | 'mine'
 /** A skill's name as it shows in its page's link: "Morning check" is "morning-check". */
 export const skillSlug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'skill'
 /**
- * Every skill's link, one per skill: the Inhouse team's skills first, then the team's own (made in a chat). A skill whose
+ * Every skill's link, one per skill: Inhouse's built-in skills first, then the team's own (made in a chat). A skill whose
  * name makes a slug already taken gets "-2", "-3" and so on, so a team-made "Reorder check" never opens the built-in one.
  */
 export const skillSlugs = (data: { skills: SkillDef[] }, state: { skillsExtra: SkillDef[] }): Map<SkillDef, string> => {
@@ -149,9 +148,6 @@ export interface UiState {
   /** The list the review window was opened from (Today's needs-you cards, Approvals' waiting drafts): what "1 of N" steps through. */
   queue: string[]
   pop: Pop
-  team: { type: RequestType; title: string; text: string; shot: boolean }
-  /** Team requests the person withdrew this session (`teamRequestKey`). */
-  teamWithdrawn: string[]
   traceId: string | null
   /** The toast stack, oldest first. */
   toasts: Toast[]
@@ -231,7 +227,6 @@ export interface UiActions {
   stepProblem(id: string): void
   closeProblem(): void
   openPop(pop: Pop): void
-  openTeam(type: RequestType, text?: string): void
   closeOverlays(): void
   /** Adds a toast to the stack and returns its id. */
   showToast(text: string, opts?: ToastOpts): number
@@ -310,8 +305,8 @@ export interface UiActions {
    * asked anew at the end of the chat, with its quote and attachments. The composer's draft, reply and attachments stay.
    */
   regenerate(hideIds: string[], question: { text: string; quote?: string; atts?: Attachment[] }): void
-  /** Thumbs up or down on an answer; the same rating again clears it. Down also opens "Report a wrong answer". */
-  rateAnswer(id: string, rating: 'up' | 'down', answerText: string): void
+  /** Thumbs up or down on an answer; the same rating again clears it. */
+  rateAnswer(id: string, rating: 'up' | 'down'): void
 }
 export type SetUi = StoreApi<UiState & UiActions>['setState']
 export type GetUi = StoreApi<UiState & UiActions>['getState']

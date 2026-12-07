@@ -116,7 +116,7 @@ export function checkLine(ctx: Ctx, now: number, d: Display, summaryAsOf: Instan
 
 // ---------- first day ----------
 
-export type StepState = 'todo' | 'requested' | 'connecting' | 'waiting' | 'done'
+export type StepState = 'todo' | 'connecting' | 'waiting' | 'done'
 export interface SetupStep {
   key: 'store' | 'check' | 'team'
   title: string
@@ -128,11 +128,10 @@ export interface SetupStep {
 }
 
 /**
- * The first-day checklist, from what the app already knows: whether the store is connected, being connected or asked
- * for; whether the morning check has run; and, for an admin, whether anyone else is on the team. `requested`: this
- * person asked the Inhouse team to connect the store.
+ * The first-day checklist, from what the app already knows: whether the store is connected or being connected; whether
+ * the morning check has run; and, for an admin, whether anyone else is on the team.
  */
-export function setupSteps(ctx: Ctx, opts: { now: number; d: Display; admin: boolean; requested: boolean }): SetupStep[] {
+export function setupSteps(ctx: Ctx, opts: { now: number; d: Display; admin: boolean }): SetupStep[] {
   const { tools } = ctx.data
   const storeName = tools.details[STORE]?.name ?? 'Shopify'
   const connected = tools.connected.includes(STORE)
@@ -141,13 +140,13 @@ export function setupSteps(ctx: Ctx, opts: { now: number; d: Display; admin: boo
   const checked = checkedOnce(ctx)
   const steps: SetupStep[] = [
     {
-      key: 'store', title: 'Connect your store', text: `Your Inhouse team connects ${storeName} with you. There is nothing to install.`,
-      state: connected ? 'done' : connecting ? 'connecting' : opts.requested ? 'requested' : 'todo',
+      key: 'store', title: 'Connect your store', text: `${storeName} connects from Tools. There is nothing to install.`,
+      state: connected ? 'done' : connecting ? 'connecting' : 'todo',
       // When it connects, as its row on Tools says ("Connecting today"); without a date, that it's under way.
       note: connecting ? setupDue(ctx.data, STORE) ?? 'Being connected' : null, optional: false,
     },
     {
-      key: 'check', title: 'First check of your store', text: 'Your agent reads orders, stock and refunds, then lists what needs you.',
+      key: 'check', title: 'First check of your store', text: 'Your Inhouse agent reads orders, stock and refunds, then lists what needs you.',
       state: checked ? 'done' : connected ? 'waiting' : 'todo',
       note: checked ? null : connected ? (routine && routine.next.ms > opts.now ? `Due at ${fmtTime(routine.next, opts.d)}` : 'Due soon') : `After ${storeName}`,
       optional: false,
@@ -179,7 +178,7 @@ export const stepsLeftText = (n: number): string => `${n} ${n === 1 ? 'step' : '
 export function approvalsLine(count: number, forYou: number): string | null {
   if (!Number.isInteger(count) || count < 0 || !Number.isInteger(forYou) || forYou < 0) throw new Error(`approvalsLine: counts must be whole numbers, got ${count} and ${forYou}`)
   if (count === 0) return null
-  return `${count} waiting for ${forYou > 0 ? 'you' : 'your OK'}`
+  return `${count} waiting for ${forYou > 0 ? 'you' : 'your approval'}`
 }
 
 // ---------- the page ----------
@@ -207,7 +206,7 @@ export interface TodayHead { greeting: string; headline: string; sub: string | n
  */
 export function todayHead(ctx: Ctx, input: { kind: TodayKind; cards: number; now: number; d: Display; setupHidden: boolean; partOfDay: string; waiting: number; waitingReady: boolean }): TodayHead {
   const first = firstName(userName(ctx))
-  if (input.kind === 'setup') return { greeting: `Welcome, ${first}.`, headline: input.setupHidden ? 'Start with a question.' : "Let's get your agent ready.", sub: null }
+  if (input.kind === 'setup') return { greeting: `Welcome, ${first}.`, headline: input.setupHidden ? 'Start with a question.' : "Let's get your Inhouse agent ready.", sub: null }
   const greeting = `Good ${input.partOfDay}, ${first}.`
   if (input.kind === 'loading' || input.kind === 'error') return { greeting, headline: ' ', sub: null }
   if (input.kind === 'cards') return { greeting, headline: `${input.cards} ${input.cards === 1 ? 'thing needs' : 'things need'} you today.`, sub: null }

@@ -225,19 +225,17 @@ test('Conversation: markdown, scroll-up while streaming, Jump to latest, the tim
   await settleAnimations(page)
   await expect(freshActions).toHaveAttribute('data-on', '1')
   await expect.poll(() => opacity(freshActions)).toBe('1')
-  const names = [`Send to ${CHANNEL}`, 'Report a wrong answer', 'Delete']
+  const names = [`Send to ${CHANNEL}`, 'Delete']
   await expect(menu.getByRole('menuitem')).toHaveCount(names.length)
   for (const [i, n] of names.entries()) await expect(menu.getByRole('menuitem').nth(i)).toHaveAccessibleName(n)
   await page.keyboard.press('Escape')
 
-  // Thumbs: up is a pressed toggle, down opens the report window.
+  // Thumbs: up is a pressed toggle, and down takes its place; neither opens anything.
   const up = fresh.getByRole('button', { name: 'Good answer' })
   await up.click()
   await expect(up).toHaveAttribute('aria-pressed', 'true')
   await fresh.getByRole('button', { name: 'Bad answer' }).click()
-  await expect(page.getByRole('dialog')).toBeVisible()
-  await expect(page.getByRole('dialog').getByRole('textbox', { name: 'Details' })).toHaveValue(/This answer looks wrong/)
-  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(fresh.getByRole('button', { name: 'Bad answer' })).toHaveAttribute('aria-pressed', 'true')
   await expect(up).toHaveAttribute('aria-pressed', 'false')
 

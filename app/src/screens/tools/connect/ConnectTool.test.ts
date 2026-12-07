@@ -1,12 +1,11 @@
 // @vitest-environment jsdom
 // The connect page, rendered. Ways it could break, written first:
 //  - a refusal (each reason on the fixed list, a switch that's off, a route not built) shows nothing, or another sentence, or text from the server;
-//  - the sign-in step names its host after the button, or the button doesn't name it, or the browser leaves for a page that isn't https,
-//    or "Let the Admin sign in" starts a sign-in for the person at the screen;
+//  - the sign-in step names its host after the button, or the button doesn't name it, or the browser leaves for a page that isn't https;
 //  - the key field can be revealed, shows what was typed again, or the key appears anywhere on the page after it's saved;
 //  - the review sends a tool the person didn't see, or a different mark than the boxes, or doesn't show the model's text word for word;
 //  - the built connector choice files nothing, or says it worked when it was refused;
-//  - a Member or an Admin gets the field, or the page opens before it knows who is looking;
+//  - a Member gets the field, or the page opens before it knows who is looking;
 //  - a connection already prepared (a sign-in's return, a link) opens at the wrong step, or says nothing when it can't be opened.
 import { createElement } from 'react'
 import { act } from 'react'
@@ -14,7 +13,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { CONNECT_REASON_TEXT } from '../../../../shared/connect-reasons'
 import type { ConnectReasonCode } from '../../../../shared/connect-reasons'
-import type { ConnectionDetail, ConnectionTool, ConnectionToolsAnswer, DetectAnswer, ErrorReason } from '../../../agent/types'
+import type { ConnectionDetail, ConnectionTool, ConnectionToolsAnswer, DetectAnswer } from '../../../agent/types'
 import { AgentError } from '../../../agent/types'
 
 const fake = vi.hoisted(() => ({
@@ -55,7 +54,7 @@ const SIGNIN = destinations({ issuer: 'https://id.kestreldesk.com', authorize: '
 const found = (o: Partial<DetectAnswer>): DetectAnswer => ({ outcome: 'signin', reason: null, era: null, destinations: SIGNIN, connector: null, ...o })
 const conn = (o: Partial<ConnectionDetail> = {}): ConnectionDetail => ({
   id: 'mcp:kestreldesk', slug: 'kestreldesk', name: 'Kestreldesk', about: '', generation: 1, rev: 1, transport: 'https', path: 'signin', connector: null, destinations: SIGNIN,
-  era: null, settings: {}, trusted: false, adminMaySignIn: false, paused: false, state: 'waiting_signin', list: null, ...o,
+  era: null, settings: {}, trusted: false, paused: false, state: 'waiting_signin', list: null, ...o,
 })
 const tool = (name: string, o: Partial<ConnectionTool> = {}): ConnectionTool => ({
   name, hubName: `kestreldesk_${name}`, title: null, description: `Does ${name}.`, inputSchema: {}, defHash: hash(name.length), mode: 'new', confirmedHash: null, hidden: null, readOnlyHint: null, ...o,
@@ -107,30 +106,28 @@ const notice = () => host.querySelector('[data-connect-notice]')
 const step = (id: string) => host.querySelector(`[data-step="${id}"]`)!
 
 describe('who sees it', () => {
-  test('nothing before it knows who is looking; a Member or an Admin is told the team connects tools and gets no field', async () => {
+  test('nothing before it knows who is looking; a Member is told to ask an admin and gets no field', async () => {
     fake.me = null
     await show()
     expect(host.innerHTML).toBe('')
-    for (const can of [{ editTechnical: false }]) {
-      fake.me = { name: 'Dana', can }
-      await act(async () => root.unmount()); root = createRoot(host)
-      await show()
-      expect(text()).toContain('Your Inhouse team connects tools.')
-      expect(host.querySelector('input')).toBeNull()
-      expect(fake.detect).not.toHaveBeenCalled()
-    }
+    fake.me = { name: 'Dana', can: { editTechnical: false } }
+    await act(async () => root.unmount()); root = createRoot(host)
+    await show()
+    expect(text()).toContain('Ask an admin to connect tools.')
+    expect(host.querySelector('input')).toBeNull()
+    expect(fake.detect).not.toHaveBeenCalled()
   })
-  test("the demo shows only what a brand's people see: even a sample Admin with the technical right is told the team connects tools (D3)", async () => {
+  test("the demo has no connect ladder: even a sample Admin is told it isn't part of the demo (D3)", async () => {
     fake.demo = {}
     try {
       fake.me = { name: 'Sam', can: { editTechnical: true } }
       await show()
-      expect(text()).toContain('Your Inhouse team connects tools.')
+      expect(text()).toContain("Connecting a tool isn't part of this demo.")
       expect(host.querySelector('input')).toBeNull()
       expect(host.querySelector('[data-step]')).toBeNull()
     } finally { fake.demo = null }
   })
-  test('the team gets the ladder with its four steps, the address step current and the rest waiting', async () => {
+  test('an Admin gets the ladder with its four steps, the address step current and the rest waiting', async () => {
     await show()
     const steps = [...host.querySelectorAll('[data-step]')].map(s => [s.getAttribute('data-step'), s.getAttribute('data-state')])
     expect(steps).toEqual([['address', 'now'], ['signin', 'todo'], ['review', 'todo'], ['connected', 'todo']])
@@ -175,14 +172,11 @@ describe('checking the address', () => {
       expect(field('connect-address').value, 'the address stays to fix').toBe('https://mcp.kestreldesk.com/mcp')
     }
   })
-  test('a blocked answer shows its reason\'s sentence; a switch that is off and a failing network say so in our words', async () => {
+  test('a blocked answer shows its reason\'s sentence; a failing network says so in our words', async () => {
     fake.detect.mockResolvedValueOnce(found({ outcome: 'blocked', reason: 'firewall_page' }))
     await show()
     await check()
     expect(notice()?.textContent).toContain(CONNECT_REASON_TEXT.firewall_page)
-    fake.detect.mockRejectedValueOnce(new AgentError('forbidden', 'x', { reason: 'connections_off' as ErrorReason }))
-    await check()
-    expect(notice()?.textContent).toContain("Connecting a tool by address isn't switched on yet.")
     fake.detect.mockRejectedValueOnce(new AgentError('offline', "You're offline. Check your connection and try again."))
     await check()
     expect(notice()?.textContent).toContain("You're offline. Check your connection and try again.")
@@ -215,7 +209,6 @@ describe('a sign-in', () => {
     expect(body.textContent).toContain('Someone with a Kestreldesk account signs in once, and the password stays with Kestreldesk.')
     const names = [...body.querySelectorAll('button')].map(label)
     expect(names).toContain('Sign in at auth.kestreldesk.com')
-    expect(names).toContain('Let the Admin sign in')
     // The host comes before the button in the page.
     const order = [...body.querySelectorAll('p, button')].map(e => e.textContent ?? '')
     expect(order.findIndex(t => t.startsWith('auth.kestreldesk.com is'))).toBeLessThan(order.findIndex(t => t === 'Sign in at auth.kestreldesk.com'))
@@ -230,7 +223,7 @@ describe('a sign-in', () => {
     await check()
     await press('Sign in at auth.kestreldesk.com')
     expect(fake.prepare).toHaveBeenCalledWith({
-      slug: 'kestreldesk', name: 'Kestreldesk', about: '', adminMaySignIn: false,
+      slug: 'kestreldesk', name: 'Kestreldesk', about: '',
       binding: { transport: 'https', path: 'signin', destinations: SIGNIN, settings: {} },
     })
     expect(fake.startSignIn).toHaveBeenCalledWith('mcp:kestreldesk')
@@ -252,20 +245,6 @@ describe('a sign-in', () => {
     expect(notice()?.textContent).toContain("Signing in from here isn't ready yet.")
     expect(fake.leave).not.toHaveBeenCalled()
     expect(button('Sign in at auth.kestreldesk.com')?.disabled).toBe(false)
-  })
-  test('Let the Admin sign in prepares it for them and starts no sign-in here; the step then says it waits', async () => {
-    fake.detect.mockResolvedValue(found({}))
-    fake.prepare.mockResolvedValue(conn({ adminMaySignIn: true }))
-    await show()
-    await check()
-    await press('Let the Admin sign in')
-    expect(fake.prepare.mock.calls[0]![0]).toMatchObject({ adminMaySignIn: true, binding: { path: 'signin' } })
-    expect(fake.startSignIn).not.toHaveBeenCalled()
-    expect(fake.leave).not.toHaveBeenCalled()
-    expect(text()).toContain('Waiting for your Admin to sign in.')
-    // Control: the same page offers the sign-in to the person at the screen too.
-    expect(button('Sign in at auth.kestreldesk.com')).toBeDefined()
-    expect(button('Let the Admin sign in')).toBeUndefined()
   })
   test('a refused prepare says why in a sentence of ours and keeps the page where it was, with the name to fix', async () => {
     fake.detect.mockResolvedValue(found({}))
@@ -291,7 +270,6 @@ describe('a sign-in', () => {
     await fill('connect-name', 'Slack')
     expect(text()).toContain('Inhouse already uses that name.')
     expect(button('Sign in at auth.kestreldesk.com')?.disabled).toBe(true)
-    expect(button('Let the Admin sign in')?.disabled).toBe(true)
   })
   test('a login server that needs a registered app asks for its ID and secret, write-only, and saves them before it goes to sign in', async () => {
     fake.detect.mockResolvedValue(found({ outcome: 'signin_needs_app' }))
@@ -372,14 +350,6 @@ describe('an API key', () => {
     expect(step('signin').getAttribute('data-state')).toBe('now')
     expect(document.body.innerHTML).not.toContain(KEY)
     expect(fake.read).not.toHaveBeenCalled()
-  })
-  test('Let the Admin add it prepares it for them with no key given', async () => {
-    await keyed()
-    fake.prepare.mockResolvedValue(conn({ path: 'key', state: 'waiting_key', adminMaySignIn: true }))
-    await press('Let the Admin add it')
-    expect(fake.prepare.mock.calls[0]![0]).toMatchObject({ adminMaySignIn: true, binding: { path: 'key' } })
-    expect(fake.giveCredential).not.toHaveBeenCalled()
-    expect(text()).toContain('Waiting for your Admin to add the key.')
   })
 })
 
@@ -519,7 +489,6 @@ describe('a connection that is already there', () => {
     await show()
     expect(step('signin').getAttribute('data-state')).toBe('now')
     expect(button('Sign in at auth.kestreldesk.com')).toBeDefined()
-    expect(button('Let the Admin sign in')).toBeUndefined()
     await act(async () => root.unmount()); root = createRoot(host)
     fake.read.mockResolvedValueOnce(conn({ id: 'mcp:ledgerline', slug: 'ledgerline', name: 'Ledgerline', path: 'key', state: 'needs_key', destinations: destinations({ mcp: 'https://mcp.ledgerline.io/mcp' }) }))
     useUi.setState({ connectKey: 'ledgerline' })
@@ -588,7 +557,7 @@ describe('a connection that is already there', () => {
     await show()
     await check()
     expect(fake.retry).not.toHaveBeenCalled()
-    await press('Let the Admin sign in')
+    await press('Sign in at auth.kestreldesk.com')
     expect(fake.prepare).toHaveBeenCalledTimes(1)
     expect(fake.retry).toHaveBeenCalledWith('tools')
   })
@@ -661,7 +630,7 @@ describe('no MCP server: the built connector choice', () => {
     await choose()
     fake.prepare.mockResolvedValue(PREPARED)
     await press('Start a built connector')
-    expect(fake.prepare).toHaveBeenCalledWith({ slug: 'parcelwise', name: 'Parcelwise', about: '', adminMaySignIn: false, binding: { transport: 'connector', connector: 'parcel-wise', settings: {} } })
+    expect(fake.prepare).toHaveBeenCalledWith({ slug: 'parcelwise', name: 'Parcelwise', about: '', binding: { transport: 'connector', connector: 'parcel-wise', settings: {} } })
     expect(button('Start a built connector')).toBeUndefined()
     // The ladder is the key server's: a key step now, then the review, then Connected.
     expect(step('signin').getAttribute('data-state')).toBe('now')
@@ -896,16 +865,8 @@ describe('review round 1', () => {
     expect(notice()?.textContent).not.toContain('already used')
   })
 
-  test('Let the Admin add it empties the key field; a key or secret with a space is refused at the page before anything is prepared', async () => {
+  test('a key or secret with a space is refused at the page before anything is prepared', async () => {
     fake.detect.mockResolvedValue(found({ outcome: 'key', destinations: destinations({ mcp: 'https://mcp.ledgerline.io/mcp' }) }))
-    await show(); await check('https://mcp.ledgerline.io/mcp')
-    await fill('connect-key', 'CANARY-key-typed')
-    fake.prepare.mockResolvedValue(conn({ path: 'key', state: 'waiting_key', adminMaySignIn: true }))
-    await press('Let the Admin add it')
-    expect(document.body.innerHTML).not.toContain('CANARY-key-typed')
-    await act(async () => root.unmount()); root = createRoot(host)
-    useUi.setState({ connectKey: '' })
-    fake.prepare.mockReset()
     await show(); await check('https://mcp.ledgerline.io/mcp')
     await fill('connect-key', 'two words')
     expect(text()).toContain("That has a space or a character we can't send. Paste it again.")

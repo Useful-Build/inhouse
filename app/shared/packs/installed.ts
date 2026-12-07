@@ -14,19 +14,24 @@ export type { OperationData, OperationLimits, PackData } from './types.ts'
 /** The installed packs, each built into every bundle (static, no per-brand choice). */
 export const PACKS = [ECOMMERCE_SHOPIFY] as const satisfies readonly PackData[]
 
-/**
- * The core's own operations: a post to a listed Slack channel, and (Stage 1 M4-W2, N46) a confirmed write tool of a
- * connection, exact only, admins only. `mcp.tool.call`'s label is the permissions list's ("A connected tool"); the audit
- * line keeps its own lower-case one (shared/audit-text.ts).
- */
+/** The core's own operation on the ceiling: a post to a listed Slack channel. */
 export const CORE_OPERATIONS = [
-  { key: 'slack.channel.post', order: 2, title: 'Post messages to a channel', toolLabel: 'Slack', limits: { perDay: true, batch: false, money: false } },
-  { key: 'mcp.tool.call', order: 8, title: 'Use a write tool', toolLabel: 'A connected tool', limits: { perDay: false, batch: false, money: false } }, // M4-W2
+  { key: 'slack.channel.post', order: 2, title: 'Post messages to Slack', toolLabel: 'Slack', limits: { perDay: true, batch: false, money: false } },
 ] as const satisfies readonly OperationData[]
 
+/**
+ * The one write to tools connected by address (Stage 1 M4-W2, N46): a confirmed write tool of a connection, exact only.
+ * It has no ceiling row and so no data here. What governs it: each tool's mode (an Admin confirmed it `write` at its
+ * pinned hash, on a live, unpaused connection; the hub checks), an OK for each exact call, the leak rule, and pausing
+ * the tool or the agent. It is the last write operation, and its connector id (`mcp`) is the core's.
+ */
+export const CONNECTED_TOOL_OPERATION = 'mcp.tool.call'
+
 export type CoreOperationKey = (typeof CORE_OPERATIONS)[number]['key']
-/** Every write operation's key: the core's and every installed pack's. */
-export type WriteOperationKey = CoreOperationKey | (typeof PACKS)[number]['operations'][number]['key']
+/** A write operation with a ceiling row and data: the core's and every installed pack's. */
+export type CeilingOperationKey = CoreOperationKey | (typeof PACKS)[number]['operations'][number]['key']
+/** Every write operation's key: those on the ceiling and the connected tools' write. */
+export type WriteOperationKey = CeilingOperationKey | typeof CONNECTED_TOOL_OPERATION
 
 /**
  * Every operation of `core` and `packs`, sorted by `order`. Throws when two share an `order` or a key, when a pack's key
@@ -34,10 +39,10 @@ export type WriteOperationKey = CoreOperationKey | (typeof PACKS)[number]['opera
  * redefine `slack.channel.post` or write under another connector's name. Pure: the seam tests call it with other packs.
  */
 export function operationsOf(core: readonly OperationData[], packs: readonly PackData[]): OperationData[] {
-  const coreKeys = new Set(core.map(o => o.key))
+  const coreKeys = new Set<string>([...core.map(o => o.key), CONNECTED_TOOL_OPERATION])
   // A core connector's id is its operations' key prefix (`slack`, `mcp`): a pack may not claim one, or its keys could sit
   // under a core connector's name.
-  const coreConnectors = new Set(core.map(o => o.key.split('.')[0]!))
+  const coreConnectors = new Set([...coreKeys].map(k => k.split('.')[0]!))
   const claimed = new Map<string, string>()
   for (const p of packs) {
     for (const c of p.connectors) {
@@ -67,13 +72,19 @@ export function operationsOf(core: readonly OperationData[], packs: readonly Pac
 
 const INSTALLED = operationsOf(CORE_OPERATIONS, PACKS)
 
-/** Every write operation's key, in `order`. Built when this module loads, so a bad pack fails at start and in every test. */
-export const WRITE_OPERATIONS: readonly WriteOperationKey[] = INSTALLED.map(o => o.key as WriteOperationKey)
+/** Every write operation with a ceiling row, in `order`. Built when this module loads, so a bad pack fails at start and in every test. */
+export const CEILING_OPERATIONS: readonly CeilingOperationKey[] = INSTALLED.map(o => o.key as CeilingOperationKey)
+
+/** Every write operation's key: those on the ceiling, in `order`, then the connected tools' write. */
+export const WRITE_OPERATIONS: readonly WriteOperationKey[] = [...CEILING_OPERATIONS, CONNECTED_TOOL_OPERATION]
 
 const BY_KEY: ReadonlyMap<string, OperationData> = new Map(INSTALLED.map(o => [o.key, o]))
 
+/** Whether a key names a write operation with a ceiling row: every one but the connected tools' write. */
+export const isCeilingOperation = (key: string): key is CeilingOperationKey => BY_KEY.has(key)
+
 /** An operation's data. Throws for a key that names none: a cast or a stored row that slipped past its schema. */
-export function operationData(key: WriteOperationKey): OperationData {
+export function operationData(key: CeilingOperationKey): OperationData {
   const d = BY_KEY.get(key)
   if (d === undefined) throw new Error(`write operations: no data for ${key}`)
   return d

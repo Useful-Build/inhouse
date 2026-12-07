@@ -82,10 +82,16 @@ export function pagesPolish(test: TestType<{ page: Page }, object>, size: 'deskt
         await expect(page.getByRole('heading', { name: 'Suggested for Shopify brands' })).toHaveCount(0)
       }
       await shot(page, `pages-polish-${size}-skills-${firstDay ? 'first-day' : 'loading'}`)
+      // A suggestion's Create is the Skill Creator in a new chat, asked with the suggestion's own description.
+      if (firstDay) {
+        await main.getByRole('button', { name: 'Create', exact: true }).first().click()
+        await expect(page).toHaveURL(/#\/chats\/new$/)
+        await expect(page.getByRole('textbox', { name: 'Message Inhouse' })).toHaveValue(/^Create a skill that [a-z]/)
+      }
       // Tools: the list opens with its headings, never an empty frame.
       await go(page, '#/tools')
       await expect(page.getByRole('heading', { name: firstDay ? /^Being connected/ : /^Connected/ })).toBeVisible()
-      await expect(page.getByRole('button', { name: 'Request a tool' })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Request a tool' })).toHaveCount(0)
       // Usage: nothing spent, and the breakdown says so instead of an empty table.
       await go(page, '#/usage')
       await expect(main).toContainText('$0.00')
@@ -97,7 +103,7 @@ export function pagesPolish(test: TestType<{ page: Page }, object>, size: 'deskt
       // The audit log.
       await go(page, '#/settings/team-audit')
       await expect(page.getByRole('heading', { level: 1, name: 'Audit log' })).toBeVisible()
-      await expect(page.locator('main')).toContainText(firstDay ? 'Nothing changed yet. Changes to settings, rules and people show here.' : 'Still loading. Changes show here in a moment.')
+      await expect(page.locator('main')).toContainText(firstDay ? 'No changes yet. Changes to settings, rules and members appear here.' : 'Loading audit log.')
       await expect.poll(() => noSideways(page)).toBe(true)
       expect(errors, errors.join('\n')).toEqual([])
     })

@@ -27,10 +27,9 @@ import { rememberTrigger, triggerTogglesMenu } from '../ui/dialogs'
 import { Markdown } from './chat/markdown'
 import { ListGate } from '../ui/list-state'
 import { gateOf } from './list-gate'
-import { useCan } from '../state/can'
 
 const SECTION_HEAD = 'mb-1.5'
-const TABS: [SkillTab, string][] = [['all', 'All'], ['team', 'By Inhouse team'], ['mine', 'By your team']]
+const TABS: [SkillTab, string][] = [['all', 'All'], ['team', 'Built-in'], ['mine', 'By your team']]
 /** What a new chat starts with to make a skill: the agent's Skill Creator takes it from there. */
 export const CREATE_SKILL_PROMPT = 'Create a skill that '
 /** What a brand skill's "Edit in a chat" starts with. */
@@ -55,14 +54,9 @@ export function Skills() {
   const ctx = useCtx()
   const { S, agent: st, data } = ctx
   const gate = gateOf(data, 'skills')
-  // Only a brand's people chat or send the Inhouse team a request.
-  const canChat = useCan('chat')
-  const canRequest = useCan('teamRequest')
   const tab = useUi(s => s.skillTab)
   const patch = useUi(s => s.patch)
   const newChat = useUi(s => s.newChat)
-  const openTeam = useUi(s => s.openTeam)
-  const showToast = useUi(s => s.showToast)
   const phone = useUi(s => s.phone)
   const openSkill = useUi(s => s.openSkill)
 
@@ -79,12 +73,12 @@ export function Skills() {
 
   return (
     <Page>
-      <PageHeader title="Skills" description="Instructions that teach your Inhouse agent a job. Make your own in a chat, or use the ones your Inhouse team writes."
+      <PageHeader title="Skills" description="Instructions that teach your Inhouse agent a job. Make your own in a chat, or use the built-in ones from Inhouse."
         actions={<Segmented label="Show skills" value={tab} options={TABS} onChange={v => patch({ skillTab: v })} className={cn(phone && '*:min-h-11')} />} />
       <div className="mt-5.5 flex gap-2.5">
         <SearchBox value={query} onChange={setQuery} placeholder="Search skills" label="Search skills" />
         {/* The agent's Skill Creator makes it with the person in a new chat, and saves it for the whole team. */}
-        {canChat && <Button size="lg" onClick={() => newChat(CREATE_SKILL_PROMPT)}><Icon name="add" size={18} />Create a skill</Button>}
+        <Button size="lg" onClick={() => newChat(CREATE_SKILL_PROMPT)}><Icon name="add" size={18} />Create a skill</Button>
       </div>
       <Separator className="mt-6.5 mb-4 bg-border" />
       <SectionHeader title="Your skills" count={gate.state === 'ready' ? list.length : undefined} className={SECTION_HEAD} />
@@ -115,23 +109,13 @@ export function Skills() {
           )
         })}
       </CardGrid>
-      {/* A skill the team can't make in a chat (a new tool, a bigger job) is a request to the Inhouse team. */}
-      {canRequest && (
-        <p className="mt-3 px-3 text-sm text-muted-foreground">
-          Need one your team can't make in a chat?{' '}
-          <Button variant="link" className="h-auto p-0 align-baseline text-sm" onClick={() => openTeam('job')}>Request a skill</Button>
-        </p>
-      )}
       {suggestions.length > 0 && <>
       <Separator className="mt-4.5 mb-4 bg-border" />
       <SectionHeader title={data.skillSuggestionsTitle ?? 'Suggested for you'} className={SECTION_HEAD} />
       <CardGrid size="lg" variant="rows">
         {suggestions.map(s => {
-          const req = !!st.requestedSkills[s.n]
-          // The toast only once the request is filed; a refusal says so through the agent's own notice.
-          const add = () => {
-            agent.requestSkill(s.n).then(() => showToast(`Your Inhouse team will add "${s.n}" and test it first`), (e: unknown) => console.warn('Inhouse: the skill request was not filed.', e))
-          }
+          // A suggestion is made like any other skill: the Skill Creator, in a new chat, with its description as the ask.
+          const create = () => newChat(`${CREATE_SKILL_PROMPT}${s.d.charAt(0).toLowerCase()}${s.d.slice(1)}`)
           return (
             <div key={suggestKey(s.n)} className="flex items-start gap-3.5 rounded-xl p-3">
               <IconTile icon={s.icon} iconSize={22} size="xl" tone="outline" />
@@ -139,9 +123,7 @@ export function Skills() {
                 <div className="text-md font-strong">{s.n}</div>
                 <div className="text-sm text-pretty text-muted-foreground">{keepUnitsTogether(s.d)}</div>
               </div>
-              {canRequest && <Button variant={req ? 'requested' : 'outline'} disabled={req} onClick={add} className="flex-none self-center">
-                {req && <Icon name="check" size={17} />}{req ? 'Requested' : 'Request'}
-              </Button>}
+              <Button variant="outline" onClick={create} className="flex-none self-center">Create</Button>
             </div>
           )
         })}
@@ -170,8 +152,8 @@ export function skillFacts(s: SkillDef): [string, string][] {
   const facts: [string, string][] = []
   const maker = s.by.replace(/, in a chat$/, '')
   facts.push(['Made by', s.mine ? maker : s.by])
-  // A brand skill: its maker and admins change it in a chat, or admins only once the maker's data is deleted. The Inhouse team's: only the Inhouse team.
-  facts.push(['Who can change it', s.mine ? (maker === 'a former member' ? 'Admins' : `${maker} and admins`) : 'Inhouse team'])
+  // A brand skill: its maker and admins change it in a chat, or admins only once the maker's data is deleted. Inhouse's built-in skills: only Inhouse changes them.
+  facts.push(['Who can change it', s.mine ? (maker === 'a former member' ? 'Admins' : `${maker} and admins`) : 'Inhouse'])
   if (s.used) facts.push(['Used', s.used])
   return facts
 }
@@ -196,7 +178,6 @@ export function SkillPage() {
   const key = useUi(s => s.skillKey)
   const go = useUi(s => s.go)
   const newChat = useUi(s => s.newChat)
-  const canChat = useCan('chat')
   const ask = useUi(s => s.ask)
   const showToast = useUi(s => s.showToast)
   const phone = useUi(s => s.phone)
@@ -294,17 +275,15 @@ export function SkillPage() {
           {byline(s) && <span className="mt-2.5 block text-sm text-muted-foreground">{byline(s)}</span>}
         </>}
         actions={!locked && <>
-          {/* Who may edit a shared skill, and that only a brand's people chat. */}
-          {mayEdit && canChat && (
+          {/* Who may edit a shared skill. */}
+          {mayEdit && (
             <Button variant="outline" size="lg" onClick={() => newChat(editSkillPrompt(s.n))}>
               <Icon name="edit" size={17} />Edit in a chat
             </Button>
           )}
-          {canChat && (
-            <Button size="lg" onClick={() => newChat(`Use the "${s.n}" skill: `)}>
-              <Icon name="chat_bubble" size={17} />Try in a chat
-            </Button>
-          )}
+          <Button size="lg" onClick={() => newChat(`Use the "${s.n}" skill: `)}>
+            <Icon name="chat_bubble" size={17} />Try in a chat
+          </Button>
           {(switchable || canChange) && (
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
@@ -329,7 +308,7 @@ export function SkillPage() {
           )}
         </>} />
 
-      {example && s.example && canChat && (
+      {example && s.example && (
         <div className="mt-7 rounded-3xl border border-border bg-draft-sheet px-4 py-4 sm:px-14 sm:py-7">
           <button type="button" data-skill-try onClick={() => { void ask(example) }} aria-label={`Ask: ${example}`}
             className="mx-auto flex w-full max-w-180 items-center gap-2.5 rounded-2xl bg-card py-2.5 pr-2.5 pl-3 text-left shadow-float transition-colors hover:bg-accent">

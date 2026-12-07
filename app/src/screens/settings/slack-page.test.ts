@@ -28,21 +28,21 @@ function view(over: Partial<View> = {}) {
 }
 const env = (notify: View): Env => ({
   agent: agent.getSnapshot(), data: agent.read(), spent: agent.read().usage.total, phone: false,
-  openTeam: noop, openPop: noop, openSettings: noop, newChat: noop, goSkills: noop, togglePause: noop,
-  theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop, setSupport: noop,
-  me: agent.me(), invite: noop, removeMember: noop, grantUi: false, product: false, showGrant: true, loadingMore: false, loadMore: noop, exportFromServer: null, exportDataFromServer: null, notify,
+  openPop: noop, openSettings: noop, newChat: noop, goSkills: noop, togglePause: noop,
+  theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop,
+  me: agent.me(), invite: noop, removeMember: noop, product: false, loadingMore: false, loadMore: noop, exportFromServer: null, exportDataFromServer: null, notify,
 })
 const page = (v: View) => settingsPage('team-slack', env(v))
 const rows = (v: View) => page(v).sections.flatMap(s => s.rows)
 
-describe('Slack notices', () => {
+describe('Slack notifications', () => {
   it('an Admin sees the list with Remove, a picker of open channels only, and the alerts choice', () => {
     const { v, calls } = view()
     const r = rows(v)
     expect(r.filter(x => x.title.startsWith('#')).map(x => [x.title, !!x.remove])).toEqual([['#ops-alerts', true], ['#general', true]])
     const add = r.find(x => x.title === 'Add a channel')!
     expect(add.options).toEqual(['#warehouse'])
-    expect(add.desc).toContain("can't be added")
+    expect(add.desc).toContain("aren't supported")
     add.save!('#warehouse')
     const alerts = r.find(x => x.title === 'Alerts channel')!
     expect([alerts.value, alerts.options]).toEqual(['#ops-alerts', ['None', '#ops-alerts', '#general']])
@@ -55,16 +55,16 @@ describe('Slack notices', () => {
   it('a Member reads the list and the rules, and gets no control', () => {
     const { v } = view({ canEdit: false, available: null })
     const r = rows(v)
-    expect(r.map(x => x.title)).toEqual(['#ops-alerts', '#general', 'For now', 'While Slack is paused', 'Who can read them'])
+    expect(r.map(x => x.title)).toEqual(['#ops-alerts', '#general', 'In-app notifications', 'When Slack is paused', 'Channel visibility'])
     expect(r.some(x => x.remove || x.kind === 'select' || x.kind === 'button')).toBe(false)
   })
 
   it('states where alerts go now, the readiness and guests rules, in every state', () => {
     for (const status of ['loading', 'error', 'ready'] as const) {
       const text = rows(view({ status }).v).map(x => x.desc).join(' ')
-      expect(text, status).toContain("The agent's notices reach the bell in the app. Inhouse's own alerts, like a failed routine, post to your alerts channel.")
-      expect(text, status).toContain('Alerts pause while Slack is paused or needs a reconnect.')
-      expect(text, status).toContain('Anyone in a listed channel can read these alerts, guests included.')
+      expect(text, status).toContain("Your Inhouse agent's updates appear under the bell in Inhouse. System alerts, like a failed routine, still post to your alerts channel.")
+      expect(text, status).toContain('Notifications pause if Slack is paused or disconnected.')
+      expect(text, status).toContain('Anyone in a listed channel, including Slack guests, can see messages posted there.')
     }
   })
 
@@ -72,8 +72,8 @@ describe('Slack notices', () => {
     for (const product of [true, false]) for (const status of ['loading', 'error', 'ready'] as const) {
       const p = settingsPage('team-slack', { ...env(view({ status }).v), product })
       const text = p.sections.flatMap(s => [s.label, ...s.rows.flatMap(x => [x.title, x.desc, x.value])]).join(' ')
-      expect(text, status).toContain("The agent's notices reach the bell in the app. Inhouse's own alerts, like a failed routine, post to your alerts channel.")
-      expect(text, status).toContain('Alerts pause while Slack is paused or needs a reconnect.')
+      expect(text, status).toContain("Your Inhouse agent's updates appear under the bell in Inhouse. System alerts, like a failed routine, still post to your alerts channel.")
+      expect(text, status).toContain('Notifications pause if Slack is paused or disconnected.')
       expect(text, status).not.toMatch(/\bstages?\b/i)
       expect(text, status).not.toMatch(/\b(Watch|Act|Run)\b/)
     }
@@ -82,7 +82,7 @@ describe('Slack notices', () => {
   it('says when Slack is not connected, offers a retry, and an empty list says where posts go', () => {
     const { v, calls } = view({ pickerError: 'disconnected', list: { rev: 0, channels: [], posting: { on: false } } })
     const p = page(v)
-    expect(p.sections[0]!.empty).toBe('No channels yet. Your Inhouse agent posts only to channels listed here.')
+    expect(p.sections[0]!.empty).toBe('No channels added yet. Your Inhouse agent can only post to channels listed here.')
     const add = p.sections.flatMap(s => s.rows).find(x => x.title === 'Add a channel')!
     expect([add.kind, add.desc]).toEqual(['button', "Slack isn't connected, or it's paused or needs a reconnect on the Tools page."])
     add.onClick!()
@@ -124,8 +124,8 @@ describe('Slack notices only with Slack connected (CI round)', async () => {
     const e = env(view().v)
     const noSlack = { ...e, data: { ...e.data, tools: { ...e.data.tools, connected: ['shopify'], channels: [] } } }
     const p = settingsPage('team-slack', noSlack)
-    expect(p.title).not.toBe('Slack notices')
+    expect(p.title).not.toBe('Slack notifications')
     expect(JSON.stringify(p)).not.toContain('Slack')
-    expect(settingsPage('team-slack', e).title).toBe('Slack notices')
+    expect(settingsPage('team-slack', e).title).toBe('Slack notifications')
   })
 })

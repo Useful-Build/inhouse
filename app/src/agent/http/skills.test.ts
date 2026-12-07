@@ -5,18 +5,17 @@
 //    that has;
 //  - Delete is sent without the skill's rev, for one of ours, or leaves the skill listed; a refusal leaves it gone;
 //  - sharing (route 87) is sent without the rev of the version the page read, or without the visibility asked for; a refusal leaves
-//    the skill shown as shared; a stale rev doesn't show the skill as the server has it; the no_owner refusal isn't in plain words;
-//  - the Inhouse team cannot read the skills list on start without a grant (route 79 is technical; route 84's text stays grant-gated).
+//    the skill shown as shared; a stale rev doesn't show the skill as the server has it; the no_owner refusal isn't in plain words.
 import fc from 'fast-check'
 import { describe, expect, test, vi } from 'vitest'
 import { HttpAgent } from './client'
-import { me, reads, server } from './testing/fake-server'
+import { reads, server } from './testing/fake-server'
 import { MAKER_PRIVATE_SKILLS_FULL_TEXT, PRIVATE_SKILLS_FULL_TEXT, SHARE_RUN_FULL_TEXT, SHARE_TOO_LARGE_TEXT, TEAM_SKILLS_FULL_TEXT } from '../../../shared/protocol/skill-caps'
 import type { Req, Routes } from './testing/fake-server'
 
 const NOW = Date.UTC(2026, 5, 1, 12)
 const at = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
-const OURS = { n: 'pdf', d: 'Makes a PDF.', icon: 'picture_as_pdf', need: 0, by: 'Inhouse team', used: '' }
+const OURS = { n: 'pdf', d: 'Makes a PDF.', icon: 'picture_as_pdf', need: 0, by: 'Inhouse', used: '' }
 const brand = (o: Record<string, unknown> = {}) => ({
   n: 'weekly-report', d: 'Writes the weekly report.', icon: 'menu_book', need: 0, by: 'Dana Example', used: '', mine: true,
   updatedAt: at(NOW - 60_000), id: 'bs_AAAAAAAAAAAAAAAAAAAAAA', rev: 2, canChange: true, ...o,
@@ -216,12 +215,12 @@ describe('the client: skills', () => {
     expect(agent.read().skills).toEqual([list[0], brand(), added])
   })
 
-  test('the Inhouse team reads GET /api/skills on start without a grant, and does not read /api/skills/:name until asked', async () => {
-    const { agent, calls } = await loaded({ ...reads(), 'GET /api/me': { body: me({ role: 'inhouse' }) }, 'GET /api/skills': { body: [OURS, brand({ canChange: false })] } })
+  test('reads GET /api/skills on start, and does not read /api/skills/:name until asked', async () => {
+    const { agent, calls } = await loaded({ ...reads(), 'GET /api/skills': { body: [OURS, brand({ canChange: false })] } })
     expect(calls.map(c => c.path)).toContain('/api/skills')
     expect(calls.some(c => c.path.startsWith('/api/skills/'))).toBe(false)
     expect(agent.read().skills.map(s => [s.n, s.by, s.canChange])).toEqual([
-      ['pdf', 'Inhouse team', undefined],
+      ['pdf', 'Inhouse', undefined],
       ['weekly-report', 'Dana Example', false],
     ])
   })

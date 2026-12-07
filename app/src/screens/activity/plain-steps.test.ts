@@ -1,4 +1,4 @@
-// The Activity sheet's "How your agent worked it out". Ways it could fail, written down first:
+// The Activity sheet's "How your Inhouse agent worked it out". Ways it could fail, written down first:
 //  1. a mechanic leaks into a sentence: a model's id, a timing, a bracketed reason, the run's root line;
 //  2. a tool step reads as a label, not a sentence ("Shopify · orders" as is), or a write reads as a look;
 //  3. a live product label stays in the present tense ("Searching memory");

@@ -1,18 +1,16 @@
 // The D1 stores (`AuthStores` and the members and settings routes' own), made once per request from the Worker's
 // env (server/api.ts `ApiParts.stores`). Every method takes data and returns data: none hands out a statement, a
 // batch or a sub-store (the store contract in server/routes.ts), so the stores close cleanly after an access refusal.
-import type { AuditSink, AuthStores, GrantStore, MemberDirectory } from '../auth/stores.ts'
-import { AuditKeyMissingError, auditInsert } from './audit.ts'
+import type { AuthStores, MemberDirectory } from '../auth/stores.ts'
+import { AuditKeyMissingError } from './audit.ts'
 import type { AuditHook } from './audit.ts'
 import { auditReader } from './audit-read.ts'
 import type { AuditReader } from './audit-read.ts'
-import { grantStore } from './grants.ts'
-import type { GrantStoreImpl } from './grants.ts'
 import { memberStore } from './members.ts'
 import type { MemberStore } from './members.ts'
 import { photoStore } from './photos.ts'
 import type { PhotoStore, PhotoStoreDeps } from './photos.ts'
-import { all, first, runBatch, stmt } from './sql.ts'
+import { all, first, stmt } from './sql.ts'
 import { settingStore } from './settings.ts'
 import type { SettingStore } from './settings.ts'
 // Slots, one per owner, each in the owner's own file.
@@ -51,8 +49,6 @@ import { connectorAccountStore } from './connector-accounts.ts'
 import type { ConnectorAccountStore } from './connector-accounts.ts'
 import { notifyChannelStore } from '../notify-slack/channels.ts'
 import type { NotifyChannelStore } from '../notify-slack/channels.ts'
-import { teamRequestStore } from '../team-requests/store.ts'
-import type { TeamRequestStore } from '../team-requests/store.ts'
 import { brandSkillStore } from '../brand-skills/store.ts'
 import type { BrandSkillStore } from '../brand-skills/store.ts'
 // The data export's slot.
@@ -82,8 +78,7 @@ import type { ToolConnectionStore } from './tool-connections.ts'
 
 export interface Stores extends AuthStores {
   members: MemberDirectory & MemberStore
-  grants: GrantStore & GrantStoreImpl
-  audit: AuditSink & AuditReader
+  audit: AuditReader
   settings: SettingStore
   photos: PhotoStore
   /** What the health route's signals read (server/ops/signals/core.ts). */
@@ -128,8 +123,6 @@ export interface Stores extends AuthStores {
   dataHealth: DataHealth
   /** Shopify's privacy requests: route 94's close and the `privacy_requests` signal (the webhooks write their own). */
   privacyRequests: PrivacyRequestStore
-  /** Requests to the Inhouse team (routes 80 to 83 and the `team_request_*` tools). */
-  teamRequests: TeamRequestStore
 
   /** The brand's own skills (routes 79, 84 and 85, the `skill_save` tool and each run's start). */
   brandSkills: BrandSkillStore
@@ -158,8 +151,6 @@ export interface StoresEnv {
   /** The R2 bucket of photos (wrangler config `FILES`); the health signals list it (backups, the deletion log). */
   FILES: PhotoStoreDeps['files'] & Pick<KeyedBucket, 'list'>
   AUDIT_HASH_KEY?: string
-  /** The test build's switch (`'1'` there); the ceiling's store reads it to know whether editing is on. */
-  INHOUSE_TEST_BUILD?: string
 }
 
 /**
@@ -172,25 +163,9 @@ export function openStores(env: StoresEnv, hook?: AuditHook, testing: { beforePh
   if (!hashKey) throw new AuditKeyMissingError()
   const db = env.DB
   const members = memberStore({ db, hook })
-  const audit: AuditSink & AuditReader = {
-    ...auditReader({ db }),
-    async supportAccess(principal, at) {
-      if (!principal.grant) throw new Error('supportAccess: no live grant')
-      const line = auditInsert({
-        atMs: at.nowMs,
-        actorId: principal.memberId,
-        // The schema checks the pair (GET with a read route, PUT or POST with a write route Inhouse may use) and throws otherwise.
-        args: { action: 'support.access', grantId: principal.grant.id, method: at.method as 'GET' | 'PUT' | 'POST', route: at.route as '/api/members' },
-        target: { kind: 'grant', id: principal.grant.id },
-        requestId: principal.requestId,
-      }, null)
-      await runBatch(db, [hook ? hook(line) : line])
-    },
-  }
   return {
     members,
-    grants: grantStore({ db, hook }),
-    audit,
+    audit: auditReader({ db }),
     settings: settingStore({ db, hashKey, members, hook }),
     photos: photoStore({ db, files: env.FILES, hook, beforeBatch: testing.beforePhotoBatch, afterBatch: testing.afterPhotoBatch }),
     health: {
@@ -226,7 +201,6 @@ export function openStores(env: StoresEnv, hook?: AuditHook, testing: { beforePh
     // The health signals' slot.
     dataHealth: dataHealth({ db, bucket: env.FILES }),
     privacyRequests: privacyRequestStore(db),
-    teamRequests: teamRequestStore({ db }),
 
     brandSkills: brandSkillStore({ db }),
 
@@ -236,7 +210,7 @@ export function openStores(env: StoresEnv, hook?: AuditHook, testing: { beforePh
 
     outbox: outboxStore({ db, hook }),
     questions: questionStore({ db }),
-    ceiling: ceilingStore({ db, hook, env }),
+    ceiling: ceilingStore({ db, hook }),
     toolConnections: toolConnectionStore({ db, hook }),
     dictation: dictationStore({ db }),
   }

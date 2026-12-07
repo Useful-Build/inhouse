@@ -1,5 +1,7 @@
 # 0027. Learn from Executor's sign-in code, don't run it
 
+> **Superseded in part by [0032](0032-one-door-two-roles.md), 2026-12-06.** An Admin, not the Inhouse team, connects any tool. The sign-in work this record decides is unchanged. The record below is kept as it was.
+
 - Status: accepted, 2026-11-26 (Wasim approved the connect-any-tool plan and its W1 to W4)
 - Plan: [Connecting any tool](../plans/2026-11-26-connect-any-tool.md), folded into the
   [master plan](../plans/2026-11-24-master-plan.md) (D6, M4)

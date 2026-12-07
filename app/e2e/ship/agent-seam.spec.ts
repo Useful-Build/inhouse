@@ -194,7 +194,7 @@ test('S5: The demo switches move to Cap reached, and Reset demo returns to the s
   let panel = await switches(page)
   await panel.getByRole('button', { name: 'Cap reached', exact: true }).click()
   await panel.getByRole('button', { name: 'Close demo switches' }).click()
-  await expect(page.getByRole('alert')).toContainText('Spending cap reached.')
+  await expect(page.getByRole('alert')).toContainText('Spending limit reached.')
   panel = await switches(page)
   await panel.getByRole('button', { name: 'Reset demo' }).click()
   await expect(toast(page, 'Demo reset. Every change is cleared.')).toBeVisible()

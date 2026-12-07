@@ -24,18 +24,10 @@ export const gatewayOf = (c: ConnectionsCtx): ConnectionsGateway => c.env.HUB_CO
 
 export const scopeOf = (c: Pick<ApiCtx, 'requestId'>, job: string): CallerScope => ({ kind: 'server', job, requestId: c.requestId })
 
-/** Who acts, as the hub's actor: the Inhouse team, or an Admin. Null for anyone else (a Member, a service). */
+/** Who acts, as the hub's actor: an Admin. Null for anyone else (a Member, a service). */
 export function actorOf(c: Pick<ApiCtx, 'principal'>): ConnectionActor | null {
   const p = c.principal
-  if (p.kind === 'inhouse') return { kind: 'inhouse', memberId: p.memberId }
-  if (p.kind === 'person' && p.role === 'admin') return { kind: 'admin', memberId: p.memberId }
-  return null
-}
-
-/** The Inhouse team's actor; null for anyone else. */
-export function inhouseActor(c: Pick<ApiCtx, 'principal'>): ConnectionActor | null {
-  const a = actorOf(c)
-  return a?.kind === 'inhouse' ? a : null
+  return p.kind === 'person' && p.role === 'admin' ? { memberId: p.memberId } : null
 }
 
 /**
@@ -63,7 +55,7 @@ export function detailOf(v: ConnectionView, text: ConnectionText): ConnectionDet
   return ConnectionDetailSchema.parse({
     id: v.accountId, slug: v.slug, name: text.name, about: text.about, generation: v.generation, rev: v.policyRev,
     transport: v.transport, path: v.path, connector: v.connector, destinations: v.destinations, era: v.era, settings: v.settings,
-    trusted: v.trusted, adminMaySignIn: v.adminMaySignIn, paused: v.paused, state: v.state,
+    trusted: v.trusted, paused: v.paused, state: v.state,
     list: v.list === null ? null : { fetchedAt: instant(v.list.fetchedAtMs), ttlMs: v.list.ttlMs, complete: v.list.complete },
   } satisfies ConnectionDetail)
 }

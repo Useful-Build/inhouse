@@ -1,7 +1,6 @@
 // Tools list and the single tool page.
 import { cn } from '@/lib/utils'
 import { agent, demo } from '../agent'
-import { askForTool } from '../lib/product-flow'
 import { keepUnitsTogether } from '../agent/clock'
 import { STAGE_TAGS, stageLocked, todayListsRead, toolAccess, toolCounts, toolDetail, toolView } from '../state/derive'
 import type { ToolState } from '../state/derive'
@@ -12,7 +11,7 @@ import type { ToolChannel } from '../agent/types'
 import { fmtDay } from '../lib/format'
 import { toolRoute } from '../shell/tool-route'
 import { display, nowOf } from '../state/display'
-import { setupOpen, setupSteps, stepsLeft, stepsLeftText, STORE } from '../state/today'
+import { setupOpen, setupSteps, stepsLeft, stepsLeftText } from '../state/today'
 import { setSetupHidden, useClearDoneSetup, useSetupHidden } from '../state/setup-hidden'
 import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
@@ -21,7 +20,6 @@ import { McpRow } from './tools/page/McpRow'
 import { McpToolPage } from './tools/page/McpToolPage'
 import { isConnected as mcpConnected, whoIs } from './tools/page/view'
 import { Confirm, SearchBox, TAP } from '../ui/fields'
-import { canNow } from '../state/can'
 
 const AMBER_DOT = 'bg-warning'
 const GREY_DOT = 'bg-faint'
@@ -40,16 +38,13 @@ const LABEL = 'mt-7 mb-2.5'
 const CARD = 'rounded-2xl border border-border bg-card'
 
 /**
- * Who may change a tool here. The Inhouse team alone connects, pauses and disconnects (the server refuses every other role,
- * and `me().can.editTechnical` is its row's answer); an Admin sees the page with no controls and a line saying so; a Member
- * reads it. The demo follows `me().can` too: its sample Admin may do everything, so it has the controls, and its "View as" Member
- * has none, as in the product.
+ * Who may change a tool here: an Admin connects, pauses and disconnects (`me().can.editTechnical` is the server's answer for
+ * that row); a Member reads the page. The demo follows `me().can` too: its sample Admin has the controls, and its "View as"
+ * Member has none, as in the product.
  */
 function useToolControls() {
   const me = useSyncExternalStore(agent.subscribe, agent.me)
-  const manage = !!me?.can.editTechnical
-  // The Admin's line: a person who edits the brand's settings but not the technical ones (`can`, never the role's name).
-  return { manage, adminLine: !manage && !!me?.can.editBrandSettings }
+  return { manage: !!me?.can.editTechnical }
 }
 
 /**
@@ -81,12 +76,10 @@ async function connectTool(key: string, label: string, say: (text: string) => vo
 
 export function Tools() {
   const ctx = useCtx()
-  const { agent: st, data } = ctx
+  const { data } = ctx
   const { tools } = data
   const openTool = useUi(s => s.openTool)
   const showToast = useUi(s => s.showToast)
-  const clearToast = useUi(s => s.clearToast)
-  const openTeam = useUi(s => s.openTeam)
   const go = useUi(s => s.go)
   const tap = useUi(s => s.phone) ? TAP : undefined
   const [query, setQuery] = useState('')
@@ -104,7 +97,7 @@ export function Tools() {
   const counts = toolCounts(ctx)
   // The tools connected by address (route C lists them in `details` with the hub's word, never in `connected`).
   const me = useSyncExternalStore(agent.subscribe, agent.me)
-  const who = whoIs(me?.can, me?.role)
+  const who = whoIs(me?.can)
   const byConnection = Object.keys(tools.details).filter(k => tools.details[k]!.connection !== undefined && hit(tools.details[k]!.name, tools.details[k]!.desc))
   const mcpWorked = byConnection.filter(k => mcpConnected(tools.details[k]!.connection!.state))
   const mcpSetUp = byConnection.filter(k => !mcpConnected(tools.details[k]!.connection!.state))
@@ -115,10 +108,8 @@ export function Tools() {
   const connectedCount = needle || (counts.reading + mcpReading === counts.connected + mcpWorked.length) ? nConnected : `${counts.reading + mcpReading} of ${counts.connected + mcpWorked.length}`
   // Where the team hears from the agent (Slack, from Act): connected, but not a tool it reads.
   const channels = tools.channels.filter(c => hit(c.name, c.desc))
-  const requestCustom = () => openTeam('tool')
   const { manage } = useToolControls()
-  // The Inhouse team connects a tool by its address (its own page). Never for an Admin or a Member, and not in the
-  // demo, which shows only what a brand's people see.
+  // An Admin connects a tool by its address (its own page). A Member never sees the button, and the demo has no connect ladder.
   const byAddress = manage && demo === null
   const [connecting, setConnecting] = useState<string | null>(null)
   useResetOnRestore(() => setConnecting(null))
@@ -132,12 +123,7 @@ export function Tools() {
         <SearchBox value={query} onChange={setQuery} placeholder="Search tools" label="Search tools" className={byAddress ? 'basis-55' : undefined} />
         {byAddress && (
           <Button variant="outline" size="lg" onClick={() => go('connect', { connectKey: '' })}>
-            <Icon name="link" size={18} />Connect by address
-          </Button>
-        )}
-        {canNow('teamRequest') && (
-          <Button size="lg" onClick={requestCustom}>
-            <Icon name="add" size={18} />Request a tool
+            <Icon name="link" size={18} />Connect a tool
           </Button>
         )}
       </div>
@@ -146,12 +132,12 @@ export function Tools() {
       {/* The connections by address couldn't be read just now: the list below is the built-in tools only, and says so. */}
       {tools.connectionsUnreadable === true && (
         <p role="status" data-connections-unreadable className="mb-4.5 text-sm text-pretty text-warning-text">
-          {"We couldn't read the tools connected by address, so they aren't listed here. Reload to try again."}
+          {"We couldn't read your custom tools, so they aren't listed here. Reload to try again."}
         </p>
       )}
 
       {needle && nConnected + channels.length + nBeing + catalog.length === 0 && (
-        <EmptyState variant="inline">No tools match "{query.trim()}". Use Request a tool and your Inhouse team builds the connection.</EmptyState>
+        <EmptyState variant="inline">No tools match "{query.trim()}".</EmptyState>
       )}
       {nConnected > 0 && <>
       <SectionHeader title="Connected" count={connectedCount} className={SECTION_HEAD} />
@@ -227,15 +213,6 @@ export function Tools() {
         {catalog.map(c => {
           const need = c.need ?? 0
           const locked = stageLocked(ctx, need)
-          const req = !!st.requestedTools[c.k]
-          const ask = () => {
-            // The product says "sent" once the server has it; a refusal is told by the client and shows no toast.
-            askForTool({
-              product: demo === null,
-              request: () => agent.requestTool(c.k, true),
-              say: () => showToast(`Request sent to your Inhouse team: connect ${c.name}`, { undo: () => { agent.requestTool(c.k, false); clearToast() } }),
-            })
-          }
           return (
             <div key={c.k} className="flex items-center gap-3.5 rounded-xl p-3">
               <LogoTile k={c.k} className={locked ? 'grayscale' : undefined} />
@@ -244,11 +221,7 @@ export function Tools() {
                 {/* A first login that failed shows the tool page's own line in place of the description. */}
                 {tools.details[c.k]?.loginFailedAt ? <div className={cn(DESC, 'text-warning-text')}>{toolView(ctx, c.k).listLine}</div> : <div className={DESC}>{c.desc}</div>}
               </div>
-              {manage && c.accountId
-                ? <Button variant="outline" disabled={connecting !== null} onClick={() => { void connect(c.k) }} className={cn('flex-none', tap)}>Connect</Button>
-                : canNow('teamRequest') && <Button variant={req ? 'requested' : 'outline'} disabled={req} onClick={ask} className={cn('flex-none', tap)}>
-                    {req && <Icon name="check" size={17} />}{req ? 'Requested' : 'Request'}
-                  </Button>}
+              {manage && c.accountId && <Button variant="outline" disabled={connecting !== null} onClick={() => { void connect(c.k) }} className={cn('flex-none', tap)}>Connect</Button>}
             </div>
           )
         })}
@@ -266,7 +239,7 @@ function ShowSetup() {
   const me = ctx.data.meta.currentUser.id
   const hidden = useSetupHidden(me)
   const admin = useSyncExternalStore(agent.subscribe, () => agent.me()?.can.invite === true)
-  const steps = setupSteps(ctx, { now: nowOf(), d: display(), admin, requested: !!ctx.agent.requestedTools[STORE] })
+  const steps = setupSteps(ctx, { now: nowOf(), d: display(), admin })
   // Until Today's lists are read (or when one failed), whether setup is open isn't known: no way back, and nothing cleared.
   const read = todayListsRead(ctx.data)
   useClearDoneSetup(me, read && hidden && !setupOpen(steps))
@@ -352,7 +325,7 @@ function ToolDetailPage() {
   const clearToast = useUi(s => s.clearToast)
   const tap = useUi(s => s.phone) ? TAP : undefined
   const A = toolDetail(data, key)
-  const { manage, adminLine } = useToolControls()
+  const { manage } = useToolControls()
   const [confirming, setConfirming] = useState(false)
   const [signingIn, setSigningIn] = useState(false)
   useResetOnRestore(() => setSigningIn(false))
@@ -401,7 +374,7 @@ function ToolDetailPage() {
       <PageHeader className="mt-4" title={A.name} description={A.desc}
         leading={<LogoTile k={key} size="xl" className="shadow-card" />}
         tag={<Badge variant="status" size="md">{view.statusText}</Badge>}
-        actions={canNow('chat') && (
+        actions={(
           <Button variant="outline" size="lg" onClick={() => newChat(`In ${A.name}, `)}>
             <Icon name="chat_bubble" size={17} />Ask about {A.name}
           </Button>
@@ -457,7 +430,6 @@ function ToolDetailPage() {
             {A.canDisconnect && <Button variant="outline" size="lg" className={tap} onClick={() => setConfirming(true)}>Disconnect</Button>}
           </div>
         )}
-        {adminLine && <div className={`basis-full ${DESC}`}>Your Inhouse team manages tools.</div>}
         {bad && manage && A.canDisconnect && <div className={`basis-full ${DESC}`}>If Reconnect doesn't work, disconnect it, then connect again.</div>}
         {A.revokeFailed && <div className="basis-full text-sm text-pretty text-warning-text">{`${A.name}'s access wasn't removed on its side when it was last disconnected. Remove the app there too.`}</div>}
       </div>

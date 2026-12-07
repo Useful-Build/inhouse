@@ -25,7 +25,7 @@ import { moneyOf } from '../lib/format'
 import type { TodaySummary } from '../../shared/contract/today'
 import type {
   ActivityLine, AuditEntry, CatalogTool, ClockTime, Draft, Effort, Instant, LibraryFile, LibraryKind, LibraryPlace, MemoryLine, ModelMode, Money, Problem, Prose, RoutineDef, RoutineHistoryRun, SkillDef,
-  SkillReference, SkillSuggestion, StageIndex, Attachment, TablePart, TeamRequest, ToolChannel, ToolDetail, Trace, TraceStep, TraceStepKind, UsageData, UsageRow,
+  SkillReference, SkillSuggestion, StageIndex, Attachment, TablePart, ToolChannel, ToolDetail, Trace, TraceStep, TraceStepKind, UsageData, UsageRow,
 } from './types'
 
 // Every shown time in the sample data keeps its digits and AM or PM on one line ("5:41\u00a0AM"), like fmtTime.
@@ -94,7 +94,7 @@ const needOf = (what: string, need: unknown): StageIndex => {
 }
 
 // The file's own notes (`note`, `fixedClock`) document the sample data: the agent returns only who the brand, agent and person are.
-export const meta = { brand: metaJson.brand, agent: metaJson.agent, currentUser: metaJson.currentUser }
+export const meta = { brand: metaJson.brand, currentUser: metaJson.currentUser }
 /** A problem as the sample data has it: the mock adds `draftedAt` from `draftTimes` (see `DATA` in mock.ts). */
 export type ProblemSeed = Omit<Problem, 'draftedAt'>
 type RawProblem = Omit<ProblemSeed, 'cost' | 'done' | 'draft'> & { cost: unknown; done?: unknown; draft: Omit<Draft, 'doneNote'> & { doneNote?: unknown }; draftedAt: unknown }
@@ -150,7 +150,7 @@ const loadChannels = (): ToolChannel[] => {
   return raw.map(c => ({ ...c, since: sampleAt(`the channel "${c.key}"`, c.since) }))
 }
 
-/** Each tool's dates: connected `since`, or `liveBy` while the Inhouse team is connecting it. One or the other, checked. */
+/** Each tool's dates: connected `since`, or `liveBy` while an Admin is connecting it. One or the other, checked. */
 type RawToolDetail = Omit<ToolDetail, 'since' | 'liveBy'> & { since?: string; liveBy?: string }
 const loadDetails = (): Record<string, ToolDetail> => Object.fromEntries(Object.entries(toolsJson.details as Record<string, RawToolDetail>).map(([k, d]) => {
   const { since, liveBy, ...rest } = d
@@ -367,20 +367,8 @@ export const activityFixed = {
   today: (activityJson.today as RawActivityLine[]).map(activityLine),
   earlier: (activityJson.earlier as RawActivityLine[]).map(activityLine),
 }
-const CLOSED = ['done', 'declined', 'withdrawn'] as const
-/** How a sample team request ended: bad sample data stops the app with a message. */
-const closedOf = (title: string, v: string): NonNullable<TeamRequest['closed']> => {
-  const c = CLOSED.find(x => x === v)
-  if (!c) throw new Error(`Sample data: the team request "${title}" has closed "${v}"; use one of ${CLOSED.join(', ')}.`)
-  return c
-}
 export const notifications = {
   notifications: notificationsJson.notifications,
-  teamRequests: notificationsJson.teamRequests.map((r): Omit<TeamRequest, 'icon'> => ({
-    title: r.title, sub: r.sub, at: sampleAt(`the team request "${r.title}"`, r.at), status: r.status,
-    ...(r.text !== undefined ? { text: r.text } : {}),
-    ...(r.closed !== undefined ? { closed: closedOf(r.title, r.closed) } : {}),
-  })),
 }
 export const scenarios = scenariosJson.scenarios
 /** A quiet day's figures as scenarios.json writes them: whole dollars, sample times. Checked: bad data stops the app. */

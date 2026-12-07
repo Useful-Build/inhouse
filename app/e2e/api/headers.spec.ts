@@ -4,7 +4,7 @@
 // and `private, no-store`). The API serves no CORS.
 import { expect, test } from '@playwright/test'
 import { caseFor } from './cases.ts'
-import { actor, appOrigin, call, endLiveGrants, imageBytes, matrixRows, me, rowKey, securityHeaders } from './kit.ts'
+import { actor, appOrigin, call, imageBytes, matrixRows, me, rowKey, securityHeaders } from './kit.ts'
 import type { Reply } from './kit.ts'
 
 // The matrix POSTs /api/pause (route 36): resume after this file so the test build's agent isn't left paused for later
@@ -27,8 +27,8 @@ for (const row of matrixRows()) {
   const body = { ...(c.json !== undefined ? { json: c.json } : {}), ...(c.bytes ? { bytes: c.bytes.content, contentType: c.bytes.contentType } : {}) }
   test(`${rowKey(row)}: its answers carry the headers (a success or its handler's error, a 403, a 401)`, async ({ request }) => {
     expectSecure(await call(request, admin, row.method, c.path, body), 'signed in as Admin')
-    // A caller the row refuses: the Inhouse team can't reach most writes and `monitor` reaches nothing but health.
-    expectSecure(await call(request, actor('monitor'), row.method, c.path, { ...body, origin: appOrigin('brand') }), 'monitor')
+    // A caller the row refuses: `monitor` reaches nothing but health.
+    expectSecure(await call(request, actor('monitor'), row.method, c.path, { ...body, origin: appOrigin() }), 'monitor')
     expectSecure(await call(request, admin, row.method, c.path, { ...body, token: null }), 'no sign-in')
   })
 }
@@ -36,7 +36,7 @@ for (const row of matrixRows()) {
 test('the other errors carry them too: 404, 405, bad origin, a refused body', async ({ request }) => {
   expectSecure(await call(request, admin, 'GET', '/api/no-such-route'), '404')
   expectSecure(await call(request, admin, 'OPTIONS', '/api/me'), '405')
-  expectSecure(await call(request, admin, 'POST', '/api/grants', { json: {}, origin: 'https://evil.example.test' }), 'bad origin')
+  expectSecure(await call(request, admin, 'POST', '/api/members/invites', { json: {}, origin: 'https://evil.example.test' }), 'bad origin')
   expectSecure(await call(request, admin, 'POST', '/api/members/invites', { bytes: Buffer.alloc(20_000, 0x41), contentType: 'application/json' }), 'a body over the cap')
   expectSecure(await call(request, admin, 'GET', '/api/audit?limit=0'), 'bad query')
   expectSecure(await call(request, actor('memberA'), 'GET', '/api/health'), 'health refused')
@@ -57,14 +57,7 @@ test('a photo carries its own CSP and `private, no-cache`, and every other heade
   }
 })
 
-test('the CSV export carries them, and a grant read by the Inhouse team does too', async ({ request }) => {
+test('the CSV export carries them, and a members list read does too', async ({ request }) => {
   expectSecure(await call(request, admin, 'GET', '/api/audit/export.csv'), 'csv')
-  await endLiveGrants(request)
-  const made = await call(request, admin, 'POST', '/api/grants', { json: { hours: 1 } })
-  expectSecure(made, 'grant created')
-  try {
-    expectSecure(await call(request, actor('inhouse'), 'GET', '/api/members'), 'Inhouse under a grant')
-  } finally {
-    await endLiveGrants(request)
-  }
+  expectSecure(await call(request, actor('admin'), 'GET', '/api/members'), 'members')
 })

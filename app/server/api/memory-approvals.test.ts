@@ -1,7 +1,6 @@
 // Routes 77 and 78 through the real request path (api.ts with the real matrix rows, stores and migrations; only sign-in
 // is stood in for). Ways they can fail, written down first:
-//  1. a Member reads the waiting list or approves; the Inhouse team does either without a live grant, or with one but
-//     without its support.access line;
+//  1. a Member reads the waiting list or approves;
 //  2. the waiting list holds an active, forgotten or person fact, passes 200, or takes a query string;
 //  3. approve takes a bad id, an unknown id or a person fact as anything but 404; a loose body (extra key, no ifRev)
 //     isn't 400;
@@ -22,11 +21,8 @@ const db = env.DB
 const NOW = 1_800_000_000_000
 const A = 'm_appr_route_a'
 const ADMIN = 'm_appr_route_admin'
-const IH = 'm_appr_route_ih'
-const GRANT = 'g_apprtest'
 
 const person = (memberId: string, role: 'member' | 'admin'): Principal => ({ kind: 'person', memberId, role, subject: `s-${memberId}`, requestId: `req-${Math.random()}`, expMs: NOW + 600_000 })
-const inhouse = (live: boolean): Principal => ({ kind: 'inhouse', memberId: IH, subject: 's-ih', grant: live ? { id: GRANT, endsAtMs: NOW + 60_000 } : null, requestId: `req-${Math.random()}`, expMs: NOW + 600_000 })
 
 function parts(principal: Principal): ApiParts {
   return { authenticate: async () => ({ principal }), checkOrigin: () => null, checkAccess, stores: e => openStores(e), routes, accessMatrix }
@@ -55,7 +51,6 @@ beforeAll(async () => {
   await db.batch([
     db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', 'member', 'active', 'Ada', 1)").bind(A),
     db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', 'admin', 'active', 'Cy', 1)").bind(ADMIN),
-    db.prepare("INSERT INTO members (id, kind, status, name, subject, created_at_ms) VALUES (?, 'inhouse', 'active', 'Ian', 's-ih', 1)").bind(IH),
   ])
 })
 beforeEach(async () => {
@@ -86,16 +81,6 @@ describe('route 77, GET /api/memory/waiting (failures 1, 2 and 5)', () => {
   })
   it('a Member is refused', async () => {
     expect(await waiting(person(A, 'member'))).toEqual({ status: 403, body: { error: { code: 'forbidden' } } })
-  })
-  it('the Inhouse team only under a live grant, after its support.access line', async () => {
-    const before = await lastLineId(db)
-    expect(await waiting(inhouse(false))).toEqual({ status: 403, body: { error: { code: 'forbidden', reason: 'grant_required' } } })
-    expect(await linesSince(db, before)).toEqual([])
-    const r = await waiting(inhouse(true))
-    expect(r.status).toBe(200)
-    expect(keys(r)).toEqual([F.waitNew, F.waitOld])
-    expect(keys(r)).not.toContain(F.ownWaiting)
-    expect((await linesSince(db, before)).map(l => [l.action, l.actor_id, JSON.parse(l.args_json)])).toEqual([['support.access', IH, { grantId: GRANT, method: 'GET', route: '/api/memory/waiting' }]])
   })
   it('a query string is invalid', async () => {
     expect(await waiting(person(ADMIN, 'admin'), '?limit=5')).toEqual({ status: 400, body: { error: { code: 'invalid' } } })
@@ -166,17 +151,6 @@ describe('route 78, PUT /api/memory/brand/:id/approved (failures 1, 3 and 4)', (
   it('a Member is refused, and nothing changes', async () => {
     expect(await decide(person(A, 'member'), F.waitOld, { approved: true, ifRev: 1 })).toEqual({ status: 403, body: { error: { code: 'forbidden' } } })
     expect(await row(F.waitOld)).toEqual({ status: 'waiting', rev: 1 })
-  })
-  it('the Inhouse team: refused without a grant; with one, support.access (PUT on the /approved pattern), then its own line', async () => {
-    const before = await lastLineId(db)
-    expect(await decide(inhouse(false), F.waitOld, { approved: true, ifRev: 1 })).toEqual({ status: 403, body: { error: { code: 'forbidden', reason: 'grant_required' } } })
-    expect(await linesSince(db, before)).toEqual([])
-    expect(await row(F.waitOld)).toEqual({ status: 'waiting', rev: 1 })
-    expect((await decide(inhouse(true), F.waitOld, { approved: true, ifRev: 1 })).status).toBe(200)
-    expect((await linesSince(db, before)).map(l => [l.action, l.actor_id, JSON.parse(l.args_json)])).toEqual([
-      ['support.access', IH, { grantId: GRANT, method: 'PUT', route: '/api/memory/brand/:id/approved' }],
-      ['memory.approved', IH, { memoryId: F.waitOld, rev: 1 }],
-    ])
   })
   it('a bad id, an unknown id or a person fact is 404; nothing changes', async () => {
     for (const id of ['mem_short', 'nope', 'mem_apprRouteNoneaaaaaaaaa', F.own]) {

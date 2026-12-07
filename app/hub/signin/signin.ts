@@ -277,8 +277,8 @@ export class SignIn extends DurableObject<Env> {
       resolvePublic: resolverFor(hubEnv),
       // The built connectors, run in Dynamic Workers over the hub's own loader.
       connectors: { find: id => builtConnector(id, [...BUILT_CONNECTORS, ...this.#testConnectors]), call: (host, req) => connectorCall({ ...host, loader: env.LOADER }, req) },
-      // The two return addresses a connection's sign-in may use, from hub config only.
-      connectReturn: () => ({ inhouse: (env as HubEnv & { CONNECT_REDIRECT_URI?: unknown }).CONNECT_REDIRECT_URI, brand: (env as HubEnv & { CONNECT_REDIRECT_URI_BRAND?: unknown }).CONNECT_REDIRECT_URI_BRAND }),
+      // The one return address a sign-in may use, from hub config only.
+      connectReturn: () => (env as HubEnv & { CONNECT_REDIRECT_URI?: unknown }).CONNECT_REDIRECT_URI,
     })
   }
 
@@ -389,7 +389,7 @@ export class SignIn extends DurableObject<Env> {
   #forAccount<T>(accountId: unknown, fn: () => Promise<HubResult<T>> | HubResult<T>): Promise<HubResult<T>> {
     return this.#guard(() => (this.#isObjectFor(accountId) ? fn() : err('invalid_args', 'accountId')))
   }
-  prepareConnection(req: { accountId: string; slug: string; adminMaySignIn: boolean; binding: ConnectionBindingInput; memberId: string }) {
+  prepareConnection(req: { accountId: string; slug: string; binding: ConnectionBindingInput; memberId: string }) {
     return this.#forAccount(req?.accountId, () => this.#core.prepareConnection(req))
   }
   markListed(accountId: string, generation: number) {
@@ -404,7 +404,7 @@ export class SignIn extends DurableObject<Env> {
   connectionSummary(accountId: string) {
     return this.#forAccount(accountId, () => this.#core.connectionSummary(accountId))
   }
-  updateConnection(req: { accountId: string; ifRev: number; adminMaySignIn?: boolean; settings?: Record<string, string> }) {
+  updateConnection(req: { accountId: string; ifRev: number; settings?: Record<string, string> }) {
     return this.#forAccount(req?.accountId, () => this.#core.updateConnection(req))
   }
   removeConnection(accountId: string) {

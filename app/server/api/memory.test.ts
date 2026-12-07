@@ -1,10 +1,8 @@
 // Routes 43 to 45 through the real request path (api.ts with the real routes, matrix rule, stores and migrations; only
 // sign-in is stood in for). Ways they can fail, written down first:
-//  1. route 43 shows a member another's person facts, or a waiting or forgotten fact; Inhouse reads it without a grant
-//     or without its support.access line;
-//  2. route 44 lets anyone but the owner forget a person fact (another member, an Admin, Inhouse), or forgets a team fact;
-//  3. route 45 lets a Member forget a team fact; Inhouse forgets one without a live grant, or with one on a row that
-//     doesn't list it; an Inhouse forget isn't audited twice (support.access, then the action's own line naming Inhouse);
+//  1. route 43 shows a member another's person facts, or a waiting or forgotten fact;
+//  2. route 44 lets anyone but the owner forget a person fact (another member, an Admin), or forgets a team fact;
+//  3. route 45 lets a Member forget a team fact;
 //  4. a stale ifRev applies, or writes a line; a forget whose answer was lost, sent again, forgets twice or logs twice;
 //  5. an undone team fact counts at once instead of waiting for an admin's OK again.
 import { env } from 'cloudflare:workers'
@@ -23,14 +21,8 @@ const NOW = 1_800_000_000_000
 const A = 'm_mem_a'
 const B = 'm_mem_b'
 const ADMIN = 'm_mem_admin'
-const IH = 'm_mem_ih'
-const GRANT = 'g_memtest'
 
 const person = (memberId: string, role: 'member' | 'admin'): Principal => ({ kind: 'person', memberId, role, subject: `s-${memberId}`, requestId: `req-${Math.random()}`, expMs: NOW + 600_000 })
-const inhouse = (live: boolean): Principal => ({ kind: 'inhouse', memberId: IH, subject: 's-ih', grant: live ? { id: GRANT, endsAtMs: NOW + 60_000 } : null, requestId: `req-${Math.random()}`, expMs: NOW + 600_000 })
-
-/** Row 45 as it was before item 19 (Admins only): a literal, to show `allow` still decides under a live grant. */
-const ROW_45_ADMIN_ONLY = accessMatrix.map(r => (r.method === 'PUT' && r.pattern === '/api/memory/brand/:id/forgotten' ? { ...r, allow: ['admin'] as const } : r))
 
 function parts(principal: Principal, matrix = accessMatrix): ApiParts {
   return {
@@ -69,7 +61,6 @@ beforeAll(async () => {
     db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', 'member', 'active', 'Ada', 1)").bind(A),
     db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', 'member', 'active', 'Bo', 1)").bind(B),
     db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', 'admin', 'active', 'Cy', 1)").bind(ADMIN),
-    db.prepare("INSERT INTO members (id, kind, status, name, subject, created_at_ms) VALUES (?, 'inhouse', 'active', 'Ian', 's-ih', 1)").bind(IH),
   ])
 })
 beforeEach(async () => {
@@ -98,13 +89,6 @@ describe('route 43, GET /api/memory (failure 1)', () => {
       personal: [{ key: F.aOwn, text: 'Ada likes tables sorted by date', source: 'Ada told your Inhouse agent in a chat', at: { iso: '1970-01-01T00:00:00.001Z', ms: 1 }, rev: 1, scope: 'person' }],
     })
   })
-  it('Inhouse reads it only under a live grant, after its support.access line', async () => {
-    const before = await lastLineId(db)
-    expect(await send(inhouse(false), 'GET', '/api/memory')).toEqual({ status: 403, body: { error: { code: 'forbidden', reason: 'grant_required' } } })
-    expect(await linesSince(db, before)).toEqual([])
-    expect(await page(inhouse(true))).toEqual({ status: 200, team: ['We restock on Fridays'], personal: [] })
-    expect((await linesSince(db, before)).map(l => [l.action, l.actor_id, JSON.parse(l.args_json)])).toEqual([['support.access', IH, { grantId: GRANT, method: 'GET', route: '/api/memory' }]])
-  })
 })
 
 describe('route 44, PUT /api/memory/personal/:id/forgotten (failures 2 and 4)', () => {
@@ -122,11 +106,10 @@ describe('route 44, PUT /api/memory/personal/:id/forgotten (failures 2 and 4)', 
     expect(await row(F.aOwn)).toEqual({ status: 'active', rev: 3 })
     expect(await forget(person(A, 'member'), 'personal', F.aOwn, { forgotten: true, ifRev: 2 })).toMatchObject({ status: 409, body: { error: { current: { rev: 3 } } } })
   })
-  it("another member's, an Admin's or a team fact is 404; Inhouse is refused; nothing changes", async () => {
+  it("another member's, an Admin's or a team fact is 404; nothing changes", async () => {
     expect(await forget(person(B, 'member'), 'personal', F.aOwn, { forgotten: true, ifRev: 1 })).toEqual({ status: 404, body: { error: { code: 'not_found' } } })
     expect(await forget(person(ADMIN, 'admin'), 'personal', F.aOwn, { forgotten: true, ifRev: 1 })).toEqual({ status: 404, body: { error: { code: 'not_found' } } })
     expect(await forget(person(A, 'member'), 'personal', F.team, { forgotten: true, ifRev: 1 })).toEqual({ status: 404, body: { error: { code: 'not_found' } } })
-    expect((await forget(inhouse(true), 'personal', F.aOwn, { forgotten: true, ifRev: 1 })).status).toBe(403)
     expect(await forget(person(A, 'member'), 'personal', 'mem_nope', { forgotten: true, ifRev: 1 })).toEqual({ status: 404, body: { error: { code: 'not_found' } } })
     for (const body of [{ forgotten: true }, { forgotten: 'yes', ifRev: 1 }, { forgotten: true, ifRev: 0 }, { forgotten: true, ifRev: 1, extra: 1 }]) {
       expect((await forget(person(A, 'member'), 'personal', F.aOwn, body)).status, JSON.stringify(body)).toBe(400)
@@ -171,19 +154,5 @@ describe('route 45, PUT /api/memory/brand/:id/forgotten (failures 3 to 5)', () =
     expect(await forget(person(ADMIN, 'admin'), 'brand', F.aOwn, { forgotten: true, ifRev: 1 })).toEqual({ status: 404, body: { error: { code: 'not_found' } } })
     expect(await row(F.team)).toEqual({ status: 'active', rev: 1 })
     expect(await row(F.aOwn)).toEqual({ status: 'active', rev: 1 })
-  })
-  it('item 19: Inhouse forgets only under a live grant, on a row that lists it: support.access (PUT), then its own line', async () => {
-    const before = await lastLineId(db)
-    // A row 45 that doesn't list inhouse: refused even with a grant.
-    expect(await forget(inhouse(true), 'brand', F.team, { forgotten: true, ifRev: 1 }, ROW_45_ADMIN_ONLY)).toEqual({ status: 403, body: { error: { code: 'forbidden' } } })
-    // The committed row 45 (it lists inhouse): no grant, refused; a live grant, done and audited twice.
-    expect(await forget(inhouse(false), 'brand', F.team, { forgotten: true, ifRev: 1 })).toEqual({ status: 403, body: { error: { code: 'forbidden', reason: 'grant_required' } } })
-    expect(await linesSince(db, before)).toEqual([])
-    expect(await row(F.team)).toEqual({ status: 'active', rev: 1 })
-    expect(await forget(inhouse(true), 'brand', F.team, { forgotten: true, ifRev: 1 })).toMatchObject({ status: 200, body: { forgotten: true } })
-    expect((await linesSince(db, before)).map(l => [l.action, l.actor_id, JSON.parse(l.args_json)])).toEqual([
-      ['support.access', IH, { grantId: GRANT, method: 'PUT', route: '/api/memory/brand/:id/forgotten' }],
-      ['memory.forgotten', IH, { memoryId: F.team }],
-    ])
   })
 })

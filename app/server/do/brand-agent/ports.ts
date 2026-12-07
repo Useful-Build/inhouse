@@ -199,12 +199,15 @@ export type AdmitAnswer = { granted: true } | { refused: 'cap_reached' | 'turn_b
 /** `gone`: the row was already closed (lease or unconfirmed grant): abort the upstream call. */
 export type LeaseAnswer = { ok: true } | { gone: true }
 
-/** Whose runs a read covers: one person's own, or every chat's (Inhouse under a grant). Never implied by a null. */
-export type RunScope = { owner: string } | { all: true }
+/**
+ * Whose runs a read covers: always one principal's own (a person's, the smoke member's, or the routine principal's for a
+ * routine run). There is no every-chat scope: no reader sees another person's run, an Admin included (one door).
+ */
+export type RunScope = { owner: string }
 
-/** Who asks, as an API handler passes it on (a person, the smoke member, or Inhouse under a grant). */
+/** Who asks, as an API handler passes it on (a person or the smoke member). */
 export interface Actor {
-  kind: 'person' | 'inhouse' | 'service'
+  kind: 'person' | 'service'
   memberId: string
 }
 
@@ -389,9 +392,6 @@ export interface BrandAgentRpc {
   /** Not `trace`: workerd keeps that name for the tail-worker handler, so an RPC call to it is refused. */
   getTrace(id: string, scope: RunScope): Promise<Trace | null>
   onMemberRemoved(memberId: string): Promise<void>
-  onGrantEnded(grantId: string): Promise<void>
-  /** Route 17 made a grant: the object schedules its `grant-expiry` at `endsAtMs` (4.10). */
-  onGrantCreated(grantId: string, endsAtMs: number): Promise<void>
   /** A Runner's container exited: the pool names that runner's turns once per generation, and the BrandAgent fences them. */
   containerExited(runner: string, gen: number, cameUp: boolean): Promise<void>
   poolHealth(): Promise<PoolHealth>

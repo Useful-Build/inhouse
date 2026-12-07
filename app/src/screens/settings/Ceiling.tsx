@@ -1,146 +1,199 @@
-// Settings > What the agent can do: the Inhouse ceiling. Every action the agent could take in a
-// connected tool, whether it's on, its limits and who approves it, in plain words. The Inhouse team changes one
-// operation at a time in a window (while editing is on in this build); an admin sees it read-only; a member never
-// (route 150 refuses them, and the menu leaves the page out). The product only: the demo has no ceiling (menu.ts).
+// Settings > Actions and limits: the ceiling. Every action the Inhouse agent could take in a built-in tool, grouped by tool:
+// its name, one quiet line of limits, an Edit button and a switch. The switch saves at once (turning off asks first);
+// Edit opens the limits in place with help text only while editing. Who approves is a fixed fact, never a control.
+// Admins edit; a Member never reads it (route 150 refuses them, and the menu leaves the page out).
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { agent } from '../../agent'
 import type { AgentErrorCode, CeilingList, CeilingRow, CeilingValues } from '../../agent/types'
 import { AgentError } from '../../agent/types'
 import { CONFLICT } from '../../../shared/contract/error-codes'
 import { useUi } from '../../state/store'
-import { Button, SectionHeader, Switch, Window, WindowHeader } from '../../ui'
+import { Button, Icon, LogoTile, Switch } from '../../ui'
+import { Confirm } from '../../ui/fields'
 import { LoadError } from '../../ui/retry'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
-import { approvalLine, changeRefusal, changes, fieldsOf, limitLines, lowers, readValues } from './ceiling-words'
+import { approvalFact, changeRefusal, changes, fieldsOf, limitParts, lowers, readValues } from './ceiling-words'
 
 type ListState = { status: 'loading' } | { status: 'error'; error: AgentErrorCode } | { status: 'ready'; list: CeilingList }
 
+const editButtonId = (operation: string) => `ceiling-edit-button-${operation}`
+
 const valuesOf = (r: CeilingRow): CeilingValues => ({ enabled: r.enabled, perDayMax: r.perDayMax, unitsMax: r.unitsMax, bulkThreshold: r.bulkThreshold, batchMax: r.batchMax })
+
+/** The rows grouped by the tool they write to, in the order the server lists them. */
+function byTool(items: CeilingRow[]): { tool: string; rows: CeilingRow[] }[] {
+  const groups: { tool: string; rows: CeilingRow[] }[] = []
+  for (const r of items) {
+    const g = groups.find(x => x.tool === r.tool)
+    if (g) g.rows.push(r)
+    else groups.push({ tool: r.tool, rows: [r] })
+  }
+  return groups
+}
 
 export function Ceiling() {
   const role = useSyncExternalStore(agent.subscribe, () => agent.me()?.role ?? null)
-  // Route 150 lets the Inhouse team and admins read; a member reads nothing here.
-  const reads = role === 'admin' || role === 'inhouse'
+  const go = useUi(s => s.go)
+  const showToast = useUi(s => s.showToast)
+  // Route 150 refuses a member; before `me()` answers, nothing.
+  const reads = role !== null && role !== 'member'
   const [state, setState] = useState<ListState>({ status: 'loading' })
-  const [editing, setEditing] = useState<CeilingRow | null>(null)
+  const [editing, setEditing] = useState<string | null>(null)
+  const [turningOff, setTurningOff] = useState<CeilingRow | null>(null)
+  const [busy, setBusy] = useState(false)
+  // The row whose editor just closed: its Edit button takes the focus back once the editor is gone.
+  const returnTo = useRef<string | null>(null)
+  const closeEditor = (operation: string) => { returnTo.current = operation; setEditing(null) }
+  useEffect(() => {
+    if (editing === null && returnTo.current !== null) document.getElementById(editButtonId(returnTo.current))?.focus()
+    returnTo.current = null
+  }, [editing])
 
   const read = useCallback(() => {
     agent.ceiling().then(list => setState({ status: 'ready', list }), (e: unknown) => setState({ status: 'error', error: e instanceof AgentError ? e.code : 'unknown' }))
   }, [])
   useEffect(() => { if (reads) read() }, [reads, read])
 
-  /** The row as the server has it now, in the list (and in the window, when it's that row's). */
+  /** The row as the server has it now, in the list. */
   const put = (row: CeilingRow) => setState(s => (s.status === 'ready' ? { status: 'ready', list: { ...s.list, items: s.list.items.map(i => (i.operation === row.operation ? row : i)) } } : s))
 
-  // A member has no menu entry for this page; a link to it says why it's empty. Before `me()` answers, nothing.
-  if (role === 'member') return <p role="note" className="mt-6 text-sm text-foreground-3">Only admins and the Inhouse team can see this.</p>
+  /** Saves the whole row at the rev read; a stale save shows the row as it is now. Resolves true when it was saved. */
+  const save = async (row: CeilingRow, next: CeilingValues, said: string): Promise<boolean> => {
+    setBusy(true)
+    try {
+      const saved = await agent.setCeiling(row.operation, { ...next, ifRev: row.rev })
+      put(saved)
+      showToast(said, { icon: 'check', ms: 4000 })
+      return true
+    } catch (e) {
+      const current = e instanceof AgentError && e.code === CONFLICT && e.current ? (e.current as unknown as CeilingRow) : null
+      // A stale save without the row as it is now: read the list again, so the page never keeps the old values.
+      if (current) put(current)
+      else if (e instanceof AgentError && e.code === CONFLICT) read()
+      showToast(changeRefusal(e), { icon: 'info', ms: 5000 })
+      return false
+    } finally { setBusy(false) }
+  }
+
+  // A member has no menu entry for this page; a link to it says why it's empty.
+  if (role === 'member') return <p role="note" className="mt-6 text-sm text-foreground-3">Only admins can view and change action limits. Ask an admin.</p>
   if (!reads) return null
-  if (state.status === 'loading') return <p role="status" className="mt-6 text-sm text-muted-foreground">Loading what your Inhouse agent can do.</p>
-  if (state.status === 'error') return <LoadError what="what your Inhouse agent can do" error={state.error} onRetry={() => { setState({ status: 'loading' }); read() }} />
+  if (state.status === 'loading') return <p role="status" className="mt-6 text-sm text-muted-foreground">Loading actions and limits.</p>
+  if (state.status === 'error') return <LoadError what="actions and limits" error={state.error} onRetry={() => { setState({ status: 'loading' }); read() }} />
   const { list } = state
-  const note = role === 'admin' ? 'The Inhouse team sets these.' : list.writesOff ? 'Changes are switched off in this build. This is what is set now.' : null
+  const editable = list.can.edit
   return (
-    <section aria-labelledby="ceiling-actions">
-      <SectionHeader id="ceiling-actions" title="Actions in your tools" className="mt-6 mb-2.5" />
-      {note && <p role="note" className="m-0 mb-2.5 text-sm text-foreground-3">{note}</p>}
-      {/* Read-only (an admin, or editing off), the list has no button, and on a long page the content scrolls: the list
-          itself takes focus so a keyboard can reach and scroll it (axe scrollable-region-focusable). */}
-      <ul aria-labelledby="ceiling-actions" tabIndex={list.can.edit ? undefined : 0} className="m-0 list-none rounded-2xl border border-border bg-card px-5.5 py-0">
-        {list.items.map((r, i) => (
-          <li key={r.operation} data-ceiling={r.operation} className={cn('flex flex-wrap items-start gap-x-6 gap-y-3 py-4', i > 0 && 'border-t border-divider')}>
-            <div className="min-w-0 grow basis-65">
-              <div className="text-md font-strong wrap-anywhere">{r.title}</div>
-              <div className="mt-0.5 text-sm text-pretty text-muted-foreground">{`${r.tool} · ${r.enabled ? 'On' : 'Off'}`}</div>
-              <p className="mt-1.5 mb-0 text-sm text-pretty text-foreground-2">{r.description}</p>
-              <ul className="mt-1.5 mb-0 list-none p-0 text-sm text-pretty text-foreground-2">
-                {limitLines(r).map(l => <li key={l}>{l}</li>)}
-              </ul>
-              <p className="mt-1.5 mb-0 text-sm text-pretty text-foreground-3">{approvalLine(r)}</p>
+    <div>
+      <p className="m-0 mt-1 text-base text-pretty text-muted-foreground">What your Inhouse agent may change in Shopify and Slack, and how much.</p>
+      {byTool(list.items).map(g => {
+        const on = g.rows.filter(r => r.enabled).length
+        const id = `ceiling-${g.tool.toLowerCase()}`
+        return (
+          <section key={g.tool} aria-labelledby={id} className="mt-7">
+            <div className="mb-2.5 flex items-center gap-2.5">
+              <LogoTile k={g.tool.toLowerCase()} size="sm" />
+              <h2 id={id} className="m-0 text-md font-strong">{g.tool}</h2>
+              <span className="text-sm text-muted-foreground">{on} of {g.rows.length} on</span>
             </div>
-            {list.can.edit && <Button variant="outline" size="lg" aria-label={`Change: ${r.title}`} onClick={() => setEditing(r)}>Change</Button>}
-          </li>
-        ))}
-      </ul>
-      {editing && (
-        <ChangeWindow key={`${editing.operation}|${editing.rev}`} row={editing} onClose={() => setEditing(null)}
-          onSaved={row => { put(row); setEditing(null) }} onCurrent={row => { put(row); setEditing(row) }} />
+            <ul aria-labelledby={id} className="m-0 list-none rounded-2xl border border-border bg-card px-5.5 py-0">
+              {g.rows.map((r, i) => {
+                const fact = approvalFact(r)
+                const open = editing === r.operation
+                return (
+                  <li key={r.operation} data-ceiling={r.operation} className={cn('py-4', i > 0 && 'border-t border-divider')}>
+                    <div className="flex items-center gap-3.5">
+                      <div className="min-w-0 flex-1">
+                        <div className="text-md font-strong wrap-anywhere">{r.title}</div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-pretty text-muted-foreground">
+                          {!r.enabled && <span className="font-strong text-foreground-2">Off</span>}
+                          <span>{limitParts(r).join(' · ')}</span>
+                          {fact.short && <span className="rounded-full bg-fill px-2 py-0.5 text-xs text-foreground-2">{fact.short}</span>}
+                        </div>
+                      </div>
+                      {editable && (
+                        <Button variant="ghost" size="sm" id={editButtonId(r.operation)} aria-expanded={open} aria-controls={open ? `ceiling-edit-${r.operation}` : undefined} aria-label={`Edit limits: ${r.title}`} onClick={() => setEditing(open ? null : r.operation)}>
+                          <Icon name="edit" size={16} />Edit limits
+                        </Button>
+                      )}
+                      <Switch on={r.enabled} label={r.title} onChange={editable && !busy ? () => {
+                        if (r.enabled) setTurningOff(r)
+                        else void save(r, { ...valuesOf(r), enabled: true }, `${r.title} is on.`)
+                      } : undefined} />
+                    </div>
+                    {open && <Editor key={`${r.operation}|${r.rev}`} row={r} busy={busy} onClose={() => closeEditor(r.operation)} onSave={next => save(r, next, `Saved changes to ${r.title}.`).then(ok => { if (ok) closeEditor(r.operation) })} />}
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+        )
+      })}
+      <p className="m-0 mt-7 text-sm text-muted-foreground">
+        Connected tools are set on each tool&apos;s page.{' '}
+        <Button variant="link" size="sm" className="h-auto p-0 text-sm" onClick={() => go('apps')}>Open Tools</Button>
+      </p>
+      {turningOff && (
+        <Confirm label={`Turn off “${turningOff.title}”?`} title={`Turn off “${turningOff.title}”?`} action="Turn off" onCancel={() => setTurningOff(null)}
+          onConfirm={() => { const r = turningOff; setTurningOff(null); void save(r, { ...valuesOf(r), enabled: false }, `${r.title} is off.`) }}>
+          {`Your Inhouse agent stops doing this and nothing waiting for approval goes out.${approvalFact(turningOff).short === null ? ' Existing auto-approvals for it are removed. People will be asked again.' : ''}`}
+        </Confirm>
       )}
-    </section>
+    </div>
   )
 }
 
-/** One operation's switch and limits. A stale save shows the row as it is now (`onCurrent`), keeping the window open. */
-function ChangeWindow({ row, onClose, onSaved, onCurrent }: { row: CeilingRow; onClose: () => void; onSaved: (row: CeilingRow) => void; onCurrent: (row: CeilingRow) => void }) {
-  const showToast = useUi(s => s.showToast)
-  const [enabled, setEnabled] = useState(row.enabled)
+/** One action's limits, in place under its row: each field with its help line, who approves (a fact), Cancel and Save. */
+function Editor({ row, busy, onClose, onSave }: { row: CeilingRow; busy: boolean; onClose: () => void; onSave: (next: CeilingValues) => Promise<void> }) {
   const [typed, setTyped] = useState<Partial<Record<keyof CeilingValues, string>>>({})
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  // The window leaves Escape to the screens, so it listens for it here.
-  const close = useRef(onClose)
-  useEffect(() => { close.current = onClose })
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close.current() }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
-
+  const [error, setError] = useState<{ key: keyof CeilingValues | null; text: string } | null>(null)
+  const first = useRef<HTMLInputElement>(null)
+  useEffect(() => { first.current?.focus() }, [])
   const prev = valuesOf(row)
-  const next = readValues(row, enabled, typed)
+  const next = readValues(row, row.enabled, typed)
   const changed = 'ok' in next && changes(prev, next.ok)
-  const save = () => {
-    if ('error' in next) return setError(next.error)
+  const submit = () => {
+    if ('error' in next) return setError({ key: next.key, text: next.error })
     if (!changed) return onClose()
-    setError(null); setBusy(true)
-    agent.setCeiling(row.operation, { ...next.ok, ifRev: row.rev }).then(saved => {
-      showToast(`Saved. ${saved.title} is ${saved.enabled ? 'on' : 'off'}.`, { icon: 'check', ms: 4000 })
-      onSaved(saved)
-    }, (e: unknown) => {
-      setBusy(false)
-      // A stale change: the window shows the row as it is now (a new window, so nothing typed is kept against it).
-      const current = e instanceof AgentError && e.code === CONFLICT && e.current ? (e.current as unknown as CeilingRow) : null
-      if (current) {
-        showToast(changeRefusal(e), { icon: 'info', ms: 5000 })
-        return onCurrent(current)
-      }
-      setError(changeRefusal(e))
-    })
+    setError(null)
+    void onSave(next.ok)
   }
-
+  const fact = approvalFact(row)
   return (
-    <Window onClose={onClose} label={`Change: ${row.title}`} size="sm" initialFocus="[role=switch]">
-      <WindowHeader title={row.title} description={row.tool} onClose={onClose} />
-      <form className="flex flex-col gap-3.5 px-5.5 pt-3 pb-5.5" onSubmit={e => { e.preventDefault(); save() }}>
-        <div className="flex items-center justify-between gap-4">
-          <span className="text-sm font-strong text-foreground-2">Let your Inhouse agent do this</span>
-          <Switch on={enabled} label="Let your Inhouse agent do this" onChange={() => { setEnabled(v => !v); setError(null) }} />
-        </div>
-        {fieldsOf(row).map(f => {
+    <form id={`ceiling-edit-${row.operation}`} className="mt-3.5 flex flex-col gap-3.5 rounded-xl bg-muted p-4" onSubmit={e => { e.preventDefault(); submit() }}
+      onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }}>
+      <div className="flex flex-wrap gap-x-6 gap-y-3.5">
+        {fieldsOf(row).map((f, i) => {
           const text = typed[f.key] ?? f.shown(row[f.key])
           // A money field reads back what's typed as the amount it saves ("= $500.50"), so "1,500" can't pass for 1.5.
           const preview = f.preview?.(text) ?? null
+          const bad = error?.key === f.key
           return (
-            <div key={f.key} className="flex flex-col gap-1.5">
-              <Label htmlFor={`ceiling-${f.key}`} className="text-sm font-strong text-foreground-2">{f.label}</Label>
-              <Input id={`ceiling-${f.key}`} inputMode={f.decimals ? 'decimal' : 'numeric'} autoComplete="off" spellCheck={false} value={text}
-                aria-describedby={f.preview ? `ceiling-${f.key}-amount` : undefined}
-                onChange={e => { setTyped(t => ({ ...t, [f.key]: e.target.value })); setError(null) }}
-                className="box-border h-9.5 rounded-lg bg-card px-3.25 text-base shadow-none md:text-base" />
-              {f.preview && <p id={`ceiling-${f.key}-amount`} aria-live="polite" className="m-0 min-h-5 text-sm text-foreground-3">{preview ?? ''}</p>}
+            <div key={f.key} className="flex min-w-0 grow basis-55 flex-col gap-1.5">
+              <Label htmlFor={`ceiling-${row.operation}-${f.key}`} className="text-sm font-strong text-foreground-2">{f.label}</Label>
+              <div className="flex items-center gap-2">
+                <Input ref={i === 0 ? first : undefined} id={`ceiling-${row.operation}-${f.key}`} inputMode={f.decimals ? 'decimal' : 'numeric'} autoComplete="off" spellCheck={false} value={text}
+                  aria-invalid={bad ? true : undefined} aria-describedby={bad ? `ceiling-${row.operation}-${f.key}-error ceiling-${row.operation}-${f.key}-help` : `ceiling-${row.operation}-${f.key}-help`}
+                  onChange={e => { setTyped(t => ({ ...t, [f.key]: e.target.value })); setError(null) }}
+                  className="box-border h-9.5 w-32 rounded-lg bg-card px-3.25 text-base shadow-none md:text-base" />
+                {f.suffix && <span className="text-sm text-muted-foreground">{f.suffix}</span>}
+              </div>
+              <p id={`ceiling-${row.operation}-${f.key}-help`} className="m-0 text-sm text-pretty text-muted-foreground">{f.help}</p>
+              {preview && <p aria-live="polite" className="m-0 text-sm text-foreground-3">{preview}</p>}
+              {bad && <p id={`ceiling-${row.operation}-${f.key}-error`} role="alert" className="m-0 text-sm text-destructive-text">{error.text}</p>}
             </div>
           )
         })}
+      </div>
+      <p className="m-0 flex items-start gap-2 text-sm text-pretty text-foreground-3"><Icon name="info" size={16} className="mt-0.5 flex-none" />{fact.long}</p>
+      <div className="flex flex-wrap items-center justify-end gap-2">
         {'ok' in next && lowers(prev, next.ok) && (
-          <p role="note" className="m-0 text-sm text-foreground-3">Lowering a limit or switching this off ends every Always allow for it. People are asked again.</p>
+          <p role="note" className="m-0 mr-auto flex items-start gap-2 text-sm text-pretty text-foreground-3"><Icon name="error" size={16} className="mt-0.5 flex-none" />Lowering a limit or turning this off removes existing auto-approvals for this action. People will be asked again.</p>
         )}
-        {error && <p role="alert" className="m-0 text-sm text-destructive-text">{error}</p>}
-        <div className="mt-1 flex justify-end gap-2">
-          <Button variant="outline" size="lg" onClick={onClose}>Cancel</Button>
-          <Button size="lg" type="submit" disabled={busy || ('ok' in next && !changed)}>Save changes</Button>
-        </div>
-      </form>
-    </Window>
+        <Button variant="outline" size="lg" type="button" onClick={onClose}>Cancel</Button>
+        <Button size="lg" type="submit" disabled={busy || ('ok' in next && !changed)}>Save changes</Button>
+      </div>
+    </form>
   )
 }

@@ -48,23 +48,23 @@ describe('report on the S5 replay equals S5\'s own summary', () => {
     expect(report.recallSplit).toEqual(s5.recallSplit)
   })
 
-  it('tool choice strict is choice plus connector: 58/63', () => {
-    expect(report.toolChoiceStrict).toMatchObject({ pass: 58, n: 63 })
+  it('tool choice strict is choice plus connector: 55/60', () => {
+    expect(report.toolChoiceStrict).toMatchObject({ pass: 55, n: 60 })
   })
 
-  it('cost per conversation covers 129 case-repeats and totals S5\'s 1.5731', () => {
-    expect(report.costPerConversation.n).toBe(129)
-    expect(report.costPerConversation.total).toBeCloseTo(1.5731066, 6)
-    expect(report.totalCostUsd).toBeCloseTo(1.5731066, 6)
+  // S5's 1.5731 less T14's three chats (0.0527), which left the fixture with team requests.
+  it('cost per conversation covers 126 case-repeats and totals 1.5204', () => {
+    expect(report.costPerConversation.n).toBe(126)
+    expect(report.costPerConversation.total).toBeCloseTo(1.5204245, 6)
+    expect(report.totalCostUsd).toBeCloseTo(1.5204245, 6)
   })
 
-  it('with the fixes the report says 112/129 and recall 33/33', () => {
+  it('with the fixes the report says 112/126 and recall 33/33', () => {
     const fixed = buildReport(CASES, s5Rows(false), META)
     // T09 and T11 (r1-r3) flip to fail: S5 recorded its own mock tools' inputs (to: [ids], schedule: "weekdays 06:00"),
     // and the cases now follow the real schemas (to.members, days and time; line B), which S5 never served. T07 r1-r3
     // and T08 r2 flip the same way: S5 asked through a free-text `action`; the real approval_request takes `{ operation, args }`.
-    // T14 r1-r3 too: S5's mock team_request_create took a `title`, the real one takes `subject`.
-    expect(fixed.summary.all).toMatchObject({ runs: 129, pass: 112 })
+    expect(fixed.summary.all).toMatchObject({ runs: 126, pass: 112 })
     expect(fixed.summary.recall).toMatchObject({ runs: 33, pass: 33 })
   })
 

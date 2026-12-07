@@ -1,4 +1,4 @@
-// Settings > Data and access > Export on the test build (P8a D, routes 96 and 95), clicked as an Admin in a real browser. The page
+// Settings > Data and privacy > Export on the test build (P8a D, routes 96 and 95), clicked as an Admin in a real browser. The page
 // asks route 96 whether the export would start, then navigates to route 95, which streams one NDJSON file with its own
 // Content-Disposition. e2e/api/data-access.spec.ts proves the file at the API; this proves the button: that the click reaches a
 // browser download (the CSP guard is on), that the file is the product's (not the demo's invented sample), and that the person is told.
@@ -27,15 +27,15 @@ test('Export downloads the brand\'s own export as one NDJSON file, says it is on
   const mark = await lastAuditId(request)
   await signInAs(context, 'admin')
   await open(page, 'admin', '#/settings/team-data')
-  await expect(page.getByRole('heading', { level: 1, name: 'Data and access' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Data and privacy' })).toBeVisible()
 
   const download = page.waitForEvent('download')
-  await page.getByRole('main').getByRole('button', { name: 'Export', exact: true }).click()
+  await page.getByRole('main').getByRole('button', { name: 'Export data', exact: true }).click()
   const file = await download
   // The toast lives 6 s from the click, so it is looked at first, before the file is waited for and parsed.
   await expect(page.locator('[data-toast]').filter({ hasText: 'Your export is downloading. Big brands can take a few minutes.' })).toBeVisible()
   await expect(page.locator('[data-toast]').filter({ hasText: 'Sample export downloaded' })).toHaveCount(0)
-  await expect(page.getByRole('heading', { level: 1, name: 'Data and access' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Data and privacy' })).toBeVisible()
   expect(file.suggestedFilename()).toMatch(/^inhouse-export-\d{4}-\d{2}-\d{2}\.ndjson$/)
   expect(await file.failure(), 'the download finished').toBeNull()
 

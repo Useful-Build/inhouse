@@ -17,12 +17,12 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { CallerScope, ConnectionView, HubResult } from '../../../hub/index/contract.ts'
 import type { Principal } from '../../auth/principal.ts'
 import { openStores } from '../../db/stores.ts'
-import { ctx, lastLineId, linesSince, reqId } from '../../db/test-support.ts'
+import { ctx, lastLineId, linesSince, person, personPrincipal, reqId } from '../../db/test-support.ts'
 import { syncConnections } from '../../db/tool-connections.ts'
 import { ceiling, resetPermissions } from '../../permissions/test-support.ts'
 import { promptConnections, turnPromptDeps, turnSystemPrompt } from '../../prompt/connected.ts'
 import type { TurnPromptDeps } from '../../prompt/connected.ts'
-import { registryHandlers } from './registry.ts'
+import { removeConnection } from './registry.ts'
 import { confirmConnectionTools } from './tools.ts'
 import { setConnectionTrusted } from './trusted.ts'
 
@@ -38,7 +38,7 @@ type Held = { view: ConnectionView; tools: HubTool[] }
 const viewOf = (s: string, over: Partial<ConnectionView> = {}): ConnectionView => ({
   accountId: `mcp:${s}`, slug: s, generation: 1, policyRev: 1, transport: 'https', path: 'none', connector: null,
   destinations: { mcp: `https://${s}.example.com/mcp`, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null },
-  era: null, settings: {}, trusted: false, adminMaySignIn: false, paused: false, state: 'live',
+  era: null, settings: {}, trusted: false, paused: false, state: 'live',
   list: { fetchedAtMs: T - 1000, ttlMs: 60_000, complete: true }, ...over,
 })
 const toolsOf = (s: string): HubTool[] => [
@@ -87,11 +87,10 @@ function fakeHub() {
   return { hub, held, state }
 }
 
-let inhouse: Principal
+let firstAdmin: Principal
 beforeAll(async () => {
   const s = `ih-cs-${Math.random().toString(36).slice(2, 8)}`
-  const ih = await stores.members.resolveInhouse({ subject: s, email: `${s}@example.test`, requestId: reqId(), nowMs: T })
-  inhouse = { kind: 'inhouse', memberId: ih.memberId, subject: ih.subject, grant: null, requestId: reqId(), expMs: 4_102_444_800_000 }
+  firstAdmin = personPrincipal(await person(stores, { email: `${s}@example.test`, subject: s, role: 'admin' }), 'admin')
 })
 beforeEach(async () => {
   await db.prepare('DELETE FROM tool_connection_tools').run()
@@ -114,18 +113,18 @@ async function seed(f: ReturnType<typeof fakeHub>, s: string, over: Partial<Conn
 }
 
 const route = (f: ReturnType<typeof fakeHub>, method: string, id: string, body?: unknown, nowMs = T) => {
-  const { c } = ctx(stores, inhouse, { method, path: '', params: { id }, ...(body !== undefined ? { body } : {}), nowMs })
+  const { c } = ctx(stores, firstAdmin, { method, path: '', params: { id }, ...(body !== undefined ? { body } : {}), nowMs })
   return { ...c, env: { HUB_CONNECT: f.hub } } as unknown as Parameters<typeof confirmConnectionTools>[0]
 }
 const confirm = (f: ReturnType<typeof fakeHub>, id: string, ifRev: number, tools: { name: string; defHash: string; mode: 'read' | 'write' | 'off' }[]) =>
   confirmConnectionTools(route(f, 'PUT', id, { generation: 1, ifRev, tools }))
 const WRITE_ON = [{ name: 'notes_read', defHash: H('a'), mode: 'read' as const }, { name: 'notes_write', defHash: H('b'), mode: 'write' as const }]
 
-/** The turn's prompt over this D1 (`t:mcp_writes` missing: on). The accounts read is stubbed (none connected). */
+/** The turn's prompt over this D1. The accounts read is stubbed (none connected). */
 const turnPrompt = (): Promise<{ actions?: boolean; text: string }> => {
-  // The hub lists a write tool now (its own half on), so the prompt's connected-write line follows the copy.
+  // The hub lists a write tool now, so the prompt's connected-write line follows the copy.
   const hub = { listWriteTools: async () => ({ ok: true, value: [{ accountId: 'mcp:notes', name: 'notes_write', hubName: 'notes_notes_write', description: 'Write.', inputSchema: { type: 'object' }, defHash: 'b'.repeat(64), generation: 1, policyRev: 1, trusted: false }] }) }
-  const deps: TurnPromptDeps = { ...turnPromptDeps({ DB: db, HUB_CONNECT: hub }, { connections: true }), gateway: { listAccounts: async () => ({ ok: true, value: [] }) } }
+  const deps: TurnPromptDeps = { ...turnPromptDeps({ DB: db, HUB_CONNECT: hub }), gateway: { listAccounts: async () => ({ ok: true, value: [] }) } }
   return turnSystemPrompt(deps, 't_copy_sync')
 }
 const toolRows = async (id: string) =>
@@ -245,8 +244,8 @@ describe('route 171: a removed connection is out of the prompt at once (failure 
     const id = await seed(f, slug())
     expect((await confirm(f, id, 1, WRITE_ON)).status).toBe(200)
     expect((await promptConnections(db, true)).list).toHaveLength(1)
-    const { c } = ctx(stores, inhouse, { method: 'DELETE', path: '', params: { id }, nowMs: T })
-    const r = await registryHandlers({ testBuild: true }).removeConnection({ ...c, env: { HUB_CONNECT: f.hub, INHOUSE_TEST_BUILD: '1' } } as unknown as Parameters<ReturnType<typeof registryHandlers>['removeConnection']>[0])
+    const { c } = ctx(stores, firstAdmin, { method: 'DELETE', path: '', params: { id }, nowMs: T })
+    const r = await removeConnection({ ...c, env: { HUB_CONNECT: f.hub } } as unknown as Parameters<typeof removeConnection>[0])
     expect(r.status).toBe(200)
     expect(await toolRows(id)).toEqual([])
     expect(await promptConnections(db, true)).toEqual({ list: [], dropped: 0 })

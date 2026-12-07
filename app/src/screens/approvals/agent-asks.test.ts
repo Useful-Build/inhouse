@@ -9,7 +9,7 @@
 //  - a failed read says nothing, or Activity's reads fail without a word in the console;
 //  - an admin's view of a member's card is listed as the admin's own, or speaks as if it were ("You said no");
 //  - "Stop allowing this" on a member's action offers another member's permission on the same account;
-//  - the Inhouse team (routes 110, 120 and 140 refuse them) gets a read, and so a refusal banner, on any of these screens;
+//  - a read before `me()` is in, and so a refusal banner, on any of these screens;
 //  - a member's admins card that this admin may answer is filed under "Waiting on your team" (as if it
 //    weren't theirs to act on), or doesn't say who asked; a batch answered here leaves the items that joined meanwhile
 //    unseen (the list isn't read again), or the read drops the answered card from the page.
@@ -107,7 +107,7 @@ describe('the demo looks as before', () => {
   })
 })
 
-describe('the Inhouse team', () => {
+describe('before `me()` is in', () => {
   test('Approvals, Always allowed and Activity read nothing and show nothing', async () => {
     badge.brandPerson = false
     for (const el of [createElement(AgentAsks), createElement(Permissions), createElement(ActionRows, { needle: '' })]) {
@@ -122,13 +122,13 @@ describe('Approvals: questions and actions', () => {
   test('Needs your OK counts only the cards this person can act on: their own card with nothing to press is listed, not counted', async () => {
     fake.actions.mockResolvedValue([card(), card({ id: 'ac_HHHHHHHHHHHHHHHHHHHHHH', title: 'Tag order 8', can: NONE })]); fake.questions.mockResolvedValue([])
     await show(createElement(AgentAsks))
-    expect(host.querySelector('#agent-actions')?.textContent).toMatch(/^Needs your OK\W+1$/)
+    expect(host.querySelector('#agent-actions')?.textContent).toMatch(/^Needs your approval\W+1$/)
     expect(host.querySelector('[aria-labelledby="agent-actions"]')?.textContent).toContain('Tag order 8')
   })
   test("an admin sees a member's card apart, under Waiting on your team, saying whose it is", async () => {
     fake.actions.mockResolvedValue([card(), card({ id: 'ac_GGGGGGGGGGGGGGGGGGGGGG', askedBy: 'm_Dana', title: 'Tag order 7', can: NONE })]); fake.questions.mockResolvedValue([])
     await show(createElement(AgentAsks))
-    expect(host.querySelector('#agent-actions')?.textContent).toMatch(/^Needs your OK\W+1$/)
+    expect(host.querySelector('#agent-actions')?.textContent).toMatch(/^Needs your approval\W+1$/)
     expect(host.querySelector('#agent-team-actions')?.textContent).toMatch(/^Waiting on your team\W+1$/)
     const team = host.querySelector('[aria-labelledby="agent-team-actions"]')!
     expect(team.textContent).toContain('Waiting for Dana Kim')
@@ -174,7 +174,7 @@ describe('Approvals: questions and actions', () => {
     fake.actions.mockResolvedValue([card()]); fake.questions.mockResolvedValue([question()])
     await show(createElement(AgentAsks))
     expect(host.querySelector('#agent-questions')?.textContent).toContain('Needs your answer')
-    expect(host.querySelector('#agent-actions')?.textContent).toContain('Needs your OK')
+    expect(host.querySelector('#agent-actions')?.textContent).toContain('Needs your approval')
     // What Approvals read goes to the sidebar's badge too.
     expect(badge.published.at(-1)).toEqual([1, 1])
     expect(host.querySelectorAll('[data-question]')).toHaveLength(1)
@@ -223,21 +223,21 @@ describe('Settings: Always allowed', () => {
     fake.permissions.mockResolvedValue([permission(), permission({ id: 'pg_DDDDDDDDDDDDDDDDDDDDDD', holder: { kind: 'member', memberId: 'm_Dana' }, title: 'Post in a channel', can: { remove: false } })])
     fake.removePermission.mockResolvedValue([permission({ id: 'pg_DDDDDDDDDDDDDDDDDDDDDD', holder: { kind: 'member', memberId: 'm_Dana' }, title: 'Post in a channel', can: { remove: false } })])
     await show(createElement(Permissions))
-    expect(host.textContent).toContain('Shopify · Store A · Up to 50 orders a day, 1 at a time, within the team\'s daily limit')
-    expect(host.textContent).toContain('For Dana Kim')
+    expect(host.textContent).toContain('Shopify · Store A · Up to 50 orders a day, 1 per action (within the team\'s daily limit)')
+    expect(host.textContent).toContain('Dana Kim')
     expect(buttons()).toEqual(['Remove: Add tags to orders'])
     await press('Remove: Add tags to orders', host)
     expect(fake.removePermission).not.toHaveBeenCalled()
-    expect(document.body.textContent).toContain('Your Inhouse agent will ask before it does this again.')
+    expect(document.body.textContent).toContain('Your Inhouse agent will ask for approval before doing this again.')
     await press('Remove', document.body.querySelector('[role="alertdialog"], [role="dialog"]') ?? document.body)
     expect(fake.removePermission).toHaveBeenCalledWith('pg_BBBBBBBBBBBBBBBBBBBBBB', 4)
     expect(host.textContent).not.toContain('Add tags to orders')
-    expect(fake.toasts).toEqual(['Removed. Your Inhouse agent will ask first from now on.'])
+    expect(fake.toasts).toEqual(['Auto-approval removed. Your Inhouse agent will ask before doing this again.'])
   })
   test('none yet: an empty line; a stale Remove says so and reads again', async () => {
     fake.permissions.mockResolvedValueOnce([]).mockResolvedValueOnce([permission()]).mockResolvedValueOnce([permission({ rev: 5 })])
     await show(createElement(Permissions))
-    expect(host.textContent).toContain('Nothing yet. When you choose Always allow on an action, it shows here.')
+    expect(host.textContent).toContain('No auto-approvals yet. When you choose Always allow on an action, it appears here.')
     act(() => root.unmount()); root = createRoot(host)
     fake.removePermission.mockRejectedValueOnce(new AgentError('conflict', 'x'))
     await show(createElement(Permissions))

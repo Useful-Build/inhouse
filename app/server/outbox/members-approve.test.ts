@@ -29,20 +29,20 @@
 //       with an Approve nobody may give; or an admin's own card made before the mark stays theirs once demoted;
 //  R13. (round 2) a card handed to the admins has no audit line of its own (the mark's write, a lapse, the gate, the
 //       sweep, a demotion);
-//  R14. (PR #901) a waiting connected-tool card is approved while `t:mcp_writes` is off (to be withdrawn at the claim),
-//       or the refusal doesn't say why, or the card can't be answered once the switch is back on;
+//  R14. (PR #901; one-door slice 4 removed the switch) a leftover row (a ceiling row forged off for the connected-tool
+//       write, or the removed `t:mcp_writes` saying off) stops an Approve its approver rule allows;
 //  R15. (GPT H4) a demotion that commits after the route let an Admin through still lets their setting write land.
 // PR #938 review:
 //  R16. (Fable) a removed Admin re-invited as a member keeps their own card the mark doesn't cover, with an Approve
 //       nobody may give;
 //  R17. (Sonnet) a batch's answer for a connected tool's write approves without the covering mark (another revision,
-//       pinned 0 or never pinned) or while `t:mcp_writes` is off.
+//       pinned 0 or never pinned), or a leftover row stops one the mark covers.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { WriteGateway, WriteResult } from '../../hub/index/contract.ts'
 import type { ConnectionWriteTools } from '../do/brand-agent/write-tools.ts'
 import { openStores } from '../db/stores.ts'
-import { ceiling, mcpWritesSetting, membersApproveSetting, person } from '../permissions/test-support.ts'
+import { ceiling, leftoverSwitchRow, membersApproveSetting, person } from '../permissions/test-support.ts'
 import { MEMBERS_APPROVE_KEY } from '../permissions/members-approve.ts'
 import { claimStmt, whyRefused } from './claim.ts'
 import { syncGate } from './gate.ts'
@@ -120,7 +120,6 @@ const HOLD_OVER = T0 + 20_000
 
 beforeEach(async () => {
   await world(db)
-  await ceiling(db, 'mcp.tool.call', { enabled: true, perDayMax: 50, loweredRev: 1 })
   await membersApproveSetting(db, null)
   await person(db, ADMIN2, 'admin')
 })
@@ -292,7 +291,6 @@ describe('the same tool reconnected keeps its mark, and an old card still never 
         shopifyWrite: async () => { throw new Error('no Shopify write here') },
         slackChannelPost: async () => { throw new Error('no Slack post here') },
         mcpToolCall: (input: unknown) => hub.mcpWriteVia({ connectionOp: (_a, _op, r) => { reached.push(r); return hub.writeCallOp(ctx, r) } }, input),
-        mcpWritesOn: true,
       }, req),
     }
     await send(id, HOLD_OVER, gateway)
@@ -494,11 +492,13 @@ describe('a removed admin re-invited as a member, and a connected tool\'s batch 
     expect(await handedOver(id)).toEqual([])
   })
 
-  it('R17: a member\'s batch for a connected tool is approved only under the covering mark and with the switch on', async () => {
+  it('R17: a member\'s batch for a connected tool is approved only under the covering mark, whatever is left over', async () => {
     // A waiting collecting batch made through the real path (Shopify), then made a member's batch for a connected tool's
     // write, as `answerBatch` would read it: the answer's own statement (`batchAnswerStmts`) decides.
     await ceiling(db, 'shopify.order.tag_add', { enabled: true, perDayMax: 50, loweredRev: 1, unitsMax: 100 })
-    await ceiling(db, 'mcp.tool.call', { enabled: true, perDayMax: 50, loweredRev: 1, unitsMax: 100 })
+    // Leftover rows (one-door slice 4): a ceiling row forged off with no room, and the removed switch "off". Neither is read.
+    await ceiling(db, 'mcp.tool.call', { enabled: false, perDayMax: 0, loweredRev: 1, unitsMax: 0 })
+    await leftoverSwitchRow(db, 'false')
     const tag = (k: number) => port(T0).request(requestCtx({ nowMs: T0, chatId: 'c_ma_batch' }), { operation: 'shopify.order.tag_add', args: tagArgs(k) }, { mode: 'tool' })
     for (let k = 1; k <= 5; k++) await tag(k)
     const got = await tag(100)
@@ -521,37 +521,24 @@ describe('a removed admin re-invited as a member, and a connected tool\'s batch 
     }
     // The mark at another revision, pinned 0 (made before the mark) or never pinned: still waiting.
     for (const pin of [rev - 1, 0, null]) expect(await answer(pin), String(pin)).toBe('waiting')
-    // The covering mark with the switch off: still waiting.
-    await mcpWritesSetting(db, 'false')
-    expect(await answer(rev)).toBe('waiting')
-    // Both right: approved.
-    await mcpWritesSetting(db, null)
+    // The covering mark, the leftover rows in place: approved.
     expect(await answer(rev)).toBe('approved')
   })
 })
 
-describe('the master switch off: a waiting connected-tool card is refused at the answer, and answered once it is on again (R14, PR #901)', () => {
-  it('the member\'s card under the mark and an admins card: Approve is refused `writes_off` and the card keeps waiting; No still answers; on again, Approve lands', async () => {
+describe('leftover rows never stop an answer: a waiting connected-tool card is answered as its approver rule says (R14, one-door slice 4)', () => {
+  it('the member\'s card under the mark and an admins card: Approve lands with a forged ceiling row off and the removed switch "off" stored; No still answers', async () => {
     await markVia('mcp:notes')
     const mine = await ask('mcp:notes')
     const admins = await ask('mcp:desk')
     const denied = await ask('mcp:notes')
-    await mcpWritesSetting(db, 'false')
-    expect(await port(T0 + 1).answer(MEMBER, mine, { choice: 'approve', ifRev: 1 })).toEqual({ refused: { code: 'conflict', reason: 'writes_off' } })
-    expect(await port(T0 + 1).answer(AN_ADMIN, admins, { choice: 'approve', ifRev: 1 })).toEqual({ refused: { code: 'conflict', reason: 'writes_off' } })
-    expect(await rowOf(db, mine)).toMatchObject({ state: 'waiting', rev: 1, approved_by: null })
-    expect(await rowOf(db, admins)).toMatchObject({ state: 'waiting', rev: 1, approved_by: null })
+    await ceiling(db, 'mcp.tool.call', { enabled: false, perDayMax: 0, loweredRev: 1, unitsMax: 0 })
+    await leftoverSwitchRow(db, 'false')
+    // Who may not answer still can't: the member on the admins card.
+    expect(await port(T0 + 1).answer(MEMBER, admins, { choice: 'approve', ifRev: 1 })).toMatchObject({ refused: { code: 'forbidden' } })
+    expect(await port(T0 + 1).answer(MEMBER, mine, { choice: 'approve', ifRev: 1 })).toMatchObject({ action: { state: 'approved', approved_by: ASKER } })
+    expect(await port(T0 + 1).answer(AN_ADMIN, admins, { choice: 'approve', ifRev: 1 })).toMatchObject({ action: { state: 'approved' } })
     expect(await port(T0 + 1).answer(MEMBER, denied, { choice: 'deny', ifRev: 1 })).toMatchObject({ action: { state: 'denied' } })
-    await mcpWritesSetting(db, 'true')
-    expect(await port(T0 + 2).answer(MEMBER, mine, { choice: 'approve', ifRev: 1 })).toMatchObject({ action: { state: 'approved' } })
-    expect(await port(T0 + 2).answer(AN_ADMIN, admins, { choice: 'approve', ifRev: 1 })).toMatchObject({ action: { state: 'approved' } })
-  })
-
-  it('a built-in write never reads the switch at the answer', async () => {
-    const tag = await port(T0).request(requestCtx({ nowMs: T0 }), { operation: 'shopify.order.tag_add', args: tagArgs(4472) }, { mode: 'tool' })
-    if (tag.outcome !== 'waiting') throw new Error(`no card: ${JSON.stringify(tag)}`)
-    await mcpWritesSetting(db, 'false')
-    expect(await port(T0 + 1).answer(MEMBER, tag.action.id, { choice: 'once', ifRev: tag.action.rev })).toMatchObject({ action: { state: 'approved' } })
   })
 })
 

@@ -561,7 +561,7 @@
    {
     "id": "t_Aaaaaaaaaaaaaaaaaaaaaa.f",
     "role": "agent",
-    "text": "This answer needed more steps than one answer may take, so it stopped. Ask again to carry on, or ask the Inhouse team to raise the limit."
+    "text": "This answer needed more steps than one answer may take, so it stopped. Ask again to carry on, or ask an admin to raise the limit."
    },
    {
     "id": "t_Bbbbbbbbbbbbbbbbbbbbbb.u",

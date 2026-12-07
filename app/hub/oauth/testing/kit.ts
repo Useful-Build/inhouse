@@ -137,6 +137,7 @@ export function world(opts: { rotation?: boolean; modules?: HubConnector[]; seed
           provider: async id => w.provider(id),
           kindFor: async id => kindFor(registry, id),
           random,
+          connectReturn: () => env.CONNECT_REDIRECT_URI,
         })
         this.cores.set(accountId, c)
       }

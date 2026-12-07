@@ -6,7 +6,6 @@ import type { RequireObject } from './auth/matrix.ts'
 import { meHandler } from './auth/me-handler.ts'
 import { changeMemberRole, inviteMember, listMembers, removeMember } from './api/members.ts'
 import { exportAudit, readAudit } from './api/audit.ts'
-import { createGrant, endGrant, listGrants } from './api/grants.ts'
 import { deletePhoto, getMemberPhoto, putPhoto } from './api/photo.ts'
 import { health } from './ops/health.ts'
 import { getBrandSettings, getPersonalSettings, getTechnicalSettings, putBrandSetting, putPersonalSetting, putTechnicalSetting } from './api/settings.ts'
@@ -27,7 +26,6 @@ import { approveBrandMemory, listWaitingMemory } from './api/memory-approvals.ts
 import { drainState, startDrain, undrain } from './ops/drain.ts'
 // P4 W2 (p4-w2.md section 9): the Routines page's routes.
 import { deleteBrandSkill, listSkills, readSkill, setBrandSkillSharing } from './api/skills.ts'
-import { createTeamRequest, listTeamRequests, setTeamRequestStatus, withdrawTeamRequest } from './api/team-requests.ts'
 import { deleteRoutine, listRoutineRuns, listRoutines, restoreRoutine, runRoutineNow, setRoutineEnabled } from './api/routines.ts'
 import { alarmNow } from './ops/alarm-now.ts'
 import { testFakes } from './ops/fakes-hook.ts'
@@ -54,7 +52,7 @@ import { answerQuestionRoute, listQuestions } from './api/questions.ts'
 // Stage 1 M3-C: the Inhouse ceiling ("What the agent can do").
 import { getCeiling, putCeiling } from './api/ceiling.ts'
 // Stage 1 M4 (section 6 of the M4 plan): connecting a tool by address. M4-R2 lands every row; each owner fills its file.
-import { registryHandlers } from './api/tool-connections/registry.ts'
+import { getConnection, prepareConnection, removeConnection, updateConnection } from './api/tool-connections/registry.ts'
 import { checkConnection, detectConnection } from './api/tool-connections/detect.ts'
 import { setConnectionTrusted } from './api/tool-connections/trusted.ts'
 import { startConnectionSignIn } from './api/tool-connections/signin.ts'
@@ -62,7 +60,7 @@ import { setConnectionCredential } from './api/tool-connections/credential.ts'
 import { getClientId } from './api/tool-connections/client-id.ts'
 import type { PublicContext } from './api/tool-connections/client-id.ts'
 import { confirmConnectionTools, listConnectionTools } from './api/tool-connections/tools.ts'
-// P5 (p5-w1 section 9): the Inhouse team connects an OAuth tool through the hub's ConnectGateway.
+// P5 (p5-w1 section 9): an Admin connects an OAuth tool through the hub's ConnectGateway.
 import { connectCallback, startConnect } from './api/connect.ts'
 import { toolsConnectionsOf, toolsDepsOf, toolsHandlers } from './api/tools.ts'
 import { toolsAccounts } from './api/tools-accounts.ts'
@@ -109,7 +107,7 @@ export interface HandlerContext {
    */
   stores?: AuthStores
   /**
-   * On a row whose rule needs the object (`personal`, an Admin on an `adminWrite` row): call `requireObject` with it
+   * On a row whose rule needs the object (`personal`): call `requireObject` with it
    * before acting. It throws on refusal (403); a 2xx without a passing call becomes 500.
    */
   access: { requireObject: RequireObject }
@@ -140,9 +138,6 @@ export async function reportClientError(request: Request): Promise<Response> {
 }
 
 /** P5 W3's Tools handlers: the hub's `HUB_CONNECT` binding (route C's read carrying the test shop in test and eval builds, #337) and W1's connector store. */
-/** Stage 1 M4-R2's routes (161 to 163 and 171) over the build's compiled switch (`CONNECTIONS_ON`). */
-const registry = registryHandlers()
-
 const tools = toolsHandlers(c => ({
   ...toolsDepsOf(c.env), accounts: toolsAccounts(storesOf(c).connectors, storesOf(c).permissions),
   connections: toolsConnectionsOf(c.env, storesOf(c).toolConnections),
@@ -165,9 +160,6 @@ export const routes: readonly Route[] = [
   /* 13 */ { method: 'PUT', pattern: '/api/photo', handler: putPhoto },
   /* 14 */ { method: 'DELETE', pattern: '/api/photo', handler: deletePhoto },
   /* 15 */ { method: 'GET', pattern: '/api/members/:id/photo', handler: getMemberPhoto },
-  /* 16 */ { method: 'GET', pattern: '/api/grants', handler: listGrants },
-  /* 17 */ { method: 'POST', pattern: '/api/grants', handler: createGrant },
-  /* 18 */ { method: 'POST', pattern: '/api/grants/:id/end', handler: endGrant },
   /* 19 */ { method: 'GET', pattern: '/api/audit', handler: readAudit },
   /* 20 */ { method: 'GET', pattern: '/api/audit/export.csv', handler: exportAudit },
   // A report row, so no stores.
@@ -244,12 +236,8 @@ export const routes: readonly Route[] = [
   // their approve or reject.
   /* 77 */ { method: 'GET', pattern: '/api/memory/waiting', handler: listWaitingMemory },
   /* 78 */ { method: 'PUT', pattern: '/api/memory/brand/:id/approved', handler: approveBrandMemory },
-  // W3: the skills list and team requests.
+  // W3: the skills list.
   /* 79 */ { method: 'GET', pattern: '/api/skills', handler: listSkills },
-  /* 80 */ { method: 'GET', pattern: '/api/team-requests', handler: listTeamRequests },
-  /* 81 */ { method: 'POST', pattern: '/api/team-requests', handler: createTeamRequest },
-  /* 82 */ { method: 'PUT', pattern: '/api/team-requests/:id/status', handler: setTeamRequestStatus },
-  /* 83 */ { method: 'PUT', pattern: '/api/team-requests/:id/withdrawn', handler: withdrawTeamRequest },
   // Brand skills (master plan standing decision 6): a skill's instructions, and deleting a brand skill.
   /* 84 */ { method: 'GET', pattern: '/api/skills/:name', handler: readSkill },
   /* 85 */ { method: 'POST', pattern: '/api/skills/brand/:id/delete', handler: deleteBrandSkill },
@@ -257,7 +245,7 @@ export const routes: readonly Route[] = [
   /* 87 */ { method: 'POST', pattern: '/api/skills/brand/:id/sharing', handler: setBrandSkillSharing },
   // Master plan decision 8: a routine's own recent runs.
   /* 86 */ { method: 'GET', pattern: '/api/routines/:id/runs', handler: listRoutineRuns },
-  // P8a F2: the runbook closes a Shopify privacy request once the Inhouse team has acted on it (release only).
+  // P8a F2: the runbook closes a Shopify privacy request once Inhouse support has acted on it (release only).
   /* 94 */ { method: 'POST', pattern: '/api/ops/privacy-requests/:id/close', handler: closePrivacyRequest },
   // P8a D: Data and access's Export everything, the brand's whole export as one streamed download.
   /* 95 */ { method: 'GET', pattern: '/api/data-access/export', handler: exportEverything },
@@ -286,16 +274,16 @@ export const routes: readonly Route[] = [
   // Stage 1 M4 (rows 160 to 171; 170, outside sign-in, is M4-O1b's): a tool connected by address. M4-R2's are 161 to 163
   // and 171; each other answers `not_built` until its package fills it (api/tool-connections/kit.ts).
   /* 160 */ { method: 'POST', pattern: '/api/tools/connections/detect', handler: detectConnection },
-  /* 161 */ { method: 'POST', pattern: '/api/tools/connections', handler: registry.prepareConnection },
-  /* 162 */ { method: 'GET', pattern: '/api/tools/connections/:id', handler: registry.getConnection },
-  /* 163 */ { method: 'PUT', pattern: '/api/tools/connections/:id', handler: registry.updateConnection },
+  /* 161 */ { method: 'POST', pattern: '/api/tools/connections', handler: prepareConnection },
+  /* 162 */ { method: 'GET', pattern: '/api/tools/connections/:id', handler: getConnection },
+  /* 163 */ { method: 'PUT', pattern: '/api/tools/connections/:id', handler: updateConnection },
   /* 164 */ { method: 'PUT', pattern: '/api/tools/connections/:id/trusted', handler: setConnectionTrusted },
   /* 165 */ { method: 'POST', pattern: '/api/tools/connections/:id/signin/start', handler: startConnectionSignIn },
   /* 166 */ { method: 'PUT', pattern: '/api/tools/connections/:id/credential', handler: setConnectionCredential },
   /* 167 */ { method: 'POST', pattern: '/api/tools/connections/:id/check', handler: checkConnection },
   /* 168 */ { method: 'GET', pattern: '/api/tools/connections/:id/tools', handler: listConnectionTools },
   /* 169 */ { method: 'PUT', pattern: '/api/tools/connections/:id/tools', handler: confirmConnectionTools },
-  /* 171 */ { method: 'DELETE', pattern: '/api/tools/connections/:id', handler: registry.removeConnection },
+  /* 171 */ { method: 'DELETE', pattern: '/api/tools/connections/:id', handler: removeConnection },
 ]
 
 /** A webhook route: served by server/index.ts before sign-in, its handler authenticating the request itself. */

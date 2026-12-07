@@ -28,35 +28,14 @@ export interface Graded { budgetUsd: number; label: string }
 
 export type RunMode =
   | { mode: 'local'; baseUrl: string; persistDir: string; releaseJwt: string }
-  | { mode: 'remote'; baseUrl: string; releaseJwt: string | null; database: string; wranglerConfig: string; modelSetting: { label: string; inhouseOrigin: string; inhouseAud: string } | null; access: boolean; graded: Graded | null }
+  | { mode: 'remote'; baseUrl: string; releaseJwt: string | null; database: string; wranglerConfig: string; modelSetting: { label: string } | null; access: boolean; graded: Graded | null }
 
-const MODEL_SETTING = ['model-setting', 'inhouse-origin', 'inhouse-aud'] as const
-
-/**
- * --model-setting writes the brand's Default model (`g:mode`, route 12). An Admin may write only `tm:<id>:on` there
- * (server/auth/matrix.ts: anything else is 403 admin_read_only); `g:mode` takes the Inhouse team member, signed in on the
- * build's Inhouse app. So it needs that app's origin (--inhouse-origin) and Access aud (--inhouse-aud), and those go with
- * it only.
- */
-function remoteModelSetting(a: RunArgs): { label: string; inhouseOrigin: string; inhouseAud: string } | null {
+/** --model-setting writes the brand's Default model (`g:mode`, route 12) as the seeded Admin, on the build's one origin. */
+function remoteModelSetting(a: RunArgs): { label: string } | null {
   const label = a['model-setting']
-  if (label === undefined) {
-    const extra = MODEL_SETTING.filter(k => a[k] !== undefined)
-    if (extra.length) throw new Error(`run.mjs: ${extra.map(k => `--${k}`).join(', ')} only go with --model-setting`)
-    return null
-  }
+  if (label === undefined) return null
   if (!/^[A-Za-z]{1,20}$/.test(label)) throw new Error('run.mjs: --model-setting must be a Default model label (Fast, say)')
-  const origin = a['inhouse-origin']
-  const aud = a['inhouse-aud']
-  if (!origin || !aud) throw new Error('run.mjs: --model-setting needs --inhouse-origin and --inhouse-aud (g:mode is written by the Inhouse team member, on the Inhouse app)')
-  let url: URL
-  try {
-    url = new URL(origin)
-  } catch {
-    throw new Error('run.mjs: --inhouse-origin must be the build\'s Inhouse app https origin')
-  }
-  if (url.protocol !== 'https:' || url.origin !== origin.replace(/\/$/, '')) throw new Error('run.mjs: --inhouse-origin must be the build\'s Inhouse app https origin (no path, query or credentials)')
-  return { label, inhouseOrigin: url.origin, inhouseAud: aud }
+  return { label }
 }
 
 /** Whether the Access service token is set: both (true), neither (false), or a refusal naming the variables (never a value). */
@@ -134,7 +113,7 @@ export function runMode(a: RunArgs, env: Record<string, string | undefined>): Ru
   }
   if (accessSet(env)) throw new Error(`run.mjs: ${EVAL_ACCESS_CLIENT_ID_VAR} and ${EVAL_ACCESS_CLIENT_SECRET_VAR} are for a deployed build behind Access (--target) only`)
   if (a.budget !== undefined) throw new Error(`run.mjs: --budget is for the graded run (${EVAL_DB}) only`)
-  for (const k of MODEL_SETTING) if (a[k] !== undefined) throw new Error(`run.mjs: --${k} is for a deployed build (--target) only`)
+  if (a['model-setting'] !== undefined) throw new Error('run.mjs: --model-setting is for a deployed build (--target) only')
   for (const k of ['persist-dir', 'base-url'] as const) if (!a[k]) throw new Error(`run.mjs: --${k} is required (or --target for a deployed build)`)
   if (!releaseJwt) throw new Error('run.mjs: MORNING_CHECK_RELEASE_JWT is not set')
   return { mode: 'local', baseUrl: a['base-url']!, persistDir: a['persist-dir']!, releaseJwt }

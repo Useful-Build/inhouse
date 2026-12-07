@@ -74,19 +74,6 @@ describe('frames through the real schemas', () => {
 })
 
 describe('close codes', () => {
-  test('4403 drops the chats and the memory the grant showed, shows grantEnded and does not reconnect', async () => {
-    const mem = { team: [{ group: 'Shared with the team', lines: [{ key: 'mem_AAAAAAAAAAAAAAAAAAAAAA', text: 'We restock on Fridays', source: 's', at: iso(1), rev: 1, scope: 'brand' }] }], personal: [] }
-    const t = await rig(undefined, mem)
-    expect(t.agent.allChatIds()).toEqual(['c1'])
-    expect(t.agent.read().memory.team).toHaveLength(1)
-    await t.open()
-    t.sockets[0].onclose?.({ code: 4403 })
-    expect(t.agent.link()).toBe('grantEnded')
-    expect(t.agent.allChatIds()).toEqual([])
-    expect(t.agent.read().memory).toEqual({ team: [], personal: [] })
-    expect(t.timers).toEqual([])
-  })
-
   test('4401 asks who is signed in: still signed in reconnects at once', async () => {
     const t = await rig()
     await t.open()

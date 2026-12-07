@@ -23,6 +23,7 @@
 import { sweepToolConnections } from './connections-sync.ts'
 import type { ActionState } from '../../../shared/contract/actions.ts'
 import type { SendTurnResult } from '../../../shared/contract/runs.ts'
+import { isCeilingOperation } from '../../../shared/packs/installed.ts'
 import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
 import { all, first, stmt } from '../../db/sql.ts'
 import type { StoredCard } from '../../outbox/card.ts'
@@ -226,9 +227,12 @@ export interface AsksDeps {
   defaultSettings(): Promise<JobTurnSettings | { refused: unknown }>
 }
 
-/** Whether any write operation is enabled for the brand: the turn's start then carries `actions: true`. */
+/**
+ * Whether any write operation on the ceiling is enabled for the brand: the turn's start then carries `actions: true`.
+ * A stale row for the connected tools' write (it has none) doesn't count.
+ */
 export async function actionsOn(db: D1Database): Promise<boolean> {
-  return (await first<{ one: number }>(db, stmt('SELECT 1 AS one FROM permission_ceiling WHERE enabled = 1 LIMIT 1'))) !== null
+  return (await all<{ operation: string }>(db, stmt('SELECT operation FROM permission_ceiling WHERE enabled = 1'))).some(r => isCeilingOperation(r.operation))
 }
 
 // ---------- the object's tables ----------

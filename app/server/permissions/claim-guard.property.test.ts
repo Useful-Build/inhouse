@@ -23,7 +23,11 @@
 //      it an admins card; a mark naming any other tool, or forged, leaves a member's connected write an admins card. Each
 //      row is pinned as 0898's insert trigger pins it (the mark's revision if it names the row's tool); a row made before
 //      the mark, or under a revision written since (moved, removed, put back), never passes as a member's (PR #915 H2).
-import { fc, test } from '@fast-check/vitest'
+// The connected-tool write has no ceiling row and no switch (one-door slice 4); the draws above still write a forged
+// ceiling row for it, which both sides ignore, and:
+//  D8. a forged ceiling row (any switch and limits) and a leftover `t:mcp_writes` row never change `decideCore` or the
+//      guard: the card's own approval decides, never a grant.
+import { fc } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { OPERATION_KEYS, OPERATIONS } from '../outbox/operations/index.ts'
@@ -32,13 +36,11 @@ import type { GuardTable } from './claim-guard.ts'
 import { decideCore } from './decide.ts'
 import { releaseItemSql } from './uses.ts'
 import { POLICY_REV } from './policy.ts'
-import { account, ceiling, channel, insertGrant, mcpWritesSetting, membersApproveSetting, person, pinnedMarkRev, resetPermissions, routineRow, storable } from './test-support.ts'
+import { account, ceiling, channel, insertGrant, leftoverSwitchRow, membersApproveSetting, person, pinnedMarkRev, resetPermissions, routineRow, storable } from './test-support.ts'
 import { membersApproveSql, membersApproveStored, membersMayApprove } from './members-approve.ts'
-import { MCP_WRITES_ON_SQL, mcpWritesOnStored } from './mcp-writes.ts'
 import { batchClaimStmt, itemClaimStmt } from '../outbox/batch/send.ts'
-import { mcpWritesSwitchOn } from '../../shared/contract/settings-table.ts'
-import { M2_CEILING_LIMITS, OPS, ROUTINE_A, ROUTINE_B, SHA_2, VIP_TAGS, ceilingsArb, ctxArb, grantArb, policyRevArb, recordsArb, unitsArb } from './test-arbitraries.ts'
-import type { Asker, DecideCtx, DecideFacts, GrantFacts, Origin, Resolved, WriteOperationKey } from './types.ts'
+import { M2_CEILING_LIMITS, OPS, type Ceilings, ROUTINE_A, ROUTINE_B, SHA_2, VIP_TAGS, ceilingsArb, ctxArb, grantArb, policyRevArb, recordsArb, unitsArb } from './test-arbitraries.ts'
+import type { Asker, DecideCtx, GrantFacts, Origin, Resolved, WriteOperationKey } from './types.ts'
 
 const db = env.DB
 const ASKER = 'm_claim_asker'
@@ -57,7 +59,6 @@ const SCOPE: Record<WriteOperationKey, Record<string, string>> = {
   'shopify.inventory.restock': SHOP, 'shopify.inventory.reduce': SHOP, 'shopify.refund.create': SHOP,
   'mcp.tool.call': { connection: 'mcp:notes', tool: 'notes_write', defHash: 'a'.repeat(64), policyRev: '4' },
 }
-const isJson = (t: string): boolean => { try { JSON.parse(t); return true } catch { return false } }
 const scopeKey = (s: Record<string, string>) => Object.entries(s).map(([k, v]) => `${k}=${v}`).join('&')
 
 interface Row {
@@ -74,11 +75,7 @@ const COLS: readonly (keyof Row)[] = [
   'records', 'units', 'approver_kind', 'routine_id', 'instruction_sha', 'mark_rev',
 ]
 
-/**
- * The differential runs with MCP writes on (decideCore has no switch; Stage 2 A6's `t:mcp_writes` is the
- * claim's own check, read from D1 in the guard's statement and tested apart below; `resetPermissions` leaves it missing,
- * which is on), so a connection's row is judged on the same rules as every other.
- */
+/** Whether the guard passes this row, against the real operation table or a made-up one. */
 async function passes(row: Row, table: GuardTable = OPERATIONS): Promise<boolean> {
   const g = claimGuardSql('a', table)
   const n = await db.prepare(`WITH a AS (SELECT ${COLS.map(c => `? AS ${c}`).join(', ')}) SELECT COUNT(*) AS n FROM a WHERE ${g.sql}`)
@@ -138,7 +135,8 @@ const caseArb = tableArb.chain(table => fc.tuple(resolvedArb(table), ctxArb(ASKE
   grants: fc.integer({ min: 0, max: 4 }).chain(n => fc.tuple(...Array.from({ length: n }, (_, i) => grantArb(r, ceilings, ctx.asker, i, { other: OTHER }, ctx.routine ?? null)))),
 }))))
 
-async function writeState(c: { r: Resolved; ctx: DecideCtx & { asker: Asker }; ceilings: DecideFacts['ceiling']; grants: GrantFacts[] }): Promise<void> {
+/** `ceilings` may hold a forged row for the connected-tool write, which has none: it is written so the guard meets it. */
+async function writeState(c: { r: Resolved; ctx: DecideCtx & { asker: Asker }; ceilings: Ceilings; grants: GrantFacts[] }): Promise<void> {
   await resetPermissions(db)
   await person(db, ASKER, c.ctx.asker.role)
   await person(db, OTHER, 'admin')
@@ -283,7 +281,7 @@ describe('the mark "members can approve" at the claim (D7, Stage 2 S-40)', () =>
       effects: { ...OPERATIONS['mcp.tool.call'].effects }, memberMay: OPERATIONS['mcp.tool.call'].memberMay, payloadHash: '0'.repeat(64), policyRev: POLICY_REV,
     }
     const ctx = { asker: { memberId: ASKER, role: 'member' }, origin: 'chat', chatId: 'c_chat', nowMs: 1_800_000_000_000, routine: null } as DecideCtx & { asker: Asker }
-    return { table: OPERATIONS as GuardTable, r, ctx, ceilings: { 'mcp.tool.call': { enabled: true, perDayMax: 50, loweredRev: 1, ...M2_CEILING_LIMITS } }, grants: [] as GrantFacts[] }
+    return { table: OPERATIONS as GuardTable, r, ctx, ceilings: {} as Ceilings, grants: [] as GrantFacts[] }
   }
 
   it('D7: with any mark, the guard agrees with decideCore given the mark as the server reads it', async () => {
@@ -600,49 +598,41 @@ describe('a connection\'s write at the claim (Stage 1 M4-W2, N46)', () => {
   }
   const ctx = { asker: { memberId: ASKER, role: 'member' as const }, origin: 'chat' as const, chatId: 'c_claim', nowMs: 10 }
   const open = { enabled: true, perDayMax: 50, loweredRev: 1, ...M2_CEILING_LIMITS }
+  /** Ceiling rows a brand's D1 may still hold for it, or a forged one: off, on with no room left, and on. */
+  const FORGED = [{ ...open, enabled: false }, { ...open, perDayMax: 0, unitsMax: 0 }, open] as const
   const row = rowOf(r, ctx, { id: 'ac_claim_mcp', verdict: 'exact', approver_kind: 'admins', approved_by: OTHER })
-  beforeEach(() => writeState({ r, ctx, ceilings: { 'mcp.tool.call': open }, grants: [] }))
+  beforeEach(() => writeState({ r, ctx, ceilings: {}, grants: [] }))
 
-  it('decideCore makes a member\'s call an admins card naming `unreviewed`; it passes with MCP writes on and no connector_accounts row', async () => {
-    expect(decideCore({ ceiling: { 'mcp.tool.call': open }, grants: [], allowOnceCount: 0 }, ctx, r)).toEqual({ verdict: 'exact', guardrail: 'unreviewed', approver: 'admins' })
+  it('decideCore makes a member\'s call an admins card naming `unreviewed`; it passes with no ceiling row and no connector_accounts row', async () => {
+    expect(decideCore({ ceiling: {}, grants: [], allowOnceCount: 0 }, ctx, r)).toEqual({ verdict: 'exact', guardrail: 'unreviewed', approver: 'admins' })
+    expect((await db.prepare('SELECT COUNT(*) AS n FROM permission_ceiling').first<number>('n'))).toBe(0)
     expect((await db.prepare('SELECT COUNT(*) AS n FROM connector_accounts WHERE account_id = ?').bind(r.accountId).first<number>('n'))).toBe(0)
     expect(await passes(row)).toBe(true)
   })
 
-  it('with `t:mcp_writes` off (false, or any stored text but true and null) it never passes, its ceiling row on', async () => {
-    // The switch is read in the statement: no parameter carries it.
-    expect(claimGuardSql('a').params).not.toContain(0)
-    for (const text of ['false', '0', '"true"', 'TRUE', ' true', '{}', '']) {
-      await mcpWritesSetting(db, text)
-      expect(await passes(row), text).toBe(false)
+  it('a forged ceiling row, or a row of the removed switch, changes nothing: the guard reads neither, and still wants its approval', async () => {
+    expect(claimGuardSql('a').sql).not.toContain('t:mcp_writes')
+    for (const f of FORGED) {
+      await ceiling(db, 'mcp.tool.call', f)
+      for (const text of [null, 'false', '"off"', '0']) {
+        await leftoverSwitchRow(db, text)
+        const at = `${JSON.stringify(f)} / ${String(text)}`
+        expect(await passes(row), at).toBe(true)
+        expect(await passes({ ...row, approved_by: null }), at).toBe(false)
+        expect(await passes({ ...row, approved_by: ASKER }), at).toBe(false)
+      }
     }
-    // Missing, true and a reset (null) are on.
-    for (const text of [null, 'true', 'null']) {
-      await mcpWritesSetting(db, text)
-      expect(await passes(row), String(text)).toBe(true)
-    }
-    // The other operations don't read the switch: a Shopify row passes either way.
-    const tag: Resolved = { ...r, operation: 'shopify.order.tag_add', accountId: 'shopify:store', accountGen: 1_000, scope: SHOP, scopeKey: scopeKey(SHOP), effects: { ...OPERATIONS['shopify.order.tag_add'].effects }, memberMay: true }
-    await writeState({ r: tag, ctx, ceilings: { 'shopify.order.tag_add': open }, grants: [] })
-    await mcpWritesSetting(db, 'false')
-    expect(await passes(rowOf(tag, ctx, {}))).toBe(true)
   })
 
-  it('Stage 2 A6 (Neon must-change 3): the batch claims read the same switch; and a connection\'s write never makes a batch', () => {
-    // batch/send.ts builds both of its claims on `claimGuardSql('ba')`: the switch is in their SQL with no parameter, so a
-    // batch can't skip it even if `mcp.tool.call` ever coalesced. Today it never does (one call, one card).
+  it('the batch claims are built on the same guard; and a connection\'s write never makes a batch', () => {
+    // batch/send.ts builds both of its claims on `claimGuardSql('ba')`, so a batch holds the same rule even if
+    // `mcp.tool.call` ever coalesced. Today it never does (one call, one card).
     for (const s of [batchClaimStmt({ actionId: 'ac_b', nowMs: 1, pauseGen: 0, stamp: 's' }), itemClaimStmt({ actionId: 'ac_b', itemId: 'it_b', nowMs: 1, pauseGen: 0, stamp: 's' })]) {
-      expect(s.sql).toContain(MCP_WRITES_ON_SQL)
+      expect(s.sql).toContain(claimGuardSql('ba').sql)
+      expect(s.sql).not.toContain('t:mcp_writes')
     }
     expect(OPERATIONS['mcp.tool.call'].coalesces).toBe(false)
   })
-
-  test.prop([fc.option(fc.oneof(fc.constantFrom('true', 'false', 'null', '"on"', '1', '0'), fc.string({ maxLength: 8 }), fc.json({ maxDepth: 1 })), { nil: null })], { numRuns: 60 })(
-    'Stage 2 A6: the guard reads the stored text exactly as `mcpWritesOnStored` does, and as the page does for every JSON the store writes', async text => {
-      await mcpWritesSetting(db, text)
-      expect(await passes(row), String(text)).toBe(mcpWritesOnStored(text))
-      if (text !== null && isJson(text) && JSON.stringify(JSON.parse(text)) === text) expect(mcpWritesOnStored(text), text).toBe(mcpWritesSwitchOn(JSON.parse(text)))
-    })
 
   it('a member\'s row as a person card, a grant-backed row and a member approver never pass', async () => {
     expect(await passes({ ...row, approver_kind: 'person', approved_by: ASKER })).toBe(false)
@@ -662,10 +652,72 @@ describe('a connection\'s write at the claim (Stage 1 M4-W2, N46)', () => {
     await insertGrant(db, g)
     const runRow = rowOf(r, adminCtx, { id: 'ac_claim_mcp_g', verdict: 'run', grant_id: g.id, approved_by: `grant:${g.id}` })
     await useFor(runRow.id, g.id)
-    expect(decideCore({ ceiling: { 'mcp.tool.call': open }, grants: [g], allowOnceCount: 0 }, adminCtx, r)).toEqual({ verdict: 'exact', guardrail: 'unreviewed', approver: 'asker' })
+    const forged: Ceilings = { 'mcp.tool.call': open }
+    for (const ceilings of [{}, forged]) {
+      expect(decideCore({ ceiling: ceilings, grants: [g], allowOnceCount: 0 }, adminCtx, r)).toEqual({ verdict: 'exact', guardrail: 'unreviewed', approver: 'asker' })
+    }
     expect(await passes(runRow)).toBe(false)
-    // The control: the same grant-backed row of an operation with no flag passes (the grant branch is live here).
-    const table: GuardTable = { ...OPERATIONS, 'mcp.tool.call': { connector: 'mcp', memberMay: true, effects: { money: false, customer: false, destructive: false, access: false, unreviewed: false } } }
-    expect(await passes(runRow, table)).toBe(true)
+    await ceiling(db, 'mcp.tool.call', open)
+    expect(await passes(runRow)).toBe(false)
+    // Made-up flags with no effect: still never, the connection's write alone holds it off the grant branch.
+    const noFlags: GuardTable = { ...OPERATIONS, 'mcp.tool.call': { connector: 'mcp', memberMay: true, effects: NO_EFFECTS } }
+    expect(await passes(runRow, noFlags)).toBe(false)
+    // The control: the same row under a table that calls it an account operation on the ceiling (its account connected,
+    // its forged row on) passes, so the grant branch is live here and only the connected-tool rule holds it.
+    await account(db, r.accountId, r.accountGen)
+    const asAccountOp: GuardTable = { ...noFlags, 'mcp.tool.call': { ...noFlags['mcp.tool.call'], connector: 'shopify' } }
+    expect(await passes(runRow, asAccountOp)).toBe(true)
+  })
+
+  /**
+   * D8 (one-door slice 4): with the ceiling row gone, the per-call approval rule decides exactly as before. Drawn: a
+   * forged ceiling row (none, any switch and limits), a row of the removed switch, the asker's role, the mark, and who
+   * approved. decideCore with the forged row equals decideCore with none (never a refusal, always an exact card), and the
+   * guard passes exactly when the card's own approver rule says so, never on a grant.
+   */
+  it('D8: a forged ceiling row and a leftover switch row never change the decision or the claim; only the approval decides', async () => {
+    const forgedArb = fc.option(fc.record({
+      enabled: fc.boolean(), perDayMax: fc.integer({ min: 0, max: 50 }), loweredRev: fc.integer({ min: 1, max: 3 }),
+      unitsMax: fc.integer({ min: 0, max: 3 }), bulkThreshold: fc.integer({ min: 1, max: 5 }), batchMax: fc.integer({ min: 1, max: 500 }), rev: fc.integer({ min: 1, max: 3 }),
+    }), { nil: null })
+    const WHO = ['asker', 'other_admin', 'other_member', 'nobody'] as const
+    const tally = new Set<string>()
+    await fc.assert(fc.asyncProperty(
+      forgedArb, fc.constantFrom('member' as const, 'admin' as const), fc.constantFrom(null, '"mcp:notes"', '"mcp:other"'), fc.constantFrom(null, 'false', 'true'), fc.constantFrom(...WHO),
+      async (forged, role, mark, switchText, who) => {
+        const askerCtx = { ...ctx, asker: { memberId: ASKER, role } }
+        await writeState({ r, ctx: askerCtx, ceilings: forged ? { 'mcp.tool.call': forged } : {}, grants: [] })
+        await person(db, OTHER, who === 'other_member' ? 'member' : 'admin')
+        await leftoverSwitchRow(db, switchText)
+        await membersApproveSetting(db, mark)
+        const membersApprove = membersApproveStored(mark)
+        const withRow: Ceilings = forged ? { 'mcp.tool.call': forged } : {}
+        const v = decideCore({ ceiling: withRow, grants: [], allowOnceCount: 0, membersApprove }, askerCtx, r)
+        expect(v).toEqual(decideCore({ ceiling: {}, grants: [], allowOnceCount: 0, membersApprove }, askerCtx, r))
+        if (v.verdict !== 'exact') throw new Error(`a connected write is always an exact card, got ${JSON.stringify(v)}`)
+        const approvedBy = who === 'nobody' ? null : who === 'asker' ? ASKER : OTHER
+        const byAdmin = who === 'other_admin' || (who === 'asker' && role === 'admin')
+        const marked = membersApprove === r.accountId
+        // The card's approver rule: an admins card needs an active admin; the asker's own card (an admin's, or a member's
+        // under the mark) needs an active person who may approve it (an admin, or a member under the mark it was made at).
+        const want = v.approver === 'admins' ? byAdmin : who !== 'nobody' && (byAdmin || marked)
+        const card = rowOf(r, askerCtx, { verdict: 'exact', approver_kind: v.approver === 'admins' ? 'admins' : 'person', approved_by: approvedBy, mark_rev: await pinnedMarkRev(db, r.accountId) })
+        const got = await passes(card)
+        tally.add(`${want}/${got}/${v.approver}${forged && !forged.enabled ? '/forged_off' : ''}`)
+        expect(got, `${JSON.stringify(forged)} ${role} ${String(mark)} ${String(switchText)} ${who}`).toBe(want)
+        // The same card on a grant (its use reserved) never passes.
+        expect(await passes({ ...card, id: 'ac_claim_d8_g', verdict: 'run', grant_id: 'pg_none', approved_by: 'grant:pg_none' })).toBe(false)
+      }), {
+      numRuns: 120,
+      examples: [
+        [{ enabled: false, perDayMax: 0, loweredRev: 1, unitsMax: 0, bulkThreshold: 1, batchMax: 1, rev: 1 }, 'member', null, 'false', 'other_admin'],
+        [{ enabled: false, perDayMax: 0, loweredRev: 1, unitsMax: 0, bulkThreshold: 1, batchMax: 1, rev: 1 }, 'member', '"mcp:notes"', 'false', 'asker'],
+        [{ enabled: false, perDayMax: 0, loweredRev: 1, unitsMax: 0, bulkThreshold: 1, batchMax: 1, rev: 1 }, 'admin', null, null, 'asker'],
+      ],
+    })
+    // Every approver kind passes with a forged row off, and refusals are drawn too.
+    expect(tally).toContain('true/true/admins/forged_off')
+    expect(tally).toContain('true/true/asker/forged_off')
+    expect(tally).toContain('false/false/admins')
   })
 })

@@ -1,5 +1,5 @@
 // Sign-in (p2-design sections 1 and 2): the Access JWT from `Cf-Access-Jwt-Assertion`, verified here (RS256 against the
-// team domain's certs, `iss`, `aud`, `exp`, `nbf`, `iat`), the request's host picking the Access application, then the
+// team domain's certs, `iss`, `aud`, `exp`, `nbf`, `iat`), on the one Access application's host only, then the
 // principal read fresh from D1. Fails closed everywhere: no fallback, no decode-only path, a key-set outage is 503 and
 // never a principal. Logs one line per refusal, `{ event: 'auth_refused', class, requestId }`: never the token, `sub`,
 // email or claims.
@@ -14,7 +14,7 @@ import { createRemoteJWKSet, customFetch, errors, jwtVerify } from 'jose'
 import type { JWTPayload, JWTVerifyGetKey } from 'jose'
 import { TEST_ASSERTION_HEADER, TEST_ISSUER, testIssuerKeys } from '@test-issuer'
 import { loadAccessConfig } from './config.ts'
-import type { AccessApp, AccessConfig } from './config.ts'
+import type { AccessConfig } from './config.ts'
 import type { Principal } from './principal.ts'
 import type { AuthStores } from './stores.ts'
 
@@ -22,7 +22,7 @@ import type { AuthStores } from './stores.ts'
 export type AuthOutcome =
   | { principal: Principal }
   | { refused: 'unauthorized' }
-  | { refused: 'forbidden'; reason: 'not_invited' | 'removed' | 'wrong_kind' | 'bad_origin' }
+  | { refused: 'forbidden'; reason: 'not_invited' | 'removed' | 'bad_origin' }
   | { refused: 'unavailable' }
 
 /** Compile-time: true only in `vite build --mode product-test` (server/build-flags.d.ts; declared here too so the
@@ -55,12 +55,8 @@ function refuse<T extends Exclude<AuthOutcome, { principal: Principal }>>(outcom
   return outcome
 }
 
-/** The Access application this request's host belongs to, or null (401). */
-export function appForRequest(config: AccessConfig, request: Request): AccessApp | null {
-  const host = new URL(request.url).host
-  const found = config.apps.filter(a => new URL(a.origin).host === host)
-  return found.length === 1 ? found[0] : null
-}
+/** Whether the request came to the one app's origin: scheme, host and port (anything else is 401). */
+export const onAppHost = (config: AccessConfig, request: Request): boolean => new URL(request.url).origin === config.origin
 
 /** A key-set problem (outage, timeout, bad JWKS): 503. Everything else jose throws is a bad token: 401. */
 function isKeySetFailure(err: unknown): boolean {
@@ -114,8 +110,7 @@ export async function authenticate(request: Request, env: AuthEnv, stores: AuthS
   const token = (testBuild ? testAssertion(request) : null) ?? request.headers.get('Cf-Access-Jwt-Assertion') ?? ''
   if (!TOKEN.test(token)) return refuse({ refused: 'unauthorized' }, token ? 'malformed_token' : 'no_token', requestId)
 
-  const app = appForRequest(config, request)
-  if (!app) return refuse({ refused: 'unauthorized' }, 'unknown_host', requestId)
+  if (!onAppHost(config, request)) return refuse({ refused: 'unauthorized' }, 'unknown_host', requestId)
 
   let issuer = config.teamDomain
   let keySet = keys
@@ -133,7 +128,7 @@ export async function authenticate(request: Request, env: AuthEnv, stores: AuthS
   let payload: JWTPayload
   try {
     ;({ payload } = await jwtVerify(token, keySet, {
-      algorithms: ['RS256'], issuer, audience: app.aud, clockTolerance: 30, requiredClaims: ['exp', 'iat'],
+      algorithms: ['RS256'], issuer, audience: config.aud, clockTolerance: 30, requiredClaims: ['exp', 'iat'],
       currentDate: new Date(nowMs),
     }))
   } catch (err) {
@@ -147,9 +142,8 @@ export async function authenticate(request: Request, env: AuthEnv, stores: AuthS
   if (typeof payload.exp !== 'number') return refuse({ refused: 'unauthorized' }, 'bad_claims', requestId)
   const expMs = payload.exp * 1000
   try {
-    // A service token: `sub` empty, a client id in `common_name`, no email. Brand app only.
+    // A service token: `sub` empty, a client id in `common_name`, no email.
     if (sub === '' && nonEmpty(commonName) && email === undefined) {
-      if (app.name !== 'brand') return refuse({ refused: 'unauthorized' }, 'service_on_inhouse', requestId)
       const name = config.serviceTokens.get(commonName)
       if (name === 'monitor') return { principal: { kind: 'service', name: 'monitor', requestId } }
       if (name === 'release') return { principal: { kind: 'service', name: 'release', requestId } }
@@ -161,12 +155,6 @@ export async function authenticate(request: Request, env: AuthEnv, stores: AuthS
       return refuse({ refused: 'unauthorized' }, 'bad_claims', requestId)
     }
     const signIn = { subject: sub, email: email.trim().toLowerCase(), requestId, nowMs }
-    if (app.name === 'inhouse') {
-      // The one caller of `grants.active`: the grant is read fresh on every Inhouse request.
-      const member = await stores.members.resolveInhouse(signIn)
-      const grant = await stores.grants.active({ nowMs, requestId })
-      return { principal: { ...member, kind: 'inhouse', grant, expMs } }
-    }
     const found = await stores.members.resolvePerson(signIn)
     if ('ok' in found) return { principal: { ...found.ok, expMs } }
     return refuse({ refused: 'forbidden', reason: found.refused }, found.refused, requestId)
@@ -184,8 +172,7 @@ export function checkOrigin(request: Request, env: Pick<Env, 'INHOUSE_ACCESS'>):
   const upgrade = request.headers.get('Upgrade')?.toLowerCase() === 'websocket'
   if (!upgrade && (request.method === 'GET' || request.method === 'HEAD')) return null
   const config = loadAccessConfig(env.INHOUSE_ACCESS)
-  const app = config && appForRequest(config, request)
-  if (!app || request.headers.get('Origin') !== app.origin) return 'bad_origin'
+  if (!config || !onAppHost(config, request) || request.headers.get('Origin') !== config.origin) return 'bad_origin'
   const site = request.headers.get('Sec-Fetch-Site')
   if (site !== null && site !== 'same-origin') return 'bad_origin'
   return null

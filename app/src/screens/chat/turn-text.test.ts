@@ -14,14 +14,14 @@ describe('sendFailureText', () => {
   })
 })
 
-// U-12: a plain refusal for the role (the Inhouse team's send) says so, and offers no Try again (it could never work).
+// A plain refusal with no reason says so, and offers no Try again (it could never work).
 describe('a send the role may not make', () => {
-  test('a forbidden with no reason is the Inhouse team line, and not retryable', () => {
-    expect(sendFailureText({ code: 'forbidden' })).toBe("You're viewing this brand as the Inhouse team. Only its members can chat with the agent.")
+  test('a forbidden with no reason is the plain refusal, and not retryable', () => {
+    expect(sendFailureText({ code: 'forbidden' })).toBe("You can't send messages in this brand.")
     expect(sendRetryable({ code: 'forbidden' })).toBe(false)
   })
   test('a forbidden with a reason keeps its own words and stays retryable', () => {
-    expect(sendFailureText({ code: 'forbidden', reason: 'paused' })).not.toMatch(/Inhouse team\./)
+    expect(sendFailureText({ code: 'forbidden', reason: 'paused' })).not.toBe("You can't send messages in this brand.")
     expect(sendRetryable({ code: 'forbidden', reason: 'paused' })).toBe(true)
     expect(sendRetryable({ code: 'offline' })).toBe(true)
   })
@@ -34,8 +34,8 @@ describe('refusal words (U-20)', () => {
     expect(badNameWhy('a\u0007b.csv')).toBe('its name holds a control character')
     expect(badNameWhy(`${'x'.repeat(201)}.csv`)).toBe('its name is too long')
   })
-  test('the step limit points to the Inhouse team, never to Settings', () => {
-    expect(FAILURE_TEXT.max_turns).toMatch(/ask the Inhouse team to raise the limit/)
+  test('the step limit points to an admin, never to Settings', () => {
+    expect(FAILURE_TEXT.max_turns).toMatch(/ask an admin to raise the limit/)
     expect(FAILURE_TEXT.max_turns).not.toMatch(/Settings/)
   })
 })

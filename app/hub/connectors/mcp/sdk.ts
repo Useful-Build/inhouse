@@ -405,7 +405,7 @@ export type McpToolCall = {
   /** The confirmed definition (only its `name` and `inputSchema` are used: `Mcp-Name` and `Mcp-Param-*` mirroring). */
   tool: Pick<Tool, 'name' | 'inputSchema'>
   args: Record<string, unknown>
-  /** `read` only for a tool the Inhouse team confirmed as a read. */
+  /** `read` only for a tool an Admin confirmed as a read. */
   mode: 'read' | 'write'
   /** A 2025-era session from an earlier read on this endpoint and generation; ignored for a write. */
   session?: LegacySession | null

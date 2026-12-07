@@ -9,7 +9,7 @@ import { nowIs } from './now-is'
 
 const row = (r: Partial<Row>): Row => ({ title: 't', desc: '', kind: 'select', value: '', need: 0, ...r })
 const canOf = (on: readonly string[]): Can => Object.fromEntries(CAN_KEYS.map(k => [k, on.includes(k)])) as Can
-const KEYS = ['g:name', 'g:tz', 's:cap', 'm:ask', 't:tone', 'l:daily', 'd:chats', 'tm:fable:effort', 'a:0']
+const KEYS = ['g:name', 'g:tz', 's:cap', 'm:ask', 't:webfetch_mode', 'l:daily', 'd:chats', 'tm:fable:effort', 'a:0']
 
 describe('allowance', () => {
   test.prop([fc.constantFrom(...KEYS), fc.subarray([...CAN_KEYS])])('a control is allowed exactly when its scope key is', (key, on) => {
@@ -22,30 +22,28 @@ describe('allowance', () => {
     const can = canOf(on)
     for (const k of CAN_KEYS) expect(allowance(row({ key: 'p:m_x', can: k }), can).control).toBe(can[k])
   })
-  test.prop([fc.boolean(), fc.boolean(), fc.boolean()])('a model row: effort needs technical; the switch works both ways with technical or switchModel, whether the model is on or off', (tech, sw, on) => {
-    const a = allowance(row({ kind: 'mode', key: 'tm:fable:effort', switchOn: on }), canOf([...(tech ? ['editTechnical'] : []), ...(sw ? ['switchModel'] : [])]))
-    expect(a).toEqual({ control: tech || sw, effort: tech, switch: tech || sw })
+  test.prop([fc.boolean(), fc.boolean()])('a model row: its switch and its effort both follow technical, whether the model is on or off', (tech, on) => {
+    const a = allowance(row({ kind: 'mode', key: 'tm:fable:effort', switchOn: on }), canOf(tech ? ['editTechnical'] : []))
+    expect(a).toEqual({ control: tech, effort: tech, switch: tech })
   })
-  test('an Admin (switchModel, no editTechnical) gets the switch on a model that is off, to turn it back on, and no effort picker', () => {
-    const a = allowance(row({ kind: 'mode', key: 'tm:fable:effort', switchOn: false }), canOf(['switchModel', 'editBrandSettings', 'invite']), true, 'admin')
-    expect(a).toEqual({ control: true, effort: false, switch: true })
+  test('an Admin (editTechnical) gets the switch and the effort picker on a model, on or off', () => {
+    for (const switchOn of [true, false]) {
+      const a = allowance(row({ kind: 'mode', key: 'tm:fable:effort', switchOn }), canOf(['editTechnical', 'editBrandSettings', 'invite']), true)
+      expect(a, String(switchOn)).toEqual({ control: true, effort: true, switch: true })
+    }
   })
   const PERSONAL = Object.keys(EXACT_ROWS).filter(k => EXACT_ROWS[k].scope === 'personal')
   test.prop([fc.constantFrom(...PERSONAL), fc.subarray([...CAN_KEYS]), fc.constantFrom('select', 'text', 'toggle') as fc.Arbitrary<Row['kind']>])(
-    'the Inhouse team gets no control on any personal key (the server refuses them), whatever `can` says; a person does', (key, on, kind) => {
-      const can = canOf(on)
-      expect(allowance(row({ key, kind }), can, true, 'inhouse')).toEqual({ control: false, effort: false, switch: false })
-      for (const role of ['member', 'admin'] as const) expect(allowance(row({ key, kind }), can, true, role).control).toBe(true)
+    'a person gets a control on any personal key, whatever `can` says', (key, on, kind) => {
+      expect(allowance(row({ key, kind }), canOf(on), true).control).toBe(true)
     },
   )
-  test.prop([fc.subarray([...CAN_KEYS])])('the photo row: no upload for the Inhouse team, the upload for a person', on => {
-    const can = canOf(on)
-    expect(allowance(row({ kind: 'photo' }), can, true, 'inhouse').control).toBe(false)
-    for (const role of ['member', 'admin'] as const) expect(allowance(row({ kind: 'photo' }), can, true, role).control).toBe(true)
+  test.prop([fc.subarray([...CAN_KEYS])])('the photo row: the upload is a person\'s', on => {
+    expect(allowance(row({ kind: 'photo' }), canOf(on), true).control).toBe(true)
   })
   test('without me() the demo takes nothing away, and the product allows nothing', () => {
-    expect(allowance(row({ key: 't:tone' }), undefined)).toEqual({ control: true, effort: true, switch: true })
-    expect(allowance(row({ key: 't:tone' }), undefined, true)).toEqual({ control: false, effort: false, switch: false })
+    expect(allowance(row({ key: 'stage' }), undefined)).toEqual({ control: true, effort: true, switch: true })
+    expect(allowance(row({ key: 'stage' }), undefined, true)).toEqual({ control: false, effort: false, switch: false })
   })
 })
 
@@ -61,9 +59,9 @@ describe('nowIs', () => {
 
 describe('pageResources: the pages that read memory', () => {
   test('both Memory pages name memory, so each re-reads it when it opens', () => {
-    expect(pageResources('you-memory', false)).toEqual(['memory'])
-    expect(pageResources('team-memory', false)).toEqual(['memory'])
-    expect(pageResources('team-members', false)).not.toContain('memory')
+    expect(pageResources('you-memory')).toEqual(['memory'])
+    expect(pageResources('team-memory')).toEqual(['memory'])
+    expect(pageResources('team-members')).not.toContain('memory')
   })
 })
 

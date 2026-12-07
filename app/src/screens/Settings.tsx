@@ -2,17 +2,13 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { cn } from '@/lib/utils'
 import { agent, demo } from '../agent'
-import type { SupportGrant } from '../agent'
 import { keepUnitsTogether } from '../agent/clock'
-import { STAGE_TAGS, listState, memberFor, stageLocked, userName } from '../state/derive'
+import { STAGE_TAGS, memberFor, stageLocked, userName } from '../state/derive'
 import { backToSettingsMenu, useCtx, useUi } from '../state/store'
-import { Avatar, Button, EmptyState, Icon, IconButton, InhouseMark, NavItem, PageHeader, SectionHeader, StageTag, Switch, SwitchLook } from '../ui'
+import { Avatar, Button, EmptyState, Icon, IconButton, NavItem, PageHeader, SectionHeader, StageTag, Switch, SwitchLook } from '../ui'
 import { Confirm, SearchBox, Select, TAP } from '../ui/fields'
 import { Badge } from '@/components/ui/badge'
-import { GRANT_HOURS } from '../../shared/contract/keys'
 import { LoadError } from '../ui/retry'
-import { NotRead } from '../ui/list-state'
-import { gateOf } from './list-gate'
 import { InviteDialog } from './settings/InviteDialog'
 import { Permissions } from './settings/Permissions'
 import { Ceiling } from './settings/Ceiling'
@@ -60,7 +56,7 @@ function PhotoControl({ personId, locked }: { personId: string; locked: boolean 
 }
 
 const RESOURCE_NAMES: Record<string, string> = {
-  members: 'the team', rules: 'the approval rules', audit: 'the audit log', grants: 'who can get in', memory: 'what your Inhouse agent remembers',
+  members: 'the team', rules: 'the approval rules', audit: 'the audit log', memory: 'what your Inhouse agent remembers',
 }
 
 /** A question waiting before a setting is saved. */
@@ -119,31 +115,9 @@ function descNode(desc: string) {
   return keepUnitsTogether(desc).replaceAll(' \u00b7 ', '\u00a0\u00b7 ')
 }
 
-/** Gives, and ends, the Inhouse team's access (BD7): none, live until a time, or ended; Grant for 1, 4, 24 or 72 hours; End now. */
-function GrantControl({ row, grant }: { row: Row; grant: SupportGrant | null }) {
-  const [hours, setHours] = useState('24 hours')
-  const label = (h: number) => `${h} ${h === 1 ? 'hour' : 'hours'}`
-  // One request at a time: a second click while Grant or End now is saving does nothing.
-  const [busy, setBusy] = useState(false)
-  const run = useRef(single((start: () => Promise<unknown>) => { const p = start(); tell(p); return p }, setBusy)).current
-  return (
-    <div className="flex flex-wrap items-center justify-end gap-2.5">
-      <span className="text-base text-foreground-2">{row.value}</span>
-      {grant?.live
-        ? <Button variant="outline" size="lg" disabled={busy} onClick={() => run(() => agent.endSupportGrant(grant.id))}>End now</Button>
-        : (
-          <>
-            <Select label="Give access for" value={hours} options={GRANT_HOURS.map(label)} onChange={setHours} minWidth={110} />
-            <Button variant="outline" size="lg" disabled={busy} onClick={() => run(() => agent.grantSupport(GRANT_HOURS.find(h => label(h) === hours)!))}>Grant</Button>
-          </>
-        )}
-    </div>
-  )
-}
-
-function Control({ row, locked, on, onToggle, onAsk, readOnly, denied, effortOk, switchOk, grant, caption }: { row: Row; locked: boolean; on: boolean; onToggle: () => void; onAsk: (a: Ask) => void; readOnly: boolean; denied: boolean; effortOk: boolean; switchOk: boolean; grant: SupportGrant | null; caption?: string }) {
+function Control({ row, locked, on, onToggle, onAsk, readOnly, denied, effortOk, switchOk, caption }: { row: Row; locked: boolean; on: boolean; onToggle: () => void; onAsk: (a: Ask) => void; readOnly: boolean; denied: boolean; effortOk: boolean; switchOk: boolean; caption?: string }) {
   // A button, action or photo upload the person's role doesn't allow isn't offered (S5).
-  if (denied && (row.kind === 'button' || row.kind === 'grant' || row.kind === 'photo')) return null
+  if (denied && (row.kind === 'button' || row.kind === 'photo')) return null
   // A team setting on a phone is read, not changed: its value shows as text under the description (see ReadValue).
   if (readOnly && row.kind !== 'button' && row.kind !== 'photo') return null
   switch (row.kind) {
@@ -173,11 +147,11 @@ function Control({ row, locked, on, onToggle, onAsk, readOnly, denied, effortOk,
     case 'mode':
       return (
         <div className="flex flex-wrap items-center gap-4.5 @xl:flex-nowrap">
-          {/* The visible words are in the name ("How hard it thinks: Smart"), so a voice command by label works. */}
+          {/* The visible words are in the name ("Thinking effort: Smart"), so a voice command by label works. */}
           <div className="flex flex-col gap-1.5">
             {/* Below the card's @xl width the rows wrap and the section's top caption is hidden, so the first picker carries it. */}
             {caption && <span className="text-xs text-muted-foreground @xl:hidden">{caption}</span>}
-            <Select label={`How hard it thinks: ${row.title}`} value={row.value} options={row.options ?? []} onChange={v => tell(agent.setSetting(row.key!, v), row)} disabled={!effortOk} />
+            <Select label={`Thinking effort: ${row.title}`} value={row.value} options={row.options ?? []} onChange={v => tell(agent.setSetting(row.key!, v), row)} disabled={!effortOk} />
           </div>
           {/* The switch's visible label: whether the team can use this model. */}
           <span className="inline-flex h-9.5 items-center gap-2">
@@ -186,16 +160,10 @@ function Control({ row, locked, on, onToggle, onAsk, readOnly, denied, effortOk,
           </span>
         </div>
       )
-    case 'grant':
-      return <GrantControl row={row} grant={grant} />
     case 'photo':
       return <PhotoControl personId={row.avatar!.who} locked={locked} />
   }
 }
-
-/** The Inhouse team's mark, round and the size of a person's avatar, for a line the team wrote. */
-const isTeam = (who: string) => who.includes('Inhouse team')
-const TeamMark = () => <span aria-hidden="true" className="flex size-9 items-center justify-center rounded-full bg-fill"><InhouseMark size={16} /></span>
 
 /** Saves a file from the browser. */
 function download(file: string, text: string, type: string) {
@@ -216,14 +184,12 @@ export function Settings() {
   const [inviting, setInviting] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
   const more = useRef(single((list: 'audit' | 'members') => agent.loadMore(list), setLoadingMore)).current
-  // The grant (route 16) is for an Admin and the Inhouse team, in the demo too (its "View as" Member has none). Until `me()` loads there is none.
-  const showGrant = !!me && (me.can.grantSupport || me.role === 'inhouse')
   const contentRef = useRef<HTMLDivElement>(null)
   const [ask, setAsk] = useState<Ask | null>(null)
   // A "Saved" still waiting for typing to stop doesn't follow the person off the page.
   useEffect(() => () => clearTimeout(savedTimer), [])
   // A Memory page re-reads memory when it opens: what the agent saved since the app started isn't in the first read.
-  const readsMemory = pageResources(setTab, false).includes('memory')
+  const readsMemory = pageResources(setTab).includes('memory')
   useEffect(() => { if (readsMemory) agent.refreshMemory().catch(() => undefined) }, [readsMemory, setTab])
   // Team memory reads what waits for an OK when it opens, for someone who may approve. Unread (or refused): no section.
   const approves = setTab === 'team-memory' && !!me?.can.approveMemory
@@ -252,7 +218,7 @@ export function Settings() {
     contentRef.current.scrollTop = positions.current.get(setTab) ?? 0
   }, [setTab, phone])
 
-  // The Slack notices page reads its channels while it's open; an Admin or the Inhouse team also reads the picker.
+  // The Slack notices page reads its channels while it's open; an Admin also reads the picker.
   const notify = useNotifyChannels(setTab === 'team-slack' && hasSlack(data.tools), mayEditNotify(me?.can))
   const pick = (k: string) => ui.patch({ setTab: k, setMenu: false })
   const { theme, setTheme } = useTheme()
@@ -263,25 +229,21 @@ export function Settings() {
     agent: st, data,
     spent: usage.total,
     phone,
-    openTeam: ui.openTeam, openPop: ui.openPop, openSettings: ui.openSettings, newChat: ui.newChat,
+    openPop: ui.openPop, openSettings: ui.openSettings, newChat: ui.newChat,
     goSkills: () => ui.go('skills'),
     togglePause: ui.togglePause,
     theme, setTheme,
     toast: (text, ms, icon) => ui.showToast(text, { ms, icon }),
     forget: key => {
       agent.forgetMemory(key, true)
-      ui.showToast('Forgotten. Your Inhouse agent will no longer use this.', { undo: () => { agent.forgetMemory(key, false); ui.clearToast() } })
+      ui.showToast("Forgotten. Your Inhouse agent won't use this any more.", { undo: () => { agent.forgetMemory(key, false); ui.clearToast() } })
     },
     download,
     setRole: (id, role) => { tell(agent.setMemberRole(id, role)) },
-    setSupport: (on, grantId) => { tell(on ? agent.grantSupport(24) : agent.endSupportGrant(grantId ?? '')) },
     me,
     invite: () => setInviting(true),
     removeMember: id => { agent.removeMember(id).catch((e: unknown) => { tell(Promise.reject(e)) }) },
-    // The demo keeps its one switch for Inhouse team access (Data and access looks as it always did); the product shows the grant.
-    grantUi: demo === null,
     product: demo === null,
-    showGrant,
     loadingMore,
     loadMore: list => { more(list) },
     exportFromServer: agent.auditExportUrl() ? () => { window.location.assign(agent.auditExportUrl()!) } : null,
@@ -337,11 +299,11 @@ export function Settings() {
                 {lockedForMe && (
                   <Tooltip>
                     <TooltipTrigger asChild>
-                      <button type="button" aria-label="Admins change these" className="flex rounded-xs text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                      <button type="button" aria-label="Only admins can change these. Ask an admin." className="flex rounded-xs text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                         <Icon name="lock" size={14} />
                       </button>
                     </TooltipTrigger>
-                    <TooltipContent>Admins change these</TooltipContent>
+                    <TooltipContent>Only admins can change these. Ask an admin.</TooltipContent>
                   </Tooltip>
                 )}
               </div>
@@ -372,17 +334,12 @@ export function Settings() {
               </div>
             )
             : <PageHeader title={page.title} className="mb-1" />}
-          {pageResources(setTab, showGrant).filter(k => data.resources[k].status === 'error').map(k => (
+          {pageResources(setTab).filter(k => data.resources[k].status === 'error').map(k => (
             <LoadError key={k} what={RESOURCE_NAMES[k] ?? k} error={data.resources[k].error} onRetry={() => { agent.retry(k).catch(() => undefined) }} />
           ))}
-          {/* A list the Inhouse team's client didn't read says so, never the brand's empty words. */}
-          {pageResources(setTab, showGrant).filter(k => listState(data, k) === 'not-read').map(k => {
-            const gate = gateOf(data, k)
-            return <NotRead key={k} onLoad={gate.onLoad} />
-          })}
           {hidesControls && (
             <p role="note" className="mt-3 flex items-center gap-2 text-sm text-foreground-3">
-              <Icon name="desktop_windows" size={16} className="flex-none" />Change these on a computer.
+              <Icon name="desktop_windows" size={16} className="flex-none" />Open Inhouse on a computer to change these settings.
             </p>
           )}
           {/* Always allowed draws itself (content.ts names it for the search). */}
@@ -390,7 +347,7 @@ export function Settings() {
           {/* What the agent can do draws itself too. */}
           {setTab === 'team-ceiling' && <Ceiling />}
           {page.sections.filter(sec => sec.rows.length > 0 || sec.empty || sec.websites || sec.spend).map((sec, si) => sec.spend ? <SpendBar key={`${si}|${sec.label}`} info={sec.spend} /> : sec.websites ? (
-            <WebsiteList key={`${si}|${sec.label}`} saved={sec.websites.saved} open={sec.websites.open} editable={mayEditWebsites(me?.can, demo === null, me?.role)} />
+            <WebsiteList key={`${si}|${sec.label}`} saved={sec.websites.saved} open={sec.websites.open} editable={mayEditWebsites(me?.can, demo === null)} />
           ) : (
             <section key={`${si}|${sec.label}`} className={sec.label ? undefined : 'mt-4.5'}>
               {sec.label && <SectionHeader title={sec.label} className="mt-6 mb-2.5" />}
@@ -407,15 +364,15 @@ export function Settings() {
                 {readOnly && sec.caption && <div className="pt-4 text-xs text-muted-foreground">{sec.caption}</div>}
                 {sec.rows.map((row, i) => {
                   const locked = stageLocked(ctx, row.need)
-                  const on = !locked && (row.on ?? st.toggles[row.key ?? ''] ?? row.def ?? false)
+                  const on = !locked && (st.toggles[row.key ?? ''] ?? row.def ?? false)
                   // A value shown as text (a team page on a phone) sits under the description, in the title's column.
-                  const al = allowance(row, me?.can, demo === null, me?.role)
+                  const al = allowance(row, me?.can, demo === null)
                   const denied = !al.control
                   const asText = (readOnly || denied) && row.kind !== 'button' && row.kind !== 'photo'
                   return (
                     <div key={`${row.title}|${i}`} className={cn('flex gap-x-6 gap-y-3 py-4', asText ? 'items-start' : 'flex-wrap items-center', row.kind === 'mode' && '@xl:flex-nowrap', i > 0 && 'border-t border-divider')}>
                       <div className={cn('flex min-w-0 grow items-center gap-3.5', asText ? 'basis-0' : 'basis-65')}>
-                        {row.avatar?.at === 'row' && (memberFor(data, row.avatar.who, userName(ctx)) || isTeam(row.avatar.who)) && <span className={cn('flex flex-none', locked && 'grayscale')}>{isTeam(row.avatar.who) ? <TeamMark /> : <Avatar who={row.avatar.who} size={row.kind === 'photo' ? 48 : 36} />}</span>}
+                        {row.avatar?.at === 'row' && memberFor(data, row.avatar.who, userName(ctx)) && <span className={cn('flex flex-none', locked && 'grayscale')}><Avatar who={row.avatar.who} size={row.kind === 'photo' ? 48 : 36} /></span>}
                         <div className="min-w-0 flex-1">
                           <div className={`flex items-center gap-2 text-md font-strong ${locked ? 'text-foreground-3' : ''}`}>{row.title}{locked && <StageTag tag={STAGE_TAGS[row.need]} />}</div>
                           {row.desc && <div className="mt-0.5 text-sm text-pretty text-muted-foreground">{descNode(row.desc)}</div>}
@@ -423,7 +380,7 @@ export function Settings() {
                         </div>
                       </div>
                       {row.avatar?.at === 'control' && memberFor(data, row.avatar.who, userName(ctx)) && <span className={cn('flex flex-none', locked && 'grayscale')}><Avatar who={row.avatar.who} size={28} fontSize={11} /></span>}
-                      <Control readOnly={readOnly || denied} denied={denied} effortOk={al.effort} switchOk={al.switch} grant={data.people.supportGrant} row={row} locked={locked} on={on} onToggle={() => (row.toggle ? row.toggle(!on) : tell(agent.setToggle(row.key!, !on), row))} onAsk={setAsk} caption={i === 0 && !readOnly ? sec.caption : undefined} />
+                      <Control readOnly={readOnly || denied} denied={denied} effortOk={al.effort} switchOk={al.switch} row={row} locked={locked} on={on} onToggle={() => tell(agent.setToggle(row.key!, !on), row)} onAsk={setAsk} caption={i === 0 && !readOnly ? sec.caption : undefined} />
                       {row.also && !denied && <Button variant="outline" size="lg" aria-label={row.also.ariaLabel} disabled={row.busy} onClick={() => (row.also!.ask ? setAsk({ ...row.also!.ask, go: row.also!.go }) : row.also!.go())}>{row.also.label}</Button>}
                       {row.remove && showsRemove(row, me?.can) && !readOnly && <Button variant="outline" size="lg" aria-label={row.remove.label} onClick={() => setAsk({ title: row.remove!.title, text: row.remove!.text, action: row.remove!.action, go: row.remove!.go })}>Remove</Button>}
                     </div>
@@ -436,7 +393,7 @@ export function Settings() {
         </div>
       </div>
       )}
-      {inviting && <InviteDialog onClose={() => setInviting(false)} memberOnly={me?.role === 'inhouse'} />}
+      {inviting && <InviteDialog onClose={() => setInviting(false)} />}
       {ask && !ask.gives && (
         <Confirm label={ask.title} title={ask.title} action={ask.action} onCancel={() => setAsk(null)} onConfirm={() => { ask.go(); setAsk(null) }}>
           {ask.text}

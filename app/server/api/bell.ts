@@ -1,5 +1,4 @@
-// Routes 60 and 61: the bell. `personal` rows for a Member or an Admin; the Inhouse team has no bell, and
-// the matrix keeps it off. The notices a person may see are the store's rule (server/notices/read.ts).
+// Routes 60 and 61: the bell. `personal` rows for a Member or an Admin. The notices a person may see are the store's rule (server/notices/read.ts).
 import { NotificationsListSchema, NotificationsReadInputSchema } from '../../shared/contract/notifications.ts'
 import { apiJson } from '../http.ts'
 import { readBody, readQuery, storesOf } from '../db/handler-kit.ts'

@@ -6,28 +6,24 @@
 // with no gap and no repeat; two tabs sending into one chat give one `starting` turn and one `queued` turn, one run, and one
 // ordered stream in which the second turn starts only after the first finished; a reconnect that attaches from the last seq it saw
 // gets the rest, so the two sockets' frames together are one gapless sequence; removing a member closes their socket with
-// 4401 and ending a support grant closes the Inhouse socket with 4403. Grant expiry is not tested here: the shortest grant is
-// an hour and a deployed build has no clock to move; W1's unit tests cover the expiry task.
+// 4401; an upgrade sent to any host but the app's is 401 (one app, one host).
 import { expect, test } from '@playwright/test'
-import { actor, appOrigin, call, endLiveGrants, expectError, mint, newIdentity, personActor } from './kit.ts'
+import { actor, appOrigin, call, expectError, mint, newIdentity, OTHER_AUD, personActor } from './kit.ts'
 import { Tab, contiguousFrom, createChat, needsContainer, send, sendTurn, answerOf } from './chat-kit.ts'
 
 const dana = actor('memberA')
 const admin = actor('admin')
-const inhouse = actor('inhouse')
 test.describe.configure({ mode: 'serial' })
 
 const UPGRADE = { Upgrade: 'websocket', Connection: 'Upgrade', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==' }
 
-test.beforeAll(async ({ request }) => { await endLiveGrants(request) })
-test.afterAll(async ({ request }) => { await endLiveGrants(request) })
 
 test('the upgrade without a valid JWT is 401, and with a wrong Origin 403', async ({ request }) => {
-  expectError(await call(request, dana, 'GET', '/api/socket?v=1', { headers: UPGRADE, token: null, origin: appOrigin('brand') }), 401, 'unauthorized')
-  expectError(await call(request, dana, 'GET', '/api/socket?v=1', { headers: UPGRADE, token: 'not-a-jwt', origin: appOrigin('brand') }), 401, 'unauthorized')
+  expectError(await call(request, dana, 'GET', '/api/socket?v=1', { headers: UPGRADE, token: null, origin: appOrigin() }), 401, 'unauthorized')
+  expectError(await call(request, dana, 'GET', '/api/socket?v=1', { headers: UPGRADE, token: 'not-a-jwt', origin: appOrigin() }), 401, 'unauthorized')
   // A token for another application's audience is no sign-in here.
-  expectError(await call(request, dana, 'GET', '/api/socket?v=1', { headers: UPGRADE, token: await mint(dana, { aud: 'some-other-application' }), origin: appOrigin('brand') }), 401, 'unauthorized')
-  for (const origin of ['https://evil.example.test', 'http://brand.localhost.evil.test', appOrigin('inhouse')]) {
+  expectError(await call(request, dana, 'GET', '/api/socket?v=1', { headers: UPGRADE, token: await mint(dana, { aud: OTHER_AUD }), origin: appOrigin() }), 401, 'unauthorized')
+  for (const origin of ['https://evil.example.test', 'http://brand.localhost.evil.test']) {
     expectError(await call(request, dana, 'GET', '/api/socket?v=1', { headers: UPGRADE, origin }), 403, 'forbidden', 'bad_origin')
   }
   // No Origin on an upgrade is refused too.
@@ -147,16 +143,10 @@ test('removing a member closes their socket with 4401', async ({ request }) => {
   await expect(Tab.open(personActor(who))).rejects.toThrow('the socket did not open')
 })
 
-test('ending a support grant closes the Inhouse socket with 4403', async ({ request }) => {
-  const grant = await call(request, admin, 'POST', '/api/grants', { json: { hours: 1 } })
-  expect(grant.status, grant.text).toBe(201)
-  const tab = await Tab.open(inhouse)
-  const ended = await call(request, admin, 'POST', `/api/grants/${grant.json.id}/end`, { json: { ifRev: grant.json.rev } })
-  expect(ended.status, ended.text).toBe(200)
-  await tab.until(() => tab.closed !== null, 'the socket to close')
-  expect(tab.closed!.code).toBe(4403)
-  // Without a grant the Inhouse team gets no socket.
-  await expect(Tab.open(inhouse)).rejects.toThrow('the socket did not open')
+test('an upgrade sent to any host but the app\'s is 401, even with that host\'s own Origin (one app, one host)', async ({ request }) => {
+  test.skip(!!process.env.E2E_TEST_BUILD_REMOTE, 'a deployed test build has no second hostname reaching the same Worker (workers_dev off); proven by the local test-build suite')
+  const other = `http://127.0.0.1:${new URL(appOrigin()).port}`
+  expectError(await call(request, dana, 'GET', '/api/socket?v=1', { headers: UPGRADE, to: other, origin: other }), 401, 'unauthorized')
 })
 
 async function currentRev(request: Parameters<typeof call>[0], id: string): Promise<number> {

@@ -1,8 +1,8 @@
 # Inhouse
 
-Inhouse is a web app for a brand's team to work with an AI agent: Today, Library, Approvals, Routines, Activity, Tools, Skills, Usage and Settings, plus chats, at the stages Watch, Act and Run.
+Inhouse is a web app for a brand's team to work with an AI agent: Today, Library, Approvals, Routines, Activity, Tools, Skills, Usage and Settings, plus chats.
 
-This is phase 1. It runs on invented sample data through a deterministic mock agent, so nothing real is connected. Every screen reads through one `AgentClient` interface, so a real agent can replace the mock later.
+This repo ships two builds. The demo runs on invented sample data through a deterministic mock agent, so nothing real is connected. The product runs on a Cloudflare Worker with Durable Objects, D1 and R2, a container runner for the agent and an isolated connector hub. Each brand has one host and one sign-in, and a person is a Member or an Admin ([decision 0032](docs/decisions/0032-one-door-two-roles.md)). Every screen reads through one `AgentClient` interface: a mock in the demo, an HTTP client in the product.
 
 The code lives in [`app/`](app/). Its [README](app/README.md) covers the architecture, the mock agent and the UI regression suite.
 

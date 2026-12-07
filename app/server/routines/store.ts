@@ -9,7 +9,7 @@ import type { AuditArgs } from '../../shared/contract/audit.ts'
 import type { RoutineRunOutcome } from '../../shared/contract/routines.ts'
 import { recordActivity } from '../activity/store.ts'
 import type { ActivityTemplateId } from '../activity/templates.ts'
-import { writeStamp } from '../db/ids.ts'
+import { SYSTEM_MEMBER_ID, writeStamp } from '../db/ids.ts'
 import { revokeRoutineGrantsStmts } from '../permissions/grants.ts'
 import { brandFacts, submitSettings } from './brand.ts'
 import type { BrandFacts } from './brand.ts'
@@ -26,11 +26,6 @@ export interface At {
   actorId: string
   requestId: string
   nowMs: number
-  /**
-   * The Inhouse team's grant id: Inhouse may change any routine while that grant is live, checked again inside the
-   * write's statement (the matrix's check ran before the handler, and a grant can end in between).
-   */
-  inhouseGrant?: string
 }
 
 type Gate = { sql: string; params: (string | number)[] }
@@ -61,11 +56,10 @@ const endRoutineGrants = (db: D1Database, id: string, stamp: string, reason: 'ro
 const personLine = (db: D1Database, template: ActivityTemplateId, at: At, key: string, guard?: Gate) =>
   recordActivity(db, { template, fields: {}, kind: 'change', actorId: at.actorId, atMs: at.nowMs }, { source: 'routine', key }, guard)
 
-/** The Inhouse team under a grant, the creator, or an active Admin, inside the statement. Params: `manageParams(at)`. */
-const MAY_MANAGE = `(EXISTS (SELECT 1 FROM support_grants WHERE id = ? AND ended_at_ms IS NULL AND ends_at_ms > ?) OR creator_id = ?
+/** The creator, or an active Admin, inside the statement. Params: `manageParams(at)`. */
+const MAY_MANAGE = `(creator_id = ?
   OR EXISTS (SELECT 1 FROM members WHERE id = ? AND kind = 'person' AND role = 'admin' AND status = 'active'))`
-/** No grant names the empty id, so a person's write never passes the grant arm. */
-const manageParams = (at: At): (string | number)[] => [at.inhouseGrant ?? '', at.nowMs, at.actorId, at.actorId]
+const manageParams = (at: At): string[] => [at.actorId, at.actorId]
 
 /** The row a write's `RETURNING *` gave back: no read after the commit, so a committed write never answers an error. */
 function written(r: D1Result, what: string): RoutineRow {
@@ -77,12 +71,11 @@ function written(r: D1Result, what: string): RoutineRow {
 export const readRoutine = (db: D1Database, id: string): Promise<RoutineRow | null> =>
   db.prepare('SELECT * FROM routines WHERE id = ?').bind(id).first<RoutineRow>()
 
-export async function mayManage(db: D1Database, r: RoutineRow, at: Pick<At, 'actorId' | 'inhouseGrant' | 'nowMs'>): Promise<boolean> {
+export async function mayManage(db: D1Database, r: RoutineRow, at: Pick<At, 'actorId'>): Promise<boolean> {
   if (r.creator_id === at.actorId) return true
   return (await db.prepare(
-    `SELECT 1 AS ok WHERE EXISTS (SELECT 1 FROM support_grants WHERE id = ? AND ended_at_ms IS NULL AND ends_at_ms > ?)
-      OR EXISTS (SELECT 1 FROM members WHERE id = ? AND kind = 'person' AND role = 'admin' AND status = 'active')`,
-  ).bind(at.inhouseGrant ?? '', at.nowMs, at.actorId).first()) !== null
+    "SELECT 1 AS ok WHERE EXISTS (SELECT 1 FROM members WHERE id = ? AND kind = 'person' AND role = 'admin' AND status = 'active')",
+  ).bind(at.actorId).first()) !== null
 }
 
 export type WriteOutcome = { ok: RoutineRow } | { conflict: RoutineRow } | { refused: 'not_found' | 'not_allowed' | 'routine_limit' }
@@ -284,7 +277,7 @@ export function resultWords(s: Pick<SlotRow, 'state' | 'result_text' | 'failure'
     case 'missed': return 'It missed its time'
     // `stage`: only a row from before the stage was retired; no slot is skipped for the stage any more. Its words name no stage.
     case 'skipped': return s.reason === 'disabled' ? 'It was off at its time' : s.reason === 'stage' ? "It wasn't available yet" : 'It was skipped'
-    case 'refused': return s.reason === 'paused' ? 'Your agent was paused' : s.reason === 'cap_reached' ? 'The spending cap was reached' : "It couldn't start"
+    case 'refused': return s.reason === 'paused' ? 'Your Inhouse agent was paused' : s.reason === 'cap_reached' ? 'The spending limit was reached' : "It couldn't start"
   }
 }
 
@@ -303,7 +296,7 @@ export function runOutcome(s: Pick<SlotRow, 'state' | 'failure' | 'outcome' | 'r
 }
 
 /** The fields of a slot route 86 reads. */
-export type RunSlot = Pick<SlotRow, 'kind' | 'state' | 'reason' | 'due_at_ms' | 'started_at_ms' | 'run_id' | 'outcome' | 'failure' | 'result_text'>
+export type RunSlot = Pick<SlotRow, 'kind' | 'state' | 'reason' | 'due_at_ms' | 'started_at_ms' | 'run_id' | 'outcome' | 'failure' | 'result_text' | 'creator_id'>
 
 /**
  * Route 86's read: a routine's own slots, newest first (`(local_date, claimed_at_ms)`, as 0200 orders them), at most
@@ -315,7 +308,7 @@ export async function routineRuns(db: D1Database, id: string, limit: number): Pr
   const [routine, slots] = await db.batch<RunSlot | { ok: number }>([
     db.prepare('SELECT 1 AS ok FROM routines WHERE id = ? AND deleted_at_ms IS NULL').bind(id),
     db.prepare(
-      `SELECT kind, state, reason, due_at_ms, started_at_ms, run_id, outcome, failure, result_text FROM routine_slots
+      `SELECT kind, state, reason, due_at_ms, started_at_ms, run_id, outcome, failure, result_text, creator_id FROM routine_slots
         WHERE routine_id = ? ORDER BY local_date DESC, claimed_at_ms DESC, slot_key DESC LIMIT ?`,
     ).bind(id, limit),
   ])
@@ -357,14 +350,24 @@ export async function allRoutines(db: D1Database): Promise<{ live: ListedRoutine
   return { live: live.results, deleted: deleted.results }
 }
 
-/** Whether a run or turn id is a routine run's: its slot names it and its chat is the routine principal's (route 33). */
-export async function isRoutineRun(db: D1Database, id: string): Promise<boolean> {
-  const hit = await db.prepare(
-    `SELECT 1 AS ok FROM routine_slots s JOIN chats c ON c.id = s.chat_id
+/**
+ * The creator of the routine a run or turn id ran for, when the id is a routine run's: its slot names it and its chat is
+ * the routine principal's (route 33). Null for any other id.
+ */
+export async function routineRunCreator(db: D1Database, id: string): Promise<string | null> {
+  return db.prepare(
+    `SELECT s.creator_id FROM routine_slots s JOIN chats c ON c.id = s.chat_id
       WHERE c.owner_id = 'm_system' AND (s.run_id = ? OR s.turn_id = ?) LIMIT 1`,
-  ).bind(id, id).first()
-  return hit !== null
+  ).bind(id, id).first<string>('creator_id')
 }
+
+/**
+ * Who may read a routine run's trace (one door): a person's routine's run, its creator only; a system routine's run
+ * (created by the routine principal, so its chat holds no person's words), an Admin. Route 33 and route 86's Steps
+ * link both follow it.
+ */
+export const mayReadRoutineTrace = (creatorId: string, reader: { memberId: string; admin: boolean }): boolean =>
+  creatorId === SYSTEM_MEMBER_ID ? reader.admin : creatorId === reader.memberId
 
 type LastFields = Pick<ListedRoutine, 'last_state' | 'last_ended_at_ms' | 'last_result_text' | 'last_failure' | 'last_outcome' | 'last_reason'>
 const NO_LAST: LastFields = { last_state: null, last_ended_at_ms: null, last_result_text: null, last_failure: null, last_outcome: null, last_reason: null }
@@ -404,7 +407,7 @@ export function routineStore({ db }: { db: D1Database }) {
     runNow: (id: string, clientKey: string, at: At) => runNow(db, id, clientKey, at),
     remove: (id: string, ifRev: number, at: At) => withLast(db, id, () => deleteRoutine(db, id, ifRev, at)),
     restore: (id: string, ifRev: number, at: At) => withLast(db, id, () => restoreRoutine(db, id, ifRev, at)),
-    isRoutineRun: (id: string) => isRoutineRun(db, id),
+    routineRunCreator: (id: string) => routineRunCreator(db, id),
     runs: (id: string, limit: number) => routineRuns(db, id, limit),
   }
 }

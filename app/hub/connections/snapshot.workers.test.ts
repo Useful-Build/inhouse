@@ -10,13 +10,13 @@ import { HOSTS } from '../../test/upstreams/mcp/wire'
 const server: CallerScope = { kind: 'server', job: 'test', requestId: 'req-h' }
 type Method = (scope: CallerScope, req?: unknown) => Promise<HubResult<unknown>>
 const connect = (exports as unknown as Record<'ConnectGateway', Record<string, Method>>).ConnectGateway
-const actor = { kind: 'inhouse', memberId: 'mem_test_h' }
+const actor = { memberId: 'mem_test_h' }
 const OPEN = `https://${HOSTS.modern}/open/mcp`
 const binding = { transport: 'https', path: 'none', destinations: { mcp: OPEN, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }, settings: {} }
 
 describe('routes 168 and 169 through the gateway', () => {
   it('the stored snapshot, a confirm, a stale confirm refused, and the sync\'s read', async () => {
-    expect((await connect.prepareConnection!(server, { actor, slug: 'wksnap', adminMaySignIn: false, binding })).ok).toBe(true)
+    expect((await connect.prepareConnection!(server, { actor, slug: 'wksnap', binding })).ok).toBe(true)
     const ref = { actor, accountId: 'mcp:wksnap' }
     const first = (await connect.listConnectionTools!(server, ref)) as HubResult<ConnectionTools>
     expect(first.ok).toBe(true)

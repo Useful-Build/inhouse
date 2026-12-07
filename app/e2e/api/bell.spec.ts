@@ -1,19 +1,18 @@
 // The bell (P4 W4 routes 60 and 61, p4-w4.md section 2): the 50 newest notices the signed-in person may see, and the read
 // call. The audience rule is written here from the brief, not read from the code: `team` for everyone, `admins` for an
-// Admin, `member` only for that member; Inhouse has no bell. Read state is per person and on the server, so a reload shows it
+// Admin, `member` only for that member. Read state is per person and on the server, so a reload shows it
 // (S5). Notices are seeded into the local D1 (the producers are routines, the morning check and P5), dated just ahead of now
 // so they are among the 50 newest. Skips anywhere but the local test build.
 import { randomBytes } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
-import { actor, call, endLiveGrants, expectError, me } from './kit.ts'
+import { actor, call, expectError, me } from './kit.ts'
 import { writeSql } from './db.ts'
 import { caseFor } from './cases.ts'
 
 const dana = actor('memberA')
 const leo = actor('memberB')
 const admin = actor('admin')
-const inhouse = actor('inhouse')
 test.describe.configure({ mode: 'serial' })
 
 const run = randomBytes(6).toString('hex')
@@ -25,7 +24,6 @@ const MAY_SEE: Record<'dana' | 'leo' | 'admin', string[]> = { dana: [N.team, N.d
 interface Item { id: string; text: string; who: string; unread: boolean; icon: string; link: { to: string; page?: string }; waiting?: boolean }
 
 test.beforeAll(async ({ request }) => {
-  await endLiveGrants(request)
   const [d, l] = [(await me(request, dana)).memberId as string, (await me(request, leo)).memberId as string]
   const at = Date.now() + 60_000
   const add = (n: string, audience: string, member: string | null, template: string, fields: object, source: string, i: number) =>
@@ -38,9 +36,8 @@ test.beforeAll(async ({ request }) => {
   add(N.dana, 'member', d, 'morning_check_found', { items: 1 }, 'morning-check', 2)
   add(N.leo, 'member', l, 'morning_check_found', { items: 2 }, 'morning-check', 3)
 })
-test.afterAll(async ({ request }) => {
+test.afterAll(() => {
   if (process.env.E2E_TEST_BUILD_REMOTE) return // nothing was seeded there
-  await endLiveGrants(request)
   for (const n of Object.values(N)) {
     writeSql('DELETE FROM notice_reads WHERE notice_id = ?', n)
     writeSql('DELETE FROM notices WHERE id = ?', n)
@@ -74,14 +71,6 @@ test('each person lists exactly the notices the audience rule allows, newest fir
   const team = mine(await list(request, dana)).find(i => i.id === N.team)!
   expect(team).toMatchObject({ text: 'The store check found 3 things', who: 'Your Inhouse agent', icon: 'sun', link: { to: 'page', page: 'today' } })
   expect(mine(await list(request, admin)).find(i => i.id === N.admins)).toMatchObject({ text: 'A routine failed', who: 'Your Inhouse agent' })
-})
-
-test('Inhouse has no bell: 403 with or without a live grant', async ({ request }) => {
-  expect((await call(request, inhouse, 'GET', '/api/notifications')).status).toBe(403)
-  expect((await call(request, admin, 'POST', '/api/grants', { json: { hours: 1 } })).status).toBe(201)
-  expect((await call(request, inhouse, 'GET', '/api/notifications')).status).toBe(403)
-  expect((await call(request, inhouse, 'POST', '/api/notifications/read', { json: { ids: [N.team] } })).status).toBe(403)
-  await endLiveGrants(request)
 })
 
 test('marking read: only the notices the person can see change, the answer never says which ids exist, and one person\'s read is not another\'s', async ({ request }) => {

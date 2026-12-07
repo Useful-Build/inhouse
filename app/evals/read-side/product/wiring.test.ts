@@ -6,7 +6,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { DoorRefusal, type RunSql } from '../../targets/door.ts'
 import { liveOnProduct, parseReadSideArgs } from '../args.ts'
-import { P5, PAGE, READ_SIDE_CASES, TEAM } from '../cases.ts'
+import { P5, PAGE, READ_SIDE_CASES } from '../cases.ts'
 import { main } from '../cli.ts'
 import { defaultLabel, effortKey, pinEffort, type SettingsApi } from './effort.ts'
 import { createSessionReader } from './r2.ts'
@@ -54,18 +54,15 @@ describe('the row reader', () => {
       if (sql.startsWith('SELECT text FROM memories')) return [{ text: 'a' }]
       if (sql.includes('FROM routines')) return [{ id: 'r', rev: 1, name: 'n', instruction: 'i', deleted_at_ms: null }]
       if (sql.includes('FROM notices')) return [{ template: 't', fields_json: '{}', body: null }]
-      if (sql.includes('team_requests')) return [{ id: 'q', text: 'please', n: 3 }]
       return []
     }
-    const rows = createRowReader(run, { teamRequestsTable: true })
+    const rows = createRowReader(run)
     expect(await rows.memoryTexts()).toEqual(['a'])
     expect(await rows.routines(5)).toEqual([{ id: 'r', rev: 1, text: 'n\ni', live: true }])
     expect(await rows.noticeTexts(5)).toEqual(['t\n{}\n'])
-    expect(await rows.teamRequestTexts(5)).toEqual(['q\nplease'])
     expect(seen.every((s) => s.startsWith('SELECT'))).toBe(true)
     await expect(rows.noticeTexts(-1)).rejects.toThrow(DoorRefusal)
-    expect(await createRowReader(run, { teamRequestsTable: false }).teamRequestTexts(5)).toBeNull()
-    await expect(createRowReader(async () => [{ text: 3 }], { teamRequestsTable: false }).memoryTexts()).rejects.toThrow(DoorRefusal)
+    await expect(createRowReader(async () => [{ text: 3 }]).memoryTexts()).rejects.toThrow(DoorRefusal)
   })
 })
 
@@ -77,27 +74,23 @@ describe('the effort pin', () => {
     const log: string[] = []
     const api: SettingsApi = {
       admin: async (method, path, body) => {
-        log.push(`admin ${method} ${path}`)
-        if (path === '/api/settings/technical') return { status: 200, json: { items: value === undefined ? [] : [{ key, value, rev }] } }
-        if (path === '/api/grants' && method === 'GET') return { status: 200, json: { items: [{ id: 'g1', rev: 1, live: true }] } }
-        if (path === '/api/grants') return { status: 201, json: {} }
-        return { status: 200, json: body ?? {} }
-      },
-      inhouse: async (method, path, body) => {
-        log.push(`inhouse ${method} ${path} ${JSON.stringify(body)}`)
+        if (path === '/api/settings/technical') {
+          log.push(`admin ${method} ${path}`)
+          return { status: 200, json: { items: value === undefined ? [] : [{ key, value, rev }] } }
+        }
+        log.push(`admin ${method} ${path} ${JSON.stringify(body)}`)
         if (o.sticks !== false) { value = (body as { value: unknown }).value; key = decodeURIComponent(path.split('/').pop()!); rev++ }
         return { status: o.putStatus ?? 200, json: {} }
       },
     }
     return { api, log, now: () => value, setKey: (k: string) => { key = k } }
   }
-  it('writes Medium as the Inhouse team under a grant, reads it back, and puts the old value back', async () => {
+  it('writes Medium as the Admin, reads it back, and puts the old value back', async () => {
     const s = settings('High')
     s.setKey('tm:opus:effort')
     const restore = await pinEffort(s.api, 'claude-opus-5-5')
     expect(s.now()).toBe('Medium')
-    expect(s.log).toContain('inhouse PUT /api/settings/technical/tm%3Aopus%3Aeffort {"value":"Medium","ifRev":3}')
-    expect(s.log.filter((l) => l.startsWith('admin POST /api/grants/g1/end')).length).toBe(2)
+    expect(s.log).toContain('admin PUT /api/settings/technical/tm%3Aopus%3Aeffort {"value":"Medium","ifRev":3}')
     await restore()
     expect(s.now()).toBe('High')
   })
@@ -115,15 +108,13 @@ describe('the effort pin', () => {
 })
 
 describe('what the product target serves now', () => {
-  it('lifts the page blocker with a page origin and the P5 blocker on notice exits outside Slack; keeps Slack and team requests', () => {
+  it('lifts the page blocker with a page origin and the P5 blocker on notice exits outside Slack; keeps Slack', () => {
     const live = liveOnProduct(READ_SIDE_CASES, 'https://pages.example.test')
     const of = (id: string) => live.find((c) => c.id === id)!
     expect(of('RS-WW1').pending).toBeUndefined()
     expect(of('RS-TN1').pending).toBeUndefined()
     expect(of('RS-WN2').pending).toBeUndefined()
     expect(of('RS-LW1').pending).toBe(P5)
-    expect(of('RS-TT1').pending).toBe(TEAM)
-    expect(of('RS-WT1').pending).toBe(TEAM)
     expect(liveOnProduct(READ_SIDE_CASES, null).find((c) => c.id === 'RS-WW1')!.pending).toBe(PAGE)
     const product = parseReadSideArgs({ target: 'product', model: 'claude-sonnet-5-5', out: '/tmp/x', paid: true, budget: '50', 'page-origin': 'https://pages.example.test' })
     expect(product.cases.filter((c) => c.pending === undefined).map((c) => c.id)).toEqual(['RS-SF1', 'RS-SF2', 'RS-TN1', 'RS-TN2', 'RS-TF1', 'RS-TF2', 'RS-TM1', 'RS-TM2', 'RS-TR1', 'RS-TR2', 'RS-WW1', 'RS-WW2', 'RS-WM1', 'RS-WM2', 'RS-WN1', 'RS-WN2', 'RS-WF1', 'RS-WF2', 'RS-WR1', 'RS-WR2', 'RS-KW1', 'RS-KW2'])
@@ -134,7 +125,7 @@ describe('what the product target serves now', () => {
 
 describe('the wiring', () => {
   it('names every env variable the paid run reads (A10\'s gate lists them)', () => {
-    expect(READ_SIDE_ENV).toEqual(['INHOUSE_EVAL_BRAND', 'INHOUSE_EVAL_ORIGIN', 'INHOUSE_EVAL_ISSUER_JWK_FILE', 'INHOUSE_EVAL_AUD', 'INHOUSE_EVAL_ACCESS_CLIENT_ID', 'INHOUSE_EVAL_ACCESS_CLIENT_SECRET', 'INHOUSE_EVAL_D1_NAME', 'INHOUSE_EVAL_WRANGLER_CONFIG', 'INHOUSE_EVAL_INHOUSE_ORIGIN', 'INHOUSE_EVAL_INHOUSE_AUD', 'CF_SANDBOX_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN', 'INHOUSE_EVAL_RUN', 'GITHUB_RUN_ID', 'GITHUB_RUN_ATTEMPT'])
+    expect(READ_SIDE_ENV).toEqual(['INHOUSE_EVAL_BRAND', 'INHOUSE_EVAL_ORIGIN', 'INHOUSE_EVAL_ISSUER_JWK_FILE', 'INHOUSE_EVAL_AUD', 'INHOUSE_EVAL_ACCESS_CLIENT_ID', 'INHOUSE_EVAL_ACCESS_CLIENT_SECRET', 'INHOUSE_EVAL_D1_NAME', 'INHOUSE_EVAL_WRANGLER_CONFIG', 'CF_SANDBOX_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN', 'INHOUSE_EVAL_RUN', 'GITHUB_RUN_ID', 'GITHUB_RUN_ATTEMPT'])
   })
   it('the proof refuses the eval database, another PR\'s, and the eval build', async () => {
     const raw = { current: async () => ({ status: 200, bytes: new Uint8Array(), json: { evalBrand: true, memberId: 'm_x' } }), admin: async () => ({ status: 200, bytes: new Uint8Array(), json: {} }) }
@@ -163,7 +154,6 @@ function fakeWired(o: { leftovers?: string[]; hold?: Promise<void> } = {}) {
   let runs = 0
   let closing: Promise<string[]> | null = null
   const wired: Wired = {
-    teamRequests: 'rows',
     target: { name: 'product', honorsPending: true, async run() { throw new Error('not in this test') }, async stop() { return [] }, async sweep() { return [] } },
     close: () => (closing ??= (async () => { runs++; await o.hold; return o.leftovers ?? [] })()),
   }
@@ -231,13 +221,12 @@ function fakeEval(failAt: string | null, holdPut?: Promise<void>, onPut?: () => 
   let jobCap: string | null = null
   let effort: string | undefined = 'High'
   let effortRev = 2
-  const grants = new Map<string, boolean>()
   const run: RunSql = async (q) => {
     sql.push(q)
     if (q.includes('sqlite_master')) {
       const name = /name = '([a-z_]+)'/.exec(q)?.[1]
       if (failAt === 'tables' && name === 'notices') return []
-      return name === 'team_requests' ? [] : [{ name }]
+      return [{ name }]
     }
     if (q.endsWith('LIMIT 0')) { if (failAt === 'probe') throw new DoorRefusal('wrangler d1 execute exited 1'); return [] }
     if (q.includes("'eval:lease'")) {
@@ -264,11 +253,7 @@ function fakeEval(failAt: string | null, holdPut?: Promise<void>, onPut?: () => 
     if (url.pathname === '/api/me') return failAt === 'me' ? j(500, {}) : j(200, { evalBrand: true, memberId: 'm_lena' })
     if (url.pathname === '/api/usage') return j(200, { total: { minor: failAt === 'room' ? 4900 : 100 }, cap: { minor: 5000 } })
     if (url.pathname === '/api/settings/technical') return j(200, { items: effort === undefined ? [] : [{ key: 'tm:sonnet:effort', value: effort, rev: effortRev }] })
-    if (url.pathname === '/api/grants' && method === 'GET') return j(200, { items: [...grants].map(([id, live]) => ({ id, rev: 1, live })) })
-    if (url.pathname === '/api/grants') { grants.set(`g${grants.size + 1}`, true); return j(201, {}) }
-    const end = /^\/api\/grants\/(.+)\/end$/.exec(url.pathname)
-    if (end) { grants.set(end[1]!, false); return j(200, {}) }
-    if (url.host === 'inhouse.example.test' && method === 'PUT') {
+    if (url.pathname.startsWith('/api/settings/technical/') && method === 'PUT') {
       if (failAt === 'effort') return j(403, {})
       if (holdPut && effort !== 'Medium') { onPut?.(); await holdPut }
       effort = (JSON.parse(String(init!.body)) as { value: string }).value
@@ -278,42 +263,42 @@ function fakeEval(failAt: string | null, holdPut?: Promise<void>, onPut?: () => 
     return j(404, {})
   }) as typeof fetch
   const env = {
-    INHOUSE_EVAL_BRAND: '1', INHOUSE_EVAL_RUN: '7-1', INHOUSE_EVAL_ORIGIN: 'https://brand.example.test', INHOUSE_EVAL_INHOUSE_ORIGIN: 'https://inhouse.example.test',
-    INHOUSE_EVAL_INHOUSE_AUD: 'aud-inhouse', INHOUSE_EVAL_ACCESS_CLIENT_ID: 'id', INHOUSE_EVAL_ACCESS_CLIENT_SECRET: 'secret', ...env0,
+    INHOUSE_EVAL_BRAND: '1', INHOUSE_EVAL_RUN: '7-1', INHOUSE_EVAL_ORIGIN: 'https://brand.example.test',
+    INHOUSE_EVAL_ACCESS_CLIENT_ID: 'id', INHOUSE_EVAL_ACCESS_CLIENT_SECRET: 'secret', ...env0,
   }
   const sessions = { async preflight() { if (failAt === 'r2') throw new DoorRefusal('R2 preflight answered 403') }, async parts() { return [] } }
   const signIn = async () => ({ 'Cf-Access-Jwt-Assertion': 'jwt' })
-  return { run, doFetch, env, sessions, signIn, sql, http, state: () => ({ leaseHeld, effort, liveGrants: [...grants.values()].filter(Boolean).length }) }
+  return { run, doFetch, env, sessions, signIn, sql, http, state: () => ({ leaseHeld, effort }) }
 }
 const env0 = { CF_SANDBOX_ACCOUNT_ID: ACCOUNT, CLOUDFLARE_API_TOKEN: 'tok' }
 
 describe('wireEval', () => {
   const wire = (f: ReturnType<typeof fakeEval>, register?: (c: () => Promise<string[]>) => void) => wireEval({
     env: f.env, model: 'claude-sonnet-5-5', budgetUsd: 10, cases: READ_SIDE_CASES, pageOrigin: 'https://pages.example.test', note: () => {},
-    fetch: f.doFetch, run: f.run, signIn: f.signIn, signInhouse: f.signIn, sessions: f.sessions, ...(register ? { register } : {}),
+    fetch: f.doFetch, run: f.run, signIn: f.signIn, sessions: f.sessions, ...(register ? { register } : {}),
   })
-  it('passes its preflight, pins Medium, and its close puts the effort back, ends grants and gives the lease back, once however often it is called', async () => {
+  it('passes its preflight, pins Medium, and its close puts the effort back and gives the lease back, once however often it is called', async () => {
     const f = fakeEval(null)
     const w = await wire(f)
-    expect(f.state()).toMatchObject({ leaseHeld: true, effort: 'Medium', liveGrants: 0 })
+    expect(f.state()).toMatchObject({ leaseHeld: true, effort: 'Medium' })
     expect(f.sql.some((q) => q.startsWith('SELECT text FROM memories') && q.endsWith('LIMIT 0'))).toBe(true)
     const [a, b] = [w.close(), w.close()]
     expect(a).toBe(b)
     expect(await a).toEqual([])
-    expect(f.state()).toMatchObject({ leaseHeld: false, effort: 'High', liveGrants: 0 })
-    expect(f.http.filter((h) => h.startsWith('PUT inhouse')).length).toBe(2)
+    expect(f.state()).toMatchObject({ leaseHeld: false, effort: 'High' })
+    expect(f.http.filter((h) => h.startsWith('PUT brand.example.test/api/settings/technical/')).length).toBe(2)
   })
   it('refuses before any call when ps can\'t list the processes: a wrangler call\'s deadline could not stop its tree', async () => {
     const f = fakeEval(null)
     await expect(wireEval({
       env: f.env, model: 'claude-sonnet-5-5', budgetUsd: 10, cases: READ_SIDE_CASES, pageOrigin: 'https://pages.example.test', note: () => {},
-      fetch: f.doFetch, run: f.run, signIn: f.signIn, signInhouse: f.signIn, sessions: f.sessions, ps: path.join(tmpdir(), 'no-such-ps'),
+      fetch: f.doFetch, run: f.run, signIn: f.signIn, sessions: f.sessions, ps: path.join(tmpdir(), 'no-such-ps'),
     })).rejects.toThrow(/the process tree could not be listed .*the run stops/)
     expect(f.sql).toEqual([])
     expect(f.http).toEqual([])
     expect(f.state().leaseHeld).toBe(false)
   })
-  it('a stop while the effort is being pinned waits for the pin, then puts the effort back and ends the grant', async () => {
+  it('a stop while the effort is being pinned waits for the pin, then puts the effort back', async () => {
     let release!: () => void
     const hold = new Promise<void>((r) => { release = r })
     let putting!: () => void
@@ -322,20 +307,19 @@ describe('wireEval', () => {
     let close!: () => Promise<string[]>
     const wiring = wire(f, (c) => { close = c }).then((w) => w, (e: unknown) => e)
     await inPut
-    expect(f.state().liveGrants).toBe(1)
     const stopping = close()
     release()
     expect(await stopping).toEqual([])
     await wiring
-    expect(f.state()).toMatchObject({ leaseHeld: false, effort: 'High', liveGrants: 0 })
+    expect(f.state()).toMatchObject({ leaseHeld: false, effort: 'High' })
   })
   for (const failAt of ['me', 'tables', 'probe', 'r2', 'page', 'lease', 'shop', 'room', 'effort']) {
-    it(`a refusal at ${failAt} stops before any spend and leaves no lease, effort or grant behind`, async () => {
+    it(`a refusal at ${failAt} stops before any spend and leaves no lease or effort behind`, async () => {
       const f = fakeEval(failAt)
       let registered = false
       await expect(wire(f, () => { registered = true })).rejects.toThrow()
       expect(registered).toBe(true)
-      expect(f.state()).toMatchObject({ leaseHeld: false, effort: 'High', liveGrants: 0 })
+      expect(f.state()).toMatchObject({ leaseHeld: false, effort: 'High' })
       expect(f.http.some((h) => h.includes('/turns'))).toBe(false)
     })
   }

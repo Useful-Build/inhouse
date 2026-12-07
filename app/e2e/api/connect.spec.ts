@@ -3,7 +3,7 @@
 // under test. The fake's logs come from the test-fakes hook. Ways it can fail, written first:
 //  1. a token, code or verifier shows up in any answer, header or log line;
 //  2. a state that is wrong, reused or another member's is accepted, or stores a token;
-//  3. an Admin or Member reaches the hub from route A or B;
+//  3. a Member reaches the hub from route A or B, or an Admin's sign-in comes back anywhere but the brand's host;
 //  4. a refused connect (another workspace, a wider grant) leaves the received token live at Slack;
 //  5. a refresh that races a disconnect brings a token back;
 //  6. the hub's answers grow a field beyond the contract.
@@ -13,9 +13,9 @@
 import { expect, test } from '@playwright/test'
 import { ToolDetailSchema, ToolsDataSchema } from '../../shared/contract/tools.ts'
 import { mintTestCode } from '../../test/upstreams/mcp/server.ts'
-import { actor, call, expectError, me, newIdentity, personActor, type Reply } from './kit.ts'
+import { actor, call, expectError, type Reply, withNewAdmin } from './kit.ts'
 import {
-  anyContains, callbackOf, connectSlack, ensureDisconnected, fakeReset, fakeSet, fakeState, freshConnect, hook, inhouse, logMark, readTools, SLACK_ACCOUNT,
+  anyContains, callbackOf, connectSlack, ensureDisconnected, fakeReset, fakeSet, fakeState, freshConnect, hook, logMark, readTools, SLACK_ACCOUNT,
   SLACK_SCOPES, TEAM, workerLogs,
 } from './fakes-kit.ts'
 
@@ -53,7 +53,7 @@ test('a full connect with the fake Slack ends active, and no token is in any ans
 test('a wrong state is refused: state_invalid, no token issued, the account unchanged', async ({ request }) => {
   await ensureDisconnected(request)
   const before = await fakeState(request)
-  const start = await call(request, inhouse, 'POST', START, { json: {} })
+  const start = await call(request, admin, 'POST', START, { json: {} })
   expect(start.status, start.text).toBe(200)
   const minted = await mintTestCode(start.json.authorizeUrl)
   const forged = new URL(minted.callbackUrl)
@@ -78,35 +78,36 @@ test('a reused state is refused the second time, and the first connect stays', a
   expect((await fakeState(request)).mcp.issuedTokens, 'the replay exchanged nothing').toEqual(issued)
 })
 
-test("another member's state is refused: Inhouse member X starts, Inhouse member Y calls back", async ({ request }) => {
+test("another member's state is refused: Admin X starts, Admin Y calls back", async ({ request }) => {
   await ensureDisconnected(request)
-  const y = personActor(newIdentity('connect-y'), 'inhouse')
-  await me(request, y)
-  const before = await fakeState(request)
-  const c = await connectSlack(request, { starter: inhouse, finisher: y })
-  expect(c.callback.status, c.callback.text).toBe(303)
-  expect(c.location).toMatch(/connect_error=/)
-  expect(c.location).not.toContain('connected=1')
-  expect((await readTools(request)).connected).not.toContain('slack')
-  expect((await fakeState(request)).mcp.issuedTokens, 'no code was exchanged for the wrong member').toEqual(before.mcp.issuedTokens)
+  await withNewAdmin(request, 'connect-y', async y => {
+    const before = await fakeState(request)
+    const c = await connectSlack(request, { starter: admin, finisher: y })
+    expect(c.callback.status, c.callback.text).toBe(303)
+    expect(c.location).toMatch(/connect_error=/)
+    expect(c.location).not.toContain('connected=1')
+    expect((await readTools(request)).connected).not.toContain('slack')
+    expect((await fakeState(request)).mcp.issuedTokens, 'no code was exchanged for the wrong member').toEqual(before.mcp.issuedTokens)
+  })
 })
 
-// Changed for Stage 1 M4-X: route B also takes an Admin back from a connection's sign-in (connections-admin.spec.ts),
-// so an Admin with Slack's (or any non-connection) state gets a 303 `state_invalid` there, still before any hub call.
-test('Admin and Member get 403 on route A, a Member on route B, and an Admin\'s non-connection return reaches no hub', async ({ request }) => {
+test('a Member gets 403 on routes A and B, and reaches no hub', async ({ request }) => {
   const before = await fakeState(request)
   const tools = await readTools(request)
-  // The access matrix (server/auth/matrix.ts): an Admin's write on a technical row is `forbidden` with reason `admin_read_only` (the
-  // Inhouse team holds every Admin control); any Member is a bare `forbidden`.
-  expectError(await call(request, admin, 'POST', START, { json: {} }), 403, 'forbidden', 'admin_read_only')
-  const back = await call(request, admin, 'GET', '/api/connect/callback?code=x&state=y')
-  expect(back.status, back.text).toBe(303)
-  expect(back.headers.location).toBe('/tools?connect_error=state_invalid')
   expectError(await call(request, dana, 'POST', START, { json: {} }), 403, 'forbidden')
   expectError(await call(request, dana, 'GET', '/api/connect/callback?code=x&state=y'), 403, 'forbidden')
   const after = await fakeState(request)
   expect(after.mcp.requests, 'no request reached the fake Slack').toEqual(before.mcp.requests)
   expect(await readTools(request)).toEqual(tools)
+})
+
+/** The test hub's brand return address (wrangler.hub.test.jsonc), written out by hand. */
+const BRAND_RETURN = 'https://brand.example.com/api/connect/callback'
+
+test('an Admin connects Slack: the sign-in comes back to the brand\'s host, and the connect ends active', async ({ request }) => {
+  const c = await freshConnect(request, { starter: admin })
+  expect(new URL(c.authorizeUrl).searchParams.get('redirect_uri')).toBe(BRAND_RETURN)
+  expect((await readTools(request)).connected).toContain('slack')
 })
 
 test('workspace_mismatch: the fake answers another team, the connect is refused and the received token is revoked', async ({ request }) => {
@@ -211,7 +212,7 @@ test('a refresh racing a disconnect: the end state is disconnected, no token, no
     const current = entered.mcp.issuedTokens.at(-2)!
     expect(raced).not.toBe(current)
 
-    const gone = await call(request, inhouse, 'POST', `/api/tools/${encodeURIComponent(SLACK_ACCOUNT)}/disconnect`, { json: {} })
+    const gone = await call(request, admin, 'POST', `/api/tools/${encodeURIComponent(SLACK_ACCOUNT)}/disconnect`, { json: {} })
     expect(gone.status, gone.text).toBe(200)
     const atDisconnect = await fakeState(request)
     expect(atDisconnect.mcp.heldRefreshes, 'the disconnect committed before the provider answered the refresh').toBe(1)
@@ -254,7 +255,7 @@ test('a refresh racing a disconnect: the end state is disconnected, no token, no
 test('every route answer has no field beyond the contract and carries no token', async ({ request }) => {
   const c = await freshConnect(request)
   const issued = (await fakeState(request)).mcp.issuedTokens
-  const read = await call(request, inhouse, 'GET', '/api/tools')
+  const read = await call(request, admin, 'GET', '/api/tools')
   expect(read.status, read.text).toBe(200)
   // Route C: the top level and each detail hold only the contract's keys (the schemas aren't strict, so the keys are compared).
   const top = Object.keys(ToolsDataSchema.shape)
@@ -263,12 +264,12 @@ test('every route answer has no field beyond the contract and carries no token',
   for (const [key, d] of Object.entries<Record<string, unknown>>(read.json.details)) {
     for (const k of Object.keys(d)) expect(detailKeys, `details.${key} has no "${k}" in the contract`).toContain(k)
   }
-  const paused = await call(request, inhouse, 'PUT', `/api/tools/${encodeURIComponent(SLACK_ACCOUNT)}/paused`, { json: { paused: false } })
+  const paused = await call(request, admin, 'PUT', `/api/tools/${encodeURIComponent(SLACK_ACCOUNT)}/paused`, { json: { paused: false } })
   expect(paused.json).toEqual({ paused: false })
   const answers = [c.start.text, read.text, paused.text]
   for (const token of issued) expect(anyContains(answers, token)).toBe(false)
   expect(Object.keys(c.start.json).sort()).toEqual(['authorizeUrl', 'expiresAt'])
-  const gone = await call(request, inhouse, 'POST', `/api/tools/${encodeURIComponent(SLACK_ACCOUNT)}/disconnect`, { json: {} })
+  const gone = await call(request, admin, 'POST', `/api/tools/${encodeURIComponent(SLACK_ACCOUNT)}/disconnect`, { json: {} })
   expect(Object.keys(gone.json)).toEqual(['revoked'])
   for (const token of issued) expect(gone.text).not.toContain(token)
 

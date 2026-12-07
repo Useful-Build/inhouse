@@ -6,7 +6,7 @@ export const iso = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
 const can = (on: boolean) => Object.fromEntries(CAN_KEYS.map(k => [k, on]))
 // Capital S: a quoted snake_case name in src/ reads as an icon name to scripts/check-icons.mjs (test files are skipped, this one isn't).
 export const ME_ID = 'm_Sam'
-export const me = (o: Record<string, unknown> = {}) => ({ memberId: ME_ID, name: 'Sam Mercer', email: 'sam@example.test', role: 'admin', can: can(true), photoUrl: null, grant: null, ...o })
+export const me = (o: Record<string, unknown> = {}) => ({ memberId: ME_ID, name: 'Sam Mercer', email: 'sam@example.test', role: 'admin', can: can(true), photoUrl: null, ...o })
 export const record = (key: string, value: unknown, rev: number) => ({ key, value, rev, updatedAt: null, updatedBy: null })
 
 export type Req = { method: string; path: string; headers: Record<string, string>; body: string | undefined }
@@ -33,21 +33,20 @@ export const usage = (o: Record<string, unknown> = {}) => ({
   daily: [], breakdown: { person: [], job: [], model: [], tool: [] }, monthKey: '2026-11', months: ['2026-11'], capReached: false, ...o,
 })
 export const ALL_MODELS = [
-  { id: 'fable', label: 'Max', model: 'Fable 5.2', sub: 'Hardest problems and long jobs · costs most', effort: 'high' },
-  { id: 'opus', label: 'Smart', model: 'Opus 5.5', sub: 'Best for most work', effort: 'medium' },
-  { id: 'sonnet', label: 'Fast', model: 'Sonnet 5.5', sub: 'Quick answers, still thinks well · half the cost', effort: 'medium' },
-  { id: 'haiku', label: 'Instant', model: 'Haiku 5.5', sub: 'Simple lookups and sorting · costs least', effort: 'low' },
+  { id: 'fable', label: 'Max', model: 'Fable 5.2', sub: 'Complex problems and long jobs · Highest cost', effort: 'high' },
+  { id: 'opus', label: 'Smart', model: 'Opus 5.5', sub: 'Best for everyday work', effort: 'medium' },
+  { id: 'sonnet', label: 'Fast', model: 'Sonnet 5.5', sub: 'Quick, reliable answers · Lower cost', effort: 'medium' },
+  { id: 'haiku', label: 'Instant', model: 'Haiku 5.5', sub: 'Simple lookups and sorting · Lowest cost', effort: 'low' },
 ]
 
 export const chatRow = (id: string, o: Record<string, unknown> = {}) => ({ id, title: `Chat ${id}`, customTitle: null, pinned: false, deleted: false, at: iso(1000), rev: 1, running: false, ...o })
 
-export const reads = (o: { chats?: unknown[]; models?: unknown; usage?: unknown; pause?: unknown; activity?: unknown[]; notifications?: unknown[]; library?: unknown[]; routines?: unknown; today?: unknown; requests?: unknown[] } = {}): Record<string, Answer> => ({
+export const reads = (o: { chats?: unknown[]; models?: unknown; usage?: unknown; pause?: unknown; activity?: unknown[]; notifications?: unknown[]; library?: unknown[]; routines?: unknown; today?: unknown } = {}): Record<string, Answer> => ({
   'GET /api/me': { body: me() },
   'GET /api/settings/personal': { body: { items: [] } },
   'GET /api/settings/brand': { body: { items: [] } },
   'GET /api/settings/technical': { body: { items: [] } },
   'GET /api/members': { body: { items: [], nextCursor: null } },
-  'GET /api/grants': { body: { items: [] } },
   'GET /api/audit': { body: { items: [], nextCursor: null } },
   'GET /api/memory': { body: { team: [], personal: [] } },
   'GET /api/activity?limit=100': { body: { items: o.activity ?? [], nextCursor: null } },
@@ -63,5 +62,4 @@ export const reads = (o: { chats?: unknown[]; models?: unknown; usage?: unknown;
   'GET /api/today': { body: o.today ?? { items: [], aside: {}, newAt: {}, check: { lastAt: null, nextAt: null }, summary: null } },
   // Routes 79 and 80.
   'GET /api/skills': { body: [] },
-  'GET /api/team-requests?view=window': { body: { items: o.requests ?? [] } },
 })

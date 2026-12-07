@@ -21,7 +21,6 @@ import type { ActionsRouteDeps } from './actions.ts'
 import { withTestShop } from '@test-shop'
 import { jsonAnswer, messagesError, readCapped, RUN_TOKEN_HEADER } from './http.ts'
 import { mcpHandler } from '../mcp/server/index.ts'
-import { QUESTIONS_ON } from '../questions/switch.ts'
 import { notifyDeps, notifyWiring } from '../mcp/tools/notifications/deps.ts'
 import { modelRoute } from './model.ts'
 import { storeRoute } from './store.ts'
@@ -202,7 +201,7 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
   const actions: ActionsRouteDeps = {
     db: env.DB, rpc,
     // The leak guard's store (the same one the capture writes) for a write toward an untrusted
-    // connection. Stage 2 A6: whether connected tools may write at all is `t:mcp_writes`, read where each step decides.
+    // connection.
     argGuard: taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()),
     now: () => Date.now(), sleep: ms => new Promise(r => setTimeout(r, ms)), requestId: () => `actions-${crypto.randomUUID()}`,
     log: entry => console.log(entry),
@@ -227,8 +226,7 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
     // notification_send's post to a listed channel goes through the outbox with the same wiring plus its own
     // admission and the send's task; opaque to the egress (the one allowed import from the notifications tool).
     // The files bucket, for the Library tools' search and copy into the chat's `inputs/`.
-    // `question_ask` only where this build turns questions on (server/questions/switch.ts: every build since M2-H).
-    mcp: mcpHandler({ db: env.DB, bucket: env.FILES, notify: notifyDeps(notifyWiring(approvalsWiring(actions), actions)), approvals: approvalsWiring(actions), questions: QUESTIONS_ON }),
+    mcp: mcpHandler({ db: env.DB, bucket: env.FILES, notify: notifyDeps(notifyWiring(approvalsWiring(actions), actions)), approvals: approvalsWiring(actions) }),
     // The hub's ReadGateway (P4 H1, OC 4: the only hub entrypoint the product Worker binds). In the test and eval builds
     // only, each read carries the test shop override the eval harness set (`@test-shop`; the off module returns the hub as is).
     // With the leak guard's reads over the same taint store the capture writes (taint.ts).

@@ -8,10 +8,10 @@
 //   Object, disposes it).
 // - The connection methods are connections/gateway.ts's, re-exported here; pause and disconnect
 //   (routes 71, 72) also take a connection's account id (`mcp:<slug>`), which no registry module names.
-// - The return's `actorKind` and `iss` are parsed with `ConnectReturnSchema` on every
+// - The return's `iss` is parsed with `ConnectReturnSchema` on every
 //   completeConnect and failConnect, before the state is routed or taken: a missing or malformed one is `invalid_args`,
 //   never read as "none". A connection's state (`mcp:<slug>` prefix) routes to that connection's object, which checks
-//   them against its pending item. Every refusal here comes before the take, so none is one of the product's `PROVEN`.
+//   it against its pending item. Every refusal here comes before the take, so none is one of the product's `PROVEN`.
 import type { AccountStatus, AccountSummary, CallerScope, ConnectReturn, HubResult, Instant } from '../index/contract'
 import { err, ok } from '../index/errors'
 import { log } from '../index/log'
@@ -96,16 +96,9 @@ async function routedAccount(deps: ConnectDeps, state: unknown): Promise<string 
   return modulesFor(deps, accountId).some(isMcpConnector) ? accountId : null
 }
 
-/**
- * An Admin's return is only ever a connection's (route 165 is the only start an Admin makes). An
- * admin-kind return on any other state (Slack's) is refused before its object, so it can neither finish that connect nor
- * spend the Inhouse team's pending state.
- */
-const adminOffConnection = (back: ConnectReturn, accountId: string) => back.actorKind === 'admin' && !isConnectionAccount(accountId)
-
-/** The return's two fields, required: exactly `ConnectReturnSchema`'s, or null. */
-function connectReturnOf(req: { actorKind?: unknown; iss?: unknown }): ConnectReturn | null {
-  const parsed = ConnectReturnSchema.safeParse({ actorKind: req.actorKind, iss: req.iss })
+/** The return's field, required: exactly `ConnectReturnSchema`'s, or null. */
+function connectReturnOf(req: { iss?: unknown }): ConnectReturn | null {
+  const parsed = ConnectReturnSchema.safeParse({ iss: req.iss })
   return parsed.success ? parsed.data : null
 }
 
@@ -118,7 +111,6 @@ export async function completeConnect(deps: ConnectDeps, scope: CallerScope, req
   if (!back) return err('invalid_args', 'return')
   const accountId = await routedAccount(deps, req.state)
   if (!accountId) return err('state_invalid')
-  if (adminOffConnection(back, accountId)) return err('invalid_args', 'actor')
   return settledAnswer(deps.signIn(accountId).completeConnect({ state: req.state, code: req.code, memberId: req.memberId, ...back }))
 }
 
@@ -132,7 +124,6 @@ export async function failConnect(deps: ConnectDeps, scope: CallerScope, req: { 
   if (!back) return err('invalid_args', 'return')
   const accountId = await routedAccount(deps, req.state)
   if (!accountId) return ok({ accountId: null })
-  if (adminOffConnection(back, accountId)) return err('invalid_args', 'actor')
   return settledAnswer(deps.signIn(accountId).failConnect({ state: req.state, memberId: req.memberId, ...back }))
 }
 

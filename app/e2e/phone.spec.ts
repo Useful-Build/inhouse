@@ -49,18 +49,9 @@ test('Phone: Today, panel, Approvals and Chats fit 390 px; the drawer closes on 
   await page.screenshot({ path: test.info().outputPath('phone-chats.png') })
 })
 
-test('Phone: the account menu and the team window open above the drawer', async ({ fx, page }) => {
+test('Phone: the account menu opens above the drawer', async ({ fx, page }) => {
   await start(page, fx, '#/today')
   const side = page.getByRole('complementary', { name: 'Sidebar' })
-
-  await page.getByRole('button', { name: 'Menu' }).click()
-  await side.getByRole('button', { name: /account and settings/i }).click()
-  await page.getByRole('menu', { name: 'Account' }).getByRole('menuitem', { name: /^Your Inhouse team/ }).click()
-  const team = page.getByRole('dialog', { name: 'Your Inhouse team' })
-  await expect(team).toBeVisible()
-  await expect(side).toHaveCount(0)
-  await page.screenshot({ path: test.info().outputPath('phone-team-window.png') })
-  await team.getByRole('button', { name: 'Close' }).first().click()
 
   await page.getByRole('button', { name: 'Menu' }).click()
   await side.getByRole('button', { name: /account and settings/i }).click()
@@ -222,14 +213,14 @@ test("Phone: Usage shows the capped state for a low saved cap, and there's no mo
   // Team settings are read on a phone, so the cap is set at a desktop width first.
   await page.setViewportSize({ width: 1440, height: 900 })
   await start(page, fx, '#/settings/team-spend')
-  const cap = page.getByRole('textbox', { name: 'Monthly cap' })
+  const cap = page.getByRole('textbox', { name: 'Monthly spending limit' })
   await cap.fill('$50')
   await cap.blur()
   await expect(page.locator('[data-toast]').filter({ hasText: 'Saved' })).toBeVisible()
   await page.setViewportSize({ width: 390, height: 844 })
   await page.evaluate(() => { location.hash = '#/usage' })
   await expect(page.getByText('$78.40 of $50', { exact: true })).toBeVisible()
-  await expect(page.getByText('Cap reached with 14 days of the month left')).toBeVisible()
+  await expect(page.getByText('Spending limit reached with 14 days of the month left')).toBeVisible()
   // November is the first month with spend (the first tool was connected on Nov 2), the only one: no month picker.
   await expect(page.getByRole('combobox', { name: /^Month/ })).toHaveCount(0)
   await noSidewaysScroll(page)

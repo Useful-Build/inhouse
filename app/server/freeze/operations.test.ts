@@ -15,6 +15,7 @@ import { z } from 'zod'
 import { WRITE_OPERATIONS, type WriteOperationKey } from '../../hub/index/contract.ts'
 import { WriteOperationKeySchema } from '../../hub/index/schemas.ts'
 import { auditText } from '../../shared/audit-text.ts'
+import { isCeilingOperation } from '../../shared/packs/installed.ts'
 import { WriteOperationArgSchema } from '../../shared/contract/audit.ts'
 import { ceilingStore } from '../api/ceiling-store.ts'
 import { OPERATION_KEYS, OPERATIONS } from '../outbox/operations/index.ts'
@@ -73,7 +74,7 @@ function permissionLabel(k: WriteOperationKey): { title: string; tool: string } 
 
 async function render(): Promise<string> {
   // Every operation the page lists (every build lists them all), with no row: each one's suggested values.
-  const rows = await ceilingStore({ db: env.DB, env: {} }).list()
+  const rows = await ceilingStore({ db: env.DB }).list()
   const page = new Map(rows.map(r => [r.operation, r]))
   const doc = {
     WRITE_OPERATIONS: [...WRITE_OPERATIONS],
@@ -83,18 +84,21 @@ async function render(): Promise<string> {
     'settings page order': rows.map(r => r.operation),
     operations: WRITE_OPERATIONS.map(k => {
       const row = page.get(k)
-      if (row === undefined) throw new Error(`${k}: not on the settings page`)
+      // One-door slice 4: the connected tools' write has no ceiling row, so no settings row, limits or permission (null);
+      // every other operation is on the page.
+      const onCeiling = isCeilingOperation(k)
+      if (onCeiling !== (row !== undefined)) throw new Error(`${k}: ${onCeiling ? 'not on' : 'wrongly on'} the settings page`)
       return {
         key: k,
         entry: entryFields(k),
         listed: listed(k),
         promptWords: actingLine([k]),
-        settingsRow: {
+        settingsRow: row === undefined ? null : {
           title: row.title, description: row.description, tool: row.tool, measure: row.measure, applies: row.applies,
           guardrails: row.guardrails, approverKind: row.approverKind, suggested: row.suggested,
         },
-        limits: { perDay: row.applies.perDay, batch: row.applies.batch, money: row.measure.kind === 'money' },
-        permission: permissionLabel(k),
+        limits: row === undefined ? null : { perDay: row.applies.perDay, batch: row.applies.batch, money: row.measure.kind === 'money' },
+        permission: onCeiling ? permissionLabel(k) : null,
         auditLines: [
           audit({ action: 'permission.revoked', permissionId: 'pg_freeze', operation: k, reason: 'removed' }),
           audit({ action: 'ceiling.changed', operation: k, old: { ...ON, enabled: false }, new: ON }),

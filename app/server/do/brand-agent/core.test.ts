@@ -50,7 +50,7 @@ describe('admission (4.3)', () => {
     // A fixed prompt carries no version: only a versioned builder records one (#337 review).
     expect(h.turn(a.turnId).prompt_version).toBeNull()
     expect(h.turn(a.turnId).prompt_apps).toBeNull()
-    expect(h.core.readTrace(a.turnId, { all: true })).not.toHaveProperty('promptVersions')
+    expect(h.core.readTrace(a.turnId, { owner: MEMBER })).not.toHaveProperty('promptVersions')
     expect(a.position).toBe('starting')
     expect(typesOf(h.events(a.runId))).toEqual(['run.started', 'turn.queued', 'turn.started'])
     expect(h.turn(a.turnId).state).toBe('live')
@@ -590,7 +590,7 @@ describe('pause with live turns (N2)', () => {
     h.push(a.turnId, ev.started(), ev.text('a'))
     h.push(b.turnId, ev.started(), ev.text('b'))
     const q = ok(await h.submit('c1', 'key-ps003'))
-    h.core.pause({ kind: 'inhouse', memberId: 'm_inhouse' })
+    h.core.pause({ kind: 'person', memberId: 'm_admin' })
     expect(h.turn(q.turnId).state).toBe('cancelled')
     expect(h.push(a.turnId, ev.text('dropped'), ev.checkpoint(3, null, null))).toEqual({ ackSeq: 3, stop: true })
     h.push(a.turnId, ev.failed('stopped'), ev.released({ mainEntries: 3, lastUuid: null, lastUuidIndex: null }))

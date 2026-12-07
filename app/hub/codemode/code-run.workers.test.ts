@@ -37,7 +37,7 @@ const MODERN = `https://${HOSTS.modern}`
 const run: CallerScope = { kind: 'run', runId: 'run-k1-1', principalId: 'p-1', requestId: 'req-k1' }
 const otherRun: CallerScope = { kind: 'run', runId: 'run-k1-2', principalId: 'p-2', requestId: 'req-k1-2' }
 const server: CallerScope = { kind: 'server', job: 'test', requestId: 'req-k1-s' }
-const actor = { kind: 'inhouse' as const, memberId: 'mem_test_k1' }
+const actor = { memberId: 'mem_test_k1' }
 const gw = exports as unknown as { ReadGateway: ReadGateway; ConnectGateway: ConnectGateway }
 const LOADER = (env as unknown as { LOADER: WorkerLoader }).LOADER
 type ObjectStub = { setPaused(accountId: string, paused: boolean): Promise<unknown> }
@@ -61,7 +61,7 @@ beforeEach(async () => {
   const started = await gw.ConnectGateway.startConnect(server, { accountId: 'slack:workspace', memberId: 'mem_test_0001' })
   if (!started.ok) throw new Error(`slack start: ${started.error.code}`)
   const { code, state } = await mintTestCode(started.value.authorizeUrl)
-  const done = await gw.ConnectGateway.completeConnect(server, { state, code, memberId: 'mem_test_0001', actorKind: 'inhouse', iss: null })
+  const done = await gw.ConnectGateway.completeConnect(server, { state, code, memberId: 'mem_test_0001', iss: null })
   if (!done.ok) throw new Error(`slack complete: ${done.error.code}`)
 })
 afterEach(() => {
@@ -77,7 +77,7 @@ const destinations = (mcp: string) => ({ mcp, metadata: [], issuer: null, author
 async function connect(url: string, reads: string[], trusted: boolean): Promise<string> {
   const slug = unique()
   const accountId = `mcp:${slug}`
-  const prepared = await gw.ConnectGateway.prepareConnection(server, { actor, slug, adminMaySignIn: false, binding: { transport: 'https', path: 'none', destinations: destinations(url), settings: {} } })
+  const prepared = await gw.ConnectGateway.prepareConnection(server, { actor, slug, binding: { transport: 'https', path: 'none', destinations: destinations(url), settings: {} } })
   expect(prepared.ok, JSON.stringify(prepared)).toBe(true)
   const listed = await gw.ConnectGateway.listConnectionTools(server, { actor, accountId })
   expect(listed.ok, JSON.stringify(listed)).toBe(true)
@@ -209,7 +209,7 @@ describe('5: the id depends on the code alone', () => {
     const code = 'return 1 + 1'
     const slug = await connect(`${MODERN}/open/mcp`, ['notes_search'], true)
     for (const scope of [run, otherRun]) {
-      const deps = { ...(await readyGatewayDeps(env)), connections: connectionReads(await connectionDeps(env), true) }
+      const deps = { ...(await readyGatewayDeps(env)), connections: connectionReads(await connectionDeps(env)) }
       const api = new ScriptApi(deps.shopifyFor(codeModeConnector), SHOPIFY_API_VERSION, {}, scriptTools(deps, scope))
       expect(await codemode.run(code, api)).toMatchObject({ outcome: 'ok', result: 2 })
       if (scope === run) await setTrust(slug, false)
@@ -262,7 +262,7 @@ describe('9: a warm isolate\'s state (#808 round 1)', () => {
       globalThis.__k1 = r.texts[0]
       return 'staged'`
     const once = async () => {
-      const deps = { ...(await readyGatewayDeps(env)), connections: connectionReads(await connectionDeps(env), true) }
+      const deps = { ...(await readyGatewayDeps(env)), connections: connectionReads(await connectionDeps(env)) }
       const r = await codeRunTool.run({ shopify: deps.shopifyFor(codeModeConnector), scope: run, nowMs: Date.now(), codemode, gateway: deps }, { code })
       if (!r.ok) throw new Error(r.error.code)
       return r.value as { result?: unknown; error?: string; calls: number; outside?: true; sources?: string[] }

@@ -11,7 +11,8 @@
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { settingSpec } from '../../shared/contract/settings.ts'
+import { SETTING_KEY_EXAMPLES, settingSpec } from '../../shared/contract/settings.ts'
+import { settingRow } from '../../shared/contract/settings-table.ts'
 import { objectGate } from '../auth/index.ts'
 import type { AccessRow } from '../auth/matrix.ts'
 import type { SettingScope } from '../../shared/contract/settings.ts'
@@ -31,24 +32,19 @@ let u = 0
 const uniq = () => `${++u}-${Math.random().toString(36).slice(2, 7)}`
 let admin: string
 let member: string
-let inhouse: string
 
 beforeEach(async () => {
   await reset(db)
   const k = uniq()
   admin = await person(stores, { email: `adm-${k}@example.test`, subject: `sadm-${k}`, role: 'admin' })
   member = await person(stores, { email: `mem-${k}@example.test`, subject: `smem-${k}`, role: 'member' })
-  inhouse = (await stores.members.resolveInhouse({ subject: `sinh-${k}`, email: `inh-${k}@example.test`, requestId: `r-${k}`, nowMs: 1_800_000_000_000 })).memberId
 })
 
 const put = (scope: SettingScope, key: string, body: unknown, who = admin, role: 'member' | 'admin' = 'admin', s: Stores = stores) => {
   const { c, objects } = ctx(s, personPrincipal(who, role), { method: 'PUT', path: `/api/settings/${scope}/${encodeURIComponent(key)}`, params: { key }, body })
   return { res: PUT[scope](c), objects }
 }
-const inhousePut = (key: string, body: unknown, s: Stores = stores) => {
-  const { c, objects } = ctx(s, { kind: 'inhouse', memberId: inhouse, subject: 'sub-inhouse', grant: null, requestId: `r-${uniq()}`, expMs: 4_102_444_800_000 }, { method: 'PUT', path: `/api/settings/technical/${key}`, params: { key }, body })
-  return { res: putTechnicalSetting(c), objects }
-}
+const techPut = (key: string, body: unknown, s: Stores = stores) => put('technical', key, body, admin, 'admin', s)
 const json = async (r: Response | Promise<Response>) => {
   const res = await r
   return { status: res.status, body: (await res.json()) as Record<string, unknown> }
@@ -70,9 +66,9 @@ describe('scopes (failure 1)', () => {
     },
   )
   it('refuses an unknown key, a model or job id nobody knows (failure 7) with 404', async () => {
-    for (const key of ['nope', 'tm:gpt-x:on', 'l:unknownjob', 'r:daily']) expect((await json(inhousePut(key, { value: 'off', ifRev: 0 }).res)).status).toBe(404)
-    expect((await json(inhousePut('tm:fable:on', { value: 'off', ifRev: 0 }).res)).status).toBe(200)
-    expect((await json(inhousePut('l:returns', { value: true, ifRev: 0 }).res)).status).toBe(200)
+    for (const key of ['nope', 'tm:gpt-x:on', 'l:unknownjob', 'r:daily']) expect((await json(techPut(key, { value: 'off', ifRev: 0 }).res)).status).toBe(404)
+    expect((await json(techPut('tm:fable:on', { value: 'off', ifRev: 0 }).res)).status).toBe(200)
+    expect((await json(techPut('l:returns', { value: true, ifRev: 0 }).res)).status).toBe(200)
   })
 })
 
@@ -93,16 +89,15 @@ describe('the owner check (failure 2)', () => {
     await expect(putPersonalSetting(c)).rejects.toThrow('refused')
     expect(await snapshot(db)).toEqual(before)
   })
-  it('a technical write hands the matrix the key and the parsed value', async () => {
-    const { res, objects } = inhousePut('tm:opus:on', { value: 'off', ifRev: 0 })
+  it('a technical write needs no object: the matrix decides on the row alone', async () => {
+    const { res, objects } = put('technical', 'tm:opus:on', { value: 'off', ifRev: 0 })
     expect((await json(res)).status).toBe(200)
-    expect(objects).toEqual([{ settingKey: 'tm:opus:on', value: 'off' }])
+    expect(objects).toEqual([])
   })
 })
 
 describe('with the real object gate (failure 2)', () => {
   const personalRow: AccessRow = { method: 'PUT', pattern: '/api/settings/personal/:key', class: 'personal', allow: ['member', 'admin'] }
-  const technicalRow: AccessRow = { method: 'PUT', pattern: '/api/settings/technical/:key', class: 'technical', allow: ['inhouse', 'admin'], adminWrite: true }
   const gated = (row: AccessRow, who: string, key: string, value: unknown, scope: 'personal' | 'technical') => {
     const principal = personPrincipal(who, 'admin')
     const gate = objectGate(principal, row, 1_800_000_000_000)
@@ -110,34 +105,17 @@ describe('with the real object gate (failure 2)', () => {
     c.access = { requireObject: gate.requireObject }
     return { run: () => PUT[scope](c), gate }
   }
-  it('an Admin may only switch a model off or back on; anything else is refused before it is written', async () => {
-    for (const [key, value] of [['tm:sonnet:on', 'off'], ['tm:fable:on', 'on']] as const) {
-      const g = gated(technicalRow, admin, key, value, 'technical')
-      expect((await g.run()).status).toBe(200)
-      expect(g.gate.passed).toBe(true)
-    }
-    // The web search and reading switches are brand settings (an Admin's, route 10), and so is the host list,
-    // so none is a technical key any more; the mode (the only way to `open`) stays technical, the Inhouse team's.
-    // The master switch for connected tools' writes is the Inhouse team's too, either way.
-    for (const [key, value] of [['tm:haiku:on', null], ['tm:haiku:effort', 'High'], ['stage', 'Run'], ['t:webfetch_mode', 'open'], ['t:mcp_writes', false], ['t:mcp_writes', true], ['t:mcp_writes', null]] as const) {
-      const before = await snapshot(db)
-      const g = gated(technicalRow, admin, key, value, 'technical')
-      await expect(g.run()).rejects.toThrow()
-      expect(g.gate.refusal?.reason).toBe('admin_read_only')
-      expect(await snapshot(db)).toEqual(before)
-    }
-  })
-  it('the host list is the brand\'s (an Admin saves it on route 10, a Member can\'t, route 12 has no such key); the mode that opens every host stays the Inhouse team\'s', async () => {
-    expect((await json(inhousePut('t:webfetch', { value: 'docs.example.com', ifRev: 0 }).res)).body).toEqual({ error: { code: 'not_found', reason: 'wrong_scope' } })
+  it('the host list is the brand\'s (an Admin saves it on route 10, a Member can\'t, route 12 has no such key); the mode that opens every host is a technical key', async () => {
+    expect((await json(techPut('t:webfetch', { value: 'docs.example.com', ifRev: 0 }).res)).body).toEqual({ error: { code: 'not_found', reason: 'wrong_scope' } })
     expect((await put('brand', 't:webfetch', { value: 'docs.example.com\nshop.example.com', ifRev: 0 }).res).status).toBe(200)
     expect((await put('brand', 't:webfetch', { value: 'not a host!', ifRev: 1 }).res).status).toBe(400)
-    // The mode is not a brand key (wrong scope on route 10), and an Admin's technical write of it is refused by the object rule.
+    // The mode is not a brand key (wrong scope on route 10); route 12 takes it.
     expect((await json(put('brand', 't:webfetch_mode', { value: 'open', ifRev: 0 }).res)).body).toEqual({ error: { code: 'not_found', reason: 'wrong_scope' } })
-    expect((await json(inhousePut('t:webfetch_mode', { value: 'open', ifRev: 0 }).res)).status).toBe(200)
+    expect((await json(put('technical', 't:webfetch_mode', { value: 'open', ifRev: 0 }).res)).status).toBe(200)
   })
   it('web search and reading web pages are brand switches: an Admin flips them on route 10, only a switch value is taken, and route 12 has neither', async () => {
     for (const key of ['t:websearch', 't:webfetch_on']) {
-      expect((await json(inhousePut(key, { value: true, ifRev: 0 }).res)).body, key).toEqual({ error: { code: 'not_found', reason: 'wrong_scope' } })
+      expect((await json(techPut(key, { value: true, ifRev: 0 }).res)).body, key).toEqual({ error: { code: 'not_found', reason: 'wrong_scope' } })
       expect((await put('brand', key, { value: true, ifRev: 0 }).res).status, key).toBe(200)
       expect((await put('brand', key, { value: 'on', ifRev: 1 }).res).status, key).toBe(400)
       expect((await put('brand', key, { value: false, ifRev: 1 }).res).status, key).toBe(200)
@@ -150,13 +128,40 @@ describe('with the real object gate (failure 2)', () => {
   })
 })
 
+describe('an Admin holds every technical setting (route 12)', () => {
+  /** A valid value for a technical key's rule (every exact technical key, and an example of each id pattern). */
+  const sample = (key: string): unknown => {
+    const rule = settingRow(key)?.rule
+    switch (rule?.t) {
+      case 'enum': return rule.values[rule.values.length - 1]
+      case 'bool': return false
+      case 'text': return 'Example text'
+      default: throw new Error(`no sample for ${key}`)
+    }
+  }
+  const KEYS = SETTING_KEY_EXAMPLES.filter(k => settingRow(k)?.scope === 'technical')
+  it('an Admin writes each one, with its one setting.changed line by the Admin', async () => {
+    for (const key of KEYS) {
+      const before = await lastLineId(db)
+      expect(await json(put('technical', key, { value: sample(key), ifRev: 0 }).res), key).toMatchObject({ status: 200, body: { key, rev: 1, updatedBy: admin } })
+      const lines = await linesSince(db, before)
+      expect(lines.map(l => [l.actor_id, l.action, l.target_id]), key).toEqual([[admin, 'setting.changed', key]])
+    }
+  })
+  it('a Member is refused each one (403 forbidden), and nothing is saved or logged', async () => {
+    const before = await snapshot(db)
+    for (const key of KEYS) expect(await json(put('technical', key, { value: sample(key), ifRev: 0 }, member, 'member').res), key).toEqual({ status: 403, body: { error: { code: 'forbidden' } } })
+    expect(await snapshot(db)).toEqual(before)
+  })
+})
+
 describe('the mark "members can approve", t:mcp_member_approve (Stage 2 S-40, PR #915 round 1)', () => {
   const KEY = 't:mcp_member_approve'
   it('is a brand setting only: the personal and technical routes refuse it, and write nothing', async () => {
     const before = await snapshot(db)
     expect(await json(put('personal', KEY, { value: 'mcp:notes', ifRev: 0 }, member, 'member').res)).toEqual({ status: 404, body: { error: { code: 'not_found', reason: 'wrong_scope' } } })
     expect(await json(put('personal', KEY, { value: 'mcp:notes', ifRev: 0 }, admin, 'admin').res)).toEqual({ status: 404, body: { error: { code: 'not_found', reason: 'wrong_scope' } } })
-    expect(await json(inhousePut(KEY, { value: 'mcp:notes', ifRev: 0 }).res)).toEqual({ status: 404, body: { error: { code: 'not_found', reason: 'wrong_scope' } } })
+    expect(await json(techPut(KEY, { value: 'mcp:notes', ifRev: 0 }).res)).toEqual({ status: 404, body: { error: { code: 'not_found', reason: 'wrong_scope' } } })
     expect(await snapshot(db)).toEqual(before)
   })
   it("an Admin's change writes one setting.changed line by the Admin, with the tool's id as it is (audit-safe); a bad value writes nothing", async () => {
@@ -202,78 +207,14 @@ describe('a demotion between the route\'s check and the write (failure 8, PR #91
     })
   }
 
-  it('an Admin still in role, and the Inhouse team, write as before', async () => {
+  it('an Admin still in role writes brand and technical settings as before', async () => {
     expect((await json(put('brand', 'g:tz', { value: 'Europe/Paris', ifRev: 0 }).res)).status).toBe(200)
-    expect((await json(inhousePut('tm:opus:on', { value: 'off', ifRev: 0 }).res)).status).toBe(200)
+    expect((await json(techPut('tm:opus:on', { value: 'off', ifRev: 0 }).res)).status).toBe(200)
   })
-})
-
-describe('the Inhouse spend ceiling, s:cap_ceiling (A3)', () => {
-  const cap = (value: unknown, ifRev: number) => json(put('brand', 's:cap', { value, ifRev }).res)
-  const ceiling = (value: unknown, ifRev: number) => json(inhousePut('s:cap_ceiling', { value, ifRev }).res)
-  const technicalRow: AccessRow = { method: 'PUT', pattern: '/api/settings/technical/:key', class: 'technical', allow: ['inhouse', 'admin'], adminWrite: true }
-  it('only the Inhouse team writes it; an Admin reads it and is refused a write before anything is saved', async () => {
-    expect((await ceiling('$50', 0)).body).toMatchObject({ key: 's:cap_ceiling', value: '$50', rev: 1 })
-    const { c } = ctx(stores, personPrincipal(admin, 'admin'), { method: 'GET', path: '/api/settings/technical' })
-    const list = (await json(getTechnicalSettings(c))).body as { items: { key: string; value: unknown }[] }
-    expect(list.items.find(i => i.key === 's:cap_ceiling')?.value).toBe('$50')
-    const principal = personPrincipal(admin, 'admin')
-    const gate = objectGate(principal, technicalRow, 1_800_000_000_000)
-    const g = ctx(stores, principal, { method: 'PUT', path: '/api/settings/technical/s:cap_ceiling', params: { key: 's:cap_ceiling' }, body: { value: '$5000', ifRev: 1 } })
-    g.c.access = { requireObject: gate.requireObject }
-    const before = await snapshot(db)
-    await expect(putTechnicalSetting(g.c)).rejects.toThrow()
-    expect(gate.refusal?.reason).toBe('admin_read_only')
-    expect(await snapshot(db)).toEqual(before)
-    // It is a technical key: route 10 says wrong_scope.
-    expect((await json(put('brand', 's:cap_ceiling', { value: '$5000', ifRev: 1 }).res)).body).toEqual({ error: { code: 'not_found', reason: 'wrong_scope' } })
-  })
-  it('only valid money is taken as a ceiling', async () => {
-    for (const value of ['$0', '$1,000', '50', 50, true, '$100000.01', '$12.5']) expect((await ceiling(value, 0)).status, String(value)).toBe(400)
-  })
-  it('a cap above the ceiling is refused with reason over_ceiling and nothing is saved or logged; at or below it saves', async () => {
-    await ceiling('$50', 0)
-    const before = await snapshot(db)
-    expect(await cap('$50.01', 0)).toEqual({ status: 400, body: { error: { code: 'invalid', reason: 'over_ceiling' } } })
-    expect((await cap('$5000', 0)).status).toBe(400)
-    expect(await snapshot(db)).toEqual(before)
-    expect((await cap('$50', 0)).body).toMatchObject({ key: 's:cap', value: '$50', rev: 1 })
-    expect((await cap('$12.50', 1)).body).toMatchObject({ value: '$12.50', rev: 2 })
-    expect((await cap(null, 2)).body).toMatchObject({ value: null, rev: 3 })
-  })
-  it('no ceiling, or one reset to null: any valid cap saves, as before', async () => {
-    expect((await cap('$5000', 0)).status).toBe(200)
-    await ceiling('$50', 0)
-    expect((await cap('$60', 1)).status).toBe(400)
-    await ceiling(null, 1)
-    expect((await cap('$60', 1)).body).toMatchObject({ value: '$60', rev: 2 })
-  })
-  it('a ceiling lowered under a saved cap leaves the row; an equal re-save above it is refused and a lower one saves', async () => {
-    await cap('$320', 0)
-    await ceiling('$20', 0)
-    expect((await cap('$320', 1)).status).toBe(400)
-    expect((await cap('$20.00', 1)).status).toBe(200)
-  })
-  it('a ceiling row stored around the API that is not valid money refuses every cap save', async () => {
-    await db.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 's:cap_ceiling', ?, 1, 1, ?, 'req-x')").bind('"$1,000"', inhouse).run()
-    expect((await cap('$5', 0)).body).toEqual({ error: { code: 'invalid', reason: 'over_ceiling' } })
-  })
-  test.prop([fc.integer({ min: 1, max: 99999 }), fc.integer({ min: 0, max: 99 }), fc.integer({ min: 1, max: 99999 }), fc.integer({ min: 0, max: 99 })], { numRuns: 25 })(
-    'a cap saves exactly when it is at most the ceiling, in whole cents', async (cd, cc, kd, kc) => {
-      const money = (d: number, c: number) => `$${d}.${String(c).padStart(2, '0')}`
-      // A fresh brand each run: reset and re-create the two people this file's helpers use.
-      await reset(db)
-      const k = uniq()
-      admin = await person(stores, { email: `adm-${k}@example.test`, subject: `sadm-${k}`, role: 'admin' })
-      inhouse = (await stores.members.resolveInhouse({ subject: `sinh-${k}`, email: `inh-${k}@example.test`, requestId: `r-${k}`, nowMs: 1_800_000_000_000 })).memberId
-      expect((await ceiling(money(kd, kc), 0)).status).toBe(200)
-      expect((await cap(money(cd, cc), 0)).status).toBe(cd * 100 + cc <= kd * 100 + kc ? 200 : 400)
-    },
-  )
 })
 
 describe('ifRev (failure 3)', () => {
-  test.prop([fc.constantFrom(['brand', 's:alert', '80%', '90%'] as const, ['personal', 'n:channel', '#ops', '#all'] as const, ['personal', 'g:name', 'Ann Example', 'Bo Example'] as const)], { numRuns: 6 })(
+  test.prop([fc.constantFrom(['brand', 's:alert', '80%', '90%'] as const, ['personal', 'g:name', 'Ann Example', 'Bo Example'] as const)], { numRuns: 6 })(
     'two writes with the same ifRev: one applies, the other is a conflict with the current record', async ([scope, key, a, b]) => {
       const who = scope === 'personal' ? member : admin
       const role = scope === 'personal' ? 'member' : 'admin'
@@ -300,14 +241,14 @@ describe('ifRev (failure 3)', () => {
 })
 
 describe('redaction (failure 4)', () => {
-  const redactedKeys = [['personal', 'g:name'], ['personal', 'n:channel'], ['technical', 't:signs'], ['technical', 'g:mode']] as const
+  const redactedKeys = [['personal', 'g:name'], ['technical', 'g:mode']] as const
   const valueArb = fc.oneof(fc.string({ minLength: 1, maxLength: 80 }), fc.emailAddress().filter(e => e.length <= 80), fc.constantFrom('Dana Kim', 'dana@northline.example'))
     .filter(v => v.trim().length > 0)
   test.prop([fc.constantFrom(...redactedKeys), valueArb], { numRuns: 60 })('a key that is not audit-safe keeps only its length and hash', async ([scope, key], raw) => {
     expect(settingSpec(key)!.auditSafe).toBe(false)
     const before = await lastLineId(db)
-    const ifRev = key === 'g:name' ? (await stores.members.get(member))!.rev : (await stores.settings.list(scope === 'personal' ? member : 'brand', scope)).find(r => r.key === key)?.rev ?? 0
-    const res = scope === 'personal' ? put(scope, key, { value: raw, ifRev }, member, 'member').res : inhousePut(key, { value: raw, ifRev }).res
+    const ifRev = key === 'g:name' ? (await stores.members.get(member))!.rev : (await stores.settings.list('brand', scope)).find(r => r.key === key)?.rev ?? 0
+    const res = scope === 'personal' ? put(scope, key, { value: raw, ifRev }, member, 'member').res : techPut(key, { value: raw, ifRev }).res
     const out = await json(res)
     expect(out.status).toBe(200)
     const value = out.body.value as string
@@ -331,7 +272,7 @@ describe('one write, one line (failure 5)', () => {
   type W = { scope: SettingScope; key: string; value: unknown; stale: boolean; as: 'admin' | 'member' }
   const writeArb: fc.Arbitrary<W> = fc.oneof(
     fc.record({ scope: fc.constant('brand' as const), key: fc.constantFrom('m:ask', 's:alert', 'a:0'), value: fc.constantFrom<unknown>(true, '80%', 'anyone', 'm_nobody', null, 'bad'), stale: fc.boolean(), as: fc.constantFrom('admin' as const, 'member' as const) }),
-    fc.record({ scope: fc.constant('personal' as const), key: fc.constantFrom('g:theme', 'n:channel', 'g:name'), value: fc.constantFrom<unknown>('Dark', '#ops', 'Lee Example', null, 7), stale: fc.boolean(), as: fc.constant('member' as const) }),
+    fc.record({ scope: fc.constant('personal' as const), key: fc.constantFrom('g:theme', 'g:name'), value: fc.constantFrom<unknown>('Dark', '#ops', 'Lee Example', null, 7), stale: fc.boolean(), as: fc.constant('member' as const) }),
   )
   test.prop([fc.array(writeArb, { minLength: 1, maxLength: 10 })], { numRuns: 40 })('the log grows by one line per change that applied, none otherwise; the actor is the writer', async writes => {
     for (const w of writes) {
@@ -355,7 +296,7 @@ describe('one transaction (failure 6)', () => {
       () => put('brand', 's:alert', { value: '90%', ifRev: 1 }, admin, 'admin', broken).res,
       () => put('brand', 'g:tz', { value: 'Europe/Paris', ifRev: 0 }, admin, 'admin', broken).res,
       () => put('personal', 'g:name', { value: 'Never Example', ifRev: 2 }, member, 'member', broken).res,
-      () => inhousePut('stage', { value: 'Run', ifRev: 0 }, broken).res,
+      () => techPut('stage', { value: 'Run', ifRev: 0 }, broken).res,
     ]
     for (const run of cases) {
       const before = await snapshot(db)
@@ -377,7 +318,7 @@ describe('approvers (failure 7)', () => {
 describe('reads', () => {
   it('brand and technical share an owner but list only their own scope', async () => {
     await put('brand', 'g:tz', { value: 'Europe/Paris', ifRev: 0 }).res
-    await inhousePut('stage', { value: 'Act', ifRev: 0 }).res
+    await techPut('stage', { value: 'Act', ifRev: 0 }).res
     const brand = await json(GET.brand(ctx(stores, personPrincipal(member, 'member'), { path: '/api/settings/brand' }).c))
     const tech = await json(GET.technical(ctx(stores, personPrincipal(member, 'member'), { path: '/api/settings/technical' }).c))
     expect((brand.body.items as { key: string }[]).map(i => i.key)).toEqual(['g:tz'])

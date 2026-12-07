@@ -1,7 +1,7 @@
 // Routes 22 to 28 (p3-design sections 2, 3 and 4.8) through their handlers, on the real migrations and the real
 // BrandAgent. Expected values are literals written from the design. Ways they can fail, written down first:
 //  1. another person's chat is listed, read or changed, or answers anything but 404, or reaches `requireObject` first;
-//     an Admin sees another's chat; Inhouse can't read without naming an owner;
+//     an Admin sees another person's chat (a Member's or another Admin's) or a routine run's chat;
 //  2. paging skips or repeats a chat or a message (keyset `(last_at_ms DESC, id DESC)` and `pos DESC`);
 //  3. a stale `ifRev` changes anything, or answers without `current`;
 //  4. a delete or restore with one id not the caller's changes any chat (all-or-nothing), or 51 ids pass;
@@ -23,6 +23,7 @@ import type { Stores } from '../db/stores.ts'
 import { chatStore } from '../db/chats.ts'
 import { StoreUnavailableError } from '../db/sql.ts'
 import { ctx, person, personPrincipal, reset } from '../db/test-support.ts'
+import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import type { HandlerContext } from '../routes.ts'
 import type { Principal } from '../auth/index.ts'
 import { brandAgent } from '../do/brand-agent/client.ts'
@@ -41,11 +42,13 @@ const sendPriced = sendTurnWith(CATALOG.map((m): CatalogModel => ({
 let alice: string
 let bob: string
 let admin: string
+let admin2: string
 beforeEach(async () => {
   await reset(db)
   alice = await person(stores, { email: `a-${uniq()}@example.test`, subject: `sa-${uniq()}`, role: 'member' })
   bob = await person(stores, { email: `b-${uniq()}@example.test`, subject: `sb-${uniq()}`, role: 'member' })
   admin = await person(stores, { email: `d-${uniq()}@example.test`, subject: `sd-${uniq()}`, role: 'admin' })
+  admin2 = await person(stores, { email: `e-${uniq()}@example.test`, subject: `se-${uniq()}`, role: 'admin' })
 })
 
 const chat = async (id: string, owner: string, o: { lastAt?: number; deleted?: boolean; title?: string } = {}) =>
@@ -56,7 +59,6 @@ const summary = (id: string, o: Partial<{ title: string; customTitle: string | n
   id, title: o.title ?? o.customTitle ?? 'A chat', customTitle: o.customTitle ?? null, pinned: o.pinned ?? false, deleted: o.deleted ?? false,
   at: instant(o.at ?? 2_000), rev: o.rev ?? 1, running: o.running ?? false,
 })
-const inhouse = (grant = true): Principal => ({ kind: 'inhouse', memberId: admin, subject: 'sub-ih', grant: grant ? { id: 'g_live', endsAtMs: NOW + 60_000 } : null, requestId: `r-${uniq()}`, expMs: 4_102_444_800_000 })
 const smoke: Principal = { kind: 'service', name: 'smoke', memberId: 'm_smoke', requestId: 'r-smoke' }
 const me = (who: string, role: 'member' | 'admin' = 'member') => personPrincipal(who, role)
 
@@ -94,14 +96,18 @@ describe('route 22: list (failures 1, 2, 7)', () => {
     expect(ids(await list(me(bob)))).toEqual([`${p}-e`])
   })
 
-  it('Inhouse under a grant lists every member\'s chats without naming an owner', async () => {
+  it('an Admin lists only their own chats, never a Member\'s, another Admin\'s or a routine run\'s', async () => {
     const p = `c-${uniq()}`
     // Far ahead of every other test's chats, so the first page is these.
-    await chat(`${p}-a`, alice, { lastAt: 8_000_000_000_000_001 })
-    await chat(`${p}-b`, bob, { lastAt: 8_000_000_000_000_000 })
-    const r = await list(inhouse(), '?limit=2')
-    expect(r).toMatchObject({ status: 200, objects: [] })
-    expect(ids(r)).toEqual([`${p}-a`, `${p}-b`])
+    await chat(`${p}-a`, alice, { lastAt: 8_000_000_000_000_003 })
+    await chat(`${p}-d2`, admin2, { lastAt: 8_000_000_000_000_002 })
+    await chat(`${p}-sys`, SYSTEM_MEMBER_ID, { lastAt: 8_000_000_000_000_001 })
+    await chat(`${p}-d`, admin, { lastAt: 8_000_000_000_000_000 })
+    const r = await list(me(admin, 'admin'), '?limit=10')
+    expect(r).toMatchObject({ status: 200, objects: [{ ownerId: admin }] })
+    expect(ids(r)).toEqual([`${p}-d`])
+    expect(ids(await list(me(admin2, 'admin'), '?limit=10'))).toEqual([`${p}-d2`])
+    expect(ids(await list(me(alice), '?limit=10'))).toEqual([`${p}-a`])
   })
 
   it('smoke lists only its own chats', async () => {
@@ -159,16 +165,31 @@ describe('route 24: one chat and its history (failures 1, 2, 7)', () => {
     ])
   })
 
-  it('another member and an Admin get 404 before the object check; Inhouse under a grant reads it; a deleted chat still reads', async () => {
+  it('another member and an Admin get 404 before the object check; a deleted chat still reads', async () => {
     const id = `c-${uniq()}`
     await chat(id, alice, { deleted: true })
     for (const p of [me(bob), me(admin, 'admin')]) expect(await get(p, id)).toMatchObject({ status: 404, objects: [] })
     expect(await get(me(alice), 'c-none')).toMatchObject({ status: 404, objects: [] })
     expect(await get(me(alice), 'bad id!')).toMatchObject({ status: 404, objects: [] })
-    const ih = await get(inhouse(), id)
-    expect(ih).toMatchObject({ status: 200, objects: [] })
-    expect(ih.body.chat).toEqual(summary(id, { deleted: true }))
+    const own = await get(me(alice), id)
+    expect(own).toMatchObject({ status: 200, objects: [{ ownerId: alice }] })
+    expect(own.body.chat).toEqual(summary(id, { deleted: true }))
     expect((await get(me(alice), id, '?cursor=AAAA')).status).toBe(400)
+  })
+
+  // One door (plan 2.5): an Admin is no exception to "a chat is its owner's".
+  it("an Admin gets the same 404 as a Member on a Member's chat, on another Admin's and on a routine run's chat", async () => {
+    const p = `c-${uniq()}`
+    await chat(`${p}-m`, alice)
+    await chat(`${p}-d2`, admin2)
+    await chat(`${p}-sys`, SYSTEM_MEMBER_ID)
+    for (const id of [`${p}-m`, `${p}-d2`, `${p}-sys`]) {
+      const asMember = await get(me(bob), id)
+      const asAdmin = await get(me(admin, 'admin'), id)
+      expect(asMember, id).toEqual({ status: 404, body: { error: { code: 'not_found' } }, objects: [] })
+      expect(asAdmin, id).toEqual(asMember)
+    }
+    expect(await get(me(admin2, 'admin'), `${p}-d2`)).toMatchObject({ status: 200, objects: [{ ownerId: admin2 }] })
   })
 
   it('smoke reads its own chat; another member\'s is 404 before the object check', async () => {

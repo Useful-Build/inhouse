@@ -1,16 +1,14 @@
-// Pause and resume (p3-design sections 3 and 4.11, routes 35 to 37; acceptance 9). Oracles: an Admin or, in an emergency, the
-// Inhouse team pauses with no grant (item 19); a Member can read the state but not change it; nothing new is admitted while
+// Pause and resume (p3-design sections 3 and 4.11, routes 35 to 37; acceptance 9). Oracles: an Admin pauses and resumes; a Member can read the state but not change it; nothing new is admitted while
 // paused (a send is `forbidden` with reason `paused`, section 4.3); resuming starts nothing; each change writes its audit
 // line. No container needed: a paused send is refused before any run. What a container run adds (a live turn stopped by a
 // pause) needs a scenario that stays live, which the scripted model doesn't have yet; the PR body says so.
 import { expect, test } from '@playwright/test'
-import { actor, call, endLiveGrants, expectError, me } from './kit.ts'
+import { actor, call, expectError, me } from './kit.ts'
 import { readSql } from './db.ts'
 import { createChat, sendTurn } from './chat-kit.ts'
 
 const admin = actor('admin')
 const dana = actor('memberA')
-const inhouse = actor('inhouse')
 test.describe.configure({ mode: 'serial' })
 
 const state = async (request: Parameters<typeof call>[0], who = dana) => {
@@ -20,13 +18,11 @@ const state = async (request: Parameters<typeof call>[0], who = dana) => {
 }
 const resume = async (request: Parameters<typeof call>[0]) => expect((await call(request, admin, 'POST', '/api/resume', { json: {} })).status).toBe(200)
 
-test.beforeAll(async ({ request }) => { await endLiveGrants(request); await resume(request) })
-test.afterAll(async ({ request }) => { await resume(request); await endLiveGrants(request) })
+test.beforeAll(async ({ request }) => { await resume(request) })
+test.afterAll(async ({ request }) => { await resume(request) })
 
 test('the brand is not paused, and every role reads the state', async ({ request }) => {
   for (const who of [dana, admin]) expect((await state(request, who)).paused).toBe(false)
-  // Inhouse reads it with no grant (baseline row).
-  expect((await call(request, inhouse, 'GET', '/api/pause')).status).toBe(200)
 })
 
 test('a Member can\'t pause or resume; an Admin pauses, and everyone then reads who and when', async ({ request }) => {
@@ -59,13 +55,13 @@ test('while paused a send is refused with reason paused, and resuming starts no 
   expect((await call(request, dana, 'GET', `/api/chats/${chat}`)).json).toMatchObject({ messages: [], runs: [] })
 })
 
-test('the Inhouse team pauses and resumes in an emergency with no grant, as the actor of the change', async ({ request }) => {
-  const alexId = (await me(request, inhouse)).memberId
-  const paused = await call(request, inhouse, 'POST', '/api/pause', { json: {} })
+test('an Admin pauses and resumes, as the actor of the change', async ({ request }) => {
+  const adminId = (await me(request, admin)).memberId
+  const paused = await call(request, admin, 'POST', '/api/pause', { json: {} })
   expect(paused.status, paused.text).toBe(200)
-  expect(paused.json).toMatchObject({ paused: true, by: alexId })
-  expect((await state(request)).by).toBe(alexId)
-  const resumed = await call(request, inhouse, 'POST', '/api/resume', { json: {} })
+  expect(paused.json).toMatchObject({ paused: true, by: adminId })
+  expect((await state(request)).by).toBe(adminId)
+  const resumed = await call(request, admin, 'POST', '/api/resume', { json: {} })
   expect(resumed.status, resumed.text).toBe(200)
   expect(resumed.json.paused).toBe(false)
 })

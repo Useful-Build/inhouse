@@ -6,8 +6,10 @@
 //  3. a failed turn's output is saved (even when present), or "not connected" rings the bell, or a `complete` claim with no
 //     store call counts as complete;
 //  4. dismissing one status card hides a later, different one; a snooze or dismissal outlives or undershoots its day;
-//  5. a stale `ifRev` overwrites, a role that shouldn't reach route 58 does, Inhouse writes without a grant or without its lines;
-//  6. the migration's routine row is missing (an INSERT OR IGNORE that skipped silently) or lets the check run at a stage.
+//  5. a stale `ifRev` overwrites, a role that shouldn't reach route 58 does, a service token reaches Today at all;
+//  6. the migration's routine row is missing (an INSERT OR IGNORE that skipped silently) or lets the check run at a stage;
+//  7. (one door) an item offers its run's trace (the Steps link) to a viewer route 33 refuses: a Member on the system
+//     routine's run, an Admin on a run its creator isn't, anyone when the run's chat is gone.
 import { env } from 'cloudflare:workers'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { ToolInfo } from '../../hub/index/contract.ts'
@@ -37,8 +39,6 @@ const at = (iso: string) => Date.parse(iso)
 const NOW = at('2026-06-01T15:00:00Z') // 11:00 on June 1 in New York (the default zone)
 const MEMBER = 'm_today_member'
 const ADMIN = 'm_today_admin'
-const IH = 'm_today_ih'
-const GRANT = 'g_todaytest'
 
 const tool = (connector: string): ToolInfo => ({ name: 'orders_list', connector, description: 'x', inputSchema: {} })
 const hubWith = (tools: ToolInfo[]) => ({ listTools: async () => ({ ok: true as const, value: tools }) })
@@ -90,7 +90,6 @@ beforeAll(async () => {
   const m = (id: string, role: string) => db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', ?, 'active', ?, 1)").bind(id, role, `Name of ${id}`)
   await db.batch([
     m(MEMBER, 'member'), m(ADMIN, 'admin'),
-    db.prepare("INSERT INTO members (id, kind, status, name, subject, created_at_ms) VALUES (?, 'inhouse', 'active', 'Ian', 's-ih', 1)").bind(IH),
   ])
 })
 beforeEach(async () => {
@@ -411,7 +410,7 @@ describe('set aside', () => {
 
 describe('the routes (rows 57 and 58), every role', () => {
   const person = (memberId: string, role: 'member' | 'admin'): Principal => ({ kind: 'person', memberId, role, subject: `s-${memberId}`, requestId: `req-${Math.random()}`, expMs: Date.now() + 600_000 })
-  const inhouse = (live: boolean): Principal => ({ kind: 'inhouse', memberId: IH, subject: 's-ih', grant: live ? { id: GRANT, endsAtMs: Date.now() + 60_000 } : null, requestId: `req-${Math.random()}`, expMs: Date.now() + 600_000 })
+  const monitor = (): Principal => ({ kind: 'service', name: 'monitor', requestId: `req-${Math.random()}` })
   const ctx = { waitUntil: () => {}, passThroughOnException: () => {}, props: {} } as unknown as ExecutionContext
   async function send(principal: Principal, method: 'GET' | 'PUT', path: string, body?: unknown) {
     const parts: ApiParts = { authenticate: async () => ({ principal }), checkOrigin: () => null, checkAccess, stores: e => openStores(e), routes, accessMatrix }
@@ -427,28 +426,25 @@ describe('the routes (rows 57 and 58), every role', () => {
     return (await db.prepare('SELECT id FROM today_items').first<string>('id'))!
   }
 
-  it('members, Admins and Inhouse under a live grant read Today; Inhouse without a grant is refused', async () => {
-    for (const p of [person(MEMBER, 'member'), person(ADMIN, 'admin'), inhouse(true)]) {
+  it('members and Admins read Today; a service token is refused', async () => {
+    for (const p of [person(MEMBER, 'member'), person(ADMIN, 'admin')]) {
       const r = await send(p, 'GET', '/api/today')
       expect(r.status).toBe(200)
       expect(Object.keys(r.body).sort()).toEqual(['aside', 'check', 'items', 'newAt', 'summary'])
     }
-    expect(await send(inhouse(false), 'GET', '/api/today')).toEqual({ status: 403, body: { error: { code: 'forbidden', reason: 'grant_required' } } })
+    expect(await send(monitor(), 'GET', '/api/today')).toEqual({ status: 403, body: { error: { code: 'forbidden' } } })
   })
 
-  it('every role that may write sets an item aside; Inhouse writes only under a live grant, with its support.access line', async () => {
+  it('a Member and an Admin set an item aside; a service token is refused with no line', async () => {
     const id = await seedOne()
     expect((await send(person(MEMBER, 'member'), 'PUT', `/api/today/${id}/aside`, { reason: 'snoozed', ifRev: 0 })).status).toBe(200)
-    expect((await send(person(ADMIN, 'admin'), 'PUT', `/api/today/${id}/aside`, { reason: 'dismissed', ifRev: 1 })).status).toBe(200)
-    expect((await send(inhouse(false), 'PUT', `/api/today/${id}/aside`, { reason: 'dismissed', ifRev: 2 })).status).toBe(403)
     const before = await lastLineId(db)
-    const done = await send(inhouse(true), 'PUT', `/api/today/${id}/aside`, { reason: null, ifRev: 2 })
+    expect((await send(monitor(), 'PUT', `/api/today/${id}/aside`, { reason: 'dismissed', ifRev: 1 })).status).toBe(403)
+    expect(await linesSince(db, before)).toEqual([])
+    const done = await send(person(ADMIN, 'admin'), 'PUT', `/api/today/${id}/aside`, { reason: null, ifRev: 1 })
     expect(done.status).toBe(200)
-    expect(done.body).toMatchObject({ reason: null, rev: 3, by: IH })
-    expect((await linesSince(db, before)).map(l => [l.action, JSON.parse(l.args_json)])).toEqual([
-      ['support.access', { grantId: GRANT, method: 'PUT', route: '/api/today/:id/aside' }],
-      ['today.set_aside', { itemId: id, reason: null }],
-    ])
+    expect(done.body).toMatchObject({ reason: null, rev: 2, by: ADMIN })
+    expect((await linesSince(db, before)).map(l => [l.action, JSON.parse(l.args_json)])).toEqual([['today.set_aside', { itemId: id, reason: null }]])
   })
 
   it('refuses a bad id (404), a bad body or `declined` (400), a stale ifRev (409 with the current record) and an unknown id (404)', async () => {
@@ -464,6 +460,27 @@ describe('the routes (rows 57 and 58), every role', () => {
     expect(stale.status).toBe(409)
     expect(stale.body).toMatchObject({ error: { code: 'conflict', current: { reason: 'snoozed', rev: 1 } } })
     expect((await send(p, 'GET', '/api/today?x=1')).status).toBe(400)
+  })
+
+  it('an item\'s trace goes only where route 33 shows it: the morning check\'s to an Admin, a person\'s run\'s to its creator (failure 7)', async () => {
+    const claimed = Date.now() - 1000
+    const s = await addSlot({ claimed, kind: 'manual', localDate: intlZone('America/New_York')(claimed).date })
+    await deliver(s, result(['a']), Date.now())
+    const traceFor = async (p: Principal) => {
+      const r = await send(p, 'GET', '/api/today')
+      expect(r.status).toBe(200)
+      const [it] = r.body.items as { trace?: string }[]
+      return it.trace ?? null
+    }
+    // The run's chat isn't the routine principal's (none here): no viewer is given the trace.
+    expect([await traceFor(person(MEMBER, 'member')), await traceFor(person(ADMIN, 'admin'))]).toEqual([null, null])
+    const chatId = (await db.prepare('SELECT chat_id FROM routine_slots WHERE slot_key = ?').bind(s.key).first<string>('chat_id'))!
+    await db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, 'm_system', 'Morning check', 0, 0)").bind(chatId).run()
+    expect([await traceFor(person(MEMBER, 'member')), await traceFor(person(ADMIN, 'admin')), await traceFor(person('m_today_admin2', 'admin'))])
+      .toEqual([null, s.runId, s.runId])
+    await db.prepare('UPDATE routine_slots SET creator_id = ? WHERE slot_key = ?').bind(MEMBER, s.key).run()
+    expect([await traceFor(person(MEMBER, 'member')), await traceFor(person(ADMIN, 'admin'))]).toEqual([s.runId, null])
+    await db.prepare('DELETE FROM chats WHERE id = ?').bind(chatId).run()
   })
 
   it('the answer lists the records of every card, set aside or not, and leaves the set aside ones out of items', async () => {

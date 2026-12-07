@@ -1,8 +1,8 @@
 // The Tools page's server side: route C reads the tools (the hub's accounts, the product's
 // `connector_accounts` rows and the catalog, merged, never inventing a tool), route D pauses or resumes one, route E
 // disconnects an OAuth one. Routes D and E take the hub's account id (`:accountId`), as route A does. Connect is
-// in `api/connect.ts`, not here. Technical routes: the Inhouse team writes, an Admin reads, a Member reads (the
-// composer needs the list).
+// in `api/connect.ts`, not here. Writes are an Admin's; a Member reads (the composer
+// needs the list).
 //
 // The gateway and the D1 side arrive as ports (`ToolsDeps`), built per request by the wiring
 // (`toolsHandlers(resolve)`), so the merge rules and the guards run in plain tests with a fake hub.
@@ -13,7 +13,7 @@
 // connection no connect date, and a connected tool needs one. A sync that fails never takes the page down: it's logged,
 // the page lists the built-in tools alone and says so (`connectionsUnreadable`), and the copy's rows are never shown instead.
 //
-// Routes D and E also take a connection's id (`mcp:<slug>`), still Inhouse team only. Its
+// Routes D and E also take a connection's id (`mcp:<slug>`), by the same callers. Its
 // "before" state is the hub's own record (`getConnection`); pause is a policy change there (any call in flight stops),
 // and disconnect drops the credential it holds (a connection with none, or none yet, has nothing to disconnect: 409).
 import { ToolPausedInputSchema } from '../../shared/contract/tools.ts'
@@ -29,6 +29,7 @@ import { ConnectionIdSchema } from '../../shared/contract/connections.ts'
 import type { ConnectorAccount } from '../db/connector-accounts.ts'
 import type { ToolConnectionStore } from '../db/tool-connections.ts'
 import { safeError } from '../safe-error.ts'
+import { actorOf } from './tool-connections/kit.ts'
 import { TOOL_CATALOG, catalogByAccount } from './tools-catalog.ts'
 import { withTestShopConnectInWorker } from '@test-shop'
 import type { CatalogEntry } from './tools-catalog.ts'
@@ -84,7 +85,6 @@ export interface RuntimeConnection {
   state: ConnectionState
   path: ConnectionPath
   trusted: boolean
-  adminMaySignIn: boolean
   paused: boolean
   /** How many of its tools the hub hides because they changed since they were confirmed. */
   changed: number
@@ -109,7 +109,7 @@ export function toolsConnectionsOf(env: { HUB_CONNECT?: unknown }, store: Pick<T
         ok: true,
         listed: r.listed.map(({ hub, text }) => ({
           id: hub.accountId, name: text.name, about: text.about, state: hub.state, path: hub.path, trusted: hub.trusted,
-          adminMaySignIn: hub.adminMaySignIn, paused: hub.paused, changed: hub.tools.filter(t => t.hidden === 'changed').length,
+          paused: hub.paused, changed: hub.tools.filter(t => t.hidden === 'changed').length,
         })),
       }
     },
@@ -193,7 +193,7 @@ export function buildToolsData(input: { accounts: readonly AccountSummary[]; row
     if (connecting) beingConnected.push(e.key)
 
     // Details for a tool with a history: connected, being connected, or that has an account row or a hub state of its own
-    // (failed or refused first connect, disconnected, a failed revoke). A tool the Inhouse team never touched has none: it
+    // (failed or refused first connect, disconnected, a failed revoke). A tool nobody has connected has none: it
     // is a catalog entry only, and the UI has no page for it.
     if (!isConnected && !connecting && s.state === 'empty' && row === undefined) continue
     const d: ToolDetail = { accountId: e.accountId, name: e.name, desc: e.desc, ex: e.ex, read: e.read, draft: e.draft, run: e.run, conn: e.conn, site: e.site }
@@ -219,7 +219,7 @@ export function buildToolsData(input: { accounts: readonly AccountSummary[]; row
   for (const c of input.connections ?? []) {
     details[c.id] = {
       accountId: c.id, name: c.name, desc: c.about, ex: [], read: '', draft: '', run: '', conn: '', site: '', paused: c.paused,
-      connection: { id: c.id, state: c.state, path: c.path, trusted: c.trusted, adminMaySignIn: c.adminMaySignIn, changed: c.changed },
+      connection: { id: c.id, state: c.state, path: c.path, trusted: c.trusted, changed: c.changed },
     }
   }
 
@@ -283,11 +283,11 @@ export function toolsHandlers(resolve: (c: HandlerContext) => ToolsDeps): { list
   }
 
   /**
-   * Route D, `PUT /api/tools/:accountId/paused` `{ paused }`: Inhouse only. Last write wins, no `ifRev`. A repeat that
+   * Route D, `PUT /api/tools/:accountId/paused` `{ paused }`: an Admin. Last write wins, no `ifRev`. A repeat that
    * changes nothing (the hub already held that state) writes no audit line.
    */
   const setToolPaused: Handler = async c => {
-    if (c.principal.kind !== 'inhouse') return apiError('forbidden')
+    if (!actorOf(c)) return apiError('forbidden')
     if (isConnectionId(c.params.accountId)) return setConnectionPaused(c, c.params.accountId)
     const entry = entryOf(c.params.accountId)
     if (!entry) return apiError('not_found')
@@ -309,12 +309,12 @@ export function toolsHandlers(resolve: (c: HandlerContext) => ToolsDeps): { list
   }
 
   /**
-   * Route E, `POST /api/tools/:accountId/disconnect`: Inhouse only, OAuth tools only, and only a connected account (an
+   * Route E, `POST /api/tools/:accountId/disconnect`: an Admin, OAuth tools only, and only a connected account (an
    * empty or already disconnected one is 409 `not_connected`, no line). A retry after a failed row write finds the hub
    * `disconnected` and the row not, so it calls the hub again: `disconnect` must be idempotent.
    */
   const disconnectTool: Handler = async c => {
-    if (c.principal.kind !== 'inhouse') return apiError('forbidden')
+    if (!actorOf(c)) return apiError('forbidden')
     if (isConnectionId(c.params.accountId)) return disconnectConnection(c, c.params.accountId)
     const entry = entryOf(c.params.accountId)
     if (!entry) return apiError('not_found')
@@ -344,10 +344,11 @@ export function toolsHandlers(resolve: (c: HandlerContext) => ToolsDeps): { list
     return apiJson({ revoked })
   }
 
-  /** The hub's record of a connection now, by the Inhouse team's actor: the view, or the answer that refuses the route. */
+  /** The hub's record of a connection now, by the caller's actor: the view, or the answer that refuses the route. */
   const connectionNow = async (c: HandlerContext, deps: ToolsDeps, accountId: string, job: string): Promise<{ view: ConnectionView } | { refused: Response }> => {
-    if (!deps.gateway.getConnection || c.principal.kind !== 'inhouse') return { refused: apiError('not_found') }
-    const r = await deps.gateway.getConnection(scopeOf(c, job), { actor: { kind: 'inhouse', memberId: c.principal.memberId }, accountId })
+    const actor = actorOf(c)
+    if (!deps.gateway.getConnection || !actor) return { refused: apiError('not_found') }
+    const r = await deps.gateway.getConnection(scopeOf(c, job), { actor, accountId })
     if (!r.ok) return { refused: r.error.code === 'unknown_tool' ? apiError('not_found') : hubFailure(r.error) }
     return { view: r.value }
   }

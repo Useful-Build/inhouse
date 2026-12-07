@@ -1,7 +1,7 @@
 // The page of a tool connected by address. Status sits by the name and the page
-// says one thing at a time: the Admin's own step when a prepared tool waits for them, one notice when a working tool lost its
-// login, key or tools, and nothing at all when all is well. A Member reads the status and sees no credential step. The Inhouse team
-// gets the controls the other tools have and a way into the review (the connect ladder). Words are ours, from the hub's state word.
+// says one thing at a time: one notice when a working tool lost its login, key or tools, and nothing at all when all is well.
+// A Member reads the status. An Admin gets the controls the other tools have and a way into the connect
+// ladder, where every credential step is done. Words are ours, from the hub's state word.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
@@ -13,18 +13,11 @@ import { display } from '../../../state/display'
 import { useUi } from '../../../state/store'
 import { Button, DetailList, EmptyState, Icon, Page, PageHeader, SectionHeader } from '../../../ui'
 import { Confirm, TAP } from '../../../ui/fields'
-import { forgetPending, rememberPending } from '../connect/pending'
-import { leaveFor } from '../connect/leave'
 import { hostOf, shortAddress, signInHost } from '../connect/flow'
-import { needsClient, noticeOf as refusalOf } from '../connect/words'
-import type { Where } from '../connect/words'
 import { LONG_LABEL } from '../long-label'
 import { MembersApprove } from './MembersApprove'
 import { ToolMark } from './ToolMark'
-import { YourStep } from './YourStep'
-import { abilityRows, adminSteps, isConnected, isReview, lostOf, needsAttention, noticeOf, settingUp, statusOf, waitingFor, whoIs } from './view'
-import type { Who } from './view'
-import { canNow } from '../../../state/can'
+import { abilityRows, isConnected, isReview, lostOf, needsAttention, noticeOf, settingUp, statusOf, whoIs } from './view'
 
 const CARD = 'rounded-2xl border border-border bg-card'
 const NAME = 'text-md font-strong'
@@ -34,23 +27,6 @@ const LABEL = 'mt-7 mb-2.5'
 const FIRST_ROWS = 6
 
 type Connection = NonNullable<ToolDetail['connection']>
-type Problem = { text: string; advice: string | null }
-
-/** Back from the login page can restore this page as it was (the browser's back-forward cache): stop waiting then. */
-function useStopOnRestore(stop: () => void) {
-  useEffect(() => {
-    const on = (e: PageTransitionEvent) => { if (e.persisted) stop() }
-    window.addEventListener('pageshow', on)
-    return () => window.removeEventListener('pageshow', on)
-  })
-}
-
-/** A refusal as one plain line. An Admin can't register an app, so a login server that needs one is the team's to set up first. */
-function problemOf(e: unknown, at: Where, who: Who): Problem {
-  if (needsClient(e) && who !== 'team') return { text: 'This tool needs one more setup step from your Inhouse team first.', advice: null }
-  const n = refusalOf(e, at)
-  return { text: n.text, advice: n.advice }
-}
 
 export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; detail: ToolDetail; connection: Connection }) {
   const go = useUi(s => s.go)
@@ -59,7 +35,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   const clearToast = useUi(s => s.clearToast)
   const phone = useUi(s => s.phone)
   const me = useSyncExternalStore(agent.subscribe, agent.me)
-  const who = whoIs(me?.can, me?.role)
+  const who = whoIs(me?.can)
   const name = detail.name
   const paused = detail.paused === true
   const slug = connection.id.slice('mcp:'.length)
@@ -74,23 +50,19 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   const conn = readConn !== null && readConn.id === connection.id ? readConn : null
   const snap = readSnap !== null && readSnap.id === connection.id ? readSnap.snap : null
   const [toolsFailed, setToolsFailed] = useState(false)
-  const [connFailed, setConnFailed] = useState(false)
   const [all, setAll] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [problem, setProblem] = useState<Problem | null>(null)
   const [confirming, setConfirming] = useState(false)
   const alive = useRef(true)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
-  useStopOnRestore(() => setBusy(false))
 
-  // The connection's addresses (to name the login page's host and where a key goes) and what the agent can do. An Admin or the team
+  // The connection's addresses (to name the login page's host and where a key goes) and what the agent can do. An Admin
   // reads them (routes 162 and 168); a Member's page has the status alone. Read again whenever the hub's word changes.
   const reads = who !== 'member'
   const listed = isConnected(connection.state)
   useEffect(() => {
     if (!reads) return
     let current = true
-    agent.connections.read(connection.id).then(c => { if (current && alive.current) { setConn(c.id === connection.id ? c : null); setConnFailed(c.id !== connection.id) } }, () => { if (current && alive.current) { setConn(null); setConnFailed(true) } })
+    agent.connections.read(connection.id).then(c => { if (current && alive.current) setConn(c.id === connection.id ? c : null) }, () => { if (current && alive.current) setConn(null) })
     if (listed) {
       agent.connections.tools(connection.id).then(t => { if (current && alive.current) { setSnap({ id: connection.id, snap: t }); setToolsFailed(false) } }, () => { if (current && alive.current) { setSnap(null); setToolsFailed(true) } })
     }
@@ -98,50 +70,12 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   }, [reads, listed, connection.id, connection.state, connection.changed])
 
   const status = statusOf(who, connection, paused)
-  const attention = needsAttention(who, connection)
+  const attention = needsAttention(connection)
   const notice = noticeOf(who, connection, name)
-  const stepKind = waitingFor(connection)
-  const mine = adminSteps(who, connection)
   const setup = settingUp(who, connection, name)
   const loginHost = conn?.destinations != null ? signInHost(conn.destinations) : null
-  const toolHost = conn?.destinations != null ? hostOf(conn.destinations.mcp) : null
-  // The Admin's card is the first step (waiting) or the notice's own action (a tool that lost its login): one card either way.
   const lost = lostOf(connection.state)
-  // A tool that lost its login or key: the notice's own words are the card's, so the Admin reads what stopped above the action.
-  const again = (lost === 'login' || lost === 'key') && notice !== null ? { title: notice.title, text: notice.text } : null
-  const showStep = mine && stepKind !== null
   const live = connection.state === 'live'
-
-  async function signIn(): Promise<void> {
-    if (conn === null || conn.destinations === null) return
-    setBusy(true); setProblem(null)
-    try {
-      const s = await agent.connections.startSignIn(conn.id)
-      if (!alive.current) return
-      const named = signInHost(conn.destinations)
-      let ok = false
-      try { const u = new URL(s.authorizeUrl); ok = u.protocol === 'https:' && named !== null && u.host === s.host && s.host === named } catch { /* not an address */ }
-      if (!ok) { if (alive.current) { setProblem({ text: "We couldn't start the sign-in. Try again.", advice: null }); setBusy(false) } return }
-      rememberPending(conn.id)
-      leaveFor(s.authorizeUrl)
-      // On its way: stay still.
-    } catch (e) {
-      forgetPending()
-      if (alive.current) { setProblem(problemOf(e, 'signin', who)); setBusy(false) }
-    }
-  }
-
-  async function saveKey(key: string): Promise<void> {
-    setBusy(true); setProblem(null)
-    try {
-      await agent.connections.giveCredential(connection.id, { kind: 'key', key })
-      showToast('Key saved. Your Inhouse team reviews the tools next.')
-      // The page's status follows the tools read: read it again, and the card gives way to what happens next.
-      await agent.retry('tools')
-    } catch (e) {
-      if (alive.current) setProblem(problemOf(e, 'credential', who))
-    } finally { if (alive.current) setBusy(false) }
-  }
 
   const onPause = () => {
     // The toast once the switch is saved; a refusal has the agent's own notice instead.
@@ -160,7 +94,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
 
   const rows = listed && snap !== null ? abilityRows(snap.tools, connection.state) : []
   const shown = all ? rows : rows.slice(0, FIRST_ROWS)
-  const goTeam = () => go('connect', { connectKey: slug })
+  const goConnect = () => go('connect', { connectKey: slug })
 
   const tag = <Badge variant={attention ? 'warning' : 'status'} size="md" data-tool-status>{status}</Badge>
   const checkedAt = snap?.list ?? conn?.list ?? null
@@ -172,7 +106,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
     if (conn.destinations !== null) info.push([connection.path === 'key' ? 'Only sent to' : 'Address', <span key="a" className="font-mono">{connection.path === 'key' ? hostOf(conn.destinations.mcp) : shortAddress(conn.destinations.mcp)}</span>])
     if (checkedAt !== null) info.push(['Tools checked', `${fmtDayWord(checkedAt.fetchedAt, openedAt, display())} at ${fmtTime(checkedAt.fetchedAt, display())}`])
   }
-  const controls = who === 'team' && (listed || isReview(connection.state))
+  const controls = who === 'admin' && (listed || isReview(connection.state))
 
   return (
     <Page className="pt-4.5" data-mcp-tool={toolKey}>
@@ -182,18 +116,13 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
       <PageHeader className="mt-4" title={name} description={detail.desc !== '' ? detail.desc : undefined}
         leading={<ToolMark name={name} size="xl" className="shadow-card" />}
         tag={tag}
-        actions={live && !paused && canNow('chat') ? (
+        actions={live && !paused ? (
           <Button variant="outline" size="lg" className={LONG_LABEL} onClick={() => newChat(`In ${name}, `)}>
             <Icon name="chat_bubble" size={17} />Ask about {name}
           </Button>
         ) : undefined} />
 
-      {showStep && stepKind !== null && (
-        <YourStep key={connection.id} name={name} kind={stepKind} again={again} loginHost={loginHost} toolHost={toolHost} loading={conn === null} busy={busy}
-          problem={problem ?? (connFailed ? { text: "We couldn't read this tool's address. Reload to try again.", advice: null } : null)} onSignIn={() => { void signIn() }} onSaveKey={k => { void saveKey(k) }} />
-      )}
-
-      {!showStep && notice !== null && (
+      {notice !== null && (
         <section data-tool-notice className={cn(CARD, 'mt-6 px-5.5 py-5')} aria-label="What needs doing">
           <div className="flex items-start gap-3.5">
             <span className="flex size-8.5 flex-none items-center justify-center rounded-lg bg-warning-tint text-warning-text"><Icon name={notice.icon} size={18} /></span>
@@ -203,15 +132,15 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
               {notice.who !== null && <p className="mt-1 text-sm text-pretty text-muted-foreground">{notice.who}</p>}
             </div>
           </div>
-          {notice.ask === 'team' && notice.action !== null && <div className="mt-3.5"><Button size="lg" onClick={goTeam}>{notice.action}</Button></div>}
+          {notice.ask === 'admin' && notice.action !== null && <div className="mt-3.5"><Button size="lg" onClick={goConnect}>{notice.action}</Button></div>}
         </section>
       )}
 
-      {!showStep && notice === null && setup !== null && (
+      {notice === null && setup !== null && (
         <section data-tool-setup className={cn(CARD, 'mt-6 px-5.5 py-5')} aria-label="Being connected">
           <h2 className="text-md font-strong text-pretty">{setup.title}</h2>
           <p className="mt-0.5 text-sm text-pretty text-foreground-2">{setup.text}</p>
-          {who === 'team' && <div className="mt-3.5"><Button size="lg" onClick={goTeam}>{isReview(connection.state) ? 'Review the tools' : 'Continue connecting'}</Button></div>}
+          {who === 'admin' && <div className="mt-3.5"><Button size="lg" onClick={goConnect}>{isReview(connection.state) ? 'Review the tools' : 'Continue connecting'}</Button></div>}
         </section>
       )}
 

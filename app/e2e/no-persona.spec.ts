@@ -1,7 +1,7 @@
 // No persona name and no morning email. For every Demo switcher scenario, at 1440 (and 390 with PHONE=1), every route and
 // every overlay shows neither "Ava" (a word, any case, since labels are uppercased in CSS) nor "morning email".
 // What counts: the visible text, every text node (hidden ones too), field values, placeholders, aria-labels, titles and alts.
-// Overlays: bell, account menu, Help (every guide), team window, Needs you panels, Activity (every row, every trace it
+// Overlays: bell, account menu, Help (every guide), Needs you panels, Activity (every row, every trace it
 // opens, plain and technical), the chat trace windows, Library viewers and the Delete confirm, the chat hover actions
 // and "More" menu, the composer menus, every Settings dropdown and the Demo switches panel.
 import { expect, test, type Fx } from './support/fx.js'
@@ -18,9 +18,9 @@ type Scenario = typeof SCENARIOS[number]
 const dayOne = (s: Scenario) => s === 'First day' || s === 'Setup hidden'
 
 const SETTINGS: [string, string][] = [
-  ['you-general', 'General'], ['you-memory', 'Memory'], ['you-permissions', 'Always allowed'],
+  ['you-general', 'General'], ['you-memory', 'Memory'], ['you-permissions', 'Auto-approvals'],
   ['team-agent', 'Inhouse agent'], ['team-modes', 'Models'], ['team-memory', 'Team memory'], ['team-members', 'Members'],
-  ['team-spend', 'Spending cap'], ['team-data', 'Data and access'], ['team-audit', 'Audit log'],
+  ['team-spend', 'Spending limits'], ['team-data', 'Data and privacy'], ['team-audit', 'Audit log'],
 ]
 /** Each route with the marker that proves that route has rendered (not the page before it). */
 const ROUTES: [string, (p: Page) => Locator][] = [
@@ -113,10 +113,9 @@ for (const size of SIZES) {
           }
         }
 
-        // Every button in Settings that opens a window: the team window (each pre-fills different text) and, since P2, the
-        // Members page's own Invite window.
+        // Every button in Settings that opens a window: the Members page's own Invite window.
         for (const [id, title, button, window] of [
-          ['team-members', 'Members', 'Invite', 'Invite someone'], ['team-data', 'Data and access', 'Ask the team', 'Your Inhouse team'],
+          ['team-members', 'Members', 'Invite member', 'Invite a member'],
         ]) {
           await go(page, `#/settings/${id}`)
           await expect(page.getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible()
@@ -160,7 +159,7 @@ for (const size of SIZES) {
           await check(page, `${label} resumed toast`)
         }
 
-        // Account menu, Help (every guide), the team window.
+        // Account menu, Help (every guide).
         await accountMenu(page, phone)
         await check(page, `${label} account menu`)
         await page.getByRole('menuitem', { name: 'Help and guides' }).click()
@@ -174,15 +173,8 @@ for (const size of SIZES) {
           await expect(guides.nth(i)).toHaveAttribute('aria-expanded', 'true')
           await check(page, `${label} help guide ${i}`)
         }
-        await help.getByRole('button', { name: 'Ask the team' }).click()
-        await expect(page.getByRole('dialog', { name: 'Your Inhouse team' })).toBeVisible()
-        await check(page, `${label} team window from Help`)
         await page.keyboard.press('Escape')
-        await accountMenu(page, phone)
-        await page.getByRole('menuitem', { name: /^Your Inhouse team/ }).click()
-        await expect(page.getByRole('dialog', { name: 'Your Inhouse team' })).toBeVisible()
-        await check(page, `${label} team window`)
-        await page.keyboard.press('Escape')
+        await expect(help).toHaveCount(0)
 
         // Needs you panels, every card, and the composer menus on Today.
         await go(page, '#/today')
@@ -223,7 +215,7 @@ for (const size of SIZES) {
           await rows.nth(i).click()
           const sheet = page.getByRole('dialog')
           await expect(sheet).toBeVisible()
-          const how = sheet.getByRole('button', { name: 'How your agent worked it out' })
+          const how = sheet.getByRole('button', { name: 'How your Inhouse agent worked it out' })
           if (await how.count()) {
             await how.click()
             // Each step is one plain sentence: a capital, a full stop, and no timings or costs.
@@ -328,7 +320,7 @@ for (const size of SIZES) {
           await page.locator('[data-composer]').getByRole('button', { name: 'Send' }).click()
           if (scenario === 'Cap reached') {
             // Chats stop at the cap (decision L-A8): the question is refused with the cap notice, so there is no new trace.
-            await expect(main.getByText("Your team has reached its spending cap, so this answer didn't run.").last()).toBeVisible({ timeout: 30_000 })
+            await expect(main.getByText("Your team has reached its spending limit, so this answer didn't run.").last()).toBeVisible({ timeout: 30_000 })
             await expect(main.getByRole('button', { name: /\d+ steps/ })).toHaveCount(before)
             await check(page, `${label} routine refused at the cap`)
           } else {

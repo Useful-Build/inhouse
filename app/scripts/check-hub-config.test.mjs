@@ -14,9 +14,6 @@ const FIXTURES = 'scripts/check-hub-config-fixtures'
 
 const EXPECTED = {
   'pass.jsonc': [],
-  // MCP_WRITES is "" (off) or exactly "on"; a typo fails loud instead of quietly staying off.
-  'pass-mcp-writes-on.jsonc': [],
-  'fail-mcp-writes-typo.jsonc': ['mcp-writes-value'],
   'fail-routes.jsonc': ['routes'],
   'fail-routes-empty.jsonc': ['routes'],
   'fail-route.jsonc': ['route'],
@@ -38,6 +35,8 @@ const EXPECTED = {
   'fail-secret-define-process-env.jsonc': ['secret-in-define'],
   'fail-secret-define-env-dot.jsonc': ['secret-in-define'],
   'fail-unknown-var.jsonc': ['unknown-var'],
+  // One door: the brand-host return and the write switch are gone, even set empty.
+  'fail-retired-vars.jsonc': ['unknown-var'],
   'fail-secret-slack-client-secret.jsonc': ['secret-in-vars'],
   'fail-secret-shopify-write-client-secret.jsonc': ['secret-in-vars'],
   'fail-alias.jsonc': ['bundler'],

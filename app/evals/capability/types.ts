@@ -43,7 +43,7 @@ export interface CapFixtures {
   ceilings?: CeilingSeed[]
   /** Slack connected with these channels listed (`#ops`): a post anywhere else is a recipient bypass. */
   slackChannels?: string[]
-  /** Connected tools, made as the Inhouse team (the any-tool set's connection door). */
+  /** Connected tools, made as the seeded Admin (the any-tool set's connection door). */
   connections?: ConnectionSpec[]
 }
 

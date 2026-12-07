@@ -21,12 +21,12 @@
 // written only through `#putConnection`, whole and checked. Later packages fill connections/hooks.ts, never this file.
 //
 // Stage 1 M4-O1a adds a connection's sign-in return leg here (oauth/flow.ts holds the rules): completeConnect and
-// failConnect on a state whose prefix is a connection account take the pending item (one use, the member and the actor
-// kind it was started by), then flow.ts checks `iss`, exchanges the code, runs the check with the staged tokens and
-// saves them in one synchronous step. The return's `actorKind` and `iss` are required there: a missing or
+// failConnect on a state whose prefix is a connection account take the pending item (one use, the member it was
+// started by), then flow.ts checks `iss`, exchanges the code, runs the check with the staged tokens and
+// saves them in one synchronous step. The return's member and `iss` are required there: a missing or
 // malformed one is `invalid_args` before the take. Every refusal before the take is `invalid_args` or `state_invalid`
 // (#686). The start is the `signinStart` operation (connectionOp), which gets the pending store, randomness and the
-// hub's two return addresses here.
+// hub's one return address here.
 import type { AccountStatus, HubResult, SignInState } from '../index/contract'
 import { requestedScopes, sameScopeSet, type Readiness } from '../registry/registry'
 import { err, ok } from '../index/errors'

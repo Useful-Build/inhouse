@@ -15,14 +15,14 @@ import type { HubErrorCode, WriteOperationKey } from '../hub/index/contract.ts'
 import { WRITE_OPERATIONS } from '../hub/index/contract.ts'
 import { HubErrorCodeSchema, WriteOperationKeySchema } from '../hub/index/schemas.ts'
 import { auditText } from '../shared/audit-text.ts'
-import { CORE_OPERATIONS, PACKS, operationData } from '../shared/packs/installed.ts'
+import { CEILING_OPERATIONS, CONNECTED_TOOL_OPERATION, CORE_OPERATIONS, PACKS, isCeilingOperation, operationData } from '../shared/packs/installed.ts'
 import { ActionFailCodeSchema, ConnectOutcomeSchema, WriteOperationArgSchema } from '../shared/contract/audit.ts'
 import type { Guardrail } from '../shared/contract/permissions.ts'
 import { GuardrailSchema } from '../shared/contract/permissions.ts'
 import { EFFECT_GUARDRAILS as CEILING_GUARDRAILS, TOOL as CEILING_TOOL } from './api/ceiling-store.ts'
 import { HUB_ERROR_CODES } from './egress/hub.ts'
 import { ACCOUNT_IDS } from './outbox/facts.ts'
-import { OPERATION_KEYS, OPERATIONS } from './outbox/operations/index.ts'
+import { OPERATION_KEYS, OPERATIONS, ceilingEntry } from './outbox/operations/index.ts'
 import type { AccountConnector, Effects, OperationConnector } from './outbox/operations/types.ts'
 import { EFFECT_GUARDRAILS } from './permissions/decide.ts'
 
@@ -31,7 +31,7 @@ const HUB_CODES: { [K in HubErrorCode]: true } = {
   invalid_args: true, unknown_tool: true, write_refused: true, not_configured: true, credentials_rejected: true, scope_mismatch: true,
   key_unavailable: true, upstream_unavailable: true, upstream_rejected: true, upstream_malformed: true, upstream_version_mismatch: true, rate_limited: true,
   result_too_large: true, internal: true, state_invalid: true, workspace_mismatch: true, connect_stale: true, connect_refused: true, paused: true,
-  needs_key: true, definition_changed: true, needs_input: true, leak: true, client_fault: true, not_built: true, connections_off: true,
+  needs_key: true, definition_changed: true, needs_input: true, leak: true, client_fault: true, not_built: true,
 }
 const GUARDRAILS: { [K in Guardrail]: true } = { money: true, customer: true, destructive: true, access: true, bulk: true, count: true, unreviewed: true, browser: true }
 const OPERATION_SET: { [K in WriteOperationKey]: true } = {
@@ -80,12 +80,17 @@ describe('WriteOperationKey (failure 3)', () => {
     expect(sorted(OPERATION_KEYS)).toEqual(all)
     // Each key's words are its data (shared/packs) and its entry's server-only fields.
     // Compared with the declared data (core and every installed pack), not with the key list it was built from.
+    // The connected-tool write is declared apart (one-door slice 4): no data, no ceiling row, no page line.
     const declared = [...CORE_OPERATIONS, ...PACKS.flatMap(p => p.operations)]
-    expect(sorted(declared.map(o => o.key))).toEqual(all)
-    expect(sorted(all.map(k => operationData(k as WriteOperationKey).key))).toEqual(sorted(declared.map(o => o.key)))
-    for (const k of all as WriteOperationKey[]) {
-      for (const words of [operationData(k).title, operationData(k).toolLabel, OPERATIONS[k].promptWords, OPERATIONS[k].pageLine]) expect(words.trim().length, k).toBeGreaterThan(0)
+    expect(sorted([...declared.map(o => o.key), CONNECTED_TOOL_OPERATION])).toEqual(all)
+    expect(sorted(CEILING_OPERATIONS)).toEqual(sorted(declared.map(o => o.key)))
+    expect(sorted(CEILING_OPERATIONS.map(k => operationData(k).key))).toEqual(sorted(declared.map(o => o.key)))
+    for (const k of all as WriteOperationKey[]) expect(OPERATIONS[k].promptWords.trim().length, k).toBeGreaterThan(0)
+    for (const k of CEILING_OPERATIONS) {
+      for (const words of [operationData(k).title, operationData(k).toolLabel, ceilingEntry(k).pageLine]) expect(words.trim().length, k).toBeGreaterThan(0)
     }
+    expect(isCeilingOperation(CONNECTED_TOOL_OPERATION)).toBe(false)
+    expect(OPERATIONS[CONNECTED_TOOL_OPERATION].pageLine).toBeUndefined()
   })
 })
 
@@ -108,8 +113,9 @@ describe('Effects (failure 4)', () => {
 
 describe('Connectors (failure 5)', () => {
   it("the ceiling screen names each connector's tool", () => {
-    expect(sorted(Object.keys(CEILING_TOOL))).toEqual(members(CONNECTORS))
-    for (const c of members(CONNECTORS)) expect(CEILING_TOOL[c as OperationConnector], c).toMatch(/^[A-Z]/)
+    // Only account connectors have operations on the ceiling; a connected tool's write has no row there.
+    expect(sorted(Object.keys(CEILING_TOOL))).toEqual(members(ACCOUNT_CONNECTORS))
+    for (const c of members(ACCOUNT_CONNECTORS)) expect(CEILING_TOOL[c as AccountConnector], c).toMatch(/^[A-Z]/)
   })
   it('each account connector has its account id, and the audit log names each by its label', () => {
     expect(sorted(Object.keys(ACCOUNT_IDS))).toEqual(members(ACCOUNT_CONNECTORS))

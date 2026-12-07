@@ -4,11 +4,10 @@
 //  - a write that sends a rev it doesn't hold (the first sends 0, the next the record's rev, even before the first answers);
 //  - a conflict that loses the server's record, or a stale card that stays after the server says it's hidden;
 //  - `declined` or a card the client doesn't hold sent to the server;
-//  - the Inhouse team asked on start (a grant logs every read);
 //  - the hidden cards' records not in `state.setAside`, or a card whose snooze ended counted as hidden.
 import { describe, expect, test } from 'vitest'
 import { HttpAgent } from './client'
-import { iso, me, reads, refusal, server } from './testing/fake-server'
+import { iso, reads, refusal, server } from './testing/fake-server'
 import type { Routes } from './testing/fake-server'
 
 const card = (id: string, title = id) => ({
@@ -34,12 +33,6 @@ describe('reading Today', () => {
     // `a` is listed, so its old snooze doesn't hide it; `gone` is not listed, so its record does.
     expect(Object.keys(agent.getSnapshot().setAside)).toEqual([ID('gone')])
     expect(agent.getSnapshot().setAside[ID('gone')]).toMatchObject({ reason: 'dismissed', by: 'm_me' })
-  })
-  test('the Inhouse team is asked only once its page does', async () => {
-    const staff = await loaded({ ...reads({ today: { items: [card('a')], aside: {}, newAt: {}, check: { lastAt: null, nextAt: null }, summary: null } }), 'GET /api/me': { body: me({ role: 'inhouse' }) } })
-    expect(staff.calls.map(c => c.path)).not.toContain('/api/today')
-    await staff.agent.retry('problems')
-    expect(ids(staff.agent)).toEqual([ID('a')])
   })
   test('a newer server\'s extra keys (answer, card, record, check, summary) are dropped, not refused: a tab open across a deploy still reads Today', async () => {
     const extra = { later: 1 }

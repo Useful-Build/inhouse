@@ -15,7 +15,7 @@
 //  - a write to a record changed behind the client that applies anyway, or rejects without the record as it is now
 //    (`conflict` with `current`); a setting key or value outside the registry, or a role, photo or grant sent through a
 //    setting, that is taken; `me()` that doesn't parse or whose `can` disagrees with the role; a team left with no Admin;
-//    an email invited twice; two live support grants; a failed read that `retry` doesn't bring back.
+//    an email invited twice; a failed read that `retry` doesn't bring back.
 // The properties at the end cover the first and third at once (any sequence of writes and runs keeps everything parseable)
 // and the failure case at once (a write that fails never changes the snapshot).
 //
@@ -25,7 +25,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { z } from 'zod'
 import {
   AgentDataSchema, AgentErrorCodeSchema, AgentNoticeSchema, AgentNotificationSchema, AgentStateSchema, ApproveResultSchema, ErrorReasonSchema, InstantSchema,
-  ActiveRunSchema, ChatListSchema, ChatPageSchema, ChatSummarySchema, LibraryFileSchema, MeSchema, MemberRecordSchema, MessageIdSchema, RoutineRunSchema, RunEventSchema, RunFrameSchema, SendTurnResultSchema, SettingRecordSchema, SupportGrantSchema, ToolSetupSchema, TraceSchema,
+  ActiveRunSchema, ChatListSchema, ChatPageSchema, ChatSummarySchema, LibraryFileSchema, MeSchema, MemberRecordSchema, MessageIdSchema, RoutineRunSchema, RunEventSchema, RunFrameSchema, SendTurnResultSchema, SettingRecordSchema, ToolSetupSchema, TraceSchema,
 } from '../../../shared/contract'
 import { ActionCardSchema, ActionItemsPageSchema, JobSchema, PermissionSchema, QuestionSchema } from '../../../shared/contract'
 import type { AgentClient, AgentNotice, AgentState, RunEvent, RunFrame, Scenario, SendPriority, SendTurnResult } from '../types'
@@ -37,8 +37,8 @@ import { runs } from '../../../shared/testing/prop-runs.ts'
 
 /** The server's access rows, as far as the Admin's `can` check reads them. */
 interface AccessRows {
-  accessMatrix: { method: string; pattern: string; class: string; allow: string[]; adminWrite?: boolean }[]
-  canRows: Record<string, { method: string; pattern: string; as?: string }>
+  accessMatrix: { method: string; pattern: string; allow: string[] }[]
+  canRows: Record<string, { method: string; pattern: string }>
 }
 const ACCESS_ROWS = '../../../server/access-matrix.ts'
 
@@ -986,43 +986,8 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       expect(t.client.getSnapshot().undone[id]).toBeUndefined()
     })
 
-    only('sendTeamRequest')('send a team request', async () => {
-      await t.client.sendTeamRequest(fx.teamRequest)
-      expect(t.client.getSnapshot().teamRequests[0]).toEqual(fx.teamRequest)
-    })
-
-    only('withdrawTeamRequest')('withdraw an open team request and leave it open on a refusal', async () => {
+    only('setToolPaused', 'forgetMemory')('tool pauses and memory', async () => {
       const c = t.client
-      const title = `Contract request ${crypto.randomUUID()}`
-      await c.sendTeamRequest({ ...fx.teamRequest, kind: 'job', title })
-      const row = () => c.getSnapshot().teamRequests.find(r => r.title === title)
-      const open = row()
-      if (!open) throw new Error('The filed request is missing.')
-      const ref = { title, at: open.at }
-      await t.injectError('withdrawTeamRequest', 'unavailable')
-      try {
-        await expect(c.withdrawTeamRequest(ref)).rejects.toMatchObject({ code: 'unavailable' })
-        expect(row()).toEqual(open)
-      } finally {
-        await t.injectError('withdrawTeamRequest', null)
-        await c.withdrawTeamRequest(ref)
-      }
-      // The demo's window manages the withdrawal and Undo. The HTTP client applies the saved status.
-      if (t.name === 'mock') expect(row()).toEqual(open)
-      else {
-        await c.refresh('requests')
-        expect(row()).toMatchObject({ status: 'Withdrawn', closed: 'withdrawn' })
-      }
-    })
-
-    only('requestTool', 'requestSkill', 'setToolPaused', 'forgetMemory')('requests, tool pauses and memory', async () => {
-      const c = t.client
-      await c.requestTool(fx.toolKey, true)
-      expect(c.getSnapshot().requestedTools[fx.toolKey]).toBe(true)
-      await c.requestTool(fx.toolKey, false)
-      expect(c.getSnapshot().requestedTools[fx.toolKey]).toBeUndefined()
-      await c.requestSkill(fx.skillName)
-      expect(c.getSnapshot().requestedSkills[fx.skillName]).toBe(true)
       await c.setToolPaused(fx.toolKey, true)
       expect(c.getSnapshot().toolPaused[fx.toolKey]).toBe(true)
       await c.setToolPaused(fx.toolKey, false)
@@ -1124,7 +1089,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       // the demo seeds an action too, `seedAction` no longer tells the targets apart.
       if (t.name === 'mock') {
         expect((await c.questions()).map(q => [q.state, q.chatId, q.options.length])).toEqual([['open', 'order-tags', 2], ['open', null, 2]])
-        expect((await c.permissions()).map(p => p.title)).toEqual(['Post messages to a channel', 'Post messages to a channel', 'Add stock'])
+        expect((await c.permissions()).map(p => p.title)).toEqual(['Post messages to Slack', 'Post messages to Slack', 'Add stock'])
         expect((await c.actions()).map(a => [a.kind, a.state, a.approverKind, a.batch?.itemCount ?? null])).toEqual([
           ['exact', 'waiting', 'person', 450], ['exact', 'waiting', 'person', 12], ['ask', 'waiting', 'person', null], ['exact', 'waiting', 'admins', null],
           ['ask', 'sent', 'person', null], ['exact', 'sent', 'person', 450], ['ask', 'sent', 'person', null], ['exact', 'sent', 'person', null],
@@ -1434,8 +1399,6 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       saves?: boolean
     }
     const noop = async () => undefined
-    const endLiveGrant = async (c: ContractTarget['client']) => { const g = c.read().people.supportGrant; if (g?.live) await c.endSupportGrant(g.id) }
-    const ensureLiveGrant = async (c: ContractTarget['client']) => { if (!c.read().people.supportGrant?.live) await c.grantSupport(4) }
     let deletedFile = ''
     const allCases: WriteCase[] = [
       { label: 'approve', method: 'approve', run: c => c.approve(heldProblem()) },
@@ -1447,8 +1410,6 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       { label: 'pause', method: 'pause', run: c => c.pause() },
       { label: 'resume', method: 'resume', prepare: c => c.pause(), run: c => c.resume() },
       { label: 'setToggle', method: 'setToggle', run: c => c.setToggle(fx.toggleKey, false) },
-      { label: 'requestTool', method: 'requestTool', run: c => c.requestTool(fx.toolKey, true) },
-      { label: 'requestSkill', method: 'requestSkill', run: c => c.requestSkill(fx.skillName) },
       { label: 'setToolPaused', method: 'setToolPaused', run: c => c.setToolPaused(fx.toolKey, true) },
       { label: 'forgetMemory', method: 'forgetMemory', run: c => c.forgetMemory(fx.memoryKey, true) },
       { label: 'setSetting', method: 'setSetting', run: c => c.setSetting(fx.settingKey, fx.settingValue) },
@@ -1456,9 +1417,6 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       { label: 'inviteMember', method: 'inviteMember', run: c => c.inviteMember(fx.invite), observe: c => c.read().people.members },
       { label: 'setMemberRole', method: 'setMemberRole', run: c => c.setMemberRole(fx.otherMemberId, 'admin'), observe: c => c.read().people.members },
       { label: 'removeMember', method: 'removeMember', run: c => c.removeMember(fx.otherMemberId), observe: c => c.read().people.members },
-      { label: 'grantSupport', method: 'grantSupport', prepare: endLiveGrant, run: c => c.grantSupport(4), observe: c => c.read().people.supportGrant },
-      { label: 'endSupportGrant', method: 'endSupportGrant', prepare: ensureLiveGrant, run: c => c.endSupportGrant(c.read().people.supportGrant!.id), observe: c => c.read().people.supportGrant },
-      { label: 'sendTeamRequest', method: 'sendTeamRequest', run: c => c.sendTeamRequest(fx.teamRequest) },
       { label: 'markNoticesRead', method: 'markNoticesRead', run: c => c.markNoticesRead(c.listNotifications().map(n => n.id)) },
       { label: 'deleteFiles', method: 'deleteFiles', run: c => c.deleteFiles([firstFile()]) },
       { label: 'restoreFiles', method: 'restoreFiles', prepare: async c => { deletedFile = firstFile(); await c.deleteFiles([deletedFile]) }, run: c => c.restoreFiles([deletedFile]) },
@@ -1658,8 +1616,8 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
     })
   })
 
-  // ---------- Who is signed in, the team, revisions, settings, support access, paging and retry ----------
-  describe('P2: members, revisions, settings and support access', () => {
+  // ---------- Who is signed in, the team, revisions, settings, paging and retry ----------
+  describe('P2: members, revisions and settings', () => {
     const members = () => t.client.read().people.members
     const member = (id: string) => members().find(m => m.id === id)
     /** The rejection a call makes, which must be an AgentError. */
@@ -1684,22 +1642,20 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
     test.skipIf(skipUnless('me', 'setMemberRole'))('can follows the role: an Admin may do what a Member may not, and every person may read', async () => {
       const admin = parse(MeSchema, t.client.me(), 'me()')
       if (t.capabilities.adminCanDoEverything) expect(Object.values(admin.can).every(Boolean), 'the demo Admin can do everything').toBe(true)
-      // The product's Admin can what the access rows let an Admin do: no technical write but a model's switch (`adminWrite`).
+      // The product's Admin can what the access rows let an Admin do: every row that lists admin.
       else {
         // The rows are the server's (read at run time: the client program has no Workers types to compile them with).
         const rows = (await import(/* @vite-ignore */ ACCESS_ROWS)) as AccessRows
         for (const [k, row] of Object.entries(rows.canRows)) {
           const r = rows.accessMatrix.find(x => x.method === row.method && x.pattern === row.pattern)!
-          const expected = r.class === 'technical' ? row.as === 'adminWrite' && !!r.adminWrite && r.allow.includes('admin') : r.allow.includes('admin')
-          expect(admin.can[k as keyof typeof admin.can], `an Admin's can.${k}`).toBe(expected)
+          expect(admin.can[k as keyof typeof admin.can], `an Admin's can.${k}`).toBe(r.allow.includes('admin'))
         }
       }
       await t.client.setMemberRole(fx.otherMemberId, 'admin')
       await t.client.setMemberRole(fx.me.memberId, 'member')
       const member = parse(MeSchema, t.client.me(), 'me() after the role change')
       expect(member.role).toBe('member')
-      for (const k of ['invite', 'changeRole', 'remove', 'editBrandSettings', 'editTechnical', 'switchModel', 'grantSupport'] as const) expect(member.can[k], `a Member can't ${k}`).toBe(false)
-      for (const k of ['viewMembers', 'viewAudit', 'exportAudit'] as const) expect(member.can[k], `a Member can ${k}`).toBe(true)
+      for (const k of ['invite', 'changeRole', 'remove', 'editBrandSettings', 'editTechnical', 'approveMemory', 'exportData'] as const) expect(member.can[k], `a Member can't ${k}`).toBe(false)
     })
 
     test('the team lists members by member id with a role of member or admin, and no role called Approver', async () => {
@@ -1834,7 +1790,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       expect(t.client.read().routines.find(r => r.id === routine.id)!.rev, 'the rev reads').toBeGreaterThan(routine.rev)
     })
 
-    test.skipIf(skipUnless('setMemberRole', 'setSetting', 'grantSupport', 'endSupportGrant'))('a member, a setting and a grant carry a rev that a write bumps', async () => {
+    test.skipIf(skipUnless('setMemberRole', 'setSetting'))('a member and a setting carry a rev that a write bumps', async () => {
       members().forEach(m => expect(m.rev, `${m.id}`).toBeGreaterThanOrEqual(1))
       const before = member(fx.otherMemberId)!.rev
       await t.client.setMemberRole(fx.otherMemberId, 'admin')
@@ -1849,13 +1805,6 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       const r1 = await revOf()
       expect(r1).toBeGreaterThanOrEqual(2)
       expect(await revOf(), 'each write bumps it').toBeGreaterThan(r1)
-      const live = t.client.read().people.supportGrant
-      if (live?.live) await t.client.endSupportGrant(live.id)
-      await t.client.grantSupport(1)
-      const g = t.client.read().people.supportGrant!
-      expect(g.rev).toBeGreaterThanOrEqual(1)
-      await t.client.endSupportGrant(g.id)
-      expect(t.client.read().people.supportGrant!.rev, 'ending it bumps it').toBeGreaterThan(g.rev)
     })
 
     only('deleteRoutine')('every editable record carries a rev that a write bumps', async () => {
@@ -1876,7 +1825,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       }
       expect((await refusal(t.client.setToggle('no:such-key', true))).code).toBe('invalid')
       expect((await refusal(t.client.setToggle(fx.settingKey, true))).code, 'a text setting is not a switch').toBe('invalid')
-      expect((await refusal(t.client.setSetting('n:slack', 'yes'))).code, 'a switch is not text').toBe('invalid')
+      expect((await refusal(t.client.setSetting('m:learn', 'yes'))).code, 'a switch is not text').toBe('invalid')
       expect(t.client.getSnapshot(), 'nothing was written').toBe(snap)
       expect(notices.every(n => n.type === 'error' && n.code === 'invalid')).toBe(true)
     })
@@ -1898,55 +1847,12 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
         await t.client.setSetting(key, null)
         expect(t.client.getSnapshot().settings[key]).toBeUndefined()
       }
-      await t.client.setToggle('n:slack', true)
-      expect(t.client.getSnapshot().toggles['n:slack']).toBe(true)
+      await t.client.setToggle('m:learn', true)
+      expect(t.client.getSnapshot().toggles['m:learn']).toBe(true)
     })
 
     test('setPhoto for a member that does not exist is not found', async () => {
       expect((await refusal(t.client.setPhoto('m_nobody', fx.photoDataUrl))).code).toBe('not_found')
-    })
-
-    test.skipIf(skipUnless('grantSupport', 'endSupportGrant'))('support access: one live grant at a time, of 1, 4, 24 or 72 hours, that an Admin can end', async () => {
-      const grant = () => t.client.read().people.supportGrant
-      const live = grant()
-      if (live?.live) await t.client.endSupportGrant(live.id)
-      expect(grant()?.live ?? false).toBe(false)
-      for (const bad of [0, 2, 100]) expect((await refusal(t.client.grantSupport(bad))).code).toBe('invalid')
-      await t.client.grantSupport(4)
-      const g = parse(SupportGrantSchema, grant(), 'the grant')
-      expect(g.live).toBe(true)
-      expect(g.endsAt.ms - g.createdAt.ms).toBe(4 * 3_600_000)
-      const second = await refusal(t.client.grantSupport(1))
-      expect([second.code, second.reason]).toEqual(['conflict', 'grant_live'])
-      await t.client.endSupportGrant(g.id)
-      expect(grant()).toMatchObject({ id: g.id, live: false })
-      expect(grant()!.endedAt).not.toBeNull()
-      expect((await refusal(t.client.endSupportGrant(g.id))).code, 'an ended grant is not there to end').toBe('not_found')
-      await t.client.grantSupport(1)
-      expect(grant()?.live).toBe(true)
-    })
-
-    test.skipIf(skipUnless('grantSupport'))('a grant ends by itself when its hours pass', async () => {
-      const live = t.client.read().people.supportGrant
-      if (live?.live) await t.client.endSupportGrant(live.id)
-      await t.client.grantSupport(1)
-      expect(t.client.read().people.supportGrant?.live).toBe(true)
-      await t.advance(3_600_000 + STEP_MS)
-      expect(t.client.read().people.supportGrant?.live, 'one hour later it is over').toBe(false)
-    })
-
-    test.skipIf(skipUnless('grantSupport', 'endSupportGrant'))('ending a grant changed behind the client is a conflict with the current grant; one the other session ended is not found', async () => {
-      const grant = () => t.client.read().people.supportGrant
-      if (!grant()?.live) await t.client.grantSupport(4)
-      const g = grant()!
-      expect(g.live, 'a live grant to end').toBe(true)
-      await t.writeElsewhere({ kind: 'grant', id: g.id })
-      const e = await refusal(t.client.endSupportGrant(g.id))
-      expect(e.code).toBe('conflict')
-      expect(parse(SupportGrantSchema, e.current, 'current')).toMatchObject({ id: g.id, live: true })
-      expect(grant()?.live, 'nothing was ended').toBe(true)
-      await t.writeElsewhere({ kind: 'grant', id: g.id }, 'end')
-      expect((await refusal(t.client.endSupportGrant(g.id))).code, 'the other session ended it: nothing live is left').toBe('not_found')
     })
 
     test.skipIf(skipUnless('retry'))('a resource whose read failed says so, with the error; retry reads it again; the rest stays ready', async () => {
@@ -2053,8 +1959,6 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
     const key = fc.string({ unit: 'grapheme-ascii', minLength: 1, maxLength: 8 })
     const pick = (n: number) => fc.nat(n === 0 ? 0 : n - 1)
     const question = fc.oneof(fc.constantFrom(...Object.values(fx.questions)), fc.string())
-    /** A valid instant: the same moment as ISO text and epoch ms, in years `toISOString` writes as four digits. */
-    const instant = fc.date({ min: new Date(Date.UTC(2000, 0, 1)), max: new Date(Date.UTC(2100, 0, 1)), noInvalidDate: true }).map(d => ({ iso: d.toISOString(), ms: d.getTime() }))
 
     type Ids = ReturnType<typeof ids>
     /** `forSave`: the step is there to be failed by a save, so it skips what a client would refuse for another reason (undo of nothing approved). */
@@ -2075,29 +1979,23 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       fc.boolean().map(p => step('pause', c => (p ? c.pause() : c.resume()))),
       // A switch is a routine or skill switch (`r:`, `s:`) or a registry switch; any other key is `invalid` (the tests below), not a save failure.
       fc.tuple(key, fc.boolean()).map(([k, b]) => step('setToggle', c => c.setToggle(`r:${k}`, b))),
-      fc.tuple(key, fc.boolean()).map(([k, b]) => step('requestTool', c => c.requestTool(k, b))),
-      key.map(k => step('requestSkill', c => c.requestSkill(k))),
       fc.tuple(key, fc.boolean()).map(([k, b]) => step('setToolPaused', c => c.setToolPaused(k, b))),
       fc.tuple(key, fc.boolean()).map(([k, b]) => step('forgetMemory', c => c.forgetMemory(k, b))),
     ]
-    /** The writes the members, revisions, settings and support-access methods serve: what a target without runs, approvals or a library still runs. */
+    /** The writes the members, revisions and settings methods serve: what a target without runs, approvals or a library still runs. */
     const p2WriteOps: fc.Arbitrary<Step>[] = [
       fc.tuple(fc.constantFrom(fx.settingKey, fx.otherSetting.key, fx.choices.key), fc.boolean()).map(([k, reset]) => step('setSetting', c => c.setSetting(k, reset ? null : k === fx.choices.key ? fx.choices.values[0] : k === fx.settingKey ? fx.settingValue : fx.otherSetting.value))),
       // `forSave` takes an active member: a removed member's photo is refused (`not_found`) before any save, and that is not a save failure.
       fc.tuple(pick(50), fc.option(fc.string(), { nil: null })).map(([n, v]) => step('setPhoto', (c, i, forSave) => on(forSave ? c.read().people.members.filter(m => m.status !== 'removed').map(m => m.id) : i.members, n, id => c.setPhoto(id, v)))),
-      // `forSave` skips what the client refuses for its own reason (the last Admin, a live grant, an email already invited), so a save failure is the only way it can reject.
-      fc.tuple(pick(50), fc.constantFrom('admin', 'member', 'remove', 'invite', 'grant', 'end')).map(([n, a]) => step(`member-${a}`, (c, i, forSave) => {
-        const live = c.read().people.supportGrant?.live
+      // `forSave` skips what the client refuses for its own reason (the last Admin, an email already invited), so a save failure is the only way it can reject.
+      fc.tuple(pick(50), fc.constantFrom('admin', 'member', 'remove', 'invite')).map(([n, a]) => step(`member-${a}`, (c, i, forSave) => {
         const active = c.read().people.members.filter(m => m.status !== 'removed').map(m => m.id)
         if (a === 'invite') return c.inviteMember({ ...fx.invite, email: forSave ? 'save-fails@example.test' : `person${n}@example.test` })
-        if (a === 'grant') return forSave && live ? Promise.resolve(SKIP) : c.grantSupport(1)
-        if (a === 'end') { const g = c.read().people.supportGrant; return g?.live ? c.endSupportGrant(g.id) : Promise.resolve(SKIP) }
         if (forSave && a !== 'admin') return Promise.resolve(SKIP)
         return on(forSave ? active : i.members, n, id => (a === 'remove' ? c.removeMember(id) : c.setMemberRole(id, a)))
       })),
     ]
     const laterWriteOps: fc.Arbitrary<Step>[] = [
-      fc.tuple(fc.string(), fc.string(), fc.string(), instant, fc.string()).map(([icon, title, sub, at, status]) => step('sendTeamRequest', c => c.sendTeamRequest({ icon, title, sub, at, status }))),
       fc.boolean().map(all => step('markNoticesRead', c => {
         const fresh = c.listNotifications().filter(n => n.unread).map(n => n.id)
         const wanted = all ? fresh : fresh.slice(0, 1)

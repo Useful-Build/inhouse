@@ -211,7 +211,7 @@ test('Always allow skips the next card: the next action is approved with no ques
   await expect(toast(page, "Allowed. Your Inhouse agent won't ask next time.")).toBeVisible()
   // Taken back in its hold: the permission stays, and this one sends nothing.
   await first.getByRole('button', { name: `Undo: ${TITLE}` }).click()
-  await expect(first).toContainText('Always allow stays on. Remove it in Settings, Always allowed.')
+  await expect(first).toContainText('Always allow stays on. Remove it in Settings > Auto-approvals.')
 
   // The permission covers the first card's exact tag, so another tag still asks.
   const other = await propose(request, newTag(), 'waiting')
@@ -241,7 +241,7 @@ test('a permission removed during the hold stops the send: the card asks again a
   await first.getByRole('button', { name: `Undo: ${TITLE}` }).click()
   await expect(first).toContainText('You took it back. Nothing went out.')
 
-  // The Always allowed page is open first, so the removal lands well inside the next action's 10 s hold.
+  // The Auto-approvals page is open first, so the removal lands well inside the next action's 10 s hold.
   await open(page, 'dana', '#/settings/you-permissions')
   const rows = page.locator('[data-permission]').filter({ hasText: 'Shopify' })
   await expect(rows).toHaveCount(1)
@@ -249,9 +249,9 @@ test('a permission removed during the hold stops the send: the card asks again a
   await expect(rows.first()).toContainText(`tag “${firstTag}”`)
   const row = await propose(request, firstTag, 'approved', undefined, OTHER_ORDER)
   await rows.first().getByRole('button', { name: /^Remove: / }).click()
-  const ask = page.getByRole('dialog', { name: 'Stop allowing this?' }).or(page.getByRole('alertdialog', { name: 'Stop allowing this?' }))
+  const ask = page.getByRole('dialog', { name: 'Remove this auto-approval?' }).or(page.getByRole('alertdialog', { name: 'Remove this auto-approval?' }))
   await ask.getByRole('button', { name: 'Remove', exact: true }).click()
-  await expect(toast(page, 'Removed. Your Inhouse agent will ask first from now on.')).toBeVisible()
+  await expect(toast(page, 'Auto-approval removed. Your Inhouse agent will ask before doing this again.')).toBeVisible()
   expect(row.send_at_ms, 'approved with a hold').not.toBeNull()
   expect((await cardAs(request, dana, row.id)).serverNow.ms, 'removed inside the hold').toBeLessThan(row.send_at_ms!)
 
@@ -259,7 +259,7 @@ test('a permission removed during the hold stops the send: the card asks again a
   await open(page, 'dana', '#/approvals')
   const card = page.locator(`[data-action-id="${row.id}"]`)
   await expect(card).toHaveAttribute('data-action-card', 'waiting', { timeout: 60_000 })
-  await expect(card).toContainText('The permission was removed, so this needs your OK again.')
+  await expect(card).toContainText('The auto-approval was removed, so this needs your approval again.')
   await expectAskAnswers(card)
   expect(await writesOf(request, firstTag)).toEqual([])
   // Cleaned up: Dana says no.
@@ -284,7 +284,7 @@ test('Pause during the hold returns the card to waiting; nothing can be allowed 
 
   // Back to waiting, with the reason, on the person's screen.
   await expect(card).toHaveAttribute('data-action-card', 'waiting', { timeout: 60_000 })
-  await expect(card).toContainText('The agent was paused, so this needs your OK again.')
+  await expect(card).toContainText('Your Inhouse agent was paused, so this needs your approval again.')
   // Allowing it again while paused is refused, and the card says so.
   await card.getByRole('button', { name: 'Allow once' }).click()
   await expect(card.getByRole('alert')).toBeVisible()

@@ -33,7 +33,7 @@ export type RevWrite = { ok: ChatRecord } | { conflict: ChatRecord } | null
 
 export interface ChatStore {
   ownerOf(chatId: string): Promise<ChatOwner | null>
-  /** The pause or resume line, by the Admin or Inhouse member who did it (item 19). */
+  /** The pause or resume line, by the Admin who did it (item 19). */
   recordAgentLine(action: 'agent.paused' | 'agent.resumed', at: At): Promise<void>
   /**
    * Route 51's line: one revive by the release job, whatever its result. The release token has no member row,
@@ -41,8 +41,8 @@ export interface ChatStore {
    */
   recordTaskRevive(r: { kind: string; id: string; result: 'revived' | 'not_quarantined' | 'not_found' }, at: { nowMs: number; requestId: string }): Promise<void>
   get(chatId: string): Promise<ChatRecord | null>
-  /** Up to `limit` chats, `(last_at_ms DESC, id DESC)` after `after`; one owner's, or every one's (`ownerId` null). */
-  list(q: { ownerId: string | null; deleted: boolean; limit: number; after: ChatKey | null }): Promise<ChatRecord[]>
+  /** Up to `limit` of one owner's chats, `(last_at_ms DESC, id DESC)` after `after`. */
+  list(q: { ownerId: string; deleted: boolean; limit: number; after: ChatKey | null }): Promise<ChatRecord[]>
   /** Saves the chat unless its id exists (idempotent), then answers the chat with that id, whoever owns it. */
   create(chat: { id: string; title: string }, at: At): Promise<ChatRecord>
   /** The custom title (null: back to the first question's), while the rev is `ifRev`; null when the chat isn't the owner's. */
@@ -164,9 +164,8 @@ export function chatStore(deps: { db: D1Database }): ChatStore {
     },
     get,
     async list(q) {
-      const where = [q.deleted ? 'deleted_at_ms IS NOT NULL' : 'deleted_at_ms IS NULL']
-      const params: (string | number)[] = []
-      if (q.ownerId !== null) { where.push('owner_id = ?'); params.push(q.ownerId) }
+      const where = ['owner_id = ?', q.deleted ? 'deleted_at_ms IS NOT NULL' : 'deleted_at_ms IS NULL']
+      const params: (string | number)[] = [q.ownerId]
       if (q.after) { where.push('(last_at_ms < ? OR (last_at_ms = ? AND id < ?))'); params.push(q.after.atMs, q.after.atMs, q.after.id) }
       const rows = await all<ChatRow>(db, stmt(
         `SELECT ${CHAT_COLUMNS} FROM chats WHERE ${where.join(' AND ')} ORDER BY last_at_ms DESC, id DESC LIMIT ?`, ...params, q.limit))

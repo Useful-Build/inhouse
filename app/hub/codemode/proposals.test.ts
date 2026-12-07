@@ -21,7 +21,7 @@ import * as G from '../connections/gateway'
 import { objectOps } from '../connections/hooks'
 import { connectionReads } from '../connections/read'
 import type { ConnectionRecord } from '../connections/record'
-import { binding, ConnWorld, inhouse, server } from '../connections/testing/kit'
+import { binding, ConnWorld, firstAdmin, server } from '../connections/testing/kit'
 import { CODE_CALLS_MESSAGE, DISPATCH_MESSAGE, MAX_PROPOSING_DISPATCHES, ScriptApi } from './api'
 import { MAX_CALLS } from './caps'
 import { COMPILED_WRITE_TOOLS, MAX_PROPOSAL_BYTES, ProposalList, PROPOSALS_BYTES_MESSAGE, PROPOSALS_FULL_MESSAGE, scriptTools } from './tools-binding'
@@ -48,17 +48,17 @@ const toolCalls = (url: string) => {
 
 /** Prepares a connection on `url`, lists it, confirms `reads` and `writes`, and sets its trust. */
 async function connect(slug: string, url: string, o: { reads?: string[]; writes?: string[]; trusted: boolean }): Promise<void> {
-  expect((await G.prepareConnection(w.deps(), server, { actor: inhouse, slug, adminMaySignIn: false, binding: binding(url) })).ok).toBe(true)
-  expect((await G.listConnectionTools(w.deps(), server, { actor: inhouse, accountId: id(slug) })).ok).toBe(true)
+  expect((await G.prepareConnection(w.deps(), server, { actor: firstAdmin, slug, binding: binding(url) })).ok).toBe(true)
+  expect((await G.listConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: id(slug) })).ok).toBe(true)
   const r = record(slug)
   const pick = (name: string, mode: 'read' | 'write') => ({ name, defHash: r.tools.find(t => t.name === name)!.defHash, mode })
   const confirmed = await G.confirmConnectionTools(w.deps(), server, {
-    actor: inhouse, accountId: id(slug), generation: r.generation, ifRev: r.policyRev,
+    actor: firstAdmin, accountId: id(slug), generation: r.generation, ifRev: r.policyRev,
     tools: [...(o.reads ?? []).map(n => pick(n, 'read')), ...(o.writes ?? []).map(n => pick(n, 'write'))],
   })
   expect(confirmed.ok, JSON.stringify(confirmed)).toBe(true)
   if (o.trusted) {
-    const flipped = await G.setTrusted(w.deps(), server, { actor: inhouse, accountId: id(slug), trusted: true, ifRev: record(slug).policyRev })
+    const flipped = await G.setTrusted(w.deps(), server, { actor: firstAdmin, accountId: id(slug), trusted: true, ifRev: record(slug).policyRev })
     expect(flipped.ok, JSON.stringify(flipped)).toBe(true)
   }
 }
@@ -92,7 +92,7 @@ function gateway(codemode: CodeMode): ReadyGatewayDeps {
     nowMs: () => w.clock.ms,
     isReady: async () => ({ ready: true, policies: [] }),
     mcpFor: () => ({ call: async () => ok({ content: [] }) }),
-    connections: connectionReads(w.deps(), true),
+    connections: connectionReads(w.deps()),
     codemode,
   }
 }
@@ -259,7 +259,7 @@ describe('a connection\'s write in a script (N48, N49)', () => {
     expect(r.ok && r.value.data).toMatchObject({ result: expect.stringMatching(/^unknown_tool: /) })
     expect(r.ok && r.value.proposals).toEqual([])
     expect(toolCalls(url)).toEqual([])
-    const flipped = await G.setTrusted(w.deps(), server, { actor: inhouse, accountId: id('desk'), trusted: true, ifRev: record('desk').policyRev })
+    const flipped = await G.setTrusted(w.deps(), server, { actor: firstAdmin, accountId: id('desk'), trusted: true, ifRev: record('desk').policyRev })
     expect(flipped.ok).toBe(true)
     const again = await codeRun(script, { propose: true })
     expect(again.ok && again.value.proposals).toEqual([{ tool: 'desk_notes_write', args: { text: 'x' } }])
@@ -361,25 +361,25 @@ describe('a proposing script\'s backend calls are bounded (#816 round 1)', () =>
     expect(lookups()).toBe(0)
   })
 
-  it('with the hub\'s MCP_WRITES off, a trusted connection\'s confirmed write is no write tool (null, nothing read); on, it is', async () => {
+  it('a trusted connection\'s confirmed write is a write tool, read from its connection once; a name it doesn\'t confirm is none', async () => {
     await connect('opw', `${MODERN}/open/mcp`, { writes: ['notes_write'], trusted: true })
     let ops = 0
     const deps = w.deps()
     const counting = { ...deps, object: (id: string) => { const o = deps.object(id); return { ...o, connectionOp: (...a: Parameters<typeof o.connectionOp>) => { ops++; return o.connectionOp(...a) } } } } as unknown as typeof deps
-    expect(await connectionReads(counting, false).writeTool!('opw_notes_write')).toBeNull()
-    expect(ops).toBe(0)
-    expect(await connectionReads(counting, true).writeTool!('opw_notes_write')).toMatchObject({ accountId: 'mcp:opw', hubName: 'opw_notes_write' })
+    // One-door slice 4: no hub variable stands in front of it; the confirmed tool on the live connection decides.
+    expect(await connectionReads(counting).writeTool!('opw_notes_write')).toMatchObject({ accountId: 'mcp:opw', hubName: 'opw_notes_write' })
     expect(ops).toBe(1)
+    expect(await connectionReads(counting).writeTool!('opw_notes_delete')).toBeNull()
   })
 
   it('a lookup the connection\'s object can\'t answer is null (logged), never a raw error into the script', async () => {
     const w2 = new ConnWorld(req => fx.fetch(req))
     const deps = w2.deps()
     const broken = { ...deps, object: () => ({ connectionOp: async () => { throw new Error('Network connection lost: raw transport text') } }) } as unknown as typeof deps
-    expect(await connectionReads(broken, true).writeTool!('opw_notes_write')).toBeNull()
+    expect(await connectionReads(broken).writeTool!('opw_notes_write')).toBeNull()
     // A throw before any promise exists (the object's stub itself) is caught as well.
     const throwing = { ...deps, object: () => { throw new Error('raw transport text') } } as unknown as typeof deps
-    expect(await connectionReads(throwing, true).writeTool!('opw_notes_write')).toBeNull()
+    expect(await connectionReads(throwing).writeTool!('opw_notes_write')).toBeNull()
   })
 })
 

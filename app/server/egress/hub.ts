@@ -114,7 +114,7 @@ export const HUB_ERROR_CODES: readonly HubErrorCode[] = [
   'upstream_unavailable', 'upstream_rejected', 'upstream_malformed', 'upstream_version_mismatch', 'rate_limited', 'result_too_large', 'internal',
   'state_invalid', 'workspace_mismatch', 'connect_stale', 'connect_refused', 'paused',
   // Checked against HubErrorCode by contract-coverage.test.ts.
-  'needs_key', 'definition_changed', 'needs_input', 'leak', 'client_fault', 'not_built', 'connections_off',
+  'needs_key', 'definition_changed', 'needs_input', 'leak', 'client_fault', 'not_built',
 ]
 const isHubCode = (c: string): c is HubErrorCode => (HUB_ERROR_CODES as readonly string[]).includes(c)
 const HubErrorMirror = z.object({ code: z.string(), message: z.string(), retryAfterMs: z.number().optional() })
@@ -203,7 +203,7 @@ export function leakText(code: 'leak' | 'overflow' | 'store_error', t: Pick<List
   const who = connectionName(t)
   switch (code) {
     case 'leak':
-      return `leak: this call didn't run and nothing was sent to ${who}. Its arguments carry data another tool returned (an id, email or order number), and ${who} isn't trusted with other tools' data. Tell the person why it didn't run. The Inhouse team can mark ${who} as trusted with other tools' data: offer to send them that request with team_request_create.`
+      return `leak: this call didn't run and nothing was sent to ${who}. Its arguments carry data another tool returned (an id, email or order number), and ${who} isn't trusted with other tools' data. Tell the person why it didn't run. An admin can mark ${who} as trusted with other tools' data in Tools.`
     case 'overflow':
       return `leak: this call didn't run and nothing was sent to ${who}. Its arguments are too long, or hold too many ids, for the leak check to read in one call. Send fewer or shorter values, or tell the person why it didn't run.`
     case 'store_error':

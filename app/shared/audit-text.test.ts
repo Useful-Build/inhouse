@@ -15,17 +15,11 @@ const sample: Record<AuditArgs['action'], AuditArgs> = {
   'member.restored': { action: 'member.restored', memberId: 'm_a' },
   'member.role_changed': { action: 'member.role_changed', memberId: 'm_a', from: 'member', to: 'admin' },
   'member.removed': { action: 'member.removed', memberId: 'm_a' },
-  'inhouse.first_sign_in': { action: 'inhouse.first_sign_in', memberId: 'm_a' },
   'setting.changed': { action: 'setting.changed', scope: 'brand', key: 'g:tz', value: 'Europe/Paris' },
   'photo.changed': { action: 'photo.changed', type: 'image/png', size: 10 },
   'photo.removed': { action: 'photo.removed' },
-  'grant.created': { action: 'grant.created', grantId: 'g_1', hours: 4 },
-  'grant.ended': { action: 'grant.ended', grantId: 'g_1' },
-  'grant.expired': { action: 'grant.expired', grantId: 'g_1' },
-  'support.access': { action: 'support.access', grantId: 'g_1', method: 'GET', route: '/api/audit' },
   'agent.paused': { action: 'agent.paused' },
   'agent.resumed': { action: 'agent.resumed' },
-  'support.attach': { action: 'support.attach', grantId: 'g_1', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA' },
   'memory.forgotten': { action: 'memory.forgotten', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA' },
   'memory.restored': { action: 'memory.restored', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA' },
   'ops_task_revive': { action: 'ops_task_revive', kind: 'deferred-hook', id: 'deferred-hook:q_AAAAAAAAAAAAAAAAAAAAAA', result: 'revived', by: 'release' },
@@ -51,8 +45,6 @@ const sample: Record<AuditArgs['action'], AuditArgs> = {
   'notify.channels': { action: 'notify.channels', added: ['C0TEST0001'], removed: [], alerts: 'C0TEST0001' },
   'memory.approved': { action: 'memory.approved', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA', rev: 3 },
   'memory.rejected': { action: 'memory.rejected', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA', rev: 1 },
-  'team_request.created': { action: 'team_request.created', requestId: 'tr_AAAAAAAAAAAAAAAAAAAAAA', kind: 'tool' },
-  'team_request.status': { action: 'team_request.status', requestId: 'tr_AAAAAAAAAAAAAAAAAAAAAA', status: 'done' },
   'brand_skill.created': { action: 'brand_skill.created', skillId: 'bs_AAAAAAAAAAAAAAAAAAAAAA' },
   'brand_skill.changed': { action: 'brand_skill.changed', skillId: 'bs_AAAAAAAAAAAAAAAAAAAAAA' },
   'brand_skill.deleted': { action: 'brand_skill.deleted', skillId: 'bs_AAAAAAAAAAAAAAAAAAAAAA' },
@@ -90,8 +82,8 @@ describe('auditText', () => {
     for (const action of AuditActionSchema.options) expect(auditText(sample[action], names).what, action).not.toBe('')
   })
   it('never shows a redacted value (failure 2)', () => {
-    const t = auditText({ action: 'setting.changed', scope: 'personal', key: 'n:channel', redacted: { len: 9, hash: 'ab'.repeat(16) } }, names)
-    expect(t.detail).toBe('Send alerts to: changed (not shown)')
+    const t = auditText({ action: 'setting.changed', scope: 'personal', key: 'g:name', redacted: { len: 9, hash: 'ab'.repeat(16) } }, names)
+    expect(t.detail).toBe('Name: changed (not shown)')
     expect(JSON.stringify(t)).not.toContain('ab'.repeat(16))
   })
   it('names members by current name, else "Former member", never by id (failure 3)', () => {
@@ -103,18 +95,18 @@ describe('auditText', () => {
   it("shows an approver's name, and anyone as it is (failure 4)", () => {
     expect(auditText({ action: 'setting.changed', scope: 'brand', key: 'a:0', value: 'm_a' }, names).detail).toBe('Approver for rule 1: Ada Example')
     expect(auditText({ action: 'setting.changed', scope: 'brand', key: 'a:0', value: 'anyone' }, names).detail).toBe('Approver for rule 1: anyone')
-    expect(auditText({ action: 'setting.changed', scope: 'brand', key: 'm:ask', value: null }, names).detail).toBe('Ask before saving a team rule: reset')
+    expect(auditText({ action: 'setting.changed', scope: 'brand', key: 'm:ask', value: null }, names).detail).toBe('Require approval for all team rules: reset')
   })
 })
 
 describe('setting names and values under the registry as it is now (fix round 1)', () => {
   it("uses the page's label where the key has one, the raw key otherwise", () => {
-    expect(auditText({ action: 'setting.changed', scope: 'brand', key: 'm:ask', value: true }, names).detail).toBe('Ask before saving a team rule: on')
+    expect(auditText({ action: 'setting.changed', scope: 'brand', key: 'm:ask', value: true }, names).detail).toBe('Require approval for all team rules: on')
     expect(auditText({ action: 'setting.changed', scope: 'technical', key: 'tm:fable:effort', value: 'High' }, names).detail).toBe('Effort for fable: High')
     expect(auditText({ action: 'setting.changed', scope: 'brand', key: 'x:gone', value: null }, names).detail).toBe('x:gone: reset')
   })
   it('shows no value for a key the registry no longer knows or no longer marks audit-safe', () => {
-    for (const key of ['x:gone', 'n:channel']) {
+    for (const key of ['x:gone', 'n:channel', 't:signs']) {
       const t = auditText({ action: 'setting.changed', scope: 'personal', key, value: 'Secret Value' }, names)
       expect(t.detail).toMatch(/: changed \(not shown\)$/)
       expect(JSON.stringify(t)).not.toContain('Secret')
@@ -122,44 +114,25 @@ describe('setting names and values under the registry as it is now (fix round 1)
   })
 })
 
-describe('P3 lines (W1 first PR: the support.access routes of p3-design section 3, pause and socket attach)', () => {
-  const access = (route: string) => auditText({ action: 'support.access', grantId: 'g_1', method: 'GET', route } as AuditArgs, names)
-  it('names each P3 brand_data read', () => {
-    const expected: [string, string][] = [
-      ['/api/chats', 'The chat list'], ['/api/chats/:id', 'A chat'], ['/api/runs/active', 'The running answers'],
-      ['/api/traces/:id', "An answer's steps"], ['/api/socket', 'A live answer'], ['/api/chats/:id/files', "A chat's files"],
-      ['/api/files/:fileId', 'A file'], ['/api/memory', 'Memory'],
-    ]
-    for (const [route, detail] of expected) expect(access(route), route).toEqual({ what: 'looked at brand data', detail })
-  })
-  it('says what a pause, a resume and a socket attach did, with no id in the text', () => {
+describe('P3 lines (W1 first PR): pause and resume', () => {
+  it('says what a pause and a resume did, with no id in the text', () => {
     expect(auditText({ action: 'agent.paused' }, names)).toEqual({ what: 'paused the agent', detail: '' })
     expect(auditText({ action: 'agent.resumed' }, names)).toEqual({ what: 'resumed the agent', detail: '' })
-    const t = auditText({ action: 'support.attach', grantId: 'g_1', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA' }, names)
-    expect(t).toEqual({ what: 'watched a live answer', detail: '' })
   })
 })
 
 describe('P3 memory lines (W6, item 19)', () => {
-  it('says what happened to a team fact, and an Inhouse forget reads as a change, not a look', () => {
+  it('says what happened to a team fact', () => {
     expect(auditText({ action: 'memory.forgotten', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA' }, names)).toEqual({ what: 'forgot a team memory', detail: '' })
     expect(auditText({ action: 'memory.restored', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA' }, names)).toEqual({ what: 'brought back a team memory', detail: 'It waits for an admin’s OK' })
     expect(auditText({ action: 'ops_task_revive', kind: 'deferred-hook', id: 'deferred-hook:q_A', result: 'revived', by: 'release' }, names)).toEqual({ what: 'restarted a stuck background task', detail: 'deferred-hook: restarted (release job)' })
     expect(auditText({ action: 'ops_task_revive', kind: 'routine-end', id: 'x', result: 'not_quarantined', by: 'release' }, names)).toEqual({ what: 'restarted a stuck background task', detail: 'routine-end: wasn’t stuck (release job)' })
-    expect(auditText({ action: 'support.access', grantId: 'g_1', method: 'PUT', route: '/api/memory/brand/:id/forgotten' }, names)).toEqual({ what: 'changed brand data', detail: 'Team memory' })
-    expect(auditText({ action: 'support.access', grantId: 'g_1', method: 'GET', route: '/api/memory' }, names)).toEqual({ what: 'looked at brand data', detail: 'Memory' })
   })
 })
 
 describe('P4 lines (wave-4 PR0): literal texts, and no id in any of them', () => {
   const rt = 'rt_AAAAAAAAAAAAAAAAAAAAAA'
   const f = 'f_AAAAAAAAAAAAAAAAAAAAAA'
-  it('names each P4 brand_data read', () => {
-    for (const [route, detail] of [
-      ['/api/routines', 'Routines'], ['/api/today', 'Today'], ['/api/activity', 'Activity'], ['/api/library', 'The Library'],
-      ['/api/library/:id/download', 'A Library file'], ['/api/routines/:id/runs', "A routine's runs"],
-    ] as const) expect(auditText({ action: 'support.access', grantId: 'g_1', method: 'GET', route }, names), route).toEqual({ what: 'looked at brand data', detail })
-  })
   it('says what happened to a routine', () => {
     expect(auditText({ action: 'routine.created', routineId: rt }, names)).toEqual({ what: 'set up a routine', detail: '' })
     expect(auditText({ action: 'routine.created', routineId: rt, need: 0 }, names)).toEqual({ what: 'set up a routine', detail: 'Needs the Watch stage' })
@@ -193,17 +166,6 @@ describe('P4 lines (wave-4 PR0): literal texts, and no id in any of them', () =>
       const t = auditText(sample[action], names)
       expect(`${t.what} ${t.detail}`, action).not.toMatch(/rt_|f_A|p_A|now\|/)
     }
-  })
-})
-
-describe('support.access writes (P4 review fold): a write reads as a change, never a look', () => {
-  it('names each P4 write route', () => {
-    for (const [method, route, detail] of [
-      ['PUT', '/api/routines/:id/enabled', 'A routine'], ['POST', '/api/routines/:id/run', 'A routine'],
-      ['POST', '/api/routines/:id/delete', 'A routine'], ['POST', '/api/routines/:id/restore', 'A routine'],
-      ['PUT', '/api/today/:id/aside', 'An item on Today'],
-      ['POST', '/api/library/delete', 'The Library'], ['POST', '/api/library/restore', 'The Library'],
-    ] as const) expect(auditText({ action: 'support.access', grantId: 'g_1', method, route }, names), `${method} ${route}`).toEqual({ what: 'changed brand data', detail })
   })
 })
 
@@ -252,46 +214,38 @@ describe('M2-F: a listed channel that reached the bell, old rows and new', () =>
 })
 
 // Ways it can fail, written down first: a line of this set has no text or the wrong one; a text shows an id, a
-// revision number or an em dash (the house voice); the waiting list or the approve route reads as the raw pattern.
+// revision number or an em dash (the house voice).
 describe('P6a lines (PR0): literal texts, no id and no em dash', () => {
   const mem = 'mem_AAAAAAAAAAAAAAAAAAAAAA'
-  const tr = 'tr_AAAAAAAAAAAAAAAAAAAAAA'
   it('says what happened to a waiting team fact', () => {
     expect(auditText({ action: 'memory.approved', memoryId: mem, rev: 3 }, names)).toEqual({ what: 'approved a team memory', detail: '' })
     expect(auditText({ action: 'memory.rejected', memoryId: mem, rev: 1 }, names)).toEqual({ what: 'rejected a team memory', detail: '' })
   })
-  it('says what kind of request went to the Inhouse team', () => {
-    for (const [kind, detail] of [
-      ['tool', 'New tool'], ['job', 'New job'], ['change', 'Change something'], ['bug', 'Bug report'], ['feedback', 'Feedback'],
-    ] as const) expect(auditText({ action: 'team_request.created', requestId: tr, kind }, names), kind).toEqual({ what: 'sent the Inhouse team a request', detail })
+  it('reads a stored team request line, from before requests went, as a change this version no longer describes', () => {
+    const { args, unreadable } = parseStoredAuditArgs('team_request.created', JSON.stringify({ requestId: 'tr_AAAAAAAAAAAAAAAAAAAAAA', kind: 'tool' }))
+    expect(unreadable).toBe(true)
+    expect(auditText(args, names)).toEqual({ what: 'made a change this version no longer describes', detail: 'team_request.created' })
   })
-  it("says what happened to a request's status", () => {
-    expect(auditText({ action: 'team_request.status', requestId: tr, status: 'done' }, names)).toEqual({ what: 'marked a request done', detail: '' })
-    expect(auditText({ action: 'team_request.status', requestId: tr, status: 'declined' }, names)).toEqual({ what: 'declined a request', detail: '' })
-    expect(auditText({ action: 'team_request.status', requestId: tr, status: 'withdrawn' }, names)).toEqual({ what: 'withdrew a request', detail: '' })
+  it('reads a stored first sign-in line of the retired team actor as a change this version no longer describes', () => {
+    const { args, unreadable } = parseStoredAuditArgs('inhouse.first_sign_in', JSON.stringify({ memberId: 'm_a' }))
+    expect(unreadable).toBe(true)
+    expect(auditText(args, names)).toEqual({ what: 'made a change this version no longer describes', detail: 'inhouse.first_sign_in' })
   })
-  it('names the waiting list and the approve route in support.access', () => {
-    expect(auditText({ action: 'support.access', grantId: 'g_1', method: 'GET', route: '/api/memory/waiting' }, names)).toEqual({ what: 'looked at brand data', detail: 'Team memory waiting for an OK' })
-    expect(auditText({ action: 'support.access', grantId: 'g_1', method: 'PUT', route: '/api/memory/brand/:id/approved' }, names)).toEqual({ what: 'changed brand data', detail: 'Team memory' })
-  })
-  it("says what happened to a brand skill, never which one, and names the skill route in support.access", () => {
+  it('says what happened to a brand skill, never which one', () => {
     expect(auditText(sample['brand_skill.created'], names)).toEqual({ what: 'made a skill in a chat', detail: '' })
     expect(auditText(sample['brand_skill.changed'], names)).toEqual({ what: 'changed a skill in a chat', detail: '' })
     expect(auditText(sample['brand_skill.deleted'], names)).toEqual({ what: 'deleted a skill', detail: '' })
     expect(auditText(sample['brand_skill.shared'], names)).toEqual({ what: 'shared a skill with the whole team', detail: '' })
     expect(auditText(sample['brand_skill.unshared'], names)).toEqual({ what: 'stopped sharing a skill with the team', detail: '' })
-    expect(auditText({ action: 'support.access', grantId: 'g_1', method: 'GET', route: '/api/skills/:name' }, names)).toEqual({ what: 'looked at brand data', detail: 'A skill' })
   })
-  it('says an export happened and how big it was, and names routes 95 and 96 in support.access (P8a D)', () => {
+  it('says an export happened and how big it was (P8a D)', () => {
     expect(auditText(sample['data.exported'], names)).toEqual({ what: 'downloaded all brand data', detail: '1,234 items' })
     expect(auditText({ action: 'data.exported', scope: 'brand', stores: 24, items: 1 }, names)).toEqual({ what: 'downloaded all brand data', detail: '1 item' })
-    expect(auditText({ action: 'support.access', grantId: 'g_1', method: 'GET', route: '/api/data-access/export' }, names)).toEqual({ what: 'looked at brand data', detail: 'Export everything' })
-    expect(auditText({ action: 'support.access', grantId: 'g_1', method: 'GET', route: '/api/data-access/export/check' }, names)).toEqual({ what: 'looked at brand data', detail: 'The size of Export everything' })
   })
   it('never shows an id, a revision or an em dash', () => {
-    for (const action of ['memory.approved', 'memory.rejected', 'team_request.created', 'team_request.status', 'brand_skill.created', 'brand_skill.changed', 'brand_skill.deleted', 'brand_skill.shared', 'brand_skill.unshared'] as const) {
+    for (const action of ['memory.approved', 'memory.rejected', 'brand_skill.created', 'brand_skill.changed', 'brand_skill.deleted', 'brand_skill.shared', 'brand_skill.unshared'] as const) {
       const t = `${auditText(sample[action], names).what} ${auditText(sample[action], names).detail}`
-      expect(t, action).not.toMatch(/mem_|tr_|bs_|\d|\u2014/)
+      expect(t, action).not.toMatch(/mem_|bs_|\d|\u2014/)
     }
   })
 })
@@ -306,15 +260,15 @@ describe('Stage 1 M2 lines (N18)', () => {
     }
   })
   it('says what the permission was for and why it ended', () => {
-    expect(auditText(sample['permission.granted'], names)).toEqual({ what: 'let the agent act without asking', detail: 'Post messages to a channel in Slack' })
+    expect(auditText(sample['permission.granted'], names)).toEqual({ what: 'let the agent act without asking', detail: 'Post messages to Slack' })
     expect(auditText(sample['permission.revoked'], names)).toEqual({ what: 'a permission ended', detail: 'Add tags to orders in Shopify: its holder left the team' })
     expect(auditText({ action: 'permission.revoked', permissionId: 'pg_AAAAAAAAAAAAAAAAAAAAAA', operation: 'slack.channel.post', reason: 'removed' }, names))
-      .toEqual({ what: 'removed a permission', detail: 'Post messages to a channel in Slack' })
+      .toEqual({ what: 'removed a permission', detail: 'Post messages to Slack' })
   })
   it('says why a permission ended for the two round 1 reasons', () => {
     const ended = (reason: 'superseded' | 'channel_unlisted') => auditText({ action: 'permission.revoked', permissionId: 'pg_AAAAAAAAAAAAAAAAAAAAAA', operation: 'slack.channel.post', reason }, names)
-    expect(ended('superseded')).toEqual({ what: 'a permission ended', detail: 'Post messages to a channel in Slack: the rules or the tool’s connection changed, and a new one took its place' })
-    expect(ended('channel_unlisted')).toEqual({ what: 'a permission ended', detail: 'Post messages to a channel in Slack: the channel was taken off the list' })
+    expect(ended('superseded')).toEqual({ what: 'a permission ended', detail: 'Post messages to Slack: the rules or the tool’s connection changed, and a new one took its place' })
+    expect(ended('channel_unlisted')).toEqual({ what: 'a permission ended', detail: 'Post messages to Slack: the channel was taken off the list' })
   })
   it('says an action needs an exact approval and why, and names whom a question asked', () => {
     expect(auditText(sample['action.requested'], names)).toEqual({ what: 'the agent asked for an approval', detail: 'Add tags to orders in Shopify: needs an exact approval, it changes more than 5 records' })
@@ -324,22 +278,22 @@ describe('Stage 1 M2 lines (N18)', () => {
 })
 
 describe('Stage 1 M3 lines (N25, N26)', () => {
-  it('says what the Inhouse team changed in plain words, with no key, code or em dash', () => {
+  it('says what an admin changed in plain words, with no key, code or em dash', () => {
     expect(auditText(sample['ceiling.changed'], names)).toEqual({
       what: 'changed what the agent can do',
       detail: 'Add tags to orders in Shopify: on, up to 1,200 a day, 100 at most in one call, an exact approval past 5 at once, up to 500 in one batch',
     })
     const off = auditText({ action: 'ceiling.changed', operation: 'slack.channel.post', old: { enabled: true, perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 500 }, new: { enabled: false, perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 500 } }, names)
-    expect(off).toEqual({ what: 'changed what the agent can do', detail: 'Post messages to a channel in Slack: off (was on, up to 50 a day, 1 at most in one call)' })
+    expect(off).toEqual({ what: 'changed what the agent can do', detail: 'Post messages to Slack: off (was on, up to 50 a day, 1 at most in one call)' })
     expect(`${off.what} ${off.detail}`).not.toMatch(/\.tag_add|\.post|_|—/)
   })
   it('names only the limits that apply to the operation (posts never batch)', () => {
     const on = auditText({ action: 'ceiling.changed', operation: 'slack.channel.post', old: null, new: { enabled: true, perDayMax: 200, unitsMax: 1, bulkThreshold: 5, batchMax: 500 } }, names)
-    expect(on.detail).toBe('Post messages to a channel in Slack: on, up to 200 a day, 1 at most in one call')
+    expect(on.detail).toBe('Post messages to Slack: on, up to 200 a day, 1 at most in one call')
   })
   it('reads a lapse over the limit', () => {
     expect(auditText({ action: 'action.lapsed', actionId: 'ac_AAAAAAAAAAAAAAAAAAAAAA', reason: 'over_limit', released: true }, names))
-      .toEqual({ what: 'an approval lapsed', detail: 'it’s over the limit the Inhouse team set' })
+      .toEqual({ what: 'an approval lapsed', detail: 'it’s over the limit set in Settings' })
   })
   it('reads an answer the same with or without who could answer it', () => {
     expect(auditText({ action: 'action.answered', actionId: 'ac_AAAAAAAAAAAAAAAAAAAAAA', choice: 'always', permissionId: 'pg_AAAAAAAAAAAAAAAAAAAAAA', approverKind: 'admins' }, names)).toEqual(auditText(sample['action.answered'], names))
@@ -376,5 +330,23 @@ describe('parseStoredAuditArgs (#863): the row\'s kind wins over an args_json ac
     const r = parseStoredAuditArgs('memory.forgotten', JSON.stringify({ action: 'memory.restored', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA' }))
     expect(r.unreadable).toBe(false)
     expect(r.args.action).toBe('memory.forgotten')
+  })
+})
+
+// One door (slice 1): the support grant is gone, but audit_log keeps the lines it wrote. Each still reads, fail-soft, as
+// a change this version no longer describes; none is dropped, and none reads as a live action.
+describe('old support grant lines (one door): stored rows still read', () => {
+  it('a stored grant or support line reads as unreadable and unknown, naming only its action', () => {
+    for (const [action, args] of [
+      ['grant.created', { grantId: 'g_0123456789abcdef', hours: 4 }],
+      ['grant.ended', { grantId: 'g_0123456789abcdef' }],
+      ['grant.expired', { grantId: 'g_0123456789abcdef' }],
+      ['support.access', { grantId: 'g_0123456789abcdef', method: 'GET', route: '/api/chats/:id' }],
+      ['support.attach', { grantId: 'g_0123456789abcdef', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA' }],
+    ] as const) {
+      const r = parseStoredAuditArgs(action, JSON.stringify({ action, ...args }))
+      expect(r, action).toEqual({ args: { action: 'unreadable', storedAction: action, known: false }, unreadable: true })
+      expect(auditText(r.args, names), action).toEqual({ what: 'made a change this version no longer describes', detail: action })
+    }
   })
 })

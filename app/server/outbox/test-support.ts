@@ -15,6 +15,21 @@ export const ASKER = 'm_ob_asker'
 export const ADMIN = 'm_ob_admin'
 export const OTHER = 'm_ob_other'
 
+/**
+ * One connection in the brand's copy (`tool_connections`), so the routes ask the hub for its write tools at all
+ * (db/tool-connections.ts `anyToolConnection`); the write tools themselves come from the fake hub answer. `null`
+ * empties the copy.
+ */
+export async function copiedConnection(db: D1Database, accountId: string | null): Promise<void> {
+  await db.prepare('DELETE FROM tool_connections').run()
+  if (accountId === null) return
+  await db.prepare(
+    `INSERT INTO tool_connections (account_id, slug, name, about, transport, path, connector, state, trusted, admin_may_sign_in, paused,
+       generation, policy_rev, synced_at_ms, removed, removed_at_ms, req_id)
+     VALUES (?, ?, 'Copied', '', 'https', 'none', NULL, 'live', 0, 0, 0, 1, 1, 1, NULL, NULL, 'req_test')`,
+  ).bind(accountId, accountId.slice('mcp:'.length)).run()
+}
+
 /** Empties the outbox and the permission tables and sets the gate back to its first state. */
 export async function resetOutbox(db: D1Database): Promise<void> {
   await db.batch([

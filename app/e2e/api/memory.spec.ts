@@ -7,13 +7,12 @@
 import { randomBytes } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
-import { actor, call, endLiveGrants, expectConflict, expectError, me } from './kit.ts'
+import { actor, call, expectConflict, expectError, me } from './kit.ts'
 import { readSql, writeSql } from './db.ts'
 
 const dana = actor('memberA')
 const leo = actor('memberB')
 const admin = actor('admin')
-const inhouse = actor('inhouse')
 test.describe.configure({ mode: 'serial' })
 
 const mid = () => `mem_${randomBytes(16).toString('base64url')}`
@@ -26,7 +25,6 @@ function seed(id: string, scope: 'brand' | 'person', owner: string | null, text:
 }
 
 test.beforeAll(async ({ request }) => {
-  await endLiveGrants(request)
   const [d, l, a] = await Promise.all([me(request, dana), me(request, leo), me(request, admin)])
   seed(ids.teamActive, 'brand', null, 'E2E team fact: returns within 45 days.', 'active')
   seed(ids.teamWaiting, 'brand', null, 'E2E team fact waiting for an admin.', 'waiting')
@@ -36,9 +34,8 @@ test.beforeAll(async ({ request }) => {
   seed(ids.leoActive, 'person', l.memberId, 'E2E Leo prefers bullets.', 'active')
   seed(ids.adminActive, 'person', a.memberId, 'E2E Admin note.', 'active')
 })
-test.afterAll(async ({ request }) => {
+test.afterAll(() => {
   if (process.env.E2E_TEST_BUILD_REMOTE) return // nothing was seeded: writeSql skips there, and a skip inside a hook is not relied on
-  await endLiveGrants(request)
   for (const id of Object.values(ids)) writeSql('DELETE FROM memories WHERE id = ?', id)
 })
 
@@ -70,16 +67,6 @@ test('GET /api/memory shows active team facts and the caller\'s own, never waiti
   // A line carries its scope and rev.
   const line = (await read(request, dana)).personal.find((x: { key: string }) => x.key === ids.danaActive)
   expect(line).toMatchObject({ text: 'E2E Dana prefers a table.', scope: 'person', rev: 1 })
-})
-
-test('Inhouse is refused without a live grant and, under one, reads the team lines but none of a member\'s own', async ({ request }) => {
-  expectError(await call(request, inhouse, 'GET', '/api/memory'), 403, 'forbidden', 'grant_required')
-  const grant = await call(request, admin, 'POST', '/api/grants', { json: { hours: 1 } })
-  expect(grant.status, grant.text).toBe(201)
-  const page = keys(await read(request, inhouse))
-  expect(page.team).toContain(ids.teamActive)
-  expect([...page.team, ...page.personal]).not.toEqual(expect.arrayContaining([ids.danaActive]))
-  await endLiveGrants(request)
 })
 
 test('a member forgets their own fact, it leaves the page, and undoing brings it back at once', async ({ request }) => {

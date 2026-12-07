@@ -13,7 +13,7 @@ import { binding, START_MS } from './testing/kit'
 
 const ENVELOPE = { kid: 'k1', iv: 'aaaaaaaaaaaaaaaa', ct: 'bbbbbbbbbbbbbbbbbbbbbbbb' }
 
-const fresh = (input = binding()) => preparedRecord({ slug: 'helpdesk', input, adminMaySignIn: false, memberId: 'mem_1', nowMs: START_MS, after: null })
+const fresh = (input = binding()) => preparedRecord({ slug: 'helpdesk', input, memberId: 'mem_1', nowMs: START_MS, after: null })
 const held = (): ConnectionRecord => ({ ...fresh(binding(undefined, { path: 'key' })), key: ENVELOPE, client: ENVELOPE, token: ENVELOPE, refresh: ENVELOPE, state: 'live' })
 
 function tool(i: number, mode: ConnectionToolRecord['mode'] = 'new'): ConnectionToolRecord {
@@ -88,7 +88,7 @@ describe('a changed binding makes a new generation and drops the credential', ()
     expect(withCredential(listed, 'key', ENVELOPE, 'live').list).toBeNull()
     expect(withPolicy(r, { paused: true })).toMatchObject({ generation: 1, policyRev: 2, paused: true })
     expect(withPolicy(r, { trusted: true })).toMatchObject({ generation: 1, policyRev: 2, trusted: true })
-    expect(withPolicy(r, { paused: false, trusted: false, adminMaySignIn: false, settings: {} })).toBe(r)
+    expect(withPolicy(r, { paused: false, trusted: false, settings: {} })).toBe(r)
   })
 
   it('a tombstone is past every generation and policy revision the record had, and holds no credential', () => {
@@ -99,7 +99,7 @@ describe('a changed binding makes a new generation and drops the credential', ()
     expect(Object.keys(t)).not.toContain('key')
     expect(checkRecord(t)).toEqual({ ok: true })
     // A prepare after an abandoned one continues its generation.
-    expect(preparedRecord({ slug: 'helpdesk', input: binding(), adminMaySignIn: false, memberId: 'm', nowMs: 1, after: t }).generation).toBe(t.generation + 1)
+    expect(preparedRecord({ slug: 'helpdesk', input: binding(), memberId: 'm', nowMs: 1, after: t }).generation).toBe(t.generation + 1)
   })
 })
 
@@ -144,12 +144,11 @@ describe('#734 item 2: a write is checked against what it replaces, not only its
     expect(checkTransition(prev, rebound(prev, bindingOf(other)))).toEqual({ ok: true })
   })
 
-  it('a changed policy (trust, pause, the Admin\'s right, the settings, a tool\'s mode or confirm) needs a newer policyRev', () => {
+  it('a changed policy (trust, pause, the settings, a tool\'s mode or confirm) needs a newer policyRev', () => {
     const prev = { ...r(), tools: [tool(1, 'read')] }
     const changes: [string, ConnectionRecord][] = [
       ['trusted', { ...prev, trusted: true }],
       ['paused', { ...prev, paused: true }],
-      ['adminMaySignIn', { ...prev, adminMaySignIn: true }],
       ['settings', { ...prev, binding: { ...prev.binding, settings: { plain_tools: 'on' } } }],
       ['mode', { ...prev, tools: [{ ...tool(1, 'read'), mode: 'off' }] }],
       ['confirmedHash', { ...prev, tools: [{ ...tool(1, 'read'), confirmedHash: 'f'.repeat(64) }] }],

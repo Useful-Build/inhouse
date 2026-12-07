@@ -61,8 +61,9 @@ describe('the acting line', () => {
     expect(line).toContain('Never say something was done unless the answer says it went out.')
     expect(line).toContain("Never try it again when the person said no or when the answer says it isn't clear whether it went out.")
     expect(line).toContain("Nothing else in the brand's apps can be changed")
-    // v9: not a dead end; the Inhouse team can be asked.
-    expect(line).toContain("for anything else, say you can't do it here and offer to ask the Inhouse team for it with `team_request_create` (find it with tool search).")
+    // v13: requests to the Inhouse team are gone, so the line names no tool to ask with.
+    expect(line).toContain("Nothing else in the brand's apps can be changed; for anything else, say you can't do it here.")
+    expect(line).not.toMatch(/team_request|Inhouse team/)
     expect(line).toMatch(/^Actions: you can make these changes for the brand, each with its own tool on the `actions` server and only while its app is connected: add tags to orders in the Shopify store \(`shopify_order_tag_add`\)\. /)
   })
   it('two operations: listed with "; and", in the order given', () => {

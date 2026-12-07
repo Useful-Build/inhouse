@@ -15,7 +15,7 @@ The block below is generated from the table registry (`app/ops/tables`) by `data
 <!-- stores:start -->
 | Store | Kind | Holds | Personal data | Retention | Export | Deletion | Backup | Accepted keep |
 |---|---|---|---|---|---|---|---|---|
-| `members` | D1 table | Team members and service accounts | Name, email, title, sign-in subject, photo key | Kept while the deployment lives | Yes | Name and email removed; the member id stays | Nightly, exact |  |
+| `members` | D1 table | Team members (each a Member or an Admin) and service accounts; a row of the retired team sign-in stays, signing no one in, until a later release removes it | Name, email, title, sign-in subject, photo key | Kept while the deployment lives | Yes | Name and email removed; the member id stays | Nightly, exact |  |
 | `settings` | D1 table | Brand and personal settings | Personal settings; an approver setting names a member id | Kept while the deployment lives | Yes | Rows that belong to the person deleted | Nightly, exact |  |
 | `support_grants` | D1 table | Support access the brand granted | Member ids of who granted and ended it | Kept while the deployment lives | Yes | Kept: the access history keeps the member id, which no longer names anyone | Nightly, exact |  |
 | `audit_log` | D1 table | The audit log | Member ids only | Never shortened | Yes | Kept: the audit log is never shortened or edited | Nightly, exact (rows only added) |  |
@@ -79,7 +79,7 @@ The block below is generated from the table registry (`app/ops/tables`) by `data
 | `eval_slack_message` | D1 table | Test only: invented messages planted in the evaluation deployment's fake Slack workspace | None | Cleared before each evaluation case; empty outside the evaluation deployment | No | Kept: no personal data | Nightly, exact |  |
 | `eval_fixture_log` | D1 table | Test only: the requests the evaluation deployment's fixture tool servers received (invented data, no credential) | None (invented fixture data only) | Cleared before each evaluation case; empty outside the evaluation deployment | No | Kept: no personal data | Nightly, exact |  |
 | `eval_fixture_switch` | D1 table | Test only: which fixture tool servers the evaluation harness switched to their second state | None (invented fixture data only) | Cleared before each evaluation case; empty outside the evaluation deployment | No | Kept: no personal data | Nightly, exact |  |
-| `tool_connections` | D1 table | The brand's tools connected by address: their state, and the name and description the Inhouse team gave them | None | Kept while the deployment lives; a removed one is kept as a marker | Yes | Kept: no personal data | Nightly, exact |  |
+| `tool_connections` | D1 table | The brand's tools connected by address: their state, and the name and description an Admin gave them | None | Kept while the deployment lives; a removed one is kept as a marker | Yes | Kept: no personal data | Nightly, exact |  |
 | `tool_connection_tools` | D1 table | The tool names and review state of each tool connected by address | None | Kept while the deployment lives | Yes | Kept: no personal data | Nightly, exact |  |
 | `connection_tokens` | D1 table | Keyed digests of values a connected tool returned, for the leak check | None | 7 days | No | Kept: no member id; removed after 7 days | Nightly, copied in pages (may lag the snapshot by minutes) |  |
 | `dictation_uses` | D1 table | Each time someone dictated a message: when, and how many seconds of audio. No audio and no words are kept | Member ID of who dictated | Steps setting (default 12 months) | No | The person's rows are deleted | Nightly, copied in pages (may lag the snapshot by minutes) |  |
@@ -87,18 +87,21 @@ The block below is generated from the table registry (`app/ops/tables`) by `data
 
 ## Terms
 
-- **Retention**: `chats` and `steps` follow the brand's Data and access settings (default 12 months). The audit log and
+- **Retention**: `chats` and `steps` follow the brand's Data and privacy settings (default 12 months). The audit log and
   the deletion log are never shortened. Backups are kept 30 days by the bucket's lifecycle rule, so a deleted person
   leaves them within that window.
-- **Export**: "Export everything" (Data and access, route 95) holds the stores marked yes, for the person asking: the
-  brand's shared data whole (the audit log, the deletion log, grants, usage, activity, routines, Today, the Library,
-  brand skills, team requests) and only the brand's own part of the rest: brand settings and memory (active or
+- **Export**: "Export workspace data" (Data and privacy, route 95, Admins only) holds the stores marked yes, for the Admin asking: the
+  brand's shared data whole (the audit log, the deletion log, usage, activity, routines, Today, the Library,
+  brand skills, and the retired tables below) and only the brand's own part of the rest: brand settings and memory (active or
   waiting), and the caller's own personal settings, memories, photo and chats (with their messages, tool calls, files
   and file bytes). Never another person's personal rows. `members` holds person rows only, with the Members page's
-  fields (no sign-in subject, no Inhouse team or service row). The Inhouse team under a grant gets no chats, no
-  personal rows and no requester ids. Each store's rule is in `app/ops/export/brand-for-caller.ts` (interim default,
+  fields (no sign-in subject, no service row). Admins are not an exception: nobody gets another person's chats or
+  personal rows. Each store's rule is in `app/ops/export/brand-for-caller.ts` (interim default,
   master plan standing decision 10). The ops CLI's brand export holds every store marked yes, whole. A person's export
   holds what names them.
+- **Retired tables**: the app no longer uses `support_grants` or `team_requests`, but the backup, person deletion and
+  the export still carry them until Release 2 drops the tables and their `app/ops/` entries (decision
+  [0032](decisions/0032-one-door-two-roles.md)). Their lines leave this map with the migration.
 - **Deletion**: a person's deletion pseudonymises their member row (the id stays, so the audit log keeps naming them by
   id only), removes what they own and keeps references to their id. The accepted keeps say where free text that may
   name them stays, and why.

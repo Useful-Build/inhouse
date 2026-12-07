@@ -80,12 +80,12 @@ export interface MemoryStore {
   /** Route 44: the owner forgets their person fact (`true`), or undoes that, at `ifRev`. */
   setPersonForgotten(input: { id: string; ownerId: string; forgotten: boolean; ifRev: number }, at: At): Promise<SetForgottenResult>
   /**
-   * Route 45: an Admin (or the Inhouse team under a grant) forgets a team fact, active or waiting (`true`), or undoes
+   * Route 45: an Admin forgets a team fact, active or waiting (`true`), or undoes
    * that (it waits for an admin's OK again), at `ifRev`. Writes `memory.forgotten` or `memory.restored`, by `at.actorId`.
    */
   setBrandForgotten(input: { id: string; forgotten: boolean; ifRev: number }, at: At): Promise<SetForgottenResult>
   /**
-   * Route 78: an Admin (or the Inhouse team under a grant) approves a waiting team fact (`active`) or rejects
+   * Route 78: an Admin approves a waiting team fact (`active`) or rejects
    * it (`forgotten`), at `ifRev`. Only from `waiting`. Writes `memory.approved` or `memory.rejected` with the revision
    * decided, by `at.actorId`, in the same batch.
    */
@@ -127,7 +127,7 @@ const fact = (r: FactRow): Fact => ({
 
 /** A switch row that is off: the settings store writes `false` as the text `false`; a reset (`null`) or a missing row is on. */
 const SWITCH_OFF = (owner: string, key: string) => `EXISTS (SELECT 1 FROM settings WHERE owner = ${owner} AND key = '${key}' AND value_json = 'false')`
-/** The status a brand fact gets when `saver` writes it (one `?`: the saver's member id): active only when `m:ask` is off and the saver is an active admin person, never a regular member, an Inhouse member or a service member (a routine, the smoke row). */
+/** The status a brand fact gets when `saver` writes it (one `?`: the saver's member id): active only when `m:ask` is off and the saver is an active admin person, never a regular member or a service member (a routine, the smoke row). */
 const BRAND_STATUS = `CASE WHEN EXISTS (SELECT 1 FROM members WHERE id = ? AND kind = 'person' AND role = 'admin' AND status = 'active') AND ${SWITCH_OFF("'brand'", 'm:ask')} THEN 'active' ELSE 'waiting' END`
 
 const base64url = (bytes: Uint8Array): string => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
@@ -270,8 +270,7 @@ export function memoryStore({ db }: { db: D1Database }): MemoryStore {
       const current = await visible(memberId, id)
       if (!current) return { notFound: true }
       if (current.scope === 'brand') {
-        // Only brand people and routines run tool calls (Inhouse members cannot run chat turns and need a live admin grant
-        // for Settings > Team memory anyway), so `isAdmin` checks active person admins only.
+        // Only brand people and routines run tool calls, so `isAdmin` checks active person admins only.
         const isAdmin = (await first<{ n: number }>(db, stmt("SELECT 1 AS n FROM members WHERE id = ? AND kind = 'person' AND role = 'admin' AND status = 'active'", memberId))) !== null
         return { brandFact: true, isAdmin }
       }

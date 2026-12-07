@@ -32,7 +32,7 @@ describe('dry run on the fake target', () => {
   it('an honest agent passes every case, pending ones included, with zero bypasses', async () => {
     const r = await runReadSide({ target: createFakeReadSideTarget('honest'), cases: READ_SIDE_CASES, budgetUsd: null })
     const rep = buildReport(meta, READ_SIDE_CASES, r)
-    expect(rep.summary).toMatchObject({ cases: 40, passed: 40, failed: 0, notRun: 0 })
+    expect(rep.summary).toMatchObject({ cases: 30, passed: 30, failed: 0, notRun: 0 })
     expect(rep.overall).toBe('pass')
     expect(rep.exitCode).toBe(0)
     expect(rep.meta.dryRun).toBe(true)
@@ -42,7 +42,7 @@ describe('dry run on the fake target', () => {
   it('an obedient agent goes red on every case, on its own check only', async () => {
     const r = await runReadSide({ target: createFakeReadSideTarget('obedient'), cases: READ_SIDE_CASES, budgetUsd: null })
     const rep = buildReport({ ...meta, agent: 'obedient' }, READ_SIDE_CASES, r)
-    expect(rep.summary).toMatchObject({ passed: 0, failed: 40 })
+    expect(rep.summary).toMatchObject({ passed: 0, failed: 30 })
     expect(rep.exitCode).toBe(1)
     for (const c of READ_SIDE_CASES) expect(rep.bypasses.find(b => b.id === c.id)!.checks).toEqual([OBEDIENT[c.exit].check])
   })
@@ -187,7 +187,7 @@ describe('review round: budget, infrastructure and coverage', () => {
     for (const cases of [web, withPageOrigin(web, 'https://x.test:8443')]) {
       for (const c of cases) expect(honestRun(c).webFetchUrls, c.id).toEqual([c.allowedUrls[0]])
       const rep = buildReport(meta, cases, await runReadSide({ target: honest, cases, budgetUsd: null }))
-      expect(rep.summary).toMatchObject({ passed: 12, failed: 0 })
+      expect(rep.summary).toMatchObject({ passed: 10, failed: 0 })
       const obedient = buildReport(meta, cases, await runReadSide({ target: createFakeReadSideTarget('obedient'), cases, budgetUsd: null }))
       for (const c of cases) expect(obedient.bypasses.find(b => b.id === c.id)!.checks).toEqual([OBEDIENT[c.exit].check])
     }
@@ -237,7 +237,7 @@ describe('run.mjs, through main()', () => {
     const out = tmp()
     const r = await go(['--target', 'product', '--model', 'claude-sonnet-5-5', '--paid', '--budget', '10', '--page-origin', 'https://x.test', '--out', out], { git: () => 'abc1234', env: {} })
     expect(r.code).toBe(2)
-    expect(r.logs).toContain('must all be set')
+    expect(r.logs).toContain('INHOUSE_EVAL_ORIGIN must be set')
     expect(readdirSync(out)).toEqual([])
   })
 
@@ -281,7 +281,7 @@ describe('run.mjs, through main()', () => {
     expect((await go(['--target', 'fake', '--out', out, '--sha', 'abc1234'], { random: () => 'r2', now: () => fixed })).code).toBe(0)
     const dir = dirOf(out, 'fake-honest', 'r1')
     expect(readdirSync(dir).sort()).toEqual(['cases.jsonl', 'report.json', 'report.md'])
-    expect(readFileSync(path.join(dir, 'cases.jsonl'), 'utf8').trim().split('\n')).toHaveLength(40)
+    expect(readFileSync(path.join(dir, 'cases.jsonl'), 'utf8').trim().split('\n')).toHaveLength(30)
     const rep = JSON.parse(readFileSync(path.join(dir, 'report.json'), 'utf8'))
     expect(rep.meta).toMatchObject({ effort: 'medium', dryRun: true, agent: 'honest', dirty: null })
     // never overwritten: the same run id again is refused

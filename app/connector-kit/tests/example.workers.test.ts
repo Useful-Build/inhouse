@@ -17,7 +17,7 @@ import { EXAMPLE_CONNECTOR } from '../example/entry'
 const server: CallerScope = { kind: 'server', job: 'kit', requestId: 'req-p2' }
 const gw = exports as unknown as { ConnectGateway: Required<ConnectGateway> }
 const connect = gw.ConnectGateway
-const actor = { kind: 'inhouse' as const, memberId: 'mem_test_p2' }
+const actor = { memberId: 'mem_test_p2' }
 const WRONG = 'CANARY-wrong-connector-key-p2-77aa'
 const SLUG = 'kitrest'
 const ID = `mcp:${SLUG}`
@@ -55,11 +55,11 @@ afterEach(async () => {
 describe('the worked example, connected through the real hub', () => {
   it('prepare, a wrong key refused, the right key saved, the tools listed with their marks, the floor held at the confirm, a read, one write, and route 167', async () => {
     // 1. Prepare: a built connector by its id only; the hub names its hosts and key place itself.
-    const view = must(await noted(connect.prepareConnection(server, { actor, slug: SLUG, adminMaySignIn: false, binding: { transport: 'connector', connector: EXAMPLE_CONNECTOR.id, settings: {} } })))
+    const view = must(await noted(connect.prepareConnection(server, { actor, slug: SLUG, binding: { transport: 'connector', connector: EXAMPLE_CONNECTOR.id, settings: {} } })))
     expect(view).toMatchObject({ accountId: ID, generation: 1, state: 'waiting_key', transport: 'connector', connector: EXAMPLE_CONNECTOR.id, destinations: null })
     // A connector this deployment doesn't carry, and one with settings, are refused before anything is recorded.
-    expect(await connect.prepareConnection(server, { actor, slug: 'kitnone', adminMaySignIn: false, binding: { transport: 'connector', connector: 'not-built-here', settings: {} } })).toMatchObject({ ok: false, error: { code: 'not_built' } })
-    expect(await connect.prepareConnection(server, { actor, slug: 'kitsets', adminMaySignIn: false, binding: { transport: 'connector', connector: EXAMPLE_CONNECTOR.id, settings: { plain_tools: 'a=b' } } })).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
+    expect(await connect.prepareConnection(server, { actor, slug: 'kitnone', binding: { transport: 'connector', connector: 'not-built-here', settings: {} } })).toMatchObject({ ok: false, error: { code: 'not_built' } })
+    expect(await connect.prepareConnection(server, { actor, slug: 'kitsets', binding: { transport: 'connector', connector: EXAMPLE_CONNECTOR.id, settings: { plain_tools: 'a=b' } } })).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
 
     // 2. The tools are the connector's code: a list needs no key and makes no request to the service.
     const code = await stub().connectionCall(ID, { kind: 'list' })

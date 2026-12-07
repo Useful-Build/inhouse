@@ -104,13 +104,13 @@ async function signedCall(appDir) {
   const { mintService } = await import(pathToFileURL(resolve(appDir, 'server/auth/test-issuer-mint.ts')).href)
   const { appOrigin, testAccessConfig } = await import(pathToFileURL(resolve(appDir, 'e2e/support/test-build/issuer.ts')).href)
   const access = testAccessConfig()
-  const aud = access.apps.find(a => a.name === 'brand')?.aud
+  const aud = access.aud
   const clientId = Object.entries(access.serviceTokens).find(([, name]) => name === 'release')?.[0]
-  if (!aud || !clientId) throw new WarmError('the test build has no brand app or no release service token')
+  if (!clientId) throw new WarmError('the test build has no release service token')
   const file = process.env.TEST_ISSUER_PRIVATE_JWK_FILE
   if (!file) throw new WarmError('TEST_ISSUER_PRIVATE_JWK_FILE is not set')
   const key = JSON.parse(readFileSync(file, 'utf8'))
-  const origin = appOrigin('brand')
+  const origin = appOrigin()
   return async (method, path, timeoutMs) => {
     const headers = { 'Cf-Access-Jwt-Assertion': await mintService({ key, aud, clientId }) }
     if (method !== 'GET') Object.assign(headers, { Origin: origin, 'content-type': 'application/json' })

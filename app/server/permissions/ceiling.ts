@@ -1,17 +1,17 @@
 // The ceiling's one writer. Writes stay off: no route and no seed calls it in M1 or M2;
-// the test build's fakes hook (M2-B, `@test-fakes`) and the tests do. The Inhouse team's screen for it is M3-C's.
+// the test build's fakes hook (M2-B, `@test-fakes`) and the tests do. An Admin's screen for it is M3-C's.
 // Lowering the ceiling (turning an operation off, or a smaller daily maximum, largest call, bulk threshold or batch
 // size) raises `lowered_rev` in the same statement, so every grant made under the old values stops covering anything
 // (decide.ts `covers`, the claim's guard and the reservation all compare `ceiling_rev` with it). Raising it never brings
 // an old grant back. Every change raises the row's `rev` (the screen's `ifRev`).
-// The Inhouse team's route (server/api/ceiling.ts) writes through here too, with `ifRev`: the write
+// An Admin's route (server/api/ceiling.ts) writes through here too, with `ifRev`: the write
 // applies only while the row is still at that `rev` (or, for `null`, while the operation has no row), checked inside
 // the statement, so a stale screen changes nothing. `ceilingAtRev` is the same condition, for the change's audit line.
 import { BATCH_ITEMS_MAX } from '../../shared/contract/actions.ts'
 import { BULK_THRESHOLD_MAX, LIMIT_MAX } from '../../shared/contract/ceiling.ts'
 import { stmt } from '../db/sql.ts'
 import type { Stmt } from '../db/sql.ts'
-import type { WriteOperationKey } from './types.ts'
+import type { CeilingOperationKey } from './types.ts'
 
 /**
  * 0760's defaults, M2's rules: one unit per call, more than 5 records is bulk, batches of 500. A caller that names no
@@ -20,7 +20,7 @@ import type { WriteOperationKey } from './types.ts'
 export const CEILING_LIMIT_DEFAULTS = { unitsMax: 1, bulkThreshold: BULK_THRESHOLD_MAX, batchMax: BATCH_ITEMS_MAX } as const
 
 export interface SetCeilingInput {
-  operation: WriteOperationKey
+  operation: CeilingOperationKey
   enabled: boolean
   perDayMax: number
   /** The largest single call, whatever approves it (1 to `LIMIT_MAX`). */
@@ -36,13 +36,15 @@ export interface SetCeilingInput {
    * (the test build's hook, the tests): the write applies whatever the row holds.
    */
   ifRev?: number | null
+  /** One more condition the row lands under, beside the `rev` check: the route's, that its writer may still change it. */
+  also?: { sql: string; params: (string | number)[] }
 }
 
 /**
  * The row is still as the change was read: at `ifRev`, or absent for `null`. SQL with no free table name, so it
  * fits a statement's `WHERE` whatever table that statement writes.
  */
-export function ceilingAtRev(operation: WriteOperationKey, ifRev: number | null): { sql: string; params: (string | number)[] } {
+export function ceilingAtRev(operation: CeilingOperationKey, ifRev: number | null): { sql: string; params: (string | number)[] } {
   if (ifRev !== null && !Number.isSafeInteger(ifRev)) throw new Error('ceilingAtRev: ifRev must be a whole number or null')
   return ifRev === null
     ? { sql: 'NOT EXISTS (SELECT 1 FROM permission_ceiling WHERE operation = ?)', params: [operation] }
@@ -60,7 +62,8 @@ export function setCeilingStmt(input: SetCeilingInput): Stmt {
   if (!within(v.batchMax, BATCH_ITEMS_MAX)) throw new Error(`setCeilingStmt: batchMax must be a whole number from 1 to ${BATCH_ITEMS_MAX}`)
   // With `ifRev`, the row's values come from a SELECT that yields nothing unless the row is as read, so a stale change
   // neither inserts nor reaches the conflict's update. (A SELECT feeding an upsert needs its WHERE, sqlite.org/lang_upsert.)
-  const at = input.ifRev === undefined ? { sql: '1', params: [] } : ceilingAtRev(input.operation, input.ifRev)
+  const rev = input.ifRev === undefined ? { sql: '1', params: [] } : ceilingAtRev(input.operation, input.ifRev)
+  const at = input.also ? { sql: `${rev.sql} AND ${input.also.sql}`, params: [...rev.params, ...input.also.params] } : rev
   return stmt(
     `INSERT INTO permission_ceiling (operation, enabled, per_day_max, units_max, bulk_threshold, batch_max, lowered_rev, rev, updated_at_ms, updated_by)
      SELECT ?, ?, ?, ?, ?, ?, 1, 1, ?, ? WHERE ${at.sql}

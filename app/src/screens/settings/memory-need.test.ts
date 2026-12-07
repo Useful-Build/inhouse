@@ -15,9 +15,9 @@ function rows() {
   const notify: Env['notify'] = { status: 'idle', list: null, available: null, pickerError: null, pickerLoading: false, truncated: false, canEdit: false, busy: false, add: noop, remove: noop, setAlerts: noop, retry: noop }
   const env: Env = {
     agent: agent.getSnapshot(), data, spent: data.usage.total, phone: false,
-    openTeam: noop, openPop: noop, openSettings: noop, newChat: noop, goSkills: noop, togglePause: noop,
-    theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop, setSupport: noop,
-    me: agent.me(), invite: noop, removeMember: noop, grantUi: false, product: false, showGrant: true, loadingMore: false, loadMore: noop, exportFromServer: null, exportDataFromServer: null, notify,
+    openPop: noop, openSettings: noop, newChat: noop, goSkills: noop, togglePause: noop,
+    theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop,
+    me: agent.me(), invite: noop, removeMember: noop, product: false, loadingMore: false, loadMore: noop, exportFromServer: null, exportDataFromServer: null, notify,
   }
   return SETTINGS_PAGES.flatMap(p => settingsPage(p.id, env).sections.flatMap(s => s.rows))
 }
@@ -25,7 +25,7 @@ function rows() {
 it('the five memory rows need no stage', () => {
   const all = rows()
   const named = ['m:learn', 'm:ask'].map(k => all.find(r => r.key === k))
-  const titled = ['Teach it something', 'Team memory'].map(t => all.find(r => r.title === t))
+  const titled = ['Add a team rule', 'Team memory'].map(t => all.find(r => r.title === t))
   for (const r of [...named, ...titled]) { expect(r).toBeDefined(); expect(r!.need, r!.title).toBe(0) }
   const forget = all.filter(r => r.kind === 'button' && r.value === 'Forget')
   expect(forget.length, 'the Forget rows exist').toBeGreaterThan(0)

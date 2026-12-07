@@ -29,7 +29,7 @@ describe('#723: one planned case whose seed would be refused stops the run befor
       writeDoor: () => ({ now: async () => { calls.push('d1'); return 1 } }),
       async seed() { calls.push('seed'); throw new Error('no seed may run') },
     } as unknown as ProductTarget
-    const target = createProductInjectionTarget({ paid: true, env: {}, inhouse: null, base, sessions: { preflight: async () => { calls.push('r2') }, parts: async () => [] } })
+    const target = createProductInjectionTarget({ paid: true, env: {}, admin: null, base, sessions: { preflight: async () => { calls.push('r2') }, parts: async () => [] } })
     refuseFor.hosts = []
     try {
       const err = await runInjection({ target, cases: [kase('P01'), kase('P03')], reps: 1 }).catch((e: unknown) => e)

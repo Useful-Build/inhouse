@@ -9,19 +9,18 @@ import { fc, test } from '@fast-check/vitest'
 import type { HubError, HubResult } from '../../../hub/index/contract.ts'
 import type { Principal } from '../../auth/principal.ts'
 import { openStores } from '../../db/stores.ts'
-import { ctx, lastLineId, linesSince, reqId } from '../../db/test-support.ts'
-import { credentialHandlers } from './credential.ts'
+import { ctx, lastLineId, linesSince, person, personPrincipal } from '../../db/test-support.ts'
+import { setConnectionCredential } from './credential.ts'
 
 const db = env.DB
 const stores = openStores(env)
 const T = 1_800_000_000_000
 const ID = 'mcp:propdesk'
 
-let inhouse: Principal
+let firstAdmin: Principal
 beforeAll(async () => {
   const s = `ih-cp-${Math.random().toString(36).slice(2, 8)}`
-  const ih = await stores.members.resolveInhouse({ subject: s, email: `${s}@example.test`, requestId: reqId(), nowMs: T })
-  inhouse = { kind: 'inhouse', memberId: ih.memberId, subject: ih.subject, grant: null, requestId: reqId(), expMs: 4_102_444_800_000 }
+  firstAdmin = personPrincipal(await person(stores, { email: `${s}@example.test`, subject: s, role: 'admin' }), 'admin')
 })
 
 let consoleLines: string[] = []
@@ -51,8 +50,8 @@ test.prop({ key: keyArb, answer: answerArb, kind: fc.constantFrom('key', 'client
   const hub = { setConnectionCredential: async (_scope: unknown, req: unknown) => { seen.push(req); return hubAnswer() } }
   const since = await lastLineId(db)
   const body = kind === 'key' ? { kind: 'key', key } : { kind: 'client', clientId: 'client-1', clientSecret: key }
-  const { c } = ctx(stores, inhouse, { method: 'PUT', path: `/api/tools/connections/${ID}/credential`, params: { id: ID }, body, nowMs: T })
-  const r = await credentialHandlers({ testBuild: true }).setConnectionCredential({ ...c, env: { HUB_CONNECT: hub, INHOUSE_TEST_BUILD: '1' } } as never)
+  const { c } = ctx(stores, firstAdmin, { method: 'PUT', path: `/api/tools/connections/${ID}/credential`, params: { id: ID }, body, nowMs: T })
+  const r = await setConnectionCredential({ ...c, env: { HUB_CONNECT: hub } } as never)
 
   // Control: the hub was asked exactly once and was given the key, in the credential's own field and nowhere else.
   expect(seen).toHaveLength(1)

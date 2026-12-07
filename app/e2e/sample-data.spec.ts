@@ -61,10 +61,10 @@ test('Settings: a dropdown opens a real list, the pick survives a reload and Res
 test('Settings: a dropdown works from the keyboard and Escape closes it without a change', async ({ page, fx }) => {
   // The demo's Notifications page (its "Send alerts to" was this check's dropdown) left with decision A13.
   await start(fx, '#/settings/team-spend')
-  const send = page.getByRole('combobox', { name: 'Show amounts in: USD ($)' })
+  const send = page.getByRole('combobox', { name: 'Display currency: USD ($)' })
   await send.focus()
   await page.keyboard.press('ArrowDown')
-  const list = page.getByRole('listbox', { name: 'Show amounts in' })
+  const list = page.getByRole('listbox', { name: 'Display currency' })
   // Focus moves into the list, onto the current value.
   await expect(list.getByRole('option', { name: 'USD ($)', exact: true })).toBeFocused()
   await page.keyboard.press('ArrowDown')
@@ -78,15 +78,15 @@ test('Settings: a dropdown works from the keyboard and Escape closes it without 
   await page.keyboard.press('ArrowDown')
   await expect(list.getByRole('option', { name: 'GBP (£)' })).toBeFocused()
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('combobox', { name: 'Show amounts in: GBP (£)' })).toBeFocused()
+  await expect(page.getByRole('combobox', { name: 'Display currency: GBP (£)' })).toBeFocused()
 })
 
 // Who approves what left the demo with its stages (decision A13), as it left the product.
 test('Settings: the spending cap dropdowns change their values', async ({ page, fx }) => {
   await start(fx, '#/settings/team-spend')
-  await page.getByRole('combobox', { name: 'Show amounts in: USD ($)' }).click()
+  await page.getByRole('combobox', { name: 'Display currency: USD ($)' }).click()
   await page.getByRole('option', { name: 'GBP (£)' }).click()
-  await expect(page.getByRole('combobox', { name: 'Show amounts in: GBP (£)' })).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'Display currency: GBP (£)' })).toBeVisible()
   await shot(page, 'settings-spend')
 })
 
@@ -102,9 +102,9 @@ test('Settings: a text field is editable, saved, shown in the account menu and c
   await expect(page.getByRole('menu', { name: 'Account' }).getByText('Samuel Mercer', { exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
 
-  await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: 'Spending cap' }).click()
-  await page.getByRole('textbox', { name: 'Monthly cap' }).fill('$400')
-  await expect(page.getByRole('textbox', { name: 'Monthly cap' })).toHaveValue('$400')
+  await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: 'Spending limits' }).click()
+  await page.getByRole('textbox', { name: 'Monthly spending limit' }).fill('$400')
+  await expect(page.getByRole('textbox', { name: 'Monthly spending limit' })).toHaveValue('$400')
 
   await resetDemo(page)
   await settingsPage(page, 'General')
@@ -116,22 +116,23 @@ test('Settings: search filters the menu to matching pages and rows', async ({ pa
   const nav = page.getByRole('navigation', { name: 'Settings' })
   const menu = nav.locator('button[data-nav-row]')
   const search = page.getByRole('searchbox', { name: 'Search settings' })
-  // 12 with P5 W4's Slack notices: the sample brand has Slack connected (a brand without it keeps 11). Decision A13 took
-  // Notifications, Who approves what, Run limits and Stage and plan; the demo's permissions brought Always allowed, and the
-  // demo catch-up's PR 3 What the agent can do (an admin's).
+  // 12 with P5 W4's Slack notifications: the sample brand has Slack connected (a brand without it keeps 11). Decision A13 took
+  // Notifications, Who approves what, Run limits and Stage and plan; the demo's permissions brought Auto-approvals, and the
+  // demo catch-up's PR 3 Actions and limits (an admin's).
   await expect(menu).toHaveCount(12)
 
   await search.fill('time zone')
   await expect(menu).toHaveCount(1)
   await expect(menu.filter({ hasText: /General/ })).toContainText('Time zone')
 
-  // Matches on a row's text, across pages.
+  // Matches on a row's text, across pages: "retention" is in Next cleanup's line (the locked wording), on Data and privacy only.
   await search.fill('retention')
-  await expect(menu).toHaveCount(0)
-  await search.fill('older chats')
-  await expect(menu.filter({ hasText: /Data and access/ })).toContainText('Chats')
-  await menu.filter({ hasText: /Data and access/ }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Data and access' })).toBeVisible()
+  await expect(menu).toHaveCount(1)
+  await expect(menu.filter({ hasText: /Data and privacy/ })).toContainText('Next cleanup')
+  await search.fill('Chats older than this')
+  await expect(menu.filter({ hasText: /Data and privacy/ })).toContainText('Chats')
+  await menu.filter({ hasText: /Data and privacy/ }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Data and privacy' })).toBeVisible()
   await shot(page, 'settings-search')
 
   await search.fill('zzzz')
@@ -286,7 +287,7 @@ test('Usage: the month picker lists this month, the chart ends today; Today sort
   // One bar a day up to today, Mon, Nov 16, and the projection follows them: $78.40 over 16 days is about $147.
   await expect(page.locator('[data-usage-bar]')).toHaveCount(16)
   await expect(page.locator('[data-usage-bar]').last()).toHaveAccessibleName('Nov 16: $2.40')
-  await expect(page.getByText('On track for about $147 this month, under your cap')).toBeVisible()
+  await expect(page.getByText('On track for about $147 this month, under your limit')).toBeVisible()
   // November is the first month with spend, the only one: a picker with one month offers no choice, so there is none.
   await expect(page.getByRole('combobox', { name: /^Month/ })).toHaveCount(0)
   await shot(page, 'usage-november')
@@ -358,26 +359,8 @@ test('Activity: every time sits on one line', async ({ page, fx }) => {
   await shot(page, 'activity-times')
 })
 
-test('The Klaviyo request shows its status, never a date, and hides on First day; a finding has no approver to ask; the audit CSV has plain spaces', async ({ page, fx }) => {
+test('A finding has no approver to ask; the audit CSV has plain spaces', async ({ page, fx }) => {
   await start(fx)
-  const team = page.getByRole('dialog', { name: 'Your Inhouse team' })
-  /** The team window, from the account menu's "Your Inhouse team", once the item counts `open` requests. */
-  const openTeam = async (open: number) => {
-    await side(page).getByRole('button', { name: /account and settings/i }).click()
-    const item = page.getByRole('menu', { name: 'Account' }).getByRole('menuitem', { name: /^Your Inhouse team/ })
-    await expect(item).toHaveAccessibleName(`Your Inhouse team ${open} open`)
-    await item.click()
-  }
-  // Two open requests: the Klaviyo connection and the weekly wholesale job.
-  await openTeam(2)
-  await team.getByRole('radio', { name: /^Your requests/ }).click()
-  const openList = team.getByRole('list', { name: 'Open requests' })
-  await expect(openList.getByRole('listitem')).toHaveCount(2)
-  await expect(openList.getByRole('listitem').filter({ hasText: 'Connect Klaviyo' })).toContainText('With the team')
-  await expect(openList).not.toContainText(/Live by|Call on/)
-  await page.keyboard.press('Escape')
-  await expect(team).toHaveCount(0)
-
   // The oversell is a finding since #726 (the product has no approver note), so its window names no approver to ask.
   await page.getByRole('article', { name: 'Trail Shell Jacket (M, Olive) is oversold by 5' }).click({ position: { x: 12, y: 12 } })
   const panel = page.getByRole('dialog')
@@ -392,18 +375,4 @@ test('The Klaviyo request shows its status, never a date, and hides on First day
   const csv = readFileSync(await download.path(), 'utf8')
   expect(csv).toMatch(/\d [AP]M/)
   expect(csv).not.toContain(' ')
-
-  // First day: nothing is being connected yet, so the menu counts one request fewer.
-  await page.getByRole('button', { name: /^Demo switches:/ }).click()
-  await page.getByRole('dialog', { name: 'Demo switches' }).getByRole('button', { name: 'First day', exact: true }).click()
-  await page.getByRole('button', { name: 'Close demo switches' }).click()
-  // The Klaviyo request is no longer listed or counted.
-  await openTeam(1)
-  await expect(team).toBeVisible()
-  await team.getByRole('radio', { name: /^Your requests/ }).click()
-  const firstDay = team.getByRole('list', { name: 'Open requests' })
-  await expect(firstDay.getByRole('listitem')).toHaveCount(1)
-  await expect(firstDay).toContainText('Weekly wholesale stock report')
-  await expect(firstDay).not.toContainText('Connect Klaviyo')
-  await shot(page, 'team-window-first-day')
 })

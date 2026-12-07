@@ -9,7 +9,7 @@
 //    is open when the last 3 calls arrive, and "Approve all 447" approves the 447 shown while the 3 wait on a new card;
 //  - a Pause in the middle of that batch's send recalled what had gone out, sent anything after it, or left the rest
 //    anywhere but a new card that needs a fresh OK (and says why); or that card, approved after Resume, didn't send them;
-//  - a permission removed on Settings, Always allowed, during a batch's hold (4 orders run under it) let any of it out,
+//  - a permission removed on Settings > Auto-approvals, during a batch's hold (4 orders run under it) let any of it out,
 //    or the batch didn't come back as a card that needs a fresh OK.
 // Counted from the outbox's own states (cards and their item lists), never from the fake store's log, so the spec reads
 // the same on the sandbox deploy. The agent's own loop through a real container is e2e/api/write-loop.spec.ts
@@ -160,7 +160,7 @@ test('the loop of 500 allowed writes stops at the limit and becomes one card; th
   for (let k = LOOP - 2; k <= LOOP; k++) {
     expect((await requestAction(request, { memberId: danaId, chatId }, TAG_ADD, callArgs(LOOP_TAG, k))).outcome).toBe('collected')
   }
-  await expect(sheet.locator('[data-more-arrived]')).toHaveText('3 more arrived while you looked. They wait for their own OK.', { timeout: 15_000 })
+  await expect(sheet.locator('[data-more-arrived]')).toHaveText('3 more arrived while you looked. They wait for their own approval.', { timeout: 15_000 })
   await sheet.getByRole('button', { name: `Approve all ${SHOWN}` }).click()
   await expect(toast(page, `Approved ${SHOWN}. They start going out in a few seconds.`)).toBeVisible()
 
@@ -199,7 +199,7 @@ test('a Pause in the middle of the batch\'s send: what went out stays out, the r
   const moved = (await cardsAs(request, dana, `states=waiting&chatId=${chatId}`)).filter(c => c.id !== restId)
   expect(moved.map(c => c.batch?.itemCount)).toEqual([SHOWN - sent])
   const movedId = moved[0]!.id
-  expect(moved[0]!.lapsed).toBe('The agent was paused, so this needs your OK again.')
+  expect(moved[0]!.lapsed).toBe('Your Inhouse agent was paused, so this needs your approval again.')
   expect((await itemsOf(request, dana, movedId)).every(i => i.state === 'pending')).toBe(true)
 
   // The new card on the screen says why and asks again; it can be answered only once the agent runs again.
@@ -207,7 +207,7 @@ test('a Pause in the middle of the batch\'s send: what went out stays out, the r
   await signedIn(page, 'dana', '#/approvals')
   const card = page.locator(`[data-action-id="${movedId}"]`)
   await expect(card).toHaveAttribute('data-action-card', 'waiting')
-  await expect(card).toContainText('The agent was paused, so this needs your OK again.')
+  await expect(card).toContainText('Your Inhouse agent was paused, so this needs your approval again.')
   await card.getByRole('button', { name: `Approve all ${SHOWN - sent}` }).click()
   await expect(toast(page, `Approved ${SHOWN - sent}. They start going out in a few seconds.`)).toBeVisible()
   await expect.poll(async () => (await cardAs(request, dana, movedId)).state, { timeout: 600_000, intervals: [2_000] }).toBe('sent')
@@ -217,9 +217,9 @@ test('a Pause in the middle of the batch\'s send: what went out stays out, the r
   expect((await itemsOf(request, dana, restId)).every(i => i.state === 'pending')).toBe(true)
 })
 
-test('a permission removed on Always allowed during a batch\'s hold: nothing goes out, and the batch comes back for a fresh OK', async ({ page, request }) => {
+test('a permission removed on Auto-approvals during a batch\'s hold: nothing goes out, and the batch comes back for a fresh OK', async ({ page, request }) => {
   test.setTimeout(120_000)
-  // Leo's own permission (Dana's day is used up by the loop), and his Always allowed page open first, so the removal
+  // Leo's own permission (Dana's day is used up by the loop), and his Auto-approvals page open first, so the removal
   // lands well inside the batch's 10 s hold.
   const leoId = (await me(request, leo)).memberId
   // On the tag the batch below carries, the one exact tag set his permission covers.
@@ -234,9 +234,9 @@ test('a permission removed on Always allowed during a batch\'s hold: nothing goe
   const b = await requestAction(request, { memberId: leoId, chatId: leoChat }, TAG_ADD, { orderIds: orders, tags: [`hold-${run}`] })
   expect(b, JSON.stringify(b)).toMatchObject({ outcome: 'approved', action: { kind: 'batch', items_n: 4, verdict: 'run', state: 'approved' } })
   await rows.first().getByRole('button', { name: /^Remove: / }).click()
-  const ask = page.getByRole('dialog', { name: 'Stop allowing this?' }).or(page.getByRole('alertdialog', { name: 'Stop allowing this?' }))
+  const ask = page.getByRole('dialog', { name: 'Remove this auto-approval?' }).or(page.getByRole('alertdialog', { name: 'Remove this auto-approval?' }))
   await ask.getByRole('button', { name: 'Remove', exact: true }).click()
-  await expect(toast(page, 'Removed. Your Inhouse agent will ask first from now on.')).toBeVisible()
+  await expect(toast(page, 'Auto-approval removed. Your Inhouse agent will ask before doing this again.')).toBeVisible()
   const held = await call(request, leo, 'GET', `/api/actions/${b.action.id}`)
   expect(held.json.serverNow.ms, 'removed inside the hold').toBeLessThan(b.action.send_at_ms)
 
@@ -246,7 +246,7 @@ test('a permission removed on Always allowed during a batch\'s hold: nothing goe
   expect((await itemsOf(request, leo, b.action.id)).map(i => i.state)).toEqual(['pending', 'pending', 'pending', 'pending'])
   await open(page, 'leo', '#/approvals')
   const card = page.locator(`[data-action-id="${b.action.id}"]`)
-  await expect(card).toContainText('The permission was removed, so this needs your OK again.')
+  await expect(card).toContainText('The auto-approval was removed, so this needs your approval again.')
   await expect(card.locator('[data-card-actions] button')).toHaveText(['Approve all 4', 'No'])
   await card.getByRole('button', { name: 'No', exact: true }).click()
   await expect.poll(async () => (await cardAs(request, leo, b.action.id)).state, { timeout: 15_000 }).toBe('denied')

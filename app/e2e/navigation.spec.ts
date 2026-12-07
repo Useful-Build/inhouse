@@ -1,6 +1,6 @@
 // PR 5, navigation (desktop): the ⌘K palette (a chat, a settings page, New chat, focus back on Escape), the shortcuts,
 // the collapsible sidebar and its icon rail across a reload, notifications read one at a time and all at once, and the
-// team window's Send and sender, and the sidebar's two sections.
+// sidebar's two sections.
 import { expect, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
 import { settleAnimations } from './support/settle-animations.js'
@@ -49,6 +49,14 @@ test('Palette: open a chat and a settings page, run New chat, Escape gives focus
   await page.keyboard.press('Enter')
   await expect.poll(() => hash(page)).toBe('#/settings/team-members')
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Members')
+
+  // A page is still found by the name it had: each earlier name leads to its renamed page.
+  for (const [old, now] of [['always allowed', 'Auto-approvals'], ['ceiling', 'Actions and limits'], ['budget', 'Spending limits'], ['access', 'Data and privacy']] as const) {
+    await page.keyboard.press('ControlOrMeta+k')
+    await paletteInput(page).fill(old)
+    await expect(palette(page).getByRole('option', { name: now })).toBeVisible()
+    await page.keyboard.press('Escape')
+  }
 
   // Run New chat from its Actions.
   await page.keyboard.press('ControlOrMeta+k')
@@ -204,8 +212,8 @@ test('Sidebar: collapse to the rail, move through it by its tooltips, stay colla
   await approvals.click()
   await expect.poll(() => hash(page)).toBe('#/approvals')
   await expect(approvals).toHaveAttribute('aria-current', 'page')
-  // Usage left the rail for the account menu; Tools, in the "Your agent" group, takes its place in this check.
-  const tools = side(page).getByRole('group', { name: 'Your agent' }).getByRole('button', { name: 'Tools' })
+  // Usage left the rail for the account menu; Tools, in the "Inhouse agent" group, takes its place in this check.
+  const tools = side(page).getByRole('group', { name: 'Inhouse agent' }).getByRole('button', { name: 'Tools' })
   // Radix can skip the first move onto a trigger right after another tooltip closed; move again until it opens.
   await expect(async () => {
     await away()
@@ -257,36 +265,7 @@ test('Notifications: one read by clicking it drops the count in the bell, Mark a
   await expect(header(page).getByRole('button', { name: /^Notifications/ })).toHaveAccessibleName('Notifications')
 })
 
-test('Team window: Send waits for words (whitespace is empty), and the request carries the name set in Settings', async ({ fx, page }) => {
-  await start(page, fx, '#/settings/you-general')
-  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Robin Okafor')
-  await expect(side(page).getByRole('button', { name: /account and settings/i })).toContainText('Robin Okafor')
-
-  await page.keyboard.press('ControlOrMeta+k')
-  await paletteInput(page).fill('message the team')
-  await page.keyboard.press('Enter')
-  const team = page.getByRole('dialog', { name: 'Your Inhouse team' })
-  await expect(team).toBeVisible()
-  const send = team.getByRole('button', { name: 'Send to the team' })
-  const text = team.getByRole('textbox', { name: 'Details' })
-  await expect(send).toBeDisabled()
-  await text.fill('   \n  ')
-  await expect(send).toBeDisabled()
-  await text.fill('Connect our Gorgias macros')
-  await expect(send).toBeEnabled()
-  await send.click()
-  await expect(team).toHaveCount(0)
-  await expect(page.locator('[data-toast]').filter({ hasText: 'Request sent' })).toBeVisible()
-
-  await side(page).getByRole('button', { name: /account and settings/i }).click()
-  await page.getByRole('menu', { name: 'Account' }).getByRole('menuitem', { name: /^Your Inhouse team/ }).click()
-  await team.getByRole('radio', { name: /^Your requests/ }).click()
-  await expect(team.getByText('Connect our Gorgias macros')).toBeVisible()
-  await expect(team.getByText('New tool · You, just now')).toBeVisible()
-  await shot(page, 'team-sent-by-name')
-})
-
-test('Sidebar sections: Today, Approvals, Activity and Library first, then the "Your agent" group announced as a group; Usage and the team live in the account menu', async ({ fx, page }) => {
+test('Sidebar sections: Today, Approvals, Activity and Library first, then the "Your agent" group announced as a group; Usage lives in the account menu', async ({ fx, page }) => {
   await start(page, fx)
   const nav = side(page).getByRole('navigation', { name: 'Main' })
   // Each row's label as shown: the icon ligatures (`.ms`) and the Approvals count left out.
@@ -296,7 +275,7 @@ test('Sidebar sections: Today, Approvals, Activity and Library first, then the "
     return (c.textContent ?? '').replace(/\d+$/, '').trim()
   }))
   // The label names the group for a screen reader.
-  const agentGroup = nav.getByRole('group', { name: 'Your agent' })
+  const agentGroup = nav.getByRole('group', { name: 'Inhouse agent' })
   await expect(agentGroup).toBeVisible()
   expect(await names(agentGroup)).toEqual(['Routines', 'Skills', 'Tools'])
   expect(await names(nav)).toEqual(['Today', 'Approvals', 'Activity', 'Library', 'Routines', 'Skills', 'Tools'])

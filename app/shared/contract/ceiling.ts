@@ -1,6 +1,6 @@
-// The Inhouse ceiling, per write operation, as the "What the agent can do" page reads and the Inhouse team sets it.
-// `GET /api/ceiling`: the Inhouse team and admins (members 403). `PUT /api/ceiling/:operation`: the Inhouse team only, refused `writes_off` while editing is
-// switched off (`CEILING_EDIT_ON = false`). Every word a person reads here is the server's own.
+// The Inhouse ceiling, per write operation, as the "Actions and limits" page reads and an Admin sets it.
+// `GET /api/ceiling` and `PUT /api/ceiling/:operation`: Admins only (members 403).
+// Every word a person reads here is the server's own.
 import { z } from 'zod'
 import { InstantSchema } from './common.ts'
 import { BATCH_ITEMS_MAX, ActionApproverKindSchema } from './actions.ts'
@@ -76,14 +76,10 @@ export const CeilingRowSchema = CeilingValuesSchema.extend({
 })
 export type CeilingRow = z.infer<typeof CeilingRowSchema>
 
-/**
- * `GET /api/ceiling`. `can.edit`: this viewer may change it now (the Inhouse team, with editing on); display only, the
- * PUT checks again. `writesOff`: editing is switched off in this build (`CEILING_EDIT_ON`; false only as the kill switch).
- */
+/** `GET /api/ceiling`. `can.edit`: this viewer may change it now; display only, the PUT checks again. */
 export const CeilingListSchema = z.object({
   items: z.array(CeilingRowSchema),
   can: z.object({ edit: z.boolean() }),
-  writesOff: z.boolean(),
 })
 export type CeilingList = z.infer<typeof CeilingListSchema>
 

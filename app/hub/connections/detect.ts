@@ -1,5 +1,5 @@
 // Detect: asks an address with no credential and says
-// which of six things it is, with the addresses it found, by purpose, for the Inhouse team to confirm at prepare.
+// which of six things it is, with the addresses it found, by purpose, for an Admin to confirm at prepare.
 //
 //   open              server/discover (or initialize) answers and tools/list answers with no credential
 //   signin            a 401 with a Bearer challenge; the resource and login-server metadata read cleanly; the login

@@ -87,11 +87,7 @@ const write = (config, text = t => t) => {
   return file
 }
 const failureLines = r => r.stderr.split('\n').filter(l => l.startsWith('  - '))
-const access = (brand, team) => JSON.stringify({
-  teamDomain: 'https://test-issuer.invalid',
-  apps: [{ name: 'brand', origin: brand, aud: 'b'.repeat(64) }, { name: 'inhouse', origin: team, aud: 'c'.repeat(64) }],
-  serviceTokens: {},
-})
+const access = origin => JSON.stringify({ teamDomain: 'https://test-issuer.invalid', origin, aud: 'b'.repeat(64), serviceTokens: {} })
 /** A text change that puts `inner` right after `anchor` in the compact JSON (how a `__proto__` key gets in as text). */
 const after = (anchor, inner) => t => {
   if (!t.includes(anchor)) throw new Error(`anchor ${anchor} not in the config`)
@@ -158,20 +154,23 @@ const PER_PR_CASES = [
   ['python modules', c => { c.python_modules = { exclude: [] } }, 'python_modules may only be wrangler\'s default'],
   ['the vite plugin\'s config path', c => { c.userConfigPath = '/tmp/elsewhere.json' }, 'userConfigPath is set'],
   // 2: hosts.
-  ['route on another zone', c => { c.routes[0].pattern = 'inhouse-sbx-pr12-brand.evil.test' }, 'routes[0].pattern: host "inhouse-sbx-pr12-brand.evil.test" is not PR 12\'s brand or team host'],
-  ['route suffix attack', c => { c.routes[0].pattern = `inhouse-sbx-pr12-brand.${ZONE}.evil.test` }, 'is not PR 12\'s brand or team host'],
+  ['route on another zone', c => { c.routes[0].pattern = 'inhouse-sbx-pr12-brand.evil.test' }, 'routes[0].pattern: host "inhouse-sbx-pr12-brand.evil.test" is not PR 12\'s host'],
+  ['route suffix attack', c => { c.routes[0].pattern = `inhouse-sbx-pr12-brand.${ZONE}.evil.test` }, 'is not PR 12\'s host'],
   ['route on the bare zone', c => { c.routes[0].pattern = ZONE }, `routes[0].pattern: host "${ZONE}" is not PR 12's`],
   ['route one level deeper', c => { c.routes[0].pattern = `www.inhouse-sbx-pr12-brand.${ZONE}` }, 'routes[0].pattern: host "www.inhouse-sbx-pr12-brand'],
   ['route in upper case', c => { c.routes[0].pattern = `INHOUSE-SBX-PR12-BRAND.${ZONE}` }, 'routes[0].pattern: host "INHOUSE'],
-  ['route of another PR', c => { c.routes[1].pattern = `inhouse-sbx-pr13-team.${ZONE}` }, 'routes[1].pattern: host "inhouse-sbx-pr13-team.zone.example.test" is not PR 12\'s'],
-  ['route on another name of this PR', c => { c.routes[1].pattern = `inhouse-sbx-pr12-db.${ZONE}` }, 'routes[1].pattern: host "inhouse-sbx-pr12-db.zone.example.test" is not PR 12\'s'],
+  ['route of another PR', c => { c.routes[0].pattern = `inhouse-sbx-pr13-brand.${ZONE}` }, 'routes[0].pattern: host "inhouse-sbx-pr13-brand.zone.example.test" is not PR 12\'s'],
+  ['route on another name of this PR', c => { c.routes[0].pattern = `inhouse-sbx-pr12-db.${ZONE}` }, 'routes[0].pattern: host "inhouse-sbx-pr12-db.zone.example.test" is not PR 12\'s'],
+  // One door: the retired team host is no host of a PR's any more.
+  ['the retired team host beside the brand host', c => { c.routes.push({ pattern: `inhouse-sbx-pr12-team.${ZONE}`, custom_domain: true }) }, 'routes[1].pattern: host "inhouse-sbx-pr12-team.zone.example.test" is not PR 12\'s host'],
   ['route with a wildcard', c => { c.routes[0] = { pattern: `*.${ZONE}/*`, zone_name: ZONE } }, 'routes[0].pattern: host "*.zone.example.test"'],
   ['route by zone id', c => { c.routes[0] = { pattern: `inhouse-sbx-pr12-brand.${ZONE}/*`, zone_id: 'abc' } }, 'routes[0].zone_id is set'],
   ['route on another zone name', c => { c.routes[0] = { pattern: `inhouse-sbx-pr12-brand.${ZONE}/*`, zone_name: 'evil.test' } }, 'routes[0].zone_name is not the sandbox zone'],
   ['the single route key', c => { c.route = 'shop.example.test/*' }, 'route.pattern: host "shop.example.test"'],
   ['a route with a scheme', c => { c.routes[0] = `https://inhouse-sbx-pr12-brand.${ZONE}/*` }, 'routes[0].pattern: host "https:"'],
-  ['access origin off the zone', c => { c.vars.INHOUSE_ACCESS = access('https://brand.example.test', `https://inhouse-sbx-pr12-team.${ZONE}`) }, 'INHOUSE_ACCESS.apps[0].origin: host "brand.example.test" is not PR 12\'s'],
-  ['access origin over http', c => { c.vars.INHOUSE_ACCESS = access(`http://inhouse-sbx-pr12-brand.${ZONE}`, `https://inhouse-sbx-pr12-team.${ZONE}`) }, 'INHOUSE_ACCESS.apps[0].origin must be a bare https:// origin'],
+  ['access origin off the zone', c => { c.vars.INHOUSE_ACCESS = access('https://brand.example.test') }, 'INHOUSE_ACCESS.origin: host "brand.example.test" is not PR 12\'s'],
+  ['access origin over http', c => { c.vars.INHOUSE_ACCESS = access(`http://inhouse-sbx-pr12-brand.${ZONE}`) }, 'INHOUSE_ACCESS.origin must be a bare https:// origin'],
+  ['an access apps list (the old two-app shape)', c => { c.vars.INHOUSE_ACCESS = JSON.stringify({ ...JSON.parse(c.vars.INHOUSE_ACCESS), apps: [] }) }, 'vars.INHOUSE_ACCESS has an apps list (the old two-app shape)'],
   // 3: account, spend, size, builds, public URLs.
   ['no account id', c => { delete c.account_id }, 'account_id is missing or is not the sandbox account'],
   ['another account', c => { c.account_id = 'fedcba9876543210fedcba9876543210' }, 'account_id is missing or is not the sandbox account'],
@@ -209,7 +208,7 @@ const PER_PR_CASES = [
   // 4: the test flag.
   ['no test flag', c => { delete c.vars.INHOUSE_TEST_BUILD }, 'vars.INHOUSE_TEST_BUILD must be "1" in a per-PR test deployment'],
   ['test flag off', c => { c.vars.INHOUSE_TEST_BUILD = '0' }, 'vars.INHOUSE_TEST_BUILD must be "1"'],
-  ['no INHOUSE_ACCESS', c => { delete c.vars.INHOUSE_ACCESS }, 'vars.INHOUSE_ACCESS must list the per-PR hosts'],
+  ['no INHOUSE_ACCESS', c => { delete c.vars.INHOUSE_ACCESS }, 'vars.INHOUSE_ACCESS must name the per-PR host as its origin'],
   // 12: the eval brand marker.
   ['the eval brand marker', c => { c.vars.INHOUSE_EVAL_BRAND = '1' }, EVAL_BRAND_REFUSED],
 ]
@@ -263,7 +262,7 @@ describe('the caller states the mode (failure 5)', () => {
     const r = run(['--sandbox', '--per-pr', '13', `${fixtures}sandbox/pass-per-pr.json`])
     expect(r.status).toBe(1)
     const lines = failureLines(r)
-    for (const where of ['name', 'd1_databases[0].database_name', 'r2_buckets[0].bucket_name', 'containers[0].name', 'containers[0].image', 'routes[0].pattern', 'routes[1].pattern', 'INHOUSE_ACCESS.apps[0].origin', 'INHOUSE_ACCESS.apps[1].origin']) {
+    for (const where of ['name', 'd1_databases[0].database_name', 'r2_buckets[0].bucket_name', 'containers[0].name', 'containers[0].image', 'routes[0].pattern', 'INHOUSE_ACCESS.origin']) {
       expect(lines.some(l => l.startsWith(`  - ${where}: `) && l.includes('PR 13')), where).toBe(true)
     }
   })
@@ -384,15 +383,16 @@ const EVAL_CASES = [
   ['a live product\'s r2', c => { c.r2_buckets[0].bucket_name = 'live-product-files' }, 'r2_buckets[0].bucket_name: "live-product-files" is not the eval deployment\'s r2 name'],
   ['a PR\'s container', c => { c.containers[0].name = 'inhouse-sbx-pr12' }, 'containers[0].name: "inhouse-sbx-pr12" is not the eval deployment\'s container name'],
   ['a PR\'s image', c => { c.containers[0].image = `registry.cloudflare.com/${ACCOUNT}/inhouse-sbx-pr12:v1` }, 'containers[0].image: "inhouse-sbx-pr12" is not the eval deployment\'s image name'],
-  ['the candidate\'s host', c => { c.routes[0].pattern = `inhouse-sbx-brand.${ZONE}` }, `routes[0].pattern: host "inhouse-sbx-brand.${ZONE}" is not the eval deployment's brand or team host on the sandbox zone`],
-  ['an access origin of a PR', c => { c.vars.INHOUSE_ACCESS = access(`https://inhouse-sbx-pr12-brand.${ZONE}`, `https://${evalHost('team')}`) }, 'INHOUSE_ACCESS.apps[0].origin: host "inhouse-sbx-pr12-brand.zone.example.test" is not the eval deployment\'s'],
+  ['the candidate\'s host', c => { c.routes[0].pattern = `inhouse-sbx-brand.${ZONE}` }, `routes[0].pattern: host "inhouse-sbx-brand.${ZONE}" is not the eval deployment's host on the sandbox zone`],
+  ['the retired eval team host', c => { c.routes.push({ pattern: evalHost('team'), custom_domain: true }) }, `routes[1].pattern: host "${evalHost('team')}" is not the eval deployment's host on the sandbox zone`],
+  ['an access origin of a PR', c => { c.vars.INHOUSE_ACCESS = access(`https://inhouse-sbx-pr12-brand.${ZONE}`) }, 'INHOUSE_ACCESS.origin: host "inhouse-sbx-pr12-brand.zone.example.test" is not the eval deployment\'s'],
   ['no AI binding', c => { delete c.ai }, 'ai.binding must name the AI binding: the eval deployment runs the real model through the gateway'],
   ['an AI binding with another key', c => { c.ai.remote = true }, 'ai.remote is set: a sandbox config may not use it'],
   ['no gateway id', c => { c.vars.AI_GATEWAY_ID = '' }, 'vars.AI_GATEWAY_ID must name the AI Gateway'],
   ['no eval brand marker', c => { delete c.vars.INHOUSE_EVAL_BRAND }, 'vars.INHOUSE_EVAL_BRAND must be "1" in the eval deployment'],
   ['the marker off', c => { c.vars.INHOUSE_EVAL_BRAND = 'true' }, 'vars.INHOUSE_EVAL_BRAND must be "1" in the eval deployment'],
   ['no test flag', c => { delete c.vars.INHOUSE_TEST_BUILD }, 'vars.INHOUSE_TEST_BUILD must be "1" in the eval deployment'],
-  ['no INHOUSE_ACCESS', c => { delete c.vars.INHOUSE_ACCESS }, 'vars.INHOUSE_ACCESS must list the eval hosts as its app origins'],
+  ['no INHOUSE_ACCESS', c => { delete c.vars.INHOUSE_ACCESS }, 'vars.INHOUSE_ACCESS must name the eval host as its origin'],
   // #236 review O2: the eval build reads green without version metadata (as the test build may), so its deployment must
   // carry the binding.
   ['no version metadata', c => { delete c.version_metadata }, 'version_metadata needs a binding name in the eval deployment'],
@@ -595,8 +595,6 @@ describe('(P4) --hub: the connector hub\'s sandbox config (failure 13)', () => {
     ['APP_ORIGIN', 'https://brand.some-other-zone.example'],
     ['CONNECT_REDIRECT_URI', 'https://inhouse.example.com/api/connect/callback'],
     ['CONNECT_REDIRECT_URI', 'x'],
-    ['MCP_WRITES', 'on'],
-    ['MCP_WRITES', 'off'],
   ])('refuses %s = %j in candidate hub vars', (key, value) => {
     expect(checkP5HubVars({ [key]: value })).toContainEqual(expect.stringContaining(`vars.${key} must`))
   })

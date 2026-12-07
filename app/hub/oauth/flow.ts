@@ -9,18 +9,18 @@
 //   a client secret and a refresh token: `token` only; an access token: `mcp` only), the address check, no redirect
 //   followed. The SDK's fetch here drops a 3xx's Location (its same-origin follow never happens), answers a metadata
 //   address the binding doesn't list with a local 404 (never sent), and reads every answer under a deadline and a cap.
-// - Start re-reads the metadata with no credential and holds it to what the Inhouse team confirmed at prepare: the same
+// - Start re-reads the metadata with no credential and holds it to what was confirmed at prepare: the same
 //   issuer (plain compare), the same authorize, token, registration and revocation addresses, and a resource metadata
 //   naming our endpoint. Anything else is `signin_changed`: only a new prepare and confirm widen a binding.
 // - The authorize address is https and the binding's own, checked at every start; `host` names it before anyone leaves.
-// - The return address is the hub's own config by who acts (`CONNECT_REDIRECT_URI` for the Inhouse team,
-//   `CONNECT_REDIRECT_URI_BRAND` for an Admin), never a caller's or a `Host` header's, and the same on both legs.
+// - The return address is the hub's own config (`CONNECT_REDIRECT_URI`, the brand's), never a caller's or a `Host`
+//   header's, and the same on both legs.
 // - The client, in order: a registration saved for this issuer; our ID page when the server says
-//   `client_id_metadata_document_supported`; registration (`application_type: "web"`, both return addresses; a refusal
-//   falls through); the app the Inhouse team registered. None: `no_client`.
+//   `client_id_metadata_document_supported`; registration (`application_type: "web"`, the return address; a refusal
+//   falls through); the app registered by hand. None: `no_client`.
 // - Scopes: the 401 challenge's, else the resource metadata's `scopes_supported`, else none; at most 40 (the first 40).
 // - The pending item (one use, 10 minutes) binds the issuer, whether it said it sends `iss`, the client, the resource,
-//   the scopes, the return address, the validated endpoints, the person, the actor kind, the generation and the PKCE
+//   the scopes, the return address, the validated endpoints, the person, the generation and the PKCE
 //   verifier (sealed). The state's prefix only routes.
 // - `iss` (MCP authorization "Authorization Response Validation", RFC 9207): on success and on error, before anything
 //   from the reply is used. Advertised and absent: refused. Present: exactly one value, equal to the bound issuer by a
@@ -46,7 +46,7 @@ import {
   startAuthorization, type AuthorizationServerMetadata, type FetchLike, type OAuthClientInformationMixed, type OAuthTokens,
 } from '@modelcontextprotocol/client'
 import { z } from 'zod'
-import type { ConnectionActor, ConnectionActorKind, ConnectionDestinations, HubErrorCode, HubResult } from '../index/contract'
+import type { ConnectionActor, ConnectionDestinations, HubErrorCode, HubResult } from '../index/contract'
 import { err, ok } from '../index/errors'
 import { log } from '../index/log'
 import { ConnectionActorSchema } from '../index/schemas'
@@ -79,10 +79,9 @@ type AuthMethod = 'client_secret_basic' | 'client_secret_post' | 'none'
 
 /** A connection's pending sign-in (the state's item). Everything the return leg trusts comes from here. */
 export type ConnectionSignInItem = {
-  v: 3
+  v: 4
   accountId: string
   memberId: string
-  actorKind: ConnectionActorKind
   generation: number
   issuer: string
   issSupported: boolean
@@ -105,8 +104,8 @@ const AUTH_METHOD = z.enum(['client_secret_basic', 'client_secret_post', 'none']
 const RegisteredSchema = z.strictObject({ issuer: z.string(), clientId: z.string().min(1), clientSecret: z.string().nullable(), authMethod: AUTH_METHOD, expiresAtMs: z.number().nullable() })
 const AppSchema = z.strictObject({ clientId: z.string().min(1), clientSecret: z.string().nullable() })
 /**
- * The `client` envelope's plaintext: a registration saved for one issuer, and the app the Inhouse team registered (the Inhouse team
- * writes `app` through route 166's write-only field and keeps `registered`). Neither is ever used at another issuer.
+ * The `client` envelope's plaintext: a registration saved for one issuer, and the app an Admin registered by hand (written
+ * through route 166's write-only field, which keeps `registered`). Neither is ever used at another issuer.
  */
 export const StoredClientsSchema = z.strictObject({ v: z.literal(1), registered: RegisteredSchema.nullable(), app: AppSchema.nullable() })
 export type StoredClients = z.infer<typeof StoredClientsSchema>
@@ -129,10 +128,9 @@ const LoginSchema = z.strictObject({
 export type SealedLogin = z.infer<typeof LoginSchema>
 
 const ItemSchema = z.strictObject({
-  v: z.literal(3),
+  v: z.literal(4),
   accountId: z.string(),
   memberId: z.string(),
-  actorKind: z.enum(['inhouse', 'admin']),
   generation: z.int().min(1),
   issuer: z.string(),
   issSupported: z.boolean(),
@@ -308,46 +306,39 @@ export function mcpUpstream(send: GuardedSend, cls: CredentialClass, lastCheck: 
 
 // ---------- config ----------
 
-/** An https address with no user part, query or fragment, or null. */
+/** The product's callback path: the only path a return address may have. */
+const CALLBACK_PATH = '/api/connect/callback'
+
+/**
+ * An https address at the product's callback path, with no user part, query or fragment, or null. A mistyped value
+ * (a bare origin, another path) is no address, so a start fails closed as `not_configured` rather than sending the
+ * person back somewhere the product doesn't take the code.
+ */
 function httpsAddress(v: unknown): string | null {
   if (typeof v !== 'string' || v.length === 0 || v.length > 2048) return null
   try {
     const u = new URL(v)
-    return u.protocol === 'https:' && u.username === '' && u.password === '' && u.search === '' && u.hash === '' ? u.href : null
+    return u.protocol === 'https:' && u.username === '' && u.password === '' && u.pathname === CALLBACK_PATH && u.search === '' && u.hash === '' ? u.href : null
   } catch {
     return null
   }
 }
 
-export type ReturnConfig = { inhouse: unknown; brand: unknown }
+/** `CONNECT_REDIRECT_URI` as the hub's env holds it, raw (`returnAddress` validates it). */
+export type ReturnConfig = unknown
 
-/** The hub's two configured return addresses, each an https address or null. */
-export function returnAddresses(c: ReturnConfig): { inhouse: string | null; brand: string | null } {
-  return { inhouse: httpsAddress(c.inhouse), brand: httpsAddress(c.brand) }
+/** The hub's one configured return address (the brand's), never a caller's. Null when this deployment doesn't set it. */
+export function returnAddress(c: ReturnConfig): string | null {
+  return httpsAddress(c)
 }
 
-/** The return address for who acts: the hub's own, never a caller's. Null when this deployment doesn't set it. */
-export function returnAddressFor(kind: ConnectionActorKind, c: ReturnConfig): string | null {
-  const a = returnAddresses(c)
-  return kind === 'admin' ? a.brand : a.inhouse
-}
-
-/** Our ID page (route 170) on the brand's host, from the brand's configured return address. */
-export function clientIdPageOf(c: ReturnConfig): string | null {
-  const brand = returnAddresses(c).brand
-  return brand === null ? null : `${new URL(brand).origin}${CLIENT_ID_PATH}`
+/** Our ID page (route 170) on the brand's host, from the configured return address. */
+export function clientIdPage(c: ReturnConfig): string | null {
+  const back = returnAddress(c)
+  return back === null ? null : `${new URL(back).origin}${CLIENT_ID_PATH}`
 }
 
 // ---------- small rules ----------
-
-/** A login the connection waits for (an Admin may give one only then). */
-const waitsForLogin = (r: ConnectionRecord) => r.state === 'waiting_signin' || r.state === 'sign_in_again'
-
-/** The hub's own Admin rule: only while `adminMaySignIn` is on and the connection waits for a login. */
-export function actorRefusal(r: ConnectionRecord, kind: ConnectionActorKind): HubResult<never> | null {
-  if (kind === 'inhouse') return null
-  return r.adminMaySignIn && waitsForLogin(r) ? null : err('invalid_args', 'actor')
-}
 
 /** Scope tokens (RFC 6749 section 3.3), deduplicated, at most 40. */
 export function scopesFrom(challenge: string | undefined, supported: readonly string[] | undefined): string[] {
@@ -432,9 +423,7 @@ export async function startSignIn(ctx: ObjectOpContext, raw: unknown): Promise<H
   if (!r0) return err('not_configured')
   const d = r0.binding.destinations
   if (r0.binding.transport !== 'https' || r0.binding.path !== 'signin' || d === null) return err('invalid_args', 'path')
-  const denied = actorRefusal(r0, actor.kind)
-  if (denied) return denied
-  const redirectUri = returnAddressFor(actor.kind, ctx.connectReturn())
+  const redirectUri = returnAddress(ctx.connectReturn())
   if (redirectUri === null) return err('not_configured', 'return_address')
   if (d.issuer === null || d.authorize === null || d.token === null || d.metadata.length === 0) return refuse('metadata_unreadable')
   const issuer = d.issuer
@@ -519,10 +508,9 @@ export async function startSignIn(ctx: ObjectOpContext, raw: unknown): Promise<H
     if (at.protocol !== 'https:' || !sameAddress(at.href, authorize)) return refuse('destination_refused')
     const pkce = await seal(ring, r0.accountId, 'pkce', started.codeVerifier)
     const item: ConnectionSignInItem = {
-      v: 3,
+      v: 4,
       accountId: r0.accountId,
       memberId: actor.memberId,
-      actorKind: actor.kind,
       generation: r0.generation,
       issuer: boundIssuer,
       issSupported,
@@ -538,11 +526,9 @@ export async function startSignIn(ctx: ObjectOpContext, raw: unknown): Promise<H
       pkce,
       startedAtMs: ctx.now(),
     }
-    // The record must still be the one this start read, and the Admin still allowed, when the item is written.
+    // The record must still be the one this start read when the item is written.
     const r1 = ctx.read()
     if (!r1 || r1.generation !== r0.generation) return err('connect_stale')
-    const late = actorRefusal(r1, actor.kind)
-    if (late) return late
     const put = await ctx.pending.put(state, item, STATE_TTL_MS)
     if (!put.ok) return put
     log('connect_start', { accountId: r0.accountId, memberId: actor.memberId, outcome: client.source })
@@ -565,21 +551,20 @@ async function chooseClient(ctx: ObjectOpContext, r0: ConnectionRecord, md: Auth
     return ok({ clientId: reg.clientId, source: 'saved', secret: reg.clientSecret, method: reg.authMethod })
   }
   // 2. Our ID page.
-  const page = clientIdPageOf(ctx.connectReturn())
+  const page = clientIdPage(ctx.connectReturn())
   if ((md as { client_id_metadata_document_supported?: unknown }).client_id_metadata_document_supported === true && page !== null) {
     return ok({ clientId: page, source: 'cimd', secret: null, method: 'none' })
   }
   // 3. Registration. A refusal (4xx) falls through to the app.
   if (typeof md.registration_endpoint === 'string') {
     const method = registrationMethod(md.token_endpoint_auth_methods_supported)
-    const back = returnAddresses(ctx.connectReturn())
-    const uris = [back.inhouse, back.brand].filter((u): u is string => u !== null)
-    if (method !== null && uris.length > 0) {
+    const back = returnAddress(ctx.connectReturn())
+    if (method !== null && back !== null) {
       const seen = { status: 0 }
       try {
         const got = await registerClient(issuer, {
           metadata: md,
-          clientMetadata: { client_name: 'Inhouse', redirect_uris: uris, grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: method, application_type: 'web' } as Parameters<typeof registerClient>[1]['clientMetadata'],
+          clientMetadata: { client_name: 'Inhouse', redirect_uris: [back], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: method, application_type: 'web' } as Parameters<typeof registerClient>[1]['clientMetadata'],
           fetchFn: seenStatus(fetchOver(ctx.send, 'registration', 'none', still), seen),
         })
         const authMethod = AUTH_METHOD.safeParse(got.token_endpoint_auth_method ?? method)
@@ -600,7 +585,7 @@ async function chooseClient(ctx: ObjectOpContext, r0: ConnectionRecord, md: Auth
       }
     }
   }
-  // 4. The app the Inhouse team registered.
+  // 4. The app registered by hand.
   if (clients.app !== null) return ok({ clientId: clients.app.clientId, source: 'app', secret: clients.app.clientSecret, method: null })
   return refuse('no_client')
 }
@@ -651,8 +636,6 @@ export async function completeSignIn(host: ReturnHost, item: ConnectionSignInIte
   if (bad) return bad
   const r0 = host.read()
   if (!stillPending(r0, item)) return err('connect_stale')
-  const denied = actorRefusal(r0, item.actorKind)
-  if (denied) return denied
   const ringResult = await host.keyring()
   if (!ringResult.ok) return err('key_unavailable')
   const ring = ringResult.ring
@@ -662,11 +645,8 @@ export async function completeSignIn(host: ReturnHost, item: ConnectionSignInIte
   if (clients === null) return err('key_unavailable')
   const client = clientOf(item.clientSource, item.clientId, clients)
   if (client === null) return err('connect_stale')
-  // Every hop stops once the record moves, or (an Admin) the right to finish is gone.
-  const still = () => {
-    const x = host.read()
-    return stillPending(x, item) && actorRefusal(x, item.actorKind) === null
-  }
+  // Every hop stops once the record moves.
+  const still = () => stillPending(host.read(), item)
 
   let tokens: OAuthTokens
   const tokenErrors: TokenErrorTracker = { last: null }
@@ -727,8 +707,8 @@ export async function completeSignIn(host: ReturnHost, item: ConnectionSignInIte
   const sealedRefresh = tokens.refresh_token ? await seal(ring, item.accountId, 'refresh', tokens.refresh_token) : null
   // A record holds an envelope of at most ENVELOPE_CT_MAX: a bigger token is refused here, dropped, never a thrown write.
   if (sealedToken.ct.length > ENVELOPE_CT_MAX || (sealedRefresh?.ct.length ?? 0) > ENVELOPE_CT_MAX) return drop(refuse('answer_too_large'))
-  // Saved in one synchronous step, only while nothing moved and (an Admin) still allowed.
-  const saved = host.update(r => (stillPending(r, item) && actorRefusal(r, item.actorKind) === null ? signedIn(r, sealedToken, sealedRefresh) : null))
+  // Saved in one synchronous step, only while nothing moved.
+  const saved = host.update(r => (stillPending(r, item) ? signedIn(r, sealedToken, sealedRefresh) : null))
   if (!saved) return drop(err('connect_stale'))
   log('signin_grant', { accountId: item.accountId, code: 'ok', generation: saved.generation, kid: sealedToken.kid, state: saved.state })
   return ok({ accountId: item.accountId })

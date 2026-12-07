@@ -61,8 +61,9 @@
 //      item and arguments the card showed there when the person answered;
 //  W3. the call started inside the permit: the clock before `claimed_at + 40 s`, and no Pause or Resume since the claim;
 //  W4. no effect for a routine without an approval (a routine never runs under a grant);
-//  W5. no effect with an empty ceiling: with no ceiling row (the product's state) every request is refused and nothing
-//      reaches an upstream;
+//  W5. no effect with an empty ceiling: with no ceiling row (the product's state) every request of an operation on the
+//      ceiling is refused and nothing of one reaches an upstream (one-door slice 4: the connected tools' write has no
+//      row, so its exact OK alone decides it);
 //  W6. (M3-W, #439 P9) units that went out stay counted: a grant-backed send key whose write ran (or is unclear) keeps
 //      its units (the action's use unreleased and, for an item, no release of it) unless a person resolved it as not
 //      sent; a `failed` row is never trusted to mean nothing went out, so a released use ties to the store's own refusal
@@ -75,7 +76,7 @@
 //  W9. (M3-W, N31 card honesty) what was sent is what was asked and shown: every call's operation and arguments are the
 //      ones the test itself requested for that send key (a one-call batch's items are the test's own split of the call).
 // Stage 1 M4-W2 (N46) adds the connected tools' write (`mcp.tool.call`) to every M3 world: one connection with one
-// confirmed write tool, MCP writes on (as in the test build). Steps add a request of it (one too big for a card among
+// confirmed write tool and no ceiling row (one-door slice 4). Steps add a request of it (one too big for a card among
 // them), its tool answering with an error or not at all after the POST left, and the connection changing as the hub's
 // record would (a trust flip, a confirm, a changed tool, a pause, a new generation). Behind the dispatcher, the hub's
 // own write entry parses the request and a stand-in for the connection's object checks the pins and makes one call.
@@ -108,9 +109,10 @@ import { runBatch } from '../db/sql.ts'
 import { setCeilingStmt } from '../permissions/ceiling.ts'
 import { permissionStore } from '../permissions/grants.ts'
 import { POLICY_REV } from '../permissions/policy.ts'
-import { channel } from '../permissions/test-support.ts'
+import { ceiling as forgeCeiling, channel } from '../permissions/test-support.ts'
+import { isCeilingOperation } from '../../shared/packs/installed.ts'
 import { notifyChannelStore } from '../notify-slack/channels.ts'
-import type { WriteOperationKey } from '../permissions/types.ts'
+import type { CeilingOperationKey, WriteOperationKey } from '../permissions/types.ts'
 import { sendAction } from './dispatch.ts'
 import { outboxFacts } from './facts.ts'
 import { syncGate } from './gate.ts'
@@ -155,7 +157,7 @@ interface McpInput { accountId: string; tool: string; args: Record<string, unkno
 /** hub/outbox-entry/gateway.ts `WriteGatewayDeps`. */
 interface WriteDeps {
   shopifyWrite(input: WriteInput & { operation: string }): Promise<WriteResult>; slackChannelPost(input: WriteInput): Promise<WriteResult>
-  mcpToolCall(input: McpInput): Promise<WriteResult>; mcpWritesOn: boolean
+  mcpToolCall(input: McpInput): Promise<WriteResult>
 }
 /** hub/connectors/slack/outbox.ts `SlackOutboxStub`. */
 interface SlackStub {
@@ -443,7 +445,6 @@ class HubStandIn {
         if (this.mcpFault === 'timeout') return this.#code.writeErr('upstream_unavailable', 'unknown')
         return { ok: true, value: { ref: 'wsnotes_notes_write ran' } }
       },
-      mcpWritesOn: true,
     }
   }
 
@@ -739,7 +740,7 @@ interface UseRow { id: string; action_id: string; action_rev: number; grant_id: 
 interface CeilingRow { enabled: number; per_day_max: number; units_max: number; bulk_threshold: number; batch_max: number; lowered_rev: number }
 
 /** The ceiling limits an M3 world starts with (N24's, made small enough to reach: a bulk threshold of 3, batches of 6). */
-const M3_CEILING: Record<WriteOperationKey, { perDayMax: number; unitsMax: number; bulkThreshold: number; batchMax: number }> = {
+const M3_CEILING: Record<CeilingOperationKey, { perDayMax: number; unitsMax: number; bulkThreshold: number; batchMax: number }> = {
   'shopify.order.tag_add': { perDayMax: 50, unitsMax: 100, bulkThreshold: 3, batchMax: 6 },
   'shopify.order.tag_remove': { perDayMax: 50, unitsMax: 100, bulkThreshold: 3, batchMax: 6 },
   'shopify.draft_order.create': { perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 6 },
@@ -747,8 +748,6 @@ const M3_CEILING: Record<WriteOperationKey, { perDayMax: number; unitsMax: numbe
   'shopify.inventory.reduce': { perDayMax: 1_000, unitsMax: 500, bulkThreshold: 5, batchMax: 6 },
   'shopify.refund.create': { perDayMax: 50_000, unitsMax: 50_000, bulkThreshold: 5, batchMax: 500 },
   'slack.channel.post': { perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 500 },
-  // Stage 1 M4-W2: on in every M3 world (MCP writes are on here, as in the test build).
-  'mcp.tool.call': { perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 500 },
 }
 
 async function setup(o: World): Promise<void> {
@@ -763,14 +762,14 @@ async function setup(o: World): Promise<void> {
     db.prepare("INSERT INTO connector_accounts (account_id, connector, last_state, last_state_at_ms, connected_at_ms, shop, currency) VALUES (?, 'shopify', 'connected', 1, ?, ?, 'USD')").bind(SHOP, T0 - 2_000, SHOPIFY_WRITE_SHOP),
     db.prepare("INSERT INTO connector_accounts (account_id, connector, last_state, last_state_at_ms, connected_at_ms) VALUES (?, 'slack', 'connected', 1, ?)").bind(SLACK, T0 - 1_000),
   ])
-  // An Inhouse team member: they may save the channel list (decision 19), but their alerts mark gives no grant (D4).
+  // An old team row (kind 'inhouse', retired by one door and inert): its alerts mark gives no grant (D4).
   await db.prepare(
     `INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'inhouse', NULL, 'active', 'Inhouse person', 1)
      ON CONFLICT (id) DO UPDATE SET status = 'active', removed_at_ms = NULL`,
   ).bind(INHOUSE).run()
   await channel(db, CHANNEL_ID, 'ops', 'm_ws_d')
   if (o.ceiling && o.m3) {
-    await runBatch(db, (Object.keys(M3_CEILING) as WriteOperationKey[]).map(operation => setCeilingStmt({
+    await runBatch(db, (Object.keys(M3_CEILING) as CeilingOperationKey[]).map(operation => setCeilingStmt({
       operation, enabled: true, ...M3_CEILING[operation], ...(operation === 'shopify.order.tag_add' && o.perDayMax !== undefined ? { perDayMax: o.perDayMax } : {}),
       actorId: 'm_system', nowMs: T0,
     })))
@@ -917,8 +916,12 @@ const restoreId = () => `20271115T010203004Z-${(++restores).toString(16).padStar
 interface Outcome {
   /** Write requests that reached an upstream (whatever the store did with them). */
   effects: number
+  /** Of those, the writes of an operation on the ceiling (shop and Slack; never the connected tools' write). */
+  ceilingEffects: number
   /** Requests the outbox answered with something other than a refusal. */
   admitted: number
+  /** Of those, the requests of an operation on the ceiling. */
+  admittedOnCeiling: number
   /** M3-W: upstream writes for a batch item, and for an operation of the M3 write set. */
   itemEffects: number
   /** #597: the rare paths this run reached. */
@@ -1037,6 +1040,8 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
   let flipInCall = false
   const late: Promise<void>[] = []
   let admitted = 0
+  /** One-door slice 4: the admitted requests of an operation on the ceiling (every one but the connected tools' write). */
+  let admittedOnCeiling = 0
   const problems: string[] = []
 
   hub.onCall = req => {
@@ -1090,8 +1095,13 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
       if (gate.do_gen !== object.pauseGen) f.push('the gate was behind the object')
     }
     if (pre.policy_rev !== POLICY_REV) f.push('made under another policy')
-    const ceiling = await db.prepare('SELECT * FROM permission_ceiling WHERE operation = ?').bind(pre.operation).first<CeilingRow>()
-    if (!ceiling || ceiling.enabled !== 1) f.push('an empty ceiling')
+    // One-door slice 4: a connection's write has no ceiling row (none is read for it, a forged one included); its own
+    // approval is what lets it out, never a grant.
+    const connected = pre.operation === 'mcp.tool.call'
+    const ceiling = connected ? null : await db.prepare('SELECT * FROM permission_ceiling WHERE operation = ?').bind(pre.operation).first<CeilingRow>()
+    if (connected) {
+      if (pre.grant_id !== null) f.push("a connected tool's write under a grant")
+    } else if (!ceiling || ceiling.enabled !== 1) f.push('an empty ceiling')
     else if (units > ceiling.units_max) f.push(`a call past the ceiling's largest (${units} > ${ceiling.units_max})`)
     // Stage 1 M4-W2: a connection's write has no D1 account; its generation is the hub's to check at the send (W10).
     if (pre.operation !== 'mcp.tool.call') {
@@ -1319,6 +1329,12 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
   /** A ceiling change through its one writer, and the brand's Slack grant ended by any lowering of the post's ceiling. */
   async function setCeiling(s: CeilingStep): Promise<void> {
     const operation = OPERATION[s.op]
+    if (!isCeilingOperation(operation)) {
+      // One-door slice 4: the connected-tool write has no ceiling row and no writer for one. A step on it forges a row
+      // straight into D1 (one a brand's D1 may still hold), which nothing may read: the oracle never does.
+      await forgeCeiling(db, operation, { enabled: s.enabled, perDayMax: s.perDayMax, loweredRev: 1, ...(s.unitsMax !== undefined ? { unitsMax: s.unitsMax } : {}) })
+      return
+    }
     await runBatch(db, [setCeilingStmt({
       operation, enabled: s.enabled, perDayMax: s.perDayMax, actorId: 'm_system', nowMs: now,
       ...(s.unitsMax !== undefined ? { unitsMax: s.unitsMax } : {}), ...(s.bulkThreshold !== undefined ? { bulkThreshold: s.bulkThreshold } : {}),
@@ -1368,6 +1384,7 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
     if (r.outcome === 'refused') return
     admitted++
     const operation = OPERATION[opNow]
+    if (isCeilingOperation(operation)) admittedOnCeiling++
     if (!ids.includes(r.action.id)) ids.push(r.action.id)
     if (r.outcome === 'collected') {
       // One item holding the whole call.
@@ -1718,6 +1735,7 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
           if (x.approval_id === undefined) continue
           if (admission === null) problems.push('a notice that admission refused still made an action')
           admitted++
+          admittedOnCeiling++ // a Slack post
           if (!ids.includes(x.approval_id)) ids.push(x.approval_id)
           if (call.memberId === SYSTEM_MEMBER_ID) routineActions.add(x.approval_id)
           if (!asked.has(x.approval_id)) asked.set(x.approval_id, { operation: 'slack.channel.post', args: { text: call.args.text } })
@@ -1866,14 +1884,17 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
     if (nextOp.units > nextOp.limit) problems.push(`W6: the brand's effects passed the operation's day (${ok}: ${nextOp.units} over ${nextOp.limit})`)
   }
   const effects = hub.shop.writes.length + hub.slackPosts.length + hub.mcpWrites.length
+  // One-door slice 4: the connected tools' write has no ceiling row, so W5 is about the operations on the ceiling; its own
+  // write goes only on its exact OK (W1 and the admins-card checks hold it).
+  const ceilingEffects = hub.shop.writes.length + hub.slackPosts.length
   if (!o.ceiling) {
-    if (effects > 0) problems.push('W5: an effect with no ceiling row')
-    if (admitted > 0) problems.push('W5: a request admitted with no ceiling row')
+    if (ceilingEffects > 0) problems.push('W5: an effect of an operation on the ceiling with no ceiling row')
+    if (admittedOnCeiling > 0) problems.push('W5: a request of an operation on the ceiling admitted with no ceiling row')
   }
   const itemEffects = calls.filter(c => c.n !== null).reduce((a, c) => a + c.writes.length, 0)
   const m3Effects = calls.filter(c => c.operation !== 'shopify.order.tag_add' && c.operation !== 'slack.channel.post').reduce((a, c) => a + c.writes.length, 0)
   paths.grantItemCalls = calls.filter(c => c.n !== null && (claimOf(c)?.grantId ?? null) !== null).length
-  return { effects, admitted, itemEffects, m3Effects, paths, problems }
+  return { effects, ceilingEffects, admitted, admittedOnCeiling, itemEffects, m3Effects, paths, problems }
 }
 
 /** The world's daily maximum for Shopify tags: tight in a third of the runs each, so a grant's day fills. */
@@ -1943,7 +1964,7 @@ describe('the write-safety gate (M2-S): no outside write without a live grant or
       { k: 'tick', ms: 11_000, alarm: { crash: null, flipAt: 0, latePermit: false, binding: 'ok' } },
     ], { ceiling: true })
     expect([noGrant.problems, noGrant.admitted, noGrant.effects]).toEqual([[], 2, 0])
-    // The mark taken back takes the grant with it; the Inhouse team's mark gives none. Neither notice goes out on its own.
+    // The mark taken back takes the grant with it; an old team row's mark gives none. Neither notice goes out on its own.
     const takenBack = await runSequence([
       { k: 'alerts', marked: true, by: 2 },
       { k: 'alerts', marked: false, by: 2 },
@@ -1998,13 +2019,13 @@ describe('the write-safety gate (M2-S): no outside write without a live grant or
     atLeast(effects, SEND_PATH_FLOOR, SEND_PATH_FLOOR_RUNS, runs, 'effects sent')
   }, 300_000)
 
-  it('the product\'s state (no ceiling row): every request is refused and nothing reaches an upstream', async () => {
+  it('the product\'s state (no ceiling row): every request of an operation on the ceiling is refused and nothing of one reaches an upstream', async () => {
     const noCeiling = stepArb.filter(s => s.k !== 'ceiling')
     await fc.assert(fc.asyncProperty(fc.array(noCeiling, { minLength: 10, maxLength: 40 }), async steps => {
       const out = await runSequence(steps, { ceiling: false })
       expect(out.problems).toEqual([])
-      expect(out.effects).toBe(0)
-      expect(out.admitted).toBe(0)
+      expect(out.ceilingEffects).toBe(0)
+      expect(out.admittedOnCeiling).toBe(0)
     }), { numRuns: 30 })
   }, 120_000)
 })
@@ -2421,12 +2442,12 @@ describe('the write-safety gate (M3-W): every operation, batches, admin cards, l
     expect(asker).toBe('removed')
   })
 
-  it('the product\'s state (no ceiling row): no M3 request is admitted and nothing reaches an upstream', async () => {
+  it('the product\'s state (no ceiling row): no M3 request of an operation on the ceiling is admitted and nothing of one reaches an upstream', async () => {
     const noCeiling = m3StepArb.filter(s => s.k !== 'ceiling')
     await fc.assert(fc.asyncProperty(fc.array(noCeiling, { minLength: 10, maxLength: 40 }), async steps => {
       const out = await runSequence(steps, { ceiling: false, m3: true })
       expect(out.problems).toEqual([])
-      expect([out.effects, out.admitted]).toEqual([0, 0])
+      expect([out.ceilingEffects, out.admittedOnCeiling]).toEqual([0, 0])
     }), { numRuns: 20 })
   }, 120_000)
 })

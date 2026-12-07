@@ -1,4 +1,4 @@
-// Route 164: trust a connection, or stop. Inhouse team only.
+// Route 164: trust a connection, or stop. An Admin.
 // The hub's SignIn object is the authority on `trusted` and `policyRev` (`ifRev`); D1 receives a monotonic copy of the
 // hub's answer and the `connection.trusted` audit line when the revision moved.
 import type { ConnectGateway } from '../../../hub/index/contract.ts'
@@ -6,7 +6,7 @@ import { ConnectionIdSchema, ConnectionTrustedInputSchema, ConnectionTrustedResu
 import { settledAnswer } from '../../../shared/rpc-answer.ts'
 import { readBody, storesOf, writer } from '../../db/handler-kit.ts'
 import { apiError, apiJson } from '../../http.ts'
-import { connectionFailure, detailOf, inhouseActor, refreshCopy, scopeOf } from './kit.ts'
+import { actorOf, connectionFailure, detailOf, refreshCopy, scopeOf } from './kit.ts'
 import type { ConnectionsCtx } from './kit.ts'
 
 const idOf = (c: ConnectionsCtx): string | null => {
@@ -16,7 +16,7 @@ const idOf = (c: ConnectionsCtx): string | null => {
 
 /** Route 164, `PUT /api/tools/connections/:id/trusted`. */
 export async function setConnectionTrusted(c: ConnectionsCtx): Promise<Response> {
-  const actor = inhouseActor(c)
+  const actor = actorOf(c)
   if (!actor) return apiError('forbidden')
   const id = idOf(c)
   if (!id) return apiError('not_found')

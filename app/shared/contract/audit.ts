@@ -2,7 +2,6 @@
 import { z } from 'zod'
 import { InstantSchema } from './common.ts'
 import { pageOf } from './paging.ts'
-import { GrantHoursSchema, GrantIdSchema } from './grants.ts'
 import { FileIdSchema, RunIdSchema } from './chat-ids.ts'
 import { MemberIdSchema, MemberRoleSchema } from './members.ts'
 import { ActionApproverKindSchema, ActionChoiceSchema, ActionIdSchema, ActionResolutionSchema } from './actions.ts'
@@ -23,11 +22,10 @@ export type AuditEntry = z.infer<typeof AuditEntrySchema>
 /** Every action the log records. Closed: a new one is a contract change. */
 export const AuditActionSchema = z.enum([
   'member.invited', 'member.reinvited', 'member.bound', 'member.restored', 'member.role_changed', 'member.removed',
-  'inhouse.first_sign_in', 'setting.changed', 'photo.changed', 'photo.removed', 'grant.created', 'grant.ended',
-  'grant.expired', 'support.access',
-  // An Admin's or the Inhouse team's pause and resume, and an Inhouse socket attach.
-  'agent.paused', 'agent.resumed', 'support.attach',
-  // An Admin or the Inhouse team (under a live grant) forgets a team fact, or undoes that.
+  'setting.changed', 'photo.changed', 'photo.removed',
+  // An Admin's pause and resume.
+  'agent.paused', 'agent.resumed',
+  // An Admin forgets a team fact, or undoes that.
   'memory.forgotten', 'memory.restored',
   // Route 51: the release job revived one quarantined due task.
   'ops_task_revive',
@@ -36,9 +34,9 @@ export const AuditActionSchema = z.enum([
   'routine.created', 'routine.updated', 'routine.enabled', 'routine.deleted', 'routine.restored', 'routine.run_now',
   'library.uploaded', 'library.deleted', 'library.restored',
   'today.set_aside',
-  // The Inhouse team starts connecting a tool, and how the connect ended.
+  // An Admin starts connecting a tool, and how the connect ended.
   'tools.connect_start', 'tools.connect',
-  // The Inhouse team pauses, resumes or disconnects a tool.
+  // An Admin pauses, resumes or disconnects a tool.
   'tools.pause', 'tools.disconnect',
   // A notice to one recipient (the agent's or the server's own), and a change to the listed Slack channels.
   'notify.send', 'notify.channels',
@@ -47,15 +45,14 @@ export const AuditActionSchema = z.enum([
   // The restore's audit re-append put back a pseudonymised member row for an actor added after the backup.
   'restore.member_placeholder',
   // A Shopify privacy webhook arrived (Shopify's signature checked), and the release job closed one once the
-  // Inhouse team had acted on it. Our request id and the topic only: never a Shopify customer id, email or phone.
+  // Inhouse support had acted on it. Our request id and the topic only: never a Shopify customer id, email or phone.
   'privacy.requested', 'privacy.closed',
-  // An admin, or the Inhouse team under a live grant, approves
-  // or rejects a waiting team fact; a person sends the Inhouse team a request, and its status changes.
-  'memory.approved', 'memory.rejected', 'team_request.created', 'team_request.status',
+  // An admin approves or rejects a waiting team fact.
+  'memory.approved', 'memory.rejected',
   // Brand skills: a person's agent saves a brand skill (new or changed), and its
   // maker or an admin deletes it. Its maker or an admin shares it with the whole team or takes it back.
   'brand_skill.created', 'brand_skill.changed', 'brand_skill.deleted', 'brand_skill.shared', 'brand_skill.unshared',
-  // Route 95: an Admin, or the Inhouse team under a live grant, downloaded the brand's whole export.
+  // Route 95: an Admin downloaded the brand's whole export.
   'data.exported',
   // A permission ("Always allow")
   // made or revoked; an action the agent proposed, through its whole life; a question to a person.
@@ -63,7 +60,7 @@ export const AuditActionSchema = z.enum([
   'action.requested', 'action.answered', 'action.undone', 'action.withdrawn', 'action.lapsed', 'action.sent', 'action.failed',
   'action.needs_check', 'action.resolved',
   'question.asked', 'question.answered', 'question.expired',
-  // The Inhouse team changed an operation's ceiling (the test build's fakes hook).
+  // An Admin changed an operation's ceiling (the test build's fakes hook).
   'ceiling.changed',
   // A tool connected by address. Its sign-in, pause and disconnect reuse the `tools.*`
   // lines with the connection's account id (`mcp:<slug>`).
@@ -77,46 +74,6 @@ export type AuditAction = z.infer<typeof AuditActionSchema>
 /** A value the log may not hold as it is: its length and the first 16 bytes of its HMAC-SHA-256 under `AUDIT_HASH_KEY`, hex. */
 export const RedactedValueSchema = z.object({ len: z.number().int().min(0), hash: z.string().regex(/^[0-9a-f]{32}$/) }).strict()
 
-/** The pattern of a `brand_data` GET route, never a concrete path: no ids, query, names or emails. */
-const RoutePatternSchema = z.enum([
-  '/api/members', '/api/members/:id/photo', '/api/audit', '/api/audit/export.csv',
-  // The chat, run, file and memory brand_data GET routes.
-  '/api/chats', '/api/chats/:id', '/api/runs/active', '/api/traces/:id', '/api/socket', '/api/chats/:id/files',
-  '/api/files/:fileId', '/api/memory',
-  // The brand_data GET routes of the Routines page, Today, Activity and the Library, so Inhouse under a live
-  // grant gets data, not 503 ("no line, no data").
-  '/api/routines', '/api/today', '/api/activity', '/api/library', '/api/library/:id/download',
-  // Route 172: an HTML or SVG file's preview.
-  '/api/library/:id/preview',
-  // Route 77: the waiting team facts, admins and the Inhouse team under a live grant.
-  '/api/memory/waiting',
-  // Brand skills (route 84): a skill's full text is brand data (the list, route 79, is technical and needs no grant).
-  '/api/skills/:name',
-  // Route 86: a routine's recent runs.
-  '/api/routines/:id/runs',
-  // Route 95: Export everything; (route 96) its check.
-  '/api/data-access/export', '/api/data-access/export/check',
-])
-/**
- * The `brand_data` PUT routes the Inhouse team may use under a live grant: forgetting
- * a team fact; turning a routine on or off and setting aside an item on Today; approving or rejecting a
- * waiting team fact. `support.access` pairs `PUT` with
- * these only, `POST` with `PostPatternSchema` only and `GET` with `RoutePatternSchema` only.
- */
-const WritePatternSchema = z.enum([
-  '/api/memory/brand/:id/forgotten',
-  // routes.ts rows 53 and 58: a routine's switch and Today's set-aside.
-  '/api/routines/:id/enabled', '/api/today/:id/aside',
-  // Route 78: approving or rejecting a waiting team fact.
-  '/api/memory/brand/:id/approved',
-])
-/**
- * The `brand_data` POST routes the Inhouse team may use under a live grant: a routine's Run now, delete and restore
- * (routes.ts rows 54 to 56) and the Library's delete and restore (rows 65 and 66; the upload is people only).
- */
-const PostPatternSchema = z.enum([
-  '/api/routines/:id/run', '/api/routines/:id/delete', '/api/routines/:id/restore', '/api/library/delete', '/api/library/restore',
-])
 const MemoryIdArgSchema = z.string().regex(/^mem_[A-Za-z0-9_-]{22}$/)
 const PhotoTypeSchema = z.enum(['image/png', 'image/jpeg', 'image/webp'])
 /**
@@ -169,7 +126,7 @@ export const ConnectOutcomeSchema = z.enum([
   'ok', 'invalid_args', 'unknown_tool', 'write_refused', 'not_configured', 'credentials_rejected', 'scope_mismatch',
   'key_unavailable', 'upstream_unavailable', 'upstream_rejected', 'upstream_malformed', 'upstream_version_mismatch', 'rate_limited',
   'result_too_large', 'internal', 'state_invalid', 'workspace_mismatch', 'connect_stale', 'connect_refused', 'paused',
-  'needs_key', 'definition_changed', 'needs_input', 'leak', 'client_fault', 'not_built', 'connections_off',
+  'needs_key', 'definition_changed', 'needs_input', 'leak', 'client_fault', 'not_built',
 ])
 export type ConnectOutcome = z.infer<typeof ConnectOutcomeSchema>
 // A connection by address. Its account id (connections.ts `ConnectionIdSchema`), a revision, a count.
@@ -199,15 +156,9 @@ export const NotifyDetailSchema = z.enum([
   'app_origin_missing',
 ])
 
-// ---------- Argument shapes for team facts, requests and brand skills: ids, a revision and closed lists; never a fact's or a request's text ----------
+// ---------- Argument shapes for team facts and brand skills: ids, a revision and closed lists; never a fact's text ----------
 /** The revision a team fact was decided at (memory.ts `MemoryForgetInputSchema`'s `ifRev` bounds). */
 const MemoryRevSchema = z.number().int().min(1).max(999_999_999)
-/** A team request: `tr_` + 128 random bits (the request store makes it). */
-export const TeamRequestIdSchema = z.string().regex(new RegExp(`^tr_${RANDOM}$`))
-/** The Inhouse team window's request types (src/state/store.ts `RequestType`); "Request a skill" is `job`. */
-export const TeamRequestKindSchema = z.enum(['tool', 'job', 'change', 'bug', 'feedback'])
-/** Where a status change can move a request: it's created `open`, and only leaves it. */
-export const TeamRequestStatusChangeSchema = z.enum(['done', 'declined', 'withdrawn'])
 /** A brand skill: `bs_` + 128 random bits (the brand skills store makes it). Never its name, description or text. */
 export const BrandSkillIdSchema = z.string().regex(new RegExp(`^bs_${RANDOM}$`))
 
@@ -247,7 +198,7 @@ export const LapseReasonSchema = z.enum([
   'stale_approval',
   // The chat it was asked in was deleted, so its waiting and approved actions are withdrawn.
   'chat_deleted',
-  // The Inhouse team lowered the largest call allowed below this action's (checked at the answer and
+  // An Admin lowered the largest call allowed below this action's (checked at the answer and
   // the claim), so it needs a new OK within the new limit.
   'over_limit',
 ])
@@ -282,25 +233,6 @@ export const PrivacyRequestIdSchema = z.string().regex(new RegExp(`^pr_${RANDOM}
 /** Shopify's three compliance topics (https://shopify.dev/docs/apps/build/compliance/privacy-law-compliance). */
 export const PrivacyTopicSchema = z.enum(['customers/data_request', 'customers/redact', 'shop/redact'])
 
-/** `support.access` as written: a method and a route of the support lists, paired (the lists above). */
-const supportAccess = line('support.access', { grantId: GrantIdSchema, method: z.enum(['GET', 'PUT', 'POST']), route: z.union([RoutePatternSchema, WritePatternSchema, PostPatternSchema]) })
-  .superRefine((a, ctx) => {
-    // Runs even when a field above failed (zod 4), so it checks each value's type before using it.
-    const pattern = a.method === 'GET' ? RoutePatternSchema : a.method === 'PUT' ? WritePatternSchema : a.method === 'POST' ? PostPatternSchema : null
-    if (pattern && !pattern.safeParse(a.route).success) ctx.addIssue({ code: 'custom', path: ['route'], message: 'Not a route for this method' })
-  })
-
-/**
- * `support.access` as stored: any method a support grant ever reached and any API route's pattern, so a line for a route
- * since removed (`DELETE /api/watchlist/:id`, removed with proactive mode) still reads. The reader shows a
- * route it no longer names as its pattern (shared/audit-text.ts).
- */
-const storedSupportAccess = line('support.access', {
-  grantId: GrantIdSchema,
-  method: z.enum(['GET', 'PUT', 'POST', 'DELETE']),
-  route: z.string().regex(/^\/api\/[a-z0-9/:_-]{1,120}$/),
-})
-
 const otherLines = [
   line('member.invited', { ...member, role: MemberRoleSchema }),
   line('member.reinvited', { ...member, role: MemberRoleSchema }),
@@ -309,16 +241,10 @@ const otherLines = [
   line('member.restored', member),
   line('member.role_changed', { ...member, from: MemberRoleSchema, to: MemberRoleSchema }),
   line('member.removed', member),
-  line('inhouse.first_sign_in', member),
   line('photo.changed', { type: PhotoTypeSchema, size: z.number().int().min(1).max(1024 * 1024) }),
   line('photo.removed', {}),
-  line('grant.created', { grantId: GrantIdSchema, hours: GrantHoursSchema }),
-  line('grant.ended', { grantId: GrantIdSchema }),
-  line('grant.expired', { grantId: GrantIdSchema }),
   line('agent.paused', {}),
   line('agent.resumed', {}),
-  /** An Inhouse socket attach to a run, written before any of its frames are sent. */
-  line('support.attach', { grantId: GrantIdSchema, runId: RunIdSchema }),
   /** A team fact forgotten, or that undone (it then waits for an admin's OK again). Ids only, never the fact's text. */
   line('memory.forgotten', { memoryId: MemoryIdArgSchema }),
   line('memory.restored', { memoryId: MemoryIdArgSchema }),
@@ -350,7 +276,7 @@ const otherLines = [
   /** `reason: null`: the item was put back (a snooze or a dismissal undone). */
   line('today.set_aside', { itemId: TodayItemIdSchema, reason: z.enum(['snoozed', 'dismissed', 'declined']).nullable() }),
   // The restore's and the backup's ids only (`timeId`: a UTC stamp and 8 hex characters), never a row of either.
-  /** `approvedBy`: the brand's Admin who approved it (an Inhouse operator only when none is left); the actor ran it. */
+  /** `approvedBy`: the brand's Admin who approved it (the service row `m_system` only when none is left); the actor ran it. */
   line('restore.confirmed', { restoreId: RestoreIdSchema, backupId: RestoreIdSchema, approvedBy: MemberIdSchema }),
   /** The member id the placeholder row keeps (its actor's audit lines need it), and the restore that wrote it. */
   line('restore.member_placeholder', { memberId: MemberIdSchema, restoreId: RestoreIdSchema }),
@@ -392,8 +318,6 @@ const otherLines = [
   // `rev`: the revision the admin decided (the one the fact had while it waited).
   line('memory.approved', { memoryId: MemoryIdArgSchema, rev: MemoryRevSchema }),
   line('memory.rejected', { memoryId: MemoryIdArgSchema, rev: MemoryRevSchema }),
-  line('team_request.created', { requestId: TeamRequestIdSchema, kind: TeamRequestKindSchema }),
-  line('team_request.status', { requestId: TeamRequestIdSchema, status: TeamRequestStatusChangeSchema }),
   line('brand_skill.created', { skillId: BrandSkillIdSchema }),
   line('brand_skill.changed', { skillId: BrandSkillIdSchema }),
   line('brand_skill.deleted', { skillId: BrandSkillIdSchema }),
@@ -465,7 +389,7 @@ const otherLines = [
   line('ceiling.changed', { operation: WriteOperationArgSchema, old: CeilingValuesSchema.nullable(), new: CeilingValuesSchema }),
   // The connection's account id, revisions, closed codes and counts only: never an address, a name or
   // about line, a server's text, a key or a secret. `tool` is our own name for a tool, never the server's.
-  /** Route 161: the Inhouse team prepared a connection. */
+  /** Route 161: an Admin prepared a connection. */
   line('connection.prepared', { accountId: ConnectionAccountArgSchema, transport: z.enum(['https', 'connector']), path: z.enum(['none', 'signin', 'key']), generation: CONNECTION_REV }),
   /** Route 163: which parts changed, each once (never the new name or about line). */
   line('connection.changed', {
@@ -510,16 +434,15 @@ export const AuditArgsSchema = z.discriminatedUnion('action', [
       ctx.addIssue({ code: 'custom', path: ['redacted'], message: 'This key keeps only its length and hash' })
     }
   }),
-  supportAccess,
   ...otherLines,
 ])
 
 /**
  * A stored line's arguments as a reader parses them: the same shapes, without the registry's checks, so a line written
- * under an older registry (a key since removed, or no longer audit-safe, or a support route since removed) still reads.
+ * under an older registry (a key since removed, or no longer audit-safe) still reads.
  * What a reader shows of a value is decided against the registry as it is now (shared/audit-text.ts).
  */
-export const StoredAuditArgsSchema = z.discriminatedUnion('action', [settingChanged, storedSupportAccess, ...otherLines])
+export const StoredAuditArgsSchema = z.discriminatedUnion('action', [settingChanged, ...otherLines])
 
 export type AuditArgs = z.infer<typeof AuditArgsSchema>
 

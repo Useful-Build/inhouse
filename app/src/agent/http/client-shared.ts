@@ -1,16 +1,14 @@
 // The HTTP client's shared parts: its empty data, the slices it holds, small helpers and the class's static members.
 import { instantOf } from '../../lib/format'
 import { MAX_TEAM_ROUTINES, RESOURCE_KEYS } from '../../../shared/contract/keys'
-import { BRAND_SKILL_NO_OWNER_TEXT, REASON, overCeilingText } from '../../../shared/contract/error-codes'
+import { BRAND_SKILL_NO_OWNER_TEXT, REASON } from '../../../shared/contract/error-codes'
 import { MAKER_PRIVATE_SKILLS_FULL_TEXT, PRIVATE_SKILLS_FULL_TEXT, SHARE_RUN_FULL_TEXT, SHARE_TOO_LARGE_TEXT, TEAM_SKILLS_FULL_TEXT } from '../../../shared/protocol/skill-caps'
-import { capOk } from '../../../shared/contract/settings-table'
 import { AgentError } from '../types'
 import type { RunFrame } from '../types'
-import type { ActivityLine, AgentData, AgentNotification, AgentState, AuditLine, LibraryFile, Me, MemberRecord, MemoryData, ModelMode, PauseState, RefreshList, ResourceKey, ResourceStatus, RoutineDef, SkillDef, SupportGrant, ToolsData, UsageData } from '../types'
+import type { ActivityLine, AgentData, AgentNotification, AgentState, AuditLine, LibraryFile, Me, MemberRecord, MemoryData, ModelMode, PauseState, RefreshList, ResourceKey, ResourceStatus, RoutineDef, SkillDef, ToolsData, UsageData } from '../types'
 import type { ChatSummary } from '../../../shared/contract/chats'
 import type { Problem } from '../../../shared/contract/problem'
 import type { TodayAside, TodaySummary } from '../../../shared/contract/today'
-import type { TeamRequestRecord } from '../../../shared/contract/team-requests'
 import type { ServedModels } from './models'
 import type { SocketLike } from './stream/socket'
 import type { TransportOptions } from './transport'
@@ -18,8 +16,8 @@ import type { TransportOptions } from './transport'
 export const UNAVAILABLE = 'Not connected yet.'
 
 /** The resources this client reads. Every other key has no read yet, so it reads as ready and empty. */
-export type Loaded = 'meta' | 'members' | 'grants' | 'audit' | 'memory' | 'usage' | 'models' | 'chat' | 'activity' | 'notifications' | 'library' | 'routines' | 'skills' | 'requests' | 'problems' | 'tools'
-const LOADED: readonly ResourceKey[] = ['meta', 'members', 'grants', 'audit', 'memory', 'usage', 'models', 'chat', 'activity', 'notifications', 'library', 'routines', 'skills', 'requests', 'problems', 'tools'] satisfies readonly Loaded[]
+export type Loaded = 'meta' | 'members' | 'audit' | 'memory' | 'usage' | 'models' | 'chat' | 'activity' | 'notifications' | 'library' | 'routines' | 'skills' | 'problems' | 'tools'
+const LOADED: readonly ResourceKey[] = ['meta', 'members', 'audit', 'memory', 'usage', 'models', 'chat', 'activity', 'notifications', 'library', 'routines', 'skills', 'problems', 'tools'] satisfies readonly Loaded[]
 /** The lists the agent's work fills: read again when their page opens and when a run ends. */
 // `skills`: a chat's run may have saved a brand skill (skill_save).
 export const REFRESH_LISTS: readonly RefreshList[] = ['library', 'problems', 'activity', 'notifications', 'skills']
@@ -68,7 +66,6 @@ export const EMPTY_DATA: AgentData = {
   status: 'loading',
   meta: {
     brand: { name: '', staff: 0, sells: '', emailDomain: '' },
-    agent: { tone: '', signsEmailsAs: '' },
     currentUser: { id: '', name: '', initials: '', email: '', title: '', role: '' },
   },
   problems: [],
@@ -80,11 +77,10 @@ export const EMPTY_DATA: AgentData = {
   skillSuggestions: [],
   usage: { month: '', cap: { minor: 0, currency: 'USD' }, alertAt: 0, total: { minor: 0, currency: 'USD' }, conversations: 0, questionsAsked: 0, jobsRun: 0, daily: [], breakdown: { person: [], job: [], model: [], tool: [] } },
   usageMonths: [],
-  people: { members: [], approvalRules: [], supportGrant: null, runLimits: { jobsAgentMayFinish: [], alwaysWaitsForAPerson: [], dailyActionLimit: 0, largestRestockUnits: 0 } },
+  people: { members: [], approvalRules: [], runLimits: { jobsAgentMayFinish: [], alwaysWaitsForAPerson: [], dailyActionLimit: 0, largestRestockUnits: 0 } },
   memory: { team: [], personal: [] },
   auditLog: [],
   activity: { today: [], earlier: [] },
-  notifications: { teamRequests: [] },
   models: [],
   defaultModel: '',
   chat: { chats: [], recentCount: 0 },
@@ -97,8 +93,8 @@ export const EMPTY_DATA: AgentData = {
 /** Nothing done yet. */
 export const EMPTY_STATE: AgentState = {
   approved: {}, sent: {}, undone: {}, edits: {}, paused: null, toggles: {},
-  routinesExtra: [], skillsExtra: [], requestedTools: {}, requestedSkills: {}, toolPaused: {},
-  forgot: {}, settings: {}, teamRequests: [], readNotices: {}, libraryDeleted: {},
+  routinesExtra: [], skillsExtra: [], toolPaused: {},
+  forgot: {}, settings: {}, readNotices: {}, libraryDeleted: {},
   setAside: {}, routinesDeleted: {}, routineRuns: [],
   chatTitles: {}, chatPinned: {}, chatDeleted: {},
 }
@@ -136,9 +132,6 @@ export const replaceChat = (list: ChatSummary[], c: ChatSummary): ChatSummary[] 
 /** A chat's place in the list: newest activity first, ties by id (the server's order). */
 export const byRecent = (a: ChatSummary, b: ChatSummary) => b.at.ms - a.at.ms || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
 
-/** A list the Inhouse team's client didn't read (U-06): it shows "not shown", never the brand's empty words. */
-export const NOT_READ: ResourceStatus = { status: 'ready', notRead: true }
-
 /** The resources with no read yet. */
 export const NOTHING_TO_READ = Object.fromEntries(RESOURCE_KEYS.filter(k => !LOADED.includes(k)).map(k => [k, { status: 'ready' }])) as Record<ResourceKey, ResourceStatus>
 
@@ -150,7 +143,6 @@ export interface Slices {
   membersNext: string | null
   audit: AuditLine[]
   auditNext: string | null
-  grant: SupportGrant | null
   /** The Memory and Team memory pages' lines (route 43); a forgotten line stays, marked in `state.forgot`. */
   memory: MemoryData
   /** The chats read so far (route 22), newest first, deleted ones included (marked): the list, the titles, pins and deletes come from them. */
@@ -179,8 +171,6 @@ export interface Slices {
   routinesGone: RoutineDef[]
   /** Route 79: the skills the agent has. */
   skills: SkillDef[]
-  /** Route 80: the brand's open and recently closed requests. */
-  requests: TeamRequestRecord[]
   /** Route 57: Today's cards (set aside ones left out), the records of every card of the shown run (their `rev` is what the next set-aside sends), and the cards this client set aside (out of `problems` until put back). */
   problems: Problem[]
   aside: Record<string, TodayAside>
@@ -205,8 +195,7 @@ export const decode = (b64: string): Uint8Array | null => {
   try { return Uint8Array.from(atob(b64), c => c.charCodeAt(0)) } catch { return null }
 }
 export const initialsOf = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('')
-export const ROLE_LABEL = { member: 'Member', admin: 'Admin', inhouse: 'Inhouse team' } as const
-export const isLive = (g: SupportGrant, now: number) => g.endedAt === null && g.endsAt.ms > now
+export const ROLE_LABEL = { member: 'Member', admin: 'Admin' } as const
 /** Which tools a person paused, from the Tools read: the server's `details[k].paused` (route C), the one source of a pause. */
 export const pausedOf = (t: ToolsData | null): Record<string, true> => Object.fromEntries(Object.entries(t?.details ?? {}).filter(([, d]) => d.paused === true).map(([k]) => [k, true as const]))
 /** `t` with tool `key`'s pause set (a tool the read doesn't list is left as it is). */
@@ -215,16 +204,9 @@ export const withPaused = (t: ToolsData | null, key: string, paused: boolean): T
 export const replaceById = (list: MemberRecord[], m: MemberRecord) => (list.some(x => x.id === m.id) ? list.map(x => (x.id === m.id ? m : x)) : [...list, m])
 
 export class HttpAgentBase {
-  /** A 401, or a 403 that says the person isn't on the team (never invited, removed, or an Inhouse team sign-in): the signed-out state, whichever request met it. */
+  /** A 401, or a 403 that says the person isn't on the team (never invited, or removed): the signed-out state, whichever request met it. */
   protected static gone(err: AgentError): boolean {
-    return err.code === 'unauthorized' || (err.code === 'forbidden' && (err.reason === REASON.notInvited || err.reason === REASON.removed || err.reason === REASON.wrongKind))
-  }
-  /** Route 10's refusal of a monthly cap above the Inhouse team's ceiling, in the page's words. */
-  protected static settingRefusal(e: unknown, ceiling: string | undefined): unknown {
-    if (e instanceof AgentError && e.code === 'invalid' && e.reason === REASON.overCeiling) {
-      return new AgentError('invalid', overCeilingText(ceiling, ceiling !== undefined && capOk(ceiling)), { reason: e.reason })
-    }
-    return e
+    return err.code === 'unauthorized' || (err.code === 'forbidden' && (err.reason === REASON.notInvited || err.reason === REASON.removed))
   }
   /**
    * Route 87's refusals in the page's words: a team skill whose maker has left is deleted, not switched back; and the skill
@@ -238,11 +220,6 @@ export class HttpAgentBase {
         : e.reason === REASON.skillsRunLimit ? SHARE_RUN_FULL_TEXT : e.reason === REASON.skillsTooLarge ? SHARE_TOO_LARGE_TEXT : null
       if (words !== null) return new AgentError('invalid', words, { reason: e.reason })
     }
-    return e
-  }
-  /** Route 81's cap refusal in the page's words. */
-  protected static requestRefusal(e: unknown): unknown {
-    if (e instanceof AgentError && e.code === 'forbidden' && e.reason === REASON.requestLimit) return new AgentError('forbidden', 'Your Inhouse team already has 50 open requests. Wait for an answer, or take back one of yours.', { reason: e.reason })
     return e
   }
   /**
@@ -267,24 +244,23 @@ export class HttpAgentBase {
    * write in its lane has answered, and builds its request in `send`, so it carries the rev that answer (or refusal) left.
    * Lanes don't wait for each other.
    *
-   * `field`: what on screen the write changes (a setting, a member's role, a member's photo, the grant). `others` tells
+   * `field`: what on screen the write changes (a setting, a member's role, a member's photo). `others` tells
    * `done`, `undo` and `onConflict` that a later write to the same field is queued, whose change is on screen: they then take
    * in only what the server said (the rev), not a value that would undo it. With none queued, a refusal goes back to the
    * field's last server-confirmed value, never to the state this write found (which may hold an earlier, unsaved write).
    * The very objects come back only for a write that found nothing queued before it and saw nothing change since.
    */
   /**
-   * Writes to Today's cards, the bell and team requests, and how many have finished: what `unraced`
+   * Writes to Today's cards and the bell, and how many have finished: what `unraced`
    * checks. `queued` holds each from its call, `inFlight` only once the write ahead of it in its lane is done (it is
    * sending). A write counts as finished once its answer (or refusal) is in, before its `after`, which may read.
    */
   protected listWrites = {
     problems: { queued: new Set<Promise<void>>(), inFlight: new Set<Promise<void>>(), done: 0, dirty: false },
     notifications: { queued: new Set<Promise<void>>(), inFlight: new Set<Promise<void>>(), done: 0, dirty: false },
-    requests: { queued: new Set<Promise<void>>(), inFlight: new Set<Promise<void>>(), done: 0, dirty: false },
   }
-  protected static guardedList(lane: string | undefined): 'problems' | 'notifications' | 'requests' | null {
-    return lane?.startsWith('today:') ? 'problems' : lane === 'notices' ? 'notifications' : lane === 'requests' ? 'requests' : null
+  protected static guardedList(lane: string | undefined): 'problems' | 'notifications' | null {
+    return lane?.startsWith('today:') ? 'problems' : lane === 'notices' ? 'notifications' : null
   }
   protected static readonly SKILL_READS_MAX = 5
   protected static readKey = (s: SkillDef) => JSON.stringify([s.n, s.id ?? null, s.rev ?? null])

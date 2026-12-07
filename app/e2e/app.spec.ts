@@ -133,7 +133,7 @@ test('Chat: "use the price list I uploaded" answers from the Library file', asyn
 })
 
 // The demo has no Run stage since decision A13: what the agent handled by itself in Run is gone from it, and Pause is
-// checked from the one view there is, where it lives on the Spending cap page (the top bar shows Resume once paused).
+// checked from the one view there is, where it lives on the Spending limits page (the top bar shows Resume once paused).
 test('Pause stops routines', async ({ page }) => {
   await start(page, 'Normal', '#/settings/team-spend')
   await page.locator('main').getByRole('button', { name: 'Pause Inhouse agent', exact: true }).click()

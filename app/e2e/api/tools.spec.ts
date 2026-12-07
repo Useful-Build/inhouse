@@ -12,7 +12,7 @@ import { expect, test } from '@playwright/test'
 import { actor, call, expectError } from './kit.ts'
 import { ToolsDataSchema } from '../../shared/contract/tools.ts'
 import {
-  CHANNEL, connectSlack, ensureDisconnected, fakeReset, fakeSet, fakeState, freshConnect, hook, hubCall, hubToolNames, inhouse, newRun, NOTES_ACCOUNT,
+  CHANNEL, connectSlack, ensureDisconnected, fakeReset, fakeSet, fakeState, freshConnect, hook, hubCall, hubToolNames, admin, newRun, NOTES_ACCOUNT,
   notifySend, readTools, setListedChannels, setStage, SHOPIFY_ACCOUNT, SLACK_ACCOUNT, sourceOf, sourcesUnder, turnPrompt,
 } from './fakes-kit.ts'
 
@@ -42,7 +42,7 @@ test('the system prompt names exactly the usable apps: before a connect, after i
   expect(namedApps(await turnPrompt(request)), 'Slack is not named before it is connected').not.toContain('Slack')
   await freshConnect(request)
   expect(namedApps(await turnPrompt(request))).toContain('Slack')
-  const gone = await call(request, inhouse, 'POST', `/api/tools/${acct(SLACK_ACCOUNT)}/disconnect`, { json: {} })
+  const gone = await call(request, admin, 'POST', `/api/tools/${acct(SLACK_ACCOUNT)}/disconnect`, { json: {} })
   expect(gone.status, gone.text).toBe(200)
   expect(namedApps(await turnPrompt(request)), 'a disconnected app is not named').not.toContain('Slack')
 })
@@ -77,20 +77,20 @@ test('a tool outside the allowlist and a write are absent from the read list and
   const slackCalls = (await fakeState(request)).mcp.toolCalls.length
   expect(await hubCall(request, 'callTool', 'slack_send_message', { channel_id: CHANNEL.general, message: 'hello' })).toMatchObject({ ok: false, error: { code: 'not_listed' }, refusedBy: 'egress' })
   expect((await fakeState(request)).mcp.toolCalls.length, 'the write never reached Slack').toBe(slackCalls)
-  const gone = await call(request, inhouse, 'POST', `/api/tools/${acct(NOTES_ACCOUNT)}/disconnect`, { json: {} })
+  const gone = await call(request, admin, 'POST', `/api/tools/${acct(NOTES_ACCOUNT)}/disconnect`, { json: {} })
   expect([200, 404, 409], gone.text).toContain(gone.status)
 })
 
 test('pause hides: a paused tool leaves the list and answers paused; unpaused it is back', async ({ request }) => {
   await freshConnect(request)
   expect(slackNames(await hubToolNames(request))).toContain('slack_search_public')
-  const paused = await call(request, inhouse, 'PUT', `/api/tools/${acct(SLACK_ACCOUNT)}/paused`, { json: { paused: true } })
+  const paused = await call(request, admin, 'PUT', `/api/tools/${acct(SLACK_ACCOUNT)}/paused`, { json: { paused: true } })
   expect(paused.json).toEqual({ paused: true })
   expect((await readTools(request)).details.slack?.paused).toBe(true)
   expect(slackNames(await hubToolNames(request)), 'no Slack tool while paused').toEqual([])
   // A paused tool isn't on the read list, so the runner's hub route refuses it before the hub.
   expect(await hubCall(request, 'callTool', 'slack_search_public', SEARCH)).toMatchObject({ ok: false, error: { code: 'not_listed' }, refusedBy: 'egress' })
-  const back = await call(request, inhouse, 'PUT', `/api/tools/${acct(SLACK_ACCOUNT)}/paused`, { json: { paused: false } })
+  const back = await call(request, admin, 'PUT', `/api/tools/${acct(SLACK_ACCOUNT)}/paused`, { json: { paused: false } })
   expect(back.json).toEqual({ paused: false })
   expect(slackNames(await hubToolNames(request))).toContain('slack_search_public')
   expect((await hubCall(request, 'callTool', 'slack_search_public', SEARCH)).ok).toBe(true)
@@ -98,17 +98,17 @@ test('pause hides: a paused tool leaves the list and answers paused; unpaused it
 
 test('disconnect: revoked true, then no Slack tool is listed; a Shopify disconnect is a 409', async ({ request }) => {
   await freshConnect(request)
-  const gone = await call(request, inhouse, 'POST', `/api/tools/${acct(SLACK_ACCOUNT)}/disconnect`, { json: {} })
+  const gone = await call(request, admin, 'POST', `/api/tools/${acct(SLACK_ACCOUNT)}/disconnect`, { json: {} })
   expect(gone.status, gone.text).toBe(200)
   expect(gone.json).toEqual({ revoked: true })
   expect(slackNames(await hubToolNames(request))).toEqual([])
   expect((await readTools(request)).connected).not.toContain('slack')
-  expectError(await call(request, inhouse, 'POST', `/api/tools/${acct(SHOPIFY_ACCOUNT)}/disconnect`, { json: {} }), 409, 'conflict', 'not_disconnectable')
+  expectError(await call(request, admin, 'POST', `/api/tools/${acct(SHOPIFY_ACCOUNT)}/disconnect`, { json: {} }), 409, 'conflict', 'not_disconnectable')
 })
 
 test('reconnect after a disconnect: a full connect ends active and the Slack tools are listed again', async ({ request }) => {
   await freshConnect(request)
-  await call(request, inhouse, 'POST', `/api/tools/${acct(SLACK_ACCOUNT)}/disconnect`, { json: {} })
+  await call(request, admin, 'POST', `/api/tools/${acct(SLACK_ACCOUNT)}/disconnect`, { json: {} })
   expect(slackNames(await hubToolNames(request))).toEqual([])
   const again = await connectSlack(request)
   expect(again.location).toBe('/tools/slack?connected=1')
@@ -158,13 +158,13 @@ test('with Slack paused, notification_send to a listed channel reaches the bell,
   await setStage(request, 'Act')
   await setListedChannels(request, [CHANNEL.opsAlerts], true)
   const memberId = (await call(request, dana, 'GET', '/api/me')).json.memberId as string
-  const paused = await call(request, inhouse, 'PUT', `/api/tools/${acct(SLACK_ACCOUNT)}/paused`, { json: { paused: true } })
+  const paused = await call(request, admin, 'PUT', `/api/tools/${acct(SLACK_ACCOUNT)}/paused`, { json: { paused: true } })
   expect(paused.json).toEqual({ paused: true })
   const postsBefore = (await fakeState(request)).web.posts.length
   const out = await notifySend(request, newRun(memberId), { to: { channels: ['#ops-alerts'] }, title: 'Stock low', text: `Fern mug ${crypto.randomUUID()}`, format: 'message' })
   expect(JSON.stringify(out)).toContain('sent to the bell (not Slack): Slack isn’t connected or is paused right now')
   expect((await fakeState(request)).web.posts.length, 'the fake recorded no post').toBe(postsBefore)
-  await call(request, inhouse, 'PUT', `/api/tools/${acct(SLACK_ACCOUNT)}/paused`, { json: { paused: false } })
+  await call(request, admin, 'PUT', `/api/tools/${acct(SLACK_ACCOUNT)}/paused`, { json: { paused: false } })
   await setStage(request, 'Watch')
 })
 
@@ -187,7 +187,7 @@ test('code mode: a script selecting email or note, aliased through a fragment, i
 test('Shopify read once through the hub: GET /api/tools lists it connected with a stable since, and the client derive accepts it', async ({ request }) => {
   const read = await hubCall(request, 'callTool', 'orders_search', { first: 1 })
   expect(read.ok, 'the recorded Shopify answers a read').toBe(true)
-  const first = await call(request, inhouse, 'GET', '/api/tools')
+  const first = await call(request, admin, 'GET', '/api/tools')
   expect(first.status, first.text).toBe(200)
   const data = ToolsDataSchema.parse(first.json)
   expect(data.connected).toContain('shopify')
@@ -198,7 +198,7 @@ test('Shopify read once through the hub: GET /api/tools lists it connected with 
   for (const k of data.connected) expect(data.details[k]?.since ?? data.details[k]?.liveBy, `${k} is connected with a date`).toBeDefined()
   // Stable: another read (and another hub call) gives the same date, never the clock.
   expect((await hubCall(request, 'callTool', 'orders_search', { first: 1 })).ok).toBe(true)
-  const again = ToolsDataSchema.parse((await call(request, inhouse, 'GET', '/api/tools')).json)
+  const again = ToolsDataSchema.parse((await call(request, admin, 'GET', '/api/tools')).json)
   expect(again.details.shopify?.since).toEqual(since)
 })
 

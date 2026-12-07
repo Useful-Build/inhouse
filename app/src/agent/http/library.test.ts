@@ -1,5 +1,5 @@
 // The Library over a fake `fetch` (rows 62 to 66). Ways it could show a person the wrong thing, written down first:
-//  - a page dropped or repeated, or the Inhouse team asked on start (a grant logs every read);
+//  - a page dropped or repeated;
 //  - a delete that leaves the file on screen, sends a revision it doesn't hold, or an Undo that sends the revision from
 //    before its delete answered (a 409 on every quick Undo);
 //  - a refusal or conflict that leaves the files where the write put them, or loses the revision a conflict carries;
@@ -9,7 +9,7 @@ import { describe, expect, test } from 'vitest'
 import { HttpAgent } from './client'
 import { readLibrary } from './library'
 import { Transport } from './transport'
-import { iso, me, reads, refusal, server } from './testing/fake-server'
+import { iso, reads, refusal, server } from './testing/fake-server'
 import type { Routes } from './testing/fake-server'
 
 /** A file id as the server makes them (`f_` + 22): `F('1')` is `f_1xxxxxxxxxxxxxxxxxxxxx`. */
@@ -34,16 +34,12 @@ describe('reading the Library', () => {
     })
     expect((await readLibrary(new Transport({ fetch: s.fetch }))).map(f => f.id)).toEqual([F('f3'), F('f2'), F('f1')])
   })
-  test('the client lists them and the places; the Inhouse team is asked only once its page does', async () => {
+  test('the client lists them and the places', async () => {
     const { agent } = await loaded(reads({ library: [file('f2', 2), file('f1', 1)] }))
     expect(agent.listFiles().map(f => f.id)).toEqual([F('f2'), F('f1')])
     expect(agent.listFiles(), 'stable between changes').toBe(agent.listFiles())
     expect(agent.read().library.places.map(p => p.id)).toEqual(['chats', 'routines', 'approvals', 'uploads'])
     expect(agent.read().resources.library).toEqual({ status: 'ready' })
-    const staff = await loaded({ ...reads({ library: [file('f1', 1)] }), 'GET /api/me': { body: me({ role: 'inhouse' }) } })
-    expect(staff.calls.map(c => c.path)).not.toContain('/api/library?limit=100')
-    await staff.agent.retry('library')
-    expect(staff.agent.listFiles().map(f => f.id)).toEqual([F('f1')])
   })
 })
 

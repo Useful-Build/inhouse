@@ -9,7 +9,7 @@
 //   prompt's next read of the copy is current.
 // - Each connection's tool rows (`tool_connection_tools`: the server's name, our name, the hash, the mode
 //   and why it's hidden), in the same batch as the connection's row and guarded on it, with one `connection.tool_changed`
-//   line per (connection, tool, hash, change) and, when a tool the Inhouse team confirmed is now hidden, one notice to
+//   line per (connection, tool, hash, change) and, when a tool an Admin confirmed is now hidden, one notice to
 //   the admins. Each line is guarded on the tool row not already saying that change (so two concurrent syncs can't
 //   both write it), and the rows never go back to an older list (FRESH orders by the hub's list time), so a sync
 //   that read the hub earlier but commits later can't make a change be written twice, while a change that comes back
@@ -20,11 +20,6 @@
 //   prepare can't tombstone the row the prepare wrote.
 // - Routes 161, 163 and 171 write a row with the hub's answer to their own call, the name and about line the browser
 //   typed (the only text here a browser types), and their audit line, guarded on the row this write stamped.
-// - The Admin's credential step rings the admins' bell twice, with nothing from a server's text. When
-//   route 161 prepares, or route 163 switches "an Admin may give the login" on for, a connection that waits for a login or
-//   a key (`connection_admin_step`, guarded on the row write, one per generation and revision); and when an Admin gave the
-//   login (routes 69 and 166, `connection_login_given`; who did is the route's audit line), since the Inhouse team
-//   reviews the tools next.
 // The hub is believed over the copy, always: no column here is read to decide anything but whether a row needs a write.
 // Only the listed columns are copied, each checked: no address, setting, key, token or other secret.
 import { z } from 'zod'
@@ -90,7 +85,6 @@ export const HubConnectionSchema = z.object({
   path: z.enum(['none', 'signin', 'key']),
   connector: z.string().min(1).max(40).nullable(),
   trusted: z.boolean(),
-  adminMaySignIn: z.boolean(),
   paused: z.boolean(),
   state: ConnectionStateSchema,
   list: z.object({ fetchedAtMs: z.number().int().min(0), ttlMs: z.number().int().min(0).max(3_600_000), complete: z.boolean() }).nullable(),
@@ -153,7 +147,7 @@ const bit = (b: boolean): 0 | 1 => (b ? 1 : 0)
 export function sameFacts(row: ToolConnectionRow, c: ConnectionFacts): boolean {
   return row.removed === null
     && row.slug === c.slug && row.transport === c.transport && row.path === c.path && row.connector === c.connector && row.state === c.state
-    && row.trusted === bit(c.trusted) && row.admin_may_sign_in === bit(c.adminMaySignIn) && row.paused === bit(c.paused)
+    && row.trusted === bit(c.trusted) && row.paused === bit(c.paused)
     && row.generation === c.generation && row.policy_rev === c.policyRev
     && row.list_fetched_at_ms === (c.list?.fetchedAtMs ?? null) && row.list_ttl_ms === (c.list?.ttlMs ?? null)
     && row.list_complete === (c.list === null ? null : bit(c.list.complete))
@@ -165,8 +159,9 @@ const FACT_COLUMNS = [
 ] as const
 /** Each fact column set from the incoming facts only where they are FRESH; otherwise kept. */
 const freshFacts = () => FACT_COLUMNS.map(k => `${k} = CASE WHEN ${FRESH} THEN excluded.${k} ELSE tool_connections.${k} END`).join(', ')
+// `admin_may_sign_in` is always 0: the Admin's hand-off is gone, and the column (NOT NULL, no default) stays until its drop.
 const factValues = (c: ConnectionFacts, nowMs: number) => [
-  c.transport, c.path, c.connector, c.state, bit(c.trusted), bit(c.adminMaySignIn), bit(c.paused), c.generation, c.policyRev,
+  c.transport, c.path, c.connector, c.state, bit(c.trusted), 0, bit(c.paused), c.generation, c.policyRev,
   c.list?.fetchedAtMs ?? null, c.list?.ttlMs ?? null, c.list === null ? null : bit(c.list.complete), nowMs,
 ]
 
@@ -186,6 +181,16 @@ const FRESH = `(excluded.generation > tool_connections.generation
  * tombstone without a generation, so a sync that read a newer generation before the remove must not bring it back.
  */
 const NOT_REMOVED = `tool_connections.removed IS NOT 'removed'`
+
+/**
+ * Whether the brand's copy holds any connection not removed for good: one cheap D1 read before asking the hub for its
+ * write tools (one-door slice 4: no ceiling row stops that call any more). None: there is no connected write to ask
+ * the hub about, so the caller lists none (fail closed). A confirmed write tool is in the copy before its confirm
+ * answers (route 169 syncs that connection first), so this never hides one an Admin just confirmed.
+ */
+export async function anyToolConnection(db: D1Database): Promise<boolean> {
+  return (await first<{ one: number }>(db, stmt(`SELECT 1 AS one FROM tool_connections WHERE ${NOT_REMOVED} LIMIT 1`))) !== null
+}
 
 /** What the copy's write would refuse, read in JS (FRESH and NOT_REMOVED, as the statement checks them). */
 export function copyRefused(row: ToolConnectionRow, c: ConnectionFacts, nowMs: number): boolean {
@@ -343,31 +348,6 @@ async function toolStatements(c: HubConnection, stored: readonly ToolRow[], at: 
 
 const rowGuard = (accountId: string, stamp: string) => ({ table: 'tool_connections' as const, where: 'account_id = ?', params: [accountId], stamp })
 
-/** States in which a connection waits for a credential (a login or a key): an Admin's step. */
-const WAITING: ReadonlySet<string> = new Set(['waiting_signin', 'sign_in_again', 'waiting_key', 'needs_key'])
-
-/** A short, stable notice id from its parts (`<prefix>-` and 40 hex characters). */
-async function idOf(prefix: string, parts: readonly (string | number)[]): Promise<string> {
-  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(parts.join('|'))))
-  return `${prefix}-${[...bytes].slice(0, 20).map(b => b.toString(16).padStart(2, '0')).join('')}`
-}
-
-/**
- * `connection_admin_step` to the admins, guarded on this batch's row write, when the connection the hub answered
- * allows the Admin's step and waits for one. Null otherwise. One per (connection, generation, revision): a retried write
- * that the hub answered the same writes none.
- */
-async function adminStepNotice(v: Pick<ConnectionView, 'accountId' | 'generation' | 'policyRev' | 'adminMaySignIn' | 'state'>, stamp: string, atMs: number): Promise<Stmt | null> {
-  if (!v.adminMaySignIn || !WAITING.has(v.state)) return null
-  const n = { id: await idOf('admin-step', [v.accountId, v.generation, v.policyRev]), audience: 'admins' as const, template: 'connection_admin_step', fields: {}, icon: 'key', link: { to: 'tool' as const, key: v.accountId }, atMs }
-  const { t, link } = checkNotice(NOTICE_TEMPLATES, n)
-  return stmt(
-    `INSERT INTO notices (id, audience, audience_member_id, template, fields_json, body, icon, person_id, at_ms, waiting, link_json, source)
-     SELECT ?, ?, NULL, ?, ?, NULL, ?, NULL, ?, 0, ?, ? WHERE EXISTS (${LANDED}) ON CONFLICT (id) DO NOTHING`,
-    n.id, n.audience, n.template, JSON.stringify(n.fields), n.icon, n.atMs, JSON.stringify(link), t.source, v.accountId, stamp,
-  )
-}
-
 /**
  * Reads the hub's list and writes the copy. Each connection whose row differs, or whose `extend` has statements,
  * is one batch; each live row the list doesn't name is one tombstone batch. A connection the answer names but whose
@@ -451,7 +431,7 @@ const textOf = (row: ToolConnectionRow | undefined, slug: string): ConnectionTex
 /** Route 161's answer as the copy keeps it. */
 const factsOfView = (v: ConnectionView): ConnectionFacts => ({
   accountId: v.accountId, slug: v.slug, generation: v.generation, policyRev: v.policyRev, transport: v.transport, path: v.path, connector: v.connector,
-  trusted: v.trusted, adminMaySignIn: v.adminMaySignIn, paused: v.paused, state: v.state, list: v.list,
+  trusted: v.trusted, paused: v.paused, state: v.state, list: v.list,
 })
 
 export interface ToolConnectionStoreDeps { db: D1Database; hook?: AuditHook }
@@ -498,7 +478,6 @@ export function toolConnectionStore({ db, hook = s => s }: ToolConnectionStoreDe
           c.accountId, c.slug, text.name, text.about, ...factValues(c, at.nowMs), c.generation, stamp,
         ),
         line({ action: 'connection.prepared', accountId: c.accountId, transport: c.transport, path: c.path, generation: c.generation }, c.accountId, at, stamp),
-        ...[await adminStepNotice(view, stamp, at.nowMs)].filter((x): x is Stmt => x !== null),
       ])
     },
 
@@ -507,7 +486,7 @@ export function toolConnectionStore({ db, hook = s => s }: ToolConnectionStoreDe
      * no line). One batch. The hub answered it live, so an 'absent' tombstone goes; a 'removed' one stays (nothing is
      * written). The text and the line always land; the facts only forward.
      */
-    async changed(view: ConnectionView, text: Partial<ConnectionText>, parts: readonly ('name' | 'about' | 'admin_may_sign_in' | 'settings')[], at: At): Promise<void> {
+    async changed(view: ConnectionView, text: Partial<ConnectionText>, parts: readonly ('name' | 'about' | 'settings')[], at: At): Promise<void> {
       const c = factsOfView(view)
       const stamp = writeStamp(at.requestId)
       const cols = ['account_id', 'slug', 'name', 'about', ...FACT_COLUMNS, 'req_id']
@@ -522,7 +501,6 @@ export function toolConnectionStore({ db, hook = s => s }: ToolConnectionStoreDe
           c.accountId, c.slug, text.name ?? c.slug, text.about ?? '', ...factValues(c, at.nowMs), stamp,
         ),
         ...(parts.length > 0 ? [line({ action: 'connection.changed', accountId: c.accountId, changed: [...parts] }, c.accountId, at, stamp)] : []),
-        ...(parts.includes('admin_may_sign_in') ? [await adminStepNotice(view, stamp, at.nowMs)].filter((x): x is Stmt => x !== null) : []),
       ])
     },
 
@@ -578,23 +556,6 @@ export function toolConnectionStore({ db, hook = s => s }: ToolConnectionStoreDe
      */
     async credentialGiven(accountId: string, kind: 'key' | 'client', outcome: ConnectOutcome, at: At): Promise<void> {
       await runBatch(db, [line({ action: 'connection.credential', accountId, kind, outcome }, accountId, at, null)])
-    },
-
-    /**
-     * Routes 69 and 166: an Admin gave the login (a sign-in that saved, or a key the hub checked and saved).
-     * `connection_login_given` to the admins; one per request. Who gave it is the route's own audit line (Activity).
-     */
-    async adminGaveLogin(accountId: string, kind: 'signin' | 'key', at: At): Promise<void> {
-      const n = {
-        id: await idOf('login-given', [accountId, kind, at.requestId]), audience: 'admins' as const, template: 'connection_login_given', fields: {},
-        icon: 'key', link: { to: 'tool' as const, key: accountId }, atMs: at.nowMs,
-      }
-      const { t, link } = checkNotice(NOTICE_TEMPLATES, n)
-      await runBatch(db, [stmt(
-        `INSERT INTO notices (id, audience, audience_member_id, template, fields_json, body, icon, person_id, at_ms, waiting, link_json, source)
-         VALUES (?, ?, NULL, ?, ?, NULL, ?, NULL, ?, 0, ?, ?) ON CONFLICT (id) DO NOTHING`,
-        n.id, n.audience, n.template, JSON.stringify(n.fields), n.icon, n.atMs, JSON.stringify(link), t.source,
-      )])
     },
 
     /**

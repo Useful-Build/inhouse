@@ -1,4 +1,4 @@
-// One request at a time: a second call while the first is in flight does nothing (Grant, End now, Load more).
+// One request at a time: a second call while the first is in flight does nothing (Load more).
 
 /** Wraps a request so it runs only when none of its own is in flight. `onBusy` hears each change (a button's disabled state). */
 export function single<A extends unknown[]>(run: (...a: A) => Promise<unknown>, onBusy?: (busy: boolean) => void): (...a: A) => boolean {

@@ -20,7 +20,7 @@ test('Phone: Settings opens on its menu, a page replaces it, and Back returns to
   // The menu alone.
   const nav = page.getByRole('navigation', { name: 'Settings' })
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
-  await expect(nav.getByRole('button', { name: 'Spending cap' })).toBeVisible()
+  await expect(nav.getByRole('button', { name: 'Spending limits' })).toBeVisible()
   await expect(page.getByRole('heading', { level: 1, name: 'Stage and plan' })).toHaveCount(0)
   await expect.poll(() => noSideways(page)).toBe(true)
   await shot(page, '390-settings-menu')
@@ -29,12 +29,12 @@ test('Phone: Settings opens on its menu, a page replaces it, and Back returns to
   expect(h).toBeGreaterThanOrEqual(44)
 
   // A page alone, with Back.
-  await nav.getByRole('button', { name: 'Spending cap' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Spending cap' })).toBeVisible()
+  await nav.getByRole('button', { name: 'Spending limits' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Spending limits' })).toBeVisible()
   await expect(nav).toHaveCount(0)
   // Team settings are read on a phone: the cap shows as text.
-  await expect(page.getByRole('textbox', { name: 'Monthly cap' })).toHaveCount(0)
-  await expect(page.getByRole('note')).toContainText('Change these on a computer.')
+  await expect(page.getByRole('textbox', { name: 'Monthly spending limit' })).toHaveCount(0)
+  await expect(page.getByRole('note')).toContainText('Open Inhouse on a computer to change these settings.')
   await expect(page.locator('main')).toContainText('$250')
   expect(await page.locator('main').evaluate(e => e.scrollTop)).toBe(0)
   await expect.poll(() => noSideways(page)).toBe(true)
@@ -42,9 +42,9 @@ test('Phone: Settings opens on its menu, a page replaces it, and Back returns to
   // The browser's Back returns to the menu, not out of Settings; Forward opens the page again.
   await page.goBack()
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
-  await expect(nav.getByRole('button', { name: 'Spending cap' })).toBeVisible()
+  await expect(nav.getByRole('button', { name: 'Spending limits' })).toBeVisible()
   await page.goForward()
-  await expect(page.getByRole('heading', { level: 1, name: 'Spending cap' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Spending limits' })).toBeVisible()
   // The page's own Back button steps back to the menu: it adds no history entry.
   const entries = await page.evaluate(() => history.length)
   await page.getByRole('button', { name: 'Back to settings' }).click()
@@ -55,8 +55,8 @@ test('Phone: Settings opens on its menu, a page replaces it, and Back returns to
   await expect(page.getByRole('heading', { level: 1 })).toContainText('things need you today')
   await page.goForward()
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
-  await nav.getByRole('button', { name: 'Spending cap' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Spending cap' })).toBeVisible()
+  await nav.getByRole('button', { name: 'Spending limits' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Spending limits' })).toBeVisible()
   await page.getByRole('button', { name: 'Back to settings' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
 

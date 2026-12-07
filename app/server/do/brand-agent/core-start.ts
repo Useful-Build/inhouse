@@ -19,7 +19,7 @@ import { SYSTEM_PROMPT_V2 } from '../../prompt/system.ts'
 import { notSavedLine, timeLine, turnContext, utcTimeLine } from '../../prompt/turn-context.ts'
 import type { FileRefusalReason } from '../../../shared/contract/attachments.ts'
 import type { JobSubmit } from './jobs/engine.ts'
-import { actorRefusal, refuse, QUEUE_MAX_CHAT, QUEUE_MAX_MEMBER, QUEUE_MAX_BRAND, ACTIVE, PRIORITY_ORDER, STARTING_DEADLINE_MS, WATCH_EVERY_MS, BUDGET_WAIT_MAX_MS, BUDGET_RETRY_MS, MAX_REQUEUES } from './core-shared.ts'
+import { submitterRefusal, refuse, QUEUE_MAX_CHAT, QUEUE_MAX_MEMBER, QUEUE_MAX_BRAND, ACTIVE, PRIORITY_ORDER, STARTING_DEADLINE_MS, WATCH_EVERY_MS, BUDGET_WAIT_MAX_MS, BUDGET_RETRY_MS, MAX_REQUEUES } from './core-shared.ts'
 import type { TurnRow, Extra, Resume, Watch } from './core-shared.ts'
 import { AgentCoreState } from './core-state.ts'
 import { AgentCoreStatics as AgentCore } from './core-shared.ts'
@@ -34,7 +34,7 @@ export class AgentCoreStart extends AgentCoreState {
    * route 29's effort is resolved from settings and isn't hashed.
    */
   async submitTurn(t: SubmitTurn, extra?: { outputFormat?: OutputFormat; onEnd?: OnEnd; job?: JobSubmit; source?: 'action' }): Promise<SendTurnResult | Refusal> {
-    const who = actorRefusal(t.by)
+    const who = submitterRefusal(t.by)
     if (who) return who
     // An internal submit into a person's chat reads D1 first, as route 29 does: the object's own state can say live
     // after a failed restore while D1 says the chat is in the trash.

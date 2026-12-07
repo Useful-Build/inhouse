@@ -151,7 +151,7 @@ export const ActionCardSchema = z.object({
   /**
    * What "Always allow" covers, in server words, the line above the card's buttons after "Always allow
    * covers": "tagging orders VIP, up to 50 a day. Other tags still ask." The daily limit is the real one (the grant's
-   * under the Inhouse team's ceiling). Set on an ask card of an operation a grant can cover.
+   * under the ceiling). Set on an ask card of an operation a grant can cover.
    */
   alwaysCovers: z.string().optional(),
   /**

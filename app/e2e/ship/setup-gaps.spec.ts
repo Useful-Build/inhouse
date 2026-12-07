@@ -15,7 +15,6 @@ async function start(page: Page, fx: Fx) {
 const main = (page: Page) => page.getByRole('main')
 const h1 = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true })
 const combo = (page: Page, name: string) => main(page).getByRole('combobox', { name, exact: true })
-const team = (page: Page) => page.getByRole('dialog', { name: 'Your Inhouse team' })
 const toast = (page: Page, text: string) => page.locator('[data-toast]').filter({ hasText: text })
 
 /** Opens an account menu item; on a phone the sidebar is a drawer behind the Menu button. */
@@ -55,38 +54,38 @@ test('S2: Memory: forget a personal memory line, Undo brings it back', async ({ 
   await forgets.first().click()
   await expect(line).toHaveCount(0)
   await expect(forgets).toHaveCount(2)
-  const forgotten = toast(page, 'Forgotten. Your Inhouse agent will no longer use this.')
+  const forgotten = toast(page, "Forgotten. Your Inhouse agent won't use this any more.")
   await expect(forgotten).toBeVisible()
   await forgotten.getByRole('button', { name: 'Undo' }).click()
   await expect(line).toBeVisible()
   await expect(forgets).toHaveCount(3)
 })
 
-test('S3: Inhouse agent: change the tone, then Open memory goes to Team memory', async ({ fx, page }) => {
+test('S3: Inhouse agent: change which websites it can read, then Open team memory goes to Team memory', async ({ fx, page }) => {
   await start(page, fx)
   await accountItem(page, 'Team settings')
   await pickPage(page, 'Inhouse agent')
   if (phone()) {
-    // Team pages are read-only on a phone: the tone shows as text.
-    await expect(page.getByRole('note')).toContainText('Change these on a computer.')
-    await expect(main(page).getByText('Friendly and short')).toBeVisible()
+    // Team pages are read-only on a phone: the reach shows as text.
+    await expect(page.getByRole('note')).toContainText('Open Inhouse on a computer to change these settings.')
+    await expect(main(page).getByText('Only the listed websites')).toBeVisible()
   } else {
-    await combo(page, 'Tone: Friendly and short').click()
-    await page.getByRole('option', { name: 'Formal and brief' }).click()
-    await expect(combo(page, 'Tone: Formal and brief')).toBeVisible()
+    await combo(page, 'Which websites it can read: Only the listed websites').click()
+    await page.getByRole('option', { name: 'Any public website' }).click()
+    await expect(combo(page, 'Which websites it can read: Any public website')).toBeVisible()
   }
-  await main(page).getByRole('button', { name: 'Open memory', exact: true }).click()
+  await main(page).getByRole('button', { name: 'Open team memory', exact: true }).click()
   await expect(h1(page, 'Team memory')).toBeVisible()
   await expect(page).toHaveURL(/#\/settings\/team-memory$/)
 })
 
-test('S4: Data and access: change how long chats are kept; Ask the team opens with the delete request written', async ({ fx, page }) => {
+test('S4: Data and privacy: change how long chats are kept; the delete row names Inhouse support as plain text', async ({ fx, page }) => {
   await start(page, fx)
   await accountItem(page, 'Team settings')
-  await pickPage(page, 'Data and access')
+  await pickPage(page, 'Data and privacy')
   if (phone()) {
     // Retention reads as text on a phone.
-    await expect(page.getByRole('note')).toContainText('Change these on a computer.')
+    await expect(page.getByRole('note')).toContainText('Open Inhouse on a computer to change these settings.')
     // The Chats row: the innermost block holding both its label and a retention value (no styling classes).
     const chatsRow = main(page).locator('div').filter({ has: page.getByText('Chats', { exact: true }) }).filter({ hasText: /\d+ months|Until deleted/ }).last()
     await expect(chatsRow).not.toContainText('Audit log') // the row itself, not the card around every row
@@ -96,16 +95,16 @@ test('S4: Data and access: change how long chats are kept; Ask the team opens wi
     await page.getByRole('option', { name: '6 months' }).click()
     await expect(combo(page, 'Chats: 6 months')).toBeVisible()
   }
-  await main(page).getByRole('button', { name: 'Ask the team', exact: true }).click()
-  await expect(team(page)).toBeVisible()
-  await expect(team(page).getByRole('radio', { name: /Change something/ })).toBeChecked()
-  await expect(team(page).getByRole('textbox', { name: 'Details' })).toHaveValue('Please delete the Inhouse agent and its data for Northline Outdoor.')
+  // Deleting is Inhouse support's: the row names them and their address as plain text, with nothing to send.
+  await expect(main(page)).toContainText('Email Inhouse support at wasim@usefulbuild.com to request deletion.')
+  await expect(main(page).getByText('Inhouse support · wasim@usefulbuild.com', { exact: true })).toBeVisible()
+  await expect(main(page).getByRole('button', { name: 'Ask the team' })).toHaveCount(0)
 })
 
 test('S5: Audit log: pause the Inhouse agent, the audit log shows it at the top; resume', async ({ fx, page }) => {
   await start(page, fx)
   await accountItem(page, 'Team settings')
-  await pickPage(page, 'Spending cap')
+  await pickPage(page, 'Spending limits')
   await main(page).getByRole('button', { name: 'Pause Inhouse agent', exact: true }).click()
   await expect(toast(page, 'Your Inhouse agent is paused.')).toBeVisible()
   // The top bar's pill shows on every desktop page; on a phone only on Today.
@@ -117,14 +116,14 @@ test('S5: Audit log: pause the Inhouse agent, the audit log shows it at the top;
   await expect(seeded).toBeVisible()
   const top = async (l: typeof paused) => (await l.boundingBox())!.y
   expect(await top(paused)).toBeLessThan(await top(seeded))
-  await pickPage(page, 'Spending cap')
+  await pickPage(page, 'Spending limits')
   await main(page).getByRole('button', { name: 'Resume Inhouse agent', exact: true }).click()
   await expect(toast(page, 'Your Inhouse agent is running again')).toBeVisible()
   await pickPage(page, 'Audit log')
   await expect(paused).toHaveCount(0)
 })
 
-test('S6: Help and guides: open a guide, then ask the team a question and see it listed', async ({ fx, page }) => {
+test('S6: Help and guides: open a guide, and the support line names Inhouse support as plain text', async ({ fx, page }) => {
   await start(page, fx)
   await accountItem(page, 'Help and guides')
   const help = page.getByRole('dialog', { name: 'Help and guides' })
@@ -133,16 +132,6 @@ test('S6: Help and guides: open a guide, then ask the team a question and see it
   await guide.click()
   await expect(guide).toHaveAttribute('aria-expanded', 'true')
   await expect(help).toContainText('never spends money or messages a customer on its own')
-  await help.getByRole('button', { name: 'Ask the team' }).click()
-  await expect(team(page)).toBeVisible()
-  const question = 'I have a question: can a routine run twice a day?'
-  await team(page).getByRole('textbox', { name: 'Details' }).fill(question)
-  await team(page).getByRole('button', { name: 'Send to the team' }).click()
-  await expect(team(page)).toHaveCount(0)
-  await expect(toast(page, 'Request sent. Your Inhouse team replies within one working day.')).toBeVisible()
-  if (phone()) await page.getByRole('button', { name: 'Menu' }).click()
-  // The team lives in the account menu: "Your Inhouse team", with its open requests counted.
-  await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: /account and settings/i }).click()
-  await page.getByRole('menu', { name: 'Account' }).getByRole('menuitem', { name: /^Your Inhouse team/ }).click()
-  await expect(team(page).getByText(question, { exact: true })).toBeVisible()
+  await expect(help.locator('[data-support-line]')).toHaveText("Can't find it? Write to Inhouse support at wasim@usefulbuild.com.")
+  await expect(help.getByRole('button', { name: 'Ask the team' })).toHaveCount(0)
 })
