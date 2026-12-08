@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { InstantSchema, StageIndexSchema } from './common.ts'
 import { AttachmentSchema } from './chat.ts'
 import { CeilingRowSchema } from './ceiling.ts'
+import { LOGO_KEYS } from '../known-logo.ts'
 import { ConnectionIdSchema, ConnectionPathSchema, ConnectionStateSchema } from './connections.ts'
 
 /**
@@ -18,8 +19,12 @@ export const ToolConnectionDetailSchema = z.object({
   changed: z.number().int().min(0),
   /** The reader's own personal connection ("Only you"): only their runs use it. Absent: everyone's. */
   personal: z.literal(true).optional(),
-  /** The vendor logo its exact address earns (a file in `public/logos`). Absent for an unknown address: the page shows initials. */
-  logo: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/).optional(),
+  /**
+   * The vendor logo its exact address earns (a file in `public/logos`). Absent for an unknown address: the page shows
+   * initials. A key this build doesn't know (a newer server) reads as absent rather than failing the whole Tools answer,
+   * because the logo is cosmetic and an older client must keep listing the connection.
+   */
+  logo: z.enum(LOGO_KEYS).optional().catch(undefined),
 })
 export type ToolConnectionDetail = z.infer<typeof ToolConnectionDetailSchema>
 

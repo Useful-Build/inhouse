@@ -6,12 +6,13 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import type { ToolDetail } from '../../../agent/types'
+import type { LogoKey } from '../../../../shared/known-logo'
 import { McpRow } from './McpRow'
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
-const detail = (personal: boolean, logo?: string): ToolDetail => ({
+const detail = (personal: boolean, logo?: LogoKey): ToolDetail => ({
   accountId: 'mcp:desk', name: 'Help desk', desc: 'Tickets', ex: [], read: '', draft: '', run: '', conn: '', site: '', paused: false,
   connection: { id: 'mcp:desk', state: 'live', path: 'none', trusted: false, changed: 0, ...(personal ? { personal: true as const } : {}), ...(logo === undefined ? {} : { logo }) },
 })

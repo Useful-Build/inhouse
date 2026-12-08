@@ -29,6 +29,7 @@ import { apiError, apiJson } from '../http.ts'
 import type { Handler, HandlerContext } from '../routes.ts'
 import type { AccountSummary, ConnectGateway, ConnectionPath, ConnectionState, ConnectionView, HubError } from '../../hub/index/contract.ts'
 import { ConnectionIdSchema } from '../../shared/contract/connections.ts'
+import type { LogoKey } from '../../shared/known-logo.ts'
 import type { ConnectorAccount } from '../db/connector-accounts.ts'
 import type { ToolConnectionStore } from '../db/tool-connections.ts'
 import { safeError } from '../safe-error.ts'
@@ -94,7 +95,7 @@ export interface RuntimeConnection {
   /** A personal connection's owner (the hub's word); null for everyone's. */
   owner: string | null
   /** The vendor logo (a key in public/logos) its exact address earns; absent for an unknown address. */
-  logo?: string
+  logo?: LogoKey
 }
 
 /** Route C's sync of the connections (the hub's list into the copy), and what it read. */
