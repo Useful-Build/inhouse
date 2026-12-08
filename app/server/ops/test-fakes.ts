@@ -277,7 +277,7 @@ async function hubOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'hub' }>): 
         poke: p => stub.poke(p),
         hubAccounts: () => stub.hubAccounts(),
         cardFacts: req => stub.cardFacts(req),
-        writeTools: () => stub.writeTools(),
+        writeTools: acting => stub.writeTools(acting),
       },
       ...(env.AUDIT_HASH_KEY !== undefined ? { argGuard: taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()) } : {}),
       now: () => Date.now(), sleep: ms => new Promise(r => setTimeout(r, ms)), requestId: () => `test-fakes-${crypto.randomUUID()}`, log: entry => console.log(entry),
@@ -465,10 +465,10 @@ async function actionOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'action'
     const nowMs = Date.now()
     await runBatch(env.DB, [
       stmt(
-        `INSERT INTO routines (id, origin, kind, name, instruction, days_mask, hour, minute, missed, need, enabled, creator_id, checked_until_ms,
+        `INSERT INTO routines (id, origin, kind, name, instruction, days_mask, hour, minute, missed, need, enabled, creator_id, instruction_by, checked_until_ms,
            created_at_ms, updated_at_ms, rev, deleted_at_ms)
-         VALUES (?, 'team', 'agent', 'Tag big orders', ?, 127, 6, 0, 'skip', 1, 0, ?, ?, ?, ?, 1, NULL)`,
-        routineId, op.routine.instruction, member.id, nowMs, nowMs, nowMs),
+         VALUES (?, 'team', 'agent', 'Tag big orders', ?, 127, 6, 0, 'skip', 1, 0, ?, ?, ?, ?, ?, 1, NULL)`,
+        routineId, op.routine.instruction, member.id, member.id, nowMs, nowMs, nowMs),
       stmt(
         `INSERT INTO routine_slots (slot_key, routine_id, kind, local_date, local_time, tz, due_at_ms, deadline_ms, state, chat_id, client_key,
            prompt_text, submit_json, routine_rev, creator_id, claimed_at_ms, started_at_ms, ended_at_ms)
@@ -495,7 +495,7 @@ async function actionOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'action'
       // The store's facts for the card, as a real request reads them.
       cardFacts: req => stub.cardFacts(req),
       // The hub's confirmed write tools now, as a real call reads them.
-      writeTools: () => stub.writeTools(),
+      writeTools: acting => stub.writeTools(acting),
     },
     // As the egress wires it (index.ts `egressDeps`).
     ...(env.AUDIT_HASH_KEY !== undefined ? { argGuard: taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()) } : {}),
@@ -547,7 +547,7 @@ export async function runTestFakes(body: unknown, env: TestFakesEnv): Promise<Te
     case 'notify':
       return notifyOp(env, op)
     case 'prompt':
-      const built = await turnSystemPrompt(turnPromptDeps(env), `t_fakes_${tail()}`)
+      const built = await turnSystemPrompt(turnPromptDeps(env, null), `t_fakes_${tail()}`)
       return ok({ prompt: built.text, version: built.version })
     case 'systemNotice':
       return ok(await sendSystemNotice(env, op.notice as SystemNoticeInput))

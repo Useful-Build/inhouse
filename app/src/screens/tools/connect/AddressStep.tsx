@@ -3,7 +3,26 @@
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Spinner } from '@/components/ui/spinner'
-import { Button } from '../../../ui'
+import { Button, Segmented } from '../../../ui'
+import { LIBRARY_NOTE } from '../page/view'
+
+import type { WhoUses } from './flow'
+
+/** Everyone (the default) or Only me, with what each means. Only me also says where its files go. */
+export function WhoUsesIt({ value, onChange }: { value: WhoUses; onChange: (v: WhoUses) => void }) {
+  return (
+    <div className="mt-4">
+      <p className="mb-1.5 text-sm font-strong">Who uses it</p>
+      <Segmented label="Who uses it" value={value} options={[['everyone', 'Everyone'], ['me', 'Only me']]} onChange={onChange} />
+      <p className="mt-2 text-sm text-pretty text-muted-foreground">
+        {value === 'me'
+          ? 'Only your chats and routines can use it.'
+          : 'Every chat and routine on the team can use it.'}
+      </p>
+      {value === 'me' && <p className="mt-1.5 text-sm text-pretty text-foreground">{LIBRARY_NOTE}</p>}
+    </div>
+  )
+}
 
 export function AddressStep({ value, onChange, onCheck, checking, host, error }: {
   value: string; onChange: (v: string) => void; onCheck: () => void; checking: boolean

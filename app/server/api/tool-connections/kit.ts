@@ -57,6 +57,8 @@ export function detailOf(v: ConnectionView, text: ConnectionText): ConnectionDet
     transport: v.transport, path: v.path, connector: v.connector, destinations: v.destinations, era: v.era, settings: v.settings,
     trusted: v.trusted, paused: v.paused, state: v.state,
     list: v.list === null ? null : { fetchedAt: instant(v.list.fetchedAtMs), ttlMs: v.list.ttlMs, complete: v.list.complete },
+    // The hub answers a personal connection only to its owner, so a view that names an owner is the reader's own.
+    ...(v.owner !== null ? { personal: true as const } : {}),
   } satisfies ConnectionDetail)
 }
 

@@ -34,8 +34,8 @@ export async function prepareConnection(c: ConnectionsCtx): Promise<Response> {
   if (!actor) return apiError('forbidden')
   const body = await readBody(c.request, PrepareConnectionInputSchema)
   if ('error' in body) return body.error
-  const { slug, name, about, binding } = body.ok
-  const r = await settledAnswer(gatewayOf(c).prepareConnection(scopeOf(c, 'tool_connections.prepare'), { actor, slug, binding }))
+  const { slug, name, about, binding, personal } = body.ok
+  const r = await settledAnswer(gatewayOf(c).prepareConnection(scopeOf(c, 'tool_connections.prepare'), { actor, slug, binding, ...(personal ? { personal: true } : {}) }))
   if (!r.ok) return connectionFailure(r.error)
   await storesOf(c).toolConnections.prepared(r.value, { name, about }, answered(c))
   return apiJson(detailOf(r.value, { name, about }), 201)

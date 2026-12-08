@@ -25,8 +25,9 @@ describe('a record is whole and checked', () => {
   it('a prepared record has every field, untrusted, no credential, generation 1, waiting for its credential', () => {
     const r = fresh(binding(undefined, { path: 'signin' }))
     expect(checkRecord(r)).toEqual({ ok: true })
-    // Every field but the two a first sign-in sets (`workspace` for a pinned server, and `signedInAtMs`).
-    expect(Object.keys(r).sort()).toEqual(Object.keys(ConnectionRecordSchema.shape).filter(k => k !== 'workspace' && k !== 'signedInAtMs').sort())
+    // Every field but the two a first sign-in sets (`workspace` for a pinned server, and `signedInAtMs`), and a personal
+    // connection's `owner` (this one is everyone's).
+    expect(Object.keys(r).sort()).toEqual(Object.keys(ConnectionRecordSchema.shape).filter(k => k !== 'workspace' && k !== 'signedInAtMs' && k !== 'owner').sort())
     expect(r).toMatchObject({ generation: 1, policyRev: 1, trusted: false, key: null, client: null, token: null, refresh: null, tools: [], state: 'waiting_signin' })
   })
 

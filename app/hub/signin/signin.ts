@@ -305,14 +305,14 @@ export class SignIn extends DurableObject<Env> {
     })
   }
   /** H0's fields plus P5's (paused, kind, connectedBy, connectedAt, revokeFailedAt, needsReconnect). */
-  status(accountId: string) {
-    return this.#guard(() => this.#core.accountStatus(accountId))
+  status(accountId: string, as?: string) {
+    return this.#guard(() => this.#core.accountStatus(accountId, as))
   }
   reencrypt(accountId: string) {
     return this.#guard(() => this.#core.reencrypt(accountId))
   }
-  disconnect(accountId: string) {
-    return this.#guard(() => this.#core.disconnect(accountId))
+  disconnect(accountId: string, as?: string) {
+    return this.#guard(() => this.#core.disconnect(accountId, as))
   }
   putPending(key: string, data: unknown, ttlMs: number) {
     return this.#guard(() => this.#core.putPending(key, data, ttlMs))
@@ -324,8 +324,8 @@ export class SignIn extends DurableObject<Env> {
   ready(accountId: string) {
     return this.#guard(() => this.#core.ready(accountId))
   }
-  setPaused(accountId: string, paused: boolean) {
-    return this.#guard(() => this.#core.setPaused(accountId, paused))
+  setPaused(accountId: string, paused: boolean, as?: string) {
+    return this.#guard(() => this.#core.setPaused(accountId, paused, as))
   }
   completeConnect(req: { state: string; code: string; memberId: string } & Partial<ConnectReturn>) {
     return this.#guard(() => this.#core.completeConnect(req))
@@ -362,7 +362,7 @@ export class SignIn extends DurableObject<Env> {
   #forAccount<T>(accountId: unknown, fn: () => Promise<HubResult<T>> | HubResult<T>): Promise<HubResult<T>> {
     return this.#guard(() => (this.#isObjectFor(accountId) ? fn() : err('invalid_args', 'accountId')))
   }
-  prepareConnection(req: { accountId: string; slug: string; binding: ConnectionBindingInput; memberId: string }) {
+  prepareConnection(req: { accountId: string; slug: string; binding: ConnectionBindingInput; memberId: string; personal?: boolean }) {
     return this.#forAccount(req?.accountId, () => this.#core.prepareConnection(req))
   }
   markListed(accountId: string, generation: number) {
@@ -371,13 +371,13 @@ export class SignIn extends DurableObject<Env> {
   abandonConnection(accountId: string, generation: number) {
     return this.#forAccount(accountId, () => this.#core.abandonConnection(accountId, generation))
   }
-  getConnection(accountId: string) {
-    return this.#forAccount(accountId, () => this.#core.getConnection(accountId))
+  getConnection(accountId: string, as?: string) {
+    return this.#forAccount(accountId, () => this.#core.getConnection(accountId, as))
   }
   connectionSummary(accountId: string) {
     return this.#forAccount(accountId, () => this.#core.connectionSummary(accountId))
   }
-  updateConnection(req: { accountId: string; ifRev: number; settings?: Record<string, string> }) {
+  updateConnection(req: { accountId: string; ifRev: number; settings?: Record<string, string>; as?: string }) {
     return this.#forAccount(req?.accountId, () => this.#core.updateConnection(req))
   }
   removeConnection(accountId: string) {
@@ -395,8 +395,8 @@ export class SignIn extends DurableObject<Env> {
       if (__INHOUSE_HUB_TEST__ && (this.env as HubEnv).INHOUSE_TEST_BUILD === '1') await flushTestLogs(this.env)
     }
   }
-  connectionOp(accountId: string, op: string, req: unknown) {
-    return this.#forAccount(accountId, () => this.#core.connectionOp(accountId, op, req))
+  connectionOp(accountId: string, op: string, req: unknown, as?: string) {
+    return this.#forAccount(accountId, () => this.#core.connectionOp(accountId, op, req, as))
   }
   indexAdd(entry: { accountId: string; slug: string; generation: number }) {
     return this.#guard(() => (this.#isIndex() ? this.#core.indexAdd(entry) : err('invalid_args', 'index')))

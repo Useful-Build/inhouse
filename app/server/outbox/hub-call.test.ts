@@ -2,7 +2,7 @@
 // hub's contract, so the value is copied, and this keeps the copy equal.
 import { describe, expect, it } from 'vitest'
 import { THROTTLE_WAIT_MS as HUB, WRITE_RESULT_MAX_BYTES as HUB_RESULT_MAX } from '../../hub/index/contract.ts'
-import { expectFor, expectOf, outcomeOf, THROTTLE_WAIT_MS, WRITE_RESULT_MAX_BYTES } from './hub-call.ts'
+import { actingOf, expectFor, expectOf, outcomeOf, THROTTLE_WAIT_MS, WRITE_RESULT_MAX_BYTES } from './hub-call.ts'
 import { WriteRequestSchema } from '../../hub/index/schemas.ts'
 
 describe('the throttle wait', () => {
@@ -58,5 +58,12 @@ describe('expectOf by connector', () => {
     // Control: the same generation for Slack is the bare expect the hub's schema still takes.
     const bare = expectFor('slack', 7, {}, 'ac_1', 'm_admin')
     expect(WriteRequestSchema.safeParse({ actionId: 'ac_1', attempt: 1, requestId: 'ac_1', accountId: 'mcp:teamslack', expect: bare, operation: 'slack.channel.post', args: {} }).success).toBe(true)
+  })
+})
+
+describe('the member a write acts for', () => {
+  it('its asker, a person; the routine principal names no one (no personal connection is written to)', () => {
+    expect(actingOf({ asked_by: 'm_asker' })).toEqual({ actingMemberId: 'm_asker' })
+    expect(actingOf({ asked_by: 'm_system' })).toEqual({})
   })
 })

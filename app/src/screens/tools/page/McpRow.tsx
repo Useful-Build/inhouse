@@ -18,7 +18,11 @@ export function McpRow({ detail, connection, who, onOpen }: { detail: ToolDetail
     <button type="button" data-tool-row data-mcp-row={connection.id} onClick={onOpen} className={ROW}>
       <ToolMark name={detail.name} />
       <span className="min-w-0 flex-1">
-        <span className="block text-md font-strong wrap-anywhere">{detail.name}</span>
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+          <span className="text-md font-strong wrap-anywhere">{detail.name}</span>
+          {/* The reader's own personal connection: no one else's runs use it, and no one else sees it here. */}
+          {connection.personal === true && <Badge variant="muted" data-only-you>Only you</Badge>}
+        </span>
         {detail.desc !== '' && <span className="block text-sm text-pretty text-muted-foreground">{detail.desc}</span>}
       </span>
       {worked

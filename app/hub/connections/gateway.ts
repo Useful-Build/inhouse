@@ -3,7 +3,10 @@
 // WorkerEntrypoint over them.
 // - `scope.kind` must be `server` on every method (the runner's `run` scope is refused before anything is read).
 // - Every request is parsed strictly (index/schemas.ts), its actor an Admin. Who may call which method
-//   is the product's access matrix; the hub takes either actor on every method.
+//   is the product's access matrix; the hub takes either actor on every method, but a personal connection's own object
+//   answers its owner only (record.ts `mayUse`): to another Admin it is not there. Remove is the one exception (it only
+//   takes away), so a brand can always clear a connection whose owner left.
+// - A personal connection is the actor's own (`personal`): its record holds the actor as `owner`.
 // - Prepare writes the record, then the index; remove tombstones the record, then takes the index entry out (index.ts).
 // - The methods later packages own delegate to `hooks.ts`'s `methodHooks`, which answer `not_built` until filled.
 // - Every object answer is read through `settledAnswer` (copied as plain data and released).
@@ -28,16 +31,20 @@ import type { IndexAdd, IndexEntry } from './index'
 
 /** A connection's own SignIn object, as the gateway calls it. */
 export type ConnectionObjectStub = {
-  prepareConnection(req: { accountId: string; slug: string; binding: PrepareConnectionRequest['binding']; memberId: string }): Promise<HubResult<{ view: ConnectionView; fresh: boolean }>>
-  getConnection(accountId: string): Promise<HubResult<ConnectionView>>
-  updateConnection(req: { accountId: string; ifRev: number; settings?: Record<string, string> }): Promise<HubResult<ConnectionView>>
+  prepareConnection(req: { accountId: string; slug: string; binding: PrepareConnectionRequest['binding']; memberId: string; personal?: boolean }): Promise<HubResult<{ view: ConnectionView; fresh: boolean }>>
+  /** `as`: who asks; a personal connection answers its owner only (record.ts `mayUse`). */
+  getConnection(accountId: string, as?: string): Promise<HubResult<ConnectionView>>
+  updateConnection(req: { accountId: string; ifRev: number; settings?: Record<string, string>; as?: string }): Promise<HubResult<ConnectionView>>
   removeConnection(accountId: string): Promise<HubResult<{ revoked: boolean; generation: number }>>
   markListed(accountId: string, generation: number): Promise<HubResult<{ listed: boolean }>>
   abandonConnection(accountId: string, generation: number): Promise<HubResult<{ abandoned: boolean }>>
   connectionSummary(accountId: string): Promise<HubResult<ConnectionSummary>>
   reencrypt(accountId: string): Promise<HubResult<{ kid: string; changed: boolean }>>
-  /** An operation a later package runs inside the object (hooks.ts `objectOps`). */
-  connectionOp(accountId: string, op: string, req: unknown): Promise<HubResult<unknown>>
+  /**
+   * An operation a later package runs inside the object (hooks.ts `objectOps`), acting for `as` (a run's acting member,
+   * or the Admin who manages): on a personal connection, its owner only (record.ts `mayUse`).
+   */
+  connectionOp(accountId: string, op: string, req: unknown, as?: string): Promise<HubResult<unknown>>
 }
 
 /** The `__connections__` object. */
@@ -83,7 +90,7 @@ const reservedByRegistry = (registry: Registry, slug: string) => registry.module
 export async function prepareConnection(deps: ConnectionGatewayDeps, scope: CallerScope, req: PrepareConnectionRequest): Promise<HubResult<ConnectionView>> {
   const r = refusal(scope, PrepareConnectionRequestSchema, req)
   if (!r.ok) return r.error
-  const { slug, binding, actor } = r.req
+  const { slug, binding, actor, personal } = r.req
   if (reservedByRegistry(deps.registry, slug)) return err('invalid_args', 'slug')
   if (binding.transport === 'connector') {
     // A built connector: only one this deployment carries (its hosts and key place are its own reviewed config, so
@@ -101,7 +108,7 @@ export async function prepareConnection(deps: ConnectionGatewayDeps, scope: Call
   if (!listed.ok) return listed
   if (listed.value.length >= CONNECTION_CAPS.perBrand && !listed.value.some(e => e.accountId === accountId)) return err('invalid_args', 'connections_cap')
   const object = deps.object(accountId)
-  const prepared = await settledAnswer(object.prepareConnection({ accountId, slug, binding, memberId: actor.memberId }))
+  const prepared = await settledAnswer(object.prepareConnection({ accountId, slug, binding, memberId: actor.memberId, ...(personal === true ? { personal: true } : {}) }))
   if (!prepared.ok) return prepared
   const generation = prepared.value.view.generation
   const added = await settledAnswer(deps.index().indexAdd({ accountId, slug, generation }))
@@ -130,7 +137,7 @@ export async function prepareConnection(deps: ConnectionGatewayDeps, scope: Call
   const marked = await settledAnswer(object.markListed(accountId, generation))
   if (!marked.ok) return marked
   if (marked.value.listed) return ok({ ...prepared.value.view })
-  return settleMovedRecord(deps, object, accountId, slug, generation)
+  return settleMovedRecord(deps, object, accountId, slug, generation, actor.memberId)
 }
 
 /** How many times the stale branch follows a record that keeps moving before it answers stale and leaves it as it is. */
@@ -143,11 +150,11 @@ const SETTLE_TRIES = 3
  * it is, and nothing is unlisted. Live at generation g: index g first, then mark g listed; on `cap`, nothing is marked.
  * The prepare answers stale either way: the caller reads the connection again.
  */
-async function settleMovedRecord(deps: ConnectionGatewayDeps, object: ConnectionObjectStub, accountId: string, slug: string, generation: number): Promise<HubResult<never>> {
+async function settleMovedRecord(deps: ConnectionGatewayDeps, object: ConnectionObjectStub, accountId: string, slug: string, generation: number, as: string): Promise<HubResult<never>> {
   /** The highest generation this prepare has indexed: its own, then each moved record's it added. */
   let upTo = generation
   for (let attempt = 0; attempt < SETTLE_TRIES; attempt++) {
-    const now = await settledAnswer(object.getConnection(accountId))
+    const now = await settledAnswer(object.getConnection(accountId, as))
     if (!now.ok) {
       if (now.error.code !== 'unknown_tool') return now
       const unlisted = await settledAnswer(deps.index().indexRemove(accountId, upTo))
@@ -165,7 +172,7 @@ async function settleMovedRecord(deps: ConnectionGatewayDeps, object: Connection
   }
   // Out of tries: the last pass may have re-added an entry for a record a whole remove took out meanwhile, so the record
   // is read once more. Gone: unlisted up to the highest generation indexed. Another refusal: answered as it is.
-  const last = await settledAnswer(object.getConnection(accountId))
+  const last = await settledAnswer(object.getConnection(accountId, as))
   if (!last.ok) {
     if (last.error.code !== 'unknown_tool') return last
     const unlisted = await settledAnswer(deps.index().indexRemove(accountId, upTo))
@@ -180,18 +187,22 @@ async function settleMovedRecord(deps: ConnectionGatewayDeps, object: Connection
 export async function getConnection(deps: ConnectionGatewayDeps, scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<ConnectionView>> {
   const r = refusal(scope, ConnectionRefRequestSchema, req)
   if (!r.ok) return r.error
-  return settledAnswer(deps.object(r.req.accountId).getConnection(r.req.accountId))
+  return settledAnswer(deps.object(r.req.accountId).getConnection(r.req.accountId, r.req.actor.memberId))
 }
 
 /** Route 163: the settings, against the `policyRev` last read. */
 export async function updateConnection(deps: ConnectionGatewayDeps, scope: CallerScope, req: UpdateConnectionRequest): Promise<HubResult<ConnectionView>> {
   const r = refusal(scope, UpdateConnectionRequestSchema, req)
   if (!r.ok) return r.error
-  const { accountId, ifRev, settings } = r.req
-  return settledAnswer(deps.object(accountId).updateConnection({ accountId, ifRev, ...(settings !== undefined ? { settings } : {}) }))
+  const { accountId, ifRev, settings, actor } = r.req
+  return settledAnswer(deps.object(accountId).updateConnection({ accountId, ifRev, ...(settings !== undefined ? { settings } : {}), as: actor.memberId }))
 }
 
-/** Route 171: revokes what it can and tombstones the record, then takes the index entry out. */
+/**
+ * Route 171: revokes what it can and tombstones the record, then takes the index entry out. Any Admin, a personal
+ * connection's included: a remove only takes away (no read, no call, no credential), and a connection whose owner left
+ * must still be removable.
+ */
 export async function removeConnection(deps: ConnectionGatewayDeps, scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ revoked: boolean }>> {
   const r = refusal(scope, ConnectionRefRequestSchema, req)
   if (!r.ok) return r.error
@@ -290,10 +301,14 @@ export async function applyConnectionDefaults(deps: ConnectionGatewayDeps, scope
   return r.ok ? deps.hooks.applyConnectionDefaults({ deps }, r.req) : r.error
 }
 
-/** Every confirmed `write` tool of every live, unpaused connection (`methodHooks.listWriteTools`). */
+/**
+ * Every confirmed `write` tool of every live, unpaused connection the scope's `actingMemberId` may use
+ * (`methodHooks.listWriteTools`): a personal connection's for its owner only; with none, everyone's only.
+ */
 export async function listWriteTools(deps: ConnectionGatewayDeps, scope: CallerScope): Promise<HubResult<WriteToolInfo[]>> {
-  if (!serverScope(scope)) return err('invalid_args', 'scope')
-  return deps.hooks.listWriteTools({ deps })
+  const parsed = CallerScopeSchema.safeParse(scope)
+  if (!parsed.success || parsed.data.kind !== 'server') return err('invalid_args', 'scope')
+  return deps.hooks.listWriteTools({ deps }, parsed.data.actingMemberId)
 }
 
 // ---- The walks of the index (ServerGateway, index/index.ts) ----

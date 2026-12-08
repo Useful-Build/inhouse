@@ -32,7 +32,7 @@ import { safeError } from '../../safe-error.ts'
 import { CHAT_KEPT, lapseStmts, SHOP_KEPT, whyRefused } from '../claim.ts'
 import type { ClaimRefusal } from '../claim.ts'
 import type { DispatchDeps } from '../dispatch.ts'
-import { expectOf, outcomeOf, partialJson, requestArgs, startCall, THROTTLE_WAIT_MS } from '../hub-call.ts'
+import { actingOf, expectOf, outcomeOf, partialJson, requestArgs, startCall, THROTTLE_WAIT_MS } from '../hub-call.ts'
 import type { SendOutcome } from '../hub-call.ts'
 import { notifyAll } from '../notify.ts'
 import { actionLine, both, butNot, newActionId, releaseUseWhere, stamped, unreleasedUse } from '../sql.ts'
@@ -119,6 +119,7 @@ export function itemRequest(batch: OutboxActionRow, item: OutboxItemRow): WriteR
     args: requestArgs(batch.operation, scope, JSON.parse(item.args_json) as Record<string, unknown>),
     item: { n: item.n, of: batch.approved_upto },
     idempotencyKey: `${batch.id}:${item.n}`,
+    ...actingOf(batch),
   }
 }
 

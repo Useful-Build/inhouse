@@ -45,8 +45,10 @@ const WriteToolsAnswer = z.discriminatedUnion('ok', [
 /** The hub's confirmed write tools now, by connection (module header). */
 export async function hubWriteTools(d: {
   connect: Pick<ConnectGateway, 'listWriteTools'>; db: D1Database; requestId: string; log(e: Record<string, unknown>): void
+  /** The run's acting member (routines/acting.ts): the hub lists their personal connections' writes, no one else's. Null: none. */
+  actingMemberId: string | null
 }): Promise<ConnectionWriteTools[]> {
-  const scope: CallerScope = { kind: 'server', job: 'actions.write_tools', requestId: d.requestId }
+  const scope: CallerScope = { kind: 'server', job: 'actions.write_tools', requestId: d.requestId, ...(d.actingMemberId !== null ? { actingMemberId: d.actingMemberId } : {}) }
   let raw: unknown
   try {
     raw = await settledAnswer(d.connect.listWriteTools(scope))

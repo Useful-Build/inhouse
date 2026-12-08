@@ -12,7 +12,7 @@ import { endpointWithSettings } from '../connections/settings'
 import { guardedSender } from '../connections/send'
 import { completeSignIn, failSignIn, signInItemOf } from '../oauth/flow'
 import { ConnectReturnSchema } from '../index/schemas'
-import { bindingOf, checkRecord, connectTimeOf, checkTransition, isStoredConnection, upgraded, preparedRecord, sameBinding, summaryOf, tombstoneOf, viewOf, withoutCredential, withPolicy, type ConnectionRecord, type ConnectionTombstone, type StoredConnection } from '../connections/record'
+import { bindingOf, checkRecord, connectTimeOf, checkTransition, isStoredConnection, mayUse, upgraded, preparedRecord, sameBinding, summaryOf, tombstoneOf, viewOf, withoutCredential, withPolicy, type ConnectionRecord, type ConnectionTombstone, type StoredConnection } from '../connections/record'
 import type { ConnectionBindingInput, ConnectionDestinations, ConnectionState, ConnectionSummary, ConnectionView } from '../index/contract'
 import { isConnectionAccount, RECORD, instant } from './core-shared'
 import { isSlackConnection } from '../connectors/slack/connection'
@@ -139,20 +139,23 @@ export class SignInCoreConnections extends SignInCoreRecord {
   /**
    * Route 161's object half: a new record (untrusted, no credential, the first generation after any abandoned prepare).
    * The same request on a record that already exists answers it again (so a prepare that crashed before its index write
-   * can be retried); another request is refused. A removed slug is never prepared again.
+   * can be retried); another request (another binding, or another owner) is refused. A removed slug is never prepared
+   * again. `personal`: the preparing member is its `owner`.
    */
-  async prepareConnection(req: { accountId: string; slug: string; binding: ConnectionBindingInput; memberId: string }): Promise<HubResult<{ view: ConnectionView; fresh: boolean }>> {
+  async prepareConnection(req: { accountId: string; slug: string; binding: ConnectionBindingInput; memberId: string; personal?: boolean }): Promise<HubResult<{ view: ConnectionView; fresh: boolean }>> {
     if (typeof req !== 'object' || req === null || !isConnectionAccount(req.accountId) || req.accountId !== `mcp:${req.slug}`) return err('invalid_args', 'accountId')
     if (typeof req.memberId !== 'string' || req.memberId.length === 0) return err('invalid_args')
+    if (req.personal !== undefined && typeof req.personal !== 'boolean') return err('invalid_args', 'personal')
     if (this.#holdsOtherRecord()) return err('invalid_args', 'account')
+    const owner = req.personal === true ? req.memberId : undefined
     const stored = this.#stored(req.accountId)
     if (stored && !stored.removed) {
       const asked = bindingOf(req.binding)
-      const same = sameBinding(stored.binding, asked) && JSON.stringify(stored.binding.settings) === JSON.stringify(asked.settings)
+      const same = sameBinding(stored.binding, asked) && JSON.stringify(stored.binding.settings) === JSON.stringify(asked.settings) && stored.owner === owner
       return same ? ok({ view: viewOf(stored), fresh: false }) : err('invalid_args', 'exists')
     }
     if (stored?.removed && stored.reason === 'removed') return err('invalid_args', 'slug_removed')
-    const r = preparedRecord({ slug: req.slug, input: req.binding, memberId: req.memberId, nowMs: this.d.now(), after: stored })
+    const r = preparedRecord({ slug: req.slug, input: req.binding, memberId: req.memberId, nowMs: this.d.now(), after: stored, ...(owner !== undefined ? { owner } : {}) })
     this.#putConnection(r)
     return ok({ view: viewOf(r), fresh: true })
   }
@@ -179,9 +182,10 @@ export class SignInCoreConnections extends SignInCoreRecord {
     return ok({ abandoned: true })
   }
 
-  async getConnection(accountId: string): Promise<HubResult<ConnectionView>> {
+  /** Route 162's object half. A personal connection answers its owner only; to anyone else it is not there. */
+  async getConnection(accountId: string, as?: string): Promise<HubResult<ConnectionView>> {
     const r = this.#connection(accountId)
-    return r ? ok(viewOf(r)) : err('unknown_tool')
+    return r && mayUse(r, as) ? ok(viewOf(r)) : err('unknown_tool')
   }
 
   async connectionSummary(accountId: string): Promise<HubResult<ConnectionSummary>> {
@@ -189,11 +193,11 @@ export class SignInCoreConnections extends SignInCoreRecord {
     return r ? ok(summaryOf(r)) : err('unknown_tool')
   }
 
-  /** Route 163's object half: against the `policyRev` the caller last read; any change bumps it. */
-  async updateConnection(req: { accountId: string; ifRev: number; settings?: Record<string, string> }): Promise<HubResult<ConnectionView>> {
+  /** Route 163's object half: against the `policyRev` the caller last read; any change bumps it. A personal one: its owner only. */
+  async updateConnection(req: { accountId: string; ifRev: number; settings?: Record<string, string>; as?: string }): Promise<HubResult<ConnectionView>> {
     if (typeof req !== 'object' || req === null) return err('invalid_args')
     const r = this.#connection(req.accountId)
-    if (!r) return err('unknown_tool')
+    if (!r || !mayUse(r, req.as)) return err('unknown_tool')
     if (r.policyRev !== req.ifRev) return err('connect_stale', 'ifRev')
     // A built connector has no known-server settings (prepare refuses them too, gateway.ts): none are taken later either.
     if (r.binding.transport === 'connector' && req.settings !== undefined && Object.keys(req.settings).length > 0) return err('invalid_args', 'settings')
@@ -255,10 +259,10 @@ export class SignInCoreConnections extends SignInCoreRecord {
     }
   }
 
-  /** Disconnect (route 72) on a connection: every credential dropped, a new generation, back to waiting for one. */
-  protected async disconnectConnection(accountId: string): Promise<HubResult<{ generation: number; revoked: boolean }>> {
+  /** Disconnect (route 72) on a connection: every credential dropped, a new generation, back to waiting for one. Only its owner's, for a personal one. */
+  protected async disconnectConnection(accountId: string, as?: string): Promise<HubResult<{ generation: number; revoked: boolean }>> {
     const r = this.#connection(accountId)
-    if (!r) return err('unknown_tool')
+    if (!r || !mayUse(r, as)) return err('unknown_tool')
     const captured = { key: r.key, client: r.client, token: r.token, refresh: r.refresh }
     const next = withoutCredential(r)
     this.#putConnection(next)
@@ -266,10 +270,10 @@ export class SignInCoreConnections extends SignInCoreRecord {
     return ok({ generation: next.generation, revoked: held ? await this.#revokeCaptured(accountId, r, captured) : true })
   }
 
-  /** Pause (route 71) on a connection: a policy change, so `policyRev` rises and any call in flight stops. */
-  protected async pauseConnection(accountId: string, paused: boolean): Promise<HubResult<{ paused: boolean }>> {
+  /** Pause (route 71) on a connection: a policy change, so `policyRev` rises and any call in flight stops. Only its owner's, for a personal one. */
+  protected async pauseConnection(accountId: string, paused: boolean, as?: string): Promise<HubResult<{ paused: boolean }>> {
     const r = this.#connection(accountId)
-    if (!r) return err('unknown_tool')
+    if (!r || !mayUse(r, as)) return err('unknown_tool')
     const next = withPolicy(r, { paused })
     if (next !== r) this.#putConnection(next)
     return ok({ paused })
@@ -307,6 +311,12 @@ export class SignInCoreConnections extends SignInCoreRecord {
     return ok({ kid: stale?.kid ?? ring.ring.current, changed })
   }
 
+  /** A personal connection someone other than `as` asked about: answered as if it weren't there. */
+  protected connectionHiddenFrom(accountId: string, as: string | undefined): boolean {
+    const r = this.#connection(accountId)
+    return r !== null && !mayUse(r, as)
+  }
+
   /** A connection's AccountStatus: its state in H0's four words, and `kind: 'mcp_runtime'`. */
   protected connectionStatus(accountId: string): HubResult<AccountStatus> {
     if (this.#holdsOtherRecord()) return err('internal')
@@ -332,11 +342,15 @@ export class SignInCoreConnections extends SignInCoreRecord {
 
   // ---------- open-tools T3b: the brand's Slack connection (connectors/slack/connection.ts) ----------
 
-  /** The live record when this connection is bound to Slack's endpoint, else null (none, a tombstone, another server). */
+  /**
+   * The live record when this connection is bound to Slack's endpoint, else null (none, a tombstone, another server). A
+   * personal connection is never the brand's Slack: its sign-in is one person's, so the brand's notices and posts never
+   * go out on it.
+   */
   protected slackRecord(accountId: string): ConnectionRecord | null {
     if (!isConnectionAccount(accountId) || this.#holdsOtherRecord()) return null
     const r = this.#connection(accountId)
-    return r !== null && isSlackConnection(r) ? r : null
+    return r !== null && r.owner === undefined && isSlackConnection(r) ? r : null
   }
 
   /**
@@ -415,19 +429,27 @@ export class SignInCoreConnections extends SignInCoreRecord {
     return runConnectionCall(this.#callHost(accountId), req)
   }
 
-  /** An operation a later package runs inside this object (connections/hooks.ts `objectOps`); `not_built` until one does. */
-  async connectionOp(accountId: string, op: string, req: unknown): Promise<HubResult<unknown>> {
+  /**
+   * An operation a later package runs inside this object (connections/hooks.ts `objectOps`); `not_built` until one does.
+   * `as`: the member it acts for (a run's acting member, or the Admin who manages). Every operation (a list, a read, a
+   * write, a confirm, a sign-in, a key, a trust flip, a check) on a personal connection runs only for its owner; to
+   * anyone else, a system routine's run included, the connection is not there (`unknown_tool`), before the operation
+   * runs. The operation's own calls check it again at their start (call.ts).
+   */
+  async connectionOp(accountId: string, op: string, req: unknown, as?: string): Promise<HubResult<unknown>> {
     if (!isConnectionAccount(accountId) || typeof op !== 'string') return err('invalid_args')
+    if (as !== undefined && typeof as !== 'string') return err('invalid_args', 'as')
     const ops = this.d.objectOps ?? defaultObjectOps
     const fn = Object.hasOwn(ops, op) ? ops[op] : undefined
     if (!fn) return err('not_built', /^[a-zA-Z]{1,40}$/.test(op) ? op : undefined)
     // Unusable until its prepare listed it (#733): no credential or trust lands on a record the index can't see.
     const r = this.#connection(accountId)
-    if (!r) return err('unknown_tool')
+    if (!r || !mayUse(r, as)) return err('unknown_tool')
     if (!r.listed) return err('not_configured', 'unlisted')
     const host = this.#callHost(accountId)
     return fn({
       accountId,
+      ...(as !== undefined ? { as } : {}),
       read: host.read,
       commit: (fence, change) => this.#commit(accountId, fence, change, 'op'),
       now: host.now,

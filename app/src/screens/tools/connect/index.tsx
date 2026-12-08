@@ -10,7 +10,7 @@ import { useUi } from '../../../state/store'
 import { Button, EmptyState, Icon, Page, PageHeader } from '../../../ui'
 import { catalogEntryFor, listedCatalog } from '../../../../shared/catalog'
 import type { CatalogEntry } from '../../../../shared/catalog'
-import { AddressStep } from './AddressStep'
+import { AddressStep, WhoUsesIt } from './AddressStep'
 import { CatalogGrid } from './CatalogGrid'
 import { ConnectedStep } from './ConnectedStep'
 import { AppBody, ConnectorBody, Details, KeyBody, OpenBody, SignInBody } from './FoundStep'
@@ -20,9 +20,9 @@ import { NoticeCard } from './NoticeCard'
 import { DefaultsReview, ReviewStep } from './ReviewStep'
 import {
   DEFAULT_KEY_PLACE, STEP_IDS, confirmTools, countModes, countsLine, defaultTools, detailsOk, firstConnect, foundOf, hostOf, idOfSlug, nameOfHost, parseAddress, settingsFor, shortAddress, signInHost,
-  slugOfName, startMarks, stepOfState,
+  slugOfName, startMarks, stepOfState, WHO_SUMMARY,
 } from './flow'
-import type { Found, ModeCounts, StepId } from './flow'
+import type { Found, ModeCounts, StepId, WhoUses } from './flow'
 import { leaveFor } from './leave'
 import { forgetPending, rememberPending } from './pending'
 import { needsClient, noticeOf, noticeOfReason } from './words'
@@ -54,6 +54,7 @@ export function ConnectTool() {
   const [name, setName] = useState('')
   const [about, setAbout] = useState('')
   const [place, setPlace] = useState<{ header: string; prefix: string }>({ ...DEFAULT_KEY_PLACE })
+  const [who, setWho] = useState<WhoUses>('everyone')
   const [conn, setConn] = useState<ConnectionDetail | null>(null)
   const [snap, setSnap] = useState<ConnectionToolsAnswer | null>(null)
   const [start, setStart] = useState<Record<string, boolean>>({})
@@ -84,6 +85,7 @@ export function ConnectTool() {
     setNeedsApp(false)
     setChecked(null); setConn(null); setSnap(null); setStart({}); setMarks({}); setNotice(null); setBusy(null); setDone(null); setRereview(false); setAddressError(null)
     setPlace({ ...DEFAULT_KEY_PLACE })
+    setWho('everyone')
   }
 
   /** Reads the stored snapshot for the review; a connection already live reads it to count what was confirmed. True when it was read. */
@@ -171,7 +173,7 @@ export function ConnectTool() {
       : { transport: 'https', path: kind === 'open' ? 'none' : kind === 'key' ? 'key' : 'signin', destinations: found.detect.destinations, ...(kind === 'key' ? { key: { header: place.header.trim(), prefix: place.prefix } } : {}), settings }
     setBusy('prepare')
     try {
-      const c = await agent.connections.prepare({ slug, name: nm.trim(), about: ab.trim(), binding })
+      const c = await agent.connections.prepare({ slug, name: nm.trim(), about: ab.trim(), binding, ...(who === 'me' ? { personal: true } : {}) })
       if (alive.current) void agent.retry('tools') // the Tools list shows it now
       return alive.current ? c : null
     } catch (e) {
@@ -349,13 +351,14 @@ export function ConnectTool() {
     <Page className="pt-4.5">
       {back}
       <PageHeader className="mt-4" title={shownName !== null && shownName !== '' ? `Connect ${shownName}` : 'Connect a tool'} />
-      {conn === null && checked === null && <CatalogGrid entries={listedCatalog()} busy={working} onConnect={connectCatalog} />}
+      {conn === null && checked === null && <CatalogGrid entries={listedCatalog()} busy={working} onConnect={connectCatalog} who={who} />}
       <Ladder>
         <Step id="address" n={1} state={stateOf('address')} title="Address"
-          summary={<span className="font-mono text-sm">{shortAddress(mcp ?? address)}</span>}
+          summary={<><span className="font-mono text-sm">{shortAddress(mcp ?? address)}</span>{' · '}{conn?.personal || (conn === null && who === 'me') ? WHO_SUMMARY.me : WHO_SUMMARY.everyone}</>}
           aside={conn === null && checked !== null ? <Button variant="ghost" size="sm" disabled={working} onClick={() => { setChecked(null); setNotice(null) }}>Change</Button> : undefined}>
           <AddressStep value={address} onChange={v => { setAddress(v); setAddressError(null) }} onCheck={() => { void check() }} checking={busy === 'detect'}
             host={asked.ok ? hostOf(asked.url) : null} error={addressError} />
+          {conn === null && <WhoUsesIt value={who} onChange={setWho} />}
           {here('address')}
         </Step>
 

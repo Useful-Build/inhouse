@@ -25,7 +25,7 @@ type HubTool = HubConnection['tools'][number]
 const tool = (s: string, name: string, over: Partial<HubTool> = {}): HubTool => ({ name, hubName: `${s}_${name}`, defHash: H1, mode: 'new', hidden: null, ...over })
 const conn = (s: string, tools: HubTool[], over: Partial<HubConnection> = {}): HubConnection => ({
   accountId: `mcp:${s}`, slug: s, generation: 1, policyRev: 1, transport: 'https', path: 'none', connector: null, trusted: false,
-  paused: false, state: 'needs_review', list: { fetchedAtMs: T - 5, ttlMs: 60_000, complete: true }, tools, ...over,
+  paused: false, state: 'needs_review', list: { fetchedAtMs: T - 5, ttlMs: 60_000, complete: true }, tools, owner: null, ...over,
 })
 const hubOf = (answer: unknown) => ({ listConnections: async (_scope: CallerScope) => answer as HubResult<never> })
 const sync = (value: unknown[], nowMs = T, extra: Partial<Parameters<typeof syncConnections>[0]> = {}) =>

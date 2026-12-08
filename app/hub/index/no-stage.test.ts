@@ -42,7 +42,7 @@ function readyDeps(s: SlackWorld): ReadyGatewayDeps {
     isReady: async () => ({ ready: true }),
     shopifyFor: () => ({ graphql: async () => ok({ data: null }) }),
     nowMs: () => s.w.clock.ms,
-    connections: connectionReads(s.w.deps()),
+    connections: connectionReads(s.w.deps(), undefined),
   }
 }
 

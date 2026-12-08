@@ -83,7 +83,7 @@ function gateway(o: { shopify?: ScriptClient; modules?: readonly HubConnector[] 
     shopifyFor: () => o.shopify ?? { graphql: async () => ok({ data: null }) },
     nowMs: () => w.clock.ms,
     isReady: async () => ({ ready: true }),
-    connections: connectionReads(w.deps()),
+    connections: connectionReads(w.deps(), undefined),
   }
 }
 const apiFor = (deps: ReadyGatewayDeps, shopify?: ScriptClient) => new ScriptApi(shopify ?? deps.shopifyFor(deps.registry.modules[0]!), '2026-10', {}, scriptTools(deps, run))

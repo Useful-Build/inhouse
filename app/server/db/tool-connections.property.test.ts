@@ -26,7 +26,7 @@ const row = (s: string, r: { generation: number; policyRev: number; fetchedAtMs:
 const incoming = (s: string, c: { generation: number; policyRev: number; fetchedAtMs: number | null }): HubConnection => ({
   accountId: `mcp:${s}`, slug: s, generation: c.generation, policyRev: c.policyRev, transport: 'https', path: 'none', connector: null,
   trusted: false, paused: false, state: 'needs_review',
-  list: c.fetchedAtMs === null ? null : { fetchedAtMs: c.fetchedAtMs, ttlMs: 60_000, complete: true }, tools: [],
+  list: c.fetchedAtMs === null ? null : { fetchedAtMs: c.fetchedAtMs, ttlMs: 60_000, complete: true }, tools: [], owner: null,
 })
 
 describe('copyRefused matches the SQL guard (#783)', () => {

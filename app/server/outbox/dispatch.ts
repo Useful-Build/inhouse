@@ -25,7 +25,7 @@ import type { DueTask, TaskContext, TaskHandler, TaskResult } from '../do/brand-
 import { safeError } from '../safe-error.ts'
 import { sendBatch } from './batch/send.ts'
 import { claimStmt, lapseStmts, whyRefused } from './claim.ts'
-import { expectOf, outcomeOf, partialJson, requestArgs, startCall } from './hub-call.ts'
+import { actingOf, expectOf, outcomeOf, partialJson, requestArgs, startCall } from './hub-call.ts'
 import type { SendOutcome } from './hub-call.ts'
 import { notifyAll, outboxNotifier } from './notify.ts'
 import type { OutboxNotice, OutboxNotifier } from './notify.ts'
@@ -75,6 +75,7 @@ export function writeRequest(row: OutboxActionRow, requestId: string): WriteRequ
     operation: row.operation,
     args: requestArgs(row.operation, scope, args),
     idempotencyKey: `${row.id}:1`,
+    ...actingOf(row),
   }
 }
 

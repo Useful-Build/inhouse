@@ -39,7 +39,7 @@ const viewOf = (s: string, over: Partial<ConnectionView> = {}): ConnectionView =
   accountId: `mcp:${s}`, slug: s, generation: 1, policyRev: 1, transport: 'https', path: 'none', connector: null,
   destinations: { mcp: `https://${s}.example.com/mcp`, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null },
   era: null, settings: {}, trusted: false, paused: false, state: 'live',
-  list: { fetchedAtMs: T - 1000, ttlMs: 60_000, complete: true }, ...over,
+  list: { fetchedAtMs: T - 1000, ttlMs: 60_000, complete: true }, owner: null, ...over,
 })
 const toolsOf = (s: string): HubTool[] => [
   { name: 'notes_read', hubName: `${s}_notes_read`, defHash: H('a'), mode: 'new', hidden: null },
@@ -122,9 +122,9 @@ const WRITE_ON = [{ name: 'notes_read', defHash: H('a'), mode: 'read' as const }
 
 /** The turn's prompt over this D1. The accounts read is stubbed (none connected). */
 const turnPrompt = (): Promise<{ actions?: boolean; text: string }> => {
-  // The hub lists a write tool now, so the prompt's connected-write line follows the copy.
-  const hub = { listWriteTools: async () => ({ ok: true, value: [{ accountId: 'mcp:notes', name: 'notes_write', hubName: 'notes_notes_write', description: 'Write.', inputSchema: { type: 'object' }, defHash: 'b'.repeat(64), generation: 1, policyRev: 1, trusted: false, mode: 'ask' as const }] }) }
-  const deps: TurnPromptDeps = { ...turnPromptDeps({ DB: db, HUB_CONNECT: hub }), gateway: { listAccounts: async () => ({ ok: true, value: [] }) } }
+  // The hub lists a write tool now, so the prompt's connected-write line follows the copy; every connection is everyone's.
+  const hub = { listConnections: async () => ({ ok: true, value: (await db.prepare('SELECT account_id FROM tool_connections').all<{ account_id: string }>()).results.map(r => ({ accountId: r.account_id, owner: null })) }), listWriteTools: async () => ({ ok: true, value: [{ accountId: 'mcp:notes', name: 'notes_write', hubName: 'notes_notes_write', description: 'Write.', inputSchema: { type: 'object' }, defHash: 'b'.repeat(64), generation: 1, policyRev: 1, trusted: false, mode: 'ask' as const }] }) }
+  const deps: TurnPromptDeps = { ...turnPromptDeps({ DB: db, HUB_CONNECT: hub }, null), gateway: { listAccounts: async () => ({ ok: true, value: [] }) } }
   return turnSystemPrompt(deps, 't_copy_sync')
 }
 const toolRows = async (id: string) =>

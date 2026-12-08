@@ -169,8 +169,8 @@ export class FakeBrandAgentRpc implements BrandAgentRpc {
   }
   /** Stage 1 M4-W2: the hub's confirmed write tools, as a test sets them. */
   writeToolsAnswer: ConnectionWriteTools[] = []
-  async writeTools(): Promise<ConnectionWriteTools[]> {
-    this.log('writeTools')
+  async writeTools(actingMemberId: string | null): Promise<ConnectionWriteTools[]> {
+    this.log('writeTools', actingMemberId)
     return structuredClone(this.writeToolsAnswer)
   }
 }

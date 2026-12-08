@@ -285,7 +285,7 @@ export class AgentCoreStart extends AgentCoreState {
     if (typeof this.d.systemPrompt === 'string') systemPrompt = this.d.systemPrompt
     else {
       try {
-        const built = await this.d.systemPrompt(turnId, { fetch: webFetchOf(t.web_fetch_json), fetchOn: t.web_fetch_on !== 'off', search: t.web_search === 'on' })
+        const built = await this.d.systemPrompt(turnId, { fetch: webFetchOf(t.web_fetch_json), fetchOn: t.web_fetch_on !== 'off', search: t.web_search === 'on' }, { ownerId: t.owner_id, chatId: t.chat_id })
         systemPrompt = built.text
         promptVersion = built.version
         promptApps = built.apps === undefined || built.apps === null ? null : JSON.stringify(built.apps)
