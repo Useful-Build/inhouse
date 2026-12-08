@@ -32,8 +32,8 @@ const parts: ApiParts = {
 
 // The paths Access lets through without a sign-in (a Bypass app each, set by the ops repo) are open with everything
 // under them, as an Access path covers its sub-paths. Access matches case-insensitively and the assets binding
-// percent-decodes the path, so /OAUTH/CLIENT.JSON/x and /oauth/client.json%2Fx are open and routable too. The check
-// therefore reads the decoded, lowercased path. Under an open path, and on any other spelling of one, only a 404
+// percent-decodes the path and collapses repeated slashes, so /OAUTH/CLIENT.JSON/x and /oauth/client.json%2Fx are open and routable too. The check
+// therefore reads the decoded, lowercased, slash-collapsed path. Under an open path, and on any other spelling of one, only a 404
 // answers: the config's `run_worker_first` sends every path with a dot here (each open path has one, and so does every
 // spelling of it), so the single-page fallback (the app's page) is never served past Access. The exact paths
 // themselves are the client ID page and the static script.
@@ -43,7 +43,8 @@ const OPEN_PATHS = ['/oauth/client.json', '/diagram-frame.js']
 function pastOpenPath(pathname: string): boolean {
   let decoded: string
   try { decoded = decodeURIComponent(pathname) } catch { return true }
-  const p = decoded.toLowerCase()
+  // The assets binding collapses repeated slashes, so `//oauth/client.json/x` is `/oauth/client.json/x` there.
+  const p = decoded.toLowerCase().replace(/\/+/g, '/')
   return OPEN_PATHS.some(o => p.startsWith(`${o}/`) || (p === o && pathname !== o))
 }
 

@@ -37,6 +37,9 @@ describe('under an open path', () => {
     '/oauth/client.json%2Fx', '/oauth/client.json%2fx', '/oauth/client.json%2F', '/diagram-frame.js%2Fx/y', '/diagram-frame.js%2F..%2Fx',
     '/oauth/client%2Ejson/x', '/oauth/client%2ejson/x', '/OAUTH/CLIENT%2EJSON%2Fx', '/oauth%2Fclient.json/x', '/%6Fauth/client.json/x',
     '/diagram-frame%2Ejs', '/diagram%2Dframe.js/x', '/oauth/client%2Ejson',
+    // Repeated slashes: the assets binding collapses them, so these are the open paths, or under them, there.
+    '/oauth//client.json', '//oauth/client.json', '//oauth/client.json/x', '/oauth/client.json//x', '//diagram-frame.js/x',
+    '//diagram-frame.js', '///OAUTH//CLIENT.JSON/x', '/oauth%2F/client.json',
   ]
   it('answers an empty 404 with the security headers for every method, never the assets binding', async () => {
     for (const path of UNDER) {
@@ -93,7 +96,7 @@ describe('the open paths themselves, and their neighbours', () => {
     for (const path of [
       '/diagram-frame.js', '/diagram-frame.js?d=1', '/diagram-frame.jsx', '/diagram-frame.js.map', '/oauth/client.jsonx', '/oauth/x',
       // Any other path with a dot now reaches the Worker too (run_worker_first's `/*.*`): it still gets the assets binding.
-      '/OAUTH/CLIENT.JSONX', '/Diagram-Frame.js.map', '/oauth//client.json', '/x/oauth/client.json/y', '/index.html', '/wp-login.php',
+      '/OAUTH/CLIENT.JSONX', '/Diagram-Frame.js.map', '/x/oauth/client.json/y', '/index.html', '/wp-login.php',
       // The app's page and its routes (served before the Worker in a deployment; handed on if one ever reaches it).
       '/', '/chat',
     ]) {
