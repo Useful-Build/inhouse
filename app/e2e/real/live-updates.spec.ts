@@ -1,6 +1,7 @@
 // Live updates in the browser, on the test build: what one tab, another device or the agent changes shows on an open
 // page with no reload. Every test marks its pages when they have loaded and checks the mark at the end: a page that got
-// its new rows by loading again (a reload, a navigation) fails. The two tests that run a turn need a container
+// its new rows by loading again (a reload, a navigation) fails. Each change is made only once the page has its first
+// read and an open socket, so it can only arrive by a notice. The two tests that run a turn need a container
 // (`needsContainer()`), so they run on the per-PR deployment.
 // It would fail if:
 //  - a limit an Admin switches in one tab stays as it was in their other tab (the page keeps its own copy of the list,
@@ -8,7 +9,7 @@
 //  - a chat the person starts on another device doesn't join their open sidebar;
 //  - a routine the agent makes in a chat doesn't appear on an open Routines page;
 //  - an answer given after the asking run has ended starts a turn the open chat never shows.
-import type { Page } from '@playwright/test'
+import type { BrowserContext, Page } from '@playwright/test'
 import { QUESTION_ASKED, QUESTION_REPLY } from '../../test/scripted-model/scenarios/questions.ts'
 import { ROUTINE_CREATE_INPUT } from '../../test/scripted-model/scenarios.ts'
 import { createChat, needsContainer, send } from '../api/chat-kit.ts'
@@ -24,6 +25,23 @@ const main = (page: Page) => page.getByRole('main')
 const mark = (page: Page) => page.evaluate(() => { (window as unknown as { liveMark?: true }).liveMark = true })
 const sameLoad = (page: Page) => page.evaluate(() => (window as unknown as { liveMark?: true }).liveMark === true)
 
+/**
+ * Has each page of the context say when its chat socket opens (`listening`). A change made before that is told to no
+ * one in the tab, and the page's first reads may or may not hold it: a test that changed something at once would pass
+ * or fail by timing, and could pass with no live notice at all. So each test waits for the page's first read and for
+ * its socket, and only then changes something.
+ */
+const watchSocket = (context: BrowserContext) => context.addInitScript(() => {
+  const Native = window.WebSocket
+  window.WebSocket = class extends Native {
+    constructor(url: string | URL, protocols?: string | string[]) {
+      super(url, protocols)
+      this.addEventListener('open', () => { (window as unknown as { liveOpen?: true }).liveOpen = true })
+    }
+  }
+})
+const listening = (page: Page) => page.waitForFunction(() => (window as unknown as { liveOpen?: true }).liveOpen === true)
+
 test.describe('a change made in another tab', () => {
   const OP = 'shopify.draft_order.create'
   const TITLE = 'Create draft orders'
@@ -31,57 +49,71 @@ test.describe('a change made in another tab', () => {
   test.beforeEach(async ({ request }) => { await off(request) })
   test.afterEach(async ({ request }) => { await off(request) })
 
-  test("a limit an Admin switches on shows in their other tab, and the audit log open there gains the change's line", async ({ page, context }) => {
+  test("a limit an Admin switches on shows in their other tab, and the audit log open there gains the change's line", async ({ page, context, request }) => {
+    // A daily limit no earlier line of the log names: other specs switch this limit too, and their lines are in the log
+    // this page loads with. This test's own two lines are told from them by the number, so the counts below are exact.
+    const perDay = 1000 + Math.floor(Math.random() * 9000)
+    expect((await hook(request, { op: 'ceiling', operation: OP, enabled: false, perDayMax: perDay })).status).toBe(200)
+    await watchSocket(context)
     await signInAs(context, 'admin')
     const other = await context.newPage()
     await Promise.all([open(page, 'admin', '#/settings/team-ceiling'), open(other, 'admin', '#/settings/team-ceiling')])
     const switchOn = (p: Page) => main(p).locator(`[data-ceiling="${OP}"]`).getByRole('switch', { name: TITLE })
     await expect(switchOn(page)).not.toBeChecked()
     await expect(switchOn(other)).not.toBeChecked()
+    await listening(other)
     await mark(other)
 
     await switchOn(page).click()
     await expect(switchOn(page)).toBeChecked()
     await expect(switchOn(other)).toBeChecked()
 
-    // The other tab moves to the audit log (a hash route: the same load), which holds the line of the switch above.
+    // The other tab moves to the audit log (a hash route: the same load), which reads the line of the switch above as it
+    // opens (the log it loaded with is older than the switch).
     await other.evaluate(() => { location.hash = '#/settings/team-audit' })
     await expect(other.getByRole('heading', { level: 1, name: 'Audit log', exact: true })).toBeVisible()
-    const lines = main(other).getByText(/draft orders/i)
-    await expect(lines.first()).toBeVisible()
-    const before = await lines.count()
-    // Off again asks first; the line of that change joins the open log.
+    const lines = main(other).getByText(`up to ${perDay.toLocaleString('en-US')} a day`)
+    await expect(lines).toHaveCount(1)
+    // Off again asks first; the line of that change ("was on, up to ... a day") joins the open log.
     await switchOn(page).click()
     const ask = `Turn off “${TITLE}”?`
     await page.getByRole('dialog', { name: ask }).or(page.getByRole('alertdialog', { name: ask })).getByRole('button', { name: 'Turn off' }).click()
     await expect(switchOn(page)).not.toBeChecked()
-    await expect(lines).toHaveCount(before + 1)
+    await expect(lines).toHaveCount(2)
     expect(await sameLoad(other)).toBe(true)
     await other.close()
   })
 })
 
 test('a chat the person starts on another device joins their open sidebar', async ({ page, context, request }) => {
+  await watchSocket(context)
   await signInAs(context, 'dana')
-  await open(page, 'dana', '#/today')
-  const recent = page.getByRole('group', { name: 'Recent chats' })
-  await expect(page.getByRole('navigation').first()).toBeVisible()
-  await mark(page)
-  const title = `Live ${crypto.randomUUID().slice(0, 8)}`
-  const id = await createChat(request, dana, undefined, title)
+  // A chat from before the page opens: once the sidebar shows it, its first read is in, so the next chat can only
+  // arrive by a notice.
+  const earlier = `Live ${crypto.randomUUID().slice(0, 8)}`
+  const ids = [await createChat(request, dana, undefined, earlier)]
   try {
+    await open(page, 'dana', '#/today')
+    const recent = page.getByRole('group', { name: 'Recent chats' })
+    await expect(recent.getByText(earlier, { exact: true })).toBeVisible()
+    await listening(page)
+    await mark(page)
+    const title = `Live ${crypto.randomUUID().slice(0, 8)}`
+    ids.push(await createChat(request, dana, undefined, title))
     await expect(recent.getByText(title, { exact: true })).toBeVisible()
     expect(await sameLoad(page)).toBe(true)
+    // Deleted there, it leaves here too.
+    expect((await call(request, dana, 'POST', '/api/chats/delete', { json: { ids: [ids.pop()!] } })).status).toBe(200)
+    await expect(recent.getByText(title, { exact: true })).toHaveCount(0)
   } finally {
-    expect((await call(request, dana, 'POST', '/api/chats/delete', { json: { ids: [id] } })).status).toBe(200)
+    expect((await call(request, dana, 'POST', '/api/chats/delete', { json: { ids } })).status).toBe(200)
   }
-  // Deleted there, it leaves here too.
-  await expect(recent.getByText(title, { exact: true })).toHaveCount(0)
 })
 
 test('a routine the agent makes in a chat appears on an open Routines page', { tag: '@remote' }, async ({ page, context, request }) => {
   needsContainer()
   test.setTimeout(300_000)
+  await watchSocket(context)
   await signInAs(context, 'dana')
   await open(page, 'dana', '#/routines')
   await expect(page.getByRole('heading', { level: 1, name: 'Routines', exact: true })).toBeVisible()
@@ -89,6 +121,7 @@ test('a routine the agent makes in a chat appears on an open Routines page', { t
   const listed = async () => ((await call(request, dana, 'GET', '/api/routines')).json.routines as { id: string; name: string }[]).filter(r => r.name === ROUTINE_CREATE_INPUT.name).map(r => r.id)
   const had = await listed()
   await expect(rows).toHaveCount(had.length)
+  await listening(page)
   await mark(page)
 
   const chat = await createChat(request, dana)
@@ -107,9 +140,14 @@ test('a routine the agent makes in a chat appears on an open Routines page', { t
 test("an answer given after the asking run ended starts a turn the open chat shows as it's written", { tag: '@remote' }, async ({ page, context, request }) => {
   needsContainer()
   test.setTimeout(420_000)
-  const chat = await createChat(request, dana)
+  const title = `Live ${crypto.randomUUID().slice(0, 8)}`
+  const chat = await createChat(request, dana, undefined, title)
+  await watchSocket(context)
   await signInAs(context, 'dana')
   await open(page, 'dana', `#/chats/${chat}`)
+  // The chat is in the page's list and the socket is open: the run below is told to the page, not found by its first reads.
+  await expect(page.getByRole('group', { name: 'Recent chats' }).getByText(title, { exact: true })).toBeVisible()
+  await listening(page)
   await mark(page)
   // Asked from another device: the open chat follows the run it started, and shows the question.
   await send(request, dana, chat, 'scenario:question Should we restock?')
