@@ -71,9 +71,9 @@ test('Tools: pausing a tool and a disconnected tool change the count, the tool p
   await go(page, '#/tools')
   await expect(toolsCount(page)).toContainText('6 of 7')
   await expect(toolRow(page, 'Shopify')).toContainText('Access paused')
-  // The composer: Shopify isn't among the tools read, and the count agrees.
+  // The composer: Shopify isn't among the tools read, and the count agrees with Tools' (Larkdesk too).
   await side(page).getByRole('button', { name: 'New chat' }).click()
-  await expect(composerTools(page)).toHaveAccessibleName(/5 of 6 tools connected$/)
+  await expect(composerTools(page)).toHaveAccessibleName(/6 of 7 tools connected$/)
   await expect(composerTools(page)).not.toHaveAccessibleName(/Shopify/)
   await expect(page.locator('main')).not.toContainText('Connected to Shopify')
   await shot(page, 'tool-paused-composer')

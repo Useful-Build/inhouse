@@ -30,7 +30,7 @@
 import { z } from 'zod'
 import type { McpToolResult } from '../registry/registry'
 import { CONNECTION_CAPS } from '../index/contract'
-import { ConnectionKeyPlaceSchema, NEVER_SENT_HEADERS, ServerToolNameSchema, TRANSPORT_HEADERS } from '../index/schemas'
+import { ConnectionKeyPlaceSchema, NEVER_SENT_HEADERS, ServerToolNameSchema, TOOL_TEXT_MAX, TRANSPORT_HEADERS } from '../index/schemas'
 import { addressVerdict } from '../../server/egress/ip'
 import { neverSentHeader } from './headers'
 import { hostOf, staticRefusal } from './destinations'
@@ -301,7 +301,7 @@ export type ConnectorTool = { name: string; description: string; inputSchema: Re
 
 const ConnectorToolSchema = z.strictObject({
   name: ServerToolNameSchema,
-  description: z.string().max(1024),
+  description: z.string().max(TOOL_TEXT_MAX.description),
   inputSchema: z.record(z.string(), z.unknown()),
   mark: z.enum(['read', 'write']),
 })

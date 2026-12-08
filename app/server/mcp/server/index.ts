@@ -26,6 +26,8 @@ export interface McpScope {
   chatId: string
   runId: string
   turnId: string
+  /** The connections the person switched off for the run's message (the grant's). Absent: none. */
+  connectionsOff?: readonly string[]
 }
 
 export interface McpDeps {

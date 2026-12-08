@@ -113,6 +113,12 @@ describe('a refusal keeps its reason', () => {
       expect(e, reason).toMatchObject({ code: 'invalid', reason })
     }
   })
+  test('a refused prepare (an address the hub won\'t bind) keeps its reason, so the notice and Copy details can name it', async () => {
+    const s = server(400, { error: { code: 'invalid', reason: 'metadata_address_refused' } })
+    const e = await prepareConnection(s.transport, { slug: 'ledgerline', name: 'Ledgerline', about: '', binding: { transport: 'https', path: 'signin', destinations: DETECT.destinations, settings: {} } }).then(() => null, (x: unknown) => x)
+    expect(e).toBeInstanceOf(AgentError)
+    expect(e).toMatchObject({ code: 'invalid', reason: 'metadata_address_refused' })
+  })
   test('a route not built keeps its reason; a reason nobody listed is dropped to the bare code', async () => {
     const built = await startConnectionSignIn(server(503, { error: { code: 'unavailable', reason: 'not_built' } }).transport, 'mcp:ledgerline').then(() => null, (x: unknown) => x)
     expect(built).toMatchObject({ code: 'unavailable', reason: 'not_built' })

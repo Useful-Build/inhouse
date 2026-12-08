@@ -18,7 +18,7 @@ import type { McpManifest } from '../connectors/mcp/manifests/types'
 import { classOf, manifestOf } from './defaults'
 import { readToolsOf } from './read'
 import { preparedRecord, type ConnectionRecord } from './record'
-import { confirmed, readList, toolsOf, withDefaults, withList } from './snapshot'
+import { confirmed, readList, TOOL_BOUNDS, toolsOf, withDefaults, withList } from './snapshot'
 import { binding, ConnWorld, firstAdmin, server } from './testing/kit'
 import { writeToolsOf } from './write'
 
@@ -94,7 +94,7 @@ describe('defaults on connect', () => {
   )
 
   it('a tool the bounds rejected is left out: it isn\'t asked for, and stays as it was', async () => {
-    const r = await stored(fresh(), [tool('a', true), tool('big', true, 'x'.repeat(2000))])
+    const r = await stored(fresh(), [tool('a', true), tool('big', true, 'x'.repeat(TOOL_BOUNDS.description + 1))])
     expect(seen(r).tools.map(t => t.name)).toEqual(['a'])
     const out = applied(r, null)
     expect(out.record.tools.find(t => t.name === 'big')).toMatchObject({ mode: 'new', hidden: 'rejected', confirmedHash: null })
