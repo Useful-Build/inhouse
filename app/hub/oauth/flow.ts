@@ -115,7 +115,8 @@ export type ConnectionSignInItem = {
 }
 
 const AUTH_METHOD = z.enum(['client_secret_basic', 'client_secret_post', 'none'])
-const RegisteredSchema = z.strictObject({ issuer: z.string(), clientId: z.string().min(1), clientSecret: z.string().nullable(), authMethod: AUTH_METHOD, expiresAtMs: z.number().nullable() })
+/** `redirectUri`: the return address it was registered with (absent on registrations saved before it was kept). */
+const RegisteredSchema = z.strictObject({ issuer: z.string(), clientId: z.string().min(1), clientSecret: z.string().nullable(), authMethod: AUTH_METHOD, expiresAtMs: z.number().nullable(), redirectUri: z.string().optional() })
 const AppSchema = z.strictObject({ clientId: z.string().min(1), clientSecret: z.string().nullable() })
 /**
  * The `client` envelope's plaintext: a registration saved for one issuer, and the app an Admin registered by hand (written
@@ -574,8 +575,10 @@ async function chooseClient(ctx: ObjectOpContext, r0: ConnectionRecord, md: Auth
   const clients = await storedClients(ring, r0)
   if (clients === null) return err('key_unavailable')
   const reg = clients.registered
-  // 1. A registration saved for this issuer, unexpired.
-  if (reg !== null && reg.issuer === issuer && (reg.expiresAtMs === null || ctx.now() < reg.expiresAtMs - RENEW_MARGIN_MS)) {
+  // 1. A registration saved for this issuer, unexpired, made for today's return address (the brand's host can move;
+  // a login server checks the redirect against the registration, so an old one would fail at the authorize page).
+  const back0 = returnAddress(ctx.connectReturn())
+  if (reg !== null && reg.issuer === issuer && (reg.expiresAtMs === null || ctx.now() < reg.expiresAtMs - RENEW_MARGIN_MS) && (reg.redirectUri === undefined || reg.redirectUri === back0)) {
     return ok({ clientId: reg.clientId, source: 'saved', secret: reg.clientSecret, method: reg.authMethod })
   }
   // 2. Registration, unless the start is past it (our ID page was chosen, so there was none or it was refused). A
@@ -595,7 +598,7 @@ async function chooseClient(ctx: ObjectOpContext, r0: ConnectionRecord, md: Auth
         const secret = typeof got.client_secret === 'string' && got.client_secret.length > 0 ? got.client_secret : null
         if (!authMethod.success || (authMethod.data !== 'none' && secret === null)) return refuse('signin_refused')
         const expires = typeof got.client_secret_expires_at === 'number' && got.client_secret_expires_at > 0 ? got.client_secret_expires_at * 1000 : null
-        const next: StoredClients = { ...clients, registered: { issuer, clientId: got.client_id, clientSecret: secret, authMethod: authMethod.data, expiresAtMs: expires } }
+        const next: StoredClients = { ...clients, registered: { issuer, clientId: got.client_id, clientSecret: secret, authMethod: authMethod.data, expiresAtMs: expires, redirectUri: back } }
         const sealed = await seal(ring, r0.accountId, 'client', JSON.stringify(next))
         // Client metadata, not the login: no new generation. Written only while the record is the one this start read
         // and still holds the clients it opened.
