@@ -24,7 +24,7 @@ import { z } from 'zod'
 import type { ConnectionListFreshness, ConnectionState, ConnectionTool, ConnectionTools, DefaultsApplied, HubErrorCode, HubResult } from '../index/contract'
 import { CONNECTION_CAPS } from '../index/contract'
 import { err, hubError, ok } from '../index/errors'
-import { HUB_TOOL_NAME, ServerToolNameSchema } from '../index/schemas'
+import { HUB_TOOL_NAME, ServerToolNameSchema, TOOL_TEXT_MAX } from '../index/schemas'
 import { canonicalJson, definitionHash } from './hash'
 import { MCP_READ_TIMEOUT_MS, MCP_TIMEOUT_MS } from '../oauth/http'
 import type { ObjectOpContext } from './hooks'
@@ -34,19 +34,26 @@ import { hiddenTools, loadManifests, withoutFixed } from '../connectors/mcp/mani
 import type { McpManifest } from '../connectors/mcp/manifests/types'
 import { classedBy, classOf, manifestOf, shownOf, startsOf } from './defaults'
 
-/** The admission bounds. */
+/**
+ * The admission bounds. Hard caps against a pathological or hostile definition (local `$ref` only, bounded size, depth,
+ * properties and hops), sized so real servers' tools fit: Slack's official server writes long tool and parameter
+ * descriptions (search syntax, message formatting), and the old 1024 and 200 rejected 13 of its 16 tools.
+ * The whole snapshot is bounded apart (CONNECTION_CAPS.snapshotBytes, record.ts `withSnapshot`).
+ */
 export const TOOL_BOUNDS = {
   /** A schema's canonical JSON, in UTF-8 bytes. */
-  schemaBytes: 16 * 1024,
+  schemaBytes: 64 * 1024,
   /** Schema levels (the root is level 1). */
-  schemaDepth: 8,
+  schemaDepth: 12,
   /** Property entries across a whole schema. */
   schemaProperties: 200,
   /** How many `$ref` hops a reference may take before it reaches a schema that isn't one. */
   refHops: 8,
-  description: 1024,
-  nestedDescription: 200,
-  title: 200,
+  /** The tool's own description and title, in characters: what the record and the wire schemas hold (schemas.ts). */
+  description: TOOL_TEXT_MAX.description,
+  title: TOOL_TEXT_MAX.title,
+  /** A description inside the schema (a parameter's, a `$defs` entry's), in characters. */
+  nestedDescription: 2048,
 } as const
 
 /** The freshness rules. */
