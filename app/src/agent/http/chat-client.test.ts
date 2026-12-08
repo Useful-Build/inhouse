@@ -56,6 +56,12 @@ describe('the chat list', () => {
     expect(await errorOf(agent.getChat('nope'))).toMatchObject({ code: 'not_found' })
   })
 
+  test('a page from an older server, with no files (a tab left open across a rollback), still reads, with none', async () => {
+    const { files: _, ...old } = { chat: chatRow('c1'), messages: [], files: [], nextCursor: null, runs: [] }
+    const { agent } = await loaded({ ...reads(), 'GET /api/chats/c1': { body: old } })
+    expect((await agent.getChat('c1')).files).toEqual([])
+  })
+
   test('a getChat waits for the chat\'s own save (a chat started a moment ago has no 404), and reads it once saved', async () => {
     let release!: () => void
     const held = new Promise<void>(r => { release = r })

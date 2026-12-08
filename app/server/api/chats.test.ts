@@ -206,7 +206,8 @@ describe('route 24: one chat and its history (failures 1, 2, 7)', () => {
       row({ id: fid('F'), path: 'outputs/old.png', name: 'old.png', type: 'image/png', turn: t24, at: 4_000 }),
       // The oldest turns are on the second page only.
       row({ id: fid('G'), path: 'outputs/first.csv', name: 'first.csv', turn: t0, at: 1_000 }),
-      row({ id: fid('H'), kind: 'input', path: `inputs/${fid('H')}-a.pdf`, name: 'a.pdf', type: 'application/pdf', turn: null, at: 900 }),
+      // An attachment is stored with no turn today; it names the newest turn here so only its kind keeps it out.
+      row({ id: fid('H'), kind: 'input', path: `inputs/${fid('H')}-a.pdf`, name: 'a.pdf', type: 'application/pdf', turn: t25, at: 5_005 }),
       row({ id: fid('J'), chatId: other, path: 'outputs/x.csv', name: 'x.csv', turn: t1, at: 1_100 }),
     ])
     const first = ChatPageSchema.parse((await get(me(alice), id)).body)
