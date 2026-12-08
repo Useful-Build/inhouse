@@ -39,7 +39,7 @@ export const closedPanel = (): SidePanel => ({ open: null, auto: [], turns: [] }
 
 /**
  * A file the agent just saved for a turn this tab sent. `viewing` is the chat the person has open on the Chats page
- * (null on any other page or the list of chats). Opens the panel on it when it is a page or a sheet of that chat, on
+ * (null on any other page or the list of chats). Opens the panel on it when it is a file the panel shows, of that chat, on
  * a desktop, and neither the file nor its answer has opened it by itself before.
  */
 export function fileSaved(s: SidePanel, o: { chatId: string; viewing: string | null; phone: boolean; turnId: string; file: PanelFile }): SidePanel {

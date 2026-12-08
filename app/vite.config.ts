@@ -10,6 +10,7 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 import { restoreOnAnyEnd, restoreRedirect, snapshotRedirect } from './build-support/demo-deploy-redirect.ts'
 import type { RedirectSnapshot } from './build-support/demo-deploy-redirect.ts'
 import { diagramFrame } from './build-support/diagram-frame.ts'
+import { pdfjsData } from './build-support/pdfjs-data.ts'
 
 const appRoot = fileURLToPath(new URL('.', import.meta.url))
 const sampleData = fileURLToPath(new URL('./src/agent/sample-data', import.meta.url))
@@ -221,6 +222,8 @@ export default defineConfig(({ mode }) => {
       react(), tailwindcss(), cloudflare(product ? { configPath: PRODUCT_CONFIG[mode] } : undefined), keepSourceMapsOut(), writeModuleList(),
       // S-02b: the diagram frame's script (Mermaid), the same in the demo and the product (build-support/diagram-frame.ts).
       ...diagramFrame(),
+      // The side panel's PDF view reads PDF.js's character maps and standard fonts from the app's own origin.
+      ...pdfjsData(),
       ...(product ? [keepDemoDeployRedirect(), productHtmlTitle(), writeServerModuleList()] : demoPublicFiles()),
     ],
     resolve: {
