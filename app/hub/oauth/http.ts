@@ -22,14 +22,14 @@ export function challengeScope(header: string): string[] {
 }
 
 /**
- * Token endpoint: 10 s, 64 KiB. MCP requests: 20 s, 4 MiB; a read tool's `tools/call` request (sdk.ts) 45 s (a
- * slow report or warehouse query). Discovery and registration share the token bounds; the handshake, lists and writes
- * keep 20 s.
+ * Token endpoint: 10 s, 64 KiB. MCP requests: 20 s, 4 MiB; a tool's `tools/call` request (sdk.ts), a read's or a
+ * write's, 60 s (a slow report, a warehouse query, a page or a campaign being built). Discovery and registration share
+ * the token bounds; the handshake and lists keep 20 s.
  */
 export const TOKEN_TIMEOUT_MS = 10_000
 export const TOKEN_MAX_BYTES = 64 * 1024
 export const MCP_TIMEOUT_MS = 20_000
-export const MCP_READ_TIMEOUT_MS = 45_000
+export const MCP_CALL_TIMEOUT_MS = 60_000
 export const MCP_MAX_BYTES = 4 * 1024 * 1024
 
 /** An https URL whose host is exactly one of `allowed`, with no credentials in it. Null otherwise. */
@@ -228,7 +228,7 @@ export type McpFetchOptions = {
   /** At most this many `tools/call` POSTs may leave for this operation. */
   maxCalls: number
   timeoutMs?: number
-  /** A `tools/call` request's own deadline (a read's, 45 s); every other request keeps `timeoutMs`. */
+  /** A `tools/call` request's own deadline (a tool's call, 60 s); every other request keeps `timeoutMs`. */
   callTimeoutMs?: number
   maxBytes?: number
   /** Every request is appended here, in order. */
