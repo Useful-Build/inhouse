@@ -128,6 +128,19 @@ describe('where the client comes from, in order (N40)', () => {
     expect(fx.as.registrations).toHaveLength(1)
   })
 
+  it('a saved registration made for another return address registers again (the brand\'s host moved)', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'regmoved', signinDestinations('reg-only'))
+    await signIn(w, fx, id)
+    const first = new URL(started(await start(w, id)).authorizeUrl).searchParams.get('client_id')
+    expect(fx.as.registrations).toHaveLength(1)
+    w.connectReturn = 'https://moved.example.com/api/connect/callback'
+    const u = new URL(started(await start(w, id)).authorizeUrl)
+    expect(fx.as.registrations).toHaveLength(2)
+    expect(u.searchParams.get('client_id')).not.toBe(first)
+    expect(u.searchParams.get('redirect_uri')).toBe('https://moved.example.com/api/connect/callback')
+  })
+
   it('a registration offered and refused falls through to the app an Admin registered', async () => {
     const { w, fx } = world()
     const id = await prep(w, 'regrefused', signinDestinations('reg-refused'))
