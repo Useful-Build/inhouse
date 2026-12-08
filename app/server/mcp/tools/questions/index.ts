@@ -4,8 +4,12 @@
 // option the person chose. So this handler never asks: it only reads, by the call's id in its own chat, and one call
 // is one question however often it runs. A call that wasn't deferred (beside another call in the same reply, or not
 // seen as alone in time) has no question; it is told to ask on its own. Its name and description are the registry's.
+// `connect_propose` is the same: its card is made when the call is deferred (only in an Admin's own chat, once for
+// each message), and this handler only reads it or says why there is none. It never fetches anything.
+import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
+import { CONNECT, ConnectProposeInputSchema, NOT_NOW, PROPOSAL_REFUSAL_TEXT, activeAdmin, proposalName, proposalOf } from '../../../questions/connect.ts'
 import { questionStore } from '../../../questions/store.ts'
-import { QuestionAskInputSchema } from '../../../questions/types.ts'
+import { QuestionAskInputSchema, connectOf } from '../../../questions/types.ts'
 import type { QuestionRow } from '../../../questions/types.ts'
 import { answer, refusal, tool } from '../../server/tool.ts'
 import type { InhouseToolName, ToolHandler, ToolResult } from '../../server/tool.ts'
@@ -22,6 +26,13 @@ export const CLOSED_TEXT =
   + "you'd need. Don't ask it again unless the person brings it up."
 export const NOT_YET_TEXT = "The question has no answer yet. Don't ask it again: end your reply and say you're waiting for the answer."
 
+export const ADMIN_ONLY_TEXT = "Only an Admin can connect tools. No card was shown: tell the person an Admin can connect it in Tools, and don't propose it again."
+export const NOT_IN_ROUTINE_TEXT = "No card was shown: a tool is connected only from an Admin's own chat, never from a routine. Say in your summary that an Admin can connect it in Tools."
+export const NOT_SHOWN_TEXT =
+  "No card was shown. A connect card shows only when connect_propose is the only tool call in your reply, in an Admin's own chat "
+  + "(never a long job), and once for each message the person sends. If it was beside another tool call, call it again on its own; "
+  + "otherwise don't call it again for this message, and tell the person an Admin can connect the tool in Tools."
+
 /** What the call returns for its stored question. */
 function result(row: QuestionRow): ToolResult {
   const data = { question_id: row.id, state: row.state, answer: row.answer }
@@ -31,12 +42,39 @@ function result(row: QuestionRow): ToolResult {
   return refusal('not_answered', NOT_YET_TEXT)
 }
 
+/** What a connect card's call returns, once it has its card: what the person chose, or why there's no answer. */
+function connectResult(row: QuestionRow): ToolResult {
+  const p = connectOf(row)!
+  const name = proposalName(p)
+  const data = { question_id: row.id, state: row.state, answer: row.answer }
+  if (row.answer === CONNECT) {
+    return answer(`The person connected ${name}: its tools that read are on, and its changes are off until an Admin turns them on. Find its tools with tool search and carry on with what they asked.`, data)
+  }
+  if (row.answer === NOT_NOW) return answer(`The person chose Not now, so ${name} isn't connected. Carry on without it, and don't propose it again in this chat unless they ask.`, data)
+  if (row.state === 'expired') return refusal('question_expired', `Nobody answered the connect card within 7 days, so it was closed and nothing was connected. Carry on without ${name}.`)
+  if (row.state === 'closed') return refusal('question_closed', `The connect card was withdrawn before anyone answered it, so nothing was connected. Carry on without ${name}.`)
+  return refusal('not_answered', "The connect card has no answer yet. Don't propose it again: end your reply and say you're waiting for the person to connect it or choose Not now.")
+}
+
 export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
   question_ask: tool({
     input: QuestionAskInputSchema,
     async call(_args, scope, deps) {
       const row = scope.toolUseId === undefined ? null : await questionStore({ db: deps.db }).byToolUse(scope.chatId, scope.toolUseId)
       return row === null ? refusal('ask_alone', ASK_ALONE_TEXT) : result(row)
+    },
+  }),
+  connect_propose: tool({
+    input: ConnectProposeInputSchema,
+    async call(args, scope, deps) {
+      const row = scope.toolUseId === undefined ? null : await questionStore({ db: deps.db }).byToolUse(scope.chatId, scope.toolUseId)
+      if (row !== null && row.connect_json !== null) return connectResult(row)
+      // No card: say why, the person's role first (a Member never learns more than that), then the proposal itself.
+      if (scope.memberId === SYSTEM_MEMBER_ID) return refusal('not_in_routine', NOT_IN_ROUTINE_TEXT)
+      if (!(await activeAdmin(deps.db, scope.memberId))) return refusal('admin_only', ADMIN_ONLY_TEXT)
+      const p = proposalOf(args)
+      if ('refused' in p) return refusal(p.refused, PROPOSAL_REFUSAL_TEXT[p.refused])
+      return refusal('not_shown', NOT_SHOWN_TEXT)
     },
   }),
 }

@@ -6,7 +6,9 @@
 //  - the review sends a tool the person didn't see, or a different mark than the boxes, or doesn't show the model's text word for word;
 //  - the built connector choice files nothing, or says it worked when it was refused;
 //  - a Member gets the field, or the page opens before it knows who is looking;
-//  - a connection already prepared (a sign-in's return, a link) opens at the wrong step, or says nothing when it can't be opened.
+//  - a connection already prepared (a sign-in's return, a link) opens at the wrong step, or says nothing when it can't be opened;
+//  - a chat card's address is checked before the Admin's click, or connects without the page saying Inhouse doesn't know it, or
+//    answers the card for another connection.
 import { createElement } from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -17,7 +19,7 @@ import type { ConnectionDetail, ConnectionTool, ConnectionToolsAnswer, DetectAns
 import { AgentError } from '../../../agent/types'
 
 const fake = vi.hoisted(() => ({
-  detect: vi.fn(), prepare: vi.fn(), read: vi.fn(), startSignIn: vi.fn(), giveCredential: vi.fn(), tools: vi.fn(), confirmTools: vi.fn(), retry: vi.fn(),
+  detect: vi.fn(), prepare: vi.fn(), answerQuestion: vi.fn(), read: vi.fn(), startSignIn: vi.fn(), giveCredential: vi.fn(), tools: vi.fn(), confirmTools: vi.fn(), retry: vi.fn(),
   leave: vi.fn(), clipboard: vi.fn(),
   me: { name: 'Sam', can: { editTechnical: true } } as { name: string; can: { editTechnical: boolean } } | null,
   demo: null as object | null,
@@ -26,7 +28,7 @@ const fake = vi.hoisted(() => ({
 }))
 vi.mock('../../../agent', () => ({
   agent: {
-    subscribe: () => () => undefined, me: () => fake.me, retry: fake.retry,
+    subscribe: () => () => undefined, me: () => fake.me, retry: fake.retry, answerQuestion: fake.answerQuestion,
     connections: { detect: fake.detect, prepare: fake.prepare, read: fake.read, startSignIn: fake.startSignIn, giveCredential: fake.giveCredential, tools: fake.tools, confirmTools: fake.confirmTools },
   },
   get demo() { return fake.demo },
@@ -41,8 +43,8 @@ vi.mock('../../../../shared/catalog', async importOriginal => {
 vi.mock('./known-servers', async importOriginal => ({ ...(await importOriginal<typeof import('./known-servers')>()), settingsFor: (e: string) => (e.includes('parcelwise') ? { plain_tools: 'a=b' } : {}) }))
 vi.mock('../../../state/store', async () => {
   const { create } = await import('zustand')
-  const useUi = create<{ connectKey: string; page: string; go: (page: string, extra?: { connectKey?: string }) => void }>(set => ({
-    connectKey: '', page: 'connect', go: (page, extra) => set({ page, ...extra }),
+  const useUi = create<{ connectKey: string; page: string; chat?: string; go: (page: string, extra?: { connectKey?: string }) => void; openChat: (id: string) => void }>(set => ({
+    connectKey: '', page: 'connect', go: (page, extra) => set({ page, ...extra }), openChat: id => set({ page: 'chats', chat: id }),
   }))
   return { useUi }
 })
@@ -79,7 +81,7 @@ const TICKETS = [
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
 beforeEach(() => {
-  for (const f of [fake.detect, fake.prepare, fake.read, fake.startSignIn, fake.giveCredential, fake.tools, fake.confirmTools, fake.retry, fake.leave, fake.clipboard]) f.mockReset()
+  for (const f of [fake.answerQuestion, fake.detect, fake.prepare, fake.read, fake.startSignIn, fake.giveCredential, fake.tools, fake.confirmTools, fake.retry, fake.leave, fake.clipboard]) f.mockReset()
   fake.me = { name: 'Sam', can: { editTechnical: true } }
   fake.listed = null
   useUi.setState({ connectKey: '', page: 'connect' })
@@ -1133,5 +1135,63 @@ describe('the catalog grid', () => {
     await show()
     expect(cards()).toEqual([])
     expect(text()).toContain('Ask an admin to connect tools.')
+  })
+})
+
+describe("a chat card's address", () => {
+  const CARD = { chatId: 'c_EEEEEEEEEEEEEEEEEEEEEE', questionId: 'q_CCCCCCCCCCCCCCCCCCCCCC', slug: '', kind: 'address' as const, address: 'https://mcp.kestreldesk.com/mcp' }
+  const stored = () => JSON.parse(sessionStorage.getItem('inhouse.connect-chat') ?? 'null') as typeof CARD | null
+
+  test("is checked once the page opens from the card's click, says Inhouse doesn't know it, and the sign-in comes back to its slug", async () => {
+    sessionStorage.setItem('inhouse.connect-chat', JSON.stringify(CARD))
+    fake.detect.mockResolvedValue(found({}))
+    fake.prepare.mockResolvedValue(conn())
+    fake.startSignIn.mockResolvedValue({ authorizeUrl: 'https://auth.kestreldesk.com/authorize?x=1', host: 'auth.kestreldesk.com', expiresAt: { iso: '', ms: 0 } })
+    await show()
+    expect(fake.detect).toHaveBeenCalledTimes(1)
+    expect(fake.detect).toHaveBeenCalledWith('https://mcp.kestreldesk.com/mcp')
+    expect(host.querySelector('[data-from-chat]')?.textContent).toContain('Not a tool Inhouse knows.')
+    expect(host.querySelector('[data-catalog]')).toBeNull()
+    await press('Sign in at auth.kestreldesk.com')
+    expect(stored()).toEqual({ ...CARD, slug: 'kestreldesk' })
+    expect(fake.answerQuestion).not.toHaveBeenCalled()
+  })
+
+  test("back at its slug, Confirm connects it with the hub's defaults, answers the card Connect, and goes back to the chat", async () => {
+    sessionStorage.setItem('inhouse.connect-chat', JSON.stringify({ ...CARD, slug: 'kestreldesk' }))
+    fake.read.mockResolvedValue(conn({ state: 'needs_review' }))
+    fake.tools.mockResolvedValue(snapshot(TICKETS))
+    fake.answerQuestion.mockResolvedValue({})
+    useUi.setState({ connectKey: 'kestreldesk' })
+    await show()
+    expect(fake.detect).not.toHaveBeenCalled()
+    fake.confirmTools.mockResolvedValue({ rev: 4 })
+    fake.read.mockResolvedValue(conn({ state: 'live' }))
+    await press('Confirm and connect')
+    expect(fake.confirmTools.mock.calls[0]![1]).toEqual({ generation: 2, ifRev: 3, defaults: TICKETS.map(t => ({ name: t.name, defHash: t.defHash })) })
+    expect(fake.answerQuestion).toHaveBeenCalledWith(CARD.questionId, 'Connect')
+    expect(stored()).toBeNull()
+    await flush()
+    expect(text()).toContain('Your Inhouse agent carries on in the chat.')
+    await press('Back to the chat')
+    expect(useUi.getState()).toMatchObject({ page: 'chats', chat: CARD.chatId })
+  })
+
+  test('another address typed in its place is connected as any other: the card is not answered for it', async () => {
+    sessionStorage.setItem('inhouse.connect-chat', JSON.stringify({ ...CARD, address: 'https://mcp.other.io/mcp' }))
+    fake.detect.mockResolvedValue(found({}))
+    fake.prepare.mockResolvedValue(conn())
+    fake.startSignIn.mockResolvedValue({ authorizeUrl: 'https://auth.kestreldesk.com/authorize?x=1', host: 'auth.kestreldesk.com', expiresAt: { iso: '', ms: 0 } })
+    await show()
+    await press('Change')
+    await check()
+    await press('Sign in at auth.kestreldesk.com')
+    expect(stored()?.slug).toBe('')
+  })
+
+  test('without a card, the bare page checks nothing by itself', async () => {
+    await show()
+    expect(fake.detect).not.toHaveBeenCalled()
+    expect(host.querySelector('[data-from-chat]')).toBeNull()
   })
 })

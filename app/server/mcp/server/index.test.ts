@@ -21,6 +21,8 @@ const THE_20 = [
   'memory_search', 'memory_save', 'memory_update', 'memory_forget', 'memory_list',
   'approval_request', 'approval_get', 'approval_list', 'approval_withdraw',
   'question_ask',
+  // The connect card (connect from chat).
+  'connect_propose',
   'routine_create', 'routine_list', 'routine_update', 'routine_delete', 'routine_run_now',
   'history_search', 'history_read',
   'notification_send',
@@ -45,8 +47,8 @@ const BUILT = ['memory_search', 'memory_save', 'memory_update', 'memory_forget',
   'approval_request', 'approval_get', 'approval_list', 'approval_withdraw',
   // The Library tools (their own tests: tools/library/tools.test.ts).
   'library_search', 'library_get',
-  // The question tool (its own tests: tools/questions/questions.test.ts).
-  'question_ask']
+  // The question tool and the connect card (their own tests: tools/questions/).
+  'question_ask', 'connect_propose']
 
 const post = (body: string, headers: Record<string, string> = {}, scope = SCOPE) =>
   handleMcp(new Request('http://egress.internal/mcp/', { method: 'POST', body, headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...headers } }), scope, { db, now: () => NOW })

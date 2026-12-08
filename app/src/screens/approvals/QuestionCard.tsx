@@ -2,6 +2,7 @@
 // happened once answered. The answer is the option's text, exactly. Answered by someone else, expired or withdrawn:
 // the card says so. Kept but not delivered (503): the same answer can be sent again. A live notice that Approvals changed
 // reads the open questions again: one no longer there (answered in another tab, expired) stops offering its options.
+// A connect card (`q.connect`, the agent's connect proposal) draws ConnectBody.tsx in place of its two options.
 import { useEffect, useId, useRef, useState } from 'react'
 import { agent } from '../../agent'
 import type { Question } from '../../agent/types'
@@ -9,7 +10,9 @@ import { AgentError } from '../../agent/types'
 import { NOT_FOUND } from '../../../shared/contract/error-codes'
 import { useUi } from '../../state/store'
 import { cn } from '@/lib/utils'
-import { Button, Icon } from '../../ui'
+import { Button, Icon, LogoTile } from '../../ui'
+import { ConnectBody } from './ConnectBody'
+import { proposalName } from '../tools/connect/from-chat'
 import { CONFIRMATION_SHEET } from '../../ui/agent'
 import { questionOutcome } from './question-words'
 import { readAsks } from '../../shell/asks-count'
@@ -71,24 +74,32 @@ export function QuestionCard({ question, onOpenChat, onAnswered }: { question: Q
   }
 
   const outcome = questionOutcome(q, mine) ?? (gone ? GONE_TEXT : null)
+  const connect = q.connect ?? null
+  // An address card's own words are the agent's reason, shown in its body: its heading names the tool.
+  const heading = connect?.kind === 'address' ? `Connect ${proposalName(connect)} at ${connect.host}?` : q.question
   return (
     <div role="group" aria-labelledby={titleId} data-question={open || q.state !== 'open' ? q.state : 'settled'} className={cn(CONFIRMATION_SHEET, 'flex w-full flex-col')}>
       <div className="flex items-start gap-3">
-        <span aria-hidden="true" className="flex size-10 flex-none items-center justify-center rounded-full border border-border bg-draft-kind text-foreground-3">
-          <Icon name="forum" size={20} />
-        </span>
+        {connect?.kind === 'catalog'
+          ? <span aria-hidden="true"><LogoTile k={connect.catalogKey} size="md" /></span>
+          : (
+            <span aria-hidden="true" className="flex size-10 flex-none items-center justify-center rounded-full border border-border bg-draft-kind text-foreground-3">
+              <Icon name={connect !== null ? 'link' : 'forum'} size={20} />
+            </span>
+          )}
         <div className="min-w-0 flex-1">
-          <div className="text-sm text-muted-foreground">Your Inhouse agent asks</div>
-          <h3 id={titleId} ref={headingRef} tabIndex={-1} className="text-md font-strong tracking-card whitespace-pre-line wrap-anywhere outline-none">{q.question}</h3>
+          <div className="text-sm text-muted-foreground">{connect !== null ? 'Your Inhouse agent proposes' : 'Your Inhouse agent asks'}</div>
+          <h3 id={titleId} ref={headingRef} tabIndex={-1} className="text-md font-strong tracking-card whitespace-pre-line wrap-anywhere outline-none">{heading}</h3>
         </div>
         {onOpenChat && q.chatId && (
-          <button type="button" onClick={() => onOpenChat(q.chatId!)} aria-label={`Open the chat: ${q.question}`}
+          <button type="button" onClick={() => onOpenChat(q.chatId!)} aria-label={`Open the chat: ${heading}`}
             className="flex flex-none items-center gap-0.5 self-center text-base text-foreground-3 hover:text-foreground">
             Open<Icon name="chevron_right" size={18} />
           </button>
         )}
       </div>
-      {open && (
+      {connect !== null && <ConnectBody question={q} connect={connect} open={open} busy={busy !== null} onAnswer={answer} />}
+      {open && connect === null && (
         <div className="mt-3 flex flex-wrap gap-2">
           {q.options.map(o => (
             <Button key={o} variant="soft" disabled={busy !== null} onClick={() => answer(o)} className="h-auto min-h-8 py-1.5 text-left whitespace-normal wrap-anywhere">{o}</Button>

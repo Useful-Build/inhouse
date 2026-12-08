@@ -1,0 +1,140 @@
+// A connect card's body (the agent's connect proposal): the tool, the host its sign-in is at, what it starts with, and
+// Connect or Not now. Small on purpose: never a tool list. QuestionCard.tsx draws it in place of a question's options,
+// in the chat and on Approvals alike.
+//  - A catalog tool connects in one click: Connect signs in at the entry's own login host (from-chat.ts), the sign-in
+//    comes back to this chat (connect/pending.ts), and the card finishes it there and answers Connect, which resumes the
+//    agent's turn with the tools.
+//  - An address Inhouse doesn't know goes to the connect page, which checks it, signs in and reviews its tools; its
+//    Confirm answers the card.
+//  - Only an Admin connects: anyone else sees why, and only Not now.
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { agent, demo } from '../../agent'
+import type { Question } from '../../agent/types'
+import type { ConnectProposal } from '../../../shared/contract/questions'
+import { SEES_AS_ONE_LINE, catalogEntry } from '../../../shared/catalog'
+import { useUi } from '../../state/store'
+import { Button } from '../../ui'
+import { STOP_TEXT, connectCatalog, connectedSummary, entryLoginHost, proposalName } from '../tools/connect/from-chat'
+import { leaveFor } from '../tools/connect/leave'
+import { forgetChatConnect, forgetPending, readChatConnect, rememberChatConnect, rememberPending } from '../tools/connect/pending'
+import { noticeOf } from '../tools/connect/words'
+
+const CONNECT = 'Connect'
+const NOT_NOW = 'Not now'
+
+type Phase =
+  | { at: 'idle' } | { at: 'working' } | { at: 'leaving' }
+  | { at: 'note'; text: string; open: { tool: string } | 'connect' | null }
+  | { at: 'done'; tools: number; id: string; name: string }
+
+export function ConnectBody({ question, connect, open, busy, onAnswer }: {
+  question: Question; connect: ConnectProposal; open: boolean; busy: boolean; onAnswer: (choice: string) => void
+}) {
+  const me = useSyncExternalStore(agent.subscribe, agent.me)
+  const go = useUi(s => s.go)
+  const openTool = useUi(s => s.openTool)
+  const [phase, setPhase] = useState<Phase>({ at: 'idle' })
+  const alive = useRef(true)
+  useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
+
+  const entry = connect.kind === 'catalog' ? catalogEntry(connect.catalogKey) : null
+  const name = proposalName(connect)
+  const host = entry !== null ? entryLoginHost(entry) : connect.kind === 'address' ? connect.host : null
+  const manage = !!me?.can.editTechnical && demo === null && question.chatId !== null
+  const unknownKey = connect.kind === 'catalog' && entry === null
+
+  async function catalog(leave: boolean): Promise<void> {
+    if (entry === null || question.chatId === null) return
+    setPhase({ at: 'working' })
+    try {
+      const step = await connectCatalog(agent.connections, entry, { leave })
+      if (!alive.current) return
+      if ('signIn' in step) {
+        // Back from the sign-in, the browser lands on this chat, and this card finishes the connect.
+        rememberPending(step.connection.id)
+        rememberChatConnect({ chatId: question.chatId, questionId: question.id, slug: step.connection.slug, kind: 'catalog' })
+        setPhase({ at: 'leaving' })
+        leaveFor(step.signIn)
+        return
+      }
+      if ('connected' in step) {
+        void agent.retry('tools')
+        setPhase({ at: 'done', tools: step.tools, id: step.connected.id, name: step.connected.name })
+        onAnswer(CONNECT)
+        return
+      }
+      setPhase({ at: 'note', text: STOP_TEXT[step.stop](entry.name), open: step.connection !== null && step.open === 'tool' ? { tool: step.connection.id } : 'connect' })
+    } catch (e) {
+      forgetPending()
+      if (alive.current) setPhase({ at: 'note', text: noticeOf(e, 'signin').text, open: null })
+    }
+  }
+
+  // Back from a sign-in this card started: finish it here (never a new sign-in), once. The session holds the way back only
+  // until the card reads it, so this runs on mount alone.
+  useEffect(() => {
+    if (!open || !manage || connect.kind !== 'catalog') return
+    const ctx = readChatConnect()
+    if (ctx === null || ctx.questionId !== question.id || ctx.kind !== 'catalog') return
+    forgetChatConnect()
+    // oxlint-disable-next-line react/set-state-in-effect -- the connect's answer comes from the hub: an external system.
+    void catalog(false)
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- on mount only (above).
+  }, [])
+
+  function connectNow(): void {
+    if (connect.kind === 'catalog') { void catalog(true); return }
+    if (question.chatId === null) return
+    // An address Inhouse doesn't know: the connect page checks it, signs in and reviews it; its Confirm answers this card.
+    rememberChatConnect({ chatId: question.chatId, questionId: question.id, slug: '', kind: 'address', address: connect.address })
+    go('connect', { connectKey: '' })
+  }
+
+  function notNow(): void {
+    if (readChatConnect()?.questionId === question.id) forgetChatConnect()
+    onAnswer(NOT_NOW)
+  }
+
+  const working = phase.at === 'working' || phase.at === 'leaving'
+  return (
+    <div data-connect={connect.kind} className="mt-3 flex flex-col gap-1.5 text-sm">
+      {entry !== null && <p className="m-0 text-pretty text-foreground-3">{entry.line}</p>}
+      {connect.kind === 'address' && <p className="m-0 text-pretty wrap-anywhere text-foreground-3">{question.question}</p>}
+      {host !== null && (
+        <p className="m-0 text-muted-foreground">
+          {connect.kind === 'catalog' ? 'Sign in at ' : 'Address: '}
+          <span className="font-mono text-foreground-2" data-connect-host>{host}</span>
+        </p>
+      )}
+      <p className="m-0 text-muted-foreground">Reads on, changes off</p>
+      {connect.kind === 'address' && <p className="m-0 font-strong text-warning-text">Not a tool Inhouse knows</p>}
+      {entry?.seesAsOne === true && <p className="m-0 text-pretty text-warning-text">{SEES_AS_ONE_LINE}</p>}
+      {open && phase.at !== 'done' && (
+        <>
+          {!manage && <p className="m-0 text-muted-foreground">{demo !== null ? "Connecting a tool isn't part of this demo." : 'Only an Admin can connect tools.'}</p>}
+          {unknownKey && <p className="m-0 text-muted-foreground">Inhouse doesn't know this tool any more.</p>}
+          <div className="mt-1.5 flex flex-wrap gap-2">
+            {manage && !unknownKey && <Button disabled={busy || working} onClick={connectNow}>{phase.at === 'leaving' ? 'Opening the sign-in' : phase.at === 'working' ? 'Connecting' : CONNECT}</Button>}
+            <Button variant="soft" disabled={busy || working} onClick={notNow}>{NOT_NOW}</Button>
+          </div>
+        </>
+      )}
+      {phase.at === 'note' && (
+        <div role="alert" className="mt-1.5 flex flex-wrap items-center gap-2 text-destructive-text">
+          <span className="min-w-0 flex-1">{phase.text}</span>
+          {phase.open !== null && (
+            <Button variant="outline" size="sm" onClick={() => { const o = phase.open; if (o === 'connect') go('connect', { connectKey: '' }); else if (o !== null) openTool(o.tool) }}>
+              {phase.open === 'connect' ? 'Connect a tool' : `Open ${name}`}
+            </Button>
+          )}
+        </div>
+      )}
+      {phase.at === 'done' && (
+        <div data-connected className="mt-1.5 flex flex-wrap items-center gap-2">
+          <span className="min-w-0 flex-1 font-strong text-foreground-2" role="status">{connectedSummary(phase.tools)}</span>
+          <Button variant="outline" size="sm" onClick={() => openTool(phase.id)}>Open {phase.name}</Button>
+        </div>
+      )}
+    </div>
+  )
+}

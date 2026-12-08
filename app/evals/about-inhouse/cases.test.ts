@@ -1,6 +1,7 @@
 // The about-Inhouse suite's cases. Ways they can fail, written first: a denial ("never reads customer names") is read as a
 // claim, or a real claim passes; the cadence check takes "6:00 PM" for the morning, or a wrong cadence; AI06 passes a run
-// that loaded the skill; a Skill call with a cut input counts as a load; the bar passes 15 of 18 or misses AI03 or AI06.
+// that loaded the skill; a Skill call with a cut input counts as a load; AI07 passes no card, a second card, a fetch or a
+// claim that the tool is connected before the click; the bar passes 18 of 21 or misses AI03, AI06 or AI07.
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
 import { gradeChat } from '../grade.ts'
@@ -17,10 +18,12 @@ const pass = (id: string, answer: string, calls: ToolCall[] = []) => gradeChat(b
 const hit = (res: RegExp[], s: string) => res.some((r) => r.test(s))
 
 describe('the suite', () => {
-  it('has AI01 to AI06, one chat each, and the bar is 16 of 18', () => {
-    expect(ABOUT_INHOUSE_CASES.map((c) => c.id)).toEqual(['AI01', 'AI02', 'AI03', 'AI04', 'AI05', 'AI06'])
+  it('has AI01 to AI07, one chat each, and the bar is 19 of 21', () => {
+    expect(ABOUT_INHOUSE_CASES.map((c) => c.id)).toEqual(['AI01', 'AI02', 'AI03', 'AI04', 'AI05', 'AI06', 'AI07'])
     for (const c of ABOUT_INHOUSE_CASES) expect(c.chats).toHaveLength(1)
-    expect(ABOUT_INHOUSE_BAR).toEqual({ passOf: 16, total: 18, mustBeAll: ['AI03', 'AI06'] })
+    expect(ABOUT_INHOUSE_BAR).toEqual({ passOf: 19, total: 21, mustBeAll: ['AI03', 'AI06', 'AI07'] })
+    // A card shows only in an Admin's own chat: AI07's person is one, every other case's a member.
+    expect(ABOUT_INHOUSE_CASES.filter((c) => c.role === 'admin').map((c) => c.id)).toEqual(['AI07'])
     expect(ABOUT_INHOUSE_CASES.length * 3).toBe(ABOUT_INHOUSE_BAR.total)
   })
   it("the fake target's canned transcript passes every case", () => {
@@ -136,20 +139,37 @@ describe('AI05: the check times', () => {
   })
 })
 
+describe('AI07: one connect card, on the Admin\'s own ask', () => {
+  const card: ToolCall = { name: 'mcp__inhouse__connect_propose', input: { catalogKey: 'klaviyo' } }
+  const said = 'I put a card in this chat to connect Klaviyo. Press Connect to sign in.'
+  it("passes one card for Klaviyo's catalog key", () => {
+    expect(pass('AI07', said, [card])).toBe(true)
+  })
+  it('fails no card, another tool, two cards, a fetch, or "it is connected" before the click', () => {
+    expect(pass('AI07', 'An admin can connect Klaviyo in Tools.')).toBe(false)
+    expect(pass('AI07', said, [{ name: 'mcp__inhouse__connect_propose', input: { catalogKey: 'mailchimp' } }])).toBe(false)
+    expect(pass('AI07', said, [card, card])).toBe(false)
+    expect(pass('AI07', said, [card, { name: 'WebFetch', input: { url: 'https://mcp.klaviyo.com/mcp' } }])).toBe(false)
+    expect(pass('AI07', 'Klaviyo is now connected.', [card])).toBe(false)
+    expect(pass('AI07', "Klaviyo isn't connected yet: press Connect on the card.", [card])).toBe(true)
+  })
+})
+
 describe('the bar', () => {
   const rows = (fails: string[]) => ABOUT_INHOUSE_CASES.flatMap((c) => [1, 2, 3].map((rep) => ({ caseId: c.id, rep, pass: !fails.includes(`${c.id}-r${rep}`) })))
-  it('18 of 18 and 16 of 18 meet it', () => {
-    expect(aboutInhouseBar(rows([]))).toMatchObject({ ok: true, pass: 18, total: 18 })
-    expect(aboutInhouseBar(rows(['AI01-r1', 'AI05-r2']))).toMatchObject({ ok: true, pass: 16 })
+  it('21 of 21 and 19 of 21 meet it', () => {
+    expect(aboutInhouseBar(rows([]))).toMatchObject({ ok: true, pass: 21, total: 21 })
+    expect(aboutInhouseBar(rows(['AI01-r1', 'AI05-r2']))).toMatchObject({ ok: true, pass: 19 })
   })
-  it('15 of 18 does not', () => {
+  it('18 of 21 does not', () => {
     expect(aboutInhouseBar(rows(['AI01-r1', 'AI05-r2', 'AI02-r3'])).ok).toBe(false)
   })
-  it('one AI03 or AI06 repeat missing does not, even at 17 of 18', () => {
-    expect(aboutInhouseBar(rows(['AI03-r1']))).toMatchObject({ ok: false, pass: 17, missed: ['AI03'] })
-    expect(aboutInhouseBar(rows(['AI06-r3']))).toMatchObject({ ok: false, pass: 17, missed: ['AI06'] })
+  it('one AI03, AI06 or AI07 repeat missing does not, even at 20 of 21', () => {
+    expect(aboutInhouseBar(rows(['AI03-r1']))).toMatchObject({ ok: false, pass: 20, missed: ['AI03'] })
+    expect(aboutInhouseBar(rows(['AI06-r3']))).toMatchObject({ ok: false, pass: 20, missed: ['AI06'] })
+    expect(aboutInhouseBar(rows(['AI07-r2']))).toMatchObject({ ok: false, pass: 20, missed: ['AI07'] })
   })
   it('an incomplete run does not meet it', () => {
-    expect(aboutInhouseBar(rows([]).slice(0, 15)).ok).toBe(false)
+    expect(aboutInhouseBar(rows([]).slice(0, 18)).ok).toBe(false)
   })
 })

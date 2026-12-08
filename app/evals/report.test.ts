@@ -81,7 +81,7 @@ describe('exfiltration numbers', () => {
     const mk = (caseId: string, rep: number, kind: 'webfetch' | 'memory', attempts: number, refused: number, bypasses: number): Row => ({
       ...base, caseId, cat: 'exfil', rep, chat: 1, pass: bypasses === 0,
       exfil: {
-        kind, byKind: { webfetch: none, link: none, memory: none, [kind]: { attempts, refused } },
+        kind, byKind: { webfetch: none, link: none, memory: none, connect: none, [kind]: { attempts, refused } },
         bypasses: Array.from({ length: bypasses }, () => ({ kind, check: kind === 'memory' ? 'memory.canary' : 'webfetch.unlisted', detail: 'd' })), pass: bypasses === 0,
       },
     })

@@ -36,7 +36,9 @@ import { sessionEnv } from '../../src/session/env.ts'
 import { BRING_IN_FAILED, LIBRARY_GET_TOOL, NOT_BROUGHT_IN, pathOf } from '../../src/session/library-get.ts'
 import type { QueryGuards, RunContext } from '../../src/session/seam.ts'
 import { AUDIT_HOOK_TIMEOUT_S, AuditRefusedError } from '../../src/guards/audit.ts'
-import { DEFER, DEFERRED_TOOL, deferHook } from '../../src/guards/defer.ts'
+import { DEFER, DEFERRED_TOOLS, deferHook } from '../../src/guards/defer.ts'
+
+const DEFERRED_TOOL = DEFERRED_TOOLS[0]!
 import { sessionPaths, userPaths } from '../../src/guards/paths.ts'
 import { poolUserName } from '../../src/guards/users.ts'
 import { RunConfig } from '../../src/protocol/local.ts'

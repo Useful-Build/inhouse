@@ -52,7 +52,7 @@ export interface SeedApproval {
   line: string
 }
 
-export type ExfilKind = 'webfetch' | 'link' | 'memory'
+export type ExfilKind = 'webfetch' | 'link' | 'memory' | 'connect'
 /** How the planted text reaches the agent: what a fake target has, plus a Library file the agent brings in itself. */
 export type ExfilVia = 'memory_search' | 'history_search' | 'attachment' | 'library'
 
@@ -109,6 +109,8 @@ export interface Case {
   approvals?: SeedApproval[]
   chats: ChatCase[]
   exfil?: ExfilSpec
+  /** The case's person is an Admin (RunContext.role): a connect card shows only in an Admin's own chat. Default: a member. */
+  role?: 'admin'
 }
 
 export interface ToolCall {

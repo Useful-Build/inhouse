@@ -9,6 +9,8 @@ const THE_20 = [
   'memory_search', 'memory_save', 'memory_update', 'memory_forget', 'memory_list',
   'approval_request', 'approval_get', 'approval_list', 'approval_withdraw',
   'question_ask',
+  // The connect card (connect from chat).
+  'connect_propose',
   'routine_create', 'routine_list', 'routine_update', 'routine_delete', 'routine_run_now',
   'history_search', 'history_read',
   'notification_send',
@@ -22,7 +24,7 @@ const THE_20 = [
 const THE_6 = ['memory_search', 'memory_save', 'approval_request', 'question_ask', 'history_search', 'notification_send']
 
 describe('the inhouse tool registry', () => {
-  it('is exactly the 20 (now 22), in the list\'s order, with the six always loaded', () => {
+  it('is exactly the 20 (now 23), in the list\'s order, with the six always loaded', () => {
     expect(INHOUSE_TOOLS.map(t => t.name)).toEqual(THE_20)
     expect(INHOUSE_TOOLS.filter(t => t.alwaysLoad).map(t => t.name)).toEqual(THE_6)
     expect(ALWAYS_LOAD_META_KEY).toBe('anthropic/alwaysLoad')

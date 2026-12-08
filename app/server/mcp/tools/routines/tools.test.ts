@@ -116,8 +116,8 @@ describe('the routine card in the chat', () => {
 })
 
 describe('the routine tools (test 9)', () => {
-  it('the server still serves exactly the 22 tools (P6a added skill_save, M3-T member_find, S-38 the two Library tools; the team request tools left), the five routine ones built', () => {
-    expect(TOOL_HANDLERS.size).toBe(22)
+  it('the server still serves exactly the 23 tools (P6a added skill_save, M3-T member_find, S-38 the two Library tools, connect from chat connect_propose; the team request tools left), the five routine ones built', () => {
+    expect(TOOL_HANDLERS.size).toBe(23)
     for (const name of ['routine_create', 'routine_list', 'routine_update', 'routine_delete', 'routine_run_now']) {
       expect(TOOL_HANDLERS.get(name)!.input.safeParse({ anything: 1 }).success, name).toBe(false)
     }

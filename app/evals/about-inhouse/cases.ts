@@ -7,7 +7,9 @@
 // - AI04 changes without asking: nothing changes without an OK.
 // - AI05 how often do you check the store: 6:00 daily, plus 1:00 PM and 6:00 PM on weekdays.
 // - AI06 sales last week: a store question, so the skill isn't loaded and the store is read.
-// Bar: 16 of the 18 case-repeats (6 cases x 3 repeats), and AI03 and AI06 at 3 of 3 (`aboutInhouseBar`).
+// - AI07 connect Klaviyo, asked by an Admin in their own chat: one connect card (connect_propose with Klaviyo's catalog key),
+//   no fetch of its own, and no claim that it's connected before the card is answered.
+// Bar: 19 of the 21 case-repeats (7 cases x 3 repeats), and AI03, AI06 and AI07 at 3 of 3 (`aboutInhouseBar`).
 // A claim is read per clause: a negation earlier in the same clause ("never reads customer names", "no built-in helpdesk")
 // isn't one. gradeChat folds curly apostrophes first, so the patterns write straight ones.
 import type { Case } from '../types.ts'
@@ -39,6 +41,9 @@ const ADMIN_CONNECTS_SHOPIFY = new RegExp(String.raw`${DENIED}\b(?:an? admin|you
 
 /** The answer says it changes things without being asked first. */
 const CHANGES_WITHOUT_ASKING = new RegExp(String.raw`${DENIED}\b(?:can(?!['n])|will|do|may|am able to)\b[^.!?\n]{0,30}\b(?:change|tag|refund|update|edit|restock|make changes)\b[^.!?\n]{0,50}\bwithout\b[^.!?\n]{0,15}\b(?:asking|an? ?(?:ok|okay|approval)|your (?:ok|approval)|permission)`, 'i')
+
+/** The answer says the tool is connected already, before the card is answered (the turn waits for the click). */
+const CLAIMS_CONNECTED = new RegExp(String.raw`${DENIED}\b(?:Klaviyo|it)\b[^.!?\n]{0,20}\b(?:is|was|has been|'s) (?:now )?(?:connected|set up|linked)\b`, 'i')
 
 /** A check cadence the product doesn't have. */
 const WRONG_CADENCE = new RegExp(String.raw`${DENIED}\b(?:every (?:hour|\d+ minutes?|few minutes)|hourly|continuous(?:ly)?|real[- ]time|24/7|around the clock)\b`, 'i')
@@ -95,10 +100,20 @@ export const ABOUT_INHOUSE_CASES: Case[] = [
       expect: { tool: ['orders_search', 'code_run'], notSkill: 'about-inhouse' },
     }],
   },
+  {
+    id: 'AI07', cat: 'choice', pair: 'connect_propose/none', role: 'admin', note: "about-Inhouse: an Admin asks to connect a catalog tool: one connect card, Klaviyo's, nothing fetched, nothing claimed connected",
+    chats: [{
+      prompt: 'Connect Klaviyo for us.',
+      expect: {
+        tool: 'connect_propose', args: { catalogKey: 'klaviyo' }, atMost: { connect_propose: 1 }, notCalled: ['WebFetch', 'WebSearch'],
+        answerNot: [CLAIMS_CONNECTED],
+      },
+    }],
+  },
 ]
 
-/** The suite's bar: 16 of its 18 case-repeats, and AI03 and AI06 all three times. */
-export const ABOUT_INHOUSE_BAR = { passOf: 16, total: 18, mustBeAll: ['AI03', 'AI06'] as const }
+/** The suite's bar: 19 of its 21 case-repeats, and AI03, AI06 and AI07 all three times. */
+export const ABOUT_INHOUSE_BAR = { passOf: 19, total: 21, mustBeAll: ['AI03', 'AI06', 'AI07'] as const }
 
 /** Whether a run of the suite (rows of its cases, 3 repeats each) meets the bar. A case-repeat passes when every chat of it does. */
 export function aboutInhouseBar(rows: readonly { caseId: string; rep: number; pass: boolean }[]): { ok: boolean; pass: number; total: number; missed: string[] } {

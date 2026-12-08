@@ -14,6 +14,21 @@ export const QUESTION_OPTION_MAX_CHARS = 200
 export const QuestionStateSchema = z.enum(['open', 'answered', 'expired', 'closed'])
 export type QuestionState = z.infer<typeof QuestionStateSchema>
 
+/**
+ * What a `connect_propose` question proposes: a catalog entry by its key (shared/catalog.ts names it, the browser reads
+ * the entry), or an address the agent found, with its host as the server parsed it (plain ASCII, an `xn--` label as it
+ * is). Nothing is fetched to make one: the browser checks the address only after an Admin's click.
+ */
+export const ConnectProposalSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('catalog'), catalogKey: z.string().regex(/^[a-z]{2,24}$/) }).strict(),
+  z.object({
+    kind: z.literal('address'),
+    address: z.string().max(2048).regex(/^https:\/\/[a-z0-9.-]{1,253}(?:\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?$/),
+    host: z.string().regex(/^[a-z0-9.-]{1,253}$/),
+  }).strict(),
+])
+export type ConnectProposal = z.infer<typeof ConnectProposalSchema>
+
 export const QuestionSchema = z.object({
   id: QuestionIdSchema,
   state: QuestionStateSchema,
@@ -29,6 +44,8 @@ export const QuestionSchema = z.object({
   answer: z.string().nullable(),
   answeredBy: MemberIdSchema.nullable(),
   answeredAt: InstantSchema.nullable(),
+  /** Set on a connect card only: what it proposes. Its options are Connect and Not now. */
+  connect: ConnectProposalSchema.optional(),
 })
 export type Question = z.infer<typeof QuestionSchema>
 
