@@ -139,8 +139,8 @@ const TICKETS = [tool('list_tickets', { title: 'Read tickets' }), tool('send_rep
 const status = (page: Page) => page.locator('[data-tool-status]')
 /** The tool page's Permissions tab: the tools, each at its level. */
 const permissionsTab = (page: Page) => main(page).getByRole('tab', { name: 'Permissions' }).click()
-/** Requests that read the connection itself (route 162) or anything else of it but its tools (route 168). */
-const notTools = (asked: string[]) => asked.filter(u => !new URL(u).pathname.endsWith('/tools'))
+/** Requests that read connection `id` itself (route 162), or anything else but its own tools (route 168, exactly). */
+const notTools = (asked: string[], id: string) => asked.filter(u => new URL(u).pathname !== `/api/tools/connections/${encodeURIComponent(id)}/tools`)
 
 test.describe('a tool that lost its login, its key or a tool', () => {
   test('"Needs a new key": an Admin gets the team\'s button to the ladder; a Member is told to ask an admin and gets no button', async ({ page, context, request }) => {
@@ -172,7 +172,7 @@ test.describe('a tool that lost its login, its key or a tool', () => {
     await expect(notice).toContainText('Ask an admin.')
     await expect(notice.getByRole('button')).toHaveCount(0)
     await expect(main(page).getByRole('textbox')).toHaveCount(0)
-    expect(notTools(asked), 'a Member reads nothing of the connection but its tools').toEqual([])
+    expect(notTools(asked, id), 'a Member reads nothing of the connection but its tools').toEqual([])
     await checkBothThemes(page, 'tool-page-needs-key-member')
   })
 

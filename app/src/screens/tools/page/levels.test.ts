@@ -10,7 +10,7 @@ import { fc, test } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import type { ConnectionTool } from '../../../agent/types'
 import {
-  GROUP_TITLE, LEVELS, bulkChanges, confirmTools, groupLevel, levelOf, listOf, modeFor, permissionGroups, savedToast, turnsOnWrites, unchanged, unchangedToast,
+  GROUP_TITLE, LEVELS, bulkChanges, confirmTools, groupLevel, levelOf, listOf, modeFor, permissionGroups, savedToast, turnsOnWrites, unchanged, unchangedToast, unreadToast,
 } from './levels'
 import type { Level, PermRow } from './levels'
 
@@ -138,6 +138,6 @@ describe('after a change', () => {
     expect(unchangedToast(changes.slice(0, 1))).toBe("Note didn't change. The page shows how it's set now.")
     expect(unchangedToast(changes)).toBe("These didn't change: Note, Reply and Tag. The page shows how they're set now.")
     expect(listOf(['A', 'B'])).toBe('A and B')
-    for (const words of [savedToast(changes), unchangedToast(changes)]) expect(words).not.toMatch(/[–—!]/)
+    for (const words of [savedToast(changes), unchangedToast(changes), unreadToast(changes, true), unreadToast(changes, false)]) expect(words).not.toMatch(/[–—!]/)
   })
 })

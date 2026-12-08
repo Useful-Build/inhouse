@@ -158,6 +158,16 @@ export function savedToast(changes: readonly Change[]): string {
   return `${t} is blocked. Your Inhouse agent won't use it.`
 }
 
+/**
+ * The toast when the tools couldn't be read again after a change: `saved`, the hub took it (the rows are stale until a
+ * reload); else the confirm failed too, and what holds is unknown (a lost answer may still have saved).
+ */
+export function unreadToast(changes: readonly Change[], saved: boolean): string {
+  return saved
+    ? `${savedToast(changes)} The page couldn't read the levels again, so reload it to see them.`
+    : "The change may not have been saved, and the page couldn't read the levels again. Reload it to see how they're set."
+}
+
 /** The toast when some or all of the changes didn't save, naming each tool that didn't change. */
 export function unchangedToast(missed: readonly Change[]): string {
   const names = missed.map(c => c.row.title)

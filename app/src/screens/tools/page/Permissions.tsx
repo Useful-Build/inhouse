@@ -9,16 +9,18 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { agent } from '../../../agent'
 import type { ConnectionTool, ConnectionToolsAnswer } from '../../../agent/types'
 import { useUi } from '../../../state/store'
 import { Icon } from '../../../ui'
 import { Confirm } from '../../../ui/fields'
-import { GROUP_TITLE, LEVELS, bulkChanges, confirmTools, groupLevel, levelLook, permissionGroups, savedToast, turnsOnWrites, unchanged, unchangedToast } from './levels'
+import { GROUP_TITLE, LEVELS, bulkChanges, confirmTools, groupLevel, levelLook, permissionGroups, savedToast, turnsOnWrites, unchanged, unchangedToast, unreadToast } from './levels'
 import type { Change, GroupLevel, Kind, Level, NotUsedRow, PermRow } from './levels'
 import type { State } from './view'
 
+// A radio item that shows its own marks (the level's icon, then a check), not the menu's dot.
+const OWN_MARK = 'pl-2.5 [&>span:first-child]:hidden'
 const DESC = 'text-sm text-pretty text-muted-foreground'
 const CARD = 'rounded-2xl border border-border bg-card'
 const PRE = 'm-0 max-h-80 overflow-auto rounded-lg border border-border bg-card px-3.5 py-3 font-mono text-xs/relaxed text-foreground-2'
@@ -42,17 +44,19 @@ function LevelMenu({ value, label, disabled, onPick }: { value: GroupLevel; labe
         <Icon name="expand_more" size={17} className="flex-none text-muted-foreground" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" collisionPadding={16} aria-label={label} className="w-72 max-w-screen-gutter">
+        {/* Mixed checks none of them. The item's own dot is hidden: the level's icon leads and the check follows (Composer's model menu). */}
+        <DropdownMenuRadioGroup value={value} onValueChange={v => { const l = LEVELS.find(x => x.level === v); if (l && v !== value) onPick(l.level) }}>
         {LEVELS.map(l => (
-          <DropdownMenuItem key={l.level} role="menuitemradio" aria-checked={value === l.level} onSelect={() => { if (value !== l.level) onPick(l.level) }}
-            className="items-start text-base text-foreground">
+          <DropdownMenuRadioItem key={l.level} value={l.level} className={cn(OWN_MARK, 'items-start text-base text-foreground')}>
             <Icon name={l.icon} size={18} className="mt-0.5 flex-none" />
             <span className="min-w-0 flex-1">
               <span className="block">{l.label}</span>
               {l.hint !== null && <span className="block text-sm text-muted-foreground">{l.hint}</span>}
             </span>
             {value === l.level && <Icon name="check" size={18} className="mt-0.5 flex-none text-brand" />}
-          </DropdownMenuItem>
+          </DropdownMenuRadioItem>
         ))}
+        </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   )
@@ -161,18 +165,22 @@ export function Permissions({ connectionId, name, state, snap, admin, onRead }: 
     setAsking(null)
     if (changes.length === 0) return
     setBusy(true)
+    // A refused confirm is not the last word: the read below says, tool by tool, what holds.
+    let saved = false
     try {
       await agent.connections.confirmTools(connectionId, { generation: snap.generation, ifRev: snap.rev, tools: confirmTools(changes) })
-    } catch { /* the read below says what holds */ }
+      saved = true
+    } catch (e) { console.warn("Inhouse: the tools' levels were not saved.", e) }
     let now: ConnectionToolsAnswer | null = null
     try {
       now = await agent.connections.tools(connectionId)
       if (alive.current) onRead(connectionId, now)
-    } catch { /* the rows keep what was read; the next open reads them again */ }
+    } catch (e) { console.warn("Inhouse: the tools' levels could not be read again.", e) }
     if (!alive.current) return
     setBusy(false)
-    // Without a fresh read nothing is known to have changed: every tool is named.
-    const missed = now === null ? changes : unchanged(changes, now.tools)
+    // No fresh read: the rows still show the old levels, so the toast says whether the save went through and to reload.
+    if (now === null) { showToast(unreadToast(changes, saved), { icon: 'info', ms: 8000 }); return }
+    const missed = unchanged(changes, now.tools)
     if (missed.length === 0) showToast(savedToast(changes))
     else showToast(unchangedToast(missed), { icon: 'info', ms: 8000 })
   }

@@ -45,6 +45,7 @@ vi.mock('../../../state/store', () => {
 })
 
 const { McpToolPage } = await import('./McpToolPage')
+const { LEVELS } = await import('./levels')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -184,8 +185,12 @@ const setLevel = async (label: string, level: string) => {
   await act(async () => { b.focus(); b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
   await flush()
   const items = [...document.body.querySelectorAll('[role="menuitemradio"]')]
-  expect(items.map(i => i.querySelector('span > span')?.textContent)).toEqual(['Always allow', 'Needs approval', 'Blocked'])
-  const item = items.find(i => i.querySelector('span > span')?.textContent === level)
+  const name = (i: Element) => i.querySelector('span.block')?.textContent
+  expect(items.map(name)).toEqual(['Always allow', 'Needs approval', 'Blocked'])
+  // Radix's radio group marks the level that holds (none for Mixed), matching the trigger.
+  const holds = b.getAttribute('data-level')
+  expect(items.filter(i => i.getAttribute('aria-checked') === 'true').map(name)).toEqual(LEVELS.filter(l => l.level === holds).map(l => l.label))
+  const item = items.find(i => name(i) === level)
   if (!item) throw new Error(`no level ${level}`)
   await act(async () => { (item as HTMLElement).click() })
   await flush()
@@ -326,6 +331,34 @@ describe('the Permissions tab', () => {
     fake.tools.mockResolvedValue(snapshot(tools().tools.map(t => (t.name === 'list_tickets' ? { ...t, mode: 'off' as const } : t))))
     await setLevel('Permission for every read-only tool', 'Blocked')
     expect(fake.toast).toHaveBeenCalledWith("Get a customer didn't change. The page shows how it's set now.", { icon: 'info', ms: 8000 })
+  })
+
+  test('saved, then the read-back fails: the toast says it saved and to reload, never that it didn\'t change', async () => {
+    fake.tools.mockResolvedValue(tools())
+    await show({ state: 'live' })
+    await openTab('Permissions')
+    fake.tools.mockRejectedValue(new AgentError('unavailable', 'x'))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await setLevel('Permission for every read-only tool', 'Blocked')
+    expect(fake.confirmTools).toHaveBeenCalledTimes(1)
+    expect(fake.toast).toHaveBeenCalledWith(
+      "2 tools are blocked. Your Inhouse agent won't use them. The page couldn't read the levels again, so reload it to see them.", { icon: 'info', ms: 8000 })
+    expect(warn).toHaveBeenCalledWith("Inhouse: the tools' levels could not be read again.", expect.any(AgentError))
+    warn.mockRestore()
+  })
+
+  test('the save and the read-back both fail: the toast says the change may not have saved, and both errors are logged', async () => {
+    fake.tools.mockResolvedValue(tools())
+    await show({ state: 'live' })
+    await openTab('Permissions')
+    fake.confirmTools.mockRejectedValue(new AgentError('offline', 'x'))
+    fake.tools.mockRejectedValue(new AgentError('offline', 'y'))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await setLevel('Permission for every read-only tool', 'Blocked')
+    expect(fake.toast).toHaveBeenCalledWith(
+      "The change may not have been saved, and the page couldn't read the levels again. Reload it to see how they're set.", { icon: 'info', ms: 8000 })
+    expect(warn).toHaveBeenCalledTimes(2)
+    warn.mockRestore()
   })
 
   test('while the login is lost the rows say what they wait for and nothing can be set', async () => {
