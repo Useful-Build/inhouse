@@ -14,6 +14,7 @@ import { rememberTrigger } from '../ui/dialogs'
 import { activeMode } from './derive'
 import { setSetupHidden } from './setup-hidden'
 import { closePanel, fileSaved, fileTracker, openPanel } from './side-panel'
+import { startLive } from './store-live'
 import { openChatKey, own, without, isAnswering, composerActions, dropDraft, composerKey, newestChat } from './store-types'
 import type { UiState, UiActions, ChatAdds, ChatRun, ChatEntry } from './store-types'
 import { DEFAULT_DEMO, DEMO_KEY, AMBIENTS, demoSetupHidden, demoSwitches, saveDemo } from './store-demo'
@@ -260,15 +261,8 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     }
   }
   void agent.activeRuns().then(followRuns, logFailure('could not read the answers being written'))
-  // Live updates: the socket stays open while someone is signed in. A run of this person's that started elsewhere (another
-  // tab, or a chat a question's answer resumed) is followed as one found at load; after a gap (a reconnect, the window
-  // back) every list is read again and so are the active runs. The demo has no socket, so none of it happens there.
-  const readActive = () => { void agent.activeRuns().then(followRuns).catch(logFailure('could not follow the answers being written')) }
-  agent.live({ runStarted: r => { void followRuns([r]).catch(logFailure('could not follow the answer being written')) }, caughtUp: readActive })
-  if (typeof window !== 'undefined') window.addEventListener('focus', () => agent.catchUp())
-  if (typeof document !== 'undefined') {
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') agent.catchUp() })
-  }
+  // Live updates (store-live.ts): runs started elsewhere are followed, and a catch-up reads the active runs again.
+  const readActive = startLive(followRuns)
 
   /** Sends `q` into chat `cid`, open or not: a new run, or a turn queued in the chat's live run. Synchronous up to and including
    *  adding the person's message (when it starts a run): regenerate() reads it right after calling ask(). */

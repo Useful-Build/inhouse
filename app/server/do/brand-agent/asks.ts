@@ -299,13 +299,9 @@ export class Asks {
     return added
   }
 
-  /**
-   * An action changed (a route, the egress, the dispatcher): its deliver task, due now, and the sockets' notice. Every
-   * change to an action comes through here, so its routes and tools declare none of their own.
-   */
+  /** An action may have changed (a route, the egress, the dispatcher, the sweep): its deliver task, due now. */
   changed(actionId: string): void {
     this.p.scheduler.schedule({ id: deliverTaskId(actionId), kind: DELIVER_KIND, dueAtMs: this.p.now() })
-    this.p.core.changed(['approvals', 'problems', 'activity'], null)
   }
 
   /** A waiter starts. Refused when the turn isn't live, or already holds `MAX_WAITS_PER_TURN` live waits. */
@@ -369,7 +365,12 @@ export class Asks {
     for (const id of ids) this.changed(id)
   }
 
-  /** The `action-deliver:<id>` task: the chat's `action.updated` for a new revision, then the report. */
+  /**
+   * The `action-deliver:<id>` task: for a new revision, the chat's `action.updated` and the sockets' notice, then the
+   * report. Every change to an action reaches this task (a route or a tool through `changed`, the send task through
+   * `withDelivery`, anything else through the sweep), so their routes and tools declare none of their own, and a pass
+   * that finds the revision already seen sends nothing.
+   */
   async deliver(actionId: string): Promise<TaskResult> {
     const { sql, db } = this.p
     const now = this.p.now()
@@ -379,6 +380,7 @@ export class Asks {
     if (!seen || seen.rev < row.rev) {
       this.p.core.chatEvent(row.chat_id, { type: 'action.updated', actionId: row.id, rev: row.rev, state: row.state })
       sql.exec('INSERT INTO ask_seen (action_id, rev, at_ms) VALUES (?, ?, ?) ON CONFLICT (action_id) DO UPDATE SET rev = excluded.rev, at_ms = excluded.at_ms', actionId, row.rev, now)
+      this.p.core.changed(['approvals', 'problems', 'activity'], null)
     }
     const r = await deliverReport({
       store: d1Reports(db), nowMs: now,
@@ -538,7 +540,7 @@ export const asksSweep: TaskHandler = withSeed(async (task: DueTask, ctx: TaskCo
   await asksOf(ctx).sweep()
   ctx.scheduler.schedule({ id: task.id, kind: ASKS_SWEEP_KIND, dueAtMs: ctx.nowMs + ASKS_SWEEP_EVERY_MS })
   // The connections' copy on the sweep, at most every 5 minutes; it never fails the sweep.
-  await sweepToolConnections(ctx.sql, ctx.env, ctx.nowMs, () => ctx.agent.changed(['tools'], null))
+  await sweepToolConnections(ctx.sql, ctx.env, ctx.nowMs, lists => ctx.agent.changed(lists, null))
   return { done: true }
 }, { id: ASKS_SWEEP_KIND })
 

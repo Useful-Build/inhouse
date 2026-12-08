@@ -37,16 +37,18 @@ const fake = vi.hoisted(() => ({
   resolveAction: vi.fn(),
   withdrawAction: vi.fn(),
   actionItems: vi.fn(),
+  actions: vi.fn(),
   listeners: new Set<(u: { actionId: string; rev: number }) => void>(),
+  approvals: new Set<() => void>(),
   toasts: [] as string[],
   role: 'member' as string,
 }))
 vi.mock('../../agent', () => ({
   agent: {
     action: fake.action, answerAction: fake.answerAction, undoAction: fake.undoAction, resolveAction: fake.resolveAction,
-    withdrawAction: fake.withdrawAction, actionItems: fake.actionItems,
+    withdrawAction: fake.withdrawAction, actionItems: fake.actionItems, actions: fake.actions,
     onActionUpdated: (l: (u: { actionId: string; rev: number }) => void) => { fake.listeners.add(l); return () => fake.listeners.delete(l) },
-    onApprovalsChanged: () => () => undefined,
+    onApprovalsChanged: (l: () => void) => { fake.approvals.add(l); return () => fake.approvals.delete(l) },
     subscribe: () => () => undefined,
     me: () => ({ role: fake.role }),
   },
@@ -78,8 +80,8 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
   // The browser's clock is far from the server's: the countdown must not care.
   vi.setSystemTime(NOW + 3 * 60 * 60_000)
-  for (const f of [fake.action, fake.answerAction, fake.undoAction, fake.resolveAction, fake.withdrawAction, fake.actionItems]) f.mockReset()
-  fake.listeners.clear(); fake.toasts = []
+  for (const f of [fake.action, fake.answerAction, fake.undoAction, fake.resolveAction, fake.withdrawAction, fake.actionItems, fake.actions]) f.mockReset()
+  fake.listeners.clear(); fake.approvals.clear(); fake.toasts = []
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
 })
 afterEach(() => { act(() => root.unmount()); host.remove(); vi.useRealTimers() })
@@ -396,6 +398,29 @@ describe('reading the card again', () => {
     expect(text()).toContain('Sent.')
     await tick(120_000)
     expect(fake.action).toHaveBeenCalledTimes(SLOW)
+  })
+})
+
+describe('a live notice that Approvals changed (S2b)', () => {
+  const ids = ['ac_LIVEAAAAAAAAAAAAAAAAAA', 'ac_LIVEBBBBBBBBBBBBBBBBBB', 'ac_LIVECCCCCCCCCCCCCCCCCC', 'ac_LIVEDDDDDDDDDDDDDDDDDD']
+  test('the open cards share one read of the list; only a card whose revision moved, or that left the list, reads itself', async () => {
+    await act(async () => root.render(createElement('div', null, ...ids.map(id => createElement(AskCard, { key: id, actionId: id, initial: card({ id }) })))))
+    await flush()
+    // The second moved on (rev 2); the third left the open list (answered elsewhere); the others are as shown.
+    fake.actions.mockResolvedValueOnce([card({ id: ids[0] }), card({ id: ids[1], rev: 2 }), card({ id: ids[3] })])
+    fake.action.mockImplementation(async (id: string) => card({ id, rev: 2, state: 'denied', can: NONE }))
+    await act(async () => { fake.approvals.forEach(l => l()) })
+    await flush(); await flush()
+    expect(fake.actions).toHaveBeenCalledTimes(1)
+    expect(fake.action.mock.calls.map(c => c[0]).sort()).toEqual([ids[1], ids[2]].sort())
+  })
+
+  test('a settled card reads nothing on a notice', async () => {
+    await show({ actionId: AC, initial: card({ state: 'denied', can: NONE }) })
+    await act(async () => { fake.approvals.forEach(l => l()) })
+    await flush()
+    expect(fake.actions).not.toHaveBeenCalled()
+    expect(fake.action).not.toHaveBeenCalled()
   })
 })
 

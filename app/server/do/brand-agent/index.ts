@@ -109,7 +109,7 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
         // The write tools' server only while an operation is enabled.
         actionsOn: () => actionsOn(env.DB),
         // The connections' copy, synced beside each turn's start.
-        onTurnStart: () => ctx.waitUntil(syncToolConnections(env, 'run_start', () => this.hub.changed(['tools'], null))),
+        onTurnStart: () => ctx.waitUntil(syncToolConnections(env, 'run_start', lists => this.hub.changed(lists, null))),
         chatGone: async chatId => {
           const c = await chatStore({ db: env.DB }).ownerOf(chatId)
           return c === null || c.deleted

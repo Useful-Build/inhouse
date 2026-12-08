@@ -27,6 +27,7 @@ import {
 } from './ask-card'
 import type { CardButton, Whose } from './ask-card'
 import { readAsks } from '../../shell/asks-count'
+import { openActions } from '../approvals/open-questions'
 import { rememberTrigger } from '../../ui/dialogs'
 import { fmtCount } from '../../lib/format'
 import { display } from '../../state/display'
@@ -154,8 +155,15 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
   // An `action.updated` for this card, newer than what is on screen: read it again.
   useEffect(() => agent.onActionUpdated(u => { if (u.actionId === actionId && u.rev > rev.current) load() }), [actionId, load])
   // A live notice that Approvals changed (answered in another tab or by an Admin, no run of it followed here): a card that
-  // can still move reads itself again; a settled one can't change, so it reads nothing.
-  useEffect(() => agent.onApprovalsChanged(() => { if (state.current !== null && OPEN_STATES.includes(state.current)) void load() }), [load])
+  // can still move checks the open cards' shared read (one for every card on the page) and reads itself again only when
+  // its revision there moved, or it left that list; a settled one can't change, so it reads nothing.
+  useEffect(() => agent.onApprovalsChanged(() => {
+    if (state.current === null || !OPEN_STATES.includes(state.current)) return
+    openActions().then(list => {
+      const seen = list.find(a => a.id === actionId)
+      if (seen === undefined || seen.rev > rev.current) void load()
+    }, (e: unknown) => console.warn('Inhouse: could not read the open actions again.', e))
+  }), [actionId, load])
 
   const card = read?.card ?? null
   const left = card && read ? holdLeftMs(card, now - read.at) : null

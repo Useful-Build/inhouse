@@ -156,11 +156,11 @@ describe('the socket\'s address', () => {
 })
 
 describe('live notices', () => {
-  async function live() {
+  async function live(routes: Routes = reads({ chats: [chatRow('c1')] })) {
     let clock = 5000
     const sockets: FakeSocket[] = []
     const timers: (() => void)[] = []
-    const s = server(reads({ chats: [chatRow('c1')] }))
+    const s = server(routes)
     const agent = new HttpAgent({ fetch: s.fetch, now: () => clock, origin: '', openSocket: () => { const w = new FakeSocket(); sockets.push(w); return w }, after: fn => timers.push(fn) })
     await agent.whenLoaded()
     const started: { runId: string; chatId: string }[] = []
@@ -197,6 +197,23 @@ describe('live notices', () => {
     expect(approvals).toBe(1)
   })
 
+  test('a chat deleted in another tab leaves the list on the chat notice; one only on a later page stays', async () => {
+    // The first page holds c1 and c2, with a later page behind it that holds c0 (older than both).
+    let page: { items: unknown[]; nextCursor: string | null } = { items: [chatRow('c2', { at: iso(3000) }), chatRow('c1', { at: iso(2000) })], nextCursor: 'more' }
+    const t = await live({
+      ...reads(), 'GET /api/chats?limit=50': () => ({ body: page }),
+      'GET /api/chats?cursor=more&limit=50': { body: { items: [chatRow('c0', { at: iso(1000) })], nextCursor: null } },
+    })
+    await t.agent.listChats({ cursor: 'more', limit: 50 })
+    expect(t.agent.read().chat.chats.map(c => c.id)).toEqual(['c2', 'c1', 'c0'])
+    t.sockets[0].onopen?.()
+    // c2 is deleted elsewhere: the first page now holds c1 alone, c0 still behind it.
+    page = { items: [chatRow('c1', { at: iso(2000) })], nextCursor: 'more' }
+    t.sockets[0].say({ type: 'changed', lists: ['chat'] })
+    await settle(); await settle()
+    expect(t.agent.read().chat.chats.map(c => c.id)).toEqual(['c1', 'c0'])
+  })
+
   test('run.started hands the run to the app', async () => {
     const t = await live()
     t.sockets[0].onopen?.()
@@ -204,10 +221,16 @@ describe('live notices', () => {
     expect(t.started).toEqual([{ runId: RUN, chatId: 'c1' }])
   })
 
-  test('catchUp reads every list at most once per 30 seconds, and a reopen after a drop catches up at once', async () => {
+  test('catchUp reads every list at most once per 30 seconds, counted from the first load; a reopen after a drop catches up at once', async () => {
     const t = await live()
     t.sockets[0].onopen?.()
     const routines = t.count('/api/routines')
+    // The first open isn't a reopen, and the focus a new page gets right after its load reads nothing more.
+    t.agent.catchUp()
+    await settle(); await settle()
+    expect(t.count('/api/routines')).toBe(routines)
+    expect(t.caughtUp()).toBe(0)
+    t.tick(30_000)
     t.agent.catchUp()
     await settle(); await settle()
     expect(t.count('/api/routines')).toBe(routines + 1)

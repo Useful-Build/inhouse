@@ -17,7 +17,7 @@ import { LoadError } from '../../ui/retry'
 import { AskCard } from '../chat/AskCard'
 import { OPEN_STATES, whoseCard } from '../chat/ask-card'
 import { QuestionCard } from './QuestionCard'
-import { openQuestions } from './open-questions'
+import { openActions, openQuestions } from './open-questions'
 import { publishAsks, useBrandPerson } from '../../shell/asks-count'
 
 type Lists = { status: 'loading' } | { status: 'error'; error: AgentErrorCode } | { status: 'ready'; actions: ActionCard[]; questions: Question[] }
@@ -50,7 +50,7 @@ export function useAgentAsks(): AgentAsksRead {
   useEffect(() => { if (brandPerson) read() }, [brandPerson, read])
   // New cards since the page opened (the rest of a batch answered here) join the end; every card on the page stays.
   const readNew = useCallback(() => {
-    agent.actions({ states: OPEN_STATES }).then(fresh => setLists(l => (l.status === 'ready'
+    openActions().then(fresh => setLists(l => (l.status === 'ready'
       ? { ...l, actions: [...l.actions, ...fresh.filter(f => !l.actions.some(a => a.id === f.id))] }
       : l)), (e: unknown) => console.warn('Inhouse: could not read the actions again.', e))
   }, [])

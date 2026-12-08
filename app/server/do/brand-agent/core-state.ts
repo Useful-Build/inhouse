@@ -69,6 +69,7 @@ export abstract class AgentCoreState extends AgentCoreStatics {
       },
       chatDeleted: chatId => this.sql.exec('SELECT 1 FROM chat_deletion WHERE chat_id = ? AND deleted = 1', chatId).toArray().length > 0,
       memberRemoved: memberId => this.sql.exec("SELECT 1 FROM authority WHERE kind = 'member' AND id = ?", memberId).toArray().length > 0,
+      changed: (lists, ownerId) => this.changed(lists, ownerId),
       turnsMicro: ids => ids.reduce((sum, id) => sum + callsMicro(this.sql, id), 0),
     })
   }

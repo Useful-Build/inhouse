@@ -20,6 +20,7 @@ export const questionExpiry: TaskHandler = async (task, ctx) => {
   const store = questionStore({ db: ctx.env.DB })
   let row = await store.get(questionId)
   if (!row) return { done: true }
+  let expiredNow = false
   if (row.state === 'answered' && row.delivered_at_ms === null) {
     // Held back (a pause, a drain, a full queue): look again later, without counting toward quarantine.
     if ((await deliver(store, inObjectAgent(ctx), row, ctx.nowMs)) === 'later') ctx.scheduler.schedule({ id: task.id, kind: EXPIRY_KIND, dueAtMs: ctx.nowMs + LATER_MS })
@@ -45,10 +46,13 @@ export const questionExpiry: TaskHandler = async (task, ctx) => {
     }
     await store.expire(row.id, { actorId: SYSTEM_MEMBER_ID, requestId: `question-${crypto.randomUUID()}`, nowMs: ctx.nowMs })
     row = (await store.get(questionId))!
-    ctx.agent.questionUpdated(row.chat_id, row.id, row.state)
+    // Expired here: said below, once its bell row is written, so the open bells the update tells read it.
+    expiredNow = row.state === 'expired'
+    if (!expiredNow) ctx.agent.questionUpdated(row.chat_id, row.id, row.state)
   }
   if (row.state === 'expired') {
     await store.expiredNotice(row, ctx.nowMs)
+    if (expiredNow) ctx.agent.questionUpdated(row.chat_id, row.id, row.state)
     // `deny`: the decision the call runs again under; the tool reads the expired question and says so.
     if (waitingQuestionOf(ctx.sql, row.chat_id) === row.id) await ctx.resumeDeferred(row.chat_id, 'deny', row.id)
   }

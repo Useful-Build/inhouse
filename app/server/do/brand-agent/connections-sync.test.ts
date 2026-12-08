@@ -49,6 +49,19 @@ describe('syncToolConnections', () => {
   })
 })
 
+describe('the live notice', () => {
+  it('a sync that wrote tells the sockets tools and notifications, once; one that wrote nothing tells nobody', async () => {
+    const slug = `ls${Math.random().toString(36).slice(2, 8)}`
+    const listed = { accountId: `mcp:${slug}`, slug, generation: 1, policyRev: 1, transport: 'https', path: 'none', connector: null, trusted: false, paused: false, state: 'needs_review', list: null, tools: [] }
+    const hub = hubWith(async () => ({ ok: true, value: [listed] }))
+    const changed = vi.fn()
+    expect(await syncToolConnections({ DB: env.DB, HUB_CONNECT: hub.hub }, 'sweep', changed)).toBe('synced')
+    expect(changed.mock.calls).toEqual([[['tools', 'notifications']]])
+    expect(await syncToolConnections({ DB: env.DB, HUB_CONNECT: hub.hub }, 'sweep', changed)).toBe('synced')
+    expect(changed).toHaveBeenCalledOnce()
+  })
+})
+
 describe('sweepToolConnections', () => {
   it('runs at most every 5 minutes, a failed run included; the first pass runs at once', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})

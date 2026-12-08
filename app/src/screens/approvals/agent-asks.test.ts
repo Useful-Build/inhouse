@@ -22,12 +22,12 @@ import { AgentError } from '../../agent/types'
 
 const fake = vi.hoisted(() => ({
   actions: vi.fn(), questions: vi.fn(), answerQuestion: vi.fn(), permissions: vi.fn(), removePermission: vi.fn(), answerAction: vi.fn(),
-  toasts: [] as string[], opened: [] as string[], settings: [] as string[],
+  toasts: [] as string[], opened: [] as string[], settings: [] as string[], approvals: new Set<() => void>(),
 }))
 vi.mock('../../agent', () => ({
   agent: {
     actions: fake.actions, questions: fake.questions, answerQuestion: fake.answerQuestion, permissions: fake.permissions, removePermission: fake.removePermission,
-    action: vi.fn(), answerAction: fake.answerAction, undoAction: vi.fn(), resolveAction: vi.fn(), onActionUpdated: () => () => undefined, onQuestionUpdated: () => () => undefined, onApprovalsChanged: () => () => undefined,
+    action: vi.fn(), answerAction: fake.answerAction, undoAction: vi.fn(), resolveAction: vi.fn(), onActionUpdated: () => () => undefined, onQuestionUpdated: () => () => undefined, onApprovalsChanged: (l: () => void) => { fake.approvals.add(l); return () => { fake.approvals.delete(l) } },
     me: () => ({ memberId: 'm_Admin' }),
   },
 }))
@@ -77,7 +77,7 @@ let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
 beforeEach(() => {
   for (const f of [fake.actions, fake.questions, fake.answerQuestion, fake.permissions, fake.removePermission, fake.answerAction]) f.mockReset()
-  fake.toasts = []; fake.opened = []; fake.settings = []; badge.reads = 0; badge.published = []; badge.brandPerson = true
+  fake.approvals.clear(); fake.toasts = []; fake.opened = []; fake.settings = []; badge.reads = 0; badge.published = []; badge.brandPerson = true
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
 })
 afterEach(() => { act(() => root.unmount()); host.remove(); document.body.innerHTML = '' })
@@ -104,6 +104,24 @@ describe('the demo looks as before', () => {
     fake.actions.mockResolvedValue([]); fake.permissions.mockResolvedValue([])
     await show(createElement(ActionRows, { needle: '' }))
     expect(host.innerHTML).toBe('')
+  })
+})
+
+describe('a live notice that Approvals changed (S2b)', () => {
+  test('a question asked while the questions read of an earlier notice is out still shows: the later notice reads once more', async () => {
+    fake.actions.mockResolvedValue([])
+    fake.questions.mockResolvedValueOnce([])
+    await show(createElement(AgentAsks))
+    let answerFirst!: (q: Question[]) => void
+    fake.questions.mockReturnValueOnce(new Promise<Question[]>(r => { answerFirst = r })).mockResolvedValueOnce([question()])
+    // An action changes: the first notice's read starts, made before the question's row.
+    await act(async () => { fake.approvals.forEach(l => l()) })
+    // The agent asks 100 ms later: the second notice lands while that read is out.
+    await act(async () => { await new Promise(r => setTimeout(r, 0)); fake.approvals.forEach(l => l()) })
+    await act(async () => { answerFirst([]) })
+    await flush(); await flush()
+    expect(fake.questions).toHaveBeenCalledTimes(3)
+    expect(host.textContent).toContain('Which box size?')
   })
 })
 

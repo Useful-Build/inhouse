@@ -205,6 +205,8 @@ export class HttpAgentReads extends HttpAgentBase {
       // The resources this client has nothing for yet are ready and empty, as `meta` is.
       this.patch({ revs: read.revs, state: { ...this.s.state, settings: read.settings, toggles: read.toggles }, res: { ...this.s.res, ...NOTHING_TO_READ, meta: { status: 'ready' } } })
       if (this.liveOn) this.socket.keep(true)
+      // A first load (or a reload) reads every list: it counts as caught up, so the focus a new page gets reads nothing more.
+      this.caughtUpAt = this.now()
       return true
     } catch (e) {
       // Signed out (401) or not on the team (a 403 with reason not invited or removed): `meta` says so, and nothing else is read.
@@ -365,17 +367,26 @@ export class HttpAgentReads extends HttpAgentBase {
   /** Route 22, the first page. */
   private async loadChats(refresh = false) {
     try {
+      // What the server had confirmed of each held chat when this read began: only those can this read judge gone.
+      const before = new Map(this.s.chats.map(c => [c.id, this.confirmed.get(`chat:${c.id}`)]))
       const page = await readChats(this.http, { limit: CHAT_PAGE })
       // A refresh keeps the paging where it is: the pages already read stay merged in.
-      this.patch({ chats: this.mergeChats(page.items), ...(refresh ? {} : { chatsNext: page.nextCursor }), res: { ...this.s.res, chat: { status: 'ready' } } })
+      const gone = refresh ? { before, complete: page.nextCursor === null } : undefined
+      this.patch({ chats: this.mergeChats(page.items, gone), ...(refresh ? {} : { chatsNext: page.nextCursor }), res: { ...this.s.res, chat: { status: 'ready' } } })
     } catch (e) {
       if (refresh) return this.afterRefreshFailed(e, 'the chats')
       if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('chat', { status: 'ready' })
       this.failStatus('chat', e)
     }
   }
-  /** Chats as the server sent them, merged into what is held: a record never goes back to an older rev (a write's answer may be newer than a page read before it). */
-  protected mergeChats(items: ChatSummary[]): ChatSummary[] {
+  /**
+   * Chats as the server sent them, merged into what is held: a record never goes back to an older rev (a write's answer
+   * may be newer than a page read before it). On a refresh (`gone`), a held chat missing from the first page was deleted
+   * (another tab, another device) when the page covers where it would sort, or is the whole list, and the server had
+   * confirmed it before the read began with nothing written to it since. Anything else stays: a chat made a moment ago,
+   * not yet saved or saved during the read, and one that is only on a later page.
+   */
+  protected mergeChats(items: ChatSummary[], gone?: { before: Map<string, unknown>; complete: boolean }): ChatSummary[] {
     let list = this.s.chats
     for (const c of items) {
       const have = list.find(x => x.id === c.id)
@@ -383,7 +394,17 @@ export class HttpAgentReads extends HttpAgentBase {
       this.confirmed.set(`chat:${c.id}`, c)
       list = replaceChat(list, c)
     }
-    // Nothing held is dropped for being absent from a page: a chat made a moment ago may not be on it yet.
+    if (gone) {
+      const listed = new Set(items.map(c => c.id))
+      const oldest = items.at(-1)
+      list = list.filter(h => {
+        // One deleted here stays, marked: route 22 lists none, and the trash and Undo read it from this list.
+        if (listed.has(h.id) || h.deleted) return true
+        const was = gone.before.get(h.id)
+        if (was === undefined || this.confirmed.get(`chat:${h.id}`) !== was) return true
+        return !(gone.complete || (oldest !== undefined && byRecent(h, oldest) < 0))
+      })
+    }
     return [...list].sort(byRecent)
   }
 

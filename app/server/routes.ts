@@ -275,7 +275,8 @@ export const routes: readonly Route[] = [
   /* 126 */ { method: 'POST', pattern: '/api/actions/:id/withdraw', handler: withdrawAction, changes: [] },
   // Stage 1 M2-Q (rows 140 to 149): the open questions asked of a person, and answering one.
   /* 140 */ { method: 'GET', pattern: '/api/questions', handler: listQuestions },
-  /* 141 */ { method: 'POST', pattern: '/api/questions/:id/answer', handler: answerQuestionRoute, changes: ['approvals'] },
+  // The answer's notice, refused resume or not; the resume it starts sends only the chat's event (core.ts resumeDeferred).
+  /* 141 */ { method: 'POST', pattern: '/api/questions/:id/answer', handler: answerQuestionRoute, changes: ['approvals', 'notifications'] },
   // Stage 1 M3-C (rows 150 to 159): the Inhouse ceiling, read and set one operation at a time.
   /* 150 */ { method: 'GET', pattern: '/api/ceiling', handler: getCeiling },
   /* 151 */ { method: 'PUT', pattern: '/api/ceiling/:operation', handler: putCeiling, changes: [] },
