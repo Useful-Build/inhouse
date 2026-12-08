@@ -1,6 +1,6 @@
 # S6: the runner under `wrangler dev`, with the SDK sandbox and one OS user per session (2026-11-20)
 
-Wave 0 spike for P3 ([plan](../plans/2026-11-19-p3-agent-chat.md), S6). Question: does one chat run end to end with the
+Wave 0 spike for P3 ([plan](../history/2026-11-19-p3-agent-chat.md), S6). Question: does one chat run end to end with the
 runner image under `wrangler dev`, with the SDK sandbox on and one OS user per session? Three legs were planned: the
 Mac, a GitHub runner, and the ship job's Playwright container. Code: the runner harness (`app/runner/harness/`) with
 the scripted model, and the check `app/runner/harness/s6-check.mjs` (PR #102). No model calls, no secrets.
@@ -105,7 +105,7 @@ Playwright container.
 
 ## Decision
 
-Q2 applies, as written in the [backend plan's open questions](../plans/2026-11-19-backend.md):
+Q2 applies, as written in the [backend plan's open questions](../history/2026-11-19-backend.md):
 
 > A test-build deployment per PR in the sandbox account only (invented data, the scripted model, the test issuer), as a
 > named exception to "no test code in a deployed build", locked to that account by the config check. Never tests with

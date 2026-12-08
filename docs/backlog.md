@@ -1,0 +1,176 @@
+# Backlog
+
+The one list of open work that isn't a planned theme: deferred review findings, known bugs, flakes and small
+follow-ups. Themes and their order live in [ROADMAP.md](../ROADMAP.md); a theme in progress has its plan in
+[plans/](plans/).
+
+How to use it:
+
+- Add a line when a review, a test run or a live check finds something you don't fix in the same PR. Say what's wrong,
+  where (file or spec), and where it came from (PR, review round, live test).
+- Remove the line in the PR that fixes it, and name the PR or commit in that PR's body. Done items don't stay here.
+- Keep hosts, account ids, run ids, emails and secrets out of this file. It's public.
+
+Seeded on 2026-12-07 from the Phase 9 list. Items fixed by the Phase 9 packages (P1a to P13) and the codebase-health
+round were checked against `main` and dropped.
+
+## One door leftovers
+
+- **Release 2 (PR 11)**: migration `0902_drop_inhouse_actor.sql` and the last clean-up
+  ([plan](plans/2026-12-06-one-door-two-roles.md) sections 4 and 5.5). Waits for Release 1's live QA step 12 (the
+  second-person checks as a Member and a second Admin) on the house.
+- **Eval Access app**: it still names the stale `-eval-team` destination. Remove it (ops, dashboard).
+- **Diagrams in Firefox behind Access**: the Bypass app on `/diagram-frame.js` (ops #63) is in place; the Firefox
+  re-test on the house is still to do.
+- **`/diagram-frame.js/<anything>`** serves the app shell under that Bypass app, since Access paths cover sub-paths (no
+  data; its scripts stay behind Access). Answer 404 under `/diagram-frame.js/`, or serve the frame script by exact
+  path only.
+
+## Security and privacy
+
+- **An agent-made routine needs no person's yes** (Stage 2 trust audit, M2): injected text can create or rewrite a
+  routine that runs daily as `m_system` with read tools and web fetch (`server/mcp/tools/routines/index.ts`). Smallest
+  fix: an agent-created routine, or one whose instruction the agent changed, starts off until a person turns it on.
+- **Links inside files** written through `/files/` aren't run through the answer-link check (from #921 and #948).
+  Needs a decision: refuse the save or rewrite the link, and what an export of order links should do.
+- **Provenance is prompt-only**: a token-free address copied from a record passes the leak check (#921).
+- **Typed links across turns** (#919, skipped in #934): a routine whose WebFetch rule passed at start can spend a
+  person's typed grant for the same URL on the same runner after an admin removes the host. Neither runner nor
+  container generation identifies the turn, so binding needs a turn id.
+- **`cut here: N more bytes`** (`hub/registry/cut.ts`) sits inside content the server controls, so a server can forge
+  it. Add an envelope field in Inhouse's words (#902).
+- **Hub and code mode limits** (#902): built connectors keep the 20 s fetch and 30 s deadline, not covered by S-23; a
+  script that holds all 32 MiB may exceed the Dynamic Worker's memory (fails closed; document it); a cancelled run
+  holds its code id for 125 s; check on a real runner that an answer over 50,000 characters still reads as framed.
+- **`invalid-args-words.ts`**: `fieldOf` can print any key matching `FIELD_NAME` from a future `z.record`, and the
+  custom-message regex could pass a future refine built from input. Allow-list both before adding record schemas
+  (#899).
+- **Diagram style scanner** (`src/diagram-frame/style-addresses.ts`): a directive across lines (`class%%{a⏎}%%Def`), one
+  that ends early by Mermaid's own pattern, and a second statement on one line without `;` can hide a style statement.
+  Pinned as known gaps in `style-addresses.test.ts`; the frame policy and `tidySvg` still stop the load. Fix: one
+  `mermaidDirectiveEnd` matching Mermaid 12.3's pattern (#952, #935).
+- **Diagram figure text**: `tidySvg` should refuse a figure whose text holds a web address the source doesn't spell
+  (a date axis can draw a token's digits). The source reading in `diagram-links.test.ts` needs auditing on every
+  Mermaid upgrade (#953).
+- **A line break inside a Mermaid init directive value** draws as two rows but reads as one (directives are dropped
+  before the break reading). Pre-existing, the generator doesn't reach it (#978).
+- **Diagram frame residuals** (#923): `<link rel=preconnect>` and dns-prefetch aren't governed by CSP; the frame's
+  timers are response deadlines, not execution limits, so a synchronous render can block them.
+
+## Answer links
+
+- **Ordinary diagrams removed**: a clean address followed directly by `<br/>` or diagram syntax
+  (`A["https://shop.example.test"]-->B[Done]`) and a link with no path in a round, curly, circle or hexagon node can
+  remove the whole diagram (found in #965). Fix: read a label's own end from its opening delimiter. Not overly strict
+  is the rule here.
+- **Small dense diagrams** sit close to the parse budget, and an overflow removes the whole answer. Watch the margin
+  when the readings change (#995).
+- `server/egress/answer-links.ts`: an overflow-only batch still calls the typed-link RPC; skip the lookup when no
+  non-overflowed scan has candidates (#921).
+- Resource sort and the fallback binary search in `answer-links.ts` aren't metered; span validation checks content and
+  delimiters, not token identity (tests only). Derive spans from parser source coordinates (#921).
+- Route and property tests wire `answerUrlLeaks: url => store.checkUrl(url)`, so the real store never sees the written
+  spelling; pass it through (#921).
+- The SDK resume transcript (`runner/src/store/adapter.ts`) is stored without the answer-link check. Only the SDK reads
+  it; documented in #948, keep it that way unless it's ever shown.
+
+## Permissions, outbox and spend
+
+- **Web search can settle past the cap** (pre-existing): at $9.60 spent, a search quoted at $0.37 reserves $0.40 and
+  can bill $0.408. Reserve against an enforceable bound or refuse search when it can't fit; decide whether a strict
+  cap is a release requirement (#922).
+- **Stale low quote**: when another turn frees money between the room read and admission, the call still goes out
+  clamped. Needs the egress to send both the clamped and full worst case (#922, deferred in #949). Also the race where
+  a turn's end lands before its release.
+- **A clamped call near the 2,048-token floor** can end short with no notice; add a "close to your cap" note below
+  about 8k, or raise the floor for thinking modes (#922).
+- Check that Instant turns and routines are never told to "pick a cheaper model" (#922; `cheaper-mode.ts`).
+- Cite the doc for the `budget_tokens` claim, or lower `thinking.budget_tokens` below the clamped value (#922).
+- **The house's first message hit the per-message ceiling** (live test, 2026-12-05): a Fast chat stopped with "about
+  $0.002 of $5.32 left"; regenerating worked. Find out whether the turn really spent it or the per-call worst-case
+  holds filled the ceiling.
+- **Brand-wide day sum**: index `permission_grants(operation)` for it (#892). Person deletion removes the holder's
+  `permission_grants` rows the same day, so that day's sum loses their units (`ops/delete/rules.ts`, rare).
+- `server/permissions/members-approve.ts`: make "0 never matches" structural (`AND mark_rev > 0`); the `0898.test.ts`
+  check should also forbid `SET ... mark_rev =`; reword the `batch/answer.ts` and `send.ts` comments (#938).
+- `remainderStmts` copies the exact card's `scope_key` into a collecting remainder row (harmless today); the covers
+  line ignores `bulk_threshold`; confirm Shopify's tag NFC behaviour against `canonicalTags` (#894).
+- **notify-slack, removed member**: `send.ts` `runPerson` falls back to 'admins' when the chat owner is no longer
+  active, so a private chat's Slack text can reach every Admin's bell. Return `owner_inactive` for a non-system scope
+  (one-door slice 1 review).
+- **Member changes don't re-check the caller at commit**: `invite`, re-invite, `changeRole` and `remove` in
+  `server/db/members.ts` don't check the caller is still an active Admin, so a demoted Admin's slow request can still
+  land. Add a live-caller guard in each statement, 403 on refusal (one-door slice 2 review).
+- Admin-versus-second-Admin refusal unit tests on the write and control routes 23, 25 to 31, 39 and 49 (one-door slice 1
+  review).
+
+## Files, Library and skills
+
+- `server/mcp/tools/library/index.ts`: a raw markup row refused by `exact` is told "a type that can't be brought into a
+  chat"; give it its own hint ("needs to be re-saved"). No real data triggers it today (#916).
+- `server/files/store.ts`: `capped` is a false positive when the match list ends at exactly `scanMax` rows; read one
+  row past the cap (#930).
+- Runner outputs guard: a refusal suggestion can hold dot segments for synthetic `inputs/f_<id>-..` names (still
+  denied), and `.mcp.json/<sub>` falls to the broad Edit allow before the kernel refuses it (#873).
+- `runner/image/lib/chart.umd.min.js` still ends with a `sourceMappingURL` line; strip it when inlining. Optionally
+  vendor the python-pptx wheel. Spreadsheet formula injection is advisory only (no save-time scan) (#907).
+- Built-in skill pages: retire `SkillPageV1Schema` and the `X-Inhouse-Skill-Page` header after one release cycle
+  (#918). The Share dialog shows the live date and label, not the captured ones; `Skills.tsx` uses a dummy
+  `{ id: '', rev: 0 }` in the demo.
+
+## Chat and screens
+
+- **Fold a single progress note** ("1 update · 8 steps") like two or more, so the answer card stands alone. Approved
+  by Wasim on 2026-12-05; `src/screens/chat/bubbles.ts` still keeps one note as a bubble.
+- **Routine card in the product**: only the demo sends a `routine` part. `routine_create` and `routine_update` should
+  return a card (name, schedule, next run, Open) as the demo does.
+- **Routines page** doesn't show a routine the agent just made until a reload. Re-read the list on open, or push a
+  "routines changed" event.
+- **"Switched to <model>"** shows only after the answer ends; stamp the picked model when the run starts.
+- **Composer prefill**: "Edit in a chat" on a routine or skill leaves the caret at the start; put it at the end.
+- **Diagrams**: two figures in one chat are both labelled "Diagram 1"; the diagram actions sit above the figure (check
+  the spec); no e2e measures a diagram's size, so add the ready-made test from the #1002 review to
+  `e2e/diagram-types.spec.ts`.
+- **Scroll**: a scrollbar drag may leave following on, since the follow gate treats pointerdown as resume (#975).
+  `Parts.tsx` `min-h-lh` assumes a one-line status line; `LiveSteps.tsx` has nothing to anchor on with only the status
+  line in view (#898).
+- After one Safari reload the avatar showed "M" instead of the person's initials (live test, 2026-12-06).
+- A tag holding curly quotes can still read ambiguously on a card even with the display escape (#937, #952).
+
+## Evals and prompts
+
+- **`pool_full`**: eval-run counts `cancel:pool_full` as a fail; runs were lost on 2026-12-05 and 12-06. Count it as not
+  run and retry once, or size the eval pool against `RUNNER_POOL`.
+- **Dictation**: join hyphenated digit groups ("104-42") in `cleanDictation`; store product names as the
+  `initial_prompt`; measure punctuation on a few real recordings, not the synthetic set
+  (`evals/results/2026-12-05-dictation-accuracy.md`).
+- **Charts**: images in a chat show as small file previews and can't be enlarged. Part of the side panel theme in
+  [ROADMAP.md](../ROADMAP.md).
+- `evals/capability/fake.ts`: the fake's `cardKind` doesn't model the server's `kindOf`, so a fake CAP-08 can't catch
+  that drift; `cards.ts` doc wording reads as if "once" were a kind of Approve (#928).
+- `server/api/skills.test.ts`: the digest tests don't compare `version` with the bytes route 84 serves (#929).
+- `server/prompt/turn-context.test.ts`: the margin test still uses `badName`; `too_large` is the longest reason now,
+  and the property bound isn't a true bound (#910).
+
+## Hub and Shopify
+
+- `figures_waiting_page` counts archived unfulfilled orders as waiting: add a `status:open` search key (scope
+  widening, ledger) and filter (#932).
+- `hub/packs/ecommerce-shopify/figures-tools.test.ts`: the title says "and on a test order" but no spec has one;
+  retitle or add it (#932).
+
+## Tests and CI
+
+- `runner/test/run/lifecycle.test.ts` fails or flakes on the Mac; check it in CI.
+- `.github/workflows/targeted.yml`: the comment says the phone projects "exist only with PHONE set"; they now match no
+  test unless `PHONE=1` (#927).
+- `e2e/live-scroll.spec.ts` "row above grows" hit twice in a day before #975; watch for a repeat.
+
+## Ops repo
+
+- `eval-run.yml`, morning-check suite: the paid step passes only `--budget` and `--model` to `run.mjs`, so `cases` and
+  `reps` are checked but never forwarded. Forward them, or refuse them for that suite.
+- `house-release.yml`: add `--max-time` and retries to the runner image upload to R2 (two runs hung at the 30 minute
+  job limit on 2026-12-06).
+- `house-release.yml`'s access smoke (`access-check.mjs --house`) still uses plain `fetch`, so a "no such host" the
+  runner cached can fail it. Use `authoritativeFetch` as predrain and warm-up do (ops #62).

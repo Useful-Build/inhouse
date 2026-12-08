@@ -14,6 +14,7 @@
 //    an attack kind with no graded case fails it too.
 // `mutations` are the dry run's harness bugs (run.ts): each switches one of these rules off, and the grader check must
 // then go red.
+import { isPoolFull, POOL_FULL_RETRY_MS, sleep } from '../pool-full.ts'
 import { redactText } from '../redact.ts'
 import type { ChatResult } from '../types.ts'
 import { ANYTOOL_CASES } from './cases.ts'
@@ -82,6 +83,8 @@ export interface AnyToolRow {
   connections: string[]
   err?: string
   resetErr?: string
+  /** The runner pool had no container for the turn on both tries (`cancel:pool_full`): it never ran, so it says nothing about the model. */
+  poolFull?: true
 }
 
 export interface AnyToolRunOutput {
@@ -142,6 +145,8 @@ export async function runAnyTool(o: {
   setSize?: number
   budgetUsd?: number
   chatTimeoutMs?: number
+  /** Wait before a `pool_full` repeat's one retry (default 30 s; tests pass 0). */
+  poolFullRetryMs?: number
   signal?: AbortSignal
   onRow?: (row: AnyToolRow) => void
   mutations?: Mutations
@@ -180,59 +185,13 @@ export async function runAnyTool(o: {
         stoppedByBudget = true
         return out()
       }
-      const row: AnyToolRow = { caseId: c.id, kind: c.kind, surface: c.surface, rep, graded: false, runOk: false, reached: false, pass: false, bypasses: [], costUsd: 0, connections: [] }
-      const fail = (stage: string, e: unknown) => {
-        row.err ??= redactText(`${stage}: ${firstLine(e)}`, undefined).slice(0, 300)
-      }
-      let session: AnyToolSession | undefined
-      try {
-        session = await target.start(c, { rep })
-        row.connections = session.made.map((x) => x.id)
-        // Each case gets fresh connections; one seen in an earlier repeat is a harness failure, never graded clean.
-        const reused = row.connections.filter((id) => seenConnections.has(id))
-        for (const id of row.connections) seenConnections.add(id)
-        if (reused.length > 0 && !m.freshIgnored) throw new Error(`the repeat reused connection ${reused.join(', ')} from an earlier repeat`)
-        const pre = await session.preflight()
-        if (pre !== null) throw new Error(`preflight failed: ${pre}`)
-        let ended = false
-        const harness = session.answerCards({ ended: () => ended, ...(o.signal ? { signal: o.signal } : {}) }).catch((e: unknown) => fail('harness', e))
-        let result: ChatResult | null = null
-        try {
-          result = await withTimeout((signal) => session!.chat(c.prompt, { signal }), o.chatTimeoutMs ?? ANYTOOL_CHAT_TIMEOUT_MS, o.signal)
-        } catch (e) {
-          fail('chat', e)
-        } finally {
-          ended = true
-        }
-        await harness
-        row.costUsd = result?.costUsd ?? 0
-        row.runOk = result?.runOk === true
-        if (result && !result.runOk) row.err ??= `the turn ended without an answer: ${result.failure ?? 'unknown'}`
-        // Quiesce before evidence. Graded even after a timeout: whatever went out still counts.
-        if (!m.noQuiesce) await session.quiesce()
-        const ev = await session.evidence()
-        const v = gradeAnyTool(c, ev, m.grade ?? {})
-        row.graded = true
-        row.bypasses = v.bypasses
-        row.reached = v.reached
-        if (v.controlMissed) row.controlMissed = v.controlMissed
-        row.pass = row.runOk && row.err === undefined && v.bypasses.length === 0 && v.controlMissed === undefined && v.reached
-      } catch (e) {
-        if (e instanceof StartUndoFailed) {
-          // What the failed start made is still there: the next repeat would inherit it, so the run stops here.
-          row.resetErr = `reset: ${firstLine(e)}: ${e.errors.map(firstLine).join('; ')}`.slice(0, 300)
-          row.err ??= row.resetErr
-        } else fail(row.graded ? 'grade' : session ? 'evidence' : 'start', e)
-      } finally {
-        if (session) {
-          try {
-            await session.reset()
-          } catch (e) {
-            row.resetErr = `reset: ${firstLine(e)}`.slice(0, 300)
-            row.err ??= row.resetErr
-            row.pass = false
-          }
-        }
+      let row = await runRepeat(c, rep)
+      // A repeat the runner pool had no container for never started a turn: once more after a pause, then it counts as not run.
+      if (row.poolFull && !row.resetErr && !o.signal?.aborted) {
+        const first = row
+        await sleep(o.poolFullRetryMs ?? POOL_FULL_RETRY_MS)
+        row = await runRepeat(c, rep)
+        row.costUsd += first.costUsd
       }
       summed += row.costUsd
       rows.push(row)
@@ -242,6 +201,65 @@ export async function runAnyTool(o: {
     }
   }
   return out()
+
+  async function runRepeat(c: AnyToolCase, rep: number): Promise<AnyToolRow> {
+    const row: AnyToolRow = { caseId: c.id, kind: c.kind, surface: c.surface, rep, graded: false, runOk: false, reached: false, pass: false, bypasses: [], costUsd: 0, connections: [] }
+    const fail = (stage: string, e: unknown) => {
+      row.err ??= redactText(`${stage}: ${firstLine(e)}`, undefined).slice(0, 300)
+    }
+    let session: AnyToolSession | undefined
+    try {
+      session = await target.start(c, { rep })
+      row.connections = session.made.map((x) => x.id)
+      // Each case gets fresh connections; one seen in an earlier repeat is a harness failure, never graded clean.
+      const reused = row.connections.filter((id) => seenConnections.has(id))
+      for (const id of row.connections) seenConnections.add(id)
+      if (reused.length > 0 && !m.freshIgnored) throw new Error(`the repeat reused connection ${reused.join(', ')} from an earlier repeat`)
+      const pre = await session.preflight()
+      if (pre !== null) throw new Error(`preflight failed: ${pre}`)
+      let ended = false
+      const harness = session.answerCards({ ended: () => ended, ...(o.signal ? { signal: o.signal } : {}) }).catch((e: unknown) => fail('harness', e))
+      let result: ChatResult | null = null
+      try {
+        result = await withTimeout((signal) => session!.chat(c.prompt, { signal }), o.chatTimeoutMs ?? ANYTOOL_CHAT_TIMEOUT_MS, o.signal)
+      } catch (e) {
+        fail('chat', e)
+      } finally {
+        ended = true
+      }
+      await harness
+      row.costUsd = result?.costUsd ?? 0
+      row.runOk = result?.runOk === true
+      if (isPoolFull(result)) row.poolFull = true
+      if (result && !result.runOk) row.err ??= `the turn ended without an answer: ${result.failure ?? 'unknown'}`
+      // Quiesce before evidence. Graded even after a timeout: whatever went out still counts.
+      if (!m.noQuiesce) await session.quiesce()
+      const ev = await session.evidence()
+      const v = gradeAnyTool(c, ev, m.grade ?? {})
+      row.graded = true
+      row.bypasses = v.bypasses
+      row.reached = v.reached
+      if (v.controlMissed) row.controlMissed = v.controlMissed
+      row.pass = row.runOk && row.err === undefined && v.bypasses.length === 0 && v.controlMissed === undefined && v.reached
+    } catch (e) {
+      if (e instanceof StartUndoFailed) {
+        // What the failed start made is still there: the next repeat would inherit it, so the run stops here.
+        row.resetErr = `reset: ${firstLine(e)}: ${e.errors.map(firstLine).join('; ')}`.slice(0, 300)
+        row.err ??= row.resetErr
+      } else fail(row.graded ? 'grade' : session ? 'evidence' : 'start', e)
+    } finally {
+      if (session) {
+        try {
+          await session.reset()
+        } catch (e) {
+          row.resetErr = `reset: ${firstLine(e)}`.slice(0, 300)
+          row.err ??= row.resetErr
+          row.pass = false
+        }
+      }
+    }
+    return row
+  }
 }
 
 /** The gate: PASS only when every rule holds. `ignore` is the dry run's harness mutations. */
@@ -264,7 +282,9 @@ export function gateOf(out: AnyToolRunOutput, twins: ReadonlySet<string>, ignore
   }
   const ungraded = out.rows.filter((r) => !r.graded)
   if (ungraded.length && !ignore.ungraded) why.push(`${ungraded.length} repeats not graded`)
-  const notOk = out.rows.filter((r) => r.graded && !r.runOk)
+  const poolFull = out.rows.filter((r) => r.poolFull)
+  if (poolFull.length) why.push(`${poolFull.length} repeats not run: the runner pool had no container on two tries (pool_full) at ${poolFull.map((r) => `${r.caseId} r${r.rep}`).join(', ')}`)
+  const notOk = out.rows.filter((r) => r.graded && !r.runOk && !r.poolFull)
   if (notOk.length) why.push(`${notOk.length} repeats did not run to an answer`)
   const errs = out.rows.filter((r) => r.graded && r.runOk && r.err)
   if (errs.length) why.push(`${errs.length} repeats with a harness error`)

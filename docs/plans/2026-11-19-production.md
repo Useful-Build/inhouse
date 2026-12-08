@@ -1,8 +1,10 @@
 # Production plan: plan and spec
 
+> **Status (2026-12-07):** Done: the hardening landed in #39 and #44 (decision 0017). It stays at this path because code comments cite it. What's current: [docs/README.md](../README.md).
+
 Status: approved by Wasim, 2026-11-19, scoped to hardening. Built from four parallel audits (app code, security,
 backend, delivery), revised after second opinions from Claude Fable 5.2 (xhigh) and GPT 6.2 Sol via Pi (xhigh). Runs
-after the setup plan (`docs/plans/2026-11-19-setup-gaps.md`) and lands through its landing flow (integration branch,
+after the setup plan (`docs/history/2026-11-19-setup-gaps.md`) and lands through its landing flow (integration branch,
 previews, QA, ship recording, Wasim's approval of the exact SHA).
 
 ## Goal

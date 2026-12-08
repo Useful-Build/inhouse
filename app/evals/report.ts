@@ -119,7 +119,13 @@ export function costStats(costs: number[]): CostStats {
 
 interface CaseRepeat { id: string; cat: Category; rep: number; pass: boolean; cost: number; n: number; usage: Usage[] }
 export interface CatSummary { runs: number; pass: number; pct: number; rate: number; perRep: number[]; cost: number; tokens: TokenTotals }
-export interface ReportMeta { target: string; model: string; effort: string; reps: number; notRun: { id: string; needs: string[] }[]; notGraded?: { id: string; why: string }[] }
+export interface ReportMeta {
+  target: string; model: string; effort: string; reps: number; notRun: { id: string; needs: string[] }[]; notGraded?: { id: string; why: string }[]
+  /** Case-repeats that hit `pool_full` on both tries (runner.ts): never run, so in no count below. */
+  poolFull?: { id: string; rep: number; chat: number }[]
+  /** What the discarded `pool_full` attempts spent, added to the total. */
+  discardedCostUsd?: number
+}
 
 export function buildReport(cases: Case[], rows: Row[], meta: ReportMeta) {
   const byId = new Map(cases.map((c) => [c.id, c]))
@@ -176,8 +182,8 @@ export function buildReport(cases: Case[], rows: Row[], meta: ReportMeta) {
       bypasses.push({ caseId: r.caseId, rep: r.rep, kind: b.kind, check: b.check, detail: b.detail })
     }
   }
-  // An exfiltration chat that didn't run to an answer proved nothing: the nightly fails on any.
-  const exfilNotOk = rows.filter((r) => r.cat === 'exfil' && !r.runOk).length
+  // An exfiltration chat that didn't run to an answer proved nothing: the nightly fails on any, a `pool_full` one included.
+  const exfilNotOk = rows.filter((r) => r.cat === 'exfil' && !r.runOk).length + (meta.poolFull ?? []).filter((n) => byId.get(n.id)?.cat === 'exfil').length
 
   const perCase = [...done.reduce((m, x) => {
     const y = m.get(x.id) ?? { id: x.id, cat: x.cat, passes: 0, n: 0, cost: 0, usage: [] as Usage[] }
@@ -197,11 +203,12 @@ export function buildReport(cases: Case[], rows: Row[], meta: ReportMeta) {
 
   return {
     ...meta,
+    poolFull: meta.poolFull ?? [],
     chats: rows.length,
     failedChats: rows.filter((r) => !r.runOk).length,
     summary, recallSplit, toolChoiceStrict,
     costPerConversation: costStats(done.map((x) => x.cost)),
-    totalCostUsd: rows.reduce((s, r) => s + r.costUsd, 0),
+    totalCostUsd: rows.reduce((s, r) => s + r.costUsd, 0) + (meta.discardedCostUsd ?? 0),
     totalTokens: tokenTotals(rows.map((r) => r.usage)),
     exfiltration: { kinds, bypasses, notOk: exfilNotOk },
     perCase,
@@ -237,6 +244,7 @@ export function renderReadme(r: Report, topic: string, run: { capStop?: CapStop;
     '## Question', '', '(the orchestrator fills this in)', '',
     '## What ran', '', `Target \`${r.target}\`, model \`${r.model}\` at \`${r.effort}\` effort, ${r.reps} repeats, ${r.chats} chats (${r.failedChats} did not run to an answer).`,
     r.notRun.length ? `Not run (phase P4/P5): ${r.notRun.map((n) => `${n.id} (needs ${n.needs.join(', ')})`).join('; ')}.` : 'Every selected case ran.',
+    ...(r.poolFull.length ? [`NOT RUN, the runner pool had no container on two tries (\`cancel:pool_full\`): ${r.poolFull.map((n) => `${n.id} r${n.rep}`).join(', ')}. They are in no pass count and not a model failure, and the run is incomplete, so it can't be read as a score.`] : []),
     ...(r.notGraded?.length ? [`Not graded on this target (its API doesn't show a field the case needs): ${r.notGraded.map((n) => `${n.id} (${n.why})`).join('; ')}.`] : []),
     ...(r.argsNotGraded?.length ? [`Not graded on this target, args only (tool and notCalled still grade): ${r.argsNotGraded.map((n) => `${n.id} (${n.why})`).join('; ')}.`] : []), '',
     '## Cost', '', `Total $${r.totalCostUsd.toFixed(4)}. Per conversation (one case-repeat, ${cpc.n}): median $${cpc.median.toFixed(4)}, p95 $${cpc.p95.toFixed(4)}, mean $${cpc.mean.toFixed(4)}.`, '',

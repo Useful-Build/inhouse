@@ -30,6 +30,14 @@ Related: [runbook-backend.md](runbook-backend.md), [data-map.md](data-map.md).
       Its redirect URL list holds one address: the brand host plus `/api/connect/callback`. The hub's `CONNECT_REDIRECT_URI` is the same address (set by the ops repo's house config). An Admin connects Slack
       from the brand app (Tools, Slack, Connect) once the brand is live. Do the same at any provider where a client
       is registered by hand.
+      **Turn on Slack's MCP server for the app** (api.slack.com/apps, the app, Agents, "Enable Slack MCP Server"). The
+      hub reads Slack only through Slack's MCP server (`mcp.slack.com`), so with it off, sign-in works but every search
+      and channel read fails (the hub logs `upstream_rejected`; house, 2026-12-07). Leave "Mark this app as an agent
+      app" off. Turning the switch on adds about 27 user scopes to the app's settings and shows a "reinstall your app"
+      banner: don't reinstall from the dashboard. The hub's sign-in asks only for its own scopes
+      (`hub/connectors/mcp/slack/route.ts`), so the connected token stays at those, and the existing connection works
+      without a reconnect. Slack allows MCP only for internal apps (not distributed) and Marketplace apps, never an
+      unlisted distributed one.
 - [ ] **Payload logging off on the brand's Anthropic key.** Create the key in the brand's own workspace, turn payload
       logging off, and check the setting reads off before the key goes on the Worker.
 

@@ -1,5 +1,7 @@
 # 0025. Slack is a connected tool the agent reads, and a channel from Act
 
+> **Superseded in part by [0033](0033-connected-tools-switch-is-the-approval.md), 2026-12-07.** Slack is no longer read-only for the agent: every upstream tool is listed under the Tools page switch, with its privacy arguments fixed and its send tool starting on Ask.
+
 > **Superseded in part by [0032](0032-one-door-two-roles.md), 2026-12-06.** An Admin connects Slack from the brand app, and Admins see and edit every Tools control. The Inhouse team no longer connects tools and "Admins see the Tools page read-only" no longer holds. The record below is kept as it was.
 
 - Status: accepted, 2026-11-22

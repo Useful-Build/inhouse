@@ -2,7 +2,7 @@
 // routines and skills as inset blocks, the "worked for" row, the not-in-this-stage pill, the error line and suggested
 // questions. The card itself is the thread's (Chats.tsx): a part draws no card of its own. A draft to approve is the
 // exception: it is its own card after the answer's (`ApprovalCard`), drawn by the thread. The sources row is `SourcesRow`.
-import { useLayoutEffect } from 'react'
+import { useContext, useLayoutEffect } from 'react'
 import type { MessagePart } from '../../agent/types'
 import { parseHostlist } from '../../../shared/contract/settings-table'
 import { draftView, whenOf } from '../../state/derive'
@@ -14,6 +14,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { Markdown } from './markdown'
 import { useRevealed } from './reveal'
 import { MODEL_OFF_TEXTS } from './notes'
+import { DiagramsBeforeContext } from './diagram-numbers'
 import { cn } from '@/lib/utils'
 import { SuggestionChip } from '../../ui/chat'
 import { CONFIRMATION_SHEET, Confirmation, ConfirmationButtons, ConfirmationResult } from '../../ui/agent'
@@ -84,6 +85,7 @@ export function ApprovalCard({ problemId }: { problemId: string }) {
  */
 function TextPart({ id, chat, text, linksChecked, animate, streaming, webFetchHosts, onBusy }: { id: string; chat: string | undefined; text: string; linksChecked: boolean; animate: boolean; streaming: boolean; webFetchHosts?: string; onBusy?: (id: string, busy: boolean) => void }) {
   const { shown, done } = useRevealed(text, animate, chat === undefined ? undefined : { chat, id })
+  const diagramsBefore = useContext(DiagramsBeforeContext).get(id) ?? 0
   useLayoutEffect(() => {
     if (done || !onBusy) return
     onBusy(id, true)
@@ -96,7 +98,7 @@ function TextPart({ id, chat, text, linksChecked, animate, streaming, webFetchHo
   // show, and an empty part is shorter than that line, so the thread got shorter for a frame and a view held at the very end
   // (a question pinned) was pulled up and put back.
   return (
-    <div className={cn('max-w-answer-measure min-w-0 text-md leading-reading text-pretty wrap-anywhere', !done && 'min-h-lh')}><Markdown text={shown} linkHosts={linkHosts} live={live} linksChecked={linksChecked} /></div>
+    <div className={cn('max-w-answer-measure min-w-0 text-md leading-reading text-pretty wrap-anywhere', !done && 'min-h-lh')}><Markdown text={shown} linkHosts={linkHosts} live={live} linksChecked={linksChecked} diagramsBefore={diagramsBefore} /></div>
   )
 }
 
