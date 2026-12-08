@@ -46,7 +46,7 @@ export function routine(over: Partial<RoutineRow> & Pick<RoutineRow, 'creator_id
   return {
     id, origin: 'team', kind: 'agent', name: 'Check stock', instruction: 'Check the stock levels.', prompt_ref: null,
     days_mask: 127, hour: 6, minute: 0, more_times: null, month_day: null, more_days_mask: null, missed: 'skip', catch_up_within_min: 360, need: 1, enabled: 1, deleted_at_ms: null,
-    source_chat_id: null, last_slot_key: null, created_at_ms: over.checked_until_ms, updated_at_ms: over.checked_until_ms, rev: 1,
+    instruction_by: over.creator_id, source_chat_id: null, last_slot_key: null, created_at_ms: over.checked_until_ms, updated_at_ms: over.checked_until_ms, rev: 1,
     ...over,
   }
 }

@@ -4,6 +4,12 @@
 import type { ConnectionTool } from '../../../agent/types'
 import type { ToolConnectionDetail } from '../../../../shared/contract/tools'
 
+/**
+ * Where a personal connection's files go: the Library is the team's, so a file the agent saves from someone's own tool is
+ * the team's to see. Said when "Only me" is picked and on that tool's page.
+ */
+export const LIBRARY_NOTE = 'Files your Inhouse agent saves from this tool are in Library, where your team can see them.'
+
 /** Who is looking: an Admin connects and reviews, a Member reads. */
 export type Who = 'admin' | 'member'
 

@@ -77,7 +77,7 @@ export const deletionRules: Readonly<Record<string, DeletionRule>> = {
   // memberStore.pseudonymise deletes the person's private ("Just me") skills in the same batch.
   brand_skills: { action: 'keep', why: 'the brand keeps a team skill; member pseudonymisation deletes the person\'s private skills and clears a team skill\'s maker and editor links', clearedByPseudonymise: ['created_by', 'updated_by'] },
   // Routines run on after their creator is removed (Wasim, 2026-11-19).
-  routines: { action: 'keep', why: 'a routine runs on after its creator is removed (Wasim, 2026-11-19): creator_id is pseudonymous; instruction is an accepted keep', kept: ['creator_id'] },
+  routines: { action: 'keep', why: 'a routine runs on after its creator is removed (Wasim, 2026-11-19): creator_id and instruction_by are pseudonymous; instruction is an accepted keep', kept: ['creator_id', 'instruction_by'] },
   routine_slots: { action: 'keep', why: 'routine history and Today\'s foreign key: the ids are pseudonymous; prompt_text and result_text are accepted keeps', kept: ['creator_id', 'requested_by'] },
   routine_alerts: { action: 'keep', why: 'no person data: two invariant codes and a count' },
   today_items: { action: 'keep', why: 'store data with no person key; item_json is an accepted keep' },

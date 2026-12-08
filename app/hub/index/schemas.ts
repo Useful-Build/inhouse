@@ -8,8 +8,9 @@ const id = z.string().min(1).max(200)
 export const InstantSchema = z.strictObject({ iso: z.string(), ms: z.number() })
 
 export const CallerScopeSchema = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('run'), runId: id, principalId: id, requestId: id }),
-  z.strictObject({ kind: z.literal('server'), job: id, requestId: id }),
+  // `actingMemberId`: a member id (MemberIdSchema's bound, written out: it's declared below).
+  z.strictObject({ kind: z.literal('run'), runId: id, principalId: id, requestId: id, actingMemberId: id.optional() }),
+  z.strictObject({ kind: z.literal('server'), job: id, requestId: id, actingMemberId: id.optional() }),
 ])
 
 export const HubErrorCodeSchema = z.enum([
@@ -153,6 +154,7 @@ export const WriteRequestSchema = z.strictObject({
   // idempotency key (`<actionId>:<n>`).
   item: z.strictObject({ n: z.int().min(1).max(500), of: z.int().min(1).max(500) }).refine(i => i.n <= i.of, 'An item is at most the last one').optional(),
   idempotencyKey: z.string().regex(/^[A-Za-z0-9_:-]{1,200}$/).optional(),
+  actingMemberId: MemberIdSchema.optional(),
 }).superRefine((r, ctx) => {
   // An MCP write's pins only on an operation that reads them (PINNED_OPERATIONS: `mcp.tool.call`), and always there; on any other operation a request carrying them is refused, `sent: 'no'`.
   const pinned = r.expect.generation !== undefined
@@ -292,6 +294,7 @@ export const PrepareConnectionRequestSchema = z.strictObject({
   actor: ConnectionActorSchema,
   slug: z.string().regex(CONNECTION_SLUG).refine(s => !(RESERVED_CONNECTION_SLUGS as readonly string[]).includes(s), 'A reserved slug'),
   binding: ConnectionBindingInputSchema,
+  personal: z.boolean().optional(),
 })
 export const ConnectionRefRequestSchema = z.strictObject({ actor: ConnectionActorSchema, accountId: ConnectionAccountIdSchema })
 export const UpdateConnectionRequestSchema = z.strictObject({
@@ -322,6 +325,7 @@ export const ConnectionViewSchema = z.strictObject({
   paused: z.boolean(),
   state: ConnectionStateSchema,
   list: ConnectionListFreshnessSchema.nullable(),
+  owner: MemberIdSchema.nullable(),
 })
 export const ConnectionToolModeSchema = z.enum(['new', 'read', 'write', 'ask', 'off'])
 export const ConnectionToolHiddenSchema = z.enum(['changed', 'gone', 'rejected'])

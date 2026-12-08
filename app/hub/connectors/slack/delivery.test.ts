@@ -297,6 +297,22 @@ describe('the brand\'s Slack connection (connection.ts)', () => {
     expect(w.web.requests).toEqual([])
   })
 
+  it('a personal Slack sign-in is never the brand\'s Slack: alone it answers not_configured; beside the brand\'s, the posts stay there', async () => {
+    const w = deliveryWorld()
+    await connectSlack(w, 'myslack', { personal: true })
+    expect(code(await postNotice(w.deps, SERVER, { channelId: 'C0TEST0001', title: 'T', text: 'x', noticeId: NOTICE }))).toBe('not_configured')
+    expect(code(await listChannels(w.deps, SERVER, {}))).toBe('not_configured')
+    expect(must(await w.w.core('mcp:myslack').slackStatus('mcp:myslack'))).toBeNull()
+    expect(w.web.posts).toEqual([])
+    // The control: the brand's own Slack, connected later, takes the posts; the personal one never does.
+    w.w.clock.ms += 60_000
+    await connectSlack(w)
+    const personal = vi.spyOn(w.w.core('mcp:myslack'), 'slackPost')
+    expect(code(await postNotice(w.deps, SERVER, { channelId: 'C0TEST0001', title: 'T', text: 'x', noticeId: NOTICE }))).toBe('ok')
+    expect(personal).not.toHaveBeenCalled()
+    expect(w.web.posts).toHaveLength(1)
+  })
+
   it('an account the caller names is never the one posted with: the post goes on the brand\'s Slack', async () => {
     const w = await connected()
     const named = { accountId: 'mcp:another', channelId: 'C0TEST0001', title: 'T', text: 'x', noticeId: NOTICE }

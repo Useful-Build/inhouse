@@ -18,7 +18,7 @@ export async function setTrustedMethod(
   req: { actor: ConnectionActor; accountId: string; trusted: boolean; ifRev: number },
 ): Promise<HubResult<SetTrustedResult>> {
   const answer = await settledAnswer(
-    ctx.deps.object(req.accountId).connectionOp(req.accountId, OP_NAME, { actor: req.actor, trusted: req.trusted, ifRev: req.ifRev }),
+    ctx.deps.object(req.accountId).connectionOp(req.accountId, OP_NAME, { actor: req.actor, trusted: req.trusted, ifRev: req.ifRev }, req.actor.memberId),
   )
   if (!answer.ok) return answer
   const v = answer.value as { trusted?: unknown; policyRev?: unknown } | null

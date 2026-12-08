@@ -32,7 +32,8 @@ asking and let a person turn that off per tool; neither runs writes unattended b
    a routine on or runs an off one.
 7. **Personal tools** work only in the connecting person's chats and routines, checked by the hub against the
    connection's owner. A routine uses its creator's personal tools only while its instruction was last written by the
-   creator.
+   creator, and only on its schedule or the creator's own Run now. A personal tool's change notice goes to its owner
+   alone, but its approval cards and audit lines still name it to every Admin.
 8. **Connecting** stays an Admin's act. The agent may propose a catalog tool or an address; only an Admin's click on
    the card connects, which is the approval D3's guardrail on connections asks for. The agent never starts a sign-in or
    sees a code. Catalog connections start untrusted.

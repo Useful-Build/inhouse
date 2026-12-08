@@ -32,9 +32,10 @@ export {
 export type ConnectStub = {
   completeConnect(req: { state: string; code: string; memberId: string } & ConnectReturn): Promise<HubResult<{ accountId: string }>>
   failConnect(req: { state: string; memberId: string } & ConnectReturn): Promise<HubResult<{ accountId: string | null }>>
-  disconnect(accountId: string): Promise<HubResult<{ generation: number; revoked?: boolean }>>
-  setPaused(accountId: string, paused: boolean): Promise<HubResult<{ paused: boolean }>>
-  status(accountId: string): Promise<HubResult<AccountStatus>>
+  /** `as`: the acting member; a personal connection answers `unknown_tool` to anyone but its owner. */
+  disconnect(accountId: string, as?: string): Promise<HubResult<{ generation: number; revoked?: boolean }>>
+  setPaused(accountId: string, paused: boolean, as?: string): Promise<HubResult<{ paused: boolean }>>
+  status(accountId: string, as?: string): Promise<HubResult<AccountStatus>>
   /** A connection's status when it is bound to Slack's endpoint, else null (connectors/slack/connection.ts). */
   slackStatus(accountId: string): Promise<HubResult<AccountStatus | null>>
 }
@@ -114,7 +115,8 @@ export async function disconnect(deps: ConnectDeps, scope: CallerScope, accountI
   if (!serverScope(scope)) return err('invalid_args', 'scope')
   if (!AccountIdSchema.safeParse(accountId).success) return err('invalid_args', 'accountId')
   if (!isConnectionAccount(accountId)) return modulesFor(deps, accountId).length === 0 ? err('unknown_tool') : err('invalid_args', 'accountId')
-  const r = await settledAnswer(deps.signIn(accountId).disconnect(accountId))
+  // A personal connection only to its owner: the scope's acting member is the hub's word on who asks.
+  const r = await settledAnswer(deps.signIn(accountId).disconnect(accountId, scope.actingMemberId))
   if (!r.ok) return r
   return ok({ revoked: r.value.revoked === true })
 }
@@ -124,7 +126,7 @@ export async function setPaused(deps: ConnectDeps, scope: CallerScope, accountId
   if (!AccountIdSchema.safeParse(accountId).success) return err('invalid_args', 'accountId')
   if (typeof paused !== 'boolean') return err('invalid_args', 'paused')
   if (modulesFor(deps, accountId).length === 0 && !isConnectionAccount(accountId)) return err('unknown_tool')
-  return settledAnswer(deps.signIn(accountId).setPaused(accountId, paused))
+  return settledAnswer(deps.signIn(accountId).setPaused(accountId, paused, scope.actingMemberId))
 }
 
 /**

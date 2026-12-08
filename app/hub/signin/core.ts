@@ -174,8 +174,8 @@ export class SignInCore extends SignInCoreConnections {
   }
 
   /** P5's caller. Token and refresh deleted, generation + 1, alarm deleted. */
-  async disconnect(accountId: string): Promise<HubResult<{ generation: number; revoked?: boolean }>> {
-    if (isConnectionAccount(accountId)) return this.disconnectConnection(accountId)
+  async disconnect(accountId: string, as?: string): Promise<HubResult<{ generation: number; revoked?: boolean }>> {
+    if (isConnectionAccount(accountId)) return this.disconnectConnection(accountId, as)
     const r = this.recordFor(accountId)
     if (!r) return err('internal')
     // connectedAtMs is kept here: nothing leaves `disconnected` now. A future reconnect path for a client-credentials
@@ -248,8 +248,8 @@ export class SignInCore extends SignInCoreConnections {
   }
 
   /** H0's status plus P5's fields. */
-  async accountStatus(accountId: string): Promise<HubResult<AccountStatus>> {
-    if (isConnectionAccount(accountId)) return this.connectionStatus(accountId)
+  async accountStatus(accountId: string, as?: string): Promise<HubResult<AccountStatus>> {
+    if (isConnectionAccount(accountId)) return this.connectionHiddenFrom(accountId, as) ? err('unknown_tool') : this.connectionStatus(accountId)
     const base = this.status(accountId)
     if (!base.ok) return base
     const raw = this.read()
@@ -274,9 +274,9 @@ export class SignInCore extends SignInCoreConnections {
   }
 
   /** Pause keyed by account, any kind (OC-W1-8). Doesn't touch the token or either counter. */
-  async setPaused(accountId: string, paused: boolean): Promise<HubResult<{ paused: boolean }>> {
+  async setPaused(accountId: string, paused: boolean, as?: string): Promise<HubResult<{ paused: boolean }>> {
     if (typeof paused !== 'boolean') return err('invalid_args', 'paused')
-    if (isConnectionAccount(accountId)) return this.pauseConnection(accountId, paused)
+    if (isConnectionAccount(accountId)) return this.pauseConnection(accountId, paused, as)
     const r = this.recordFor(accountId)
     if (!r) return err('internal')
     this.write({ ...r, paused })

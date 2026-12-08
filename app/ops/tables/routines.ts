@@ -5,7 +5,7 @@
 import type { TableEntry } from './types.ts'
 
 export const routineTables: readonly TableEntry[] = [
-  { kind: 'd1', name: 'routines', retention: 'config', personKeys: ['creator_id'], export: true },
+  { kind: 'd1', name: 'routines', retention: 'config', personKeys: ['creator_id', 'instruction_by'], export: true },
   { kind: 'd1', name: 'routine_slots', retention: 'retention_period', personKeys: ['creator_id', 'requested_by'], export: true },
   { kind: 'd1', name: 'routine_alerts', retention: 'config', personKeys: [], export: false },
 ]

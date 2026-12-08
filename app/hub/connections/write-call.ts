@@ -32,6 +32,8 @@ export type McpWriteInput = {
   tool: string
   args: Record<string, unknown>
   expect: WriteExpect
+  /** The row's acting member (WriteRequest `actingMemberId`): a personal connection's write goes out for its owner only. */
+  as?: string
 }
 
 export const WriteCallSchema = z.strictObject({
@@ -60,6 +62,6 @@ export async function writeCallOp(ctx: ObjectOpContext, raw: unknown): Promise<H
   if (expect.generation !== r.generation || expect.policyRev !== r.policyRev || expect.defHash !== tool.defHash || !callable(r, tool, 'write')) {
     return refused('definition_changed')
   }
-  const res = await callFresh(ctx, { kind: 'write', tool: name, args, expect })
+  const res = await callFresh(ctx, { kind: 'write', tool: name, args, expect, ...(ctx.as !== undefined ? { as: ctx.as } : {}) })
   return ok(writeResultOf(tool.hubName, res))
 }

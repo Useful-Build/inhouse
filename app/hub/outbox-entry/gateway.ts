@@ -55,7 +55,7 @@ export async function shopifyWriteVia(stub: ShopifyWriteStub, input: ShopifyWrit
 }
 
 /** The connection's SignIn object method an MCP write goes through (entry.ts). */
-export type ConnectionOpStub = { connectionOp(accountId: string, op: string, req: unknown): unknown }
+export type ConnectionOpStub = { connectionOp(accountId: string, op: string, req: unknown, as?: string): unknown }
 
 /** The pre-op refusals of `connectionOp` (signin/core.ts): each answered before the operation ran, so nothing was sent. */
 const BEFORE_OP: ReadonlySet<string> = new Set(['invalid_args', 'not_built', 'unknown_tool', 'not_configured'])
@@ -70,7 +70,8 @@ export async function mcpWriteVia(stub: ConnectionOpStub, input: McpWriteInput):
   if (!CONNECTION_ACCOUNT_ID.test(input.accountId)) return { ok: false, error: hubError('invalid_args', 'accountId'), sent: 'no' }
   let answer: unknown
   try {
-    answer = await settledAnswer(stub.connectionOp(input.accountId, WRITE_CALL, { tool: input.tool, args: input.args, expect: input.expect }))
+    // As the row's acting member: a personal connection's object refuses anyone but its owner before anything is sent.
+    answer = await settledAnswer(stub.connectionOp(input.accountId, WRITE_CALL, { tool: input.tool, args: input.args, expect: input.expect }, input.as))
   } catch {
     log('hub_internal', { accountId: input.accountId, code: 'mcp_write_threw' })
     return { ok: false, error: hubError('internal'), sent: 'unknown' }
@@ -113,7 +114,7 @@ export async function runWriteAction(deps: WriteGatewayDeps, req: WriteRequest):
     return result
   }
 
-  const { requestId, accountId, expect, operation, args, idempotencyKey } = parsed.data
+  const { requestId, accountId, expect, operation, args, idempotencyKey, actingMemberId } = parsed.data
   let result: WriteResult
   switch (operation) {
     case 'slack.channel.post':
@@ -132,6 +133,7 @@ export async function runWriteAction(deps: WriteGatewayDeps, req: WriteRequest):
         result = await deps.mcpToolCall({
           accountId, tool: mcpArgs.data.tool, args: mcpArgs.data.arguments,
           expect: { generation: expect.generation, defHash: expect.defHash, policyRev: expect.policyRev, authority: expect.authority },
+          ...(actingMemberId !== undefined ? { as: actingMemberId } : {}),
         })
       }
       break

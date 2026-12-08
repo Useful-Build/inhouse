@@ -25,6 +25,7 @@
 import { z } from 'zod'
 import type { AuditArgs, ConnectOutcome } from '../../shared/contract/audit.ts'
 import { ConnectionIdSchema, ConnectionStateSchema } from '../../shared/contract/connections.ts'
+import { MemberIdSchema } from '../../shared/contract/members.ts'
 import { auditInsert } from './audit.ts'
 import type { AuditHook } from './audit.ts'
 import { checkNotice } from '../notices/store.ts'
@@ -89,6 +90,8 @@ export const HubConnectionSchema = z.object({
   state: ConnectionStateSchema,
   list: z.object({ fetchedAtMs: z.number().int().min(0), ttlMs: z.number().int().min(0).max(3_600_000), complete: z.boolean() }).nullable(),
   tools: z.array(HubToolSchema).max(200),
+  /** A personal connection's owner; null for everyone's. Only the hub enforces it; the product only hides it from others. */
+  owner: MemberIdSchema.nullable(),
 }).refine(c => c.accountId === `mcp:${c.slug}`, 'the account id names the slug')
   .refine(c => (c.transport === 'connector') === (c.connector !== null), 'a built connector names its id')
 export type HubConnection = z.infer<typeof HubConnectionSchema>
@@ -329,8 +332,11 @@ async function toolStatements(c: HubConnection, stored: readonly ToolRow[], at: 
         stamp: at.stamp,
       }))
       if (change !== 'new' && (t.mode === 'read' || t.mode === 'write' || t.mode === 'ask')) {
+        // A personal connection's change is its owner's alone: no other Admin can open it (route 70 hides it), so their
+        // link would lead nowhere.
+        const to = c.owner !== null ? { audience: 'member' as const, audienceMemberId: c.owner } : { audience: 'admins' as const }
         out.push(guardedNotice({
-          id: await noticeIdOf(c, t.name, t.defHash, change), audience: 'admins', template: 'connection_tool_changed', fields: {},
+          id: await noticeIdOf(c, t.name, t.defHash, change), ...to, template: 'connection_tool_changed', fields: {},
           icon: 'alert', link: { to: 'tool', key: c.accountId }, atMs: at.nowMs,
         }, c.accountId, at.stamp, said))
       }
@@ -431,7 +437,7 @@ const textOf = (row: ToolConnectionRow | undefined, slug: string): ConnectionTex
 /** Route 161's answer as the copy keeps it. */
 const factsOfView = (v: ConnectionView): ConnectionFacts => ({
   accountId: v.accountId, slug: v.slug, generation: v.generation, policyRev: v.policyRev, transport: v.transport, path: v.path, connector: v.connector,
-  trusted: v.trusted, paused: v.paused, state: v.state, list: v.list,
+  trusted: v.trusted, paused: v.paused, state: v.state, list: v.list, owner: v.owner,
 })
 
 export interface ToolConnectionStoreDeps { db: D1Database; hook?: AuditHook }

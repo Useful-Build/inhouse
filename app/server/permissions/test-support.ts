@@ -145,11 +145,11 @@ export async function insertGrant(db: D1Database, g: GrantRowInput, at = 1): Pro
  */
 export async function routineRow(db: D1Database, r: { id: string; creatorId: string; instruction?: string; name?: string; deleted?: boolean }): Promise<void> {
   await db.prepare(
-    `INSERT INTO routines (id, origin, kind, name, instruction, days_mask, hour, minute, missed, need, enabled, creator_id, checked_until_ms,
+    `INSERT INTO routines (id, origin, kind, name, instruction, days_mask, hour, minute, missed, need, enabled, creator_id, instruction_by, checked_until_ms,
        created_at_ms, updated_at_ms, rev, deleted_at_ms)
-     VALUES (?, 'team', 'agent', ?, ?, 127, 6, 0, 'skip', 1, 1, ?, 1, 1, 1, 1, ?)
+     VALUES (?, 'team', 'agent', ?, ?, 127, 6, 0, 'skip', 1, 1, ?, ?, 1, 1, 1, 1, ?)
      ON CONFLICT (id) DO UPDATE SET instruction = excluded.instruction, name = excluded.name, deleted_at_ms = excluded.deleted_at_ms`,
-  ).bind(r.id, r.name ?? 'Tag big orders', r.instruction ?? 'Tag yesterday\'s orders over $500 VIP.', r.creatorId, r.deleted ? 5 : null).run()
+  ).bind(r.id, r.name ?? 'Tag big orders', r.instruction ?? 'Tag yesterday\'s orders over $500 VIP.', r.creatorId, r.creatorId, r.deleted ? 5 : null).run()
 }
 
 /**

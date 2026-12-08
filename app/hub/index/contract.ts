@@ -7,10 +7,16 @@ import type { WriteOperationKey } from '../../shared/packs/installed.ts'
 /** C1's time format. */
 export type Instant = { iso: string; ms: number }
 
-/** Who is calling. Scope fields are for logs; the read/write decision is structural (which entrypoint was bound). */
+/**
+ * Who is calling. Scope fields are for logs; the read/write decision is structural (which entrypoint was bound).
+ * `actingMemberId`: the person a run acts for, as the product worked it out (a chat's or job's owner; a person's routine
+ * while its instruction is its creator's own; nobody for a system routine). The hub checks it against a personal
+ * connection's `owner` on every list and call (connections/record.ts `mayUse`); absent, no personal connection is listed
+ * or run (fails closed). A `server` scope carries it where a list is for one run (`listWriteTools`).
+ */
 export type CallerScope =
-  | { kind: 'run'; runId: string; principalId: string; requestId: string } // the runner, through the egress route
-  | { kind: 'server'; job: string; requestId: string } // product Worker code
+  | { kind: 'run'; runId: string; principalId: string; requestId: string; actingMemberId?: string } // the runner, through the egress route
+  | { kind: 'server'; job: string; requestId: string; actingMemberId?: string } // product Worker code
 
 export type HubErrorCode =
   | 'invalid_args'
@@ -290,8 +296,12 @@ export type ConnectionBindingInput =
   | { transport: 'https'; path: ConnectionPath; destinations: ConnectionDestinations; key?: ConnectionKeyPlace; settings: Record<string, string> }
   | { transport: 'connector'; connector: string; settings: Record<string, string> }
 
-/** Route 161. `slug` names the account (`mcp:<slug>`) and its tools' `hubName`s; it is never reused after a remove. */
-export type PrepareConnectionRequest = { actor: ConnectionActor; slug: string; binding: ConnectionBindingInput }
+/**
+ * Route 161. `slug` names the account (`mcp:<slug>`) and its tools' `hubName`s; it is never reused after a remove.
+ * `personal`: the connection is the actor's own ("Only me"): its record holds the actor as `owner`, and only the actor's
+ * runs list or call it. Left out: everyone's. An actor can only make a connection their own, never another person's.
+ */
+export type PrepareConnectionRequest = { actor: ConnectionActor; slug: string; binding: ConnectionBindingInput; personal?: boolean }
 
 /** Route 163. Each field left out stays as it is; any change bumps `policyRev`. */
 export type UpdateConnectionRequest = { actor: ConnectionActor; accountId: string; ifRev: number; settings?: Record<string, string> }
@@ -323,6 +333,12 @@ export type ConnectionView = {
   paused: boolean
   state: ConnectionState
   list: ConnectionListFreshness | null
+  /**
+   * A personal connection's owner (a member id), set at prepare and never changed; null for everyone's. The id is
+   * never part of `accountId`. Only the owner's runs list or call it, and only the owner manages it (any Admin may remove
+   * it); the hub decides, never the product's copy.
+   */
+  owner: string | null
 }
 
 /**
@@ -519,6 +535,11 @@ export type WriteRequest = {
   args: unknown
   item?: { n: number; of: number }
   idempotencyKey?: string
+  /**
+   * The person the write acts for (the row's asker): a personal connection's write goes out only when it is the
+   * connection's `owner`. Absent: no personal connection's write goes out (fails closed).
+   */
+  actingMemberId?: string
 }
 
 /**

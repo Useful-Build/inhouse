@@ -121,6 +121,11 @@
       "idempotencyKey": {
         "type": "string",
         "pattern": "^[A-Za-z0-9_:-]{1,200}$"
+      },
+      "actingMemberId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
       }
     },
     "required": [

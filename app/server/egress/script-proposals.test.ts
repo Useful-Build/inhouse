@@ -82,7 +82,7 @@ class BrandAgentFace extends RpcTarget {
   poke(...a: Parameters<ScriptRpc['poke']>) { return this.#fake.poke(...a) }
   hubAccounts() { return this.#fake.hubAccounts() }
   cardFacts(...a: Parameters<ScriptRpc['cardFacts']>) { return this.#fake.cardFacts(...a) }
-  writeTools() { return this.#fake.writeTools() }
+  writeTools(acting: string | null) { return this.#fake.writeTools(acting) }
   async askNoted(turnId: string, actionId: string) {
     this.#seen.push(`askNoted ${actionId}`)
     await this.#agent.askNoted(turnId, actionId)

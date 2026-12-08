@@ -29,7 +29,7 @@ import { guardedSender, sendHop, type HopRefusal } from './send'
 import { endpointWithSettings } from './settings'
 import { argRefusal, hiddenTools, loadManifests, manifestFor, ruleRefusal, withFixed } from '../connectors/mcp/manifests/index'
 import { channelInfo } from '../connectors/slack/web'
-import type { ConnectionRecord } from './record'
+import { mayUse, type ConnectionRecord } from './record'
 import type { ConnectionHooks } from './hooks'
 import type { BuiltConnector, ConnectorTool } from './connector-gate'
 import type { ConnectorHost, ConnectorRequest, ConnectorResult } from './connector'
@@ -43,9 +43,10 @@ export type ConnectionCallRequest =
   /**
    * A script's read: `trustedOnly` refuses it at every last check unless the connection is trusted
    * now (drift.ts), and `budget` holds the call to what the script has left (sdk.ts `McpToolCall.budget`).
+   * `as` (a read and a write): the member the call acts for; a personal connection's call starts only for its owner.
    */
-  | { kind: 'read'; tool: string; args: Record<string, unknown>; refreshed?: Refreshed; trustedOnly?: true; budget?: { bytes: number; ms: number } }
-  | { kind: 'write'; tool: string; args: Record<string, unknown>; expect: WriteExpect; refreshed?: Refreshed }
+  | { kind: 'read'; tool: string; args: Record<string, unknown>; refreshed?: Refreshed; trustedOnly?: true; budget?: { bytes: number; ms: number }; as?: string }
+  | { kind: 'write'; tool: string; args: Record<string, unknown>; expect: WriteExpect; refreshed?: Refreshed; as?: string }
 
 /**
  * A write's pins and what let it out: `switch` (the tool is On) passes only while the tool is `write`; `approval` (a
@@ -196,6 +197,10 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
     // A record whose prepare never listed it (a crash before its index write) is unusable until the same prepare
     // lists it: so no credential or call reaches a connection the walks of the index can't see.
     if (!r.listed) return 'not_configured'
+    // A personal connection's read or write, for anyone but its owner (a system routine's run included): it isn't there.
+    // The object's `connectionOp` refused it already; this is the call's own word. The owner never changes
+    // (record.ts checkTransition), so the fence keeps it for the whole call.
+    if (req.kind !== 'list' && !mayUse(r, req.as)) return 'unknown_tool'
     const b = r.binding
     if (b.transport === 'connector') {
       if (!host.connectors || b.connector === null || host.connectors.find(b.connector) === null) return 'not_built' // no such connector here

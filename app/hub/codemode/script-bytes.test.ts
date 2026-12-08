@@ -62,7 +62,7 @@ function apiFor(shopify: ScriptClient = { graphql: async () => ok({ data: null }
     shopifyFor: () => shopify,
     nowMs: () => w.clock.ms,
     isReady: async () => ({ ready: true }),
-    connections: connectionReads(w.deps()),
+    connections: connectionReads(w.deps(), undefined),
   }
   return new ScriptApi(shopify, '2026-10', {}, scriptTools(deps, run))
 }

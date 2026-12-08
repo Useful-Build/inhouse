@@ -17,6 +17,9 @@
 //   confirmed when every call asked, so it reads as `ask`: no Admin chose On for it, and On is only ever their choice. A hub rolled back to before
 //   version 4 doesn't recognise a version 4 record, so that connection is unavailable until the hub rolls forward (fails
 //   closed).
+// - A personal connection's record holds its `owner` (a member id; never in the account id, whose grammar a member id
+//   doesn't fit). It is set at prepare and never changes or goes (checkTransition). Absent: everyone's. A hub from before
+//   `owner` refuses such a record (the strict schema), so it is unavailable there, never everyone's (fails closed).
 import { z } from 'zod'
 import type {
   ConnectionBindingInput, ConnectionDestinations, ConnectionEra, ConnectionKeyPlace, ConnectionListFreshness, ConnectionPath, ConnectionState,
@@ -102,6 +105,11 @@ export type ConnectionRecord = {
    * grant and approved card dated to the old login goes stale (open-tools T3b, the brand's Slack). Absent: never signed in.
    */
   signedInAtMs?: number
+  /**
+   * A personal connection's owner: only their runs list or call it, and only they manage it (`mayUse`). Set by its
+   * prepare, never changed. Absent: everyone's.
+   */
+  owner?: string
 }
 
 /**
@@ -187,6 +195,7 @@ export const ConnectionRecordSchema = z.strictObject({
   listed: z.boolean(),
   workspace: z.string().regex(WORKSPACE_ID).optional(),
   signedInAtMs: z.int().nonnegative().optional(),
+  owner: MemberIdSchema.optional(),
 })
   .refine(r => r.accountId === `mcp:${r.slug}`, 'account and slug')
   .refine(r => confirmedCount(r.tools) <= CONNECTION_CAPS.confirmedTools, 'too many confirmed tools')
@@ -281,6 +290,7 @@ function transition(prev: StoredConnection, next: StoredConnection): RecordCheck
     if (policyKey(prev) !== policyKey(next) && next.policyRev <= prev.policyRev) return { ok: false, reason: 'policy changed in place' }
     if (prev.workspace !== undefined && next.workspace !== prev.workspace) return { ok: false, reason: 'another workspace' }
     if (prev.signedInAtMs !== undefined && (next.signedInAtMs === undefined || next.signedInAtMs < prev.signedInAtMs)) return { ok: false, reason: 'connect time went back' }
+    if (prev.owner !== next.owner) return { ok: false, reason: 'another owner' }
   }
   return { ok: true }
 }
@@ -324,8 +334,20 @@ const bindingKey = (b: ConnectionBinding) =>
 
 export const sameBinding = (a: ConnectionBinding, b: ConnectionBinding): boolean => bindingKey(a) === bindingKey(b)
 
-/** A new connection: the first generation after any earlier one (an abandoned prepare's), untrusted, no credential. */
-export function preparedRecord(p: { slug: string; input: ConnectionBindingInput; memberId: string; nowMs: number; after: ConnectionTombstone | null }): ConnectionRecord {
+/**
+ * Whether `as` (the member a run or a change acts for) may use the connection: anyone for everyone's, only its owner for
+ * a personal one. No one (`null`, a system routine's run) never uses a personal one. Every list, call and change of a
+ * connection asks this inside its own object (signin/core-connections.ts `connectionOp`, `getConnection`,
+ * `updateConnection`) and again at each call's start (call.ts), so the product's copy never decides it.
+ */
+export const mayUse = (r: Pick<ConnectionRecord, 'owner'>, as: string | null | undefined): boolean =>
+  r.owner === undefined || (typeof as === 'string' && as === r.owner)
+
+/**
+ * A new connection: the first generation after any earlier one (an abandoned prepare's), untrusted, no credential.
+ * `owner`: a personal connection's, else absent.
+ */
+export function preparedRecord(p: { slug: string; input: ConnectionBindingInput; memberId: string; nowMs: number; after: ConnectionTombstone | null; owner?: string }): ConnectionRecord {
   const binding = bindingOf(p.input)
   return {
     v: 4,
@@ -349,6 +371,7 @@ export function preparedRecord(p: { slug: string; input: ConnectionBindingInput;
     preparedAtMs: p.nowMs,
     lastError: null,
     listed: false,
+    ...(p.owner !== undefined ? { owner: p.owner } : {}),
   }
 }
 
@@ -432,6 +455,7 @@ export function viewOf(r: ConnectionRecord): ConnectionView {
     paused: r.paused,
     state: r.state,
     list: r.list ? { ...r.list } : null,
+    owner: r.owner ?? null,
   }
 }
 

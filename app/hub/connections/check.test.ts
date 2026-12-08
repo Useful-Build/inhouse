@@ -39,7 +39,7 @@ const prep = async (w: ConnWorld, slug: string, b = binding()) => {
   expect(r.ok, JSON.stringify(r)).toBe(true)
   return `mcp:${slug}`
 }
-const check = (w: ConnWorld, accountId: string, opts: { timeoutMs?: number } = {}) => checkConnection({ deps: w.deps() }, { accountId }, opts)
+const check = (w: ConnWorld, accountId: string, opts: { timeoutMs?: number } = {}) => checkConnection({ deps: w.deps() }, { accountId, actor: firstAdmin }, opts)
 const refusedWith = (r: HubResult<unknown>): string => {
   expect(r.ok).toBe(false)
   const e = (r as { ok: false; error: { code: string; message: string } }).error

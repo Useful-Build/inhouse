@@ -145,7 +145,7 @@ type Saved = HubResult<{ state: ConnectionState }>
 
 /** The gateway-side method: one call into the connection's own object, which checks, seals and saves. */
 export async function setCredentialMethod(ctx: MethodHookContext, req: { actor: ConnectionActor; accountId: string; credential: ConnectionCredential }): Promise<Saved> {
-  const r = await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, CREDENTIAL_SET, { actor: req.actor, credential: req.credential }))
+  const r = await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, CREDENTIAL_SET, { actor: req.actor, credential: req.credential }, req.actor.memberId))
   if (!r.ok) return r
   const parsed = z.strictObject({ state: z.enum(['waiting_signin', 'waiting_key', 'needs_review', 'live', 'sign_in_again', 'needs_key', 'unavailable']) }).safeParse(r.value)
   return parsed.success ? ok({ state: parsed.data.state }) : err('internal', 'credential_answer')

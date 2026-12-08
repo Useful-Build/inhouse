@@ -338,7 +338,7 @@ describe('the matrix rows (the lines in the PR body) refuse before the handler',
 // in the catalog or as a channel; a sync that can't read the hub is hidden behind a page that looks complete.
 describe('route C: tools connected by address (Stage 1 M4-R2)', () => {
   const runtime = (id: string, over: Partial<RuntimeConnection> = {}): RuntimeConnection => ({
-    id, name: 'Help desk', about: 'Tickets and replies', state: 'sign_in_again', path: 'signin', trusted: false, paused: true, changed: 2, ...over,
+    id, name: 'Help desk', about: 'Tickets and replies', state: 'sign_in_again', path: 'signin', trusted: false, paused: true, changed: 2, owner: null, ...over,
   })
   it('each is in details by its account id with the hub\'s word, and nowhere else', () => {
     const d = buildToolsData({ accounts: [acct('shopify:store', { connectedAt: inst(NOW - MIN) })], rows: [], nowMs: NOW, connections: [runtime('mcp:desk'), runtime('mcp:notes', { state: 'live', path: 'none', paused: false, trusted: true, changed: 0, name: 'notes', about: '' })] })
@@ -367,6 +367,20 @@ describe('route C: tools connected by address (Stage 1 M4-R2)', () => {
     expect(data.connectionsUnreadable).toBeUndefined()
     // The sync starts before the account read has answered: neither waits for the other.
     expect(order.indexOf('sync:start')).toBeLessThan(order.indexOf('list:end'))
+  })
+  it('a personal connection is listed to its owner only, as theirs; another Admin never sees it', async () => {
+    const otherAdmin: Principal = { ...admin, memberId: 'm_admin2' }
+    const connections = [runtime('mcp:minedesk', { owner: 'm_admin1' }), runtime('mcp:teamdesk')]
+    const h = toolsHandlers(() => fake({ connections }).deps)
+    const seen = async (p: Principal) => ToolsDataSchema.parse(await (await h.listTools(ctx(p, 'GET', '/api/tools', {}))).json()).details
+    const mine = await seen(admin)
+    expect(mine['mcp:minedesk']!.connection).toMatchObject({ id: 'mcp:minedesk', personal: true })
+    expect(mine['mcp:teamdesk']!.connection!.personal).toBeUndefined()
+    for (const p of [otherAdmin, member]) {
+      const d = await seen(p)
+      expect(d['mcp:minedesk'], p.kind === 'person' ? p.memberId : '').toBeUndefined()
+      expect(d['mcp:teamdesk']).toBeDefined()
+    }
   })
   // A sync that fails (the hub refuses, the answer can't be read, D1 throws) never takes the Tools page
   // down. Ways it can fail: a non-200; the built-in tools missing; a runtime connection listed from stale D1 rows; the page
@@ -530,7 +544,7 @@ describe('route E handler', () => {
 describe('routes D and E on a connection (Stage 1 M4-T)', () => {
   const view = (over: Partial<ConnectionView> = {}): ConnectionView => ({
     accountId: 'mcp:notes', slug: 'notes', generation: 1, policyRev: 2, transport: 'https', path: 'key', connector: null, destinations: null,
-    era: 'modern', settings: {}, trusted: false, paused: false, state: 'live', list: null, ...over,
+    era: 'modern', settings: {}, trusted: false, paused: false, state: 'live', list: null, owner: null, ...over,
   })
   function connFake(v: ConnectionView | null, opts: { noGet?: boolean } = {}) {
     const f = fake()
