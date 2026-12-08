@@ -59,15 +59,18 @@ export function AppSplit({ column, panel, slot }: {
   }, [rail, sidebar])
 
   // What a person did to the split (a drag released, a key) is kept: the widths, and a collapse or expand of the sidebar.
+  // A pane's size in px is read from the page, which a key's resize has not reached yet when this runs: the widths are
+  // read on the next frame, once it has.
   const changed = (_: unknown, meta: LayoutChangedMeta) => {
     if (!meta.isUserInteraction) return
     const s = sidebar.current
     if (s) {
       const collapsed = s.isCollapsed()
-      if (!collapsed) saveWidth(SIDEBAR_WIDTH, s.getSize().inPixels)
+      if (!collapsed) requestAnimationFrame(() => { if (!s.isCollapsed()) saveWidth(SIDEBAR_WIDTH, s.getSize().inPixels) })
       if (collapsed !== useUi.getState().sideCollapsed) useUi.getState().toggleSidebar()
     }
-    if (sidePanel.current) saveWidth(SIDE_PANEL_WIDTH, sidePanel.current.getSize().inPixels)
+    const p = sidePanel.current
+    if (p) requestAnimationFrame(() => saveWidth(SIDE_PANEL_WIDTH, p.getSize().inPixels))
   }
 
   return (
