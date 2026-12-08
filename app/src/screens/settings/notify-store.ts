@@ -119,6 +119,18 @@ export function createNotifyStore(deps: { agent: NotifyAgent; toast: (text: stri
       }
     },
     retry: (): Promise<void> => (open ? read() : Promise.resolve()),
+    /**
+     * The list changed elsewhere (another Admin's save, Slack connected or gone): read it again behind what the page
+     * shows. Not during a save, whose answer is the list; a failed read leaves the page as it is.
+     */
+    changed(): Promise<void> {
+      if (!open || s.status !== 'ready' || s.busy) return Promise.resolve()
+      const g = gen
+      return deps.agent.listNotifyChannels().then(
+        l => { if (g === gen && !s.busy) set({ list: l }) },
+        (e: unknown) => { console.warn('Inhouse: could not read the channel list again.', e) },
+      )
+    },
     add: (id: string) => save(l => ({ channelIds: [...l.channels.map(c => c.channelId), id], alertsChannelId: alertsOf(l) })),
     remove: (id: string) => save(l => ({ channelIds: l.channels.map(c => c.channelId).filter(x => x !== id), alertsChannelId: alertsOf(l) === id ? null : alertsOf(l) })),
     setAlerts: (id: string | null) => save(l => ({ channelIds: l.channels.map(c => c.channelId), alertsChannelId: id })),

@@ -576,7 +576,7 @@ describe('round 1 fold', () => {
 describe('live notices (names only, two audiences)', () => {
   const notices = (ws: FakeSocket) => { const n = ws.notices; ws.notices = []; return n }
 
-  it("a run's start reaches its owner's sockets only: run.started and the chat list; its end the chat list again", () => inAgent(async h => {
+  it("a run's start reaches its owner's sockets only: run.started and the chat list; its end the chat list again, and the spending to everyone", () => inAgent(async h => {
     const mine = [accepted(h, owner), accepted(h, owner)]
     const others = [accepted(h, other), accepted(h, admin)]
     h.pool.placeAnswer = { refused: 'rejected', status: 400 }
@@ -588,11 +588,12 @@ describe('live notices (names only, two audiences)', () => {
         { type: 'run.started', runId: a.runId, chatId: 'c1' },
         { type: 'changed', lists: ['chat'] },
         { type: 'changed', lists: ['chat'] },
+        { type: 'changed', lists: ['usage'] },
       ])
       // Nothing of the run's own stream: the socket follows no run.
       expect(ws.out).toEqual([])
     }
-    for (const ws of others) expect(notices(ws)).toEqual([])
+    for (const ws of others) expect(notices(ws)).toEqual([{ type: 'changed', lists: ['usage'] }])
   }))
 
   it('a shared list goes to every socket, a person list to its owner only; each name once, unknown names dropped', () => inAgent(async h => {
@@ -605,6 +606,10 @@ describe('live notices (names only, two audiences)', () => {
     h.hub.changed(['chat'], null)
     h.hub.changed(['nope' as LiveList], MEMBER)
     expect([notices(mine), notices(theirs)]).toEqual([[], []])
+    // A person's own settings are theirs alone, like their chats; the permissions and the channels are the team's.
+    h.hub.changed(['personal', 'permissions', 'channels'], MEMBER)
+    expect(notices(mine)).toEqual([{ type: 'changed', lists: ['permissions', 'channels'] }, { type: 'changed', lists: ['personal'] }])
+    expect(notices(theirs)).toEqual([{ type: 'changed', lists: ['permissions', 'channels'] }])
   }))
 
   it('a socket past its lease is closed 4401 and told nothing; a socket gone from the runtime stops nobody else', () => inAgent(async h => {

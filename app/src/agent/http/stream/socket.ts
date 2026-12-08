@@ -9,7 +9,11 @@
 //  - a re-attach from the seq the last attach started at, which brought nothing, isn't asked again (no loop);
 //  - close codes follow `closeOutcome`: 4401 asks `onReauth` (true: reconnect with the sign-in it holds), 4409 asks for a
 //    reload, 1012 and any other drop reconnect with a growing wait;
-//  - only a followed run's socket says `held` while it reconnects: one kept open for notices alone reconnects quietly.
+//  - only a followed run's socket says `held` while it reconnects: one kept open for notices alone reconnects quietly;
+//  - an open socket is asked every 25 s whether it is still there (`SOCKET_PING`, answered by the server's runtime). No
+//    message of any kind within 10 s means it died without a close (a laptop's sleep, a network change): it is dropped
+//    and opened again, which is a reopen, so what was missed is read again.
+import { SOCKET_PING } from '../../../../shared/contract/keys'
 import type { AgentErrorCode, LinkState, RunFrame } from '../../types'
 import { closeOutcome } from './close'
 import { RunFeed } from './feed'
@@ -42,6 +46,9 @@ export interface ChatSocketOptions {
   onReauth: () => Promise<boolean>
   after?: (fn: () => void, ms: number) => unknown
   cancel?: (timer: unknown) => void
+  /** The heartbeat's own timer (a test moves it on); `cancelBeat` stops one. */
+  beatAfter?: (fn: () => void, ms: number) => unknown
+  cancelBeat?: (timer: unknown) => void
   /** A live notice arrived. */
   onNotice?: (n: SocketNotice) => void
   /** The socket opened again after a drop or a reauth (never its first open): notices may have been missed. */
@@ -58,6 +65,9 @@ interface Sub {
 
 const WAIT_MIN_MS = 500
 const WAIT_MAX_MS = 10_000
+/** How often an open socket is asked whether it is still there, and how long any message may take to follow. */
+export const BEAT_EVERY_MS = 25_000
+export const BEAT_WAIT_MS = 10_000
 
 export class ChatSocket {
   private subs = new Map<string, Sub>()
@@ -81,6 +91,9 @@ export class ChatSocket {
   private kept = false
   /** The socket has opened since our last close, so the next open is a reopen. */
   private openedOnce = false
+  /** The heartbeat's pending timer, and whether anything arrived since the last ping. */
+  private beatTimer: unknown = null
+  private heard = false
   private readonly o: ChatSocketOptions
   constructor(o: ChatSocketOptions) { this.o = o }
 
@@ -132,8 +145,31 @@ export class ChatSocket {
     this.shut()
   }
 
+  private stopBeat() {
+    if (this.beatTimer !== null) { (this.o.cancelBeat ?? clearTimeout)(this.beatTimer as never); this.beatTimer = null }
+  }
+  /** Waits, pings, and waits for anything to arrive: silence means the socket is dead, whatever it says. */
+  private beat(ws: SocketLike) {
+    const later = this.o.beatAfter ?? ((fn, t) => setTimeout(fn, t))
+    this.stopBeat()
+    this.beatTimer = later(() => {
+      if (this.ws !== ws) return
+      this.heard = false
+      try { ws.send(SOCKET_PING) } catch (e) { console.warn('Inhouse: could not send on the chat socket.', e) }
+      this.beatTimer = later(() => {
+        if (this.ws !== ws) return
+        if (this.heard) { this.beat(ws); return }
+        // Dead without a close: dropped here, then handled as any other drop (reconnect, reopen, catch up).
+        ws.onopen = ws.onmessage = ws.onclose = null
+        try { ws.close() } catch { /* already closed */ }
+        this.closed(1006)
+      }, BEAT_WAIT_MS)
+    }, BEAT_EVERY_MS)
+  }
+
   private shut() {
     this.epoch++
+    this.stopBeat()
     if (this.timer !== null) { (this.o.cancel ?? clearTimeout)(this.timer as never); this.timer = null }
     const ws = this.ws
     this.ws = null; this.opened = false; this.connecting = false; this.wait = WAIT_MIN_MS; this.settled = false; this.reauthStreak = 0; this.reauthing = false; this.openedOnce = false
@@ -171,6 +207,7 @@ export class ChatSocket {
       for (const [runId, sub] of this.subs) this.attachFrom(runId, sub, sub.feed.reattachFrom())
       if (this.openedOnce) this.o.onReopen?.()
       this.openedOnce = true
+      this.beat(ws)
     }
     ws.onmessage = e => { if (epoch === this.epoch) this.message(e.data) }
     ws.onclose = e => { if (epoch === this.epoch) this.closed(e.code) }
@@ -185,6 +222,7 @@ export class ChatSocket {
   }
 
   private message(data: unknown) {
+    this.heard = true
     let raw: unknown
     try { raw = JSON.parse(typeof data === 'string' ? data : new TextDecoder().decode(data as ArrayBuffer)) } catch { return }
     if (typeof raw !== 'object' || raw === null) return
@@ -230,6 +268,7 @@ export class ChatSocket {
   }
 
   private closed(code: number) {
+    this.stopBeat()
     const wasOpen = this.opened
     this.ws = null; this.opened = false
     const out = closeOutcome(code)

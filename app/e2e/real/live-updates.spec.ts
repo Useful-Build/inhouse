@@ -1,0 +1,130 @@
+// Live updates in the browser, on the test build: what one tab, another device or the agent changes shows on an open
+// page with no reload. Every test marks its pages when they have loaded and checks the mark at the end: a page that got
+// its new rows by loading again (a reload, a navigation) fails. The two tests that run a turn need a container
+// (`needsContainer()`), so they run on the per-PR deployment.
+// It would fail if:
+//  - a limit an Admin switches in one tab stays as it was in their other tab (the page keeps its own copy of the list,
+//    read once), or the audit log open elsewhere doesn't gain the change's line;
+//  - a chat the person starts on another device doesn't join their open sidebar;
+//  - a routine the agent makes in a chat doesn't appear on an open Routines page;
+//  - an answer given after the asking run has ended starts a turn the open chat never shows.
+import type { Page } from '@playwright/test'
+import { QUESTION_ASKED, QUESTION_REPLY } from '../../test/scripted-model/scenarios/questions.ts'
+import { ROUTINE_CREATE_INPUT } from '../../test/scripted-model/scenarios.ts'
+import { createChat, needsContainer, send } from '../api/chat-kit.ts'
+import { hook } from '../api/fakes-kit.ts'
+import { actor, call } from '../api/kit.ts'
+import { open, signInAs } from '../support/clients/real.js'
+import { expect, test } from '../support/test-build/index.js'
+
+const dana = actor('memberA')
+const main = (page: Page) => page.getByRole('main')
+
+/** Marks the page as loaded now; `sameLoad` is false after any reload or navigation away. */
+const mark = (page: Page) => page.evaluate(() => { (window as unknown as { liveMark?: true }).liveMark = true })
+const sameLoad = (page: Page) => page.evaluate(() => (window as unknown as { liveMark?: true }).liveMark === true)
+
+test.describe('a change made in another tab', () => {
+  const OP = 'shopify.draft_order.create'
+  const TITLE = 'Create draft orders'
+  const off = async (request: Parameters<typeof hook>[0]) => { expect((await hook(request, { op: 'ceiling', operation: OP, enabled: false, perDayMax: 50 })).status).toBe(200) }
+  test.beforeEach(async ({ request }) => { await off(request) })
+  test.afterEach(async ({ request }) => { await off(request) })
+
+  test("a limit an Admin switches on shows in their other tab, and the audit log open there gains the change's line", async ({ page, context }) => {
+    await signInAs(context, 'admin')
+    const other = await context.newPage()
+    await Promise.all([open(page, 'admin', '#/settings/team-ceiling'), open(other, 'admin', '#/settings/team-ceiling')])
+    const switchOn = (p: Page) => main(p).locator(`[data-ceiling="${OP}"]`).getByRole('switch', { name: TITLE })
+    await expect(switchOn(page)).not.toBeChecked()
+    await expect(switchOn(other)).not.toBeChecked()
+    await mark(other)
+
+    await switchOn(page).click()
+    await expect(switchOn(page)).toBeChecked()
+    await expect(switchOn(other)).toBeChecked()
+
+    // The other tab moves to the audit log (a hash route: the same load), which holds the line of the switch above.
+    await other.evaluate(() => { location.hash = '#/settings/team-audit' })
+    await expect(other.getByRole('heading', { level: 1, name: 'Audit log', exact: true })).toBeVisible()
+    const lines = main(other).getByText(/draft orders/i)
+    await expect(lines.first()).toBeVisible()
+    const before = await lines.count()
+    // Off again asks first; the line of that change joins the open log.
+    await switchOn(page).click()
+    const ask = `Turn off “${TITLE}”?`
+    await page.getByRole('dialog', { name: ask }).or(page.getByRole('alertdialog', { name: ask })).getByRole('button', { name: 'Turn off' }).click()
+    await expect(switchOn(page)).not.toBeChecked()
+    await expect(lines).toHaveCount(before + 1)
+    expect(await sameLoad(other)).toBe(true)
+    await other.close()
+  })
+})
+
+test('a chat the person starts on another device joins their open sidebar', async ({ page, context, request }) => {
+  await signInAs(context, 'dana')
+  await open(page, 'dana', '#/today')
+  const recent = page.getByRole('group', { name: 'Recent chats' })
+  await expect(page.getByRole('navigation').first()).toBeVisible()
+  await mark(page)
+  const title = `Live ${crypto.randomUUID().slice(0, 8)}`
+  const id = await createChat(request, dana, undefined, title)
+  try {
+    await expect(recent.getByText(title, { exact: true })).toBeVisible()
+    expect(await sameLoad(page)).toBe(true)
+  } finally {
+    expect((await call(request, dana, 'POST', '/api/chats/delete', { json: { ids: [id] } })).status).toBe(200)
+  }
+  // Deleted there, it leaves here too.
+  await expect(recent.getByText(title, { exact: true })).toHaveCount(0)
+})
+
+test('a routine the agent makes in a chat appears on an open Routines page', { tag: '@remote' }, async ({ page, context, request }) => {
+  needsContainer()
+  test.setTimeout(300_000)
+  await signInAs(context, 'dana')
+  await open(page, 'dana', '#/routines')
+  await expect(page.getByRole('heading', { level: 1, name: 'Routines', exact: true })).toBeVisible()
+  const rows = main(page).locator('[data-routine-open]').filter({ hasText: ROUTINE_CREATE_INPUT.name })
+  const listed = async () => ((await call(request, dana, 'GET', '/api/routines')).json.routines as { id: string; name: string }[]).filter(r => r.name === ROUTINE_CREATE_INPUT.name).map(r => r.id)
+  const had = await listed()
+  await expect(rows).toHaveCount(had.length)
+  await mark(page)
+
+  const chat = await createChat(request, dana)
+  await send(request, dana, chat, 'scenario:routine-create please set up a daily stock check')
+  try {
+    await expect(rows).toHaveCount(had.length + 1, { timeout: 180_000 })
+    expect(await sameLoad(page)).toBe(true)
+  } finally {
+    const now = (await call(request, dana, 'GET', '/api/routines')).json.routines as { id: string; name: string; rev: number }[]
+    for (const r of now.filter(x => x.name === ROUTINE_CREATE_INPUT.name && !had.includes(x.id))) {
+      expect((await call(request, dana, 'POST', `/api/routines/${r.id}/delete`, { json: { ifRev: r.rev } })).status).toBe(200)
+    }
+  }
+})
+
+test("an answer given after the asking run ended starts a turn the open chat shows as it's written", { tag: '@remote' }, async ({ page, context, request }) => {
+  needsContainer()
+  test.setTimeout(420_000)
+  const chat = await createChat(request, dana)
+  await signInAs(context, 'dana')
+  await open(page, 'dana', `#/chats/${chat}`)
+  await mark(page)
+  // Asked from another device: the open chat follows the run it started, and shows the question.
+  await send(request, dana, chat, 'scenario:question Should we restock?')
+  await expect(main(page).getByText(QUESTION_ASKED.question).first()).toBeVisible({ timeout: 180_000 })
+  // The asking turn parks on the question and its run ends: nothing of this chat is live any more.
+  await expect.poll(async () => {
+    const r = await call(request, dana, 'GET', '/api/runs/active')
+    expect(r.status, r.text).toBe(200)
+    return (r.json.runs as { chatId: string; live: boolean }[]).some(x => x.chatId === chat && x.live)
+  }, { timeout: 180_000, message: 'the asking run to end' }).toBe(false)
+  const open_ = ((await call(request, dana, 'GET', '/api/questions')).json.items as { id: string; chatId: string }[]).find(q => q.chatId === chat)
+  expect(open_, 'the open question of the chat').toBeDefined()
+  // Answered on that other device: the resume turn is a new run, started by the server.
+  const answered = await call(request, dana, 'POST', `/api/questions/${open_!.id}/answer`, { json: { choice: QUESTION_ASKED.options[1] } })
+  expect(answered.status, answered.text).toBe(200)
+  await expect(main(page).getByText(QUESTION_REPLY, { exact: false }).first()).toBeVisible({ timeout: 180_000 })
+  expect(await sameLoad(page)).toBe(true)
+})

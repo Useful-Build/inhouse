@@ -202,6 +202,16 @@ export function Settings() {
   const waitingState = useSyncExternalStore(waitingStore.subscribe, waitingStore.get)
   // The list shows only while `approves` (see `waiting` in env), so leaving the page needs no reset here.
   useEffect(() => { if (approves) void waitingStore.open() }, [approves, waitingStore])
+  // A fact saved or decided elsewhere (the agent in a chat, another Admin) while the page is open: the waiting list again.
+  useEffect(() => (approves ? agent.onChanged(['memory'], () => void waitingStore.read()) : undefined), [approves, waitingStore])
+  // The audit log is read again when its page opens and, while it is open, whenever a change may have added a line.
+  const readsAudit = pageResources(setTab).includes('audit')
+  useEffect(() => {
+    if (!readsAudit) return
+    const read = () => { void agent.refresh('audit') }
+    read()
+    return agent.onChanged(['audit'], read)
+  }, [readsAudit])
   // Phone: the menu alone, or the picked page alone with Back to the menu (the store forgets which when Settings is left).
   const atMenu = phone && setMenu
   // A new screen starts at its top.

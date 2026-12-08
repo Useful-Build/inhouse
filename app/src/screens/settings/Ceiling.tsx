@@ -8,6 +8,7 @@ import type { AgentErrorCode, CeilingList, CeilingRow, CeilingValues } from '../
 import { AgentError } from '../../agent/types'
 import { CONFLICT } from '../../../shared/contract/error-codes'
 import { useUi } from '../../state/store'
+import { useLiveRead } from '../../state/store-hooks'
 import { Button, Icon, LogoTile, Switch } from '../../ui'
 import { Confirm } from '../../ui/fields'
 import { LoadError } from '../../ui/retry'
@@ -49,10 +50,9 @@ export function Ceiling() {
     returnTo.current = null
   }, [editing])
 
-  const read = useCallback(() => {
-    agent.ceiling().then(list => setState({ status: 'ready', list }), (e: unknown) => setState({ status: 'error', error: e instanceof AgentError ? e.code : 'unknown' }))
-  }, [])
-  useEffect(() => { if (reads) read() }, [reads, read])
+  const read = useCallback(() => agent.ceiling().then(list => setState({ status: 'ready', list }), (e: unknown) => setState({ status: 'error', error: e instanceof AgentError ? e.code : 'unknown' })), [])
+  // Read again when another Admin changes a limit; never under an open editor or a save (its row keeps the rev it was read at).
+  useLiveRead(['permissions'], read, { on: reads, hold: editing !== null || turningOff !== null || busy })
 
   /** The row as the server has it now, in the list. */
   const put = (row: CeilingRow) => setState(s => (s.status === 'ready' ? { status: 'ready', list: { ...s.list, items: s.list.items.map(i => (i.operation === row.operation ? row : i)) } } : s))

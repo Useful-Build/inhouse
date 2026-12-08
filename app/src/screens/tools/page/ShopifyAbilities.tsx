@@ -1,12 +1,13 @@
 // What the agent does in Shopify, one row for each: its reads (always on, no switch) and the changes it may make, each with
 // its state and limits. An Admin switches a change on or off here, as on Settings > Actions and limits, and opens its
 // limits from the row; a Member reads the same rows with a state badge and nothing to press.
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useState, useSyncExternalStore } from 'react'
 import { agent } from '../../../agent'
 import type { AgentErrorCode, CeilingRow, ToolList } from '../../../agent/types'
 import { AgentError } from '../../../agent/types'
 import { CONFLICT } from '../../../../shared/contract/error-codes'
 import { useUi } from '../../../state/store'
+import { useLiveRead } from '../../../state/store-hooks'
 import { Button, Icon, Switch } from '../../../ui'
 import { Confirm } from '../../../ui/fields'
 import { LoadError } from '../../../ui/retry'
@@ -26,10 +27,9 @@ export function ShopifyAbilities({ readTag }: { readTag: string }) {
   // Read again when the viewer's role changes (the demo's "View as"), so a Member never keeps an Admin's switches.
   const role = useSyncExternalStore(agent.subscribe, () => agent.me()?.role ?? null)
 
-  const read = useCallback(() => {
-    agent.shopifyTools().then(list => setState({ status: 'ready', list }), (e: unknown) => setState({ status: 'error', error: e instanceof AgentError ? e.code : 'unknown' }))
-  }, [])
-  useEffect(() => { read() }, [read, role])
+  const read = useCallback(() => agent.shopifyTools().then(list => setState({ status: 'ready', list }), (e: unknown) => setState({ status: 'error', error: e instanceof AgentError ? e.code : 'unknown' })), [])
+  // Read again when a limit or the connection changes elsewhere; never under a switch that is still saving.
+  useLiveRead(['permissions', 'tools'], read, { key: role, hold: turningOff !== null || busy })
 
   /** The row as the server has it now. */
   const put = (row: CeilingRow) => setState(s => (s.status === 'ready' ? { status: 'ready', list: { ...s.list, writes: s.list.writes.map(w => (w.operation === row.operation ? row : w)) } } : s))

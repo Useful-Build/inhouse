@@ -20,7 +20,7 @@ import { openChatKey, own, without, isAnswering, composerActions, dropDraft, com
 import type { UiState, UiActions, ChatAdds, ChatRun, ChatEntry } from './store-types'
 import { DEFAULT_DEMO, DEMO_KEY, AMBIENTS, demoSetupHidden, demoSwitches, saveDemo } from './store-demo'
 import type { DemoSwitches } from './store-demo'
-import { logFailure, isStoppedNote, msgId, chatAddsOf, demoTime, chatSession, initialUi, stashed, withOpen, startedChat, hideIds, unhideIds, TURN_ID } from './store-helpers'
+import { logFailure, isStoppedNote, msgId, chatAddsOf, demoTime, chatSession, initialUi, stashed, withOpen, startedChat, hideIds, unhideIds, newestPageInto, TURN_ID } from './store-helpers'
 import { SESSION_KEY, sessionOf, restoreSession, loadSession } from './store-session'
 import { toastHelpers } from './store-toasts'
 import { sidebar, navigation } from './store-navigation'
@@ -252,7 +252,9 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
   /** Follows each run from its first event, unless its chat is already answering here or isn't one the agent has. */
   const followRuns = async (list: readonly { runId: string; chatId: string }[]) => {
     if (list.length) await loadChat()
-    const known = new Set(agent.allChatIds())
+    // A chat whose history this tab read is one the agent has, whether or not the list's first page holds it (an older
+    // chat opened by its link): its run is followed like any other.
+    const known = new Set([...agent.allChatIds(), ...Object.keys(get().history)])
     for (const r of list) {
       if (own(get().runs, r.chatId) || !known.has(r.chatId)) continue
       const token = ++askSeq
@@ -263,7 +265,9 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
   }
   void agent.activeRuns().then(followRuns, logFailure('could not read the answers being written'))
   // Live updates (store-live.ts): runs started elsewhere are followed, and a catch-up reads the active runs again.
-  const readActive = startLive(followRuns)
+  const readActive = startLive(followRuns, () => set(s => ({
+    history: Object.fromEntries(Object.entries(s.history).map(([id, h]) => [id, h.state === 'ready' ? { ...h, stale: true as const } : h])),
+  })))
 
   /** Sends `q` into chat `cid`, open or not: a new run, or a turn queued in the chat's live run. Synchronous up to and including
    *  adding the person's message (when it starts a run): regenerate() reads it right after calling ask(). */
@@ -610,9 +614,11 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     followActiveRuns: readActive,
     loadHistory: (chatId, more = false) => {
       const have = own(get().history, chatId)
-      if (have?.state === 'loading' || (have && have.state !== 'error' && !more) || (more && (!have || have.next === null))) return
+      // Read before a gap in the live updates: the newest page again, behind what is shown (no loading state).
+      const again = !more && have?.state === 'ready' && have.stale === true
+      if (!again && (have?.state === 'loading' || (have && have.state !== 'error' && !more) || (more && (!have || have.next === null)))) return
       const cursor = more ? have?.next ?? undefined : undefined
-      set(s => ({ history: { ...s.history, [chatId]: { messages: have?.messages ?? [], files: have?.files ?? [], next: have?.next ?? null, state: 'loading' } } }))
+      set(s => ({ history: { ...s.history, [chatId]: { messages: have?.messages ?? [], files: have?.files ?? [], next: have?.next ?? null, state: again ? 'ready' : 'loading' } } }))
       agent.getChat(chatId, cursor).then(async page => {
         // `runs`: the live run and any ended run whose turns aren't all stored yet (route 24). Each is replayed from its first event;
         // what the history already holds shows once (stable ids).
@@ -623,10 +629,13 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
         const older: ChatMessage[] = sorted.some(m => m.role === 'event' && m.end !== undefined) ? (await loadChat()).historyMessages(sorted) : sorted
         set(s => {
           const cur = own(s.history, chatId)
+          if (again && cur) return { history: { ...s.history, [chatId]: { ...cur, ...newestPageInto(cur, older, page.nextCursor), files: eachFileOnce([...page.files, ...cur.files]) } } }
           const files = more ? eachFileOnce([...page.files, ...(cur?.files ?? [])]) : page.files
           return { history: { ...s.history, [chatId]: { messages: more ? [...older, ...(cur?.messages ?? [])] : older, files, next: page.nextCursor, state: 'ready' } } }
         })
       }).catch((e: unknown) => {
+        // A read again that failed leaves what is shown: the next gap's catch-up asks again.
+        if (again) { console.warn('Inhouse: could not read the chat history again.', e); return }
         // The read failed, or the chat code for the page's end rows didn't load: either way the page isn't shown.
         // A chat this tab just started whose save failed (or never reached the agent) has no history: it reads as empty, not as an error.
         if (e instanceof AgentError && e.code === NOT_FOUND && get().started.some(c => c.id === chatId)) {

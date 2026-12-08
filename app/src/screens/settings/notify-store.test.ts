@@ -49,6 +49,37 @@ describe('the Slack notices store', () => {
     expect([m.store.getSnapshot().status, m.store.getSnapshot().available, pickerReads]).toEqual(['ready', null, 0])
   })
 
+  it('a list changed elsewhere is read again behind the page: never a loading state, never under a save, nothing after the page closed', async () => {
+    let list: List = LIST
+    let reads = 0
+    let release: (() => void) | null = null
+    const f = fake({
+      listNotifyChannels: async () => { reads++; return list },
+      saveNotifyChannels: input => new Promise(resolve => { release = () => resolve({ rev: input.ifRev + 1, channels: [], posting: { on: false } }) }),
+    })
+    // Before the page is open nothing is read.
+    await f.store.changed()
+    expect(reads).toBe(0)
+    const close = f.store.open(false)
+    await f.store.retry()
+    const seen: string[] = []
+    f.store.subscribe(() => seen.push(f.store.getSnapshot().status))
+    list = { ...LIST, rev: 3, channels: [LIST.channels[0]!] }
+    await f.store.changed()
+    expect(f.store.getSnapshot().list).toEqual(list)
+    expect(seen).toEqual(['ready'])
+    // A save is out: its answer is the list, so a notice (its own, usually) reads nothing.
+    const before = reads
+    const saving = f.store.remove('C0TEST0001')
+    await f.store.changed()
+    expect(reads).toBe(before)
+    release!()
+    await saving
+    close()
+    await f.store.changed()
+    expect(reads).toBe(before)
+  })
+
   it('a stale save shows the current list the answer carried, and says so', async () => {
     const current: List = { rev: 9, channels: [{ channelId: 'C0TEST0009', name: 'newer', alerts: false }], posting: { on: false } }
     const f = fake({ saveNotifyChannels: async () => { throw new AgentError('conflict', 'x', { current }) } })
