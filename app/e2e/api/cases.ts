@@ -101,6 +101,8 @@ export const CASES: Record<string, RouteCase> = {
   'POST /api/chats/:id/attachments': { design: d('personal', PEOPLE), path: `/api/chats/${NO_CHAT}/attachments`, bytes: { content: Buffer.from('x'), contentType: 'application/octet-stream' }, passes: 404 },
   'GET /api/chats/:id/files': { design: d('personal', PEOPLE), path: `/api/chats/${NO_CHAT}/files`, passes: 404 },
   'GET /api/files/:fileId': { design: d('baseline', PEOPLE), path: '/api/files/f_e2e_nobody', passes: 404 },
+  // Row 174: a saved deck's PDF preview; an id nobody has: 404.
+  'GET /api/files/:fileId/preview': { design: d('baseline', PEOPLE), path: '/api/files/f_e2e_nobody/preview', passes: 404 },
   'GET /api/usage': { design: d('baseline', PEOPLE), path: '/api/usage', passes: 200 },
   'GET /api/memory': { design: d('baseline', PEOPLE), path: '/api/memory', passes: 200 },
   'PUT /api/memory/personal/:id/forgotten': { design: d('personal', PEOPLE), path: `/api/memory/personal/${NO_MEMORY}/forgotten`, json: { forgotten: true, ifRev: 1 }, passes: 404 },

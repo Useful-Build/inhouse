@@ -240,6 +240,7 @@ export const ev = {
   deferred: (): RunEventBody => ({ type: 'deferred', toolUseId: 'tu_9', toolName: 'mcp__inhouse__ask_approval', input: { q: 1 } }),
   fileSaved: (path: string, sha: string): RunEventBody => ({ type: 'file_saved', path, bytes: 10, contentType: 'text/plain', sha256: sha }),
   filesRestored: (): RunEventBody => ({ type: 'files_restored', restored: 1, bytes: 10, leftOut: [] }),
+  filePreview: (path: string, sha: string, pages: number | null): RunEventBody => ({ type: 'file_preview', path, sha256: sha, pages }),
 }
 
 /** A whole answer: started, text, checkpoint, success, released. */

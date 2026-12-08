@@ -6,7 +6,7 @@
 //  5. the chip can't open it again.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { MockAgent } from '../agent/mock'
-import { XLSX_TYPE, closePanel, closedPanel, fileSaved, openPanel, panelKind } from './side-panel'
+import { XLSX_TYPE, closePanel, closedPanel, fileSaved, openPanel, panelKind, panelKindOf } from './side-panel'
 import type { PanelFile } from './side-panel'
 
 const page: PanelFile = { fileId: 'f_page', name: 'numbers.html', contentType: 'text/html', bytes: 10 }
@@ -14,6 +14,7 @@ const sheet: PanelFile = { fileId: 'f_sheet', name: 'numbers.csv', contentType: 
 const picture: PanelFile = { fileId: 'f_pic', name: 'refunds.svg', contentType: 'image/svg+xml', bytes: 10 }
 const pdf: PanelFile = { fileId: 'f_pdf', name: 'report.pdf', contentType: 'application/pdf', bytes: 10 }
 const word: PanelFile = { fileId: 'f_doc', name: 'brief.docx', contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', bytes: 10 }
+const deck: PanelFile = { fileId: 'f_deck', name: 'q3.pptx', contentType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', bytes: 10 }
 
 test('the kinds: a page, a sheet (CSV or Excel), a PDF, Markdown, and code for JSON and plain text; pictures, Word, PowerPoint and anything else none', () => {
   const kinds = Object.fromEntries(['text/html', 'text/csv', XLSX_TYPE, 'application/pdf', 'text/markdown', 'application/json', 'text/plain',
@@ -23,6 +24,19 @@ test('the kinds: a page, a sheet (CSV or Excel), a PDF, Markdown, and code for J
     'image/png': null, 'image/svg+xml': null, [word.contentType]: null, 'application/vnd.openxmlformats-officedocument.presentationml.presentation': null,
     'application/zip': null, 'text/html; charset=utf-8': null, '': null,
   })
+})
+
+test("a deck shows as slides only once its preview is ready (pages above 0); before that, or with none, it's a download", () => {
+  expect(panelKindOf({ ...deck, previewPages: 12 })).toBe('slides')
+  expect(panelKindOf({ ...deck, previewPages: 0 })).toBeNull()
+  expect(panelKindOf(deck)).toBeNull()
+  // Pages never make another type a deck.
+  expect(panelKindOf({ ...pdf, previewPages: 3 })).toBe('pdf')
+  expect(panelKindOf({ ...word, previewPages: 3 })).toBeNull()
+  expect(fileSaved(closedPanel(), { chatId: 'c1', viewing: 'c1', phone: false, turnId: 't-deck', file: deck }).open).toBeNull()
+  const ready = { ...deck, previewPages: 6 }
+  expect(fileSaved(closedPanel(), { chatId: 'c1', viewing: 'c1', phone: false, turnId: 't-deck', file: ready }).open).toEqual({ chatId: 'c1', file: ready })
+  expect(openPanel(closedPanel(), 'c1', deck).open, "the card can't open a deck with no preview").toBeNull()
 })
 
 describe('fileSaved', () => {

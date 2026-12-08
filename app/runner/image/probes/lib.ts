@@ -253,6 +253,8 @@ export type Egress = {
   toolCalls: { route: string; name: string; arguments: unknown }[]
   /** Calls the egress refused (an unknown token). */
   refused: string[]
+  /** Deck previews the runner sent (a files-route PUT with the preview header): the deck's path and hash, and the PDF. */
+  previews: { path: string; of: string; body: Buffer }[]
   close(): Promise<void>
 }
 
@@ -333,6 +335,7 @@ export function startEgress(): Promise<Egress> {
   const actionsCalls: string[] = []
   const toolCalls: Egress['toolCalls'] = []
   const refused: string[] = []
+  const previews: Egress['previews'] = []
   const store = new Map<string, Map<string, unknown[]>>()
   const server = http.createServer((req, res) => {
     void (async () => {
@@ -408,6 +411,8 @@ export function startEgress(): Promise<Egress> {
       }
       if (route === 'files') {
         if (req.method === 'GET' && (path === '/files/' || path === '/files')) return sendJson(res, 200, { files: [] })
+        const of = req.headers['x-inhouse-preview-of']
+        if (req.method === 'PUT' && typeof of === 'string') previews.push({ path: decodeURIComponent(path.slice('/files/'.length)), of, body })
         return sendJson(res, 200, { ok: true })
       }
       return sendJson(res, 404, { error: 'no such route' })
@@ -420,7 +425,7 @@ export function startEgress(): Promise<Egress> {
   return new Promise((resolve) =>
     server.listen(0, '127.0.0.1', () => {
       const port = (server.address() as { port: number }).port
-      resolve({ port, byToken, byDirect, mcpCalls, actionsCalls, toolCalls, refused, close: () => new Promise<void>((r) => server.close(() => r())) })
+      resolve({ port, byToken, byDirect, mcpCalls, actionsCalls, toolCalls, refused, previews, close: () => new Promise<void>((r) => server.close(() => r())) })
     }),
   )
 }

@@ -6,7 +6,7 @@
 // row keeps the hash counted as it streamed (R2 keeps its own MD5 of a single-part put).
 import type { ChatFile } from '../do/brand-agent/ports.ts'
 import type { TurnFile } from '../../shared/contract/runs.ts'
-import { chatFileKey } from '../db/r2-keys.ts'
+import { chatFileKey, previewKey } from '../db/r2-keys.ts'
 import type { KeyedBucket } from '../db/r2-keys.ts'
 import { all, first, runBatch, stmt } from '../db/sql.ts'
 import { newFileId, streamFile } from './bytes.ts'
@@ -28,6 +28,9 @@ interface Row {
   created_by: string | null
   created_at_ms: number
   replaced_at_ms: number | null
+  preview_key: string | null
+  preview_bytes: number | null
+  preview_pages: number | null
 }
 
 /** A saved file with where its bytes are and when it was made. */
@@ -35,12 +38,25 @@ export interface StoredFile extends ChatFile {
   r2Key: string
   createdAtMs: number
   createdBy: string | null
+  /** A deck's PDF preview, once the runner confirmed one: where its bytes are, their size and its pages. */
+  preview: { r2Key: string; bytes: number; pages: number } | null
 }
+
+/**
+ * What a turn file says of its preview: its page count, 0 when the runner made none, absent while it hasn't said (a
+ * live turn's preview is still coming; an ended turn's never came).
+ */
+const previewPages = (r: Pick<Row, 'preview_pages'>): { previewPages?: number } => (r.preview_pages === null ? {} : { previewPages: r.preview_pages })
 
 const file = (r: Row): StoredFile => ({
   id: r.id, chatId: r.chat_id, kind: r.kind, path: r.path, name: r.name, contentType: r.content_type, bytes: r.bytes, sha256: r.sha256,
-  turnId: r.turn_id, r2Key: r.r2_key, createdAtMs: r.created_at_ms, createdBy: r.created_by,
+  turnId: r.turn_id, r2Key: r.r2_key, createdAtMs: r.created_at_ms, createdBy: r.created_by, ...previewPages(r),
+  preview: r.preview_key !== null && r.preview_bytes !== null && r.preview_pages !== null && r.preview_pages > 0
+    ? { r2Key: r.preview_key, bytes: r.preview_bytes, pages: r.preview_pages } : null,
 })
+
+/** A turn's outputs and their previews, pending ones at their declared size: what the answer's total counts. */
+const ANSWER_BYTES = "COALESCE((SELECT SUM(bytes + COALESCE(preview_bytes, 0)) FROM chat_files WHERE turn_id = ? AND kind = 'output'), 0)"
 
 export interface OutputSlot {
   id: string
@@ -94,7 +110,7 @@ export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBu
      */
     async reserveOutput(s: OutputSlot, maxPerTurn: number, answer?: { max: number }): Promise<boolean> {
       const bytes = s.bytes ?? 0
-      const room = answer === undefined ? '' : " AND COALESCE((SELECT SUM(bytes) FROM chat_files WHERE turn_id = ? AND kind = 'output'), 0) + ? <= ?"
+      const room = answer === undefined ? '' : ` AND ${ANSWER_BYTES} + ? <= ?`
       const [r] = await runBatch(db, [stmt(
         `INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_by, created_at_ms)
          SELECT ?, ?, 'output', ?, ?, '', ?, '', ?, 'pending', ?, NULL, ?
@@ -106,7 +122,7 @@ export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBu
 
     /** How many output rows the turn holds and their bytes (pending ones at their declared size): says why a reservation was refused. */
     async turnOutputs(turnId: string): Promise<{ count: number; bytes: number }> {
-      const r = await first<{ n: number; b: number }>(db, stmt("SELECT COUNT(*) AS n, COALESCE(SUM(bytes), 0) AS b FROM chat_files WHERE turn_id = ? AND kind = 'output'", turnId))
+      const r = await first<{ n: number; b: number }>(db, stmt("SELECT COUNT(*) AS n, COALESCE(SUM(bytes + COALESCE(preview_bytes, 0)), 0) AS b FROM chat_files WHERE turn_id = ? AND kind = 'output'", turnId))
       return { count: r?.n ?? 0, bytes: r?.b ?? 0 }
     },
 
@@ -117,6 +133,49 @@ export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBu
     async completeOutput(id: string, f: { contentType: string; bytes: number; sha256: string }): Promise<boolean> {
       const [r] = await runBatch(db, [stmt("UPDATE chat_files SET content_type = ?, bytes = ?, sha256 = ? WHERE id = ? AND state = 'pending'", f.contentType, f.bytes, f.sha256, id)])
       return (r?.meta.changes ?? 0) === 1
+    },
+
+    /**
+     * Holds `bytes` of the answer's total for the preview of this turn's deck at `path` with this hash (pending or saved,
+     * as the runner's `file_saved` may not be confirmed yet), in one conditional update: false when there's no such deck,
+     * it has a preview already, or the bytes don't fit. The preview's key is set with them, so the orphan sweep counts its
+     * object as named from the first byte written.
+     */
+    async reservePreview(p: { chatId: string; turnId: string; path: string; sha256: string; contentType: string; bytes: number }, answer: { max: number }): Promise<{ id: string; r2Key: string } | null> {
+      const deck = await first<{ id: string }>(db, stmt(
+        `SELECT id FROM chat_files WHERE chat_id = ? AND turn_id = ? AND path = ? AND sha256 = ? AND content_type = ? AND kind = 'output' AND preview_key IS NULL
+         ORDER BY created_at_ms DESC, id DESC LIMIT 1`,
+        p.chatId, p.turnId, p.path, p.sha256, p.contentType,
+      ))
+      if (!deck) return null
+      const r2Key = previewKey(p.chatId, deck.id)
+      const [r] = await runBatch(db, [stmt(
+        `UPDATE chat_files SET preview_key = ?, preview_bytes = ? WHERE id = ? AND preview_key IS NULL AND ${ANSWER_BYTES} + ? <= ?`,
+        r2Key, p.bytes, deck.id, p.turnId, p.bytes, answer.max,
+      )])
+      return (r?.meta.changes ?? 0) === 1 ? { id: deck.id, r2Key } : null
+    },
+
+    /** Lets a reserved preview go (its bytes were refused or not written): the deck keeps no preview. */
+    async dropPreview(id: string): Promise<void> {
+      await runBatch(db, [stmt('UPDATE chat_files SET preview_key = NULL, preview_bytes = NULL WHERE id = ? AND preview_pages IS NULL', id)])
+    },
+
+    /**
+     * The runner's word on the preview of its saved deck at `path` with this hash: its pages, or null for none. Pages count
+     * only when a preview's bytes were kept (else it's 0: no preview); the first word stands (idempotent). The deck as
+     * saved, or null when this turn saved no such deck.
+     */
+    async previewed(chatId: string, turnId: string, path: string, sha256: string, pages: number | null): Promise<StoredFile | null> {
+      const same = [chatId, turnId, path, sha256] as const
+      const match = "chat_id = ? AND turn_id = ? AND path = ? AND sha256 = ? AND kind = 'output' AND state = 'saved'"
+      await runBatch(db, [stmt(
+        `UPDATE chat_files SET preview_pages = CASE WHEN ? IS NOT NULL AND preview_key IS NOT NULL THEN ? ELSE 0 END
+         WHERE ${match} AND preview_pages IS NULL`,
+        pages, pages, ...same,
+      )])
+      const row = await first<Row>(db, stmt(`SELECT * FROM chat_files WHERE ${match} ORDER BY created_at_ms DESC, id DESC LIMIT 1`, ...same))
+      return row ? file(row) : null
     },
 
     /** Frees a refused PUT's slot (only while it's still pending). */
@@ -171,7 +230,7 @@ export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBu
       const row: Row = {
         id, chat_id: f.chatId, kind: 'input', path: `inputs/${id}-${f.name}`, name: f.name, content_type: s.contentType,
         bytes: s.bytes, sha256: s.sha256, r2_key: r2Key, state: 'saved', turn_id: null,
-        created_by: f.createdBy, created_at_ms: f.nowMs, replaced_at_ms: null,
+        created_by: f.createdBy, created_at_ms: f.nowMs, replaced_at_ms: null, preview_key: null, preview_bytes: null, preview_pages: null,
       }
       await runBatch(db, [stmt(
         `INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_by, created_at_ms)
@@ -202,7 +261,7 @@ export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBu
         `SELECT * FROM chat_files WHERE chat_id = ? AND kind = 'output' AND state = 'saved' AND turn_id IN (SELECT value FROM json_each(?))
          ORDER BY created_at_ms, id`,
         chatId, JSON.stringify(turnIds),
-      ))).map(r => ({ turnId: r.turn_id, fileId: r.id, name: r.name, bytes: r.bytes, contentType: r.content_type }))
+      ))).map(r => ({ turnId: r.turn_id, fileId: r.id, name: r.name, bytes: r.bytes, contentType: r.content_type, ...previewPages(r) }))
     },
 
     /** The chat's current saved file at `path`, or null. */

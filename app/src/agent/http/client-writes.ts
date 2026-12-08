@@ -439,9 +439,9 @@ export class HttpAgentWrites extends HttpAgentReads {
       throw e
     }
   }
-  /** Route 41. A 401, or a 403 for a person who was removed, is the signed-out state, as on every other call. */
-  downloadFile = async (fileId: string): Promise<{ blob: Blob; name: string | null }> => {
-    try { return await (await import('./files')).downloadFile(this.http, fileId) } catch (e) {
+  /** Routes 41 and 174. A 401, or a 403 for a person who was removed, is the signed-out state, as on every other call. */
+  downloadFile = async (fileId: string, o?: { preview?: boolean }): Promise<{ blob: Blob; name: string | null }> => {
+    try { return await (await import('./files')).downloadFile(this.http, fileId, o) } catch (e) {
       if (e instanceof AgentError && HttpAgent.gone(e)) this.failStatus('meta', e)
       throw e
     }

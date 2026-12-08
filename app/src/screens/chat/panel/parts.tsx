@@ -3,8 +3,8 @@
 import type { ReactNode } from 'react'
 import type { SheetView } from './csv'
 
-export function Failed({ what }: { what: 'page' | 'sheet' | 'PDF' | 'file' }) {
-  return <Centered>Couldn&apos;t load the {what}. Download it instead.</Centered>
+export function Failed({ what }: { what: 'page' | 'sheet' | 'PDF' | 'file' | 'slides' }) {
+  return <Centered>Couldn&apos;t load the {what}. Download {what === 'slides' ? 'the deck' : 'it'} instead.</Centered>
 }
 
 /** A short message in the middle of the panel (a file that can't be shown, an empty sheet). */

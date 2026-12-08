@@ -94,4 +94,4 @@ export function eachFileOnce(files: readonly TurnFile[]): TurnFile[] {
 export const SEND_FORBIDDEN = "You can't send messages in this brand."
 
 /** A chat with nothing in it yet. */
-export const emptyView = (): ChatView => ({ messages: [], queued: [], turns: {}, live: null, starting: null, thinking: null, writing: false, liveSteps: [], turnSteps: {}, notice: null, budgetWait: false, damaged: false, openRuns: [], files: [], job: null, pendingEnd: null })
+export const emptyView = (): ChatView => ({ messages: [], queued: [], turns: {}, live: null, starting: null, thinking: null, writing: false, liveSteps: [], turnSteps: {}, notice: null, budgetWait: false, damaged: false, openRuns: [], files: [], previews: {}, job: null, pendingEnd: null })

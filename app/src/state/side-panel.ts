@@ -3,15 +3,21 @@
 // chat the person has open, once per file: the store calls `fileSaved` only for a turn a send from this tab asked for, so a reload's replay or another
 // tab's question never opens it. An answer that saves several opens it on its first (a later answer's file takes its place). Closing it
 // keeps it closed for that file and the rest of that answer; the file's chip opens it again.
+import { PPTX_TYPE } from '../../shared/files/preview'
 
-export interface PanelFile { fileId: string; name: string; contentType: string; bytes: number }
+export interface PanelFile {
+  fileId: string; name: string; contentType: string; bytes: number
+  /** A deck's preview pages (0 for none): a deck opens only once its preview is ready. */
+  previewPages?: number
+}
 
 /**
  * What the panel shows: a page in the Library's sandboxed frame, a sheet as a table (a CSV, or an Excel workbook with a
  * tab per sheet), a PDF's pages, a Markdown file as a page of text, or code, JSON and plain text highlighted. Pictures
- * aren't here: they show under their answer and enlarge in a window. Word and PowerPoint files stay a download.
+ * aren't here: they show under their answer and enlarge in a window. A PowerPoint deck shows as slides, from the PDF the
+ * runner made of it, once that's ready (`panelKindOf`). Word files stay a download.
  */
-export type PanelKind = 'page' | 'sheet' | 'pdf' | 'markdown' | 'code'
+export type PanelKind = 'page' | 'sheet' | 'pdf' | 'markdown' | 'code' | 'slides'
 
 export const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 
@@ -25,6 +31,10 @@ const KINDS: Readonly<Record<string, PanelKind>> = {
   'text/plain': 'code',
 }
 export const panelKind = (contentType: string): PanelKind | null => KINDS[contentType] ?? null
+
+/** What the panel shows of this file: a deck with its preview ready shows as slides, else its type decides (`panelKind`). */
+export const panelKindOf = (file: Pick<PanelFile, 'contentType' | 'previewPages'>): PanelKind | null =>
+  file.contentType === PPTX_TYPE ? ((file.previewPages ?? 0) > 0 ? 'slides' : null) : panelKind(file.contentType)
 
 export interface SidePanel {
   /** The file showing and the chat it belongs to; null while closed. */
@@ -43,13 +53,13 @@ export const closedPanel = (): SidePanel => ({ open: null, auto: [], turns: [] }
  * a desktop, and neither the file nor its answer has opened it by itself before.
  */
 export function fileSaved(s: SidePanel, o: { chatId: string; viewing: string | null; phone: boolean; turnId: string; file: PanelFile }): SidePanel {
-  if (o.phone || o.viewing !== o.chatId || panelKind(o.file.contentType) === null || s.auto.includes(o.file.fileId) || s.turns.includes(o.turnId)) return s
+  if (o.phone || o.viewing !== o.chatId || panelKindOf(o.file) === null || s.auto.includes(o.file.fileId) || s.turns.includes(o.turnId)) return s
   return { open: { chatId: o.chatId, file: o.file }, auto: [...s.auto, o.file.fileId], turns: [...s.turns, o.turnId] }
 }
 
 /** The person opens a file from its chip. */
 export const openPanel = (s: SidePanel, chatId: string, file: PanelFile): SidePanel =>
-  (panelKind(file.contentType) === null ? s : { ...s, open: { chatId, file } })
+  (panelKindOf(file) === null ? s : { ...s, open: { chatId, file } })
 
 export const closePanel = (s: SidePanel): SidePanel => (s.open === null ? s : { ...s, open: null })
 

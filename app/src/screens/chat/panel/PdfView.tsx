@@ -3,6 +3,7 @@
 // (no address for PDF.js to fetch), no WebAssembly (the app's CSP allows none; PDF.js 6 has no eval path), no links or
 // form fields (the annotation layer is off), and the character maps and standard fonts come from the app's own origin
 // (shared/files/pdfjs-data.ts). A page is drawn when it comes near the view; past PDF_PAGES_SHOWN the panel stops.
+// A deck (`preview`) shows the PDF the runner made of it (route 174), in this same view.
 import { useEffect, useRef, useState } from 'react'
 import { Document, Page, pdfjs } from 'react-pdf'
 import type { DocumentProps } from 'react-pdf'
@@ -30,6 +31,11 @@ const WIDTH_STEP = 40
 /** The file as a Blob: PDF.js reads a fresh copy each time it loads (an ArrayBuffer handed to its worker is gone after). */
 async function readPdf(fileId: string): Promise<Blob> {
   return (await agent.downloadFile(fileId)).blob
+}
+
+/** A deck's PDF preview (route 174), as a Blob for the same reason. */
+async function readPreview(fileId: string): Promise<Blob> {
+  return (await agent.downloadFile(fileId, { preview: true })).blob
 }
 
 function useWidth() {
@@ -69,12 +75,12 @@ function Blank({ width, ratio }: { width: number; ratio: number }) {
   return <svg aria-hidden="true" width={width} height={Math.round(width * ratio)} className="block" />
 }
 
-export default function PdfView({ fileId, name }: { fileId: string; name: string }) {
-  const file = useRead(fileId, readPdf)
+export default function PdfView({ fileId, name, preview = false }: { fileId: string; name: string; preview?: boolean }) {
+  const file = useRead(fileId, preview ? readPreview : readPdf)
   const [ref, width] = useWidth()
   const [doc, setDoc] = useState<{ pages: number; ratio: number } | null>(null)
   const [locked, setLocked] = useState(false)
-  if (file.state === 'failed') return <Failed what="PDF" />
+  if (file.state === 'failed') return <Failed what={preview ? 'slides' : 'PDF'} />
   if (locked) return <Centered>This PDF has a password. Download it to open it.</Centered>
   const shown = doc ? Math.min(doc.pages, PDF_PAGES_SHOWN) : 0
   return (
@@ -85,7 +91,7 @@ export default function PdfView({ fileId, name }: { fileId: string; name: string
           // and take the whole chat down, where it should only say so here (`error`). Its pages take the same setting.
           <Document file={file.value} options={OPTIONS} suspense={false} className="flex flex-col gap-4"
             loading={<Skeleton aria-hidden="true" className="h-full w-full" />}
-            error={<Failed what="PDF" />}
+            error={<Failed what={preview ? 'slides' : 'PDF'} />}
             onPassword={() => setLocked(true)}
             onLoadError={e => console.warn('Inhouse: could not open a PDF in the side panel.', e)}
             onLoadSuccess={async pdf => {

@@ -14,7 +14,11 @@ export type RunConfig = z.infer<typeof RunConfig>
 
 /** Root -> session. */
 export const RootMessage = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.literal('run'), config: RunConfig }),
+  /**
+   * `previews`: the run's Worker takes a deck's PDF preview (`PREVIEWS_VERSION`), so the session makes one for each deck
+   * it saves. Absent is false.
+   */
+  z.strictObject({ type: z.literal('run'), config: RunConfig, previews: z.boolean().optional() }),
   z.strictObject({ type: z.literal('interrupt') }),
   /**
    * The SIGTERM path: `interrupt()`, flush, then end the run with a `failed` event (reason `stopped`). `endWithinMs`

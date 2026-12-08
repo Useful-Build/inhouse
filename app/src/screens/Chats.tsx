@@ -14,7 +14,7 @@ import { todaySamples } from '../state/today'
 import { cn } from '@/lib/utils'
 import { isStoppedNote, openAnswering, openChatKey, openRun, shownPanel, useCtx, useUi } from '../state/store'
 import { PanelSlot } from '../shell/panel-slot'
-import { panelKind } from '../state/side-panel'
+import { panelKindOf } from '../state/side-panel'
 import type { QueuedMsg } from '../state/store'
 import { Confirm, TAP } from '../ui/fields'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -577,7 +577,8 @@ function Thread() {
                           )}
                           <div className="mt-1.5 flex w-full max-w-md flex-col gap-2 self-start">
                             {files.map(f => <FileCard key={f.fileId} fileId={f.fileId} name={f.name} contentType={f.contentType} bytes={f.bytes} tap={phone} open={f.fileId === shownFileId}
-                              onOpen={!phone && openId !== null && panelKind(f.contentType) !== null ? () => openSidePanel(openId, f) : undefined} />)}
+                              deck={{ ...(f.previewPages === undefined ? {} : { previewPages: f.previewPages }), live: streaming }}
+                              onOpen={!phone && openId !== null && panelKindOf(f) !== null ? () => openSidePanel(openId, f) : undefined} />)}
                           </div>
                         </>
                       )

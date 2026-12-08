@@ -331,6 +331,10 @@ const SAVED_FILES_ANSWER = "I made this week's numbers into a dashboard, with th
 const EVERY_FORMAT_ASK = /\bevery format\b/i
 const EVERY_FORMAT_FILES: ReadonlySet<string> = new Set(['weekly-numbers.xlsx', 'weekly-summary.pdf', 'weekly-notes.md', 'weekly-numbers.json', 'sync-log.txt'])
 const EVERY_FORMAT_ANSWER = "I saved this week's numbers in every format: a workbook, a PDF summary, notes in Markdown, the figures as JSON and the sync log."
+/** Asked for slides, the agent saves a deck (demo-files.ts): its card gets the preview ready, then opens it in the side panel. */
+const SLIDES_ASK = /\b(slides|slide deck|deck)\b/i
+const SLIDES_FILE = 'weekly-numbers.pptx'
+const SLIDES_ANSWER = "I made this week's numbers into a six-slide deck: the headlines, orders and refunds by day, the top products and next week's plan."
 /** Asked for a page that uses a CDN, the agent saves one that loads its chart library from outside, which Inhouse blocks. */
 const OUTSIDE_PAGE_ASK = /\bcdn\b/i
 const OUTSIDE_PAGE = 'refunds-chart.html'
@@ -779,7 +783,10 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
     return { thinking: s.thinking, delayMs: s.delayMs, trace: 'stuck', parts: [text(seedText), { type: 'table', table: seedTable }] }
   }
   if (SAVED_FILES_ASK.test(q)) {
-    return { thinking: ['mcp__apps__shopify_orders_search', 'Write'], delayMs: fb.delayMs, trace: 'generic', parts: [text(SAVED_FILES_ANSWER)], files: DEMO_FILES.filter(f => f.name !== OUTSIDE_PAGE && !EVERY_FORMAT_FILES.has(f.name)) }
+    return { thinking: ['mcp__apps__shopify_orders_search', 'Write'], delayMs: fb.delayMs, trace: 'generic', parts: [text(SAVED_FILES_ANSWER)], files: DEMO_FILES.filter(f => f.name !== OUTSIDE_PAGE && f.name !== SLIDES_FILE && !EVERY_FORMAT_FILES.has(f.name)) }
+  }
+  if (SLIDES_ASK.test(q)) {
+    return { thinking: ['Write'], delayMs: fb.delayMs, trace: 'generic', parts: [text(SLIDES_ANSWER)], files: DEMO_FILES.filter(f => f.name === SLIDES_FILE) }
   }
   if (EVERY_FORMAT_ASK.test(q)) {
     return { thinking: ['Write'], delayMs: fb.delayMs, trace: 'generic', parts: [text(EVERY_FORMAT_ANSWER)], files: DEMO_FILES.filter(f => EVERY_FORMAT_FILES.has(f.name)) }

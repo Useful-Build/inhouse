@@ -138,6 +138,16 @@ round were checked against `main` and dropped.
 - SheetJS (`xlsx`) is vendored from cdn.sheetjs.com (`app/vendor/xlsx-0.20.3.tgz`), so `npm audit` and Dependabot
   don't cover it: check https://cdn.sheetjs.com and its advisories by hand on each SheetJS release, and bump it as
   `docs/adopted-libraries.md` says.
+- Deck previews (`app/runner/src/files/convert.ts`): watch TDF's security advisories and Debian's `libreoffice` tracker
+  for an OOXML Impress CVE, and bump the pinned tarball as `docs/adopted-libraries.md` says; if Debian ships a patched
+  build again, moving back to it saves owning the patching. No CJK font is installed, so Japanese, Chinese or Korean text
+  in a deck shows blank in its preview (Noto CJK adds about 100 MB). Conversions aren't limited across sessions: several
+  decks at once on one runner each take up to 1 GiB; if that ever bites, a runner-wide queue, or the research's phase 2
+  (the same conversion in its own scale-to-zero Container with no network).
+- Slides skill (`app/runner/image/plugin/skills/slides/SKILL.md`): its `fit()` sets a placeholder's left and width
+  only, and python-pptx then writes y=0 and cy=0 for it, so a title can sit at the slide's top with no height (in
+  PowerPoint and in the PDF preview alike). Keeping the layout's top and height fixes it; held out of the slides preview
+  PR, which keeps the agent's decks unchanged.
 - File cards don't say how many sheets a workbook has or pages a PDF has ("Excel sheet · 3 sheets · 24 KB"): that
   needs each file read for its card, or the count stored at save.
 
