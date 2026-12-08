@@ -5,9 +5,10 @@
 // (Each tool's row and level are levels.test.ts.)
 import { describe, expect, test } from 'vitest'
 import {
-  initialsOf, isConnected, needsAttention, noticeOf, settingUp, statusOf, whoIs,
+  isConnected, needsAttention, noticeOf, settingUp, statusOf, whoIs,
 } from './view'
 import type { State, Who } from './view'
+import { initialsOf } from './initials'
 
 const STATES: State[] = ['waiting_signin', 'waiting_key', 'needs_review', 'live', 'sign_in_again', 'needs_key', 'unavailable']
 const PATHS = ['none', 'signin', 'key'] as const
