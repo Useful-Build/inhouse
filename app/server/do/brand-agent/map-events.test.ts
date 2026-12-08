@@ -4,7 +4,7 @@
 //  2. `interrupted` is reported when we never asked for it;
 //  3. a subagent's text becomes part of the answer; a tool call isn't a step; a truncated message is mapped.
 import { describe, expect, it } from 'vitest'
-import { TOOL_ERROR_MAX_BYTES, capUtf8, mapSdkMessage, mapToolResults, outcomeOf } from './map-events.ts'
+import { TOOL_ERROR_MAX_BYTES, capUtf8, mapSdkMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
 import { CODE_RUN_TOOL } from './invocations.ts'
 import { CODE_RUN_TOOL_NAME } from '../../../shared/step-label.ts'
 
@@ -101,24 +101,29 @@ describe('mapToolResults', () => {
       },
     }
     expect(mapToolResults(msg, false)).toEqual([
-      { toolUseId: 'tu_1', outcome: 'ok' },
-      { toolUseId: 'tu_2', outcome: 'ok' },
-      { toolUseId: 'tu_3', outcome: 'error', errorText: 'Exit code 1' },
-      { toolUseId: 'tu_4', outcome: 'error', errorText: 'line 1\nline 2' },
-      { toolUseId: 'tu_5', outcome: 'error' },
+      { toolUseId: 'tu_1', isError: false, text: 'ok' },
+      { toolUseId: 'tu_2', isError: false, text: 'still ok' },
+      { toolUseId: 'tu_3', isError: true, text: 'Exit code 1' },
+      { toolUseId: 'tu_4', isError: true, text: 'line 1\nline 2' },
+      { toolUseId: 'tu_5', isError: true, text: '' },
     ])
   })
 
-  it('returns nothing for truncated stubs or non-user messages', () => {
-    const toolResultUser = { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'tu_1', is_error: true, content: 'boom' }] } }
-    expect(mapToolResults(toolResultUser, true)).toEqual([])
+  it('reads a truncated stub\'s kept ids and error flags as cut results, and nothing from other messages', () => {
+    const fullUser = { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'tu_1', is_error: true, content: 'boom' }] } }
+    expect(mapToolResults(fullUser, true)).toEqual([])
+    expect(mapToolResults({ type: 'user', bytes: 300_000 }, true)).toEqual([])
+    expect(mapToolResults({ type: 'user', bytes: 300_000, toolResults: [{ id: 'tu_1', isError: true }, { id: 'tu_2', isError: false }, { id: '' }, 'x'] }, true)).toEqual([
+      { toolUseId: 'tu_1', isError: true, text: '', cut: true },
+      { toolUseId: 'tu_2', isError: false, text: '', cut: true },
+    ])
     expect(mapToolResults({ type: 'assistant', message: { content: [] } }, false)).toEqual([])
     expect(mapToolResults({ type: 'result', subtype: 'success' }, false)).toEqual([])
   })
 
   it('caps error text to 2 KiB without splitting multi-byte UTF-8 characters', () => {
     const longAscii = 'a'.repeat(TOOL_ERROR_MAX_BYTES + 100)
-    const [res] = mapToolResults({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'tu_big', is_error: true, content: longAscii }] } }, false)
+    const res = toolOutcome({ toolUseId: 'tu_big', isError: true, text: longAscii }, 'Bash')
     expect(new TextEncoder().encode(res!.errorText!).byteLength).toBe(TOOL_ERROR_MAX_BYTES)
 
     // 4-byte emoji: 513 * 4 = 2052 bytes -> cut at 512 emojis = 2048 bytes, no half surrogate pair.
@@ -132,6 +137,30 @@ describe('mapToolResults', () => {
     const cutMixed = capUtf8(mixed, TOOL_ERROR_MAX_BYTES)
     expect(new TextEncoder().encode(cutMixed).byteLength).toBe(2047)
     expect(cutMixed).toBe(`x${'€'.repeat(682)}`)
+  })
+})
+
+describe('toolOutcome', () => {
+  const W = 'mcp__actions__order_tag_add'
+  const r = (text: string, extra: { isError?: boolean; cut?: true } = {}) => ({ toolUseId: 'tu', isError: extra.isError ?? false, text, ...(extra.cut ? { cut: true as const } : {}) })
+  it('an error result is an error with its text, or none when empty', () => {
+    expect(toolOutcome(r('Exit code 1', { isError: true }), 'Bash')).toEqual({ outcome: 'error', errorText: 'Exit code 1' })
+    expect(toolOutcome(r('', { isError: true }), null)).toEqual({ outcome: 'error' })
+    expect(toolOutcome(r('', { isError: true, cut: true }), W)).toEqual({ outcome: 'error' })
+  })
+
+  it('a write tool\'s failed or needs_check state is an error with the server\'s words; any other state is ok', () => {
+    expect(toolOutcome(r(JSON.stringify({ message: 'It didn\'t go out.', approval_id: 'ac_1', status: 'failed' })), W)).toEqual({ outcome: 'error', errorText: 'It didn\'t go out.' })
+    expect(toolOutcome(r(`It isn't clear.\n${JSON.stringify({ approval_id: 'ac_1', status: 'needs_check' })}`), W)).toEqual({ outcome: 'error', errorText: 'It isn\'t clear.' })
+    expect(toolOutcome(r(JSON.stringify({ message: 'Sent.', approval_id: 'ac_1', status: 'sent' }, null, 2)), W)).toEqual({ outcome: 'ok' })
+    expect(toolOutcome(r(JSON.stringify({ message: 'No.', approval_id: 'ac_1', status: 'failed' }, null, 2)), W)).toEqual({ outcome: 'error', errorText: 'No.' })
+    expect(toolOutcome(r('Waiting for Sam. (approval_id: ac_1)'), W)).toEqual({ outcome: 'ok' })
+  })
+
+  it('only a write tool\'s data is read; a cut write result can\'t be told', () => {
+    expect(toolOutcome(r(JSON.stringify({ approval_id: 'ac_1', status: 'failed' })), 'Bash')).toEqual({ outcome: 'ok' })
+    expect(toolOutcome(r('', { cut: true }), W)).toBeNull()
+    expect(toolOutcome(r('', { cut: true }), 'Read')).toEqual({ outcome: 'ok' })
   })
 })
 

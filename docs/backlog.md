@@ -37,6 +37,9 @@ round were checked against `main` and dropped.
   and `/diagram-frame.js` it sees, but it is unverified whether Access normalizes double-encoded (`%252F`) and
   repeated-slash spellings before it matches its Bypass paths. Live QA on house: probe `/oauth/client.json%252Fx` and
   `//oauth/client.json/x` unauthenticated and confirm Access asks for sign-in or the Worker returns 404.
+- **Tool error text isn't scrubbed** (tracing PR 3 review): `turn_trace.error_text` keeps a failed tool's raw text (up to
+  2 KiB), shown to the turn's owner in Technical. Route it through `scrubSecrets` once `server/trace/scrub.ts` lands, at
+  write time and at read time (route 33) for rows written before it.
 - **Provenance is prompt-only**: a token-free address copied from a record passes the leak check (#921).
 - **Typed links across turns** (#919, skipped in #934): a routine whose WebFetch rule passed at start can spend a
   person's typed grant for the same URL on the same runner after an admin removes the host. Neither runner nor

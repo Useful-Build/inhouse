@@ -10,12 +10,22 @@ import { describe, expect, it } from 'vitest'
 import { createAgentTables } from './schema.ts'
 import type { SendTurnResult } from '../../../shared/contract/runs.ts'
 import type { Refusal } from './ports.ts'
-import { MEMBER, OTHER, SEC, T0, ev, fullAnswer, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
+import { MEMBER, OTHER, SEC, T0, d1Chat, ev, fullAnswer, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
+import type { RunEventBody } from '../../../shared/protocol/index.ts'
+import type { TraceStep } from '../../../shared/contract/trace.ts'
+import { ACTION_WORDS } from '../../egress/actions.ts'
 
 const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
   if ('refused' in r) throw new Error(`refused ${JSON.stringify(r.refused)}`)
   return r
 }
+const uses = (...calls: [string, string][]): RunEventBody =>
+  ({ type: 'sdk', truncated: false, message: { type: 'assistant', message: { content: calls.map(([id, name]) => ({ type: 'tool_use', id, name, input: {} })) } } })
+const results = (...blocks: Record<string, unknown>[]): RunEventBody =>
+  ({ type: 'sdk', truncated: false, message: { type: 'user', message: { content: blocks.map(b => ({ type: 'tool_result', ...b })) } } })
+/** What the trace window counts as Problems (and Errors): a `fail` step or a tool step that failed. */
+const problems = (steps: TraceStep[]) => steps.filter(s => s.kind === 'fail' || s.outcome === 'error').length
+const outcomes = (steps: TraceStep[]) => steps.filter(s => s.kind === 'tool').map(s => [s.detail, s.outcome ?? null, s.errorText ?? null])
 const usage = (input: number, output: number, micro: number, cache: { read?: number; w5m?: number; w1h?: number } = {}) =>
   ({ inputTokens: input, outputTokens: output, cacheWrite5mTokens: cache.w5m ?? 0, cacheWrite1hTokens: cache.w1h ?? 0, cacheReadTokens: cache.read ?? 0, webSearches: 0, micro })
 
@@ -159,6 +169,83 @@ describe('route 33: the trace', () => {
     const rawTrace = h2.sql.exec<{ json: string; error_text: string | null }>('SELECT json, error_text FROM turn_trace WHERE turn_id = ?', a.turnId).toArray()
     expect(rawTrace).toHaveLength(4)
     expect(JSON.stringify(rawTrace)).not.toContain('SECRET_STRUCTURED_ERR')
+  }))
+
+  it('a write whose own answer says it failed or needs a check reads as failed; a sent one, or another tool\'s look-alike, as ok', () => inAgent(async h => {
+    const a = ok(await h.submit('c1', 'key-trc-wr'))
+    await settle()
+    h.clock.now = T0 + 1 * SEC
+    const W = 'mcp__actions__order_tag_add'
+    h.push(a.turnId,
+      ev.started(),
+      uses(['tu_w1', W], ['tu_w2', W], ['tu_w3', W], ['tu_b', 'Bash']),
+      results(
+        // The CLI's form: the structuredContent as JSON, in place of the text.
+        { tool_use_id: 'tu_w1', content: JSON.stringify({ message: `${ACTION_WORDS.failed} (approval_id: ac_1)`, approval_id: 'ac_1', status: 'failed' }) },
+        // A client that passes the text blocks on: the words, then the data.
+        { tool_use_id: 'tu_w2', content: [{ type: 'text', text: `${ACTION_WORDS.needsCheck('Sam')} (approval_id: ac_2)` }, { type: 'text', text: JSON.stringify({ approval_id: 'ac_2', status: 'needs_check' }) }] },
+        { tool_use_id: 'tu_w3', content: JSON.stringify({ message: 'Sent. (approval_id: ac_3)', approval_id: 'ac_3', status: 'sent' }) },
+        { tool_use_id: 'tu_b', content: JSON.stringify({ approval_id: 'ac_4', status: 'failed' }) },
+      ),
+      ...fullAnswer('done', 2),
+    )
+    await settle()
+    const steps = h.core.readTrace(a.turnId, { owner: MEMBER })!.steps
+    expect(outcomes(steps)).toEqual([
+      [W, 'error', `${ACTION_WORDS.failed} (approval_id: ac_1)`],
+      [W, 'error', `${ACTION_WORDS.needsCheck('Sam')} (approval_id: ac_2)`],
+      [W, 'ok', null],
+      ['Bash', 'ok', null],
+    ])
+    expect(problems(steps)).toBe(2)
+  }))
+
+  it('a result over the runner\'s cap keeps its error from the stub; a cut write result stays unknown', () => inAgent(async h => {
+    const a = ok(await h.submit('c1', 'key-trc-cut'))
+    await settle()
+    h.clock.now = T0 + 1 * SEC
+    h.push(a.turnId,
+      ev.started(),
+      uses(['tu_big', 'Bash'], ['tu_read', 'Read'], ['tu_w', 'mcp__actions__order_tag_add']),
+      { type: 'sdk', truncated: true, message: { type: 'user', bytes: 300 * 1024, toolResults: [{ id: 'tu_big', isError: true }, { id: 'tu_read', isError: false }, { id: 'tu_w', isError: false }] } },
+      ...fullAnswer('done', 2),
+    )
+    await settle()
+    const steps = h.core.readTrace(a.turnId, { owner: MEMBER })!.steps
+    expect(outcomes(steps)).toEqual([['Bash', 'error', null], ['Read', 'ok', null], ['mcp__actions__order_tag_add', null, null]])
+    expect(problems(steps)).toBe(1)
+  }))
+
+  it('a call a hook denied counts once: its fail step, not also its error result', () => inAgent(async h => {
+    const a = ok(await h.submit('c1', 'key-trc-deny'))
+    await settle()
+    h.clock.now = T0 + 1 * SEC
+    h.push(a.turnId,
+      ev.started(),
+      uses(['tu_d', 'WebFetch'], ['tu_e', 'Bash']),
+      { type: 'audit', entry: { hook: 'PreToolUse', toolName: 'WebFetch', decision: 'deny', input: {}, toolUseId: 'tu_d' } },
+      results({ tool_use_id: 'tu_d', is_error: true, content: 'Blocked by a hook' }, { tool_use_id: 'tu_e', is_error: true, content: 'Exit code 1' }),
+      ...fullAnswer('done', 2),
+    )
+    await settle()
+    const steps = h.core.readTrace(a.turnId, { owner: MEMBER })!.steps
+    expect(outcomes(steps)).toEqual([['WebFetch', null, null], ['Bash', 'error', 'Exit code 1']])
+    expect(steps.filter(s => s.kind === 'fail')).toHaveLength(1)
+    expect(problems(steps)).toBe(2)
+  }))
+
+  it('a deferred call\'s result, which comes in the resume turn, pairs onto the parked turn\'s step', () => inAgent(async h => {
+    await d1Chat('c-def', MEMBER)
+    const a = ok(await h.submit('c-def', 'key-trc-def'))
+    await settle()
+    h.clock.now = T0 + 1 * SEC
+    h.push(a.turnId, ev.started(), uses(['tu_9', 'mcp__inhouse__question_ask']), ev.deferred(), ev.checkpoint(2, 'u2', 1), ev.success(), ev.released({ mainEntries: 2, lastUuid: 'u2', lastUuidIndex: 1 }))
+    await settle()
+    const r = ok(await h.core.resumeDeferred('c-def', 'allow', `q_${a.turnId.slice(2)}`))
+    await settle()
+    h.push(r.turnId, ev.started(), results({ tool_use_id: 'tu_9', is_error: true, content: 'The person said no' }), ...fullAnswer('ok', 4).slice(1))
+    await settle()
+    expect(outcomes(h.core.readTrace(a.turnId, { owner: MEMBER })!.steps)).toEqual([['mcp__inhouse__question_ask', 'error', 'The person said no']])
   }))
 
   it('migrates a pre-outcome turn_trace table additively and reads old rows without synthetic fields', () => inAgent(async h => {

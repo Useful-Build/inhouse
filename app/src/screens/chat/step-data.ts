@@ -174,11 +174,14 @@ const stripModelAndTokens = (detail: string): string => {
   return cap1(rest || 'It worked this out itself, without reading a tool')
 }
 
-export const plainStepDetail = (s: Pick<TraceStep, 'kind' | 'detail' | 'outcome' | 'errorText'>): string => (
+/** A failed step's plain line: fixed words, since a tool's own error text is mechanics (stderr, connector JSON). */
+export const PLAIN_STEP_FAILED = 'This step ran into a problem'
+
+export const plainStepDetail = (s: Pick<TraceStep, 'kind' | 'detail' | 'outcome'>): string => (
   s.kind === 'model'
     ? stripModelAndTokens(s.detail)
     : s.outcome === 'error'
-      ? (s.errorText ? `Failed: ${s.errorText}` : 'This tool failed')
+      ? PLAIN_STEP_FAILED
       : s.detail.replace('Input: ', 'Asked for: ').replace('Output: ', 'Got back: ')
 )
 

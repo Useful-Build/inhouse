@@ -1,5 +1,5 @@
 // TraceStepSchema and TraceSchema contract checks: old rows without outcomes still parse, new outcomes and errorText
-// validate strictly, and invalid combinations or unknown fields fail.
+// validate, invalid combinations fail, and an unknown field (a newer server's) is dropped rather than refused.
 import { describe, expect, it } from 'vitest'
 import { TraceSchema, TraceStepSchema } from './trace.ts'
 
@@ -32,8 +32,11 @@ describe('TraceStepSchema', () => {
     expect(TraceStepSchema.parse({ ...baseStep, outcome: 'error', errorText: max })).toMatchObject({ outcome: 'error', errorText: max })
   })
 
-  it('rejects unknown keys, invalid outcomes, oversized errorText, or errorText without outcome error', () => {
-    expect(TraceStepSchema.safeParse({ ...baseStep, extra: true }).success).toBe(false)
+  it('drops a field it does not know, so an older client still reads a newer server\'s trace', () => {
+    expect(TraceStepSchema.parse({ ...baseStep, outcome: 'ok', extra: true })).toEqual({ ...baseStep, outcome: 'ok' })
+  })
+
+  it('rejects invalid outcomes, oversized errorText, or errorText without outcome error', () => {
     expect(TraceStepSchema.safeParse({ ...baseStep, outcome: 'failed' }).success).toBe(false)
     expect(TraceStepSchema.safeParse({ ...baseStep, outcome: 'error', errorText: 'e'.repeat(2049) }).success).toBe(false)
     expect(TraceStepSchema.safeParse({ ...baseStep, outcome: 'ok', errorText: 'nope' }).success).toBe(false)

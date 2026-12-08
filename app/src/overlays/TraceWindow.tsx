@@ -102,7 +102,8 @@ function durationText(row: TraceRow, t: number | null, d0: Display, trace: Trace
   const endT = t == null ? endMs : Math.min(endMs, t)
   const durMs = Math.max(0, endT - startMs)
   if (row.kind === 'approval') return tech ? 'waits for a person' : 'Waits for a person'
-  if (row.status === 'error') return (tech ? 'failed after ' : 'Failed after ') + fmtDuration(durMs, d0)
+  // A tool step's end is its start (only the call is timed), so a zero is unmeasured, not instant: say only that it failed.
+  if (row.status === 'error') return durMs === 0 ? (tech ? 'failed' : 'Failed') : (tech ? 'failed after ' : 'Failed after ') + fmtDuration(durMs, d0)
   if (tech && row.kind === 'root' && t == null) return `${fmtDuration(durMs, d0)} · ${fmtTraceCost(trace, d0)}`
   return fmtDuration(durMs, d0)
 }
@@ -217,7 +218,7 @@ function TraceSteps({ trace }: { trace: TraceData }) {
               <TechDetail row={row} dur={ownDur} />
             ) : (
               <div className={cn('text-sm wrap-anywhere', row.status === 'error' ? 'text-destructive' : 'text-foreground-3')}>
-                {(row.plainDetail ?? '') + (kind === 'approval' ? '' : ` · took ${ownDur}`)}
+                {(row.plainDetail ?? '') + (kind === 'approval' || (row.status === 'error' && endMs === startMs) ? '' : ` · took ${ownDur}`)}
               </div>
             )}
           </TraceCollapsibleContent>

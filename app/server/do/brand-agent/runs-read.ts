@@ -116,16 +116,22 @@ export function traceOf(sql: SqlStorage, id: string, scope: RunScope, nowMs: num
           ...(errorText !== undefined ? { errorText } : {}),
         }
         steps.push(step)
-        if (withIo && rec.id !== undefined) toolSteps.push([step, rec.id])
+        if (rec.id !== undefined) toolSteps.push([step, rec.id])
       } else if (rec.io !== undefined) {
         const kept = withIo ? ioFrom(rec) : null
         if (kept !== null) io.set(kept[0], kept[1])
       } else if (rec.audit !== undefined && rec.decision !== 'allow') {
-        if (withIo && rec.decision === 'deny' && rec.id !== undefined) denied.add(rec.id)
+        if (rec.decision === 'deny' && rec.id !== undefined) denied.add(rec.id)
         steps.push({ label: rec.audit, kind: rec.decision === 'deny' ? 'fail' : 'approval', startMs: at(r.at_ms), endMs: at(r.at_ms), depth: 1, detail: `${rec.hook} · ${rec.decision}` })
       }
     }
     for (const [step, toolUseId] of toolSteps) {
+      if (denied.has(toolUseId)) {
+        // The denial's own `fail` step is the one problem: the SDK's error result for the same call would count it twice.
+        delete step.outcome
+        delete step.errorText
+      }
+      if (!withIo) continue
       const kept = io.get(toolUseId)
       // A denied call with no kept input still says so: an empty input marked cut, never a listed-looking one.
       if (denied.has(toolUseId)) step.io = { ...(kept ?? { input: '', cut: true }), denied: true }

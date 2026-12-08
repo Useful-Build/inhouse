@@ -52,10 +52,11 @@ describe('TraceWindow failed tool step', () => {
     expect(failedRow.textContent).toContain('Failed after 700ms')
     expect(statValue('Problems')).toBe('1')
 
-    // Expand in Plain view: shows failed detail prose without a CodeBlock.
+    // Expand in Plain view: fixed plain words, never the tool's own text, and no CodeBlock.
     await act(async () => { (failedRow as HTMLElement).click() })
     expect(document.body.querySelector('[data-slot="code-block"]')).toBeNull()
-    expect(document.body.textContent).toContain('Failed: Over the limit, nothing was asked or sent')
+    expect(document.body.textContent).toContain('This step ran into a problem')
+    expect(document.body.textContent).not.toContain('Over the limit, nothing was asked or sent')
 
     // Switch to Technical view: shows Errors 1, destructive CodeBlock, failed badge and Error text.
     const tech = [...document.body.querySelectorAll('[role="radio"]')].find(r => r.textContent?.trim() === 'Technical') as HTMLElement
