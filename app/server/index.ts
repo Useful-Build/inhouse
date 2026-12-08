@@ -1,6 +1,7 @@
 // The product Worker. Static assets are served before it runs, except the paths `assets.run_worker_first` lists, so
-// every request here is an API call, the public client ID page, a path under an open path, or an asset request the
-// Worker passes to the assets binding. The API's request path, and its rules, are server/api.ts.
+// every request here is an API call, the public client ID page, a path under or another spelling of an open path, or
+// a request the Worker passes to the assets binding (a path with a dot that isn't a static file). The API's request
+// path, and its rules, are server/api.ts.
 import { accessMatrix } from './access-matrix.ts'
 import { brandAgent } from './do/brand-agent/client.ts'
 import { api } from './api.ts'
@@ -30,9 +31,16 @@ const parts: ApiParts = {
 }
 
 // The paths Access lets through without a sign-in (a Bypass app each, set by the ops repo) are open with everything
-// under them, as an Access path covers its sub-paths. Below them only a 404 answers: `run_worker_first` sends these
-// sub-paths here, so the single-page fallback (the app's page) is never served past Access.
-const UNDER_OPEN_PATHS = ['/oauth/client.json/', '/diagram-frame.js/']
+// under them, as an Access path covers its sub-paths, and Access matches paths case-insensitively (#1077), so
+// /OAUTH/CLIENT.JSON/x is open too. Under them, and on any other spelling of them, only a 404 answers: the config's
+// `run_worker_first` sends every path with a dot here (each of these has one), so the single-page fallback (the app's
+// page) is never served past Access. The exact paths themselves are the client ID page and the static script.
+const OPEN_PATHS = ['/oauth/client.json', '/diagram-frame.js']
+
+function pastOpenPath(pathname: string): boolean {
+  const p = pathname.toLowerCase()
+  return OPEN_PATHS.some(o => p.startsWith(`${o}/`) || (p === o && pathname !== o))
+}
 
 export default {
   async fetch(request, env, ctx) {
@@ -41,7 +49,7 @@ export default {
     // `run_worker_first` sends this one path here, ahead of the static assets).
     const open = await servePublic(publicRoutes, accessMatrix, request, env, crypto.randomUUID())
     if (open) return open
-    if (UNDER_OPEN_PATHS.some(p => pathname.startsWith(p))) return respond(SECURITY_HEADERS, 404)
+    if (pastOpenPath(pathname)) return respond(SECURITY_HEADERS, 404)
     if (pathname !== '/api' && !pathname.startsWith('/api/')) return env.ASSETS.fetch(request)
     const requestId = crypto.randomUUID()
     // Shopify's privacy webhooks, the one exception to sign-in, authenticated by Shopify's HMAC (webhooks/serve.ts).

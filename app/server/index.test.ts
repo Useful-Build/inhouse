@@ -4,8 +4,10 @@
 //  2. the 404 drops the security headers;
 //  3. the open paths themselves stop answering: the client ID page stops being route 170's document, or the script
 //     stops coming from the assets binding;
-//  4. a near path that is not under an open path (a sibling with the same prefix) is caught as one.
-// That `run_worker_first` sends these sub-paths here at all is the configs' (scripts/check-product-config.test.mjs)
+//  4. a near path that is not under an open path (a sibling with the same prefix) is caught as one;
+//  5. another spelling of an open path, or a path under one, falls to the assets binding: Access matches paths
+//     case-insensitively, so /OAUTH/CLIENT.JSON/x is open too (#1077).
+// That `run_worker_first` sends these paths here at all is the configs' (scripts/check-product-config.test.mjs)
 // and the test build's (e2e/api/connect-signin.spec.ts).
 import { env } from 'cloudflare:workers'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -26,6 +28,9 @@ describe('under an open path', () => {
   const UNDER = [
     '/oauth/client.json/', '/oauth/client.json/x', '/oauth/client.json/x/y', '/oauth/client.json//', '/oauth/client.json/index.html',
     '/diagram-frame.js/', '/diagram-frame.js/x', '/diagram-frame.js/x/y', '/diagram-frame.js//', '/diagram-frame.js/index.html',
+    // Other spellings (#1077): under the open paths, and the open paths themselves.
+    '/OAUTH/CLIENT.JSON/x', '/Oauth/Client.json/x', '/oauth/CLIENT.json/', '/DIAGRAM-FRAME.JS/x', '/Diagram-Frame.js/x/y',
+    '/OAUTH/CLIENT.JSON', '/Oauth/Client.json', '/oauth/client.JSON', '/DIAGRAM-FRAME.JS', '/diagram-frame.JS',
   ]
   it('answers an empty 404 with the security headers for every method, never the assets binding', async () => {
     for (const path of UNDER) {
@@ -55,7 +60,13 @@ describe('the open paths themselves, and their neighbours', () => {
     expect(assets).not.toHaveBeenCalled()
   })
   it('the diagram frame\'s script, and paths beside the open paths, go to the assets binding', async () => {
-    for (const path of ['/diagram-frame.js', '/diagram-frame.js?d=1', '/diagram-frame.jsx', '/diagram-frame.js.map', '/oauth/client.jsonx', '/oauth/x']) {
+    for (const path of [
+      '/diagram-frame.js', '/diagram-frame.js?d=1', '/diagram-frame.jsx', '/diagram-frame.js.map', '/oauth/client.jsonx', '/oauth/x',
+      // Any other path with a dot now reaches the Worker too (run_worker_first's `/*.*`): it still gets the assets binding.
+      '/OAUTH/CLIENT.JSONX', '/Diagram-Frame.js.map', '/oauth//client.json', '/x/oauth/client.json/y', '/index.html', '/wp-login.php',
+      // The app's page and its routes (served before the Worker in a deployment; handed on if one ever reaches it).
+      '/', '/chat',
+    ]) {
       const { assets, res } = serve(path)
       const r = await res
       expect(await r.text(), path).toBe(ASSET_BODY)
