@@ -79,10 +79,11 @@ export function writeResultOf(hubName: string, call: CallResult): WriteResult {
   if (!call.ok) return { ok: false, error: call.error, sent: call.sent }
   if (call.value.kind !== 'write') return { ok: false, error: hubError('internal'), sent: 'unknown' }
   const text = call.value.result.content.filter(c => c.type === 'text').map(c => c.text).join('\n\n')
-  // A tool that ran and answered with an error of its own went out and was answered: the ref says so in our words, and
-  // its text reaches the waiting turn as any result does. Never `sent: 'unknown'`: nothing about it is unclear.
+  // A tool that ran and answered with an error of its own went out and was answered: the ref says so in our words, the
+  // result carries the mark, and its text reaches the waiting turn as any result does. Never `sent: 'unknown'`: nothing
+  // about it is unclear.
   const ref = call.value.isError ? `${hubName} answered with an error` : `${hubName} ran`
-  return { ok: true, value: { ref, ...(text !== '' ? { result: cutUtf8(text, WRITE_RESULT_MAX_BYTES) } : {}) } }
+  return { ok: true, value: { ref, ...(text !== '' ? { result: cutUtf8(text, WRITE_RESULT_MAX_BYTES) } : {}), ...(call.value.isError ? { isError: true as const } : {}) } }
 }
 
 /** Confirmed, unhidden `write` tools of one live, unpaused connection, from its stored snapshot (never calls upstream). */

@@ -545,8 +545,10 @@ export async function sdkCallTool(deps: SdkDeps, target: McpTarget, call: McpToo
       }
       const text = textOf(res)
       // A tool execution error is the tool's answer: its text goes on, marked (clients SHOULD give it to the model).
-      // One with nothing to hand on stays a bare refusal.
+      // One whose only payload is `structuredContent` goes on with that JSON as its text (the spec has a server send that
+      // text part beside it); one with nothing to hand on stays a bare refusal.
       const isError = res.isError === true
+      if (isError && text !== null && text.result.content.length === 0 && text.structured !== undefined) text.result.content.push({ type: 'text', text: JSON.stringify(text.structured) })
       if (isError && (!text || text.result.content.length === 0)) return fail(op, 'tool_error')
       if (!text) return fail(op, 'malformed')
       const sid = conn.transport.sessionId

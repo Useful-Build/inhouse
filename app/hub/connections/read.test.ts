@@ -364,7 +364,7 @@ describe('S-21: a direct read past the cap is cut, never refused whole', () => {
   })
 })
 
-describe("a tool's own error and its non-text parts reach the reader (audit rows 42 and 43)", () => {
+describe("a tool's own error and its non-text parts reach the reader", () => {
   const isCall = async (req: Request) => (await req.clone().text()).includes('"tools/call"')
   /** The fixture's own answer (so the call reached it), its result's fields replaced with `fields`. */
   const answering = (fields: Record<string, unknown>) => async (req: Request, next: Upstream) => {

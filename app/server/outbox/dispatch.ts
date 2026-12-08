@@ -82,8 +82,10 @@ export function writeRequest(row: OutboxActionRow, requestId: string): WriteRequ
 /**
  * A sent row's `result_json`: the safe ref and, for a connected tool's write, the tool's own answer text (outside data,
  * at most 16 KiB; ops/tables registers its retention and deletion). Only the turn waiting on the row reads `result`.
+ * `toolError`: the tool ran and answered with an error of its own, so the row is sent (never sent again) but didn't succeed.
  */
-const sentJson = (o: Extract<SendOutcome, { kind: 'sent' }>): string => JSON.stringify({ ref: o.ref, ...(o.result !== undefined ? { result: o.result } : {}) })
+const sentJson = (o: Extract<SendOutcome, { kind: 'sent' }>): string =>
+  JSON.stringify({ ref: o.ref, ...(o.result !== undefined ? { result: o.result } : {}), ...(o.toolError ? { toolError: true } : {}) })
 
 /**
  * Stores one result for the claim's attempt: from `sending`, or (a late result) from an unresolved `needs_check`. A

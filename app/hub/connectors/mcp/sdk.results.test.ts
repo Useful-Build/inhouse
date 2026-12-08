@@ -34,7 +34,7 @@ const calls = (url: string) => {
 const def = (name: string, inputSchema: Record<string, unknown> = { type: 'object' }) => ({ name, inputSchema: inputSchema as { type: 'object' } })
 const WRITE = def('notes_write', { type: 'object', properties: { folder: { type: 'string', 'x-mcp-header': 'Folder' }, text: { type: 'string' } }, required: ['folder', 'text'] })
 
-describe("a tool's own answer: its error and its parts (audit rows 42 and 43)", () => {
+describe("a tool's own answer: its error and its parts", () => {
   /** Each fixture's `tools/call` reaches it (the count is the fixture's), and is answered with `result` instead. */
   const answering = (result: Record<string, unknown>): SdkDeps => ({
     ...deps,
@@ -63,6 +63,15 @@ describe("a tool's own answer: its error and its parts (audit rows 42 and 43)", 
     const out = await sdkCallTool(answering({ content: [{ type: 'text', text: 'Folder is locked.' }], isError: true }), target(url), { tool: WRITE, args: { folder: 'ops', text: 'x' }, mode: 'write' })
     expect(out).toMatchObject({ kind: 'ok', isError: true, result: { content: [{ type: 'text', text: 'Folder is locked.' }] } })
     expect(calls(url)).toBe(1)
+  })
+
+  it.each(ERAS)('%s: an error whose only payload is `structuredContent` goes on marked, that JSON as its text', async (_era, url) => {
+    const detail = { code: 'duplicate', field: 'email' }
+    const out = await read(answering({ content: [], structuredContent: detail, isError: true }), url)
+    expect(out).toMatchObject({ kind: 'ok', isError: true, structured: detail, result: { content: [{ type: 'text', text: JSON.stringify(detail) }] } })
+    // A plain answer's `structuredContent` is never copied into its text.
+    expect(await read(answering({ content: [], structuredContent: detail }), url)).toMatchObject({ kind: 'ok', structured: detail, result: { content: [] } })
+    expect(calls(url)).toBe(2)
   })
 
   it('an error with nothing to hand on (no part we keep as text) stays the bare tool_error', async () => {

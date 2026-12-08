@@ -260,8 +260,12 @@ type Sent =
 interface ConnState { generation: number; policyRev: number; defHash: string; paused: boolean; trusted: boolean }
 const CONNECTION = 'mcp:wsnotes'
 const MCP_TOOL = 'notes_write'
-/** How the connected tool answers a write: a result, an `isError` answer, or none in time (both after the POST left). */
-type McpFault = 'succeed' | 'error' | 'timeout'
+/**
+ * How the connected tool answers a write, each after the POST left: a result; an `isError` answer with text, which the
+ * hub answers as sent, marked (`error_text`); an `isError` answer with nothing to hand on, which stays a refusal with
+ * `sent: 'unknown'` (`error`); or none in time.
+ */
+type McpFault = 'succeed' | 'error_text' | 'error' | 'timeout'
 
 /** `Symbol.dispose`, as the runtime has it (this project's TypeScript lib doesn't name it yet). */
 const DISPOSE = (Symbol as unknown as { dispose: symbol }).dispose
@@ -447,7 +451,9 @@ class HubStandIn {
           return this.#code.writeErr('definition_changed', 'no')
         }
         this.mcpWrites.push({ accountId: input.accountId, tool: input.tool, arguments: structuredClone(input.args) })
-        this.#wrote(call, this.mcpFault === 'succeed' ? 'ran' : 'unclear', { kind: 'mcp', accountId: input.accountId, tool: input.tool, arguments: structuredClone(input.args), at: { ...c } })
+        // An error the tool answered with text went out and was answered: sent, like a result, never asked to be checked.
+        this.#wrote(call, this.mcpFault === 'succeed' || this.mcpFault === 'error_text' ? 'ran' : 'unclear', { kind: 'mcp', accountId: input.accountId, tool: input.tool, arguments: structuredClone(input.args), at: { ...c } })
+        if (this.mcpFault === 'error_text') return { ok: true, value: { ref: 'wsnotes_notes_write answered with an error', result: 'Folder is locked.', isError: true } }
         if (this.mcpFault === 'error') return this.#code.writeErr('upstream_rejected', 'unknown')
         if (this.mcpFault === 'timeout') return this.#code.writeErr('upstream_unavailable', 'unknown')
         return { ok: true, value: { ref: 'wsnotes_notes_write ran' } }
@@ -736,7 +742,7 @@ const m3StepArb: fc.Arbitrary<Step> = fc.oneof(
   W(3, fc.record({ k: fc.constant('conn' as const), change: fc.constantFrom('trust' as const, 'confirm' as const, 'tool_changed' as const, 'pause' as const, 'resume' as const, 'resume' as const, 'regen' as const) })),
   W(1, fc.record({
     k: fc.constant('fault' as const), target: fc.constant<Op>('mcp'), shop: fc.constant<WriteFault>('succeed'), slack: fc.constant<SlackFault>('succeed'),
-    mcp: fc.constantFrom<McpFault>('succeed', 'succeed', 'error', 'timeout'),
+    mcp: fc.constantFrom<McpFault>('succeed', 'succeed', 'error_text', 'error', 'timeout'),
   })),
   // Stage 1 M4-K3: a script's proposals, mostly many of one kind (so the kind collects), sometimes crashed part way.
   W(3, scriptStep),

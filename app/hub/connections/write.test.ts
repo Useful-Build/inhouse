@@ -164,7 +164,7 @@ describe.each([
     expect(res).toMatchObject({ ok: true, value: { kind: 'write', isError: true, era } })
     expect(toolCalls(url)).toBe(1)
     // It went out and was answered: sent, with the error named in our ref and the server's text as its result.
-    expect(writeResultOf('helpdesk_notes_write', res)).toEqual({ ok: true, value: { ref: 'helpdesk_notes_write answered with an error', result: 'upstream boom' } })
+    expect(writeResultOf('helpdesk_notes_write', res)).toEqual({ ok: true, value: { ref: 'helpdesk_notes_write answered with an error', result: 'upstream boom', isError: true } })
     expect(record().state).toBe('live')
   })
 
