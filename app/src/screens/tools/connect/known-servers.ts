@@ -4,7 +4,22 @@
 
 /** A known server's settings, matched by its exact endpoint. Mirrors the hub's `MANIFESTS`: known-servers.test.ts keeps them equal. */
 export interface KnownServer { endpoint: string; settings: Readonly<Record<string, string>> }
-export const KNOWN_SERVERS: readonly KnownServer[] = [{ endpoint: 'https://mcp.slack.com/mcp', settings: {} }]
+export const KNOWN_SERVERS: readonly KnownServer[] = [
+  { endpoint: 'https://mcp.slack.com/mcp', settings: {} },
+  { endpoint: 'https://mcp.klaviyo.com/mcp', settings: {} },
+  { endpoint: 'https://mcp.notion.com/mcp', settings: {} },
+  { endpoint: 'https://mcp.linear.app/mcp', settings: {} },
+  { endpoint: 'https://mcp.airtable.com/mcp', settings: {} },
+  { endpoint: 'https://mcp.xero.com/mcp', settings: {} },
+  { endpoint: 'https://mcp.canva.com/mcp', settings: {} },
+  { endpoint: 'https://mcp.mailchimp.com/mcp', settings: {} },
+  { endpoint: 'https://mcp.gorgias.com/mcp', settings: {} },
+  { endpoint: 'https://mcp.stripe.com/', settings: {} },
+  { endpoint: 'https://mcp.paypal.com/mcp', settings: {} },
+  { endpoint: 'https://mcp.intercom.com/mcp', settings: {} },
+  { endpoint: 'https://mcp.customer.io/mcp', settings: {} },
+  { endpoint: 'https://mcp.squareup.com/mcp', settings: {} },
+]
 /** The settings prepare carries for this endpoint: the manifest's, or none (detect doesn't carry them). */
 export function settingsFor(endpoint: string, known: readonly KnownServer[] = KNOWN_SERVERS): Record<string, string> {
   let href: string

@@ -17,7 +17,11 @@
 //   header's, and the same on both legs.
 // - The client, in order: a registration saved for this issuer; our ID page when the server says
 //   `client_id_metadata_document_supported`; registration (`application_type: "web"`, the return address; a refusal
-//   falls through); the app registered by hand. None: `no_client`.
+//   falls through); the app registered by hand. None: `no_client`. A registration the token endpoint refuses as a client
+//   (`invalid_client`) at the code exchange is dropped, so the next start registers again.
+// - PKCE is S256 only: a login server that doesn't list it (plain alone) is refused, and plain is never sent.
+// - `resource` is the protected-resource metadata's own string, sent as it spells it on both requests (Stripe's and
+//   Airtable's have no path and no trailing slash); only the comparison with the endpoint normalises.
 // - Scopes: the 401 challenge's, else the resource metadata's `scopes_supported`, else none; at most 40 (the first 40).
 // - The pending item (one use, 10 minutes) binds the issuer, whether it said it sends `iss`, the client, the resource,
 //   the scopes, the return address, the validated endpoints, the person, the generation and the PKCE
@@ -675,6 +679,8 @@ export async function completeSignIn(host: ReturnHost, item: ConnectionSignInIte
     if (e instanceof FlowStop) return stopAnswer(e.code)
     if (tokenErrors.last !== null) {
       const classified = classifyCodeExchange(tokenErrors.last)
+      // The token endpoint refused a client we registered: the next sign-in registers again, never reuses it.
+      if (classified.code === 'client_fault' && (client.source === 'saved' || client.source === 'registered')) await forgetRegistration(host, ring, item, client.clientId)
       if (classified.code === 'connect_refused') return refuse(classified.reason)
       return err(classified.code, undefined, 'retryAfterMs' in classified ? classified.retryAfterMs : undefined)
     }
@@ -753,6 +759,21 @@ export async function completeSignIn(host: ReturnHost, item: ConnectionSignInIte
   if (!saved) return drop(err('connect_stale'))
   log('signin_grant', { accountId: item.accountId, code: 'ok', generation: saved.generation, kid: sealedToken.kid, state: saved.state })
   return ok({ accountId: item.accountId })
+}
+
+/**
+ * A registration the login server no longer takes (`invalid_client` and the like at the code exchange) is dropped from
+ * the record, so the next start registers again instead of failing on it forever. Only that very registration, only
+ * while the record holds the clients read here; the app an Admin registered by hand is never touched.
+ */
+async function forgetRegistration(host: ReturnHost, ring: KeyRing, item: ConnectionSignInItem, clientId: string): Promise<void> {
+  const r = host.read()
+  if (r === null) return
+  const clients = await storedClients(ring, r)
+  if (clients === null || clients.registered?.clientId !== clientId) return
+  const sealed = await seal(ring, r.accountId, 'client', JSON.stringify({ ...clients, registered: null } satisfies StoredClients))
+  const saved = host.update(x => (sameEnvelope(x.client, r.client) ? { ...x, client: sealed } : null))
+  log('connect_complete', { accountId: item.accountId, memberId: item.memberId, code: saved ? 'registration_dropped' : 'registration_kept' })
 }
 
 // ---------- revocation (the `revoke` hook, and dropped staged tokens) ----------

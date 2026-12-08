@@ -2,6 +2,7 @@
 // a manifest for one endpoint applied to another path, port or scheme on its origin; an entry that isn't an exact href.
 import { describe, expect, it } from 'vitest'
 import { FIXTURE_DOMAIN } from '../../../../test/upstreams/mcp/wire'
+import { CATALOG } from '../../../../shared/catalog'
 import { HTTPS_ADDRESS } from '../../../index/schemas'
 import { FIXTURE_MANIFESTS } from './fixtures'
 import { loadManifests, manifestFor, MANIFESTS } from './index'
@@ -43,7 +44,27 @@ describe('loadManifests', () => {
   it('a deployable build knows only the reviewed servers: the fixtures\' manifests load only where the test seam is on (the e2e spec proves the test bundle)', async () => {
     // This project compiles `__INHOUSE_HUB_TEST__` false, as the deployable hub does.
     expect(await loadManifests()).toEqual([...MANIFESTS])
-    expect(MANIFESTS.map(m => m.endpoint)).toEqual(['https://mcp.slack.com/mcp'])
+    expect(MANIFESTS.map(m => m.endpoint)).toEqual(['https://mcp.slack.com/mcp', ...CATALOG.map(e => e.endpoint)])
     for (const m of MANIFESTS) expect(m.endpoint).not.toContain(FIXTURE_DOMAIN)
+  })
+})
+
+describe('the catalog\'s manifests', () => {
+  it('each catalog entry has exactly one manifest, for exactly its endpoint, with no settings and no tool classed before its review', () => {
+    for (const e of CATALOG) {
+      const matches = MANIFESTS.filter(m => m.endpoint === e.endpoint)
+      expect(matches, e.key).toHaveLength(1)
+      expect(manifestFor(e.endpoint), e.key).toBe(matches[0])
+      expect(matches[0]!.settings, e.key).toEqual({})
+      // Unclassed, every tool is a write: Off on connect, never a read on the server's own word.
+      expect(matches[0]!.tools, e.key).toEqual({})
+      // The nightly check reads the catalog's resource, the sign-in the manifest's: one word for both.
+      expect(matches[0]!.resource, e.key).toBe(e.resource)
+    }
+  })
+
+  it('a manifest names a resource only where the server\'s metadata names one other than the endpoint (Airtable\'s has no path)', () => {
+    const named = MANIFESTS.filter(m => m.resource !== undefined).map(m => [m.endpoint, m.resource])
+    expect(named).toEqual([['https://mcp.slack.com/mcp', 'https://mcp.slack.com'], ['https://mcp.airtable.com/mcp', 'https://mcp.airtable.com']])
   })
 })

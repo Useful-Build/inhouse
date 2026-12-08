@@ -73,6 +73,8 @@ export type ProfileSpec = {
   issuerPath?: string
   /** The login host; defaults to `login.mcp-fixtures.example.com`. */
   host?: string
+  /** Advertised `code_challenge_methods_supported`; defaults to S256 only. The authorize endpoint takes S256 whatever it says. */
+  pkce?: string[]
 }
 
 const base: ProfileSpec = {
@@ -134,6 +136,13 @@ export const PROFILES = {
   'e11-match': { ...base, issAdvertised: false, issSent: 'match' },
   /** E12 (HubSpot): the client secret only from the body. No ID documents and no public clients, so a client must send it. */
   e12: { ...base, cimd: false, authMethods: ['client_secret_post'] },
+  // ---- the catalog's servers (read 2026-12-08) ----
+  /** An issuer with a path of more than one segment (Airtable's `/oauth2/v1`; Stripe's `/mcp`): RFC 8414 path insertion. */
+  pathed: { ...base, issuerPath: 'pathed/oauth2/v1' },
+  /** Plain PKCE only: never used, so no sign-in starts. */
+  'pkce-plain': { ...base, pkce: ['plain'] },
+  /** Plain listed before S256 (Canva): S256 is the one sent. */
+  'pkce-both': { ...base, pkce: ['plain', 'S256'] },
 } satisfies Record<string, ProfileSpec>
 
 export type ProfileId = keyof typeof PROFILES
@@ -235,6 +244,14 @@ export class FixtureLoginServer {
     for (const id of PROFILE_IDS) this.registerApp(id, { id: FIXTURE_APP.clientId, secret: FIXTURE_APP.clientSecret, redirectUris: [...FIXTURE_REDIRECT_URIS] })
   }
 
+  /**
+   * The login server forgets its registrations' secrets (a vendor that dropped or rotated our registration): the authorize
+   * endpoint still knows each client, and the token endpoint answers `invalid_client` to its old secret.
+   */
+  forgetRegistrations(profile: ProfileId): void {
+    for (const c of this.clients.get(profile)?.values() ?? []) if (c.kind === 'registered' && c.secret !== null) c.secret = this.#id('test-only-rotated-secret-')
+  }
+
   /** Registers an app at one issuer (what an Admin does in a service's developer settings). */
   registerApp(profile: ProfileId, app: { id: string; secret: string; redirectUris: string[] }): void {
     const map = this.clients.get(profile) ?? new Map<string, Client>()
@@ -310,7 +327,7 @@ export class FixtureLoginServer {
       revocation_endpoint: `${ep}/revoke`,
       response_types_supported: ['code'],
       grant_types_supported: ['authorization_code', 'refresh_token'],
-      code_challenge_methods_supported: ['S256'],
+      code_challenge_methods_supported: p.pkce ?? ['S256'],
       token_endpoint_auth_methods_supported: p.authMethods,
       scopes_supported: [...SCOPES],
     }

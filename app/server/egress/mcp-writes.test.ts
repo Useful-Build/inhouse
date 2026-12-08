@@ -35,7 +35,7 @@ import { openOutbox } from '../outbox/store.ts'
 import { ADMIN, ASKER, HUB_FACTS, OTHER, copiedConnection, fresh, requestCtx, rowOf, sendNow, world } from '../outbox/test-support.ts'
 import { ceiling, leftoverSwitchRow, membersApproveSetting } from '../permissions/test-support.ts'
 import { runBatch } from '../db/sql.ts'
-import { ACTION_WORDS, actionsCaptureSource, callAction, handleActions, listedDescription, switchResult } from './actions.ts'
+import { ACTION_WORDS, actionsCaptureSource, callAction, handleActions, listedDescription, mcpLeakText, switchResult } from './actions.ts'
 import type { ActionsRouteDeps } from './actions.ts'
 import { taintStore } from './taint.ts'
 
@@ -656,7 +656,7 @@ describe('the leak rule toward an untrusted connection (N49)', () => {
     await capture({ email: 'ada.fixture@example.com' })
     const w = setup()
     const leaked = { folder: 'ops', text: 'Customer ada.fixture@example.com asked again' }
-    expect(await w.call('notes_notes_write', leaked)).toMatchObject({ isError: true, structuredContent: { error: 'leak', message: ACTION_WORDS.mcpLeak } })
+    expect(await w.call('notes_notes_write', leaked)).toMatchObject({ isError: true, structuredContent: { error: 'leak', message: mcpLeakText('mcp:notes') } })
     // Refused once admitted, and before anything is asked: no account read, no card.
     expect(methods(w.rpc)).toEqual(['writeTools', 'admitAction'])
     expect(await count()).toBe(0)
@@ -679,11 +679,11 @@ describe('the leak rule toward an untrusted connection (N49)', () => {
     for (const h of ['\u200c', '\u200d', '\ufe0e', '\ufe0f']) {
       const leaked = { folder: 'ops', text: `ada.fixture${h}@example.com` }
       expect(mcpArgsRefusal(leaked), 'the card rules let it through').toBeNull()
-      expect(await w.call('notes_notes_write', leaked), JSON.stringify(h)).toMatchObject({ isError: true, structuredContent: { error: 'leak', message: ACTION_WORDS.mcpLeak } })
+      expect(await w.call('notes_notes_write', leaked), JSON.stringify(h)).toMatchObject({ isError: true, structuredContent: { error: 'leak', message: mcpLeakText('mcp:notes') } })
       // PR 911 delta (Neon): the joiner inside a percent escape, `%4<joiner>0` for `@`.
       const pct = { folder: 'ops', text: `ada.fixture%4${h}0example.com` }
       expect(mcpArgsRefusal(pct), 'the card rules let it through').toBeNull()
-      expect(await w.call('notes_notes_write', pct), `pct ${JSON.stringify(h)}`).toMatchObject({ isError: true, structuredContent: { error: 'leak', message: ACTION_WORDS.mcpLeak } })
+      expect(await w.call('notes_notes_write', pct), `pct ${JSON.stringify(h)}`).toMatchObject({ isError: true, structuredContent: { error: 'leak', message: mcpLeakText('mcp:notes') } })
     }
     expect(await count()).toBe(0)
   })

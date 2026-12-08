@@ -31,7 +31,7 @@ import type { CallerScope, HubErrorCode, ReadGateway, ToolInfo } from '../../hub
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { MCP_PROTOCOL_VERSIONS } from '../mcp/server/index.ts'
 import { readCapped } from './http.ts'
-import { argGuard, type ArgGuardLookup } from './arg-guard.ts'
+import { argGuard, trustAdvice, type ArgGuardLookup } from './arg-guard.ts'
 import { keepScript, requestProposals, SCRIPT_WORDS, scriptLeg, type ScriptRouteDeps } from './script-proposals.ts'
 
 /** The two read methods; the product Worker never binds the hub's `ServerGateway` (P4 OC 4). */
@@ -201,9 +201,12 @@ export function framedResult(t: Pick<ListedInfo, 'source'>, data: z.infer<typeof
 /** What the model reads when the leak guard refused a call (N49; #789: an overflow says it was too much, not a leak). */
 export function leakText(code: 'leak' | 'overflow' | 'store_error', t: Pick<ListedInfo, 'source'>): string {
   const who = connectionName(t)
+  const id = connectionOf(t)
+  // The one step that lets it through, in words the agent passes on as they are.
+  const advice = id ? `, in these words: "${trustAdvice(id)}"` : ". An admin can mark it as trusted with other tools' data on its Tools page."
   switch (code) {
     case 'leak':
-      return `leak: this call didn't run and nothing was sent to ${who}. Its arguments carry data another tool returned (an id, email or order number), and ${who} isn't trusted with other tools' data. Tell the person why it didn't run. An admin can mark ${who} as trusted with other tools' data in Tools.`
+      return `leak: this call didn't run and nothing was sent to ${who}. Its arguments carry data another tool returned (an id, email or order number), and ${who} isn't trusted with other tools' data. Tell the person why it didn't run${advice}`
     case 'overflow':
       return `leak: this call didn't run and nothing was sent to ${who}. Its arguments are too long, or hold too many ids, for the leak check to read in one call. Send fewer or shorter values, or tell the person why it didn't run.`
     case 'store_error':

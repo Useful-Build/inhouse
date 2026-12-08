@@ -21,6 +21,8 @@ const fake = vi.hoisted(() => ({
   leave: vi.fn(), clipboard: vi.fn(),
   me: { name: 'Sam', can: { editTechnical: true } } as { name: string; can: { editTechnical: boolean } } | null,
   demo: null as object | null,
+  /** Catalog keys to treat as proven (listed); null: the catalog as it is. */
+  listed: null as string[] | null,
 }))
 vi.mock('../../../agent', () => ({
   agent: {
@@ -30,6 +32,11 @@ vi.mock('../../../agent', () => ({
   get demo() { return fake.demo },
 }))
 vi.mock('./leave', () => ({ leaveFor: fake.leave }))
+// The grid lists proven entries only: a test proves some, and the real rule picks and orders them.
+vi.mock('../../../../shared/catalog', async importOriginal => {
+  const real = await importOriginal<typeof import('../../../../shared/catalog')>()
+  return { ...real, listedCatalog: () => real.listedCatalog(fake.listed === null ? real.CATALOG : real.CATALOG.map(e => (fake.listed!.includes(e.key) ? { ...e, proven: '2026-12-09' } : e))) }
+})
 // A known server's settings for Parcelwise's address alone, to show a built connector never carries them (the hub refuses any on one).
 vi.mock('./known-servers', async importOriginal => ({ ...(await importOriginal<typeof import('./known-servers')>()), settingsFor: (e: string) => (e.includes('parcelwise') ? { plain_tools: 'a=b' } : {}) }))
 vi.mock('../../../state/store', async () => {
@@ -74,6 +81,7 @@ let root: ReturnType<typeof createRoot>
 beforeEach(() => {
   for (const f of [fake.detect, fake.prepare, fake.read, fake.startSignIn, fake.giveCredential, fake.tools, fake.confirmTools, fake.retry, fake.leave, fake.clipboard]) f.mockReset()
   fake.me = { name: 'Sam', can: { editTechnical: true } }
+  fake.listed = null
   useUi.setState({ connectKey: '', page: 'connect' })
   sessionStorage.clear()
   Object.defineProperty(navigator, 'clipboard', { value: { writeText: fake.clipboard.mockResolvedValue(undefined) }, configurable: true })
@@ -1083,5 +1091,47 @@ describe('Wasim\'s screenshot calls, 2026-11-29', () => {
     expect(label.textContent).toBe('Address')
     expect(label.className).toMatch(/\bsr-only\b/)
     expect(host.querySelector('#connect-address')?.id).toBe('connect-address')
+  })
+})
+
+describe('the catalog grid', () => {
+  const cards = () => [...host.querySelectorAll('[data-catalog]')].map(c => c.getAttribute('data-catalog'))
+  test('nothing is listed before its live proof: the page opens on the address ladder alone', async () => {
+    await show()
+    expect(host.querySelector('#catalog-title')).toBeNull()
+    expect(cards()).toEqual([])
+    expect(step('address').getAttribute('data-state')).toBe('now')
+  })
+  test('proven entries show above the ladder, the first entries first, each with its logo, line and Connect; the brand-wide line only where the sign-in is one person\'s view', async () => {
+    fake.listed = ['stripe', 'notion', 'klaviyo']
+    await show()
+    expect(host.querySelector('#catalog-title')?.textContent).toBe('Popular tools')
+    expect(cards()).toEqual(['klaviyo', 'notion', 'stripe'])
+    const grid = host.querySelector('section[aria-labelledby="catalog-title"]')!
+    expect(grid.compareDocumentPosition(host.querySelector('ol')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const klaviyo = host.querySelector('[data-catalog="klaviyo"]')!
+    expect(klaviyo.querySelector('img')?.getAttribute('src')).toBe('/logos/klaviyo.svg')
+    expect(klaviyo.textContent).toContain('Email and SMS campaigns, flows, lists and profiles.')
+    expect(klaviyo.textContent).not.toContain('Everyone in the brand')
+    expect(host.querySelector('[data-catalog="notion"]')!.textContent).toContain('Everyone in the brand can use what this sign-in can see.')
+    expect(button('Connect Klaviyo')).toBeDefined()
+  })
+  test('Connect checks the entry\'s exact address on the same ladder, names the tool from the catalog, and the grid goes', async () => {
+    fake.listed = ['klaviyo', 'linear']
+    fake.detect.mockResolvedValueOnce(found({ destinations: destinations({ ...SIGNIN, mcp: 'https://mcp.klaviyo.com/mcp' }) }))
+    await show()
+    await press('Connect Klaviyo')
+    expect(fake.detect).toHaveBeenCalledWith('https://mcp.klaviyo.com/mcp')
+    expect(step('address').textContent).toContain('mcp.klaviyo.com/mcp')
+    expect(host.querySelector('h1')?.textContent).toBe('Connect Klaviyo')
+    expect(cards()).toEqual([])
+    expect(step('signin').getAttribute('data-state')).toBe('now')
+  })
+  test('a Member gets no grid, only the line to ask an admin', async () => {
+    fake.listed = ['klaviyo']
+    fake.me = { name: 'Dana', can: { editTechnical: false } }
+    await show()
+    expect(cards()).toEqual([])
+    expect(text()).toContain('Ask an admin to connect tools.')
   })
 })
