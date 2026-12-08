@@ -2,8 +2,8 @@
 // The sidebar's and the side panel's saved widths. Ways it could break: a saved width outside the pane's limits (an old
 // value, a hand edit, junk) squeezes the page or the pane; blocked storage throws instead of starting at the default.
 import { fc, test } from '@fast-check/vitest'
-import { afterEach, expect, vi } from 'vitest'
-import { SIDE_PANEL_WIDTH, SIDEBAR_WIDTH, clampWidth, readWidth, saveWidth } from './pane-width'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { SIDE_PANEL_WIDTH, SIDEBAR_WIDTH, clampWidth, readWidth, saveWidth, splitFits } from './pane-width'
 
 afterEach(() => { vi.restoreAllMocks(); localStorage.clear() })
 
@@ -40,4 +40,14 @@ test("storage that can't be read or written says why and starts at the default",
   saveWidth(SIDEBAR_WIDTH, 300)
   expect(readWidth(SIDEBAR_WIDTH)).toBe(252)
   expect(warn).toHaveBeenCalledTimes(2)
+})
+
+describe('splitFits', () => {
+  // The sidebar, the chat and the panel at their least: 200 + 380 + 360 with the sidebar out, 62 + 380 + 360 at its rail.
+  it.each([
+    [940, false, true], [939, false, false], [800, false, false], [761, false, false],
+    [802, true, true], [801, true, false], [1440, false, true], [1440, true, true],
+  ])('a %ipx window, sidebar a rail %s: the panel fits beside the chat %s', (width, rail, fits) => {
+    expect(splitFits(width, rail)).toBe(fits)
+  })
 })

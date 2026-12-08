@@ -1,10 +1,17 @@
 // What an answer's markdown may link to and show, and the one rewrite of its text before it is parsed. Pure, so a test
 // can load it. The WebFetch setting can be empty and allow public web reads, but an answer's text is untrusted: chat uses
 // only the hosts the caller lists (exact host, no port, no credentials, https only), plus in-app hash routes. A page (a
-// skill's instructions, written by the team) may link to any https address.
+// skill's instructions, written by the team) may link to any https address. A file the agent saved reads like a page but
+// is as untrusted as an answer, so it takes the chat's link rules.
 
-/** `page`: a document read on its own page (a skill's instructions), in larger type with room between sections. */
-export type Look = 'chat' | 'page'
+/**
+ * `page`: a document read on its own page (a skill's instructions), in larger type with room between sections. `file`: a
+ * Markdown file the agent saved, shown in the side panel: a page's type with the chat's link rules, and no picture.
+ */
+export type Look = 'chat' | 'page' | 'file'
+
+/** Whether the look sets text as a page (larger type, its headings from h2, frontmatter left out). */
+export const pageType = (look: Look): boolean => look !== 'chat'
 
 const HASH_ROUTE = /^#\//
 const HTTPS = /^https:\/\//i
@@ -38,7 +45,7 @@ export function linkTarget(href: string | undefined, look: Look, linkHosts: read
   return HASH_ROUTE.test(href) ? { href, external: false } : null
 }
 
-/** The address of an image to load, or null when only its text shows. A page loads none (a skill's text is not a place for a remote picture). */
+/** The address of an image to load, or null when only its text shows. A page or a file loads none (neither is a place for a remote picture). */
 export function imageSrc(src: string | undefined, look: Look, linkHosts: readonly string[]): string | null {
   return src && look === 'chat' ? chatUrl(src, linkHosts) : null
 }

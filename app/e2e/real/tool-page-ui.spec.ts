@@ -176,7 +176,7 @@ test.describe('a tool that lost its login, its key or a tool', () => {
     await checkBothThemes(page, 'tool-page-needs-key-member')
   })
 
-  test('"Sign in again": an Admin signs in from the team\'s ladder, and a sign-in that granted less comes back to the tool\'s page saying so; a Member is told to ask an admin', async ({ page, context, request }) => {
+  test('"Sign in again": an Admin signs in from the team\'s ladder, and a refused sign-in comes back to the connect page\'s sign-in step saying why; a Member is told to ask an admin', async ({ page, context, request }) => {
     const { id, name, slug, loginHost } = await prepareSignIn(request)
     await stubLogin(page, loginHost)
     await asState(page, id, { state: 'sign_in_again' })
@@ -193,12 +193,15 @@ test.describe('a tool that lost its login, its key or a tool', () => {
     expect(new URL(page.url()).hash).toBe(`#/tools/connect/${slug}`)
     await page.locator('[data-step="signin"]').getByRole('button', { name: `Sign in at ${loginHost}` }).click()
     await page.waitForURL(u => u.host === loginHost)
-    // The callback's error return (the grant covered less than was asked): the id left for it is still in the session.
+    // The callback's error return (the grant didn't match a pinned review): the id left for it is still in the session, and
+    // the connect page says why beside its "Sign in" step, where signing in again is one click.
     await page.goto(`${originFor('admin')}/tools/mcp?connect_error=scope_mismatch`)
-    await expect(main(page).getByRole('heading', { level: 1, name })).toBeVisible()
-    expect(new URL(page.url()).hash).toBe(`#/tools/${id}`)
-    await expect(page.locator('[data-toast]').filter({ hasText: "The sign-in didn't give the tool all that it needs. Sign in again." })).toHaveCount(1)
-    await expect(status(page)).toHaveText('Sign in again')
+    await expect.poll(() => new URL(page.url()).hash).toBe(`#/tools/connect/${slug}`)
+    const signinStep = page.locator('[data-step="signin"]')
+    await expect(signinStep).toContainText(`${name} didn't connect`)
+    await expect(signinStep).toContainText(`${name} gave Inhouse different permissions than the ones it needs.`)
+    await expect(signinStep.getByRole('button', { name: `Sign in at ${loginHost}` })).toBeVisible()
+    await expect(page.locator('[data-toast]')).toHaveCount(0)
 
     await signedIn(page, context, 'dana', `#/tools/${id}`)
     await expect(status(page)).toHaveText('Sign in again')

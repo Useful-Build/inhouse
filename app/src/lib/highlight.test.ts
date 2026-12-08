@@ -3,7 +3,7 @@
 // a kind isn't read from Shiki's colour; a huge text holds the tab.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
-import { HIGHLIGHT_MAX_CHARS, highlight, tokenKind } from './highlight'
+import { HIGHLIGHT_MAX_CHARS, HIGHLIGHT_MAX_LINE, highlight, tokenKind } from './highlight'
 import { LANGS, langOf } from './highlight-lang'
 
 describe('langOf', () => {
@@ -48,6 +48,20 @@ describe('highlight', () => {
   it('joins neighbouring runs of one kind', async () => {
     const lines = (await highlight('{"a": 1, "b": 2}', 'json'))!
     for (const line of lines) for (let i = 1; i < line.length; i++) expect(line[i].kind).not.toBe(line[i - 1].kind)
+  })
+
+  // One long line held the tab for minutes (a quadratic regex on an unterminated string: 50,000 characters took 4.4 s,
+  // 199,000 took 128 s). A line past `HIGHLIGHT_MAX_LINE` stays plain and the lines around it are still coloured.
+  it('leaves a line past the line limit plain, at once, and colours the lines around it', async () => {
+    const long = 'var s = "' + 'a'.repeat(HIGHLIGHT_MAX_CHARS - 100)
+    const code = `const a = 1\n${long}\nconst b = 2`
+    const lines = (await highlight(code, 'javascript'))!
+    expect(lines.map(l => l.map(t => t.text).join('')).join('\n')).toBe(code)
+    expect(lines[1]).toEqual([{ text: long, kind: null }])
+    expect(lines[0].find(t => t.text.trim() === 'const')?.kind).toBe('keyword')
+    expect(lines[2].find(t => t.text.trim() === 'const')?.kind).toBe('keyword')
+    expect(HIGHLIGHT_MAX_LINE).toBeLessThanOrEqual(2000)
+    expect(HIGHLIGHT_MAX_CHARS).toBeLessThanOrEqual(50_000)
   })
 
   it('leaves a text over the limit alone', async () => {

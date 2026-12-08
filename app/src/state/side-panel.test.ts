@@ -139,6 +139,26 @@ describe('the store', () => {
     expect(l.ui().sidePanel.open).toMatchObject({ chatId, file: { name: DASHBOARD } })
   })
 
+  test('full screen belongs to the file it was set on: opening another chat\'s or another file\'s panel, by hand or by itself, leaves it', async () => {
+    const l = await load()
+    const page = (fileId: string) => ({ fileId, name: `${fileId}.html`, contentType: 'text/html', bytes: 10 })
+    l.ui().openSidePanel('chat-a', page('f_a'))
+    l.ui().setPanelFull(true)
+    l.ui().openSidePanel('chat-a', page('f_a'))
+    expect(l.ui().panelFull, 'the same file again stays full').toBe(true)
+    l.ui().openSidePanel('chat-b', page('f_a'))
+    expect(l.ui().panelFull, 'another chat').toBe(false)
+    l.ui().setPanelFull(true)
+    l.ui().openSidePanel('chat-b', page('f_b'))
+    expect(l.ui().panelFull, 'another file').toBe(false)
+    // Full on a file, then a new chat's answer saves a page and opens the panel by itself: it opens beside the chat.
+    l.ui().setPanelFull(true)
+    void l.ui().ask(ASK)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(l.ui().sidePanel.open).toMatchObject({ file: { name: DASHBOARD } })
+    expect(l.ui().panelFull).toBe(false)
+  })
+
   test('a page an answer saved before this tab followed its run (the run replays from its first frame) doesn\'t open it', async () => {
     const l = await load(async mock => {
       await mock.createChat({ id: 'other-tab', title: 'From another tab' })

@@ -17,7 +17,7 @@ export const DEMO_FILES: readonly DemoFile[] = [
   // hidden one, a two-page PDF in a standard font, Markdown notes, compact JSON and a plain text log. Invented numbers.
   { fileId: 'f_demoWeeklyWorkbook00001', name: 'weekly-numbers.xlsx', contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', bytes: 11083, path: '/library/weekly-numbers.xlsx' },
   { fileId: 'f_demoWeeklySummaryPdf001', name: 'weekly-summary.pdf', contentType: 'application/pdf', bytes: 2341, path: '/library/weekly-summary.pdf' },
-  { fileId: 'f_demoWeeklyNotesMd00001', name: 'weekly-notes.md', contentType: 'text/markdown', bytes: 732, path: '/library/weekly-notes.md' },
+  { fileId: 'f_demoWeeklyNotesMd00001', name: 'weekly-notes.md', contentType: 'text/markdown', bytes: 819, path: '/library/weekly-notes.md' },
   { fileId: 'f_demoWeeklyNumbersJson01', name: 'weekly-numbers.json', contentType: 'application/json', bytes: 559, path: '/library/weekly-numbers.json' },
   { fileId: 'f_demoSyncLogText0000001', name: 'sync-log.txt', contentType: 'text/plain', bytes: 237, path: '/library/sync-log.txt' },
   // A deck as the slides skill makes it (mock-script.ts `SLIDES_ASK`), with the PDF LibreOffice made of it in the runner

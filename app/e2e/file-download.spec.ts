@@ -151,11 +151,13 @@ test('Side panel: a workbook, a PDF, Markdown, JSON and a text file each open in
   expect(font.status()).toBe(200)
   expect((await font.body()).subarray(0, 4).toString('hex')).toBe('00010000')
 
-  // Markdown: a page of text; a web link opens in a new tab; its code block is coloured.
+  // Markdown: a page of text; a link to a listed host opens in a new tab, any other address stays text; its code block is coloured.
   await log.getByRole('button', { name: 'Open weekly-notes.md' }).click()
   const notes = page.getByRole('region', { name: 'File: weekly-notes.md' }).getByRole('article', { name: 'weekly-notes.md' })
   await expect(notes.getByRole('heading', { name: 'Week of Nov 7' })).toBeVisible()
   await expect(notes.getByRole('link', { name: 'the help pages' })).toHaveAttribute('target', '_blank')
+  await expect(notes.getByRole('link', { name: 'the full report' })).toHaveCount(0)
+  await expect(notes).toContainText('the full report (https://reports.example.test/week-45)')
   await expect(notes.getByRole('table')).toBeVisible()
   await expect(notes.locator('[data-md-code][data-highlighted] [data-tok="keyword"]').first()).toHaveText(/select/)
 
@@ -206,6 +208,27 @@ test('Side panel: a deck shows its PDF preview once it is ready; the card and th
     expect(readFileSync(await deck.path()).length).toBe(116_560)
   }
 })
+
+// A PDF the panel can't open says so and points to Download: one locked with a password (e2e/fixtures/locked.pdf, a real
+// RC4-locked page; PDF.js asks for its password), and one whose bytes aren't a PDF at all. Neither asks for a password.
+for (const [what, body, said] of [
+  ['locked with a password', readFileSync(new URL('./fixtures/locked.pdf', import.meta.url)), 'This PDF has a password. Download it to open it.'],
+  ['broken', Buffer.from('%PDF-1.7\nnot really a PDF\n'), "Couldn't load the PDF. Download it instead."],
+] as const) {
+  test(`Side panel: a PDF that is ${what} says so and points to Download`, async ({ page }) => {
+    await page.route('**/library/weekly-summary.pdf', r => r.fulfill({ status: 200, contentType: 'application/pdf', body }))
+    let asked = false
+    page.on('dialog', d => { asked = true; void d.dismiss() })
+    await ask(page, 'Save the numbers in every format')
+    const log = page.getByRole('log', { name: 'Conversation' })
+    await log.getByRole('button', { name: 'Open weekly-summary.pdf' }).click()
+    const pdf = page.getByRole('region', { name: 'File: weekly-summary.pdf' })
+    await expect(pdf.getByRole('status')).toHaveText(said)
+    await expect(pdf.locator('[data-pdf-page]')).toHaveCount(0)
+    await expect(pdf.getByRole('button', { name: 'Download weekly-summary.pdf' })).toBeVisible()
+    expect(asked).toBe(false)
+  })
+}
 
 test('Side panel: a split beside the chat, edge to edge; its edge drags (over the page too) and takes arrow keys, and the width is kept', async ({ page }) => {
   await ask(page, "Make a dashboard of this week's numbers")
@@ -304,6 +327,32 @@ test('Side panel: Full screen covers the chat up to the sidebar; Escape outside 
   await expect(field).toBeVisible()
   await page.getByRole('log', { name: 'Conversation' }).getByRole('button', { name: 'Open weekly-numbers-dashboard.html' }).click()
   await expect(panel.getByRole('button', { name: 'Full screen', exact: true })).toBeVisible()
+})
+
+test('Side panel: in a window too narrow for the split (800px) the panel shows at full screen, with no way back but Close; with room again it sits beside the chat', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 800 })
+  await ask(page, "Make a dashboard of this week's numbers")
+  const panel = page.getByRole('region', { name: 'File: weekly-numbers-dashboard.html' })
+  await expect(panel.frameLocator('iframe').getByRole('heading', { name: 'Weekly numbers' })).toBeVisible()
+  const field = page.getByRole('textbox', { name: 'Message Inhouse' })
+  const sidebar = (await page.getByRole('complementary', { name: 'Sidebar' }).boundingBox())!
+  const box = (await panel.boundingBox())!
+  expect([Math.round(box.x), Math.round(box.x + box.width)]).toEqual([Math.round(sidebar.width), 800])
+  await expect(field).toBeHidden()
+  await expect(panel.getByRole('button', { name: 'Full screen', exact: true })).toHaveCount(0)
+  await expect(panel.getByRole('button', { name: 'Exit full screen' })).toHaveCount(0)
+  // Nothing is pushed past the window's edge.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(800)
+  await page.screenshot({ path: test.info().outputPath('side-panel-narrow.png') })
+  // With room for the split, the panel sits beside the chat again.
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await expect(field).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'Full screen', exact: true })).toBeVisible()
+  await page.setViewportSize({ width: 800, height: 800 })
+  await expect(field).toBeHidden()
+  await panel.getByRole('button', { name: 'Close' }).click()
+  await expect(field).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(800)
 })
 
 test('Side panel: the page takes the pointer: hovering a day shades it, a click writes its numbers', async ({ page }) => {

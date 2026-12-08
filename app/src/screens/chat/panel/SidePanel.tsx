@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils'
 import { agent } from '../../../agent'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useUi } from '../../../state/store'
+import { usePanelFull } from '../../../shell/panel-full'
 import { XLSX_TYPE, panelKindOf } from '../../../state/side-panel'
 import type { PanelFile } from '../../../state/side-panel'
 import { Icon, IconButton } from '../../../ui'
@@ -20,9 +21,9 @@ import { downloadSaved, pdfName } from '../FileChip'
 import { parseCsv, sheetView } from './csv'
 import type { SheetView } from './csv'
 import { loadsFromOutside } from './outside'
-import { Failed, SheetTable } from './parts'
+import { Centered, Failed, SheetTable } from './parts'
 import { useRead } from './use-read'
-import { SHEET_BYTES_READ, SHEET_COLUMNS_SHOWN, SHEET_ROWS_SHOWN } from './limits'
+import { PDF_BYTES_READ, SHEET_BYTES_READ, SHEET_COLUMNS_SHOWN, SHEET_ROWS_SHOWN } from './limits'
 
 export const OUTSIDE_NOTE = 'This page tried to load something from the internet, which Inhouse blocks.'
 
@@ -74,13 +75,18 @@ const PdfView = lazy(() => import('./PdfView'))
 const MarkdownView = lazy(() => import('./TextView').then(m => ({ default: m.MarkdownView })))
 const CodeView = lazy(() => import('./TextView').then(m => ({ default: m.CodeView })))
 
-/** The view for the file's kind, keyed by the file so the next one starts from its own placeholder. */
-function View({ file }: { file: PanelFile }) {
+/**
+ * The view for the file's kind, keyed by the file so the next one starts from its own placeholder. A PDF past
+ * PDF_BYTES_READ points to Download without being fetched.
+ */
+export function PanelView({ file }: { file: PanelFile }) {
   const { fileId, name } = file
   switch (panelKindOf(file)) {
     case 'page': return <Page key={fileId} file={file} />
     case 'sheet': return file.contentType === XLSX_TYPE ? <Workbook key={fileId} fileId={fileId} /> : <Sheet key={fileId} file={file} />
-    case 'pdf': return <PdfView key={fileId} fileId={fileId} name={name} />
+    case 'pdf': return file.bytes > PDF_BYTES_READ
+      ? <Centered>This PDF is too large to show here. Download it to open it.</Centered>
+      : <PdfView key={fileId} fileId={fileId} name={name} />
     case 'slides': return <PdfView key={fileId} fileId={fileId} name={name} preview />
     case 'markdown': return <MarkdownView key={fileId} fileId={fileId} name={name} />
     case 'code': return <CodeView key={fileId} fileId={fileId} name={name} json={file.contentType === 'application/json'} />
@@ -90,7 +96,8 @@ function View({ file }: { file: PanelFile }) {
 
 export function SidePanel({ file }: { file: PanelFile }) {
   const [busy, setBusy] = useState<'file' | 'preview' | null>(null)
-  const full = useUi(s => s.panelFull)
+  // At full screen by choice, or because the window has no room for the split (`forced`: no way back but Close).
+  const { full, forced } = usePanelFull()
   const { setPanelFull, closeSidePanel } = useUi.getState()
   // A deck shows its PDF preview, and offers it as a download beside the deck itself.
   const deck = panelKindOf(file) === 'slides'
@@ -101,7 +108,7 @@ export function SidePanel({ file }: { file: PanelFile }) {
   // Escape leaves full screen, unless a window or a menu over it takes its own Escape. A key pressed inside the page's
   // frame stays in the frame, so the page keeps Escape for itself.
   useEffect(() => {
-    if (!full) return
+    if (!full || forced) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return
       if (e.target instanceof Element && e.target.closest('[role=dialog],[role=alertdialog],[role=menu],[role=listbox]')) return
@@ -109,15 +116,17 @@ export function SidePanel({ file }: { file: PanelFile }) {
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [full, setPanelFull])
+  }, [full, forced, setPanelFull])
   // It fills its pane; at full screen it spans from the sidebar to the window's edge.
   return (
     <section aria-label={`File: ${file.name}`} data-side-panel data-full={full || undefined} data-surface="window"
       className={cn('flex h-full min-h-0 w-full flex-col bg-card pt-2', full && 'fixed inset-y-0 w-auto right-0 left-(--app-side-offset) z-panel border-l border-divider')}>
       <div className="flex h-14.5 flex-none items-center gap-1 border-b border-divider pr-3 pl-4.5">
         <span className="min-w-0 flex-1 truncate text-md font-semibold">{file.name}</span>
-        <IconButton icon={full ? 'close_fullscreen' : 'open_in_full'} label={full ? 'Exit full screen' : 'Full screen'} size={18}
-          onClick={() => setPanelFull(!full)} />
+        {!forced && (
+          <IconButton icon={full ? 'close_fullscreen' : 'open_in_full'} label={full ? 'Exit full screen' : 'Full screen'} size={18}
+            onClick={() => setPanelFull(!full)} />
+        )}
         <IconButton icon="download" label={deck ? 'Download PowerPoint' : `Download ${file.name}`} disabled={busy !== null} aria-busy={busy === 'file' || undefined} onClick={() => { void download('file') }} />
         {deck && (
           <IconButton icon="picture_as_pdf" label="Download PDF" disabled={busy !== null} aria-busy={busy === 'preview' || undefined} onClick={() => { void download('preview') }} />
@@ -125,7 +134,7 @@ export function SidePanel({ file }: { file: PanelFile }) {
         <IconButton icon="close" label="Close" onClick={closeSidePanel} />
       </div>
       <div className="flex min-h-0 flex-1 flex-col">
-        <Suspense fallback={<Skeleton aria-hidden="true" className="h-full w-full rounded-none" />}><View file={file} /></Suspense>
+        <Suspense fallback={<Skeleton aria-hidden="true" className="h-full w-full rounded-none" />}><PanelView file={file} /></Suspense>
       </div>
     </section>
   )

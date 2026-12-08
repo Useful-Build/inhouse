@@ -30,7 +30,12 @@ const GRAMMARS: Readonly<Record<Lang, Grammar>> = {
 }
 
 /** The most text one call highlights: past it the text stays plain (a regex grammar on megabytes would hold the tab). */
-export const HIGHLIGHT_MAX_CHARS = 200_000
+export const HIGHLIGHT_MAX_CHARS = 50_000
+/**
+ * The longest line highlighted; a longer one stays plain (Shiki's `tokenizeMaxLineLength`). A regex grammar is quadratic
+ * on one long line: an unterminated string of 50,000 characters took 4.4 s on the main thread, and 199,000 took 128 s.
+ */
+export const HIGHLIGHT_MAX_LINE = 2000
 
 /** One run of text and its token kind (`keyword`, `string`, ...), or null for the text's own colour. */
 export interface Token { text: string; kind: string | null }
@@ -54,7 +59,7 @@ export async function highlight(code: string, lang: Lang): Promise<Token[][] | n
   if (code.length > HIGHLIGHT_MAX_CHARS) return null
   const h = await core()
   if (!h.getLoadedLanguages().includes(lang)) await h.loadLanguage(GRAMMARS[lang]())
-  const { tokens } = h.codeToTokens(code, { lang, theme: 'inhouse' })
+  const { tokens } = h.codeToTokens(code, { lang, theme: 'inhouse', tokenizeMaxLineLength: HIGHLIGHT_MAX_LINE })
   return tokens.map(line => {
     const out: Token[] = []
     for (const t of line) {
