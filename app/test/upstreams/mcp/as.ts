@@ -47,6 +47,8 @@ export type ProfileSpec = {
   /** Where the metadata lives: RFC 8414 insertion, OIDC insertion, OIDC appending (each its own answer). */
   meta: { oauth: MetaAnswer; oidcInsert: MetaAnswer; oidcAppend: MetaAnswer }
   cimd: boolean
+  /** Advertises the ID page but turns every URL client away at the authorize address, before any login (Xero's mcp.xero.com). */
+  cimdTurnedAway?: boolean
   /** `register` offered; `refuses` offers it then answers every registration with an error. */
   registration: 'none' | 'offered' | 'refuses'
   authMethods: AuthMethod[]
@@ -145,6 +147,12 @@ export const PROFILES = {
   'pkce-both': { ...base, pkce: ['plain', 'S256'] },
   /** A fixture manifest pins its scopes (hub/connectors/mcp/manifests/fixtures.ts), as Slack's review does. */
   'scopes-pinned': base,
+  /** The ID page and no registration (the client source a server like Xero's leaves): the page is the client. */
+  'cimd-only': { ...base, registration: 'none' },
+  /** Registration offered and refused, and the ID page taken: the page is the client. */
+  'reg-refused-cimd': { ...base, registration: 'refuses' },
+  /** The ID page advertised and turned away at the authorize address, and no registration (Xero's mcp.xero.com). */
+  'cimd-away-noreg': { ...base, cimdTurnedAway: true, registration: 'none' },
 } satisfies Record<string, ProfileSpec>
 
 export type ProfileId = keyof typeof PROFILES
@@ -216,7 +224,7 @@ export class FixtureLoginServer {
   /** Per-profile override for renewal outcome (e.g. 'ok' after a 503/429 outage clears in tests). */
   renewalOverride = new Map<ProfileId, ProfileSpec['renewal'] | 'ok'>()
   // ---- logs (no secret values) ----
-  clientDocFetches: { url: string; outcome: 'ok' | 'fetch_failed' | 'bad_document' | 'redirect_not_listed' }[] = []
+  clientDocFetches: { url: string; outcome: 'ok' | 'fetch_failed' | 'bad_document' | 'redirect_not_listed' | 'turned_away' }[] = []
   registrations: { profile: string; applicationType: string | null; outcome: 'created' | 'refused' }[] = []
   tokenRequests: { profile: string; grant: string; authMethod: AuthMethod | 'unknown'; resourceSent: boolean; outcome: string }[] = []
   revoked: string[] = []
@@ -384,6 +392,10 @@ export class FixtureLoginServer {
   /** A client by id at this issuer: a URL-shaped id is a Client ID Metadata Document, fetched now. */
   async #client(id: ProfileId, p: ProfileSpec, clientId: string, redirectUri: string): Promise<Client | null> {
     if (p.cimd && clientId.startsWith('https://')) {
+      if (p.cimdTurnedAway) {
+        this.clientDocFetches.push({ url: clientId, outcome: 'turned_away' })
+        return null
+      }
       let res: Response
       try {
         res = await this.fetchClientDocument(new Request(clientId, { headers: { Accept: 'application/json' } }))
