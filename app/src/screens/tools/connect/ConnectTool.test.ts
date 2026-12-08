@@ -1355,9 +1355,43 @@ describe("a chat card's address", () => {
     expect(fake.answerQuestion).toHaveBeenCalledWith(CARD.questionId, 'Connect')
     expect(stored()).toBeNull()
     await flush()
-    expect(text()).toContain('Your Inhouse agent carries on in the chat.')
-    await press('Back to the chat')
+    // Answered: straight back to the chat, where the agent carries on.
     expect(useUi.getState()).toMatchObject({ page: 'chats', chat: CARD.chatId })
+  })
+
+  test('a card the connect couldn\'t answer stays on the page with its way back to the chat', async () => {
+    sessionStorage.setItem('inhouse.connect-chat', JSON.stringify({ ...CARD, slug: 'kestreldesk' }))
+    fake.read.mockResolvedValue(conn({ state: 'needs_review' }))
+    fake.tools.mockResolvedValue(snapshot(TICKETS))
+    fake.answerQuestion.mockRejectedValue(new Error('gone'))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    useUi.setState({ connectKey: 'kestreldesk' })
+    await show()
+    fake.confirmTools.mockResolvedValue({ rev: 4 })
+    fake.read.mockResolvedValue(conn({ state: 'live' }))
+    await press('Confirm and connect')
+    await flush()
+    expect(useUi.getState().page).toBe('connect')
+    expect(text()).toContain("The chat isn't waiting for this any more.")
+    // One way back to the chat (the header's) and the way to Tools, not a second chat button.
+    expect([...host.querySelectorAll('button')].filter(b => label(b) === 'Back to the chat')).toHaveLength(1)
+    expect(button('Back to Tools')).toBeDefined()
+    warn.mockRestore()
+  })
+
+  test('at every step, the way back goes to the chat the card is in, not to Tools (a sign-in that failed leaves no one stranded)', async () => {
+    sessionStorage.setItem('inhouse.connect-chat', JSON.stringify(CARD))
+    fake.detect.mockResolvedValue(found({}))
+    fake.prepare.mockRejectedValue(new AgentError('invalid', 'bad'))
+    await show()
+    await press('Sign in at auth.kestreldesk.com')
+    expect(button('Tools')).toBeUndefined()
+    const back = [...host.querySelectorAll('button')].filter(b => label(b) === 'Back to the chat')
+    expect(back).toHaveLength(1)
+    await act(async () => { back[0]!.click() })
+    expect(useUi.getState()).toMatchObject({ page: 'chats', chat: CARD.chatId })
+    // Left without finishing: the card stays open in the chat (Connect again or Not now), and its way back goes.
+    expect(fake.answerQuestion).not.toHaveBeenCalled()
   })
 
   test('another address typed in its place is connected as any other: the card is not answered for it', async () => {
