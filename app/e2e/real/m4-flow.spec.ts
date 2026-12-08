@@ -309,7 +309,7 @@ test('a return carrying another login server\'s `iss`, or none, is refused and t
   ] as const) {
     const refused = await signInWith(request, tamper)
     expect(refused.status, what).toBe(303)
-    expect(refused.location, what).toMatch(/^\/tools(\/mcp)?\?connect_error=connect_refused$/)
+    expect(refused.location, what).toMatch(/^\/tools(\/mcp)?\?connect_error=connect_refused&connect_reason=issuer_mismatch$/)
     // Still waiting for a login: no token was kept, so nothing lists and nothing is called.
     expect(await detailOf(request, refused.id), what).toMatchObject({ state: 'waiting_signin' })
     expect(await namesListed(request, refused.slug), what).toEqual([])
