@@ -3,10 +3,12 @@
 // exact match on the entities (order numbers, SKUs, product names, money) and word error rate.
 //
 // Runs later, by hand, with Cloudflare credentials passed as environment variables (never read from a file here):
-//   CLOUDFLARE_ACCOUNT_ID=<account> CLOUDFLARE_API_TOKEN=<token with Workers AI Read> node evals/dictation/run.ts [--limit 5] [--out results.json] [--dry]
+//   CLOUDFLARE_ACCOUNT_ID=<account> CLOUDFLARE_API_TOKEN=<token with Workers AI Read> node evals/dictation/run.ts [--limit 5] [--out results.json] [--dry] [--ab]
+// `--ab` sends every clip twice, as the route does today ("route") and with the product names as `initial_prompt`
+// ("prompt"), times each call, and ends with the pass bar of ab.ts.
 // Needs Node 24 (it runs TypeScript directly) and `ffmpeg` on the PATH (the voice answers MP3; the route takes 16 kHz mono WAV).
 // Cost: text to speech is a fraction of a cent for the set; Whisper is $0.0005 per audio minute, so the 50 clips (about
-// 4 seconds each) are about a fifth of a cent. `--dry` prints the plan and the estimate and calls nothing.
+// 4 seconds each) are about a fifth of a cent (twice that with --ab). `--dry` prints the plan and the estimate and calls nothing.
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -14,9 +16,10 @@ import { join } from 'node:path'
 import { DICTATION_SAMPLE_RATE, encodeWav, readWav } from '../../shared/dictation/wav.ts'
 import { DICTATION_MODEL, transcribeClip } from '../../server/dictation/transcribe.ts'
 import type { TranscribeAi } from '../../server/dictation/transcribe.ts'
+import { buildProductPrompt, estimateTokens, judge, latencySummary, productNames, PROMPT_TOKEN_CAP } from './ab.ts'
+import type { ArmRow } from './ab.ts'
 import { PHRASES } from './dataset.ts'
 import { hasEntity, summarise, wer } from './score.ts'
-import type { Scored } from './score.ts'
 
 // The first voice, @cf/myshell-ai/melotts, was retired on 2026-11-20 (Workers AI error 5028); Aura 2 replaced it.
 const TTS_MODEL = '@cf/deepgram/aura-2-en'
@@ -28,9 +31,19 @@ const value = (name: string) => { const i = args.indexOf(name); return i === -1 
 const limit = Number(value('--limit') ?? PHRASES.length)
 const phrases = PHRASES.slice(0, limit)
 
+const ab = flag('--ab')
+// The names come from the whole set, not the --limit slice, so a small try sends the prompt a full run would.
+const built = buildProductPrompt(productNames(PHRASES))
+const ARMS = ab ? (['route', 'prompt'] as const) : (['route'] as const)
+type Arm = 'route' | 'prompt'
+
 if (flag('--dry')) {
-  console.log(`${phrases.length} phrases, TTS ${TTS_MODEL}, transcription ${DICTATION_MODEL}. Estimated Whisper cost: about $${(phrases.length * (4 / 60) * WHISPER_PER_MINUTE_USD).toFixed(4)}.`)
+  console.log(`${phrases.length} phrases, TTS ${TTS_MODEL}, transcription ${DICTATION_MODEL}${ab ? ', A/B: route vs prompt' : ''}. Estimated Whisper cost: about $${(phrases.length * ARMS.length * (4 / 60) * WHISPER_PER_MINUTE_USD).toFixed(4)}.`)
   for (const p of phrases.slice(0, 5)) console.log(`  ${p.id}: say "${p.speak}" expect "${p.reference}"`)
+  if (ab) {
+    console.log(`\nprompt arm initial_prompt (${built.used.length} names, about ${estimateTokens(built.prompt)} of ${PROMPT_TOKEN_CAP} tokens, ${built.dropped.length} dropped):\n  ${built.prompt}`)
+    console.log("\nPass bar (ab.ts): the prompt arm's p50 and p95 latency within noise of the route arm's, and its product-name entity accuracy up.")
+  }
   process.exit(0)
 }
 
@@ -91,27 +104,46 @@ const ai: TranscribeAi = {
   },
 }
 
-const rows: Scored[] = []
+const rows: Record<Arm, ArmRow[]> = { route: [], prompt: [] }
 let audioSeconds = 0
-for (const p of phrases) {
-  try {
-    const wav = toRouteWav(await speak(p.speak))
-    const { text, seconds } = await transcribeClip(ai, wav)
-    audioSeconds += seconds ?? (wav.length - 44) / (DICTATION_SAMPLE_RATE * 2)
-    rows.push({ id: p.id, kind: p.kind, reference: p.reference, hypothesis: text, wer: wer(p.reference, text), entities: p.entities.map(entity => ({ entity, ok: hasEntity(text, entity) })) })
-  } catch (e) {
+for (const [n, p] of phrases.entries()) {
+  let wav: Uint8Array | undefined
+  try { wav = toRouteWav(await speak(p.speak)) } catch (e) { console.error(`${p.id} voice failed: ${e instanceof Error ? e.message : String(e)}`) }
+  // The arms swap order on every other phrase, so neither one always goes first (and warms the model for the other).
+  for (const arm of n % 2 === 0 ? ARMS : [...ARMS].reverse()) {
+    let text = ''
+    let ms: number | null = null
+    if (wav) {
+      try {
+        const started = performance.now()
+        const r = await transcribeClip(ai, wav, arm === 'prompt' ? { initialPrompt: built.prompt } : {})
+        ms = Math.round(performance.now() - started)
+        text = r.text
+        if (arm === 'route') audioSeconds += r.seconds ?? (wav.length - 44) / (DICTATION_SAMPLE_RATE * 2)
+      } catch (e) {
+        console.error(`${p.id} ${arm} failed: ${e instanceof Error ? e.message : String(e)}`)
+      }
+    }
     // A failed phrase counts as heard nothing (WER 1, no entity), so a flaky run can't look better than it was.
-    console.error(`${p.id} failed: ${e instanceof Error ? e.message : String(e)}`)
-    rows.push({ id: p.id, kind: p.kind, reference: p.reference, hypothesis: '', wer: 1, entities: p.entities.map(entity => ({ entity, ok: false })) })
+    rows[arm].push({ id: p.id, kind: p.kind, reference: p.reference, hypothesis: text, wer: ms === null ? 1 : wer(p.reference, text), entities: p.entities.map(entity => ({ entity, ok: ms !== null && hasEntity(text, entity) })), ms })
+    const last = rows[arm].at(-1)!
+    console.log(`${last.entities.every(e => e.ok) ? 'ok  ' : 'MISS'} ${p.id.padEnd(10)} ${ab ? `${arm.padEnd(6)} ` : ''}WER ${last.wer.toFixed(2)}${last.ms === null ? '' : `  ${last.ms} ms`}  "${last.hypothesis}"`)
   }
-  const last = rows[rows.length - 1]!
-  console.log(`${last.entities.every(e => e.ok) ? 'ok  ' : 'MISS'} ${p.id.padEnd(10)} WER ${last.wer.toFixed(2)}  "${last.hypothesis}"`)
 }
 
-const summary = summarise(rows)
-console.log('\nBy kind (entity exact match, word error rate):')
-for (const [kind, s] of Object.entries(summary.byKind)) console.log(`  ${kind.padEnd(8)} ${(s.entityExact * 100).toFixed(0).padStart(3)}% of ${s.entities} entities, WER ${s.wer.toFixed(3)}`)
-console.log(`All: ${(summary.all.entityExact * 100).toFixed(1)}% of ${summary.all.entities} entities exact, WER ${summary.all.wer.toFixed(3)} over ${summary.all.phrases} phrases.`)
-console.log(`Whisper audio ${(audioSeconds / 60).toFixed(2)} minutes, about $${((audioSeconds / 60) * WHISPER_PER_MINUTE_USD).toFixed(4)}.`)
+const results = ARMS.map(arm => ({ arm, summary: summarise(rows[arm]), latency: latencySummary(rows[arm]), rows: rows[arm] }))
+for (const { arm, summary, latency } of results) {
+  console.log(`\n${ab ? `${arm}: ` : ''}By kind (entity exact match, word error rate):`)
+  for (const [kind, s] of Object.entries(summary.byKind)) console.log(`  ${kind.padEnd(8)} ${(s.entityExact * 100).toFixed(0).padStart(3)}% of ${s.entities} entities, WER ${s.wer.toFixed(3)}`)
+  console.log(`All: ${(summary.all.entityExact * 100).toFixed(1)}% of ${summary.all.entities} entities exact, WER ${summary.all.wer.toFixed(3)} over ${summary.all.phrases} phrases.`)
+  console.log(`Latency: p50 ${latency.p50 ?? 'n/a'} ms, p95 ${latency.p95 ?? 'n/a'} ms over ${latency.n} calls (${latency.failed} failed).`)
+}
+const verdict = ab ? judge(rows.route, rows.prompt) : undefined
+if (verdict) console.log(`\nPass bar: p50 and p95 within noise, product-name entity accuracy up.\n${verdict.reasons.map(r => `  ${r}`).join('\n')}\n${verdict.pass ? 'PASS' : 'FAIL'}`)
+console.log(`Whisper audio ${(audioSeconds / 60).toFixed(2)} minutes${ab ? ' per arm' : ''}, about $${((audioSeconds / 60) * WHISPER_PER_MINUTE_USD * ARMS.length).toFixed(4)}.`)
 const out = value('--out')
-if (out) writeFileSync(out, `${JSON.stringify({ model: DICTATION_MODEL, tts: TTS_MODEL, at: new Date().toISOString(), summary, rows }, null, 2)}\n`)
+if (out) {
+  const meta = { model: DICTATION_MODEL, tts: TTS_MODEL, at: new Date().toISOString() }
+  const body = ab ? { ...meta, prompt: built, verdict, arms: Object.fromEntries(results.map(({ arm, ...rest }) => [arm, rest])) } : { ...meta, summary: results[0]!.summary, latency: results[0]!.latency, rows: rows.route }
+  writeFileSync(out, `${JSON.stringify(body, null, 2)}\n`)
+}
