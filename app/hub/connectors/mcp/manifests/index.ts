@@ -4,7 +4,7 @@
 // The functions below are the one reading of a manifest's hidden tools, fixed arguments, rules and scopes: the list
 // (connections/drift.ts), every call (connections/call.ts) and the sign-in (oauth/flow.ts) use them and nothing else.
 import { SLACK_MANIFEST } from './slack'
-import type { FixedValue, McpManifest } from './types'
+import type { ArgRule, FixedValue, McpManifest } from './types'
 
 /** The reviewed servers in a deployable build. */
 export const MANIFESTS: readonly McpManifest[] = [SLACK_MANIFEST]
@@ -54,6 +54,8 @@ export function scopesOf(m: McpManifest | null, policies: readonly string[]): st
   return [...new Set([...m.scopes, ...extra])].sort()
 }
 
+const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
+
 const fixedOf = (m: McpManifest | null, tool: string): Readonly<Record<string, FixedValue>> | null =>
   m !== null && m.fixed !== undefined && Object.hasOwn(m.fixed, tool) ? m.fixed[tool]! : null
 
@@ -66,18 +68,45 @@ export function withFixed(m: McpManifest | null, tool: string, args: Record<stri
   return out
 }
 
-/** The first argument that breaks the tool's rules (missing, not a string, or not a whole match), or null. */
-export function ruleRefusal(m: McpManifest | null, tool: string, args: Record<string, unknown>): string | null {
-  const rules = m !== null && m.rules !== undefined && Object.hasOwn(m.rules, tool) ? m.rules[tool]! : null
-  if (rules === null) return null
-  for (const [k, pattern] of Object.entries(rules)) {
-    const v = Object.hasOwn(args, k) ? args[k] : undefined
+/** The tool's rules now: the manifest's, with each enabled policy's rule replacing its own for the same argument. */
+function rulesOf(m: McpManifest, tool: string, policies: readonly string[]): Record<string, ArgRule> {
+  const out: Record<string, ArgRule> = { ...(m.rules !== undefined && Object.hasOwn(m.rules, tool) ? m.rules[tool]! : {}) }
+  for (const p of policies) {
+    const extra = m.policies !== undefined && Object.hasOwn(m.policies, p) ? m.policies[p]!.rules : undefined
+    if (extra !== undefined && Object.hasOwn(extra, tool)) Object.assign(out, extra[tool]!)
+  }
+  return out
+}
+
+/**
+ * The first argument that breaks the tool's rules under these policies, or null: a required one missing, or any ruled
+ * one sent as anything but a string that matches its pattern whole.
+ */
+export function ruleRefusal(m: McpManifest | null, tool: string, args: Record<string, unknown>, policies: readonly string[]): string | null {
+  if (m === null) return null
+  for (const [k, rule] of Object.entries(rulesOf(m, tool, policies))) {
+    const pattern = typeof rule === 'string' ? rule : rule.pattern
+    if (!Object.hasOwn(args, k)) {
+      if (typeof rule === 'string') return k
+      continue
+    }
+    const v = args[k]
     if (typeof v !== 'string' || !new RegExp(`^(?:${pattern})$`).test(v)) return k
   }
   return null
 }
 
-const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
+/**
+ * For a manifest that holds calls to their declared arguments (`declaredArgsOnly`): the first argument the tool's stored
+ * schema doesn't declare and the manifest doesn't fix, or null. A schema with no `properties` object declares none.
+ */
+export function argRefusal(m: McpManifest | null, tool: string, args: Record<string, unknown>, schema: Record<string, unknown>): string | null {
+  if (m === null || m.declaredArgsOnly !== true) return null
+  const declared = isObject(schema.properties) ? schema.properties : {}
+  const fixed = fixedOf(m, tool) ?? {}
+  for (const k of Object.keys(args)) if (!Object.hasOwn(declared, k) && !Object.hasOwn(fixed, k)) return k
+  return null
+}
 
 /**
  * The input schema the model reads: the tool's fixed arguments taken out of its top-level `properties` and `required`,

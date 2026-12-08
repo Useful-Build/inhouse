@@ -27,7 +27,7 @@ import { ERA_TTL_MS, sdkCallTool, sdkListTools, type Era, type EraCache, type Mc
 import { destinationRefusal, type CredentialClass, type ResolvePublic } from './destinations'
 import { guardedSender, sendHop, type HopRefusal } from './send'
 import { endpointWithSettings } from './settings'
-import { hiddenTools, loadManifests, manifestFor, ruleRefusal, withFixed } from '../connectors/mcp/manifests/index'
+import { argRefusal, hiddenTools, loadManifests, manifestFor, ruleRefusal, withFixed } from '../connectors/mcp/manifests/index'
 import type { ConnectionRecord } from './record'
 import type { ConnectionHooks } from './hooks'
 import type { BuiltConnector, ConnectorTool } from './connector-gate'
@@ -214,15 +214,18 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
   if (r0.binding.transport === 'connector') return throughConnector(host, r0, req, fence, recheck)
 
   // A reviewed server's manifest, read once for the whole call: its hidden tools are never listed or called, a call
-  // breaking its rules never leaves, and its fixed arguments replace the caller's (manifests/index.ts).
+  // sending an argument the tool doesn't declare or breaking its rules never leaves, and its fixed arguments replace
+  // the caller's (manifests/index.ts).
   const manifest = manifestFor(r0.binding.destinations!.mcp, await loadManifests())
-  const hidden = hiddenTools(manifest, (await host.policies?.()) ?? [])
+  const policies = (await host.policies?.()) ?? []
+  const hidden = hiddenTools(manifest, policies)
   const movedAfterManifest = recheck()
   if (movedAfterManifest) return refused(movedAfterManifest)
   let args: Record<string, unknown> = {}
   if (req.kind !== 'list') {
-    if (hidden.has(req.tool)) return refused('unknown_tool')
-    const broken = ruleRefusal(manifest, req.tool, req.args)
+    const held = r0.tools.find(t => t.name === req.tool)
+    if (hidden.has(req.tool) || !held) return refused('unknown_tool')
+    const broken = argRefusal(manifest, req.tool, req.args, held.inputSchema) ?? ruleRefusal(manifest, req.tool, req.args, policies)
     if (broken !== null) return refused('invalid_args', 'no', broken)
     args = withFixed(manifest, req.tool, req.args)
   }

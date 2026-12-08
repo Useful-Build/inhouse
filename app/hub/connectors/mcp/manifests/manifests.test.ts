@@ -20,12 +20,13 @@ describe('manifestFor', () => {
 
   it('every listed manifest\'s review is well formed: rules compile, a policy shows only what is hidden, scopes are scope tokens', () => {
     for (const m of [...MANIFESTS, ...FIXTURE_MANIFESTS]) {
-      for (const rules of Object.values(m.rules ?? {})) for (const p of Object.values(rules)) expect(() => new RegExp(p)).not.toThrow()
+      const ruleSets = [m.rules ?? {}, ...Object.values(m.policies ?? {}).map(p => p.rules ?? {})]
+      for (const set of ruleSets) for (const rules of Object.values(set)) for (const r of Object.values(rules)) expect(() => new RegExp(typeof r === 'string' ? r : r.pattern)).not.toThrow()
       for (const policy of Object.values(m.policies ?? {})) for (const n of policy.shows) expect(m.hidden ?? []).toContain(n)
       for (const s of [...(m.scopes ?? []), ...Object.values(m.policies ?? {}).flatMap(p => p.scopes)]) expect(s).toMatch(/^[\x21\x23-\x5b\x5d-\x7e]{1,200}$/)
       if (m.resource !== undefined) expect(HTTPS_ADDRESS.test(m.resource)).toBe(true)
       // A fixed argument is never also a rule's: the hub sets it, so a rule on it would only test the hub's own value.
-      for (const [tool, args] of Object.entries(m.fixed ?? {})) for (const k of Object.keys(args)) expect(Object.hasOwn(m.rules?.[tool] ?? {}, k)).toBe(false)
+      for (const [tool, args] of Object.entries(m.fixed ?? {})) for (const k of Object.keys(args)) for (const set of ruleSets) expect(Object.hasOwn(set[tool] ?? {}, k)).toBe(false)
     }
   })
 

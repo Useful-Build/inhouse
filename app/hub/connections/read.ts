@@ -36,6 +36,7 @@ import { CONNECTION_TOO_LARGE, MAX_RESULT_BYTES, type ConnectionReadAnswer, type
 import type { ConnectionGatewayDeps } from './gateway'
 import type { ObjectOpContext } from './hooks'
 import { callable, callFresh } from './snapshot'
+import { shownNow } from './defaults'
 import { cutConnectionAnswer } from '../registry/cut'
 import { DEADLINE_MS, MAX_READ_BYTES } from '../codemode/caps'
 import { WriteToolInfoSchema } from '../index/schemas'
@@ -77,7 +78,7 @@ export function slugOfName(name: string): string | null {
 
 /** Inside the object: the record's listable read tools (no upstream request). */
 export async function readToolsOp(ctx: ObjectOpContext): Promise<HubResult<ReadSet>> {
-  const r = ctx.read()
+  const r = await shownNow(ctx)
   return r ? ok(readToolsOf(r)) : err('unknown_tool')
 }
 
@@ -102,7 +103,7 @@ export async function readCallOp(ctx: ObjectOpContext, raw: unknown): Promise<Co
   const parsed = ReadCallSchema.safeParse(raw)
   if (!parsed.success) return err('invalid_args', 'req')
   const { hubName, args, trustedOnly, budget } = parsed.data
-  const r = ctx.read()
+  const r = await shownNow(ctx)
   if (!r) return err('unknown_tool')
   const tool = r.tools.find(t => t.hubName === hubName)
   if (!tool || !readToolsOf(r).tools.some(t => t.hubName === hubName)) return err('unknown_tool', hubName)

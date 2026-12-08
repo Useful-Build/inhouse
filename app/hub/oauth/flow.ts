@@ -685,15 +685,21 @@ export async function completeSignIn(host: ReturnHost, item: ConnectionSignInIte
   // E3 & E4: absent/null scope means it granted what was asked; comma-separated scopes were normalised in normalise.ts.
   const granted = tokens.scope === undefined ? item.scopes : parseGrantedScopes(tokens.scope)
   if (!item.scopes.every(s => granted.includes(s))) return drop(err('scope_mismatch'))
+  // A reviewed server whose manifest pins the scopes asked (they are `item.scopes`, manifests/index.ts `scopesOf`) is
+  // held to exactly them: a grant that carries more (a DM's `im:history`, a scope a policy since turned off asked) is
+  // refused and revoked, never stored.
+  const manifest = manifestFor(r0.binding.destinations!.mcp, await loadManifests())
+  if (manifest?.scopes !== undefined && granted.some(s => !item.scopes.includes(s))) return drop(err('scope_mismatch'))
 
   // The connection check with the staged token, while the record still holds the sign-in's generation.
   const endpoint = endpointWithSettings(r0.binding.destinations!.mcp, r0.binding.settings)
   if (endpoint === null) return drop(refuse('settings_invalid'))
   const staged = async (): Promise<Listing> => {
-    const out = await sdkListTools({ upstream: mcpUpstream(host.send, 'access_token', still), now: host.now, eras: new EraCache(), ...(host.timeoutMs !== undefined ? { timeoutMs: host.timeoutMs } : {}) }, { endpoint: r0.binding.destinations!.mcp, generation: item.generation, credential: bearer(tokens.access_token) })
+    // A server the review pins to the 2025 protocol is never probed here, with or without the token (connections/call.ts).
+    const out = await sdkListTools({ upstream: mcpUpstream(host.send, 'access_token', still), now: host.now, eras: new EraCache(), ...(host.timeoutMs !== undefined ? { timeoutMs: host.timeoutMs } : {}) }, { endpoint: r0.binding.destinations!.mcp, generation: item.generation, credential: bearer(tokens.access_token) }, manifest?.era === 'legacy' ? { era: 'legacy' } : {})
     return still() ? listingOfSdk(out) : { ok: false, passthrough: { code: 'connect_stale', message: 'connect stale' } }
   }
-  const checked = await runCheck({ path: 'signin', withCredential: staged, withoutCredential: () => anonymousListing(host.anonymous, endpoint, { now: host.now, ...(host.timeoutMs !== undefined ? { timeoutMs: host.timeoutMs } : {}) }) })
+  const checked = await runCheck({ path: 'signin', withCredential: staged, withoutCredential: () => anonymousListing(host.anonymous, endpoint, { now: host.now, ...(host.timeoutMs !== undefined ? { timeoutMs: host.timeoutMs } : {}), ...(manifest?.era === 'legacy' ? { era: 'legacy' as const } : {}) }) })
   if (!checked.ok) return drop(checked)
 
   const login: SealedLogin = {

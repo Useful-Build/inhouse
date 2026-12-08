@@ -30,9 +30,9 @@ import { MCP_READ_TIMEOUT_MS, MCP_TIMEOUT_MS } from '../oauth/http'
 import type { ObjectOpContext } from './hooks'
 import type { CallResult, ConnectionCallRequest } from './call'
 import { confirmedCount, hiddenNow, isWriteMode, withSnapshot, type ConnectionRecord, type ConnectionToolRecord } from './record'
-import { loadManifests, withoutFixed } from '../connectors/mcp/manifests/index'
+import { hiddenTools, loadManifests, withoutFixed } from '../connectors/mcp/manifests/index'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
-import { classOf, manifestOf, startsOf } from './defaults'
+import { classOf, manifestOf, shownOf, startsOf } from './defaults'
 
 /** The admission bounds. */
 export const TOOL_BOUNDS = {
@@ -516,11 +516,17 @@ export function toolsOf(r: ConnectionRecord, manifest: McpManifest | null): Conn
 
 // ---------- the operations inside the connection's object (hooks.ts objectOps) ----------
 
-/** Route 168 (inside the object): refreshed first when stale, then the stored snapshot. */
+/**
+ * Route 168 (inside the object): refreshed first when stale, then the stored snapshot, less the tools the manifest
+ * hides under the policies on now (a tool stored while a policy showed it is gone the moment the policy is off).
+ */
 export async function snapshotToolsOp(ctx: ObjectOpContext): Promise<HubResult<ConnectionTools>> {
   const manifests = await loadManifests()
+  const policies = (await ctx.policies?.()) ?? []
   const { record: r } = await refreshIfStale(ctx, { forRead: true })
-  return r ? ok(toolsOf(r, manifestOf(r, manifests))) : err('unknown_tool')
+  if (!r) return err('unknown_tool')
+  const manifest = manifestOf(r, manifests)
+  return ok(toolsOf(shownOf(r, hiddenTools(manifest, policies)), manifest))
 }
 
 const ConfirmOpSchema = z.strictObject({
@@ -532,13 +538,14 @@ const ConfirmOpSchema = z.strictObject({
 export type ConfirmOp = z.infer<typeof ConfirmOpSchema>
 
 /** The confirm applied to a record, or why it's refused. Pure: it runs inside the commit. `manifest`: the record's (defaults.ts `manifestOf`). */
-export function confirmed(r: ConnectionRecord, req: ConfirmOp, manifest: McpManifest | null): { ok: true; record: ConnectionRecord } | { ok: false; code: HubErrorCode; detail: string } {
+export function confirmed(r: ConnectionRecord, req: ConfirmOp, manifest: McpManifest | null, hiddenNow: ReadonlySet<string> = new Set()): { ok: true; record: ConnectionRecord } | { ok: false; code: HubErrorCode; detail: string } {
   if (req.generation !== r.generation) return { ok: false, code: 'connect_stale', detail: 'generation' }
   if (req.ifRev !== r.policyRev) return { ok: false, code: 'connect_stale', detail: 'rev' }
   const asked = new Map(req.tools.map(t => [t.name, t] as const))
   for (const t of req.tools) {
     const held = r.tools.find(x => x.name === t.name)
-    if (!held) return { ok: false, code: 'invalid_args', detail: 'tool' }
+    // A tool the manifest hides now is listed to no one, so no reviewer saw it.
+    if (!held || hiddenNow.has(t.name)) return { ok: false, code: 'invalid_args', detail: 'tool' }
     // The reviewer saw another definition than the one held now.
     if (held.defHash !== t.defHash) return { ok: false, code: 'connect_stale', detail: 'hash' }
     if (held.hidden === 'gone' || held.hidden === 'rejected') return { ok: false, code: 'invalid_args', detail: `tool_${held.hidden}` }
@@ -568,9 +575,11 @@ export async function confirmToolsOp(ctx: ObjectOpContext, raw: unknown): Promis
   const parsed = ConfirmOpSchema.safeParse(raw)
   if (!parsed.success) return err('invalid_args', 'req')
   const manifests = await loadManifests()
+  const policies = (await ctx.policies?.()) ?? []
   const r = ctx.read()
   if (!r) return err('unknown_tool')
-  const judged = confirmed(r, parsed.data, manifestOf(r, manifests))
+  const manifest = manifestOf(r, manifests)
+  const judged = confirmed(r, parsed.data, manifest, hiddenTools(manifest, policies))
   if (!judged.ok) return err(judged.code, judged.detail)
   const written = ctx.commit({ generation: r.generation, policyRev: r.policyRev, state: r.state }, () => judged.record)
   if (!written) return err('connect_stale', 'moved')
@@ -588,15 +597,16 @@ export type DefaultsOp = z.infer<typeof DefaultsOpSchema>
  * Only on connect, and only on exactly the tools the reviewer saw, each at the hash it saw (a list refresh keeps the
  * revision, so the hashes are what pin the text); then it is one confirm, with the confirm's floor and cap.
  */
-export function withDefaults(r: ConnectionRecord, req: DefaultsOp, manifest: McpManifest | null): { ok: true; record: ConnectionRecord; applied: Omit<DefaultsApplied, 'policyRev'> } | { ok: false; code: HubErrorCode; detail: string } {
+export function withDefaults(r: ConnectionRecord, req: DefaultsOp, manifest: McpManifest | null, hiddenNow: ReadonlySet<string> = new Set()): { ok: true; record: ConnectionRecord; applied: Omit<DefaultsApplied, 'policyRev'> } | { ok: false; code: HubErrorCode; detail: string } {
   if (req.generation !== r.generation) return { ok: false, code: 'connect_stale', detail: 'generation' }
   if (req.ifRev !== r.policyRev) return { ok: false, code: 'connect_stale', detail: 'rev' }
   if (r.tools.some(t => t.confirmedHash !== null)) return { ok: false, code: 'invalid_args', detail: 'confirmed' }
-  const starts = startsOf(r.tools, manifest)
+  // The review saw the tools shown now (snapshot.ts `snapshotToolsOp`), so the defaults are of exactly those.
+  const starts = startsOf(shownOf(r, hiddenNow).tools, manifest)
   // A tool that came or went since the review: the list is read again.
   if (starts.size !== req.tools.length || req.tools.some(t => !starts.has(t.name))) return { ok: false, code: 'connect_stale', detail: 'tools' }
   const tools = req.tools.map(t => ({ ...t, mode: starts.get(t.name)! }))
-  const judged = confirmed(r, { generation: req.generation, ifRev: req.ifRev, tools }, manifest)
+  const judged = confirmed(r, { generation: req.generation, ifRev: req.ifRev, tools }, manifest, hiddenNow)
   if (!judged.ok) return judged
   const count = (mode: string) => tools.filter(t => t.mode === mode).length
   return { ok: true, record: judged.record, applied: { read: count('read'), ask: count('ask'), off: count('off') } }
@@ -607,9 +617,11 @@ export async function applyDefaultsOp(ctx: ObjectOpContext, raw: unknown): Promi
   const parsed = DefaultsOpSchema.safeParse(raw)
   if (!parsed.success) return err('invalid_args', 'req')
   const manifests = await loadManifests()
+  const policies = (await ctx.policies?.()) ?? []
   const r = ctx.read()
   if (!r) return err('unknown_tool')
-  const judged = withDefaults(r, parsed.data, manifestOf(r, manifests))
+  const manifest = manifestOf(r, manifests)
+  const judged = withDefaults(r, parsed.data, manifest, hiddenTools(manifest, policies))
   if (!judged.ok) return err(judged.code, judged.detail)
   const written = ctx.commit({ generation: r.generation, policyRev: r.policyRev, state: r.state }, () => judged.record)
   if (!written) return err('connect_stale', 'moved')

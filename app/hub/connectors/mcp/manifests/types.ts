@@ -14,14 +14,20 @@ export type FixedValue = string | number | boolean | readonly string[]
 /** By the server's tool name: each argument the hub sets on every call of that tool. */
 export type FixedArgs = Readonly<Record<string, Readonly<Record<string, FixedValue>>>>
 
-/** By the server's tool name: each argument that must be a string matching the pattern (whole), or the call is refused. */
-export type ArgRules = Readonly<Record<string, Readonly<Record<string, string>>>>
+/**
+ * One argument's rule: a pattern its string must match whole. A bare pattern also requires the argument; an `optional`
+ * rule holds only when the caller sends it (an argument the tool may leave out, like a file shared to no channel).
+ */
+export type ArgRule = string | { pattern: string; optional: true }
+
+/** By the server's tool name: each argument's rule, or the call is refused. */
+export type ArgRules = Readonly<Record<string, Readonly<Record<string, ArgRule>>>>
 
 /**
- * What a deployment policy turns on (connectors/mcp/manifests/index.ts `enabledPolicies`): more scopes, and tools the
- * manifest hides without it.
+ * What a deployment policy turns on (connectors/mcp/manifests/index.ts `enabledPolicies`): more scopes, tools the
+ * manifest hides without it, and rules that replace the manifest's own for the same tool and argument.
  */
-export type ManifestPolicy = { scopes: readonly string[]; shows: readonly string[] }
+export type ManifestPolicy = { scopes: readonly string[]; shows: readonly string[]; rules?: ArgRules }
 
 export type McpManifest = {
   /** The exact endpoint, as a WHATWG URL's `href`. A second endpoint on the same origin is another server. */
@@ -39,6 +45,12 @@ export type McpManifest = {
   fixed?: FixedArgs
   /** Arguments a call must carry as a matching string (index.ts `ruleRefusal`). */
   rules?: ArgRules
+  /**
+   * A call to any tool of this server may send only the arguments its stored input schema declares (plus its fixed
+   * ones); any other is refused before it leaves (index.ts `argRefusal`), so an argument the review never saw can't
+   * widen a call.
+   */
+  declaredArgsOnly?: true
   /**
    * The resource the server's protected-resource metadata names, when it isn't the endpoint itself (Slack's has no
    * path). Detect and the sign-in hold the metadata to exactly this instead.

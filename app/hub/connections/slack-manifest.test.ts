@@ -8,18 +8,23 @@
 //  4. a DM's or a user's id reaches Slack on a read, or a message goes anywhere but a public channel's id;
 //  5. the send tool starts anything but Ask, another write anything but Off, or a tool the review doesn't name On;
 //  6. a write runs on the switch while it's Ask or Off; an Admin's On doesn't let it run;
-//  7. Slack's era probed with `server/discover` on a call (a 401 there would read as a rejected sign-in).
+//  7. Slack's era probed with `server/discover` on a call or the sign-in's check (a 401 there would read as a rejected sign-in);
+//  8. a grant carrying more than the scopes asked (a DM's `im:history`, a private scope the policy no longer asks) stored;
+//  9. an argument the tool's schema doesn't declare reaches Slack, or a declared channel type other than public;
+// 10. a private channel's `G` id read without `privateSearch`;
+// 11. a tool the policy showed still listed (route 168, the read and write lists) once the policy is off.
 // Each "nothing left" is read from the fake's own request log, with the path that does leave in the same test.
 import { fc, test } from '@fast-check/vitest'
 import type { Tool } from '@modelcontextprotocol/client'
 import { describe, expect, it } from 'vitest'
 import { createMcpUpstream, mintTestCode, SLACK_TEST, type FakeMcpServer } from '../../test/upstreams/mcp/server'
 import type { HubResult } from '../index/contract'
-import { enabledPolicies, hiddenTools, MANIFESTS, manifestFor, ruleRefusal, scopesOf, withFixed, withoutFixed } from '../connectors/mcp/manifests/index'
+import { argRefusal, enabledPolicies, hiddenTools, MANIFESTS, manifestFor, ruleRefusal, scopesOf, withFixed, withoutFixed } from '../connectors/mcp/manifests/index'
 import { SLACK_MANIFEST } from '../connectors/mcp/manifests/slack'
 import type { ConnectionCallRequest } from './call'
 import { prepareConnection } from './gateway'
 import { connectionHooks, objectOps } from './hooks'
+import { READ_TOOLS } from './read'
 import { preparedRecord, type ConnectionRecord } from './record'
 import { readList, withList } from './snapshot'
 import { ConnWorld, firstAdmin, server } from './testing/kit'
@@ -34,10 +39,14 @@ const must = <T>(r: HubResult<T>): T => {
   return r.value
 }
 
-type Connected = { w: ConnWorld; slack: FakeMcpServer; authorize: URL }
+type Connected = { w: ConnWorld; slack: FakeMcpServer; authorize: URL; signedInFrom: number }
+type SignedIn = Omit<Connected, 'authorize'> & { started: { authorizeUrl: string }; done: HubResult<unknown> }
 
-/** Detect, prepare, the brand's own app, sign in, the defaults: Slack connected as an Admin would, by its address. */
-async function connect(policies: readonly string[] = []): Promise<Connected> {
+/**
+ * Detect, prepare, the brand's own app and the sign-in, as an Admin would by Slack's address. `grant`: the scopes Slack
+ * grants, from the ones asked (default: exactly those). `signedInFrom`: the fake's request log once detect is done.
+ */
+async function signIn(policies: readonly string[], grant?: (asked: string[]) => string[]): Promise<SignedIn> {
   const slack = createMcpUpstream('slack')
   // Every tool listed whatever the token holds, so the hub's own filter is what's tested.
   slack.missingScope = 'fail'
@@ -51,13 +60,23 @@ async function connect(policies: readonly string[] = []): Promise<Connected> {
   expect(found.outcome).toBe('signin_needs_app')
   must(await prepareConnection(w.deps(), server, { actor: firstAdmin, slug: 'teamslack', binding: { transport: 'https', path: 'signin', destinations: found.destinations, settings: {} } }))
   must(await w.deps().hooks.setConnectionCredential(ctx, { actor: firstAdmin, accountId: ID, credential: { kind: 'client', clientId: SLACK_TEST.clientId, clientSecret: SLACK_TEST.clientSecret } }))
+  const signedInFrom = slack.requests.length
   const started = must(await w.deps().hooks.startConnectionSignIn(ctx, { actor: firstAdmin, accountId: ID }))
-  const minted = new URL((await mintTestCode(started.authorizeUrl)).callbackUrl)
-  must(await w.core(ID).completeConnect({ state: minted.searchParams.get('state')!, code: minted.searchParams.get('code')!, memberId: firstAdmin.memberId, iss: null }))
+  const asked = new URL(started.authorizeUrl).searchParams.get('scope')!.split(' ')
+  const minted = new URL((await mintTestCode(started.authorizeUrl, grant ? { scope: grant(asked) } : {})).callbackUrl)
+  const done = await w.core(ID).completeConnect({ state: minted.searchParams.get('state')!, code: minted.searchParams.get('code')!, memberId: firstAdmin.memberId, iss: null })
+  return { w, slack, started, done, signedInFrom }
+}
+
+/** Signed in, then the defaults: Slack connected as an Admin would, by its address. */
+async function connect(policies: readonly string[] = []): Promise<Connected> {
+  const { w, slack, started, done, signedInFrom } = await signIn(policies)
+  must(done)
+  const ctx = { deps: w.deps() }
   const tools = must(await w.deps().hooks.listConnectionTools(ctx, { actor: firstAdmin, accountId: ID }))
   const seen = tools.tools.filter(t => t.hidden === null).map(t => ({ name: t.name, defHash: t.defHash }))
   must(await w.deps().hooks.applyConnectionDefaults(ctx, { actor: firstAdmin, accountId: ID, generation: tools.generation, ifRev: tools.policyRev, tools: seen }))
-  return { w, slack, authorize: new URL(started.authorizeUrl) }
+  return { w, slack, authorize: new URL(started.authorizeUrl), signedInFrom }
 }
 
 const record = (w: ConnWorld) => w.raw(ID) as ConnectionRecord
@@ -127,23 +146,52 @@ describe('the manifest', () => {
     },
   )
 
-  test.prop([fc.constantFrom('slack_read_channel', 'slack_read_thread', 'slack_list_channel_members'), fc.string({ maxLength: 24 })])(
-    'a read\'s channel id is a channel\'s, never a DM\'s or a user\'s',
-    (tool, id) => {
-      const refused = ruleRefusal(SLACK_MANIFEST, tool, { channel_id: id }) !== null
-      expect(refused).toBe(!/^[CG][A-Z0-9]{2,20}$/.test(id))
+  test.prop([fc.constantFrom('slack_read_channel', 'slack_read_thread', 'slack_list_channel_members'), fc.constantFrom(...POLICY_SETS), fc.oneof(fc.string({ maxLength: 24 }), fc.stringMatching(/^[CDGUW][A-Z0-9]{2,20}$/))])(
+    'a read\'s channel id is a public channel\'s, a private `G` only under `privateSearch`, never a DM\'s or a user\'s',
+    (tool, policies, id) => {
+      const refused = ruleRefusal(SLACK_MANIFEST, tool, { channel_id: id }, policies) !== null
+      expect(refused).toBe(!(policies.length > 0 ? /^[CG][A-Z0-9]{2,20}$/ : /^C[A-Z0-9]{2,20}$/).test(id))
     },
   )
 
-  it('a message goes to a public channel\'s id only: a DM, a user, a private channel, a missing or odd id is refused', () => {
-    for (const tool of ['slack_send_message', 'slack_schedule_message']) {
-      expect(ruleRefusal(SLACK_MANIFEST, tool, { channel_id: 'C0TEST00001', message: 'hi' }), tool).toBeNull()
-      for (const id of ['D0TEST00001', 'U0TEST00001', 'W0TEST00001', 'G0TEST00001', 'C0TEST00001 ', 'c0test00001', '', 42, null]) {
-        expect(ruleRefusal(SLACK_MANIFEST, tool, { channel_id: id, message: 'hi' }), `${tool} ${String(id)}`).toBe('channel_id')
+  it('every write that names a channel names a public one: a DM, a user, a private channel, a missing or odd id is refused', () => {
+    const odd = ['D0TEST00001', 'U0TEST00001', 'W0TEST00001', 'G0TEST00001', 'C0TEST00001 ', 'c0test00001', '', 42, null]
+    for (const p of POLICY_SETS) {
+      for (const tool of ['slack_send_message', 'slack_schedule_message', 'slack_send_message_draft', 'slack_add_reaction']) {
+        expect(ruleRefusal(SLACK_MANIFEST, tool, { channel_id: 'C0TEST00001', message: 'hi' }, p), tool).toBeNull()
+        for (const id of odd) expect(ruleRefusal(SLACK_MANIFEST, tool, { channel_id: id, message: 'hi' }, p), `${tool} ${String(id)}`).toBe('channel_id')
+        expect(ruleRefusal(SLACK_MANIFEST, tool, { message: 'hi' }, p)).toBe('channel_id')
       }
-      expect(ruleRefusal(SLACK_MANIFEST, tool, { message: 'hi' })).toBe('channel_id')
+      // A file is shared to a channel only when one is named, so the upload may name none; one it names is public.
+      for (const tool of ['slack_get_file_upload_url', 'slack_complete_file_upload']) {
+        expect(ruleRefusal(SLACK_MANIFEST, tool, { file_id: 'F0TEST0001' }, p), tool).toBeNull()
+        expect(ruleRefusal(SLACK_MANIFEST, tool, { file_id: 'F0TEST0001', channel_id: 'C0TEST00001' }, p), tool).toBeNull()
+        for (const id of odd) expect(ruleRefusal(SLACK_MANIFEST, tool, { file_id: 'F0TEST0001', channel_id: id }, p), `${tool} ${String(id)}`).toBe('channel_id')
+      }
     }
   })
+
+  test.prop([fc.constantFrom(...POLICY_SETS), fc.string({ maxLength: 40 })])(
+    'the public search takes a channel type only if it is exactly public',
+    (policies, v) => {
+      expect(ruleRefusal(SLACK_MANIFEST, 'slack_search_public', { keywords: ['x'] }, policies)).toBeNull()
+      expect(ruleRefusal(SLACK_MANIFEST, 'slack_search_public', { keywords: ['x'], channel_types: v }, policies)).toBe(v === 'public_channel' ? null : 'channel_types')
+    },
+  )
+
+  test.prop([fc.dictionary(fc.string({ maxLength: 12 }), fc.jsonValue({ maxDepth: 1 }), { maxKeys: 6 })])(
+    'a call sends only the arguments the tool\'s stored schema declares, or its fixed ones',
+    args => {
+      const schema = { type: 'object', properties: { keywords: {}, limit: {} } }
+      const declared = (k: string) => k === 'keywords' || k === 'limit' || k === 'response_format'
+      const first = Object.keys(args).find(k => !declared(k)) ?? null
+      expect(argRefusal(SLACK_MANIFEST, 'slack_search_public', args, schema)).toBe(first)
+      // No `properties` object declares nothing; a manifest that doesn't hold calls to them (or none) refuses nothing.
+      expect(argRefusal(SLACK_MANIFEST, 'slack_read_user_profile', args, { type: 'object' })).toBe(Object.keys(args)[0] ?? null)
+      expect(argRefusal(null, 'slack_search_public', args, schema)).toBeNull()
+      expect(argRefusal({ ...SLACK_MANIFEST, declaredArgsOnly: undefined }, 'slack_search_public', args, schema)).toBeNull()
+    },
+  )
 
   it('the schema the model reads leaves out the fixed arguments; the hash is of Slack\'s own', async () => {
     const schema = { type: 'object', properties: { channel_id: { type: 'string' }, limit: { type: 'number' }, response_format: { type: 'string' } }, required: ['channel_id', 'response_format'] }
@@ -279,4 +327,75 @@ describe('Slack connected on the runtime model', () => {
     expect(rpcs).toContain('tools/list')
     expect(rpcs).not.toContain('server/discover')
   })
+
+  it('the sign-in\'s own check runs Slack\'s 2025 handshake and never probes its era either', async () => {
+    const { slack, signedInFrom } = await connect([])
+    const rpcs = slack.requests.slice(signedInFrom).filter(e => e.host === 'mcp.slack.com').map(e => e.rpc)
+    expect(rpcs).toContain('initialize')
+    expect(rpcs).toContain('tools/list')
+    expect(rpcs).not.toContain('server/discover')
+  })
+
+  it('a grant with any scope past the ones asked is refused, never stored or used: a DM\'s, or a private one the policy no longer asks', async () => {
+    for (const extra of ['im:history', 'mpim:history', 'search:read.im', 'groups:history', 'files:read']) {
+      const { w, slack, done } = await signIn([], asked => [...asked, extra])
+      expect(done, extra).toMatchObject({ ok: false, error: { code: 'scope_mismatch' } })
+      expect(record(w).state, extra).toBe('waiting_signin')
+      // Nothing was listed or called with it.
+      expect(slack.requests.filter(e => e.rpc === 'tools/list' || e.rpc === 'tools/call'), extra).toEqual([])
+    }
+    // Exactly what was asked, in any order: stored.
+    const { w, done } = await signIn(['privateSearch'], asked => [...asked].reverse())
+    must(done)
+    expect(record(w).state).not.toBe('signin_pending')
+  })
+
+  it('an argument the tool doesn\'t declare, or a channel type other than public, never reaches Slack', async () => {
+    const { w, slack } = await connect([])
+    for (const args of [{ keywords: ['kestrel'], channel_types: 'im' }, { keywords: ['kestrel'], channel_types: 'public_channel,im' }, { keywords: ['kestrel'], include_dms: true }, { keywords: ['kestrel'], query: 'in:@someone' }]) {
+      expect(await read(w, 'slack_search_public', args), JSON.stringify(args)).toMatchObject({ ok: false, error: { code: 'invalid_args' }, sent: 'no' })
+    }
+    expect(reached(slack, 'slack_search_public')).toEqual([])
+    must(await read(w, 'slack_search_public', { keywords: ['kestrel'], channel_types: 'public_channel', limit: 5 }))
+    expect(reached(slack, 'slack_search_public')).toHaveLength(1)
+    // A write too, whatever lets it out: an undeclared argument is refused before the mode is even asked.
+    const msg = { channel_id: 'C0TEST00001', message: 'hi', as_user: 'U0TEST0001' }
+    expect(codeOf(await write(w, 'slack_send_message', msg, 'approval'))).toBe('invalid_args')
+    expect(reached(slack, 'slack_send_message')).toEqual([])
+  })
+
+  it('a private channel\'s `G` id is read only under `privateSearch`', async () => {
+    const off = await connect([])
+    expect(await read(off.w, 'slack_read_channel', { channel_id: 'G0TEST0001' })).toMatchObject({ ok: false, error: { code: 'invalid_args' }, sent: 'no' })
+    expect(reached(off.slack, 'slack_read_channel')).toEqual([])
+    const on = await connect(['privateSearch'])
+    must(await read(on.w, 'slack_read_channel', { channel_id: 'G0TEST0001' }))
+    expect(reached(on.slack, 'slack_read_channel')).toHaveLength(1)
+    // The policy goes off: the same read is refused at once.
+    on.w.policies = []
+    expect(codeOf(await read(on.w, 'slack_read_channel', { channel_id: 'G0TEST0001' }))).toBe('invalid_args')
+    expect(reached(on.slack, 'slack_read_channel')).toHaveLength(1)
+  })
+
+  it('a tool the policy showed leaves route 168, the read list and the confirm at once when the policy goes off', async () => {
+    const { w } = await connect(['privateSearch'])
+    const ctx = { deps: w.deps() }
+    const names168 = async () => must(await w.deps().hooks.listConnectionTools(ctx, { actor: firstAdmin, accountId: ID })).tools.map(t => t.name)
+    const reads = async () => (must(await w.deps().object(ID).connectionOp(ID, READ_TOOLS, {})) as { tools: { hubName: string }[] }).tools.map(t => t.hubName)
+    expect(await names168()).toContain('slack_search_public_and_private')
+    expect(await reads()).toContain('teamslack_slack_search_public_and_private')
+    const listsBefore = record(w).list
+    w.policies = []
+    expect(await names168()).not.toContain('slack_search_public_and_private')
+    expect(await reads()).not.toContain('teamslack_slack_search_public_and_private')
+    expect(await reads()).toContain('teamslack_slack_search_public')
+    // Nothing was listed again to get there: the stored snapshot still holds it, the projection hides it.
+    expect(record(w).list).toEqual(listsBefore)
+    expect(record(w).tools.map(t => t.name)).toContain('slack_search_public_and_private')
+    const r = record(w)
+    const t = r.tools.find(x => x.name === 'slack_search_public_and_private')!
+    const res = await w.deps().hooks.confirmConnectionTools(ctx, { actor: firstAdmin, accountId: ID, generation: r.generation, ifRev: r.policyRev, tools: [{ name: t.name, defHash: t.defHash, mode: 'read' }] })
+    expect(res).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
+  })
+
 })

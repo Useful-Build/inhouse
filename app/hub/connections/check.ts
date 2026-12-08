@@ -24,6 +24,7 @@ import type { ConnectReason } from './reasons'
 import { refuse } from './refusal'
 import type { GuardedSend } from './send'
 import { endpointWithSettings } from './settings'
+import { loadManifests, manifestFor } from '../connectors/mcp/manifests/index'
 
 /**
  * One list's result, as the check reads it. `refused`: the server turned the request away for want of a credential (a
@@ -137,12 +138,13 @@ export async function checkGateOp(ctx: ObjectOpContext): Promise<HubResult<{ rea
   return r.paused ? err('paused') : ok({ ready: true })
 }
 
-export type CheckOptions = { now?: () => number; timeoutMs?: number }
+/** `era`: a server the review pins to the 2025 protocol (manifests/types.ts `era`), never probed with `server/discover`. */
+export type CheckOptions = { now?: () => number; timeoutMs?: number; era?: 'legacy' }
 
 /** A list with no credential, from a fresh client with no session and no era cache, through the sender with no binding. */
 export async function anonymousListing(send: GuardedSend, endpoint: string, opts: CheckOptions = {}): Promise<Listing> {
   const deps = { upstream: upstreamOver(send), now: opts.now ?? Date.now, eras: new EraCache(), ...(opts.timeoutMs !== undefined ? { timeoutMs: opts.timeoutMs } : {}) }
-  const out = await sdkListTools(deps, { endpoint, generation: 0, credential: null })
+  const out = await sdkListTools(deps, { endpoint, generation: 0, credential: null }, opts.era !== undefined ? { era: opts.era } : {})
   return listingOfSdk(out)
 }
 
@@ -173,7 +175,8 @@ export async function checkConnection(ctx: MethodHookContext, req: { accountId: 
     const gate = await settledAnswer(object.connectionOp(req.accountId, 'checkGate', {}))
     if (!gate.ok) return gate
   }
-  const anonymous = () => anonymousListing(ctx.deps.send, endpoint, opts)
+  const era = manifestFor(view.destinations.mcp, await loadManifests())?.era
+  const anonymous = () => anonymousListing(ctx.deps.send, endpoint, { ...opts, ...(era !== undefined ? { era } : {}) })
   const credentialed = async (): Promise<Listing> => {
     const op = await settledAnswer(object.connectionOp(req.accountId, 'checkList', {}))
     if (op.ok) return { ok: true, listed: (op.value as { listed: number }).listed }
