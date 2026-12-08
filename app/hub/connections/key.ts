@@ -5,9 +5,8 @@
 // - The record holds where the key goes (`binding.key`, confirmed at prepare), never the key in the clear: the key is one
 //   sealed envelope under field `key`. It is written once, whole, by one synchronous commit, and never read back: no
 //   method, route, log line, audit line or error carries it (a refusal is a fixed code or a listed reason).
-// - Checked before it is saved (connections/check.ts `runCheck`): a list with the candidate key, then the same list
-//   with no credential, which must be refused. A key the server turns away is `connect_refused: credential_rejected` and
-//   nothing is written. A replacement is the same: the key in use stays until the new one's own check has passed, and it
+// - Checked before it is saved (connections/check.ts `runCheck`): a list with the candidate key. A key the server turns
+//   away is `connect_refused: credential_rejected` and nothing is written. A replacement is the same: the key in use stays until the new one's own check has passed, and it
 //   is saved only while the record is still the one the check read (generation, policy revision, state). Saved: a new
 //   generation, `needs_review`, so the tools are confirmed again, as after a new sign-in.
 // - A key goes only to `mcp`, the binding's one exact endpoint (class `key`, destinations.ts), through the connection's
@@ -47,7 +46,7 @@ import { EraCache, sdkListTools } from '../connectors/mcp/sdk'
 import { mcpUpstream, NO_CLIENTS, storedClients, type StoredClients } from '../oauth/flow'
 import { validCredential, type McpCredential } from '../oauth/http'
 import { changeCode } from './call'
-import { anonymousListing, listingOfSdk, runCheck, type Listing } from './check'
+import { listingOfSdk, runCheck, type Listing } from './check'
 import { validKey } from './connector-gate'
 import type { AfterCallContext, CredentialForContext, MethodHookContext, ObjectOpContext } from './hooks'
 import { ENVELOPE_CT_MAX, withCredential, type ConnectionRecord } from './record'
@@ -196,18 +195,14 @@ async function setKey(ctx: ObjectOpContext, r0: ConnectionRecord, key: string): 
     if (candidate === null) return err('invalid_args', 'key')
     const endpoint = endpointWithSettings(d.mcp, b.settings)
     if (endpoint === null) return refuse('settings_invalid')
-    // Every hop stops once the record moves. Both lists ask the endpoint a call asks (the address with a known server's
+    // Every hop stops once the record moves. The list asks the endpoint a call asks (the address with a known server's
     // `plain_tools` query) through the connection's bound sender: exact, the key class to that one `mcp` address only.
     const send: GuardedSend = req => ctx.endpointSend({ ...req, lastCheck: () => still() && (req.lastCheck?.() ?? true) })
     const withKey = async (): Promise<Listing> => {
       const out = await sdkListTools({ upstream: mcpUpstream(send, 'key', still), now: ctx.now, eras: new EraCache() }, { endpoint, generation: r0.generation, credential: candidate })
       return still() ? listingOfSdk(out) : staleListing
     }
-    const withoutKey = async (): Promise<Listing> => {
-      const out = await anonymousListing(send, endpoint, { now: ctx.now })
-      return still() ? out : staleListing
-    }
-    checked = await runCheck({ path: 'key', withCredential: withKey, withoutCredential: withoutKey })
+    checked = await runCheck(withKey)
   }
   if (!checked.ok) return checked
   if (!still()) return err('connect_stale')
