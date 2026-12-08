@@ -48,6 +48,8 @@ export const FILE_REFUSAL = {
 export const RATE_LIMITED = 'rate_limited' satisfies AgentErrorCode
 /** The query parameter the sign-in callback puts a failure's code in (`/tools/slack?connect_error=<code>`), kept here so no snake_case string is in src/ (check-icons). */
 export const CONNECT_ERROR_PARAM = 'connect_error'
+/** Beside it, a `connect_refused` sign-in's reason from the fixed list (shared/connect-reasons.ts), when the hub named one. */
+export const CONNECT_REASON_PARAM = 'connect_reason'
 /**
  * The refusal the connect screens tell apart (route 160 to 169): a route landed before the package that fills it. Apart
  * from REASON for the reason NOTIFY_REASON gives above (the entry never reads them).

@@ -1,7 +1,7 @@
 // Where the sign-in at a tool sends the browser back to: `/tools/<connector>?connected=1`,
 // `/tools/<connector>?connect_error=<code>`, or `/tools?connect_error=<code>` when the account isn't known. The page
 // says what happened from a closed list of lines, never from the address's text, and then drops the query.
-import { CONNECT_ERROR_PARAM } from '../../../shared/contract/error-codes'
+import { CONNECT_ERROR_PARAM, CONNECT_REASON_PARAM } from '../../../shared/contract/error-codes'
 
 /** What each code the callback can send says. Any other code gets the last line. */
 const MESSAGE: Record<string, string> = {
@@ -29,7 +29,12 @@ export interface ConnectReturn {
   text: string
   /** The connect worked. */
   ok: boolean
+  /** A failure's code and its reason's code, as they came (the connect page reads them against its fixed lists); null when it worked. */
+  error: { code: string; reason: string | null } | null
 }
+
+/** A code's shape: lower case and underscores. Anything else is dropped before it reaches a page. */
+const CODE = /^[a-z_]{1,40}$/
 
 /** The return an address is, or null when it isn't one (any other path, or none of the two query parameters). */
 export function parseConnectReturn(pathname: string, search: string): ConnectReturn | null {
@@ -37,9 +42,10 @@ export function parseConnectReturn(pathname: string, search: string): ConnectRet
   if (!m) return null
   const q = new URLSearchParams(search)
   const key = m[1] ?? null
-  if (q.get('connected') === '1') return key === null ? null : { key, text: key === 'mcp' ? SIGNED_IN : CONNECTED, ok: true }
+  if (q.get('connected') === '1') return key === null ? null : { key, text: key === 'mcp' ? SIGNED_IN : CONNECTED, ok: true, error: null }
   const code = q.get(CONNECT_ERROR_PARAM)
   if (code === null) return null
   const own = key === 'mcp' && Object.hasOwn(MCP_MESSAGE, code) ? MCP_MESSAGE[code]! : null
-  return { key, text: own ?? (Object.hasOwn(MESSAGE, code) ? MESSAGE[code]! : FALLBACK), ok: false }
+  const reason = q.get(CONNECT_REASON_PARAM)
+  return { key, text: own ?? (Object.hasOwn(MESSAGE, code) ? MESSAGE[code]! : FALLBACK), ok: false, error: { code: CODE.test(code) ? code : 'unknown', reason: reason !== null && CODE.test(reason) ? reason : null } }
 }
