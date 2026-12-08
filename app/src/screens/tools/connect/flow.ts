@@ -2,8 +2,7 @@
 // What a pasted address becomes, what a host names a tool, which step a connection's state is, and what the review sends.
 import type { ConnectionDestinations, ConnectionDetail, ConnectionTool, DetectAnswer } from '../../../agent/types'
 import { CONNECT_REASON_TEXT } from '../../../../shared/connect-reasons'
-import { slugOfName } from '../../../../shared/catalog'
-import { CONNECTION_NAME } from '../../../../shared/contract/connections'
+import { CONNECTION_NAME, slugOfName } from '../../../../shared/catalog'
 export { KNOWN_SERVERS, settingsFor } from './known-servers'
 export type { KnownServer } from './known-servers'
 

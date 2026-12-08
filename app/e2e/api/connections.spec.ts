@@ -102,13 +102,17 @@ test('prepare, read, list on the Tools page, edit and remove: the hub\'s word th
     const after = await call(request, member, 'GET', '/api/tools')
     expect(Object.keys(after.json.details)).not.toContain(id)
     expect(readSql('SELECT name, removed FROM tool_connections WHERE account_id = ?', id)).toEqual([{ name: 'Desk', removed: 'removed' }])
-    // The slug stays taken: the hub refuses it, nothing written.
-    expectError(await call(request, admin, 'POST', '/api/tools/connections', { json: body(slug) }), 400, 'invalid')
+    // The removed name can be prepared again: a new connection at a later generation, with this prepare's words.
+    const again = await prepare(request, slug)
+    expect(again).toMatchObject({ id, name: 'Probe desk', state: 'needs_review', trusted: false, list: null })
+    expect(again.generation).toBeGreaterThan(1)
+    expect(readSql('SELECT name, removed FROM tool_connections WHERE account_id = ?', id)).toEqual([{ name: 'Probe desk', removed: null }])
 
     expect(linesFor(mark, id).map(l => [l.action, l.actor_id, JSON.parse(l.args_json)])).toEqual([
       ['connection.prepared', adminId, { accountId: id, transport: 'https', path: 'none', generation: 1 }],
       ['connection.changed', adminId, { accountId: id, changed: ['name'] }],
       ['connection.removed', adminId, { accountId: id, revoked: true }],
+      ['connection.prepared', adminId, { accountId: id, transport: 'https', path: 'none', generation: again.generation }],
     ])
   } finally {
     await remove(request, id)
@@ -249,7 +253,6 @@ test('a Member is refused on every step: the ladder, a read included, the creden
       ['POST', `/api/tools/connections/${id}/signin/start`, {}],
       ['PUT', `/api/tools/connections/${id}/credential`, { kind: 'key', key: HELPDESK_KEY }],
       ['POST', `/api/tools/connections/${id}/check`, {}],
-      ['GET', `/api/tools/connections/${id}/tools`],
       ['PUT', `/api/tools/connections/${id}/tools`, { generation: 1, ifRev: 1, tools: [] }],
       ['DELETE', `/api/tools/connections/${id}`],
       ['PUT', `/api/tools/${id}/paused`, { paused: true }],
@@ -257,6 +260,10 @@ test('a Member is refused on every step: the ladder, a read included, the creden
       ['GET', '/api/connect/callback?code=c&state=s'],
     ]
     for (const [method, path, json] of routes) expectError(await call(request, member, method, path, json === undefined ? {} : { json }), 403, 'forbidden')
+    // The one read a Member makes (row 168): the tools and their permissions, for the tool page's Permissions tab.
+    const tools = await call(request, member, 'GET', `/api/tools/connections/${id}/tools`)
+    expect(tools.status, tools.text).toBe(200)
+    expect(tools.json).toMatchObject({ generation: 1, tools: [] })
     expect(await detail(request, id)).toMatchObject({ state: 'waiting_key' })
     expect(linesFor(mark, id)).toEqual([])
   } finally {
