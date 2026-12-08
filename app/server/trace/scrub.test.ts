@@ -1,7 +1,15 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, test } from 'vitest'
+import { DEEP, doublingRatioAsync } from '../../shared/testing/wall-clock.ts'
 import { scrubDeep, scrubSecrets } from './scrub.ts'
 
 const scrub = (text: string, known: readonly string[] = []): string => scrubSecrets(text, known)
+
+// Vendor-shaped values are joined at run time so the repo's own secret scanning doesn't take a fake key for a real one.
+const k = (...parts: string[]): string => parts.join('')
+const GHP = k('gh', 'p_abcdefghijklmnopqrstuvwxyz0123456789')
+const ANT = k('sk-', 'ant-api03-', 'AbCdEf_123-xyz'.repeat(6), 'Q9wAA')
+const AKIA = k('AKIA', 'IOSFODNN7EXAMPLE')
+const JWT = 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJlLWJ5dGVz'
 
 describe('scrubSecrets: each kind of secret', () => {
   it('replaces Authorization header values, in a header line and in JSON', () => {
@@ -11,40 +19,73 @@ describe('scrubSecrets: each kind of secret', () => {
     expect(scrub('{\\"Authorization\\":\\"Bearer abc123def456ghi\\"}')).toBe('{\\"Authorization\\":\\"[secret:bearer]\\"}')
   })
 
+  it('replaces every Authorization scheme whole, quoted parameters included', () => {
+    const digest = 'Digest username="alice", nonce="dcd98b7102dd2f0e", response="6629fae49393a05397450978507c4ef1"'
+    expect(scrub(`Authorization: ${digest}\nHost: x`)).toBe('Authorization: [secret:bearer]\nHost: x')
+    expect(scrub(JSON.stringify({ log: `Authorization: ${digest}\nHost: x` }))).toBe('{"log":"Authorization: [secret:bearer]\\nHost: x"}')
+    const aws = `AWS4-HMAC-SHA256 Credential=${AKIA}/20130524/us-east-1/s3/aws4_request, SignedHeaders=host, Signature=fe5f80f77d5fa3be`
+    expect(scrub(`Authorization: ${aws}`)).toBe('Authorization: [secret:bearer]')
+    expect(scrub('Authorization: ApiKey abc123')).toBe('Authorization: [secret:bearer]')
+    expect(scrub('Authorization: Basic YTpi')).toBe('Authorization: [secret:bearer]')
+    expect(scrub('Proxy-Authorization: Basic YTpi\ncf-aig-authorization: Bearer short12345')).toBe(
+      'Proxy-Authorization: [secret:bearer]\ncf-aig-authorization: [secret:bearer]',
+    )
+  })
+
   it('replaces a bare Bearer token with digits, in any case', () => {
     expect(scrub('retry with bearer 8f3a9c1d2e4b5a6f7081 failed')).toBe('retry with [secret:bearer] failed')
   })
 
-  it('replaces a JWT, header or not', () => {
-    const jwt = 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJlLWJ5dGVz'
-    expect(scrub(`Cf-Access-Jwt-Assertion: ${jwt}`)).toBe('Cf-Access-Jwt-Assertion: [secret:jwt]')
-    expect(scrub(`token ${jwt}.`)).toBe('token [secret:jwt].')
+  it('replaces a JWT, header or not, and a five-part JWE', () => {
+    expect(scrub(`Cf-Access-Jwt-Assertion: ${JWT}`)).toBe('Cf-Access-Jwt-Assertion: [secret:jwt]')
+    expect(scrub(`token ${JWT}.`)).toBe('token [secret:jwt].')
     expect(scrub('eyJhbGciOiJub25lIn0.eyJzdWIiOiJ4In0.')).toBe('[secret:jwt]')
+    expect(scrub('x eyJhbGciOiJSU0EtT0FFUCJ9.a2V5.aXY.Y2lwaGVydGV4dA.dGFn y')).toBe('x [secret:jwt] y')
+    expect(scrub('x eyJhbGciOiJkaXIiLCJlbmMiOiJBMjU2R0NNIn0..aXY.Y2lwaGVy.dGFn y')).toBe('x [secret:jwt] y')
   })
 
   it('replaces Anthropic keys', () => {
-    expect(scrub('key sk-ant-api03-AbCdEf_123-xyz done')).toBe('key [secret:anthropic] done')
+    expect(scrub(`key ${ANT} done`)).toBe('key [secret:anthropic] done')
   })
 
-  // The vendor prefixes are joined at run time so the repo's own secret scanning doesn't take a fake key for a real one.
   it.each([
-    ['sk-', 'sk-proj-AbCdEfGhIjKlMnOpQrStUv123456'],
-    ['pk-lf-', 'pk-lf-1a2b3c4d-5e6f-7a8b-9c0d-e1f2a3b4c5d6'],
-    ['sk-lf-', 'sk-lf-1a2b3c4d-5e6f-7a8b-9c0d-e1f2a3b4c5d6'],
-    ['ghp_', 'ghp_abcdefghijklmnopqrstuvwxyz0123456789'],
-    ['gho_', 'gho_abcdefghijklmnopqrstuvwxyz0123456789'],
-    ['github_pat_', 'github_pat_11ABCDEFG0abcdefghijkl_mnopqrstuvwxyz0123456789'],
-    ['xox', `${'xo'}xb-1234567890-0987654321-AbCdEfGhIjKlMnOpQrSt`],
-    ['shpat_', `${'shp'}at_0123456789abcdef0123456789abcdef`],
-    ['shpss_', `${'shp'}ss_0123456789abcdef0123456789abcdef`],
-    ['shpca_', `${'shp'}ca_0123456789abcdef0123456789abcdef`],
-    ['AKIA', 'AKIAIOSFODNN7EXAMPLE'],
-    ['AIza', 'AIzaSyA1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q'],
-    ['sk_live_', 'sk_live_51Habcdefghijklmnop'],
-    ['rk_live_', 'rk_live_51Habcdefghijklmnop'],
-  ])('replaces a %s key', (_prefix, key) => {
-    expect(scrub(`token: ${key} (rotated)`)).toBe('token: [secret:api_key] (rotated)')
-    expect(scrub(`GITHUB_TOKEN=${key}`)).toBe('GITHUB_TOKEN=[secret:api_key]')
+    ['sk-', k('sk-', 'proj-AbCdEfGhIjKlMnOpQrStUv123456')],
+    ['pk-lf-', k('pk-', 'lf-1a2b3c4d-5e6f-7a8b-9c0d-e1f2a3b4c5d6')],
+    ['sk-lf-', k('sk-', 'lf-1a2b3c4d-5e6f-7a8b-9c0d-e1f2a3b4c5d6')],
+    ['ghp_', GHP],
+    ['gho_', k('gh', 'o_abcdefghijklmnopqrstuvwxyz0123456789')],
+    ['github_pat_', k('github', '_pat_11ABCDEFG0abcdefghijkl_mnopqrstuvwxyz0123456789')],
+    ['xoxb-', k('xo', 'xb-1234567890-0987654321-AbCdEfGhIjKlMnOpQrSt')],
+    ['xoxe-', k('xo', 'xe-1-My0xLTEyMzQ1Njc4OTAtMTIzNDU2Nzg5')],
+    ['xoxc-', k('xo', 'xc-1234567890-abcdefABCDEF')],
+    ['xapp-', k('xa', 'pp-1-A0123456789-1234567890123-abcdef0123456789')],
+    ['shpat_', k('shp', 'at_0123456789abcdef0123456789abcdef')],
+    ['shpss_', k('shp', 'ss_0123456789abcdef0123456789abcdef')],
+    ['shpca_', k('shp', 'ca_0123456789abcdef0123456789abcdef')],
+    ['shpua_', k('shp', 'ua_0123456789abcdef0123456789abcdef')],
+    ['AKIA', AKIA],
+    ['AIza', k('AI', 'zaSyA1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q')],
+    ['sk_live_', k('sk', '_live_51Habcdefghijklmnop')],
+    ['rk_live_', k('rk', '_live_51Habcdefghijklmnop')],
+    ['sk_test_', k('sk', '_test_51Habcdefghijklmnop')],
+    ['rk_test_', k('rk', '_test_51Habcdefghijklmnop')],
+    ['whsec_', k('wh', 'sec_1234567890abcdef1234567890abcdef')],
+  ])('replaces a %s key, bare or under a credential name', (_prefix, key) => {
+    expect(scrub(`use ${key} (rotated)`)).toBe('use [secret:api_key] (rotated)')
+    expect(scrub(`GITHUB_TOKEN=${key}`)).toBe('GITHUB_TOKEN=[secret:credential]')
+  })
+
+  it.each([
+    ['ya29.', k('ya', '29.a0AfH6SMB_example_token_1234567890')],
+    ['1//', k('1/', '/0gAbCdEfGhIjKlMnOpQrStUv')],
+    ['1\\/\\/', k('1\\/', '\\/0gAbCdEfGhIjKlMnOpQrStUv')],
+    ['GOCSPX-', k('GOC', 'SPX-1234567890abcdefghijklmnopqr')],
+  ])('replaces a Google %s token', (_prefix, token) => {
+    expect(scrub(`got ${token} back`)).toBe('got [secret:oauth] back')
+  })
+
+  it('keeps product slugs that look like a key prefix', () => {
+    expect(scrub('sku sk-blue-cotton-shirt-large and sk-red-wool-hat')).toBe('sku sk-blue-cotton-shirt-large and sk-red-wool-hat')
   })
 
   it('replaces OAuth values in a query string, keeping the names', () => {
@@ -58,29 +99,154 @@ describe('scrubSecrets: each kind of secret', () => {
       'code_verifier=[secret:oauth]&id_token=[secret:oauth]',
     )
     expect(scrub('access_token=ya29.a0AfH6SMB')).toBe('access_token=[secret:oauth]')
+    expect(scrub('ACCESS_TOKEN=abc CLIENT_SECRET=def')).toBe('ACCESS_TOKEN=[secret:oauth] CLIENT_SECRET=[secret:oauth]')
   })
 
-  it('replaces OAuth values in JSON fields, also inside an escaped JSON string', () => {
-    expect(scrub('{"access_token": "ya29.a0AfH6SMB", "expires_in": 3599}')).toBe(
-      '{"access_token": "[secret:oauth]", "expires_in": 3599}',
+  it('replaces `code` and `state` in an OAuth context: a sibling only OAuth uses, an OAuth path, or a random code beside a state', () => {
+    expect(scrub('GET /api/connect/callback?code=abcdef&state=open')).toBe('GET /api/connect/callback?code=[secret:oauth]&state=[secret:oauth]')
+    expect(scrub('/oauth/authorize?state=fulfilled')).toBe('/oauth/authorize?state=[secret:oauth]')
+    expect(scrub('grant_type=authorization_code&code=SUMMERSALE10&redirect_uri=https%3A%2F%2Fa.example%2Fcb')).toBe(
+      'grant_type=authorization_code&code=[secret:oauth]&redirect_uri=https%3A%2F%2Fa.example%2Fcb',
     )
+    expect(scrub('{"client_id":"app","code":"California"}')).toBe('{"client_id":"app","code":"[secret:oauth]"}')
+    expect(scrub('{\\"code\\":\\"4/0AfJohXn_abcd\\",\\"state\\":\\"open\\"}')).toBe('{\\"code\\":\\"[secret:oauth]\\",\\"state\\":\\"[secret:oauth]\\"}')
+    // The context is the one query string or object: an OAuth sibling elsewhere in the text doesn't count.
+    expect(scrub('{"client_id":"app"} and {"code":"ACCESS_DENIED"}')).toBe('{"client_id":"app"} and {"code":"ACCESS_DENIED"}')
+    expect(scrub('/oauth/callback?x=1 then /orders?state=fulfilled')).toBe('/oauth/callback?x=1 then /orders?state=fulfilled')
+  })
+
+  it.each([
+    '{"code":"ACCESS_DENIED"}',
+    '{"errors":[{"message":"Access denied","extensions":{"code":"ACCESS_DENIED"}}]}',
+    '{"code":"invalid_grant","error_description":"Bad"}',
+    '{"code":"ECONNRESET"}',
+    '{"code":"SUMMERSALE10"}',
+    '{"discount_code":{"code":"SUMMERSALE10"}}',
+    '{"code":"rate_limit_exceeded"}',
+    '{"code":"const x = 1 + 2; return x;"}',
+    '{"state":"California"}',
+    '{"state":"CANCELLED"}',
+    '{"state":"processing"}',
+    'GET /orders?state=fulfilled&limit=50',
+    'GET /orders?code=SUMMERSALE10&state=open',
+    'code: XYZ123ABC and state: pending',
+  ])('keeps the business `code` or `state` in %j', (text) => {
+    expect(scrub(text)).toBe(text)
+  })
+
+  it('replaces OAuth values in JSON fields, also inside an escaped JSON string and with escaped slashes', () => {
+    expect(scrub('{"access_token": "ya29.a0AfH6SMB", "expires_in": 3599}')).toBe('{"access_token": "[secret:oauth]", "expires_in": 3599}')
     expect(scrub('{"result":"{\\"refresh_token\\":\\"1//0gAbCdEf\\",\\"ok\\":true}"}')).toBe(
       '{"result":"{\\"refresh_token\\":\\"[secret:oauth]\\",\\"ok\\":true}"}',
     )
-    expect(scrub('{"code":"4/0AfJohXn_abcd","note":"x"}')).toBe('{"code":"[secret:oauth]","note":"x"}')
+    expect(scrub('{"refresh_token":"1\\/\\/0gAbCdEf1234567890","ok":true}')).toBe('{"refresh_token":"[secret:oauth]","ok":true}')
+    expect(scrub('{"access_token":"a\\u002fbcdefghijklmnop"}')).toBe('{"access_token":"[secret:oauth]"}')
+    expect(scrub('{"code":"4\\/0AfJohXn_abcd123456","client_id":"x"}')).toBe('{"code":"[secret:oauth]","client_id":"x"}')
+    expect(scrub('{"accessToken":"a","refreshToken":"b","clientSecret":"c"}')).toBe(
+      '{"accessToken":"[secret:oauth]","refreshToken":"[secret:oauth]","clientSecret":"[secret:oauth]"}',
+    )
+  })
+
+  it('replaces the value of any field or parameter named like a credential', () => {
+    expect(scrub('token=abc&api_key=xyz&password=hunter2.')).toBe('token=[secret:credential]&api_key=[secret:credential]&password=[secret:credential].')
+    expect(scrub('X-Shopify-Access-Token: shpabc123\nx-api-key: abcdef123')).toBe('X-Shopify-Access-Token: [secret:credential]\nx-api-key: [secret:credential]')
+    expect(scrub('aws_secret_access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY')).toBe('aws_secret_access_key = [secret:credential]')
+    expect(scrub('{"SecretAccessKey": "wJalrXUtnFEMI", "AccessKeyId": "x"}')).toBe('{"SecretAccessKey": "[secret:credential]", "AccessKeyId": "x"}')
+    expect(scrub("{'password': 'p\\'w', 'user': 'a'}")).toBe("{'password': '[secret:credential]', 'user': 'a'}")
+    expect(scrub('user[password]=hunter2&--db-password=pw1234')).toBe('user[password]=[secret:credential]&--db-password=[secret:credential]')
+    expect(scrub('{"private_key":"x","webhookSecret":"y","session-token":"z","passwd":"w"}')).toBe(
+      '{"private_key":"[secret:credential]","webhookSecret":"[secret:credential]","session-token":"[secret:credential]","passwd":"[secret:credential]"}',
+    )
+  })
+
+  it('keeps counts and cursors that are named like a token, and prose after a credential name', () => {
+    const text = 'max_tokens=1024 {"max_tokens":1024,"input_tokens":12,"tokens_used":5,"token_count":3,"next_page_token":"abc"}'
+    expect(scrub(text)).toBe(text)
+    expect(scrub('Authorization: required. password: required, token: missing')).toBe('Authorization: required. password: required, token: missing')
+    expect(scrub('{"password":null,"token":true,"api_key":""}')).toBe('{"password":null,"token":true,"api_key":""}')
+  })
+
+  it('replaces Cookie and Set-Cookie values', () => {
+    expect(scrub('Cookie: sid=abc123; csrftoken=xyz\nSet-Cookie: id=a3fWa; Secure; HttpOnly\nHost: x')).toBe(
+      'Cookie: [secret:cookie]\nSet-Cookie: [secret:cookie]\nHost: x',
+    )
+    expect(scrub('{"set-cookie":"id=a3fWa"}')).toBe('{"set-cookie":"[secret:cookie]"}')
+  })
+
+  it('replaces the password in a URL, keeping the user and host', () => {
+    expect(scrub('postgres://admin:Pa55word@db.example.com/x')).toBe('postgres://admin:[secret:credential]@db.example.com/x')
+    expect(scrub('https://u:p%40ss@h.example.com and https:\\/\\/u:pw12@h')).toBe(
+      'https://u:[secret:credential]@h.example.com and https:\\/\\/u:[secret:credential]@h',
+    )
+    expect(scrub('http://localhost:8080/path and mailto:a@b.c')).toBe('http://localhost:8080/path and mailto:a@b.c')
   })
 
   it('replaces a PEM private key, whole, escaped newlines included, and a truncated one', () => {
     const pem = '-----BEGIN RSA PRIVATE KEY-----\nMIIEpAIBAAKCAQEA7vbq\nabc+/=\n-----END RSA PRIVATE KEY-----'
     expect(scrub(`before\n${pem}\nafter`)).toBe('before\n[secret:private_key]\nafter')
     expect(scrub(JSON.stringify({ key: pem }))).toBe('{"key":"[secret:private_key]"}')
+    expect(scrub(encodeURIComponent(pem))).toBe('[secret:private_key]')
     expect(scrub('-----BEGIN PRIVATE KEY-----\\nMIIEvQIBADANBgkq\\nAbC')).toBe('[secret:private_key]')
   })
 
-  it('replaces an exact known value, raw or percent-encoded, wherever it appears', () => {
+  it('reads a key joined into one line by spaces whole, but stops a truncated one at its first space', () => {
+    const joined = '-----BEGIN PRIVATE KEY----- MIIEvQIBADANBgkq AbCdEf== -----END PRIVATE KEY-----'
+    expect(scrub(`key: ${joined} end`)).toBe('key: [secret:private_key] end')
+    // Without the END line the words after it are not the key, and a cookie there is still found.
+    expect(scrub('-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkq Cookie: sid=a1b2c3d4e5')).toBe('[secret:private_key] Cookie: [secret:cookie]')
+    // In a form body the space is `+`, a base64 character too.
+    expect(scrub('b=-----BEGIN+PRIVATE+KEY-----%0AMIIEvQIBADANBgkq+Cookie%3A+sid%3Da1b2c3d4e5')).toBe(
+      'b=[secret:private_key]+Cookie%3A+[secret:cookie]',
+    )
+  })
+
+  it('replaces an encrypted PEM and a PGP key block, their header lines and a truncated body included', () => {
+    const encrypted = '-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,0123456789ABCDEF\n\nMIIEpAIBAAKCAQEA7vbq1234567890'
+    expect(scrub(`${encrypted}\n-----END RSA PRIVATE KEY-----`)).toBe('[secret:private_key]')
+    expect(scrub(encrypted)).toBe('[secret:private_key]')
+    expect(scrub(JSON.stringify(encrypted))).toBe('"[secret:private_key]"')
+    expect(scrub('-----BEGIN PGP PRIVATE KEY BLOCK-----\nVersion: GnuPG v2\n\nlQOYBGP1234567890abcdef')).toBe('[secret:private_key]')
+  })
+
+  it('finds a secret right after a JSON escape, a percent-encoding or a + (the left edge is clean there)', () => {
+    const lines = `keys:\n${GHP}\n${ANT}\n${JWT}\n${AKIA}`
+    expect(scrub(JSON.stringify({ content: lines }))).toBe(
+      '{"content":"keys:\\n[secret:api_key]\\n[secret:anthropic]\\n[secret:jwt]\\n[secret:api_key]"}',
+    )
+    for (const before of ['\\t', '\\"', '\\/', '\\u0020', '%3D', '%26', '%2F', '%20', '+']) {
+      expect(scrub(`x${before}${GHP} y`), before).toBe(`x${before}[secret:api_key] y`)
+    }
+    expect(scrub(`next=%2Fcb%3Fjwt%3D${JWT}%26key%3D${ANT}`)).toBe('next=%2Fcb%3Fjwt%3D[secret:jwt]%26key%3D[secret:anthropic]')
+    expect(scrub('redirect_uri=https%3A%2F%2Fapp%2Fcb%3Fcode%3D4%2F0AfJohXnabcdefgh%26state%3DZm9vYmFyYmF6cXV4')).toBe(
+      'redirect_uri=https%3A%2F%2Fapp%2Fcb%3Fcode%3D[secret:oauth]%26state%3D[secret:oauth]',
+    )
+    // An encoded delimiter inside a value is data: the whole value goes.
+    expect(scrub('password=p%26ss%20word%22x&next=1')).toBe('password=[secret:credential]&next=1')
+    expect(scrub('{"password":"a%22b"}')).toBe('{"password":"[secret:credential]"}')
+    expect(scrub(encodeURIComponent('{"code":"ACCESS_DENIED"} {"client_id":"x"}'))).toBe(encodeURIComponent('{"code":"ACCESS_DENIED"} {"client_id":"x"}'))
+    expect(scrub(encodeURIComponent(encodeURIComponent(`password=hunter2&key=${GHP}`)))).toBe(
+      'password%253D[secret:credential]%2526key%253D[secret:api_key]',
+    )
+  })
+
+  it('finds every one of a run of glued secrets, so scrubbing twice changes nothing', () => {
+    const aiza = (c: string) => k('AI', 'za', c.repeat(35))
+    const glued = ['A', 'B', 'C', 'D', 'E', 'F'].map(aiza).join('')
+    const once = scrub(glued)
+    expect(once).toBe('[secret:api_key]'.repeat(6))
+    expect(scrub(once)).toBe(once)
+    expect(scrub(`${AKIA}${JWT}`)).toBe('[secret:api_key][secret:jwt]')
+  })
+
+  it('replaces an exact known value, raw, percent-encoded, form-encoded or JSON-escaped, wherever it appears', () => {
     const known = ['hunter2-hunter2/ab+c']
     expect(scrub('login hunter2-hunter2/ab+c ok hunter2-hunter2/ab+c', known)).toBe('login [secret:known] ok [secret:known]')
     expect(scrub('?pw=hunter2-hunter2%2Fab%2Bc', known)).toBe('?pw=[secret:known]')
+    expect(scrub('?pw=hunter2-hunter2%2fab%2bc', known)).toBe('?pw=[secret:known]')
+    const quoted = ['se"cret\\back slash']
+    expect(scrub(JSON.stringify({ v: quoted[0] }), quoted)).toBe('{"v":"[secret:known]"}')
+    expect(scrub(JSON.stringify(JSON.stringify({ v: quoted[0] })), quoted)).toBe('"{\\"v\\":\\"[secret:known]\\"}"')
+    expect(scrub('q=a+b+c+d+e+f+g+h', ['a b c d e f g h'])).toBe('q=[secret:known]')
   })
 
   it('takes the longest known value first and ignores values shorter than 8 characters', () => {
@@ -96,6 +262,7 @@ describe('scrubSecrets: normal text is left alone', () => {
     'turn 3f2504e0-4f89-41d3-9a1f-0c95a8e7b2d1 started',
     'commit 4b825dc642cb6eb9a060e54bf8d69288fbee4904 (short 4b825dc)',
     'https://shop.example.com/products/blue-shirt?variant=123&page=2#reviews',
+    'https://shop.example.com/search?q=50%25%20off&sort=price',
     'const code = 200; const state = open; if (code=== 200) {}',
     'GET /orders?code=200&state=open&limit=50',
     'The order state=pending. Then code=200!',
@@ -108,6 +275,7 @@ describe('scrubSecrets: normal text is left alone', () => {
     'skip-this-step-because-it-is-fine and ask-me-anything-about-the-whole-system',
     'AKIA is a prefix and AIza too, sk- and ghp_ and xoxb- alone',
     '-----BEGIN CERTIFICATE-----\nMIIDdzCCAl+gAwIBAgIE\n-----END CERTIFICATE-----',
+    'a [secret:known] marker already in the text, and [secret:',
   ])('leaves %j unchanged', (text) => {
     expect(scrub(text)).toBe(text)
   })
@@ -122,7 +290,7 @@ describe('scrubDeep', () => {
   it('scrubs every string in arrays and objects, keeping keys and non-string values', () => {
     const input = {
       'ghp_keyname': 1,
-      list: ['Authorization: Bearer abcDEF123456xyz', 7, null, true, ['sk-ant-api03-AbCdEf_123-xyz']],
+      list: ['Authorization: Bearer abcDEF123456xyz', 7, null, true, [ANT]],
       nested: { ok: 'fine', n: 3.5, undef: undefined },
     }
     expect(scrubDeep(input, [])).toEqual({
@@ -132,35 +300,127 @@ describe('scrubDeep', () => {
     })
   })
 
+  it('replaces a field named like a credential whole, in any case or spelling', () => {
+    const input = {
+      headers: { Authorization: 'Basic dXNlcjpwYXNzd29yZA==', 'cf-aig-authorization': 'Bearer short12345', Cookie: 'a=b', 'X-Api-Key': 'k1' },
+      body: {
+        access_token: 'ya29.a0AfH6SMB_secret',
+        refreshToken: '1//0gAbCdEf_secret',
+        CLIENT_SECRET: 'my-client-secret',
+        code_verifier: 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk',
+        id_token: 'opaque.id.token',
+        code: '4/0AfJohXn_abcd',
+        state: 'Zm9vYmFyYmF6',
+      },
+      db: { password: 12345678, credentials: { user: 'a', pass: 'b' }, apiKey: ['x'] },
+    }
+    expect(scrubDeep(input, [])).toEqual({
+      headers: { Authorization: '[secret:bearer]', 'cf-aig-authorization': '[secret:bearer]', Cookie: '[secret:cookie]', 'X-Api-Key': '[secret:credential]' },
+      body: {
+        access_token: '[secret:oauth]',
+        refreshToken: '[secret:oauth]',
+        CLIENT_SECRET: '[secret:oauth]',
+        code_verifier: '[secret:oauth]',
+        id_token: '[secret:oauth]',
+        code: '[secret:oauth]',
+        state: '[secret:oauth]',
+      },
+      db: { password: '[secret:credential]', credentials: '[secret:credential]', apiKey: '[secret:credential]' },
+    })
+  })
+
+  it('replaces a credential in a header pair or a {name, value} entry', () => {
+    expect(scrubDeep([['authorization', 'Bearer x'], ['accept', 'json']], [])).toEqual([['authorization', '[secret:bearer]'], ['accept', 'json']])
+    expect(scrubDeep([{ name: 'X-Api-Key', value: 'abc' }, { key: 'password', value: 'pw' }, { name: 'Accept', value: 'json' }], [])).toEqual([
+      { name: 'X-Api-Key', value: '[secret:credential]' },
+      { key: 'password', value: '[secret:credential]' },
+      { name: 'Accept', value: 'json' },
+    ])
+  })
+
+  it('keeps business fields: counts, cursors, and code or state outside an OAuth context', () => {
+    const input = {
+      usage: { max_tokens: 1024, input_tokens: 12, tokens_used: 5, token_count: 3 },
+      next_page_token: 'abc',
+      error: { code: 'ACCESS_DENIED' },
+      address: { state: 'California' },
+      filter: { code: '200', state: 'open' },
+    }
+    expect(scrubDeep(input, [])).toEqual(input)
+  })
+
+  it('scrubs what JSON.stringify writes for a URL, a class instance, an Error with fields, a boxed string and a toJSON', () => {
+    class Payload {
+      token = 'abc'
+      note = `key ${ANT}`
+    }
+    class HttpError extends Error {
+      body = `{"token":"${GHP}"}`
+    }
+    const input = {
+      url: new URL('https://app.example.com/cb?code=4/0AfJohXn_abc&access_token=ya29.secret'),
+      payload: new Payload(),
+      err: new HttpError('boom'),
+      boxed: new String(GHP),
+      custom: { toJSON: () => ({ password: 'pw', ok: 'fine' }) },
+      date: new Date(0),
+    }
+    expect(scrubDeep(input, [])).toEqual({
+      url: 'https://app.example.com/cb?code=[secret:oauth]&access_token=[secret:oauth]',
+      payload: { token: '[secret:credential]', note: 'key [secret:anthropic]' },
+      err: { body: '{"token":"[secret:credential]"}' },
+      boxed: '[secret:api_key]',
+      custom: { password: '[secret:credential]', ok: 'fine' },
+      date: '1970-01-01T00:00:00.000Z',
+    })
+  })
+
   it('uses the known values on every string', () => {
     expect(scrubDeep({ a: ['my-store-password'] }, ['my-store-password'])).toEqual({ a: ['[secret:known]'] })
   })
 
   it('does not modify its input', () => {
-    const input = { a: ['sk-ant-api03-AbCdEf_123-xyz'] }
+    const input = { a: [ANT], password: 'pw' }
     scrubDeep(input, [])
-    expect(input.a[0]).toBe('sk-ant-api03-AbCdEf_123-xyz')
+    expect(input).toEqual({ a: [ANT], password: 'pw' })
   })
 
   it('returns non-container values as they are', () => {
     expect(scrubDeep(42, [])).toBe(42)
     expect(scrubDeep(null, [])).toBe(null)
     expect(scrubDeep(undefined, [])).toBe(undefined)
-    const date = new Date(0)
-    expect(scrubDeep(date, [])).toBe(date)
   })
 
   it('handles a cycle without throwing', () => {
-    const a: Record<string, unknown> = { token: 'ghp_abcdefghijklmnopqrstuvwxyz0123456789' }
+    const a: Record<string, unknown> = { note: GHP }
     a.self = a
     const out = scrubDeep([a, a], []) as Record<string, unknown>[]
     // The same object twice is not a cycle; only an ancestor of itself is.
-    expect(out[0]).toEqual({ token: '[secret:api_key]', self: '[circular]' })
-    expect(out[1]).toEqual({ token: '[secret:api_key]', self: '[circular]' })
+    expect(out[0]).toEqual({ note: '[secret:api_key]', self: '[circular]' })
+    expect(out[1]).toEqual({ note: '[secret:api_key]', self: '[circular]' })
+  })
+
+  it('walks a shared object once, so a small value with 2^40 paths stays small', () => {
+    let node: unknown = GHP
+    for (let i = 0; i < 40; i++) node = { a: node, b: node }
+    let out = scrubDeep(node, []) as Record<string, unknown>
+    for (let i = 0; i < 39; i++) {
+      expect(out.a).toBe(out.b)
+      out = out.a as Record<string, unknown>
+    }
+    expect(out).toEqual({ a: '[secret:api_key]', b: '[secret:api_key]' })
+  })
+
+  it('replaces what is past the size limit with a marker', () => {
+    const out = scrubDeep(Array.from({ length: 250_000 }, () => GHP), []) as string[]
+    expect(out).toHaveLength(250_000)
+    expect(out[0]).toBe('[secret:api_key]')
+    expect(out.at(-1)).toBe('[too large]')
+    expect(out.every((s) => s === '[secret:api_key]' || s === '[too large]')).toBe(true)
   })
 
   it('stops at a depth limit instead of overflowing the stack', () => {
-    let deep: unknown = 'ghp_abcdefghijklmnopqrstuvwxyz0123456789'
+    let deep: unknown = GHP
     for (let i = 0; i < 100_000; i++) deep = [deep]
     let out: unknown = scrubDeep(deep, [])
     let levels = 0
@@ -173,19 +433,83 @@ describe('scrubDeep', () => {
   })
 
   it('keeps a __proto__ key as data', () => {
-    const input = JSON.parse('{"__proto__":{"polluted":"sk-ant-api03-AbCdEf_123-xyz"}}') as unknown
+    const input = JSON.parse(`{"__proto__":{"polluted":"${ANT}"}}`) as unknown
     const out = scrubDeep(input, []) as Record<string, unknown>
     expect(Object.getPrototypeOf(out)).toBe(Object.prototype)
     expect(Object.keys(out)).toEqual(['__proto__'])
     expect(Object.getOwnPropertyDescriptor(out, '__proto__')?.value).toEqual({ polluted: '[secret:anthropic]' })
   })
 
-  it('does not throw on a getter that throws', () => {
-    const input = {
-      get boom(): string {
-        throw new Error('nope')
-      },
+  it('does not throw on a getter or a toJSON that throws, or on a known value with a lone surrogate', () => {
+    const boom = (): never => {
+      throw new Error('nope')
     }
-    expect(scrubDeep(input, [])).toBe('[unreadable]')
+    expect(scrubDeep({ get boom(): string { return boom() } }, [])).toBe('[unreadable]')
+    expect(scrubDeep({ toJSON: boom }, [])).toBe('[unreadable]')
+    expect(scrubDeep({ a: 'x\uD800y1234567 here' }, ['x\uD800y1234567'])).toEqual({ a: '[secret:known] here' })
   })
+})
+
+// Shapes known to be slow for regex scanners, and the other ways a pattern could rescan: runs that start a pattern again and
+// again, prefixes with a long tail that never completes, nested escapes and encodings.
+const HOSTILE_UNITS = [
+  '\\',
+  '\\"',
+  '\\n',
+  '-----BEGIN PRIVATE KEY-----.',
+  '-----BEGIN PRIVATE KEY-----\n',
+  '-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\n',
+  '"code":"',
+  '\\"access_token\\":\\"',
+  '{"state":"',
+  'eyJ',
+  'eyJaaaa_',
+  'eyJa.',
+  'sk-',
+  'sk-aaaa-',
+  'Bearer ',
+  'Bearer aaaaaaaaaaaaaaaaaaaaaa-',
+  'a=b&',
+  'code=',
+  '%3D',
+  '%25',
+  'https://a:',
+  'authorization: ',
+  'password: ',
+  'Cookie: a',
+  'aaaa-',
+  'A',
+  'ya29.',
+  '1//0',
+  'xoxb-',
+  'known-value-123',
+]
+const KNOWN = ['known-value-123', 'another known value']
+const hostile = (unit: string, n: number): string => unit.repeat(Math.ceil(n / unit.length)).slice(0, n)
+
+describe('scrubSecrets: linear time on hostile text', () => {
+  it.each(HOSTILE_UNITS)('scrubs 1 MB of %j, and again to the same text', (unit) => {
+    const text = hostile(unit, 1_000_000)
+    const once = scrubSecrets(text, KNOWN)
+    expect(scrubSecrets(once, KNOWN)).toBe(once)
+  })
+
+  // The time budget, in the deep tier (the clock is read nowhere else): twice the text takes about twice as long. Each
+  // timed run scrubs 2 million characters (a short text many times), because workerd's clock moves in whole
+  // milliseconds and only across I/O (so each run ends on a timer turn). The old patterns took about 4 times as long on
+  // twice the backslashes at this size.
+  test.runIf(DEEP)('twice the hostile text takes about twice as long', async () => {
+    const turn = () => new Promise((resolve) => setTimeout(resolve, 0))
+    const n = 2_000
+    const repeats = 2_000_000 / n
+    for (const unit of HOSTILE_UNITS) {
+      const texts = new Map([n, 2 * n].map((size) => [size, hostile(unit, size)]))
+      const ratio = await doublingRatioAsync(async (size) => {
+        const text = texts.get(size)!
+        for (let r = 0; r < repeats; r++) scrubSecrets(text, KNOWN)
+        await turn()
+      }, n)
+      expect(ratio, unit).toBeLessThan(3)
+    }
+  }, 600_000)
 })
