@@ -398,3 +398,14 @@ describe('who approves its changes (Stage 2 S-40)', () => {
     expect(row()).toBeNull()
   })
 })
+
+describe('its mark', () => {
+  test('a known vendor address shows its logo, an unknown one the initials', async () => {
+    await show({ state: 'live', path: 'none', logo: 'slack' }, { name: 'Slack workspace' })
+    expect(host.querySelector('img')?.getAttribute('src')).toBe('/logos/slack.svg')
+    expect(text()).not.toContain('SW')
+    await show({ state: 'live', path: 'none' }, { name: 'Larkdesk' })
+    expect(host.querySelector('img')).toBeNull()
+    expect(text()).toContain('LA')
+  })
+})
