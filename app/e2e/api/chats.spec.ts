@@ -43,7 +43,7 @@ test('a chat is its owner\'s: lists and reads show nobody else\'s, the Admin\'s 
   }
   const own = await get(request, dana, id)
   expect(own.status, own.text).toBe(200)
-  expect(own.json).toMatchObject({ chat: { id }, messages: [], nextCursor: null, runs: [] })
+  expect(own.json).toMatchObject({ chat: { id }, messages: [], files: [], nextCursor: null, runs: [] })
 })
 
 test('rename and pin are guarded by ifRev: a stale rev is a 409 carrying the chat as it is now', async ({ request }) => {
