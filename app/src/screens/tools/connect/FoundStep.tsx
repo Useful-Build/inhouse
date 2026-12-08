@@ -90,6 +90,34 @@ export function SignInBody({ name, host, busy, onSignIn, children }: {
   )
 }
 
+/**
+ * The tool's sign-in details changed since it was set up: what detect reads now, part by part beside what was confirmed.
+ * Confirming moves the connection to the new details (a new sign-in follows); nothing changes until then.
+ */
+export function SignInChange({ changes, busy, onConfirm, onCancel }: {
+  changes: { label: string; was: string; now: string }[]; busy: boolean; onConfirm: () => void; onCancel: () => void
+}) {
+  return (
+    <div data-signin-change className="mt-3.5">
+      <p className={SUB}>{changes.length === 0 ? 'The sign-in details read the same as when it was set up. Try signing in again in a moment.' : 'Check the new sign-in details. Confirm them only if you expect this change, then sign in again.'}</p>
+      {changes.length > 0 && (
+        <dl className="m-0 mt-2.5">
+          {changes.map(c => (
+            <Row key={c.label} k={c.label}>
+              <span className="block text-muted-foreground">Was <span className={MONO}>{c.was}</span></span>
+              <span className="block">Now <span className={MONO}>{c.now}</span></span>
+            </Row>
+          ))}
+        </dl>
+      )}
+      <div className="mt-3.5 flex flex-wrap gap-2.5">
+        {changes.length > 0 && <Button size="lg" disabled={busy} onClick={onConfirm}>Confirm the new details</Button>}
+        <Button variant="outline" size="lg" disabled={busy} onClick={onCancel}>Not now</Button>
+      </div>
+    </div>
+  )
+}
+
 /** A login server that doesn't take Inhouse by itself: the team registers an app there and pastes its ID and secret (write-only). */
 export function AppBody({ name, host, busy, onSave }: {
   name: string; host: string | null; busy: boolean; onSave: (clientId: string, clientSecret: string | null) => void

@@ -82,7 +82,7 @@ async function paste(page: Page, address: string) {
   await page.getByLabel('Address', { exact: true }).fill(address)
   await page.getByRole('button', { name: 'Check address' }).click()
 }
-/** Names the connection before it is saved: the first action prepares it, and a removed slug is never prepared again. */
+/** Names the connection before it is saved: the first action prepares it under that slug. */
 async function nameIt(page: Page): Promise<string> {
   const name = unique()
   await stepOf(page, 'signin').getByRole('button', { name: 'Edit name' }).click()
@@ -176,7 +176,7 @@ test.describe('the address step', () => {
     await expect(page.locator('[data-connect-notice]')).toContainText('firewall_page')
     await checkBothThemes(page, 'connect-refused')
     const cases: [string, keyof typeof CONNECT_REASON_TEXT][] = [
-      [`${MODERN}/moved/mcp`, 'redirected'],
+      [`https://${HOSTS.redirect}/mcp`, 'redirected'],
       ['https://10.0.0.7/mcp', 'address_not_public'],
       [`${MODERN}/private-meta/mcp`, 'metadata_address_refused'],
     ]

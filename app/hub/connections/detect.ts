@@ -6,14 +6,22 @@
 //                     server takes our ID page or offers registration
 //   signin_needs_app  the same, but neither is offered
 //   key               anonymous use is refused and there's no usable sign-in metadata
-//   blocked           a web page, a challenge page or a redirect answered, not the tool
+//   blocked           a web page, a challenge page or a redirect detect doesn't follow answered, not the tool
 //   not_mcp           no MCP answer at the address
 //
-// Hard limits, each with a test: at most 3 POSTs to the pasted address (modern: discover, list; 2025: discover, initialize,
-// list) and 4 metadata GETs; each request has a deadline and a byte cap, and the whole run has a deadline. Every hop goes
-// through `deps.send`, the sender with no binding (send.ts): no credential, a public https address (a name is resolved
-// over DNS first), `redirect: 'manual'`. A 3xx is an answer and is never followed, same origin or not. Metadata addresses
-// a server names are hops like any other, so one that names a private address is refused and never sent.
+// Hard limits, each with a test: at most 4 POSTs to the pasted address (modern: discover, list; 2025: discover, initialize,
+// list; one more when the first answer moves it) and 6 metadata GETs; each request has a deadline and a byte cap (an
+// answer as big as a call's), and the whole run has a deadline. Every hop goes through `deps.send`, the sender with no
+// binding (send.ts): no credential, a public https address (a name is resolved over DNS first), `redirect: 'manual'`.
+// One 307 or 308 on the first POST to an address on the same origin is followed, once, and that address is the one
+// detect answers for the Admin to confirm (calls never follow one: the confirmed address is exact). Any other 3xx is an
+// answer and is never followed. Metadata addresses a server names are hops like any other, so one that names a private
+// address is refused and never sent.
+//
+// A 401 is asked further whatever its challenge says, unless the challenge names another scheme (an `ApiKey` header):
+// the two well-known resource-metadata addresses, and with none there (a 2025-03-26 server), the login server's metadata
+// at the endpoint's origin (the MCP SDK's fallback). The resource metadata's `resource` names the endpoint or a
+// same-origin path prefix of it (destinations.ts `resourceCovers`, the SDK's rule).
 //
 // Never: a credential, a registration, a tool call, a DELETE, a request to an address the checks refuse. The answer is an
 // outcome, one reason and addresses; nothing a server said (a body, a header, an error text) is carried in it, and a
@@ -26,11 +34,12 @@
 import type { ConnectionDestinations, ConnectionEra, DetectOutcome, DetectResult, HubResult } from '../index/contract'
 import { err, ok } from '../index/errors'
 import { log } from '../index/log'
-import { HTTPS_ADDRESS } from '../index/schemas'
+import { HTTPS_ADDRESS, MCP_ADDRESS } from '../index/schemas'
+import { MCP_MAX_BYTES } from '../oauth/http'
 import { SDK_CLIENT_INFO } from '../connectors/mcp/sdk'
 import { loadManifests, manifestFor } from '../connectors/mcp/manifests/index'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
-import { hostOf, staticRefusal } from './destinations'
+import { hostOf, hrefOf, resourceCovers, secretQuery, staticRefusal } from './destinations'
 import type { MethodHookContext } from './hooks'
 import type { ConnectReason } from './reasons'
 import { reasonOfHop, refuse } from './refusal'
@@ -38,7 +47,7 @@ import type { GuardedSend, HopResult } from './send'
 import { endpointWithSettings } from './settings'
 
 export type DetectLimits = { posts: number; gets: number; probeBytes: number; metadataBytes: number; requestMs: number; totalMs: number }
-export const DETECT_LIMITS: DetectLimits = { posts: 3, gets: 4, probeBytes: 256 * 1024, metadataBytes: 64 * 1024, requestMs: 10_000, totalMs: 40_000 }
+export const DETECT_LIMITS: DetectLimits = { posts: 4, gets: 6, probeBytes: MCP_MAX_BYTES, metadataBytes: 64 * 1024, requestMs: 10_000, totalMs: 40_000 }
 
 const MODERN_VERSION = '2026-07-28'
 const LEGACY_VERSION = '2025-11-25'
@@ -66,8 +75,10 @@ const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !
 /** What a request to the pasted address came back as. */
 type Verdict =
   | { v: 'redirected' }
+  /** A 307 or 308 (method and body kept) to `location`, as the header spells it. */
+  | { v: 'moved'; location: string | null }
   | { v: 'firewall' }
-  | { v: 'auth'; challenge: string | null }
+  | { v: 'auth'; status: 401 | 403; challenge: string | null }
   | { v: 'rpc'; message: Obj; session: string | null }
   | { v: 'other' }
 
@@ -157,7 +168,7 @@ async function readProbe(res: Response, id: number, cap: number, signal: AbortSi
   const status = res.status
   if (status >= 300 && status < 400) {
     await cancel(res)
-    return { v: 'redirected' }
+    return status === 307 || status === 308 ? { v: 'moved', location: res.headers.get('location') } : { v: 'redirected' }
   }
   const type = (res.headers.get('content-type') ?? '').toLowerCase()
   if (res.headers.has('cf-mitigated') || type.includes('html')) {
@@ -166,7 +177,7 @@ async function readProbe(res: Response, id: number, cap: number, signal: AbortSi
   }
   if (status === 401 || status === 403) {
     await cancel(res)
-    return { v: 'auth', challenge: res.headers.get('www-authenticate') }
+    return { v: 'auth', status, challenge: res.headers.get('www-authenticate') }
   }
   if (status === 429) {
     await cancel(res)
@@ -310,13 +321,15 @@ function namedAddress(raw: unknown, required: boolean): string | null {
 }
 
 /**
- * The anonymous request was refused: key, or a sign-in the metadata describes. At most 4 metadata GETs in all. A document
- * of another issuer or another resource is never accepted, and nothing here follows a redirect.
+ * The anonymous request was refused: key, or a sign-in the metadata describes. At most 6 metadata GETs in all. A document
+ * of another issuer, or resource metadata for another resource, is never accepted, and nothing here follows a redirect.
+ * A refusal whose challenge names another scheme (an `ApiKey` header) is a key server's: asked no further.
  */
-async function signInKind(run: Run, target: URL, challenge: string | null, era: ConnectionEra | null, manifest: McpManifest | null): Promise<HubResult<DetectResult>> {
+async function signInKind(run: Run, target: URL, refusal: Extract<Verdict, { v: 'auth' }>, era: ConnectionEra | null, manifest: McpManifest | null): Promise<HubResult<DetectResult>> {
   const key = () => answer('key', null, era, destinationsOf(target.href))
-  const { bearer, resourceMetadata } = bearerChallenge(challenge)
-  if (!bearer) return key()
+  const { bearer, resourceMetadata } = bearerChallenge(refusal.challenge)
+  // A 403 says only "not you"; a 401 is asked further unless its challenge names another scheme.
+  if (!bearer && (refusal.status === 403 || (refusal.challenge !== null && refusal.challenge.trim() !== ''))) return key()
 
   // The resource's metadata: the address the challenge names, else the two well-known addresses (RFC 9728 section 3).
   const resourceAddresses = resourceMetadata !== null
@@ -335,27 +348,41 @@ async function signInKind(run: Run, target: URL, challenge: string | null, era: 
       break
     }
   }
-  if (resource === null || resourceAddress === null) return key()
 
-  // The resource is the endpoint itself, or exactly the one a reviewed manifest names (Slack's has no path).
-  const expected = manifest?.resource !== undefined ? hrefOrNull(manifest.resource) : target.href
-  if (typeof resource.resource !== 'string' || hrefOrNull(resource.resource) !== expected) throw new Stop('metadata_mismatch')
-  const servers = resource.authorization_servers
-  if (!Array.isArray(servers) || typeof servers[0] !== 'string') throw new Stop('metadata_unreadable')
-  const issuerRaw = namedAddress(servers[0], true)!
-  const issuer = new URL(issuerRaw)
+  let issuerRaw: string
+  let documentAddresses: string[]
+  if (resource !== null && resourceAddress !== null) {
+    // The resource is the endpoint or a same-origin path prefix of it, or exactly the one a reviewed manifest names.
+    const named = typeof resource.resource === 'string' ? resource.resource : null
+    const covers = named !== null && (resourceCovers(named, target.href) || (manifest?.resource !== undefined && hrefOrNull(named) === hrefOrNull(manifest.resource)))
+    if (!covers) throw new Stop('metadata_mismatch')
+    const servers = resource.authorization_servers
+    if (!Array.isArray(servers) || typeof servers[0] !== 'string') throw new Stop('metadata_unreadable')
+    issuerRaw = namedAddress(servers[0], true)!
+    documentAddresses = issuerDocumentAddresses(new URL(issuerRaw))
+  } else if (resourceMetadata === null) {
+    // No resource metadata at all (a 2025-03-26 server): the login server is the endpoint's origin, its metadata at the
+    // RFC 8414 address there (the MCP SDK's fallback). Only that one address: the origin's OpenID page is any site's.
+    issuerRaw = target.origin
+    documentAddresses = [originLoginDocument(target.href)]
+  } else {
+    return key()
+  }
 
   // The login server's metadata, in the spec's order.
   let doc: Obj | null = null
   let docAddress: string | null = null
-  for (const address of issuerDocumentAddresses(issuer)) {
+  for (const address of documentAddresses) {
     if (!run.canGet()) break
     const checked = namedAddress(address, true)!
     const d = await run.doc(checked)
     if (d.v === 'bad') throw new Stop('metadata_unreadable')
     if (d.v === 'doc') {
-      // Another issuer's document is never taken, whatever address served it (RFC 8414 section 3.3: a plain comparison).
-      if (d.body.issuer !== issuerRaw) throw new Stop('metadata_mismatch')
+      // Another issuer's document is never taken, whatever address served it (RFC 8414 section 3.3: a plain comparison;
+      // the origin's own issuer, which no metadata named, in its one spelling with or without the `/`).
+      const same = resource !== null ? d.body.issuer === issuerRaw : typeof d.body.issuer === 'string' && hrefOrNull(d.body.issuer) === hrefOrNull(issuerRaw)
+      if (!same) throw new Stop('metadata_mismatch')
+      if (resource === null) issuerRaw = d.body.issuer as string
       doc = d.body
       docAddress = checked
       break
@@ -371,7 +398,21 @@ async function signInKind(run: Run, target: URL, challenge: string | null, era: 
   // A reviewed server whose metadata names no revocation endpoint may name its own (Slack's `auth.revoke`, manifests/types.ts).
   const revoke = namedAddress(doc.revocation_endpoint, false) ?? namedAddress(manifest?.bearerRevoke, false)
   const takesOurPage = doc.client_id_metadata_document_supported === true
-  return answer(takesOurPage || registration !== null ? 'signin' : 'signin_needs_app', null, era, destinationsOf(target.href, { metadata: [resourceAddress, docAddress], issuer: issuerRaw, authorize, token, registration, revoke }))
+  // With no resource metadata the binding's metadata is the login server's document alone (`boundResourceMetadata`).
+  const metadata = resourceAddress !== null ? [resourceAddress, docAddress] : [docAddress]
+  return answer(takesOurPage || registration !== null ? 'signin' : 'signin_needs_app', null, era, destinationsOf(target.href, { metadata, issuer: issuerRaw, authorize, token, registration, revoke }))
+}
+
+/** The RFC 8414 address of a login server at the endpoint's origin, for a server with no resource metadata. */
+export const originLoginDocument = (endpoint: string): string => `${new URL(endpoint).origin}/.well-known/oauth-authorization-server`
+
+/**
+ * The binding's resource metadata address, or null for a login server detect found at the endpoint's origin with no
+ * resource metadata (its one metadata address is that server's document). The sign-in reads it the same way.
+ */
+export function boundResourceMetadata(d: Pick<ConnectionDestinations, 'mcp' | 'metadata'>): string | null {
+  if (d.metadata.length === 1 && hrefOf(d.metadata[0]!) === hrefOf(originLoginDocument(d.mcp))) return null
+  return d.metadata[0] ?? null
 }
 
 function hrefOrNull(raw: string): string | null {
@@ -384,7 +425,7 @@ function hrefOrNull(raw: string): string | null {
 
 /** What a refusal verdict stands for, when it's one that ends detect with no sign-in question; null otherwise. */
 function blocked(v: Verdict, mcp: string, era: ConnectionEra | null): HubResult<DetectResult> | null {
-  if (v.v === 'redirected') return answer('blocked', 'redirected', era, destinationsOf(mcp))
+  if (v.v === 'redirected' || v.v === 'moved') return answer('blocked', 'redirected', era, destinationsOf(mcp))
   if (v.v === 'firewall') return answer('blocked', 'firewall_page', era, destinationsOf(mcp))
   return null
 }
@@ -395,7 +436,7 @@ export type DetectOptions = { manifests?: readonly McpManifest[]; limits?: Detec
 export async function detectConnection(ctx: MethodHookContext, req: { url: string }, opts: DetectOptions = {}): Promise<HubResult<DetectResult>> {
   const run = new Run(ctx.deps.send, opts.limits ?? DETECT_LIMITS)
   try {
-    return await detect(run, req.url, opts.manifests ?? (await loadManifests()), ctx.deps.connectors)
+    return await detect(run, req.url, opts.manifests ?? (await loadManifests()), ctx.deps.connectors, true)
   } catch (e) {
     if (e instanceof Stop) return refuse(e.code)
     // Nothing of the error is logged or answered: one fixed code.
@@ -404,24 +445,50 @@ export async function detectConnection(ctx: MethodHookContext, req: { url: strin
   }
 }
 
-async function detect(run: Run, url: string, manifests: readonly McpManifest[], built: { forHost(host: string): { id: string } | null } | undefined): Promise<HubResult<DetectResult>> {
+/**
+ * Where a 307 or 308 on the first POST moves the address, when detect may follow it: an address on the same origin (its
+ * own scheme, host and port), another than the one asked, that the product's MCP address takes. Null otherwise.
+ */
+function sameOriginMove(from: URL, location: string | null): string | null {
+  if (location === null) return null
+  let to: URL
+  try {
+    to = new URL(location, from)
+  } catch {
+    return null
+  }
+  if (to.origin !== from.origin || to.username !== '' || to.password !== '' || to.hash !== '' || to.href === from.href) return null
+  return to.href.length <= MAX_ADDRESS && MCP_ADDRESS.test(to.href) ? to.href : null
+}
+
+/** `follow`: whether a move on the first POST may still be followed (once a run, never twice). */
+async function detect(run: Run, url: string, manifests: readonly McpManifest[], built: { forHost(host: string): { id: string } | null } | undefined, follow: boolean): Promise<HubResult<DetectResult>> {
   let target: URL
   try {
     target = new URL(url)
   } catch {
     return refuse('address_not_https')
   }
+  // A secret in the query would sit in every address a log or a screen keeps: the person adds it as a key instead.
+  if (secretQuery(target.href)) return refuse('address_secret_query')
   // Settings hold on every step: a known server with its own code mode is asked for plain tools on each probe.
   const manifest = manifestFor(target.href, manifests)
   const probe = endpointWithSettings(target.href, manifest?.settings)
   if (probe === null) return refuse('settings_invalid')
   const mcp = target.href
 
-  // 1. The 2026-07-28 probe.
+  // 1. The 2026-07-28 probe. A first answer that moves the address to the same origin (a `/mcp` that wants `/mcp/`) is
+  // followed once: what detect answers is the new address, for the Admin to confirm. A reviewed (manifest) address is
+  // never moved, with settings or none: its manifest names that exact address, so the moved one would lose its pinned
+  // scopes, resource, hidden tools and rules.
   const discover = await run.post(probe, modernHeaders('server/discover'), 1, 'server/discover', modernParams())
+  if (discover.v === 'moved' && follow && manifest === null) {
+    const moved = sameOriginMove(target, discover.location)
+    if (moved !== null) return detect(run, moved, manifests, built, false)
+  }
   const early = blocked(discover, mcp, null)
   if (early) return early
-  if (discover.v === 'auth') return signInKind(run, target, discover.challenge, null, manifest)
+  if (discover.v === 'auth') return signInKind(run, target, discover, null, manifest)
 
   let era: ConnectionEra
   let list: Verdict
@@ -433,7 +500,7 @@ async function detect(run: Run, url: string, manifests: readonly McpManifest[], 
     const init = await run.post(probe, {}, 2, 'initialize', { protocolVersion: LEGACY_VERSION, capabilities: {}, clientInfo: SDK_CLIENT_INFO })
     const stopped = blocked(init, mcp, null)
     if (stopped) return stopped
-    if (init.v === 'auth') return signInKind(run, target, init.challenge, null, manifest)
+    if (init.v === 'auth') return signInKind(run, target, init, null, manifest)
     const started = rpcResult(init)
     if (started === null) {
       // Neither handshake got an MCP answer. A server that named a version we don't speak is that; any other is not MCP.
@@ -451,7 +518,7 @@ async function detect(run: Run, url: string, manifests: readonly McpManifest[], 
   // 3. The list, with no credential.
   const stopped = blocked(list, mcp, era)
   if (stopped) return stopped
-  if (list.v === 'auth') return signInKind(run, target, list.challenge, era, manifest)
+  if (list.v === 'auth') return signInKind(run, target, list, era, manifest)
   const result = rpcResult(list)
   if (result !== null && Array.isArray(result.tools)) return answer('open', null, era, destinationsOf(mcp))
   return refuse('list_unreadable')

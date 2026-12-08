@@ -222,8 +222,11 @@ export interface ConnectGateway {
   confirmConnectionTools(scope: CallerScope, req: ConfirmToolsRequest): Promise<HubResult<{ policyRev: number }>>
   /** Route 169's defaults on connect (connections/defaults.ts), the one place they're decided. */
   applyConnectionDefaults(scope: CallerScope, req: ApplyDefaultsRequest): Promise<HubResult<DefaultsApplied>>
-  /** Route 171: revokes what it can, removes the record, then the index. */
-  removeConnection(scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ revoked: boolean }>>
+  /**
+   * Route 171: revokes what it can, removes the record, then the index. `generation`: the tombstone's (0 when nothing was
+   * ever prepared), so the product's copy keeps it and a late write of the removed connection never brings it back.
+   */
+  removeConnection(scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ revoked: boolean; generation: number }>>
   /**
    * The sync's read: every connection the index lists, each tool by name and hash only. One whose object
    * can't be read is named (`unreadable`), never left out; one whose object holds no record is gone and left out.
@@ -303,11 +306,17 @@ export type ConnectionBindingInput =
   | { transport: 'connector'; connector: string; settings: Record<string, string> }
 
 /**
- * Route 161. `slug` names the account (`mcp:<slug>`) and its tools' `hubName`s; it is never reused after a remove.
+ * Route 161. `slug` names the account (`mcp:<slug>`) and its tools' `hubName`s. A removed slug may be prepared again:
+ * its generation continues past the tombstone's, so nothing confirmed or approved for the removed connection holds.
  * `personal`: the connection is the actor's own ("Only me"): its record holds the actor as `owner`, and only the actor's
  * runs list or call it. Left out: everyone's. An actor can only make a connection their own, never another person's.
  */
-export type PrepareConnectionRequest = { actor: ConnectionActor; slug: string; binding: ConnectionBindingInput; personal?: boolean }
+/**
+ * `rebind`: the connection exists at that generation and an Admin confirmed new sign-in details for the same endpoint
+ * (its metadata changed since it was prepared). The record moves to a new generation under the same slug with every
+ * credential dropped, so nothing approved or signed in under the old details holds.
+ */
+export type PrepareConnectionRequest = { actor: ConnectionActor; slug: string; binding: ConnectionBindingInput; personal?: boolean; rebind?: { generation: number } }
 
 /** Route 163. Each field left out stays as it is; any change bumps `policyRev`. */
 export type UpdateConnectionRequest = { actor: ConnectionActor; accountId: string; ifRev: number; settings?: Record<string, string> }

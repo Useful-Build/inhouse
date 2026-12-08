@@ -48,7 +48,7 @@ test('from the pasted address to a read: the connector detect named, its key, it
   await page.getByLabel('Address', { exact: true }).fill(`https://${HOSTS.rest}/api/v1`)
   await page.getByRole('button', { name: 'Check address' }).click()
 
-  // The choice: detect named the connector, so it is offered. Name it before it is saved (a removed slug is never prepared again).
+  // The choice: detect named the connector, so it is offered. Name it before it is saved (each run its own slug).
   await expect(page.getByRole('button', { name: 'Start a built connector' })).toBeVisible()
   const name = unique()
   const slug = name.toLowerCase().replaceAll(/[^a-z0-9]/g, '')

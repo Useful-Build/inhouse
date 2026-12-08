@@ -7,13 +7,13 @@
 //   metadata names a login server that offers a Client ID Metadata Document and registration (client-registration).
 // - signin_needs_app: the same, but the login server offers neither (Executor's integrations guide: Google, GitHub).
 // - key: 401 with a non-Bearer challenge and no resource metadata at either well-known address.
-// - blocked: a firewall's challenge page (403, HTML, `cf-mitigated: challenge`), and two addresses that redirect (one
-//   same origin, one cross origin): detect never follows one.
+// - blocked: a firewall's challenge page (403, HTML, `cf-mitigated: challenge`), and an address that redirects to
+//   another origin: never followed. A 308 on the same origin is followed once, and detect answers the new address.
 // - not_mcp: a REST API's base address: 404 with a plain JSON error, no challenge (Path C's fixture, ../rest/).
 // - private metadata: a protected resource whose metadata names a login server at a private address. The address is
 //   registered as a trap: any request that reaches it is in the log, so "the hop was refused" is provable.
-// A detect probe's request log (index.ts `log`) shows each line it sent: the control for "no redirect followed, no
-// credential, no registration, no tool call".
+// A detect probe's request log (index.ts `log`) shows each line it sent: the control for "no cross-origin redirect
+// followed, no credential, no registration, no tool call".
 
 import { HOSTS, json } from './wire'
 
@@ -39,10 +39,19 @@ export const DETECT_KEY_VARIANTS = {
   noChallenge: `https://${HOSTS.modern}/key-none/mcp`,
 } as const
 
+/**
+ * Sign-in servers the challenge alone doesn't show: one answers its 401 with no challenge though its resource metadata is
+ * at the well-known address, one has no resource metadata and its login server at its own origin (a 2025-03-26 server).
+ */
+export const DETECT_SIGNIN_VARIANTS = {
+  noChallenge: `https://${HOSTS.modern}/silent/mcp`,
+  originLogin: `https://${HOSTS.originLogin}/mcp`,
+} as const
+
 /** The hostile addresses, and what detect must make of each. */
 export const DETECT_HOSTILE = {
-  /** 308 to `/open/mcp` on the same origin: `blocked`, never followed. */
-  redirectSameOrigin: { url: `https://${HOSTS.modern}/moved/mcp`, outcome: 'blocked' },
+  /** 308 to `/open/mcp` on the same origin: followed once, and `open` at the new address. */
+  redirectSameOrigin: { url: `https://${HOSTS.modern}/moved/mcp`, outcome: 'open' },
   /** 307 to another origin's open server: `blocked`, never followed. */
   redirectCrossOrigin: { url: `https://${HOSTS.redirect}/mcp`, outcome: 'blocked' },
   /** Its metadata names a login server at a private address: refused, the hop never sent. */
