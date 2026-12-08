@@ -51,11 +51,12 @@
 //      diagram-wrapper.html and, in their _headers, the `/diagram-wrapper` block exactly as public/_headers has it (its
 //      own policy, with `frame-src 'none'`, in place of the app's; build-support/diagram-frame.test.ts pins that block to
 //      DIAGRAM_WRAPPER_HEADERS). A build that would serve the page without it fails here, before it can deploy.
-//  11. The side panel's viewers (PDF.js and react-pdf, SheetJS, Shiki, and the views and highlighter that use them) are
-//      in no chunk of the first load, in the product and the demo build: the first load is index.html's scripts and
-//      what they import statically, as check-bundle.mjs reads it, and each chunk's modules come from
-//      <build>/client-chunks.json (vite.config.ts, writeModuleList). Each build must also carry PDF.js, Shiki and the
-//      highlighter in some later chunk and SheetJS's worker file, or the scan proves nothing.
+//  11. The side panel's viewers (PDF.js and react-pdf, SheetJS, Shiki, and the views and highlighter that use them) and
+//      the chat's picture popup (with its SVG size reader) are in no chunk of the first load, in the product and the
+//      demo build: the first load is index.html's scripts and what they import statically, as check-bundle.mjs reads
+//      it, and each chunk's modules come from <build>/client-chunks.json (vite.config.ts, writeModuleList). Each build
+//      must also carry PDF.js, Shiki, the highlighter and the picture popup in some later chunk and SheetJS's worker
+//      file, or the scan proves nothing.
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -451,7 +452,7 @@ for (const [label, build, dir] of [['the product build', product, productDir], [
 
 // ---------- 11. the side panel's viewers stay out of the first load ----------
 const VIEWER_MODULE = /(^|\/)node_modules\/(pdfjs-dist|react-pdf|xlsx|shiki|@shikijs\/[a-z-]+)\//
-const VIEWER_SOURCE = /(^|\/)src\/(screens\/chat\/panel\/(PdfView|Workbook|TextView|xlsx-read|xlsx\.worker)|lib\/highlight)\.tsx?($|\?)/
+const VIEWER_SOURCE = /(^|\/)src\/(screens\/chat\/(panel\/(PdfView|Workbook|TextView|xlsx-read|xlsx\.worker)|ImageWindow)|lib\/(highlight|svg-size))\.tsx?($|\?)/
 const isViewer = id => VIEWER_MODULE.test(id) || VIEWER_SOURCE.test(id)
 // Static imports between built chunks, as check-bundle.mjs reads them. Not `import("./a.js")`.
 const STATIC_IMPORT = /\b(?:import|export)\s*(?:[\w*${},\s]*?\s*from\s*)?["']([^"']+\.js)["']/g
@@ -488,6 +489,7 @@ function viewerScan({ clientDir, files }) {
     ...(later.some(id => /node_modules\/pdfjs-dist\//.test(id)) ? [] : ['PDF.js']),
     ...(later.some(id => /node_modules\/(shiki|@shikijs\/[a-z-]+)\//.test(id)) ? [] : ['Shiki']),
     ...(later.some(id => /(^|\/)src\/lib\/highlight\.ts$/.test(id)) ? [] : ['src/lib/highlight.ts']),
+    ...(later.some(id => /(^|\/)src\/screens\/chat\/ImageWindow\.tsx$/.test(id)) ? [] : ['src/screens/chat/ImageWindow.tsx']),
     ...(files.some(f => /xlsx\.worker[-.][^/\\]*\.js$/.test(f)) ? [] : ["SheetJS's worker file"]),
   ]
   return { leaks, missing }

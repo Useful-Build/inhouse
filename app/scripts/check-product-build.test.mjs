@@ -27,19 +27,22 @@ const WRAPPER = { 'client/_headers': HEADERS, 'client/diagram-wrapper.html': '<!
 
 /**
  * Part 11: a client output whose first load (index.html's script and what it imports statically) carries no viewer, with
- * PDF.js, Shiki and the highlighter in a chunk it loads later (`import("./PdfView.js")`) and SheetJS's worker file.
+ * PDF.js, Shiki and the highlighter in a chunk it loads later (`import("./PdfView.js")`), the chat's picture popup in
+ * another, and SheetJS's worker file.
  */
 const VIEWERS = {
   files: {
-    'client/assets/index.js': 'import"./shell.js";const v=()=>import("./PdfView.js");',
+    'client/assets/index.js': 'import"./shell.js";const v=()=>import("./PdfView.js"),w=()=>import("./ImageWindow.js");',
     'client/assets/shell.js': 'export const a=1',
     'client/assets/PdfView.js': 'export default 1',
+    'client/assets/ImageWindow.js': 'export default 1',
     'client/assets/xlsx.worker-Ab12.js': 'self.onmessage=null',
   },
   chunks: {
     'assets/index.js': ['src/main.tsx'],
     'assets/shell.js': ['src/App.tsx', 'src/lib/highlight-lang.ts'],
     'assets/PdfView.js': ['node_modules/pdfjs-dist/build/pdf.mjs', 'node_modules/react-pdf/dist/index.js', 'node_modules/shiki/dist/core.mjs', 'node_modules/@shikijs/core/dist/index.mjs', 'src/lib/highlight.ts', 'src/screens/chat/panel/PdfView.tsx'],
+    'assets/ImageWindow.js': ['src/screens/chat/ImageWindow.tsx', 'src/lib/svg-size.ts'],
   },
 }
 const VIEWER_SCRIPT = '<script type="module" crossorigin src="/assets/index.js"></script>'
@@ -478,6 +481,8 @@ test.each([
   ['a Shiki package in a chunk the entry imports', withChunk('assets/shell.js', ['node_modules/@shikijs/langs/dist/sql.mjs']), 'node_modules/@shikijs/langs/dist/sql.mjs in assets/shell.js'],
   ['the highlighter in a chunk the entry imports', withChunk('assets/shell.js', ['src/lib/highlight.ts']), 'src/lib/highlight.ts in assets/shell.js'],
   ['the PDF view in the entry chunk', withChunk('assets/index.js', ['src/screens/chat/panel/PdfView.tsx']), 'src/screens/chat/panel/PdfView.tsx in assets/index.js'],
+  ["the chat's picture popup in a chunk the entry imports", withChunk('assets/shell.js', ['src/screens/chat/ImageWindow.tsx']), 'src/screens/chat/ImageWindow.tsx in assets/shell.js'],
+  ["the SVG size reader in a chunk the entry imports", withChunk('assets/shell.js', ['src/lib/svg-size.ts']), 'src/lib/svg-size.ts in assets/shell.js'],
 ])('part 11: a product build with %s fails', (_name, viewers, said) => {
   const r = run({ ...ISSUER_OK, product: { viewers } })
   expect(r.stderr).toContain('FAIL  viewers: the product build')
@@ -494,6 +499,7 @@ test('part 11: a leak in the demo build fails too', () => {
 test.each([
   ['no PDF.js in any chunk', { ...VIEWERS, chunks: { ...VIEWERS.chunks, 'assets/PdfView.js': ['node_modules/shiki/dist/core.mjs', 'src/lib/highlight.ts'] } }, 'has no PDF.js in a later chunk'],
   ['no Shiki in any chunk', { ...VIEWERS, chunks: { ...VIEWERS.chunks, 'assets/PdfView.js': ['node_modules/pdfjs-dist/build/pdf.mjs', 'src/lib/highlight.ts'] } }, 'has no Shiki in a later chunk'],
+  ['no picture popup in any chunk', { ...VIEWERS, chunks: { ...VIEWERS.chunks, 'assets/ImageWindow.js': ['src/lib/svg-size.ts'] } }, 'has no src/screens/chat/ImageWindow.tsx in a later chunk'],
   ["no SheetJS worker file", { files: Object.fromEntries(Object.entries(VIEWERS.files).filter(([f]) => !f.includes('xlsx'))), chunks: VIEWERS.chunks }, "has no SheetJS's worker file"],
 ])('part 11: a product build with %s proves nothing and fails', (_name, viewers, said) => {
   const r = run({ ...ISSUER_OK, product: { viewers } })
