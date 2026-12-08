@@ -2,7 +2,6 @@
 // a deadline whose timer is cleared when the call settles (never AbortSignal.timeout), a byte cap on every body, and
 // every URL's host checked against the connector's allowed hosts (exact, https only) before the request leaves.
 // Nothing here throws on an upstream answer; nothing from a body or header reaches a result except what callers parse.
-import { extractWWWAuthenticateParams } from '@modelcontextprotocol/client'
 import type { Upstream } from '../signin/provider'
 import { forbiddenKeyHeader } from '../connections/headers'
 
@@ -13,6 +12,14 @@ export const MAX_SCOPES = 40
 export const SCOPE_TOKEN = /^[\x21\x23-\x5b\x5d-\x7e]{1,200}$/
 /** Scope tokens (RFC 6749 section 3.3) only, deduplicated, the first 40: anything else a server sent is dropped. */
 export const scopeTokens = (from: readonly string[]): string[] => [...new Set(from.filter(s => SCOPE_TOKEN.test(s)))].slice(0, MAX_SCOPES)
+/**
+ * The `scope` a `WWW-Authenticate` challenge names (RFC 6750 section 3), quoted or bare, split on spaces. Parsed here, not
+ * with the MCP SDK: this module loads in the server's tests too (through `connections/record.ts`), where the SDK isn't.
+ */
+export function challengeScope(header: string): string[] {
+  const m = /(?:^|[\s,])scope=(?:"([^"]*)"|([^\s,"]+))/i.exec(header)
+  return (m?.[1] ?? m?.[2] ?? '').split(' ')
+}
 
 /**
  * Token endpoint: 10 s, 64 KiB. MCP requests: 20 s, 4 MiB; a read tool's `tools/call` request (sdk.ts) 45 s (a
@@ -343,7 +350,7 @@ export function mcpFetch(upstream: Upstream, o: McpFetchOptions): McpFetch {
     event.status = res.status
     if (res.status === 403 && /error="?insufficient_scope"?/.test(res.headers.get('WWW-Authenticate') ?? '')) {
       event.insufficientScope = true
-      const scopes = scopeTokens(extractWWWAuthenticateParams(res).scope?.split(' ') ?? [])
+      const scopes = scopeTokens(challengeScope(res.headers.get('WWW-Authenticate') ?? ''))
       if (scopes.length > 0) event.challengedScopes = scopes
     }
     if (res.status === 429) event.retryAfterMs = retryAfterMs(res.headers)
