@@ -229,6 +229,18 @@ describe('resumeDeferred (P6 ask 5, failure 4)', () => {
       .toEqual({ prompt: '', resume: true, expect: { mainEntries: 2, lastUuid: 'u2', lastUuidIndex: 1 }, sessionId: '00000000-0000-4000-8000-000000000001' })
   }))
 
+  it('the connections switched off for the parked message stay off for its resume: on the turn and its grant', () => inAgent(async h => {
+    await d1Chat('c-resoff', MEMBER)
+    const a = ok(await h.submit('c-resoff', 'key-resoff', { connectionsOff: ['mcp:notes', 'mcp:desk'] })); await settle()
+    defer(h, a.turnId)
+    const r = ok(await h.core.resumeDeferred('c-resoff', 'allow', qid(a.turnId))); await settle()
+    expect(h.turn(r.turnId).connections_off_json).toBe('["mcp:desk","mcp:notes"]')
+    const hash = h.sql.exec<{ token_hash: string }>('SELECT token_hash FROM run_tokens WHERE turn_id = ?', r.turnId).one().token_hash
+    expect(h.core.checkRunToken(hash, 'mcp')).toMatchObject({ turnId: r.turnId, connectionsOff: ['mcp:desk', 'mcp:notes'] })
+    // A second answer is the same turn (its stored hash covers the list).
+    expect(await h.core.resumeDeferred('c-resoff', 'allow', qid(a.turnId))).toEqual(r)
+  }))
+
   it('idempotent by questionId: a second call (either decision) answers the first turn; one turn only', () => inAgent(async h => {
     await d1Chat('c-twice', MEMBER)
     const a = ok(await h.submit('c-twice', 'key-twice1')); await settle()

@@ -20,6 +20,8 @@ export interface ToolScope {
    * the CLI sets, not the model. Absent when the request carries none.
    */
   toolUseId?: string
+  /** The connections (`mcp:<slug>`) the person switched off for the run's message (the run's grant). Absent: none. */
+  connectionsOff?: readonly string[]
 }
 
 /** An MCP `CallToolResult` (2025-11-25): text the model reads, the same data as `structuredContent`, `isError` on a refusal. */

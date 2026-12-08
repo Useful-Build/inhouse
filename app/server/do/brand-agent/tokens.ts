@@ -21,6 +21,11 @@ export interface RunGrant {
    */
   subagentModel?: string | null
   expiresAtMs: number
+  /**
+   * The connections (`mcp:<slug>`) the person switched off for this message (`turns.connections_off_json`), which the
+   * hub neither lists nor runs for the turn. Absent: none. Never stored with the token: read from the turn on each check.
+   */
+  connectionsOff?: readonly string[]
 }
 
 /** `closed`: this route is closed for the turn (its other routes may still be open). */
