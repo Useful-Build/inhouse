@@ -47,4 +47,10 @@ describe('the tool count cap and the rejection reasons', () => {
     expect(ConnectionToolSchema.safeParse({ ...rejected, rejectedWhy: 'because' }).success).toBe(false)
     expect(ConnectionToolsAnswerSchema.safeParse({ ...answer(1), tools: [rejected] }).success).toBe(true)
   })
+
+  it('a tool the hub added after connect carries the mark; an older hub\'s answer, without it, still reads', () => {
+    expect(ConnectionToolSchema.parse({ ...t(0), mode: 'ask', added: true }).added).toBe(true)
+    expect(ConnectionToolSchema.parse(t(0)).added).toBeUndefined()
+    expect(ConnectionToolSchema.safeParse({ ...t(0), added: 'yes' }).success).toBe(false)
+  })
 })
