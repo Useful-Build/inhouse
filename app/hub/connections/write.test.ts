@@ -211,6 +211,8 @@ describe.each([
       sent: 'unknown',
     })
     expect(toolCalls(url)).toBe(1)
+    // An open connection has no sign-in to ask the scope at: nothing is remembered for one.
+    expect(record().stepUp).toBeUndefined()
   })
 
   it('HeaderMismatch (-32020): 1 POST, definition_changed, sent: unknown, marks list stale', async () => {
