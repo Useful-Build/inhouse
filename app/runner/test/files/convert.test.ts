@@ -272,6 +272,21 @@ describe('the pre-flight', () => {
     expect(await check(deck([{ name: 'ppt/slides/slide2.xml', data: `<?xmx encoding="utf-7"?>${UTF7_SLIDE}` }]))).toBe('part encoding')
   })
 
+  // The round-4 check's findings (#1113): fail closed on shapes no reader was shown to ignore.
+  it.each([
+    ['white space', ' '],
+    ['a line break', '\n'],
+    ['two byte-order marks', '\ufeff\ufeff'],
+  ])('refuses a declaration naming another encoding after %s', async (_, lead) => {
+    for (const name of ['ppt/slides/slide2.xml', 'ppt/slides/slide2.dat', 'ppt/media/image1.svg']) {
+      expect(await check(deck([{ name, data: `${lead}<?xml version="1.0" encoding="utf-7"?><p:sld/>` }])), name).toBe('part encoding')
+    }
+  })
+
+  it.each(['\f', '\v', '="x"', '"', "'"])('refuses an object element whose name ends at %j (not XML, failed closed)', async (end) => {
+    expect(await check(deck([{ name: 'ppt/slides/slide2.xml', data: `<p:sld><oleObj${end}/></p:sld>` }]))).toBe('embedded object')
+  })
+
   it("skips the zip's empty directory entries, but not one whose name could reach out", async () => {
     const dirs = ['ppt/', 'ppt/slides/', 'ppt/embeddings/'].map(name => ({ name, data: '', method: 0 }))
     expect(await check(deck(dirs))).toBeNull()

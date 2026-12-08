@@ -12,16 +12,18 @@
 //     link path), no target out of the package but a web or mail hyperlink;
 //   - every other .xml or .vml part, up to 16 MiB: its stated size, strict UTF-8 with no NUL, no DOCTYPE or entity, no
 //     `oleObj`, `control` or `OLEObject` element (by its local name: a tag's name runs to XML's white space, `/`, `>` or
-//     `<`, and its prefix is anything before its last `:`; `objectRefusal`, one pass);
+//     `<`, or to a form feed, vertical tab, `=` or quote, and its prefix is anything before its last `:`;
+//     `objectRefusal`, one pass);
 //   - a part of any other name, by its first bytes (`headKind`), as libxml2 and LibreOffice's own encoding converter
 //     would read it (a slide can be named anything): UTF-16, UCS-4 or EBCDIC is refused; one that opens like 8-bit XML
 //     (`<`, white space or a UTF-8 byte-order mark) is read whole, up to 16 MiB, as bytes (so an SVG's Latin-1 or a
 //     font's scrambled bytes pass): no `oleObj`, `control` or `OLEObject` element, a DOCTYPE only with plain internal
 //     entities (no parameter or external entity, no `<`, `&` or `%` in a value); any other is binary to both;
-//   - every .rels, .xml or .vml part, and every 8-bit one, past a byte-order mark: if it opens with `<?xm`, the first
-//     ` encoding` on its first line (where the converter takes it, wherever it sits) is a declaration's own
-//     `encoding="…"`, and so is every `encoding` in an XML declaration that opens it (as libxml2 reads it, past that
-//     line); each names UTF-8 (in an 8-bit part also US-ASCII, ISO-8859-1 or Windows-1252) (`encodingRefusal`);
+//   - every .rels, .xml or .vml part, and every 8-bit one, past any byte-order marks and white space: if it then opens
+//     with `<?xm`, the first ` encoding` on its first line (where the converter takes it, wherever it sits) is a
+//     declaration's own `encoding="…"`, and so is every `encoding` in an XML declaration that opens it (as libxml2 reads
+//     it, past that line); each names UTF-8 (in an 8-bit part also US-ASCII, ISO-8859-1 or Windows-1252)
+//     (`encodingRefusal`);
 //   - every part: not an OLE compound file by its first 8 bytes. A part whose first bytes can't be read, or whose data
 //     runs past a stated size under 8 bytes, is refused.
 //   It reads no further into the slides: what else the XML names (pictures, fonts, charts) is left to the sandbox;
@@ -162,8 +164,11 @@ const XML_MAX_BYTES = 16 * 1024 * 1024
  * that relationship's type says, or by its own `link`), VML's `OLEObject`, an ActiveX control (`control`).
  */
 const OBJECT_NAMES = new Map([['oleobj', 'embedded object'], ['oleobject', 'embedded object'], ['control', 'activex']])
-/** Where a tag's name ends: XML's four white-space characters, `/`, `>`, and `<` (no name holds one). */
-const NAME_END = new Set([0x20, 0x09, 0x0d, 0x0a, 0x2f, 0x3e, 0x3c])
+/**
+ * Where a tag's name ends: XML's four white-space characters, `/`, `>` and `<`, and, failing closed on what isn't XML,
+ * form feed, vertical tab, `=` and quotes (no name holds any of them).
+ */
+const NAME_END = new Set([0x20, 0x09, 0x0d, 0x0a, 0x2f, 0x3e, 0x3c, 0x0c, 0x0b, 0x3d, 0x22, 0x27])
 
 const isOle = (head: Uint8Array) => head.length >= OLE_SIGNATURE.length && OLE_SIGNATURE.equals(head.subarray(0, OLE_SIGNATURE.length))
 
@@ -214,10 +219,11 @@ const PLAIN_ENTITY = /<!ENTITY\s+[A-Za-z_][\w.:-]*\s+(?:"[^"<&%]*"|'[^'<&%]*')\s
  * `<?xm`, takes the first ` encoding` on its first line wherever it sits (a comment, an attribute value) and the quoted
  * value after it: that one must be a declaration's own `encoding="…"` naming one of `allowed`. libxml2 reads an XML
  * declaration that opens the part, which may run past that line: every `encoding` in it must be one too. Past those,
- * the word means nothing to either (a slide's text may say it). A leading byte-order mark is read past.
+ * the word means nothing to either (a slide's text may say it). Failing closed, any byte-order marks and white space
+ * before the part's first `<` are read past (no reader was shown to ignore a declaration after them).
  */
 function encodingRefusal(text: string, allowed: Set<string>): boolean {
-  const body = text.startsWith('\ufeff') ? text.slice(1) : text.startsWith('\u00ef\u00bb\u00bf') ? text.slice(3) : text
+  const body = text.replace(/^(?:\ufeff|\u00ef\u00bb\u00bf|[ \t\r\n])+/, '')
   const named = (at: number) => {
     ENCODING_VALUE.lastIndex = at
     const value = ENCODING_VALUE.exec(body)?.[2]
