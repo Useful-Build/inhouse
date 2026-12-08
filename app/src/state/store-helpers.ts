@@ -86,3 +86,9 @@ export function newestPageInto(held: { messages: ChatMessage[]; next: string | n
   if (!ids.has(held.messages[held.messages.length - 1]!.id)) return held
   return { messages: [...older, ...page], next: held.next }
 }
+
+/** The histories with each ready one `which` picks marked stale: read again, behind what is shown, when its chat is open. */
+export function staleHistories<H extends { state: string }>(history: Record<string, H>, which: (chatId: string) => boolean): Record<string, H> {
+  const ids = new Set(Object.keys(history).filter(which))
+  return Object.fromEntries(Object.entries(history).map(([id, h]) => [id, h.state === 'ready' && ids.has(id) ? { ...h, stale: true as const } : h]))
+}

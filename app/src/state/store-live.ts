@@ -18,3 +18,26 @@ export function startLive(followRuns: FollowRuns, gap: () => void): () => void {
   }
   return readActive
 }
+
+/**
+ * A question's or an action's card is put on its turn by a hook, and a hook that runs after the turn has ended reaches
+ * only the stored thread: the live stream never carries the card. So when a question or an action changes, the threads
+ * read here are stale (`stale`). One whose run is being written here (`running`) waits for that run's end: its card may
+ * still come with the turn, and a page read under a live turn would land beneath it.
+ */
+export function lateCards(running: (chatId: string) => boolean, stale: (which: (chatId: string) => boolean) => void) {
+  const asked = new Set<string>()
+  agent.onChanged(['approvals'], () => {
+    stale(id => {
+      if (!running(id)) return true
+      asked.add(id)
+      return false
+    })
+  })
+  return {
+    /** The chat's run ended here: what the stream didn't carry is in the stored thread. */
+    runEnded: (chatId: string) => { if (asked.delete(chatId)) stale(id => id === chatId) },
+    /** The chat's run was dropped here (deleted, parked): nothing waits on it. */
+    forget: (chatId: string) => { asked.delete(chatId) },
+  }
+}

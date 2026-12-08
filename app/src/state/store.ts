@@ -15,12 +15,12 @@ import { activeMode, connectionsOff } from './derive'
 import { ctxNow } from './store-hooks'
 import { setSetupHidden } from './setup-hidden'
 import { closePanel, fileSaved, fileTracker, openPanel } from './side-panel'
-import { startLive } from './store-live'
+import { lateCards, startLive } from './store-live'
 import { openChatKey, own, without, isAnswering, composerActions, dropDraft, composerKey, newestChat } from './store-types'
 import type { UiState, UiActions, ChatAdds, ChatRun, ChatEntry } from './store-types'
 import { DEFAULT_DEMO, DEMO_KEY, AMBIENTS, demoSetupHidden, demoSwitches, saveDemo } from './store-demo'
 import type { DemoSwitches } from './store-demo'
-import { logFailure, isStoppedNote, msgId, chatAddsOf, demoTime, chatSession, initialUi, stashed, withOpen, startedChat, hideIds, unhideIds, newestPageInto, TURN_ID } from './store-helpers'
+import { logFailure, isStoppedNote, msgId, chatAddsOf, demoTime, chatSession, initialUi, stashed, withOpen, startedChat, hideIds, unhideIds, newestPageInto, staleHistories, TURN_ID } from './store-helpers'
 import { SESSION_KEY, sessionOf, restoreSession, loadSession } from './store-session'
 import { toastHelpers } from './store-toasts'
 import { sidebar, navigation } from './store-navigation'
@@ -136,9 +136,12 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     return true
   }
   /** Forgets a chat's run here: its later events are ignored (its token is gone). The agent's run goes on, or is ended by whatever asked. */
+  const staleThreads = (which: (chatId: string) => boolean) => set(s => ({ history: staleHistories(s.history, which) }))
+  const cards = lateCards(id => own(get().runs, id) !== undefined, staleThreads)
   const forgetRun = (chatId: string): ChatRun | undefined => {
     const r = own(get().runs, chatId)
     detachRun(chatId)
+    cards.forget(chatId)
     if (r) {
       // A send still on its way: when its answer comes, the turn it made is stopped (nobody is following it).
       if (r.runId === null) cancelledSends.add(r.token)
@@ -229,7 +232,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
         .map(q => ({ id: q.turnId, text: q.text, quote: q.quote, atts: q.atts.length ? q.atts : undefined, model: null }))
       return { views, runs: { ...s.runs, [cid]: { ...r, turnId: next.live, sent } } }
     })
-    if (done) { ended.add(token); detachRun(cid) }
+    if (done) { ended.add(token); detachRun(cid); cards.runEnded(cid) }
   }
   /** Follows a run: a chat's frames go through `takeFrame` from the first (a replay shows what the live stream showed). */
   const follow = (cid: string, token: number, runId: string) => {
@@ -265,9 +268,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
   }
   void agent.activeRuns().then(followRuns, logFailure('could not read the answers being written'))
   // Live updates (store-live.ts): runs started elsewhere are followed, and a catch-up reads the active runs again.
-  const readActive = startLive(followRuns, () => set(s => ({
-    history: Object.fromEntries(Object.entries(s.history).map(([id, h]) => [id, h.state === 'ready' ? { ...h, stale: true as const } : h])),
-  })))
+  const readActive = startLive(followRuns, () => staleThreads(() => true))
 
   /** Sends `q` into chat `cid`, open or not: a new run, or a turn queued in the chat's live run. Synchronous up to and including
    *  adding the person's message (when it starts a run): regenerate() reads it right after calling ask(). */
