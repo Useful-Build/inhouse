@@ -1,0 +1,53 @@
+// @vitest-environment jsdom
+// The sidebar's and the side panel's saved widths. Ways it could break: a saved width outside the pane's limits (an old
+// value, a hand edit, junk) squeezes the page or the pane; blocked storage throws instead of starting at the default.
+import { fc, test } from '@fast-check/vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { SIDE_PANEL_WIDTH, SIDEBAR_WIDTH, clampWidth, readWidth, saveWidth, splitFits } from './pane-width'
+
+afterEach(() => { vi.restoreAllMocks(); localStorage.clear() })
+
+test.prop([fc.double({ noNaN: true }), fc.integer({ min: 0, max: 3000 }), fc.integer({ min: 0, max: 3000 })])('a clamped width is a whole pixel inside the limits, the least winning when they cross', (w, a, b) => {
+  const min = Math.min(a, b), max = Math.max(a, b)
+  const got = clampWidth(w, min, max)
+  expect(Number.isInteger(got)).toBe(true)
+  expect(got).toBeGreaterThanOrEqual(min)
+  expect(got).toBeLessThanOrEqual(max)
+  expect(clampWidth(w, max + 1, max)).toBe(max + 1)
+})
+
+test('a pane starts at its default, keeps the width it was left at, and reads a saved width inside its limits', () => {
+  expect(readWidth(SIDEBAR_WIDTH)).toBe(252)
+  expect(readWidth(SIDE_PANEL_WIDTH)).toBe(SIDE_PANEL_WIDTH.initial)
+  saveWidth(SIDEBAR_WIDTH, 300.4)
+  expect(readWidth(SIDEBAR_WIDTH)).toBe(300)
+  saveWidth(SIDEBAR_WIDTH, 9000)
+  expect(readWidth(SIDEBAR_WIDTH)).toBe(SIDEBAR_WIDTH.max)
+  for (const [raw, want] of [['50', SIDEBAR_WIDTH.min], ['wide', 252], ['', 252], ['Infinity', 252], ['NaN', 252]] as const) {
+    localStorage.setItem(SIDEBAR_WIDTH.key, raw)
+    expect(readWidth(SIDEBAR_WIDTH), raw).toBe(want)
+  }
+  // Each pane has its own key.
+  saveWidth(SIDE_PANEL_WIDTH, 500)
+  expect(readWidth(SIDE_PANEL_WIDTH)).toBe(500)
+  expect(SIDE_PANEL_WIDTH.key).not.toBe(SIDEBAR_WIDTH.key)
+})
+
+test("storage that can't be read or written says why and starts at the default", () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked') })
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked') })
+  saveWidth(SIDEBAR_WIDTH, 300)
+  expect(readWidth(SIDEBAR_WIDTH)).toBe(252)
+  expect(warn).toHaveBeenCalledTimes(2)
+})
+
+describe('splitFits', () => {
+  // The sidebar, the chat and the panel at their least: 200 + 380 + 360 with the sidebar out, 62 + 380 + 360 at its rail.
+  it.each([
+    [940, false, true], [939, false, false], [800, false, false], [761, false, false],
+    [802, true, true], [801, true, false], [1440, false, true], [1440, true, true],
+  ])('a %ipx window, sidebar a rail %s: the panel fits beside the chat %s', (width, rail, fits) => {
+    expect(splitFits(width, rail)).toBe(fits)
+  })
+})

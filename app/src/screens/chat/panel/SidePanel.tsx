@@ -2,10 +2,15 @@
 // same address, sandbox and no-network CSP the Library's viewer shows it with, nothing more), or a sheet as a table.
 // What opens and closes it is the store's (state/side-panel.ts). It loads with the first file it shows, outside
 // Today's and the chat's first load.
+// It is the right pane of the app's split (shell/split.tsx): edge to edge beside the page's column, one hairline between
+// them, and a handle on that line resizes it (the width is kept in this browser, and the chat always keeps CHAT_MIN_WIDTH).
+// Full screen covers the column, up to the sidebar; Escape outside the frame, or the same button, brings the chat back.
 import { useEffect, useState } from 'react'
+import { cn } from '@/lib/utils'
 import { agent } from '../../../agent'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useUi } from '../../../state/store'
+import { usePanelFull } from '../../../shell/panel-full'
 import { panelKind } from '../../../state/side-panel'
 import type { PanelFile } from '../../../state/side-panel'
 import { Icon, IconButton } from '../../../ui'
@@ -61,7 +66,7 @@ function OutsideNote({ src }: { src: string }) {
   const outside = useRead(src, readOutside)
   if (outside.state !== 'ready' || !outside.value) return null
   return (
-    <div role="note" data-outside-note className="flex items-center gap-2 rounded-xl bg-accent px-3 py-2 text-sm text-foreground-3">
+    <div role="note" data-outside-note className="flex flex-none items-center gap-2 border-b border-divider bg-accent px-4.5 py-2 text-sm text-foreground-3">
       <Icon name="block" size={16} className="flex-none" />
       <span className="min-w-0 flex-1">{OUTSIDE_NOTE}</span>
     </div>
@@ -72,7 +77,7 @@ function Page({ file }: { file: PanelFile }) {
   const src = agent.filePreviewUrl(file.fileId)
   if (src === null) return <Failed what="page" />
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2.5">
+    <div className="flex min-h-0 flex-1 flex-col">
       <OutsideNote src={src} />
       {/* Keyed by its address: the next file's page starts from its own placeholder. */}
       <div className="min-h-0 flex-1"><PageFrame key={src} src={src} title={`Preview of ${file.name}`} phone={false} fill /></div>
@@ -82,12 +87,12 @@ function Page({ file }: { file: PanelFile }) {
 
 function Sheet({ file }: { file: PanelFile }) {
   const table = useRead(file.fileId, readSheet)
-  if (table.state === 'loading') return <Skeleton aria-hidden="true" className="h-full w-full rounded-lg" />
+  if (table.state === 'loading') return <Skeleton aria-hidden="true" className="h-full w-full rounded-none" />
   if (table.state === 'failed') return <Failed what="sheet" />
   const { head, rows, note } = table.value
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2">
-      <div className="min-h-0 flex-1 overflow-auto rounded-lg border border-border bg-card">
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="min-h-0 flex-1 overflow-auto">
         <table className="w-full border-collapse text-sm">
           <thead className="sticky top-0">
             <tr>{head.map((h, i) => <th key={i} scope="col" className="mono-label border-b border-divider bg-muted px-3.5 py-2.5 text-left font-medium whitespace-nowrap">{h}</th>)}</tr>
@@ -97,14 +102,14 @@ function Sheet({ file }: { file: PanelFile }) {
           </tbody>
         </table>
       </div>
-      <p className="m-0 text-xs text-muted-foreground">{note}</p>
+      <p className="m-0 flex-none border-t border-divider px-4.5 py-2.5 text-xs text-muted-foreground">{note}</p>
     </div>
   )
 }
 
 function Failed({ what }: { what: 'page' | 'sheet' }) {
   return (
-    <div role="status" className="flex h-full w-full items-center justify-center rounded-lg border border-border bg-card px-6 text-center text-sm text-muted-foreground">
+    <div role="status" className="flex h-full w-full items-center justify-center px-6 text-center text-sm text-muted-foreground">
       Couldn&apos;t load the {what}. Download it instead.
     </div>
   )
@@ -112,20 +117,40 @@ function Failed({ what }: { what: 'page' | 'sheet' }) {
 
 export function SidePanel({ file }: { file: PanelFile }) {
   const [busy, setBusy] = useState(false)
+  // At full screen by choice, or because the window has no room for the split (`forced`: no way back but Close).
+  const { full, forced } = usePanelFull()
+  const { setPanelFull, closeSidePanel } = useUi.getState()
   const kind = panelKind(file.contentType)
   const download = async () => {
     setBusy(true)
     try { await downloadSaved(file.fileId, file.name) } finally { setBusy(false) }
   }
+  // Escape leaves full screen, unless a window or a menu over it takes its own Escape. A key pressed inside the page's
+  // frame stays in the frame, so the page keeps Escape for itself.
+  useEffect(() => {
+    if (!full || forced) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return
+      if (e.target instanceof Element && e.target.closest('[role=dialog],[role=alertdialog],[role=menu],[role=listbox]')) return
+      setPanelFull(false)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [full, forced, setPanelFull])
+  // It fills its pane; at full screen it spans from the sidebar to the window's edge.
   return (
-    <section aria-label={`File: ${file.name}`} data-side-panel data-surface="window"
-      className="my-2.5 mr-2.5 flex w-2/5 max-w-problem-panel min-w-96 flex-none flex-col overflow-hidden rounded-2xl border border-border bg-window-surface">
-      <div className="flex items-center gap-1 border-b border-divider py-2.5 pr-2.5 pl-4.5">
+    <section aria-label={`File: ${file.name}`} data-side-panel data-full={full || undefined} data-surface="window"
+      className={cn('flex h-full min-h-0 w-full flex-col bg-card pt-2', full && 'fixed inset-y-0 w-auto right-0 left-(--app-side-offset) z-panel border-l border-divider')}>
+      <div className="flex h-14.5 flex-none items-center gap-1 border-b border-divider pr-3 pl-4.5">
         <span className="min-w-0 flex-1 truncate text-md font-semibold">{file.name}</span>
+        {!forced && (
+          <IconButton icon={full ? 'close_fullscreen' : 'open_in_full'} label={full ? 'Exit full screen' : 'Full screen'} size={18}
+            onClick={() => setPanelFull(!full)} />
+        )}
         <IconButton icon="download" label={`Download ${file.name}`} disabled={busy} aria-busy={busy || undefined} onClick={() => { void download() }} />
-        <IconButton icon="close" label="Close" onClick={() => useUi.getState().closeSidePanel()} />
+        <IconButton icon="close" label="Close" onClick={closeSidePanel} />
       </div>
-      <div className="flex min-h-0 flex-1 flex-col p-3.5">
+      <div className="flex min-h-0 flex-1 flex-col">
         {kind === 'page' ? <Page key={file.fileId} file={file} /> : <Sheet key={file.fileId} file={file} />}
       </div>
     </section>

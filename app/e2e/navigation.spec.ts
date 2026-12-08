@@ -195,7 +195,7 @@ test('Sidebar: collapse to the rail, move through it by its tooltips, stay colla
   await collapse.hover()
   await expect(tip(page, /Collapse sidebar\s*(⌘\\|Ctrl\+\\)/)).toBeVisible()
   await collapse.click()
-  // The column narrows over a quarter of a second (side-move in index.css), so this waits for the rail's width.
+  // The column narrows over a quarter of a second (the split's data-side-moving in index.css), so this waits for the rail's width.
   await expect.poll(async () => (await side(page).boundingBox())!.width).toBeLessThan(80)
   await expect(page.getByRole('button', { name: 'Sidebar', exact: true })).toHaveAttribute('aria-expanded', 'false')
   await expect(side(page).getByText('Recent chats')).toHaveCount(0)
@@ -238,6 +238,68 @@ test('Sidebar: collapse to the rail, move through it by its tooltips, stay colla
   await expect(side(page).getByText('Recent chats')).toBeVisible()
   await page.reload()
   await expect(page.getByRole('button', { name: 'Sidebar', exact: true })).toHaveAttribute('aria-expanded', 'true')
+})
+
+test('Sidebar: its edge shows a line on hover and drags, takes the keys, keeps its width after a reload; Home makes the rail, which has no handle', async ({ fx, page }) => {
+  await start(page, fx)
+  const handle = page.getByRole('separator', { name: 'Resize sidebar' })
+  const width = async () => Math.round((await side(page).boundingBox())!.width)
+  expect(await width()).toBe(252)
+  // The split's handle (react-resizable-panels): it names the pane before it and says where it is, as a share of the split.
+  await expect(handle).toHaveAttribute('aria-controls', 'sidebar-pane')
+  await expect(handle).toHaveAttribute('aria-valuenow', /^\d+(\.\d+)?$/)
+  const box = (await handle.boundingBox())!
+  const x = box.x + box.width / 2, y = box.y + box.height / 2
+  // The line on the edge shows only on hover, with the resize cursor.
+  const lineColour = () => handle.evaluate(el => getComputedStyle(el, '::after').backgroundColor)
+  expect(await lineColour()).toBe('rgba(0, 0, 0, 0)')
+  await page.mouse.move(x, y)
+  await expect.poll(lineColour).not.toBe('rgba(0, 0, 0, 0)')
+  expect(await page.evaluate(() => getComputedStyle(document.body).cursor)).toBe('ew-resize')
+  // A drag 60px right widens the sidebar by 60px, and the page's column narrows with it.
+  const column = page.locator('[data-page-column]')
+  const columnBefore = (await column.boundingBox())!.width
+  await page.mouse.down()
+  await page.mouse.move(x + 60, y, { steps: 5 })
+  await page.mouse.up()
+  expect(await width()).toBe(312)
+  expect(Math.round(columnBefore - (await column.boundingBox())!.width)).toBe(60)
+  // Past its widest it stops there.
+  await page.mouse.move(x + 60, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 700, y, { steps: 5 })
+  await page.mouse.up()
+  expect(await width()).toBe(420)
+  // From the keyboard: an arrow moves it a twentieth of the window (72px at 1440), End is its widest.
+  await handle.focus()
+  const at = Number(await handle.getAttribute('aria-valuenow'))
+  await page.keyboard.press('ArrowLeft')
+  await expect.poll(width).toBe(348)
+  expect(Number(await handle.getAttribute('aria-valuenow'))).toBeLessThan(at)
+  await page.keyboard.press('End')
+  await expect.poll(width).toBe(420)
+  await page.keyboard.press('ArrowLeft')
+  await expect.poll(width).toBe(348)
+  await shot(page, 'sidebar-resized')
+
+  // Kept, and drawn at that width from the first frame: no ease from the default as the page opens.
+  await page.reload()
+  await expect(page.getByRole('separator', { name: 'Resize sidebar' })).toBeVisible()
+  expect(await width()).toBe(348)
+  // Home on the handle makes the rail, as the button does; the rail has no handle, and expanding brings back the width.
+  await page.getByRole('separator', { name: 'Resize sidebar' }).focus()
+  await page.keyboard.press('Home')
+  await expect.poll(width).toBeLessThan(80)
+  await expect(page.getByRole('button', { name: 'Sidebar', exact: true })).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByRole('separator', { name: 'Resize sidebar' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Sidebar', exact: true }).click()
+  await expect.poll(width).toBe(348)
+  // The button's collapse eases the split's panes, and lands on the rail.
+  await page.getByRole('button', { name: 'Sidebar', exact: true }).click()
+  await expect.poll(width).toBeLessThan(80)
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Sidebar', exact: true })).toHaveAttribute('aria-expanded', 'false')
+  expect(await width()).toBeLessThan(80)
 })
 
 test('Notifications: one read by clicking it drops the count in the bell, Mark all as read shows the empty state', async ({ fx, page }) => {

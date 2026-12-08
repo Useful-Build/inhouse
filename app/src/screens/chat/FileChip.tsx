@@ -1,12 +1,16 @@
-// A file in the conversation with its Download button: an attachment a person sent or a file the agent saved. Fetches
-// route 41 through the agent client (the sign-in goes with it) and saves what comes back; a refusal is a toast.
+// A file in the conversation with its Download button: an attachment a person sent (a chip) or a file the agent saved (a
+// card). Fetches route 41 through the agent client (the sign-in goes with it) and saves what comes back; a refusal is a toast.
 import { useState } from 'react'
 import { agent } from '../../agent'
 import { AgentError } from '../../agent/types'
 import { NOT_FOUND } from '../../../shared/contract/error-codes'
 import { saveBlob } from '@/lib/save-file'
 import { useUi } from '../../state/store'
-import { AttachmentChip, IconButton, Window } from '../../ui'
+import { cn } from '@/lib/utils'
+import { fileIcon, fileKind, fileSize, fileType, typeTone } from '@/lib/file-meta'
+import { AttachmentChip, Icon, IconButton, Window } from '../../ui'
+import { Attachment, AttachmentActions, AttachmentContent, AttachmentDescription, AttachmentMedia, AttachmentTitle, AttachmentTrigger } from '@/components/ui/attachment'
+import { TAP } from '../../ui/fields'
 
 const downloadFailedText = (name: string, e: unknown) =>
   e instanceof AgentError && e.code === NOT_FOUND ? `${name} isn't there any more.` : `Couldn't download ${name}. Try again.`
@@ -30,6 +34,38 @@ export function FileChip({ fileId, icon, name, meta, tap, onOpen }: { fileId: st
     try { await downloadSaved(fileId, name) } finally { setBusy(false) }
   }
   return <AttachmentChip icon={icon} name={name} meta={meta} tap={tap} downloading={busy} onDownload={() => { void run() }} onOpen={onOpen} />
+}
+
+/**
+ * A file the agent saved, under its answer: a card with the type's tile, the name and a quiet line with its kind and size.
+ * With `onOpen` (a page or a sheet, on a desktop) the whole card is one button that opens it beside the chat, and `open`
+ * marks the one the panel shows; Download stays its own button on the card's right. Without it (a phone, or a type that
+ * only downloads) the card is just Download.
+ */
+export function FileCard({ fileId, name, contentType, bytes, open, tap, onOpen }: { fileId: string; name: string; contentType: string; bytes: number; open?: boolean; tap?: boolean; onOpen?: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const download = async () => {
+    setBusy(true)
+    try { await downloadSaved(fileId, name) } finally { setBusy(false) }
+  }
+  return (
+    <Attachment data-file-card data-open={open || undefined} state={busy ? 'processing' : 'done'}
+      className={cn('w-full flex-nowrap rounded-2xl py-2.5 pr-2 pl-2.5', open && 'border-brand bg-brand-tint has-[>button]:hover:bg-brand-tint')}>
+      <AttachmentMedia aria-hidden="true" className={cn('size-10 rounded-xl', typeTone(fileType(name)))}>
+        <Icon name={fileIcon(name)} size={20} />
+      </AttachmentMedia>
+      <AttachmentContent>
+        <AttachmentTitle className="text-sm font-semibold text-foreground">{name}</AttachmentTitle>
+        <AttachmentDescription>{fileKind(name, contentType)} · {fileSize(bytes)}</AttachmentDescription>
+      </AttachmentContent>
+      {/* The whole card is its button (Attachment's trigger); Download sits above it. Named as the chip's was, so lists and specs find it. */}
+      {onOpen && <AttachmentTrigger data-file-open aria-label={`Open ${name}`} aria-current={open || undefined} onClick={onOpen} className="cursor-pointer" />}
+      <AttachmentActions>
+        <IconButton icon="download" label={`Download ${name}`} size={18} box="icon-sm" disabled={busy} aria-busy={busy || undefined}
+          onClick={() => { void download() }} className={cn(tap && TAP)} />
+      </AttachmentActions>
+    </Attachment>
+  )
 }
 
 /**

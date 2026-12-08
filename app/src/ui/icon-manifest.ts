@@ -30,6 +30,7 @@ export const ICON_NAMES = [
   'chevron_right',
   'circle',
   'close',
+  'close_fullscreen',
   'code',
   'content_copy',
   'dark_mode',
@@ -128,6 +129,7 @@ export const ICON_NAMES = [
   'visibility',
   'volume_up',
   'wb_twilight',
+  'web_asset',
   'widgets',
   'work',
 ] as const

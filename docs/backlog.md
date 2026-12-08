@@ -137,6 +137,12 @@ round were checked against `main` and dropped.
 
 ## Chat and screens
 
+- Side panel page frame (`src/screens/library/Previews.tsx` `PageFrame`): a link in a saved page with no `target` sends
+  the frame itself to the address, which the app's `frame-src` refuses, so the frame shows the browser's refusal until
+  the page is opened again. Options: the agent's page guidance asks for `target="_blank"`, or the preview stamps a
+  `<base target="_blank">`. No browser test opens a new tab from a page yet (the demo page has no link). From the
+  split-view PR.
+
 - **Fold a single progress note** ("1 update · 8 steps") like two or more, so the answer card stands alone. Approved
   by Wasim on 2026-12-05; `src/screens/chat/bubbles.ts` still keeps one note as a bubble.
 - **Routine card in the product**: only the demo sends a `routine` part. `routine_create` and `routine_update` should

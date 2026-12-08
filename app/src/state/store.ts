@@ -14,7 +14,7 @@ import { rememberTrigger } from '../ui/dialogs'
 import { activeMode, connectionsOff } from './derive'
 import { ctxNow } from './store-hooks'
 import { setSetupHidden } from './setup-hidden'
-import { closePanel, fileSaved, fileTracker, openPanel } from './side-panel'
+import { closePanel, fileSaved, fileTracker, keepsFull, openPanel } from './side-panel'
 import { startLive } from './store-live'
 import { openChatKey, own, without, isAnswering, composerActions, dropDraft, composerKey, newestChat } from './store-types'
 import type { UiState, UiActions, ChatAdds, ChatRun, ChatEntry } from './store-types'
@@ -25,7 +25,7 @@ import { SESSION_KEY, sessionOf, restoreSession, loadSession } from './store-ses
 import { toastHelpers } from './store-toasts'
 import { sidebar, navigation } from './store-navigation'
 import { approvals } from './store-approvals'
-export { skillSlug, skillSlugs, skillBySlug, chatEntries, newestChat, isAnswering, chatAnswering, openAnswering, defaultChatId, openChatKey, openRun } from './store-types'
+export { skillSlug, skillSlugs, skillBySlug, chatEntries, newestChat, isAnswering, chatAnswering, openAnswering, defaultChatId, openChatKey, openRun, shownPanel } from './store-types'
 export type { Page, Pop, Ambient, ActivityFilter, UsageTab, SkillTab, ChatEntry, Toast, QueuedMsg, EditingMsg, LibraryView, ChatHistory, UiState, UiActions, ComposerDraft } from './store-types'
 export { isStoppedNote } from './store-helpers'
 export { SESSION_KEY } from './store-session'
@@ -113,7 +113,10 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
   const ended = new Set<number>()
   /** Which saved files open the side panel by themselves: only a turn a send from this tab asked for (side-panel.ts). */
   const sentFiles = fileTracker((cid, turnId, file) =>
-    set(s => ({ sidePanel: fileSaved(s.sidePanel, { chatId: cid, viewing: s.page === 'chats' && !s.chatList ? openChatKey(s, agent.read()) : null, phone: s.phone, turnId, file }) })))
+    set(s => {
+      const sidePanel = fileSaved(s.sidePanel, { chatId: cid, viewing: s.page === 'chats' && !s.chatList ? openChatKey(s, agent.read()) : null, phone: s.phone, turnId, file })
+      return { sidePanel, panelFull: keepsFull(s.sidePanel, sidePanel, s.panelFull) }
+    }))
   const cancelledSends = new Set<number>()
   /** The upload of a send that is still putting its files on the server, by the send's token: Stop ends it. */
   const uploadAborts = new Map<number, AbortSet>()
@@ -408,8 +411,12 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       try { t.undo() } finally { undoing = null; dismissToast(id) }
     },
     clearToast,
-    openSidePanel: (chatId, file) => set(s => ({ sidePanel: openPanel(s.sidePanel, chatId, file) })),
-    closeSidePanel: () => set(s => ({ sidePanel: closePanel(s.sidePanel) })),
+    openSidePanel: (chatId, file) => set(s => {
+      const sidePanel = openPanel(s.sidePanel, chatId, file)
+      return { sidePanel, panelFull: keepsFull(s.sidePanel, sidePanel, s.panelFull) }
+    }),
+    closeSidePanel: () => set(s => ({ sidePanel: closePanel(s.sidePanel), panelFull: false })),
+    setPanelFull: full => set({ panelFull: full }),
     openTrace: id => { rememberTrigger(); set({ traceId: id }) },
     // Leaving a chat never stops its answer: the run keeps writing to that chat.
     newChat: (prefill = '') => {
