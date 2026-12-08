@@ -220,10 +220,8 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     // A file the view didn't have (the view keeps each file once, so a frame seen again changes nothing above).
     if (ev.type === 'file') sentFiles.saved(cid, ev.turnId, { fileId: ev.fileId, name: ev.name, contentType: ev.contentType, bytes: ev.bytes })
     // A deck can open the panel only once its preview is ready: then it does as any other file would have.
-    if (ev.type === 'file.preview' && ev.pages > 0) {
-      const deck = next.files.find(x => x.fileId === ev.fileId)
-      if (deck) sentFiles.saved(cid, ev.turnId, { fileId: deck.fileId, name: deck.name, contentType: deck.contentType, bytes: deck.bytes, previewPages: ev.pages })
-    }
+    const deck = ev.type === 'file.preview' && ev.pages > 0 ? next.files.find(x => x.fileId === ev.fileId) : undefined
+    if (deck && ev.type === 'file.preview') sentFiles.saved(cid, ev.turnId, { fileId: deck.fileId, name: deck.name, contentType: deck.contentType, bytes: deck.bytes, previewPages: ev.pages })
     set(s => {
       const views = { ...s.views, [cid]: next }
       const r = own(s.runs, cid)
