@@ -241,6 +241,16 @@ describe('resumeDeferred (P6 ask 5, failure 4)', () => {
     expect(await h.core.resumeDeferred('c-resoff', 'allow', qid(a.turnId))).toEqual(r)
   }))
 
+  it('the parked turn\'s request id carries on to its resume: on the turn and its grant', () => inAgent(async h => {
+    await d1Chat('c-resreq', MEMBER)
+    const a = ok(await h.submit('c-resreq', 'key-resreq', { requestId: 'req-park' })); await settle()
+    defer(h, a.turnId)
+    const r = ok(await h.core.resumeDeferred('c-resreq', 'allow', qid(a.turnId))); await settle()
+    expect(h.turn(r.turnId).request_id).toBe('req-park')
+    const hash = h.sql.exec<{ token_hash: string }>('SELECT token_hash FROM run_tokens WHERE turn_id = ?', r.turnId).one().token_hash
+    expect(h.core.checkRunToken(hash, 'mcp')).toMatchObject({ turnId: r.turnId, requestId: 'req-park' })
+  }))
+
   it('idempotent by questionId: a second call (either decision) answers the first turn; one turn only', () => inAgent(async h => {
     await d1Chat('c-twice', MEMBER)
     const a = ok(await h.submit('c-twice', 'key-twice1')); await settle()

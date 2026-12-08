@@ -4,7 +4,7 @@
 // In that mode an MCP write goes to its connection's object and the write-tool list holds only confirmed tools.
 import { createExecutionContext, env } from 'cloudflare:test'
 import { exports } from 'cloudflare:workers'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AccountStatus, CallerScope, ConnectGateway, HubResult, ReadGateway, ToolInfo, WriteGateway, WriteRequest } from '../index/contract'
 import { WriteResultSchema } from '../index/schemas'
 import { connectSlackByAddress, SLACK_CONNECTION } from '../testing/slack-connection'
@@ -232,5 +232,23 @@ describe('WriteGateway through Worker exports (workerd)', () => {
     const connect = new ConnectGatewayClass(createExecutionContext(), deployableEnv())
     expect(await connect.listWriteTools(serverScope)).toEqual({ ok: true, value: [] })
     expect(await connect.listWriteTools(runScope)).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
+  })
+
+  it('a throw inside a write is internal, sent unknown, logged as one hub_internal line: the request id and the safe name only', async () => {
+    const broken = { ...deployableEnv(), SIGNIN: { idFromName: () => { throw new TypeError('binding text CANARY-wr') } } } as unknown as Env
+    const gate = new WriteGatewayClass(createExecutionContext(), broken)
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      const r = await gate.runAction({
+        actionId: 'ac_FFFFFFFFFFFFFFFFFFFFFF', attempt: 1, requestId: 'req-throw', accountId: SLACK_CONNECTION,
+        expect: { connectedAtMs: 1 }, operation: 'slack.channel.post', args: { channelId: 'C0TEST0001', text: 'CANARY-args' },
+      })
+      expect(r).toMatchObject({ ok: false, error: { code: 'internal' }, sent: 'unknown' })
+      const lines = spy.mock.calls.map(c => JSON.parse(String(c[0])) as Record<string, unknown>).filter(l => l.event === 'hub_internal')
+      expect(lines).toEqual([{ event: 'hub_internal', code: 'internal', outcome: 'TypeError', requestId: 'req-throw' }])
+      expect(JSON.stringify(spy.mock.calls)).not.toMatch(/CANARY/)
+    } finally {
+      spy.mockRestore()
+    }
   })
 })

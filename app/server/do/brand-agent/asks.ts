@@ -441,6 +441,8 @@ export class Asks {
       model: settings.model, pickerId: settings.pickerId, effort: settings.effort, sideModel: settings.sideModel,
       maxTurns: settings.maxTurns, webFetchDomains: settings.webFetchDomains, webSearch: settings.webSearch,
       ...(settings.webFetchOn === undefined ? {} : { webFetchOn: settings.webFetchOn }),
+      // The resume carries on the asking turn's request, so its calls join the same trace.
+      ...(asking?.request_id ? { requestId: asking.request_id } : {}),
       // The connections the person switched off for the asking message stay off for its resume.
       input: {
         clientTurnKey: resumeKey(row.id, n), text: texts.result({ title: card.title, lines: card.lines, state: full.state, result }), priority: 'next',

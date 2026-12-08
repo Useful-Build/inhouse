@@ -242,6 +242,23 @@ describe('the turn\'s end and the resume turn (failures 4, 5)', () => {
     expect(h.core.checkRunToken(hash, 'mcp')).toMatchObject({ turnId: resume.turn_id, connectionsOff: ['mcp:notes'] })
   }))
 
+  it('the resume carries on the asking turn\'s request id: on the turn and its grant', () => inAgent(async h => {
+    const { turnId, chat, id } = await claimed(h)
+    h.sql.exec('UPDATE turns SET request_id = ? WHERE turn_id = ?', 'req-ask', turnId)
+    const a = asks(h, { texts: TEXTS })
+    h.core.addFinalHook(t => a.onTurnFinal(t))
+    h.push(turnId, ev.started(), ev.finished('error_during_execution'), ev.released({ mainEntries: 2, lastUuid: 'u2', lastUuidIndex: 1 }))
+    await settle()
+    await a.turnEnded(turnId)
+    await a.deliver(id)
+    await a.deliver(id)
+    await settle()
+    const resume = h.turns().find(t => t.chat_id === chat && t.source === 'action')!
+    expect(resume.request_id).toBe('req-ask')
+    const hash = h.sql.exec<{ token_hash: string }>('SELECT token_hash FROM run_tokens WHERE turn_id = ?', resume.turn_id).one().token_hash
+    expect(h.core.checkRunToken(hash, 'mcp')).toMatchObject({ turnId: resume.turn_id, requestId: 'req-ask' })
+  }))
+
   it('a turn that ends done keeps its tool rows: the waiter told the agent', () => inAgent(async h => {
     const { turnId, id } = await claimed(h)
     const a = asks(h, { texts: TEXTS })

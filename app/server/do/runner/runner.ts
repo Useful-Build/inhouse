@@ -18,6 +18,7 @@ import {
 } from '../../../shared/protocol/index.ts'
 import type { RunnerTurnStatus } from '../brand-agent/ports.ts'
 import { safeError } from '../../safe-error.ts'
+import { markOutcome, withSpan } from '../../trace/span.ts'
 
 export const RUNNER_PORT = 8080
 export const PROXY_PORT = 8081
@@ -105,6 +106,17 @@ export type AdmitResult =
   | { unavailable: string; gen: number }
   | { ambiguous: true; gen: number }
 
+/** Which kind of answer an admission got, as its span names it. */
+function admitOutcome(r: AdmitResult): string {
+  if ('accepted' in r) return 'accepted'
+  if ('refused' in r) return r.refused
+  if ('placementError' in r) return 'placement_error'
+  if ('rejected' in r) return 'rejected'
+  if ('unavailable' in r) return 'unavailable'
+  if ('ambiguous' in r) return 'ambiguous'
+  return 'protocol_none'
+}
+
 export interface StatusResult {
   state: RunnerTurnStatus
   /** The container isn't running: the generation the turn ran on is gone. */
@@ -169,7 +181,18 @@ export class RunnerCore<B> {
     if (!this.#monitoring) this.#watch(this.#d.state.gen())
   }
 
-  async admit(rs: RunStart): Promise<AdmitResult> {
+  /** The run's admission in a span: the runner, the turn, and which answer it got (never the start's content). */
+  admit(rs: RunStart): Promise<AdmitResult> {
+    return withSpan('runner.admit', { 'inhouse.runner': this.#d.name, 'inhouse.turn_id': rs.runId }, async span => {
+      const r = await this.#admit(rs)
+      // A typed refusal is the runner saying it's full or busy (the turn waits for room); every other answer but an
+      // admission is a failure, `ambiguous` (the 15 s abort) above all.
+      markOutcome(span, admitOutcome(r), !('accepted' in r) && !('refused' in r))
+      return r
+    })
+  }
+
+  async #admit(rs: RunStart): Promise<AdmitResult> {
     let up: { gen: number; protocol: number | null }
     try {
       up = await this.#up()
@@ -323,7 +346,7 @@ export class RunnerCore<B> {
 
   /** The container running with a negotiated version; one start at a time. */
   #up(): Promise<{ gen: number; protocol: number | null }> {
-    return (this.#booting ??= this.#boot().finally(() => (this.#booting = undefined)))
+    return (this.#booting ??= withSpan('runner.boot', { 'inhouse.runner': this.#d.name }, () => this.#boot()).finally(() => (this.#booting = undefined)))
   }
 
   async #boot(): Promise<{ gen: number; protocol: number | null }> {
@@ -402,13 +425,18 @@ export class RunnerCore<B> {
     // Read before it's cleared: a generation that answered /protocol came up (a version, or null for no shared one).
     const cameUp = s.protocol(gen) !== undefined
     if (s.gen() === gen) s.setProtocol(gen, undefined)
-    this.#log({ event: 'container_exited', gen, cameUp, how: reasonOf(how) })
-    try {
-      await this.#d.exited(this.#d.name, gen, cameUp)
-    } catch (e) {
-      // The BrandAgent's turn-watch still finds the turns (status: unreachable with the container gone).
-      this.#log({ event: 'container_exit_report_failed', gen, error: safeError(e) })
-    }
+    const why = reasonOf(how)
+    this.#log({ event: 'container_exited', gen, cameUp, how: why })
+    // The exit and its report in a span: the runner, the generation and the exit reason (anything but a clean exit fails).
+    await withSpan('runner.exit', { 'inhouse.runner': this.#d.name, 'inhouse.gen': gen, 'inhouse.came_up': cameUp }, async span => {
+      markOutcome(span, why, why !== 'exit 0')
+      try {
+        await this.#d.exited(this.#d.name, gen, cameUp)
+      } catch (e) {
+        // The BrandAgent's turn-watch still finds the turns (status: unreachable with the container gone).
+        this.#log({ event: 'container_exit_report_failed', gen, error: safeError(e) })
+      }
+    })
   }
 }
 

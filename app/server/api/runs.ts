@@ -148,7 +148,7 @@ export function sendTurnWith(catalog: readonly CatalogModel[]): Handler {
     c.access.requireObject({ ownerId: chat.ownerId })
     const resolved = await resolveTurnSettings(stores.settings, body.data.model, catalog)
     if ('refused' in resolved) return refused(resolved)
-    const answer = await brandAgent(c.env).submitTurn({ chatId: chatId.data, input: body.data, by, ...resolved })
+    const answer = await brandAgent(c.env).submitTurn({ chatId: chatId.data, input: body.data, by, ...resolved, requestId: c.requestId })
     return 'refused' in answer ? refused(answer) : apiJson(answer)
   }
 }

@@ -348,11 +348,16 @@ describe('the scope the hub sees (failure 4)', () => {
     }
   })
 
-  it('a fresh request id per call', async () => {
+  it('the turn\'s request id on every call; a fresh one per call for a turn no request sent', async () => {
     const f = fake()
     await call(f, { jsonrpc: '2.0', id: 1, method: 'tools/list' })
     await call(f, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'orders_search' } })
     expect(f.scopes.map(s => (s as { requestId: string }).requestId)).toEqual(['req-1', 'req-2', 'req-3'])
+    const sent = fake()
+    const grant = { ...GRANT, requestId: 'req-turn' }
+    await call(sent, { jsonrpc: '2.0', id: 1, method: 'tools/list', requestId: 'req-body' }, undefined, grant)
+    await call(sent, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'orders_search', requestId: 'req-body' } }, undefined, grant)
+    expect(sent.scopes.map(s => (s as { requestId: string }).requestId)).toEqual(['req-turn', 'req-turn', 'req-turn'])
   })
 })
 

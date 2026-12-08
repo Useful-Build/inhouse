@@ -12,7 +12,8 @@ import type { Trace } from '../../../shared/contract/trace.ts'
 import type { AdmitAnswer, LeaseAnswer, ModelCallEnd, ModelCallUsage, ModelCallWorst } from './ports.ts'
 import { safeError } from '../../safe-error.ts'
 import { recoverable } from './jobs/rules.ts'
-import { FIRST_ROUTES, LAST_ROUTES, parkedTurnIdOf, questionIdOf, resumeKeyOf, finishedEvent, RELEASE_WAIT_MS, EFFECT_RETRY_MS } from './core-shared.ts'
+import { FIRST_ROUTES, LAST_ROUTES, parkedTurnIdOf, questionIdOf, resumeKeyOf, finishedEvent, RELEASE_WAIT_MS, EFFECT_RETRY_MS, turnAttrs } from './core-shared.ts'
+import { markOutcome, withSpan } from '../../trace/span.ts'
 import type { Resume, TurnRow, Waiting } from './core-shared.ts'
 import { AgentCoreStart } from './core-start.ts'
 
@@ -84,8 +85,17 @@ export class AgentCoreIngest extends AgentCoreStart {
 
   // ---------- the model gate (8.2; the egress's calls) ----------
 
+  /** The gate's admission in a span: how long the call waited and the gate's answer (a refusal is our code). */
   admitModelCall(turnId: string, callId: string, worst: ModelCallWorst): Promise<AdmitAnswer> {
-    return this.gate.admit(turnId, callId, worst)
+    const t = this.turn(turnId)
+    return withSpan('model.gate', { ...(t ? turnAttrs(t) : { 'inhouse.turn_id': turnId }), 'inhouse.call_id': callId, 'inhouse.worst_micro': worst.micro }, async span => {
+      const started = this.d.now()
+      const a = await this.gate.admit(turnId, callId, worst)
+      span.setAttribute('inhouse.wait_ms', Math.max(0, this.d.now() - started))
+      // A refusal or `busy` is the gate doing its job (a cap, a budget, a closed turn), not an error.
+      markOutcome(span, 'granted' in a ? 'granted' : 'busy' in a ? 'busy' : a.refused, false)
+      return a
+    })
   }
   modelRoom(turnId: string, worstMicro: number): Promise<number | null> {
     return this.gate.room(turnId, worstMicro)

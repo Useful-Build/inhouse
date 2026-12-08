@@ -16,7 +16,8 @@ import { safeError } from '../../safe-error.ts'
 import { JobEngine } from './jobs/engine.ts'
 import type { JobSubmit } from './jobs/engine.ts'
 import type { JobDeps } from './jobs/types.ts'
-import { finishedEvent, endPayload, GRACE_MS, FIRST_ROUTES, AgentCoreStatics } from './core-shared.ts'
+import { finishedEvent, endPayload, GRACE_MS, FIRST_ROUTES, AgentCoreStatics, turnAttrs } from './core-shared.ts'
+import { markOutcome, withSpan } from '../../trace/span.ts'
 import type { CoreDeps, TurnRow, TurnState, ChatStateRow, Watch, CancelWhy, Waiting } from './core-shared.ts'
 
 export abstract class AgentCoreState extends AgentCoreStatics {
@@ -275,6 +276,13 @@ export abstract class AgentCoreState extends AgentCoreStatics {
         cancel_why = COALESCE(cancel_why, ?), pool_queued = 0, ended_at_ms = ? WHERE turn_id = ?`,
       state, o.outcome, o.failure, o.why, now, turnId)
     const t = this.turn(turnId)!
+    // Why the turn ended, on every path (the end, a stop, an interrupt, the fence, a watchdog deadline): our closed
+    // codes only. A `failed` turn is an error a filter finds.
+    withSpan('turn.ended', {
+      ...turnAttrs(t), 'inhouse.state': state, 'inhouse.failure': t.failure ?? undefined, 'inhouse.cancel_why': t.cancel_why ?? undefined,
+      'inhouse.cut_cause': t.cut_cause ?? undefined, 'inhouse.person_stop': t.person_stop === 1, 'inhouse.interrupt_asked': t.interrupt_asked === 1,
+      'inhouse.duration_ms': Math.max(0, now - t.created_at_ms),
+    }, span => markOutcome(span, t.outcome ?? state, t.outcome === 'failed'))
     // PR 5, ask B: the turn's end task, in this same synchronous step (one implicit SQLite transaction), so no path can
     // store a final turn without it. `ensure`: a second final write can't move or replace it.
     // A deferral is not the turn's end (#168 r1 item 5): when this turn's own `deferred` (turns.deferred_json) left the

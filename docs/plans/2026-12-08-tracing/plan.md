@@ -240,6 +240,12 @@ Traces hold full content for staff debugging. The rule is simple: **business con
    comes out, and content without secrets comes out unchanged (the scrubber must not eat normal text).
 4. **Workers auto spans** (fetch, D1) stay in the brand's account. Phase 1 checks they don't record a credential (a
    fetch URL with a token in its query, for example) and turns that span kind off if one does.
+5. **The OAuth callback's URL in auto spans.** Workers' automatic request span records `url.full`, so the OAuth
+   callback's one-time `code` and `state` (`GET /api/connect/callback?state=...&code=...`) may land in Workers traces,
+   in the brand's own account, as they already land in Workers Logs invocation lines today. We can't redact a runtime
+   attribute from code. The code is single-use and already redeemed by the time the span is stored, and traces keep 7
+   days. Phase 1 acceptance check 5 confirms what the sandbox records; revisit if Cloudflare adds URL redaction
+   (`docs/backlog.md`).
 
 ### 6.3 Tenant isolation
 
@@ -321,8 +327,10 @@ from the sandbox) are about 2 to 3 of those days. Wasim's OK is needed once, in 
 
 Acceptance:
 
-1. On the sandbox, one chat turn shows as one trace in Workers Observability, from `/api` through `BrandAgent`,
-   egress model calls and a hub tool call, joined by one request id.
+1. On the sandbox, one chat turn shows in Workers Observability from `/api` through `BrandAgent`, egress model calls
+   and a hub tool call. The `/api` request and the `BrandAgent` work are one trace. Egress spans (`egress.model`,
+   `egress.hub`, `egress.action`) start their own traces, since the container starts those calls through its outbound
+   intercept, and join the turn by `inhouse.request_id` and `inhouse.turn_id`: filter on the turn id across traces.
 2. A forced hub timeout shows a span with the timeout class and duration, findable by filtering on the turn id.
 3. A forced exception appears under Issues with its request id.
 4. The response carries the request id header, and `/api/client-error` reports carry it.
