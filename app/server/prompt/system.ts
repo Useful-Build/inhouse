@@ -68,7 +68,10 @@ import { PROMPT_DIAGRAM_TYPES } from '../../shared/diagram-types.ts'
 // how its tool is set: On runs a call without a card (held 10 seconds with Undo, its answer handed back as outside data),
 // Ask each time needs an OK for each call, a member's call waits for an admin unless an admin let members use that
 // tool's changes, and past 10 runs in a turn or 100 in a day the next one needs an OK.
-export const SYSTEM_PROMPT_VERSION = 14
+// v15 (open tools, the fleet's one bump after v14): the HTML pages line tells the agent to put everything inline in a
+// saved page, since Inhouse blocks outside loads; Slack runs as a connection on the runtime model, so the connected apps
+// line no longer names it.
+export const SYSTEM_PROMPT_VERSION = 15
 
 /**
  * The Actions line with no operation enabled (M2-G; actions.ts builds the others): no claim that the agent can change
