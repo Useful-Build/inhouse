@@ -48,6 +48,8 @@
 //   object.
 // - A wider scope is always a fresh sign-in by a person: a 403 `insufficient_scope` is answered `scope_mismatch` and
 //   never refreshes, re-signs or re-sends (call.ts and the SDK's `onInsufficientScope: 'throw'`).
+// - The grant: a server whose manifest pins the scopes must grant exactly them; any other may grant less than was asked
+//   (the person left optional ones out on its consent page), and the login holds what it granted.
 //
 // Docs read on the day (2026-11-29): MCP 2026-07-28 basic/authorization (the flow, `resource` on both requests, the
 // `iss` table, scope selection from the challenge, step-up) and authorization/client-registration (the source order, the
@@ -772,12 +774,15 @@ export async function completeSignIn(host: ReturnHost, item: ConnectionSignInIte
   if (isDpopTokenType(tokens.token_type)) return drop(refuse('signin_refused'))
   // E3 & E4: absent/null scope means it granted what was asked; comma-separated scopes were normalised in normalise.ts.
   const granted = tokens.scope === undefined ? item.scopes : parseGrantedScopes(tokens.scope)
-  if (!item.scopes.every(s => granted.includes(s))) return drop(err('scope_mismatch'))
   // A reviewed server whose manifest pins the scopes asked (they are `item.scopes`, manifests/index.ts `scopesOf`) is
-  // held to exactly them: a grant that carries more (a DM's `im:history`, a scope a policy since turned off asked) is
-  // refused and dropped, never stored.
+  // held to exactly them: a grant that carries less, or more (a DM's `im:history`, a scope a policy since turned off
+  // asked), is refused and dropped, never stored. Any other server asked for everything it offers, and its consent page
+  // lets the person leave some out (Mailchimp's "Send Campaigns", Customer.io's "Read sensitive profile data"): what
+  // they granted is the login, the server keeps its own required ones, and a tool that needs more is refused at its
+  // call (a 403 `insufficient_scope` is `scope_mismatch`, connections/call.ts).
   const manifest = manifestFor(r0.binding.destinations!.mcp, await loadManifests())
-  if (manifest?.scopes !== undefined && granted.some(s => !item.scopes.includes(s))) return drop(err('scope_mismatch'))
+  const pinned = manifest?.scopes !== undefined
+  if (pinned && (!item.scopes.every(s => granted.includes(s)) || granted.some(s => !item.scopes.includes(s)))) return drop(err('scope_mismatch'))
   // A server whose manifest pins the workspace (Slack's team, manifests/types.ts `pinTeam`): the answer must name one,
   // and the same one the connection's first sign-in named, or the sign-in is refused and dropped, never stored.
   const team = tokenErrors.team ?? null

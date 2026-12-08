@@ -145,6 +145,8 @@ export const PROFILES = {
   'pkce-plain': { ...base, pkce: ['plain'] },
   /** Plain listed before S256 (Canva): S256 is the one sent. */
   'pkce-both': { ...base, pkce: ['plain', 'S256'] },
+  /** A fixture manifest pins its scopes (hub/connectors/mcp/manifests/fixtures.ts), as Slack's review does. */
+  'scopes-pinned': base,
   /** The ID page and no registration (the client source a server like Xero's leaves): the page is the client. */
   'cimd-only': { ...base, registration: 'none' },
   /** Registration offered and refused, and the ID page taken: the page is the client. */
