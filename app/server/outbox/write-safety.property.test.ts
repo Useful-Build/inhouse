@@ -309,6 +309,13 @@ class HubStandIn {
   binding: BindingFault = 'ok'
   readonly accounts = new Map<string, HubAccount>()
   readonly hung: (() => void)[] = []
+  /**
+   * One promise per call, settled once the hub's work in it is over (its answer given, or held in `hung`). The oracle
+   * waits for all of them before it reads the upstreams' logs: a call the dispatcher gave up on can still be inside a
+   * store request (a `timeout` fault logs the write, then hangs to the hub's deadline), and when that dispatcher then
+   * crashed before storing its result there is no late promise to wait on (#1099's CI counterexample).
+   */
+  readonly working: Promise<void>[] = []
   /** Answers the binding gave and how many of them the dispatcher released (Workers RPC: each has a disposer). */
   given = 0
   released = 0
@@ -450,32 +457,38 @@ class HubStandIn {
 
   readonly gateway: WriteGateway = {
     runAction: async req => {
-      const call = this.onCall(req)
-      const disturb = this.before
-      if (disturb && --this.beforeAt <= 0) {
-        this.before = null
-        await disturb(req)
-      }
-      // The binding broke before the hub: nothing went out.
-      if (this.binding === 'throw') {
-        call.answer = 'threw'
-        throw new Error('the binding broke')
-      }
-      let answer: WriteResult
+      let worked!: () => void
+      this.working.push(new Promise<void>(resolve => { worked = resolve }))
       try {
-        answer = await this.#code.runWriteAction(this.#deps(call), req)
-      } catch {
-        // hub/outbox-entry/entry.ts: an unexpected throw is `internal`, `sent: 'unknown'`.
-        answer = { ok: false, error: this.#code.hubError('internal'), sent: 'unknown' }
+        const call = this.onCall(req)
+        const disturb = this.before
+        if (disturb && --this.beforeAt <= 0) {
+          this.before = null
+          await disturb(req)
+        }
+        // The binding broke before the hub: nothing went out.
+        if (this.binding === 'throw') {
+          call.answer = 'threw'
+          throw new Error('the binding broke')
+        }
+        let answer: WriteResult
+        try {
+          answer = await this.#code.runWriteAction(this.#deps(call), req)
+        } catch {
+          // hub/outbox-entry/entry.ts: an unexpected throw is `internal`, `sent: 'unknown'`.
+          answer = { ok: false, error: this.#code.hubError('internal'), sent: 'unknown' }
+        }
+        call.answer = answer.ok ? 'ok' : answer.sent !== 'no' ? 'unknown' : answer.error.code === 'rate_limited' ? 'throttled' : 'no'
+        // As Workers RPC hands it over: with a disposer the caller must run, or the call's context stays open.
+        this.given++
+        let disposed = false
+        const handed = Object.assign({}, answer, { [DISPOSE]: () => { if (!disposed) { disposed = true; this.released++ } } }) as WriteResult
+        // The hub did its work; its answer is lost until the test lets it through.
+        if (this.binding === 'hang') return new Promise<WriteResult>(resolve => { this.hung.push(() => resolve(handed)) })
+        return handed
+      } finally {
+        worked()
       }
-      call.answer = answer.ok ? 'ok' : answer.sent !== 'no' ? 'unknown' : answer.error.code === 'rate_limited' ? 'throttled' : 'no'
-      // As Workers RPC hands it over: with a disposer the caller must run, or the call's context stays open.
-      this.given++
-      let disposed = false
-      const handed = Object.assign({}, answer, { [DISPOSE]: () => { if (!disposed) { disposed = true; this.released++ } } }) as WriteResult
-      // The hub did its work; its answer is lost until the test lets it through.
-      if (this.binding === 'hang') return new Promise<WriteResult>(resolve => { this.hung.push(() => resolve(handed)) })
-      return handed
     },
   }
 }
@@ -783,7 +796,8 @@ async function setup(o: World): Promise<void> {
  * The brand at the start: its ceiling on or absent (the product's state), and the Shopify tags' daily maximum. `m3`: every
  * operation of the M3 write set on, under `M3_CEILING`.
  */
-interface World { ceiling: boolean; perDayMax?: number; m3?: boolean }
+/** `dispatchTimeoutMs`: the dispatcher's own limit on a hub call (DISPATCH_TIMEOUT_MS unless set). */
+interface World { ceiling: boolean; perDayMax?: number; m3?: boolean; dispatchTimeoutMs?: number }
 
 const OPERATION: Record<Op, WriteOperationKey> = {
   shop: 'shopify.order.tag_add', slack: 'slack.channel.post', untag: 'shopify.order.tag_remove', draft: 'shopify.draft_order.create',
@@ -1274,7 +1288,7 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
     }
     try {
       await sendAction(id, {
-        db: watched, nowMs: now, hub: hub.gateway, notify: note.notify, requestId: fresh('send'), again: atMs => { againAt.set(id, atMs) }, timeoutMs: DISPATCH_TIMEOUT_MS,
+        db: watched, nowMs: now, hub: hub.gateway, notify: note.notify, requestId: fresh('send'), again: atMs => { againAt.set(id, atMs) }, timeoutMs: o.dispatchTimeoutMs ?? DISPATCH_TIMEOUT_MS,
         clock: () => permitClock(), onLate: p => late.push(p),
         gate: { get paused() { read(); return object.paused }, get pauseGen() { read(); return object.pauseGen } },
       })
@@ -1782,6 +1796,8 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
       }
     }
   }
+  // Every call's hub work first (each upstream write it made is then attributed, and each answer it holds is in `hung`).
+  await Promise.all(hub.working)
   for (const release of hub.hung.splice(0)) release()
   await Promise.all(late.splice(0))
   // A late answer whose dispatcher crashed after the timeout has no `late` promise to wait on: its release runs on the
@@ -2651,5 +2667,28 @@ describe('the write-safety gate: a fixed example for each path the random floors
     const out = await runSequence([...rarePrefix, { k: 'tick', ms: 2_000, alarm }, { k: 'sweep', passes: 2 }, { k: 'tick', ms: 61_000, alarm: SEND }], { ceiling: true, m3: true })
     expect(out.problems).toEqual([])
     expect(out.paths[path], JSON.stringify(out.paths)).toBeGreaterThan(0)
+  })
+
+  // The rare-path property's counterexample from #1099's CI run (seed 936877409, path "16:14"): a restore inside an item's
+  // call while the store times out, and the dispatcher, past its own limit, crashing before it stores the result. The
+  // write went out inside the hub call the dispatcher had given up on, which was still waiting on the store's deadline
+  // when the run ended; with no late promise to wait on, the oracle read the store's log first and called it a write
+  // outside any hub call. A dispatcher limit under the hub's deadline makes that order certain on any host.
+  it.each([
+    ['as CI drew it', undefined],
+    ['with the dispatcher giving up before the hub\'s deadline', HUB_DEADLINE_MS / 2],
+  ] as [string, number | undefined][])('a hub call still at the store when its dispatcher crashed is waited for before the logs are read (%s)', async (_, dispatchTimeoutMs) => {
+    const tail: Step[] = [
+      { k: 'tick', ms: 61_000, alarm: { crash: null, flipAt: 0, latePermit: false, binding: 'ok', inCall: 'restore', inCallAt: 3, crashOnResult: true } },
+      { k: 'confirm' },
+      { k: 'tick', ms: 0, alarm: { crash: null, flipAt: 0, latePermit: false, binding: 'ok', inCall: 'restore', inCallAt: 3, crashOnResult: false } },
+      { k: 'fault', target: 'shop', shop: 'timeout', slack: 'succeed' },
+      { k: 'dispatch', i: 1, crash: null, flipAt: 0, latePermit: false, binding: 'ok', inCall: 'restore', inCallAt: 1, crashOnResult: true },
+      { k: 'dispatch', i: 2, crash: null, flipAt: 0, latePermit: false, binding: 'ok', inCall: 'restore', inCallAt: 3, crashOnResult: true },
+      { k: 'tick', ms: 0, alarm: { crash: null, flipAt: 0, latePermit: false, binding: 'hang', inCall: 'restore', inCallAt: 2, crashOnResult: true } },
+      { k: 'dispatch', i: 8, crash: null, flipAt: 0, latePermit: false, binding: 'ok', inCall: 'none', inCallAt: 4, crashOnResult: true },
+    ]
+    const out = await runSequence([...rarePrefix, ...tail], { ceiling: true, m3: true, ...(dispatchTimeoutMs === undefined ? {} : { dispatchTimeoutMs }) })
+    expect(out.problems).toEqual([])
   })
 })
