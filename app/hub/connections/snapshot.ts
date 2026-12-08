@@ -65,14 +65,15 @@ export const LIST_TTL = {
   /** Route 168 lists again at most this often, even for a list that is never fresh (a `ttlMs` of 0). */
   readFloorMs: 30_000,
   /**
-   * A call takes a whole list as fresh for at least this long after it was fetched, whatever its `ttlMs` (audit row 50: a
-   * server with no cache hint lists `ttlMs: 0`, and was listed again before every call).
+   * A call takes a whole list as fresh for at least this long after it was fetched, whatever its `ttlMs` (a server with
+   * no cache hint lists `ttlMs: 0`, and would otherwise be listed again before every call).
    */
   callFloorMs: 60_000,
   /**
-   * After a failed refresh, a confirmed tool may still be called on the last whole list this long past its freshness
-   * (audit row 50). The tool's hash is pinned, a changed list never lands in it, and a modern server answers a changed
-   * definition with `HeaderMismatch`, which marks the list incomplete and ends the grace at once.
+   * After a refresh that couldn't reach the server (`GRACE_CODES`), a confirmed tool may still be called on the last
+   * whole list this long past its freshness. The tool's hash is pinned, and a changed list never lands in it. A list the
+   * hub read and refused gets no grace (`withList` marks the held one incomplete), and a modern server's `HeaderMismatch`
+   * on a changed definition marks it incomplete too, which ends the grace at once.
    */
   failedGraceMs: 600_000,
 } as const
@@ -360,11 +361,13 @@ export function withList(r: ConnectionRecord, listed: readonly ListedTool[], lis
   // A list read before the one stored now (its answer hashed while a newer one was stored): the newer one stays, its
   // tools and time with it. The list time never goes back.
   if (r.list !== null && nowMs < r.list.fetchedAtMs) return r
+  // A list read whole and refused (a duplicate name, past the caps) showed what changed: the held list is marked
+  // incomplete as well, so no grace and no token lets a call out on it (`listRefused`).
   const next = nextTools(r, listed, manifest)
-  if (!next.ok) return listFailed(r, next.code, nowMs)
+  if (!next.ok) return listRefused(r, next.code, nowMs)
   const fresh: ConnectionListFreshness = { fetchedAtMs: nowMs, ttlMs: listTtlMs(list), complete: true }
   const stored = withSnapshot(r, next.tools, fresh)
-  if (!stored.ok) return listFailed(r, 'result_too_large', nowMs)
+  if (!stored.ok) return listRefused(r, 'result_too_large', nowMs)
   const withEra: ConnectionRecord = { ...stored.record, binding: { ...stored.record.binding, era: list.era }, lastError: null }
   return { ...withEra, state: stateAfter(withEra) }
 }
@@ -376,9 +379,12 @@ export function withList(r: ConnectionRecord, listed: readonly ListedTool[], lis
  */
 export function listFailed(r: ConnectionRecord, code: HubErrorCode, nowMs: number): ConnectionRecord {
   // A live connection whose last whole list is still in its grace stays live: its confirmed tools still run (freshForCall).
-  const state: ConnectionState = r.state === 'live' && !isFresh(r, nowMs) && !inFailedGrace(r, nowMs) ? 'unavailable' : r.state
+  const state: ConnectionState = r.state === 'live' && !isFresh(r, nowMs) && !inFailedGrace(r, code, nowMs) ? 'unavailable' : r.state
   return { ...r, lastError: { code, atMs: nowMs }, state }
 }
+
+/** A list the hub read and refused: a failed refresh whose held list is marked incomplete (`markedStale`), so no grace. */
+export const listRefused = (r: ConnectionRecord, code: HubErrorCode, nowMs: number): ConnectionRecord => listFailed(markedStale(r), code, nowMs)
 
 /**
  * The stored list marked no longer whole for later calls (a `HeaderMismatch` answer): the next call refreshes
@@ -394,9 +400,15 @@ export const isFreshForCall = (r: Pick<ConnectionRecord, 'list'>, nowMs: number)
 /** Until when a whole list still lets a confirmed tool's call out after a failed refresh (`failedGraceMs`). */
 const graceUntil = (list: ConnectionListFreshness): number => list.fetchedAtMs + Math.max(list.ttlMs, LIST_TTL.callFloorMs) + LIST_TTL.failedGraceMs
 
-/** Whether a failed refresh's grace still holds for the stored list (whole, and within `failedGraceMs` of its freshness). */
-export const inFailedGrace = (r: Pick<ConnectionRecord, 'list'>, nowMs: number): boolean =>
-  r.list !== null && r.list.complete && nowMs < graceUntil(r.list)
+/**
+ * The failures a grace covers: the server couldn't be reached or asked us to wait, so nothing of a new list was seen.
+ * A server's refusal, a list read and refused, or a credential the server turned down gets none.
+ */
+const GRACE_CODES: ReadonlySet<HubErrorCode> = new Set(['upstream_unavailable', 'rate_limited'])
+
+/** Whether a failure (`code`) leaves the stored list in its grace: one `GRACE_CODES` covers, on a whole list within `failedGraceMs` of its freshness. */
+export const inFailedGrace = (r: Pick<ConnectionRecord, 'list'>, code: HubErrorCode, nowMs: number): boolean =>
+  GRACE_CODES.has(code) && r.list !== null && r.list.complete && nowMs < graceUntil(r.list)
 
 /** Whether a refresh should go out now: stale, refreshable, not paused, and no failure in the last 30 s (an address or a built connector). */
 export function shouldRefresh(r: ConnectionRecord, nowMs: number): boolean {
@@ -424,7 +436,7 @@ export type Refreshed = { fetchedAtMs: number; untilMs?: number }
  */
 export function freshForCall(r: Pick<ConnectionRecord, 'list' | 'lastError'>, refreshed: Refreshed | undefined, nowMs: number): boolean {
   if (isFreshForCall(r, nowMs)) return true
-  if (r.lastError !== null && inFailedGrace(r, nowMs)) return true
+  if (r.lastError !== null && inFailedGrace(r, r.lastError.code, nowMs)) return true
   if (!refreshed || r.list === null || !r.list.complete || r.lastError !== null) return false
   // The stored list is the one the call started on or a newer one (another call's refresh may store one while
   // this call is in flight); the hash checks run against it. Until the deadline the call started with.

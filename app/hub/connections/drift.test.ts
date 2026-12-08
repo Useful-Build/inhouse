@@ -144,6 +144,30 @@ describe('a changed tool is hidden until it is confirmed again (the fixture\'s c
     expect(await read('region_lookup', { region: 'eu' })).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'no' })
     expect(count(url, 'tools/call')).toBe(calls)
   })
+
+  it('a HeaderMismatch answer still makes the list stale when another tool is confirmed while the call is out', async () => {
+    const url = `${MODERN}/header-drift/mcp`
+    await prepare(url)
+    await tools()
+    await confirm({ region_lookup: 'read', notes_search: 'read' })
+    const answered = deferred()
+    const release = deferred()
+    through = async (req, next) => {
+      const body = (await req.clone().json().catch(() => ({}))) as { method?: string }
+      const res = await next(req)
+      if (body.method === 'tools/call') {
+        answered.resolve()
+        await release.promise
+      }
+      return res
+    }
+    const pending = read('region_lookup', { region: 'eu' })
+    await answered.promise
+    expect(await confirm({ notes_search: 'off' })).toMatchObject({ ok: true })
+    release.resolve()
+    expect(await pending).toMatchObject({ ok: false, error: { code: 'definition_changed' }, sent: 'unknown' })
+    expect(record().list).toMatchObject({ complete: false })
+  })
 })
 
 describe('a remove and a new prepare do not bring a confirm back', () => {
@@ -393,6 +417,32 @@ describe('a failed refresh marks nothing gone, and past its 10-minute grace bloc
     later(1)
     expect(await read('notes_read')).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'no' })
     expect(count(url, 'tools/call')).toBe(calls + 2)
+  })
+
+  it('a list read whole and refused (a changed tool and a duplicate name) gets no grace: the next call is refused, and a later unreachable server doesn\'t bring it back', async () => {
+    const url = `${MODERN}/open/mcp`
+    await prepare(url)
+    await tools()
+    await confirm({ notes_read: 'read' })
+    let down = false
+    through = async (req, next) => {
+      const body = (await req.clone().json().catch(() => ({}))) as { method?: string }
+      if (body.method === 'tools/list' && down) return new Response('upstream unavailable', { status: 503 })
+      const res = await next(req)
+      if (body.method !== 'tools/list' || !res.ok) return res
+      const page = (await res.json()) as { result: { tools: Tool[] } }
+      const changed = page.result.tools.map(t => (t.name === 'notes_read' ? { ...t, description: 'Now it does something else.' } : t))
+      return Response.json({ ...page, result: { ...page.result, tools: [...changed, changed[0]!] } })
+    }
+    later(LIST_TTL_MS)
+    const calls = count(url, 'tools/call')
+    expect(await freshRead('notes_read')).toMatchObject({ ok: false, sent: 'no' })
+    expect(record()).toMatchObject({ state: 'unavailable', lastError: { code: 'upstream_rejected' }, list: { complete: false } })
+    down = true
+    later(LIST_TTL.retryAfterFailureMs)
+    expect(await freshRead('notes_read')).toMatchObject({ ok: false, sent: 'no' })
+    expect(record()).toMatchObject({ lastError: { code: 'upstream_unavailable' }, list: { complete: false } })
+    expect(count(url, 'tools/call')).toBe(calls)
   })
 
   it('page 2 fails past the grace: the snapshot is as it was, calls are refused, the state says so, and no new refresh for 30 s', async () => {

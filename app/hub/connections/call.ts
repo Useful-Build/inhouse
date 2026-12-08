@@ -4,7 +4,7 @@
 // The fence: the call starts from one read of the record and remembers its `generation`, `policyRev` and `state`.
 // - After every await the record is read again; a remove, a changed generation (a binding or credential change), a
 //   pause or a changed state stops the call. A list is also stopped by any `policyRev` change; a read or a write only
-//   by one that concerns it (`callStopCode`, audit row 49): its trust, the settings, or the called tool's mode,
+//   by one that concerns it (`callStopCode`): its trust, the settings, or the called tool's mode,
 //   definition or confirm. A confirm of another tool lets it finish.
 // - The last check runs inside the upstream every request leaves through (`guarded` below), on every hop: the destination
 //   rule, the DNS half of the address check (an await), then the record read again with `beforeCall`, then the
@@ -32,7 +32,7 @@ import { endpointWithSettings } from './settings'
 import { argRefusal, hiddenTools, loadManifests, manifestFor, ruleRefusal, withFixed } from '../connectors/mcp/manifests/index'
 import { channelInfo } from '../connectors/slack/web'
 import { mayUse, type ConnectionRecord } from './record'
-import type { ConnectionHooks } from './hooks'
+import type { AfterCallContext, ConnectionHooks } from './hooks'
 import type { BuiltConnector, ConnectorTool } from './connector-gate'
 import type { ConnectorHost, ConnectorRequest, ConnectorResult } from './connector'
 /** The list a refresh made for this call stored (snapshot.ts `callFresh`), so a list stale by its own `ttlMs` still lets it out. */
@@ -156,7 +156,7 @@ function callPinOf(r: ConnectionRecord, tool: string): string {
 }
 
 /**
- * The fence rule for a call in flight (audit row 49). A list: `stopCode`. A read or a write: a pause, a remove, a new
+ * The fence rule for a call in flight. A list: `stopCode`. A read or a write: a pause, a remove, a new
  * generation or state, as `stopCode`; a `policyRev` change only when it moved what `callPinOf` holds (so confirming tool B
  * during a read of tool A lets A finish, while a trust flip or a change to A stops it).
  */
@@ -398,7 +398,20 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
     }
     result = req.kind === 'read' ? await send() : await host.hooks.write({ record: r0, request: req, fence, send })
   }
-  return host.hooks.afterCall({ record: r0, request: req, fence, result, nowMs: host.now(), commit: change => host.commit(fence, change) })
+  return host.hooks.afterCall(afterCallOf(host, r0, req, fence, result))
+}
+
+/** What afterCall gets: the result, and the two commits (under the call's fence, or under its generation and state only). */
+function afterCallOf(host: CallHost, record: ConnectionRecord, request: ConnectionCallRequest, fence: Fence, result: CallResult): AfterCallContext {
+  return {
+    record, request, fence, result, nowMs: host.now(),
+    commit: change => host.commit(fence, change),
+    // Read and commit are both synchronous, so nothing lands between them: the fence is the record's policy now.
+    commitSameGeneration: change => {
+      const now = host.read()
+      return now === null ? null : host.commit({ ...fence, policyRev: now.policyRev }, change)
+    },
+  }
 }
 
 /** A connector's tool as the SDK's list gives one: the mark rides as the read-only hint (snapshot.ts hashes it and holds the floor). */
@@ -469,5 +482,5 @@ async function throughConnector(host: CallHost, r0: ConnectionRecord, req: Conne
     }
     result = req.kind === 'read' ? await send() : await host.hooks.write({ record: r0, request: req, fence, send })
   }
-  return host.hooks.afterCall({ record: r0, request: req, fence, result, nowMs: host.now(), commit: change => host.commit(fence, change) })
+  return host.hooks.afterCall(afterCallOf(host, r0, req, fence, result))
 }
