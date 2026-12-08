@@ -285,9 +285,13 @@ describe('schemas.ts mirrors contract.ts', () => {
     expect(SetTrustedRequestSchema.safeParse({ actor, accountId: 'mcp:helpdesk', trusted: true, ifRev: 2 }).success).toBe(true)
     const view = {
       accountId: 'mcp:helpdesk', slug: 'helpdesk', generation: 1, policyRev: 1, transport: 'https', path: 'signin', connector: null, destinations, era: 'modern',
-      settings: {}, trusted: false, paused: false, state: 'waiting_signin', list: null,
+      settings: {}, trusted: false, paused: false, state: 'waiting_signin', list: null, owner: null,
     }
     expect(ConnectionViewSchema.safeParse(view).success).toBe(true)
+    // The owner is always said: a member id, or null for everyone's; never left out.
+    expect(ConnectionViewSchema.safeParse({ ...view, owner: 'm_owner' }).success).toBe(true)
+    const { owner: _owner, ...noOwner } = view
+    expect(ConnectionViewSchema.safeParse(noOwner).success).toBe(false)
     expect(ConnectionViewSchema.safeParse({ ...view, key: 'sk_live_abc' }).success).toBe(false)
     expect(ConnectionSummarySchema.safeParse({ ...view, tools: [{ name: 'search', hubName: 'helpdesk_search', defHash: hash, mode: 'new', hidden: null }] }).success).toBe(true)
     expect(DetectResultSchema.safeParse({ outcome: 'blocked', reason: 'redirected', era: null, destinations, connector: null }).success).toBe(true)

@@ -114,12 +114,13 @@ export async function writeToolsOp(ctx: ObjectOpContext): Promise<HubResult<Writ
  * Gateway hook (`methodHooks.listWriteTools`): every confirmed `write` tool across all live, unpaused connections.
  * Never calls upstream; skips missing or broken connections without failing the list.
  */
-export async function listWriteToolsMethod(ctx: MethodHookContext): Promise<HubResult<WriteToolInfo[]>> {
+export async function listWriteToolsMethod(ctx: MethodHookContext, as?: string): Promise<HubResult<WriteToolInfo[]>> {
   const listed = await settledAnswer(ctx.deps.index().indexList())
   if (!listed.ok) return listed
   const readOne = async (accountId: string): Promise<WriteToolInfo[]> => {
     try {
-      const answer = await settledAnswer(ctx.deps.object(accountId).connectionOp(accountId, WRITE_TOOLS, {}))
+      // As the run's acting member: someone else's personal connection answers `unknown_tool`, left out quietly.
+      const answer = await settledAnswer(ctx.deps.object(accountId).connectionOp(accountId, WRITE_TOOLS, {}, as))
       if (!answer.ok) {
         if (answer.error.code !== 'unknown_tool' && answer.error.code !== 'not_configured') {
           log('hub_internal', { accountId, code: `write_tools_${answer.error.code}` })

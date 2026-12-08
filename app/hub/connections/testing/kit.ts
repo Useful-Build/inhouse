@@ -27,6 +27,8 @@ export const server: CallerScope = { kind: 'server', job: 'test', requestId: 're
 export const run: CallerScope = { kind: 'run', runId: 'run-1', principalId: 'p-1', requestId: 'req-conn' }
 export const firstAdmin: ConnectionActor = { memberId: 'mem_test_first_admin' }
 export const admin: ConnectionActor = { memberId: 'mem_test_admin' }
+/** Another Admin of the brand, for a personal connection that isn't theirs. */
+export const otherAdmin: ConnectionActor = { memberId: 'mem_test_other_admin' }
 
 export const OPEN = `${MODERN}/open/mcp`
 export const KEYED = `${MODERN}/key/mcp`
@@ -128,12 +130,12 @@ export class ConnWorld {
     const c = () => this.core(accountId)
     return {
       prepareConnection: req => this.#wrap(accountId, 'prepareConnection', () => c().prepareConnection(req)),
-      getConnection: a => this.#wrap(accountId, 'getConnection', () => c().getConnection(a)),
+      getConnection: (a, as) => this.#wrap(accountId, 'getConnection', () => c().getConnection(a, as)),
       updateConnection: req => this.#wrap(accountId, 'updateConnection', () => c().updateConnection(req)),
       removeConnection: a => this.#wrap(accountId, 'removeConnection', () => c().removeConnection(a)),
       markListed: (a, g) => this.#wrap(accountId, 'markListed', () => c().markListed(a, g)),
       abandonConnection: (a, g) => this.#wrap(accountId, 'abandonConnection', () => c().abandonConnection(a, g)),
-      connectionOp: (a, op, req) => this.#wrap(accountId, 'connectionOp', () => c().connectionOp(a, op, req)),
+      connectionOp: (a, op, req, as) => this.#wrap(accountId, 'connectionOp', () => c().connectionOp(a, op, req, as)),
       connectionSummary: a => this.#wrap(accountId, 'connectionSummary', () => c().connectionSummary(a)),
       reencrypt: a => this.#wrap(accountId, 'reencrypt', () => c().reencrypt(a)),
     }

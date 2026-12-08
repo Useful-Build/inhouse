@@ -108,7 +108,7 @@ export async function readCallOp(ctx: ObjectOpContext, raw: unknown): Promise<Co
   const tool = r.tools.find(t => t.hubName === hubName)
   if (!tool || !readToolsOf(r).tools.some(t => t.hubName === hubName)) return err('unknown_tool', hubName)
   if (trustedOnly && !r.trusted) return err('unknown_tool', hubName)
-  const res = await callFresh(ctx, { kind: 'read', tool: tool.name, args, ...(trustedOnly ? { trustedOnly } : {}), ...(budget ? { budget } : {}) })
+  const res = await callFresh(ctx, { kind: 'read', tool: tool.name, args, ...(ctx.as !== undefined ? { as: ctx.as } : {}), ...(trustedOnly ? { trustedOnly } : {}), ...(budget ? { budget } : {}) })
   // Our code and our name only: a refusal's own detail can name a destination or a server's word.
   if (!res.ok) return { ...err(res.error.code, hubName, res.error.retryAfterMs), ...(budget ? { bytes: res.bytes ?? 0 } : {}) }
   if (res.value.kind !== 'read') return err('internal', hubName)
@@ -134,11 +134,14 @@ const ReadBytesSchema = z.int().min(0)
 const toolsOf = (set: ReadSet): ConnectionReadTool[] =>
   set.tools.map(t => ({ name: t.hubName, accountId: set.accountId, trusted: set.trusted, description: t.description, inputSchema: t.inputSchema }))
 
-/** One object's read set, or null when it couldn't be read now (logged with our code; the list goes on without it). */
-async function readSetOf(deps: ConnectionGatewayDeps, accountId: string): Promise<ReadSet | null> {
+/**
+ * One object's read set, or null when it couldn't be read now (logged with our code; the list goes on without it), or
+ * when it is someone else's personal connection (its object answers `unknown_tool` to `as`, quietly).
+ */
+async function readSetOf(deps: ConnectionGatewayDeps, accountId: string, as: string | undefined): Promise<ReadSet | null> {
   let code: HubErrorCode | 'shape' = 'internal'
   try {
-    const r = await settledAnswer(deps.object(accountId).connectionOp(accountId, READ_TOOLS, {}))
+    const r = await settledAnswer(deps.object(accountId).connectionOp(accountId, READ_TOOLS, {}, as))
     if (r.ok) {
       const set = ReadSetSchema.safeParse(r.value)
       if (set.success && set.data.accountId === accountId) return set.data
@@ -155,15 +158,19 @@ async function readSetOf(deps: ConnectionGatewayDeps, accountId: string): Promis
   return null
 }
 
-/** The ReadGateway's half for connections, over the gateway's deps (the index and each connection's object). */
-export function connectionReads(deps: ConnectionGatewayDeps): ConnectionReads {
+/**
+ * The ReadGateway's half for connections, over the gateway's deps (the index and each connection's object), for one
+ * call's acting member (`as`, the scope's `actingMemberId`). Every object is asked as `as`, so a personal connection is
+ * listed, read, scripted and proposed to only for its owner; absent, for no one.
+ */
+export function connectionReads(deps: ConnectionGatewayDeps, as: string | undefined): ConnectionReads {
   return {
     async list(name) {
       if (name !== undefined) {
         // The per-call check: exactly one object, the one the name's slug names.
         const slug = slugOfName(name)
         if (slug === null) return []
-        const set = await readSetOf(deps, `mcp:${slug}`)
+        const set = await readSetOf(deps, `mcp:${slug}`, as)
         return set ? toolsOf(set).filter(t => t.name === name) : []
       }
       let listed: Awaited<ReturnType<ReturnType<ConnectionGatewayDeps['index']>['indexList']>>
@@ -177,7 +184,7 @@ export function connectionReads(deps: ConnectionGatewayDeps): ConnectionReads {
         log('hub_internal', { code: `connection_index_unreadable_${listed.error.code}` })
         return []
       }
-      const sets = await Promise.all(listed.value.map(e => readSetOf(deps, e.accountId)))
+      const sets = await Promise.all(listed.value.map(e => readSetOf(deps, e.accountId, as)))
       return sets.flatMap(s => (s ? toolsOf(s) : []))
     },
     async call(name, args, opts = {}) {
@@ -185,7 +192,7 @@ export function connectionReads(deps: ConnectionGatewayDeps): ConnectionReads {
       if (slug === null) return err('unknown_tool')
       const accountId = `mcp:${slug}`
       const req = { hubName: name, args, ...(opts.trustedOnly ? { trustedOnly: true } : {}), ...(opts.budget ? { budget: opts.budget } : {}) }
-      const r = (await settledAnswer(deps.object(accountId).connectionOp(accountId, READ_CALL, req))) as ConnectionReadResult
+      const r = (await settledAnswer(deps.object(accountId).connectionOp(accountId, READ_CALL, req, as))) as ConnectionReadResult
       if (!r.ok) {
         // A script's refusal keeps the bytes it read, as a count only; every other field is the object's HubResult.
         const bytes = ReadBytesSchema.safeParse(r.bytes)
@@ -204,7 +211,7 @@ export function connectionReads(deps: ConnectionGatewayDeps): ConnectionReads {
       // A try around the whole call, so a throw before the promise exists is caught too.
       let r: { ok: boolean; value?: unknown }
       try {
-        r = (await settledAnswer(deps.object(accountId).connectionOp(accountId, WRITE_TOOLS, {}))) as { ok: boolean; value?: unknown }
+        r = (await settledAnswer(deps.object(accountId).connectionOp(accountId, WRITE_TOOLS, {}, as))) as { ok: boolean; value?: unknown }
       } catch {
         log('hub_internal', { accountId, code: 'write_tools_unreadable' })
         return null

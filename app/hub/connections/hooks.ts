@@ -133,27 +133,34 @@ export type MethodHooks = {
   listConnectionTools(ctx: MethodHookContext, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<ConnectionTools>>
   confirmConnectionTools(ctx: MethodHookContext, req: ConfirmToolsRequest): Promise<HubResult<{ policyRev: number }>>
   applyConnectionDefaults(ctx: MethodHookContext, req: ApplyDefaultsRequest): Promise<HubResult<DefaultsApplied>>
-  listWriteTools(ctx: MethodHookContext): Promise<HubResult<WriteToolInfo[]>>
+  /** `as`: the run's acting member (the scope's `actingMemberId`); absent, no personal connection's tools. */
+  listWriteTools(ctx: MethodHookContext, as?: string): Promise<HubResult<WriteToolInfo[]>>
 }
 
 export const methodHooks: MethodHooks = {
   detectConnection: (ctx, req) => detectConnection(ctx, req),
   setTrusted: setTrustedMethod,
   // oauth/flow.ts: inside the connection's own object, so the Admin's right is checked in the same turn.
-  startConnectionSignIn: async (ctx, req) => startAnswer(await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, SIGNIN_START, { actor: req.actor }))),
+  startConnectionSignIn: async (ctx, req) => startAnswer(await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, SIGNIN_START, { actor: req.actor }, req.actor.memberId))),
   // key.ts: a key, or a hand-registered app, inside the connection's own object: checked, then saved.
   setConnectionCredential: setCredentialMethod,
   checkConnection: (ctx, req) => checkConnection(ctx, req),
   // snapshot.ts: each runs inside the connection's own object, through its `connectionOp`.
-  listConnectionTools: async (ctx, req) => toolsAnswer(await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, SNAPSHOT_TOOLS, {}))),
-  confirmConnectionTools: async (ctx, req) => revAnswer(await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, CONFIRM_TOOLS, { generation: req.generation, ifRev: req.ifRev, tools: req.tools }))),
-  applyConnectionDefaults: async (ctx, req) => defaultsAnswer(await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, APPLY_DEFAULTS, { generation: req.generation, ifRev: req.ifRev, tools: req.tools }))),
-  listWriteTools: listWriteToolsMethod, // confirmed write tools of live, unpaused connections
+  // Each acts as its Admin: a personal connection's own object answers its owner only.
+  listConnectionTools: async (ctx, req) => toolsAnswer(await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, SNAPSHOT_TOOLS, {}, req.actor.memberId))),
+  confirmConnectionTools: async (ctx, req) => revAnswer(await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, CONFIRM_TOOLS, { generation: req.generation, ifRev: req.ifRev, tools: req.tools }, req.actor.memberId))),
+  applyConnectionDefaults: async (ctx, req) => defaultsAnswer(await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, APPLY_DEFAULTS, { generation: req.generation, ifRev: req.ifRev, tools: req.tools }, req.actor.memberId))),
+  listWriteTools: listWriteToolsMethod, // confirmed write tools of live, unpaused connections the acting member may use
 }
 
 /** What an operation inside a connection's own object gets (the SignIn object's `connectionOp`). */
 export type ObjectOpContext = {
   accountId: string
+  /**
+   * The member the operation acts for (`connectionOp`'s `as`), already checked against a personal connection's owner.
+   * Its reads and writes carry it on to each call (call.ts checks it again at the call's start). Absent: no one.
+   */
+  as?: string
   /** The record now (null: none, or a tombstone). Synchronous. */
   read(): ConnectionRecord | null
   /**

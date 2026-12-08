@@ -54,14 +54,14 @@ export function slackWorld(opts: { policies?: readonly string[] } = {}): SlackWo
  * own); `grant`: the scopes Slack grants from the ones asked (default exactly those). A second call on the same slug
  * signs in again (giving the app again when a disconnect dropped it). Answers the sign-in's own result.
  */
-export async function signInSlack(s: SlackWorld, opts: { slug?: string; team?: string; grant?: (asked: string[]) => string[] } = {}): Promise<{ authorizeUrl: string; done: HubResult<{ accountId: string }> }> {
+export async function signInSlack(s: SlackWorld, opts: { slug?: string; team?: string; grant?: (asked: string[]) => string[]; personal?: boolean } = {}): Promise<{ authorizeUrl: string; done: HubResult<{ accountId: string }> }> {
   const { w } = s
   const slug = opts.slug ?? SLACK_SLUG
   const id = `mcp:${slug}`
   const ctx = { deps: w.deps() }
   if (w.raw(id) === undefined) {
     const found = must(await w.deps().hooks.detectConnection(ctx, { actor: firstAdmin, url: SLACK_MANIFEST.endpoint }))
-    must(await prepareConnection(w.deps(), server, { actor: firstAdmin, slug, binding: { transport: 'https', path: 'signin', destinations: found.destinations, settings: {} } }))
+    must(await prepareConnection(w.deps(), server, { actor: firstAdmin, slug, binding: { transport: 'https', path: 'signin', destinations: found.destinations, settings: {} }, ...(opts.personal ? { personal: true } : {}) }))
   }
   // The brand's own app: given once, and again after a disconnect (which drops every credential).
   if ((w.raw(id) as ConnectionRecord).client === null) {
@@ -75,8 +75,8 @@ export async function signInSlack(s: SlackWorld, opts: { slug?: string; team?: s
 }
 
 /** Signed in, then the defaults (reads On, the send Ask, other writes Off): Slack connected as an Admin would. */
-export async function connectSlack(s: SlackWorld, slug = SLACK_SLUG): Promise<void> {
-  must((await signInSlack(s, { slug })).done)
+export async function connectSlack(s: SlackWorld, slug = SLACK_SLUG, opts: { personal?: boolean } = {}): Promise<void> {
+  must((await signInSlack(s, { slug, ...opts })).done)
   const { w } = s
   const id = `mcp:${slug}`
   const ctx = { deps: w.deps() }

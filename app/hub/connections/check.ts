@@ -160,25 +160,27 @@ export async function checkListOp(ctx: ObjectOpContext): Promise<HubResult<{ lis
 }
 
 /** Route 167's hub half: the connection check with the credential the record holds. */
-export async function checkConnection(ctx: MethodHookContext, req: { accountId: string }, opts: CheckOptions = {}): Promise<HubResult<{ listed: number }>> {
+export async function checkConnection(ctx: MethodHookContext, req: { accountId: string; actor: { memberId: string } }, opts: CheckOptions = {}): Promise<HubResult<{ listed: number }>> {
   const object = ctx.deps.object(req.accountId)
-  const viewed = await settledAnswer(object.getConnection(req.accountId))
+  // As its Admin: a personal connection's object answers its owner only, so nothing below runs for anyone else.
+  const as = req.actor.memberId
+  const viewed = await settledAnswer(object.getConnection(req.accountId, as))
   if (!viewed.ok) return viewed
   const view = viewed.value
   // A built connector's check is its own module's `check()` with the key held, inside the object (connector-check.ts).
-  if (view.transport === 'connector') return settledAnswer(object.connectionOp(req.accountId, 'checkConnector', {})) as Promise<HubResult<{ listed: number }>>
+  if (view.transport === 'connector') return settledAnswer(object.connectionOp(req.accountId, 'checkConnector', {}, as)) as Promise<HubResult<{ listed: number }>>
   if (view.transport !== 'https' || view.destinations === null) return err('not_built', 'connector')
   const endpoint = endpointWithSettings(view.destinations.mcp, view.settings)
   if (endpoint === null) return refuse('settings_invalid')
   // A connection with no credential has no call to refuse a paused or unlisted one: ask its object first, so nothing leaves.
   if (view.path === 'none') {
-    const gate = await settledAnswer(object.connectionOp(req.accountId, 'checkGate', {}))
+    const gate = await settledAnswer(object.connectionOp(req.accountId, 'checkGate', {}, as))
     if (!gate.ok) return gate
   }
   const era = manifestFor(view.destinations.mcp, await loadManifests())?.era
   const anonymous = () => anonymousListing(ctx.deps.send, endpoint, { ...opts, ...(era !== undefined ? { era } : {}) })
   const credentialed = async (): Promise<Listing> => {
-    const op = await settledAnswer(object.connectionOp(req.accountId, 'checkList', {}))
+    const op = await settledAnswer(object.connectionOp(req.accountId, 'checkList', {}, as))
     if (op.ok) return { ok: true, listed: (op.value as { listed: number }).listed }
     return listingOfHubError(op.error)
   }
