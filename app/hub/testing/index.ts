@@ -121,6 +121,13 @@ for (const [host, upstream] of Object.entries(FIGURES_UPSTREAMS)) testUpstreams.
 // Exported for the test-fakes hook (./fakes.ts): `state` reads their logs, `reset` clears them, `set` revokes a key.
 export const mcpFixtures = createMcpFixtures()
 mcpFixtures.as.fetchClientDocument = req => testUpstreamFetch(req)
+// The brand's own ID page (route 170) for the hub's return address (wrangler.hub.test.jsonc CONNECT_REDIRECT_URI), so
+// the login server can read it when a start checks the authorize address. Written out: this build imports nothing of
+// the product's.
+const BRAND_ID_PAGE = 'https://brand.example.com/oauth/client.json'
+testUpstreams.set('brand.example.com', async req => (req.url === BRAND_ID_PAGE
+  ? Response.json({ client_id: BRAND_ID_PAGE, client_name: 'Inhouse', redirect_uris: ['https://brand.example.com/api/connect/callback'], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none' })
+  : new Response('not found', { status: 404 })))
 for (const host of MCP_FIXTURE_HOSTS) testUpstreams.set(host, mcpFixtures.fetch)
 /** The fixture addresses this isolate switched from the eval D1 (./eval-fixtures.ts). */
 const evalSwitched: AppliedSwitches = new Set()

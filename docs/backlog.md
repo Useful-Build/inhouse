@@ -177,6 +177,10 @@ round were checked against `main` and dropped.
   pages, never fetched ours, and has no registration endpoint), so Inhouse can't sign in to it. Deferred until a client
   asks for Xero: then register an Inhouse app with Xero (a vendor-account step, Wasim's call) or ask Xero to allow-list
   our ID page (audit idea 5).
+- Registered clients: a sign-in started after the brand's host moved registers a new client and replaces the saved one.
+  If the person abandons that sign-in, the live login's next renewal finds no client (`clientOf` null) and every call
+  fails `credentials_rejected` while the tool still shows connected. End the login there ("Sign in again"), or keep the
+  old registration until the new login is saved.
 
 ## Tests and CI
 
