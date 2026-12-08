@@ -6,7 +6,7 @@ import { ChatMessageSchema } from './chat.ts'
 import { ChatIdSchema, RunIdSchema, TurnIdSchema } from './chat-ids.ts'
 import { IfRevSchema } from './members.ts'
 import { CursorSchema } from './paging.ts'
-import { ActiveRunSchema, CancelWhySchema, TurnFailureSchema } from './runs.ts'
+import { ActiveRunSchema, CancelWhySchema, TurnFailureSchema, TurnFileSchema } from './runs.ts'
 
 export { ChatIdSchema }
 export type { ChatId } from './chat-ids.ts'
@@ -55,11 +55,13 @@ export type ChatList = z.infer<typeof ChatListSchema>
 
 /**
  * `GET /api/chats/:id?cursor`: the chat, a page of its history (newest first), and its runs to attach to: the live run
- * and any ended run whose turns aren't all in D1 yet.
+ * and any ended run whose turns aren't all in D1 yet. `files`: every file the page's turns saved, oldest first (a turn
+ * on two pages names its files on both).
  */
 export const ChatPageSchema = z.object({
   chat: ChatSummarySchema,
   messages: z.array(StoredMessageSchema),
+  files: z.array(TurnFileSchema),
   nextCursor: CursorSchema.nullable(),
   runs: z.array(ActiveRunSchema),
 })

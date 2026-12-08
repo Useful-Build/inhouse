@@ -13,11 +13,11 @@
 // root's limit or cut, a continuation's failure the job carries on from or retries, or the server's cut. The server's
 // history projection (projection.ts) keeps no end row for exactly those, so a reload agrees.
 import type { Attachment, AttachmentRef, ChatMessage, Instant, Money } from '../../agent/types'
-import type { ChatEvent, TurnFailure, TurnSource } from '../../../shared/contract/runs'
+import type { ChatEvent, TurnFailure, TurnFile, TurnSource } from '../../../shared/contract/runs'
 import type { JobOutcome } from '../../../shared/contract/jobs'
 import { FAIL, NOTICE } from '../../../shared/contract/chat-codes'
 import { JOB_TURN_FAILURES_SHOWN, serverTurnText } from '../../../shared/server-turn-text'
-import { NOTICE_TEXT, STOPPED_NOTE, emptyView, upsert } from './notes'
+import { NOTICE_TEXT, STOPPED_NOTE, eachFileOnce, emptyView, upsert } from './notes'
 import { cancelledText, failureText, fileRefusedText, filesLeftOutText } from './turn-text'
 import { JOB_THINKING } from './job-text'
 
@@ -87,7 +87,8 @@ export interface ChatView {
   damaged: boolean
   /** Runs that started and haven't finished. */
   openRuns: string[]
-  files: { turnId: string; fileId: string; name: string; bytes: number; contentType: string }[]
+  /** The files the turns saved, by their live `file` events. A stored chat's history names its own (`ChatHistory.files`). */
+  files: TurnFile[]
   /** The chat's newest long job in this run, or null. */
   job: JobInfo | null
   /**
@@ -329,5 +330,11 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
   }
 }
 
-/** The files these turns saved, in the order they came. A block of the thread can hold more than one turn's parts. */
-export const filesOfTurns = (v: ChatView | undefined, turnIds: ReadonlySet<string>): ChatView['files'] => (v ? v.files.filter(f => turnIds.has(f.turnId)) : [])
+/**
+ * The files these turns saved, each once: the history's (what a reload read), then those only the live events named, in
+ * the order they came. A block of the thread can hold more than one turn's parts. Reading either source gives the same
+ * chips, so an answer's files are the same before and after a reload.
+ */
+export function filesOfTurns(v: ChatView | undefined, stored: readonly TurnFile[] | undefined, turnIds: ReadonlySet<string>): TurnFile[] {
+  return eachFileOnce([...(stored ?? []), ...(v?.files ?? [])]).filter(f => turnIds.has(f.turnId))
+}

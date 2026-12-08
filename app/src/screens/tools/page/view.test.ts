@@ -1,12 +1,11 @@
 // What a tool connected by address says, over every state, role and path the hub can answer. Ways it could break:
 //  - a Member is offered a button that does anything;
 //  - "Needs a new key", "Sign in again" or "Tools changed" shows no notice, the wrong one, or one that says nothing about what to do;
-//  - a connected tool with nothing wrong says something (the quiet page), or a state's status text is another state's;
-//  - a tool's row shows a hidden tool as on, or a write as a read, or puts what is held back above what works.
+//  - a connected tool with nothing wrong says something (the quiet page), or a state's status text is another state's.
+// (Each tool's row and level are levels.test.ts.)
 import { describe, expect, test } from 'vitest'
-import type { ConnectionTool } from '../../../agent/types'
 import {
-  abilityRows, initialsOf, isConnected, needsAttention, noticeOf, settingUp, statusOf, whoIs,
+  initialsOf, isConnected, needsAttention, noticeOf, settingUp, statusOf, whoIs,
 } from './view'
 import type { State, Who } from './view'
 
@@ -102,37 +101,6 @@ describe('while it is being set up', () => {
     expect(settingUp('admin', conn('needs_review', 'signin'), 'Kestrel Desk')!.title).toBe('Review the tools to finish')
     expect(settingUp('member', conn('needs_review', 'signin'), 'Kestrel Desk')!.title).toBe('An admin reviews its tools next')
     expect(settingUp('member', conn('live', 'signin'), 'Kestrel Desk')).toBeNull()
-  })
-})
-
-describe('the rows of what the agent can do', () => {
-  const tool = (name: string, o: Partial<ConnectionTool> = {}): ConnectionTool => ({
-    name, hubName: `kd_${name}`, title: null, description: `Does ${name}.`, inputSchema: {}, defHash: '0'.repeat(64), mode: 'new', confirmedHash: null, hidden: null, readOnlyHint: null, class: 'write', start: 'off', ...o,
-  })
-  test('reads first, then writes that ask first, then what waits for review, then what is held back, each with its own tag', () => {
-    const rows = abilityRows([
-      tool('b_off', { mode: 'off' }), tool('a_new'), tool('c_changed', { mode: 'read', hidden: 'changed' }), tool('d_write', { mode: 'ask' }), tool('e_read', { mode: 'read', title: 'Read tickets' }),
-    ], 'live')
-    expect(rows.map(r => [r.name, r.tag])).toEqual([['e_read', 'On'], ['d_write', 'Asks first'], ['a_new', 'Waiting for review'], ['c_changed', 'Hidden'], ['b_off', 'Off']])
-    expect(rows[0]!.title).toBe('Read tickets')
-    expect(rows[3]!.text).toContain('Hidden since it changed')
-  })
-  test('a write tool\'s switch: On, Ask each time and Off each move; a read, a tool waiting for review, a hidden one or a held one has none', () => {
-    const rows = abilityRows([tool('w', { mode: 'write' }), tool('a', { mode: 'ask' }), tool('o', { mode: 'off' }), tool('r', { mode: 'read' }), tool('n'), tool('h', { mode: 'write', hidden: 'changed' })], 'live')
-    const by = Object.fromEntries(rows.map(r => [r.name, [r.tag, r.mode]]))
-    expect(by).toEqual({ w: ['On', 'write'], a: ['Asks first', 'ask'], o: ['Off', 'off'], r: ['On', null], n: ['Waiting for review', null], h: ['Hidden', null] })
-    expect(abilityRows([tool('w', { mode: 'write' })], 'sign_in_again')[0]!.mode).toBeNull()
-    expect(abilityRows([tool('w', { mode: 'write', description: '' })], 'live')[0]!.text).toBe('Runs without asking. Each use waits 10 seconds so it can be undone.')
-  })
-  test('a hidden tool is never shown as on, whatever its confirmed mark', () => {
-    for (const hidden of ['changed', 'gone', 'rejected'] as const) expect(abilityRows([tool('x', { mode: 'read', hidden })], 'live')[0]!.tag).not.toBe('On')
-  })
-  test('while the connection can not be read the tools are held, not off: each row says what it waits for', () => {
-    const held = (state: State) => abilityRows([tool('x', { mode: 'read' })], state)[0]!.held
-    expect(held('sign_in_again')).toBe('Waiting for a sign-in')
-    expect(held('needs_key')).toBe('Waiting for a new key')
-    expect(held('unavailable')).toBe('Unavailable now')
-    expect(held('live')).toBeNull()
   })
 })
 
