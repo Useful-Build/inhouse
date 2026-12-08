@@ -25,8 +25,6 @@ export const CONNECT_REASON_TEXT = {
   server_refused: 'The tool refused the request.',
   destination_refused: "The check was stopped: that address isn't one this connection allows.",
   credential_rejected: "The tool didn't accept the credential.",
-  open_without_credential: "The tool answers without any credential, so it isn't protected. We didn't connect it.",
-  anonymous_unproven: "We couldn't confirm that the tool refuses requests with no credential.",
   settings_invalid: "This connection's settings aren't valid.",
   signin_changed: "The tool's sign-in details changed since it was set up. An admin needs to set it up again.",
   issuer_mismatch: "The sign-in came back from a different login server than the one we started with, so we didn't use it.",
