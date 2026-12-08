@@ -71,6 +71,8 @@ const HubToolSchema = z.object({
   defHash: z.string().regex(/^[0-9a-f]{64}$/),
   mode: z.enum(['new', 'read', 'write', 'ask', 'off']),
   hidden: z.enum(['changed', 'gone', 'rejected']).nullable(),
+  /** The server added it after connect and the hub set it to Needs approval (no column: it only decides the line below). */
+  added: z.literal(true).optional(),
 })
 
 /**
@@ -263,10 +265,14 @@ export interface ToolRow {
   synced_at_ms: number
 }
 
-/** What a tool's state tells (`connection.tool_changed`'s `change`), or null for a reviewed tool in use: nothing to tell. */
+/**
+ * What a tool's state tells (`connection.tool_changed`'s `change`), or null for a reviewed tool in use: nothing to tell.
+ * A tool the hub added as Needs approval (`added`) is told as `new` like one that waits: the team reads that the tool
+ * offers it, once (its row then says `ask` at that hash, which is what the guard below reads).
+ */
 export type ToolChange = 'new' | 'changed' | 'gone' | 'rejected'
-export const changeOf = (t: { mode: string; hidden: string | null }): ToolChange | null =>
-  t.hidden !== null ? (t.hidden as ToolChange) : t.mode === 'new' ? 'new' : null
+export const changeOf = (t: { mode: string; hidden: string | null; added?: boolean }): ToolChange | null =>
+  t.hidden !== null ? (t.hidden as ToolChange) : t.mode === 'new' || t.added === true ? 'new' : null
 
 /** This batch's connection row write landed (the guard every tool statement carries). Two params: the account, the stamp. */
 const LANDED = 'SELECT 1 FROM tool_connections WHERE account_id = ? AND req_id = ?'

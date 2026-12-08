@@ -391,6 +391,8 @@ export type ConnectionTool = {
   start: ToolStart | null
   /** Why it is `rejected`; null for any other tool, and for one rejected before the reason was kept. */
   rejectedWhy: ToolRefusal | null
+  /** The server added it after connect and the hub set it to Needs approval: no Admin has set its level yet. */
+  added: boolean
 }
 
 /**
@@ -418,7 +420,7 @@ export type DefaultsApplied = { policyRev: number; read: number; ask: number; of
 
 /** One connection as the sync reads it: the view, and each tool by name and hash only (no text, no schema). */
 export type ConnectionSummary = ConnectionView & {
-  tools: { name: string; hubName: string; defHash: string; mode: ConnectionToolMode; hidden: ConnectionToolHidden | null }[]
+  tools: { name: string; hubName: string; defHash: string; mode: ConnectionToolMode; hidden: ConnectionToolHidden | null; added?: true }[]
 }
 
 /** One entry of the sync's read: a connection's summary, or one the hub listed but couldn't read now, and why. */

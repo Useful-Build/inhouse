@@ -353,6 +353,7 @@ export const ConnectionToolSchema = z.strictObject({
   class: ToolClassSchema,
   start: ToolStartSchema.nullable(),
   rejectedWhy: ToolRefusalSchema.nullable(),
+  added: z.boolean(),
 })
 export const ConnectionToolsSchema = z.strictObject({
   generation: z.int().min(1),
@@ -386,6 +387,7 @@ export const ConnectionSummarySchema = ConnectionViewSchema.extend({
     defHash: z.string().regex(DEF_HASH),
     mode: ConnectionToolModeSchema,
     hidden: ConnectionToolHiddenSchema.nullable(),
+    added: z.literal(true).optional(),
   })).max(CONNECTION_CAPS.snapshotTools),
 })
 export const WriteToolInfoSchema = z.strictObject({

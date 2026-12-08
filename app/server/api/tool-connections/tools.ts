@@ -38,7 +38,7 @@ export function toolsAnswerOf(t: ConnectionTools): ConnectionToolsAnswer {
     tools: t.tools.map(x => ({
       name: x.name, hubName: x.hubName, title: x.title, description: x.description, inputSchema: x.inputSchema, defHash: x.defHash,
       mode: x.mode, confirmedHash: x.confirmedHash, hidden: x.hidden, readOnlyHint: x.readOnlyHint, class: x.class, start: x.start,
-      rejectedWhy: x.rejectedWhy,
+      rejectedWhy: x.rejectedWhy, added: x.added,
     })),
     notStored: t.notStored,
   } satisfies ConnectionToolsAnswer)

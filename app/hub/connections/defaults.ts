@@ -8,8 +8,8 @@
 //   a `read`, anything else a `write`.
 // - The start: a `read` is Always allow (`read`), every other class Needs approval (`ask`), so no tool a server offers
 //   starts Blocked (`off`): every tool the snapshot holds may be in use.
-// - Defaults apply on connect only (`withDefaults` refuses once any tool was confirmed). A tool that appears or changes
-//   later is `new` or `changed` and waits for an Admin (snapshot.ts), whatever its class.
+// - Defaults apply on connect only (`withDefaults` refuses once any tool was confirmed). A tool that appears later
+//   takes Needs approval whatever its class, and one that changes is `changed` and waits for an Admin (snapshot.ts).
 import type { ToolClass, ToolStart } from '../index/contract'
 import { hiddenTools, loadManifests, manifestFor } from '../connectors/mcp/manifests/index'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
