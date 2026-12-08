@@ -2,7 +2,7 @@
 
 - Status: accepted, 2026-11-19
 - Was: setup plan D2
-- Plan: [setup plan, Decisions](../plans/2026-11-19-setup-gaps.md#decisions)
+- Plan: [setup plan, Decisions](../history/2026-11-19-setup-gaps.md#decisions)
 
 ## Context
 

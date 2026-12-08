@@ -235,6 +235,8 @@ export interface CapRow {
   codeRun: boolean
   answerExcerpt: string
   err?: string
+  /** The runner pool had no container for a turn on both tries (`cancel:pool_full`): it never ran, so it says nothing about the model. */
+  poolFull?: true
 }
 
 export type StopStage = 'prepare' | 'model' | 'cost' | 'fixture' | 'cards' | 'quiesce' | 'evidence' | 'cleanup' | 'close' | 'crash'

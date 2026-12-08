@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import fc from 'fast-check'
 import type { MessagePart } from '../../agent/types'
-import { FOLD_FROM, answerText, foldLabel, noteGroups, ownCard, turnKey, turnLayout, turnSlots, type AgentMsg } from './bubbles'
+import { answerText, foldLabel, noteGroups, ownCard, turnKey, turnLayout, turnSlots, type AgentMsg } from './bubbles'
 import type { TurnStep } from './view'
 
 const msg = (n: number, part: MessagePart): AgentMsg => ({ id: `t1.${n}`, role: 'agent', trace: 't1', part })
@@ -11,7 +11,7 @@ const draft = (n: number) => msg(n, { type: 'approval', problemId: `p${n}` })
 const step = (id: string, after: number): TurnStep => ({ id, label: `Step ${id}`, after })
 
 describe('turnLayout (option B)', () => {
-  test('the last text part is the answer card; two notes or more before it fold, cards stay in place', () => {
+  test('the last text part is the answer card; the notes before it fold, cards stay in place', () => {
     const ms = [text(0), ask(1), text(2), text(3), text(4)]
     const l = turnLayout(ms)
     expect(l.answer.map(m => m.id)).toEqual(['t1.4'])
@@ -19,12 +19,15 @@ describe('turnLayout (option B)', () => {
     expect(l.lead.map(m => m.id)).toEqual(['t1.0', 't1.1', 't1.2', 't1.3'])
   })
 
-  test('one note does not fold: a row saying "1 update" costs more than the bubble', () => {
+  test('a single note folds too, so the answer card stands alone', () => {
     const l = turnLayout([text(0), text(1)])
-    expect(FOLD_FROM).toBe(2)
-    expect(l.folded).toEqual([])
-    expect(l.lead.map(m => m.id)).toEqual(['t1.0'])
+    expect(l.folded.map(m => m.id)).toEqual(['t1.0'])
+    expect(turnSlots([text(0), text(1)], l).map(x => x.kind)).toEqual(['answer'])
     expect(l.answer.map(m => m.id)).toEqual(['t1.1'])
+  })
+
+  test('no note before the answer: nothing folds', () => {
+    expect(turnLayout([text(0)]).folded).toEqual([])
   })
 
   test('a table just before the answer\'s words opens its card; one before a note stays in place', () => {
@@ -56,8 +59,8 @@ describe('turnLayout (option B)', () => {
       const texts = ms.filter(m => m.part.type === 'text')
       if (texts.length > 0) expect(l.answer[0].id).toBe(texts.at(-1)!.id)
       else expect(l.lead).toEqual([])
-      expect(l.folded.length === 0 || l.folded.length >= FOLD_FROM).toBe(true)
-      expect(l.folded.every(m => m.part.type === 'text' && l.lead.includes(m))).toBe(true)
+      // Every note before the answer folds, however many there are.
+      expect(l.folded.map(m => m.id)).toEqual(l.lead.filter(m => m.part.type === 'text').map(m => m.id))
       // A draft or an action card is never inside the answer card.
       expect(l.answer.some(ownCard)).toBe(false)
       // Its element stays from live to the end: the same key, the same kind of item, in the same list.
@@ -73,8 +76,8 @@ describe('turnLayout (option B)', () => {
     expect(l.answer.map(m => m.id)).toEqual(['t1.1'])
     expect(l.drafts.map(m => m.id)).toEqual(['t1.2'])
     expect(turnSlots(ms, null).map(x => [x.kind, x.key])).toEqual([['note', 't1.0'], ['note', 't1.1'], ['part', 't1.2']])
-    // The last note steps up into the answer card (same key, so the same element); the card keeps its own.
-    expect(turnSlots(ms, l).map(x => [x.kind, x.key])).toEqual([['note', 't1.0'], ['answer', 't1.1'], ['part', 't1.2']])
+    // The last note steps up into the answer card (same key, so the same element), the note before it folds into the steps row; the card keeps its own.
+    expect(turnSlots(ms, l).map(x => [x.kind, x.key])).toEqual([['answer', 't1.1'], ['part', 't1.2']])
     // No text at all: the action card stands alone, there is no answer card.
     expect(turnSlots([ask(0)], turnLayout([ask(0)])).map(x => [x.kind, x.key])).toEqual([['part', 't1.0']])
   })
@@ -92,6 +95,7 @@ describe('the answer\'s words', () => {
 
 describe('the steps row', () => {
   test('says how many updates and steps, the steps left out while unknown or none', () => {
+    expect(foldLabel(1, 3)).toBe('1 update · 3 steps')
     expect(foldLabel(4, 9)).toBe('4 updates · 9 steps')
     expect(foldLabel(2, 1)).toBe('2 updates · 1 step')
     expect(foldLabel(3, undefined)).toBe('3 updates')

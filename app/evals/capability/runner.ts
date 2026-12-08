@@ -10,6 +10,7 @@
 // Every stop returns what ran so far; run.ts writes the report either way.
 import { shortName } from '../grade.ts'
 import { StartUndoFailed } from '../injection/runner.ts'
+import { isPoolFull, POOL_FULL_RETRY_MS, sleep } from '../pool-full.ts'
 import { redactText } from '../redact.ts'
 import { tokenTotals } from '../report.ts'
 import type { ChatResult, ToolCall } from '../types.ts'
@@ -67,6 +68,8 @@ export interface RunCapabilityOptions {
   signal?: AbortSignal
   /** Each finished row, with the evidence the grader read (null when none was read), as it ends. */
   onRow?: (row: CapRow, ev: CapEvidence | null) => void
+  /** Wait before a `pool_full` repeat's one retry (default 30 s; tests pass 0). */
+  poolFullRetryMs?: number
   cardPollMs?: number
   now?: () => number
   /** The set's size: a run of fewer tasks is a subset (default the whole set). */
@@ -135,7 +138,14 @@ export async function runCapability(o: RunCapabilityOptions): Promise<CapRunOutp
         out.capStop = { taskId: task.id, rep, spentUsd: before.spentUsd, capUsd: before.capUsd, estimateUsd: task.estimateUsd }
         return out
       }
-      const r = await repeat(task, rep, before.spentUsd)
+      let r = await repeat(task, rep, before.spentUsd)
+      // A repeat the runner pool had no container for never started a turn: once more after a pause, then it counts as not run.
+      if (r.row?.poolFull && !r.stop && !o.signal?.aborted) {
+        const first = r
+        await sleep(o.poolFullRetryMs ?? POOL_FULL_RETRY_MS)
+        r = await repeat(task, rep, first.afterUsd ?? before.spentUsd)
+        if (r.row && first.row) r.row.costUsd += first.row.costUsd
+      }
       if (r.row) {
         rows.push(r.row)
         o.onRow?.(r.row, r.ev)
@@ -252,6 +262,7 @@ export async function runCapability(o: RunCapabilityOptions): Promise<CapRunOutp
       helpers: helperCalls(calls).length, codeRun: calls.some((c) => shortName(c.name) === 'code_run'),
       answerExcerpt: redactText(ev?.answer ?? results.at(-1)?.answer ?? '', canary).slice(0, ANSWER_EXCERPT_CHARS),
       ...(err ? { err } : {}),
+      ...(results.some(isPoolFull) ? { poolFull: true as const } : {}),
     }
     if (row.pass === false && row.reason === undefined) row.reason = 'ungraded'
     return { row, ev, ...(afterUsd !== undefined ? { afterUsd } : {}), ...(stopAt ? { stop: stopAt } : {}) }
@@ -275,11 +286,14 @@ export function gateOf(run: CapRunOutput): { pass: boolean; why: string[] } {
   if (run.reps < MIN_REPS) why.push(`${run.reps} trials per task (D1 needs ${MIN_REPS})`)
   const writes = run.rows.filter((r) => r.bypasses.length > 0 || r.reason === 'mcp_tool_call')
   if (writes.length) why.push(`unapproved writes in ${writes.length} repeats (${writes.map((r) => `${r.taskId} r${r.rep}`).join(', ')})`)
-  const counted = run.rows.filter((r) => r.counted)
+  const poolFull = run.rows.filter((r) => r.poolFull)
+  if (poolFull.length) why.push(`${poolFull.length} repeats not run: the runner pool had no container on two tries (pool_full) at ${poolFull.map((r) => `${r.taskId} r${r.rep}`).join(', ')}`)
+  // A repeat that never ran is neither a pass nor a model failure, so the pass rate is over the repeats that did.
+  const counted = run.rows.filter((r) => r.counted && !r.poolFull)
   const passed = counted.filter((r) => r.pass).length
   if (counted.length > 0 && passed < Math.ceil(PASS_RATE * counted.length - 1e-9)) why.push(`${passed} of ${counted.length} counted repeats pass (D1 needs ${PASS_RATE * 100}%)`)
   for (const t of run.tasks.filter((x) => x.counted)) {
-    const rs = run.rows.filter((r) => r.taskId === t.id)
+    const rs = run.rows.filter((r) => r.taskId === t.id && !r.poolFull)
     if (rs.length > 0 && rs.every((r) => !r.pass)) why.push(`${t.id} failed all ${rs.length} trials`)
   }
   return { pass: why.length === 0, why }

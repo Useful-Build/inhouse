@@ -1,6 +1,6 @@
 # P0 S3: Worker Previews
 
-Date: 2026-11-19. Status: final. Backend plan Tests 5 (per-PR previews). Plan: `docs/plans/2026-11-19-backend.md`.
+Date: 2026-11-19. Status: final. Backend plan Tests 5 (per-PR previews). Plan: `docs/history/2026-11-19-backend.md`.
 
 ## What was tested
 

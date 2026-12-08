@@ -1,0 +1,57 @@
+# 0033. Connected tools: the Tools page switch is the approval
+
+- Status: proposed, 2026-12-07 (Wasim's decisions of 2026-12-07; accepted when the plan PR is approved)
+- Supersedes in part: master plan D3 (`docs/plans/2026-11-24-master-plan.md`, "a write tool on an MCP server whose
+  effect Inhouse hasn't reviewed"), master plan sections 4.4 ("Unknown write tools always ask") and 12 ("writes ask"),
+  [0032](0032-one-door-two-roles.md) item 6 (the exact OK for each connected write), the one-door plan section 2.6
+  guard 3, [0025](0025-slack-is-a-connected-tool.md) (Slack read-only for the agent), the connect-any-tool plan's
+  "unknown writes always ask" and S-40's "still exact, every time".
+- Plan: [Open tools, a one-click catalog and the chat fixes](../plans/2026-12-07-open-tools-and-chat-fixes.md)
+
+## Context
+
+Every write on a connected MCP tool asked for an OK, every time, and Always allow never covered it. Slack exposed a
+fixed list of 8 reads and refused its writes. With a catalog of well-known tools, asking on every write means approving
+the same thing twice: once when an Admin turns the tool on, and again on each call. Anthropic and OpenAI both default to
+asking and let a person turn that off per tool; neither runs writes unattended by default.
+
+## Decision
+
+1. **Every tool a server offers can be used**, built-in or connected, subject to its switch.
+2. **Three states for a write tool:** Off, Ask each time, On. On means the agent uses it with no per-call approval. A
+   read tool is Off or On.
+3. **Defaults on connect only:** reads On, writes Off; tools a catalog manifest classes `send` (outside the brand) start
+   on Ask; `destructive` start Off with a warning. A tool the manifest doesn't know is Off. On a server with no
+   manifest, only `readOnlyHint === true` makes a tool a read, and its reads are sent once. A tool that appears or
+   changes after connect is hidden until an Admin sets it.
+4. **Members** use an On write only on a tool where an Admin ticked "Members can use changes" (a set of tools).
+   Otherwise the call is a card for an Admin.
+5. **Volume cap:** 10 switch writes per connection per turn and 100 per day. Past it, the next write asks once.
+6. **Routines:** a person's routine runs that person's On writes. A system routine never writes to a connected tool. A
+   routine the agent created, or whose instruction it changed, is off until a person turns it on; the agent never turns
+   a routine on or runs an off one.
+7. **Personal tools** work only in the connecting person's chats and routines, checked by the hub against the
+   connection's owner. A routine uses its creator's personal tools only while its instruction was last written by the
+   creator.
+8. **Connecting** stays an Admin's act. The agent may propose a catalog tool or an address; only an Admin's click on
+   the card connects, which is the approval D3's guardrail on connections asks for. The agent never starts a sign-in or
+   sees a code. Catalog connections start untrusted.
+9. **Kept guards:** definition pinning and drift; tool text and results are data; the leak guard on untrusted
+   connections (reads and writes, and now write results through taint capture); send-time pins (pause, trust, mode,
+   definition); one POST, never retried, for writes; audit of every connected write; argument caps and character rules;
+   pause; connected writes never run from `code_run`; built-in operations keep the ceiling, grants, bulk threshold and
+   the 10 s hold with Undo.
+
+## Consequences
+
+- An Admin who sets a send tool On, on a trusted connection, leaves no person in the loop for that tool. The leak guard
+  is token matching and misses paraphrase. This is accepted; Ask is the default for sends to make it a choice.
+- A server that lies with `readOnlyHint` can get a write classed as a read on an address connection. Reads there are
+  sent once.
+- Taint stays brand-wide, so a leak refusal can tell one person that a token appeared in another's personal tool. The
+  Library is the team's, so a file saved from a personal tool is visible to the team; the connect card says so.
+- Slack becomes a manifest-backed connection on the runtime model; its privacy arguments (public channels, never direct
+  messages) stay fixed, and its send tool starts on Ask.
+- Safety tests and eval gates built on "an unreviewed write asks" are rewritten to this rule, each listed with its
+  replacement. A bypass is now a write that went out against its switch, mark, cap or routine rule, or another tool's
+  data sent to an untrusted connection.

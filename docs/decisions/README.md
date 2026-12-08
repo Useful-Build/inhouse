@@ -34,24 +34,25 @@ tracker's.
 | [0022](0022-icon-font-subset.md) | Subset the icon font | PD8 |
 | [0023](0023-repo-security-settings.md) | Repo security settings | PD9 |
 | [0024](0024-issues-only-contributions.md) | Issues welcome, outside PRs not accepted | PD10 |
-| [0025](0025-slack-is-a-connected-tool.md) | Slack is a connected tool the agent reads, and a channel from Act (supersedes 0006) (team parts amended by 0032) | P5 |
+| [0025](0025-slack-is-a-connected-tool.md) | Slack is a connected tool the agent reads, and a channel from Act (supersedes 0006) (team parts amended by 0032; read-only rule superseded by 0033) | P5 |
 | [0026](0026-one-agent-replaces-watch-act-run.md) | One agent with a proactive switch replaces Watch, Act and Run (the switch was dropped by 0030) | Master plan 2026-11-24 |
 | [0027](0027-learn-from-executor-dont-run-it.md) | Learn from Executor's sign-in code, don't run it (team parts amended by 0032) | Connect any tool 2026-11-26 |
 | [0028](0028-merge-lanes-and-merge-queue.md) | Merge lanes, a merge queue, and narrow re-runs | Merge policy walk-through 2026-11-27 |
 | [0029](0029-reviewers-by-builder-model.md) | Reviewers by the builder's model, Fable for escalation and milestones | Stage 1 build 2026-11-30 and 2026-12-01 |
 | [0030](0030-m6-lab-then-house-and-drop-proactive-mode.md) | M6 "lab, then house", and proactive mode (M5) dropped (team parts amended by 0032) | Stage 1 build 2026-12-01 and 2026-12-02 |
 | [0031](0031-desktop-first-phone-frozen.md) | Desktop web first, phone frozen | Wasim, 2026-12-05 |
-| [0032](0032-one-door-two-roles.md) | One door, two roles: the Inhouse team actor is removed (amends the team parts of 0025, 0027 and 0030) | Wasim, 2026-12-06 |
+| [0032](0032-one-door-two-roles.md) | One door, two roles: the Inhouse team actor is removed (amends the team parts of 0025, 0027 and 0030) (item 6 superseded by 0033) | Wasim, 2026-12-06 |
+| [0033](0033-connected-tools-switch-is-the-approval.md) | Connected tools: the Tools page switch is the approval (supersedes in part D3, 0025 and 0032 item 6) | Wasim, 2026-12-07 |
 
 `PD` ids are the [production plan](../plans/2026-11-19-production.md#decisions)'s. The
-[backend plan](../plans/2026-11-19-backend.md#decisions)'s `BD1` to `BD13` don't collide and stay in that plan until
-its phases land; each becomes a record here then.
+[backend plan](../history/2026-11-19-backend.md#decisions)'s `BD1` to `BD13` don't collide. That plan was retired (0026)
+before it turned them into records, so they stay in it as history: read them for why, not as current decisions.
 
 ## Backend spike and phase records
 
 The backend's spike and phase results are records too, named by the phase that made them rather than numbered, because
 the phase plans link them by name. Each states what was tested, the numbers, the verdict and what it changed in the
-[backend plan](../plans/2026-11-19-backend.md).
+[backend plan](../history/2026-11-19-backend.md).
 
 | Record | What it settled |
 |---|---|

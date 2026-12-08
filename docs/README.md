@@ -1,0 +1,54 @@
+# Docs index
+
+Where the current truth lives. Start with the root guides; come here for everything else. The code wins when a doc
+disagrees with it: fix the doc.
+
+## Root guides
+
+- [AGENTS.md](../AGENTS.md): how agents work here (lanes, branches, merging). [REVIEW.md](../REVIEW.md) and
+  [VERIFY.md](../VERIFY.md): review and checks. [DESIGN.md](../DESIGN.md): the design bar.
+  [FEATURE_MAP.md](../FEATURE_MAP.md): every feature and its test.
+- [ROADMAP.md](../ROADMAP.md): themes in order (Now, Next, Later, Done).
+- [backlog.md](backlog.md): open fixes, bugs and deferred review findings. The one list; add deferred work here.
+
+## How it's built and run
+
+- [how-we-build.md](how-we-build.md): how agents build this repo, and what went wrong along the way.
+- [architecture.md](architecture.md): the code layout, the demo and product builds, the Worker, hub and runner.
+- [data-map.md](data-map.md): every store, what it holds and who can see it.
+- [adopted-libraries.md](adopted-libraries.md): the base libraries we build on, how they're pinned, and their changelogs.
+- [runbook.md](runbook.md): the demo Worker. [runbook-backend.md](runbook-backend.md): brand operations (pause,
+  key rotation, member removal, restore, teardown, hub release, rollback).
+- [onboarding-checklist.md](onboarding-checklist.md): setting up a new brand.
+- App level: [app/README.md](../app/README.md) (commands), [app/DESIGN_APP.md](../app/DESIGN_APP.md) (Inhouse
+  tokens and components), [app/DESIGN_SYSTEM.md](../app/DESIGN_SYSTEM.md) (the base, never edit),
+  [app/connector-kit/](../app/connector-kit/README.md) (building a connector).
+
+## Decisions
+
+[decisions/](decisions/README.md): one record per decision, numbered. A record is never deleted; a later one marks it
+superseded.
+
+## Plans
+
+Active (being built, or partly built):
+
+- [2026-12-07 open tools, a one-click catalog and the chat fixes](plans/2026-12-07-open-tools-and-chat-fixes.md):
+  building (decision [0033](decisions/0033-connected-tools-switch-is-the-approval.md)).
+- [2026-12-06 one door, two roles](plans/2026-12-06-one-door-two-roles.md): Release 1 merged (#1038), Release 2
+  waits.
+- [2026-11-24 master plan](plans/2026-11-24-master-plan.md): Stage 1 done; what's left is in
+  [ROADMAP.md](../ROADMAP.md).
+
+Finished, kept at their path because code or specs cite them (each has a status line):
+[production](plans/2026-11-19-production.md), [P5 connectors](plans/2026-11-19-p5-connectors.md),
+[needs-you cards](plans/2026-11-21-needs-you-cards-and-panel.md), [P6a memory and skills](plans/2026-11-22-p6a-memory-skills.md),
+[M4 acceptance evidence](m4-acceptance-evidence.md).
+
+History: [history/](history/) holds finished, retired and superseded plans (the backend plan and its phases, the
+setup plan, the 2026-11-22 master plan, connect any tool, the UI plans). Read them for why, not for what's current.
+
+## Evals
+
+[app/evals/results/](../app/evals/results/): one write-up per run, never rewritten. Suites and their READMEs live in
+[app/evals/](../app/evals/).

@@ -1,6 +1,8 @@
 # Master plan: one powerful agent
 
-Status: **approved by Wasim on 2026-11-26; Stage 1 (Build) in progress.** Drafted 2026-11-24.
+Status: **approved by Wasim on 2026-11-26. Stage 1 (Build) done (2026-12-02) except M6's house half. Stage 2 started
+2026-12-03 with the Phase 9 fixes and the first house release.** What's left of sections 8 to 10 now lives in
+[ROADMAP.md](../../ROADMAP.md); open fixes live in [backlog.md](../backlog.md). Drafted 2026-11-24.
 Replaces the [2026-11-22 master plan](../history/2026-11-22-master-plan.md) (now legacy). Decision records:
 [0026](../decisions/0026-one-agent-replaces-watch-act-run.md); [0030](../decisions/0030-m6-lab-then-house-and-drop-proactive-mode.md)
 (2026-12-02: M6 becomes "lab, then house", and proactive mode (M5) is dropped). Council material (gitignored):
@@ -72,7 +74,7 @@ to drive it, then prove it on the road."
 | D14 | **Code mode for every tool** (Wasim, 2026-11-26). The agent can use any connected tool (Shopify, Slack, any MCP server) from a short script that calls the tools and returns only what it needs, so large results never fill the context window. Built in M4 (section 4.9). |
 
 **Amended 2026-11-26:** D6 now says who connects a tool. Wasim took every recommendation in the
-[connect any tool plan](2026-11-26-connect-any-tool.md) (section 12): a brand's Admin may give the login on a
+[connect any tool plan](../history/2026-11-26-connect-any-tool.md) (section 12): a brand's Admin may give the login on a
 connection the Inhouse team prepared (W1); an Admin connecting an address without us moves to Later (W2); shared
 built connectors live in this repo and one brand's own in the private ops repo (W3); M4 builds one connector (W4).
 
@@ -140,7 +142,7 @@ gives it once, in the app, never by chat or email: the Inhouse team, or the bran
 prepared. Members and Admins ask for a tool with **Request a tool**. Reads work in chat and in routines; writes
 go through permissions and the outbox.
 
-**One connect flow, three paths** (details in the [connect any tool plan](2026-11-26-connect-any-tool.md), section 5):
+**One connect flow, three paths** (details in the [connect any tool plan](../history/2026-11-26-connect-any-tool.md), section 5):
 - **Detect.** From a pasted address the hub asks the server a few questions with no credential (`server/discover`,
   then `initialize`) and reports one outcome: works with no sign-in, needs a sign-in, needs a key, blocked (a firewall
   or web page answered), or no MCP address. It never follows a redirect, sends a credential or calls a tool.
@@ -216,7 +218,7 @@ safer and simpler. Done wrong, new servers simply won't connect.
    re-confirmed.
 5. **Sign-in upgrade** in `app/hub/oauth/`: CIMD first, registration as fallback with `application_type: "web"`, the
    `iss` check, issuer-keyed credentials, scopes from the challenge, step-up on `insufficient_scope`. Plus, from the
-   [connect any tool plan](2026-11-26-connect-any-tool.md) (section 6):
+   [connect any tool plan](../history/2026-11-26-connect-any-tool.md) (section 6):
    - **Where the client comes from, in order:** a client saved for this server, our client ID document, registration,
      then an app the Inhouse team registers with the service. Its ID and secret go in through Path B's write-only field.
    - **The sign-in exceptions:** twelve ways real services break the standard (E1 to E12, learned from Executor). Test
@@ -422,7 +424,7 @@ plan. M7 ran before M6 (Wasim, 2026-11-30), so the capability gate tests the age
   connect by URL with tool snapshot, definition hashes and Inhouse team confirmation; drift hides a tool;
   untrusted-text handling; MCP writes through the outbox; optional reviewed manifests for known servers, with
   per-server settings; fixture servers for both eras, mid-call input and a changing tool (one Gorgias-shaped). From
-  the [connect any tool plan](2026-11-26-connect-any-tool.md): the detect step; Path B (an API key or no sign-in); the
+  the [connect any tool plan](../history/2026-11-26-connect-any-tool.md): the detect step; Path B (an API key or no sign-in); the
   connection check; the client lookup order; the sign-in exceptions E1 to E12 and the renewal rule as table-driven
   fixture tests; plain failure reasons; the four sign-in flaws in `app/hub/oauth/` and `app/hub/signin/core.ts` (F1 to
   F4: a missing `token_type`, any 400 or 401 on renewal ending a login, an exact issuer match and errors sent with a
@@ -491,9 +493,10 @@ Wasim chose option C on 2026-12-01 and locked D1 to D6 of the M6 plan on 2026-12
   accounts and store pin, code mode without a host pack, renaming `shopify`-named identifiers. With the second real
   pack, or M6's findings.
 
-## 8. Stage 2: Connection (paused)
+## 8. Stage 2: Connection
 
-Starts only on Wasim's word after Stage 1.
+Started 2026-12-03. Remaining items are tracked in [ROADMAP.md](../../ROADMAP.md); the list below is the plan as
+approved.
 - House release of the built agent (`inhouse-ops` `house-release.yml`, `SHOPIFY_WEBHOOK_SECRETS` first).
 - Live Shopify (read and write apps on the house test store) and Slack (test workspace, a background identity with
   bounded channel access).
@@ -508,7 +511,9 @@ Starts only on Wasim's word after Stage 1.
   store data. Open: who answers cards on house, and H-01's ask.
 - **After Stage 2** the agent is ready for a first friendly brand with us watching. Production-ready needs Stage 3.
 
-## 9. Stage 3: Proving it live (paused)
+## 9. Stage 3: Proving it live
+
+Not started. Tracked in [ROADMAP.md](../../ROADMAP.md) (Later).
 
 - The full paid eval sweep on every picker model (with the prompt fix).
 - A soak on house with everything live (length set when it starts), including writes, a real-model long job and a container kill (moved from M6, 2026-12-02).
@@ -517,6 +522,8 @@ Starts only on Wasim's word after Stage 1.
 - Fresh-account install (standing decision 11 of the old plan still describes the reduced smoke).
 
 ## 10. After the build: operator tools
+
+Not started. Tracked in [ROADMAP.md](../../ROADMAP.md) (Later).
 
 Inhouse's edge includes Wasim running each brand's agent. After Stage 1: one place to see every brand's health, spend,
 errors, agent quality (eval results, refusals, needs-a-check items) and grants, and a safe way to roll fixes and
@@ -585,4 +592,4 @@ All primary sources, checked 2026-11-24 (WebFetch and Exa full-page reads); note
   [OpenClaw heartbeat retired into automation jobs](https://docs.openclaw.ai/gateway/heartbeat).
 - Connecting any tool (read 2026-11-26): Executor's source at commit `d30f09c` and its docs, `@modelcontextprotocol/sdk`
   1.32.1, and Cloudflare's remote MCP server, service binding and Containers pages; full list in the
-  [connect any tool plan](2026-11-26-connect-any-tool.md), section 16.
+  [connect any tool plan](../history/2026-11-26-connect-any-tool.md), section 16.

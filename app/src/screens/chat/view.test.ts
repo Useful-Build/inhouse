@@ -395,3 +395,15 @@ describe('a question.updated event', () => {
     expect(after).toEqual(before)
   })
 })
+
+describe('the model a turn starts on', () => {
+  test('is on the turn from its start, before any part arrives', () => {
+    const v = run(queued, { type: 'turn.started', turnId: T, model: 'opus' })
+    expect(v.live).toBe(T)
+    expect(v.turns[T].model).toBe('opus')
+    expect(v.messages.some(m => m.role === 'agent')).toBe(false)
+  })
+  test('a queued turn has none yet', () => {
+    expect(run(queued).turns[T].model).toBeUndefined()
+  })
+})
