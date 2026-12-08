@@ -18,7 +18,7 @@ Sample notes for the Inhouse demo. The numbers are made up.
 | Summit Fleece | 88 | 3 |
 | Ridge 30L Pack | 41 | 2 |
 
-The size guide is on [the help pages](https://help.example.test/sizes).
+The size guide is on [the help pages](https://northlineoutdoor.com/sizes). The carrier's notes are in [the full report](https://reports.example.test/week-45).
 
 ```sql
 select day, count(*) as orders

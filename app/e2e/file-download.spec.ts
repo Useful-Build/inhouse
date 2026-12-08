@@ -151,11 +151,13 @@ test('Side panel: a workbook, a PDF, Markdown, JSON and a text file each open in
   expect(font.status()).toBe(200)
   expect((await font.body()).subarray(0, 4).toString('hex')).toBe('00010000')
 
-  // Markdown: a page of text; a web link opens in a new tab; its code block is coloured.
+  // Markdown: a page of text; a link to a listed host opens in a new tab, any other address stays text; its code block is coloured.
   await log.getByRole('button', { name: 'Open weekly-notes.md' }).click()
   const notes = page.getByRole('region', { name: 'File: weekly-notes.md' }).getByRole('article', { name: 'weekly-notes.md' })
   await expect(notes.getByRole('heading', { name: 'Week of Nov 7' })).toBeVisible()
   await expect(notes.getByRole('link', { name: 'the help pages' })).toHaveAttribute('target', '_blank')
+  await expect(notes.getByRole('link', { name: 'the full report' })).toHaveCount(0)
+  await expect(notes).toContainText('the full report (https://reports.example.test/week-45)')
   await expect(notes.getByRole('table')).toBeVisible()
   await expect(notes.locator('[data-md-code][data-highlighted] [data-tok="keyword"]').first()).toHaveText(/select/)
 

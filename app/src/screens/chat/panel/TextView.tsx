@@ -1,8 +1,10 @@
-// A Markdown file as a page of text (the app's own renderer, its `page` look: no pictures load, and a web link opens in
-// a new tab), and code, JSON or plain text with line numbers, highlighted by the app's shared highlighter (a file in a
+// A Markdown file as a page of text (the app's own renderer, its `file` look: a page's type with the chat's link rules,
+// so a web link to a listed host opens in a new tab, any other address stays text, and no picture loads), and code, JSON or plain text with line numbers, highlighted by the app's shared highlighter (a file in a
 // language it knows; JSON is laid out first). Each reads at most TEXT_BYTES_READ.
 import { useMemo } from 'react'
 import { agent } from '../../../agent'
+import { parseHostlist } from '../../../../shared/contract/settings-table'
+import { useCtx } from '../../../state/store'
 import { CodeBlock, CodeBlockContent, CodeBlockLine } from '@/components/ui/code-block'
 import { Skeleton } from '@/components/ui/skeleton'
 import { langOf } from '@/lib/highlight-lang'
@@ -26,12 +28,14 @@ const CUT_NOTE = 'Showing the first 2 MB. Download to see all.'
 
 export function MarkdownView({ fileId, name }: { fileId: string; name: string }) {
   const file = useRead(fileId, readText)
+  // The chat's link rules: a link goes only to a host the brand lists for web fetches.
+  const webFetchHosts = useCtx().agent.settings['t:webfetch']
   if (file.state === 'loading') return <Skeleton aria-hidden="true" className="h-full w-full rounded-none" />
   if (file.state === 'failed') return <Failed what="file" />
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <article aria-label={name} data-panel-markdown className="min-h-0 flex-1 overflow-auto px-6 py-5">
-        <Markdown text={file.value.text} look="page" />
+        <Markdown text={file.value.text} look="file" linkHosts={parseHostlist(webFetchHosts ?? '') ?? []} />
       </article>
       {file.value.cut && <PanelNote>{CUT_NOTE}</PanelNote>}
     </div>

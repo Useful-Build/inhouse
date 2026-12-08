@@ -10,7 +10,7 @@ import { copyText } from '../copy'
 import { Diagram } from './diagram'
 import { OpenFenceContext } from './open-fence'
 import { numberLike } from './table-cells'
-import { DIAGRAM_LANGUAGE, imageSrc, linkTarget } from './policy'
+import { DIAGRAM_LANGUAGE, imageSrc, linkTarget, pageType } from './policy'
 import type { Look } from './policy'
 
 type HastNode = NonNullable<ExtraProps['node']>
@@ -47,7 +47,7 @@ function Code({ text, lang, name, last }: { text: string; lang: string; name: st
 }
 
 function build(look: Look): Components {
-  const page = look === 'page'
+  const page = pageType(look)
   function Link({ href, children, node }: Props<'a'>) {
     const to = linkTarget(href, look, useContext(LinkHostsContext), textOf(node))
     if (!to) return <>{children}</>
@@ -125,7 +125,7 @@ function textOfCells(thead: HastNode | undefined): string[] {
 }
 
 // One set of components per look, built once, so every element keeps its component type for the life of the page.
-const built = { chat: build('chat'), page: build('page') } satisfies Record<Look, Components>
+const built = { chat: build('chat'), page: build('page'), file: build('file') } satisfies Record<Look, Components>
 export function componentsFor(look: Look): Components {
   return built[look]
 }
