@@ -32,7 +32,7 @@ const utf8Bytes = (s: string) => new TextEncoder().encode(s).byteLength
 /**
  * The hub's answer, as the dispatcher trusts it: a safe ref, or a closed error code with what the hub knows was sent.
  * `retryAfterMs` (Stage 1 M3, N22): how long a throttled call (`rate_limited`, nothing ran) asks to wait. `result`: a
- * connected tool's own answer text (at most 16 KiB), outside data the outbox stores apart from the ref and hands only
+ * connected tool's own answer text (at most 128 KiB), outside data the outbox stores apart from the ref and hands only
  * to the turn that waits on it (egress/actions.ts), never to a card, a resume turn or the audit log.
  */
 const ResultSchema = z.union([

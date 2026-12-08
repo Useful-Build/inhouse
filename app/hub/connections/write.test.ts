@@ -353,16 +353,17 @@ describe.each([
 // A write's answer is kept as a read's is. Ways it could break: a long answer cut at the old 16 KiB, a
 // structuredContent-only answer lost, the same JSON sent twice, or an answer past the cap refused when it went out already.
 describe('a write\'s answer is kept as a read\'s (128 KB, structuredContent kept)', () => {
-  const answer = (content: { type: 'text'; text: string }[], structuredContent?: Record<string, unknown>) =>
+  const answer = (content: { type: 'text'; text: string }[], structuredContent?: Record<string, unknown>, isError = false) =>
     onToolCall(async (body, req, next) => {
       await next(req)
-      return jsonRes({ jsonrpc: '2.0', id: body.id, result: { resultType: 'complete', content, ...(structuredContent ? { structuredContent } : {}) } })
+      return jsonRes({ jsonrpc: '2.0', id: body.id, result: { resultType: 'complete', content, ...(structuredContent ? { structuredContent } : {}), ...(isError ? { isError: true } : {}) } })
     })
-  const resultOf = async () => {
+  const valueOf = async () => {
     const mapped = writeResultOf('helpdesk_notes_write', await w.core(ID).connectionCall(ID, writeReq()))
     expect(WriteResultSchema.safeParse(mapped).success).toBe(true)
-    return mapped.ok ? mapped.value.result : undefined
+    return mapped.ok ? mapped.value : undefined
   }
+  const resultOf = async () => (await valueOf())?.result
 
   it('a 100 KB answer arrives whole', async () => {
     await prepareAndConfirm(MODERN_OPEN)
@@ -398,6 +399,24 @@ describe('a write\'s answer is kept as a read\'s (128 KB, structuredContent kept
     expect(new TextEncoder().encode(json).length * 2).toBeGreaterThan(WRITE_RESULT_MAX_BYTES)
     answer([{ type: 'text', text: json }], structured)
     expect(await resultOf()).toBe(json)
+  })
+
+  it('a 300 KB error answer is cut the same way and keeps its mark and its ref', async () => {
+    await prepareAndConfirm(MODERN_OPEN)
+    answer([{ type: 'text', text: 'x'.repeat(300 * 1024) }], undefined, true)
+    const value = (await valueOf())!
+    expect(value).toMatchObject({ ref: 'helpdesk_notes_write answered with an error', isError: true })
+    expect(new TextEncoder().encode(value.result!).length).toBeLessThanOrEqual(WRITE_RESULT_MAX_BYTES)
+    expect(value.result).toMatch(/cut here: \d+ more bytes$/)
+  })
+
+  it('a 70 KB error whose text part echoes its structuredContent arrives once, whole and marked', async () => {
+    await prepareAndConfirm(MODERN_OPEN)
+    const structured = { code: 'locked', folders: Array.from({ length: 700 }, (_, i) => `Folder ${i}: ${'is locked '.repeat(8)}`) }
+    const json = JSON.stringify(structured)
+    expect(new TextEncoder().encode(json).length * 2).toBeGreaterThan(WRITE_RESULT_MAX_BYTES)
+    answer([{ type: 'text', text: json }], structured, true)
+    expect(await valueOf()).toEqual({ ref: 'helpdesk_notes_write answered with an error', result: json, isError: true })
   })
 })
 
