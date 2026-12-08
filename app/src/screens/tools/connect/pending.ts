@@ -69,3 +69,20 @@ export function chatConnectFor(slug: string): ChatConnect | null {
 export function forgetChatConnect(): void {
   try { sessionStorage.removeItem(CHAT_KEY) } catch (e) { console.warn('Inhouse: could not forget the chat the connect started from.', e) }
 }
+
+// A sign-in that came back refused: the connect page it lands on says why, beside its "Sign in" step, instead of a toast
+// that passes. Kept in memory for this one page load (App.tsx sets it at boot, the lazy connect page takes it).
+export type ReturnRefusal = { slug: string; code: string; reason: string | null }
+let refusal: ReturnRefusal | null = null
+
+/** Remembers why the sign-in for this slug came back refused. */
+export function rememberReturnRefusal(r: ReturnRefusal): void {
+  refusal = r
+}
+
+/** Why the sign-in for this slug came back refused, once; null when it didn't. */
+export function takeReturnRefusal(slug: string): ReturnRefusal | null {
+  const r = refusal !== null && refusal.slug === slug ? refusal : null
+  if (r !== null) refusal = null
+  return r
+}

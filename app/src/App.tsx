@@ -19,7 +19,7 @@ import type { StartScreen } from './shell/start-screen'
 import { createHashSync } from './shell/route-sync'
 import { hashBar, leaveSignInReturn } from './shell/hash-bar'
 import { parseConnectReturn } from './screens/tools/connect-return'
-import { chatConnectFor, takePending } from './screens/tools/connect/pending'
+import { chatConnectFor, rememberReturnRefusal, takePending } from './screens/tools/connect/pending'
 import { toolName, toolRoute } from './shell/tool-route'
 import { RouteBoundary } from './ErrorBoundary'
 import { reportError } from './report-error'
@@ -240,8 +240,12 @@ const returnedTo = connectReturn?.key === MCP_RETURN ? takePending() : null
 // A sign-in a chat's connect card started goes back to that chat (a catalog tool: the card finishes it) or to the connect
 // page's review (an address Inhouse doesn't know).
 const fromChat = returnedTo ? chatConnectFor(returnedTo) : null
+// A refused sign-in goes back to the connect page, which says why beside its "Sign in" step (a toast would pass unread).
+const returnError = connectReturn?.error ?? null
+const refused = returnError !== null && returnedTo !== null && fromChat?.kind !== 'catalog'
+if (refused) rememberReturnRefusal({ slug: returnedTo, ...returnError })
 const mcpRoute: Route = fromChat ? (fromChat.kind === 'catalog' ? { page: 'chats', chat: fromChat.chatId } : { page: 'connect', connectKey: fromChat.slug })
-  : returnedTo ? { page: 'app', appKey: `mcp:${returnedTo}` } : { page: 'apps' }
+  : returnedTo ? (refused ? { page: 'connect', connectKey: returnedTo } : { page: 'app', appKey: `mcp:${returnedTo}` }) : { page: 'apps' }
 const returnRoute: Route | null = !connectReturn ? null : connectReturn.key === MCP_RETURN ? mcpRoute : connectReturn.key ? { page: 'app', appKey: connectReturn.key } : { page: 'apps' }
 const initialRoute: Route | null = connectReturn ? returnRoute : fromHash(location.hash)
 if (initialRoute) applyRoute(initialRoute, true)
@@ -249,7 +253,7 @@ if (connectReturn) {
   leaveSignInReturn(!returnRoute ? '#/tools' : returnRoute.page === 'app' ? `#/tools/${returnRoute.appKey}` : returnRoute.page === 'chats' ? `#/chats/${encodeURIComponent(returnRoute.chat!)}`
     : returnRoute.page === 'connect' ? `#/tools/connect/${returnRoute.connectKey}` : '#/tools')
   hashBar.adopt()
-  useUi.getState().showToast(connectReturn.text, connectReturn.ok ? { key: 'connect-return' } : { icon: 'error', key: 'connect-return' })
+  if (!refused) useUi.getState().showToast(connectReturn.text, connectReturn.ok ? { key: 'connect-return' } : { icon: 'error', key: 'connect-return' })
 }
 /** The first link named a page that doesn't exist: App says so once it has mounted. */
 const bootUnknownPage = !initialRoute && hasSlug(location.hash)

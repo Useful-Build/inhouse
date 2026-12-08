@@ -189,6 +189,10 @@ round were checked against `main` and dropped.
   the brand's 20 connections where other Admins can't see it, so the cap can refuse with no visible reason.
 - Personal connections: the prompt reads the hub's `listConnections` on every turn with a connection, to know whose each
   is. If that read shows up in turn start time, copy `owner` into `tool_connections` (an additive migration).
+- Registered clients: a sign-in started after the brand's host moved registers a new client and replaces the saved one.
+  If the person abandons that sign-in, the live login's next renewal finds no client (`clientOf` null) and every call
+  fails `credentials_rejected` while the tool still shows connected. End the login there ("Sign in again"), or keep the
+  old registration until the new login is saved.
 - No aggregate byte cap across a brand's up to 20 connections in `connectionReads.list` (`hub/connections/read.ts`),
   `listWriteToolsMethod` (`hub/connections/write.ts`) or the `tools/list` answers, so 20 connections at 2 MiB each can pass
   Workers' 32 MiB RPC limit (it already could, at about 34 MiB, before the larger tool bounds). Past it, listing fails and

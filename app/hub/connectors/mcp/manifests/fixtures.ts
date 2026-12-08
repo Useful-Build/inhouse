@@ -12,4 +12,6 @@ export const FIXTURE_MANIFESTS: readonly McpManifest[] = [
   { endpoint: `https://modern.${FIXTURE_DOMAIN}/codemode/mcp`, settings: { plain_tools: 'mode=tools' }, tools: { execute: 'write' } },
   { endpoint: `https://modern.${FIXTURE_DOMAIN}/lossy-known/mcp`, settings: {}, tools: { notes_search: 'read', notes_write: 'write' } },
   { endpoint: `https://modern.${FIXTURE_DOMAIN}/lossy-catalog/mcp`, settings: {}, tools: {} },
+  // A server whose review pins the scopes a sign-in asks, as Slack's does: its grant must be exactly them.
+  { endpoint: `https://modern.${FIXTURE_DOMAIN}/as/scopes-pinned/mcp`, settings: {}, tools: {}, scopes: ['notes:read', 'notes:write'] },
 ]
