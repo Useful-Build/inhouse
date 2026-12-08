@@ -2,7 +2,8 @@
 // (call.ts) on every hop, and the later senders (the detect probes, the sign-in legs, the key check) through the same
 // functions.
 //
-// The rule, by credential class (the binding's destinations are exact: scheme, host, port, path; no query or fragment):
+// The rule, by credential class (the binding's destinations are exact: scheme, host, port, path and, on `mcp` only, the
+// query; never a fragment):
 // - a key or an access token goes only to `mcp`;
 // - a client secret, a refresh token and a code go only to `token`;
 // - a token being revoked, with the client's own credential, goes only to `revoke` (the spec names the endpoint but not its
@@ -113,6 +114,45 @@ export function hrefOf(raw: string): string | null {
 }
 
 /**
+ * Whether a protected resource's identifier (RFC 9728 `resource`) names this MCP endpoint: the endpoint itself, or a
+ * same-origin path prefix of it with no query (the MCP SDK's `checkResourceAllowed` rule: `https://h` and `https://h/`
+ * cover `https://h/mcp`; `https://h/x`, `https://h/mc` and another origin never do). The sign-in sends the metadata's own
+ * string as `resource`, so this widens nothing a token is sent to: a credential still goes only to `mcp`.
+ */
+export function resourceCovers(resource: string, endpoint: string): boolean {
+  let r: URL
+  let e: URL
+  try {
+    r = new URL(resource)
+    e = new URL(endpoint)
+  } catch {
+    return false
+  }
+  if (r.href === e.href) return true
+  if (r.origin !== e.origin || r.search !== '' || r.hash !== '' || r.username !== '' || r.password !== '') return false
+  const slash = (p: string) => (p.endsWith('/') ? p : `${p}/`)
+  return slash(e.pathname).startsWith(slash(r.pathname))
+}
+
+/** A query parameter name that reads as a secret: a key, a token, a secret or a password never rides in an address. */
+const SECRET_PARAM = /key|token|secret|passw/i
+
+/**
+ * Whether an address's query names a secret (`?api_key=`, `?accessToken=`): such an address would put a credential in
+ * every log and history that keeps addresses, so it is refused and the person is told to add a key instead.
+ */
+export function secretQuery(raw: string): boolean {
+  let url: URL
+  try {
+    url = new URL(raw)
+  } catch {
+    return false
+  }
+  for (const name of url.searchParams.keys()) if (SECRET_PARAM.test(name)) return true
+  return false
+}
+
+/**
  * Purposes that may list the same address: `token` and `revoke`, with each other only. Both are endpoints of the one
  * login server the binding names, and what revoke receives (the client's own credential and a token that server issued)
  * goes to that same server either way. RFC 7009 leaves the revocation endpoint's location to the deployment (section 2)
@@ -122,17 +162,19 @@ export function hrefOf(raw: string): string | null {
 const mayShare = (a: DestinationPurpose, b: DestinationPurpose): boolean => (a === 'token' && b === 'revoke') || (a === 'revoke' && b === 'token')
 
 /**
- * A binding prepare may record: every address passes the static check (none names a private address), and each address
- * that receives a credential (`mcp`, `token`, `revoke`) is no other purpose's (but `mayShare`), so a credential sent to its
- * own purpose can't land on an address the binding also lists for another.
+ * A binding prepare may record: every address passes the static check (none names a private address), the `mcp`
+ * address names no secret in its query, and each address that receives a credential (`mcp`, `token`, `revoke`) is no
+ * other purpose's (but `mayShare`), so a credential sent to its own purpose can't land on an address the binding also
+ * lists for another.
  */
-export function bindingRefusal(d: ConnectionDestinations): { purpose: DestinationPurpose; refusal: DestinationRefusal | 'shared' } | null {
+export function bindingRefusal(d: ConnectionDestinations): { purpose: DestinationPurpose; refusal: DestinationRefusal | 'shared' | 'secret_query' } | null {
   for (const purpose of PURPOSES) {
     for (const url of addressesFor(d, purpose)) {
       const r = staticRefusal(url)
       if (r) return { purpose, refusal: r }
     }
   }
+  if (secretQuery(d.mcp)) return { purpose: 'mcp', refusal: 'secret_query' }
   for (const purpose of ['mcp', 'token', 'revoke'] as const) {
     for (const url of addressesFor(d, purpose)) {
       const href = hrefOf(url)

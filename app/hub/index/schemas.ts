@@ -221,7 +221,14 @@ export const RESERVED_CONNECTION_SLUGS = ['shopify', 'slack', 'code', 'inhouse',
  * the hub's address check's, not this pattern's.
  */
 export const HTTPS_ADDRESS = /^https:\/\/[A-Za-z0-9.-]{1,253}(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?$/
+/**
+ * The MCP endpoint's address: an exact https address that may also carry a query (a server's own options, such as
+ * `?project_ref=abc&read_only=true`). The query is part of the exact address the destination rule matches; a query
+ * naming a secret is refused by the address check (destinations.ts `secretQuery`), never stored.
+ */
+export const MCP_ADDRESS = /^https:\/\/[A-Za-z0-9.-]{1,253}(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?(?:\?[A-Za-z0-9._~!$&'()*+,;=:@%/?-]*)?$/
 const address = z.string().max(2048).regex(HTTPS_ADDRESS)
+const mcpAddress = z.string().max(2048).regex(MCP_ADDRESS)
 /** Our tool name for a connection's tool: `<slug>_<tool>`, lower case, at most 50. */
 export const HUB_TOOL_NAME = /^[a-z][a-z0-9_]{0,49}$/
 /**
@@ -242,7 +249,7 @@ export const ConnectionTransportSchema = z.enum(['https', 'connector'])
 export const ConnectionPathSchema = z.enum(['none', 'signin', 'key'])
 export const ConnectionEraSchema = z.enum(['modern', 'legacy'])
 export const ConnectionDestinationsSchema = z.strictObject({
-  mcp: address,
+  mcp: mcpAddress,
   metadata: z.array(address).max(4),
   issuer: address.nullable(),
   authorize: address.nullable(),
@@ -258,7 +265,7 @@ export const DetectResultSchema = z.strictObject({
   destinations: ConnectionDestinationsSchema,
   connector: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/).nullable(),
 })
-export const DetectRequestSchema = z.strictObject({ actor: ConnectionActorSchema, url: address })
+export const DetectRequestSchema = z.strictObject({ actor: ConnectionActorSchema, url: mcpAddress })
 
 // ---- The one list of headers a key may never take and a request to a connection may never carry. Here, beside the key place's schema, because this file may import only zod (the product reads it too);
 // connections/headers.ts re-exports it for oauth/http.ts `validCredential` and the senders (connections/send.ts). ----
@@ -306,6 +313,7 @@ export const PrepareConnectionRequestSchema = z.strictObject({
   slug: z.string().regex(CONNECTION_SLUG).refine(s => !(RESERVED_CONNECTION_SLUGS as readonly string[]).includes(s), 'A reserved slug'),
   binding: ConnectionBindingInputSchema,
   personal: z.boolean().optional(),
+  rebind: z.strictObject({ generation: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER) }).optional(),
 })
 export const ConnectionRefRequestSchema = z.strictObject({ actor: ConnectionActorSchema, accountId: ConnectionAccountIdSchema })
 export const UpdateConnectionRequestSchema = z.strictObject({
