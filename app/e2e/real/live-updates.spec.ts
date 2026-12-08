@@ -9,7 +9,7 @@
 //  - a chat the person starts on another device doesn't join their open sidebar;
 //  - a routine the agent makes in a chat doesn't appear on an open Routines page;
 //  - an answer given after the asking run has ended starts a turn the open chat never shows.
-import type { BrowserContext, Page } from '@playwright/test'
+import type { APIRequestContext, BrowserContext, Page } from '@playwright/test'
 import { QUESTION_ASKED, QUESTION_REPLY } from '../../test/scripted-model/scenarios/questions.ts'
 import { ROUTINE_CREATE_INPUT } from '../../test/scripted-model/scenarios.ts'
 import { createChat, needsContainer, send } from '../api/chat-kit.ts'
@@ -36,7 +36,13 @@ const watchSocket = (context: BrowserContext) => context.addInitScript(() => {
   window.WebSocket = class extends Native {
     constructor(url: string | URL, protocols?: string | string[]) {
       super(url, protocols)
-      this.addEventListener('open', () => { (window as unknown as { liveOpen?: true }).liveOpen = true })
+      // The socket's own story, for a failure's report (`witness`): opens, closes, and each message either way.
+      const log = (kind: string, data = '') => { ((window as unknown as { liveLog?: string[] }).liveLog ??= []).push(`${Math.round(performance.now())}ms ${kind} ${data.slice(0, 240)}`) }
+      this.addEventListener('open', () => { (window as unknown as { liveOpen?: true }).liveOpen = true; log('open') })
+      this.addEventListener('close', e => { log('close', String(e.code)) })
+      this.addEventListener('message', (e: MessageEvent) => { log('in', typeof e.data === 'string' ? e.data : '(binary)') })
+      const send = this.send.bind(this)
+      this.send = (data: Parameters<WebSocket['send']>[0]) => { log('out', typeof data === 'string' ? data : '(binary)'); send(data) }
       // Every notice the tab is sent, in order: each list a `changed` names, and `run.started` by its type.
       this.addEventListener('message', (e: MessageEvent) => {
         if (typeof e.data !== 'string' || !e.data.startsWith('{')) return
@@ -59,6 +65,27 @@ const told = (page: Page, name: string, from = 0, timeout = 30_000) => expect.po
   () => page.evaluate(([n, f]) => ((window as unknown as { liveTold?: string[] }).liveTold ?? []).slice(f as number).includes(n as string), [name, from] as const),
   { timeout, message: `a "${name}" notice on the tab's socket` },
 ).toBe(true)
+
+/**
+ * Runs a step that waits on the page; if it fails, its error gains what tells "the agent never did it" from "the page
+ * missed it": the tab's socket story (opens, closes, every message both ways), what the page warned about, and the
+ * server's own answers about the chat (its stored messages, the active runs, the open questions). Test data only.
+ */
+async function witness<T>(page: Page, request: APIRequestContext, chat: string, warned: string[], step: () => Promise<T>): Promise<T> {
+  try { return await step() } catch (e) {
+    const read = async (path: string) => { const r = await call(request, dana, 'GET', path); return { status: r.status, body: r.text.slice(0, 2500) } }
+    const report = {
+      socket: await page.evaluate(() => ({ now: `${Math.round(performance.now())}ms`, log: (window as unknown as { liveLog?: string[] }).liveLog ?? [] })).catch((x: unknown) => String(x)),
+      warned,
+      thread: await main(page).innerText().then(t => t.slice(0, 1500), (x: unknown) => String(x)),
+      chat: await read(`/api/chats/${chat}`),
+      runs: await read('/api/runs/active'),
+      questions: await read('/api/questions'),
+    }
+    if (e instanceof Error) e.message += `\n\nWhat the tab and the server saw:\n${JSON.stringify(report, null, 1)}`
+    throw e
+  }
+}
 
 test.describe('a change made in another tab', () => {
   const OP = 'shopify.draft_order.create'
@@ -158,12 +185,16 @@ test('a routine the agent makes in a chat appears on an open Routines page', { t
   }
 })
 
-test("an answer given after the asking run ended starts a turn the open chat shows as it's written", { tag: '@remote' }, async ({ page, context, request }) => {
+// MEASURING (temporary, removed before merge): the test below once failed 1 run in 4 on the deployment, so it runs
+// eight times in one deployment to find the rate and, with `witness`, the cause.
+for (const round of [1, 2, 3, 4, 5, 6, 7, 8]) test(`an answer given after the asking run ended starts a turn the open chat shows as it's written (round ${round})`, { tag: '@remote' }, async ({ page, context, request }) => {
   needsContainer()
   test.setTimeout(420_000)
   const title = `Live ${crypto.randomUUID().slice(0, 8)}`
   const chat = await createChat(request, dana, undefined, title)
   await watchSocket(context)
+  const warned: string[] = []
+  page.on('console', m => { if (m.type() === 'warning' || m.type() === 'error') warned.push(m.text().slice(0, 300)) })
   await signInAs(context, 'dana')
   await open(page, 'dana', `#/chats/${chat}`)
   // The chat is in the page's list and the socket is open: the run below is told to the page, not found by its first reads.
@@ -172,7 +203,7 @@ test("an answer given after the asking run ended starts a turn the open chat sho
   await mark(page)
   // Asked from another device: the open chat follows the run it started, and shows the question.
   await send(request, dana, chat, 'scenario:question Should we restock?')
-  await expect(main(page).getByText(QUESTION_ASKED.question).first()).toBeVisible({ timeout: 180_000 })
+  await witness(page, request, chat, warned, () => expect(main(page).getByText(QUESTION_ASKED.question).first()).toBeVisible({ timeout: 180_000 }))
   // The asking turn parks on the question and its run ends: nothing of this chat is live any more.
   await expect.poll(async () => {
     const r = await call(request, dana, 'GET', '/api/runs/active')
@@ -185,7 +216,7 @@ test("an answer given after the asking run ended starts a turn the open chat sho
   const before = await toldSoFar(page)
   const answered = await call(request, dana, 'POST', `/api/questions/${open_!.id}/answer`, { json: { choice: QUESTION_ASKED.options[1] } })
   expect(answered.status, answered.text).toBe(200)
-  await expect(main(page).getByText(QUESTION_REPLY, { exact: false }).first()).toBeVisible({ timeout: 180_000 })
+  await witness(page, request, chat, warned, () => expect(main(page).getByText(QUESTION_REPLY, { exact: false }).first()).toBeVisible({ timeout: 180_000 }))
   // The resume turn reached the tab as a run the server started, not as rows a later read found.
   await told(page, 'run.started', before)
   expect(await sameLoad(page)).toBe(true)
