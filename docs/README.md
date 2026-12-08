@@ -19,6 +19,8 @@ disagrees with it: fix the doc.
 - [adopted-libraries.md](adopted-libraries.md): the base libraries we build on, how they're pinned, and their changelogs.
 - [runbook.md](runbook.md): the demo Worker. [runbook-backend.md](runbook-backend.md): brand operations (pause,
   key rotation, member removal, restore, teardown, hub release, rollback).
+  [runbook-tracing.md](runbook-tracing.md): from a report to a turn's trace, span names, trace retention, a brand's
+  Langfuse key, dashboards and alerts.
 - [onboarding-checklist.md](onboarding-checklist.md): setting up a new brand.
 - App level: [app/README.md](../app/README.md) (commands), [app/DESIGN_APP.md](../app/DESIGN_APP.md) (Inhouse
   tokens and components), [app/DESIGN_SYSTEM.md](../app/DESIGN_SYSTEM.md) (the base, never edit),

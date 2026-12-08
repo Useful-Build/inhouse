@@ -25,6 +25,7 @@ import { outboxSweep } from '../../../outbox/sweep.ts'
 import { actionDeliver, askTurnEnd, asksSweep, withDelivery } from '../asks.ts'
 import { EVAL_TASKS } from '@eval-trace'
 import { questionExpiry } from '../../../questions/expiry.ts'
+import { langfuseRetentionTask } from '../../../trace/retention.ts'
 
 declare const __INHOUSE_EVAL_BUILD__: boolean
 
@@ -74,6 +75,8 @@ export function buildTaskHandlers(evalBuild: boolean): Readonly<Record<string, T
     'asks-sweep': asksSweep,
     // A question's 7-day expiry, and the backstop for an answer whose resume never landed.
     'question-expiry': questionExpiry,
+    // Deletes this brand's Langfuse traces older than 90 days, once a day (seeded; no key, no work).
+    'langfuse-retention': langfuseRetentionTask,
     // The eval build only (p3-eval-observability rev 2 rec 5): the kept inputs' 7-day TTL (server/eval-trace/on.ts).
     ...(evalBuild ? EVAL_TASKS : {}),
   }
