@@ -6,12 +6,15 @@
 //   live connection shows `unavailable`. A list is never refused whole for one tool's sake: a tool past the snapshot cap
 //   (CONNECTION_CAPS.snapshotTools) is left out and counted (`notStored`), a second tool under one name is left out,
 //   and a tool whose name a call can't carry is kept as `rejected`.
-// - A tool the snapshot hasn't held is `new` and is never listed or called until an Admin confirms it. A tool
-//   whose hash isn't the confirmed one is `changed`; one the list no longer names is `gone` (kept only when it was
-//   reviewed: a `new` tool that leaves is dropped); one outside the admission bounds, or that the SDK left out, is
+// - Before connect a tool is `new`: never listed or called until the connect's confirm. After connect (a tool confirmed
+//   in this generation) a tool the server adds takes Needs approval at once (`ask`, marked `added`): it is listed to the
+//   agent and every use waits for an approval, whatever its read-only hint says, since no one reviewed it. A tool
+//   whose hash isn't the confirmed one is `changed` and still waits for an Admin (a changed description is how a
+//   reviewed tool turns on its reader), an added one too; one the list no longer names is `gone` (kept only when an
+//   Admin reviewed it: a `new` or an added tool that leaves is dropped); one outside the admission bounds, or that the SDK left out, is
 //   `rejected`: its text isn't stored, only why (`rejectedWhy`, a closed set a reviewer reads).
 // - Defaults (`withDefaults`) apply on connect only, as one confirm, each tool's start from defaults.ts. After that
-//   every tool's mode is an Admin's word: a refresh never sets one.
+//   every tool's mode is an Admin's word; a refresh sets one only for a tool it adds, and only to Needs approval.
 // - A confirm is by name, hash and generation, against the `policyRev` the reviewer read (`ifRev`), and holds only in the
 //   generation it was made in (`confirmedGen`, record.ts): a new generation (a credential or binding change) needs a new
 //   one, and a remove and a new prepare start from an empty snapshot, so a name and hash that match again don't bring a
@@ -364,11 +367,18 @@ export function nextTools(r: ConnectionRecord, listed: readonly ListedTool[], ma
     entries.set(name, { ...l, rejected: true, why: 'name' })
   }
   const names = hubNamesFor(r.slug, [...entries].filter(([name]) => !held.has(name)).map(([name, l]) => ({ name, nameHash: l.nameHash })), r.tools)
+  // Connected: an Admin's confirm holds in this generation. Only then does a list add a tool by itself.
+  const connected = r.tools.some(t => t.confirmedHash !== null && t.confirmedGen === r.generation && t.added !== true)
   const recordOf = (name: string, l: ListedTool): ConnectionToolRecord | null => {
     const prev = held.get(name)
     const hubName = prev?.hubName ?? names.get(name)
     if (hubName === undefined) return null
-    const reviewed = { mode: prev?.mode ?? 'new', confirmedHash: prev?.confirmedHash ?? null, confirmedGen: prev?.confirmedGen ?? null } as const
+    // A tool no one has reviewed (it just arrived, or it waited as `new`), on a connected connection: Needs approval,
+    // at the hash it has now. Never a read, whatever it says of itself.
+    const adds = connected && !l.rejected && (prev === undefined || (prev.mode === 'new' && prev.confirmedHash === null))
+    const reviewed = adds
+      ? { mode: 'ask', confirmedHash: l.defHash, confirmedGen: r.generation, added: true } as const
+      : { mode: prev?.mode ?? 'new', confirmedHash: prev?.confirmedHash ?? null, confirmedGen: prev?.confirmedGen ?? null, ...(prev?.added ? { added: true as const } : {}) } as const
     // Outside the bounds: no text from it is kept, only why, and it can't be confirmed or called.
     if (l.rejected) return { name, hubName, title: null, description: '', inputSchema: {}, readOnlyHint: null, defHash: l.defHash, ...reviewed, hidden: 'rejected', ...(l.why ? { rejectedWhy: l.why } : {}) }
     // Changed since its confirm: another hash, or a confirm from an older generation (it holds only in its own,
@@ -388,19 +398,23 @@ export function nextTools(r: ConnectionRecord, listed: readonly ListedTool[], ma
       hidden: changed ? 'changed' : null,
     }
   }
-  // A held tool the list doesn't name: `gone`, as it was (its text and review kept), unless it was never reviewed.
-  const gone = r.tools.filter(t => !entries.has(t.name) && !(t.mode === 'new' && t.confirmedHash === null)).map(({ rejectedWhy: _, ...t }): ConnectionToolRecord => ({ ...t, hidden: 'gone' }))
+  // A held tool the list doesn't name: `gone`, as it was (its text and review kept), unless no Admin ever reviewed it
+  // (a `new` tool, or one a list added): that one is dropped, so tools a server renames never fill the snapshot.
+  const gone = r.tools.filter(t => !entries.has(t.name) && !(t.mode === 'new' && t.confirmedHash === null) && t.added !== true).map(({ rejectedWhy: _, ...t }): ConnectionToolRecord => ({ ...t, hidden: 'gone' }))
   let bytes = 2 + gone.reduce((n, t) => n + storedBytes(t), 0)
   const stored = new Map<string, ConnectionToolRecord>()
-  // Room goes to the confirmed tools first (they are policy), then the other held tools, then the rest; by name in each.
-  const rank = (name: string) => (held.get(name)?.confirmedHash != null ? 0 : held.has(name) ? 1 : 2)
+  // Room goes to the tools an Admin confirmed first (they are policy; one a list added carries a hash but is no one's
+  // word yet), then the other held tools, then the rest; by name in each.
+  const policy = (name: string) => held.get(name)?.confirmedHash != null && held.get(name)?.added !== true
+  const rank = (name: string) => (policy(name) ? 0 : held.has(name) ? 1 : 2)
   const byRoom = [...entries.keys()].sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : a > b ? 1 : 0))
   for (const name of byRoom) {
     const t = recordOf(name, entries.get(name)!)
     if (t === null) return { ok: false, code: 'upstream_rejected' }
     if (gone.length + stored.size >= CONNECTION_CAPS.snapshotTools || bytes + storedBytes(t) > CONNECTION_CAPS.snapshotBytes) {
-      // A confirmed tool is never dropped for room (they go first, so only their own growth gets here).
-      if (held.get(name)?.confirmedHash != null) return { ok: false, code: 'result_too_large' }
+      // A tool an Admin confirmed is never dropped for room (they go first, so only their own growth gets here). One a
+      // list added is left out and counted like any other.
+      if (policy(name)) return { ok: false, code: 'result_too_large' }
       continue
     }
     bytes += storedBytes(t)
@@ -609,6 +623,7 @@ export function toolsOf(r: ConnectionRecord, manifest: McpManifest | null): Conn
       name: t.name, hubName: t.hubName, title: t.title, description: t.description, inputSchema: structuredClone(t.inputSchema),
       defHash: t.defHash, mode: t.mode, confirmedHash: t.confirmedHash, hidden: hiddenNow(r, t), readOnlyHint: t.readOnlyHint,
       class: classOf(manifest, t), start: starts.get(t.name) ?? null, rejectedWhy: t.hidden === 'rejected' ? t.rejectedWhy ?? null : null,
+      added: t.added === true,
     })),
     notStored: r.notStored ?? 0,
   }
@@ -656,9 +671,12 @@ export function confirmed(r: ConnectionRecord, req: ConfirmOp, manifest: McpMani
     // The same floor from a manifest that classes tools: a tool it classes otherwise, or doesn't name, is never a read.
     if (classedBy(manifest) !== null && t.mode === 'read' && classOf(manifest, held) !== 'read') return { ok: false, code: 'invalid_args', detail: 'class' }
   }
-  const tools = r.tools.map(t => {
+  const tools = r.tools.map((t): ConnectionToolRecord => {
     const a = asked.get(t.name)
-    return a ? { ...t, mode: a.mode, confirmedHash: t.defHash, confirmedGen: r.generation, hidden: null } : t
+    if (!a) return t
+    // An Admin's word now: the list's own mark goes.
+    const { added: _, ...rest } = t
+    return { ...rest, mode: a.mode, confirmedHash: t.defHash, confirmedGen: r.generation, hidden: null }
   })
   const next: ConnectionRecord = { ...r, tools, policyRev: r.policyRev + 1 }
   // An `unavailable` connection stays so until a list recovers it (withList): a confirm doesn't make a stale list usable.

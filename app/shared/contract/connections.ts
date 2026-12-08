@@ -194,6 +194,8 @@ export const ConnectionToolSchema = z.object({
   start: ToolStartSchema.nullable(),
   /** Why a `rejected` tool is; null when it isn't, or when it was rejected before reasons were kept. Absent from an older hub. */
   rejectedWhy: ToolRefusalSchema.nullable().optional(),
+  /** The server added it after connect and the hub set it to Needs approval: no admin has set its level yet. Absent from an older hub. */
+  added: z.boolean().optional(),
 })
 export type ConnectionTool = z.infer<typeof ConnectionToolSchema>
 export const ConnectionToolsAnswerSchema = z.object({
