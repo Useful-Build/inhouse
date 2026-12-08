@@ -384,7 +384,11 @@ export function ConnectTool() {
         // Confirm is on what was saved; if it can't be read, the read's own failure shows, with its retry.
         setSnap(null)
         if (!(await loadTools(now, 'review'))) return
-        setNotice({ at: 'review', n: { title: "We couldn't connect it", text: "The tools were saved, but the connection isn't live yet. Confirm again in a moment.", advice: null, reason: null } })
+        // A server that isn't answering stays that way however often the tools are confirmed: say what it waits for, not "again".
+        const who = now.name
+        setNotice({ at: 'review', n: now.state === 'unavailable'
+          ? { title: `${who} isn't answering`, text: `The tools were saved. The connection goes live once ${who}'s tools can be read again. We try each time your agent needs it.`, advice: null, reason: null }
+          : { title: "We couldn't connect it", text: "The tools were saved, but the connection isn't live yet. Confirm again in a moment.", advice: null, reason: null } })
       }
     } catch (e) {
       if (!alive.current) return

@@ -517,7 +517,7 @@ describe('review the tools', () => {
     await press('Confirm and connect')
     expect(fake.confirmTools.mock.calls[1]![1]).toEqual({ generation: 5, ifRev: 9, defaults: [{ name: 'only_one', defHash: hash('only_one'.length) }] })
   })
-  test('two clicks on Confirm before the button redraws send one confirm (N3)', async () => {
+  test('two clicks on Confirm before the button redraws send one confirm', async () => {
     await reviewing()
     let answer: (v: { rev: number }) => void = () => {}
     fake.confirmTools.mockImplementationOnce(() => new Promise<{ rev: number }>(r => { answer = r }))
@@ -532,7 +532,7 @@ describe('review the tools', () => {
     expect(fake.confirmTools).toHaveBeenCalledTimes(1)
     expect(step('connected').textContent).toContain('Your Inhouse agent can read Kestreldesk now.')
   })
-  test("a confirm that saved but isn't live yet reads the tools again, so the next Confirm carries the saved revision, never a conflict (N3)", async () => {
+  test("a confirm that saved but isn't live yet reads the tools again, so the next Confirm carries the saved revision, never a conflict", async () => {
     await reviewing()
     fake.confirmTools.mockResolvedValueOnce({ rev: 4 })
     fake.read.mockResolvedValue(conn({ state: 'needs_review' }))
@@ -545,6 +545,16 @@ describe('review the tools', () => {
     expect(fake.confirmTools.mock.calls[0]![1]).toMatchObject({ ifRev: 3 })
     expect(fake.confirmTools.mock.calls[1]![1]).toMatchObject({ ifRev: 4 })
     expect(step('connected').textContent).toContain('Your Inhouse agent can read Kestreldesk now.')
+  })
+  test("a confirm that saved while the server isn't answering says what the connection waits for, never to confirm again", async () => {
+    await reviewing()
+    fake.confirmTools.mockResolvedValueOnce({ rev: 4 })
+    fake.read.mockResolvedValue(conn({ state: 'unavailable' }))
+    fake.tools.mockResolvedValueOnce({ ...snapshot(TICKETS), rev: 4 })
+    await press('Confirm and connect')
+    expect(notice()?.textContent).toContain("Kestreldesk isn't answering")
+    expect(notice()?.textContent).toContain("The tools were saved. The connection goes live once Kestreldesk's tools can be read again. We try each time your agent needs it.")
+    expect(notice()?.textContent).not.toContain('Confirm again')
   })
   test("when that second read fails, the read's own failure shows with a way to read again, not a list a Confirm would conflict on", async () => {
     await reviewing()
