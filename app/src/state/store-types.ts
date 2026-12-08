@@ -3,6 +3,7 @@ import type { StoreApi } from 'zustand'
 import { agent } from '../agent'
 import type { AgentData, AgentState, Attachment, ChatMessage, Instant, Scenario, SetAsideReason, SkillDef } from '../agent/types'
 import type { ChatView } from '../screens/chat/view'
+import type { TurnFile } from '../../shared/contract/runs'
 import type { PanelFile, SidePanel } from './side-panel'
 
 export type Page = 'today' | 'library' | 'chats' | 'approvals' | 'routines' | 'activity' | 'apps' | 'app' | 'connect' | 'skills' | 'skill' | 'usage' | 'settings'
@@ -123,8 +124,11 @@ export const openRun = (s: Pick<UiState, 'fresh' | 'chatId' | 'runs'>): ChatRun 
   return key === null ? undefined : own(s.runs, key)
 }
 
-/** A chat's stored messages in the order the agent stored them (by position), and where the page before them starts. */
-export interface ChatHistory { messages: ChatMessage[]; next: string | null; state: 'loading' | 'ready' | 'error' }
+/**
+ * A chat's stored messages in the order the agent stored them (by position), and where the page before them starts.
+ * `files`: what the read pages' turns saved (each once), for their chips after a reload.
+ */
+export interface ChatHistory { messages: ChatMessage[]; files: TurnFile[]; next: string | null; state: 'loading' | 'ready' | 'error' }
 
 export interface UiState {
   // demo switches (dev only)

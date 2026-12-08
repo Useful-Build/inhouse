@@ -3,6 +3,7 @@
 // words about a turn's end (turn-text.ts, view.ts) load with the first send (run.ts). House voice: contractions, no dashes.
 import type { ChatMessage } from '../../agent/types'
 import type { ChatView } from './view'
+import type { TurnFile } from '../../../shared/contract/runs'
 import { NOTICE } from '../../../shared/contract/chat-codes'
 
 export const STOPPED_NOTE = 'You stopped your Inhouse agent. Nothing was changed.'
@@ -75,6 +76,18 @@ export const historyWanted = (chats: readonly { id: string; turns: readonly unkn
   if (id === null) return false
   const thread = chats.find(c => c.id === id)
   return thread !== undefined && thread.turns.length === 0
+}
+
+/** Each saved file once, where it first comes (a turn on two history pages, or a followed run's replay of a stored turn). */
+export function eachFileOnce(files: readonly TurnFile[]): TurnFile[] {
+  const seen = new Set<string>()
+  const out: TurnFile[] = []
+  for (const f of files) {
+    if (seen.has(f.fileId)) continue
+    seen.add(f.fileId)
+    out.push(f)
+  }
+  return out
 }
 
 /** A send the server refuses outright, with no reason to say (no Try again: it would be refused again). */

@@ -185,6 +185,41 @@ describe('route 24: one chat and its history (failures 1, 2, 7)', () => {
     expect(stored.messages.map(m => m.id)).toEqual([`${turn}.0`, `${turn}.u`])
   })
 
+  it("each page names the files its turns saved, oldest first: a superseded one stays its turn's, a pending one, an attachment or another chat's never shows", async () => {
+    const id = `c-${uniq()}`
+    const other = `c-${uniq()}`
+    await chat(id, alice)
+    await chat(other, alice)
+    await insertMessages(id, 52)
+    const fid = (k: string) => `f_${k.repeat(22)}`
+    const row = (f: { id: string; chatId?: string; kind?: 'input' | 'output'; path: string; name: string; type?: string; bytes?: number; state?: 'pending' | 'saved'; turn: string | null; at: number; replaced?: number }) =>
+      db.prepare(`INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_by, created_at_ms, replaced_at_ms)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'h', ?, ?, ?, NULL, ?, ?)`)
+        .bind(f.id, f.chatId ?? id, f.kind ?? 'output', f.path, f.name, f.type ?? 'text/csv', f.bytes ?? 10, `files/${f.chatId ?? id}/${f.id}`, f.state ?? 'saved', f.turn, f.at, f.replaced ?? null)
+    const [t0, t25, t24, t1] = [tid(id, 0), tid(id, 25), tid(id, 24), tid(id, 1)]
+    await db.batch([
+      // The newest turn saved a page then a sheet; the sheet's path was saved again by the same turn, so its first copy is superseded.
+      row({ id: fid('B'), path: 'outputs/board.html', name: 'board.html', type: 'text/html', bytes: 120, turn: t25, at: 5_000 }),
+      row({ id: fid('C'), path: 'outputs/week.csv', name: 'week.csv', turn: t25, at: 5_001, replaced: 5_003 }),
+      row({ id: fid('D'), path: 'outputs/week.csv', name: 'week.csv', bytes: 12, turn: t25, at: 5_002 }),
+      row({ id: fid('E'), path: 'outputs/late.csv', name: 'late.csv', state: 'pending', turn: t25, at: 5_004 }),
+      row({ id: fid('F'), path: 'outputs/old.png', name: 'old.png', type: 'image/png', turn: t24, at: 4_000 }),
+      // The oldest turns are on the second page only.
+      row({ id: fid('G'), path: 'outputs/first.csv', name: 'first.csv', turn: t0, at: 1_000 }),
+      row({ id: fid('H'), kind: 'input', path: `inputs/${fid('H')}-a.pdf`, name: 'a.pdf', type: 'application/pdf', turn: null, at: 900 }),
+      row({ id: fid('J'), chatId: other, path: 'outputs/x.csv', name: 'x.csv', turn: t1, at: 1_100 }),
+    ])
+    const first = ChatPageSchema.parse((await get(me(alice), id)).body)
+    expect(first.files).toEqual([
+      { turnId: t24, fileId: fid('F'), name: 'old.png', bytes: 10, contentType: 'image/png' },
+      { turnId: t25, fileId: fid('B'), name: 'board.html', bytes: 120, contentType: 'text/html' },
+      { turnId: t25, fileId: fid('C'), name: 'week.csv', bytes: 10, contentType: 'text/csv' },
+      { turnId: t25, fileId: fid('D'), name: 'week.csv', bytes: 12, contentType: 'text/csv' },
+    ])
+    const second = ChatPageSchema.parse((await get(me(alice), id, `?cursor=${first.nextCursor!}`)).body)
+    expect(second.files).toEqual([{ turnId: t0, fileId: fid('G'), name: 'first.csv', bytes: 10, contentType: 'text/csv' }])
+  })
+
   it('another member and an Admin get 404 before the object check; a deleted chat still reads', async () => {
     const id = `c-${uniq()}`
     await chat(id, alice, { deleted: true })
