@@ -337,6 +337,17 @@ describe('the scope the hub sees (failure 4)', () => {
     for (const scope of bare.scopes) expect(scope).not.toHaveProperty('actingMemberId')
   })
 
+  it.prop([fc.constantFrom('tools/list', 'tools/call'), fc.uniqueArray(fc.stringMatching(/^mcp:[a-z][a-z0-9]{1,23}$/), { maxLength: 20 })])('the connections switched off for the message are the grant\'s, never the body\'s; none: no field', async (method, off) => {
+    const f = fake()
+    const grant = { ...GRANT, ...(off.length > 0 ? { connectionsOff: off } : {}) }
+    await call(f, { jsonrpc: '2.0', id: 1, method, params: { name: 'orders_search', connectionsOff: ['mcp:body'] }, connectionsOff: ['mcp:body'] }, undefined, grant)
+    expect(f.scopes.length).toBeGreaterThan(0)
+    for (const scope of f.scopes) {
+      if (off.length === 0) expect(scope).not.toHaveProperty('connectionsOff')
+      else expect(scope).toHaveProperty('connectionsOff', off)
+    }
+  })
+
   it('a fresh request id per call', async () => {
     const f = fake()
     await call(f, { jsonrpc: '2.0', id: 1, method: 'tools/list' })

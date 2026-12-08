@@ -16,7 +16,7 @@ export function McpRow({ detail, connection, who, onOpen }: { detail: ToolDetail
   const worked = isConnected(connection.state)
   return (
     <button type="button" data-tool-row data-mcp-row={connection.id} onClick={onOpen} className={ROW}>
-      <ToolMark name={detail.name} />
+      <ToolMark name={detail.name} logo={connection.logo} />
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
           <span className="text-md font-strong wrap-anywhere">{detail.name}</span>

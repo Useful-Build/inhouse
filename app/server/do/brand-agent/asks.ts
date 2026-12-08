@@ -32,6 +32,7 @@ import type { OutboxActionRow, OutboxReport } from '../../outbox/types.ts'
 import { safeError } from '../../safe-error.ts'
 import type { AgentCore } from './core.ts'
 import { admitAction, pruneInvocations, turnProposed } from './invocations.ts'
+import { connectionsOffFrom } from './run-start.ts'
 import type { AdmitRefusal, Admitted } from './invocations.ts'
 import type { JobTurnSettings } from './jobs/types.ts'
 import type { AskWaitAnswer, Refusal, SubmitTurn } from './ports.ts'
@@ -440,7 +441,11 @@ export class Asks {
       model: settings.model, pickerId: settings.pickerId, effort: settings.effort, sideModel: settings.sideModel,
       maxTurns: settings.maxTurns, webFetchDomains: settings.webFetchDomains, webSearch: settings.webSearch,
       ...(settings.webFetchOn === undefined ? {} : { webFetchOn: settings.webFetchOn }),
-      input: { clientTurnKey: resumeKey(row.id, n), text: texts.result({ title: card.title, lines: card.lines, state: full.state, result }), priority: 'next', model: settings.pickerId, attachments: [] },
+      // The connections the person switched off for the asking message stay off for its resume.
+      input: {
+        clientTurnKey: resumeKey(row.id, n), text: texts.result({ title: card.title, lines: card.lines, state: full.state, result }), priority: 'next',
+        model: settings.pickerId, attachments: [], ...connectionsOffFrom(asking?.connections_off_json ?? null),
+      },
     }
     let answer: SendTurnResult | Refusal
     try {

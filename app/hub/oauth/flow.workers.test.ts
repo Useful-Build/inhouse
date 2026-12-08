@@ -13,15 +13,17 @@ const connect = (exports as unknown as Record<'ConnectGateway', Record<string, M
 const firstAdmin = { memberId: 'mem_test_o1a' }
 const admin = { memberId: 'mem_test_o1a_admin' }
 const MODERN = `https://${HOSTS.modern}`
-const iu = new URL(issuerOf('std'))
+// A server with our ID page and no registration, so the client is the page (one that offers registration gets that first).
+const P = 'cimd-only'
+const iu = new URL(issuerOf(P))
 const destinations = {
-  mcp: `${MODERN}/as/std/mcp`,
-  metadata: [`${MODERN}/.well-known/oauth-protected-resource/as/std/mcp`, `${iu.origin}/.well-known/oauth-authorization-server${iu.pathname}`],
-  issuer: issuerOf('std'),
-  authorize: `${endpointBaseOf('std')}/authorize`,
-  token: `${endpointBaseOf('std')}/token`,
-  registration: `${endpointBaseOf('std')}/register`,
-  revoke: `${endpointBaseOf('std')}/revoke`,
+  mcp: `${MODERN}/as/${P}/mcp`,
+  metadata: [`${MODERN}/.well-known/oauth-protected-resource/as/${P}/mcp`, `${iu.origin}/.well-known/oauth-authorization-server${iu.pathname}`],
+  issuer: issuerOf(P),
+  authorize: `${endpointBaseOf(P)}/authorize`,
+  token: `${endpointBaseOf(P)}/token`,
+  registration: null,
+  revoke: `${endpointBaseOf(P)}/revoke`,
 }
 
 describe('a connection\'s sign-in starts through the gateway', () => {

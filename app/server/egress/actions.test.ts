@@ -12,11 +12,12 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { FakeBrandAgentRpc } from '../do/brand-agent/testing/fake-brand-agent-rpc.ts'
 import type { Admitted } from '../do/brand-agent/invocations.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
+import type { ConnectionWriteTools } from '../do/brand-agent/write-tools.ts'
 import { WAIT_MAX_MS } from '../do/brand-agent/asks.ts'
-import { ASKER, HUB_FACTS, SHOP_GEN, fresh, outbox, rowOf, sendNow, tagArgs, tagKey, world } from '../outbox/test-support.ts'
+import { ASKER, HUB_FACTS, SHOP_GEN, copiedConnection, fresh, outbox, rowOf, sendNow, tagArgs, tagKey, world } from '../outbox/test-support.ts'
 import { insertGrant, person } from '../permissions/test-support.ts'
 import { POLICY_REV } from '../permissions/policy.ts'
-import { ACTION_WORDS, approvalsWiring, askerFor, callAction, handleActions, sentResult } from './actions.ts'
+import { ACTION_WORDS, LISTED_WRITES, approvalsWiring, askerFor, callAction, handleActions, listedWrites, sentResult } from './actions.ts'
 import type { ActionsRouteDeps } from './actions.ts'
 import { OPERATIONS } from '../outbox/operations/index.ts'
 import type { OperationEntry } from '../outbox/operations/types.ts'
@@ -188,6 +189,18 @@ describe('permissions: a covering grant runs through the hold; a spent day gives
 })
 
 describe('refusals write nothing (failure 3)', () => {
+  it('a Slack post while the brand\'s Slack connection is switched off for the message is refused in plain words, before admission; another one off leaves it', async () => {
+    const w = setup()
+    const post = { channel: 'C0TEST0001', title: 'Low stock', text: 'Restock soon' }
+    const off = await callAction({ ...grantOf(w.turnId), connectionsOff: ['mcp:teamslack'] }, 'slack_channel_post', post, w.deps)
+    expect(off).toMatchObject({ isError: true, structuredContent: { error: 'connection_off', message: 'Slack is switched off for this message in the chat’s tools, so nothing was asked or posted to Slack.' } })
+    expect(methods(w.rpc)).not.toContain('admitAction')
+    expect(await count()).toBe(0)
+    const other = await callAction({ ...grantOf(w.turnId), connectionsOff: ['mcp:notes'] }, 'slack_channel_post', post, w.deps)
+    expect(other.structuredContent).not.toMatchObject({ error: 'connection_off' })
+    expect(methods(w.rpc)).toContain('admitAction')
+  })
+
   it('approval_request\'s wiring: a replay with no action from its first try is not admitted; one with an action is', async () => {
     const w = setup()
     const wiring = approvalsWiring(w.deps)
@@ -494,5 +507,54 @@ describe("a connected tool's own answer, for the waiter that saw the call go out
     expect(sentResult({ ...base, state: 'sent', result_json: JSON.stringify({ ref: 'r' }) })).toBeNull()
     // Another operation's row is never read as a tool's answer, whatever its result holds.
     expect(sentResult({ ...base, state: 'sent', operation: 'slack.channel.post' })).toBeNull()
+  })
+})
+
+describe('the connected write tools one listing names', () => {
+  type Listed = { name: string; mode?: 'write' | 'ask'; inputSchema?: Record<string, unknown> }
+  const conn = (slug: string, tools: Listed[]): ConnectionWriteTools => ({
+    accountId: `mcp:${slug}`, label: slug, generation: 1, policyRev: 1, paused: false, live: true, trusted: false,
+    writeTools: tools.map(t => ({ name: t.name, mode: t.mode ?? 'ask', hubName: `${slug}_${t.name}`, defHash: 'b'.repeat(64), description: 'Does a thing.', inputSchema: t.inputSchema ?? { type: 'object' } })),
+  })
+  const many = (n: number, inputSchema?: Record<string, unknown>): Listed[] => Array.from({ length: n }, (_, i) => ({ name: `t${String(i).padStart(3, '0')}`, ...(inputSchema ? { inputSchema } : {}) }))
+  const names = (c: ConnectionWriteTools[]) => listedWrites(c).tools.map(t => t.name)
+
+  it('at most 200: a tool switched On first, then one a connection a round by name, so a 500-tool connection never crowds out another', () => {
+    const big = conn('big', [...many(500), { name: 'zz_on', mode: 'write' }])
+    const small = conn('small', many(3))
+    const listed = listedWrites([big, small])
+    expect(listed.tools).toHaveLength(LISTED_WRITES.tools)
+    expect(listed.leftOut).toBe(504 - LISTED_WRITES.tools)
+    // In the hub's order: the big connection's first 196 by name and its On tool (last by name), then all of the small one's.
+    expect(listed.tools.map(t => t.name)).toEqual([...many(196).map(t => `big_${t.name}`), 'big_zz_on', 'small_t000', 'small_t001', 'small_t002'])
+    // Under the bound every tool is listed.
+    expect(listedWrites([conn('big', many(LISTED_WRITES.tools - 3)), small])).toMatchObject({ leftOut: 0 })
+    expect(listedWrites([])).toEqual({ tools: [], leftOut: 0 })
+  })
+
+  it('at most 512 KiB of entries: a tool that does not fit is passed over, and a smaller one after it is still listed', () => {
+    const fat = many(12, { type: 'object', $comment: 'x'.repeat(60_000) })
+    const one = conn('fat', [...fat, { name: 'zz_small' }])
+    const listed = listedWrites([one])
+    expect(listed.tools.reduce((n, t) => n + new TextEncoder().encode(JSON.stringify(t)).byteLength, 0)).toBeLessThanOrEqual(LISTED_WRITES.bytes)
+    expect(names([one])).toEqual([...fat.slice(0, 8).map(t => `fat_${t.name}`), 'fat_zz_small'])
+    expect(listed.leftOut).toBe(4)
+  })
+
+  it('the route lists a 500-tool connection within the bound and logs what it left out', async () => {
+    const w = setup()
+    const logs: Record<string, unknown>[] = []
+    w.rpc.writeToolsAnswer = [conn('big', many(500))]
+    await copiedConnection(db, 'mcp:big')
+    try {
+      const res = await handleActions(new Request('http://egress.internal/actions/', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+      }), grantOf(w.turnId), { ...w.deps, log: e => logs.push(e) })
+      const listed = ((await res.json()) as { result: { tools: { name: string }[] } }).result.tools.map(t => t.name)
+      expect(listed).toEqual(['shopify_order_tag_add', ...many(LISTED_WRITES.tools).map(t => `big_${t.name}`)])
+      expect(logs).toContainEqual({ event: 'actions_write_tools_cut', listed: LISTED_WRITES.tools, leftOut: 500 - LISTED_WRITES.tools })
+    } finally {
+      await copiedConnection(db, null)
+    }
   })
 })

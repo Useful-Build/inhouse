@@ -297,7 +297,13 @@ export async function handleHub(request: Request, grant: RunGrant, deps: HubRout
   // The run's ids from the grant, a fresh request id per call; never a chat id, a token or anything from the body. The
   // acting member is read once per call that reaches the hub, from the grant only.
   const acting = (message.method === 'tools/list' || message.method === 'tools/call') && deps.actingMember ? await deps.actingMember(grant) : null
-  const scope = (): CallerScope => ({ kind: 'run', runId: grant.runId, principalId: grant.memberId, requestId: deps.requestId(), ...(acting !== null ? { actingMemberId: acting } : {}) })
+  // The connections the person switched off for this message go to the hub, which neither lists nor runs them (nor a
+  // script's read of them). Sent only when there are some, so every other turn's scope is as before.
+  const off = grant.connectionsOff ?? []
+  const scope = (): CallerScope => ({
+    kind: 'run', runId: grant.runId, principalId: grant.memberId, requestId: deps.requestId(), ...(acting !== null ? { actingMemberId: acting } : {}),
+    ...(off.length > 0 ? { connectionsOff: [...off] } : {}),
+  })
 
   switch (message.method) {
     case 'initialize': {
@@ -393,7 +399,7 @@ export async function handleHub(request: Request, grant: RunGrant, deps: HubRout
         }
         const content = [{ type: 'text', text }]
         if (run.proposals.length > 0) {
-          const outcomes = await requestProposals(leg.admitted, run.proposals, deps.scripts!)
+          const outcomes = await requestProposals(grant, leg.admitted, run.proposals, deps.scripts!)
           content.push({ type: 'text', text: JSON.stringify({ note: SCRIPT_WORDS.note, proposals: outcomes }) })
         }
         const response = rpcResult(id, { content })
