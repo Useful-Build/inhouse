@@ -224,7 +224,7 @@ export const CASES: Record<string, RouteCase> = {
   'POST /api/tools/connections/:id/signin/start': { design: d('baseline', ['admin']), path: `/api/tools/connections/${NO_CONNECTION}/signin/start`, json: {}, passes: 404 },
   'PUT /api/tools/connections/:id/credential': { design: d('baseline', ['admin']), path: `/api/tools/connections/${NO_CONNECTION}/credential`, json: {}, passes: 400 },
   'POST /api/tools/connections/:id/check': { design: d('baseline', ['admin']), path: `/api/tools/connections/${NO_CONNECTION}/check`, json: {}, passes: 404 },
-  'GET /api/tools/connections/:id/tools': { design: d('baseline', ['admin']), path: `/api/tools/connections/${NO_CONNECTION}/tools`, passes: 404 },
+  'GET /api/tools/connections/:id/tools': { design: d('baseline', ['member', 'admin']), path: `/api/tools/connections/${NO_CONNECTION}/tools`, passes: 404 },
   'PUT /api/tools/connections/:id/tools': { design: d('baseline', ['admin']), path: `/api/tools/connections/${NO_CONNECTION}/tools`, json: {}, passes: 400 },
   'DELETE /api/tools/connections/:id': { design: d('baseline', ['admin']), path: `/api/tools/connections/${NO_CONNECTION}`, passes: 404 },
   // Row 170: the public client ID page, outside sign-in (a `webhook`-class row, so no principal passes it through

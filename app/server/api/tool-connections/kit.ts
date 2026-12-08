@@ -31,6 +31,15 @@ export function actorOf(c: Pick<ApiCtx, 'principal'>): ConnectionActor | null {
 }
 
 /**
+ * Who reads a connection's tools (route 168): any person, a Member too, as the hub's actor. Only the read: a personal
+ * connection still answers its owner alone (the hub's own check), and every change stays an Admin's (`actorOf`).
+ */
+export function readerOf(c: Pick<ApiCtx, 'principal'>): ConnectionActor | null {
+  const p = c.principal
+  return p.kind === 'person' ? { memberId: p.memberId } : null
+}
+
+/**
  * A hub refusal as this API's answer, by its code alone (the hub's message is never read or echoed). `invalid_args`
  * covers every refusal of the request itself: a destination the hub won't take, a slug another connection holds or
  * one that was removed (never prepared again), the brand's 20 connections.
