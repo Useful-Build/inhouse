@@ -75,12 +75,12 @@ describe('about-inhouse: the file', () => {
 })
 
 describe('about-inhouse: connectors', () => {
-  it('the catalog has exactly Shopify and Slack, so a new connector fails here until the skill says it', () => {
-    expect(TOOL_CATALOG.map(e => e.name)).toEqual(['Shopify', 'Slack'])
+  it('the catalog has exactly Shopify, so a new connector fails here until the skill says it', () => {
+    expect(TOOL_CATALOG.map(e => e.name)).toEqual(['Shopify'])
   })
   it('every catalog tool is named in the skill, and the skill calls them the only built-in connectors', () => {
     for (const e of TOOL_CATALOG) expect(text, e.name).toContain(e.name)
-    expect(section('Other tools')).toContain('Shopify and Slack are the only built-in connectors')
+    expect(section('Other tools')).toContain('Shopify is the only built-in connector. Slack and any other tool are connected')
     expect(section('Other tools')).toContain('connected by an admin, by address, in Tools')
   })
   it('names no helpdesk, 3PL, email or ads product, and no other connector', () => {
@@ -93,7 +93,7 @@ describe('about-inhouse: connectors', () => {
     const shopify = TOOL_CATALOG.find(e => e.key === 'shopify')!
     for (const copy of [shopify.desc, shopify.read, shopify.draft, shopify.run, ...shopify.ex]) expect(copy).not.toMatch(/customers?\b|discounts?\b|pause|variant/i)
     // Always allow applies to Slack posts (slack.channel.post has a grant default), and the skill says so.
-    expect(TOOL_CATALOG.find(e => e.key === 'slack')!.run).toContain('Always allow')
+    expect(section('Slack')).toContain('Always allow')
     const reads = section('Shopify').split('\n').find(l => l.startsWith('- **Reads:**'))!
     expect(reads).not.toMatch(/customers?\b|discounts?\b/i)
   })

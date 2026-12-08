@@ -1,5 +1,7 @@
-// The Tools sign-in return (P5 W3 #264's `toolRoute`, no DOM unit test covers the wiring): the browser comes back from Slack to
-// `/tools/slack?connected=1` (or `?connect_error=<code>`) before the tools have been read. While the read is slow the page waits
+// The Tools sign-in return (P5 W3 #264's `toolRoute`, no DOM unit test covers the wiring): the browser comes back to
+// `/tools/<key>?connected=1` (or `?connect_error=<code>`) before the tools have been read; the key here is the brand's Slack
+// channel, which Tools lists once the Slack connection is signed in (open-tools T3b: the connection's own sign-in comes back to
+// `/tools/mcp`, src/screens/tools/connect/pending.ts, and lands on its page). While the read is slow the page waits
 // ("Loading your tools."), then lands on the tool page with ONE toast, never "That page doesn't exist". An unknown key bounces once,
 // after the read answers. The read is held by a gate this spec opens, never by a timer. Ways it can fail, written first:
 //  1. the link is judged on the app's empty starting list, so a known tool bounces with the not-found toast;

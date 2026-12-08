@@ -1,7 +1,7 @@
 // The three Slack Web API calls the delivery path makes: `conversations.info`,
 // `conversations.list` and `chat.postMessage`, on `https://slack.com/api/<method>` only. The patterns through the
 // `send`: `redirect: 'manual'`, a 10 s deadline, a 64 KiB body cap, the host checked before the request leaves. The
-// bearer is built per request from the token the SignIn core opened into a local. Nothing from a Slack body reaches a
+// `Authorization` value is the brand's Slack connection's (connectors/slack/connection.ts), opened per request into a local. Nothing from a Slack body reaches a
 // result except the parsed channel fields and the message `ts`; Slack's error strings map to our closed codes.
 // Docs read 2026-11-21:
 // - https://docs.slack.dev/reference/methods/chat.postMessage (form-encoded args, `unfurl_links`, `unfurl_media`,
@@ -39,14 +39,14 @@ export type WebOutcome =
 /** Slack's token errors: the connection needs a reconnect, never a retry. */
 const AUTH_ERRORS = new Set(['not_authed', 'invalid_auth', 'account_inactive', 'token_revoked', 'token_expired', 'missing_scope'])
 
-/** One form-encoded POST to `slack.com/api/<method>` with exactly `params`. */
-export async function callWeb(upstream: Upstream, token: string, method: WebMethod, params: Record<string, string>): Promise<WebOutcome> {
+/** One form-encoded POST to `slack.com/api/<method>` with exactly `params`; `authorization` is the whole header value. */
+export async function callWeb(upstream: Upstream, authorization: string, method: WebMethod, params: Record<string, string>): Promise<WebOutcome> {
   const sent = await send(
     upstream,
     `${SLACK_API}${method}`,
     {
       method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=utf-8', Authorization: `Bearer ${token}` },
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=utf-8', Authorization: authorization },
       body: new URLSearchParams(params).toString(),
     },
     { allowedHosts: SLACK_API_HOSTS, timeoutMs: TOKEN_TIMEOUT_MS, maxBytes: method === 'conversations.list' ? LIST_MAX_BYTES : TOKEN_MAX_BYTES },
@@ -86,6 +86,15 @@ export function parseChannel(raw: unknown): SlackChannel | null {
     // A conversation that isn't a public channel counts as private: `is_private`, a `G` id, or `is_channel` false.
     private: flag('is_private') || c.id.startsWith('G') || c.is_channel === false,
   }
+}
+
+/** `conversations.info` for one channel id, as our SlackChannel, or the outcome that refused it. */
+export async function channelInfo(upstream: Upstream, authorization: string, channelId: string): Promise<{ kind: 'channel'; channel: SlackChannel } | Exclude<WebOutcome, { kind: 'ok' }>> {
+  const out = await callWeb(upstream, authorization, 'conversations.info', { channel: channelId })
+  if (out.kind !== 'ok') return out
+  const c = parseChannel(out.body.channel)
+  if (!c || c.id !== channelId) return { kind: 'error', code: 'upstream_unavailable' }
+  return { kind: 'channel', channel: c }
 }
 
 /** Why a channel can't take a post, or null when it can (section 6, step 2). */

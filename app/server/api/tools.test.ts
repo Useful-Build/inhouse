@@ -20,10 +20,12 @@ const NOW = Date.parse('2026-11-20T12:00:00.000Z')
 const inst = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
 const MIN = 60_000
 
+/** The brand's Slack: a connection (`mcp:<slug>`) the hub's account list marks `slack` (open-tools T3b). */
+const SLACK = 'mcp:teamslack'
 const acct = (accountId: string, over: Partial<AccountSummary['status']> = {}, configured = true): AccountSummary => ({
-  accountId, connector: accountId.split(':')[0]!, configured,
+  accountId, connector: accountId === SLACK ? 'slack' : accountId.split(':')[0]!, configured,
   status: {
-    accountId, state: 'active', kid: null, expiresAt: null, scopes: [], lastError: null, paused: false, kind: accountId.startsWith('slack') ? 'oauth_mcp' : 'client_credentials',
+    accountId, state: 'active', kid: null, expiresAt: null, scopes: [], lastError: null, paused: false, kind: accountId.startsWith('mcp:') ? 'mcp_runtime' : 'client_credentials',
     connectedBy: null, connectedAt: null, revokeFailedAt: null, needsReconnect: false, ...over,
   },
 })
@@ -31,46 +33,47 @@ const row = (accountId: string, lastState: ConnectorAccountRow['lastState'], las
   ({ accountId, connector: accountId.split(':')[0]!, lastState, lastStateAtMs, connectedBy: null, connectedAtMs: null, ...over })
 
 describe('route C: the merge', () => {
-  it('Shopify active, Slack active and connected by a member: both connected, Slack also a channel, nothing else', () => {
+  it('Shopify active and the brand\'s Slack connection active: Shopify connected, Slack a channel only, nothing else', () => {
     const data = buildToolsData({
-      accounts: [acct('shopify:store', { connectedAt: inst(NOW - 3 * 86_400_000) }), acct('slack:workspace', { connectedAt: inst(NOW - 86_400_000), connectedBy: 'm_admin1' })],
+      accounts: [acct('shopify:store', { connectedAt: inst(NOW - 3 * 86_400_000) }), acct(SLACK, { connectedAt: inst(NOW - 86_400_000), connectedBy: 'm_admin1' })],
       rows: [], nowMs: NOW,
     })
-    expect(data.connected).toEqual(['shopify', 'slack'])
+    expect(data.connected).toEqual(['shopify'])
     expect(data.beingConnected).toEqual([])
     expect(data.connection).toEqual({})
     expect(data.catalog).toEqual([])
-    expect(data.readDone).toBe(2)
+    expect(data.readDone).toBe(1)
     expect(data.channels.map(c => [c.key, c.since.ms])).toEqual([['slack', NOW - 86_400_000]])
-    expect(data.details.slack).toMatchObject({ accountId: 'slack:workspace', connectedBy: 'm_admin1', canDisconnect: true, paused: false, since: inst(NOW - 86_400_000) })
+    // Slack's own page is its connection's (listed from the connections sync), never a catalog entry's.
+    expect(Object.keys(data.details)).toEqual(['shopify'])
     expect(data.details.shopify).toMatchObject({ paused: false })
     expect(data.details.shopify!.canDisconnect).toBeUndefined()
     expect(ToolsDataSchema.safeParse(data).success).toBe(true)
   })
   it('a tool the hub did not return, or says is not configured, is not listed at all', () => {
-    const none = buildToolsData({ accounts: [], rows: [row('slack:workspace', 'connected', NOW)], nowMs: NOW })
+    const none = buildToolsData({ accounts: [], rows: [row('mcp:teamslack', 'connected', NOW)], nowMs: NOW })
     expect(none).toMatchObject({ connected: [], beingConnected: [], catalog: [], details: {}, channels: [], readDone: 0 })
-    const off = buildToolsData({ accounts: [acct('slack:workspace', {}, false)], rows: [], nowMs: NOW })
+    const off = buildToolsData({ accounts: [acct('mcp:teamslack', {}, false)], rows: [], nowMs: NOW })
     expect(off.details).toEqual({})
     expect(off.catalog).toEqual([])
   })
   it('a configured account nobody has connected is in the catalog, not in connected', () => {
-    const d = buildToolsData({ accounts: [acct('slack:workspace', { state: 'empty' })], rows: [], nowMs: NOW })
+    const d = buildToolsData({ accounts: [acct('shopify:store', { state: 'empty' })], rows: [], nowMs: NOW })
     expect(d.connected).toEqual([])
-    expect(d.catalog).toEqual([{ k: 'slack', name: 'Slack', desc: 'Team conversations in the channels your Inhouse agent can see', need: 0, accountId: 'slack:workspace' }])
+    expect(d.catalog.map(c => [c.k, c.name, c.accountId])).toEqual([['shopify', 'Shopify', 'shopify:store']])
     expect(d.channels).toEqual([])
     // A catalog tool has no details (the UI's rule: details are for tools connected or being connected).
     expect(d.details).toEqual({})
   })
   it('a connecting row 2 minutes old is being connected; one 11 minutes old is not; exactly 10 minutes still is', () => {
-    const at = (ageMs: number) => buildToolsData({ accounts: [acct('slack:workspace', { state: 'empty' })], rows: [row('slack:workspace', 'connecting', NOW - ageMs)], nowMs: NOW })
-    expect(at(2 * MIN).beingConnected).toEqual(['slack'])
+    const at = (ageMs: number) => buildToolsData({ accounts: [acct('shopify:store', { state: 'empty' })], rows: [row('shopify:store', 'connecting', NOW - ageMs)], nowMs: NOW })
+    expect(at(2 * MIN).beingConnected).toEqual(['shopify'])
     expect(at(2 * MIN).catalog).toEqual([])
-    expect(at(11 * MIN).catalog.map(c => c.k)).toEqual(['slack'])
-    expect(Object.keys(at(11 * MIN).details)).toEqual(['slack'])
-    expect(at(2 * MIN).details.slack!.liveBy).toEqual(inst(NOW - 2 * MIN + 10 * MIN))
+    expect(at(11 * MIN).catalog.map(c => c.k)).toEqual(['shopify'])
+    expect(Object.keys(at(11 * MIN).details)).toEqual(['shopify'])
+    expect(at(2 * MIN).details.shopify!.liveBy).toEqual(inst(NOW - 2 * MIN + 10 * MIN))
     expect(at(11 * MIN).beingConnected).toEqual([])
-    expect(at(10 * MIN).beingConnected).toEqual(['slack'])
+    expect(at(10 * MIN).beingConnected).toEqual(['shopify'])
     expect(CONNECT_STATE_TTL_MS).toBe(10 * MIN)
   })
   it('a failed login stays listed as connected and is reported disconnected since its error', () => {
@@ -79,26 +82,27 @@ describe('route C: the merge', () => {
     expect(d.connection).toEqual({ shopify: { status: 'disconnected', since: inst(NOW - 5 * MIN) } })
   })
   it('an account whose scopes changed (needsReconnect) reads disconnected and is no channel', () => {
-    const d = buildToolsData({ accounts: [acct('slack:workspace', { needsReconnect: true, connectedAt: inst(NOW - 9 * MIN) })], rows: [row('slack:workspace', 'connected', NOW - 7 * MIN)], nowMs: NOW })
-    expect(d.connected).toEqual(['slack'])
-    expect(d.connection).toEqual({ slack: { status: 'disconnected', since: inst(NOW - 7 * MIN) } })
-    expect(d.channels).toEqual([])
+    const d = buildToolsData({ accounts: [acct('shopify:store', { needsReconnect: true, connectedAt: inst(NOW - 9 * MIN) })], rows: [row('shopify:store', 'connected', NOW - 7 * MIN)], nowMs: NOW })
+    expect(d.connected).toEqual(['shopify'])
+    expect(d.connection).toEqual({ shopify: { status: 'disconnected', since: inst(NOW - 7 * MIN) } })
+    expect(buildToolsData({ accounts: [acct(SLACK, { needsReconnect: true, connectedAt: inst(NOW - 9 * MIN) })], rows: [], nowMs: NOW }).channels).toEqual([])
   })
   it('paused comes from the hub; a failed revoke is reported; a paused Slack is still a channel', () => {
-    const d = buildToolsData({ accounts: [acct('slack:workspace', { paused: true, revokeFailedAt: inst(NOW - MIN), connectedAt: inst(NOW - 2 * MIN) })], rows: [], nowMs: NOW })
-    expect(d.details.slack).toMatchObject({ paused: true, revokeFailed: true })
-    expect(d.channels.map(c => c.key)).toEqual(['slack'])
+    const d = buildToolsData({ accounts: [acct('shopify:store', { paused: true, revokeFailedAt: inst(NOW - MIN), connectedAt: inst(NOW - 2 * MIN) })], rows: [], nowMs: NOW })
+    expect(d.details.shopify).toMatchObject({ paused: true, revokeFailed: true })
+    const slack = buildToolsData({ accounts: [acct(SLACK, { paused: true, connectedAt: inst(NOW - 2 * MIN) })], rows: [], nowMs: NOW })
+    expect(slack.channels.map(c => c.key)).toEqual(['slack'])
   })
   it('a failed tool with a fresh connecting row is in connected (failed) AND in beingConnected: a reconnect is in progress', () => {
     const d = buildToolsData({
-      accounts: [acct('slack:workspace', { state: 'failed', connectedAt: inst(NOW - 60 * MIN), lastError: { code: 'credentials_rejected', at: inst(NOW - 30 * MIN) } })],
-      rows: [row('slack:workspace', 'connecting', NOW - MIN)], nowMs: NOW,
+      accounts: [acct('shopify:store', { state: 'failed', connectedAt: inst(NOW - 60 * MIN), lastError: { code: 'credentials_rejected', at: inst(NOW - 30 * MIN) } })],
+      rows: [row('shopify:store', 'connecting', NOW - MIN)], nowMs: NOW,
     })
-    expect(d.connected).toEqual(['slack'])
-    expect(d.beingConnected).toEqual(['slack'])
-    expect(d.connection).toEqual({ slack: { status: 'disconnected', since: inst(NOW - 30 * MIN) } })
-    const r = buildToolsData({ accounts: [acct('slack:workspace', { needsReconnect: true, connectedAt: inst(NOW - 60 * MIN) })], rows: [row('slack:workspace', 'connecting', NOW - MIN)], nowMs: NOW })
-    expect([r.connected, r.beingConnected, Object.keys(r.connection)]).toEqual([['slack'], ['slack'], ['slack']])
+    expect(d.connected).toEqual(['shopify'])
+    expect(d.beingConnected).toEqual(['shopify'])
+    expect(d.connection).toEqual({ shopify: { status: 'disconnected', since: inst(NOW - 30 * MIN) } })
+    const r = buildToolsData({ accounts: [acct('shopify:store', { needsReconnect: true, connectedAt: inst(NOW - 60 * MIN) })], rows: [row('shopify:store', 'connecting', NOW - MIN)], nowMs: NOW })
+    expect([r.connected, r.beingConnected, Object.keys(r.connection)]).toEqual([['shopify'], ['shopify'], ['shopify']])
   })
   it('no time is invented: since falls back to the row, then the hub connect time, never the clock; a channel needs a time', () => {
     const failed = (rows: ConnectorAccountRow[], over: Partial<AccountSummary['status']> = {}) =>
@@ -108,60 +112,63 @@ describe('route C: the merge', () => {
     expect(failed([], { connectedAt: inst(NOW - 40 * MIN) })).toEqual(inst(NOW - 40 * MIN))
     // With no connect time anywhere it was never connected (a failed first grant): not connected, so no epoch "since".
     expect(failed([])).toBeUndefined()
+    // The Slack channel's time is the hub's connection date alone: a row never stands in for it.
     const slack = (rows: ConnectorAccountRow[], over: Partial<AccountSummary['status']> = {}) =>
-      buildToolsData({ accounts: [acct('slack:workspace', over)], rows, nowMs: NOW }).channels.map(c => c.since)
-    expect(slack([row('slack:workspace', 'connected', NOW - 3 * MIN)])).toEqual([inst(NOW - 3 * MIN)])
+      buildToolsData({ accounts: [acct(SLACK, over)], rows, nowMs: NOW }).channels.map(c => c.since)
+    expect(slack([row(SLACK, 'connected', NOW - 3 * MIN)])).toEqual([])
     expect(slack([], { connectedAt: inst(NOW - 8 * MIN) })).toEqual([inst(NOW - 8 * MIN)])
     expect(slack([])).toEqual([])
   })
   it('a disconnected tool (hub state, row) keeps its details, with the failed revoke, and is a catalog entry to connect again', () => {
     const d = buildToolsData({
-      accounts: [acct('slack:workspace', { state: 'disconnected', revokeFailedAt: inst(NOW - MIN) })],
-      rows: [row('slack:workspace', 'disconnected', NOW - MIN)], nowMs: NOW,
+      accounts: [acct('shopify:store', { state: 'disconnected', revokeFailedAt: inst(NOW - MIN) })],
+      rows: [row('shopify:store', 'disconnected', NOW - MIN)], nowMs: NOW,
     })
     expect(d.connected).toEqual([])
     expect(d.channels).toEqual([])
-    expect(d.catalog.map(c => [c.k, c.accountId])).toEqual([['slack', 'slack:workspace']])
-    expect(d.details.slack).toMatchObject({ accountId: 'slack:workspace', revokeFailed: true, canDisconnect: false })
-    expect(d.details.slack!.since).toBeUndefined()
+    expect(d.catalog.map(c => [c.k, c.accountId])).toEqual([['shopify', 'shopify:store']])
+    expect(d.details.shopify).toMatchObject({ accountId: 'shopify:store', revokeFailed: true })
+    expect(d.details.shopify!.since).toBeUndefined()
   })
   it('the hub alone: a disconnected or failed account with NO row still shows (state from the hub, no time invented)', () => {
-    const off = buildToolsData({ accounts: [acct('slack:workspace', { state: 'disconnected', revokeFailedAt: inst(NOW - MIN) })], rows: [], nowMs: NOW })
+    const off = buildToolsData({ accounts: [acct('shopify:store', { state: 'disconnected', revokeFailedAt: inst(NOW - MIN) })], rows: [], nowMs: NOW })
     expect(off.connected).toEqual([])
-    expect(off.details.slack).toMatchObject({ accountId: 'slack:workspace', revokeFailed: true })
-    expect(off.catalog.map(c => c.k)).toEqual(['slack'])
+    expect(off.details.shopify).toMatchObject({ accountId: 'shopify:store', revokeFailed: true })
+    expect(off.catalog.map(c => c.k)).toEqual(['shopify'])
     // A failed account with no connect time from the hub or a row was never connected (connected
     // implies since). Its details stay, so its page opens, and it reads as a catalog entry, not as a connected tool.
-    const lost = buildToolsData({ accounts: [acct('slack:workspace', { state: 'failed' })], rows: [], nowMs: NOW })
+    const lost = buildToolsData({ accounts: [acct('shopify:store', { state: 'failed' })], rows: [], nowMs: NOW })
     expect(lost.connected).toEqual([])
     expect(lost.connection).toEqual({})
-    expect(Object.keys(lost.details)).toEqual(['slack'])
-    expect(lost.catalog.map(c => c.k)).toEqual(['slack'])
-    const was = buildToolsData({ accounts: [acct('slack:workspace', { state: 'failed', connectedAt: inst(NOW - 60 * MIN) })], rows: [], nowMs: NOW })
-    expect(was.connected).toEqual(['slack'])
-    expect(was.connection).toEqual({ slack: { status: 'disconnected', since: inst(NOW - 60 * MIN) } })
+    expect(Object.keys(lost.details)).toEqual(['shopify'])
+    expect(lost.catalog.map(c => c.k)).toEqual(['shopify'])
+    const was = buildToolsData({ accounts: [acct('shopify:store', { state: 'failed', connectedAt: inst(NOW - 60 * MIN) })], rows: [], nowMs: NOW })
+    expect(was.connected).toEqual(['shopify'])
+    expect(was.connection).toEqual({ shopify: { status: 'disconnected', since: inst(NOW - 60 * MIN) } })
   })
   it('a first connect that failed or was declined leaves a row but no hub state: the details stay, so its page opens', () => {
     for (const lastState of ['never', 'failed', 'disconnected'] as const) {
-      const d = buildToolsData({ accounts: [acct('slack:workspace', { state: 'empty' })], rows: [row('slack:workspace', lastState, NOW - MIN)], nowMs: NOW })
-      expect(Object.keys(d.details), lastState).toEqual(['slack'])
-      expect(d.catalog.map(c => c.k), lastState).toEqual(['slack'])
+      const d = buildToolsData({ accounts: [acct('shopify:store', { state: 'empty' })], rows: [row('shopify:store', lastState, NOW - MIN)], nowMs: NOW })
+      expect(Object.keys(d.details), lastState).toEqual(['shopify'])
+      expect(d.catalog.map(c => c.k), lastState).toEqual(['shopify'])
       expect(d.connected).toEqual([])
     }
   })
   it('readDone counts only tools the agent can read now: active, not paused, no reconnect needed', () => {
     const at = { connectedAt: inst(NOW - 60 * MIN) }
-    const n = (over: Partial<AccountSummary['status']>) => buildToolsData({ accounts: [acct('slack:workspace', { ...at, ...over }), acct('shopify:store', at)], rows: [], nowMs: NOW }).readDone
-    expect(n({})).toBe(2)
-    expect(n({ paused: true })).toBe(1)
-    expect(n({ needsReconnect: true })).toBe(1)
-    expect(n({ state: 'failed' })).toBe(1)
-    expect(n({ state: 'empty' })).toBe(1)
+    // The brand's Slack connection beside it is never counted here (a connection's reads are its own page's).
+    const n = (over: Partial<AccountSummary['status']>) => buildToolsData({ accounts: [acct('shopify:store', { ...at, ...over }), acct(SLACK, at)], rows: [], nowMs: NOW }).readDone
+    expect(n({})).toBe(1)
+    expect(n({ paused: true })).toBe(0)
+    expect(n({ needsReconnect: true })).toBe(0)
+    expect(n({ state: 'failed' })).toBe(0)
+    expect(n({ state: 'empty' })).toBe(0)
   })
   it('two hub rows for one account id give one entry; an account id the catalog does not know is never listed', () => {
-    const d = buildToolsData({ accounts: [acct('slack:workspace', { connectedAt: inst(NOW - MIN) }), acct('slack:workspace', { connectedAt: inst(NOW - MIN) }), acct('zendesk:main')], rows: [], nowMs: NOW })
-    expect(d.connected).toEqual(['slack'])
-    expect(Object.keys(d.details)).toEqual(['slack'])
+    const twice = (id: string) => [acct(id, { connectedAt: inst(NOW - MIN) }), acct(id, { connectedAt: inst(NOW - MIN) })]
+    const d = buildToolsData({ accounts: [...twice('shopify:store'), ...twice(SLACK), acct('zendesk:main')], rows: [], nowMs: NOW })
+    expect(d.connected).toEqual(['shopify'])
+    expect(Object.keys(d.details)).toEqual(['shopify'])
     expect(d.channels).toHaveLength(1)
   })
   it('property: every listed key names an account the hub returned and configured; connection is a subset of connected', () => {
@@ -170,10 +177,10 @@ describe('route C: the merge', () => {
       .map(r => (r.present ? [acct(id, { state: r.state, paused: r.paused, needsReconnect: r.needsReconnect, lastError: r.state === 'failed' ? { code: 'credentials_rejected' as const, at: inst(NOW - MIN) } : null }, r.configured)] : []))
     const rowFor = (id: string) => fc.option(fc.record({ s: fc.constantFrom('never', 'connecting', 'connected', 'failed', 'disconnected' as const), age: fc.integer({ min: 0, max: 30 * MIN }) }), { nil: undefined })
       .map(r => (r ? [row(id, r.s, NOW - r.age)] : []))
-    fc.assert(fc.property(summary('shopify:store'), summary('slack:workspace'), rowFor('shopify:store'), rowFor('slack:workspace'), (a, b, c, d) => {
+    fc.assert(fc.property(summary('shopify:store'), summary('mcp:teamslack'), rowFor('shopify:store'), rowFor('mcp:teamslack'), (a, b, c, d) => {
       const accounts = [...a, ...b]
       const data = buildToolsData({ accounts, rows: [...c, ...d], nowMs: NOW })
-      const returned = new Set(accounts.filter(x => x.configured).map(x => x.accountId.split(':')[0]))
+      const returned = new Set(accounts.filter(x => x.configured).map(x => x.connector))
       const keys = [...data.connected, ...data.beingConnected, ...Object.keys(data.connection), ...Object.keys(data.details), ...data.catalog.map(x => x.k), ...data.channels.map(x => x.key)]
       for (const k of keys) expect(returned.has(k)).toBe(true)
       for (const k of Object.keys(data.connection)) expect(data.connected).toContain(k)
@@ -196,7 +203,7 @@ describe('route C: the merge', () => {
       .map(r => [acct(id, { state: r.state, needsReconnect: r.needsReconnect, connectedAt: r.at === null ? null : inst(NOW - r.at) })])
     const rowFor = (id: string) => fc.option(fc.record({ s: fc.constantFrom('never', 'connecting', 'connected', 'failed', 'disconnected' as const), age: fc.integer({ min: 0, max: 30 * MIN }), at: fc.option(fc.integer({ min: 0, max: 30 * MIN }), { nil: null }) }), { nil: undefined })
       .map(r => (r ? [row(id, r.s, NOW - r.age, { connectedAtMs: r.at === null ? null : NOW - r.at })] : []))
-    fc.assert(fc.property(summary('shopify:store'), summary('slack:workspace'), rowFor('shopify:store'), rowFor('slack:workspace'), (a, b, c, d) => {
+    fc.assert(fc.property(summary('shopify:store'), summary('mcp:teamslack'), rowFor('shopify:store'), rowFor('mcp:teamslack'), (a, b, c, d) => {
       const data = buildToolsData({ accounts: [...a, ...b], rows: [...c, ...d], nowMs: NOW })
       for (const k of data.connected) expect(data.details[k]?.since, k).toBeDefined()
     }), { numRuns: 300 })
@@ -211,9 +218,7 @@ describe('route C: the merge', () => {
     const shop = buildToolsData({ accounts: [acct('shopify:store', { state: 'failed', lastError: { code: 'credentials_rejected', at: inst(NOW - 5 * MIN) } })], rows: [], nowMs: NOW })
     expect(shop.connected).toEqual([])
     expect(shop.details.shopify!.loginFailedAt).toEqual(inst(NOW - 5 * MIN))
-    const slack = buildToolsData({ accounts: [acct('slack:workspace', { state: 'failed', lastError: { code: 'credentials_rejected', at: inst(NOW - 9 * MIN) } })], rows: [], nowMs: NOW })
-    expect(slack.details.slack!.loginFailedAt).toEqual(inst(NOW - 9 * MIN))
-    expect(buildToolsData({ accounts: [acct('slack:workspace', { state: 'failed' })], rows: [], nowMs: NOW }).details.slack!.loginFailedAt).toBeUndefined()
+    expect(buildToolsData({ accounts: [acct('shopify:store', { state: 'failed' })], rows: [], nowMs: NOW }).details.shopify!.loginFailedAt).toBeUndefined()
     const was = buildToolsData({ accounts: [acct('shopify:store', { state: 'failed', connectedAt: inst(NOW - 60 * MIN), lastError: { code: 'credentials_rejected', at: inst(NOW - 5 * MIN) } })], rows: [], nowMs: NOW })
     expect(was.details.shopify!.loginFailedAt).toBeUndefined()
     expect(ToolsDataSchema.safeParse(shop).success).toBe(true)
@@ -222,20 +227,19 @@ describe('route C: the merge', () => {
   // connected date.
   it('a failed hub account with a failed row and no connect time is not connected; the row failure time is never its since', () => {
     for (const lastState of ['failed', 'never', 'disconnected', 'connecting'] as const) {
-      const d = buildToolsData({ accounts: [acct('slack:workspace', { state: 'failed', lastError: { code: 'credentials_rejected', at: inst(NOW - 4 * MIN) } })], rows: [row('slack:workspace', lastState, NOW - 20 * MIN)], nowMs: NOW })
+      const d = buildToolsData({ accounts: [acct('shopify:store', { state: 'failed', lastError: { code: 'credentials_rejected', at: inst(NOW - 4 * MIN) } })], rows: [row('shopify:store', lastState, NOW - 20 * MIN)], nowMs: NOW })
       expect(d.connected, lastState).toEqual([])
-      expect(d.details.slack!.since, lastState).toBeUndefined()
-      expect(d.details.slack!.loginFailedAt, lastState).toEqual(inst(NOW - 4 * MIN))
+      expect(d.details.shopify!.since, lastState).toBeUndefined()
+      expect(d.details.shopify!.loginFailedAt, lastState).toEqual(inst(NOW - 4 * MIN))
     }
-    const active = buildToolsData({ accounts: [acct('slack:workspace')], rows: [row('slack:workspace', 'failed', NOW - 20 * MIN)], nowMs: NOW })
+    const active = buildToolsData({ accounts: [acct('shopify:store')], rows: [row('shopify:store', 'failed', NOW - 20 * MIN)], nowMs: NOW })
     expect(active.connected).toEqual([])
     expect(active.channels).toEqual([])
   })
-  // isConnected takes the same row fallback as the Slack channel does.
   it('an active account with no connect time but a row time is connected since the row time', () => {
-    const d = buildToolsData({ accounts: [acct('slack:workspace')], rows: [row('slack:workspace', 'connected', NOW - 3 * MIN)], nowMs: NOW })
-    expect(d.connected).toEqual(['slack'])
-    expect(d.details.slack!.since).toEqual(inst(NOW - 3 * MIN))
+    const d = buildToolsData({ accounts: [acct('shopify:store')], rows: [row('shopify:store', 'connected', NOW - 3 * MIN)], nowMs: NOW })
+    expect(d.connected).toEqual(['shopify'])
+    expect(d.details.shopify!.since).toEqual(inst(NOW - 3 * MIN))
   })
 })
 
@@ -249,7 +253,8 @@ interface FakeOpts {
   revoked?: boolean
   /** The hub's error on every call. */
   hubFails?: HubError
-  slack?: Partial<AccountSummary['status']>
+  /** Over Shopify's hub state. */
+  shopify?: Partial<AccountSummary['status']>
   rows?: ConnectorAccountRow[]
   /** The write operations enabled for the brand (`permission_ceiling`). None by default (N2). */
   enabled?: string[]
@@ -272,7 +277,7 @@ function fake(o: FakeOpts = {}) {
       o.order?.push('list:start')
       await Promise.resolve()
       o.order?.push('list:end')
-      return o.hubFails ? fail() : { ok: true, value: [acct('slack:workspace', { connectedAt: inst(NOW - 60 * MIN), ...o.slack }), acct('shopify:store', { connectedAt: inst(NOW - 60 * MIN) })] }
+      return o.hubFails ? fail() : { ok: true, value: [acct(SLACK, { connectedAt: inst(NOW - 60 * MIN) }), acct('shopify:store', { connectedAt: inst(NOW - 60 * MIN), ...o.shopify })] }
     },
     setPaused: async (_s, id, paused) => { hubCalls.push(`pause:${id}:${paused}`); return o.hubFails ? fail() : { ok: true, value: { paused } } },
     disconnect: async (_s, id) => { hubCalls.push(`disconnect:${id}`); return o.hubFails ? fail() : { ok: true, value: { revoked: o.revoked ?? true } } },
@@ -378,8 +383,8 @@ describe('route C: tools connected by address (Stage 1 M4-R2)', () => {
         const r = await toolsHandlers(() => fake({ connections }).deps).listTools(ctx(member, 'GET', '/api/tools', {}))
         expect(r.status).toBe(200)
         const data = ToolsDataSchema.parse(await r.json())
-        expect(data.connected).toEqual(['shopify', 'slack'])
-        expect(Object.keys(data.details).sort()).toEqual(['shopify', 'slack'])
+        expect(data.connected).toEqual(['shopify'])
+        expect(Object.keys(data.details).sort()).toEqual(['shopify'])
         expect(data.connectionsUnreadable).toBe(true)
         expect(spy.mock.calls).toEqual([[{ event: 'tool_connections_unreadable', requestId: 'req-1', ...logged }]])
       } finally {
@@ -410,7 +415,7 @@ describe('route C reads the list view; D and E read the binding they act on', ()
     const res = await h.setToolPaused(ctx(admin, 'PUT', '/api/tools/shopify:store/paused', { accountId: 'shopify:store' }, { paused: true }))
     expect(res.status).toBe(200)
     expect(f.lines.map(l => l.line)).toEqual([{ action: 'tools.pause', accountId: 'shopify:store', paused: true }])
-    await h.disconnectTool(ctx(admin, 'POST', '/api/tools/slack:workspace/disconnect', { accountId: 'slack:workspace' }, {}))
+    await h.disconnectTool(ctx(admin, 'POST', '/api/tools/shopify:store/disconnect', { accountId: 'shopify:store' }, {}))
     expect(viewCalls, 'D and E never read the view').toEqual(['view'])
   })
 })
@@ -421,7 +426,7 @@ describe('route C handler', () => {
     for (const path of ['/api/tools', '/api/tools?x=1']) {
       const res = await f.handlers.listTools(ctx(member, 'GET', path, {}))
       expect(res.status).toBe(200)
-      expect(((await res.json()) as { connected: string[] }).connected).toEqual(['shopify', 'slack'])
+      expect(((await res.json()) as { connected: string[] }).connected).toEqual(['shopify'])
     }
     const down = fake({ hubFails: { code: 'upstream_unavailable', message: 'm' } })
     expect((await down.handlers.listTools(ctx(member, 'GET', '/api/tools', {}))).status).toBe(503)
@@ -432,11 +437,11 @@ describe('route C handler', () => {
   it('a tool acts only while one of its write operations is enabled; none is the default', async () => {
     const acts = async (enabled?: string[]) => {
       const body = (await (await fake({ enabled }).handlers.listTools(ctx(member, 'GET', '/api/tools', {}))).json()) as { details: Record<string, { acts?: boolean }> }
-      return { shopify: body.details.shopify?.acts, slack: body.details.slack?.acts }
+      return body.details.shopify?.acts
     }
-    expect(await acts()).toEqual({ shopify: undefined, slack: undefined })
-    expect(await acts(['shopify.order.tag_add'])).toEqual({ shopify: true, slack: undefined })
-    expect(await acts(['shopify.order.tag_add', 'slack.channel.post'])).toEqual({ shopify: true, slack: true })
+    expect(await acts()).toBeUndefined()
+    expect(await acts(['slack.channel.post'])).toBeUndefined()
+    expect(await acts(['shopify.order.tag_add'])).toBe(true)
     expect(ToolsDataSchema.safeParse(buildToolsData({ accounts: [acct('shopify:store', { connectedAt: inst(NOW - MIN) })], rows: [], nowMs: NOW, enabled: ['shopify.order.tag_add'] })).success).toBe(true)
   })
   it('the hub rate limit is a 429 rate_limited carrying Retry-After in whole seconds', async () => {
@@ -455,42 +460,42 @@ describe('route D handler', () => {
   const put = (f: ReturnType<typeof fake>, p: Principal, id: string, body: unknown) => f.handlers.setToolPaused(ctx(p, 'PUT', `/api/tools/${id}/paused`, { accountId: id }, body))
   it('an Admin pauses by account id: the hub is called with it, one audit line, the new state answered', async () => {
     const f = fake()
-    const res = await put(f, admin, 'slack:workspace', { paused: true })
+    const res = await put(f, admin, 'shopify:store', { paused: true })
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ paused: true })
-    expect(f.hubCalls).toEqual(['pause:slack:workspace:true'])
-    expect(f.lines).toEqual([{ at: { actorId: 'm_admin1', requestId: 'req-1', nowMs: NOW }, target: 'slack:workspace', line: { action: 'tools.pause', accountId: 'slack:workspace', paused: true } }])
+    expect(f.hubCalls).toEqual(['pause:shopify:store:true'])
+    expect(f.lines).toEqual([{ at: { actorId: 'm_admin1', requestId: 'req-1', nowMs: NOW }, target: 'shopify:store', line: { action: 'tools.pause', accountId: 'shopify:store', paused: true } }])
   })
   it('a repeat that changes nothing writes no line (pause when paused, resume when running), but still answers the state', async () => {
-    const paused = fake({ slack: { paused: true } })
-    const again = await put(paused, admin, 'slack:workspace', { paused: true })
+    const paused = fake({ shopify: { paused: true } })
+    const again = await put(paused, admin, 'shopify:store', { paused: true })
     expect([again.status, await again.json()]).toEqual([200, { paused: true }])
     expect(paused.lines).toEqual([])
     const running = fake()
-    expect((await put(running, admin, 'slack:workspace', { paused: false })).status).toBe(200)
+    expect((await put(running, admin, 'shopify:store', { paused: false })).status).toBe(200)
     expect(running.lines).toEqual([])
-    const resume = fake({ slack: { paused: true } })
-    await put(resume, admin, 'slack:workspace', { paused: false })
-    expect(resume.lines.map(l => l.line)).toEqual([{ action: 'tools.pause', accountId: 'slack:workspace', paused: false }])
+    const resume = fake({ shopify: { paused: true } })
+    await put(resume, admin, 'shopify:store', { paused: false })
+    expect(resume.lines.map(l => l.line)).toEqual([{ action: 'tools.pause', accountId: 'shopify:store', paused: false }])
   })
   it('a Member that reached the handler is refused with no hub call and no line; an Admin pauses', async () => {
     const f = fake()
-    expect((await put(f, member, 'slack:workspace', { paused: true })).status).toBe(403)
+    expect((await put(f, member, 'shopify:store', { paused: true })).status).toBe(403)
     expect(f.hubCalls).toEqual([])
     expect(f.lines).toEqual([])
     const byAdmin = fake()
-    expect((await put(byAdmin, admin, 'slack:workspace', { paused: true })).status).toBe(200)
-    expect(byAdmin.lines.map(l => l.line)).toEqual([{ action: 'tools.pause', accountId: 'slack:workspace', paused: true }])
+    expect((await put(byAdmin, admin, 'shopify:store', { paused: true })).status).toBe(200)
+    expect(byAdmin.lines.map(l => l.line)).toEqual([{ action: 'tools.pause', accountId: 'shopify:store', paused: true }])
   })
   it('a connector key or unknown id is 404, a bad body is 400, a hub failure writes no line', async () => {
     const f = fake()
-    expect((await put(f, admin, 'slack', { paused: true })).status).toBe(404)
+    expect((await put(f, admin, 'shopify', { paused: true })).status).toBe(404)
     expect((await put(f, admin, 'zendesk:main', { paused: true })).status).toBe(404)
-    expect((await put(f, admin, 'slack:workspace', { paused: 'yes' })).status).toBe(400)
-    expect((await put(f, admin, 'slack:workspace', { paused: true, ifRev: 1 })).status).toBe(400)
+    expect((await put(f, admin, 'shopify:store', { paused: 'yes' })).status).toBe(400)
+    expect((await put(f, admin, 'shopify:store', { paused: true, ifRev: 1 })).status).toBe(400)
     expect(f.hubCalls).toEqual([])
     const bad = fake({ hubFails: { code: 'not_configured', message: 'm' } })
-    const res = await put(bad, admin, 'slack:workspace', { paused: true })
+    const res = await put(bad, admin, 'shopify:store', { paused: true })
     expect([res.status, (await errBody(res)).reason]).toEqual([409, 'not_configured'])
     expect(bad.lines).toEqual([])
   })
@@ -498,21 +503,6 @@ describe('route D handler', () => {
 
 describe('route E handler', () => {
   const post = (f: ReturnType<typeof fake>, p: Principal, id: string, body: unknown = {}) => f.handlers.disconnectTool(ctx(p, 'POST', `/api/tools/${id}/disconnect`, { accountId: id }, body))
-  it('an Admin disconnects Slack: the hub, the row write and one audit line; revoked is passed through true or false', async () => {
-    for (const revoked of [true, false]) {
-      const f = fake({ revoked })
-      const res = await post(f, admin, 'slack:workspace')
-      expect(res.status).toBe(200)
-      expect(await res.json()).toEqual({ revoked })
-      expect(f.hubCalls).toEqual(['disconnect:slack:workspace'])
-      expect(f.rowWrites).toEqual([{ accountId: 'slack:workspace', connector: 'slack' }])
-      expect(f.lines.map(l => l.line)).toEqual([{ action: 'tools.disconnect', accountId: 'slack:workspace', revoked }])
-    }
-  })
-  it('a failed login can be disconnected too', async () => {
-    const f = fake({ slack: { state: 'failed' } })
-    expect((await post(f, admin, 'slack:workspace')).status).toBe(200)
-  })
   it('Shopify is 409 not_disconnectable before any hub call or line', async () => {
     const f = fake()
     const res = await post(f, admin, 'shopify:store')
@@ -521,69 +511,15 @@ describe('route E handler', () => {
     expect(f.lines).toEqual([])
     expect(f.rowWrites).toEqual([])
   })
-  it('an account that is not connected is 409 not_connected: empty, or disconnected with the row already saying so; no hub call, no line', async () => {
-    const cases: FakeOpts[] = [
-      { slack: { state: 'empty' } },
-      { slack: { state: 'disconnected' }, rows: [row('slack:workspace', 'disconnected', NOW - MIN)] },
-      { slack: { state: 'disconnected' } },
-      { slack: { state: 'disconnected' }, rows: [row('slack:workspace', 'never', NOW - MIN)] },
-    ]
-    for (const o of cases) {
-      const f = fake(o)
-      const res = await post(f, admin, 'slack:workspace')
-      expect([res.status, (await errBody(res)).reason]).toEqual([409, 'not_connected'])
-      expect(f.hubCalls).toEqual([])
-      expect(f.lines).toEqual([])
-      expect(f.rowWrites).toEqual([])
-    }
-  })
-  it('a retry after a failed row write calls the hub again and finishes: the hub is disconnected, the row still says connected', async () => {
-    const f = fake({ rowWriteFailsOnce: true })
-    await expect(post(f, admin, 'slack:workspace')).rejects.toThrow('D1 batch failed')
-    expect(f.hubCalls).toEqual(['disconnect:slack:workspace'])
-    expect(f.lines).toEqual([])
-    // What the hub and D1 hold now: the hub disconnected, the row not yet.
-    const retry = fake({ slack: { state: 'disconnected' }, rows: [row('slack:workspace', 'connected', NOW - 5 * MIN)] })
-    const res = await post(retry, admin, 'slack:workspace')
-    expect([res.status, await res.json()]).toEqual([200, { revoked: true }])
-    expect(retry.hubCalls).toEqual(['disconnect:slack:workspace'])
-    expect(retry.rowWrites).toEqual([{ accountId: 'slack:workspace', connector: 'slack' }])
-    expect(retry.lines).toHaveLength(1)
-  })
-  it('a connecting row (a reconnect in flight) is 409 not_connected: no hub call, no line; a failed row still retries', async () => {
-    const mid = fake({ slack: { state: 'disconnected' }, rows: [row('slack:workspace', 'connecting', NOW - MIN)] })
-    const res = await post(mid, admin, 'slack:workspace')
-    expect([res.status, (await errBody(res)).reason]).toEqual([409, 'not_connected'])
-    expect([mid.hubCalls, mid.lines, mid.rowWrites]).toEqual([[], [], []])
-    const failed = fake({ slack: { state: 'disconnected' }, rows: [row('slack:workspace', 'failed', NOW - MIN)] })
-    expect((await post(failed, admin, 'slack:workspace')).status).toBe(200)
-    expect(failed.hubCalls).toEqual(['disconnect:slack:workspace'])
-  })
-  it('a retry after a failed first revoke records revoked: false, in the line and the answer, though the second hub call says true', async () => {
-    const f = fake({ revoked: true, slack: { state: 'disconnected', revokeFailedAt: inst(NOW - 5 * MIN) }, rows: [row('slack:workspace', 'connected', NOW - 6 * MIN)] })
-    const res = await post(f, admin, 'slack:workspace')
-    expect([res.status, await res.json()]).toEqual([200, { revoked: false }])
-    expect(f.lines.map(l => l.line)).toEqual([{ action: 'tools.disconnect', accountId: 'slack:workspace', revoked: false }])
-    // A first-time disconnect of an account with an old failed revoke flag still reports the hub's answer.
-    const first = fake({ revoked: true, slack: { revokeFailedAt: inst(NOW - 5 * MIN) } })
-    expect(await (await post(first, admin, 'slack:workspace')).json()).toEqual({ revoked: true })
-  })
-  it('a Member is refused, an Admin disconnects, a key or unknown id is 404, a hub failure changes nothing', async () => {
-    const refused = fake()
-    expect((await post(refused, member, 'slack:workspace')).status).toBe(403)
-    expect(refused.hubCalls).toEqual([])
-    expect(refused.lines).toEqual([])
-    const byAdmin = fake()
-    expect((await post(byAdmin, admin, 'slack:workspace')).status).toBe(200)
-    expect(byAdmin.lines.map(l => l.line)).toEqual([{ action: 'tools.disconnect', accountId: 'slack:workspace', revoked: true }])
+  // Since open-tools T3b no built-in tool holds a sign-in: a built-in tool is never disconnected, and a connection's
+  // disconnect is the connection's own (the describe below).
+  it('a Member is refused; a key or unknown id is 404 and a bad body 400, before the hub; a built-in tool is never disconnected', async () => {
     const f = fake()
+    expect((await post(f, member, 'shopify:store')).status).toBe(403)
     expect((await post(f, admin, 'zendesk:main')).status).toBe(404)
-    expect((await post(f, admin, 'slack')).status).toBe(404)
-    expect((await post(f, admin, 'slack:workspace', { x: 1 })).status).toBe(400)
-    const bad = fake({ hubFails: { code: 'internal', message: 'm' } })
-    expect((await post(bad, admin, 'slack:workspace')).status).toBe(500)
-    expect(bad.lines).toEqual([])
-    expect(bad.rowWrites).toEqual([])
+    expect((await post(f, admin, 'shopify')).status).toBe(404)
+    expect((await post(f, admin, 'shopify:store', { x: 1 })).status).toBe(400)
+    expect([f.hubCalls, f.lines, f.rowWrites]).toEqual([[], [], []])
   })
 })
 

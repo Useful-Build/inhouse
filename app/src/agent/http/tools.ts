@@ -1,5 +1,5 @@
-// The Tools page over HTTP: route C reads the tools, D pauses or resumes one, E disconnects an OAuth
-// one, and route A starts a connect. Every call takes the hub's account id (`slack:workspace`) from the Tools data
+// The Tools page over HTTP: route C reads the tools, D pauses or resumes one, E disconnects a
+// connection. Every call takes the hub's account id (`shopify:store`, `mcp:<slug>`) from the Tools data
 // (`details[key].accountId`); the client never builds one and never sends a connector key. Plain code, no zod (the entry's size budget, schemas.ts): the transport
 // parses each answer with the lazily loaded schemas, and a body is built from them by the caller's `Contract`.
 import type { ToolsData } from '../../../shared/contract/tools'
@@ -17,7 +17,3 @@ export const putToolPaused = (http: Transport, k: Contract, accountId: string, p
 /** Route E. `revoked: false`: the access wasn't revoked at the tool's end, so the team removes the app there too. */
 export const postToolDisconnect = (http: Transport, accountId: string): Promise<{ revoked: boolean }> =>
   http.call({ method: 'POST', path: path(accountId, 'disconnect'), schema: 'toolDisconnect', json: {} })
-
-/** Route A: where the browser goes to sign in. The caller navigates there. */
-export const postToolConnect = (http: Transport, accountId: string): Promise<{ authorizeUrl: string }> =>
-  http.call({ method: 'POST', path: `/api/connect/${encodeURIComponent(accountId)}/start`, schema: 'toolConnect', json: {} })

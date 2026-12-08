@@ -33,9 +33,9 @@ const ABOUT_CONNECTIONS = /connected by address|\btrusted\b|`leak`|tools\.<name>
 
 function account(accountId: string): AccountSummary {
   return {
-    accountId, connector: accountId.split(':')[0]!, configured: true,
+    accountId, connector: accountId === 'mcp:teamslack' ? 'slack' : accountId.split(':')[0]!, configured: true,
     status: {
-      accountId, state: 'active', kid: 'k1', expiresAt: null, scopes: [], lastError: null, paused: false, kind: 'oauth_mcp',
+      accountId, state: 'active', kid: 'k1', expiresAt: null, scopes: [], lastError: null, paused: false, kind: 'mcp_runtime',
       connectedBy: null, connectedAt: null, revokeFailedAt: null, needsReconnect: false,
     },
   }
@@ -210,7 +210,7 @@ describe('trust, leak and scripts', () => {
   it('without Shopify and with no trusted connection (no `code_run`): no Scripts line and no script words, the rest stays', async () => {
     await connection({ slug: 'notes', name: 'Team notes' })
     await tool({ slug: 'notes', name: 'search', tool: 'search', mode: 'read' })
-    for (const ids of [[], ['slack:workspace']]) {
+    for (const ids of [[], ['mcp:teamslack']]) {
       const t = (await turnSystemPrompt(prod(ids), 't_noshop')).text
       expect(t).not.toContain(SCRIPTS_HEAD)
       expect(t).not.toMatch(/`code_run`|`code_describe`/)
@@ -225,7 +225,7 @@ describe('trust, leak and scripts', () => {
     await tool({ slug: 'notes', name: 'search', tool: 'search', mode: 'read' })
     await connection({ slug: 'desk', name: 'Help desk' })
     await tool({ slug: 'desk', name: 'search', tool: 'search', mode: 'read' })
-    for (const ids of [[], ['slack:workspace']]) {
+    for (const ids of [[], ['mcp:teamslack']]) {
       const t = (await turnSystemPrompt(prod(ids), 't_noshop_trusted')).text
       expect(t.split('\n').filter(l => l.startsWith(SCRIPTS_HEAD))).toHaveLength(1)
       expect(t).toContain('In a `code_run` script only trusted connected tools are in `tools`, each `<slug>_<tool>` as `tools.<slug>.<tool>` (`notes_search` would be `tools.notes.search`); a tool that isn\'t trusted isn\'t there.')
@@ -274,7 +274,7 @@ describe('the Scripts line: `code_run` for many records, `code_describe` for typ
     expect(line).toContain('For one record or a short list, call the tool itself.')
     expect(line).not.toMatch(/Shopify|Slack/)
     expect(shop).not.toContain('shopify_script_run')
-    expect((await turnSystemPrompt(prod(['slack:workspace']), 't_s2')).text).not.toContain(SCRIPTS_HEAD)
+    expect((await turnSystemPrompt(prod(['mcp:teamslack']), 't_s2')).text).not.toContain(SCRIPTS_HEAD)
     expect(SYSTEM_PROMPT_V2).toContain('If the store is connected and a question needs many of its records')
     expect(SYSTEM_PROMPT_V2).not.toContain('shopify_script_run')
   })
@@ -355,7 +355,7 @@ describe('connected writes and script writes in the Actions line', () => {
   // #818 round 1 (Neon L2): `code_run` is listed only while Shopify is connected, so the script-write words follow it.
   it('without Shopify (no `code_run`), an enabled operation gets no script-write words; with it, it does', async () => {
     const ops = async () => ['shopify.order.tag_add'] as const
-    const without = await turnSystemPrompt({ ...prod(['slack:workspace']), operations: async () => [...await ops()] }, 't_w_noscript')
+    const without = await turnSystemPrompt({ ...prod(['mcp:teamslack']), operations: async () => [...await ops()] }, 't_w_noscript')
     expect(without.actions).toBe(true)
     expect(without.text).not.toContain(SCRIPT_WRITE_WORDS)
     expect(without.text).not.toContain('code_run')

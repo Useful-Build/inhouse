@@ -34,8 +34,22 @@ export type NormalisedTokenResult =
   | { ok: true; body: NormalisedTokenBody }
   | ({ ok: false } & TokenErrorEvidence)
 
-/** Mutable slot passed into a token or metadata fetch so flow.ts reads status/error/Retry-After and OIDC revocation_endpoint. */
-export type TokenErrorTracker = { last: TokenErrorEvidence | null; revocationEndpoint?: string }
+/**
+ * Mutable slot passed into a token or metadata fetch so flow.ts reads status/error/Retry-After, OIDC revocation_endpoint
+ * and, on a token answer that succeeded, the workspace it names (Slack's `team.id`, manifests/types.ts `pinTeam`).
+ */
+export type TokenErrorTracker = { last: TokenErrorEvidence | null; revocationEndpoint?: string; team?: string | null }
+
+/** A Slack workspace (team) id. */
+const TEAM_ID = /^T[A-Z0-9]{2,30}$/
+
+/** The workspace a token answer names (Slack's top-level `team.id`), or null when it names none we can read. */
+export function teamOf(text: string): string | null {
+  const team = jsonObject(text)?.team
+  if (typeof team !== 'object' || team === null) return null
+  const id = (team as Record<string, unknown>).id
+  return typeof id === 'string' && TEAM_ID.test(id) ? id : null
+}
 
 const SAFE_ERROR_TOKEN = /^[A-Za-z0-9_.:-]{1,64}$/
 
@@ -123,7 +137,10 @@ export function sanitiseTokenResponse(status: number, text: string, headers: Hea
     if (ra !== null) kept.set('retry-after', ra)
     return new Response(JSON.stringify({ error: safeErrorCode(out.error) }), { status: outStatus, headers: kept })
   }
-  if (tracker) tracker.last = null
+  if (tracker) {
+    tracker.last = null
+    tracker.team = teamOf(text)
+  }
   return new Response(JSON.stringify(out.body), { status: 200, headers: { 'content-type': 'application/json' } })
 }
 

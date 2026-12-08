@@ -74,7 +74,7 @@ export const AccountStatusSchema = z.strictObject({
   scopes: z.array(z.string()),
   lastError: z.strictObject({ code: HubErrorCodeSchema, at: InstantSchema }).nullable(),
   paused: z.boolean(),
-  kind: z.enum(['client_credentials', 'oauth_mcp', 'mcp_runtime']),
+  kind: z.enum(['client_credentials', 'mcp_runtime']),
   connectedBy: z.string().nullable(),
   connectedAt: InstantSchema.nullable(),
   revokeFailedAt: InstantSchema.nullable(),

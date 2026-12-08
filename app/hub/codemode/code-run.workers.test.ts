@@ -1,7 +1,7 @@
 // code_run and code_describe on workerd (the test config): real Dynamic Workers through
 // env.LOADER, the Worker's own ReadGateway and ConnectGateway, the real SignIn objects (Shopify, Slack, each connection
 // and the index), connectionCall, and the test seam's fixtures (the recorded Shopify store, the fake Slack, the MCP
-// fixture servers). Each test prepares its own `mcp:<unique>` connection. "Nothing reached the server" is read from the
+// fixture servers). Slack is the brand's Slack connection, signed in by address and trusted where a test needs it. Each test prepares its own `mcp:<unique>` connection. "Nothing reached the server" is read from the
 // fixtures' own request log, with a control in the same test that the log sees. Ways it could fail, written first:
 //  1. a script can't join Shopify, Slack and a trusted connection, or its answer isn't small and right (the oracle: the
 //     same tools called directly);
@@ -22,7 +22,7 @@ import { connectionReads } from '../connections/read'
 import { connectionDeps } from '../oauth/entry'
 import { createShopifyUpstream } from '../../test/upstreams/shopify/server'
 import { dataset } from '../../test/upstreams/shopify/recordings/fixture/dataset'
-import { mintTestCode } from '../../test/upstreams/mcp/server'
+import { connectSlackByAddress, SLACK_CONNECTION, SLACK_SLUG } from '../testing/slack-connection'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
 import { CODE_CALLS_MESSAGE, ScriptApi } from './api'
 import { createCodeMode } from './run'
@@ -57,12 +57,6 @@ beforeEach(async () => {
     attachFakeStorage(state.storage)
     mcpFixtures.reset()
   })
-  // Slack connected through ConnectGateway with the fake's code, as a person would.
-  const started = await gw.ConnectGateway.startConnect(server, { accountId: 'slack:workspace', memberId: 'mem_test_0001' })
-  if (!started.ok) throw new Error(`slack start: ${started.error.code}`)
-  const { code, state } = await mintTestCode(started.value.authorizeUrl)
-  const done = await gw.ConnectGateway.completeConnect(server, { state, code, memberId: 'mem_test_0001', iss: null })
-  if (!done.ok) throw new Error(`slack complete: ${done.error.code}`)
 })
 afterEach(() => {
   vi.restoreAllMocks()
@@ -88,6 +82,11 @@ async function connect(url: string, reads: string[], trusted: boolean): Promise<
   if (trusted) await setTrust(slug, true)
   return slug
 }
+/** The brand's Slack (a connection by address since open-tools T3b), signed in with the defaults and trusted. */
+async function trustedSlack(): Promise<void> {
+  await connectSlackByAddress(gw.ConnectGateway as Required<ConnectGateway>, server)
+  await setTrust(SLACK_SLUG, true)
+}
 async function setTrust(slug: string, trusted: boolean): Promise<void> {
   const accountId = `mcp:${slug}`
   const view = await gw.ConnectGateway.getConnection(server, { actor, accountId })
@@ -107,10 +106,11 @@ const catching = (call: string) => `try { await ${call}; return 'reached' } catc
 
 describe('1 and 6: a script joins Shopify, Slack and a trusted connection, and its answer is framed as outside data', () => {
   it('a small answer from all three, equal to the same tools called directly', async () => {
+    await trustedSlack()
     const slug = await connect(`${MODERN}/open/mcp`, ['notes_search'], true)
     const out = await codeRun(`
       const low = await tools.shopify.products_search({ stockBelow: 1 })
-      const chat = await tools.slack.search_public({ keywords: ['kestrel'] })
+      const chat = await tools.${SLACK_SLUG}.slack_search_public({ keywords: ['kestrel'] })
       const notes = await tools.${slug}.notes_search({ query: 'kestrel' })
       return {
         lowStockChars: JSON.stringify(low).length,
@@ -122,12 +122,12 @@ describe('1 and 6: a script joins Shopify, Slack and a trusted connection, and i
     const direct = await gw.ReadGateway.callTool(run, 'products_search', { stockBelow: 1 })
     expect(direct.ok).toBe(true)
     expect(out.result).toEqual({ lowStockChars: JSON.stringify(direct.ok ? direct.value.data : null).length, slackSaysLate: true, restockDay: 'Kestrel Mills ships restocks on Tuesdays' })
-    expect(out).toMatchObject({ outside: true, sources: [`mcp:${slug}`], note: OUTSIDE_SCRIPT_NOTE, calls: 3 })
+    expect(out).toMatchObject({ outside: true, sources: [SLACK_CONNECTION, `mcp:${slug}`].sort(), note: OUTSIDE_SCRIPT_NOTE, calls: 3 })
     expect(calls('/open/mcp', 'kestrel')).toHaveLength(1)
   })
 
   it('a script that reads no connection is not framed (the control)', async () => {
-    const out = await codeRun(`const chat = await tools.slack.search_public({ keywords: ['courier'] }); return JSON.stringify(chat).includes('4pm')`)
+    const out = await codeRun(`const low = await tools.shopify.products_search({ stockBelow: 1 }); return Array.isArray(low.items)`)
     expect(out).toEqual({ result: true, calls: 1, ms: expect.any(Number) })
   })
 
@@ -220,6 +220,7 @@ describe('5: the id depends on the code alone', () => {
 
 describe('7: the caps hold across Shopify, Slack and a connection together', () => {
   it(`Promise.all over ${MAX_CALLS} calls of all three: never two in flight anywhere; call ${MAX_CALLS + 1} is refused`, async () => {
+    await trustedSlack()
     const slug = await connect(`${MODERN}/open/mcp`, ['notes_search'], true)
     const seen = { inFlight: 0, max: 0, calls: 0 }
     const counting = (next: (req: Request) => Promise<Response>) => async (req: Request) => {
@@ -240,10 +241,10 @@ describe('7: the caps hold across Shopify, Slack and a connection together', () 
     const out = await codeRun(`
       const all = []
       for (let i = 0; i < ${MAX_CALLS - 2 * third}; i++) all.push(tools.${slug}.notes_search({ query: 'fern' }))
-      for (let i = 0; i < ${third}; i++) all.push(tools.slack.search_public({ keywords: ['courier'] }))
+      for (let i = 0; i < ${third}; i++) all.push(tools.${SLACK_SLUG}.slack_search_public({ keywords: ['courier'] }))
       for (let i = 0; i < ${third}; i++) all.push(tools.shopify.products_search({ stockBelow: 1 }))
       await Promise.all(all)
-      try { await tools.slack.search_public({ keywords: ['courier'] }); return 'one more ran' } catch (e) { return String(e.message) }`)
+      try { await tools.${SLACK_SLUG}.slack_search_public({ keywords: ['courier'] }); return 'one more ran' } catch (e) { return String(e.message) }`)
     expect(out.result).toBe(CODE_CALLS_MESSAGE)
     expect(out.calls).toBe(MAX_CALLS + 1)
     expect(seen.max).toBe(1)
@@ -303,6 +304,7 @@ describe('9: a warm isolate\'s state (#808 round 1)', () => {
 
 describe('8: code_describe gives only the tools asked for', () => {
   it('by name, by server, and nothing asked', async () => {
+    await trustedSlack()
     const slug = await connect(`${MODERN}/open/mcp`, ['notes_search', 'notes_read'], true)
     const one = await gw.ReadGateway.callTool(run, 'code_describe', { tools: [`${slug}_notes_read`] })
     if (!one.ok) throw new Error(one.error.code)
@@ -312,11 +314,11 @@ describe('8: code_describe gives only the tools asked for', () => {
     expect(d.declarations).toContain('readonly notes_read:')
     expect(d.declarations).not.toContain('notes_search')
     expect(d.declarations).not.toContain('slack')
-    const slack = await gw.ReadGateway.callTool(run, 'code_describe', { server: 'slack' })
+    const slack = await gw.ReadGateway.callTool(run, 'code_describe', { server: SLACK_SLUG })
     if (!slack.ok) throw new Error(slack.error.code)
     const s = slack.value.data as { declarations: string; described: string[] }
     expect(s.described.length).toBeGreaterThan(0)
-    expect(s.described.every(name => name.startsWith('slack_'))).toBe(true)
+    expect(s.described.every(name => name.startsWith(`${SLACK_SLUG}_slack_`))).toBe(true)
     expect(s.declarations).not.toContain(slug)
     const all = await gw.ReadGateway.callTool(run, 'code_describe', {})
     if (!all.ok) throw new Error(all.error.code)

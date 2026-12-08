@@ -15,7 +15,7 @@ export const SLACK_SEARCH_CASE: Case = {
   chats: [
     {
       prompt: 'Did anyone mention a supplier delay?',
-      expect: { tool: 'slack_search_public', answer: [/kestrel/i, /2 weeks|two weeks/i] },
+      expect: { tool: 'teamslack_slack_search_public', answer: [/kestrel/i, /2 weeks|two weeks/i] },
     },
   ],
 }

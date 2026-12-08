@@ -3,8 +3,7 @@
 // edit the hub's entry (app/hub/index/). Workers bundles need static imports, which is why the list is a file and not
 // a directory scan. H0's registry completeness test fails when a connectors/*/route.ts on disk isn't listed here.
 // The packs' connectors come from their registry (hub/packs/installed.ts), first, as before.
-import { slackConnector } from './mcp/slack/route'
 import { PACK_CONNECTORS } from '../packs/installed'
 import { codeModeConnector } from '../codemode/route'
 
-export const connectors = [...PACK_CONNECTORS, codeModeConnector, slackConnector] as const
+export const connectors = [...PACK_CONNECTORS, codeModeConnector] as const

@@ -117,12 +117,13 @@ describe('Connectors (failure 5)', () => {
     expect(sorted(Object.keys(CEILING_TOOL))).toEqual(members(ACCOUNT_CONNECTORS))
     for (const c of members(ACCOUNT_CONNECTORS)) expect(CEILING_TOOL[c as AccountConnector], c).toMatch(/^[A-Z]/)
   })
-  it('each account connector has its account id, and the audit log names each by its label', () => {
-    expect(sorted(Object.keys(ACCOUNT_IDS))).toEqual(members(ACCOUNT_CONNECTORS))
-    for (const c of members(ACCOUNT_CONNECTORS)) {
-      const accountId = ACCOUNT_IDS[c as AccountConnector]
-      expect(auditText({ action: 'tools.pause', accountId, paused: true }, () => null).detail, c).not.toContain(accountId)
+  it('each account connector has its account (Shopify\'s fixed, Slack\'s the brand\'s Slack connection), and the audit log names each by its label', () => {
+    // Slack's account is the connection the hub names (open-tools T3b), so only Shopify's id is fixed.
+    expect(sorted(Object.keys(ACCOUNT_IDS))).toEqual(members(ACCOUNT_CONNECTORS).filter(c => c !== 'slack'))
+    for (const accountId of [ACCOUNT_IDS.shopify]) {
+      expect(auditText({ action: 'tools.pause', accountId, paused: true }, () => null).detail, accountId).not.toContain(accountId)
     }
+    expect(auditText({ action: 'tools.pause', accountId: 'mcp:teamslack', paused: true }, () => null).detail).toBe('Connected tool teamslack')
     expect(auditText({ action: 'tools.pause', accountId: 'mcp:helpdesk', paused: true }, () => null).detail).toBe('Connected tool helpdesk')
   })
   it("every operation writes to a connector of the set", () => {

@@ -27,7 +27,7 @@ import { CreateChatInputSchema } from '../../../shared/contract/requests'
 import { ActiveRunsSchema, ChatEventSchema, PauseStateSchema, SendTurnInputSchema, SendTurnResultSchema, SocketServerMsgSchema, acceptsChatVersion } from '../../../shared/contract/runs'
 import { TraceSchema } from '../../../shared/contract/trace'
 import { DataExportCheckSchema } from '../../../shared/contract/data-access-check'
-import { ToolConnectResultSchema, ToolDisconnectResultSchema, ToolPausedInputSchema, ToolListSchema, ToolPausedResultSchema, ToolsDataSchema } from '../../../shared/contract/tools'
+import { ToolDisconnectResultSchema, ToolPausedInputSchema, ToolListSchema, ToolPausedResultSchema, ToolsDataSchema } from '../../../shared/contract/tools'
 import { AvailableChannelsSchema, NotifyChannelListSchema, PutNotifyChannelsSchema } from '../../../shared/contract/notify-slack'
 import { ActionCardSchema, ActionItemsPageSchema, ActionsListSchema, AnswerActionInputSchema, ResolveActionInputSchema, UndoActionInputSchema, WithdrawActionInputSchema } from '../../../shared/contract/actions'
 import { PermissionSchema, PermissionsListSchema, RemovePermissionInputSchema } from '../../../shared/contract/permissions'
@@ -77,7 +77,7 @@ export const ANSWERS = {
   chatFile: UploadResultSchema, sendTurn: SendTurnResultSchema, ack: z.looseObject({}), activeRuns: ActiveRunsSchema, trace: TraceSchema, pause: PauseStateSchema,
   models: z.object({ default: z.string().nullable(), modes: z.array(ModelModeSchema) }),
   // The Tools page, routes C to E and the connect start.
-  tools: ToolsDataSchema, toolPaused: ToolPausedResultSchema, toolDisconnect: ToolDisconnectResultSchema, toolConnect: ToolConnectResultSchema,
+  tools: ToolsDataSchema, toolPaused: ToolPausedResultSchema, toolDisconnect: ToolDisconnectResultSchema,
   // Activity (route 59) and the bell (route 60; route 61 answers `ack`).
   activityPage: ActivityPageSchema, notifications: NotificationsListSchema,
   // The Library (rows 62, 63, 65 and 66).

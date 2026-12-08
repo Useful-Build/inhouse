@@ -21,7 +21,8 @@ const code = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//g, '').rep
 
 describe('saved names (N76), product Worker side', () => {
   it('account ids', () => {
-    expect(ACCOUNT_IDS).toEqual({ shopify: 'shopify:store', slack: 'slack:workspace' })
+    // Slack has no saved account id since open-tools T3b: the brand's Slack is its connection's `mcp:<slug>`, named by the hub.
+    expect(ACCOUNT_IDS).toEqual({ shopify: 'shopify:store' })
   })
 
   it('the eight operation keys and their agent tool names', () => {

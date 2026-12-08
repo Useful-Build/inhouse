@@ -7,7 +7,7 @@
 //
 // Fail closed, all of it inside the statements: the grant is made only where the operation is enabled in the
 // ceiling (N2: never in a deployable build, so there the mark makes no grant), the Slack account is connected (the
-// grant takes its generation), the actor is an active brand admin (D4), and this very write marked the channel (its row carries this write's stamp).
+// grant takes its generation; the account is the brand's Slack connection as the hub names it now, `mcp:<slug>`), the actor is an active brand admin (D4), and this very write marked the channel (its row carries this write's stamp).
 // It takes the ceiling's `lowered_rev`, the current policy and the account's generation, so a later change to any of
 // them makes it cover nothing, like every grant. A re-save that doesn't move the mark never makes one: a grant an admin
 // removed in Permissions stays removed until the channel is marked again.
@@ -17,7 +17,6 @@ import { writeStamp } from '../db/ids.ts'
 import type { At } from '../db/members.ts'
 import { first, stmt } from '../db/sql.ts'
 import type { Stmt } from '../db/sql.ts'
-import { ACCOUNT_IDS } from '../outbox/facts.ts'
 import { grantDefaults } from '../outbox/operations/index.ts'
 import { liveGrant, newPermissionId } from '../permissions/grants.ts'
 import type { Exists } from '../permissions/grants.ts'
@@ -25,7 +24,6 @@ import { POLICY_REV } from '../permissions/policy.ts'
 import { scopeKeyOf } from '../permissions/resolve.ts'
 
 const OPERATION = 'slack.channel.post' as const
-const SLACK = ACCOUNT_IDS.slack
 const COLUMNS = 'INSERT INTO audit_log (at_ms, actor_id, action, target_kind, target_id, args_json, req_id)'
 
 /** The scope a channel's grant holds, and its key (the same `scopeKeyOf` the outbox's `resolve` uses). */
@@ -51,9 +49,9 @@ function revokeBrand(channelId: string, extraWhere: string, extraParams: readonl
   return [
     stmt(
       `UPDATE permission_grants SET revoked_at_ms = ?, revoked_by = ?, revoke_reason = ?, rev = rev + 1, stamp = ?
-       WHERE revoked_at_ms IS NULL AND holder = 'brand' AND operation = ? AND account_id = ? AND json_extract(scope_json, '$.channelId') = ?
+       WHERE revoked_at_ms IS NULL AND holder = 'brand' AND operation = ? AND json_extract(scope_json, '$.channelId') = ?
          ${extraWhere} AND EXISTS (${when.sql})`,
-      at.nowMs, at.actorId, reason, stamp, OPERATION, SLACK, channelId, ...extraParams, ...when.params,
+      at.nowMs, at.actorId, reason, stamp, OPERATION, channelId, ...extraParams, ...when.params,
     ),
     stmt(
       `${COLUMNS} SELECT ?, ?, 'permission.revoked', 'permission', id,
@@ -65,11 +63,12 @@ function revokeBrand(channelId: string, extraWhere: string, extraParams: readonl
 }
 
 /**
- * The mark moved onto `channelId`: its brand grant, only where `marked` holds (this write's stamp on the channel's
- * marked row) and the rules above do. A dead brand grant on the same key (another ceiling revision, policy or account
- * generation) is first revoked as `superseded` under the same conditions, so it doesn't hold the live index's slot.
+ * The mark moved onto `channelId`: its brand grant on `slack` (the brand's Slack account the hub named), only where `marked`
+ * holds (this write's stamp on the channel's marked row) and the rules above do. A dead brand grant on the same channel
+ * (another ceiling revision, policy, account or account generation) is first revoked as `superseded` under the same
+ * conditions, so it doesn't hold the live index's slot.
  */
-export function alertsGrantStmts(channelId: string, marked: Exists, at: At): Stmt[] {
+export function alertsGrantStmts(channelId: string, marked: Exists, at: At, slack: string): Stmt[] {
   const id = newPermissionId()
   const stamp = writeStamp(at.requestId)
   const { scope, scopeKey } = channelScope(channelId)
@@ -77,7 +76,7 @@ export function alertsGrantStmts(channelId: string, marked: Exists, at: At): Stm
     sql: `SELECT 1 FROM permission_ceiling c, connector_accounts ca WHERE c.operation = ? AND c.enabled = 1 AND ${CONNECTED}
       AND EXISTS (SELECT 1 FROM members m WHERE m.id = ? AND m.kind = 'person' AND m.status = 'active' AND m.role = 'admin')
       AND EXISTS (${marked.sql})`,
-    params: [OPERATION, SLACK, at.actorId, ...marked.params],
+    params: [OPERATION, slack, at.actorId, ...marked.params],
   }
   return [
     ...revokeBrand(channelId, `AND (policy_rev <> ?
@@ -94,10 +93,10 @@ export function alertsGrantStmts(channelId: string, marked: Exists, at: At): Stm
          AND EXISTS (${marked.sql})
        ON CONFLICT DO NOTHING`,
       id, OPERATION, JSON.stringify(scope), scopeKey, ALERTS_PER_DAY, ALERTS_UNITS_MAX, POLICY_REV, at.actorId, at.nowMs, stamp,
-      OPERATION, SLACK, at.actorId, ...marked.params,
+      OPERATION, slack, at.actorId, ...marked.params,
     ),
     lineWhereStamped(id, stamp, at, {
-      action: 'permission.granted', permissionId: id, operation: OPERATION, accountId: SLACK, scopeKey, holder: 'brand', perDay: ALERTS_PER_DAY,
+      action: 'permission.granted', permissionId: id, operation: OPERATION, accountId: slack, scopeKey, holder: 'brand', perDay: ALERTS_PER_DAY,
     }),
   ]
 }
@@ -128,10 +127,11 @@ export interface AlertsGrantView { id: string; scope: string; perDay: number }
 
 /**
  * The live, current brand grant to post to this channel (grants.ts `liveGrant`: unrevoked, current policy, ceiling and
- * account generation), with the daily limit a post meets now: the smaller of the grant's and the ceiling's.
+ * account generation), on whichever Slack account it was made, with the daily limit a post meets now: the smaller of
+ * the grant's and the ceiling's.
  */
 export async function alertsGrantOf(db: D1Database, channel: { channelId: string; name: string }): Promise<AlertsGrantView | null> {
-  const g = await liveGrant(db, { holder: 'brand', accountId: SLACK, operation: OPERATION, scopeKey: channelScope(channel.channelId).scopeKey })
+  const g = await liveGrant(db, { holder: 'brand', accountId: null, operation: OPERATION, scopeKey: channelScope(channel.channelId).scopeKey })
   if (!g) return null
   const c = await first<{ per_day_max: number }>(db, stmt('SELECT per_day_max FROM permission_ceiling WHERE operation = ? AND enabled = 1', OPERATION))
   if (!c) return null

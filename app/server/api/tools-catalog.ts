@@ -1,6 +1,7 @@
-// The Tools page's catalog: what each connector the hub can host is called and what it does, keyed by connector
+// The Tools page's catalog: what each built-in connector the hub hosts is called and what it does, keyed by connector
 // id. Copy only, no brand data. `listTools` (tools.ts) never invents a tool: a connector listed here shows only when the
-// hub returns its account and says it's configured.
+// hub returns its account and says it's configured. Slack isn't here since open-tools T3b: it is a connection by address
+// (its own entry on the page, by its account id), and the hub names it as the brand's Slack (tools.ts lists its channel).
 import type { StageIndex } from '../../shared/contract/common.ts'
 
 export interface CatalogEntry {
@@ -13,8 +14,6 @@ export interface CatalogEntry {
   site: string
   /** The stage the tool starts at. */
   need: StageIndex
-  /** OAuth connectors can be disconnected here. Shopify's credentials are the deployment's config. */
-  oauth: boolean
   ex: string[]
   read: string
   draft: string
@@ -25,20 +24,12 @@ export interface CatalogEntry {
 /** In display order. */
 export const TOOL_CATALOG: readonly CatalogEntry[] = [
   {
-    key: 'shopify', accountId: 'shopify:store', name: 'Shopify', desc: 'Orders, products, inventory, refunds and returns', site: 'shopify.com', need: 0, oauth: false,
+    key: 'shopify', accountId: 'shopify:store', name: 'Shopify', desc: 'Orders, products, inventory, refunds and returns', site: 'shopify.com', need: 0,
     ex: ['Which products will run out before Black Friday?', 'Show me orders stuck over 3 days.', "What were last week's best sellers?"],
     read: 'Orders, products, inventory, refunds and returns',
     draft: 'Tag orders, create draft orders, adjust stock and refund orders, each needing approval',
     run: 'Tag orders, create draft orders and add stock with Always allow, within the limits set in Settings > Actions and limits',
     conn: 'Custom app on your Shopify store',
-  },
-  {
-    key: 'slack', accountId: 'slack:workspace', name: 'Slack', desc: 'Team conversations in the channels your Inhouse agent can see', site: 'slack.com', need: 0, oauth: true,
-    ex: ['What did the team say about the supplier delay this week?', 'Find the thread where we picked the new courier.', 'Who has talked about the returns backlog?'],
-    read: 'Messages in public channels, channel names and the people in them',
-    draft: 'Messages to the channels your admin lists, each needing approval',
-    run: 'Messages to the channels your admin lists, with Always allow, within the limits set in Settings > Actions and limits',
-    conn: 'An app in your Slack workspace',
   },
 ]
 

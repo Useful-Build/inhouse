@@ -28,7 +28,7 @@ type World = { h: Harness; runs: string[]; readiness: Readiness; configured: boo
 
 function world(): World {
   const h = harness({ clock: { ms: LATE_MS - 60 * 60_000 } })
-  const w = { h, runs: [] as string[], readiness: { ready: true, policies: [] } as Readiness, configured: true, outcome: { outcome: 'ok', result: { n: 1 }, calls: 1, bytes: 10, ms: 5, carried: [] } as CodeModeOutcome } as World
+  const w = { h, runs: [] as string[], readiness: { ready: true } as Readiness, configured: true, outcome: { outcome: 'ok', result: { n: 1 }, calls: 1, bytes: 10, ms: 5, carried: [] } as CodeModeOutcome } as World
   const codemode: CodeMode = {
     bumpCounter: (key, limit, ttl) => h.core.bumpCounter(key, limit, ttl),
     run: async code => {
@@ -42,7 +42,6 @@ function world(): World {
     shopifyFor: () => ({ graphql: async () => ({ ok: true, value: { data: null } }) }),
     nowMs: () => h.clock.ms,
     isReady: async () => w.readiness,
-    mcpFor: () => ({ call: async () => ({ ok: true, value: { content: [] } }) }),
     codemode,
   }
   return w
@@ -75,7 +74,7 @@ describe('code_run: the module', () => {
     expect(await listReadyTools(w.deps)).toEqual([])
     expect(await call(w, runScope('run-1'))).toMatchObject({ ok: false, error: { code: 'paused' } })
     expect(await callReadyTool(w.deps, runScope('run-1'), 'orders_search', {})).toMatchObject({ ok: false, error: { code: 'paused' } })
-    w.readiness = { ready: true, policies: [] }
+    w.readiness = { ready: true }
     w.configured = false
     expect(await listReadyTools(w.deps)).toEqual([])
     expect(await call(w, runScope('run-1'))).toMatchObject({ ok: false, error: { code: 'not_configured' } })

@@ -9,7 +9,7 @@
 // read here over the answer as the egress frames it) can read with room to spare, so it is cut, not refused.
 // Plain logic, no Workers import, so the Node project tests it.
 import { resultTokens, TAINT_MAX_TOKENS_PER_RESULT, TaintOverflowError } from '../../shared/taint/tokens'
-import type { ConnectionReadAnswer, McpToolResult } from './registry'
+import type { ConnectionReadAnswer } from './registry'
 
 /** The most tokens a kept answer may carry: the capture's limit less room for the egress's envelope. */
 export const CUT_TOKEN_ROOM = TAINT_MAX_TOKENS_PER_RESULT - 100
@@ -96,11 +96,6 @@ export function cutConnectionAnswer(a: ConnectionReadAnswer, maxBytes: number): 
   return withinTokens(m => cutConnectionBytes(a, m), maxBytes)
 }
 
-/** A compiled MCP connector's result (Slack's) within `maxBytes` of JSON and the capture's tokens: as it is when it fits, else cut. */
-export function cutMcpResult(r: McpToolResult, maxBytes: number): McpToolResult | null {
-  return withinTokens(m => cutMcpBytes(r, m), maxBytes)
-}
-
 /** The byte cut of a connection's answer. */
 function cutConnectionBytes(a: ConnectionReadAnswer, maxBytes: number): ConnectionReadAnswer | null {
   if (fits(a, maxBytes)) return a
@@ -110,15 +105,5 @@ function cutConnectionBytes(a: ConnectionReadAnswer, maxBytes: number): Connecti
   const kept = keepWithin(parts, maxBytes - base, s => utf8(JSON.stringify(s)))
   if (kept === null) return null
   const out: ConnectionReadAnswer = { texts: kept, dropped: a.dropped }
-  return fits(out, maxBytes) ? out : null
-}
-
-/** The byte cut of a compiled MCP connector's result. */
-function cutMcpBytes(r: McpToolResult, maxBytes: number): McpToolResult | null {
-  if (fits(r, maxBytes)) return r
-  const base = utf8(JSON.stringify({ content: [] }))
-  const kept = keepWithin(r.content.map(p => p.text), maxBytes - base, s => utf8(JSON.stringify({ type: 'text', text: s })))
-  if (kept === null) return null
-  const out: McpToolResult = { content: kept.map(text => ({ type: 'text' as const, text })) }
   return fits(out, maxBytes) ? out : null
 }

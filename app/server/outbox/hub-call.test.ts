@@ -57,6 +57,6 @@ describe('expectOf by connector', () => {
     expect(() => expectFor('mcp', 7, { defHash: hash, policyRev: 'abc' }, 'ac_1', 'm_admin')).toThrow(/no policyRev/)
     // Control: the same generation for Slack is the bare expect the hub's schema still takes.
     const bare = expectFor('slack', 7, {}, 'ac_1', 'm_admin')
-    expect(WriteRequestSchema.safeParse({ actionId: 'ac_1', attempt: 1, requestId: 'ac_1', accountId: 'slack:workspace', expect: bare, operation: 'slack.channel.post', args: {} }).success).toBe(true)
+    expect(WriteRequestSchema.safeParse({ actionId: 'ac_1', attempt: 1, requestId: 'ac_1', accountId: 'mcp:teamslack', expect: bare, operation: 'slack.channel.post', args: {} }).success).toBe(true)
   })
 })

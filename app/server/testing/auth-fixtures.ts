@@ -149,7 +149,6 @@ export const DESIGN_ROWS: readonly AccessRow[] = [
   { method: 'POST', pattern: '/api/routines/:id/delete', class: 'baseline', allow: ['member', 'admin'] },
   { method: 'POST', pattern: '/api/routines/:id/restore', class: 'baseline', allow: ['member', 'admin'] },
   // Routes 68 and 69: connect start and the OAuth callback, an Admin.
-  { method: 'POST', pattern: '/api/connect/:accountId/start', class: 'baseline', allow: ['admin'] },
   { method: 'GET', pattern: '/api/connect/callback', class: 'baseline', allow: ['admin'] },
   // Routes 70 to 72: the Tools page; everyone reads, an Admin writes.
   { method: 'GET', pattern: '/api/tools', class: 'baseline', allow: ['member', 'admin'] },

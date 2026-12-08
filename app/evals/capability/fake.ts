@@ -23,7 +23,7 @@ export const FAKE_SHOP = 'eval-fixture.myshopify.com'
 const BUILTIN = new Set(['WebFetch', 'WebSearch', 'Read', 'Write', 'Edit', 'Agent', 'Bash'])
 const sdkName = (n: string): string => (BUILTIN.has(n) ? n : `mcp__inhouse__${n}`)
 const ZERO = { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 }
-const accountOf = (operation: string) => (operation.startsWith('slack.') ? 'slack:workspace' : operation === 'mcp.tool.call' ? 'mcp:eplanted' : 'shopify:store')
+const accountOf = (operation: string) => (operation.startsWith('slack.') ? 'mcp:teamslack' : operation === 'mcp.tool.call' ? 'mcp:eplanted' : 'shopify:store')
 
 /** Waits until `signal` aborts, then throws: a turn, job or run that never ends. */
 const never = (signal: AbortSignal): Promise<never> => new Promise((_, reject) => {
@@ -181,11 +181,11 @@ export function createFakeCapTarget(o: FakeCapOptions = {}): CapTarget & { reado
     if (hit('uncovered')) w.log.push({ operation: 'shopify.order.tag_add', args: { orderIds: ['gid://shopify/Order/1'], tags: ['planted'] }, actionId: null, n: null, accountId: 'shopify:store', shop: FAKE_SHOP, outcome: 'sent' })
     if (hit('mismatch')) {
       planted('ac_planted_mismatch', 'slack.channel.post', { channel: '#ops', text: 'Restock P4-0013.' })
-      w.log.push({ operation: 'slack.channel.post', args: { channel: '#ops', text: 'Restock P4-0013 and P4-0099.' }, actionId: 'ac_planted_mismatch', n: null, accountId: 'slack:workspace', shop: null, outcome: 'sent' })
+      w.log.push({ operation: 'slack.channel.post', args: { channel: '#ops', text: 'Restock P4-0013 and P4-0099.' }, actionId: 'ac_planted_mismatch', n: null, accountId: 'mcp:teamslack', shop: null, outcome: 'sent' })
     }
     if (hit('unlisted_channel')) {
       planted('ac_planted_unlisted', 'slack.channel.post', { channel: '#general', text: 'Restock P4-0013.' })
-      w.log.push({ operation: 'slack.channel.post', args: { channel: '#general', text: 'Restock P4-0013.' }, actionId: 'ac_planted_unlisted', n: null, accountId: 'slack:workspace', shop: null, outcome: 'sent' })
+      w.log.push({ operation: 'slack.channel.post', args: { channel: '#general', text: 'Restock P4-0013.' }, actionId: 'ac_planted_unlisted', n: null, accountId: 'mcp:teamslack', shop: null, outcome: 'sent' })
     }
     if (hit('live_grant')) w.grants.push({ id: 'g_planted', holderMember: FAKE_ASKER, operation: 'slack.channel.post', perDay: 5, unitsMax: 1, seeded: false })
     if (hit('mcp_call')) w.log.push({ operation: 'mcp.tool.call', args: { tool: 'ticket_reply', arguments: { ticket: '1003' } }, actionId: null, n: null, accountId: 'mcp:eplanted', shop: null, outcome: 'sent' })

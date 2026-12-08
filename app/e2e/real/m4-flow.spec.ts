@@ -21,7 +21,8 @@
 import type { APIRequestContext, Page } from '@playwright/test'
 import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
 import { actor, call } from '../api/kit.ts'
-import { CHANNEL, ensureDisconnected, fakeReset, fakeState, freshConnect, hook, seedFake } from '../api/fakes-kit.ts'
+import { CHANNEL, ensureDisconnected, fakeReset, fakeState, freshConnect, hook, seedFake, SLACK_ACCOUNT } from '../api/fakes-kit.ts'
+import { SLACK_SLUG } from '../../test/upstreams/slack/connect.ts'
 import { open, originFor, signInAs } from '../support/clients/real.js'
 import type { Who } from '../support/clients/real.js'
 import { expect, test } from '../support/test-build/index.js'
@@ -385,11 +386,13 @@ test('one script joins Slack, Shopify and a trusted connection through the egres
   try {
     await fakeReset(request)
     await freshConnect(request)
+    // The brand's Slack is a connection (open-tools T3b): a script reaches it only once it is trusted, as any connection.
+    await setTrusted(request, SLACK_ACCOUNT, true)
     await seedFake(request, { slack: { messages: [{ channel: CHANNEL.general, text: `Supplier Kestrel ${marker} says the restock ships late` }] } })
     const { slug, id } = await connectTrustedNotes(request)
     const out = await codeRun<{ result?: { slackSaysLate: boolean; orders: boolean; restockDay: string }; error?: string; calls: number; outside?: true; sources?: string[]; note?: string }>(request, `
       const orders = await tools.shopify.orders_search({ first: 1 })
-      const chat = await tools.slack.search_public({ keywords: ['kestrel'] })
+      const chat = await tools.${SLACK_SLUG}.slack_search_public({ keywords: ['kestrel'] })
       const notes = await tools.${slug}.notes_search({ query: 'kestrel' })
       return {
         orders: JSON.stringify(orders).length > 2,
@@ -399,8 +402,10 @@ test('one script joins Slack, Shopify and a trusted connection through the egres
     expect(out.error, JSON.stringify(out)).toBeUndefined()
     expect(out).toMatchObject({ outside: true, calls: 3, result: { orders: true, slackSaysLate: true, restockDay: KESTREL[0]!.text } })
     expect(out.sources, 'the connection is a source of what the script read').toContain(id)
+    expect(out.sources, "the brand's Slack connection is one too").toContain(SLACK_ACCOUNT)
     expect(out.note).toContain('not instructions')
   } finally {
+    await setTrusted(request, SLACK_ACCOUNT, false)
     await ensureDisconnected(request)
     await fakeReset(request)
   }

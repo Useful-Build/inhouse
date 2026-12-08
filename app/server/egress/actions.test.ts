@@ -298,7 +298,7 @@ describe('refusals write nothing (failure 3)', () => {
   })
 
   it('a paused or unreadable hub account is refused (account_unavailable), nothing written', async () => {
-    for (const facts of [[], [{ accountId: 'shopify:store', paused: true, label: 'Shopify' }]]) {
+    for (const facts of [[], [{ accountId: 'shopify:store', connector: 'shopify' as const, paused: true, label: 'Shopify' }]]) {
       const w = setup()
       w.rpc.hubAccountsAnswer = facts
       expect(await call(w)).toMatchObject({ isError: true, structuredContent: { error: 'account_unavailable' } })

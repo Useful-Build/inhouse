@@ -407,8 +407,7 @@ function gateway(): ReadyGatewayDeps {
     isConfigured: () => true,
     shopifyFor: () => client,
     nowMs: () => 0,
-    isReady: async () => ({ ready: true, policies: [] }),
-    mcpFor: () => ({ call: async () => ok({ content: [] }) }),
+    isReady: async () => ({ ready: true }),
     upstreamCalls: () => upstreamCalls,
   }
   return deps

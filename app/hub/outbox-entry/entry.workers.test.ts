@@ -7,7 +7,7 @@ import { exports } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { AccountStatus, CallerScope, ConnectGateway, HubResult, ReadGateway, ToolInfo, WriteGateway, WriteRequest } from '../index/contract'
 import { WriteResultSchema } from '../index/schemas'
-import { mintTestCode } from '../../test/upstreams/mcp/server'
+import { connectSlackByAddress, SLACK_CONNECTION } from '../testing/slack-connection'
 import { WriteGateway as WriteGatewayClass } from './entry'
 import { ConnectGateway as ConnectGatewayClass } from '../oauth/entry'
 import { shopifyWrite } from '../testing/index'
@@ -24,6 +24,13 @@ const runScope: CallerScope = { kind: 'run', runId: 'run-1', principalId: 'p-1',
 beforeEach(async () => {
   await gw.ConnectGateway.testFakes(serverScope, { op: 'reset' })
 })
+
+/** The brand's Slack connection's connect time, as its object reports it (what the outbox expects). */
+async function slackConnectedAt(): Promise<number> {
+  const s = (await env.SIGNIN.get(env.SIGNIN.idFromName(SLACK_CONNECTION)).slackStatus(SLACK_CONNECTION)) as HubResult<AccountStatus | null>
+  if (!s.ok || !s.value?.connectedAt) throw new Error('expected the Slack connection\'s connectedAt')
+  return s.value.connectedAt.ms
+}
 
 describe('WriteGateway through Worker exports (workerd)', () => {
   it('ReadGateway.listTools still returns reads only and callTool refuses writes', async () => {
@@ -120,21 +127,15 @@ describe('WriteGateway through Worker exports (workerd)', () => {
   })
 
   it('executes slack.channel.post against FakeSlackWeb through postToSlack', async () => {
-    const started = await gw.ConnectGateway.startConnect(serverScope, { accountId: 'slack:workspace', memberId: 'mem_test_0001' })
-    if (!started.ok) throw new Error(started.error.code)
-    const { code, state } = await mintTestCode(started.value.authorizeUrl)
-    const done = await gw.ConnectGateway.completeConnect(serverScope, { state, code, memberId: 'mem_test_0001', iss: null })
-    expect(done.ok).toBe(true)
-
-    const statusRes = (await env.SIGNIN.get(env.SIGNIN.idFromName('slack:workspace')).status('slack:workspace')) as HubResult<AccountStatus>
-    if (!statusRes.ok || !statusRes.value.connectedAt) throw new Error('expected slack connectedAt')
+    await connectSlackByAddress(gw.ConnectGateway, serverScope)
+    const connectedAtMs = await slackConnectedAt()
 
     const res = await gw.WriteGateway.runAction({
       actionId: 'ac_BBBBBBBBBBBBBBBBBBBBBB',
       attempt: 1,
       requestId: 'req-slack-1',
-      accountId: 'slack:workspace',
-      expect: { connectedAtMs: statusRes.value.connectedAt.ms },
+      accountId: SLACK_CONNECTION,
+      expect: { connectedAtMs },
       operation: 'slack.channel.post',
       args: { channelId: 'C0TEST0001', text: 'Tagged order #9001' },
     })
@@ -194,28 +195,23 @@ describe('WriteGateway through Worker exports (workerd)', () => {
     }
   })
 
-  it('deployable mode posts to Slack only once the Slack account is active', async () => {
+  it('deployable mode posts to Slack only once the Slack connection is signed in', async () => {
     const gate = new WriteGatewayClass(createExecutionContext(), deployableEnv())
     const post = (connectedAtMs: number, attempt: number): WriteRequest => ({
-      actionId: 'ac_EEEEEEEEEEEEEEEEEEEEEE', attempt, requestId: `req-off-slack-${attempt}`, accountId: 'slack:workspace',
+      actionId: 'ac_EEEEEEEEEEEEEEEEEEEEEE', attempt, requestId: `req-off-slack-${attempt}`, accountId: SLACK_CONNECTION,
       expect: { connectedAtMs }, operation: 'slack.channel.post', args: { channelId: 'C0TEST0001', text: 'Tagged order #9001' },
     })
-    // Not signed in: refused, nothing posted. Durable Object storage carries over between tests in this file (an earlier
-    // test signs Slack in), so sign it out first and check it isn't active: this proves the "account not active" gate,
-    // not the stale-generation one.
-    await gw.ConnectGateway.disconnect(serverScope, 'slack:workspace')
-    const before = (await env.SIGNIN.get(env.SIGNIN.idFromName('slack:workspace')).status('slack:workspace')) as HubResult<AccountStatus>
-    expect(before.ok && before.value.state).not.toBe('active')
-    expect(await gate.runAction(post(1, 1))).toMatchObject({ ok: false, error: { code: 'not_configured' }, sent: 'no' })
+    // Signed out: refused, nothing posted. Durable Object storage carries over between tests in this file (an earlier
+    // test signs Slack in), so connect it once, sign it out and check it isn't active: this proves the "not signed in"
+    // gate, not the stale-generation one.
+    await connectSlackByAddress(gw.ConnectGateway, serverScope)
+    const connectedAtMs = await slackConnectedAt()
+    expect((await gw.ConnectGateway.disconnect(serverScope, SLACK_CONNECTION)).ok).toBe(true)
+    expect(await gate.runAction(post(connectedAtMs, 1))).toMatchObject({ ok: false, error: { code: 'not_configured' }, sent: 'no' })
     expect((await fakesState()).web.posts).toEqual([])
 
-    const started = await gw.ConnectGateway.startConnect(serverScope, { accountId: 'slack:workspace', memberId: 'mem_test_0001' })
-    if (!started.ok) throw new Error(started.error.code)
-    const { code, state } = await mintTestCode(started.value.authorizeUrl)
-    expect((await gw.ConnectGateway.completeConnect(serverScope, { state, code, memberId: 'mem_test_0001', iss: null })).ok).toBe(true)
-    const statusRes = (await env.SIGNIN.get(env.SIGNIN.idFromName('slack:workspace')).status('slack:workspace')) as HubResult<AccountStatus>
-    if (!statusRes.ok || !statusRes.value.connectedAt) throw new Error('expected slack connectedAt')
-    const res = await gate.runAction(post(statusRes.value.connectedAt.ms, 2))
+    await connectSlackByAddress(gw.ConnectGateway, serverScope)
+    const res = await gate.runAction(post(await slackConnectedAt(), 2))
     expect(res).toMatchObject({ ok: true, value: { ref: expect.stringMatching(/^#ops-alerts \(\d+\.\d+\)$/) } })
     expect((await fakesState()).web.posts).toHaveLength(1)
   })

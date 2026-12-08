@@ -239,11 +239,6 @@ export class FakeMcpServer {
   asIssuer: string | null = null
   /** `notes_export` is listed from this `tools/list` call on (deterministic "added mid-test"). */
   exportAfterLists = 2
-  /**
-   * Holds each successful refresh answer, after the new token is issued, until `releaseRefreshes()` (the test-fakes
-   * hook's `holdRefresh: false`): a test sees the refresh enter, acts, then lets the provider answer.
-   */
-  holdRefresh = false
   /** Wraps each token-endpoint answer (fast-check's scheduler, in interleaving tests). */
   deliver: <T>(p: Promise<T>, label: string) => Promise<T> = p => p
   // ---- logs ----
@@ -266,7 +261,6 @@ export class FakeMcpServer {
   onChange: (() => void) | null = null
   #n = 0
   #lists = 0
-  #held: (() => void)[] = []
 
   constructor(profile: Profile, opts: { now?: () => number; rotation?: boolean } = {}) {
     this.profile = profile
@@ -292,17 +286,6 @@ export class FakeMcpServer {
     for (const s of this.sessions.values()) s.stale = true
   }
 
-  /** The refresh answers `holdRefresh` holds now. */
-  get heldRefreshes(): number {
-    return this.#held.length
-  }
-
-  /** Lets every held refresh answer go, and answers how many there were. */
-  releaseRefreshes(): number {
-    const held = this.#held.splice(0)
-    for (const release of held) release()
-    return held.length
-  }
 
   /** Counts `tools/list` from zero again, so `exportAfterLists` is measured from now (the test-fakes hook's reset). */
   restartLists(): void {
@@ -493,7 +476,6 @@ export class FakeMcpServer {
     const old = this.tokens.get(r.access)!
     const access = this.#issue(r.clientId, old.user, old.team, old.scopes)
     if (mode === 'lost') return broken()
-    if (this.holdRefresh) await new Promise<void>(release => this.#held.push(release))
     return this.deliver(Promise.resolve(this.#tokenAnswer(access)), 'refresh')
   }
 

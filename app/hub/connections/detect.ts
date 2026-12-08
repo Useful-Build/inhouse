@@ -366,7 +366,8 @@ async function signInKind(run: Run, target: URL, challenge: string | null, era: 
   const authorize = namedAddress(doc.authorization_endpoint, true)
   const token = namedAddress(doc.token_endpoint, true)
   const registration = namedAddress(doc.registration_endpoint, false)
-  const revoke = namedAddress(doc.revocation_endpoint, false)
+  // A reviewed server whose metadata names no revocation endpoint may name its own (Slack's `auth.revoke`, manifests/types.ts).
+  const revoke = namedAddress(doc.revocation_endpoint, false) ?? namedAddress(manifest?.bearerRevoke, false)
   const takesOurPage = doc.client_id_metadata_document_supported === true
   return answer(takesOurPage || registration !== null ? 'signin' : 'signin_needs_app', null, era, destinationsOf(target.href, { metadata: [resourceAddress, docAddress], issuer: issuerRaw, authorize, token, registration, revoke }))
 }

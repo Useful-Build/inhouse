@@ -12,22 +12,10 @@ import type { ConnectReturn, HubResult } from '../index/contract'
 import { err } from '../index/errors'
 import { drainPendingTestLogs, log } from '../index/log'
 import { keyRingFor } from '../crypto/keyring'
-import {
-  buildRegistry,
-  isMcpConnector,
-  kindFor,
-  mcpConnectorFor,
-  scopesFor,
-  type HubConnector,
-  type McpClient,
-  type McpConnectorModule,
-  type ReadyGatewayDeps,
-  type Registry,
-  type ShopifyReadClient,
-} from '../registry/registry'
+import { buildRegistry, scopesFor, type HubConnector, type ReadyGatewayDeps, type Registry, type ShopifyReadClient } from '../registry/registry'
 import type { ReadProvider, Upstream } from './provider'
 import type { SlackPostExpect, SlackPostRequest } from '../connectors/slack/contract'
-import { SignInCore, type McpCallRequest, type McpProvider, type QueryRequest, type SyncStore } from './core'
+import { SignInCore, type QueryRequest, type SyncStore } from './core'
 // Stage 1 M4-R1 (N35)
 import type { ConnectionBindingInput } from '../index/contract'
 import type { ConnectionCallRequest } from '../connections/call'
@@ -51,8 +39,6 @@ export function loadRegistry(env: HubEnv): Promise<Registry> {
     if (__INHOUSE_HUB_TEST__ && env.INHOUSE_TEST_BUILD === '1') {
       const { fixtureConnector } = await import('../registry/testing/fixture-connector')
       modules.push(fixtureConnector)
-      const { notesConnector } = await import('../connectors/mcp/testing/notes-connector')
-      modules.push(notesConnector)
     }
     return buildRegistry(modules)
   })().catch((e: unknown) => {
@@ -134,7 +120,7 @@ export async function envRecord(env: HubEnv): Promise<Readonly<Record<string, un
  * (SignInDeps.readProvider). None, or more than one, is a broken connector list, so it throws (never a guess).
  */
 export function readProviderOf(modules: readonly HubConnector[]): ReadProvider {
-  const found = [...new Set(modules.flatMap(c => (!isMcpConnector(c) && c.provider !== undefined ? [c.provider] : [])))]
+  const found = [...new Set(modules.flatMap(c => (c.provider !== undefined ? [c.provider] : [])))]
   if (found.length !== 1) throw new Error(`hub: the connector list carries ${found.length} read providers, not one`)
   return found[0]!
 }
@@ -142,17 +128,8 @@ export function readProviderOf(modules: readonly HubConnector[]): ReadProvider {
 /** Checked when this module loads (connectors/index.ts never imports it back, so no cycle can leave the list empty here). */
 const READ_PROVIDER = readProviderOf(connectors as readonly HubConnector[])
 
-/** Env only, synchronous over a pre-loaded env record. Client credentials: its own read provider's settings (H0's three, for Shopify; none: unconfigured). An oauth_mcp connector: its own `configure(env)`. */
-export const isConfiguredFrom = (env: HubEnv, record: Readonly<Record<string, unknown>>, connector: HubConnector): boolean =>
-  isMcpConnector(connector) ? connector.configure(record) !== null : (connector.provider?.readConfig(env) ?? null) !== null
-
-/** The OAuth provider for an account: its module and this deployment's client settings. Null when unconfigured. */
-export async function providerFor(env: HubEnv, accountId: string): Promise<McpProvider | null> {
-  const connector = mcpConnectorFor(await loadRegistry(env), accountId)
-  if (!connector) return null
-  const clientConfig = connector.configure(await envRecord(env))
-  return clientConfig ? { kind: 'oauth_mcp', connector, clientConfig } : null
-}
+/** Env only: a connector is configured when its own read provider reads its settings (H0's three, for Shopify; none: unconfigured). */
+export const isConfiguredFrom = (env: HubEnv, connector: HubConnector): boolean => (connector.provider?.readConfig(env) ?? null) !== null
 
 export const signInFor = (env: Env, accountId: string) => env.SIGNIN.get(env.SIGNIN.idFromName(accountId))
 
@@ -182,15 +159,15 @@ export function resolverFor(env: HubEnv): ResolvePublic {
  * answer is read as plain data and released (`settledAnswer`), so a tool's answer never passes one on as is.
  */
 export async function readyGatewayDeps(env: Env, testShop: string | null = null): Promise<ReadyGatewayDeps> {
-  const [registry, record] = await Promise.all([loadRegistry(env), envRecord(env)])
+  const registry = await loadRegistry(env)
   return {
     registry,
-    isConfigured: c => isConfiguredFrom(env, record, c),
+    isConfigured: c => isConfiguredFrom(env, c),
     // `testShop`: a test build's override handle (index.ts shopFor), read by its own SignIn object (signInName).
     // Every Shopify read (the read tools and code mode's shop.graphql) comes through here, so none reaches SHOPIFY_SHOP.
     shopifyFor: (c: HubConnector): ShopifyReadClient => ({
       graphql: async (document, variables, apiVersion) => {
-        const version = apiVersion ?? (isMcpConnector(c) ? undefined : c.apiVersion)
+        const version = apiVersion ?? c.apiVersion
         if (!version) return err('invalid_args', 'apiVersion')
         const query = { accountId: c.accountId, document, variables, apiVersion: version }
         if (testShop === null) return (await settledAnswer(signInFor(env, c.accountId).query(query))) as HubResult<{ data: unknown }>
@@ -199,16 +176,13 @@ export async function readyGatewayDeps(env: Env, testShop: string | null = null)
     }),
     nowMs: () => Date.now(),
     // With a test shop, a Shopify account's readiness is the test shop's own object's (#337 review): the real account's
-    // pause or state never decides a test-shop read. MCP accounts have no test shop and keep their own object.
+    // pause or state never decides a test-shop read.
     isReady: async accountId => {
-      const shopify = testShop !== null && registry.modules.some(c => c.accountId === accountId && !isMcpConnector(c))
+      const shopify = testShop !== null && registry.modules.some(c => c.accountId === accountId)
       const stub = shopify ? env.SIGNIN.get(env.SIGNIN.idFromName(signInName(accountId, testShop))) : signInFor(env, accountId)
       const r = await settledAnswer(stub.ready(accountId))
       return r.ok ? r.value : { ready: false, code: 'not_configured' }
     },
-    mcpFor: (c: McpConnectorModule): McpClient => ({
-      call: async (upstream, args) => (await settledAnswer(signInFor(env, c.accountId).mcpCall({ accountId: c.accountId, upstream, args }))) as never,
-    }),
   }
 }
 
@@ -268,8 +242,6 @@ export class SignIn extends DurableObject<Env> {
       },
       readProvider,
       scopesFor: async accountId => scopesFor(await loadRegistry(env), accountId),
-      provider: accountId => providerFor(env, accountId),
-      kindFor: async accountId => kindFor(await loadRegistry(env), accountId),
       // P5 (p5-w4)
       appOrigin: () => (env as HubEnv & { APP_ORIGIN?: unknown }).APP_ORIGIN,
       // The call's hooks, the object's operations and the address check's DNS half.
@@ -355,32 +327,30 @@ export class SignIn extends DurableObject<Env> {
   setPaused(accountId: string, paused: boolean) {
     return this.#guard(() => this.#core.setPaused(accountId, paused))
   }
-  beginConnect(req: { accountId: string; memberId: string }) {
-    return this.#guard(() => this.#core.beginConnect(req))
-  }
   completeConnect(req: { state: string; code: string; memberId: string } & Partial<ConnectReturn>) {
     return this.#guard(() => this.#core.completeConnect(req))
   }
   failConnect(req: { state: string; memberId: string } & Partial<ConnectReturn>) {
     return this.#guard(() => this.#core.failConnect(req))
   }
-  mcpCall(req: McpCallRequest) {
-    return this.#guard(() => this.#core.mcpCall(req))
-  }
   // ---- P5 (p5-w2) ----
   /** Code mode's per-run and per-day script caps (cm: keys). */
   bumpCounter(key: string, limit: number, ttlMs: number) {
     return this.#guard(() => this.#core.bumpCounter(key, limit, ttlMs))
   }
-  // ---- P5 (p5-w4): Slack delivery, the only Web API calls (section 6) ----
+  // ---- P5 (p5-w4): Slack delivery, the only Web API calls (section 6), on the brand's Slack connection (open-tools T3b) ----
   slackChannelInfo(accountId: string, channelId: string) {
-    return this.#guard(() => this.#core.slackChannelInfo(accountId, channelId))
+    return this.#forAccount(accountId, () => this.#core.slackChannelInfo(accountId, channelId))
   }
   slackChannelList(accountId: string, cursor?: string) {
-    return this.#guard(() => this.#core.slackChannelList(accountId, cursor))
+    return this.#forAccount(accountId, () => this.#core.slackChannelList(accountId, cursor))
   }
   slackPost(accountId: string, req: SlackPostRequest, expect?: SlackPostExpect) {
-    return this.#guard(() => this.#core.slackPost(accountId, req, expect))
+    return this.#forAccount(accountId, () => this.#core.slackPost(accountId, req, expect))
+  }
+  /** A Slack connection's status, null for any other connection (ConnectGateway.listAccounts, DeliveryGateway). */
+  slackStatus(accountId: string) {
+    return this.#forAccount(accountId, () => this.#core.slackStatus(accountId))
   }
   // ---- Stage 1 M4-R1: connections. Each delegates to the core; the entry methods (oauth/entry.ts) parse first. ----
   // Each answers only for this object's own account: `idFromName(accountId)` must be this object.

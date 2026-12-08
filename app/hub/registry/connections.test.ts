@@ -10,7 +10,6 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import type { CallerScope } from '../index/contract'
-import { err } from '../index/errors'
 import {
   buildRegistry, callReadyTool, CONNECTION_TOO_LARGE, listReadyTools, MAX_RESULT_BYTES,
   type ConnectionReadAnswer, type ConnectionReads, type ConnectionReadTool, type ConnectorModule, type ReadyGatewayDeps,
@@ -46,8 +45,7 @@ const deps = (connections?: ConnectionReads): ReadyGatewayDeps => ({
   isConfigured: () => true,
   shopifyFor: () => ({ graphql: async () => ({ ok: true, value: { data: null } }) }),
   nowMs: () => 0,
-  isReady: async () => ({ ready: true, policies: [] }),
-  mcpFor: () => ({ call: async () => err('not_configured') }),
+  isReady: async () => ({ ready: true }),
   ...(connections ? { connections } : {}),
 })
 

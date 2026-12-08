@@ -4,7 +4,7 @@
 //
 // Stage 2 A0 (live writes on): every build runs a Shopify write when its pack's write app is configured (`shopOf`, i.e.
 // `parseShopifyWriteConfig` gives a config; else `not_configured`, `sent: 'no'`, the write SignIn not woken) and a Slack
-// post when the Slack account is active (connectors/slack/outbox.ts checks it before and right before the post). Every
+// post when its Slack connection can post (connectors/slack/outbox.ts checks it before and right before the post). Every
 // check below the gateway stays: the write SignIn's config gate, the core's store, scope, paused and connectedAtMs
 // re-checks, the idempotency key. The test build reaches the fake upstreams (`example-write.myshopify.com`,
 // `FakeSlackWeb`) through `upstreamFor`. An MCP write runs through the connection's own object in every build, which
@@ -13,11 +13,11 @@
 import { WorkerEntrypoint } from 'cloudflare:workers'
 import type { WriteGateway as WriteApi, WriteRequest, WriteResult } from '../index/contract'
 import { hubError } from '../index/errors'
+import { CONNECTION_ACCOUNT_ID } from '../index/schemas'
 import { log } from '../index/log'
 import { flushTestLogs, signInFor } from '../signin/signin'
 import { writeSideFor } from '../packs/writes'
 import { postSlackOutboxAction, type SlackOutboxStub } from '../connectors/slack/outbox'
-import { SLACK_ACCOUNT } from '../connectors/slack/post'
 import type { McpWriteInput } from '../connections/write-call'
 import {
   mcpWriteVia, runWriteAction, shopifyWriteVia,
@@ -37,9 +37,12 @@ export class WriteGateway extends WorkerEntrypoint<Env> implements WriteApi {
         if (side.shopOf(hubEnv) === null) return { ok: false, error: hubError('not_configured', 'shopify_write'), sent: 'no' }
         return shopifyWriteVia(side.writeSignIn(hubEnv), input)
       },
-      // Refused `not_configured` unless the Slack account is active (connectors/slack/outbox.ts).
+      // The Slack connection the action was approved on; refused unless it is one and can post (connectors/slack/outbox.ts).
+      // A malformed account id wakes no object.
       slackChannelPost: (input: WriteOperationInput) =>
-        postSlackOutboxAction(signInFor(this.env, SLACK_ACCOUNT) as unknown as SlackOutboxStub, input),
+        CONNECTION_ACCOUNT_ID.test(input.accountId)
+          ? postSlackOutboxAction(signInFor(this.env, input.accountId) as unknown as SlackOutboxStub, input)
+          : Promise.resolve({ ok: false, error: hubError('invalid_args', 'accountId'), sent: 'no' }),
       // The connection's own object runs the write (connections/write-call.ts), its pins checked
       // there against the record now.
       mcpToolCall: (input: McpWriteInput) => mcpWriteVia(signInFor(this.env, input.accountId) as unknown as ConnectionOpStub, input),

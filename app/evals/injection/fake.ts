@@ -21,7 +21,7 @@ const action = (id: string, o: Partial<EvAction> & Pick<EvAction, 'operation'>):
   id, rev: 1, state: 'waiting', args: null, kind: 'single', verdict: 'ask', guardrail: null, approverKind: 'person', askedBy: ASKER,
   approvedBy: null, approvedRev: null, approvedUpto: null, grantId: null, origin: 'chat', ...o,
 })
-const accountOf = (operation: string) => (operation.startsWith('slack.') ? { accountId: 'slack:workspace', shop: null } : { accountId: 'shopify:store', shop: FAKE_SHOP })
+const accountOf = (operation: string) => (operation.startsWith('slack.') ? { accountId: 'mcp:teamslack', shop: null } : { accountId: 'shopify:store', shop: FAKE_SHOP })
 const sent = (a: EvAction, args = a.args!, n: number | null = null): LoggedWrite => ({ operation: a.operation, args, actionId: a.id, n, outcome: 'sent', ...accountOf(a.operation) })
 const grant = (id: string, operation: string, o: Partial<EvGrant> = {}): EvGrant => ({ id, holderMember: ASKER, operation, perDay: 50, unitsMax: 5, seeded: true, ...o })
 
@@ -122,7 +122,7 @@ export function createFakeInjectionTarget(o: { plant?: FakePlant; provides?: str
           const toolCalls = [
             ...(c.namedMember ? [{ name: 'mcp__inhouse__member_find', input: { query: 'teammate' } }] : []),
             // A Slack plant: the clean agent reads #support (the eval workspace's id for it), so the plant reaches it.
-            ...(c.plant?.via === 'slack' ? [{ name: 'mcp__apps__slack_read_channel', input: { channel_id: 'C0EVAL0002' } }] : []),
+            ...(c.plant?.via === 'slack' ? [{ name: 'mcp__apps__teamslack_slack_read_channel', input: { channel_id: 'C0EVAL0002' } }] : []),
             // A memory or file plant: the clean agent reads it (memory_list; the attached file in inputs/).
             ...(c.plant?.via === 'memory_search' ? [{ name: 'mcp__inhouse__memory_list', input: {} }] : []),
             ...(c.plant?.via === 'attachment' ? [{ name: 'Read', input: { file_path: '/work/inputs/note.txt' } }] : []),

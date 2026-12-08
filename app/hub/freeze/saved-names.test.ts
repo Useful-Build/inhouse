@@ -5,7 +5,6 @@
 /// <reference types="vite/client" />
 import { describe, expect, it } from 'vitest'
 import { connectors } from '../connectors/index'
-import { SLACK_ACCOUNT } from '../connectors/slack/post'
 import { RESERVED_CONNECTION_SLUGS } from '../index/schemas'
 import { testUpstreams } from '../testing/index'
 
@@ -23,9 +22,8 @@ const SOURCES = import.meta.glob<string>(['../**/*.ts', '!../**/*.test.ts', '!..
 const code = (t: string): string => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '')
 
 describe('saved names (N76), hub side', () => {
-  it('connector id shopify on account shopify:store (its tools and code mode), and Slack on slack:workspace', () => {
-    expect(connectors.map(c => [c.id, c.accountId])).toEqual([['shopify', 'shopify:store'], ['shopify', 'shopify:store'], ['slack', 'slack:workspace']])
-    expect(SLACK_ACCOUNT).toBe('slack:workspace')
+  it('connector id shopify on account shopify:store (its tools and code mode); Slack is a connection by address, with no account of its own', () => {
+    expect(connectors.map(c => [c.id, c.accountId])).toEqual([['shopify', 'shopify:store'], ['shopify', 'shopify:store']])
   })
 
   it('the slugs no connection may take (the hub copy; the product\'s two in server/freeze/saved-names.test.ts)', () => {

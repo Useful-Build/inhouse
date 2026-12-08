@@ -119,7 +119,7 @@ export const LibraryTypeSchema = z.enum([
 const LIBRARY_MAX_BYTES = 52_428_800
 const FileIdsSchema = z.array(FileIdSchema).min(1).max(100)
 // A connector account and how a connect ended. The pause and disconnect lines reuse both.
-/** The hub's account id (H0's pattern, app/hub/index/schemas.ts `ACCOUNT_ID`): `slack:workspace`, `shopify:store`. */
+/** The hub's account id (H0's pattern, app/hub/index/schemas.ts `ACCOUNT_ID`): `shopify:store`, or a connection's `mcp:<slug>`. */
 export const ConnectorAccountIdSchema = z.string().regex(/^[a-z]+(:[a-z0-9-]{1,40})?$/)
 /** `ok`, or one of the hub's closed error codes (app/hub/index/contract.ts `HubErrorCode`), never upstream text. */
 export const ConnectOutcomeSchema = z.enum([

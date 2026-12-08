@@ -82,8 +82,6 @@ export type RecipientOutcome = {
   refusal?: { reason: string; text: string }
 }
 
-const SLACK_ACCOUNT = 'slack:workspace' as const
-
 const base64url = (bytes: Uint8Array): string => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
 /** A notice id: `n_` + 128 random bits (the `notify_sends` row and its bell notice share it). */
 export const newNoticeId = (): string => `n_${base64url(crypto.getRandomValues(new Uint8Array(16)))}`
@@ -283,7 +281,7 @@ async function toSlack(c: Common, r: (id: string, target: string) => Reserve, to
     // Copied and released at once (shared/rpc-answer.ts), a backstop: an answer that carries a disposer or stubs keeps
     // its call open until released, and this sender can run inside BrandAgent. The fix is the hub's.
     answer = plainAnswer(await delivery.postNotice({ kind: 'server', job, requestId: c.ctx.requestId }, {
-      accountId: SLACK_ACCOUNT, channelId, title: n.title, text: n.text, noticeId: id, ...(n.link ? { link: n.link } : {}),
+      channelId, title: n.title, text: n.text, noticeId: id, ...(n.link ? { link: n.link } : {}),
     }))
   } catch {
     // No answer: the row stays `reserved` and nothing re-sends it (at most once).

@@ -55,7 +55,7 @@ async function setup(o: { ceiling?: boolean } = {}) {
   await person(db, OWNER, 'member')
   await person(db, ADMIN, 'admin')
   await person(db, CREATOR, 'member')
-  await account(db, 'slack:workspace', SLACK_GEN)
+  await account(db, 'mcp:teamslack', SLACK_GEN)
   if (o.ceiling ?? true) await ceiling(db, 'slack.channel.post', { enabled: true, perDayMax: 50, loweredRev: 1 })
   await db.prepare("INSERT INTO notify_channels (channel_id, name, alerts, added_by, added_at_ms) VALUES ('C0TEST0001', 'ops-alerts', 0, 'm_system', 1), ('C0TEST0002', 'general', 0, 'm_system', 1)").run()
   const chatId = `c_${uniq()}`
@@ -68,7 +68,7 @@ async function setup(o: { ceiling?: boolean } = {}) {
 async function markAlerts(channelId: string | null, actorId = ADMIN) {
   const store = notifyChannelStore({ db })
   const current = await store.list()
-  return store.save({ channels: current.channels.map(c => ({ channelId: c.channelId, name: c.name })), alertsChannelId: channelId, ifRev: current.rev }, { actorId, requestId: `req-${uniq()}`, nowMs: Date.UTC(2026, 5, 1) })
+  return store.save({ channels: current.channels.map(c => ({ channelId: c.channelId, name: c.name })), alertsChannelId: channelId, ifRev: current.rev, slackAccountId: 'mcp:teamslack' }, { actorId, requestId: `req-${uniq()}`, nowMs: Date.UTC(2026, 5, 1) })
 }
 
 const text = (r: { content: { text: string }[] }) => r.content[0]!.text
@@ -263,7 +263,7 @@ describe('a post to a listed channel follows the same rule as any Slack post (M2
   // A notice must never vanish. Each refusal that isn't about the call itself sends it to the bell instead.
   it('Slack paused at the hub (account_unavailable): the chat owner\'s bell, and the agent is told', async () => {
     const { scope } = await setup()
-    const w = wiring({ hub: [{ accountId: 'slack:workspace', paused: true, label: 'Slack' }] })
+    const w = wiring({ hub: [{ accountId: 'mcp:teamslack', connector: 'slack', paused: true, label: 'Slack' }] })
     const r = await send({ to: { channels: ['ops-alerts'] }, title: 'T', text: 'slack paused', format: 'message' }, scope, w.deps)
     expect(text(r)).toBe('#ops-alerts: sent to the bell (not Slack): Slack isn’t connected or is paused right now, so it went to the bell, not Slack.')
     expect(await actions()).toEqual([])
@@ -274,7 +274,7 @@ describe('a post to a listed channel follows the same rule as any Slack post (M2
   it('a deleted chat with Slack paused: refused chat_deleted, no bell, no card', async () => {
     const { scope } = await setup()
     await db.prepare('UPDATE chats SET deleted_at_ms = 5 WHERE id = ?').bind(scope.chatId).run()
-    const w = wiring({ hub: [{ accountId: 'slack:workspace', paused: true, label: 'Slack' }] })
+    const w = wiring({ hub: [{ accountId: 'mcp:teamslack', connector: 'slack', paused: true, label: 'Slack' }] })
     const r = await send({ to: { channels: ['ops-alerts'] }, title: 'T', text: 'deleted paused', format: 'message' }, scope, w.deps)
     expect(text(r)).toBe('#ops-alerts: refused: chat_deleted (This chat was deleted, so nothing was asked or sent.)')
     expect(await actions()).toEqual([])

@@ -51,7 +51,7 @@ const ASKER = 'm_claim_asker'
 const OTHER = 'm_claim_other'
 const CHANNEL = 'C0CLAIM0001'
 const ACCOUNT: Record<WriteOperationKey, string> = {
-  'shopify.order.tag_add': 'shopify:store', 'slack.channel.post': 'slack:workspace', 'shopify.order.tag_remove': 'shopify:store', 'shopify.draft_order.create': 'shopify:store',
+  'shopify.order.tag_add': 'shopify:store', 'slack.channel.post': 'mcp:teamslack', 'shopify.order.tag_remove': 'shopify:store', 'shopify.draft_order.create': 'shopify:store',
   'shopify.inventory.restock': 'shopify:store', 'shopify.inventory.reduce': 'shopify:store', 'shopify.refund.create': 'shopify:store',
   'mcp.tool.call': 'mcp:notes', // Stage 1 M4-W2: a connection, with no connector_accounts row (writeState)
 }
@@ -150,8 +150,8 @@ async function writeState(c: { r: Resolved; ctx: DecideCtx & { asker: Asker }; c
   await person(db, ASKER, c.ctx.asker.role)
   await person(db, OTHER, 'admin')
   for (const op of OPS) if (c.ceilings[op]) await ceiling(db, op, c.ceilings[op]!)
-  // A connection's write has no connector_accounts row (its account is the hub's), so none is written.
-  if (!c.r.accountId.startsWith('mcp:')) await account(db, c.r.accountId, c.r.accountGen)
+  // A connected tool's write has no connector_accounts row (its account is the hub's); Slack's connection has one, as Shopify.
+  if (c.r.operation !== 'mcp.tool.call') await account(db, c.r.accountId, c.r.accountGen)
   await channel(db, CHANNEL, 'claims', OTHER)
   // Both routines live (the claim checks a routine grant's routine isn't deleted).
   for (const rt of [ROUTINE_A, ROUTINE_B]) await routineRow(db, { id: rt.id, creatorId: ASKER })
@@ -446,7 +446,7 @@ describe('the mark "members can use changes" at the claim (D7, D9)', () => {
 
 describe('the claim\'s own checks (D3)', () => {
   const r: Resolved = {
-    operation: 'slack.channel.post', args: {}, accountId: 'slack:workspace', accountGen: 2_000, scope: { channelId: CHANNEL },
+    operation: 'slack.channel.post', args: {}, accountId: 'mcp:teamslack', accountGen: 2_000, scope: { channelId: CHANNEL },
     scopeKey: `channelId=${CHANNEL}`, records: 1, units: 1, effects: { money: false, customer: false, destructive: false, access: false, unreviewed: false },
     memberMay: true, payloadHash: '0'.repeat(64), policyRev: POLICY_REV,
   }

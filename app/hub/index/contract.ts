@@ -53,14 +53,12 @@ export type HubError = { code: HubErrorCode; message: string; retryAfterMs?: num
 export type HubResult<T> = { ok: true; value: T } | { ok: false; error: HubError }
 
 /**
- * Whose word a tool's data is, the hub's alone: `own` for the brand's compiled connectors (Shopify,
- * Slack), `trusted` or `untrusted` for a runtime connection (default `untrusted`; only an Admin flips it).
+ * Whose word a tool's data is, the hub's alone: `own` for the brand's compiled connectors (Shopify), `trusted` or `untrusted` for a runtime connection (default `untrusted`; only an Admin flips it).
  */
 export type ToolTrust = 'own' | 'trusted' | 'untrusted'
 
 /**
- * `source` and `trust`: the hub account the tool reads (`shopify`, `slack:workspace`,
- * `mcp:<slug>`) and the hub's word on it. The hub fills both on every listed tool; a reader takes a missing `trust` as `untrusted` (fail closed).
+ * `source` and `trust`: the hub account the tool reads (`shopify:store`, `mcp:<slug>`) and the hub's word on it. The hub fills both on every listed tool; a reader takes a missing `trust` as `untrusted` (fail closed).
  */
 export type ToolInfo = { name: string; connector: string; description: string; inputSchema: Record<string, unknown>; source?: string; trust?: ToolTrust }
 
@@ -74,12 +72,12 @@ export type AccountStatus = {
   scopes: string[]
   lastError: { code: HubErrorCode; at: Instant } | null
   paused: boolean
-  /** `mcp_runtime`: a connection by address, `mcp:<slug>`, its record version 3. */
-  kind: 'client_credentials' | 'oauth_mcp' | 'mcp_runtime'
+  /** `mcp_runtime`: a connection by address, `mcp:<slug>`, its record version 3 or 4. */
+  kind: 'client_credentials' | 'mcp_runtime'
   connectedBy: string | null
   connectedAt: Instant | null
   revokeFailedAt: Instant | null
-  /** An OAuth account whose stored grant no longer equals the requested scopes, or whose token was rejected. */
+  /** A connection whose sign-in or key must be given again (`sign_in_again`, `needs_key`). */
   needsReconnect: boolean
 }
 
@@ -153,8 +151,6 @@ export interface ServerGateway {
  * `server` on every method. Nothing here returns a token, code, verifier, client secret or upstream body.
  */
 export interface ConnectGateway {
-  /** The sign-in returns to the hub's one configured address (`CONNECT_REDIRECT_URI`), never a caller's. */
-  startConnect(scope: CallerScope, req: { accountId: string; memberId: string }): Promise<HubResult<{ authorizeUrl: string; expiresAt: Instant }>>
   /**
    * `iss`, every `iss` value the return carried, in order, or null when it carried none. Required and parsed with
    * `ConnectReturnSchema`: a missing field is refused (`invalid_args`), never read as "none". A connection's sign-in
@@ -458,8 +454,8 @@ export type NoticeLinkKind = 'approval' | 'chat' | 'today' | 'activity' | 'routi
 
 export type SlackChannel = { id: string; name: string; isMember: boolean; shared: boolean; archived: boolean; private: boolean }
 
+/** The account is the brand's Slack connection, the hub's word (connectors/slack/connection.ts): the caller names none. */
 export type PostNoticeRequest = {
-  accountId: 'slack:workspace'
   channelId: string
   /** Bounded but unescaped (the hub escapes once). */
   title: string
@@ -471,13 +467,14 @@ export type PostNoticeRequest = {
 
 /**
  * Product Worker server code only, bound as `HUB_DELIVERY`; re-exported from index.ts by an orchestrator line.
- * `scope.kind` must be `server`. A refused channel is `connect_refused` with one of `shared_channel`, `archived`,
+ * `scope.kind` must be `server`. Each runs on the brand's Slack connection (ConnectGateway.listAccounts' `slack` row);
+ * with none, `not_configured`. A refused channel is `connect_refused` with one of `shared_channel`, `archived`,
  * `not_public`, `not_member`, `not_found` after the message's `: `. Nothing here returns a token or an upstream body.
  */
 export interface DeliveryGateway {
   postNotice(scope: CallerScope, req: PostNoticeRequest): Promise<HubResult<{ ts: string }>>
-  listChannels(scope: CallerScope, req: { accountId: 'slack:workspace'; cursor?: string }): Promise<HubResult<{ channels: SlackChannel[]; nextCursor: string | null }>>
-  checkChannel(scope: CallerScope, req: { accountId: 'slack:workspace'; channelId: string }): Promise<HubResult<SlackChannel>>
+  listChannels(scope: CallerScope, req: { cursor?: string }): Promise<HubResult<{ channels: SlackChannel[]; nextCursor: string | null }>>
+  checkChannel(scope: CallerScope, req: { channelId: string }): Promise<HubResult<SlackChannel>>
 }
 
 // ---- The write entrypoint's contract ----
