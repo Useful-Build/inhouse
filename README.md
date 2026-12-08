@@ -23,7 +23,9 @@ This repo is also a case study in building with AI coding agents.
 - [Architecture](docs/architecture.md): the app, its one agent seam, the Worker, CI, previews and deploys
 - [Decision records](docs/decisions/README.md): why each piece is the way it is
 - [How this repo is built](docs/how-we-build.md): the agents, the gates and what went wrong
-- [Runbook](docs/runbook.md): incidents and rollback
+- [Runbooks](docs/runbook.md): the demo Worker, and [the backend runbook](docs/runbook-backend.md) for brand operations
+- [Roadmap](ROADMAP.md): the themes in order, and [the backlog](docs/backlog.md) of open fixes
+- [Docs index](docs/README.md): every other doc, plan and decision
 
 ## Stack
 
@@ -42,7 +44,7 @@ npm ci
 npm run dev
 ```
 
-Then open http://localhost:5173. Add `?demo` to the URL to show the demo switcher (stage, scenario and Reset demo).
+Then open http://localhost:5173. Add `?demo` to the URL to show the demo switcher (scenario, Admin or Member view, and Reset demo).
 
 ## Check it
 

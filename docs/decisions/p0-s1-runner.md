@@ -1,7 +1,7 @@
 # P0 S1: the runner on `ctx.container`, and sizing
 
 Date: 2026-11-19. Status: final. Backend plan open tests 1 and 4, plus a sizing test for a 50-person brand.
-Plan: `docs/plans/2026-11-19-backend.md`.
+Plan: `docs/history/2026-11-19-backend.md`.
 
 ## What was tested
 

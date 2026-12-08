@@ -1,5 +1,7 @@
 # Setup gaps: plan and spec
 
+> **Status (2026-12-07):** Done: built and merged in #30. What's current: [docs/README.md](../README.md).
+
 Status: approved by Wasim, 2026-11-19; implemented on fleet/setup-gaps. Revised after second opinions from Claude
 Fable 5.2 (xhigh) and GPT 6.2 Sol via Pi (xhigh).
 
@@ -103,7 +105,7 @@ the default branch.
 W2 builds in parallel and merges after W1, once its end-to-end proof has run on a real preview.
 
 ### Phase 2: worker PRs into `fleet/setup-gaps`, in parallel (start once Phase 1 is on `main` and merged into the branch)
-- PR0 orchestrator: this plan as `docs/plans/2026-11-19-setup-gaps.md`.
+- PR0 orchestrator: this plan as `docs/history/2026-11-19-setup-gaps.md`.
 - W3 sonnet-worker: fixed waits (gap 3): Clock API for the tooltip delay, a condition wait in cross-screen; a rule in
   `scripts/check-app-rules.mjs` that fails on `waitForTimeout` and `setTimeout`-based waits in `e2e/`
   (`test.setTimeout` stays allowed). Owns those two specs and the script.

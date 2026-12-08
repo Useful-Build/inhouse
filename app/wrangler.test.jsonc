@@ -21,7 +21,8 @@
 	"assets": {
 		"binding": "ASSETS",
 		"not_found_handling": "single-page-application",
-		"run_worker_first": ["/api/*", "/oauth/client.json"]
+		// As the product's (wrangler.product.jsonc says why).
+		"run_worker_first": ["/api/*", "/oauth/client.json", "/oauth/client.json/*", "/diagram-frame.js/*"]
 	},
 	"d1_databases": [
 		{

@@ -839,6 +839,16 @@ export const memberFor = (data: AgentData, who: string, me: string) => {
     ?? members.find(m => who.startsWith(m.name) || who.split(/\s+/)[0] === m.name.split(' ')[0])
 }
 
+/**
+ * The name an avatar draws its initials from. The signed-in person is known by id from the first read of who they are, but
+ * the members list comes later (a slow reload): until it is in, their id must not be drawn as if it were a name.
+ */
+export const avatarName = (data: AgentData, who: string, me: string): string => {
+  const m = memberFor(data, who, me)
+  if (m) return m.id === data.meta.currentUser.id ? me : m.name
+  return who === data.meta.currentUser.id ? me : who
+}
+
 /** A member's photo: what they uploaded, else the sample photo. Null when they removed it or have none. */
 export const photoOf = (data: AgentData, id: string): string | null =>
   data.people.members.find(m => m.id === id)?.photo || null

@@ -1,0 +1,65 @@
+// The product Worker's answer under the two paths Access opens without a sign-in, the client ID page and the diagram
+// frame's script. An Access path covers its sub-paths, so whatever answers there answers past Access. Ways it could fail:
+//  1. a sub-path falls to the assets binding, whose single-page fallback answers the app's page;
+//  2. the 404 drops the security headers;
+//  3. the open paths themselves stop answering: the client ID page stops being route 170's document, or the script
+//     stops coming from the assets binding;
+//  4. a near path that is not under an open path (a sibling with the same prefix) is caught as one.
+// That `run_worker_first` sends these sub-paths here at all is the configs' (scripts/check-product-config.test.mjs)
+// and the test build's (e2e/api/connect-signin.spec.ts).
+import { env } from 'cloudflare:workers'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import worker from './index.ts'
+
+const BRAND = 'https://brand.example.com'
+const CONFIG = JSON.stringify({ teamDomain: 'https://example-team.cloudflareaccess.com', origin: BRAND, aud: 'a1'.repeat(32), serviceTokens: {} })
+const ASSET_BODY = 'the assets binding answered'
+
+function serve(path: string, init: RequestInit = {}) {
+  const assets = vi.fn(async () => new Response(ASSET_BODY))
+  const e = { ...env, INHOUSE_ACCESS: CONFIG, ASSETS: { fetch: assets } } as unknown as Env
+  return { assets, res: worker.fetch(new Request(`${BRAND}${path}`, init) as never, e, {} as ExecutionContext) }
+}
+afterEach(() => { vi.restoreAllMocks() })
+
+describe('under an open path', () => {
+  const UNDER = [
+    '/oauth/client.json/', '/oauth/client.json/x', '/oauth/client.json/x/y', '/oauth/client.json//', '/oauth/client.json/index.html',
+    '/diagram-frame.js/', '/diagram-frame.js/x', '/diagram-frame.js/x/y', '/diagram-frame.js//', '/diagram-frame.js/index.html',
+  ]
+  it('answers an empty 404 with the security headers for every method, never the assets binding', async () => {
+    for (const path of UNDER) {
+      for (const method of ['GET', 'HEAD', 'POST', 'OPTIONS']) {
+        const { assets, res } = serve(path, { method, ...(method === 'POST' ? { body: '{}' } : {}) })
+        const r = await res
+        expect(r.status, `${method} ${path}`).toBe(404)
+        expect(await r.text(), `${method} ${path}`).toBe('')
+        expect(r.headers.get('X-Content-Type-Options'), `${method} ${path}`).toBe('nosniff')
+        expect(r.headers.get('Content-Security-Policy'), `${method} ${path}`).toContain("frame-ancestors 'none'")
+        expect(assets, `${method} ${path}`).not.toHaveBeenCalled()
+      }
+    }
+  })
+  it('a query changes nothing', async () => {
+    const r = await serve('/diagram-frame.js/x?y=1').res
+    expect(r.status).toBe(404)
+  })
+})
+
+describe('the open paths themselves, and their neighbours', () => {
+  it('the client ID page is still route 170\'s document', async () => {
+    const { assets, res } = serve('/oauth/client.json')
+    const r = await res
+    expect(r.status).toBe(200)
+    expect(((await r.json()) as { client_id: string }).client_id).toBe(`${BRAND}/oauth/client.json`)
+    expect(assets).not.toHaveBeenCalled()
+  })
+  it('the diagram frame\'s script, and paths beside the open paths, go to the assets binding', async () => {
+    for (const path of ['/diagram-frame.js', '/diagram-frame.js?d=1', '/diagram-frame.jsx', '/diagram-frame.js.map', '/oauth/client.jsonx', '/oauth/x']) {
+      const { assets, res } = serve(path)
+      const r = await res
+      expect(await r.text(), path).toBe(ASSET_BODY)
+      expect(assets, path).toHaveBeenCalledTimes(1)
+    }
+  })
+})

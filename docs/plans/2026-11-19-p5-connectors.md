@@ -1,7 +1,9 @@
 # P5: connectors (`fleet/connectors`)
 
+> **Status (2026-12-07):** Done: built and merged in #380. It stays at this path because a ship spec cites it. What's current: [docs/README.md](../README.md).
+
 Status: locked and approved by Wasim, 2026-11-19. Phase plan under the backend plan
-(`docs/plans/2026-11-19-backend.md`). Common rules are in its "Phase schedule (waves)" section. P0 record:
+(`docs/history/2026-11-19-backend.md`). Common rules are in its "Phase schedule (waves)" section. P0 record:
 [S4](../decisions/p0-s4-connector-hub.md).
 
 Progress: tracked in the backend plan's "Implementation progress" section, entry P5. Read it before you start

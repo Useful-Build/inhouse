@@ -31,7 +31,8 @@ import { statusText } from './chat/status'
 import { NOTICE } from '../../shared/contract/chat-codes'
 import { ChatList } from './chat/ChatList'
 import { copyText } from './chat/copy'
-import { threadMarkers } from './chat/markers'
+import { pendingModelMarker, threadMarkers, type ThreadMarker as ThreadMarkerData } from './chat/markers'
+import { DiagramsBeforeContext, diagramsBefore } from './chat/diagram-numbers'
 import { fmtMarkerTime } from '@/lib/format'
 import { display, nowOf } from '../state/display'
 import { JumpToLatest, LongText, NoteMarker, ThreadLog, ThreadMarker, ThreadRow, ThreadScroller, ThreadViewport, UserTurn } from '../ui/agent/thread'
@@ -213,12 +214,16 @@ function Thread() {
   // The newest question: a new ask pins it near the top while its answer grows under it.
   const newestQuestion = msgs.findLast(m => m.role === 'user')?.id
   const markers = useMemo(() => threadMarkers(msgs, display()), [msgs])
-  const marks = (id: string) => markers.get(id)?.map(k => {
+  const marker = (k: ThreadMarkerData) => {
     if (k.kind === 'time') return <ThreadMarker key="time" kind="time">{fmtMarkerTime(k.at, nowOf(), display())}</ThreadMarker>
     // A model the Models list doesn't name (retired, or a raw id) gets no marker: a raw model id is never shown.
     const label = ctx.data.models.find(x => x.id === k.model)?.label
     return label ? <ThreadMarker key="model" kind="model">Switched to {label}</ThreadMarker> : null
-  })
+  }
+  const marks = (id: string) => markers.get(id)?.map(marker)
+  // The turn waiting for its first part already says which model it runs on: the same marker its first part would bring.
+  const pendingMark = pendingModelMarker(msgs, view?.live ? view.turns[view.live]?.model : undefined)
+  const diagrams = useMemo(() => diagramsBefore(msgs), [msgs])
 
   // The tools the agent can read now: not paused, not disconnected, none on day one.
   const connected = readingTools(ctx).map(k => toolDetail(ctx.data, k).name)
@@ -430,6 +435,7 @@ function Thread() {
                 </div>
               )}
               {/* The conversation as a log, so screen readers hear each new answer once (not every thinking step). */}
+              <DiagramsBeforeContext value={diagrams}>
               <ThreadLog aria-busy={revealing.size > 0 || undefined} className="pb-14">
               {blocks.map((b, k) => {
                 const mt = k === 0 ? 'mt-2' : b.kind === 'event' ? 'mt-3.5' : 'mt-5.5'
@@ -564,10 +570,12 @@ function Thread() {
                 // The turn the person waits for, a row of the log from Send: its parts fill this same row. Inside the
                 // log's box, so it sits under the new question and not under Message Scroller's spacer.
                 <ThreadRow key={pendingKey} id={pendingKey} data-pending-turn className={`group/msg relative flex flex-col ${blocks.length === 0 ? 'mt-2' : 'mt-5.5'}`}>
+                  {pendingMark && marker(pendingMark)}
                   {thinkingText !== '' && <StatusLine text={thinkingText} steps={view?.liveSteps} />}
                 </ThreadRow>,
               ])}
               </ThreadLog>
+              </DiagramsBeforeContext>
             </div>
           </ThreadViewport>
           <JumpToLatest focusAfter={() => document.querySelector<HTMLElement>('[data-composer] textarea')} />

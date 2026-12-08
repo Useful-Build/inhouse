@@ -72,3 +72,20 @@ export function endsInOpenFence(text: string): boolean {
 
 /** The fence language that draws a diagram. */
 export const DIAGRAM_LANGUAGE = 'mermaid'
+
+/** How many diagram fences the text holds, read the same way `endsInOpenFence` reads fences (an unclosed one counts: it is a diagram once it closes). */
+export function countDiagrams(text: string): number {
+  let open: { char: string; length: number } | null = null
+  let n = 0
+  for (const line of text.split('\n')) {
+    const m = /^[ \t>]*(`{3,}|~{3,})(.*)$/.exec(line)
+    if (!m) continue
+    const char = m[1][0], length = m[1].length
+    if (!open) {
+      if (char === '`' && m[2].includes('`')) continue
+      open = { char, length }
+      if (m[2].trim().split(/\s+/)[0] === DIAGRAM_LANGUAGE) n++
+    } else if (char === open.char && length >= open.length && m[2].trim() === '') open = null
+  }
+  return n
+}

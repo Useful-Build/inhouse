@@ -15,7 +15,9 @@ The repo keeps 5 core markdown files in the root so any model or cloud runner lo
 - **[VERIFY.md](../VERIFY.md)** says how to boot, seed, drive, test, and run targeted live QA on the app.
 - **[DESIGN.md](../DESIGN.md)** defines the design bar, `ui-base` ownership, hard token rules, dark mode, and UI copy voice.
 - **[FEATURE_MAP.md](../FEATURE_MAP.md)** lists what each screen does, as a path, selector, expected result, and `Covered:` specs, with a `Gaps` section at the top. An agent changing a screen reads its entry and updates it in the same PR.
-- **Plans** in [docs/plans/](plans/) are approved before big multi-phase work starts. Each one has decisions, ownership, and an acceptance checklist.
+- **[ROADMAP.md](../ROADMAP.md)** lists the themes in order, each marked Now, Next, Later or Done. When a plan's build lands, the same PR (or the docs PR right after it) marks its theme Done, with links to the plan and the merge PR, and updates `FEATURE_MAP.md`.
+- **[docs/backlog.md](backlog.md)** is the one list of open fixes, bugs and deferred review findings. A finding a PR doesn't fix goes there, never only in a gitignored note.
+- **Plans** in [docs/plans/](plans/) are approved before big multi-phase work starts. Each one has decisions, ownership, and an acceptance checklist. Finished plans move to [docs/history/](history/). [docs/README.md](README.md) indexes the rest.
 
 ## The change loop
 
@@ -23,11 +25,11 @@ The repo keeps 5 core markdown files in the root so any model or cloud runner lo
 2. **Each commit says how it was verified.** The last paragraph of the commit message holds only trailers, and one of
    them is `Verified:`, for example `Verified: tsc, lint, unit locally; e2e and visual in CI`. The `pr-gates` check fails a
    commit without it.
-3. **CI runs everything.** Type check, lint, property tests, build and every default Playwright project (the frozen phone projects run only with `PHONE=1`, decision 0031), on every PR into `main`. A PR that
+3. **CI runs everything.** Type check, lint, unit and property tests, builds, the default Playwright projects, the product project and the test-build specs (the frozen phone projects run only with `PHONE=1`, decision 0031), on every PR into `main`. A PR that
    changes an existing check (a spec, a baseline, a lint rule, a workflow) is flagged, and its description has to say
    why. A check is never loosened to make a change pass.
-4. **Targeted live QA and reviews by lane.** Every user-facing or agent-behavior PR gets targeted live QA on the PR before merge (`VERIFY.md`). Reviews scale by lane (`REVIEW.md`, always read from `main`): Low-risk PRs need CI + self-check only; Normal PRs get 1 fresh-context Opus 5.5 (high) review; High (Lane 3) PRs get Fable 5.2 (high) + Gemini 4 Neon (high); only Lane 4 items (the referee, the rules, secrets and trust boundaries, money and irreversible steps, the plan) need Wasim's OK ([0028](decisions/0028-merge-lanes-and-merge-queue.md)).
-5. **Merge and deploy.** When CI and reviews are clean, auto-merge puts the PR in `main`'s merge queue, which tests it on top of `main` and the PRs ahead of it, squash-merges it, and `deploy.yml` ships it.
+4. **Targeted live QA and reviews by lane.** Every user-facing or agent-behavior PR gets targeted live QA on the PR before merge (`VERIFY.md`). Reviews scale by lane (`REVIEW.md`, always read from `main`): Low-risk PRs need CI + self-check only; Normal PRs get 1 fresh-context Opus 5.5 (high) review; High (Lane 3) PRs get the reviewers for the builder's model ([0029](decisions/0029-reviewers-by-builder-model.md)); only Lane 4 items (the referee, the rules, secrets and trust boundaries, money and irreversible steps, the plan) need Wasim's OK ([0028](decisions/0028-merge-lanes-and-merge-queue.md)).
+5. **Merge and deploy.** When CI and reviews are clean, auto-merge puts the PR in `main`'s merge queue, which tests it on top of `main` and the PRs ahead of it, squash-merges it, and `deploy.yml` ships the demo. Brand releases run from the private ops repo.
 
 ## Integration branches and milestone releases
 
@@ -47,7 +49,7 @@ The final PR from `fleet/<topic>` into `main` goes through the ship gate
 5. Auto-merge is armed with `--match-head-commit <sha>` and the queue squash-merges it. The squash message ends in a
    `Verified:` trailer.
 
-The setup project ([plan](plans/2026-11-19-setup-gaps.md), PR #30) was the first to land this way.
+The setup project ([plan](history/2026-11-19-setup-gaps.md), PR #30) was the first to land this way.
 
 ## What we learned
 
@@ -81,5 +83,6 @@ Each of these is in the PR history.
 
 - [Architecture](architecture.md): the app, the Worker, CI, previews and deploys.
 - [Decision records](decisions/README.md): why each piece is the way it is.
-- [Runbook](runbook.md): what to do when production breaks.
+- [Runbooks](runbook.md): the demo Worker, and [the backend runbook](runbook-backend.md) for brand operations.
+- [Docs index](README.md): everything else, including the roadmap and the backlog.
 - [docs/history/](history/): finished trackers, kept as they were.

@@ -1,6 +1,6 @@
 # P0 S5: memory recall and tool choice
 
-Date: 2026-11-19. Status: final. Backend plan open test 3. Plan: `docs/plans/2026-11-19-backend.md`.
+Date: 2026-11-19. Status: final. Backend plan open test 3. Plan: `docs/history/2026-11-19-backend.md`.
 
 **This is a Sonnet 5.5 baseline, not the product model choice.** The product model is chosen at the end of P3.
 

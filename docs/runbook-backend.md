@@ -45,8 +45,14 @@ by hand. A cancelled queued turn doesn't come back.
 3. Revoke the old key in the Anthropic console only after step 4 passes.
 4. Verify: send one chat message and one routine run. Both answer, and the run's usage shows on the new key.
 
-**Hub key (`HUB_TOKEN_KEYS`).** Follow AGENTS.md, "Hub key rotation". Don't remove the old key until
-`ServerGateway.status` shows the new `kid` for every account.
+**Hub key (`HUB_TOKEN_KEYS`).** Rotate the connector hub's token encryption keys without downtime:
+
+1. Add the new key to `keys` in `HUB_TOKEN_KEYS`, keeping `current` unchanged. Set it with `wrangler secret put HUB_TOKEN_KEYS` (through a secret card; this deploys a new version).
+2. Update `current` to the new `kid` and put again. New envelopes seal under the new key while old envelopes still decrypt.
+3. Wait for scheduled refreshes to re-seal existing records (Shopify refreshes about every 12 h; reads also re-seal lazily), or call `ServerGateway.reencrypt(scope, accountId)` per account. Connections by address (`mcp:<slug>`) are never refreshed into a new key: call `ServerGateway.reencryptConnections(scope)`, which walks the connections index and answers each connection's `kid` (or its error code).
+4. Once `ServerGateway.status` shows the new `kid` for every account, and `reencryptConnections` shows it for every connection, remove the old key from `keys` and put again.
+
+Removing a key still in use marks that record `key_unavailable`: a client-credentials account discards it and re-grants (`signin_key_missing`); an OAuth account requires a reconnect.
 
 **Tool tokens** (the steps for Shopify's reconnect and Slack are to confirm in the rehearsal; no code here defines them).
 Shopify: a client credentials account refreshes its own token (about every 12 hours). To replace the
@@ -295,15 +301,17 @@ sandbox config check refuses the eval hub. Every generated hub config (sandbox a
 
 **When.** A release broke something that isn't a data problem.
 
-**Steps.** Follow [runbook.md](runbook.md), "Roll back": find the last good Worker version id and run the `deploy`
-workflow with `rollback_to` set to it. A rollback doesn't undo a migration. If the bad release added one, check the
+**Steps.** A brand's Worker and hub are released only from the private ops repo (`house-release.yml` for the house),
+never by this repo's `deploy.yml`, which ships the demo site alone. No workflow rolls a brand back yet: through the ops
+repo, note the current Worker and hub version ids, then run `wrangler rollback <version-id>` on the product Worker (and
+on the hub only when the bad release changed it). A rollback doesn't undo a migration. If the bad release added one, check the
 release notes before you roll back: an older Worker on a newer schema is only safe when the migration was additive.
 If it wasn't, restore instead. The connector hub can't roll back across its `v2` migration (see "Release the connector
 hub" above).
 
-**Verify.** `wrangler deployments list` shows the old version at 100%. The workflow's live smoke passes. A chat message
-works.
+**Verify.** `wrangler deployments list` shows the old version at 100%. The ops repo's `house-health.yml` passes when
+dispatched. A chat message works.
 
-**Roll back.** Run the same workflow with the newer version id.
+**Roll back.** Run `wrangler rollback` again with the newer version id, or release `main` again.
 
 **Rehearsal record.** Date: ___ Deployment: ___ Who: ___ Result: ___

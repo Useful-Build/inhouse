@@ -12,7 +12,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { agent } from '../agent'
 import { pickPhoto } from './photo'
-import { initials, memberFor, photoOf, userName } from '../state/derive'
+import { avatarName, initials, memberFor, photoOf, userName } from '../state/derive'
 import { useAgentData, useAgentState, useUi } from '../state/store'
 import { Icon as BaseIcon } from '@/components/ui/icon'
 import { ICON_NAMES, type IconName } from './icon-manifest'
@@ -125,7 +125,7 @@ export function Avatar({ who, size = 24, fontSize = Math.round(size * 0.42), css
   const m = memberFor(data, who, me)
   // The members list may not be read yet, so the signed-in person's own photo also comes from `me()`.
   const photo = pickPhoto(m ? photoOf(data, m.id) : null, !!m && m.id === data.meta.currentUser.id, agent.me()?.photoUrl)
-  const name = m ? (m.id === data.meta.currentUser.id ? me : m.name) : who
+  const name = avatarName(data, who, me)
   return (
     <UiAvatar aria-hidden="true" className={cn(photo && 'after:absolute after:inset-0 after:rounded-full after:inset-ring after:inset-ring-input')}
       style={{ width: size, height: size, fontSize }}>

@@ -16,5 +16,5 @@ their own platform choices. The contract findings (A-1 to A-10) are recorded for
 
 ## Consequences
 
-The backend plan (`docs/plans/2026-11-19-backend.md`) came next. Its decisions use the prefix `BD` and become
+The backend plan (`docs/history/2026-11-19-backend.md`) came next. Its decisions use the prefix `BD` and become
 records here as its phases land.

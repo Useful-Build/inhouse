@@ -387,3 +387,15 @@ describe('the starting turn and the status line (U-01)', () => {
     }))
   })
 })
+
+describe('the model a turn starts on', () => {
+  test('is on the turn from its start, before any part arrives', () => {
+    const v = run(queued, { type: 'turn.started', turnId: T, model: 'opus' })
+    expect(v.live).toBe(T)
+    expect(v.turns[T].model).toBe('opus')
+    expect(v.messages.some(m => m.role === 'agent')).toBe(false)
+  })
+  test('a queued turn has none yet', () => {
+    expect(run(queued).turns[T].model).toBeUndefined()
+  })
+})

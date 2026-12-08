@@ -1,8 +1,10 @@
 # P6a: memory and skills (`fleet/memory-skills`)
 
+> **Status (2026-12-07):** Done: built and merged in #372. It stays at this path because code comments cite it. What's current: [docs/README.md](../README.md).
+
 Status: draft for Wasim's approval, 2026-11-22. Cut from P6 by the master plan ([`2026-11-22-master-plan.md`](../history/2026-11-22-master-plan.md), landed in #322; Part 1,
 line B item 3; Wasim's decisions 1 and 2 of 2026-11-22). The rest of P6 is P6b, parked until the first client:
-[`2026-11-19-p6-act.md`](2026-11-19-p6-act.md). Common rules are in the backend plan's "Phase schedule (waves)".
+[`2026-11-19-p6-act.md`](../history/2026-11-19-p6-act.md). Common rules are in the backend plan's "Phase schedule (waves)".
 
 Progress: tracked in the backend plan's "Implementation progress" section, entry P6a. Read it before you start and
 update it before you stop.
