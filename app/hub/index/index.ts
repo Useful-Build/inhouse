@@ -130,9 +130,11 @@ export class ReadGateway extends WorkerEntrypoint<Env> implements ReadApi {
 export class ServerGateway extends WorkerEntrypoint<Env> implements ServerApi {
   async status(scope: CallerScope, accountId: string): Promise<HubResult<AccountStatus>> {
     return guarded(this.env, async () => {
-      if (!CallerScopeSchema.safeParse(scope).success) return err('invalid_args', 'scope')
+      const parsed = CallerScopeSchema.safeParse(scope)
+      if (!parsed.success) return err('invalid_args', 'scope')
       if (!AccountIdSchema.safeParse(accountId).success) return err('invalid_args', 'accountId')
-      return (await settledAnswer(signInFor(this.env, accountId).status(accountId))) as HubResult<AccountStatus>
+      // A personal connection's status only to its owner (the scope's acting member).
+      return (await settledAnswer(signInFor(this.env, accountId).status(accountId, parsed.data.actingMemberId))) as HubResult<AccountStatus>
     })
   }
 

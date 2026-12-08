@@ -332,8 +332,11 @@ async function toolStatements(c: HubConnection, stored: readonly ToolRow[], at: 
         stamp: at.stamp,
       }))
       if (change !== 'new' && (t.mode === 'read' || t.mode === 'write' || t.mode === 'ask')) {
+        // A personal connection's change is its owner's alone: no other Admin can open it (route 70 hides it), so their
+        // link would lead nowhere.
+        const to = c.owner !== null ? { audience: 'member' as const, audienceMemberId: c.owner } : { audience: 'admins' as const }
         out.push(guardedNotice({
-          id: await noticeIdOf(c, t.name, t.defHash, change), audience: 'admins', template: 'connection_tool_changed', fields: {},
+          id: await noticeIdOf(c, t.name, t.defHash, change), ...to, template: 'connection_tool_changed', fields: {},
           icon: 'alert', link: { to: 'tool', key: c.accountId }, atMs: at.nowMs,
         }, c.accountId, at.stamp, said))
       }

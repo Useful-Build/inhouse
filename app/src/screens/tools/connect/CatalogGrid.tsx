@@ -4,8 +4,10 @@
 import { SEES_AS_ONE_LINE } from '../../../../shared/catalog'
 import type { CatalogEntry } from '../../../../shared/catalog'
 import { Button, CardGrid, LogoTile, SectionHeader } from '../../../ui'
+import type { WhoUses } from './flow'
 
-export function CatalogGrid({ entries, busy, onConnect }: { entries: readonly CatalogEntry[]; busy: boolean; onConnect: (e: CatalogEntry) => void }) {
+/** `who`: the page's Who uses it pick. A tool that sees as one sign-in warns only when the whole brand would use it. */
+export function CatalogGrid({ entries, busy, onConnect, who }: { entries: readonly CatalogEntry[]; busy: boolean; onConnect: (e: CatalogEntry) => void; who: WhoUses }) {
   if (entries.length === 0) return null
   return (
     <section aria-labelledby="catalog-title" className="mt-6">
@@ -17,7 +19,7 @@ export function CatalogGrid({ entries, busy, onConnect }: { entries: readonly Ca
             <div className="min-w-0 flex-1">
               <div className="text-md font-strong">{e.name}</div>
               <div className="text-sm text-pretty text-muted-foreground">{e.line}</div>
-              {e.seesAsOne && <div className="mt-0.5 text-sm text-pretty text-warning-text">{SEES_AS_ONE_LINE}</div>}
+              {e.seesAsOne && who === 'everyone' && <div className="mt-0.5 text-sm text-pretty text-warning-text">{SEES_AS_ONE_LINE}</div>}
             </div>
             <Button variant="outline" disabled={busy} aria-label={`Connect ${e.name}`} onClick={() => onConnect(e)} className="flex-none">Connect</Button>
           </div>

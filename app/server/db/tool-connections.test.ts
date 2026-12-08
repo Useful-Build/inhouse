@@ -245,6 +245,24 @@ describe('a sync of one connection (`only`, routes 169 and 164)', () => {
     expect(await sync(moved)).toMatchObject({ ok: true, writes: 0 })
     expect((await counts(since)).lines).toEqual(['connection.tool_changed'])
   })
+
+  it('a personal connection\'s tool change is told to its owner alone; everyone\'s to the Admins', async () => {
+    const [mine, team] = [slug(), slug()]
+    const moved = (s: string, owner: string | null) => [
+      conn(s, { state: 'live', owner, tools: [tool('t1', 'read')] }),
+      conn(s, { state: 'live', owner, policyRev: 2, tools: [tool('t1', 'read', { defHash: 'e'.repeat(64), hidden: 'changed' })] }),
+    ] as const
+    for (const [s, owner] of [[mine, adminId], [team, null]] as const) {
+      const [before, after] = moved(s, owner)
+      await sync({ ok: true, value: [before] }, { only: `mcp:${s}` })
+      await sync({ ok: true, value: [after] }, { only: `mcp:${s}` })
+    }
+    const told = async (s: string) => (await db.prepare(
+      "SELECT audience, audience_member_id FROM notices WHERE template = 'connection_tool_changed' AND link_json LIKE ?",
+    ).bind(`%mcp:${s}%`).all()).results
+    expect(await told(mine)).toEqual([{ audience: 'member', audience_member_id: adminId }])
+    expect(await told(team)).toEqual([{ audience: 'admins', audience_member_id: null }])
+  })
 })
 
 describe('tombstones (failure 3)', () => {

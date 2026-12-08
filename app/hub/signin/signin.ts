@@ -305,14 +305,14 @@ export class SignIn extends DurableObject<Env> {
     })
   }
   /** H0's fields plus P5's (paused, kind, connectedBy, connectedAt, revokeFailedAt, needsReconnect). */
-  status(accountId: string) {
-    return this.#guard(() => this.#core.accountStatus(accountId))
+  status(accountId: string, as?: string) {
+    return this.#guard(() => this.#core.accountStatus(accountId, as))
   }
   reencrypt(accountId: string) {
     return this.#guard(() => this.#core.reencrypt(accountId))
   }
-  disconnect(accountId: string) {
-    return this.#guard(() => this.#core.disconnect(accountId))
+  disconnect(accountId: string, as?: string) {
+    return this.#guard(() => this.#core.disconnect(accountId, as))
   }
   putPending(key: string, data: unknown, ttlMs: number) {
     return this.#guard(() => this.#core.putPending(key, data, ttlMs))
@@ -324,8 +324,8 @@ export class SignIn extends DurableObject<Env> {
   ready(accountId: string) {
     return this.#guard(() => this.#core.ready(accountId))
   }
-  setPaused(accountId: string, paused: boolean) {
-    return this.#guard(() => this.#core.setPaused(accountId, paused))
+  setPaused(accountId: string, paused: boolean, as?: string) {
+    return this.#guard(() => this.#core.setPaused(accountId, paused, as))
   }
   completeConnect(req: { state: string; code: string; memberId: string } & Partial<ConnectReturn>) {
     return this.#guard(() => this.#core.completeConnect(req))

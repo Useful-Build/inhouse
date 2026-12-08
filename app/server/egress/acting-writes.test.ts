@@ -50,7 +50,7 @@ beforeEach(async () => {
   await copiedConnection(db, 'mcp:notes')
 })
 
-describe('whose write tools the hub is asked for (failure 1)', () => {
+describe('whose write tools the hub is asked for', () => {
   it('a chat lists and calls as its owner; a routine run with no team routine behind it as no one', async () => {
     const chat = setup(ASKER)
     await chat.list()
@@ -63,7 +63,7 @@ describe('whose write tools the hub is asked for (failure 1)', () => {
   })
 })
 
-describe('the write goes out as its asker (failure 2)', () => {
+describe('the write goes out as its asker', () => {
   it('approved by an Admin, sent with the asker as the acting member, never the approver', async () => {
     const w = setup(ASKER)
     const id = ((await w.call()).structuredContent as Record<string, unknown>).approval_id as string

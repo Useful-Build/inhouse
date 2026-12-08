@@ -259,10 +259,10 @@ export class SignInCoreConnections extends SignInCoreRecord {
     }
   }
 
-  /** Disconnect (route 72) on a connection: every credential dropped, a new generation, back to waiting for one. */
-  protected async disconnectConnection(accountId: string): Promise<HubResult<{ generation: number; revoked: boolean }>> {
+  /** Disconnect (route 72) on a connection: every credential dropped, a new generation, back to waiting for one. Only its owner's, for a personal one. */
+  protected async disconnectConnection(accountId: string, as?: string): Promise<HubResult<{ generation: number; revoked: boolean }>> {
     const r = this.#connection(accountId)
-    if (!r) return err('unknown_tool')
+    if (!r || !mayUse(r, as)) return err('unknown_tool')
     const captured = { key: r.key, client: r.client, token: r.token, refresh: r.refresh }
     const next = withoutCredential(r)
     this.#putConnection(next)
@@ -270,10 +270,10 @@ export class SignInCoreConnections extends SignInCoreRecord {
     return ok({ generation: next.generation, revoked: held ? await this.#revokeCaptured(accountId, r, captured) : true })
   }
 
-  /** Pause (route 71) on a connection: a policy change, so `policyRev` rises and any call in flight stops. */
-  protected async pauseConnection(accountId: string, paused: boolean): Promise<HubResult<{ paused: boolean }>> {
+  /** Pause (route 71) on a connection: a policy change, so `policyRev` rises and any call in flight stops. Only its owner's, for a personal one. */
+  protected async pauseConnection(accountId: string, paused: boolean, as?: string): Promise<HubResult<{ paused: boolean }>> {
     const r = this.#connection(accountId)
-    if (!r) return err('unknown_tool')
+    if (!r || !mayUse(r, as)) return err('unknown_tool')
     const next = withPolicy(r, { paused })
     if (next !== r) this.#putConnection(next)
     return ok({ paused })
@@ -309,6 +309,12 @@ export class SignInCoreConnections extends SignInCoreRecord {
     const envelopes = after ? [after.key, after.client, after.token, after.refresh] : []
     const stale = envelopes.find(e => e && e.kid !== ring.ring.current)
     return ok({ kid: stale?.kid ?? ring.ring.current, changed })
+  }
+
+  /** A personal connection someone other than `as` asked about: answered as if it weren't there. */
+  protected connectionHiddenFrom(accountId: string, as: string | undefined): boolean {
+    const r = this.#connection(accountId)
+    return r !== null && !mayUse(r, as)
   }
 
   /** A connection's AccountStatus: its state in H0's four words, and `kind: 'mcp_runtime'`. */

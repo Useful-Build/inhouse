@@ -162,9 +162,6 @@ export function ConnectTool() {
     finally { if (alive.current) setBusy(b => (b === 'detect' ? null : b)) }
   }
 
-  /** Only me, unless the address is a catalog tool's: those are the brand's, whoever connects them (the grid says so). */
-  const personalFor = (url: string) => who === 'me' && catalogEntryFor(url) === null
-
   /** Prepares the connection from what was found: the binding is the destinations detect read, the settings a known server's. Null when refused (told). */
   async function prepare(found: { url: string; detect: DetectAnswer }, nm: string, ab: string, kind: Found): Promise<ConnectionDetail | null> {
     const settings = settingsFor(found.detect.destinations.mcp)
@@ -176,7 +173,7 @@ export function ConnectTool() {
       : { transport: 'https', path: kind === 'open' ? 'none' : kind === 'key' ? 'key' : 'signin', destinations: found.detect.destinations, ...(kind === 'key' ? { key: { header: place.header.trim(), prefix: place.prefix } } : {}), settings }
     setBusy('prepare')
     try {
-      const c = await agent.connections.prepare({ slug, name: nm.trim(), about: ab.trim(), binding, ...(personalFor(found.url) ? { personal: true } : {}) })
+      const c = await agent.connections.prepare({ slug, name: nm.trim(), about: ab.trim(), binding, ...(who === 'me' ? { personal: true } : {}) })
       if (alive.current) void agent.retry('tools') // the Tools list shows it now
       return alive.current ? c : null
     } catch (e) {
@@ -354,10 +351,10 @@ export function ConnectTool() {
     <Page className="pt-4.5">
       {back}
       <PageHeader className="mt-4" title={shownName !== null && shownName !== '' ? `Connect ${shownName}` : 'Connect a tool'} />
-      {conn === null && checked === null && <CatalogGrid entries={listedCatalog()} busy={working} onConnect={connectCatalog} />}
+      {conn === null && checked === null && <CatalogGrid entries={listedCatalog()} busy={working} onConnect={connectCatalog} who={who} />}
       <Ladder>
         <Step id="address" n={1} state={stateOf('address')} title="Address"
-          summary={<><span className="font-mono text-sm">{shortAddress(mcp ?? address)}</span>{' · '}{conn?.personal || (conn === null && checked !== null && personalFor(checked.url)) ? WHO_SUMMARY.me : WHO_SUMMARY.everyone}</>}
+          summary={<><span className="font-mono text-sm">{shortAddress(mcp ?? address)}</span>{' · '}{conn?.personal || (conn === null && who === 'me') ? WHO_SUMMARY.me : WHO_SUMMARY.everyone}</>}
           aside={conn === null && checked !== null ? <Button variant="ghost" size="sm" disabled={working} onClick={() => { setChecked(null); setNotice(null) }}>Change</Button> : undefined}>
           <AddressStep value={address} onChange={v => { setAddress(v); setAddressError(null) }} onCheck={() => { void check() }} checking={busy === 'detect'}
             host={asked.ok ? hostOf(asked.url) : null} error={addressError} />

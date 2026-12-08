@@ -331,12 +331,13 @@ export function toolsHandlers(resolve: (c: HandlerContext) => ToolsDeps): { list
   }
 
   /** The hub's record of a connection now, by the caller's actor: the view, or the answer that refuses the route. */
-  const connectionNow = async (c: HandlerContext, deps: ToolsDeps, accountId: string, job: string): Promise<{ view: ConnectionView } | { refused: Response }> => {
+  const connectionNow = async (c: HandlerContext, deps: ToolsDeps, accountId: string, job: string): Promise<{ view: ConnectionView; scope: ReturnType<typeof scopeOf> & { actingMemberId: string } } | { refused: Response }> => {
     const actor = actorOf(c)
     if (!deps.gateway.getConnection || !actor) return { refused: apiError('not_found') }
     const r = await deps.gateway.getConnection(scopeOf(c, job), { actor, accountId })
     if (!r.ok) return { refused: r.error.code === 'unknown_tool' ? apiError('not_found') : hubFailure(r.error) }
-    return { view: r.value }
+    // The hub checks a personal connection's owner again on the change itself, against this acting member.
+    return { view: r.value, scope: { ...scopeOf(c, job), actingMemberId: actor.memberId } }
   }
 
   /** Route D on a connection: the hub's record is the "before" state; a change writes one line, as for a tool. */
@@ -346,7 +347,7 @@ export function toolsHandlers(resolve: (c: HandlerContext) => ToolsDeps): { list
     const deps = resolve(c)
     const was = await connectionNow(c, deps, accountId, 'tools.pause')
     if ('refused' in was) return was.refused
-    const r = await deps.gateway.setPaused(scopeOf(c, 'tools.pause'), accountId, body.ok.paused)
+    const r = await deps.gateway.setPaused(was.scope, accountId, body.ok.paused)
     if (!r.ok) return r.error.code === 'unknown_tool' ? apiError('not_found') : hubFailure(r.error)
     if (was.view.paused !== r.value.paused) {
       await deps.accounts.recordPause(writer(c), accountId, { action: 'tools.pause', accountId, paused: r.value.paused })
@@ -366,7 +367,7 @@ export function toolsHandlers(resolve: (c: HandlerContext) => ToolsDeps): { list
     if ('refused' in was) return was.refused
     if (was.view.path === 'none') return apiError('conflict', { reason: 'not_disconnectable' })
     if (was.view.state === 'waiting_signin' || was.view.state === 'waiting_key') return apiError('conflict', { reason: 'not_connected' })
-    const r = await deps.gateway.disconnect(scopeOf(c, 'tools.disconnect'), accountId)
+    const r = await deps.gateway.disconnect(was.scope, accountId)
     if (!r.ok) return r.error.code === 'unknown_tool' ? apiError('not_found') : hubFailure(r.error)
     // If this row write fails (5xx), the hub has already dropped the credential (the connection is waiting again), so a
     // retry answers 409 `not_connected` and this row and line are never written. The grants it would revoke can't

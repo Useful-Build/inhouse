@@ -15,6 +15,8 @@ import { HOSTS } from '../../test/upstreams/mcp/wire'
 import type { CallerScope, ConnectionActor } from '../index/contract'
 import { mcpWriteVia } from '../outbox-entry/gateway'
 import * as G from './gateway'
+import * as OG from '../oauth/gateway'
+import { buildRegistry } from '../registry/registry'
 import { objectOps } from './hooks'
 import { connectionReads } from './read'
 import { checkRecord, checkTransition, type ConnectionRecord } from './record'
@@ -158,6 +160,24 @@ describe('a personal connection is its owner\'s alone, by the hub\'s own record'
     // A remove only takes away, and a connection whose owner left must still go: any Admin may.
     expect(await G.removeConnection(w.deps(), server, ref)).toMatchObject({ ok: true })
     expect(record(MINE)).toMatchObject({ removed: true })
+  })
+
+  it('another Admin\'s pause, status and disconnect through the gateway answer `unknown_tool` and change nothing; its owner\'s go through', async () => {
+    await connect(MINE, true)
+    const before = record(MINE)
+    const deps: OG.ConnectDeps = { registry: buildRegistry(w.modules), isConfigured: () => true, signIn: id => w.core(id) as unknown as OG.ConnectStub }
+    const refused = { ok: false, error: expect.objectContaining({ code: 'unknown_tool' }) }
+    for (const as of [otherAdmin.memberId, undefined]) {
+      expect(await OG.setPaused(deps, scopeFor(as), MINE, true)).toMatchObject(refused)
+      expect(await OG.disconnect(deps, scopeFor(as), MINE)).toMatchObject(refused)
+      expect(await w.core(MINE).accountStatus(MINE, as)).toMatchObject(refused)
+    }
+    expect(record(MINE)).toEqual(before)
+    expect(await w.core(MINE).accountStatus(MINE, ownerId)).toMatchObject({ ok: true, value: { kind: 'mcp_runtime' } })
+    expect(await OG.setPaused(deps, scopeFor(ownerId), MINE, true)).toEqual({ ok: true, value: { paused: true } })
+    expect(record(MINE)).toMatchObject({ paused: true })
+    expect(await OG.disconnect(deps, scopeFor(ownerId), MINE)).toMatchObject({ ok: true })
+    expect(record(MINE).generation).toBeGreaterThan(before.generation)
   })
 
   it('everyone\'s connection is unchanged: another Admin and no one list it, read it and write to it (the control)', async () => {

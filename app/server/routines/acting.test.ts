@@ -5,15 +5,17 @@
 //  3. a run claimed before B's edit (the old rev) keeps A's after the edit lands;
 //  4. a schedule-only edit by B, or A's own edit, takes A's away for no reason;
 //  5. a system routine, a deleted routine, or a creator no longer active gets one;
-//  6. a chat or job uses anyone but its own active owner.
+//  6. a chat or job uses anyone but its own active owner;
+//  7. someone else's Run now (a Member, or another Admin) runs it with the creator's personal connections.
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import { actingMemberFor } from './acting.ts'
-import { createRoutine, deleteRoutine, readRoutine, updateRoutine } from './store.ts'
+import { createRoutine, deleteRoutine, readRoutine, runNow, updateRoutine } from './store.ts'
 import { addPerson, at, db, fresh, insertRoutine, insertSlot, routine, setStage, setZone } from './test-kit.ts'
 
 const A = 'm_t4_acting_a'
 const B = 'm_t4_acting_b'
+const M = 'm_t4_acting_member'
 const NOW = at('2026-06-01T12:00:00Z')
 let n = 0
 const by = (actorId: string) => ({ actorId, requestId: `req-acting-${++n}`, nowMs: NOW })
@@ -39,12 +41,13 @@ beforeEach(async () => {
   await fresh()
   await addPerson(A, 'admin')
   await addPerson(B, 'admin')
+  await addPerson(M, 'member')
   await setZone('America/New_York')
   await setStage('Act')
 })
 
 describe('a routine run', () => {
-  it('uses its creator\'s personal connections while the creator wrote it; Admin B\'s rewrite stops that at once, and A\'s own rewrite brings it back (failures 1, 2 and 3)', async () => {
+  it('uses its creator\'s personal connections while the creator wrote it; Admin B\'s rewrite stops that at once, and A\'s own rewrite brings it back', async () => {
     const id = await made()
     expect((await readRoutine(db, id))!.instruction_by).toBe(A)
     const before = await runOf(id)
@@ -64,13 +67,13 @@ describe('a routine run', () => {
     expect(await actingMemberFor(db, duringB)).toBeNull()
   })
 
-  it('keeps them through B\'s schedule-only edit (failure 4)', async () => {
+  it('keeps them through B\'s schedule-only edit', async () => {
     const id = await made()
     expect(await updateRoutine(db, id, 1, { hour: 7, missed: 'catch_up' }, by(B))).toMatchObject({ ok: { rev: 2, instruction_by: A } })
     expect(await actingMemberFor(db, await runOf(id))).toBe(A)
   })
 
-  it('a system routine, a deleted routine and a creator no longer active get none (failure 5)', async () => {
+  it('a system routine, a deleted routine and a creator no longer active get none', async () => {
     // Even one whose row names a person as creator and writer: only a team routine lends its creator's.
     const system = await insertRoutine(routine({ origin: 'system', kind: 'morning_check', prompt_ref: 'morning-check', need: 0, creator_id: A, checked_until_ms: NOW }))
     expect(system.instruction_by).toBe(A)
@@ -86,6 +89,24 @@ describe('a routine run', () => {
     expect(await actingMemberFor(db, await runOf(id))).toBeNull()
   })
 
+  it('someone else\'s Run now, a Member\'s or another Admin\'s, gets none; the creator\'s own press keeps them', async () => {
+    const id = await made()
+    const pressed = async (actorId: string) => {
+      const r = await runNow(db, id, `now_${actorId}_${++n}`, by(actorId))
+      if (!('ok' in r)) throw new Error(`run now refused: ${JSON.stringify(r)}`)
+      expect(r.ok.requested_by).toBe(actorId)
+      const run = { ownerId: SYSTEM_MEMBER_ID, chatId: r.ok.chat_id }
+      // The slot ends so the next press isn't an open run's conflict.
+      await db.prepare("UPDATE routine_slots SET state = 'ended' WHERE slot_key = ?").bind(r.ok.slot_key).run()
+      return run
+    }
+    expect(await actingMemberFor(db, await pressed(M))).toBeNull()
+    expect(await actingMemberFor(db, await pressed(B))).toBeNull()
+    expect(await actingMemberFor(db, await pressed(A))).toBe(A)
+    // The schedule's own run (no one asked) keeps them.
+    expect(await actingMemberFor(db, await runOf(id))).toBe(A)
+  })
+
   it('a row the 0904 fill left empty gets none; a chat with no routine slot gets none', async () => {
     const r = await insertRoutine(routine({ creator_id: A, checked_until_ms: NOW, instruction_by: null }))
     expect(await actingMemberFor(db, await runOf(r.id))).toBeNull()
@@ -93,7 +114,7 @@ describe('a routine run', () => {
   })
 })
 
-describe('a chat or a job (failure 6)', () => {
+describe('a chat or a job', () => {
   it('uses its own owner while an active person, and no one otherwise', async () => {
     expect(await actingMemberFor(db, { ownerId: B, chatId: 'c_any' })).toBe(B)
     expect(await actingMemberFor(db, { ownerId: 'm_t4_nobody', chatId: 'c_any' })).toBeNull()

@@ -4,12 +4,14 @@
 //  - "Only me" is picked but the prepare doesn't say so (the connection would be everyone's);
 //  - the Library note is missing with Only me (the person isn't told the team sees its files), or shows with Everyone;
 //  - the choice shows once the connection exists (it can't change then), or the finished step doesn't say whose it is;
-//  - a catalog tool is made the Admin's own (the first catalog tools are the brand's, whoever connects them).
+//  - a catalog tool is quietly made the brand's with Only me picked (a private choice failing open), or a sign-in that
+//    sees as one warns that the whole brand can use it when only the Admin will.
 import { createElement } from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ConnectionDetail, DetectAnswer } from '../../../agent/types'
+import { CATALOG, SEES_AS_ONE_LINE } from '../../../../shared/catalog'
 import { LIBRARY_NOTE } from '../page/view'
 
 const fake = vi.hoisted(() => ({ detect: vi.fn(), prepare: vi.fn(), startSignIn: vi.fn(), retry: vi.fn(), leave: vi.fn() }))
@@ -30,6 +32,7 @@ vi.mock('../../../state/store', async () => {
 })
 
 const { ConnectTool } = await import('./index')
+const { CatalogGrid } = await import('./CatalogGrid')
 const { useUi } = await import('../../../state/store')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -95,7 +98,7 @@ describe('who uses it', () => {
     await show()
     await press('Only me')
     expect(picked()).toBe('Only me')
-    expect(host.textContent).toContain("Only your chats and the routines you wrote use it. Other admins can't see or use it.")
+    expect(host.textContent).toContain('Only your chats and routines can use it.')
     expect(host.textContent).toContain(LIBRARY_NOTE)
     await check()
     expect(addressStep().textContent).toContain('Only you')
@@ -106,17 +109,24 @@ describe('who uses it', () => {
     expect(addressStep().textContent).toContain('Only you')
   })
 
-  test('a catalog tool\'s address stays the brand\'s with Only me picked, and the step says Everyone', async () => {
-    fake.prepare.mockResolvedValue(conn({ id: 'mcp:notion', slug: 'notion', name: 'Notion' }))
+  test('a catalog tool with Only me picked is the Admin\'s own, and its brand-wide warning shows only with Everyone', async () => {
+    fake.prepare.mockResolvedValue(conn({ id: 'mcp:notion', slug: 'notion', name: 'Notion', personal: true }))
+    // The grid lists only proven entries, so Notion's card is drawn on its own, as the page draws it for each pick.
+    const card = async (who: 'everyone' | 'me') => {
+      await act(async () => root.render(createElement(CatalogGrid, { entries: CATALOG.filter(e => e.key === 'notion'), busy: false, onConnect: () => undefined, who })))
+      return host.querySelector('[data-catalog="notion"]')!.textContent
+    }
+    expect(await card('everyone')).toContain(SEES_AS_ONE_LINE)
+    expect(await card('me')).not.toContain(SEES_AS_ONE_LINE)
     await show()
+    expect(picked()).toBe('Everyone')
     await press('Only me')
-    expect(host.textContent).toContain('A tool from Popular tools is always for everyone.')
+    expect(host.textContent).toContain(LIBRARY_NOTE)
     await check('https://mcp.notion.com/mcp')
-    expect(addressStep().textContent).toContain('Everyone')
-    expect(addressStep().textContent).not.toContain('Only you')
+    expect(addressStep().textContent).toContain('Only you')
     await press('Sign in at auth.kestreldesk.com')
     expect(fake.prepare).toHaveBeenCalledTimes(1)
-    expect(fake.prepare.mock.calls[0]![0]).not.toHaveProperty('personal')
+    expect(fake.prepare.mock.calls[0]![0]).toMatchObject({ slug: 'notion', personal: true })
   })
 
   test('back to Everyone takes the note away', async () => {

@@ -68,7 +68,7 @@ beforeAll(async () => {
 })
 
 describe('0904_routines_instruction_by', () => {
-  it('adds one column to routines and fills it, nothing else (failure 1)', async () => {
+  it('adds one column to routines and fills it, nothing else', async () => {
     expect(statements).toHaveLength(2)
     expect(statements[0]).toBe('ALTER TABLE routines ADD COLUMN instruction_by TEXT REFERENCES members(id)')
     expect(statements[1]!.startsWith('UPDATE routines SET instruction_by = COALESCE(')).toBe(true)
@@ -81,7 +81,7 @@ describe('0904_routines_instruction_by', () => {
     expect((await db.prepare('SELECT * FROM audit_log ORDER BY id').all<Row>()).results).toEqual(auditBefore)
   })
 
-  it('each routine is its last instruction writer\'s: another Admin\'s rewrite counts, a schedule edit doesn\'t (failures 2, 3 and 4)', async () => {
+  it('each routine is its last instruction writer\'s: another Admin\'s rewrite counts, a schedule edit doesn\'t', async () => {
     expect(await writer('rt_untouched')).toBe('m_a')
     expect(await writer('rt_b_wrote')).toBe('m_b')
     expect(await writer('rt_a_again')).toBe('m_a')
@@ -94,7 +94,7 @@ describe('0904_routines_instruction_by', () => {
     for (const r of system.results) expect(r.instruction_by).toBe(r.creator_id)
   })
 
-  it('names members only (failure 5)', async () => {
+  it('names members only', async () => {
     await expect(db.prepare("UPDATE routines SET instruction_by = 'm_nobody' WHERE id = 'rt_untouched'").run()).rejects.toThrow(/constraint/i)
     expect(await writer('rt_untouched')).toBe('m_a')
   })
