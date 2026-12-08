@@ -113,11 +113,15 @@ export function modelsReady(data: AgentData, settings: Record<string, string>): 
   return { loading, noModel: !loading && thinkingModes(data, settings).every(m => !m.on) }
 }
 
-/** What to say when there are no readable tools. An unknown list makes no claim. */
-export function emptyToolsNote(data: AgentData): { kind: 'none' | 'unreadable'; text: string } | null {
+/**
+ * What to say when there are no readable tools. An unknown list makes no claim. `connected` is the caller's count of
+ * connected tools (the composer's counts a connection that has worked too), so the note never says none are connected
+ * beside a label that counts one.
+ */
+export function emptyToolsNote(data: AgentData, connected: number): { kind: 'none' | 'unreadable'; text: string } | null {
   // While the tools are read, or when that read failed, nothing is known.
   if (listState(data, 'tools') !== 'ready') return null
-  if (data.tools.connected.length > 0) return { kind: 'unreadable', text: "Your Inhouse agent can't read any of your tools right now." }
+  if (connected > 0) return { kind: 'unreadable', text: "Your Inhouse agent can't read any of your tools right now." }
   if (noToolsYet(data)) return { kind: 'none', text: 'No tools are connected yet.' }
   return null
 }

@@ -23,7 +23,7 @@ import type { OutputFormat } from '../../../shared/protocol/index.ts'
 import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
 import type { DueTask, TaskContext, TaskResult } from './scheduler.ts'
 import type { EgressRoute, RunGrant, TokenRefusal } from './tokens.ts'
-import { submitPayloadHash, webFetchOf, webFetchTypedOf } from './run-start.ts'
+import { connectionsOffFrom, submitPayloadHash, webFetchOf, webFetchTypedOf } from './run-start.ts'
 import { typedBudget } from '../../../shared/typed-links-text.ts'
 import { backoffMs } from './scheduler.ts'
 import { noteCountTokens } from './count-tokens.ts'
@@ -517,8 +517,7 @@ export class AgentCore extends AgentCoreIngest {
     const grant = this.d.tokens.check(tokenHash, route, this.d.now())
     if ('refused' in grant) return grant
     // The connections the person switched off for this message, read from the turn itself on every call.
-    const off = this.turn(grant.turnId)?.connections_off_json ?? null
-    return off === null ? grant : { ...grant, connectionsOff: JSON.parse(off) as string[] }
+    return { ...grant, ...connectionsOffFrom(this.turn(grant.turnId)?.connections_off_json ?? null) }
   }
 
   noteCountTokens(turnId: string): boolean {
@@ -584,7 +583,8 @@ export class AgentCore extends AgentCoreIngest {
     const parked0 = this.turn(w0.turnId)
     if (!parked0) return refuse('not_found')
     // `next`, never `now`: `now` would interrupt a parked turn still live (r1); the run's queue already waits for it to end.
-    const input = { clientTurnKey: key, text: '', priority: 'next' as const, model: parked0.picker_id, attachments: [] }
+    // The connections the person switched off for the message stay off for the rest of its answer.
+    const input = { clientTurnKey: key, text: '', priority: 'next' as const, model: parked0.picker_id, attachments: [], ...connectionsOffFrom(parked0.connections_off_json) }
     // The hash is stored like any turn's; a second call never compares it (it answers the first turn by key).
     const hash = await submitPayloadHash({ ...input, effort: parked0.effort })
     // Read for a routine's (`m_system`) chat too: P4 ensures the routine chat in D1 before its first submit.

@@ -3,19 +3,21 @@
 //     tools were listed;
 //  2. a connection the agent can't read now (paused, a lost login, still being set up) is listed as if it reads;
 //  3. the label's counts disagree with the Tools page (a connection that worked but stopped isn't counted as connected);
-//  4. a send tells the server to leave out a built-in tool's key, a connection that isn't listed, or one that is on.
+//  4. a send tells the server to leave out a built-in tool's key, a connection that isn't listed, or one that is on;
+//  5. the empty menu says no tools are connected while the label counts a connection that has worked.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import { HttpAgent } from '../agent/http/client'
 import type { AgentData, Instant, ToolDetail, ToolsData } from '../agent/types'
 import type { ToolConnectionDetail } from '../../shared/contract/tools'
 import { runs } from '../../shared/testing/prop-runs.ts'
-import { chatTools, connectionsOff } from './derive'
+import { chatTools, connectionsOff, emptyToolsNote } from './derive'
 import type { Ctx } from './derive'
 
 const stub = new HttpAgent()
 const EMPTY = stub.read()
 const NO_STATE = stub.getSnapshot()
+const ALL_READ = Object.fromEntries(Object.keys(EMPTY.resources).map(k => [k, { status: 'ready' }])) as AgentData['resources']
 const SINCE: Instant = { iso: '2031-03-03T15:00:00.000Z', ms: Date.parse('2031-03-03T15:00:00.000Z') }
 const tool = (name: string, extra: Partial<ToolDetail> = {}): ToolDetail => ({ name, desc: '', ex: [], read: '', draft: '', run: '', conn: '', site: '', ...extra })
 const connection = (id: string, name: string, state: ToolConnectionDetail['state'], o: { paused?: boolean } = {}): ToolDetail =>
@@ -61,6 +63,19 @@ describe('the composer\'s tools', () => {
     expect(connectionsOff(BRAND, off)).toEqual(['mcp:slackworkspace'])
     expect(connectionsOff(BRAND, { 'mcp:slackworkspace': false })).toEqual([])
     expect(connectionsOff(BRAND, {})).toEqual([])
+  })
+
+  test('connections alone, none read now: the menu says none can be read, never that none are connected, as the label counts one', () => {
+    for (const c of [connection('mcp:notes', 'Notes', 'live', { paused: true }), connection('mcp:notes', 'Notes', 'sign_in_again')]) {
+      const ctx = ctxOf({ details: { 'mcp:notes': c } })
+      const data = { ...ctx.data, resources: ALL_READ }
+      expect(chatTools(ctx)).toEqual({ keys: [], connected: 1, reading: 0 })
+      expect(emptyToolsNote(data, chatTools(ctx).connected)).toEqual({ kind: 'unreadable', text: "Your Inhouse agent can't read any of your tools right now." })
+    }
+    // One still being set up hasn't worked: none are connected, and the note says so.
+    const setup = ctxOf({ details: { 'mcp:new': connection('mcp:new', 'New one', 'needs_review') } })
+    expect(chatTools(setup).connected).toBe(0)
+    expect(emptyToolsNote({ ...setup.data, resources: ALL_READ }, 0)?.kind).toBe('none')
   })
 
   const STATES: ToolConnectionDetail['state'][] = ['waiting_signin', 'waiting_key', 'needs_review', 'live', 'sign_in_again', 'needs_key', 'unavailable']

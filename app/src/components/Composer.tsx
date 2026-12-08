@@ -234,7 +234,7 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
   const holders = TOOL_KEYS.filter(k => attachExample?.sources.includes(k)).map(k => toolDetail(data, k).name)
   const orderSources = holders.length < 2 ? `From ${holders[0] ?? 'your connected tools'}` : `From ${holders.slice(0, -1).join(', ')} or ${holders[holders.length - 1]}`
   const offHere = TOOL_KEYS.length - onTools.length
-  const emptyTools = TOOL_KEYS.length === 0 ? emptyToolsNote(data) : null
+  const emptyTools = TOOL_KEYS.length === 0 ? emptyToolsNote(data, tools.connected) : null
   const claimNone = emptyTools?.kind === 'none'
   const toolsLabel = tools.connected === 0 ? (claimNone ? 'No tools connected yet' : '')
     : offHere > 0 ? `${onTools.length} of ${TOOL_KEYS.length} tools on in this chat`

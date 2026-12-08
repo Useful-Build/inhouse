@@ -65,6 +65,13 @@ export const webFetchOf = (json: string | null): string[] | null => (json === nu
 export const connectionsOffOf = (list: readonly string[] | undefined): string[] | undefined =>
   list === undefined || list.length === 0 ? undefined : [...new Set(list)].sort()
 
+/**
+ * A turn row's switched-off connections (`turns.connections_off_json`) as a send's input field: a turn started from it
+ * (a question's resume, a job's next step, an approval's resume) keeps the person's list. NULL: none.
+ */
+export const connectionsOffFrom = (json: string | null): { connectionsOff?: string[] } =>
+  json === null ? {} : { connectionsOff: JSON.parse(json) as string[] }
+
 /** A turn row's typed links not read yet (`turns.web_fetch_typed_json`, S-29): its list, or none for NULL. */
 export const webFetchTypedOf = (json: string | null): string[] => (json === null ? [] : JSON.parse(json) as string[])
 

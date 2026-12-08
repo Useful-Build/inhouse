@@ -399,7 +399,7 @@ export async function handleHub(request: Request, grant: RunGrant, deps: HubRout
         }
         const content = [{ type: 'text', text }]
         if (run.proposals.length > 0) {
-          const outcomes = await requestProposals(leg.admitted, run.proposals, deps.scripts!)
+          const outcomes = await requestProposals(grant, leg.admitted, run.proposals, deps.scripts!)
           content.push({ type: 'text', text: JSON.stringify({ note: SCRIPT_WORDS.note, proposals: outcomes }) })
         }
         const response = rpcResult(id, { content })
