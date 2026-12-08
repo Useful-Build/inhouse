@@ -179,7 +179,7 @@ test('Side panel: a workbook, a PDF, Markdown, JSON and a text file each open in
 })
 
 test('Side panel: a deck shows its PDF preview once it is ready; the card and the panel offer Download PowerPoint and Download PDF', async ({ page }) => {
-  await ask(page, 'Make the weekly numbers into slides')
+  await ask(page, "Make this week's numbers into slides")
   const log = page.getByRole('log', { name: 'Conversation' })
   const card = log.locator('[data-file-card]').filter({ hasText: 'weekly-numbers.pptx' })
   // The preparing state while the runner converts it: the deck downloads, there's no PDF yet.
