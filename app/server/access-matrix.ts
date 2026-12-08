@@ -159,8 +159,9 @@ export const accessMatrix: readonly AccessRow[] = [
   // Row 152: the Shopify page's list of what the agent does there. Read only and without secrets, so a Member reads it too.
   /* 152 */ { method: 'GET', pattern: '/api/tools/shopify/tools', class: 'baseline', allow: ['member', 'admin'] },
   // Stage 1 M4 (N35 to N51; section 6 of the M4 plan): a tool connected by address. An Admin detects, prepares, reads,
-  // edits, trusts, signs in or gives a key, checks, confirms and removes. Members never. Row 170 (the public client ID
-  // page, outside sign-in) is below.
+  // edits, trusts, signs in or gives a key, checks, confirms and removes. A Member reads only a connection's tools (row
+  // 168: names, descriptions and each tool's permission, no secrets), so the tool's Permissions tab shows them where each
+  // tool stands; everything else is an Admin's. Row 170 (the public client ID page, outside sign-in) is below.
   /* 160 */ { method: 'POST', pattern: '/api/tools/connections/detect', class: 'baseline', allow: ['admin'] },
   /* 161 */ { method: 'POST', pattern: '/api/tools/connections', class: 'baseline', allow: ['admin'] },
   /* 162 */ { method: 'GET', pattern: '/api/tools/connections/:id', class: 'baseline', allow: ['admin'] },
@@ -169,7 +170,7 @@ export const accessMatrix: readonly AccessRow[] = [
   /* 165 */ { method: 'POST', pattern: '/api/tools/connections/:id/signin/start', class: 'baseline', allow: ['admin'] },
   /* 166 */ { method: 'PUT', pattern: '/api/tools/connections/:id/credential', class: 'baseline', allow: ['admin'] },
   /* 167 */ { method: 'POST', pattern: '/api/tools/connections/:id/check', class: 'baseline', allow: ['admin'] },
-  /* 168 */ { method: 'GET', pattern: '/api/tools/connections/:id/tools', class: 'baseline', allow: ['admin'] },
+  /* 168 */ { method: 'GET', pattern: '/api/tools/connections/:id/tools', class: 'baseline', allow: ['member', 'admin'] },
   /* 169 */ { method: 'PUT', pattern: '/api/tools/connections/:id/tools', class: 'baseline', allow: ['admin'] },
   /* 171 */ { method: 'DELETE', pattern: '/api/tools/connections/:id', class: 'baseline', allow: ['admin'] },
   // Stage 1 M4-O1b (N40): Inhouse's public Client ID Metadata Document, outside sign-in like the webhook rows (routes.ts
