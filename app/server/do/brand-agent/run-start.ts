@@ -61,6 +61,17 @@ export interface StartInput {
  */
 export const webFetchOf = (json: string | null): string[] | null => (json === null ? [] : JSON.parse(json) as string[] | null)
 
+/** A send's switched-off connections as stored and hashed: sorted, each once, or undefined for none. */
+export const connectionsOffOf = (list: readonly string[] | undefined): string[] | undefined =>
+  list === undefined || list.length === 0 ? undefined : [...new Set(list)].sort()
+
+/**
+ * A turn row's switched-off connections (`turns.connections_off_json`) as a send's input field: a turn started from it
+ * (a question's resume, a job's next step, an approval's resume) keeps the person's list. NULL: none.
+ */
+export const connectionsOffFrom = (json: string | null): { connectionsOff?: string[] } =>
+  json === null ? {} : { connectionsOff: JSON.parse(json) as string[] }
+
 /** A turn row's typed links not read yet (`turns.web_fetch_typed_json`, S-29): its list, or none for NULL. */
 export const webFetchTypedOf = (json: string | null): string[] => (json === null ? [] : JSON.parse(json) as string[])
 
@@ -108,7 +119,7 @@ export const newId = (prefix: 'r_' | 't_'): string => prefix + base64url(crypto.
  * `effort`, `outputFormat` and `onEnd` are hashed when the caller sends them: only `TaskContext.runs.submit` does (its
  * caller resolved the effort itself, route 29's settings function); route 29 sends none of the three.
  */
-export const PAYLOAD_FIELDS = ['text', 'quote', 'attachments (ids, in order)', 'model', 'effort', 'priority', 'outputFormat', 'onEnd'] as const
+export const PAYLOAD_FIELDS = ['text', 'quote', 'attachments (ids, in order)', 'model', 'effort', 'priority', 'outputFormat', 'onEnd', 'connectionsOff (sorted, when any)'] as const
 
 export interface SubmitPayload {
   text: string
@@ -119,6 +130,7 @@ export interface SubmitPayload {
   priority: string
   outputFormat?: unknown
   onEnd?: unknown
+  connectionsOff?: readonly string[]
 }
 
 /** JSON with every object's keys sorted and `undefined` dropped: the protocol's one canonical form (Stage 1, N14). */
@@ -129,6 +141,8 @@ export async function submitPayloadHash(input: SubmitPayload): Promise<string> {
   const payload = {
     text: input.text, quote: input.quote, attachments: input.attachments.map(a => a.fileId), model: input.model,
     effort: input.effort, priority: input.priority, outputFormat: input.outputFormat, onEnd: input.onEnd,
+    // Only when some are off, so a send with none hashes as every send before the field did.
+    connectionsOff: connectionsOffOf(input.connectionsOff),
   }
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonicalJson(payload)))
   return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('')
