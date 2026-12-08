@@ -29,9 +29,20 @@ export interface OperationData {
   readonly limits: OperationLimits
 }
 
-/** An installed pack's data: its id (its folder's name), the connector ids its keys start with, and its operations. */
+/** One read the agent has in a pack's connector, as the Tools page lists it. Reads are always on: no switch, no limit. */
+export interface ReadData {
+  /** The hub tool's name (`orders_search`); the hub's own tests check each one exists there. */
+  readonly key: string
+  /** What it does, as a person reads it ("Find orders"). */
+  readonly title: string
+  /** One plain line more. */
+  readonly text: string
+}
+
+/** An installed pack's data: its id (its folder's name), the connector ids its keys start with, its reads and its operations. */
 export interface PackData {
   readonly id: string
   readonly connectors: readonly string[]
+  readonly reads: readonly ReadData[]
   readonly operations: readonly OperationData[]
 }

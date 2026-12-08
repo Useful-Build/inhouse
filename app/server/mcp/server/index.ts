@@ -10,9 +10,10 @@ import { z } from 'zod'
 import { readCapped } from '../../db/handler-kit.ts'
 import { StoreUnavailableError } from '../../db/sql.ts'
 import { ALWAYS_LOAD_META_KEY, INHOUSE_TOOLS } from '../registry.ts'
+import type { LiveList } from '../../../shared/contract/keys.ts'
 import { TOOL_HANDLERS } from '../tools/index.ts'
 import { refusal } from './tool.ts'
-import type { ToolScope } from './tool.ts'
+import type { ToolDeps, ToolResult, ToolScope } from './tool.ts'
 import type { ApprovalsWiring } from '../tools/approvals/index.ts'
 import type { NotifyDeps } from '../tools/notifications/deps.ts'
 
@@ -35,6 +36,13 @@ export interface McpDeps {
   approvals?: ApprovalsWiring
   /** The files bucket, passed on to the Library tools as it is. */
   bucket?: KeyedBucket
+  /** A routine the agent made or changed, passed on to the routine tools as it is. */
+  routineCard?: ToolDeps['routineCard']
+  /**
+   * The sockets' live notice (BrandAgent `listsChanged`): a tool's declared `changes` after a call that succeeded, the
+   * person lists to the run's person only. Absent: no notice (unit tests, the test build's fakes hook).
+   */
+  changed?: (lists: readonly LiveList[], scope: McpScope) => Promise<void>
   /** Epoch ms; the real clock by default (tests pass their own). */
   now?: () => number
 }
@@ -65,6 +73,9 @@ function toolList() {
     ...(t.alwaysLoad ? { _meta: { [ALWAYS_LOAD_META_KEY]: true } } : {}),
   }))
 }
+
+/** Each tool's declared live lists (registry.ts `changes`). */
+const CHANGES: ReadonlyMap<string, readonly LiveList[]> = new Map(INHOUSE_TOOLS.map(t => [t.name, t.changes]))
 
 const isId = (v: unknown): v is Id => typeof v === 'string' || (typeof v === 'number' && Number.isInteger(v))
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -133,8 +144,9 @@ export async function handleMcp(request: Request, scope: McpScope, deps: McpDeps
       const now = deps.now ?? Date.now
       const toolUseId = toolUseIdOf(params?._meta)
       const call: ToolScope = { ...scope, nowMs: now(), requestId: `mcp-${crypto.randomUUID()}`, ...(toolUseId ? { toolUseId } : {}) }
+      let result: ToolResult
       try {
-        return rpcResult(id, await impl.call(parsed.data, call, { db: deps.db, ...(deps.notify ? { notify: deps.notify } : {}), ...(deps.approvals ? { approvals: deps.approvals } : {}), ...(deps.bucket ? { bucket: deps.bucket } : {}) }))
+        result = await impl.call(parsed.data, call, { db: deps.db, ...(deps.notify ? { notify: deps.notify } : {}), ...(deps.approvals ? { approvals: deps.approvals } : {}), ...(deps.bucket ? { bucket: deps.bucket } : {}), ...(deps.routineCard ? { routineCard: deps.routineCard } : {}) })
       } catch (err) {
         if (err instanceof StoreUnavailableError) {
           console.error({ event: 'mcp_store_unavailable', tool: name, error: safeError(err) })
@@ -143,6 +155,16 @@ export async function handleMcp(request: Request, scope: McpScope, deps: McpDeps
         console.error({ event: 'mcp_tool_failed', tool: name, error: safeError(err) })
         return rpcError(id, INTERNAL_ERROR, 'Internal error')
       }
+      const changes = CHANGES.get(name as string) ?? []
+      if (result.isError !== true && changes.length > 0 && deps.changed) {
+        // A failed notice is logged, never the call's failure: what the tool did stands, and the tabs catch up on focus.
+        try {
+          await deps.changed(changes, scope)
+        } catch (err) {
+          console.error({ event: 'live_notice_failed', tool: name, error: safeError(err) })
+        }
+      }
+      return rpcResult(id, result)
     }
     default:
       return rpcError(id, METHOD_NOT_FOUND, `Method not found: ${message.method}`)

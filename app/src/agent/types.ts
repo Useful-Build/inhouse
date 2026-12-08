@@ -24,6 +24,7 @@ import type { RunFrame } from '../../shared/contract/run-event'
 import type { ActionAnswerTotals, ActionCard, ActionChoice, ActionFilter, ActionItemsPage, ActionResolution } from '../../shared/contract/actions'
 import type { Permission } from '../../shared/contract/permissions'
 import type { CeilingList, CeilingRow, UpdateCeilingInput } from '../../shared/contract/ceiling'
+import type { ToolList } from '../../shared/contract/tools'
 import type { Question } from '../../shared/contract/questions'
 import type { Job } from '../../shared/contract/jobs'
 import type {
@@ -32,11 +33,19 @@ import type {
 
 export type { Stage, StageIndex, Scenario, Effort, AgentErrorCode, ErrorReason, ResourceKey, ResourceStatus, Instant, Money, ClockTime, Prose } from '../../shared/contract/common'
 export type { AgentMeta } from '../../shared/contract/meta'
-/** The lists the agent's work fills, which `refresh` reads again (the resource each shows by). */
-export type RefreshList = Extract<ResourceKey, 'library' | 'problems' | 'activity' | 'notifications' | 'skills'>
+/** The lists `refresh` reads again (the resource each shows by): the ones the agent's work fills, and what a live notice names. */
+export type RefreshList = Extract<ResourceKey, 'library' | 'problems' | 'activity' | 'notifications' | 'skills' | 'routines' | 'memory' | 'tools' | 'chat' | 'members' | 'meta'>
+
+/** What the app does with the live notices (`live`): follow a run of this person's that started, and catch up after a gap. */
+export interface LiveHandlers {
+  /** A run of this person's started (another tab, or a chat a question's answer resumed). */
+  runStarted(run: { runId: string; chatId: string }): void
+  /** Every list was read again after a gap (the socket reconnected, the window came back): read the active runs again too. */
+  caughtUp(): void
+}
 export type { ProblemSource, ProblemFact, Draft, DraftItem, Problem } from '../../shared/contract/problem'
 export type { AvailableChannel, AvailableChannels, NotifyChannel, NotifyChannelList, PutNotifyChannels } from '../../shared/contract/notify-slack'
-export type { ToolDetail, CatalogTool, ToolChannel, ToolSetup, ToolsData } from '../../shared/contract/tools'
+export type { ToolDetail, CatalogTool, ToolChannel, ToolList, ToolRead, ToolSetup, ToolsData } from '../../shared/contract/tools'
 export type { RoutineDef, RoutineRun } from '../../shared/contract/routine'
 export type { RoutineHistoryRun, RoutineRunHistory, RoutineRunOutcome } from '../../shared/contract/routines'
 export type { BrandSkillVisibility, SkillDef, SkillReference, SkillSuggestion } from '../../shared/contract/skill'
@@ -192,6 +201,16 @@ export interface AgentClient {
   /** The chat socket's state: `live`, `held` (the server restarts: reconnecting), or `reload` (this build can't read the server's frames). */
   link(): LinkState
   onLink(listener: (state: LinkState) => void): () => void
+  /**
+   * Live updates: keeps the chat socket open while someone is signed in, whether or not a run is followed. A `changed`
+   * notice reads its lists again (one read at a time per list); `run.started` goes to `on.runStarted`; after a reconnect
+   * every list is read again and `on.caughtUp` runs. Returns the stop. The demo has no socket: nothing happens.
+   */
+  live(on: LiveHandlers): () => void
+  /** The window got focus or the tab was shown: every list is read again, at most once per 30 seconds, then `caughtUp`. Nothing in the demo. */
+  catchUp(): void
+  /** A live notice said Approvals' cards and questions changed (they have no snapshot here): the screens showing them read again. The demo never calls it. */
+  onApprovalsChanged(listener: () => void): () => void
   /** `id` is a run id, a turn id, or a `trace` on a message, problem or activity line. Null when the steps aren't available. */
   getTrace(id: string): Promise<Trace | null>
   /** The owner's recovery for a chat whose session is damaged: the history stays, the next message starts the session fresh. */
@@ -255,8 +274,13 @@ export interface AgentClient {
   restoreFiles(ids: string[]): Promise<void>
   /** Adds files to the Library and answers them. Rejects with an `AgentError` (the demo: `unavailable`, with a notice, since nothing is kept). */
   uploadFiles(files: File[]): Promise<LibraryFile[]>
-  /** Where a Library file downloads from, or null where it can't (the demo). */
+  /** Where a Library file downloads from, or null where it can't (the demo, but for the files its answers save). */
   fileDownloadUrl(id: string): string | null
+  /**
+   * Where an HTML page or an SVG picture shows from (route 172: the page for the sandboxed frame, the picture for an
+   * `<img>`), or null where it can't (the demo, but for the files its answers save).
+   */
+  filePreviewUrl(id: string): string | null
 
   /** Take a problem off Today and Approvals for a reason, stamped with the time. Null brings it back (Undo). Approving it clears it too. */
   setAside(id: string, reason: SetAsideReason | null): Promise<void>
@@ -365,6 +389,11 @@ export interface AgentClient {
   permissions(): Promise<Permission[]>
   /** Route 111: stops one permission, at the rev it was read at. Resolves to the list after it. A stale rev: `conflict` with the permission as it is now. */
   removePermission(id: string, ifRev: number): Promise<Permission[]>
+  /**
+   * Called with each `question.updated` the runs this client follows carry (a question of a followed chat was asked,
+   * answered, expired or withdrawn): its card reads again. Returns the unsubscribe. The demo never calls it.
+   */
+  onQuestionUpdated(listener: (u: { questionId: string; state: Question['state'] }) => void): () => void
   /** Route 140: the open questions asked of this person, oldest first. */
   questions(): Promise<Question[]>
   /**
@@ -384,6 +413,11 @@ export interface AgentClient {
    * is now in `current`.
    */
   setCeiling(operation: string, input: UpdateCeilingInput): Promise<CeilingRow>
+  /**
+   * Route 152: what the agent does in Shopify: its reads (always on) and its writes with their state and limits, for the
+   * tool's page. A member reads it too, with `can.edit` false; switching a write is route 151, an Admin's.
+   */
+  shopifyTools(): Promise<ToolList>
 
   // ---------- Long jobs ----------
   // Plain calls like the ones above. The demo has no jobs: `job` answers null and `cancelJob` is refused (not found).

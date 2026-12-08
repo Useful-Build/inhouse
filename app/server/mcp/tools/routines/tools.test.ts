@@ -6,6 +6,7 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { TOOL_HANDLERS } from '../index.ts'
 import { RUN_BLOCKED_TEXT } from './index.ts'
+import type { RoutineCard } from '../../../../shared/contract/chat.ts'
 import type { ToolResult, ToolScope } from '../../server/tool.ts'
 import { readRoutine, updateRoutine } from '../../../routines/store.ts'
 import { addPerson, at, db, fresh, insertRoutine, routine, setSetting, setStage, setZone, slotsOf } from '../../../routines/test-kit.ts'
@@ -28,6 +29,15 @@ async function call(name: string, args: Record<string, unknown>, s: ToolScope): 
   const parsed = h.input.safeParse(args)
   if (!parsed.success) throw new Error(`${name}: ${parsed.error.message}`)
   return h.call(parsed.data, s, { db })
+}
+/** A call with the card hop wired: the cards it sent to the chat. `fail`: the hop throws, as an object that can't be reached does. */
+async function callWithCards(name: string, args: Record<string, unknown>, s: ToolScope, fail = false): Promise<{ result: ToolResult; cards: { turnId: string; card: RoutineCard }[] }> {
+  const h = TOOL_HANDLERS.get(name)!
+  const cards: { turnId: string; card: RoutineCard }[] = []
+  const result = await h.call(h.input.parse(args), s, {
+    db, routineCard: async (scope, card) => { if (fail) throw new Error('unreachable'); cards.push({ turnId: scope.turnId, card }) },
+  })
+  return { result, cards }
 }
 const text = (r: ToolResult) => r.content[0].text
 const data = (r: ToolResult) => r.structuredContent as Record<string, unknown>
@@ -67,6 +77,41 @@ describe('legacy stage settings do not gate routines', () => {
     expect(await db.prepare('SELECT COUNT(*) AS n FROM routines').first('n')).toBe(1)
     expect(await db.prepare('SELECT origin, need, missed, creator_id, source_chat_id, checked_until_ms, days_mask FROM routines WHERE id = ?').bind(id).first())
       .toEqual({ origin: 'team', need: 1, missed: 'skip', creator_id: ALEX, source_chat_id: `c_tools_${ALEX}`, checked_until_ms: NOW, days_mask: 31 })
+  })
+})
+
+describe('the routine card in the chat', () => {
+  it('create sends the card of what it made, and update the card of what it changed, to the turn that called', async () => {
+    const made = await callWithCards('routine_create', { name: NAME, instruction: INSTRUCTION, days: ['mon', 'thu'], time: '07:30' }, scope(ALEX))
+    const id = data(made.result).routine_id as string
+    expect(made.cards).toHaveLength(1)
+    expect(made.cards[0]!.card).toEqual({
+      id, name: NAME, freq: 'Weekly', day: 'Monday, Thursday', time: { hour: 7, minute: 30 },
+      next: { iso: '2026-06-04T11:30:00.000Z', ms: Date.parse('2026-06-04T11:30:00.000Z') }, note: '', change: 'created',
+    })
+    const s2 = scope(ALEX)
+    const changed = await callWithCards('routine_update', { routine_id: id, time: ['08:00', '14:00'], enabled: false }, s2)
+    expect(changed.cards).toHaveLength(1)
+    expect(changed.cards[0]).toMatchObject({ turnId: s2.turnId, card: { id, name: NAME, time: { hour: 8, minute: 0 }, times: [{ hour: 8, minute: 0 }, { hour: 14, minute: 0 }], change: 'updated' } })
+  })
+
+  it('a refused call sends no card: a routine run, a stranger\'s routine, a routine that is not there, a schedule it cannot read', async () => {
+    const id = await create()
+    expect((await callWithCards('routine_create', { name: NAME, instruction: INSTRUCTION, days: 'daily', time: '06:00' }, scope('m_system', { chatId: 'rc_routinechat' }))).cards).toEqual([])
+    expect((await callWithCards('routine_update', { routine_id: id, enabled: false }, scope(SAM))).cards).toEqual([])
+    expect((await callWithCards('routine_update', { routine_id: 'rt_AAAAAAAAAAAAAAAAAAAAAA', enabled: false }, scope(ALEX))).cards).toEqual([])
+    expect((await callWithCards('routine_update', { routine_id: id, time: ['08:00', '08:10'] }, scope(ALEX))).cards).toEqual([])
+    await setZone('Not/AZone')
+    // The write stands; the card needs a zone to say when it runs next, so it isn't sent.
+    const unzoned = await callWithCards('routine_update', { routine_id: id, instruction: 'New words.' }, scope(ALEX))
+    expect(unzoned.result.isError).toBeUndefined()
+    expect(unzoned.cards).toEqual([])
+  })
+
+  it('a card that cannot reach the chat is logged and never fails the tool: the routine is made', async () => {
+    const r = await callWithCards('routine_create', { name: NAME, instruction: INSTRUCTION, days: 'daily', time: '06:00' }, scope(ALEX), true)
+    expect(r.result.isError, text(r.result)).toBeUndefined()
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM routines').first('n')).toBe(1)
   })
 })
 

@@ -65,7 +65,7 @@ type Slot = Awaited<ReturnType<typeof addSlot>>
 const deliver = (s: Slot, structured: unknown, nowMs: number, e: Partial<TurnEndPayload> = {}) => {
   const payload: TurnEndPayload = { turnId: s.turnId, runId: s.runId, chatId: 'c', outcome: 'done', failure: null, structuredOutput: structured, ...e }
   const task: DueTask = { id: endTaskId(s.key), kind: 'routine-end', gen: 1, dueAtMs: nowMs, payload, attempts: 0 }
-  return routineEnd(task, { nowMs, env: { DB: db, HUB: SHOPIFY } as unknown as Env, scheduler: new FakeScheduler() })
+  return routineEnd(task, { nowMs, env: { DB: db, HUB: SHOPIFY } as unknown as Env, scheduler: new FakeScheduler(), agent: { changed: () => {} } })
 }
 type Run = { kind: 'complete' | 'incomplete' | 'failed' | 'invalid'; found: Name[]; gaps: (typeof AREAS)[number][] }
 async function runAt(i: number, r: Run): Promise<Slot> {

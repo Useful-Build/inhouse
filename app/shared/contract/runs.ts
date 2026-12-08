@@ -10,6 +10,7 @@ import { MemberIdSchema } from './members.ts'
 import { SendPrioritySchema } from './requests.ts'
 import { JobIdSchema, JobOutcomeSchema } from './jobs.ts'
 import { ActionIdSchema, ActionStateSchema } from './actions.ts'
+import { QuestionIdSchema, QuestionStateSchema } from './questions.ts'
 
 export { FileIdSchema, MessageIdSchema, RunIdSchema, StepIdSchema, TurnIdSchema }
 export type { RunId, TurnId } from './chat-ids.ts'
@@ -93,6 +94,8 @@ export const ChatEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('job.ended'), jobId: JobIdSchema, outcome: JobOutcomeSchema, durationMs: z.number().int().min(0), cost: MoneySchema }),
   // An action of this chat changed; the card reloads `action(id)`.
   z.object({ type: z.literal('action.updated'), actionId: ActionIdSchema, rev: z.number().int().min(1), state: ActionStateSchema }),
+  // A question of this chat was asked or settled (answered, expired, withdrawn); its card reads the list again.
+  z.object({ type: z.literal('question.updated'), questionId: QuestionIdSchema, state: QuestionStateSchema }),
 ])
 export type ChatEvent = z.infer<typeof ChatEventSchema>
 
@@ -102,11 +105,17 @@ export const SocketClientMsgSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('detach'), runId: RunIdSchema }),
 ])
 
-/** What the server sends: a frame, an attach's answer (the run's last seq and whether it's live), or a refusal. */
+/**
+ * What the server sends: a frame, an attach's answer (the run's last seq and whether it's live), a refusal, or a live
+ * notice: `changed` names lists to read again (`LIVE_LISTS`; a name this build doesn't know is the newer server's, and
+ * the browser skips it), `run.started` a run of this person's to follow. A notice carries names and ids, never rows.
+ */
 export const SocketServerMsgSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('frame'), frame: ChatFrameEnvelopeSchema }),
   z.object({ type: z.literal('attached'), runId: RunIdSchema, lastSeq: z.number().int().min(0), live: z.boolean() }),
   z.object({ type: z.literal('refused'), runId: RunIdSchema, code: AgentErrorCodeSchema }),
+  z.object({ type: z.literal('changed'), lists: z.array(z.string().regex(/^[a-z]{1,32}$/)).min(1).max(32) }),
+  z.object({ type: z.literal('run.started'), runId: RunIdSchema, chatId: ChatIdSchema }),
 ])
 export type SocketServerMsg = z.infer<typeof SocketServerMsgSchema>
 

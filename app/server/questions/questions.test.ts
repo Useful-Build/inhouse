@@ -10,9 +10,11 @@
 //  8. a resume that didn't land is never retried after a reload (the chat blocked for 7 days);
 //  9. a chat in the trash: its question listed, answered (a line, a 409), or expired with a notice; a restore loses it;
 //  10. the list asks the object about more than 100 chats at once;
-//  7. the product build's hook (compose.ts) doesn't ask.
+//  7. the product build's hook (compose.ts) doesn't ask;
+//  11. the chat doesn't show the question: no card in the asking turn (or two), none in the stored history, or a chat
+//      that stays open isn't told when the question is answered, expires or is withdrawn.
 import { env } from 'cloudflare:workers'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { RunEventBody } from '../../shared/protocol/index.ts'
 import type { SendTurnResult } from '../../shared/contract/runs.ts'
 import { MEMBER, OTHER, SEC, d1Chat, ev, inAgent, settle } from '../testing/brand-agent/core-harness.ts'
@@ -72,7 +74,7 @@ describe('asking (failures 1 and 3)', () => {
     expect(waitingQuestionOf(h.sql, 'c-ask-1')).toBe(id)
     // The hook again (a revive, a retry): nothing new.
     await questionOnDeferred({ questionId: id, chatId: 'c-ask-1', turnId: a.turnId, runId: a.runId, ownerId: MEMBER, toolUseId: 'tu_ask', toolName: 'mcp__inhouse__question_ask', input: { question: 'Ship the late order today?', options: OPTIONS } },
-      { env, nowMs: h.clock.now, scheduler: h.sched, resumeDeferred: () => { throw new Error('no resume') } } as never)
+      { env, nowMs: h.clock.now, scheduler: h.sched, agent: h.core, resumeDeferred: () => { throw new Error('no resume') } } as never)
     expect(await lines('question.asked', id)).toHaveLength(1)
     expect(await notices(id)).toHaveLength(1)
   }))
@@ -106,6 +108,76 @@ describe('asking (failures 1 and 3)', () => {
     await h.tick(SEC)
     expect((await db.prepare('SELECT COUNT(*) AS n FROM questions WHERE chat_id = ?').bind('c-ask-again').first<number>('n'))).toBe(1)
     expect(resumes(h, qid(r.turn_id))).toBe(1)
+  }))
+})
+
+describe('the question in the chat (failure 11)', () => {
+  const partsOf = (h: Harness, runId: string) => h.events(runId).flatMap(e => (e.type === 'part' ? [e] : []))
+  /** Every `question.updated` of the chat, whichever of its runs carried it (an answer's resume opens a run of its own). */
+  const updates = (h: Harness, chatId: string) =>
+    h.sql.exec<{ run_id: string }>('SELECT run_id FROM runs WHERE chat_id = ? ORDER BY started_at_ms, run_id', chatId).toArray()
+      .flatMap(r => h.events(r.run_id).flatMap(e => (e.type === 'question.updated' ? [{ questionId: e.questionId, state: e.state }] : [])))
+  const storedParts = (h: Harness, turnId: string) =>
+    (JSON.parse(h.sql.exec<{ json: string }>('SELECT json FROM turn_rows WHERE turn_id = ?', turnId).one().json) as { id: string; part_json: string | null }[])
+      .flatMap(r => (r.part_json === null ? [] : [{ id: r.id, part: JSON.parse(r.part_json) as { type: string; questionId?: string } }]))
+
+  it('a turn still open when the hook runs gets one question card, once, and keeps it in its stored rows', () => inAgent(async h => {
+    h.core.setOnDeferred(questionOnDeferred)
+    await d1Chat('c-part-1', MEMBER)
+    const a = ok(await h.submit('c-part-1', 'key-part-0001'))
+    await settle()
+    // The runner has deferred and checkpointed, but the turn has not ended: the hook finds it live.
+    h.push(a.turnId, ev.started(), { type: 'deferred', toolUseId: 'tu_p1', toolName: 'mcp__inhouse__question_ask', input: { question: 'Which?', options: OPTIONS } }, ev.checkpoint(2, 'u2', 1))
+    await h.tick(SEC)
+    const id = qid(a.turnId)
+    expect(partsOf(h, a.runId).map(e => [e.messageId, e.part])).toEqual([[`${a.turnId}.0`, { type: 'question', questionId: id }]])
+    expect(updates(h, 'c-part-1')).toEqual([{ questionId: id, state: 'open' }])
+    // The hook again (a retry): no second card, though the chat is told again.
+    await questionOnDeferred({ questionId: id, chatId: 'c-part-1', turnId: a.turnId, runId: a.runId, ownerId: MEMBER, toolUseId: 'tu_p1', toolName: 'mcp__inhouse__question_ask', input: { question: 'Which?', options: OPTIONS } },
+      { env, nowMs: h.clock.now, scheduler: h.sched, agent: h.core, resumeDeferred: () => { throw new Error('no resume') } } as never)
+    expect(partsOf(h, a.runId)).toHaveLength(1)
+    // The turn ends: the card is one of its stored rows (what a reload reads).
+    h.push(a.turnId, ev.success(), ev.released({ mainEntries: 2, lastUuid: 'u2', lastUuidIndex: 1 }))
+    await h.tick(SEC)
+    expect(storedParts(h, a.turnId)).toEqual([{ id: `${a.turnId}.0`, part: { type: 'question', questionId: id } }])
+  }))
+
+  it('a turn that ended first shows no part (D1 holds the question for the history), and the chat is still told', () => inAgent(async h => {
+    h.core.setOnDeferred(questionOnDeferred)
+    await d1Chat('c-part-2', MEMBER)
+    const a = await ask(h, 'c-part-2', { question: 'Which?', options: OPTIONS })
+    expect(partsOf(h, a.runId)).toEqual([])
+    expect(storedParts(h, a.turnId)).toEqual([])
+    expect(updates(h, 'c-part-2')).toEqual([{ questionId: qid(a.turnId), state: 'open' }])
+  }))
+
+  it('an input the tool would refuse puts no card in the chat', () => inAgent(async h => {
+    h.core.setOnDeferred(questionOnDeferred)
+    await d1Chat('c-part-3', MEMBER)
+    const a = await ask(h, 'c-part-3', { question: 'Which?', options: ['Only one'] })
+    expect(partsOf(h, a.runId)).toEqual([])
+    expect(updates(h, 'c-part-3')).toEqual([])
+  }))
+
+  it('the chat is told when the question is answered, and when it expires or is withdrawn', () => inAgent(async h => {
+    h.core.setOnDeferred(questionOnDeferred)
+    await d1Chat('c-upd-1', MEMBER)
+    const a = await ask(h, 'c-upd-1', { question: 'Which?', options: OPTIONS })
+    const id = qid(a.turnId)
+    const out = await answerQuestion(store, agentOf(h), { id, choice: 'Yes', viewer: { memberId: MEMBER, role: 'member' }, at: at(h) })
+    expect('ok' in out).toBe(true)
+    expect(updates(h, 'c-upd-1')).toEqual([{ questionId: id, state: 'open' }, { questionId: id, state: 'answered' }])
+
+    await d1Chat('c-upd-2', MEMBER)
+    const b = await ask(h, 'c-upd-2', { question: 'Which?', options: OPTIONS })
+    await h.tick(QUESTION_TTL_MS)
+    expect(updates(h, 'c-upd-2')).toEqual([{ questionId: qid(b.turnId), state: 'open' }, { questionId: qid(b.turnId), state: 'expired' }])
+
+    await d1Chat('c-upd-3', MEMBER)
+    const c = await ask(h, 'c-upd-3', { question: 'Which?', options: OPTIONS })
+    expect(h.core.resetSession('c-upd-3', { kind: 'person', memberId: MEMBER })).toEqual({ ok: true })
+    await h.tick(QUESTION_TTL_MS)
+    expect(updates(h, 'c-upd-3').at(-1)).toEqual({ questionId: qid(c.turnId), state: 'closed' })
   }))
 })
 
@@ -185,7 +257,15 @@ describe('expiry (failure 5)', () => {
     const id = qid(a.turnId)
     await h.tick(QUESTION_TTL_MS - 2 * SEC)
     expect((await row(id)).state).toBe('open')
+    // The bell row is written before the update that tells open bells to read it.
+    const prepared = vi.spyOn(db, 'prepare')
+    const updated = vi.spyOn(h.core, 'questionUpdated')
     await h.tick(2 * SEC)
+    const noticeAt = prepared.mock.calls.findIndex(c => String(c[0]).includes('INSERT INTO notices'))
+    expect(noticeAt).toBeGreaterThanOrEqual(0)
+    expect(updated.mock.calls).toEqual([[`c-exp`, id, 'expired']])
+    expect(prepared.mock.invocationCallOrder[noticeAt]).toBeLessThan(updated.mock.invocationCallOrder[0])
+    prepared.mockRestore(); updated.mockRestore()
     const r: QuestionRow = await row(id)
     expect(r).toMatchObject({ state: 'expired', answer: null, ended_at_ms: h.clock.now })
     expect(await lines('question.expired', id)).toEqual([{ questionId: id }])

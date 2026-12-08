@@ -23,6 +23,7 @@ import { AgentError } from './types'
 import { CONFLICT, FORBIDDEN, INVALID, NOT_FOUND, REASON, TOTALS_CHANGED } from '../../shared/contract/error-codes'
 import { NEEDS_CHECK } from '../../shared/contract/action-states'
 import { demoAt } from './demo-clock'
+import { chatQuestion } from './mock-chat-question'
 import { instantOf as instant } from '../lib/format'
 
 type RawBatch = { id: string; chatId: string; title: string; unitsLabel: string; guardrail: 'bulk' | 'count'; askedAt: string } & (
@@ -691,6 +692,10 @@ export class MockActions {
     if (!this.h.shown()) return []
     return this.asked.filter(r => r.q.state === 'open').map(r => r.q).sort((a, b) => a.askedAt.ms - b.askedAt.ms)
   }
+  askInChat(chatId: string): Extract<MessagePart, { type: 'question' }> { // a script's `question` part: a new open question (mock-chat-question.ts)
+    const q = chatQuestion(this.asked.length, chatId, this.h.now()); this.asked.push({ q })
+    return { type: 'question', questionId: q.id }
+  }
   /** The person's choice, exactly one of the options: it closes the question, and the agent's next line joins its chat. */
   answerQuestion(id: string, choice: string): Question {
     const row = this.asked.find(r => r.q.id === id)
@@ -767,10 +772,9 @@ export class MockActions {
     if (this.h.role() === 'member') throw new AgentError(FORBIDDEN, 'Only admins can see this.')
     return { items: raw.ceiling.map(r => this.ceilingRow(r)), can: { edit: true } }
   }
-  /**
-   * An Admin's change to one operation, as the server takes it: the whole row at the revision read (a stale one is refused with
-   * the row as it is now), each limit a whole number within the server's bounds.
-   */
+  /** The rows of some operations, as route 152 serves them: a member reads them too (`edit` false) and may not change one. */
+  ceilingOnly(keys: ReadonlySet<string>): { items: CeilingRow[]; edit: boolean } { return { items: raw.ceiling.filter(r => keys.has(r.operation)).map(r => this.ceilingRow(r)), edit: this.h.role() !== 'member' } }
+  /** An Admin's change to one operation, as the server takes it: the whole row at the revision read (a stale one is refused with the row as it is now), each limit a whole number within the server's bounds. */
   setCeiling(operation: string, input: UpdateCeilingInput): CeilingRow {
     if (this.h.role() === 'member') throw new AgentError(FORBIDDEN, 'Only admins can change action limits.')
     const base = raw.ceiling.find(c => c.operation === operation)

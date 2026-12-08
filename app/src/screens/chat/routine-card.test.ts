@@ -1,0 +1,41 @@
+// What the chat's routine card says, against words written out here. Ways it could mislead, written first:
+//  - a switch that disagrees with the Routines page (it must read the list's state, not the card's snapshot);
+//  - a card for a routine switched off or deleted that still promises a next run;
+//  - a switch offered to someone who may not manage the routine;
+//  - "Created" on a routine the agent only changed.
+import { describe, expect, test } from 'vitest'
+import type { RoutineCard } from '../../agent/types'
+import { routineCardView } from './routine-card'
+
+const at = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
+const card: RoutineCard = { id: 'rt_a', name: 'Stock check', freq: 'Daily', day: 'Daily', time: { hour: 6, minute: 0 }, next: at(Date.UTC(2030, 0, 1, 6)), note: '', change: 'created' }
+const live = { name: 'Stock check (weekdays)', freq: 'Weekdays', day: 'Weekdays', time: { hour: 7, minute: 30 }, next: at(Date.UTC(2030, 0, 2, 7, 30)), canManage: true }
+const none = { live: undefined, on: undefined, deleted: false, paused: false }
+
+describe('routineCardView', () => {
+  test('says Created or Updated from the card', () => {
+    expect(routineCardView(card, none).kicker).toBe('Created routine')
+    expect(routineCardView({ ...card, change: 'updated' }, none).kicker).toBe('Updated routine')
+    expect(routineCardView({ ...card, change: undefined }, none).kicker).toBe('Created routine')
+  })
+  test('before the list holds the routine it shows the snapshot and no switch', () => {
+    const v = routineCardView(card, none)
+    expect(v).toMatchObject({ name: 'Stock check', status: 'on', toggle: null })
+    expect(v.line).not.toBeNull()
+  })
+  test('once the list holds it, the list wins: name, schedule and switch', () => {
+    const on = routineCardView(card, { ...none, live, on: true })
+    expect(on).toMatchObject({ name: 'Stock check (weekdays)', status: 'on', toggle: { on: true, turnsTo: false, allowed: true } })
+    expect(on.when).toContain('7:30')
+    const off = routineCardView(card, { ...none, live, on: false })
+    expect(off).toMatchObject({ status: 'off', line: 'Switched off', toggle: { on: false, turnsTo: true } })
+  })
+  test('a paused agent says Paused, and a person who cannot manage it gets a switch they cannot flip', () => {
+    expect(routineCardView(card, { ...none, live, on: true, paused: true }).line).toBe('Paused')
+    expect(routineCardView(card, { ...none, live: { ...live, canManage: false }, on: true }).toggle?.allowed).toBe(false)
+  })
+  test('a deleted routine has no switch and no next run', () => {
+    expect(routineCardView(card, { ...none, live, on: true, deleted: true })).toMatchObject({ status: 'deleted', line: null, toggle: null })
+    expect(routineCardView(card, { ...none, deleted: true })).toMatchObject({ name: 'Stock check', status: 'deleted', toggle: null })
+  })
+})

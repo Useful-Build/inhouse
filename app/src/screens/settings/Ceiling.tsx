@@ -14,13 +14,11 @@ import { LoadError } from '../../ui/retry'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
-import { approvalFact, changeRefusal, changes, fieldsOf, limitParts, lowers, readValues } from './ceiling-words'
+import { approvalFact, changeRefusal, changes, fieldsOf, limitParts, lowers, readValues, turnOffWords, valuesOf } from './ceiling-words'
 
 type ListState = { status: 'loading' } | { status: 'error'; error: AgentErrorCode } | { status: 'ready'; list: CeilingList }
 
 const editButtonId = (operation: string) => `ceiling-edit-button-${operation}`
-
-const valuesOf = (r: CeilingRow): CeilingValues => ({ enabled: r.enabled, perDayMax: r.perDayMax, unitsMax: r.unitsMax, bulkThreshold: r.bulkThreshold, batchMax: r.batchMax })
 
 /** The rows grouped by the tool they write to, in the order the server lists them. */
 function byTool(items: CeilingRow[]): { tool: string; rows: CeilingRow[] }[] {
@@ -137,7 +135,7 @@ export function Ceiling() {
       {turningOff && (
         <Confirm label={`Turn off “${turningOff.title}”?`} title={`Turn off “${turningOff.title}”?`} action="Turn off" onCancel={() => setTurningOff(null)}
           onConfirm={() => { const r = turningOff; setTurningOff(null); void save(r, { ...valuesOf(r), enabled: false }, `${r.title} is off.`) }}>
-          {`Your Inhouse agent stops doing this and nothing waiting for approval goes out.${approvalFact(turningOff).short === null ? ' Existing auto-approvals for it are removed. People will be asked again.' : ''}`}
+          {turnOffWords(turningOff)}
         </Confirm>
       )}
     </div>

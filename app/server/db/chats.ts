@@ -63,6 +63,12 @@ export interface ChatStore {
   restore(chats: { id: string; rev: number }[], chatIds: string[], ownerId: string, at: At): Promise<{ records: ChatRecord[]; applied: boolean }>
   /** Up to `limit` messages, `pos DESC`, below `beforePos` when given. */
   messages(chatId: string, beforePos: number | null, limit: number): Promise<StoredMessage[]>
+  /**
+   * A page of `messages` with the question card of every question its turns asked and don't hold yet: a turn that ended
+   * before its question was asked (the part only joins a turn that is still open) shows the card after its last message,
+   * as one that held it. Kept apart from `messages` so a page's size and cursor stay the stored rows'.
+   */
+  withQuestionCards(chatId: string, page: StoredMessage[]): Promise<StoredMessage[]>
 }
 
 interface ChatRow {
@@ -215,6 +221,31 @@ export function chatStore(deps: { db: D1Database }): ChatStore {
         ? stmt(`SELECT id, run_id, turn_id, pos, role, text, part_json, extra_json, model, at_ms FROM chat_messages WHERE chat_id = ? AND ${SHOWN} ORDER BY pos DESC LIMIT ?`, chatId, limit)
         : stmt(`SELECT id, run_id, turn_id, pos, role, text, part_json, extra_json, model, at_ms FROM chat_messages WHERE chat_id = ? AND pos < ? AND ${SHOWN} ORDER BY pos DESC LIMIT ?`, chatId, beforePos, limit))
       return rows.map(message)
+    },
+    async withQuestionCards(chatId, page) {
+      const turnIds = [...new Set(page.map(m => m.turnId))]
+      if (turnIds.length === 0) return page
+      // `json_each`: a page's turns as one bound value (a page may hold more than D1's 100 bound parameters).
+      const owed = await all<{ id: string; turn_id: string; anchor: number | null }>(db, stmt(
+        `SELECT q.id, q.turn_id, (SELECT MAX(m.pos) FROM chat_messages m WHERE m.chat_id = q.chat_id AND m.turn_id = q.turn_id AND m.role <> 'event') AS anchor
+           FROM questions q WHERE q.chat_id = ? AND q.turn_id IN (SELECT value FROM json_each(?))
+            AND NOT EXISTS (SELECT 1 FROM chat_messages m WHERE m.chat_id = q.chat_id AND m.turn_id = q.turn_id AND json_extract(m.part_json, '$.type') = 'question')
+          ORDER BY q.created_at_ms, q.id`, chatId, JSON.stringify(turnIds)))
+      if (owed.length === 0) return page
+      const out = [...page]
+      for (const q of owed) {
+        // Only on the page that holds the turn's last message; an older page of a turn that straddles two never adds it.
+        const at = out.findIndex(m => m.pos === q.anchor && m.turnId === q.turn_id)
+        if (at < 0) continue
+        const anchor = out[at]!
+        // The page is newest first, so the card goes after its anchor in the list and shares its position (a page is read in
+        // order of position, and a tie keeps the list's order).
+        out.splice(at + 1, 0, {
+          id: `${q.turn_id}.q`, role: 'agent', part: { type: 'question', questionId: q.id }, trace: q.turn_id, turnId: q.turn_id, runId: anchor.runId,
+          pos: anchor.pos, at: anchor.at, ...(anchor.role === 'agent' && anchor.model !== undefined ? { model: anchor.model } : {}),
+        })
+      }
+      return out
     },
   }
 }

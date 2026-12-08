@@ -27,7 +27,7 @@ import { NOTICE_TEMPLATES } from '../notices/templates.ts'
 import { renderNotice } from '../notices/render.ts'
 import { noticeReader } from '../notices/read.ts'
 import type { NoticeRow } from '../notices/read.ts'
-import { notifyAgent, sendSystemNotice } from './send.ts'
+import { notifyAgent, sendSystemNotice, SLACK_OFF_TEXT } from './send.ts'
 import type { AgentNoticeInput, AgentNotifyCtx, DeliveryBinding, ListedChannel, SlackLeg, SlackLegAnswer } from './send.ts'
 import { dataOf } from '../mcp/server/test-support.ts'
 
@@ -427,7 +427,7 @@ describe('test 6, since M2-N: a listed channel is a proposal through the outbox,
 
   // The orchestrator's decision: while `slack.channel.post` is off (every deployable build today) a
   // listed channel's notice doesn't vanish. It reaches the run person's bell, as before M2-N, and says it didn't go to Slack.
-  it('the operation off: the notice reaches the chat owner\'s bell (the admins\' for an Inhouse or removed owner) and says Slack is off', async () => {
+  it('the operation off: the notice reaches the chat owner\'s bell (the admins\' for a routine\'s chat) and says Slack is off', async () => {
     const off = (): SlackLegAnswer => ({ kind: 'refused', reason: 'over_ceiling', text: 'This kind of action is turned off for this brand, so nothing was asked or sent.' })
     const s = await scene()
     const since = await lastLine()
@@ -437,13 +437,29 @@ describe('test 6, since M2-N: a listed channel is a proposal through the outbox,
     ])
     expect((await notices('audience_member_id = ?', s.owner)).length).toBe(1)
     expect((await lines(since)).map(l => (JSON.parse(l.args_json) as { detail?: string }).detail)).toEqual(['channel_to_bell', 'channel_to_bell'])
-    for (const ownerKind of ['inhouse', 'removed'] as const) {
+    const t = await scene()
+    const routineChat = await chat(SYSTEM_MEMBER_ID)
+    const text = `admins ${uniq()}`
+    const routine = await notifyAgent(ctxOf(fakeLeg(off).leg, t.nowMs), { ...scopeOf(t), memberId: SYSTEM_MEMBER_ID, chatId: routineChat }, msg({ text }))
+    expect(routine.recipients).toEqual([{ kind: 'bell', to: '#ops-alerts', bell: 'admins', outcome: 'posted', detail: 'channel_to_bell', refusal: { reason: 'slack_off', text: SLACK_OFF_TEXT } }])
+    expect((await notices("audience = 'admins'")).filter(r => r.body?.includes(text)).map(r => r.audience_member_id)).toEqual([null])
+  })
+
+  // A person's chat is private to them, Admins included: a removed owner's notice never reaches every Admin's bell.
+  it('the operation off, the chat owner removed (or an old Inhouse row, or no chat): refused owner_inactive, no bell, no row, no line', async () => {
+    const off = (): SlackLegAnswer => ({ kind: 'refused', reason: 'over_ceiling', text: 'This kind of action is turned off for this brand, so nothing was asked or sent.' })
+    const refusal = { reason: 'owner_inactive', text: 'This chat’s owner is no longer an active member, so nothing was sent to Slack or a bell.' }
+    for (const ownerKind of ['removed', 'inhouse', 'no chat'] as const) {
       const t = await scene()
-      const owner = await member(ownerKind === 'inhouse' ? 'inhouse' : 'person', ownerKind === 'inhouse' ? 'active' : 'removed')
-      const chatId = await chat(owner)
-      const text = `admins ${uniq()}`
-      await notifyAgent(ctxOf(fakeLeg(off).leg, t.nowMs), { ...scopeOf(t), memberId: owner, chatId }, msg({ text }))
-      expect((await notices("audience = 'admins'")).filter(r => r.body?.includes(text)).map(r => r.audience_member_id), ownerKind).toEqual([null])
+      const owner = ownerKind === 'inhouse' ? await member('inhouse') : await member('person', ownerKind === 'removed' ? 'removed' : 'active')
+      const chatId = ownerKind === 'no chat' ? `c_${uniq()}` : await chat(owner)
+      const text = `nobody ${uniq()}`
+      const since = await lastLine()
+      const out = await notifyAgent(ctxOf(fakeLeg(off).leg, t.nowMs), { ...scopeOf(t), memberId: owner, chatId }, msg({ to: { channels: ['ops-alerts', 'general'] }, text }))
+      expect(out.recipients, ownerKind).toEqual(['ops-alerts', 'general'].map(to => ({ kind: 'slack', to, outcome: 'refused', refusal })))
+      expect((await notices('1 = 1')).filter(r => r.body?.includes(text)), ownerKind).toEqual([])
+      expect(await sends('run_id = ?', t.runId), ownerKind).toEqual([])
+      expect(await lines(since), ownerKind).toEqual([])
     }
   })
 

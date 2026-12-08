@@ -5,7 +5,7 @@ import fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
 import type { ChatMessage } from '../../agent/types'
 import { daysBefore, fmtMarkerTime, instantOf, type Display } from '../../lib/format'
-import { MARKER_GAP_MS, threadMarkers, type ThreadMarker } from './markers'
+import { MARKER_GAP_MS, pendingModelMarker, threadMarkers, type ThreadMarker } from './markers'
 
 const D: Display = { timeZone: 'America/New_York', locale: 'en-US' }
 const MIN = 60_000
@@ -123,5 +123,22 @@ describe('properties', () => {
         if (at !== undefined) last = at
       })
     }))
+  })
+})
+
+describe('pendingModelMarker', () => {
+  test('a started turn on another model than the answer before is marked before its first part', () => {
+    expect(pendingModelMarker([user('q1'), agent('a1', undefined, 'opus'), user('q2')], 'sonnet')).toEqual({ kind: 'model', model: 'sonnet' })
+  })
+  test('the same model, a first answer, no model on the turn yet, or answers with no model mark nothing', () => {
+    expect(pendingModelMarker([user('q1'), agent('a1', undefined, 'opus'), user('q2')], 'opus')).toBeNull()
+    expect(pendingModelMarker([user('q1')], 'sonnet')).toBeNull()
+    expect(pendingModelMarker([user('q1'), agent('a1', undefined, 'opus'), user('q2')], undefined)).toBeNull()
+    expect(pendingModelMarker([user('q1'), agent('a1'), user('q2')], 'sonnet')).toBeNull()
+  })
+  test('agrees with the marker the first part brings: the same words, so it does not change when the part arrives', () => {
+    const before = [user('q1'), agent('a1', undefined, 'opus'), user('q2')]
+    const pending = pendingModelMarker(before, 'sonnet')
+    expect(list([...before, agent('a2', undefined, 'sonnet')])).toEqual({ a2: [pending] })
   })
 })

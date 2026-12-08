@@ -30,7 +30,7 @@ function setup() {
   const s = fakeStores({ people: { member: { role: 'member' }, admin: { role: 'admin' }, admin2: { role: 'admin' } } })
   const parts: ApiParts = {
     authenticate: (r, e, st, n, id) => authenticate(r, e, st, n, id, good.keys),
-    checkOrigin, checkAccess, stores: () => s.stores, routes, accessMatrix,
+    checkOrigin, checkAccess, stores: () => s.stores, routes, accessMatrix, changed: async () => {},
   }
   const env = { ...baseEnv, ...authEnv() } as Env
   const call = (origin: string, path: string, headers: Record<string, string>) =>

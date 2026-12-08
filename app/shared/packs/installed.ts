@@ -9,7 +9,7 @@
 import { ECOMMERCE_SHOPIFY } from './ecommerce-shopify/pack.ts'
 import type { OperationData, PackData } from './types.ts'
 
-export type { OperationData, OperationLimits, PackData } from './types.ts'
+export type { OperationData, OperationLimits, PackData, ReadData } from './types.ts'
 
 /** The installed packs, each built into every bundle (static, no per-brand choice). */
 export const PACKS = [ECOMMERCE_SHOPIFY] as const satisfies readonly PackData[]
@@ -89,3 +89,6 @@ export function operationData(key: CeilingOperationKey): OperationData {
   if (d === undefined) throw new Error(`write operations: no data for ${key}`)
   return d
 }
+
+/** The installed pack that owns a connector id (`shopify`), or undefined when none does. */
+export const packOfConnector = (connector: string): PackData | undefined => (PACKS as readonly PackData[]).find(p => p.connectors.includes(connector))

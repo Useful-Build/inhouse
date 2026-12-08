@@ -65,6 +65,11 @@ describe('route 39 (failure 1)', () => {
     expect(body.path).toBe(`inputs/${body.fileId}-stock list.csv`)
     expect((await upload(chatId, 'x', 'a.txt', OTHER)).status).toBe(404)
     expect((await upload('chat-missing', 'x', 'a.txt')).status).toBe(404)
+    // One door: an Admin's upload into another Admin's chat is refused the same way and keeps nothing.
+    const adminChat = await newChat(ADMIN2)
+    expect((await upload(adminChat, 'x', 'a.txt', ADMIN)).status).toBe(404)
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM chat_files WHERE chat_id = ?').bind(adminChat).first('n')).toBe(0)
+    expect((await upload(adminChat, 'x', 'a.txt', ADMIN2)).status).toBe(201)
     for (const name of ['a%2Fb.txt', '..', 'a%5Cb.txt', '', 'x'.repeat(201), '%E0%A4%A']) {
       const r = await upload(chatId, 'x', name)
       expect(r.status, name).toBe(400)

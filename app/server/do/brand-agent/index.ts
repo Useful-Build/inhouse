@@ -7,6 +7,8 @@ import { apiError } from '../../http.ts'
 import { turnPromptDeps, turnSystemPrompt } from '../../prompt/connected.ts'
 import type { AuditEntry, PushAck, RunEvent } from '../../../shared/protocol/index.ts'
 import type { ActiveRun, PauseState, SendTurnResult } from '../../../shared/contract/runs.ts'
+import type { RoutineCard } from '../../../shared/contract/chat.ts'
+import { RoutineCardSchema } from '../../../shared/contract/chat.ts'
 import type { Trace } from '../../../shared/contract/trace.ts'
 import type { Job } from '../../../shared/contract/jobs.ts'
 import { asksDeps, composePorts, jobDeps, p6Hooks, wireP6 } from './compose.ts'
@@ -42,6 +44,7 @@ import { testControlsOn } from '../../ops/test-switch.ts'
 import { POKE_ID, TICK_KIND } from '../../routines/tick.ts'
 import { createRunTokens } from './tokens.ts'
 import { PRINCIPAL_HEADER, SocketHub } from './sockets.ts'
+import { isLiveList } from '../../../shared/contract/keys.ts'
 import type { HubSocket } from './sockets.ts'
 import { SWEEP_EVERY_MS, sweepBy } from './authority.ts'
 import type { EgressRoute, RunGrant, TokenRefusal } from './tokens.ts'
@@ -93,7 +96,7 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
       this.ports = composePorts(env, parts)
       this.hub = new SocketHub({
         sql, now,
-        sockets: () => ctx.getWebSockets() as HubSocket[],
+        sockets: tag => (tag === undefined ? ctx.getWebSockets() : ctx.getWebSockets(tag)) as HubSocket[],
         wakeBy: atMs => sweepBy(sql, sched, Math.min(atMs, now() + SWEEP_EVERY_MS)),
       })
       this.core = new AgentCore({
@@ -102,10 +105,11 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
         turnFacts: turnFactsOf(env.DB),
         onEvent: e => this.hub.onEvent(e),
         sockets: this.hub,
+        live: this.hub,
         // The write tools' server only while an operation is enabled.
         actionsOn: () => actionsOn(env.DB),
         // The connections' copy, synced beside each turn's start.
-        onTurnStart: () => ctx.waitUntil(syncToolConnections(env, 'run_start')),
+        onTurnStart: () => ctx.waitUntil(syncToolConnections(env, 'run_start', lists => this.hub.changed(lists, null))),
         chatGone: async chatId => {
           const c = await chatStore({ db: env.DB }).ownerOf(chatId)
           return c === null || c.deleted
@@ -434,5 +438,13 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   /** An answered question's resume (`resumeDeferred`, `allow`). A job waiting on the chat wakes when it ends (core.ts). */
   async questionResume(chatId: string, questionId: string): Promise<SendTurnResult | Refusal> {
     return this.core.resumeDeferred(chatId, 'allow', questionId)
+  }
+  /** A routine the agent made or changed: its card in the asking turn (the part of a turn that ended is never added). */
+  async routineNoted(turnId: string, card: RoutineCard): Promise<void> {
+    this.core.addPart(turnId, { type: 'routine', routine: RoutineCardSchema.parse(card) })
+  }
+  /** A route's or a tool's declared lists (`Route.changes`, `InhouseTool.changes`): the sockets' notice. An RPC's names are checked here. */
+  async listsChanged(lists: readonly string[], ownerId: string | null): Promise<void> {
+    this.hub.changed(lists.filter(isLiveList), ownerId)
   }
 }

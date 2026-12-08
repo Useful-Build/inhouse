@@ -58,6 +58,7 @@ export const textOf = (messages: StoredMsg[]): string => messages.filter(m => m.
 /** A frame the socket sent, as the contract's envelope. */
 export interface Frame { v: number; chatId: string; runId: string; seq: number; at: unknown; event: { type: string; [k: string]: unknown } }
 type ServerMsg = { type: 'frame'; frame: Frame } | { type: 'attached'; runId: string; lastSeq: number; live: boolean } | { type: 'refused'; runId: string; code: string }
+  | { type: 'changed'; lists: string[] } | { type: 'run.started'; runId: string; chatId: string }
 
 /** Node's WebSocket (undici) takes a second argument with request headers, which a browser's doesn't. */
 type NodeWebSocket = new (url: string, init: { headers: Record<string, string> }) => WebSocket
@@ -108,6 +109,8 @@ export class Tab {
   frames(runId?: string): Frame[] { return this.messages.flatMap(m => (m.type === 'frame' && (runId === undefined || m.frame.runId === runId) ? [m.frame] : [])) }
   seqs(runId: string): number[] { return this.frames(runId).map(f => f.seq) }
   types(runId: string): string[] { return this.frames(runId).map(f => f.event.type) }
+  /** True once a live notice naming `list` arrived (S2b's `changed`). */
+  told(list: string): boolean { return this.messages.some(m => m.type === 'changed' && m.lists.includes(list)) }
   /** True once the turn's `turn.finished` frame arrived (the run may stay live after its last turn). */
   turnFinished(turnId: string): boolean { return this.frames().some(f => f.event.type === 'turn.finished' && f.event.turnId === turnId) }
 }

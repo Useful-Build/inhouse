@@ -38,7 +38,12 @@ test.describe('Today shows the figures the server stored', () => {
     needsLocalD1()
     writeSql('DELETE FROM today_summaries')
   })
-  test.afterEach(() => { writeSql('DELETE FROM today_summaries') })
+  test.afterEach(async ({ context }) => {
+    // A live notice (S2b) from any write may have the page read Today or Routines again through the handlers above:
+    // unrouted first, so a read still out when the context closes is dropped instead of failing on a disposed response.
+    for (const p of context.pages()) await p.unrouteAll({ behavior: 'ignoreErrors' })
+    writeSql('DELETE FROM today_summaries')
+  })
 
   test('a stored summary shows on a quiet Today: sales with the week before, the waiting orders, refunds and their share', async ({ page, context }) => {
     const asOf = Date.now() - 2 * HOUR

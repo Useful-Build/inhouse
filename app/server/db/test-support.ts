@@ -1,11 +1,14 @@
 // Helpers for the data layer's and the handlers' tests (server/**/*.test.ts, in the Workers runtime). Never imported by
 // the Worker. The audit log can't be emptied (its triggers), so tests reset everything else and count lines by delta.
+import { env } from 'cloudflare:workers'
 import type { RequireObject } from '../auth/matrix.ts'
 import type { Principal } from '../auth/principal.ts'
 import type { ApiCtx } from './handler-kit.ts'
 import type { At } from './members.ts'
+import { newInviteStmts } from './members.ts'
 import { SYSTEM_MEMBER_ID } from './ids.ts'
 import type { Stores } from './stores.ts'
+import { runBatch } from './sql.ts'
 import type { Stmt } from './sql.ts'
 
 /** Every person removed, every setting and grant gone. Member rows stay (the audit log names them). */
@@ -49,10 +52,13 @@ export const reqId = (): string => `req-${++n}-${Math.random().toString(16).slic
 
 export const at = (actorId: string, nowMs = 1_800_000_000_000): At => ({ actorId, requestId: reqId(), nowMs })
 
-/** A person: invited by the system row, then bound by signing in as `subject`. Returns its member id. */
+/**
+ * A person: invited by the system row (as the release step invites the first Admin: the store's invite needs a live
+ * Admin as its caller), then bound by signing in as `subject`. Returns its member id.
+ */
 export async function person(stores: Stores, opts: { email: string; subject: string; role: 'member' | 'admin'; name?: string }): Promise<string> {
-  const invited = await stores.members.invite({ name: opts.name ?? 'Pat Example', email: opts.email, role: opts.role }, at(SYSTEM_MEMBER_ID))
-  if ('refused' in invited) throw new Error(`person: ${invited.refused}`)
+  const [invited] = await runBatch(env.DB, newInviteStmts({ name: opts.name ?? 'Pat Example', email: opts.email, role: opts.role }, at(SYSTEM_MEMBER_ID), 'system').stmts)
+  if (invited.meta.changes === 0) throw new Error('person: already_member')
   const signed = await stores.members.resolvePerson({ subject: opts.subject, email: opts.email, requestId: reqId(), nowMs: 1_800_000_000_000 })
   if (!('ok' in signed)) throw new Error(`person: ${signed.refused}`)
   return signed.ok.memberId

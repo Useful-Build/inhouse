@@ -3,7 +3,8 @@
 //  2. two writes with the same ifRev both apply; a conflict comes back without the current record;
 //  3. the log gains a line for a refused or conflicting write, or none for one that applied; the actor isn't a member id;
 //  4. paging skips or repeats a member, or leaves out a removed one (history names them), or shows it as open;
-//  5. a second invite for an open email goes through.
+//  5. a second invite for an open email goes through;
+//  6. a write whose caller was demoted or removed after the route let it through lands, or answers anything but 403.
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -70,6 +71,25 @@ describe('invites (failure 5)', () => {
     expect(results.filter(r => r.status === 409).map(r => r.body)).toEqual([
       { error: { code: 'conflict', reason: 'already_member' } }, { error: { code: 'conflict', reason: 'already_member' } },
     ])
+  })
+})
+
+describe('a caller no longer an Admin (failure 6)', () => {
+  it('invite, role change and removal answer 403 forbidden, write no line and never tell the BrandAgent', async () => {
+    const stale = await person(stores, { email: `st-${uniq()}@example.test`, subject: `sst-${uniq()}`, role: 'admin' })
+    const id = await person(stores, { email: `t-${uniq()}@example.test`, subject: `st-${uniq()}`, role: 'member' })
+    expect((await role(stale, { role: 'member', ifRev: await rev(stale) })).status).toBe(200)
+    // Its principal still says Admin: the route let it through before the demotion committed.
+    const p = personPrincipal(stale, 'admin')
+    const agent = recordingAgent()
+    const mark = await lastLineId(db)
+    const forbidden = { status: 403, body: { error: { code: 'forbidden' } } }
+    expect(await json(inviteMember(ctx(stores, p, { method: 'POST', path: '/api/members/invites', body: { name: 'New Example', email: `n-${uniq()}@example.test`, role: 'admin' } }).c))).toEqual(forbidden)
+    expect(await json(changeMemberRole(ctx(stores, p, { method: 'PUT', path: `/api/members/${id}/role`, params: { id }, body: { role: 'admin', ifRev: await rev(id) } }).c))).toEqual(forbidden)
+    expect(await json(removeMember({ ...ctx(stores, p, { method: 'DELETE', path: `/api/members/${id}?ifRev=${await rev(id)}`, params: { id } }).c, env: agent.env }))).toEqual(forbidden)
+    expect(await linesSince(db, mark)).toEqual([])
+    expect(agent.calls).toEqual([])
+    expect(await stores.members.get(id)).toMatchObject({ role: 'member', status: 'active' })
   })
 })
 

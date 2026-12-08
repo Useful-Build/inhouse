@@ -33,6 +33,16 @@ describe('the inhouse tool registry', () => {
       expect(t.description.length, t.name).toBeGreaterThan(30)
     }
   })
+  it('declares the live lists each write changes, and a read none', () => {
+    // Literal, from what each tool writes: an action's and a question's own notices come from the BrandAgent.
+    expect(Object.fromEntries(INHOUSE_TOOLS.filter(t => t.changes.length > 0).map(t => [t.name, t.changes]))).toEqual({
+      memory_save: ['memory'], memory_update: ['memory'], memory_forget: ['memory'],
+      approval_withdraw: ['approvals', 'problems', 'activity'],
+      routine_create: ['routines'], routine_update: ['routines'], routine_delete: ['routines'], routine_run_now: ['routines'],
+      notification_send: ['notifications'], skill_save: ['skills'],
+    })
+    for (const t of INHOUSE_TOOLS.filter(x => x.annotations.readOnlyHint)) expect(t.changes, t.name).toEqual([])
+  })
   it('marks the reads and the destructive ones', () => {
     const reads = ['memory_search', 'memory_list', 'approval_get', 'approval_list', 'routine_list', 'history_search', 'history_read', 'member_find', 'library_search']
     const destructive = ['memory_forget', 'approval_withdraw', 'routine_delete']

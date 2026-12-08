@@ -3,6 +3,7 @@
 // matrix row (none: 500, never the handler), checkAccess, then the handler. Every answer carries the security headers
 // and no-store: the errors through server/http.ts, and a handler's own Response is wrapped here, so no handler can opt
 // out. Its parts come in as `ApiParts` (server/index.ts passes the real ones), so tests can drive the path itself.
+// A write row's 2xx then tells the open tabs which lists it changed (its `changes`), after the answer, never in its way.
 import type { AccessRow } from './access-matrix.ts'
 import { AccessRefusedError, closedAfterRefusal, objectGate } from './auth/index.ts'
 import type { AuthStores, authenticate, checkAccess, checkOrigin } from './auth/index.ts'
@@ -11,6 +12,9 @@ import { SECURITY_HEADERS, apiError, keepPhotoHeaders } from './http.ts'
 import { respond, withSecurityHeaders } from '../shared/security-headers.ts'
 import { STORE_BINDINGS, matchRoute } from './routes.ts'
 import type { HandlerEnv, Route } from './routes.ts'
+import type { LiveList } from '../shared/contract/keys.ts'
+import type { Principal } from './auth/principal.ts'
+import { safeError } from './safe-error.ts'
 
 export interface ApiParts {
   authenticate: typeof authenticate
@@ -20,7 +24,12 @@ export interface ApiParts {
   stores: (env: Env) => AuthStores
   routes: readonly Route[]
   accessMatrix: readonly AccessRow[]
+  /** The sockets' live notice (BrandAgent `listsChanged`): a write row's lists after its 2xx, the person lists to `ownerId` only. */
+  changed: (env: Env, lists: readonly LiveList[], ownerId: string | null) => Promise<void>
 }
+
+/** Whose person lists a write changed: the caller's own, when it has a member row. */
+const ownerOf = (p: Principal): string | null => ('memberId' in p ? p.memberId : null)
 
 /**
  * The handler's env: a new frozen object with every binding but `STORE_BINDINGS` (`DB`, `FILES`), so a handler that
@@ -85,6 +94,13 @@ export async function api(parts: ApiParts, request: Request, env: Env, ctx: Exec
   if (decision.objectCheck === 'required' && response.status < 300 && !gate.passed) {
     console.error({ event: 'object_check_skipped', requestId, method: row.method, pattern: row.pattern })
     return apiError('unknown')
+  }
+  const { route } = found
+  if (route.method !== 'GET' && route.changes.length > 0 && response.status >= 200 && response.status < 300) {
+    // A failed notice is logged, never the write's failure: the tab that wrote has its answer, the others catch up on focus.
+    ctx.waitUntil(parts.changed(env, route.changes, ownerOf(principal)).catch((err: unknown) => {
+      console.error({ event: 'live_notice_failed', requestId, method: route.method, pattern: route.pattern, error: safeError(err) })
+    }))
   }
   // The photo route's stricter CSP and caching survive the wrap (only those exact values: http.ts).
   return keepPhotoHeaders(response, withSecurityHeaders(SECURITY_HEADERS, response))

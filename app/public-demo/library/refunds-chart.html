@@ -1,0 +1,28 @@
+<!DOCTYPE html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'"><meta http-equiv="x-dns-prefetch-control" content="off"><script>for(const k of['RTCPeerConnection','webkitRTCPeerConnection','mozRTCPeerConnection'])Object.defineProperty(globalThis,k,{value:undefined,writable:false,configurable:false})</script>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Refund requests by day</title>
+<!-- A sample page that loads a chart library from a CDN, as an agent sometimes writes one. The CSP stamped in above
+     stops the outside script, so the chart never draws and the table below it is what shows. All numbers are invented. -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  body { margin: 0; padding: 24px; background: #fff; color: #1d1d1f; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h1 { margin: 0 0 16px; font-size: 20px; }
+  table { border-collapse: collapse; }
+  td, th { padding: 6px 12px; border-bottom: 1px solid #e6e6e9; text-align: left; }
+</style>
+</head>
+<body>
+<h1>Refund requests by day</h1>
+<canvas id="chart" width="560" height="200"></canvas>
+<table>
+  <tr><th>Day</th><th>Refund requests</th></tr>
+  <tr><td>Sat</td><td>3</td></tr><tr><td>Sun</td><td>4</td></tr><tr><td>Mon</td><td>5</td></tr><tr><td>Tue</td><td>4</td></tr>
+  <tr><td>Wed</td><td>5</td></tr><tr><td>Thu</td><td>4</td></tr><tr><td>Fri</td><td>6</td></tr>
+</table>
+<script>
+  if (typeof Chart !== 'undefined') new Chart(document.getElementById('chart'), { type: 'bar', data: { labels: ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'], datasets: [{ data: [3, 4, 5, 4, 5, 4, 6] }] } })
+</script>
+</body>
+</html>

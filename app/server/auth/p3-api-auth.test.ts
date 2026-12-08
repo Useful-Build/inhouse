@@ -39,10 +39,10 @@ const prefiltered: Handler = async ({ params, principal, access }) => {
 function setup(o: { table?: readonly Route[]; rows?: typeof DESIGN_ROWS; handlers?: Partial<Record<string, Handler>> } = {}) {
   const s = fakeStores({ people: { member: { role: 'member' }, admin: { role: 'admin' } } })
   const rows = o.rows ?? DESIGN_ROWS
-  const table = o.table ?? rows.map(r => ({ method: r.method, pattern: r.pattern, handler: o.handlers?.[`${r.method} ${r.pattern}`] ?? ok }))
+  const table = o.table ?? rows.map(r => ({ method: r.method, pattern: r.pattern, handler: o.handlers?.[`${r.method} ${r.pattern}`] ?? ok, changes: [] }) as Route)
   const parts: ApiParts = {
     authenticate: (r, e, st, n, id) => authenticate(r, e, st, n, id, good.keys),
-    checkOrigin, checkAccess, stores: () => s.stores, routes: table, accessMatrix: rows,
+    checkOrigin, checkAccess, stores: () => s.stores, routes: table, accessMatrix: rows, changed: async () => {},
   }
   const env = { ...baseEnv, ...authEnv() } as Env
   const call = (origin: string, path: string, init: RequestInit = {}) => api(parts, new Request(`${origin}${path}`, init), env, ctx, 'req-1')

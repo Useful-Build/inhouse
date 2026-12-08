@@ -20,6 +20,7 @@ export const questionExpiry: TaskHandler = async (task, ctx) => {
   const store = questionStore({ db: ctx.env.DB })
   let row = await store.get(questionId)
   if (!row) return { done: true }
+  let expiredNow = false
   if (row.state === 'answered' && row.delivered_at_ms === null) {
     // Held back (a pause, a drain, a full queue): look again later, without counting toward quarantine.
     if ((await deliver(store, inObjectAgent(ctx), row, ctx.nowMs)) === 'later') ctx.scheduler.schedule({ id: task.id, kind: EXPIRY_KIND, dueAtMs: ctx.nowMs + LATER_MS })
@@ -30,6 +31,7 @@ export const questionExpiry: TaskHandler = async (task, ctx) => {
     if (ctx.nowMs < row.expires_at_ms) return { retryAtMs: row.expires_at_ms, error: 'not_due' }
     if (waitingQuestionOf(ctx.sql, row.chat_id) !== row.id) {
       await store.withdraw(row.id, ctx.nowMs)
+      ctx.agent.questionUpdated(row.chat_id, row.id, 'closed')
       return { done: true }
     }
     // A chat in the trash: withdrawn, not expired (no line, no notice); the wait is given up through the resume, which
@@ -39,13 +41,18 @@ export const questionExpiry: TaskHandler = async (task, ctx) => {
     if (await store.chatGone(row.chat_id)) {
       await ctx.resumeDeferred(row.chat_id, 'deny', row.id)
       await store.withdraw(row.id, ctx.nowMs)
+      ctx.agent.questionUpdated(row.chat_id, row.id, 'closed')
       return { done: true }
     }
     await store.expire(row.id, { actorId: SYSTEM_MEMBER_ID, requestId: `question-${crypto.randomUUID()}`, nowMs: ctx.nowMs })
     row = (await store.get(questionId))!
+    // Expired here: said below, once its bell row is written, so the open bells the update tells read it.
+    expiredNow = row.state === 'expired'
+    if (!expiredNow) ctx.agent.questionUpdated(row.chat_id, row.id, row.state)
   }
   if (row.state === 'expired') {
     await store.expiredNotice(row, ctx.nowMs)
+    if (expiredNow) ctx.agent.questionUpdated(row.chat_id, row.id, row.state)
     // `deny`: the decision the call runs again under; the tool reads the expired question and says so.
     if (waitingQuestionOf(ctx.sql, row.chat_id) === row.id) await ctx.resumeDeferred(row.chat_id, 'deny', row.id)
   }

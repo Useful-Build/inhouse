@@ -16,7 +16,8 @@ import type { AuditEntry } from '../../../shared/protocol/index.ts'
 import { d1Chat, ev, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../../testing/brand-agent/core-harness.ts'
 import { ASKER, fresh, outbox, requestCtx, rowOf, tagArgs, world } from '../../outbox/test-support.ts'
-import { Asks, d1Reports, DELIVER_KIND, deliverTaskId, MAX_RESUME_TRIES, MAX_WAITS_PER_TURN, RESUME_RETRY_MS, resumeKey, resumeKeyParts } from './asks.ts'
+import { Asks, d1Reports, DELIVER_KIND, deliverTaskId, MAX_RESUME_TRIES, MAX_WAITS_PER_TURN, RESUME_RETRY_MS, resumeKey, resumeKeyParts, withDelivery } from './asks.ts'
+import type { DueTask, TaskContext } from './scheduler.ts'
 import type { ActionTexts, AsksDeps } from './asks.ts'
 import { ACTIONS_TOOL_PREFIX, recordInvocation } from './invocations.ts'
 import { storedProjection } from './projection.ts'
@@ -132,23 +133,47 @@ describe('the chat: the ask part and action.updated (failure 2)', () => {
     expect(eventsOf(h, turnId).filter(e => e.type === 'part' && e.part.type === 'ask')).toHaveLength(1)
   }))
 
+  it("a routine card the agent made goes in the open turn as its next part, after the ask part's number, and none once it has ended", () => inAgent(async h => {
+    const { turnId, chat } = await liveTurn(h)
+    const card = { id: 'rt_AAAAAAAAAAAAAAAAAAAAAA', name: 'Stock check', freq: 'Daily', day: 'Daily', time: { hour: 6, minute: 0 }, next: { iso: '2030-01-01T06:00:00.000Z', ms: Date.parse('2030-01-01T06:00:00.000Z') }, note: '', change: 'created' as const }
+    expect(asks(h).noted(turnId, await action(h, turnId, chat))).toBe(true)
+    expect(h.core.addPart(turnId, { type: 'routine', routine: card })).toBe(true)
+    expect(eventsOf(h, turnId).flatMap(e => (e.type === 'part' ? [[e.messageId, e.part.type]] : []))).toEqual([[`${turnId}.0`, 'ask'], [`${turnId}.1`, 'routine']])
+    h.push(turnId, ev.started(), ev.success(), ev.released(null, false))
+    await settle()
+    expect(h.core.addPart(turnId, { type: 'routine', routine: card })).toBe(false)
+  }))
+
   it('the deliver task emits action.updated for each new revision, once', () => inAgent(async h => {
     const { turnId, chat } = await liveTurn(h)
     const id = await action(h, turnId, chat)
+    const notices = vi.spyOn(h.core, 'changed')
     await asks(h).deliver(id)
     await asks(h).deliver(id)
     const row = (await rowOf(db, id))!
     const updates = () => eventsOf(h, turnId).filter(e => e.type === 'action.updated')
     expect(updates()).toEqual([expect.objectContaining({ type: 'action.updated', actionId: id, rev: row.rev, state: 'waiting' })])
+    expect(notices.mock.calls).toEqual([[['approvals', 'problems', 'activity'], null]])
     await outbox(db, () => h.clock.now).answer({ memberId: ASKER, role: 'member' }, id, { choice: 'deny', ifRev: row.rev })
     await asks(h).deliver(id)
     expect(updates().map(e => e.type === 'action.updated' && e.state)).toEqual(['waiting', 'denied'])
+    expect(notices).toHaveBeenCalledTimes(2)
   }))
 
   it('changed() schedules the deliver task now', () => inAgent(async h => {
+    const notices = vi.spyOn(h.core, 'changed')
     asks(h).changed('ac_xxxxxxxxxxxxxxxxxxxxxx')
+    expect(notices).not.toHaveBeenCalled()
     expect(h.dueTasks()).toContainEqual(expect.objectContaining({ id: deliverTaskId('ac_xxxxxxxxxxxxxxxxxxxxxx'), due_at_ms: h.clock.now }))
     expect(DELIVER_KIND).toBe('action-deliver')
+  }))
+
+  it('the send task\'s end puts its action\'s deliver task due now, so the result is live without the sweep', () => inAgent(async h => {
+    const send = vi.fn(async () => ({ done: true as const }))
+    const ctx = { scheduler: h.sched, nowMs: h.clock.now } as unknown as TaskContext
+    await withDelivery(send)({ id: 'outbox-send:ac_sendsendsendsendsendse' } as DueTask, ctx)
+    expect(send).toHaveBeenCalledOnce()
+    expect(h.dueTasks()).toContainEqual(expect.objectContaining({ id: deliverTaskId('ac_sendsendsendsendsendse'), due_at_ms: h.clock.now }))
   }))
 })
 

@@ -131,3 +131,36 @@ for (const theme of THEMES) {
     await expect(page).toHaveScreenshot(`${theme}-chat-bubbles-table-folded.png`)
   })
 }
+
+// The chat's side panel: the demo's dashboard answer opens its page beside the chat by itself; then its sheet, opened
+// from its chip, as the app's table. The page's own drawing is content art (its white paper in both themes).
+for (const theme of THEMES) {
+  test(`${theme} · chat-side-panel`, async ({ page }, info) => {
+    test.skip(info.project.name === 'visual-phone', 'The side panel is desktop only (decision 0031).')
+    await page.emulateMedia({ colorScheme: theme })
+    const client = mockClient(page)
+    await client.seed({ scenario: 'Normal', theme, once: false })
+    await client.open('#/today')
+    const field = page.getByRole('textbox', { name: 'Ask Inhouse' })
+    await expect(field).toBeVisible()
+    await fontsReady(page)
+    await field.fill("Make a dashboard of this week's numbers")
+    await page.locator('[data-composer] [data-composer-send]').click()
+    const log = page.getByRole('log', { name: 'Conversation' })
+    const panel = page.getByRole('region', { name: 'File: weekly-numbers-dashboard.html' })
+    await expect(panel.locator('iframe')).toBeVisible()
+    await expect(panel.frameLocator('iframe').getByRole('heading', { name: 'Weekly numbers' })).toBeVisible()
+    const picture = log.locator('[data-output-image]')
+    await expect.poll(() => picture.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+    await expect(log.getByRole('button', { name: 'Open weekly-numbers.csv' })).toBeVisible()
+    await pointerAway(page)
+    await atRest(page)
+    await expect(page).toHaveScreenshot(`${theme}-chat-side-panel-page.png`)
+
+    await log.getByRole('button', { name: 'Open weekly-numbers.csv' }).click()
+    await expect(page.getByRole('region', { name: 'File: weekly-numbers.csv' }).getByRole('row')).toHaveCount(8)
+    await pointerAway(page)
+    await atRest(page)
+    await expect(page).toHaveScreenshot(`${theme}-chat-side-panel-sheet.png`)
+  })
+}

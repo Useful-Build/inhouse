@@ -7,6 +7,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { Markdown } from './renderer'
+import { rehypeNumberBlocks } from './plugins'
 import { DiagramCard, MIN_FIGURE_SCALE, figureBoxStyle } from './diagram'
 import { MERMAID_CONFIG, readTheme } from './diagram-theme'
 import { endsInOpenFence } from './policy'
@@ -64,6 +65,21 @@ describe('a mermaid fence is a diagram', () => {
     expect(html).toContain('Code block 1, sql')
     expect(html).toContain('Code block 2, sql')
     expect(html).not.toContain('Code block 3')
+  })
+
+  it('goes on from the diagrams of the chat\'s earlier texts', () => {
+    const number = (diagramsBefore?: number) => {
+      const tree = { type: 'root', children: [
+        { type: 'element', tagName: 'pre', children: [{ type: 'element', tagName: 'code', properties: { className: ['language-mermaid'] } }] },
+        { type: 'element', tagName: 'pre', children: [{ type: 'element', tagName: 'code', properties: { className: ['language-sql'] } }] },
+        { type: 'element', tagName: 'pre', children: [{ type: 'element', tagName: 'code', properties: { className: ['language-mermaid'] } }] },
+      ] }
+      rehypeNumberBlocks(diagramsBefore === undefined ? undefined : { diagramsBefore })(tree)
+      return tree.children.map(c => (c as { properties?: { dataMdN?: number } }).properties?.dataMdN)
+    }
+    expect(number()).toEqual([1, 1, 2])
+    // The diagrams are 3 and 4; the code block keeps its own count.
+    expect(number(2)).toEqual([3, 1, 4])
   })
 
   it('every diagram of a text is one (each gets its own)', () => {

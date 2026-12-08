@@ -21,6 +21,8 @@ const UPLOAD_TIMEOUT_MS = 5 * 60_000
 
 /** Row 64: where a file downloads from (`libraryDownloadPath`), the same path an image card's `src` uses. */
 export const libraryDownloadPath = (id: string): string => `/api/library/${encodeURIComponent(id)}/download`
+/** Row 172: where an HTML page or an SVG picture shows from (`libraryPreviewPath`). */
+export const libraryPreviewPath = (id: string): string => `/api/library/${encodeURIComponent(id)}/preview`
 
 /** Row 62: one page of live files, newest first (`cursor` is the previous page's `nextCursor`). */
 export function readLibraryPage(http: Transport, cursor?: string): Promise<LibraryPage> {
