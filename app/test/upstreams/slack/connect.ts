@@ -64,25 +64,28 @@ export async function startBrandSlackSignIn(api: LadderApi, fail: Fail = plain):
   return start.authorizeUrl
 }
 
+/** A tool class's start (hub/connections/defaults.ts `START`, written out): reads On, the send Ask, other writes Off. */
+const START = { read: 'read', send: 'ask', write: 'off', destructive: 'off' } as const
+
 /**
  * A sign-in that landed leaves the connection in `needs_review` until its tools are confirmed (routes 168 and 169), the
- * first time and after every disconnect alike. The first time, the hub's defaults decide (reads On, the send Ask, other
- * writes Off). After a disconnect the tools still hold the earlier confirm, which the hub refuses defaults over, so each
- * tool is confirmed by name and hash at the start the hub shows with it (the same modes). A connection that isn't
- * `needs_review` (a sign-in again over a live login) is left as it is.
+ * first time and after every disconnect alike. The first time, the hub's defaults decide. After a disconnect the tools
+ * still hold the earlier confirm, which the hub refuses defaults over, and the new generation lists each of them as
+ * `changed` (with no `start`), so each one is confirmed by name and hash at its class's start (the same modes the
+ * defaults give). A connection that isn't `needs_review` (a sign-in again over a live login) is left as it is.
  */
 export async function reviewBrandSlack(api: LadderApi, fail: Fail = plain): Promise<void> {
   const connection = await step(api, fail, 'connection', 200, 'GET', CONNECTION)
   if (connection.state !== 'needs_review') return
   const tools = await step(api, fail, 'tool list', 200, 'GET', `${CONNECTION}/tools`)
-  const listed = Array.isArray(tools.tools) ? tools.tools as { name: string; defHash: string; hidden: unknown; start: 'read' | 'ask' | 'off' | null; confirmedHash: string | null }[] : []
-  const shown = listed.filter(t => t.hidden === null)
-  const again = shown.some(t => t.confirmedHash !== null)
+  const listed = Array.isArray(tools.tools) ? tools.tools as { name: string; defHash: string; hidden: unknown; class: keyof typeof START; confirmedHash: string | null }[] : []
+  const again = listed.some(t => t.confirmedHash !== null)
+  const open = listed.filter(t => t.hidden === null || (again && t.hidden === 'changed'))
   await step(api, fail, 'confirm', 200, 'PUT', `${CONNECTION}/tools`, {
     generation: tools.generation, ifRev: tools.rev,
     ...(again
-      ? { tools: shown.filter(t => t.start !== null).map(t => ({ name: t.name, defHash: t.defHash, mode: t.start })) }
-      : { defaults: shown.map(t => ({ name: t.name, defHash: t.defHash })) }),
+      ? { tools: open.map(t => ({ name: t.name, defHash: t.defHash, mode: START[t.class] })) }
+      : { defaults: open.map(t => ({ name: t.name, defHash: t.defHash })) }),
   })
 }
 

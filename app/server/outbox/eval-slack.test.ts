@@ -271,7 +271,11 @@ describe('connectSlack and disconnectSlack drive the product\'s own routes', () 
       if (key === `POST ${C}/signin/start`) {
         return ok({ authorizeUrl: `https://slack.com/oauth/v2_user/authorize?client_id=${SLACK_TEST.clientId}&redirect_uri=${encodeURIComponent(SLACK_TEST.redirectUri)}&state=st1&code_challenge=c` })
       }
-      if (key === `GET ${C}/tools`) return ok({ generation: 1, rev: 3, tools: [{ name: 'slack_search_public', defHash: 'h1', hidden: null, start: 'read', confirmedHash: o.confirmed ? 'h0' : null }, { name: 'slack_hidden', defHash: 'h2', hidden: 'off', start: null, confirmedHash: null }] })
+      if (key === `GET ${C}/tools`) return ok({ generation: 1, rev: 3, tools: [
+        // After a disconnect the new generation lists a confirmed tool as `changed`, with no start.
+        { name: 'slack_search_public', defHash: 'h1', hidden: o.confirmed ? 'changed' : null, class: 'read', start: o.confirmed ? null : 'read', confirmedHash: o.confirmed ? 'h0' : null },
+        { name: 'slack_hidden', defHash: 'h2', hidden: 'gone', class: 'write', start: null, confirmedHash: null },
+      ] })
       if (key === `PUT ${C}/tools`) return ok({ rev: 4 })
       signedIn = true
       return { status: o.callback?.status ?? 303, json: null, location: o.callback ? o.callback.location : '/tools/mcp?connected=1' }
