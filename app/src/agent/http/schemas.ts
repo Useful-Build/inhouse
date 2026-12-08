@@ -36,7 +36,7 @@ import { ChatJobSchema } from '../../../shared/contract/jobs'
 import { CeilingListSchema, CeilingRowSchema, UpdateCeilingInputSchema } from '../../../shared/contract/ceiling'
 import {
   ConfirmToolsInputSchema, ConfirmToolsResultSchema, ConnectionCredentialInputSchema, ConnectionDetailSchema, ConnectionSignInStartSchema, ConnectionToolsAnswerSchema,
-  DetectAnswerSchema, DetectInputSchema, PrepareConnectionInputSchema,
+  ConnectionTrustedInputSchema, ConnectionTrustedResultSchema, DetectAnswerSchema, DetectInputSchema, PrepareConnectionInputSchema,
 } from '../../../shared/contract/connections'
 
 /**
@@ -104,7 +104,7 @@ export const ANSWERS = {
   toolList: ToolListSchema,
   // A tool connected by address (routes 160 to 169). The key's route answers 204: no body.
   connectionDetect: DetectAnswerSchema, connection: ConnectionDetailSchema, connectionSignIn: ConnectionSignInStartSchema, connectionTools: ConnectionToolsAnswerSchema,
-  connectionConfirmed: ConfirmToolsResultSchema, connectionKeySaved: z.undefined(),
+  connectionConfirmed: ConfirmToolsResultSchema, connectionKeySaved: z.undefined(), connectionTrusted: ConnectionTrustedResultSchema,
 }
 
 /** What each write sends. */
@@ -126,6 +126,7 @@ export const BODIES = {
   removePermission: RemovePermissionInputSchema, answerQuestion: AnswerQuestionInputSchema,
   updateCeiling: UpdateCeilingInputSchema,
   connectionDetect: DetectInputSchema, connectionPrepare: PrepareConnectionInputSchema, connectionCredential: ConnectionCredentialInputSchema, connectionConfirm: ConfirmToolsInputSchema,
+  connectionTrusted: ConnectionTrustedInputSchema,
 }
 
 /** What the socket sends the browser and the events inside its frames; `accepts` is whether this build reads a frame's version. */

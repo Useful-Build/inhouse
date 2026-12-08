@@ -134,6 +134,8 @@ export const UpdateConnectionInputSchema = z.object({
 // ---- Route 164: `PUT /api/tools/connections/:id/trusted` ----
 export const ConnectionTrustedInputSchema = z.object({ trusted: z.boolean(), ifRev: IfRevSchema }).strict()
 export const ConnectionTrustedResultSchema = z.object({ trusted: z.boolean(), rev: z.number().int().min(1) })
+export type ConnectionTrustedInput = z.infer<typeof ConnectionTrustedInputSchema>
+export type ConnectionTrustedResult = z.infer<typeof ConnectionTrustedResultSchema>
 
 // ---- Route 165: `POST /api/tools/connections/:id/signin/start` ----
 /** `host`: the login page's host, which the screen names before the person leaves. */

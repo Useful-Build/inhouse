@@ -82,6 +82,8 @@ export function ConnectTool() {
   const [snap, setSnap] = useState<ConnectionToolsAnswer | null>(null)
   const [start, setStart] = useState<Record<string, boolean>>({})
   const [marks, setMarks] = useState<Record<string, boolean>>({})
+  /** A catalog tool's trust as the Admin set it on the review; null: untouched, so Confirm leaves it as the hub holds it. */
+  const [trustPick, setTrustPick] = useState<boolean | null>(null)
   const [notice, setNotice] = useState<{ at: StepId | 'page'; n: Notice } | null>(null)
   const [busy, setBusy] = useState<Busy>(null)
   const [done, setDone] = useState<(ModeCounts & { atMs: number | null }) | null>(null)
@@ -111,7 +113,7 @@ export function ConnectTool() {
     seq.current++
     connRef.current = null
     setNeedsApp(false)
-    setChecked(null); setConn(null); setSnap(null); setStart({}); setMarks({}); setNotice(null); setBusy(null); setDone(null); setRereview(false); setAddressError(null)
+    setChecked(null); setConn(null); setSnap(null); setStart({}); setMarks({}); setTrustPick(null); setNotice(null); setBusy(null); setDone(null); setRereview(false); setAddressError(null)
     setPlace({ ...DEFAULT_KEY_PLACE })
     setWho('everyone')
   }
@@ -352,7 +354,10 @@ export function ConnectTool() {
     const counts = countModes(sent === null ? snap.tools.flatMap(t => (t.start === null ? [] : [t.start])) : sent.map(t => t.mode))
     setBusy('confirm'); setNotice(null)
     try {
-      const at = { generation: snap.generation, ifRev: snap.rev }
+      // The trust first, while no tool is on yet; the confirm then goes at the revision it moved to. Setting the same
+      // value again (a retry after a failed confirm) leaves the revision where it is.
+      const ifRev = trustPick === null ? snap.rev : (await agent.connections.setTrusted(conn.id, { trusted: trustPick, ifRev: snap.rev })).rev
+      const at = { generation: snap.generation, ifRev }
       await agent.connections.confirmTools(conn.id, sent === null ? { ...at, defaults: defaultTools(snap.tools) } : { ...at, tools: sent })
       const now = await agent.connections.read(conn.id)
       if (!alive.current) return
@@ -460,7 +465,8 @@ export function ConnectTool() {
         <Step id="review" n={3} state={stateOf('review')} title="Review the tools" summary={done !== null ? countsLine(done) : undefined}>
           {snap !== null && snap.tools.length > 0
             ? firstConnect(snap.tools)
-              ? <DefaultsReview name={shownName ?? name} tools={snap.tools} manifest={snap.manifest} takenAtMs={snap.list?.fetchedAt.ms ?? null} busy={working} onConfirm={() => { void confirm() }} />
+              ? <DefaultsReview name={shownName ?? name} tools={snap.tools} manifest={snap.manifest}
+                  trust={conn !== null && conn.destinations !== null && catalogEntryFor(conn.destinations.mcp) !== null ? { trusted: trustPick ?? conn.trusted, onChange: setTrustPick } : null} takenAtMs={snap.list?.fetchedAt.ms ?? null} busy={working} onConfirm={() => { void confirm() }} />
               : <ReviewStep name={shownName ?? name} tools={snap.tools} manifest={snap.manifest} start={start} marks={marks} onMark={(n, on) => setMarks(m => ({ ...m, [n]: on }))}
                   takenAtMs={snap.list?.fetchedAt.ms ?? null} busy={working} onConfirm={() => { void confirm() }} />
             : busy === 'tools' || (snap === null && notice === null) ? <p role="status" className="mt-1 text-sm text-muted-foreground">Reading its tools.</p>
