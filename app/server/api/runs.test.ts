@@ -216,6 +216,29 @@ describe('route 49: session reset', () => {
   })
 })
 
+// One door: Admins are equal and none sends into, controls or resets another's chat.
+describe("routes 29 to 31 and 49: an Admin on another Admin's chat or turn (failure 1)", () => {
+  it('is 404 before the object check and admits, stops or resets nothing; the owner still can', async () => {
+    // A monthly cap, so the owner's turn reserves and stays live while the other Admin tries to end it.
+    await setting('s:cap', '$320')
+    const id = `c-${uniq()}`
+    await chat(id, admin2)
+    const owner = personPrincipal(admin2, 'admin')
+    const p = personPrincipal(admin, 'admin')
+    const sent = await call(sendPriced, owner, { method: 'POST', path: `/api/chats/${id}/turns`, params: { id }, body: { clientTurnKey: key(), text: 'hi', model: 'sonnet' } })
+    expect(sent).toMatchObject({ status: 200, objects: [{ ownerId: admin2 }] })
+    const turnId = sent.body.turnId as string
+    const refused = { status: 404, body: { error: { code: 'not_found' } }, objects: [] }
+    expect(await call(sendPriced, p, { method: 'POST', path: `/api/chats/${id}/turns`, params: { id }, body: { clientTurnKey: key(), text: 'mine', model: 'sonnet' } })).toEqual(refused)
+    expect(await call(interruptTurn, p, { method: 'POST', path: `/api/turns/${turnId}/interrupt`, params: { turnId } })).toEqual(refused)
+    expect(await call(stopTurn, p, { method: 'POST', path: `/api/turns/${turnId}/stop`, params: { turnId } })).toEqual(refused)
+    expect(await call(resetSession, p, { method: 'POST', path: `/api/chats/${id}/session/reset`, params: { id } })).toEqual(refused)
+    // Only the owner's one turn was admitted, and it is still live for its owner to stop.
+    expect((await brandAgent(env).chatRuns([id])).map(r => r.live)).toEqual([true])
+    expect(await call(stopTurn, owner, { method: 'POST', path: `/api/turns/${turnId}/stop`, params: { turnId } })).toMatchObject({ status: 200, body: { ok: true }, objects: [{ ownerId: admin2 }] })
+  })
+})
+
 describe('a run token never authorises /api/* (failure 5)', () => {
   it('no API handler or auth file reads x-inhouse-run-token', () => {
     const sources = import.meta.glob(['../api/*.ts', '../auth/*.ts', '../api.ts', '../index.ts', '!../**/*.test.ts'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>

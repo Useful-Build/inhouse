@@ -9,6 +9,7 @@ import type { EgressRoute, RunTokens } from './tokens.ts'
 import { cheaperMode } from './cheaper-mode.ts'
 import type { TurnOutcome } from './map-events.ts'
 import type { SocketAuthority } from './authority.ts'
+import type { LiveNotices } from './sockets.ts'
 import type { TurnFacts } from '../../prompt/turn-context.ts'
 import type { TurnWeb } from '../../prompt/web.ts'
 import type { JobSubmit } from './jobs/engine.ts'
@@ -137,6 +138,8 @@ export interface CoreDeps {
   onEvent?: (e: { runId: string; seq: number; atMs: number; chatId: string; event: ChatEvent }) => void
   /** The sockets' side of authority (4.10, sockets.ts); absent where no socket can exist. */
   sockets?: SocketAuthority
+  /** The sockets' live notices (sockets.ts `SocketHub`): lists changed, a run started. Absent where no socket can exist. */
+  live?: LiveNotices
   /**
    * Whether the chat is in the trash in D1 (`deleted_at_ms` set) or not there at all: an internal submit into a
    * person's chat and every resume read it, since only route 29 reads D1. Throws when D1 can't answer.

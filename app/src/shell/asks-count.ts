@@ -1,8 +1,8 @@
 // How many of the agent's actions and questions wait on this person, for the sidebar's Approvals badge. A
 // card counts when its viewer can act on it (an answer while it waits, a resolve when it needs a check), never an
 // admin's view of someone else's card; every open question asked of them counts. Read when the app starts, when the
-// window gets focus again or the tab is shown, when the socket is live again, on an `action.updated`, after each answer
-// or conflict, when a card read again changes state, and whenever the bell's list changes (a run ended, or a new notice:
+// window gets focus again or the tab is shown, when the socket is live again, on an `action.updated` or a live notice
+// that Approvals changed, after each answer or conflict, when a card read again changes state, and whenever the bell's list changes (a run ended, or a new notice:
 // a question waiting on them is one); Approvals hands over what it read itself. The demo's cards are its sample ones
 // (mock-actions.ts).
 import { useEffect, useSyncExternalStore } from 'react'
@@ -116,6 +116,7 @@ export function useAsksCount(): number {
     document.addEventListener('visibilitychange', onShown)
     const offLink = agent.onLink(state => { if (state === 'live') void readAsks() })
     const off = agent.onActionUpdated(() => { void readAsks() })
+    const offApprovals = agent.onApprovalsChanged(() => { void readAsks() })
     // The bell's list is read again after every run and changes with a new notice, such as a question waiting on them.
     let notices = agent.listNotifications()
     const offNotices = agent.subscribe(() => {
@@ -124,7 +125,7 @@ export function useAsksCount(): number {
       notices = next
       void readAsks()
     })
-    return () => { window.removeEventListener('focus', onFocus); document.removeEventListener('visibilitychange', onShown); offLink(); off(); offNotices() }
+    return () => { window.removeEventListener('focus', onFocus); document.removeEventListener('visibilitychange', onShown); offLink(); off(); offApprovals(); offNotices() }
   }, [reads, role])
   const n = useSyncExternalStore(subscribe, get)
   return reads ? n : 0

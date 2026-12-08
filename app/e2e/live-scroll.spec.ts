@@ -8,7 +8,13 @@
 //  - a Retry from the bottom of the chat, after a stopped partial answer (it adds no new question to pin), followed the new
 //    answer (the browser's own scroll anchoring did, keeping the live row's status line in place while its notes and table
 //    rendered above it) or snapped to the end when it ended (following left on from before the turn);
-//  - the first message of a new chat (its scroll frame mounts with the answer live) moved the view after its turn ended.
+//  - the first message of a new chat (its scroll frame mounts with the answer live) moved the view after its turn ended;
+//  - the room held under a pinned question outlived the pin: after a wheel mid-answer the answer grew past the view with
+//    blank room still under it, and after a turn whose notes fold the room stayed under the answer after the next scroll;
+//  - a move Message Scroller doesn't hear as the reader's (a scrollbar drag, a script), mid-answer or in a chat opened
+//    again while its answer is live, left the question pinned, so the answer's next line took the view back to it;
+//  - the side panel opening by itself mid-answer (the thread narrows and its text wraps again) moved the reader's view
+//    back to the question or down to the end, or took the row they were on out of view.
 import { expect, fxFor, test } from './support/fx.js'
 import type { Page } from '@playwright/test'
 import { phoneOn } from './support/frozen-390.js'
@@ -123,8 +129,8 @@ const PO_Q = 'Which purchase orders are running late?'
 /** Pages whose clock these cases paused: resumed after the case, or the CSP guard's teardown waits forever on a frame. */
 const paused = new WeakSet<Page>()
 test.afterEach(async ({ page }) => { if (paused.has(page) && !page.isClosed()) await page.clock.resume() })
-async function openShort(page: Page) {
-  await page.setViewportSize({ width: 1440, height: 560 })
+async function openShort(page: Page, height = 560) {
+  await page.setViewportSize({ width: 1440, height })
   await page.clock.install()
   paused.add(page)
   await fxFor(page, undefined).seed({ scenario: 'Normal', demo: { ambient: 'Always' } })
@@ -188,6 +194,149 @@ test('Retry from the bottom after a stopped answer: the new answer is not follow
   expect(wentDown([settled, ...after]).slice(0, 3), `the view went down from scrollTop ${settled.scroll} (${start.length} steps to Stop)`).toEqual([])
   expect(after.every(s => s.scroll <= settled.scroll + 0.5), `the view stayed at or above scrollTop ${settled.scroll}`).toBe(true)
   expect(after.some(s => s.below > 1 && s.jump), 'the answer ran on below the view, with Jump to latest').toBe(true)
+})
+
+/**
+ * Moves the view by script, as a scrollbar drag does: no wheel, touch or key for Message Scroller to hear. Resolves once
+ * the browser has sent the move's scroll event: it comes with the next real frame, which can fall after the few app
+ * frames a case then runs, so the page would answer the move only after the case had looked.
+ */
+const dragBy = (page: Page, by: number) => log(page).evaluate((el, d) => new Promise<number>((resolve, reject) => {
+  const v = el.closest('[data-slot=message-scroller-viewport]') as HTMLElement
+  const from = v.scrollTop
+  v.addEventListener('scroll', () => resolve(v.scrollTop), { once: true })
+  v.scrollTop = from + d
+  if (v.scrollTop === from) reject(new Error(`the view can't move by ${d} from scrollTop ${from}`))
+}), by)
+/**
+ * How far the newest question (it must be `q`) sits from where Message Scroller's pin puts it: the log's top padding plus
+ * the turn before peeking above it (its default 64 px, `PIN_PEEK_PX`). 0 when pinned.
+ */
+const offPin = (page: Page, q: string) => log(page).evaluate((el, asked) => {
+  const v = el.closest('[data-slot=message-scroller-viewport]') as HTMLElement
+  const row = [...el.querySelectorAll<HTMLElement>('[data-scroll-anchor="true"]')].at(-1)
+  if (!row?.textContent?.includes(asked)) throw new Error(`the newest question is not "${asked}"`)
+  return Math.abs(row.getBoundingClientRect().top - v.getBoundingClientRect().top - parseFloat(getComputedStyle(el).paddingTop) - 64)
+}, q)
+/** Blank under the last row once the view is at the very end of the thread, past the log's own bottom padding. */
+async function blankAtEnd(page: Page): Promise<number> {
+  await log(page).evaluate(el => { const v = el.closest('[data-slot=message-scroller-viewport]') as HTMLElement; v.scrollTop = v.scrollHeight })
+  await page.clock.runFor(50)
+  return log(page).evaluate(el => {
+    const v = el.closest('[data-slot=message-scroller-viewport]') as HTMLElement
+    const last = [...el.querySelectorAll('[data-thread-row]')].at(-1)!
+    return v.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom - parseFloat(getComputedStyle(el).paddingBottom)
+  })
+}
+
+test('a wheel while the question is pinned, then the answer runs past the view: no room is left under it, and its end is the thread\'s end', async ({ page }) => {
+  await openShort(page)
+  await send(page, QUERY_Q)
+  await stepUntil(page, s => s.stop && s.spacer > 0)
+  // The reader's wheel while room is still held under the question.
+  await log(page).evaluate(el => el.closest('[data-slot=message-scroller-viewport]')!.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -40 })))
+  const after = await toRest(page)
+  expect(after.some(s => s.below > 1), 'the answer ran on below the view').toBe(true)
+  expect(after.at(-1)!.spacer, 'no room is left under the answer').toBe(0)
+  expect(await blankAtEnd(page), 'nothing blank under the answer at the end').toBeLessThanOrEqual(1)
+})
+
+test('a script moving the view while the question is pinned (as a scrollbar drag does) holds: the answer does not take it back to the question', async ({ page }) => {
+  await openShort(page)
+  await send(page, QUERY_Q)
+  await stepUntil(page, s => s.stop && s.spacer > 0)
+  for (let i = 0; i < SETTLE_FRAMES; i++) await page.clock.runFor(50)
+  const moved = await dragBy(page, -120)
+  const after = await toRest(page)
+  expect(after.some(s => s.below > 1), 'the answer ran on below the view').toBe(true)
+  const off = after.filter(s => Math.abs(s.scroll - moved) > 0.5)
+  expect(off.slice(0, 3), `the view moved from scrollTop ${moved}`).toEqual([])
+})
+
+test('after a turn whose notes fold, the room the fold held goes with the next scroll: nothing blank under the answer at the end', async ({ page }) => {
+  // Tall enough that the folded answer ends above the view's bottom: the fold holds room under it to keep its card still.
+  await openShort(page, 900)
+  await send(page, PO_Q)
+  const rest = (await toRest(page)).at(-1)!
+  expect(rest.spacer, 'room is held under the folded answer').toBeGreaterThan(0)
+  // The reader moves up past that room (by the scrollbar: no wheel), then goes back to the end.
+  await dragBy(page, -(rest.spacer + 200))
+  for (let i = 0; i < SETTLE_FRAMES; i++) await page.clock.runFor(50)
+  expect(await blankAtEnd(page), 'nothing blank under the answer at the end').toBeLessThanOrEqual(1)
+  expect((await state(page)).spacer, 'no room is left under the answer').toBe(0)
+})
+
+test('a chat opened again while its answer is live: a drag holds, the answer does not take the view back to the question', async ({ page }) => {
+  // A shorter view: the answer runs well past it while Stop still shows.
+  await openShort(page, 480)
+  await send(page, PO_Q)
+  // Live, and running well past the view, no room held. Message Scroller opens a chat at its last question only when
+  // that turn is taller than the view; one that fits opens at its end, and nothing pins it to drag away from.
+  await stepUntil(page, s => s.stop && s.spacer === 0 && s.below > 120)
+  // Away and back: the thread mounts again with its answer live, and opens at its question.
+  await page.evaluate(() => { location.hash = '#/today' })
+  await expect.poll(async () => { await page.clock.runFor(50); return log(page).count() }, { intervals: [25] }).toBe(0)
+  await page.evaluate(() => { location.hash = '#/chats/refunds' })
+  await expect.poll(async () => { await page.clock.runFor(50); return log(page).getByText(PO_Q).count() }, { intervals: [25] }).toBeGreaterThan(0)
+  for (let i = 0; i < SETTLE_FRAMES; i++) await page.clock.runFor(50)
+  const opened = await state(page)
+  expect(opened.stop, 'still live when opened again').toBe(true)
+  // Opened at its question, pinned: the drag below moves it off the pin, not from somewhere the answer never pins.
+  expect(await offPin(page, PO_Q), 'opened with the question where the pin puts it').toBeLessThanOrEqual(2)
+  expect(opened.below, 'the answer runs on below the view').toBeGreaterThan(120)
+  const moved = await dragBy(page, -120)
+  // The fold at the turn's end may move it up; nothing moves it down.
+  const after = await toRest(page)
+  expect(wentDown([{ ...opened, scroll: moved }, ...after]).slice(0, 3), `the view went down from scrollTop ${moved}`).toEqual([])
+  expect(after.every(s => s.scroll <= moved + 0.5), `the view stayed at or above scrollTop ${moved}`).toBe(true)
+})
+
+// The side panel opens by itself when the agent saves a page: here, with the answer's words still being revealed. The
+// thread narrows by the panel's width, so its text wraps again. The reader has moved off the question (a scrollbar drag);
+// the view must stay where they put it: the panel's opening and the words coming after it don't take it back to the
+// question or down to the end. The demo's dashboard answer saves a page and a sheet in the one tick its words start.
+const DASH_Q = "Make a dashboard of this week's numbers"
+test('open the side panel mid-answer, the view holds', async ({ page }) => {
+  await openShort(page)
+  await send(page, DASH_Q)
+  await stepUntil(page, s => s.stop && s.spacer > 0)
+  for (let i = 0; i < SETTLE_FRAMES; i++) await page.clock.runFor(50)
+  const moved = await dragBy(page, -120)
+  // The row the reader is on: the one nearest the middle of the view (a gap between rows can sit at its exact middle).
+  const reading = await log(page).evaluate(el => {
+    const v = el.closest('[data-slot=message-scroller-viewport]') as HTMLElement
+    const mid = v.getBoundingClientRect().top + v.clientHeight / 2
+    const gap = (r: HTMLElement) => { const b = r.getBoundingClientRect(); return Math.max(b.top - mid, mid - b.bottom, 0) }
+    const rows = [...el.querySelectorAll<HTMLElement>('[data-thread-row]')]
+    if (rows.length === 0) throw new Error('the thread has no rows')
+    return rows.reduce((a, b) => (gap(b) < gap(a) ? b : a)).getAttribute('data-message-id')!
+  })
+  const readingInView = () => log(page).evaluate((el, id) => {
+    const v = el.closest('[data-slot=message-scroller-viewport]')!.getBoundingClientRect()
+    const b = el.querySelector(`[data-thread-row][data-message-id="${id}"]`)!.getBoundingClientRect()
+    return b.bottom > v.top && b.top < v.bottom
+  }, reading)
+  const widthOf = () => log(page).evaluate(el => el.closest('[data-slot=message-scroller-viewport]')!.clientWidth)
+  const wide = await widthOf()
+  // The answer's page is saved the moment its words start: no more app time than it takes to see its chip.
+  const chip = log(page).getByRole('button', { name: 'Open weekly-numbers-dashboard.html' })
+  await expect.poll(async () => { await page.clock.runFor(50); return chip.count() }, { intervals: [25] }).toBeGreaterThan(0)
+  const panel = page.getByRole('region', { name: 'File: weekly-numbers-dashboard.html' })
+  // The panel's code loads on its own, and React holds the first reveal of a lazy part for up to 300 ms of app time
+  // (its Suspense throttle runs on the page clock). The words take 8 steps of 50 ms (22 words, 3 a step), so the panel shows
+  // with about 100 ms of them to go: 10 ms steps find it as soon as it does.
+  await expect.poll(async () => { await page.clock.runFor(10); return panel.count() }, { intervals: [25], timeout: 15_000 }).toBe(1)
+  const opened = await state(page)
+  expect(opened.busy || opened.stop, 'the panel opened while the answer was still being written').toBe(true)
+  expect(await widthOf(), 'the thread narrowed when the panel opened').toBeLessThan(wide)
+  // `after` starts with the state at the opening.
+  const after = await toRest(page)
+  const live = after.filter(s => s.busy || s.stop)
+  expect(live.length, 'the view was sampled while the words were still coming after the panel opened').toBeGreaterThan(1)
+  expect(live.filter(s => Math.abs(s.scroll - moved) > 0.5).slice(0, 3), `the view moved from scrollTop ${moved} while the answer was being written`).toEqual([])
+  expect(wentDown([{ ...opened, scroll: moved }, ...after]).slice(0, 3), `the view went down from scrollTop ${moved}`).toEqual([])
+  expect(await readingInView(), 'the row the reader was on is still in view').toBe(true)
+  await expect(panel).toBeVisible()
 })
 
 // At rest the browser's scroll anchoring keeps the reader's place when rows above them grow (a diagram drawing, a lazy

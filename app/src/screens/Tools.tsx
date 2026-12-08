@@ -18,6 +18,7 @@ import { Separator } from '@/components/ui/separator'
 import { Button, CardGrid, DetailList, Dot, EmptyState, Icon, LogoTile, Page, PageHeader, SectionHeader, StageTag } from '../ui'
 import { McpRow } from './tools/page/McpRow'
 import { McpToolPage } from './tools/page/McpToolPage'
+import { ShopifyAbilities } from './tools/page/ShopifyAbilities'
 import { isConnected as mcpConnected, whoIs } from './tools/page/view'
 import { Confirm, SearchBox, TAP } from '../ui/fields'
 
@@ -397,24 +398,26 @@ function ToolDetailPage() {
       {view.state === 'paused' && <EmptyState className="mt-6">Access is paused. Resume it and you can ask about {A.name} again.</EmptyState>}
 
       <SectionHeader title={`What your Inhouse agent can do with ${A.name}`} className={LABEL} />
-      <div className={`${CARD} px-5`}>
-        {abilities.map((ab, i) => (
-          <div key={ab.title} data-ability={ab.key} className={`flex items-center gap-3.5 py-4 ${i === 0 ? '' : 'border-t border-divider'}`}>
-            <span className={`flex size-8.5 flex-none items-center justify-center rounded-lg ${ab.tone}`}>
-              <Icon name={ab.icon} size={18} />
-            </span>
-            <div className="min-w-0 flex-1">
-              <div className={cn(NAME, ab.locked && 'text-foreground-3')}>{ab.title}</div>
-              <div className={DESC}>{ab.text}</div>
+      {key === 'shopify' ? <ShopifyAbilities readTag={view.abilities.find(ab => ab.key === 'read')!.tag} /> : (
+        <div className={`${CARD} px-5`}>
+          {abilities.map((ab, i) => (
+            <div key={ab.title} data-ability={ab.key} className={`flex items-center gap-3.5 py-4 ${i === 0 ? '' : 'border-t border-divider'}`}>
+              <span className={`flex size-8.5 flex-none items-center justify-center rounded-lg ${ab.tone}`}>
+                <Icon name={ab.icon} size={18} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className={cn(NAME, ab.locked && 'text-foreground-3')}>{ab.title}</div>
+                <div className={DESC}>{ab.text}</div>
+              </div>
+              {ab.locked ? <StageTag tag={ab.tag} size="lg" /> : (
+                <Badge variant="outline" size="lg" className="gap-1">
+                  {ab.on && <Icon name="check" size={13} />}{ab.tag}
+                </Badge>
+              )}
             </div>
-            {ab.locked ? <StageTag tag={ab.tag} size="lg" /> : (
-              <Badge variant="outline" size="lg" className="gap-1">
-                {ab.on && <Icon name="check" size={13} />}{ab.tag}
-              </Badge>
-            )}
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
 
       <SectionHeader title="Connection" className={LABEL} />
       <div className={`${CARD} flex flex-wrap items-center gap-3.5 px-5 py-4.5`}>

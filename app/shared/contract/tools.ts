@@ -2,6 +2,7 @@
 import { z } from 'zod'
 import { InstantSchema, StageIndexSchema } from './common.ts'
 import { AttachmentSchema } from './chat.ts'
+import { CeilingRowSchema } from './ceiling.ts'
 import { ConnectionIdSchema, ConnectionPathSchema, ConnectionStateSchema } from './connections.ts'
 
 /**
@@ -130,3 +131,20 @@ export const ToolDisconnectResultSchema = z.object({ revoked: z.boolean() })
 
 /** Route A's answer: where the browser goes to sign in to the tool. */
 export const ToolConnectResultSchema = z.object({ authorizeUrl: z.string().min(1) })
+
+/** One read the agent has in a built-in tool. Always on: it has no switch and no limit. */
+export const ToolReadSchema = z.object({ key: z.string(), title: z.string(), text: z.string() })
+export type ToolRead = z.infer<typeof ToolReadSchema>
+
+/**
+ * `GET /api/tools/shopify/tools`: what the agent does in Shopify, for the tool's page. `reads`: the pack's reads. `writes`:
+ * the pack's operations on the ceiling, each with its row or, while it has none, off with the suggested values (the same
+ * rows as `GET /api/ceiling`, whose limits stay an Admin's to change). A Member reads both. `can.edit`: this viewer may
+ * switch a write (route 151); display only, the PUT checks again.
+ */
+export const ToolListSchema = z.object({
+  reads: z.array(ToolReadSchema),
+  writes: z.array(CeilingRowSchema),
+  can: z.object({ edit: z.boolean() }),
+})
+export type ToolList = z.infer<typeof ToolListSchema>

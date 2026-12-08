@@ -52,6 +52,7 @@ const PART_OK: Record<MessagePart['type'], (p: Rec) => boolean> = {
   suggestions: p => Array.isArray(p.questions) && p.questions.every(isStr),
   // No screen draws this part yet.
   ask: p => isStr(p.actionId),
+  question: p => isStr(p.questionId),
 }
 const isPart = (v: unknown): v is MessagePart => isRec(v) && Object.hasOwn(PART_OK, v.type as string) && PART_OK[v.type as MessagePart['type']](v)
 const isMsg = (m: unknown): m is ChatMessage => {

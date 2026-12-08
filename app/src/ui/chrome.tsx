@@ -264,12 +264,12 @@ const attachmentDismissVariants = cva('flex-none', {
  * caller groups rejected chips in one `role="alert"` region. `onDownload` is a saved file's chip; `downloading` marks
  * it processing and disables the button while the file is on its way. `tap` gives the button a 44px hit area (phone).
  */
-export function AttachmentChip({ icon, name, meta, onRemove, onDownload, downloading, error, tap }: { icon: string; name: string; meta: string; onRemove?: () => void; /** A saved file's chip: shows Download. `downloading` disables it while the file is on its way. */ onDownload?: () => void; downloading?: boolean; error?: boolean; tap?: boolean }) {
+export function AttachmentChip({ icon, name, meta, onRemove, onDownload, onOpen, downloading, error, tap }: { icon: string; name: string; meta: string; onRemove?: () => void; /** A saved file's chip: shows Download. `downloading` disables it while the file is on its way. */ onDownload?: () => void; /** A file that opens beside the chat: shows Open before Download. */ onOpen?: () => void; downloading?: boolean; error?: boolean; tap?: boolean }) {
   const removable = !!onRemove
   return (
     <Attachment size="sm" state={error ? 'error' : downloading ? 'processing' : 'done'} {...(error ? { 'data-rejected': '' } : {})}
       className={cn('flex-nowrap items-center data-[state=error]:bg-destructive-tint data-[state=error]:text-destructive-text',
-        removable ? 'max-w-70 border-transparent bg-accent pr-1' : 'max-w-full pr-2', onDownload && !error && 'pr-1')}>
+        removable ? 'max-w-70 border-transparent bg-accent pr-1' : 'max-w-full pr-2', (onDownload || onOpen) && !error && 'pr-1')}>
       <AttachmentMedia className={cn(removable && !error && 'border border-border bg-card')}>
         <Icon name={error ? 'error' : icon} size={removable ? 17 : 16} />
       </AttachmentMedia>
@@ -278,8 +278,12 @@ export function AttachmentChip({ icon, name, meta, onRemove, onDownload, downloa
         <AttachmentTitle className={cn(!removable && 'min-w-0 flex-1')}>{name}</AttachmentTitle>
         <AttachmentDescription className={cn(!removable && 'mt-0 flex-none')}>{meta}</AttachmentDescription>
       </AttachmentContent>
-      {((onDownload && !error) || onRemove) && (
+      {(((onDownload || onOpen) && !error) || onRemove) && (
         <AttachmentActions>
+          {onOpen && !error && (
+            <IconButton icon="visibility" label={`Open ${name}`} size={16} box="icon-sm" onClick={onOpen}
+              className={attachmentDismissVariants({ tone: 'default', tap })} />
+          )}
           {onDownload && !error && (
             <IconButton icon="download" label={`Download ${name}`} size={16} box="icon-sm" onClick={onDownload} disabled={downloading} aria-busy={downloading || undefined}
               className={attachmentDismissVariants({ tone: 'default', tap })} />

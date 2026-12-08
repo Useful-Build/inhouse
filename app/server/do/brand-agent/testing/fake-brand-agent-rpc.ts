@@ -13,6 +13,7 @@ import type { CardFactsRequest } from '../../../../hub/index/contract.ts'
 import type { EgressRoute, RunGrant, RunTokens, TokenRefusal } from '../tokens.ts'
 import type { AuditEntry, PushAck, RunEvent } from '../../../../shared/protocol/index.ts'
 import type { ActiveRun, PauseState, SendTurnResult } from '../../../../shared/contract/runs.ts'
+import type { RoutineCard } from '../../../../shared/contract/chat.ts'
 import type { Trace } from '../../../../shared/contract/trace.ts'
 
 const ok = { ok: true } as const
@@ -141,6 +142,8 @@ export class FakeBrandAgentRpc implements BrandAgentRpc {
     return typeof this.admitActionAnswer === 'function' ? this.admitActionAnswer(turnId, tool, inputSha256) : this.admitActionAnswer
   }
   async askNoted(turnId: string, actionId: string): Promise<void> { this.log('askNoted', turnId, actionId) }
+  async routineNoted(turnId: string, card: RoutineCard): Promise<void> { this.log('routineNoted', turnId, card) }
+  async listsChanged(lists: readonly string[], ownerId: string | null): Promise<void> { this.log('listsChanged', [...lists], ownerId) }
   async beginAskWait(turnId: string, actionId: string): Promise<AskWaitAnswer> {
     this.log('beginAskWait', turnId, actionId)
     return typeof this.askWaitAnswer === 'function' ? this.askWaitAnswer(turnId, actionId) : this.askWaitAnswer

@@ -48,9 +48,9 @@ const auditTop = async (request: APIRequestContext) => {
   return r.json.items as AuditLine[]
 }
 const markLines = async (request: APIRequestContext, after: number) =>
-  (await auditTop(request)).filter(l => l.id > after && l.what === 'changed a setting' && l.detail.startsWith('Tool members can approve'))
-/** A live connection on the open address with `notes_write` confirmed as a write; its id. */
-async function connect(request: APIRequestContext, slug: string, name: string): Promise<string> {
+  (await auditTop(request)).filter(l => l.id > after && l.what === 'changed a setting' && l.detail.startsWith('Members can use changes'))
+/** A live connection on the open address with `notes_write` set to `mode` (On, or Ask each time); its id. */
+async function connect(request: APIRequestContext, slug: string, name: string, mode: 'write' | 'ask' = 'write'): Promise<string> {
   const id = `mcp:${slug}`
   const made = await call(request, admin, 'POST', '/api/tools/connections', { json: {
     slug, name, about: 'Team notes',
@@ -61,7 +61,7 @@ async function connect(request: APIRequestContext, slug: string, name: string): 
   expect(snap.status, snap.text).toBe(200)
   const write = (snap.json.tools as { name: string; defHash: string }[]).find(t => t.name === 'notes_write')!
   const confirmed = await call(request, admin, 'PUT', `/api/tools/connections/${id}/tools`, { json: {
-    generation: snap.json.generation, ifRev: snap.json.rev, tools: [{ name: 'notes_write', defHash: write.defHash, mode: 'write' }],
+    generation: snap.json.generation, ifRev: snap.json.rev, tools: [{ name: 'notes_write', defHash: write.defHash, mode }],
   } })
   expect(confirmed.status, confirmed.text).toBe(200)
   return id
@@ -108,7 +108,7 @@ test("the Admin's switch on the tool's page saves the mark, holds after a reload
     await signInAs(context, 'admin')
     await open(page, 'admin', `#/tools/${id}`)
     const row = page.locator('[data-members-approve]')
-    const sw = row.getByRole('switch', { name: 'Members can approve changes in Notes desk' })
+    const sw = row.getByRole('switch', { name: 'Members can use changes in Notes desk' })
     await expect(row).toHaveAttribute('data-members-approve', 'off')
     await expect(sw).not.toBeChecked()
     await checkBothThemes(page, 'members-approve-admin-off')
@@ -119,11 +119,11 @@ test("the Admin's switch on the tool's page saves the mark, holds after a reload
     expect((await markNow(request))?.value ?? null).toBeNull()
     expect(await markLines(request, top)).toEqual([])
     await sw.click()
-    await expect(page.locator('[data-toast]').filter({ hasText: 'Members can approve their own changes in Notes desk.' })).toBeVisible()
+    await expect(page.locator('[data-toast]').filter({ hasText: 'Members can use changes in Notes desk.' })).toBeVisible()
     await expect.poll(async () => (await markNow(request))?.value).toBe(id)
     // In the audit log as the Admin's own change, naming the tool.
     const adminId = (await me(request, admin)).memberId
-    expect((await markLines(request, top)).map(l => ({ actorId: l.actorId, detail: l.detail }))).toEqual([{ actorId: adminId, detail: `Tool members can approve: ${id}` }])
+    expect((await markLines(request, top)).map(l => ({ actorId: l.actorId, detail: l.detail }))).toEqual([{ actorId: adminId, detail: `Members can use changes: ${id}` }])
     await page.reload()
     await expect(row).toHaveAttribute('data-members-approve', 'on')
     await expect(sw).toBeChecked()
@@ -141,7 +141,8 @@ test("the Admin's switch on the tool's page saves the mark, holds after a reload
 test("Dana approves her own write to the marked tool from its card, and can't approve one to another tool", async ({ page, context, request }) => {
   const marked = unique('mkd')
   const other = unique('oth')
-  const markedId = await connect(request, marked, 'Notes desk')
+  // The marked tool asks each time (an On write on a marked tool runs on its switch, decision 0033, and shows no card); the other stays On, so a Member's write to it still cards for the admins.
+  const markedId = await connect(request, marked, 'Notes desk', 'ask')
   const otherId = await connect(request, other, 'Ops desk')
   try {
     await mark(request, markedId)
@@ -153,7 +154,7 @@ test("Dana approves her own write to the marked tool from its card, and can't ap
     await signInAs(context, 'dana')
     // The tool's page says it in plain words, with no switch.
     await open(page, 'dana', `#/tools/${markedId}`)
-    await expect(page.locator('[data-members-approve]')).toContainText('You approve your own changes in Notes desk. Each one still shows its card first.')
+    await expect(page.locator('[data-members-approve]')).toContainText('Your changes in Notes desk work as an admin set each tool: On runs them, Ask each time shows you the card first.')
     await expect(page.locator('[data-members-approve]').getByRole('switch')).toHaveCount(0)
 
     await open(page, 'dana', '#/approvals')

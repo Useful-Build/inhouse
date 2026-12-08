@@ -51,7 +51,7 @@ const smoke = (): Principal => ({ kind: 'service', name: 'smoke', memberId: 'm_s
 const ctx = { waitUntil: () => {}, passThroughOnException: () => {}, props: {} } as unknown as ExecutionContext
 
 async function send(principal: Principal, files: StoresEnv['FILES'] = env.FILES, path = '/api/data-access/export', over: Partial<Stores> = {}) {
-  const parts: ApiParts = { authenticate: async () => ({ principal }), checkOrigin: () => null, checkAccess, stores: e => ({ ...openStores({ ...(e as unknown as StoresEnv), FILES: files }), ...over }), routes, accessMatrix }
+  const parts: ApiParts = { authenticate: async () => ({ principal }), checkOrigin: () => null, checkAccess, stores: e => ({ ...openStores({ ...(e as unknown as StoresEnv), FILES: files }), ...over }), routes, accessMatrix, changed: async () => {} }
   return api(parts, new Request(`http://brand.localhost:8787${path}`), env, ctx, `req-${Math.random()}`)
 }
 const ndjson = async (res: Response) => new TextDecoder().decode(await res.arrayBuffer()).trimEnd().split('\n').map(l => JSON.parse(l) as Record<string, any>)

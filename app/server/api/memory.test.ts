@@ -32,6 +32,7 @@ function parts(principal: Principal, matrix = accessMatrix): ApiParts {
     stores: e => openStores(e),
     routes,
     accessMatrix: matrix,
+    changed: async () => {},
   }
 }
 const ctx = { waitUntil: () => {}, passThroughOnException: () => {}, props: {} } as unknown as ExecutionContext

@@ -52,6 +52,16 @@ export class MockAgentCore {
   /** The sample skills' instructions once `loadSkill` has loaded them (by skill name), and the load while it runs. */
   protected skillBodies: Awaited<ReturnType<typeof loadSkillBodies>> | null = null
   protected skillBodiesLoad: Promise<void> | null = null
+  /** The recorded traces (traces.ts, a chunk of its own), once loaded: with the first chat run, or the first trace that opens. */
+  protected recorded: typeof import('./traces') | null = null
+  private tracesLoad: Promise<void> | null = null
+  protected loadTraces(): Promise<void> {
+    this.tracesLoad ??= import('./traces').then(
+      m => { this.recorded = m },
+      (err: unknown) => { this.tracesLoad = null; throw err },
+    )
+    return this.tracesLoad
+  }
   private noticeListeners = new Set<(n: AgentNotice) => void>()
   private holdTimers: Record<string, ReturnType<typeof setTimeout>> = {}
   protected mockRuns = new Map<string, MockRun>()
@@ -596,7 +606,8 @@ export class MockAgentCore {
 
   protected loadEngine = async (): Promise<ChatEngine> => {
     if (!this.engine) {
-      const { ChatEngine: Engine } = await import('./mock-chat')
+      // The recorded traces come with the engine: a run's end reads its last trace at once (`traceOf` is synchronous).
+      const [{ ChatEngine: Engine }] = await Promise.all([import('./mock-chat'), this.loadTraces()])
       this.engine ??= new Engine(this as unknown as Host)
     }
     return this.engine

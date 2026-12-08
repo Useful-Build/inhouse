@@ -1,12 +1,15 @@
 // The chat socket (p3-design 3, route 34, and 4.10): one per tab, opened with the first run followed and closed with the
-// last. Each followed run has a `RunFeed`, so the events leave in order and once whatever the connection does. Plain
+// last, or kept open while `keep(true)` holds it (live updates, while someone is signed in). Its live notices go to
+// `onNotice`; a reconnect after a drop or a lease's end calls `onReopen`, so what was missed is read again. Each followed
+// run has a `RunFeed`, so the events leave in order and once whatever the connection does. Plain
 // code: the schemas come in through `parts` (loaded with the chunk), the WebSocket through `open`, the timers through
 // `after`, so a test drives all three.
 //  - after a drop and on every `attached` that says the server holds more than the feed has, the run is attached again
 //    from the feed's last contiguous seq (`RunFeed.reattachFrom()`), never from the last frame seen;
 //  - a re-attach from the seq the last attach started at, which brought nothing, isn't asked again (no loop);
 //  - close codes follow `closeOutcome`: 4401 asks `onReauth` (true: reconnect with the sign-in it holds), 4409 asks for a
-//    reload, 1012 and any other drop reconnect with a growing wait.
+//    reload, 1012 and any other drop reconnect with a growing wait;
+//  - only a followed run's socket says `held` while it reconnects: one kept open for notices alone reconnects quietly.
 import type { AgentErrorCode, LinkState, RunFrame } from '../../types'
 import { closeOutcome } from './close'
 import { RunFeed } from './feed'
@@ -21,10 +24,15 @@ export interface SocketLike {
   onclose: ((e: { code: number }) => void) | null
 }
 
+/** A live notice: lists to read again (names only, this build's own), or a run of this person's that started. */
+export type SocketNotice = { type: 'changed'; lists: string[] } | { type: 'run.started'; runId: string; chatId: string }
+
 /** What the socket needs from the schemas chunk. */
 export interface SocketParts extends FeedParts {
   /** An `attached` or `refused` message, or null for one it can't read (a frame is read by the feed). */
   parseControl(raw: unknown): { type: 'attached'; runId: string; lastSeq: number } | { type: 'refused'; runId: string; code: AgentErrorCode } | null
+  /** A live notice, or null for anything else. */
+  parseNotice(raw: unknown): SocketNotice | null
 }
 
 export interface ChatSocketOptions {
@@ -34,6 +42,10 @@ export interface ChatSocketOptions {
   onReauth: () => Promise<boolean>
   after?: (fn: () => void, ms: number) => unknown
   cancel?: (timer: unknown) => void
+  /** A live notice arrived. */
+  onNotice?: (n: SocketNotice) => void
+  /** The socket opened again after a drop or a reauth (never its first open): notices may have been missed. */
+  onReopen?: () => void
 }
 
 interface Sub {
@@ -65,8 +77,24 @@ export class ChatSocket {
   private reauthing = false
   /** Bumped by every close of ours: a socket whose number isn't the current one is a stale one. */
   private epoch = 0
+  /** `keep(true)`: open with no run followed too. */
+  private kept = false
+  /** The socket has opened since our last close, so the next open is a reopen. */
+  private openedOnce = false
   private readonly o: ChatSocketOptions
   constructor(o: ChatSocketOptions) { this.o = o }
+
+  /** Whether the socket should be open: a run is followed, or it is kept. */
+  private wanted(): boolean { return this.kept || this.subs.size > 0 }
+  /** `held` is a followed run's word: a socket kept for notices alone reconnects without it. */
+  private hold() { if (this.subs.size > 0) this.setLink('held') }
+
+  /** Keeps the socket open with no run followed (true), or lets it close with the last run (false). */
+  keep(on: boolean): void {
+    this.kept = on
+    if (on) void this.ensure(false)
+    else if (this.subs.size === 0) this.shut()
+  }
 
   link = (): LinkState => this.state
   onLink = (l: (s: LinkState) => void): (() => void) => { this.listeners.add(l); return () => { this.listeners.delete(l) } }
@@ -94,12 +122,13 @@ export class ChatSocket {
     if (this.subs.get(runId) !== sub) return
     this.subs.delete(runId)
     if (this.ws && this.opened) this.sendMsg({ type: 'detach', runId })
-    if (this.subs.size === 0) this.shut()
+    if (!this.wanted()) this.shut()
   }
 
   /** Sign out: the socket closes first, and nothing reconnects. */
   close(): void {
     this.subs.clear()
+    this.kept = false
     this.shut()
   }
 
@@ -107,7 +136,7 @@ export class ChatSocket {
     this.epoch++
     if (this.timer !== null) { (this.o.cancel ?? clearTimeout)(this.timer as never); this.timer = null }
     const ws = this.ws
-    this.ws = null; this.opened = false; this.connecting = false; this.wait = WAIT_MIN_MS; this.settled = false; this.reauthStreak = 0; this.reauthing = false
+    this.ws = null; this.opened = false; this.connecting = false; this.wait = WAIT_MIN_MS; this.settled = false; this.reauthStreak = 0; this.reauthing = false; this.openedOnce = false
     if (ws) { ws.onopen = ws.onmessage = ws.onclose = null; try { ws.close(1000) } catch { /* already closed */ } }
     if (this.state === 'held') this.setLink('live')
   }
@@ -122,8 +151,8 @@ export class ChatSocket {
       return
     }
     this.connecting = false
-    // Closed (or every run detached) while the chunk loaded.
-    if (epoch !== this.epoch || this.subs.size === 0 || this.ws) return
+    // Closed (or every run detached, and nothing keeps it) while the chunk loaded.
+    if (epoch !== this.epoch || !this.wanted() || this.ws) return
     this.connect()
   }
 
@@ -140,6 +169,8 @@ export class ChatSocket {
       this.setLink('live')
       // Every run still followed is attached again from where its feed is contiguous.
       for (const [runId, sub] of this.subs) this.attachFrom(runId, sub, sub.feed.reattachFrom())
+      if (this.openedOnce) this.o.onReopen?.()
+      this.openedOnce = true
     }
     ws.onmessage = e => { if (epoch === this.epoch) this.message(e.data) }
     ws.onclose = e => { if (epoch === this.epoch) this.closed(e.code) }
@@ -158,8 +189,10 @@ export class ChatSocket {
     try { raw = JSON.parse(typeof data === 'string' ? data : new TextDecoder().decode(data as ArrayBuffer)) } catch { return }
     if (typeof raw !== 'object' || raw === null) return
     const m = raw as Record<string, unknown>
-    if (!this.settled && (m.type === 'frame' || m.type === 'attached')) { this.settled = true; this.wait = WAIT_MIN_MS; this.reauthStreak = 0 }
+    if (!this.settled && (m.type === 'frame' || m.type === 'attached' || m.type === 'changed' || m.type === 'run.started')) { this.settled = true; this.wait = WAIT_MIN_MS; this.reauthStreak = 0 }
     if (m.type === 'frame') return this.frame(m.frame)
+    const n = this.parts?.parseNotice(raw)
+    if (n) { this.o.onNotice?.(n); return }
     const c = this.parts?.parseControl(raw)
     if (!c) return
     const sub = this.subs.get(c.runId)
@@ -167,7 +200,7 @@ export class ChatSocket {
     if (c.type === 'refused') {
       this.subs.delete(c.runId)
       sub.onRefused?.(c.code)
-      if (this.subs.size === 0) this.shut()
+      if (!this.wanted()) this.shut()
       return
     }
     // The server holds more than the feed has (a long replay comes 500 frames at a time, or frames were lost): again from the last contiguous seq.
@@ -192,6 +225,7 @@ export class ChatSocket {
   private reload() {
     this.setLink('reload')
     this.subs.clear()
+    this.kept = false
     this.shut()
   }
 
@@ -199,7 +233,7 @@ export class ChatSocket {
     const wasOpen = this.opened
     this.ws = null; this.opened = false
     const out = closeOutcome(code)
-    if (this.subs.size === 0) { this.shut(); return }
+    if (!this.wanted()) { this.shut(); return }
     switch (out.kind) {
       case 'reload': this.reload(); return
       case 'reauth': this.askSignIn(true); return
@@ -211,27 +245,27 @@ export class ChatSocket {
 
   /** Asks whether the person is still signed in. No: the signed-out state. Yes: connect again (`first` and nothing reconnected at once since the server last settled: at once; else with the growing wait). */
   private askSignIn(first: boolean) {
-    this.setLink('held')
+    this.hold()
     this.reauthing = true
     const epoch = this.epoch
     void this.o.onReauth().then(ok => {
       if (epoch !== this.epoch) return
       this.reauthing = false
-      if (!ok) { this.subs.clear(); this.shut(); this.setLink('live'); return }
+      if (!ok) { this.subs.clear(); this.kept = false; this.shut(); this.setLink('live'); return }
       if (first && this.reauthStreak === 0) { this.reauthStreak++; this.drop(0) } else this.drop()
     }, () => { if (epoch === this.epoch) { this.reauthing = false; this.drop() } })
   }
 
   /** Waits, then connects again (the wait grows to 10 s while it keeps failing). */
   private drop(ms?: number) {
-    this.setLink('held')
+    this.hold()
     const at = ms ?? this.wait
     // An immediate reconnect leaves the wait where it is; a real wait doubles it for the next.
     if (ms === undefined) this.wait = Math.min(this.wait * 2, WAIT_MAX_MS)
     const epoch = this.epoch
     this.timer = (this.o.after ?? ((fn, t) => setTimeout(fn, t)))(() => {
       this.timer = null
-      if (epoch === this.epoch && this.subs.size > 0 && !this.ws) this.connect()
+      if (epoch === this.epoch && this.wanted() && !this.ws) this.connect()
     }, at)
   }
 }

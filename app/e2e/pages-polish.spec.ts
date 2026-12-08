@@ -20,3 +20,39 @@ for (const width of [1440, 1024]) {
     expect(cap.y + cap.height).toBeLessThanOrEqual(picker.y)
   })
 }
+
+test("Shopify's tool page (desktop): every read and write is listed with its state; an admin switches a write and opens its limits; a member reads it with nothing to press", async ({ page, fx }) => {
+  await fx.seed({ scenario: 'Normal' })
+  await page.goto('/?demo#/tools/shopify')
+  const main = page.getByRole('main')
+  const rows = main.locator('[data-ability]')
+  await expect(rows).toHaveCount(12)
+  for (const [key, title] of [['orders_search', 'Find orders'], ['order_get', 'Open an order'], ['products_search', 'Find products'], ['inventory_levels_get', 'Check stock'], ['refunds_search', 'Find refunds'], ['returns_search', 'Find returns']]) {
+    await expect(main.locator(`[data-ability="${key}"]`)).toContainText(title)
+    await expect(main.locator(`[data-ability="${key}"]`)).toContainText('On')
+    await expect(main.locator(`[data-ability="${key}"]`).getByRole('switch')).toHaveCount(0)
+  }
+  // An admin: a switch on each write, which asks before it turns one off, and a way to its limits.
+  const tag = main.locator('[data-ability="shopify.order.tag_add"]')
+  await expect(tag).toContainText('Add tags to orders')
+  await expect(main.getByRole('switch')).toHaveCount(6)
+  await expect(tag.getByRole('switch', { name: 'Add tags to orders' })).toBeChecked()
+  await tag.getByRole('switch', { name: 'Add tags to orders' }).click()
+  await page.getByRole('dialog', { name: 'Turn off “Add tags to orders”?' }).or(page.getByRole('alertdialog', { name: 'Turn off “Add tags to orders”?' })).getByRole('button', { name: 'Turn off' }).click()
+  await expect(page.locator('[data-toast]').filter({ hasText: 'Add tags to orders is off.' })).toBeVisible()
+  await expect(tag.getByRole('switch', { name: 'Add tags to orders' })).not.toBeChecked()
+  await tag.getByRole('switch', { name: 'Add tags to orders' }).click()
+  await expect(tag.getByRole('switch', { name: 'Add tags to orders' })).toBeChecked()
+  await tag.getByRole('button', { name: 'Edit limits: Add tags to orders' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Actions and limits', exact: true })).toBeVisible()
+  // A member: the same rows and states, read only.
+  await page.evaluate(() => { location.hash = '#/tools/shopify' })
+  await page.getByRole('button', { name: /^Demo switches:/ }).click()
+  const panel = page.getByRole('dialog', { name: 'Demo switches' })
+  await panel.getByRole('radio', { name: 'Member', exact: true }).click()
+  await panel.getByRole('button', { name: 'Close demo switches' }).click()
+  await expect(rows).toHaveCount(12)
+  await expect(main.getByRole('switch')).toHaveCount(0)
+  await expect(main.getByRole('button', { name: /^Edit limits/ })).toHaveCount(0)
+  await expect(main.locator('[data-ability="shopify.order.tag_add"]')).toContainText('On')
+})

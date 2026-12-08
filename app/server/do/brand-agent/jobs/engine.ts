@@ -21,6 +21,7 @@ import type { DueTask, Scheduler, TaskResult } from '../scheduler.ts'
 import { backoffMs } from '../scheduler.ts'
 import { mapTaskMessage } from '../map-events.ts'
 import type { TurnRow } from '../core.ts'
+import type { LiveList } from '../../../../shared/contract/keys.ts'
 import { safeError } from '../../../safe-error.ts'
 import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
 import { MAX_IDLE, MAX_INFRA_RETRIES, PERSON_MESSAGE_ENDS_JOB, idle, judge, promotable } from './rules.ts'
@@ -78,6 +79,8 @@ export interface JobHost {
   chatDeleted(chatId: string): boolean
   /** The member is in the object's removed set. */
   memberRemoved(memberId: string): boolean
+  /** The sockets' live notice (core-state.ts `changed`): the bell's list, once the job's notice is written. */
+  changed(lists: readonly LiveList[], ownerId: string | null): void
   /** These turns' cost from the tally, in micro-USD (closed calls at their price, open ones at their worst). */
   turnsMicro(turnIds: string[]): number
 }
@@ -508,6 +511,7 @@ export class JobEngine {
     try {
       await this.h.usage.closeJob(jobId)
       await this.deps.notify({ id: jobNoticeId(jobId), jobId, chatId: job.chat_id, ownerId: job.owner_id, outcome: job.outcome!, cause: job.end_cause === 'month_cap' ? 'month_cap' : null, atMs: job.ended_at_ms! })
+      this.h.changed(['notifications'], null)
     } catch (err) {
       console.error({ event: 'job_end_failed', jobId, error: safeError(err) })
       return { retryAtMs: this.h.now() + backoffMs(attempts), error: 'job_end' }

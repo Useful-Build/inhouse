@@ -5,7 +5,8 @@
 // no buttons): those are listed apart, under "Waiting on your team", each saying whose it is. A
 // member's admins card that this admin may answer is theirs to act on, so it's listed under "Needs your approval", saying
 // who asked. A batch answered here may leave items that joined while it was open on a new card: the list is read
-// again then, and new cards join the end (the answered ones stay where they were).
+// again then, and new cards join the end (the answered ones stay where they were). A live notice that Approvals changed
+// reads both lists again the same way: new questions and cards join the end, and each card on the page reads itself.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { agent } from '../../agent'
 import type { ActionCard, AgentErrorCode, Question } from '../../agent/types'
@@ -16,6 +17,7 @@ import { LoadError } from '../../ui/retry'
 import { AskCard } from '../chat/AskCard'
 import { OPEN_STATES, whoseCard } from '../chat/ask-card'
 import { QuestionCard } from './QuestionCard'
+import { openActions, openQuestions } from './open-questions'
 import { publishAsks, useBrandPerson } from '../../shell/asks-count'
 
 type Lists = { status: 'loading' } | { status: 'error'; error: AgentErrorCode } | { status: 'ready'; actions: ActionCard[]; questions: Question[] }
@@ -48,10 +50,17 @@ export function useAgentAsks(): AgentAsksRead {
   useEffect(() => { if (brandPerson) read() }, [brandPerson, read])
   // New cards since the page opened (the rest of a batch answered here) join the end; every card on the page stays.
   const readNew = useCallback(() => {
-    agent.actions({ states: OPEN_STATES }).then(fresh => setLists(l => (l.status === 'ready'
+    openActions().then(fresh => setLists(l => (l.status === 'ready'
       ? { ...l, actions: [...l.actions, ...fresh.filter(f => !l.actions.some(a => a.id === f.id))] }
       : l)), (e: unknown) => console.warn('Inhouse: could not read the actions again.', e))
   }, [])
+  // A live notice: new questions join the end too (one asked in a chat while the page is open).
+  useEffect(() => agent.onApprovalsChanged(() => {
+    readNew()
+    openQuestions().then(fresh => setLists(l => (l.status === 'ready'
+      ? { ...l, questions: [...l.questions, ...fresh.filter(f => !l.questions.some(q => q.id === f.id))] }
+      : l)), (e: unknown) => console.warn('Inhouse: could not read the questions again.', e))
+  }), [readNew])
   // Once per batch: when it stops waiting (answered here, or elsewhere), never again on its later reads.
   const settled = useRef(new Set<string>())
   const onBatchChange = (before: ActionCard) => (next: ActionCard) => {

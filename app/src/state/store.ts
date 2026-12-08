@@ -13,6 +13,8 @@ import { clearRevealed } from '../screens/chat/reveal'
 import { rememberTrigger } from '../ui/dialogs'
 import { activeMode } from './derive'
 import { setSetupHidden } from './setup-hidden'
+import { closePanel, fileSaved, fileTracker, openPanel } from './side-panel'
+import { startLive } from './store-live'
 import { openChatKey, own, without, isAnswering, composerActions, dropDraft, composerKey, newestChat } from './store-types'
 import type { UiState, UiActions, ChatAdds, ChatRun, ChatEntry } from './store-types'
 import { DEFAULT_DEMO, DEMO_KEY, AMBIENTS, demoSetupHidden, demoSwitches, saveDemo } from './store-demo'
@@ -108,6 +110,9 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
   const detachRun = (chatId: string) => { attached.get(chatId)?.(); attached.delete(chatId) }
   /** Tokens of runs that finished, and of runs dropped here while their send was still on its way: what a late send answer needs to know. */
   const ended = new Set<number>()
+  /** Which saved files open the side panel by themselves: only a turn a send from this tab asked for (side-panel.ts). */
+  const sentFiles = fileTracker((cid, turnId, file) =>
+    set(s => ({ sidePanel: fileSaved(s.sidePanel, { chatId: cid, viewing: s.page === 'chats' && !s.chatList ? openChatKey(s, agent.read()) : null, phone: s.phone, turnId, file }) })))
   const cancelledSends = new Set<number>()
   /** The upload of a send that is still putting its files on the server, by the send's token: Stop ends it. */
   const uploadAborts = new Map<number, AbortSet>()
@@ -207,6 +212,9 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     if (next === prev) return
     for (const m of next.messages) if (!prev.messages.includes(m) && !adoptLocal(cid, m)) addTo(cid, m)
     const done = f.event.type === 'run.finished'
+    const ev = f.event
+    // A file the view didn't have (the view keeps each file once, so a frame seen again changes nothing above).
+    if (ev.type === 'file') sentFiles.saved(cid, ev.turnId, { fileId: ev.fileId, name: ev.name, contentType: ev.contentType, bytes: ev.bytes })
     set(s => {
       const views = { ...s.views, [cid]: next }
       const r = own(s.runs, cid)
@@ -253,6 +261,8 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     }
   }
   void agent.activeRuns().then(followRuns, logFailure('could not read the answers being written'))
+  // Live updates (store-live.ts): runs started elsewhere are followed, and a catch-up reads the active runs again.
+  const readActive = startLive(followRuns)
 
   /** Sends `q` into chat `cid`, open or not: a new run, or a turn queued in the chat's live run. Synchronous up to and including
    *  adding the person's message (when it starts a run): regenerate() reads it right after calling ask(). */
@@ -320,10 +330,17 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
         refs = at.refs
       }
       rememberAttachments(o.atts)
-      const result = await agent.send(cid, {
-        clientTurnKey: key, text: q, ...(o.quote !== undefined ? { quote: o.quote } : {}), priority, model: mode.id,
-        ...(o.replacesRun !== undefined ? { replacesRun: o.replacesRun } : {}), ...(refs ? (refs.length ? { attachments: refs } : {}) : o.atts.length ? { attachments: o.atts.map(refOf) } : {}),
-      })
+      const sending = sentFiles.sending(cid)
+      let result: Awaited<ReturnType<typeof agent.send>>
+      try {
+        result = await agent.send(cid, {
+          clientTurnKey: key, text: q, ...(o.quote !== undefined ? { quote: o.quote } : {}), priority, model: mode.id,
+          ...(o.replacesRun !== undefined ? { replacesRun: o.replacesRun } : {}), ...(refs ? (refs.length ? { attachments: refs } : {}) : o.atts.length ? { attachments: o.atts.map(refOf) } : {}),
+        })
+        sending.answered(result.turnId)
+      } finally {
+        sending.done()
+      }
       failedSends.delete(`${local}.f`)
       // The person's message takes its stable id, so the run's own events upsert it instead of adding it again.
       // If the run's own `turn.queued` already put it in (the socket was attached to that run), the local copy just goes.
@@ -386,6 +403,8 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       try { t.undo() } finally { undoing = null; dismissToast(id) }
     },
     clearToast,
+    openSidePanel: (chatId, file) => set(s => ({ sidePanel: openPanel(s.sidePanel, chatId, file) })),
+    closeSidePanel: () => set(s => ({ sidePanel: closePanel(s.sidePanel) })),
     openTrace: id => { rememberTrigger(); set({ traceId: id }) },
     // Leaving a chat never stops its answer: the run keeps writing to that chat.
     newChat: (prefill = '') => {
@@ -583,6 +602,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       showToast(pinned ? 'Chat pinned' : 'Chat unpinned', { icon: 'keep', ms: 4000 })
     },
     openModelMenu: () => set(s => ({ modelMenuAsk: s.modelMenuAsk + 1 })),
+    followActiveRuns: readActive,
     loadHistory: (chatId, more = false) => {
       const have = own(get().history, chatId)
       if (have?.state === 'loading' || (have && have.state !== 'error' && !more) || (more && (!have || have.next === null))) return

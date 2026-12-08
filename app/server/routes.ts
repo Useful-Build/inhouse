@@ -1,6 +1,7 @@
 // The route table (p2-design section 3). Orchestrator only: a worker's module exports its handlers and its PR body
 // lists the routes; the orchestrator adds them here. Every route also has a row in access-matrix.ts.
 import { accessMatrix, canRows } from './access-matrix.ts'
+import type { LiveList } from '../shared/contract/keys.ts'
 import type { AuthStores, Principal } from './auth/index.ts'
 import type { RequireObject } from './auth/matrix.ts'
 import { meHandler } from './auth/me-handler.ts'
@@ -51,6 +52,7 @@ import { answerAction, getAction, listActionItems, listActions, resolveAction, u
 import { answerQuestionRoute, listQuestions } from './api/questions.ts'
 // Stage 1 M3-C: the Inhouse ceiling ("What the agent can do").
 import { getCeiling, putCeiling } from './api/ceiling.ts'
+import { getShopifyTools } from './api/tool-list.ts'
 // Stage 1 M4 (section 6 of the M4 plan): connecting a tool by address. M4-R2 lands every row; each owner fills its file.
 import { getConnection, prepareConnection, removeConnection, updateConnection } from './api/tool-connections/registry.ts'
 import { checkConnection, detectConnection } from './api/tool-connections/detect.ts'
@@ -115,8 +117,14 @@ export interface HandlerContext {
 
 export type Handler = (c: HandlerContext) => Promise<Response>
 
-/** `pattern` is a path such as `/api/members/:id/role`; a `:name` segment matches one non-empty path segment. */
-export interface Route { readonly method: Method; readonly pattern: string; readonly handler: Handler }
+/**
+ * `pattern` is a path such as `/api/members/:id/role`; a `:name` segment matches one non-empty path segment. A write
+ * row says which live lists its 2xx changes (`changes`, maybe none), and the request path tells the open tabs
+ * (api.ts): a write row without the field is a type error, so no write is missed by accident.
+ */
+export type Route =
+  | { readonly method: 'GET'; readonly pattern: string; readonly handler: Handler }
+  | { readonly method: Exclude<Method, 'GET'>; readonly pattern: string; readonly handler: Handler; readonly changes: readonly LiveList[] }
 
 /**
  * Hardening's reporter (worker/client-error.ts, shared with the demo Worker and left as is) with section 4's error
@@ -148,142 +156,145 @@ export const routes: readonly Route[] = [
   /* 1 */ { method: 'GET', pattern: '/api/health', handler: health },
   /* 2 */ { method: 'GET', pattern: '/api/me', handler: meHandler({ rows: accessMatrix, canRows }) },
   /* 3 */ { method: 'GET', pattern: '/api/members', handler: listMembers },
-  /* 4 */ { method: 'POST', pattern: '/api/members/invites', handler: inviteMember },
-  /* 5 */ { method: 'PUT', pattern: '/api/members/:id/role', handler: changeMemberRole },
-  /* 6 */ { method: 'DELETE', pattern: '/api/members/:id', handler: removeMember },
+  /* 4 */ { method: 'POST', pattern: '/api/members/invites', handler: inviteMember, changes: ['members'] },
+  /* 5 */ { method: 'PUT', pattern: '/api/members/:id/role', handler: changeMemberRole, changes: ['members', 'meta'] },
+  /* 6 */ { method: 'DELETE', pattern: '/api/members/:id', handler: removeMember, changes: ['members'] },
   /* 7 */ { method: 'GET', pattern: '/api/settings/personal', handler: getPersonalSettings },
-  /* 8 */ { method: 'PUT', pattern: '/api/settings/personal/:key', handler: putPersonalSetting },
+  /* 8 */ { method: 'PUT', pattern: '/api/settings/personal/:key', handler: putPersonalSetting, changes: [] },
   /* 9 */ { method: 'GET', pattern: '/api/settings/brand', handler: getBrandSettings },
-  /* 10 */ { method: 'PUT', pattern: '/api/settings/brand/:key', handler: putBrandSetting },
+  /* 10 */ { method: 'PUT', pattern: '/api/settings/brand/:key', handler: putBrandSetting, changes: ['meta'] },
   /* 11 */ { method: 'GET', pattern: '/api/settings/technical', handler: getTechnicalSettings },
-  /* 12 */ { method: 'PUT', pattern: '/api/settings/technical/:key', handler: putTechnicalSetting },
-  /* 13 */ { method: 'PUT', pattern: '/api/photo', handler: putPhoto },
-  /* 14 */ { method: 'DELETE', pattern: '/api/photo', handler: deletePhoto },
+  /* 12 */ { method: 'PUT', pattern: '/api/settings/technical/:key', handler: putTechnicalSetting, changes: ['meta'] },
+  /* 13 */ { method: 'PUT', pattern: '/api/photo', handler: putPhoto, changes: ['members'] },
+  /* 14 */ { method: 'DELETE', pattern: '/api/photo', handler: deletePhoto, changes: ['members'] },
   /* 15 */ { method: 'GET', pattern: '/api/members/:id/photo', handler: getMemberPhoto },
   /* 19 */ { method: 'GET', pattern: '/api/audit', handler: readAudit },
   /* 20 */ { method: 'GET', pattern: '/api/audit/export.csv', handler: exportAudit },
   // A report row, so no stores.
-  /* 21 */ { method: 'POST', pattern: '/api/client-error', handler: async ({ request }) => reportClientError(request) },
+  /* 21 */ { method: 'POST', pattern: '/api/client-error', handler: async ({ request }) => reportClientError(request), changes: [] },
   /* 22 */ { method: 'GET', pattern: '/api/chats', handler: listChats },
-  /* 23 */ { method: 'POST', pattern: '/api/chats', handler: createChat },
+  /* 23 */ { method: 'POST', pattern: '/api/chats', handler: createChat, changes: ['chat'] },
   /* 24 */ { method: 'GET', pattern: '/api/chats/:id', handler: getChat },
-  /* 25 */ { method: 'PUT', pattern: '/api/chats/:id/title', handler: renameChat },
-  /* 26 */ { method: 'PUT', pattern: '/api/chats/:id/pin', handler: pinChat },
-  /* 27 */ { method: 'POST', pattern: '/api/chats/delete', handler: deleteChats },
-  /* 28 */ { method: 'POST', pattern: '/api/chats/restore', handler: restoreChats },
-  /* 29 */ { method: 'POST', pattern: '/api/chats/:id/turns', handler: sendTurn },
-  /* 30 */ { method: 'POST', pattern: '/api/turns/:turnId/interrupt', handler: interruptTurn },
-  /* 31 */ { method: 'POST', pattern: '/api/turns/:turnId/stop', handler: stopTurn },
+  /* 25 */ { method: 'PUT', pattern: '/api/chats/:id/title', handler: renameChat, changes: ['chat'] },
+  /* 26 */ { method: 'PUT', pattern: '/api/chats/:id/pin', handler: pinChat, changes: ['chat'] },
+  /* 27 */ { method: 'POST', pattern: '/api/chats/delete', handler: deleteChats, changes: ['chat'] },
+  /* 28 */ { method: 'POST', pattern: '/api/chats/restore', handler: restoreChats, changes: ['chat'] },
+  /* 29 */ { method: 'POST', pattern: '/api/chats/:id/turns', handler: sendTurn, changes: [] },
+  /* 30 */ { method: 'POST', pattern: '/api/turns/:turnId/interrupt', handler: interruptTurn, changes: [] },
+  /* 31 */ { method: 'POST', pattern: '/api/turns/:turnId/stop', handler: stopTurn, changes: [] },
   /* 32 */ { method: 'GET', pattern: '/api/runs/active', handler: activeRuns },
   /* 33 */ { method: 'GET', pattern: '/api/traces/:id', handler: getTrace },
   /* 34 */ { method: 'GET', pattern: '/api/socket', handler: openSocket },
   /* 35 */ { method: 'GET', pattern: '/api/pause', handler: getPause },
-  /* 36 */ { method: 'POST', pattern: '/api/pause', handler: pauseAgent },
-  /* 37 */ { method: 'POST', pattern: '/api/resume', handler: resumeAgent },
+  /* 36 */ { method: 'POST', pattern: '/api/pause', handler: pauseAgent, changes: ['meta'] },
+  /* 37 */ { method: 'POST', pattern: '/api/resume', handler: resumeAgent, changes: ['meta'] },
   /* 38 */ { method: 'GET', pattern: '/api/models', handler: listModels },
-  /* 39 */ { method: 'POST', pattern: '/api/chats/:id/attachments', handler: uploadAttachment },
+  /* 39 */ { method: 'POST', pattern: '/api/chats/:id/attachments', handler: uploadAttachment, changes: [] },
   /* 40 */ { method: 'GET', pattern: '/api/chats/:id/files', handler: listChatFiles },
   /* 41 */ { method: 'GET', pattern: '/api/files/:fileId', handler: getFile },
   /* 42 */ { method: 'GET', pattern: '/api/usage', handler: getUsage },
   /* 43 */ { method: 'GET', pattern: '/api/memory', handler: listMemory },
-  /* 44 */ { method: 'PUT', pattern: '/api/memory/personal/:id/forgotten', handler: forgetPersonalMemory },
-  /* 45 */ { method: 'PUT', pattern: '/api/memory/brand/:id/forgotten', handler: forgetBrandMemory },
-  /* 46 */ { method: 'POST', pattern: '/api/ops/drain', handler: startDrain },
+  /* 44 */ { method: 'PUT', pattern: '/api/memory/personal/:id/forgotten', handler: forgetPersonalMemory, changes: ['memory'] },
+  /* 45 */ { method: 'PUT', pattern: '/api/memory/brand/:id/forgotten', handler: forgetBrandMemory, changes: ['memory'] },
+  /* 46 */ { method: 'POST', pattern: '/api/ops/drain', handler: startDrain, changes: [] },
   /* 47 */ { method: 'GET', pattern: '/api/ops/drain', handler: drainState },
-  /* 50 */ { method: 'DELETE', pattern: '/api/ops/drain', handler: undrain }, // the test build's undrain (404 elsewhere), after 47 so the sweep's DELETE follows its POST
-  /* 48 */ { method: 'POST', pattern: '/api/ops/warmup', handler: warmup },
-  /* 49 */ { method: 'POST', pattern: '/api/chats/:id/session/reset', handler: resetSession },
-  /* 51 */ { method: 'POST', pattern: '/api/ops/tasks/revive', handler: reviveTask },
+  /* 50 */ { method: 'DELETE', pattern: '/api/ops/drain', handler: undrain, changes: [] }, // the test build's undrain (404 elsewhere), after 47 so the sweep's DELETE follows its POST
+  /* 48 */ { method: 'POST', pattern: '/api/ops/warmup', handler: warmup, changes: [] },
+  /* 49 */ { method: 'POST', pattern: '/api/chats/:id/session/reset', handler: resetSession, changes: [] },
+  /* 51 */ { method: 'POST', pattern: '/api/ops/tasks/revive', handler: reviveTask, changes: [] },
   // P4 wave 4 (p4-w6.md OC 2): the test build's alarm-now control (404 elsewhere). P4's product routes are rows 52 to 66.
-  /* 67 */ { method: 'POST', pattern: '/api/ops/alarm', handler: alarmNow },
+  /* 67 */ { method: 'POST', pattern: '/api/ops/alarm', handler: alarmNow, changes: [] },
   // P4 W4 (p4-w4.md section 3): Activity and the bell.
   /* 59 */ { method: 'GET', pattern: '/api/activity', handler: listActivity },
   /* 60 */ { method: 'GET', pattern: '/api/notifications', handler: listNotifications },
-  /* 61 */ { method: 'POST', pattern: '/api/notifications/read', handler: markNotificationsRead },
+  /* 61 */ { method: 'POST', pattern: '/api/notifications/read', handler: markNotificationsRead, changes: ['notifications'] },
   // P4 W3 (p4-w3.md section 5): Today.
   /* 57 */ { method: 'GET', pattern: '/api/today', handler: getToday },
-  /* 58 */ { method: 'PUT', pattern: '/api/today/:id/aside', handler: putAside },
+  /* 58 */ { method: 'PUT', pattern: '/api/today/:id/aside', handler: putAside, changes: ['problems'] },
   // P4 W5 (p4-w5.md section 3): the Library.
   /* 62 */ { method: 'GET', pattern: '/api/library', handler: listLibrary },
-  /* 63 */ { method: 'POST', pattern: '/api/library/uploads', handler: uploadLibraryFile },
+  /* 63 */ { method: 'POST', pattern: '/api/library/uploads', handler: uploadLibraryFile, changes: ['library', 'activity'] },
   /* 64 */ { method: 'GET', pattern: '/api/library/:id/download', handler: downloadLibraryFile },
-  /* 65 */ { method: 'POST', pattern: '/api/library/delete', handler: deleteLibraryFiles },
-  /* 66 */ { method: 'POST', pattern: '/api/library/restore', handler: restoreLibraryFiles },
+  /* 65 */ { method: 'POST', pattern: '/api/library/delete', handler: deleteLibraryFiles, changes: ['library'] },
+  /* 66 */ { method: 'POST', pattern: '/api/library/restore', handler: restoreLibraryFiles, changes: ['library'] },
   // S-20: an HTML or SVG file's preview (a sandboxed page, a picture).
   /* 172 */ { method: 'GET', pattern: '/api/library/:id/preview', handler: previewLibraryFile },
   // Dictation: a clip of the member's voice to text.
-  /* 173 */ { method: 'POST', pattern: '/api/dictation', handler: transcribeDictation },
+  /* 173 */ { method: 'POST', pattern: '/api/dictation', handler: transcribeDictation, changes: [] },
   // P4 W2 (p4-w2.md section 9): the Routines page.
   /* 52 */ { method: 'GET', pattern: '/api/routines', handler: listRoutines },
-  /* 53 */ { method: 'PUT', pattern: '/api/routines/:id/enabled', handler: setRoutineEnabled },
-  /* 54 */ { method: 'POST', pattern: '/api/routines/:id/run', handler: runRoutineNow },
-  /* 55 */ { method: 'POST', pattern: '/api/routines/:id/delete', handler: deleteRoutine },
-  /* 56 */ { method: 'POST', pattern: '/api/routines/:id/restore', handler: restoreRoutine },
+  /* 53 */ { method: 'PUT', pattern: '/api/routines/:id/enabled', handler: setRoutineEnabled, changes: ['routines'] },
+  /* 54 */ { method: 'POST', pattern: '/api/routines/:id/run', handler: runRoutineNow, changes: ['routines'] },
+  /* 55 */ { method: 'POST', pattern: '/api/routines/:id/delete', handler: deleteRoutine, changes: ['routines'] },
+  /* 56 */ { method: 'POST', pattern: '/api/routines/:id/restore', handler: restoreRoutine, changes: ['routines'] },
   // P5 W1 (p5-w1.md section 9): connect start and the OAuth callback. P5's rows start at 68.
-  /* 68 */ { method: 'POST', pattern: '/api/connect/:accountId/start', handler: startConnect },
+  /* 68 */ { method: 'POST', pattern: '/api/connect/:accountId/start', handler: startConnect, changes: [] },
   /* 69 */ { method: 'GET', pattern: '/api/connect/callback', handler: connectCallback },
   // P5 W3: the Tools page (route C reads, D pauses or resumes, E disconnects), over W1's ConnectGateway and connector store.
   /* 70 */ { method: 'GET', pattern: '/api/tools', handler: tools.listTools },
-  /* 71 */ { method: 'PUT', pattern: '/api/tools/:accountId/paused', handler: tools.setToolPaused },
-  /* 72 */ { method: 'POST', pattern: '/api/tools/:accountId/disconnect', handler: tools.disconnectTool },
+  /* 71 */ { method: 'PUT', pattern: '/api/tools/:accountId/paused', handler: tools.setToolPaused, changes: ['tools'] },
+  /* 72 */ { method: 'POST', pattern: '/api/tools/:accountId/disconnect', handler: tools.disconnectTool, changes: ['tools'] },
   // P5 W4 (p5-w4.md section 10): the Slack channels listed for notices (F reads, G picks through HUB_DELIVERY, H saves).
   /* 73 */ { method: 'GET', pattern: '/api/notify/channels', handler: listNotifyChannels },
   /* 74 */ { method: 'GET', pattern: '/api/notify/channels/available', handler: availableNotifyChannels },
-  /* 75 */ { method: 'PUT', pattern: '/api/notify/channels', handler: putNotifyChannels },
+  /* 75 */ { method: 'PUT', pattern: '/api/notify/channels', handler: putNotifyChannels, changes: [] },
   // P5 W5: the test build's test-fakes hook (404 elsewhere), for the connector API specs.
-  /* 76 */ { method: 'POST', pattern: '/api/ops/test-fakes', handler: testFakes },
+  /* 76 */ { method: 'POST', pattern: '/api/ops/test-fakes', handler: testFakes, changes: [] },
   // P6a: rows 77 to 85 (rows 68 to 76 are P5's; P6a holds 77 to 85 and 87 to 89; 86 is main's routine runs). W2's 77 and 78 (wired): the waiting team facts and
   // their approve or reject.
   /* 77 */ { method: 'GET', pattern: '/api/memory/waiting', handler: listWaitingMemory },
-  /* 78 */ { method: 'PUT', pattern: '/api/memory/brand/:id/approved', handler: approveBrandMemory },
+  /* 78 */ { method: 'PUT', pattern: '/api/memory/brand/:id/approved', handler: approveBrandMemory, changes: ['memory'] },
   // W3: the skills list.
   /* 79 */ { method: 'GET', pattern: '/api/skills', handler: listSkills },
   // Brand skills (master plan standing decision 6): a skill's instructions, and deleting a brand skill.
   /* 84 */ { method: 'GET', pattern: '/api/skills/:name', handler: readSkill },
-  /* 85 */ { method: 'POST', pattern: '/api/skills/brand/:id/delete', handler: deleteBrandSkill },
+  /* 85 */ { method: 'POST', pattern: '/api/skills/brand/:id/delete', handler: deleteBrandSkill, changes: ['skills'] },
   // Stage 2 A1: a person shares a brand skill with the team or takes it back (never an agent tool).
-  /* 87 */ { method: 'POST', pattern: '/api/skills/brand/:id/sharing', handler: setBrandSkillSharing },
+  /* 87 */ { method: 'POST', pattern: '/api/skills/brand/:id/sharing', handler: setBrandSkillSharing, changes: ['skills'] },
   // Master plan decision 8: a routine's own recent runs.
   /* 86 */ { method: 'GET', pattern: '/api/routines/:id/runs', handler: listRoutineRuns },
   // P8a F2: the runbook closes a Shopify privacy request once Inhouse support has acted on it (release only).
-  /* 94 */ { method: 'POST', pattern: '/api/ops/privacy-requests/:id/close', handler: closePrivacyRequest },
+  /* 94 */ { method: 'POST', pattern: '/api/ops/privacy-requests/:id/close', handler: closePrivacyRequest, changes: [] },
   // P8a D: Data and access's Export everything, the brand's whole export as one streamed download.
   /* 95 */ { method: 'GET', pattern: '/api/data-access/export', handler: exportEverything },
   // P8a D: the page's check before it starts that download (the same plan, its size or refusal, nothing written).
   /* 96 */ { method: 'GET', pattern: '/api/data-access/export/check', handler: checkExport },
   // Stage 1 M2-A (rows 110 to 119): a person's "Always allow" permissions, and removing one.
   /* 110 */ { method: 'GET', pattern: '/api/permissions', handler: listPermissions },
-  /* 111 */ { method: 'POST', pattern: '/api/permissions/:id/remove', handler: removePermission },
+  /* 111 */ { method: 'POST', pattern: '/api/permissions/:id/remove', handler: removePermission, changes: [] },
   // Stage 1 M1-B (N3): a chat's long job, and its owner's Cancel.
   /* 100 */ { method: 'GET', pattern: '/api/chats/:id/job', handler: getChatJob },
-  /* 101 */ { method: 'POST', pattern: '/api/jobs/:id/cancel', handler: cancelJob },
+  /* 101 */ { method: 'POST', pattern: '/api/jobs/:id/cancel', handler: cancelJob, changes: [] },
   // Stage 1 M2-B (rows 120 to 129): the outbox's cards; answering, undoing and resolving one.
   /* 120 */ { method: 'GET', pattern: '/api/actions', handler: listActions },
   /* 121 */ { method: 'GET', pattern: '/api/actions/:id', handler: getAction },
-  /* 122 */ { method: 'POST', pattern: '/api/actions/:id/answer', handler: answerAction },
-  /* 123 */ { method: 'POST', pattern: '/api/actions/:id/undo', handler: undoAction },
-  /* 124 */ { method: 'POST', pattern: '/api/actions/:id/resolve', handler: resolveAction },
+  /* 122 */ { method: 'POST', pattern: '/api/actions/:id/answer', handler: answerAction, changes: [] },
+  /* 123 */ { method: 'POST', pattern: '/api/actions/:id/undo', handler: undoAction, changes: [] },
+  /* 124 */ { method: 'POST', pattern: '/api/actions/:id/resolve', handler: resolveAction, changes: [] },
   /* 125 */ { method: 'GET', pattern: '/api/actions/:id/items', handler: listActionItems },
-  /* 126 */ { method: 'POST', pattern: '/api/actions/:id/withdraw', handler: withdrawAction },
+  /* 126 */ { method: 'POST', pattern: '/api/actions/:id/withdraw', handler: withdrawAction, changes: [] },
   // Stage 1 M2-Q (rows 140 to 149): the open questions asked of a person, and answering one.
   /* 140 */ { method: 'GET', pattern: '/api/questions', handler: listQuestions },
-  /* 141 */ { method: 'POST', pattern: '/api/questions/:id/answer', handler: answerQuestionRoute },
+  // The answer's notice, refused resume or not; the resume it starts sends only the chat's event (core.ts resumeDeferred).
+  /* 141 */ { method: 'POST', pattern: '/api/questions/:id/answer', handler: answerQuestionRoute, changes: ['approvals', 'notifications'] },
   // Stage 1 M3-C (rows 150 to 159): the Inhouse ceiling, read and set one operation at a time.
   /* 150 */ { method: 'GET', pattern: '/api/ceiling', handler: getCeiling },
-  /* 151 */ { method: 'PUT', pattern: '/api/ceiling/:operation', handler: putCeiling },
+  /* 151 */ { method: 'PUT', pattern: '/api/ceiling/:operation', handler: putCeiling, changes: [] },
+  // Row 152: what the agent does in Shopify (its reads and its writes with their state), read by a Member too.
+  /* 152 */ { method: 'GET', pattern: '/api/tools/shopify/tools', handler: getShopifyTools },
   // Stage 1 M4 (rows 160 to 171; 170, outside sign-in, is M4-O1b's): a tool connected by address. M4-R2's are 161 to 163
   // and 171; each other answers `not_built` until its package fills it (api/tool-connections/kit.ts).
-  /* 160 */ { method: 'POST', pattern: '/api/tools/connections/detect', handler: detectConnection },
-  /* 161 */ { method: 'POST', pattern: '/api/tools/connections', handler: prepareConnection },
+  /* 160 */ { method: 'POST', pattern: '/api/tools/connections/detect', handler: detectConnection, changes: [] },
+  /* 161 */ { method: 'POST', pattern: '/api/tools/connections', handler: prepareConnection, changes: ['tools'] },
   /* 162 */ { method: 'GET', pattern: '/api/tools/connections/:id', handler: getConnection },
-  /* 163 */ { method: 'PUT', pattern: '/api/tools/connections/:id', handler: updateConnection },
-  /* 164 */ { method: 'PUT', pattern: '/api/tools/connections/:id/trusted', handler: setConnectionTrusted },
-  /* 165 */ { method: 'POST', pattern: '/api/tools/connections/:id/signin/start', handler: startConnectionSignIn },
-  /* 166 */ { method: 'PUT', pattern: '/api/tools/connections/:id/credential', handler: setConnectionCredential },
-  /* 167 */ { method: 'POST', pattern: '/api/tools/connections/:id/check', handler: checkConnection },
+  /* 163 */ { method: 'PUT', pattern: '/api/tools/connections/:id', handler: updateConnection, changes: ['tools'] },
+  /* 164 */ { method: 'PUT', pattern: '/api/tools/connections/:id/trusted', handler: setConnectionTrusted, changes: ['tools'] },
+  /* 165 */ { method: 'POST', pattern: '/api/tools/connections/:id/signin/start', handler: startConnectionSignIn, changes: [] },
+  /* 166 */ { method: 'PUT', pattern: '/api/tools/connections/:id/credential', handler: setConnectionCredential, changes: ['tools'] },
+  /* 167 */ { method: 'POST', pattern: '/api/tools/connections/:id/check', handler: checkConnection, changes: ['tools'] },
   /* 168 */ { method: 'GET', pattern: '/api/tools/connections/:id/tools', handler: listConnectionTools },
-  /* 169 */ { method: 'PUT', pattern: '/api/tools/connections/:id/tools', handler: confirmConnectionTools },
-  /* 171 */ { method: 'DELETE', pattern: '/api/tools/connections/:id', handler: removeConnection },
+  /* 169 */ { method: 'PUT', pattern: '/api/tools/connections/:id/tools', handler: confirmConnectionTools, changes: ['tools'] },
+  /* 171 */ { method: 'DELETE', pattern: '/api/tools/connections/:id', handler: removeConnection, changes: ['tools'] },
 ]
 
 /** A webhook route: served by server/index.ts before sign-in, its handler authenticating the request itself. */

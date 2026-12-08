@@ -23,7 +23,7 @@ beforeAll(async () => { good = await issuer() })
 const ctx = { waitUntil: () => {}, passThroughOnException: () => {}, props: {} } as unknown as ExecutionContext
 const ok: Handler = async () => apiJson({ ok: true })
 const routeTable = (handlers: Partial<Record<string, Handler>> = {}): Route[] =>
-  DESIGN_ROWS.map(r => ({ method: r.method, pattern: r.pattern, handler: handlers[`${r.method} ${r.pattern}`] ?? ok }))
+  DESIGN_ROWS.map(r => ({ method: r.method, pattern: r.pattern, handler: handlers[`${r.method} ${r.pattern}`] ?? ok, changes: [] }) as Route)
 
 function setup(o: { access?: unknown; stores?: ReturnType<typeof fakeStores>; handlers?: Partial<Record<string, Handler>>; storesThrow?: boolean } = {}) {
   const s = o.stores ?? fakeStores({ people: { admin: { role: 'admin' }, member: { role: 'member' } } })
@@ -36,6 +36,7 @@ function setup(o: { access?: unknown; stores?: ReturnType<typeof fakeStores>; ha
     },
     routes: routeTable(o.handlers),
     accessMatrix: DESIGN_ROWS,
+    changed: async () => {},
   }
   const env = { ...baseEnv, ...authEnv(o.access) } as Env
   const call = (origin: string, path: string, init: RequestInit = {}) => api(parts, new Request(`${origin}${path}`, init), env, ctx, 'req-1')

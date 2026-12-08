@@ -1,7 +1,7 @@
 // The /api/* request path (server/api.ts) with auth, the route table and the matrix stood in for: a handler's own
 // Response still carries the security headers and no-store, and the Origin check runs on non-GET requests and on a
 // WebSocket upgrade GET, never on a plain GET. (vi.mock fails in this pool, "asyncLocalStorage.disable() is not
-// implemented", so the parts come in as arguments.)
+// implemented", so the parts come in as arguments.) A write row's 2xx tells the sockets its lists, after the answer.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { api } from './api.ts'
@@ -10,20 +10,53 @@ import { unwiredStores } from './testing/auth-fixtures.ts'
 
 const handler = vi.fn(async () => new Response('{"ok":true}', { status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60' } }))
 const checkOrigin = vi.fn<ApiParts['checkOrigin']>()
+const changed = vi.fn<ApiParts['changed']>(async () => {})
 const parts: ApiParts = {
   authenticate: async (_r, _e, _s, _n, requestId) => ({ principal: { kind: 'person', memberId: 'm_probe', role: 'member', subject: 's', requestId, expMs: 4_102_444_800_000 } }),
   checkOrigin,
   checkAccess: () => ({ ok: true }),
   stores: () => unwiredStores,
-  routes: (['GET', 'POST'] as const).map(method => ({ method, pattern: '/api/probe', handler })),
+  routes: [{ method: 'GET', pattern: '/api/probe', handler }, { method: 'POST', pattern: '/api/probe', handler, changes: ['chat', 'approvals'] }],
   accessMatrix: (['GET', 'POST'] as const).map(method => ({ method, pattern: '/api/probe', class: 'baseline', allow: ['member'] })),
+  changed,
 }
-const ctx = { waitUntil: () => {}, passThroughOnException: () => {}, props: {} } as unknown as ExecutionContext
+/** What the request left running after its answer (`ctx.waitUntil`). */
+let after: Promise<unknown>[] = []
+const ctx = { waitUntil: (p: Promise<unknown>) => { after.push(p) }, passThroughOnException: () => {}, props: {} } as unknown as ExecutionContext
 const call = (init: RequestInit = {}) => api(parts, new Request('http://brand.localhost:8787/api/probe', init), env, ctx, 'req-1')
 
 beforeEach(() => {
   checkOrigin.mockReset().mockReturnValue(null)
   handler.mockClear()
+  changed.mockReset().mockResolvedValue(undefined)
+  after = []
+})
+
+describe('the live notice after a write', () => {
+  test("a write row's 2xx sends its lists with the caller as the person lists' owner, after the answer", async () => {
+    const res = await call({ method: 'POST' })
+    expect(res.status).toBe(200)
+    expect(after).toHaveLength(1)
+    await Promise.all(after)
+    expect(changed).toHaveBeenCalledTimes(1)
+    expect(changed.mock.calls[0]!.slice(1)).toEqual([['chat', 'approvals'], 'm_probe'])
+  })
+  test('a read sends none, and neither does a write that did not answer 2xx', async () => {
+    await call()
+    handler.mockResolvedValueOnce(new Response('{"error":{"code":"conflict"}}', { status: 409 }))
+    expect((await call({ method: 'POST' })).status).toBe(409)
+    await Promise.all(after)
+    expect(changed).not.toHaveBeenCalled()
+  })
+  test('a failed notice is logged and never fails the write', async () => {
+    changed.mockRejectedValueOnce(new Error('object unreachable'))
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      expect((await call({ method: 'POST' })).status).toBe(200)
+      await Promise.all(after)
+      expect(logged).toHaveBeenCalledWith(expect.objectContaining({ event: 'live_notice_failed', requestId: 'req-1', pattern: '/api/probe' }))
+    } finally { logged.mockRestore() }
+  })
 })
 
 describe('a handler cannot opt out of the security headers', () => {

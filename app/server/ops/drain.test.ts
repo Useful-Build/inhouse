@@ -38,7 +38,7 @@ function setup(mode?: { compiled: boolean; flag: string | undefined; eval?: bool
     : routes.map(r => (r.method === 'DELETE' && r.pattern === '/api/ops/drain' ? { ...r, handler: undrainHandler(mode.compiled, mode.eval ?? false) } : r))
   const parts: ApiParts = {
     authenticate: (r, e, st, n, id) => authenticate(r, e, st, n, id, good.keys),
-    checkOrigin, checkAccess, stores: () => s.stores, routes: table, accessMatrix,
+    checkOrigin, checkAccess, stores: () => s.stores, routes: table, accessMatrix, changed: async () => {},
   }
   const env = { ...baseEnv, ...authEnv() } as Env & { INHOUSE_TEST_BUILD?: string }
   if (mode !== undefined) {

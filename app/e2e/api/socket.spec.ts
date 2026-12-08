@@ -6,7 +6,8 @@
 // with no gap and no repeat; two tabs sending into one chat give one `starting` turn and one `queued` turn, one run, and one
 // ordered stream in which the second turn starts only after the first finished; a reconnect that attaches from the last seq it saw
 // gets the rest, so the two sockets' frames together are one gapless sequence; removing a member closes their socket with
-// 4401; an upgrade sent to any host but the app's is 401 (one app, one host).
+// 4401; an upgrade sent to any host but the app's is 401 (one app, one host); a live notice of a person's own list (`chat`)
+// reaches only that person's sockets, and one of a shared list reaches every socket (S2b's two audiences).
 import { expect, test } from '@playwright/test'
 import { actor, appOrigin, call, expectError, mint, newIdentity, OTHER_AUD, personActor } from './kit.ts'
 import { Tab, contiguousFrom, createChat, needsContainer, send, sendTurn, answerOf } from './chat-kit.ts'
@@ -141,6 +142,27 @@ test('removing a member closes their socket with 4401', async ({ request }) => {
   expect(tab.closed!.code).toBe(4401)
   // And a new socket for them is refused at the door.
   await expect(Tab.open(personActor(who))).rejects.toThrow('the socket did not open')
+})
+
+test('live notices: a person\'s chat list reaches only their own sockets, a shared list reaches every socket', async ({ request }) => {
+  // A member no other spec signs in as, so no other spec's chat can reach their socket.
+  const who = newIdentity('socket-live')
+  const invited = await call(request, admin, 'POST', '/api/members/invites', { json: { name: who.name, email: who.email, role: 'member' } })
+  expect(invited.status, invited.text).toBe(201)
+  expect((await call(request, personActor(who), 'GET', '/api/me')).status).toBe(200)
+  const mine = await Tab.open(dana)
+  const theirs = await Tab.open(personActor(who))
+  await createChat(request, dana)
+  await mine.until(() => mine.told('chat'), "the chat notice on the owner's socket")
+  // A shared list: an invite changes the members list for everyone.
+  const next = newIdentity('socket-live-next')
+  const shared = await call(request, admin, 'POST', '/api/members/invites', { json: { name: next.name, email: next.email, role: 'member' } })
+  expect(shared.status, shared.text).toBe(201)
+  await Promise.all([mine.until(() => mine.told('members'), 'the members notice'), theirs.until(() => theirs.told('members'), 'the members notice')])
+  // One socket's messages arrive in the order sent: a chat notice sent here would have come before the members one.
+  expect(theirs.told('chat')).toBe(false)
+  expect(theirs.messages.every(m => m.type === 'changed')).toBe(true)
+  mine.close(); theirs.close()
 })
 
 test('an upgrade sent to any host but the app\'s is 401, even with that host\'s own Origin (one app, one host)', async ({ request }) => {

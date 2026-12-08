@@ -41,7 +41,7 @@ function setup(mode?: { compiled: boolean; flag: string | undefined }) {
     : routes.map(r => (r.method === 'POST' && r.pattern === '/api/ops/test-fakes' ? { ...r, handler: testFakesHandler(mode.compiled) } : r))
   const parts: ApiParts = {
     authenticate: (r, e, st, n, id) => authenticate(r, e, st, n, id, good.keys),
-    checkOrigin, checkAccess, stores: () => s.stores, routes: table, accessMatrix,
+    checkOrigin, checkAccess, stores: () => s.stores, routes: table, accessMatrix, changed: async () => {},
   }
   const env = { ...baseEnv, ...authEnv() } as Env & { INHOUSE_TEST_BUILD?: string }
   if (mode !== undefined) {
@@ -252,6 +252,9 @@ describe('notify: notification_send as an active person on the brand (failure 6)
     const result = (r.body as { result: { content: { text: string }[]; structuredContent: { recipients: unknown[] } } }).result
     expect(result.structuredContent.recipients).toEqual([{ to: me, kind: 'bell', outcome: 'posted' }])
     expect(result.content[0]!.text).toBe(`${me}: sent`)
+    // No chat named: the run's chat is made, owned by the member (whose bell a channel's notice reaches is read from it).
+    const chats = await db.prepare("SELECT owner_id, deleted_at_ms FROM chats WHERE owner_id = ? AND id LIKE 'c_fakes_%'").bind(me).all<{ owner_id: string; deleted_at_ms: number | null }>()
+    expect(chats.results).toEqual([{ owner_id: me, deleted_at_ms: null }])
     vi.restoreAllMocks()
   })
 

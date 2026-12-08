@@ -286,9 +286,15 @@ test.describe('routines with a legacy Watch setting', () => {
     await setStage(request, 'Watch')
     const chat = await createChat(request, dana)
     const sent = await send(request, dana, chat, 'scenario:routine-create please set up a daily stock check')
-    expect(textOf(await answerOf(request, dana, chat, sent.turnId))).toContain(ROUTINE_CREATED_ANSWER)
+    const answer = await answerOf(request, dana, chat, sent.turnId)
+    expect(textOf(answer)).toContain(ROUTINE_CREATED_ANSWER)
     const made = readSql<{ id: string; creator_id: string; need: number; origin: string }>('SELECT id, creator_id, need, origin FROM routines WHERE source_chat_id = ?', chat)
     expect(made).toHaveLength(1)
+    // The chat shows the routine it made: one card, named for it, marked as created.
+    const cards = (await call(request, dana, 'GET', `/api/chats/${chat}`)).json.messages
+      .flatMap((m: { part?: { type: string; routine?: { id: string; change?: string } } }) => (m.part?.type === 'routine' ? [m.part.routine!] : []))
+    expect(cards).toHaveLength(1)
+    expect(cards[0]).toMatchObject({ id: made[0]!.id, change: 'created' })
     expect(made[0]).toMatchObject({ creator_id: await memberIdOf(request, dana), need: 1, origin: 'team' })
     const id = made[0]!.id
     trackRoutine(id)

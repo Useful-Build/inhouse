@@ -321,8 +321,9 @@ describe('the matrix rows (the lines in the PR body) refuse before the handler',
     expect([0, 1, 2].map(i => decide(member, i))).toEqual([true, false, false])
   })
   it('the real matrix carries exactly these three rows', () => {
-    // The rows under /api/tools/connections are the connection routes' own (auth/matrix.test.ts pins them).
-    const real = accessMatrix.filter(r => r.pattern.startsWith('/api/tools') && !r.pattern.startsWith('/api/tools/connections')).map(r => ({ method: r.method, pattern: r.pattern, class: r.class, allow: r.allow }))
+    // The rows under /api/tools/connections are the connection routes' own (auth/matrix.test.ts pins them), and Shopify's tool list is
+    // its own (api/tool-list.test.ts).
+    const real = accessMatrix.filter(r => r.pattern.startsWith('/api/tools') && !r.pattern.startsWith('/api/tools/connections') && !r.pattern.startsWith('/api/tools/shopify')).map(r => ({ method: r.method, pattern: r.pattern, class: r.class, allow: r.allow }))
     expect(real).toEqual(rows.map(r => ({ method: r.method, pattern: r.pattern, class: r.class, allow: [...r.allow] })))
   })
 })

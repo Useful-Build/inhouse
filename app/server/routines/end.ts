@@ -16,7 +16,7 @@ import { alertRoutineFailed } from '../notify-slack/alerts-notices.ts'
 import { FIGURES_TASK } from '../today/figures-task.ts'
 import { MORNING_CHECK_ROUTINE } from '../today/store.ts'
 
-export type EndContext = Pick<TaskContext, 'nowMs' | 'env' | 'scheduler'>
+export type EndContext = Pick<TaskContext, 'nowMs' | 'env' | 'scheduler'> & { agent: Pick<TaskContext['agent'], 'changed'> }
 
 const OUTCOMES = new Set(['done', 'failed', 'stopped', 'interrupted', 'cancelled'])
 /** A failure code as Activity and the bell store it: a fixed code (fields.ts), else `unknown`. */
@@ -86,6 +86,8 @@ export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskRe
     }
   }
   await db.batch(statements)
+  // The routine's last run, its Activity line, a failure's bell and a check's Today cards, for every open page.
+  ctx.agent.changed(['routines', 'activity', 'notifications', 'problems'], null)
   // The same failure's fixed notice to the alerts channel, after the end committed. Keyed on the
   // slot, so a re-run end posts once. A throw retries the end, whose every statement is idempotent.
   if (failure !== null && failure !== 'not_connected') await alertRoutineFailed(ctx.env, { slotKey, routineId: slot.routine_id, runId: traceRun }, { nowMs: now })

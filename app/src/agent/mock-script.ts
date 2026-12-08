@@ -8,6 +8,7 @@ import { ASK_FINDING_PREFIX } from '../state/today'
 import { display } from '../state/display'
 import { calendarOf } from '../lib/format'
 import { madeSkillBody } from './made-skill'
+import { DEMO_FILES } from './demo-files'
 import sampleAnswers from '@sample/sample-answers.json'
 import { isFirstDayScenario } from './types'
 import type { RoutineCard, SeedTurn, SkillCard, SkillDef, ToolsData, MessagePart, TablePart, Instant, ChatThread, AgentState, AgentData, DemoContext } from './types'
@@ -290,6 +291,10 @@ function skillFromRequest(q: string, tools: ToolsData): SkillCard {
 
 // ---------- a formatted answer (code block, wide table, list, quote, link) ----------
 
+/** Asked to be asked something ("ask me before you post"), the agent asks a question: an open one the person answers in the thread or on Approvals. */
+const QUESTION_ASK = /\bask me\b/i
+const QUESTION_LEAD = 'Before I go ahead, I have one question for you.'
+
 /** Asked for a query or formula, the agent answers in markdown: the one sample answer with a code block and a wide table. */
 const QUERY_ASK = /\b(sql|query|formula)\b/i
 const QUERY_ANSWER = [
@@ -318,6 +323,14 @@ const QUERY_ANSWER = [
   '',
   "> These are Shopify orders only. [Amazon orders](https://orders.example.test/) aren't in this query.",
 ].join('\n')
+
+/** Asked for a dashboard, the agent saves one with its numbers as a sheet and a picture (demo-files.ts): the side panel opens on the page. */
+const SAVED_FILES_ASK = /\bdashboard\b/i
+const SAVED_FILES_ANSWER = "I made this week's numbers into a dashboard, with the daily figures as a sheet and refunds by product as a picture."
+/** Asked for a page that uses a CDN, the agent saves one that loads its chart library from outside, which Inhouse blocks. */
+const OUTSIDE_PAGE_ASK = /\bcdn\b/i
+const OUTSIDE_PAGE = 'refunds-chart.html'
+const OUTSIDE_PAGE_ANSWER = 'I made the refund requests page. Its chart comes from a library on a CDN; the table under it has the same numbers.'
 
 /** Asked for a diagram or flowchart, the agent answers with a Mermaid diagram: the one sample answer that has a ```mermaid fence. */
 const DIAGRAM_ASK = /\b(diagram|flowchart)\b/i
@@ -760,6 +773,16 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
     const s = pick('stuck') as { thinking: string[]; delayMs: number }
     const seedText = (chatScript.seedThread.turns[1] as { agent: { text?: string }[] }).agent[0].text!
     return { thinking: s.thinking, delayMs: s.delayMs, trace: 'stuck', parts: [text(seedText), { type: 'table', table: seedTable }] }
+  }
+  if (SAVED_FILES_ASK.test(q)) {
+    return { thinking: ['mcp__apps__shopify_orders_search', 'Write'], delayMs: fb.delayMs, trace: 'generic', parts: [text(SAVED_FILES_ANSWER)], files: DEMO_FILES.filter(f => f.name !== OUTSIDE_PAGE) }
+  }
+  if (OUTSIDE_PAGE_ASK.test(q)) {
+    return { thinking: ['Write'], delayMs: fb.delayMs, trace: 'generic', parts: [text(OUTSIDE_PAGE_ANSWER)], files: DEMO_FILES.filter(f => f.name === OUTSIDE_PAGE) }
+  }
+  // Only where the demo shows the agent's actions (the question lives with them); elsewhere this is an ordinary off-script ask.
+  if (QUESTION_ASK.test(q) && h.demo.scenario === 'Normal') {
+    return { thinking: fb.thinking, delayMs: fb.delayMs, trace: 'generic', parts: [text(QUESTION_LEAD), { type: 'question', questionId: '' }] }
   }
   if (QUERY_ASK.test(q)) {
     return { thinking: fb.thinking, delayMs: fb.delayMs, trace: 'query', parts: [text(QUERY_ANSWER)] }
