@@ -2,7 +2,7 @@
 // chat) instead of the softer rule (decision log 2026-11-19); the web guard (decision 20) is missing a part; a persona
 // or a brand name creeps in. Expected sentences are literals here.
 import { describe, expect, it } from 'vitest'
-import { CHARTS_LINE, CONNECTED_APPS_LINE, FILES_LINE, SYSTEM_PROMPT_V1, SYSTEM_PROMPT_V2, SYSTEM_PROMPT_VERSION, TURN_LINES_RULE, fallbackPrompt, systemPromptV3 } from './system.ts'
+import { CHARTS_LINE, CONNECTED_APPS_LINE, FILES_LINE, HTML_PAGES_LINE, SYSTEM_PROMPT_V1, SYSTEM_PROMPT_V2, SYSTEM_PROMPT_VERSION, TURN_LINES_RULE, fallbackPrompt, systemPromptV3 } from './system.ts'
 import { FILE_CAPS, MARKUP_MAX_BYTES, TEXT_READ_MAX_BYTES, TYPE_EXTENSIONS } from '../files-io/caps.ts'
 import { PROMPT_DIAGRAM_TYPES } from '../../shared/diagram-types.ts'
 import { NO_ACTIONS_LINE } from './actions.ts'
@@ -101,6 +101,17 @@ describe('the system prompt v9', () => {
     expect(FILES_LINE).toContain('HTML page (.html, .htm)')
     expect(FILES_LINE).toContain('SVG image (.svg)')
     expect(SYSTEM_PROMPT_V1.split('\n\n')).toContain(FILES_LINE)
+  })
+
+  it('tells the agent to inline everything in a saved HTML page and never load from the internet', () => {
+    expect(HTML_PAGES_LINE).toMatch(/^HTML pages: /)
+    expect(HTML_PAGES_LINE).toContain('put everything inside that one file')
+    expect(HTML_PAGES_LINE).toContain('styles, scripts, charts and data inline')
+    expect(HTML_PAGES_LINE).toContain('Never load a script, stylesheet, font, image or any other resource from the internet')
+    expect(HTML_PAGES_LINE).toContain('Inhouse blocks outside loads')
+    const blocks = SYSTEM_PROMPT_V1.split('\n\n')
+    expect(blocks).toContain(HTML_PAGES_LINE)
+    expect(blocks.indexOf(HTML_PAGES_LINE)).toBe(blocks.indexOf(FILES_LINE) + 1)
   })
 
   it("says the turn's bracketed Inhouse lines are server facts, and a role grants nothing", () => {
