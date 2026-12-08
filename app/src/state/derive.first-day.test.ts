@@ -303,8 +303,8 @@ describe('lists being read are not empty lists (U-03)', () => {
     expect(listState(data, 'problems')).toBe('error')
   })
   test('the blank chat claims no "No tools are connected yet" while the tools are read', () => {
-    expect(emptyToolsNote(withRes({ tools: { status: 'loading' } }))).toBeNull()
-    expect(emptyToolsNote(withRes({}))?.kind).toBe('none')
+    expect(emptyToolsNote(withRes({ tools: { status: 'loading' } }), 0)).toBeNull()
+    expect(emptyToolsNote(withRes({}), 0)?.kind).toBe('none')
   })
   test('models loading: Send waits and no "No model yet"; read and none on: "No model yet"', () => {
     expect(modelsReady(withRes({ models: { status: 'loading' } }), {})).toEqual({ loading: true, noModel: false })
