@@ -81,8 +81,20 @@ describe('where the client comes from, in order (N40)', () => {
   it('our ID page when the server takes it and offers no registration', async () => {
     const { w, fx } = world()
     const id = await prep(w, 'cimd', signinDestinations('cimd-only', { registration: null }))
+    const probes: URL[] = []
+    const base = fx.fetch
+    w.upstream = async req => {
+      if (req.method === 'GET' && new URL(req.url).pathname.endsWith('/cimd-only/authorize')) probes.push(new URL(req.url))
+      return base(req)
+    }
     const s = started(await start(w, id))
     expect(new URL(s.authorizeUrl).searchParams.get('client_id')).toBe(CLIENT_DOC_URL)
+    // The hub's probe of the authorize address took its own state and challenge: the browser's are used once, by it.
+    const sent = new URL(s.authorizeUrl).searchParams
+    expect(probes).toHaveLength(1)
+    expect(probes[0]!.searchParams.get('state')).not.toBe(sent.get('state'))
+    expect(probes[0]!.searchParams.get('code_challenge')).not.toBe(sent.get('code_challenge'))
+    w.upstream = base
     const cb = await authorize(fx, s.authorizeUrl)
     expect(await complete(w, id, cb)).toEqual({ ok: true, value: { accountId: id } })
     expect(fx.as.registrations).toEqual([])
