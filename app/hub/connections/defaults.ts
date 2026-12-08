@@ -71,6 +71,5 @@ export function startsOf(tools: readonly ConnectionToolRecord[], manifest: McpMa
       room--
     }
   }
-  for (const t of open) if (!out.has(t.name)) out.set(t.name, 'off')
   return out
 }
