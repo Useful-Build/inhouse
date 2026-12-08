@@ -16,7 +16,7 @@ import { WAIT_MAX_MS } from '../do/brand-agent/asks.ts'
 import { ASKER, HUB_FACTS, SHOP_GEN, fresh, outbox, rowOf, sendNow, tagArgs, tagKey, world } from '../outbox/test-support.ts'
 import { insertGrant, person } from '../permissions/test-support.ts'
 import { POLICY_REV } from '../permissions/policy.ts'
-import { ACTION_WORDS, ACTIONS_COMPILED_MAX_BODY_BYTES, approvalsWiring, askerFor, callAction, handleActions } from './actions.ts'
+import { ACTION_WORDS, ACTIONS_COMPILED_MAX_BODY_BYTES, approvalsWiring, askerFor, callAction, handleActions, sentResult } from './actions.ts'
 import type { ActionsRouteDeps } from './actions.ts'
 import { OPERATIONS } from '../outbox/operations/index.ts'
 import type { OperationEntry } from '../outbox/operations/types.ts'
@@ -507,5 +507,16 @@ describe('an admins card (Stage 1 M3-X, N25)', () => {
     } finally {
       table['shopify.order.tag_add'] = real
     }
+  })
+})
+
+describe("a connected tool's own answer, for the waiter that saw the call go out", () => {
+  it('only a sent connected-tool row that stored text has one, on its switch or on an OK', () => {
+    const base = { operation: 'mcp.tool.call' as const, account_id: 'mcp:notes', result_json: JSON.stringify({ ref: 'r', result: 'x' }) }
+    expect(sentResult({ ...base, state: 'sent' })).toMatchObject({ outside: true, source: 'mcp:notes', content: ['x'] })
+    expect(sentResult({ ...base, state: 'approved' })).toBeNull()
+    expect(sentResult({ ...base, state: 'sent', result_json: JSON.stringify({ ref: 'r' }) })).toBeNull()
+    // Another operation's row is never read as a tool's answer, whatever its result holds.
+    expect(sentResult({ ...base, state: 'sent', operation: 'slack.channel.post' })).toBeNull()
   })
 })

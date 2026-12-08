@@ -173,7 +173,8 @@ const byName = (a: ConnectionTool, b: ConnectionTool) => a.name.localeCompare(b.
 
 /**
  * The connect review's lists, by the start the hub gave each tool (route 168's `start`, the hub's defaults.ts decides it):
- * On, Ask each time and Off. `capped`: reads that start Off because only 100 tools can be on. Left-out tools are only counted.
+ * Always allow, Needs approval and Blocked. `capped`: tools that start Blocked because only 100 can be in use. Left-out
+ * tools are only counted.
  */
 export function startGroups(tools: readonly ConnectionTool[]): { on: ConnectionTool[]; ask: ConnectionTool[]; off: ConnectionTool[]; left: number; capped: number } {
   const open = tools.filter(t => t.start !== null).sort(byName)
@@ -182,9 +183,13 @@ export function startGroups(tools: readonly ConnectionTool[]): { on: ConnectionT
     ask: open.filter(t => t.start === 'ask'),
     off: open.filter(t => t.start === 'off'),
     left: tools.length - open.length,
-    capped: open.filter(t => t.class === 'read' && t.start === 'off').length,
+    capped: open.filter(t => t.start === 'off').length,
   }
 }
+
+/** The connect review's footer: how many tools start in each of the three levels. */
+export const startTally = (on: number, ask: number, off: number): string =>
+  `${on} always allowed, ${ask} ${ask === 1 ? 'needs' : 'need'} approval, ${off} blocked`
 
 /** What the defaults send: each tool the page showed, at the hash it showed. The hub sets each one's mode. */
 export const defaultTools = (tools: readonly ConnectionTool[]): { name: string; defHash: string }[] =>
@@ -195,25 +200,29 @@ export type ModeCounts = { read: number; write: number; ask: number; off: number
 export const countModes = (modes: readonly string[]): ModeCounts => ({
   read: modes.filter(m => m === 'read').length, write: modes.filter(m => m === 'write').length, ask: modes.filter(m => m === 'ask').length, off: modes.filter(m => m === 'off').length,
 })
-/** The counts as a line: "2 reads on, 1 asks each time, 3 off." */
+/** The counts as a line: "3 always allowed, 1 needs approval, 2 blocked." A read and a write that runs are both always allowed. */
 export function countsLine(c: ModeCounts): string {
+  const allowed = c.read + c.write
   const parts = [
-    c.read > 0 ? `${c.read} ${c.read === 1 ? 'read' : 'reads'} on` : null,
-    c.write > 0 ? `${c.write} ${c.write === 1 ? 'write' : 'writes'} on` : null,
-    c.ask > 0 ? `${c.ask} ${c.ask === 1 ? 'asks' : 'ask'} each time` : null,
-    c.off > 0 ? `${c.off} off` : null,
+    allowed > 0 ? `${allowed} always allowed` : null,
+    c.ask > 0 ? `${c.ask} ${c.ask === 1 ? 'needs' : 'need'} approval` : null,
+    c.off > 0 ? `${c.off} blocked` : null,
   ].filter(p => p !== null)
-  return parts.length === 0 ? 'Nothing is on yet.' : `${parts.join(', ')}.`
+  return parts.length === 0 ? 'Nothing is allowed yet.' : `${parts.join(', ')}.`
 }
 
-/** What the agent may do now, in words: reads, writes On, writes that ask, and tools left off. */
+/**
+ * What the agent may do now, in words: reads, writes that run, tools that need approval, and blocked ones. A server
+ * that marks none of its tools read-only is still usable (each use asks first), so the first line never says it isn't.
+ */
 export function connectedLine(name: string, c: ModeCounts): string {
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
   return [
-    c.read > 0 ? `Your Inhouse agent can read ${name} now.` : `Your Inhouse agent can't read anything in ${name} yet.`,
+    c.read > 0 ? `Your Inhouse agent can read ${name} now.`
+      : c.write + c.ask > 0 ? `Your Inhouse agent can use ${name} now.` : `Your Inhouse agent can't use anything in ${name} yet.`,
     c.write > 0 ? `${plural(c.write, 'write runs', 'writes run')} without asking.` : null,
-    c.ask > 0 ? `${plural(c.ask, 'write asks', 'writes ask')} an admin each time.` : null,
-    c.off > 0 ? `${plural(c.off, 'tool is', 'tools are')} off until an admin turns ${c.off === 1 ? 'it' : 'them'} on from the tool's page.` : null,
+    c.ask > 0 ? `${plural(c.ask, 'tool needs', 'tools need')} approval before each use.` : null,
+    c.off > 0 ? `${plural(c.off, 'tool is', 'tools are')} blocked until an admin allows ${c.off === 1 ? 'it' : 'them'} from the tool's page.` : null,
   ].filter(p => p !== null).join(' ')
 }
 

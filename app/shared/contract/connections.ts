@@ -36,7 +36,7 @@ export const ConnectionToolModeSchema = z.enum(['new', 'read', 'write', 'ask', '
 export const ConnectionToolHiddenSchema = z.enum(['changed', 'gone', 'rejected'])
 /** What a tool does: a reviewed manifest's class, else the server's own hint (`read` or `write`). */
 export const ToolClassSchema = z.enum(['read', 'write', 'send', 'destructive'])
-/** What the defaults set it to on connect: `read` On, `ask` Ask each time, `off` Off. */
+/** What the defaults set it to on connect: `read` Always allow, `ask` Needs approval, `off` Blocked. */
 export const ToolStartSchema = z.enum(['read', 'ask', 'off'])
 
 /** An exact https address: no user part, query or fragment. Whether it's public is the hub's check. */

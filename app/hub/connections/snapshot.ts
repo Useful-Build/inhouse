@@ -32,7 +32,7 @@ import type { CallResult, ConnectionCallRequest } from './call'
 import { confirmedCount, hiddenNow, isWriteMode, withSnapshot, type ConnectionRecord, type ConnectionToolRecord } from './record'
 import { hiddenTools, loadManifests, withoutFixed } from '../connectors/mcp/manifests/index'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
-import { classOf, manifestOf, shownOf, startsOf } from './defaults'
+import { classedBy, classOf, manifestOf, shownOf, startsOf } from './defaults'
 
 /**
  * The admission bounds. Hard caps against a pathological or hostile definition (local `$ref` only, bounded size, depth,
@@ -551,7 +551,7 @@ export function toolsOf(r: ConnectionRecord, manifest: McpManifest | null): Conn
     generation: r.generation,
     policyRev: r.policyRev,
     list: r.list ? { ...r.list } : null,
-    manifest: manifest !== null,
+    manifest: classedBy(manifest) !== null,
     tools: r.tools.map((t): ConnectionTool => ({
       name: t.name, hubName: t.hubName, title: t.title, description: t.description, inputSchema: structuredClone(t.inputSchema),
       defHash: t.defHash, mode: t.mode, confirmedHash: t.confirmedHash, hidden: hiddenNow(r, t), readOnlyHint: t.readOnlyHint,
@@ -599,8 +599,8 @@ export function confirmed(r: ConnectionRecord, req: ConfirmOp, manifest: McpMani
     // read-only hint). The confirmed mode is the authority; the mark only bounds it. A write mark may be confirmed `write`,
     // `ask` or `off`.
     if (r.binding.transport === 'connector' && t.mode === 'read' && held.readOnlyHint !== true) return { ok: false, code: 'invalid_args', detail: 'mark' }
-    // The same floor from a reviewed manifest: a tool it classes otherwise, or doesn't name, is never a read.
-    if (manifest !== null && t.mode === 'read' && classOf(manifest, held) !== 'read') return { ok: false, code: 'invalid_args', detail: 'class' }
+    // The same floor from a manifest that classes tools: a tool it classes otherwise, or doesn't name, is never a read.
+    if (classedBy(manifest) !== null && t.mode === 'read' && classOf(manifest, held) !== 'read') return { ok: false, code: 'invalid_args', detail: 'class' }
   }
   const tools = r.tools.map(t => {
     const a = asked.get(t.name)
