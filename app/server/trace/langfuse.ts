@@ -63,7 +63,6 @@ const SCOPE_NAME = 'inhouse'
 const SEND_RESOURCE: Readonly<Record<string, string>> = { 'service.name': 'inhouse' }
 
 const encoder = new TextEncoder()
-const decoder = new TextDecoder()
 
 async function sha256Hex(text: string): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(text)))
@@ -79,14 +78,28 @@ export async function spanIdOf(turnId: string, key: string): Promise<string> {
 }
 
 // Keeps the first bytes of an oversized value, on a character boundary, and says how many bytes were cut.
+// Measured as the value will travel: JSON-escaped inside the OTLP body. Escaping can grow text many times over
+// (quotes double, control characters become six bytes), so a raw byte count could let a span outgrow a request.
+const escapedBytes = (text: string): number => encoder.encode(JSON.stringify(text)).length - 2
+
 export function cutAttribute(text: string): string {
-  const bytes = encoder.encode(text)
-  if (bytes.length <= MAX_ATTRIBUTE_BYTES) return text
+  const total = escapedBytes(text)
+  if (total <= MAX_ATTRIBUTE_BYTES) return text
   // The marker's own length depends on the count it shows; the widest count (the whole value) bounds it.
-  const room = MAX_ATTRIBUTE_BYTES - encoder.encode(` [cut: ${bytes.length} bytes]`).length
-  let end = room
-  while (end > 0 && (bytes[end]! & 0xc0) === 0x80) end--
-  return `${decoder.decode(bytes.subarray(0, end))} [cut: ${bytes.length - end} bytes]`
+  const room = MAX_ATTRIBUTE_BYTES - encoder.encode(` [cut: ${total} bytes]`).length
+  // The longest prefix whose escaped size fits.
+  let lo = 0
+  let hi = text.length
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2)
+    if (escapedBytes(text.slice(0, mid)) <= room) lo = mid
+    else hi = mid - 1
+  }
+  let end = lo
+  // Never split a surrogate pair.
+  if (end > 0 && end < text.length && /[\uD800-\uDBFF]/.test(text[end - 1]!)) end--
+  const kept = text.slice(0, end)
+  return `${kept} [cut: ${total - escapedBytes(kept)} bytes]`
 }
 
 function anyValue(value: AttributeValue): OtlpAnyValue {
@@ -112,7 +125,8 @@ function spanAttributes(span: TraceSpan, known: readonly string[]): Record<strin
   if (span.output !== undefined) own['langfuse.observation.output'] = JSON.stringify(scrubDeep(span.output, known))
   if (span.type === 'generation') {
     own['gen_ai.request.model'] = span.model
-    own['gen_ai.usage.input_tokens'] = span.usage.input
+    // Langfuse reads input_tokens as including cache reads and writes and subtracts them; ours exclude them.
+    own['gen_ai.usage.input_tokens'] = span.usage.input + span.usage.cacheRead + span.usage.cacheWrite
     own['gen_ai.usage.output_tokens'] = span.usage.output
     own['gen_ai.usage.cache_read.input_tokens'] = span.usage.cacheRead
     own['gen_ai.usage.cache_creation.input_tokens'] = span.usage.cacheWrite

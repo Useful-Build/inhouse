@@ -87,7 +87,8 @@ describe('toOtlpJson', () => {
     const a = attrs(s!)
     expect(a['langfuse.observation.type']).toBe('generation')
     expect(a['gen_ai.request.model']).toBe('claude-sonnet-5-5')
-    expect(a['gen_ai.usage.input_tokens']).toBe('1200')
+    // Inclusive of cache, as Langfuse expects: 1200 + 9000 + 450.
+    expect(a['gen_ai.usage.input_tokens']).toBe('10650')
     expect(a['gen_ai.usage.output_tokens']).toBe('340')
     expect(a['gen_ai.usage.cache_read.input_tokens']).toBe('9000')
     expect(a['gen_ai.usage.cache_creation.input_tokens']).toBe('450')
@@ -160,23 +161,26 @@ describe('toOtlpJson', () => {
   })
 })
 
+const escapedBytesOf = (text: string) => bytesOf(JSON.stringify(text)) - 2
+
 describe('cutAttribute', () => {
   it('leaves values up to 1 MB alone', () => {
     const text = 'a'.repeat(MAX_ATTRIBUTE_BYTES)
     expect(cutAttribute(text)).toBe(text)
   })
 
-  it('cuts a larger value to 1 MB with a marker, on a character boundary', () => {
-    // 'é' is 2 bytes; the odd prefix puts the byte cut in the middle of one.
-    for (const text of ['x' + 'é'.repeat(MAX_ATTRIBUTE_BYTES), 'b'.repeat(MAX_ATTRIBUTE_BYTES + 1)]) {
+  it('cuts a larger value to 1 MB of escaped JSON with a marker, on a character boundary', () => {
+    // 'é' is 2 bytes; quotes and control characters grow when escaped; an emoji is a surrogate pair.
+    const texts = ['x' + 'é'.repeat(MAX_ATTRIBUTE_BYTES), 'b'.repeat(MAX_ATTRIBUTE_BYTES + 1), '"'.repeat(MAX_ATTRIBUTE_BYTES), '\u0001'.repeat(MAX_ATTRIBUTE_BYTES), 'y' + '😀'.repeat(MAX_ATTRIBUTE_BYTES / 2)]
+    for (const text of texts) {
       const cut = cutAttribute(text)
       const marker = / \[cut: (\d+) bytes\]$/.exec(cut)
       expect(marker).not.toBeNull()
-      expect(bytesOf(cut)).toBeLessThanOrEqual(MAX_ATTRIBUTE_BYTES)
+      expect(escapedBytesOf(cut)).toBeLessThanOrEqual(MAX_ATTRIBUTE_BYTES)
       const kept = cut.slice(0, marker!.index)
       expect(text.startsWith(kept)).toBe(true)
-      expect(kept).not.toContain('�')
-      expect(bytesOf(kept) + Number(marker![1])).toBe(bytesOf(text))
+      expect(kept).not.toMatch(/[\uD800-\uDBFF]$/)
+      expect(escapedBytesOf(kept) + Number(marker![1])).toBe(escapedBytesOf(text))
     }
   })
 
