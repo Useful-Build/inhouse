@@ -3,6 +3,7 @@
 // group in this folder; each owner fills its own (registry.ts's are 161 to 163 and 171). Every route is built.
 import type { CallerScope, ConnectGateway, ConnectionActor, ConnectionView, HubError } from '../../../hub/index/contract.ts'
 import { ConnectionDetailSchema } from '../../../shared/contract/connections.ts'
+import type { ConnectReasonCode } from '../../../shared/connect-reasons.ts'
 import type { ConnectionDetail } from '../../../shared/contract/connections.ts'
 import { apiError } from '../../http.ts'
 import { storesOf } from '../../db/handler-kit.ts'
@@ -30,6 +31,11 @@ export function actorOf(c: Pick<ApiCtx, 'principal'>): ConnectionActor | null {
   return p.kind === 'person' && p.role === 'admin' ? { memberId: p.memberId } : null
 }
 
+/** The hub's text for refusing a binding's address (hub/index/errors.ts `invalid_args`, gateway.ts `destination_<refusal>`). */
+const DESTINATION_REFUSED = 'invalid arguments: destination_'
+/** What a refused destination reads as: the sign-in details (or the address) named a place a connection may not use. */
+const DESTINATION_REASON: ConnectReasonCode = 'metadata_address_refused'
+
 /**
  * Who reads a connection's tools (route 168): any person, a Member too, as the hub's actor. Only the read: a personal
  * connection still answers its owner alone (the hub's own check), and every change stays an Admin's (`actorOf`).
@@ -40,13 +46,14 @@ export function readerOf(c: Pick<ApiCtx, 'principal'>): ConnectionActor | null {
 }
 
 /**
- * A hub refusal as this API's answer, by its code alone (the hub's message is never read or echoed). `invalid_args`
- * covers every refusal of the request itself: a destination the hub won't take, a slug another connection holds or
- * one that was removed (never prepared again), the brand's 20 connections.
+ * A hub refusal as this API's answer, by its code (the hub's message is never echoed). `invalid_args` covers every
+ * refusal of the request itself: a destination the hub won't take, a slug another connection holds or one that was
+ * removed (never prepared again), the brand's 20 connections. A refused destination also carries one listed reason, so
+ * the screen's notice and Copy details say why; the message is only matched against the hub's own fixed prefix.
  */
 export function connectionFailure(error: HubError): Response {
   switch (error.code) {
-    case 'invalid_args': return apiError('invalid')
+    case 'invalid_args': return error.message.startsWith(DESTINATION_REFUSED) ? apiError('invalid', { reason: DESTINATION_REASON }) : apiError('invalid')
     case 'unknown_tool': return apiError('not_found')
     case 'connect_stale': return apiError('conflict')
     case 'not_built': return apiError('unavailable', { reason: 'not_built' })

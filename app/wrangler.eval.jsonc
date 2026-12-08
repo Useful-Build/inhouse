@@ -23,12 +23,16 @@
 	"assets": {
 		"binding": "ASSETS",
 		"not_found_handling": "single-page-application",
-		// /api/* always reaches the Worker (authenticated first), never the SPA fallback; so does the public client ID page
-		// (route 170, served before sign-in). The paths under the two paths Access opens without a sign-in (the client ID
-		// page and the diagram frame's script) reach it too, and answer 404 (server/index.ts): an Access path covers its
-		// sub-paths, so the SPA fallback there would serve the app's page past Access. The script itself stays a static
-		// asset, with its _headers block.
-		"run_worker_first": ["/api/*", "/oauth/client.json", "/oauth/client.json/*", "/diagram-frame.js/*"]
+		// /api/* always reaches the Worker (authenticated first), never the SPA fallback; so does every path with a dot
+		// but the static files (the negative patterns, which win). That takes in the public client ID page (route 170,
+		// served before sign-in) and every path under or other spelling of the two paths Access opens without a sign-in
+		// (the client ID page and the diagram frame's script), which answer 404 (server/index.ts): an Access path covers
+		// its sub-paths and matches case-insensitively, while these patterns match case-sensitively, so only a pattern
+		// with no letters in it (the dot) catches /OAUTH/CLIENT.JSON/x (#1077). The SPA fallback there would serve the
+		// app's page past Access. Any other dotted path the Worker hands to the assets binding. The static files stay
+		// served before the Worker, with their _headers blocks (scripts/check-product-config.test.mjs pins the list
+		// to public/ and the build's own files).
+		"run_worker_first": ["/api/*", "/*.*", "!/assets/*", "!/fonts/*", "!/logos/*", "!/favicon.svg", "!/theme-init.js", "!/diagram-frame.js"]
 	},
 	"d1_databases": [
 		{

@@ -44,7 +44,7 @@
 
 import { Client, isInputRequiredResult, type ClientOptions, type jsonSchemaValidator, type DiscoverResult, type PriorDiscovery, type StreamableHTTPClientTransportOptions, StreamableHTTPClientTransport, type Tool } from '@modelcontextprotocol/client'
 import type { McpToolResult } from '../../registry/registry'
-import { MCP_MAX_BYTES, MCP_READ_TIMEOUT_MS, MCP_TIMEOUT_MS, mcpFetch, type McpCredential, type McpFetch, type Upstream, type WireEvent } from '../../oauth/http'
+import { MCP_CALL_TIMEOUT_MS, MCP_MAX_BYTES, MCP_TIMEOUT_MS, mcpFetch, type McpCredential, type McpFetch, type Upstream, type WireEvent } from '../../oauth/http'
 
 export const SDK_CLIENT_INFO = { name: 'Inhouse', version: '1.0.0' } as const
 /** A cached era is used for at most this long, whatever the server's `ttlMs` says. */
@@ -127,6 +127,8 @@ export type McpFail = {
   wire: WireEvent[]
   /** Answer bytes read over the whole operation, retries included (`wireBytes`); set by every failure this module makes. */
   bytes?: number
+  /** An `insufficient_scope` refusal's challenged scopes (http.ts `challengedScopes`), when it named any. */
+  scopes?: string[]
 }
 
 /**
@@ -176,20 +178,20 @@ type Op = {
   record: WireEvent[]
   abort: AbortController
   timeoutMs: number
-  /** A `tools/call` request's deadline (a read's is MCP_READ_TIMEOUT_MS; otherwise `timeoutMs`). */
+  /** A `tools/call` request's deadline (MCP_CALL_TIMEOUT_MS for a tool's call; otherwise `timeoutMs`). */
   callTimeoutMs: number
   /** What a lost answer does now: cancels the waiting request; while connecting, closes the transport too. */
   lost: () => void
 }
 
 /**
- * `readCall`: a read tool's call, whose `tools/call` requests get MCP_READ_TIMEOUT_MS; its handshake, lists and
- * writes keep MCP_TIMEOUT_MS (so a whole read stays inside the list grace, snapshot.ts).
+ * `toolCall`: a tool's call (a read or a write), whose `tools/call` requests get MCP_CALL_TIMEOUT_MS; its handshake
+ * and lists keep MCP_TIMEOUT_MS (so a whole call stays inside the list grace, snapshot.ts).
  */
-function operation(deps: SdkDeps, target: McpTarget, allow: ReadonlySet<string>, maxCalls: number, budget?: { bytes: number; ms: number }, readCall = false): Op {
+function operation(deps: SdkDeps, target: McpTarget, allow: ReadonlySet<string>, maxCalls: number, budget?: { bytes: number; ms: number }, toolCall = false): Op {
   const record: WireEvent[] = []
   const timeoutMs = deps.timeoutMs ?? MCP_TIMEOUT_MS
-  const callTimeoutMs = deps.timeoutMs ?? (readCall ? MCP_READ_TIMEOUT_MS : MCP_TIMEOUT_MS)
+  const callTimeoutMs = deps.timeoutMs ?? (toolCall ? MCP_CALL_TIMEOUT_MS : MCP_TIMEOUT_MS)
   const op: Op = { call: allow.has('tools/call'), fetch: null as unknown as McpFetch, record, abort: new AbortController(), timeoutMs, callTimeoutMs, lost: () => {} }
   op.lost = () => op.abort.abort(new DOMException('answer lost', 'AbortError'))
   op.fetch = mcpFetch(deps.upstream, {
@@ -295,7 +297,7 @@ function remember(deps: SdkDeps, target: McpTarget, client: Client): Era | null 
 const toolCallSent = (record: WireEvent[]) => record.some(e => e.rpc === 'tools/call' && e.fate === 'sent')
 
 /** Why the last request that left failed, read from the wire record (never from an SDK error's text). */
-export function failureOf(event: WireEvent | undefined): { reason: McpFailure; retryAfterMs?: number } {
+export function failureOf(event: WireEvent | undefined): { reason: McpFailure; retryAfterMs?: number; scopes?: string[] } {
   if (!event || event.fate !== 'sent') return { reason: 'blocked' }
   switch (event.answer) {
     case 'network':
@@ -314,7 +316,7 @@ export function failureOf(event: WireEvent | undefined): { reason: McpFailure; r
   }
   const status = event.status ?? 0
   if (status === 401) return { reason: 'unauthorized' }
-  if (status === 403) return { reason: event.insufficientScope ? 'insufficient_scope' : 'forbidden' }
+  if (status === 403) return event.insufficientScope ? { reason: 'insufficient_scope', ...(event.challengedScopes ? { scopes: event.challengedScopes } : {}) } : { reason: 'forbidden' }
   if (status === 429) return event.retryAfterMs === undefined ? { reason: 'rate_limited' } : { reason: 'rate_limited', retryAfterMs: event.retryAfterMs }
   if (status >= 500 || (status >= 300 && status < 400) || status < 200) return { reason: 'unavailable' }
   if (event.rpcCode === -32020) return { reason: 'header_mismatch' }
@@ -326,8 +328,8 @@ export function failureOf(event: WireEvent | undefined): { reason: McpFailure; r
 
 const lastSent = (record: WireEvent[], rpc?: string) => [...record].reverse().find(e => e.fate === 'sent' && (rpc === undefined || e.rpc === rpc))
 
-function fail(op: Op, reason: McpFailure, retryAfterMs?: number): McpFail {
-  return { kind: 'error', reason, sent: toolCallSent(op.record) ? 'unknown' : 'no', ...(retryAfterMs !== undefined ? { retryAfterMs } : {}), wire: op.record, bytes: wireBytes(op.record) }
+function fail(op: Op, reason: McpFailure, retryAfterMs?: number, scopes?: string[]): McpFail {
+  return { kind: 'error', reason, sent: toolCallSent(op.record) ? 'unknown' : 'no', ...(retryAfterMs !== undefined ? { retryAfterMs } : {}), ...(scopes ? { scopes } : {}), wire: op.record, bytes: wireBytes(op.record) }
 }
 
 /** What a budget that ran out on this operation's last request makes of the failure, or null. */
@@ -344,7 +346,7 @@ function failFrom(op: Op, deps: SdkDeps, target: McpTarget, rpc?: string): McpFa
   if (op.record.some(e => e.overBudget)) return fail(op, 'over_budget')
   const f = failureOf(rpc ? (lastSent(op.record, rpc) ?? lastSent(op.record)) : lastSent(op.record))
   if (f.reason === 'version') deps.eras.drop(target.endpoint, target.generation)
-  return fail(op, f.reason, f.retryAfterMs)
+  return fail(op, f.reason, f.retryAfterMs, f.scopes)
 }
 
 /**
@@ -447,7 +449,7 @@ export async function sdkCallTool(deps: SdkDeps, target: McpTarget, call: McpToo
   const read = call.mode === 'read'
   /** Whether the recovery rules may send it a second time: a read not asked `once`. */
   const again = read && call.once !== true
-  const op = operation(deps, target, CALL_METHODS, again ? 2 : 1, read ? call.budget : undefined, read)
+  const op = operation(deps, target, CALL_METHODS, again ? 2 : 1, read ? call.budget : undefined, true)
   const reuse = read && call.session && call.session.endpoint === target.endpoint && call.session.generation === target.generation ? call.session : null
   let recovered = false
   let conn = connection(op, target, reuse)
@@ -502,7 +504,7 @@ export async function sdkCallTool(deps: SdkDeps, target: McpTarget, call: McpToo
         }
         // An answer that may mean the cached era is wrong: the next operation probes again (never this call).
         if (f.reason === 'version' || f.reason === 'rejected' || f.reason === 'malformed') deps.eras.drop(target.endpoint, target.generation)
-        return fail(op, f.reason, f.retryAfterMs)
+        return fail(op, f.reason, f.retryAfterMs, f.scopes)
       }
       if (isInputRequiredResult(res)) {
         const asks = typeof res.inputRequests === 'object' && res.inputRequests !== null && Object.keys(res.inputRequests).length > 0

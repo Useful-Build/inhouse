@@ -24,7 +24,10 @@ const PRODUCT_S = stageIndex(PRODUCT_STAGE)
 export function useCtx(): Ctx {
   const agentState = useAgentState()
   const data = useAgentData()
-  // There are no stages, in the product and in the demo too: the view is
-  // pinned to the Act view, and the technical `stage` setting stays, unread.
-  return useMemo(() => ({ S: PRODUCT_S, agent: agentState, data, noStages: true }), [agentState, data])
+  return useMemo(() => ctxOf(agentState, data), [agentState, data])
 }
+/** The same input read now, outside React (an action in the store). */
+export const ctxNow = (): Ctx => ctxOf(agent.getSnapshot(), agent.read())
+// There are no stages, in the product and in the demo too: the view is
+// pinned to the Act view, and the technical `stage` setting stays, unread.
+const ctxOf = (agentState: AgentState, data: AgentData): Ctx => ({ S: PRODUCT_S, agent: agentState, data, noStages: true })

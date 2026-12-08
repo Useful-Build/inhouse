@@ -20,7 +20,7 @@ import * as G from './gateway'
 import { objectOps } from './hooks'
 import { connectionReads, readToolsOf, slugOfName } from './read'
 import { MAX_RESULT_BYTES } from '../registry/registry'
-import { MCP_READ_TIMEOUT_MS, MCP_TIMEOUT_MS } from '../oauth/http'
+import { MCP_CALL_TIMEOUT_MS, MCP_TIMEOUT_MS } from '../oauth/http'
 import type { ConnectionRecord } from './record'
 import { freshForCall, LIST_TTL } from './snapshot'
 import { binding, ConnWorld, deferred, firstAdmin, server } from './testing/kit'
@@ -87,6 +87,26 @@ describe('only confirmed, unhidden read tools of a live, unpaused connection are
     expect(count(url, 'tools/call')).toBe(0)
     expect(await w.core(id('notes')).setPaused(id('notes'), false)).toMatchObject({ ok: true })
     expect(await names()).toEqual(['notes_notes_search'])
+    expect(await reads().call('notes_notes_search', { query: 'fern' })).toMatchObject({ ok: true })
+    expect(count(url, 'tools/call')).toBe(1)
+  })
+
+  it('a connection switched off for the message is not listed, not run and offers no write; another one, and a scope without it, are untouched', async () => {
+    const url = `${MODERN}/open/mcp`
+    await prepare('notes', url)
+    await prepare('desk', `${MODERN}/changing/mcp`)
+    await confirm('notes', { notes_search: 'read', notes_write: 'write' })
+    await confirm('desk', { notes_search: 'read' })
+    const off = connectionReads(w.deps(), undefined, new Set(['mcp:notes']))
+    expect((await off.list()).map(t => t.name)).toEqual(['desk_notes_search'])
+    expect(await off.list('notes_notes_search')).toEqual([])
+    expect(await off.call('notes_notes_search', { query: 'fern' })).toMatchObject({ ok: false, error: { code: 'unknown_tool' } })
+    expect(await off.writeTool!('notes_notes_write')).toBeNull()
+    expect(count(url, 'tools/call')).toBe(0)
+    expect(await off.call('desk_notes_search', { query: 'fern' })).toMatchObject({ ok: true })
+    // The control: the same connection with nothing switched off.
+    expect(await names()).toEqual(['desk_notes_search', 'notes_notes_search'])
+    expect(await reads().writeTool!('notes_notes_write')).toMatchObject({ accountId: 'mcp:notes' })
     expect(await reads().call('notes_notes_search', { query: 'fern' })).toMatchObject({ ok: true })
     expect(count(url, 'tools/call')).toBe(1)
   })
@@ -236,7 +256,8 @@ describe('callFresh as the read path uses it (#791)', () => {
     await prepare('flaky', url)
     await confirm('flaky', { notes_read: 'read' })
     fx.setToolsVersion(url, 2)
-    later(LIST_TTL_MS)
+    // Past a failed refresh's grace (drift.test.ts holds the grace itself).
+    later(LIST_TTL_MS + LIST_TTL.failedGraceMs)
     expect(await reads().call('flaky_notes_read', { id: 'n1' })).toMatchObject({ ok: false })
     expect(record('flaky').state).toBe('unavailable')
     expect(await names()).toEqual(['flaky_notes_read'])
@@ -303,10 +324,10 @@ describe('callFresh as the read path uses it (#791)', () => {
 
 it('a call\'s grace outlasts a read\'s longest path, so a slow answer that lands is kept', () => {
   // A handshake and a call, then a new handshake and the call again on a session the server lost.
-  expect(LIST_TTL.callGraceMs).toBeGreaterThan(2 * (MCP_TIMEOUT_MS + MCP_READ_TIMEOUT_MS))
+  expect(LIST_TTL.callGraceMs).toBeGreaterThan(2 * (MCP_TIMEOUT_MS + MCP_CALL_TIMEOUT_MS))
   // A list with no cache hint (`ttlMs: 0`) refreshed for this call; the read's answer lands 44 s later.
   const list = { list: { fetchedAtMs: 1000, ttlMs: 0, complete: true }, lastError: null }
-  expect(freshForCall(list, { fetchedAtMs: 1000, untilMs: 1000 + LIST_TTL.callGraceMs }, 1000 + MCP_READ_TIMEOUT_MS - 1000)).toBe(true)
+  expect(freshForCall(list, { fetchedAtMs: 1000, untilMs: 1000 + LIST_TTL.callGraceMs }, 1000 + MCP_CALL_TIMEOUT_MS - 1000)).toBe(true)
 })
 
 describe('S-21: a direct read past the cap is cut, never refused whole', () => {

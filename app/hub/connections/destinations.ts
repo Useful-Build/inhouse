@@ -8,6 +8,8 @@
 // - a token being revoked, with the client's own credential, goes only to `revoke` (the spec names the endpoint but not its
 //   class; RFC 7009 sends exactly that, and nowhere else may receive it);
 // - nothing goes to `metadata`, `issuer`, `authorize` or `registration`: those are asked with no credential, ever.
+// A binding lists each credential-receiving address for one purpose only, except that `token` and `revoke` may share one
+// (`bindingRefusal`).
 // Every hop is https to a public address and never follows a redirect (oauth/http.ts `mcpFetch` and `send` both use
 // `redirect: 'manual'`; a 3xx comes back with its Location removed). No caller's auth or forwarding header rides along.
 // A changed metadata answer or endpoint never widens the binding: only a new prepare or a new confirm by an Admin
@@ -111,9 +113,18 @@ export function hrefOf(raw: string): string | null {
 }
 
 /**
+ * Purposes that may list the same address: `token` and `revoke`, with each other only. Both are endpoints of the one
+ * login server the binding names, and what revoke receives (the client's own credential and a token that server issued)
+ * goes to that same server either way. RFC 7009 leaves the revocation endpoint's location to the deployment (section 2)
+ * and the MCP authorization spec (2025-11-25) says nothing of it, and many catalog login servers publish one address for
+ * both (Notion's and Linear's metadata, read 2026-12-08).
+ */
+const mayShare = (a: DestinationPurpose, b: DestinationPurpose): boolean => (a === 'token' && b === 'revoke') || (a === 'revoke' && b === 'token')
+
+/**
  * A binding prepare may record: every address passes the static check (none names a private address), and each address
- * that receives a credential (`mcp`, `token`, `revoke`) is no other purpose's, so a credential sent to its own purpose
- * can't land on an address the binding also lists for another.
+ * that receives a credential (`mcp`, `token`, `revoke`) is no other purpose's (but `mayShare`), so a credential sent to its
+ * own purpose can't land on an address the binding also lists for another.
  */
 export function bindingRefusal(d: ConnectionDestinations): { purpose: DestinationPurpose; refusal: DestinationRefusal | 'shared' } | null {
   for (const purpose of PURPOSES) {
@@ -125,7 +136,7 @@ export function bindingRefusal(d: ConnectionDestinations): { purpose: Destinatio
   for (const purpose of ['mcp', 'token', 'revoke'] as const) {
     for (const url of addressesFor(d, purpose)) {
       const href = hrefOf(url)
-      if (PURPOSES.some(other => other !== purpose && addressesFor(d, other).some(a => hrefOf(a) === href))) return { purpose, refusal: 'shared' }
+      if (PURPOSES.some(other => other !== purpose && !mayShare(purpose, other) && addressesFor(d, other).some(a => hrefOf(a) === href))) return { purpose, refusal: 'shared' }
     }
   }
   return null

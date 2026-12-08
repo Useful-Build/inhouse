@@ -24,18 +24,16 @@ import { auditInputSha256 } from '../../shared/protocol/index.ts'
 import type { Admitted, StoredScriptRun } from '../do/brand-agent/invocations.ts'
 import { CODE_RUN_TOOL } from '../do/brand-agent/invocations.ts'
 import { actionsOn, d1Reports, waiterGaveUp } from '../do/brand-agent/asks.ts'
-import { anyToolConnection } from '../db/tool-connections.ts'
 import type { BrandAgentRpc } from '../do/brand-agent/ports.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { itemState } from '../outbox/card.ts'
-import { outboxFacts } from '../outbox/facts.ts'
+import { outboxFacts, SLACK_SWITCHED_OFF_TEXT, slackSwitchedOff } from '../outbox/facts.ts'
 import { operationForTool } from '../outbox/operations/index.ts'
 import { SEND_KIND, sendTaskId } from '../outbox/send-task.ts'
 import { openOutbox, proposalKey, SCRIPT_PROPOSALS_MAX } from '../outbox/store.ts'
 import type { Proposed } from '../permissions/types.ts'
 import type { ConnectionWriteTools } from '../do/brand-agent/write-tools.ts'
-import { ACTION_WORDS, approverName, askerFor, cardFactsReader, connectedCall, isFinal, itemWords, runOf, wordsFor, type ActionsRouteDeps } from './actions.ts'
-import { actingMemberFor } from '../routines/acting.ts'
+import { ACTION_WORDS, approverName, askerFor, cardFactsReader, connectedCall, connectedWrites, isFinal, itemWords, runOf, wordsFor, type ActionsRouteDeps } from './actions.ts'
 
 /** The actions route's deps plus BrandAgent's stored sets. */
 export type ScriptRouteDeps = Omit<ActionsRouteDeps, 'rpc'> & { rpc: ActionsRouteDeps['rpc'] & Pick<BrandAgentRpc, 'scriptRun' | 'keepScriptRun'> }
@@ -68,12 +66,13 @@ export type ScriptLeg =
  * Whether a script may propose a write now: an operation on the ceiling is on, or a trusted connection has a write tool
  * the hub lists now. One-door slice 4: a connected tool's write has no ceiling row, so its own listing stands for it
  * (before, its `mcp.tool.call` row did); a script never reaches an untrusted connection, so only a trusted one counts.
- * With no connection in the brand's copy the hub isn't asked: a plain read (`anyToolConnection`).
+ * With no connection in the brand's copy the hub isn't asked: a plain read (`anyToolConnection`). A connection switched
+ * off for the turn's message doesn't count.
  */
 async function mayPropose(d: ScriptRouteDeps, grant: RunGrant): Promise<boolean> {
   if (await actionsOn(d.db)) return true
-  if (!(await anyToolConnection(d.db))) return false
-  return (await d.rpc.writeTools(await actingMemberFor(d.db, runOf(grant)))).some(c => c.trusted && c.writeTools.length > 0)
+  // The actions route's own list for the run: none of a connection switched off for the message.
+  return (await connectedWrites(d, runOf(grant))).some(c => c.trusted && c.writeTools.length > 0)
 }
 
 /** Step 1 and the replay half of step 2. */
@@ -108,7 +107,9 @@ export type ProposalOutcome = { n: number; tool: string; status: string; message
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 /** Step 3 and 4: every proposal of the stored set through the outbox, in order. */
-export async function requestProposals(admitted: Admitted, proposals: StoredScriptRun['proposals'], d: ScriptRouteDeps): Promise<ProposalOutcome[]> {
+export async function requestProposals(
+  grant: Pick<RunGrant, 'connectionsOff'>, admitted: Admitted, proposals: StoredScriptRun['proposals'], d: ScriptRouteDeps,
+): Promise<ProposalOutcome[]> {
   if (proposals.length > SCRIPT_PROPOSALS_MAX.proposals) throw new Error('hub: more proposals than a script may make')
   // The hub's word on accounts and connections, read once for this set (each request reads its facts through these).
   let accounts: ReturnType<typeof d.rpc.hubAccounts> | null = null
@@ -142,8 +143,14 @@ export async function requestProposals(admitted: Admitted, proposals: StoredScri
     const refuse = (status: string, message: string) => { outcomes[i] = { n, tool: p.tool, status, message } }
     if (!isObject(p.args)) { refuse('refused', SCRIPT_WORDS.invalidArgs); continue }
     const operation = operationForTool(p.tool)
-    if (operation) { asked.push({ i, proposed: { operation, args: p.args } }); continue }
-    const c = await connectedCall(once, { ownerId: admitted.ownerId, chatId: admitted.chatId }, p.tool, p.args)
+    if (operation) {
+      if (await slackSwitchedOff(operation, () => rpc.hubAccounts(), grant.connectionsOff)) refuse('refused', SLACK_SWITCHED_OFF_TEXT)
+      else asked.push({ i, proposed: { operation, args: p.args } })
+      continue
+    }
+    // The grant's switched-off connections too: a script's proposal to one is refused here whatever the hub did.
+    const run = { ownerId: admitted.ownerId, chatId: admitted.chatId, ...(grant.connectionsOff !== undefined ? { connectionsOff: grant.connectionsOff } : {}) }
+    const c = await connectedCall(once, run, p.tool, p.args)
     if (!c) { refuse('refused', SCRIPT_WORDS.unknownTool); continue }
     if ('refused' in c) { refuse('refused', c.refused.content[0]!.text); continue }
     if (!c.target.trusted) { refuse('refused', SCRIPT_WORDS.untrusted); continue }

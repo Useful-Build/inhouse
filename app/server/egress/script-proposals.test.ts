@@ -109,7 +109,7 @@ function fakeHub(answers: Answer[]) {
   return { hub, calls }
 }
 
-function setup(answers: Answer[], o: { admit?: 'ok' | 'paused' | 'no_match'; connections?: ConnectionWriteTools[] } = {}) {
+function setup(answers: Answer[], o: { admit?: 'ok' | 'paused' | 'no_match'; connections?: ConnectionWriteTools[]; connectionsOff?: string[] } = {}) {
   const turnId = `t_k3_${fresh('t')}`
   const toolUseId = fresh('toolu')
   let admitted = 0
@@ -128,7 +128,7 @@ function setup(answers: Answer[], o: { admit?: 'ok' | 'paused' | 'no_match'; con
   const { hub, calls } = fakeHub(answers)
   const grant: RunGrant = {
     turnId, runId: 'r_k3', chatId: CHAT, memberId: ASKER, sessionId: '00000000-0000-4000-8000-0000000000k3', model: 'claude-sonnet-5-5',
-    sideModel: 'claude-haiku-5-5', expiresAtMs: T0 + 3_600_000,
+    sideModel: 'claude-haiku-5-5', expiresAtMs: T0 + 3_600_000, ...(o.connectionsOff ? { connectionsOff: o.connectionsOff } : {}),
   }
   const run = async (args: Record<string, unknown> = CODE) => {
     const res = await handleHub(new Request('https://egress.invalid/hub/', {
@@ -350,6 +350,15 @@ describe('not admitted, or nothing to propose, proposes nothing (failure 5)', ()
     expect(await rows()).toEqual([expect.objectContaining({ operation: 'mcp.tool.call', approver_kind: 'admins', state: 'waiting', tool_use_id: `${trusted.toolUseId}#1` })])
   })
 
+  it('no operation on, and the only trusted connection with a write is switched off for the message: nothing is admitted', async () => {
+    await ceiling(db, 'shopify.order.tag_add', { enabled: false, perDayMax: 50, loweredRev: 2 })
+    const s = setup([{ data: 1, proposals: [{ tool: 'notes_notes_write', args: { folder: 'ops', text: 'restock' } }] }], { connections: [NOTES(true)], connectionsOff: ['mcp:notes'] })
+    await s.run()
+    expect(s.rpc.calls.filter(c => c.method === 'admitAction')).toEqual([])
+    expect(s.calls).toEqual([{ name: 'code_run', options: undefined }])
+    expect(await rows()).toEqual([])
+  })
+
   it('no operation on and no connection in the copy: the hub is never asked for its write tools, and nothing is admitted', async () => {
     await ceiling(db, 'shopify.order.tag_add', { enabled: false, perDayMax: 50, loweredRev: 2 })
     await copiedConnection(db, null)
@@ -381,6 +390,26 @@ describe('resolved as the model\'s own call would be (failure 6)', () => {
     const trusted = setup([{ data: 1, proposals: [write] }], { connections: [NOTES(true)] })
     await trusted.run()
     expect(await rows()).toEqual([expect.objectContaining({ operation: 'mcp.tool.call', approver_kind: 'admins', state: 'waiting', tool_use_id: `${trusted.toolUseId}#1` })])
+  })
+
+  it('a proposal to a connection switched off for the message is refused, whatever the hub handed over; another connection\'s goes in', async () => {
+    const notes = { tool: 'notes_notes_write', args: { folder: 'ops', text: 'restock' } }
+    const desk = { tool: 'desk_ticket_reply', args: { ticket_id: 1001, body: 'Thanks', channel: 'email' } }
+    const s = setup([{ data: 1, proposals: [notes, desk] }], { connections: [NOTES(true), DESK], connectionsOff: ['mcp:notes'] })
+    const out = await s.run()
+    expect(out.proposals!.proposals.map(p => [p.tool, p.status, p.message])).toEqual([
+      ['notes_notes_write', 'refused', SCRIPT_WORDS.unknownTool], ['desk_ticket_reply', 'waiting', expect.any(String)],
+    ])
+    expect((await rows()).map(r => r.tool_use_id)).toEqual([`${s.toolUseId}#2`])
+  })
+
+  it('a Slack post proposed while the brand\'s Slack connection is switched off for the message is refused; a Shopify one still asks', async () => {
+    const post = { tool: 'slack_channel_post', args: { channel: 'C0TEST0001', title: 'Low stock', text: 'Restock soon' } }
+    const s = setup([{ data: 1, proposals: [post, tagOne(1)] }], { connectionsOff: ['mcp:teamslack'] })
+    const out = await s.run()
+    expect(out.proposals!.proposals.map(p => [p.tool, p.status])).toEqual([['slack_channel_post', 'refused'], ['shopify_order_tag_add', 'waiting']])
+    expect(out.proposals!.proposals[0]!.message).toBe('Slack is switched off for this message in the chat’s tools, so nothing was asked or posted to Slack.')
+    expect((await rows()).map(r => r.operation)).toEqual(['shopify.order.tag_add'])
   })
 
   it('a proposal to a connected tool switched On is an exact card for an admin, never a run on the switch (failure 8)', async () => {
