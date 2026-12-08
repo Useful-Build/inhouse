@@ -256,8 +256,9 @@ function tombstoneBatch(accountId: string, kind: 'absent' | 'removed', nowMs: nu
     tombstoneStmt(accountId, kind, nowMs, stamp, readAtMs, generation),
     stmt(`DELETE FROM tool_connection_tools WHERE account_id = ? AND EXISTS (${LANDED})`, accountId, accountId, stamp),
     // A removed connection's own tokens go with it: a later connection under the same name (a new generation) is another
-    // server, and the leak check must not read the old one's data as its own.
-    ...(kind === 'removed' ? [ownTokensGone(accountId, `EXISTS (${LANDED})`, [accountId, stamp])] : []),
+    // server, and the leak check must not read the old one's data as its own. An 'absent' one's too (a remove whose own
+    // D1 write never landed); a row the hub names again only loses tokens it would capture again.
+    ownTokensGone(accountId, `EXISTS (${LANDED})`, [accountId, stamp]),
   ]
 }
 
@@ -484,13 +485,16 @@ export function toolConnectionStore({ db, hook = s => s }: ToolConnectionStoreDe
      * Route 161: the hub prepared the connection (`view`). One batch: its facts, the typed name and about line, and the
      * `connection.prepared` line, written only when this generation's line isn't written yet (a retried prepare, which
      * the hub answers again with the same record, writes none). Over a 'removed' tombstone only for a newer generation
-     * (the slug prepared again after its remove); the facts only forward.
+     * (the slug prepared again after its remove); the facts only forward. A generation not prepared here before starts
+     * with no own tokens (`connection_tokens`): any held are an older connection's under the name, whose tombstone never
+     * reached the copy.
      */
     async prepared(view: ConnectionView, text: ConnectionText, at: At): Promise<void> {
       const c = factsOfView(view)
       const stamp = writeStamp(at.requestId)
       const cols = ['account_id', 'slug', 'name', 'about', ...FACT_COLUMNS, 'prepared_generation', 'req_id']
       await runBatch(db, [
+        ownTokensGone(c.accountId, 'NOT EXISTS (SELECT 1 FROM tool_connections WHERE account_id = ? AND prepared_generation IS ?)', [c.accountId, c.generation]),
         stmt(
           `INSERT INTO tool_connections (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})
            ON CONFLICT (account_id) DO UPDATE SET name = excluded.name, about = excluded.about,

@@ -56,15 +56,19 @@ export async function prepareConnection(c: ConnectionsCtx): Promise<Response> {
   const body = await readBody(c.request, PrepareConnectionInputSchema)
   if ('error' in body) return body.error
   const { slug, name, about, binding, personal, rebind } = body.ok
-  // A name prepared afresh starts unmarked (a remove whose unmark never landed leaves nothing behind); a rebind is the
-  // same connection, so its mark stays.
-  if (rebind === undefined) {
+  const store = storesOf(c).toolConnections
+  const before = await store.get(`mcp:${slug}`)
+  const r = await settledAnswer(gatewayOf(c).prepareConnection(scopeOf(c, 'tool_connections.prepare'), { actor, slug, binding, ...(personal ? { personal: true } : {}), ...(rebind !== undefined ? { rebind } : {}) }))
+  if (!r.ok) return connectionFailure(r.error)
+  // A new connection under the name (the copy holds none live, or an older generation: a remove whose unmark never
+  // landed) starts unmarked. Only once the hub prepared it, so a refused prepare (the name taken) or a retry of this
+  // one never touches a live connection's mark; before the copy's write, so a retry after a lost unmark finishes it. A
+  // rebind is the same connection, so its mark stays.
+  if (rebind === undefined && (before === null || before.removed !== null || before.generation < r.value.generation)) {
     const u = await unmark(c, `mcp:${slug}`)
     if (u !== 'ok') return apiError(u)
   }
-  const r = await settledAnswer(gatewayOf(c).prepareConnection(scopeOf(c, 'tool_connections.prepare'), { actor, slug, binding, ...(personal ? { personal: true } : {}), ...(rebind !== undefined ? { rebind } : {}) }))
-  if (!r.ok) return connectionFailure(r.error)
-  await storesOf(c).toolConnections.prepared(r.value, { name, about }, answered(c))
+  await store.prepared(r.value, { name, about }, answered(c))
   return apiJson(detailOf(r.value, { name, about }), 201)
 }
 

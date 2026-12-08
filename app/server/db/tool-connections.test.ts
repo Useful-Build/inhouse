@@ -352,6 +352,25 @@ describe('revisions only move forward (failure 4)', () => {
     await db.prepare('DELETE FROM connection_tokens WHERE account_id = ?').bind(other).run()
   })
 
+  it('a remove that never reached the copy still takes the own tokens: by the sync\'s `absent` tombstone, or by a newer generation\'s prepare; a retried prepare keeps them', async () => {
+    const [a, b] = [slug(), slug()]
+    const [ida, idb] = [`mcp:${a}`, `mcp:${b}`]
+    const tokens = (account: string) => db.prepare('SELECT COUNT(*) AS n FROM connection_tokens WHERE account_id = ?').bind(account).first<number>('n')
+    const seen = (acc: string, k: number) => db.prepare('INSERT INTO connection_tokens (account_id, digest, seen_at_ms) VALUES (?, ?, ?)').bind(acc, `e${k}${acc}`.padEnd(32, '0').slice(0, 32), T).run()
+    await store.prepared(view(a), { name: 'Notes', about: '' }, at())
+    await store.prepared(view(b), { name: 'Desk', about: '' }, at())
+    await seen(ida, 1)
+    await seen(idb, 1)
+    // The hub no longer lists a: its tombstone takes a's tokens, b's stay.
+    expect(await sync({ ok: true, value: [conn(b)] })).toMatchObject({ ok: true, writes: 1 })
+    expect([await tokens(ida), await tokens(idb)]).toEqual([0, 1])
+    // b's prepare answered again (the same generation) keeps them; the name prepared afresh (generation 4) takes them.
+    await store.prepared(view(b), { name: 'Desk', about: '' }, at())
+    expect(await tokens(idb)).toBe(1)
+    await store.prepared(view(b, { generation: 4 }), { name: 'Other desk', about: '' }, at())
+    expect(await tokens(idb)).toBe(0)
+  })
+
   it('a write that lands between the sync\'s read and its batch wins: the statement refuses the older facts, and a guarded line with them', async () => {
     for (const [name, meanwhile] of [
       ['a newer policy revision', 'policy_rev = 3'],

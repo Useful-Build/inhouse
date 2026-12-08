@@ -399,6 +399,62 @@ describe('a name used again inherits nothing of the removed connection', () => {
     await mark([])
   })
 
+  it('161 the hub refuses (the name taken), or a retry of the live one\'s own prepare, leaves its mark alone: no line, no card moved', async () => {
+    const f = fakeHub()
+    const s = slug()
+    const id = `mcp:${s}`
+    await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
+    await mark([id])
+    const since = await lastLineId(db)
+    const taken = fakeHub({ refuse: { prepareConnection: { code: 'invalid_args', message: 'invalid arguments: exists' } } })
+    const refused = await prepareConnection(call(taken.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
+    expect(refused.status).toBe(400)
+    expect(await json(refused)).toMatchObject({ error: { code: 'invalid', reason: 'slug_taken' } })
+    expect((await membersApproveMark(db))?.tools).toEqual([id])
+    // The same prepare again: the hub answers the live record (its generation), and the mark stays.
+    expect((await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))).status).toBe(201)
+    expect((await membersApproveMark(db))?.tools).toEqual([id])
+    expect((await linesSince(db, since)).filter(l => l.action === 'setting.changed')).toEqual([])
+    await mark([])
+  })
+
+  it('171 whose unmark loses three times answers 409, an Admin demoted meanwhile 403: the copy stays live, and a retry finishes both', async () => {
+    for (const [answer, status] of [[{ conflict: { key: MEMBERS_APPROVE_SETTING, value: null, rev: 0, updatedAt: null, updatedBy: null } }, 409], [{ refused: 'not_admin' }, 403]] as const) {
+      const f = fakeHub()
+      const s = slug()
+      const id = `mcp:${s}`
+      await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
+      await mark([id])
+      const losing = call(f.hub, firstAdmin, { method: 'DELETE', path: '', params: { id } }) as unknown as { stores: typeof stores }
+      const r = await removeConnection({ ...losing, stores: { ...losing.stores, settings: { ...losing.stores.settings, write: async () => answer } } } as unknown as Parameters<typeof removeConnection>[0])
+      expect(r.status).toBe(status)
+      expect(f.held.has(id)).toBe(false)
+      expect(await row(id)).toMatchObject({ removed: null })
+      expect((await membersApproveMark(db))?.tools).toEqual([id])
+      expect((await removeConnection(call(f.hub, firstAdmin, { method: 'DELETE', path: '', params: { id } }))).status).toBe(200)
+      expect(await row(id)).toMatchObject({ removed: 'removed' })
+      expect(await membersApproveMark(db)).toBeNull()
+    }
+  })
+
+  it('161 of a newer generation over a live copy row (a remove nobody retried) takes the mark and the old server\'s tokens', async () => {
+    const f = fakeHub()
+    const s = slug()
+    const id = `mcp:${s}`
+    const taint = taintStore(db, 'registry-test-hash-key-0123456789', () => T, { log: () => {} })
+    await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
+    const data = { email: `owner-${s}@example.com`, order: '558833229911' }
+    await taint.capture(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { content: [{ type: 'text', text: JSON.stringify(data) }] } }), { route: 'hub', tool: `${s}_list`, accountId: id })
+    const send = () => argGuard({ accountId: id, trust: 'untrusted', args: data }, taint)
+    expect(await send()).toEqual({ ok: true })
+    await mark([id])
+    // The hub removed it and prepares the name afresh (generation 3); the copy never heard of the remove.
+    f.held.set(id, view(s, { generation: 3 }))
+    expect((await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))).status).toBe(201)
+    expect(await membersApproveMark(db)).toBeNull()
+    expect(await send()).toEqual({ ok: false, reason: 'leak', code: 'leak' })
+  })
+
   it('171 drops the connection\'s own tokens: the same name prepared again can\'t take the old server\'s data as its own', async () => {
     const f = fakeHub()
     const s = slug()
