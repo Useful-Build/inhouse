@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { fc, test } from '@fast-check/vitest'
 import { CONNECTION_CAPS } from '../index/contract'
 import {
-  checkRecord, checkTransition, connectTimeOf, ConnectionRecordSchema, isStoredConnection, upgraded, preparedRecord, rebound, bindingOf, tombstoneOf, withCredential, withoutCredential, withPolicy, withSnapshot,
+  checkRecord, checkTransition, connectTimeOf, ConnectionRecordSchema, isStoredConnection, upgraded, preparedRecord, rebound, bindingOf, tombstoneOf, withCredential, withoutCredential, withPolicy, withSnapshot, withStepUp,
   type ConnectionRecord, type ConnectionToolRecord,
 } from './record'
 import { binding, START_MS } from './testing/kit'
@@ -26,8 +26,9 @@ describe('a record is whole and checked', () => {
     const r = fresh(binding(undefined, { path: 'signin' }))
     expect(checkRecord(r)).toEqual({ ok: true })
     // Every field but the two a first sign-in sets (`workspace` for a pinned server, and `signedInAtMs`), a personal
-    // connection's `owner` (this one is everyone's), and `notStored` (only a list past the snapshot's caps sets it).
-    expect(Object.keys(r).sort()).toEqual(Object.keys(ConnectionRecordSchema.shape).filter(k => k !== 'workspace' && k !== 'signedInAtMs' && k !== 'owner' && k !== 'notStored').sort())
+    // connection's `owner` (this one is everyone's), `notStored` (only a list past the snapshot's caps sets it) and
+    // `stepUp`, which only a call a server refused for a scope sets.
+    expect(Object.keys(r).sort()).toEqual(Object.keys(ConnectionRecordSchema.shape).filter(k => !['workspace', 'signedInAtMs', 'owner', 'notStored', 'stepUp'].includes(k)).sort())
     expect(r).toMatchObject({ generation: 1, policyRev: 1, trusted: false, key: null, client: null, token: null, refresh: null, tools: [], state: 'waiting_signin' })
   })
 
@@ -102,6 +103,31 @@ describe('a changed binding makes a new generation and drops the credential', ()
     expect(checkRecord(t)).toEqual({ ok: true })
     // A prepare after an abandoned one continues its generation.
     expect(preparedRecord({ slug: 'helpdesk', input: binding(), memberId: 'm', nowMs: 1, after: t }).generation).toBe(t.generation + 1)
+  })
+})
+
+describe('the scopes a refused call named (`stepUp`)', () => {
+  it('are added once, in order, never past 40, and the same record comes back when none is new', () => {
+    const r = held()
+    const once = withStepUp(r, ['b:write', 'a:write'])
+    expect(once.stepUp).toEqual(['b:write', 'a:write'])
+    expect(withStepUp(once, ['a:write'])).toBe(once)
+    expect(withStepUp(once, ['c:write', 'b:write']).stepUp).toEqual(['b:write', 'a:write', 'c:write'])
+    const full = withStepUp(r, Array.from({ length: 45 }, (_, i) => `s${i}`))
+    expect(full.stepUp).toHaveLength(40)
+    expect(checkRecord(full)).toEqual({ ok: true })
+  })
+
+  it('keep scope tokens only: a stored one that isn\'t is a record refused', () => {
+    expect(withStepUp(held(), ['ok', 'has space', '"quoted"', 'back\\slash', '']).stepUp).toEqual(['ok'])
+    expect(ConnectionRecordSchema.safeParse({ ...held(), stepUp: ['has space'] }).success).toBe(false)
+    expect(ConnectionRecordSchema.safeParse({ ...held(), stepUp: [] }).success).toBe(false)
+  })
+
+  it('go with a changed binding (another server\'s scopes), and stay through a disconnect', () => {
+    const r = withStepUp(held(), ['notes:write'])
+    expect(rebound(r, bindingOf(binding('https://b.example.com/mcp'))).stepUp).toBeUndefined()
+    expect(withoutCredential(r).stepUp).toEqual(['notes:write'])
   })
 })
 

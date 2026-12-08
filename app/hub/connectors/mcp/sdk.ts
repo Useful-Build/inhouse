@@ -127,6 +127,8 @@ export type McpFail = {
   wire: WireEvent[]
   /** Answer bytes read over the whole operation, retries included (`wireBytes`); set by every failure this module makes. */
   bytes?: number
+  /** An `insufficient_scope` refusal's challenged scopes (http.ts `challengedScopes`), when it named any. */
+  scopes?: string[]
 }
 
 /**
@@ -299,7 +301,7 @@ function remember(deps: SdkDeps, target: McpTarget, client: Client): Era | null 
 const toolCallSent = (record: WireEvent[]) => record.some(e => e.rpc === 'tools/call' && e.fate === 'sent')
 
 /** Why the last request that left failed, read from the wire record (never from an SDK error's text). */
-export function failureOf(event: WireEvent | undefined): { reason: McpFailure; retryAfterMs?: number } {
+export function failureOf(event: WireEvent | undefined): { reason: McpFailure; retryAfterMs?: number; scopes?: string[] } {
   if (!event || event.fate !== 'sent') return { reason: 'blocked' }
   switch (event.answer) {
     case 'network':
@@ -318,7 +320,7 @@ export function failureOf(event: WireEvent | undefined): { reason: McpFailure; r
   }
   const status = event.status ?? 0
   if (status === 401) return { reason: 'unauthorized' }
-  if (status === 403) return { reason: event.insufficientScope ? 'insufficient_scope' : 'forbidden' }
+  if (status === 403) return event.insufficientScope ? { reason: 'insufficient_scope', ...(event.challengedScopes ? { scopes: event.challengedScopes } : {}) } : { reason: 'forbidden' }
   if (status === 429) return event.retryAfterMs === undefined ? { reason: 'rate_limited' } : { reason: 'rate_limited', retryAfterMs: event.retryAfterMs }
   if (status >= 500 || (status >= 300 && status < 400) || status < 200) return { reason: 'unavailable' }
   if (event.rpcCode === -32020) return { reason: 'header_mismatch' }
@@ -333,8 +335,8 @@ const METHOD_NOT_FOUND = -32601
 
 const lastSent = (record: WireEvent[], rpc?: string) => [...record].reverse().find(e => e.fate === 'sent' && (rpc === undefined || e.rpc === rpc))
 
-function fail(op: Op, reason: McpFailure, retryAfterMs?: number): McpFail {
-  return { kind: 'error', reason, sent: toolCallSent(op.record) ? 'unknown' : 'no', ...(retryAfterMs !== undefined ? { retryAfterMs } : {}), wire: op.record, bytes: wireBytes(op.record) }
+function fail(op: Op, reason: McpFailure, retryAfterMs?: number, scopes?: string[]): McpFail {
+  return { kind: 'error', reason, sent: toolCallSent(op.record) ? 'unknown' : 'no', ...(retryAfterMs !== undefined ? { retryAfterMs } : {}), ...(scopes ? { scopes } : {}), wire: op.record, bytes: wireBytes(op.record) }
 }
 
 /** What a budget that ran out on this operation's last request makes of the failure, or null. */
@@ -351,7 +353,7 @@ function failFrom(op: Op, deps: SdkDeps, target: McpTarget, rpc?: string): McpFa
   if (op.record.some(e => e.overBudget)) return fail(op, 'over_budget')
   const f = failureOf(rpc ? (lastSent(op.record, rpc) ?? lastSent(op.record)) : lastSent(op.record))
   if (f.reason === 'version') deps.eras.drop(target.endpoint, target.generation)
-  return fail(op, f.reason, f.retryAfterMs)
+  return fail(op, f.reason, f.retryAfterMs, f.scopes)
 }
 
 /**
@@ -531,7 +533,7 @@ export async function sdkCallTool(deps: SdkDeps, target: McpTarget, call: McpToo
         }
         // An answer that may mean the cached era is wrong: the next operation probes again (never this call).
         if (f.reason === 'version' || f.reason === 'rejected' || f.reason === 'malformed') deps.eras.drop(target.endpoint, target.generation)
-        return fail(op, f.reason, f.retryAfterMs)
+        return fail(op, f.reason, f.retryAfterMs, f.scopes)
       }
       if (isInputRequiredResult(res)) {
         const asks = typeof res.inputRequests === 'object' && res.inputRequests !== null && Object.keys(res.inputRequests).length > 0

@@ -32,7 +32,7 @@ import { endpointWithSettings } from './settings'
 import { argRefusal, hiddenTools, loadManifests, manifestFor, ruleRefusal, withFixed } from '../connectors/mcp/manifests/index'
 import { channelInfo } from '../connectors/slack/web'
 import { classedBy } from './defaults'
-import { mayUse, type ConnectionRecord } from './record'
+import { mayUse, withStepUp, type ConnectionRecord } from './record'
 import type { AfterCallContext, ConnectionHooks } from './hooks'
 import type { BuiltConnector, ConnectorTool } from './connector-gate'
 import type { ConnectorHost, ConnectorRequest, ConnectorResult } from './connector'
@@ -366,7 +366,13 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
     if (stopped) return refused(stopped, sentNow())
     const moved = recheck()
     if (moved) return refused(moved, sentNow())
-    if (out.kind === 'error') return refused(codeOf(out.reason, r0.binding.path), sentNow(), undefined, out.retryAfterMs)
+    if (out.kind === 'error') {
+      // A server that refuses for want of a scope says which: the next sign-in asks for it too (a sign-in connection
+      // only: a key or an open one has no sign-in to ask it). Never a sign-in, a renewal or a resend here: a wider
+      // grant is always a person signing in again.
+      if (out.scopes !== undefined && r0.binding.path === 'signin') host.commit(fence, r => withStepUp(r, out.scopes!))
+      return refused(codeOf(out.reason, r0.binding.path), sentNow(), undefined, out.retryAfterMs)
+    }
     return null
   }
 
