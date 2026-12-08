@@ -12,8 +12,10 @@
 //  - only a followed run's socket says `held` while it reconnects: one kept open for notices alone reconnects quietly;
 //  - an open socket is asked every 25 s whether it is still there (`SOCKET_PING`, answered by the server's runtime). No
 //    message of any kind within 10 s means it died without a close (a laptop's sleep, a network change): it is dropped
-//    and opened again, which is a reopen, so what was missed is read again.
-import { SOCKET_PING } from '../../../../shared/contract/keys'
+//    and opened again, which is a reopen, so what was missed is read again. Only a server that has answered a ping
+//    since the page loaded is judged by its silence: one from before the heartbeat (a rollback) never answers, and a
+//    new socket every 35 s would read every list again each time.
+import { SOCKET_PING, SOCKET_PONG } from '../../../../shared/contract/keys'
 import type { AgentErrorCode, LinkState, RunFrame } from '../../types'
 import { closeOutcome } from './close'
 import { RunFeed } from './feed'
@@ -94,6 +96,8 @@ export class ChatSocket {
   /** The heartbeat's pending timer, and whether anything arrived since the last ping. */
   private beatTimer: unknown = null
   private heard = false
+  /** The server has answered a ping since this page loaded: only then does silence mean a dead socket. */
+  private answers = false
   private readonly o: ChatSocketOptions
   constructor(o: ChatSocketOptions) { this.o = o }
 
@@ -159,6 +163,9 @@ export class ChatSocket {
       this.beatTimer = later(() => {
         if (this.ws !== ws) return
         if (this.heard) { this.beat(ws); return }
+        // Never answered on this page: an older server or a dead socket, and nothing here can tell which. The socket
+        // stays and isn't asked again; the next one to open asks once more.
+        if (!this.answers) { this.beatTimer = null; return }
         // Dead without a close: dropped here, then handled as any other drop (reconnect, reopen, catch up).
         ws.onopen = ws.onmessage = ws.onclose = null
         try { ws.close() } catch { /* already closed */ }
@@ -223,6 +230,7 @@ export class ChatSocket {
 
   private message(data: unknown) {
     this.heard = true
+    if (data === SOCKET_PONG) { this.answers = true; return }
     let raw: unknown
     try { raw = JSON.parse(typeof data === 'string' ? data : new TextDecoder().decode(data as ArrayBuffer)) } catch { return }
     if (typeof raw !== 'object' || raw === null) return

@@ -3,7 +3,9 @@
 //    arrive, nothing reconnects, and the page shows old rows until a reload;
 //  - a quiet but healthy socket (its ping answered, or any frame or notice arriving) is dropped;
 //  - the drop isn't a reopen, so what was missed while it was dead is never read again;
-//  - a heartbeat outlives its socket (a close, a sign out) and pings or drops the next one.
+//  - a heartbeat outlives its socket (a close, a sign out) and pings or drops the next one;
+//  - a server that doesn't answer pings at all (one from before the heartbeat, after a rollback) has every tab's socket
+//    dropped every 35 seconds, each time reading every list again.
 import { describe, expect, test } from 'vitest'
 import { SOCKET_PING, SOCKET_PONG } from '../../../../shared/contract/keys'
 import { BEAT_EVERY_MS, BEAT_WAIT_MS, ChatSocket } from './socket'
@@ -54,8 +56,12 @@ describe('the heartbeat', () => {
     t.socket.keep(true)
     await t.settle()
     t.sockets[0].onopen?.()
+    // This server answers pings, so its silence means something.
     t.beat(BEAT_EVERY_MS)
-    expect(t.sockets[0].sent).toEqual([SOCKET_PING])
+    t.sockets[0].onmessage?.({ data: SOCKET_PONG })
+    t.beat(BEAT_WAIT_MS)
+    t.beat(BEAT_EVERY_MS)
+    expect(t.sockets[0].sent).toEqual([SOCKET_PING, SOCKET_PING])
     t.beat(BEAT_WAIT_MS)
     expect(t.sockets[0].closed).toBe(true)
     // Its late events mean nothing now.
@@ -88,6 +94,31 @@ describe('the heartbeat', () => {
     t.beat(BEAT_EVERY_MS)
     t.beat(BEAT_WAIT_MS)
     expect(t.sockets[0].closed).toBe(true)
+  })
+
+  test('a server that has never answered a ping is not dropped for its silence, nor asked again on that socket; the next socket asks once more', async () => {
+    const t = rig()
+    t.socket.keep(true)
+    await t.settle()
+    t.sockets[0].onopen?.()
+    t.beat(BEAT_EVERY_MS)
+    expect(t.sockets[0].sent).toEqual([SOCKET_PING])
+    t.beat(BEAT_WAIT_MS)
+    // Silence from a server that never answered proves nothing: the socket stays, with its notices.
+    expect(t.sockets[0].closed).toBe(false)
+    expect(t.reconnects).toHaveLength(0)
+    expect(t.beats.size).toBe(0)
+    expect(t.sockets[0].onmessage).not.toBeNull()
+    // A real close reconnects as ever, and the new socket asks again: a server that answers now is held to it.
+    t.sockets[0].onclose?.({ code: 1006 })
+    t.reconnects[0]()
+    t.sockets[1].onopen?.()
+    t.beat(BEAT_EVERY_MS)
+    t.sockets[1].onmessage?.({ data: SOCKET_PONG })
+    t.beat(BEAT_WAIT_MS)
+    t.beat(BEAT_EVERY_MS)
+    t.beat(BEAT_WAIT_MS)
+    expect(t.sockets[1].closed).toBe(true)
   })
 
   test('a socket that closed, or that nothing keeps any more, has no heartbeat left', async () => {
