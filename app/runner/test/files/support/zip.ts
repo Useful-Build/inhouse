@@ -10,6 +10,8 @@ export interface ZipEntry {
   flags?: number
   /** The central directory's uncompressed size, when it should lie. */
   claimedLength?: number
+  /** `data` is already a raw deflate stream: written as it is under method 8 (`claimedLength` gives its unzipped size). */
+  deflated?: boolean
 }
 
 export function zip(entries: ZipEntry[], o: { zip64?: boolean } = {}): Uint8Array {
@@ -20,7 +22,7 @@ export function zip(entries: ZipEntry[], o: { zip64?: boolean } = {}): Uint8Arra
   for (const e of entries) {
     const raw = typeof e.data === 'string' ? Buffer.from(enc.encode(e.data)) : Buffer.from(e.data)
     const method = e.method ?? 8
-    const body = method === 8 ? deflateRawSync(raw) : raw
+    const body = method === 8 && !e.deflated ? deflateRawSync(raw) : raw
     const name = Buffer.from(enc.encode(e.name))
     const local = Buffer.alloc(30)
     local.writeUInt32LE(0x04034b50, 0)

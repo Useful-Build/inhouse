@@ -2,10 +2,17 @@
 // Dockerfile; Impress only, no Writer, no Java) so the chat can show the slides in its side panel.
 //
 // The deck is the agent's, so it's untrusted input to a big C++ parser. What stands between them:
-// - a pre-flight of the zip (`preflight`) that fails closed: plain part names only; every relationships part strict UTF-8
-//   in the one shape python-pptx writes, or refused; no embedded object, OLE package, ActiveX, macros or frame by
-//   relationship type or by folder; no link out of the package but a web or mail hyperlink; no zip64, encryption or odd
-//   compression, and a cap on what it unzips to;
+// - a pre-flight of the zip (`preflight`) that fails closed, read from the central directory and each part's own bytes:
+//   - the zip: no zip64, split, encryption or compression but stored and deflate; at most ZIP_ENTRIES_MAX entries and
+//     UNZIPPED_MAX_BYTES unzipped; plain part names; every part's data inside the file, before the central directory;
+//   - by folder or name: nothing in ppt/embeddings/ or ppt/activeX/, no vbaProject.bin;
+//   - every relationships part (.rels), up to 1 MiB: strict UTF-8 in the one shape python-pptx writes, no refused type
+//     (`REFUSED_TYPES`: OLE object, package, control, ActiveX, macros, attached template, frame, subdocument, external
+//     link path), no target out of the package but a web or mail hyperlink;
+//   - every other XML or VML part, up to 16 MiB: strict UTF-8, no DOCTYPE or entity, no `oleObj`, `control` or
+//     `OLEObject` element in any namespace;
+//   - every part: not an OLE compound file by its first 8 bytes (a part whose first bytes can't be read is refused).
+//   It reads no further into the slides: what else the XML names (pictures, fonts, charts) is left to the sandbox;
 // - a private copy in the session's HOME (`main.ts`), which the agent's Bash can only read, so nothing can swap the deck
 //   between the hash check and the conversion; it's checked against the saved hash;
 // - bubblewrap (`convertArgs`): no network, its own pid and IPC namespaces, every capability dropped, and a root that
@@ -19,7 +26,7 @@ import { createHash } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { mkdtemp, open, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { inflateRawSync } from 'node:zlib'
+import { constants as zlibConstants, inflateRawSync } from 'node:zlib'
 import type { FileHandle } from 'node:fs/promises'
 import { PREVIEW_PAGES_MAX } from '../../../shared/protocol/index.ts'
 import { chunksOf } from './safe-dir.ts'
@@ -56,8 +63,8 @@ export type PreviewResult = { kind: 'pdf'; pdf: Uint8Array; pages: number } | { 
 export type Preview = (fh: FileHandle, bytes: number, sha256: string, maxBytes: number, signal?: AbortSignal) => Promise<PreviewResult>
 
 /**
- * Why a deck isn't converted, or null when its zip is plain: read from its central directory and its relationship parts
- * only, never trusting a local header's sizes. `read(offset, length)` reads the file.
+ * Why a deck isn't converted, or null when it passes: read from its central directory and its parts' own bytes, never
+ * trusting a local header's sizes. `read(offset, length)` reads the file.
  */
 export async function preflight(size: number, read: (offset: number, length: number) => Promise<Uint8Array>): Promise<string | null> {
   // The end-of-central-directory record: in the last 22 bytes plus a comment of up to 64 KiB.
@@ -78,7 +85,7 @@ export async function preflight(size: number, read: (offset: number, length: num
   const cd = Buffer.from(await read(cdOffset, cdSize))
   let at = 0
   let unzipped = 0
-  const rels: { name: string; method: number; compressed: number; length: number; local: number }[] = []
+  const parts: Part[] = []
   for (let n = 0; n < entries; n++) {
     if (at + 46 > cd.length || cd.readUInt32LE(at) !== 0x02014b50) return 'bad central directory'
     const flags = cd.readUInt16LE(at + 8)
@@ -102,26 +109,83 @@ export async function preflight(size: number, read: (offset: number, length: num
     if (lower.startsWith('ppt/embeddings/')) return 'embedded object'
     if (lower.startsWith('ppt/activex/')) return 'activex'
     if (lower.endsWith('vbaproject.bin')) return 'macros' // python-pptx's own printer settings are a .bin too: those stay
-    if (lower.endsWith('.rels')) rels.push({ name, method, compressed, length, local })
+    parts.push({ name: lower, method, compressed, length, local })
   }
-  for (const r of rels) {
-    if (r.length > RELS_MAX_BYTES || r.compressed > RELS_MAX_BYTES) return 'relationships too big'
-    const header = Buffer.from(await read(r.local, 30))
+  for (const part of parts) {
+    const header = Buffer.from(await read(part.local, 30))
     if (header.readUInt32LE(0) !== 0x04034b50) return 'bad local header'
-    const start = r.local + 30 + header.readUInt16LE(26) + header.readUInt16LE(28)
-    if (start + r.compressed > cdOffset) return 'bad local header'
-    const raw = await read(start, r.compressed)
-    let xml: string
-    try {
-      const body = r.method === 0 ? Buffer.from(raw) : inflateRawSync(raw, { maxOutputLength: RELS_MAX_BYTES })
-      if (body.length !== r.length) return 'relationships size'
-      xml = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(body)
-    } catch {
-      return 'relationships unreadable'
-    }
-    const why = relationshipsRefusal(xml)
+    const start = part.local + 30 + header.readUInt16LE(26) + header.readUInt16LE(28)
+    if (start + part.compressed > cdOffset) return 'bad local header'
+    const why = part.name.endsWith('.rels') || part.name.endsWith('.xml') || part.name.endsWith('.vml')
+      ? await textRefusal(part, start, read)
+      : await headRefusal(part, start, read)
     if (why !== null) return why
   }
+  return null
+}
+
+interface Part { name: string; method: number; compressed: number; length: number; local: number }
+
+/** An OLE compound file's first bytes: an embedded object or ActiveX binary, whatever its part is named or typed. */
+const OLE_SIGNATURE = Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])
+/** Compressed bytes read for a binary part's first bytes: a deflate stream's block header is far smaller. */
+const HEAD_READ_BYTES = 4096
+/** One XML part, unzipped: python-pptx writes slides of a few KB. */
+const XML_MAX_BYTES = 16 * 1024 * 1024
+/**
+ * An element LibreOffice loads an object from, in any namespace prefix (or none): an OLE object (`oleObj`, by its `r:id`
+ * whatever that relationship's type says, or by its own `link`), an ActiveX control (`control`), VML's `OLEObject`.
+ */
+const OBJECT_ELEMENT = /<(?:[A-Za-z_][\w.-]*:)?(oleObj|control|OLEObject)[\s/>]/i
+
+const isOle = (head: Uint8Array) => head.length >= OLE_SIGNATURE.length && OLE_SIGNATURE.equals(head.subarray(0, OLE_SIGNATURE.length))
+
+/** A binary part (a picture, a font, printer settings): refused when its first bytes are an OLE compound file. */
+async function headRefusal(part: Part, start: number, read: (offset: number, length: number) => Promise<Uint8Array>): Promise<string | null> {
+  const want = Math.min(part.length, OLE_SIGNATURE.length)
+  if (want === 0) return null
+  const raw = await read(start, Math.min(part.compressed, part.method === 0 ? want : HEAD_READ_BYTES))
+  let head: Buffer
+  try {
+    // A stream cut short is read as far as it goes (SYNC_FLUSH), and no further than a few MiB.
+    head = part.method === 0 ? Buffer.from(raw) : inflateRawSync(raw, { finishFlush: zlibConstants.Z_SYNC_FLUSH, maxOutputLength: 1024 * HEAD_READ_BYTES })
+  } catch {
+    return 'part unreadable'
+  }
+  if (head.length < want) return 'part unreadable'
+  return isOle(head) ? 'ole compound file' : null
+}
+
+/**
+ * A text part (relationships, XML, VML), read whole: strict UTF-8, no DOCTYPE or entity, no OLE object or ActiveX
+ * element; a relationships part also in the one shape python-pptx writes (`relationshipsRefusal`).
+ */
+async function textRefusal(part: Part, start: number, read: (offset: number, length: number) => Promise<Uint8Array>): Promise<string | null> {
+  const rels = part.name.endsWith('.rels')
+  const max = rels ? RELS_MAX_BYTES : XML_MAX_BYTES
+  if (part.length > max || part.compressed > max) return rels ? 'relationships too big' : 'part too big'
+  const raw = await read(start, part.compressed)
+  let body: Buffer
+  try {
+    body = part.method === 0 ? Buffer.from(raw) : inflateRawSync(raw, { maxOutputLength: max })
+  } catch {
+    return rels ? 'relationships unreadable' : 'part unreadable'
+  }
+  if (body.length !== part.length) return rels ? 'relationships size' : 'part size'
+  if (isOle(body)) return 'ole compound file'
+  let text: string
+  try {
+    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(body)
+  } catch {
+    return rels ? 'relationships unreadable' : 'part encoding'
+  }
+  if (rels) return relationshipsRefusal(text)
+  // Another encoding is refused (an element name could hide in it), and so is an entity (it could expand to one).
+  const decl = /^<\?xml\b[^>]*\bencoding\s*=\s*["']([^"']*)["']/.exec(text)
+  if (decl && decl[1].toLowerCase() !== 'utf-8') return 'part encoding'
+  if (/<!(?:DOCTYPE|ENTITY)/i.test(text)) return 'part shape'
+  const object = OBJECT_ELEMENT.exec(text)
+  if (object) return object[1].toLowerCase() === 'control' ? 'activex' : 'embedded object'
   return null
 }
 

@@ -11,6 +11,7 @@
 //  5. a failed or refused conversion still yields a preview, or leaves the private copy behind;
 //  6. more than `PREVIEWS_PER_RUN` decks are converted in one run.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { deflateRawSync } from 'node:zlib'
 import { mkdtemp, open, rm } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
@@ -109,6 +110,52 @@ describe('the pre-flight', () => {
     ['anything after the end', `<Relationships/><Relationship Id="r" Target="file:///x" TargetMode="External"/>`],
   ])('refuses a relationships part of another shape: %s', async (_, xml) => {
     expect(await check(deck([{ name: 'ppt/slides/_rels/slide2.xml.rels', data: xml }]))).toBe('relationships shape')
+  })
+
+  // The delta check's input (#1113, Opus): LibreOffice loads an object through its `r:id` whatever the relationship's type
+  // says, and a `p:oleObj` with no relationship falls back to its own `link`. So the parts themselves are read too.
+  const OLE = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0, 0, 0, 0, 0, 0, 0, 0x3e, 0, 3, 0])
+  const slide = (body: string) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="${RELS}" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree>${body}</p:spTree></p:cSld></p:sld>`
+  const OLE_FRAME = '<p:graphicFrame><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/presentationml/2006/ole">'
+
+  it('refuses an OLE object filed as a picture: a slide naming it by r:id, its relationship typed image, its bytes in ppt/media', async () => {
+    expect(await check(deck([
+      { name: 'ppt/slides/slide2.xml', data: slide(`${OLE_FRAME}<p:oleObj r:id="rId2" progId="Package"/></a:graphicData></a:graphic></p:graphicFrame>`) },
+      slideRels(`Id="rId2" Type="${RELS}/image" Target="../media/image9.bin"`),
+      { name: 'ppt/media/image9.bin', data: OLE },
+    ]))).not.toBeNull()
+  })
+
+  it.each([
+    ['stored', 0],
+    ['deflated', 8],
+  ])('refuses any part whose bytes are an OLE compound file (%s), whatever its name or relationship', async (_, method) => {
+    expect(await check(deck([
+      slideRels(`Id="rId2" Type="${RELS}/image" Target="../media/image9.png"`),
+      { name: 'ppt/media/image9.png', data: OLE, method },
+    ]))).toBe('ole compound file')
+  })
+
+  it.each([
+    ['an OLE object linked by its own address, with no relationship', `${OLE_FRAME}<p:oleObj link="file:///etc/passwd" progId="Excel.Sheet.12"/></a:graphicData></a:graphic></p:graphicFrame>`, 'embedded object'],
+    ['an OLE object under another prefix', `${OLE_FRAME}<x:oleObj xmlns:x="http://schemas.openxmlformats.org/presentationml/2006/main" r:id="rId9"/></a:graphicData></a:graphic></p:graphicFrame>`, 'embedded object'],
+    ['an ActiveX control', '<p:controls><p:control r:id="rId9" name="Box"/></p:controls>', 'activex'],
+  ])('refuses a slide holding %s', async (_, body, why) => {
+    expect(await check(deck([{ name: 'ppt/slides/slide2.xml', data: slide(body) }]))).toBe(why)
+  })
+
+  it('refuses a layout or master holding one too, and a slide whose text could hide one (a DOCTYPE, another encoding)', async () => {
+    expect(await check(deck([{ name: 'ppt/slideLayouts/slideLayout1.xml', data: slide('<p:oleObj link="x"/>') }]))).toBe('embedded object')
+    expect(await check(deck([{ name: 'ppt/slides/slide2.xml', data: '<!DOCTYPE p [<!ENTITY o "&#60;p:oleObj link=\'x\'/&#62;">]><p:sld>&o;</p:sld>' }]))).toBe('part shape')
+    const utf16 = new Uint8Array(Buffer.from('\ufeff' + slide('<p:oleObj link="x"/>'), 'utf16le'))
+    expect(await check(deck([{ name: 'ppt/slides/slide2.xml', data: utf16 }]))).toBe('part encoding')
+  })
+
+  it('refuses a part whose first bytes it cannot read, rather than passing it unchecked', async () => {
+    // A deflate stream that opens with 2,000 empty stored blocks (5 bytes each) before the OLE bytes.
+    const empty = Buffer.from([0x00, 0x00, 0x00, 0xff, 0xff])
+    const padded = Buffer.concat([...Array.from({ length: 2000 }, () => empty), deflateRawSync(OLE)])
+    expect(await check(deck([{ name: 'ppt/media/image9.png', data: padded, deflated: true, claimedLength: OLE.length }]))).toBe('part unreadable')
   })
 
   it('refuses encryption, other compression, zip64 and an unzipped size past the cap', async () => {
