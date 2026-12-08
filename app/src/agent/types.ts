@@ -42,6 +42,8 @@ export interface LiveHandlers {
   runStarted(run: { runId: string; chatId: string }): void
   /** Every list was read again after a gap (the socket reconnected, the window came back): read the active runs again too. */
   caughtUp(): void
+  /** A run can't be followed (the socket couldn't open or send, or the server refused the run). `what` is words of ours, `e` carries the detail. */
+  trouble(what: string, e: unknown): void
 }
 export type { ProblemSource, ProblemFact, Draft, DraftItem, Problem } from '../../shared/contract/problem'
 export type { AvailableChannel, AvailableChannels, NotifyChannel, NotifyChannelList, PutNotifyChannels } from '../../shared/contract/notify-slack'

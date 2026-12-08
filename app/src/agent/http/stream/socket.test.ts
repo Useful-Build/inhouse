@@ -5,7 +5,8 @@
 //  - a close code that does the wrong thing: 4401 that doesn't ask the sign-in, 4409 that reconnects (it would loop on a server this build can't read), 1012 that doesn't hold and reconnect;
 //  - a socket that is left open after the last run is detached, or after sign out, or that reconnects after either;
 //  - a refused run that keeps being followed.
-import { describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { resetBreadcrumbs, traceOf } from '../../../breadcrumbs'
 import { ChatSocket } from './socket'
 import type { SocketLike, SocketParts } from './socket'
 import type { LinkState, RunFrame } from '../../types'
@@ -54,6 +55,7 @@ function rig(o: { reauth?: () => Promise<boolean> } = {}) {
   const links: LinkState[] = []
   const notices: unknown[] = []
   let reopens = 0
+  const troubles: { what: string; code?: unknown }[] = []
   const socket = new ChatSocket({
     open: () => { const s = new FakeSocket(); sockets.push(s); return s },
     parts: () => Promise.resolve(parts),
@@ -62,13 +64,14 @@ function rig(o: { reauth?: () => Promise<boolean> } = {}) {
     cancel: () => undefined,
     onNotice: n => notices.push(n),
     onReopen: () => { reopens++ },
+    onTrouble: (what, e) => troubles.push({ what, code: (e as { code?: unknown }).code }),
   })
   socket.onLink(s => links.push(s))
   const got: number[] = []
   const attach = (fromSeq = 0, onRefused?: (c: string) => void) => socket.attach(RUN, (f: RunFrame) => got.push(f.seq), fromSeq, onRefused as never)
   /** Lets the chunk load and the socket open. */
   const settle = () => new Promise<void>(r => setTimeout(r, 0))
-  return { socket, sockets, timers, reauths, links, got, attach, settle, notices, reopens: () => reopens }
+  return { socket, sockets, timers, reauths, links, got, attach, settle, notices, troubles, reopens: () => reopens }
 }
 
 describe('following a run', () => {
@@ -387,5 +390,37 @@ describe('kept open for live notices', () => {
     gone.attach(0)
     await gone.settle()
     expect(gone.sockets).toHaveLength(2)
+  })
+})
+
+describe('what a client error report learns from the socket', () => {
+  beforeEach(() => { resetBreadcrumbs(); vi.stubGlobal('location', { hash: '#/today' }) })
+
+  test('breadcrumbs for the attach, the open, a drop with its close code and a close before any open', async () => {
+    const t = rig()
+    t.attach(0)
+    await t.settle()
+    t.sockets[0].open()
+    t.sockets[0].drop(1012)
+    await t.settle()
+    t.timers.at(-1)!.fn()
+    t.sockets[1].drop(1006)
+    expect(traceOf().crumbs.map(({ k, n, id }) => ({ k, n, id }))).toEqual([
+      { k: 'run.attach', n: undefined, id: RUN },
+      { k: 'socket.open', n: undefined, id: undefined },
+      { k: 'socket.close', n: 1012, id: undefined },
+      { k: 'socket.error', n: 1006, id: undefined },
+    ])
+    vi.unstubAllGlobals()
+  })
+
+  test('a refused run is troubled with the server\'s code', async () => {
+    const t = rig()
+    t.attach(0)
+    await t.settle()
+    t.sockets[0].open()
+    t.sockets[0].say({ type: 'refused', runId: RUN, code: 'not_found' })
+    expect(t.troubles).toEqual([{ what: 'the server refused to follow the run', code: 'not_found' }])
+    vi.unstubAllGlobals()
   })
 })
