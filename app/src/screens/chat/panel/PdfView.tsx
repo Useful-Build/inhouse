@@ -87,7 +87,9 @@ export default function PdfView({ fileId, name, preview = false }: { fileId: str
     <div className="flex min-h-0 flex-1 flex-col">
       <div ref={ref} data-pdf-view className="min-h-0 flex-1 overflow-auto bg-muted px-4 py-4">
         {file.state === 'loading' || width === 0 ? <Skeleton aria-hidden="true" className="h-full w-full" /> : (
-          <Document file={file.value} options={OPTIONS} className="flex flex-col gap-4"
+          // Not through Suspense (react-pdf's default): a PDF that won't open would be thrown to the chat's error boundary
+          // and take the whole chat down, where it should only say so here (`error`). Its pages take the same setting.
+          <Document file={file.value} options={OPTIONS} suspense={false} className="flex flex-col gap-4"
             loading={<Skeleton aria-hidden="true" className="h-full w-full" />}
             error={<Failed what={preview ? 'slides' : 'PDF'} />}
             onPassword={() => setLocked(true)}
