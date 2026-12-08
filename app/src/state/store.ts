@@ -13,7 +13,7 @@ import { clearRevealed } from '../screens/chat/reveal'
 import { rememberTrigger } from '../ui/dialogs'
 import { activeMode } from './derive'
 import { setSetupHidden } from './setup-hidden'
-import { closePanel, fileSaved, fileTracker, openPanel } from './side-panel'
+import { closePanel, fileSaved, fileTracker, keepsFull, openPanel } from './side-panel'
 import { startLive } from './store-live'
 import { openChatKey, own, without, isAnswering, composerActions, dropDraft, composerKey, newestChat } from './store-types'
 import type { UiState, UiActions, ChatAdds, ChatRun, ChatEntry } from './store-types'
@@ -112,7 +112,10 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
   const ended = new Set<number>()
   /** Which saved files open the side panel by themselves: only a turn a send from this tab asked for (side-panel.ts). */
   const sentFiles = fileTracker((cid, turnId, file) =>
-    set(s => ({ sidePanel: fileSaved(s.sidePanel, { chatId: cid, viewing: s.page === 'chats' && !s.chatList ? openChatKey(s, agent.read()) : null, phone: s.phone, turnId, file }) })))
+    set(s => {
+      const sidePanel = fileSaved(s.sidePanel, { chatId: cid, viewing: s.page === 'chats' && !s.chatList ? openChatKey(s, agent.read()) : null, phone: s.phone, turnId, file })
+      return { sidePanel, panelFull: keepsFull(s.sidePanel, sidePanel, s.panelFull) }
+    }))
   const cancelledSends = new Set<number>()
   /** The upload of a send that is still putting its files on the server, by the send's token: Stop ends it. */
   const uploadAborts = new Map<number, AbortSet>()
@@ -403,7 +406,10 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       try { t.undo() } finally { undoing = null; dismissToast(id) }
     },
     clearToast,
-    openSidePanel: (chatId, file) => set(s => ({ sidePanel: openPanel(s.sidePanel, chatId, file) })),
+    openSidePanel: (chatId, file) => set(s => {
+      const sidePanel = openPanel(s.sidePanel, chatId, file)
+      return { sidePanel, panelFull: keepsFull(s.sidePanel, sidePanel, s.panelFull) }
+    }),
     closeSidePanel: () => set(s => ({ sidePanel: closePanel(s.sidePanel), panelFull: false })),
     setPanelFull: full => set({ panelFull: full }),
     openTrace: id => { rememberTrigger(); set({ traceId: id }) },

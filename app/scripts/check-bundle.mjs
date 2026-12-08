@@ -17,7 +17,7 @@
 // and the Today redesign (+3.5 KB net after moving the sample answers out) together measure about 276.8 KB on main's 271.2 KB.
 // Raised to 291 on 2026-12-08 (Wasim's OK, "you can increase the limit a little bit"): the app's resizable split
 // (react-resizable-panels 4.27.0, via shadcn's Resizable) loads with the shell, so the chat isn't remounted when the side
-// panel opens. PR 1 of the split view measured 273.5 KB before it and 289.8 KB after (+16.3 KB), so 291 is that plus 1.2 KB.
+// panel opens. The first load measured 273.5 KB before the split and 289.8 KB after (+16.3 KB), so 291 is that plus 1.2 KB.
 // Raised to 295 the same day (same OK) for PR 2 of the split view: its viewers all load on demand, but the chat's picture
 // card and its Fit / Actual size popup, the new file words and the demo's five sample files load with the chat, and the
 // lazy viewers' shared imports move about 18 KB of the entry into its own chunk. It measured 290.9 KB before and 293.5 KB

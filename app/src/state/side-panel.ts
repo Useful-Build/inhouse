@@ -53,6 +53,10 @@ export const openPanel = (s: SidePanel, chatId: string, file: PanelFile): SidePa
 
 export const closePanel = (s: SidePanel): SidePanel => (s.open === null ? s : { ...s, open: null })
 
+/** Full screen stays only while the panel shows the same chat's same file: another one opens beside its chat. */
+export const keepsFull = (before: SidePanel, after: SidePanel, full: boolean): boolean =>
+  full && before.open !== null && after.open !== null && before.open.chatId === after.open.chatId && before.open.file.fileId === after.open.file.fileId
+
 /**
  * Which saved files may open the panel by themselves. Each frame of a turn this tab's send asked for is live here; a run
  * followed after a reload or from another tab replays earlier turns' frames first, which can't be told from live ones, so
